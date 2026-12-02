@@ -1,6 +1,6 @@
 ///|
 fn long_result_text_fixture(
-  prefix_bytes? : Int = 1024,
+  prefix_bytes~ : Int32 = 1024,
 ) -> (CompletedOutput, ManagedResultOccurrence) raise {
   let prefix = "x".repeat(prefix_bytes) + "😀"
   let owner = bound_pipeline(

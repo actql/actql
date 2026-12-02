@@ -1,15 +1,16 @@
 ///|
 pub(all) struct TokenResponseLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_token_bytes : Int
-  max_lifetime_seconds : Int
-  max_scopes : Int
-  max_scope_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_token_bytes : Int32
+  max_lifetime_seconds : Int32
+  max_scopes : Int32
+  max_scope_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TokenResponseIssue {
   InvalidLimits
   BudgetExceeded
@@ -20,7 +21,7 @@ pub(all) enum TokenResponseIssue {
   InvalidTokenType
   InvalidLifetime
   InvalidScopes
-} derive(Eq, Debug)
+}
 
 ///|
 /// Private Credential material, not a grant, current authorization, journal
@@ -28,7 +29,7 @@ pub(all) enum TokenResponseIssue {
 /// the original response and transport custody independently of this projection.
 pub struct TokenResponse {
   priv token : String
-  priv lifetime_seconds : Int
+  priv lifetime_seconds : Int32
   priv scopes : Array[String]?
 }
 
@@ -112,7 +113,7 @@ fn response_scopes(
 /// ignored extension members, before materializing private token fields. No
 /// second JSON parser, native last-wins fallback or provider error text escapes.
 pub fn read_service_account_token_response(
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   limits : TokenResponseLimits,
 ) -> Result[TokenResponse, TokenResponseIssue] {
@@ -203,7 +204,7 @@ pub fn token_response_access_token(response : TokenResponse) -> String {
 }
 
 ///|
-pub fn token_response_lifetime_seconds(response : TokenResponse) -> Int {
+pub fn token_response_lifetime_seconds(response : TokenResponse) -> Int32 {
   response.lifetime_seconds
 }
 

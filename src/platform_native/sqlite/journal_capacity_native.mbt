@@ -7,27 +7,27 @@ extern "C" fn journal_reservation_limit_ffi(database : Database) -> Int64 = "act
 extern "C" fn read_journal_namespace_usage_ffi(
   database : Database,
   table : Bytes,
-  length : Int,
-) -> Int = "actql_native_sqlite_read_journal_namespace_usage"
+  length : Int32,
+) -> Int32 = "actql_native_sqlite_read_journal_namespace_usage"
 
 ///|
 #borrow(database)
-extern "C" fn read_journal_capacity_store_ffi(database : Database) -> Int = "actql_native_sqlite_read_journal_capacity_store"
+extern "C" fn read_journal_capacity_store_ffi(database : Database) -> Int32 = "actql_native_sqlite_read_journal_capacity_store"
 
 ///|
 #borrow(database, table)
 extern "C" fn write_journal_namespace_usage_ffi(
   database : Database,
-  operation : Int,
+  operation : Int32,
   table : Bytes,
-  length : Int,
+  length : Int32,
   old_count : Int64,
   old_bytes : Int64,
   old_objects : Int64,
   next_count : Int64,
   next_bytes : Int64,
   next_objects : Int64,
-) -> Int = "actql_native_sqlite_write_journal_namespace_usage"
+) -> Int32 = "actql_native_sqlite_write_journal_namespace_usage"
 
 ///|
 #borrow(database)
@@ -35,13 +35,13 @@ extern "C" fn write_journal_capacity_store_ffi(
   database : Database,
   previous : Int64,
   next : Int64,
-) -> Int = "actql_native_sqlite_write_journal_capacity_store"
+) -> Int32 = "actql_native_sqlite_write_journal_capacity_store"
 
 ///|
 fn Database::canonical_namespace_totals(
   self : Database,
   table : Bytes,
-) -> Result[(Int64, Int64, Int64), Int] {
+) -> Result[(Int64, Int64, Int64), Int32] {
   match read_journal_namespace_usage_ffi(self, table, table.length()) {
     0 => {
       let (bytes, objects) = self.capacity_result()
@@ -55,7 +55,7 @@ fn Database::canonical_namespace_totals(
 fn Database::canonical_store_count(
   self : Database,
   namespace_count : Int64,
-) -> Result[Int64, Int] {
+) -> Result[Int64, Int32] {
   let code = read_journal_capacity_store_ffi(self)
   if code != 0 {
     return Err(code)
@@ -73,7 +73,7 @@ fn Database::confirm_canonical_journal_reservation(
   self : Database,
   table : Bytes,
   amount : (Int64, Int64),
-) -> Result[Bool, Int] {
+) -> Result[Bool, Int32] {
   let original = match self.canonical_namespace_totals(table) {
     Ok(value) => value
     Err(code) => return Err(code)
@@ -95,7 +95,7 @@ fn Database::canonical_store_count_change(
   namespace_count : Int64,
   delta : Int64,
   limit : Int64,
-) -> Result[(Int64, Int64)?, Int] {
+) -> Result[(Int64, Int64)?, Int32] {
   if delta == 0L {
     return Ok(None)
   }
@@ -120,8 +120,8 @@ fn Database::change_canonical_journal_reservation(
   next : (Int64, Int64)?,
   namespace_limit : (Int64, Int64)?,
   store_limit : Int64,
-  write_reservation : () -> Int,
-) -> Result[Unit, Int] {
+  write_reservation : () -> Int32,
+) -> Result[Unit, Int32] {
   let original = match self.canonical_namespace_totals(table) {
     Ok(value) => value
     Err(code) => return Err(code)

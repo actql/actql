@@ -2,8 +2,8 @@
 fn request_text_bound_views_fixture(
   timestamp : Bool,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
   @checked.CheckedProgram,
 ) raise {
@@ -16,14 +16,13 @@ fn request_text_bound_views_fixture(
     expression +
     "\"},\"as\":\"derived\"}],\"results\":{\"r\":{\"from\":\"derived\",\"fields\":[\"value\"]}}}],\"results\":{\"r\":{\"from\":{\"stage\":\"main\",\"result\":\"r\"}}}}"
   let (parent, child, _, input) = registration_parent_fixture(text=document)
-  guard finish_program_check_preparation(child).unwrap()
-    is @checked.Checked(checked) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(checked) else {
     fail("original text-bound Program must check")
   }
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),
@@ -38,8 +37,8 @@ fn request_text_bound_views_fixture(
 // optional Timestamp pattern owns another header, one scalar tag and reference.
 // The pre-existing outer Some(view) is not part of this representation delta.
 fn expected_text_bound_views_plan_quote(
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
   prepared : @publication_host.PreparedClientProgram,
 ) -> (Int64, Int64) {
   let graph = @publication_host.prepared_client_graph(prepared)

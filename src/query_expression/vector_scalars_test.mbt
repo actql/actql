@@ -45,7 +45,12 @@ test "vector scalar arities reject through the existing argument diagnostic" {
       "VECTOR_COSINE_SIMILARITY(a)", "VECTOR_INNER_PRODUCT(a,b,a)", "VECTOR_L2_DISTANCE()",
       "VECTOR_CONCAT(a)",
     ] {
-    match lower(fixture(text), path => Some(path[0].value), limits()) {
+    match
+      @query_expression.lower(
+        fixture(text),
+        path => Some(path[0].value),
+        limits(),
+      ) {
       Err({ issue: InvalidArguments, .. }) => ()
       _ => fail("expected vector scalar argument refusal")
     }
@@ -63,7 +68,7 @@ test "vector scalar registry preserves quoted lookup and distinct metric identit
       "VECTOR_COSINE_SIMILARITY", "VECTOR_INNER_PRODUCT", "VECTOR_L2_DISTANCE",
     ] {
     assert_true(
-      same_scalar_function(
+      @query_expression.same_scalar_function(
         scalar_identity_name(left),
         scalar_identity_name(left, quoted=true),
       ),
@@ -74,7 +79,7 @@ test "vector scalar registry preserves quoted lookup and distinct metric identit
       ] {
       if left != right {
         assert_false(
-          same_scalar_function(
+          @query_expression.same_scalar_function(
             scalar_identity_name(left),
             scalar_identity_name(right),
           ),
@@ -83,7 +88,7 @@ test "vector scalar registry preserves quoted lookup and distinct metric identit
     }
   }
   match
-    lower(
+    @query_expression.lower(
       fixture("other.VECTOR_CONCAT(a,b)"),
       path => Some(path[0].value),
       limits(),

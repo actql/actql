@@ -15,7 +15,7 @@ pub(all) enum ClientEffectUpdateTargetIssue {
 /// Concrete checked occurrence evidence. Alias names, current grants, captured
 /// rows and SET values are deliberately absent from this identity projection.
 pub struct ClientEffectUpdateTargetSelection {
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
   target_ref : String
   mapping_ref : String
@@ -40,7 +40,7 @@ pub struct ClientEffectUpdateTargetSelections {
 fn client_effect_target_selection_order(
   left : ClientEffectUpdateTargetSelection,
   right : ClientEffectUpdateTargetSelection,
-) -> Int {
+) -> Int32 {
   if left.stage_index < right.stage_index {
     -1
   } else if left.stage_index > right.stage_index {
@@ -84,8 +84,8 @@ fn encode_client_effect_target_selections(
 fn prepare_client_effect_update_target_entries(
   candidate : @checked.EffectProgramStaticCandidate,
   publication : @update_targets.UpdateTargetPublication?,
-  max_work : Int,
-  other_count? : Int = 0,
+  max_work : Int32,
+  other_count~ : Int32 = 0,
 ) -> Result[
   Array[ClientEffectUpdateTargetSelection],
   ClientEffectUpdateTargetIssue,
@@ -179,8 +179,8 @@ fn prepare_client_effect_update_target_entries(
 fn prepare_client_effect_store_target_entries(
   candidate : @checked.EffectProgramStaticCandidate,
   publication : @update_targets.StoreTargetPublication?,
-  max_work : Int,
-  other_count : Int,
+  max_work : Int32,
+  other_count : Int32,
 ) -> Result[
   Array[ClientEffectUpdateTargetSelection],
   ClientEffectUpdateTargetIssue,
@@ -276,8 +276,8 @@ fn prepare_client_effect_store_target_entries(
 fn prepare_client_effect_target_selections(
   candidate : @checked.EffectProgramStaticCandidate,
   publication : @update_targets.UpdateTargetPublication?,
-  max_work : Int,
-  store_targets? : @update_targets.StoreTargetPublication? = None,
+  max_work : Int32,
+  store_targets~ : @update_targets.StoreTargetPublication? = None,
 ) -> Result[ClientEffectUpdateTargetSelections?, ClientEffectUpdateTargetIssue] {
   let effects = @checked.effect_program_static_effects(candidate)
   let update_count = if publication is Some(_) {
@@ -582,7 +582,7 @@ fn emit_client_effect_target_selection_entries(
 /// selection or another Effect family cannot appear as a smaller UPDATE set.
 pub fn prepared_client_effect_update_target_count(
   prepared : PreparedClientEffectComputation,
-) -> Int? {
+) -> Int32? {
   guard prepared.target_selections is Some(selection) else { return None }
   let headers = @checked.effect_program_static_headers(
     prepared_client_effect_computation_candidate(prepared),
@@ -605,7 +605,7 @@ pub fn prepared_client_effect_update_target_count(
 /// alias, publication or installation body is read a second time.
 pub fn prepared_client_effect_target_selection_at(
   prepared : PreparedClientEffectComputation,
-  index : Int,
+  index : Int32,
 ) -> ClientEffectUpdateTargetSelection? {
   prepared.target_selections.bind(selection => selection.entries.get(index))
 }

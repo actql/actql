@@ -12,7 +12,7 @@ struct ResidentQuery {
 pub fn prepare_resident_query(
   query : FixedQuery,
   output_table : String,
-  max_sql_bytes : Int,
+  max_sql_bytes : Int32,
 ) -> Result[ResidentQuery, NativeQueryIssue] {
   if max_sql_bytes < 0 {
     return Err(InvalidLimits)
@@ -141,7 +141,7 @@ pub fn resident_query_drop_sql(value : ResidentQuery) -> String {
 ///|
 pub fn resident_query_parameter(
   value : ResidentQuery,
-  index : Int,
+  index : Int32,
 ) -> PhysicalParameter? {
   fixed_query_parameter(value.query, index)
 }

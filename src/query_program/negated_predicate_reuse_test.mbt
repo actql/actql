@@ -33,7 +33,7 @@ fn negated_predicate_expected(key : String, grouped : Bool) -> @program.Program 
 fn negated_predicate_program(
   tail : String,
   fields : String,
-  parameters? : Bool = false,
+  parameters~ : Bool = false,
 ) -> @program.Program {
   let declarations = if parameters {
     ",\"params\":{\"p\":{\"type\":\"number\",\"nullable\":true}}"
@@ -89,7 +89,7 @@ test "GROUP IS NOT and explicit NOT reuse one checked predicate value" {
       is Checked(_),
     )
     for (selected, grouped) in [(direct, explicit), (explicit, direct)] {
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(
           "SELECT " +
           selected +
@@ -118,7 +118,7 @@ test "DISTINCT ORDER IS NOT and explicit NOT reuse the evaluated output" {
       is Checked(_),
     )
     for (selected, ordered) in [(direct, explicit), (explicit, direct)] {
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(
           "SELECT DISTINCT " + selected + " AS value FROM t ORDER BY " + ordered,
           syntax_limits(),
@@ -150,7 +150,7 @@ test "negated predicate reuse retains mode operands and output scope" {
       ("x IS NOT NULL", "NOT (NOT (x IS NULL))"),
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT DISTINCT " + selected + " AS value FROM t ORDER BY " + ordered,
           syntax_limits(),
@@ -162,7 +162,7 @@ test "negated predicate reuse retains mode operands and output scope" {
       msg=ordered,
     )
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT DISTINCT x IS NOT NULL AS x FROM t ORDER BY NOT (x IS NULL)",
       syntax_limits(),
@@ -194,7 +194,7 @@ test "negated predicate reuse retains parameter holes and Boolean test typing" {
     "[\"value\",\"n\"]",
     parameters=true,
   )
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT x IS NOT DISTINCT FROM @p AS value, COUNT(*) AS n FROM t GROUP BY NOT (t.x IS DISTINCT FROM (@p))",
       syntax_limits(),
@@ -219,7 +219,7 @@ test "negated predicate reuse retains parameter holes and Boolean test typing" {
       )
     }
   }
-  let invalid = compile(
+  let invalid = @query_program.compile(
     @query.parse_query(
       "SELECT DISTINCT x IS NOT TRUE AS value FROM t ORDER BY NOT (t.x IS TRUE)",
       syntax_limits(),

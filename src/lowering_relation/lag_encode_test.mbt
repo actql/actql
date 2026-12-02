@@ -1,8 +1,8 @@
 ///|
 fn lag_owner(
   body : String,
-  declarations? : @parameter.Declarations? = None,
-  values? : @parameter.BoundValues? = None,
+  declarations~ : @parameter.Declarations? = None,
+  values~ : @parameter.BoundValues? = None,
 ) -> @lowering_relation.BoundPrepared {
   let checked = top_k_checked(body, declarations)
   @lowering_relation.bind_parameters(
@@ -96,8 +96,8 @@ test "lag binds a positive safe integer offset before kernel publication" {
           is Err(
             @lowering_relation.KernelFailure(
               0,
-              @lowering_relation.InvalidLagOffset
-            )
+              @lowering_relation.InvalidLagOffset,
+            ),
           ),
         )
     }

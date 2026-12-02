@@ -4,8 +4,8 @@ test "Pipe grouping-only AGGREGATE retains keys without invented calls" {
     text in [
       "FROM records |> AGGREGATE GROUP BY id", "FROM records AS original |> AGGREGATE GROUP BY original.id, amount |> ORDER BY id",
     ] {
-    let query = parse_query(text, query_limits()).unwrap()
-    guard operation_at(query, 0)
+    let query = @query_syntax.parse_query(text, query_limits()).unwrap()
+    guard @query_syntax.operation_at(query, 0)
       is Some(Group(keys, calls, PipeAggregate(_, _))) else {
       fail("grouping-only AGGREGATE uses the ordinary Pipe group scope")
     }
@@ -21,18 +21,20 @@ test "Pipe grouping-only AGGREGATE still requires a grouping clause" {
       "FROM records |> AGGREGATE", "FROM records |> AGGREGATE |> SELECT id",
     ] {
     assert_true(
-      parse_query(text, query_limits()) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_query(text, query_limits())
+      is Err({ issue: Syntax(_), .. }),
     )
   }
 }
 
 ///|
 test "Pipe grouping-only AGGREGATE permits an explicit empty key list" {
-  let query = parse_query(
+  let query = @query_syntax.parse_query(
     "FROM records |> AGGREGATE GROUP BY ()",
     query_limits(),
   ).unwrap()
-  guard operation_at(query, 0) is Some(Group(keys, calls, PipeAggregate(_, _))) else {
+  guard @query_syntax.operation_at(query, 0)
+    is Some(Group(keys, calls, PipeAggregate(_, _))) else {
     fail("an empty key list is a global group, not an absent GROUP BY clause")
   }
   assert_eq(keys.length(), 0)

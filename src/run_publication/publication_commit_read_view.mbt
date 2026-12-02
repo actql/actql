@@ -30,7 +30,7 @@ pub fn PublicationCommitPreparation::finish_view(
   let view = { owner: Some(preparation), released: false, observed: None, }
   preparation.view = Some(view)
   preparation.live += 1
-  preparation.peak = Int::max(preparation.peak, preparation.live)
+  preparation.peak = Int32::max(preparation.peak, preparation.live)
   Ok(view)
 }
 
@@ -58,7 +58,7 @@ fn PublicationCommitPreparation::read_view_inputs(
 pub fn PublicationCommitPreparation::view_count(
   preparation : PublicationCommitPreparation,
   view : PublicationCommitReadView,
-) -> Result[Int, PublicationCommitIssue] {
+) -> Result[Int32, PublicationCommitIssue] {
   let inputs = match preparation.read_view_inputs(view) {
     Ok(inputs) => inputs
     Err(issue) => return Err(issue)
@@ -83,7 +83,7 @@ pub fn PublicationCommitPreparation::view_count(
 pub fn PublicationCommitPreparation::view_contract(
   preparation : PublicationCommitPreparation,
   view : PublicationCommitReadView,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> Result[PublicationContract, PublicationCommitIssue] {
   let inputs = match preparation.read_view_inputs(view) {
     Ok(inputs) => inputs
@@ -138,7 +138,7 @@ pub fn PublicationCommitPreparation::view_contract(
 pub fn PublicationCommitPreparation::view_binding(
   preparation : PublicationCommitPreparation,
   view : PublicationCommitReadView,
-  binding_index : Int,
+  binding_index : Int32,
 ) -> Result[PublicationContract, PublicationCommitIssue] {
   let inputs = match preparation.read_view_inputs(view) {
     Ok(inputs) => inputs

@@ -1,5 +1,5 @@
 ///|
-fn physical_batch_fixture(cap : Int) -> CompletedOutputExport raise {
+fn physical_batch_fixture(cap : Int32) -> CompletedOutputExport raise {
   prepare_completed_output_export(
     export_fixture(capture_fixture()),
     2,

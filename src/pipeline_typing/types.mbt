@@ -1,29 +1,33 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
-  max_steps : Int
-  max_work : Int
-  max_text_bytes : Int
-  max_nodes : Int
-  max_tokens : Int
-  max_depth : Int
-} derive(Eq, Debug)
+  max_steps : Int32
+  max_work : Int32
+  max_text_bytes : Int32
+  max_nodes : Int32
+  max_tokens : Int32
+  max_depth : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
-  work : Int
-  text_bytes : Int
-  nodes : Int
-  tokens : Int
-} derive(Eq, Debug)
+  work : Int32
+  text_bytes : Int32
+  nodes : Int32
+  tokens : Int32
+}
 
 ///|
 /// Indices in the retained input list or authored step array; not semantic IDs.
+#derive(Eq, Debug)
 pub(all) enum Target {
-  Input(Int)
-  Step(Int)
-} derive(Eq, Debug)
+  Input(Int32)
+  Step(Int32)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -70,7 +74,7 @@ pub(all) enum IssueKind {
   Append(@append.IssueKind)
   Nest(@nest.IssueKind)
   Set(@set.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -95,12 +99,13 @@ pub struct CheckedStep {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum InputRole {
   Primary
   Left
   Right
-  Sample(Int)
-} derive(Eq, Debug)
+  Sample(Int32)
+}
 
 ///|
 pub struct InputOccurrence {
@@ -119,12 +124,15 @@ pub fn input_occurrences(step : CheckedStep) -> Array[InputOccurrence] {
 }
 
 ///|
-pub fn input_occurrence_count(step : CheckedStep) -> Int {
+pub fn input_occurrence_count(step : CheckedStep) -> Int32 {
   step.connections.entries.length()
 }
 
 ///|
-pub fn input_occurrence_at(step : CheckedStep, index : Int) -> InputOccurrence? {
+pub fn input_occurrence_at(
+  step : CheckedStep,
+  index : Int32,
+) -> InputOccurrence? {
   step.connections.entries.get(index)
 }
 
@@ -169,7 +177,7 @@ pub enum CheckedOperation {
   Traverse(selector~ : Target?, checked~ : @graph.CheckedTraverse)
   GraphConstruction(
     inputs~ : Array[Target],
-    checked~ : @graph.CheckedGraphConstruction
+    checked~ : @graph.CheckedGraphConstruction,
   )
   Vector(@vector.CheckedVector)
   Nearest(queries~ : Target, checked~ : @vector.CheckedNearest)
@@ -247,7 +255,7 @@ pub(all) enum InputContract {
     @stage.Stage,
     String,
     @decode.Cursor,
-    @model_environment.SourceViewCarrier
+    @model_environment.SourceViewCarrier,
   )
   CarrierInput(@carrier.Carrier)
   KeyedInput(@evidence.KeyedRelation)
@@ -259,7 +267,7 @@ pub(all) enum InputContract {
 ///|
 pub fn input_key(
   value : CheckedPipeline,
-  index : Int,
+  index : Int32,
 ) -> @evidence.KeyedRelation? {
   if index < 0 || index >= value.keyed_inputs.length() {
     None
@@ -272,7 +280,7 @@ pub fn input_key(
 /// Original admission handle, distinct from derived Carrier/evidence views.
 pub fn input_contract_at(
   value : CheckedPipeline,
-  index : Int,
+  index : Int32,
 ) -> InputContract? {
   value.input_contracts.get(index)
 }
@@ -293,25 +301,25 @@ pub fn inputs(value : CheckedPipeline) -> Array[(String, @carrier.Carrier)] {
 }
 
 ///|
-pub fn input_count(value : CheckedPipeline) -> Int {
+pub fn input_count(value : CheckedPipeline) -> Int32 {
   value.inputs.length()
 }
 
 ///|
 pub fn input_at(
   value : CheckedPipeline,
-  index : Int,
+  index : Int32,
 ) -> (String, @carrier.Carrier)? {
   value.inputs.get(index)
 }
 
 ///|
-pub fn step_count(value : CheckedPipeline) -> Int {
+pub fn step_count(value : CheckedPipeline) -> Int32 {
   value.steps.length()
 }
 
 ///|
-pub fn step_at(value : CheckedPipeline, index : Int) -> CheckedStep? {
+pub fn step_at(value : CheckedPipeline, index : Int32) -> CheckedStep? {
   if index < 0 || index >= value.steps.length() {
     None
   } else {
@@ -424,14 +432,18 @@ fn[T] fail(source : @decode.Cursor, kind : IssueKind) -> T raise Stop {
 ///|
 priv struct Budget {
   limits : Limits
-  mut work : Int
-  mut text : Int
-  mut nodes : Int
-  mut tokens : Int
+  mut work : Int32
+  mut text : Int32
+  mut nodes : Int32
+  mut tokens : Int32
 }
 
 ///|
-fn spend(b : Budget, source : @decode.Cursor, amount : Int) -> Unit raise Stop {
+fn spend(
+  b : Budget,
+  source : @decode.Cursor,
+  amount : Int32,
+) -> Unit raise Stop {
   if amount < 0 || amount > b.work {
     fail(source, BudgetExceeded)
   }
@@ -497,7 +509,7 @@ fn schema(
   target : Target,
   inputs : Array[(String, @carrier.Carrier)],
   steps : Array[CheckedStep],
-  allow_conditional? : Bool = false,
+  allow_conditional~ : Bool = false,
 ) -> @schema.Schema raise Stop {
   let value = carrier(target, inputs, steps)
   match value {

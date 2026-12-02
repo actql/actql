@@ -1,5 +1,5 @@
 ///|
-extern "C" fn channel_reuse_closed_descriptor(descriptor : Int) -> Int = "actql_executor_slot_test_reuse_closed_descriptor"
+extern "C" fn channel_reuse_closed_descriptor(descriptor : Int32) -> Int32 = "actql_executor_slot_test_reuse_closed_descriptor"
 
 ///|
 fn channel_close_custody_fixture(

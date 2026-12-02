@@ -22,10 +22,10 @@ pub fn gcs_collection_issue_reference(
   declared_wire : String,
   connector_id : String,
   issuer : @admitted.ReferenceIssuer,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
 ) -> Result[@admitted.CheckedValue, @original.CollectionReferenceIssue] {
   @original.issue_collection_reference(
     original,

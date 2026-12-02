@@ -1,18 +1,18 @@
 ///|
 fn indexed_snapshot_fixture(
   name : String,
-  derive_name? : String = "next",
-  projection? : Bool = false,
-  operation? : String? = None,
-  rows? : String? = None,
-  nullable? : Bool = false,
-  keyed? : Bool = false,
-  binding? : Bool = false,
-  ordered_binding? : Bool = false,
-  work? : Int = 100000,
-  entries? : Int = 10000,
-  name_bytes? : Int = 10000,
-  selected? : Bool = false,
+  derive_name~ : String = "next",
+  projection~ : Bool = false,
+  operation~ : String? = None,
+  rows~ : String? = None,
+  nullable~ : Bool = false,
+  keyed~ : Bool = false,
+  binding~ : Bool = false,
+  ordered_binding~ : Bool = false,
+  work~ : Int32 = 100000,
+  entries~ : Int32 = 10000,
+  name_bytes~ : Int32 = 10000,
+  selected~ : Bool = false,
 ) -> BoundedBindingRowsExecution raise {
   let input_rows = rows.unwrap_or("[{\"id\":1,\"" + name + "\":7}]")
   let source_owner = bound_pipeline(

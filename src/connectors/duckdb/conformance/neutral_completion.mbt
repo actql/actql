@@ -48,7 +48,7 @@ pub fn strategy_fixture_duckdb_managed_dispatch(
 fn strategy_fixture_duckdb_only_impl(
   f : StrategyFixture,
   managed : Bool,
-  local_start_index? : Int = 0,
+  local_start_index~ : Int32 = 0,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
   let generated = Array::makei(@strategy.graph_task_count(f.graph) - 1, i => {
     fixture_generated(

@@ -41,8 +41,8 @@ test "live producer binding only narrows original liveness and shares storage" {
 fn producer_consumer(
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
-  extra_input? : Bool = false,
-  selected? : String = "a",
+  extra_input~ : Bool = false,
+  selected~ : String = "a",
 ) -> @lower.BoundPrepared {
   let producer = @pipeline.produced_input(
     @lower.pipeline(@lower.bound_preparation(owner)),

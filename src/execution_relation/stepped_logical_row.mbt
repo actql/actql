@@ -8,11 +8,11 @@ priv struct SteppedLogicalRow[T] {
   row : T
   workspace : RowWorkspace
   writer : @encode.Writer
-  mut column : Int
-  mut key_position : Int
-  mut phase : Int
+  mut column : Int32
+  mut key_position : Int32
+  mut phase : Int32
   mut measure : LogicalMeasureCursor?
-  mut measure_reserved : Int
+  mut measure_reserved : Int32
   mut wire : SteppedRuntimeWire?
   mut closed : Bool
 }
@@ -119,7 +119,7 @@ fn[T] close_stepped_logical_row(cursor : SteppedLogicalRow[T]) -> Unit {
 }
 
 ///|
-fn logical_measure_frames(cursor : LogicalMeasureCursor) -> Int {
+fn logical_measure_frames(cursor : LogicalMeasureCursor) -> Int32 {
   let wire = match cursor.emit {
     Some(CapturedWire(emit)) => @admitted.wire_emit_pending_frames(emit)
     Some(TextWire(_)) | Some(ScalarWire(_, _)) => 1

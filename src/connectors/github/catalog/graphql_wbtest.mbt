@@ -30,7 +30,7 @@ test "repository access validates borrowed bounded ASCII names without request D
 ///|
 fn graphql_node(
   id : String,
-  database_id : Int,
+  database_id : Int32,
   name : String,
   page_info : String,
   nodes : String,
@@ -50,7 +50,7 @@ fn graphql_node(
 
 ///|
 /// One GraphQL Issue node; `fields` replaces the named defaults.
-fn graphql_issue(number : Int, fields : Array[(String, String)]) -> String {
+fn graphql_issue(number : Int32, fields : Array[(String, String)]) -> String {
   let n = number.to_string()
   let values : Array[(String, String)] = [
     ("number", n),
@@ -104,17 +104,14 @@ test "requests carry only the fixed read query and typed variables" {
     since: None,
   }).unwrap()
   let variables : Json = {
-    "id": "R_A".to_json(),
+    "id": Json("R_A"),
     "first": Json::number(100.0),
     "after": Json::null(),
     "states": Json::null(),
     "labels": Json::null(),
     "since": Json::null(),
   }
-  let expected : Json = {
-    "query": issues_query.to_json(),
-    "variables": variables,
-  }
+  let expected : Json = { "query": Json(issues_query), "variables": variables }
   assert_eq(body, expected.stringify())
   assert_true(!issues_query.contains("mutation"))
   assert_true(issues_query.has_prefix("query ActqlIssues("))
@@ -343,7 +340,7 @@ test "milestone title is not a database ID or filter selector" {
   let info = "{\"hasNextPage\":false,\"endCursor\":null}"
   for title in ["2", "*", "none", "null", "", "  release β / 日本語  "] {
     let milestone : Json = {
-      "title": title.to_json(),
+      "title": Json(title),
       "number": 71,
       "databaseId": 805,
       "id": "M_X",

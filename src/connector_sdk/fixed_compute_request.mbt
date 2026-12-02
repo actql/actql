@@ -12,8 +12,8 @@ struct FixedComputeRequest {
 /// request. A common fragment is not an implementation-local fallback budget.
 pub(all) struct FixedComputeCapacity {
   contract_cid : String
-  max_rows : Int
-  max_value_bytes : Int
+  max_rows : Int32
+  max_value_bytes : Int32
   common_fragment : @lower.SequenceRequirements?
 }
 
@@ -22,8 +22,8 @@ pub(all) enum FixedComputeIssue {
   UnsupportedInputShape
   InputUnavailable
   ForeignPreparation
-  ForeignRequest(Int)
-  ForeignCapability(Int)
+  ForeignRequest(Int32)
+  ForeignCapability(Int32)
   CapabilityClosed
   ComputeUnsupported
   NotSelected
@@ -94,7 +94,7 @@ pub fn prepare_fixed_compute_request(
 /// exact operation edge; the caller cannot substitute equal row contents.
 pub fn prepare_selected_fixed_compute_request(
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
   inputs : Array[@execution.ProducerRead],
   capacity : FixedComputeCapacity,
 ) -> Result[FixedComputeRequest, FixedComputeIssue] {
@@ -143,7 +143,7 @@ pub fn prepare_selected_fixed_compute_request(
 /// this request; a supplied read is never represented as a producer output.
 pub fn prepare_selected_fixed_compute_request_with_inputs(
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
   inputs : Array[@execution.FixedRelationRead],
   capacity : FixedComputeCapacity,
 ) -> Result[FixedComputeRequest, FixedComputeIssue] {
@@ -245,7 +245,7 @@ pub fn fixed_compute_request_capacity(
 ///|
 pub fn fixed_compute_request_input(
   request : FixedComputeRequest,
-  index : Int,
+  index : Int32,
 ) -> @execution.FixedRelationRead? {
   request.inputs.get(index)
 }
@@ -260,7 +260,9 @@ pub fn fixed_compute_request_has_supplied_input(
 }
 
 ///|
-pub fn fixed_compute_request_input_count(request : FixedComputeRequest) -> Int {
+pub fn fixed_compute_request_input_count(
+  request : FixedComputeRequest,
+) -> Int32 {
   request.inputs.length()
 }
 

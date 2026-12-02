@@ -39,11 +39,11 @@ fn owned_fixed_from_output(
   registry_json : String,
   values_json : String,
   fragment_json : String,
-  projection? : String = "id",
-  predicate? : String = "id > 2",
-  count? : Bool = false,
-  keyed_count? : Bool = false,
-  inner_join? : Bool = false,
+  projection~ : String = "id",
+  predicate~ : String = "id > 2",
+  count~ : Bool = false,
+  keyed_count~ : Bool = false,
+  inner_join~ : Bool = false,
 ) -> OwnedFixedFixture {
   try {
     let receiver = if inner_join {
@@ -324,7 +324,7 @@ pub fn owned_join_create(
 ///|
 fn issued_fixture_join_consumer(
   owner : @lower.BoundPrepared,
-  field? : String = "id",
+  field~ : String = "id",
 ) -> @lower.BoundPrepared {
   let source = @pipeline.produced_input(
     @lower.pipeline(@lower.bound_preparation(owner)),
@@ -393,8 +393,8 @@ pub fn owned_fixed_retained_input(
 #export_name("ownedFixedManagedInput")
 pub fn owned_fixed_managed_input(
   value : OwnedFixedFixture,
-  output : @execution.ManagedCompletedOutput[Int],
-) -> @execution.ManagedProducerRead[Int]? {
+  output : @execution.ManagedCompletedOutput[Int32],
+) -> @execution.ManagedProducerRead[Int32]? {
   @execution.prepare_managed_producer_read(
     @execution.generated_sequence_owner(value.consumer),
     0,
@@ -409,8 +409,8 @@ pub fn owned_fixed_managed_input(
 #export_name("ownedFixedManagedInputUsage")
 pub fn owned_fixed_managed_input_usage(
   value : OwnedFixedFixture,
-  input : @execution.ManagedProducerRead[Int],
-) -> Array[Int] {
+  input : @execution.ManagedProducerRead[Int32],
+) -> Array[Int32] {
   let owner = @execution.generated_sequence_owner(value.consumer)
   let measurement = @execution.prepare_reused_managed_producer_measurement(
     [input],
@@ -431,9 +431,9 @@ pub fn owned_fixed_managed_input_usage(
 #export_name("managedSelectedTextMeasurements")
 pub fn managed_selected_text_measurements(
   value : OwnedFixedFixture,
-  output : @execution.ManagedCompletedOutput[Int],
-  rows : Array[Int],
-) -> Array[Int] raise {
+  output : @execution.ManagedCompletedOutput[Int32],
+  rows : Array[Int32],
+) -> Array[Int32] raise {
   assert_true(
     rows.length() <= @execution.managed_completed_output_row_count(output),
   )
@@ -477,8 +477,8 @@ pub fn managed_selected_text_measurements(
 #export_name("ownedFixedManagedCountInput")
 pub fn owned_fixed_managed_count_input(
   value : OwnedFixedFixture,
-  output : @execution.ManagedCompletedOutput[Int],
-) -> @execution.ManagedProducerRead[Int] {
+  output : @execution.ManagedCompletedOutput[Int32],
+) -> @execution.ManagedProducerRead[Int32] {
   let query = @duckdb.fixed_compute_query(value.compute)
   let owner = @duckdb.fixed_query_owner(query)
   let receiver = issued_fixture_consumer(
@@ -495,8 +495,8 @@ pub fn owned_fixed_managed_count_input(
 #export_name("ownedFixedManagedKeyedCountInput")
 pub fn owned_fixed_managed_keyed_count_input(
   value : OwnedFixedFixture,
-  output : @execution.ManagedCompletedOutput[Int],
-) -> @execution.ManagedProducerRead[Int] {
+  output : @execution.ManagedCompletedOutput[Int32],
+) -> @execution.ManagedProducerRead[Int32] {
   let query = @duckdb.fixed_compute_query(value.compute)
   let owner = @duckdb.fixed_query_owner(query)
   let receiver = issued_fixture_consumer(
@@ -512,8 +512,8 @@ pub fn owned_fixed_managed_keyed_count_input(
 ///|
 #export_name("managedFixedQuery")
 pub fn managed_fixed_query(
-  input : @execution.ManagedProducerRead[Int],
-) -> @duckdb.ManagedFixedQuery[Int] {
+  input : @execution.ManagedProducerRead[Int32],
+) -> @duckdb.ManagedFixedQuery[Int32] {
   @duckdb.prepare_managed_fixed_query(input, "managed_input", {
     max_entries: 100,
     max_sql_bytes: 10000,
@@ -530,9 +530,9 @@ pub fn managed_fixed_query(
 ///|
 #export_name("ownedFixedManagedFilterInput")
 pub fn owned_fixed_managed_filter_input(
-  query : @duckdb.ManagedFixedQuery[Int],
-  output : @execution.ManagedCompletedOutput[Int],
-) -> @execution.ManagedProducerRead[Int] {
+  query : @duckdb.ManagedFixedQuery[Int32],
+  output : @execution.ManagedCompletedOutput[Int32],
+) -> @execution.ManagedProducerRead[Int32] {
   let owner = @duckdb.managed_fixed_query_owner(query)
   let receiver = issued_fixture_consumer(
     owner,
@@ -547,7 +547,7 @@ pub fn owned_fixed_managed_filter_input(
 ///|
 #export_name("managedFixedQueryParameter")
 pub fn managed_fixed_query_parameter(
-  query : @duckdb.ManagedFixedQuery[Int],
+  query : @duckdb.ManagedFixedQuery[Int32],
 ) -> String raise {
   let parameter = @duckdb.managed_fixed_query_parameter(query, 0).unwrap()
   let writer = @encode.writer(10000, 100, 10)
@@ -558,8 +558,8 @@ pub fn managed_fixed_query_parameter(
 ///|
 #export_name("managedColumnMeasurement")
 pub fn managed_column_measurement(
-  input : @execution.ManagedProducerRead[Int],
-) -> Array[Int] {
+  input : @execution.ManagedProducerRead[Int32],
+) -> Array[Int32] {
   let facts = @execution.managed_producer_read_column_measurement(input, 0).unwrap()
   [facts.rows, facts.bytes, facts.nodes, facts.max_value_bytes, facts.null_rows]
 }
@@ -567,8 +567,8 @@ pub fn managed_column_measurement(
 ///|
 #export_name("managedFixedViewPlan")
 pub fn managed_fixed_view_plan(
-  query : @duckdb.ManagedFixedQuery[Int],
-) -> @execution.ManagedViewPlan[Int] {
+  query : @duckdb.ManagedFixedQuery[Int32],
+) -> @execution.ManagedViewPlan[Int32] {
   @duckdb.prepare_managed_fixed_view_plan(query, {
     max_entries: 100,
     max_sql_bytes: 10000,
@@ -585,7 +585,7 @@ pub fn managed_fixed_view_plan(
 ///|
 #export_name("managedFilterOccurrenceSql")
 pub fn managed_filter_occurrence_sql(
-  query : @duckdb.ManagedFixedQuery[Int],
+  query : @duckdb.ManagedFixedQuery[Int32],
   ordinal : String,
   occurrence_name : String,
 ) -> String {
@@ -605,9 +605,9 @@ pub fn managed_filter_occurrence_sql(
 ///|
 #export_name("managedFilterSelection")
 pub fn managed_filter_selection(
-  query : @duckdb.ManagedFixedQuery[Int],
-  rows : Array[Int],
-) -> @execution.ManagedViewSelection[Int] {
+  query : @duckdb.ManagedFixedQuery[Int32],
+  rows : Array[Int32],
+) -> @execution.ManagedViewSelection[Int32] {
   @duckdb.prepare_managed_filter_selection(
     query,
     rows,
@@ -641,8 +641,8 @@ pub fn managed_fixture_enable_index(
 /// by the Node test Host; no arbitrary subset totals are inferred here.
 #export_name("managedSingleRowSelectionFacts")
 pub fn managed_single_row_selection_facts(
-  input : @execution.ManagedProducerRead[Int],
-  rows : Int,
+  input : @execution.ManagedProducerRead[Int32],
+  rows : Int32,
 ) -> @execution.ManagedViewOutputFacts raise {
   let column = @execution.managed_producer_read_column_measurement(input, 0).unwrap()
   assert_eq(column.rows, 1)
@@ -670,8 +670,8 @@ pub fn managed_single_row_selection_facts(
 ///|
 #export_name("managedFixedQueryMatches")
 pub fn managed_fixed_query_matches(
-  query : @duckdb.ManagedFixedQuery[Int],
-  input : @execution.ManagedProducerRead[Int],
+  query : @duckdb.ManagedFixedQuery[Int32],
+  input : @execution.ManagedProducerRead[Int32],
 ) -> Bool {
   @duckdb.managed_fixed_query_matches(query, input)
 }
@@ -679,7 +679,7 @@ pub fn managed_fixed_query_matches(
 ///|
 #export_name("managedFixedQuerySql")
 pub fn managed_fixed_query_sql(
-  query : @duckdb.ManagedFixedQuery[Int],
+  query : @duckdb.ManagedFixedQuery[Int32],
 ) -> Array[String] {
   [
     @duckdb.managed_fixed_query_create_sql(query),
@@ -690,7 +690,7 @@ pub fn managed_fixed_query_sql(
 ///|
 #export_name("managedFixedQueryInputFileSql")
 pub fn managed_fixed_query_input_file_sql(
-  query : @duckdb.ManagedFixedQuery[Int],
+  query : @duckdb.ManagedFixedQuery[Int32],
 ) -> String {
   @duckdb.managed_fixed_query_column_file_sql(query, 10000).unwrap()
 }
@@ -698,24 +698,24 @@ pub fn managed_fixed_query_input_file_sql(
 ///|
 #export_name("managedFixedQueryOutputRowCeiling")
 pub fn managed_fixed_query_output_row_ceiling(
-  query : @duckdb.ManagedFixedQuery[Int],
-  input_max_rows : Int,
-) -> Int {
+  query : @duckdb.ManagedFixedQuery[Int32],
+  input_max_rows : Int32,
+) -> Int32 {
   @duckdb.managed_fixed_query_output_row_ceiling(query, input_max_rows)
 }
 
 ///|
 #export_name("managedQueryCompletion")
 pub fn managed_query_completion(
-  query : @duckdb.ManagedFixedQuery[Int],
+  query : @duckdb.ManagedFixedQuery[Int32],
   profile : @execution.ManagedExecutionProfile,
   registry_json : String,
   values_json : String,
   fragment_json : String,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
   authorize : () -> Bool,
   transport : (@execution.ManagedOutputValueReceipt) -> Bool,
-) -> @duckdb_compute.ManagedInputDuckDBCompletion[Int] raise {
+) -> @duckdb_compute.ManagedInputDuckDBCompletion[Int32] raise {
   let generated = fixture_generated(
     @duckdb.managed_fixed_query_owner(query),
     registry_json,
@@ -761,9 +761,9 @@ pub fn managed_query_completion(
 ///|
 #export_name("managedCountRead")
 pub fn managed_count_read(
-  query : @duckdb.ManagedFixedQuery[Int],
-  output : @execution.ManagedCompletedOutput[Int],
-) -> @execution.ManagedProducerRead[Int] {
+  query : @duckdb.ManagedFixedQuery[Int32],
+  output : @execution.ManagedCompletedOutput[Int32],
+) -> @execution.ManagedProducerRead[Int32] {
   let owner = @duckdb.managed_fixed_query_owner(query)
   let reader = issued_fixture_consumer(
     owner,
@@ -853,7 +853,7 @@ pub fn owned_fixed_consume_output(
 
 ///|
 #export_name("ownedFixedRowCount")
-pub fn owned_fixed_row_count(value : OwnedFixedFixture) -> Int {
+pub fn owned_fixed_row_count(value : OwnedFixedFixture) -> Int32 {
   @execution.producer_read_row_count(
     @duckdb.fixed_import_input(
       @duckdb.fixed_compute_import(value.compute, 0).unwrap(),
@@ -863,7 +863,7 @@ pub fn owned_fixed_row_count(value : OwnedFixedFixture) -> Int {
 
 ///|
 #export_name("ownedFixedColumnCount")
-pub fn owned_fixed_column_count(value : OwnedFixedFixture) -> Int {
+pub fn owned_fixed_column_count(value : OwnedFixedFixture) -> Int32 {
   @duckdb.fixed_import_column_count(
     @duckdb.fixed_compute_import(value.compute, 0).unwrap(),
   )
@@ -871,7 +871,7 @@ pub fn owned_fixed_column_count(value : OwnedFixedFixture) -> Int {
 
 ///|
 #export_name("ownedFixedSql")
-pub fn owned_fixed_sql(value : OwnedFixedFixture, kind : Int) -> String {
+pub fn owned_fixed_sql(value : OwnedFixedFixture, kind : Int32) -> String {
   let imported = @duckdb.fixed_compute_import(value.compute, 0).unwrap()
   match kind {
     0 => @duckdb.fixed_import_create_sql(imported)
@@ -885,8 +885,8 @@ pub fn owned_fixed_sql(value : OwnedFixedFixture, kind : Int) -> String {
 #export_name("ownedFixedParameter")
 pub fn owned_fixed_parameter(
   value : OwnedFixedFixture,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
   predicate : Bool,
 ) -> String {
   let parameter = if predicate {
@@ -916,7 +916,7 @@ pub fn owned_fixed_parameter(
 pub fn owned_fixed_begin(
   value : OwnedFixedFixture,
   names : String,
-  max_rows : Int,
+  max_rows : Int32,
 ) -> Bool {
   if value.receiving is Some(_) {
     return false
@@ -946,7 +946,7 @@ pub fn owned_fixed_begin(
 #export_name("ownedFixedAccept")
 pub fn owned_fixed_accept(
   value : OwnedFixedFixture,
-  rows : Int,
+  rows : Int32,
   data : String,
 ) -> Bool {
   guard value.receiving is Some(receiving) else { return false }

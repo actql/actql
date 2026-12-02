@@ -29,7 +29,7 @@ extern "C" fn root_control_quote_ffi(
   backing : Backing,
   maximum_request : Int64,
   objects : Int64,
-  include_context : Int,
+  include_context : Int32,
 ) -> Int64 = "actql_bootstrap_root_control_quote"
 
 ///|
@@ -37,7 +37,7 @@ extern "C" fn root_control_quote_ffi(
 extern "C" fn root_control_available_ffi(
   backing : Backing,
   bytes : Int64,
-) -> Int = "actql_bootstrap_root_control_available"
+) -> Int32 = "actql_bootstrap_root_control_available"
 
 ///|
 #borrow(backing)
@@ -45,7 +45,7 @@ extern "C" fn prepare_root_control_ffi(
   backing : Backing,
   maximum_request : Int64,
   requests : Int64,
-) -> Int = "actql_bootstrap_prepare_root_control"
+) -> Int32 = "actql_bootstrap_prepare_root_control"
 
 ///|
 #borrow(backing)
@@ -53,19 +53,19 @@ extern "C" fn extend_root_control_ffi(
   backing : Backing,
   maximum_request : Int64,
   requests : Int64,
-) -> Int = "actql_bootstrap_extend_root_control"
+) -> Int32 = "actql_bootstrap_extend_root_control"
 
 ///|
 #borrow(backing)
-extern "C" fn enter_root_control_ffi(backing : Backing) -> Int = "actql_bootstrap_enter_root_control"
+extern "C" fn enter_root_control_ffi(backing : Backing) -> Int32 = "actql_bootstrap_enter_root_control"
 
 ///|
 #borrow(backing)
-extern "C" fn leave_root_control_ffi(backing : Backing) -> Int = "actql_bootstrap_leave_root_control"
+extern "C" fn leave_root_control_ffi(backing : Backing) -> Int32 = "actql_bootstrap_leave_root_control"
 
 ///|
 #borrow(backing)
-extern "C" fn close_root_control_ffi(backing : Backing) -> Int = "actql_bootstrap_close_root_control"
+extern "C" fn close_root_control_ffi(backing : Backing) -> Int32 = "actql_bootstrap_close_root_control"
 
 ///|
 #borrow(backing)
@@ -244,7 +244,7 @@ fn[T] NativeHostBootstrap::extend_root_control(
   original : T,
   scope : NativeBootstrapBorrow[T],
   construction : NativeControlConstruction,
-  cleanup? : Bool = false,
+  cleanup~ : Bool = false,
 ) -> Result[Unit, NativeBootstrapIssue] {
   match self.require_borrow_current(original, scope) {
     Err(issue) => return Err(issue)
@@ -305,7 +305,7 @@ fn[T] NativeHostBootstrap::enter_root_control(
   self : NativeHostBootstrap[T],
   original : T,
   scope : NativeBootstrapBorrow[T],
-  cleanup? : Bool = false,
+  cleanup~ : Bool = false,
 ) -> Bool {
   match self.require_borrow_current(original, scope) {
     Err(_) => return false
@@ -397,7 +397,7 @@ fn[T] NativeHostBootstrap::close_root_control(
 extern "C" fn request_control_scope_ffi(
   backing : Backing,
   domain : PhysicalExtentDomain,
-) -> Int = "actql_bootstrap_request_control_scope"
+) -> Int32 = "actql_bootstrap_request_control_scope"
 
 ///|
 #borrow(backing)
@@ -418,7 +418,7 @@ fn[T] NativeHostBootstrap::finish_root_control_cohort(
   self : NativeHostBootstrap[T],
   original : T,
   scope : NativeBootstrapBorrow[T],
-  cleanup? : Bool = false,
+  cleanup~ : Bool = false,
 ) -> Result[Unit, NativeBootstrapIssue] {
   match self.require_borrow_current(original, scope) {
     Err(issue) => return Err(issue)
@@ -520,7 +520,7 @@ fn[T] NativeHostBootstrap::with_backed_read_bookkeeping(
   self : NativeHostBootstrap[T],
   original : T,
   action : () -> Result[Unit, NativeBackedExecutionIssue],
-  cleanup? : Bool = false,
+  cleanup~ : Bool = false,
 ) -> Result[Unit, NativeBackedExecutionIssue] {
   // Existing imported profiles keep their original entrance. The ordinary
   // Resident installs enclosing control before selecting its payload.

@@ -5,9 +5,9 @@ test "original succeeded state reader binds canonical original Run and Manifest 
   let fixture = commit_read_fixture()
   let run = fixture.originals[0]
   let manifest = fixture.originals[2]
-  let names = manifest_result_names(manifest).unwrap()
-  let wire = issue_succeeded_run_state_wire(
-    run_definition_run_id(run).unwrap(),
+  let names = @run_publication.manifest_result_names(manifest).unwrap()
+  let wire = @run_publication.issue_succeeded_run_state_wire(
+    @run_publication.run_definition_run_id(run).unwrap(),
     "2026-09-17T00:00:03.000Z",
     names,
     names,
@@ -18,9 +18,9 @@ test "original succeeded state reader binds canonical original Run and Manifest 
     4096,
     32,
   ).unwrap()
-  let wire = prepare_run_state_observation(
+  let wire = @run_publication.prepare_run_state_observation(
       wire,
-      run_definition_run_id(run).unwrap(),
+      @run_publication.run_definition_run_id(run).unwrap(),
       0L,
       65536,
       4096,
@@ -30,7 +30,9 @@ test "original succeeded state reader binds canonical original Run and Manifest 
     .wire(0L)
     .unwrap()
   assert_eq(
-    validate_original_succeeded_run_state(run, manifest, wire, 65536, 4096, 32),
+    @run_publication.validate_original_succeeded_run_state(
+      run, manifest, wire, 65536, 4096, 32,
+    ),
     Ok(()),
   )
   assert_true(!wire.contains("control"))
@@ -50,14 +52,16 @@ test "original succeeded state reader binds canonical original Run and Manifest 
       wire.replace(old="\"version\":", new="\"version\":null,\"version\":"),
     ] {
     assert_true(
-      validate_original_succeeded_run_state(
+      @run_publication.validate_original_succeeded_run_state(
         run, manifest, invalid, 65536, 4096, 32,
       )
       is Err(_),
     )
   }
   assert_true(
-    validate_original_succeeded_run_state(run, manifest, wire, 1, 4096, 32)
+    @run_publication.validate_original_succeeded_run_state(
+      run, manifest, wire, 1, 4096, 32,
+    )
     is Err(_),
   )
 }
@@ -67,8 +71,8 @@ test "original succeeded state reader refuses foreign declared names and origina
   let fixture = commit_read_fixture()
   let run = fixture.originals[0]
   let manifest = fixture.originals[2]
-  let wire = issue_succeeded_run_state_wire(
-    run_definition_run_id(run).unwrap(),
+  let wire = @run_publication.issue_succeeded_run_state_wire(
+    @run_publication.run_definition_run_id(run).unwrap(),
     "2026-09-17T00:00:03.000Z",
     ["foreign"],
     ["foreign"],
@@ -79,9 +83,9 @@ test "original succeeded state reader refuses foreign declared names and origina
     4096,
     32,
   ).unwrap()
-  let wire = prepare_run_state_observation(
+  let wire = @run_publication.prepare_run_state_observation(
       wire,
-      run_definition_run_id(run).unwrap(),
+      @run_publication.run_definition_run_id(run).unwrap(),
       0L,
       65536,
       4096,
@@ -91,12 +95,14 @@ test "original succeeded state reader refuses foreign declared names and origina
     .wire(0L)
     .unwrap()
   assert_true(
-    validate_original_succeeded_run_state(run, manifest, wire, 65536, 4096, 32)
+    @run_publication.validate_original_succeeded_run_state(
+      run, manifest, wire, 65536, 4096, 32,
+    )
     is Err(_),
   )
   let other = fixture.originals[1]
   assert_true(
-    validate_original_succeeded_run_state(
+    @run_publication.validate_original_succeeded_run_state(
       other, manifest, wire, 65536, 4096, 32,
     )
     is Err(_),
@@ -108,9 +114,9 @@ test "historical succeeded custody is not current public state or zero-counter i
   let fixture = commit_read_fixture()
   let run = fixture.originals[0]
   let manifest = fixture.originals[2]
-  let names = manifest_result_names(manifest).unwrap()
-  let historical = issue_succeeded_run_state_wire(
-    run_definition_run_id(run).unwrap(),
+  let names = @run_publication.manifest_result_names(manifest).unwrap()
+  let historical = @run_publication.issue_succeeded_run_state_wire(
+    @run_publication.run_definition_run_id(run).unwrap(),
     "2026-09-17T00:00:03.000Z",
     names,
     names,
@@ -126,13 +132,13 @@ test "historical succeeded custody is not current public state or zero-counter i
   // a fabricated counter merely to validate an old exact-capacity body.
   let exact = @utf8.encode(historical).length()
   assert_eq(
-    validate_historical_original_succeeded_run_state(
+    @run_publication.validate_historical_original_succeeded_run_state(
       run, manifest, historical, exact, 4096, 32,
     ),
     Ok(()),
   )
   assert_true(
-    validate_historical_original_succeeded_run_state(
+    @run_publication.validate_historical_original_succeeded_run_state(
       run,
       manifest,
       historical,
@@ -144,20 +150,20 @@ test "historical succeeded custody is not current public state or zero-counter i
   )
 
   assert_eq(
-    validate_historical_original_succeeded_run_state(
+    @run_publication.validate_historical_original_succeeded_run_state(
       run, manifest, historical, 65536, 4096, 32,
     ),
     Ok(()),
   )
   assert_true(
-    validate_original_succeeded_run_state(
+    @run_publication.validate_original_succeeded_run_state(
       run, manifest, historical, 65536, 4096, 32,
     )
     is Err(_),
   )
-  let current = prepare_run_state_observation(
+  let current = @run_publication.prepare_run_state_observation(
       historical,
-      run_definition_run_id(run).unwrap(),
+      @run_publication.run_definition_run_id(run).unwrap(),
       7L,
       65536,
       4096,
@@ -167,7 +173,7 @@ test "historical succeeded custody is not current public state or zero-counter i
     .wire(7L)
     .unwrap()
   assert_eq(
-    validate_original_succeeded_run_state(
+    @run_publication.validate_original_succeeded_run_state(
       run, manifest, current, 65536, 4096, 32,
     ),
     Ok(()),
@@ -185,7 +191,7 @@ test "historical succeeded custody is not current public state or zero-counter i
       current.replace(old="\"revision\":7", new="\"revision\":null"),
     ] {
     assert_true(
-      validate_historical_original_succeeded_run_state(
+      @run_publication.validate_historical_original_succeeded_run_state(
         run, manifest, invalid, 65536, 4096, 32,
       )
       is Err(_),

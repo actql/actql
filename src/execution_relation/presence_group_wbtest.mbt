@@ -2,7 +2,7 @@
 fn presence_group_input(
   owner : @lower.BoundPrepared,
   empty : Bool,
-  nullable_key? : Bool = false,
+  nullable_key~ : Bool = false,
 ) -> CapturedRows {
   let input = prepare_admitted_input(owner, 0, 4, stream_value_limits()).unwrap()
   if !empty {
@@ -32,11 +32,11 @@ fn presence_group_input(
 
 ///|
 fn presence_group_fixture(
-  empty? : Bool = false,
-  dynamic? : Bool = false,
-  nullable_key? : Bool = false,
-  input_limits? : ValueLimits = run_limits().input_values,
-  workspace_limit? : Int = 10000,
+  empty~ : Bool = false,
+  dynamic~ : Bool = false,
+  nullable_key~ : Bool = false,
+  input_limits~ : ValueLimits = run_limits().input_values,
+  workspace_limit~ : Int32 = 10000,
 ) -> (
   @lower.BoundPrepared,
   @bounded.Control,

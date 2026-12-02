@@ -1,6 +1,6 @@
 ///|
 test "Graph distinguishes producers definitions labels and columns" {
-  let parsed = parse_graph(
+  let parsed = @query_syntax.parse_graph(
     "GRAPH (NODE TABLES (`node input` AS N KEY (tenant, id) LABEL Person PROPERTIES (name AS display)) EDGE TABLES (edges AS E KEY (edge_id) SOURCE KEY (src_tenant, src) REFERENCES N (tenant, id) DESTINATION KEY (dst_tenant, dst) REFERENCES N LABEL R NO PROPERTIES))",
     query_limits(),
   ).unwrap()
@@ -34,7 +34,7 @@ test "Graph distinguishes producers definitions labels and columns" {
 
 ///|
 test "Graph preserves omitted properties versus explicit no properties" {
-  let parsed = parse_graph(
+  let parsed = @query_syntax.parse_graph(
     "GRAPH (NODE TABLES (rows AS N KEY (id), rows AS M KEY (id) NO PROPERTIES))",
     query_limits(),
   ).unwrap()
@@ -49,7 +49,7 @@ test "Graph preserves omitted properties versus explicit no properties" {
 
 ///|
 test "Graph retains multiple static labels and quoted spelling" {
-  let parsed = parse_graph(
+  let parsed = @query_syntax.parse_graph(
     "GRAPH (NODE TABLES (rows AS `Node definition` KEY (`Key`) DEFAULT LABEL PROPERTIES ARE ALL COLUMNS EXCEPT (`Private`) LABEL Person PROPERTIES (`Key` AS `Visible key`)))",
     query_limits(),
   ).unwrap()
@@ -78,7 +78,10 @@ test "Graph refuses unsupported mapping syntax without reinterpretation" {
       "GRAPH (NODE TABLES (rows KEY (id) DYNAMIC LABEL (kind)))", "GRAPH (NODE TABLES (rows KEY (id)) EDGE TABLES (edges KEY (id) SOURCE KEY (src) REFERENCES missing.part DESTINATION KEY (dst) REFERENCES rows))",
       "CREATE PROPERTY GRAPH g NODE TABLES (rows KEY (id))", "graph(nodes: {from: rows, id: \"id\"})",
     ] {
-    assert_true(parse_graph(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_graph(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -95,9 +98,9 @@ test "Graph uses existing source and syntax work bounds" {
         lexical: { ..query_limits().lexical, max_source_bytes: 1, },
       },
     ] {
-    assert_true(parse_graph(text, limits) is Err(_))
+    assert_true(@query_syntax.parse_graph(text, limits) is Err(_))
   }
-  let error = parse_graph(
+  let error = @query_syntax.parse_graph(
     "GRAPH (NODE TABLES (rows KEY ()))",
     query_limits(),
     source_path="constructor.aql",

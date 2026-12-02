@@ -2,7 +2,7 @@
 fn stripped(text : String) -> String raise {
   let document = parsed(text, format=Json)
   let out = @encode.writer(10000, 1000, 30)
-  emit_metadata_stripped_program(document, out)
+  @stage_syntax.emit_metadata_stripped_program(document, out)
   @encode.finish(out)
 }
 
@@ -26,7 +26,7 @@ test "Plan Program removes annotations without removing business meta fields" {
   let out = @encode.writer(expected.length() - 1, 1000, 30)
   assert_true(
     try {
-      emit_metadata_stripped_program(document, out)
+      @stage_syntax.emit_metadata_stripped_program(document, out)
       let _ = @encode.finish(out)
       false
     } catch {

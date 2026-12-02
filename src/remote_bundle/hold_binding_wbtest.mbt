@@ -5,16 +5,16 @@ fn hold_fixture_catalog() -> String {
 
 ///|
 fn hold_fixture_scope(
-  distribution? : RemoteBundleDistribution = hold_fixture_distribution(),
-  coordinator? : String = "coordinator-a",
-  workspace? : String = "workspace-a",
-  authority? : String = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-  environment? : String = "production",
-  revision? : String = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-  runtime_bundle_cid? : String = hold_fixture_cid_a(),
-  site? : String = "site-a",
-  generation? : Int = 7,
-  attempt? : String = "hold-a",
+  distribution~ : RemoteBundleDistribution = hold_fixture_distribution(),
+  coordinator~ : String = "coordinator-a",
+  workspace~ : String = "workspace-a",
+  authority~ : String = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  environment~ : String = "production",
+  revision~ : String = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  runtime_bundle_cid~ : String = hold_fixture_cid_a(),
+  site~ : String = "site-a",
+  generation~ : Int32 = 7,
+  attempt~ : String = "hold-a",
 ) -> RemoteBundleHoldScope {
   prepare_bundle_hold_scope(
     distribution, coordinator, workspace, authority, environment, revision, runtime_bundle_cid,
@@ -24,7 +24,7 @@ fn hold_fixture_scope(
 
 ///|
 fn hold_fixture_binding(
-  initial_revision? : Int = 11,
+  initial_revision~ : Int32 = 11,
 ) -> RemoteBundleHoldBinding {
   prepare_bundle_hold_binding_from_scope(
     hold_fixture_scope(),

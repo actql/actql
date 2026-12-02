@@ -13,8 +13,8 @@ pub(all) enum NativeSqliteIssue {
   CapacityExceeded
   Physical(String)
   // Original SQL result is preserved if returning to Read subsequently fails.
-  OperationRoutingBefore(Int)
-  OperationRoutingAfter(NativeSqliteIssue?, Int)
+  OperationRoutingBefore(Int32)
+  OperationRoutingAfter(NativeSqliteIssue?, Int32)
 }
 
 ///|
@@ -66,36 +66,40 @@ pub(all) struct NativeJournalHeader {
 ///|
 /// Physical connection state only. Autocommit is not a particular COMMIT ACK,
 /// durable content validation, Run outcome or permission to send another write.
+#derive(Eq)
 pub(all) enum NativeSqliteTransactionState {
   NoActiveSqliteTransaction
   ActiveSqliteTransaction
-} derive(Eq)
+}
 
 ///|
 /// Fixed physical operations on the original connection. The owning Journal
 /// still decides durability, connection reuse, and whether it may continue.
+#derive(Eq)
 pub(all) enum NativeSqliteTransactionStep {
   BeginDeferred
   BeginImmediate
   Commit
   Rollback
-} derive(Eq)
+}
 
 ///|
+#derive(Eq)
 pub(all) struct NativeSqliteResultCode {
-  primary : Int
-  extended : Int
-} derive(Eq)
+  primary : Int32
+  extended : Int32
+}
 
 ///|
 /// The response to this physical step, before subsequent routing. A lost
 /// reply supplies no SQLite code or proof of the durable outcome.
+#derive(Eq)
 pub(all) enum NativeSqliteTransactionReply {
   SqlNotIssued
   SqlRejected(NativeSqliteResultCode)
   SqlReplyLost
   SqlConfirmed
-} derive(Eq)
+}
 
 ///|
 /// The reported issue can be a routing failure even when SQLite confirmed
@@ -126,11 +130,12 @@ pub struct NativeSqliteTransactionStopFailure {
 ///|
 /// The selected write's durable outcome. Independent of its physical cleanup
 /// and whether a caller is allowed to continue or redispatch.
+#derive(Eq)
 pub(all) enum NativeSqliteCommitOutcome {
   CommitConfirmed
   CommitNotApplied
   CommitUnknown
-} derive(Eq)
+}
 
 ///|
 pub struct NativeSqliteJournalCommitFailure {

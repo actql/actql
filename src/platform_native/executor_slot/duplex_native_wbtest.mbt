@@ -4,22 +4,22 @@ extern "C" fn duplex_test_partial_ffi() -> NativeScopedDuplexResource = "actql_e
 ///|
 #borrow(bytes)
 extern "C" fn duplex_test_write_ffi(
-  descriptor : Int,
+  descriptor : Int32,
   bytes : Bytes,
-  length : Int,
-) -> Int = "actql_executor_slot_test_duplex_write"
+  length : Int32,
+) -> Int32 = "actql_executor_slot_test_duplex_write"
 
 ///|
-extern "C" fn duplex_test_read_ffi(descriptor : Int) -> Bytes = "actql_executor_slot_test_duplex_read"
+extern "C" fn duplex_test_read_ffi(descriptor : Int32) -> Bytes = "actql_executor_slot_test_duplex_read"
 
 ///|
-extern "C" fn duplex_test_open_ffi(descriptor : Int) -> Int = "actql_executor_slot_test_duplex_open_descriptor"
+extern "C" fn duplex_test_open_ffi(descriptor : Int32) -> Int32 = "actql_executor_slot_test_duplex_open_descriptor"
 
 ///|
 #borrow(resource)
 extern "C" fn duplex_test_thread_ffi(
   resource : NativeScopedDuplexResource,
-) -> Int = "actql_executor_slot_test_duplex_foreign_thread"
+) -> Int32 = "actql_executor_slot_test_duplex_foreign_thread"
 
 ///|
 fn duplex_test_prepare(

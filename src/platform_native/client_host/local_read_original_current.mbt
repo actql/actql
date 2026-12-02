@@ -145,8 +145,8 @@ pub fn NativeLocalJournalCapture::bind_requested_original_result_read_in_origina
   result_name : String,
   now : Double,
   prepare : (Int64, Int64) -> Bool,
-  material_file? : String? = None,
-  file_configuration? : String? = None,
+  material_file~ : String? = None,
+  file_configuration~ : String? = None,
 ) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue] {
   // Synchronous wrapper closure1H9R1W; six optional input/result contexts
   // 6H9R5W; original predicate1H9R and primary cell1H1R; caught issue Some

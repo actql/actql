@@ -53,7 +53,7 @@ fn native_mock_effect_request_json_capacity(
   if bytes > 2147483647L {
     return None
   }
-  let bytes = Int::max(1, bytes.to_int())
+  let bytes = Int32::max(1, bytes.to_int())
   let empty = @execution.execution_capacity(0L, 0L).unwrap()
   // The original Native adapter normalizes through canonical.from_json.
   // Keep its existing normalizing/NFC peak, not the preserving-only quote.
@@ -61,7 +61,7 @@ fn native_mock_effect_request_json_capacity(
     empty,
     bytes,
     bytes,
-    Int::min(bytes, local_project_mock_relation_wire_depth),
+    Int32::min(bytes, local_project_mock_relation_wire_depth),
   )
 }
 
@@ -72,11 +72,11 @@ fn native_mock_effect_request_json_capacity(
 // before the final request JSON phase. Keep original parser/admission guards.
 fn native_mock_effect_changes_input_capacity(
   page : @row_host.RowPageLimits,
-  writable_fields : Int,
+  writable_fields : Int32,
   changes : String,
   before : String,
   version : String,
-  deleting? : Bool = false,
+  deleting~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   if writable_fields < 0 ||
     (writable_fields == 0) != deleting ||

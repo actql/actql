@@ -1,12 +1,13 @@
 ///|
 /// An origin is a document domain, not a file name or preparation phase.
+#derive(Eq, Debug)
 pub(all) enum DiagnosticOrigin {
   ProgramDocument
   CheckEnvironment
   SuppliedValues
   CapacityEvidence
   CheckConfiguration
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum DiagnosticPosition {
@@ -93,8 +94,8 @@ pub fn diagnostic_take_count_parameter(
   guard value.cause
     is Source(
       SourceView(
-        Context(Stages(RowCapacity(InvalidTakeCountBinding(original, name))))
-      )
+        Context(Stages(RowCapacity(InvalidTakeCountBinding(original, name)))),
+      ),
     ) &&
     physical_equal(original, program) else {
     return None
@@ -151,7 +152,7 @@ pub fn diagnostic_location(value : CheckDiagnostic) -> DiagnosticLocation? {
       Located(issue.path, issue.span)
     }
     Source(
-      Registration(Declarations(InvalidValue(cursor) | InvalidMetadata(cursor)))
+      Registration(Declarations(InvalidValue(cursor) | InvalidMetadata(cursor))),
     ) => Cursor(cursor)
     Source(Declarations(@stages.Declarations(issue))) =>
       match parameter_issue_position(issue) {
@@ -232,7 +233,7 @@ fn parameter_issue_position(issue : @parameters.Issue) -> DiagnosticPosition? {
 }
 
 ///|
-pub fn diagnostic_alternative_count(value : CheckDiagnostic) -> Int {
+pub fn diagnostic_alternative_count(value : CheckDiagnostic) -> Int32 {
   match value.cause {
     Program(Alternatives(..)) => 2
     _ => 0
@@ -244,7 +245,7 @@ pub fn diagnostic_alternative_count(value : CheckDiagnostic) -> Int {
 /// Neither alternative is promoted to a successful parse or primary failure.
 pub fn diagnostic_alternative_at(
   value : CheckDiagnostic,
-  index : Int,
+  index : Int32,
 ) -> (@syntax.Format, DiagnosticLocation)? {
   guard value.cause is Program(Alternatives(json~, yaml~)) else { return None }
   match index {
@@ -316,10 +317,10 @@ pub fn diagnostic_undeclared_parameter(value : CheckDiagnostic) -> String? {
       {
         kind: Operation(
           Expression(UnknownParameter(name))
-          | UnknownParameter(name)
+          | UnknownParameter(name),
         ),
         ..
-      }
+      },
     ) => Some(name)
     _ => None
   }

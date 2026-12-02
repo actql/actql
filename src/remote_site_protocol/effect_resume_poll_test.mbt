@@ -1,14 +1,17 @@
 ///|
-fn effect_resume_poll_fixture() -> (RemoteEffectResumeDelivery, String) {
+fn effect_resume_poll_fixture() -> (
+  @remote_site_protocol.RemoteEffectResumeDelivery,
+  String,
+) {
   let (report, auth, reviewers, wire, _) = effect_resume_fixture()
   let resolution = @checkpoint.admit_attested_effect_resolution(
-      remote_effect_checkpoint_report_checkpoint(report),
+      @remote_site_protocol.remote_effect_checkpoint_report_checkpoint(report),
       wire,
       auth,
       reviewers,
       review_limits(),
     ).unwrap().resolution
-  let delivery = prepare_remote_effect_resume_delivery(
+  let delivery = @remote_site_protocol.prepare_remote_effect_resume_delivery(
     report,
     resolution,
     { claimant: "original-coordinator", generation: 1L, },
@@ -23,22 +26,36 @@ fn effect_resume_poll_fixture() -> (RemoteEffectResumeDelivery, String) {
 ///|
 test "Effect resume poll routes exact original dispatch without dispatch authority" {
   let (delivery, fixed) = effect_resume_poll_fixture()
-  assert_eq(remote_poll_effect_resume_json(delivery), Ok(fixed))
-  let operation = admit_remote_poll_operation_json(fixed).unwrap()
-  assert_true(remote_poll_operation_is_effect_resume(operation))
-  assert_false(remote_poll_operation_is_query(operation))
-  assert_false(remote_poll_operation_is_output(operation))
-  assert_false(remote_poll_operation_is_release(operation))
-  assert_false(remote_poll_operation_is_cancel(operation))
-  let routed = admit_remote_poll_effect_resume_json(fixed).unwrap()
-  assert_eq(remote_poll_effect_resume_envelope_json(routed), Ok(fixed))
   assert_eq(
-    dispatch_request_identity(remote_poll_effect_resume_request(routed)),
-    dispatch_request_identity(remote_effect_resume_delivery_dispatch(delivery)),
+    @remote_site_protocol.remote_poll_effect_resume_json(delivery),
+    Ok(fixed),
+  )
+  let operation = @remote_site_protocol.admit_remote_poll_operation_json(fixed).unwrap()
+  assert_true(
+    @remote_site_protocol.remote_poll_operation_is_effect_resume(operation),
+  )
+  assert_false(@remote_site_protocol.remote_poll_operation_is_query(operation))
+  assert_false(@remote_site_protocol.remote_poll_operation_is_output(operation))
+  assert_false(
+    @remote_site_protocol.remote_poll_operation_is_release(operation),
+  )
+  assert_false(@remote_site_protocol.remote_poll_operation_is_cancel(operation))
+  let routed = @remote_site_protocol.admit_remote_poll_effect_resume_json(fixed).unwrap()
+  assert_eq(
+    @remote_site_protocol.remote_poll_effect_resume_envelope_json(routed),
+    Ok(fixed),
   )
   assert_eq(
-    remote_poll_effect_resume_delivery_json(routed),
-    remote_effect_resume_delivery_json(delivery),
+    @remote_site_protocol.dispatch_request_identity(
+      @remote_site_protocol.remote_poll_effect_resume_request(routed),
+    ),
+    @remote_site_protocol.dispatch_request_identity(
+      @remote_site_protocol.remote_effect_resume_delivery_dispatch(delivery),
+    ),
+  )
+  assert_eq(
+    @remote_site_protocol.remote_poll_effect_resume_delivery_json(routed),
+    @remote_site_protocol.remote_effect_resume_delivery_json(delivery),
   )
 }
 
@@ -58,11 +75,14 @@ test "Effect resume poll rejects dispatch substitution and noncanonical framing"
       ),
     ] {
     assert_true(
-      admit_remote_poll_effect_resume_json(body) is Err(InvalidDispatch),
+      @remote_site_protocol.admit_remote_poll_effect_resume_json(body)
+      is Err(InvalidDispatch),
     )
   }
   assert_true(
-    admit_remote_poll_effect_resume_json("x".repeat(1048577))
+    @remote_site_protocol.admit_remote_poll_effect_resume_json(
+      "x".repeat(1048577),
+    )
     is Err(InvalidDispatch),
   )
 }
@@ -77,10 +97,12 @@ test "Effect resume routing cannot replace original report admission or current 
     old="sha256:5f519ab12d76e539039de72a94b1b2f337654c8741ea17cee0266231a56ec10d",
     new="sha256:0000000000000000000000000000000000000000000000000000000000000000",
   )
-  let routed = admit_remote_poll_effect_resume_json(changed).unwrap()
+  let routed = @remote_site_protocol.admit_remote_poll_effect_resume_json(
+    changed,
+  ).unwrap()
   assert_true(
-    admit_remote_effect_resume_delivery_json(
-      remote_poll_effect_resume_delivery_json(routed),
+    @remote_site_protocol.admit_remote_effect_resume_delivery_json(
+      @remote_site_protocol.remote_poll_effect_resume_delivery_json(routed),
       report,
       auth,
       reviewers,

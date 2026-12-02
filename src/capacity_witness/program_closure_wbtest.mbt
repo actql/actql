@@ -2,7 +2,7 @@
 test "Program dependency topology is nonrecursive and retains repeated edges" {
   // Synthetic topology, not a claim to construct cyclic SHA-256 preimages.
   let n = 10000
-  let successors : Array[Array[Int]] = Array::makei(n, i => {
+  let successors : Array[Array[Int32]] = Array::makei(n, i => {
     if i + 1 < n {
       [i + 1, i + 1]
     } else {

@@ -1,6 +1,7 @@
 ///|
 /// Arguments retain their syntactic role until ordinary Program lowering.
 /// A producer name is never inferred from the content of a string literal.
+#derive(Eq, Debug)
 pub(all) enum SgaArgument {
   Producer(NamePart)
   FieldReference(Array[NamePart])
@@ -14,16 +15,17 @@ pub(all) enum SgaArgument {
   ObjectValue(Array[(String, SgaArgument)])
   FieldMapValue(Array[(Array[NamePart], SgaArgument)])
   ListValue(Array[SgaArgument])
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Debug)
 pub struct SgaCall {
   operation : String
   arguments : Array[(String, SgaArgument)]
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
   priv provenance : SgaCallProvenance
-} derive(Debug)
+}
 
 ///|
 // These are the adopted ActQL logical operation names, not GQL functions or
@@ -147,7 +149,7 @@ fn copy_sga_call(call : SgaCall) -> SgaCall {
 /// silently ignore a Graph call; the caller must first emit every prefix step.
 pub fn after_graph_calls(
   query : Query,
-  current_source? : NamePart? = None,
+  current_source~ : NamePart? = None,
 ) -> Query {
   let mut count = 0
   while count < query.operations.length() &&
@@ -170,8 +172,8 @@ pub fn after_graph_calls(
 /// caller supplies its actual consumed prefix, not all adjacent named calls.
 pub fn after_graph_row_calls(
   query : Query,
-  consumed : Int,
-  current_source? : NamePart? = None,
+  consumed : Int32,
+  current_source~ : NamePart? = None,
 ) -> Query? {
   if consumed <= 0 ||
     consumed > query.operations.length() ||
@@ -238,8 +240,8 @@ fn QueryParser::sga_argument(
   self : QueryParser,
   operation : String,
   path : Array[String],
-  depth : Int,
-  current_alias? : NamePart? = None,
+  depth : Int32,
+  current_alias~ : NamePart? = None,
 ) -> SgaArgument raise QueryAbort {
   // Keep recursion bounded independently of the caller's configurable budget.
   // Work and syntax nodes are charged to the containing query parser.
@@ -425,7 +427,7 @@ fn QueryParser::sga_argument(
 fn QueryParser::sga_order_argument(
   self : QueryParser,
   operation : String,
-  depth : Int,
+  depth : Int32,
 ) -> SgaArgument raise QueryAbort {
   if depth > self.limits.expression.max_depth || depth > 32 {
     raise QueryAbort("SGA argument depth limit", self.peek().start)
@@ -485,10 +487,10 @@ fn QueryParser::sga_arguments(
   self : QueryParser,
   operation : String,
   path : Array[String],
-  depth : Int,
-  closing : Int,
-  current_alias? : NamePart? = None,
-  origins? : Array[(Int, Int)]? = None,
+  depth : Int32,
+  closing : Int32,
+  current_alias~ : NamePart? = None,
+  origins~ : Array[(Int32, Int32)]? = None,
 ) -> Array[(String, SgaArgument)] raise QueryAbort {
   let fields : Array[(String, SgaArgument)] = []
   while self.peek().value != Symbol(closing) {
@@ -535,7 +537,7 @@ fn QueryParser::sga_arguments(
 ///|
 fn QueryParser::sga_call(
   self : QueryParser,
-  current_alias? : NamePart? = None,
+  current_alias~ : NamePart? = None,
 ) -> SgaCall raise QueryAbort {
   self.node()
   let token = self.advance()
@@ -548,7 +550,7 @@ fn QueryParser::sga_call(
   }
   self.symbol(40)
   self.source.published_namespace_possible = true
-  let origins : Array[(Int, Int)] = []
+  let origins : Array[(Int32, Int32)] = []
   let argument_start = self.index
   let arguments = self.sga_arguments(
     operation,
@@ -584,7 +586,7 @@ fn QueryParser::sga_call(
 pub fn parse_sga_call(
   text : String,
   limits : QueryLimits,
-  source_path? : String = "<query>",
+  source_path~ : String = "<query>",
 ) -> Result[SgaCall, Diagnostic] {
   if [limits.max_syntax_nodes, limits.max_work, limits.expression.max_depth].any(n => {
         n < 0 || n == 2147483647

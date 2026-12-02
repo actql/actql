@@ -23,9 +23,9 @@ test "WITH Graph shared SQL and text route matches independent Program" {
   let writer = @encode.writer(65536, 8192, 64)
   @program.emit_metadata_stripped_program(expected, writer)
   let expected_text = @encode.finish(writer)
-  let formats : Array[Format] = [Text, Sql]
+  let formats : Array[@source_frontend.Format] = [Text, Sql]
   for format in formats {
-    let actual = lower(
+    let actual = @source_frontend.lower(
       source,
       format,
       Some(context),
@@ -50,10 +50,10 @@ test "WITH Graph shared SQL and text route matches independent Program" {
 
 ///|
 test "public WITH cutover rejects retired DATA without structural fallback" {
-  let formats : Array[Format] = [Text, Sql]
+  let formats : Array[@source_frontend.Format] = [Text, Sql]
   for format in formats {
     assert_true(
-      lower(
+      @source_frontend.lower(
         "DATA n = SELECT 1 AS id; SELECT id FROM n",
         format,
         Some(test_context()),
@@ -61,7 +61,7 @@ test "public WITH cutover rejects retired DATA without structural fallback" {
       is Err(WrongQueryForm),
     )
     assert_true(
-      lower(
+      @source_frontend.lower(
         "WITH g AS (PROPERTY GRAPH (NODE TABLES (records KEY (id)))) SELECT 1 AS id",
         format,
         Some(test_context()),
@@ -73,18 +73,18 @@ test "public WITH cutover rejects retired DATA without structural fallback" {
 
 ///|
 test "public SQL and Text reject retired Graph LABELS before preparation" {
-  let formats : Array[Format] = [Text, Sql]
+  let formats : Array[@source_frontend.Format] = [Text, Sql]
   for format in formats {
     assert_true(
-      lower(
+      @source_frontend.lower(
         "WITH chosen AS (FROM GRAPH g LABELS {\"node\":{\"field\":\"entity_type\"}} |> MATCH WALK (a:Node) |> SELECT a.id) SELECT 1 AS id",
         format,
         Some(test_context()),
       )
       is Err(
         QuerySyntax(
-          { issue: @syntax.Syntax("Graph LABELS annotation is retired"), .. }
-        )
+          { issue: @syntax.Syntax("Graph LABELS annotation is retired"), .. },
+        ),
       ),
     )
   }
@@ -92,10 +92,10 @@ test "public SQL and Text reject retired Graph LABELS before preparation" {
 
 ///|
 test "public typed Graph FROM does not admit an implicit Relation projection" {
-  let formats : Array[Format] = [Text, Sql]
+  let formats : Array[@source_frontend.Format] = [Text, Sql]
   for format in formats {
     assert_true(
-      lower(
+      @source_frontend.lower(
         "WITH n AS (SELECT 1 AS id), g AS (GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node NO PROPERTIES))) FROM GRAPH g |> SELECT id",
         format,
         Some(test_context()),
@@ -107,7 +107,7 @@ test "public typed Graph FROM does not admit an implicit Relation projection" {
 
 ///|
 test "public SQL and Text retain the exact non-Relation row alias reason" {
-  let formats : Array[Format] = [Text, Sql]
+  let formats : Array[@source_frontend.Format] = [Text, Sql]
   let prefix = "WITH n AS (SELECT 1 AS id), g AS (GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node NO PROPERTIES))) "
   for format in formats {
     for
@@ -116,7 +116,7 @@ test "public SQL and Text retain the exact non-Relation row alias reason" {
         "FROM g |> AS r |> node_rows() |> SELECT id",
       ] {
       assert_true(
-        lower(prefix + tail, format, Some(test_context()))
+        @source_frontend.lower(prefix + tail, format, Some(test_context()))
         is Err(QueryLowering(@query.RangeAliasRequiresRelation)),
       )
     }

@@ -1,9 +1,9 @@
 ///|
 /// Actual issuers preserve a valid full chain while the attempt's wire extent
 /// exceeds the captured Run. No forged usage or placeholder contract.
-fn asymmetric_commit_originals() -> Array[PublicationContract] {
+fn asymmetric_commit_originals() -> Array[@run_publication.PublicationContract] {
   let originals = commit_read_fixture().originals.copy()
-  let attempt = issue_publication_attempt(
+  let attempt = @run_publication.issue_publication_attempt(
     originals[5],
     originals[0],
     "a".repeat(20000),
@@ -14,7 +14,7 @@ fn asymmetric_commit_originals() -> Array[PublicationContract] {
     4096,
     32,
   ).unwrap()
-  let index = issue_public_index_entry(
+  let index = @run_publication.issue_public_index_entry(
     originals[0],
     originals[1],
     originals[2],
@@ -37,13 +37,26 @@ fn asymmetric_commit_originals() -> Array[PublicationContract] {
 test "real attempt wire independently exceeds captured Run envelope" {
   let originals = asymmetric_commit_originals()
   // All fixture text is ASCII; String length is exact UTF8 byte length here.
-  let bytes = publication_contract_json(originals[6]).length()
-  assert_true(bytes > publication_contract_json(originals[4]).length())
+  let bytes = @run_publication.publication_contract_json(originals[6]).length()
   assert_true(
-    publication_contract_check_limits(originals[6], bytes, 4096, 32) is Ok(_),
+    bytes > @run_publication.publication_contract_json(originals[4]).length(),
   )
   assert_true(
-    publication_contract_check_limits(originals[6], bytes - 1, 4096, 32)
+    @run_publication.publication_contract_check_limits(
+      originals[6],
+      bytes,
+      4096,
+      32,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    @run_publication.publication_contract_check_limits(
+      originals[6],
+      bytes - 1,
+      4096,
+      32,
+    )
     is Err(_),
   )
 }
@@ -57,7 +70,7 @@ test "owned commit validation derives all original dimensions and survives calle
   let orderings = [o[11]]
   let retentions = [o[12]]
   let bindings = [o[13]]
-  let plan = prepare_original_effect_free_commit_validation(
+  let plan = @run_publication.prepare_original_effect_free_commit_validation(
     o[0],
     o[1],
     definitions,
@@ -73,7 +86,7 @@ test "owned commit validation derives all original dimensions and survives calle
     o[6],
     o[7],
   ).unwrap()
-  let cancelled = prepare_original_effect_free_commit_validation(
+  let cancelled = @run_publication.prepare_original_effect_free_commit_validation(
     o[0],
     o[1],
     definitions,
@@ -89,15 +102,26 @@ test "owned commit validation derives all original dimensions and survives calle
     o[6],
     o[7],
   ).unwrap()
-  cancel_publication_validation_plan(cancelled)
-  cancel_publication_validation_plan(cancelled)
-  assert_true(publication_validation_plan_limits(cancelled) is None)
-  assert_true(start_planned_commit_validation(cancelled) is None)
-  let limits = publication_validation_plan_limits(plan).unwrap()
-  assert_true(limits.0 >= publication_contract_json(o[6]).length())
+  @run_publication.cancel_publication_validation_plan(cancelled)
+  @run_publication.cancel_publication_validation_plan(cancelled)
+  assert_true(
+    @run_publication.publication_validation_plan_limits(cancelled) is None,
+  )
+  assert_true(
+    @run_publication.start_planned_commit_validation(cancelled) is None,
+  )
+  let limits = @run_publication.publication_validation_plan_limits(plan).unwrap()
+  assert_true(
+    limits.0 >= @run_publication.publication_contract_json(o[6]).length(),
+  )
   for contract in o {
     assert_true(
-      publication_contract_check_limits(contract, limits.0, limits.1, limits.2)
+      @run_publication.publication_contract_check_limits(
+        contract,
+        limits.0,
+        limits.1,
+        limits.2,
+      )
       is Ok(_),
     )
   }
@@ -107,10 +131,10 @@ test "owned commit validation derives all original dimensions and survives calle
   orderings.clear()
   retentions.clear()
   bindings.clear()
-  assert_true(start_planned_chain_validation(plan) is None)
-  let check = start_planned_commit_validation(plan).unwrap()
-  assert_true(start_planned_commit_validation(plan) is None)
-  assert_true(publication_validation_plan_limits(plan) is None)
+  assert_true(@run_publication.start_planned_chain_validation(plan) is None)
+  let check = @run_publication.start_planned_commit_validation(plan).unwrap()
+  assert_true(@run_publication.start_planned_commit_validation(plan) is None)
+  assert_true(@run_publication.publication_validation_plan_limits(plan) is None)
   let mut done = false
   for _ in 0..<100000 {
     if check.advance(256).unwrap().0 {

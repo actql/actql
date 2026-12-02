@@ -169,7 +169,7 @@ fn command_adoption_capture_cause(
 ///|
 fn[T] command_preparation_result(
   result : Result[T, LocalCommandPreparationIssue],
-  stage? : String? = None,
+  stage~ : String? = None,
 ) -> T raise ClientStop {
   match result {
     Ok(value) => value
@@ -219,7 +219,7 @@ fn local_command_preparation_operation_selected(
   matches : @argparse.Matches,
   operation : String,
   business_selected : Bool,
-  retained_stream_selected? : Bool = false,
+  retained_stream_selected~ : Bool = false,
 ) -> Bool raise ClientStop {
   operation == "check" ||
   operation == "explain" ||
@@ -601,7 +601,7 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_adoption(
   location : LocalProductLocation,
   parent : String,
   child : @argparse.Matches,
-  mock? : @authorization.LocalMockAccountSubjects? = None,
+  mock~ : @authorization.LocalMockAccountSubjects? = None,
 ) -> String raise ClientStop {
   guard self.native_storage.publication_snapshot_bytes is Some(_) &&
     self.native_storage.journal_shared_wal_bytes > 0L else {
@@ -642,7 +642,7 @@ fn LocalCommandPreparationOriginal::stage_fresh_sdk_product(
   self : LocalCommandPreparationOriginal,
   location : LocalProductLocation,
   source_path : String,
-  mock? : @authorization.LocalMockAccountSubjects? = None,
+  mock~ : @authorization.LocalMockAccountSubjects? = None,
 ) -> Unit raise ClientStop {
   let at = local_utc_now()
   let selected = match mock {
@@ -719,8 +719,8 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
   selected_additional : Array[(String, Bytes)],
   input_root : String,
   child : @argparse.Matches,
-  public_run? : Bool = false,
-  preparation_runtime? : LocalPackagedRuntime? = None,
+  public_run~ : Bool = false,
+  preparation_runtime~ : LocalPackagedRuntime? = None,
 ) -> String raise ClientStop {
   let settings = configuration.settings
   guard settings.state_name == @run_host.client_local_journal_state_directory() &&
@@ -1438,35 +1438,35 @@ fn local_file_publication_failure_message(
       "LocalSourcePublicationEvidenceUnavailable:preparation-wrong-phase"
     Some(
       Preparation(
-        PublicationInvocation(RunEvidenceReferenceMismatch("task_run"))
-      )
+        PublicationInvocation(RunEvidenceReferenceMismatch("task_run")),
+      ),
     ) => "LocalSourcePublicationEvidenceUnavailable:preparation-task-run"
     Some(
       Preparation(
-        PublicationInvocation(RunEvidenceReferenceMismatch("source_coverage"))
-      )
+        PublicationInvocation(RunEvidenceReferenceMismatch("source_coverage")),
+      ),
     ) => "LocalSourcePublicationEvidenceUnavailable:preparation-source-coverage"
     Some(
       Preparation(
-        PublicationInvocation(RunEvidenceReferenceMismatch("source_task"))
-      )
+        PublicationInvocation(RunEvidenceReferenceMismatch("source_task")),
+      ),
     ) => "LocalSourcePublicationEvidenceUnavailable:preparation-source-task"
     Some(
       Preparation(
-        PublicationInvocation(RunEvidenceReferenceMismatch("source_policy"))
-      )
+        PublicationInvocation(RunEvidenceReferenceMismatch("source_policy")),
+      ),
     ) => "LocalSourcePublicationEvidenceUnavailable:preparation-source-policy"
     Some(
       Preparation(
-        PublicationInvocation(RunEvidenceReferenceMismatch("source_evidence"))
-      )
+        PublicationInvocation(RunEvidenceReferenceMismatch("source_evidence")),
+      ),
     ) => "LocalSourcePublicationEvidenceUnavailable:preparation-source-evidence"
     Some(
       Preparation(
         PublicationInvocation(
-          RunEvidenceReferenceMismatch("publication_data_policy")
-        )
-      )
+          RunEvidenceReferenceMismatch("publication_data_policy"),
+        ),
+      ),
     ) =>
       "LocalSourcePublicationEvidenceUnavailable:preparation-publication-data-policy"
     Some(Preparation(PublicationInvocation(RunEvidenceReferenceMismatch(_)))) =>

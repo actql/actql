@@ -7,7 +7,7 @@ fn graph_snapshot_schema() -> String {
 }
 
 ///|
-fn element_identity_body(definition : String, key : Int) -> String {
+fn element_identity_body(definition : String, key : Int32) -> String {
   "{\"definition\":\"" +
   definition +
   "\",\"domain\":\"sha256:" +
@@ -109,7 +109,7 @@ fn graph_snapshot_storage() -> @storage.Storage {
 ///|
 fn finish_graph_snapshot(
   preparation : Preparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> (Snapshot, String) raise {
   let text = StringBuilder()
   let mut polls = 0

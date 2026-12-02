@@ -3,7 +3,7 @@
 // Account, durable journal or physical retirement acknowledgement.
 fn mutable_managed_current_fixture(
   current : () -> Unit,
-) -> (NodeManagedRunAdmission[Ref[Int]], Ref[Int], Ledger) {
+) -> (NodeManagedRunAdmission[Ref[Int32]], Ref[Int32], Ledger) {
   let child = prepare_imported_child_port(
     1L,
     _ => 0,
@@ -55,7 +55,7 @@ test "mutable managed current cannot replace child correspondence or retire prep
   for retire in [false, true] {
     let calls = Ref(0)
     let armed = Ref(false)
-    let selected : Ref[NodeManagedRunAdmission[Ref[Int]]?] = Ref(None)
+    let selected : Ref[NodeManagedRunAdmission[Ref[Int32]]?] = Ref(None)
     let (admission, prepared, ledger) = mutable_managed_current_fixture(() => {
       calls.val += 1
       if armed.val && selected.val is Some(original) {

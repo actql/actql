@@ -585,7 +585,7 @@ test "Content output demand preserves original current failure on both sides and
     terminal_output_fixture_cleanup(f)
   }
   let after_projection = Ref(false)
-  let original : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let original : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let foreign = request_serialization_plan_fixture()
   let f = request_serialization_plan_fixture(current=() => {
     if after_projection.val {

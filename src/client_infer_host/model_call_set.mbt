@@ -183,7 +183,7 @@ pub fn unknown_calls(active : Execution) -> Bool {
 }
 
 ///|
-pub fn stopped_attempt_slot(active : Execution, index : Int) -> Int? {
+pub fn stopped_attempt_slot(active : Execution, index : Int32) -> Int32? {
   match active.model {
     Some(model) => @model.stopped_model_attempt_slot(model, index)
     None => None
@@ -215,14 +215,14 @@ pub fn restrict_model_send_slots(
 }
 
 ///|
-pub fn model_cleanup_progress(active : Execution) -> Int {
+pub fn model_cleanup_progress(active : Execution) -> Int32 {
   active.model.map(@model.model_cleanup_progress).unwrap_or(0)
 }
 
 ///|
 /// Actual stopped traces with the SAME Task's pre-send proof reservation.
 /// This selects no new cleanup/publication grant after cancellation.
-pub fn funded_stopped_attempt_count(active : Execution) -> Int? {
+pub fn funded_stopped_attempt_count(active : Execution) -> Int32? {
   if active.reclaimed {
     return None
   }

@@ -3,11 +3,12 @@
 pub(all) struct NotionReadContractLimits {
   metadata : NotionDatabaseLimits
   contracts : @contract.Limits
-  max_columns : Int
-  max_work : Int
+  max_columns : Int32
+  max_work : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionReadContractIssue {
   InvalidLimits
   BudgetExceeded
@@ -21,14 +22,15 @@ pub(all) enum NotionReadContractIssue {
   ForeignDatabase
   InvalidSelection
   ForeignOriginal
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub enum NotionPropertyProjection {
   Value
   Start
   End
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct DeclaredNotionReadColumn {
@@ -73,9 +75,9 @@ pub struct NotionDataSourceReadContracts {
 
 ///|
 priv struct NotionReadContractBudget {
-  mut work : Int
-  mut nodes : Int
-  mut text : Int
+  mut work : Int32
+  mut nodes : Int32
+  mut text : Int32
 }
 
 ///|
@@ -89,7 +91,7 @@ fn read_contract_limits_valid(limits : NotionReadContractLimits) -> Bool {
 }
 
 ///|
-fn read_contract_spend(budget : NotionReadContractBudget, work : Int) -> Bool {
+fn read_contract_spend(budget : NotionReadContractBudget, work : Int32) -> Bool {
   if work < 0 || work > budget.work {
     return false
   }
@@ -100,7 +102,7 @@ fn read_contract_spend(budget : NotionReadContractBudget, work : Int) -> Bool {
 ///|
 fn read_contract_text(
   cursor : @decode.Cursor,
-  bound : Int,
+  bound : Int32,
 ) -> Result[String, NotionReadContractIssue] {
   match metadata_text(cursor, bound, true) {
     Ok(value) => Ok(value)
@@ -294,7 +296,7 @@ fn read_notion_database_read_declaration_cursor(
 pub fn notion_database_read_source_index(
   declaration : NotionDatabaseReadDeclaration,
   database : NotionDatabaseCatalog,
-) -> Result[Int, NotionReadContractIssue] {
+) -> Result[Int32, NotionReadContractIssue] {
   if declaration.database_id != database.id {
     return Err(ForeignDatabase)
   }
@@ -489,14 +491,14 @@ pub fn notion_data_source_read_matches(
 ///|
 pub fn notion_data_source_read_column_count(
   binding : NotionDataSourceReadContracts,
-) -> Int {
+) -> Int32 {
   binding.columns.length()
 }
 
 ///|
 pub fn notion_data_source_read_column_at(
   binding : NotionDataSourceReadContracts,
-  index : Int,
+  index : Int32,
 ) -> NotionPropertyReadColumn? {
   if index < 0 || index >= binding.columns.length() {
     None
@@ -531,9 +533,9 @@ pub fn notion_property_read_original(
 /// This wire is DATA, not installation membership or a current capability.
 pub fn notion_data_source_read_schema_wire(
   binding : NotionDataSourceReadContracts,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionReadContractIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

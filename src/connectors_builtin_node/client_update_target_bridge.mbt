@@ -387,7 +387,7 @@ pub fn client_program_effect_target_run_selection_cid(
 
 ///|
 #export_name("clientProgramEffectTargetOriginalCodecLimits")
-pub fn client_program_effect_target_original_codec_limits() -> Array[Int] {
+pub fn client_program_effect_target_original_codec_limits() -> Array[Int32] {
   @publication_host.client_effect_target_original_codec_limits()
 }
 
@@ -415,8 +415,8 @@ pub fn client_program_issue_request_effect_prepared_original(
   input : ClientLocalPreparationInputOriginal,
   prepared : @publication_host.PreparedClientEffectComputation,
   compilation : @publication_host.ClientEffectCompilation,
-) -> Result[String, ClientRequestProgramModuleBridgeIssue] {
-  @client_local_host.construct_request_effect_materials(
+) -> ClientNodeReply[String, ClientRequestProgramModuleBridgeIssue] {
+  let wire = @client_local_host.construct_request_effect_materials(
     parent,
     input,
     prepared,
@@ -429,7 +429,13 @@ pub fn client_program_issue_request_effect_prepared_original(
         before_body=Some(before_body),
       )
     },
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(wire))
 }
 
 ///|
@@ -443,8 +449,8 @@ pub fn client_program_issue_request_effect_run_materials(
   allowed : @publication_host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
   request : @publication_host.ClientRequestIdentity?,
-) -> Result[String, ClientRequestProgramModuleBridgeIssue] {
-  @client_local_host.construct_request_effect_materials(
+) -> ClientNodeReply[String, ClientRequestProgramModuleBridgeIssue] {
+  let wire = @client_local_host.construct_request_effect_materials(
     parent,
     input,
     prepared,
@@ -457,7 +463,13 @@ pub fn client_program_issue_request_effect_run_materials(
         before_body=Some(before_body),
       )
     },
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(wire))
 }
 
 ///|
@@ -483,7 +495,7 @@ pub fn client_program_admit_request_effect_run_materials_with_compilation(
   calendar : Bool,
   text_rank : Bool,
   environment : @program_check.CheckEnvironment,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientEffectRunMaterials,
   ClientRequestProgramModuleBridgeIssue,
 ] {
@@ -491,10 +503,11 @@ pub fn client_program_admit_request_effect_run_materials_with_compilation(
   // manifests. Do not reparse them outside the original funded constructor.
   let manifests = match client_generated_manifest_admission.val {
     Some(Ok(value)) => value
-    Some(Err(issue)) => return Err(Manifests(issue))
-    None => return Err(Manifests(@publication_host.InvalidBudget))
+    Some(Err(issue)) => return ClientNodeReply(Err(Manifests(issue)))
+    None =>
+      return ClientNodeReply(Err(Manifests(@publication_host.InvalidBudget)))
   }
-  @client_local_host.construct_request_effect_materials(
+  let materials = @client_local_host.construct_request_effect_materials(
     parent,
     input,
     prepared,
@@ -516,5 +529,11 @@ pub fn client_program_admit_request_effect_run_materials_with_compilation(
         before_body=Some(before_body),
       )
     },
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(materials))
 }

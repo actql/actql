@@ -13,7 +13,7 @@ import {
 }
 
 // Values
-pub fn advance(Preparation, Int) -> Result[Poll, Issue]
+pub fn advance(Preparation, Int32) -> Result[Poll, Issue]
 
 pub fn cancel(Preparation) -> Bool
 
@@ -21,25 +21,25 @@ pub fn cid(Snapshot) -> String
 
 pub fn cleanup(Snapshot) -> Bool
 
-pub fn edge_at(Snapshot, Int) -> Int?
+pub fn edge_at(Snapshot, Int32) -> Int32?
 
-pub fn edge_count(Snapshot) -> Int
+pub fn edge_count(Snapshot) -> Int32
 
-pub fn edge_key_at(Snapshot, Int) -> String?
+pub fn edge_key_at(Snapshot, Int32) -> String?
 
-pub fn header_edge_at(SnapshotHeader, Int) -> @decode_core.Cursor?
+pub fn header_edge_at(SnapshotHeader, Int32) -> @decode_core.Cursor?
 
-pub fn header_edge_count(SnapshotHeader) -> Int
+pub fn header_edge_count(SnapshotHeader) -> Int32
 
-pub fn header_node_at(SnapshotHeader, Int) -> @decode_core.Cursor?
+pub fn header_node_at(SnapshotHeader, Int32) -> @decode_core.Cursor?
 
-pub fn header_node_count(SnapshotHeader) -> Int
+pub fn header_node_count(SnapshotHeader) -> Int32
 
-pub fn node_at(Snapshot, Int) -> Int?
+pub fn node_at(Snapshot, Int32) -> Int32?
 
-pub fn node_count(Snapshot) -> Int
+pub fn node_count(Snapshot) -> Int32
 
-pub fn node_key_at(Snapshot, Int) -> String?
+pub fn node_key_at(Snapshot, Int32) -> String?
 
 pub fn prepare(@managed_graph_storage.Storage, String, Limits) -> Result[Preparation, Issue]
 
@@ -49,13 +49,14 @@ pub fn read_header(@decode_core.Cursor, @carrier_contract.Graph, Limits) -> Resu
 
 pub fn take_output(Preparation) -> Result[String, Issue]
 
-pub fn workspace_slots(@managed_graph_storage.Storage) -> Int?
+pub fn workspace_slots(@managed_graph_storage.Storage) -> Int32?
 
-pub fn workspace_slots_view(@managed_carrier_runtime.ProducerView, @carrier_contract.Graph) -> Int?
+pub fn workspace_slots_view(@managed_carrier_runtime.ProducerView, @carrier_contract.Graph) -> Int32?
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   InvalidGraph
@@ -67,13 +68,13 @@ pub(all) enum Issue {
   Sort(@bounded_tuple_sort.Issue)
   Identity(@graph_snapshot_identity.Issue)
   Terminal
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct Limits {
-  max_workspace_slots : Int
-  max_identity_bytes : Int
-  max_identity_nodes : Int
-  max_identity_depth : Int
+  max_workspace_slots : Int32
+  max_identity_bytes : Int32
+  max_identity_nodes : Int32
+  max_identity_depth : Int32
   value_limits : @value_admission.Limits
 }
 

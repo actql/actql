@@ -6,7 +6,7 @@ test "all layouts share distinct and dedupe indices budgets and occurrence order
   let captured = capture_values(owner, 0, max_rows=4, run_limits().input_values).unwrap()
   let by = [{ column: 0, descending: false, nulls_first: false, }]
   let order = [{ column: 1, descending: true, nulls_first: false, }]
-  let mut baseline : (Int, Int, Int, Int)? = None
+  let mut baseline : (Int32, Int32, Int32, Int32)? = None
   for candidate in [RowLayout, ValueColumns, TypedColumns] {
     let input = layout_relation(captured, candidate).storage
     let dc = { remaining: 100000, max_frames: 0, }

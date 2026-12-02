@@ -389,7 +389,7 @@ test "Effect reconciliation is scoped to one unknown Preview row" {
 }
 
 ///|
-fn effect_receipt_test_preview(empty? : Bool = false) -> EffectPreviewIdentity {
+fn effect_receipt_test_preview(empty~ : Bool = false) -> EffectPreviewIdentity {
   let cid = effect_receipt_test_cid("a")
   let run = effect_receipt_test_cid("b")
   let authoring = "sha256:633e8876a362716def8f98ac40a7cc85b5583602690954e890c43372517b4e0a"

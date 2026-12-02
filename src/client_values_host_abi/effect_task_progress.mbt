@@ -23,7 +23,7 @@ pub fn client_values_host_inspect_effect_task_progress(
 #export_name("clientValuesHostEffectTaskProgressNext")
 pub fn client_values_host_effect_task_progress_next(
   value : @host.ClientRemoteEffectTaskProgress,
-) -> Int {
+) -> Int32 {
   @host.client_remote_effect_task_progress_next_task(value).unwrap_or(-1)
 }
 
@@ -47,7 +47,7 @@ pub fn client_values_host_effect_task_progress_task_cleanup_complete(
 #export_name("clientValuesHostEffectTaskProgressResultTasks")
 pub fn client_values_host_effect_task_progress_result_tasks(
   value : @host.ClientRemoteEffectTaskProgress,
-) -> Array[Int] {
+) -> Array[Int32] {
   @host.client_remote_effect_task_progress_result_tasks(value)
 }
 

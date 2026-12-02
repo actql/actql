@@ -10,7 +10,7 @@ pub struct ClientEffectSavedFileDispatch {
   next_witness : Bytes
   dispatching : @effect.EffectLedgerEntry
   operation : @publication.EffectFileOperation
-  index : Int
+  index : Int32
   earlier_evidence : String
 }
 
@@ -20,17 +20,20 @@ pub fn ClientEffectSavedFileRow::prepare_dispatch(
   actual_run : ClientJournalPhysicalRow,
   actual_witness : ClientJournalPhysicalRow,
   previous : ClientEffectSavedFileTerminal?,
-  index : Int,
+  index : Int32,
   target_cid : String,
   now : Int64,
   current : () -> Bool,
   limits : @checkpoint.WireLimits,
-  fund : (Int, Int, Int) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
   before_decode : (ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ],
-  before_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
 ) -> Result[ClientEffectSavedFileDispatch, ClientEffectResolutionOriginalIssue] {
   let application = self.application
   let review = application.computation.preview
@@ -58,7 +61,7 @@ pub fn ClientEffectSavedFileRow::prepare_dispatch(
     run.checkpoint is Some(wire) &&
     fund(
       wire.length(),
-      Int::min(wire.length(), limits.max_nodes),
+      Int32::min(wire.length(), limits.max_nodes),
       limits.max_depth,
     ) &&
     decode_client_checkpoint_journal_row(wire, run.definition, ledger)
@@ -218,7 +221,7 @@ fn exact_retained_file_dispatch_predecessor(
   run : ClientJournalPhysicalRow,
   witness : ClientJournalPhysicalRow,
   previous : ClientEffectSavedFileTerminal?,
-  index : Int,
+  index : Int32,
 ) -> String? {
   let mut position = row.ordinal
   for member_index in 0..<row.member_index {

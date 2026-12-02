@@ -7,7 +7,7 @@ fn advance_original_mock_effect_local_source_evidence(
   manifest : @host.ClientEffectLocalManifest,
   invocation : @host.ClientEffectLocalInvocation,
   inputs : @strategy.CapturedEffectInputs,
-) -> Int {
+) -> Int32 {
   let count = sources.length()
   guard targets.captured_local_sources is Some(locals) else {
     guard @execution.preparation_array_representation(

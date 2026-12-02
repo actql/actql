@@ -1,16 +1,16 @@
 ///|
 priv enum JsonWork {
   Visit(@source.Node)
-  Finish(@source.Node, Int)
+  Finish(@source.Node, Int32)
 }
 
 ///|
 priv struct JsonBody {
   node : @source.Node
-  start : Int
-  end : Int
-  generated : Map[Int, Bool]
-  nodes : Int
+  start : Int32
+  end : Int32
+  generated : Map[Int32, Bool]
+  nodes : Int32
 }
 
 ///|
@@ -18,8 +18,8 @@ priv struct JsonBody {
 // The existing JSON parser owns syntax, duplicate keys, numbers and Unicode.
 fn Parser::read_json(
   self : Parser,
-  object_required? : Bool = true,
-  argument_value? : Bool = false,
+  object_required~ : Bool = true,
+  argument_value~ : Bool = false,
 ) -> JsonBody raise {
   if self.lookahead != None {
     raise Abort(Expected("JSON body"), self.scanner.byte_offset)
@@ -28,7 +28,7 @@ fn Parser::read_json(
   self.scanner.budget.charge(Tokens, 1, self.scanner.byte_offset)
   let start = self.scanner.byte_offset
   let start_offset = self.scanner.offset
-  let stack : Array[Int] = []
+  let stack : Array[Int32] = []
   let mut quoted = false
   let mut escaped = false
   let mut begun = false
@@ -131,7 +131,7 @@ fn Parser::read_json(
 ///|
 fn Parser::json_body(
   self : Parser,
-  object_required? : Bool = true,
+  object_required~ : Bool = true,
 ) -> @builder.Node raise {
   self.lower_json(self.read_json(object_required~))
 }

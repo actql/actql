@@ -2,8 +2,8 @@
 // Real checked mixed ports and original captures. Synthetic observation DATA
 // and explicit read ports do not establish a Host, Model call or Store ACK.
 fn mixed_model_source_fixture(
-  following? : Bool = false,
-  live? : Ref[Bool]? = None,
+  following~ : Bool = false,
+  live~ : Ref[Bool]? = None,
 ) -> (
   PreparedClientEffectComputation,
   ClientInferOccurrence,

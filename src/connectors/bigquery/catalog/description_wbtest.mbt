@@ -19,15 +19,15 @@ fn target() -> TableTarget {
 fn field(
   name : String,
   kind : String,
-  mode? : String? = None,
-  precision? : Json? = None,
-  scale? : Json? = None,
-  max_length? : Json? = None,
-  children? : Array[Json]? = None,
+  mode~ : String? = None,
+  precision~ : Json? = None,
+  scale~ : Json? = None,
+  max_length~ : Json? = None,
+  children~ : Array[Json]? = None,
 ) -> Json {
-  let values = Map([("name", name.to_json()), ("type", kind.to_json())])
+  let values = Map([("name", Json(name)), ("type", Json(kind))])
   if mode is Some(value) {
-    values["mode"] = value.to_json()
+    values["mode"] = Json(value)
   }
   if precision is Some(value) {
     values["precision"] = value
@@ -39,7 +39,7 @@ fn field(
     values["maxLength"] = value
   }
   if children is Some(value) {
-    values["fields"] = value.to_json()
+    values["fields"] = Json(value)
   }
   Json::object(values)
 }
@@ -47,33 +47,33 @@ fn field(
 ///|
 fn body(
   fields : Array[Json],
-  project? : String = "acme-project",
-  dataset? : String = "product",
-  table? : String = "usage",
-  key? : Array[String]? = None,
+  project~ : String = "acme-project",
+  dataset~ : String = "product",
+  table~ : String = "usage",
+  key~ : Array[String]? = None,
 ) -> Bytes {
   let value = Map([
-    ("kind", "bigquery#table".to_json()),
-    ("etag", "original-etag".to_json()),
-    ("type", "TABLE".to_json()),
+    ("kind", Json("bigquery#table")),
+    ("etag", Json("original-etag")),
+    ("type", Json("TABLE")),
     (
       "tableReference",
       Json::object(
         Map([
-          ("projectId", project.to_json()),
-          ("datasetId", dataset.to_json()),
-          ("tableId", table.to_json()),
+          ("projectId", Json(project)),
+          ("datasetId", Json(dataset)),
+          ("tableId", Json(table)),
         ]),
       ),
     ),
-    ("schema", Json::object(Map([("fields", fields.to_json())]))),
+    ("schema", Json::object(Map([("fields", Json(fields))]))),
     // Actual tables.get has other output fields. Ignoring unused descriptive
     // metadata is not permission to ignore an invalid used type or target.
-    ("creationTime", "1700000000000".to_json()),
+    ("creationTime", Json("1700000000000")),
   ])
   if key is Some(columns) {
     value["tableConstraints"] = Json::object(
-      Map([("primaryKey", Json::object(Map([("columns", columns.to_json())])))]),
+      Map([("primaryKey", Json::object(Map([("columns", Json(columns))])))]),
     )
   }
   @utf8.encode(Json::object(value).stringify())
@@ -88,7 +88,7 @@ fn describe(fields : Array[Json]) -> TableDescription {
 fn hero() -> Array[Json] {
   [
     field("account_id", "STRING", mode=Some("REQUIRED")),
-    field("sessions_30d", "NUMERIC", precision=Some("29".to_json())),
+    field("sessions_30d", "NUMERIC", precision=Some(Json("29"))),
     field("trend", "STRING"),
   ]
 }
@@ -216,14 +216,14 @@ test "NUMERIC defaults and parameterized precision are exact" {
     field(
       "scaled",
       "DECIMAL",
-      precision=Some("32".to_json()),
-      scale=Some("3".to_json()),
+      precision=Some(Json("32")),
+      scale=Some(Json("3")),
     ),
     field(
       "big_but_fits",
       "BIGNUMERIC",
-      precision=Some("38".to_json()),
-      scale=Some("10".to_json()),
+      precision=Some(Json("38")),
+      scale=Some(Json("10")),
     ),
   ])
   assert_true(
@@ -247,33 +247,23 @@ test "NUMERIC defaults and parameterized precision are exact" {
 ///|
 test "invalid decimal metadata is refused before contract issuance" {
   let cases = [
-    field("bad", "NUMERIC", scale=Some("1".to_json())),
-    field("bad", "NUMERIC", precision=Some("0".to_json())),
-    field("bad", "NUMERIC", precision=Some("30".to_json())),
-    field(
-      "bad",
-      "NUMERIC",
-      precision=Some("39".to_json()),
-      scale=Some("10".to_json()),
-    ),
-    field(
-      "bad",
-      "NUMERIC",
-      precision=Some("8".to_json()),
-      scale=Some("9".to_json()),
-    ),
+    field("bad", "NUMERIC", scale=Some(Json("1"))),
+    field("bad", "NUMERIC", precision=Some(Json("0"))),
+    field("bad", "NUMERIC", precision=Some(Json("30"))),
+    field("bad", "NUMERIC", precision=Some(Json("39")), scale=Some(Json("10"))),
+    field("bad", "NUMERIC", precision=Some(Json("8")), scale=Some(Json("9"))),
     field(
       "bad",
       "BIGNUMERIC",
-      precision=Some("77".to_json()),
-      scale=Some("38".to_json()),
+      precision=Some(Json("77")),
+      scale=Some(Json("38")),
     ),
     field("bad", "NUMERIC", precision=Some(Json::number(29))),
     field("bad", "NUMERIC", precision=Some(Json::boolean(true))),
-    field("bad", "NUMERIC", precision=Some("-0".to_json())),
-    field("bad", "NUMERIC", precision=Some("029".to_json())),
-    field("bad", "NUMERIC", precision=Some("9223372036854775808".to_json())),
-    field("bad", "STRING", precision=Some("2".to_json())),
+    field("bad", "NUMERIC", precision=Some(Json("-0"))),
+    field("bad", "NUMERIC", precision=Some(Json("029"))),
+    field("bad", "NUMERIC", precision=Some(Json("9223372036854775808"))),
+    field("bad", "STRING", precision=Some(Json("2"))),
   ]
   for value in cases {
     assert_true(
@@ -302,8 +292,8 @@ test "missing lossless carriers stay explicit and never become string or float" 
     field(
       "large",
       "BIGNUMERIC",
-      precision=Some("76".to_json()),
-      scale=Some("38".to_json()),
+      precision=Some(Json("76")),
+      scale=Some(Json("38")),
     ),
   ])
   assert_true(
@@ -359,9 +349,7 @@ test "nested unsupported fields cannot issue a partial record schema" {
 
 ///|
 test "provider maxLength is retained without inventing a length unit or write proof" {
-  let value = describe([
-    field("text", "STRING", max_length=Some("20".to_json())),
-  ])
+  let value = describe([field("text", "STRING", max_length=Some(Json("20")))])
   assert_eq(
     column_constraints(description_column(value, 0).unwrap()),
     (None, None, Some(20L), None),
@@ -372,8 +360,8 @@ test "provider maxLength is retained without inventing a length unit or write pr
   )
   for
     value in [
-      field("bad", "STRING", max_length=Some("0".to_json())),
-      field("bad", "BOOL", max_length=Some("20".to_json())),
+      field("bad", "STRING", max_length=Some(Json("0"))),
+      field("bad", "BOOL", max_length=Some(Json("20"))),
     ] {
     assert_true(
       project_table_description(target(), body([value]), limits())
@@ -548,13 +536,13 @@ test "empty foreign and duplicate selections do not issue declaration candidates
 test "collation remains provider metadata without granting comparison pushdown" {
   let value = field("text", "STRING")
   guard value is Object(fields) else { abort("fixture object required") }
-  fields["collation"] = "und:ci".to_json()
+  fields["collation"] = Json("und:ci")
   let described = describe([Json::object(fields)])
   assert_eq(
     column_constraints(description_column(described, 0).unwrap()),
     (None, None, None, Some("und:ci")),
   )
-  fields["type"] = "BOOL".to_json()
+  fields["type"] = Json("BOOL")
   assert_true(
     project_table_description(target(), body([Json::object(fields)]), limits())
     is Err(InvalidColumn("text")),
@@ -570,14 +558,14 @@ test "parameterized SQL decimal permits zero integer digits without widening" {
     field(
       "fraction",
       "NUMERIC",
-      precision=Some("9".to_json()),
-      scale=Some("9".to_json()),
+      precision=Some(Json("9")),
+      scale=Some(Json("9")),
     ),
     field(
       "big_fraction",
       "BIGNUMERIC",
-      precision=Some("38".to_json()),
-      scale=Some("38".to_json()),
+      precision=Some(Json("38")),
+      scale=Some(Json("38")),
     ),
   ])
   assert_true(

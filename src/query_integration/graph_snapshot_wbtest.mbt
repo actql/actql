@@ -6,7 +6,7 @@ fn snapshot_fixture_schema() -> String {
 }
 
 ///|
-fn snapshot_fixture_identity(definition : String, key : Int) -> String {
+fn snapshot_fixture_identity(definition : String, key : Int32) -> String {
   "{\"definition\":\"" +
   definition +
   "\",\"domain\":\"sha256:" +
@@ -17,7 +17,7 @@ fn snapshot_fixture_identity(definition : String, key : Int) -> String {
 }
 
 ///|
-fn snapshot_fixture_body(keys? : Array[Int] = [10, 11]) -> String {
+fn snapshot_fixture_body(keys~ : Array[Int32] = [10, 11]) -> String {
   let node = snapshot_fixture_identity("N", 1)
   let edges = keys.map(key => {
     "{\"dst\":" +
@@ -51,8 +51,8 @@ fn snapshot_material_fixture(
   control : @bounded.Control,
   owner : @lower.BoundPrepared,
   source : @graphs.Completed,
-  maximum_bytes? : Int = 100000,
-  maximum_frame_bytes? : Int = 100000,
+  maximum_bytes~ : Int32 = 100000,
+  maximum_frame_bytes~ : Int32 = 100000,
 ) -> @carrier_runtime.Material {
   @local_bridge.completed_graph_snapshot_material(
     control,
@@ -506,12 +506,12 @@ fn snapshot_fixture_owner() -> @lower.BoundPrepared {
 fn snapshot_start(
   owner : @lower.BoundPrepared,
   body : String,
-  control? : @bounded.Control = @bounded.control(),
-  expected? : String = snapshot_fixture_cid(),
-  limits? : @graph_storage.Limits = carrier_graph_storage_limits(),
-  caps? : @snapshot.Limits = snapshot_caps(),
-  live? : Ref[Bool] = Ref(true),
-  control_work_limit? : Int? = None,
+  control~ : @bounded.Control = @bounded.control(),
+  expected~ : String = snapshot_fixture_cid(),
+  limits~ : @graph_storage.Limits = carrier_graph_storage_limits(),
+  caps~ : @snapshot.Limits = snapshot_caps(),
+  live~ : Ref[Bool] = Ref(true),
+  control_work_limit~ : Int32? = None,
 ) -> Result[@local_bridge.RowsToGraphExecution, @local_bridge.GraphBridgeIssue] {
   @local_bridge.start_graph_snapshot_reload(
     control,
@@ -532,7 +532,7 @@ fn snapshot_start(
 ///|
 fn snapshot_terminal(
   active : @local_bridge.RowsToGraphExecution,
-  quantum? : Int = 1,
+  quantum~ : Int32 = 1,
 ) -> @local_bridge.RowsToGraphPoll {
   for _ in 0..<1000 {
     match @local_bridge.advance_rows_to_graph(active, quantum).unwrap() {
@@ -828,7 +828,7 @@ test "constructor snapshot reload feeds existing MATCH and TRAIL with independen
   let node = "{\"definition\":\"N\",\"domain\":\"" +
     domain +
     "\",\"key\":[\"a\",1],\"key_types\":[{\"kind\":\"string\"},{\"kind\":\"number\"}]}"
-  let edge = fn(key : Int) {
+  let edge = fn(key : Int32) {
     "{\"definition\":\"E\",\"domain\":\"" +
     domain +
     "\",\"key\":[" +

@@ -2,12 +2,12 @@
 // Existing observed JSON Request preparation and explicit selected row profile.
 // No Native Host, Account, Store, durable Run or physical backing is supplied.
 fn native_publication_workspace_fixture(
-  rows : Int,
-  expanded_text? : Bool = false,
-  two_results? : Bool = false,
+  rows : Int32,
+  expanded_text~ : Bool = false,
+  two_results~ : Bool = false,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
 ) raise {
   let document = if expanded_text {
@@ -108,32 +108,32 @@ fn native_publication_workspace_fixture(
     [],
     None,
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
-  finish_request_checked_computation(parent, input, environment, publication).unwrap()
+  )
+  finish_request_checked_computation(parent, input, environment, publication)
   |> ignore
   prepare_request_program_module_body(
     parent,
     input,
     request_program_module_contracts(),
     manifests=request_program_module_manifests(),
-    compilation_limits=request_program_compilation_limits(parent, input).unwrap(),
+    compilation_limits=request_program_compilation_limits(parent, input),
     retained_output=false,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   (parent, input, parent.compiled_program.unwrap())
 }
 
 ///|
 fn native_publication_workspace_component(
-  rows : Int,
+  rows : Int32,
   check_legacy : Bool,
-  batch? : Bool = false,
-  snapshot? : Bool = false,
-  chain? : Bool = false,
-  only_foreign? : Bool = false,
-  second_bridge_refusal? : Bool = false,
-  expanded_text? : Bool = false,
-  read_validation? : Int = 0,
+  batch~ : Bool = false,
+  snapshot~ : Bool = false,
+  chain~ : Bool = false,
+  only_foreign~ : Bool = false,
+  second_bridge_refusal~ : Bool = false,
+  expanded_text~ : Bool = false,
+  read_validation~ : Int32 = 0,
 ) -> Unit raise {
   let (parent, _input, prepared) = native_publication_workspace_fixture(
     rows,
@@ -301,8 +301,8 @@ fn native_publication_workspace_component(
       execution.prepare_result_export(0, row_limits, bridge_entries, 65536, old)
       is Err(
         Export(
-          @publication_host.Output(@execution.ResultView(@execution.Limit))
-        )
+          @publication_host.Output(@execution.ResultView(@execution.Limit)),
+        ),
       ),
     )
   }
@@ -377,7 +377,7 @@ fn native_publication_workspace_component(
       Err(issue) => {
         let cause = match issue {
           @publication_host.Output(
-            @execution.Wire(@execution.Encoding(@encode.OutputLimit))
+            @execution.Wire(@execution.Encoding(@encode.OutputLimit)),
           ) => "Wire.Encoding.OutputLimit"
           @publication_host.Output(@execution.Wire(@execution.InvalidLimits)) =>
             "Wire.InvalidLimits"
@@ -1023,8 +1023,8 @@ fn native_publication_read_funding_component(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index : @publication.PublicationContract,
-  rows : Int,
-  mode : Int,
+  rows : Int32,
+  mode : Int32,
 ) -> Unit raise {
   // Count the actual typed metadata occurrences independently. Captured rows
   // are deliberately excluded; the six owned list copies each contain one.
@@ -1090,7 +1090,7 @@ fn native_publication_read_funding_component(
   let reservation = @resources.reserve_capacity(read, 0L, 0L).unwrap()
   let retained = Ref(0L)
   let execution = Ref(0L)
-  let phases : Array[Int] = []
+  let phases : Array[Int32] = []
   let inventory_slots = Ref(-1)
   let inventory_arrays = Ref(-1)
   let plan_nodes = Ref(-1)

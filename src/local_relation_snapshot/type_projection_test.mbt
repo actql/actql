@@ -15,15 +15,19 @@ test "type projection retains the source slot but excludes observation evidence"
     ] {
     let body = "{" + prefix + base()[1:].to_owned()
     let bytes = @utf8.encode(body)
-    let snapshot = read(bytes, "sha256:" + @sha.hex(bytes), caps()).unwrap()
+    let snapshot = @local_relation_snapshot.read(
+      bytes,
+      "sha256:" + @sha.hex(bytes),
+      caps(),
+    ).unwrap()
     let writer = @encode.writer(10000, 1000, 100)
-    emit_type_projection(snapshot, writer)
+    @local_relation_snapshot.emit_type_projection(snapshot, writer)
     assert_eq(@encode.finish(writer), base())
     let hash = @encode.hashing_writer(10000, 1000, 100)
-    emit_type_projection(snapshot, hash)
+    @local_relation_snapshot.emit_type_projection(snapshot, hash)
     assert_eq("sha256:" + @encode.finish_hash(hash), expected)
     let measure = @encode.measuring_writer(10000, 1000, 100)
-    emit_type_projection(snapshot, measure)
+    @local_relation_snapshot.emit_type_projection(snapshot, measure)
     assert_eq(
       @encode.finish_measurement(measure),
       @utf8.encode(base()).length(),
@@ -34,9 +38,13 @@ test "type projection retains the source slot but excludes observation evidence"
 ///|
 test "type projection enforces output limits and cannot expose a failed prefix" {
   let bytes = @utf8.encode(base())
-  let snapshot = read(bytes, "sha256:" + @sha.hex(bytes), caps()).unwrap()
+  let snapshot = @local_relation_snapshot.read(
+    bytes,
+    "sha256:" + @sha.hex(bytes),
+    caps(),
+  ).unwrap()
   let writer = @encode.hashing_writer(10000, 1000, 100)
-  emit_type_projection(snapshot, writer)
+  @local_relation_snapshot.emit_type_projection(snapshot, writer)
   let (_, size, nodes) = @encode.finish_hash_usage(writer)
   for
     (byte_limit, node_limit, depth_limit) in [
@@ -45,7 +53,7 @@ test "type projection enforces output limits and cannot expose a failed prefix" 
       (size, nodes, 2),
     ] {
     let writer = @encode.hashing_writer(byte_limit, node_limit, depth_limit)
-    try emit_type_projection(snapshot, writer) catch {
+    try @local_relation_snapshot.emit_type_projection(snapshot, writer) catch {
       e => assert_true(e is @encode.OutputLimit)
     } noraise {
       _ => fail("expected output limit")
@@ -57,7 +65,7 @@ test "type projection enforces output limits and cannot expose a failed prefix" 
     }
   }
   let exact = @encode.hashing_writer(size, nodes, 3)
-  emit_type_projection(snapshot, exact)
+  @local_relation_snapshot.emit_type_projection(snapshot, exact)
   assert_eq(@encode.finish_hash(exact), @sha.hex(bytes))
 }
 
@@ -75,12 +83,16 @@ test "type projection distinguishes source slots and actual row contracts" {
         "sha256:6346ac92176db3295166e9eaa39913ea535173ee5a5f79f761bb3006db05a005",
       ),
     ] {
-    let snapshot = read(@utf8.encode(body), cid, caps()).unwrap()
+    let snapshot = @local_relation_snapshot.read(
+      @utf8.encode(body),
+      cid,
+      caps(),
+    ).unwrap()
     let writer = @encode.writer(10000, 1000, 100)
-    emit_type_projection(snapshot, writer)
+    @local_relation_snapshot.emit_type_projection(snapshot, writer)
     assert_eq(@encode.finish(writer), body)
     let hash = @encode.hashing_writer(10000, 1000, 100)
-    emit_type_projection(snapshot, hash)
+    @local_relation_snapshot.emit_type_projection(snapshot, hash)
     assert_eq("sha256:" + @encode.finish_hash(hash), cid)
   }
 }

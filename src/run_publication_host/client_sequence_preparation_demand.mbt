@@ -4,7 +4,7 @@
 /// independent of the output row envelope and JOIN's declared output bound.
 fn client_sequence_preparation_demand(
   owners : Array[@lower.BoundPrepared],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[@lower.SequencePreparationDemand, @strategy.GraphIssue] {
   if max_work < 0 || owners.length() > max_work {
     return Err(@strategy.GraphIssue::WorkLimit)
@@ -27,7 +27,7 @@ fn client_sequence_preparation_demand(
       Err(_) => return Err(@strategy.GraphIssue::InvalidLimits)
     }
     remaining -= demand.work_used
-    full_sequence_steps = Int::max(
+    full_sequence_steps = Int32::max(
       full_sequence_steps,
       demand.full_sequence_steps,
     )
@@ -92,9 +92,9 @@ fn client_sequence_limits_with_projection_demand(
 fn client_sequence_limits_with_selected_demand(
   demand : @lower.SequencePreparationDemand,
   original : @lower.SequenceLimits,
-  steps : Int,
-  rows : Int,
-  cells : Int,
+  steps : Int32,
+  rows : Int32,
+  cells : Int32,
 ) -> @lower.SequenceLimits {
   {
     max_steps: steps,
@@ -107,15 +107,15 @@ fn client_sequence_limits_with_selected_demand(
     max_name_bytes: original.max_name_bytes + demand.projection_name_bytes_bound,
     expressions: {
       ..original.expressions,
-      max_nodes: Int::max(
+      max_nodes: Int32::max(
         original.expressions.max_nodes,
         demand.authored_expression_nodes,
       ),
-      max_literal_nodes: Int::max(
+      max_literal_nodes: Int32::max(
         original.expressions.max_literal_nodes,
         demand.authored_expression_nodes,
       ),
-      max_literal_text_bytes: Int::max(
+      max_literal_text_bytes: Int32::max(
         original.expressions.max_literal_text_bytes,
         demand.authored_expression_text_bytes,
       ),

@@ -14,8 +14,8 @@ pub fn comment_confirmation_request(
   Ok(
     (
       {
-        "query": comment_confirmation_query.to_json(),
-        "variables": { "id": comment_node_id.to_json() },
+        "query": Json(comment_confirmation_query),
+        "variables": { "id": Json(comment_node_id) },
       } : Json).stringify(),
   )
 }

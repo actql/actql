@@ -17,7 +17,7 @@ pub(all) enum ExecutionCapacityUnit {
 pub(all) struct ExecutionCapacityItem {
   unit : ExecutionCapacityUnit
   count : Int64
-  copies : Int
+  copies : Int32
 }
 
 ///|
@@ -47,7 +47,7 @@ pub fn execution_capacity_inventory_add(
   total : Int64,
   unit : ExecutionCapacityUnit,
   count : Int64,
-  copies : Int,
+  copies : Int32,
 ) -> Int64? {
   if total < 0L || count < 0L || copies < 0 {
     return None

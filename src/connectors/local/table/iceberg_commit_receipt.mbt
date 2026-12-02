@@ -4,10 +4,10 @@
 /// neither this self-CID nor this projection proves durable publication.
 pub fn project_iceberg_commit_response(
   response_wire : String,
-  status_code : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  status_code : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @effect.TableCommitIssue] {
   if max_bytes < 1 ||
     max_bytes > 65536 ||

@@ -1,14 +1,14 @@
 ///|
-const READER_EVIDENCE_BYTES : Int = 237
+const READER_EVIDENCE_BYTES : Int32 = 237
 
 ///|
 /// Bind the exact validated physical observation to this original payload.
 fn bind_result_reader_evidence(
   value : Instance,
   record : StoredPayloadRecord,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   if record.source is SavedResult(parent, saved) &&
     parent.kind == INCREMENTAL_SAVED_RESULT_KIND {
     guard !record.closing &&
@@ -33,12 +33,12 @@ fn bind_result_reader_evidence(
 ///|
 fn validate_original_payload_record_snapshot(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  current_configuration : Int,
+  handle : Int32,
+  input : Int32,
+  current_configuration : Int32,
   same_reader_census~ : Bool,
-  prepared_reader? : Int64 = 0L,
-) -> Int {
+  prepared_reader~ : Int64 = 0L,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_records.get(handle) is Some(record) &&
     record.confirmed &&
@@ -113,7 +113,7 @@ fn validate_sealed_payload_snapshot_input(
   value : Instance,
   original : @payload.PublicationPayloadRecord,
   slot : @buffers.BufferSlot,
-) -> Int {
+) -> Int32 {
   guard @buffers.buffer_wire(value.pool, slot) is Some(wire) &&
     wire.length() == READER_EVIDENCE_BYTES else {
     return -31
@@ -144,7 +144,7 @@ fn validate_sealed_payload_snapshot_input(
 }
 
 ///|
-fn reader_evidence_word(wire : Bytes, offset : Int) -> UInt64 {
+fn reader_evidence_word(wire : Bytes, offset : Int32) -> UInt64 {
   @host.client_journal_physical_join_word64({
     low: bundle_get_u32(wire, offset).reinterpret_as_uint(),
     high: bundle_get_u32(wire, offset + 4).reinterpret_as_uint(),

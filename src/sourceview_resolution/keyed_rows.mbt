@@ -1,18 +1,19 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum KeyedRowsIssue {
   InvalidLimits
   CountMismatch
-  WorkLimit(Int)
-  ForeignPipeline(Int)
-  WrongTarget(Int)
-  NonPositiveBound(Int)
-} derive(Eq, Debug)
+  WorkLimit(Int32)
+  ForeignPipeline(Int32)
+  WrongTarget(Int32)
+  NonPositiveBound(Int32)
+}
 
 ///|
 struct KeyedRowBounds {
   facts : CheckedKeyedFacts
   requirements : Array[KeyedRowRequirement]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -28,7 +29,7 @@ pub enum KeyedRowRequirement {
 pub fn check_keyed_row_bounds(
   facts : CheckedKeyedFacts,
   bounds : Array[@capacity.TargetRows],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[KeyedRowBounds, KeyedRowsIssue] {
   check_keyed_row_estimates(facts, bounds.map(bound => Some(bound)), max_work)
 }
@@ -39,7 +40,7 @@ pub fn check_keyed_row_bounds(
 pub fn check_keyed_row_estimates(
   facts : CheckedKeyedFacts,
   bounds : Array[@capacity.TargetRows?],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[KeyedRowBounds, KeyedRowsIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -86,17 +87,17 @@ pub fn keyed_rows_facts(v : KeyedRowBounds) -> CheckedKeyedFacts {
 }
 
 ///|
-pub fn keyed_rows_work(v : KeyedRowBounds) -> Int {
+pub fn keyed_rows_work(v : KeyedRowBounds) -> Int32 {
   v.work
 }
 
 ///|
-pub fn keyed_rows_count(v : KeyedRowBounds) -> Int {
+pub fn keyed_rows_count(v : KeyedRowBounds) -> Int32 {
   v.requirements.length()
 }
 
 ///|
-pub fn keyed_rows_at(v : KeyedRowBounds, i : Int) -> @capacity.TargetRows? {
+pub fn keyed_rows_at(v : KeyedRowBounds, i : Int32) -> @capacity.TargetRows? {
   match v.requirements.get(i) {
     Some(CheckedEstimate(bound)) => Some(bound)
     _ => None
@@ -106,7 +107,7 @@ pub fn keyed_rows_at(v : KeyedRowBounds, i : Int) -> @capacity.TargetRows? {
 ///|
 pub fn keyed_rows_requirement_at(
   v : KeyedRowBounds,
-  i : Int,
+  i : Int32,
 ) -> KeyedRowRequirement? {
   v.requirements.get(i)
 }

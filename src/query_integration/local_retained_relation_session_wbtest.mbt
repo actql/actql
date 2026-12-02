@@ -1,11 +1,11 @@
 ///|
 fn run_registered_relation_session_chain(
-  quantum? : Int = 1,
-  cancel_after_work? : Int64? = None,
-  cancel_after_progress? : Int64? = None,
-  max_work? : Int? = None,
-  output_limit? : Int64? = None,
-  empty? : Bool = false,
+  quantum~ : Int32 = 1,
+  cancel_after_work~ : Int64? = None,
+  cancel_after_progress~ : Int64? = None,
+  max_work~ : Int32? = None,
+  output_limit~ : Int64? = None,
+  empty~ : Bool = false,
 ) -> Unit raise {
   let source_owner = carrier_events_source_owner_with(
     "number",
@@ -160,7 +160,7 @@ fn run_registered_relation_session_chain(
         @local_connector.Failed(
           @connector.Execution(@execution.Rows(0, RowLimit)),
           progress~,
-          work=charged
+          work=charged,
         ) => {
           assert_eq(output_limit, Some(0L))
           assert_eq(progress, 0L)

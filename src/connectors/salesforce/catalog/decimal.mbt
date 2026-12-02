@@ -11,7 +11,7 @@ fn described_decimal_type(native_type : String) -> Bool {
 /// The existing Decimal Owner supplies the supported domain. Read and write
 /// preserve number text without binary64, currency conversion or percent
 /// scaling; neither recovers precision lost before the provider reply.
-fn described_decimal(field : FieldMetadata) -> (Int, Int)? {
+fn described_decimal(field : FieldMetadata) -> (Int32, Int32)? {
   guard described_decimal_type(field.native_type) &&
     field.precision is Some(precision) &&
     field.scale is Some(scale) &&
@@ -38,8 +38,8 @@ priv enum DecimalIssue {
 /// The exact source lexeme was already bounded by the query body's limits.
 fn json_number_decimal(
   lexeme : String,
-  precision : Int,
-  scale : Int,
+  precision : Int32,
+  scale : Int32,
 ) -> Result[String, DecimalIssue] {
   match
     @admitted.normalize_decimal_text(
@@ -52,7 +52,7 @@ fn json_number_decimal(
     Err(
       @admitted.InvalidFormat
       | @admitted.InvalidLimits
-      | @admitted.InputLimit
+      | @admitted.InputLimit,
     ) => Err(DecimalFormat)
     Err(@admitted.OutOfRange) => Err(DecimalRange)
     Err(@admitted.BeyondScale) => Err(DecimalScale)
@@ -64,8 +64,8 @@ fn json_number_decimal(
 /// the ActQL canonical spelling of a `decimal(P,S)` value.
 fn decimal_write_issue(
   text : String,
-  precision : Int,
-  scale : Int,
+  precision : Int32,
+  scale : Int32,
   field : String,
 ) -> WriteBodyIssue? {
   match json_number_decimal(text, precision, scale) {

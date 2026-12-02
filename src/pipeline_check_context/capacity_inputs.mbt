@@ -2,9 +2,17 @@
 /// A use of an admitted limit, not an index into a mixed-claim table. Step is
 /// the authored ordinal in the named Stage; application is still checked later.
 pub(all) enum CapacityUse {
-  Sequence(step~ : Int, matches~ : @wire.LimitClaim, output~ : @wire.LimitClaim)
-  Join(step~ : Int, output~ : @wire.LimitClaim)
-  Traversal(step~ : Int, paths~ : @wire.LimitClaim, output~ : @wire.LimitClaim)
+  Sequence(
+    step~ : Int32,
+    matches~ : @wire.LimitClaim,
+    output~ : @wire.LimitClaim,
+  )
+  Join(step~ : Int32, output~ : @wire.LimitClaim)
+  Traversal(
+    step~ : Int32,
+    paths~ : @wire.LimitClaim,
+    output~ : @wire.LimitClaim,
+  )
 }
 
 ///|
@@ -17,28 +25,29 @@ pub(all) struct StageCapacityInput {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CapacityInputsIssue {
   InvalidLimits
   ConflictingInputs
   BudgetExceeded
-  UnknownStage(Int)
-  DuplicateStage(Int)
-  ForeignLimit(Int, Int)
-  InvalidStep(Int, Int)
+  UnknownStage(Int32)
+  DuplicateStage(Int32)
+  ForeignLimit(Int32, Int32)
+  InvalidStep(Int32, Int32)
   ForeignProgram
   ForeignPipeline
-} derive(Eq, Debug)
+}
 
 ///|
 struct ProgramCapacityInputs {
   program : @syntax.Program
   materials : Array[CapacityMaterial]
-  work : Int
+  work : Int32
 }
 
 ///|
 priv struct CapacityInputBudget {
-  mut capacity_remaining : Int
+  mut capacity_remaining : Int32
 }
 
 ///|
@@ -49,7 +58,7 @@ priv suberror CapacityInputStop {
 ///|
 fn capacity_input_spend(
   b : CapacityInputBudget,
-  amount : Int,
+  amount : Int32,
 ) -> Unit raise CapacityInputStop {
   if amount > b.capacity_remaining {
     raise CapacityInputStop(BudgetExceeded)
@@ -87,7 +96,7 @@ fn empty_capacity_input_sources() -> @host.HostSources {
 pub fn bind_capacity_inputs(
   program : @syntax.Program,
   entries : Array[StageCapacityInput],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ProgramCapacityInputs, CapacityInputsIssue] {
   let (result, _) = observe_capacity_input_binding(program, entries, max_work)
   result
@@ -99,8 +108,8 @@ pub fn bind_capacity_inputs(
 pub fn observe_capacity_input_binding(
   program : @syntax.Program,
   entries : Array[StageCapacityInput],
-  max_work : Int,
-) -> (Result[ProgramCapacityInputs, CapacityInputsIssue], Int) {
+  max_work : Int32,
+) -> (Result[ProgramCapacityInputs, CapacityInputsIssue], Int32) {
   if max_work < 0 {
     return (Err(InvalidLimits), 0)
   }
@@ -113,7 +122,7 @@ pub fn observe_capacity_input_binding(
     capacity_input_spend(b, count)
     capacity_input_spend(b, entries.length())
     let stages = @syntax.stages(program)
-    let names : Map[String, Int] = Map([])
+    let names : Map[String, Int32] = Map([])
     for index, stage in stages {
       capacity_input_spend(b, stage.id.length())
       capacity_input_spend(b, 1)
@@ -124,7 +133,7 @@ pub fn observe_capacity_input_binding(
       consumers: [],
     }
     let materials = Array::make(count, empty)
-    let assigned : Map[Int, Bool] = Map([])
+    let assigned : Map[Int32, Bool] = Map([])
     for entry_index, entry in entries {
       capacity_input_spend(b, entry.stage.length())
       capacity_input_spend(b, 1)
@@ -136,7 +145,7 @@ pub fn observe_capacity_input_binding(
       }
       assigned[stage] = true
       let mixed = @wire.program_claim_mixed(@host.source_claims(entry.sources))
-      let limits : Map[String, (Int, @wire.LimitClaim)] = Map([])
+      let limits : Map[String, (Int32, @wire.LimitClaim)] = Map([])
       if mixed is Some(mixed) {
         capacity_input_spend(b, @wire.mixed_limit_count(mixed))
         for index in 0..<@wire.mixed_limit_count(mixed) {
@@ -164,7 +173,7 @@ pub fn observe_capacity_input_binding(
       for use_index, usage in entry.uses {
         let ordinal = fn(
           limit : @wire.LimitClaim,
-        ) -> Int raise CapacityInputStop {
+        ) -> Int32 raise CapacityInputStop {
           let cid = @wire.limit_cid(limit)
           capacity_input_spend(b, cid.length())
           capacity_input_spend(b, 1)
@@ -174,7 +183,8 @@ pub fn observe_capacity_input_binding(
           }
           index
         }
-        let (step, consumer) : (Int, @capacity.ConsumerRequest) = match usage {
+        let (step, consumer) : (Int32, @capacity.ConsumerRequest) = match
+          usage {
           Sequence(step~, matches~, output~) =>
             (
               step,
@@ -211,7 +221,7 @@ pub fn observe_capacity_input_binding(
 }
 
 ///|
-pub fn capacity_inputs_work(inputs : ProgramCapacityInputs) -> Int {
+pub fn capacity_inputs_work(inputs : ProgramCapacityInputs) -> Int32 {
   inputs.work
 }
 
@@ -219,8 +229,8 @@ pub fn capacity_inputs_work(inputs : ProgramCapacityInputs) -> Int {
 fn expand_capacity_inputs(
   prepared : @stage_results.PreparedLocalSource,
   inputs : ProgramCapacityInputs,
-  max_work : Int,
-) -> Result[(Array[Array[CapacityMaterial]], Int), CapacityInputsIssue] {
+  max_work : Int32,
+) -> Result[(Array[Array[CapacityMaterial]], Int32), CapacityInputsIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
   }
@@ -236,8 +246,10 @@ fn expand_capacity_inputs(
     let wiring = @stage_results.local_source_wiring(prepared)
     // Source offsets are lookup buckets only. Every use checks the exact
     // pipeline owner. No CID or source coordinate substitutes for ownership.
-    let owners : Map[Int, Array[(@pipeline.CheckedPipeline, CapacityMaterial)]] = Map([],
-    )
+    let owners : Map[
+      Int32,
+      Array[(@pipeline.CheckedPipeline, CapacityMaterial)],
+    ] = Map([])
     for stage in 0..<count {
       let port = @stage_results.wiring_stage_at(wiring, stage).unwrap()
       let orders = @results.checked_producer_orders(
@@ -299,8 +311,8 @@ pub fn prepare_local_stage_contexts_from_inputs(
   inputs : ProgramCapacityInputs,
   selected_policy : @policy.Policy,
   limits : CapacityStageLimits,
-  derived_capacity_limits? : @wire.Limits? = None,
-  sourceviews? : @sourceviews.PipelineInputs? = None,
+  derived_capacity_limits~ : @wire.Limits? = None,
+  sourceviews~ : @sourceviews.PipelineInputs? = None,
 ) -> Result[StageContexts, CapacityStageIssue] {
   if limits.max_work < 0 ||
     limits.max_text_bytes < 0 ||

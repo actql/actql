@@ -25,7 +25,7 @@ fn NativeClientRunJournal::authenticated_name_row(
   authority : NativeClientEpochAuthority,
   index : String,
   body : Bytes,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[@host.ClientSubmittedNameRow, NativeClientRunJournalIssue] {
   let row = match @host.decode_client_submitted_name_row(body) {
     Ok(value) => value
@@ -64,7 +64,7 @@ fn NativeClientRunJournal::authenticated_name_row(
 fn NativeClientRunJournal::submitted_name_custody(
   self : NativeClientRunJournal,
   authority : NativeClientEpochAuthority,
-) -> Result[(Int, Int64), NativeClientRunJournalIssue] {
+) -> Result[(Int32, Int64), NativeClientRunJournalIssue] {
   if !physical_equal(self.database, authority.database) {
     return Err(InvalidSubmission)
   }

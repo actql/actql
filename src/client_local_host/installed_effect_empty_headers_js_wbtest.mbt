@@ -1,8 +1,8 @@
 ///|
 fn empty_header_input_extent(
   full : @execution.ExecutionCapacity,
-  header_limit : Int,
-  discarded? : @execution.ExecutionCapacity? = None,
+  header_limit : Int32,
+  discarded~ : @execution.ExecutionCapacity? = None,
 ) -> ClientInstalledEffectOperationExtent {
   let original = prepare_installed_effect_operation_extent(
     "send", full, 7L, true,

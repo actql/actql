@@ -8,7 +8,7 @@ pub fn open_retained_effect_task_dag(
   projection : RetainedTaskProjection,
   output : @execution.CompletedOutput,
   ledger : @resources.Ledger,
-  canonical_wire_bytes~ : Int,
+  canonical_wire_bytes~ : Int32,
 ) -> Result[CapturedEffectRunDAG, RunIssue] {
   if !physical_equal(projection.original, checked.computation.graph_value()) ||
     projection.producer != 0 ||
@@ -43,7 +43,7 @@ pub fn open_retained_task_dag(
   value : RetainedTaskProjection,
   output : @execution.CompletedOutput,
   ledger : @resources.Ledger,
-  canonical_wire_bytes~ : Int,
+  canonical_wire_bytes~ : Int32,
 ) -> Result[CapturedDAG, RunIssue] {
   if canonical_wire_bytes < 0 ||
     !retained_task_projection_matches_output(value, output) {
@@ -62,7 +62,7 @@ pub fn open_retained_task_dag(
 ///|
 pub fn prepare_retained_task_projection(
   original : CheckedDAG,
-  consumer : Int,
+  consumer : Int32,
 ) -> Result[RetainedTaskProjection, RunIssue] {
   match @graph.prepare_retained_task_projection(original, consumer) {
     Ok(value) => Ok(value)

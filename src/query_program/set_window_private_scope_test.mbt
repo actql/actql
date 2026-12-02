@@ -1,5 +1,5 @@
 ///|
-fn set_window_private_context(field : String) -> Context {
+fn set_window_private_context(field : String) -> @query_program.Context {
   let body = "{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"" +
     field +
     "\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":2,\"" +
@@ -65,8 +65,8 @@ test "set ORDER private window and authored OVER key remain separate" {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
     for
       program in [
-        compile(query, context, construction_limits()).unwrap(),
-        compile_query_script(
+        @query_program.compile(query, context, construction_limits()).unwrap(),
+        @query_program.compile_query_script(
           @query.single_query_script(query),
           context,
           construction_limits(),
@@ -92,7 +92,7 @@ test "set ORDER window does not expose an unbound private slot" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(
+    @query_program.compile(
       query,
       set_window_private_context("aql_order_window_0"),
       construction_limits(),
@@ -129,7 +129,7 @@ test "set star parameter schema keeps private-name columns in script scope" {
         "SELECT * FROM UNNEST(@items) e UNION ALL SELECT * FROM UNNEST(@items) e ORDER BY ROW_NUMBER() OVER (ORDER BY id) DESC",
         "WITH combined AS (SELECT * FROM UNNEST(@items) e UNION ALL SELECT * FROM UNNEST(@items) e ORDER BY ROW_NUMBER() OVER (ORDER BY id) DESC) FROM combined |> SELECT * |> RESULT answer",
       ] {
-      let program = compile_query_script(
+      let program = @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         context,
         construction_limits(),
@@ -163,7 +163,11 @@ test "set ORDER window preserves star columns colliding with private names" {
       syntax_limits(),
     ).unwrap()
     let actual = match
-      compile(query, set_window_private_context(field), construction_limits()) {
+      @query_program.compile(
+        query,
+        set_window_private_context(field),
+        construction_limits(),
+      ) {
       Ok(program) => program
       Err(Expression(diagnostic)) =>
         fail("set window private scope: " + @debug.to_string(diagnostic.issue))

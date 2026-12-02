@@ -5,8 +5,8 @@
 pub fn client_program_private_continuation_retention_shape(
   bytes : Bytes,
   prepare_attempt_id : String,
-  max_wire_bytes : Int,
-  max_entries : Int,
+  max_wire_bytes : Int32,
+  max_entries : Int32,
 ) -> String {
   match
     @publication_host.check_client_private_continuation_retention(

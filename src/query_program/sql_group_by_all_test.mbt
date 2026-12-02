@@ -13,7 +13,7 @@ test "GROUP BY ALL infers input keys into an independent complete Program" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("the ordinary group owner admits the independent Program")
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT x, COUNT(*) AS n FROM t GROUP BY ALL",
       syntax_limits(),
@@ -38,7 +38,7 @@ test "GROUP BY ALL never resolves inferred input keys through SELECT aliases" {
       "SELECT x AS y, y AS z, COUNT(*) AS n FROM t GROUP BY ALL", "SELECT t.x AS y, t.y AS z, COUNT(*) AS n FROM t GROUP BY ALL",
       "SELECT `t`.`x` AS y, `t`.`y` AS z, COUNT(*) AS n FROM t GROUP BY ALL",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -60,7 +60,7 @@ test "GROUP BY ALL excludes constants and aggregates including embedded atoms" {
       "SELECT SUM(y) AS x, x AS original FROM t GROUP BY ALL",
     ] {
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -96,7 +96,7 @@ test "GROUP BY ALL uses shortest input paths before computed expressions" {
       "SELECT x + 1 AS next, x, COUNT(*) AS n FROM t GROUP BY ALL", "SELECT t.x + 1 AS next, x, COUNT(*) AS n FROM t GROUP BY ALL",
       "SELECT x, y, [t.x, y] AS coordinates FROM t GROUP BY ALL", "SELECT * EXCEPT (y), COUNT(*) AS n FROM t GROUP BY ALL",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -122,7 +122,7 @@ test "GROUP BY ALL uses shortest input paths before computed expressions" {
 
 ///|
 test "GROUP BY ALL computed keys do not supply prefixes for other computed keys" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT x + 1 AS next, x + 2 AS later, COUNT(*) AS n FROM t GROUP BY ALL",
       syntax_limits(),
@@ -158,7 +158,7 @@ test "GROUP BY ALL preserves property input meaning and evaluated key reuse" {
       "SELECT objects.payload.score + 1 AS next, (payload).score AS score, COUNT(*) AS n FROM objects GROUP BY ALL",
     ] {
     let body = semantic(checked_group_property(source))
-    assert_eq(body.split("\"property\":").length(), 2, msg=source)
+    assert_eq(body.split("\"property\":").count(), 2, msg=source)
     assert_true(body.contains("\"by\":[\"aql_group_key_0\"]"), msg=source)
   }
 }
@@ -174,7 +174,7 @@ test "GROUP BY ALL preserves CTE JOIN and SELECT-headed Pipe composition" {
       "SELECT x, ROW_NUMBER() OVER (ORDER BY x) AS n FROM t GROUP BY ALL ORDER BY x",
       "SELECT x, ROW_NUMBER() OVER (ORDER BY x) + 1 AS n FROM t GROUP BY ALL ORDER BY x",
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -195,7 +195,7 @@ test "GROUP BY ALL retains unknown input and inference work refusals" {
       "SELECT old.x FROM t AS `current` GROUP BY ALL",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -205,7 +205,7 @@ test "GROUP BY ALL retains unknown input and inference work refusals" {
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT x, y, x + y AS total FROM t GROUP BY ALL",
         syntax_limits(),
@@ -230,7 +230,7 @@ test "GROUP alias collisions retain separate input and aggregate slots" {
     source in [
       "SELECT COUNT(*) AS x, x AS original FROM t GROUP BY ALL", "SELECT COUNT(*) AS x, x AS original FROM t GROUP BY t.x",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -247,7 +247,7 @@ test "GROUP alias collisions retain separate input and aggregate slots" {
       "SELECT COUNT(*) AS x, x AS original FROM t GROUP BY ALL HAVING x > 0 ORDER BY original",
       "SELECT COUNT(*) AS x, x AS original FROM t GROUP BY t.x HAVING X > 0 ORDER BY x, original",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

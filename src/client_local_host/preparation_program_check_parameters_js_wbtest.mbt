@@ -1,8 +1,8 @@
 ///|
 fn funded_original_parameter_parent() -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
   @stage_results.LocalProgramRead,
 ) raise {
   let (parent, owner, input) = context_entry_parent(
@@ -11,8 +11,8 @@ fn funded_original_parameter_parent() -> (
       "{\"p\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"fields\":{\"v\":{\"type\":\"number\"}}},\"default\":[{\"v\":1}]},\"zz\":{\"type\":\"string\",\"nullable\":true,\"default\":\"x\"}}",
     ),
   )
-  prepare_program_check_source_context_input(owner).unwrap()
-  prepare_program_check_source_topology_entry(owner).unwrap()
+  prepare_program_check_source_context_input(owner)
+  prepare_program_check_source_topology_entry(owner)
   let context = @checked.parsed_source_context_input(
       owner.source_registration.unwrap(),
     )
@@ -20,8 +20,8 @@ fn funded_original_parameter_parent() -> (
     .unwrap()
   let read = @context.sourceview_context_topology_read(context).unwrap()
   while @stage_results.local_program_read_phase(read) != PipelineCoreParameters {
-    advance_program_check_source_topology(owner).unwrap() |> ignore
-    reconcile_program_check_source_topology(owner).unwrap()
+    advance_program_check_source_topology(owner) |> ignore
+    reconcile_program_check_source_topology(owner)
   }
   (parent, owner, input, read)
 }
@@ -50,11 +50,11 @@ test "same Request retains original composite declarations and funds Parameter s
       parent.capacity,
       input,
     ).unwrap()
-    let _ = advance_program_check_source_topology(owner).unwrap()
+    let _ = advance_program_check_source_topology(owner)
     let (peak, held) = owner.source_body_quote.unwrap()
     let replaced = owner.topology_replaced_bytes
     assert_eq(owner.environment_scratch, Some(peak + replaced - held))
-    reconcile_program_check_source_topology(owner).unwrap()
+    reconcile_program_check_source_topology(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + held - replaced, before.1 + held - replaced)),
@@ -74,7 +74,7 @@ test "same Request retains original composite declarations and funds Parameter s
     @stage_results.local_program_read_phase(read),
     PipelineCoreImportedEvidence,
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   assert_eq(@stage_results.local_program_read_phase(read), Cleared)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).reserved_retention_bytes, 0L)
@@ -108,7 +108,9 @@ test "Parameter one-short admission retains original declaration position and co
         1L
       },
     ).unwrap()
-    let refused = advance_program_check_source_topology(owner)
+    let refused = Ok(advance_program_check_source_topology(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -123,11 +125,11 @@ test "Parameter one-short admission retains original declaration position and co
     assert_eq(owner.topology_observed_work, work)
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
     assert_eq(
-      advance_program_check_source_topology(owner).unwrap(),
+      advance_program_check_source_topology(owner),
       PipelineCoreParameters,
     )
     assert_eq(owner.topology_observed_work, work + 2L)
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }

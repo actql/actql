@@ -3,9 +3,9 @@
 /// Negative return values are adapter-facing validation results, not durable
 /// protocol state.
 pub fn select_site_candidate_index(
-  durations : Array[Int64],
-  selection_keys : Array[String],
-) -> Int {
+  durations : ArrayView[Int64],
+  selection_keys : ArrayView[String],
+) -> Int32 {
   if durations.length() != selection_keys.length() {
     return -2
   }
@@ -35,6 +35,7 @@ pub fn select_site_candidate_index(
 /// Adapter-facing result codes for pure Site candidate planning. The codes are
 /// not persistent protocol state; they keep environment wrappers from
 /// reimplementing applicability and duration rules.
+#derive(Eq, Debug)
 pub(all) enum SiteCandidatePlanResult {
   SiteCandidateAccepted(Int64)
   SiteCandidateMissingDuration
@@ -44,7 +45,7 @@ pub(all) enum SiteCandidatePlanResult {
   SiteCandidateSourceRevoked
   SiteCandidateTransferEstimateMissing
   SiteCandidateInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 /// Decide whether one implementation placement may enter common comparison.
@@ -133,7 +134,7 @@ pub fn plan_site_candidate(
 /// Stable projection consumed by environment adapters.
 pub fn site_candidate_plan_projection(
   result : SiteCandidatePlanResult,
-) -> (Int, Int64) {
+) -> (Int32, Int64) {
   match result {
     SiteCandidateAccepted(duration) => (0, duration)
     SiteCandidateMissingDuration => (1, 0L)
@@ -150,13 +151,14 @@ pub fn site_candidate_plan_projection(
 /// Common outcome when no managed placement remains for a task. A retained
 /// producer forbids silent legacy reconstruction, while a task with only
 /// legacy producers may continue through the already selected legacy path.
+#derive(Eq, Debug)
 pub(all) enum ManagedCandidateFallbackResult {
   ManagedCandidateLegacyAllowed
   ManagedCandidateEstimateUnavailable
   ManagedCandidateTransferUnavailable
   ManagedCandidateNoCompatibleStrategy
   ManagedCandidateFallbackInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 /// Classify managed-placement exclusions without making environment wrappers
@@ -164,8 +166,8 @@ pub(all) enum ManagedCandidateFallbackResult {
 /// Codes 1 through 6 are the stable projection of SiteCandidatePlanResult;
 /// code 8 means that a placement was unavailable before a plan was produced.
 pub fn classify_managed_candidate_fallback(
-  retained_input_count : Int,
-  exclusion_codes : Array[Int],
+  retained_input_count : Int32,
+  exclusion_codes : Array[Int32],
 ) -> ManagedCandidateFallbackResult {
   if retained_input_count < 0 {
     return ManagedCandidateFallbackInvalid
@@ -196,7 +198,7 @@ pub fn classify_managed_candidate_fallback(
 /// Stable adapter projection for managed fallback classification.
 pub fn managed_candidate_fallback_projection(
   result : ManagedCandidateFallbackResult,
-) -> Int {
+) -> Int32 {
   match result {
     ManagedCandidateLegacyAllowed => 0
     ManagedCandidateEstimateUnavailable => 1

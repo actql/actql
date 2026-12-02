@@ -15,12 +15,12 @@ fn record_name(name : @schema.FieldName) -> RecordName {
 }
 
 ///|
-fn record_name_length(name : RecordName) -> Int {
+fn record_name_length(name : RecordName) -> Int32 {
   name.prefix.length() + name.text.length()
 }
 
 ///|
-fn record_name_unit(name : RecordName, index : Int) -> Int {
+fn record_name_unit(name : RecordName, index : Int32) -> Int32 {
   if index < name.prefix.length() {
     name.prefix[index].to_int()
   } else {
@@ -40,11 +40,11 @@ priv enum RecordNamePhase {
 priv struct RecordNameBinding {
   target : RecordName
   mut phase : RecordNamePhase
-  mut fingerprint : UInt
-  mut offset : Int
-  mut candidate : Int
-  mut lo : Int
-  mut hi : Int
+  mut fingerprint : UInt32
+  mut offset : Int32
+  mut candidate : Int32
+  mut lo : Int32
+  mut hi : Int32
 }
 
 ///|
@@ -80,8 +80,8 @@ fn advance_record_name_hash(binding : RecordNameBinding) -> Bool {
 fn compare_record_name(
   binding : RecordNameBinding,
   candidate : RecordName,
-  budget : Int,
-) -> (Int?, Int) {
+  budget : Int32,
+) -> (Int32?, Int32) {
   let common = record_name_length(candidate).min(
     record_name_length(binding.target),
   )
@@ -121,7 +121,7 @@ fn compare_record_name(
 fn advance_actual_name(
   cursor : AppendCursor,
   binding : RecordNameBinding,
-) -> Int? {
+) -> Int32? {
   if binding.phase is FinishedName {
     return Some(binding.candidate)
   }
@@ -168,7 +168,7 @@ fn advance_schema_name(
   cursor : AppendCursor,
   binding : RecordNameBinding,
   target : @schema.FieldName,
-) -> Int? {
+) -> Int32? {
   if !(binding.phase is SchemaName) {
     binding.phase = SchemaName
     binding.lo = 0

@@ -6,9 +6,10 @@ struct PreparedCarrierProjection {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CarrierProjectionIssue {
   InvalidCarrierProjection
-} derive(Eq, Debug)
+}
 
 ///|
 fn prepare_carrier_projection_node(

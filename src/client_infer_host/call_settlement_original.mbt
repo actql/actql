@@ -3,8 +3,8 @@
 /// borrows these originals for persistence; this record does not acknowledge it.
 pub struct ModelCallSettlementOriginal {
   settlement : @model.ModelCallSettlement
-  slot : Int
-  count : Int
+  slot : Int32
+  count : Int32
   scope_cid : String
   slot_cid : String
   attempt_cid : String

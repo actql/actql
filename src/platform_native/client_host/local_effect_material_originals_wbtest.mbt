@@ -98,7 +98,7 @@ test "Native original Effect admission preserves routed write failure without ac
 // These Native test definitions do not establish execution by compilation.
 fn effect_material_original_host_fixture(
   name : String,
-  document? : String = native_client_effect_fixture_document,
+  document~ : String = native_client_effect_fixture_document,
 ) -> (
   NativeLocalHostConnection,
   NativeClientSubmissionReference,

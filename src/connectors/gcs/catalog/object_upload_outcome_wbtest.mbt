@@ -1,10 +1,10 @@
 ///|
 fn upload_answer(
-  marker? : String = mutation_marker(),
-  generation? : String = "9007199254740994",
-  meta? : String = "1",
-  checksum? : String = "crxyRA==",
-  encoding? : String = "",
+  marker~ : String = mutation_marker(),
+  generation~ : String = "9007199254740994",
+  meta~ : String = "1",
+  checksum~ : String = "crxyRA==",
+  encoding~ : String = "",
 ) -> Bytes {
   @utf8.encode(
     "{\"bucket\":\"bucket\",\"name\":\"in/é%2F.bin\",\"generation\":\"" +

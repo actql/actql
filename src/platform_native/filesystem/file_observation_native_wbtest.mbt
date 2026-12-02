@@ -3,8 +3,8 @@
 extern "C" fn test_observation_mutation(
   root : Root,
   name : Bytes,
-  length : Int,
-  kind : Int,
+  length : Int32,
+  kind : Int32,
 ) -> Bool = "actql_native_filesystem_test_observation_mutation"
 
 ///|

@@ -21,7 +21,7 @@ fn limits() -> @event_typing.Limits {
 }
 
 ///|
-fn events(collision? : String = "", open? : Bool = false) -> @carrier.Carrier {
+fn events(collision~ : String = "", open~ : Bool = false) -> @carrier.Carrier {
   let fields : Array[(@row.FieldName, @contract.Contract?)] = [
     (
       Unqualified("event"),

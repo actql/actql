@@ -2,8 +2,8 @@
 fn protocol_test_start(
   wire : String,
   nodes : Array[ProtocolSchemaRule],
-  root : Int,
-  work : Int,
+  root : Int32,
+  work : Int32,
 ) -> ProtocolValidationCursor {
   let value = parse_contract_wire(wire, 10000, 1000, 16, data_keys=true).unwrap()
   start_protocol_validation(value, root, nodes, {
@@ -17,8 +17,8 @@ fn protocol_test_start(
 ///|
 fn protocol_test_finish(
   cursor : ProtocolValidationCursor,
-  quantum : Int,
-) -> (Bool, Int, Int) raise {
+  quantum : Int32,
+) -> (Bool, Int32, Int32) raise {
   let mut transitions = 0
   for _ in 0..<10000 {
     let (done, used) = cursor.advance(quantum)

@@ -131,7 +131,7 @@ test "Whole Effect serialization uses the retained original compiled component" 
       "2026-11-12T00:00:02.000Z",
     )
     is Err(
-      @publication.RunEvidenceReferenceMismatch("content_whole_source_owner")
+      @publication.RunEvidenceReferenceMismatch("content_whole_source_owner"),
     ),
   )
 }
@@ -177,7 +177,7 @@ test "Whole serialization refuses foreign owner capacity identity and observatio
         "2026-11-12T00:00:02.000Z",
       )
       is Err(
-        @publication.RunEvidenceReferenceMismatch("content_whole_source_owner")
+        @publication.RunEvidenceReferenceMismatch("content_whole_source_owner"),
       ),
     )
   }
@@ -262,7 +262,7 @@ test "Query serialization still retains its genuine Query capture and cannot bec
       "2026-11-11T00:00:02.000Z",
     )
     is Err(
-      @publication.RunEvidenceReferenceMismatch("content_whole_source_owner")
+      @publication.RunEvidenceReferenceMismatch("content_whole_source_owner"),
     ),
   )
 }
@@ -479,7 +479,7 @@ fn check_plural_serialization_originals(cross_stage : Bool) -> Unit raise {
         owner, component, ledger, invalid, scope, 10000,
       )
       is Err(
-        @publication.RunEvidenceReferenceMismatch("content_whole_source_owner")
+        @publication.RunEvidenceReferenceMismatch("content_whole_source_owner"),
       ),
     )
   }
@@ -489,7 +489,7 @@ fn check_plural_serialization_originals(cross_stage : Bool) -> Unit raise {
       owner, component, foreign_ledger, inputs, scope, 10000,
     )
     is Err(
-      @publication.RunEvidenceReferenceMismatch("content_whole_source_owner")
+      @publication.RunEvidenceReferenceMismatch("content_whole_source_owner"),
     ),
   )
   @row_host.close_accounted_row_run(runs[1]).unwrap()

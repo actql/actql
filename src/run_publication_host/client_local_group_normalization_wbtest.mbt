@@ -273,8 +273,8 @@ fn local_group_original_document(
       match @checked.diagnostic_cause(issue) {
         @checked.LocalConstructionFailure::Source(
           @checked.SourceFailure::SourceView(
-            Program(Program(Pipeline(_, nested)))
-          )
+            Program(Program(Pipeline(_, nested))),
+          ),
         ) =>
           debug_inspect(
             nested.kind,
@@ -296,7 +296,7 @@ fn local_group_original_document(
 ///|
 fn local_group_context(
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
 ) -> @execution.FragmentRuntimeContext {
   let physical : @execution.RegistryLimits = {
     max_body_bytes: 65536,

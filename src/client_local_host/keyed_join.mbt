@@ -24,8 +24,8 @@ pub fn open_client_keyed_local_host(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  retained_output? : Bool = false,
-  provider_factory? : (@execution.ExecutionCapacity) -> Array[
+  retained_output~ : Bool = false,
+  provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ] = _ => [],
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
@@ -154,7 +154,7 @@ pub fn client_keyed_local_join_capacity(
 /// borrowed inputs here; a preparation is not a perpetual liveness grant.
 pub fn start_client_keyed_local_join(
   prepared : ClientKeyedJoinPreparation,
-  run? : @strategy.CapturedDAG? = None,
+  run~ : @strategy.CapturedDAG? = None,
 ) -> Result[@local.ManagedProviderExecution, ClientQueryResidualIssue] {
   let (sequence, left, right) = match
     @publication_host.prepare_client_keyed_lookup_join_inputs(

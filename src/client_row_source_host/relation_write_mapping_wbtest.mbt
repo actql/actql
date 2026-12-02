@@ -68,11 +68,11 @@ fn relation_mapping_environment(
     }
   })
   let base = object([
-    ("version", "actql-check-environment/0.1".to_json()),
+    ("version", Json("actql-check-environment/0.1")),
     (
       "connector_manifest",
       object([
-        ("version", "actql-connectors/0.1".to_json()),
+        ("version", Json("actql-connectors/0.1")),
         ("connectors", Json::array([@json.parse(original.manifest_entry)])),
       ]),
     ),
@@ -95,7 +95,7 @@ fn relation_mapping_environment(
   for name, value in fields {
     entries.push((name, value))
   }
-  entries.push(("evidence_bundle_cid", cid.to_json()))
+  entries.push(("evidence_bundle_cid", Json(cid)))
   let wire = canonical_text(object(entries), delete_mapping_limits())
   @environment.read(@utf8.encode(wire), cid, {
     max_bytes: 100000,
@@ -146,10 +146,10 @@ test "Relation write Mapping preserves full Array Decimal and original target fi
           } : Json),
       ),
     )
-    assert_eq(body.get("primary_identity"), Some("id".to_json()))
+    assert_eq(body.get("primary_identity"), Some(Json("id")))
     assert_eq(
       body.get("connector_manifest_cid"),
-      Some(original.manifest_entry_cid.to_json()),
+      Some(Json(original.manifest_entry_cid)),
     )
     assert_eq(mapping.write_fields, ["amount", "choices"])
     assert_eq(

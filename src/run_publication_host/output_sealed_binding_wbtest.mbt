@@ -260,9 +260,9 @@ test "Sealed physical mismatch or original parent close cannot revive Result bin
     is Err(
       Binding(
         DurableBinding(
-          @publication.DurableBindingWrongContract("run_invocation")
-        )
-      )
+          @publication.DurableBindingWrongContract("run_invocation"),
+        ),
+      ),
     ),
   )
   parent.cancel()

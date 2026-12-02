@@ -1,9 +1,10 @@
 ///|
+#derive(Eq)
 struct OperationalRealization {
-  task : Int
+  task : Int32
   registration : String
   resident : Bool
-} derive(Eq)
+}
 
 ///|
 /// Read-only assignment correspondence, not a retained candidate or grant.
@@ -42,7 +43,7 @@ fn operational_assignments(
 ///|
 fn operational_realizations(
   assignment : @decode.Cursor,
-) -> (Int, Array[OperationalRealization?]) raise PolicyWireStop {
+) -> (Int32, Array[OperationalRealization?]) raise PolicyWireStop {
   let fields = policy_wire_decoded(@decode.elements(assignment))
   if fields.length() != 6 {
     raise PolicyWireStop
@@ -80,7 +81,7 @@ fn operational_realizations(
 ///|
 pub fn operational_candidate_trajectory(
   candidates : PolicyCandidateSet,
-  position : Int,
+  position : Int32,
 ) -> Result[OperationalAssignmentTrajectory, SearchIssue] {
   try {
     for assignment in operational_assignments(candidates) {
@@ -101,13 +102,13 @@ pub fn operational_candidate_trajectory(
 pub fn operational_residual_position(
   candidates : PolicyCandidateSet,
   trajectory : OperationalAssignmentTrajectory,
-  first_task : Int,
-) -> Result[Int?, SearchIssue] {
+  first_task : Int32,
+) -> Result[Int32?, SearchIssue] {
   try {
     if first_task < 1 || first_task >= trajectory.tasks.length() {
       raise PolicyWireStop
     }
-    let mut best : Int? = None
+    let mut best : Int32? = None
     for assignment in operational_assignments(candidates) {
       let (position, tasks) = operational_realizations(assignment)
       if tasks.length() != trajectory.tasks.length() {
@@ -134,7 +135,7 @@ pub fn operational_residual_position(
 ///|
 pub fn operational_candidate_positions(
   candidates : PolicyCandidateSet,
-) -> Result[Array[Int], SearchIssue] {
+) -> Result[Array[Int32], SearchIssue] {
   try {
     let positions = []
     let assignments = operational_assignments(candidates)

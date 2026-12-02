@@ -1,11 +1,11 @@
 ///|
 pub fn stream_duckdb_native_output(
   attempt : DuckDBNativeAttempt,
-  max_rows : Int,
+  max_rows : Int32,
   retention : @execution.ValueLimits,
   wire : @execution.RowWireLimits,
-  max_batch_bytes : Int,
-  max_chunk_rows : Int,
+  max_batch_bytes : Int32,
+  max_chunk_rows : Int32,
 ) -> Result[Unit, DuckDBNativeAttemptIssue] {
   if !(attempt.state is Receiving) {
     return Err(InvalidState)
@@ -75,8 +75,8 @@ pub fn complete_duckdb_native_retained_output(
   issuer : DuckDBNativeIssuer,
   attempt : DuckDBNativeAttempt,
   observation : DuckDBNativeObservation,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[@execution.CompletedOutput, @execution.TrustedOutputIssue] {
   let query = @planning.query_material_owner(
     @planning.query_requirement_material(attempt.preparation.requirement),

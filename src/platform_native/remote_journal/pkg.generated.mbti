@@ -21,7 +21,7 @@ import {
 // Values
 pub fn effect_response_body_digest(Bytes) -> String
 
-pub fn effect_response_record_fields(Bytes, Bytes, Int64) -> (String, Int)?
+pub fn effect_response_record_fields(Bytes, Bytes, Int64) -> (String, Int32)?
 
 pub fn effect_response_record_metadata(NativeEffectSavedResponse, Int64) -> Bytes?
 
@@ -140,7 +140,7 @@ pub fn Journal::read_catalog_preparation_capacity(Self, NativeInitialCatalogUseC
 pub fn Journal::read_funded_initial_catalog_use(Self, NativeInitialCatalogUseCustody) -> Result[Unit, NativeRemoteJournalIssue]
 pub fn Journal::record_effect_checkpoint_reply(Self, @remote_site_protocol.DispatchRequest, String, @checkpoint_runtime.WireLimits) -> Result[Unit, NativeRemoteJournalIssue]
 pub fn Journal::record_effect_ledger_response(Self, @remote_site_protocol.DispatchRequest, @effect_application.EffectLedgerEntry, @logical_request_scope.LogicalRequestScope, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, String, NativeEffectSavedResponse) -> Result[Unit, NativeRemoteJournalIssue]
-pub fn Journal::record_effect_row_receipt(Self, @remote_site_protocol.DispatchRequest, @effect_application.EffectLedgerEntry, @run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, String, String, Int, @checkpoint_runtime.WireLimits) -> Result[(@run_publication.PublicationContract, @effect_application.EffectLedgerEntry), NativeRemoteJournalIssue]
+pub fn Journal::record_effect_row_receipt(Self, @remote_site_protocol.DispatchRequest, @effect_application.EffectLedgerEntry, @run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, @effect_application.LogicalItemLocator, @effect_application.EffectDispatchKey, String, String, Int32, @checkpoint_runtime.WireLimits) -> Result[(@run_publication.PublicationContract, @effect_application.EffectLedgerEntry), NativeRemoteJournalIssue]
 pub fn Journal::record_output_report_reply(Self, String, String) -> Result[Unit, NativeRemoteJournalIssue]
 pub fn Journal::recover_after(Self, String) -> Result[(String, @remote_site_protocol.DispatchRecord)?, NativeRemoteJournalIssue]
 pub fn Journal::request_cancellation(Self, @remote_site_protocol.DispatchRequest) -> Result[@remote_site_protocol.DispatchRecord, NativeRemoteJournalIssue]
@@ -149,7 +149,7 @@ pub fn Journal::require_completed_cleanup(Self, @remote_site_protocol.DispatchRe
 pub fn Journal::require_operational(Self) -> Result[Unit, NativeRemoteJournalIssue]
 pub fn Journal::reserve_output_report(Self, @remote_site_protocol.RemotePollOutput) -> Result[Unit, NativeRemoteJournalIssue]
 pub fn Journal::reserved_output(Self, @remote_site_protocol.DispatchRequest, String) -> Result[@remote_site_protocol.RemotePollOutput?, NativeRemoteJournalIssue]
-pub fn Journal::restart(Self, @execution_site.ExecutionSite) -> Result[Int, NativeRemoteJournalIssue]
+pub fn Journal::restart(Self, @execution_site.ExecutionSite) -> Result[Int32, NativeRemoteJournalIssue]
 pub fn Journal::retain_dispatch_envelope(Self, @remote_site_protocol.DispatchRequest, String) -> Result[Unit, NativeRemoteJournalIssue]
 pub fn Journal::retain_effect_catalog_use(Self, @remote_site_protocol.DispatchRequest, @remote_credential.RemoteCredentialGrant, @remote_credential.RemoteCredentialUse) -> Result[Unit, NativeRemoteJournalIssue]
 pub fn Journal::retain_effect_checkpoint_report(Self, @remote_site_protocol.RemoteEffectCheckpointReport) -> Result[Unit, NativeRemoteJournalIssue]
@@ -167,7 +167,7 @@ pub struct NativeEffectRowCustody {
 
 pub(all) struct NativeEffectSavedResponse {
   credential_use_cid : String
-  status_code : Int
+  status_code : Int32
   body : Bytes
 }
 
@@ -217,12 +217,13 @@ type NativeRemoteJournalOpenFailure
 pub fn NativeRemoteJournalOpenFailure::issue(Self) -> NativeRemoteJournalIssue
 pub fn NativeRemoteJournalOpenFailure::retry_cleanup(Self) -> Result[Unit, NativeRemoteJournalIssue]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NativeRemoteStartClaim {
   Won
   AlreadyMine
   LostTo(String)
   Cancelled
-} derive(Eq, @debug.Debug)
+}
 
 type RecoveredCoordinatorDispatch
 

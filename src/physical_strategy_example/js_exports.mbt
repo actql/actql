@@ -110,7 +110,7 @@ pub fn application_select_acquisition(
   query_json : String,
   evidence_json : String,
   two_receipt_json : String,
-  priority : Array[Int],
+  priority : Array[Int32],
 ) -> ApplicationAcquisitionSelection raise {
   core_application_select_acquisition(
     app, query_json, evidence_json, two_receipt_json, priority,
@@ -154,7 +154,7 @@ pub fn application_graph(app : Application) -> @strategy.CheckedDAG {
 ///|
 #cfg(target="js")
 #export_name("applicationComputeCount")
-pub fn application_compute_count(app : Application) -> Int {
+pub fn application_compute_count(app : Application) -> Int32 {
   core_application_compute_count(app)
 }
 
@@ -163,7 +163,7 @@ pub fn application_compute_count(app : Application) -> Int {
 #export_name("applicationTaskReference")
 pub fn application_task_reference(
   app : Application,
-  task : Int,
+  task : Int32,
 ) -> @strategy.CheckedTaskReference raise {
   core_application_task_reference(app, task)
 }
@@ -192,7 +192,7 @@ pub fn application_task_output_matches(
 #export_name("applicationTaskContentRead")
 pub fn application_task_content_read(
   app : Application,
-  task : Int,
+  task : Int32,
   descriptor : @execution.RetainedCompletionDescriptor,
 ) -> @execution.RetainedContentRead raise {
   core_application_task_content_read(app, task, descriptor)
@@ -203,7 +203,7 @@ pub fn application_task_content_read(
 #export_name("applicationTaskCompletionPreparation")
 pub fn application_task_completion_preparation(
   app : Application,
-  task : Int,
+  task : Int32,
 ) -> @execution.CompletionPreparation raise {
   core_application_task_completion_preparation(app, task)
 }
@@ -213,9 +213,9 @@ pub fn application_task_completion_preparation(
 #export_name("applicationBindReadmittedOutput")
 pub fn application_bind_readmitted_output(
   app : Application,
-  producer : Int,
-  consumer : Int,
-  input : Int,
+  producer : Int32,
+  consumer : Int32,
+  input : Int32,
   output : @execution.CompletedOutput,
 ) -> @execution.ProducerRead raise {
   core_application_bind_readmitted_output(
@@ -228,7 +228,7 @@ pub fn application_bind_readmitted_output(
 #export_name("applicationOutputCid")
 pub fn application_output_cid(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> String? {
   core_application_output_cid(run, task)
 }
@@ -239,7 +239,7 @@ pub fn application_output_cid(
 pub fn application_profile_output_cid(
   app : Application,
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> String? {
   core_application_profile_output_cid(app, run, task)
 }

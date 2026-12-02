@@ -17,15 +17,15 @@ test "export original Native file receipt Checkpoint signing references" {
 
 ///|
 #borrow(path)
-extern "C" fn file_receipt_fixture_open(path : Bytes, flags : Int) -> Int = "open"
+extern "C" fn file_receipt_fixture_open(path : Bytes, flags : Int32) -> Int32 = "open"
 
 ///|
-extern "C" fn file_receipt_fixture_close(fd : Int) -> Int = "close"
+extern "C" fn file_receipt_fixture_close(fd : Int32) -> Int32 = "close"
 
 ///|
 fn file_receipt_fixture_work(
   directory : String,
-  binding_case : Int,
+  binding_case : Int32,
 ) -> Unit raise {
   let declaration = @rows.generate_row_declaration(
     "native-file-fixture",
@@ -454,7 +454,7 @@ fn file_receipt_fixture_work(
 }
 
 ///|
-fn file_receipt_fixture_physical(binding_case : Int) -> Unit raise {
+fn file_receipt_fixture_physical(binding_case : Int32) -> Unit raise {
   let directory = @env.get_env_var("ACTQL_TEST_NATIVE_FILE_RECEIPT_ROOT").unwrap()
   let path = @utf8.encode(directory + "/backing\u{0000}")
   let descriptor = file_receipt_fixture_open(path, 2)

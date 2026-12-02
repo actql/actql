@@ -1,10 +1,10 @@
 ///|
-const SAVED_EFFECT_RESUME_KIND : Int = 20
+const SAVED_EFFECT_RESUME_KIND : Int32 = 20
 
 ///|
 priv struct StoredSavedEffectResumeClaim {
-  parent : Int
-  environment : Int
+  parent : Int32
+  environment : Int32
   capacity : @resources.CapacityReservation
   original : @host.ClientEffectResolutionResumeClaim
   mut application_attempted : Bool
@@ -15,7 +15,7 @@ fn produce_saved_effect_resume_claim(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   guard saved_effect_decision_parent(value, record, SAVED_EFFECT_DECISION_KIND)
@@ -167,7 +167,7 @@ fn validate_saved_effect_resume_claim(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard record.append_plan is EffectResumeClaim(claim) &&
     value.submissions.get(claim.parent) is Some(decision_holder) &&
     decision_holder.append_plan is EffectDecision(decision) &&

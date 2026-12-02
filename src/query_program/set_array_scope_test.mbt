@@ -26,7 +26,11 @@ test "correlated UNNEST after Pipe UNION retains the normal owner operations" {
     syntax_limits(),
   ).unwrap()
   let actual = match
-    compile(query, correlated_unnest_context(), construction_limits()) {
+    @query_program.compile(
+      query,
+      correlated_unnest_context(),
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnsupportedProjection) =>
       fail("set ARRAY output scope: UnsupportedProjection")
@@ -40,8 +44,8 @@ test "correlated UNNEST after Pipe UNION retains the normal owner operations" {
     _ => fail("set ARRAY expansion must retain its checked input")
   }
   let wire = semantic(actual)
-  assert_eq(wire.split("\"append\":").length(), 2)
-  assert_eq(wire.split("\"unnest\":").length(), 2)
+  assert_eq(wire.split("\"append\":").count(), 2)
+  assert_eq(wire.split("\"unnest\":").count(), 2)
   assert_true(wire.contains("\"is_null\""))
   assert_true(wire.contains("\"count\":3"))
   assert_true(wire.contains("\"fields\":[\"id\",\"element\",\"position\"]"))
@@ -54,7 +58,11 @@ test "correlated UNNEST star after Pipe UNION uses the admitted ARRAY schema" {
     syntax_limits(),
   ).unwrap()
   let actual = match
-    compile(query, correlated_unnest_context(), construction_limits()) {
+    @query_program.compile(
+      query,
+      correlated_unnest_context(),
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnsupportedProjection) => fail("set ARRAY star: UnsupportedProjection")
     Err(_) => fail("set ARRAY star: unexpected lowering failure")
@@ -77,7 +85,7 @@ test "CTE ARRAY aliases and retained chains supply the actual star schema" {
       "WITH first AS (SELECT id, items FROM parents), chosen AS (SELECT id, items AS children FROM first) FROM chosen |> CROSS JOIN UNNEST(children) element WITH OFFSET position |> SELECT * EXCEPT (children) |> ORDER BY id, position",
       "WITH parents AS (SELECT id, [9] AS items FROM parents) FROM parents |> CROSS JOIN UNNEST(items) element WITH OFFSET position |> SELECT * EXCEPT (items) |> ORDER BY id, position",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       correlated_unnest_context(),
       construction_limits(),
@@ -97,7 +105,7 @@ test "CTE ARRAY aliases and retained chains supply the actual star schema" {
 ///|
 test "CTE closed object star keeps nullable fields and the parameter declaration" {
   let text = "WITH chosen AS (SELECT element AS payload, position FROM UNNEST(@items) element WITH OFFSET position) SELECT payload.*, position FROM chosen ORDER BY position"
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     {
       ..fixture_context(),
@@ -132,7 +140,7 @@ test "retained CTE schema does not restore a dropped column or range" {
       "WITH chosen AS (SELECT id, items FROM parents) FROM chosen p |> SELECT id, items |> CROSS JOIN UNNEST(p.items) element |> SELECT *",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         correlated_unnest_context(),
         construction_limits(),
@@ -162,7 +170,7 @@ test "public parameter-backed set ARRAY star retains its declared input" {
   ).unwrap()
   let text = "FROM UNNEST(@parents) p |> SELECT id, items |> UNION ALL (FROM UNNEST(@parents) p |> SELECT id, items) |> CROSS JOIN UNNEST(items) element WITH OFFSET position |> SELECT * EXCEPT (items) |> ORDER BY id, position"
   let actual = match
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..fixture_context(),

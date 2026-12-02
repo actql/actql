@@ -3,11 +3,11 @@
 #export_name("strategyResultPublicationContractByteBounds")
 pub fn strategy_result_publication_contract_byte_bounds(
   input_relation_cids : Array[String],
-  max_schema_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Array[Int] {
+  max_schema_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Array[Int32] {
   @publication.result_publication_contract_byte_bounds(
     input_relation_cids, max_schema_bytes, max_wire_bytes, max_nodes, max_depth,
   )
@@ -17,11 +17,11 @@ pub fn strategy_result_publication_contract_byte_bounds(
 #export_name("strategyOrdinaryPublicationFrontierByteBounds")
 pub fn strategy_ordinary_publication_frontier_byte_bounds(
   request : @publication.PublicationContract,
-  result_count : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Array[Int] {
+  result_count : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Array[Int32] {
   @publication.ordinary_publication_frontier_byte_bounds(
     request, result_count, max_wire_bytes, max_nodes, max_depth,
   )
@@ -31,10 +31,10 @@ pub fn strategy_ordinary_publication_frontier_byte_bounds(
 #export_name("strategyOrdinaryPublicationManifestByteBound")
 pub fn strategy_ordinary_publication_manifest_byte_bound(
   request : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Int {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Int32 {
   @publication.ordinary_publication_manifest_byte_bound(
     request, max_wire_bytes, max_nodes, max_depth,
   )
@@ -53,10 +53,10 @@ pub fn strategy_ordinary_publication_receipt_byte_bound(
   sources : Array[@publication.RunEvidenceValue],
   models : Array[@publication.RunEvidenceValue],
   barriers : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Int {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Int32 {
   @publication.ordinary_publication_receipt_byte_bound(
     admission, request, invocation, observation, normalization, binding_names, binding_digests,
     sources, models, barriers, max_wire_bytes, max_nodes, max_depth,

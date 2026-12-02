@@ -46,7 +46,7 @@ pub(all) enum InstalledArenaDomainAcquisition {
 pub fn InstalledArenaHost::prepare_domain(
   self : InstalledArenaHost,
   scope : InstalledArenaBackingBorrow,
-  fd : Int,
+  fd : Int32,
   bytes : Int64,
   limits : @resources.LedgerLimits,
 ) -> Result[
@@ -67,7 +67,7 @@ pub fn InstalledArenaHost::prepare_domain_in_process(
   scope : InstalledArenaBackingBorrow,
   bytes : Int64,
   limits : @resources.LedgerLimits,
-  initial_window? : Int64? = None,
+  initial_window~ : Int64? = None,
 ) -> Result[
   InstalledArenaDomainAcquisition,
   @bootstrap.NativeBackedExecutionIssue,
@@ -79,10 +79,10 @@ pub fn InstalledArenaHost::prepare_domain_in_process(
 fn InstalledArenaHost::prepare_domain_original(
   self : InstalledArenaHost,
   scope : InstalledArenaBackingBorrow,
-  fd : Int?,
+  fd : Int32?,
   bytes : Int64,
   limits : @resources.LedgerLimits,
-  initial_window? : Int64? = None,
+  initial_window~ : Int64? = None,
 ) -> Result[
   InstalledArenaDomainAcquisition,
   @bootstrap.NativeBackedExecutionIssue,
@@ -129,10 +129,10 @@ fn InstalledArenaHost::prepare_domain_original(
 pub fn InstalledArenaHost::prepare_initial_domain(
   self : InstalledArenaHost,
   scope : InstalledArenaBackingBorrow,
-  fd : Int,
-  planning_work : Int,
-  attempts : Int,
-  holdings : Int,
+  fd : Int32,
+  planning_work : Int32,
+  attempts : Int32,
+  holdings : Int32,
   transfer_bytes : Int64,
 ) -> Result[
   InstalledArenaDomainAcquisition,
@@ -167,10 +167,10 @@ pub fn InstalledArenaHost::prepare_initial_domain(
 fn InstalledArenaDomain::prepare_original(
   self : InstalledArenaDomain,
   scope : InstalledArenaBackingBorrow,
-  fd : Int?,
+  fd : Int32?,
   bytes : Int64,
   limits : @resources.LedgerLimits,
-  initial_window? : Int64? = None,
+  initial_window~ : Int64? = None,
 ) -> Result[Unit, @bootstrap.NativeBackedExecutionIssue] {
   let acquired = match fd {
     Some(_) => self.backing.allocate(self.host, bytes)

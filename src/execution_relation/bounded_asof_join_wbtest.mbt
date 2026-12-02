@@ -1,9 +1,9 @@
 ///|
 fn bounded_asof_source(
   rows : String,
-  text_key? : Bool = false,
-  text_id? : Bool = false,
-  text_tie? : Bool = false,
+  text_key~ : Bool = false,
+  text_id~ : Bool = false,
+  text_tie~ : Bool = false,
 ) -> (@lower.BoundPrepared, CompletedOutput) raise {
   let schema = "{\"id\":{\"type\":" +
     (if text_id { "\"string\"" } else { "\"number\"" }) +
@@ -41,14 +41,14 @@ fn bounded_asof_source(
 
 ///|
 fn bounded_asof_fixture_result(
-  max_entries : Int,
-  max_work : Int,
-  text_key? : Bool = false,
-  text_id? : Bool = false,
-  text_tie? : Bool = false,
-  empty_left? : Bool = false,
-  name_bytes? : Int = 10000,
-  left_rows_override? : String? = None,
+  max_entries : Int32,
+  max_work : Int32,
+  text_key~ : Bool = false,
+  text_id~ : Bool = false,
+  text_tie~ : Bool = false,
+  empty_left~ : Bool = false,
+  name_bytes~ : Int32 = 10000,
+  left_rows_override~ : String? = None,
 ) -> Result[
   (@bounded.Control, BoundedAsOfJoinExecution, Array[ProducerRead]),
   BoundedAsOfJoinIssue,
@@ -228,7 +228,7 @@ fn bounded_asof_fixture_result(
 
 ///|
 fn bounded_asof_fixture(
-  max_entries? : Int = 10000,
+  max_entries~ : Int32 = 10000,
 ) -> (@bounded.Control, BoundedAsOfJoinExecution, Array[ProducerRead]) raise {
   bounded_asof_fixture_result(max_entries, 100000).unwrap()
 }

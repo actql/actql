@@ -3,9 +3,9 @@
 // are physical stand-ins; no Native arena, FD, VM or worker is created here.
 fn backed_original_child_fixture() -> (
   Ledger,
-  BackedExecutionLiveAccess[Ref[Int], Ref[Int], Ref[Int]],
-  BackedExecutionLiveProjection[Ref[Int], Ref[Int], Ref[Int]],
-  Ref[Int],
+  BackedExecutionLiveAccess[Ref[Int32], Ref[Int32], Ref[Int32]],
+  BackedExecutionLiveProjection[Ref[Int32], Ref[Int32], Ref[Int32]],
+  Ref[Int32],
 ) {
   let (parent, _, _, provider, region) = backed_test_region()
   let child = Ref(2)

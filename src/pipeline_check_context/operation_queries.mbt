@@ -1,25 +1,26 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationQueryIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  InvalidQuery(Int)
-  DimensionMismatch(Int, Double, Int)
-  InvalidComponent(Int, Int)
+  ForeignOwner(Int32)
+  InvalidQuery(Int32)
+  DimensionMismatch(Int32, Double, Int32)
+  InvalidComponent(Int32, Int32)
   Scalar(OperationScalarIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct AdmittedOperationQuery {
   operation : @vector.CheckedVector
   query : @vector.Query
   parameter : @parameter.BoundParameter?
-  count : Int
+  count : Int32
 }
 
 ///|
 pub struct OperationQueryResolution {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   query : AdmittedOperationQuery
 }
@@ -29,7 +30,7 @@ struct ProgramOperationQueries {
   requirements : ProgramOperationRequirements
   ranges : ProgramOperationRanges
   entries : Array[OperationQueryResolution]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -47,12 +48,12 @@ pub fn operation_query_operation(
 }
 
 ///|
-pub fn operation_query_count(v : AdmittedOperationQuery) -> Int {
+pub fn operation_query_count(v : AdmittedOperationQuery) -> Int32 {
   v.count
 }
 
 ///|
-pub fn operation_query_at(v : AdmittedOperationQuery, index : Int) -> Double? {
+pub fn operation_query_at(v : AdmittedOperationQuery, index : Int32) -> Double? {
   match v.parameter {
     Some(p) =>
       match p.value.value {
@@ -72,7 +73,7 @@ pub fn operation_query_at(v : AdmittedOperationQuery, index : Int) -> Double? {
 /// Source components remain separately available; internal signed zero is kept.
 pub fn operation_query_quantized_at(
   v : AdmittedOperationQuery,
-  index : Int,
+  index : Int32,
 ) -> Double? {
   operation_query_at(v, index).map(n => Float::from_double(n).to_double())
 }
@@ -80,8 +81,8 @@ pub fn operation_query_quantized_at(
 ///|
 pub fn check_program_operation_queries(
   ranges : ProgramOperationRanges,
-  max_work : Int,
-  max_resolutions : Int,
+  max_work : Int32,
+  max_resolutions : Int32,
 ) -> Result[ProgramOperationQueries, OperationQueryIssue] {
   if max_work < 0 || max_resolutions < 0 {
     return Err(InvalidLimits)
@@ -93,7 +94,7 @@ pub fn check_program_operation_queries(
   let requirements = ranges.requirements
   let stages = requirements.stages
   let entries : Array[OperationQueryResolution] = []
-  let mut previous : (Int, Int, Int)? = None
+  let mut previous : (Int32, Int32, Int32)? = None
   let mut cached : AdmittedOperationQuery? = None
   try {
     for i in 0..<requirements.entries.length() {
@@ -194,19 +195,19 @@ pub fn operation_queries_ranges(
 }
 
 ///|
-pub fn operation_queries_count(v : ProgramOperationQueries) -> Int {
+pub fn operation_queries_count(v : ProgramOperationQueries) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn operation_query_resolution_at(
   v : ProgramOperationQueries,
-  index : Int,
+  index : Int32,
 ) -> OperationQueryResolution? {
   v.entries.get(index)
 }
 
 ///|
-pub fn operation_queries_work(v : ProgramOperationQueries) -> Int {
+pub fn operation_queries_work(v : ProgramOperationQueries) -> Int32 {
   v.work
 }

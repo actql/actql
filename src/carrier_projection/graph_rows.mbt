@@ -2,7 +2,7 @@
 priv struct GraphRowField {
   name : String
   mut contract : @value.Contract
-  mut definitions : Int
+  mut definitions : Int32
   key_alias : Bool
 }
 

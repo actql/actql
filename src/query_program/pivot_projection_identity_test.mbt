@@ -27,7 +27,11 @@ test "PIVOT consumes one selected column without consuming its equal-valued sibl
     syntax_limits(),
   ).unwrap()
   let actual = match
-    compile(query, { ..values_context(), inputs: [], }, construction_limits()) {
+    @query_program.compile(
+      query,
+      { ..values_context(), inputs: [], },
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnknownColumn) => fail("retained twin was dropped from PIVOT grouping")
     Err(_) => fail("unexpected PIVOT projection-identity refusal")

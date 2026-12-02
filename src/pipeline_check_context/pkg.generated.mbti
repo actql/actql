@@ -72,19 +72,19 @@ pub fn analytic_envelope_output_wire_bytes(AnalyticEnvelopeCheck) -> Int64
 
 pub fn analytic_envelope_partition_wire_bytes(AnalyticEnvelopeCheck) -> Int64
 
-pub fn analytic_envelope_step(AnalyticEnvelopeCheck) -> Int
+pub fn analytic_envelope_step(AnalyticEnvelopeCheck) -> Int32
 
-pub fn analytic_numeric_slot_at(ProgramAnalyticNumericSlots, Int) -> AnalyticNumericSlot?
+pub fn analytic_numeric_slot_at(ProgramAnalyticNumericSlots, Int32) -> AnalyticNumericSlot?
 
-pub fn analytic_numeric_slot_count(ProgramAnalyticNumericSlots) -> Int
+pub fn analytic_numeric_slot_count(ProgramAnalyticNumericSlots) -> Int32
 
 pub fn analytic_numeric_slots_requirements(ProgramAnalyticNumericSlots) -> ProgramOperationRequirements
 
-pub fn analytic_numeric_slots_work(ProgramAnalyticNumericSlots) -> Int
+pub fn analytic_numeric_slots_work(ProgramAnalyticNumericSlots) -> Int32
 
-pub fn asof_search_bound_candidate_at(AsOfSearchBounds, Int, Int) -> @capacity_graph_preflight.TargetMembership?
+pub fn asof_search_bound_candidate_at(AsOfSearchBounds, Int32, Int32) -> @capacity_graph_preflight.TargetMembership?
 
-pub fn asof_search_bound_candidate_count(AsOfSearchBounds, Int) -> Int
+pub fn asof_search_bound_candidate_count(AsOfSearchBounds, Int32) -> Int32
 
 pub fn asof_search_bound_closure(AsOfSearchBounds) -> @capacity_graph_preflight.ApplicationClosure
 
@@ -92,51 +92,51 @@ pub fn asof_search_bound_owner(AsOfSearchBounds) -> ProgramOperationResolutionIn
 
 pub fn asof_search_bound_product(AsOfSearchBounds) -> @capacity_program_step.AsOfSearchProduct?
 
-pub fn asof_search_bound_requirement(AsOfSearchBounds) -> Int
+pub fn asof_search_bound_requirement(AsOfSearchBounds) -> Int32
 
-pub fn asof_search_bound_work(AsOfSearchBounds) -> Int
+pub fn asof_search_bound_work(AsOfSearchBounds) -> Int32
 
 pub fn assemble_preparation(SourceProducerContext, TextBoundsChecks, ExpressionProfileChecks, PreparationBudget) -> Result[ProgramPreparation, PreparationIssue]
 
-pub fn attach_environment(InputContexts, @stage_local_inputs.ProgramEnvironmentInputs, max_work~ : Int, max_text_bytes~ : Int, max_local_input_nodes~ : Int) -> Result[EnvironmentContext, EnvironmentIssue]
+pub fn attach_environment(InputContexts, @stage_local_inputs.ProgramEnvironmentInputs, max_work~ : Int32, max_text_bytes~ : Int32, max_local_input_nodes~ : Int32) -> Result[EnvironmentContext, EnvironmentIssue]
 
-pub fn attach_local_inputs(WiredStages, Array[@stage_local_inputs.Attached], max_work~ : Int, max_text_bytes~ : Int, max_local_input_nodes~ : Int) -> Result[InputContexts, InputIssue]
+pub fn attach_local_inputs(WiredStages, Array[@stage_local_inputs.Attached], max_work~ : Int32, max_text_bytes~ : Int32, max_local_input_nodes~ : Int32) -> Result[InputContexts, InputIssue]
 
-pub fn attach_prepared_local_inputs(WiredStages, max_work~ : Int, max_text_bytes~ : Int, max_local_input_nodes~ : Int, sourceviews? : @sourceview_resolution.PipelineInputs?) -> Result[ReconciledContexts, PreparedLocalInputsIssue]
+pub fn attach_prepared_local_inputs(WiredStages, max_work~ : Int32, max_text_bytes~ : Int32, max_local_input_nodes~ : Int32, sourceviews? : @sourceview_resolution.PipelineInputs?) -> Result[ReconciledContexts, PreparedLocalInputsIssue]
 
-pub fn attach_program_references(StageContexts, @program_references.ParameterValues, max_work~ : Int) -> Result[ProgramReferences, ProgramReferenceIssue]
+pub fn attach_program_references(StageContexts, @program_references.ParameterValues, max_work~ : Int32) -> Result[ProgramReferences, ProgramReferenceIssue]
 
-pub fn attach_reconciled_inputs(WiredStages, @stage_local_inputs.ProgramEnvironmentInputs, Array[@stage_local_inputs.ReconciledAttachment], max_work~ : Int, max_text_bytes~ : Int, max_local_input_nodes~ : Int, sourceviews? : @sourceview_resolution.PipelineInputs?) -> Result[ReconciledContexts, ReconciledIssue]
+pub fn attach_reconciled_inputs(WiredStages, @stage_local_inputs.ProgramEnvironmentInputs, Array[@stage_local_inputs.ReconciledAttachment], max_work~ : Int32, max_text_bytes~ : Int32, max_local_input_nodes~ : Int32, sourceviews? : @sourceview_resolution.PipelineInputs?) -> Result[ReconciledContexts, ReconciledIssue]
 
-pub fn attach_result_wiring(StageContexts, @stage_results.ResultWiring, max_work~ : Int, max_text_bytes~ : Int) -> Result[WiredStages, WiringIssue]
+pub fn attach_result_wiring(StageContexts, @stage_results.ResultWiring, max_work~ : Int32, max_text_bytes~ : Int32) -> Result[WiredStages, WiringIssue]
 
-pub fn attach_stage_contexts(@stage_parameters.BoundOperations, @stage_results.Checked, Array[BoundParameters], @capacity_policy.Policy, max_work~ : Int, max_text_bytes~ : Int) -> Result[StageContexts, StageIssue]
+pub fn attach_stage_contexts(@stage_parameters.BoundOperations, @stage_results.Checked, Array[BoundParameters], @capacity_policy.Policy, max_work~ : Int32, max_text_bytes~ : Int32) -> Result[StageContexts, StageIssue]
 
-pub fn authoring_core_contract_body_at(AuthoringCoreContracts, Int) -> CoreContractBody?
+pub fn authoring_core_contract_body_at(AuthoringCoreContracts, Int32) -> CoreContractBody?
 
-pub fn authoring_core_contract_body_count(AuthoringCoreContracts) -> Int
+pub fn authoring_core_contract_body_count(AuthoringCoreContracts) -> Int32
 
-pub fn authoring_core_contract_publication_at(AuthoringCoreContracts, Int) -> AuthoringPublicationChecks?
+pub fn authoring_core_contract_publication_at(AuthoringCoreContracts, Int32) -> AuthoringPublicationChecks?
 
-pub fn authoring_core_contract_root_at(AuthoringCoreContracts, Int) -> CoreContractRoot?
+pub fn authoring_core_contract_root_at(AuthoringCoreContracts, Int32) -> CoreContractRoot?
 
-pub fn authoring_core_contract_root_count(AuthoringCoreContracts) -> Int
+pub fn authoring_core_contract_root_count(AuthoringCoreContracts) -> Int32
 
 pub fn authoring_core_contract_semantics(AuthoringCoreContracts) -> @program_references.ProgramSemantics
 
 pub fn authoring_core_contract_source(AuthoringCoreContracts) -> SourceViewDeclarationPreparation
 
-pub fn authoring_core_contract_usage(AuthoringCoreContracts) -> (Int, Int)
+pub fn authoring_core_contract_usage(AuthoringCoreContracts) -> (Int32, Int32)
 
-pub fn authoring_publication_at(AuthoringPublicationChecks, Int) -> AuthoringPublicationSelection?
+pub fn authoring_publication_at(AuthoringPublicationChecks, Int32) -> AuthoringPublicationSelection?
 
 pub fn authoring_publication_byte_host(AuthoringPublicationSelection) -> @capacity_policy.Ceiling
 
-pub fn authoring_publication_candidate_at(AuthoringPublicationSelection, Int) -> @capacity_graph_preflight.TargetMembership?
+pub fn authoring_publication_candidate_at(AuthoringPublicationSelection, Int32) -> @capacity_graph_preflight.TargetMembership?
 
-pub fn authoring_publication_candidate_count(AuthoringPublicationSelection) -> Int
+pub fn authoring_publication_candidate_count(AuthoringPublicationSelection) -> Int32
 
-pub fn authoring_publication_count(AuthoringPublicationChecks) -> Int
+pub fn authoring_publication_count(AuthoringPublicationChecks) -> Int32
 
 pub fn authoring_publication_maximum_rows(AuthoringPublicationSelection) -> Int64
 
@@ -148,15 +148,15 @@ pub fn authoring_publication_ports(AuthoringPublicationChecks) -> @relation_resu
 
 pub fn authoring_publication_row_host(AuthoringPublicationSelection) -> @capacity_policy.Ceiling
 
-pub fn authoring_publication_work(AuthoringPublicationChecks) -> Int
+pub fn authoring_publication_work(AuthoringPublicationChecks) -> Int32
 
 pub fn authoring_runtime_group_rule(AuthoringRuntimeRequirement) -> GroupExecutionRule?
 
 pub fn authoring_values_capacity(AuthoringValuesPublicationCheck) -> @check_environment.Capacity
 
-pub fn authoring_values_metadata_usage(AuthoringValuesPublicationCheck) -> (Int, Int)
+pub fn authoring_values_metadata_usage(AuthoringValuesPublicationCheck) -> (Int32, Int32)
 
-pub fn authoring_values_payload_usage(AuthoringValuesPublicationCheck) -> (Int, Int)
+pub fn authoring_values_payload_usage(AuthoringValuesPublicationCheck) -> (Int32, Int32)
 
 pub fn authoring_values_profiles(AuthoringValuesPublicationCheck) -> PipelineOperationProfileChecks
 
@@ -164,27 +164,27 @@ pub fn authoring_values_recursive(AuthoringValuesPublicationCheck) -> ValuesRecu
 
 pub fn authoring_values_recursive_limit(AuthoringValuesPublicationCheck) -> @capacity_witness.LimitClaim?
 
-pub fn authoring_values_step(AuthoringValuesPublicationCheck) -> Int
+pub fn authoring_values_step(AuthoringValuesPublicationCheck) -> Int32
 
-pub fn authoring_values_work(AuthoringValuesPublicationCheck) -> Int
+pub fn authoring_values_work(AuthoringValuesPublicationCheck) -> Int32
 
-pub fn begin_source_registration(@stage_parameters.Source, @check_environment.SourceRequestContracts, @stage_local_inputs.Limits, max_inputs~ : Int, max_views~ : Int, max_order_keys~ : Int) -> Result[SourceRegistrationRead, SourceRegistrationIssue]
+pub fn begin_source_registration(@stage_parameters.Source, @check_environment.SourceRequestContracts, @stage_local_inputs.Limits, max_inputs~ : Int32, max_views~ : Int32, max_order_keys~ : Int32) -> Result[SourceRegistrationRead, SourceRegistrationIssue]
 
 pub fn begin_sourceview_context_topology_read(SourceViewContextInput) -> Result[@stage_results.LocalProgramRead, SourceViewContextIssue]
 
-pub fn bind_capacity_inputs(@stage_syntax.Program, Array[StageCapacityInput], Int) -> Result[ProgramCapacityInputs, CapacityInputsIssue]
+pub fn bind_capacity_inputs(@stage_syntax.Program, Array[StageCapacityInput], Int32) -> Result[ProgramCapacityInputs, CapacityInputsIssue]
 
-pub fn bind_capacity_policy(ReconciledContexts, @check_environment.Capacity, max_work~ : Int, max_text_bytes~ : Int, max_policy_nodes~ : Int) -> Result[SelectedPolicyContext, SelectedPolicyIssue]
+pub fn bind_capacity_policy(ReconciledContexts, @check_environment.Capacity, max_work~ : Int32, max_text_bytes~ : Int32, max_policy_nodes~ : Int32) -> Result[SelectedPolicyContext, SelectedPolicyIssue]
 
-pub fn bind_prepared_pipeline_orders(PipelineOrderPreparation, Array[@parameter_binding.BoundValues?], Array[@capacity_graph_preflight.ApplicationCoverage], @capacity_policy.Policy, max_work~ : Int, max_text_bytes~ : Int, proof_owners? : Array[(Int, Int, Int)], input_owners? : Array[(Int, Int, Int, Int)]) -> Result[PipelineContext, Issue]
+pub fn bind_prepared_pipeline_orders(PipelineOrderPreparation, Array[@parameter_binding.BoundValues?], Array[@capacity_graph_preflight.ApplicationCoverage], @capacity_policy.Policy, max_work~ : Int32, max_text_bytes~ : Int32, proof_owners? : Array[(Int32, Int32, Int32)], input_owners? : Array[(Int32, Int32, Int32, Int32)]) -> Result[PipelineContext, Issue]
 
-pub fn bind_program_source_contracts(ProgramSourceIdentity, SourceContractRequirements, Int) -> Result[ProgramSourceContracts, SourceContractIssue]
+pub fn bind_program_source_contracts(ProgramSourceIdentity, SourceContractRequirements, Int32) -> Result[ProgramSourceContracts, SourceContractIssue]
 
-pub fn bind_program_sources(OperationProfileChecks, ProgramReferences, SourceBindingRequirements, Int) -> Result[ProgramSourceChecks, ProgramSourcesIssue]
+pub fn bind_program_sources(OperationProfileChecks, ProgramReferences, SourceBindingRequirements, Int32) -> Result[ProgramSourceChecks, ProgramSourcesIssue]
 
-pub fn bind_source_policy(SourceRowContexts, SelectedPolicyContext, Int) -> Result[SourcePolicyContext, SourcePolicyIssue]
+pub fn bind_source_policy(SourceRowContexts, SelectedPolicyContext, Int32) -> Result[SourcePolicyContext, SourcePolicyIssue]
 
-pub fn bind_source_producers(SourceCapacityContext, Array[Array[(Int, Int)]], Int) -> Result[SourceProducerContext, SourceProducerIssue]
+pub fn bind_source_producers(SourceCapacityContext, Array[Array[(Int32, Int32)]], Int32) -> Result[SourceProducerContext, SourceProducerIssue]
 
 pub fn bound_guards(PipelineContext) -> @pipeline_typing.BoundGuardClosure
 
@@ -192,51 +192,51 @@ pub fn capacity_input_construction_inventory(@stage_syntax.Program, Array[StageC
 
 pub fn capacity_input_construction_observation_inventory() -> @decode_shape.CollectionConstructionInventory
 
-pub fn capacity_inputs_work(ProgramCapacityInputs) -> Int
+pub fn capacity_inputs_work(ProgramCapacityInputs) -> Int32
 
-pub fn check(@relation_results.CheckedResults, Array[@parameter_binding.BoundValues?], Array[@capacity_graph_preflight.ApplicationCoverage], @capacity_policy.Policy, Limits, proof_owners? : Array[(Int, Int, Int)], input_owners? : Array[(Int, Int, Int, Int)]) -> Result[PipelineContext, Issue]
+pub fn check(@relation_results.CheckedResults, Array[@parameter_binding.BoundValues?], Array[@capacity_graph_preflight.ApplicationCoverage], @capacity_policy.Policy, Limits, proof_owners? : Array[(Int32, Int32, Int32)], input_owners? : Array[(Int32, Int32, Int32, Int32)]) -> Result[PipelineContext, Issue]
 
-pub fn check_expression_profiles(ExpressionValidationContext, ExpressionProfiles, Int) -> Result[ExpressionProfileChecks, ExpressionProfilesIssue]
+pub fn check_expression_profiles(ExpressionValidationContext, ExpressionProfiles, Int32) -> Result[ExpressionProfileChecks, ExpressionProfilesIssue]
 
 pub fn check_like_patterns(ExpressionValidationContext, LikePatternLimits) -> Result[LikePatternChecks, LikePatternIssue]
 
-pub fn check_operation_profiles(ProgramPreparation, PureOperationProfiles, Int, graph? : Bool) -> Result[OperationProfileChecks, OperationProfilesIssue]
+pub fn check_operation_profiles(ProgramPreparation, PureOperationProfiles, Int32, graph? : Bool) -> Result[OperationProfileChecks, OperationProfilesIssue]
 
-pub fn check_parameter_bindings(PipelineContext, max_work~ : Int, max_text_bytes~ : Int) -> Result[BoundParameters, ParameterIssue]
+pub fn check_parameter_bindings(PipelineContext, max_work~ : Int32, max_text_bytes~ : Int32) -> Result[BoundParameters, ParameterIssue]
 
 pub fn check_patterns(ExpressionValidationContext, PatternLimits) -> Result[PatternChecks, PatternIssue]
 
-pub fn check_pipeline_operation_profiles(@pipeline_typing.CheckedPipeline, PureOperationProfiles, ExpressionProfiles, Int, graph? : Bool) -> Result[PipelineOperationProfileChecks, PipelineOperationProfilesIssue]
+pub fn check_pipeline_operation_profiles(@pipeline_typing.CheckedPipeline, PureOperationProfiles, ExpressionProfiles, Int32, graph? : Bool) -> Result[PipelineOperationProfileChecks, PipelineOperationProfilesIssue]
 
-pub fn check_prepared_local_stage(@stage_results.PreparedLocalSource, Int, Array[@capacity_graph_preflight.ApplicationCoverage], @capacity_policy.Policy, max_work~ : Int, max_text_bytes~ : Int, proof_owners? : Array[(Int, Int, Int)], input_owners? : Array[(Int, Int, Int, Int)]) -> Result[BoundParameters, PreparedStageIssue]
+pub fn check_prepared_local_stage(@stage_results.PreparedLocalSource, Int32, Array[@capacity_graph_preflight.ApplicationCoverage], @capacity_policy.Policy, max_work~ : Int32, max_text_bytes~ : Int32, proof_owners? : Array[(Int32, Int32, Int32)], input_owners? : Array[(Int32, Int32, Int32, Int32)]) -> Result[BoundParameters, PreparedStageIssue]
 
-pub fn check_prepared_local_stages(@stage_results.PreparedLocalSource, Array[Array[@capacity_graph_preflight.ApplicationCoverage]], @capacity_policy.Policy, max_work~ : Int, max_text_bytes~ : Int, proof_owners? : Array[Array[(Int, Int, Int)]]?, input_owners? : Array[Array[(Int, Int, Int, Int)]]?) -> Result[StageContexts, PreparedStagesIssue]
+pub fn check_prepared_local_stages(@stage_results.PreparedLocalSource, Array[Array[@capacity_graph_preflight.ApplicationCoverage]], @capacity_policy.Policy, max_work~ : Int32, max_text_bytes~ : Int32, proof_owners? : Array[Array[(Int32, Int32, Int32)]]?, input_owners? : Array[Array[(Int32, Int32, Int32, Int32)]]?) -> Result[StageContexts, PreparedStagesIssue]
 
-pub fn check_program_operation_calendar(ProgramOperationLexical, @check_environment.SelectedCalendarProfile?, Int, Int) -> Result[ProgramOperationCalendar, OperationCalendarIssue]
+pub fn check_program_operation_calendar(ProgramOperationLexical, @check_environment.SelectedCalendarProfile?, Int32, Int32) -> Result[ProgramOperationCalendar, OperationCalendarIssue]
 
-pub fn check_program_operation_cells(ProgramOperationQueries, Int, Int) -> Result[ProgramOperationCells, OperationCellIssue]
+pub fn check_program_operation_cells(ProgramOperationQueries, Int32, Int32) -> Result[ProgramOperationCells, OperationCellIssue]
 
-pub fn check_program_operation_fills(ProgramOperationFrames, Int, Int) -> Result[ProgramOperationFills, OperationFillIssue]
+pub fn check_program_operation_fills(ProgramOperationFrames, Int32, Int32) -> Result[ProgramOperationFills, OperationFillIssue]
 
-pub fn check_program_operation_frames(ProgramOperationScalars, Int, Int) -> Result[ProgramOperationFrames, OperationFrameIssue]
+pub fn check_program_operation_frames(ProgramOperationScalars, Int32, Int32) -> Result[ProgramOperationFrames, OperationFrameIssue]
 
-pub fn check_program_operation_lexical(ProgramOperationCells, @check_environment.SelectedTextRankProfile?, Int, Int) -> Result[ProgramOperationLexical, OperationLexicalIssue]
+pub fn check_program_operation_lexical(ProgramOperationCells, @check_environment.SelectedTextRankProfile?, Int32, Int32) -> Result[ProgramOperationLexical, OperationLexicalIssue]
 
-pub fn check_program_operation_queries(ProgramOperationRanges, Int, Int) -> Result[ProgramOperationQueries, OperationQueryIssue]
+pub fn check_program_operation_queries(ProgramOperationRanges, Int32, Int32) -> Result[ProgramOperationQueries, OperationQueryIssue]
 
-pub fn check_program_operation_ranges(ProgramOperationFills, Int, Int) -> Result[ProgramOperationRanges, OperationRangeIssue]
+pub fn check_program_operation_ranges(ProgramOperationFills, Int32, Int32) -> Result[ProgramOperationRanges, OperationRangeIssue]
 
-pub fn check_program_operation_scalars(ProgramOperationOrders, Int, Int) -> Result[ProgramOperationScalars, OperationScalarIssue]
+pub fn check_program_operation_scalars(ProgramOperationOrders, Int32, Int32) -> Result[ProgramOperationScalars, OperationScalarIssue]
 
 pub fn check_regex_patterns(ExpressionValidationContext, RegexPatternLimits) -> Result[RegexPatternChecks, RegexPatternIssue]
 
-pub fn check_resolved_orders(@relation_results.CheckedOrders, Array[@parameter_binding.BoundValues?], Array[@capacity_graph_preflight.ApplicationCoverage], @capacity_policy.Policy, max_work~ : Int, max_text_bytes~ : Int, proof_owners? : Array[(Int, Int, Int)], input_owners? : Array[(Int, Int, Int, Int)]) -> Result[PipelineContext, Issue]
+pub fn check_resolved_orders(@relation_results.CheckedOrders, Array[@parameter_binding.BoundValues?], Array[@capacity_graph_preflight.ApplicationCoverage], @capacity_policy.Policy, max_work~ : Int32, max_text_bytes~ : Int32, proof_owners? : Array[(Int32, Int32, Int32)], input_owners? : Array[(Int32, Int32, Int32, Int32)]) -> Result[PipelineContext, Issue]
 
-pub fn check_source_capacity(SourcePolicyContext, Int) -> Result[SourceCapacityContext, SourceCapacityIssue]
+pub fn check_source_capacity(SourcePolicyContext, Int32) -> Result[SourceCapacityContext, SourceCapacityIssue]
 
 pub fn check_source_requests(ReconciledContexts, @source_request_slots.Slots, @sourceview_resolution.RequestLimits) -> Result[SourceRequestContexts, SourceRequestIssue]
 
-pub fn check_source_row_bounds(SourceRequestContexts, Array[Array[@capacity_program_step.TargetRows]], Int) -> Result[SourceRowContexts, SourceRowsIssue]
+pub fn check_source_row_bounds(SourceRequestContexts, Array[Array[@capacity_program_step.TargetRows]], Int32) -> Result[SourceRowContexts, SourceRowsIssue]
 
 pub fn check_sourceview_program(@sourceview_resolution.PipelineInputs, @stage_local_inputs.ProgramEnvironmentInputs, @stage_results.LocalProgramLimits, calendar? : @check_environment.SelectedCalendarProfile?, model_tasks? : @check_environment.ModelTasks?) -> Result[(SourceViewCheckedTopology, @stage_results.LocalProgramUsage), SourceViewProgramIssue]
 
@@ -244,9 +244,9 @@ pub fn check_text_bounds(PatternChecks, TextBoundsLimits) -> Result[TextBoundsCh
 
 pub fn check_timestamp_patterns(ExpressionValidationContext, TimestampPatternLimits) -> Result[TimestampPatternChecks, TimestampPatternIssue]
 
-pub fn check_values_recursive_resources(ValuesRowLimit, Int, Int, Int) -> Result[ValuesRecursiveAdmission, ValuesRecursiveIssue]
+pub fn check_values_recursive_resources(ValuesRowLimit, Int32, Int32, Int32) -> Result[ValuesRecursiveAdmission, ValuesRecursiveIssue]
 
-pub fn check_values_wire_bound(ProgramOperationCells, Int, @capacity_witness.ProgramProofClaim, Int, Int, Int) -> Result[ValuesWireBound, ValuesWireBoundIssue]
+pub fn check_values_wire_bound(ProgramOperationCells, Int32, @capacity_witness.ProgramProofClaim, Int32, Int32, Int32) -> Result[ValuesWireBound, ValuesWireBoundIssue]
 
 pub fn checked_capacity(PipelineContext) -> @capacity_graph_preflight.ApplicationClosure
 
@@ -256,19 +256,19 @@ pub fn checked_results(PipelineContext) -> @relation_results.CheckedResults
 
 pub fn clear_source_registration(SourceRegistrationRead) -> Unit
 
-pub fn close_pipeline_authoring(PipelineOperationProfileChecks, @check_environment.Capacity, Array[AuthoringValuesPublicationCheck], Int, Int, Int) -> Result[PipelineAuthoringClosure, PipelineAuthoringIssue]
+pub fn close_pipeline_authoring(PipelineOperationProfileChecks, @check_environment.Capacity, Array[AuthoringValuesPublicationCheck], Int32, Int32, Int32) -> Result[PipelineAuthoringClosure, PipelineAuthoringIssue]
 
-pub fn close_program_expressions(ProgramSourceIdentity, Int, Int) -> Result[ProgramExpressionClosure, ExpressionClosureIssue]
+pub fn close_program_expressions(ProgramSourceIdentity, Int32, Int32) -> Result[ProgramExpressionClosure, ExpressionClosureIssue]
 
-pub fn close_program_incoming(ProgramIncomingLinks, Int, Int) -> Result[ProgramIncomingClosure, IncomingClosureIssue]
+pub fn close_program_incoming(ProgramIncomingLinks, Int32, Int32) -> Result[ProgramIncomingClosure, IncomingClosureIssue]
 
-pub fn close_program_local_inputs(ProgramIncomingLinks, max_work~ : Int, max_inputs~ : Int, max_execution_checks~ : Int) -> Result[ProgramLocalInputClosure, LocalInputClosureIssue]
+pub fn close_program_local_inputs(ProgramIncomingLinks, max_work~ : Int32, max_inputs~ : Int32, max_execution_checks~ : Int32) -> Result[ProgramLocalInputClosure, LocalInputClosureIssue]
 
-pub fn close_program_operations(ProgramOperationResolutionIndex, Int, Int) -> Result[ProgramOperationClosure, OperationClosureIssue]
+pub fn close_program_operations(ProgramOperationResolutionIndex, Int32, Int32) -> Result[ProgramOperationClosure, OperationClosureIssue]
 
-pub fn close_program_publications(ProgramIncomingLinks, Int, Int) -> Result[ProgramPublicationClosure, PublicationClosureIssue]
+pub fn close_program_publications(ProgramIncomingLinks, Int32, Int32) -> Result[ProgramPublicationClosure, PublicationClosureIssue]
 
-pub fn close_program_source_modes(ProgramIncomingLinks, Int, Int) -> Result[ProgramSourceModeClosure, SourceModeClosureIssue]
+pub fn close_program_source_modes(ProgramIncomingLinks, Int32, Int32) -> Result[ProgramSourceModeClosure, SourceModeClosureIssue]
 
 pub fn close_stage_requirements(ProgramIncomingLinks, StageRequirementLimits) -> Result[StageRequirementClosure, StageRequirementIssue]
 
@@ -276,33 +276,33 @@ pub fn closed_values_context_scaffold_layout() -> ClosedValuesContextScaffoldLay
 
 pub fn closed_values_contract_shape() -> ClosedValuesContractShape
 
-pub fn collect_asof_search_bounds(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[AsOfSearchBounds, AsOfSearchLimitIssue]
+pub fn collect_asof_search_bounds(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[AsOfSearchBounds, AsOfSearchLimitIssue]
 
 pub fn collect_authoring_core_contracts(SourceViewDeclarationPreparation, @program_references.ProgramSemantics, Array[AuthoringPublicationChecks], CoreContractLimits) -> Result[AuthoringCoreContracts, AuthoringCoreContractIssue]
 
 pub fn collect_core_contracts(ProgramSourceIdentity, CoreContractLimits, profile_checks? : ProgramOperationCalendar?, hash_limits? : @local_relation_snapshot.Limits?, numeric_slots? : ProgramNumericSlots?, analytic_numeric_slots? : ProgramAnalyticNumericSlots?, pivot_numeric_slots? : ProgramPivotNumericSlots?) -> Result[CoreContractInventory, CoreContractIssue]
 
-pub fn collect_interval_search_bounds(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[IntervalSearchBounds, IntervalSearchLimitIssue]
+pub fn collect_interval_search_bounds(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[IntervalSearchBounds, IntervalSearchLimitIssue]
 
 pub fn collect_program_incoming(ProgramSourceIdentity, IncomingLimits) -> Result[ProgramIncomingRequirements, IncomingIssue]
 
-pub fn collect_program_operation_requirements(ProgramExpressionClosure, Int, Int) -> Result[ProgramOperationRequirements, OperationRequirementsIssue]
+pub fn collect_program_operation_requirements(ProgramExpressionClosure, Int32, Int32) -> Result[ProgramOperationRequirements, OperationRequirementsIssue]
 
-pub fn collect_source_bindings(ProgramPreparation, Int, Int) -> Result[SourceBindingRequirements, SourceBindingsIssue]
+pub fn collect_source_bindings(ProgramPreparation, Int32, Int32) -> Result[SourceBindingRequirements, SourceBindingsIssue]
 
 pub fn collect_source_contracts(ReconciledContexts, SourceContractLimits) -> Result[SourceContractRequirements, SourceContractIssue]
 
-pub fn collect_window_membership_bounds(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[WindowMembershipBounds, WindowMembershipBoundIssue]
+pub fn collect_window_membership_bounds(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[WindowMembershipBounds, WindowMembershipBoundIssue]
 
 pub fn core_contract_analytic_numeric_slots(CoreContractInventory) -> ProgramAnalyticNumericSlots?
 
-pub fn core_contract_body_at(CoreContractInventory, Int) -> CoreContractBody?
+pub fn core_contract_body_at(CoreContractInventory, Int32) -> CoreContractBody?
 
-pub fn core_contract_body_count(CoreContractInventory) -> Int
+pub fn core_contract_body_count(CoreContractInventory) -> Int32
 
 pub fn core_contract_cid(CoreContractBody) -> String
 
-pub fn core_contract_hash_usage(CoreContractInventory) -> (Int, Int)
+pub fn core_contract_hash_usage(CoreContractInventory) -> (Int32, Int32)
 
 pub fn core_contract_identity(CoreContractInventory) -> ProgramSourceIdentity
 
@@ -314,19 +314,19 @@ pub fn core_contract_pivot_numeric_slots(CoreContractInventory) -> ProgramPivotN
 
 pub fn core_contract_profile_checks(CoreContractInventory) -> ProgramOperationCalendar?
 
-pub fn core_contract_root_at(CoreContractInventory, Int) -> CoreContractRoot?
+pub fn core_contract_root_at(CoreContractInventory, Int32) -> CoreContractRoot?
 
-pub fn core_contract_root_count(CoreContractInventory) -> Int
+pub fn core_contract_root_count(CoreContractInventory) -> Int32
 
 pub fn core_contract_sources(CoreContractInventory) -> ProgramSourceContracts
 
-pub fn core_contract_stage_body_at(CoreContractInventory, Int, Int) -> CoreContractBody?
+pub fn core_contract_stage_body_at(CoreContractInventory, Int32, Int32) -> CoreContractBody?
 
-pub fn core_contract_stage_body_count(CoreContractInventory, Int) -> Int?
+pub fn core_contract_stage_body_count(CoreContractInventory, Int32) -> Int32?
 
-pub fn core_contract_stage_count(CoreContractInventory) -> Int
+pub fn core_contract_stage_count(CoreContractInventory) -> Int32
 
-pub fn core_contract_usage(CoreContractInventory) -> (Int, Int)
+pub fn core_contract_usage(CoreContractInventory) -> (Int32, Int32)
 
 pub fn create_values_wire_limit(ValuesWireBound, @capacity_witness.LimitLimits) -> Result[ValuesWireLimit, ValuesWireLimitIssue]
 
@@ -342,33 +342,33 @@ pub fn environment_snapshots(EnvironmentContext) -> @stage_local_inputs.ProgramE
 
 pub fn environment_usage(EnvironmentContext) -> InputUsage
 
-pub fn expression_closure_at(ProgramExpressionClosure, Int) -> ResolvedExpressionRequirement?
+pub fn expression_closure_at(ProgramExpressionClosure, Int32) -> ResolvedExpressionRequirement?
 
-pub fn expression_closure_count(ProgramExpressionClosure) -> Int
+pub fn expression_closure_count(ProgramExpressionClosure) -> Int32
 
 pub fn expression_closure_identity(ProgramExpressionClosure) -> ProgramSourceIdentity
 
-pub fn expression_closure_work(ProgramExpressionClosure) -> Int
+pub fn expression_closure_work(ProgramExpressionClosure) -> Int32
 
 pub fn expression_profiles_context(ExpressionProfileChecks) -> ExpressionValidationContext
 
-pub fn expression_profiles_count(ExpressionProfileChecks) -> Int
+pub fn expression_profiles_count(ExpressionProfileChecks) -> Int32
 
 pub fn expression_profiles_declared(ExpressionProfileChecks) -> ExpressionProfiles
 
 pub fn expression_profiles_diagnostic(ExpressionProfilesIssue) -> String?
 
-pub fn expression_profiles_work(ExpressionProfileChecks) -> Int
+pub fn expression_profiles_work(ExpressionProfileChecks) -> Int32
 
-pub fn expression_requirement_at(PipelineContext, Int) -> ExpressionRequirement?
+pub fn expression_requirement_at(PipelineContext, Int32) -> ExpressionRequirement?
 
-pub fn expression_requirement_count(PipelineContext) -> Int
+pub fn expression_requirement_count(PipelineContext) -> Int32
 
-pub fn expression_requirement_work(PipelineContext) -> Int
+pub fn expression_requirement_work(PipelineContext) -> Int32
 
-pub fn expression_validation_at(ExpressionValidationContext, Int) -> ExpressionValidationSite?
+pub fn expression_validation_at(ExpressionValidationContext, Int32) -> ExpressionValidationSite?
 
-pub fn expression_validation_count(ExpressionValidationContext) -> Int
+pub fn expression_validation_count(ExpressionValidationContext) -> Int32
 
 pub fn expression_validation_selected(ExpressionValidationContext) -> SelectedPolicyContext
 
@@ -376,19 +376,19 @@ pub fn expression_validation_text_time(ExpressionValidationContext) -> @check_en
 
 pub fn expression_validation_usage(ExpressionValidationContext) -> SelectedPolicyUsage
 
-pub fn graph_match_resource_at(GraphMatchCheck, Int) -> GraphComparisonResource?
+pub fn graph_match_resource_at(GraphMatchCheck, Int32) -> GraphComparisonResource?
 
-pub fn graph_match_resource_count(GraphMatchCheck) -> Int
+pub fn graph_match_resource_count(GraphMatchCheck) -> Int32
 
-pub fn graph_selector_resource_at(GraphSelectorCheck, Int) -> GraphSelectionResource?
+pub fn graph_selector_resource_at(GraphSelectorCheck, Int32) -> GraphSelectionResource?
 
-pub fn graph_selector_resource_count(GraphSelectorCheck) -> Int
+pub fn graph_selector_resource_count(GraphSelectorCheck) -> Int32
 
 pub fn group_array_limit_call(GroupArrayLimit) -> @relation_typing.CheckedAggregate
 
-pub fn group_array_limit_candidate_at(GroupArrayLimit, Int) -> @capacity_graph_preflight.TargetMembership?
+pub fn group_array_limit_candidate_at(GroupArrayLimit, Int32) -> @capacity_graph_preflight.TargetMembership?
 
-pub fn group_array_limit_candidate_count(GroupArrayLimit) -> Int
+pub fn group_array_limit_candidate_count(GroupArrayLimit) -> Int32
 
 pub fn group_array_limit_guard(GroupArrayLimit) -> Int64?
 
@@ -404,9 +404,9 @@ pub fn group_array_limit_name(GroupArrayLimit) -> String
 
 pub fn group_array_limit_owner(GroupArrayLimit) -> ProgramOperationResolutionIndex
 
-pub fn group_array_limit_requirement(GroupArrayLimit) -> Int
+pub fn group_array_limit_requirement(GroupArrayLimit) -> Int32
 
-pub fn group_array_limit_work(GroupArrayLimit) -> Int
+pub fn group_array_limit_work(GroupArrayLimit) -> Int32
 
 pub fn group_string_limit_call(GroupStringLimit) -> @relation_typing.CheckedAggregate
 
@@ -422,23 +422,23 @@ pub fn group_string_limit_name(GroupStringLimit) -> String
 
 pub fn group_string_limit_owner(GroupStringLimit) -> ProgramOperationResolutionIndex
 
-pub fn group_string_limit_requirement(GroupStringLimit) -> Int
+pub fn group_string_limit_requirement(GroupStringLimit) -> Int32
 
-pub fn group_string_limit_work(GroupStringLimit) -> Int
+pub fn group_string_limit_work(GroupStringLimit) -> Int32
 
 pub fn identify_program_sources(ProgramSourceChecks, ProgramIdentityLimits) -> Result[ProgramSourceIdentity, ProgramIdentityIssue]
 
-pub fn identify_result_import_type(ProgramIncomingLinks, Int, Int, Int, Int) -> Result[ResultImportType?, ResultImportTypeIssue]
+pub fn identify_result_import_type(ProgramIncomingLinks, Int32, Int32, Int32, Int32) -> Result[ResultImportType?, ResultImportTypeIssue]
 
-pub fn incoming_closure_at(ProgramIncomingClosure, Int) -> IncomingExecutionCheck?
+pub fn incoming_closure_at(ProgramIncomingClosure, Int32) -> IncomingExecutionCheck?
 
-pub fn incoming_closure_count(ProgramIncomingClosure) -> Int
+pub fn incoming_closure_count(ProgramIncomingClosure) -> Int32
 
 pub fn incoming_closure_owner(ProgramIncomingClosure) -> ProgramIncomingLinks
 
-pub fn incoming_closure_work(ProgramIncomingClosure) -> Int
+pub fn incoming_closure_work(ProgramIncomingClosure) -> Int32
 
-pub fn incoming_execution_at(ProgramIncomingLinks, Int) -> IncomingExecutionState?
+pub fn incoming_execution_at(ProgramIncomingLinks, Int32) -> IncomingExecutionState?
 
 pub fn incoming_execution_failure(IncomingExecutionCheck) -> IncomingExecutionOutcome
 
@@ -454,11 +454,11 @@ pub fn incoming_gate_cid(PreparedIncomingGate) -> String
 
 pub fn incoming_gate_owner(PreparedIncomingGate) -> ProgramIncomingLinks
 
-pub fn incoming_gate_usage(PreparedIncomingGate) -> (Int, Int, Int)
+pub fn incoming_gate_usage(PreparedIncomingGate) -> (Int32, Int32, Int32)
 
-pub fn incoming_links_local_input_at(ProgramIncomingLinks, Int) -> LocalInputRequirement?
+pub fn incoming_links_local_input_at(ProgramIncomingLinks, Int32) -> LocalInputRequirement?
 
-pub fn incoming_links_local_input_count(ProgramIncomingLinks) -> Int
+pub fn incoming_links_local_input_count(ProgramIncomingLinks) -> Int32
 
 pub fn incoming_links_profiles(ProgramIncomingLinks) -> ProgramOperationProfileLinks
 
@@ -466,17 +466,17 @@ pub fn incoming_links_requirements(ProgramIncomingLinks) -> ProgramIncomingRequi
 
 pub fn incoming_links_resolutions(ProgramIncomingLinks) -> ProgramOperationResolutionIndex
 
-pub fn incoming_links_work(ProgramIncomingLinks) -> Int
+pub fn incoming_links_work(ProgramIncomingLinks) -> Int32
 
-pub fn index_program_operation_resolutions(ProgramOperationProfileLinks, Int, Int) -> Result[ProgramOperationResolutionIndex, OperationResolutionIndexIssue]
+pub fn index_program_operation_resolutions(ProgramOperationProfileLinks, Int32, Int32) -> Result[ProgramOperationResolutionIndex, OperationResolutionIndexIssue]
 
 pub fn input_usage(InputContexts) -> InputUsage
 
 pub fn input_wiring(InputContexts) -> WiredStages
 
-pub fn interval_search_bound_candidate_at(IntervalSearchBounds, Int, Int) -> @capacity_graph_preflight.TargetMembership?
+pub fn interval_search_bound_candidate_at(IntervalSearchBounds, Int32, Int32) -> @capacity_graph_preflight.TargetMembership?
 
-pub fn interval_search_bound_candidate_count(IntervalSearchBounds, Int) -> Int
+pub fn interval_search_bound_candidate_count(IntervalSearchBounds, Int32) -> Int32
 
 pub fn interval_search_bound_closure(IntervalSearchBounds) -> @capacity_graph_preflight.ApplicationClosure
 
@@ -484,15 +484,15 @@ pub fn interval_search_bound_owner(IntervalSearchBounds) -> ProgramOperationReso
 
 pub fn interval_search_bound_product(IntervalSearchBounds) -> @capacity_program_step.IntervalSearchProduct?
 
-pub fn interval_search_bound_requirement(IntervalSearchBounds) -> Int
+pub fn interval_search_bound_requirement(IntervalSearchBounds) -> Int32
 
-pub fn interval_search_bound_work(IntervalSearchBounds) -> Int
+pub fn interval_search_bound_work(IntervalSearchBounds) -> Int32
 
-pub fn like_pattern_at(LikePatternChecks, Int) -> LikePatternResolution?
+pub fn like_pattern_at(LikePatternChecks, Int32) -> LikePatternResolution?
 
 pub fn like_pattern_context(LikePatternChecks) -> ExpressionValidationContext
 
-pub fn like_pattern_count(LikePatternChecks) -> Int
+pub fn like_pattern_count(LikePatternChecks) -> Int32
 
 pub fn like_pattern_parameter(LikePatternResolution) -> @parameter_binding.BoundParameter?
 
@@ -502,51 +502,51 @@ pub fn like_pattern_source(LikePatternResolution) -> String
 
 pub fn like_pattern_usage(LikePatternChecks) -> LikePatternUsage
 
-pub fn link_program_analytic_array_limits(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[ProgramOperationResolutionIndex, GroupArrayLimitIssue]
+pub fn link_program_analytic_array_limits(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[ProgramOperationResolutionIndex, GroupArrayLimitIssue]
 
-pub fn link_program_analytic_numeric_slots(ProgramOperationResolutionIndex, ProgramAnalyticNumericSlots, Int, Int) -> Result[ProgramOperationResolutionIndex, NumericSlotsIssue]
+pub fn link_program_analytic_numeric_slots(ProgramOperationResolutionIndex, ProgramAnalyticNumericSlots, Int32, Int32) -> Result[ProgramOperationResolutionIndex, NumericSlotsIssue]
 
-pub fn link_program_analytic_string_limits(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[ProgramOperationResolutionIndex, GroupStringLimitIssue]
+pub fn link_program_analytic_string_limits(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[ProgramOperationResolutionIndex, GroupStringLimitIssue]
 
-pub fn link_program_asof_search_limits(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[ProgramOperationResolutionIndex, AsOfSearchLimitIssue]
+pub fn link_program_asof_search_limits(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[ProgramOperationResolutionIndex, AsOfSearchLimitIssue]
 
-pub fn link_program_group_array_limits(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[ProgramOperationResolutionIndex, GroupArrayLimitIssue]
+pub fn link_program_group_array_limits(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[ProgramOperationResolutionIndex, GroupArrayLimitIssue]
 
-pub fn link_program_group_string_limits(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[ProgramOperationResolutionIndex, GroupStringLimitIssue]
+pub fn link_program_group_string_limits(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[ProgramOperationResolutionIndex, GroupStringLimitIssue]
 
 pub fn link_program_incoming(ProgramOperationProfileLinks, ProgramIncomingRequirements, IncomingLimits) -> Result[ProgramIncomingLinks, IncomingLinksIssue]
 
-pub fn link_program_interval_search_limits(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[ProgramOperationResolutionIndex, IntervalSearchLimitIssue]
+pub fn link_program_interval_search_limits(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[ProgramOperationResolutionIndex, IntervalSearchLimitIssue]
 
-pub fn link_program_join_requirements(ProgramOperationResolutionIndex, Int, Int) -> Result[ProgramOperationResolutionIndex, JoinRequirementIssue]
+pub fn link_program_join_requirements(ProgramOperationResolutionIndex, Int32, Int32) -> Result[ProgramOperationResolutionIndex, JoinRequirementIssue]
 
-pub fn link_program_nest_item_limits(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[ProgramOperationResolutionIndex, GroupArrayLimitIssue]
+pub fn link_program_nest_item_limits(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[ProgramOperationResolutionIndex, GroupArrayLimitIssue]
 
-pub fn link_program_nest_value_envelopes(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[ProgramOperationResolutionIndex, NestValueIssue]
+pub fn link_program_nest_value_envelopes(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[ProgramOperationResolutionIndex, NestValueIssue]
 
-pub fn link_program_numeric_slots(ProgramOperationResolutionIndex, ProgramNumericSlots, Int, Int) -> Result[ProgramOperationResolutionIndex, NumericSlotsIssue]
+pub fn link_program_numeric_slots(ProgramOperationResolutionIndex, ProgramNumericSlots, Int32, Int32) -> Result[ProgramOperationResolutionIndex, NumericSlotsIssue]
 
-pub fn link_program_operation_orders(ProgramOperationRequirements, Int, Int) -> Result[ProgramOperationOrders, OperationOrderIssue]
+pub fn link_program_operation_orders(ProgramOperationRequirements, Int32, Int32) -> Result[ProgramOperationOrders, OperationOrderIssue]
 
-pub fn link_program_operation_profiles(ProgramOperationCalendar, Int, Int) -> Result[ProgramOperationProfileLinks, OperationProfileLinksIssue]
+pub fn link_program_operation_profiles(ProgramOperationCalendar, Int32, Int32) -> Result[ProgramOperationProfileLinks, OperationProfileLinksIssue]
 
-pub fn link_program_pivot_numeric_slots(ProgramOperationResolutionIndex, ProgramPivotNumericSlots, Int, Int) -> Result[ProgramOperationResolutionIndex, NumericSlotsIssue]
+pub fn link_program_pivot_numeric_slots(ProgramOperationResolutionIndex, ProgramPivotNumericSlots, Int32, Int32) -> Result[ProgramOperationResolutionIndex, NumericSlotsIssue]
 
-pub fn link_program_window_membership_limits(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[ProgramOperationResolutionIndex, WindowMembershipBoundIssue]
+pub fn link_program_window_membership_limits(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[ProgramOperationResolutionIndex, WindowMembershipBoundIssue]
 
 pub fn link_resolved_program_incoming(ProgramOperationResolutionIndex, ProgramIncomingRequirements, IncomingLimits) -> Result[ProgramIncomingLinks, IncomingLinksIssue]
 
-pub fn local_input_closure_at(ProgramLocalInputClosure, Int) -> LocalInputExecutionCheck?
+pub fn local_input_closure_at(ProgramLocalInputClosure, Int32) -> LocalInputExecutionCheck?
 
-pub fn local_input_closure_count(ProgramLocalInputClosure) -> Int
+pub fn local_input_closure_count(ProgramLocalInputClosure) -> Int32
 
 pub fn local_input_closure_owner(ProgramLocalInputClosure) -> ProgramIncomingLinks
 
-pub fn local_input_closure_work(ProgramLocalInputClosure) -> Int
+pub fn local_input_closure_work(ProgramLocalInputClosure) -> Int32
 
-pub fn local_input_execution_at(LocalInputRequirement, Int) -> LocalInputExecutionCheck?
+pub fn local_input_execution_at(LocalInputRequirement, Int32) -> LocalInputExecutionCheck?
 
-pub fn local_input_execution_count(LocalInputRequirement) -> Int?
+pub fn local_input_execution_count(LocalInputRequirement) -> Int32?
 
 pub fn local_input_execution_failure(LocalInputExecutionCheck) -> LocalInputExecutionFailure
 
@@ -554,51 +554,51 @@ pub fn local_input_execution_phase(LocalInputExecutionCheck) -> LocalInputExecut
 
 pub fn local_input_execution_predecessor(LocalInputExecutionCheck) -> LocalInputExecutionCheck?
 
-pub fn local_inputs_at(InputContexts, Int) -> @stage_local_inputs.Attached?
+pub fn local_inputs_at(InputContexts, Int32) -> @stage_local_inputs.Attached?
 
 pub fn local_program_diagnostic_issue(@stage_results.LocalProgramIssue) -> SourceViewContextIssue
 
-pub fn measure_operation_values_rows(ProgramOperationCells, Int, Int, Int, Int) -> Result[(Int, Int, Int), ValuesMeasurementIssue]
+pub fn measure_operation_values_rows(ProgramOperationCells, Int32, Int32, Int32, Int32) -> Result[(Int32, Int32, Int32), ValuesMeasurementIssue]
 
-pub fn nearest_resource_at(NearestCheck, Int) -> NearestResource?
+pub fn nearest_resource_at(NearestCheck, Int32) -> NearestResource?
 
-pub fn nearest_resource_count(NearestCheck) -> Int
+pub fn nearest_resource_count(NearestCheck) -> Int32
 
-pub fn nest_attachment_field_at(NestValueEnvelope, Int) -> @relation_schema.Field?
+pub fn nest_attachment_field_at(NestValueEnvelope, Int32) -> @relation_schema.Field?
 
-pub fn nest_attachment_field_count(NestValueEnvelope) -> Int
+pub fn nest_attachment_field_count(NestValueEnvelope) -> Int32
 
-pub fn nest_item_candidate_at(NestItemLimit, Int) -> @capacity_graph_preflight.TargetMembership?
+pub fn nest_item_candidate_at(NestItemLimit, Int32) -> @capacity_graph_preflight.TargetMembership?
 
-pub fn nest_item_candidate_count(NestItemLimit) -> Int
+pub fn nest_item_candidate_count(NestItemLimit) -> Int32
 
 pub fn nest_item_limit_maximum(NestItemLimit) -> Int64
 
 pub fn nest_item_limit_output_name(NestItemLimit) -> String
 
-pub fn nest_parent_candidate_at(NestValueEnvelope, Int) -> @capacity_graph_preflight.TargetMembership?
+pub fn nest_parent_candidate_at(NestValueEnvelope, Int32) -> @capacity_graph_preflight.TargetMembership?
 
-pub fn nest_parent_candidate_count(NestValueEnvelope) -> Int
+pub fn nest_parent_candidate_count(NestValueEnvelope) -> Int32
 
-pub fn nest_value_rule_at(NestValueEnvelope, Int) -> NestValueRule?
+pub fn nest_value_rule_at(NestValueEnvelope, Int32) -> NestValueRule?
 
-pub fn nest_value_rule_count(NestValueEnvelope) -> Int
+pub fn nest_value_rule_count(NestValueEnvelope) -> Int32
 
 pub fn nest_values_byte_ceiling(NestValuesCheck) -> Int64
 
 pub fn nest_values_output_name(NestValuesCheck) -> String
 
-pub fn nest_values_step(NestValuesCheck) -> Int
+pub fn nest_values_step(NestValuesCheck) -> Int32
 
-pub fn numeric_slot_at(ProgramNumericSlots, Int) -> NumericSlot?
+pub fn numeric_slot_at(ProgramNumericSlots, Int32) -> NumericSlot?
 
-pub fn numeric_slot_count(ProgramNumericSlots) -> Int
+pub fn numeric_slot_count(ProgramNumericSlots) -> Int32
 
 pub fn numeric_slots_requirements(ProgramNumericSlots) -> ProgramOperationRequirements
 
-pub fn numeric_slots_work(ProgramNumericSlots) -> Int
+pub fn numeric_slots_work(ProgramNumericSlots) -> Int32
 
-pub fn observe_capacity_input_binding(@stage_syntax.Program, Array[StageCapacityInput], Int) -> (Result[ProgramCapacityInputs, CapacityInputsIssue], Int)
+pub fn observe_capacity_input_binding(@stage_syntax.Program, Array[StageCapacityInput], Int32) -> (Result[ProgramCapacityInputs, CapacityInputsIssue], Int32)
 
 pub fn observe_capacity_input_construction_inventory(@stage_syntax.Program, Array[StageCapacityInput]) -> (@decode_shape.CollectionConstructionInventory?, Int64)
 
@@ -610,7 +610,7 @@ pub fn observe_source_registration_local_index_construction(SourceRegistrationRe
 
 pub fn observe_source_registration_local_snapshot_batch_construction(SourceRegistrationRead) -> @local_relation_snapshot.MemberReadConstructionInventory?
 
-pub fn observe_source_registration_local_snapshot_construction(SourceRegistrationRead) -> (Int, Int, Int)?
+pub fn observe_source_registration_local_snapshot_construction(SourceRegistrationRead) -> (Int32, Int32, Int32)?
 
 pub fn observe_source_registration_local_snapshot_reference_construction(SourceRegistrationRead) -> (@local_source_ref.ReferenceReadConstructionInventory?, Int64)?
 
@@ -618,83 +618,83 @@ pub fn observe_source_registration_local_tail_construction(SourceRegistrationRea
 
 pub fn observe_source_registration_resolution_construction(SourceRegistrationRead) -> Int64?
 
-pub fn operation_calendar_at(ProgramOperationCalendar, Int) -> OperationCalendarResolution?
+pub fn operation_calendar_at(ProgramOperationCalendar, Int32) -> OperationCalendarResolution?
 
-pub fn operation_calendar_count(ProgramOperationCalendar) -> Int
+pub fn operation_calendar_count(ProgramOperationCalendar) -> Int32
 
 pub fn operation_calendar_lexical(ProgramOperationCalendar) -> ProgramOperationLexical
 
 pub fn operation_calendar_profile(ProgramOperationCalendar) -> @check_environment.SelectedCalendarProfile?
 
-pub fn operation_calendar_work(ProgramOperationCalendar) -> Int
+pub fn operation_calendar_work(ProgramOperationCalendar) -> Int32
 
-pub fn operation_cell_at(ProgramOperationCells, Int) -> OperationCellResolution?
+pub fn operation_cell_at(ProgramOperationCells, Int32) -> OperationCellResolution?
 
-pub fn operation_cells_count(ProgramOperationCells) -> Int
+pub fn operation_cells_count(ProgramOperationCells) -> Int32
 
 pub fn operation_cells_queries(ProgramOperationCells) -> ProgramOperationQueries
 
-pub fn operation_cells_work(ProgramOperationCells) -> Int
+pub fn operation_cells_work(ProgramOperationCells) -> Int32
 
-pub fn operation_closure_at(ProgramOperationClosure, Int) -> OperationDisposition?
+pub fn operation_closure_at(ProgramOperationClosure, Int32) -> OperationDisposition?
 
-pub fn operation_closure_count(ProgramOperationClosure) -> Int
+pub fn operation_closure_count(ProgramOperationClosure) -> Int32
 
 pub fn operation_closure_index(ProgramOperationClosure) -> ProgramOperationResolutionIndex
 
-pub fn operation_closure_work(ProgramOperationClosure) -> Int
+pub fn operation_closure_work(ProgramOperationClosure) -> Int32
 
 pub fn operation_execution_failure(OperationExecutionCheck) -> ExecutionCheckFailure
 
 pub fn operation_execution_phase(OperationExecutionCheck) -> ExecutionCheckPhase
 
-pub fn operation_fill_at(ProgramOperationFills, Int) -> OperationFillResolution?
+pub fn operation_fill_at(ProgramOperationFills, Int32) -> OperationFillResolution?
 
-pub fn operation_fills_count(ProgramOperationFills) -> Int
+pub fn operation_fills_count(ProgramOperationFills) -> Int32
 
 pub fn operation_fills_frames(ProgramOperationFills) -> ProgramOperationFrames
 
-pub fn operation_fills_work(ProgramOperationFills) -> Int
+pub fn operation_fills_work(ProgramOperationFills) -> Int32
 
-pub fn operation_frame_at(ProgramOperationFrames, Int) -> OperationFrameResolution?
+pub fn operation_frame_at(ProgramOperationFrames, Int32) -> OperationFrameResolution?
 
-pub fn operation_frames_count(ProgramOperationFrames) -> Int
+pub fn operation_frames_count(ProgramOperationFrames) -> Int32
 
 pub fn operation_frames_scalars(ProgramOperationFrames) -> ProgramOperationScalars
 
-pub fn operation_frames_work(ProgramOperationFrames) -> Int
+pub fn operation_frames_work(ProgramOperationFrames) -> Int32
 
-pub fn operation_lexical_at(ProgramOperationLexical, Int) -> OperationLexicalResolution?
+pub fn operation_lexical_at(ProgramOperationLexical, Int32) -> OperationLexicalResolution?
 
 pub fn operation_lexical_cells(ProgramOperationLexical) -> ProgramOperationCells
 
-pub fn operation_lexical_count(ProgramOperationLexical) -> Int
+pub fn operation_lexical_count(ProgramOperationLexical) -> Int32
 
 pub fn operation_lexical_profile(ProgramOperationLexical) -> @check_environment.SelectedTextRankProfile?
 
-pub fn operation_lexical_work(ProgramOperationLexical) -> Int
+pub fn operation_lexical_work(ProgramOperationLexical) -> Int32
 
-pub fn operation_order_link_at(ProgramOperationOrders, Int) -> OperationOrderLink?
+pub fn operation_order_link_at(ProgramOperationOrders, Int32) -> OperationOrderLink?
 
-pub fn operation_orders_count(ProgramOperationOrders) -> Int
+pub fn operation_orders_count(ProgramOperationOrders) -> Int32
 
 pub fn operation_orders_requirements(ProgramOperationOrders) -> ProgramOperationRequirements
 
-pub fn operation_orders_work(ProgramOperationOrders) -> Int
+pub fn operation_orders_work(ProgramOperationOrders) -> Int32
 
-pub fn operation_profile_adopted_law_at(OperationProfileResolution, Int) -> @pipeline_typing.AdoptedOperationLaw?
+pub fn operation_profile_adopted_law_at(OperationProfileResolution, Int32) -> @pipeline_typing.AdoptedOperationLaw?
 
-pub fn operation_profile_adopted_law_count(OperationProfileResolution) -> Int
+pub fn operation_profile_adopted_law_count(OperationProfileResolution) -> Int32
 
-pub fn operation_profile_links_at(ProgramOperationProfileLinks, Int) -> OperationProfileResolution?
+pub fn operation_profile_links_at(ProgramOperationProfileLinks, Int32) -> OperationProfileResolution?
 
 pub fn operation_profile_links_calendar(ProgramOperationProfileLinks) -> ProgramOperationCalendar
 
-pub fn operation_profile_links_count(ProgramOperationProfileLinks) -> Int
+pub fn operation_profile_links_count(ProgramOperationProfileLinks) -> Int32
 
-pub fn operation_profile_links_work(ProgramOperationProfileLinks) -> Int
+pub fn operation_profile_links_work(ProgramOperationProfileLinks) -> Int32
 
-pub fn operation_profiles_count(OperationProfileChecks) -> Int
+pub fn operation_profiles_count(OperationProfileChecks) -> Int32
 
 pub fn operation_profiles_declared(OperationProfileChecks) -> PureOperationProfiles
 
@@ -704,79 +704,79 @@ pub fn operation_profiles_graph(OperationProfileChecks) -> Bool
 
 pub fn operation_profiles_preparation(OperationProfileChecks) -> ProgramPreparation
 
-pub fn operation_profiles_work(OperationProfileChecks) -> Int
+pub fn operation_profiles_work(OperationProfileChecks) -> Int32
 
-pub fn operation_queries_count(ProgramOperationQueries) -> Int
+pub fn operation_queries_count(ProgramOperationQueries) -> Int32
 
 pub fn operation_queries_ranges(ProgramOperationQueries) -> ProgramOperationRanges
 
-pub fn operation_queries_work(ProgramOperationQueries) -> Int
+pub fn operation_queries_work(ProgramOperationQueries) -> Int32
 
-pub fn operation_query_at(AdmittedOperationQuery, Int) -> Double?
+pub fn operation_query_at(AdmittedOperationQuery, Int32) -> Double?
 
-pub fn operation_query_count(AdmittedOperationQuery) -> Int
+pub fn operation_query_count(AdmittedOperationQuery) -> Int32
 
 pub fn operation_query_operation(AdmittedOperationQuery) -> @vector_typing.CheckedVector
 
 pub fn operation_query_parameter(AdmittedOperationQuery) -> @parameter_binding.BoundParameter?
 
-pub fn operation_query_quantized_at(AdmittedOperationQuery, Int) -> Double?
+pub fn operation_query_quantized_at(AdmittedOperationQuery, Int32) -> Double?
 
-pub fn operation_query_resolution_at(ProgramOperationQueries, Int) -> OperationQueryResolution?
+pub fn operation_query_resolution_at(ProgramOperationQueries, Int32) -> OperationQueryResolution?
 
-pub fn operation_range_at(ProgramOperationRanges, Int) -> OperationRangeResolution?
+pub fn operation_range_at(ProgramOperationRanges, Int32) -> OperationRangeResolution?
 
-pub fn operation_ranges_count(ProgramOperationRanges) -> Int
+pub fn operation_ranges_count(ProgramOperationRanges) -> Int32
 
 pub fn operation_ranges_fills(ProgramOperationRanges) -> ProgramOperationFills
 
-pub fn operation_ranges_work(ProgramOperationRanges) -> Int
+pub fn operation_ranges_work(ProgramOperationRanges) -> Int32
 
-pub fn operation_requirements_at(ProgramOperationRequirements, Int) -> OperationRequirementSite?
+pub fn operation_requirements_at(ProgramOperationRequirements, Int32) -> OperationRequirementSite?
 
-pub fn operation_requirements_count(ProgramOperationRequirements) -> Int
+pub fn operation_requirements_count(ProgramOperationRequirements) -> Int32
 
 pub fn operation_requirements_expressions(ProgramOperationRequirements) -> ProgramExpressionClosure
 
-pub fn operation_requirements_work(ProgramOperationRequirements) -> Int
+pub fn operation_requirements_work(ProgramOperationRequirements) -> Int32
 
-pub fn operation_resolution_at(ProgramOperationResolutionIndex, Int) -> OperationResolutionState?
+pub fn operation_resolution_at(ProgramOperationResolutionIndex, Int32) -> OperationResolutionState?
 
-pub fn operation_resolution_count(ProgramOperationResolutionIndex) -> Int
+pub fn operation_resolution_count(ProgramOperationResolutionIndex) -> Int32
 
 pub fn operation_resolution_profiles(ProgramOperationResolutionIndex) -> ProgramOperationProfileLinks
 
 pub fn operation_resolution_requirements(ProgramOperationResolutionIndex) -> ProgramOperationRequirements
 
-pub fn operation_resolution_unresolved_count(ProgramOperationResolutionIndex) -> Int
+pub fn operation_resolution_unresolved_count(ProgramOperationResolutionIndex) -> Int32
 
-pub fn operation_resolution_values_metadata_usage(ProgramOperationResolutionIndex) -> (Int, Int)
+pub fn operation_resolution_values_metadata_usage(ProgramOperationResolutionIndex) -> (Int32, Int32)
 
-pub fn operation_resolution_values_usage(ProgramOperationResolutionIndex) -> (Int, Int)
+pub fn operation_resolution_values_usage(ProgramOperationResolutionIndex) -> (Int32, Int32)
 
-pub fn operation_resolution_work(ProgramOperationResolutionIndex) -> Int
+pub fn operation_resolution_work(ProgramOperationResolutionIndex) -> Int32
 
-pub fn operation_scalar_at(ProgramOperationScalars, Int) -> OperationScalarResolution?
+pub fn operation_scalar_at(ProgramOperationScalars, Int32) -> OperationScalarResolution?
 
-pub fn operation_scalars_count(ProgramOperationScalars) -> Int
+pub fn operation_scalars_count(ProgramOperationScalars) -> Int32
 
 pub fn operation_scalars_orders(ProgramOperationScalars) -> ProgramOperationOrders
 
-pub fn operation_scalars_work(ProgramOperationScalars) -> Int
+pub fn operation_scalars_work(ProgramOperationScalars) -> Int32
 
 pub fn parameter_context(BoundParameters) -> PipelineContext
 
-pub fn parameter_usage(BoundParameters) -> (Int, Int)
+pub fn parameter_usage(BoundParameters) -> (Int32, Int32)
 
-pub fn parameter_visit_at(BoundParameters, Int) -> ParameterVisit?
+pub fn parameter_visit_at(BoundParameters, Int32) -> ParameterVisit?
 
-pub fn parameter_visit_count(BoundParameters) -> Int
+pub fn parameter_visit_count(BoundParameters) -> Int32
 
-pub fn pattern_at(PatternChecks, Int) -> PatternResolution?
+pub fn pattern_at(PatternChecks, Int32) -> PatternResolution?
 
 pub fn pattern_context(PatternChecks) -> ExpressionValidationContext
 
-pub fn pattern_count(PatternChecks) -> Int
+pub fn pattern_count(PatternChecks) -> Int32
 
 pub fn pattern_site(PatternResolution) -> ExpressionValidationSite
 
@@ -784,9 +784,9 @@ pub fn pattern_usage(PatternChecks) -> PatternUsage
 
 pub fn pipeline_authoring_capacity(PipelineAuthoringClosure) -> @check_environment.Capacity
 
-pub fn pipeline_authoring_context_order_at(PipelineAuthoringContext, Int) -> (Int, @pipeline_typing.OperationObligations, Int, @pipeline_typing.ContextualOrder)?
+pub fn pipeline_authoring_context_order_at(PipelineAuthoringContext, Int32) -> (Int32, @pipeline_typing.OperationObligations, Int32, @pipeline_typing.ContextualOrder)?
 
-pub fn pipeline_authoring_context_order_count(PipelineAuthoringContext) -> Int
+pub fn pipeline_authoring_context_order_count(PipelineAuthoringContext) -> Int32
 
 pub fn pipeline_authoring_context_orders(PipelineAuthoringContext) -> PipelineOrderPreparation
 
@@ -794,23 +794,23 @@ pub fn pipeline_authoring_context_pipeline(PipelineAuthoringContext) -> Pipeline
 
 pub fn pipeline_authoring_context_source(PipelineAuthoringContext) -> PipelineAuthoringClosure
 
-pub fn pipeline_authoring_context_usage(PipelineAuthoringContext) -> (Int, Int, Int)
+pub fn pipeline_authoring_context_usage(PipelineAuthoringContext) -> (Int32, Int32, Int32)
 
 pub fn pipeline_authoring_expressions(PipelineAuthoringClosure) -> @pipeline_typing.ExpressionSlots
 
 pub fn pipeline_authoring_profiles(PipelineAuthoringClosure) -> PipelineOperationProfileChecks
 
-pub fn pipeline_authoring_runtime_at(PipelineAuthoringClosure, Int) -> AuthoringRuntimeRequirement?
+pub fn pipeline_authoring_runtime_at(PipelineAuthoringClosure, Int32) -> AuthoringRuntimeRequirement?
 
-pub fn pipeline_authoring_runtime_count(PipelineAuthoringClosure) -> Int
+pub fn pipeline_authoring_runtime_count(PipelineAuthoringClosure) -> Int32
 
-pub fn pipeline_authoring_values_at(PipelineAuthoringClosure, Int) -> AuthoringValuesPublicationCheck?
+pub fn pipeline_authoring_values_at(PipelineAuthoringClosure, Int32) -> AuthoringValuesPublicationCheck?
 
-pub fn pipeline_authoring_values_count(PipelineAuthoringClosure) -> Int
+pub fn pipeline_authoring_values_count(PipelineAuthoringClosure) -> Int32
 
-pub fn pipeline_authoring_work(PipelineAuthoringClosure) -> Int
+pub fn pipeline_authoring_work(PipelineAuthoringClosure) -> Int32
 
-pub fn pipeline_operation_profiles_count(PipelineOperationProfileChecks) -> Int
+pub fn pipeline_operation_profiles_count(PipelineOperationProfileChecks) -> Int32
 
 pub fn pipeline_operation_profiles_declared(PipelineOperationProfileChecks) -> PureOperationProfiles
 
@@ -820,27 +820,27 @@ pub fn pipeline_operation_profiles_graph(PipelineOperationProfileChecks) -> Bool
 
 pub fn pipeline_operation_profiles_pipeline(PipelineOperationProfileChecks) -> @pipeline_typing.CheckedPipeline
 
-pub fn pipeline_operation_profiles_work(PipelineOperationProfileChecks) -> Int
+pub fn pipeline_operation_profiles_work(PipelineOperationProfileChecks) -> Int32
 
-pub fn pivot_numeric_demand_at(ProgramPivotNumericSlots, Int) -> PivotNumericDemand?
+pub fn pivot_numeric_demand_at(ProgramPivotNumericSlots, Int32) -> PivotNumericDemand?
 
-pub fn pivot_numeric_demand_count(ProgramPivotNumericSlots) -> Int
+pub fn pivot_numeric_demand_count(ProgramPivotNumericSlots) -> Int32
 
-pub fn pivot_numeric_slot_count(PivotNumericDemand) -> Int
+pub fn pivot_numeric_slot_count(PivotNumericDemand) -> Int32
 
-pub fn pivot_numeric_slot_name_at(PivotNumericDemand, Int) -> String?
+pub fn pivot_numeric_slot_name_at(PivotNumericDemand, Int32) -> String?
 
 pub fn pivot_numeric_slots_requirements(ProgramPivotNumericSlots) -> ProgramOperationRequirements
 
-pub fn pivot_numeric_slots_work(ProgramPivotNumericSlots) -> Int
+pub fn pivot_numeric_slots_work(ProgramPivotNumericSlots) -> Int32
 
-pub fn pivot_numeric_total_slot_count(ProgramPivotNumericSlots) -> Int
+pub fn pivot_numeric_total_slot_count(ProgramPivotNumericSlots) -> Int32
 
 pub fn policy_context(SelectedPolicyContext) -> ReconciledContexts
 
-pub fn pool_resource_at(PoolCheck, Int) -> PoolResource?
+pub fn pool_resource_at(PoolCheck, Int32) -> PoolResource?
 
-pub fn pool_resource_count(PoolCheck) -> Int
+pub fn pool_resource_count(PoolCheck) -> Int32
 
 pub fn preparation_expressions(ProgramPreparation) -> TextBoundsChecks
 
@@ -850,53 +850,53 @@ pub fn preparation_sources(ProgramPreparation) -> SourceProducerContext
 
 pub fn preparation_usage(ProgramPreparation) -> PreparationBudget
 
-pub fn prepare_authoring_publications(PipelineAuthoringContext, @relation_results.ResultPorts, Int, Int) -> Result[AuthoringPublicationChecks, AuthoringPublicationIssue]
+pub fn prepare_authoring_publications(PipelineAuthoringContext, @relation_results.ResultPorts, Int32, Int32) -> Result[AuthoringPublicationChecks, AuthoringPublicationIssue]
 
 pub fn prepare_expression_validation(SelectedPolicyContext, ExpressionValidationLimits) -> Result[ExpressionValidationContext, ExpressionValidationIssue]
 
-pub fn prepare_incoming_gate(ProgramIncomingLinks, Int, IncomingGateLimits) -> Result[PreparedIncomingGate, IncomingGateIssue]
+pub fn prepare_incoming_gate(ProgramIncomingLinks, Int32, IncomingGateLimits) -> Result[PreparedIncomingGate, IncomingGateIssue]
 
-pub fn prepare_local_context(@stage_results.PreparedLocalSource, Array[Array[CapacityMaterial]], LocalContextLimits, sourceviews? : @sourceview_resolution.PipelineInputs?, proof_owners? : Array[Array[(Int, Int, Int)]]?, input_owners? : Array[Array[(Int, Int, Int, Int)]]?, capacity_inputs? : ProgramCapacityInputs?, derived_capacity_limits? : @capacity_witness.Limits?) -> Result[SelectedPolicyContext, LocalContextIssue]
+pub fn prepare_local_context(@stage_results.PreparedLocalSource, Array[Array[CapacityMaterial]], LocalContextLimits, sourceviews? : @sourceview_resolution.PipelineInputs?, proof_owners? : Array[Array[(Int32, Int32, Int32)]]?, input_owners? : Array[Array[(Int32, Int32, Int32, Int32)]]?, capacity_inputs? : ProgramCapacityInputs?, derived_capacity_limits? : @capacity_witness.Limits?) -> Result[SelectedPolicyContext, LocalContextIssue]
 
-pub fn prepare_local_program_context(@stage_syntax.Program, @decode_core.Cursor?, @check_environment.WireEnvironment, Array[Array[CapacityMaterial]], @stage_results.LocalProgramLimits, LocalContextLimits, max_parameters~ : Int, proof_owners? : Array[Array[(Int, Int, Int)]]?, input_owners? : Array[Array[(Int, Int, Int, Int)]]?) -> Result[SelectedPolicyContext, LocalProgramContextIssue]
+pub fn prepare_local_program_context(@stage_syntax.Program, @decode_core.Cursor?, @check_environment.WireEnvironment, Array[Array[CapacityMaterial]], @stage_results.LocalProgramLimits, LocalContextLimits, max_parameters~ : Int32, proof_owners? : Array[Array[(Int32, Int32, Int32)]]?, input_owners? : Array[Array[(Int32, Int32, Int32, Int32)]]?) -> Result[SelectedPolicyContext, LocalProgramContextIssue]
 
-pub fn prepare_local_stage_contexts(@stage_results.PreparedLocalSource, Array[Array[CapacityMaterial]], @capacity_policy.Policy, CapacityStageLimits, proof_owners? : Array[Array[(Int, Int, Int)]]?, input_owners? : Array[Array[(Int, Int, Int, Int)]]?) -> Result[StageContexts, CapacityStageIssue]
+pub fn prepare_local_stage_contexts(@stage_results.PreparedLocalSource, Array[Array[CapacityMaterial]], @capacity_policy.Policy, CapacityStageLimits, proof_owners? : Array[Array[(Int32, Int32, Int32)]]?, input_owners? : Array[Array[(Int32, Int32, Int32, Int32)]]?) -> Result[StageContexts, CapacityStageIssue]
 
 pub fn prepare_local_stage_contexts_from_inputs(@stage_results.PreparedLocalSource, ProgramCapacityInputs, @capacity_policy.Policy, CapacityStageLimits, derived_capacity_limits? : @capacity_witness.Limits?, sourceviews? : @sourceview_resolution.PipelineInputs?) -> Result[StageContexts, CapacityStageIssue]
 
-pub fn prepare_nest_value_envelope(NestItemLimit, Int, Int) -> Result[NestValueEnvelope, NestValueIssue]
+pub fn prepare_nest_value_envelope(NestItemLimit, Int32, Int32) -> Result[NestValueEnvelope, NestValueIssue]
 
 pub fn prepare_pipeline_authoring_context(PipelineAuthoringClosure, PipelineOrderPreparation, CapacityStageLimits, @capacity_witness.Limits) -> Result[PipelineAuthoringContext, PipelineAuthoringContextIssue]
 
-pub fn prepare_pipeline_orders(@relation_results.CheckedOrders, max_work~ : Int, max_text_bytes~ : Int) -> Result[PipelineOrderPreparation, Issue]
+pub fn prepare_pipeline_orders(@relation_results.CheckedOrders, max_work~ : Int32, max_text_bytes~ : Int32) -> Result[PipelineOrderPreparation, Issue]
 
-pub fn prepare_program_analytic_numeric_slots(ProgramOperationRequirements, @numeric_reduction.Profile, Int, Int) -> Result[ProgramAnalyticNumericSlots, NumericSlotsIssue]
+pub fn prepare_program_analytic_numeric_slots(ProgramOperationRequirements, @numeric_reduction.Profile, Int32, Int32) -> Result[ProgramAnalyticNumericSlots, NumericSlotsIssue]
 
-pub fn prepare_program_checks(SourceProducerContext, ExpressionProfiles, PureOperationProfiles, PreparationBudget, max_policy_depth~ : Int, max_requirements~ : Int, max_regex_depth~ : Int, graph? : Bool) -> Result[OperationProfileChecks, PrepareChecksIssue]
+pub fn prepare_program_checks(SourceProducerContext, ExpressionProfiles, PureOperationProfiles, PreparationBudget, max_policy_depth~ : Int32, max_requirements~ : Int32, max_regex_depth~ : Int32, graph? : Bool) -> Result[OperationProfileChecks, PrepareChecksIssue]
 
 pub fn prepare_program_incoming_gates(ProgramIncomingLinks, IncomingGateLimits) -> Result[ProgramIncomingGates, ProgramIncomingGatesIssue]
 
-pub fn prepare_program_numeric_slots(ProgramOperationRequirements, @numeric_reduction.Profile, Int, Int) -> Result[ProgramNumericSlots, NumericSlotsIssue]
+pub fn prepare_program_numeric_slots(ProgramOperationRequirements, @numeric_reduction.Profile, Int32, Int32) -> Result[ProgramNumericSlots, NumericSlotsIssue]
 
-pub fn prepare_program_pivot_numeric_slots(ProgramOperationRequirements, @numeric_reduction.Profile, Int, Int, Int) -> Result[ProgramPivotNumericSlots, NumericSlotsIssue]
+pub fn prepare_program_pivot_numeric_slots(ProgramOperationRequirements, @numeric_reduction.Profile, Int32, Int32, Int32) -> Result[ProgramPivotNumericSlots, NumericSlotsIssue]
 
-pub fn prepare_program_references(OperationProfileChecks, @stage_source.Limits, @pipeline_parameters.Limits, @program_references.Limits, max_work~ : Int) -> Result[ProgramReferences, PreparedReferencesIssue]
+pub fn prepare_program_references(OperationProfileChecks, @stage_source.Limits, @pipeline_parameters.Limits, @program_references.Limits, max_work~ : Int32) -> Result[ProgramReferences, PreparedReferencesIssue]
 
-pub fn prepare_program_source_acquisitions(SelectedPolicyContext, Array[Array[(Int, Int)]], @sourceview_resolution.RequestLimits, max_bindings~ : Int, max_slots~ : Int) -> Result[SourceProducerContext, PrepareSourcesIssue]
+pub fn prepare_program_source_acquisitions(SelectedPolicyContext, Array[Array[(Int32, Int32)]], @sourceview_resolution.RequestLimits, max_bindings~ : Int32, max_slots~ : Int32) -> Result[SourceProducerContext, PrepareSourcesIssue]
 
-pub fn prepare_program_source_acquisitions_auto(SelectedPolicyContext, @sourceview_resolution.RequestLimits, max_bindings~ : Int, max_slots~ : Int) -> Result[SourceProducerContext, PrepareSourcesIssue]
+pub fn prepare_program_source_acquisitions_auto(SelectedPolicyContext, @sourceview_resolution.RequestLimits, max_bindings~ : Int32, max_slots~ : Int32) -> Result[SourceProducerContext, PrepareSourcesIssue]
 
 pub fn prepare_program_source_identity(OperationProfileChecks, SourcePreparationLimits) -> Result[ProgramSourceIdentity, SourcePreparationIssue]
 
-pub fn prepare_program_sources(SelectedPolicyContext, Array[Array[@capacity_program_step.TargetRows]], Array[Array[(Int, Int)]], @sourceview_resolution.RequestLimits, max_bindings~ : Int, max_slots~ : Int) -> Result[SourceProducerContext, PrepareSourcesIssue]
+pub fn prepare_program_sources(SelectedPolicyContext, Array[Array[@capacity_program_step.TargetRows]], Array[Array[(Int32, Int32)]], @sourceview_resolution.RequestLimits, max_bindings~ : Int32, max_slots~ : Int32) -> Result[SourceProducerContext, PrepareSourcesIssue]
 
-pub fn prepare_source_registrations(@stage_parameters.Source, @check_environment.SourceRequestContracts, @stage_local_inputs.Limits, max_inputs~ : Int, max_views~ : Int, max_order_keys~ : Int, collected_inputs_out? : @ref.Ref[@sourceview_input.Inputs?]?) -> Result[(@sourceview_resolution.PipelineInputs, @stage_local_inputs.ProgramEnvironmentInputs), SourceRegistrationIssue]
+pub fn prepare_source_registrations(@stage_parameters.Source, @check_environment.SourceRequestContracts, @stage_local_inputs.Limits, max_inputs~ : Int32, max_views~ : Int32, max_order_keys~ : Int32, collected_inputs_out? : @ref.Ref[@sourceview_input.Inputs?]?) -> Result[(@sourceview_resolution.PipelineInputs, @stage_local_inputs.ProgramEnvironmentInputs), SourceRegistrationIssue]
 
-pub fn prepare_source_state_requirement(ProgramSourceIdentity, Int, Int, @local_relation_snapshot.Limits) -> Result[SourceStateRequirement?, SourceStateIssue]
+pub fn prepare_source_state_requirement(ProgramSourceIdentity, Int32, Int32, @local_relation_snapshot.Limits) -> Result[SourceStateRequirement?, SourceStateIssue]
 
-pub fn prepare_sourceview_context(@sourceview_resolution.PipelineInputs, @stage_local_inputs.ProgramEnvironmentInputs, @decode_core.Cursor?, Array[Array[CapacityMaterial]], @stage_results.LocalProgramLimits, LocalContextLimits, proof_owners? : Array[Array[(Int, Int, Int)]]?, input_owners? : Array[Array[(Int, Int, Int, Int)]]?, calendar? : @check_environment.SelectedCalendarProfile?, capacity_inputs? : ProgramCapacityInputs?, model_tasks? : @check_environment.ModelTasks?, derived_capacity_limits? : @capacity_witness.Limits?) -> Result[SelectedPolicyContext, SourceViewContextIssue]
+pub fn prepare_sourceview_context(@sourceview_resolution.PipelineInputs, @stage_local_inputs.ProgramEnvironmentInputs, @decode_core.Cursor?, Array[Array[CapacityMaterial]], @stage_results.LocalProgramLimits, LocalContextLimits, proof_owners? : Array[Array[(Int32, Int32, Int32)]]?, input_owners? : Array[Array[(Int32, Int32, Int32, Int32)]]?, calendar? : @check_environment.SelectedCalendarProfile?, capacity_inputs? : ProgramCapacityInputs?, model_tasks? : @check_environment.ModelTasks?, derived_capacity_limits? : @capacity_witness.Limits?) -> Result[SelectedPolicyContext, SourceViewContextIssue]
 
-pub fn prepare_sourceview_context_from_input(SourceViewContextInput, @decode_core.Cursor?, Array[Array[CapacityMaterial]], proof_owners? : Array[Array[(Int, Int, Int)]]?, input_owners? : Array[Array[(Int, Int, Int, Int)]]?, capacity_inputs? : ProgramCapacityInputs?, derived_capacity_limits? : @capacity_witness.Limits?) -> Result[SelectedPolicyContext, SourceViewContextIssue]
+pub fn prepare_sourceview_context_from_input(SourceViewContextInput, @decode_core.Cursor?, Array[Array[CapacityMaterial]], proof_owners? : Array[Array[(Int32, Int32, Int32)]]?, input_owners? : Array[Array[(Int32, Int32, Int32, Int32)]]?, capacity_inputs? : ProgramCapacityInputs?, derived_capacity_limits? : @capacity_witness.Limits?) -> Result[SelectedPolicyContext, SourceViewContextIssue]
 
 pub fn prepare_sourceview_context_input(@sourceview_resolution.PipelineInputs, @stage_local_inputs.ProgramEnvironmentInputs, @stage_results.LocalProgramLimits, LocalContextLimits, calendar? : @check_environment.SelectedCalendarProfile?, model_tasks? : @check_environment.ModelTasks?) -> Result[SourceViewContextInput, SourceViewContextIssue]
 
@@ -904,19 +904,19 @@ pub fn prepare_sourceview_declarations(@stage_parameters.Source, @check_environm
 
 pub fn prepare_sourceview_program(@sourceview_resolution.PipelineInputs, @stage_local_inputs.ProgramEnvironmentInputs, @stage_results.LocalProgramLimits, calendar? : @check_environment.SelectedCalendarProfile?, model_tasks? : @check_environment.ModelTasks?) -> Result[(@stage_results.ResultWiring, @stage_results.LocalProgramUsage), SourceViewProgramIssue]
 
-pub fn prepare_values_row_bound(@pipeline_typing.CheckedPipeline, Int, @capacity_witness.Limits) -> Result[ValuesRowBound, ValuesRowLimitIssue]
+pub fn prepare_values_row_bound(@pipeline_typing.CheckedPipeline, Int32, @capacity_witness.Limits) -> Result[ValuesRowBound, ValuesRowLimitIssue]
 
-pub fn prepared_expression_requirement_at(PipelineOrderPreparation, Int) -> ExpressionRequirement?
+pub fn prepared_expression_requirement_at(PipelineOrderPreparation, Int32) -> ExpressionRequirement?
 
-pub fn prepared_expression_requirement_count(PipelineOrderPreparation) -> Int
+pub fn prepared_expression_requirement_count(PipelineOrderPreparation) -> Int32
 
-pub fn prepared_pipeline_order_usage(PipelineOrderPreparation) -> (Int, Int)
+pub fn prepared_pipeline_order_usage(PipelineOrderPreparation) -> (Int32, Int32)
 
 pub fn prepared_pipeline_orders(PipelineOrderPreparation) -> @relation_results.CheckedOrders
 
 pub fn prepared_pipeline_results(PipelineOrderPreparation) -> @relation_results.CheckedResults
 
-pub fn program_identity_capacity_metadata_usage(ProgramSourceIdentity) -> (Int, Int)
+pub fn program_identity_capacity_metadata_usage(ProgramSourceIdentity) -> (Int32, Int32)
 
 pub fn program_identity_definition(ProgramSourceIdentity) -> @program_references.ProgramDefinition
 
@@ -924,41 +924,41 @@ pub fn program_identity_definition_cid(ProgramSourceIdentity) -> String
 
 pub fn program_identity_parameter_values_cid(ProgramSourceIdentity) -> String
 
-pub fn program_identity_producer_at(ProgramSourceIdentity, Int, Int) -> @pipeline_typing.CheckedPipeline?
+pub fn program_identity_producer_at(ProgramSourceIdentity, Int32, Int32) -> @pipeline_typing.CheckedPipeline?
 
-pub fn program_identity_producer_count(ProgramSourceIdentity, Int) -> Int?
+pub fn program_identity_producer_count(ProgramSourceIdentity, Int32) -> Int32?
 
-pub fn program_identity_producer_is_local(ProgramSourceIdentity, Int, Int) -> Bool?
+pub fn program_identity_producer_is_local(ProgramSourceIdentity, Int32, Int32) -> Bool?
 
 pub fn program_identity_sources(ProgramSourceIdentity) -> ProgramSourceChecks
 
-pub fn program_identity_stage_at(ProgramSourceIdentity, Int) -> StageSourceIdentity?
+pub fn program_identity_stage_at(ProgramSourceIdentity, Int32) -> StageSourceIdentity?
 
-pub fn program_identity_stage_count(ProgramSourceIdentity) -> Int
+pub fn program_identity_stage_count(ProgramSourceIdentity) -> Int32
 
-pub fn program_identity_stage_requests(ProgramSourceIdentity, Int) -> @sourceview_resolution.PipelineRequests?
+pub fn program_identity_stage_requests(ProgramSourceIdentity, Int32) -> @sourceview_resolution.PipelineRequests?
 
-pub fn program_identity_usage(ProgramSourceIdentity) -> (Int, Int, Int)
+pub fn program_identity_usage(ProgramSourceIdentity) -> (Int32, Int32, Int32)
 
-pub fn program_incoming_at(ProgramIncomingRequirements, Int) -> IncomingSite?
+pub fn program_incoming_at(ProgramIncomingRequirements, Int32) -> IncomingSite?
 
-pub fn program_incoming_count(ProgramIncomingRequirements) -> Int
+pub fn program_incoming_count(ProgramIncomingRequirements) -> Int32
 
-pub fn program_incoming_gates_at(ProgramIncomingGates, Int, Int) -> PreparedIncomingGate?
+pub fn program_incoming_gates_at(ProgramIncomingGates, Int32, Int32) -> PreparedIncomingGate?
 
-pub fn program_incoming_gates_count(ProgramIncomingGates, Int) -> Int?
+pub fn program_incoming_gates_count(ProgramIncomingGates, Int32) -> Int32?
 
 pub fn program_incoming_gates_owner(ProgramIncomingGates) -> ProgramIncomingLinks
 
-pub fn program_incoming_gates_stage_count(ProgramIncomingGates) -> Int
+pub fn program_incoming_gates_stage_count(ProgramIncomingGates) -> Int32
 
-pub fn program_incoming_gates_usage(ProgramIncomingGates) -> (Int, Int, Int)
+pub fn program_incoming_gates_usage(ProgramIncomingGates) -> (Int32, Int32, Int32)
 
 pub fn program_incoming_identity(ProgramIncomingRequirements) -> ProgramSourceIdentity
 
-pub fn program_incoming_namespace(ProgramIncomingRequirements, Int) -> (String, String)?
+pub fn program_incoming_namespace(ProgramIncomingRequirements, Int32) -> (String, String)?
 
-pub fn program_incoming_usage(ProgramIncomingRequirements) -> (Int, Int)
+pub fn program_incoming_usage(ProgramIncomingRequirements) -> (Int32, Int32)
 
 pub fn program_incoming_wiring(ProgramIncomingRequirements) -> @stage_results.ResultWiring
 
@@ -966,15 +966,15 @@ pub fn program_reference_stages(ProgramReferences) -> StageContexts
 
 pub fn program_reference_values(ProgramReferences) -> @program_references.ParameterValues
 
-pub fn program_reference_work(ProgramReferences) -> Int
+pub fn program_reference_work(ProgramReferences) -> Int32
 
-pub fn program_source_contract_body_at(ProgramSourceContracts, Int, Int, Int) -> Result[@check_environment.CatalogBodyDependencies?, @check_environment.BodyDependencyIssue]
+pub fn program_source_contract_body_at(ProgramSourceContracts, Int32, Int32, Int32) -> Result[@check_environment.CatalogBodyDependencies?, @check_environment.BodyDependencyIssue]
 
 pub fn program_source_contract_identity(ProgramSourceContracts) -> ProgramSourceIdentity
 
 pub fn program_source_contract_requirements(ProgramSourceContracts) -> SourceContractRequirements
 
-pub fn program_source_contract_work(ProgramSourceContracts) -> Int
+pub fn program_source_contract_work(ProgramSourceContracts) -> Int32
 
 pub fn program_sources_bindings(ProgramSourceChecks) -> SourceBindingRequirements
 
@@ -984,21 +984,21 @@ pub fn program_sources_references(ProgramSourceChecks) -> ProgramReferences
 
 pub fn program_sources_semantics(ProgramSourceChecks, @program_references.ProgramSemanticsLimits) -> Result[@program_references.ProgramSemantics, @program_references.ProgramSemanticsIssue]
 
-pub fn program_sources_stage_semantics(ProgramSourceChecks, Int) -> @program_references.StageSemantics?
+pub fn program_sources_stage_semantics(ProgramSourceChecks, Int32) -> @program_references.StageSemantics?
 
-pub fn program_sources_work(ProgramSourceChecks) -> Int
+pub fn program_sources_work(ProgramSourceChecks) -> Int32
 
-pub fn publication_closure_at(ProgramPublicationClosure, Int) -> PublicationResolution?
+pub fn publication_closure_at(ProgramPublicationClosure, Int32) -> PublicationResolution?
 
-pub fn publication_closure_count(ProgramPublicationClosure) -> Int
+pub fn publication_closure_count(ProgramPublicationClosure) -> Int32
 
 pub fn publication_closure_owner(ProgramPublicationClosure) -> ProgramIncomingLinks
 
-pub fn publication_closure_work(ProgramPublicationClosure) -> Int
+pub fn publication_closure_work(ProgramPublicationClosure) -> Int32
 
-pub fn publication_row_candidate_at(ProgramPublicationClosure, Int) -> PublicationRowCandidate?
+pub fn publication_row_candidate_at(ProgramPublicationClosure, Int32) -> PublicationRowCandidate?
 
-pub fn publication_row_candidate_count(ProgramPublicationClosure) -> Int
+pub fn publication_row_candidate_count(ProgramPublicationClosure) -> Int32
 
 pub fn publication_row_limit_host(PublicationRowLimit) -> @capacity_policy.Ceiling
 
@@ -1006,29 +1006,29 @@ pub fn publication_row_limit_maximum(PublicationRowLimit) -> Int64
 
 pub fn publication_row_limit_owner(PublicationRowLimit) -> ProgramPublicationClosure
 
-pub fn publication_row_limit_program_at(PublicationRowLimit, Int) -> PublicationRowCandidate?
+pub fn publication_row_limit_program_at(PublicationRowLimit, Int32) -> PublicationRowCandidate?
 
-pub fn publication_row_limit_program_count(PublicationRowLimit) -> Int
+pub fn publication_row_limit_program_count(PublicationRowLimit) -> Int32
 
 pub fn publication_row_limit_result(PublicationRowLimit) -> PublicationResolution
 
-pub fn publication_row_limit_work(PublicationRowLimit) -> Int
+pub fn publication_row_limit_work(PublicationRowLimit) -> Int32
 
-pub fn ranking_execution_input_at(RankingCheck, Int) -> (@pipeline_typing.InputOccurrence, @relation_evidence.RankingShape)?
+pub fn ranking_execution_input_at(RankingCheck, Int32) -> (@pipeline_typing.InputOccurrence, @relation_evidence.RankingShape)?
 
-pub fn ranking_execution_input_count(RankingCheck) -> Int
+pub fn ranking_execution_input_count(RankingCheck) -> Int32
 
-pub fn ranking_resource_at(RankingCheck, Int) -> RankingResource?
+pub fn ranking_resource_at(RankingCheck, Int32) -> RankingResource?
 
-pub fn ranking_resource_count(RankingCheck) -> Int
+pub fn ranking_resource_count(RankingCheck) -> Int32
 
-pub fn reconciled_local_at(ReconciledContexts, Int) -> @stage_local_inputs.ReconciledAttachment?
+pub fn reconciled_local_at(ReconciledContexts, Int32) -> @stage_local_inputs.ReconciledAttachment?
 
 pub fn reconciled_snapshots(ReconciledContexts) -> @stage_local_inputs.ProgramEnvironmentInputs
 
-pub fn reconciled_sourceview_stage(ReconciledContexts, Int) -> @sourceview_resolution.PipelineAttachment?
+pub fn reconciled_sourceview_stage(ReconciledContexts, Int32) -> @sourceview_resolution.PipelineAttachment?
 
-pub fn reconciled_sourceview_uses(ReconciledContexts, Int) -> @sourceview_resolution.PipelineUses?
+pub fn reconciled_sourceview_uses(ReconciledContexts, Int32) -> @sourceview_resolution.PipelineUses?
 
 pub fn reconciled_sourceviews(ReconciledContexts) -> @sourceview_resolution.PipelineInputs?
 
@@ -1040,11 +1040,11 @@ pub fn regex_option_parameter(RegexPatternResolution) -> @parameter_binding.Boun
 
 pub fn regex_pattern_ast(RegexPatternResolution) -> @regex_pattern.Pattern
 
-pub fn regex_pattern_at(RegexPatternChecks, Int) -> RegexPatternResolution?
+pub fn regex_pattern_at(RegexPatternChecks, Int32) -> RegexPatternResolution?
 
 pub fn regex_pattern_context(RegexPatternChecks) -> ExpressionValidationContext
 
-pub fn regex_pattern_count(RegexPatternChecks) -> Int
+pub fn regex_pattern_count(RegexPatternChecks) -> Int32
 
 pub fn regex_pattern_flags(RegexPatternResolution) -> String?
 
@@ -1058,7 +1058,7 @@ pub fn regex_pattern_site(RegexPatternResolution) -> ExpressionValidationSite
 
 pub fn regex_pattern_usage(RegexPatternChecks) -> RegexPatternUsage
 
-pub fn resolve_authoring_values_resources(PipelineOperationProfileChecks, Int, @check_environment.Capacity, ValuesPublicationLimits, total_limits? : @capacity_witness.Limits?) -> Result[AuthoringValuesPublicationCheck, ValuesPublicationIssue]
+pub fn resolve_authoring_values_resources(PipelineOperationProfileChecks, Int32, @check_environment.Capacity, ValuesPublicationLimits, total_limits? : @capacity_witness.Limits?) -> Result[AuthoringValuesPublicationCheck, ValuesPublicationIssue]
 
 pub fn resolve_program_operations(ProgramSourceIdentity, OperationResolutionLimits, text_rank? : @check_environment.SelectedTextRankProfile?, calendar? : @check_environment.SelectedCalendarProfile?) -> Result[ProgramOperationResolutionIndex, ProgramOperationResolutionIssue]
 
@@ -1066,7 +1066,7 @@ pub fn resolve_program_values_resources(ProgramOperationResolutionIndex, ValuesP
 
 pub fn resolve_values_row_limit(ValuesWireLimit, @capacity_witness.LimitLimits) -> Result[ValuesRowLimit, ValuesRowLimitIssue]
 
-pub fn resolve_values_wire_limit(ProgramOperationCells, Int, @capacity_witness.Limits, @capacity_witness.LimitLimits) -> Result[ValuesWireLimit, ValuesWireResolutionIssue]
+pub fn resolve_values_wire_limit(ProgramOperationCells, Int32, @capacity_witness.Limits, @capacity_witness.LimitLimits) -> Result[ValuesWireLimit, ValuesWireResolutionIssue]
 
 pub fn result_import_type_cid(ResultImportType) -> String
 
@@ -1076,83 +1076,83 @@ pub fn result_import_type_incoming(ResultImportType) -> ProgramIncomingLinks
 
 pub fn result_import_type_site(ResultImportType) -> IncomingSite
 
-pub fn result_import_type_usage(ResultImportType) -> (Int, Int)
+pub fn result_import_type_usage(ResultImportType) -> (Int32, Int32)
 
 pub fn result_wiring(WiredStages) -> @stage_results.ResultWiring
 
 pub fn retire_sourceview_context_input(SourceViewContextInput) -> Unit
 
-pub fn select_analytic_array_limit(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[GroupArrayLimit, GroupArrayLimitIssue]
+pub fn select_analytic_array_limit(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[GroupArrayLimit, GroupArrayLimitIssue]
 
-pub fn select_analytic_string_limit(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[GroupStringLimit, GroupStringLimitIssue]
+pub fn select_analytic_string_limit(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[GroupStringLimit, GroupStringLimitIssue]
 
-pub fn select_group_array_limit(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[GroupArrayLimit, GroupArrayLimitIssue]
+pub fn select_group_array_limit(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[GroupArrayLimit, GroupArrayLimitIssue]
 
-pub fn select_group_string_limit(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[GroupStringLimit, GroupStringLimitIssue]
+pub fn select_group_string_limit(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[GroupStringLimit, GroupStringLimitIssue]
 
-pub fn select_nest_item_limit(ProgramOperationResolutionIndex, Int, Int, Int) -> Result[NestItemLimit, GroupArrayLimitIssue]
+pub fn select_nest_item_limit(ProgramOperationResolutionIndex, Int32, Int32, Int32) -> Result[NestItemLimit, GroupArrayLimitIssue]
 
-pub fn select_publication_row_limit(ProgramPublicationClosure, Int, Int, Int) -> Result[PublicationRowLimit, PublicationRowLimitIssue]
+pub fn select_publication_row_limit(ProgramPublicationClosure, Int32, Int32, Int32) -> Result[PublicationRowLimit, PublicationRowLimitIssue]
 
 pub fn selected_capacity(SelectedPolicyContext) -> @check_environment.Capacity
 
-pub fn selected_capacity_metadata_usage(SelectedPolicyContext) -> (Int, Int)
+pub fn selected_capacity_metadata_usage(SelectedPolicyContext) -> (Int32, Int32)
 
 pub fn selected_lookup_execution(SelectedPolicyContext) -> @check_environment.LookupExecution
 
 pub fn selected_policy_usage(SelectedPolicyContext) -> SelectedPolicyUsage
 
-pub fn set_resource_requirement_at(SetRowsCheck, Int) -> SetComparisonResource?
+pub fn set_resource_requirement_at(SetRowsCheck, Int32) -> SetComparisonResource?
 
-pub fn set_resource_requirement_count(SetRowsCheck) -> Int
+pub fn set_resource_requirement_count(SetRowsCheck) -> Int32
 
-pub fn source_bindings_at(SourceBindingRequirements, Int, Int) -> @sourceview_resolution.RequestBindings?
+pub fn source_bindings_at(SourceBindingRequirements, Int32, Int32) -> @sourceview_resolution.RequestBindings?
 
-pub fn source_bindings_count(SourceBindingRequirements) -> Int
+pub fn source_bindings_count(SourceBindingRequirements) -> Int32
 
 pub fn source_bindings_preparation(SourceBindingRequirements) -> ProgramPreparation
 
-pub fn source_bindings_work(SourceBindingRequirements) -> Int
+pub fn source_bindings_work(SourceBindingRequirements) -> Int32
 
 pub fn source_capacity_context(SourceCapacityContext) -> SourcePolicyContext
 
-pub fn source_capacity_stage(SourceCapacityContext, Int) -> @sourceview_resolution.LookupBounds?
+pub fn source_capacity_stage(SourceCapacityContext, Int32) -> @sourceview_resolution.LookupBounds?
 
-pub fn source_capacity_work(SourceCapacityContext) -> Int
+pub fn source_capacity_work(SourceCapacityContext) -> Int32
 
-pub fn source_contract_body_at(SourceContractRequirements, Int, Int, Int) -> Result[@check_environment.CatalogBodyDependencies?, @check_environment.BodyDependencyIssue]
+pub fn source_contract_body_at(SourceContractRequirements, Int32, Int32, Int32) -> Result[@check_environment.CatalogBodyDependencies?, @check_environment.BodyDependencyIssue]
 
 pub fn source_contract_context(SourceContractRequirements) -> ReconciledContexts
 
-pub fn source_contract_input_at(SourceContractRequirements, Int, Int) -> @sourceview_resolution.ResolvedInput?
+pub fn source_contract_input_at(SourceContractRequirements, Int32, Int32) -> @sourceview_resolution.ResolvedInput?
 
-pub fn source_contract_input_count(SourceContractRequirements, Int) -> Int?
+pub fn source_contract_input_count(SourceContractRequirements, Int32) -> Int32?
 
-pub fn source_contract_stage_count(SourceContractRequirements) -> Int
+pub fn source_contract_stage_count(SourceContractRequirements) -> Int32
 
-pub fn source_contract_usage(SourceContractRequirements) -> (Int, Int, Int)
+pub fn source_contract_usage(SourceContractRequirements) -> (Int32, Int32, Int32)
 
 pub fn source_declaration_diagnostic_issue(@sourceview_input.Issue) -> SourceRegistrationIssue
 
-pub fn source_mode_closure_at(ProgramSourceModeClosure, Int) -> SourceModeExecutionCheck?
+pub fn source_mode_closure_at(ProgramSourceModeClosure, Int32) -> SourceModeExecutionCheck?
 
-pub fn source_mode_closure_count(ProgramSourceModeClosure) -> Int
+pub fn source_mode_closure_count(ProgramSourceModeClosure) -> Int32
 
 pub fn source_mode_closure_owner(ProgramSourceModeClosure) -> ProgramIncomingLinks
 
-pub fn source_mode_closure_work(ProgramSourceModeClosure) -> Int
+pub fn source_mode_closure_work(ProgramSourceModeClosure) -> Int32
 
 pub fn source_policy_rows(SourcePolicyContext) -> SourceRowContexts
 
 pub fn source_policy_selected(SourcePolicyContext) -> SelectedPolicyContext
 
-pub fn source_policy_work(SourcePolicyContext) -> Int
+pub fn source_policy_work(SourcePolicyContext) -> Int32
 
-pub fn source_producer_at(SourceProducerContext, Int, Int) -> @capacity_graph_preflight.TargetMembership?
+pub fn source_producer_at(SourceProducerContext, Int32, Int32) -> @capacity_graph_preflight.TargetMembership?
 
 pub fn source_producer_capacity(SourceProducerContext) -> SourceCapacityContext
 
-pub fn source_producer_work(SourceProducerContext) -> Int
+pub fn source_producer_work(SourceProducerContext) -> Int32
 
 pub fn source_program_diagnostic_issue(SourceViewProgramIssue) -> SourceViewContextIssue
 
@@ -1174,9 +1174,9 @@ pub fn source_registration_collection_inspection_work(SourceRegistrationRead) ->
 
 pub fn source_registration_collection_quotation_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn source_registration_collection_work(SourceRegistrationRead) -> Int
+pub fn source_registration_collection_work(SourceRegistrationRead) -> Int32
 
-pub fn source_registration_collection_work_bound(SourceRegistrationRead) -> Int?
+pub fn source_registration_collection_work_bound(SourceRegistrationRead) -> Int32?
 
 pub fn source_registration_context_input_inspection_bound(SourceRegistrationRead) -> Int64?
 
@@ -1186,9 +1186,9 @@ pub fn source_registration_local_entry_extent() -> @decode_shape.CollectionConst
 
 pub fn source_registration_local_entry_retained_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn source_registration_local_entry_work(SourceRegistrationRead) -> Int?
+pub fn source_registration_local_entry_work(SourceRegistrationRead) -> Int32?
 
-pub fn source_registration_local_entry_work_bound(SourceRegistrationRead) -> Int?
+pub fn source_registration_local_entry_work_bound(SourceRegistrationRead) -> Int32?
 
 pub fn source_registration_local_failure_phase(SourceRegistrationRead) -> @stage_local_inputs.LocalEnvironmentPhase?
 
@@ -1198,9 +1198,9 @@ pub fn source_registration_local_groups_driver_extent() -> @decode_shape.Collect
 
 pub fn source_registration_local_groups_quotation_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn source_registration_local_groups_work(SourceRegistrationRead) -> Int?
+pub fn source_registration_local_groups_work(SourceRegistrationRead) -> Int32?
 
-pub fn source_registration_local_groups_work_bound(SourceRegistrationRead) -> Int?
+pub fn source_registration_local_groups_work_bound(SourceRegistrationRead) -> Int32?
 
 pub fn source_registration_local_index_construction(SourceRegistrationRead) -> @stage_source_refs.IndexConstructionInventory?
 
@@ -1220,7 +1220,7 @@ pub fn source_registration_local_index_quotation_extent() -> @decode_shape.Colle
 
 pub fn source_registration_local_index_usage(SourceRegistrationRead) -> @stage_source_refs.Usage?
 
-pub fn source_registration_local_index_work_bound(SourceRegistrationRead) -> Int?
+pub fn source_registration_local_index_work_bound(SourceRegistrationRead) -> Int32?
 
 pub fn source_registration_local_phase(SourceRegistrationRead) -> @stage_local_inputs.LocalEnvironmentPhase?
 
@@ -1232,9 +1232,9 @@ pub fn source_registration_local_snapshot_batch_inspection_extent(SourceRegistra
 
 pub fn source_registration_local_snapshot_batch_retained_extent(SourceRegistrationRead) -> @decode_shape.CollectionConstructionExtent?
 
-pub fn source_registration_local_snapshot_construction_geometry(SourceRegistrationRead) -> (Int, Int, Int)?
+pub fn source_registration_local_snapshot_construction_geometry(SourceRegistrationRead) -> (Int32, Int32, Int32)?
 
-pub fn source_registration_local_snapshot_emission(SourceRegistrationRead) -> (Int, (Int, Int, Int)?)?
+pub fn source_registration_local_snapshot_emission(SourceRegistrationRead) -> (Int32, (Int32, Int32, Int32)?)?
 
 pub fn source_registration_local_snapshot_inspection_extent() -> @decode_shape.CollectionConstructionExtent
 
@@ -1254,11 +1254,11 @@ pub fn source_registration_local_snapshot_selector_construction(SourceRegistrati
 
 pub fn source_registration_local_snapshot_text_construction(SourceRegistrationRead) -> @check_environment.RegistryConstructionExtent?
 
-pub fn source_registration_local_snapshot_work(SourceRegistrationRead) -> Int?
+pub fn source_registration_local_snapshot_work(SourceRegistrationRead) -> Int32?
 
 pub fn source_registration_local_snapshot_work_observation_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn source_registration_local_snapshots_work_bound(SourceRegistrationRead) -> Int?
+pub fn source_registration_local_snapshots_work_bound(SourceRegistrationRead) -> Int32?
 
 pub fn source_registration_local_tail_construction(SourceRegistrationRead) -> @stage_local_inputs.LocalCompletionConstructionInventory?
 
@@ -1268,9 +1268,9 @@ pub fn source_registration_local_tail_inspection_extent(SourceRegistrationRead) 
 
 pub fn source_registration_local_tail_inspection_retained_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn source_registration_local_tail_work(SourceRegistrationRead) -> Int?
+pub fn source_registration_local_tail_work(SourceRegistrationRead) -> Int32?
 
-pub fn source_registration_local_tail_work_bound(SourceRegistrationRead) -> Int?
+pub fn source_registration_local_tail_work_bound(SourceRegistrationRead) -> Int32?
 
 pub fn source_registration_local_tail_work_observation_extent() -> @decode_shape.CollectionConstructionExtent
 
@@ -1284,9 +1284,9 @@ pub fn source_registration_pipeline_driver_retained_extent() -> @decode_shape.Co
 
 pub fn source_registration_pipeline_quotation_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn source_registration_pipeline_work(SourceRegistrationRead) -> Int
+pub fn source_registration_pipeline_work(SourceRegistrationRead) -> Int32
 
-pub fn source_registration_pipeline_work_bound(SourceRegistrationRead) -> Int?
+pub fn source_registration_pipeline_work_bound(SourceRegistrationRead) -> Int32?
 
 pub fn source_registration_resolution_construction(SourceRegistrationRead) -> @sourceview_resolution.ResolutionConstructionInventory?
 
@@ -1304,11 +1304,11 @@ pub fn source_registration_resolution_inspection_work(SourceRegistrationRead) ->
 
 pub fn source_registration_resolution_quotation_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn source_registration_resolution_work_bound(SourceRegistrationRead) -> Int?
+pub fn source_registration_resolution_work_bound(SourceRegistrationRead) -> Int32?
 
 pub fn source_registration_retained_construction_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn source_registration_selection_work(SourceRegistrationRead) -> Int
+pub fn source_registration_selection_work(SourceRegistrationRead) -> Int32
 
 pub fn source_request_bindings_diagnostic_issue(@binding_declarations.Issue) -> PrepareSourcesIssue
 
@@ -1318,9 +1318,9 @@ pub fn source_request_facts(SourceRequestContexts) -> @check_environment.LookupC
 
 pub fn source_request_inputs(SourceRequestContexts) -> ReconciledContexts
 
-pub fn source_request_joins(SourceRequestContexts, Int) -> @sourceview_resolution.CheckedKeyedJoins?
+pub fn source_request_joins(SourceRequestContexts, Int32) -> @sourceview_resolution.CheckedKeyedJoins?
 
-pub fn source_request_keyed_facts(SourceRequestContexts, Int) -> @sourceview_resolution.CheckedKeyedFacts?
+pub fn source_request_keyed_facts(SourceRequestContexts, Int32) -> @sourceview_resolution.CheckedKeyedFacts?
 
 pub fn source_request_parameters(SourceRequestContexts) -> @sourceview_resolution.RequestParameters?
 
@@ -1330,15 +1330,15 @@ pub fn source_request_slots(SourceRequestContexts) -> @source_request_slots.Slot
 
 pub fn source_request_slots_diagnostic_issue(@source_request_slots.Issue) -> PrepareSourcesIssue
 
-pub fn source_request_stage(SourceRequestContexts, Int) -> @sourceview_resolution.PipelineRequests?
+pub fn source_request_stage(SourceRequestContexts, Int32) -> @sourceview_resolution.PipelineRequests?
 
-pub fn source_request_usage(SourceRequestContexts) -> (Int, Int, Int, Int)
+pub fn source_request_usage(SourceRequestContexts) -> (Int32, Int32, Int32, Int32)
 
 pub fn source_rows_requests(SourceRowContexts) -> SourceRequestContexts
 
-pub fn source_rows_stage(SourceRowContexts, Int) -> @sourceview_resolution.KeyedRowBounds?
+pub fn source_rows_stage(SourceRowContexts, Int32) -> @sourceview_resolution.KeyedRowBounds?
 
-pub fn source_rows_work(SourceRowContexts) -> Int
+pub fn source_rows_work(SourceRowContexts) -> Int32
 
 pub fn source_selection_diagnostic_issue(@sourceview_resolution.Issue) -> SourceRegistrationIssue
 
@@ -1352,11 +1352,11 @@ pub fn sourceview_context_input_geometry_retained_extent() -> @decode_shape.Coll
 
 pub fn sourceview_context_input_source(SourceViewContextInput) -> @stage_parameters.Source
 
-pub fn sourceview_context_input_work(SourceViewContextInput) -> Int
+pub fn sourceview_context_input_work(SourceViewContextInput) -> Int32
 
 pub fn sourceview_context_topology_entry_construction_extent() -> @decode_shape.CollectionConstructionExtent
 
-pub fn sourceview_context_topology_entry_work_bound(SourceViewContextInput) -> Int?
+pub fn sourceview_context_topology_entry_work_bound(SourceViewContextInput) -> Int32?
 
 pub fn sourceview_context_topology_read(SourceViewContextInput) -> @stage_results.LocalProgramRead?
 
@@ -1368,9 +1368,9 @@ pub fn sourceview_declaration_usage(SourceViewDeclarationPreparation) -> @progra
 
 pub fn sourceview_declaration_wiring(SourceViewDeclarationPreparation) -> @stage_results.ResultWiring
 
-pub fn sourceview_declaration_work(SourceViewDeclarationPreparation) -> Int
+pub fn sourceview_declaration_work(SourceViewDeclarationPreparation) -> Int32
 
-pub fn stage_context_at(StageContexts, Int) -> BoundParameters?
+pub fn stage_context_at(StageContexts, Int32) -> BoundParameters?
 
 pub fn stage_identity_definition(StageSourceIdentity) -> @program_references.StageDefinition
 
@@ -1406,19 +1406,19 @@ pub fn stage_requirement_publications(StageRequirementClosure) -> ProgramPublica
 
 pub fn stage_requirement_source_modes(StageRequirementClosure) -> ProgramSourceModeClosure
 
-pub fn stage_requirement_usage(StageRequirementClosure) -> (Int, Int)
+pub fn stage_requirement_usage(StageRequirementClosure) -> (Int32, Int32)
 
 pub fn stage_results(StageContexts) -> @stage_results.Checked
 
-pub fn stage_usage(StageContexts) -> (Int, Int)
+pub fn stage_usage(StageContexts) -> (Int32, Int32)
 
 pub fn take_source_registration_result(SourceRegistrationRead) -> Result[(@sourceview_resolution.PipelineInputs, @stage_local_inputs.ProgramEnvironmentInputs), SourceRegistrationIssue]?
 
-pub fn text_bound_at(TextBoundsChecks, Int) -> TextBoundResolution?
+pub fn text_bound_at(TextBoundsChecks, Int32) -> TextBoundResolution?
 
-pub fn text_bound_count(TextBoundsChecks) -> Int
+pub fn text_bound_count(TextBoundsChecks) -> Int32
 
-pub fn text_bound_demand_tests(TextBoundResolution, max_tests~ : Int) -> Result[Array[TextDemandTest], @expression_typing.DemandIssue]
+pub fn text_bound_demand_tests(TextBoundResolution, max_tests~ : Int32) -> Result[Array[TextDemandTest], @expression_typing.DemandIssue]
 
 pub fn text_bound_demands(TextBoundResolution) -> @expression_typing.DemandPaths
 
@@ -1436,17 +1436,17 @@ pub fn text_bounds_patterns(TextBoundsChecks) -> PatternChecks
 
 pub fn text_bounds_usage(TextBoundsChecks) -> TextBoundsUsage
 
-pub fn text_rank_resource_at(TextRankCheck, Int) -> TextRankResource?
+pub fn text_rank_resource_at(TextRankCheck, Int32) -> TextRankResource?
 
-pub fn text_rank_resource_count(TextRankCheck) -> Int
+pub fn text_rank_resource_count(TextRankCheck) -> Int32
 
 pub fn timestamp_pattern_ast(TimestampPatternResolution) -> @timestamp_pattern.Pattern
 
-pub fn timestamp_pattern_at(TimestampPatternChecks, Int) -> TimestampPatternResolution?
+pub fn timestamp_pattern_at(TimestampPatternChecks, Int32) -> TimestampPatternResolution?
 
 pub fn timestamp_pattern_context(TimestampPatternChecks) -> ExpressionValidationContext
 
-pub fn timestamp_pattern_count(TimestampPatternChecks) -> Int
+pub fn timestamp_pattern_count(TimestampPatternChecks) -> Int32
 
 pub fn timestamp_pattern_parameter(TimestampPatternResolution) -> @parameter_binding.BoundParameter?
 
@@ -1456,23 +1456,23 @@ pub fn timestamp_pattern_site(TimestampPatternResolution) -> ExpressionValidatio
 
 pub fn timestamp_pattern_usage(TimestampPatternChecks) -> TimestampPatternUsage
 
-pub fn topology_sourceview_attachment_at(SourceViewCheckedTopology, Int) -> @sourceview_resolution.PipelineAttachment?
+pub fn topology_sourceview_attachment_at(SourceViewCheckedTopology, Int32) -> @sourceview_resolution.PipelineAttachment?
 
 pub fn topology_sourceviews(SourceViewCheckedTopology) -> @sourceview_resolution.PipelineInputs
 
-pub fn unresolved_analytic_policy_issue(ProgramOperationResolutionIndex, Int) -> ProgramOperationResolutionIssue?
+pub fn unresolved_analytic_policy_issue(ProgramOperationResolutionIndex, Int32) -> ProgramOperationResolutionIssue?
 
-pub fn usage(PipelineContext) -> (Int, Int)
+pub fn usage(PipelineContext) -> (Int32, Int32)
 
 pub fn validation_site_context(ExpressionValidationSite) -> ExpressionValidationContext
 
-pub fn validation_site_location(ExpressionValidationSite) -> (Int, Int)
+pub fn validation_site_location(ExpressionValidationSite) -> (Int32, Int32)
 
 pub fn validation_site_parameters(ExpressionValidationSite) -> ParameterVisit
 
 pub fn validation_site_requirement(ExpressionValidationSite) -> ExpressionRequirement
 
-pub fn values_recursive_field_at(ValuesRecursiveAdmission, Int) -> Int?
+pub fn values_recursive_field_at(ValuesRecursiveAdmission, Int32) -> Int32?
 
 pub fn values_wire_bound_cells(ValuesWireBound) -> ProgramOperationCells?
 
@@ -1482,15 +1482,15 @@ pub fn values_wire_bound_pipeline(ValuesWireBound) -> @pipeline_typing.CheckedPi
 
 pub fn values_wire_bound_site(ValuesWireBound) -> OperationRequirementSite?
 
-pub fn values_wire_bound_step(ValuesWireBound) -> Int
+pub fn values_wire_bound_step(ValuesWireBound) -> Int32
 
-pub fn vector_resource_at(VectorCheck, Int) -> VectorResource?
+pub fn vector_resource_at(VectorCheck, Int32) -> VectorResource?
 
-pub fn vector_resource_count(VectorCheck) -> Int
+pub fn vector_resource_count(VectorCheck) -> Int32
 
-pub fn window_membership_bound_candidate_at(WindowMembershipBounds, Int) -> WindowMembershipCandidate?
+pub fn window_membership_bound_candidate_at(WindowMembershipBounds, Int32) -> WindowMembershipCandidate?
 
-pub fn window_membership_bound_candidate_count(WindowMembershipBounds) -> Int
+pub fn window_membership_bound_candidate_count(WindowMembershipBounds) -> Int32
 
 pub fn window_membership_bound_execution(WindowMembershipBounds) -> WindowExecutionCheck
 
@@ -1502,13 +1502,13 @@ pub fn window_membership_bound_options(WindowMembershipBounds) -> WindowMembersh
 
 pub fn window_membership_bound_owner(WindowMembershipBounds) -> ProgramOperationResolutionIndex
 
-pub fn window_membership_bound_requirement(WindowMembershipBounds) -> Int
+pub fn window_membership_bound_requirement(WindowMembershipBounds) -> Int32
 
-pub fn window_membership_bound_work(WindowMembershipBounds) -> Int
+pub fn window_membership_bound_work(WindowMembershipBounds) -> Int32
 
 pub fn wired_stage_contexts(WiredStages) -> StageContexts
 
-pub fn wired_usage(WiredStages) -> (Int, Int)
+pub fn wired_usage(WiredStages) -> (Int32, Int32)
 
 // Errors
 
@@ -1550,7 +1550,7 @@ pub enum AnalyticExecutionRule {
 }
 
 pub struct AnalyticNumericSlot {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   step : @pipeline_typing.CheckedStep
   input : @pipeline_typing.Target
@@ -1594,16 +1594,17 @@ pub struct AsOfExecutionCheck {
   rule : AsOfExecutionRule
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AsOfExecutionRule {
   AdmitAsOfClocksAndDistances
   ValidateAsOfLeftIdentity
   SelectAsOfMatch
   OrderAsOfOutput
   ValidateAsOfKey(@relation_schema.Side, @relation_key_obligation.KeyObligation)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct AsOfKeyCompletion {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   step : @pipeline_typing.CheckedStep
   operation : @relation_evidence.CheckedAsOf
@@ -1630,7 +1631,7 @@ pub enum AsOfSearchLimitIssue {
 }
 
 pub struct AssertionConsumptionLink {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   results : @relation_results.CheckedResults
 }
@@ -1640,10 +1641,10 @@ pub enum AuthoringCoreContractIssue {
   BudgetExceeded
   ForeignSemantics
   StageInventory
-  ForeignPublication(Int)
-  UnsupportedIncoming(Int)
-  UnsupportedLocalInputs(Int)
-  UnsupportedTableInputs(Int)
+  ForeignPublication(Int32)
+  UnsupportedIncoming(Int32)
+  UnsupportedLocalInputs(Int32)
+  UnsupportedTableInputs(Int32)
   Collection(CoreContractIssue)
 }
 
@@ -1656,17 +1657,17 @@ pub enum AuthoringPublicationIssue {
   BudgetExceeded
   ForeignOrders
   MissingHostCeiling(String)
-  RowTarget(Int, @capacity_program_step.TargetRowsIssue)
-  RowMembership(Int, @capacity_graph_preflight.TargetMembershipIssue)
-  SourceInput(Int, @capacity_program_step.SourceInputRowsIssue)
+  RowTarget(Int32, @capacity_program_step.TargetRowsIssue)
+  RowMembership(Int32, @capacity_graph_preflight.TargetMembershipIssue)
+  SourceInput(Int32, @capacity_program_step.SourceInputRowsIssue)
 }
 
 type AuthoringPublicationSelection
 
 pub struct AuthoringRuntimeRequirement {
-  step : Int
+  step : Int32
   owner : @pipeline_typing.OperationObligations
-  index : Int
+  index : Int32
   // private fields
 }
 
@@ -1685,23 +1686,25 @@ pub struct CalendarExecutionCheck {
   rule : CalendarExecutionRule
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CalendarExecutionRule {
   AdmitCalendarValues
   ValidateCalendarBoundaries
   EnforceCalendarOutputEnvelope
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CapacityInputsIssue {
   InvalidLimits
   ConflictingInputs
   BudgetExceeded
-  UnknownStage(Int)
-  DuplicateStage(Int)
-  ForeignLimit(Int, Int)
-  InvalidStep(Int, Int)
+  UnknownStage(Int32)
+  DuplicateStage(Int32)
+  ForeignLimit(Int32, Int32)
+  InvalidStep(Int32, Int32)
   ForeignProgram
   ForeignPipeline
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct CapacityMaterial {
   sources : @capacity_host_witness.HostSources
@@ -1711,54 +1714,57 @@ pub(all) struct CapacityMaterial {
 pub enum CapacityStageIssue {
   InvalidLimits
   Inputs(CapacityInputsIssue)
-  Values(Int, ValuesCapacityIssue)
+  Values(Int32, ValuesCapacityIssue)
   RowCapacity(RowCapacityIssue)
-  ResolvedJoinLimits(Int, @capacity_host_witness.ResolvedLimitIssue)
-  MissingJoinCeiling(Int)
-  ResolvedTraversalLimits(Int, Int, @capacity_host_witness.ResolvedLimitIssue)
-  MissingTraversalCeiling(Int, String)
-  ResolvedSequenceLimits(Int, Int, @capacity_host_witness.ResolvedLimitIssue)
-  MissingSequenceCeiling(Int, String)
+  ResolvedJoinLimits(Int32, @capacity_host_witness.ResolvedLimitIssue)
+  MissingJoinCeiling(Int32)
+  ResolvedTraversalLimits(Int32, Int32, @capacity_host_witness.ResolvedLimitIssue)
+  MissingTraversalCeiling(Int32, String)
+  ResolvedSequenceLimits(Int32, Int32, @capacity_host_witness.ResolvedLimitIssue)
+  MissingSequenceCeiling(Int32, String)
   StageCount
-  VisitCount(Int)
+  VisitCount(Int32)
   BudgetExceeded
-  Bindings(Int, Int, @capacity_program_step.Issue)
-  Guards(Int, Int, @pipeline_typing.Issue)
-  Capacity(Int, Int, @capacity_graph_preflight.PreparationIssue)
+  Bindings(Int32, Int32, @capacity_program_step.Issue)
+  Guards(Int32, Int32, @pipeline_typing.Issue)
+  Capacity(Int32, Int32, @capacity_graph_preflight.PreparationIssue)
   Stages(PreparedStagesIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CapacityStageLimits {
-  max_work : Int
-  max_text_bytes : Int
-  max_name_bytes : Int
-  max_input_work : Int
-  max_operand_work : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+  max_name_bytes : Int32
+  max_input_work : Int32
+  max_operand_work : Int32
+}
 
 pub(all) enum CapacityUse {
-  Sequence(step~ : Int, matches~ : @capacity_witness.LimitClaim, output~ : @capacity_witness.LimitClaim)
-  Join(step~ : Int, output~ : @capacity_witness.LimitClaim)
-  Traversal(step~ : Int, paths~ : @capacity_witness.LimitClaim, output~ : @capacity_witness.LimitClaim)
+  Sequence(step~ : Int32, matches~ : @capacity_witness.LimitClaim, output~ : @capacity_witness.LimitClaim)
+  Join(step~ : Int32, output~ : @capacity_witness.LimitClaim)
+  Traversal(step~ : Int32, paths~ : @capacity_witness.LimitClaim, output~ : @capacity_witness.LimitClaim)
 }
 
 pub(all) struct ClosedValuesContextScaffoldLayout {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-  record_instances : Int
-  array_owners_upper : Int
+  record_instances : Int32
+  array_owners_upper : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ClosedValuesContractShape {
-  roots : Int
-  bodies : Int
-  dependency_owners : Int
-  unique_edges : Int
-  visited_edges : Int
-  stages : Int
-} derive(Eq, @debug.Debug)
+  roots : Int32
+  bodies : Int32
+  dependency_owners : Int32
+  unique_edges : Int32
+  visited_edges : Int32
+  stages : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CoreContractBody {
   ExpressionBody(@check_environment.ExpressionContractBody)
   AdoptedBody(@pipeline_typing.AdoptedOperationLaw)
@@ -1790,70 +1796,73 @@ pub(all) enum CoreContractBody {
   SourceResponsePolicyRules
   EffectiveDataPolicyRules
   ModelAcquisitionContract(String)
-} derive(Eq, @debug.Debug)
+}
 
 type CoreContractInventory
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CoreContractIssue {
   InvalidLimits
   BudgetExceeded
-  UnsupportedExpressionContract(Int)
+  UnsupportedExpressionContract(Int32)
   SourceInventory(SourceContractIssue)
-  CatalogBody(Int, Int, Int, @check_environment.BodyDependencyIssue)
-  UnknownCatalogGrammar(Int, Int, Int)
-  UnresolvedProfileData(Int, Int, Int, @pipeline_typing.OperationProfile)
+  CatalogBody(Int32, Int32, Int32, @check_environment.BodyDependencyIssue)
+  UnknownCatalogGrammar(Int32, Int32, Int32)
+  UnresolvedProfileData(Int32, Int32, Int32, @pipeline_typing.OperationProfile)
   ForeignProfiles
   ForeignNumericSlots
   IncomingInventory(IncomingIssue)
-  UnsupportedIncoming(Int)
-  UnclosedModelAcquisition(Int, Int)
-  LocalTypeEncoding(Int, Int)
-} derive(Eq, @debug.Debug)
+  UnsupportedIncoming(Int32)
+  UnclosedModelAcquisition(Int32, Int32)
+  LocalTypeEncoding(Int32, Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct CoreContractLimits {
-  max_work : Int
-  max_roots : Int
-  max_bodies : Int
-  max_edges : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_roots : Int32
+  max_bodies : Int32
+  max_edges : Int32
+}
 
 pub struct CoreContractRoot {
   site : CoreContractSite
   body : CoreContractBody
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CoreContractSite {
-  StageExpression(Int)
-  OperationLaw(Int, Int, Int, Int, Int)
-  CatalogReference(Int, Int, Int)
-  StageSourceGrammar(Int)
-  StageSemanticRules(Int, @check_environment.StageSemanticContract)
-  StageEnvironmentRules(Int)
-  OperationDataProfile(Int, Int, Int, @pipeline_typing.OperationProfile)
-  IncomingRules(Int)
-  OperationCountLaw(Int, Int, Int)
-  OperationValuesWireLaw(Int, Int, Int)
-  OperationValuesExecutionRules(Int, Int, Int)
-  OperationTransferRules(Int, Int, Int)
-  OperationRelationCountRules(Int, Int, Int)
-  OperationJoinCountRules(Int, Int, Int)
-  OperationIntervalSearchRules(Int, Int, Int)
-  OperationAsOfSearchRules(Int, Int, Int)
-  OperationWindowCountRules(Int, Int, Int)
-  OperationGraphCountRules(Int, Int, Int)
-  OperationRankingCountRules(Int, Int, Int)
-  OperationSeriesCountRules(Int, Int, Int)
-  OperationModelContract(Int, Int, Int, Int)
-  NumericAggregateProfile(Int, Int, Int, Int)
-  NumericAggregateSlotRules(Int, Int, Int, Int)
-  StageLocalInputRules(Int, Int)
-  StageLocalInputType(Int, Int)
-  StageLocalInputScores(Int, Int)
-  StageCanonicalIdentityRules(Int)
-  StagePublicationRules(Int, Int)
-  StageSourceResponsePolicyRules(Int, Int)
-  StageEffectiveDataPolicyRules(Int, Int)
-} derive(Eq, @debug.Debug)
+  StageExpression(Int32)
+  OperationLaw(Int32, Int32, Int32, Int32, Int32)
+  CatalogReference(Int32, Int32, Int32)
+  StageSourceGrammar(Int32)
+  StageSemanticRules(Int32, @check_environment.StageSemanticContract)
+  StageEnvironmentRules(Int32)
+  OperationDataProfile(Int32, Int32, Int32, @pipeline_typing.OperationProfile)
+  IncomingRules(Int32)
+  OperationCountLaw(Int32, Int32, Int32)
+  OperationValuesWireLaw(Int32, Int32, Int32)
+  OperationValuesExecutionRules(Int32, Int32, Int32)
+  OperationTransferRules(Int32, Int32, Int32)
+  OperationRelationCountRules(Int32, Int32, Int32)
+  OperationJoinCountRules(Int32, Int32, Int32)
+  OperationIntervalSearchRules(Int32, Int32, Int32)
+  OperationAsOfSearchRules(Int32, Int32, Int32)
+  OperationWindowCountRules(Int32, Int32, Int32)
+  OperationGraphCountRules(Int32, Int32, Int32)
+  OperationRankingCountRules(Int32, Int32, Int32)
+  OperationSeriesCountRules(Int32, Int32, Int32)
+  OperationModelContract(Int32, Int32, Int32, Int32)
+  NumericAggregateProfile(Int32, Int32, Int32, Int32)
+  NumericAggregateSlotRules(Int32, Int32, Int32, Int32)
+  StageLocalInputRules(Int32, Int32)
+  StageLocalInputType(Int32, Int32)
+  StageLocalInputScores(Int32, Int32)
+  StageCanonicalIdentityRules(Int32)
+  StagePublicationRules(Int32, Int32)
+  StageSourceResponsePolicyRules(Int32, Int32)
+  StageEffectiveDataPolicyRules(Int32, Int32)
+}
 
 pub struct CrossJoinIdentityCheck {
   site : OperationRequirementSite
@@ -1878,11 +1887,12 @@ pub struct CrossJoinRowsCheck {
   right_order : @pipeline_typing.LogicalOrder?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CrossJoinRowsRule {
   CheckProductArithmetic
   PreserveLeftMajorOrder
   RequireExactlyOneRightRow
-} derive(Eq, @debug.Debug)
+}
 
 pub struct DedupeTopTieCheck {
   site : OperationRequirementSite
@@ -1893,13 +1903,14 @@ pub struct DedupeTopTieCheck {
 
 type EnvironmentContext
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EnvironmentIssue {
   InvalidLimits
   ForeignProgram
-  ForeignInputs(Int)
+  ForeignInputs(Int32)
   InconsistentUsage
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EventExecutionCheck {
   site : OperationRequirementSite
@@ -1909,13 +1920,14 @@ pub struct EventExecutionCheck {
   rule : EventExecutionRule
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EventExecutionRule {
   AdmitEventValues
   ValidateEventIdentities
   ConvertEventClock
   ClassifyEventWatermark
   SelectEventRepresentative
-} derive(Eq, @debug.Debug)
+}
 
 pub struct EventOutputEnvelope {
   site : OperationRequirementSite
@@ -1926,14 +1938,16 @@ pub struct EventOutputEnvelope {
   ceiling : @capacity_policy.Ceiling
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ExecutionCheckFailure {
   RejectOperationOutput
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ExecutionCheckPhase {
   BeforeOperationInputUse
   BeforeOperationOutput
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ExpansionExecutionCheck {
   site : OperationRequirementSite
@@ -1950,11 +1964,12 @@ pub enum ExpansionExecutionRule {
   EnforceOutputEnvelope(@capacity_policy.Ceiling)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ExpressionClosureIssue {
   InvalidLimits
   BudgetExceeded
-  IncompleteResolution(Int)
-} derive(Eq, @debug.Debug)
+  IncompleteResolution(Int32)
+}
 
 pub(all) enum ExpressionDischarge {
   Profile(String)
@@ -1964,21 +1979,23 @@ pub(all) enum ExpressionDischarge {
 
 type ExpressionProfileChecks
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ExpressionProfiles {
   text_time : Bool
   veca : Bool
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ExpressionProfilesIssue {
   InvalidLimits
   BudgetExceeded
-  UnsupportedProfile(Int, String)
-} derive(Eq, @debug.Debug)
+  UnsupportedProfile(Int32, String)
+}
 
 pub struct ExpressionRequirement {
-  visit : Int
-  step : Int
-  slot : Int
+  visit : Int32
+  step : Int32
+  slot : Int32
   consumer : @pipeline_typing.ExpressionConsumer
   filter : @pipeline_typing.ExpressionFilter?
   expression : @expression_typing.TypedExpression
@@ -1986,33 +2003,36 @@ pub struct ExpressionRequirement {
 }
 
 pub(all) enum ExpressionRequirementIssue {
-  WorkLimit(Int)
-  Slots(Int, @pipeline_typing.ExpressionSlotIssue)
+  WorkLimit(Int32)
+  Slots(Int32, @pipeline_typing.ExpressionSlotIssue)
 }
 
 type ExpressionValidationContext
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ExpressionValidationIssue {
   InvalidLimits
   BudgetExceeded
   TextTime(@check_environment.TextTimeIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ExpressionValidationLimits {
-  max_work : Int
-  max_text_bytes : Int
-  max_policy_nodes : Int
-  max_policy_depth : Int
-  max_requirements : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+  max_policy_nodes : Int32
+  max_policy_depth : Int32
+  max_requirements : Int32
+}
 
 type ExpressionValidationSite
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphComparisonResource {
   ComparisonWork
   RetainedComparisonState
   InputAndTemporaryBytes
-} derive(Eq, @debug.Debug)
+}
 
 pub struct GraphConstructionCheck {
   site : OperationRequirementSite
@@ -2029,12 +2049,13 @@ pub struct GraphConstructionEnvelope {
   output_edges : @capacity_policy.Ceiling
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphConstructionRule {
   AdmitPropertyInputRows
   RejectDuplicateKeys
   ExcludeNullKeysAndMissingEndpoints
   EnforcePropertyConstructionEnvelope
-} derive(Eq, @debug.Debug)
+}
 
 pub struct GraphDeltaCheck {
   site : OperationRequirementSite
@@ -2046,6 +2067,7 @@ pub struct GraphDeltaCheck {
   policy : @capacity_policy.Policy
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphDeltaRule {
   AdmitGraphOperands
   RequireDeltaResources
@@ -2053,7 +2075,7 @@ pub(all) enum GraphDeltaRule {
   RequireExactlyOneDeltaRow
   AdmitCompleteDeltaActions
   CheckExactBaseBeforeTarget
-} derive(Eq, @debug.Debug)
+}
 
 pub struct GraphDiagnosticCheck {
   site : OperationRequirementSite
@@ -2064,10 +2086,11 @@ pub struct GraphDiagnosticCheck {
   output_rows : @capacity_policy.Ceiling
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphDiagnosticRule {
   RequireDiagnosticResources
   EnforceDiagnosticRows
-} derive(Eq, @debug.Debug)
+}
 
 pub struct GraphEqualityCheck {
   site : OperationRequirementSite
@@ -2079,10 +2102,11 @@ pub struct GraphEqualityCheck {
   policy : @capacity_policy.Policy
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphEqualityRule {
   CompareGraphValues
   RequireEqualityResources
-} derive(Eq, @debug.Debug)
+}
 
 pub struct GraphMatchCheck {
   site : OperationRequirementSite
@@ -2094,6 +2118,7 @@ pub struct GraphMatchCheck {
   output_rows : @capacity_policy.Ceiling
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphMatchRule {
   AdmitGraph
   SelectExistingIdentities
@@ -2101,7 +2126,7 @@ pub(all) enum GraphMatchRule {
   EvaluatePredicate
   OrderMatches
   EnforceMatchResources
-} derive(Eq, @debug.Debug)
+}
 
 pub struct GraphMeanCheck {
   site : OperationRequirementSite
@@ -2120,10 +2145,11 @@ pub struct GraphNormalizeCheck {
   policy : @capacity_policy.Policy
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphSelectionResource {
   SelectorWork
   SelectorBytes
-} derive(Eq, @debug.Debug)
+}
 
 pub struct GraphSelectorCheck {
   site : OperationRequirementSite
@@ -2135,13 +2161,14 @@ pub struct GraphSelectorCheck {
   policy : @capacity_policy.Policy
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphSelectorRule {
   AdmitIdentities
   RevalidateReferences
   DeduplicateIdentities
   RequireMembership
   RequireSelectorResources
-} derive(Eq, @debug.Debug)
+}
 
 pub struct GraphSubtractionCheck {
   site : OperationRequirementSite
@@ -2205,9 +2232,9 @@ pub enum GroupStringLimitIssue {
 pub enum IncomingClosureIssue {
   InvalidLimits
   BudgetExceeded
-  UnresolvedReceipt(Int)
-  UnresolvedSuccessContracts(Int)
-  InvalidOccurrence(Int)
+  UnresolvedReceipt(Int32)
+  UnresolvedSuccessContracts(Int32)
+  InvalidOccurrence(Int32)
 }
 
 pub struct IncomingExecutionCheck {
@@ -2215,20 +2242,23 @@ pub struct IncomingExecutionCheck {
   kind : IncomingExecutionKind
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IncomingExecutionKind {
   StageSuccess(IncomingMilestone)
   ResultAvailable
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IncomingExecutionOutcome {
   AwaitPredecessor
   AwaitReconciliation
   PreventDownstreamActivation
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IncomingExecutionPhase {
   BeforeStageActivation
-} derive(Eq, @debug.Debug)
+}
 
 pub enum IncomingExecutionState {
   Connected(IncomingExecutionCheck)
@@ -2245,39 +2275,44 @@ pub enum IncomingGateIssue {
   Hash(@encode_core.EncodeFailure)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct IncomingGateLimits {
-  max_work : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IncomingIssue {
   InvalidLimits
   BudgetExceeded
   InconsistentSource
-  MissingProducer(Int, String)
-  MissingResult(Int, String)
-} derive(Eq, @debug.Debug)
+  MissingProducer(Int32, String)
+  MissingResult(Int32, String)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct IncomingLimits {
-  max_work : Int
-  max_name_units : Int
-  max_requirements : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_name_units : Int32
+  max_requirements : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IncomingLinksIssue {
   InvalidLimits
   ForeignIdentity
   BudgetExceeded
   OperationCoverage(OperationResolutionIndexIssue)
-  LocalInputOwner(Int, Int)
-} derive(Eq, @debug.Debug)
+  LocalInputOwner(Int32, Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IncomingMilestone {
   Accepted
   Completed
-} derive(Eq, @debug.Debug)
+}
 
 pub enum IncomingRequirement {
   Success(IncomingMilestone, StageSourceIdentity)
@@ -2286,26 +2321,28 @@ pub enum IncomingRequirement {
 }
 
 pub struct IncomingSite {
-  stage : Int
+  stage : Int32
   consumer : StageSourceIdentity
   requirement : IncomingRequirement
 }
 
 type InputContexts
 
+#derive(Eq, @debug.Debug)
 pub(all) enum InputIssue {
   InvalidLimits
   StageCount
-  ForeignStage(Int)
+  ForeignStage(Int32)
   InconsistentUsage
-  BudgetExceeded(Int)
-} derive(Eq, @debug.Debug)
+  BudgetExceeded(Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct InputUsage {
-  work : Int
-  text_bytes : Int
-  local_input_nodes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  text_bytes : Int32
+  local_input_nodes : Int32
+}
 
 pub struct IntervalExecutionCheck {
   site : OperationRequirementSite
@@ -2320,11 +2357,12 @@ pub struct IntervalExecutionCheck {
   rule : IntervalExecutionRule
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IntervalExecutionRule {
   AdmitAllIntervalEndpoints
   AdmitSafeIntegerClocks
   PreserveIntervalOccurrenceOrder
-} derive(Eq, @debug.Debug)
+}
 
 type IntervalSearchBounds
 
@@ -2344,10 +2382,11 @@ pub enum IntervalSearchLimitIssue {
   Overflow
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IntervalSearchRule {
   CheckOperandProduct
   EnforceSingleVisitSearch
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum Issue {
   InvalidIntegrationLimits
@@ -2359,7 +2398,7 @@ pub(all) enum Issue {
 }
 
 pub struct JoinCardinalitySelection {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   evidence : @pipeline_typing.JoinEvidence
 }
@@ -2381,10 +2420,11 @@ pub struct JoinInputValidationCheck {
   rule : JoinInputValidationRule
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum JoinInputValidationRule {
   AssertCardinality(@relation_join_shape.Cardinality)
   RejectNullKeyComponents
-} derive(Eq, @debug.Debug)
+}
 
 pub struct JoinOutputCheck {
   site : OperationRequirementSite
@@ -2392,15 +2432,16 @@ pub struct JoinOutputCheck {
   limit : @capacity_program_step.JoinLimit
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum JoinRequirementIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOccurrence(Int)
-  MissingEvidence(Int)
-  MissingStableIdentity(Int)
-  MissingCapacity(Int)
-  KeyEvidence(Int, @relation_evidence.IssueKind)
-} derive(Eq, @debug.Debug)
+  ForeignOccurrence(Int32)
+  MissingEvidence(Int32)
+  MissingStableIdentity(Int32)
+  MissingCapacity(Int32)
+  KeyEvidence(Int32, @relation_evidence.IssueKind)
+}
 
 pub struct JoinRowOrderCheck {
   site : OperationRequirementSite
@@ -2433,32 +2474,35 @@ pub struct LagExecutionCheck {
 
 type LikePatternChecks
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LikePatternIssue {
   InvalidLimits
   BudgetExceeded
-  InvalidSite(Int)
-  MissingBindings(Int)
-  InvalidPatternValue(Int)
-  TrailingEscape(Int, Int)
-} derive(Eq, @debug.Debug)
+  InvalidSite(Int32)
+  MissingBindings(Int32)
+  InvalidPatternValue(Int32)
+  TrailingEscape(Int32, Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LikePatternLimits {
-  max_work : Int
-  max_text_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+}
 
 type LikePatternResolution
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LikePatternUsage {
-  work : Int
-  text_bytes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  text_bytes : Int32
+}
 
 pub(all) struct Limits {
-  max_steps : Int
-  max_results : Int
-  max_work : Int
-  max_text_bytes : Int
+  max_steps : Int32
+  max_results : Int32
+  max_work : Int32
+  max_text_bytes : Int32
 }
 
 pub enum LocalContextIssue {
@@ -2472,48 +2516,53 @@ pub enum LocalContextIssue {
   Selection(SelectedPolicyIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct LocalContextLimits {
   stages : CapacityStageLimits
-  max_policy_bytes : Int
-  max_policy_nodes : Int
-  max_policy_depth : Int
-  max_local_input_nodes : Int
-} derive(Eq, @debug.Debug)
+  max_policy_bytes : Int32
+  max_policy_nodes : Int32
+  max_policy_depth : Int32
+  max_local_input_nodes : Int32
+}
 
 pub enum LocalInputClosureIssue {
   InvalidLimits
   BudgetExceeded
-  UnresolvedInput(Int)
-  InvalidExecutionBinding(Int, Int)
+  UnresolvedInput(Int32)
+  InvalidExecutionBinding(Int32, Int32)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LocalInputDisposition {
   RejectDuplicatesAdmission
   DuplicateOrderUnresolved
-} derive(Eq, @debug.Debug)
+}
 
 pub struct LocalInputExecutionCheck {
   subject : LocalInputRequirement
   kind : LocalInputExecutionKind
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LocalInputExecutionFailure {
   RejectLocalInput
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LocalInputExecutionKind {
   RawBinding
   PrimaryKeyComponents
   PrimaryKeyUniqueness
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LocalInputExecutionPhase {
   BeforeLocalInputUse
-} derive(Eq, @debug.Debug)
+}
 
 pub struct LocalInputRequirement {
-  stage : Int
-  declaration_index : Int
+  stage : Int32
+  declaration_index : Int32
   name : String
   pipeline : @pipeline_typing.CheckedPipeline
   target : @pipeline_typing.Target
@@ -2541,13 +2590,14 @@ pub struct NearestCheck {
   host_output_rows : @capacity_policy.Ceiling?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NearestResource {
   InputAdmissionWork
   PairScoringWork
   RankingWork
   ValueAndTemporaryBytes
   RetainedSearchState
-} derive(Eq, @debug.Debug)
+}
 
 pub struct NestExecutionCheck {
   site : OperationRequirementSite
@@ -2558,14 +2608,15 @@ pub struct NestExecutionCheck {
   rule : NestExecutionRule
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NestExecutionRule {
   AdmitAttachedValues
   PreserveNestedDependencies
-} derive(Eq, @debug.Debug)
+}
 
 pub struct NestItemLimit {
   owner : ProgramOperationResolutionIndex
-  requirement : Int
+  requirement : Int32
   site : OperationRequirementSite
   operation : @relation_nest.CheckedNest
   parent : @pipeline_typing.Target
@@ -2574,7 +2625,7 @@ pub struct NestItemLimit {
   guard_value : Int64?
   guard_resolution : OperationScalarResolution?
   maximum : Int64
-  work : Int
+  work : Int32
   // private fields
 }
 
@@ -2583,26 +2634,28 @@ pub struct NestValueEnvelope {
   byte_ceiling : @capacity_policy.Ceiling
   depth_ceiling : @capacity_policy.Ceiling
   payload_type : @value_contract.Contract
-  type_depth : Int
+  type_depth : Int32
   successful_parent_ceiling : Int64
   expanded_elements_ceiling : Int64
-  work : Int
+  work : Int32
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NestValueIssue {
   InvalidLimits
   BudgetExceeded
   ForeignOwner
   MissingCeiling
   DepthExceeded
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NestValueRule {
   MeasureGroupedChildArrays
   MeasureAttachedRecursiveFields
   CheckLogicalExpansionArithmetic
-} derive(Eq, @debug.Debug)
+}
 
 pub struct NestValuesCheck {
   site : OperationRequirementSite
@@ -2610,7 +2663,7 @@ pub struct NestValuesCheck {
 }
 
 pub struct NumericSlot {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   step : @pipeline_typing.CheckedStep
   input : @pipeline_typing.Target
@@ -2619,12 +2672,13 @@ pub struct NumericSlot {
   profile : @numeric_reduction.Profile
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum NumericSlotsIssue {
   InvalidLimits
   BudgetExceeded
-  UnsupportedOccurrence(Int)
-  ForeignOccurrence(Int)
-} derive(Eq, @debug.Debug)
+  UnsupportedOccurrence(Int32)
+  ForeignOccurrence(Int32)
+}
 
 pub(all) enum OperationCalendarIssue {
   InvalidLimits
@@ -2632,28 +2686,29 @@ pub(all) enum OperationCalendarIssue {
   ForeignEnvironment
   MissingArtifact(@check_environment.CalendarSelection)
   Selection(@check_environment.CalendarSelectionIssue)
-  MissingProfile(Int, Int, Int)
-  ProfileMismatch(Int, Int, Int)
+  MissingProfile(Int32, Int32, Int32)
+  ProfileMismatch(Int32, Int32, Int32)
 }
 
 pub struct OperationCalendarResolution {
-  stage : Int
-  producer_visit : Int
-  step : Int
+  stage : Int32
+  producer_visit : Int32
+  step : Int32
   operation : @calendar_typing.CheckedCalendar
   selected : @check_environment.SelectedCalendarProfile
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationCellIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  IncompatibleCell(Int)
+  ForeignOwner(Int32)
+  IncompatibleCell(Int32)
   Scalar(OperationScalarIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct OperationCellResolution {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   values : @relation_values.CheckedValues
   occurrence : @relation_values.BindingCell
@@ -2663,8 +2718,8 @@ pub struct OperationCellResolution {
 pub enum OperationClosureIssue {
   InvalidLimits
   BudgetExceeded
-  IncompleteResolution(Int)
-  ForeignOccurrence(Int)
+  IncompleteResolution(Int32)
+  ForeignOccurrence(Int32)
 }
 
 pub(all) enum OperationDisposition {
@@ -2731,32 +2786,34 @@ pub(all) enum OperationExecutionCheck {
   CrossJoinIdentity(CrossJoinIdentityCheck)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationFillIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  InvalidFill(Int)
+  ForeignOwner(Int32)
+  InvalidFill(Int32)
   Scalar(OperationScalarIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct OperationFillResolution {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   pivot : @relation_typing.CheckedPivot
   parameter : @parameter_binding.BoundParameter
   target : @value_contract.Contract
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationFrameIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  InvalidFrame(Int)
+  ForeignOwner(Int32)
+  InvalidFrame(Int32)
   Scalar(OperationScalarIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct OperationFrameResolution {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   frame : @relation_typing.RowsFrame
   start_distance : Int64
@@ -2771,84 +2828,89 @@ pub(all) enum OperationLexicalIssue {
   ForeignEnvironment
   MissingArtifact(@check_environment.TextRankSelection)
   Selection(@check_environment.TextRankSelectionIssue)
-  MissingProfile(Int, Int, Int)
-  ProfileMismatch(Int, Int, Int)
+  MissingProfile(Int32, Int32, Int32)
+  ProfileMismatch(Int32, Int32, Int32)
 }
 
 pub struct OperationLexicalResolution {
-  stage : Int
-  producer_visit : Int
-  step : Int
+  stage : Int32
+  producer_visit : Int32
+  step : Int32
   operation : @relation_evidence.CheckedTextRank
   selected : @check_environment.SelectedTextRankProfile
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationOrderIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  MissingResolution(Int, @pipeline_typing.OperationOrderDemand)
-  AmbiguousResolution(Int)
-} derive(Eq, @debug.Debug)
+  ForeignOwner(Int32)
+  MissingResolution(Int32, @pipeline_typing.OperationOrderDemand)
+  AmbiguousResolution(Int32)
+}
 
 pub struct OperationOrderLink {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   resolution : @pipeline_typing.ContextualOrder
 }
 
 type OperationProfileChecks
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationProfileLinksIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  MissingDemand(Int)
-  LexicalMismatch(Int)
+  ForeignOwner(Int32)
+  MissingDemand(Int32)
+  LexicalMismatch(Int32)
   UnconsumedLexical
-} derive(Eq, @debug.Debug)
+}
 
 pub struct OperationProfileResolution {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   profile : @pipeline_typing.OperationProfile
   checks : OperationProfileChecks
   lexical : OperationLexicalResolution?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationProfilesIssue {
   InvalidLimits
   BudgetExceeded
-  UnsupportedProfile(Int, Int, Int, @pipeline_typing.OperationProfile)
-} derive(Eq, @debug.Debug)
+  UnsupportedProfile(Int32, Int32, Int32, @pipeline_typing.OperationProfile)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationQueryIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  InvalidQuery(Int)
-  DimensionMismatch(Int, Double, Int)
-  InvalidComponent(Int, Int)
+  ForeignOwner(Int32)
+  InvalidQuery(Int32)
+  DimensionMismatch(Int32, Double, Int32)
+  InvalidComponent(Int32, Int32)
   Scalar(OperationScalarIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct OperationQueryResolution {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   query : AdmittedOperationQuery
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationRangeIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  InvalidCalendarYear(Int)
-  ReversedRange(Int)
+  ForeignOwner(Int32)
+  InvalidCalendarYear(Int32)
+  ReversedRange(Int32)
   Scalar(OperationScalarIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct OperationRangeResolution {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   start : String
   end : String
@@ -2857,20 +2919,21 @@ pub struct OperationRangeResolution {
 }
 
 pub struct OperationRequirementSite {
-  stage : Int
-  producer_visit : Int
-  step : Int
-  group : Int
-  index : Int
+  stage : Int32
+  producer_visit : Int32
+  step : Int32
+  group : Int32
+  index : Int32
   pipeline : @pipeline_typing.CheckedPipeline
   obligations : @pipeline_typing.OperationObligations
   requirement : @pipeline_typing.OperationObligation
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationRequirementsIssue {
   InvalidLimits
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum OperationResolution {
   AsOfCompletion(AsOfKeyCompletion)
@@ -2888,19 +2951,21 @@ pub(all) enum OperationResolution {
   RankingEnvelope(RankingScoreEnvelope)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationResolutionIndexIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOccurrence(Int)
-  DuplicateResolution(Int)
-  MissingAnalyticCeiling(Int, String)
-} derive(Eq, @debug.Debug)
+  ForeignOccurrence(Int32)
+  DuplicateResolution(Int32)
+  MissingAnalyticCeiling(Int32, String)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct OperationResolutionLimits {
-  max_work : Int
-  max_requirements : Int
-  max_resolutions : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_requirements : Int32
+  max_resolutions : Int32
+}
 
 pub(all) enum OperationResolutionState {
   Resolved(OperationResolution)
@@ -2908,21 +2973,23 @@ pub(all) enum OperationResolutionState {
   Unresolved
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationScalarIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  MissingBindings(Int)
-  InvalidValue(Int, @pipeline_typing.OperationScalarDemand)
-} derive(Eq, @debug.Debug)
+  ForeignOwner(Int32)
+  MissingBindings(Int32)
+  InvalidValue(Int32, @pipeline_typing.OperationScalarDemand)
+}
 
 pub struct OperationScalarResolution {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   parameter : @parameter_binding.BoundParameter
   value : OperationScalarValue
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum OperationScalarValue {
   Integer(Int64)
   Fraction(Double)
@@ -2930,14 +2997,14 @@ pub(all) enum OperationScalarValue {
   DurationMilliseconds(Int64)
   Milliseconds(Int64)
   Timestamp(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum ParameterIssue {
   InvalidLimits
-  WorkLimit(Int)
-  Collection(Int, @pipeline_parameters.Issue)
-  MissingBindings(Int)
-  Binding(Int, @parameter_references.BindingIssue)
+  WorkLimit(Int32)
+  Collection(Int32, @pipeline_parameters.Issue)
+  MissingBindings(Int32)
+  Binding(Int32, @parameter_references.BindingIssue)
 }
 
 pub struct ParameterVisit {
@@ -2947,22 +3014,24 @@ pub struct ParameterVisit {
 
 type PatternChecks
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PatternIssue {
   InvalidLimits
   BudgetExceeded
-  UnsupportedPattern(Int, String)
+  UnsupportedPattern(Int32, String)
   Timestamp(TimestampPatternIssue)
   Regex(RegexPatternIssue)
   Like(LikePatternIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PatternLimits {
-  max_work : Int
-  max_text_bytes : Int
-  max_ast_bytes : Int
-  max_ast_nodes : Int
-  max_regex_depth : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+  max_ast_bytes : Int32
+  max_ast_nodes : Int32
+  max_regex_depth : Int32
+}
 
 pub(all) enum PatternResolution {
   Timestamp(TimestampPatternResolution)
@@ -2970,12 +3039,13 @@ pub(all) enum PatternResolution {
   Like(LikePatternResolution)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PatternUsage {
-  work : Int
-  text_bytes : Int
-  ast_bytes : Int
-  ast_nodes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  text_bytes : Int32
+  ast_bytes : Int32
+  ast_nodes : Int32
+}
 
 type PipelineAuthoringClosure
 
@@ -2996,21 +3066,22 @@ pub enum PipelineAuthoringIssue {
   InvalidLimits
   BudgetExceeded
   ExpressionSlots(@pipeline_typing.ExpressionSlotIssue)
-  UnsupportedOperation(Int)
-  ForeignValues(Int)
-  PendingExpression(Int, @expression_typing.Obligation)
-  PendingOperation(Int, @pipeline_typing.OperationObligations, Int)
+  UnsupportedOperation(Int32)
+  ForeignValues(Int32)
+  PendingExpression(Int32, @expression_typing.Obligation)
+  PendingOperation(Int32, @pipeline_typing.OperationObligations, Int32)
 }
 
 type PipelineContext
 
 type PipelineOperationProfileChecks
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PipelineOperationProfilesIssue {
   InvalidLimits
   BudgetExceeded
-  UnsupportedProfile(Int, @pipeline_typing.OperationProfile)
-} derive(Eq, @debug.Debug)
+  UnsupportedProfile(Int32, @pipeline_typing.OperationProfile)
+}
 
 type PipelineOrderPreparation
 
@@ -3031,7 +3102,7 @@ pub enum PivotExecutionRule {
 }
 
 pub struct PivotNumericDemand {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   step : @pipeline_typing.CheckedStep
   input : @pipeline_typing.Target
@@ -3048,31 +3119,34 @@ pub struct PoolCheck {
   policy : @capacity_policy.Policy
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PoolResource {
   InputAndGroupingWork
   FoldWork
   MemberOrderingWork
   ValueAndTemporaryBytes
   RetainedPoolState
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PreparationBudget {
-  work : Int
-  text_bytes : Int
-  source_value_nodes : Int
-  source_comparison_pairs : Int
-  policy_nodes : Int
-  local_input_nodes : Int
-  pattern_ast_bytes : Int
-  pattern_ast_nodes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  text_bytes : Int32
+  source_value_nodes : Int32
+  source_comparison_pairs : Int32
+  policy_nodes : Int32
+  local_input_nodes : Int32
+  pattern_ast_bytes : Int32
+  pattern_ast_nodes : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PreparationIssue {
   InvalidLimits
   ForeignSelectedPolicy
   ForeignExpressionProfiles
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
 pub enum PrepareChecksIssue {
   InvalidLimits
@@ -3102,7 +3176,7 @@ type PreparedIncomingGate
 pub enum PreparedLocalInputsIssue {
   InvalidLimits
   MissingEnvironment
-  MissingStage(Int)
+  MissingStage(Int32)
   BudgetExceeded
   Inputs(ReconciledIssue)
 }
@@ -3110,8 +3184,8 @@ pub enum PreparedLocalInputsIssue {
 pub enum PreparedReferencesIssue {
   InvalidLimits
   BudgetExceeded
-  Body(Int, @stage_source.Issue)
-  Uses(Int, @stage_source.ParameterIssue)
+  Body(Int32, @stage_source.Issue)
+  Uses(Int32, @stage_source.ParameterIssue)
   Inventory(@program_references.Issue)
   Usage(@program_references.UsageIssue)
   Values(@parameter_references.BindingIssue)
@@ -3130,7 +3204,7 @@ pub enum PreparedStagesIssue {
   InvalidLimits
   StageCount
   BudgetExceeded
-  Stage(Int, PreparedStageIssue)
+  Stage(Int32, PreparedStageIssue)
   Assembly(StageIssue)
 }
 
@@ -3147,22 +3221,24 @@ pub enum ProgramIdentityIssue {
   Hash(ProgramIdentityPhase, @encode_core.EncodeFailure)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ProgramIdentityLimits {
-  max_work : Int
-  max_stages : Int
-  max_hash_bytes : Int
-  max_hash_nodes : Int
-  max_depth : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_stages : Int32
+  max_hash_bytes : Int32
+  max_hash_nodes : Int32
+  max_depth : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ProgramIdentityPhase {
   ProgramSemantics
   Definition
   ParameterValues
-  StageDefinition(Int)
-  StageParameterValues(Int)
-  StageParameterDeclarations(Int)
-} derive(Eq, @debug.Debug)
+  StageDefinition(Int32)
+  StageParameterValues(Int32)
+  StageParameterDeclarations(Int32)
+}
 
 type ProgramIncomingClosure
 
@@ -3171,7 +3247,7 @@ type ProgramIncomingGates
 pub enum ProgramIncomingGatesIssue {
   InvalidLimits
   BudgetExceeded
-  Gate(Int, IncomingGateIssue)
+  Gate(Int32, IncomingGateIssue)
 }
 
 type ProgramIncomingLinks
@@ -3231,13 +3307,14 @@ type ProgramPreparation
 
 type ProgramPublicationClosure
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ProgramReferenceIssue {
   InvalidLimits
   ForeignSource
   ForeignValues
-  ForeignPipeline(Int)
+  ForeignPipeline(Int32)
   WorkLimit
-} derive(Eq, @debug.Debug)
+}
 
 type ProgramReferences
 
@@ -3249,27 +3326,28 @@ type ProgramSourceIdentity
 
 type ProgramSourceModeClosure
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ProgramSourcesIssue {
   InvalidLimits
   ForeignStages
   ForeignRequestSlots
   ForeignPreparation
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
 pub enum PublicationClosureIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOrders(Int, Int)
-  MissingStage(Int)
-  RowTarget(Int, Int, @capacity_program_step.TargetRowsIssue)
-  RowMembership(Int, Int, @capacity_graph_preflight.TargetMembershipIssue)
-  SourceInput(Int, Int, @capacity_program_step.SourceInputRowsIssue)
+  ForeignOrders(Int32, Int32)
+  MissingStage(Int32)
+  RowTarget(Int32, Int32, @capacity_program_step.TargetRowsIssue)
+  RowMembership(Int32, Int32, @capacity_graph_preflight.TargetMembershipIssue)
+  SourceInput(Int32, Int32, @capacity_program_step.SourceInputRowsIssue)
 }
 
 pub struct PublicationResolution {
-  stage : Int
-  result_index : Int
+  stage : Int32
+  result_index : Int32
   port : @relation_results.ResultPort
   context : PipelineContext
   obligation : @relation_results.Obligation
@@ -3282,20 +3360,22 @@ pub struct PublicationRowCandidate {
 
 type PublicationRowLimit
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PublicationRowLimitIssue {
   InvalidLimits
   InvalidResult
   BudgetExceeded
   MissingHostCeiling
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PureOperationProfiles {
   rela : Bool
   sga : Bool
   tea : Bool
   calendar : Bool
   text_rank : Bool
-} derive(Eq, @debug.Debug)
+}
 
 pub struct RankingCheck {
   site : OperationRequirementSite
@@ -3306,14 +3386,16 @@ pub struct RankingCheck {
   host_output_rows : @capacity_policy.Ceiling?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RankingResource {
   InputAdmissionWork
   FusionWork
   OrderingWork
   ValueAndTemporaryBytes
   RetainedRankingState
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RankingRule {
   AdmitCompleteRankings
   ValidateRankingUniqueness
@@ -3326,10 +3408,10 @@ pub(all) enum RankingRule {
   OrderFusedRankings
   AssignFusedRanks
   RequireRankingResources
-} derive(Eq, @debug.Debug)
+}
 
 pub struct RankingScoreEnvelope {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   step : @pipeline_typing.CheckedStep
   operation : @relation_evidence.CheckedRanking
@@ -3339,61 +3421,65 @@ pub struct RankingScoreEnvelope {
 
 type ReconciledContexts
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ReconciledIssue {
   InvalidLimits
   ForeignProgram
   StageCount
-  ForeignStage(Int)
-  ForeignEvidence(Int)
+  ForeignStage(Int32)
+  ForeignEvidence(Int32)
   InconsistentUsage
   BudgetExceeded
-  MissingSourceViews(Int)
-  ForeignSourceViews(Int)
+  MissingSourceViews(Int32)
+  ForeignSourceViews(Int32)
   ForeignSourceEnvironment
-  SourceViewAttachment(Int, @sourceview_resolution.PipelineIssue)
-  SourceViewUses(Int, @sourceview_resolution.UseIssue)
-} derive(Eq, @debug.Debug)
+  SourceViewAttachment(Int32, @sourceview_resolution.PipelineIssue)
+  SourceViewUses(Int32, @sourceview_resolution.UseIssue)
+}
 
 pub(all) enum RegexOperation {
   Match
-  Extract(Int)
+  Extract(Int32)
   Replace(@regex_replacement.Replacement)
 }
 
 type RegexPatternChecks
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RegexPatternIssue {
   InvalidLimits
   BudgetExceeded
-  MissingPolicy(Int)
-  MissingBindings(Int)
-  InvalidSite(Int)
-  InvalidArgument(Int, String)
-  PatternCeiling(Int)
-  UnknownCapture(Int)
-  MultipleCaptures(Int)
-  Pattern(Int, @regex_pattern.Issue)
-  Replacement(Int, @regex_replacement.Issue)
-  SqlReplacement(Int, @regex_replacement.Issue)
-  SqlReplacementCapture(Int)
-} derive(Eq, @debug.Debug)
+  MissingPolicy(Int32)
+  MissingBindings(Int32)
+  InvalidSite(Int32)
+  InvalidArgument(Int32, String)
+  PatternCeiling(Int32)
+  UnknownCapture(Int32)
+  MultipleCaptures(Int32)
+  Pattern(Int32, @regex_pattern.Issue)
+  Replacement(Int32, @regex_replacement.Issue)
+  SqlReplacement(Int32, @regex_replacement.Issue)
+  SqlReplacementCapture(Int32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RegexPatternLimits {
-  max_work : Int
-  max_text_bytes : Int
-  max_ast_bytes : Int
-  max_ast_nodes : Int
-  max_pattern_depth : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+  max_ast_bytes : Int32
+  max_ast_nodes : Int32
+  max_pattern_depth : Int32
+}
 
 type RegexPatternResolution
 
+#derive(Eq, @debug.Debug)
 pub(all) struct RegexPatternUsage {
-  work : Int
-  text_bytes : Int
-  ast_bytes : Int
-  ast_nodes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  text_bytes : Int32
+  ast_bytes : Int32
+  ast_nodes : Int32
+}
 
 pub struct ResolvedExpressionRequirement {
   site : ExpressionValidationSite
@@ -3420,30 +3506,32 @@ pub struct RowAssertionCheck {
 pub enum RowCapacityIssue {
   BudgetExceeded
   InvalidGraph
-  Bindings(Int, @capacity_program_step.Issue)
-  Construction(Int, Int, @capacity_program_step.DeriveBoundIssue)
-  Extension(Int, @capacity_witness.ProgramExtensionIssue)
-  GraphInputs(Int, @capacity_graph_input.Issue)
-  Dependencies(Int, @capacity_witness.ProgramDependencyIssue)
+  Bindings(Int32, @capacity_program_step.Issue)
+  Construction(Int32, Int32, @capacity_program_step.DeriveBoundIssue)
+  Extension(Int32, @capacity_witness.ProgramExtensionIssue)
+  GraphInputs(Int32, @capacity_graph_input.Issue)
+  Dependencies(Int32, @capacity_witness.ProgramDependencyIssue)
   InvalidTakeCountBinding(@stage_syntax.Program, String)
 }
 
 type SelectedPolicyContext
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SelectedPolicyIssue {
   InvalidLimits
   ForeignEnvironment
   PolicyMismatch
   LookupExecution(@check_environment.LookupExecutionIssueKind)
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SelectedPolicyUsage {
-  work : Int
-  text_bytes : Int
-  local_input_nodes : Int
-  policy_nodes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  text_bytes : Int32
+  local_input_nodes : Int32
+  policy_nodes : Int32
+}
 
 pub struct SequenceExecutionCheck {
   site : OperationRequirementSite
@@ -3453,11 +3541,12 @@ pub struct SequenceExecutionCheck {
   rule : SequenceExecutionRule
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SequenceExecutionRule {
   AdmitSequenceValues
   ValidateSequenceIdentities
   OrderSequenceEvents
-} derive(Eq, @debug.Debug)
+}
 
 pub struct SequenceLimitsCheck {
   site : OperationRequirementSite
@@ -3487,11 +3576,12 @@ pub struct SeriesExecutionCheck {
   rule : SeriesExecutionRule
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SeriesExecutionRule {
   GenerateTimeGrid
   EnforceSeriesRowCount
   EnforceSeriesOutputEnvelope
-} derive(Eq, @debug.Debug)
+}
 
 pub struct SessionExecutionCheck {
   site : OperationRequirementSite
@@ -3503,16 +3593,18 @@ pub struct SessionExecutionCheck {
   rule : SessionExecutionRule
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SessionExecutionRule {
   AssignSessionBoundaries
   DeriveSessionIdentity
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SetComparisonResource {
   ComparisonWork
   RetainedComparisonState
   InputAndTemporaryBytes
-} derive(Eq, @debug.Debug)
+}
 
 pub struct SetRowsCheck {
   site : OperationRequirementSite
@@ -3525,6 +3617,7 @@ pub struct SetRowsCheck {
   left_order : @pipeline_typing.LogicalOrder?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SetRowsRule {
   AdmitBothInputs
   CompareCompleteTypedRows
@@ -3532,14 +3625,14 @@ pub(all) enum SetRowsRule {
   BoundOutputByLeftInput
   RetainIdentityAndCompleteness
   RequireComparisonResources
-} derive(Eq, @debug.Debug)
+}
 
 type SourceBindingRequirements
 
 pub enum SourceBindingsIssue {
   InvalidLimits
   BudgetExceeded
-  Request(Int, Int, @sourceview_resolution.RequestBindingsIssue)
+  Request(Int32, Int32, @sourceview_resolution.RequestBindingsIssue)
 }
 
 type SourceCapacityContext
@@ -3547,42 +3640,46 @@ type SourceCapacityContext
 pub enum SourceCapacityIssue {
   InvalidLimits
   BudgetExceeded
-  Stage(Int, @sourceview_resolution.LookupBoundsIssue)
+  Stage(Int32, @sourceview_resolution.LookupBoundsIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceContractIssue {
   InvalidLimits
   BudgetExceeded
   ForeignContext
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SourceContractLimits {
-  max_work : Int
-  max_inputs : Int
-  max_references : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_inputs : Int32
+  max_references : Int32
+}
 
 type SourceContractRequirements
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceModeClosureIssue {
   InvalidLimits
   BudgetExceeded
-  Unresolved(Int, Int, @sourceview_resolution.ModeObligation)
-} derive(Eq, @debug.Debug)
+  Unresolved(Int32, Int32, @sourceview_resolution.ModeObligation)
+}
 
 pub struct SourceModeExecutionCheck {
-  stage : Int
-  input : Int
+  stage : Int32
+  input : Int32
   request : @sourceview_resolution.AcquisitionRequest
 }
 
 type SourcePolicyContext
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourcePolicyIssue {
   InvalidLimits
   ForeignContext
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
 pub enum SourcePreparationIssue {
   InvalidLimits
@@ -3598,7 +3695,7 @@ pub(all) struct SourcePreparationLimits {
   uses : @pipeline_parameters.Limits
   references : @program_references.Limits
   identity : ProgramIdentityLimits
-  max_bindings : Int
+  max_bindings : Int32
 }
 
 type SourceProducerContext
@@ -3606,10 +3703,10 @@ type SourceProducerContext
 pub enum SourceProducerIssue {
   InvalidLimits
   StageCountMismatch
-  JoinCountMismatch(Int)
-  MissingEstimate(Int, Int)
+  JoinCountMismatch(Int32)
+  MissingEstimate(Int32, Int32)
   BudgetExceeded
-  Membership(Int, Int, @capacity_graph_preflight.TargetMembershipIssue)
+  Membership(Int32, Int32, @capacity_graph_preflight.TargetMembershipIssue)
 }
 
 pub enum SourceRegistrationIssue {
@@ -3620,6 +3717,7 @@ pub enum SourceRegistrationIssue {
   LocalInputs(@stage_local_inputs.PrepareEnvironmentIssue)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SourceRegistrationPhase {
   RegistrationCollect
   RegistrationSelect
@@ -3629,7 +3727,7 @@ pub(all) enum SourceRegistrationPhase {
   RegistrationFailed
   RegistrationTransferred
   RegistrationRetired
-} derive(Eq, @debug.Debug)
+}
 
 type SourceRegistrationRead
 
@@ -3642,11 +3740,11 @@ pub enum SourceRequestIssue {
   BudgetExceeded
   Context(@sourceview_resolution.RequestIssue)
   Parameters(@sourceview_resolution.RequestParameterIssue)
-  Stage(Int, @sourceview_resolution.AcquisitionIssue)
-  Join(Int, @sourceview_resolution.KeyedJoinIssue)
+  Stage(Int32, @sourceview_resolution.AcquisitionIssue)
+  Join(Int32, @sourceview_resolution.KeyedJoinIssue)
   Facts(@check_environment.LookupCapacityIssue)
   Pushdown(@check_environment.PushdownIssue)
-  KeyedFacts(Int, @sourceview_resolution.KeyedFactsIssue)
+  KeyedFacts(Int32, @sourceview_resolution.KeyedFactsIssue)
 }
 
 type SourceRowContexts
@@ -3655,11 +3753,11 @@ pub enum SourceRowsIssue {
   InvalidLimits
   StageCountMismatch
   BudgetExceeded
-  Stage(Int, @sourceview_resolution.KeyedRowsIssue)
-  InvalidVisit(Int, Int)
-  InvalidClaim(Int, Int)
-  Target(Int, Int, @capacity_program_step.TargetRowsIssue)
-  SourceInput(Int, Int, @capacity_program_step.SourceInputRowsIssue)
+  Stage(Int32, @sourceview_resolution.KeyedRowsIssue)
+  InvalidVisit(Int32, Int32)
+  InvalidClaim(Int32, Int32)
+  Target(Int32, Int32, @capacity_program_step.TargetRowsIssue)
+  SourceInput(Int32, Int32, @capacity_program_step.SourceInputRowsIssue)
 }
 
 pub enum SourceStateIssue {
@@ -3671,34 +3769,36 @@ pub enum SourceStateIssue {
 
 pub struct SourceStateRequirement {
   identity : ProgramSourceIdentity
-  stage : Int
-  input : Int
+  stage : Int32
+  input : Int32
   request : @sourceview_resolution.AcquisitionRequest
   stage_id : String
   input_name : String
   source_view_cid : String
   checkpoint_cid : String
   cid : String
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 type SourceViewCheckedTopology
 
 type SourceViewContextInput
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SourceViewContextInputConstructionInventory {
   peak : @decode_shape.CollectionConstructionExtent
   retained : @decode_shape.CollectionConstructionExtent
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct SourceViewContextInputGeometry {
-  stages : Int
+  stages : Int32
   registrations : Int64
-  policy_fields : Int
-  policy_path_depth : Int
+  policy_fields : Int32
+  policy_path_depth : Int32
   inspection_work : Int64
-} derive(Eq, @debug.Debug)
+}
 
 pub enum SourceViewContextIssue {
   InvalidLimits
@@ -3717,10 +3817,10 @@ pub enum SourceViewDeclarationIssue {
 }
 
 pub(all) struct SourceViewDeclarationLimits {
-  max_work : Int
-  max_bindings : Int
-  max_slots : Int
-  max_order_keys : Int
+  max_work : Int32
+  max_bindings : Int32
+  max_slots : Int32
+  max_order_keys : Int32
   inputs : @stage_local_inputs.Limits
   topology : @stage_results.LocalProgramLimits
   body : @stage_source.Limits
@@ -3737,12 +3837,12 @@ pub enum SourceViewProgramIssue {
   ForeignCalendarEnvironment
   CalendarSelection(@check_environment.CalendarSelectionIssue)
   MissingCalendarArtifact(@check_environment.CalendarSelection)
-  MissingCalendarSelection(Int, @pipeline_typing.Issue)
+  MissingCalendarSelection(Int32, @pipeline_typing.Issue)
   ForeignSource
-  ForeignPartition(Int)
+  ForeignPartition(Int32)
   BudgetExceeded
   Program(@stage_results.LocalProgramIssue)
-  Registration(Int, @sourceview_resolution.PipelineIssue)
+  Registration(Int32, @sourceview_resolution.PipelineIssue)
 }
 
 pub(all) struct StageCapacityInput {
@@ -3753,15 +3853,16 @@ pub(all) struct StageCapacityInput {
 
 type StageContexts
 
+#derive(Eq, @debug.Debug)
 pub(all) enum StageIssue {
   InvalidLimits
   ForeignOperations
   StageCount
-  ForeignResults(Int)
-  ForeignBindings(Int, Int)
-  ForeignPolicy(Int)
-  BudgetExceeded(Int)
-} derive(Eq, @debug.Debug)
+  ForeignResults(Int32)
+  ForeignBindings(Int32, Int32)
+  ForeignPolicy(Int32)
+  BudgetExceeded(Int32)
+}
 
 type StageRequirementClosure
 
@@ -3776,9 +3877,9 @@ pub enum StageRequirementIssue {
 }
 
 pub(all) struct StageRequirementLimits {
-  max_work : Int
-  max_requirements : Int
-  max_local_inputs : Int
+  max_work : Int32
+  max_requirements : Int32
+  max_local_inputs : Int32
 }
 
 type StageSourceIdentity
@@ -3803,6 +3904,7 @@ pub struct SubgraphExecutionCheck {
   output_edges : @capacity_policy.Ceiling
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SubgraphExecutionRule {
   AdmitSubgraphGraph
   InduceSubgraphEndpoints
@@ -3810,38 +3912,41 @@ pub(all) enum SubgraphExecutionRule {
   PreserveSubgraphIdentities
   PreserveSubgraphPolicy
   EnforceSubgraphResources
-} derive(Eq, @debug.Debug)
+}
 
 type TextBoundResolution
 
 type TextBoundsChecks
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TextBoundsIssue {
   InvalidLimits
   BudgetExceeded
-  MissingPolicy(Int)
-  MissingBindings(Int)
-  InvalidSite(Int)
-  UnsupportedOperation(Int, String)
-  Value(Int, @value_admission.Issue)
-  Bounds(Int, @text_time_bounds.Issue)
-  Demand(Int, @expression_typing.DemandIssue)
-} derive(Eq, @debug.Debug)
+  MissingPolicy(Int32)
+  MissingBindings(Int32)
+  InvalidSite(Int32)
+  UnsupportedOperation(Int32, String)
+  Value(Int32, @value_admission.Issue)
+  Bounds(Int32, @text_time_bounds.Issue)
+  Demand(Int32, @expression_typing.DemandIssue)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct TextBoundsLimits {
-  max_work : Int
-  max_text_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct TextBoundsUsage {
-  work : Int
-  text_bytes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  text_bytes : Int32
+}
 
 pub struct TextDemandTest {
-  slot : Int
+  slot : Int32
   expression : @expression_typing.TypedExpression
-  node_index : Int
+  node_index : Int32
   kind : @expression_typing.DemandTestKind
 }
 
@@ -3857,6 +3962,7 @@ pub struct TextRankCheck {
   host_output_rows : @capacity_policy.Ceiling?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TextRankResource {
   TokenUtf8Bytes
   TokensPerText
@@ -3868,36 +3974,39 @@ pub(all) enum TextRankResource {
   OutputOrderingWork
   ValueAndTemporaryBytes
   RetainedLexicalState
-} derive(Eq, @debug.Debug)
+}
 
 type TimestampPatternChecks
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TimestampPatternIssue {
   InvalidLimits
   BudgetExceeded
-  MissingPolicy(Int)
-  MissingBindings(Int)
-  InvalidSite(Int)
-  InvalidPatternValue(Int)
-  PatternCeiling(Int)
-  Pattern(Int, @timestamp_pattern.Issue)
-} derive(Eq, @debug.Debug)
+  MissingPolicy(Int32)
+  MissingBindings(Int32)
+  InvalidSite(Int32)
+  InvalidPatternValue(Int32)
+  PatternCeiling(Int32)
+  Pattern(Int32, @timestamp_pattern.Issue)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct TimestampPatternLimits {
-  max_work : Int
-  max_text_bytes : Int
-  max_ast_bytes : Int
-  max_ast_nodes : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+  max_ast_bytes : Int32
+  max_ast_nodes : Int32
+}
 
 type TimestampPatternResolution
 
+#derive(Eq, @debug.Debug)
 pub(all) struct TimestampPatternUsage {
-  work : Int
-  text_bytes : Int
-  ast_bytes : Int
-  ast_nodes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  text_bytes : Int32
+  ast_bytes : Int32
+  ast_nodes : Int32
+}
 
 pub struct TopKExecutionCheck {
   site : OperationRequirementSite
@@ -3931,6 +4040,7 @@ pub struct TraversalLimitsCheck {
   limits : @capacity_program_step.TraversalLimits
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TraversalRule {
   AdmitInputGraph
   RespectAuthoredHops
@@ -3940,21 +4050,22 @@ pub(all) enum TraversalRule {
   SelectMinimumEligibleNodeDepth
   OrderTraversalRows
   ShortestRule(@graph_typing.ShortestObligation)
-} derive(Eq, @debug.Debug)
+}
 
 pub enum ValuesCapacityIssue {
   InvalidLimits
   BudgetExceeded
-  Count(Int, ValuesRowLimitIssue)
+  Count(Int32, ValuesRowLimitIssue)
   Extension(@capacity_witness.ProgramExtensionIssue)
 }
 
+#derive(@debug.Debug)
 pub(all) enum ValuesMeasurementIssue {
   InvalidRequirement
   ForeignOwner
-  NeedsBinding(Int, Int)
+  NeedsBinding(Int32, Int32)
   Encoding(@encode_core.EncodeFailure)
-} derive(@debug.Debug)
+}
 
 pub struct ValuesPublicationCheck {
   site : OperationRequirementSite
@@ -3962,26 +4073,27 @@ pub struct ValuesPublicationCheck {
   recursive_limit : @capacity_witness.LimitClaim?
 }
 
+#derive(@debug.Debug)
 pub(all) enum ValuesPublicationIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOccurrence(Int)
-  RowsExceeded(Int)
-  Wire(Int, ValuesWireResolutionIssue)
-  Rows(Int, ValuesRowLimitIssue)
-  Recursive(Int, ValuesRecursiveIssue)
+  ForeignOccurrence(Int32)
+  RowsExceeded(Int32)
+  Wire(Int32, ValuesWireResolutionIssue)
+  Rows(Int32, ValuesRowLimitIssue)
+  Recursive(Int32, ValuesRecursiveIssue)
   Encoding(@encode_core.EncodeFailure)
   Host(@capacity_host_witness.Issue)
   Admission(@capacity_witness.Issue)
   Arithmetic(@capacity_witness.ClosureIssue)
-} derive(@debug.Debug)
+}
 
 pub(all) struct ValuesPublicationLimits {
-  max_work : Int
-  max_values : Int
-  max_payload_bytes : Int
-  max_payload_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_values : Int32
+  max_payload_bytes : Int32
+  max_payload_nodes : Int32
+  max_depth : Int32
   metadata : @capacity_witness.LimitLimits
 }
 
@@ -3989,15 +4101,16 @@ pub struct ValuesRecursiveAdmission {
   rows : ValuesRowLimit
   byte_ceiling : @capacity_policy.Ceiling
   depth_ceiling : @capacity_policy.Ceiling
-  bytes : Int
-  type_depth : Int
-  selected_fields : Int
+  bytes : Int32
+  type_depth : Int32
+  selected_fields : Int32
   fields : ValuesRecursiveFields
-  work : Int
+  work : Int32
 }
 
 type ValuesRecursiveFields
 
+#derive(@debug.Debug)
 pub(all) enum ValuesRecursiveIssue {
   InvalidLimits
   BudgetExceeded
@@ -4007,14 +4120,14 @@ pub(all) enum ValuesRecursiveIssue {
   MissingCeiling
   DepthExceeded
   BytesExceeded
-} derive(@debug.Debug)
+}
 
 type ValuesResourceOwner
 
 pub struct ValuesRowBound {
   bound : @capacity_program_step.StepBound
-  metadata_bytes : Int
-  metadata_nodes : Int
+  metadata_bytes : Int32
+  metadata_nodes : Int32
 }
 
 pub struct ValuesRowLimit {
@@ -4024,6 +4137,7 @@ pub struct ValuesRowLimit {
   limit : @capacity_witness.LimitClaim
 }
 
+#derive(@debug.Debug)
 pub(all) enum ValuesRowLimitIssue {
   InvalidLimits
   BudgetExceeded
@@ -4034,23 +4148,24 @@ pub(all) enum ValuesRowLimitIssue {
   Application(@capacity_program_step.Issue)
   Host(@capacity_host_witness.Issue)
   Arithmetic(@capacity_witness.ClosureIssue)
-} derive(@debug.Debug)
+}
 
 pub struct ValuesWireBound {
   owner : ValuesResourceOwner
   proof : @capacity_witness.ProgramProofClaim
-  bytes : Int
-  nodes : Int
-  depth : Int
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
 }
 
+#derive(@debug.Debug)
 pub(all) enum ValuesWireBoundIssue {
   Measurement(ValuesMeasurementIssue)
   SubjectMismatch
   LawMismatch
   InvalidProof
   ValueMismatch
-} derive(@debug.Debug)
+}
 
 pub struct ValuesWireLimit {
   bound : ValuesWireBound
@@ -4058,18 +4173,20 @@ pub struct ValuesWireLimit {
   limit : @capacity_witness.LimitClaim
 }
 
+#derive(@debug.Debug)
 pub(all) enum ValuesWireLimitIssue {
   Encoding(@encode_core.EncodeFailure)
   Arithmetic(@capacity_witness.ClosureIssue)
   Admission(@capacity_witness.Issue)
-} derive(@debug.Debug)
+}
 
+#derive(@debug.Debug)
 pub(all) enum ValuesWireResolutionIssue {
   Measurement(ValuesMeasurementIssue)
   Encoding(@encode_core.EncodeFailure)
   Proof(@capacity_witness.Issue)
   Limit(ValuesWireLimitIssue)
-} derive(@debug.Debug)
+}
 
 pub struct VectorCheck {
   site : OperationRequirementSite
@@ -4080,13 +4197,15 @@ pub struct VectorCheck {
   policy : @capacity_policy.Policy
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum VectorResource {
   ComponentWork
   ValueAndTemporaryBytes
   RetainedVectorState
   ScoreOrderingWork
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum VectorRule {
   AdmitVectorComponents
   RequireVectorIdentityUniqueness
@@ -4094,7 +4213,7 @@ pub(all) enum VectorRule {
   ComputeVectorScores
   OrderVectorScores
   RequireVectorResources
-} derive(Eq, @debug.Debug)
+}
 
 pub struct WatermarkExecutionCheck {
   site : OperationRequirementSite
@@ -4165,7 +4284,7 @@ pub struct WindowMembershipOptions {
 }
 
 pub struct WindowPublicationResources {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   membership : WindowMembershipLimit
   publications : ProgramPublicationClosure
@@ -4173,13 +4292,14 @@ pub struct WindowPublicationResources {
 
 type WiredStages
 
+#derive(Eq, @debug.Debug)
 pub(all) enum WiringIssue {
   InvalidLimits
   ForeignSource
-  ForeignOrders(Int)
+  ForeignOrders(Int32)
   InconsistentUsage
   BudgetExceeded
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

@@ -56,9 +56,9 @@ pub fn client_program_release_original_infer_publication_capacity(
 pub fn client_program_start_original_infer_observation_issuance(
   active : @infer_host.Execution,
   capacity : @model.OriginalModelPublicationCapacity,
-  max_slots : Int,
-  max_wire_bytes : Int,
-  max_work : Int,
+  max_slots : Int32,
+  max_wire_bytes : Int32,
+  max_work : Int32,
   generations : Array[@publication_host.ClientSerializationGeneration],
 ) -> Result[@infer_host.ObservationIssuance, @infer_host.Issue] {
   @infer_host.start_original_observation_issuance(
@@ -74,9 +74,9 @@ pub fn client_program_start_original_infer_observation_issuance(
 pub fn client_program_start_complete_original_infer_observation_issuance(
   active : Array[@infer_host.Execution],
   capacity : @model.OriginalModelPublicationCapacity,
-  max_slots : Int,
-  max_wire_bytes : Int,
-  max_work : Int,
+  max_slots : Int32,
+  max_wire_bytes : Int32,
+  max_work : Int32,
   generations : Array[@publication_host.ClientSerializationGeneration],
 ) -> Result[@infer_host.ObservationIssuance, @infer_host.Issue] {
   @infer_host.start_complete_original_observation_issuance(
@@ -91,7 +91,7 @@ pub fn client_program_start_complete_original_infer_observation_issuance(
 #export_name("clientProgramInferFundedStoppedAttemptCount")
 pub fn client_program_infer_funded_stopped_attempt_count(
   active : @infer_host.Execution,
-) -> Int {
+) -> Int32 {
   @infer_host.funded_stopped_attempt_count(active).unwrap_or(-1)
 }
 
@@ -100,7 +100,7 @@ pub fn client_program_infer_funded_stopped_attempt_count(
 pub fn client_program_original_infer_capture_inventory_capacity(
   active : @infer_host.Execution,
   capacity : @model.OriginalModelPublicationCapacity,
-) -> Result[(Int, Int64, Int64), @infer_host.Issue] {
+) -> Result[(Int32, Int64, Int64), @infer_host.Issue] {
   @infer_host.original_infer_capture_inventory_capacity(active, capacity)
 }
 
@@ -108,7 +108,7 @@ pub fn client_program_original_infer_capture_inventory_capacity(
 #export_name("clientProgramPrepareOriginalRestoredInferSendMask")
 pub fn client_program_prepare_original_restored_infer_send_mask(
   active : @infer_host.Execution,
-) -> Result[Int, @infer_host.Issue] {
+) -> Result[Int32, @infer_host.Issue] {
   @infer_host.prepare_original_restored_send_mask(active)
 }
 
@@ -120,7 +120,7 @@ pub fn client_program_begin_original_infer_usage_publication(
   capture : @model.VerifiedModelCapture,
   retained_prefix : Int64,
   execution_prefix : Int64,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@infer_host.OriginalInferUsagePublication, @infer_host.Issue] {
   @infer_host.begin_original_infer_usage_publication(
     active, capacity, capture, retained_prefix, execution_prefix, max_bytes,
@@ -147,7 +147,7 @@ pub fn client_program_original_infer_usage_action_kind(
 #export_name("clientProgramOriginalInferUsageActionSlot")
 pub fn client_program_original_infer_usage_action_slot(
   action : @model.ModelUsageAction,
-) -> Int? {
+) -> Int32? {
   @model.original_model_usage_action_slot(action)
 }
 
@@ -231,7 +231,7 @@ pub fn client_program_original_infer_usage_completion(
 #export_name("clientProgramOriginalInferUsageItemCount")
 pub fn client_program_original_infer_usage_item_count(
   value : @infer_host.OriginalInferUsagePublication,
-) -> Int {
+) -> Int32 {
   @infer_host.original_infer_usage_item_count(value)
 }
 
@@ -239,8 +239,8 @@ pub fn client_program_original_infer_usage_item_count(
 #export_name("clientProgramOriginalInferUsageItem")
 pub fn client_program_original_infer_usage_item(
   value : @infer_host.OriginalInferUsagePublication,
-  index : Int,
-) -> (Int, String)? {
+  index : Int32,
+) -> (Int32, String)? {
   @infer_host.original_infer_usage_item(value, index).map(item => {
     (item.0, model_usage_completion_name(item.1))
   })
@@ -250,7 +250,7 @@ pub fn client_program_original_infer_usage_item(
 #export_name("clientProgramOriginalInferUsageItemAttempt")
 pub fn client_program_original_infer_usage_item_attempt(
   value : @infer_host.OriginalInferUsagePublication,
-  index : Int,
+  index : Int32,
 ) -> String? {
   @infer_host.original_infer_usage_item_attempt(value, index)
 }

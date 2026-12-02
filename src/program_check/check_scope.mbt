@@ -1,13 +1,15 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CheckScope {
   TemplateOnly
   BoundInput
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CheckRequestIssue {
   BindingsInTemplateScope
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum ScopedCheckOutcome {
@@ -49,7 +51,7 @@ pub fn check_parsed_scoped(
   scope : CheckScope,
   supplied : @decode.Cursor?,
   limits : CheckLimits,
-  source_preparation? : @stages.Source? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> ScopedCheckOutcome {
   match scope {
     BoundInput =>
@@ -66,14 +68,34 @@ pub fn check_parsed_scoped(
       if supplied is Some(_) {
         return InvalidRequest(BindingsInTemplateScope)
       }
-      match
+      try
         prepare_template_declarations(
           program,
           environment,
           limits,
           source_preparation~,
-        ) {
-        Ok(prepared) =>
+        )
+      catch {
+        cause => {
+          let diagnostic : CheckDiagnostic = {
+            cause,
+            category: classify_diagnostic_cause(cause),
+            independent_supplied: None,
+          }
+          if diagnostic.category == InvalidInput {
+            TemplateOnly(Rejected(diagnostic))
+          } else {
+            TemplateOnly(
+              Unresolved({
+                program,
+                environment,
+                progress: Stopped(diagnostic),
+              }),
+            )
+          }
+        }
+      } noraise {
+        prepared =>
           match complete_template_check(prepared) {
             Ok(checked) => TemplateOnly(Verified(checked))
             Err(issue) => {
@@ -96,24 +118,6 @@ pub fn check_parsed_scoped(
               }
             }
           }
-        Err(cause) => {
-          let diagnostic : CheckDiagnostic = {
-            cause,
-            category: classify_diagnostic_cause(cause),
-            independent_supplied: None,
-          }
-          if diagnostic.category == InvalidInput {
-            TemplateOnly(Rejected(diagnostic))
-          } else {
-            TemplateOnly(
-              Unresolved({
-                program,
-                environment,
-                progress: Stopped(diagnostic),
-              }),
-            )
-          }
-        }
       }
     }
   }

@@ -2,15 +2,15 @@
 /// Same original rows/current/Store and Common nominal proof. Neither this
 /// transport nor confirmation is a publication index or durable ACK.
 priv struct StoredSDKPublicationBinding {
-  rows_material : Int
-  step : @local_run.LocalRunPublicationBindingStep[Ref[Int], Int]?
-  mut original : @local_run.LocalRunPublicationBinding[Ref[Int], Int]?
+  rows_material : Int32
+  step : @local_run.LocalRunPublicationBindingStep[Ref[Int32], Int32]?
+  mut original : @local_run.LocalRunPublicationBinding[Ref[Int32], Int32]?
 }
 
 ///|
 fn sdk_publication_binding_issue(
-  issue : @local_run.LocalRunPublicationBindingIssue[Int],
-) -> Int {
+  issue : @local_run.LocalRunPublicationBindingIssue[Int32],
+) -> Int32 {
   match issue {
     Current(issue) => host_current_issue(issue)
     AuthorizationMismatch | ForeignScope => -32
@@ -25,12 +25,12 @@ fn sdk_publication_binding_issue(
 /// Saved text alone cannot replace Store adoption or publication permission.
 fn sdk_saved_publication_binding(
   value : Instance,
-  run : Int,
+  run : Int32,
   plan : @local_run.LocalRunPlan,
   snapshot : @host.ClientSavedSubmissionSnapshot,
   row : @host.ClientJournalPhysicalRow,
   submitted : @host.ClientJournalPhysicalRow,
-) -> Result[@local_run.LocalRunPublicationBindingPlan[Ref[Int], Int], Int] {
+) -> Result[@local_run.LocalRunPublicationBindingPlan[Ref[Int32], Int32], Int32] {
   guard value.runs.get(run) is Some(record) &&
     value.run_configurations.get(record.configuration) is Some(configuration) &&
     configuration.sdk is Some(sdk) &&
@@ -59,7 +59,7 @@ fn sdk_publication_material_wire(
   value : Instance,
   material : StoredMaterial,
   plan : @local_run.LocalRunPlan,
-) -> Result[String, Int] {
+) -> Result[String, Int32] {
   guard value.runs.get(material.run) is Some(record) &&
     value.run_configurations.get(record.configuration) is Some(configuration) &&
     configuration.sdk is Some(sdk) &&
@@ -140,8 +140,8 @@ fn sdk_publication_step_wire(
   key : String,
   revision : Int64,
   body : Bytes,
-  limit : Int,
-) -> Result[String, Int] {
+  limit : Int32,
+) -> Result[String, Int32] {
   try {
     let writer = @encode.writer(limit, 6, 1)
     @encode.begin_object(writer)
@@ -165,7 +165,10 @@ fn sdk_publication_step_wire(
 ///|
 /// Reobserve original saved rows in the actual Host transaction. Candidate
 /// validation cannot complete a write or authorize dispatch by itself.
-pub fn validate_sdk_publication_material(nonce : Int64, handle : Int) -> Int {
+pub fn validate_sdk_publication_material(
+  nonce : Int64,
+  handle : Int32,
+) -> Int32 {
   if selected(nonce) is Some(value) &&
     value.materials.get(handle) is Some({ file_publication: Some(binding), .. }) {
     return observe_sdk_file_publication(value, handle, binding, false)
@@ -211,7 +214,7 @@ pub fn validate_sdk_publication_material(nonce : Int64, handle : Int) -> Int {
 ///|
 /// Adopt only an actual same-Store successor through the Common Owner. A
 /// saved candidate, physical response or generation alone is insufficient.
-pub fn confirm_sdk_publication_material(nonce : Int64, handle : Int) -> Int {
+pub fn confirm_sdk_publication_material(nonce : Int64, handle : Int32) -> Int32 {
   if selected(nonce) is Some(value) &&
     value.materials.get(handle) is Some({ file_publication: Some(binding), .. }) {
     return observe_sdk_file_publication(value, handle, binding, true)

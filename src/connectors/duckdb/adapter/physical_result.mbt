@@ -1,9 +1,9 @@
 ///|
 pub(all) struct PhysicalResultLimits {
-  max_rows : Int
-  max_cells : Int
-  max_nodes : Int
-  max_text_bytes : Int
+  max_rows : Int32
+  max_cells : Int32
+  max_nodes : Int32
+  max_text_bytes : Int32
 }
 
 ///|
@@ -15,8 +15,8 @@ pub(all) enum PhysicalResultIssue {
   RowLimit
   CellLimit
   Terminal
-  FieldType(Int, ValueIssue)
-  Cell(Int, Int, ValueIssue)
+  FieldType(Int32, ValueIssue)
+  Cell(Int32, Int32, ValueIssue)
 }
 
 ///|
@@ -24,19 +24,19 @@ pub(all) enum PhysicalResultIssue {
 /// evidence. The owner must retain this exact receiver across all result chunks.
 struct PhysicalResult {
   schema : @schema.Schema
-  mappings : Array[(Int, ValueMapping)]
+  mappings : Array[(Int32, ValueMapping)]
   limits : PhysicalResultLimits
-  mut rows : Int
-  mut cells : Int
-  mut nodes : Int
-  mut text_bytes : Int
+  mut rows : Int32
+  mut cells : Int32
+  mut nodes : Int32
+  mut text_bytes : Int32
   mut terminal : Bool
 }
 
 ///|
 struct PhysicalBatch {
   owner : PhysicalResult
-  rows : Int
+  rows : Int32
   values : Array[@admitted.CheckedValue]
 }
 
@@ -45,7 +45,7 @@ pub fn prepare_physical_result(
   schema : @schema.Schema,
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
 ) -> Result[PhysicalResult, PhysicalResultIssue] {
   let expected = Array::makei(@schema.field_count(schema), index => {
     @schema.reference_name(@schema.field_at(schema, index).unwrap().name)
@@ -63,7 +63,7 @@ fn prepare_physical_result_named(
   expected_names : Array[String],
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
 ) -> Result[PhysicalResult, PhysicalResultIssue] {
   if limits.max_rows < 0 ||
     limits.max_cells < 0 ||
@@ -128,7 +128,7 @@ fn prepare_physical_result_named(
 /// Successful batches remain provisional and cannot alone issue completion.
 pub fn admit_physical_chunk(
   result : PhysicalResult,
-  row_count : Int,
+  row_count : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[PhysicalBatch, PhysicalResultIssue] {
   if result.terminal {
@@ -177,8 +177,8 @@ pub fn admit_physical_chunk(
 ///|
 pub fn physical_batch_cell(
   batch : PhysicalBatch,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.CheckedValue? {
   let count = batch.owner.mappings.length()
   if row < 0 || row >= batch.rows || column < 0 || column >= count {
@@ -188,7 +188,7 @@ pub fn physical_batch_cell(
 }
 
 ///|
-pub fn physical_batch_rows(batch : PhysicalBatch) -> Int {
+pub fn physical_batch_rows(batch : PhysicalBatch) -> Int32 {
   batch.rows
 }
 
@@ -206,12 +206,14 @@ pub fn physical_result_schema(result : PhysicalResult) -> @schema.Schema {
 /// Physical source column for each logical schema column. This is bounded
 /// metadata established from exact field names and contracts, not value
 /// admission or execution evidence.
-pub fn physical_result_source_columns(result : PhysicalResult) -> Array[Int] {
+pub fn physical_result_source_columns(result : PhysicalResult) -> Array[Int32] {
   result.mappings.map(mapping => mapping.0)
 }
 
 ///|
-pub fn physical_result_usage(result : PhysicalResult) -> (Int, Int, Int, Int) {
+pub fn physical_result_usage(
+  result : PhysicalResult,
+) -> (Int32, Int32, Int32, Int32) {
   (result.rows, result.cells, result.nodes, result.text_bytes)
 }
 

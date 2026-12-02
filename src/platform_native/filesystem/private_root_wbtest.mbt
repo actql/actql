@@ -1,6 +1,6 @@
 ///|
 #borrow(root)
-extern "C" fn test_private_mode(root : Root, mode : Int) -> Bool = "actql_native_filesystem_test_private_mode"
+extern "C" fn test_private_mode(root : Root, mode : Int32) -> Bool = "actql_native_filesystem_test_private_mode"
 
 ///|
 test "Native private Host root binds actual custody and rejects broad or aliased roots" {

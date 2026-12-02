@@ -14,8 +14,8 @@ fn[T] equality_raises(
 ///|
 fn drain_equality_steps(
   cursor : TypeEquality,
-  limit : Int,
-) -> (Bool?, Int) raise RelationError {
+  limit : Int32,
+) -> (Bool?, Int32) raise RelationError {
   let mut result = None
   let mut polls = 0
   for _ in 0..<limit {

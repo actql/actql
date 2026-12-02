@@ -14,7 +14,7 @@ priv struct ClientKeyedNativePageState {
 /// Immutable captured-page metadata only. It has no lookup/Source/Scope
 /// backpointer and does not attest Journal COMMIT, adoption or physical ACK.
 pub struct ClientKeyedNativeCapturedPage {
-  batch_index : Int
+  batch_index : Int32
   deadline_epoch_ms : Int64
   call_slot_cid : String
   batch_plan_cid : String
@@ -57,16 +57,16 @@ pub fn prepare_client_keyed_native_captured_page(
   capture : @row_host.RowKeyedSourceCapture,
   raw : ClientKeyedNativeRawResponse,
   recorded_at : String,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  workspace : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  workspace : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedNativeCapturedPage, ClientKeyedRequestIssue] {
   prepare_client_keyed_captured_page_owned(
     request,
@@ -95,10 +95,10 @@ pub fn prepare_client_keyed_captured_page(
   raw : ClientKeyedNativeRawResponse,
   recorded_at : String,
   limits : PublicationOutputExportLimits,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedNativeCapturedPage, ClientKeyedRequestIssue] {
   prepare_client_keyed_captured_page_owned(
     request,
@@ -124,16 +124,16 @@ fn prepare_client_keyed_captured_page_owned(
   capture : @row_host.RowKeyedSourceCapture,
   raw : ClientKeyedNativeRawResponse,
   recorded_at : String,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  workspace : Int?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  workspace : Int32?,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedNativeCapturedPage, ClientKeyedRequestIssue] {
   guard request.assembly_accounting is Some(state) &&
     state.planned_requests is Some(requests) &&
@@ -208,16 +208,16 @@ fn build_client_keyed_native_captured_page(
   raw : ClientKeyedNativeRawResponse,
   recorded_at : String,
   response_schema : String,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  workspace : Int?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  workspace : Int32?,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedNativeCapturedPage, ClientKeyedRequestIssue] {
   // Existing supplied-input export frame12H16R11W, page state1H6R,
   // capture/read/result/history Some4H4R4W and immutable metadata1H9R2W.
@@ -511,13 +511,13 @@ fn scan_client_keyed_native_page(
   partial : ClientKeyedNativePageState,
   output : @execution.CompletedOutput,
   read : @execution.SuppliedRelationRead,
-  actual_rows : Int,
+  actual_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  workspace : Int?,
+  max_work : Int32,
+  workspace : Int32?,
   grow : (@execution.ExecutionCapacity) -> Result[Unit, ClientKeyedRequestIssue],
 ) -> Result[String, ClientKeyedRequestIssue] {
   // Structural workspace slots are not a preallocated byte buffer. Keep the

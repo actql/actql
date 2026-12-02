@@ -1,7 +1,7 @@
 ///|
 fn installed_cold_read_fixture(
-  current? : () -> Unit = () => (),
-  parent_limit? : Int64 = 536870912L,
+  current~ : () -> Unit = () => (),
+  parent_limit~ : Int64 = 536870912L,
 ) -> (
   ClientInstalledManagedRun,
   @resources.Ledger,

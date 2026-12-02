@@ -5,11 +5,11 @@
 fn MemberResolution::source_prefix_carrier(
   self : MemberResolution,
   stages : Array[@wire.Cursor],
-  stage_index : Int,
+  stage_index : Int32,
   steps : Array[@wire.Cursor],
   catalog : @environment.SourceRequestContracts,
   model_tasks : @environment.ModelTasks?,
-  calendar_profile? : @environment.SelectedCalendarProfile? = None,
+  calendar_profile~ : @environment.SelectedCalendarProfile? = None,
 ) -> @carrier.Carrier? raise Abort {
   if self.probe_refused {
     return None
@@ -140,8 +140,8 @@ fn MemberResolution::source_prefix_carrier(
     Ok(value) => value
     Err(
       @stage_parameters.Declarations(
-        @parameters.ParameterIssue(BudgetExceeded, ..)
-      )
+        @parameters.ParameterIssue(BudgetExceeded, ..),
+      ),
     ) =>
       raise Abort(
         Expression({
@@ -198,8 +198,8 @@ fn MemberResolution::source_prefix_carrier(
     Err(@check_context.SourceViewProgramIssue::BudgetExceeded)
     | Err(
       @check_context.SourceViewProgramIssue::Program(
-        @stage_results.LocalProgramIssue::BudgetExceeded
-      )
+        @stage_results.LocalProgramIssue::BudgetExceeded,
+      ),
     ) =>
       raise Abort(
         Expression({

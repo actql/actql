@@ -2,36 +2,36 @@
 #borrow(database)
 extern "C" fn journal_batch_prepare_ffi(
   database : Database,
-  targets : Int,
-  guards : Int,
+  targets : Int32,
+  guards : Int32,
   maximum : Int64,
   base_bytes : Int64,
   slot_bytes : Int64,
-) -> Int = "actql_native_sqlite_journal_batch_prepare"
+) -> Int32 = "actql_native_sqlite_journal_batch_prepare"
 
 ///|
 #borrow(database, ns, key, exact)
 extern "C" fn journal_batch_bind_ffi(
   database : Database,
-  first : Int,
+  first : Int32,
   ns : Bytes,
-  ns_length : Int,
+  ns_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   value : Int64,
   exact : Bytes,
-  exact_length : Int,
-) -> Int = "actql_native_sqlite_journal_batch_bind"
+  exact_length : Int32,
+) -> Int32 = "actql_native_sqlite_journal_batch_bind"
 
 ///|
 #borrow(database)
-extern "C" fn journal_batch_step_ffi(database : Database) -> Int = "actql_native_sqlite_journal_batch_step"
+extern "C" fn journal_batch_step_ffi(database : Database) -> Int32 = "actql_native_sqlite_journal_batch_step"
 
 ///|
 #borrow(database)
 extern "C" fn journal_batch_field_ffi(
   database : Database,
-  column : Int,
+  column : Int32,
 ) -> Int64 = "actql_native_sqlite_journal_batch_field"
 
 ///|
@@ -40,17 +40,17 @@ extern "C" fn journal_batch_body_ffi(database : Database) -> Bytes = "actql_nati
 
 ///|
 #borrow(database)
-extern "C" fn journal_batch_finish_ffi(database : Database) -> Int = "actql_native_sqlite_journal_batch_finish"
+extern "C" fn journal_batch_finish_ffi(database : Database) -> Int32 = "actql_native_sqlite_journal_batch_finish"
 
 ///|
 fn Database::bind_original_journal_batch(
   self : Database,
-  parameter : Int,
+  parameter : Int32,
   namespace_name : String,
   key : String,
   value : Int64,
   exact : Bytes,
-  exact_length : Int,
+  exact_length : Int32,
 ) -> Result[Unit, NativeSqliteIssue] {
   let ns = @utf8.encode(namespace_name)
   let key = @utf8.encode(key)

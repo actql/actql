@@ -2,9 +2,9 @@
 // Original child of one admitted Mock Project and the existing installed
 // base Checker, usable only for Check under the same current configuration.
 priv struct StoredMockProjectCheck {
-  mut project : Int
-  mut base : Int
-  mut configuration : Int
+  mut project : Int32
+  mut base : Int32
+  mut configuration : Int32
   capacity : @resources.CapacityReservation
   mut charged : Int64
   mut prepared_publication : @source_publication.PreparedPublishedQueryEnvironment?
@@ -38,7 +38,7 @@ fn prepare_original_project_check(
   value : Instance,
   record : StoredOriginalMetadata,
   slot : @buffers.BufferSlot,
-) -> Int {
+) -> Int32 {
   guard @buffers.buffer_length(value.pool, slot) is Some(bytes) &&
     original_mock_project_input_capacity(bytes, check_installation=true)
     is Some(prefix) else {
@@ -232,8 +232,8 @@ fn prepare_original_local_project_check(
   current : StoredRunConfiguration,
   account : @authorization.AdmittedAccountConfiguration,
   inputs : StoredLocalProjectInputs,
-  initial_prefix? : Int64? = None,
-) -> Int {
+  initial_prefix~ : Int64? = None,
+) -> Int32 {
   match run_configuration_current(value, current) {
     Ok(_) => ()
     Err(code) => return code
@@ -295,8 +295,8 @@ fn prepare_portable_model_check_environment(
   current : StoredRunConfiguration,
   account : @authorization.AdmittedAccountConfiguration,
   task : @environment.NormalizedPublicModelTask,
-  file_inputs? : StoredLocalProjectInputs? = None,
-) -> Int {
+  file_inputs~ : StoredLocalProjectInputs? = None,
+) -> Int32 {
   match run_configuration_current(value, current) {
     Ok(_) => ()
     Err(code) => return code
@@ -476,7 +476,7 @@ fn StoredMockProjectCheck::settle(
   root : @resources.Ledger,
   prefix : Int64,
   retained : Int64,
-  runtime_bytes? : Int64 = 0L,
+  runtime_bytes~ : Int64 = 0L,
 ) -> Bool {
   // The optional originals can have zero bytes. The unit price stays positive.
   guard @execution.checked_preparation_add_product(prefix, retained, 1L)
@@ -516,7 +516,7 @@ fn assemble_original_mock_project_check(
     @source_publication.PreparedPublishedQueryEnvironment,
     Int64,
   ),
-  Int,
+  Int32,
 ] {
   guard @host.mock_project_check_assembly_inventory(
       base.environment,

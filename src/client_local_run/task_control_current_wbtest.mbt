@@ -181,8 +181,8 @@ test "Core owner control pause during actual work parks after its output and ter
   let current = account(Allow)
   let start = compute_start(host)
   let available = Ref(true)
-  let retained : Array[@managed.LocalManagedDispatchOperations[Int]] = []
-  let outputs : Map[Int, @execution.ManagedCompletedOutput[Int]] = Map([])
+  let retained : Array[@managed.LocalManagedDispatchOperations[Int32]] = []
+  let outputs : Map[Int32, @execution.ManagedCompletedOutput[Int32]] = Map([])
   let first = start_local_compute_task(
       host,
       start,

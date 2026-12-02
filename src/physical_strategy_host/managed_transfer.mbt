@@ -5,7 +5,7 @@
 /// retention, temporary execution capacity, and cleanup responsibility.
 struct ManagedTransfer {
   owner : CapturedDAG
-  source_task : Int
+  source_task : Int32
   reservation : @resources.Reservation
   mut transferred_bytes : Int64
   mut settled : Bool
@@ -21,8 +21,8 @@ struct ManagedTransfer {
 /// source occurrence that paid for it.
 struct ManagedTransferReceipt {
   owner : CapturedDAG
-  source_task : Int
-  attempt : Int
+  source_task : Int32
+  attempt : Int32
   transferred_bytes : Int64
   retained_bytes : Int64
   transfer : ManagedTransfer
@@ -35,7 +35,7 @@ struct ManagedTransferReceipt {
 /// reservation before any representation access starts.
 pub fn begin_captured_managed_transfer(
   run : CapturedDAG,
-  source_task : Int,
+  source_task : Int32,
   transfer_bytes : Int64,
   retained_bytes : Int64,
   execution_bytes : Int64,
@@ -233,14 +233,14 @@ pub fn captured_managed_transfer_pending(transfer : ManagedTransfer) -> Bool {
 ///|
 pub fn captured_managed_transfer_receipt_source(
   receipt : ManagedTransferReceipt,
-) -> Int {
+) -> Int32 {
   receipt.source_task
 }
 
 ///|
 pub fn captured_managed_transfer_receipt_attempt(
   receipt : ManagedTransferReceipt,
-) -> Int {
+) -> Int32 {
   receipt.attempt
 }
 
@@ -268,7 +268,7 @@ pub fn captured_managed_transfer_receipt_available(
 pub fn captured_managed_transfer_receipt_matches(
   receipt : ManagedTransferReceipt,
   transfer : ManagedTransfer,
-  source_task : Int,
+  source_task : Int32,
   transferred_bytes : Int64,
   retained_bytes : Int64,
 ) -> Bool {

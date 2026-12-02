@@ -4,7 +4,11 @@ test "SQL ROLLUP lowers complete prefixes of atomic grouping items" {
     "SELECT x, y, COUNT(*) AS n FROM t WHERE y > 0 GROUP BY ROLLUP((x, y), x)",
     syntax_limits(),
   ).unwrap()
-  let actual = compile(query, join_order_context(), construction_limits()).unwrap()
+  let actual = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
   match @check.check_parsed(actual, check_environment(), None, check_limits()) {
     Checked(_) => ()
     Rejected(error) => raise @check.diagnostic_cause(error)
@@ -20,7 +24,7 @@ test "SQL ROLLUP lowers complete prefixes of atomic grouping items" {
 ///|
 test "SQL ROLLUP retains nullable key contracts and original aggregate contracts" {
   let source = "WITH t AS (SELECT 'a' AS k, CAST(NULL AS STRING) AS s, 10 AS v UNION ALL SELECT 'a' AS k, 'x' AS s, 20 AS v UNION ALL SELECT 'b' AS k, 'x' AS s, 30 AS v) SELECT k, s, SUM(v) AS total, COUNT(*) AS n FROM t GROUP BY ROLLUP(k, s)"
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),

@@ -9,10 +9,10 @@ fn keyed_work_resource() -> String {
 // component has no provider send, durable Store or physical stop acceptance.
 fn keyed_work_original_fixture(
   rows_wire : String,
-  max_rows : Int,
-  max_work : Int,
-  completion? : Bool = false,
-  resources? : Array[String]? = None,
+  max_rows : Int32,
+  max_work : Int32,
+  completion~ : Bool = false,
+  resources~ : Array[String]? = None,
 ) -> (ClientKeyedLookupInput, () -> Bool, @row_host.RowDeclaration) raise {
   let (prepared, keyed, declaration) = generic_file_effect_fixture(
     whole=true,
@@ -339,7 +339,7 @@ test "keyed canonical request search fits original finite work for 101 distinct 
 ///|
 fn keyed_work_request(
   lookup : ClientKeyedLookupInput,
-  row : Int,
+  row : Int32,
 ) -> ClientKeyedRequest raise {
   let preparation = start_client_keyed_lookup_request(lookup, row).unwrap()
   for _ in 0..<10000 {
@@ -353,7 +353,7 @@ fn keyed_work_request(
 }
 
 ///|
-fn keyed_work_rows(count : Int) -> String {
+fn keyed_work_rows(count : Int32) -> String {
   "[" +
   Array::makei(count, index => {
     "{\"path\":\"same.txt\",\"resource\":" +

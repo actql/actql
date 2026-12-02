@@ -17,10 +17,10 @@ fn closed_values_policy_ascii(text : String, version : Bool) -> Bool {
 ///|
 fn closed_values_policy_scalar_body(
   body : @decode.Cursor,
-  fields : Int,
-  key_units : Int,
-  longest_key : Int,
-  version_units : Int,
+  fields : Int32,
+  key_units : Int32,
+  longest_key : Int32,
+  version_units : Int32,
 ) -> Bool {
   guard @decode.object_length(body) is Some(count) && count <= fields else {
     return false

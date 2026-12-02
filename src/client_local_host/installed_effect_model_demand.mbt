@@ -18,9 +18,9 @@ struct ClientInstalledEffectModelDemand {
   read_execution_bytes : Int64
   bootstrap_retained_bytes : Int64
   bootstrap_execution_bytes : Int64
-  max_reservations : Int
-  max_holdings : Int
-  max_delegations : Int
+  max_reservations : Int32
+  max_holdings : Int32
+  max_delegations : Int32
   components : Array[ClientInstalledEffectModelDemand]?
 }
 
@@ -38,11 +38,11 @@ pub fn prepare_installed_effect_model_demand(
   model_limits : @resources.LedgerLimits,
   read_retained_bytes : Int64,
   read_execution_bytes : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  bootstrap? : (Int64, Int64)? = None,
-  publication? : @execution.ExecutionCapacity? = None,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  bootstrap~ : (Int64, Int64)? = None,
+  publication~ : @execution.ExecutionCapacity? = None,
 ) -> Result[ClientInstalledEffectModelDemand, ClientInstalledManagedRunIssue] {
   if !@publication_host.client_compiled_run_matches_effect(
       compiled, prepared, compilation,
@@ -111,8 +111,8 @@ fn installed_model_demand_limits(
   model_limits : @resources.LedgerLimits,
   read_retained_bytes : Int64,
   read_execution_bytes : Int64,
-  bootstrap? : (Int64, Int64)? = None,
-  publication? : @execution.ExecutionCapacity? = None,
+  bootstrap~ : (Int64, Int64)? = None,
+  publication~ : @execution.ExecutionCapacity? = None,
 ) -> @resources.LedgerLimits? {
   // These are the original Scope bootstrap and simultaneous read allowance.
   // Both stay retained until the original census/reader retires. Count their
@@ -283,9 +283,9 @@ pub fn prepare_installed_effect_models_demand(
     e = next_e
     br = Int64::max(br, original.bootstrap_retained_bytes)
     be = Int64::max(be, original.bootstrap_execution_bytes)
-    reservations = Int::max(reservations, original.max_reservations)
-    holdings = Int::max(holdings, original.max_holdings)
-    delegations = Int::max(delegations, original.max_delegations)
+    reservations = Int32::max(reservations, original.max_reservations)
+    holdings = Int32::max(holdings, original.max_holdings)
+    delegations = Int32::max(delegations, original.max_delegations)
   }
   guard @execution.execution_capacity(publication_r, publication_e)
     is Some(publication) &&

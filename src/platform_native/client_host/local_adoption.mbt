@@ -67,19 +67,19 @@ pub(all) enum NativeLocalAdoptionIssue {
   Inspection(NativeClientStateInspectionIssue)
   InstallationReadTransactionFailure(
     NativeLocalAdoptionIssue,
-    NativeClientRunJournalIssue
+    NativeClientRunJournalIssue,
   )
   OriginalResources(@arena.InstalledArenaLocalHostResourcesIssue)
   OriginalResourceScopePending
   OriginalResourceLeave(
     NativeLocalAdoptionIssue?,
-    @arena.InstalledArenaLocalHostResourcesIssue
+    @arena.InstalledArenaLocalHostResourcesIssue,
   )
   InspectionCleanup(@journal.NativeRemoteJournalIssue)
   InspectionPending(
     NativeLocalAdoptionIssue?,
     NativeLocalAdoptionIssue,
-    @journal.CoordinatorInitializationCleanup
+    @journal.CoordinatorInitializationCleanup,
   )
 }
 
@@ -144,7 +144,7 @@ fn local_adoption_read(
   root : @filesystem.Root,
   name : String,
   max_bytes : Int64,
-  prepare? : ((Int64) -> Bool)? = None,
+  prepare~ : ((Int64) -> Bool)? = None,
 ) -> Result[(Bytes, @filesystem.NativeFileGeneration), NativeLocalAdoptionIssue] {
   local_adoption_read_observed(root, name, Some(max_bytes), prepare~)
 }
@@ -154,7 +154,7 @@ fn local_adoption_read_observed(
   root : @filesystem.Root,
   name : String,
   max_bytes : Int64?,
-  prepare? : ((Int64) -> Bool)? = None,
+  prepare~ : ((Int64) -> Bool)? = None,
 ) -> Result[(Bytes, @filesystem.NativeFileGeneration), NativeLocalAdoptionIssue] {
   let generation = match root.inspect_generation(name) {
     Ok(Some(value)) => value
@@ -267,9 +267,9 @@ pub fn begin_native_local_host_adoption(
   source_name : String,
   account_id : String,
   crypto : @crypto.Library,
-  configuration_files? : Array[String] = [],
-  managed_root_path? : String? = None,
-  existing_only? : Bool = false,
+  configuration_files~ : Array[String] = [],
+  managed_root_path~ : String? = None,
+  existing_only~ : Bool = false,
 ) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionIssue] {
   begin_native_local_host_adoption_original(
     parent_path,
@@ -287,7 +287,7 @@ pub fn begin_native_local_host_adoption(
 ///|
 fn NativeLocalAdoptionSession::check_original(
   self : NativeLocalAdoptionSession,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.closed {
     return Err(Closed)
@@ -306,7 +306,7 @@ fn NativeLocalAdoptionSession::check_original(
 ///|
 fn NativeLocalAdoptionSession::check_original_after_read_custody(
   self : NativeLocalAdoptionSession,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.closed {
     return Err(Closed)
@@ -368,7 +368,7 @@ fn NativeLocalAdoptionSession::check_original_after_read_custody(
 /// exact creation witness stays ambiguous and cannot be overwritten or adopted.
 pub fn NativeLocalAdoptionSession::stage_configuration(
   self : NativeLocalAdoptionSession,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   match self.check_original(construction~) {
     Ok(_) => ()
@@ -384,7 +384,7 @@ pub fn NativeLocalAdoptionSession::stage_configuration(
 // another source-admission boundary or cache an Allow decision.
 fn NativeLocalAdoptionSession::stage_configuration_after_original(
   self : NativeLocalAdoptionSession,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if self.closed {
     return Err(Closed)
@@ -403,7 +403,7 @@ fn NativeLocalAdoptionSession::stage_configuration_after_original(
 ///|
 fn NativeLocalAdoptionSession::stage_configuration_after_read_custody(
   self : NativeLocalAdoptionSession,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let existing = match self.root.inspect_generation("account.json") {
     Ok(value) => value

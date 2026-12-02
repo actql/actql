@@ -1,7 +1,7 @@
 ///|
 fn publication_plan_fixture(
   prepared : @publication_host.PreparedClientProgram,
-  source_free_max_work? : Int? = None,
+  source_free_max_work~ : Int32? = None,
 ) -> ClientInstalledManagedSourceFreePreparation {
   let assets = @publication_host.client_local_product_assets()
   prepare_installed_managed_source_free_with_contracts(
@@ -97,14 +97,14 @@ test "result publication limits reuse the checked graph envelope and payload cap
   assert_eq(limits.payload_wire.max_nodes, exported.wire.max_nodes)
   assert_eq(
     limits.payload_wire.max_depth,
-    Int::min(exported.wire.max_depth, 64),
+    Int32::min(exported.wire.max_depth, 64),
   )
   assert_eq(limits.payload_wire.max_columns, envelope.fields)
   assert_eq(limits.payload_wire.max_order_work, exported.wire.max_order_work)
   assert_eq(limits.logical_wire.max_nodes, exported.wire.max_nodes + 3)
   assert_eq(
     limits.logical_wire.max_depth,
-    Int::min(exported.wire.max_depth, 64) + 2,
+    Int32::min(exported.wire.max_depth, 64) + 2,
   )
   assert_eq(limits.schema.max_fields, envelope.fields)
   assert_eq(limits.schema.max_bytes, 79)

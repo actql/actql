@@ -9,9 +9,9 @@ import {
 }
 
 // Values
-pub fn at(Declarations, Int) -> Declaration?
+pub fn at(Declarations, Int32) -> Declaration?
 
-pub fn count(Declarations) -> Int
+pub fn count(Declarations) -> Int32
 
 pub fn emit_declaration(Declaration, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
@@ -23,15 +23,16 @@ pub fn program(Declarations) -> @stage_syntax.Program
 
 pub fn source(Declaration) -> @decode_core.Cursor
 
-pub fn work(Declarations) -> Int
+pub fn work(Declarations) -> Int32
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum Constraint {
   Resource(String)
   Content(String?)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Declaration {
   name : String
@@ -53,8 +54,8 @@ pub enum Issue {
 }
 
 pub(all) struct Limits {
-  max_bindings : Int
-  max_work : Int
+  max_bindings : Int32
+  max_work : Int32
 }
 
 // Type aliases

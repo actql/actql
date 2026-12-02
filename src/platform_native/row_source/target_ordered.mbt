@@ -6,8 +6,8 @@ pub fn prepare_native_relation_file_ordered_target_io(
   writable : Array[String],
   key_wire : String,
   mutation : NativeRelationFileTargetMutation,
-  before_response : (Int) -> Bool,
-  predecessor? : NativeRelationFileReplacementAck? = None,
+  before_response : (Int32) -> Bool,
+  predecessor~ : NativeRelationFileReplacementAck? = None,
 ) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue] {
   guard provider.ordered_key is Some(key) else { return Err(InvalidInput) }
   prepare_native_relation_file_target_io_original(
@@ -27,10 +27,10 @@ pub fn prepare_native_relation_file_ordered_target_io(
 /// measured response length. The second result is write allocation placement.
 pub fn native_relation_file_ordered_target_construction(
   provider : NativeRelationFilePreparedProvider,
-  writable_fields : Int,
+  writable_fields : Int32,
   key_wire : String,
   mutation : NativeRelationFileTargetMutation,
-  response_bytes : Int?,
+  response_bytes : Int32?,
 ) -> (@execution.ExecutionCapacity, Int64)? {
   guard provider.ordered_key is Some(key) else { return None }
   let size = response_bytes.unwrap_or(0)
@@ -81,7 +81,7 @@ pub fn native_relation_file_ordered_target_construction(
 ///|
 fn ordered_target_key_capacity(
   key : @rows.RelationDocumentPreparedKey,
-  wire_utf16 : Int,
+  wire_utf16 : Int32,
 ) -> (@execution.ExecutionCapacity, Int64)? {
   guard @rows.relation_target_key_wire_workspace_inventory(key, wire_utf16)
     is Some(units) &&

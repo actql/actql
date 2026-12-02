@@ -17,7 +17,7 @@ fn original_funded_start_read(
   // constructing the original Ledger; do not replace it after Model begins.
   let ledger = @resources.create_ledger({
     ..limits.model.ledger,
-    attempts: Int::min(limits.model.ledger.attempts, 4),
+    attempts: Int32::min(limits.model.ledger.attempts, 4),
     transfer_bytes: Int64::min(limits.model.ledger.transfer_bytes, 133072L),
   }).unwrap()
   let bootstrap = @resources.reserve_capacity(ledger, 3L, 2L).unwrap()
@@ -29,7 +29,7 @@ fn original_funded_start_read(
 }
 
 ///|
-fn original_funded_start_provider(calls : Ref[Int]) -> @model.ModelProvider {
+fn original_funded_start_provider(calls : Ref[Int32]) -> @model.ModelProvider {
   @model.install_model_provider("models/fixture", _ => {
     calls.val += 1
     Ok({
@@ -49,7 +49,7 @@ fn original_funded_start_provider(calls : Ref[Int]) -> @model.ModelProvider {
 ///|
 fn original_funded_start_from_read(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   registry : @input.ClientInstalledSequenceContracts,
   values : String,
   provider : @model.ModelProvider,
@@ -115,9 +115,9 @@ test "original funded start refuses envelope before input and retains same read"
       is Err(
         OriginalCapacity(
           @publication_host.Read(
-            @publication_host.Resource(@resources.Resource(actual))
-          )
-        )
+            @publication_host.Resource(@resources.Resource(actual)),
+          ),
+        ),
       ) &&
       actual == expected,
     )
@@ -383,9 +383,9 @@ test "original funded start aliased consumer enters once and keeps original read
     is Err(
       OriginalCapacity(
         @publication_host.Read(
-          @publication_host.Resource(@resources.SpentClaim)
-        )
-      )
+          @publication_host.Resource(@resources.SpentClaim),
+        ),
+      ),
     ),
   )
   assert_true(
@@ -469,9 +469,9 @@ test "original funded start input refusal spends same ticket without losing orig
     is Err(
       OriginalCapacity(
         @publication_host.Read(
-          @publication_host.Resource(@resources.SpentClaim)
-        )
-      )
+          @publication_host.Resource(@resources.SpentClaim),
+        ),
+      ),
     ),
   )
   assert_eq(calls.val, 0)

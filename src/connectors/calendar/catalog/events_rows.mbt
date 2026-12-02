@@ -121,9 +121,9 @@ fn events_default_boolean(
 fn events_temporal_values(
   row : @decode.ObjectView,
   query : CalendarEventsQuery,
-  remaining_work : Int,
+  remaining_work : Int32,
 ) -> Result[
-  (@admitted.Value, @admitted.Value, @admitted.Value, Int),
+  (@admitted.Value, @admitted.Value, @admitted.Value, Int32),
   CalendarEventsIssue,
 ] {
   let unspecified = match events_default_boolean(row, "endTimeUnspecified") {
@@ -393,7 +393,7 @@ pub fn project_calendar_events(
 }
 
 ///|
-pub fn calendar_events_row_count(page : CalendarEventsPage) -> Int {
+pub fn calendar_events_row_count(page : CalendarEventsPage) -> Int32 {
   page.rows.length()
 }
 
@@ -419,15 +419,15 @@ pub fn calendar_events_ids(page : CalendarEventsPage) -> Array[String] {
 pub fn calendar_events_rows_wire(
   page : CalendarEventsPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, CalendarEventsIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
   let columns = calendar_events_column_names()
-  let selected : Array[(String, Int)] = []
+  let selected : Array[(String, Int32)] = []
   for name in names {
     if selected.any(item => item.0 == name) {
       return Err(InvalidSelection(name))
@@ -466,9 +466,9 @@ pub fn calendar_events_rows_wire(
 
 ///|
 pub fn calendar_events_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, CalendarEventsIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -511,9 +511,9 @@ pub fn calendar_events_facts_wire() -> String {
 ///|
 pub fn calendar_events_metadata_wire(
   page : CalendarEventsPage,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, CalendarEventsIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

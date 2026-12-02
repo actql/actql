@@ -4,8 +4,12 @@ test "CTE JOIN prefilter retains ordinary dotted property control" {
   let query = @query.parse_query(text, syntax_limits()).unwrap()
   for
     program in [
-      compile(query, join_property_context(), construction_limits()).unwrap(),
-      compile_query_script(
+      @query_program.compile(
+        query,
+        join_property_context(),
+        construction_limits(),
+      ).unwrap(),
+      @query_program.compile_query_script(
         @query.single_query_script(query),
         join_property_context(),
         construction_limits(),
@@ -23,8 +27,12 @@ test "CTE JOIN prefilter connects parenthesized range properties" {
   let query = @query.parse_query(text, syntax_limits()).unwrap()
   for
     program in [
-      compile(query, join_property_context(), construction_limits()).unwrap(),
-      compile_query_script(
+      @query_program.compile(
+        query,
+        join_property_context(),
+        construction_limits(),
+      ).unwrap(),
+      @query_program.compile_query_script(
         @query.single_query_script(query),
         join_property_context(),
         construction_limits(),
@@ -66,7 +74,7 @@ test "prefilter quoted range parameter and authored JOIN ceiling are retained" {
     ..join_property_context(),
     parameter_declarations: Some(number_parameter_declarations()),
   }
-  let actual = compile(query, context, construction_limits()).unwrap()
+  let actual = @query_program.compile(query, context, construction_limits()).unwrap()
   let supplied = @wire.admit(
     @source.parse_json("{\"p\":15}", construction_limits().source.source).unwrap(),
     construction_limits().source.tree,
@@ -88,7 +96,7 @@ test "prefilter quoted range parameter and authored JOIN ceiling are retained" {
 ///|
 test "prefilter value receiver wins its same-named range without inventing a peer" {
   let text = "WITH lefts AS (SELECT id, payload, 90 AS score FROM objects), rights AS (SELECT id, other FROM others) FROM lefts AS payload |> WHERE (payload.payload).score > 15 |> JOIN rights AS r ON payload.id = r.id MAX_OUTPUT_ROWS 12 |> SELECT payload.id, r.other.score"
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     join_property_context(),
     construction_limits(),
@@ -100,7 +108,11 @@ test "prefilter value receiver wins its same-named range without inventing a pee
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(future, join_property_context(), construction_limits())
+    @query_program.compile(
+      future,
+      join_property_context(),
+      construction_limits(),
+    )
     is Err(Expression({ issue: UnknownReference, origin: Some(_), })),
   )
 }

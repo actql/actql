@@ -11,9 +11,9 @@ fn window_input_proof(
   units : Array[BuiltUnit],
   source : UnitOperationSource,
   limit : @context.WindowMembershipLimit,
-  candidate : Int,
+  candidate : Int32,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> WindowInputProof raise UnitBuildFailure {
   let remaining = IdentityBudget::{ ..budget, }
   identity_charge(remaining, 1)

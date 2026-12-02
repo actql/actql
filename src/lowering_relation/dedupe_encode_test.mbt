@@ -42,8 +42,8 @@ test "dedupe emits authored repeated keys and explicit representative invariants
       is Err(
         @lowering_relation.KernelFailure(
           1,
-          @lowering_relation.KernelBudgetExceeded
-        )
+          @lowering_relation.KernelBudgetExceeded,
+        ),
       ),
     )
   }

@@ -3,49 +3,49 @@
 extern "C" fn insert_body_extent_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   body : Bytes,
-  body_length : Int,
+  body_length : Int32,
   body_extent : Int64,
-) -> Int = "actql_native_sqlite_database_insert_with_body_extent"
+) -> Int32 = "actql_native_sqlite_database_insert_with_body_extent"
 
 ///|
 #borrow(database, scope, key, body)
 extern "C" fn compare_exchange_body_extent_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   revision : Int64,
   body : Bytes,
-  body_length : Int,
+  body_length : Int32,
   body_extent : Int64,
-) -> Int = "actql_native_sqlite_database_compare_exchange_with_body_extent"
+) -> Int32 = "actql_native_sqlite_database_compare_exchange_with_body_extent"
 
 ///|
 #borrow(database, scope, key)
 extern "C" fn observe_body_extent_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
-) -> Int = "actql_native_sqlite_database_observe_body_extent"
+  key_length : Int32,
+) -> Int32 = "actql_native_sqlite_database_observe_body_extent"
 
 ///|
 #borrow(database, scope, key)
 extern "C" fn read_exact_body_extent_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   revision : Int64,
   body_extent : Int64,
-) -> Int = "actql_native_sqlite_database_read_exact_body_extent"
+) -> Int32 = "actql_native_sqlite_database_read_exact_body_extent"
 
 ///|
 /// The enclosing original Owner has already backed these exact Bytes and
@@ -205,24 +205,24 @@ pub fn Database::read_exact_body_extent(
 extern "C" fn observe_scan_body_extent_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   after : Bytes,
-  after_length : Int,
-) -> Int = "actql_native_sqlite_database_observe_scan_body_extent"
+  after_length : Int32,
+) -> Int32 = "actql_native_sqlite_database_observe_scan_body_extent"
 
 ///|
 #borrow(database, scope, after, key)
 extern "C" fn scan_exact_body_extent_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   after : Bytes,
-  after_length : Int,
+  after_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   revision : Int64,
   body_extent : Int64,
-) -> Int = "actql_native_sqlite_database_scan_exact_body_extent"
+) -> Int32 = "actql_native_sqlite_database_scan_exact_body_extent"
 
 ///|
 /// Observe only the next key and row extent. The bounded key/control copy uses

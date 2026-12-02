@@ -12,10 +12,10 @@ fn stream_fixture_wire(value : @json.CanonicalValue) -> String {
 fn stream_test(
   value : @json.CanonicalValue,
   target : EvidenceStreamTarget,
-  workspace : Int,
-  bytes? : Int = 65536,
-  nodes? : Int = 4096,
-  depth? : Int = 32,
+  workspace : Int32,
+  bytes~ : Int32 = 65536,
+  nodes~ : Int32 = 4096,
+  depth~ : Int32 = 32,
 ) -> EvidenceStreamPreparation {
   start_evidence_stream(value, target, bytes, nodes, depth, workspace)
 }

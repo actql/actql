@@ -25,7 +25,7 @@ fn pipeline_core_read_control_construction_extent() -> @shape.CollectionConstruc
 ///|
 fn pipeline_core_read_entry_construction(
   source : @decode.Cursor,
-  input_count : Int,
+  input_count : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if input_count < 0 {
     return None
@@ -89,7 +89,7 @@ fn pipeline_core_read_entry_holdings(
     is Some(arrays) &&
     @shape.map_retained_extent(
       1L,
-      body.names.capacity().to_int64(),
+      @map_capacity.map_bucket_capacity(body.names).to_int64(),
       body.names.length().to_int64(),
     )
     is Some(names) &&

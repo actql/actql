@@ -2,9 +2,9 @@
 /// Private references fixed by the original receiving and producing Scopes.
 /// This record carries no credentials, captured rows, or dispatch authority.
 priv struct NativeModelEntryDependencyPort {
-  input : Int
-  stage : Int
-  step : Int
+  input : Int32
+  stage : Int32
+  step : Int32
   artifact : String
   manifest : String
   producer_scope : String
@@ -75,7 +75,7 @@ let native_dependent_model_entry_version = "actql-native-dependent-model-call-or
 // only. The existing Entry quote still owns its three escaped evidence wires.
 fn native_model_entry_dependency_geometry(
   dependency : NativeModelEntryDependency?,
-) -> (Int64, Int, Int)? {
+) -> (Int64, Int32, Int32)? {
   guard dependency is Some(value) else { return Some((0L, 16, 2)) }
   if value.ports.is_empty() || value.producers.is_empty() {
     return None
@@ -178,7 +178,7 @@ fn emit_native_model_entry_dependency(
 fn native_dependent_entry_index(
   fields : @decode.ObjectView,
   key : String,
-) -> Int? {
+) -> Int32? {
   guard @decode.lookup(fields, key) is Some(value) &&
     @decode.int32(value) is Ok(index) &&
     index >= 0 else {
@@ -306,7 +306,7 @@ fn admit_native_saved_dependent_inventory(
   reads : NativeClientJournalReadAccess,
   raw_dependency : @decode.Cursor,
   attempt_cid : String,
-  nodes : Int,
+  nodes : Int32,
 ) -> Result[NativeModelEntryDependency, NativeClientRunJournalIssue] {
   // Fund the vectors and lookup tables while the original parsed tree is live.
   guard @execution.preparation_representation_cost({

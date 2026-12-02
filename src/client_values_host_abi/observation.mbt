@@ -34,15 +34,15 @@ pub fn client_values_host_observation_scope_key(
 pub fn client_values_host_observation_budget(
   scope : @observation.ObservationScope,
   request_key : String,
-  max_records : Int,
-  max_bytes : Int,
+  max_records : Int32,
+  max_bytes : Int32,
   fresh_request : Bool,
   saved_scope_key : String?,
   saved_request_key : String,
-  saved_max_records : Int,
-  saved_max_bytes : Int,
-  saved_records : Int,
-  saved_bytes : Int,
+  saved_max_records : Int32,
+  saved_max_bytes : Int32,
+  saved_records : Int32,
+  saved_bytes : Int32,
   saved_fact_hashes : Array[String],
 ) -> Result[@observation.ObservationBudget, @observation.ObservationIssue] {
   let saved = saved_scope_key.map(scope_key => @observation.ObservationBudgetSnapshot::{
@@ -66,7 +66,7 @@ pub fn client_values_host_charge_observation(
   scope : @observation.ObservationScope,
   request_key : String,
   fact : String?,
-  record_bytes : Int,
+  record_bytes : Int32,
 ) -> Result[Bool, @observation.ObservationIssue] {
   @observation.charge_observation(
     budget, scope, request_key, fact, record_bytes,
@@ -77,7 +77,7 @@ pub fn client_values_host_charge_observation(
 #export_name("clientValuesHostObservationBudgetSnapshot")
 pub fn client_values_host_observation_budget_snapshot(
   budget : @observation.ObservationBudget,
-) -> (String, String, Int, Int, Int, Int, Array[String]) {
+) -> (String, String, Int32, Int32, Int32, Int32, Array[String]) {
   let saved = @observation.observation_budget_snapshot(budget)
   (
     saved.scope_key,

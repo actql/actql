@@ -4,7 +4,7 @@ pub fn valid_limits(limits : Limits) -> Bool {
 }
 
 ///|
-fn hex_digit(value : String, index : Int) -> Bool {
+fn hex_digit(value : String, index : Int32) -> Bool {
   let code = value[index].to_int()
   (code >= '0'.to_int() && code <= '9'.to_int()) ||
   (code >= 'a'.to_int() && code <= 'f'.to_int())
@@ -24,7 +24,7 @@ pub fn valid_cid(value : String) -> Bool {
 }
 
 ///|
-fn digit_at(value : String, index : Int) -> Int? {
+fn digit_at(value : String, index : Int32) -> Int32? {
   let code = value[index].to_int() - '0'.to_int()
   if code >= 0 && code <= 9 {
     Some(code)
@@ -34,7 +34,7 @@ fn digit_at(value : String, index : Int) -> Int? {
 }
 
 ///|
-fn number_at(value : String, start : Int, end : Int) -> Int? {
+fn number_at(value : String, start : Int32, end : Int32) -> Int32? {
   let mut result = 0
   for index in start..<end {
     match digit_at(value, index) {
@@ -68,7 +68,7 @@ pub fn valid_timestamp(value : String) -> Bool {
     number_at(value, 17, 19),
     number_at(value, 20, 23),
   ]
-  let numbers : Array[Int] = []
+  let numbers : Array[Int32] = []
   for part in parts {
     match part {
       Some(number) => numbers.push(number)

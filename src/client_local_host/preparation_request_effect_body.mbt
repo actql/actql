@@ -218,8 +218,8 @@ pub fn[I] reserve_request_effect_plan(
 pub fn[I] borrow_request_effect_plan_input(
   owner : ClientRequestPreparation[I],
   input : I,
-  static_models? : Bool = false,
-  project_file? : Bool = false,
+  static_models~ : Bool = false,
+  project_file~ : Bool = false,
 ) -> Result[
   @resources.PreparationBodyBorrow[
     @publication_host.PreparedClientEffectComputation,
@@ -330,7 +330,7 @@ pub fn[I] prepare_request_effect_model_read_scope(
   owner : ClientRequestPreparation[I],
   input : I,
   plan : ClientInstalledEffectManagedPlan,
-  quantity_limits? : @resources.QuantityAmounts? = None,
+  quantity_limits~ : @resources.QuantityAmounts? = None,
 ) -> Result[
   @publication_host.ClientModelReadScope,
   ClientInstalledManagedRunIssue,
@@ -361,7 +361,7 @@ pub fn[I] prepare_request_effect_models_read_scopes(
   owner : ClientRequestPreparation[I],
   input : I,
   plan : ClientInstalledEffectManagedPlan,
-  quantity_limits? : @resources.QuantityAmounts? = None,
+  quantity_limits~ : @resources.QuantityAmounts? = None,
 ) -> Result[
   Array[@publication_host.ClientModelReadScope],
   ClientInstalledManagedRunIssue,
@@ -499,7 +499,10 @@ fn[I, T] prepare_request_effect_model_scopes_owned(
           input,
           r,
           e,
-          Int::max(request_preparation_borrow_limit, selected.max_reservations),
+          Int32::max(
+            request_preparation_borrow_limit,
+            selected.max_reservations,
+          ),
           selected.max_holdings,
           selected.max_delegations,
         ) {
@@ -681,7 +684,7 @@ pub fn[I] begin_request_effect_model_managed_run(
   owner : ClientRequestPreparation[I],
   request : @publication_host.ClientRequestIdentity,
   scope : @publication_host.ClientModelReadScope,
-  scopes? : Array[@publication_host.ClientModelReadScope]? = None,
+  scopes~ : Array[@publication_host.ClientModelReadScope]? = None,
 ) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue] {
   guard owner.phase == EffectBodyReady &&
     owner.input is Some(input) &&

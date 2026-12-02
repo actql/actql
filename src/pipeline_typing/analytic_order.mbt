@@ -11,7 +11,7 @@ struct AnalyticPositionOrder {
 ///|
 pub fn analytic_position_order(
   p : CheckedPipeline,
-  index : Int,
+  index : Int32,
 ) -> AnalyticPositionOrder? {
   p.analytic_orders.get(index).bind(v => v)
 }

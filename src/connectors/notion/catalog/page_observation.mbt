@@ -2,10 +2,11 @@
 /// Admission bounds are not a Site reservation, page membership or permission.
 pub(all) struct NotionPageLimits {
   metadata : NotionDatabaseLimits
-  max_text_bytes : Int
+  max_text_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionPageIssue {
   InvalidLimits
   BudgetExceeded
@@ -13,11 +14,12 @@ pub(all) enum NotionPageIssue {
   ForeignPage
   InvalidParent
   InvalidField(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Preserve the vendor discriminant. A data-source id is never a database id,
 /// and the workspace marker has no invented identifier.
+#derive(Eq, Debug)
 pub(all) enum NotionPageParent {
   Workspace
   Page(String)
@@ -25,7 +27,7 @@ pub(all) enum NotionPageParent {
   DataSource(String, String?)
   Block(String)
   Agent(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One exact GET response, not a complete pages collection, typed property
@@ -52,7 +54,7 @@ pub struct OriginalNotionPage {
 fn page_text(
   object : @decode.ObjectView,
   name : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, NotionPageIssue] {
   guard @decode.lookup(object, name) is Some(cursor) else {
     return Err(InvalidField(name))
@@ -67,7 +69,7 @@ fn page_text(
 ///|
 fn page_parent(
   cursor : @decode.Cursor,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[NotionPageParent, NotionPageIssue] {
   guard @decode.open_object(cursor) is Ok(parent) &&
     @decode.lookup(parent, "type") is Some(kind) &&
@@ -122,7 +124,7 @@ fn page_parent(
 fn page_user(
   root : @decode.ObjectView,
   name : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, NotionPageIssue] {
   guard @decode.lookup(root, name) is Some(cursor) &&
     @decode.open_object(cursor) is Ok(user) &&
@@ -304,7 +306,7 @@ pub fn notion_page_properties_original(
 ///|
 pub fn notion_page_original_json(
   page : OriginalNotionPage,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, NotionPageIssue] {
   if max_bytes <= 0 {
     return Err(InvalidLimits)
@@ -321,9 +323,9 @@ pub fn notion_page_original_json(
 /// Bounded private DATA projection, not the public pages schema or target Ref.
 pub fn notion_page_metadata_wire(
   page : OriginalNotionPage,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionPageIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

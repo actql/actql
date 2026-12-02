@@ -67,7 +67,7 @@ fn assemble_interval_search_limit(
   source : UnitOperationSource,
   selected : @context.IntervalSearchCheck,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> IntervalSearchLimit raise UnitBuildFailure {
   let remaining = IdentityBudget::{ ..budget, }
   identity_charge(remaining, 1)
@@ -189,7 +189,7 @@ fn prepare_program_interval_search_limits(
   units : Array[BuiltUnit],
   requirements : @context.StageRequirementClosure,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> Array[Array[IntervalSearchLimit]] raise UnitBuildFailure {
   let remaining = IdentityBudget::{ ..budget, }
   identity_charge(remaining, units.length())
@@ -212,7 +212,7 @@ fn prepare_program_interval_search_limits(
   guard units.length() == @context.program_identity_stage_count(identity) else {
     raise ForeignOwner
   }
-  let seen : Map[(Int, Int), Bool] = Map([])
+  let seen : Map[(Int32, Int32), Bool] = Map([])
   for i in 0..<@context.operation_closure_count(closure) {
     identity_charge(remaining, 1)
     guard @context.operation_closure_at(closure, i)
@@ -252,16 +252,16 @@ fn prepare_program_interval_search_limits(
 ///|
 pub fn unit_interval_search_limit_count(
   p : CheckedProgram,
-  stage : Int,
-) -> Int? {
+  stage : Int32,
+) -> Int32? {
   p.interval_search_limits.get(stage).map(a => a.length())
 }
 
 ///|
 pub fn unit_interval_search_limit_at(
   p : CheckedProgram,
-  stage : Int,
-  index : Int,
+  stage : Int32,
+  index : Int32,
 ) -> IntervalSearchLimit? {
   p.interval_search_limits.get(stage).bind(a => a.get(index))
 }
@@ -288,16 +288,16 @@ pub fn interval_search_limit_selection(
 ///|
 pub fn interval_search_limit_proof_count(
   v : IntervalSearchLimit,
-  side : Int,
-) -> Int {
+  side : Int32,
+) -> Int32 {
   v.proofs.get(side).map(a => a.length()).unwrap_or(0)
 }
 
 ///|
 pub fn interval_search_limit_proof_at(
   v : IntervalSearchLimit,
-  side : Int,
-  index : Int,
+  side : Int32,
+  index : Int32,
 ) -> ReidentifiedStep? {
   v.proofs.get(side).bind(a => a.get(index))
 }

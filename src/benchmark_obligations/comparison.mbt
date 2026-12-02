@@ -9,7 +9,7 @@ struct ObligationComparison {
 ///|
 priv struct ComparisonSlot {
   measurement : @duckdb.ComparisonMeasurement
-  metadata_work : Int
+  metadata_work : Int32
   mut issue : @duckdb.NativeDemandIssue?
 }
 
@@ -19,7 +19,7 @@ pub fn obligation_comparison(
   input : ObligationStream,
   field : String,
   rhs_columns : String,
-  ceiling : Int,
+  ceiling : Int32,
   limits : @execution.FixedInputGuardMeasureLimits,
   charge_field_resolution : Bool,
 ) -> ObligationComparison raise ObligationFailure {
@@ -101,7 +101,7 @@ pub fn obligation_comparison(
 #export_name("obligationComparisonFinish")
 pub fn obligation_comparison_finish(
   comparison : ObligationComparison,
-  true_rows : Int,
+  true_rows : Int32,
 ) -> @duckdb.NativeDemandUsage raise ObligationFailure {
   if !comparison.input.finished || comparison.consumed {
     raise Closed

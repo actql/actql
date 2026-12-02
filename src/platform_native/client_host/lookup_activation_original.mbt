@@ -18,7 +18,7 @@ fn native_lookup_activation_body(
   request : @host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
   original : @host.ClientKeyedNativeActivation,
-  bound : Int,
+  bound : Int32,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
   try {
     let writer = @encode.writer(bound, 15, 2)

@@ -19,7 +19,7 @@ pub(all) struct ClientSubmittedJournalEncoding {
 /// with the Native constructor. Quantities are DATA, never an admission;
 /// callers bound extents and retain their original Ledger purpose.
 pub fn client_submitted_journal_retained_inventory(
-  bytes : Int,
+  bytes : Int32,
   text_units : Int64,
 ) -> @execution.PreparationRepresentationUnits {
   {
@@ -36,9 +36,9 @@ pub fn client_submitted_journal_retained_inventory(
 /// Parse covers the existing full parser limits. Canonical uses measurements
 /// from that SAME completed preserving parse, without another sizing traversal.
 pub(all) enum ClientSubmittedJournalConstruction {
-  SubmittedJournalParse(Int)
-  SubmittedJournalCanonical(Int, Int64, Int, Int)
-  SubmittedJournalRetained(Int, Int64, Int, Int)
+  SubmittedJournalParse(Int32)
+  SubmittedJournalCanonical(Int32, Int64, Int32, Int32)
+  SubmittedJournalRetained(Int32, Int64, Int32, Int32)
 }
 
 ///|
@@ -47,7 +47,7 @@ pub(all) enum ClientSubmittedJournalConstruction {
 /// the observer can refuse resources but cannot replace any codec validation.
 pub fn decode_client_submitted_journal_row(
   body : Bytes,
-  before_construction? : ((ClientSubmittedJournalConstruction) -> Result[
+  before_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
@@ -79,7 +79,7 @@ pub fn decode_client_submitted_journal_row(
 fn decode_client_submitted_journal_row_profile(
   body : Bytes,
   observed : Bool,
-  before_construction? : ((ClientSubmittedJournalConstruction) -> Result[
+  before_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
@@ -320,7 +320,7 @@ pub fn prepare_client_first_run_ready_mutation(
   admission : (ClientRequestIdentity, String, Int64),
   preparing_revision : Int64,
   observation : ClientFirstRunReadyObservation,
-  before_construction? : ((Int, Int, Int) -> Result[
+  before_construction~ : ((Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ])? = None,
@@ -350,7 +350,7 @@ pub fn prepare_client_first_run_ready_mutation(
 // different number semantics, so it is deliberately not substituted here.
 fn restore_observed_client_submitted_intent(
   wire : String,
-  row_bytes : Int,
+  row_bytes : Int32,
   other_text_units : Int64,
   reserve : (ClientSubmittedJournalConstruction) -> Result[
     Unit,

@@ -3,7 +3,7 @@
 // the actual output pin, admission and permission independently.
 struct CapturedRelationSamplePrefix {
   boundary : CapturedTaskBoundary
-  mut payload : (@encode.EncodedDocument, Int, Int)?
+  mut payload : (@encode.EncodedDocument, Int32, Int32)?
   mut resident : CapturedResidentGenerationPin?
 }
 
@@ -24,9 +24,9 @@ pub(all) enum CapturedRelationSamplePrefixIssue {
 ///|
 fn captured_sample_prefix_bytes(
   schema : @execution.RelationSchemaIdentityLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Int64? {
   guard @execution.completed_relation_sample_prefix_construction_bytes(
       schema, max_bytes, max_nodes, max_depth,
@@ -64,7 +64,7 @@ pub fn acknowledge_captured_relation_sample_start(
   hooks : CapturedTaskBoundaryHooks,
   subject_cid : String,
   context_cid : String,
-  revision : Int,
+  revision : Int32,
 ) -> Result[Unit, CapturedTaskControlIssue] {
   if run.stopped || hooks.closing {
     return Err(Stopped)
@@ -100,15 +100,15 @@ pub fn acknowledge_captured_relation_sample_start(
 fn encode_captured_relation_prefix(
   run : CapturedDAG,
   output : @execution.CompletedOutput,
-  max_items : Int,
+  max_items : Int32,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   current : () -> Bool,
   pin_current : () -> Bool,
 ) -> Result[
-  (@encode.EncodedDocument, Int, Int),
+  (@encode.EncodedDocument, Int32, Int32),
   CapturedRelationSamplePrefixIssue,
 ] {
   let refusal : Ref[@resources.LedgerIssue?] = Ref(None)
@@ -155,11 +155,11 @@ pub fn capture_captured_relation_sample_prefix(
   run : CapturedDAG,
   source : CapturedTaskBoundary,
   pin : CapturedOutputPin,
-  max_items : Int,
+  max_items : Int32,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedRelationSamplePrefix, CapturedRelationSamplePrefixIssue] {
   guard captured_task_output_pin_matches_committed_relation(run, source, pin) else {
     return Err(StaleOriginal)
@@ -205,11 +205,11 @@ pub fn capture_captured_relation_sample_prefix(
 fn fork_captured_relation_sample(
   run : CapturedDAG,
   source : CapturedTaskBoundary,
-  max_items : Int,
+  max_items : Int32,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedTaskBoundary, CapturedRelationSamplePrefixIssue] {
   guard max_items > 0 &&
     max_bytes > 0 &&
@@ -259,8 +259,8 @@ fn fork_captured_relation_sample_read(
 /// Read the scalar commit evidence from this controller's original task slot.
 fn captured_relation_sample_commit(
   run : CapturedDAG,
-  task : Int,
-) -> (Int, Int, Int)? {
+  task : Int32,
+) -> (Int32, Int32, Int32)? {
   guard task >= 0 &&
     task < run.done.length() &&
     run.done[task] &&
@@ -293,13 +293,13 @@ pub fn captured_relation_sample_start_selected(run : CapturedDAG) -> Bool {
 /// Check the acknowledged start belonging to this original captured Run.
 pub fn captured_relation_sample_start_matches_revision(
   run : CapturedDAG,
-  revision : Int,
+  revision : Int32,
 ) -> Bool {
   revision > 0 && captured_relation_sample_start_revision(run) == revision
 }
 
 ///|
-fn captured_relation_sample_start_revision(run : CapturedDAG) -> Int {
+fn captured_relation_sample_start_revision(run : CapturedDAG) -> Int32 {
   guard !run.stopped &&
     run.activation is Observed(hooks) &&
     !hooks.closing &&
@@ -337,11 +337,11 @@ pub fn[T] capture_captured_managed_relation_sample_prefix(
   source : CapturedTaskBoundary,
   completed : @execution.ManagedCompletedOutput[T],
   original : @execution.CompletedOutput,
-  max_items : Int,
+  max_items : Int32,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   require_capture_current : () -> Bool,
 ) -> Result[CapturedRelationSamplePrefix, CapturedRelationSamplePrefixIssue] {
   let task = source.task
@@ -370,7 +370,7 @@ pub fn[T] capture_captured_managed_relation_sample_prefix(
   }
   // Each encoded JSON value occupies at least one byte. Its byte budget is
   // also a valid upper bound for the prefix writer's live node count.
-  let max_nodes = Int::min(max_nodes, max_bytes)
+  let max_nodes = Int32::min(max_nodes, max_bytes)
   let boundary = match
     fork_captured_relation_sample(
       run, source, max_items, schema, max_bytes, max_nodes, max_depth,
@@ -456,11 +456,11 @@ fn[T] encode_captured_managed_relation_sample(
   completed : @execution.ManagedCompletedOutput[T],
   original : @execution.CompletedOutput,
   target : @pipeline.Target,
-  max_items : Int,
+  max_items : Int32,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   require_capture_current : () -> Bool,
 ) -> Result[CapturedRelationSamplePrefix, CapturedRelationSamplePrefixIssue] {
   let task = boundary.task
@@ -512,7 +512,7 @@ fn[T] encode_captured_managed_relation_sample(
 pub fn captured_managed_relation_sample_prefix_current(
   run : CapturedDAG,
   value : CapturedRelationSamplePrefix,
-) -> (@encode.EncodedDocument, Int, Int, Int, Int64, Int)? {
+) -> (@encode.EncodedDocument, Int32, Int32, Int32, Int64, Int32)? {
   guard value.resident is Some(pin) &&
     captured_managed_sample_pin_current(run, value.boundary, pin) &&
     captured_relation_sample_commit(run, pin.task)
@@ -543,7 +543,7 @@ pub fn captured_relation_sample_prefix_current(
   run : CapturedDAG,
   value : CapturedRelationSamplePrefix,
   pin : CapturedOutputPin,
-) -> (@encode.EncodedDocument, Int, Int, Int, Int64, Int)? {
+) -> (@encode.EncodedDocument, Int32, Int32, Int32, Int64, Int32)? {
   guard captured_relation_sample_prefix_available(run, value, pin) &&
     captured_relation_sample_commit(run, pin.task)
     is Some((generation, attempt, start)) &&

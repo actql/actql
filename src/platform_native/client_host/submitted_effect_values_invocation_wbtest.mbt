@@ -3,9 +3,9 @@
 // The existing Core test Ledger is explicit, not normal installed funding.
 fn submitted_values_invocation_fixture(
   name : String,
-  policy? : Bool = true,
-  utc? : () -> String = () => "2026-10-10T00:00:01.000Z",
-  epoch? : () -> Double = () => 1003.0,
+  policy~ : Bool = true,
+  utc~ : () -> String = () => "2026-10-10T00:00:01.000Z",
+  epoch~ : () -> Double = () => 1003.0,
 ) -> (NativeLocalHostConnection, NativeClientSubmittedEffectValuesWork) raise {
   let host = effect_values_policy_test_host(name)
   let (reference, preparation, request, allowed, definition, issued) = effect_values_policy_test_prepared(

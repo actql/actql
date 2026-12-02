@@ -81,7 +81,7 @@ fn NativeLocalPolicyAuthority::current_with_material_for(
     @sqlite.Database,
     NativeLocalAdoptionIssue,
   ],
-  fresh_account? : Bool = false,
+  fresh_account~ : Bool = false,
 ) -> Bool {
   if !physical_equal(self.host.journal, journal) ||
     @host.client_request_authority_scope_cid(request) != self.scope {
@@ -136,7 +136,7 @@ fn native_local_policy_account_allowed(
   principal : String,
   connection : String,
   purpose : NativeLocalPolicyAuthorityPurpose,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Bool {
   let operation = match purpose {
     SubmitOriginals => "submit"
@@ -181,8 +181,8 @@ fn native_local_policy_authority_for(
   connection : String,
   request : @host.ClientRequestIdentity,
   purpose : NativeLocalPolicyAuthorityPurpose,
-  capture? : NativeLocalJournalCapture? = None,
-  fresh_account? : Bool = false,
+  capture~ : NativeLocalJournalCapture? = None,
+  fresh_account~ : Bool = false,
 ) -> Result[NativeLocalPolicyAuthority, NativeClientRunJournalIssue] {
   if purpose is ReadResultPolicy(name) &&
     (name.is_empty() || name.length() > 128) {

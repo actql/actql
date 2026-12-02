@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RankingObligation {
   ValidateCompleteRankingInputs
   ValidateUniqueQueryCandidatePerInput
@@ -13,7 +14,7 @@ pub(all) enum RankingObligation {
   ResolveRankingResources
   ResolveRankingProfile
   DeriveOutputScoreEnvelope
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedRanking {
@@ -299,14 +300,14 @@ pub fn merged_ranking_options(value : CheckedRanking) -> RankingOptions {
 }
 
 ///|
-pub fn merged_ranking_input_count(value : CheckedRanking) -> Int {
+pub fn merged_ranking_input_count(value : CheckedRanking) -> Int32 {
   value.inputs.length()
 }
 
 ///|
 pub fn merged_ranking_input_at(
   value : CheckedRanking,
-  index : Int,
+  index : Int32,
 ) -> RankingShape? {
   value.inputs.get(index)
 }
@@ -351,7 +352,7 @@ fn merged_ranking_pending_each(
 
 ///|
 /// O(1), independent of input data size; no obligation array is materialized.
-pub fn merged_ranking_pending_count(value : CheckedRanking) -> Int {
+pub fn merged_ranking_pending_count(value : CheckedRanking) -> Int32 {
   let mut count = 0
   merged_ranking_pending_each(value, _ => count += 1)
   count
@@ -361,7 +362,7 @@ pub fn merged_ranking_pending_count(value : CheckedRanking) -> Int {
 /// O(1), without copying the obligation array; invalid indices return None.
 pub fn merged_ranking_pending_at(
   value : CheckedRanking,
-  index : Int,
+  index : Int32,
 ) -> RankingObligation? {
   if index < 0 {
     return None

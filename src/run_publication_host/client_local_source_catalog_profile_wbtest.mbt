@@ -30,7 +30,7 @@ test "standard Local Catalog uses the same compilation work profile without wide
   let prepared = @checked.prepare_source_catalog(
     local_catalog_profile_owner(),
     limits,
-  ).unwrap()
+  )
   // Original admission costs 17165. Listing and Content each charge the
   // same facts lookup: (11+1)+(4+1)+(3+1)+(9+1)+(7+1)+(71+1)+(0+1)=112.
   // The complete current work is 17165 + 2*112 = 17389; no cap is widened.
@@ -42,7 +42,7 @@ test "standard Local Catalog uses the same compilation work profile without wide
   let exact = @checked.prepare_source_catalog(local_catalog_profile_owner(), {
     ..limits,
     max_work: 17389,
-  }).unwrap()
+  })
   assert_eq(@checked.source_catalog_usage(exact), {
     work: 17389,
     bytes: 4240,
@@ -54,17 +54,21 @@ test "standard Local Catalog uses the same compilation work profile without wide
 test "original Local Catalog retains its tight-work refusal controls after FILES admission" {
   for work in [10000, 17164, 17165, 17388] {
     assert_true(
-      @checked.prepare_source_catalog(local_catalog_profile_owner(), {
-        max_work: work,
-        max_bytes: 65536,
-        max_nodes: 8192,
-        max_depth: 64,
+      (Ok(
+        @checked.prepare_source_catalog(local_catalog_profile_owner(), {
+          max_work: work,
+          max_bytes: 65536,
+          max_nodes: 8192,
+          max_depth: 64,
+        }),
+      ) catch {
+        issue => Err(issue)
       })
       is Err(
         @checked.BudgetExceeded
         | @checked.Registry(@environment.BudgetExceeded)
         | @checked.Catalog(@environment.BudgetExceeded)
-        | @checked.Requests({ kind: @environment.WorkLimit, .. })
+        | @checked.Requests({ kind: @environment.WorkLimit, .. }),
       ),
     )
   }

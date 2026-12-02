@@ -13,8 +13,8 @@ fn edge_predicate_links() -> String {
 }
 
 ///|
-fn edge_predicate_context() -> Context {
-  let inputs : Array[Input] = []
+fn edge_predicate_context() -> @query_program.Context {
+  let inputs : Array[@query_program.Input] = []
   for
     (name, text, fields) in [
       ("vertices", edge_predicate_nodes(), ["id"]),
@@ -48,8 +48,10 @@ fn edge_predicate_prefix() -> String {
 }
 
 ///|
-fn edge_predicate_compile(edge : String) -> Result[@program.Program, Issue] {
-  compile_query_script(
+fn edge_predicate_compile(
+  edge : String,
+) -> Result[@program.Program, @query_program.Issue] {
+  @query_program.compile_query_script(
     @query.parse_query_script(
       edge_predicate_prefix() +
       "FROM GRAPH g |> MATCH p = WALK (:Node)" +
@@ -192,7 +194,7 @@ test "edge predicates refuse foreign receivers and projection names during lower
     assert_true(
       edge_predicate_compile("-[:R WHERE " + predicate + "]->")
       is Err(
-        Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+        Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
       ),
       msg=predicate,
     )
@@ -221,7 +223,7 @@ test "invalid edge property types belong to the common traversal checker" {
 test "edge predicates retain expression work bounds" {
   let source = edge_predicate_prefix() +
     "FROM GRAPH g |> MATCH p = WALK ()-[:R WHERE payload.score > 10]->() |> SELECT PATH_LENGTH(p) AS depth"
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     edge_predicate_context(),
     { ..construction_limits(), max_expression_work: 1, },

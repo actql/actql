@@ -28,10 +28,10 @@ test "Source publication contents bounds preserve separate carrier bounds" {
     max_nodes: budget.nodes,
     max_depth: budget.depth,
   }
-  let original = prepare_source_catalog(environment, limits).unwrap()
+  let original = prepare_source_catalog(environment, limits)
   let shared = prepare_source_catalog_with_contents_limits(
     environment, limits, contents,
-  ).unwrap()
+  )
   assert_eq(shared.usage, original.usage)
   assert_eq(shared.depth_limit, 64)
   assert_true(physical_equal(source_catalog_owner(shared), environment))
@@ -44,7 +44,11 @@ test "Source publication contents bounds preserve separate carrier bounds" {
       { ..contents, max_depth: -1, },
     ] {
     assert_true(
-      prepare_source_catalog_with_contents_limits(environment, limits, short)
+      (Ok(
+        prepare_source_catalog_with_contents_limits(environment, limits, short),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(_),
     )
   }
@@ -63,7 +67,7 @@ test "source Catalog preparation retains the exact configured and wire owners" {
     max_bytes: 1000000,
     max_nodes: 100000,
     max_depth: 100,
-  }).unwrap()
+  })
   assert_true(physical_equal(source_catalog_owner(prepared), environment))
   let catalog = source_catalog_contracts(prepared)
   let refs = @environment.data_policy_references(
@@ -104,9 +108,7 @@ test "source Catalog preparation reports aggregate usage and refuses short caps"
     max_nodes: 100000,
     max_depth: 100,
   }
-  let used = source_catalog_usage(
-    prepare_source_catalog(environment, generous).unwrap(),
-  )
+  let used = source_catalog_usage(prepare_source_catalog(environment, generous))
   assert_true(used.work > 0 && used.bytes > 0 && used.nodes > 0)
   let exact : SourceCatalogLimits = {
     max_work: used.work,
@@ -115,7 +117,7 @@ test "source Catalog preparation reports aggregate usage and refuses short caps"
     max_depth: generous.max_depth,
   }
   assert_eq(
-    source_catalog_usage(prepare_source_catalog(environment, exact).unwrap()),
+    source_catalog_usage(prepare_source_catalog(environment, exact)),
     used,
   )
   for
@@ -128,12 +130,17 @@ test "source Catalog preparation reports aggregate usage and refuses short caps"
       { ..exact, max_nodes: -1, },
       { ..exact, max_depth: -1, },
     ] {
-    assert_true(prepare_source_catalog(environment, short) is Err(_))
+    assert_true(
+      (Ok(prepare_source_catalog(environment, short)) catch {
+        issue => Err(issue)
+      })
+      is Err(_),
+    )
   }
   // Refusal does not replace or mutate the owner, so the same preparation may
   // be attempted again with its original exact allowance.
   assert_eq(
-    source_catalog_usage(prepare_source_catalog(environment, exact).unwrap()),
+    source_catalog_usage(prepare_source_catalog(environment, exact)),
     used,
   )
 }
@@ -150,7 +157,7 @@ test "prepared Catalog registers the retained Source Stage without schema substi
     max_bytes: 1000000,
     max_nodes: 100000,
     max_depth: 100,
-  }).unwrap()
+  })
   // Independent ordinary Program: Catalog selection supplies the actual
   // SourceView schema. No row sample, synthetic key or Graph domain is supplied.
   let text =

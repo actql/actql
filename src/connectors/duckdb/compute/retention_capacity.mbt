@@ -82,7 +82,7 @@ pub fn duckdb_stream_scratch_capacity(
 /// the unary estimate. `retains_join_keys` concerns Host-side key arrays only;
 /// native engine working memory remains covered by its separate reservation.
 pub(all) struct ManagedStreamScratchFacts {
-  input_count : Int
+  input_count : Int32
   retains_join_keys : Bool
 }
 

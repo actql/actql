@@ -109,8 +109,8 @@ fn composite_nearest_bridge_output(
 ///|
 fn composite_nearest_assert_identity(
   output : @execution.CompletedOutput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
   id : Double,
   tenant : String,
   tenant_first : Bool,

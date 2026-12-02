@@ -5,9 +5,9 @@
 pub fn admit_saved_compiled_plan_value(
   wire : String,
   value : @json.CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationContractIssue] {
   if max_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(InvalidLimits)
@@ -78,7 +78,7 @@ pub fn saved_run_template_environment(
 /// Malformed object widths are bounded by the measured node count before
 /// shape rejection; valid identity preimages contain at most nine fields.
 pub fn saved_compiled_plan_validation_construction(
-  nodes : Int,
+  nodes : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if nodes < 1 {
     return None
@@ -106,7 +106,7 @@ pub fn saved_compiled_plan_validation_construction(
 /// Nine declared field/rule entries, eleven complete keys and ten preimage
 /// keys come from the SAME run_definition contract, not a second validator.
 pub fn saved_run_definition_validation_construction(
-  nodes : Int,
+  nodes : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if nodes < 1 {
     return None

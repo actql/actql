@@ -2,7 +2,7 @@
 fn vector_pool_control(
   reduction : String,
   relation : Bool,
-  cohort? : Bool = false,
+  cohort~ : Bool = false,
 ) -> @program.Program {
   // Authored independently of source compilation. A dynamic assertion supplies
   // Relation member-key evidence; Vectors retains its intrinsic identity role.

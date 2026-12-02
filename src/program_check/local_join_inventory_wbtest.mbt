@@ -1,8 +1,8 @@
 ///|
 fn local_join_inventory_program(
   kind : String,
-  parameter? : Bool = false,
-  extra? : String = "",
+  parameter~ : Bool = false,
+  extra~ : String = "",
 ) -> CheckedProgram raise {
   let checked : Array[CheckedProgram] = []
   ignore(

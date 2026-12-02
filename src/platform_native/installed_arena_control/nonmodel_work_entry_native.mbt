@@ -475,7 +475,7 @@ pub fn InstalledArenaNonModelWorkEntry::prepare_constructor_in_entered_scope(
   retained_bytes : Int64,
   execution_bytes : Int64,
   contiguous_bytes : Int64,
-  entered_ledger? : @resources.Ledger? = None,
+  entered_ledger~ : @resources.Ledger? = None,
 ) -> Result[Unit, InstalledArenaNonModelWorkEntryIssue] {
   guard self.is_original() &&
     !self.closed &&

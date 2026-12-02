@@ -15,7 +15,7 @@ pub fn create(@frontend_source_map.Document, Limits) -> Result[Builder, Issue]
 
 pub fn cursor(Source) -> @decode_core.Cursor
 
-pub fn cursor_import_construction_extent(Int, Int) -> @source_value.JsonLiteralConstructionExtent?
+pub fn cursor_import_construction_extent(Int32, Int32) -> @source_value.JsonLiteralConstructionExtent?
 
 pub fn discard(Builder) -> Unit
 
@@ -31,7 +31,7 @@ pub fn key_origin(Source, @decode_core.Cursor) -> @frontend_source_map.Origin?
 
 pub fn origin(Source, @decode_core.Cursor) -> @frontend_source_map.Origin?
 
-pub fn output_bytes(Source) -> Int
+pub fn output_bytes(Source) -> Int32
 
 pub fn snapshot(Builder, Node) -> Result[Source, Issue]
 
@@ -48,6 +48,7 @@ pub(all) struct Field {
   value : Node
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   InputLimit
@@ -63,14 +64,15 @@ pub(all) enum Issue {
   InvalidScalar
   DuplicateKey(String)
   Admission(@decode_core.Issue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Limits {
   source : @source_value.ParseLimits
   tree : @decode_core.Limits
-  max_origin_entries : Int
-  max_output_bytes : Int
-} derive(Eq, @debug.Debug)
+  max_origin_entries : Int32
+  max_output_bytes : Int32
+}
 
 type Node
 

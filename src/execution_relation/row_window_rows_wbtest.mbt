@@ -2,7 +2,7 @@
 fn execute_window(
   source : String,
   retained : String,
-  max_rows~ : Int,
+  max_rows~ : Int32,
 ) -> Table raise {
   let owner = bound_pipeline(source)
   let completed = match

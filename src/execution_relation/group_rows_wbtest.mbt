@@ -401,8 +401,8 @@ test "selected numeric reductions execute every group occurrence exactly once" {
 
 ///|
 fn numeric_group_workspace_attempt(
-  limit : Int,
-) -> (Result[Table, RowIssue], Int) {
+  limit : Int32,
+) -> (Result[Table, RowIssue], Int32) {
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"k\":{\"type\":\"number\"," +
     "\"nullable\":false},\"n\":{\"type\":\"number\"," +
@@ -553,7 +553,7 @@ test "direct group accepts exact shared work and rejects one-short execution" {
 }
 
 ///|
-fn direct_group_scale_sample(count : Int) -> (Int, Int) raise {
+fn direct_group_scale_sample(count : Int32) -> (Int32, Int32) raise {
   let owner = bound_pipeline(
     (
       #|[{"values":{"schema":{"id":{"type":"number","nullable":false},"k":{"type":"number","nullable":false},"label":{"type":"string","nullable":false}},"rows":[{"id":0,"k":0,"label":{"literal":"v0"}}]},"as":"seed"},{"group":{"by":["k"],"aggregates":{"first":{"fn":"first","field":"label","order_by":[{"id":"asc"}]},"last":{"fn":"last","field":"label","order_by":[{"id":"asc"}]},"labels":{"fn":"count","field":"label","distinct":true},"lowest":{"fn":"min","field":"label"},"highest":{"fn":"max","field":"label"}}}}]
@@ -587,7 +587,7 @@ fn direct_group_scale_sample(count : Int) -> (Int, Int) raise {
     output,
     workspace,
   ).unwrap()
-  assert_eq(table.rows.length(), Int::min(count, 64))
+  assert_eq(table.rows.length(), Int32::min(count, 64))
   (maximum - control.remaining, workspace.peak)
 }
 

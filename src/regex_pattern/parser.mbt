@@ -6,22 +6,22 @@ priv suberror Stop {
 ///|
 priv struct Scanner {
   text : String
-  mut offset : Int
+  mut offset : Int32
   entries : Array[Entry]
   limits : Limits
-  mut class_items : Int
+  mut class_items : Int32
 }
 
 ///|
 priv struct Group {
-  capture : Int
-  start : Int
-  items : Array[Int]
-  branches : Array[Int]
+  capture : Int32
+  start : Int32
+  items : Array[Int32]
+  branches : Array[Int32]
 }
 
 ///|
-fn peek(s : Scanner) -> Int {
+fn peek(s : Scanner) -> Int32 {
   if s.offset == s.text.length() {
     -1
   } else {
@@ -30,7 +30,7 @@ fn peek(s : Scanner) -> Int {
 }
 
 ///|
-fn take(s : Scanner) -> Int raise Stop {
+fn take(s : Scanner) -> Int32 raise Stop {
   let unit = peek(s)
   if unit < 0 {
     raise Stop(InvalidSyntax(s.offset))
@@ -47,7 +47,7 @@ fn take(s : Scanner) -> Int raise Stop {
 }
 
 ///|
-fn add(s : Scanner, node : Node) -> Int raise Stop {
+fn add(s : Scanner, node : Node) -> Int32 raise Stop {
   if s.entries.length() >= s.limits.max_nodes - s.class_items {
     raise Stop(BudgetExceeded)
   }
@@ -60,7 +60,7 @@ fn add(s : Scanner, node : Node) -> Int raise Stop {
       let mut d = 0
       for c in children {
         n = n && s.entries[c].nullable
-        d = Int::max(d, s.entries[c].depth)
+        d = Int32::max(d, s.entries[c].depth)
       }
       (n, d + 1)
     }
@@ -69,7 +69,7 @@ fn add(s : Scanner, node : Node) -> Int raise Stop {
       let mut d = 0
       for c in children {
         n = n || s.entries[c].nullable
-        d = Int::max(d, s.entries[c].depth)
+        d = Int32::max(d, s.entries[c].depth)
       }
       (n, d + 1)
     }
@@ -123,7 +123,7 @@ fn class_scalar(s : Scanner) -> ClassItem raise Stop {
 }
 
 ///|
-fn character_class(s : Scanner) -> Int raise Stop {
+fn character_class(s : Scanner) -> Int32 raise Stop {
   let negated = peek(s) == 94
   if negated {
     s.offset += 1
@@ -187,7 +187,10 @@ fn integer(s : Scanner) -> Double raise Stop {
   if @scalar.read_integer_number(value) is None {
     raise Stop(QuantifierOutOfRange(start))
   }
-  let exact = @bigint.BigInt::from_string(text)
+  let exact = @string.parse_bigint(text) catch {
+    Failure(message) => abort(message)
+    _ => abort("invalid syntax")
+  }
   let represented = if value == 0.0 {
     @bigint.BigInt::from_int(0)
   } else {
@@ -209,7 +212,7 @@ fn integer(s : Scanner) -> Double raise Stop {
 }
 
 ///|
-fn quantified(s : Scanner, child : Int) -> Int raise Stop {
+fn quantified(s : Scanner, child : Int32) -> Int32 raise Stop {
   let start = s.offset
   let (min, max) : (Double, Double?) = match peek(s) {
     63 => {
@@ -255,7 +258,7 @@ fn quantified(s : Scanner, child : Int) -> Int raise Stop {
 }
 
 ///|
-fn finish_sequence(s : Scanner, g : Group) -> Int raise Stop {
+fn finish_sequence(s : Scanner, g : Group) -> Int32 raise Stop {
   if g.items.is_empty() {
     raise Stop(InvalidSyntax(s.offset))
   }
@@ -267,7 +270,7 @@ fn finish_sequence(s : Scanner, g : Group) -> Int raise Stop {
 }
 
 ///|
-fn parse_tree(s : Scanner) -> (Int, Int) raise Stop {
+fn parse_tree(s : Scanner) -> (Int32, Int32) raise Stop {
   let mut captures = 0
   let mut g : Group = { capture: 0, start: 0, items: [], branches: [], }
   let stack : Array[Group] = []

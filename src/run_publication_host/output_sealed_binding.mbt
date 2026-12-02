@@ -9,9 +9,9 @@ pub fn PublicationOutputExport::issue_sealed_durable_binding(
   invocation : @publication.PublicationContract,
   retention : @publication.PublicationContract,
   record : @payload.PublicationPayloadRecord,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract, PublicationOutputPayloadIssue] {
   guard @payload.publication_payload_record_state(record) is @payload.Sealed &&
     @payload.publication_payload_record_generation(record) is Some(generation) &&

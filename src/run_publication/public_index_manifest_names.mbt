@@ -5,9 +5,9 @@
 pub fn public_index_manifest_result_names_json(
   index : PublicationContract,
   manifest : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, DeliveryIssuanceIssue] {
   match validate_public_read_root(index, manifest) {
     Ok(_) =>

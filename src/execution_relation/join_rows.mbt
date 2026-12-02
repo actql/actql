@@ -17,11 +17,11 @@ fn[L : RelationRows, R : RelationRows] evaluate_join_rows(
   kernel : @lower.PreparedJoinKernel,
   left : L,
   right : R,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
-  selected_ceiling? : (Int, Int64)? = None,
+  selected_ceiling~ : (Int32, Int64)? = None,
 ) -> Result[Table, RowIssue] {
   let owner = @lower.join_kernel_owner(kernel)
   if !physical_equal(left.checked_owner(), owner) ||
@@ -45,7 +45,7 @@ fn[L : RelationRows, R : RelationRows] evaluate_join_rows(
   let profile = @lower.join_kernel_profile(kernel)
   let mut retained = 0
   let run = fn() -> Result[Table, RowIssue] {
-    let keys : Array[(Int, Int)] = []
+    let keys : Array[(Int32, Int32)] = []
     let orders : Array[Array[ColumnOrder]] = [[], []]
     if !reserve_slots(workspace, 2) {
       return Err(RowLimit)
@@ -93,7 +93,7 @@ fn[L : RelationRows, R : RelationRows] evaluate_join_rows(
     }
     let kind = @lower.inner_join_kind(profile)
     let names : Array[String] = []
-    let columns : Array[(Bool, Int)] = []
+    let columns : Array[(Bool, Int32)] = []
     for index in 0..<@lower.inner_join_field_count(profile) {
       if !reserve_slots(workspace, 3) || !spend_control(control, 1) {
         return Err(RowLimit)
@@ -126,7 +126,7 @@ fn[L : RelationRows, R : RelationRows] evaluate_join_rows(
       retained += 1
     }
     let rows : Array[Array[Value]] = []
-    let emit = fn(lrow : Int?, rrow : Int?) -> Result[Unit, RowIssue] {
+    let emit = fn(lrow : Int32?, rrow : Int32?) -> Result[Unit, RowIssue] {
       if !reserve_slots(workspace, 1) ||
         !reserve_slots(workspace, names.length()) ||
         !spend_control(control, 1) ||

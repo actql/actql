@@ -19,10 +19,10 @@ pub(all) enum PredicateExpressionPoll {
 pub fn start_predicate_expression(
   expression : @lower.Expression,
   input : Map[String, Value],
-  max_work : Int,
-  max_frames : Int,
-  max_workspace_slots : Int,
-  query_time? : @publication.QueryEvaluationTime? = None,
+  max_work : Int32,
+  max_frames : Int32,
+  max_workspace_slots : Int32,
+  query_time~ : @publication.QueryEvaluationTime? = None,
 ) -> Result[PredicateExpressionExecution, EvalIssue] {
   start_predicate_expression_with_input(
     expression,
@@ -40,10 +40,10 @@ pub fn start_predicate_expression(
 fn start_predicate_expression_with_input(
   expression : @lower.Expression,
   input : ExpressionInput,
-  max_work : Int,
-  max_frames : Int,
-  max_workspace_slots : Int,
-  query_time? : @publication.QueryEvaluationTime? = None,
+  max_work : Int32,
+  max_frames : Int32,
+  max_workspace_slots : Int32,
+  query_time~ : @publication.QueryEvaluationTime? = None,
 ) -> Result[PredicateExpressionExecution, EvalIssue] {
   expression_frame_with_input(
     expression,
@@ -96,7 +96,7 @@ pub fn advance_predicate_expression(
 ///|
 pub fn predicate_expression_remaining(
   execution : PredicateExpressionExecution,
-) -> Int {
+) -> Int32 {
   expression_execution_remaining(execution.inner)
 }
 

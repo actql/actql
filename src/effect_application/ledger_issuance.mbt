@@ -146,9 +146,9 @@ fn emit_ledger_draft(
 ///|
 fn issue_ledger_draft(
   draft : EffectLedgerDraft,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectLedgerEntry, EffectLedgerIssue] {
   if max_wire_bytes < 1 ||
     max_wire_bytes > 1000000 ||
@@ -183,9 +183,9 @@ fn issue_ledger_draft(
 ///|
 pub fn issue_prepared_effect_ledger_entry(
   basis : EffectLedgerBasis,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectLedgerEntry, EffectLedgerIssue] {
   issue_ledger_draft(
     {
@@ -207,9 +207,9 @@ pub fn issue_next_effect_ledger_entry(
   prior : EffectLedgerEntry,
   next_state : String,
   outcome_receipt_cid : String?,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectLedgerEntry, EffectLedgerIssue] {
   guard ledger_state(next_state) is Some(state) &&
     prior.fence < 9007199254740991L &&

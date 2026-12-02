@@ -12,7 +12,7 @@ pub struct ClientKeyedNativeLeftIdentity {
   computation_contract_cid : String
   body : String
   schema_wire : String
-  rows : Int
+  rows : Int32
 }
 
 ///|
@@ -37,13 +37,13 @@ fn native_left_identity_preplanning(lookup : ClientKeyedLookupInput) -> Bool {
 /// output, never re-execute the prefix, copy rows or wrap it as a new Result.
 pub fn prepare_client_keyed_native_left_identity(
   lookup : ClientKeyedLookupInput,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  workspace : Int,
+  max_work : Int32,
+  workspace : Int32,
 ) -> Result[ClientKeyedNativeLeftIdentity, ClientKeyedRequestIssue] {
   prepare_client_keyed_native_left_identity_owned(
     lookup,
@@ -63,13 +63,13 @@ pub fn prepare_client_keyed_native_left_identity(
 // for this SAME completed output and its already selected wire/value limits.
 fn prepare_client_keyed_native_left_identity_owned(
   lookup : ClientKeyedLookupInput,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  workspace : Int?,
+  max_work : Int32,
+  workspace : Int32?,
 ) -> Result[ClientKeyedNativeLeftIdentity, ClientKeyedRequestIssue] {
   guard native_left_identity_preplanning(lookup) &&
     lookup.left.composed is Some(original) &&
@@ -105,13 +105,13 @@ fn build_client_keyed_native_left_identity(
   original : ClientComposedKeyedOriginal,
   component : ClientKeyedPlanComponent,
   output : @execution.CompletedOutput,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  workspace : Int?,
+  max_work : Int32,
+  workspace : Int32?,
 ) -> Result[ClientKeyedNativeLeftIdentity, ClientKeyedRequestIssue] {
   // Original token H1/R7/W1 + two retained Some H2/R2/W2, with
   // scan/grow/finish/body/measurement tuple and success/refusal frontiers.
@@ -166,13 +166,13 @@ fn scan_client_keyed_native_left_identity(
   original : ClientComposedKeyedOriginal,
   component : ClientKeyedPlanComponent,
   output : @execution.CompletedOutput,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  workspace : Int?,
+  max_work : Int32,
+  workspace : Int32?,
   grow : (@execution.ExecutionCapacity) -> Result[Unit, ClientKeyedRequestIssue],
 ) -> Result[ClientKeyedNativeLeftIdentity, ClientKeyedRequestIssue] {
   // RowWorkspace is a structural-entry counter, not an allocated buffer or
@@ -313,7 +313,7 @@ pub fn client_keyed_native_left_identity(
 pub fn prepare_client_keyed_captured_left_identity(
   lookup : ClientKeyedLookupInput,
   limits : PublicationOutputExportLimits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ClientKeyedNativeLeftIdentity, ClientKeyedRequestIssue] {
   guard lookup.left.composed is Some(original) &&
     client_composed_keyed_original_component(original) is Some(component) else {

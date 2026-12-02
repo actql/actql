@@ -7,8 +7,8 @@ struct FixedImport {
   table : String
   create_sql : String
   insert_sql : String
-  columns : Int
-  logical_columns : Int
+  columns : Int32
+  logical_columns : Int32
   ordinal : Bool
 }
 
@@ -21,9 +21,9 @@ pub fn fixed_import_ordinal_column() -> String {
 pub fn prepare_fixed_import(
   input : @execution.ProducerRead,
   table : String,
-  max_columns : Int,
-  max_sql_bytes : Int,
-  ordinal? : Bool = false,
+  max_columns : Int32,
+  max_sql_bytes : Int32,
+  ordinal~ : Bool = false,
 ) -> Result[FixedImport, NativeQueryIssue] {
   if !@execution.producer_read_available(input) {
     return Err(InputUnavailable)
@@ -62,11 +62,11 @@ pub fn prepare_fixed_import(
 fn compile_fixed_import_schema(
   schema : @schema.Schema,
   table : String,
-  max_columns : Int,
-  max_sql_bytes : Int,
-  temporary? : Bool = true,
-  ordinal? : Bool = false,
-) -> Result[(String, String, Int), NativeQueryIssue] {
+  max_columns : Int32,
+  max_sql_bytes : Int32,
+  temporary~ : Bool = true,
+  ordinal~ : Bool = false,
+) -> Result[(String, String, Int32), NativeQueryIssue] {
   let count = @schema.field_count(schema)
   if count > max_columns || (ordinal && count == 2147483647) {
     return Err(Limit)
@@ -196,10 +196,10 @@ pub fn fixed_import_insert_sql(value : FixedImport) -> String {
 /// than requested to fit the statement/parameter envelope, never larger.
 pub fn fixed_import_batch_insert_sql(
   value : FixedImport,
-  requested_rows : Int,
-  max_parameters : Int,
-  max_sql_bytes : Int,
-) -> Result[(Int, String), NativeQueryIssue] {
+  requested_rows : Int32,
+  max_parameters : Int32,
+  max_sql_bytes : Int32,
+) -> Result[(Int32, String), NativeQueryIssue] {
   if requested_rows < 1 || max_parameters < 0 || max_sql_bytes < 0 {
     return Err(InvalidLimits)
   }
@@ -218,11 +218,11 @@ pub fn fixed_import_batch_insert_sql(
 ///|
 fn compile_import_batch_sql(
   insert_sql : String,
-  columns : Int,
-  requested_rows : Int,
-  max_parameters : Int,
-  max_sql_bytes : Int,
-) -> Result[(Int, String), NativeQueryIssue] {
+  columns : Int32,
+  requested_rows : Int32,
+  max_parameters : Int32,
+  max_sql_bytes : Int32,
+) -> Result[(Int32, String), NativeQueryIssue] {
   if requested_rows < 1 ||
     columns < 1 ||
     max_parameters < 0 ||
@@ -275,22 +275,22 @@ pub fn fixed_import_input(value : FixedImport) -> @execution.ProducerRead {
 }
 
 ///|
-pub fn fixed_import_column_count(value : FixedImport) -> Int {
+pub fn fixed_import_column_count(value : FixedImport) -> Int32 {
   value.columns
 }
 
 ///|
 /// ActQL columns admitted by the input contract. Physical helper columns such
 /// as the owned row ordinal do not consume the caller's logical cell budget.
-pub fn fixed_import_logical_column_count(value : FixedImport) -> Int {
+pub fn fixed_import_logical_column_count(value : FixedImport) -> Int32 {
   value.logical_columns
 }
 
 ///|
 pub fn fixed_import_parameter(
   value : FixedImport,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Result[PhysicalParameter, ValueIssue] {
   if value.ordinal && column == value.logical_columns {
     prepare_physical_ordinal(row)

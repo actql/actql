@@ -7,10 +7,10 @@
 ///|
 #export_name("clientProgramHubSpotEffectConstructorCapacity")
 pub fn client_program_hubspot_effect_constructor_capacity(
-  kind : Int,
-  input : Array[Int],
-  output : Array[Int],
-  counts : Array[Int],
+  kind : Int32,
+  input : Array[Int32],
+  output : Array[Int32],
+  counts : Array[Int32],
 ) -> @execution.ExecutionCapacity? {
   match kind {
     // Completed Unit native material is disposed; small outer Reader callback
@@ -164,11 +164,11 @@ pub fn client_program_hubspot_effect_recipe_capacities(
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
   ],
   finalization_original : @execution.ExecutionCapacity?,
-  limits : Array[Int],
+  limits : Array[Int32],
   metadata_units : Int64,
-  response_read_quantum : Int,
-  control_wire_bytes : Int,
-  host_input_bytes : Int,
+  response_read_quantum : Int32,
+  control_wire_bytes : Int32,
+  host_input_bytes : Int32,
 ) -> Result[
   Array[@execution.ExecutionCapacity],
   @client_local_host.ClientInstalledManagedRunIssue,

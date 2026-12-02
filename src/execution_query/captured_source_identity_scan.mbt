@@ -23,14 +23,14 @@ pub(all) enum CapturedSourceIdentityScanIssue {
 /// finishes or is cancelled; cancellation does not close that original owner.
 pub fn prepare_captured_source_identity_scan(
   source : CapturedInputSource,
-  max_entries : Int,
-  max_name_bytes : Int,
-  max_rows : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[CapturedSourceIdentityScan, CapturedSourceIdentityScanIssue] {
   let storage = match
     captured_source_storage(source, max_entries, max_name_bytes) {

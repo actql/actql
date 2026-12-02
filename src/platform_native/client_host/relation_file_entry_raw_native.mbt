@@ -62,7 +62,7 @@ let native_relation_file_entry_read_raw : (Int64, Int64, Int64) = native_relatio
 /// Largest original Read entry/snapshot allocation, independent of its full
 /// logical retention/execution sum. This quantity does not admit a Source,
 /// allocate backing or issue any physical/current/cleanup acknowledgement.
-pub fn native_relation_file_entries_read_raw_bytes(count : Int) -> Int64? {
+pub fn native_relation_file_entries_read_raw_bytes(count : Int32) -> Int64? {
   if count <= 0 {
     return None
   }

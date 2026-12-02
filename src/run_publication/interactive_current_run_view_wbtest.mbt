@@ -928,9 +928,9 @@ test "Effect Inspect and confirmation share the original write hold" {
     "}"
   fn issue(
     wire : String,
-    revision : Int,
+    revision : Int32,
     at : String,
-    bytes : Int,
+    bytes : Int32,
   ) -> Result[RunEvidenceValue, RunControlReadIssue] {
     issue_local_effect_write_confirmation_receipt(
       run, command, wire, revision, at, bytes, 1000, 32,

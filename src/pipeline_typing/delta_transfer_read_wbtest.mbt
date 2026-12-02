@@ -88,7 +88,10 @@ fn delta_transfer_operation(text : String) -> @relation.CheckedOperation {
 }
 
 ///|
-fn delta_transfer_budget(work? : Int = 10000, text? : Int = 10000) -> Budget {
+fn delta_transfer_budget(
+  work~ : Int32 = 10000,
+  text~ : Int32 = 10000,
+) -> Budget {
   { limits: evidence_read_limits(), work, text, nodes: 10000, tokens: 10000, }
 }
 

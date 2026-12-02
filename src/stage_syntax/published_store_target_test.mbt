@@ -1,6 +1,6 @@
 ///|
 // Structural selection data is not a target Reference or execution grant.
-fn published_store_header(target : String) -> Program raise {
+fn published_store_header(target : String) -> @stage_syntax.Program raise {
   effect_program(
     "    create: {command: {from: {result: rows}, target: " +
     target +
@@ -13,31 +13,36 @@ test "published STORE Command target retains its original closed selector" {
   let program = published_store_header(
     "{published_store: {target_ref: 'connector://storage/objects', mapping_ref: 'mapping:storage.upload.v1'}}",
   )
-  let headers = collect_effect_headers(program, 1, 1).unwrap()
-  let header = effect_header_at(headers, 0).unwrap()
-  assert_eq(effect_header_kind(header), "command")
-  assert_eq(effect_header_source_result(header), Some("rows"))
-  assert_eq(effect_header_contract_ref(header), "command:storage.upload.v1")
+  let headers = @stage_syntax.collect_effect_headers(program, 1, 1).unwrap()
+  let header = @stage_syntax.effect_header_at(headers, 0).unwrap()
+  assert_eq(@stage_syntax.effect_header_kind(header), "command")
+  assert_eq(@stage_syntax.effect_header_source_result(header), Some("rows"))
   assert_eq(
-    effect_header_published_store_target(header),
+    @stage_syntax.effect_header_contract_ref(header),
+    "command:storage.upload.v1",
+  )
+  assert_eq(
+    @stage_syntax.effect_header_published_store_target(header),
     Some(("connector://storage/objects", "mapping:storage.upload.v1")),
   )
-  assert_eq(effect_headers_work(headers), 1)
-  assert_true(collect_effect_headers(program, 1, 0) is Err(_))
+  assert_eq(@stage_syntax.effect_headers_work(headers), 1)
+  assert_true(@stage_syntax.collect_effect_headers(program, 1, 0) is Err(_))
 }
 
 ///|
 test "published STORE target does not relax the original Command field form" {
-  let headers = collect_effect_headers(
+  let headers = @stage_syntax.collect_effect_headers(
     published_store_header("{field: destination}"),
     1,
     1,
   ).unwrap()
   assert_eq(
-    effect_header_kind(effect_header_at(headers, 0).unwrap()),
+    @stage_syntax.effect_header_kind(
+      @stage_syntax.effect_header_at(headers, 0).unwrap(),
+    ),
     "command",
   )
-  assert_eq(effect_headers_work(headers), 1)
+  assert_eq(@stage_syntax.effect_headers_work(headers), 1)
   for
     target in [
       "{}", "{field: ''}", "{field: null}", "{field: destination, extra: true}",

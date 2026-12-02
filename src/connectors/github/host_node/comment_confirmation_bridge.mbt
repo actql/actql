@@ -12,9 +12,9 @@ pub fn github_comment_confirmation_request_json(node_id : String) -> String {
 #export_name("githubOriginalMarkedCommentRequestJson")
 pub fn github_original_marked_comment_request_json(
   body : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   subject_id : String,
   logical_body : String,
   request_tag : String,
@@ -27,7 +27,7 @@ pub fn github_original_marked_comment_request_json(
       logical_body,
       request_tag,
     ) {
-    Ok(_) => { "original": { "subject_id": subject_id.to_json() } }
+    Ok(_) => { "original": { "subject_id": Json(subject_id) } }
     Err(issue) => { "refused": graphql_issue_name(issue) }
   }
   json.stringify()
@@ -41,9 +41,9 @@ pub fn github_original_marked_comment_request_json(
 #export_name("githubCommentConfirmationJson")
 pub fn github_comment_confirmation_json(
   body : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   comment_id : Double,
   comment_node_id : String,
   subject_id : String,
@@ -82,8 +82,8 @@ pub fn github_comment_confirmation_json(
       {
         "comment": {
           "id": Json::number(comment_id),
-          "node_id": comment_node_id.to_json(),
-          "subject_id": subject_id.to_json(),
+          "node_id": Json(comment_node_id),
+          "subject_id": Json(subject_id),
         },
       }
     Err(issue) => { "refused": graphql_issue_name(issue) }

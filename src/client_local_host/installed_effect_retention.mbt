@@ -44,9 +44,9 @@ pub fn rebind_installed_effect_result_retention(
   plan : ClientInstalledEffectManagedPlan,
   original : @publication.PublicationContract,
   policy : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract, ClientEffectUnitPreparationIssue] {
   if owner.effect_operation_opening || owner.effect_operation_closing {
     return Err(Run(AlreadyBound))

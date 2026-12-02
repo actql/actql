@@ -1,18 +1,18 @@
 ///|
 fn compile_infer_defaults(
   text : String,
-  context : Context,
+  context : @query_program.Context,
   script : Bool,
-  source_path? : String = "defaults.sql",
-) -> Result[@program.Program, Issue] {
+  source_path~ : String = "defaults.sql",
+) -> Result[@program.Program, @query_program.Issue] {
   if script {
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(text, syntax_limits(), source_path~).unwrap(),
       context,
       construction_limits(),
     )
   } else {
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits(), source_path~).unwrap(),
       context,
       construction_limits(),
@@ -26,7 +26,7 @@ fn compile_infer_defaults(
 // or observed product output is used to create the fixture's expectation.
 fn infer_defaults_object_context(
   environment : @check.CheckEnvironment,
-) -> Context {
+) -> @query_program.Context {
   let source = @wire.admit(
     @source.parse_json(
       (
@@ -54,7 +54,7 @@ fn infer_defaults_object_context(
 ///|
 // Closed typed failure projection for these controls; no raw source or opaque
 // reference is printed, and the original refusal is never converted to success.
-fn infer_defaults_issue_tag(issue : Issue) -> String {
+fn infer_defaults_issue_tag(issue : @query_program.Issue) -> String {
   match issue {
     Expression(diagnostic) =>
       "Expression/" +
@@ -98,7 +98,7 @@ fn infer_defaults_issue_tag(issue : Issue) -> String {
 
 ///|
 fn infer_defaults_prefix_refusal(
-  result : Result[@program.Program, Issue],
+  result : Result[@program.Program, @query_program.Issue],
 ) -> @pipeline.IssueKind raise {
   match result {
     Err(BindingPreparation(LocalProgram(Pipeline(_, issue)))) => issue.kind

@@ -1,7 +1,7 @@
 ///|
 fn bounded_append_issue(
   issue : @execution.BoundedAppendIssue,
-  step : Int,
+  step : Int32,
 ) -> @connector.FixedComputeIssue {
   match issue {
     @execution.InputLimit => @connector.Execution(@execution.InputLimit)

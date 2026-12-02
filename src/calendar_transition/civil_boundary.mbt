@@ -11,7 +11,7 @@ fn calendar_day_floor(coordinate : Int64) -> Int64 {
 }
 
 ///|
-fn calendar_digits(text : String, start : Int, count : Int) -> Int {
+fn calendar_digits(text : String, start : Int32, count : Int32) -> Int32 {
   let mut result = 0
   for index in start..<(start + count) {
     result = result * 10 + text[index].to_int() - 48
@@ -20,7 +20,7 @@ fn calendar_digits(text : String, start : Int, count : Int) -> Int {
 }
 
 ///|
-fn calendar_month_boundary(year : Int, month : Int) -> Int64? {
+fn calendar_month_boundary(year : Int32, month : Int32) -> Int64? {
   if year < 1 || year > 9999 || month < 1 || month > 12 {
     return None
   }
@@ -114,6 +114,7 @@ fn calendar_maximum_span(unit : @options.CalendarUnit) -> Int64 {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IntervalIssue {
   InvalidIntervalLimits
   InvalidWeekOrigin
@@ -121,14 +122,15 @@ pub(all) enum IntervalIssue {
   IntervalWorkLimit
   IntervalResolution(LocalResolutionIssue)
   IntervalTerminal
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IntervalPoll {
-  IntervalContinue(work~ : Int)
-  IntervalReady(start_ms~ : Int64, end_ms~ : Int64, work~ : Int)
-  IntervalFailed(IntervalIssue, work~ : Int)
-} derive(Eq, Debug)
+  IntervalContinue(work~ : Int32)
+  IntervalReady(start_ms~ : Int64, end_ms~ : Int64, work~ : Int32)
+  IntervalFailed(IntervalIssue, work~ : Int32)
+}
 
 ///|
 struct IntervalCursor {
@@ -136,8 +138,8 @@ struct IntervalCursor {
   instant : Int64
   unit : @options.CalendarUnit
   week_start : @options.WeekStart?
-  mut remaining_work : Int
-  mut offset_index : Int
+  mut remaining_work : Int32
+  mut offset_index : Int32
   mut minimum_offset : Int64
   mut maximum_offset : Int64
   mut initialized : Bool
@@ -157,7 +159,7 @@ pub fn start_interval(
   instant : Int64,
   unit : @options.CalendarUnit,
   week_start~ : @options.WeekStart?,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[IntervalCursor, IntervalIssue] {
   if max_work < 0 {
     return Err(InvalidIntervalLimits)
@@ -197,7 +199,7 @@ pub fn start_interval(
 /// it never changes the offset table, domain, interpretation or work limit.
 pub fn advance_interval(
   cursor : IntervalCursor,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[IntervalPoll, IntervalIssue] {
   if quantum <= 0 {
     return Err(InvalidIntervalLimits)
@@ -212,7 +214,7 @@ pub fn advance_interval(
       return Ok(IntervalFailed(IntervalWorkLimit, work=used))
     }
     if cursor.inverse is Some(inverse) {
-      let slice = Int::min(quantum - used, cursor.remaining_work)
+      let slice = Int32::min(quantum - used, cursor.remaining_work)
       let poll = advance_local_resolution(inverse, slice).unwrap()
       let (work, resolved) = match poll {
         ResolutionContinue(work~) => (work, None)

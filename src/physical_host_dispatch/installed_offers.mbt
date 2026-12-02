@@ -14,13 +14,13 @@ pub(all) enum InstalledOfferIssue[E] {
 pub fn[C, E] collect_installed_task_offers(
   driver : DispatchDriver,
   installed : @connector.CapabilityImplementations[
-    (C, Int, TaskEstimateQuantities) -> Result[Array[@strategy.TaskOffer], E],
+    (C, Int32, TaskEstimateQuantities) -> Result[Array[@strategy.TaskOffer], E],
   ],
   context : C,
-  task : Int,
+  task : Int32,
   quantities : TaskEstimateQuantities,
-  max_entries : Int,
-  max_offers : Int,
+  max_entries : Int32,
+  max_offers : Int32,
 ) -> Result[Array[@strategy.TaskOffer], InstalledOfferIssue[E]] {
   if max_entries < 0 || max_offers < 0 {
     return Err(InvalidLimits)

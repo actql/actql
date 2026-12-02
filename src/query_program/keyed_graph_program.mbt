@@ -231,7 +231,7 @@ fn check_keyed_initial_projection_presence(
 fn keyed_endpoint_demand(
   query : @query.Query,
   pattern : @query.GraphPattern,
-  max_work : Int,
+  max_work : Int32,
 ) -> Array[Map[String, Bool]] raise Abort {
   let demand : Array[Map[String, Bool]] = [Map([]), Map([])]
   if pattern.nodes.all(node => node.variable is None) {
@@ -287,7 +287,7 @@ fn keyed_constraint(
   constraint : @query.GraphConstraint?,
   variable : @query.NamePart?,
   fields : Array[String],
-  max_work : Int,
+  max_work : Int32,
 ) -> @builder.Node raise Abort {
   // Only property predicates become ordinary expressions. Static labels are
   // passed independently to the Graph owner, never compared with a property.
@@ -397,9 +397,9 @@ fn lower_script_keyed_graph_query(
   reserved : Array[String],
   output : String,
   retained : Array[RetainedResult],
-  known? : Array[Input] = [],
-  current? : ScriptGraph? = None,
-  continuation? : (Context, ScriptSources)? = None,
+  known~ : Array[Input] = [],
+  current~ : ScriptGraph? = None,
+  continuation~ : (Context, ScriptSources)? = None,
 ) -> Input raise Abort {
   guard @query.graph_query(query) is Some(pattern_query) &&
     pattern_query.pattern is Some(pattern) else {

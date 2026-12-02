@@ -1,11 +1,11 @@
 ///|
 test "literal construction bound covers original Unicode escaped and duplicate Source trees" {
-  let limits : ParseLimits = {
+  let limits : @source_value.ParseLimits = {
     max_input_bytes: 8192,
     max_nodes: 128,
     max_depth: 8,
   }
-  let bound = json_literal_construction_extent(
+  let bound = @source_value.json_literal_construction_extent(
     limits.max_input_bytes,
     limits.max_nodes,
     limits.max_depth,
@@ -17,8 +17,13 @@ test "literal construction bound covers original Unicode escaped and duplicate S
       "[\"" + "e\\u0301雪😀".repeat(100) + "\"]",
       "[[[[[0]]]]]",
     ] {
-    let parsed = parse_json_literal(wire, limits).unwrap()
-    let actual = representation_extent(parsed.node, 128, 8, 100000).unwrap()
+    let parsed = @source_value.parse_json_literal(wire, limits).unwrap()
+    let actual = @source_value.representation_extent(
+      parsed.node,
+      128,
+      8,
+      100000,
+    ).unwrap()
     // Actual returned tree is a lower bound on construction. The fixed
     // source-path String is borrowed; its repeated span references are not.
     assert_true(
@@ -42,7 +47,7 @@ test "literal construction bound covers original Unicode escaped and duplicate S
       actual.text_utf16_units - 14L * actual.spans <= bound.owned_utf16_units,
     )
   }
-  let original = parse_json_literal(
+  let original = @source_value.parse_json_literal(
     "{\"e\\u0301\":\"e\\u0301😀雪\"}", limits,
   ).unwrap()
   guard original.node.value is Object(fields) &&
@@ -55,23 +60,23 @@ test "literal construction bound covers original Unicode escaped and duplicate S
 
 ///|
 test "literal construction bound is pre-read DATA and preserves original parser refusals" {
-  assert_true(json_literal_construction_extent(0, 1, 1) is None)
-  assert_true(json_literal_construction_extent(1, 0, 1) is None)
-  assert_true(json_literal_construction_extent(1, 1, 0) is None)
-  let small = json_literal_construction_extent(64, 8, 2).unwrap()
-  let wide = json_literal_construction_extent(128, 16, 4).unwrap()
+  assert_true(@source_value.json_literal_construction_extent(0, 1, 1) is None)
+  assert_true(@source_value.json_literal_construction_extent(1, 0, 1) is None)
+  assert_true(@source_value.json_literal_construction_extent(1, 1, 0) is None)
+  let small = @source_value.json_literal_construction_extent(64, 8, 2).unwrap()
+  let wide = @source_value.json_literal_construction_extent(128, 16, 4).unwrap()
   assert_true(wide.record_headers > small.record_headers)
   assert_true(wide.reference_slots > small.reference_slots)
   assert_true(wide.scalar_words > small.scalar_words)
   assert_true(wide.owned_utf16_units > small.owned_utf16_units)
-  let largest = json_literal_construction_extent(
+  let largest = @source_value.json_literal_construction_extent(
     2147483647, 2147483647, 2147483647,
   ).unwrap()
   assert_true(largest.record_headers > 0L)
   assert_true(largest.reference_slots > 0L)
   assert_true(largest.scalar_words > 0L)
   assert_true(largest.owned_utf16_units > 0L)
-  let limits : ParseLimits = {
+  let limits : @source_value.ParseLimits = {
     max_input_bytes: 4096,
     max_nodes: 8,
     max_depth: 2,
@@ -80,6 +85,6 @@ test "literal construction bound is pre-read DATA and preserves original parser 
     wire in [
       "1e400", "-0", "9007199254740993", "\"\\ud800\"", "[[[0]]]", "{} trailing",
     ] {
-    assert_true(parse_json_literal(wire, limits) is Err(_))
+    assert_true(@source_value.parse_json_literal(wire, limits) is Err(_))
   }
 }

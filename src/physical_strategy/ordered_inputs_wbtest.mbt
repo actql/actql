@@ -1,5 +1,5 @@
 ///|
-fn data_edge(producer : Int, consumer : Int, input : Int) -> DataEdge {
+fn data_edge(producer : Int32, consumer : Int32, input : Int32) -> DataEdge {
   {
     producer,
     target: @pipeline.Step(0),
@@ -11,7 +11,7 @@ fn data_edge(producer : Int, consumer : Int, input : Int) -> DataEdge {
 }
 
 ///|
-fn local_input_slot(consumer : Int, input : Int) -> LocalInputSlot {
+fn local_input_slot(consumer : Int32, input : Int32) -> LocalInputSlot {
   { consumer, input, source_input: input, operation_input: None, }
 }
 

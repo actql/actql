@@ -1,5 +1,5 @@
 ///|
-fn property_fixture(composite? : Bool = false) -> @carrier.Carrier {
+fn property_fixture(composite~ : Bool = false) -> @carrier.Carrier {
   let empty = @carrier.rows(
     [],
     field_set=@carrier.Closed,

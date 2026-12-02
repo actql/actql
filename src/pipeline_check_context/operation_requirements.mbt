@@ -1,17 +1,18 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationRequirementsIssue {
   InvalidLimits
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// Coordinates belong to this exact preparation, not to a durable identity.
 pub struct OperationRequirementSite {
-  stage : Int
-  producer_visit : Int
-  step : Int
-  group : Int
-  index : Int
+  stage : Int32
+  producer_visit : Int32
+  step : Int32
+  group : Int32
+  index : Int32
   pipeline : @pipeline.CheckedPipeline
   obligations : @pipeline.OperationObligations
   requirement : @pipeline.OperationObligation
@@ -26,7 +27,7 @@ struct ProgramOperationRequirements {
   capacity : @environment.Capacity
   profile_checks : OperationProfileChecks
   entries : Array[OperationRequirementSite]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -34,8 +35,8 @@ struct ProgramOperationRequirements {
 /// This is an inventory, not discharge or permission to defer static errors.
 pub fn collect_program_operation_requirements(
   expressions : ProgramExpressionClosure,
-  max_work : Int,
-  max_requirements : Int,
+  max_work : Int32,
+  max_requirements : Int32,
 ) -> Result[ProgramOperationRequirements, OperationRequirementsIssue] {
   if max_work < 0 || max_requirements < 0 {
     return Err(InvalidLimits)
@@ -112,19 +113,19 @@ pub fn operation_requirements_expressions(
 }
 
 ///|
-pub fn operation_requirements_count(v : ProgramOperationRequirements) -> Int {
+pub fn operation_requirements_count(v : ProgramOperationRequirements) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn operation_requirements_at(
   v : ProgramOperationRequirements,
-  index : Int,
+  index : Int32,
 ) -> OperationRequirementSite? {
   v.entries.get(index)
 }
 
 ///|
-pub fn operation_requirements_work(v : ProgramOperationRequirements) -> Int {
+pub fn operation_requirements_work(v : ProgramOperationRequirements) -> Int32 {
   v.work
 }

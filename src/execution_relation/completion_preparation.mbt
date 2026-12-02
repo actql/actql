@@ -6,11 +6,11 @@ struct CompletionPreparation {
   contracts : RegisteredRelationContracts
   sequence : @lower.PreparedSequence
   retained_ids : Array[String]
-  selected_step : Int?
-  selected_terminal_step : Int?
+  selected_step : Int32?
+  selected_terminal_step : Int32?
   // The checked byte-generation verifier, not the internal sort, completes
   // the logical metadata output at this coordinate.
-  serialization_output : Int?
+  serialization_output : Int32?
 }
 
 ///|
@@ -18,8 +18,8 @@ pub fn prepare_completion(
   contracts : RegisteredRelationContracts,
   sequence : @lower.PreparedSequence,
   retained_ids : Array[String],
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
 ) -> Result[CompletionPreparation, SequenceRunIssue] {
   if max_work < 0 || max_entries < 0 {
     return Err(InvalidLimits)
@@ -76,7 +76,7 @@ pub fn generated_completion_preparation(
 /// Original checked coordinate selected for one internal physical task.
 pub fn completion_preparation_selected_step(
   value : CompletionPreparation,
-) -> Int? {
+) -> Int32? {
   value.selected_step
 }
 
@@ -84,7 +84,7 @@ pub fn completion_preparation_selected_step(
 /// Exact output step for a selected single occurrence or fused prefix.
 pub fn completion_preparation_terminal_step(
   value : CompletionPreparation,
-) -> Int {
+) -> Int32 {
   value.selected_terminal_step.unwrap_or(
     @lower.sequence_count(value.sequence) - 1,
   )

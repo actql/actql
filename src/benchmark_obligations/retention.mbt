@@ -9,7 +9,7 @@ struct ObligationRetention {
 struct ObligationOutputReservation {
   owner : ObligationRetention
   reservation : @resources.Reservation
-  metadata : Int
+  metadata : Int32
   mut holding : @resources.Holding?
 }
 
@@ -42,8 +42,8 @@ pub fn obligation_retention(
 #export_name("obligationReserveOutput")
 pub fn obligation_reserve_output(
   owner : ObligationRetention,
-  file_bytes : Int,
-  metadata : Int,
+  file_bytes : Int32,
+  metadata : Int32,
 ) -> ObligationOutputReservation raise RetentionFailure {
   if owner.closed || file_bytes < 0 || metadata < 0 {
     raise State
@@ -67,8 +67,8 @@ pub fn obligation_reserve_output(
 #export_name("obligationHoldOutput")
 pub fn obligation_hold_output(
   output : ObligationOutputReservation,
-  file_bytes : Int,
-  metadata_bytes : Int,
+  file_bytes : Int32,
+  metadata_bytes : Int32,
 ) -> Unit raise RetentionFailure {
   if output.owner.closed ||
     output.holding is Some(_) ||

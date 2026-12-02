@@ -1,18 +1,20 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum InputIssue {
   InvalidLimits
   StageCount
-  ForeignStage(Int)
+  ForeignStage(Int32)
   InconsistentUsage
-  BudgetExceeded(Int)
-} derive(Eq, Debug)
+  BudgetExceeded(Int32)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct InputUsage {
-  work : Int
-  text_bytes : Int
-  local_input_nodes : Int
-} derive(Eq, Debug)
+  work : Int32
+  text_bytes : Int32
+  local_input_nodes : Int32
+}
 
 ///|
 struct InputContexts {
@@ -27,9 +29,9 @@ struct InputContexts {
 pub fn attach_local_inputs(
   wired : WiredStages,
   locals : Array[@local_inputs.Attached],
-  max_work~ : Int,
-  max_text_bytes~ : Int,
-  max_local_input_nodes~ : Int,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
+  max_local_input_nodes~ : Int32,
 ) -> Result[InputContexts, InputIssue] {
   if max_work < 0 || max_text_bytes < 0 || max_local_input_nodes < 0 {
     return Err(InvalidLimits)
@@ -86,7 +88,7 @@ pub fn input_wiring(value : InputContexts) -> WiredStages {
 ///|
 pub fn local_inputs_at(
   value : InputContexts,
-  index : Int,
+  index : Int32,
 ) -> @local_inputs.Attached? {
   value.locals.get(index)
 }

@@ -20,13 +20,13 @@ priv enum DeclaredFileReadProfile {
     String,
     String,
     DeclaredFileReadFields,
-    @publication.PublicationContract
+    @publication.PublicationContract,
   )
   InstalledRowRead(
     String,
     RowDeclaredView,
     String,
-    @publication.PublicationContract
+    @publication.PublicationContract,
   )
 }
 
@@ -92,7 +92,7 @@ fn declared_file_read_text_units(fields : DeclaredFileReadFields) -> Int64? {
 ///|
 fn declared_file_read_profile_wire_bound(
   fields : DeclaredFileReadFields,
-) -> Int? {
+) -> Int32? {
   guard declared_file_read_text_units(fields) is Some(units) &&
     @execution.checked_preparation_add_product(4096L, units, 6L) is Some(bytes) &&
     bytes <= 2147483647L else {
@@ -109,7 +109,7 @@ pub fn declared_file_read_profile_construction_inventory(
   declaration : RowDeclaration,
   physical : RowDeclaration,
   fields : DeclaredFileReadFields,
-  prior_profiles? : Int = 0,
+  prior_profiles~ : Int32 = 0,
 ) -> @execution.PreparationRepresentationUnits? {
   if prior_profiles < 0 {
     return None

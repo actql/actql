@@ -94,7 +94,7 @@ pub fn effect_computation_record_holding_cid(
 /// validates its own source inventory against this Preview separately.
 pub fn captured_effect_source_recovery_inventory_valid(
   preview : EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[PublicationContract],
 ) -> Bool {
   captured_effect_source_inventory_valid(preview, member_indices, artifacts, [])
@@ -103,7 +103,7 @@ pub fn captured_effect_source_recovery_inventory_valid(
 ///|
 pub fn captured_effect_source_inventory_from_results_valid(
   preview : EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[PublicationContract],
   results : Array[PublicationContract],
 ) -> Bool {
@@ -123,7 +123,7 @@ pub fn captured_effect_source_inventory_from_results_valid(
 /// the Host; this comparison does not replace the durable recovery inventory.
 pub fn captured_effect_source_inventory_from_artifacts_valid(
   preview : EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[PublicationContract],
   results : Array[PublicationContract],
 ) -> Bool {
@@ -138,14 +138,14 @@ pub fn captured_effect_source_inventory_from_artifacts_valid(
 ///|
 pub fn captured_effect_source_inventory_from_capture_valid(
   preview : EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[PublicationContract],
   invocation : PublicationContract,
   captured : PublicationContract,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   let count = effect_preview_member_count(preview)
   if count == 0 || member_indices.length() != artifacts.length() {
@@ -185,7 +185,7 @@ pub fn captured_effect_source_inventory_from_capture_valid(
 ///|
 fn captured_effect_source_inventory_valid(
   preview : EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[PublicationContract],
   results : Array[PublicationContract],
 ) -> Bool {

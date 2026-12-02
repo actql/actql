@@ -22,17 +22,17 @@ pub fn check_session(@decode_core.Cursor, @carrier_contract.Carrier, @parameter_
 
 pub fn check_watermark(@decode_core.Cursor, @carrier_contract.Carrier, Limits, parameters? : @parameter_binding.Declarations?) -> Result[CheckedEvent, Issue]
 
-pub fn dedupe_key_at(DedupeSpec, Int) -> @relation_schema.FieldName?
+pub fn dedupe_key_at(DedupeSpec, Int32) -> @relation_schema.FieldName?
 
-pub fn dedupe_key_count(DedupeSpec) -> Int
+pub fn dedupe_key_count(DedupeSpec) -> Int32
 
 pub fn dedupe_keys(DedupeSpec) -> Array[@relation_schema.FieldName]
 
 pub fn dedupe_order(DedupeSpec) -> Array[OrderTerm]
 
-pub fn dedupe_order_at(DedupeSpec, Int) -> OrderTerm?
+pub fn dedupe_order_at(DedupeSpec, Int32) -> OrderTerm?
 
-pub fn dedupe_order_count(DedupeSpec) -> Int
+pub fn dedupe_order_count(DedupeSpec) -> Int32
 
 pub fn input(CheckedEvent) -> @carrier_contract.Carrier
 
@@ -40,9 +40,9 @@ pub fn options(CheckedEvent) -> Options
 
 pub fn output(CheckedEvent) -> @carrier_contract.Carrier
 
-pub fn pending_validation_at(CheckedEvent, Int) -> Obligation?
+pub fn pending_validation_at(CheckedEvent, Int32) -> Obligation?
 
-pub fn pending_validation_count(CheckedEvent) -> Int
+pub fn pending_validation_count(CheckedEvent) -> Int32
 
 pub fn pending_validations(CheckedEvent) -> Array[Obligation]
 
@@ -77,6 +77,7 @@ pub struct Issue {
   span : @source_span.Span
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -94,15 +95,16 @@ pub(all) enum IssueKind {
   UnknownParameter(String)
   IncompatibleParameter(String)
   Temporal(@temporal_window.IssueKind)
-} derive(Eq, @debug.Debug)
-
-pub(all) struct Limits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
 }
 
+pub(all) struct Limits {
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Obligation {
   ValidateEventValues
   ValidateUniqueIdentities
@@ -115,7 +117,7 @@ pub(all) enum Obligation {
   BindGap(String)
   SessionArithmetic
   SessionIdentity
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum Options {
   ToEvents
@@ -131,18 +133,20 @@ pub struct OrderTerm {
   source : @decode_core.Cursor
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Policy {
   Drop
   Mark
-} derive(Eq, @debug.Debug)
+}
 
 type SessionSpec
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Usage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
+}
 
 pub enum WatermarkThreshold {
   FixedThreshold(Double)

@@ -12,9 +12,9 @@ pub(all) enum ClientEffectReceiptBindingsIssue {
 /// Run, invocation, Source observation or authorization grant.
 pub fn client_effect_run_receipt_bindings(
   materials : ClientEffectRunMaterials,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientEffectReceiptBindingsIssue] {
   if !physical_equal(materials.compilation.owner, materials.prepared) ||
     !physical_equal(materials.compilation, materials.allowed.compilation) ||

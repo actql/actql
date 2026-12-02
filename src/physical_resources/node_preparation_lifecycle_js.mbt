@@ -57,9 +57,9 @@ pub fn[I] begin_node_preparation_inventory(
   input : I,
   retained_bytes : Int64,
   execution_bytes : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
 ) -> Result[OriginalLedgerIdentity, ImportedChildLedgerIssue] {
   if owner.transitioning {
     return Err(Unknown)

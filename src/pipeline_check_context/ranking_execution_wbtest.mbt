@@ -83,7 +83,7 @@ test "ranking execution binds ordered occurrences and keeps static envelope work
       if site.requirement
         is @pipeline.RankingRequirement(
           ResolveRankingProfile
-          | DeriveOutputScoreEnvelope
+          | DeriveOutputScoreEnvelope,
         ) {
         assert_true(result is Ok(None))
         if site.requirement

@@ -54,7 +54,7 @@ let explanation_capture_entry_control_bytes : Int64 = client_static_plan_quote_c
   original_dispatch_failure_entry_bytes
 
 ///|
-fn explanation_capture_measurement_bytes(max_bytes : Int) -> Int64? {
+fn explanation_capture_measurement_bytes(max_bytes : Int32) -> Int64? {
   if max_bytes < 1 {
     return None
   }

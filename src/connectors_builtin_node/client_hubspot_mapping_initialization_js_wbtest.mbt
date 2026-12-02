@@ -15,8 +15,8 @@ test "HubSpot Mapping Common quote uses same actual initial reservation and shri
   let ledger = hubspot_mapping_initialization_ledger(536870912L)
   let input = [1]
   let owner : @resources.PreparationCapacity[
-    Array[Int],
-    (Array[Int], @source_publication.PreparedPublishedQueryEnvironment),
+    Array[Int32],
+    (Array[Int32], @source_publication.PreparedPublishedQueryEnvironment),
   ] = @resources.reserve_preparation_capacity(
     ledger,
     input,
@@ -77,8 +77,8 @@ test "HubSpot Mapping real initial Ledger refuses demand before native projectio
   let ledger = hubspot_mapping_initialization_ledger(1048576L)
   let input = [2]
   let owner : @resources.PreparationCapacity[
-    Array[Int],
-    (Array[Int], @source_publication.PreparedPublishedQueryEnvironment),
+    Array[Int32],
+    (Array[Int32], @source_publication.PreparedPublishedQueryEnvironment),
   ] = @resources.reserve_preparation_capacity(
     ledger,
     input,

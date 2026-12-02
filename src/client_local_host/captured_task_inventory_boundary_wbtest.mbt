@@ -1,5 +1,5 @@
 ///|
-fn captured_task_inventory_document(task_count : Int) -> String {
+fn captured_task_inventory_document(task_count : Int32) -> String {
   let stages : Array[String] = [
     (
       #|{"id":"capture","inputs":{"records":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"records","select":["id"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id"]}}}

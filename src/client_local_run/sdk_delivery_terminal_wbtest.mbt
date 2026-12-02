@@ -4,7 +4,7 @@ fn sdk_terminal_prepare(
   encoding : LocalSDKPayloadEncoding,
   at : String,
   rows : Map[String, @host.ClientJournalPhysicalRow],
-  cancelled? : Bool = false,
+  cancelled~ : Bool = false,
 ) -> Result[LocalSDKDeliveryTerminal, LocalSDKDeliveryTerminalIssue[String]] {
   encoding.prepare_terminal_from_store(
     fixture.preflight,
@@ -210,7 +210,7 @@ test "SDK terminal validates the staged revisions of its exact proposal" {
   assert_eq(current_count, 0)
   let mut confirmed_during_offer = false
   let mut reentered = Ok(0)
-  let offered : Result[Int, String] = terminal.offer_storage_write(
+  let offered : Result[Int32, String] = terminal.offer_storage_write(
     () => {
       confirmed_during_offer = terminal.confirm_storage_write()
       reentered = terminal.offer_storage_write(() => Ok(8), "duplicate")
@@ -390,7 +390,7 @@ test "SDK terminal observes actual saved receipt after lost ACK without proposin
   let original_terminal = rows[terminal_key]
   let original_receipt = rows[receipt_key]
   let original_head = rows[head_key]
-  let extents : Array[(String, Int)] = []
+  let extents : Array[(String, Int32)] = []
   fn observe_bounded() -> Result[
     (@publication.PublicationContract, @publication.PublicationContract?),
     @host.ClientPublicationDeliveryRecordIssue[String],
@@ -471,8 +471,8 @@ test "an exact streaming read keeps the Native immutable-row requirement" {
     revision: 0L,
     body: @utf8.encode(@publication.publication_contract_json(first.streaming)),
   }
-  let points : Array[(String, String, Int)] = []
-  let read : (String, String, Int) -> Result[
+  let points : Array[(String, String, Int32)] = []
+  let read : (String, String, Int32) -> Result[
     @host.ClientJournalPhysicalRow?,
     String,
   ] = (table, key, extent) => {

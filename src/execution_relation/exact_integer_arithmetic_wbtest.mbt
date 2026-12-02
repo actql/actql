@@ -46,7 +46,7 @@ test "exact integer arithmetic signs zero overflow and null remain separate from
 
 ///|
 test "exact Decimal integer arithmetic keeps bounded scratch roots and demanded failure" {
-  let decimal = (text : String, scale : Int) => {
+  let decimal = (text : String, scale : Int32) => {
     "{\"cast\":{\"target\":{\"type\":\"decimal\",\"precision\":38,\"scale\":" +
     scale.to_string() +
     "},\"value\":{\"literal\":\"" +

@@ -15,7 +15,7 @@ extern "js" fn publication_test_url() -> String =
 #warnings("-deprecated")
 extern "js" fn publication_test_original(
   loader : PublicationTestLoader,
-  input : () -> Array[Int],
+  input : () -> Array[Int32],
   current : () -> Unit,
 ) -> @resources.OriginalNodeManagedRunReference =
   #|(loader,input,current) => loader('../../../../../adapters/host-node/ordinary-node-resource-runtime.cjs').retainOrdinaryManagedRun(input(),{planningWork:0,attempts:0,holdings:0,transferBytes:0n,retainedBytes:536870912n,executionBytes:536870912n},current,()=>false,'local-preparation')
@@ -27,10 +27,10 @@ fn publication_custody_fixture_originals(
   ClientProgramPublication,
   @resources.Ledger,
   @resources.PreparationCapacity[
-    Array[Int],
+    Array[Int32],
     @publication_host.PreparedClientProgram,
   ],
-  @resources.NodePreparationAdmission[Array[Int]],
+  @resources.NodePreparationAdmission[Array[Int32]],
 ) {
   let input = [1]
   let original = publication_test_original(
@@ -44,7 +44,7 @@ fn publication_custody_fixture_originals(
   let ledger = @resources.start_node_preparation_admission(initial).unwrap()
   let prepared = result_envelope_fixture()
   let capacity : @resources.PreparationCapacity[
-    Array[Int],
+    Array[Int32],
     @publication_host.PreparedClientProgram,
   ] = @resources.reserve_preparation_capacity(
     ledger,
@@ -390,9 +390,9 @@ test "publication capture handle failed payload growth retains owned plan until 
     is Err(
       Capacity(
         @resources.PreparationCapacityIssue::Resource(
-          @resources.LedgerIssue::RetentionLimit
-        )
-      )
+          @resources.LedgerIssue::RetentionLimit,
+        ),
+      ),
     ),
   )
   assert_true(capture.plan is Some(_))

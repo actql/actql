@@ -26,19 +26,19 @@ priv enum AppendPhase {
 /// grants neither completion nor publication authority.
 struct AppendCursor {
   builder : Builder
-  width : Int
-  mut workspace : Int
-  actual : Map[UInt, Int]
-  name_links : Array[Int]
+  width : Int32
+  mut workspace : Int32
+  actual : Map[UInt32, Int32]
+  name_links : Array[Int32]
   mut binding : RecordNameBinding?
   mut fields : Array[(@schema.FieldName, @value.CheckedValue)]
   identities : Array[@value.CheckedValue]
   mut supplied : Array[(@schema.FieldName, @value.CheckedValue)]
   mut contract_check : @contract.TypeEquality?
   mut contract_field : (@schema.FieldName, @value.CheckedValue)?
-  mut contract_slots : Int
+  mut contract_slots : Int32
   mut phase : AppendPhase
-  mut index : Int
+  mut index : Int32
   mut writer : @encode.Writer?
   mut wire : @value.WireEmitCursor?
   mut name : @encode.StringEmitCursor?
@@ -46,13 +46,13 @@ struct AppendCursor {
   mut key : String
   mut candidate : Record?
   mut prior_identities : Array[@value.CheckedValue]?
-  mut prior_field : Int
+  mut prior_field : Int32
   mut comparison : IdentityComparison?
-  mut comparison_slots : Int
-  mut key_bytes : Int
-  mut key_work : Int
-  mut record_bytes : Int
-  mut record_work : Int
+  mut comparison_slots : Int32
+  mut key_bytes : Int32
+  mut key_work : Int32
+  mut record_bytes : Int32
+  mut record_work : Int32
   mut cleaned : Bool
 }
 
@@ -62,10 +62,10 @@ struct AppendCursor {
 /// identity values, and three depth-bounded stacks (writer, value continuation,
 /// child continuation). Logical construction work is accounted separately.
 pub fn append_workspace_slots(
-  fields : Int,
-  identities : Int,
-  depth : Int,
-) -> Int? {
+  fields : Int32,
+  identities : Int32,
+  depth : Int32,
+) -> Int32? {
   if fields < 0 || identities < 0 || depth < 0 || fields > (2147483647 - 16) / 3 {
     return None
   }
@@ -86,7 +86,7 @@ pub fn append_workspace_slots(
 pub fn start_append(
   builder : Builder,
   fields : Array[(@schema.FieldName, @value.CheckedValue)],
-  external_workspace_slots~ : Int,
+  external_workspace_slots~ : Int32,
 ) -> Result[AppendCursor, Issue] {
   if !builder.open || !builder.owns_private || builder.pending_append is Some(_) {
     return Err(Closed)
@@ -209,12 +209,12 @@ fn append_writer(
     cursor.work_limited = true
     raise @encode.OutputLimit
   }
-  let nodes = Int::min(
+  let nodes = Int32::min(
     builder.limits.max_value_nodes,
     remaining_work - pending_work,
   )
   cursor.work_limited = nodes < builder.limits.max_value_nodes
-  let bytes = Int::min(
+  let bytes = Int32::min(
     builder.limits.max_value_bytes,
     builder.limits.max_total_value_bytes -
     builder.value_bytes -
@@ -554,7 +554,10 @@ pub fn advance_append(cursor : AppendCursor) -> Result[Bool, Issue] {
 ///|
 /// Collision comparison reuses the already reserved name cursor's custody.
 /// Its second wire emitter still needs the original fixed and stack reserve.
-fn identity_comparison_workspace_slots(identities : Int, depth : Int) -> Int? {
+fn identity_comparison_workspace_slots(
+  identities : Int32,
+  depth : Int32,
+) -> Int32? {
   append_workspace_slots(0, identities, depth)
 }
 

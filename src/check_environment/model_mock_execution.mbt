@@ -194,7 +194,7 @@ pub fn read_original_mock_model_dependencies(
   retry : Bytes?,
   backoff : Bytes?,
   limits : Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[SingleAttemptModelDependencies, ModelDependencyIssue] {
   read_model_dependencies_selected(
     execution,

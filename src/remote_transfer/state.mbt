@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferAttemptState {
   TransferAdmitted
   TransferCopying
@@ -6,38 +7,41 @@ pub(all) enum RemoteTransferAttemptState {
   TransferFailed
   TransferCancelled
   TransferUnknown
-} derive(Eq, Debug)
+}
 
 ///|
 /// Store object state is separate from each download or destination attempt.
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferObjectState {
   NoTransferObject
   TransferObjectReserved
   TransferObjectUploading
   TransferObjectSealed
   TransferObjectReclaimed
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferIntegrityState {
   TransferIntegrityPending
   TransferIntegrityVerified
   TransferIntegrityRejected
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferCleanupState {
   TransferCleanupActive
   TransferCleanupReleased
   TransferCleanupUnknown
   TransferCleanupForceLost
   TransferCleanupRecoveredAfterLoss
-} derive(Eq, Debug)
+}
 
 ///|
 struct RemoteTransferRecord {
   request : RemoteTransferRequest
-  mut revision : Int
+  mut revision : Int32
   mut attempt : RemoteTransferAttemptState
   mut object : RemoteTransferObjectState
   mut integrity : RemoteTransferIntegrityState
@@ -51,13 +55,13 @@ struct RemoteTransferRecord {
 ///|
 struct RemoteTransferTransition {
   record : RemoteTransferRecord
-  expected : Array[Int]
-  next : Array[Int]
+  expected : Array[Int32]
+  next : Array[Int32]
   mut consumed : Bool
 }
 
 ///|
-fn attempt_code(value : RemoteTransferAttemptState) -> Int {
+fn attempt_code(value : RemoteTransferAttemptState) -> Int32 {
   match value {
     TransferAdmitted => 0
     TransferCopying => 1
@@ -69,7 +73,7 @@ fn attempt_code(value : RemoteTransferAttemptState) -> Int {
 }
 
 ///|
-fn object_code(value : RemoteTransferObjectState) -> Int {
+fn object_code(value : RemoteTransferObjectState) -> Int32 {
   match value {
     NoTransferObject => 0
     TransferObjectReserved => 1
@@ -80,7 +84,7 @@ fn object_code(value : RemoteTransferObjectState) -> Int {
 }
 
 ///|
-fn integrity_code(value : RemoteTransferIntegrityState) -> Int {
+fn integrity_code(value : RemoteTransferIntegrityState) -> Int32 {
   match value {
     TransferIntegrityPending => 0
     TransferIntegrityVerified => 1
@@ -89,7 +93,7 @@ fn integrity_code(value : RemoteTransferIntegrityState) -> Int {
 }
 
 ///|
-fn cleanup_code(value : RemoteTransferCleanupState) -> Int {
+fn cleanup_code(value : RemoteTransferCleanupState) -> Int32 {
   match value {
     TransferCleanupActive => 0
     TransferCleanupReleased => 1
@@ -100,7 +104,7 @@ fn cleanup_code(value : RemoteTransferCleanupState) -> Int {
 }
 
 ///|
-fn bool_code(value : Bool) -> Int {
+fn bool_code(value : Bool) -> Int32 {
   if value {
     1
   } else {
@@ -109,7 +113,7 @@ fn bool_code(value : Bool) -> Int {
 }
 
 ///|
-fn record_state_projection(record : RemoteTransferRecord) -> Array[Int] {
+fn record_state_projection(record : RemoteTransferRecord) -> Array[Int32] {
   [
     record.revision,
     attempt_code(record.attempt),
@@ -383,7 +387,7 @@ pub fn prepare_cleanup(
 ///|
 pub fn transition_projection(
   transition : RemoteTransferTransition,
-) -> (Array[Int], Array[Int]) {
+) -> (Array[Int32], Array[Int32]) {
   (transition.expected.copy(), transition.next.copy())
 }
 
@@ -449,12 +453,12 @@ pub fn commit_transition(
 }
 
 ///|
-pub fn record_projection(record : RemoteTransferRecord) -> Array[Int] {
+pub fn record_projection(record : RemoteTransferRecord) -> Array[Int32] {
   record_state_projection(record)
 }
 
 ///|
-pub fn record_revision(record : RemoteTransferRecord) -> Int {
+pub fn record_revision(record : RemoteTransferRecord) -> Int32 {
   record.revision
 }
 
@@ -495,12 +499,13 @@ pub fn direct_transfer_cleanup_confirmed(record : RemoteTransferRecord) -> Bool 
 ///|
 /// Cancellation is an attempt operation, not destination material release.
 /// A committed destination is reconciled as committed and remains available.
+#derive(Eq, Debug)
 pub(all) enum RemoteDirectCancelDecision {
   DirectCancelPreCommit
   DirectCancelAlreadyCommitted
   DirectCancelTerminal
   DirectCancelReconciliationRequired
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn direct_cancel_decision(
@@ -529,13 +534,14 @@ pub fn direct_cancel_decision(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteDirectTransferProgress {
   DirectTransferStart
   DirectTransferCopying
   DirectTransferSourceSettled
   DirectTransferCommitted
   DirectTransferReconciliationRequired
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn direct_transfer_progress(
@@ -569,13 +575,14 @@ pub fn direct_transfer_progress(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteStoreUploadProgress {
   StoreUploadStart
   StoreUploadCopying
   StoreUploadSealed
   StoreUploadCommitted
   StoreUploadReconciliationRequired
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn store_upload_progress(
@@ -699,7 +706,7 @@ fn restored_state_valid(record : RemoteTransferRecord) -> Bool {
 /// persistence; MoonBit remains the authority for valid state combinations.
 pub fn restore_record(
   request : RemoteTransferRequest,
-  state : Array[Int],
+  state : Array[Int32],
 ) -> Result[RemoteTransferRecord, RemoteTransferIssue] {
   if !valid_request_fields(request) || state.length() != 9 {
     return Err(InvalidTransfer)

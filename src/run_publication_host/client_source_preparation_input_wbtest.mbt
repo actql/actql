@@ -3,7 +3,7 @@
 // allocation, Account, Run, provider read, durable state or ACK is supplied.
 fn source_original_input_fixture(
   text : String,
-  read_only? : Bool = false,
+  read_only~ : Bool = false,
 ) -> (ClientSourceInput, @source_publication.PreparedPublishedQueryEnvironment) {
   let environment = admit_client_check_environment(
     local_update_source_environment,

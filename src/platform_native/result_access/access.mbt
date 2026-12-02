@@ -38,8 +38,8 @@ pub(all) struct NativeResultReadAdmission {
   data_ceiling_cid : String
   egress_admission_cid : String
   expires_at : String
-  max_bytes : Int
-  max_uses : Int
+  max_bytes : Int32
+  max_uses : Int32
 }
 
 ///|
@@ -69,11 +69,11 @@ struct NativeResultAccessService {
   store : @store.Store
   authority : NativeResultAccessAuthority
   now : () -> String
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_row_bytes : Int
-  input_chunk_bytes : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_row_bytes : Int32
+  input_chunk_bytes : Int32
 }
 
 ///|
@@ -152,8 +152,8 @@ pub fn install_native_result_access_authority(
   authorize_request : (NativeResultAccessRequest) -> Bool,
   admit_read : (NativeResultReadFacts) -> NativeResultReadAdmission?,
   authorize_delivery : (NativeResultDeliveryAuthorization) -> Bool,
-  authorize_lookup? : ((@publication.DeliveryAttemptLookupScope) -> Bool)? = None,
-  prepare_first_delivery? : ((NativeResultReadFacts) -> (
+  authorize_lookup~ : ((@publication.DeliveryAttemptLookupScope) -> Bool)? = None,
+  prepare_first_delivery~ : ((NativeResultReadFacts) -> (
     NativeResultReadAdmission,
     @store.NativePublicationFirstDeliveryEvidence,
   )?)? = None,
@@ -172,11 +172,11 @@ pub fn install_native_result_access_service(
   store : @store.Store,
   authority : NativeResultAccessAuthority,
   now : () -> String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_row_bytes : Int,
-  input_chunk_bytes : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_row_bytes : Int32,
+  input_chunk_bytes : Int32,
 ) -> Result[NativeResultAccessService, NativeResultAccessIssue] {
   // These are the existing durable row-framer's supported limits. Reject
   // incompatible service settings before issuing a grant or read attempt.
@@ -569,7 +569,7 @@ pub fn NativeResultAccessSession::attempt_cid(
 ///|
 pub fn NativeResultAccessSession::next(
   self : NativeResultAccessSession,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@store.NativePublicationDeliveryChunk, NativeResultAccessIssue] {
   let observed = match self.authorize_stage("read") {
     Ok(value) => value
@@ -608,10 +608,10 @@ pub fn NativeResultAccessSession::confirm_sink_finished(
 ///|
 pub fn NativeResultAccessSession::terminate(
   self : NativeResultAccessSession,
-  confirmed_prefix_bytes : Int?,
+  confirmed_prefix_bytes : Int32?,
   cancellation_observed : Bool,
   exposure : String,
-  possible_unconfirmed_max_bytes : Int?,
+  possible_unconfirmed_max_bytes : Int32?,
   failure_cid : String?,
 ) -> Result[@store.NativeResultDeliveryFailure, NativeResultAccessIssue] {
   let observed = match observed_at(self.service) {

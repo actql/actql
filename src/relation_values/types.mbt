@@ -1,20 +1,23 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
-  max_rows : Int
-  max_work : Int
-  max_nodes : Int
-  max_text_bytes : Int
-  max_depth : Int
-} derive(Eq, Debug)
+  max_rows : Int32
+  max_work : Int32
+  max_nodes : Int32
+  max_text_bytes : Int32
+  max_depth : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
-} derive(Eq, Debug)
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -27,7 +30,7 @@ pub(all) enum IssueKind {
   Decode(@decode.IssueKind)
   Contract(@contract.ContractIssue)
   Value(@value.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -63,8 +66,8 @@ struct CheckedValues {
 ///|
 /// A checked whole-cell Parameter occurrence, not a substituted wire value.
 pub struct BindingCell {
-  row : Int
-  column : Int
+  row : Int32
+  column : Int32
   cell : Cell
   target : @contract.Contract
 }
@@ -72,7 +75,10 @@ pub struct BindingCell {
 ///|
 /// O(1), indexed by pending-validation position, not by Parameter name.
 /// Nonbinding obligations and invalid indices return None.
-pub fn pending_binding_cell_at(v : CheckedValues, index : Int) -> BindingCell? {
+pub fn pending_binding_cell_at(
+  v : CheckedValues,
+  index : Int32,
+) -> BindingCell? {
   if index <= 0 {
     None
   } else {
@@ -81,10 +87,11 @@ pub fn pending_binding_cell_at(v : CheckedValues, index : Int) -> BindingCell? {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   BindCell(String)
   ResolvePublicationResources
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn source(v : CheckedValues) -> @decode.Cursor {
@@ -97,12 +104,12 @@ pub fn output_schema(v : CheckedValues) -> @schema.Schema {
 }
 
 ///|
-pub fn row_count(v : CheckedValues) -> Int {
+pub fn row_count(v : CheckedValues) -> Int32 {
   v.rows.length()
 }
 
 ///|
-pub fn row_at(v : CheckedValues, i : Int) -> Row? {
+pub fn row_at(v : CheckedValues, i : Int32) -> Row? {
   if i < 0 || i >= v.rows.length() {
     None
   } else {
@@ -116,7 +123,7 @@ pub fn row_source(v : Row) -> @decode.Cursor {
 }
 
 ///|
-pub fn cell_at(v : Row, i : Int) -> Cell? {
+pub fn cell_at(v : Row, i : Int32) -> Cell? {
   if i < 0 || i >= v.cells.length() {
     None
   } else {
@@ -141,22 +148,22 @@ pub fn pending_validations(v : CheckedValues) -> Array[Obligation] {
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn pending_validation_count(v : CheckedValues) -> Int {
+pub fn pending_validation_count(v : CheckedValues) -> Int32 {
   v.pending.length()
 }
 
 ///|
 /// O(1); invalid indices return None. Retains authored obligation order.
-pub fn pending_validation_at(v : CheckedValues, index : Int) -> Obligation? {
+pub fn pending_validation_at(v : CheckedValues, index : Int32) -> Obligation? {
   v.pending.get(index)
 }
 
 ///|
 priv struct Budget {
   limits : Limits
-  mut work : Int
-  mut nodes : Int
-  mut text : Int
+  mut work : Int32
+  mut nodes : Int32
+  mut text : Int32
 }
 
 ///|
@@ -192,7 +199,7 @@ fn[T] decoded(
 }
 
 ///|
-fn spend(b : Budget, s : @decode.Cursor, n : Int) -> Unit raise Stop {
+fn spend(b : Budget, s : @decode.Cursor, n : Int32) -> Unit raise Stop {
   if n < 0 || n > b.work {
     fail(s, BudgetExceeded)
   }
@@ -266,7 +273,7 @@ fn contract_walk(
   source : @decode.Cursor,
   root : @contract.Contract,
   constructing : Bool,
-) -> Int raise Stop {
+) -> Int32 raise Stop {
   let before = b.work
   let stack = [(root, 0)]
   while stack.pop() is Some((c, depth)) {

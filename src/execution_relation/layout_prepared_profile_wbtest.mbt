@@ -7,7 +7,7 @@ fn[T : RelationRows] repeat_prepared_layout(
   supplied : Array[CapturedRows],
   produced : Array[BoundProducerInput],
   workload : ProfiledLayoutWorkload,
-  count : Int,
+  count : Int32,
   attach : (LayoutLedger) -> Result[T, RowIssue],
   release : (T) -> Unit,
   execute : (SequenceInvocation[T], LayoutAllocation) -> Result[
@@ -104,7 +104,7 @@ fn[T : RelationRows] repeat_prepared_layout(
 
 ///|
 fn profile_prepared_additional_layout(
-  index : Int,
+  index : Int32,
   candidate : LayoutCandidate,
 ) -> Unit raise {
   let (id, workload, count, width) = additional_layout_case(index)
@@ -115,8 +115,8 @@ fn profile_prepared_additional_layout(
 fn profile_prepared_layout(
   id : String?,
   workload : ProfiledLayoutWorkload,
-  count : Int,
-  width : Int,
+  count : Int32,
+  width : Int32,
   same : Bool,
   candidate : LayoutCandidate,
 ) -> Unit raise {

@@ -123,7 +123,7 @@ pub fn issue_original_client_captured_task_run_materials(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   supplied : @decode.Cursor?,
-  before_body : (String, Int, Int, Int) -> Bool,
+  before_body : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[ClientCapturedTaskRunMaterials, ClientTaskRunMaterialsIssue] {
   let prepared = compiled.owner
   let identity = prepared_client_identity(prepared)
@@ -191,7 +191,7 @@ fn saved_captured_task_matches_run(
   wire : String,
   definition : @publication.PublicationContract,
   observed : ClientRunObservationOriginals,
-  fund : (String, Int, Int, Int) -> Bool,
+  fund : (String, Int32, Int32, Int32) -> Bool,
 ) -> Bool {
   let fields = match read_client_run_materials_envelope(wire, Some(fund)) {
     Ok(value) => value

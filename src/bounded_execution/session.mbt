@@ -3,10 +3,10 @@
 /// this resume and may not exceed the admitted quantum. Progress is monotonic
 /// diagnostic progress, not a semantic row count or budget credit.
 pub(all) enum KernelStep[T, E] {
-  Continue(Int, Int)
-  Complete(T, Int, Int)
-  Failed(E, Int, Int)
-  Stopped(StopReason, Int, Int)
+  Continue(Int32, Int32)
+  Complete(T, Int32, Int32)
+  Failed(E, Int32, Int32)
+  Stopped(StopReason, Int32, Int32)
 }
 
 ///|
@@ -24,6 +24,7 @@ pub enum Observation[T, E] {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidQuantum
   ForeignToken
@@ -32,7 +33,7 @@ pub(all) enum Issue {
   InvalidKernelReport
   CounterOverflow
   NotStopped
-} derive(Eq, Debug)
+}
 
 ///|
 /// Private non-serializable kernel state. A terminal session is stopped before
@@ -41,7 +42,7 @@ struct Session[S, T, E] {
   identity : Ref[Unit]
   reader : Reader
   state : S
-  advance : (S, Int, Reader) -> KernelStep[T, E]
+  advance : (S, Int32, Reader) -> KernelStep[T, E]
   cleanup : (S) -> Bool
   dispose_result : (T) -> Bool
   mut pending_result : T?
@@ -61,7 +62,7 @@ struct Session[S, T, E] {
 pub fn[S, T, E] start(
   control : Control,
   state : S,
-  advance : (S, Int, Reader) -> KernelStep[T, E],
+  advance : (S, Int32, Reader) -> KernelStep[T, E],
   cleanup : (S) -> Bool,
   dispose_result : (T) -> Bool,
 ) -> (Session[S, T, E], Token) {
@@ -93,7 +94,7 @@ fn[S, T, E] matching_token(session : Session[S, T, E], token : Token) -> Bool {
 }
 
 ///|
-fn add_counter(current : Int64, delta : Int) -> Int64? {
+fn add_counter(current : Int64, delta : Int32) -> Int64? {
   if delta < 0 || delta.to_int64() > 9223372036854775807L - current {
     None
   } else {
@@ -148,7 +149,7 @@ fn[S, T, E] retain_unaccepted_result(
 pub fn[S, T, E] advance(
   session : Session[S, T, E],
   token : Token,
-  work_quanta : Int,
+  work_quanta : Int32,
 ) -> Result[Observation[T, E], Issue] {
   if work_quanta <= 0 {
     return Err(InvalidQuantum)

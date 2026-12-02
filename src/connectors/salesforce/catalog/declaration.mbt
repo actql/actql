@@ -30,6 +30,7 @@ pub fn salesforce_implementation(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeclarationExclusionReason {
   /// The describe does not confirm nullability, so no exact carrier type.
   UnconfirmedNullability
@@ -37,7 +38,7 @@ pub(all) enum DeclarationExclusionReason {
   UnsupportedType(String)
   /// A Number, Currency or Percent whose described precision and scale are
   /// missing or outside the existing Decimal contract domain.
-  UnsupportedPrecision(Int?, Int?)
+  UnsupportedPrecision(Int32?, Int32?)
   /// The Resource is not queryable; no SourceView is declared.
   NotQueryable
   /// A required create field cannot be written, or its requirement is
@@ -45,14 +46,15 @@ pub(all) enum DeclarationExclusionReason {
   CreateRequirementUnknown(String)
   /// The Resource has no described, non-null `Id` of type `id`.
   NoRecordIdentity
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub struct DeclarationExclusion {
   resource : String
   field : String
   reason : DeclarationExclusionReason
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct DeclaredView {
@@ -122,19 +124,20 @@ pub struct StaticDeclaration {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeclarationIssue {
   InvalidConnectorId
   InvalidSelection
   ForeignImplementation
   Observation(CatalogObservationIssue)
   OutputLimit
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct DeclarationLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -314,13 +317,10 @@ fn typed_contract(field : FieldMetadata, kind : String?) -> Json? {
       object([
         (
           "items",
-          object([
-            ("nullable", Json::boolean(false)),
-            ("type", "string".to_json()),
-          ]),
+          object([("nullable", Json::boolean(false)), ("type", Json("string"))]),
         ),
         ("nullable", Json::boolean(field.nullable)),
-        ("type", kind.to_json()),
+        ("type", Json(kind)),
       ]),
     )
   }
@@ -331,24 +331,21 @@ fn typed_contract(field : FieldMetadata, kind : String?) -> Json? {
     return Some(
       object([
         ("nullable", Json::boolean(field.nullable)),
-        ("precision", precision.to_json()),
-        ("scale", scale.to_json()),
-        ("type", kind.to_json()),
+        ("precision", Json(precision)),
+        ("scale", Json(scale)),
+        ("type", Json(kind)),
       ]),
     )
   }
   Some(
-    object([
-      ("nullable", Json::boolean(field.nullable)),
-      ("type", kind.to_json()),
-    ]),
+    object([("nullable", Json::boolean(field.nullable)), ("type", Json(kind))]),
   )
 }
 
 ///|
 fn read_field_contract_json(
   field : FieldMetadata,
-  components? : Array[(String, FieldMetadata)] = [],
+  components~ : Array[(String, FieldMetadata)] = [],
 ) -> Json? {
   if field.native_type == "location" || field.native_type == "address" {
     if components.is_empty() {
@@ -367,7 +364,7 @@ fn read_field_contract_json(
         ("additional_properties", Json::boolean(false)),
         ("fields", object(fields)),
         ("nullable", Json::boolean(field.nullable)),
-        ("type", "object".to_json()),
+        ("type", Json("object")),
       ]),
     )
   }
@@ -423,10 +420,10 @@ fn Envelopes::add(
   let id = self.prefix + "/" + name
   let (envelope, cid) = seal(
     [
-      ("schema", "actql.contract/0.1".to_json()),
-      ("id", id.to_json()),
-      ("version", self.version.to_json()),
-      ("kind", kind.to_json()),
+      ("schema", Json("actql.contract/0.1")),
+      ("id", Json(id)),
+      ("version", Json(self.version)),
+      ("kind", Json(kind)),
       ("body", body),
     ],
     "cid",
@@ -437,22 +434,18 @@ fn Envelopes::add(
     self.values.push(envelope)
     self.texts.push(canonical_text(envelope, self.limits))
   }
-  object([
-    ("id", id.to_json()),
-    ("version", self.version.to_json()),
-    ("cid", cid.to_json()),
-  ])
+  object([("id", Json(id)), ("version", Json(self.version)), ("cid", Json(cid))])
 }
 
 ///|
 fn resource_identity() -> Json {
   object([
-    ("version", "actql.resource_identity/0.1".to_json()),
-    ("provider_namespace", "salesforce".to_json()),
-    ("resource_kind", "sobject".to_json()),
-    ("provider_id_field", "Id".to_json()),
-    ("output_field", "Id".to_json()),
-    ("boundary_topology", "connector_connection".to_json()),
+    ("version", Json("actql.resource_identity/0.1")),
+    ("provider_namespace", Json("salesforce")),
+    ("resource_kind", Json("sobject")),
+    ("provider_id_field", Json("Id")),
+    ("output_field", Json("Id")),
+    ("boundary_topology", Json("connector_connection")),
   ])
 }
 
@@ -560,9 +553,9 @@ fn generate_owned_static_declaration(
           name + "/request",
           "request_schema",
           object([
-            ("type", "object".to_json()),
-            ("nullable", false.to_json()),
-            ("additional_properties", false.to_json()),
+            ("type", Json("object")),
+            ("nullable", Json(false)),
+            ("additional_properties", Json(false)),
             ("fields", object([])),
           ]),
         )
@@ -570,9 +563,9 @@ fn generate_owned_static_declaration(
           name + "/row",
           "carrier_schema",
           object([
-            ("type", "object".to_json()),
-            ("nullable", false.to_json()),
-            ("additional_properties", false.to_json()),
+            ("type", Json("object")),
+            ("nullable", Json(false)),
+            ("additional_properties", Json(false)),
             ("fields", object(fields)),
           ]),
         )
@@ -581,9 +574,9 @@ fn generate_owned_static_declaration(
           name + "/policy",
           "data_policy",
           object([
-            ("version", "actql-source-data-policy/0.1".to_json()),
-            ("source_ref", source_ref.to_json()),
-            ("classification", "unknown".to_json()),
+            ("version", Json("actql-source-data-policy/0.1")),
+            ("source_ref", Json(source_ref)),
+            ("classification", Json("unknown")),
           ]),
         )
         // Projection is always pushed; only an exact `int` comparison is
@@ -598,44 +591,41 @@ fn generate_owned_static_declaration(
           name + "/pushdown",
           "pushdown",
           object([
-            ("version", "actql-source-view-pushdown/0.1".to_json()),
-            ("carrier", "relation".to_json()),
+            ("version", Json("actql-source-view-pushdown/0.1")),
+            ("carrier", Json("relation")),
             ("operations", strings(operations)),
           ]),
         )
         let entries = [
-          ("schema", "actql.source_view/0.1".to_json()),
-          ("connector_id", connector_id.to_json()),
-          ("connector_version", connector_version.to_json()),
-          ("resource_kind", "sobject".to_json()),
-          ("view_id", "records".to_json()),
-          ("view_version", connector_version.to_json()),
+          ("schema", Json("actql.source_view/0.1")),
+          ("connector_id", Json(connector_id)),
+          ("connector_version", Json(connector_version)),
+          ("resource_kind", Json("sobject")),
+          ("view_id", Json("records")),
+          ("view_version", Json(connector_version)),
           (
             "acquisition",
             object([
-              ("kind", "scan".to_json()),
-              ("authority", "read_content".to_json()),
+              ("kind", Json("scan")),
+              ("authority", Json("read_content")),
               ("request_schema", request),
               (
                 "modes",
                 Json::array([
-                  object([
-                    ("mode", "snapshot".to_json()),
-                    ("bounded", true.to_json()),
-                  ]),
+                  object([("mode", Json("snapshot")), ("bounded", Json(true))]),
                 ]),
               ),
-              ("default_mode", "snapshot".to_json()),
+              ("default_mode", Json("snapshot")),
             ]),
           ),
           (
             "request_processing",
-            object([("mutates_business_state", false.to_json())]),
+            object([("mutates_business_state", Json(false))]),
           ),
           (
             "output",
             object([
-              ("carrier", "relation".to_json()),
+              ("carrier", Json("relation")),
               ("schema", row),
               ("facts", facts),
               ("data_policy", policy),
@@ -787,9 +777,9 @@ fn generate_owned_static_declaration(
     let contract_values = indexed.map(entry => envelopes.values[entry.1])
     let (catalog, catalog_cid) = seal(
       [
-        ("schema", "actql.connector_catalog/0.1".to_json()),
-        ("connector_id", connector_id.to_json()),
-        ("connector_version", connector_version.to_json()),
+        ("schema", Json("actql.connector_catalog/0.1")),
+        ("connector_id", Json(connector_id)),
+        ("connector_version", Json(connector_version)),
         ("source_views", Json::array(view_members.map(entry => entry.1))),
         ("commands", Json::array([])),
         ("contracts", Json::array(contract_values)),
@@ -801,9 +791,9 @@ fn generate_owned_static_declaration(
       view_bodies.push(canonical_text(entry.1, limits))
     }
     let entry = object([
-      ("connector", catalog_binding_connector_registration(current).to_json()),
-      ("connector_id", connector_id.to_json()),
-      ("connector_version", connector_version.to_json()),
+      ("connector", Json(catalog_binding_connector_registration(current))),
+      ("connector_id", Json(connector_id)),
+      ("connector_version", Json(connector_version)),
     ])
     let manifest_entry = canonical_text(entry, limits)
     let manifest_entry_cid = canonical_cid(entry, limits)
@@ -837,6 +827,7 @@ fn generate_owned_static_declaration(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeclarationUseIssue {
   /// The declaration was generated for another namespace_id, principal,
   /// environment, org, connection, Site, generation, origin or revision.
@@ -849,7 +840,7 @@ pub(all) enum DeclarationUseIssue {
   SchemaChanged(String)
   /// A row omits a field its Mapping does not omit.
   OmittedField(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Every described member a declaration or its use depends on.
@@ -978,11 +969,11 @@ fn exclusion_reason_json(
   Some(
     match exclusion.reason {
       UnconfirmedNullability =>
-        object([("kind", "unconfirmed_nullability".to_json())])
+        object([("kind", Json("unconfirmed_nullability"))])
       UnsupportedType(native) =>
         object([
-          ("kind", "unsupported_type".to_json()),
-          ("native_type", native.to_json()),
+          ("kind", Json("unsupported_type")),
+          ("native_type", Json(native)),
         ])
       UnsupportedPrecision(precision, scale) => {
         // Use the same retained Describe field, never a default native type.
@@ -994,22 +985,22 @@ fn exclusion_reason_json(
           return None
         }
         object([
-          ("kind", "unsupported_precision".to_json()),
-          ("native_type", field.native_type.to_json()),
+          ("kind", Json("unsupported_precision")),
+          ("native_type", Json(field.native_type)),
           (
             "precision",
-            precision.map(value => value.to_json()).unwrap_or(Json::null()),
+            precision.map(value => Json(value)).unwrap_or(Json::null()),
           ),
-          ("scale", scale.map(value => value.to_json()).unwrap_or(Json::null())),
+          ("scale", scale.map(value => Json(value)).unwrap_or(Json::null())),
         ])
       }
-      NotQueryable => object([("kind", "not_queryable".to_json())])
+      NotQueryable => object([("kind", Json("not_queryable"))])
       CreateRequirementUnknown(field) =>
         object([
-          ("kind", "create_requirement_unknown".to_json()),
-          ("field", field.to_json()),
+          ("kind", Json("create_requirement_unknown")),
+          ("field", Json(field)),
         ])
-      NoRecordIdentity => object([("kind", "no_record_identity".to_json())])
+      NoRecordIdentity => object([("kind", Json("no_record_identity"))])
     },
   )
 }
@@ -1037,19 +1028,19 @@ pub fn static_declaration_json(
     }
     exclusions.push(
       object([
-        ("resource", exclusion.resource.to_json()),
-        ("field", exclusion.field.to_json()),
+        ("resource", Json(exclusion.resource)),
+        ("field", Json(exclusion.field)),
         ("reason", reason),
       ]),
     )
   }
   let value = object([
-    ("connector_id", declaration.connector_id.to_json()),
-    ("connector_version", declaration.connector_version.to_json()),
-    ("catalog", declaration.catalog.to_json()),
-    ("manifest_entry", declaration.manifest_entry.to_json()),
-    ("manifest_entry_cid", declaration.manifest_entry_cid.to_json()),
-    ("catalog_cid", declaration.catalog_cid.to_json()),
+    ("connector_id", Json(declaration.connector_id)),
+    ("connector_version", Json(declaration.connector_version)),
+    ("catalog", Json(declaration.catalog)),
+    ("manifest_entry", Json(declaration.manifest_entry)),
+    ("manifest_entry_cid", Json(declaration.manifest_entry_cid)),
+    ("catalog_cid", Json(declaration.catalog_cid)),
     ("contracts", strings(declaration.contracts)),
     ("source_views", strings(declaration.view_bodies)),
     (
@@ -1057,9 +1048,9 @@ pub fn static_declaration_json(
       Json::array(
         declaration.views.map(view => {
           object([
-            ("resource", view.resource.to_json()),
-            ("source_ref", view.source_ref.to_json()),
-            ("view_cid", view.view_cid.to_json()),
+            ("resource", Json(view.resource)),
+            ("source_ref", Json(view.source_ref)),
+            ("view_cid", Json(view.view_cid)),
             ("fields", strings(view.fields)),
           ])
         }),
@@ -1070,8 +1061,8 @@ pub fn static_declaration_json(
       Json::array(
         declaration.writables.map(writable => {
           object([
-            ("resource", writable.resource.to_json()),
-            ("target_ref", writable.target_ref.to_json()),
+            ("resource", Json(writable.resource)),
+            ("target_ref", Json(writable.target_ref)),
             ("create_fields", optional_strings(writable.create_fields)),
             ("update_fields", optional_strings(writable.update_fields)),
             ("upsert_fields", optional_strings(writable.upsert_fields)),
@@ -1096,14 +1087,16 @@ pub fn static_declaration_json(
 
 ///|
 /// The Result field feeding one target field of a Result-backed create.
+#derive(Eq, Debug)
 pub(all) struct RowSource {
   target : String
   source : String
   null_behavior : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// One Effect's write, as the Program will state it.
+#derive(Eq, Debug)
 pub(all) enum ExecutionWrite {
   /// `create` with an inline `payload` naming these fields.
   CreatePayload(Array[String])
@@ -1113,9 +1106,10 @@ pub(all) enum ExecutionWrite {
   UpdateById(Array[String])
   /// `upsert` on this external ID of exactly these body fields.
   UpsertByExternalId(String, Array[String])
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExecutionMappingIssue {
   NotWritable(String)
   OperationNotDeclared
@@ -1127,7 +1121,7 @@ pub(all) enum ExecutionMappingIssue {
   MissingRequiredField(String)
   InvalidNullBehavior(String)
   OutputLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// The executable Mapping for one declared write. Its single permission rule
@@ -1256,18 +1250,15 @@ pub fn prepare_execution_mapping(
         (
           source.target,
           object([
-            ("field", source.source.to_json()),
-            ("null_behavior", source.null_behavior.to_json()),
+            ("field", Json(source.source)),
+            ("null_behavior", Json(source.null_behavior)),
           ]),
         ),
       )
     }
   }
   let schema_fields : Array[(String, Json)] = [
-    (
-      "Id",
-      object([("nullable", false.to_json()), ("type", "string".to_json())]),
-    ),
+    ("Id", object([("nullable", Json(false)), ("type", Json("string"))])),
   ]
   // The upsert key is part of the target schema, so the Mapping identity
   // names the external ID it selects by.
@@ -1291,17 +1282,17 @@ pub fn prepare_execution_mapping(
     []
   }
   let target_schema = object([
-    ("type", "object".to_json()),
-    ("nullable", false.to_json()),
-    ("additional_properties", false.to_json()),
+    ("type", Json("object")),
+    ("nullable", Json(false)),
+    ("additional_properties", Json(false)),
     ("fields", object(schema_fields)),
   ])
   try {
     let request_identity = canonical_cid(
       object([
-        ("resource", resource_name.to_json()),
-        ("kind", kind.to_json()),
-        ("key", key.map(value => value.to_json()).unwrap_or(Json::null())),
+        ("resource", Json(resource_name)),
+        ("kind", Json(kind)),
+        ("key", key.map(value => Json(value)).unwrap_or(Json::null())),
         ("target_schema", target_schema),
         ("write_fields", strings(written)),
         ("row_mapping", object(row_mapping)),
@@ -1321,21 +1312,18 @@ pub fn prepare_execution_mapping(
       ".v1"
     let (mapping, mapping_cid) = seal(
       [
-        ("schema", "actql.mapping_contract/0.1".to_json()),
-        ("mapping_ref", mapping_ref.to_json()),
-        ("version", declaration.connector_version.to_json()),
-        ("target_ref", writable.target_ref.to_json()),
-        ("connector_manifest_cid", connector_manifest_cid.to_json()),
+        ("schema", Json("actql.mapping_contract/0.1")),
+        ("mapping_ref", Json(mapping_ref)),
+        ("version", Json(declaration.connector_version)),
+        ("target_ref", Json(writable.target_ref)),
+        ("connector_manifest_cid", Json(connector_manifest_cid)),
         (
           "resource_identity_cid",
-          canonical_cid(resource_identity(), limits).to_json(),
+          Json(canonical_cid(resource_identity(), limits)),
         ),
         ("target_schema", target_schema),
-        (
-          "target_schema_identity",
-          canonical_cid(target_schema, limits).to_json(),
-        ),
-        ("primary_identity", "Id".to_json()),
+        ("target_schema_identity", Json(canonical_cid(target_schema, limits))),
+        ("primary_identity", Json("Id")),
         ("writable_fields", strings(written)),
         ("required_fields", strings(required)),
         ("conversions", Json::array([])),
@@ -1343,15 +1331,15 @@ pub fn prepare_execution_mapping(
           "permission_rules",
           Json::array([
             object([
-              ("effect_kind", kind.to_json()),
-              ("selector_class", selector.to_json()),
+              ("effect_kind", Json(kind)),
+              ("selector_class", Json(selector)),
               ("write_fields", strings(written)),
               ("permissions", strings(["salesforce:record:" + kind])),
             ]),
           ]),
         ),
         ("required_permissions", Json::array([])),
-        ("minimum_approval", "none".to_json()),
+        ("minimum_approval", Json("none")),
         ("row_mapping", object(row_mapping)),
       ],
       "mapping_contract_cid",
@@ -1413,7 +1401,7 @@ fn body_field_names(body : String) -> Array[String]? {
 pub fn check_execution_write(
   mapping : ExecutionMapping,
   projection : WriteProjection,
-  bodies? : Array[String] = [],
+  bodies~ : Array[String] = [],
 ) -> Result[Unit, DeclarationUseIssue] {
   let declaration = mapping.declaration
   if !declaration_owned_binding_matches(declaration.binding, projection.binding) {

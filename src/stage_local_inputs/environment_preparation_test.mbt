@@ -5,62 +5,94 @@ test "Local continuation retains the same Source and members through ordered ori
     snapshot_in_stage("t", "b", schema_fields()),
     snapshot_in_stage("s", "b", schema_fields()),
   ])
-  let read = begin_local_environment_preparation(source, environment, caps()).unwrap()
+  let read = @stage_local_inputs.begin_local_environment_preparation(
+    source,
+    environment,
+    caps(),
+  ).unwrap()
   assert_eq(
-    local_environment_preparation_phase(read),
-    LocalEnvironmentPhase::LocalEnvironmentIndex,
+    @stage_local_inputs.local_environment_preparation_phase(read),
+    @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentIndex,
   )
-  assert_true(local_environment_preparation_usage(read) is None)
-  assert_true(take_local_environment_preparation_result(read) is None)
+  assert_true(
+    @stage_local_inputs.local_environment_preparation_usage(read) is None,
+  )
+  assert_true(
+    @stage_local_inputs.take_local_environment_preparation_result(read) is None,
+  )
   for
     expected in [
-      LocalEnvironmentPhase::LocalEnvironmentGroups,
-      LocalEnvironmentPhase::LocalEnvironmentSnapshot,
-      LocalEnvironmentPhase::LocalEnvironmentSnapshot,
-      LocalEnvironmentPhase::LocalEnvironmentDeclaration,
-      LocalEnvironmentPhase::LocalEnvironmentReconciliation,
-      LocalEnvironmentPhase::LocalEnvironmentDeclaration,
-      LocalEnvironmentPhase::LocalEnvironmentReconciliation,
-      LocalEnvironmentPhase::LocalEnvironmentAssembly,
-      LocalEnvironmentPhase::LocalEnvironmentComplete,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentGroups,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentSnapshot,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentSnapshot,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentDeclaration,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentReconciliation,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentDeclaration,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentReconciliation,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentAssembly,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentComplete,
     ] {
-    assert_eq(advance_local_environment_preparation(read), expected)
+    assert_eq(
+      @stage_local_inputs.advance_local_environment_preparation(read),
+      expected,
+    )
   }
-  assert_true(local_environment_preparation_failure_phase(read) is None)
-  let recorded = local_environment_preparation_usage(read).unwrap()
+  assert_true(
+    @stage_local_inputs.local_environment_preparation_failure_phase(read)
+    is None,
+  )
+  let recorded = @stage_local_inputs.local_environment_preparation_usage(read).unwrap()
   assert_true(
     recorded.work > 0 && recorded.nodes > 0 && recorded.text_bytes > 0,
   )
   assert_eq(
-    advance_local_environment_preparation(read),
-    LocalEnvironmentPhase::LocalEnvironmentComplete,
+    @stage_local_inputs.advance_local_environment_preparation(read),
+    @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentComplete,
   )
-  let result = take_local_environment_preparation_result(read).unwrap().unwrap()
-  assert_true(physical_equal(environment_program(result), source))
-  assert_true(physical_equal(program_environment(result), environment))
-  assert_eq(program_environment_usage(result), recorded)
+  let result = @stage_local_inputs.take_local_environment_preparation_result(
+      read,
+    )
+    .unwrap()
+    .unwrap()
+  assert_true(
+    physical_equal(@stage_local_inputs.environment_program(result), source),
+  )
+  assert_true(
+    physical_equal(@stage_local_inputs.program_environment(result), environment),
+  )
+  assert_eq(@stage_local_inputs.program_environment_usage(result), recorded)
   for i in 0..<2 {
-    let stage = program_environment_stage(result, i).unwrap()
-    assert_true(physical_equal(input_environment(stage), environment))
-    assert_eq(snapshot_count(environment_assertions(stage)), 1)
+    let stage = @stage_local_inputs.program_environment_stage(result, i).unwrap()
+    assert_true(
+      physical_equal(@stage_local_inputs.input_environment(stage), environment),
+    )
+    assert_eq(
+      @stage_local_inputs.snapshot_count(
+        @stage_local_inputs.environment_assertions(stage),
+      ),
+      1,
+    )
   }
   assert_eq(
-    local_environment_preparation_phase(read),
-    LocalEnvironmentPhase::LocalEnvironmentTransferred,
+    @stage_local_inputs.local_environment_preparation_phase(read),
+    @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentTransferred,
   )
-  assert_true(local_environment_preparation_usage(read) is None)
-  assert_true(take_local_environment_preparation_result(read) is None)
-  clear_local_environment_preparation(read)
-  clear_local_environment_preparation(read)
+  assert_true(
+    @stage_local_inputs.local_environment_preparation_usage(read) is None,
+  )
+  assert_true(
+    @stage_local_inputs.take_local_environment_preparation_result(read) is None,
+  )
+  @stage_local_inputs.clear_local_environment_preparation(read)
+  @stage_local_inputs.clear_local_environment_preparation(read)
   assert_eq(
-    advance_local_environment_preparation(read),
-    LocalEnvironmentPhase::LocalEnvironmentTransferred,
+    @stage_local_inputs.advance_local_environment_preparation(read),
+    @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentTransferred,
   )
-  assert_eq(local_environment_preparation_initial_construction_extent(), {
-    record_headers: 5L,
-    reference_slots: 21L,
-    scalar_words: 11L,
-  })
+  assert_eq(
+    @stage_local_inputs.local_environment_preparation_initial_construction_extent(),
+    { record_headers: 5L, reference_slots: 21L, scalar_words: 11L, },
+  )
 }
 
 ///|
@@ -69,42 +101,50 @@ test "Local continuation preserves typed snapshot failure without a zero usage o
   let (environment, _) = environment_for([
     snapshot_in_stage("missing", "b", schema_fields()),
   ])
-  let read = begin_local_environment_preparation(source, environment, caps()).unwrap()
+  let read = @stage_local_inputs.begin_local_environment_preparation(
+    source,
+    environment,
+    caps(),
+  ).unwrap()
   assert_eq(
-    advance_local_environment_preparation(read),
-    LocalEnvironmentPhase::LocalEnvironmentGroups,
+    @stage_local_inputs.advance_local_environment_preparation(read),
+    @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentGroups,
   )
   assert_eq(
-    advance_local_environment_preparation(read),
-    LocalEnvironmentPhase::LocalEnvironmentSnapshot,
+    @stage_local_inputs.advance_local_environment_preparation(read),
+    @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentSnapshot,
   )
   assert_eq(
-    advance_local_environment_preparation(read),
-    LocalEnvironmentPhase::LocalEnvironmentFailed,
+    @stage_local_inputs.advance_local_environment_preparation(read),
+    @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentFailed,
   )
   assert_eq(
-    local_environment_preparation_failure_phase(read),
-    Some(LocalEnvironmentPhase::LocalEnvironmentSnapshot),
-  )
-  assert_true(local_environment_preparation_usage(read) is None)
-  assert_eq(
-    advance_local_environment_preparation(read),
-    LocalEnvironmentPhase::LocalEnvironmentFailed,
+    @stage_local_inputs.local_environment_preparation_failure_phase(read),
+    Some(@stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentSnapshot),
   )
   assert_true(
-    take_local_environment_preparation_result(read)
+    @stage_local_inputs.local_environment_preparation_usage(read) is None,
+  )
+  assert_eq(
+    @stage_local_inputs.advance_local_environment_preparation(read),
+    @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentFailed,
+  )
+  assert_true(
+    @stage_local_inputs.take_local_environment_preparation_result(read)
     is Some(Err(UnknownStage(0, "missing"))),
   )
   assert_eq(
-    local_environment_preparation_failure_phase(read),
-    Some(LocalEnvironmentPhase::LocalEnvironmentSnapshot),
+    @stage_local_inputs.local_environment_preparation_failure_phase(read),
+    Some(@stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentSnapshot),
   )
-  clear_local_environment_preparation(read)
+  @stage_local_inputs.clear_local_environment_preparation(read)
   assert_eq(
-    local_environment_preparation_phase(read),
-    LocalEnvironmentPhase::LocalEnvironmentTransferred,
+    @stage_local_inputs.local_environment_preparation_phase(read),
+    @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentTransferred,
   )
-  assert_true(take_local_environment_preparation_result(read) is None)
+  assert_true(
+    @stage_local_inputs.take_local_environment_preparation_result(read) is None,
+  )
 }
 
 ///|
@@ -114,38 +154,51 @@ test "Local continuation keeps earlier stages when original later reconciliation
     snapshot_in_stage("s", "b", schema_fields()),
     snapshot_in_stage("t", "missing", schema_fields()),
   ])
-  let read = begin_local_environment_preparation(source, environment, caps()).unwrap()
+  let read = @stage_local_inputs.begin_local_environment_preparation(
+    source,
+    environment,
+    caps(),
+  ).unwrap()
   for
     expected in [
-      LocalEnvironmentPhase::LocalEnvironmentGroups,
-      LocalEnvironmentPhase::LocalEnvironmentSnapshot,
-      LocalEnvironmentPhase::LocalEnvironmentSnapshot,
-      LocalEnvironmentPhase::LocalEnvironmentDeclaration,
-      LocalEnvironmentPhase::LocalEnvironmentReconciliation,
-      LocalEnvironmentPhase::LocalEnvironmentDeclaration,
-      LocalEnvironmentPhase::LocalEnvironmentReconciliation,
-      LocalEnvironmentPhase::LocalEnvironmentFailed,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentGroups,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentSnapshot,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentSnapshot,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentDeclaration,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentReconciliation,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentDeclaration,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentReconciliation,
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentFailed,
     ] {
-    assert_eq(advance_local_environment_preparation(read), expected)
+    assert_eq(
+      @stage_local_inputs.advance_local_environment_preparation(read),
+      expected,
+    )
   }
   assert_eq(
-    local_environment_preparation_failure_phase(read),
-    Some(LocalEnvironmentPhase::LocalEnvironmentReconciliation),
-  )
-  assert_true(local_environment_preparation_usage(read) is None)
-  assert_eq(
-    advance_local_environment_preparation(read),
-    LocalEnvironmentPhase::LocalEnvironmentFailed,
+    @stage_local_inputs.local_environment_preparation_failure_phase(read),
+    Some(
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentReconciliation,
+    ),
   )
   assert_true(
-    take_local_environment_preparation_result(read)
+    @stage_local_inputs.local_environment_preparation_usage(read) is None,
+  )
+  assert_eq(
+    @stage_local_inputs.advance_local_environment_preparation(read),
+    @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentFailed,
+  )
+  assert_true(
+    @stage_local_inputs.take_local_environment_preparation_result(read)
     is Some(Err(Environment(1, _))),
   )
-  assert_true(take_local_environment_preparation_result(read) is None)
-  clear_local_environment_preparation(read)
+  assert_true(
+    @stage_local_inputs.take_local_environment_preparation_result(read) is None,
+  )
+  @stage_local_inputs.clear_local_environment_preparation(read)
   assert_eq(
-    local_environment_preparation_phase(read),
-    LocalEnvironmentPhase::LocalEnvironmentTransferred,
+    @stage_local_inputs.local_environment_preparation_phase(read),
+    @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentTransferred,
   )
 }
 
@@ -158,21 +211,30 @@ test "Local continuation clear retires only untaken original aliases at real pha
   ])
   // Before index, after one original snapshot and with pending Prepared.
   for steps in [0, 3, 5] {
-    let read = begin_local_environment_preparation(source, environment, caps()).unwrap()
+    let read = @stage_local_inputs.begin_local_environment_preparation(
+      source,
+      environment,
+      caps(),
+    ).unwrap()
     for _ in 0..<steps {
-      let _ = advance_local_environment_preparation(read)
+      let _ = @stage_local_inputs.advance_local_environment_preparation(read)
     }
-    assert_true(local_environment_preparation_usage(read) is None)
-    clear_local_environment_preparation(read)
-    clear_local_environment_preparation(read)
+    assert_true(
+      @stage_local_inputs.local_environment_preparation_usage(read) is None,
+    )
+    @stage_local_inputs.clear_local_environment_preparation(read)
+    @stage_local_inputs.clear_local_environment_preparation(read)
     assert_eq(
-      local_environment_preparation_phase(read),
-      LocalEnvironmentPhase::LocalEnvironmentRetired,
+      @stage_local_inputs.local_environment_preparation_phase(read),
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentRetired,
     )
     assert_eq(
-      advance_local_environment_preparation(read),
-      LocalEnvironmentPhase::LocalEnvironmentRetired,
+      @stage_local_inputs.advance_local_environment_preparation(read),
+      @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentRetired,
     )
-    assert_true(take_local_environment_preparation_result(read) is None)
+    assert_true(
+      @stage_local_inputs.take_local_environment_preparation_result(read)
+      is None,
+    )
   }
 }

@@ -13,10 +13,10 @@ priv struct StoredEnvironment {
 priv struct StoredPreparation {
   borrow : @buffers.BufferBorrow
   slot : @buffers.BufferSlot
-  environment : Int
-  kind : Int
+  environment : Int32
+  kind : Int32
   mut project_request : StoredMockProjectRequest?
-  mut restoration : Int?
+  mut restoration : Int32?
   mut submitted : @preparation.LocalSubmittedPreparation?
   mut started : Bool
   mut outcome : Result[
@@ -36,7 +36,7 @@ priv struct StoredPreparation {
 // a replacement for the constructor's original references.
 fn stored_preparation_source(
   value : Instance,
-  handle : Int,
+  handle : Int32,
 ) -> @preparation.LocalSourceComputation? {
   guard value.preparations.get(handle) is Some(record) &&
     record.source_issue is None &&
@@ -59,7 +59,7 @@ fn stored_preparation_source(
 // This is still only a prepared computation, never a Pure Run or permit.
 fn stored_preparation_effect(
   value : Instance,
-  handle : Int,
+  handle : Int32,
 ) -> @host.PreparedClientEffectComputation? {
   guard stored_preparation_source(value, handle) is Some(source) else {
     return None
@@ -75,7 +75,7 @@ fn prepare_published_submitted_computation(
   record : StoredPreparation,
   configuration : StoredEnvironment,
   wire : String,
-) -> Int {
+) -> Int32 {
   guard configuration.publication is Some(publication) else { return -2 }
   let intent = match
     @host.prepare_client_submitted_intent(wire, 65536, 8192, 64) {
@@ -171,7 +171,7 @@ fn admit_python_local_source_free_environment(
 ///|
 /// Private, trusted Host configuration; not caller-provided Check evidence.
 /// The environment Owner validates the original canonical wire and its CID.
-pub fn install_environment(nonce : Int64, input : Int) -> Int {
+pub fn install_environment(nonce : Int64, input : Int32) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   guard value.copies.get(input) is Some((slot, physical)) else { return -2 }
   if value.next_handle == 2147483647 {
@@ -242,7 +242,7 @@ fn admit_python_local_published_input(
 /// Trusted installed environment and publication share one pre-reserved input.
 /// The common publication interpreter binds aliases to admitted Catalog facts;
 /// no caller-defined file, schema or Source read permission is accepted here.
-pub fn install_source_environment(nonce : Int64, input : Int) -> Int {
+pub fn install_source_environment(nonce : Int64, input : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.copies.get(input) is Some((slot, physical)) else {
     return -2
@@ -309,10 +309,10 @@ fn environment_body_cid(body : String) -> String {
 /// No physical reader or semantic preparation starts during reservation.
 pub fn reserve_preparation(
   nonce : Int64,
-  environment : Int,
-  input : Int,
-  kind : Int,
-) -> Int {
+  environment : Int32,
+  input : Int32,
+  kind : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   let is_project = kind == RETAINED_MOCK_REQUEST_KIND
   guard (if is_project {
@@ -378,7 +378,7 @@ pub fn reserve_preparation(
 /// kind=1 is structured JSON; kind=2 is original AQL carried as a JSON string.
 /// kind=3 keeps the original SDK submitted-intent envelope and bindings.
 /// Readiness is not Run admission. A completed call is not silently repeated.
-pub fn prepare_program(nonce : Int64, handle : Int) -> Int {
+pub fn prepare_program(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   guard value.preparations.get(handle) is Some(record) else { return -2 }
   if record.kind == RETAINED_MOCK_REQUEST_KIND {
@@ -471,9 +471,9 @@ pub fn prepare_program(nonce : Int64, handle : Int) -> Int {
 /// calls the ordinary query lowerer or Checker, even after interruption.
 pub fn bind_restored_preparation(
   nonce : Int64,
-  handle : Int,
-  restoration_handle : Int,
-) -> Int {
+  handle : Int32,
+  restoration_handle : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.preparations.get(handle) is Some(record) &&
     record.kind == 3 &&
@@ -534,7 +534,7 @@ pub fn bind_restored_preparation(
 }
 
 ///|
-pub fn prepared_results(nonce : Int64, handle : Int) -> Int {
+pub fn prepared_results(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   guard value.preparations.get(handle) is Some(record) else { return -2 }
   if record.source_issue is Some(_) {
@@ -565,7 +565,7 @@ pub fn prepared_results(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn prepared_tasks(nonce : Int64, handle : Int) -> Int {
+pub fn prepared_tasks(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   guard value.preparations.get(handle) is Some(record) else { return -2 }
   if record.source_issue is Some(_) {
@@ -602,7 +602,7 @@ pub fn prepared_tasks(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_preparation(nonce : Int64, handle : Int) -> Int {
+pub fn close_preparation(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   guard value.preparations.get(handle) is Some(record) else { return -2 }
   if value.runs.values().any(run => run.preparation == handle) ||
@@ -636,7 +636,7 @@ pub fn close_preparation(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_environment(nonce : Int64, handle : Int) -> Int {
+pub fn close_environment(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) else { return -1 }
   guard value.environments.get(handle) is Some(record) else { return -2 }
   if value.preparations.values().any(prepared => prepared.environment == handle) ||
@@ -664,7 +664,7 @@ pub fn close_environment(nonce : Int64, handle : Int) -> Int {
 ///|
 /// Read only this original Owner's retained typed outcome. Counts, exception
 /// codes and a second parser invocation cannot supply this classification.
-pub fn prepared_outcome(nonce : Int64, handle : Int) -> Int {
+pub fn prepared_outcome(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.preparations.get(handle) is Some(record) else {
     return -2
@@ -718,9 +718,9 @@ fn preparation_failure_problem(record : StoredPreparation) -> (String, String)? 
       Err(
         @preparation.Preparation(
           EffectNotSupported(_)
-          | ValuesProfileUnsupported
-        )
-      )
+          | ValuesProfileUnsupported,
+        ),
+      ),
     ) => Some(("ClientProgramImplementationLimit", "implementation_limit"))
     Some(Err(_)) => Some(("ClientProgramPreparationFailed", "operation_failed"))
     _ => None
@@ -732,7 +732,7 @@ fn preparation_failure_problem(record : StoredPreparation) -> (String, String)? 
 /// checked Pure program. This is only a view for existing Run request binding.
 fn stored_preparation_source_submission(
   value : Instance,
-  handle : Int,
+  handle : Int32,
 ) -> @preparation.LocalSubmittedPreparation? {
   guard stored_preparation_source(value, handle) is Some(source) &&
     value.preparations.get(handle) is Some(record) &&

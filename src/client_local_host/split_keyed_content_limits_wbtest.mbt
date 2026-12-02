@@ -6,8 +6,8 @@ priv struct SplitKeyedContentLimitsFixture {
   direct : ClientInstalledCaptureCapacity
   keyed : @publication_host.ClientKeyedAcquisition
   capacity : @row_source_host.RowKeyedCapacity
-  task : Int
-  step : Int
+  task : Int32
+  step : Int32
 }
 
 ///|

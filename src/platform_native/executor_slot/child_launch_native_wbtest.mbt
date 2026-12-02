@@ -2,31 +2,31 @@
 #borrow(path, contents)
 extern "C" fn selected_test_backing_ffi(
   path : Bytes,
-  path_length : Int,
+  path_length : Int32,
   contents : Bytes,
-  content_length : Int,
-) -> Int = "actql_executor_slot_test_selected_backing"
+  content_length : Int32,
+) -> Int32 = "actql_executor_slot_test_selected_backing"
 
 ///|
 #borrow(record)
 extern "C" fn selected_test_descriptor_ffi(
   record : NativeScopedChildDescriptor,
-) -> Int = "actql_executor_slot_test_selected_descriptor"
+) -> Int32 = "actql_executor_slot_test_selected_descriptor"
 
 ///|
-extern "C" fn selected_test_no_cloexec_ffi(descriptor : Int) -> Int = "actql_executor_slot_test_selected_without_cloexec"
+extern "C" fn selected_test_no_cloexec_ffi(descriptor : Int32) -> Int32 = "actql_executor_slot_test_selected_without_cloexec"
 
 ///|
-extern "C" fn selected_test_private_source_ffi(descriptor : Int) -> Int = "actql_executor_slot_test_selected_private_source"
+extern "C" fn selected_test_private_source_ffi(descriptor : Int32) -> Int32 = "actql_executor_slot_test_selected_private_source"
 
 ///|
 #borrow(record)
 extern "C" fn selected_test_thread_ffi(
   record : NativeScopedChildDescriptor,
-) -> Int = "actql_executor_slot_test_selected_foreign_thread"
+) -> Int32 = "actql_executor_slot_test_selected_foreign_thread"
 
 ///|
-fn selected_test_backing(label : String, contents : String) -> Int raise {
+fn selected_test_backing(label : String, contents : String) -> Int32 raise {
   let path = @utf8.encode(scoped_test_root() + "/selected-" + label + ".data")
   let bytes = @utf8.encode(contents)
   let descriptor = selected_test_backing_ffi(
@@ -83,7 +83,7 @@ fn selected_test_finish(
   slot : NativeExecutorSlot,
   holder : NativeScopedExecutorHolder,
   borrowed : NativeScopedDuplexBorrow,
-  source : Int,
+  source : Int32,
 ) -> Unit raise {
   assert_eq(duplex_test_open_ffi(source), 1)
   scoped_test_ok(borrowed.return_transport(holder), "selected.return")
@@ -408,7 +408,7 @@ test "selected arguments preserve the exact original 255 bound and reject one ex
 ///|
 fn selected_test_refused_spawn(
   holder : NativeScopedExecutorHolder,
-  result : Int,
+  result : Int32,
 ) -> Unit raise {
   if result > 0 {
     // Even a failing ABI counter retains any actual original child before

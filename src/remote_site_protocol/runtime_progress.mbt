@@ -2,18 +2,20 @@
 /// Physical adapters execute these actions but do not choose state progress.
 /// A transition must be durably committed at the position implied by the
 /// action before the adapter asks for another step.
+#derive(Eq, Debug)
 pub(all) enum RemoteRuntimeAction {
   RuntimeAwaitStop
   RuntimePersistTransition
   RuntimeSettleThenPersist
   RuntimeReclaimResources
   RuntimeFinished
-} derive(Eq, Debug)
+}
 
 ///|
 /// Common admission result for a physical remote runtime. Environment
 /// adapters report installed resources and current Site observations; they do
 /// not choose whether a request may start or reuse an active occurrence.
+#derive(Eq, Debug)
 pub(all) enum RemoteRuntimeAdmission {
   RuntimeAdmissionReady
   RuntimeAdmissionReuseActive
@@ -24,12 +26,13 @@ pub(all) enum RemoteRuntimeAdmission {
   RuntimeAdmissionSiteUnavailable
   RuntimeAdmissionCapacityUnsupported
   RuntimeAdmissionAlreadyStarted
-} derive(Eq, Debug)
+}
 
 ///|
 /// Common success progression. Environment adapters perform the selected
 /// physical action and report its exact ownership fact before asking for the
 /// next step.
+#derive(Eq, Debug)
 pub(all) enum RemoteRuntimeSuccessAction {
   RuntimeAcquireBundle
   RuntimePersistProvisioning
@@ -42,7 +45,7 @@ pub(all) enum RemoteRuntimeSuccessAction {
   RuntimePersistRetained
   RuntimePersistEvidence
   RuntimeSuccessFinished
-} derive(Eq, Debug)
+}
 
 ///|
 // The same custody has distinct readable and cleanup-only reconstruction
@@ -50,8 +53,8 @@ pub(all) enum RemoteRuntimeSuccessAction {
 // handles. Its closed marker remains after release and forbids success.
 priv enum RemoteRuntimeCompletedRestoration {
   NotRestoring
-  Readable(String, Int, String, String, String)
-  CleanupOnly(String, Int, String, String, String)
+  Readable(String, Int32, String, String, String)
+  CleanupOnly(String, Int32, String, String, String)
 }
 
 ///|
@@ -75,7 +78,7 @@ struct RemoteRuntimeCustody {
   // This marker is permanent: returning resources never permits success.
   mut partial_restoration : (
     String,
-    Int,
+    Int32,
     String,
     String,
     String,
@@ -251,7 +254,7 @@ pub fn restore_remote_runtime_completed_cleanup_custody(
 /// handle is recreated. Stop and each original release remain unconfirmed.
 pub fn restore_remote_runtime_failed_partial_custody(
   record : DispatchRecord,
-  expected_revision : Int,
+  expected_revision : Int32,
   source_request_cid : String,
   source_wire : String,
   material_generation : String,
@@ -386,7 +389,7 @@ pub fn confirm_remote_runtime_completed_cleanup_restoration(
       revision,
       subject_cid,
       evidence_cid,
-      measurement_cid
+      measurement_cid,
     ) else {
     return false
   }
@@ -736,7 +739,7 @@ pub fn prepare_remote_runtime_success(
 ///|
 pub fn remote_runtime_success_action_code(
   action : RemoteRuntimeSuccessAction,
-) -> Int {
+) -> Int32 {
   match action {
     RuntimeAcquireBundle => 0
     RuntimePersistProvisioning => 1
@@ -790,7 +793,9 @@ pub fn classify_remote_runtime_admission(
 ///|
 /// Stable adapter projection. These codes are local control results, not wire
 /// state or durable protocol identity.
-pub fn remote_runtime_admission_code(admission : RemoteRuntimeAdmission) -> Int {
+pub fn remote_runtime_admission_code(
+  admission : RemoteRuntimeAdmission,
+) -> Int32 {
   match admission {
     RuntimeAdmissionReady => 0
     RuntimeAdmissionReuseActive => 1
@@ -1054,7 +1059,7 @@ pub fn prepare_remote_runtime_reclaim_unknown(
 ///|
 /// Stable adapter projection. Codes select physical actions and are not wire
 /// identity or durable state.
-pub fn remote_runtime_step_action_code(step : RemoteRuntimeStep) -> Int {
+pub fn remote_runtime_step_action_code(step : RemoteRuntimeStep) -> Int32 {
   match step.action {
     RuntimeAwaitStop => 0
     RuntimePersistTransition => 1

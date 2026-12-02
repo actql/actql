@@ -18,7 +18,7 @@ pub fn memory_stage_preparing(MemoryJournal, @run_publication_host.ClientSubmiss
 
 pub fn memory_step_disposition(MemoryJournal, @run_publication_host.ClientJournalPhysicalPort[MemoryJournal, String], @run_publication_host.ClientJournalPhysicalTransactionStep) -> @run_publication_host.ClientJournalTransactionDisposition
 
-pub fn memory_write_counts(MemoryJournal) -> (Int, Int)
+pub fn memory_write_counts(MemoryJournal) -> (Int32, Int32)
 
 pub fn new_memory_submission_journal() -> MemoryJournal
 
@@ -38,8 +38,8 @@ pub struct MemoryJournal {
   mut transaction : Array[MemoryRecord]?
   mut writable : Bool
   mut lose_next_commit_reply : Bool
-  mut generation : Int
-  mut header_generation : Int?
+  mut generation : Int32
+  mut header_generation : Int32?
   // private fields
 }
 

@@ -24,7 +24,7 @@ pub fn Store::prepare_model_raw_evidence_custody(
   _bytes : Bytes,
   _crypto : @signature.Library,
   _key : Bytes,
-  retain? : (ModelEvidenceCustody) -> Unit = _ => (),
+  retain~ : (ModelEvidenceCustody) -> Unit = _ => (),
 ) -> Result[ModelEvidenceCustody, NativePublicationStoreIssue] {
   ignore(retain)
   Err(UnsupportedTarget)
@@ -70,7 +70,7 @@ pub fn Store::prepare_model_evidence_custody(
   _original : @publication.RunEvidenceValue,
   _crypto : @signature.Library,
   _key : Bytes,
-  raw_descriptor? : @publication.BoundModelRawResponse? = None,
+  raw_descriptor~ : @publication.BoundModelRawResponse? = None,
 ) -> Result[ModelEvidenceCustody, NativePublicationStoreIssue] {
   ignore(raw_descriptor)
   Err(UnsupportedTarget)

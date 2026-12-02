@@ -73,8 +73,8 @@ pub fn model_call_entry_persistence_originals(
   prepared : ModelPreparedCallSet,
   admission : @publication_host.ClientInferDispatchAdmission,
 ) -> (
-  Int,
-  Int,
+  Int32,
+  Int32,
   @publication.RunEvidenceValue,
   @publication.RunEvidenceValue,
   @publication.RunEvidenceValue,

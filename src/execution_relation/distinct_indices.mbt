@@ -7,17 +7,17 @@
 /// workspace, never rolls back work, and never publishes partial survivors.
 fn[T : IndexedRows] distinct_indices(
   table : T,
-  columns : Array[Int],
+  columns : Array[Int32],
   control : ControlBudget,
   workspace : RowWorkspace,
-) -> Result[Array[Int], OrderingIssue] {
+) -> Result[Array[Int32], OrderingIssue] {
   if control.remaining < 0 ||
     workspace.live < 0 ||
     workspace.live > workspace.limit {
     return Err(InvalidInput)
   }
   let baseline = workspace.live
-  let run = fn() -> Result[Array[Int], OrderingIssue] {
+  let run = fn() -> Result[Array[Int32], OrderingIssue] {
     if !spend_control(control, columns.length()) {
       return Err(Limit)
     }
@@ -59,7 +59,7 @@ fn[T : IndexedRows] distinct_indices(
         keep[sorted[i]] = true
       }
     }
-    let result : Array[Int] = []
+    let result : Array[Int32] = []
     for i = 0; i < count; i = i + 1 {
       if !spend_control(control, 1) {
         return Err(Limit)

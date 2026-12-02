@@ -27,11 +27,11 @@ pub fn[I] prepare_request_models_source_free_plan(
   model_limits : Array[@resources.LedgerLimits],
   read_retained_bytes : Array[Int64],
   read_execution_bytes : Array[Int64],
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  bootstrap? : (Int64, Int64)? = None,
-  node_quantities? : Array[@resources.QuantityAmounts]? = None,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  bootstrap~ : (Int64, Int64)? = None,
+  node_quantities~ : Array[@resources.QuantityAmounts]? = None,
 ) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue] {
   prepare_request_models_plan_owned(
     owner,
@@ -68,10 +68,10 @@ pub fn[I] prepare_request_models_capture_plan(
   model_limits : Array[@resources.LedgerLimits],
   read_retained_bytes : Array[Int64],
   read_execution_bytes : Array[Int64],
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  bootstrap? : (Int64, Int64)? = None,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  bootstrap~ : (Int64, Int64)? = None,
 ) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue] {
   prepare_request_models_plan_owned(
     owner,
@@ -108,9 +108,9 @@ fn[I] prepare_request_models_plan_owned(
   model_limits : Array[@resources.LedgerLimits],
   read_retained_bytes : Array[Int64],
   read_execution_bytes : Array[Int64],
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
   bootstrap : (Int64, Int64)?,
   node_quantities : Array[@resources.QuantityAmounts]?,
 ) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue] {
@@ -432,7 +432,7 @@ fn[I] prepare_request_models_plan_owned(
 ///|
 fn node_quantities_length_matches(
   quantities : Array[@resources.QuantityAmounts]?,
-  count : Int,
+  count : Int32,
 ) -> Bool {
   match quantities {
     None => true
@@ -543,8 +543,8 @@ fn request_model_group_quantity_limits(
   first_graph : @publication_host.ClientInferPlanGraph,
   models : Array[ClientInstalledModelReadPartition]?,
   installed : @resources.QuantityAmounts,
-  graphs? : Array[@publication_host.ClientInferPlanGraph]? = None,
-  effect_models? : Array[ClientInstalledEffectModelDemand]? = None,
+  graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
+  effect_models~ : Array[ClientInstalledEffectModelDemand]? = None,
 ) -> @resources.QuantityAmounts? {
   if ((models is Some(_) || graphs is Some(_)) && effect_models is Some(_)) ||
     (models is Some(_) && graphs is Some(_)) {
@@ -695,8 +695,8 @@ pub fn[I] prepare_request_models_read_scopes(
   owner : ClientRequestPreparation[I],
   input : I,
   plan : ClientInstalledManagedModelPlan,
-  quantity_limits? : @resources.QuantityAmounts? = None,
-  require_planned_quantities? : Bool = false,
+  quantity_limits~ : @resources.QuantityAmounts? = None,
+  require_planned_quantities~ : Bool = false,
 ) -> Result[
   Array[@publication_host.ClientModelReadScope],
   ClientInstalledManagedRunIssue,
@@ -721,8 +721,8 @@ pub fn[I] prepare_request_models_read_scopes(
 pub fn[I] reserve_request_models_plan_projection(
   owner : ClientRequestPreparation[I],
   input : I,
-  count : Int,
-  node_physical? : Bool = false,
+  count : Int32,
+  node_physical~ : Bool = false,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   let array_count = if node_physical { 4L } else { 3L }
   let phase = owner.phase

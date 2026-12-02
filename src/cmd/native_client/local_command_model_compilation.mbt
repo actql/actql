@@ -195,28 +195,25 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
       }
     }
     self.with_business_request(capture, () => {
-      let graph = match
-        @local_values.prepare_request_model_graph(
-          parent,
-          input,
-          occurrence,
-          execution.execution_contract(),
-          contracts,
-          manifests=native_request_manifests,
-          compilation_limits~,
-          caller_material=Some(
-            native_model_compilation_storage(
-              if index == 0 {
-                count
-              } else {
-                0
-              },
-              has_source,
-            ),
-          ),
-        ) {
-        Ok(graph) => graph
-        Err(issue) => {
+      let caller_material = native_model_compilation_storage(
+        if index == 0 {
+          count
+        } else {
+          0
+        },
+        has_source,
+      )
+      let graph = @local_values.prepare_request_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution.execution_contract(),
+        contracts,
+        manifests=native_request_manifests,
+        compilation_limits~,
+        caller_material=Some(caller_material),
+      ) catch {
+        issue => {
           self.retain_primary(CommandBusinessModelGraph(issue))
           stop("LocalOriginalModelGraphUnavailable")
         }
@@ -250,23 +247,31 @@ fn LocalCommandPreparationOriginal::prepare_model_compilation(
   }
   self.with_business_request(capture, () => {
     let result = if count == 1 {
-      @local_values.prepare_request_model_compilation(
-        parent,
-        input,
-        graphs[0],
-        contracts,
-        manifests=native_request_manifests,
-        compilation_limits~,
-      )
+      Ok(
+        @local_values.prepare_request_model_compilation(
+          parent,
+          input,
+          graphs[0],
+          contracts,
+          manifests=native_request_manifests,
+          compilation_limits~,
+        ),
+      ) catch {
+        issue => Err(issue)
+      }
     } else {
-      @local_values.prepare_request_models_compilation(
-        parent,
-        input,
-        graphs,
-        contracts,
-        manifests=native_request_manifests,
-        compilation_limits~,
-      )
+      Ok(
+        @local_values.prepare_request_models_compilation(
+          parent,
+          input,
+          graphs,
+          contracts,
+          manifests=native_request_manifests,
+          compilation_limits~,
+        ),
+      ) catch {
+        issue => Err(issue)
+      }
     }
     match result {
       Ok(compilation) =>
@@ -302,7 +307,7 @@ fn LocalCommandBusinessPreparation::configured_model_compilation(
 // Fund the selected Native arrays and caller records before the first Graph
 // returns. Each member separately funds the real Common bounds selection.
 fn native_model_compilation_storage(
-  count : Int,
+  count : Int32,
   has_source : Bool,
 ) -> @execution.PreparationRepresentationUnits raise ClientStop {
   let bounds = @infer.prepared_composed_bounds_construction()

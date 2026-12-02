@@ -5,17 +5,17 @@
 /// including a later writer or Result refusal.
 pub(all) struct ClientSerializationGraphConstruction {
   prefix : ClientTaskFragmentConstruction?
-  input_contract : (Int, Int, Int)?
-  output_contract : (Int, Int, Int)
-  barrier : (Int, Int, Int)
-  node : (Int, Int, Int)
-  input_edge : (Int, Int, Int)?
-  results : Array[(Int, Int, Int)]
+  input_contract : (Int32, Int32, Int32)?
+  output_contract : (Int32, Int32, Int32)
+  barrier : (Int32, Int32, Int32)
+  node : (Int32, Int32, Int32)
+  input_edge : (Int32, Int32, Int32)?
+  results : Array[(Int32, Int32, Int32)]
   projections : Array[ClientResultGraphConstruction]
-  nodes : Array[(Int, Int, Int)]
-  edges : Array[(Int, Int, Int)]
-  roots : Array[(Int, Int, Int)]
-  graph : (Int, Int, Int)
+  nodes : Array[(Int32, Int32, Int32)]
+  edges : Array[(Int32, Int32, Int32)]
+  roots : Array[(Int32, Int32, Int32)]
+  graph : (Int32, Int32, Int32)
 }
 
 ///|
@@ -25,16 +25,16 @@ pub(all) struct ClientSerializationGraphConstruction {
 /// its original branch and validates every policy and producer binding.
 pub fn measure_prepared_client_serialization_graph_construction(
   owner : PreparedClientProgram,
-  task : Int,
-  step : Int,
-  max_rows : Int,
-  max_bytes : Int,
-  max_preparation_work : Int,
+  task : Int32,
+  step : Int32,
+  max_rows : Int32,
+  max_bytes : Int32,
+  max_preparation_work : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  include_results? : Bool = true,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  include_results~ : Bool = true,
 ) -> Result[
   ClientSerializationGraphConstruction,
   ClientSerializationPlanGraphIssue,
@@ -212,9 +212,9 @@ pub fn measure_prepared_client_serialization_graph_construction(
       edges.push(projection.edge)
       roots.push(
         (
-          Int::max(projection.root.0, projection.direct_root.0),
-          Int::max(projection.root.1, projection.direct_root.1),
-          Int::max(projection.root.2, projection.direct_root.2),
+          Int32::max(projection.root.0, projection.direct_root.0),
+          Int32::max(projection.root.1, projection.direct_root.1),
+          Int32::max(projection.root.2, projection.direct_root.2),
         ),
       )
       projections.push(projection)

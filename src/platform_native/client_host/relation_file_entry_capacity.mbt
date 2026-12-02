@@ -45,7 +45,7 @@ pub fn native_relation_file_entry_read_capacity(
 ///|
 fn native_relation_file_entry_read_control_capacity(
   selection : @row_file.NativeRelationFileSelection,
-  prepared_diagnostic? : Bool = false,
+  prepared_diagnostic~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   // Whole-only reserve refusal: private Failed control, optional getter and
   // primary issue carrier can coexist, each H1/R1/S1. They borrow the exact

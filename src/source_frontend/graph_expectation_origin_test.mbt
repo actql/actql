@@ -8,8 +8,8 @@ test "explicit Graph refusal retains the authored operand in SQL and Text" {
         60, 61,
       ),
     ] {
-    for format in [Format::Sql, Format::Text] {
-      guard lower(
+    for format in [@source_frontend.Format::Sql, @source_frontend.Format::Text] {
+      guard @source_frontend.lower(
           text,
           format,
           Some(test_context()),

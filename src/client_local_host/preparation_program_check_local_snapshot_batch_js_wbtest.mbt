@@ -4,7 +4,7 @@
 fn batch_snapshot_body(
   stage : String,
   name : String,
-  scores? : Bool = false,
+  scores~ : Bool = false,
 ) -> String {
   "{\"output_carrier\":\"relation\",\"schema\":{\"additional_properties\":false,\"fields\":{\"id\":{\"nullable\":false,\"type\":\"number\"}},\"nullable\":false,\"type\":\"object\"}" +
   (if scores {
@@ -21,23 +21,23 @@ fn batch_snapshot_body(
 
 ///|
 fn batch_snapshot_parent(
-  count : Int,
-  mixed? : Bool = false,
-  bad_second? : Bool = false,
-  local_declarations? : Bool = false,
-  bad_tail? : Bool = false,
-  scores? : Bool = false,
-  calendar_policy? : String = "{}",
-  params? : String? = None,
-  current? : () -> Bool = () => true,
+  count : Int32,
+  mixed~ : Bool = false,
+  bad_second~ : Bool = false,
+  local_declarations~ : Bool = false,
+  bad_tail~ : Bool = false,
+  scores~ : Bool = false,
+  calendar_policy~ : String = "{}",
+  params~ : String? = None,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
 ) raise {
   let declarations : Array[String] = []
   let bodies : Array[String] = []
-  for i in 0..<Int::max(count, 1) {
+  for i in 0..<Int32::max(count, 1) {
     declarations.push(
       "\"b" +
       i.to_string() +
@@ -125,17 +125,17 @@ fn batch_snapshot_parent(
     text~,
     environment=Some(environment),
   )
-  prepare_program_check_source_registration(owner, source).unwrap()
-  inspect_program_check_source_collection(owner).unwrap()
-  prepare_program_check_source_collection(owner).unwrap() |> ignore
-  inspect_program_check_source_resolution(owner).unwrap()
-  prepare_program_check_source_resolution(owner).unwrap() |> ignore
-  prepare_program_check_source_pipeline(owner).unwrap() |> ignore
-  prepare_program_check_source_local_entry(owner).unwrap() |> ignore
-  inspect_program_check_source_local_index(owner).unwrap()
-  prepare_program_check_source_local_index(owner).unwrap() |> ignore
-  prepare_program_check_source_local_groups(owner).unwrap() |> ignore
-  reconcile_program_check_source_local_groups(owner).unwrap()
+  prepare_program_check_source_registration(owner, source)
+  inspect_program_check_source_collection(owner)
+  prepare_program_check_source_collection(owner) |> ignore
+  inspect_program_check_source_resolution(owner)
+  prepare_program_check_source_resolution(owner) |> ignore
+  prepare_program_check_source_pipeline(owner) |> ignore
+  prepare_program_check_source_local_entry(owner) |> ignore
+  inspect_program_check_source_local_index(owner)
+  prepare_program_check_source_local_index(owner) |> ignore
+  prepare_program_check_source_local_groups(owner) |> ignore
+  reconcile_program_check_source_local_groups(owner)
   (parent, owner, input)
 }
 
@@ -154,7 +154,7 @@ test "same Request parent consumes zero one two many and mixed Snapshot bodies w
       owner.source_registration.unwrap(),
     )
     assert_eq(
-      prepare_program_check_source_local_snapshots(owner).unwrap(),
+      prepare_program_check_source_local_snapshots(owner),
       RegistrationLocal,
     )
     assert_true(
@@ -181,12 +181,15 @@ test "same Request parent consumes zero one two many and mixed Snapshot bodies w
         )
         is Err(AlreadyClaimed),
       )
-      reconcile_program_check_source_local_snapshots(owner).unwrap()
+      reconcile_program_check_source_local_snapshots(owner)
     }
     assert_true(
-      prepare_program_check_source_local_snapshots(owner) is Err(WrongPhase),
+      (Ok(prepare_program_check_source_local_snapshots(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(
       @resources.ledger_usage(parent.ledger).reserved_retention_bytes,
@@ -204,8 +207,8 @@ test "same Request batch retains the original quantity across a one-short body g
     )
     // Run the SAME production metadata helper under its original latch, then
     // create this separate byte reservation outside the current callback.
-    inspect_program_check_snapshot_batch_metadata(owner).unwrap() |> ignore
-    quote_program_check_snapshot_batch_body(owner, read).unwrap()
+    inspect_program_check_snapshot_batch_metadata(owner) |> ignore
+    quote_program_check_snapshot_batch_body(owner, read)
     let (peak, _) = owner.source_body_quote.unwrap()
     let usage = @resources.ledger_usage(parent.ledger)
     let limits = @resources.ledger_limits(parent.ledger)
@@ -226,7 +229,9 @@ test "same Request batch retains the original quantity across a one-short body g
         limits.execution_bytes - usage.reserved_execution_bytes - peak + 1L
       },
     ).unwrap()
-    let result = prepare_program_check_source_local_snapshots(owner)
+    let result = Ok(prepare_program_check_source_local_snapshots(owner)) catch {
+      issue => Err(issue)
+    }
     match result {
       Err(Capacity(Resource(issue))) =>
         assert_eq(
@@ -269,10 +274,10 @@ test "same Request batch retains the original quantity across a one-short body g
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
     assert_eq(
-      prepare_program_check_source_local_snapshots(owner).unwrap(),
+      prepare_program_check_source_local_snapshots(owner),
       RegistrationLocal,
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }
@@ -284,7 +289,7 @@ test "same Request batch preserves second member typed failure completed first b
     owner.source_registration.unwrap(),
   )
   assert_eq(
-    prepare_program_check_source_local_snapshots(owner).unwrap(),
+    prepare_program_check_source_local_snapshots(owner),
     RegistrationFailed,
   )
   assert_true(owner.phase == SourceLocalSnapshotBatchFailed)
@@ -314,7 +319,7 @@ test "same Request batch preserves second member typed failure completed first b
     )
     is Err(AlreadyClaimed),
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }
 
@@ -335,20 +340,31 @@ test "batch body current boundary blocks reentry and stop before metadata or a S
   )
   let reentry = Ref(0)
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 1
     }
-    if prepare_program_check_source_local_snapshots(owner) is Err(WrongPhase) {
+    if (Ok(prepare_program_check_source_local_snapshots(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 4
     }
   })
   stop.val = true
   let before = calls.val
   assert_true(
-    prepare_program_check_source_local_snapshots(owner)
+    (Ok(prepare_program_check_source_local_snapshots(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None
@@ -358,6 +374,6 @@ test "batch body current boundary blocks reentry and stop before metadata or a S
     @context.source_registration_local_snapshot_emission(read) is None,
   )
   assert_true(owner.work is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

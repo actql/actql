@@ -1,24 +1,26 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct LocalProgramLimits {
-  max_stages : Int
-  max_steps : Int
-  max_results : Int
-  max_work : Int
-  max_nodes : Int
-  max_tokens : Int
-  max_text_bytes : Int
-  max_depth : Int
-} derive(Eq, Debug)
+  max_stages : Int32
+  max_steps : Int32
+  max_results : Int32
+  max_work : Int32
+  max_nodes : Int32
+  max_tokens : Int32
+  max_text_bytes : Int32
+  max_depth : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct LocalProgramUsage {
-  work : Int
-  nodes : Int
-  tokens : Int
-  text_bytes : Int
-  steps : Int
-  results : Int
-} derive(Eq, Debug)
+  work : Int32
+  nodes : Int32
+  tokens : Int32
+  text_bytes : Int32
+  steps : Int32
+  results : Int32
+}
 
 ///|
 pub enum LocalProgramIssue {
@@ -28,17 +30,17 @@ pub enum LocalProgramIssue {
   ForeignEnvironmentSource
   ForeignModelEnvironment
   SourceViewStageCount
-  MissingSourceViewRegistrations(Int)
-  InvalidSourceViewRegistration(Int, String)
-  UnsupportedReceipt(Int, String)
-  LocalInput(Int, @local.Issue)
-  Import(Int, ImportIssue)
-  Pipeline(Int, @pipeline.Issue)
-  Collection(Int, @parameters.Issue)
-  Results(Int, @results.Issue)
-  Order(Int, @results.OrderCheckIssue)
-  Ports(Int, @results.PortIssue)
-  TableInputs(Int, @results.Issue)
+  MissingSourceViewRegistrations(Int32)
+  InvalidSourceViewRegistration(Int32, String)
+  UnsupportedReceipt(Int32, String)
+  LocalInput(Int32, @local.Issue)
+  Import(Int32, ImportIssue)
+  Pipeline(Int32, @pipeline.Issue)
+  Collection(Int32, @parameters.Issue)
+  Results(Int32, @results.Issue)
+  Order(Int32, @results.OrderCheckIssue)
+  Ports(Int32, @results.PortIssue)
+  TableInputs(Int32, @results.Issue)
   Wiring(WiringIssue)
 }
 
@@ -50,10 +52,10 @@ pub enum LocalProgramIssue {
 pub fn prepare_local_program(
   source : @parameters.Source,
   limits : LocalProgramLimits,
-  environment? : @local.ProgramEnvironmentInputs? = None,
-  sourceview_registrations? : Array[Array[(String, @pipeline.InputContract)]]? = None,
-  calendar_profile? : @calendar_profile.Profile? = None,
-  model_tasks? : @environment.ModelTasks? = None,
+  environment~ : @local.ProgramEnvironmentInputs? = None,
+  sourceview_registrations~ : Array[Array[(String, @pipeline.InputContract)]]? = None,
+  calendar_profile~ : @calendar_profile.Profile? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
 ) -> Result[(ResultWiring, LocalProgramUsage), LocalProgramIssue] {
   match
     prepare_program_internal(
@@ -78,10 +80,10 @@ pub fn prepare_local_program(
 pub fn check_local_program(
   source : @parameters.Source,
   limits : LocalProgramLimits,
-  environment? : @local.ProgramEnvironmentInputs? = None,
-  sourceview_registrations? : Array[Array[(String, @pipeline.InputContract)]]? = None,
-  calendar_profile? : @calendar_profile.Profile? = None,
-  model_tasks? : @environment.ModelTasks? = None,
+  environment~ : @local.ProgramEnvironmentInputs? = None,
+  sourceview_registrations~ : Array[Array[(String, @pipeline.InputContract)]]? = None,
+  calendar_profile~ : @calendar_profile.Profile? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
 ) -> Result[(CheckedTopology, LocalProgramUsage), LocalProgramIssue] {
   match
     prepare_program_internal(
@@ -103,10 +105,10 @@ pub fn check_local_program(
 fn prepare_program_internal(
   source : @parameters.Source,
   limits : LocalProgramLimits,
-  environment? : @local.ProgramEnvironmentInputs? = None,
-  sourceview_registrations? : Array[Array[(String, @pipeline.InputContract)]]? = None,
-  calendar_profile? : @calendar_profile.Profile? = None,
-  model_tasks? : @environment.ModelTasks? = None,
+  environment~ : @local.ProgramEnvironmentInputs? = None,
+  sourceview_registrations~ : Array[Array[(String, @pipeline.InputContract)]]? = None,
+  calendar_profile~ : @calendar_profile.Profile? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
   check_only~ : Bool,
 ) -> Result[(LocalProgramPreparation, LocalProgramUsage), LocalProgramIssue] {
   let original = match

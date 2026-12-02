@@ -4,7 +4,19 @@
 /// There is deliberately no guessed C stub, profile, acquire or worker launch.
 extern "C" fn register_original_control_roots(
   prepare : FuncRef[
-    (String, Bytes, Int64, Int64, Int, Int, Int, Int64, Int64, Int64, Int64) -> @control.InstalledArenaReply,
+    (
+      String,
+      Bytes,
+      Int64,
+      Int64,
+      Int32,
+      Int32,
+      Int32,
+      Int64,
+      Int64,
+      Int64,
+      Int64,
+    ) -> @control.InstalledArenaReply,
   ],
   acquire : FuncRef[
     (@control.InstalledArenaHost) -> @control.InstalledArenaReply,
@@ -16,8 +28,8 @@ extern "C" fn register_original_control_roots(
   original : FuncRef[
     (@control.InstalledArenaReply) -> @control.InstalledArenaHost?,
   ],
-  operation : FuncRef[(@control.InstalledArenaReply) -> Int],
-  issue_family : FuncRef[(@control.InstalledArenaReply) -> Int],
+  operation : FuncRef[(@control.InstalledArenaReply) -> Int32],
+  issue_family : FuncRef[(@control.InstalledArenaReply) -> Int32],
   description : FuncRef[(@control.InstalledArenaReply) -> String],
 ) -> Unit = "actql_native_control_register_original_roots"
 
@@ -40,8 +52,8 @@ extern "C" fn register_original_backing_roots(
   loan : FuncRef[
     (@control.InstalledArenaBackingReply) -> @control.InstalledArenaBackingBorrow?,
   ],
-  operation : FuncRef[(@control.InstalledArenaBackingReply) -> Int],
-  issue_family : FuncRef[(@control.InstalledArenaBackingReply) -> Int],
+  operation : FuncRef[(@control.InstalledArenaBackingReply) -> Int32],
+  issue_family : FuncRef[(@control.InstalledArenaBackingReply) -> Int32],
   description : FuncRef[(@control.InstalledArenaBackingReply) -> String],
 ) -> Unit = "actql_native_control_register_backing_roots"
 
@@ -60,7 +72,7 @@ extern "C" fn register_original_backing_scope_roots(
 /// be checked against this source's actual regular emission before linking.
 extern "C" fn register_original_fd_root(
   acquire : FuncRef[
-    (@control.InstalledArenaHost, Int) -> @control.InstalledArenaReply,
+    (@control.InstalledArenaHost, Int32) -> @control.InstalledArenaReply,
   ],
 ) -> Unit = "actql_native_control_register_fd_root"
 
@@ -72,11 +84,11 @@ extern "C" fn register_original_domain_roots(
     (
       @control.InstalledArenaHost,
       @control.InstalledArenaBackingBorrow,
-      Int,
+      Int32,
       Int64,
-      Int,
-      Int,
-      Int,
+      Int32,
+      Int32,
+      Int32,
       Int64,
       Int64,
       Int64,
@@ -103,8 +115,8 @@ extern "C" fn register_original_domain_roots(
   domain : FuncRef[
     (@control.InstalledArenaDomainReply) -> @control.InstalledArenaDomain?,
   ],
-  operation : FuncRef[(@control.InstalledArenaDomainReply) -> Int],
-  issue : FuncRef[(@control.InstalledArenaDomainReply) -> Int],
+  operation : FuncRef[(@control.InstalledArenaDomainReply) -> Int32],
+  issue : FuncRef[(@control.InstalledArenaDomainReply) -> Int32],
   description : FuncRef[(@control.InstalledArenaDomainReply) -> String],
 ) -> Unit = "actql_native_control_register_domain_roots"
 
@@ -116,10 +128,10 @@ extern "C" fn register_original_initial_domain_root(
     (
       @control.InstalledArenaHost,
       @control.InstalledArenaBackingBorrow,
-      Int,
-      Int,
-      Int,
-      Int,
+      Int32,
+      Int32,
+      Int32,
+      Int32,
       Int64,
     ) -> @control.InstalledArenaDomainReply,
   ],
@@ -132,7 +144,7 @@ extern "C" fn register_original_domain_material_roots(
   project : FuncRef[
     (@control.InstalledArenaHost, @control.InstalledArenaDomain) -> @control.InstalledArenaDomainReply,
   ],
-  scalar : FuncRef[(@control.InstalledArenaDomainReply, Int) -> Int64],
+  scalar : FuncRef[(@control.InstalledArenaDomainReply, Int32) -> Int64],
   source : FuncRef[(@control.InstalledArenaDomainReply) -> String],
   recipe : FuncRef[(@control.InstalledArenaDomainReply) -> Bytes],
 ) -> Unit = "actql_native_control_register_domain_material_roots"
@@ -180,8 +192,8 @@ extern "C" fn register_original_worker_selection_roots(
   selection_host : FuncRef[
     (@control.InstalledArenaWorkerSelection) -> @control.InstalledArenaHost,
   ],
-  operation : FuncRef[(@control.InstalledArenaWorkerSelectionReply) -> Int],
-  issue : FuncRef[(@control.InstalledArenaWorkerSelectionReply) -> Int],
+  operation : FuncRef[(@control.InstalledArenaWorkerSelectionReply) -> Int32],
+  issue : FuncRef[(@control.InstalledArenaWorkerSelectionReply) -> Int32],
 ) -> Unit = "actql_native_control_register_worker_selection_roots"
 
 ///|
@@ -194,7 +206,7 @@ extern "C" fn register_original_sqlite_roots(
       @control.InstalledArenaDomain,
       String,
       Int64,
-      Int,
+      Int32,
     ) -> @control.InstalledArenaSqliteReply,
   ],
   current : FuncRef[
@@ -212,8 +224,8 @@ extern "C" fn register_original_sqlite_roots(
   original : FuncRef[
     (@control.InstalledArenaSqliteReply) -> @control.InstalledArenaSqliteLibrary?,
   ],
-  operation : FuncRef[(@control.InstalledArenaSqliteReply) -> Int],
-  issue : FuncRef[(@control.InstalledArenaSqliteReply) -> Int],
+  operation : FuncRef[(@control.InstalledArenaSqliteReply) -> Int32],
+  issue : FuncRef[(@control.InstalledArenaSqliteReply) -> Int32],
 ) -> Unit = "actql_native_control_register_sqlite_roots"
 
 ///|
@@ -269,7 +281,7 @@ extern "C" fn register_original_sqlite_database_roots(
     ) -> @control.InstalledArenaSqliteDatabaseReply,
   ],
   transaction : FuncRef[
-    (@control.InstalledArenaHost, @control.InstalledArenaSqliteDatabase, Int) -> @control.InstalledArenaSqliteDatabaseReply,
+    (@control.InstalledArenaHost, @control.InstalledArenaSqliteDatabase, Int32) -> @control.InstalledArenaSqliteDatabaseReply,
   ],
   close : FuncRef[
     (@control.InstalledArenaHost, @control.InstalledArenaSqliteDatabase) -> @control.InstalledArenaSqliteDatabaseReply,
@@ -286,11 +298,11 @@ extern "C" fn register_original_sqlite_database_roots(
   database : FuncRef[
     (@control.InstalledArenaSqliteDatabaseReply) -> @control.InstalledArenaSqliteDatabase?,
   ],
-  operation : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Int],
-  stage : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Int],
-  issue : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Int],
-  after : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Int],
-  has_row : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Int],
+  operation : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Int32],
+  stage : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Int32],
+  issue : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Int32],
+  after : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Int32],
+  has_row : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Int32],
   revision : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Int64],
   body : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Bytes],
   bound : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Int64],
@@ -330,7 +342,7 @@ extern "C" fn register_original_sqlite_database_roots(
     ) -> @control.InstalledArenaSqliteDatabaseReply,
   ],
   capacity_changed : FuncRef[
-    (@control.InstalledArenaSqliteDatabaseReply) -> Int,
+    (@control.InstalledArenaSqliteDatabaseReply) -> Int32,
   ],
   reserved_bytes : FuncRef[
     (@control.InstalledArenaSqliteDatabaseReply) -> Int64,
@@ -360,7 +372,7 @@ extern "C" fn register_original_sqlite_database_roots(
     (@control.InstalledArenaSqliteDatabaseReply) -> Int64,
   ],
   transaction_active : FuncRef[
-    (@control.InstalledArenaSqliteDatabaseReply) -> Int,
+    (@control.InstalledArenaSqliteDatabaseReply) -> Int32,
   ],
   header : FuncRef[
     (
@@ -370,7 +382,7 @@ extern "C" fn register_original_sqlite_database_roots(
       String,
     ) -> @control.InstalledArenaSqliteDatabaseReply,
   ],
-  has_header : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Int],
+  has_header : FuncRef[(@control.InstalledArenaSqliteDatabaseReply) -> Int32],
   header_body_bytes : FuncRef[
     (@control.InstalledArenaSqliteDatabaseReply) -> Int64,
   ],
@@ -465,9 +477,9 @@ extern "C" fn register_original_live_channel_roots(
     (
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
-      Int,
-      Int,
-      Int,
+      Int32,
+      Int32,
+      Int32,
       Int64,
     ) -> @control.InstalledArenaLiveChannelReply,
   ],
@@ -492,7 +504,7 @@ extern "C" fn register_original_live_channel_roots(
         @control.InstalledArenaHost,
         @control.InstalledArenaDomain,
       ],
-      Int,
+      Int32,
     ) -> @control.InstalledArenaLiveChannelReply,
   ],
   report : FuncRef[
@@ -503,9 +515,9 @@ extern "C" fn register_original_live_channel_roots(
         @control.InstalledArenaHost,
         @control.InstalledArenaDomain,
       ],
-      Int,
-      Int,
-      Int,
+      Int32,
+      Int32,
+      Int32,
       Int64,
       Int64,
       Int64,
@@ -513,9 +525,9 @@ extern "C" fn register_original_live_channel_roots(
       Int64,
       Int64,
       Int64,
-      Int,
-      Int,
-      Int,
+      Int32,
+      Int32,
+      Int32,
     ) -> @control.InstalledArenaLiveChannelReply,
   ],
   original_host : FuncRef[
@@ -530,10 +542,10 @@ extern "C" fn register_original_live_channel_roots(
       @control.InstalledArenaDomain,
     ]?,
   ],
-  operation : FuncRef[(@control.InstalledArenaLiveChannelReply) -> Int],
-  issue : FuncRef[(@control.InstalledArenaLiveChannelReply) -> Int],
-  state : FuncRef[(@control.InstalledArenaLiveChannelReply) -> Int],
-  limit : FuncRef[(@control.InstalledArenaLiveChannelReply, Int) -> Int64],
+  operation : FuncRef[(@control.InstalledArenaLiveChannelReply) -> Int32],
+  issue : FuncRef[(@control.InstalledArenaLiveChannelReply) -> Int32],
+  state : FuncRef[(@control.InstalledArenaLiveChannelReply) -> Int32],
+  limit : FuncRef[(@control.InstalledArenaLiveChannelReply, Int32) -> Int64],
   description : FuncRef[(@control.InstalledArenaLiveChannelReply) -> String],
 ) -> Unit = "actql_native_control_register_live_channel_roots"
 
@@ -545,8 +557,8 @@ extern "C" fn register_original_live_preparation_roots(
     (
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
-      Int,
-      Int,
+      Int32,
+      Int32,
       Int64,
     ) -> @control.InstalledArenaLiveChannelReply,
   ],
@@ -558,7 +570,7 @@ extern "C" fn register_original_live_preparation_roots(
         @control.InstalledArenaHost,
         @control.InstalledArenaDomain,
       ],
-      Int,
+      Int32,
     ) -> @control.InstalledArenaLiveChannelReply,
   ],
   prepare_ledger : FuncRef[
@@ -580,7 +592,7 @@ extern "C" fn register_original_live_preparation_roots(
         @control.InstalledArenaDomain,
       ],
       @resources.ImportedChildLedger,
-      Int,
+      Int32,
       Int64,
       Int64,
     ) -> @control.InstalledArenaChannelLedgerReply,
@@ -600,9 +612,9 @@ extern "C" fn register_original_live_preparation_roots(
   original_frame : FuncRef[
     (@control.InstalledArenaChannelLedgerReply) -> @resources.ImportedChildLedger?,
   ],
-  operation : FuncRef[(@control.InstalledArenaChannelLedgerReply) -> Int],
-  issue : FuncRef[(@control.InstalledArenaChannelLedgerReply) -> Int],
-  limit : FuncRef[(@control.InstalledArenaChannelLedgerReply, Int) -> Int64],
+  operation : FuncRef[(@control.InstalledArenaChannelLedgerReply) -> Int32],
+  issue : FuncRef[(@control.InstalledArenaChannelLedgerReply) -> Int32],
+  limit : FuncRef[(@control.InstalledArenaChannelLedgerReply, Int32) -> Int64],
   description : FuncRef[(@control.InstalledArenaChannelLedgerReply) -> String],
 ) -> Unit = "actql_native_control_register_live_preparation_roots"
 
@@ -645,8 +657,8 @@ extern "C" fn register_original_parent_read_roots(
   original : FuncRef[
     (@control.InstalledArenaOriginalReadReply) -> @control.InstalledArenaOriginalRead?,
   ],
-  operation : FuncRef[(@control.InstalledArenaOriginalReadReply) -> Int],
-  issue : FuncRef[(@control.InstalledArenaOriginalReadReply) -> Int],
+  operation : FuncRef[(@control.InstalledArenaOriginalReadReply) -> Int32],
+  issue : FuncRef[(@control.InstalledArenaOriginalReadReply) -> Int32],
 ) -> Unit = "actql_native_control_register_parent_read_roots"
 
 ///|
@@ -661,7 +673,7 @@ extern "C" fn register_original_packaged_runtime_roots(
       String,
       String,
       String,
-      Int,
+      Int32,
     ) -> @runtime.NativeLocalPackagedRuntimeReply,
   ],
   current : FuncRef[
@@ -679,8 +691,8 @@ extern "C" fn register_original_packaged_runtime_roots(
   runtime : FuncRef[
     (@runtime.NativeLocalPackagedRuntimeReply) -> @runtime.NativeLocalPackagedRuntime?,
   ],
-  operation : FuncRef[(@runtime.NativeLocalPackagedRuntimeReply) -> Int],
-  issue : FuncRef[(@runtime.NativeLocalPackagedRuntimeReply) -> Int],
+  operation : FuncRef[(@runtime.NativeLocalPackagedRuntimeReply) -> Int32],
+  issue : FuncRef[(@runtime.NativeLocalPackagedRuntimeReply) -> Int32],
   capture_pair : FuncRef[
     (
       @control.InstalledArenaHost,
@@ -690,7 +702,7 @@ extern "C" fn register_original_packaged_runtime_roots(
       String,
       String,
       String,
-      Int,
+      Int32,
     ) -> @runtime.NativeLocalPackagedRuntimeReply,
   ],
 ) -> Unit = "actql_native_control_register_packaged_runtime_roots"
@@ -698,7 +710,7 @@ extern "C" fn register_original_packaged_runtime_roots(
 ///|
 extern "C" fn register_original_packaged_product_roots(
   observe : FuncRef[
-    (@runtime.NativeLocalPackagedRuntime, String, String, String, Int) -> @runtime.NativeLocalPackagedProductReply,
+    (@runtime.NativeLocalPackagedRuntime, String, String, String, Int32) -> @runtime.NativeLocalPackagedProductReply,
   ],
   identity : FuncRef[
     (@runtime.NativeLocalPackagedRuntime) -> @runtime.NativeLocalPackagedProductReply,
@@ -712,19 +724,19 @@ extern "C" fn register_original_packaged_product_roots(
   runtime : FuncRef[
     (@runtime.NativeLocalPackagedProductReply) -> @runtime.NativeLocalPackagedRuntime,
   ],
-  operation : FuncRef[(@runtime.NativeLocalPackagedProductReply) -> Int],
-  issue : FuncRef[(@runtime.NativeLocalPackagedProductReply) -> Int],
-  length : FuncRef[(@runtime.NativeLocalPackagedProductReply) -> Int],
-  unit_at : FuncRef[(@runtime.NativeLocalPackagedProductReply, Int) -> Int],
+  operation : FuncRef[(@runtime.NativeLocalPackagedProductReply) -> Int32],
+  issue : FuncRef[(@runtime.NativeLocalPackagedProductReply) -> Int32],
+  length : FuncRef[(@runtime.NativeLocalPackagedProductReply) -> Int32],
+  unit_at : FuncRef[(@runtime.NativeLocalPackagedProductReply, Int32) -> Int32],
 ) -> Unit = "actql_native_control_register_packaged_product_roots"
 
 ///|
-fn operation_tag(reply : @control.InstalledArenaReply) -> Int {
+fn operation_tag(reply : @control.InstalledArenaReply) -> Int32 {
   reply.operation_tag()
 }
 
 ///|
-fn issue_family(reply : @control.InstalledArenaReply) -> Int {
+fn issue_family(reply : @control.InstalledArenaReply) -> Int32 {
   reply.issue_family()
 }
 
@@ -742,7 +754,7 @@ extern "C" fn register_original_process_roots(
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
       String,
-      Int,
+      Int32,
       Int64,
       Int64,
       Int64,
@@ -753,7 +765,7 @@ extern "C" fn register_original_process_roots(
       @control.InstalledArenaHost,
       @control.InstalledArenaDomain,
       @control.InstalledArenaProcess,
-      Int,
+      Int32,
     ) -> @control.InstalledArenaProcessReply,
   ],
   prepare_child : FuncRef[
@@ -784,11 +796,11 @@ extern "C" fn register_original_process_roots(
   frame : FuncRef[
     (@control.InstalledArenaProcessReply) -> @resources.ImportedChildLedger?,
   ],
-  operation : FuncRef[(@control.InstalledArenaProcessReply) -> Int],
-  issue : FuncRef[(@control.InstalledArenaProcessReply) -> Int],
-  descriptor : FuncRef[(@control.InstalledArenaProcessReply, Int) -> Int],
-  backing_descriptor : FuncRef[(@control.InstalledArenaProcessReply) -> Int],
-  stop : FuncRef[(@control.InstalledArenaProcessReply) -> Int],
+  operation : FuncRef[(@control.InstalledArenaProcessReply) -> Int32],
+  issue : FuncRef[(@control.InstalledArenaProcessReply) -> Int32],
+  descriptor : FuncRef[(@control.InstalledArenaProcessReply, Int32) -> Int32],
+  backing_descriptor : FuncRef[(@control.InstalledArenaProcessReply) -> Int32],
+  stop : FuncRef[(@control.InstalledArenaProcessReply) -> Int32],
   description : FuncRef[(@control.InstalledArenaProcessReply) -> String],
 ) -> Unit = "actql_native_control_register_process_roots"
 

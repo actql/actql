@@ -150,8 +150,11 @@ pub fn[E] confirm_client_saved_submission_locator(
 pub fn[E] reobserve_client_saved_submission_original(
   original : ClientSavedSubmissionSnapshot,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E], E)? = None,
-  prove_task_material? : (() -> Result[Bool, E])? = None,
+  read_task_slots~ : (
+    (String, Int32) -> Result[ClientJournalPhysicalRow?, E],
+    E,
+  )? = None,
+  prove_task_material~ : (() -> Result[Bool, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot?, E] {
   let no_exact_original = () => {
     match read_task_slots {
@@ -232,13 +235,13 @@ fn[Plan, E] read_client_saved_submission_row_with_task_original(
   ],
   custody_lost : E,
   task_original : ClientTaskMaterialsOriginal[Plan]?,
-  before_construction? : ((ClientSubmittedJournalConstruction) -> Result[
+  before_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-  expected_reference? : ClientSubmissionReferenceRecord? = None,
-  fund_task_read? : ((Int64) -> Result[Unit, E])? = None,
-  read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
+  expected_reference~ : ClientSubmissionReferenceRecord? = None,
+  fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
+  read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   let record = match
     decode_client_submitted_journal_row(row.body, before_construction~) {
@@ -271,9 +274,9 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
   ],
   custody_lost : E,
   task_original : ClientTaskMaterialsOriginal[Plan]?,
-  expected_reference? : ClientSubmissionReferenceRecord? = None,
-  fund_task_read? : ((Int64) -> Result[Unit, E])? = None,
-  read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
+  expected_reference~ : ClientSubmissionReferenceRecord? = None,
+  fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
+  read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   if row.revision < 0L ||
     row.key != client_submission_reference_record_request_id(record.reference) {
@@ -373,7 +376,7 @@ pub fn[Plan, E] read_client_scanned_submission_with_task_original(
   ],
   custody_lost : E,
   task_original : ClientTaskMaterialsOriginal[Plan]?,
-  before_construction? : ((ClientSubmittedJournalConstruction) -> Result[
+  before_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
@@ -442,11 +445,11 @@ pub fn[E] read_client_saved_submission(
     E,
   ],
   custody_lost : E,
-  before_construction? : ((ClientSubmittedJournalConstruction) -> Result[
+  before_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-  read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
+  read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot?, E] {
   let original : ClientTaskMaterialsOriginal[Unit]? = None
   read_client_saved_submission_with_task_original(
@@ -472,12 +475,12 @@ pub fn[Plan, E] read_client_saved_submission_with_task_original(
   ],
   custody_lost : E,
   task_original : ClientTaskMaterialsOriginal[Plan]?,
-  before_construction? : ((ClientSubmittedJournalConstruction) -> Result[
+  before_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-  fund_task_read? : ((Int64) -> Result[Unit, E])? = None,
-  read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
+  fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
+  read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot?, E] {
   read_client_saved_submission_with_task_original_for_intent(
     reference,
@@ -501,12 +504,12 @@ fn[Plan, E] read_client_saved_submission_with_task_original_for_intent(
   ],
   custody_lost : E,
   task_original : ClientTaskMaterialsOriginal[Plan]?,
-  before_construction? : ((ClientSubmittedJournalConstruction) -> Result[
+  before_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-  fund_task_read? : ((Int64) -> Result[Unit, E])? = None,
-  read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
+  fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
+  read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot?, E] {
   let key = client_submission_reference_record_request_id(reference)
   let row = match read("client_submitted_intents", key) {
@@ -540,7 +543,7 @@ fn[Plan, E] read_client_saved_submission_with_task_original_for_intent(
 /// these observations. No write, preparation, dispatch or automatic retry runs.
 pub fn[E] inspect_client_saved_submission(
   reference : ClientSubmissionReferenceRecord,
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (ClientJournalPhysicalRow) -> Result[
@@ -549,7 +552,7 @@ pub fn[E] inspect_client_saved_submission(
   ],
   confirm_cancellation : () -> Result[Unit, E],
   custody_lost : E,
-  task_material_count? : ((Int) -> Result[Bool?, E])? = None,
+  task_material_count~ : ((Int32) -> Result[Bool?, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot?, E] {
   let original : ClientTaskMaterialsOriginal[Unit]? = None
   inspect_client_saved_submission_with_task_original(
@@ -571,7 +574,7 @@ pub fn[E] inspect_client_saved_submission(
 /// The Task-only caller funds both the full index and each chunk restore.
 pub fn[Plan, E] inspect_client_saved_submission_with_task_original(
   reference : ClientSubmissionReferenceRecord,
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (ClientJournalPhysicalRow) -> Result[
@@ -581,8 +584,8 @@ pub fn[Plan, E] inspect_client_saved_submission_with_task_original(
   confirm_cancellation : () -> Result[Unit, E],
   custody_lost : E,
   task_original : ClientTaskMaterialsOriginal[Plan]?,
-  task_funding? : ((Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E])? = None,
-  task_material_count? : ((Int) -> Result[Bool?, E])? = None,
+  task_funding~ : ((Int64) -> Result[Unit, E], (Int64) -> Result[Unit, E])? = None,
+  task_material_count~ : ((Int32) -> Result[Bool?, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot?, E] {
   let (fund_indexes, fund_task_read) = match task_funding {
     Some((indexes, task)) => (Some(indexes), Some(task))

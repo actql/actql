@@ -59,18 +59,18 @@ fn client_source_preparation_issue_code(
               LocalProgram(
                 Pipeline(
                   _,
-                  { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. }
-                )
-              )
+                  { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. },
+                ),
+              ),
             )
             | BindingPreparationSource(
               LocalProgram(
                 Pipeline(
                   _,
-                  { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. }
-                )
+                  { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. },
+                ),
               ),
-              _
+              _,
             )
             | BindingPreparation(
               SourceProgram(
@@ -80,10 +80,10 @@ fn client_source_preparation_issue_code(
                     {
                       kind: GraphMatch(Structure(UnsupportedGraphOperation)),
                       ..
-                    }
-                  )
-                )
-              )
+                    },
+                  ),
+                ),
+              ),
             )
             | BindingPreparationSource(
               SourceProgram(
@@ -93,11 +93,11 @@ fn client_source_preparation_issue_code(
                     {
                       kind: GraphMatch(Structure(UnsupportedGraphOperation)),
                       ..
-                    }
-                  )
-                )
+                    },
+                  ),
+                ),
               ),
-              _
+              _,
             ) => "source_implementation_limit"
             // Only the original frontend's typed construction/admission
             // budget is an analysis limit. Opaque Source/array limits above
@@ -109,53 +109,53 @@ fn client_source_preparation_issue_code(
               | StringLimit
               | OriginLimit
               | OutputLimit
-              | Admission({ kind: BudgetExceeded, .. })
+              | Admission({ kind: BudgetExceeded, .. }),
             )
             | Admission(
               Structure(StageLimit, ..)
               | RetentionLimit(_, ..)
-              | Decode({ kind: BudgetExceeded, .. })
+              | Decode({ kind: BudgetExceeded, .. }),
             ) => "source_analysis_limit"
             // Closed strategy values are authored DATA, not case-folded field
             // names. Preserve the Common owner's exact invalid-input cause.
             BindingPreparation(
               LocalProgram(
-                Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. })
-              )
+                Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. }),
+              ),
             )
             | BindingPreparationSource(
               LocalProgram(
-                Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. })
+                Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. }),
               ),
-              _
+              _,
             )
             | BindingPreparation(
               SourceProgram(
                 Program(
-                  Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. })
-                )
-              )
+                  Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. }),
+                ),
+              ),
             )
             | BindingPreparationSource(
               SourceProgram(
                 Program(
-                  Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. })
-                )
+                  Pipeline(_, { kind: Graph(InvalidPropertyStrategy(_)), .. }),
+                ),
               ),
-              _
+              _,
             ) => "source_invalid_input"
             // The published-Catalog wrapper retains this exact authored
             // missing Event field from the common pipeline owner.
             BindingPreparation(
               SourceProgram(
-                Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. }))
-              )
+                Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. })),
+              ),
             )
             | BindingPreparationSource(
               SourceProgram(
-                Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. }))
+                Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. })),
               ),
-              _
+              _,
             ) => "source_invalid_input"
             // These typed facts come from the existing lowerer. The public
             // submission projection must still establish audience disclosure.
@@ -165,7 +165,7 @@ fn client_source_preparation_issue_code(
               EmptyOrAmbiguousLabel
               | ReservedRole
               | DuplicateLabel,
-              _
+              _,
             )
             | RangeAliasRequiresRelation
             | UnknownColumn
@@ -183,10 +183,10 @@ fn client_source_preparation_issue_code(
                 | InvalidJsonLiteral(_)
                 | NullTypeUnresolved,
                 ..
-              }
+              },
             )
             | Expression(
-              { issue: UnknownReference | InvalidArguments | InvalidNumber, .. }
+              { issue: UnknownReference | InvalidArguments | InvalidNumber, .. },
             ) => "source_invalid_input"
             // Incomplete internal correspondence is not an authored label
             // conflict, even when the lowerer retains the INFER token origin.
@@ -330,8 +330,8 @@ fn client_program_lower_source(
   environment : @program_check.CheckEnvironment,
   publication : String,
   declarations : String?,
-  public_primary? : Bool = false,
-  source_catalog_out? : Array[@program_check.PreparedSourceCatalog]? = None,
+  public_primary~ : Bool = false,
+  source_catalog_out~ : Array[@program_check.PreparedSourceCatalog]? = None,
 ) -> Result[@source_frontend.Lowered, ClientProgramBridgeIssue] {
   let selected = match @source_frontend.select_format(format) {
     Ok(Text) => @source_frontend.Text
@@ -468,7 +468,7 @@ fn client_prepare_source_computation(
   parameters : String?,
   allow_effects : Bool,
   evidence : Array[@context.StageCapacityInput],
-  public_primary? : Bool = false,
+  public_primary~ : Bool = false,
 ) -> ClientSourceComputationBridgeOutcome {
   let catalogs : Array[@program_check.PreparedSourceCatalog] = []
   let lowered = match

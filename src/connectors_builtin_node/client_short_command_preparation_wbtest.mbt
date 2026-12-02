@@ -52,8 +52,8 @@ test "actual public Source lowerer retains the original Command publication and 
       fail(@debug.to_string(issue.kind))
     Err(
       SourcePreparation(
-        Frontend(QueryLowering(Expression({ issue: UnknownReference, .. })))
-      )
+        Frontend(QueryLowering(Expression({ issue: UnknownReference, .. }))),
+      ),
     ) => fail("Source.Command.UnknownReference")
     Err(SourcePreparation(Frontend(QueryLowering(UnknownColumn)))) =>
       fail("Source.Command.UnknownColumn")
@@ -121,7 +121,7 @@ test "actual Source preparation refuses to discard original Command publication 
   assert_true(
     outcome
     is SourcePure(
-      Rejected(SourcePreparation(CommandTargetOriginalsUnavailable))
+      Rejected(SourcePreparation(CommandTargetOriginalsUnavailable)),
     ),
   )
   assert_eq(

@@ -201,7 +201,7 @@ fn expression_role(
 ///|
 fn arity(
   tag : String,
-  size : Int,
+  size : Int32,
   cursor : @decode.Cursor,
   origin : Origin,
 ) -> Unit raise Stop {

@@ -5,7 +5,7 @@ struct RowKeyedCapacity {
   owner : @lower.BoundPrepared
   facts : @sourcequery.KeyedSourceFacts
   limits : RowKeyedLimits
-  max_rows : Int
+  max_rows : Int32
 }
 
 ///|

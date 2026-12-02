@@ -596,8 +596,9 @@ def prepare_normal_runtime(run, python: Path, destination: Path, source: str,
     run('duckdb-physical', [python, ROOT / 'scripts/fixtures/python-local-duckdb-physical.py', library,
                           '--digest', hashlib.sha256(library.read_bytes()).hexdigest(), '--version', 'v1.4.3'])
     moon = destination / 'moon'
-    run('core-build', ['moon', 'build', '--target', 'wasm', '--release', 'src/client_host_wasm', '--target-dir', moon])
-    module = moon / 'wasm/release/build/client_host_wasm/client_host_wasm.wasm'
+    package = 'client_host_wasm/export/client_host_wasm'
+    run('core-build', ['moon', 'build', '--target', 'wasm', '--release', 'src/' + package, '--target-dir', moon])
+    module = moon / 'wasm/release/build' / package / 'client_host_wasm.wasm'
     receipt = destination / 'module-receipt.json'
     producer = ROOT / 'scripts/produce-python-local-runtime.py'
     run('core-receipt', [python, producer, '--record-module-original', '--source', source,

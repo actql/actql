@@ -34,7 +34,7 @@ test "Native read preimages preserve independent Unicode line ending and key ord
 ///|
 fn read_evidence_fixture(
   name : String,
-  legacy_evidence? : Bool = false,
+  legacy_evidence~ : Bool = false,
 ) -> (
   NativeLocalHostConnection,
   NativeLocalReadPolicyBinding,

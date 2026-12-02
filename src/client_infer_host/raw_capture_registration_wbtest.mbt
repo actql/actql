@@ -5,8 +5,8 @@
 fn raw_registration_policy(
   active : Execution,
   prepared : @model.ModelPreparedCallSet,
-  changed? : String = "",
-  response_profile? : @environment.ModelResponseProfile = async_response_profile(),
+  changed~ : String = "",
+  response_profile~ : @environment.ModelResponseProfile = async_response_profile(),
 ) -> @publication.BoundModelRawCapturePolicy raise {
   let originals = [
     (

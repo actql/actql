@@ -35,11 +35,11 @@ fn bind_range_property_expression(
   expression : @query.Expression,
   resolve : (Array[@query.NamePart]) -> String?,
   value_name_exists : (@query.NamePart) -> Bool,
-  max_work : Int,
-) -> (@query.Expression, Array[(String, String)], Int) raise Abort {
+  max_work : Int32,
+) -> (@query.Expression, Array[(String, String)], Int32) raise Abort {
   let count = @query.expression_node_count(expression)
   let mut remaining = max_work
-  let spend = fn(amount : Int, at : Int) -> Unit raise Abort {
+  let spend = fn(amount : Int32, at : Int32) -> Unit raise Abort {
     if amount < 0 || amount > remaining {
       raise Abort(
         Expression({
@@ -50,7 +50,7 @@ fn bind_range_property_expression(
     }
     remaining -= amount
   }
-  let bindings : Array[(Int, @query.NamePart)] = []
+  let bindings : Array[(Int32, @query.NamePart)] = []
   let slots : Array[(String, String)] = []
   let authored : Array[String] = []
   spend(count, @query.expression_root(expression))
@@ -111,10 +111,10 @@ fn append_pipe_range_expression(
   expression : @query.Expression,
   visible : Array[(String, String)],
   ranges : Array[(@query.NamePart, Array[(String, String)])],
-  max_work : Int,
-  value_ranges? : Array[@query.NamePart] = [],
-  column_profiles? : Array[ResultColumn]? = None,
-  namespace_out? : Array[NamespaceView?]? = None,
+  max_work : Int32,
+  value_ranges~ : Array[@query.NamePart] = [],
+  column_profiles~ : Array[ResultColumn]? = None,
+  namespace_out~ : Array[NamespaceView?]? = None,
 ) -> @builder.Node raise Abort {
   let row_ranges = ranges.filter(range => {
     !value_ranges.any(name => same_name(name, range.0))
@@ -148,10 +148,10 @@ fn append_resolved_range_expression(
   expression : @query.Expression,
   resolve : (Array[@query.NamePart]) -> String?,
   value_name_exists : (@query.NamePart) -> Bool,
-  max_work : Int,
-  resolve_row? : ((Array[@query.NamePart]) -> Array[(String, String)]?)? = None,
-  column_profiles? : Array[ResultColumn]? = None,
-  namespace_out? : Array[NamespaceView?]? = None,
+  max_work : Int32,
+  resolve_row~ : ((Array[@query.NamePart]) -> Array[(String, String)]?)? = None,
+  column_profiles~ : Array[ResultColumn]? = None,
+  namespace_out~ : Array[NamespaceView?]? = None,
 ) -> @builder.Node raise Abort {
   let (lowered, slots, remaining) = bind_range_property_expression(
     expression, resolve, value_name_exists, max_work,

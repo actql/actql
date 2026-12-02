@@ -3,8 +3,8 @@ struct BoundAuthorGuards {
   occurrences : AuthorGuards
   bindings : @parameter.BoundValues?
   values : Array[Int64]
-  work : Int
-  text : Int
+  work : Int32
+  text : Int32
 }
 
 ///|
@@ -18,12 +18,12 @@ pub fn bound_guard_bindings(v : BoundAuthorGuards) -> @parameter.BoundValues? {
 }
 
 ///|
-pub fn bound_guard_value_at(v : BoundAuthorGuards, index : Int) -> Int64? {
+pub fn bound_guard_value_at(v : BoundAuthorGuards, index : Int32) -> Int64? {
   v.values.get(index)
 }
 
 ///|
-pub fn bound_guard_usage(v : BoundAuthorGuards) -> (Int, Int) {
+pub fn bound_guard_usage(v : BoundAuthorGuards) -> (Int32, Int32) {
   (v.work, v.text)
 }
 
@@ -33,8 +33,8 @@ pub fn bound_guard_usage(v : BoundAuthorGuards) -> (Int, Int) {
 pub fn bind_author_guards(
   guards : AuthorGuards,
   bindings : @parameter.BoundValues?,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[BoundAuthorGuards, Issue] {
   try {
     let p = guards.pipeline

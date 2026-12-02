@@ -5,11 +5,11 @@
 /// realization. Its bytes are not part of the resident DB-copy allocation.
 pub fn estimate_duckdb_task_offer(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   registration : @connector.CapabilityRegistration,
   lines : Array[@cost.SerialEstimateLine],
   capacity : @strategy.PhysicalEnvelope,
-  max_work : Int,
+  max_work : Int32,
   resident? : @strategy.ResidentProfile,
   resident_copy_bytes? : Int64,
   retained_output? : (Int64, Int64?),
@@ -60,6 +60,6 @@ pub fn estimate_duckdb_task_offer(
 }
 
 ///|
-pub fn duckdb_dispatch_work_slots() -> Int {
+pub fn duckdb_dispatch_work_slots() -> Int32 {
   8
 }

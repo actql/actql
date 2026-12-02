@@ -1,20 +1,22 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct CollectionLimits {
-  max_results : Int
-  max_work : Int
-  max_nodes : Int
-  max_text_bytes : Int
-} derive(Eq, Debug)
+  max_results : Int32
+  max_work : Int32
+  max_nodes : Int32
+  max_text_bytes : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CollectionIssue {
   InvalidLimits
   StageCountMismatch
-  ForeignPipeline(Int)
-  ForeignResults(Int)
-  ForeignTableInputs(Int)
-  BudgetExceeded(Int)
-} derive(Eq, Debug)
+  ForeignPipeline(Int32)
+  ForeignResults(Int32)
+  ForeignTableInputs(Int32)
+  BudgetExceeded(Int32)
+}
 
 ///|
 /// Retain previously checked stage Results used to prepare producer ports.
@@ -25,7 +27,7 @@ pub fn collect_checked(
   operations : @parameters.CollectedOperations,
   stages : Array[@results.CheckedResults],
   limits : CollectionLimits,
-  table_inputs? : Array[@results.CheckedTableInputs?]? = None,
+  table_inputs~ : Array[@results.CheckedTableInputs?]? = None,
 ) -> Result[Checked, CollectionIssue] {
   if limits.max_results < 0 ||
     limits.max_work < 0 ||

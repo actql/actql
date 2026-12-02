@@ -99,9 +99,9 @@ test "two original Model children grow their retained input bodies on the same r
 // VM/Host evidence. The normal installation supplies those original ports.
 fn original_read_group_install_current(
   ledger : Ledger,
-  current : (Int64) -> Int,
-  window? : Ref[Int64]? = None,
-  acquire? : ((Int64, Int64) -> Result[Unit, LedgerIssue])? = None,
+  current : (Int64) -> Int32,
+  window~ : Ref[Int64]? = None,
+  acquire~ : ((Int64, Int64) -> Result[Unit, LedgerIssue])? = None,
 ) -> Unit {
   ledger.imported_child = Some({
     nonce: 1L,

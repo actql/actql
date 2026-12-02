@@ -54,7 +54,7 @@ fn whole_source_capture_restoration_capacity(
     is Some(hash) &&
     @encode.text_writer_construction_inventory(
       schema_bytes,
-      Int::max(1, schema_nodes),
+      Int32::max(1, schema_nodes),
       schema_depth,
     )
     is Some(text) else {

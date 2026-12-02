@@ -1,8 +1,8 @@
 ///|
 fn presence_selection_fixture(
-  empty? : Bool = false,
-  workspace_limit? : Int = 10000,
-  take? : Bool = false,
+  empty~ : Bool = false,
+  workspace_limit~ : Int32 = 10000,
+  take~ : Bool = false,
 ) -> (@lower.BoundPrepared, BoundedBindingRowsExecution, CapturedRows) raise {
   // A declared Required key is checked against every captured row. Do not
   // fabricate total-order evidence for the unordered Events fixture.

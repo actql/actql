@@ -55,7 +55,7 @@ pub fn NativeClientEffectValuesWorkFailure::close(
 ///|
 fn effect_values_work_failure(
   issue : NativeClientEffectValuesWorkIssue,
-  cleanup? : () -> Bool = () => true,
+  cleanup~ : () -> Bool = () => true,
 ) -> NativeClientEffectValuesWorkFailure {
   { issue, cleanup, cleaned: false, }
 }
@@ -71,8 +71,8 @@ fn open_native_client_effect_values_work(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
   current_time : () -> String,
   current : () -> Bool,
 ) -> Result[NativeClientEffectValuesWork, NativeClientEffectValuesWorkFailure] {
@@ -219,8 +219,8 @@ pub fn NativeLocalHostConnection::open_effect_values_work(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
   current_time : () -> String,
 ) -> Result[NativeClientEffectValuesWork, NativeClientEffectValuesWorkFailure] {
   let authority = match

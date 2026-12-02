@@ -1,8 +1,8 @@
 ///|
 fn limits(
-  nodes? : Int = 100000,
-  depth? : Int = 20000,
-  text? : Int = 8000000,
+  nodes~ : Int32 = 100000,
+  depth~ : Int32 = 20000,
+  text~ : Int32 = 8000000,
 ) -> @value_admission.Limits {
   { max_nodes: nodes, max_depth: depth, max_text_bytes: text, }
 }
@@ -36,7 +36,7 @@ fn contract(text : String) -> @contract.Contract {
 }
 
 ///|
-fn simple(name : String, nullable? : Bool = false) -> @contract.Contract {
+fn simple(name : String, nullable~ : Bool = false) -> @contract.Contract {
   contract(
     "{\"type\":\"" + name + "\",\"nullable\":" + nullable.to_string() + "}",
   )
@@ -97,7 +97,7 @@ test "field byte limits identify the key span and unknown fields retain decode d
   let cursor = owned(parsed("{\"long\":0}"))
   match @value_admission.admit(simple("json"), cursor, limits(text=3)) {
     Err(
-      @value_admission.ValueIssue(@value_admission.BudgetExceeded, path~, span~)
+      @value_admission.ValueIssue(@value_admission.BudgetExceeded, path~, span~),
     ) => {
       assert_eq(path, [@source.Key("long")])
       assert_eq(span.start_byte, 1)
@@ -182,7 +182,7 @@ test "shared subtrees and nested references do not bypass traversal" {
         @value_admission.UnsupportedReference,
         path~,
         ..
-      )
+      ),
     ) => assert_eq(path, [@source.Index(0)])
     _ => assert_true(false)
   }
@@ -291,7 +291,7 @@ test "decimal coefficients retain precision scale and all significant digits" {
 
 ///|
 test "checked decimal coefficient construction is exact and canonical" {
-  guard decimal_from_coefficient(
+  guard @value_admission.decimal_from_coefficient(
       "99999999999999999999999999999999999999", 38, 7,
     )
     is Some(Decimal(value)) else {
@@ -300,14 +300,18 @@ test "checked decimal coefficient construction is exact and canonical" {
   assert_eq(value.coefficient, "99999999999999999999999999999999999999")
   assert_eq(value.precision, 38)
   assert_eq(value.scale, 7)
-  assert_true(decimal_from_coefficient("0", 38, 2) is Some(Decimal(_)))
+  assert_true(
+    @value_admission.decimal_from_coefficient("0", 38, 2) is Some(Decimal(_)),
+  )
   for coefficient in ["", "-", "-0", "00", "01", "+1", "1.0", "x"] {
-    assert_true(decimal_from_coefficient(coefficient, 38, 2) is None)
+    assert_true(
+      @value_admission.decimal_from_coefficient(coefficient, 38, 2) is None,
+    )
   }
-  assert_true(decimal_from_coefficient("1", 0, 0) is None)
-  assert_true(decimal_from_coefficient("1", 39, 0) is None)
-  assert_true(decimal_from_coefficient("1", 2, 3) is None)
-  assert_true(decimal_from_coefficient("100", 2, 0) is None)
+  assert_true(@value_admission.decimal_from_coefficient("1", 0, 0) is None)
+  assert_true(@value_admission.decimal_from_coefficient("1", 39, 0) is None)
+  assert_true(@value_admission.decimal_from_coefficient("1", 2, 3) is None)
+  assert_true(@value_admission.decimal_from_coefficient("100", 2, 0) is None)
 }
 
 ///|
@@ -517,7 +521,7 @@ test "vector shape admission preserves binary64 rather than scoring quantization
     )
     match @value_admission.admit(c, cursor, limits()) {
       Err(
-        @value_admission.ValueIssue(@value_admission.InvalidNumber, path~, ..)
+        @value_admission.ValueIssue(@value_admission.InvalidNumber, path~, ..),
       ) => assert_eq(path, [@source.Index(2)])
       _ => assert_true(false)
     }

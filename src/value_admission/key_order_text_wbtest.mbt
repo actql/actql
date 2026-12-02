@@ -1,5 +1,5 @@
 ///|
-fn text_order_sign(left : CheckedValue, right : CheckedValue) -> Int {
+fn text_order_sign(left : CheckedValue, right : CheckedValue) -> Int32 {
   let compared = @canonical.compare_utf16(
     typed_key_order_text(left).unwrap(),
     typed_key_order_text(right).unwrap(),
@@ -39,7 +39,7 @@ test "typed key order text agrees with binary64 key order" {
 
 ///|
 test "typed key order text agrees with exact decimal key order" {
-  let decimal = fn(coefficient : String, precision : Int, scale : Int) {
+  let decimal = fn(coefficient : String, precision : Int32, scale : Int32) {
     checked_key(
       @contract.decimal_contract(38, scale, nullable=false).unwrap(),
       Decimal({ coefficient, precision, scale, }),

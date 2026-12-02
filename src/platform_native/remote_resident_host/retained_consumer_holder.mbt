@@ -473,11 +473,11 @@ pub fn ResidentRetainedConsumer::accept(
   client : @http.Client,
   observation_url : String,
   delegation : @resident.ResidentSiteDelegation,
-  site_generation : Int,
+  site_generation : Int32,
   admission : ResidentRunAdmission,
   dispatch : @remote.RemotePollDispatch,
   at : String,
-  initial_catalog_use? : (
+  initial_catalog_use~ : (
     ResidentEffectProducerExecuted,
     @journal.NativeInitialCatalogUseEnvelope,
   )? = None,

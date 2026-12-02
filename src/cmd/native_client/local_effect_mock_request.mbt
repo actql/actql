@@ -8,8 +8,8 @@ fn native_mock_effect_file_request_wire(
   value : Json,
   before : Json,
   version : String,
-  deleting? : Bool = false,
-  inserting? : Bool = false,
+  deleting~ : Bool = false,
+  inserting~ : Bool = false,
 ) -> Result[String, @row_host.RowHostIssue] {
   if (deleting && !(value is Null)) ||
     (
@@ -91,8 +91,8 @@ fn native_mock_effect_file_request_wire(
 // Same command-owned original request. The physical child/ACK is retained on
 // the consuming operation separately; a request body alone permits no send.
 priv struct LocalNativeSavedEffectFileRow {
-  _retained_member_index : Int
-  _retained_row_ordinal : Int
+  _retained_member_index : Int32
+  _retained_row_ordinal : Int32
   _retained_installation : LocalProjectMockWriteInstallation
   _retained_row_binding : LocalProjectMockRowBinding
   request_wire : String
@@ -107,7 +107,7 @@ priv struct LocalNativeSavedEffectFileRow {
 ///|
 fn LocalNativeSavedEffectFileRow::file_write_construction(
   self : Self,
-  observed_bytes : Int?,
+  observed_bytes : Int32?,
 ) -> (@execution.ExecutionCapacity, Int64)? {
   let provider = self._retained_row_binding.provider
   if provider.has_ordered_key() {

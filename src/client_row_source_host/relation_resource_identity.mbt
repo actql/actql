@@ -7,11 +7,11 @@ fn relation_resource_identity_body(
   wire : String,
   resource_kind : String,
   schema : @schema.Schema,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
-) -> Result[(Json, Int, Int, Int), RowHostIssue] {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+) -> Result[(Json, Int32, Int32, Int32), RowHostIssue] {
   if max_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(InvalidSpecification)
   }

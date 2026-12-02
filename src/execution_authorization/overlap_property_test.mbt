@@ -1,11 +1,11 @@
 ///|
 /// Deterministic xorshift32 so every target sees the same cases.
 struct Rng {
-  mut state : UInt
+  mut state : UInt32
 }
 
 ///|
-fn Rng::next(self : Rng, bound : Int) -> Int {
+fn Rng::next(self : Rng, bound : Int32) -> Int32 {
   let mut x = self.state
   x = x ^ (x << 13)
   x = x ^ (x >> 17)
@@ -23,7 +23,7 @@ let property_names : Array[String] = ["a", "b", "c"]
 let property_fresh : String = "#fresh"
 
 ///|
-fn random_selector(rng : Rng) -> Selector {
+fn random_selector(rng : Rng) -> @execution_authorization.Selector {
   if rng.next(3) == 0 {
     return All
   }
@@ -40,7 +40,7 @@ fn random_selector(rng : Rng) -> Selector {
 }
 
 ///|
-fn random_box(rng : Rng) -> SelectorBox {
+fn random_box(rng : Rng) -> @execution_authorization.SelectorBox {
   {
     principal: random_selector(rng),
     connection: random_selector(rng),
@@ -50,8 +50,14 @@ fn random_box(rng : Rng) -> SelectorBox {
 }
 
 ///|
-fn random_configuration(rng : Rng) -> RawAccountConfiguration {
-  let outcomes : Array[ConfiguredOutcome] = [Allow, Deny, Delegate]
+fn random_configuration(
+  rng : Rng,
+) -> @execution_authorization.RawAccountConfiguration {
+  let outcomes : Array[@execution_authorization.ConfiguredOutcome] = [
+    Allow,
+    Deny,
+    Delegate,
+  ]
   let entries = []
   let count = 1 + rng.next(4)
   for index in 0..<count {
@@ -63,7 +69,7 @@ fn random_configuration(rng : Rng) -> RawAccountConfiguration {
         exclusions.push(box)
       }
     }
-    entries.push(RawAccountEntry::{
+    entries.push(@execution_authorization.RawAccountEntry::{
       entry_id: "e\{index}",
       outcome: outcomes[rng.next(3)],
       scope: random_box(rng),
@@ -74,7 +80,10 @@ fn random_configuration(rng : Rng) -> RawAccountConfiguration {
 }
 
 ///|
-fn brute_selector(selector : Selector, value : String) -> Bool {
+fn brute_selector(
+  selector : @execution_authorization.Selector,
+  value : String,
+) -> Bool {
   match selector {
     All => true
     AnyOf(values) => values.contains(value)
@@ -82,7 +91,10 @@ fn brute_selector(selector : Selector, value : String) -> Bool {
 }
 
 ///|
-fn brute_box(box : SelectorBox, tuple : AccessTuple) -> Bool {
+fn brute_box(
+  box : @execution_authorization.SelectorBox,
+  tuple : @execution_authorization.AccessTuple,
+) -> Bool {
   brute_selector(box.principal, tuple.principal) &&
   brute_selector(box.connection, tuple.connection) &&
   brute_selector(box.resource, tuple.resource) &&
@@ -90,13 +102,16 @@ fn brute_box(box : SelectorBox, tuple : AccessTuple) -> Bool {
 }
 
 ///|
-fn brute_entry(entry : RawAccountEntry, tuple : AccessTuple) -> Bool {
+fn brute_entry(
+  entry : @execution_authorization.RawAccountEntry,
+  tuple : @execution_authorization.AccessTuple,
+) -> Bool {
   brute_box(entry.scope, tuple) &&
   !entry.exclusions.iter().any(box => brute_box(box, tuple))
 }
 
 ///|
-fn property_universe() -> Array[AccessTuple] {
+fn property_universe() -> Array[@execution_authorization.AccessTuple] {
   let values = property_names.copy()
   values.push(property_fresh)
   let tuples = []
@@ -104,7 +119,7 @@ fn property_universe() -> Array[AccessTuple] {
     for c in values {
       for r in values {
         for o in values {
-          tuples.push(AccessTuple::{
+          tuples.push(@execution_authorization.AccessTuple::{
             principal: p,
             connection: c,
             resource: r,
@@ -118,7 +133,7 @@ fn property_universe() -> Array[AccessTuple] {
 }
 
 ///|
-fn concrete(value : WitnessValue) -> String {
+fn concrete(value : @execution_authorization.WitnessValue) -> String {
   match value {
     Named(name) => name
     AnyOtherThan(names) => {
@@ -132,11 +147,11 @@ fn concrete(value : WitnessValue) -> String {
 
 ///|
 fn brute_conflict(
-  raw : RawAccountConfiguration,
-  universe : Array[AccessTuple],
+  raw : @execution_authorization.RawAccountConfiguration,
+  universe : Array[@execution_authorization.AccessTuple],
 ) -> Bool {
   for tuple in universe {
-    let mut seen : ConfiguredOutcome? = None
+    let mut seen : @execution_authorization.ConfiguredOutcome? = None
     for entry in raw.entries {
       if brute_entry(entry, tuple) {
         match seen {
@@ -150,7 +165,10 @@ fn brute_conflict(
 }
 
 ///|
-fn find_entry(raw : RawAccountConfiguration, id : String) -> RawAccountEntry {
+fn find_entry(
+  raw : @execution_authorization.RawAccountConfiguration,
+  id : String,
+) -> @execution_authorization.RawAccountEntry {
   for entry in raw.entries {
     if entry.entry_id == id {
       return entry
@@ -168,12 +186,12 @@ test "symbolic overlap agrees with brute force over a finite universe with fresh
   for _ in 0..<3000 {
     let raw = random_configuration(rng)
     let expected = brute_conflict(raw, universe)
-    match admit_account_configuration(raw) {
+    match @execution_authorization.admit_account_configuration(raw) {
       Err(ConflictingOutcomes(found)) => {
         conflicts = conflicts + 1
         assert_true(expected)
         assert_true(found.first_outcome != found.second_outcome)
-        let witness : AccessTuple = {
+        let witness : @execution_authorization.AccessTuple = {
           principal: concrete(found.witness.principal),
           connection: concrete(found.witness.connection),
           resource: concrete(found.witness.resource),
@@ -190,7 +208,7 @@ test "symbolic overlap agrees with brute force over a finite universe with fresh
         admissions = admissions + 1
         assert_true(!expected)
         for tuple in universe {
-          let mut least : RawAccountEntry? = None
+          let mut least : @execution_authorization.RawAccountEntry? = None
           for entry in raw.entries {
             if brute_entry(entry, tuple) {
               match least {
@@ -200,7 +218,9 @@ test "symbolic overlap agrees with brute force over a finite universe with fresh
               }
             }
           }
-          let outcome = evaluate_account(admitted, tuple)
+          let outcome = @execution_authorization.evaluate_account(
+            admitted, tuple,
+          )
           match (least, outcome) {
             (None, Deny(NoMatch)) => ()
             (Some({ outcome: Allow, entry_id, .. }), Allow(found)) =>
@@ -220,8 +240,8 @@ test "symbolic overlap agrees with brute force over a finite universe with fresh
     // Entry order has no effect on admission.
     let reversed = { ..raw, entries: raw.entries.rev(), }
     assert_eq(
-      admit_account_configuration(reversed).map(_ => ()),
-      admit_account_configuration(raw).map(_ => ()),
+      @execution_authorization.admit_account_configuration(reversed).map(_ => ()),
+      @execution_authorization.admit_account_configuration(raw).map(_ => ()),
     )
   }
   // Both branches must be exercised substantially.

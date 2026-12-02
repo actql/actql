@@ -28,16 +28,16 @@ test "Request timestamp pattern refusal preserves the exact authored parser caus
     ] {
     let (parent, receipt) = request_diagnostic_test_parent()
     let result = client_program_prepare_request_source_computation(
-      parent,
-      receipt,
-      request_diagnostic_test_json(
-        "{\"format\":\"sql\",\"text\":\"" + sql + "\"}",
-      ),
-      request_diagnostic_test_json("null"),
-      environment,
-      publication,
-      None,
-    )
+        parent,
+        receipt,
+        request_diagnostic_test_json(
+          "{\"format\":\"sql\",\"text\":\"" + sql + "\"}",
+        ),
+        request_diagnostic_test_json("null"),
+        environment,
+        publication,
+        None,
+      ).0
     assert_true(result is Err(_))
     assert_eq(
       request_diagnostic_checked_issue_code(result),
@@ -61,26 +61,26 @@ test "Request timestamp projection keeps missing profile foreign and retired ori
   )
   let (parent, receipt) = request_diagnostic_test_parent()
   let foreign = client_program_prepare_request_source_computation(
-    parent,
-    request_diagnostic_test_receipt(),
-    source,
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  )
+      parent,
+      request_diagnostic_test_receipt(),
+      source,
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   assert_true(foreign is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(foreign), None)
   @client_local_host.abort_request_preparation_after_cleanup(parent).unwrap()
   let retired = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    source,
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  )
+      parent,
+      receipt,
+      source,
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   assert_true(retired is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(retired), None)
   let missing = original_lookup_diagnostic_environment(false)
@@ -92,14 +92,14 @@ test "Request timestamp projection keeps missing profile foreign and retired ori
   ).unwrap()
   let (next, input) = request_diagnostic_test_parent()
   let unavailable = client_program_prepare_request_source_computation(
-    next,
-    input,
-    source,
-    request_diagnostic_test_json("null"),
-    missing,
-    missing_publication,
-    None,
-  )
+      next,
+      input,
+      source,
+      request_diagnostic_test_json("null"),
+      missing,
+      missing_publication,
+      None,
+    ).0
   assert_true(unavailable is Err(_))
   assert_true(
     request_diagnostic_checked_issue_code(unavailable) !=
@@ -129,16 +129,16 @@ test "original Core timestamp failure enters the same Node nominal refusal assoc
   ).unwrap()
   let (parent, receipt) = request_diagnostic_test_parent()
   let result = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    request_diagnostic_test_json(
-      "{\"format\":\"sql\",\"text\":\"SELECT PARSE_TIMESTAMP('%Y-%m-%d', '2026-01-02') AS x\"}",
-    ),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  )
+      parent,
+      receipt,
+      request_diagnostic_test_json(
+        "{\"format\":\"sql\",\"text\":\"SELECT PARSE_TIMESTAMP('%Y-%m-%d', '2026-01-02') AS x\"}",
+      ),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   assert_true(result is Err(_))
   assert_true(
     request_timestamp_pattern_public_refusal(

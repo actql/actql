@@ -9,7 +9,7 @@ pub enum UsageIssue {
 ///|
 struct DeclarationUsage {
   inventory : Inventory
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -19,11 +19,11 @@ priv suberror UsageStop {
 
 ///|
 priv struct UsageBudget {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
-fn usage_spend(b : UsageBudget, n : Int) -> Unit raise UsageStop {
+fn usage_spend(b : UsageBudget, n : Int32) -> Unit raise UsageStop {
   if n > b.remaining {
     raise UsageStop(WorkLimit)
   }
@@ -41,7 +41,7 @@ fn usage_name(b : UsageBudget, name : String) -> Unit raise UsageStop {
 /// This is not complete source, value, authority, or executable admission.
 pub fn check_declaration_usage(
   inventory : Inventory,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[DeclarationUsage, UsageIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -89,6 +89,6 @@ pub fn usage_inventory(value : DeclarationUsage) -> Inventory {
 }
 
 ///|
-pub fn usage_work(value : DeclarationUsage) -> Int {
+pub fn usage_work(value : DeclarationUsage) -> Int32 {
   value.work
 }

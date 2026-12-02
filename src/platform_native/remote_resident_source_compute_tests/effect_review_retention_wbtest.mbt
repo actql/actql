@@ -13,18 +13,18 @@ fn retained_effect_review_retention_store(
   authority : String,
   wire : String,
   authoring_cid : String,
-  review_work? : @effect_provider.NativeResidentEffectReview? = None,
-  approved_row? : Bool = false,
-  original_journal_path? : String? = None,
-  original_work? : (
+  review_work~ : @effect_provider.NativeResidentEffectReview? = None,
+  approved_row~ : Bool = false,
+  original_journal_path~ : String? = None,
+  original_work~ : (
     @client.NativeClientEffectSourceWork,
     @client.NativeClientRunJournal,
   )? = None,
-  initial_reviewer? : (
+  initial_reviewer~ : (
     PairedInitialReviewerFixture,
     @client.NativeClientSubmissionReference,
   )? = None,
-  original_context? : (
+  original_context~ : (
     @resident.ResidentEffectReviewInputContext,
     @dispatch_journal.Journal,
   )? = None,
@@ -245,12 +245,12 @@ fn retained_effect_review_retention_store(
         Err(@resident.Preparation(@resident.RunBinding(@host.Run(_)))) =>
           "Checkpoint checked Run mismatch"
         Err(
-          @resident.Preparation(@resident.RunBinding(@host.Checkpoint(issue)))
+          @resident.Preparation(@resident.RunBinding(@host.Checkpoint(issue))),
         ) => @debug.to_string(issue)
         Err(@resident.Preparation(@resident.RunBinding(@host.ForeignSubject))) =>
           "Checkpoint subject mismatch"
         Err(
-          @resident.Preparation(@resident.RunBinding(@host.UnsupportedReview))
+          @resident.Preparation(@resident.RunBinding(@host.UnsupportedReview)),
         ) => "Unsupported Checkpoint review"
         Err(@resident.Preparation(@resident.RunBinding(@host.OriginalLifetime))) =>
           "Checkpoint exceeds original lifetime"
@@ -269,7 +269,7 @@ fn retained_effect_review_retention_store(
         Err(@resident.Checkpoint(@resident.Store(@store.Database(_)))) =>
           "Checkpoint database rejected"
         Err(
-          @resident.Checkpoint(@resident.Store(@store.PrivateEvidence(issue)))
+          @resident.Checkpoint(@resident.Store(@store.PrivateEvidence(issue))),
         ) => @debug.to_string(issue)
         Err(@resident.Checkpoint(@resident.Capacity(issue))) =>
           @debug.to_string(issue)
@@ -576,7 +576,7 @@ fn retained_effect_review_retention_store(
     assert_true(
       work.wait_review_checkpoint(retention, revision + 1L, binding, [])
       is Err(
-        @client.Journal(@client.Checkpoint(@client.NeedsOriginalContinuation))
+        @client.Journal(@client.Checkpoint(@client.NeedsOriginalContinuation)),
       ),
     )
     let (original_checkpoint, original_wire) = work

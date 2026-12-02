@@ -2,10 +2,10 @@
 #export_name("clientProgramRecoveredContentIssuerKind")
 pub fn client_program_recovered_content_issuer_kind(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_units : Int32,
 ) -> Result[String, @publication.GeneratedContentReferenceIssue] {
   @publication.recovered_content_issuer_kind(wire, {
     max_bytes,
@@ -35,10 +35,10 @@ pub fn client_program_recovered_source_content_candidate(
   request : @publication_host.ClientRequestIdentity,
   reference_wire : String,
   binding_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_units : Int32,
 ) -> Result[
   @publication_host.ClientCapturedContent,
   @publication.GeneratedContentReferenceIssue,
@@ -65,16 +65,16 @@ pub fn client_program_recover_source_effect_command_content(
   invocation : @publication.PublicationContract,
   source : @publication.CapturedEffectSourceArtifact,
   store_authority_cid : String,
-  member_index : Int,
-  row : Int,
+  member_index : Int32,
+  row : Int32,
   input_name : String,
   candidate : @publication_host.ClientCapturedContent,
   content : @admitted.CheckedValue,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.RecoveredClientEffectSourceCommandContent,
   @publication_host.ClientEffectCommandContentIssue,
@@ -106,8 +106,8 @@ pub fn client_program_recovered_source_effect_command_content_matches(
   definition : @publication.PublicationContract,
   captured : @publication.PublicationContract,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row : Int,
+  member_index : Int32,
+  row : Int32,
   input_name : String,
 ) -> Bool {
   @publication_host.recovered_client_effect_source_command_content_matches(
@@ -150,10 +150,10 @@ pub fn client_program_recovered_source_effect_command_content_release(
 pub fn client_program_recovered_source_content_construction_capacity(
   reference_wire : String,
   binding_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_units : Int32,
   role : String,
 ) -> @execution.ExecutionCapacity? {
   @publication_host.recovered_source_content_construction_capacity(

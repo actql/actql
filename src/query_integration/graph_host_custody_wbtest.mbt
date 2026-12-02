@@ -84,10 +84,10 @@ fn current_graph_relation_program(variant : String) -> String {
 
 ///|
 fn run_current_host_graph_relation_path(
-  variant? : String = "current_filter",
-  execution_quantum? : Int = 0,
-  cancel_take_after? : Int = 0,
-  cleanup_attempts? : Ref[Int]? = None,
+  variant~ : String = "current_filter",
+  execution_quantum~ : Int32 = 0,
+  cancel_take_after~ : Int32 = 0,
+  cleanup_attempts~ : Ref[Int32]? = None,
 ) -> Unit raise {
   let (run, issuer) = captured_graph_fixture(
     local_carrier_graph_chain=true,
@@ -777,11 +777,11 @@ test "standard Host cancellation after current MATCH preserves cleanup and retur
 ///|
 fn close_retained_host_consumer(
   run : @strategy.CapturedDAG,
-  task : Int,
-  operations : @local_driver.LocalManagedDispatchOperations[Int],
+  task : Int32,
+  operations : @local_driver.LocalManagedDispatchOperations[Int32],
   live : Ref[Bool],
-  output : @execution.ManagedCompletedOutput[Int],
-  released_parent_bytes? : Int64 = 0L,
+  output : @execution.ManagedCompletedOutput[Int32],
+  released_parent_bytes~ : Int64 = 0L,
 ) -> Unit raise {
   let before = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
   let bytes = @execution.managed_completed_output_storage_bytes(output).unwrap()
@@ -807,9 +807,9 @@ fn close_retained_host_consumer(
 ///|
 fn retry_graph_host_match_cleanup(
   run : @strategy.CapturedDAG,
-  operations : @local_driver.LocalManagedDispatchOperations[Int],
-  output : @execution.ManagedCompletedOutput[Int],
-  attempts : Ref[Int],
+  operations : @local_driver.LocalManagedDispatchOperations[Int32],
+  output : @execution.ManagedCompletedOutput[Int32],
+  attempts : Ref[Int32],
 ) -> Unit raise {
   let pending = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
   // This is the closed MATCH task's original admitted holding, not an amount

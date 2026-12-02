@@ -6,7 +6,7 @@ priv struct ExtSortInput {
   id : String
   names : Array[String]
   chunks : Array[LayoutRelation]
-  addresses : Array[(Int, Int)]
+  addresses : Array[(Int32, Int32)]
 }
 
 ///|
@@ -46,11 +46,12 @@ impl RelationRows for ExtSortInput with fn field_names(self) {
 }
 
 ///|
+#derive(Eq)
 priv enum ExtSortPhase {
   Receiving
   Complete
   Disposed
-} derive(Eq)
+}
 
 ///|
 priv struct ExtSort {
@@ -58,10 +59,10 @@ priv struct ExtSort {
   kernel : @lower.PreparedKernel
   ledger : LayoutLedger
   leases : Array[LayoutBufferLease]
-  max_rows : Int
+  max_rows : Int32
   mut phase : ExtSortPhase
-  mut order : Array[Int]?
-  mut next : Int
+  mut order : Array[Int32]?
+  mut next : Int32
 }
 
 ///|
@@ -69,7 +70,7 @@ fn ext_sort(
   kernel : @lower.PreparedKernel,
   model : LayoutRelation,
   ledger : LayoutLedger,
-  max_rows : Int,
+  max_rows : Int32,
 ) -> ExtSort {
   {
     input: {
@@ -198,7 +199,10 @@ fn ext_sort_end(
 ///|
 // Private bounded output cursor. Coordinates remain borrowed until disposal;
 // no mutable buffer or partial result is handed to a product caller.
-fn ext_sort_next(s : ExtSort, width : Int) -> Result[(Int, Int)?, RowIssue] {
+fn ext_sort_next(
+  s : ExtSort,
+  width : Int32,
+) -> Result[(Int32, Int32)?, RowIssue] {
   if s.phase != Complete || width <= 0 {
     return Err(InvalidRows)
   }
@@ -207,13 +211,13 @@ fn ext_sort_next(s : ExtSort, width : Int) -> Result[(Int, Int)?, RowIssue] {
     return Ok(None)
   }
   let start = s.next
-  let n = Int::min(width, count - start)
+  let n = Int32::min(width, count - start)
   s.next += n
   Ok(Some((start, n)))
 }
 
 ///|
-fn ext_sort_cell(s : ExtSort, row : Int, column : Int) -> Value? {
+fn ext_sort_cell(s : ExtSort, row : Int32, column : Int32) -> Value? {
   if s.phase != Complete ||
     row < 0 ||
     row >= s.next ||
@@ -226,7 +230,7 @@ fn ext_sort_cell(s : ExtSort, row : Int, column : Int) -> Value? {
 }
 
 ///|
-fn ext_sort_fixture(with_consumer? : Bool = false) -> LayoutRelation {
+fn ext_sort_fixture(with_consumer~ : Bool = false) -> LayoutRelation {
   let rows = Array::makei(15, i => {
     "{\"k\":" + (i % 3).to_string() + ",\"n\":" + i.to_string() + "}"
   })
@@ -298,7 +302,7 @@ test "chunk sort preserves cross-boundary ties and identical kernel charges" {
     let s = ext_sort(kernel, source, ledger, 15)
     let mut at = 0
     while at < 15 {
-      let n = Int::min(width, 15 - at)
+      let n = Int32::min(width, 15 - at)
       let storage = select_layout_rows(
         source.storage,
         Array::makei(n, i => at + i),
@@ -393,7 +397,7 @@ test "stateful sort gates output and matches row kernel across chunk widths" {
     assert_true(ext_sort_cell(s, 0, 0) is None)
     let mut at = 0
     while at < 3 {
-      let n = Int::min(width, 3 - at)
+      let n = Int32::min(width, 3 - at)
       let storage = select_layout_rows(
         source.storage,
         Array::makei(n, i => at + i),

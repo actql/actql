@@ -1,7 +1,7 @@
 ///|
 fn runtime_requirements_union_prepared(
-  sql? : String? = None,
-  source_json? : String? = None,
+  sql~ : String? = None,
+  source_json~ : String? = None,
 ) -> @publication_host.PreparedClientProgram raise {
   let assets = @publication_host.client_local_product_assets()
   guard @json.parse(assets.environment) is Object(fields) &&
@@ -169,16 +169,16 @@ fn runtime_number_group_execute(
         Driver(
           Configuration(
             @connector.Execution(
-              @execution.Rows(step, @execution.LogicalRows(original))
-            )
-          )
+              @execution.Rows(step, @execution.LogicalRows(original)),
+            ),
+          ),
         ) =>
           "Driver/Configuration/Execution/LogicalRows/" +
           @debug.to_string((step, original))
         Driver(
           Configuration(
-            @connector.Execution(@execution.Capture(step, original))
-          )
+            @connector.Execution(@execution.Capture(step, original)),
+          ),
         ) =>
           "Driver/Configuration/Execution/Capture/" +
           @debug.to_string((step, original))

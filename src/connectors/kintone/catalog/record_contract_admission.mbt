@@ -10,7 +10,7 @@ pub fn admit_record_page_contracts(
   columns : Array[String],
   contracts : Array[@contract.Contract],
   limits : RecordValueLimits,
-  max_contract_pairs : Int,
+  max_contract_pairs : Int32,
 ) -> Result[Array[Array[@admitted.CheckedValue]], RecordValueIssue] {
   if max_contract_pairs <= 0 || !record_value_limits_valid(limits) {
     return Err(InvalidLimits)

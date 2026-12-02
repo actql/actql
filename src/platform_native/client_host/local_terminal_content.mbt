@@ -7,7 +7,7 @@ struct NativeTerminalContent {
   evidence : @host.ClientSerializationInputEvidence
   mut output : @publication_store.NativeGeneratedContentOutput?
   demand : @local.ClientSerializationOutputDemand
-  work_remaining : Int
+  work_remaining : Int32
 }
 
 ///|
@@ -25,7 +25,7 @@ struct NativeCompletedTerminalContent {
   work : NativeTerminalSerializationWork
   generation : @host.ClientSerializationGeneration
   demand : @local.ClientSerializationOutputDemand
-  work_remaining : Int
+  work_remaining : Int32
 }
 
 ///|
@@ -46,7 +46,7 @@ pub(all) enum NativeTerminalContentIssue {
   TerminalContentPublisher(NativeLocalPublisherBindingIssue)
   TerminalContentService(@native_publication.NativeRunPublicationIssue)
   TerminalContentPublication(
-    @native_publication.NativeCapturedRunPublicationPreparationIssue
+    @native_publication.NativeCapturedRunPublicationPreparationIssue,
   )
 }
 
@@ -127,7 +127,7 @@ pub fn NativeTerminalSerializationWork::generate_terminal_content(
     if remaining == 0 {
       return Err(TerminalContentWorkLimit)
     }
-    let granted = Int::min(32, remaining)
+    let granted = Int32::min(32, remaining)
     let poll = match
       @local.advance_client_serialization_prefix(prefix, granted) {
       Ok(value) => value
@@ -190,7 +190,7 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
   graph : @host.ClientSerializationPlanGraph,
   encoder : @publication.ContentByteEncoder,
   demand : @local.ClientSerializationOutputDemand,
-  allowance : Int,
+  allowance : Int32,
 ) -> Result[NativeTerminalContent, NativeTerminalContentIssue] {
   let input = match
     @host.bind_client_serialization_completed_input(
@@ -224,7 +224,7 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
       if remaining == 0 {
         return Err(TerminalContentWorkLimit)
       }
-      let granted = Int::min(32, remaining)
+      let granted = Int32::min(32, remaining)
       match @execution.advance_completed_relation_identity_scan(scan, granted) {
         Ok((ready, work)) if work >= 0 && work <= granted && (ready || work > 0) => {
           remaining -= work
@@ -274,7 +274,7 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
       if remaining == 0 {
         return Err(TerminalContentWorkLimit)
       }
-      let granted = Int::min(32, remaining)
+      let granted = Int32::min(32, remaining)
       let (status, work) = output.advance(granted)
       if work < 0 || work > granted {
         return Err(TerminalContentWorkLimit)
@@ -306,7 +306,7 @@ fn NativeTerminalSerializationWork::encode_terminal_content(
 }
 
 ///|
-let terminal_content_read_bytes : Int = 4096
+let terminal_content_read_bytes : Int32 = 4096
 
 ///|
 fn native_terminal_content_policy_cid(

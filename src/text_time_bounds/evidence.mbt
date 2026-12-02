@@ -38,9 +38,9 @@ pub fn emit_input_evidence(
 /// Hash the same bounded stream without materializing serialized text.
 pub fn input_evidence_cid(
   input : Input,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise @encode.EncodeFailure {
   let writer = @encode.hashing_writer(max_bytes, max_nodes, max_depth)
   emit_input_evidence(input, writer)

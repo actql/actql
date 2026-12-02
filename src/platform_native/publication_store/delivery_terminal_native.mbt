@@ -84,7 +84,7 @@ fn ResultDelivery::apply_canonical_terminal_delivery(
     database.read_with_body_limit(
       head_namespace,
       head_key,
-      Int::max(streaming_body.length(), next_body.length()).to_int64(),
+      Int32::max(streaming_body.length(), next_body.length()).to_int64(),
     ) {
     Ok(row) => row
     Err(@sqlite.NotFound) => return Err(StateCollision)

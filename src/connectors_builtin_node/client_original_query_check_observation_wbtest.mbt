@@ -26,14 +26,14 @@ test "Request projection keeps original syntax and unresolved Query terminals" {
     let (parent, receipt) = request_diagnostic_test_parent()
     let source = "{\"format\":\"sql\",\"text\":\"" + text + "\"}"
     let original = client_program_prepare_request_source_computation(
-      parent,
-      receipt,
-      request_diagnostic_test_json(source),
-      request_diagnostic_test_json("null"),
-      environment,
-      publication,
-      None,
-    )
+        parent,
+        receipt,
+        request_diagnostic_test_json(source),
+        request_diagnostic_test_json("null"),
+        environment,
+        publication,
+        None,
+      ).0
     assert_true(original is Err(_))
     let report = client_program_project_request_check_outcome(
         parent,
@@ -102,7 +102,7 @@ test "Request Query projection refuses another equal-input original failure" {
       environment,
       publication,
       None,
-    )
+    ).0
   }
   let original = prepare(parent, receipt)
   let other_result = prepare(foreign, other)

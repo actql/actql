@@ -1,5 +1,5 @@
 ///|
-fn current_node_identity(key : Int) -> String {
+fn current_node_identity(key : Int32) -> String {
   "{\"definition\":\"N\",\"domain\":\"sha256:" +
   "0".repeat(64) +
   "\",\"key\":[" +

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectRowState {
   Prepared
   Dispatching
@@ -6,7 +7,7 @@ pub(all) enum EffectRowState {
   Accepted
   Failed
   Unknown
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct EffectRowRecord {
@@ -18,6 +19,7 @@ pub(all) struct EffectRowRecord {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectRowAction {
   PersistPrepared
   ClaimPrepared
@@ -29,7 +31,7 @@ pub(all) enum EffectRowAction {
   ReturnFailed
   RequestConflict
   InvalidRecord
-} derive(Eq, Debug)
+}
 
 ///|
 /// This is a recovery decision, not permission to send. The Store must
@@ -82,7 +84,7 @@ pub fn effect_row_recovery_action(
 }
 
 ///|
-pub fn effect_row_action_code(action : EffectRowAction) -> Int {
+pub fn effect_row_action_code(action : EffectRowAction) -> Int32 {
   match action {
     PersistPrepared => 0
     ClaimPrepared => 1
@@ -109,9 +111,9 @@ pub fn effect_row_recovery_action_from_store(
   stored_fingerprint_cid : String,
   stored_key_cid : String,
   stored_request_cid : String,
-  stored_state : Int,
+  stored_state : Int32,
   active_owner : Bool,
-) -> Int {
+) -> Int32 {
   if stored_state == -1 {
     if !stored_locator_cid.is_empty() ||
       !stored_fingerprint_cid.is_empty() ||
@@ -168,7 +170,7 @@ pub fn effect_row_recovery_action_from_entry(
   canonical_request_cid : String,
   stored : EffectLedgerEntry?,
   active_owner : Bool,
-) -> Int {
+) -> Int32 {
   let record = match stored {
     None => None
     Some(entry) =>

@@ -2,7 +2,10 @@
 // Match only the scalar atoms already admitted by the ordinary membership
 // lowerer. A computed or annotated ARRAY is not a literal list, and a signed
 // parameter is not an immediate parameter atom. Numeric admission is shared.
-fn membership_literal_atom(expression : @query.Expression, index : Int) -> Bool {
+fn membership_literal_atom(
+  expression : @query.Expression,
+  index : Int32,
+) -> Bool {
   let mut current = index
   let mut signed = false
   let mut has_minus = false
@@ -38,8 +41,8 @@ fn membership_literal_atom(expression : @query.Expression, index : Int) -> Bool 
 // comparison. Empty ARRAYs are not equated with the invalid SQL IN () syntax.
 fn literal_membership_shape(
   expression : @query.Expression,
-  index : Int,
-) -> (String, Int, Array[Int])? {
+  index : Int32,
+) -> (String, Int32, Array[Int32])? {
   guard @query.expression_node(expression, index).unwrap().kind
     is Predicate(operation, arguments) &&
     arguments.length() >= 2 else {

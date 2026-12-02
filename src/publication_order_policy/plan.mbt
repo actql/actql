@@ -1,11 +1,12 @@
 ///|
 /// Policy output only, not proof that its inputs belong to a checked pipeline.
+#derive(Eq, Debug)
 pub(all) enum Strategy {
   Authored
   Inherited
   CandidateKey
   ProjectedFields
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct AuthoredTerm {
@@ -29,17 +30,18 @@ pub struct Decision[T] {
   terms : Array[Term]
   inherited : T?
   key : @evidence.KeyedRelation?
-  work : Int
-  text_bytes : Int
+  work : Int32
+  text_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   InvalidInput
   BudgetExceeded
   UnresolvedOrder
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -54,8 +56,8 @@ priv suberror Stop {
 
 ///|
 priv struct Budget {
-  mut work : Int
-  mut text : Int
+  mut work : Int32
+  mut text : Int32
 }
 
 ///|
@@ -64,7 +66,11 @@ fn[T] fail(source : @decode.Cursor, kind : IssueKind) -> T raise Stop {
 }
 
 ///|
-fn spend(b : Budget, source : @decode.Cursor, amount : Int) -> Unit raise Stop {
+fn spend(
+  b : Budget,
+  source : @decode.Cursor,
+  amount : Int32,
+) -> Unit raise Stop {
   if amount < 0 || amount > b.work {
     fail(source, BudgetExceeded)
   }
@@ -88,8 +94,8 @@ fn charge(
 pub struct Resolution[T] {
   decision : Decision[T]?
   pending : @decode.Cursor?
-  work : Int
-  text_bytes : Int
+  work : Int32
+  text_bytes : Int32
 }
 
 ///|
@@ -103,8 +109,8 @@ pub fn[T] decide(
   authored_order : Array[AuthoredTerm]?,
   keys : @evidence.KeySet?,
   prior_order : T?,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[Decision[T], Issue] {
   match
     resolve(
@@ -139,8 +145,8 @@ pub fn[T] resolve(
   authored_order : Array[AuthoredTerm]?,
   keys : @evidence.KeySet?,
   prior_order : T?,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[Resolution[T], Issue] {
   try {
     if max_work < 0 || max_text_bytes < 0 {

@@ -6,7 +6,7 @@ fn qualify_group_collision_seed() -> String {
 }
 
 ///|
-fn qualify_group_collision_context() -> Context {
+fn qualify_group_collision_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       qualify_group_collision_seed(),
@@ -47,7 +47,7 @@ test "QUALIFY resolves a colliding aggregate alias to its evaluated result" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("independent grouped analytic control must check")
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT t.x AS original, COUNT(*) AS x, ROW_NUMBER() OVER (ORDER BY t.x) AS rn FROM t GROUP BY t.x QUALIFY x > 1 ORDER BY original",
       syntax_limits(),
@@ -66,7 +66,7 @@ test "QUALIFY resolves a colliding aggregate alias to its evaluated result" {
 
 ///|
 fn checked_group_clause_collision(source : String) -> String raise {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     qualify_group_collision_context(),
     construction_limits(),
@@ -154,7 +154,7 @@ test "ORDER windows use aggregate output slots rather than colliding grouped inp
 ///|
 test "grouped later clauses do not restore discarded input columns" {
   for tail in ["QUALIFY t.y > 1", "ORDER BY ROW_NUMBER() OVER (ORDER BY t.y)"] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT t.x AS original, COUNT(*) AS x, ROW_NUMBER() OVER (ORDER BY t.x) AS rn FROM t GROUP BY t.x " +
         tail,

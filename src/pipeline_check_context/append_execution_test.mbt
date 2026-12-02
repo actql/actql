@@ -6,27 +6,33 @@ test "append binds all four obligations to exact operands and selected policy" {
     ),
   )
   let profiles = resolution_profiles(requirements)
-  let index = index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
+  let index = @pipeline_check_context.index_program_operation_resolutions(
+    profiles, 10000000, 1000,
+  ).unwrap()
   let mut admissions = 0
   let mut ordering = 0
   let mut envelopes = 0
   let mut metadata = 0
-  for i in 0..<operation_resolution_count(index) {
-    let site = operation_requirements_at(requirements, i).unwrap()
-    match operation_resolution_at(index, i).unwrap() {
+  for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
+    let site = @pipeline_check_context.operation_requirements_at(
+      requirements, i,
+    ).unwrap()
+    match @pipeline_check_context.operation_resolution_at(index, i).unwrap() {
       Execution(AppendRows(check)) => {
         assert_true(physical_equal(check.site, site))
         assert_eq(check.left, @pipeline.Step(1))
         assert_eq(check.right, @pipeline.Step(1))
         assert_eq(
-          operation_execution_failure(AppendRows(check)),
+          @pipeline_check_context.operation_execution_failure(AppendRows(check)),
           RejectOperationOutput,
         )
         match check.rule {
           RetainIdentityAndCompleteness => {
             metadata += 1
             assert_eq(
-              operation_execution_phase(AppendRows(check)),
+              @pipeline_check_context.operation_execution_phase(
+                AppendRows(check),
+              ),
               BeforeOperationOutput,
             )
           }
@@ -40,21 +46,27 @@ test "append binds all four obligations to exact operands and selected policy" {
               physical_equal(@policy.ceiling_policy(ceiling), check.policy),
             )
             assert_eq(
-              operation_execution_phase(AppendRows(check)),
+              @pipeline_check_context.operation_execution_phase(
+                AppendRows(check),
+              ),
               BeforeOperationOutput,
             )
           }
           AdmitBothInputs => {
             admissions += 1
             assert_eq(
-              operation_execution_phase(AppendRows(check)),
+              @pipeline_check_context.operation_execution_phase(
+                AppendRows(check),
+              ),
               BeforeOperationInputUse,
             )
           }
           PreserveLeftThenRight => {
             ordering += 1
             assert_eq(
-              operation_execution_phase(AppendRows(check)),
+              @pipeline_check_context.operation_execution_phase(
+                AppendRows(check),
+              ),
               BeforeOperationOutput,
             )
           }
@@ -73,12 +85,19 @@ test "append binds all four obligations to exact operands and selected policy" {
   assert_eq(envelopes, admissions)
   assert_eq(metadata, admissions)
   check_operation_closure(index)
-  let work = operation_resolution_work(index)
+  let work = @pipeline_check_context.operation_resolution_work(index)
   assert_true(
-    index_program_operation_resolutions(profiles, work, 1000) is Ok(_),
+    @pipeline_check_context.index_program_operation_resolutions(
+      profiles, work, 1000,
+    )
+    is Ok(_),
   )
   assert_true(
-    index_program_operation_resolutions(profiles, work - 1, 1000)
+    @pipeline_check_context.index_program_operation_resolutions(
+      profiles,
+      work - 1,
+      1000,
+    )
     is Err(BudgetExceeded),
   )
 }

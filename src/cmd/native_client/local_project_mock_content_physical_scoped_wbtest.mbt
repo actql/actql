@@ -803,7 +803,7 @@ fn native_mock_readme_content_join_adopt(
         @local_values.Physical(value) => "Physical: " + @debug.to_string(value)
         @local_values.Provider(_) => "Provider"
         @local_values.Capture(
-          @query.Binding(@execution.ProducerBindingMismatch)
+          @query.Binding(@execution.ProducerBindingMismatch),
         ) => "Capture: ProducerBindingMismatch"
         @local_values.Capture(@query.Binding(@execution.ProducerOwnerMismatch)) =>
           "Capture: ProducerOwnerMismatch"
@@ -1478,7 +1478,7 @@ fn native_mock_readme_content_join_adopt(
             assert_true(
               failure.issue()
               is @row_file.Store(
-                @local_store.Database(@local_sqlite.CapacityExceeded)
+                @local_store.Database(@local_sqlite.CapacityExceeded),
               ),
             )
             assert_true(content.keyed_capture() is Err(_))
@@ -1875,7 +1875,7 @@ fn native_mock_readme_content_join_adopt(
         let codec = @run_host.client_standard_effect_computation_limits().program.checking.compilation.artifacts
         let bounds : @publication.CapturedEffectDependencyLimits = {
           ..small_bounds,
-          max_total_bytes: Int::min(codec.bytes, 16777216),
+          max_total_bytes: Int32::min(codec.bytes, 16777216),
         }
         let bodies = match
           @run_host.client_keyed_lookup_native_dependency_bodies(
@@ -1883,7 +1883,7 @@ fn native_mock_readme_content_join_adopt(
             raw_retention.unwrap(),
             bounds,
             codec.nodes,
-            Int::min(codec.depth, 64),
+            Int32::min(codec.depth, 64),
             physical_source=Some(physical_source),
           ) {
           Ok(value) => value
@@ -1924,7 +1924,7 @@ fn native_mock_readme_content_join_adopt(
               wire,
               bounds.max_total_bytes,
               codec.nodes,
-              Int::min(codec.depth, 64),
+              Int32::min(codec.depth, 64),
             ).unwrap(),
           )
         }
@@ -1934,7 +1934,7 @@ fn native_mock_readme_content_join_adopt(
           @publication.publication_contract_json(completed.evidence),
           bounds.max_total_bytes,
           codec.nodes,
-          Int::min(codec.depth, 64),
+          Int32::min(codec.depth, 64),
         ).unwrap()
         let inventory = match
           @publication.issue_captured_effect_dependency_inventory(
@@ -1942,7 +1942,7 @@ fn native_mock_readme_content_join_adopt(
             [root],
             bounds,
             codec.nodes,
-            Int::min(codec.depth, 64),
+            Int32::min(codec.depth, 64),
           ) {
           Ok(value) => value
           Err(issue) =>
@@ -2441,8 +2441,8 @@ fn native_mock_readme_content_join_adopt(
         Ok(false)
         | Err(
           @row_file.ManagedRead(
-            @local_values.Acquisition(@row_host.InvalidState)
-          )
+            @local_values.Acquisition(@row_host.InvalidState),
+          ),
         ) => pending = true
         Err(_) => fail("original Native Source cleanup failed")
       }

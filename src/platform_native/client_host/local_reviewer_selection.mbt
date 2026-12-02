@@ -2,6 +2,7 @@
 // Explicit syntax selection only. The actual adopted Host must separately
 // bind this original file, current Account and original Checkpoint before the
 // existing signature Owner can use a registration. No permission is cached.
+#derive(Eq)
 struct NativeLocalEffectReviewerSelection {
   enabled : Bool
   principal : String
@@ -9,7 +10,7 @@ struct NativeLocalEffectReviewerSelection {
   key_id : String
   reviewer_id : String
   public_key_pem : String
-} derive(Eq)
+}
 
 ///|
 pub(all) enum NativeLocalEffectReviewerIssue {
@@ -36,7 +37,7 @@ fn[T] local_reviewer_decoded(
 fn local_reviewer_text(
   fields : @decode.ObjectView,
   key : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> String raise LocalReviewerSelectionStop {
   let value = local_reviewer_decoded(
     @decode.text(local_reviewer_decoded(@decode.required(fields, key))),

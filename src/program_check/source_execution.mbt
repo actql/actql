@@ -30,8 +30,8 @@ pub enum SourceExecutionFailure {
 ///|
 pub struct KeyedExecution {
   owner : @context.SourceProducerContext
-  stage : Int
-  index : Int
+  stage : Int32
+  index : Int32
   join : @sourceviews.KeyedJoin
   bounds : @sourceviews.LookupBounds
   requirement : @sourceviews.LookupRequirement
@@ -41,7 +41,7 @@ pub struct KeyedExecution {
 ///|
 fn keyed_execution_producer_matches(
   bounds : @sourceviews.LookupBounds,
-  index : Int,
+  index : Int32,
   join : @sourceviews.KeyedJoin,
   membership : @capacity.TargetMembership?,
 ) -> Bool {
@@ -64,8 +64,8 @@ fn keyed_execution_producer_matches(
 ///|
 pub struct SourceExecutionSubject {
   owner : @context.ProgramSourceIdentity
-  stage : Int
-  input : Int
+  stage : Int32
+  input : Int32
   request : @sourceviews.AcquisitionRequest
   source : @sourceviews.ResolvedInput
   response_policy : SourceResponsePolicy
@@ -93,8 +93,8 @@ struct SourceExecution {
 fn prepare_source_execution(
   identity : @context.ProgramSourceIdentity,
   budget : IdentityBudget,
-  request_value_policies? : Array[HostRequestValuePolicyEvidence] = [],
-  original? : Array[SourceExecution]? = None,
+  request_value_policies~ : Array[HostRequestValuePolicyEvidence] = [],
+  original~ : Array[SourceExecution]? = None,
 ) -> Array[SourceExecution] raise UnitBuildFailure {
   let producer = @context.preparation_sources(
     @context.operation_profiles_preparation(
@@ -122,7 +122,7 @@ fn prepare_source_execution(
     let count = @sourceviews.pipeline_requests_count(selected)
     identity_charge(remaining, count)
     let admissions : Map[
-      Int,
+      Int32,
       (SourceExecution, SourceExecution, SourceExecution),
     ] = Map([])
     for input in 0..<count {

@@ -2,33 +2,35 @@
 /// Per-original wire geometry, in the same Unit/Result/scope order as the
 /// publication fact issuer. These are construction DATA, not admitted facts,
 /// a capacity reservation, or authority to skip any saved-body validation.
+#derive(Eq, Debug)
 pub(all) struct ClientPublicationPlanFactGeometry {
-  limits : Array[(Int, Int, Int)]
-  bindings : Array[(Int, Int, Int)]
-  entries : Array[(Int, Int, Int)]
-} derive(Eq, Debug)
+  limits : Array[(Int32, Int32, Int32)]
+  bindings : Array[(Int32, Int32, Int32)]
+  entries : Array[(Int32, Int32, Int32)]
+}
 
 ///|
 /// Bodies are held once per identity. Emitter totals include every original
 /// occurrence, including bodies later deduplicated; these are logical wire/
 /// node work dimensions, not CPU time or the complete constructor work quote.
+#derive(Eq, Debug)
 pub(all) struct ClientPublicationWitnessGeometry {
-  bodies : Array[(Int, Int, Int)]
+  bodies : Array[(Int32, Int32, Int32)]
   occurrences : Int64
   emitted_bytes : Int64
   emitted_nodes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn measure_client_publication_binding(
   value : PreparedClientProgram,
-  unit : Int,
-  index : Int,
+  unit : Int32,
+  index : Int32,
   scope : ClientPublicationLimitScope,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(Int, Int, Int), ClientPublicationBindingIssue] {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int32, Int32, Int32), ClientPublicationBindingIssue] {
   let (definition, name, measure, subject, maximum, resolved) = match
     client_publication_binding_arguments(value, unit, index, scope) {
     Ok(fields) => fields
@@ -67,18 +69,18 @@ fn client_publication_limit_fact_kind() -> String {
 /// SHA256 identity contributes its fixed encoded extent, never a fake token.
 pub fn measure_prepared_client_publication_plan_facts(
   value : PreparedClientProgram,
-  max_facts : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientPublicationPlanFactGeometry, ClientPublicationPlanFactIssue] {
   if max_facts <= 0 || max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(Limits(InvalidLimit))
   }
   let program = @strategy.graph_program(value.graph)
-  let limits : Array[(Int, Int, Int)] = []
-  let bindings : Array[(Int, Int, Int)] = []
-  let entries : Array[(Int, Int, Int)] = []
+  let limits : Array[(Int32, Int32, Int32)] = []
+  let bindings : Array[(Int32, Int32, Int32)] = []
+  let entries : Array[(Int32, Int32, Int32)] = []
   for unit in 0..<@checked.unit_count(program) {
     guard @checked.unit_publication_count(program, unit) is Some(count) else {
       return Err(Limits(CheckedLimit(MissingPublication)))
@@ -138,10 +140,10 @@ pub fn measure_prepared_client_publication_plan_facts(
 /// produced; the real issuer still checks equal-CID complete-body equality.
 pub fn measure_prepared_client_publication_witnesses(
   value : PreparedClientProgram,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientPublicationWitnessGeometry, ClientPublicationWitnessIssue] {
   let occurrences = Ref(0L)
   let emitted_bytes = Ref(0L)

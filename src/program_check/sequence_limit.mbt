@@ -37,8 +37,8 @@ fn reidentify_sequence_limit(
   subject : String,
   unit : String,
   budget : IdentityBudget,
-  guard_witness? : @wire.WireWitness? = None,
-  enforcement? : @wire.Enforcement = @wire.EngineAtomic,
+  guard_witness~ : @wire.WireWitness? = None,
+  enforcement~ : @wire.Enforcement = @wire.EngineAtomic,
 ) -> @wire.LimitClaim raise UnitBuildFailure {
   let original_arithmetic = @wire.limit_claims(original)
   let minimum = @wire.limit_minimum(original)
@@ -184,7 +184,7 @@ fn prepare_program_sequence_limits(
       raise ForeignOwner
     }
   }
-  let seen : Map[(Int, Int), Bool] = Map([])
+  let seen : Map[(Int32, Int32), Bool] = Map([])
   for i in 0..<@context.operation_closure_count(closure) {
     identity_charge(remaining, 1)
     guard @context.operation_closure_at(closure, i)
@@ -276,15 +276,18 @@ fn sequence_guard_witness(
 }
 
 ///|
-pub fn unit_sequence_limit_count(program : CheckedProgram, stage : Int) -> Int? {
+pub fn unit_sequence_limit_count(
+  program : CheckedProgram,
+  stage : Int32,
+) -> Int32? {
   program.sequence_limits.get(stage).map(v => v.length())
 }
 
 ///|
 pub fn unit_sequence_limit_at(
   program : CheckedProgram,
-  stage : Int,
-  index : Int,
+  stage : Int32,
+  index : Int32,
 ) -> SequenceLimit? {
   program.sequence_limits.get(stage).bind(v => v.get(index))
 }

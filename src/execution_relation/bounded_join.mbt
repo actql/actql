@@ -22,7 +22,7 @@ priv struct BoundedJoinState {
   right : BoundedBindingInput
   profile : @lower.PreparedInnerJoin
   output_schema : @schema.Schema
-  output_ceiling : Int
+  output_ceiling : Int32
   control : ControlBudget
   workspace : RowWorkspace
   input_scan : BoundedBinaryInputScan
@@ -35,22 +35,22 @@ priv struct BoundedJoinState {
   mut port : TrustedOutputPort[Unit]?
   mut port_preparation : TrustedOutputPreparation?
   mut names : Array[String]
-  mut columns : Array[(Bool, Int)]
+  mut columns : Array[(Bool, Int32)]
   mut phase : BoundedJoinPhase
-  mut field : Int
+  mut field : Int32
   mut source_field : @schema.FieldName
   mut metadata_lookup : ChargedRowMetadataLookup?
   mut name_charge : RowNameCharge?
   mut output_name : String
   mut on_left : Bool
-  mut column : Int
-  mut emitted : Int
+  mut column : Int32
+  mut emitted : Int32
   mut checked_row : Array[@admitted.Value]
   mut pair : JoinPair?
   mut pending : @admitted.Value?
   mut output_recheck : @admitted.RecheckCursor?
   mut measure : SteppedValueMeasure?
-  mut key_left_column : Int
+  mut key_left_column : Int32
 }
 
 ///|
@@ -91,8 +91,8 @@ pub enum BoundedJoinPoll {
 ///|
 fn bounded_join_failure(
   issue : BoundedJoinIssue,
-  progress : Int,
-  work : Int,
+  progress : Int32,
+  work : Int32,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedJoinIssue] {
   @bounded.Failed(issue, progress, work)
 }
@@ -167,7 +167,7 @@ fn bounded_join_begin_cell_measure(
 /// resolution or cleanup; no whole spelling is flattened or compared here.
 fn bounded_join_metadata_column(
   state : BoundedJoinState,
-) -> Result[Int?, RowIssue] {
+) -> Result[Int32?, RowIssue] {
   if state.metadata_lookup is None {
     let schema = bounded_binding_input_schema(
       if state.on_left {
@@ -203,7 +203,7 @@ fn bounded_join_metadata_column(
 ///|
 fn bounded_join_step(
   state : BoundedJoinState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedJoinIssue] {
   let mut used = 0
@@ -615,13 +615,13 @@ pub fn start_bounded_join(
   generated : GeneratedSequence,
   left : TrustedOutputInput,
   right : TrustedOutputInput,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedJoinExecution, BoundedJoinIssue] {
   if max_rows < 0 ||
     max_work < 0 ||
@@ -857,7 +857,7 @@ pub fn start_bounded_join(
 ///|
 pub fn advance_bounded_join(
   value : BoundedJoinExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedJoinPoll, BoundedJoinIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

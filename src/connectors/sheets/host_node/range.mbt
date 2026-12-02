@@ -16,8 +16,8 @@ pub fn sheets_append_request_identity(
 pub fn sheets_range_failure_json(issue : @catalog.RangeFailure) -> String {
   let code = @catalog.range_failure_code(issue)
   let value : Json = match @catalog.range_failure_refusal(issue) {
-    Some(issue) => { "code": code.to_json(), "refused": issue_json(issue) }
-    None => { "code": code.to_json() }
+    Some(issue) => { "code": Json(code), "refused": issue_json(issue) }
+    None => { "code": Json(code) }
   }
   value.stringify()
 }
@@ -28,10 +28,10 @@ pub fn sheets_range_command_json(
   connector_id : String,
   columns : String,
   range_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> Result[String, @catalog.RangeFailure] {
   @catalog.range_command_json(connector_id, columns, range_wire, {
     max_bytes,
@@ -46,10 +46,10 @@ pub fn sheets_range_command_json(
 pub fn sheets_range_catalog_json(
   declaration : String,
   command : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> Result[String, @catalog.RangeFailure] {
   @catalog.range_catalog_json(declaration, command, {
     max_bytes,
@@ -64,17 +64,17 @@ pub fn sheets_range_catalog_json(
 pub fn sheets_range_reference_json(
   origin : String,
   spreadsheet_id : String,
-  sheet_id : Int,
-  start_row : Int,
-  end_row : Int,
-  start_column : Int,
-  end_column : Int,
+  sheet_id : Int32,
+  start_row : Int32,
+  end_row : Int32,
+  start_column : Int32,
+  end_column : Int32,
   catalog_cid : String,
   binding_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> Result[String, @catalog.RangeFailure] {
   @catalog.range_reference(
     origin,
@@ -93,10 +93,10 @@ pub fn sheets_range_binding(
   command_cid : String,
   binding_cid : String,
   target : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> Result[@catalog.RangeBinding, @catalog.RangeFailure] {
   @catalog.admit_range_binding(
     configuration,
@@ -170,10 +170,10 @@ pub fn sheets_range_recover(
   binding : @catalog.RangeBinding,
   effects : String,
   recovery : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> Result[Array[Array[@catalog.RangeRequest]], @catalog.RangeFailure] {
   @catalog.recover_range_requests(binding, effects, recovery, {
     max_bytes,

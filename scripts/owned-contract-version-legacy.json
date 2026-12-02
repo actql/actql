@@ -455,7 +455,7 @@
     {
       "path": "src/capacity_law/registry_test.mbt",
       "token": "actql.host.relation-output.v1",
-      "contextSha256": "6881025c86c505f4b15ec25bf907c02f8e2cf633238496ef6632e0e2a087d074",
+      "contextSha256": "2716ffc1d68e1a50f94a1000f303d346bc99cf21e70039433422120967b3857c",
       "line": 42,
       "count": 1,
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
@@ -479,7 +479,7 @@
     {
       "path": "src/check_environment/contracts_test.mbt",
       "token": "actql.contract/1.0",
-      "contextSha256": "69879de6b508e00efc2ec20b18a9bcfa561ae9f1db8bfc874cc7398600b7c281",
+      "contextSha256": "3e182a46f4297d6291365e3a67097fbe412b821913127c9df3544757f54067fb",
       "line": 155,
       "count": 1,
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
@@ -503,7 +503,7 @@
     {
       "path": "src/execution_authorization/corpus.generated_test.mbt",
       "token": "actql-execution-account-config/0.2",
-      "contextSha256": "1cab85c26f146c3fb6a874ab950c7e1db15dd7b2e57e5264e1650b0d1921996f",
+      "contextSha256": "b2340a1d0606dba72fd67772dc61480460db7b1e91d689fb3d9294606cd98fcc",
       "line": 60,
       "count": 1,
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
@@ -623,7 +623,7 @@
     {
       "path": "src/remote_site_protocol/durable_record_test.mbt",
       "token": "actql-remote-dispatch-record/0.2",
-      "contextSha256": "d359e2c7610a14e127bf36215d43c73cf1176f183865fd1a138c5b0668e08fea",
+      "contextSha256": "a8f478da3e44044937a8e4b237bc49561b86dce152476225c3fe91d8a2442069",
       "line": 43,
       "count": 1,
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
@@ -663,7 +663,7 @@
     {
       "path": "src/stage_syntax/stages_test.mbt",
       "token": "actql/9.0",
-      "contextSha256": "9f66ee4f1a006aae37d37c7f064edc43f10e671df9bcb0d49e9c74a770883e81",
+      "contextSha256": "e6d0629d14d915172c2d2b461fed3301d9f16954c3b4303a1de36c06000fd8d8",
       "line": 170,
       "count": 1,
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
@@ -1007,7 +1007,7 @@
     {
       "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-capture-bundle/0.2",
-      "contextSha256": "c58d2aa4c9b7d5e6b7bc55b644902220e90fe066b1993332865e192cdbd807da",
+      "contextSha256": "20f306f6d611112a31bcbac5421001f12f3ede6843f6fb3785a6c9832238230f",
       "line": 47,
       "count": 1,
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
@@ -1031,7 +1031,7 @@
     {
       "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-capture-bundle/0.2",
-      "contextSha256": "d93b2fbd508d76b7485033a5b06f425ce4d23987c6685959704a90280ca71f31",
+      "contextSha256": "1f7b7f63accfe39dddbf0a0c8b896b7403d6a652f32db9b0315f377c51476552",
       "line": 136,
       "count": 1,
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
@@ -1095,7 +1095,7 @@
     {
       "path": "src/run_publication/model_observation_vectors.generated_test.mbt",
       "token": "actql-model-invocation-evidence/0.2",
-      "contextSha256": "77659cc41fe8e78a7b93a984fdbdbcba16fc1f1b46d77399b83fd729635da265",
+      "contextSha256": "62cc128ea7cfa738d6a9375b9e1d9730b1c646584dc26e254dfbde88202f71e6",
       "line": 24,
       "count": 3,
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
@@ -1271,7 +1271,7 @@
     {
       "path": "src/run_publication/model_observation_vectors.generated_test.mbt",
       "token": "actql-model-invocation-evidence/0.2",
-      "contextSha256": "be0f98770aa452e7b610bb323a154df4ad3bd813b85137bda77b49810fdd27b0",
+      "contextSha256": "5ce66862cb882f55ea6992c05fa611e9275ab08ce7895a6d32267cc0db0c729b",
       "line": 194,
       "count": 15,
       "reason": "Explicit reviewed October 11 C10 original evidence preservation and bounded writer discriminator; exact context, no global version upgrade."
@@ -1279,7 +1279,7 @@
     {
       "path": "src/run_publication/model_observation_vectors.generated_test.mbt",
       "token": "actql-model-invocation-evidence/0.2",
-      "contextSha256": "2a7799efa35c4727f7dc86117e5e3e33b931b8bfa601128836b8a7dca5f28292",
+      "contextSha256": "e99233f87b170c28e84a1557278d1608b88f3b891025e460cc335c983276dd1d",
       "line": 195,
       "count": 1,
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
@@ -1455,7 +1455,7 @@
     {
       "path": "src/run_publication/model_observation_vectors.generated_test.mbt",
       "token": "actql-model-invocation-evidence/0.2",
-      "contextSha256": "373450594484c98439c0df93e71fb8426b4fcbea9431401b903a07a2da778cdf",
+      "contextSha256": "1674de9896ce3e1f0c57a2c5001ad1c39f1586917c4f4ec53bfb382838a6a476",
       "line": 186,
       "count": 1,
       "reason": "Explicit reviewed October 11 C10 mixed original evidence in capture 0.2; exact schema/discriminator/vector context, no global version upgrade."
@@ -1495,7 +1495,7 @@
     {
       "path": "src/run_publication/model_observation_vectors.generated_test.mbt",
       "token": "actql-model-invocation-evidence/0.2",
-      "contextSha256": "73fa20ed0cbc6cefb7df6b53593407f0a8c57d76b44de40b7450db721814ee49",
+      "contextSha256": "f9a84d28db05baffc9bc8a3eb462ffbeba371472d711a654dece1d8b0aad6157",
       "line": 237,
       "count": 1,
       "reason": "Explicit reviewed October 11 C10 original evidence preservation and bounded writer discriminator; exact context, no global version upgrade."
@@ -1759,7 +1759,7 @@
     {
       "path": "src/check_environment/mapping_tuple_identity_test.mbt",
       "token": "actql.mapping_contract/0.2",
-      "contextSha256": "0e98048cbf4712e6b12c7c2421c321c3fd3a976c8654da08aa3fd2ca081c8da2",
+      "contextSha256": "50e6392e297a4cac76da7684479c8ef76357cabf3ba27007708fe64e10682145",
       "line": 6,
       "count": 1,
       "reason": "Approved ordered File key decision in Connectors and portable Hosts section 8. This exact occurrence describes, implements, or tests the closed tuple Mapping; the original scalar and collection-only Mapping bodies retain their initial version."
@@ -1775,7 +1775,7 @@
     {
       "path": "src/client_row_source_host/relation_write_mapping.mbt",
       "token": "actql.mapping_contract/0.2",
-      "contextSha256": "354fc0850968ced7efa6e36c1aa3a8a0173c783a9d3d4e6b3ae837ffd2b6586d",
+      "contextSha256": "bea47eacc1192e3c802a6002fa228bb8207c010381d239aceee24f7cb2e71fdb",
       "line": 349,
       "count": 1,
       "reason": "Approved ordered File key decision in Connectors and portable Hosts section 8. This occurrence emits the closed Mapping only after checking the original published typed key. Scalar Mapping schema and canonical bytes stay original."

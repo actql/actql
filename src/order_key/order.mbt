@@ -1,14 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Direction {
   Asc
   Desc
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NullPlacement {
   First
   Last
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Key {
@@ -18,14 +20,15 @@ pub struct Key {
   explicit_nulls : Bool
   source : @decode.Cursor
   field_source : @decode.Cursor
-  work : Int
+  work : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidOrder
   Decode(@decode.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {

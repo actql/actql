@@ -1,7 +1,7 @@
 ///|
 fn collection_group_sequence(
   rows : String,
-  string_limit? : Int = 20,
+  string_limit~ : Int32 = 20,
 ) -> GeneratedSequence raise {
   let owner = bound_pipeline(
     (

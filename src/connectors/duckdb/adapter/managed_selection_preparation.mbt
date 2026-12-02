@@ -3,9 +3,9 @@
 /// Actual execution and retained holding remain separate completion facts.
 pub fn[T] begin_managed_fixed_query_selection(
   query : ManagedFixedQuery[T],
-  rows : Array[Int],
-  max_cells : Int,
-  max_work : Int,
+  rows : Array[Int32],
+  max_cells : Int32,
+  max_work : Int32,
 ) -> Result[@execution.ManagedViewSelectionPreparation[T], NativeQueryIssue] {
   if max_cells < 0 || max_work < 0 {
     return Err(InvalidLimits)

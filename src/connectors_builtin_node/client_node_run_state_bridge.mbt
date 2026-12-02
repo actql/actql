@@ -11,7 +11,7 @@ pub fn client_prepare_node_run_state_storage_update(
   settled : ClientNodeValuesPhysicalClaim?,
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_decode : ClientNodeJournalDecodeFunding?,
-  fund_encode : ((Int, Int, Int) -> Bool)?,
+  fund_encode : ((Int32, Int32, Int32) -> Bool)?,
 ) -> Result[
   (@publication_host.ClientRunStateStorageUpdate, String?)?,
   @publication_host.ClientSavedRunStateUpdateIssue,
@@ -90,7 +90,7 @@ pub fn client_prepare_node_run_state_storage_update(
 #export_name("clientRestoreJournalSavedRunState")
 pub fn client_restore_journal_saved_run_state(
   saved : @publication_host.ClientLocalSavedRunOriginal,
-) -> Result[String?, Int] {
+) -> Result[String?, Int32] {
   let restored : Result[
     @publication_host.ClientSavedRunState?,
     @publication_host.ClientSavedRunStateRestoreIssue[Unit],
@@ -115,7 +115,7 @@ pub fn client_observe_node_unpublished_run_state(
   live : Bool,
   settled : Bool,
   failed : Bool,
-) -> Result[String, Int] {
+) -> Result[String, Int32] {
   let (_, record) = saved.run()
   guard @publication.run_definition_run_id(record.definition) is Ok(run_id) else {
     return Err(2)
@@ -211,7 +211,7 @@ pub fn client_observe_node_values_run_availability(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   at : String,
-  max_results : Int,
+  max_results : Int32,
   read : ClientNodeSubmissionPhysicalRead,
   fund_policy : (Array[Double]) -> Bool,
   trusted_clock : (String) -> Bool,
@@ -219,7 +219,7 @@ pub fn client_observe_node_values_run_availability(
   current : () -> Bool,
 ) -> Result[
   (String, @publication.PublicationContract),
-  @client_local_run.LocalSDKReadPayloadCodecIssue[Int],
+  @client_local_run.LocalSDKReadPayloadCodecIssue[Int32],
 ] {
   guard current() else { return Err(@client_local_run.Observation(1)) }
   let observed = @client_local_run.observe_local_node_values_run_availability(

@@ -4,7 +4,7 @@ pub enum Reshape {
     columns~ : Array[KeyField],
     keep~ : Array[KeyField],
     name_column~ : String,
-    value_column~ : String
+    value_column~ : String,
   )
   JsonPick(column~ : @schema.FieldName, path~ : Array[String], output~ : String)
   Unnest(
@@ -12,7 +12,7 @@ pub enum Reshape {
     element~ : String,
     index~ : String?,
     outer~ : Bool,
-    max_items~ : Int64?
+    max_items~ : Int64?,
   )
 }
 
@@ -47,7 +47,7 @@ pub fn json_pick_source(
 }
 
 ///|
-pub fn unpivot_columns_count(value : CheckedOperation) -> Int {
+pub fn unpivot_columns_count(value : CheckedOperation) -> Int32 {
   match value.reshape {
     Some(Unpivot(columns~, ..)) => columns.length()
     _ => 0
@@ -55,7 +55,7 @@ pub fn unpivot_columns_count(value : CheckedOperation) -> Int {
 }
 
 ///|
-pub fn unpivot_column_at(value : CheckedOperation, index : Int) -> KeyField? {
+pub fn unpivot_column_at(value : CheckedOperation, index : Int32) -> KeyField? {
   match value.reshape {
     Some(Unpivot(columns~, ..)) => columns.get(index)
     _ => None
@@ -63,7 +63,7 @@ pub fn unpivot_column_at(value : CheckedOperation, index : Int) -> KeyField? {
 }
 
 ///|
-pub fn unpivot_keep_count(value : CheckedOperation) -> Int {
+pub fn unpivot_keep_count(value : CheckedOperation) -> Int32 {
   match value.reshape {
     Some(Unpivot(keep~, ..)) => keep.length()
     _ => 0
@@ -71,7 +71,7 @@ pub fn unpivot_keep_count(value : CheckedOperation) -> Int {
 }
 
 ///|
-pub fn unpivot_keep_at(value : CheckedOperation, index : Int) -> KeyField? {
+pub fn unpivot_keep_at(value : CheckedOperation, index : Int32) -> KeyField? {
   match value.reshape {
     Some(Unpivot(keep~, ..)) => keep.get(index)
     _ => None
@@ -88,7 +88,7 @@ pub fn unpivot_outputs(value : CheckedOperation) -> (String, String)? {
 }
 
 ///|
-pub fn json_pick_path_count(value : CheckedOperation) -> Int {
+pub fn json_pick_path_count(value : CheckedOperation) -> Int32 {
   match value.reshape {
     Some(JsonPick(path~, ..)) => path.length()
     _ => 0
@@ -96,7 +96,7 @@ pub fn json_pick_path_count(value : CheckedOperation) -> Int {
 }
 
 ///|
-pub fn json_pick_path_at(value : CheckedOperation, index : Int) -> String? {
+pub fn json_pick_path_at(value : CheckedOperation, index : Int32) -> String? {
   match value.reshape {
     Some(JsonPick(path~, ..)) => path.get(index)
     _ => None

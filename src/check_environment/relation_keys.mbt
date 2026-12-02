@@ -9,7 +9,7 @@ let relation_keys_list_key : String = "candidate_keys"
 // existing admission and support rules; their data is not key evidence.
 priv struct RelationKeyFacts {
   envelope : ContractEnvelope
-  tuples : Array[(@decode.Cursor, Array[String], Int)]
+  tuples : Array[(@decode.Cursor, Array[String], Int32)]
 }
 
 ///|
@@ -23,7 +23,7 @@ struct SourceRelationKeys {
 
 ///|
 priv struct RelationKeyBudget {
-  mut key_work : Int
+  mut key_work : Int32
   meter : CarrierSchemaMeter?
 }
 
@@ -31,7 +31,7 @@ priv struct RelationKeyBudget {
 fn relation_key_charge(
   budget : RelationKeyBudget,
   source : @decode.Cursor,
-  amount : Int,
+  amount : Int32,
 ) -> Unit raise CarrierStop {
   if amount < 0 || amount > budget.key_work {
     carrier_fail(WorkLimit, source)
@@ -45,9 +45,9 @@ fn relation_key_charge(
 ///|
 fn read_relation_key_facts(
   envelope : ContractEnvelope,
-  max_work : Int,
-  meter? : CarrierSchemaMeter? = None,
-) -> (RelationKeyFacts?, Int) raise CarrierStop {
+  max_work : Int32,
+  meter~ : CarrierSchemaMeter? = None,
+) -> (RelationKeyFacts?, Int32) raise CarrierStop {
   let root = envelope.body
   let budget : RelationKeyBudget = { key_work: max_work, meter, }
   let object = @decode.open_object(root).unwrap_or_else(() => {
@@ -94,7 +94,7 @@ fn read_relation_key_facts(
       })
       let name_units = name.length()
       relation_key_charge(budget, at, name_units)
-      max_name_units = Int::max(max_name_units, name_units)
+      max_name_units = Int32::max(max_name_units, name_units)
       if name == "" || names.contains(name) {
         carrier_fail(InvalidBody, at)
       }
@@ -115,9 +115,9 @@ fn bind_source_relation_keys(
   reference : CatalogReference,
   schema : CarrierSchema,
   facts : RelationKeyFacts,
-  max_work : Int,
-  meter? : CarrierSchemaMeter? = None,
-) -> (SourceRelationKeys, Int) raise CarrierStop {
+  max_work : Int32,
+  meter~ : CarrierSchemaMeter? = None,
+) -> (SourceRelationKeys, Int32) raise CarrierStop {
   if !physical_equal(reference.contract, facts.envelope) {
     carrier_fail(InvalidBody, reference.source)
   }
@@ -150,7 +150,7 @@ pub fn source_view_relation_keys(
 }
 
 ///|
-pub fn source_relation_key_count(keys : SourceRelationKeys) -> Int {
+pub fn source_relation_key_count(keys : SourceRelationKeys) -> Int32 {
   keys.facts.tuples.length()
 }
 
@@ -158,7 +158,7 @@ pub fn source_relation_key_count(keys : SourceRelationKeys) -> Int {
 /// The exact admitted declaration cursor; never a reconstructed local assertion.
 pub fn source_relation_key_at(
   keys : SourceRelationKeys,
-  index : Int,
+  index : Int32,
 ) -> @decode.Cursor? {
   keys.facts.tuples.get(index).map(tuple => tuple.0)
 }
@@ -181,7 +181,7 @@ pub fn source_relation_key_reference(
 /// normalization, type/key admission, alternate declaration or grant occurs.
 pub fn source_relation_key_construction_geometry(
   keys : SourceRelationKeys,
-  index : Int,
-) -> (Int, Int)? {
+  index : Int32,
+) -> (Int32, Int32)? {
   keys.facts.tuples.get(index).map(tuple => (tuple.1.length(), tuple.2))
 }

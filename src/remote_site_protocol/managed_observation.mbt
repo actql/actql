@@ -107,7 +107,7 @@ fn emit_remote_managed_output_observation_json(
   evidence : RemoteExecutionEvidence,
   subject : RemoteManagedOutputSubject,
   measurement : RemoteManagedOutputMeasurement,
-  source_observation? : RemoteSourceObservation? = None,
+  source_observation~ : RemoteSourceObservation? = None,
 ) -> Result[String, DispatchIssue] {
   let evidence_body = match remote_execution_evidence_json(evidence) {
     Ok(value) => value
@@ -168,7 +168,7 @@ pub fn remote_managed_output_observation_json(
   evidence : RemoteExecutionEvidence,
   subject : RemoteManagedOutputSubject,
   measurement : RemoteManagedOutputMeasurement,
-  source_observation? : RemoteSourceObservation? = None,
+  source_observation~ : RemoteSourceObservation? = None,
 ) -> Result[String, DispatchIssue] {
   if !remote_managed_output_observation_matches_transition(
       transition, evidence, subject, measurement,

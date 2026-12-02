@@ -1,7 +1,7 @@
 ///|
 fn construction_input_fixture(
-  max_borrowers? : Int = 3,
-) -> (Ledger, PreparationCapacity[Array[Int], Array[Int]], Array[Int]) {
+  max_borrowers~ : Int32 = 3,
+) -> (Ledger, PreparationCapacity[Array[Int32], Array[Int32]], Array[Int32]) {
   let ledger = create_ledger({
     planning_work: 10,
     attempts: 10,
@@ -11,7 +11,7 @@ fn construction_input_fixture(
     execution_bytes: 1000L,
   }).unwrap()
   let input = [1]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     20L,

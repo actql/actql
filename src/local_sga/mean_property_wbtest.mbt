@@ -2,9 +2,9 @@
 fn mean_property_test_cursor(
   strategy : @graph_type.MeanStrategy,
   output : @contract.Contract,
-  samples : Int,
-  work? : Int = 100000,
-  bits? : Int = 8192,
+  samples : Int32,
+  work~ : Int32 = 100000,
+  bits~ : Int32 = 8192,
 ) -> MeanProperty {
   start_mean_property(
     strategy,
@@ -20,8 +20,8 @@ fn mean_property_test_cursor(
 fn mean_property_test_finish(
   cursor : MeanProperty,
   samples : Array[(Double, @value.CheckedValue?)],
-  quantum : Int,
-) -> Result[(@value.CheckedValue, Int), MeanPropertyIssue] {
+  quantum : Int32,
+) -> Result[(@value.CheckedValue, Int32), MeanPropertyIssue] {
   let mut next = 0
   let mut total = 0
   for _ in 0..<100000 {

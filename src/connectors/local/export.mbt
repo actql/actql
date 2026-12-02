@@ -1,9 +1,9 @@
 ///|
 pub(all) struct LocalExportLimits {
-  max_rows : Int
+  max_rows : Int32
   values : @execution.ValueLimits
   wire : @execution.RowWireLimits
-  max_batch_bytes : Int
+  max_batch_bytes : Int32
 }
 
 ///|
@@ -109,8 +109,8 @@ pub fn begin_local_output_export(
 ///|
 pub fn advance_local_output_export_preparation(
   attempt : LocalMaterializingAttempt,
-  quantum : Int,
-) -> Result[(Bool, Int), LocalMaterializingIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), LocalMaterializingIssue] {
   if attempt.closed {
     return Err(State)
   }
@@ -155,8 +155,11 @@ pub fn next_local_output_export(
 ///|
 pub fn advance_local_output_export(
   attempt : LocalMaterializingAttempt,
-  quantum : Int,
-  before_batch_growth? : ((Int) -> Result[Bool, @execution.CompletedExportIssue])? = None,
+  quantum : Int32,
+  before_batch_growth~ : ((Int32) -> Result[
+    Bool,
+    @execution.CompletedExportIssue,
+  ])? = None,
 ) -> Result[@execution.CompletedOutputExportAdvance, LocalMaterializingIssue] {
   guard !attempt.closed &&
     attempt.export_stream is Some(stream) &&

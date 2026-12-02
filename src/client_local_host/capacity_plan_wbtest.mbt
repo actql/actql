@@ -4,8 +4,8 @@
 /// Decimal, strings, references and nested values never enter this proof.
 fn client_local_scalar_wire_bytes(
   sequences : Array[@execution.GeneratedSequence],
-  max_rows : Int,
-) -> Int? {
+  max_rows : Int32,
+) -> Int32? {
   match client_local_schema_proof_inventory(sequences) {
     Some(inventory) =>
       client_local_scalar_wire_byte_bound(
@@ -194,20 +194,20 @@ test "capacity plan quote funds metadata and narrows only scalar wire" {
         @execution.generated_sequence_owner(sequence),
       )
       let inputs = @lower.preparation_input_count(original)
-      p = Int::max(p, inputs)
-      b = Int::max(b, inputs)
+      p = Int32::max(p, inputs)
+      b = Int32::max(b, inputs)
       for index in 0..<inputs {
         let schema = @lower.preparation_input_schema(original, index).unwrap()
-        f = Int::max(f, @schema.field_count(schema))
-        n = Int::max(n, @schema.field_reference_name_bytes(schema))
+        f = Int32::max(f, @schema.field_count(schema))
+        n = Int32::max(n, @schema.field_reference_name_bytes(schema))
       }
       for index in 0..<@lower.node_count(original) {
         let node = @lower.node_at(original, index).unwrap()
         let schema = @lower.node_relation_schema(node).unwrap()
-        f = Int::max(f, @schema.field_count(schema))
-        n = Int::max(n, @schema.field_reference_name_bytes(schema))
-        p = Int::max(p, @lower.node_input_count(node))
-        b = Int::max(b, @lower.node_input_count(node))
+        f = Int32::max(f, @schema.field_count(schema))
+        n = Int32::max(n, @schema.field_reference_name_bytes(schema))
+        p = Int32::max(p, @lower.node_input_count(node))
+        b = Int32::max(b, @lower.node_input_count(node))
       }
     }
     let i = @strategy.graph_result_count(graph) + 1

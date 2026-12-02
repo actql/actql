@@ -14,7 +14,7 @@ struct ClientNodeValuesResultPayload {
   definition : @publication.PublicationContract
   invocation : @publication.PublicationContract
   retention : @publication.PublicationContract
-  mut allocation_owner : (Int, Bytes)?
+  mut allocation_owner : (Int32, Bytes)?
   mut replay : ClientNodeValuesResultReplay
 }
 
@@ -42,8 +42,8 @@ pub fn client_prepare_node_values_result_payload(
   retention : @publication.PublicationContract,
   authority : String,
   material : String,
-  max_bytes : Int,
-  accept : (String, Bytes, Int, Int, String, String, String) -> Bool,
+  max_bytes : Int32,
+  accept : (String, Bytes, Int32, Int32, String, String, String) -> Bool,
 ) -> Result[ClientNodeValuesResultPayload, ClientNodeValuesResultPayloadIssue] {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(host),
@@ -152,13 +152,13 @@ pub fn client_advance_node_values_result_payload(
 pub fn client_bind_node_values_result_payload(
   value : ClientNodeValuesResultPayload,
   body : Bytes,
-  revision : Int,
+  revision : Int32,
   identity_words : Array[Double],
-  size : Int,
+  size : Int32,
   digest : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   ClientNodeValuesResultPayloadIssue,

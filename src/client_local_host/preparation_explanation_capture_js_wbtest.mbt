@@ -3,10 +3,10 @@
 // component setup supplies its own physical input/module backing; it is not a
 // packed ordinary Host or Journal/Store ACK acceptance fixture.
 fn original_explanation_capture_fixture(
-  current? : () -> Bool = () => true,
-  text? : String = request_check_wire,
+  current~ : () -> Bool = () => true,
+  text~ : String = request_check_wire,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
+  ClientRequestPreparation[Array[Int32]],
   ClientInstalledManagedRun,
   @publication_host.PreparedClientProgram,
   @publication_host.ClientCompiledRun,
@@ -21,7 +21,7 @@ fn original_explanation_capture_fixture(
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
@@ -260,7 +260,7 @@ test "optional Facts late quote refusal restores working debit and preserves the
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let capacity = parent.program_capacity.unwrap()
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   let spent = parent.program_artifact_work_spent
@@ -294,7 +294,7 @@ test "optional Facts late quote refusal restores working debit and preserves the
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       parent.program_source_free.unwrap().compilation.unwrap(),
@@ -335,7 +335,7 @@ test "working original Facts loan survives body completion and keeps same Reques
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let loan = prepare_request_original_explanation(
       parent, input, 65536, 8192, 64,
     )
@@ -356,7 +356,7 @@ test "working original Facts loan survives body completion and keeps same Reques
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   assert_true(abort_request_preparation_after_cleanup(parent) is Err(_))
   assert_true(
     @resources.ledger_usage(parent.ledger).reserved_retention_bytes > 0L,
@@ -385,7 +385,7 @@ test "pre-admitted Facts move once through SAME owner Run adoption without growi
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let loan = prepare_request_original_explanation(
       parent, input, 65536, 8192, 64,
     )
@@ -399,7 +399,7 @@ test "pre-admitted Facts move once through SAME owner Run adoption without growi
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
@@ -414,7 +414,7 @@ test "pre-admitted Facts move once through SAME owner Run adoption without growi
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let foreign_request = @publication_host.prepare_source_free_client_request_identity(
     foreign_prepared,
     "sha256:" + "a".repeat(64),
@@ -511,7 +511,7 @@ test "optional Facts current loss remains a typed admission failure rather than 
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   |> ignore
   armed.val = true
   assert_true(
@@ -529,7 +529,7 @@ test "optional Facts current loss remains a typed admission failure rather than 
 
 ///|
 test "optional Node wrapper entry is backed before any admitted measuring prefix" {
-  let observed : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let observed : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let watching = Ref(false)
   let peak = Ref(0L)
   let (parent, input, _) = request_program_body_fixture(current=() => {
@@ -550,7 +550,7 @@ test "optional Node wrapper entry is backed before any admitted measuring prefix
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let before = @resources.ledger_usage(parent.ledger)
   let limits = @resources.ledger_limits(parent.ledger)
   // Independent shared H16/R8/W8 tariff: Core token400 plus the explicitly
@@ -596,7 +596,7 @@ test "static Request Plan read uses its admitted original without module provide
       provider_calls.val += 1
       []
     },
-  ).unwrap()
+  )
   let spent = parent.program_artifact_work_spent
   let loan = prepare_request_original_explanation(
       parent, input, 65536, 8192, 64,
@@ -637,7 +637,7 @@ test "static Request Plan read refuses retired original before projection" {
       provider_calls.val += 1
       []
     },
-  ).unwrap()
+  )
   |> ignore
   let loan = prepare_request_original_explanation(
       parent, input, 65536, 8192, 64,

@@ -196,18 +196,18 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
   reference : NativeClientSubmissionReference,
   request : @host.ClientRequestIdentity,
   now : Double,
-  capture? : NativeLocalJournalCapture? = None,
-  material? : @result_access.NativeResultMaterialReceiver? = None,
-  material_file? : String? = None,
-  file_configuration? : String? = None,
-  requested_result? : (
+  capture~ : NativeLocalJournalCapture? = None,
+  material~ : @result_access.NativeResultMaterialReceiver? = None,
+  material_file~ : String? = None,
+  file_configuration~ : String? = None,
+  requested_result~ : (
     NativeClientOriginalRunSelection,
     @publication_store.Store,
     String,
     String,
   )? = None,
-  construction? : ((Int64, Int64) -> Bool)? = None,
-  requested_operations? : NativeClientJournalOperationAccess? = None,
+  construction~ : ((Int64, Int64) -> Bool)? = None,
+  requested_operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeLocalReadPolicyBinding, NativeLocalReadBindingIssue] {
   if !physical_equal(self, policy.host) {
     return Err(SelectionMismatch)
@@ -468,7 +468,7 @@ fn NativeLocalReadPolicyBinding::require_current(
 ///|
 fn NativeLocalReadPolicyBinding::require_current_with_reads(
   self : NativeLocalReadPolicyBinding,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeLocalReadBindingIssue] {
   let observed_scope = match self.capture {
     None =>
@@ -503,7 +503,7 @@ fn NativeLocalReadPolicyBinding::require_current_with_facts(
   self : NativeLocalReadPolicyBinding,
   scope : String,
   selected : Result[Bytes, NativeLocalAdoptionIssue],
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeLocalReadBindingIssue] {
   if scope != self.scope {
     return Err(AuthorizationDenied)

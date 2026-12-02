@@ -1,11 +1,12 @@
 ///|
 /// A normalization failure at a zero-based UTF-16 code-unit offset.
+#derive(Eq, Debug)
 pub(all) enum TextNormalizationError {
-  UnpairedSurrogate(Int)
-} derive(Eq, Debug)
+  UnpairedSurrogate(Int32)
+}
 
 ///|
-fn lookup_int(keys : FixedArray[Int], needle : Int) -> Int? {
+fn lookup_int(keys : FixedArray[Int32], needle : Int32) -> Int32? {
   let mut low = 0
   let mut high = keys.length()
   while low < high {
@@ -25,7 +26,7 @@ fn lookup_int(keys : FixedArray[Int], needle : Int) -> Int? {
 }
 
 ///|
-fn lookup_int64(keys : FixedArray[Int64], needle : Int64) -> Int? {
+fn lookup_int64(keys : FixedArray[Int64], needle : Int64) -> Int32? {
   let mut low = 0
   let mut high = keys.length()
   while low < high {
@@ -45,7 +46,7 @@ fn lookup_int64(keys : FixedArray[Int64], needle : Int64) -> Int? {
 }
 
 ///|
-fn canonical_combining_class(codepoint : Int) -> Int {
+fn canonical_combining_class(codepoint : Int32) -> Int32 {
   match lookup_int(canonical_combining_class_keys, codepoint) {
     Some(index) => canonical_combining_class_values[index]
     None => 0
@@ -53,7 +54,10 @@ fn canonical_combining_class(codepoint : Int) -> Int {
 }
 
 ///|
-fn append_canonical_decomposition(codepoint : Int, output : Array[Int]) -> Unit {
+fn append_canonical_decomposition(
+  codepoint : Int32,
+  output : Array[Int32],
+) -> Unit {
   // UAX #15 Hangul decomposition is algorithmic and is not listed in
   // UnicodeData.txt.
   let s_base = 0xAC00
@@ -91,7 +95,7 @@ fn append_canonical_decomposition(codepoint : Int, output : Array[Int]) -> Unit 
 }
 
 ///|
-fn order_canonically(values : Array[Int]) -> Unit {
+fn order_canonically(values : Array[Int32]) -> Unit {
   // CCC is an integer in 0..255. Stable counting sort bounds each nonstarter
   // run by O(length + 256), including reverse-ordered adversarial input.
   // Starters (CCC 0) never move; leading nonstarters form their own run.
@@ -136,7 +140,7 @@ fn order_canonically(values : Array[Int]) -> Unit {
 }
 
 ///|
-fn hangul_composition(starter : Int, codepoint : Int) -> Int? {
+fn hangul_composition(starter : Int32, codepoint : Int32) -> Int32? {
   let s_base = 0xAC00
   let l_base = 0x1100
   let v_base = 0x1161
@@ -165,7 +169,7 @@ fn hangul_composition(starter : Int, codepoint : Int) -> Int? {
 }
 
 ///|
-fn canonical_composition(starter : Int, codepoint : Int) -> Int? {
+fn canonical_composition(starter : Int32, codepoint : Int32) -> Int32? {
   match hangul_composition(starter, codepoint) {
     Some(value) => Some(value)
     None => {
@@ -179,11 +183,11 @@ fn canonical_composition(starter : Int, codepoint : Int) -> Int? {
 }
 
 ///|
-fn compose_nfc(ordered : Array[Int]) -> Array[Int] {
+fn compose_nfc(ordered : Array[Int32]) -> Array[Int32] {
   if ordered.is_empty() {
     return []
   }
-  let output : Array[Int] = [ordered[0]]
+  let output : Array[Int32] = [ordered[0]]
   let mut starter_position = 0
   let mut starter = ordered[0]
   let mut previous_combining = 0
@@ -208,8 +212,10 @@ fn compose_nfc(ordered : Array[Int]) -> Array[Int] {
 }
 
 ///|
-fn scalar_values(value : String) -> Result[Array[Int], TextNormalizationError] {
-  let output : Array[Int] = []
+fn scalar_values(
+  value : String,
+) -> Result[Array[Int32], TextNormalizationError] {
+  let output : Array[Int32] = []
   let mut index = 0
   while index < value.length() {
     let unit = value[index].to_int()
@@ -274,13 +280,13 @@ fn normalize_text(value : String) -> Result[String, TextNormalizationError] {
   match scalar_values(value) {
     Err(error) => Err(error)
     Ok(scalars) => {
-      let decomposed : Array[Int] = []
+      let decomposed : Array[Int32] = []
       for scalar in scalars {
         append_canonical_decomposition(scalar, decomposed)
       }
       order_canonically(decomposed)
       let composed = compose_nfc(decomposed)
-      let builder = StringBuilder(size_hint=value.length())
+      let builder = StringBuilder(capacity=value.length())
       for scalar in composed {
         builder.write_char(scalar.unsafe_to_char())
       }
@@ -332,7 +338,7 @@ fn nfc_quick_check(value : String) -> Result[Bool, TextNormalizationError] {
 /// This does not validate or normalize either input. ActQL semantic ordering
 /// requires well-formed String values. Identifier callers additionally apply
 /// their own NFC/LF rules; data values are compared without normalization.
-pub fn compare_utf16(left : String, right : String) -> Int {
+pub fn compare_utf16(left : String, right : String) -> Int32 {
   let common = if left.length() < right.length() {
     left.length()
   } else {

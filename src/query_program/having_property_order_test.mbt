@@ -21,7 +21,7 @@ test "HAVING hidden property ORDER has an independent checked Program" {
       }
     _ => fail("the independent Group/derive control has closed Values input")
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT COUNT(*) AS n FROM objects HAVING STRING_AGG(name, '|' ORDER BY payload.score NULLS LAST, id) = 'b|a|c'",
       syntax_limits(),
@@ -43,7 +43,7 @@ test "HAVING property order never reuses a SELECT input receiver for its alias" 
       ("payload.score", 2, 2),
       ("objects.payload.score", 1, 1),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT @assessment AS payload, STRING_AGG(name, '|' ORDER BY payload.score NULLS LAST, id) AS original FROM objects HAVING STRING_AGG(name, '|' ORDER BY " +
         order +
@@ -69,8 +69,8 @@ test "HAVING property order never reuses a SELECT input receiver for its alias" 
       _ => fail("typed alias properties use ordinary Group/expression checking")
     }
     let body = semantic(actual)
-    assert_eq(body.split("\"property\":").length() - 1, properties)
-    assert_eq(body.split("\"fn\":").length() - 1, aggregates)
+    assert_eq(body.split("\"property\":").count() - 1, properties)
+    assert_eq(body.split("\"fn\":").count() - 1, aggregates)
     assert_true(body.contains("\"value\":{\"field\":\"payload\"}"))
     if properties == 2 {
       assert_true(body.contains("\"value\":{\"field\":\"aql_having_argument_"))

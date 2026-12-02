@@ -17,15 +17,15 @@ fn retained_effect_complete_capture(
   inventory : @publication.CapturedEffectDependencyInventory,
   authoring : @publication.RunEvidenceValue,
   result : @resident.ResidentEffectResultCapture,
-  provider? : Bool = false,
-  private_preview? : (String, String)? = None,
-  checkpoint_custody? : Bool = false,
-  review_retention? : Bool = false,
-  original_work? : (
+  provider~ : Bool = false,
+  private_preview~ : (String, String)? = None,
+  checkpoint_custody~ : Bool = false,
+  review_retention~ : Bool = false,
+  original_work~ : (
     @client.NativeClientEffectSourceWork,
     @client.NativeClientRunJournal,
   )? = None,
-  initial_reviewer? : (
+  initial_reviewer~ : (
     PairedInitialReviewerFixture,
     @client.NativeClientSubmissionReference,
   )? = None,

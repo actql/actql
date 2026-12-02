@@ -5,17 +5,17 @@
 fn[T : RelationRows] evaluate_count_group_into(
   group : @lower.PreparedCountGroup,
   input : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
-  accept_row : (Array[Value], Int, Array[String], Array[Int]?) -> Result[
+  accept_row : (Array[Value], Int32, Array[String], Array[Int32]?) -> Result[
     Unit,
     RowIssue,
   ],
 ) -> Result[Array[String], RowIssue] {
   let names = input.field_names()
-  let ordinals : Map[String, Int] = Map([])
+  let ordinals : Map[String, Int32] = Map([])
   for i in 0..<names.length() {
     if !spend_control(control, 1) ||
       !spend_control_text(control, names[i]) ||
@@ -27,7 +27,7 @@ fn[T : RelationRows] evaluate_count_group_into(
     }
     ordinals[names[i]] = i
   }
-  let resolve = fn(field : @schema.FieldName) -> Result[Int, RowIssue] {
+  let resolve = fn(field : @schema.FieldName) -> Result[Int32, RowIssue] {
     let name = @schema.reference_name(field)
     if !spend_control(control, 1) || !spend_control_text(control, name) {
       return Err(RowLimit)
@@ -62,9 +62,9 @@ fn[T : RelationRows] evaluate_count_group_into(
     }
     order.push({ column, descending: false, nulls_first: true, })
   }
-  let columns : Array[Int?] = []
+  let columns : Array[Int32?] = []
   let count_if_columns : Array[Bool] = []
-  let count_names : Map[String, Int] = Map([])
+  let count_names : Map[String, Int32] = Map([])
   for i in 0..<count_count {
     let count = @lower.count_group_aggregate_at(group, i).unwrap()
     if !spend_control(control, 1) || !spend_control_text(control, count.name) {
@@ -92,7 +92,7 @@ fn[T : RelationRows] evaluate_count_group_into(
   }
   let output_names : Array[String] = []
   // (true, i) reads the aggregate vector; (false, i) reads a key cell.
-  let projection : Array[(Bool, Int)] = []
+  let projection : Array[(Bool, Int32)] = []
   for i in 0..<width {
     let field = @schema.field_at(schema, i).unwrap().name
     let name = @schema.reference_name(field)

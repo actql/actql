@@ -72,7 +72,7 @@ pub fn select_client_local_journal_installation(
   settings_original : Bytes,
   physical : ClientLocalInitializationPhysical,
   initialization_original : Bytes,
-  selected_state_name? : String = client_local_journal_state_directory(),
+  selected_state_name~ : String = client_local_journal_state_directory(),
 ) -> Result[
   ClientLocalJournalInstallationOriginal,
   ClientLocalJournalAdoptionIssue,
@@ -138,7 +138,7 @@ pub fn select_client_local_journal_adoption(
   configuration_original : Bytes,
   journal_original : Bytes,
   observation : ClientLocalJournalBootstrapObservation,
-  first_settings? : ClientLocalJournalSettingsOriginal? = None,
+  first_settings~ : ClientLocalJournalSettingsOriginal? = None,
 ) -> Result[
   ClientLocalJournalAdoptionSelection,
   ClientLocalJournalAdoptionIssue,

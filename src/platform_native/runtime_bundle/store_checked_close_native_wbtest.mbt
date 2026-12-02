@@ -2,14 +2,14 @@
 #borrow(database)
 extern "C" fn bundle_close_fail_database(
   database : @sqlite.Database,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
 
 ///|
 #borrow(database)
 extern "C" fn bundle_close_database_attempts(
   database : @sqlite.Database,
-) -> Int = "actql_native_sqlite_test_checked_close_count"
+) -> Int32 = "actql_native_sqlite_test_checked_close_count"
 
 ///|
 #borrow(lock)

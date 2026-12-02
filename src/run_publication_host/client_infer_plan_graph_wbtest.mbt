@@ -1,7 +1,7 @@
 ///|
 fn client_infer_graph_test_execution(
   prepared : PreparedClientProgram,
-  occurrence? : ClientInferOccurrence? = None,
+  occurrence~ : ClientInferOccurrence? = None,
 ) -> @environment.ModelExecutionContract {
   let step = occurrence.map(value => value.step).unwrap_or(2)
   let owner = match occurrence {

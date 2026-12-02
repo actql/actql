@@ -57,11 +57,11 @@ fn completed_output_occurrence_identity_matches(
 /// The caller need not extract or reconstruct the producer's completion.
 pub fn prepare_producer_output_import(
   input : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
-  max_batch_bytes : Int,
-  deferred_reclamation? : Bool = false,
+  max_batch_bytes : Int32,
+  deferred_reclamation~ : Bool = false,
 ) -> Result[CompletedOutputImport, CompletedImportIssue] {
   if !producer_read_available(input) {
     return Err(Unavailable)
@@ -79,11 +79,11 @@ pub fn prepare_producer_output_import(
 ///|
 pub fn prepare_completed_output_import(
   source : CompletedOutput,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
-  max_batch_bytes : Int,
-  deferred_reclamation? : Bool = false,
+  max_batch_bytes : Int32,
+  deferred_reclamation~ : Bool = false,
 ) -> Result[CompletedOutputImport, CompletedImportIssue] {
   if !completed_output_available(source) {
     return Err(Unavailable)
@@ -159,7 +159,7 @@ pub fn completed_output_import_cumulative_work(
 /// unfinished admission buffers may be reclaimed. No source is re-read.
 pub fn advance_cancel_completed_output_import(
   value : CompletedOutputImport,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool {
   if value.completed {
     return true

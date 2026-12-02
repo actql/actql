@@ -1,8 +1,8 @@
 ///|
 fn values_filter_capacity_prepared(
-  count : Int,
+  count : Int32,
   filtered : Bool,
-  maximum : Int,
+  maximum : Int32,
 ) -> @publication_host.PreparedClientProgram {
   let assets = @publication_host.client_local_product_assets()
   let body = @json.parse(assets.environment) catch {
@@ -58,7 +58,7 @@ fn values_filter_capacity_cleanup(
 }
 
 ///|
-fn values_filter_capacity_execute(count : Int, filtered : Bool) -> Unit raise {
+fn values_filter_capacity_execute(count : Int32, filtered : Bool) -> Unit raise {
   let prepared = values_filter_capacity_prepared(count, filtered, 2000)
   let assets = @publication_host.client_local_product_assets()
   let asset_contracts = prepare_installed_sequence_contracts(
@@ -145,9 +145,9 @@ fn values_filter_capacity_execute(count : Int, filtered : Bool) -> Unit raise {
     Some(
       Err(
         @connector.Execution(
-          @execution.Rows(1, @execution.LogicalRows(@execution.InputRowLimit))
-        )
-      )
+          @execution.Rows(1, @execution.LogicalRows(@execution.InputRowLimit)),
+        ),
+      ),
     ) => {
       values_filter_capacity_cleanup(active)
       fail(
@@ -292,7 +292,7 @@ test "larger Values filter remains cancellable with original finite cleanup" {
 
 ///|
 fn values_filter_wide_prepared(
-  count : Int,
+  count : Int32,
 ) -> @publication_host.PreparedClientProgram {
   let assets = @publication_host.client_local_product_assets()
   let body = @json.parse(assets.environment) catch {

@@ -10,7 +10,7 @@ let local_normalization_document : String =
 
 ///|
 fn local_normalization_fixture(
-  document? : String = local_normalization_document,
+  document~ : String = local_normalization_document,
 ) -> PreparedClientProgram {
   let environment = admit_client_check_environment(
     local_normalization_environment_wire,

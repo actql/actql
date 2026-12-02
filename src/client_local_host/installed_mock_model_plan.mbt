@@ -52,7 +52,7 @@ pub fn prepare_installed_mock_model_source_free_with_contracts(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  query_time? : (
+  query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
   )? = None,
@@ -118,10 +118,10 @@ pub fn prepare_installed_mock_model_capture_plan(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  direct_occurrences? : @publication_host.ClientDirectAcquisitionOccurrences? = None,
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
-  runtime_admission? : Bool = false,
-  whole_sources? : Array[ClientInstalledWholeSourceCapacity] = [],
+  direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  runtime_admission~ : Bool = false,
+  whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   if !installed_mock_model_compilation_matches(prepared, compilation) {
     return Err(ForeignOriginal)
@@ -194,14 +194,11 @@ pub fn open_installed_model_whole_source_compute(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   source : @query.CapturedInputSource,
-) -> Result[
-  (
-    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-    @strategy.CapturedDAG,
-    Array[@execution.GeneratedSequence],
-  ),
-  ClientInstalledCaptureHostIssue,
-] {
+) -> (
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  @strategy.CapturedDAG,
+  Array[@execution.GeneratedSequence],
+) raise ClientInstalledCaptureHostIssue {
   guard !adopted.effect_operation_closing &&
     model.captured is Some(captured) &&
     captured.whole_sources.length() == 1 &&
@@ -213,7 +210,7 @@ pub fn open_installed_model_whole_source_compute(
     physical_equal(model.request, request) &&
     physical_equal(model.compiled, compiled) &&
     physical_equal(model.definition, definition) else {
-    return Err(Managed(ForeignOriginal))
+    raise Managed(ForeignOriginal)
   }
   open_installed_managed_capture_host(adopted, prepared, request, [source])
 }
@@ -234,9 +231,9 @@ struct ClientInstalledManagedModelPlan {
   content_prefix : ClientInstalledManagedSerializationPreparation?
   model_limits : @resources.LedgerLimits
   limits : @resources.LedgerLimits
-  max_reservations : Int
-  max_holdings : Int
-  max_delegations : Int
+  max_reservations : Int32
+  max_holdings : Int32
+  max_delegations : Int32
 }
 
 ///|
@@ -271,11 +268,11 @@ fn prepare_installed_mock_model_source_free_plan(
   model_limits : @resources.LedgerLimits,
   read_retained_bytes : Int64,
   read_execution_bytes : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  content_prefix? : ClientInstalledManagedSerializationPreparation? = None,
-  bootstrap? : (Int64, Int64)? = None,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  content_prefix~ : ClientInstalledManagedSerializationPreparation? = None,
+  bootstrap~ : (Int64, Int64)? = None,
 ) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue] {
   guard original.owner is Pure(prepared) && original.configuration is Some(_) else {
     return Err(ForeignOriginal)
@@ -312,11 +309,11 @@ pub fn prepare_installed_mock_model_capture_plan_binding(
   model_limits : @resources.LedgerLimits,
   read_retained_bytes : Int64,
   read_execution_bytes : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  content_prefix? : ClientInstalledManagedSerializationPreparation? = None,
-  bootstrap? : (Int64, Int64)? = None,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  content_prefix~ : ClientInstalledManagedSerializationPreparation? = None,
+  bootstrap~ : (Int64, Int64)? = None,
 ) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue] {
   prepare_installed_mock_model_plan_owned(
     original.prepared,
@@ -355,11 +352,11 @@ fn prepare_installed_mock_model_plan_owned(
   model_limits : @resources.LedgerLimits,
   read_retained_bytes : Int64,
   read_execution_bytes : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  content_prefix? : ClientInstalledManagedSerializationPreparation? = None,
-  bootstrap? : (Int64, Int64)? = None,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  content_prefix~ : ClientInstalledManagedSerializationPreparation? = None,
+  bootstrap~ : (Int64, Int64)? = None,
 ) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue] {
   // The module's sequences already retain this original invocation. A later
   // equal-CID request or another saved Run cannot replace its bound context.

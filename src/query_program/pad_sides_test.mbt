@@ -18,7 +18,7 @@ test "padding and side slices preserve independent source-free Programs" {
       ),
     ] {
     let expected = round_trunc_literal_control(body)
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query("SELECT " + source + " AS value", syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -62,7 +62,7 @@ test "padding and side field calls match complete SQL and Pipe Programs" {
         "SELECT " + name + "(status,amount) AS value FROM orders",
         "FROM orders |> SELECT " + name + "(status,amount) AS value",
       ] {
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         fixture_context(),
         construction_limits(),

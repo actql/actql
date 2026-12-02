@@ -5,7 +5,7 @@ let key_hex_digits : String = "0123456789abcdef"
 ///|
 /// Exponents of admitted decimals stay far inside this bias; a value outside
 /// it has no order-preserving text key.
-const DECIMAL_EXPONENT_BIAS : Int = 500000
+const DECIMAL_EXPONENT_BIAS : Int32 = 500000
 
 ///|
 fn binary64_order_text(value : Double) -> String {
@@ -37,7 +37,7 @@ fn signed64_order_text(value : Int64) -> String {
 }
 
 ///|
-fn fixed_digits(value : Int, width : Int) -> String {
+fn fixed_digits(value : Int32, width : Int32) -> String {
   let text = value.to_string()
   "0".repeat(width - text.length()) + text
 }

@@ -3,7 +3,7 @@ test "provider work includes terminal deltas and cleanup cannot double charge" {
   let index = Ref(0)
   let reclaimed = Ref(false)
   let create : (
-    (Int) -> Result[ManagedProviderPoll, @connector.FixedComputeIssue],
+    (Int32) -> Result[ManagedProviderPoll, @connector.FixedComputeIssue],
     () -> Bool,
     () -> Bool,
     () -> Result[Bool, @connector.FixedComputeIssue],

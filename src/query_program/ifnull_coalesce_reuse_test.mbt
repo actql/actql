@@ -24,7 +24,7 @@ fn coalesce_reuse_expected(grouped : Bool) -> @program.Program {
 fn coalesce_reuse_program(
   tail : String,
   fields : String,
-  parameters? : Bool = false,
+  parameters~ : Bool = false,
 ) -> @program.Program {
   let declarations = if parameters {
     ",\"params\":{\"p\":{\"type\":\"number\",\"nullable\":true}}"
@@ -60,7 +60,7 @@ test "coalesce reuse preserves operands arity namespace and clause scope" {
       "NULLIF(x, 0)", "ACTQL.COALESCE(x, 0)",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT DISTINCT IFNULL(x, 0) AS value FROM t ORDER BY " + ordered,
           syntax_limits(),
@@ -74,7 +74,7 @@ test "coalesce reuse preserves operands arity namespace and clause scope" {
   }
   // Output x is x+1. ORDER must evaluate coalesce over that output, rather
   // than reuse the original input expression merely because its name matches.
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT DISTINCT IFNULL(x, 0) AS original, x + 1 AS x FROM t ORDER BY COALESCE(x, 0)",
       syntax_limits(),
@@ -107,7 +107,7 @@ test "coalesce reuse preserves typed parameter holes and fallback demand" {
     "[\"value\",\"n\"]",
     parameters=true,
   )
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT IFNULL(@p, 1 / 0) AS value, COUNT(*) AS n FROM t GROUP BY COALESCE(@p, 1 / 0)",
       syntax_limits(),
@@ -151,7 +151,7 @@ test "GROUP reuses IFNULL and two-operand COALESCE in either direction" {
       ("COALESCE(x, 0)", "IFNULL(t.x, 0)"),
       ("`ifnull`(x, 0)", "`CoAlEsCe`((t.x), 0)"),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT " +
         selected +
@@ -183,7 +183,7 @@ test "DISTINCT ORDER reuses IFNULL and two-operand COALESCE in either direction"
       ("COALESCE(x, 0)", "IFNULL(t.x, 0)"),
       ("`coalesce`(x, 0)", "`IfNuLl`((t.x), 0)"),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT DISTINCT " + selected + " AS value FROM t ORDER BY " + ordered,
         syntax_limits(),

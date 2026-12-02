@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RunControlMoneyIssue {
   InvalidControlAmount
   ControlAmountOverflow
-} derive(Eq, Debug)
+}
 
 ///|
 /// New negotiated amount domain, not a restriction on general mathematical

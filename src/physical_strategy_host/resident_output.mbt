@@ -16,7 +16,7 @@ fn prepare_resident_output(
   run : CapturedDAG,
   env : ResidentEnvironment,
   bytes : Int64,
-  prepare : (Int) -> Result[
+  prepare : (Int32) -> Result[
     (@execution.CompletedOutput) -> Result[@execution.ProducerStorage, RunIssue],
     RunIssue,
   ],
@@ -164,7 +164,7 @@ pub fn confirm_captured_resident_output(
 /// DAG.
 fn bind_resident_output(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   pending : ResidentPendingOutput,
   output : @execution.CompletedOutput,
 ) -> Result[Unit, RunIssue] {

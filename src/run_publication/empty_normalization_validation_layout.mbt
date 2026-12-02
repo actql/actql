@@ -3,13 +3,14 @@
 /// journal, both before and after sealing. The immutable generated schema table
 /// is a module-initialization owner and is borrowed here, never reconstructed.
 /// This is not parsing, canonical admission, hashing, rendering or a phase grant.
+#derive(Eq, Debug)
 pub(all) struct EmptyNormalizationValidationLayout {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-  pending_frames_upper : Int
-  live_frames_upper : Int
-} derive(Eq, Debug)
+  pending_frames_upper : Int32
+  live_frames_upper : Int32
+}
 
 ///|
 /// The admitted original shape has one object, scalar Strings and an empty

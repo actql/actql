@@ -1,7 +1,7 @@
 ///|
 /// Bounds on successful finite outputs, not a new input score declaration.
 pub struct RankingScoreEnvelope {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   step : @pipeline.CheckedStep
   operation : @vector.CheckedRanking
@@ -28,8 +28,8 @@ fn finite_ranking_bound(value : Double) -> Double {
 ///|
 fn ranking_score_bounds(
   options : @vector.RankingOptions,
-  max_work : Int,
-) -> Result[((Double, Double), Int), OperationResolutionIndexIssue] {
+  max_work : Int32,
+) -> Result[((Double, Double), Int32), OperationResolutionIndexIssue] {
   if max_work < 1 {
     return Err(BudgetExceeded)
   }
@@ -82,9 +82,9 @@ fn ranking_score_bounds(
 ///|
 fn ranking_score_envelope(
   site : OperationRequirementSite,
-  requirement_index : Int,
-  max_work : Int,
-) -> Result[(RankingScoreEnvelope?, Int), OperationResolutionIndexIssue] {
+  requirement_index : Int32,
+  max_work : Int32,
+) -> Result[(RankingScoreEnvelope?, Int32), OperationResolutionIndexIssue] {
   guard site.requirement
     is @pipeline.RankingRequirement(DeriveOutputScoreEnvelope) else {
     return Ok((None, 0))

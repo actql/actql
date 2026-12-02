@@ -23,7 +23,7 @@ fn local_client_effect_source_materials(
 fn local_client_effect_source_original(
   root : String,
   name : String,
-  adopted_host? : @client.NativeLocalHostConnection? = None,
+  adopted_host~ : @client.NativeLocalHostConnection? = None,
 ) -> (
   @sqlite.Database?,
   @client.NativeClientRunJournal,
@@ -410,7 +410,7 @@ test "Native original Local Effect persists waiting rejects explicitly and retri
 ///|
 fn native_local_effect_capture_acceptance(
   review : Bool,
-  initial_reviewer? : PairedInitialReviewerFixture? = None,
+  initial_reviewer~ : PairedInitialReviewerFixture? = None,
 ) -> Unit raise {
   guard resident_compute_prerequisites() is Some((library_path, root_path)) else {
     abort("Native Client Effect capture requires actual DuckDB")
@@ -583,25 +583,25 @@ fn native_local_effect_capture_acceptance(
           "Original Source unavailable"
         Err(
           @client.Capture(
-            @resident.Invocation(@resident.Observation(@resident.Unavailable))
-          )
+            @resident.Invocation(@resident.Observation(@resident.Unavailable)),
+          ),
         ) => "Source observation unavailable"
         Err(
           @client.Capture(
-            @resident.Invocation(@resident.Observation(@resident.Identity(_)))
-          )
+            @resident.Invocation(@resident.Observation(@resident.Identity(_))),
+          ),
         ) => "Source identity unavailable"
         Err(
           @client.Capture(
-            @resident.Invocation(@resident.Observation(@resident.Logical(_)))
-          )
+            @resident.Invocation(@resident.Observation(@resident.Logical(_))),
+          ),
         ) => "Source logical input refused"
         Err(
           @client.Capture(
             @resident.Invocation(
-              @resident.Observation(@resident.Evidence(issue))
-            )
-          )
+              @resident.Observation(@resident.Evidence(issue)),
+            ),
+          ),
         ) => @debug.to_string(issue)
         Err(@client.Original(_)) => "Original journal or authorization refused"
         Err(@client.Capture(@resident.Source(_))) => "Source evidence refused"
@@ -758,8 +758,8 @@ fn native_local_effect_capture_acceptance(
     is Ok(
       @resident.Acquired(
         "connector://crm/main/r#v",
-        "sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3"
-      )
+        "sha256:ffa240d28d8b7253cd0f9750544576ab92aac05eee6ee95626210b41978e5eb3",
+      ),
     ),
   )
   assert_true(

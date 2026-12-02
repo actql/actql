@@ -19,10 +19,10 @@ fn respond_target() -> String {
 ///|
 fn respond_request(
   wire : String,
-  response? : String = "declined",
-  participant? : String = "opérator@example.test",
-  marker? : String = "same-original-request",
-  limits? : CalendarRespondLimits = respond_limits(),
+  response~ : String = "declined",
+  participant~ : String = "opérator@example.test",
+  marker~ : String = "same-original-request",
+  limits~ : CalendarRespondLimits = respond_limits(),
 ) -> Result[CalendarRespondRequest, CalendarRespondIssue] {
   prepare_calendar_respond(
     @utf8.encode(wire),

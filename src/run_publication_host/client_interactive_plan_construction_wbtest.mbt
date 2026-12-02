@@ -1,5 +1,5 @@
 ///|
-fn interactive_geometry_actual(wire : String) -> (Int, Int, Int) raise {
+fn interactive_geometry_actual(wire : String) -> (Int32, Int32, Int32) raise {
   let value = parse_plan_identity_value(wire, 1000000, 100000, 100).unwrap()
   let (_, bytes, nodes, depth) = @canonical.stringify_value_with_usage(
     value, 1000000, 100000, 100,

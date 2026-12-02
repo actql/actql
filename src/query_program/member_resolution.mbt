@@ -5,10 +5,10 @@ priv struct MemberResolution {
   source : @builder.Source
   document : @origin.Document
   limits : Limits
-  mut work : Int
-  mut output_work : Int
+  mut work : Int32
+  mut output_work : Int32
   mut probe_refused : Bool
-  replacements : Map[Int, String]
+  replacements : Map[Int32, String]
 }
 
 ///|
@@ -54,7 +54,7 @@ fn MemberResolution::finish(
 fn MemberResolution::spend(
   self : MemberResolution,
   cursor : @wire.Cursor,
-  used : Int,
+  used : Int32,
 ) -> Unit raise Abort {
   if used < 0 || used > self.work {
     raise Abort(
@@ -86,7 +86,7 @@ fn[A] member_construct(result : Result[A, @builder.Issue]) -> A raise Abort {
 ///|
 fn member_copy_limits(
   limits : @builder.Limits,
-  allowance : Int,
+  allowance : Int32,
 ) -> @builder.Limits {
   {
     ..limits,
@@ -103,7 +103,7 @@ fn[A] member_copy_construct(
   result : Result[A, @builder.Issue],
   self : MemberResolution,
   at : @wire.Cursor,
-  allowance : Int,
+  allowance : Int32,
 ) -> A raise Abort {
   match result {
     Ok(value) => value
@@ -267,7 +267,7 @@ fn MemberResolution::expression(
   root : @wire.Cursor,
   rows : @schema.Schema?,
   declarations : @parameters.Declarations?,
-  retain_refusal? : (@typing.Issue) -> Unit = _ => (),
+  retain_refusal~ : (@typing.Issue) -> Unit = _ => (),
 ) -> Unit raise Abort {
   // Literal data is not expression structure. All other forms already came
   // from the query lowerer, and the common expression admission still checks
@@ -410,8 +410,8 @@ fn MemberResolution::prefix_carrier(
   self : MemberResolution,
   steps : Array[@wire.Cursor],
   declarations : @parameters.Declarations?,
-  inputs? : Array[(String, @carrier.Carrier)] = [],
-  model_tasks? : @environment.ModelTasks? = None,
+  inputs~ : Array[(String, @carrier.Carrier)] = [],
+  model_tasks~ : @environment.ModelTasks? = None,
 ) -> @carrier.Carrier? raise Abort {
   if self.probe_refused {
     return None
@@ -839,7 +839,7 @@ fn resolve_query_members(
   document : @origin.Document,
   context : Context,
   limits : Limits,
-  stage_schemas? : Map[(String, String), @schema.Schema?]? = None,
+  stage_schemas~ : Map[(String, String), @schema.Schema?]? = None,
 ) -> @builder.Source raise Abort {
   resolve_query_members_accounted(
     source,
@@ -858,9 +858,9 @@ fn resolve_query_members_accounted(
   document : @origin.Document,
   context : Context,
   limits : Limits,
-  stage_schemas? : Map[(String, String), @schema.Schema?]? = None,
-  defer_terminal_infer_output? : Bool = false,
-) -> (@builder.Source, Int) raise Abort {
+  stage_schemas~ : Map[(String, String), @schema.Schema?]? = None,
+  defer_terminal_infer_output~ : Bool = false,
+) -> (@builder.Source, Int32) raise Abort {
   let resolution : MemberResolution = {
     source,
     document,

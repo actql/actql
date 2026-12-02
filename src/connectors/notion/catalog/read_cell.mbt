@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NotionReadCellIssue {
   InvalidLimits
   BudgetExceeded
@@ -9,13 +10,13 @@ pub(all) enum NotionReadCellIssue {
   PropertyCompletionRequired(String)
   Decimal(@admitted.DecimalTextIssue)
   Admission(@admitted.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn notion_read_scalar_json(
   property : OriginalNotionProperty,
   cursor : @decode.Cursor,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, NotionReadCellIssue] {
   let span = @decode.cursor_span(cursor)
   if span.start_byte < 0 ||
@@ -36,7 +37,7 @@ fn notion_read_scalar_value(
   binding : NotionDataSourceReadContracts,
   column : NotionPropertyReadColumn,
   property : OriginalNotionProperty,
-  max_input_units : Int,
+  max_input_units : Int32,
 ) -> Result[@source.Value, NotionReadCellIssue] {
   let name = column.property.id
   if max_input_units <= 0 {
@@ -169,10 +170,10 @@ fn notion_read_scalar_value(
 pub fn admit_notion_property_read_cell(
   binding : NotionDataSourceReadContracts,
   row : OriginalNotionQueryRow,
-  column_index : Int,
+  column_index : Int32,
   limits : @admitted.Limits,
-  max_work : Int,
-) -> Result[(@admitted.CheckedValue, Int, Int), NotionReadCellIssue] {
+  max_work : Int32,
+) -> Result[(@admitted.CheckedValue, Int32, Int32), NotionReadCellIssue] {
   if limits.max_nodes <= 0 ||
     limits.max_depth <= 0 ||
     limits.max_text_bytes < 0 ||
@@ -226,12 +227,12 @@ pub fn admit_notion_property_read_cell(
 pub fn notion_property_read_cell_wire(
   binding : NotionDataSourceReadContracts,
   row : OriginalNotionQueryRow,
-  column : Int,
+  column : Int32,
   limits : @admitted.Limits,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionReadCellIssue] {
   let (value, _, _) = match
     admit_notion_property_read_cell(binding, row, column, limits, max_work) {

@@ -235,8 +235,8 @@ test "original Mock Content dependencies retain opaque input and strict physical
     is Err(
       @environment.Body(
         @environment.ModelPrompt,
-        { kind: @environment.IdentityMismatch, .. }
-      )
+        { kind: @environment.IdentityMismatch, .. },
+      ),
     ),
   )
   assert_true(
@@ -315,8 +315,8 @@ test "original Mock Content dependencies retain opaque input and strict physical
     is Err(
       @environment.Body(
         @environment.ModelBackoff,
-        { kind: @environment.BodyLimit, .. }
-      )
+        { kind: @environment.BodyLimit, .. },
+      ),
     ),
   )
   assert_eq(original.users, 0)

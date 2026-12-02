@@ -36,10 +36,10 @@ fn prepare_native_keyed_lookup_completion(
   lookup : ClientKeyedLookupInput,
   recorded_at : String,
   now_ms : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  defer_catalog? : Bool = false,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  defer_catalog~ : Bool = false,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   guard max_bytes > 0 &&
     max_nodes > 0 &&
@@ -178,9 +178,9 @@ fn build_native_keyed_lookup_completion(
   recorded_at : String,
   issuer : String,
   elapsed : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedNativeCompletion, ClientKeyedRequestIssue] {
   let entries : Array[
     (ClientKeyedNativeActivation, ClientKeyedNativeCapturedPage),

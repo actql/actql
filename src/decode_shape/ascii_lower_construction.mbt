@@ -2,17 +2,18 @@
 /// Pinned builtin ASCII-only to_lower constructor, not Unicode case folding.
 /// Input backing is borrowed. The output has the SAME UTF-16 extent; targets
 /// without an uppercase ASCII letter can return the original String instead.
+#derive(Eq, Debug)
 pub(all) struct AsciiLowerConstructionExtent {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   max_output_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn ascii_lower_construction_extent(
-  input_utf16_units : Int,
+  input_utf16_units : Int32,
 ) -> AsciiLowerConstructionExtent? {
   if input_utf16_units < 0 {
     return None

@@ -38,8 +38,8 @@ fn NativeLocalHostConnection::original_preparation_raw_target_locked(
   principal : String,
   connection : String,
   reference : NativeLocalPreparationGrantReference,
-  capture? : NativeLocalJournalCapture? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[
   NativeLocalPreparationOriginalTarget,
   NativeLocalPreparationRawReadIssue,
@@ -115,7 +115,7 @@ fn NativeLocalHostConnection::original_preparation_raw_target_locked(
 ///|
 fn NativeLocalPreparationRawReadBinding::require_current_locked(
   self : NativeLocalPreparationRawReadBinding,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[Unit, NativeLocalPreparationRawReadIssue] {
   let target = match
     self.host.original_preparation_raw_target_locked(
@@ -169,7 +169,7 @@ fn NativeLocalPreparationRawReadBinding::require_current_locked(
 fn[T] NativeLocalHostConnection::preparation_raw_read_transaction(
   self : NativeLocalHostConnection,
   action : () -> Result[T, NativeLocalPreparationRawReadIssue],
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[T, NativeLocalPreparationRawReadIssue] {
   let mut read_issue : NativeLocalPreparationRawReadIssue? = None
   let reads = operations.map(value => value.reads)
@@ -317,7 +317,7 @@ fn NativeLocalHostConnection::restore_preparation_raw_reader_with_journal(
   reference : NativeLocalPreparationGrantReference,
   store : @publication_store.Store,
   namespace_id : String,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeLocalPreparationRawReader, NativeLocalPreparationRawReadIssue] {
   let admitted = self.with_preparation_raw_journal(capture, operations => {
     self.prepare_preparation_raw_read_binding(
@@ -389,8 +389,8 @@ fn NativeLocalHostConnection::prepare_preparation_raw_read_binding(
   reference : NativeLocalPreparationGrantReference,
   store : @publication_store.Store,
   namespace_id : String,
-  capture? : NativeLocalJournalCapture? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[
   (NativeLocalPreparationRawReadBinding, Bytes),
   NativeLocalPreparationRawReadIssue,
@@ -516,7 +516,7 @@ fn NativeLocalHostConnection::authorize_preparation_raw_reference_with_journal(
   principal : String,
   connection : String,
   reference : NativeLocalPreparationGrantReference,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[Unit, NativeLocalPreparationRawReadIssue] {
   self.with_preparation_raw_journal(capture, operations => {
     self.preparation_raw_read_transaction(

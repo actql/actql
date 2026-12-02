@@ -1,16 +1,17 @@
 ///|
 pub(all) struct ObjectPageLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_columns : Int
-  max_cursor_units : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_columns : Int32
+  max_cursor_units : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObjectPageIssue {
   InvalidLimits
   BudgetExceeded
@@ -24,7 +25,7 @@ pub(all) enum ObjectPageIssue {
   DecimalCell(String, @admitted.DecimalTextIssue)
   ValueAdmission(String, @admitted.Issue)
   InvalidCursor
-} derive(Eq, Debug)
+}
 
 ///|
 /// Observed provider identity and Common-admitted cells, not a Relation,
@@ -45,9 +46,9 @@ pub struct ObjectPage {
 
 ///|
 priv struct ObjectValueBudget {
-  mut nodes : Int
-  mut text_bytes : Int
-  depth : Int
+  mut nodes : Int32
+  mut text_bytes : Int32
+  depth : Int32
 }
 
 ///|
@@ -119,7 +120,7 @@ fn object_cell_source(
   cursor : @decode.Cursor,
   property : PropertyMetadata,
   budget : ObjectValueBudget,
-  max_input_units : Int,
+  max_input_units : Int32,
 ) -> Result[@source.Value, ObjectPageIssue] {
   if @decode.is_null(cursor) {
     return Ok(Null)
@@ -194,7 +195,7 @@ fn object_cell(
   property : PropertyMetadata,
   contract : @contract.Contract,
   budget : ObjectValueBudget,
-  max_input_units : Int,
+  max_input_units : Int32,
 ) -> Result[@admitted.CheckedValue, ObjectPageIssue] {
   let value = match
     object_cell_source(cursor, property, budget, max_input_units) {
@@ -230,7 +231,7 @@ fn object_cell(
 ///|
 fn object_page_after(
   root : @decode.ObjectView,
-  max_units : Int,
+  max_units : Int32,
 ) -> Result[String?, ObjectPageIssue] {
   match @decode.field(root, "paging") {
     Missing => Ok(None)

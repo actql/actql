@@ -397,11 +397,11 @@ let nfc_qc_maybe_scalar_keys : FixedArray[Int] = [
         )
         rendered_loops.append(
             f"  for case in normalization_conformance_cases_{index} {{\n"
-            "    assert_eq(normalize_nfc(case.0), Ok(case.1))\n"
-            "    assert_eq(normalize_nfc(case.1), Ok(case.1))\n"
-            "    assert_eq(normalize_nfc(case.2), Ok(case.1))\n"
-            "    assert_eq(normalize_nfc(case.3), Ok(case.3))\n"
-            "    assert_eq(normalize_nfc(case.4), Ok(case.3))\n"
+            "    assert_eq(@canonical_value.normalize_nfc(case.0), Ok(case.1))\n"
+            "    assert_eq(@canonical_value.normalize_nfc(case.1), Ok(case.1))\n"
+            "    assert_eq(@canonical_value.normalize_nfc(case.2), Ok(case.1))\n"
+            "    assert_eq(@canonical_value.normalize_nfc(case.3), Ok(case.3))\n"
+            "    assert_eq(@canonical_value.normalize_nfc(case.4), Ok(case.3))\n"
             "  }"
         )
     chunks_text = "\n\n".join(rendered_chunks)
@@ -429,7 +429,7 @@ test "Unicode 16.0.0 NFC assigned scalars outside Part1" {{
   for (start, end) in normalization_unchanged_ranges {{
     for scalar = start; scalar <= end; scalar = scalar + 1 {{
       let value = String::from_array([scalar.unsafe_to_char()])
-      assert_eq(normalize_nfc(value), Ok(value))
+      assert_eq(@canonical_value.normalize_nfc(value), Ok(value))
     }}
   }}
 }}

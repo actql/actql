@@ -13,9 +13,9 @@ import {
 }
 
 // Values
-pub fn advance(Preparation, Int) -> Result[Poll, Issue]
+pub fn advance(Preparation, Int32) -> Result[Poll, Issue]
 
-pub fn advance_apply(ApplyPreparation, Int) -> Result[ApplyPoll, Issue]
+pub fn advance_apply(ApplyPreparation, Int32) -> Result[ApplyPoll, Issue]
 
 pub fn apply_uses_output_builder(ApplyPreparation, @managed_graph_storage.Builder) -> Bool
 
@@ -31,7 +31,7 @@ pub fn prepare(@managed_graph_storage.Storage, @managed_graph_storage.Storage, @
 
 pub fn prepare_apply(@managed_graph_storage.Storage, @decode_core.Cursor, Limits, @managed_graph_storage.Limits, reference_issuer? : @value_admission.ReferenceIssuer?, output_builder? : @managed_graph_storage.Builder?) -> Result[ApplyPreparation, Issue]
 
-pub fn prepare_apply_base_view(@managed_carrier_runtime.ProducerView, @carrier_contract.Graph, Limits, @managed_graph_storage.Limits, output_builder? : @managed_graph_storage.Builder?, reserved_workspace_slots? : Int) -> Result[ApplyBasePreparation, Issue]
+pub fn prepare_apply_base_view(@managed_carrier_runtime.ProducerView, @carrier_contract.Graph, Limits, @managed_graph_storage.Limits, output_builder? : @managed_graph_storage.Builder?, reserved_workspace_slots? : Int32) -> Result[ApplyBasePreparation, Issue]
 
 pub fn prepare_apply_view(@managed_carrier_runtime.ProducerView, @carrier_contract.Graph, @decode_core.Cursor, Limits, @managed_graph_storage.Limits, reference_issuer? : @value_admission.ReferenceIssuer?, output_builder? : @managed_graph_storage.Builder?) -> Result[ApplyPreparation, Issue]
 
@@ -62,6 +62,7 @@ type ApplyPreparation
 
 type Delta
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   InvalidGraph
@@ -77,16 +78,16 @@ pub(all) enum Issue {
   Snapshot(@bounded_graph_snapshot.Issue)
   Comparison(@value_admission.CompleteEqualityIssue)
   Terminal
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct Limits {
-  max_workspace_slots : Int
-  max_output_nodes : Int
-  max_output_text_bytes : Int
-  max_output_depth : Int
-  max_identity_bytes : Int
-  max_identity_nodes : Int
-  max_identity_depth : Int
+  max_workspace_slots : Int32
+  max_output_nodes : Int32
+  max_output_text_bytes : Int32
+  max_output_depth : Int32
+  max_identity_bytes : Int32
+  max_identity_nodes : Int32
+  max_identity_depth : Int32
   value_limits : @value_admission.Limits
 }
 

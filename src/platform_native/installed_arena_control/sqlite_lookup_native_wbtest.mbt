@@ -22,7 +22,7 @@ test "registered pending read blocks ordinary Database calls without invoking ca
       Ok(())
     })
     is RefusedDatabaseCall(
-      Domain(@bootstrap.Bootstrap(@bootstrap.ReadersPending))
+      Domain(@bootstrap.Bootstrap(@bootstrap.ReadersPending)),
     ),
   )
   assert_eq(calls, 0)
@@ -60,7 +60,7 @@ test "foreign Host copied read controller and missing original cannot gain read 
         Ok(())
       })
       is RefusedDatabaseCall(
-        Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal))
+        Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal)),
       ),
     )
   }
@@ -70,7 +70,7 @@ test "foreign Host copied read controller and missing original cannot gain read 
       Ok(())
     })
     is RefusedDatabaseCall(
-      Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal))
+      Domain(@bootstrap.Bootstrap(@bootstrap.ForeignOriginal)),
     ),
   )
   assert_true(

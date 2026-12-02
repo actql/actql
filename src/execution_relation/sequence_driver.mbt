@@ -1,9 +1,9 @@
 ///|
 pub(all) struct SequenceRunLimits {
-  max_rows : Int
-  metadata_entries : Int
-  retained_entries : Int
-  operation_entries : Int
+  max_rows : Int32
+  metadata_entries : Int32
+  retained_entries : Int32
+  operation_entries : Int32
   input_values : ValueLimits
   output_values : ValueLimits
 }
@@ -13,20 +13,20 @@ pub(all) enum SequenceRunIssue {
   InvalidLimits
   InputOwnership
   InputSet
-  InputExecutionEvidencePending(Int)
-  InputRepresentationRequired(Int)
+  InputExecutionEvidencePending(Int32)
+  InputRepresentationRequired(Int32)
   InputLimit
-  InputKey(Int, InputKeyIssue)
-  InputScore(Int, InputScoreIssue)
+  InputKey(Int32, InputKeyIssue)
+  InputScore(Int32, InputScoreIssue)
   Wiring(WiringIssue)
-  Capture(Int, CaptureIssue)
-  Rows(Int, RowIssue)
+  Capture(Int32, CaptureIssue)
+  Rows(Int32, RowIssue)
   Store(StoreIssue)
-  OrderedContext(Int, OrderedLimitsIssue)
-  FragmentContext(Int, FragmentRuntimeIssue)
-  MissingFragmentContext(Int)
+  OrderedContext(Int32, OrderedLimitsIssue)
+  FragmentContext(Int32, FragmentRuntimeIssue)
+  MissingFragmentContext(Int32)
   MixedExecutionConfiguration
-  UnsupportedRowComparison(Int, @schema.FieldName)
+  UnsupportedRowComparison(Int32, @schema.FieldName)
 }
 
 ///|
@@ -36,7 +36,10 @@ priv enum SequenceInput {
 }
 
 ///|
-fn selected_step_ceiling(ceilings : Array[(Int, Int64)], step : Int) -> Int64? {
+fn selected_step_ceiling(
+  ceilings : Array[(Int32, Int64)],
+  step : Int32,
+) -> Int64? {
   let mut selected = None
   for (candidate, maximum) in ceilings {
     if candidate == step {
@@ -89,19 +92,19 @@ fn evaluate_sequence_components(
   retained_ids : Array[String],
   limits : SequenceRunLimits,
   control : ControlBudget,
-  produced? : Array[BoundProducerInput] = [],
-  fragments? : Array[FragmentRuntimeContext]? = None,
-  join_ceilings? : Array[(Int, Int64)] = [],
-  expansion_ceilings? : Array[(Int, Int64)] = [],
-  interval_search_ceilings? : Array[(Int, Int64)] = [],
-  asof_search_ceilings? : Array[(Int, Int64)] = [],
-  aggregate_outputs? : Array[SelectedAggregateOutput] = [],
-  analytic_envelopes? : Array[SelectedAnalyticEnvelope] = [],
-  nest_item_ceilings? : Array[(Int, Int64)] = [],
-  nest_grouped_byte_ceilings? : Array[(Int, Int64)] = [],
-  nest_attached_byte_ceilings? : Array[(Int, Int64)] = [],
-  numeric? : NumericAggregateExecution? = None,
-  ordered? : OrderedExecution = {
+  produced~ : Array[BoundProducerInput] = [],
+  fragments~ : Array[FragmentRuntimeContext]? = None,
+  join_ceilings~ : Array[(Int32, Int64)] = [],
+  expansion_ceilings~ : Array[(Int32, Int64)] = [],
+  interval_search_ceilings~ : Array[(Int32, Int64)] = [],
+  asof_search_ceilings~ : Array[(Int32, Int64)] = [],
+  aggregate_outputs~ : Array[SelectedAggregateOutput] = [],
+  analytic_envelopes~ : Array[SelectedAnalyticEnvelope] = [],
+  nest_item_ceilings~ : Array[(Int32, Int64)] = [],
+  nest_grouped_byte_ceilings~ : Array[(Int32, Int64)] = [],
+  nest_attached_byte_ceilings~ : Array[(Int32, Int64)] = [],
+  numeric~ : NumericAggregateExecution? = None,
+  ordered~ : OrderedExecution = {
     contexts: [],
     max_bytes: 0,
     max_nodes: 0,
@@ -123,7 +126,7 @@ fn evaluate_sequence_components(
             NumberTable(_)
             | AdmittedTable(_)
             | ColumnTable(_)
-            | PresenceTable(_)
+            | PresenceTable(_),
           ) => true
         }
       })
@@ -192,9 +195,9 @@ priv struct SequenceInvocation[T] {
   control : ControlBudget
   input_budget : ValueBudget
   output_budget : ValueBudget
-  input_rows : Int
-  query_times : Map[Int, @publication.QueryEvaluationTime]
-  ordered_budgets : Map[Int, LogicalBudget]
+  input_rows : Int32
+  query_times : Map[Int32, @publication.QueryEvaluationTime]
+  ordered_budgets : Map[Int32, LogicalBudget]
   store : TableStore[T]
 }
 
@@ -269,8 +272,8 @@ fn[T : RelationRows] prepare_sequence_with_importers(
     T,
     RowIssue,
   ],
-  release_table? : (T) -> Unit = fn(_table) { () },
-  reserve_storage? : ((T, RowWorkspace, ControlBudget) -> Bool)? = None,
+  release_table~ : (T) -> Unit = fn(_table) { () },
+  reserve_storage~ : ((T, RowWorkspace, ControlBudget) -> Bool)? = None,
   produced~ : Array[BoundProducerInput],
   fragments~ : Array[FragmentRuntimeContext]?,
   ordered~ : OrderedExecution,
@@ -298,7 +301,7 @@ fn[T : RelationRows] prepare_sequence_with_importers(
     Ok(v) => v
     Err(e) => return Err(Wiring(e))
   }
-  let ordered_budgets : Map[Int, LogicalBudget] = match fragments {
+  let ordered_budgets : Map[Int32, LogicalBudget] = match fragments {
     None =>
       match
         prepare_ordered_budgets(contracts, sequence, ordered, control, metadata) {
@@ -315,7 +318,7 @@ fn[T : RelationRows] prepare_sequence_with_importers(
       Map([])
     }
   }
-  let query_times : Map[Int, @publication.QueryEvaluationTime] = Map([])
+  let query_times : Map[Int32, @publication.QueryEvaluationTime] = Map([])
   match fragments {
     Some(contexts) =>
       match
@@ -396,7 +399,7 @@ fn[T : RelationRows] prepare_sequence_with_importers(
     Ok(v) => v
     Err(e) => return Err(Store(e))
   }
-  let import_inputs = fn() -> Result[Int, SequenceRunIssue] {
+  let import_inputs = fn() -> Result[Int32, SequenceRunIssue] {
     let mut input_rows = 0
     for i = 0; i < inputs.length(); i = i + 1 {
       guard inputs[i] is Some(input) else { return Err(InputSet) }
@@ -486,16 +489,16 @@ fn[T : RelationRows] prepare_sequence_with_importers(
 ///|
 fn run_sequence_invocation(
   invocation : SequenceInvocation[Table],
-  join_ceilings? : Array[(Int, Int64)] = [],
-  expansion_ceilings? : Array[(Int, Int64)] = [],
-  interval_search_ceilings? : Array[(Int, Int64)] = [],
-  asof_search_ceilings? : Array[(Int, Int64)] = [],
-  aggregate_outputs? : Array[SelectedAggregateOutput] = [],
-  analytic_envelopes? : Array[SelectedAnalyticEnvelope] = [],
-  numeric? : NumericAggregateExecution? = None,
-  nest_item_ceilings? : Array[(Int, Int64)] = [],
-  nest_grouped_byte_ceilings? : Array[(Int, Int64)] = [],
-  nest_attached_byte_ceilings? : Array[(Int, Int64)] = [],
+  join_ceilings~ : Array[(Int32, Int64)] = [],
+  expansion_ceilings~ : Array[(Int32, Int64)] = [],
+  interval_search_ceilings~ : Array[(Int32, Int64)] = [],
+  asof_search_ceilings~ : Array[(Int32, Int64)] = [],
+  aggregate_outputs~ : Array[SelectedAggregateOutput] = [],
+  analytic_envelopes~ : Array[SelectedAnalyticEnvelope] = [],
+  numeric~ : NumericAggregateExecution? = None,
+  nest_item_ceilings~ : Array[(Int32, Int64)] = [],
+  nest_grouped_byte_ceilings~ : Array[(Int32, Int64)] = [],
+  nest_attached_byte_ceilings~ : Array[(Int32, Int64)] = [],
 ) -> Result[CompletedSequence, SequenceRunIssue] {
   run_completed_sequence_backend(
     invocation,
@@ -693,24 +696,24 @@ fn[T : RelationRows] run_completed_sequence_backend(
   import_values : (CapturedRows) -> Result[T, RowIssue],
   evaluate : (@lower.PreparedKernel, T, LogicalBudget?) -> Result[T, RowIssue],
   wrap : (TableStore[T]) -> CompletedStore,
-  evaluate_window? : ((@lower.PreparedWindow, T) -> Result[T, RowIssue])? = None,
-  evaluate_join? : ((@lower.PreparedJoinKernel, T, T) -> Result[T, RowIssue])? = None,
-  evaluate_interval_join? : ((@lower.PreparedIntervalJoin, T, T) -> Result[
+  evaluate_window~ : ((@lower.PreparedWindow, T) -> Result[T, RowIssue])? = None,
+  evaluate_join~ : ((@lower.PreparedJoinKernel, T, T) -> Result[T, RowIssue])? = None,
+  evaluate_interval_join~ : ((@lower.PreparedIntervalJoin, T, T) -> Result[
     T,
     RowIssue,
   ])? = None,
-  evaluate_asof_join? : ((@lower.PreparedAsOfJoin, T, T) -> Result[T, RowIssue])? = None,
-  evaluate_sequence_match? : ((@lower.PreparedSequenceMatch, T) -> Result[
+  evaluate_asof_join~ : ((@lower.PreparedAsOfJoin, T, T) -> Result[T, RowIssue])? = None,
+  evaluate_sequence_match~ : ((@lower.PreparedSequenceMatch, T) -> Result[
     T,
     RowIssue,
   ])? = None,
-  evaluate_cross_join? : ((@lower.PreparedCrossJoinKernel, T, T) -> Result[
+  evaluate_cross_join~ : ((@lower.PreparedCrossJoinKernel, T, T) -> Result[
     T,
     RowIssue,
   ])? = None,
-  evaluate_append? : ((@lower.PreparedAppendKernel, T, T) -> Result[T, RowIssue])? = None,
-  evaluate_set? : ((@lower.PreparedSetKernel, T, T) -> Result[T, RowIssue])? = None,
-  evaluate_nest? : ((@lower.PreparedNestKernel, T, T) -> Result[T, RowIssue])? = None,
+  evaluate_append~ : ((@lower.PreparedAppendKernel, T, T) -> Result[T, RowIssue])? = None,
+  evaluate_set~ : ((@lower.PreparedSetKernel, T, T) -> Result[T, RowIssue])? = None,
+  evaluate_nest~ : ((@lower.PreparedNestKernel, T, T) -> Result[T, RowIssue])? = None,
 ) -> Result[CompletedSequence, SequenceRunIssue] {
   let result = run_sequence_with_backend(
     invocation,
@@ -749,24 +752,24 @@ fn[T : RelationRows] run_sequence_with_backend(
   invocation : SequenceInvocation[T],
   import_values : (CapturedRows) -> Result[T, RowIssue],
   evaluate : (@lower.PreparedKernel, T, LogicalBudget?) -> Result[T, RowIssue],
-  evaluate_window? : ((@lower.PreparedWindow, T) -> Result[T, RowIssue])? = None,
-  evaluate_join? : ((@lower.PreparedJoinKernel, T, T) -> Result[T, RowIssue])? = None,
-  evaluate_interval_join? : ((@lower.PreparedIntervalJoin, T, T) -> Result[
+  evaluate_window~ : ((@lower.PreparedWindow, T) -> Result[T, RowIssue])? = None,
+  evaluate_join~ : ((@lower.PreparedJoinKernel, T, T) -> Result[T, RowIssue])? = None,
+  evaluate_interval_join~ : ((@lower.PreparedIntervalJoin, T, T) -> Result[
     T,
     RowIssue,
   ])? = None,
-  evaluate_asof_join? : ((@lower.PreparedAsOfJoin, T, T) -> Result[T, RowIssue])? = None,
-  evaluate_sequence_match? : ((@lower.PreparedSequenceMatch, T) -> Result[
+  evaluate_asof_join~ : ((@lower.PreparedAsOfJoin, T, T) -> Result[T, RowIssue])? = None,
+  evaluate_sequence_match~ : ((@lower.PreparedSequenceMatch, T) -> Result[
     T,
     RowIssue,
   ])? = None,
-  evaluate_cross_join? : ((@lower.PreparedCrossJoinKernel, T, T) -> Result[
+  evaluate_cross_join~ : ((@lower.PreparedCrossJoinKernel, T, T) -> Result[
     T,
     RowIssue,
   ])? = None,
-  evaluate_append? : ((@lower.PreparedAppendKernel, T, T) -> Result[T, RowIssue])? = None,
-  evaluate_set? : ((@lower.PreparedSetKernel, T, T) -> Result[T, RowIssue])? = None,
-  evaluate_nest? : ((@lower.PreparedNestKernel, T, T) -> Result[T, RowIssue])? = None,
+  evaluate_append~ : ((@lower.PreparedAppendKernel, T, T) -> Result[T, RowIssue])? = None,
+  evaluate_set~ : ((@lower.PreparedSetKernel, T, T) -> Result[T, RowIssue])? = None,
+  evaluate_nest~ : ((@lower.PreparedNestKernel, T, T) -> Result[T, RowIssue])? = None,
 ) -> Result[Unit, SequenceRunIssue] {
   let {
     sequence,
@@ -881,41 +884,41 @@ fn[T : RelationRows] run_sequence_steps(
   sequence : @lower.PreparedSequence,
   store : TableStore[T],
   control : ControlBudget,
-  import_values : (Int) -> Result[T, SequenceRunIssue],
-  evaluate : (Int, @lower.PreparedKernel, T) -> Result[T, SequenceRunIssue],
-  evaluate_window? : ((Int, @lower.PreparedWindow, T) -> Result[
+  import_values : (Int32) -> Result[T, SequenceRunIssue],
+  evaluate : (Int32, @lower.PreparedKernel, T) -> Result[T, SequenceRunIssue],
+  evaluate_window~ : ((Int32, @lower.PreparedWindow, T) -> Result[
     T,
     SequenceRunIssue,
   ])? = None,
-  evaluate_join? : ((Int, @lower.PreparedJoinKernel, T, T) -> Result[
+  evaluate_join~ : ((Int32, @lower.PreparedJoinKernel, T, T) -> Result[
     T,
     SequenceRunIssue,
   ])? = None,
-  evaluate_interval_join? : ((Int, @lower.PreparedIntervalJoin, T, T) -> Result[
+  evaluate_interval_join~ : ((Int32, @lower.PreparedIntervalJoin, T, T) -> Result[
     T,
     SequenceRunIssue,
   ])? = None,
-  evaluate_asof_join? : ((Int, @lower.PreparedAsOfJoin, T, T) -> Result[
+  evaluate_asof_join~ : ((Int32, @lower.PreparedAsOfJoin, T, T) -> Result[
     T,
     SequenceRunIssue,
   ])? = None,
-  evaluate_sequence_match? : ((Int, @lower.PreparedSequenceMatch, T) -> Result[
+  evaluate_sequence_match~ : ((Int32, @lower.PreparedSequenceMatch, T) -> Result[
     T,
     SequenceRunIssue,
   ])? = None,
-  evaluate_cross_join? : ((Int, @lower.PreparedCrossJoinKernel, T, T) -> Result[
+  evaluate_cross_join~ : ((Int32, @lower.PreparedCrossJoinKernel, T, T) -> Result[
     T,
     SequenceRunIssue,
   ])? = None,
-  evaluate_append? : ((Int, @lower.PreparedAppendKernel, T, T) -> Result[
+  evaluate_append~ : ((Int32, @lower.PreparedAppendKernel, T, T) -> Result[
     T,
     SequenceRunIssue,
   ])? = None,
-  evaluate_set? : ((Int, @lower.PreparedSetKernel, T, T) -> Result[
+  evaluate_set~ : ((Int32, @lower.PreparedSetKernel, T, T) -> Result[
     T,
     SequenceRunIssue,
   ])? = None,
-  evaluate_nest? : ((Int, @lower.PreparedNestKernel, T, T) -> Result[
+  evaluate_nest~ : ((Int32, @lower.PreparedNestKernel, T, T) -> Result[
     T,
     SequenceRunIssue,
   ])? = None,

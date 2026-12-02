@@ -11,7 +11,7 @@ struct RemoteBundleHoldScope {
   set_revision_cid : String
   runtime_bundle_cid : String
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   attempt_id : String
   scope_cid : String
 }
@@ -78,7 +78,7 @@ pub fn prepare_bundle_hold_scope(
   set_revision_cid : String,
   runtime_bundle_cid : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   attempt_id : String,
 ) -> Result[RemoteBundleHoldScope, RemoteBundleIssue] {
   let pending : RemoteBundleHoldScope = {
@@ -199,7 +199,7 @@ pub fn admit_bundle_hold_scope_json(
 pub fn prepare_bundle_hold_binding_from_scope(
   scope : RemoteBundleHoldScope,
   catalog_incarnation : String,
-  initial_revision : Int,
+  initial_revision : Int32,
 ) -> Result[RemoteBundleHoldBinding, RemoteBundleIssue] {
   if bundle_hold_scope_json(scope) is Err(_) {
     return Err(InvalidBundle)

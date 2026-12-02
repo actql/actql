@@ -88,7 +88,7 @@ pub fn client_program_kintone_prepare_update_proposal(
   mapping : @kintone_host.RecordUpdateMapping,
   identity : String,
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : @kintone_catalog.RecordWriteLimits,
   limits : @kintone_catalog.RecordMutationLimits,
 ) -> Result[
@@ -128,10 +128,10 @@ pub fn client_program_kintone_update_proposal_app(
 #export_name("clientProgramKintoneUpdateTargetReadBody")
 pub fn client_program_kintone_update_target_read_body(
   proposal : @kintone_host.RecordUpdateProposal,
-  max_fields : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_fields : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @kintone_host.RecordUpdateExecutionIssue] {
   @kintone_host.record_update_target_read_body(
     proposal, max_fields, max_bytes, max_nodes, max_depth,
@@ -228,7 +228,7 @@ pub fn client_program_kintone_restore_update_execution(
   value_bytes : Bytes,
   target_bytes : Bytes,
   original_body : String,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   pages : @kintone_catalog.RecordPageLimits,
   values : @kintone_catalog.RecordValueLimits,
   write_limits : @kintone_catalog.RecordWriteLimits,
@@ -304,7 +304,7 @@ pub fn client_program_kintone_update_effect_outcome_response_sha256(
 #export_name("clientProgramKintoneUpdateProposalConstructionCapacity")
 pub fn client_program_kintone_update_proposal_construction_capacity(
   mapping : @kintone_host.RecordUpdateMapping,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write : @kintone_catalog.RecordWriteLimits,
   request : @kintone_catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -317,7 +317,7 @@ pub fn client_program_kintone_update_proposal_construction_capacity(
 #export_name("clientProgramKintoneUpdateFormConstructionCapacity")
 pub fn client_program_kintone_update_form_construction_capacity(
   mapping : @kintone_host.RecordUpdateMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @kintone_catalog.FormFieldLimits,
 ) -> @execution.ExecutionCapacity? {
   @kintone_host.record_update_form_construction_capacity(
@@ -329,7 +329,7 @@ pub fn client_program_kintone_update_form_construction_capacity(
 #export_name("clientProgramKintoneUpdateTargetConstructionCapacity")
 pub fn client_program_kintone_update_target_construction_capacity(
   mapping : @kintone_host.RecordUpdateMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   pages : @kintone_catalog.RecordPageLimits,
   values : @kintone_catalog.RecordValueLimits,
   limits : @kintone_catalog.RecordMutationLimits,
@@ -354,7 +354,7 @@ pub fn client_program_kintone_update_finalization_construction_capacity(
 #export_name("clientProgramKintoneUpdateResponseConstructionCapacity")
 pub fn client_program_kintone_update_response_construction_capacity(
   mapping : @kintone_host.RecordUpdateMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @kintone_catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {
   @kintone_host.record_update_response_construction_capacity(
@@ -375,13 +375,13 @@ pub fn client_program_kintone_update_add_construction_capacity(
 #export_name("clientProgramKintoneUpdateRecipeCapacities")
 pub fn client_program_kintone_update_recipe_capacities(
   original : Array[@execution.ExecutionCapacity],
-  output_limits : Array[Int],
+  output_limits : Array[Int32],
   cold_original : @execution.ExecutionCapacity?,
-  limits : Array[Int],
+  limits : Array[Int32],
   metadata_units : Int64,
-  response_read_quantum : Int,
-  control_wire_bytes : Int,
-  host_input_bytes : Int,
+  response_read_quantum : Int32,
+  control_wire_bytes : Int32,
+  host_input_bytes : Int32,
 ) -> Result[
   Array[@execution.ExecutionCapacity],
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -395,14 +395,14 @@ pub fn client_program_kintone_update_recipe_capacities(
 ///|
 fn kintone_guarded_recipe_capacities(
   original : Array[@execution.ExecutionCapacity],
-  output_limits : Array[Int],
+  output_limits : Array[Int32],
   cold_original : @execution.ExecutionCapacity?,
-  limits : Array[Int],
+  limits : Array[Int32],
   metadata_units : Int64,
-  response_read_quantum : Int,
-  control_wire_bytes : Int,
-  host_input_bytes : Int,
-  metadata_occurrences : Int,
+  response_read_quantum : Int32,
+  control_wire_bytes : Int32,
+  host_input_bytes : Int32,
+  metadata_occurrences : Int32,
   cold_includes_request : Bool,
 ) -> Result[
   Array[@execution.ExecutionCapacity],
@@ -509,7 +509,7 @@ fn kintone_guarded_recipe_capacities(
 #export_name("clientProgramKintoneUpdateMappingConstructionCapacity")
 pub fn client_program_kintone_update_mapping_construction_capacity(
   original : @kintone_host.RecordDeclaration,
-  source_count : Int,
+  source_count : Int32,
   input_units : Int64,
   limits : @client_row_source_host.RowDeclarationLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -521,9 +521,9 @@ pub fn client_program_kintone_update_mapping_construction_capacity(
 ///|
 #export_name("clientProgramKintoneUpdateInstallationConstructionCapacity")
 pub fn client_program_kintone_update_installation_construction_capacity(
-  fields : Int,
-  text_units : Int,
-  retained_text_units : Int,
+  fields : Int32,
+  text_units : Int32,
+  retained_text_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   @kintone_host.record_update_installation_construction_capacity(
     fields, text_units, retained_text_units,

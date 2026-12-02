@@ -7,8 +7,8 @@
 /// codec headroom nor a Resource permission.
 pub fn prepared_client_infer_graph_measurement_storage(
   occurrence : ClientInferOccurrence,
-  serialization? : ClientSerializationPlanGraph? = None,
-  native_keyed? : Bool = false,
+  serialization~ : ClientSerializationPlanGraph? = None,
+  native_keyed~ : Bool = false,
 ) -> @execution.PreparationRepresentationUnits? {
   guard client_infer_occurrence_matches(occurrence, occurrence.owner) &&
     client_infer_occurrence_output_step(occurrence) is Some(terminal) &&

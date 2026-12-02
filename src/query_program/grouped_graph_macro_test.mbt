@@ -19,7 +19,7 @@ test "grouping a Graph binding preserves the independently checked identity pred
       ") IS NOT NULL AND a.payload.score > 10 |> SELECT a.id AS id, a.payload.score AS score",
     )
     let actual = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         graph_projection_property_context(),
         construction_limits(),
@@ -48,7 +48,7 @@ test "grouped Graph arguments retain typed kind arity and scope refusals" {
       ("SELECT NODE_ID((a), (a)) AS score", false),
       ("SELECT a.id AS id |> WHERE NODE_ID((a)) IS NOT NULL", false),
     ] {
-    let actual = compile_query_script(
+    let actual = @query_program.compile_query_script(
       @query.parse_query_script(
         graph_projection_property_source(tail),
         syntax_limits(),
@@ -61,8 +61,8 @@ test "grouped Graph arguments retain typed kind arity and scope refusals" {
         actual
         is Err(
           Expression(
-            { issue: @expression.UnsupportedFunction, origin: Some(_), }
-          )
+            { issue: @expression.UnsupportedFunction, origin: Some(_), },
+          ),
         ),
         msg=tail,
       )
@@ -70,7 +70,7 @@ test "grouped Graph arguments retain typed kind arity and scope refusals" {
       assert_true(
         actual
         is Err(
-          Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+          Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
         ),
         msg=tail,
       )

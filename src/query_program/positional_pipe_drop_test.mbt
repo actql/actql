@@ -2,7 +2,7 @@
 test "positional DROP retains the earlier anonymous value" {
   let source = "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, y AS removed, -x |> DROP removed) ORDER BY a, b"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -58,7 +58,7 @@ test "positional DROP composes quoted names duplicates stars and ordinal LIMIT" 
       "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS v, -x AS `V`, y AS removed |> DROP removed) ORDER BY a, b",
       "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, y AS removed, -x |> DROP removed |> WHERE kept > 1 |> ORDER BY -kept |> LIMIT 1) ORDER BY a, b",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -82,7 +82,7 @@ test "positional DROP refuses private names missing targets and repeated targets
   let head = "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, y AS removed, -x |> DROP "
   for target in ["aql_set_anonymous_6", "`AQL_SET_ANONYMOUS_6`", "missing"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(head + target + ") ORDER BY a, b", syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -92,7 +92,7 @@ test "positional DROP refuses private names missing targets and repeated targets
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         head + "removed, `REMOVED`) ORDER BY a, b",
         syntax_limits(),
@@ -114,7 +114,7 @@ test "positional DROP does not restore removed names or SELECT input ranges" {
       "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> AS old |> SELECT x AS kept, y AS removed, -x |> DROP removed |> WHERE old.x > 0) ORDER BY a, b",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),

@@ -23,11 +23,12 @@ pub enum NativeClientEffectResumeAction {
 }
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum NativeClientEffectResumeFence {
   Current
   SettlementOnly
   Stale
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Readmission precedes the original journal transaction. An intervening Run
@@ -76,7 +77,7 @@ fn NativeClientRunJournal::claim_effect_resume_with_operations(
   current : () -> Bool,
   clock : () -> (String, Int64),
   operations : NativeClientJournalOperationAccess?,
-  expected_revision? : Int64? = None,
+  expected_revision~ : Int64? = None,
 ) -> Result[NativeClientEffectResumeAction, NativeClientRunJournalIssue] {
   if operations is Some(original) &&
     !physical_equal(self.database, original.reads.database) {
@@ -207,7 +208,7 @@ fn NativeClientRunJournal::effect_resume_fence_locked(
   self : NativeClientRunJournal,
   claim : NativeClientEffectResumeClaim,
   now_ms : Int64,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientEffectResumeFence, NativeClientRunJournalIssue] {
   if now_ms < 0L || now_ms > 9007199254740991L {
     return Err(Checkpoint(Resume(InvalidClock)))

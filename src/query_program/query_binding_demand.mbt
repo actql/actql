@@ -18,9 +18,9 @@ priv suberror DemandStop {
 fn trace_query_binding_demand(
   checked : BindingTopology,
   stage_arrays : Array[Array[@builder.Node]],
-  capture_count : Int,
+  capture_count : Int32,
   ranges : Array[ScriptBindingRange],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ScriptDemand, BindingDemandIssue] {
   let topology = checked.topology
   if checked.sourceviews is Some(views) &&
@@ -33,7 +33,7 @@ fn trace_query_binding_demand(
     return Err(ForeignStage)
   }
   let mut work = max_work
-  fn spend(count : Int) -> Unit raise DemandStop {
+  fn spend(count : Int32) -> Unit raise DemandStop {
     if count < 0 || count > work {
       raise DemandStop(WorkLimit)
     }
@@ -90,10 +90,10 @@ fn trace_query_binding_demand(
         }
       }
     }
-    let pending : Array[(Int, @pipeline.Target)] = []
+    let pending : Array[(Int32, @pipeline.Target)] = []
     let demanded_bodies = Array::make(ranges.length(), false)
     fn enqueue(
-      stage : Int,
+      stage : Int32,
       target : @pipeline.Target,
     ) -> Unit raise DemandStop {
       spend(1)

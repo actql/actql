@@ -19,19 +19,19 @@ pub fn gmail_label_list_facts_wire() -> String
 
 pub fn gmail_label_list_ids(GmailLabelListPage) -> Array[String]
 
-pub fn gmail_label_list_row_count(GmailLabelListPage) -> Int
+pub fn gmail_label_list_row_count(GmailLabelListPage) -> Int32
 
-pub fn gmail_label_list_rows_wire(GmailLabelListPage, Array[String], Int, Int, Int) -> Result[String, GmailLabelListIssue]
+pub fn gmail_label_list_rows_wire(GmailLabelListPage, Array[String], Int32, Int32, Int32) -> Result[String, GmailLabelListIssue]
 
-pub fn gmail_label_list_schema_wire(Int, Int, Int) -> Result[String, GmailLabelListIssue]
+pub fn gmail_label_list_schema_wire(Int32, Int32, Int32) -> Result[String, GmailLabelListIssue]
 
 pub fn gmail_thread_column_names() -> Array[String]
 
 pub fn gmail_thread_facts_wire() -> String
 
-pub fn gmail_thread_list_count(GmailThreadListPage) -> Int
+pub fn gmail_thread_list_count(GmailThreadListPage) -> Int32
 
-pub fn gmail_thread_list_id_at(GmailThreadListPage, Int) -> String?
+pub fn gmail_thread_list_id_at(GmailThreadListPage, Int32) -> String?
 
 pub fn gmail_thread_list_next_page_token(GmailThreadListPage) -> String?
 
@@ -45,31 +45,32 @@ pub fn gmail_thread_request_mailbox(GmailThreadRequest) -> String
 
 pub fn gmail_thread_request_matches(GmailThreadRead, GmailThreadRequest) -> Bool
 
-pub fn gmail_thread_request_ordinal(GmailThreadRequest) -> Int
+pub fn gmail_thread_request_ordinal(GmailThreadRequest) -> Int32
 
 pub fn gmail_thread_request_page_token(GmailThreadRequest) -> String?
 
 pub fn gmail_thread_request_target_id(GmailThreadRequest) -> String?
 
-pub fn gmail_thread_rows_wire(GmailThreadProjection, Array[String], Int, Int, Int) -> Result[String, GmailThreadIssue]
+pub fn gmail_thread_rows_wire(GmailThreadProjection, Array[String], Int32, Int32, Int32) -> Result[String, GmailThreadIssue]
 
-pub fn gmail_thread_schema_wire(Int, Int, Int) -> Result[String, GmailThreadIssue]
+pub fn gmail_thread_schema_wire(Int32, Int32, Int32) -> Result[String, GmailThreadIssue]
 
-pub fn gmail_thread_value_at(GmailThreadProjection, Int) -> @value_admission.CheckedValue?
+pub fn gmail_thread_value_at(GmailThreadProjection, Int32) -> @value_admission.CheckedValue?
 
 pub fn next_gmail_thread_request(GmailThreadRead) -> Result[GmailThreadRequest?, GmailThreadReadIssue]
 
-pub fn prepare_gmail_thread_read(String, GmailThreadListLimits, GmailThreadLimits, Int, Int) -> Result[GmailThreadRead, GmailThreadReadIssue]
+pub fn prepare_gmail_thread_read(String, GmailThreadListLimits, GmailThreadLimits, Int32, Int32) -> Result[GmailThreadRead, GmailThreadReadIssue]
 
 pub fn project_gmail_label_list(Bytes, GmailLabelListLimits) -> Result[GmailLabelListPage, GmailLabelListIssue]
 
-pub fn project_gmail_thread(Bytes, GmailThreadListPage, Int, GmailThreadLimits) -> Result[GmailThreadProjection, GmailThreadIssue]
+pub fn project_gmail_thread(Bytes, GmailThreadListPage, Int32, GmailThreadLimits) -> Result[GmailThreadProjection, GmailThreadIssue]
 
 pub fn project_gmail_thread_list(Bytes, GmailThreadListLimits) -> Result[GmailThreadListPage, GmailThreadListIssue]
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum GmailLabelListIssue {
   InvalidLimits
   BudgetExceeded
@@ -77,15 +78,15 @@ pub(all) enum GmailLabelListIssue {
   InvalidSelection(String)
   DuplicateLabel
   InvalidCell(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct GmailLabelListLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
 }
 
 pub struct GmailLabelListPage {
@@ -93,6 +94,7 @@ pub struct GmailLabelListPage {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GmailThreadIssue {
   InvalidLimits
   BudgetExceeded
@@ -102,35 +104,36 @@ pub(all) enum GmailThreadIssue {
   DuplicateMessage
   UnsupportedDate
   InvalidSelection(String)
-} derive(Eq, @debug.Debug)
-
-pub(all) struct GmailThreadLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_messages : Int
-  max_labels : Int
-  max_headers : Int
-  max_header_units : Int
-  max_comment_depth : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
 }
 
+pub(all) struct GmailThreadLimits {
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_messages : Int32
+  max_labels : Int32
+  max_headers : Int32
+  max_header_units : Int32
+  max_comment_depth : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum GmailThreadListIssue {
   InvalidLimits
   BudgetExceeded
   InvalidResponse
   DuplicateThread
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct GmailThreadListLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_id_bytes : Int
-  max_token_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_id_bytes : Int32
+  max_token_bytes : Int32
 }
 
 pub struct GmailThreadListPage {
@@ -147,6 +150,7 @@ pub struct GmailThreadRead {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GmailThreadReadIssue {
   InvalidLimits
   ForeignRequest
@@ -155,7 +159,7 @@ pub(all) enum GmailThreadReadIssue {
   DuplicateThread
   InvalidList(GmailThreadListIssue)
   InvalidThread(GmailThreadIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct GmailThreadRequest {
   // private fields

@@ -1,8 +1,8 @@
 ///|
 priv enum SourceFrame {
   Value(@decode.Cursor)
-  ArrayRest(@decode.Cursor, Int, Int)
-  ObjectRest(@decode.Cursor, Int, Int)
+  ArrayRest(@decode.Cursor, Int32, Int32)
+  ObjectRest(@decode.Cursor, Int32, Int32)
 }
 
 ///|

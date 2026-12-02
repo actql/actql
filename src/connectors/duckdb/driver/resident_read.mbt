@@ -3,12 +3,12 @@ pub fn borrow_resident_table(
   run : @strategy.CapturedDAG,
   store : DuckDBResidentStore,
   table : @strategy.ResidentTable,
-  task : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
-  max_sql_bytes : Int,
-  input_index? : Int = 0,
-  view_name? : String = "owned_input",
+  task : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  max_sql_bytes : Int32,
+  input_index~ : Int32 = 0,
+  view_name~ : String = "owned_input",
 ) -> Result[@strategy.ResidentRead, @strategy.RunIssue] {
   @strategy.borrow_resident_table(
     run,
@@ -56,13 +56,13 @@ pub fn cancel_resident_inputs(
 pub fn prepare_resident_inputs(
   run : @strategy.CapturedDAG,
   store : DuckDBResidentStore,
-  task : Int,
+  task : Int32,
   tables : Array[@strategy.ResidentTable],
   choice : @connector.FixedComputeChoice,
   prepared : @connector.PreparedCompute[@duckdb.FixedCompute],
-  max_entries : Int,
-  max_name_bytes : Int,
-  max_sql_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  max_sql_bytes : Int32,
 ) -> Result[DuckDBResidentInputs, @strategy.RunIssue] {
   guard @connector.fixed_compute_choice_payload(choice, prepared)
     is Some(compute) else {
@@ -115,7 +115,7 @@ pub fn prepare_resident_inputs(
 /// by this task. SQL execution remains in the private managed environment.
 pub fn resident_input_scan_reuse(
   inputs : DuckDBResidentInputs,
-  port : Int,
+  port : Int32,
   input : @execution.ProducerRead,
 ) -> @execution.RetainedScanReuse? {
   @execution.prepare_trusted_retained_scan_reuse(input, inputs, fn(

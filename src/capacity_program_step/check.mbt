@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   MissingStep
   SubjectMismatch
@@ -9,14 +10,14 @@ pub(all) enum Issue {
   ValueMismatch
   InvalidDerivation
   InputCountMismatch
-  InputOwnerMismatch(Int)
-  InputTargetMismatch(Int)
-  InputWitnessMismatch(Int)
-  InputUnitMismatch(Int)
+  InputOwnerMismatch(Int32)
+  InputTargetMismatch(Int32)
+  InputWitnessMismatch(Int32)
+  InputUnitMismatch(Int32)
   BoundOverflow
   InvalidInputWorkLimit
   InputWorkLimit
-  MissingInputProducer(Int)
+  MissingInputProducer(Int32)
   InvalidBindingLimits
   BindingOwnerMismatch
   BindingWorkLimit
@@ -27,17 +28,17 @@ pub(all) enum Issue {
   OperandWorkLimit
   MissingJoinUniqueness
   InvalidSeriesCount(@series.CountIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// An owner-relative operation application, not a Program identity or Plan.
 struct StepBound {
   pipeline : @pipeline.CheckedPipeline
-  index : Int
+  index : Int32
   proof : @wire.ProgramProofClaim
   inputs : Array[BoundInput]
-  input_work : Int
-  operand_work : Int
+  input_work : Int32
+  operand_work : Int32
   bindings : CountBindings?
   join_evidence : @pipeline.JoinEvidence?
   enforcement : OutputEnforcement?
@@ -77,7 +78,7 @@ fn source_target(
 /// Not an authored alias, source pointer, semantic CID or external compiler ID.
 pub fn subject_ref(
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
 ) -> String? {
   @pipeline.step_at(pipeline, index).map(_ => {
     "checked-step:" + index.to_string()
@@ -89,7 +90,7 @@ pub fn subject_ref(
 /// Ordered data inputs and their unresolved validations remain on the pipeline.
 pub fn check(
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
   proof : @wire.ProgramProofClaim,
 ) -> Result[StepBound, Issue] {
   check_with_inputs(pipeline, index, proof, [])
@@ -104,10 +105,10 @@ priv enum Rule {
   Sum
   Multiply(Int64)
   QueryTopK(Int64)
-  Ranking(Int, Int64?)
+  Ranking(Int32, Int64?)
   Join(@join.Kind)
-  GraphMeasure(@arithmetic.BoundUnit, @arithmetic.BoundUnit, Int, Int64)
-  GraphConstructionMeasure(@arithmetic.BoundUnit, Int, Int)
+  GraphMeasure(@arithmetic.BoundUnit, @arithmetic.BoundUnit, Int32, Int64)
+  GraphConstructionMeasure(@arithmetic.BoundUnit, Int32, Int32)
 }
 
 ///|
@@ -396,12 +397,12 @@ fn forwarded_input(
 /// Imported external facts and Program identity require their separate owners.
 pub fn check_with_inputs(
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
   proof : @wire.ProgramProofClaim,
   inputs : Array[StepBound],
-  max_input_work? : Int = 0,
-  max_operand_work? : Int = 0,
-  bindings? : CountBindings? = None,
+  max_input_work~ : Int32 = 0,
+  max_operand_work~ : Int32 = 0,
+  bindings~ : CountBindings? = None,
 ) -> Result[StepBound, Issue] {
   check_application(
     pipeline,
@@ -421,12 +422,12 @@ pub fn check_with_inputs(
 /// Matching input coordinates do not replace exact pipeline/source ownership.
 pub fn check_with_sources(
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
   proof : @wire.ProgramProofClaim,
   inputs : Array[BoundInput],
-  max_input_work? : Int = 0,
-  max_operand_work? : Int = 0,
-  bindings? : CountBindings? = None,
+  max_input_work~ : Int32 = 0,
+  max_operand_work~ : Int32 = 0,
+  bindings~ : CountBindings? = None,
 ) -> Result[StepBound, Issue] {
   check_application(
     pipeline,
@@ -446,10 +447,10 @@ pub fn check_with_sources(
 /// This retains assertions and key-producer obligations; it does not discharge them.
 pub fn check_join_with_uniqueness(
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
   proof : @wire.ProgramProofClaim,
   inputs : Array[StepBound],
-  max_input_work? : Int = 0,
+  max_input_work~ : Int32 = 0,
 ) -> Result[StepBound, Issue] {
   check_application(
     pipeline,
@@ -467,16 +468,16 @@ pub fn check_join_with_uniqueness(
 ///|
 fn check_application(
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
   proof : @wire.ProgramProofClaim,
-  n : Int,
-  get_input : (Int) -> BoundInput,
-  max_input_work : Int,
-  max_operand_work : Int,
+  n : Int32,
+  get_input : (Int32) -> BoundInput,
+  max_input_work : Int32,
+  max_operand_work : Int32,
   bindings : CountBindings?,
   refine_join : Bool,
-  usage? : Array[Int]? = None,
-  aggregate_work? : Int? = None,
+  usage~ : Array[Int32]? = None,
+  aggregate_work~ : Int32? = None,
 ) -> Result[StepBound, Issue] {
   if max_input_work < 0 {
     return Err(InvalidInputWorkLimit)
@@ -537,7 +538,7 @@ fn check_application(
   // Proof arrays sort capacity operands but retain repetitions. Derivations
   // below must still match their actual left/right data roles.
   if rule is Ranking(_, _) || rule is GraphConstructionMeasure(_, _, _) {
-    let remaining : Map[String, Int] = Map([])
+    let remaining : Map[String, Int32] = Map([])
     for id in ids {
       remaining[id] = remaining.get(id).unwrap_or(0) + 1
     }
@@ -627,8 +628,8 @@ fn rule_output_unit(rule : Rule) -> @arithmetic.BoundUnit {
 priv struct PreparedBoundInputs {
   ids : Array[String]
   inputs : Array[BoundInput]
-  input_work : Int
-  operand_work : Int
+  input_work : Int32
+  operand_work : Int32
 }
 
 ///|
@@ -638,12 +639,12 @@ fn prepare_bound_inputs(
   pipeline : @pipeline.CheckedPipeline,
   step : @pipeline.CheckedStep,
   rule : Rule,
-  n : Int,
-  get_input : (Int) -> BoundInput,
-  max_input_work : Int,
-  max_operand_work : Int,
-  usage : Array[Int]?,
-  aggregate_work? : Int? = None,
+  n : Int32,
+  get_input : (Int32) -> BoundInput,
+  max_input_work : Int32,
+  max_operand_work : Int32,
+  usage : Array[Int32]?,
+  aggregate_work~ : Int32? = None,
 ) -> Result[PreparedBoundInputs, Issue] {
   let operand_work = if rule is Ranking(_, _) ||
     rule is GraphConstructionMeasure(_, _, _) {
@@ -789,7 +790,7 @@ pub fn checked_pipeline(v : StepBound) -> @pipeline.CheckedPipeline {
 }
 
 ///|
-pub fn checked_step(v : StepBound) -> Int {
+pub fn checked_step(v : StepBound) -> Int32 {
   v.index
 }
 
@@ -799,12 +800,12 @@ pub fn checked_proof(v : StepBound) -> @wire.ProgramProofClaim {
 }
 
 ///|
-pub fn input_count(v : StepBound) -> Int {
+pub fn input_count(v : StepBound) -> Int32 {
   v.inputs.length()
 }
 
 ///|
-pub fn input_at(v : StepBound, index : Int) -> StepBound? {
+pub fn input_at(v : StepBound, index : Int32) -> StepBound? {
   match v.inputs.get(index) {
     Some(StepInput(step)) => Some(step)
     _ => None
@@ -813,19 +814,19 @@ pub fn input_at(v : StepBound, index : Int) -> StepBound? {
 
 ///|
 /// All dependency kinds; input_at exposes only operation dependencies.
-pub fn source_at(v : StepBound, index : Int) -> BoundInput? {
+pub fn source_at(v : StepBound, index : Int32) -> BoundInput? {
   v.inputs.get(index)
 }
 
 ///|
 /// Producer-input and non-expanding step links, across repeated operands.
-pub fn input_work(v : StepBound) -> Int {
+pub fn input_work(v : StepBound) -> Int32 {
   v.input_work
 }
 
 ///|
 /// Linear ranking operand passes, separate from producer traversal work.
-pub fn operand_work(v : StepBound) -> Int {
+pub fn operand_work(v : StepBound) -> Int32 {
   v.operand_work
 }
 

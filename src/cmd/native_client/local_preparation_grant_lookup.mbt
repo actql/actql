@@ -28,7 +28,7 @@ fn local_preparation_grant_lookup(
   crypto : @local_crypto.Library,
   input_root : String,
   child : @argparse.Matches,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> String raise ClientStop {
   let scope = local_host_result(
     host.authority_scope_cid(

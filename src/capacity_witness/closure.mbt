@@ -1,16 +1,17 @@
 ///|
 pub(all) struct ClosureLimits {
-  max_witnesses : Int
-  max_references : Int
+  max_witnesses : Int32
+  max_references : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClosureIssue {
   InvalidClosureLimits
   ClosureBudgetExceeded
-  UnresolvedEnforcement(Int, String)
+  UnresolvedEnforcement(Int32, String)
   InvalidArithmetic(@arithmetic.ReferenceIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Canonical claims with a complete checked arithmetic graph. External sources,
@@ -18,11 +19,11 @@ pub(all) enum ClosureIssue {
 struct ArithmeticClaims {
   witnesses : Array[WireWitness]
   graph : @arithmetic.LinkedArithmetic
-  references : Int
+  references : Int32
 }
 
 ///|
-fn operand_count(d : Derivation) -> Int {
+fn operand_count(d : Derivation) -> Int32 {
   match d {
     SourceValue | Clamp(None, _) => 0
     Preserve(_) | Multiply(_, _) | Clamp(Some(_), _) | EnforcedCeiling(_) => 1
@@ -99,17 +100,17 @@ fn arithmetic_claims(
 }
 
 ///|
-pub fn claim_count(claims : ArithmeticClaims) -> Int {
+pub fn claim_count(claims : ArithmeticClaims) -> Int32 {
   claims.witnesses.length()
 }
 
 ///|
-pub fn claim_at(claims : ArithmeticClaims, index : Int) -> WireWitness? {
+pub fn claim_at(claims : ArithmeticClaims, index : Int32) -> WireWitness? {
   claims.witnesses.get(index)
 }
 
 ///|
-pub fn claim_index(claims : ArithmeticClaims, identity : String) -> Int? {
+pub fn claim_index(claims : ArithmeticClaims, identity : String) -> Int32? {
   if !valid_cid(identity) {
     return None
   }
@@ -124,6 +125,6 @@ pub fn claim_arithmetic(
 }
 
 ///|
-pub fn claim_reference_count(claims : ArithmeticClaims) -> Int {
+pub fn claim_reference_count(claims : ArithmeticClaims) -> Int32 {
   claims.references
 }

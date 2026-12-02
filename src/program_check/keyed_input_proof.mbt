@@ -13,13 +13,13 @@ fn prepare_keyed_input_proofs(
   units : Array[BuiltUnit],
   checks : Array[SourceExecution],
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> Array[KeyedInputProof] raise UnitBuildFailure {
   let out = []
   // Coordinates are local to the already audited Stage closure. Repeated
   // acquisitions retain separate entries but share the exact converted proof.
-  let converted : Map[(Int, Int, Int), ReidentifiedStep] = Map([])
-  let acquired : Map[(Int, Int, Int), ReidentifiedSourceInput] = Map([])
+  let converted : Map[(Int32, Int32, Int32), ReidentifiedStep] = Map([])
+  let acquired : Map[(Int32, Int32, Int32), ReidentifiedSourceInput] = Map([])
   let session = match conversion {
     Some(session) => session
     None => proof_conversion(units, budget)
@@ -125,14 +125,14 @@ fn prepare_keyed_input_proofs(
 }
 
 ///|
-pub fn keyed_input_proof_count(program : CheckedProgram) -> Int {
+pub fn keyed_input_proof_count(program : CheckedProgram) -> Int32 {
   program.keyed_input_proofs.length()
 }
 
 ///|
 pub fn keyed_input_proof_at(
   program : CheckedProgram,
-  index : Int,
+  index : Int32,
 ) -> KeyedInputProof? {
   program.keyed_input_proofs.get(index)
 }

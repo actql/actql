@@ -6,12 +6,12 @@
 ///|
 #export_name("clientProgramKintoneLookupLimits")
 pub fn client_program_kintone_lookup_limits(
-  max_key_bytes : Int,
-  max_columns : Int,
-  max_comparison_work : Int,
-  max_request_bytes : Int,
-  max_request_nodes : Int,
-  max_request_depth : Int,
+  max_key_bytes : Int32,
+  max_columns : Int32,
+  max_comparison_work : Int32,
+  max_request_bytes : Int32,
+  max_request_nodes : Int32,
+  max_request_depth : Int32,
 ) -> @kintone_catalog.RecordLookupLimits {
   {
     max_key_bytes,
@@ -70,7 +70,7 @@ pub fn client_program_kintone_lookup_recheck_form(
 #export_name("clientProgramKintoneLookupResponse")
 pub fn client_program_kintone_lookup_response(
   request : @kintone_catalog.RecordLookupRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   limits : @kintone_catalog.RecordPageLimits,
 ) -> Result[

@@ -2,10 +2,11 @@
 pub(all) struct ModelTaskLimits {
   bodies : Limits
   contracts : @value_contract.Limits
-  max_work : Int
+  max_work : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelTaskIssueKind {
   InvalidLimits
   TaskLimit
@@ -21,7 +22,7 @@ pub(all) enum ModelTaskIssueKind {
   UnknownSelector(String)
   ReferenceMismatch
   InvalidDecision(DecisionIssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct ModelTaskIssue {
@@ -38,10 +39,11 @@ pub struct ModelGeneration {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ModelTaskKind {
   StructuredGenerate
   Decision
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct ModelDataHandling {
@@ -75,20 +77,20 @@ struct ModelTaskContract {
 struct ModelTasks {
   environment : WireEnvironment
   entries : Array[ModelTaskContract]
-  selectors : Map[String, Int]
-  bytes : Int
-  nodes : Int
-  work : Int
-  contract_nodes : Int
-  contract_text : Int
+  selectors : Map[String, Int32]
+  bytes : Int32
+  nodes : Int32
+  work : Int32
+  contract_nodes : Int32
+  contract_text : Int32
 }
 
 ///|
 priv struct ModelTaskBudget {
   limits : ModelTaskLimits
-  mut work : Int
-  mut contract_nodes : Int
-  mut contract_text : Int
+  mut work : Int32
+  mut contract_nodes : Int32
+  mut contract_text : Int32
 }
 
 ///|
@@ -107,7 +109,7 @@ fn[T] model_task_fail(
 ///|
 fn model_task_charge(
   b : ModelTaskBudget,
-  amount : Int,
+  amount : Int32,
   source : @decode.Cursor,
 ) -> Unit raise ModelTaskStop {
   if amount < 0 || amount > b.limits.max_work - b.work {
@@ -525,7 +527,7 @@ pub fn check_model_tasks(
   }
   let b = { limits, work: 0, contract_nodes: 0, contract_text: 0, }
   let entries = []
-  let selectors : Map[String, Int] = Map([])
+  let selectors : Map[String, Int32] = Map([])
   let mut bytes = 0
   let mut nodes = 0
   try {
@@ -566,7 +568,9 @@ pub fn model_tasks_environment(v : ModelTasks) -> WireEnvironment {
 }
 
 ///|
-pub fn model_tasks_usage(v : ModelTasks) -> (Int, Int, Int, Int, Int, Int) {
+pub fn model_tasks_usage(
+  v : ModelTasks,
+) -> (Int32, Int32, Int32, Int32, Int32, Int32) {
   (
     v.bytes,
     v.nodes,
@@ -578,7 +582,7 @@ pub fn model_tasks_usage(v : ModelTasks) -> (Int, Int, Int, Int, Int, Int) {
 }
 
 ///|
-pub fn model_task_at(v : ModelTasks, i : Int) -> ModelTaskContract? {
+pub fn model_task_at(v : ModelTasks, i : Int32) -> ModelTaskContract? {
   v.entries.get(i)
 }
 
@@ -680,12 +684,12 @@ pub fn model_task_accepts_classification(
 }
 
 ///|
-pub fn model_task_region_count(v : ModelTaskContract) -> Int {
+pub fn model_task_region_count(v : ModelTaskContract) -> Int32 {
   v.data_handling.regions.length()
 }
 
 ///|
-pub fn model_task_region_at(v : ModelTaskContract, index : Int) -> String? {
+pub fn model_task_region_at(v : ModelTaskContract, index : Int32) -> String? {
   v.data_handling.regions.get(index)
 }
 

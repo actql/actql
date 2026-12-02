@@ -22,7 +22,7 @@ fn pipeline(
 ///|
 fn pipeline_text(
   text : String,
-  parameters? : @parameter.Declarations? = None,
+  parameters~ : @parameter.Declarations? = None,
 ) -> @pipeline.CheckedPipeline {
   let source = @source.parse_json(text, {
     max_input_bytes: 4096,

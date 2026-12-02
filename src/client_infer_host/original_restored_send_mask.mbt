@@ -24,7 +24,7 @@ fn original_restored_send_mask_originals(active : Execution) -> Bool {
 /// permitted maximum attempts. No Model-use/handoff/Ready grow is permitted.
 pub fn prepare_original_restored_send_mask(
   active : Execution,
-) -> Result[Int, Issue] {
+) -> Result[Int32, Issue] {
   guard active.durable_calls &&
     !active.reclaimed &&
     !active.cancelled &&
@@ -82,7 +82,10 @@ pub fn prepare_original_restored_send_mask(
 ///|
 // Fresh mutable same-Read check immediately before the Core copy. A prior
 // count is neither an Allow decision nor a transferable numerical grant.
-fn original_restored_send_mask_current(active : Execution, count : Int) -> Bool {
+fn original_restored_send_mask_current(
+  active : Execution,
+  count : Int32,
+) -> Bool {
   guard active.identity_body is Some(body) &&
     body.send_mask_funded == count &&
     active.original_preparation is Some(original) &&

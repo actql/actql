@@ -4,8 +4,8 @@
 /// runtime; the caller supplies only captured counts to the Common issuer.
 /// This quote grants no writable property or permission.
 pub fn execution_mapping_construction_capacity(
-  field_count : Int,
-  source_count : Int,
+  field_count : Int32,
+  source_count : Int32,
   input_units : Int64,
   limits : MappingLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -41,7 +41,7 @@ pub fn execution_mapping_construction_capacity(
     1024L * s,
   ).to_int()
   let nodes = Int64::min(limits.max_nodes.to_int64(), 256L + 128L * f + 64L * s).to_int()
-  let depth = Int::min(limits.max_depth, 16)
+  let depth = Int32::min(limits.max_depth, 16)
   // The result keeps the final document, selected names/sources, canonical
   // identifiers and its native/Host projection records. Original field text
   // and the immutable Catalog are references; the final document owns text.

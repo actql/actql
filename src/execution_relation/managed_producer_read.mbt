@@ -5,11 +5,11 @@
 struct ManagedProducerRead[T] {
   identity : Ref[Unit]
   receiver : @lower.BoundPrepared
-  consumer_step : Int?
-  input_index : Int
+  consumer_step : Int32?
+  input_index : Int32
   output : ManagedCompletedOutput[T]
   schema : @schema.Schema
-  columns : Array[Int]
+  columns : Array[Int32]
 }
 
 ///|
@@ -24,11 +24,11 @@ pub(all) enum ManagedProducerReadIssue {
 /// Only the projection already checked on the receiving input is admitted.
 pub fn[T] prepare_managed_producer_read(
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
   output : ManagedCompletedOutput[T],
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[ManagedProducerRead[T], ManagedProducerReadIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(View(InvalidLimits))
@@ -138,11 +138,11 @@ pub fn[T] prepare_managed_producer_read(
 /// no author-visible pipeline input or projection is fabricated here.
 pub fn[T] prepare_managed_operation_read(
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  input_index : Int,
+  consumer_step : Int32,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
   output : ManagedCompletedOutput[T],
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[ManagedProducerRead[T], ManagedProducerReadIssue] {
   if max_entries < 0 {
     return Err(View(InvalidLimits))
@@ -200,7 +200,7 @@ pub fn[T] managed_producer_read_receiver(
 ///|
 pub fn[T] managed_producer_read_input_index(
   input : ManagedProducerRead[T],
-) -> Int {
+) -> Int32 {
   input.input_index
 }
 
@@ -214,15 +214,15 @@ pub fn[T] managed_producer_read_schema(
 ///|
 pub fn[T] managed_producer_read_row_count(
   input : ManagedProducerRead[T],
-) -> Int {
+) -> Int32 {
   input.output.material.receipt.rows
 }
 
 ///|
 pub fn[T] managed_producer_read_column(
   input : ManagedProducerRead[T],
-  column : Int,
-) -> Int? {
+  column : Int32,
+) -> Int32? {
   input.columns.get(column)
 }
 
@@ -232,8 +232,8 @@ pub fn[T] managed_producer_read_column(
 /// This quote neither pins the source nor authorizes any transfer.
 pub fn[T] managed_producer_read_wire_transfer_bound(
   input : ManagedProducerRead[T],
-  max_columns : Int,
-  max_bytes : Int,
+  max_columns : Int32,
+  max_bytes : Int32,
 ) -> Int64? {
   if !managed_producer_read_available(input) {
     return None

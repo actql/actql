@@ -65,7 +65,7 @@ pub fn issue_client_effect_run_materials(
   program : String,
   parameters_wire : String?,
   effect_limits : ClientEffectComputationLimits,
-  request? : ClientRequestIdentity? = None,
+  request~ : ClientRequestIdentity? = None,
 ) -> Result[String, ClientEffectRunMaterialsIssue] {
   if allowed.compilation.normalization_profile is Some(_) {
     return Err(Normalization(MissingOriginalJournal))
@@ -190,22 +190,22 @@ pub fn admit_client_effect_run_materials(
   manifests : ClientCompilationManifests,
   limits : ClientValuesRunMaterialsLimits,
   effect_limits : ClientEffectComputationLimits,
-  original_materials? : ClientEffectIssuedNormalizationMaterials? = None,
-  expected_request? : ClientRequestIdentity? = None,
-  original_source? : ClientSourcePreparation? = None,
-  numeric_profile_cid? : String? = None,
-  original_compilation? : ClientEffectCompilation? = None,
-  request_value_policies? : ((@checked.EffectComputationCandidate) -> Result[
+  original_materials~ : ClientEffectIssuedNormalizationMaterials? = None,
+  expected_request~ : ClientRequestIdentity? = None,
+  original_source~ : ClientSourcePreparation? = None,
+  numeric_profile_cid~ : String? = None,
+  original_compilation~ : ClientEffectCompilation? = None,
+  request_value_policies~ : ((@checked.EffectComputationCandidate) -> Result[
     Array[@checked.HostRequestValuePolicyEvidence],
     ClientEffectComputationIssue,
   ])? = None,
-  before_compilation? : ((ClientEffectCompilationConstructionInput) -> Result[
+  before_compilation~ : ((ClientEffectCompilationConstructionInput) -> Result[
     Unit,
     ClientEffectRunMaterialsIssue,
   ])? = None,
-  before_body? : ((String, Int, Int, Int) -> Bool)? = None,
-  original_environment? : @checked.CheckEnvironment? = None,
-  retained_submission_input? : ClientEffectRetainedSubmissionInput? = None,
+  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
+  original_environment~ : @checked.CheckEnvironment? = None,
+  retained_submission_input~ : ClientEffectRetainedSubmissionInput? = None,
 ) -> Result[ClientEffectRunMaterials, ClientEffectRunMaterialsIssue] {
   if retained_submission_input is Some(input) &&
     (

@@ -30,17 +30,23 @@ test "non-expression parameters retain count window aggregate and frame position
     Ok(p) => p
     Err(issue) => fail(@debug.to_string(issue.kind))
   }
-  let slots = collect_parameter_slots(p, max_work=1000, max_slots=100).unwrap()
+  let slots = @pipeline_typing.collect_parameter_slots(
+    p,
+    max_work=1000,
+    max_slots=100,
+  ).unwrap()
   let expected = [
     "/0/take", "/1/take/count", "/1/take/offset", "/2/row_window/size", "/2/row_window/step",
     "/2/row_window/offset", "/3/group/aggregates/x/fraction", "/4/analytic/functions/prev/offset",
     "/4/analytic/frame/start/preceding",
   ]
-  assert_eq(parameter_slot_count(slots), expected.length())
-  assert_true(physical_equal(parameter_slots_pipeline(slots), p))
+  assert_eq(@pipeline_typing.parameter_slot_count(slots), expected.length())
+  assert_true(
+    physical_equal(@pipeline_typing.parameter_slots_pipeline(slots), p),
+  )
   let occurrences = []
-  for i in 0..<parameter_slot_count(slots) {
-    let slot = parameter_slot_at(slots, i).unwrap()
+  for i in 0..<@pipeline_typing.parameter_slot_count(slots) {
+    let slot = @pipeline_typing.parameter_slot_at(slots, i).unwrap()
     let syntax = @expression.admit(slot.source, {
       max_nodes: 10,
       max_depth: 10,
@@ -72,23 +78,36 @@ test "non-expression parameters retain count window aggregate and frame position
   }
   expected.sort_by(@canonical.compare_utf16)
   assert_eq(paths, expected)
-  let work = parameter_slots_work(slots)
+  let work = @pipeline_typing.parameter_slots_work(slots)
   assert_true(
-    collect_parameter_slots(p, max_work=work, max_slots=expected.length())
+    @pipeline_typing.collect_parameter_slots(
+      p,
+      max_work=work,
+      max_slots=expected.length(),
+    )
     is Ok(_),
   )
   assert_true(
-    collect_parameter_slots(p, max_work=work - 1, max_slots=100)
+    @pipeline_typing.collect_parameter_slots(
+      p,
+      max_work=work - 1,
+      max_slots=100,
+    )
     is Err(WorkLimit),
   )
   assert_true(
-    collect_parameter_slots(p, max_work=work, max_slots=expected.length() - 1)
+    @pipeline_typing.collect_parameter_slots(
+      p,
+      max_work=work,
+      max_slots=expected.length() - 1,
+    )
     is Err(SlotLimit),
   )
   assert_true(
-    collect_parameter_slots(p, max_work=-1, max_slots=100) is Err(InvalidLimits),
+    @pipeline_typing.collect_parameter_slots(p, max_work=-1, max_slots=100)
+    is Err(InvalidLimits),
   )
-  assert_true(parameter_slot_at(slots, -1) is None)
+  assert_true(@pipeline_typing.parameter_slot_at(slots, -1) is None)
 }
 
 ///|
@@ -104,13 +123,18 @@ test "time-series steps retain direct parameter slots" {
     None,
     limits(),
   ).unwrap()
-  let slots = collect_parameter_slots(p, max_work=100, max_slots=1).unwrap()
-  assert_eq(parameter_slot_count(slots), 1)
-  assert_eq(@decode.cursor_path(parameter_slot_at(slots, 0).unwrap().source), [
-    @source.Index(0),
-    @source.Key("time_series"),
-    @source.Key("step"),
-  ])
+  let slots = @pipeline_typing.collect_parameter_slots(
+    p,
+    max_work=100,
+    max_slots=1,
+  ).unwrap()
+  assert_eq(@pipeline_typing.parameter_slot_count(slots), 1)
+  assert_eq(
+    @decode.cursor_path(
+      @pipeline_typing.parameter_slot_at(slots, 0).unwrap().source,
+    ),
+    [@source.Index(0), @source.Key("time_series"), @source.Key("step")],
+  )
 }
 
 ///|
@@ -124,18 +148,24 @@ test "parameterized Graph bounds retains each exact threshold occurrence" {
     None,
     limits(),
   ).unwrap()
-  let slots = collect_parameter_slots(checked, max_work=100, max_slots=2).unwrap()
-  assert_eq(parameter_slot_count(slots), 2)
-  assert_eq(@decode.cursor_path(parameter_slot_at(slots, 0).unwrap().source), [
-    @source.Index(0),
-    @source.Key("graph_bounds"),
-    @source.Key("max_nodes"),
-  ])
-  assert_eq(@decode.cursor_path(parameter_slot_at(slots, 1).unwrap().source), [
-    @source.Index(0),
-    @source.Key("graph_bounds"),
-    @source.Key("max_degree"),
-  ])
+  let slots = @pipeline_typing.collect_parameter_slots(
+    checked,
+    max_work=100,
+    max_slots=2,
+  ).unwrap()
+  assert_eq(@pipeline_typing.parameter_slot_count(slots), 2)
+  assert_eq(
+    @decode.cursor_path(
+      @pipeline_typing.parameter_slot_at(slots, 0).unwrap().source,
+    ),
+    [@source.Index(0), @source.Key("graph_bounds"), @source.Key("max_nodes")],
+  )
+  assert_eq(
+    @decode.cursor_path(
+      @pipeline_typing.parameter_slot_at(slots, 1).unwrap().source,
+    ),
+    [@source.Index(0), @source.Key("graph_bounds"), @source.Key("max_degree")],
+  )
 }
 
 ///|
@@ -149,13 +179,22 @@ test "parameterized Graph components retains its output bound slot" {
     None,
     limits(),
   ).unwrap()
-  let slots = collect_parameter_slots(checked, max_work=100, max_slots=1).unwrap()
-  assert_eq(parameter_slot_count(slots), 1)
-  assert_eq(@decode.cursor_path(parameter_slot_at(slots, 0).unwrap().source), [
-    @source.Index(0),
-    @source.Key("components"),
-    @source.Key("max_output_rows"),
-  ])
+  let slots = @pipeline_typing.collect_parameter_slots(
+    checked,
+    max_work=100,
+    max_slots=1,
+  ).unwrap()
+  assert_eq(@pipeline_typing.parameter_slot_count(slots), 1)
+  assert_eq(
+    @decode.cursor_path(
+      @pipeline_typing.parameter_slot_at(slots, 0).unwrap().source,
+    ),
+    [
+      @source.Index(0),
+      @source.Key("components"),
+      @source.Key("max_output_rows"),
+    ],
+  )
 }
 
 ///|
@@ -175,16 +214,26 @@ test "cell and sequence parameters do not inspect literals metadata or predicate
     Ok(p) => p
     Err(issue) => fail(@debug.to_string(issue.kind))
   }
-  let slots = collect_parameter_slots(p, max_work=1000, max_slots=10).unwrap()
-  assert_eq(parameter_slot_count(slots), 4)
-  assert_eq(parameter_slot_at(slots, 0).unwrap().step, 0)
+  let slots = @pipeline_typing.collect_parameter_slots(
+    p,
+    max_work=1000,
+    max_slots=10,
+  ).unwrap()
+  assert_eq(@pipeline_typing.parameter_slot_count(slots), 4)
+  assert_eq(@pipeline_typing.parameter_slot_at(slots, 0).unwrap().step, 0)
   for i in 0..<4 {
-    assert_eq(parameter_slot_at(slots, i).unwrap().name, "n")
+    assert_eq(@pipeline_typing.parameter_slot_at(slots, i).unwrap().name, "n")
   }
-  let expressions = collect_expression_slots(p, max_work=100, max_slots=10).unwrap()
-  assert_eq(expression_slot_count(expressions), 2)
+  let expressions = @pipeline_typing.collect_expression_slots(
+    p,
+    max_work=100,
+    max_slots=10,
+  ).unwrap()
+  assert_eq(@pipeline_typing.expression_slot_count(expressions), 2)
   let refs = @expression.parameter_references(
-    @typing.expression(expression_slot_at(expressions, 0).unwrap().expression),
+    @typing.expression(
+      @pipeline_typing.expression_slot_at(expressions, 0).unwrap().expression,
+    ),
   )
   assert_eq(refs.map(r => r.name), ["flag"])
 }

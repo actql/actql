@@ -42,7 +42,7 @@ test "handed off consumer observes original origin without restoring initial usa
 
 ///|
 fn handed_off_output_fixture(
-  quantities? : QuantityAmounts? = None,
+  quantities~ : QuantityAmounts? = None,
 ) -> (Ledger, FundedReadConsumer[OriginalReadTestOrigin], Reservation) {
   let ledger = create_ledger({
     planning_work: 100,
@@ -233,7 +233,7 @@ test "same adopted preparation publication growth retains its handed off Read or
   let identity = begin_original_ledger_inventory(ledger, bootstrap, 5, 0, 0).unwrap()
   let input = [1]
   let body = [2]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     16760L,

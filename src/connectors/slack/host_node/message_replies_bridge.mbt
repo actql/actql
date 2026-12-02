@@ -2,21 +2,21 @@
 #export_name("slackPrepareMessageReplies")
 pub fn slack_prepare_message_replies(
   page : @catalog.SlackMessagePage,
-  index : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_cursor_bytes : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  comparison_nodes : Int,
-  comparison_depth : Int,
-  comparison_text_bytes : Int,
-  max_pages : Int,
-  max_total_rows : Int,
-  max_total_bytes : Int,
-  max_work : Int,
+  index : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_cursor_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  comparison_nodes : Int32,
+  comparison_depth : Int32,
+  comparison_text_bytes : Int32,
+  max_pages : Int32,
+  max_total_rows : Int32,
+  max_total_bytes : Int32,
+  max_work : Int32,
 ) -> Result[@catalog.SlackMessageReplies, @catalog.SlackMessagePageIssue] {
   @catalog.prepare_slack_message_replies(page, index, {
     page: {
@@ -45,7 +45,7 @@ pub fn slack_prepare_message_replies(
 pub fn slack_message_replies_matches_original(
   replies : @catalog.SlackMessageReplies,
   page : @catalog.SlackMessagePage,
-  index : Int,
+  index : Int32,
 ) -> Bool {
   @catalog.slack_message_replies_matches_original(replies, page, index)
 }
@@ -74,19 +74,19 @@ pub fn slack_message_replies_request_json(
 ) -> String {
   let cursor : Json = match
     @catalog.slack_message_replies_request_cursor(request) {
-    Some(value) => value.to_json()
+    Some(value) => Json(value)
     None => Json::null()
   }
   let oldest : Json = match
     @catalog.slack_message_replies_request_oldest(request) {
-    Some(value) => value.to_json()
+    Some(value) => Json(value)
     None => Json::null()
   }
   (
     {
-      "channel": @catalog.slack_message_replies_request_channel(request).to_json(),
-      "ts": @catalog.slack_message_replies_request_ts(request).to_json(),
-      "ordinal": @catalog.slack_message_replies_request_ordinal(request).to_json(),
+      "channel": Json(@catalog.slack_message_replies_request_channel(request)),
+      "ts": Json(@catalog.slack_message_replies_request_ts(request)),
+      "ordinal": Json(@catalog.slack_message_replies_request_ordinal(request)),
       "cursor": cursor,
       "oldest": oldest,
     } : Json).stringify()
@@ -140,7 +140,7 @@ pub fn slack_finish_message_replies(
 #export_name("slackMessageRepliesPageRowCount")
 pub fn slack_message_replies_page_row_count(
   page : @catalog.SlackMessageRepliesPage,
-) -> Int {
+) -> Int32 {
   @catalog.slack_message_replies_page_row_count(page)
 }
 
@@ -149,9 +149,9 @@ pub fn slack_message_replies_page_row_count(
 pub fn slack_message_replies_page_rows_wire(
   page : @catalog.SlackMessageRepliesPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.SlackMessagePageIssue] {
   @catalog.slack_message_replies_page_rows_wire(
     page, names, max_bytes, max_nodes, max_depth,

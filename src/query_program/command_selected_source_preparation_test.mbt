@@ -5,20 +5,20 @@ fn selected_command_source_preparation(
   environment : @check.CheckEnvironment,
   mode : String,
   format : @frontend.Format,
-) -> (@frontend.Lowered, CommandTargetPublication) raise {
+) -> (@frontend.Lowered, @query_program.CommandTargetPublication) raise {
   let wire = command_source_publication(environment)
   let publication = @source_publication.published_command_targets(
       environment, wire,
     )
     .unwrap()
     .unwrap()
-  let selected = resolve_command_target_binding(
+  let selected = @query_program.resolve_command_target_binding(
     publication,
     command_publication_alias().name,
     1000,
   ).unwrap()
   assert_eq(
-    resolved_command_target(selected),
+    @query_program.resolved_command_target(selected),
     ("connector://example/mailbox", "command:mail.send.v1"),
   )
   let text = "SELECT 'row-1' AS key, 'original body' AS text |> EFFECT COMMAND mail.send" +
@@ -172,8 +172,8 @@ test "selected short COMMAND declaration-only fixture still refuses the missing 
     )
     is Err(
       Candidate(
-        Computation(Source(SourceView(Context(Policy(MissingCapacity)))))
-      )
+        Computation(Source(SourceView(Context(Policy(MissingCapacity))))),
+      ),
     ),
   )
 }

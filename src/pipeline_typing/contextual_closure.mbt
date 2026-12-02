@@ -8,9 +8,9 @@ pub struct ProducerOrderIssue {
 struct ContextualClosure {
   entries : Array[ContextualOrders]
   guards : Array[AuthorGuards]
-  work : Int
-  text : Int
-  steps : Int
+  work : Int32
+  text : Int32
+  steps : Int32
 }
 
 ///|
@@ -18,9 +18,9 @@ struct ContextualClosure {
 /// Repeated owners are charged per occurrence, not silently deduplicated.
 pub fn resolve_contextual_closure(
   root : CheckedPipeline,
-  max_steps~ : Int,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  max_steps~ : Int32,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[ContextualClosure, ProducerOrderIssue] {
   let mut current = root
   try {
@@ -92,7 +92,7 @@ pub fn contextual_closure_root(v : ContextualClosure) -> ContextualOrders {
 }
 
 ///|
-pub fn contextual_closure_count(v : ContextualClosure) -> Int {
+pub fn contextual_closure_count(v : ContextualClosure) -> Int32 {
   v.entries.length()
 }
 
@@ -101,7 +101,7 @@ pub fn contextual_closure_count(v : ContextualClosure) -> Int {
 /// Quantities and source identities are not resolved by order closure.
 pub fn contextual_closure_guards_at(
   v : ContextualClosure,
-  index : Int,
+  index : Int32,
 ) -> AuthorGuards? {
   v.guards.get(index)
 }
@@ -109,17 +109,17 @@ pub fn contextual_closure_guards_at(
 ///|
 pub fn contextual_closure_at(
   v : ContextualClosure,
-  index : Int,
+  index : Int32,
 ) -> ContextualOrders? {
   v.entries.get(index)
 }
 
 ///|
-pub fn contextual_closure_usage(v : ContextualClosure) -> (Int, Int) {
+pub fn contextual_closure_usage(v : ContextualClosure) -> (Int32, Int32) {
   (v.work, v.text)
 }
 
 ///|
-pub fn contextual_closure_steps(v : ContextualClosure) -> Int {
+pub fn contextual_closure_steps(v : ContextualClosure) -> Int32 {
   v.steps
 }

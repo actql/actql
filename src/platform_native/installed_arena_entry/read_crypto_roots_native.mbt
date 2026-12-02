@@ -17,7 +17,7 @@ extern "C" fn register_read_crypto_roots(
       @control.InstalledArenaCryptoComponent,
       String,
       Int64,
-      Int,
+      Int32,
     ) -> @control.InstalledArenaReadCryptoReply,
   ],
   open_library : FuncRef[
@@ -83,13 +83,13 @@ extern "C" fn register_read_crypto_roots(
   library : FuncRef[
     (@control.InstalledArenaReadCryptoReply) -> @signature.Library,
   ],
-  operation : FuncRef[(@control.InstalledArenaReadCryptoReply) -> Int],
-  origin : FuncRef[(@control.InstalledArenaReadCryptoReply) -> Int],
-  family : FuncRef[(@control.InstalledArenaReadCryptoReply) -> Int],
+  operation : FuncRef[(@control.InstalledArenaReadCryptoReply) -> Int32],
+  origin : FuncRef[(@control.InstalledArenaReadCryptoReply) -> Int32],
+  family : FuncRef[(@control.InstalledArenaReadCryptoReply) -> Int32],
   closed : FuncRef[(@control.InstalledArenaReadCryptoReply) -> Bool],
-  length : FuncRef[(@control.InstalledArenaReadCryptoReply) -> Int],
-  verified : FuncRef[(@control.InstalledArenaReadCryptoReply) -> Int],
-  byte : FuncRef[(@control.InstalledArenaReadCryptoReply, Int) -> Int],
+  length : FuncRef[(@control.InstalledArenaReadCryptoReply) -> Int32],
+  verified : FuncRef[(@control.InstalledArenaReadCryptoReply) -> Int32],
+  byte : FuncRef[(@control.InstalledArenaReadCryptoReply, Int32) -> Int32],
   current : FuncRef[
     (
       @control.InstalledArenaHost,

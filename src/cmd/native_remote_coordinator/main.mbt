@@ -23,8 +23,8 @@ fn option(
 fn int_option(
   matches : @argparse.Matches,
   name : String,
-) -> Int raise CommandStop {
-  let value : Int = @string.from_str(option(matches, name)) catch {
+) -> Int32 raise CommandStop {
+  let value : Int32 = @string.from_str(option(matches, name)) catch {
     _ => stop("invalid integer option --" + name)
   }
   value
@@ -90,7 +90,7 @@ fn coordinator_issue(issue : @journal.NativeRemoteJournalIssue) -> String {
 fn reply(
   server : @https.NativeHttpsServer,
   request : @https.NativeHttpsRequest,
-  status : Int,
+  status : Int32,
   body : String,
 ) -> Unit raise CommandStop {
   match

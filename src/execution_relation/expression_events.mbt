@@ -20,7 +20,7 @@ fn expression_event_consume(
   logical : LogicalBudget?,
   value : Value,
   expr : @lower.Expression,
-  root? : ExpressionRootLease? = None,
+  root~ : ExpressionRootLease? = None,
 ) -> Result[Unit, EvalIssue] {
   if logical is Some(b) {
     match consume_expression_value(b, value, root) {
@@ -37,7 +37,7 @@ fn expression_event_result(
   value : Value,
   root : ExpressionRootLease?,
   expr : @lower.Expression,
-  prepaid? : Bool = false,
+  prepaid~ : Bool = false,
 ) -> Result[ExpressionRootLease?, EvalIssue] {
   let result = if prepaid {
     // Only the completed charged cursor can supply this event. Its root must
@@ -106,7 +106,7 @@ fn expression_event_binary(
   left_root : ExpressionRootLease?,
   right : Value,
   right_root : ExpressionRootLease?,
-  workspace? : RowWorkspace? = None,
+  workspace~ : RowWorkspace? = None,
 ) -> Result[Value, EvalIssue] {
   match expression_event_consume(logical, left, expr, root=left_root) {
     Err(issue) => return Err(issue)

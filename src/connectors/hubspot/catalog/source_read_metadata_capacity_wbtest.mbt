@@ -1,5 +1,5 @@
 ///|
-fn response_metadata_profile() -> Array[Int] {
+fn response_metadata_profile() -> Array[Int32] {
   [
     524288, 65536, 32, 256, 6003, 2, 4, 6, 2, 256, 128, 16384, 65536, 262144, 16384,
     32,

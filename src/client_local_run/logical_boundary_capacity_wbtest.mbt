@@ -4,7 +4,7 @@
 fn logical_capacity_fixture(
   root : @resources.Ledger,
   id : String,
-  program? : String = boundary_single_operation_program,
+  program~ : String = boundary_single_operation_program,
 ) -> (
   LocalRunPlan,
   LocalComputeHost,
@@ -336,13 +336,13 @@ test "failed logical map bound returns only its own unused construction fork" {
 // This component does not allocate a VM/OS pool or acknowledge physical return.
 fn logical_callback_ledger(
   callback : () -> Unit,
-  initial_window? : Int64 = 4088L,
+  initial_window~ : Int64 = 4088L,
 ) -> (@resources.Ledger, @resources.ImportedChildLedger) {
   let parent = capacity_boundary_root(100000L, 200000L)
   let capacity = @resources.reserve_shared_capacity(parent, 4096L).unwrap()
   let allocation = @resources.allocate_shared_capacity(capacity, 4096L).unwrap()
   let provider = Ref(1)
-  let region : @resources.BackedExecutionRegion[Ref[Int], Ref[Int]] = @resources.issue_backed_execution_region(
+  let region : @resources.BackedExecutionRegion[Ref[Int32], Ref[Int32]] = @resources.issue_backed_execution_region(
     capacity, allocation, provider,
   ).unwrap()
   let child = Ref(2)

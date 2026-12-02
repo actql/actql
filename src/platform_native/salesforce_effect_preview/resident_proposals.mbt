@@ -28,25 +28,25 @@ pub fn visit_native_effect_target_requests(
   consumer : @resident.ResidentSourceCompute,
   materials : @host.ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
-  stage : Int,
+  stage : Int32,
   effect_id : String,
-  local_result : Int,
+  local_result : Int32,
   mapping : @catalog.ExecutionMapping,
   projection : @catalog.WriteProjection,
   api_version : String,
   export_limits : @host.PublicationOutputExportLimits,
   body_limits : @catalog.WriteBodyLimits,
   request_limits : @catalog.WriteRequestLimits,
-  max_rows : Int,
-  max_fields : Int,
-  max_work : Int,
-  max_utf16_units : Int,
+  max_rows : Int32,
+  max_fields : Int32,
+  max_work : Int32,
+  max_utf16_units : Int32,
   current : () -> Bool,
-  accept : (Int, @catalog.SingleWriteRequest) -> Result[
+  accept : (Int32, @catalog.SingleWriteRequest) -> Result[
     Unit,
     NativeResidentEffectTargetIssue,
   ],
-) -> Result[Int, NativeResidentEffectTargetIssue] {
+) -> Result[Int32, NativeResidentEffectTargetIssue] {
   if max_rows < 1 ||
     max_fields < 1 ||
     max_work < 1 ||
@@ -80,7 +80,7 @@ pub fn visit_native_effect_target_requests(
   }
   let mut count = 0
   let mut failure : NativeResidentEffectTargetIssue? = None
-  let receive = (index : Int, selector : String, changes : String) => {
+  let receive = (index : Int32, selector : String, changes : String) => {
     let acquire = () => {
       if index != count || index >= max_rows {
         return Err(NativeResidentEffectTargetIssue::InvalidLimits)
@@ -209,9 +209,9 @@ pub fn observe_native_resident_effect_targets(
   consumer : @resident.ResidentSourceCompute,
   materials : @host.ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
-  stage : Int,
+  stage : Int32,
   effect_id : String,
-  local_result : Int,
+  local_result : Int32,
   mapping : @catalog.ExecutionMapping,
   projection : @catalog.WriteProjection,
   current_catalog : @catalog.CatalogObservation,
@@ -220,11 +220,11 @@ pub fn observe_native_resident_effect_targets(
   body_limits : @catalog.WriteBodyLimits,
   request_limits : @catalog.WriteRequestLimits,
   observation_limits : @catalog.TargetObservationLimits,
-  max_rows : Int,
-  max_fields : Int,
-  max_work : Int,
-  max_utf16_units : Int,
-  access : (Int, @catalog.SingleWriteRequest) -> Result[
+  max_rows : Int32,
+  max_fields : Int32,
+  max_work : Int32,
+  max_utf16_units : Int32,
+  access : (Int32, @catalog.SingleWriteRequest) -> Result[
     NativeSalesforceTargetAccess,
     NativeSalesforcePreviewIssue,
   ],

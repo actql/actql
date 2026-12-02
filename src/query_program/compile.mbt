@@ -13,7 +13,7 @@ pub(all) struct GraphBinding {
   prefix : String
   fields : Array[String]
   kind : GraphBindingKind
-  hops : Int
+  hops : Int32
   label_field : String?
 }
 
@@ -57,7 +57,7 @@ pub(all) struct Context {
 pub(all) struct Limits {
   source : @builder.Limits
   program : @program.Limits
-  max_expression_work : Int
+  max_expression_work : Int32
   max_join_output_rows : Int64
   max_collection_items : Int64
   max_collection_bytes : Int64
@@ -218,8 +218,8 @@ fn retained_result_port(default_port : String, port : String) -> String {
 fn retained_result_exports(
   context : Context,
   retained : Array[RetainedResult],
-  keep_default? : Bool = false,
-  implicit_primary? : Bool = true,
+  keep_default~ : Bool = false,
+  implicit_primary~ : Bool = true,
 ) -> Array[(String, String)]? raise Abort {
   let public = retained.filter(result => {
     result.update is None &&
@@ -264,8 +264,8 @@ fn retained_stage_results(
   default_port : String,
   final_result : @builder.Node,
   retained : Array[RetainedResult],
-  keep_default? : Bool = false,
-  implicit_primary? : Bool = true,
+  keep_default~ : Bool = false,
+  implicit_primary~ : Bool = true,
 ) -> @builder.Node raise Abort {
   let definitions = if (
       !implicit_primary &&
@@ -322,8 +322,8 @@ fn program_root(
   construction : Construction,
   context : Context,
   stages : Array[@builder.Node],
-  result_exports? : Array[(String, String)]? = None,
-  staged_result_exports? : Array[(String, (String, String))]? = None,
+  result_exports~ : Array[(String, String)]? = None,
+  staged_result_exports~ : Array[(String, (String, String))]? = None,
 ) -> @builder.Node raise Abort {
   let entries = [
     ("version", construction.text("actql/0.1")),
@@ -487,8 +487,8 @@ fn comparison_numeric_atoms(
 fn same_expression(
   left : @query.Expression,
   right : @query.Expression,
-  references? : (Array[@query.NamePart], Array[@query.NamePart]) -> Bool = same_path,
-  nodes? : (@query.Expression, Int, @query.Expression, Int) -> Bool? = (
+  references~ : (Array[@query.NamePart], Array[@query.NamePart]) -> Bool = same_path,
+  nodes~ : (@query.Expression, Int32, @query.Expression, Int32) -> Bool? = (
     _,
     _,
     _,
@@ -679,7 +679,7 @@ fn same_group_reference_in_scopes(
   let prefix = fn(
     path : Array[@query.NamePart],
     resolve : (Array[@query.NamePart]) -> String?,
-  ) -> (String, Int)? {
+  ) -> (String, Int32)? {
     let mut length = path.length()
     while length > 0 {
       if resolve(path[:length].to_owned()) is Some(slot) {
@@ -1019,10 +1019,10 @@ fn append_pipe_expression(
   expression : @query.Expression,
   visible : Array[(String, String)],
   ranges : Array[(@query.NamePart, Array[(String, String)])],
-  max_work : Int,
-  value_ranges? : Array[@query.NamePart] = [],
-  column_profiles? : Array[ResultColumn]? = None,
-  namespace_out? : Array[NamespaceView?]? = None,
+  max_work : Int32,
+  value_ranges~ : Array[@query.NamePart] = [],
+  column_profiles~ : Array[ResultColumn]? = None,
+  namespace_out~ : Array[NamespaceView?]? = None,
 ) -> @builder.Node raise Abort {
   append_pipe_range_expression(
     construction,
@@ -1089,7 +1089,7 @@ fn output_name(
   query : @query.Query,
   input : Input,
   fields : Array[String],
-  row_ranges? : Array[(@query.NamePart, Array[(String, String)])]? = None,
+  row_ranges~ : Array[(@query.NamePart, Array[(String, String)])]? = None,
 ) -> String raise Abort {
   let name = projection_output_name(projection)
   if projection.name is None &&
@@ -1146,10 +1146,10 @@ fn append_expression(
   query : @query.Query,
   input : Input,
   fields : Array[String],
-  max_work : Int,
-  private_columns? : Array[(String, String)] = [],
-  column_profiles? : Array[ResultColumn]? = None,
-  namespace_out? : Array[NamespaceView?]? = None,
+  max_work : Int32,
+  private_columns~ : Array[(String, String)] = [],
+  column_profiles~ : Array[ResultColumn]? = None,
+  namespace_out~ : Array[NamespaceView?]? = None,
 ) -> @builder.Node raise Abort {
   if column_profiles is Some(_) && input.graph_bindings.is_empty() {
     return append_pipe_range_expression(
@@ -1266,7 +1266,7 @@ fn order_output_slot(
 fn order_reference_identity(
   path : Array[@query.NamePart],
   resolve : (Array[@query.NamePart]) -> String?,
-) -> (String, Int)? {
+) -> (String, Int32)? {
   let mut length = path.length()
   while length > 0 {
     match resolve(path[:length].to_owned()) {
@@ -1342,7 +1342,7 @@ fn append_order_expression(
   input : Input,
   fields : Array[String],
   selected : Array[(String, String)],
-  max_work : Int,
+  max_work : Int32,
 ) -> @builder.Node raise Abort {
   let resolve = path => {
     order_expression_slot(path, query, input, fields, selected)
@@ -1589,13 +1589,13 @@ fn lower_aggregate_resolved(
   construction : Construction,
   call : @query.AggregateCall,
   resolve : (Array[@query.NamePart]) -> String?,
-  max_work : Int,
+  max_work : Int32,
   max_collection_items : Int64,
   max_collection_bytes : Int64,
-  order_fields? : Array[String]? = None,
-  analytic? : Bool = false,
-  namespace_check? : ((@query.Expression) -> NamespaceView? raise Abort)? = None,
-  namespace_out? : Array[NamespaceView?]? = None,
+  order_fields~ : Array[String]? = None,
+  analytic~ : Bool = false,
+  namespace_check~ : ((@query.Expression) -> NamespaceView? raise Abort)? = None,
+  namespace_out~ : Array[NamespaceView?]? = None,
 ) -> @builder.Node raise Abort {
   let conditional_count = call.function_name == "COUNTIF" &&
     call.distinct &&
@@ -1803,12 +1803,12 @@ fn lower_aggregate(
   query : @query.Query,
   input : Input,
   fields : Array[String],
-  max_work : Int,
+  max_work : Int32,
   max_collection_items : Int64,
   max_collection_bytes : Int64,
-  order_fields? : Array[String]? = None,
-  namespace_check? : ((@query.Expression) -> NamespaceView? raise Abort)? = None,
-  namespace_out? : Array[NamespaceView?]? = None,
+  order_fields~ : Array[String]? = None,
+  namespace_check~ : ((@query.Expression) -> NamespaceView? raise Abort)? = None,
+  namespace_out~ : Array[NamespaceView?]? = None,
 ) -> @builder.Node raise Abort {
   lower_aggregate_resolved(
     construction,
@@ -1872,7 +1872,7 @@ fn validate_literal_zero_frame(
   if !zero {
     return
   }
-  let category = fn(boundary : @query.FrameBoundary) -> Int {
+  let category = fn(boundary : @query.FrameBoundary) -> Int32 {
     match boundary {
       UnboundedPreceding => 0
       Preceding(_) | PrecedingParameter(_) => 1
@@ -1893,10 +1893,10 @@ fn lower_analytic_call(
   construction : Construction,
   call : @query.AnalyticCall,
   resolve : (Array[@query.NamePart]) -> String?,
-  max_work : Int,
+  max_work : Int32,
   max_collection_bytes : Int64,
-  namespace_check? : ((@query.Expression) -> NamespaceView? raise Abort)? = None,
-  namespace_out? : Array[NamespaceView?]? = None,
+  namespace_check~ : ((@query.Expression) -> NamespaceView? raise Abort)? = None,
+  namespace_out~ : Array[NamespaceView?]? = None,
 ) -> @builder.Node raise Abort {
   if call.window.frame is Some(frame) {
     validate_literal_zero_frame(frame)
@@ -2143,13 +2143,13 @@ fn lower_analytic(
   construction : Construction,
   projections : Array[@query.Projection],
   resolve : (Array[@query.NamePart]) -> String?,
-  max_work : Int,
+  max_work : Int32,
   max_collection_bytes : Int64,
   reserved : Array[String],
   evaluated : Array[(@query.Expression, String)],
   derives : Array[(String, @builder.Node)],
-  namespace_check? : ((@query.Expression) -> NamespaceView? raise Abort)? = None,
-  namespace_columns? : Array[(String, NamespaceView)]? = None,
+  namespace_check~ : ((@query.Expression) -> NamespaceView? raise Abort)? = None,
+  namespace_columns~ : Array[(String, NamespaceView)]? = None,
 ) -> @builder.Node raise Abort {
   let call = projections[0].analytic.unwrap()
   if projections.any(projection => {
@@ -2243,7 +2243,7 @@ fn having_column(
   projections : Array[@query.Projection],
   group_keys : Array[(@query.Expression, String)],
   computed : Array[(@query.Expression, String)],
-  scope? : JoinChainScope? = None,
+  scope~ : JoinChainScope? = None,
 ) -> String? {
   let resolve = fn(source : Array[@query.NamePart]) -> String? {
     match scope {
@@ -2317,7 +2317,7 @@ priv struct SourceProjectionCapture {
   input_fields : Array[String]
   mut steps : Array[@builder.Node]
   mut fields : Array[String]
-  mut count : Int
+  mut count : Int32
 }
 
 ///|
@@ -2325,7 +2325,7 @@ fn source_projection_capture_query(
   query : @query.Query,
   input : Input,
   fields : Array[String],
-  allow_vector? : Bool = true,
+  allow_vector~ : Bool = true,
 ) -> Array[String]? {
   let mut index = 0
   if @query.operation_at(query, index) is Some(Where(_)) {
@@ -2429,35 +2429,35 @@ fn compile_steps(
   query : @query.Query,
   input : Input,
   fields : Array[String],
-  max_work : Int,
+  max_work : Int32,
   query_limits : Limits,
   max_collection_items : Int64,
   max_collection_bytes : Int64,
-  start_at : Int,
+  start_at : Int32,
   preserve_identity_select : Bool,
   final_alias : String,
-  graph_bindings_only? : Bool = false,
-  nearest_inputs? : Array[Input] = [],
-  nearest_vectors? : Array[(String, @carrier.Vectors)] = [],
-  retained? : Array[RetainedResult]? = None,
-  projected_input? : Bool = false,
-  initial_scope? : JoinChainScope? = None,
-  preserved_scope? : Array[JoinChainScope]? = None,
-  value_table_scope? : Array[JoinChainScope]? = None,
-  parameter_declarations? : @parameters.Declarations? = None,
-  prefix_steps? : Array[@builder.Node] = [],
-  reserved_bindings? : Array[String] = [],
-  prefix_context? : Context? = None,
-  positional_set_output? : Bool = false,
-  output_columns? : Array[Array[ResultColumn]]? = None,
-  source_projection_capture? : SourceProjectionCapture? = None,
-  checked_infer_prefix? : ((
+  graph_bindings_only~ : Bool = false,
+  nearest_inputs~ : Array[Input] = [],
+  nearest_vectors~ : Array[(String, @carrier.Vectors)] = [],
+  retained~ : Array[RetainedResult]? = None,
+  projected_input~ : Bool = false,
+  initial_scope~ : JoinChainScope? = None,
+  preserved_scope~ : Array[JoinChainScope]? = None,
+  value_table_scope~ : Array[JoinChainScope]? = None,
+  parameter_declarations~ : @parameters.Declarations? = None,
+  prefix_steps~ : Array[@builder.Node] = [],
+  reserved_bindings~ : Array[String] = [],
+  prefix_context~ : Context? = None,
+  positional_set_output~ : Bool = false,
+  output_columns~ : Array[Array[ResultColumn]]? = None,
+  source_projection_capture~ : SourceProjectionCapture? = None,
+  checked_infer_prefix~ : ((
     Array[@builder.Node],
     String,
     InferInputLabels,
     Array[(String, String)],
   ) -> InferPrefixProjection raise Abort)? = None,
-  checked_nearest_prefix? : ((Array[@builder.Node]) -> @pipeline.CheckedPipeline raise Abort)? = None,
+  checked_nearest_prefix~ : ((Array[@builder.Node]) -> @pipeline.CheckedPipeline raise Abort)? = None,
 ) -> (Array[@builder.Node], Array[String]) raise Abort {
   // Anonymous values retain private physical slots. Positional set operands
   // additionally retain duplicate authored columns; neither role creates an alias.
@@ -2630,7 +2630,7 @@ fn compile_steps(
     projections : Array[@query.Projection],
     visible : Array[(String, String)],
     ranges : Array[(@query.NamePart, Array[(String, String)])],
-    expression_work : Int,
+    expression_work : Int32,
   ) -> Array[@query.Projection] raise Abort {
     expanded_replacement_projections(
       selected_query,
@@ -4540,7 +4540,7 @@ fn compile_steps(
           PipeAggregate(_, names) => names
         }
         let by : Array[@builder.Node] = []
-        let key_introductions = rollup.map(_ => ([] : Array[Int]))
+        let key_introductions = rollup.map(_ => ([] : Array[Int32]))
         let mut key_reuse_work = max_work
         let resolve_key_input = path => {
           if scoped {
@@ -6547,7 +6547,7 @@ fn compile_steps(
         let derives : Array[(String, @builder.Node)] = []
         let bindings : Array[(String, String)] = []
         let expressions : Array[(@query.Expression, String)] = []
-        let expression_positions : Array[Int] = []
+        let expression_positions : Array[Int32] = []
         let selection_columns : Array[ResultColumn]? = if columns_required {
           Some([])
         } else {
@@ -7111,7 +7111,7 @@ fn compile_steps(
         let selected : Array[@builder.Node] = []
         let bindings : Array[(String, String)] = []
         let expressions : Array[(@query.Expression, String)] = []
-        let expression_positions : Array[Int] = []
+        let expression_positions : Array[Int32] = []
         let selection_columns : Array[ResultColumn]? = if columns_required {
           Some([])
         } else {
@@ -8379,7 +8379,7 @@ fn capture_source_boundary(
   imported : @builder.Node,
   fields : Array[String],
   predicate : @builder.Node?,
-  projection? : SourceProjectionCapture? = None,
+  projection~ : SourceProjectionCapture? = None,
 ) -> (@builder.Node, @builder.Node) raise Abort {
   let capture_filter = match predicate {
     Some(original) =>
@@ -8456,10 +8456,10 @@ pub fn compile_with_source(
   query : @query.Query,
   context : Context,
   limits : Limits,
-  table_writes? : Array[TableWriteBinding] = [],
-  update_targets? : UpdateTargetPublication? = None,
-  store_targets? : StoreTargetPublication? = None,
-  command_targets? : CommandTargetPublication? = None,
+  table_writes~ : Array[TableWriteBinding] = [],
+  update_targets~ : UpdateTargetPublication? = None,
+  store_targets~ : StoreTargetPublication? = None,
+  command_targets~ : CommandTargetPublication? = None,
 ) -> Result[(@program.Program, @builder.Source), Issue] {
   let query = match
     @query.with_integer_function_context(query, limits.max_expression_work) {
@@ -8845,21 +8845,21 @@ fn compile_join_steps(
   right_name : @query.NamePart,
   right_fields : Array[String],
   limits : Limits,
-  retained? : Array[RetainedResult]? = None,
-  left_from? : String = "l",
-  right_from? : String = "r",
-  step_bindings? : Map[String, String] = Map([]),
-  capture_left? : Bool = false,
-  values_bound? : Int64? = None,
-  prefix_steps? : Array[@builder.Node] = [],
-  reserved_bindings? : Array[String] = [],
-  checked_infer_prefix? : ((
+  retained~ : Array[RetainedResult]? = None,
+  left_from~ : String = "l",
+  right_from~ : String = "r",
+  step_bindings~ : Map[String, String] = Map([]),
+  capture_left~ : Bool = false,
+  values_bound~ : Int64? = None,
+  prefix_steps~ : Array[@builder.Node] = [],
+  reserved_bindings~ : Array[String] = [],
+  checked_infer_prefix~ : ((
     Array[@builder.Node],
     String,
     InferInputLabels,
     Array[(String, String)],
   ) -> InferPrefixProjection raise Abort)? = None,
-  checked_nearest_prefix? : ((Array[@builder.Node]) -> @pipeline.CheckedPipeline raise Abort)? = None,
+  checked_nearest_prefix~ : ((Array[@builder.Node]) -> @pipeline.CheckedPipeline raise Abort)? = None,
 ) -> (Array[@builder.Node], Array[String], String) raise Abort {
   if @query.operation_count(query) < 1 ||
     limits.max_join_output_rows < 1L ||
@@ -9374,7 +9374,7 @@ fn compile_set_stages(
     None
   }
   let mut first_term : (
-    Int,
+    Int32,
     String,
     String,
     String,
@@ -10209,7 +10209,7 @@ fn join_projection_receiver(
   right_qualifier : @query.NamePart,
   left_fields : Array[String],
   right_fields : Array[String],
-) -> (String, String, Int) raise Abort {
+) -> (String, String, Int32) raise Abort {
   let mut length = path.length()
   while length > 0 {
     let field = Some(
@@ -10301,7 +10301,7 @@ fn join_keys(
 }
 
 ///|
-fn join_values_rows(input : Input) -> Int raise Abort {
+fn join_values_rows(input : Input) -> Int32 raise Abort {
   guard input.source is GeneratedValues(step) else {
     raise Abort(UnsupportedJoin)
   }
@@ -10371,7 +10371,7 @@ fn join_seed_stage(
   stage_name : String,
   query : @query.Query,
   filter : @query.Expression?,
-  max_work : Int,
+  max_work : Int32,
 ) -> @builder.Node raise Abort {
   guard input.source is GeneratedValues(step) else {
     raise Abort(UnsupportedJoin)
@@ -10490,8 +10490,8 @@ fn joined_projection(
   right_qualifier : @query.NamePart,
   left_fields : Array[String],
   right_fields : Array[String],
-  max_work : Int,
-  step_bindings? : Map[String, String] = Map([]),
+  max_work : Int32,
+  step_bindings~ : Map[String, String] = Map([]),
 ) -> (
   Array[(String, @builder.Node)],
   Array[@builder.Node],
@@ -10787,7 +10787,7 @@ fn join_order_projection(
   query : @query.Query,
   projections : Array[@query.Projection],
   distinct : Bool,
-  select_index : Int,
+  select_index : Int32,
   part : @query.JoinPart,
   left_qualifier : @query.NamePart,
   right_qualifier : @query.NamePart,
@@ -10798,7 +10798,7 @@ fn join_order_projection(
   Array[String],
   Array[(String, String, String)],
   Array[(String, @query.Expression)],
-  Int,
+  Int32,
 ) raise Abort {
   let visible_names : Array[String] = []
   for projection in projections {
@@ -10920,20 +10920,20 @@ fn append_join_order_steps(
   steps : Array[@builder.Node],
   order_fields : Array[(String, String, String)],
   visible_names : Array[String],
-  projected_count : Int,
+  projected_count : Int32,
   initial_from : String,
-  next_operation : Int,
-  result_tail? : (Limits, Array[RetainedResult])? = None,
-  step_bindings? : Map[String, String] = Map([]),
-  prefix_steps? : Array[@builder.Node] = [],
-  reserved_bindings? : Array[String] = [],
-  checked_infer_prefix? : ((
+  next_operation : Int32,
+  result_tail~ : (Limits, Array[RetainedResult])? = None,
+  step_bindings~ : Map[String, String] = Map([]),
+  prefix_steps~ : Array[@builder.Node] = [],
+  reserved_bindings~ : Array[String] = [],
+  checked_infer_prefix~ : ((
     Array[@builder.Node],
     String,
     InferInputLabels,
     Array[(String, String)],
   ) -> InferPrefixProjection raise Abort)? = None,
-  checked_nearest_prefix? : ((Array[@builder.Node]) -> @pipeline.CheckedPipeline raise Abort)? = None,
+  checked_nearest_prefix~ : ((Array[@builder.Node]) -> @pipeline.CheckedPipeline raise Abort)? = None,
 ) -> String raise Abort {
   let mut result_from = initial_from
   if !order_fields.is_empty() {
@@ -11402,10 +11402,10 @@ pub fn compile(
   query : @query.Query,
   context : Context,
   limits : Limits,
-  table_writes? : Array[TableWriteBinding] = [],
-  update_targets? : UpdateTargetPublication? = None,
-  store_targets? : StoreTargetPublication? = None,
-  command_targets? : CommandTargetPublication? = None,
+  table_writes~ : Array[TableWriteBinding] = [],
+  update_targets~ : UpdateTargetPublication? = None,
+  store_targets~ : StoreTargetPublication? = None,
+  command_targets~ : CommandTargetPublication? = None,
 ) -> Result[@program.Program, Issue] {
   compile_with_source(
     query,

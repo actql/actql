@@ -1,21 +1,24 @@
 ///|
+#derive(Eq)
 priv enum Lexeme {
   Word(String)
   QuotedName(String)
   Text(String)
-  Symbol(Int)
+  Symbol(Int32)
   Pipe
   End
-} derive(Eq)
+}
 
 ///|
+#derive(Eq)
 priv struct Token {
   value : Lexeme
-  start : Int
-  end : Int
-} derive(Eq)
+  start : Int32
+  end : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum LexicalIssue {
   UnexpectedEnd
   UnexpectedToken
@@ -23,12 +26,13 @@ pub(all) enum LexicalIssue {
   InvalidScalar
   EmptyIdentifier
   UnterminatedComment
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Debug)
 priv suberror LexicalAbort {
-  LexicalAbort(LexicalIssue, Int)
-} derive(Debug)
+  LexicalAbort(LexicalIssue, Int32)
+}
 
 ///|
 // Only constructed after the complete input passes original-Unicode admission.
@@ -36,12 +40,12 @@ priv struct Scanner {
   text : String
   budget : Budget
   document : @origin.Document
-  mut offset : Int
-  mut byte_offset : Int
+  mut offset : Int32
+  mut byte_offset : Int32
 }
 
 ///|
-fn Scanner::peek(self : Scanner, ahead? : Int = 0) -> Int? {
+fn Scanner::peek(self : Scanner, ahead~ : Int32 = 0) -> Int32? {
   let offset = self.offset + ahead
   if offset < self.text.length() {
     Some(self.text[offset].to_int())
@@ -51,7 +55,7 @@ fn Scanner::peek(self : Scanner, ahead? : Int = 0) -> Int? {
 }
 
 ///|
-fn Scanner::advance(self : Scanner) -> Int raise {
+fn Scanner::advance(self : Scanner) -> Int32 raise {
   self.budget.charge(LoweringWork, 1, self.byte_offset)
   let first = match self.peek() {
     Some(n) => n
@@ -111,12 +115,12 @@ fn Scanner::trivia(self : Scanner) -> Unit raise {
 }
 
 ///|
-fn identifier_start(n : Int) -> Bool {
+fn identifier_start(n : Int32) -> Bool {
   n == 0x5f || (n >= 0x41 && n <= 0x5a) || (n >= 0x61 && n <= 0x7a)
 }
 
 ///|
-fn Scanner::escaped_scalar(self : Scanner, digits : Int) -> Int raise {
+fn Scanner::escaped_scalar(self : Scanner, digits : Int32) -> Int32 raise {
   let start = self.byte_offset
   let mut value = 0
   for _ in 0..<digits {
@@ -140,7 +144,7 @@ fn Scanner::escaped_scalar(self : Scanner, digits : Int) -> Int raise {
 }
 
 ///|
-fn Scanner::quoted(self : Scanner, delimiter : Int) -> String raise {
+fn Scanner::quoted(self : Scanner, delimiter : Int32) -> String raise {
   let start = self.byte_offset
   ignore(self.advance())
   let output = StringBuilder()

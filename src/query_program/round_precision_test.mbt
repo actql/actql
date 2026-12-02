@@ -14,7 +14,7 @@ test "precision rounding preserves independent complete SQL literal Programs" {
       let expected = round_trunc_literal_control(
         "{\"" + name + "\":" + children + "}",
       )
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(
           "SELECT " + name + "(" + arguments + ") AS value",
           syntax_limits(),
@@ -56,7 +56,7 @@ test "precision rounding type checks both operands without decimal or string coe
         Err(_) => ()
         Ok(parsed) =>
           match
-            compile(
+            @query_program.compile(
               parsed,
               { ..fixture_context(), inputs: [], },
               construction_limits(),

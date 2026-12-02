@@ -6,8 +6,8 @@ pub fn reserve_installed_effect_dependency_group(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   expected_plan : ClientInstalledEffectManagedPlan,
-  entries : Int,
-  roots : Int,
+  entries : Int32,
+  roots : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   guard owner.original is Some(original) && physical_equal(original, owner) else {
     return Err(ForeignOriginal)
@@ -63,8 +63,8 @@ pub fn reserve_installed_effect_dependency_group(
 // nominal Artifact alias needs no second body quote or construction.
 fn installed_effect_dependency_repeats_root(
   artifacts : Array[@publication_host.ClientEffectLocalResultArtifact],
-  index : Int,
-  work : (Int) -> Bool,
+  index : Int32,
+  work : (Int32) -> Bool,
 ) -> Result[Bool, ClientInstalledManagedRunIssue] {
   let artifact = artifacts[index]
   for previous in 0..<index {
@@ -91,10 +91,10 @@ pub fn prepare_installed_effect_dependency_inventory(
   identities : Array[String?],
   wires : Array[String],
   artifacts : Array[@publication_host.ClientEffectLocalResultArtifact],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  original_artifacts? : Array[@publication_host.ClientEffectLocalResultArtifact] = [],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  original_artifacts~ : Array[@publication_host.ClientEffectLocalResultArtifact] = [],
 ) -> Result[String, ClientInstalledManagedRunIssue] {
   prepare_installed_effect_dependency_inventory_retained(
     owner,
@@ -124,10 +124,10 @@ pub fn prepare_installed_effect_dependency_inventory_retained(
   identities : Array[String?],
   wires : Array[String],
   artifacts : Array[@publication_host.ClientEffectLocalResultArtifact],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  original_artifacts? : Array[@publication_host.ClientEffectLocalResultArtifact] = [],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  original_artifacts~ : Array[@publication_host.ClientEffectLocalResultArtifact] = [],
 ) -> Result[
   @publication.CapturedEffectDependencyInventory,
   ClientInstalledManagedRunIssue,
@@ -169,10 +169,10 @@ fn prepare_installed_effect_dependency_inventory_original(
   identities : Array[String?],
   wires : Array[String],
   artifacts : Array[@publication_host.ClientEffectLocalResultArtifact],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  original_artifacts? : Array[@publication_host.ClientEffectLocalResultArtifact] = [],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  original_artifacts~ : Array[@publication_host.ClientEffectLocalResultArtifact] = [],
 ) -> Result[
   @publication.CapturedEffectDependencyInventory,
   ClientInstalledManagedRunIssue,
@@ -225,7 +225,7 @@ fn prepare_installed_effect_dependency_inventory_original(
   }
   let refused : Ref[@resources.LedgerIssue?] = Ref(None)
   let segment = fn(
-    task : ((Int) -> Bool) -> Result[
+    task : ((Int32) -> Bool) -> Result[
       ClientEffectDependencyGroupStep,
       ClientInstalledManagedRunIssue,
     ],

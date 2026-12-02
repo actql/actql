@@ -10,7 +10,7 @@ struct FragmentPipeline {
 ///|
 pub fn prepare_fragment_pipeline(
   sequence : PreparedSequence,
-  step : Int,
+  step : Int32,
   limits : RootLimits,
 ) -> Result[FragmentPipeline, RootIssue] {
   let roots = match prepare_kernel_roots(sequence, step, limits) {

@@ -1,7 +1,7 @@
 ///|
 fn output_intent_projection(
-  route? : @transfer.RemoteTransferRoute = @transfer.DirectStream,
-) -> RemoteOutputIntentProjection {
+  route~ : @transfer.RemoteTransferRoute = @transfer.DirectStream,
+) -> @remote_site_protocol.RemoteOutputIntentProjection {
   {
     store_authority_cid: cid(
       "5555555555555555555555555555555555555555555555555555555555555555",
@@ -38,27 +38,34 @@ fn output_intent_projection(
 ///|
 test "output intent is canonical and bound to the exact dispatch" {
   let request = coordinator_request("dispatch-output", 41)
-  let intent = prepare_remote_output_intent(request, output_intent_projection()).unwrap()
-  let body = remote_output_intent_json(intent).unwrap()
-  let admitted = admit_remote_output_intent_json(
+  let intent = @remote_site_protocol.prepare_remote_output_intent(
+    request,
+    output_intent_projection(),
+  ).unwrap()
+  let body = @remote_site_protocol.remote_output_intent_json(intent).unwrap()
+  let admitted = @remote_site_protocol.admit_remote_output_intent_json(
     body,
-    remote_output_intent_identity(intent),
+    @remote_site_protocol.remote_output_intent_identity(intent),
     request,
   ).unwrap()
-  assert_true(remote_output_intent_matches_dispatch(admitted, request))
-  assert_eq(remote_output_intent_json(admitted), Ok(body))
   assert_true(
-    admit_remote_output_intent_json(
+    @remote_site_protocol.remote_output_intent_matches_dispatch(
+      admitted, request,
+    ),
+  )
+  assert_eq(@remote_site_protocol.remote_output_intent_json(admitted), Ok(body))
+  assert_true(
+    @remote_site_protocol.admit_remote_output_intent_json(
       body,
-      remote_output_intent_identity(intent),
+      @remote_site_protocol.remote_output_intent_identity(intent),
       coordinator_request("dispatch-other", 42),
     )
     is Err(InvalidDispatch),
   )
   assert_true(
-    admit_remote_output_intent_json(
+    @remote_site_protocol.admit_remote_output_intent_json(
       body.replace(old="site-b", new="site-c"),
-      remote_output_intent_identity(intent),
+      @remote_site_protocol.remote_output_intent_identity(intent),
       request,
     )
     is Err(InvalidDispatch),
@@ -70,18 +77,19 @@ test "output intent rejects invalid capacity and route identity" {
   let request = coordinator_request("dispatch-output-invalid", 43)
   let invalid = { ..output_intent_projection(), transfer_max_bytes: 0L, }
   assert_true(
-    prepare_remote_output_intent(request, invalid) is Err(InvalidDispatch),
+    @remote_site_protocol.prepare_remote_output_intent(request, invalid)
+    is Err(InvalidDispatch),
   )
-  let store = prepare_remote_output_intent(
+  let store = @remote_site_protocol.prepare_remote_output_intent(
     request,
     output_intent_projection(route=@transfer.TransferStore),
   ).unwrap()
-  let body = remote_output_intent_json(store).unwrap()
+  let body = @remote_site_protocol.remote_output_intent_json(store).unwrap()
   assert_true(body.contains("\"transfer_route\":\"store\""))
   assert_true(
-    admit_remote_output_intent_json(
+    @remote_site_protocol.admit_remote_output_intent_json(
       body.replace(old="\"store\"", new="\"direct\""),
-      remote_output_intent_identity(store),
+      @remote_site_protocol.remote_output_intent_identity(store),
       request,
     )
     is Err(InvalidDispatch),

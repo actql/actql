@@ -15,11 +15,19 @@ fn integer_text(text : String) -> @bigint.BigInt? {
       return None
     }
   }
-  Some(@bigint.BigInt::from_string(text))
+  let integer = @string.parse_bigint(text) catch {
+    Failure(message) => abort(message)
+    _ => abort("invalid syntax")
+  }
+  Some(integer)
 }
 
 ///|
-fn in_integer_range(value : @bigint.BigInt, bits : Int, signed : Bool) -> Bool {
+fn in_integer_range(
+  value : @bigint.BigInt,
+  bits : Int32,
+  signed : Bool,
+) -> Bool {
   let one = @bigint.BigInt::from_int(1)
   let top = one << (if signed { bits - 1 } else { bits })
   value < top &&
@@ -45,7 +53,7 @@ fn exact_number(value : @bigint.BigInt) -> Double? {
 }
 
 ///|
-fn hex_bits(text : String, width : Int) -> UInt64? {
+fn hex_bits(text : String, width : Int32) -> UInt64? {
   if text.length() != width {
     return None
   }
@@ -79,7 +87,7 @@ fn hex_bits(text : String, width : Int) -> UInt64? {
 }
 
 ///|
-fn pad(value : Int, size : Int) -> String {
+fn pad(value : Int32, size : Int32) -> String {
   let text = value.to_string()
   let builder = StringBuilder()
   for _ in text.length()..<size {
@@ -90,14 +98,14 @@ fn pad(value : Int, size : Int) -> String {
 }
 
 ///|
-fn year_start(year : Int) -> Int {
+fn year_start(year : Int32) -> Int32 {
   365 * year + (year + 3) / 4 - (year + 99) / 100 + (year + 399) / 400 - 719528
 }
 
 ///|
 // At most fourteen year comparisons and twelve month steps. This is physical
 // epoch conversion, not a replacement for shared Gregorian value admission.
-fn date_text(days : Int) -> String? {
+fn date_text(days : Int32) -> String? {
   if days < year_start(0) || days >= year_start(10000) {
     return None
   }
@@ -175,7 +183,7 @@ fn timestamp_text(micros : Int64) -> Result[String, ValueIssue] {
 }
 
 ///|
-fn decimal_text(coefficient : String, scale : Int) -> String {
+fn decimal_text(coefficient : String, scale : Int32) -> String {
   let negative = coefficient[0] == '-'
   let digits = if negative { coefficient[1:].to_owned() } else { coefficient }
   let builder = StringBuilder()
@@ -216,7 +224,7 @@ fn admit_physical_usage(
   mapping : ValueMapping,
   payload : @decode.Cursor,
   limits : @admitted.Limits,
-) -> Result[(@admitted.CheckedValue, Int, Int), ValueIssue] {
+) -> Result[(@admitted.CheckedValue, Int32, Int32), ValueIssue] {
   if limits.max_nodes < 0 || limits.max_depth < 0 || limits.max_text_bytes < 0 {
     return Err(InvalidLimits)
   }

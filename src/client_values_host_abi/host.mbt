@@ -185,9 +185,9 @@ pub fn client_values_host_compile_tasks(
 pub fn client_values_host_static_plan_view(
   prepared : @host.PreparedClientProgram,
   compiled : @host.ClientValuesCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @host.ClientInteractivePlanIssue] {
   @host.client_values_static_plan_view(
     prepared, compiled, max_bytes, max_nodes, max_depth,
@@ -199,9 +199,9 @@ pub fn client_values_host_static_plan_view(
 pub fn client_values_host_task_static_plan_view(
   prepared : @host.PreparedClientProgram,
   compiled : @host.ClientTaskCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @host.ClientInteractivePlanIssue] {
   @host.client_task_static_plan_view(
     prepared, compiled, max_bytes, max_nodes, max_depth,
@@ -252,16 +252,34 @@ pub fn client_values_host_task_compiled_plan_wire(
 #export_name("clientValuesHostTaskResultNames")
 pub fn client_values_host_task_result_names(
   value : @host.ClientTaskCompilation,
-) -> Array[String] {
-  @host.client_task_compilation_result_names(value)
+) -> FixedArray[String] {
+  let names = value.result_names
+  let length = names.length()
+  let copied = FixedArray::make(length, "")
+  for index in 0..<length {
+    copied[index] = names[index]
+  }
+  copied
 }
+
+///|
+#external
+type JsTaskKeys
+
+///|
+extern "js" fn make_js_task_keys() -> JsTaskKeys =
+  #|() => []
+
+///|
+extern "js" fn append_js_task_key(keys : JsTaskKeys, key : String) -> Unit =
+  #|(keys, key) => { keys[keys.length] = key; }
 
 ///|
 #export_name("clientValuesHostTaskKeys")
 pub fn client_values_host_task_keys(
   prepared : @host.PreparedClientProgram,
-) -> Result[Array[String], @host.ClientTaskFragmentIssue] {
-  let keys = []
+) -> Result[JsTaskKeys, @host.ClientTaskFragmentIssue] {
+  let keys = make_js_task_keys()
   for
     task in 0..<@strategy.graph_task_count(
       @host.prepared_client_graph(prepared),
@@ -278,7 +296,7 @@ pub fn client_values_host_task_keys(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    keys.push(@host.client_task_fragment_node_id(fragment))
+    append_js_task_key(keys, @host.client_task_fragment_node_id(fragment))
   }
   Ok(keys)
 }
@@ -346,7 +364,7 @@ pub(all) enum ClientValuesHostPublicationSnapshotIssue {
 #export_name("clientValuesHostProjectPublicationSnapshot")
 pub fn client_values_host_project_publication_snapshot(
   record : @publication.PublicationContract?,
-  index_mode : Int,
+  index_mode : Int32,
   index : @publication.PublicationContract?,
 ) -> Result[Array[String], ClientValuesHostPublicationSnapshotIssue] {
   let observed = match (index_mode, index) {
@@ -373,9 +391,9 @@ pub fn client_values_host_publication_index_scope_key(
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication.PublicationCommitIssuanceIssue] {
   @publication.publication_index_scope_storage_key(
     namespace_id, authority_scope_cid, run_definition_cid, max_wire_bytes, max_nodes,
@@ -452,11 +470,29 @@ pub(all) enum ClientValuesHostTaskResultSchemaIssue {
 }
 
 ///|
+#external
+type JsTaskResultSchemaFacts
+
+///|
+extern "js" fn make_js_task_result_schema_facts(
+  cid : String,
+  wire : String,
+) -> JsTaskResultSchemaFacts =
+  #|(cid, wire) => [cid, wire]
+
+///|
+extern "js" fn append_js_task_result_schema_field(
+  facts : JsTaskResultSchemaFacts,
+  field : String,
+) -> Unit =
+  #|(facts, field) => { facts[facts.length] = field; }
+
+///|
 #export_name("clientValuesHostTaskResultSchema")
 pub fn client_values_host_task_result_schema(
   prepared : @host.PreparedClientProgram,
-  result : Int,
-) -> Result[Array[String], ClientValuesHostTaskResultSchemaIssue] {
+  result : Int32,
+) -> Result[JsTaskResultSchemaFacts, ClientValuesHostTaskResultSchemaIssue] {
   let schema = match
     @host.issue_prepared_client_result_schema(prepared, result, {
       max_fields: 100,
@@ -467,12 +503,12 @@ pub fn client_values_host_task_result_schema(
     Ok(schema) => schema
     Err(issue) => return Err(Schema(issue))
   }
-  let facts = [
+  let facts = make_js_task_result_schema_facts(
     @execution.relation_schema_cid(schema),
     @execution.relation_schema_wire(schema),
-  ]
+  )
   for field in @execution.relation_schema_field_names(schema) {
-    facts.push(field)
+    append_js_task_result_schema_field(facts, field)
   }
   Ok(facts)
 }
@@ -481,7 +517,7 @@ pub fn client_values_host_task_result_schema(
 #export_name("clientValuesHostTaskExecutionShape")
 pub fn client_values_host_task_execution_shape(
   prepared : @host.PreparedClientProgram,
-) -> Array[Int] {
+) -> FixedArray[Int32] {
   let graph = @host.prepared_client_graph(prepared)
   [@strategy.graph_task_count(graph), @strategy.graph_captured_prefix(graph)]
 }
@@ -496,7 +532,7 @@ pub fn client_values_host_result_definitions(
   compilation : @host.ClientValuesCompilation,
 ) -> Result[Array[String], @publication.PublicationInventoryIssue] {
   let names = @host.client_values_compilation_result_names(compilation)
-  let tasks : Array[Int] = []
+  let tasks : Array[Int32] = []
   for _ in names {
     tasks.push(0)
   }
@@ -545,7 +581,7 @@ pub fn client_values_host_task_result_definitions(
 ) -> Result[Array[String], @publication.PublicationInventoryIssue] {
   let names = @host.client_task_compilation_result_names(compilation)
   let graph = @host.prepared_client_graph(prepared)
-  let tasks : Array[Int] = []
+  let tasks : Array[Int32] = []
   for index in 0..<names.length() {
     guard @strategy.graph_result_task(graph, index) is Some(task) else {
       return Err(@publication.PublicationInventoryIssue::InvalidTask(index))
@@ -596,9 +632,9 @@ pub fn client_values_host_task_result_definitions(
 pub fn client_values_host_issue_source_free_invocation(
   compilation : @host.ClientValuesCompilation,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Array[String], @publication.RunEvidenceValueIssue] {
   let (observation, invocation) = match
     @host.issue_client_values_source_free_invocation(
@@ -620,9 +656,9 @@ pub fn client_values_host_issue_source_free_invocation(
 pub fn client_values_host_issue_source_free_task_invocation(
   compilation : @host.ClientTaskCompilation,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Array[String], @publication.RunEvidenceValueIssue] {
   let (observation, invocation) = match
     @host.issue_client_task_source_free_invocation(
@@ -651,9 +687,9 @@ pub fn client_values_host_admit_completed_source_observation(
   source_contract_cid : String,
   authority_scope_cid : String,
   effective_data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication.SourceInputObservationIssue] {
   let source = match
     @publication.admit_run_evidence_value(
@@ -695,9 +731,9 @@ pub fn client_values_host_issue_task_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Array[String], @publication.RunEvidenceValueIssue] {
   let (observation, invocation) = match
     @host.issue_client_task_invocation(
@@ -721,9 +757,9 @@ pub fn client_values_host_issue_task_invocation(
 pub fn client_values_host_admit_run_evidence_value(
   name : String,
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, @publication.RunEvidenceValueIssue] {
   @publication.admit_run_evidence_value(
     name, wire, max_wire_bytes, max_nodes, max_depth,
@@ -737,9 +773,9 @@ pub fn client_values_host_admit_run_evidence_value(
 pub fn client_values_host_seal_run_evidence_value(
   name : String,
   body_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, @publication.RunEvidenceValueIssue] {
   @publication.seal_run_evidence_value(
     name, body_wire, max_wire_bytes, max_nodes, max_depth,
@@ -889,7 +925,7 @@ pub fn client_values_host_request_input_cid(
 pub fn client_values_host_request_relation(
   requested : @host.ClientRequestIdentity,
   retained : @host.ClientRequestIdentity,
-) -> Int {
+) -> Int32 {
   match @host.client_request_identity_relation(requested, retained) {
     DifferentRequest => 0
     SameRequest => 1
@@ -1332,7 +1368,7 @@ pub fn client_values_host_prepare_run_start(
   retained_run_definition_cid : String,
   dispatch_reserved : Bool,
   current_authorization : Bool,
-) -> Result[Int, @host.ClientRunStartIssue] {
+) -> Result[Int32, @host.ClientRunStartIssue] {
   match
     @host.prepare_client_run_start(
       requested, retained, definition, retained_run_definition_cid, dispatch_reserved,
@@ -1604,10 +1640,10 @@ pub fn client_values_host_prepare_dispatch(
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
   request : @host.ClientRequestIdentity,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
@@ -1668,8 +1704,8 @@ pub fn client_values_host_dispatch_wire(
 #export_name("clientValuesHostSourceEvidenceFacts")
 pub fn client_values_host_source_evidence_facts(
   prepared : @host.PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Array[String]? {
   @host.prepared_client_source_evidence_facts(prepared, stage, source_index).map(
     @planning.query_source_evidence_fact_values,
@@ -1680,7 +1716,7 @@ pub fn client_values_host_source_evidence_facts(
 #export_name("clientValuesHostTaskInputBinding")
 pub fn client_values_host_task_input_binding(
   prepared : @host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
 ) -> Result[String, @host.ClientTaskDispatchIssue] {
   @host.prepare_client_task_input_binding(prepared, task).map(
     @remote.remote_input_binding_body,
@@ -1695,11 +1731,11 @@ pub fn client_values_host_prepare_task_dispatch(
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
   request : @host.ClientRequestIdentity,
-  task : Int,
-  task_attempt : Int,
+  task : Int32,
+  task_attempt : Int32,
   dispatch_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
@@ -1741,11 +1777,11 @@ pub fn client_values_host_prepare_task_dispatch_with_source(
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
   request : @host.ClientRequestIdentity,
-  task : Int,
-  task_attempt : Int,
+  task : Int32,
+  task_attempt : Int32,
   dispatch_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
@@ -1789,9 +1825,9 @@ pub fn client_values_host_prepare_task_dispatch_with_source(
 pub fn client_values_host_admit_publication_contract(
   name : String,
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @publication.PublicationContractIssue,
@@ -1826,9 +1862,9 @@ pub fn client_values_host_issue_result_manifest(
   invocation : @publication.PublicationContract,
   definitions : Array[@publication.PublicationContract],
   artifacts : Array[@publication.PublicationContract],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @publication.ResultManifestIssuanceIssue,
@@ -1853,9 +1889,9 @@ pub fn client_values_host_issue_result_occurrence_evidence(
   effective_data_policy_cid : String,
   issuer_id : String,
   authority_scope_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.ResultOrderingEvidence,
   @publication.ResultEvidenceIssuanceIssue,
@@ -1890,9 +1926,9 @@ pub fn client_values_host_issue_checked_values_result_occurrence_evidence(
   effective_data_policy_cid : String,
   issuer_id : String,
   authority_scope_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.ResultOrderingEvidence,
   ClientValuesHostCheckedOccurrenceIssue,
@@ -1982,10 +2018,10 @@ pub fn client_values_host_issue_complete_result_artifact(
   invocation : @publication.PublicationContract,
   evidence : @publication.ResultOrderingEvidence,
   retention : @publication.PublicationContract,
-  actual_row_count : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  actual_row_count : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @publication.ResultArtifactIssuanceIssue,
@@ -2012,12 +2048,12 @@ pub fn client_values_host_issue_durable_result_binding(
   result_schema_wire : String,
   material_generation_cid : String,
   store_authority_cid : String,
-  row_count : Int,
-  byte_count : Int,
+  row_count : Int32,
+  byte_count : Int32,
   physical_sha256 : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @publication.DurableResultBindingIssue,
@@ -2036,9 +2072,9 @@ pub fn client_values_host_issue_durable_result_binding(
 pub fn client_values_host_inspect_canonical_result_rows(
   rows_wire : String,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Array[String], @publication.CapturedRunIssuanceIssue] {
   match
     @publication.inspect_canonical_result_rows(
@@ -2058,9 +2094,9 @@ pub fn client_values_host_validate_publication_chain(
   definitions : Array[@publication.PublicationContract],
   artifacts : Array[@publication.PublicationContract],
   manifest : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @publication.RunPublicationChainIssue] {
   @publication.validate_run_publication_chain(
     run_definition, invocation, definitions, artifacts, manifest, max_wire_bytes,
@@ -2093,9 +2129,9 @@ pub fn client_values_host_issue_publication_request(
   publication_policy_cid : String,
   publication_target_cid : String,
   requested_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @publication.PublicationCommitIssuanceIssue,
@@ -2116,9 +2152,9 @@ pub fn client_values_host_issue_publication_attempt(
   fence_cid : String,
   external_idempotency_key : String?,
   started_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @publication.PublicationCommitIssuanceIssue,
@@ -2143,9 +2179,9 @@ pub fn client_values_host_issue_public_index_entry(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   committed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @publication.PublicationCommitIssuanceIssue,
@@ -2175,9 +2211,9 @@ pub fn client_values_host_validate_effect_free_publication_commit(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index_entry : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @publication.PublicationCommitIssue] {
   @publication.validate_effect_free_publication_commit_with_result_evidence(
     run_definition, invocation, definitions, artifacts, derivations, orderings, retentions,
@@ -2198,9 +2234,9 @@ pub fn client_values_host_issue_publication_record(
   failure_cid : String?,
   cleanup_owner_cids : Array[String],
   uncommitted_confirmed : Bool,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @publication.PublicationCommitIssuanceIssue,
@@ -2228,9 +2264,9 @@ pub fn client_values_host_issue_effect_free_run_receipt(
   source_evidence : Array[@publication.RunEvidenceValue],
   model_evidence : Array[@publication.RunEvidenceValue],
   barrier_attempt_receipt_cids : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @publication.RunReceiptIssuanceIssue,
@@ -2250,9 +2286,9 @@ pub fn client_values_host_admit_captured_result_snapshot(
   artifact : @publication.PublicationContract,
   rows_wire : String,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.CapturedResultSnapshot,
   @publication.CapturedRunIssuanceIssue,
@@ -2277,9 +2313,9 @@ pub fn client_values_host_issue_source_free_captured_run(
   snapshots : Array[@publication.CapturedResultSnapshot],
   authoring : @publication.RunEvidenceValue,
   models : Array[@publication.RunEvidenceValue],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @publication.CapturedRunIssuanceIssue,
@@ -2561,7 +2597,7 @@ pub fn client_values_host_prepare_cancellation_identity(
   authority_scope_cid : String,
   cancel_id : String,
   definition : @publication.PublicationContract,
-  expected_revision : Int,
+  expected_revision : Int32,
 ) -> Result[
   @host.ClientCancellationIdentity,
   @host.ClientCancellationIdentityIssue,
@@ -2585,7 +2621,7 @@ pub fn client_values_host_prepare_cancellation_operation(
   requested : @host.ClientCancellationIdentity,
   retained : @host.ClientCancellationIdentity?,
   definition : @publication.PublicationContract,
-  current_revision : Int,
+  current_revision : Int32,
   authorized : Bool,
   terminal : Bool,
   cancellation_requested : Bool,
@@ -2609,7 +2645,7 @@ pub fn client_values_host_prepare_cancellation_operation(
 ///|
 #export_name("clientValuesHostRunControlObservation")
 pub fn client_values_host_run_control_observation(
-  revision : Int,
+  revision : Int32,
   requested : Bool,
   unstarted : Bool,
   stopped : Bool,

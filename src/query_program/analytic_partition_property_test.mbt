@@ -6,7 +6,7 @@ fn partition_property_seed() -> String {
 }
 
 ///|
-fn partition_property_context() -> Context {
+fn partition_property_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       partition_property_seed(),
@@ -44,7 +44,7 @@ fn partition_property_expected() -> @program.Program {
 
 ///|
 fn checked_partition_property(text : String) -> @program.Program raise {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     partition_property_context(),
     construction_limits(),
@@ -84,7 +84,7 @@ test "analytic partition properties preserve current and Pipe snapshot slots" {
   )
   assert_true(wire.contains("\"value\":{\"field\":\"payload\"}"))
   assert_true(wire.contains("\"value\":{\"field\":\"aql_pipe_set_3\"}"))
-  assert_eq(wire.split("\"analytic\":").length(), 3)
+  assert_eq(wire.split("\"analytic\":").count(), 3)
 }
 
 ///|
@@ -94,13 +94,13 @@ test "analytic partition properties share evaluation and retain repeated keys" {
       "SELECT id, ROW_NUMBER() OVER (PARTITION BY payload.bucket, payload.bucket ORDER BY payload.bucket, id) AS pos, RANK() OVER (PARTITION BY payload.bucket, payload.bucket ORDER BY payload.bucket, id) AS ranking FROM objects ORDER BY id",
     ),
   )
-  assert_eq(wire.split("\"property\":").length(), 2)
+  assert_eq(wire.split("\"property\":").count(), 2)
   assert_true(
     wire.contains(
       "\"partition_by\":[\"aql_analytic_sort_5\",\"aql_analytic_sort_5\"]",
     ),
   )
-  assert_eq(wire.split("\"analytic\":").length(), 2)
+  assert_eq(wire.split("\"analytic\":").count(), 2)
 }
 
 ///|
@@ -112,7 +112,7 @@ test "analytic partition properties preserve typed scope refusals and work bound
       "FROM objects AS old |> AS `current` |> SELECT ROW_NUMBER() OVER (PARTITION BY old.payload.bucket ORDER BY id) AS pos",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         partition_property_context(),
         construction_limits(),
@@ -122,7 +122,7 @@ test "analytic partition properties preserve typed scope refusals and work bound
     )
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT ROW_NUMBER() OVER (PARTITION BY payload.bucket ORDER BY id) AS pos FROM objects",
         syntax_limits(),
@@ -137,7 +137,7 @@ test "analytic partition properties preserve typed scope refusals and work bound
 ///|
 test "analytic partition properties delegate member and key types to the checker" {
   for path in ["payload.missing", "id.bucket", "payload"] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         "SELECT ROW_NUMBER() OVER (PARTITION BY " +
         path +
@@ -169,7 +169,7 @@ test "analytic partition properties match an independent checked Program" {
       "SELECT id, ROW_NUMBER() OVER (PARTITION BY payload.bucket ORDER BY id) AS pos FROM objects ORDER BY id",
       "FROM objects |> SELECT id, ROW_NUMBER() OVER (PARTITION BY payload.bucket ORDER BY id) AS pos |> ORDER BY id",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       partition_property_context(),
       construction_limits(),

@@ -72,7 +72,7 @@ pub fn client_program_prepare_multi_captured_local_installed_ledger(
 #export_name("clientProgramPrepareSerializationCapturedLedger")
 pub fn client_program_prepare_serialization_captured_ledger(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
   capacity : @client_local_host.ClientInstalledCaptureCapacity,
   transport_bytes : Int64,
   transport_execution_bytes : Int64,
@@ -112,7 +112,7 @@ pub fn client_program_prepare_multi_captured_effect_installed_ledger(
 #export_name("clientProgramMultiCapturedLedgerUsage")
 pub fn client_program_multi_captured_ledger_usage(
   ledger : @resources.Ledger,
-) -> Array[Int64] {
+) -> FixedArray[Int64] {
   @resources.ledger_usage_values(@resources.ledger_usage(ledger))
 }
 

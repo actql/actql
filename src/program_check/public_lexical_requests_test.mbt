@@ -52,7 +52,7 @@ test "lexical selection and admitted artifact are separate input requests" {
       @program_check.input_requests_diagnostic(artifacts),
     )
     is @program_check.LocalConstructionFailure::Closure(
-      Operations(Lexical(MissingArtifact(original)))
+      Operations(Lexical(MissingArtifact(original))),
     ) else {
     fail("artifact diagnostic lost its selection")
   }
@@ -123,7 +123,7 @@ test "lexical selection and admitted artifact are separate input requests" {
   assert_true(
     @program_check.diagnostic_cause(foreign_diagnostic)
     is @program_check.LocalConstructionFailure::Closure(
-      Operations(Lexical(ForeignEnvironment))
+      Operations(Lexical(ForeignEnvironment)),
     ),
   )
   assert_true(physical_equal(artifact.program, program))
@@ -173,7 +173,7 @@ test "lexical selection and admitted artifact are separate input requests" {
     assert_true(
       @program_check.diagnostic_cause(diagnostic)
       is @program_check.LocalConstructionFailure::Closure(
-        Operations(Lexical(Selection(InvalidComponent)))
+        Operations(Lexical(Selection(InvalidComponent))),
       ),
     )
   }

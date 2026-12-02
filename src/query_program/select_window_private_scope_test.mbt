@@ -1,5 +1,5 @@
 ///|
-fn select_window_private_context(field : String) -> Context {
+fn select_window_private_context(field : String) -> @query_program.Context {
   let body = "{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"" +
     field +
     "\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":2,\"" +
@@ -35,7 +35,7 @@ test "SELECT embedded window keeps schema names distinct from private references
         "SELECT *, ROW_NUMBER() OVER (ORDER BY id) + 1 AS pos FROM records GROUP BY ALL ORDER BY id DESC",
       ] {
       let actual = match
-        compile(
+        @query_program.compile(
           @query.parse_query(text, syntax_limits()).unwrap(),
           select_window_private_context(field),
           construction_limits(),
@@ -97,7 +97,7 @@ test "SELECT private scope keeps qualified and explicitly authored user keys" {
       "FROM records |> AS r |> SELECT *, ROW_NUMBER() OVER (ORDER BY aql_select_window_0) + 1 AS pos |> ORDER BY id DESC",
       "FROM records |> AS r |> SELECT *, ROW_NUMBER() OVER (ORDER BY id) + r.aql_select_window_0 AS pos |> ORDER BY id DESC",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       select_window_private_context("aql_select_window_0"),
       construction_limits(),
@@ -120,7 +120,7 @@ test "SELECT private scope keeps qualified and explicitly authored user keys" {
 test "SELECT embedded window cannot expose a private physical slot" {
   let text = "FROM records |> AS r |> SELECT *, ROW_NUMBER() OVER (ORDER BY id) + 1 AS pos |> SELECT id, aql_analytic_output_3 AS leaked"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       select_window_private_context("aql_select_window_0"),
       construction_limits(),

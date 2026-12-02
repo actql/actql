@@ -26,7 +26,7 @@ let original_dispatch_failure_entry_bytes : Int64 = @execution.preparation_repre
 // Complete simultaneous bounded DATA, not a wire/history/graph copy:
 // Common tuple H1/R4/W4, array H1/W1, Some+Ok H2/R2/W2;
 // Node DTO H1/R6/W4, array H1/W1, weak entry H1/R2, cached wrapper H1/R1.
-// Common Array::makei and Node map callback/environments H4/R2 coexist
+// Common FixedArray::makei and Node map callback/environments H4/R2 coexist
 // conservatively with both arrays until projection is complete.
 // Each item co-counts Common pair+optional code H2/R2/W2, array slot R1,
 // Node record H1/R1/W1 and array slot R1. Codes are borrowed module literals.
@@ -44,7 +44,16 @@ pub fn observe_installed_original_dispatch_failure(
   value : ClientOriginalExplanationCapture,
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
 ) -> Result[
-  (String, String, Int, Int, Bool, Bool, Array[(Int, String?)], String)?,
+  (
+    String,
+    String,
+    Int32,
+    Int32,
+    Bool,
+    Bool,
+    FixedArray[(Int32, String?)],
+    String,
+  )?,
   ClientOriginalExplanationCaptureIssue,
 ] {
   guard !value.dispatch_failure_observed &&
@@ -93,7 +102,7 @@ pub fn observe_installed_original_dispatch_failure(
   } else {
     0
   }
-  let count = Int::min(8, total)
+  let count = Int32::min(8, total)
   let complete = has_report && @strategy.strategy_report_complete(captured)
   let (retained, execution) = match
     @resources.preparation_body_borrow_reserved_extents(holder) {
@@ -137,7 +146,7 @@ pub fn observe_installed_original_dispatch_failure(
   }
   value.held_retained = r
   value.held_execution = e
-  let assessments = Array::makei(count, index => {
+  let assessments = FixedArray::makei(count, index => {
     let original = @strategy.strategy_report_at(captured, index).unwrap()
     (original.position, @strategy.strategy_assessment_rejection_code(original))
   })

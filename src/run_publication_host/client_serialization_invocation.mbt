@@ -8,9 +8,9 @@ pub fn issue_client_serialization_invocation(
   run : ClientCompiledRun,
   definition : @publication.PublicationContract,
   generation : ClientSerializationGeneration,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,

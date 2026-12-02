@@ -1,13 +1,14 @@
 ///|
+#derive(Debug, Eq)
 pub(all) enum Utf8AdmissionIssue {
   InvalidLimit
   LimitExceeded
-  MalformedUtf16(Int)
-} derive(Debug, Eq)
+  MalformedUtf16(Int32)
+}
 
 ///|
 /// Optional projection of the typed result; all rejection reasons become None.
-pub fn utf8_length_within(text : String, limit : Int) -> Int? {
+pub fn utf8_length_within(text : String, limit : Int32) -> Int32? {
   match admit_utf8_length(text, limit) {
     Ok(bytes) => Some(bytes)
     Err(_) => None
@@ -21,8 +22,8 @@ pub fn utf8_length_within(text : String, limit : Int) -> Int? {
 /// malformed scalar or byte overflow encountered in a left-to-right scan.
 pub fn admit_utf8_length(
   text : String,
-  limit : Int,
-) -> Result[Int, Utf8AdmissionIssue] {
+  limit : Int32,
+) -> Result[Int32, Utf8AdmissionIssue] {
   match admit_utf8_length64(text, limit.to_int64()) {
     Ok(bytes) => Ok(bytes.to_int())
     Err(issue) => Err(issue)
@@ -47,7 +48,7 @@ pub fn admit_utf8_length64(
 fn admit_utf8_window(
   text : String,
   limit : Int64,
-  window : Int,
+  window : Int32,
 ) -> Result[Int64, Utf8AdmissionIssue] {
   if limit < 0 || window < 4 {
     return Err(InvalidLimit)

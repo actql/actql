@@ -23,7 +23,7 @@ pub fn LocalPreparationRawCustody::reserve(
 ///|
 pub fn LocalPreparationRawCustody::persist(
   _self : LocalPreparationRawCustody,
-  _status : Int,
+  _status : Int32,
   _body : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)

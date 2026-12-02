@@ -7,7 +7,7 @@ priv struct NativeClientEffectResponseRecord {
 
 ///|
 priv enum NativeClientEffectResponseProtocol {
-  HttpOriginal(String, Int)
+  HttpOriginal(String, Int32)
   FileOriginal(@publication.EffectFileOperationReceipt)
 }
 
@@ -18,7 +18,7 @@ priv enum NativeClientEffectResponseProtocol {
 fn read_client_effect_response_record(
   database : @sqlite.Database,
   dispatch_cid : String,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientEffectResponseRecord?, NativeClientRunJournalIssue] {
   match
     (
@@ -109,8 +109,8 @@ fn require_client_file_response_binding(
 fn effect_ledger_custody_with_responses(
   database : @sqlite.Database,
   record : NativeClientRunRecord,
-  reads? : NativeClientJournalReadAccess? = None,
-) -> Result[(Bytes, Int), NativeClientRunJournalIssue] {
+  reads~ : NativeClientJournalReadAccess? = None,
+) -> Result[(Bytes, Int32), NativeClientRunJournalIssue] {
   guard effect_ledger_custody_body(record) is Some(base) &&
     record.checkpoint is Some(checkpoint) else {
     return Err(CustodyLost)
@@ -183,7 +183,7 @@ fn effect_ledger_custody_with_responses(
 fn NativeClientRunJournal::require_effect_dispatch_locked(
   self : NativeClientRunJournal,
   dispatch : NativeClientEffectDispatchClaim,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if !physical_equal(self, dispatch.journal) ||
     @effect.effect_ledger_entry_state_code(dispatch.dispatching) != 1 {
@@ -217,7 +217,7 @@ pub fn NativeClientRunJournal::record_effect_row_response(
   self : NativeClientRunJournal,
   dispatch : NativeClientEffectDispatchClaim,
   response : @journal.NativeEffectSavedResponse,
-  max_response_bytes : Int,
+  max_response_bytes : Int32,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !physical_equal(self, dispatch.journal) {
     return Err(Checkpoint(InvalidMaterial))
@@ -293,7 +293,7 @@ pub fn NativeClientRunJournal::effect_row_response(
   self : NativeClientRunJournal,
   dispatch : NativeClientEffectDispatchClaim,
   current : () -> Bool,
-  max_response_bytes : Int,
+  max_response_bytes : Int32,
 ) -> Result[@journal.NativeEffectSavedResponse?, NativeClientRunJournalIssue] {
   if !current() {
     return Err(AuthorizationDenied)

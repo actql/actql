@@ -1,5 +1,5 @@
 ///|
-fn host_setup_test_site(max_operations : Int) -> @site.ExecutionSite {
+fn host_setup_test_site(max_operations : Int32) -> @site.ExecutionSite {
   @site.create_site("test", 1, "runtime", max_operations, 1, 150L, 40L).unwrap()
 }
 

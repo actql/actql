@@ -50,7 +50,7 @@ test "standard append keeps two equal occurrences within the existing Local prep
   }
   let evidence = "sha256:" +
     @sha.hex(@utf8.encode(sheets_checked_plan_wire(Json::object(base))))
-  base["evidence_bundle_cid"] = evidence.to_json()
+  base["evidence_bundle_cid"] = Json(evidence)
   let environment = @publication_host.admit_client_check_environment(
     sheets_checked_plan_wire(Json::object(base)),
     evidence,

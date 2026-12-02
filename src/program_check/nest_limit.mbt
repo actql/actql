@@ -46,12 +46,12 @@ pub fn nest_limits_claim(
 }
 
 ///|
-pub fn nest_limits_input_count(v : NestLimits) -> Int {
+pub fn nest_limits_input_count(v : NestLimits) -> Int32 {
   v.proofs.length()
 }
 
 ///|
-pub fn nest_limits_input_at(v : NestLimits, index : Int) -> NestInputProof? {
+pub fn nest_limits_input_at(v : NestLimits, index : Int32) -> NestInputProof? {
   v.proofs.get(index)
 }
 
@@ -61,12 +61,12 @@ pub fn nest_limits_empty_proof(v : NestLimits) -> @wire.ProgramProofClaim {
 }
 
 ///|
-pub fn nest_limits_parent_count(v : NestLimits) -> Int {
+pub fn nest_limits_parent_count(v : NestLimits) -> Int32 {
   v.parents.length()
 }
 
 ///|
-pub fn nest_limits_parent_at(v : NestLimits, index : Int) -> NestParentInput? {
+pub fn nest_limits_parent_at(v : NestLimits, index : Int32) -> NestParentInput? {
   v.parents.get(index)
 }
 
@@ -85,7 +85,7 @@ fn assemble_nest_limits(
   source : NestResourceSource,
   envelope : @context.NestValueEnvelope,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> NestLimits raise UnitBuildFailure {
   let selected = envelope.items
   // Validates the exact owner even when no authored restriction exists.
@@ -192,13 +192,13 @@ fn prepare_program_nest_limits(
   units : Array[BuiltUnit],
   requirements : @context.StageRequirementClosure,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> Array[Array[NestLimits]] raise UnitBuildFailure {
   let remaining = IdentityBudget::{ ..budget, }
   identity_charge(remaining, units.length())
   let result = Array::makei(units.length(), _ => [])
   let closure = @context.stage_requirement_operations(requirements)
-  let seen : Map[(Int, Int), Bool] = Map([])
+  let seen : Map[(Int32, Int32), Bool] = Map([])
   for index in 0..<@context.operation_closure_count(closure) {
     identity_charge(remaining, 1)
     guard @context.operation_closure_at(closure, index)
@@ -235,15 +235,15 @@ fn prepare_program_nest_limits(
 }
 
 ///|
-pub fn unit_nest_limit_count(program : CheckedProgram, stage : Int) -> Int? {
+pub fn unit_nest_limit_count(program : CheckedProgram, stage : Int32) -> Int32? {
   program.nest_limits.get(stage).map(v => v.length())
 }
 
 ///|
 pub fn unit_nest_limit_at(
   program : CheckedProgram,
-  stage : Int,
-  index : Int,
+  stage : Int32,
+  index : Int32,
 ) -> NestLimits? {
   program.nest_limits.get(stage).bind(v => v.get(index))
 }

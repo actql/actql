@@ -1,5 +1,5 @@
 ///|
-fn reference_limits(bytes? : Int = 4096) -> ReferenceLimits {
+fn reference_limits(bytes~ : Int32 = 4096) -> ReferenceLimits {
   { max_bytes: bytes, max_nodes: 64, max_depth: 4, max_text_units: 4096, }
 }
 

@@ -5,9 +5,9 @@ let native_driver_program : String =
 ///|
 fn native_driver_parent(
   text : String,
-  initial_limits? : @resources.LedgerLimits? = None,
-  observed? : Array[@resources.LedgerUsage]? = None,
-) -> (ClientRequestPreparation[Array[Int]], Array[Int]) {
+  initial_limits~ : @resources.LedgerLimits? = None,
+  observed~ : Array[@resources.LedgerUsage]? = None,
+) -> (ClientRequestPreparation[Array[Int32]], Array[Int32]) {
   let input = [1]
   let parent = begin_request_preparation(
     request_parent_fixture(input, initial_limits~),
@@ -52,7 +52,7 @@ test "normal Native driver keeps original supplied Parameters Text compiler modu
         } else {
           None
         },
-      ).unwrap(),
+      ),
       Pure,
     )
     let prepared = parent.compiled_program.unwrap()
@@ -64,17 +64,21 @@ test "normal Native driver keeps original supplied Parameters Text compiler modu
     }
     let before = @resources.ledger_usage(parent.ledger)
     assert_true(
-      prepare_request_native_computation(
-        parent,
-        input,
-        request_native_test_value(native_driver_program),
-        native_json_reader,
-        environment,
-        publication,
-        [],
-        @publication_host.client_standard_program_preparation_limits(),
-        @publication_host.client_standard_effect_computation_limits(),
-      )
+      (Ok(
+        prepare_request_native_computation(
+          parent,
+          input,
+          request_native_test_value(native_driver_program),
+          native_json_reader,
+          environment,
+          publication,
+          [],
+          @publication_host.client_standard_program_preparation_limits(),
+          @publication_host.client_standard_effect_computation_limits(),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(WrongPhase)),
     )
     assert_eq(@resources.ledger_usage(parent.ledger), before)
@@ -86,7 +90,7 @@ test "normal Native driver keeps original supplied Parameters Text compiler modu
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       retained_output=true,
       provider_factory=_ => [],
-    ).unwrap()
+    )
     let holder = borrow_request_program_preparation(parent).unwrap()
     assert_true(
       physical_equal(
@@ -138,17 +142,21 @@ test "normal Native driver preserves the original typed rejected check and pendi
   let text = request_check_wire.replace(old="\"take\":1", new="\"take\":-1")
   let (parent, input) = native_driver_parent(text)
   assert_true(
-    prepare_request_native_computation(
-      parent,
-      input,
-      request_native_test_value(text),
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      @publication_host.client_standard_program_preparation_limits(),
-      @publication_host.client_standard_effect_computation_limits(),
-    )
+    (Ok(
+      prepare_request_native_computation(
+        parent,
+        input,
+        request_native_test_value(text),
+        native_json_reader,
+        environment,
+        publication,
+        [],
+        @publication_host.client_standard_program_preparation_limits(),
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(CheckOutcome(_)),
   )
   assert_true(parent.compiled_program is None && parent.compiled_effect is None)
@@ -187,7 +195,7 @@ test "normal Native driver keeps the original Effect branch and its native Param
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
       supplied=Some(request_native_test_value("{\"n\":9}")),
-    ).unwrap(),
+    ),
     Effect,
   )
   let cursor = request_preparation_parameters_original(parent, input)
@@ -252,7 +260,7 @@ test "normal Query driver retains native SQL AQL originals through one compiler 
         @publication_host.client_standard_effect_computation_limits(),
         supplied=Some(supplied),
         declarations=Some(declarations),
-      ).unwrap(),
+      ),
       Pure,
     )
     let syntax = parent.query_syntax.unwrap()
@@ -275,20 +283,24 @@ test "normal Query driver retains native SQL AQL originals through one compiler 
     let before_reads = reads.val
     let before = @resources.ledger_usage(parent.ledger)
     assert_true(
-      prepare_request_native_query_computation(
-        parent,
-        input,
-        document,
-        format,
-        reader,
-        environment,
-        publication,
-        [],
-        @publication_host.client_standard_program_preparation_limits(),
-        @publication_host.client_standard_effect_computation_limits(),
-        supplied=Some(supplied),
-        declarations=Some(declarations),
-      )
+      (Ok(
+        prepare_request_native_query_computation(
+          parent,
+          input,
+          document,
+          format,
+          reader,
+          environment,
+          publication,
+          [],
+          @publication_host.client_standard_program_preparation_limits(),
+          @publication_host.client_standard_effect_computation_limits(),
+          supplied=Some(supplied),
+          declarations=Some(declarations),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(WrongPhase)),
     )
     assert_eq(reads.val, before_reads)
@@ -302,7 +314,7 @@ test "normal Query driver retains native SQL AQL originals through one compiler 
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       retained_output=true,
       provider_factory=_ => [],
-    ).unwrap()
+    )
     let holder = borrow_request_program_preparation(parent).unwrap()
     let plan = parent.program_source_free.unwrap()
     let request = @publication_host.prepare_source_free_client_request_identity(
@@ -372,7 +384,7 @@ test "Query input controls absent native data adds no current callback before th
     native_json_reader,
     None,
     None,
-  ).unwrap()
+  )
   assert_eq(calls.val, observed)
   assert_eq(@resources.ledger_usage(parent.ledger), before)
   assert_true(
@@ -380,7 +392,7 @@ test "Query input controls absent native data adds no current callback before th
     parent.native_parameters is None &&
     parent.native_query_declarations is None,
   )
-  parse_request_query_syntax(parent, input, "SELECT 1 AS n", @frontend.Sql).unwrap()
+  parse_request_query_syntax(parent, input, "SELECT 1 AS n", @frontend.Sql)
   |> ignore
   assert_eq(calls.val - observed, 1)
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -402,13 +414,17 @@ test "Query input controls preserve supplied refusal before declarations and que
     },
   }
   assert_true(
-    prepare_request_native_query_input(
-      parent,
-      input,
-      reader,
-      Some(request_native_test_value("{\"é\":1,\"é\":2}")),
-      Some(declarations),
-    )
+    (Ok(
+      prepare_request_native_query_input(
+        parent,
+        input,
+        reader,
+        Some(request_native_test_value("{\"é\":1,\"é\":2}")),
+        Some(declarations),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Parameters(_))),
   )
   assert_eq(visits.val, 0)
@@ -421,13 +437,17 @@ test "Query input controls preserve supplied refusal before declarations and que
 test "Query input controls retain nominal NULL declaration refusal and clear original cursor" {
   let (parent, input) = native_driver_parent("supplied and NULL declaration")
   assert_true(
-    prepare_request_native_query_input(
-      parent,
-      input,
-      native_json_reader,
-      Some(request_native_test_value("{\"text\":\"日本語😀\"}")),
-      Some(request_native_test_value("null")),
-    )
+    (Ok(
+      prepare_request_native_query_input(
+        parent,
+        input,
+        native_json_reader,
+        Some(request_native_test_value("{\"text\":\"日本語😀\"}")),
+        Some(request_native_test_value("null")),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Publication(Publication(@source_publication.Declarations))),
   )
   assert_true(
@@ -454,7 +474,7 @@ test "Query input controls one short grow refuses before either original native 
     native_json_reader,
     Some(supplied),
     Some(declarations),
-  ).unwrap()
+  )
   let after = @resources.ledger_usage(observed.ledger)
   let required_r = after.reserved_retention_bytes -
     before.reserved_retention_bytes
@@ -488,13 +508,17 @@ test "Query input controls one short grow refuses before either original native 
       },
     }
     assert_true(
-      prepare_request_native_query_input(
-        parent,
-        input,
-        reader,
-        Some(supplied),
-        Some(declarations),
-      )
+      (Ok(
+        prepare_request_native_query_input(
+          parent,
+          input,
+          reader,
+          Some(supplied),
+          Some(declarations),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Capacity(_))),
     )
     assert_eq(reads.val, 0)
@@ -514,7 +538,7 @@ test "Query input controls keep the selected reuse wrapper and refuse a foreign 
   let (environment, publication) = request_query_publication_fixture()
   let (_, foreign_publication) = request_query_publication_fixture()
   let (parent, input) = native_driver_parent("SELECT 1 AS n")
-  parse_request_query_syntax(parent, input, "SELECT 1 AS n", @frontend.Sql).unwrap()
+  parse_request_query_syntax(parent, input, "SELECT 1 AS n", @frontend.Sql)
   |> ignore
   let lowered = lower_request_published_query(
     parent,
@@ -522,7 +546,7 @@ test "Query input controls keep the selected reuse wrapper and refuse a foreign 
     publication,
     environment,
     None,
-  ).unwrap()
+  )
   let (foreign_environment, _) = request_query_publication_fixture()
   // This second publication has a separately admitted Environment/Catalog,
   // despite the exact same authored immutable product documents/CID.
@@ -583,13 +607,17 @@ test "Query input controls fence same parent cleanup and replacement during nati
       if abort_request_preparation_after_cleanup(parent) is Err(WrongPhase) {
         flags.val = flags.val | 1
       }
-      if prepare_request_native_query_input(
-          parent,
-          input,
-          native_json_reader,
-          None,
-          None,
-        )
+      if (Ok(
+          prepare_request_native_query_input(
+            parent,
+            input,
+            native_json_reader,
+            None,
+            None,
+          ),
+        ) catch {
+          issue => Err(issue)
+        })
         is Err(Preparation(WrongPhase)) {
         flags.val = flags.val | 2
       }
@@ -602,7 +630,7 @@ test "Query input controls fence same parent cleanup and replacement during nati
     reader,
     Some(request_native_test_value("{\"text\":\"original\"}")),
     Some(request_native_test_value("{\"text\":{\"type\":\"string\"}}")),
-  ).unwrap()
+  )
   assert_eq(flags.val, 3)
   assert_true(
     parent.native_parameters_ready &&
@@ -636,7 +664,7 @@ test "native policy boundary finishes the same checked input without native read
     @publication_host.client_standard_program_preparation_limits(),
     @publication_host.client_standard_effect_computation_limits(),
     supplied=Some(request_native_test_value("{\"n\":9}")),
-  ).unwrap()
+  )
   let child = parent.program_check.unwrap()
   let program = parent.held_program.unwrap()
   let parameters = parent.native_parameters.unwrap()
@@ -649,13 +677,13 @@ test "native policy boundary finishes the same checked input without native read
   let before = @resources.ledger_usage(parent.ledger)
   assert_true(
     physical_equal(
-      supplement_request_computation_policies(parent, input, environment, []).unwrap(),
+      supplement_request_computation_policies(parent, input, environment, []),
       environment,
     ),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   assert_eq(reads.val, before_reads)
@@ -672,7 +700,7 @@ test "native policy boundary finishes the same checked input without native read
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let holder = borrow_request_program_preparation(parent).unwrap()
   assert_true(
     physical_equal(
@@ -720,7 +748,7 @@ test "native policy boundary preserves all Source formats before one same-input 
       [],
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
-    ).unwrap()
+    )
     let child = parent.program_check.unwrap()
     let program = parent.held_program.unwrap()
     let syntax = parent.query_syntax
@@ -732,7 +760,7 @@ test "native policy boundary preserves all Source formats before one same-input 
     assert_eq(
       finish_request_checked_computation(
         parent, input, environment, publication,
-      ).unwrap(),
+      ),
       Pure,
     )
     assert_eq(reads.val, before_reads)
@@ -764,10 +792,12 @@ test "native policy boundary rejects another installation before finishing origi
   let child = parent.program_check.unwrap()
   // Equal installation DATA is not the Catalog original retained by checking.
   let before = @resources.ledger_usage(parent.ledger)
-  assert_true(
-    finish_request_checked_computation(parent, input, environment, publication)
-    is Err(Preparation(ForeignOriginal)),
-  )
+  let finished = Ok(
+    finish_request_checked_computation(parent, input, environment, publication),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(finished is Err(Preparation(ForeignOriginal)))
   assert_eq(@resources.ledger_usage(parent.ledger), before)
   assert_true(physical_equal(parent.program_check.unwrap(), child))
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -795,7 +825,7 @@ test "native policy boundary compiles selected evidence with the original public
     @publication_host.client_standard_program_preparation_limits(),
     @publication_host.client_standard_effect_computation_limits(),
     supplied=Some(request_native_test_value("{\"key\":1}")),
-  ).unwrap()
+  )
   let child = parent.program_check.unwrap()
   let program = parent.held_program.unwrap()
   let parameters = parent.native_parameters.unwrap()
@@ -804,7 +834,7 @@ test "native policy boundary compiles selected evidence with the original public
     input,
     environment,
     [request_policy_supplement_evidence(parent)],
-  ).unwrap()
+  )
   assert_false(physical_equal(selected, environment))
   assert_true(physical_equal(parent.program_check.unwrap(), child))
   assert_true(child.phase == SemanticCheckComplete)
@@ -812,7 +842,7 @@ test "native policy boundary compiles selected evidence with the original public
     parent.compiled_program is None && parent.program_capacity is None,
   )
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   assert_true(child.phase == Transferred)
@@ -838,15 +868,20 @@ test "native Query terminal enforces same checked ARRAY profile without a submit
       [],
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
-    ).unwrap()
+    )
     let original = parent.held_program.unwrap()
     assert_true(parent.source_input is None && parent.query_syntax is Some(_))
-    assert_true(
+    let finished = Ok(
       finish_request_checked_computation(
         parent, input, environment, publication,
-      )
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
+    assert_true(
+      finished
       is Err(
-        Preparation(SourceInput(Source(@publication_host.ArrayProfile(_))))
+        Preparation(SourceInput(Source(@publication_host.ArrayProfile(_)))),
       ),
     )
     assert_true(
@@ -882,11 +917,11 @@ test "native machine Program keeps recursive ARRAY through same Request terminal
     [],
     @publication_host.client_standard_program_preparation_limits(),
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   let original = parent.held_program.unwrap()
   assert_true(parent.source_input is None && parent.query_syntax is None)
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   assert_true(
@@ -921,13 +956,17 @@ test "static Debug Plan uses the checked Request without admitting execution" {
     [],
     @publication_host.client_standard_program_preparation_limits(),
     @publication_host.client_standard_effect_computation_limits(),
-  ).unwrap()
+  )
   assert_true(
-    finish_request_checked_debug_plan(parent, [1], environment, publication)
+    (Ok(
+      finish_request_checked_debug_plan(parent, [1], environment, publication),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_false(parent.debug_plan_read)
-  finish_request_checked_debug_plan(parent, input, environment, publication).unwrap()
+  finish_request_checked_debug_plan(parent, input, environment, publication)
   let prepared = parent.compiled_program.unwrap()
   let graph = @publication_host.prepared_client_graph(prepared)
   assert_eq(@strategy.graph_task_count(graph), 2)
@@ -953,7 +992,7 @@ test "static Debug Plan uses the checked Request without admitting execution" {
       providers.val += 1
       []
     },
-  ).unwrap()
+  )
   |> ignore
   let loan = prepare_request_original_explanation(
       parent,
@@ -974,18 +1013,22 @@ test "static Debug Plan uses the checked Request without admitting execution" {
   assert_true(wire.contains("\"provider_io\":0"), msg=wire)
   return_request_original_explanation(loan).unwrap() |> ignore
   assert_true(
-    prepare_request_program_module_body(
-      parent,
-      input,
-      contracts,
-      manifests~,
-      compilation_limits=limits,
-      retained_output=true,
-      provider_factory=_ => {
-        providers.val += 1
-        []
-      },
-    )
+    (Ok(
+      prepare_request_program_module_body(
+        parent,
+        input,
+        contracts,
+        manifests~,
+        compilation_limits=limits,
+        retained_output=true,
+        provider_factory=_ => {
+          providers.val += 1
+          []
+        },
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
   assert_true(

@@ -1,9 +1,9 @@
 ///|
 struct CheckedProgram {
   source : @syntax.Program
-  artifact_bytes : Int
-  artifact_nodes : Int
-  artifact_depth : Int
+  artifact_bytes : Int32
+  artifact_nodes : Int32
+  artifact_depth : Int32
   completion_free_audit : CompletionFreeAudit
   mut local_completion_free_audit : LocalCompletionFreeAudit
   mut local_legacy_audit_prepared : Bool
@@ -160,20 +160,20 @@ fn check(
   expression_profiles : @context.ExpressionProfiles,
   operation_profiles : @context.PureOperationProfiles,
   limits : SourceLimits,
-  max_work~ : Int,
-  max_bytes~ : Int,
-  max_nodes~ : Int,
-  max_depth~ : Int,
-  numeric_profile? : @numeric.Profile? = None,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  text_rank? : @environment.SelectedTextRankProfile? = None,
-  capacity_inputs? : @context.ProgramCapacityInputs? = None,
-  effect_headers? : @syntax.EffectHeaders? = None,
-  graph? : Bool = false,
-  model_tasks? : @environment.ModelTasks? = None,
-  request_value_policies? : Array[HostRequestValuePolicyEvidence] = [],
-  source_catalog? : PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
+  max_work~ : Int32,
+  max_bytes~ : Int32,
+  max_nodes~ : Int32,
+  max_depth~ : Int32,
+  numeric_profile~ : @numeric.Profile? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  text_rank~ : @environment.SelectedTextRankProfile? = None,
+  capacity_inputs~ : @context.ProgramCapacityInputs? = None,
+  effect_headers~ : @syntax.EffectHeaders? = None,
+  graph~ : Bool = false,
+  model_tasks~ : @environment.ModelTasks? = None,
+  request_value_policies~ : Array[HostRequestValuePolicyEvidence] = [],
+  source_catalog~ : PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> CheckedProgram raise LocalConstructionFailure {
   if max_work < 0 || max_bytes < 0 || max_nodes < 0 || max_depth < 0 {
     raise InvalidLimits
@@ -225,20 +225,20 @@ fn check_after_prelude(
   operation_profiles : @context.PureOperationProfiles,
   limits : SourceLimits,
   budget : IdentityBudget,
-  declaration_work : Int,
+  declaration_work : Int32,
   has_effects~ : Bool,
-  numeric_profile? : @numeric.Profile? = None,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  text_rank? : @environment.SelectedTextRankProfile? = None,
-  capacity_inputs? : @context.ProgramCapacityInputs? = None,
-  graph? : Bool = false,
-  model_tasks? : @environment.ModelTasks? = None,
-  request_value_policies? : Array[HostRequestValuePolicyEvidence] = [],
-  source_catalog? : PreparedSourceCatalog? = None,
-  environment_start? : EnvironmentAdmissionStart? = None,
-  source_preparation? : @stages.Source? = None,
-  source_context? : @context.SourceViewContextInput? = None,
-  collected_inputs_out? : Ref[@source_inputs.Inputs?]? = None,
+  numeric_profile~ : @numeric.Profile? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  text_rank~ : @environment.SelectedTextRankProfile? = None,
+  capacity_inputs~ : @context.ProgramCapacityInputs? = None,
+  graph~ : Bool = false,
+  model_tasks~ : @environment.ModelTasks? = None,
+  request_value_policies~ : Array[HostRequestValuePolicyEvidence] = [],
+  source_catalog~ : PreparedSourceCatalog? = None,
+  environment_start~ : EnvironmentAdmissionStart? = None,
+  source_preparation~ : @stages.Source? = None,
+  source_context~ : @context.SourceViewContextInput? = None,
+  collected_inputs_out~ : Ref[@source_inputs.Inputs?]? = None,
 ) -> CheckedProgram raise LocalConstructionFailure {
   let conversions : Array[ProofConversion] = []
   let references : Array[@environment.CatalogReferences] = []
@@ -669,19 +669,19 @@ fn audit_source_execution(
 }
 
 ///|
-pub fn unit_count(program : CheckedProgram) -> Int {
+pub fn unit_count(program : CheckedProgram) -> Int32 {
   program.units.length()
 }
 
 ///|
-pub fn unit_definition_cid(program : CheckedProgram, index : Int) -> String? {
+pub fn unit_definition_cid(program : CheckedProgram, index : Int32) -> String? {
   program.units.get(index).map(unit => unit.definition_cid)
 }
 
 ///|
 pub fn unit_pipeline(
   program : CheckedProgram,
-  index : Int,
+  index : Int32,
 ) -> @pipeline.CheckedPipeline? {
   program.units.get(index).map(unit => unit.pipeline)
 }
@@ -763,6 +763,6 @@ pub fn requirements(
 /// not remaining work, construction backing, or an execution permission.
 pub fn checked_program_artifact_limits(
   program : CheckedProgram,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (program.artifact_bytes, program.artifact_nodes, program.artifact_depth)
 }

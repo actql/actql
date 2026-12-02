@@ -41,8 +41,8 @@ test "original declaration observer retains preflight before typed contract and 
     result
     is Err(
       @parameter_binding.Contract(
-        @contract.ContractIssue(@contract.UnknownType("unknown"), ..)
-      )
+        @contract.ContractIssue(@contract.UnknownType("unknown"), ..),
+      ),
     ),
   )
   // Same6positions. unknown replaces string with one extra UTF8byte;
@@ -59,7 +59,7 @@ test "original declaration observer retains preflight before typed contract and 
   assert_true(
     short
     is Err(
-      @parameter_binding.ParameterIssue(@parameter_binding.BudgetExceeded, ..)
+      @parameter_binding.ParameterIssue(@parameter_binding.BudgetExceeded, ..),
     ),
   )
   // Root reserves x/y; x reserves type/default. Namesx/y2 +xkeys11

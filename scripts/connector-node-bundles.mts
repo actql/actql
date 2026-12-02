@@ -283,12 +283,13 @@ pub fn ${name}_dispatch(
 `;
   if (c.managed_dispatch) {
     const managedResult = `${type(c.managed_dispatch_result!)}[Int]${c.managed_dispatch_optional === true ? '?' : ''}`;
+    const borrowOutputs = c.managed_dispatch_output_view === true;
     bridge += `
 ///|
 #export_name("strategyModule_${name}_ManagedDispatch")
 pub fn ${name}_managed_dispatch(
   setup : ${host},
-  completed : Array[@execution.ManagedCompletedOutput[Int]],
+  completed : ${borrowOutputs ? 'FixedArray' : 'Array'}[@execution.ManagedCompletedOutput[Int]],
   output_file_bytes : Int64,
 ) -> ${managedResult} raise NodeHostFailure {
   let obligations = match @strategy.captured_next_managed_obligations(
@@ -301,7 +302,7 @@ pub fn ${name}_managed_dispatch(
     Err(_) => raise InvalidCommand
   }
   match @builtin.dispatch_managed_${name}(
-    @builtin.configured_host_modules(setup), completed, obligations,
+    @builtin.configured_host_modules(setup), ${borrowOutputs ? 'completed.exact_view()' : 'completed'}, obligations,
     output_file_bytes,
   ) {
     Ok(value) => value
@@ -472,6 +473,8 @@ if (hasClientProgramBridge) {
   dependencies.set('actql/actql/query_program', 'query_program');
   dependencies.set('actql/actql/query_syntax', 'query_syntax');
 }
+// Keep numbered connector aliases stable when adding a shared bridge import.
+dependencies.set('actql/actql/run_publication_js', 'publication_js');
 if (buildInputs !== undefined) {
   for (const path of dependencies.keys()) {
     if (path === `${buildInputs.host.namespace}/${assembly}`) continue;

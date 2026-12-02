@@ -1,6 +1,8 @@
 ///|
-fn classified_graph_source(text : String) -> Result[@program.Program, Issue] {
-  compile_query_script(
+fn classified_graph_source(
+  text : String,
+) -> Result[@program.Program, @query_program.Issue] {
+  @query_program.compile_query_script(
     @query.parse_query_script(text, syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),

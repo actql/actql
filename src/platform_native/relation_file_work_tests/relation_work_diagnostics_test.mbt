@@ -8,7 +8,7 @@ suberror RelationPairRetirementFailure {
     Result[
       @bootstrap.NativeReadCleanupObservation,
       @arena.InstalledArenaOriginalReadIssue,
-    ]
+    ],
   )
 }
 

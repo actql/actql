@@ -3,10 +3,10 @@
 // authority. The optional private probe output is transient on lookup keys;
 // stored keys always retain None. It is excluded from equality and hashing.
 priv struct ClientEffectOperationCoordinate {
-  member_index : Int
+  member_index : Int32
   per_row : Bool
-  operation_index : Int
-  row_index : Int
+  operation_index : Int32
+  row_index : Int32
   lookup_probes : Ref[Int64]?
 }
 
@@ -52,7 +52,7 @@ priv enum ClientEffectControlConstructorFrame {
 // Spent coordinates outlive body retirement without retaining the heavy view.
 priv struct ClientEffectOperationControls {
   reservation : @resources.CapacityReservation
-  coordinates : Map[ClientEffectOperationCoordinate, Int]
+  coordinates : Map[ClientEffectOperationCoordinate, Int32]
   construction_deferred : Bool
   mut construction_active : Bool
   // Some selects one original synchronous constructor's scratch. A request
@@ -66,7 +66,7 @@ priv struct ClientEffectOperationControls {
   // and failure. Only this existing control owner's retirement returns it.
   mut native_output_retained : Int64
   // Runtime inventory belongs to this Run, never the reusable immutable Plan.
-  mut captured_rows : Int?
+  mut captured_rows : Int32?
   // One same-Run Preview input; its existing producer retains wire storage.
   mut host_input : (String, @execution.ExecutionCapacity)?
   // Dependency DATA remains with this SAME control reservation. The input
@@ -75,11 +75,11 @@ priv struct ClientEffectOperationControls {
     String,
     (@checked.CheckedLocalDependencyBody, @encode.EncodingConstructionGeometry),
   ]
-  mut dependency_group : (Int, Int)?
+  mut dependency_group : (Int32, Int32)?
   mut dependency_inventory : @publication.CapturedEffectDependencyInventory?
   mut dependency_inventory_geometry : @encode.EncodingConstructionGeometry?
   mut dependency_work : @resources.PreparationPhaseWorkContinuation64?
-  mut dependency_capture_slots : Int?
+  mut dependency_capture_slots : Int32?
   mut dependency_capture : @publication.CapturedRunIssuancePreparation?
   mut dependency_started : Bool
   mut dependency_pin_admission : @strategy.CapturedEffectPinAdmission?

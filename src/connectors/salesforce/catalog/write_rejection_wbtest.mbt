@@ -27,7 +27,7 @@ fn rejection_test_requests() -> (
 
 ///|
 fn rejected(
-  status : Int,
+  status : Int32,
   body : String,
   request : SingleWriteRequest,
 ) -> Result[WriteSingleResponse, WriteSingleResponseIssue] {

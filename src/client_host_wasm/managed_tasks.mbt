@@ -2,21 +2,21 @@
 /// Custody of an existing managed operation, not a task counter or completion
 /// Owner. Activation, progress and failure remain in the existing Core driver.
 priv struct StoredManagedTask {
-  compute : Int
-  current_configuration : Int
-  task : Int
+  compute : Int32
+  current_configuration : Int32
+  task : Int32
   mut invoked : Bool
   mut pending : Bool
   mut closing : Bool
   mut issue : @local_run.LocalComputeIssue?
   mut cleanup_issue : @managed.LocalDispatchIssue?
-  mut operations : @managed.LocalManagedDispatchOperations[Int]?
+  mut operations : @managed.LocalManagedDispatchOperations[Int32]?
   mut progress : @managed.LocalManagedAdvance?
-  producer_handles : Array[Int]
-  mut input_port : Int
-  mut input_row : Int
+  producer_handles : Array[Int32]
+  mut input_port : Int32
+  mut input_row : Int32
   live : Ref[Bool]
-  mut completed : @execution.ManagedCompletedOutput[Int]?
+  mut completed : @execution.ManagedCompletedOutput[Int32]?
   mut finalization_invoked : Bool
   mut execution_settled : Bool
 }
@@ -24,9 +24,9 @@ priv struct StoredManagedTask {
 ///|
 fn bind_managed_producer_handle(
   value : Instance,
-  compute : Int,
-  task : Int,
-) -> Int {
+  compute : Int32,
+  task : Int32,
+) -> Int32 {
   guard value.computes.get(compute) is Some(original) else { return -2 }
   if task < 0 {
     // Only the graph's explicit supplied Source marker can remain -1.
@@ -54,8 +54,8 @@ fn bind_managed_producer_handle(
 ///|
 fn bound_managed_producer(
   value : Instance,
-  compute : Int,
-  handle : Int,
+  compute : Int32,
+  handle : Int32,
 ) -> StoredManagedTask? {
   guard handle > 0 &&
     value.tasks.get(handle) is Some(record) &&
@@ -73,7 +73,7 @@ fn bound_managed_producer(
 fn managed_task_run_current(
   value : Instance,
   record : StoredManagedTask,
-) -> Int {
+) -> Int32 {
   guard value.computes.get(record.compute) is Some(compute) &&
     !compute.closing &&
     stored_compute_original_run(value, compute) is Some(original) &&
@@ -116,9 +116,9 @@ fn managed_task_run_current(
 ///|
 pub fn reserve_managed_task(
   nonce : Int64,
-  compute : Int,
-  current_configuration : Int,
-) -> Int {
+  compute : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.computes.get(compute) is Some(record) &&
     record.outcome is Some(Ok(_)) &&
@@ -171,7 +171,7 @@ pub fn reserve_managed_task(
 }
 
 ///|
-pub fn start_managed_task(nonce : Int64, handle : Int) -> Int {
+pub fn start_managed_task(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     value.computes.get(record.compute) is Some(compute) &&
@@ -208,7 +208,7 @@ pub fn start_managed_task(nonce : Int64, handle : Int) -> Int {
     return -33
   }
   record.invoked = true
-  let completed : Array[@execution.ManagedCompletedOutput[Int]] = []
+  let completed : Array[@execution.ManagedCompletedOutput[Int32]] = []
   for producer in record.producer_handles {
     if producer == 0 && compute.origin is Captured(_) {
       continue
@@ -262,7 +262,7 @@ pub fn start_managed_task(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn managed_task_started(nonce : Int64, handle : Int) -> Int {
+pub fn managed_task_started(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) else {
     return -2
@@ -286,7 +286,11 @@ pub fn managed_task_started(nonce : Int64, handle : Int) -> Int {
 ///|
 /// Advance the existing provider within the caller's finite quantum. No
 /// expression evaluation, work accounting or async stop decision is duplicated.
-pub fn advance_managed_task(nonce : Int64, handle : Int, quantum : Int) -> Int {
+pub fn advance_managed_task(
+  nonce : Int64,
+  handle : Int32,
+  quantum : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     record.operations is Some(operations) else {
@@ -333,7 +337,11 @@ pub fn advance_managed_task(nonce : Int64, handle : Int, quantum : Int) -> Int {
 }
 
 ///|
-pub fn managed_task_progress(nonce : Int64, handle : Int, field : Int) -> Int64 {
+pub fn managed_task_progress(
+  nonce : Int64,
+  handle : Int32,
+  field : Int32,
+) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     !record.pending else {
@@ -403,7 +411,7 @@ pub fn managed_task_progress(nonce : Int64, handle : Int, field : Int) -> Int64 
 }
 
 ///|
-pub fn close_managed_task(nonce : Int64, handle : Int) -> Int {
+pub fn close_managed_task(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) else {
     return -2
@@ -492,7 +500,11 @@ pub fn close_managed_task(nonce : Int64, handle : Int) -> Int {
 ///|
 /// Feed only the selected original Core Source/completed producer. Python
 /// supplies neither rows nor identity, and each append is attempted once.
-pub fn feed_managed_task(nonce : Int64, handle : Int, quantum : Int) -> Int {
+pub fn feed_managed_task(
+  nonce : Int64,
+  handle : Int32,
+  quantum : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     record.operations is Some(operations) &&
@@ -571,7 +583,10 @@ pub fn feed_managed_task(nonce : Int64, handle : Int, quantum : Int) -> Int {
 }
 
 ///|
-pub fn prepare_managed_task_finalization(nonce : Int64, handle : Int) -> Int {
+pub fn prepare_managed_task_finalization(
+  nonce : Int64,
+  handle : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     record.operations is Some(operations) &&
@@ -614,9 +629,9 @@ pub fn prepare_managed_task_finalization(nonce : Int64, handle : Int) -> Int {
 ///|
 pub fn advance_managed_task_finalization(
   nonce : Int64,
-  handle : Int,
-  quantum : Int,
-) -> Int {
+  handle : Int32,
+  quantum : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     record.operations is Some(operations) else {
@@ -652,7 +667,7 @@ pub fn advance_managed_task_finalization(
 }
 
 ///|
-pub fn complete_managed_task(nonce : Int64, handle : Int) -> Int {
+pub fn complete_managed_task(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     record.operations is Some(operations) else {
@@ -718,7 +733,7 @@ fn managed_task_next_phase(
 fn managed_task_observe_phase(
   value : Instance,
   record : StoredManagedTask,
-) -> Int {
+) -> Int32 {
   let code = managed_task_run_current(value, record)
   if code != 0 {
     return code
@@ -745,9 +760,9 @@ fn managed_task_observe_phase(
 /// Host gets a result on pause, effect, exhausted quantum or completion.
 pub fn advance_managed_task_lifecycle(
   nonce : Int64,
-  handle : Int,
-  quantum : Int,
-) -> Int {
+  handle : Int32,
+  quantum : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) else {
     return -2
@@ -778,10 +793,10 @@ pub fn advance_managed_task_lifecycle(
 fn advance_managed_task_phase(
   value : Instance,
   record : StoredManagedTask,
-  handle : Int,
-  quantum : Int,
+  handle : Int32,
+  quantum : Int32,
   phase : @local_run.LocalManagedTaskPhase,
-) -> Int {
+) -> Int32 {
   if value.closing || record.closing {
     return -5
   }
@@ -828,7 +843,7 @@ fn advance_managed_task_phase(
 }
 
 ///|
-pub fn managed_task_inputs_ready(nonce : Int64, handle : Int) -> Int {
+pub fn managed_task_inputs_ready(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     record.operations is Some(operations) else {
@@ -850,7 +865,7 @@ pub fn managed_task_inputs_ready(nonce : Int64, handle : Int) -> Int {
 ///|
 /// Retained typed failure projection for the trusted physical Host. These
 /// private categories neither publish diagnostics nor authorize re-execution.
-pub fn managed_task_issue(nonce : Int64, handle : Int) -> Int {
+pub fn managed_task_issue(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) else {
     return -2
@@ -888,7 +903,9 @@ pub fn managed_task_issue(nonce : Int64, handle : Int) -> Int {
 ///|
 // One closed projection for the separately retained execution and cleanup
 // causes. No payload, formatted text or replacement error is constructed.
-fn managed_task_dispatch_issue_code(issue : @managed.LocalDispatchIssue) -> Int {
+fn managed_task_dispatch_issue_code(
+  issue : @managed.LocalDispatchIssue,
+) -> Int32 {
   match issue {
     Configuration(_) => 71
     Preparation(_) => 72
@@ -913,9 +930,9 @@ fn managed_task_dispatch_issue_code(issue : @managed.LocalDispatchIssue) -> Int 
 /// Int64 quantities retain exact declared capacities and current reservations.
 pub fn managed_task_assessment(
   nonce : Int64,
-  handle : Int,
-  index : Int,
-  field : Int,
+  handle : Int32,
+  index : Int32,
+  field : Int32,
 ) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
@@ -955,19 +972,19 @@ pub fn managed_task_assessment(
 /// never from a missing handle, transport error or Python scheduling decision.
 pub fn reserve_next_sdk_task(
   nonce : Int64,
-  compute : Int,
-  current_configuration : Int,
-) -> Int {
+  compute : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     !value.closing &&
     !value.runtime_closing &&
     value.computes.get(compute)
     is Some(
-      { closing: false, origin: SourceFree(_, start), host: Some(host), .. } as record
+      { closing: false, origin: SourceFree(_, start), host: Some(host), .. } as record,
     ) &&
     stored_compute_original_run(value, record)
     is Some(
-      { configuration, outcome: Some(Ok(plan)), restoration, .. } as original
+      { configuration, outcome: Some(Ok(plan)), restoration, .. } as original,
     ) &&
     value.run_configurations.get(configuration) is Some({ sdk: Some(_), .. }) &&
     value.run_configurations.get(current_configuration) is Some(current) &&

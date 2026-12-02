@@ -1,22 +1,24 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum LookupCompleteness {
   CompletePerRequestedKey
   HardLimitOnly
-} derive(Eq, Debug)
-
-///|
-pub(all) struct LookupCapacityLimits {
-  max_work : Int
-  max_facts : Int
 }
 
 ///|
+pub(all) struct LookupCapacityLimits {
+  max_work : Int32
+  max_facts : Int32
+}
+
+///|
+#derive(Eq, Debug)
 pub(all) enum LookupCapacityIssueKind {
   InvalidLimits
   WorkLimit
   FactsLimit
   InvalidBody
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct LookupCapacityIssue {
@@ -50,8 +52,8 @@ struct LookupCapacities {
   references : CatalogReferences
   entries : Array[LookupFacts]
   by_cid : Map[String, LookupFacts]
-  views : Map[Int, SourceLookupFacts]
-  work : Int
+  views : Map[Int32, SourceLookupFacts]
+  work : Int32
 }
 
 ///|
@@ -61,14 +63,14 @@ priv suberror LookupCapacityStop {
 
 ///|
 priv struct LookupCapacityBudget {
-  limit : Int
-  mut used : Int
+  limit : Int32
+  mut used : Int32
 }
 
 ///|
 fn lookup_charge(
   b : LookupCapacityBudget,
-  n : Int,
+  n : Int32,
   c : @decode.Cursor,
 ) -> Unit raise LookupCapacityStop {
   if n > b.limit - b.used {
@@ -171,7 +173,7 @@ pub fn check_lookup_capacities(
   let b = { limit: limits.max_work, used: 0, }
   let entries = []
   let by_cid : Map[String, LookupFacts] = Map([])
-  let views : Map[Int, SourceLookupFacts] = Map([])
+  let views : Map[Int32, SourceLookupFacts] = Map([])
   try {
     for envelope in references.contents.registry.entries {
       let root = envelope.body
@@ -220,12 +222,12 @@ pub fn lookup_capacity_references(v : LookupCapacities) -> CatalogReferences {
 }
 
 ///|
-pub fn lookup_capacity_usage(v : LookupCapacities) -> (Int, Int) {
+pub fn lookup_capacity_usage(v : LookupCapacities) -> (Int32, Int32) {
   (v.work, v.entries.length())
 }
 
 ///|
-pub fn lookup_facts_at(v : LookupCapacities, i : Int) -> LookupFacts? {
+pub fn lookup_facts_at(v : LookupCapacities, i : Int32) -> LookupFacts? {
   v.entries.get(i)
 }
 

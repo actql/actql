@@ -21,9 +21,9 @@ pub fn known_row_count(CheckedSeries) -> Int64?
 
 pub fn output(CheckedSeries) -> @carrier_contract.Carrier
 
-pub fn pending_validation_at(CheckedSeries, Int) -> Obligation?
+pub fn pending_validation_at(CheckedSeries, Int32) -> Obligation?
 
-pub fn pending_validation_count(CheckedSeries) -> Int
+pub fn pending_validation_count(CheckedSeries) -> Int32
 
 pub fn pending_validations(CheckedSeries) -> Array[Obligation]
 
@@ -42,6 +42,7 @@ pub fn usage(CheckedSeries) -> Usage
 // Types and methods
 type CheckedSeries
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CountIssue {
   MissingEndpoint(String)
   InvalidEndpoint(String)
@@ -50,7 +51,7 @@ pub(all) enum CountIssue {
   InvalidStep
   UnexpectedStep
   ReversedRange
-} derive(Eq, @debug.Debug)
+}
 
 pub enum Endpoint {
   Literal(String)
@@ -63,6 +64,7 @@ pub struct Issue {
   span : @source_span.Span
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -73,15 +75,16 @@ pub(all) enum IssueKind {
   IncompatibleParameter(String)
   ReversedRange
   Temporal(@temporal_window.IssueKind)
-} derive(Eq, @debug.Debug)
-
-pub(all) struct Limits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
 }
 
+pub(all) struct Limits {
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Obligation {
   BindTimestamp(String)
   BindStep(String)
@@ -89,12 +92,12 @@ pub(all) enum Obligation {
   CheckedArithmetic
   ResolveRowBound
   ResolveResources
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct Usage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
 }
 
 // Type aliases

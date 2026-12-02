@@ -4,10 +4,10 @@
 #unsafe_skip_stub_check
 #borrow(packet)
 fn physical_journal_offer_mutations(
-  ticket : Int,
-  holder : Int,
+  ticket : Int32,
+  holder : Int32,
   packet : FixedArray[Byte],
-  packet_bytes : Int,
+  packet_bytes : Int32,
 ) -> Int64 = "actql_host" "journal_offer_mutations"
 
 ///|
@@ -15,24 +15,24 @@ fn physical_journal_offer_mutations(
 #unsafe_skip_stub_check
 #borrow(scope, response)
 fn physical_journal_observe_evidence_usage(
-  ticket : Int,
-  holder : Int,
+  ticket : Int32,
+  holder : Int32,
   scope : Bytes,
-  scope_bytes : Int,
+  scope_bytes : Int32,
   max_entries : Int64,
   max_body_bytes : Int64,
   response : FixedArray[Byte],
-) -> Int = "actql_host" "journal_observe_evidence_usage"
+) -> Int32 = "actql_host" "journal_observe_evidence_usage"
 
 ///|
 fn observe_sdk_delivery_evidence_usage(
   value : Instance,
   output : StoredPublicationCommitExport,
   current : StoredRunConfiguration,
-  holder : Int,
+  holder : Int32,
   scope : String,
   limits : @host.ClientJournalPhysicalInventory,
-) -> Result[@host.ClientJournalPhysicalInventory, Int] {
+) -> Result[@host.ClientJournalPhysicalInventory, Int32] {
   guard scope.length() == 71 &&
     current.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(physical) else {
@@ -68,16 +68,16 @@ fn observe_sdk_delivery_evidence_usage(
 }
 
 ///|
-const DELIVERY_MUTATION_BYTES : Int = 524288
+const DELIVERY_MUTATION_BYTES : Int32 = 524288
 
 ///|
-const DELIVERY_EVIDENCE_RESERVATION_BYTES : Int = 107
+const DELIVERY_EVIDENCE_RESERVATION_BYTES : Int32 = 107
 
 ///|
-const START_MUTATION_ROW_BYTES : Int = 1048576
+const START_MUTATION_ROW_BYTES : Int32 = 1048576
 
 ///|
-const START_MUTATION_BYTES : Int = 1048576 + 6 * 4096 + 28
+const START_MUTATION_BYTES : Int32 = 1048576 + 6 * 4096 + 28
 
 ///|
 /// The packet carries only physical mutation facts. Absence is revision -1.
@@ -86,11 +86,11 @@ fn offer_sdk_delivery_mutations(
   value : Instance,
   output : StoredPublicationCommitExport,
   current : StoredRunConfiguration,
-  holder : Int,
+  holder : Int32,
   rows : Array[@host.ClientJournalPhysicalMutation],
-  replay_ordinal : Int,
-  reservation? : @host.ClientPublicationReadEvidenceReservation? = None,
-) -> Result[Int64, Int] {
+  replay_ordinal : Int32,
+  reservation~ : @host.ClientPublicationReadEvidenceReservation? = None,
+) -> Result[Int64, Int32] {
   offer_journal_mutations(
     value,
     current,
@@ -108,13 +108,13 @@ fn offer_sdk_delivery_mutations(
 fn offer_journal_mutations(
   value : Instance,
   current : StoredRunConfiguration,
-  holder : Int,
+  holder : Int32,
   rows : Array[@host.ClientJournalPhysicalMutation],
-  replay_ordinal : Int,
-  fund : (Int64, () -> Result[Unit, Int]) -> Result[Unit, Int],
-  start? : Bool = false,
-  reservation? : @host.ClientPublicationReadEvidenceReservation? = None,
-) -> Result[Int64, Int] {
+  replay_ordinal : Int32,
+  fund : (Int64, () -> Result[Unit, Int32]) -> Result[Unit, Int32],
+  start~ : Bool = false,
+  reservation~ : @host.ClientPublicationReadEvidenceReservation? = None,
+) -> Result[Int64, Int32] {
   guard current.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(physical) else {
     return Err(-32)
@@ -179,11 +179,11 @@ fn offer_journal_mutations(
 ///|
 fn journal_mutation_packet_extent(
   rows : Array[@host.ClientJournalPhysicalMutation],
-  replay_ordinal : Int,
-  max_rows : Int,
-  row_maximum : Int,
-  packet_maximum : Int,
-) -> Result[Int, Int] {
+  replay_ordinal : Int32,
+  max_rows : Int32,
+  row_maximum : Int32,
+  packet_maximum : Int32,
+) -> Result[Int32, Int32] {
   guard rows.length() > 0 &&
     rows.length() <= max_rows &&
     replay_ordinal >= 0 &&
@@ -219,10 +219,10 @@ fn journal_mutation_packet_extent(
 ///|
 fn pack_journal_mutations(
   rows : Array[@host.ClientJournalPhysicalMutation],
-  replay_ordinal : Int,
-  extent : Int,
-  reservation? : @host.ClientPublicationReadEvidenceReservation? = None,
-) -> Result[(FixedArray[Byte], Int), Int] {
+  replay_ordinal : Int32,
+  extent : Int32,
+  reservation~ : @host.ClientPublicationReadEvidenceReservation? = None,
+) -> Result[(FixedArray[Byte], Int32), Int32] {
   let packet : FixedArray[Byte] = FixedArray::make(extent, 0)
   bundle_put_u32(packet, 0, rows.length())
   bundle_put_u32(packet, 4, replay_ordinal)
@@ -284,20 +284,20 @@ fn pack_journal_mutations(
 #unsafe_skip_stub_check
 #borrow(response)
 fn physical_journal_staged_mutations(
-  ticket : Int,
-  holder : Int,
+  ticket : Int32,
+  holder : Int32,
   write_serial : Int64,
   response : FixedArray[Byte],
-  response_bytes : Int,
-) -> Int = "actql_host" "journal_staged_mutations"
+  response_bytes : Int32,
+) -> Int32 = "actql_host" "journal_staged_mutations"
 
 ///|
 fn staged_sdk_delivery_mutations(
   value : Instance,
   configuration : StoredRunConfiguration,
-  holder : Int,
+  holder : Int32,
   serial : Int64,
-) -> Result[Array[@host.ClientJournalPhysicalStagedMutation], Int] {
+) -> Result[Array[@host.ClientJournalPhysicalStagedMutation], Int32] {
   guard serial > 0L &&
     configuration.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(current) else {

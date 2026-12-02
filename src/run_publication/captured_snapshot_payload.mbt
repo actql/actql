@@ -13,7 +13,7 @@ struct CapturedSnapshotPayload {
 ///|
 pub fn captured_result_snapshot_payload_extent(
   snapshot : CapturedResultSnapshot,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (snapshot.row_wire_bytes, snapshot.row_nodes, snapshot.row_depth)
 }
 
@@ -34,7 +34,7 @@ pub fn captured_result_snapshot_artifact(
 ///|
 pub fn captured_result_snapshot_payload_identity(
   snapshot : CapturedResultSnapshot,
-) -> (String, String, String, Int, Int) {
+) -> (String, String, String, Int32, Int32) {
   (
     snapshot.definition.identity,
     contract_string(snapshot.artifact, "logical_result_cid").unwrap(),
@@ -52,7 +52,7 @@ pub fn captured_result_snapshot_payload_identity(
 ///|
 pub fn start_captured_result_snapshot_payload(
   snapshot : CapturedResultSnapshot,
-  buffer_bytes : Int,
+  buffer_bytes : Int32,
 ) -> Result[CapturedSnapshotPayload, CapturedRunIssuanceIssue] {
   try {
     let writer = @encode.buffered_writer(
@@ -131,12 +131,12 @@ pub fn issue_durable_result_binding_from_snapshot(
   result_schema_wire : String,
   material_generation_cid : String,
   store_authority_cid : String,
-  byte_count : Int,
+  byte_count : Int32,
   physical_sha256 : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  schema_original? : CapturedEffectDependencyBody? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  schema_original~ : CapturedEffectDependencyBody? = None,
 ) -> Result[PublicationContract, DurableResultBindingIssue] {
   let (_, _, _, rows, original_bytes) = captured_result_snapshot_payload_identity(
     snapshot,

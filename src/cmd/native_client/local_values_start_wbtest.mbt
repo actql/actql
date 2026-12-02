@@ -17,9 +17,9 @@ let cli_values_policy_cid : String = "sha256:470e10d347bfe887c4a91d9f616b01b3e1a
 
 ///|
 fn cli_values_installation_document(
-  policy? : String = cli_values_policy_original,
-  cid? : String = cli_values_policy_cid,
-  extra? : (String, Json)? = None,
+  policy~ : String = cli_values_policy_original,
+  cid~ : String = cli_values_policy_cid,
+  extra~ : (String, Json)? = None,
 ) -> String raise ClientStop {
   let assets = @run_host.client_local_product_assets()
   let fields = Map([

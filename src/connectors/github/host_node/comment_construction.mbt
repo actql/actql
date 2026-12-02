@@ -106,7 +106,7 @@ pub fn github_comment_subject_request_construction_capacity() -> @execution.Exec
 // Existing installed comment implementation bounds, not new user/profile
 // knobs or Resource limits. The normal HTTP caller and this native recipe
 // project the SAME constants instead of defining a second four-value table.
-let github_comment_http_request_bytes : Int = 300000
+let github_comment_http_request_bytes : Int32 = 300000
 
 ///|
 let github_comment_page_limits : @catalog.PageLimits = {
@@ -118,7 +118,7 @@ let github_comment_page_limits : @catalog.PageLimits = {
 
 ///|
 #export_name("installedStandardCreateHttpLimits")
-pub fn installed_standard_create_http_limits() -> Array[Int] {
+pub fn installed_standard_create_http_limits() -> Array[Int32] {
   [
     github_comment_http_request_bytes,
     github_comment_page_limits.max_bytes,

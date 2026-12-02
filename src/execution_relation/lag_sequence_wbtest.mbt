@@ -1,8 +1,8 @@
 ///|
 fn lag_input_owner(
   offset : String,
-  declarations? : @parameter.Declarations? = None,
-  values? : @parameter.BoundValues? = None,
+  declarations~ : @parameter.Declarations? = None,
+  values~ : @parameter.BoundValues? = None,
 ) -> @lower.BoundPrepared {
   let schema = @schema.from_fields(
     [
@@ -74,7 +74,7 @@ fn lag_rows() -> Array[@decode.Cursor] {
 ///|
 fn execute_lag(
   owner : @lower.BoundPrepared,
-  max_work? : Int = 100000,
+  max_work~ : Int32 = 100000,
 ) -> Result[CompletedSequence, SequenceRunIssue] raise {
   let sequence = prepared_sequence(owner)
   let generated = prepare_generated_sequence(

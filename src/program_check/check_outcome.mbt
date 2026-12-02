@@ -80,10 +80,11 @@ priv enum RequestInventory {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SearchInputSide {
   Left
   Right
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum InputRequestKind {
@@ -107,7 +108,7 @@ pub struct InputRequest {
 }
 
 ///|
-pub fn input_request_count(value : InputRequests) -> Int {
+pub fn input_request_count(value : InputRequests) -> Int32 {
   match value.inventory {
     Parameters(missing) => @parameters.missing_count(missing)
     SearchRows(_, left, right) =>
@@ -127,7 +128,7 @@ pub fn input_request_count(value : InputRequests) -> Int {
 /// Exact declarations retain name, required type, metadata and original source
 /// location. This O(1) reader neither reconstructs the declaration nor resumes
 /// checking. Supplied responses must enter the ordinary checking path again.
-pub fn input_request_at(value : InputRequests, index : Int) -> InputRequest? {
+pub fn input_request_at(value : InputRequests, index : Int32) -> InputRequest? {
   let kind = match value.inventory {
     Parameters(missing) => {
       guard @parameters.missing_at(missing, index) is Some(declaration) else {
@@ -254,7 +255,7 @@ pub fn construction_failure_diagnostic(
 ///|
 fn rejected(
   cause : LocalConstructionFailure,
-  independent_supplied? : IndependentSuppliedBinding? = None,
+  independent_supplied~ : IndependentSuppliedBinding? = None,
 ) -> CheckOutcome {
   Rejected({ ..construction_failure_diagnostic(cause), independent_supplied, })
 }
@@ -305,7 +306,7 @@ fn checking_outcome(
   program : @syntax.Program,
   environment : CheckEnvironment,
   run : () -> CheckedProgram raise LocalConstructionFailure,
-  independent_supplied? : IndependentSuppliedBinding? = None,
+  independent_supplied~ : IndependentSuppliedBinding? = None,
 ) -> CheckOutcome {
   Checked(run()) catch {
     error => {

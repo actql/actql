@@ -20,7 +20,7 @@ priv enum ChatEnvelopeRole {
 priv struct ChatEnvelopeFrame {
   source : @decode.Cursor
   role : ChatEnvelopeRole
-  mut next : Int
+  mut next : Int32
 }
 
 ///|
@@ -46,7 +46,7 @@ priv struct ChatEnvelopeFacts {
 priv struct ChatEnvelopeDecode {
   mut phase : ChatEnvelopePhase
   limits : @environment.ModelResponseProfileLimits
-  mut remaining : Int
+  mut remaining : Int32
   mut facts : ChatEnvelopeFacts?
   frames : Array[ChatEnvelopeFrame]
 }

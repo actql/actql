@@ -3,9 +3,9 @@
 /// bounds remain distinct from the logical contract caps.
 priv struct OrderedExecution {
   contexts : Array[OrderedLimits]
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -15,7 +15,7 @@ fn prepare_ordered_budgets(
   execution : OrderedExecution,
   control : ControlBudget,
   metadata : RowWorkspace,
-) -> Result[Map[Int, LogicalBudget], SequenceRunIssue] {
+) -> Result[Map[Int32, LogicalBudget], SequenceRunIssue] {
   if execution.max_bytes < 0 ||
     execution.max_nodes < 0 ||
     execution.max_depth < 0 {
@@ -25,7 +25,7 @@ fn prepare_ordered_budgets(
     !reserve_slots(metadata, execution.contexts.length()) {
     return Err(InputLimit)
   }
-  let budgets : Map[Int, LogicalBudget] = Map([])
+  let budgets : Map[Int32, LogicalBudget] = Map([])
   for context in execution.contexts {
     if !spend_control(control, 1) {
       return Err(InputLimit)

@@ -132,7 +132,7 @@ pub fn client_program_local_mock_account_before_signing_prepared(
   model_tasks : Array[String],
   request_target : (String, String)?,
   update_targets : Array[(String, String)],
-  signing_key_units : Int,
+  signing_key_units : Int32,
   prepare : (Int64, Int64) -> Bool,
 ) -> Bool {
   guard @authorization.local_mock_account_construction_before_signing(

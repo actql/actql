@@ -1,8 +1,8 @@
 ///|
 fn core_contract_local_type(
   b : CoreContractBuilder,
-  stage : Int,
-  index : Int,
+  stage : Int32,
+  index : Int32,
   stage_name : String,
   input_name : String,
   schema : @schema.Schema,

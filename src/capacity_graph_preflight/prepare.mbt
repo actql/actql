@@ -1,21 +1,24 @@
 ///|
 /// Unchecked coordinates into this pipeline and its admitted mixed limit set.
 /// These are requests for validation, not successful consumer applications.
+#derive(Eq, Debug)
 pub(all) enum ConsumerRequest {
-  Sequence(step~ : Int, matches~ : Int, output~ : Int)
-  Join(step~ : Int, output~ : Int)
-  Traversal(step~ : Int, paths~ : Int, output~ : Int)
-} derive(Eq, Debug)
+  Sequence(step~ : Int32, matches~ : Int32, output~ : Int32)
+  Join(step~ : Int32, output~ : Int32)
+  Traversal(step~ : Int32, paths~ : Int32, output~ : Int32)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct PreparationLimits {
-  max_work : Int
-  max_name_bytes : Int
-  max_input_work : Int
-  max_operand_work : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_name_bytes : Int32
+  max_input_work : Int32
+  max_operand_work : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PreparationIssue {
   InvalidLimits
   WorkLimit
@@ -23,14 +26,14 @@ pub(all) enum PreparationIssue {
   ForeignGuardBindings
   Graph(Issue)
   Program(@program.PreparationIssue)
-  Sequence(Int, @sequence.Issue)
-  Join(Int, @program.JoinLimitIssue)
-  Traversal(Int, @program.TraversalLimitIssue)
+  Sequence(Int32, @sequence.Issue)
+  Join(Int32, @program.JoinLimitIssue)
+  Traversal(Int32, @program.TraversalLimitIssue)
   SequenceCollection(@sequence.CollectionIssue)
   JoinCollection(@program.JoinCollectionIssue)
   TraversalCollection(@program.TraversalCollectionIssue)
   Coverage(ApplicationCoverageIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Construct graph input, ordinary derived proof and local consumer coverage
@@ -44,10 +47,10 @@ pub fn prepare_application_coverage(
   policy : @policy.Policy,
   requests : Array[ConsumerRequest],
   limits : PreparationLimits,
-  bindings? : @program.CountBindings? = None,
-  guards? : @pipeline.BoundAuthorGuards? = None,
-  producers? : Array[@program.Applications] = [],
-  producer_graphs? : Array[GraphInputs] = [],
+  bindings~ : @program.CountBindings? = None,
+  guards~ : @pipeline.BoundAuthorGuards? = None,
+  producers~ : Array[@program.Applications] = [],
+  producer_graphs~ : Array[GraphInputs] = [],
 ) -> Result[ApplicationCoverage, PreparationIssue] {
   if limits.max_work < 0 ||
     limits.max_name_bytes < 0 ||

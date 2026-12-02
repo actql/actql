@@ -1,6 +1,6 @@
 ///|
 fn current_state_test_consumer(
-  planning : Int,
+  planning : Int32,
 ) -> (
   Ledger,
   OriginalReadTestOrigin,
@@ -25,8 +25,8 @@ fn current_state_test_consumer(
 ///|
 fn[T] finish_current_state_test_writer(
   value : OriginalCurrentStateWrite[T],
-  quantum : Int,
-) -> Int {
+  quantum : Int32,
+) -> Int32 {
   for total = 0 {
     match advance_original_current_state_write(value, quantum) {
       StateWriteContinue(work~) => continue total + work

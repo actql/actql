@@ -22,13 +22,11 @@ test "original Source normalization reserves its audit before construction at ex
         ),
       ),
     )
-    assert_true(
-      finish_program_check_preparation(child).unwrap() is @checked.Checked(_),
-    )
+    assert_true(finish_program_check_preparation(child) is @checked.Checked(_))
     let prepared = compile_program_check_preparation(
       child,
       @publication_host.client_standard_program_preparation_limits(),
-    ).unwrap()
+    )
     assert_true(
       physical_equal(
         continue_request_program_preparation(parent, input).unwrap(),
@@ -65,7 +63,9 @@ test "original Source normalization reserves its audit before construction at ex
         remaining - additional + 1L
       },
     ).unwrap()
-    let refused = prepare_request_program_normalization(parent, input)
+    let refused = Ok(prepare_request_program_normalization(parent, input)) catch {
+      issue => Err(issue)
+    }
     let expected_refusal = if retention {
       refused is Err(Preparation(Capacity(Resource(RetentionLimit))))
     } else {
@@ -98,12 +98,12 @@ test "original Source normalization reserves its audit before construction at ex
         remaining - additional
       },
     ).unwrap()
-    let original = prepare_request_program_normalization(parent, input).unwrap()
+    let original = prepare_request_program_normalization(parent, input)
     assert_true(selected.audit is Some(_))
     assert_true(physical_equal(parent.program_normalization.unwrap(), selected))
     assert_true(
       physical_equal(
-        prepare_request_program_normalization(parent, input).unwrap(),
+        prepare_request_program_normalization(parent, input),
         original,
       ),
     )
@@ -125,19 +125,23 @@ test "ordinary direct forty UNION branches retain original normalization through
   let captured = request_native_test_value(
     "{\"format\":\"sql\",\"text\":\"" + sql + "\"}",
   )
-  let prepared = prepare_request_default_source_computation_check(
-    parent,
-    input,
-    captured,
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    None,
-    @publication_host.client_standard_effect_computation_limits(),
-    // Exact installed Native submitted Source result convention.
-    public_primary=false,
-  )
+  let prepared = Ok(
+    prepare_request_default_source_computation_check(
+      parent,
+      input,
+      captured,
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      None,
+      @publication_host.client_standard_effect_computation_limits(),
+      // Exact installed Native submitted Source result convention.
+      public_primary=false,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   match prepared {
     Err(CheckOutcome(@checked.Rejected(diagnostic))) =>
       match @checked.diagnostic_cause(diagnostic) {
@@ -152,7 +156,7 @@ test "ordinary direct forty UNION branches retain original normalization through
     Ok(_) => ()
   }
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   let original = parent.compiled_program.unwrap()
@@ -160,7 +164,9 @@ test "ordinary direct forty UNION branches retain original normalization through
     @publication_host.issue_prepared_client_local_normalization(original)
     is Err(CommonInventory(BudgetExceeded)),
   )
-  let result = prepare_request_program_normalization(parent, input)
+  let result = Ok(prepare_request_program_normalization(parent, input)) catch {
+    issue => Err(issue)
+  }
   let cause = match result {
     Ok(_) => "issued"
     Err(Normalization(CommonInventory(BudgetExceeded))) =>
@@ -183,8 +189,8 @@ test "ordinary direct forty UNION branches retain original normalization through
 
 ///|
 fn normalization_request_control_fixture(
-  current? : () -> Bool = () => true,
-) -> (ClientRequestPreparation[Array[Int]], Array[Int]) raise {
+  current~ : () -> Bool = () => true,
+) -> (ClientRequestPreparation[Array[Int32]], Array[Int32]) raise {
   let input = [1]
   let parent = begin_request_preparation(
     request_parent_fixture(input, current~),
@@ -210,9 +216,9 @@ fn normalization_request_control_fixture(
     None,
     @publication_host.client_standard_effect_computation_limits(),
     public_primary=false,
-  ).unwrap()
+  )
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   (parent, input)
@@ -229,7 +235,9 @@ test "normalization Request fences foreign and current reentry and retains the s
   })
   let before = @resources.ledger_usage(parent.ledger)
   assert_true(
-    prepare_request_program_normalization(parent, [1])
+    (Ok(prepare_request_program_normalization(parent, [1])) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_true(parent.program_normalization is None)
@@ -237,24 +245,28 @@ test "normalization Request fences foreign and current reentry and retains the s
   let refused = Ref(false)
   action.val = Some(() => {
     action.val = None
-    let nested = prepare_request_program_normalization(parent, input)
+    let nested = (Ok(prepare_request_program_normalization(parent, input)) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(WrongPhase))
     let cleanup = abort_request_preparation_after_cleanup(parent)
       is Err(WrongPhase)
     refused.val = nested && cleanup
   })
-  let original = prepare_request_program_normalization(parent, input).unwrap()
+  let original = prepare_request_program_normalization(parent, input)
   assert_true(refused.val)
   let work = request_program_normalization_work(parent, input).unwrap()
   let usage = @resources.ledger_usage(parent.ledger)
-  let reused = prepare_request_program_normalization(parent, input).unwrap()
+  let reused = prepare_request_program_normalization(parent, input)
   assert_true(physical_equal(original, reused))
   assert_eq(request_program_normalization_work(parent, input), Some(work))
   assert_eq(@resources.ledger_usage(parent.ledger), usage)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_true(parent.program_normalization is None)
   assert_true(
-    prepare_request_program_normalization(parent, input)
+    (Ok(prepare_request_program_normalization(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -269,7 +281,9 @@ test "normalization Request current refusal keeps its unentered audit and origin
   let before = @resources.ledger_usage(parent.ledger)
   current.val = false
   assert_true(
-    prepare_request_program_normalization(parent, input)
+    (Ok(prepare_request_program_normalization(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   let original = parent.program_normalization.unwrap()
@@ -298,25 +312,29 @@ test "normalization Request cached success checks original current without repea
     }
     current.val
   })
-  let original = prepare_request_program_normalization(parent, input).unwrap()
+  let original = prepare_request_program_normalization(parent, input)
   let audit = parent.program_normalization.unwrap().audit.unwrap()
   let work = request_program_normalization_work(parent, input)
   let refused = Ref(false)
   action.val = Some(() => {
     action.val = None
-    refused.val = prepare_request_program_normalization(parent, input)
+    refused.val = (Ok(prepare_request_program_normalization(parent, input)) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(WrongPhase)) &&
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase)
   })
   let before = calls.val
-  let cached = prepare_request_program_normalization(parent, input).unwrap()
+  let cached = prepare_request_program_normalization(parent, input)
   assert_true(physical_equal(original, cached))
   assert_true(refused.val)
   assert_eq(calls.val, before + 1)
   assert_eq(request_program_normalization_work(parent, input), work)
   current.val = false
   assert_true(
-    prepare_request_program_normalization(parent, input)
+    (Ok(prepare_request_program_normalization(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   assert_true(
@@ -326,7 +344,9 @@ test "normalization Request cached success checks original current without repea
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_true(parent.program_normalization is None)
   assert_true(
-    prepare_request_program_normalization(parent, input)
+    (Ok(prepare_request_program_normalization(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -348,7 +368,9 @@ test "normalization Request first cached original checks current before its firs
   current.val = false
   let before = calls.val
   assert_true(
-    prepare_request_program_normalization(parent, input)
+    (Ok(prepare_request_program_normalization(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   assert_eq(calls.val, before + 1)
@@ -365,7 +387,9 @@ test "normalization Request first cached original checks current before its firs
   assert_eq(@resources.ledger_usage(parent.ledger), usage)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_true(
-    prepare_request_program_normalization(parent, input)
+    (Ok(prepare_request_program_normalization(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -375,7 +399,10 @@ test "normalization Request first cached original checks current before its firs
 test "normalization preserves Native preborrow construction and rejects late borrow order" {
   let (parent, input) = normalization_request_control_fixture()
   let borrow = borrow_request_program_plan_input(parent, input).unwrap()
-  let observed = match prepare_request_program_normalization(parent, input) {
+  let observed = match
+    (Ok(prepare_request_program_normalization(parent, input)) catch {
+      issue => Err(issue)
+    }) {
     Ok(_) => "issued"
     Err(Preparation(WrongPhase)) => "request-wrong-phase-after-plan-borrow"
     Err(issue) => {
@@ -388,7 +415,7 @@ test "normalization preserves Native preborrow construction and rejects late bor
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   assert_eq(observed, "request-wrong-phase-after-plan-borrow")
   let (parent, input) = normalization_request_control_fixture()
-  let original = prepare_request_program_normalization(parent, input).unwrap()
+  let original = prepare_request_program_normalization(parent, input)
   let work = request_program_normalization_work(parent, input).unwrap()
   let borrow = borrow_request_program_plan_input(parent, input).unwrap()
   assert_true(
@@ -443,7 +470,10 @@ test "normalization audit excludes unrelated admitted catalogue data from its sa
         sources,
       ).unwrap(),
     )
-    let original = match prepare_request_program_normalization(parent, input) {
+    let original = match
+      (Ok(prepare_request_program_normalization(parent, input)) catch {
+        issue => Err(issue)
+      }) {
       Ok(value) => value
       Err(issue) =>
         fail(
@@ -523,7 +553,7 @@ test "Values normalization control bound excludes rows and keeps non-Values cons
         // One Values step + one Stage Result + one public export + inventory.
         assert_eq(nodes, 4)
       }
-      let original = prepare_request_program_normalization(parent, input).unwrap()
+      let original = prepare_request_program_normalization(parent, input)
       assert_true(
         physical_equal(
           original,

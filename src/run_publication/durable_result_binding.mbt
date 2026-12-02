@@ -1,6 +1,6 @@
 ///|
 fn emit_durable_result_binding_body(
-  byte_count : Int,
+  byte_count : Int32,
   codec_contract_cid : String,
   retention_cid : String,
   invocation_cid : String,
@@ -11,7 +11,7 @@ fn emit_durable_result_binding_body(
   result_fields : Array[String],
   definition_cid : String,
   schema_cid : String,
-  row_count : Int,
+  row_count : Int32,
   run_definition_cid : String,
   store_authority_cid : String,
   writer : @encode.Writer,
@@ -55,13 +55,14 @@ fn emit_durable_result_binding_body(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DurableResultBindingIssue {
   DurableBindingWrongContract(String)
   DurableBindingReferenceMismatch(String)
   DurableBindingInvalidPhysicalIdentity
   DurableBindingEncoding
   DurableBindingContract(PublicationContractIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Issue the durable representation binding for one exact admitted Result.
@@ -79,13 +80,13 @@ pub fn issue_durable_result_binding(
   result_schema_wire : String,
   material_generation_cid : String,
   store_authority_cid : String,
-  row_count : Int,
-  byte_count : Int,
+  row_count : Int32,
+  byte_count : Int32,
   physical_sha256 : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  schema_original? : CapturedEffectDependencyBody? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  schema_original~ : CapturedEffectDependencyBody? = None,
 ) -> Result[PublicationContract, DurableResultBindingIssue] {
   for
     (contract, expected) in [

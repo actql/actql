@@ -4,7 +4,7 @@ fn stored_publication_test_rows(
 ) -> Map[String, String] {
   let rows : Map[String, String] = Map([])
   for original in fixture.originals {
-    rows[publication_contract_identity(original)] = publication_contract_json(
+    rows[@run_publication.publication_contract_identity(original)] = @run_publication.publication_contract_json(
       original,
     )
   }
@@ -14,19 +14,27 @@ fn stored_publication_test_rows(
 ///|
 fn stored_publication_test_load(
   fixture : CommitReadFixture,
-  read : (String) -> Result[String?, Int],
-  current : () -> Result[Unit, Int],
-  max_contracts? : Int = 14,
-  max_total_bytes? : Int = 1048576,
-  read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, Int]], Int])? = None,
-  read_captured_run? : ((String, Int) -> Result[Bytes?, Int])? = None,
-  fund_capture? : (Int, (EffectPreviewIdentityConstructionInventory) -> Bool)? = None,
-) -> Result[PublicationCommitPreparation, StoredPublicationReadIssue[Int]] {
+  read : (String) -> Result[String?, Int32],
+  current : () -> Result[Unit, Int32],
+  max_contracts~ : Int32 = 14,
+  max_total_bytes~ : Int32 = 1048576,
+  read_group~ : ((Array[String]) -> Result[Array[Result[Bytes?, Int32]], Int32])? = None,
+  read_captured_run~ : ((String, Int32) -> Result[Bytes?, Int32])? = None,
+  fund_capture~ : (
+    Int32,
+    (@run_publication.EffectPreviewIdentityConstructionInventory) -> Bool,
+  )? = None,
+) -> Result[
+  @run_publication.PublicationCommitPreparation,
+  @run_publication.StoredPublicationReadIssue[Int32],
+] {
   let index = fixture.originals[7]
-  let projected = project_public_index_read(index).unwrap()
-  let key = publication_index_storage_key(index, 65536, 4096, 32).unwrap()
-  let index_cid = publication_contract_identity(index)
-  read_stored_effect_free_publication(
+  let projected = @run_publication.project_public_index_read(index).unwrap()
+  let key = @run_publication.publication_index_storage_key(
+    index, 65536, 4096, 32,
+  ).unwrap()
+  let index_cid = @run_publication.publication_contract_identity(index)
+  @run_publication.read_stored_effect_free_publication(
     projected.namespace_id,
     projected.authority_scope_cid,
     projected.run_definition_cid,
@@ -61,7 +69,9 @@ fn stored_publication_test_load(
 test "stored publication admits a bounded prefix before requesting the rest of its phase" {
   let fixture = commit_read_fixture()
   let rows = stored_publication_test_rows(fixture)
-  let index = publication_contract_identity(fixture.originals[7])
+  let index = @run_publication.publication_contract_identity(
+    fixture.originals[7],
+  )
   let mut pages = 0
   let requested : Map[String, Unit] = Map([])
   let owner = stored_publication_test_load(
@@ -89,8 +99,10 @@ test "stored publication admits a bounded prefix before requesting the rest of i
   let view = owner.finish_view().unwrap()
   for ordinal in 0..<14 {
     assert_eq(
-      publication_contract_json(owner.view_contract(view, ordinal).unwrap()),
-      publication_contract_json(fixture.originals[ordinal]),
+      @run_publication.publication_contract_json(
+        owner.view_contract(view, ordinal).unwrap(),
+      ),
+      @run_publication.publication_contract_json(fixture.originals[ordinal]),
     )
   }
   owner.release_view(view).unwrap()
@@ -120,7 +132,9 @@ test "stored publication reads and validates every original body before Result s
   for original in fixture.originals {
     assert_eq(
       calls
-      .filter(cid => cid == publication_contract_identity(original))
+      .filter(cid => {
+        cid == @run_publication.publication_contract_identity(original)
+      })
       .length(),
       1,
     )
@@ -132,8 +146,10 @@ test "stored publication reads and validates every original body before Result s
   assert_eq(owner.view_count(view).unwrap(), 14)
   for index in 0..<14 {
     assert_eq(
-      publication_contract_json(owner.view_contract(view, index).unwrap()),
-      publication_contract_json(fixture.originals[index]),
+      @run_publication.publication_contract_json(
+        owner.view_contract(view, index).unwrap(),
+      ),
+      @run_publication.publication_contract_json(fixture.originals[index]),
     )
   }
   let stored_index = owner.view_contract(view, 7).unwrap()
@@ -145,8 +161,8 @@ test "stored publication reads and validates every original body before Result s
     .observed_result_read_materials(view, "answer", 16)
     .unwrap()
   assert_eq(
-    publication_contract_json(selected.manifest),
-    publication_contract_json(fixture.originals[2]),
+    @run_publication.publication_contract_json(selected.manifest),
+    @run_publication.publication_contract_json(fixture.originals[2]),
   )
   assert_eq(selected.read.result_name, "answer")
   owner.release_observed_commit(view).unwrap()
@@ -159,7 +175,7 @@ test "stored publication refuses missing corrupt changed and foreign bodies with
   let fixture = commit_read_fixture()
   let rows = stored_publication_test_rows(fixture)
   for original in fixture.originals {
-    let missing = publication_contract_identity(original)
+    let missing = @run_publication.publication_contract_identity(original)
     assert_true(
       stored_publication_test_load(
         fixture,
@@ -170,7 +186,9 @@ test "stored publication refuses missing corrupt changed and foreign bodies with
       cid == missing,
     )
   }
-  let index_cid = publication_contract_identity(fixture.originals[7])
+  let index_cid = @run_publication.publication_contract_identity(
+    fixture.originals[7],
+  )
   assert_true(
     stored_publication_test_load(
       fixture,
@@ -180,14 +198,16 @@ test "stored publication refuses missing corrupt changed and foreign bodies with
     is Err(Contract(_)),
   )
   let (foreign_attempt, _) = observed_commit_test_pair(fixture)
-  let attempt_cid = publication_contract_identity(fixture.originals[6])
+  let attempt_cid = @run_publication.publication_contract_identity(
+    fixture.originals[6],
+  )
   assert_true(
     stored_publication_test_load(
       fixture,
       cid => {
         Ok(
           if cid == attempt_cid {
-            Some(publication_contract_json(foreign_attempt))
+            Some(@run_publication.publication_contract_json(foreign_attempt))
           } else {
             rows.get(cid)
           },
@@ -198,12 +218,12 @@ test "stored publication refuses missing corrupt changed and foreign bodies with
     is Err(References),
   )
   let index = fixture.originals[7]
-  let projected = project_public_index_read(index).unwrap()
+  let projected = @run_publication.project_public_index_read(index).unwrap()
   let mut reads = 0
   let refused : Result[
-    PublicationCommitPreparation?,
-    StoredPublicationReadIssue[Int],
-  ] = read_stored_effect_free_publication(
+    @run_publication.PublicationCommitPreparation?,
+    @run_publication.StoredPublicationReadIssue[Int32],
+  ] = @run_publication.read_stored_effect_free_publication(
     projected.namespace_id,
     "invalid-scope",
     projected.run_definition_cid,
@@ -282,12 +302,15 @@ test "stored publication preserves read and current errors and finite copy bound
 test "stored publication distinguishes absent index from malformed or missing original body" {
   let fixture = commit_read_fixture()
   let index = fixture.originals[7]
-  let projected = project_public_index_read(index).unwrap()
+  let projected = @run_publication.project_public_index_read(index).unwrap()
   let mut calls = 0
   fn inspect(
-    read : (String, String) -> Result[Bytes?, Int],
-  ) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[Int]] {
-    read_stored_effect_free_publication(
+    read : (String, String) -> Result[Bytes?, Int32],
+  ) -> Result[
+    @run_publication.PublicationCommitPreparation?,
+    @run_publication.StoredPublicationReadIssue[Int32],
+  ] {
+    @run_publication.read_stored_effect_free_publication(
       projected.namespace_id,
       projected.authority_scope_cid,
       projected.run_definition_cid,
@@ -305,7 +328,8 @@ test "stored publication distinguishes absent index from malformed or missing or
     inspect((table, key) => {
       calls += 1
       if table != "public_index" ||
-        key != publication_index_storage_key(index, 65536, 4096, 32).unwrap() {
+        key !=
+        @run_publication.publication_index_storage_key(index, 65536, 4096, 32).unwrap() {
         return Err(75)
       }
       Ok(None)
@@ -316,7 +340,7 @@ test "stored publication distinguishes absent index from malformed or missing or
   assert_true(
     inspect((_, _) => Ok(Some(b"not-an-index-identity"))) is Err(References),
   )
-  let cid = publication_contract_identity(index)
+  let cid = @run_publication.publication_contract_identity(index)
   assert_true(
     inspect((table, _) => {
       Ok(if table == "public_index" { Some(@utf8.encode(cid)) } else { None })
@@ -360,10 +384,14 @@ test "funded stored capture reads only the indexed original within remaining byt
   let fixture = commit_read_fixture()
   let rows = stored_publication_test_rows(fixture)
   let capture = fixture.originals[4]
-  assert_eq(publication_contract_name(capture), "captured_run")
-  let capture_cid = publication_contract_identity(capture)
-  let capture_body = @utf8.encode(publication_contract_json(capture))
-  let index_cid = publication_contract_identity(fixture.originals[7])
+  assert_eq(@run_publication.publication_contract_name(capture), "captured_run")
+  let capture_cid = @run_publication.publication_contract_identity(capture)
+  let capture_body = @utf8.encode(
+    @run_publication.publication_contract_json(capture),
+  )
+  let index_cid = @run_publication.publication_contract_identity(
+    fixture.originals[7],
+  )
   let max_total_bytes = 65536
   for mode in 0..<4 {
     let mut consumed = @utf8.encode(index_cid).length()
@@ -410,8 +438,10 @@ test "funded stored capture reads only the indexed original within remaining byt
         commit_read_complete(owner, 64) |> ignore
         let view = owner.finish_view().unwrap()
         assert_eq(
-          publication_contract_json(owner.view_contract(view, 4).unwrap()),
-          publication_contract_json(capture),
+          @run_publication.publication_contract_json(
+            owner.view_contract(view, 4).unwrap(),
+          ),
+          @run_publication.publication_contract_json(capture),
         )
         owner.release_view(view).unwrap()
       }
@@ -431,8 +461,8 @@ test "separately bounded stored Capture requires construction funding after its 
   let fixture = commit_read_fixture()
   let rows = stored_publication_test_rows(fixture)
   let original = fixture.originals[4]
-  let capture_cid = publication_contract_identity(original)
-  let body = @utf8.encode(publication_contract_json(original))
+  let capture_cid = @run_publication.publication_contract_identity(original)
+  let body = @utf8.encode(@run_publication.publication_contract_json(original))
   for mode in 0..<4 {
     let extent = if mode == 2 { body.length() - 1 } else { body.length() }
     let mut capture_reads = 0
@@ -486,7 +516,9 @@ test "separately bounded stored Capture requires construction funding after its 
       commit_read_complete(owner, 64) |> ignore
       let view = owner.finish_view().unwrap()
       assert_eq(
-        publication_contract_identity(owner.view_contract(view, 4).unwrap()),
+        @run_publication.publication_contract_identity(
+          owner.view_contract(view, 4).unwrap(),
+        ),
         capture_cid,
       )
       owner.release_view(view).unwrap()

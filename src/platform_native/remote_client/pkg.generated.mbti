@@ -56,7 +56,7 @@ pub(all) enum NativeRemoteClientIssue {
   Http(@http_client.NativeHttpIssue)
   Journal(@remote_journal.NativeRemoteJournalIssue)
   Protocol(@remote_site_protocol.DispatchIssue)
-  HttpStatus(Int)
+  HttpStatus(Int32)
   InvalidUtf8
   OutputReportRefused(String)
   EffectCheckpointRefused(String)

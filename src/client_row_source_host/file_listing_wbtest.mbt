@@ -4,7 +4,7 @@ fn accept_row_source_listing_page(
   read : RowSourceRead,
   body : Bytes,
   elapsed_ms : Int64,
-) -> Result[Int, RowSourceIssue] {
+) -> Result[Int32, RowSourceIssue] {
   match begin_row_source_listing_page(read, body, elapsed_ms) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -21,8 +21,8 @@ fn accept_row_source_listing_page(
 
 ///|
 fn listing_read_fixture(
-  policy? : @capacity.Policy? = None,
-  limits? : Array[(String, Int64)] = [
+  policy~ : @capacity.Policy? = None,
+  limits~ : Array[(String, Int64)] = [
     ("max_listing_items", 3L),
     ("max_examined_items", 9L),
     ("max_listing_pages", 3L),

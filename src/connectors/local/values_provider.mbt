@@ -1,7 +1,7 @@
 ///|
 fn bounded_values_issue(
   issue : @execution.BoundedValuesIssue,
-  step : Int,
+  step : Int32,
 ) -> @connector.FixedComputeIssue {
   match issue {
     @execution.InputLimit => @connector.Execution(@execution.InputLimit)

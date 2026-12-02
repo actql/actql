@@ -10,9 +10,9 @@ fn prepare_coordinator_effect_resume_delivery(
   reviewer_ids : Array[String],
   claimant : String,
   generation : Int64,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@remote.RemoteEffectResumeDelivery, @remote.DispatchIssue] {
   if authentication.length() != 6 ||
     reviewer_keys.length() != reviewer_ids.length() ||
@@ -70,9 +70,9 @@ pub fn coordinator_effect_resume_delivery_json(
   reviewer_ids : Array[String],
   claimant : String,
   generation : Int64,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @remote.DispatchIssue] {
   match
     prepare_coordinator_effect_resume_delivery(
@@ -96,9 +96,9 @@ pub fn coordinator_effect_resume_poll_json(
   reviewer_ids : Array[String],
   claimant : String,
   generation : Int64,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @remote.DispatchIssue] {
   match
     prepare_coordinator_effect_resume_delivery(

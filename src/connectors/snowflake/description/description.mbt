@@ -1,13 +1,14 @@
 ///|
 pub(all) struct DescriptionLimits {
-  max_columns : Int
-  max_name_bytes : Int
-  max_schema_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_columns : Int32
+  max_name_bytes : Int32
+  max_schema_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum DescriptionIssue {
   InvalidLimits
   InvalidTarget
@@ -22,7 +23,7 @@ pub(all) enum DescriptionIssue {
   UnsupportedType(String, String)
   InvalidSelection
   InvalidSchema
-} derive(Eq, Debug)
+}
 
 ///|
 /// Configured physical names, not a credential, Source grant or authority CID.
@@ -64,7 +65,7 @@ fn valid_description_limits(limits : DescriptionLimits) -> Bool {
 }
 
 ///|
-fn valid_target_name(value : String, maximum : Int) -> Bool {
+fn valid_target_name(value : String, maximum : Int32) -> Bool {
   !value.is_empty() &&
   !value.contains("\u0000") &&
   @scalar.admit_utf8_length(value, maximum) is Ok(_)
@@ -75,7 +76,7 @@ pub fn table_target(
   database : String,
   schema : String,
   table : String,
-  max_name_bytes : Int,
+  max_name_bytes : Int32,
 ) -> Result[TableTarget, DescriptionIssue] {
   if max_name_bytes <= 0 {
     return Err(InvalidLimits)
@@ -155,8 +156,8 @@ fn description_contract(
 fn description_column(
   cells : Array[@admitted.CheckedValue],
   target : TableTarget,
-  remaining_names : Int,
-) -> Result[(DescriptionColumn, Int), DescriptionIssue] {
+  remaining_names : Int32,
+) -> Result[(DescriptionColumn, Int32), DescriptionIssue] {
   guard text_cell(cells[0]) == Some(target.database) &&
     text_cell(cells[1]) == Some(target.schema) &&
     text_cell(cells[2]) == Some(target.table) else {
@@ -298,14 +299,14 @@ pub fn description_matches_target(
 }
 
 ///|
-pub fn description_column_count(description : TableDescription) -> Int {
+pub fn description_column_count(description : TableDescription) -> Int32 {
   description.columns.length()
 }
 
 ///|
 pub fn description_column_name(
   description : TableDescription,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> String? {
   description.columns.get(ordinal).map(column => column.name)
 }
@@ -313,7 +314,7 @@ pub fn description_column_name(
 ///|
 pub fn description_column_type(
   description : TableDescription,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> String? {
   description.columns.get(ordinal).map(column => column.native_type)
 }
@@ -321,7 +322,7 @@ pub fn description_column_type(
 ///|
 pub fn description_column_contract(
   description : TableDescription,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> @contract.Contract? {
   match description.columns.get(ordinal) {
     Some(column) => column.contract
@@ -338,14 +339,14 @@ pub fn description_matches_response(
 }
 
 ///|
-pub fn description_response_count(description : TableDescription) -> Int {
+pub fn description_response_count(description : TableDescription) -> Int32 {
   description.partitions.length() + 1
 }
 
 ///|
 pub fn description_column_nullable(
   description : TableDescription,
-  index : Int,
+  index : Int32,
 ) -> Bool? {
   description.columns.get(index).map(column => column.nullable)
 }
@@ -353,7 +354,7 @@ pub fn description_column_nullable(
 ///|
 pub fn description_column_numeric_properties(
   description : TableDescription,
-  index : Int,
+  index : Int32,
 ) -> (Int64?, Int64?)? {
   description.columns.get(index).map(column => (column.precision, column.scale))
 }
@@ -361,7 +362,7 @@ pub fn description_column_numeric_properties(
 ///|
 pub fn description_column_max_characters(
   description : TableDescription,
-  index : Int,
+  index : Int32,
 ) -> Int64? {
   match description.columns.get(index) {
     Some(column) => column.max_characters

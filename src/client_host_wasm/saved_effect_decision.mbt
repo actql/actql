@@ -1,18 +1,18 @@
 ///|
-const SAVED_EFFECT_DECISION_KIND : Int = 18
+const SAVED_EFFECT_DECISION_KIND : Int32 = 18
 
 ///|
-const SAVED_EFFECT_DECISION_FIELD_KIND : Int = 19
+const SAVED_EFFECT_DECISION_FIELD_KIND : Int32 = 19
 
 ///|
-const SAVED_EFFECT_DECISION_HEADER : Int = 226
+const SAVED_EFFECT_DECISION_HEADER : Int32 = 226
 
 ///|
-const SAVED_EFFECT_DECISION_FIELD_MAX : Int = 8192
+const SAVED_EFFECT_DECISION_FIELD_MAX : Int32 = 8192
 
 ///|
 priv struct StoredSavedEffectDecision {
-  parent : Int
+  parent : Int32
   capacity : @resources.CapacityReservation
   original : @host.ClientEffectResolutionJournalDecision
   mut resume_attempted : Bool
@@ -22,8 +22,8 @@ priv struct StoredSavedEffectDecision {
 fn saved_effect_decision_parent(
   value : Instance,
   record : StoredSubmissionProjection,
-  kind : Int,
-) -> (Int, StoredSubmissionProjection, Bytes)? {
+  kind : Int32,
+) -> (Int32, StoredSubmissionProjection, Bytes)? {
   guard record.borrow is Ok(borrow) &&
     @buffers.filled_payload_input_bytes(value.pool, borrow) is Some(input) &&
     input.length() >= 4 else {
@@ -46,8 +46,8 @@ fn require_saved_effect_signing_use(
   configuration : StoredRunConfiguration,
   child : StoredSubmissionProjection,
   use_entry : StoredSavedEffectAttestationUse,
-  observed_run? : @host.ClientJournalPhysicalRow? = None,
-) -> Result[Unit, Int] {
+  observed_run~ : @host.ClientJournalPhysicalRow? = None,
+) -> Result[Unit, Int32] {
   guard value.submissions.get(use_entry.parent) is Some(parent) &&
     parent.produced &&
     !parent.output_closed &&
@@ -104,7 +104,7 @@ fn produce_saved_effect_decision(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   guard saved_effect_decision_parent(
@@ -249,7 +249,7 @@ fn validate_saved_effect_decision(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard record.append_plan is EffectDecision(decision) &&
     value.submissions.get(decision.parent) is Some(use_holder) &&
     use_holder.produced &&
@@ -277,7 +277,7 @@ fn validate_saved_effect_decision(
     _ => return -32
   }
   guard actual.body.length() <=
-    Int::max(before.body.length(), successor.length()) &&
+    Int32::max(before.body.length(), successor.length()) &&
     actual.key == before.key &&
     (
       (actual.revision == before.revision && actual.body == before.body) ||
@@ -303,7 +303,7 @@ fn saved_effect_decision_field(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   let requested = saved_effect_decision_parent(
     value,
     record,
@@ -357,7 +357,7 @@ fn produce_saved_effect_decision_field(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   let body = match saved_effect_decision_field(value, record, configuration) {
@@ -385,7 +385,7 @@ fn validate_saved_effect_decision_field(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   match saved_effect_decision_field(value, record, configuration) {
     Ok(bytes) if @buffers.buffer_wire(value.pool, record.slot) == Some(bytes) =>
       0

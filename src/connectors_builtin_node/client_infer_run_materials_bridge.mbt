@@ -98,17 +98,21 @@ pub fn client_program_admit_request_infer_run_materials(
     Err(issue) => return Err(Manifests(issue))
     Ok(value) => value
   }
-  @client_local_host.admit_request_model_recovery_materials(
-    parent,
-    input,
-    request,
-    definition,
-    wire,
-    { text_time, veca, },
-    { rela, sga, tea, calendar, text_rank, },
-    manifests,
-    client_effect_original_limits(),
-  ).map_err(issue => Recovery(issue))
+  Ok(
+    @client_local_host.admit_request_model_recovery_materials(
+      parent,
+      input,
+      request,
+      definition,
+      wire,
+      { text_time, veca, },
+      { rela, sga, tea, calendar, text_rank, },
+      manifests,
+      client_effect_original_limits(),
+    ),
+  ) catch {
+    issue => Err(Recovery(issue))
+  }
 }
 
 ///|
@@ -226,16 +230,17 @@ pub fn client_program_issue_request_infer_run_materials(
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-) -> Result[
+) -> ClientNodeReply[
   (@publication_host.ClientCapturedInferRunMaterials, String),
   @client_local_host.ClientRequestProgramPlanIssue,
 ] {
-  @client_local_host.issue_request_model_run_materials(
+  let material = @client_local_host.issue_request_model_run_materials(
     parent, input, request, compiled, definition,
-  ).map(material => {
-    (
-      material,
-      @publication_host.client_captured_infer_run_materials_wire(material),
-    )
-  })
+  ) catch {
+    issue => return ClientNodeReply(Err(issue))
+  }
+  let wire = @publication_host.client_captured_infer_run_materials_wire(
+    material,
+  )
+  ClientNodeReply(Ok((material, wire)))
 }

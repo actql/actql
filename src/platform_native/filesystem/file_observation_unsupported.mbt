@@ -28,7 +28,7 @@ pub fn NativeFileObservation::generation(
 ///|
 pub fn NativeFileObservation::mode(
   _self : NativeFileObservation,
-) -> Result[Int, NativeFilesystemIssue] {
+) -> Result[Int32, NativeFilesystemIssue] {
   Err(UnsupportedTarget)
 }
 
@@ -60,7 +60,7 @@ type NativeObservedComponentMember
 ///|
 pub fn NativeFileObservation::command_component_member(
   _self : NativeFileObservation,
-  _kind : Int,
+  _kind : Int32,
   _source : String,
   _manifest : String,
   _digest : String,

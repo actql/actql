@@ -16,15 +16,16 @@ pub fn relation_cell(value : @admitted.Value?) -> RelationCell {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RelationPresenceIssue {
   InvalidLayout
   Unavailable
-  RequiredFieldMissing(Int)
-  ForeignContract(Int)
-  PresenceNotGuaranteed(Int)
+  RequiredFieldMissing(Int32)
+  ForeignContract(Int32)
+  PresenceNotGuaranteed(Int32)
   InvalidLimits
   Limit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Immutable checked cells under one exact Relation schema. This representation
@@ -94,7 +95,7 @@ pub fn admit_relation_row(
 /// Invalid coordinates are distinct from a valid, absent conditional cell.
 pub fn relation_row_cell(
   row : AdmittedRelationRow,
-  column : Int,
+  column : Int32,
 ) -> Result[RelationCell, RelationPresenceIssue] {
   if column < 0 || column >= row.cells.length() {
     return Err(InvalidLayout)
@@ -122,7 +123,7 @@ pub fn relation_row_usage(row : AdmittedRelationRow) -> ValueUsage {
 /// happens to contain the field. Sampling is not a presence proof.
 pub fn relation_row_required_value(
   row : AdmittedRelationRow,
-  column : Int,
+  column : Int32,
 ) -> Result[@admitted.Value, RelationPresenceIssue] {
   guard @schema.field_at(row.schema, column) is Some(field) else {
     return Err(InvalidLayout)

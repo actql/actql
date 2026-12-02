@@ -32,7 +32,7 @@ pub fn prepare_native_relation_file_listing_provider(
     @admitted.CheckedValue,
     NativeRelationFileIssue,
   ],
-  now_ms? : (() -> Int64)? = None,
+  now_ms~ : (() -> Int64)? = None,
 ) -> Result[NativeRelationFileListingProvider, NativeRelationFileIssue] {
   if !declaration.views.any(view => view.resource == resource) ||
     !file_listing_fields_valid(physical, fields) {
@@ -87,7 +87,7 @@ pub fn NativeRelationFileListingProvider::matches_original(
 ///|
 fn file_listing_provider_capacity(
   physical : NativeRelationFilePreparedProvider,
-  response_bytes : Int?,
+  response_bytes : Int32?,
 ) -> @execution.ExecutionCapacity? {
   let limits = physical.limits
   guard file_capture_response_backing_page(limits.page, response_bytes)

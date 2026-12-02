@@ -7,7 +7,7 @@ pub(all) enum NativeLocalPublisherBindingIssue {
   AuthorizationDenied
   OriginalOperation(
     NativeLocalPublisherBindingIssue?,
-    NativeLocalStoreOperationIssue
+    NativeLocalStoreOperationIssue,
   )
 }
 
@@ -114,11 +114,11 @@ fn NativeLocalHostConnection::bind_run_publisher_with_operations(
   definition : @publication.PublicationContract,
   installation_file : String,
   store : @publication_store.Store,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
-  operation? : NativeLocalStoreOperation? = None,
-  journal_operation? : NativeLocalStoreOperation? = None,
-  sdk_policy? : NativeLocalRunPolicyBinding? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  operation~ : NativeLocalStoreOperation? = None,
+  journal_operation~ : NativeLocalStoreOperation? = None,
+  sdk_policy~ : NativeLocalRunPolicyBinding? = None,
 ) -> Result[NativeLocalPublisherBinding, NativeLocalPublisherBindingIssue] {
   let reads = operations.map(value => value.reads)
   let current = match capture {
@@ -247,7 +247,7 @@ fn NativeLocalPublisherBinding::current_in_owned_transaction(
 fn NativeClientRunJournal::publisher_current_snapshot(
   self : NativeClientRunJournal,
   current : () -> Bool,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Bool {
   if self.publication_read_locked {
     if !self.transaction_active ||
@@ -270,7 +270,7 @@ fn NativeClientRunJournal::publisher_current_snapshot(
 fn NativeLocalPublisherBinding::current_in_mode(
   self : NativeLocalPublisherBinding,
   join_owned_transaction : Bool,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Bool {
   let journal = self.authority.host.journal
   if !join_owned_transaction &&

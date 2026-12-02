@@ -268,8 +268,8 @@ fn local_managed_unary_consumer_expected(kind : String) -> Array[String] {
 ///|
 fn run_local_managed_unary_case(
   kind : String,
-  publication? : Bool = false,
-  max_batch_bytes? : Int,
+  publication~ : Bool = false,
+  max_batch_bytes? : Int32,
   finalization_failure? : Ref[@local_driver.LocalDispatchIssue?],
 ) -> Unit raise {
   let bounded_top_k_chain = kind == "top_k" ||
@@ -657,7 +657,7 @@ test "standard Host cancels pivot after bounded work" {
 ///|
 fn run_local_managed_nested_input_cancel(
   kind : String,
-  before_cancel? : Int = 100,
+  before_cancel~ : Int32 = 100,
 ) -> Unit raise {
   let (run, issuer) = if kind == "row_window_nested" {
     captured_graph_fixture(
@@ -800,7 +800,7 @@ test "ordinary captured Relation chains feed two bounded consumers" {
       None,
     ).unwrap()
     let owner = @strategy.graph_task_owner(graph, 1).unwrap()
-    let setup : @local_driver.LocalManagedDispatchConfiguration[Int] = @local_driver.prepare_local_managed_dispatch_with_outputs(
+    let setup : @local_driver.LocalManagedDispatchConfiguration[Int32] = @local_driver.prepare_local_managed_dispatch_with_outputs(
         installed,
         [@local_driver.local_managed_captured_relation_input()],
         @execution.process_managed_obligations(owner),
@@ -902,7 +902,7 @@ test "ordinary captured Relation chains feed two bounded consumers" {
 }
 
 ///|
-fn captured_keyed_count_chain_work() -> Int {
+fn captured_keyed_count_chain_work() -> Int32 {
   // The captured query retains two rows, id=3 then id=2. One COUNT per key.
   // Count metadata: input/key names each start+two scalars+end (4),
   // count(*) setup+aggregate name (4), output scans and names (6+4).
@@ -925,10 +925,10 @@ fn captured_keyed_count_chain_work() -> Int {
 
 ///|
 fn assert_captured_keyed_count_chain_budget(
-  max_work : Int,
+  max_work : Int32,
   expected : String,
-  max_entries? : Int = 10000,
-  quantum? : Int = 1,
+  max_entries~ : Int32 = 10000,
+  quantum~ : Int32 = 1,
 ) -> Unit raise {
   let (run, issuer) = captured_graph_fixture(
     count=true,
@@ -963,7 +963,7 @@ fn assert_captured_keyed_count_chain_budget(
     None,
   ).unwrap()
   let owner = @strategy.graph_task_owner(@strategy.captured_dag_graph(run), 1).unwrap()
-  let setup : @local_driver.LocalManagedDispatchConfiguration[Int] = @local_driver.prepare_local_managed_dispatch_with_outputs(
+  let setup : @local_driver.LocalManagedDispatchConfiguration[Int32] = @local_driver.prepare_local_managed_dispatch_with_outputs(
       installed,
       [@local_driver.local_managed_captured_relation_input()],
       @execution.process_managed_obligations(owner),
@@ -1050,27 +1050,27 @@ fn assert_captured_keyed_count_chain_budget(
         }
         Err(
           @local_driver.Configuration(
-            @connector.Execution(@execution.InputLimit)
-          )
+            @connector.Execution(@execution.InputLimit),
+          ),
         ) => rejected = expected == "work"
         Err(
           @local_driver.Configuration(
-            @connector.Execution(@execution.Rows(_, @execution.RowLimit))
-          )
+            @connector.Execution(@execution.Rows(_, @execution.RowLimit)),
+          ),
         ) => {
           assert_eq(expected, "entries")
           rejected = true
         }
         Err(
-          @local_driver.Execution(@strategy.Physical(@resources.ExecutionLimit))
+          @local_driver.Execution(@strategy.Physical(@resources.ExecutionLimit)),
         ) => rejected = expected == "workspace"
         Err(
           @local_driver.ExecutionCapacityRefusal(
             @resources.ExecutionLimit,
             needed,
             available,
-            policy
-          )
+            policy,
+          ),
         ) => {
           // The same one-byte-short reservation now retains its exact DATA.
           // Other causes and a sufficient original allowance still fail.
@@ -1117,16 +1117,16 @@ fn assert_captured_keyed_count_chain_budget(
         (operations.advance)(1)
         is Err(
           @local_driver.Configuration(
-            @connector.Execution(@execution.InputLimit)
-          )
+            @connector.Execution(@execution.InputLimit),
+          ),
         ),
       )
       assert_true(
         (operations.execute)()
         is Err(
           @local_driver.Configuration(
-            @connector.Execution(@execution.InputLimit)
-          )
+            @connector.Execution(@execution.InputLimit),
+          ),
         ),
       )
     } else if expected == "entries" {
@@ -1139,8 +1139,8 @@ fn assert_captured_keyed_count_chain_budget(
           refusal
           is Err(
             @local_driver.Configuration(
-              @connector.Execution(@execution.Rows(_, @execution.RowLimit))
-            )
+              @connector.Execution(@execution.Rows(_, @execution.RowLimit)),
+            ),
           ),
         )
       }
@@ -1156,8 +1156,8 @@ fn assert_captured_keyed_count_chain_budget(
               @resources.ExecutionLimit,
               needed,
               available,
-              policy
-            )
+              policy,
+            ),
           ) => assert_eq(Some((needed, available, policy)), workspace_refusal)
           _ =>
             fail(
@@ -1345,7 +1345,7 @@ fn run_ordinary_captured_relation_chain_cancel(kind : String) -> Unit raise {
     None,
   ).unwrap()
   let owner = @strategy.graph_task_owner(@strategy.captured_dag_graph(run), 1).unwrap()
-  let setup : @local_driver.LocalManagedDispatchConfiguration[Int] = @local_driver.prepare_local_managed_dispatch_with_outputs(
+  let setup : @local_driver.LocalManagedDispatchConfiguration[Int32] = @local_driver.prepare_local_managed_dispatch_with_outputs(
       installed,
       [@local_driver.local_managed_captured_relation_input()],
       @execution.process_managed_obligations(owner),
@@ -1509,9 +1509,9 @@ fn run_local_managed_unary_failure_case(kind : String) -> Unit raise {
         is Err(
           @local_driver.Configuration(
             @connector.Execution(
-              @execution.Rows(_, @execution.Evaluation(0, 0, _))
-            )
-          )
+              @execution.Rows(_, @execution.Evaluation(0, 0, _)),
+            ),
+          ),
         ),
       )
     "assert_where_failure" =>
@@ -1520,9 +1520,9 @@ fn run_local_managed_unary_failure_case(kind : String) -> Unit raise {
         is Err(
           @local_driver.Configuration(
             @connector.Execution(
-              @execution.Rows(_, @execution.AssertionPredicate(0))
-            )
-          )
+              @execution.Rows(_, @execution.AssertionPredicate(0)),
+            ),
+          ),
         ),
       )
     "assert_unique_null_failure" =>
@@ -1531,9 +1531,9 @@ fn run_local_managed_unary_failure_case(kind : String) -> Unit raise {
         is Err(
           @local_driver.Configuration(
             @connector.Execution(
-              @execution.Rows(_, @execution.AssertionNullKey(1, 0))
-            )
-          )
+              @execution.Rows(_, @execution.AssertionNullKey(1, 0)),
+            ),
+          ),
         ),
       )
     "dedupe_tie_failure" =>
@@ -1542,9 +1542,9 @@ fn run_local_managed_unary_failure_case(kind : String) -> Unit raise {
         is Err(
           @local_driver.Configuration(
             @connector.Execution(
-              @execution.Rows(_, @execution.DedupeTopTie(0, 2))
-            )
-          )
+              @execution.Rows(_, @execution.DedupeTopTie(0, 2)),
+            ),
+          ),
         ),
       )
     _ => abort("unknown Local unary failure fixture")
@@ -1876,7 +1876,7 @@ test "Local identity frame exact growth and one-short refusal keep original cust
     // set using the existing punctuation and six-byte escaping bound.
     let input_frame = 3 + (4 + 2 * 6 + 4) + (4 + 6 * 6 + 4)
     let selected_frame = 3 + (4 + 2 * 6 + 4) + (4 + 5 * 6 + 4)
-    let frame = Int::max(input_frame, selected_frame)
+    let frame = Int32::max(input_frame, selected_frame)
     assert_eq(frame, 67)
     let growth = @execution.execution_capacity_inventory_add(
       0L,
@@ -1918,8 +1918,8 @@ test "Local identity frame exact growth and one-short refusal keep original cust
           failure
           is Some(
             @local_driver.Execution(
-              @strategy.Physical(@resources.ExecutionLimit)
-            )
+              @strategy.Physical(@resources.ExecutionLimit),
+            ),
           ),
         )
         // The original finalization Result retains the same typed failure
@@ -1940,8 +1940,8 @@ test "Local identity frame exact growth and one-short refusal keep original cust
           failure
           is Some(
             @local_driver.IdentityExport(
-              @execution.Schema(@execution.FieldLimit)
-            )
+              @execution.Schema(@execution.FieldLimit),
+            ),
           ),
         )
       } else {
@@ -1949,8 +1949,8 @@ test "Local identity frame exact growth and one-short refusal keep original cust
           failure
           is Some(
             @local_driver.IdentityExport(
-              @execution.Schema(@execution.Encoding(@encode.OutputLimit))
-            )
+              @execution.Schema(@execution.Encoding(@encode.OutputLimit)),
+            ),
           ),
         )
       }

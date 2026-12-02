@@ -2,21 +2,23 @@
 // A transient data projection of the actual parked census, not another Owner,
 // generation, grant or restore descriptor. The installing original bootstrap
 // funds this seven-scalar record and matching frames before the getter.
+#derive(Eq, Debug)
 pub(all) struct OriginalCurrentStateReadBounds {
-  max_reservations : Int
-  max_holdings : Int
-  max_delegations : Int
-  reservations : Int
-  holdings : Int
-  delegations : Int
-  reader_work : Int
-} derive(Eq, Debug)
+  max_reservations : Int32
+  max_holdings : Int32
+  max_delegations : Int32
+  reservations : Int32
+  holdings : Int32
+  delegations : Int32
+  reader_work : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OriginalCurrentStateReadIssue {
   Original(OriginalReadIssue)
   Document(OriginalStateDocumentIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // Actual ceilings and live counts come from the SAME existing census under
@@ -65,7 +67,7 @@ pub fn[T] start_original_current_state_document_read_for_park(
   park : OriginalResourcePark[T],
   origin : T,
   source : @decode.Cursor,
-  max_work : Int,
+  max_work : Int32,
   owned_tree_limits : @decode.Limits,
 ) -> Result[OriginalCurrentStateDocumentRead, OriginalCurrentStateReadIssue] {
   let bounds = match original_current_state_read_bounds(park, origin) {

@@ -2,7 +2,7 @@
 fn sequence_test_kernel(
   overlap : String,
   contiguity : String,
-  limits? : String = "",
+  limits~ : String = "",
 ) -> (@lower.BoundPrepared, @lower.PreparedSequenceMatch) raise {
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"clock\":{\"type\":\"number\",\"nullable\":false},\"key\":{\"type\":\"number\",\"nullable\":false},\"value\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":1,\"clock\":1,\"key\":1,\"value\":1}]},\"as\":\"events\"},{\"sequence\":{\"by\":[\"key\"],\"id\":\"id\",\"time\":\"clock\",\"pattern\":[{\"as\":\"start\",\"where\":\"value = 1\"},{\"as\":\"end\",\"where\":\"value = 2\"}],\"within\":10,\"overlap\":\"" +
@@ -43,7 +43,7 @@ fn sequence_test_input(
 fn sequence_test_evaluate(
   overlap : String,
   contiguity : String,
-  limits? : String = "",
+  limits~ : String = "",
 ) -> Result[Table, RowIssue] raise {
   let (owner, kernel) = sequence_test_kernel(overlap, contiguity, limits~)
   evaluate_sequence_match_rows(

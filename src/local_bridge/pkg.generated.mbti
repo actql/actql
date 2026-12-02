@@ -19,19 +19,19 @@ import {
 }
 
 // Values
-pub fn advance_events_to_rows(EventsToRowsExecution, Int) -> Result[EventsToRowsPoll, EventsBridgeIssue]
+pub fn advance_events_to_rows(EventsToRowsExecution, Int32) -> Result[EventsToRowsPoll, EventsBridgeIssue]
 
-pub fn advance_graph_snapshot_handoff_reload(GraphSnapshotHandoff, Int) -> Result[RowsToGraphPoll, GraphBridgeIssue]
+pub fn advance_graph_snapshot_handoff_reload(GraphSnapshotHandoff, Int32) -> Result[RowsToGraphPoll, GraphBridgeIssue]
 
-pub fn advance_graph_snapshot_save(GraphSnapshotHandoff, Int) -> Result[GraphSnapshotSavePoll, GraphBridgeIssue]
+pub fn advance_graph_snapshot_save(GraphSnapshotHandoff, Int32) -> Result[GraphSnapshotSavePoll, GraphBridgeIssue]
 
-pub fn advance_rows_to_events(RowsToEventsExecution, Int) -> Result[RowsToEventsPoll, EventsBridgeIssue]
+pub fn advance_rows_to_events(RowsToEventsExecution, Int32) -> Result[RowsToEventsPoll, EventsBridgeIssue]
 
-pub fn advance_rows_to_graph(RowsToGraphExecution, Int) -> Result[RowsToGraphPoll, GraphBridgeIssue]
+pub fn advance_rows_to_graph(RowsToGraphExecution, Int32) -> Result[RowsToGraphPoll, GraphBridgeIssue]
 
-pub fn advance_rows_to_vectors(RowsToVectorsExecution, Int) -> Result[RowsToVectorsPoll, EventsBridgeIssue]
+pub fn advance_rows_to_vectors(RowsToVectorsExecution, Int32) -> Result[RowsToVectorsPoll, EventsBridgeIssue]
 
-pub fn advance_vectors_to_rows(VectorsToRowsExecution, Int) -> Result[VectorsToRowsPoll, EventsBridgeIssue]
+pub fn advance_vectors_to_rows(VectorsToRowsExecution, Int32) -> Result[VectorsToRowsPoll, EventsBridgeIssue]
 
 pub fn cleanup_events_to_rows(EventsToRowsExecution) -> Result[Bool, EventsBridgeIssue]
 
@@ -45,13 +45,13 @@ pub fn cleanup_rows_to_vectors(RowsToVectorsExecution) -> Result[Bool, EventsBri
 
 pub fn cleanup_vectors_to_rows(VectorsToRowsExecution) -> Result[Bool, EventsBridgeIssue]
 
-pub fn completed_graph_snapshot_material(@bounded_execution.Control, @lowering_relation.BoundPrepared, @pipeline_typing.Target, @managed_graph_runtime.Completed, @managed_graph_storage.Limits, @bounded_graph_snapshot.Limits, @decode_core.Limits, Int, Int, Int64, () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[@managed_carrier_runtime.Material, GraphBridgeIssue]
+pub fn completed_graph_snapshot_material(@bounded_execution.Control, @lowering_relation.BoundPrepared, @pipeline_typing.Target, @managed_graph_runtime.Completed, @managed_graph_storage.Limits, @bounded_graph_snapshot.Limits, @decode_core.Limits, Int32, Int32, Int64, () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[@managed_carrier_runtime.Material, GraphBridgeIssue]
 
 pub fn events_to_rows_cleanup_pending(EventsToRowsExecution) -> Bool
 
 pub fn graph_snapshot_handoff_cleanup_pending(GraphSnapshotHandoff) -> Bool
 
-pub fn prepare_graph_snapshot_handoff(@bounded_execution.Control, @lowering_relation.BoundPrepared, @pipeline_typing.Target, @managed_graph_runtime.Completed, @managed_graph_storage.Limits, @bounded_graph_snapshot.Limits, Int, () -> Bool) -> Result[GraphSnapshotHandoff, GraphBridgeIssue]
+pub fn prepare_graph_snapshot_handoff(@bounded_execution.Control, @lowering_relation.BoundPrepared, @pipeline_typing.Target, @managed_graph_runtime.Completed, @managed_graph_storage.Limits, @bounded_graph_snapshot.Limits, Int32, () -> Bool) -> Result[GraphSnapshotHandoff, GraphBridgeIssue]
 
 pub fn release_graph_snapshot_source(GraphSnapshotHandoff, String) -> Result[Unit, GraphBridgeIssue]
 
@@ -61,29 +61,29 @@ pub fn rows_to_graph_cleanup_pending(RowsToGraphExecution) -> Bool
 
 pub fn rows_to_vectors_cleanup_pending(RowsToVectorsExecution) -> Bool
 
-pub fn start_completed_relation_to_rows(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_record_runtime.Completed, Int, @execution_relation.ValueLimits, Int, Int, Array[@execution_relation.ProducerRead], control_work_limit? : Int?) -> Result[EventsToRowsExecution, EventsBridgeIssue]
+pub fn start_completed_relation_to_rows(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_record_runtime.Completed, Int32, @execution_relation.ValueLimits, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[EventsToRowsExecution, EventsBridgeIssue]
 
-pub fn start_events_to_rows(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_record_runtime.ProducerRead, Int, @execution_relation.ValueLimits, Int, Int, Array[@execution_relation.ProducerRead], control_work_limit? : Int?) -> Result[EventsToRowsExecution, EventsBridgeIssue]
+pub fn start_events_to_rows(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_record_runtime.ProducerRead, Int32, @execution_relation.ValueLimits, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[EventsToRowsExecution, EventsBridgeIssue]
 
-pub fn start_events_view_to_rows(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, Int, @execution_relation.ValueLimits, Int, Int, control_work_limit? : Int?) -> Result[EventsToRowsExecution, EventsBridgeIssue]
+pub fn start_events_view_to_rows(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, Int32, @execution_relation.ValueLimits, Int32, Int32, control_work_limit? : Int32?) -> Result[EventsToRowsExecution, EventsBridgeIssue]
 
-pub fn start_graph_snapshot_handoff_reload(GraphSnapshotHandoff, @decode_core.Cursor, () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer?, control_work_limit? : Int?) -> Result[Unit, GraphBridgeIssue]
+pub fn start_graph_snapshot_handoff_reload(GraphSnapshotHandoff, @decode_core.Cursor, () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer?, control_work_limit? : Int32?) -> Result[Unit, GraphBridgeIssue]
 
-pub fn start_graph_snapshot_reload(@bounded_execution.Control, @lowering_relation.BoundPrepared, @pipeline_typing.Target, @decode_core.Cursor, String, @managed_graph_storage.Limits, @bounded_graph_snapshot.Limits, Int64, Int, () -> Bool, () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer?, control_work_limit? : Int?) -> Result[RowsToGraphExecution, GraphBridgeIssue]
+pub fn start_graph_snapshot_reload(@bounded_execution.Control, @lowering_relation.BoundPrepared, @pipeline_typing.Target, @decode_core.Cursor, String, @managed_graph_storage.Limits, @bounded_graph_snapshot.Limits, Int64, Int32, () -> Bool, () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer?, control_work_limit? : Int32?) -> Result[RowsToGraphExecution, GraphBridgeIssue]
 
-pub fn start_graph_to_rows(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_graph_runtime.ProducerRead, Int, @execution_relation.ValueLimits, Int, Int, Array[@execution_relation.ProducerRead], control_work_limit? : Int?) -> Result[EventsToRowsExecution, EventsBridgeIssue]
+pub fn start_graph_to_rows(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_graph_runtime.ProducerRead, Int32, @execution_relation.ValueLimits, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[EventsToRowsExecution, EventsBridgeIssue]
 
-pub fn start_graph_view_to_rows(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, Int, @execution_relation.ValueLimits, Int, Int, control_work_limit? : Int?) -> Result[EventsToRowsExecution, EventsBridgeIssue]
+pub fn start_graph_view_to_rows(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, Int32, @execution_relation.ValueLimits, Int32, Int32, control_work_limit? : Int32?) -> Result[EventsToRowsExecution, EventsBridgeIssue]
 
-pub fn start_rows_to_events(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int, @execution_relation.ProducerRead, @managed_record_storage.Limits, Int64, () -> Bool) -> Result[RowsToEventsExecution, EventsBridgeIssue]
+pub fn start_rows_to_events(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int32, @execution_relation.ProducerRead, @managed_record_storage.Limits, Int64, () -> Bool) -> Result[RowsToEventsExecution, EventsBridgeIssue]
 
-pub fn start_rows_to_graph(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int, Array[@execution_relation.ProducerRead], @managed_graph_storage.Limits, Int64, Int, () -> Bool, control_work_limit? : Int?) -> Result[RowsToGraphExecution, GraphBridgeIssue]
+pub fn start_rows_to_graph(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int32, Array[@execution_relation.ProducerRead], @managed_graph_storage.Limits, Int64, Int32, () -> Bool, control_work_limit? : Int32?) -> Result[RowsToGraphExecution, GraphBridgeIssue]
 
-pub fn start_rows_to_vectors(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int, @execution_relation.ProducerRead, @managed_record_storage.Limits, Int64, () -> Bool) -> Result[RowsToVectorsExecution, EventsBridgeIssue]
+pub fn start_rows_to_vectors(@bounded_execution.Control, @lowering_relation.PreparedSequence, Int32, @execution_relation.ProducerRead, @managed_record_storage.Limits, Int64, () -> Bool) -> Result[RowsToVectorsExecution, EventsBridgeIssue]
 
-pub fn start_vectors_to_rows(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_record_runtime.ProducerRead, Int, @execution_relation.ValueLimits, Int, Int, Array[@execution_relation.ProducerRead], control_work_limit? : Int?) -> Result[VectorsToRowsExecution, EventsBridgeIssue]
+pub fn start_vectors_to_rows(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_record_runtime.ProducerRead, Int32, @execution_relation.ValueLimits, Int32, Int32, Array[@execution_relation.ProducerRead], control_work_limit? : Int32?) -> Result[VectorsToRowsExecution, EventsBridgeIssue]
 
-pub fn start_vectors_view_to_rows(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int, @managed_carrier_runtime.ProducerView, Int, @execution_relation.ValueLimits, Int, Int, control_work_limit? : Int?) -> Result[VectorsToRowsExecution, EventsBridgeIssue]
+pub fn start_vectors_view_to_rows(@bounded_execution.Control, @execution_relation.CompletionPreparation, @lowering_relation.PreparedSequence, Int32, @managed_carrier_runtime.ProducerView, Int32, @execution_relation.ValueLimits, Int32, Int32, control_work_limit? : Int32?) -> Result[VectorsToRowsExecution, EventsBridgeIssue]
 
 pub fn take_graph_snapshot_restored(GraphSnapshotHandoff) -> Result[@managed_graph_runtime.Completed, GraphBridgeIssue]
 
@@ -94,19 +94,20 @@ pub fn vectors_to_rows_cleanup_pending(VectorsToRowsExecution) -> Bool
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum EventsBridgeIssue {
   InvalidKernel
   ControlWorkLimit
   InputUnavailable
-  InvalidRow(Int)
-  InvalidRecord(Int)
+  InvalidRow(Int32)
+  InvalidRecord(Int32)
   Output(@managed_record_runtime.Issue)
   RelationOutput(@execution_relation.CaptureIssue)
   Completion(@execution_relation.TrustedOutputIssue)
   Execution(@bounded_execution.Issue)
   Presence(@execution_relation.RelationPresenceIssue)
   GraphOrder(@bounded_tuple_sort.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 type EventsToRowsExecution
 
@@ -117,10 +118,11 @@ pub enum EventsToRowsPoll {
   Stopped(@bounded_execution.StopReason, progress~ : Int64, work~ : Int64)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GraphBridgeIssue {
   InvalidGraphKernel
   GraphInputUnavailable
-  InvalidGraphRecord(Int)
+  InvalidGraphRecord(Int32)
   GraphWorkspaceLimit
   GraphControlWorkLimit
   GraphRelationOutput(@execution_relation.CaptureIssue)
@@ -128,7 +130,7 @@ pub(all) enum GraphBridgeIssue {
   GraphExecution(@bounded_execution.Issue)
   GraphSnapshot(@bounded_graph_snapshot.Issue)
   GraphSnapshotOutput(@managed_graph_runtime.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 type GraphSnapshotHandoff
 

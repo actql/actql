@@ -3,7 +3,7 @@
 /// is ordinary Result-borrow custody, not the final Effect member inventory.
 struct CapturedEffectLocalUnitInputs {
   run : CapturedEffectRunDAG
-  unit : Int
+  unit : Int32
   results : Array[CapturedEffectLocalResult]
   pins : CapturedAnyResultOutputSet
   mut live : Bool
@@ -16,10 +16,10 @@ struct CapturedEffectLocalUnitInputs {
 /// completion, Preview readiness or approval is inferred from this inventory.
 pub fn pin_captured_effect_acquired_unit_results(
   run : CapturedEffectRunDAG,
-  unit : Int,
-  max_pins : Int,
-  max_dependency_work? : Int = 65536,
-  max_dependency_depth? : Int = 64,
+  unit : Int32,
+  max_pins : Int32,
+  max_dependency_work~ : Int32 = 65536,
+  max_dependency_depth~ : Int32 = 64,
 ) -> Result[CapturedEffectLocalUnitInputs, RunIssue] {
   let remaining = match
     require_captured_local_unit_completion(
@@ -115,7 +115,7 @@ pub fn captured_effect_local_unit_inputs_run_definition_cid(
 ///|
 pub fn captured_effect_local_unit_result_count(
   inputs : CapturedEffectLocalUnitInputs,
-) -> Int {
+) -> Int32 {
   if inputs.live {
     inputs.results.length()
   } else {
@@ -126,7 +126,7 @@ pub fn captured_effect_local_unit_result_count(
 ///|
 pub fn captured_effect_local_unit_result_at(
   inputs : CapturedEffectLocalUnitInputs,
-  index : Int,
+  index : Int32,
 ) -> CapturedEffectLocalResult? {
   if !inputs.live || inputs.run.captured.stopped {
     return None
@@ -200,14 +200,14 @@ pub fn release_captured_effect_local_unit_inputs(
 ///|
 pub fn start_captured_effect_local_unit_result_export(
   inputs : CapturedEffectLocalUnitInputs,
-  index : Int,
+  index : Int32,
   result_view : @execution.CompletedResultViewLimits,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[
   CapturedEffectLocalResultExport,
   CapturedEffectLocalResultExportIssue,
@@ -237,7 +237,7 @@ pub fn start_captured_effect_local_unit_result_export(
 /// Neither an equal completion nor a final Effect inventory can replace its pin.
 pub fn[T] bind_captured_effect_local_unit_result_managed_export(
   inputs : CapturedEffectLocalUnitInputs,
-  index : Int,
+  index : Int32,
   output : @execution.ManagedCompletedOutput[T],
   bridge : @execution.ManagedPublicationBridge[T],
   preparation : @execution.CompletedResultRelationExportPreparation,
@@ -300,7 +300,7 @@ pub fn captured_effect_local_unit_inputs_match_run(
 /// the consuming Unit or grant a read; the caller still proves the import edge.
 pub fn captured_effect_local_unit_source_ancestor_matches(
   inputs : CapturedEffectLocalUnitInputs,
-  producer_unit : Int,
+  producer_unit : Int32,
   identity : @query.CapturedSourceRelationIdentity,
 ) -> Bool {
   inputs.live &&
@@ -319,8 +319,8 @@ pub fn captured_effect_local_unit_source_ancestor_matches(
 /// their distinct receiving bindings in the existing Run input inventory.
 pub fn retain_captured_effect_local_unit_result_pending_inputs(
   value : CapturedEffectLocalResultExport,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[Unit, CapturedEffectLocalResultExportIssue] {
   guard value.owner is LocalUnit(inputs) &&
     captured_effect_local_unit_result_export_retained(inputs, value) &&

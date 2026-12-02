@@ -2,14 +2,14 @@
 // Real Check, compilation, Content provider and combined Plan. Model/physical
 // ports do not execute here; this is not ordinary Host or cleanup acceptance.
 fn installed_effect_content_model_fixture(
-  ordinary_initial? : Bool = false,
+  ordinary_initial~ : Bool = false,
 ) -> (
   ClientInstalledEffectContentPreparation,
   ClientInstalledEffectModelDemand,
   @publication_host.ClientRequestIdentity,
   ClientInstalledSequenceContracts,
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @resources.PreparationBodyBorrow[
     @publication_host.PreparedClientEffectComputation,
   ],
@@ -44,8 +44,8 @@ fn installed_effect_content_model_fixture(
     ),
     initial_limits=Some(initial),
   )
-  finish_effect_program_check_preparation(child).unwrap() |> ignore
-  let prepared = compile_effect_program_check_preparation(child).unwrap()
+  finish_effect_program_check_preparation(child) |> ignore
+  let prepared = compile_effect_program_check_preparation(child)
   assert_true(
     physical_equal(
       continue_request_effect_preparation(parent, input).unwrap(),
@@ -78,7 +78,7 @@ fn installed_effect_content_model_fixture(
     manifests~,
     compilation_limits~,
     model_occurrence=Some(occurrence),
-  ).unwrap()
+  )
   let graph = prepare_request_model_graph(
     parent,
     input,
@@ -88,7 +88,7 @@ fn installed_effect_content_model_fixture(
     manifests~,
     compilation_limits~,
     serialization=Some(component),
-  ).unwrap()
+  )
   let after = @resources.preparation_capacity_working_extents(
     parent.effect_capacity.unwrap(),
     input,

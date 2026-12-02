@@ -108,7 +108,7 @@ fn delta_fixture_limits() -> Limits {
 }
 
 ///|
-fn complete_diff(preparation : Preparation, quantum : Int) -> Delta raise {
+fn complete_diff(preparation : Preparation, quantum : Int32) -> Delta raise {
   for _ in 0..<100000 {
     match advance(preparation, quantum).unwrap() {
       Continue(..) => ()

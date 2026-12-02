@@ -16,10 +16,10 @@ pub struct KeyedAcquisitionSourcePolicies {
 pub fn prepare_keyed_acquisition_source_policies(
   program : CheckedProgram,
   execution : KeyedExecution,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> KeyedAcquisitionSourcePolicies raise UnitBuildFailure {
   if max_work < 0 || max_bytes < 0 || max_nodes < 0 || max_depth < 0 {
     raise BudgetExceeded

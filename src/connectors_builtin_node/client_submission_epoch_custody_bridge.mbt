@@ -50,7 +50,7 @@ pub fn client_encode_submission_epoch_custody(
 
 ///|
 #export_name("clientSubmissionEpochCustodyBodyLimit")
-pub fn client_submission_epoch_custody_body_limit() -> Int {
+pub fn client_submission_epoch_custody_body_limit() -> Int32 {
   @publication_host.client_submission_epoch_custody_body_limit()
 }
 
@@ -62,7 +62,7 @@ pub fn client_prepare_node_submission_epoch_issue(
   nonce : String,
   now_low : Double,
   now_high : Double,
-  ttl : Int,
+  ttl : Int32,
   revision_low : Double,
   revision_high : Double,
 ) -> Result[(String, Double, Double, Bytes?), String] {

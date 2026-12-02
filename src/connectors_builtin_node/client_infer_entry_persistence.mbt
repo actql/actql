@@ -54,7 +54,7 @@ pub fn client_program_prepare_infer_entry_journal_write(
   read : ClientNodeSubmissionPhysicalRead,
   absent : (String, String) -> Bool,
   fund_run : ClientNodeJournalDecodeFunding,
-  fund_entry : (Int) -> Bool,
+  fund_entry : (Int32) -> Bool,
 ) -> Result[
   @model.ModelCallEntryJournalWrite?,
   @model.ModelCallEntryJournalIssue,
@@ -210,7 +210,7 @@ pub fn client_program_prepare_infer_settlement_journal_write(
   read : ClientNodeSubmissionPhysicalRead,
   absent : (String, String) -> Bool,
   fund_run : ClientNodeJournalDecodeFunding,
-  fund_index : (Int) -> Bool,
+  fund_index : (Int32) -> Bool,
 ) -> Result[
   @infer_host.ModelCallSettlementJournalWrite?,
   @model.ModelCallEntryJournalIssue,
@@ -284,7 +284,7 @@ pub fn client_program_visit_infer_settlement_journal_write(
 pub fn client_program_observe_infer_settlement_journal_write(
   selected : @infer_host.ModelCallSettlementJournalWrite,
   read : ClientNodeSubmissionPhysicalRead,
-) -> Result[Bool, Int] {
+) -> Result[Bool, Int32] {
   let (_, write) = @infer_host.call_settlement_journal_write_rows(selected)
   client_node_submission_read_point(
     read,
@@ -305,7 +305,7 @@ pub fn client_program_observe_infer_entry_journal_write(
   selected : @model.ModelCallEntryJournalWrite,
   prepared : @model.ModelPreparedCallSet,
   read : ClientNodeSubmissionPhysicalRead,
-) -> Result[Bool, Int] {
+) -> Result[Bool, Int32] {
   let (_, write) = @model.model_call_entry_journal_write_rows(selected)
   client_node_submission_read_point(
     read,

@@ -61,7 +61,7 @@ test "Local Relation physical batches keep original work owner and refuse unspen
       }),
     ).unwrap()
     let owner = @strategy.graph_task_owner(graph, 1).unwrap()
-    let setup : @local_driver.LocalManagedDispatchConfiguration[Int] = @local_driver.prepare_local_managed_dispatch_with_outputs(
+    let setup : @local_driver.LocalManagedDispatchConfiguration[Int32] = @local_driver.prepare_local_managed_dispatch_with_outputs(
         installed,
         [@local_driver.local_managed_captured_relation_input()],
         @execution.process_managed_obligations(owner),

@@ -5,10 +5,10 @@ priv struct ClientRequestResultReadBudget {
   mut base_retention : Int64
   mut base_execution : Int64
   mut schema_cost : Int64
-  max_row : Int
-  max_nodes : Int
-  mut window : Int
-  mut row_units : Int
+  max_row : Int32
+  max_nodes : Int32
+  mut window : Int32
+  mut row_units : Int32
   mut preserve_window : Bool
   mut wire_work : @resources.PreparationPhaseWorkContinuation64?
   mut wire_preflight : @source.JsonSourcePreflight?
@@ -26,15 +26,15 @@ fn result_read_data_cost(nodes : Int64, text : Int64, wire : Int64) -> Int64? {
 }
 
 ///|
-pub fn result_read_row_cost(units : Int, max_nodes : Int) -> Int64? {
+pub fn result_read_row_cost(units : Int32, max_nodes : Int32) -> Int64? {
   if units < 0 || max_nodes < 1 {
     return None
   }
-  result_read_row_nodes_cost(units, Int::min(units, max_nodes))
+  result_read_row_nodes_cost(units, Int32::min(units, max_nodes))
 }
 
 ///|
-fn result_read_row_nodes_cost(units : Int, nodes : Int) -> Int64? {
+fn result_read_row_nodes_cost(units : Int32, nodes : Int32) -> Int64? {
   if units < 0 || nodes < 0 {
     return None
   }
@@ -62,7 +62,7 @@ fn result_read_row_nodes_cost(units : Int, nodes : Int) -> Int64? {
 }
 
 ///|
-fn result_read_window_cost(bytes : Int) -> Int64? {
+fn result_read_window_cost(bytes : Int32) -> Int64? {
   @execution.preparation_representation_cost({
     // Conservative common representation demand, including fragmented
     // immutable text, concatenation/flattening and its outgoing encoding.
@@ -77,7 +77,7 @@ fn result_read_window_cost(bytes : Int) -> Int64? {
 ///|
 /// Shared immutable workspace quote for the same bounded row-framer inputs.
 /// This neither reserves a Request nor certifies Native allocator geometry.
-pub fn result_read_frame_cost(max_row : Int, frame : Int) -> Int64? {
+pub fn result_read_frame_cost(max_row : Int32, frame : Int32) -> Int64? {
   if max_row < 1 || frame < 1 {
     return None
   }
@@ -86,18 +86,18 @@ pub fn result_read_frame_cost(max_row : Int, frame : Int) -> Int64? {
     reference_slots: frame.to_int64(),
     scalar_words: 0L,
     owned_utf16_units: 2L * max_row.to_int64() + frame.to_int64(),
-    owned_wire_bytes: max_row.to_int64() + Int::min(frame, 65536).to_int64(),
+    owned_wire_bytes: max_row.to_int64() + Int32::min(frame, 65536).to_int64(),
   })
 }
 
 ///|
 /// Original schema/frame quote shared by the installed READ consumers.
-pub fn result_read_schema_cost(units : Int, max_nodes : Int) -> Int64? {
+pub fn result_read_schema_cost(units : Int32, max_nodes : Int32) -> Int64? {
   if units < 0 || max_nodes < 1 {
     return None
   }
   result_read_data_cost(
-    Int::min(units, max_nodes).to_int64(),
+    Int32::min(units, max_nodes).to_int64(),
     4L * units.to_int64(),
     units.to_int64(),
   )
@@ -110,12 +110,12 @@ pub fn result_read_schema_cost(units : Int, max_nodes : Int) -> Int64? {
 pub fn[I] reserve_request_result_read(
   owner : ClientRequestPreparation[I],
   input : I,
-  max_row : Int,
-  frame : Int,
-  schema_units : Int,
-  max_nodes : Int,
-  desired_window : Int,
-) -> Result[Int, ClientRequestPreparationIssue] {
+  max_row : Int32,
+  frame : Int32,
+  schema_units : Int32,
+  max_nodes : Int32,
+  desired_window : Int32,
+) -> Result[Int32, ClientRequestPreparationIssue] {
   guard owner.phase == Open &&
     owner.result_read is None &&
     !result_read_metadata_active(owner) else {
@@ -140,7 +140,7 @@ pub fn[I] reserve_request_result_read(
     Some(value) => value
     None => return Err(Policy)
   }
-  let initial_row = Int::min(32, max_row)
+  let initial_row = Int32::min(32, max_row)
   let frames = match result_read_frame_cost(initial_row, frame) {
     Some(value) => value
     None => return Err(Policy)
@@ -159,7 +159,7 @@ pub fn[I] reserve_request_result_read(
   let available_e = limits.execution_bytes -
     (usage.reserved_execution_bytes - old.1)
   let per_byte = result_read_window_cost(1).unwrap()
-  let row_units = Int::min(32, max_row)
+  let row_units = Int32::min(32, max_row)
   let first_row = match result_read_row_cost(row_units, max_nodes) {
     Some(value) => value
     None => return Err(Policy)
@@ -211,8 +211,8 @@ pub fn[I] reserve_request_result_read(
 pub fn[I] grow_request_result_read_row(
   owner : ClientRequestPreparation[I],
   input : I,
-  units : Int,
-) -> Result[(Int, Int), ClientRequestPreparationIssue] {
+  units : Int32,
+) -> Result[(Int32, Int32), ClientRequestPreparationIssue] {
   guard owner.phase == ResultRead &&
     owner.result_read is Some(read) &&
     read.wire_work is None &&
@@ -228,14 +228,14 @@ pub fn[I] grow_request_result_read_row(
   if units <= read.row_units {
     return Ok((read.row_units, read.window))
   }
-  let high = Int::min(
+  let high = Int32::min(
     read.max_row,
-    Int::max(
+    Int32::max(
       units,
       if read.row_units > read.max_row / 2 {
         read.max_row
       } else {
-        Int::max(32, read.row_units * 2)
+        Int32::max(32, read.row_units * 2)
       },
     ),
   )
@@ -251,10 +251,10 @@ fn[I] reserve_request_result_read_row_cost(
   owner : ClientRequestPreparation[I],
   input : I,
   read : ClientRequestResultReadBudget,
-  high : Int,
+  high : Int32,
   row : Int64,
-  shrink_window? : Bool = true,
-) -> Result[(Int, Int), ClientRequestPreparationIssue] {
+  shrink_window~ : Bool = true,
+) -> Result[(Int32, Int32), ClientRequestPreparationIssue] {
   let old = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
     Ok(value) => value

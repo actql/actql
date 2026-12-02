@@ -2,22 +2,22 @@
 /// Column coordinates belong to the exact checked producer occurrences. These
 /// are operation preparation, not a second graph model or execution owner.
 struct GraphElementBinding {
-  input : Int
+  input : Int32
   name : String
-  keys : Array[Int]
-  properties : Array[Int]
+  keys : Array[Int32]
+  properties : Array[Int32]
 }
 
 ///|
 struct GraphEdgeBinding {
   element : GraphElementBinding
-  source : Array[Int]
-  target : Array[Int]
+  source : Array[Int32]
+  target : Array[Int32]
 }
 
 ///|
 struct PreparedGraphConstruction {
-  step : Int
+  step : Int32
   node : PreparedNode
   checked : @graph.CheckedGraphConstruction
   contract : @graph_contract.CheckedContract
@@ -27,9 +27,9 @@ struct PreparedGraphConstruction {
 
 ///|
 priv struct GraphBindingBudget {
-  mut work : Int
-  mut entries : Int
-  mut names : Int
+  mut work : Int32
+  mut entries : Int32
+  mut names : Int32
 }
 
 ///|
@@ -43,7 +43,7 @@ fn graph_binding_columns(
   schema : @schema.Schema,
   fields : Array[@schema.FieldName],
   budget : GraphBindingBudget,
-) -> Array[Int] raise GraphBindingStop {
+) -> Array[Int32] raise GraphBindingStop {
   let columns = []
   for name in fields {
     let bytes = @utf8.encode(@schema.reference_name(name)).length()
@@ -73,7 +73,7 @@ fn graph_binding_columns(
 fn graph_element_binding(
   pipeline : @pipeline.CheckedPipeline,
   node : PreparedNode,
-  input : Int,
+  input : Int32,
   element : @graph.GraphElementConstruction,
   budget : GraphBindingBudget,
 ) -> GraphElementBinding raise GraphBindingStop {
@@ -110,12 +110,15 @@ fn graph_element_binding(
 ///|
 fn prepare_graph_construction_node(
   owner : BoundPrepared,
-  step : Int,
-  max_entries~ : Int,
-  max_name_bytes~ : Int,
-  max_work~ : Int,
-  max_depth~ : Int,
-) -> Result[(PreparedGraphConstruction, Int, Int, Int), GraphConstructionIssue] {
+  step : Int32,
+  max_entries~ : Int32,
+  max_name_bytes~ : Int32,
+  max_work~ : Int32,
+  max_depth~ : Int32,
+) -> Result[
+  (PreparedGraphConstruction, Int32, Int32, Int32),
+  GraphConstructionIssue,
+] {
   if max_entries < 0 || max_name_bytes < 0 || max_work < 0 {
     return Err(InvalidGraphConstruction)
   }
@@ -194,7 +197,7 @@ fn prepare_graph_construction_node(
 }
 
 ///|
-pub fn graph_construction_step(value : PreparedGraphConstruction) -> Int {
+pub fn graph_construction_step(value : PreparedGraphConstruction) -> Int32 {
   value.step
 }
 
@@ -206,19 +209,23 @@ pub fn graph_construction_checked(
 }
 
 ///|
-pub fn graph_construction_node_count(value : PreparedGraphConstruction) -> Int {
+pub fn graph_construction_node_count(
+  value : PreparedGraphConstruction,
+) -> Int32 {
   value.nodes.length()
 }
 
 ///|
-pub fn graph_construction_edge_count(value : PreparedGraphConstruction) -> Int {
+pub fn graph_construction_edge_count(
+  value : PreparedGraphConstruction,
+) -> Int32 {
   value.edges.length()
 }
 
 ///|
 pub fn graph_construction_node_at(
   value : PreparedGraphConstruction,
-  index : Int,
+  index : Int32,
 ) -> GraphElementBinding? {
   value.nodes.get(index)
 }
@@ -226,23 +233,23 @@ pub fn graph_construction_node_at(
 ///|
 pub fn graph_construction_edge_at(
   value : PreparedGraphConstruction,
-  index : Int,
+  index : Int32,
 ) -> GraphEdgeBinding? {
   value.edges.get(index)
 }
 
 ///|
-pub fn graph_binding_input(value : GraphElementBinding) -> Int {
+pub fn graph_binding_input(value : GraphElementBinding) -> Int32 {
   value.input
 }
 
 ///|
-pub fn graph_binding_keys(value : GraphElementBinding) -> Array[Int] {
+pub fn graph_binding_keys(value : GraphElementBinding) -> Array[Int32] {
   value.keys.copy()
 }
 
 ///|
-pub fn graph_binding_properties(value : GraphElementBinding) -> Array[Int] {
+pub fn graph_binding_properties(value : GraphElementBinding) -> Array[Int32] {
   value.properties.copy()
 }
 
@@ -256,7 +263,7 @@ pub fn graph_edge_binding_element(
 ///|
 pub fn graph_edge_binding_keys(
   value : GraphEdgeBinding,
-) -> (Array[Int], Array[Int]) {
+) -> (Array[Int32], Array[Int32]) {
   (value.source.copy(), value.target.copy())
 }
 

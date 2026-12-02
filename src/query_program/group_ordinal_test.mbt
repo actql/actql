@@ -1,6 +1,6 @@
 ///|
 test "GROUP ordinal lowers SELECT positions to the existing grouped columns" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT y, x, COUNT(*) AS n FROM t GROUP BY 2, 1",
       syntax_limits(),
@@ -34,7 +34,7 @@ test "GROUP ordinal counts expanded input star columns in SELECT order" {
 ///|
 test "GROUP ordinal is forbidden in the Pipe AGGREGATE scope" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM t |> AGGREGATE COUNT(*) AS n GROUP BY 1",
         syntax_limits(),
@@ -51,7 +51,7 @@ test "GROUP ordinal uses selected input expressions instead of alias lookup" {
   let wire = checked_join_order(
     "SELECT -x AS x, -x AS other, COUNT(*) AS n FROM t GROUP BY (1) ORDER BY x",
   )
-  assert_eq(wire.split("\"negate\":").length(), 2)
+  assert_eq(wire.split("\"negate\":").count(), 2)
   assert_true(wire.contains("\"fields\":[\"x\",\"other\",\"n\"]"))
   let mixed = checked_join_order(
     "SELECT y AS x, x AS y, COUNT(*) AS n FROM t GROUP BY (+1), 2",
@@ -80,7 +80,7 @@ test "GROUP ordinal rejects invalid positions and aggregate or analytic values" 
       "FROM t |> AGGREGATE COUNT(*) AS n GROUP BY +1", "FROM t |> AGGREGATE COUNT(*) AS n GROUP BY '1'",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -110,7 +110,7 @@ test "GROUP ordinal works through CTE and scoped JOIN input slots" {
     "WITH a AS (SELECT 1 AS x, 20 AS y), b AS (SELECT 1 AS k), c AS (SELECT 1 AS z) SELECT *, COUNT(*) AS n FROM a JOIN b ON a.x = b.k JOIN c ON b.k = c.z GROUP BY 4, 3, 2, 1 ORDER BY x",
   ]
   for source in sources {
-    let program = compile_query_script(
+    let program = @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

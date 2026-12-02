@@ -3,35 +3,36 @@
 /// exact; container/field counts are conservative when an embedded subtree
 /// supplies only its existing three-scalar measurement. No text, admission,
 /// Resource capacity or semantic identity can be issued from these quantities.
+#derive(Eq, Debug)
 pub(all) struct EncodingConstructionGeometry {
-  bytes : Int
-  nodes : Int
-  depth : Int
-  arrays : Int
-  objects : Int
-  fields : Int
-  largest_object : Int
-  strings : Int
-  text_units : Int
-} derive(Eq, Debug)
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
+  arrays : Int32
+  objects : Int32
+  fields : Int32
+  largest_object : Int32
+  strings : Int32
+  text_units : Int32
+}
 
 ///|
 priv struct ConstructionGeometryState {
-  mut arrays : Int
-  mut objects : Int
-  mut fields : Int
-  mut largest_object : Int
-  mut strings : Int
-  mut text_units : Int
+  mut arrays : Int32
+  mut objects : Int32
+  mut fields : Int32
+  mut largest_object : Int32
+  mut strings : Int32
+  mut text_units : Int32
 }
 
 ///|
 /// Same writer and validation, with six additional construction counters.
 /// Other sinks and the existing plain measuring writer retain their layout.
 pub fn construction_measuring_writer(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Writer raise EncodeFailure {
   create_writer(
     max_bytes,
@@ -54,10 +55,10 @@ pub fn construction_measuring_writer(
 /// frame/parent storage is needed before actual body geometry is known.
 /// A declined/expired view closes the writer before the next work step.
 pub fn work_construction_measuring_writer(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
 ) -> Writer raise EncodeFailure {
   create_writer(
     max_bytes,
@@ -83,10 +84,10 @@ pub fn work_construction_measuring_writer(
 // admitted owners already establish keys. This sink cannot return text/hash
 // or admit DATA; final owned emission retains canonical/identity checks.
 pub fn work_construction_census_writer(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
 ) -> Writer raise EncodeFailure {
   create_writer(
     max_bytes,
@@ -117,10 +118,10 @@ pub fn construction_census_mode(writer : Writer) -> Bool {
 // callback is installed on legacy/public writers. Its caller funds the full
 // measured construction before this builder and fresh synchronous view exist.
 pub fn work_writer(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
 ) -> Writer raise EncodeFailure {
   create_writer(
     max_bytes,
@@ -134,10 +135,10 @@ pub fn work_writer(
 /// Hash the same canonical bytes while charging the caller's synchronous
 /// work view before input traversal, UTF-8 hashing and finalization.
 pub fn work_hashing_writer(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
 ) -> Writer raise EncodeFailure {
   create_writer(
     max_bytes,
@@ -153,7 +154,7 @@ pub fn work_hashing_writer(
 /// This is neither a node-count credit nor permission to emit an owned body.
 pub fn construction_work_step(
   writer : Writer,
-  units : Int,
+  units : Int32,
 ) -> Unit raise EncodeFailure {
   match writer.output {
     WorkGeometryOutput(_, work, _)
@@ -172,7 +173,7 @@ pub fn construction_work_step(
 ///|
 pub fn construction_geometry_usage(
   value : EncodingConstructionGeometry,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.bytes, value.nodes, value.depth)
 }
 
@@ -265,8 +266,8 @@ fn observe_construction_field(writer : Writer) -> Unit {
 ///|
 fn observe_embedded_construction(
   writer : Writer,
-  nodes : Int,
-  bytes : Int,
+  nodes : Int32,
+  bytes : Int32,
   shape : EncodingConstructionGeometry?,
 ) -> Unit {
   match writer.output {
@@ -278,7 +279,7 @@ fn observe_embedded_construction(
           state.fields += value.fields
           state.strings += value.strings
           state.text_units += value.text_units
-          state.largest_object = Int::max(
+          state.largest_object = Int32::max(
             state.largest_object,
             value.largest_object,
           )
@@ -290,7 +291,7 @@ fn observe_embedded_construction(
           state.fields += nodes - 1
           state.strings += nodes
           state.text_units += bytes
-          state.largest_object = Int::max(state.largest_object, nodes - 1)
+          state.largest_object = Int32::max(state.largest_object, nodes - 1)
         }
       }
     _ => ()
@@ -298,10 +299,10 @@ fn observe_embedded_construction(
 }
 
 ///|
-fn observe_construction_object_end(writer : Writer, fields : Int) -> Unit {
+fn observe_construction_object_end(writer : Writer, fields : Int32) -> Unit {
   match writer.output {
     GeometryOutput(state) | WorkGeometryOutput(state, _, _) =>
-      state.largest_object = Int::max(state.largest_object, fields)
+      state.largest_object = Int32::max(state.largest_object, fields)
     _ => ()
   }
 }
@@ -312,7 +313,7 @@ fn observe_construction_object_end(writer : Writer, fields : Int) -> Unit {
 // or additional Unicode/escaping decision is performed here.
 fn observe_construction_text(
   writer : Writer,
-  units : Int,
+  units : Int32,
   value~ : Bool,
 ) -> Unit {
   match writer.output {
@@ -332,10 +333,10 @@ fn observe_construction_text(
 // equality/CID is not a physical input/Source-owner sharing proof.
 pub fn work_comparing_writer(
   expected : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
 ) -> Writer raise EncodeFailure {
   create_writer(
     max_bytes,

@@ -11,7 +11,7 @@ test "same range and clear builders bound original variable names and complete e
     let columns : Array[Json] = [
       { "name": name, "type": "boolean", "nullable": false },
     ]
-    let schema = columns.to_json().stringify()
+    let schema = Json(columns).stringify()
     let connector = "sheets-\u{1f34e}-original-connector"
     let range : Json = {
       "sheetId": 7,
@@ -63,7 +63,7 @@ test "Command template bounds cover the existing full sixty-four column width wi
       "nullable": false,
     })
   }
-  let schema = columns.to_json().stringify()
+  let schema = Json(columns).stringify()
   let range : Json = {
     "sheetId": 7,
     "startRow": 0,

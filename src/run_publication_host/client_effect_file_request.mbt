@@ -8,10 +8,10 @@ pub fn measure_client_effect_file_request(
   value : @canonical.CanonicalValue?,
   before : @canonical.CanonicalValue,
   version : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(Int, Int, Int), Unit] {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int32, Int32, Int32), Unit] {
   try {
     let writer = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
     emit_client_effect_file_request(
@@ -33,9 +33,9 @@ pub fn client_effect_file_request_wire(
   value : @canonical.CanonicalValue?,
   before : @canonical.CanonicalValue,
   version : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, Unit] {
   try {
     let writer = @encode.writer(max_bytes, max_nodes, max_depth)

@@ -31,7 +31,9 @@ fn infer_member_environment() -> @check.CheckEnvironment {
 }
 
 ///|
-fn infer_member_context(environment : @check.CheckEnvironment) -> Context {
+fn infer_member_context(
+  environment : @check.CheckEnvironment,
+) -> @query_program.Context {
   @frontend.bind_query_context(
     [],
     @check.checking_environment_cid(environment),
@@ -56,7 +58,7 @@ test "INFER members use declared outcome object names after KEEP projection" {
       "SELECT assessment.value.risk AS risk", "SELECT assessment.VALUE.RISK AS risk",
       "SELECT `assessment`.`VaLuE`.`RiSk` AS risk",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(infer_member_source(tail), syntax_limits()).unwrap(),
       infer_member_context(environment),
       construction_limits(),
@@ -97,7 +99,7 @@ test "INFER member binding follows a projected receiver and preserves literal va
     tail in [
       "SELECT assessment AS kept |> SELECT kept.VALUE.RISK AS risk", "WHERE assessment.OUTCOME = 'VALUE' |> SELECT assessment.VALUE.RISK AS risk",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(infer_member_source(tail), syntax_limits()).unwrap(),
       infer_member_context(environment),
       construction_limits(),
@@ -131,7 +133,7 @@ test "INFER member type probing does not invent a key or a ModelTask" {
       ),
       infer_member_source("SELECT assessment.VALUE.absent AS risk"),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       infer_member_context(environment),
       construction_limits(),

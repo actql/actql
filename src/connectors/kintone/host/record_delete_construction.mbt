@@ -3,13 +3,13 @@
 /// The selected Mapping, API ID and Form fields remain borrowed.
 pub fn record_delete_target_read_construction_capacity(
   mapping : RecordDeleteMapping,
-  max_fields : Int,
+  max_fields : Int32,
   limits : @catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {
   if !record_delete_mapping_is_original(mapping) ||
     !record_target_before_limits_valid(limits) ||
     max_fields <= 0 ||
-    mapping.before_fields.length() > Int::min(max_fields, 998) {
+    mapping.before_fields.length() > Int32::min(max_fields, 998) {
     return None
   }
   guard record_read_writer_units(
@@ -53,7 +53,7 @@ pub fn record_delete_target_read_construction_capacity(
 /// Form metadata is borrowed. The original comparison leaves only Unit.
 pub fn record_delete_form_construction_capacity(
   mapping : RecordDeleteMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @catalog.FormFieldLimits,
 ) -> @execution.ExecutionCapacity? {
   if !record_delete_mapping_is_original(mapping) {
@@ -75,7 +75,7 @@ pub fn record_delete_form_construction_capacity(
 /// one-target vector, while sharing the original target and its Strings.
 pub fn record_delete_target_construction_capacity(
   mapping : RecordDeleteMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   pages : @catalog.RecordPageLimits,
   values : @catalog.RecordValueLimits,
   limits : @catalog.RecordMutationLimits,
@@ -142,7 +142,7 @@ pub fn record_delete_target_construction_capacity(
 /// The caller adds the canonical EffectOutcome check's parser and Host copy.
 pub fn record_delete_response_construction_capacity(
   mapping : RecordDeleteMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {
   if !record_delete_mapping_is_original(mapping) ||
@@ -152,14 +152,14 @@ pub fn record_delete_response_construction_capacity(
     body_bytes > limits.max_output_bytes {
     return None
   }
-  let bytes = Int::max(1, body_bytes)
-  let nodes = Int::min(bytes, limits.max_output_nodes)
-  let depth = Int::min(nodes, limits.max_output_depth)
+  let bytes = Int32::max(1, body_bytes)
+  let nodes = Int32::min(bytes, limits.max_output_nodes)
+  let depth = Int32::min(nodes, limits.max_output_depth)
   let target_bytes = Int64::min(
     limits.max_output_bytes.to_int64(),
     limits.max_identity_bytes.to_int64() + 2L,
   ).to_int()
-  let outcome_bytes = Int::min(
+  let outcome_bytes = Int32::min(
     limits.max_output_bytes,
     "{\"result\":{},\"state\":\"applied\"}".length(),
   )
@@ -169,7 +169,7 @@ pub fn record_delete_response_construction_capacity(
     record_read_writer_units(
       outcome_bytes,
       3,
-      Int::min(2, limits.max_output_depth),
+      Int32::min(2, limits.max_output_depth),
     )
     is Some(outcome_writer) &&
     @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) &&

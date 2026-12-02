@@ -46,6 +46,6 @@ pub fn salesforce_site_test_output_values() -> @execution.ManagedOutputValues {
 #export_name("salesforceSiteTestReceiptRows")
 pub fn salesforce_site_test_receipt_rows(
   receipt : @execution.ManagedOutputValueReceipt,
-) -> Int {
+) -> Int32 {
   @execution.managed_output_value_row_count(receipt)
 }

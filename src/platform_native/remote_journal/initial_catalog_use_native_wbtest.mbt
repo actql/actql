@@ -23,7 +23,7 @@ fn initial_catalog_fixture(
 
 ///|
 fn initial_catalog_test_ledger(
-  retention? : Int64 = 65536L,
+  retention~ : Int64 = 65536L,
 ) -> @resources.Ledger {
   @resources.create_ledger({
     planning_work: 0,
@@ -538,7 +538,7 @@ test "initial stamp cleanup waits for exact consumer release and returns its ori
 #borrow(database)
 extern "C" fn initial_catalog_lookup_fault(
   database : @sqlite.Database,
-  kind : Int,
+  kind : Int32,
 ) -> Unit = "actql_native_sqlite_test_lookup_fault"
 
 ///|

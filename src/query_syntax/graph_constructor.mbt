@@ -2,35 +2,40 @@
 /// Pure graph-value construction is an ActQL extension. The table mapping
 /// vocabulary follows the selected GoogleSQL SQL/PGQ profile. These names
 /// describe logical producers and element definitions, never a storage target.
+#derive(Eq, Debug)
 pub(all) enum GraphPropertySelection {
   AllColumns
   AllColumnsExcept(Array[NamePart])
   NoProperties
   Columns(Array[(NamePart, NamePart)])
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct GraphLabel {
   name : NamePart
   properties : GraphPropertySelection
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct GraphNodeDefinition {
   producer : Array[NamePart]
   name : NamePart
   key : Array[NamePart]
   labels : Array[GraphLabel]
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct GraphEndpointReference {
   key : Array[NamePart]
   definition : NamePart
   referenced_key : Array[NamePart]?
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct GraphEdgeDefinition {
   producer : Array[NamePart]
   name : NamePart
@@ -38,15 +43,16 @@ pub(all) struct GraphEdgeDefinition {
   source : GraphEndpointReference
   destination : GraphEndpointReference
   labels : Array[GraphLabel]
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct GraphConstructor {
   nodes : Array[GraphNodeDefinition]
   edges : Array[GraphEdgeDefinition]
-  start : Int
-  end : Int
-} derive(Eq, Debug)
+  start : Int32
+  end : Int32
+}
 
 ///|
 fn QueryParser::property_columns(
@@ -229,7 +235,7 @@ fn QueryParser::graph(self : QueryParser) -> GraphConstructor raise QueryAbort {
 pub fn parse_graph(
   text : String,
   limits : QueryLimits,
-  source_path? : String = "<graph>",
+  source_path~ : String = "<graph>",
 ) -> Result[GraphConstructor, Diagnostic] {
   if [limits.max_syntax_nodes, limits.max_cte_count, limits.max_work].any(n => {
       n < 0 || n == 2147483647

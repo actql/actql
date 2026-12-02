@@ -10,11 +10,11 @@ pub struct ClientRemoteTaskProgress {
   keys : Array[String]
   requests : Array[@remote.DispatchRequest?]
   observations : Array[@remote.CoordinatorExecutionObservation?]
-  next_task : Int?
-  dependency_ready_task : Int?
+  next_task : Int32?
+  dependency_ready_task : Int32?
   execution_complete : Bool
   cleanup_complete : Bool
-  result_tasks : Array[Int]
+  result_tasks : Array[Int32]
 }
 
 ///|
@@ -173,7 +173,7 @@ fn inspect_bound_client_remote_task_progress(
       is Some(
         @remote.ExecutionFailed
         | @remote.ExecutionCancelled
-        | @remote.ExecutionUnknown
+        | @remote.ExecutionUnknown,
       ) {
       blocked = true
     }
@@ -201,7 +201,7 @@ fn inspect_bound_client_remote_task_progress(
       .map(observation => observation.cleanup_complete)
       .unwrap_or(false)
   }
-  let result_tasks : Array[Int] = []
+  let result_tasks : Array[Int32] = []
   for result in 0..<@strategy.graph_result_count(graph) {
     guard @strategy.graph_result_task(graph, result) is Some(task) else {
       return Err(UnsupportedGraph)
@@ -228,7 +228,7 @@ fn inspect_bound_client_remote_task_progress(
 ///|
 pub fn client_remote_task_progress_next_task(
   value : ClientRemoteTaskProgress,
-) -> Int? {
+) -> Int32? {
   value.next_task
 }
 
@@ -249,7 +249,7 @@ pub fn client_remote_task_progress_cleanup_complete(
 ///|
 pub fn client_remote_task_progress_result_tasks(
   value : ClientRemoteTaskProgress,
-) -> Array[Int] {
+) -> Array[Int32] {
   value.result_tasks.copy()
 }
 

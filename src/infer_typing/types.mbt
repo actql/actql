@@ -58,22 +58,22 @@ pub fn key_witness(value : CheckedInfer) -> @evidence.KeyedRelation {
 }
 
 ///|
-pub fn key_count(value : CheckedInfer) -> Int {
+pub fn key_count(value : CheckedInfer) -> Int32 {
   @evidence.infer_key_count(value)
 }
 
 ///|
-pub fn key_at(value : CheckedInfer, index : Int) -> KeyBinding? {
+pub fn key_at(value : CheckedInfer, index : Int32) -> KeyBinding? {
   @evidence.infer_key_at(value, index)
 }
 
 ///|
-pub fn input_binding_count(value : CheckedInfer) -> Int {
+pub fn input_binding_count(value : CheckedInfer) -> Int32 {
   @evidence.infer_input_binding_count(value)
 }
 
 ///|
-pub fn input_binding_at(value : CheckedInfer, index : Int) -> InputBinding? {
+pub fn input_binding_at(value : CheckedInfer, index : Int32) -> InputBinding? {
   @evidence.infer_input_binding_at(value, index)
 }
 

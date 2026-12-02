@@ -9,7 +9,7 @@ pub(all) struct NativeRemoteOutputFacts {
   logical_view_cid : String
   representation_codec_cid : String
   physical_manifest : @manifest.PhysicalManifest
-  row_count : Int
+  row_count : Int32
   retained_bytes : Int64
   measurement : @remote.RemoteManagedOutputMeasurement
 }
@@ -43,7 +43,7 @@ pub(all) struct NativeRemoteOutputChunk {
 /// Environment-owned output access. These callbacks only perform and report
 /// physical I/O; the common runtime owns reader pins and release eligibility.
 struct NativeRemotePhysicalReader {
-  next : (Int) -> Result[NativeRemoteOutputChunk, String]
+  next : (Int32) -> Result[NativeRemoteOutputChunk, String]
   finish : () -> Result[Unit, String]
   close : () -> Result[Unit, String]
 }
@@ -53,7 +53,7 @@ struct NativeRemotePhysicalReader {
 /// The common runtime verifies every returned chunk before it can be used by
 /// a Transfer. The physical implementation only performs and reports I/O.
 struct NativeRemotePhysicalManifestReader {
-  next : (Int) -> Result[Bytes, String]
+  next : (Int32) -> Result[Bytes, String]
   finish : () -> Result[Unit, String]
   close : () -> Result[Unit, String]
 }
@@ -63,7 +63,7 @@ struct NativeRemotePhysicalManifestReader {
 struct NativeRemoteOutputReader {
   owner : NativeRemoteRuntimeOwner
   physical : NativeRemotePhysicalReader
-  max_chunk_bytes : Int
+  max_chunk_bytes : Int32
   mut eof : Bool
   mut closed : Bool
 }
@@ -71,7 +71,7 @@ struct NativeRemoteOutputReader {
 ///|
 /// One verified physical manifest chunk from an exact retained output.
 pub(all) struct NativeRemoteOutputManifestChunk {
-  index : Int
+  index : Int32
   bytes : Bytes
 }
 
@@ -82,8 +82,8 @@ struct NativeRemoteOutputManifestReader {
   owner : NativeRemoteRuntimeOwner
   physical : NativeRemotePhysicalManifestReader
   manifest : @manifest.PhysicalManifest
-  max_chunk_bytes : Int
-  mut index : Int
+  max_chunk_bytes : Int32
+  mut index : Int32
   mut closed : Bool
 }
 
@@ -150,7 +150,7 @@ priv struct NativeRemoteRuntimeOwner {
   mut evidence : @remote.RemoteExecutionEvidence?
   mut subject : @remote.RemoteManagedOutputSubject?
   mut measurement : @remote.RemoteManagedOutputMeasurement?
-  mut active_readers : Int
+  mut active_readers : Int32
   mut restoration_pending : Bool
   restoration_current : (() -> Bool)?
   restoration_cleanup_port : NativeCompletedCleanupRestoration?
@@ -181,8 +181,8 @@ pub(all) struct NativeRemoteRuntimeCompletion {
   evidence_cid : String
   subject_cid : String
   measurement_cid : String
-  revision : Int
-  state : Array[Int]
+  revision : Int32
+  state : Array[Int32]
 }
 
 ///|
@@ -261,8 +261,8 @@ pub fn prepare_native_remote_output(
     String,
   ],
   release : () -> Bool,
-  file_custody? : @journal.NativeOutputFileCustody? = None,
-  file_handoff_committed? : (() -> Unit)? = None,
+  file_custody~ : @journal.NativeOutputFileCustody? = None,
+  file_handoff_committed~ : (() -> Unit)? = None,
 ) -> Result[NativeRemotePhysicalExecution, NativeRemoteRuntimeIssue] {
   if file_handoff_committed is Some(_) && file_custody is None {
     return Err(OutputRejected)
@@ -329,7 +329,7 @@ pub fn prepare_native_remote_output(
 /// Wrap environment-owned physical output operations for common runtime use.
 /// The callbacks must not make lifecycle or accounting decisions.
 pub fn prepare_native_remote_physical_reader(
-  next : (Int) -> Result[NativeRemoteOutputChunk, String],
+  next : (Int32) -> Result[NativeRemoteOutputChunk, String],
   finish : () -> Result[Unit, String],
   close : () -> Result[Unit, String],
 ) -> NativeRemotePhysicalReader {
@@ -341,7 +341,7 @@ pub fn prepare_native_remote_physical_reader(
 /// The callback must return the complete chunk at the requested index; it may
 /// not reinterpret the manifest or choose a different chunking scheme.
 pub fn prepare_native_remote_physical_manifest_reader(
-  next : (Int) -> Result[Bytes, String],
+  next : (Int32) -> Result[Bytes, String],
   finish : () -> Result[Unit, String],
   close : () -> Result[Unit, String],
 ) -> NativeRemotePhysicalManifestReader {
@@ -1532,7 +1532,7 @@ fn NativeRemoteRuntime::run_success(
 pub fn attach_native_remote_source_observation(
   execution : NativeRemotePhysicalExecution,
   request : @remote.DispatchRequest,
-  task : Int,
+  task : Int32,
   observation : @remote.RemoteSourceObservation,
 ) -> NativeRemotePhysicalExecution {
   match execution {
@@ -1737,7 +1737,7 @@ pub fn NativeRemoteRuntime::open_output_reader(
   self : NativeRemoteRuntime,
   request : @remote.DispatchRequest,
   material_generation : String,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[NativeRemoteOutputReader, NativeRemoteRuntimeIssue] {
   if self.closed {
     return Err(Closed)
@@ -1824,7 +1824,7 @@ pub fn NativeRemoteRuntime::open_output_manifest_reader(
   self : NativeRemoteRuntime,
   request : @remote.DispatchRequest,
   material_generation : String,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[NativeRemoteOutputManifestReader, NativeRemoteRuntimeIssue] {
   if self.closed {
     return Err(Closed)

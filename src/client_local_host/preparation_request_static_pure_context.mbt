@@ -9,10 +9,10 @@ fn[I] static_debug_entry_probe(
   ],
   input : I,
   prepared : @publication_host.PreparedClientProgram,
-  max_tasks : Int,
-  work : Int,
-  original_split? : Bool = false,
-) -> Result[(Bool, Int), @resources.PreparationCapacityIssue] {
+  max_tasks : Int32,
+  work : Int32,
+  original_split~ : Bool = false,
+) -> Result[(Bool, Int32), @resources.PreparationCapacityIssue] {
   let graph = @publication_host.prepared_client_graph(prepared)
   let checked = @strategy.graph_program(graph)
   with_static_debug_graph_probe(
@@ -47,15 +47,15 @@ fn[I] static_debug_entry_probe(
 fn[I, P] with_static_debug_graph_probe(
   capacity : @resources.PreparationCapacity[I, P],
   input : I,
-  stages : Int,
-  max_tasks : Int,
-  work : Int,
+  stages : Int32,
+  max_tasks : Int32,
+  work : Int32,
   measure : (Ref[Int64]) -> Result[
-    (Int64, Int),
+    (Int64, Int32),
     @publication_host.ClientProgramPreparationIssue,
   ],
-  probe : (Int, Int64) -> Bool,
-) -> Result[(Bool, Int), @resources.PreparationCapacityIssue] {
+  probe : (Int32, Int64) -> Bool,
+) -> Result[(Bool, Int32), @resources.PreparationCapacityIssue] {
   if work < 8 || max_tasks < 1 {
     return Ok((false, 0))
   }
@@ -174,9 +174,9 @@ fn prove_static_debug_original_operations(
 fn probe_static_debug_graph(
   graph : @strategy.CheckedDAG,
   checked : @checked.CheckedProgram,
-  stages : Int,
-  max_tasks : Int,
-  work : Int,
+  stages : Int32,
+  max_tasks : Int32,
+  work : Int32,
   boundary_work : Int64,
 ) -> Bool {
   let owners = []
@@ -212,13 +212,13 @@ fn probe_static_debug_graph(
 fn[I, T] with_request_static_pure_explanation(
   owner : ClientRequestPreparation[I],
   input : I,
-  limits : (Int, Int, Int),
-  max_work : Int,
+  limits : (Int32, Int32, Int32),
+  max_work : Int32,
   project : (
     @resources.PreparationCapacity[I, @publication_host.PreparedClientProgram],
     @publication_host.PreparedClientProgram,
     () -> Bool,
-    (Int, Int, Int),
+    (Int32, Int32, Int32),
   ) -> Result[T, ClientRequestStaticContextIssue],
 ) -> Result[T, ClientRequestStaticContextIssue] {
   guard owner.input is Some(original) && physical_equal(original, input) else {
@@ -255,7 +255,11 @@ fn[I, T] with_request_static_pure_explanation(
         capacity,
         prepared,
         original_current,
-        (Int::min(bytes, 65536), Int::min(nodes, 8192), Int::min(depth, 64)),
+        (
+          Int32::min(bytes, 65536),
+          Int32::min(nodes, 8192),
+          Int32::min(depth, 64),
+        ),
       )
       guard result is Ok(value) else { return result }
       match
@@ -278,11 +282,11 @@ fn[I] prepare_static_pure_explanation_facets(
   owner : ClientRequestPreparation[I],
   input : I,
   manifests : @publication_host.ClientCompilationManifests,
-  limits : (Int, Int, Int),
-  max_work : Int,
+  limits : (Int32, Int32, Int32),
+  max_work : Int32,
   infers : Array[@publication_host.ClientInferPlanGraph],
   reserve_js_delivery : Bool,
-  debug_entry_installed? : Bool = false,
+  debug_entry_installed~ : Bool = false,
 ) -> Result[
   ClientRequestStaticEffectExplanation,
   ClientRequestStaticContextIssue,
@@ -436,13 +440,13 @@ pub fn[I] request_prepared_static_explanation(
   owner : ClientRequestPreparation[I],
   input : I,
   manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
   infers : Array[@publication_host.ClientInferPlanGraph],
-  debug_entry_installed? : Bool = false,
-  effect_debug_entry_installed? : Bool = false,
+  debug_entry_installed~ : Bool = false,
+  effect_debug_entry_installed~ : Bool = false,
 ) -> Result[
   ClientRequestStaticEffectExplanation,
   ClientRequestStaticContextIssue,
@@ -479,12 +483,12 @@ pub fn[I] request_prepared_static_pure_explanation_output(
   owner : ClientRequestPreparation[I],
   input : I,
   manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
   language : @publication_host.ClientExplanationLanguage?,
-  infers? : Array[@publication_host.ClientInferPlanGraph] = [],
+  infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
 ) -> Result[String, ClientRequestStaticContextIssue] {
   if max_bytes < 1 {
     return Err(Preparation(Policy))

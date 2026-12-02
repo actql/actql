@@ -40,7 +40,7 @@ priv struct BoundedOutputRowCharge {
   mut cells : Array[@admitted.Value]
   mut presence_cells : Array[@admitted.Value?]?
   initial_usage : ValueUsage
-  mut column : Int
+  mut column : Int32
   mut measure : SteppedValueMeasure?
   mut phase : BoundedOutputRowChargePhase
 }
@@ -56,7 +56,7 @@ fn start_bounded_output_row_charge(
   output : AdmittedOutput,
   cells : Array[@admitted.Value],
   workspace : RowWorkspace,
-  presence_cells? : Array[@admitted.Value?]? = None,
+  presence_cells~ : Array[@admitted.Value?]? = None,
 ) -> Result[BoundedOutputRowCharge, BoundedOutputRowChargeIssue] {
   start_bounded_buffer_row_charge(
     output.buffer,
@@ -71,7 +71,7 @@ fn start_bounded_buffer_row_charge(
   buffer : AdmittedRowBuffer,
   cells : Array[@admitted.Value],
   workspace : RowWorkspace,
-  presence_cells? : Array[@admitted.Value?]? = None,
+  presence_cells~ : Array[@admitted.Value?]? = None,
 ) -> Result[BoundedOutputRowCharge, BoundedOutputRowChargeIssue] {
   if !buffer.open || buffer.reading {
     return Err(OutputCapture(ClosedCapture))

@@ -8,8 +8,8 @@ pub fn borrow_client_original_keyed_serialization_inputs(
   plan : ClientInferPlanGraph,
   prepared : PreparedClientProgram,
   value : ClientOriginalKeyedPrefixLookup,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   generated : @execution.GeneratedSequence,
 ) -> Result[
   (@resources.Ledger, @execution.ProducerRead, @execution.SuppliedRelationRead),

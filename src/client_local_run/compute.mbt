@@ -240,7 +240,7 @@ pub fn local_compute_uses_whole_model_source(host : LocalComputeHost) -> Bool {
 ///|
 /// The checked DAG chooses the next exact task and producer occurrences.
 /// Absence of a ready task does not prove Run success or publication.
-pub fn local_compute_producers(host : LocalComputeHost) -> Array[Int] {
+pub fn local_compute_producers(host : LocalComputeHost) -> Array[Int32] {
   @strategy.captured_next_managed_producers(local_compute_run(host))
 }
 
@@ -300,13 +300,13 @@ pub fn bind_local_compute_start(
 pub fn start_local_compute_task(
   host : LocalComputeHost,
   start : LocalComputeStart,
-  completed : Array[@execution.ManagedCompletedOutput[Int]],
+  completed : Array[@execution.ManagedCompletedOutput[Int32]],
   permit : @authorization.DispatchAuthorization,
   current : @authorization.AdmittedAccountConfiguration,
   tuple : @authorization.AccessTuple,
   context_cid : String,
-  canonical_managed_rows? : Bool = false,
-) -> Result[@managed.LocalManagedDispatchOperations[Int]?, LocalComputeIssue] {
+  canonical_managed_rows~ : Bool = false,
+) -> Result[@managed.LocalManagedDispatchOperations[Int32]?, LocalComputeIssue] {
   if !physical_equal(start.host, host) {
     return Err(AuthorizationMismatch)
   }

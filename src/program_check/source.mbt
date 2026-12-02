@@ -5,12 +5,12 @@ priv struct SourceLimits {
   requests : @sourceviews.RequestLimits
   checks : @context.PreparationBudget
   identity : @context.SourcePreparationLimits
-  max_parameters : Int
-  max_bindings : Int
-  max_slots : Int
-  max_policy_depth : Int
-  max_requirements : Int
-  max_regex_depth : Int
+  max_parameters : Int32
+  max_bindings : Int32
+  max_slots : Int32
+  max_policy_depth : Int32
+  max_requirements : Int32
+  max_regex_depth : Int32
 }
 
 ///|
@@ -33,15 +33,15 @@ pub suberror SourceFailure {
 // their semantics. Do not mistake serialization support for static admission.
 // Scan indexed source fields before allocation; diagnostics retain the cursor.
 priv struct DeclarationAuditWork {
-  mut declaration_remaining : Int
+  mut declaration_remaining : Int32
 }
 
 ///|
 fn audit_declarations(
   program : @syntax.Program,
-  max_work : Int,
-  effect_headers? : @syntax.EffectHeaders? = None,
-) -> Int raise SourceFailure {
+  max_work : Int32,
+  effect_headers~ : @syntax.EffectHeaders? = None,
+) -> Int32 raise SourceFailure {
   let state = DeclarationAuditWork::{ declaration_remaining: max_work, }
   audit_declarations_owned(program, state, effect_headers~)
   max_work - state.declaration_remaining
@@ -53,7 +53,7 @@ fn audit_declarations(
 fn audit_declarations_owned(
   program : @syntax.Program,
   state : DeclarationAuditWork,
-  effect_headers? : @syntax.EffectHeaders? = None,
+  effect_headers~ : @syntax.EffectHeaders? = None,
 ) -> Unit raise SourceFailure {
   if effect_headers is Some(headers) &&
     !physical_equal(@syntax.effect_headers_owner(headers), program) {
@@ -101,17 +101,17 @@ fn prepare_catalog_source(
   supplied : @decode.Cursor?,
   catalog : @environment.SourceRequestContracts,
   material : Array[Array[@context.CapacityMaterial]],
-  locations : Array[Array[(Int, Int)]]?,
+  locations : Array[Array[(Int32, Int32)]]?,
   expression_profiles : @context.ExpressionProfiles,
   operation_profiles : @context.PureOperationProfiles,
   limits : SourceLimits,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  capacity_inputs? : @context.ProgramCapacityInputs? = None,
-  model_tasks? : @environment.ModelTasks? = None,
-  derived_capacity_limits? : @wire.Limits? = None,
-  graph? : Bool = false,
-  source_preparation? : @stages.Source? = None,
-  collected_inputs_out? : Ref[@source_inputs.Inputs?]? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  capacity_inputs~ : @context.ProgramCapacityInputs? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
+  derived_capacity_limits~ : @wire.Limits? = None,
+  graph~ : Bool = false,
+  source_preparation~ : @stages.Source? = None,
+  collected_inputs_out~ : Ref[@source_inputs.Inputs?]? = None,
 ) -> @context.ProgramSourceIdentity raise SourceFailure {
   let source = prepare_catalog_stage_source(program, limits, source_preparation)
   let (views, locals) = match
@@ -152,16 +152,16 @@ fn prepare_registered_catalog_source(
   locals : @local_inputs.ProgramEnvironmentInputs,
   supplied : @decode.Cursor?,
   material : Array[Array[@context.CapacityMaterial]],
-  locations : Array[Array[(Int, Int)]]?,
+  locations : Array[Array[(Int32, Int32)]]?,
   expression_profiles : @context.ExpressionProfiles,
   operation_profiles : @context.PureOperationProfiles,
   limits : SourceLimits,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  capacity_inputs? : @context.ProgramCapacityInputs? = None,
-  model_tasks? : @environment.ModelTasks? = None,
-  derived_capacity_limits? : @wire.Limits? = None,
-  graph? : Bool = false,
-  source_context? : @context.SourceViewContextInput? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  capacity_inputs~ : @context.ProgramCapacityInputs? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
+  derived_capacity_limits~ : @wire.Limits? = None,
+  graph~ : Bool = false,
+  source_context~ : @context.SourceViewContextInput? = None,
 ) -> @context.ProgramSourceIdentity raise SourceFailure {
   let prepared = match source_context {
     None =>
@@ -203,11 +203,11 @@ fn prepare_registered_catalog_source(
 ///|
 fn prepare_selected_source(
   selected : @context.SelectedPolicyContext,
-  locations : Array[Array[(Int, Int)]]?,
+  locations : Array[Array[(Int32, Int32)]]?,
   expression_profiles : @context.ExpressionProfiles,
   operation_profiles : @context.PureOperationProfiles,
   limits : SourceLimits,
-  graph? : Bool = false,
+  graph~ : Bool = false,
 ) -> @context.ProgramSourceIdentity raise SourceFailure {
   let (generated_bytes, generated_nodes) = @context.selected_capacity_metadata_usage(
     selected,
@@ -294,7 +294,10 @@ fn prepare_catalog_stage_source(
 ///|
 fn catalog_registration_limits(limits : SourceLimits) -> @local_inputs.Limits {
   {
-    max_work: Int::min(limits.topology.max_work, limits.context.stages.max_work),
+    max_work: Int32::min(
+      limits.topology.max_work,
+      limits.context.stages.max_work,
+    ),
     max_nodes: limits.topology.max_nodes,
     max_depth: limits.topology.max_depth,
     max_text_bytes: limits.topology.max_text_bytes,

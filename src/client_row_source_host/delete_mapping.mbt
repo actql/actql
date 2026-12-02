@@ -51,8 +51,8 @@ pub fn prepare_row_delete_mapping(
   try {
     let request_cid = canonical_cid(
       object([
-        ("resource", resource.to_json()),
-        ("kind", "delete".to_json()),
+        ("resource", Json(resource)),
+        ("kind", Json("delete")),
         ("key", Json::null()),
         ("target_schema", target_schema),
         ("write_fields", Json::array([])),
@@ -69,32 +69,29 @@ pub fn prepare_row_delete_mapping(
       ".v1"
     let identity = canonical_cid(
       object([
-        ("version", "actql.resource_identity/0.1".to_json()),
-        ("provider_namespace", declaration.connector_registration.to_json()),
-        ("resource_kind", resource_kind.to_json()),
-        ("provider_id_field", primary_identity.to_json()),
-        ("output_field", primary_identity.to_json()),
-        ("boundary_topology", "connector_connection".to_json()),
+        ("version", Json("actql.resource_identity/0.1")),
+        ("provider_namespace", Json(declaration.connector_registration)),
+        ("resource_kind", Json(resource_kind)),
+        ("provider_id_field", Json(primary_identity)),
+        ("output_field", Json(primary_identity)),
+        ("boundary_topology", Json("connector_connection")),
       ]),
       limits,
     )
     let (mapping, mapping_cid) = seal(
       [
-        ("schema", "actql.mapping_contract/0.1".to_json()),
-        ("version", declaration.connector_version.to_json()),
-        ("mapping_ref", mapping_ref.to_json()),
+        ("schema", Json("actql.mapping_contract/0.1")),
+        ("version", Json(declaration.connector_version)),
+        ("mapping_ref", Json(mapping_ref)),
         (
           "target_ref",
-          ("connector://" + declaration.connector_id + "/" + resource).to_json(),
+          Json("connector://" + declaration.connector_id + "/" + resource),
         ),
-        ("connector_manifest_cid", declaration.manifest_entry_cid.to_json()),
-        ("resource_identity_cid", identity.to_json()),
+        ("connector_manifest_cid", Json(declaration.manifest_entry_cid)),
+        ("resource_identity_cid", Json(identity)),
         ("target_schema", target_schema),
-        (
-          "target_schema_identity",
-          canonical_cid(target_schema, limits).to_json(),
-        ),
-        ("primary_identity", primary_identity.to_json()),
+        ("target_schema_identity", Json(canonical_cid(target_schema, limits))),
+        ("primary_identity", Json(primary_identity)),
         ("writable_fields", Json::array([])),
         ("required_fields", Json::array([])),
         ("conversions", Json::array([])),
@@ -102,15 +99,15 @@ pub fn prepare_row_delete_mapping(
           "permission_rules",
           Json::array([
             object([
-              ("effect_kind", "delete".to_json()),
-              ("selector_class", "id".to_json()),
+              ("effect_kind", Json("delete")),
+              ("selector_class", Json("id")),
               ("write_fields", Json::array([])),
-              ("permissions", Json::array([permission.to_json()])),
+              ("permissions", Json::array([Json(permission)])),
             ]),
           ]),
         ),
         ("required_permissions", Json::array([])),
-        ("minimum_approval", approval.to_json()),
+        ("minimum_approval", Json(approval)),
         ("row_mapping", object([])),
       ],
       "mapping_contract_cid",

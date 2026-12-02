@@ -12,16 +12,16 @@ fn supported_ffi() -> Bool {
 ///|
 fn open_ffi(
   _host : Bytes,
-  _host_length : Int,
-  _port : Int,
+  _host_length : Int32,
+  _port : Int32,
   _certificate_path : Bytes,
-  _certificate_path_length : Int,
+  _certificate_path_length : Int32,
   _key_path : Bytes,
-  _key_path_length : Int,
+  _key_path_length : Int32,
   _client_ca_path : Bytes,
-  _client_ca_path_length : Int,
-  _max_request_bytes : Int,
-  _max_pending_requests : Int,
+  _client_ca_path_length : Int32,
+  _max_request_bytes : Int32,
+  _max_pending_requests : Int32,
 ) -> Server {
   abort("native HTTPS server is unavailable")
 }
@@ -37,7 +37,7 @@ fn error_ffi(_server : Server) -> Bytes {
 }
 
 ///|
-fn port_ffi(_server : Server) -> Int {
+fn port_ffi(_server : Server) -> Int32 {
   0
 }
 
@@ -47,7 +47,7 @@ fn closed_ffi(_server : Server) -> Bool {
 }
 
 ///|
-fn poll_ffi(_server : Server, _timeout_milliseconds : Int) -> Request {
+fn poll_ffi(_server : Server, _timeout_milliseconds : Int32) -> Request {
   abort("native HTTPS server is unavailable")
 }
 
@@ -77,7 +77,7 @@ fn peer_fingerprint_ffi(_request : Request) -> Bytes {
 }
 
 ///|
-fn header_ffi(_request : Request, _name : Bytes, _name_length : Int) -> Bytes {
+fn header_ffi(_request : Request, _name : Bytes, _name_length : Int32) -> Bytes {
   b""
 }
 
@@ -89,11 +89,11 @@ fn header_present_ffi(_request : Request) -> Bool {
 ///|
 fn respond_ffi(
   _request : Request,
-  _status : Int,
+  _status : Int32,
   _content_type : Bytes,
-  _content_type_length : Int,
+  _content_type_length : Int32,
   _body : Bytes,
-  _body_length : Int,
+  _body_length : Int32,
 ) -> Bool {
   false
 }

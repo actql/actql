@@ -26,7 +26,11 @@ test "Pipe PIVOT connects aggregate arguments grouping columns and authored colu
     "FROM orders |> PIVOT(COUNT(amount) FOR status IN ('open' AS opened, 'closed'))",
     syntax_limits(),
   ).unwrap()
-  let actual = compile(query, values_context(), construction_limits()).unwrap()
+  let actual = @query_program.compile(
+    query,
+    values_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(semantic(actual), semantic(pipe_pivot_expected()))
   match @check.check_parsed(actual, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -42,7 +46,7 @@ test "Pipe PIVOT exposes a fresh range over renamed result columns" {
       "FROM orders AS old |> PIVOT(COUNT(old.amount) FOR old.status IN ('open' AS opened, 'closed')) AS `current` |> SELECT current.id,current.customer_id,current.opened,current.closed",
       "FROM orders |> PIVOT(COUNT(`AMOUNT`) FOR `STATUS` IN ('open' AS `opened`, 'closed')) reshaped |> SELECT reshaped.*",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -55,7 +59,7 @@ test "Pipe PIVOT exposes a fresh range over renamed result columns" {
       "FROM orders |> PIVOT(COUNT(amount) FOR status IN ('open')) |> PIVOT(COUNT(amount) FOR status IN ('open'))",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -68,7 +72,7 @@ test "Pipe PIVOT exposes a fresh range over renamed result columns" {
 
 ///|
 test "Pipe PIVOT uses current evaluated aggregate slots and retains untouched group fields" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM orders AS old |> SET amount = 99 |> RENAME status AS phase |> PIVOT(MIN(amount) AS m FOR phase IN ('open' AS present,'closed' AS absent)) |> ORDER BY id",
       syntax_limits(),
@@ -100,7 +104,7 @@ test "Pipe PIVOT does not fabricate names or ignore unknown references" {
       "FROM orders |> PIVOT(COUNT(missing) FOR status IN ('open'))", "FROM orders |> PIVOT(COUNT(amount) FOR unknown.status IN ('open'))",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -114,7 +118,7 @@ test "Pipe PIVOT does not fabricate names or ignore unknown references" {
       "FROM orders |> PIVOT(COUNT(amount) FOR status IN ('open' AS id))", "FROM orders |> PIVOT(COUNT(amount) FOR status IN ('open' AS X, 'closed' AS x))",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -128,7 +132,7 @@ test "Pipe PIVOT does not fabricate names or ignore unknown references" {
 ///|
 test "Pipe PIVOT consumes named UNION ALL output" {
   let named = "(SELECT 'kale' AS product, 51 AS sales, 'Q1' AS quarter UNION ALL SELECT 'kale' AS product, 51 AS sales, 'Q1' AS quarter UNION ALL SELECT 'kale' AS product, CAST(NULL AS FLOAT64) AS sales, 'Q2' AS quarter) |> PIVOT(COUNT(sales) FOR quarter IN ('Q2' AS second,'Q1' AS first)) AS shaped |> SELECT shaped.product, shaped.second, shaped.first"
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(named, syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),
@@ -145,7 +149,7 @@ test "Pipe PIVOT consumes named UNION ALL output" {
 
 ///|
 test "Pipe PIVOT accepts duplicate and NULL rows from a parenthesized UNION ALL" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "(SELECT 'kale' AS product, 51 AS sales, 'Q1' AS quarter UNION ALL SELECT 'kale', 51, 'Q1' UNION ALL SELECT 'kale', CAST(NULL AS FLOAT64), 'Q2') |> PIVOT(COUNT(sales) FOR quarter IN ('Q2' AS second,'Q1' AS first))",
       syntax_limits(),
@@ -163,7 +167,7 @@ test "Pipe PIVOT accepts duplicate and NULL rows from a parenthesized UNION ALL"
 ///|
 test "anonymous positional set fields do not supply public or BY NAME aliases" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 1 AS id UNION ALL BY NAME SELECT 2",
         syntax_limits(),
@@ -177,7 +181,7 @@ test "anonymous positional set fields do not supply public or BY NAME aliases" {
 
 ///|
 test "standalone unnamed SELECT retains its value without supplying a BY NAME alias" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query("SELECT 2", syntax_limits()).unwrap(),
     values_context(),
     construction_limits(),
@@ -193,7 +197,7 @@ test "standalone unnamed SELECT retains its value without supplying a BY NAME al
 
 ///|
 test "grouped PIVOT String buckets lower to the independent complete Program" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM orders |> PIVOT(COUNT(amount) FOR status IN ((('open')) AS opened, ('closed')))",
       syntax_limits(),

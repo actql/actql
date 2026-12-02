@@ -5,7 +5,7 @@ test "SQL FARM_FINGERPRINT checks String and returns the exact integer domain" {
       "SELECT FARM_FINGERPRINT('a') AS result", "WITH t AS (SELECT 'a' AS s) SELECT FARM_FINGERPRINT(s) AS result FROM t",
       "SELECT FARM_FINGERPRINT(NULL) AS result",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -23,7 +23,7 @@ test "SQL FARM_FINGERPRINT checks String and returns the exact integer domain" {
 ///|
 test "SQL FARM_FINGERPRINT refuses a Number operand" {
   match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT FARM_FINGERPRINT(1) AS result",
         syntax_limits(),

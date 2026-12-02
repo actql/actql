@@ -3,12 +3,9 @@
 /// observing the original collected Inputs and Catalog. No selection, NFC or permission lookup runs here.
 pub fn[I, P] inspect_program_check_source_resolution(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceCollectionPrepared {
-    match reconcile_program_check_source_collection(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_source_collection(owner)
   }
   if !owner.busy && owner.phase == SourceCollectionRetained {
     owner.source_body_quote = None
@@ -21,16 +18,17 @@ pub fn[I, P] inspect_program_check_source_resolution(
     ) &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = inspect_program_check_source_resolution_owned(
+  defer {
+    owner.busy = false
+  }
+  inspect_program_check_source_resolution_owned(
     owner,
     input,
     @checked.parsed_source_registration_read(original),
   )
-  owner.busy = false
-  result
 }
 
 ///|
@@ -38,11 +36,11 @@ fn[I, P] inspect_program_check_source_resolution_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   read : @context.SourceRegistrationRead,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceResolutionInitial {
     let (r, e) = match
       @resources.preparation_capacity_working_extents(owner.capacity, input) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(value) => value
     }
     guard @execution.checked_preparation_add_product(
@@ -53,7 +51,7 @@ fn[I, P] inspect_program_check_source_resolution_owned(
         e, program_source_resolution_metadata_peak_bytes, 1L,
       )
       is Some(e1) else {
-      return Err(Overflow)
+      raise Overflow
     }
     match
       @resources.reserve_working_preparation_phase(
@@ -62,14 +60,14 @@ fn[I, P] inspect_program_check_source_resolution_owned(
         r1,
         e1,
       ) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(_) => owner.phase = SourceResolutionObservationFunded
     }
   }
   guard @context.source_registration_resolution_inspection_bound(read)
     is Some(maximum) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let work = match
     @resources.begin_preparation_phase_work64(
@@ -80,7 +78,7 @@ fn[I, P] inspect_program_check_source_resolution_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -88,18 +86,14 @@ fn[I, P] inspect_program_check_source_resolution_owned(
   guard @context.observe_source_registration_resolution_construction(read)
     is Some(spent) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
-  match finish_program_check_source_work(owner, work, spent) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  finish_program_check_source_work(owner, work, spent)
   owner.environment_scratch = Some(
     program_source_resolution_metadata_peak_bytes -
     program_source_resolution_metadata_retained_bytes,
   )
   owner.phase = SourceResolutionInspected
-  Ok(())
 }
 
 ///|
@@ -107,7 +101,7 @@ fn[I, P] inspect_program_check_source_resolution_owned(
 /// The quotation packet remains backed until actual selection has returned.
 pub fn[I, P] reconcile_program_check_source_resolution_inspection(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceResolutionInspected,
@@ -121,30 +115,25 @@ pub fn[I, P] reconcile_program_check_source_resolution_inspection(
 /// semantic refusal state, not success or a generic implementation-limit tag.
 pub fn[I, P] prepare_program_check_source_resolution(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceResolutionInspected {
-    match reconcile_program_check_source_resolution_inspection(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_source_resolution_inspection(owner)
   }
   guard !owner.busy &&
     owner.phase == SourceResolutionMetadataRetained &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = prepare_program_check_source_resolution_owned(
+  defer {
+    owner.busy = false
+  }
+  prepare_program_check_source_resolution_owned(
     owner,
     input,
     @checked.parsed_source_registration_read(original),
   )
-  owner.busy = false
-  result
 }
 
 ///|
@@ -152,35 +141,32 @@ fn[I, P] prepare_program_check_source_resolution_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   read : @context.SourceRegistrationRead,
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   if owner.source_body_quote is None {
     guard program_source_resolution_body_bytes(read) is Some(quote) else {
-      return Err(Overflow)
+      raise Overflow
     }
     owner.source_body_quote = Some(quote)
   }
   let (peak, held) = owner.source_body_quote.unwrap()
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(value) => value
   }
   guard @execution.checked_preparation_add_product(r, peak, 1L) is Some(r1) &&
     @execution.checked_preparation_add_product(e, peak, 1L) is Some(e1) else {
-    return Err(Overflow)
+    raise Overflow
   }
   match
     @resources.reserve_working_preparation_phase(owner.capacity, input, r1, e1) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
   guard @context.source_registration_resolution_work_bound(read)
     is Some(maximum) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let work = match
     @resources.begin_preparation_phase_work64(
@@ -191,38 +177,34 @@ fn[I, P] prepare_program_check_source_resolution_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
   owner.work = Some(work)
   let phase = @context.advance_source_registration(read)
-  match
-    finish_program_check_source_work(
-      owner,
-      work,
-      @context.source_registration_selection_work(read).to_int64(),
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  finish_program_check_source_work(
+    owner,
+    work,
+    @context.source_registration_selection_work(read).to_int64(),
+  )
   match phase {
     RegistrationPipeline => {
       owner.environment_scratch = Some(
         peak - held + program_source_resolution_quote_bytes,
       )
       owner.phase = SourceResolutionPrepared
-      Ok(phase)
+      phase
     }
     RegistrationFailed => {
       // The original typed issue/path can survive the failed reader. Keep its
       // entire peak until the original continuation is taken or cleared.
       owner.phase = SourceResolutionFailed
-      Ok(phase)
+      phase
     }
     _ => {
       owner.phase = Failed
-      Err(WrongPhase)
+      raise WrongPhase
     }
   }
 }
@@ -232,7 +214,7 @@ fn[I, P] prepare_program_check_source_resolution_owned(
 /// body/quotation scratch, never prior Source/Catalog backing or spent work.
 pub fn[I, P] reconcile_program_check_source_resolution(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceResolutionPrepared,

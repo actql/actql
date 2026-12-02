@@ -3,8 +3,8 @@
 /// borrow. No physical payload transition, publisher permission or Store state
 /// is represented by this private handle.
 priv struct StoredPayloadRequest {
-  publication : Int
-  index : Int
+  publication : Int32
+  index : Int32
   borrow : Result[@buffers.BufferBorrow, @buffers.BufferIssue]
   slot : @buffers.BufferSlot
   mut request : @payload.PublicationPayloadRequest?
@@ -21,12 +21,12 @@ priv struct StoredPayloadRequest {
 ///|
 pub fn reserve_payload_request(
   nonce : Int64,
-  publication : Int,
-  index : Int,
-  input : Int,
-  physical_ticket : Int,
+  publication : Int32,
+  index : Int32,
+  input : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(publication)
     is Some({ closing: false, produced: true, .. } as parent) &&
@@ -87,9 +87,9 @@ pub fn reserve_payload_request(
 ///|
 pub fn produce_payload_request(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_requests.get(handle) is Some(record) &&
     value.publications.get(record.publication) is Some(parent) &&
@@ -206,7 +206,7 @@ pub fn produce_payload_request(
 }
 
 ///|
-pub fn payload_request_length(nonce : Int64, handle : Int) -> Int {
+pub fn payload_request_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_requests.get(handle) is Some(record) else {
     return -2
@@ -221,7 +221,7 @@ pub fn payload_request_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_payload_request(nonce : Int64, handle : Int) -> Int {
+pub fn close_payload_request(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_requests.get(handle) is Some(record) else {
     return -2

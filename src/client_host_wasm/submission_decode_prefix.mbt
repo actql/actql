@@ -30,7 +30,7 @@ fn submission_decode_prefix_capacity() -> Int64? {
 fn open_submission_decode_prefix(
   value : Instance,
   record : StoredSubmissionProjection,
-) -> Result[@resources.CapacityReservation, Int] {
+) -> Result[@resources.CapacityReservation, Int32] {
   if record.kind != 3 ||
     record.append_plan is Decoding(_, _) ||
     record.append_plan is DecodedRows(_, _, _) {
@@ -83,8 +83,8 @@ fn prepare_submission_decode_prefix(
   value : Instance,
   record : StoredSubmissionProjection,
   capacity : @resources.CapacityReservation,
-  bytes : Int,
-) -> Int {
+  bytes : Int32,
+) -> Int32 {
   // Preserve the existing fixed row profile; an observer must not select the
   // wider observed decoder profile as an accidental funding mechanism.
   if bytes < 1 || bytes > 262144 {
@@ -122,13 +122,13 @@ fn[Plan] read_scanned_submission_for_projection(
   record : StoredSubmissionProjection,
   capacity : @resources.CapacityReservation,
   row : @host.ClientJournalPhysicalRow,
-  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
   inspect_run : (@host.ClientJournalPhysicalRow) -> Result[
     @host.ClientRunJournalInspection,
-    Int,
+    Int32,
   ],
   task_original : @host.ClientTaskMaterialsOriginal[Plan]?,
-) -> Result[@host.ClientSavedSubmissionSnapshot, Int] {
+) -> Result[@host.ClientSavedSubmissionSnapshot, Int32] {
   let prepared = prepare_submission_decode_prefix(
     value,
     record,
@@ -149,7 +149,7 @@ fn[Plan] read_scanned_submission_for_projection(
 fn close_submission_decode_prefix(
   value : Instance,
   record : StoredSubmissionProjection,
-) -> Int {
+) -> Int32 {
   match record.append_plan {
     EffectFilePublished(original) =>
       match @resources.settle_capacity(value.root, original.capacity) {
@@ -264,8 +264,8 @@ fn close_submission_decode_prefix(
 fn finish_submission_decode_observation(
   value : Instance,
   record : StoredSubmissionProjection,
-  result : Result[@host.ClientSubmittedJournalAppendPlan, Int],
-) -> Result[@host.ClientSubmittedJournalAppendPlan, Int] {
+  result : Result[@host.ClientSubmittedJournalAppendPlan, Int32],
+) -> Result[@host.ClientSubmittedJournalAppendPlan, Int32] {
   // Fresh insertion consumes its scanned records inside the inventory and
   // emits its original input's new wire. Retained target lookup returns before
   // that scan. Never settle a row prefix beneath an unexpected escaping alias.

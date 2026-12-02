@@ -135,9 +135,7 @@ test "shared preparation copy and cleanup inventories compose without charging s
   // Preparation 7 + cleanup 11 + one X copy 5 + three tasks 3.
   assert_eq(assessment.duration, @cost.Complete(26L))
   assert_eq(assessment.transfer_bytes, 320L)
-  guard @json.parse(
-      @strategy.explain_captured_strategy(run, 20000, 2000).unwrap(),
-    )
+  guard @json.parse(@strategy.explain_captured_strategy(run, 20000, 2000))
     is Object(report) else {
     fail("report")
   }

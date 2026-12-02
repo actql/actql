@@ -37,7 +37,7 @@ test "output cell readers cannot seal reentrantly or append after cancellation" 
 ///|
 fn output_fixture_row(
   owner : @lower.BoundPrepared,
-  row : Int,
+  row : Int32,
 ) -> Array[@admitted.CheckedValue] {
   let schema = @pipeline.schema_at(
     @lower.pipeline(@lower.bound_preparation(owner)),

@@ -14,9 +14,9 @@ pub fn project_prepared_model_invocation_scope(
   prepared : ModelPreparedCallSet,
   provider : @publication.RunEvidenceValue,
   boundary : @publication.ModelInvocationBoundary,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, PreparedModelInvocationScopeIssue] {
   guard prepared_model_input_artifact(prepared) is Some(input) &&
     prepared_model_call_count(prepared) is Some(count) else {

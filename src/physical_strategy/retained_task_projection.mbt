@@ -5,15 +5,15 @@
 pub struct RetainedTaskProjection {
   original : CheckedDAG
   graph : CheckedDAG
-  producer : Int
-  consumer : Int
+  producer : Int32
+  consumer : Int32
   target : @pipeline.Target
 }
 
 ///|
 pub fn prepare_retained_task_projection(
   original : CheckedDAG,
-  consumer : Int,
+  consumer : Int32,
 ) -> Result[RetainedTaskProjection, RetainedTaskProjectionIssue] {
   if graph_program_has_effects(original) {
     return Err(UnsupportedGraph)
@@ -24,7 +24,7 @@ pub fn prepare_retained_task_projection(
 ///|
 fn prepare_retained_task_projection_owned(
   original : CheckedDAG,
-  consumer : Int,
+  consumer : Int32,
 ) -> Result[RetainedTaskProjection, RetainedTaskProjectionIssue] {
   if consumer <= 0 ||
     consumer >= original.owners.length() ||
@@ -143,12 +143,16 @@ pub fn retained_task_projection_graph(
 }
 
 ///|
-pub fn retained_task_projection_producer(value : RetainedTaskProjection) -> Int {
+pub fn retained_task_projection_producer(
+  value : RetainedTaskProjection,
+) -> Int32 {
   value.producer
 }
 
 ///|
-pub fn retained_task_projection_consumer(value : RetainedTaskProjection) -> Int {
+pub fn retained_task_projection_consumer(
+  value : RetainedTaskProjection,
+) -> Int32 {
   value.consumer
 }
 
@@ -175,8 +179,8 @@ pub fn retained_task_projection_matches_output(
 ///|
 pub fn retained_task_projection_reference(
   value : RetainedTaskProjection,
-  max_references : Int,
-  max_work : Int,
+  max_references : Int32,
+  max_work : Int32,
 ) -> Result[CheckedTaskReference, CheckedTaskReferenceIssue] {
   prepare_checked_task_reference(value.graph, 1, max_references, max_work)
 }

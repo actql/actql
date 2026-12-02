@@ -129,7 +129,7 @@ fn chain_stop_pause_audit(budget_exhausted : Bool) -> Unit raise {
       is @local_connector.Failed(
         @connector.Execution(@execution.InputLimit),
         progress=0L,
-        work=0L
+        work=0L,
       ),
     )
   } else {

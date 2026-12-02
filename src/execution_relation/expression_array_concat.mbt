@@ -14,8 +14,8 @@ priv struct ArrayConcatState {
   args : ArrayConcatArguments
   builder : @admitted.ArrayBuilder?
   root : ExpressionRootLease?
-  mut array_index : Int
-  mut item_index : Int
+  mut array_index : Int32
+  mut item_index : Int32
 }
 
 ///|

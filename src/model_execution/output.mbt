@@ -14,8 +14,8 @@ struct ModelOutputPreparation {
 fn model_output_cell(
   state : ModelState,
   schema : @schema.Schema,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.Value? {
   if !state.accepted || state.reclaimed {
     return None
@@ -53,12 +53,12 @@ fn model_output_cell(
 pub fn start_model_output_preparation(
   execution : ModelExecution,
   completion : @relation.CompletionPreparation,
-  max_rows : Int,
+  max_rows : Int32,
   values : @relation.ValueLimits,
-  max_step_work : Int,
-  max_workspace_slots : Int,
-  working? : @relation.GeneratedSequence? = None,
-  task_workspace? : @strategy.TaskOutputWorkspace? = None,
+  max_step_work : Int32,
+  max_workspace_slots : Int32,
+  working~ : @relation.GeneratedSequence? = None,
+  task_workspace~ : @strategy.TaskOutputWorkspace? = None,
 ) -> Result[ModelOutputPreparation, ModelExecutionIssue] {
   let state = execution.state
   if check_model_original_resources_mutable(state) is Err(issue) {
@@ -144,7 +144,7 @@ pub fn start_model_output_preparation(
 ///|
 pub fn advance_model_output_preparation(
   value : ModelOutputPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@relation.AdmittedOutputPoll, ModelExecutionIssue] {
   if check_model_original_resources_mutable(value.execution.state) is Err(issue) {
     return Err(issue)

@@ -12,7 +12,7 @@ fn bodies_links(tail : String) -> OrderedLinks raise {
 }
 
 ///|
-fn assert_body_closure(text : String, expected_count : Int) -> Unit raise {
+fn assert_body_closure(text : String, expected_count : Int32) -> Unit raise {
   guard @json.parse(text) is Array(bodies) else { fail("array") }
   assert_eq(bodies.length(), expected_count)
   let mut previous = ""

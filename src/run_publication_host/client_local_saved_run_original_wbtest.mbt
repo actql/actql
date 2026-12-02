@@ -12,7 +12,7 @@ fn verify_local_saved_run_original(
   let namespace_id = @publication.run_definition_namespace(definition).unwrap()
   let points : Array[(String, Int64)] = []
   let task_funding : Array[Int64] = []
-  let task_decode_funding : Array[(Int, Int, Int)] = []
+  let task_decode_funding : Array[(Int32, Int32, Int32)] = []
   let refuse_task_decode = Ref(false)
   fn observe_with(rows, selected_namespace : String, fund_tasks : Bool) {
     points.clear()
@@ -564,7 +564,7 @@ fn verify_funded_saved_policy_evidence(
   ).unwrap()
   assert_true(body.length() > CLIENT_RUN_JOURNAL_BODY_BYTES)
   let row = { ..original_row, body, }
-  let quotes : Array[Int] = []
+  let quotes : Array[Int32] = []
   let (decoded, policy_wire, observation_wire, _, _) = decode_native_client_run_journal_row_with_checkpoint_companion(
     body,
     Some((run.request, run.definition)),

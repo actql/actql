@@ -1,6 +1,6 @@
 ///|
 fn anonymous_result_program(source : String) -> @program.Program {
-  compile_query_script(
+  @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),
@@ -76,7 +76,7 @@ test "anonymous display labels never enter SQL expression or BY NAME scope" {
       "WITH t AS (SELECT 1) SELECT * FROM t UNION ALL BY NAME SELECT 2 AS f0_",
     ] {
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
-    let result = compile_query_script(
+    let result = @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -85,8 +85,8 @@ test "anonymous display labels never enter SQL expression or BY NAME scope" {
       Err(UnknownColumn) | Err(UnsupportedProjection) => ()
       Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) =>
         assert_true(@origin.belongs_to(@query.script_document(script), origin))
       Err(Expression(diagnostic)) =>

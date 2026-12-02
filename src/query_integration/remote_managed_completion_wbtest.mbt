@@ -185,7 +185,7 @@ fn remote_completion_values(
 fn start_remote_completion_test_execution(
   run : @strategy.CapturedDAG,
   input : @execution.ProducerRead,
-  registration_name? : String = "local",
+  registration_name~ : String = "local",
 ) -> @strategy.TaskExecution {
   let request = @connector.prepare_fixed_compute_request([input], {
     contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",

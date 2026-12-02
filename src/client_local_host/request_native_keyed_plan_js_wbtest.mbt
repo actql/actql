@@ -4,8 +4,8 @@ fn native_keyed_plan_test_parent(
   environment : @checked.CheckEnvironment,
   current : () -> Bool,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientEffectComputation,
 ) raise {
   let (parent, child, _, input) = registration_parent_fixture(
@@ -16,8 +16,8 @@ fn native_keyed_plan_test_parent(
       @publication_host.client_standard_effect_computation_limits(),
     ),
   )
-  finish_effect_program_check_preparation(child).unwrap() |> ignore
-  let original = compile_effect_program_check_preparation(child).unwrap()
+  finish_effect_program_check_preparation(child) |> ignore
+  let original = compile_effect_program_check_preparation(child)
   assert_true(
     physical_equal(
       continue_request_effect_preparation(parent, input).unwrap(),
@@ -53,7 +53,7 @@ test "same Request funds actual keyed first Plan and first Effect compiler consu
         manifests=request_program_module_manifests(),
         compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
         keyed_native_profile=Some(profile),
-      ).unwrap()
+      )
       let after = @resources.preparation_capacity_working_extents(
         capacity, input,
       ).unwrap()
@@ -131,8 +131,8 @@ test "keyed first Plan current loss refuses before constructors and keeps origin
           prepared,
         ).unwrap()
         armed.val = true
-        assert_true(
-          prepare_request_model_graph(
+        let refused = try {
+          let _ = prepare_request_model_graph(
             parent,
             input,
             occurrence,
@@ -142,8 +142,11 @@ test "keyed first Plan current loss refuses before constructors and keeps origin
             compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
             keyed_native_profile=Some(profile),
           )
-          is Err(_),
-        )
+          false
+        } catch {
+          _ => true
+        }
+        assert_true(refused)
         assert_true(parent.phase == EffectBodyFailed)
         assert_true(physical_equal(parent.compiled_effect.unwrap(), prepared))
         armed.val = false
@@ -159,7 +162,7 @@ test "keyed first Plan current loss refuses before constructors and keeps origin
 ///|
 test "keyed original construction survives post-measurement current refusal until the same Request abort" {
   let armed = Ref(false)
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let current = () => {
     match selected.val {
       Some(parent) if armed.val =>
@@ -181,8 +184,8 @@ test "keyed original construction survives post-measurement current refusal unti
         prepared,
       ).unwrap()
       armed.val = true
-      assert_true(
-        prepare_request_model_graph(
+      let refused = try {
+        let _ = prepare_request_model_graph(
           parent,
           input,
           occurrence,
@@ -192,8 +195,12 @@ test "keyed original construction survives post-measurement current refusal unti
           compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
           keyed_native_profile=Some(profile),
         )
-        is Err(Preparation(Capacity(_))),
-      )
+        false
+      } catch {
+        Preparation(Capacity(_)) => true
+        _ => false
+      }
+      assert_true(refused)
       assert_true(parent.phase == EffectBodyFailed)
       assert_true(
         parent.program_domain_compilation_inputs

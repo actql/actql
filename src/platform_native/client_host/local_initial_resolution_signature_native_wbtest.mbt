@@ -389,10 +389,10 @@ test "Initial signing routed return retains combined Read failure and original c
           OriginalResourceScopePending,
           JournalStepFailed(
             ScopeStep(@sqlite.Commit, OriginalResourceScopePending, None),
-            None
-          )
-        )
-      )
+            None,
+          ),
+        ),
+      ),
     ),
   )
   let host_unknown : Result[String, NativeLocalInitialHostAttestationIssue]? = Some(
@@ -406,10 +406,10 @@ test "Initial signing routed return retains combined Read failure and original c
           OriginalResourceScopePending,
           JournalStepFailed(
             ScopeStep(@sqlite.Commit, OriginalResourceScopePending, None),
-            None
-          )
-        )
-      )
+            None,
+          ),
+        ),
+      ),
     ),
   )
 }

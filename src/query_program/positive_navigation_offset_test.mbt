@@ -8,7 +8,7 @@ test "positive navigation offsets retain the independent literal and parameter P
       "SELECT id, LAG(amount, +((+2))) OVER (ORDER BY id) AS previous, LEAD(amount, (+((+@P)))) OVER (ORDER BY id) AS next FROM orders ORDER BY id",
       "FROM orders |> SELECT id, LAG(amount, (+2)) OVER (ORDER BY id) AS previous, LEAD(amount, ++(@p)) OVER (ORDER BY id) AS next |> ORDER BY id",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..values_context(),
@@ -44,7 +44,7 @@ test "positive navigation offsets retain the independent literal and parameter P
 ///|
 test "positive navigation literals keep zero and exact integer bounds" {
   for value in ["+0", "(+(0))", "+9007199254740991"] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT LAG(amount, " +
         value +
@@ -70,7 +70,7 @@ test "positive navigation syntax cannot disguise computation or invalid atoms" {
         "+((NULL))", "+(+(NULL))",
       ] {
       assert_true(
-        compile(
+        @query_program.compile(
           @query.parse_query(
             "SELECT " +
             function +
@@ -91,7 +91,7 @@ test "positive navigation syntax cannot disguise computation or invalid atoms" {
     }
     for value in ["+'2'", "+TRUE", "+1.5", "+9007199254740992", "+(-0)"] {
       assert_true(
-        compile(
+        @query_program.compile(
           @query.parse_query(
             "SELECT " +
             function +
@@ -117,7 +117,7 @@ test "positive navigation traversal retains bounded work and original source ori
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, values_context(), {
+    @query_program.compile(query, values_context(), {
       ..construction_limits(),
       max_expression_work: 8,
     })

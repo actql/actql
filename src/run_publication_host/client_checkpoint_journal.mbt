@@ -17,9 +17,10 @@ pub(all) struct ClientCheckpointJournalRecord {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientCheckpointJournalIssue {
   InvalidMaterial
-} derive(Eq, Debug)
+}
 
 ///|
 fn client_checkpoint_journal_limits() -> @checkpoint.WireLimits {
@@ -29,7 +30,7 @@ fn client_checkpoint_journal_limits() -> @checkpoint.WireLimits {
 ///|
 fn client_checkpoint_cursor(
   wire : String,
-  companion? : Bool = false,
+  companion~ : Bool = false,
 ) -> @decode.Cursor? {
   let max_nodes = if companion { 1024 } else { 4096 }
   let max_depth = if companion { 4 } else { 64 }

@@ -48,7 +48,7 @@ pub fn original_model_preparation_available(
 /// after the actual Identity/current rows scan. No new Ledger is constructed.
 pub fn start_original_model_preparation(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   sequence_contracts : @input.ClientInstalledSequenceContracts,
   values : String,
   provider : @model.ModelProvider,
@@ -61,8 +61,8 @@ pub fn start_original_model_preparation(
   read_execution_bytes : Int64,
   model_retained_bytes : Int64,
   model_execution_bytes : Int64,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> Result[Execution, Issue] {
   if read_retained_bytes <= 0L ||
     read_execution_bytes < 0L ||
@@ -153,7 +153,7 @@ fn retain_original_model_preparation(
   consumer : @publication_host.ClientModelReadConsumer,
   model_retained_bytes : Int64,
   model_execution_bytes : Int64,
-  shared_mock? : Bool = false,
+  shared_mock~ : Bool = false,
 ) -> Unit {
   active.run_binding = Some({ compiled, definition, })
   active.original_preparation = Some({

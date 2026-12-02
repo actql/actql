@@ -1,7 +1,7 @@
 ///|
 test "BOM tabs CRLF and supplementary scalars retain original source coordinates" {
   let text = "\ufeff\t{\r\n\"😀\":\"e\\u0301\",\r\"z\":0\n}"
-  let node = parse_json(text, limits(), source_path="example.aql").unwrap()
+  let node = @source_value.parse_json(text, limits(), source_path="example.aql").unwrap()
   assert_eq(node.span, {
     start_byte: 4,
     end_byte: 32,
@@ -33,7 +33,7 @@ test "BOM tabs CRLF and supplementary scalars retain original source coordinates
   assert_true(fields[0].value.value is String("e\u0301"))
   assert_eq(fields[1].value.span.start_line, 3)
   assert_eq(fields[1].value.span.start_column, 5)
-  let from_bytes = parse_json_bytes(
+  let from_bytes = @source_value.parse_json_bytes(
     @utf8.encode(text),
     limits(),
     source_path="example.aql",
@@ -79,7 +79,8 @@ test "invalid escape span points to the consumed escape character" {
     assert_eq(span.start_line, line)
     assert_eq(span.start_column, column)
     assert_eq(span.end_column, column + 1)
-    guard parse_json_bytes(@utf8.encode(source), limits()) is Err(from_bytes) else {
+    guard @source_value.parse_json_bytes(@utf8.encode(source), limits())
+      is Err(from_bytes) else {
       fail("expected invalid escape from bytes")
     }
     assert_eq(from_bytes, error)
@@ -96,7 +97,8 @@ test "invalid Unicode escape digits have a distinct issue and original position"
     }
     assert_eq(span.start_byte, offset)
     assert_eq(span.end_byte, offset)
-    guard parse_json_bytes(@utf8.encode(source), limits()) is Err(from_bytes) else {
+    guard @source_value.parse_json_bytes(@utf8.encode(source), limits())
+      is Err(from_bytes) else {
       fail("expected Unicode escape rejection from bytes")
     }
     assert_eq(from_bytes, error)

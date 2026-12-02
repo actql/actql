@@ -3,8 +3,8 @@ fn prepare_captured_pending_data_edge_read(
   run : CapturedDAG,
   edge : DataEdge,
   source : @execution.CompletedOutput,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[@execution.ProducerRead, RunIssue] {
   guard run.graph.owners_at(edge.consumer) is Some(receiver) &&
     run.graph.owners_at(edge.producer) is Some(producer) else {
@@ -37,8 +37,8 @@ fn prepare_captured_pending_data_edge_read(
 /// Each consumer borrows the same admitted rows through its own checked edge.
 struct CapturedCompletedUnitResultHandoff {
   unit : CapturedCompletedUnitResults
-  index : Int
-  producer : Int
+  index : Int32
+  producer : Int32
   port : @ports.ResultPort
   receipt : @execution.CompletedRelationExportReceipt
   source : @execution.CompletedOutput
@@ -51,7 +51,7 @@ struct CapturedCompletedUnitResultHandoff {
 /// every selected receiver. The returned value owns no new pins or export.
 pub fn[T] prepare_captured_completed_unit_result_handoff(
   unit : CapturedCompletedUnitResults,
-  index : Int,
+  index : Int32,
   output : @execution.ManagedCompletedOutput[T],
   bridge : @execution.ManagedPublicationBridge[T],
   preparation : @execution.CompletedResultRelationExportPreparation,
@@ -99,7 +99,7 @@ pub fn[T] prepare_captured_completed_unit_result_handoff(
 pub fn captured_completed_unit_result_export_original(
   value : CapturedCompletedUnitResultHandoff,
   unit : CapturedCompletedUnitResults,
-  index : Int,
+  index : Int32,
 ) -> (@ports.ResultPort, @execution.CompletedRelationExportReceipt)? {
   if physical_equal(value.unit, unit) &&
     value.index == index &&
@@ -117,8 +117,8 @@ pub fn captured_completed_unit_result_export_original(
 pub fn captured_completed_unit_result_export_matches_output(
   value : CapturedCompletedUnitResultHandoff,
   run : CapturedDAG,
-  unit : Int,
-  task : Int,
+  unit : Int32,
+  task : Int32,
   output : @execution.CompletedOutput,
 ) -> Bool {
   value.producer == task &&
@@ -147,7 +147,7 @@ pub fn captured_completed_unit_result_input_original(
 /// receiving port cannot borrow this edge's proof.
 pub fn captured_completed_unit_result_input_matches(
   value : CapturedCompletedUnitResultHandoff,
-  edge_index : Int,
+  edge_index : Int32,
   read : @execution.ProducerRead,
 ) -> Bool {
   captured_completed_unit_result_input_retained(value, edge_index, read) &&
@@ -161,7 +161,7 @@ pub fn captured_completed_unit_result_input_matches(
 /// This reads neither the producer's material nor its availability callback.
 pub fn captured_completed_unit_result_input_retained(
   value : CapturedCompletedUnitResultHandoff,
-  edge_index : Int,
+  edge_index : Int32,
   read : @execution.ProducerRead,
 ) -> Bool {
   let run = value.unit.run
@@ -180,10 +180,10 @@ pub fn captured_completed_unit_result_input_retained(
 /// retained Read so the starting consumer can check its supplied input.
 pub fn retain_captured_completed_unit_result_input(
   value : CapturedCompletedUnitResultHandoff,
-  edge_index : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
-) -> Result[(Int, @execution.ProducerRead), RunIssue] {
+  edge_index : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+) -> Result[(Int32, @execution.ProducerRead), RunIssue] {
   let run = value.unit.run
   guard next_captured_task(run) is Some(task) &&
     @graph.graph_data_at(run.graph, edge_index) is Some(edge) &&

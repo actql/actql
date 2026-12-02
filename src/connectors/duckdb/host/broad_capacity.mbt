@@ -187,7 +187,7 @@ fn broad_receiving_scratch(l : BroadHostLimits) -> Int64? {
 ///|
 // Domain occurrences stay here; conversions and checked arithmetic stay with
 // the existing shared capacity owner. No local memory tariff or grant is added.
-fn broad_inventory_bytes(nodes : Array[Int], text : Array[Int]) -> Int64? {
+fn broad_inventory_bytes(nodes : Array[Int32], text : Array[Int32]) -> Int64? {
   let mut total = 0L
   for count in nodes {
     guard @execution.execution_capacity_inventory_add(

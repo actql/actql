@@ -1,63 +1,69 @@
 ///|
 /// Checked declaration facts only. This metadata never denotes a resolved
 /// physical target, captured Preview, credential, grant or approval.
+#derive(Eq, Debug)
 pub(all) enum ClientEffectStaticContractDeclaration {
   MappingDeclaration(String, String, String)
   CommandDeclaration(String, String, String)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientEffectStaticInputDeclaration {
   ResultDeclaration(String)
   TableInputDeclaration(String)
   NoRowInputDeclaration
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct ClientEffectStaticMemberDeclaration {
-  member_ordinal : Int
-  stage_ordinal : Int
+  member_ordinal : Int32
+  stage_ordinal : Int32
   effect_id : String
   effect_kind : String
   contract : ClientEffectStaticContractDeclaration
   input : ClientEffectStaticInputDeclaration
   failure_policy : String
   minimum_approval : ClientEffectStaticMinimumApproval
-} derive(Eq, Debug)
+}
 
 ///|
 /// A readonly snapshot, not opaque execution custody. A later wire issuer
 /// must read the original Owners again, never trust a caller's copied snapshot.
+#derive(Eq, Debug)
 pub(all) struct ClientEffectStaticDeclarationSet {
   program : ClientProgramIdentity
   compiled_plan_cid : String
   check_environment_cid : String
   unit_id : String
   members : Array[ClientEffectStaticMemberDeclaration]
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Debug)
 pub(all) enum ClientEffectStaticDeclarationIssue {
   ForeignCompilation
   InvalidLimits
   WorkLimit
   IncompleteInventory
   Member(ClientEffectMemberDescriptorIssue)
-} derive(Debug)
+}
 
 ///|
 /// The original Mapping's minimum, not current authorization or an observed
 /// approval. A Command is not a Mapping with minimum "none".
+#derive(Eq, Debug)
 pub(all) enum ClientEffectStaticMinimumApproval {
   ContractMinimumNone
   ContractMinimumRequired
   ContractMinimumNotRepresented
-} derive(Eq, Debug)
+}
 
 ///|
 fn client_effect_static_mapping_minimum(
   shapes : @stage_results.EffectMappingShapes,
-  stage : Int,
+  stage : Int32,
   effect_id : String,
 ) -> Result[
   ClientEffectStaticMinimumApproval,
@@ -100,8 +106,8 @@ fn client_effect_static_mapping_minimum(
 pub fn client_effect_static_declarations(
   prepared : PreparedClientEffectComputation,
   compiled : ClientEffectCompilation,
-  max_members : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_work : Int32,
 ) -> Result[
   ClientEffectStaticDeclarationSet,
   ClientEffectStaticDeclarationIssue,

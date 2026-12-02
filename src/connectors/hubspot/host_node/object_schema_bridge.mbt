@@ -5,11 +5,11 @@
 pub fn hubspot_object_schema_wire(
   catalog : @catalog.PropertyCatalog,
   names : Array[String],
-  max_columns : Int,
-  max_name_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_columns : Int32,
+  max_name_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.ObjectPageIssue] {
   @catalog.object_schema_wire(
     catalog, names, max_columns, max_name_bytes, max_bytes, max_nodes, max_depth,

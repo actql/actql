@@ -32,8 +32,8 @@ test "projection preparation preserves cumulative binding and name budgets" {
     is Err(
       @lowering_relation.KernelFailure(
         2,
-        @lowering_relation.KernelBudgetExceeded
-      )
+        @lowering_relation.KernelBudgetExceeded,
+      ),
     ),
   )
   assert_true(
@@ -41,8 +41,8 @@ test "projection preparation preserves cumulative binding and name budgets" {
     is Err(
       @lowering_relation.KernelFailure(
         2,
-        @lowering_relation.KernelBudgetExceeded
-      )
+        @lowering_relation.KernelBudgetExceeded,
+      ),
     ),
   )
 }

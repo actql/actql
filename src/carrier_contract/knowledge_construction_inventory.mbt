@@ -1,15 +1,16 @@
 ///|
 /// The original typed_rows/rows wrapper copies field records and retains its
 /// supplied Schema. This does not re-read child value contracts or create rows.
+#derive(Eq, Debug)
 pub(all) struct KnowledgeConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn typed_rows_construction_inventory(
-  fields : Int,
+  fields : Int32,
 ) -> KnowledgeConstructionInventory? {
   if fields < 0 {
     return None
@@ -36,8 +37,8 @@ pub fn typed_rows_construction_inventory(
 /// Actual unqualified all-typed fields supplied by the Graph reader. The
 /// ordinary row constructor still validates its original names and limits.
 pub fn unqualified_rows_construction_inventory(
-  fields : Int,
-  max_name_utf16_units : Int,
+  fields : Int32,
+  max_name_utf16_units : Int32,
 ) -> KnowledgeConstructionInventory? {
   guard @row.unqualified_presence_construction_inventory(
       fields, max_name_utf16_units,
@@ -72,8 +73,8 @@ pub fn unqualified_rows_construction_inventory(
 
 ///|
 pub fn typed_rows_retained_extent(
-  fields : Int,
-  instances : Int,
+  fields : Int32,
+  instances : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if fields < 0 || instances < 0 {
     return None
@@ -97,8 +98,8 @@ pub fn typed_rows_retained_extent(
 
 ///|
 pub fn unqualified_rows_retained_extent(
-  fields : Int,
-  instances : Int,
+  fields : Int32,
+  instances : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   guard @row.unqualified_presence_retained_extent(fields, instances)
     is Some(schema) &&

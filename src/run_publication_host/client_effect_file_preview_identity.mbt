@@ -24,11 +24,11 @@ pub(all) struct ClientEffectFilePreviewIdentity {
 pub fn client_effect_file_preview_identity(
   original : ClientEffectFilePreviewInstallation,
   operation : String,
-  request_count : Int,
-  request_at : (Int) -> String?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  request_count : Int32,
+  request_at : (Int32) -> String?,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectFilePreviewIdentity, Unit] {
   guard (operation == "update" || operation == "delete") &&
     request_count >= 0 &&

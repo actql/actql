@@ -1,6 +1,6 @@
 ///|
 test "bounded Graph paths retain authored and default path modes" {
-  let modes : Array[(String, GraphPathMode)] = [
+  let modes : Array[(String, @query_syntax.GraphPathMode)] = [
     ("WALK", Walk),
     ("", Walk),
     ("TRAIL", Trail),
@@ -10,7 +10,9 @@ test "bounded Graph paths retain authored and default path modes" {
     let text = "FROM GRAPH g |> MATCH p = " +
       mode +
       " (:Node)-[:R]->{0,2}(:Node) |> SELECT PATH_LENGTH(p) AS depth"
-    let pattern = graph_query(parse_query(text, query_limits()).unwrap()).unwrap().pattern.unwrap()
+    let pattern = @query_syntax.graph_query(
+      @query_syntax.parse_query(text, query_limits()).unwrap(),
+    ).unwrap().pattern.unwrap()
     assert_eq(pattern.mode, expected)
     assert_eq(pattern.edges[0].min_hops, 0L)
     assert_eq(pattern.edges[0].max_hops, 2L)
@@ -27,7 +29,7 @@ test "bounded modes retain unsupported binding and invalid bound diagnostics" {
         " (a)" +
         edge +
         "(b) |> SELECT a.id"
-      match parse_query(text, query_limits()) {
+      match @query_syntax.parse_query(text, query_limits()) {
         Err(issue) =>
           match issue.issue {
             Syntax(message) =>
@@ -51,7 +53,9 @@ test "bounded modes retain anonymous edge predicates" {
         " ()-[:R " +
         constraint +
         "]->{0,2}() |> SELECT PATH_LENGTH(p)"
-      let pattern = graph_query(parse_query(text, query_limits()).unwrap()).unwrap().pattern.unwrap()
+      let pattern = @query_syntax.graph_query(
+        @query_syntax.parse_query(text, query_limits()).unwrap(),
+      ).unwrap().pattern.unwrap()
       assert_true(pattern.edges[0].constraint is Some(_))
       assert_eq(pattern.edges[0].min_hops, 0L)
       assert_eq(pattern.edges[0].max_hops, 2L)

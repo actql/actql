@@ -229,7 +229,7 @@ test "one signing operation refuses expiry revocation foreign scope and autocomm
 #borrow(db)
 extern "C" fn signing_claim_lose_commit_reply(
   db : @sqlite.Database,
-  count : Int,
+  count : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
 
 ///|

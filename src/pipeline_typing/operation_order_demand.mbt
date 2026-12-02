@@ -1,6 +1,7 @@
 ///|
 /// Contextual strategies required by this subset of operation obligations.
 /// None does not discharge a different static, resource or runtime obligation.
+#derive(Eq, Debug)
 pub(all) enum OperationOrderDemand {
   CompleteOrder
   StableSequence
@@ -8,7 +9,7 @@ pub(all) enum OperationOrderDemand {
   PrefixSequence
   AnalyticPositions
   NestedRows
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn operation_order_demand(v : OperationObligation) -> OperationOrderDemand? {

@@ -7,10 +7,11 @@ struct CapturedEffectCheckedProposalRow {
   mut exported : CapturedEffectLocalResultExport?
   mut original : @execution.CompletedOutputExportOriginalRow?
   mut checked : @results.EffectPlanCheckedRow?
-  index : Int
+  index : Int32
 }
 
 ///|
+#derive(Debug)
 pub(all) enum CapturedEffectCheckedProposalIssue {
   NotReady
   ForeignExport
@@ -19,7 +20,7 @@ pub(all) enum CapturedEffectCheckedProposalIssue {
   ConversionUnavailable
   OriginalRow(@execution.CompletedExportOriginalRowIssue)
   Projection(@results.EffectPlanCheckedRowIssue)
-} derive(Debug)
+}
 
 ///|
 fn captured_effect_checked_proposal_plan_retained(
@@ -104,8 +105,8 @@ pub fn project_captured_effect_checked_proposal_row(
   plan : CapturedEffectProposalPlan,
   exported : CapturedEffectLocalResultExport,
   original : @execution.CompletedOutputExportOriginalRow,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
   values : @value.Limits,
 ) -> Result[
   CapturedEffectCheckedProposalRow,
@@ -218,7 +219,7 @@ pub fn captured_effect_checked_proposal_row_available(
 /// The original checked Mapping supplies the fixed number of change slots.
 pub fn captured_effect_checked_proposal_change_count(
   plan : CapturedEffectProposalPlan,
-) -> Int? {
+) -> Int32? {
   guard plan.phase is Ready &&
     captured_effect_checked_proposal_plan_retained(plan) &&
     plan.command is None &&
@@ -262,7 +263,7 @@ pub fn captured_effect_checked_proposal_row_selector(
 ///|
 pub fn captured_effect_checked_proposal_row_field_count(
   row : CapturedEffectCheckedProposalRow,
-) -> Int? {
+) -> Int32? {
   if !captured_effect_checked_proposal_row_available(row) {
     return None
   }
@@ -272,7 +273,7 @@ pub fn captured_effect_checked_proposal_row_field_count(
 ///|
 pub fn captured_effect_checked_proposal_row_field_at(
   row : CapturedEffectCheckedProposalRow,
-  index : Int,
+  index : Int32,
 ) -> (String, @value.CheckedValue)? {
   if !captured_effect_checked_proposal_row_available(row) {
     return None

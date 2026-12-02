@@ -6,7 +6,7 @@ fn vector_scalar_seed() -> String {
 }
 
 ///|
-fn vector_scalar_context() -> Context {
+fn vector_scalar_context() -> @query_program.Context {
   let step = @wire.admit(
     @source.parse_json(
       vector_scalar_seed(),
@@ -79,7 +79,7 @@ test "independent vector scalar Programs reach the existing VecA common checker"
 ///|
 test "adopted vector scalar text preserves common expression bodies without a vector cast" {
   for (name, expression) in vector_scalar_expressions() {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT id, " +
         name +
@@ -133,7 +133,7 @@ test "adopted vector scalar text preserves common expression bodies without a ve
 
 ///|
 test "vector scalar text keeps the common typed vector refusal for ordinary arrays" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT id, VECTOR_INNER_PRODUCT([1,0], left_vector) AS value FROM vectors ORDER BY id",
       syntax_limits(),
@@ -159,7 +159,7 @@ test "vector scalar text keeps the common typed vector refusal for ordinary arra
 
 ///|
 test "vector scalar text retains common exact dimension checks" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT id, VECTOR_INNER_PRODUCT(left_vector, VECTOR_CONCAT(right_vector,right_vector)) AS value FROM vectors ORDER BY id",
       syntax_limits(),

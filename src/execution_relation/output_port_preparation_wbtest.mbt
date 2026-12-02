@@ -28,7 +28,7 @@ test "bounded output port preparation borrows Unicode names within exact bytes" 
   // derive_0 twice = 16, id = 2, next = 4, and 256 ASCII + emoji = 260.
   // Name admission therefore requires exactly 282 UTF-8 bytes.
   let name = "x".repeat(256) + "😀"
-  let mut usage : (Int, Int, Int)? = None
+  let mut usage : (Int32, Int32, Int32)? = None
   for quantum in [1, 7, 256] {
     let execution = indexed_snapshot_fixture(name, name_bytes=282)
     let cursor = execution.state.port_preparation.unwrap()

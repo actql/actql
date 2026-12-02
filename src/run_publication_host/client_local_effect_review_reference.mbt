@@ -38,8 +38,8 @@ pub fn emit_client_local_effect_review_reference(
   preview_wire : String,
   authoring_cid : String,
   review_projection_cid : String,
-  unit_definition_cid? : String? = None,
-  program_id? : String? = None,
+  unit_definition_cid~ : String? = None,
+  program_id~ : String? = None,
 ) -> Unit raise @encode.EncodeFailure {
   let (version, provider) = match profile {
     NativeMock =>
@@ -136,7 +136,7 @@ pub fn client_local_effect_review_checkpoint_wire_bound(
   allowed : ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
   created_at : String,
-) -> Int? {
+) -> Int32? {
   guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
     @publication.run_definition_lifetime(definition) is Some((_, expires)) else {
     return None

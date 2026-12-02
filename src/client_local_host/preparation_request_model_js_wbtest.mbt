@@ -3,20 +3,20 @@
 // physical frames here are explicit component ports, not C's normal supplier
 // recipe, Source/Model IO or a public acceptance/performance claim.
 fn request_model_input_fixture(
-  captured? : Bool = false,
-  single_capture? : Bool = false,
-  with_query_time? : Bool = false,
-  with_serialization? : Bool = false,
-  nonterminal? : Bool = false,
-  authored? : String? = None,
-  model_copies? : Int = 1,
-  current? : () -> Bool = () => true,
-  declaration? : @row_source_host.RowDeclaration? = None,
-  catalog_registry_count? : Int = 0,
-  normalization_profile? : @publication_host.ClientProgramPreparationLimits? = None,
+  captured~ : Bool = false,
+  single_capture~ : Bool = false,
+  with_query_time~ : Bool = false,
+  with_serialization~ : Bool = false,
+  nonterminal~ : Bool = false,
+  authored~ : String? = None,
+  model_copies~ : Int32 = 1,
+  current~ : () -> Bool = () => true,
+  declaration~ : @row_source_host.RowDeclaration? = None,
+  catalog_registry_count~ : Int32 = 0,
+  normalization_profile~ : @publication_host.ClientProgramPreparationLimits? = None,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
 ) raise {
   let (environment, _) = effect_model_plan_source(
@@ -114,11 +114,11 @@ fn request_model_input_fixture(
       (profile, @publication_host.client_standard_effect_computation_limits())
     }),
   )
-  finish_program_check_preparation(child).unwrap() |> ignore
+  finish_program_check_preparation(child) |> ignore
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),
@@ -160,19 +160,19 @@ fn request_model_graph_fixture(
 
 ///|
 fn request_model_fixture(
-  captured? : Bool = false,
-  model_input? : Bool = true,
-  model_copies? : Int = 1,
-  model_limits? : @resources.LedgerLimits = effect_model_plan_limits,
-  current? : () -> Bool = () => true,
-  quantities? : @resources.QuantityAmounts? = Some({
+  captured~ : Bool = false,
+  model_input~ : Bool = true,
+  model_copies~ : Int32 = 1,
+  model_limits~ : @resources.LedgerLimits = effect_model_plan_limits,
+  current~ : () -> Bool = () => true,
+  quantities~ : @resources.QuantityAmounts? = Some({
     tokens: 128L,
     cost_units: 0L,
     duration_ms: 1000L,
   }),
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   ClientInstalledManagedModelPlan,
   @resources.PreparationBodyBorrow[@publication_host.PreparedClientProgram],
 ) raise {
@@ -210,7 +210,7 @@ fn request_model_fixture(
         contracts,
         manifests~,
         compilation_limits~,
-      ).unwrap(),
+      ),
     )
   } else {
     request_model_graph_fixture(prepared)
@@ -223,7 +223,7 @@ fn request_model_fixture(
       contracts,
       manifests~,
       compilation_limits~,
-    ).unwrap()
+    )
   } else {
     @publication_host.issue_prepared_client_multi_infer_compilation(
       prepared,
@@ -276,7 +276,7 @@ fn request_model_fixture(
         true,
         0,
         factory,
-      ).unwrap()
+      )
     } else {
       let captures = Array::makei(2, index => {
         let requirement = prepare_local_query_requirement(
@@ -316,7 +316,7 @@ fn request_model_fixture(
       prepare_request_model_source_free_module(
         parent, input, request, compiled, definition, compilation, contracts, true,
         0, factory,
-      ).unwrap()
+      )
     } else {
       prepare_installed_mock_model_source_free_with_contracts(
         prepared,
@@ -753,9 +753,9 @@ test "Model Scope closing in adoption current keeps the original Request cleanup
     is Err(
       Resource(
         @resources.ImportedChildLedgerIssue::Resource(
-          @resources.ClosedReservation
-        )
-      )
+          @resources.ClosedReservation,
+        ),
+      ),
     ),
   )
   assert_true(closed.val)
@@ -774,17 +774,21 @@ fn request_model_ordinary_entry_refusal(captured : Bool) -> Unit raise {
   if captured {
     let factories = Ref(0)
     assert_true(
-      prepare_request_capture_module_body(
-        parent,
-        input,
-        plan.captured.unwrap(),
-        manifests=request_program_module_manifests(),
-        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-        provider_factory=_ => {
-          factories.val += 1
-          []
-        },
-      )
+      (Ok(
+        prepare_request_capture_module_body(
+          parent,
+          input,
+          plan.captured.unwrap(),
+          manifests=request_program_module_manifests(),
+          compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+          provider_factory=_ => {
+            factories.val += 1
+            []
+          },
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(WrongPhase)),
     )
     assert_eq(factories.val, 0)
@@ -895,14 +899,18 @@ test "Model compiler measurement and artifact one-short growth retain the same o
       },
     ).unwrap()
     assert_true(
-      prepare_request_model_compilation(
-        parent,
-        input,
-        graph,
-        contracts,
-        manifests~,
-        compilation_limits~,
-      )
+      (Ok(
+        prepare_request_model_compilation(
+          parent,
+          input,
+          graph,
+          contracts,
+          manifests~,
+          compilation_limits~,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Capacity(_))),
     )
     assert_true(
@@ -926,14 +934,18 @@ test "Model compiler measurement and artifact one-short growth retain the same o
       },
     ).unwrap()
     assert_true(
-      prepare_request_model_compilation(
-        parent,
-        input,
-        graph,
-        contracts,
-        manifests~,
-        compilation_limits~,
-      )
+      (Ok(
+        prepare_request_model_compilation(
+          parent,
+          input,
+          graph,
+          contracts,
+          manifests~,
+          compilation_limits~,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Capacity(_))),
     )
     let geometry = parent.program_artifact_geometry.unwrap()
@@ -955,14 +967,18 @@ test "Model compiler measurement and artifact one-short growth retain the same o
       },
     ).unwrap()
     assert_true(
-      prepare_request_model_compilation(
-        parent,
-        input,
-        graph,
-        contracts,
-        manifests~,
-        compilation_limits~,
-      )
+      (Ok(
+        prepare_request_model_compilation(
+          parent,
+          input,
+          graph,
+          contracts,
+          manifests~,
+          compilation_limits~,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Capacity(_))),
     )
     assert_true(
@@ -977,7 +993,7 @@ test "Model compiler measurement and artifact one-short growth retain the same o
       contracts,
       manifests~,
       compilation_limits~,
-    ).unwrap()
+    )
     assert_true(
       parent.program_compilation is Some(@publication_host.Tasks(original)) &&
       physical_equal(original, artifact),
@@ -985,14 +1001,18 @@ test "Model compiler measurement and artifact one-short growth retain the same o
     let spent = parent.program_artifact_work_spent
     assert_true(spent > 0L)
     assert_true(
-      prepare_request_model_compilation(
-        parent,
-        input,
-        graph,
-        contracts,
-        manifests~,
-        compilation_limits~,
-      )
+      (Ok(
+        prepare_request_model_compilation(
+          parent,
+          input,
+          graph,
+          contracts,
+          manifests~,
+          compilation_limits~,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(ForeignOriginal)),
     )
     assert_eq(parent.program_artifact_work_spent, spent)
@@ -1004,24 +1024,28 @@ test "Model compiler measurement and artifact one-short growth retain the same o
 
 ///|
 test "Model compiler original input and current reentry cannot switch a selected constructor" {
-  let active : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let active : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let reentered = Ref(0)
   let (parent, input, prepared) = request_model_input_fixture(current=() => {
     if active.val is Some(parent) &&
       parent.phase == Selecting &&
       parent.program_domain_compilation_inputs
       is Some(
-        RequestModelCompilation(manifests, compilation_limits, contracts, graph)
+        RequestModelCompilation(manifests, compilation_limits, contracts, graph),
       ) {
       assert_true(
-        prepare_request_model_compilation(
-          parent,
-          parent.input.unwrap(),
-          graph,
-          contracts,
-          manifests~,
-          compilation_limits~,
-        )
+        (Ok(
+          prepare_request_model_compilation(
+            parent,
+            parent.input.unwrap(),
+            graph,
+            contracts,
+            manifests~,
+            compilation_limits~,
+          ),
+        ) catch {
+          issue => Err(issue)
+        })
         is Err(Preparation(ForeignOriginal)),
       ) catch {
         _ => return false
@@ -1044,25 +1068,33 @@ test "Model compiler original input and current reentry cannot switch a selected
   let compilation_limits = @publication_host.client_standard_pure_compilation_limits()
   let before = request_preparation_accounting(parent)
   assert_true(
-    prepare_request_model_compilation(
-      parent,
-      [1],
-      graph,
-      contracts,
-      manifests~,
-      compilation_limits~,
-    )
+    (Ok(
+      prepare_request_model_compilation(
+        parent,
+        [1],
+        graph,
+        contracts,
+        manifests~,
+        compilation_limits~,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_true(
-    prepare_request_model_compilation(
-      parent,
-      input,
-      foreign,
-      contracts,
-      manifests~,
-      compilation_limits~,
-    )
+    (Ok(
+      prepare_request_model_compilation(
+        parent,
+        input,
+        foreign,
+        contracts,
+        manifests~,
+        compilation_limits~,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(request_preparation_accounting(parent), before)
@@ -1074,7 +1106,7 @@ test "Model compiler original input and current reentry cannot switch a selected
     contracts,
     manifests~,
     compilation_limits~,
-  ).unwrap()
+  )
   |> ignore
   assert_true(reentered.val > 0)
   active.val = None

@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum LocalCommonNormalizationIssue {
   InvalidLimits
   BudgetExceeded
   ForeignOriginal
   CompletionObserved
   UnsupportedRequirement
-} derive(Eq, Debug)
+}
 
 ///|
 /// Normalization custody only. The original operation/execution requirements
@@ -15,7 +16,7 @@ struct LocalCommonNormalizationInventory {
   requirements : @context.StageRequirementClosure
   parameters : @parameters.BoundValues
   entries : Array[LocalCommonNormalizationEntry]
-  audited_work : Int
+  audited_work : Int32
 }
 
 ///|
@@ -34,7 +35,7 @@ priv struct LocalCommonNormalizationEntry {
 
 ///|
 priv struct LocalCommonAuditBudget {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
@@ -45,7 +46,7 @@ priv suberror LocalCommonAuditFailure {
 ///|
 fn local_common_charge(
   budget : LocalCommonAuditBudget,
-  work : Int,
+  work : Int32,
 ) -> Unit raise LocalCommonAuditFailure {
   if work < 0 || work > budget.remaining {
     raise LocalCommonAuditFailure(BudgetExceeded)
@@ -96,7 +97,7 @@ fn local_common_entry(
 /// All resource/numeric/time/backend requirements remain in the retained closure.
 pub fn local_program_common_normalization_inventory(
   owner : CheckedProgram,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[LocalCommonNormalizationInventory, LocalCommonNormalizationIssue] {
   if owner.has_effects {
     return Err(UnsupportedRequirement)
@@ -109,8 +110,8 @@ pub fn local_program_common_normalization_inventory(
 // Share the same occurrence walk; do not duplicate an operation tag table.
 fn audit_local_common_normalization_inventory(
   owner : CheckedProgram,
-  max_work : Int,
-  work_out? : Ref[Int]? = None,
+  max_work : Int32,
+  work_out~ : Ref[Int32]? = None,
 ) -> Result[LocalCommonNormalizationInventory, LocalCommonNormalizationIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -367,7 +368,7 @@ pub fn local_common_normalization_inventory_matches(
 ///|
 pub fn local_common_normalization_inventory_work(
   inventory : LocalCommonNormalizationInventory,
-) -> Int {
+) -> Int32 {
   inventory.audited_work
 }
 
@@ -381,14 +382,14 @@ pub fn local_common_normalization_inventory_requirements(
 ///|
 pub fn local_common_normalization_entry_count(
   inventory : LocalCommonNormalizationInventory,
-) -> Int {
+) -> Int32 {
   inventory.entries.length()
 }
 
 ///|
 pub fn local_common_normalization_entry_at(
   inventory : LocalCommonNormalizationInventory,
-  index : Int,
+  index : Int32,
 ) -> (String, String, String, String)? {
   guard inventory.entries.get(index) is Some(entry) &&
     local_common_entry_rule(entry) is Some(rule) else {
@@ -415,8 +416,8 @@ fn local_common_entry_rule(entry : LocalCommonNormalizationEntry) -> String? {
 ///|
 fn canonical_local_common_entries(
   entries : Array[LocalCommonNormalizationEntry],
-  available : Int,
-) -> Int? {
+  available : Int32,
+) -> Int32? {
   let mut remaining = available
   for index in 1..<entries.length() {
     let mut at = index
@@ -448,8 +449,8 @@ fn canonical_local_common_entries(
 ///|
 fn record_local_common_normalization_work(
   budget : LocalCommonAuditBudget,
-  maximum : Int,
-  output : Ref[Int]?,
+  maximum : Int32,
+  output : Ref[Int32]?,
 ) -> Unit {
   if output is Some(value) {
     value.val = maximum - budget.remaining
@@ -461,10 +462,10 @@ fn record_local_common_normalization_work(
 /// charged prefix, not complete failed-constructor Usage or physical work.
 pub fn observe_local_program_common_normalization_inventory(
   owner : CheckedProgram,
-  max_work : Int,
+  max_work : Int32,
 ) -> (
   Result[LocalCommonNormalizationInventory, LocalCommonNormalizationIssue],
-  Int,
+  Int32,
 ) {
   if owner.has_effects {
     return (Err(UnsupportedRequirement), 0)

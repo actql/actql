@@ -19,23 +19,23 @@ fn acquisition_runtime_transfer_consumer(
   sqlite : @sqlite.Library,
   root_path : String,
   name : String,
-  effect_pair? : (@host.ClientEffectRunMaterials, @host.ClientRequestIdentity)? = None,
-  effect_producer? : @resident.ResidentEffectProducerExecuted? = None,
-  provider? : Bool = false,
-  completion_free_review? : Bool = false,
-  mapped_create_write? : Bool = false,
-  through_consumer_holder? : Bool = false,
-  consumer_task? : Int = 1,
-  chain_context? : RetainedNativeChainContext? = None,
-  cancel_consumer_before_start? : Bool = false,
-  cancel_consumer_after_borrow? : Bool = false,
-  consumer_output_unavailable? : Bool = false,
-  cancel_receiver? : Bool = false,
-  deny_after_admission? : Bool = false,
-  consumer_start_expiry? : Bool = false,
-  producer_cleanup_at_handoff? : Bool = false,
-  cleanup_after_preparation? : Bool = false,
-  cancel_producer_before_handoff? : Bool = false,
+  effect_pair~ : (@host.ClientEffectRunMaterials, @host.ClientRequestIdentity)? = None,
+  effect_producer~ : @resident.ResidentEffectProducerExecuted? = None,
+  provider~ : Bool = false,
+  completion_free_review~ : Bool = false,
+  mapped_create_write~ : Bool = false,
+  through_consumer_holder~ : Bool = false,
+  consumer_task~ : Int32 = 1,
+  chain_context~ : RetainedNativeChainContext? = None,
+  cancel_consumer_before_start~ : Bool = false,
+  cancel_consumer_after_borrow~ : Bool = false,
+  consumer_output_unavailable~ : Bool = false,
+  cancel_receiver~ : Bool = false,
+  deny_after_admission~ : Bool = false,
+  consumer_start_expiry~ : Bool = false,
+  producer_cleanup_at_handoff~ : Bool = false,
+  cleanup_after_preparation~ : Bool = false,
+  cancel_producer_before_handoff~ : Bool = false,
 ) -> Unit raise {
   let facts = producer_runtime
     .inspect_output_facts(producer_dispatch, material_id)
@@ -618,7 +618,7 @@ fn acquisition_runtime_transfer_consumer(
   let common_input = @host.prepare_client_retained_task_input(
     producer, committed, receipt, "direct-destination", common_current, 262144,
   ).unwrap()
-  let issue_dispatch = fn(attempt : Int, label : String) {
+  let issue_dispatch = fn(attempt : Int32, label : String) {
     match effect_pair {
       Some((materials, caller)) =>
         @host.prepare_client_effect_retained_task_dispatch(

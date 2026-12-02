@@ -1,8 +1,8 @@
 ///|
 fn request_row_limit_fixture(
-  rows : Int,
-  max_rows : Int,
-  filtered? : Bool = false,
+  rows : Int32,
+  max_rows : Int32,
+  filtered~ : Bool = false,
 ) -> (
   @client_local_host.ClientRequestPreparation[
     ClientLocalPreparationInputOriginal,
@@ -43,19 +43,19 @@ fn request_row_limit_fixture(
     environment,
     publication,
     Some(max_rows),
-  ).unwrap()
+  ).0.unwrap()
   assert_eq(
     client_program_finish_request_computation(
       parent, receipt, environment, publication,
-    ).unwrap(),
+    ).0.unwrap(),
     "effect_free",
   )
   if filtered {
     // The normal manager retains normalization and authoring before its first
     // Plan inventory borrow. Keep those originals on this SAME Request too.
-    client_program_prepare_request_program_normalization(parent, receipt).unwrap()
+    client_program_prepare_request_program_normalization(parent, receipt).0.unwrap()
     |> ignore
-    client_program_prepare_request_program_authoring_context(parent, receipt).unwrap()
+    client_program_prepare_request_program_authoring_context(parent, receipt).0.unwrap()
     |> ignore
   }
   let holder = client_program_borrow_request_program_plan_input(parent, receipt).unwrap()
@@ -88,7 +88,7 @@ test "first Request Values ceiling stays on the same compiler original and actua
     false,
     None,
     None,
-  ).unwrap()
+  ).0.unwrap()
   assert_true(
     physical_equal(
       client_program_preparation_borrow_read(holder).unwrap(),
@@ -117,13 +117,13 @@ test "selected Request one-row-short ceiling retains original typed Plan refusal
     assets.ordered,
   ).unwrap()
   let refusal = client_program_prepare_request_program_module_body(
-    parent,
-    receipt,
-    contracts,
-    false,
-    None,
-    None,
-  )
+      parent,
+      receipt,
+      contracts,
+      false,
+      None,
+      None,
+    ).0
   assert_true(
     refusal
     is Err(Preparation(Installed(Sequence(ValuesFailure(0, ValuesLimit))))),
@@ -166,16 +166,16 @@ test "filtered Request one-row-short compilation keeps exact ValuesLimit and ori
   // construction. The default installed retained-output setting is false.
   let refusal = client_program_prepare_request_program_compilation(
     parent, receipt, contracts, false,
-  ).map(_ => ())
+  ).0.map(_ => ())
   let exact_leaf = refusal
     is Err(
       Preparation(
         Construction(
           Graph(
-            Fragment(AoA(Pipeline(Sequence(ValuesFailure(0, ValuesLimit)))))
-          )
-        )
-      )
+            Fragment(AoA(Pipeline(Sequence(ValuesFailure(0, ValuesLimit))))),
+          ),
+        ),
+      ),
     )
   let category = client_program_request_program_module_issue_code(refusal)
   let same_original = physical_equal(
@@ -228,34 +228,34 @@ test "module limit projection keeps actual foreign and retiring preparation fail
     assets.ordered,
   ).unwrap()
   let foreign = client_program_prepare_request_program_module_body(
-    parent,
-    request_diagnostic_test_receipt(),
-    contracts,
-    false,
-    None,
-    None,
-  )
+      parent,
+      request_diagnostic_test_receipt(),
+      contracts,
+      false,
+      None,
+      None,
+    ).0
   assert_true(foreign is Err(Preparation(Preparation(ForeignOriginal))))
   assert_eq(client_program_request_program_module_issue_code(foreign), None)
   let success = client_program_prepare_request_program_module_body(
-    parent,
-    receipt,
-    contracts,
-    false,
-    None,
-    None,
-  )
+      parent,
+      receipt,
+      contracts,
+      false,
+      None,
+      None,
+    ).0
   assert_true(success is Ok(_))
   assert_eq(client_program_request_program_module_issue_code(success), None)
   assert_true(client_program_abort_request_preparation(parent) is Err(_))
   let retiring = client_program_prepare_request_program_module_body(
-    parent,
-    receipt,
-    contracts,
-    false,
-    None,
-    None,
-  )
+      parent,
+      receipt,
+      contracts,
+      false,
+      None,
+      None,
+    ).0
   assert_true(retiring is Err(Preparation(Preparation(WrongPhase))))
   assert_eq(client_program_request_program_module_issue_code(retiring), None)
   assert_true(client_program_preparation_borrow_retirement_started(holder))
@@ -312,11 +312,11 @@ test "large Source actual Node module keeps its original Request codec and provi
         Some(1073741824L),
       ),
     ),
-  ).unwrap()
+  ).0.unwrap()
   assert_eq(
     client_program_finish_request_computation(
       parent, receipt, environment, publication,
-    ).unwrap(),
+    ).0.unwrap(),
     "effect_free",
   )
   let holder = client_program_borrow_request_program_plan_input(parent, receipt).unwrap()
@@ -337,7 +337,7 @@ test "large Source actual Node module keeps its original Request codec and provi
     false,
     None,
     Some(30000000),
-  ).unwrap()
+  ).0.unwrap()
   assert_true(
     physical_equal(
       client_program_preparation_borrow_read(holder).unwrap(),

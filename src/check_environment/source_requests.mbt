@@ -1,10 +1,11 @@
 ///|
 pub(all) struct SourceRequestLimits {
-  max_work : Int
-  max_roles : Int
+  max_work : Int32
+  max_roles : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceRequestIssueKind {
   InvalidLimits
   WorkLimit
@@ -19,7 +20,7 @@ pub(all) enum SourceRequestIssueKind {
   UnknownResponseField(String)
   IncomparableKeys
   InvalidIdentity(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct SourceRequestIssue {
@@ -28,12 +29,13 @@ pub(all) struct SourceRequestIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceCardinality {
   ZeroOrOne
   ZeroOrMany
   One
   OneOrMany
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CorrelationRole {
@@ -71,15 +73,15 @@ struct SourceViewRequestContract {
 struct SourceRequestContracts {
   carriers : CarrierSchemas
   views : Array[SourceViewRequestContract]
-  by_view : Map[Int, SourceViewRequestContract]
-  work : Int
-  roles : Int
+  by_view : Map[Int32, SourceViewRequestContract]
+  work : Int32
+  roles : Int32
 }
 
 ///|
 priv struct SourceRequestBudget {
-  mut work : Int
-  mut roles : Int
+  mut work : Int32
+  mut roles : Int32
 }
 
 ///|
@@ -98,7 +100,7 @@ fn[T] request_fail(
 ///|
 fn request_charge(
   b : SourceRequestBudget,
-  n : Int,
+  n : Int32,
   c : @decode.Cursor,
 ) -> Unit raise SourceRequestStop {
   if n > b.work {
@@ -228,7 +230,7 @@ pub fn check_source_request_contracts(
 pub fn observe_source_request_contracts(
   carriers : CarrierSchemas,
   limits : SourceRequestLimits,
-) -> (Result[SourceRequestContracts, SourceRequestIssue], Int, Int) {
+) -> (Result[SourceRequestContracts, SourceRequestIssue], Int32, Int32) {
   if limits.max_work < 0 || limits.max_roles < 0 {
     return (Err({ kind: InvalidLimits, source: None, }), 0, 0)
   }
@@ -244,9 +246,9 @@ fn read_source_request_contracts(
   b : SourceRequestBudget,
 ) -> Result[SourceRequestContracts, SourceRequestIssue] {
   let values = carriers.modes.shapes.values
-  let requests : Map[Int, CatalogReference] = Map([])
+  let requests : Map[Int32, CatalogReference] = Map([])
   let views = []
-  let by_view : Map[Int, SourceViewRequestContract] = Map([])
+  let by_view : Map[Int32, SourceViewRequestContract] = Map([])
   try {
     for reference in values.policies.references.references {
       request_charge(b, 1, reference.source)
@@ -334,14 +336,16 @@ pub fn source_request_carriers(v : SourceRequestContracts) -> CarrierSchemas {
 }
 
 ///|
-pub fn source_request_usage(v : SourceRequestContracts) -> (Int, Int, Int) {
+pub fn source_request_usage(
+  v : SourceRequestContracts,
+) -> (Int32, Int32, Int32) {
   (v.work, v.roles, v.views.length())
 }
 
 ///|
 pub fn source_request_at(
   v : SourceRequestContracts,
-  i : Int,
+  i : Int32,
 ) -> SourceViewRequestContract? {
   v.views.get(i)
 }
@@ -405,27 +409,27 @@ pub fn source_correlation_cardinality(
 }
 
 ///|
-pub fn source_correlation_pair_count(v : SourceCorrelation) -> Int {
+pub fn source_correlation_pair_count(v : SourceCorrelation) -> Int32 {
   v.pairs.length()
 }
 
 ///|
 pub fn source_correlation_pair_at(
   v : SourceCorrelation,
-  i : Int,
+  i : Int32,
 ) -> CorrelationPair? {
   v.pairs.get(i)
 }
 
 ///|
-pub fn source_correlation_identity_count(v : SourceCorrelation) -> Int {
+pub fn source_correlation_identity_count(v : SourceCorrelation) -> Int32 {
   v.identity.length()
 }
 
 ///|
 pub fn source_correlation_identity_at(
   v : SourceCorrelation,
-  i : Int,
+  i : Int32,
 ) -> CorrelationRole? {
   v.identity.get(i)
 }

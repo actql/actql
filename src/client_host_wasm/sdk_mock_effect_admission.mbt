@@ -29,13 +29,13 @@ fn sdk_mock_effect_plan(
 // The Request remains the Plan and preparation capacity owner.
 fn prepare_sdk_mock_effect(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   run : StoredRun,
   preparation : StoredPreparation,
   configuration : StoredRunConfiguration,
-  submission : Int,
+  submission : Int32,
   observation : StoredSubmissionProjection,
-) -> Int {
+) -> Int32 {
   guard sdk_mock_effect_plan(value, preparation, configuration)
     is Some((check, effect)) &&
     preparation.project_request is Some(held) &&
@@ -147,27 +147,25 @@ fn prepare_sdk_mock_effect(
     Ok(value) => value
   }
   let prepared = @host.client_effect_compilation_owner(compilation)
-  let (materials, retention) = match
-    @local_host.construct_request_effect_materials(
-      parent,
-      preparation.slot,
-      prepared,
-      fund => {
-        issue_sdk_mock_effect_materials(
-          configuration,
-          sdk,
-          effect.request,
-          compilation,
-          normalization,
-          run_id,
-          at,
-          fund,
-        )
-      },
-    ) {
-    Err(Preparation(issue)) => return mock_project_request_issue(issue)
-    Err(_) => return -34
-    Ok(value) => value
+  let (materials, retention) = @local_host.construct_request_effect_materials(
+    parent,
+    preparation.slot,
+    prepared,
+    fund => {
+      issue_sdk_mock_effect_materials(
+        configuration,
+        sdk,
+        effect.request,
+        compilation,
+        normalization,
+        run_id,
+        at,
+        fund,
+      )
+    },
+  ) catch {
+    Preparation(issue) => return mock_project_request_issue(issue)
+    _ => return -34
   }
   match run_configuration_current(value, configuration) {
     Err(code) => return code
@@ -226,7 +224,7 @@ fn issue_sdk_mock_effect_materials(
   normalization : @host.ClientEffectNormalization,
   run_id : String,
   at : String,
-  before_body : (String, Int, Int, Int) -> Bool,
+  before_body : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[
   (@host.ClientEffectRunMaterials, @publication.PublicationContract),
   @host.ClientEffectRunMaterialsIssue,

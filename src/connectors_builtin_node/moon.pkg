@@ -83,6 +83,7 @@ import {
   "actql/actql/source_frontend",
   "actql/actql/query_program",
   "actql/actql/query_syntax",
+  "actql/actql/run_publication_js" @publication_js,
 }
 
 import {

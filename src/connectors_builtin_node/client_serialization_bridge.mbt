@@ -6,7 +6,7 @@
 #export_name("clientProgramSerializationOccurrences")
 pub fn client_program_serialization_occurrences(
   owner : @publication_host.PreparedClientProgram,
-) -> Array[(Int, Int)] {
+) -> Array[(Int32, Int32)] {
   @publication_host.prepared_client_serialization_occurrences(owner)
 }
 
@@ -14,7 +14,7 @@ pub fn client_program_serialization_occurrences(
 #export_name("clientProgramEffectSerializationOccurrences")
 pub fn client_program_effect_serialization_occurrences(
   owner : @publication_host.PreparedClientEffectComputation,
-) -> Array[(Int, Int)] {
+) -> Array[(Int32, Int32)] {
   @publication_host.prepared_client_effect_serialization_occurrences(owner)
 }
 
@@ -49,7 +49,7 @@ pub fn client_program_serialization_byte_holding_cid(
 #export_name("clientCapturedContentGenerationCount")
 pub fn client_captured_content_generation_count(
   captured : @publication.PublicationContract,
-) -> Result[Int, String] {
+) -> Result[Int32, String] {
   match @publication.captured_content_generation_count(captured) {
     Some(value) => Ok(value)
     None => Err("Captured Content inventory unavailable")
@@ -62,7 +62,7 @@ pub fn client_captured_content_generation_storage(
   captured : @publication.PublicationContract,
   definition : @publication.PublicationContract,
   store : String,
-  index : Int,
+  index : Int32,
 ) -> Result[
   (String, String, String, Int64, Array[(String, String, String, String)]),
   String,
@@ -82,12 +82,12 @@ pub fn client_captured_content_generation_storage(
 #export_name("clientProgramSerializationPlanGraph")
 pub fn client_program_serialization_plan_graph(
   owner : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   policy_cid : String,
   policy_wire : String,
-  max_rows : Int,
-  max_bytes : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
 ) -> Result[
   @publication_host.ClientSerializationPlanGraph,
   @publication_host.ClientSerializationPlanGraphIssue,
@@ -128,12 +128,12 @@ pub fn client_program_serialization_plan_graph_wire(
 #export_name("clientProgramSerializationPlanComponent")
 pub fn client_program_serialization_plan_component(
   owner : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   policy_cid : String,
   policy_wire : String,
-  max_rows : Int,
-  max_bytes : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
 ) -> Result[
   @publication_host.ClientSerializationPlanGraph,
   @publication_host.ClientSerializationPlanGraphIssue,
@@ -188,7 +188,7 @@ pub fn client_program_compiled_run_has_serialization(
 #export_name("clientProgramSerializationPlanGraphCoordinates")
 pub fn client_program_serialization_plan_graph_coordinates(
   component : @publication_host.ClientSerializationPlanGraph,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   @publication_host.client_serialization_plan_graph_coordinates(component)
 }
 
@@ -196,7 +196,7 @@ pub fn client_program_serialization_plan_graph_coordinates(
 #export_name("clientProgramSerializationJsonLeafFieldCount")
 pub fn client_program_serialization_json_leaf_field_count(
   component : @publication_host.ClientSerializationPlanGraph,
-) -> Int {
+) -> Int32 {
   @client_local_host.client_serialization_json_leaf_field_count(component)
 }
 
@@ -204,10 +204,10 @@ pub fn client_program_serialization_json_leaf_field_count(
 #export_name("clientProgramAcquiredSerializationPlanGraph")
 pub fn client_program_acquired_serialization_plan_graph(
   owner : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
-  max_rows : Int,
-  max_bytes : Int,
+  task : Int32,
+  step : Int32,
+  max_rows : Int32,
+  max_bytes : Int32,
 ) -> Result[
   @publication_host.ClientSerializationPlanGraph,
   @publication_host.ClientSerializationPlanGraphIssue,
@@ -230,10 +230,10 @@ pub fn client_program_acquired_serialization_plan_graph(
 #export_name("clientProgramAcquiredSerializationPlanComponent")
 pub fn client_program_acquired_serialization_plan_component(
   owner : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
-  max_rows : Int,
-  max_bytes : Int,
+  task : Int32,
+  step : Int32,
+  max_rows : Int32,
+  max_bytes : Int32,
 ) -> Result[
   @publication_host.ClientSerializationPlanGraph,
   @publication_host.ClientSerializationPlanGraphIssue,
@@ -332,13 +332,13 @@ pub fn client_program_compile_local_serialization(
 
 ///|
 fn serialization_prefix_limits(
-  max_rows : Int,
-  max_work : Int,
-  max_entries : Int,
-  max_value_bytes : Int,
-  max_value_nodes : Int,
-  max_value_depth : Int,
-  max_frames : Int,
+  max_rows : Int32,
+  max_work : Int32,
+  max_entries : Int32,
+  max_value_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_depth : Int32,
+  max_frames : Int32,
 ) -> (
   @execution.SequenceExecutionLimits,
   @execution.FixedInputGuardMeasureLimits,
@@ -384,13 +384,13 @@ pub fn client_program_prepare_request_serialization_plan(
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  max_rows : Int,
-  max_work : Int,
-  max_entries : Int,
-  max_value_bytes : Int,
-  max_value_nodes : Int,
-  max_value_depth : Int,
-  max_frames : Int,
+  max_rows : Int32,
+  max_work : Int32,
+  max_entries : Int32,
+  max_value_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_depth : Int32,
+  max_frames : Int32,
   workspace : @execution.ExecutionCapacity?,
 ) -> Result[
   @client_local_host.ClientInstalledManagedSerializationPreparation,
@@ -418,13 +418,13 @@ pub fn client_program_prepare_request_whole_serialization_plan(
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  max_rows : Int,
-  max_work : Int,
-  max_entries : Int,
-  max_value_bytes : Int,
-  max_value_nodes : Int,
-  max_value_depth : Int,
-  max_frames : Int,
+  max_rows : Int32,
+  max_work : Int32,
+  max_entries : Int32,
+  max_value_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_depth : Int32,
+  max_frames : Int32,
   workspace : @execution.ExecutionCapacity?,
   whole_plan : @client_local_host.ClientInstalledManagedCapturePlan,
 ) -> Result[
@@ -458,13 +458,13 @@ pub fn client_program_prepare_request_model_serialization_plan(
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  max_rows : Int,
-  max_work : Int,
-  max_entries : Int,
-  max_value_bytes : Int,
-  max_value_nodes : Int,
-  max_value_depth : Int,
-  max_frames : Int,
+  max_rows : Int32,
+  max_work : Int32,
+  max_entries : Int32,
+  max_value_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_depth : Int32,
+  max_frames : Int32,
   workspace : @execution.ExecutionCapacity?,
   query_time : @publication_host.ClientQueryTimePreparation?,
 ) -> Result[
@@ -492,27 +492,27 @@ pub fn client_program_prepare_request_keyed_content_plan(
   keyed : @publication_host.ClientKeyedAcquisition,
   direct_declaration : @client_row_source_host.RowDeclaration,
   content_declaration : @client_row_source_host.RowDeclaration,
-  max_page_bytes : Int,
-  max_text_bytes : Int,
-  row_work : Int,
+  max_page_bytes : Int32,
+  max_text_bytes : Int32,
+  row_work : Int32,
   query_contract_body : String,
   evidence_contract_body : String,
   transport_bytes : Array[Int64],
   transport_execution_bytes : Array[Int64],
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
-  task : Int,
-  step : Int,
-  prefix_max_rows : Int,
-  prefix_max_work : Int,
-  max_entries : Int,
-  max_value_bytes : Int,
-  max_value_nodes : Int,
-  max_value_depth : Int,
-  max_frames : Int,
+  task : Int32,
+  step : Int32,
+  prefix_max_rows : Int32,
+  prefix_max_work : Int32,
+  max_entries : Int32,
+  max_value_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_depth : Int32,
+  max_frames : Int32,
   workspace : @execution.ExecutionCapacity?,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedKeyedPreparation,
   ClientRequestProgramModuleBridgeIssue,
 ] {
@@ -520,7 +520,7 @@ pub fn client_program_prepare_request_keyed_content_plan(
     prefix_max_rows, prefix_max_work, max_entries, max_value_bytes, max_value_nodes,
     max_value_depth, max_frames,
   )
-  @client_local_host.prepare_request_keyed_content_plan(
+  let prepared = @client_local_host.prepare_request_keyed_content_plan(
     parent,
     input,
     request,
@@ -542,7 +542,13 @@ pub fn client_program_prepare_request_keyed_content_plan(
     execution,
     measurement,
     workspace,
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|
@@ -655,19 +661,19 @@ pub fn client_program_installed_managed_whole_serialization_prefix_start(
 #export_name("clientProgramSerializationPrefixCapacity")
 pub fn client_program_serialization_prefix_capacity(
   program : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   sequence_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values : String,
   fragment : String?,
   ordered : String?,
-  max_rows : Int,
-  max_work : Int,
-  max_entries : Int,
-  max_value_bytes : Int,
-  max_value_nodes : Int,
-  max_value_depth : Int,
-  max_frames : Int,
+  max_rows : Int32,
+  max_work : Int32,
+  max_entries : Int32,
+  max_value_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_depth : Int32,
+  max_frames : Int32,
   acquired : Bool,
 ) -> (Int64, Int64)? {
   let (execution, measurement) = serialization_prefix_limits(
@@ -697,19 +703,19 @@ pub fn client_program_serialization_prefix_capacity(
 #export_name("clientProgramStartSerializationPrefix")
 pub fn client_program_start_serialization_prefix(
   program : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   sequence_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values : String,
   fragment : String?,
   ordered : String?,
-  max_rows : Int,
-  max_work : Int,
-  max_entries : Int,
-  max_value_bytes : Int,
-  max_value_nodes : Int,
-  max_value_depth : Int,
-  max_frames : Int,
+  max_rows : Int32,
+  max_work : Int32,
+  max_entries : Int32,
+  max_value_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_depth : Int32,
+  max_frames : Int32,
   ledger : @resources.Ledger,
   workspace : @execution.ExecutionCapacity?,
   source : @query.CapturedInputSource?,
@@ -757,17 +763,17 @@ pub fn client_program_start_serialization_prefix(
 ///|
 #export_name("clientProgramSerializationWorkspaceCapacity")
 pub fn client_program_serialization_workspace_capacity(
-  generation_bytes : Int,
-  generation_nodes : Int,
-  generation_depth : Int,
-  generation_frames : Int,
-  identity_slots : Int,
-  reference_bytes : Int,
-  reference_nodes : Int,
-  reference_depth : Int,
-  contract_bytes : Int,
-  contract_nodes : Int,
-  contract_depth : Int,
+  generation_bytes : Int32,
+  generation_nodes : Int32,
+  generation_depth : Int32,
+  generation_frames : Int32,
+  identity_slots : Int32,
+  reference_bytes : Int32,
+  reference_nodes : Int32,
+  reference_depth : Int32,
+  contract_bytes : Int32,
+  contract_nodes : Int32,
+  contract_depth : Int32,
   export_limits : @publication_host.PublicationOutputExportLimits,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.client_serialization_workspace_capacity({
@@ -801,7 +807,7 @@ pub fn client_program_serialization_capacity_bytes(
 #export_name("clientProgramSerializationPrefixAdvance")
 pub fn client_program_serialization_prefix_advance(
   prefix : @client_local_host.ClientSerializationPrefix,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[
   (
     @execution.CompletedOutput?,
@@ -864,9 +870,9 @@ pub fn client_program_serialization_prefix_cleanup(
 #export_name("clientProgramPrepareSerialization")
 pub fn client_program_prepare_serialization(
   owner : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
-  max_work : Int,
+  task : Int32,
+  step : Int32,
+  max_work : Int32,
 ) -> Result[
   @lower.PreparedSerialization,
   @publication_host.ClientSerializationPreparationIssue,
@@ -878,11 +884,11 @@ pub fn client_program_prepare_serialization(
 #export_name("clientProgramSerializationEncoder")
 pub fn client_program_serialization_encoder(
   barrier : @lower.PreparedSerialization,
-  max_rows : Int,
-  max_bytes : Int,
-  max_value_nodes : Int,
-  max_value_depth : Int,
-  max_frames : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_depth : Int32,
+  max_frames : Int32,
 ) -> Result[
   @publication.ContentByteEncoder,
   @publication.ContentSerializationIssue,
@@ -927,7 +933,7 @@ pub fn client_program_serialization_input_is_row_limit(
 #export_name("clientProgramSerializationInputRows")
 pub fn client_program_serialization_input_rows(
   input : @publication_host.ClientSerializationInput,
-) -> Int {
+) -> Int32 {
   @publication_host.client_serialization_input_rows(input)
 }
 
@@ -936,8 +942,8 @@ pub fn client_program_serialization_input_rows(
 pub fn client_program_serialization_input_identity_start(
   input : @publication_host.ClientSerializationInput,
   limits : @publication_host.PublicationOutputExportLimits,
-  max_work : Int,
-  max_workspace_slots : Int,
+  max_work : Int32,
+  max_workspace_slots : Int32,
 ) -> Result[
   @execution.CompletedRelationIdentityScan,
   @execution.CompletedExportIssue,
@@ -962,7 +968,7 @@ pub fn client_program_serialization_input_identity_start(
 #export_name("clientProgramSerializationInputIdentityAdvance")
 pub fn client_program_serialization_input_identity_advance(
   scan : @execution.CompletedRelationIdentityScan,
-  quantum : Int,
+  quantum : Int32,
 ) -> (Bool, Int64, @execution.CompletedExportIssue?) {
   let before = @execution.completed_relation_identity_scan_work(scan)
   let outcome = @execution.advance_completed_relation_identity_scan(
@@ -1008,9 +1014,9 @@ pub fn client_program_serialization_input_identity_bind(
   run : @publication_host.ClientCompiledRun,
   input : @publication_host.ClientSerializationInput,
   receipt : @execution.CompletedRelationExportReceipt,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   captured : @publication_host.ClientSerializationCapturedInput?,
 ) -> Result[
   @publication_host.ClientSerializationInputEvidence,
@@ -1047,11 +1053,11 @@ pub fn client_program_serialization_output(
   candidate : @publication.GeneratedContentReference,
   content : @admitted.CheckedValue,
   available : () -> Bool,
-  max_nodes : Int,
-  max_text_bytes : Int,
-  max_depth : Int,
-  max_work : Int,
-  max_name_bytes : Int,
+  max_nodes : Int32,
+  max_text_bytes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+  max_name_bytes : Int32,
 ) -> Result[
   @execution.CompletedOutput,
   @publication_host.ClientSerializationOutputIssue,
@@ -1076,11 +1082,11 @@ pub fn client_program_serialization_generation(
   candidate : @publication.GeneratedContentReference,
   content : @admitted.CheckedValue,
   available : () -> Bool,
-  max_nodes : Int,
-  max_text_bytes : Int,
-  max_depth : Int,
-  max_work : Int,
-  max_name_bytes : Int,
+  max_nodes : Int32,
+  max_text_bytes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+  max_name_bytes : Int32,
 ) -> Result[
   @publication_host.ClientSerializationGeneration,
   @publication_host.ClientSerializationGenerationIssue,
@@ -1161,9 +1167,9 @@ pub fn client_program_issue_serialization_invocation(
   run : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   generation : @publication_host.ClientSerializationGeneration,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -1197,9 +1203,9 @@ pub fn client_program_serialization_generation_output(
 #export_name("clientProgramSerializationOutputRowWire")
 pub fn client_program_serialization_output_row_wire(
   output : @execution.CompletedOutput,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @execution.CompletedExportIssue] {
   @execution.completed_output_row_wire(
     output, 0, max_bytes, max_nodes, max_depth,
@@ -1240,12 +1246,12 @@ pub fn client_program_serialization_output_available(
 #export_name("clientProgramSerializationResultOccurrence")
 pub fn client_program_serialization_result_occurrence(
   program : @publication_host.PreparedClientProgram,
-  result : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  result : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
-  (String, Int, @publication.PublicationContract),
+  (String, Int32, @publication.PublicationContract),
   @publication_host.ClientResultTransformationIssue,
 ] {
   @publication_host.prepare_client_result_transformation(
@@ -1263,7 +1269,7 @@ pub fn client_program_serialization_result_occurrence(
 #export_name("clientProgramSerializationResultStart")
 pub fn client_program_serialization_result_start(
   program : @publication_host.PreparedClientProgram,
-  result : Int,
+  result : Int32,
   output : @execution.CompletedOutput,
   limits : @publication_host.PublicationOutputExportLimits,
 ) -> Result[
@@ -1287,8 +1293,8 @@ pub fn client_program_serialization_result_start(
 #export_name("clientProgramSerializationResultAdvance")
 pub fn client_program_serialization_result_advance(
   value : @publication_host.ClientResultTransformationPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), @publication_host.ClientResultTransformationIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), @publication_host.ClientResultTransformationIssue] {
   value.advance(quantum)
 }
 
@@ -1296,8 +1302,8 @@ pub fn client_program_serialization_result_advance(
 #export_name("clientProgramSerializationResultProgress")
 pub fn client_program_serialization_result_progress(
   value : @publication_host.ClientResultTransformationPreparation,
-  quantum : Int,
-) -> (Bool, Int, @publication_host.ClientResultTransformationIssue?) {
+  quantum : Int32,
+) -> (Bool, Int32, @publication_host.ClientResultTransformationIssue?) {
   value.advance_progress(quantum)
 }
 
@@ -1324,7 +1330,7 @@ pub fn client_program_serialization_result_cancel(
 #export_name("clientProgramSerializationInputRow")
 pub fn client_program_serialization_input_row(
   input : @publication_host.ClientSerializationInput,
-  row : Int,
+  row : Int32,
 ) -> Result[Unit, @publication_host.ClientSerializationInputIssue] {
   @publication_host.start_client_serialization_input_row(input, row)
 }
@@ -1342,7 +1348,7 @@ pub fn client_program_serialization_cancel(
 pub fn client_program_serialization_row(
   barrier : @lower.PreparedSerialization,
   input : @execution.CompletedOutput,
-  row : Int,
+  row : Int32,
   encoder : @publication.ContentByteEncoder,
 ) -> Result[Unit, @publication_host.ClientSerializationInputIssue] {
   @publication_host.start_client_serialization_completed_row(
@@ -1354,8 +1360,8 @@ pub fn client_program_serialization_row(
 #export_name("clientProgramSerializationAdvance")
 pub fn client_program_serialization_advance(
   encoder : @publication.ContentByteEncoder,
-  quantum : Int,
-) -> (Bool, String, Int, @publication.ContentSerializationIssue?) {
+  quantum : Int32,
+) -> (Bool, String, Int32, @publication.ContentSerializationIssue?) {
   match @publication.advance_content_bytes(encoder, quantum) {
     ContentBytesContinue(piece, work~) => (false, piece, work, None)
     ContentBytesReady(piece, work~) => (true, piece, work, None)
@@ -1368,7 +1374,7 @@ pub fn client_program_serialization_advance(
 pub fn client_program_serialization_finish(
   encoder : @publication.ContentByteEncoder,
 ) -> Result[
-  (String, String, String, Int, Int),
+  (String, String, String, Int32, Int32),
   @publication.ContentSerializationIssue,
 ] {
   @publication.finish_content_bytes(encoder).map(value => {
@@ -1387,10 +1393,10 @@ pub fn client_program_serialization_finish(
 pub fn client_program_generated_content_candidate(
   encoder : @publication.ContentByteEncoder,
   binding_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_units : Int32,
 ) -> Result[
   @publication.GeneratedContentReference,
   @publication.GeneratedContentReferenceIssue,
@@ -1415,10 +1421,10 @@ pub fn client_program_generated_content_candidate_wire(
 pub fn client_program_stored_generated_content_candidate(
   original_wire : String,
   binding_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_units : Int32,
 ) -> Result[
   @publication.StoredGeneratedContentReference,
   @publication.GeneratedContentReferenceIssue,
@@ -1451,7 +1457,7 @@ pub fn client_program_stored_generated_content_candidate_wire(
 #export_name("clientProgramStoredGeneratedContentStorage")
 pub fn client_program_stored_generated_content_storage(
   candidate : @publication.StoredGeneratedContentReference,
-) -> (String, String, String, String, Int) {
+) -> (String, String, String, String, Int32) {
   @publication.stored_generated_content_reference_storage(candidate)
 }
 
@@ -1460,10 +1466,10 @@ pub fn client_program_stored_generated_content_storage(
 pub fn client_program_issue_stored_generated_content(
   candidate : @publication.StoredGeneratedContentReference,
   issuer : @admitted.ReferenceIssuer,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_units : Int32,
 ) -> Result[@admitted.CheckedValue, @publication.GeneratedContentReferenceIssue] {
   @publication.issue_stored_generated_content_reference(candidate, issuer, {
     max_bytes,
@@ -1485,7 +1491,7 @@ pub fn client_program_generated_content_candidate_cid(
 #export_name("clientProgramGeneratedContentStorage")
 pub fn client_program_generated_content_storage(
   candidate : @publication.GeneratedContentReference,
-) -> (String, String, String, Int) {
+) -> (String, String, String, Int32) {
   @publication.generated_content_reference_storage(candidate)
 }
 
@@ -1494,10 +1500,10 @@ pub fn client_program_generated_content_storage(
 pub fn client_program_issue_generated_content(
   candidate : @publication.GeneratedContentReference,
   issuer : @admitted.ReferenceIssuer,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_units : Int32,
 ) -> Result[@admitted.CheckedValue, @publication.GeneratedContentReferenceIssue] {
   @publication.issue_generated_content_reference(candidate, issuer, {
     max_bytes,
@@ -1511,7 +1517,7 @@ pub fn client_program_issue_generated_content(
 #export_name("clientProgramSerializationInputRowBound")
 pub fn client_program_serialization_input_row_bound(
   graph : @publication_host.ClientSerializationPlanGraph,
-) -> Int {
+) -> Int32 {
   @client_local_host.client_serialization_input_row_bound(graph).unwrap_or(-1)
 }
 
@@ -1666,42 +1672,52 @@ pub fn client_program_prepare_request_serialization_output_demand(
   input : ClientLocalPreparationInputOriginal,
   compiled : @publication_host.ClientCompiledRun,
   component : @publication_host.ClientSerializationPlanGraph,
-  generation_rows : Int,
-  generation_bytes : Int,
-  generation_nodes : Int,
-  generation_depth : Int,
-  generation_frames : Int,
-  identity_slots : Int,
-  reference_bytes : Int,
-  reference_nodes : Int,
-  reference_depth : Int,
-  contract_bytes : Int,
-  contract_nodes : Int,
-  contract_depth : Int,
-  max_result_fields : Int,
-  max_result_mapping_work : Int,
-  max_result_order_work : Int,
-  max_result_workspace_entries : Int,
-  max_rows : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_value_depth : Int,
-  max_value_work : Int,
-  max_wire_bytes : Int,
-  max_wire_nodes : Int,
-  max_wire_depth : Int,
-  max_columns : Int,
-  max_order_work : Int,
-  max_logical_wire_bytes : Int,
-  max_logical_wire_nodes : Int,
-  max_logical_wire_depth : Int,
-  max_schema_fields : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
-  max_batch_bytes : Int,
+  generation_rows : Int32,
+  generation_bytes : Int32,
+  generation_nodes : Int32,
+  generation_depth : Int32,
+  generation_frames : Int32,
+  identity_slots : Int32,
+  reference_bytes : Int32,
+  reference_nodes : Int32,
+  reference_depth : Int32,
+  contract_bytes : Int32,
+  contract_nodes : Int32,
+  contract_depth : Int32,
+  max_result_fields : Int32,
+  max_result_mapping_work : Int32,
+  max_result_order_work : Int32,
+  max_result_workspace_entries : Int32,
+  max_rows : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_value_depth : Int32,
+  max_value_work : Int32,
+  max_wire_bytes : Int32,
+  max_wire_nodes : Int32,
+  max_wire_depth : Int32,
+  max_columns : Int32,
+  max_order_work : Int32,
+  max_logical_wire_bytes : Int32,
+  max_logical_wire_nodes : Int32,
+  max_logical_wire_depth : Int32,
+  max_schema_fields : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
+  max_batch_bytes : Int32,
 ) -> Result[
-  (@execution.ExecutionCapacity, Int, Int, Int, Int, Int, Int, Int, Int),
+  (
+    @execution.ExecutionCapacity,
+    Int32,
+    Int32,
+    Int32,
+    Int32,
+    Int32,
+    Int32,
+    Int32,
+    Int32,
+  ),
   @client_local_host.ClientRequestPreparationIssue,
 ] {
   let demand = match
@@ -1768,12 +1784,12 @@ pub fn client_program_prepare_whole_serialization_source_capacity(
   declaration : @client_row_source_host.RowDeclaration,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
   provider : @execution.ExecutionCapacity?,
-  max_rows : Int,
-  max_page_bytes : Int,
-  max_page_nodes : Int,
-  max_page_depth : Int,
-  max_page_rows : Int,
-  max_pages : Int,
+  max_rows : Int32,
+  max_page_bytes : Int32,
+  max_page_nodes : Int32,
+  max_page_depth : Int32,
+  max_page_rows : Int32,
+  max_pages : Int32,
   serialization : @publication_host.ClientSerializationPlanGraph,
 ) -> Result[
   @client_local_host.ClientInstalledWholeSourceCapacity,

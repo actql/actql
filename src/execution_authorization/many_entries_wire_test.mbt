@@ -16,7 +16,7 @@ test "canonical many-entry Account remains admissible inside a 32768-byte wire" 
     entries.join(",") +
     "]}"
   assert_eq(@utf8.encode(wire).length(), 32642)
-  let account = admit_account_configuration_json(wire).unwrap()
+  let account = @execution_authorization.admit_account_configuration_json(wire).unwrap()
   assert_eq(account.account_id(), "original-account")
   assert_eq(account.representation_extent().entry_records, 210L)
 }

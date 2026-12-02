@@ -1,7 +1,7 @@
 ///|
 fn evidence_account(
   outcome : @authorization.ConfiguredOutcome,
-  operations? : Array[String] = ["infer"],
+  operations~ : Array[String] = ["infer"],
 ) -> @authorization.AdmittedAccountConfiguration {
   @authorization.admit_account_configuration({
     account_id: "infer-fixture",
@@ -200,8 +200,8 @@ test "model dispatch rechecks current account and lifetime after prefix progress
         is Failed(
           Model(
             @model.Authorization(
-              @publication_host.Authorization(@authorization.ForeignDecision)
-            )
+              @publication_host.Authorization(@authorization.ForeignDecision),
+            ),
           ),
           ..
         ),
@@ -432,8 +432,8 @@ test "stored attempt leaves replay without a provider and reject proof substitut
         is Failed(
           Model(
             @model.InvocationEvidence(
-              @publication.RunEvidenceReferenceMismatch(field)
-            )
+              @publication.RunEvidenceReferenceMismatch(field),
+            ),
           ),
           ..
         ) else {

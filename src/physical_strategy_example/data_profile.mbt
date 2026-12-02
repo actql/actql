@@ -31,7 +31,7 @@ fn profile_resident_import_scratch(value : DataProfile) -> Int64 {
 /// conservative graph-wide intermediate ceiling.
 fn profile_managed_retention_capacity(
   value : DataProfile,
-  output_columns : Int,
+  output_columns : Int32,
   streamed : Bool,
 ) -> Int64? {
   if output_columns <= 0 ||
@@ -59,7 +59,7 @@ fn profile_managed_retention_capacity(
 ///|
 // Completion metadata contains output field names and at most two owned input
 // bindings, never one entry per row/value. Data scratch retains its own budget.
-fn profile_completion_entries(value : DataProfile) -> Int {
+fn profile_completion_entries(value : DataProfile) -> Int32 {
   if value.columns < 2 {
     2
   } else {
@@ -93,7 +93,7 @@ fn profile_measurement(
 ///|
 fn profile_transport(
   value : DataProfile,
-  rows : Int,
+  rows : Int32,
 ) -> @duckdb.TransportColumnLimits {
   // This is a per-frame decoder budget, not a cumulative receipt allowance.
   let batch_rows = if rows < 512 { rows } else { 512 }
@@ -118,7 +118,7 @@ fn profile_transport(
 ///|
 fn profile_physical(
   value : DataProfile,
-  rows : Int,
+  rows : Int32,
 ) -> @duckdb.PhysicalResultLimits {
   {
     max_rows: rows,

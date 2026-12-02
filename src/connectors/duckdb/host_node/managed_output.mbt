@@ -5,9 +5,9 @@
 struct ManagedNodeOutput {
   receiver : ManagedNodeReceiver
   transport : @duckdb.TransportColumnLimits
-  retention : @execution.ManagedOutputRetentionPort[ManagedNodeHolding, Int]
+  retention : @execution.ManagedOutputRetentionPort[ManagedNodeHolding, Int32]
   mut receipt : @execution.ManagedOutputValueReceipt?
-  mut material : @execution.ManagedRetainedOutput[Int]?
+  mut material : @execution.ManagedRetainedOutput[Int32]?
   mut material_allocation : @strategy.TaskRetainedAllocation?
   mut index_allocation : @strategy.TaskRetainedAllocation?
   mut strategy_allocation : (
@@ -24,7 +24,7 @@ struct ManagedNodeOutput {
 priv enum ManagedNodeReceiver {
   Values(@duckdb.ManagedPhysicalOutput)
   Compute(ComputeNodeRun, @duckdb_compute.ManagedDuckDBComputeOutput)
-  View(@execution.ManagedViewOutputPort[Unit, Int])
+  View(@execution.ManagedViewOutputPort[Unit, Int32])
 }
 
 ///|
@@ -33,7 +33,7 @@ pub fn compute_host_managed_prepare(
   run : ComputeNodeRun,
   profile : @execution.ManagedExecutionProfile,
   authorize : () -> Bool,
-) -> @duckdb_compute.ManagedDuckDBCompletion[Int] raise NodeHostFailure {
+) -> @duckdb_compute.ManagedDuckDBCompletion[Int32] raise NodeHostFailure {
   if run.closed {
     raise InvalidCommand
   }
@@ -62,7 +62,7 @@ pub fn compute_host_managed_prepare(
 pub fn compute_host_selected_managed_prepare(
   run : ComputeNodeRun,
   authorize : () -> Bool,
-) -> @duckdb_compute.ManagedDuckDBCompletion[Int] raise NodeHostFailure {
+) -> @duckdb_compute.ManagedDuckDBCompletion[Int32] raise NodeHostFailure {
   compute_host_managed_prepare(
     run,
     @execution.selected_managed_execution_profile(),
@@ -74,8 +74,8 @@ pub fn compute_host_selected_managed_prepare(
 #export_name("managedOutputCompleteCompute")
 pub fn managed_output_complete_compute(
   value : ManagedNodeOutput,
-  completion : @duckdb_compute.ManagedDuckDBCompletion[Int],
-) -> @execution.ManagedCompletedOutput[Int] raise NodeHostFailure {
+  completion : @duckdb_compute.ManagedDuckDBCompletion[Int32],
+) -> @execution.ManagedCompletedOutput[Int32] raise NodeHostFailure {
   guard value.receiver is Compute(run, receiver) &&
     !run.closed &&
     value.valid.val &&
@@ -99,8 +99,8 @@ pub fn managed_output_complete_compute(
 #export_name("managedOutputCompleteStrategyCompute")
 pub fn managed_output_complete_strategy_compute(
   value : ManagedNodeOutput,
-  completion : @duckdb_compute.ManagedDuckDBCompletion[Int],
-) -> @execution.ManagedCompletedOutput[Int] raise NodeHostFailure {
+  completion : @duckdb_compute.ManagedDuckDBCompletion[Int32],
+) -> @execution.ManagedCompletedOutput[Int32] raise NodeHostFailure {
   guard value.receiver is Compute(run, _) &&
     run.strategy is Some((graph, _, task_handle)) &&
     !run.closed else {
@@ -131,7 +131,7 @@ pub fn managed_output_complete_strategy_compute(
 ///|
 #export_name("managedCompletedAvailable")
 pub fn managed_completed_available(
-  value : @execution.ManagedCompletedOutput[Int],
+  value : @execution.ManagedCompletedOutput[Int32],
 ) -> Bool {
   @execution.managed_completed_output_available(value)
 }
@@ -139,7 +139,7 @@ pub fn managed_completed_available(
 ///|
 #export_name("managedCompletedProfileCid")
 pub fn managed_completed_profile_cid(
-  value : @execution.ManagedCompletedOutput[Int],
+  value : @execution.ManagedCompletedOutput[Int32],
 ) -> String {
   @execution.managed_completed_profile_cid(value)
 }
@@ -149,7 +149,7 @@ pub fn managed_completed_profile_cid(
 /// not an issuance entrypoint or a portable identity record.
 #export_name("managedCompletedTaskOutputIdentityStatus")
 pub fn managed_completed_task_output_identity_status(
-  value : @execution.ManagedCompletedOutput[Int],
+  value : @execution.ManagedCompletedOutput[Int32],
 ) -> Array[String] raise NodeHostFailure {
   match
     @execution.managed_completed_identity_status(value, OrderedRows, TaskOutput) {
@@ -166,7 +166,7 @@ pub fn managed_completed_task_output_identity_status(
 ///|
 #export_name("managedInputOutputValues")
 pub fn managed_input_output_values(
-  completion : @duckdb_compute.ManagedInputDuckDBCompletion[Int],
+  completion : @duckdb_compute.ManagedInputDuckDBCompletion[Int32],
 ) -> @execution.ManagedOutputValues {
   @duckdb_compute.managed_input_duckdb_output_values(completion)
 }
@@ -175,8 +175,8 @@ pub fn managed_input_output_values(
 #export_name("managedOutputCompleteInput")
 pub fn managed_output_complete_input(
   value : ManagedNodeOutput,
-  completion : @duckdb_compute.ManagedInputDuckDBCompletion[Int],
-) -> @execution.ManagedCompletedOutput[Int] raise NodeHostFailure {
+  completion : @duckdb_compute.ManagedInputDuckDBCompletion[Int32],
+) -> @execution.ManagedCompletedOutput[Int32] raise NodeHostFailure {
   guard value.valid.val &&
     value.receipt is Some(receipt) &&
     value.material is Some(material) else {
@@ -198,11 +198,11 @@ pub fn managed_output_complete_view(
   port : @execution.ManagedCompletionPort[
     (
       @execution.ManagedOutputValueReceipt,
-      @execution.ManagedRetainedOutput[Int],
+      @execution.ManagedRetainedOutput[Int32],
     ),
-    Int,
+    Int32,
   ],
-) -> @execution.ManagedCompletedOutput[Int] raise NodeHostFailure {
+) -> @execution.ManagedCompletedOutput[Int32] raise NodeHostFailure {
   guard value.valid.val &&
     value.receipt is Some(receipt) &&
     value.material is Some(material) else {
@@ -217,7 +217,7 @@ pub fn managed_output_complete_view(
 ///|
 #export_name("managedInputCompletionCancel")
 pub fn managed_input_completion_cancel(
-  completion : @duckdb_compute.ManagedInputDuckDBCompletion[Int],
+  completion : @duckdb_compute.ManagedInputDuckDBCompletion[Int32],
 ) -> Bool {
   @duckdb_compute.cancel_managed_input_duckdb_completion(completion)
 }
@@ -225,7 +225,7 @@ pub fn managed_input_completion_cancel(
 ///|
 #export_name("managedInputComparisonUsage")
 pub fn managed_input_comparison_usage(
-  completion : @duckdb_compute.ManagedInputDuckDBCompletion[Int],
+  completion : @duckdb_compute.ManagedInputDuckDBCompletion[Int32],
 ) -> Array[String] raise NodeHostFailure {
   guard @duckdb_compute.managed_input_duckdb_demand_usage(completion)
     is Some(Comparison(usage)) else {
@@ -250,7 +250,7 @@ pub fn managed_input_comparison_usage(
 /// valid and report zero scalar-comparison usage.
 #export_name("managedInputLogicalComparisonUsage")
 pub fn managed_input_logical_comparison_usage(
-  completion : @duckdb_compute.ManagedInputDuckDBCompletion[Int],
+  completion : @duckdb_compute.ManagedInputDuckDBCompletion[Int32],
 ) -> Array[String] raise NodeHostFailure {
   guard @duckdb_compute.managed_input_duckdb_demand_usage(completion)
     is Some(demand) else {
@@ -306,7 +306,7 @@ pub fn managed_output_logical_comparison_usage(
 #export_name("managedOutputMaterial")
 pub fn managed_output_material(
   value : ManagedNodeOutput,
-) -> @execution.ManagedRetainedOutput[Int]? {
+) -> @execution.ManagedRetainedOutput[Int32]? {
   if managed_output_available(value) {
     value.material
   } else {
@@ -317,8 +317,8 @@ pub fn managed_output_material(
 ///|
 #export_name("managedInputMatchesMaterial")
 pub fn managed_input_matches_material(
-  input : @execution.ManagedProducerRead[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  input : @execution.ManagedProducerRead[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
 ) -> Bool {
   @execution.managed_producer_read_matches_material(input, material)
 }
@@ -337,7 +337,7 @@ priv struct ManagedNodeHolding {
 #export_name("managedViewOutputOpen")
 pub fn managed_view_output_open(
   values : @execution.ManagedOutputValues,
-  plan : @execution.ManagedViewPlan[Int],
+  plan : @execution.ManagedViewPlan[Int32],
   transport : @duckdb.TransportColumnLimits,
   verify : () -> Bool,
   facts : () -> @execution.ManagedViewOutputFacts,
@@ -382,7 +382,7 @@ pub fn managed_view_output_open(
 #export_name("managedOutputAdmissionUsage")
 pub fn managed_output_admission_usage(
   value : ManagedNodeOutput,
-) -> Array[Int] raise NodeHostFailure {
+) -> Array[Int32] raise NodeHostFailure {
   guard value.receipt is Some(receipt) else { raise InvalidCommand }
   let usage = @execution.managed_output_value_usage(receipt)
   [usage.work, usage.nodes, usage.text_bytes]
@@ -392,7 +392,7 @@ pub fn managed_output_admission_usage(
 #export_name("managedSelectedOutputOpen")
 pub fn managed_selected_output_open(
   values : @execution.ManagedOutputValues,
-  selection : @execution.ManagedViewSelection[Int],
+  selection : @execution.ManagedViewSelection[Int32],
   transport : @duckdb.TransportColumnLimits,
   verify : () -> Bool,
 ) -> ManagedNodeOutput raise NodeHostFailure {
@@ -437,7 +437,7 @@ pub fn managed_selected_output_open(
 #export_name("computeHostManagedOutputEnableIndex")
 pub fn compute_host_managed_output_enable_index(
   output : ManagedNodeOutput,
-  max_cells : Int,
+  max_cells : Int32,
 ) -> Unit raise NodeHostFailure {
   guard output.receiver is Compute(run, receiver) && !run.closed && output.open else {
     raise InvalidCommand
@@ -481,7 +481,7 @@ pub fn compute_host_managed_output_enable_index(
 #export_name("managedOutputMeasurementIndexCells")
 pub fn managed_output_measurement_index_cells(
   output : ManagedNodeOutput,
-) -> Int raise NodeHostFailure {
+) -> Int32 raise NodeHostFailure {
   guard output.receipt is Some(receipt) &&
     @execution.managed_output_measurement_index_cells(receipt) is Some(count) else {
     raise InvalidCommand
@@ -496,7 +496,7 @@ pub fn managed_output_open(
   fields : String,
   physical : @duckdb.PhysicalResultLimits,
   transport : @duckdb.TransportColumnLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
 ) -> ManagedNodeOutput raise NodeHostFailure {
   managed_output_open_named(
     values,
@@ -514,7 +514,7 @@ fn managed_output_open_named(
   fields : String,
   physical : @duckdb.PhysicalResultLimits,
   transport : @duckdb.TransportColumnLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
   expected_names : Array[String]?,
 ) -> ManagedNodeOutput raise NodeHostFailure {
   let physical_fields = transport_fields(transport, fields)
@@ -620,7 +620,7 @@ pub fn managed_output_cancel(value : ManagedNodeOutput) -> Unit {
 #export_name("managedOutputAccept")
 pub fn managed_output_accept(
   value : ManagedNodeOutput,
-  rows : Int,
+  rows : Int32,
   data : String,
 ) -> Unit raise NodeHostFailure {
   if !value.open || value.finishing {
@@ -655,7 +655,7 @@ pub fn managed_output_accept(
 #export_name("managedOutputStorageOrder")
 pub fn managed_output_storage_order(
   value : ManagedNodeOutput,
-) -> Array[Int] raise NodeHostFailure {
+) -> Array[Int32] raise NodeHostFailure {
   if !value.open {
     raise InvalidCommand
   }
@@ -712,8 +712,8 @@ pub fn managed_output_finish(
 #export_name("managedOutputAdvanceFinish")
 pub fn managed_output_advance_finish(
   value : ManagedNodeOutput,
-  quantum : Int,
-) -> (Bool, Int) raise NodeHostFailure {
+  quantum : Int32,
+) -> (Bool, Int32) raise NodeHostFailure {
   if !value.open || quantum <= 0 {
     raise InvalidCommand
   }
@@ -879,7 +879,7 @@ pub fn managed_output_available(value : ManagedNodeOutput) -> Bool {
 #export_name("managedOutputMeasurements")
 pub fn managed_output_measurements(
   value : ManagedNodeOutput,
-) -> Array[Int] raise NodeHostFailure {
+) -> Array[Int32] raise NodeHostFailure {
   guard value.receipt is Some(receipt) else { raise InvalidCommand }
   let (work, bytes, nodes) = @execution.managed_output_value_measurement(
     receipt,
@@ -893,7 +893,7 @@ pub fn managed_output_measurements(
 #export_name("managedOutputReusedMeasurements")
 pub fn managed_output_reused_measurements(
   value : ManagedNodeOutput,
-) -> Array[Int] raise NodeHostFailure {
+) -> Array[Int32] raise NodeHostFailure {
   guard value.receipt is Some(receipt) &&
     @execution.managed_output_value_managed_measurement_usage(receipt)
     is Some((work, bytes, nodes)) else {
@@ -908,7 +908,7 @@ pub fn managed_output_reused_measurements(
 #export_name("managedOutputInputMeasurements")
 pub fn managed_output_input_measurements(
   value : ManagedNodeOutput,
-) -> Array[Int] raise NodeHostFailure {
+) -> Array[Int32] raise NodeHostFailure {
   guard value.receipt is Some(receipt) else { raise InvalidCommand }
   let usage = match
     @execution.managed_output_value_fixed_measurement_usage(receipt) {

@@ -16,7 +16,7 @@ pub fn script_document(script : QueryScript) -> @origin.Document {
 }
 
 ///|
-pub fn script_work(script : QueryScript) -> Int {
+pub fn script_work(script : QueryScript) -> Int32 {
   query_work(script.query)
 }
 
@@ -24,7 +24,7 @@ pub fn script_work(script : QueryScript) -> Int {
 pub fn parse_query_script(
   text : String,
   limits : QueryLimits,
-  source_path? : String = "<query>",
+  source_path~ : String = "<query>",
 ) -> Result[QueryScript, Diagnostic] {
   parse_query(text, limits, source_path~).map(single_query_script)
 }
@@ -36,7 +36,7 @@ pub fn parse_selected_query_script(
   text : String,
   limits : QueryLimits,
   sql_only : Bool,
-  source_path? : String = "<query>",
+  source_path~ : String = "<query>",
 ) -> Result[QueryScript?, Diagnostic] {
   parse_selected_query_script_owned(text, limits, sql_only, source_path)
 }
@@ -50,7 +50,7 @@ pub fn observe_selected_query_script(
   text : String,
   limits : QueryLimits,
   sql_only : Bool,
-  source_path? : String = "<query>",
+  source_path~ : String = "<query>",
 ) -> (Result[QueryScript?, Diagnostic], Int64, Bool) {
   let spent = Ref(0L)
   let lexical = Ref(false)
@@ -79,14 +79,14 @@ fn parse_selected_query_script_owned(
   limits : QueryLimits,
   sql_only : Bool,
   source_path : String,
-  read_document? : (String, Int, String) -> Result[
+  read_document~ : (String, Int32, String) -> Result[
     @origin.Document,
     @origin.Issue,
   ] = (text, max_bytes, path) => {
     @origin.document(text, max_bytes, source_path=path)
   },
-  observe_lexical? : ((Int) -> Unit)? = None,
-  observe_parser? : ((Int) -> Unit)? = None,
+  observe_lexical~ : ((Int32) -> Unit)? = None,
+  observe_parser~ : ((Int32) -> Unit)? = None,
 ) -> Result[QueryScript?, Diagnostic] {
   if [limits.max_syntax_nodes, limits.max_cte_count, limits.max_work].any(n => {
       n < 0 || n == 2147483647
@@ -132,14 +132,14 @@ pub fn single_query_script(query : Query) -> QueryScript {
 }
 
 ///|
-pub fn terminal_command_effect_count(query : Query) -> Int {
+pub fn terminal_command_effect_count(query : Query) -> Int32 {
   query.commands.length()
 }
 
 ///|
 pub fn terminal_command_effect_at(
   query : Query,
-  index : Int,
+  index : Int32,
 ) -> CommandEffectClause? {
   query.commands
   .get(index)
@@ -154,19 +154,19 @@ pub(all) struct CommandEffectClause {
   target : Expression
   contract : NamePart
   input : Array[(NamePart, Expression)]
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 ///|
-pub fn command_effect_count(script : QueryScript) -> Int {
+pub fn command_effect_count(script : QueryScript) -> Int32 {
   terminal_command_effect_count(script_query(script))
 }
 
 ///|
 pub fn command_effect_at(
   script : QueryScript,
-  index : Int,
+  index : Int32,
 ) -> CommandEffectClause? {
   terminal_command_effect_at(script_query(script), index)
 }

@@ -6,11 +6,11 @@ fn[T : RelationRows] evaluate_top_k_selection(
   kernel : @lower.PreparedKernel,
   input : T,
   count : Int64,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
-) -> Result[Array[Int], RowIssue] {
+) -> Result[Array[Int32], RowIssue] {
   if count < 1L ||
     max_rows < 0 ||
     control.remaining < 0 ||
@@ -30,7 +30,7 @@ fn[T : RelationRows] evaluate_top_k_selection(
     !reserve_slots(workspace, width) {
     return Err(RowLimit)
   }
-  let ordinals : Map[String, Int] = Map([])
+  let ordinals : Map[String, Int32] = Map([])
   for i = 0; i < width; i = i + 1 {
     if !spend_control(control, 1) || !spend_control_text(control, names[i]) {
       return Err(RowLimit)
@@ -85,7 +85,7 @@ fn[T : RelationRows] evaluate_top_k_selection(
     Ok(indices) => indices
     Err(issue) => return Err(ordering_row_issue(issue))
   }
-  let selected : Array[Int] = []
+  let selected : Array[Int32] = []
   let mut leader = -1
   let mut in_partition = 0L
   for index in sorted {
@@ -141,7 +141,7 @@ fn evaluate_top_k_rows(
   input : Table,
   output_id : String,
   count : Int64,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,

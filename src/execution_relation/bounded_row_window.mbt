@@ -32,7 +32,7 @@ fn bounded_window_input_available(input : BoundedRowWindowInput) -> Bool {
 fn bounded_window_input_matches(
   input : BoundedRowWindowInput,
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
 ) -> Bool {
   match input {
     CompletedWindowInput(read) =>
@@ -51,7 +51,7 @@ fn bounded_window_input_schema(input : BoundedRowWindowInput) -> @schema.Schema 
 }
 
 ///|
-fn bounded_window_input_count(input : BoundedRowWindowInput) -> Int {
+fn bounded_window_input_count(input : BoundedRowWindowInput) -> Int32 {
   match input {
     CompletedWindowInput(read) => producer_read_row_count(read)
     SuppliedWindowInput(read) => supplied_relation_read_row_count(read)
@@ -61,8 +61,8 @@ fn bounded_window_input_count(input : BoundedRowWindowInput) -> Int {
 ///|
 fn bounded_window_input_cell(
   input : BoundedRowWindowInput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Value? {
   match input {
     CompletedWindowInput(read) => producer_read_cell(read, row, column)
@@ -98,29 +98,29 @@ priv struct BoundedRowWindowState {
   mut port_preparation : TrustedOutputPreparation?
   mut phase : BoundedRowWindowPhase
   mut input_names : Array[String]
-  mut output_columns : Array[Int]
-  input_ordinals : Map[String, Int]
-  mut field : Int
-  mut time_column : Int
+  mut output_columns : Array[Int32]
+  input_ordinals : Map[String, Int32]
+  mut field : Int32
+  mut time_column : Int32
   mut saw_start : Bool
   mut saw_end : Bool
-  mut charge_row : Int
-  mut charge_column : Int
+  mut charge_row : Int32
+  mut charge_column : Int32
   mut charge_open : Bool
   mut charge_measure : SteppedValueMeasure?
-  mut source : Int
+  mut source : Int32
   mut time : @grid.Coordinate?
   mut current : @bigint.BigInt
   size : @bigint.BigInt
   step : @bigint.BigInt
   mut memberships : Array[(Double, Double)]
-  mut membership : Int
-  mut column : Int
+  mut membership : Int32
+  mut column : Int32
   mut checked_row : Array[@admitted.Value]
   mut output_recheck : @admitted.RecheckCursor?
   mut output_charge : BoundedOutputRowCharge?
-  mut emitted : Int
-  max_rows : Int
+  mut emitted : Int32
+  max_rows : Int32
 }
 
 ///|
@@ -161,7 +161,7 @@ pub enum BoundedRowWindowPoll {
   BoundedRowWindowFailed(
     BoundedRowWindowIssue,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   BoundedRowWindowStopped(@bounded.StopReason, progress~ : Int64, work~ : Int64)
 }
@@ -169,8 +169,8 @@ pub enum BoundedRowWindowPoll {
 ///|
 fn bounded_row_window_failure(
   issue : BoundedRowWindowIssue,
-  progress : Int,
-  work : Int,
+  progress : Int32,
+  work : Int32,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedRowWindowIssue] {
   @bounded.Failed(issue, progress, work)
 }
@@ -215,7 +215,7 @@ fn cleanup_bounded_row_window_state(state : BoundedRowWindowState) -> Bool {
 ///|
 fn bounded_row_window_step(
   state : BoundedRowWindowState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedRowWindowIssue] {
   let mut used = 0
@@ -652,13 +652,13 @@ fn start_bounded_row_window_with_input(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : BoundedRowWindowInput,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedRowWindowExecution, BoundedRowWindowIssue] {
   if max_rows < 0 ||
     max_work < 0 ||
@@ -789,13 +789,13 @@ pub fn start_bounded_row_window(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedRowWindowExecution, BoundedRowWindowIssue] {
   start_bounded_row_window_with_input(
     engine,
@@ -816,13 +816,13 @@ pub fn start_bounded_row_window_supplied(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : SuppliedRelationRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedRowWindowExecution, BoundedRowWindowIssue] {
   start_bounded_row_window_with_input(
     engine,
@@ -841,7 +841,7 @@ pub fn start_bounded_row_window_supplied(
 ///|
 pub fn advance_bounded_row_window(
   value : BoundedRowWindowExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedRowWindowPoll, BoundedRowWindowIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

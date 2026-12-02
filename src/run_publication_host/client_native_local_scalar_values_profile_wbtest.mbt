@@ -16,7 +16,7 @@ fn scalar_profile_cursor(wire : String) -> @decode.Cursor {
 ///|
 fn scalar_profile_prepared(
   document : String,
-  bindings? : @decode.Cursor? = None,
+  bindings~ : @decode.Cursor? = None,
 ) -> PreparedClientProgram raise {
   let environment = admit_client_check_environment(
     run_materials_environment_wire,
@@ -196,9 +196,9 @@ test "scalar profile checks unused declarations while public preparation retains
     is @checked.Source(
       @checked.Identity(
         @context.References(
-          @context.Usage(@program_refs.UnusedParameter(declaration))
-        )
-      )
+          @context.Usage(@program_refs.UnusedParameter(declaration)),
+        ),
+      ),
     ) else {
     fail("retain original unused parameter cause")
   }

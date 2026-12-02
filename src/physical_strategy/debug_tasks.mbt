@@ -1,11 +1,12 @@
 ///|
 /// A requested Debug boundary is a physical capability, not a language rule.
 /// Normal preparation keeps its original fusion strategy and GraphIssue.
+#derive(Eq, Debug)
 pub(all) enum DebugTaskGraphIssue {
   Graph(GraphIssue)
-  BoundaryUnavailable(Int, Int)
-  InputBoundaryUnavailable(Int, Int)
-} derive(Eq, Debug)
+  BoundaryUnavailable(Int32, Int32)
+  InputBoundaryUnavailable(Int32, Int32)
+}
 
 ///|
 /// Prepare physical per-operation tasks BEFORE this Run's compilation and any
@@ -15,10 +16,10 @@ pub(all) enum DebugTaskGraphIssue {
 pub fn prepare_checked_debug_dag(
   program : @checked.CheckedProgram,
   owners : Array[@lower.BoundPrepared],
-  max_tasks : Int,
-  max_work : Int,
-  source_free_root? : Bool = false,
-  captured_prefix? : Int = 1,
+  max_tasks : Int32,
+  max_work : Int32,
+  source_free_root~ : Bool = false,
+  captured_prefix~ : Int32 = 1,
 ) -> Result[CheckedDAG, DebugTaskGraphIssue] {
   if @checked.checked_program_has_effects(program) {
     return Err(Graph(EffectGraphOwnerRequired))
@@ -43,13 +44,13 @@ pub fn prepare_checked_debug_dag(
 // For Effects the checked private Result inputs are already roots here.
 fn expand_debug_logical_dag(
   logical : CheckedDAG,
-  max_tasks : Int,
-  remaining : Int,
+  max_tasks : Int32,
+  remaining : Int32,
 ) -> Result[CheckedDAG, DebugTaskGraphIssue] {
   let program = logical.program
   let work = Ref(remaining)
   try {
-    let boundaries : Array[Int?] = []
+    let boundaries : Array[Int32?] = []
     for stage in 0..<logical.owners.length() {
       carrier_work(work)
       let prepared = @lower.bound_preparation(logical.owners[stage])

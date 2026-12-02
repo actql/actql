@@ -152,7 +152,7 @@ pub fn resident_retained_producer_authorized(
   context : ResidentRetainedProducerContext,
   delegation : @resident.ResidentRetainedInputDelegation,
   request : @transfer.RemoteTransferRequest,
-  site_generation : Int,
+  site_generation : Int32,
   at : String,
 ) -> Bool {
   let producer = context.producer
@@ -206,7 +206,7 @@ pub fn prepare_resident_effect_retained_producer_context(
   admission : ResidentRunAdmission,
   limits : @host.ClientEffectComputationLimits,
   delegation : @resident.ResidentSiteDelegation,
-  site_generation : Int,
+  site_generation : Int32,
   intent : @remote.RemoteRetainedInputIntent,
   at : String,
   installed_contracts : @local.ClientInstalledSequenceContracts,

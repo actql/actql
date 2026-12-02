@@ -3,7 +3,7 @@
 // originals. Validation Sets, dependency maps, media/reference pairs and old/
 // new Array backing are priced by their existing collection owner. No parser
 // or callback executes before this same Request grows for those containers.
-fn request_model_material_collection_bytes(count : Int) -> Int64? {
+fn request_model_material_collection_bytes(count : Int32) -> Int64? {
   if count < 0 {
     return None
   }
@@ -35,7 +35,9 @@ fn request_model_material_collection_bytes(count : Int) -> Int64? {
 // Existing Source preflight observes only the original wire geometry. It
 // builds no contract tree and decides no admission. Its cursor is cancelled
 // before the real native parser, including every refused/incomplete preflight.
-fn request_model_material_source_geometry(wire : String) -> (Int, Int, Int)? {
+fn request_model_material_source_geometry(
+  wire : String,
+) -> (Int32, Int32, Int32)? {
   let maximum = 3L * wire.length().to_int64()
   if maximum < 1L || maximum > 2147483647L {
     return None
@@ -46,14 +48,14 @@ fn request_model_material_source_geometry(wire : String) -> (Int, Int, Int)? {
       {
         max_input_bytes: maximum.to_int(),
         max_nodes: maximum.to_int(),
-        max_depth: Int::min(100, maximum.to_int()),
+        max_depth: Int32::min(100, maximum.to_int()),
       },
       data_keys=true,
     ) {
     Err(_) => return None
     Ok(value) => value
   }
-  fn observe() -> (Int, Int, Int)? {
+  fn observe() -> (Int32, Int32, Int32)? {
     while true {
       match @source.advance_json_source_preflight(cursor, 4096) {
         Err(_) => return None
@@ -98,9 +100,9 @@ let request_model_material_preflight_control_bytes : Int64 = {
 // coexist, so their TOTAL backing is retained in addition to active parse
 // scratch. No codec ceiling is multiplied by the number of operations.
 fn request_model_material_body_bytes(
-  count : Int,
-  wire_at : (Int) -> String,
-  source_geometry? : Bool = false,
+  count : Int32,
+  wire_at : (Int32) -> String,
+  source_geometry~ : Bool = false,
 ) -> Int64? {
   let mut retained : @execution.PreparationRepresentationUnits = {
     record_headers: 0L,
@@ -124,10 +126,10 @@ fn request_model_material_body_bytes(
     // reader's original semantic/error boundary; sizing never admits it.
     let geometry = if source_geometry {
       request_model_material_source_geometry(wire).unwrap_or(
-        (bytes.to_int(), bytes.to_int(), Int::min(100, bytes.to_int())),
+        (bytes.to_int(), bytes.to_int(), Int32::min(100, bytes.to_int())),
       )
     } else {
-      (bytes.to_int(), bytes.to_int(), Int::min(100, bytes.to_int()))
+      (bytes.to_int(), bytes.to_int(), Int32::min(100, bytes.to_int()))
     }
     guard program_artifact_parse_layout(geometry) is Some(parse) &&
       @execution.compose_preparation_representation([
@@ -176,15 +178,15 @@ fn request_model_material_body_bytes(
 pub fn[I] prepare_request_model_contract_materials(
   owner : ClientRequestPreparation[I],
   input : I,
-  count : Int,
-  wire_at : (Int) -> String,
-  container_count : Int,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+  count : Int32,
+  wire_at : (Int32) -> String,
+  container_count : Int32,
+) -> Unit raise ClientRequestProgramPlanIssue {
   let prepared : ClientLocalSequenceOwner = match owner.phase {
     ModelPlanReserved => {
       guard owner.compiled_program is Some(original) &&
         owner.program_capacity is Some(_) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       Pure(original)
     }
@@ -192,11 +194,11 @@ pub fn[I] prepare_request_model_contract_materials(
       guard owner.compiled_effect is Some(original) &&
         owner.effect_capacity is Some(_) &&
         owner.effect_plan is None else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       Effect(original)
     }
-    _ => return Err(Preparation(ForeignOriginal))
+    _ => raise Preparation(ForeignOriginal)
   }
   let original_phase = owner.phase
   guard owner.input is Some(original) &&
@@ -210,7 +212,7 @@ pub fn[I] prepare_request_model_contract_materials(
     ) &&
     owner.program_compilation is None &&
     !owner.program_body_attempted else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   // This selects only the original material-construction purpose before a
   // Graph exists. Its checked Serialize/Infer coordinates are DATA inventory;
@@ -291,25 +293,21 @@ pub fn[I] prepare_request_model_contract_materials(
     material_profile &&
     request_model_material_collection_bytes(count + container_count)
     is Some(collections) else {
-    return Err(Installed(Unsupported))
+    raise Installed(Unsupported)
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[Unit, ClientRequestProgramPlanIssue] = preparation_module_call(
     () => {
-      match
-        reserve_request_model_graph_construction(
-          owner, input, prepared, collections,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(
+        owner, input, prepared, collections,
+      ) catch {
+        issue => return Err(issue)
       }
       guard request_model_material_body_bytes(count, wire_at) is Some(bytes) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_model_graph_construction(owner, input, prepared, bytes) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(owner, input, prepared, bytes) catch {
+        issue => return Err(issue)
       }
       // Every distinct original reader grows for its actual inputs before entry.
       // Retain the actual capacity debit; drop only this completed quote alias.
@@ -328,6 +326,7 @@ pub fn[I] prepare_request_model_contract_materials(
       }
     },
   )
+  result.unwrap_or_error()
 }
 
 ///|

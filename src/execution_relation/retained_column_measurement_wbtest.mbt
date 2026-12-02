@@ -119,7 +119,7 @@ test "captured value evidence counts exact nulls per column" {
   }
   let (receipt, _) = finish_admitted_output_stream(stream).unwrap()
   let evidence = receipt.value_measurement.unwrap()
-  let nulls : Map[String, Int] = Map([])
+  let nulls : Map[String, Int32] = Map([])
   for index, column in evidence.columns {
     let name = @schema.reference_name(
       @schema.field_at(receipt.schema, column).unwrap().name,

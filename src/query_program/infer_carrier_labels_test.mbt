@@ -32,7 +32,7 @@ test "omitted INFER key retains a scoped hidden rename through row watermark" {
       true,
     )
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(origin), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(origin), }),
     ) else {
     fail("expected the original located hidden-reference refusal")
   }

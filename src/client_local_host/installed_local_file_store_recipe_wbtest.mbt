@@ -1,12 +1,12 @@
 ///|
 fn local_file_store_recipe_fixture(
-  native_bytes? : Int64 = 6000L,
-  components? : Int = 128,
-  window? : Int = 65536,
-  body? : Int = 100000,
-  request? : Int = 100000,
-  control_wire? : Int? = None,
-  control_response? : Int? = None,
+  native_bytes~ : Int64 = 6000L,
+  components~ : Int32 = 128,
+  window~ : Int32 = 65536,
+  body~ : Int32 = 100000,
+  request~ : Int32 = 100000,
+  control_wire~ : Int32? = None,
+  control_response~ : Int32? = None,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   installed_local_file_store_recipe_capacities(
     body,

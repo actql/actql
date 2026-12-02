@@ -31,7 +31,7 @@ pub fn public_model_task_document_construction_extent(
     }
     previous_slash = unit == 92
   }
-  let b = Int::max(1, bytes)
+  let b = Int32::max(1, bytes)
   let n = limits.bodies.max_nodes
   let d = limits.bodies.max_depth
   let source = if yaml {
@@ -82,8 +82,8 @@ pub fn public_model_task_document_construction_extent(
 
 ///|
 fn model_task_decode_construction(
-  nodes : Int,
-  depth : Int,
+  nodes : Int32,
+  depth : Int32,
 ) -> RegistryConstructionExtent? {
   guard @decode.admission_construction_inventory(
       nodes, nodes, nodes, nodes, depth,
@@ -112,7 +112,7 @@ fn model_task_decode_construction(
 ///|
 fn model_task_contract_construction(
   limits : ModelTaskLimits,
-  selected_text : Int,
+  selected_text : Int32,
 ) -> RegistryConstructionExtent? {
   let n = limits.bodies.max_nodes
   let d = limits.bodies.max_depth
@@ -301,9 +301,9 @@ pub fn public_model_task_declaration_retained_extent(
 
 ///|
 fn model_task_contract_read_bounds(
-  nodes : Int,
-  depth : Int,
-  text : Int,
+  nodes : Int32,
+  depth : Int32,
+  text : Int32,
 ) -> @value_contract.ReadConstructionInventory? {
   if nodes < 1 || depth < 0 || text < 0 {
     return None

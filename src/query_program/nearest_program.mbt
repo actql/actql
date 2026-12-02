@@ -202,7 +202,7 @@ fn nearest_vector_slot(
   ranges : Array[(@query.NamePart, Array[(String, String)])],
   reserved : Array[String],
   fields : Array[(String, @builder.Node)],
-  max_work : Int,
+  max_work : Int32,
 ) -> String raise Abort {
   if @query.expression_node(expression, @query.expression_root(expression)).unwrap().kind
     is Reference(path) {
@@ -266,7 +266,7 @@ fn nearest_vector_roles(
 fn nearest_hit_only_projection(
   construction : Construction,
   query : @query.Query,
-  index : Int,
+  index : Int32,
   name : @query.NamePart,
 ) -> Bool raise Abort {
   guard @query.operation_at(query, index + 1)
@@ -311,14 +311,14 @@ fn lower_nearest_steps(
   ranges : Array[(@query.NamePart, Array[(String, String)])],
   physical : Array[String],
   initial : Array[(String, @builder.Node)],
-  index : Int,
+  index : Int32,
   input_names : Array[String],
-  max_work : Int,
-  query_typed? : (@carrier.Vectors, String)? = None,
-  candidate_typed? : @carrier.Vectors? = None,
-  checked_prefix? : ((Array[@builder.Node]) -> @pipeline.CheckedPipeline raise Abort)? = None,
-  completion_limits? : Limits? = None,
-  hit_only_projection? : Bool = false,
+  max_work : Int32,
+  query_typed~ : (@carrier.Vectors, String)? = None,
+  candidate_typed~ : @carrier.Vectors? = None,
+  checked_prefix~ : ((Array[@builder.Node]) -> @pipeline.CheckedPipeline raise Abort)? = None,
+  completion_limits~ : Limits? = None,
+  hit_only_projection~ : Bool = false,
 ) -> (Array[Array[(String, @builder.Node)]], Array[String]) raise Abort {
   if clause.candidate_alias_explicit &&
     ranges.any(range => same_name(range.0, clause.candidate_alias)) {

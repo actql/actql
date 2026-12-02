@@ -4,8 +4,8 @@
 /// quantum one. Returns "complete", or the limit issue ("input_limit" or
 /// "row_limit") that stopped the join, with the work the join charged.
 fn run_same_stage_join_budget(
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
 ) -> (String, Int64) raise {
   let ledger_limits : @resources.LedgerLimits = {
     planning_work: 10000,
@@ -52,8 +52,8 @@ fn run_same_stage_join_budget(
     },
     None,
   ).unwrap()
-  let ops : Array[@local_driver.LocalManagedDispatchOperations[Int]] = []
-  let outputs : Array[@execution.ManagedCompletedOutput[Int]] = []
+  let ops : Array[@local_driver.LocalManagedDispatchOperations[Int32]] = []
+  let outputs : Array[@execution.ManagedCompletedOutput[Int32]] = []
   let rows : Array[Array[String]] = []
   let lives : Array[Ref[Bool]] = []
   for task in 1..<5 {
@@ -99,12 +99,12 @@ fn run_same_stage_join_budget(
         }
       }
       Err(
-        @local_driver.Configuration(@connector.Execution(@execution.InputLimit))
+        @local_driver.Configuration(@connector.Execution(@execution.InputLimit)),
       ) => outcome = "input_limit"
       Err(
         @local_driver.Configuration(
-          @connector.Execution(@execution.Rows(_, @execution.RowLimit))
-        )
+          @connector.Execution(@execution.Rows(_, @execution.RowLimit)),
+        ),
       ) => outcome = "row_limit"
       Err(_) => outcome = "other"
     }

@@ -84,7 +84,7 @@ fn run_window_group_domain(
 
 ///|
 fn window_group_domain_row(
-  id : Int,
+  id : Int32,
   key : Value,
   value : Value,
 ) -> Array[Value] {

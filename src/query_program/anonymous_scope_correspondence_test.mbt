@@ -36,7 +36,7 @@ test "anonymous positional set output preserves None across another CTE" {
   let source = "WITH t AS (SELECT 1 UNION ALL SELECT 2), u AS (SELECT * FROM t) SELECT * FROM u"
   let script = @query.parse_query_script(source, syntax_limits()).unwrap()
   let document = @query.script_document(script)
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     script,
     { ..fixture_context(), inputs: [], },
     construction_limits(),
@@ -56,10 +56,14 @@ test "standalone set binding also resolves ORDER before display naming" {
   let source = "SELECT 1 UNION ALL SELECT 2 ORDER BY f0_"
   let query = @query.parse_query(source, syntax_limits()).unwrap()
   match
-    compile(query, { ..fixture_context(), inputs: [], }, construction_limits()) {
+    @query_program.compile(
+      query,
+      { ..fixture_context(), inputs: [], },
+      construction_limits(),
+    ) {
     Err(UnknownColumn) | Err(UnsupportedOrdering) => ()
     Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(origin), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(origin), }),
     ) => assert_true(@origin.belongs_to(@query.query_document(query), origin))
     Err(_) => fail("expected the original unknown output-name refusal")
     Ok(_) => fail("a display label became a standalone set alias")
@@ -72,7 +76,7 @@ test "a joined CTE retains anonymous roles for its next consumer" {
   for source in [prefix + "SELECT f1_ FROM j", prefix + "SELECT j.f1_ FROM j"] {
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -80,8 +84,8 @@ test "a joined CTE retains anonymous roles for its next consumer" {
       Err(UnknownColumn) => ()
       Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) =>
         assert_true(@origin.belongs_to(@query.script_document(script), origin))
       Err(_) => fail("expected the original unknown SQL name")

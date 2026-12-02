@@ -51,8 +51,8 @@ test "declaration continuation preserves first typed refusal and one-short sourc
     first
     is Err(
       @parameter_binding.Contract(
-        @contract.ContractIssue(@contract.UnknownType("unknown"), ..)
-      )
+        @contract.ContractIssue(@contract.UnknownType("unknown"), ..),
+      ),
     ),
   )
   let again = @parameter_binding.finish_declaration_read(original)
@@ -64,7 +64,7 @@ test "declaration continuation preserves first typed refusal and one-short sourc
   assert_true(
     short
     is Err(
-      @parameter_binding.ParameterIssue(@parameter_binding.BudgetExceeded, ..)
+      @parameter_binding.ParameterIssue(@parameter_binding.BudgetExceeded, ..),
     ),
   )
   assert_eq((n, b), (2, 1))
@@ -91,7 +91,7 @@ test "ordinary declaration readers keep independent owners outside one split con
   assert_true(
     failed
     is Err(
-      @parameter_binding.ParameterIssue(@parameter_binding.BudgetExceeded, ..)
+      @parameter_binding.ParameterIssue(@parameter_binding.BudgetExceeded, ..),
     ),
   )
   assert_eq((n, b), (2, 1))

@@ -3,7 +3,7 @@
 /// Provider permission and approval. Dynamic Mapping and Result selection
 /// comes from the original checked preparation and actual capture Owners.
 pub(all) struct NativeResidentEffectReviewConfiguration {
-  stage : Int
+  stage : Int32
   effect_id : String
   api_version : String
   runtime_bundle_cid : String
@@ -18,13 +18,13 @@ pub(all) struct NativeResidentEffectReviewConfiguration {
   body_limits : @catalog.WriteBodyLimits
   request_limits : @catalog.WriteRequestLimits
   observation_limits : @catalog.TargetObservationLimits
-  max_rows : Int
-  max_fields : Int
+  max_rows : Int32
+  max_fields : Int32
   // Whole evidence validation has its own caller-owned budget, independent
   // of the result-row export workspace.
-  max_capture_workspace_entries : Int
-  max_work : Int
-  max_utf16_units : Int
+  max_capture_workspace_entries : Int32
+  max_work : Int32
+  max_utf16_units : Int32
 }
 
 ///|
@@ -54,8 +54,8 @@ fn native_resident_create_mapping_from_shape(
   connector_id : String,
   resource : String,
   limits : @catalog.DeclarationLimits,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[
   (@catalog.ExecutionMapping, @catalog.WriteProjection),
   NativeResidentEffectCatalogPolicyIssue,
@@ -144,15 +144,15 @@ fn native_resident_create_mapping_from_shape(
 /// A matching name in a new Catalog cannot replace that Owner or its CID.
 pub fn prepare_native_resident_create_review_mapping(
   prepared : @host.PreparedClientEffectComputation,
-  stage : Int,
+  stage : Int32,
   effect_id : String,
   catalog : @catalog.CatalogObservation,
   binding : @catalog.CatalogObservationBinding,
   connector_id : String,
   resource : String,
   limits : @catalog.DeclarationLimits,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[
   (@catalog.ExecutionMapping, @catalog.WriteProjection),
   NativeResidentEffectCatalogPolicyIssue,
@@ -200,9 +200,9 @@ pub fn prepare_native_resident_create_review_mapping(
 /// Multiple matches are refused rather than silently selecting a candidate.
 fn native_resident_review_result_index(
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  max_work : Int,
-) -> Int? {
+  member_index : Int32,
+  max_work : Int32,
+) -> Int32? {
   let count = @strategy.captured_effect_local_result_count(inputs)
   if max_work < 1 || count > max_work {
     return None

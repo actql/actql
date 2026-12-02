@@ -3,10 +3,10 @@
 /// These limits do not borrow capacity from row payload or logical value
 /// identity generation.
 pub(all) struct RelationSchemaIdentityLimits {
-  max_fields : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_fields : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -24,9 +24,9 @@ pub(all) enum RelationSchemaIdentityIssue {
 struct RelationSchemaIdentity {
   cid : String
   wire : String
-  bytes : Int
-  nodes : Int
-  fields : Int
+  bytes : Int32
+  nodes : Int32
+  fields : Int32
   field_names : Array[String]
 }
 
@@ -35,17 +35,17 @@ struct RelationSchemaIdentityPreparation {
   mut schema : @schema.Schema?
   mut hash_writer : @encode.Writer?
   mut wire_writer : @encode.Writer?
-  max_frames : Int
-  fields : Int
-  mut pass : Int
-  mut field : Int
-  mut phase : Int
+  max_frames : Int32
+  fields : Int32
+  mut pass : Int32
+  mut field : Int32
+  mut phase : Int32
   mut key : @encode.OrderedKeyEmitCursor?
   mut contract : @contract.CheckedEmission?
   mut names : Array[String]
   mut identity : RelationSchemaIdentity?
   measurement_only : Bool
-  mut measured : (Int, Int, Int)?
+  mut measured : (Int32, Int32, Int32)?
   mut closed : Bool
   mut name_headers : Int64
   mut name_utf16 : Int64
@@ -69,9 +69,9 @@ fn start_relation_schema_output(
   schema : @schema.Schema,
   limits : RelationSchemaIdentityLimits,
   measurement_only : Bool,
-  work? : ((Int) -> Bool)? = None,
-  max_measurement_frames? : Int = 2147483647,
-  cid_only? : Bool = false,
+  work~ : ((Int32) -> Bool)? = None,
+  max_measurement_frames~ : Int32 = 2147483647,
+  cid_only~ : Bool = false,
 ) -> Result[RelationSchemaIdentityPreparation, RelationSchemaIdentityIssue] {
   if limits.max_fields < 0 ||
     limits.max_bytes < 0 ||
@@ -191,8 +191,8 @@ pub fn cancel_relation_schema_identity(
 /// precedes wire emission, preserving the original writer failure precedence.
 pub fn advance_relation_schema_identity(
   value : RelationSchemaIdentityPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), RelationSchemaIdentityIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), RelationSchemaIdentityIssue] {
   if value.closed || quantum <= 0 {
     return Err(Closed)
   }
@@ -344,7 +344,7 @@ pub fn finish_relation_schema_identity(
 pub fn identify_relation_schema(
   schema : @schema.Schema,
   limits : RelationSchemaIdentityLimits,
-  work? : ((Int) -> Bool)? = None,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> Result[RelationSchemaIdentity, RelationSchemaIdentityIssue] {
   let value = match start_relation_schema_output(schema, limits, false, work~) {
     Ok(value) => value
@@ -366,7 +366,7 @@ pub fn identify_relation_schema(
 fn identify_relation_sample_schema_cid(
   schema : @schema.Schema,
   limits : RelationSchemaIdentityLimits,
-  work : (Int) -> Bool,
+  work : (Int32) -> Bool,
 ) -> Result[String, RelationSchemaIdentityIssue] {
   let value = match
     start_relation_schema_output(
@@ -397,7 +397,7 @@ fn identify_relation_sample_schema_cid(
 pub fn measure_relation_schema_identity(
   schema : @schema.Schema,
   limits : RelationSchemaIdentityLimits,
-) -> Result[(Int, Int, Int), RelationSchemaIdentityIssue] {
+) -> Result[(Int32, Int32, Int32), RelationSchemaIdentityIssue] {
   measure_relation_schema_identity_with_frames(schema, limits, 2147483647)
 }
 
@@ -405,9 +405,9 @@ pub fn measure_relation_schema_identity(
 fn measure_relation_schema_identity_with_frames(
   schema : @schema.Schema,
   limits : RelationSchemaIdentityLimits,
-  frames : Int,
-  work? : ((Int) -> Bool)? = None,
-) -> Result[(Int, Int, Int), RelationSchemaIdentityIssue] {
+  frames : Int32,
+  work~ : ((Int32) -> Bool)? = None,
+) -> Result[(Int32, Int32, Int32), RelationSchemaIdentityIssue] {
   let value = match
     start_relation_schema_output(
       schema,
@@ -449,6 +449,8 @@ pub fn relation_schema_field_names(
 }
 
 ///|
-pub fn relation_schema_usage(value : RelationSchemaIdentity) -> (Int, Int, Int) {
+pub fn relation_schema_usage(
+  value : RelationSchemaIdentity,
+) -> (Int32, Int32, Int32) {
   (value.bytes, value.nodes, value.fields)
 }

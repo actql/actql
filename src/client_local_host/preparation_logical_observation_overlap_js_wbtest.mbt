@@ -15,7 +15,7 @@ test "ordinary manager admission registry dispatch and Host holders coexist with
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let handler = @resources.borrow_preparation_body_sibling(manager).unwrap()
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,

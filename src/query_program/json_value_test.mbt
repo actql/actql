@@ -6,7 +6,7 @@ test "SQL JSON_VALUE checks original String input and admitted Json data" {
       "WITH t AS (SELECT '{\"a\":1}' AS doc, '$.a' AS p) SELECT JSON_VALUE(doc, p) AS result FROM t",
       "SELECT JSON_VALUE(NULL) AS result",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -28,7 +28,7 @@ test "SQL JSON_VALUE refuses an unsupported first argument or a non-String path"
       "SELECT JSON_VALUE(1) AS result", "SELECT JSON_VALUE('{}', 1) AS result",
     ] {
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),

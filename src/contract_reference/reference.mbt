@@ -1,5 +1,5 @@
 ///|
-fn reference_char(unit : Int) -> Bool {
+fn reference_char(unit : Int32) -> Bool {
   (unit >= 0x30 && unit <= 0x39) ||
   (unit >= 0x41 && unit <= 0x5a) ||
   (unit >= 0x61 && unit <= 0x7a) ||
@@ -10,7 +10,7 @@ fn reference_char(unit : Int) -> Bool {
 }
 
 ///|
-fn reference_alphanumeric(unit : Int) -> Bool {
+fn reference_alphanumeric(unit : Int32) -> Bool {
   (unit >= 0x30 && unit <= 0x39) ||
   (unit >= 0x41 && unit <= 0x5a) ||
   (unit >= 0x61 && unit <= 0x7a)

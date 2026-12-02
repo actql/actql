@@ -38,7 +38,7 @@ test "Effect materials fund each actual projection before construction and reuse
     peak.val = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
     calls.val += 1
     Ok("complete-original")
-  }).unwrap()
+  })
   assert_eq(result, "complete-original")
   assert_eq(calls.val, 1)
   assert_eq(checks.val, 5)
@@ -73,11 +73,8 @@ test "Effect materials keep the original byte-short refusal before allocating th
     0L,
   ).unwrap()
   let built = Ref(false)
-  let result : Result[String, ClientRequestProgramPlanIssue] = construct_request_effect_materials(
-    parent,
-    input,
-    prepared,
-    body => {
+  let result : Result[String, ClientRequestProgramPlanIssue] = Ok(
+    construct_request_effect_materials(parent, input, prepared, body => {
       if !body("environment", 65537, 512, 8) {
         return Err(
           @publication_host.Input(@publication_host.MaterialsMalformed),
@@ -85,8 +82,10 @@ test "Effect materials keep the original byte-short refusal before allocating th
       }
       built.val = true
       Ok("unfunded")
-    },
-  )
+    }),
+  ) catch {
+    issue => Err(issue)
+  }
   assert_true(result is Err(Preparation(Capacity(Resource(RetentionLimit)))))
   assert_false(built.val)
   let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
@@ -114,21 +113,19 @@ test "Effect material current refusal preserves its successful prefix and fences
   let accepted = Ref(false)
   let refused = Ref(false)
   action.val = Some(() => {
-    let nested : Result[String, ClientRequestProgramPlanIssue] = construct_request_effect_materials(
-      parent,
-      input,
-      prepared,
-      _ => Ok("foreign-reentry"),
-    )
+    let nested : Result[String, ClientRequestProgramPlanIssue] = Ok(
+      construct_request_effect_materials(parent, input, prepared, _ => {
+        Ok("foreign-reentry")
+      }),
+    ) catch {
+      issue => Err(issue)
+    }
     if nested is Err(Preparation(ForeignOriginal)) {
       reentries.val += 1
     }
   })
-  let result : Result[String, ClientRequestProgramPlanIssue] = construct_request_effect_materials(
-    parent,
-    input,
-    prepared,
-    body => {
+  let result : Result[String, ClientRequestProgramPlanIssue] = Ok(
+    construct_request_effect_materials(parent, input, prepared, body => {
       accepted.val = body("environment", 65537, 512, 8)
       prefix.val = Some(
         @resources.preparation_capacity_working_extents(capacity, input).unwrap(),
@@ -136,8 +133,10 @@ test "Effect material current refusal preserves its successful prefix and fences
       live.val = false
       refused.val = !body("run_materials", 70000, 32, 2)
       Err(@publication_host.Input(@publication_host.MaterialsMalformed))
-    },
-  )
+    }),
+  ) catch {
+    issue => Err(issue)
+  }
   assert_true(result is Err(Preparation(Capacity(_))))
   assert_true(reentries.val > 0)
   assert_true(accepted.val && refused.val)
@@ -171,11 +170,8 @@ test "Effect material successful return cannot cut scratch after original curren
     let prefix = Ref((0L, 0L))
     let retire_refused = Ref(false)
     let request_refused = Ref(false)
-    let result : Result[String, ClientRequestProgramPlanIssue] = construct_request_effect_materials(
-      parent,
-      input,
-      prepared,
-      body => {
+    let result : Result[String, ClientRequestProgramPlanIssue] = Ok(
+      construct_request_effect_materials(parent, input, prepared, body => {
         if !body("environment", 65537, 512, 8) {
           return Err(
             @publication_host.Input(@publication_host.MaterialsMalformed),
@@ -197,8 +193,10 @@ test "Effect material successful return cannot cut scratch after original curren
           }
         })
         Ok("returned-original")
-      },
-    )
+      }),
+    ) catch {
+      issue => Err(issue)
+    }
     assert_true(result is Err(Preparation(Capacity(_))))
     assert_true(retire_refused.val && request_refused.val)
     assert_eq(

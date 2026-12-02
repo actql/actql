@@ -4,7 +4,7 @@
 fn mark_annotation(
   root : @wire.Cursor,
   declaration : @wire.Cursor,
-  omitted : Map[Int, Bool],
+  omitted : Map[Int32, Bool],
 ) -> Unit {
   guard @wire.open_object(declaration) is Ok(view) else { return }
   if @wire.lookup(view, "meta") is Some(annotation) {
@@ -17,7 +17,7 @@ fn mark_declaration_annotations(
   root : @wire.Cursor,
   owner : @wire.Cursor,
   name : String,
-  omitted : Map[Int, Bool],
+  omitted : Map[Int32, Bool],
 ) -> Unit {
   guard @wire.open_object(owner) is Ok(view) else { return }
   guard @wire.lookup(view, name) is Some(declarations) else { return }
@@ -32,7 +32,7 @@ fn mark_declaration_annotations(
 fn mark_step_annotations(
   root : @wire.Cursor,
   stage : @wire.Cursor,
-  omitted : Map[Int, Bool],
+  omitted : Map[Int32, Bool],
 ) -> Unit {
   guard @wire.open_object(stage) is Ok(view) else { return }
   guard @wire.lookup(view, "steps") is Some(steps) else { return }
@@ -46,7 +46,7 @@ fn mark_step_annotations(
 fn emit_without_annotations(
   root : @wire.Cursor,
   cursor : @wire.Cursor,
-  omitted : Map[Int, Bool],
+  omitted : Map[Int32, Bool],
   out : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   if @wire.array_length(cursor) is Some(count) {
@@ -122,7 +122,7 @@ pub fn emit_metadata_stripped_program(
   out : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   let root = program.body
-  let omitted : Map[Int, Bool] = Map([])
+  let omitted : Map[Int32, Bool] = Map([])
   mark_annotation(root, root, omitted)
   for name in ["params", "bindings", "results"] {
     mark_declaration_annotations(root, root, name, omitted)
@@ -169,7 +169,7 @@ pub fn emit_source_free_unit_program(
   if @wire.object_length(inputs) != Some(0) {
     return false
   }
-  let omitted : Map[Int, Bool] = Map([])
+  let omitted : Map[Int32, Bool] = Map([])
   mark_declaration_annotations(root, body, "results", omitted)
   mark_step_annotations(root, body, omitted)
   @encode.begin_object(out)

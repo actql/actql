@@ -59,8 +59,8 @@ pub fn InstalledArenaHost::prepare_sqlite_library(
   domain : InstalledArenaDomain,
   path : String,
   heap_bytes : Int64,
-  diagnostic_ceiling : Int,
-  command_member? : @filesystem.NativeObservedComponentMember? = None,
+  diagnostic_ceiling : Int32,
+  command_member~ : @filesystem.NativeObservedComponentMember? = None,
 ) -> Result[InstalledArenaSqliteAcquisition, InstalledArenaSqliteIssue] {
   match self.require_domain_read_current(domain) {
     Err(issue) => return Err(Domain(issue))

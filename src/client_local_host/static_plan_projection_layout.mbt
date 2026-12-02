@@ -67,7 +67,7 @@ pub fn client_static_plan_projection_layout(
     })
     is Some(collections) &&
     @encode.text_writer_construction_inventory(
-      Int::max(2, geometry.max_quoted_text_bytes),
+      Int32::max(2, geometry.max_quoted_text_bytes),
       1,
       1,
     )

@@ -36,8 +36,8 @@ fn string_limit_policy(value : Int64?) -> @policy.Policy raise {
 fn string_limit_fixture(
   ceiling : @policy.Policy,
   guard_text : String,
-  extra_steps? : String = "",
-) -> ProgramOperationResolutionIndex {
+  extra_steps~ : String = "",
+) -> @pipeline_check_context.ProgramOperationResolutionIndex {
   let profile = match @policy.ceiling(ceiling, "max_aggregate_string_bytes") {
     Some(value) =>
       bound_profile().replace(
@@ -58,7 +58,9 @@ fn string_limit_fixture(
       host_profile=profile,
     ),
   )
-  index_program_operation_resolutions(profiles, 10000000, 100).unwrap()
+  @pipeline_check_context.index_program_operation_resolutions(
+    profiles, 10000000, 100,
+  ).unwrap()
 }
 
 ///|
@@ -79,35 +81,58 @@ test "aggregate guard reads only its owned operation resolution group" {
       extra_steps=extra,
     )
     let mut found = 0
-    for i in 0..<operation_resolution_count(owner) {
-      let site = operation_requirements_at(
-        operation_resolution_requirements(owner),
+    for i in 0..<@pipeline_check_context.operation_resolution_count(owner) {
+      let site = @pipeline_check_context.operation_requirements_at(
+        @pipeline_check_context.operation_resolution_requirements(owner),
         i,
       ).unwrap()
       if site.requirement is @pipeline.RelationRequirement(p) &&
         p.kind is @relation.AggregateEnvelope {
-        let limit = select_group_string_limit(owner, i, 10000000, 2).unwrap()
+        let limit = @pipeline_check_context.select_group_string_limit(
+          owner, i, 10000000, 2,
+        ).unwrap()
         // One selector visit, this group's slots, and the two-unit comparison
         // of the authored one-unit Parameter name. No other step is scanned.
-        let expected = operation_resolution_work(owner) +
+        let expected = @pipeline_check_context.operation_resolution_work(owner) +
           1 +
           @pipeline.operation_obligations_count(site.obligations) +
           2
-        assert_eq(group_string_limit_work(limit), expected)
-        assert_true(select_group_string_limit(owner, i, expected, 2) is Ok(_))
+        assert_eq(
+          @pipeline_check_context.group_string_limit_work(limit),
+          expected,
+        )
         assert_true(
-          select_group_string_limit(owner, i, expected - 1, 2)
+          @pipeline_check_context.select_group_string_limit(
+            owner, i, expected, 2,
+          )
+          is Ok(_),
+        )
+        assert_true(
+          @pipeline_check_context.select_group_string_limit(
+            owner,
+            i,
+            expected - 1,
+            2,
+          )
           is Err(BudgetExceeded),
         )
-        let scalar = group_string_limit_guard_resolution(limit).unwrap()
-        guard operation_resolution_at(owner, scalar.requirement_index)
+        let scalar = @pipeline_check_context.group_string_limit_guard_resolution(
+          limit,
+        ).unwrap()
+        guard @pipeline_check_context.operation_resolution_at(
+            owner,
+            scalar.requirement_index,
+          )
           is Some(Resolved(Scalar(retained))) else {
           abort("retained scalar resolution")
         }
         assert_true(physical_equal(scalar, retained))
         assert_eq(scalar.site.step, site.step)
         assert_eq(scalar.site.producer_visit, site.producer_visit)
-        assert_eq(group_string_limit_guard(limit), Some(1L))
+        assert_eq(
+          @pipeline_check_context.group_string_limit_guard(limit),
+          Some(1L),
+        )
         found += 1
       }
     }
@@ -132,9 +157,9 @@ test "string aggregate ceilings retain exact Host and author scopes without requ
         Some(1L)
       }
       let mut found = 0
-      for i in 0..<operation_resolution_count(owner) {
-        let site = operation_requirements_at(
-          operation_resolution_requirements(owner),
+      for i in 0..<@pipeline_check_context.operation_resolution_count(owner) {
+        let site = @pipeline_check_context.operation_requirements_at(
+          @pipeline_check_context.operation_resolution_requirements(owner),
           i,
         ).unwrap()
         if site.requirement is @pipeline.RelationRequirement(p) &&
@@ -143,22 +168,40 @@ test "string aggregate ceilings retain exact Host and author scopes without requ
           if host_value is None && expected_guard is None {
             // Other byte ceilings are present and equal to one, but not applicable.
             assert_true(
-              select_group_string_limit(owner, i, 10000000, 2)
+              @pipeline_check_context.select_group_string_limit(
+                owner, i, 10000000, 2,
+              )
               is Err(MissingFiniteBound(_)),
             )
             continue
           }
-          let limit = select_group_string_limit(owner, i, 10000000, 2).unwrap()
-          assert_true(physical_equal(group_string_limit_owner(limit), owner))
-          assert_eq(group_string_limit_requirement(limit), i)
-          assert_eq(group_string_limit_guard(limit), expected_guard)
+          let limit = @pipeline_check_context.select_group_string_limit(
+            owner, i, 10000000, 2,
+          ).unwrap()
+          assert_true(
+            physical_equal(
+              @pipeline_check_context.group_string_limit_owner(limit),
+              owner,
+            ),
+          )
+          assert_eq(
+            @pipeline_check_context.group_string_limit_requirement(limit),
+            i,
+          )
+          assert_eq(
+            @pipeline_check_context.group_string_limit_guard(limit),
+            expected_guard,
+          )
           let expected = match (host_value, expected_guard) {
             (Some(a), Some(b)) => Int64::min(a, b)
             (Some(a), None) | (None, Some(a)) => a
             _ => abort("finite bound")
           }
-          assert_eq(group_string_limit_maximum(limit), expected)
-          match group_string_limit_host(limit) {
+          assert_eq(
+            @pipeline_check_context.group_string_limit_maximum(limit),
+            expected,
+          )
+          match @pipeline_check_context.group_string_limit_host(limit) {
             Some(host) => {
               assert_eq(
                 @policy.ceiling_field(host),
@@ -169,9 +212,9 @@ test "string aggregate ceilings retain exact Host and author scopes without requ
             }
             None => assert_true(host_value is None)
           }
-          let call = group_string_limit_call(limit)
+          let call = @pipeline_check_context.group_string_limit_call(limit)
           assert_eq(
-            group_string_limit_name(limit),
+            @pipeline_check_context.group_string_limit_name(limit),
             @relation.aggregate_name(call),
           )
           assert_eq(@relation.aggregate_name(call), "a")
@@ -189,53 +232,83 @@ test "string aggregate ceilings retain exact Host and author scopes without requ
             ),
           )
           if guard_text.contains("$param") {
-            let r = group_string_limit_guard_resolution(limit).unwrap()
+            let r = @pipeline_check_context.group_string_limit_guard_resolution(
+              limit,
+            ).unwrap()
             assert_true(physical_equal(r.site.pipeline, site.pipeline))
             assert_eq(r.site.stage, site.stage)
             assert_eq(r.site.producer_visit, site.producer_visit)
             assert_eq(r.site.step, site.step)
             assert_true(r.value is Integer(1L))
           } else {
-            assert_true(group_string_limit_guard_resolution(limit) is None)
+            assert_true(
+              @pipeline_check_context.group_string_limit_guard_resolution(limit)
+              is None,
+            )
           }
-          let work = group_string_limit_work(limit)
-          assert_true(select_group_string_limit(owner, i, work, 2) is Ok(_))
+          let work = @pipeline_check_context.group_string_limit_work(limit)
           assert_true(
-            select_group_string_limit(owner, i, work - 1, 2)
+            @pipeline_check_context.select_group_string_limit(owner, i, work, 2)
+            is Ok(_),
+          )
+          assert_true(
+            @pipeline_check_context.select_group_string_limit(
+              owner,
+              i,
+              work - 1,
+              2,
+            )
             is Err(BudgetExceeded),
           )
           assert_true(
-            select_group_string_limit(owner, i, work, 0) is Err(InvalidLimits),
+            @pipeline_check_context.select_group_string_limit(owner, i, work, 0)
+            is Err(InvalidLimits),
           )
           if host_value is Some(_) && expected_guard is Some(_) {
             assert_true(
-              select_group_string_limit(owner, i, work, 1)
+              @pipeline_check_context.select_group_string_limit(
+                owner, i, work, 1,
+              )
               is Err(BudgetExceeded),
             )
           } else {
-            assert_true(select_group_string_limit(owner, i, work, 1) is Ok(_))
+            assert_true(
+              @pipeline_check_context.select_group_string_limit(
+                owner, i, work, 1,
+              )
+              is Ok(_),
+            )
           }
-          assert_true(operation_resolution_at(owner, i) is Some(Unresolved))
           assert_true(
-            select_group_array_limit(owner, i, 10000000, 2)
+            @pipeline_check_context.operation_resolution_at(owner, i)
+            is Some(Unresolved),
+          )
+          assert_true(
+            @pipeline_check_context.select_group_array_limit(
+              owner, i, 10000000, 2,
+            )
             is Err(InvalidRequirement),
           )
         } else {
           assert_true(
-            select_group_string_limit(owner, i, 10000000, 2)
+            @pipeline_check_context.select_group_string_limit(
+              owner, i, 10000000, 2,
+            )
             is Err(InvalidRequirement),
           )
         }
       }
       assert_true(found > 0)
       assert_true(
-        select_group_string_limit(owner, -1, 10000000, 2)
+        @pipeline_check_context.select_group_string_limit(
+          owner, -1, 10000000, 2,
+        )
         is Err(InvalidRequirement),
       )
       assert_true(
-        select_group_string_limit(
+        @pipeline_check_context.select_group_string_limit(
           owner,
-          operation_resolution_count(owner),
+          @pipeline_check_context.operation_resolution_count(owner),
           10000000,
           2,
         )

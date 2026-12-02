@@ -4,8 +4,8 @@
 /// inputs; using it here makes no Model execution or egress claim.
 pub struct ClientSerializationCapturedInput {
   owner : PreparedClientProgram
-  task : Int
-  step : Int
+  task : Int32
+  step : Int32
   source : @query.CapturedInputSource
   identity : @query.CapturedSourceRelationIdentity
   observation : @publication.ModelSourceObservation
@@ -165,7 +165,7 @@ pub fn admit_client_serialization_whole_captured_inputs(
   ledger : @resources.Ledger,
   captures : Array[ClientSerializationWholeCapture],
   authority_scope_cid : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   ClientSerializationCapturedInput,
   @publication.RunEvidenceValueIssue,
@@ -183,7 +183,7 @@ pub fn admit_client_serialization_whole_captured_inputs(
   let original_tokens = []
   let named_sources = []
   let mut first_source = None
-  let names : Map[(Int, String), Unit] = Map([])
+  let names : Map[(Int32, String), Unit] = Map([])
   let evidence_ids : Map[String, Unit] = Map([])
   for index, item in captures {
     guard @row_host.row_capture_input(item.capture) is Some(token) &&
@@ -276,7 +276,7 @@ pub fn admit_client_serialization_whole_captured_inputs(
 fn client_serialization_whole_source_task(
   owner : PreparedClientProgram,
   capacity : @acquisition.SourceAcquisition,
-) -> Int? {
+) -> Int32? {
   let checked = @strategy.graph_program(owner.graph)
   for index in 0..<@checked.source_execution_count(checked) {
     let check = @checked.source_execution_at(checked, index).unwrap()

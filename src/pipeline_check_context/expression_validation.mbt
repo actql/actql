@@ -1,33 +1,35 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct ExpressionValidationLimits {
-  max_work : Int
-  max_text_bytes : Int
-  max_policy_nodes : Int
-  max_policy_depth : Int
-  max_requirements : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+  max_policy_nodes : Int32
+  max_policy_depth : Int32
+  max_requirements : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ExpressionValidationIssue {
   InvalidLimits
   BudgetExceeded
   TextTime(@environment.TextTimeIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct ExpressionValidationContext {
   selected : SelectedPolicyContext
   stages : StageContexts
   text_time : @environment.TextTime?
-  sites : Array[(Int, Int)]
+  sites : Array[(Int32, Int32)]
   usage : SelectedPolicyUsage
 }
 
 ///|
 struct ExpressionValidationSite {
   owner : ExpressionValidationContext
-  stage : Int
-  index : Int
+  stage : Int32
+  index : Int32
 }
 
 ///|
@@ -61,7 +63,7 @@ pub fn prepare_expression_validation(
   let text_time = match
     @environment.read_text_time(environment, {
       max_bytes: limits.max_text_bytes - text,
-      max_nodes: Int::min(
+      max_nodes: Int32::min(
         limits.max_policy_nodes - nodes,
         limits.max_work - work,
       ),
@@ -78,7 +80,7 @@ pub fn prepare_expression_validation(
     Err(@environment.BudgetExceeded) => return Err(BudgetExceeded)
     Err(e) => return Err(TextTime(e))
   }
-  let sites : Array[(Int, Int)] = []
+  let sites : Array[(Int32, Int32)] = []
   let stages = selected.context.wired.stages
   for stage in 0..<stages.contexts.length() {
     if work == limits.max_work {
@@ -127,14 +129,14 @@ pub fn expression_validation_usage(
 }
 
 ///|
-pub fn expression_validation_count(v : ExpressionValidationContext) -> Int {
+pub fn expression_validation_count(v : ExpressionValidationContext) -> Int32 {
   v.sites.length()
 }
 
 ///|
 pub fn expression_validation_at(
   v : ExpressionValidationContext,
-  index : Int,
+  index : Int32,
 ) -> ExpressionValidationSite? {
   v.sites.get(index).map(pair => { owner: v, stage: pair.0, index: pair.1, })
 }
@@ -148,7 +150,7 @@ pub fn validation_site_context(
 
 ///|
 /// Process-local coordinates, never a persistent Program/Invocation identity.
-pub fn validation_site_location(v : ExpressionValidationSite) -> (Int, Int) {
+pub fn validation_site_location(v : ExpressionValidationSite) -> (Int32, Int32) {
   (v.stage, v.index)
 }
 

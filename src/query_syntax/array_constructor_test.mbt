@@ -4,8 +4,11 @@ test "array constructor owns ordered children and original source ranges" {
     text in [
       "[2, value + 1, 2]", "ARRAY[2, value + 1, 2]", "aRrAy[2, value + 1, 2]",
     ] {
-    let expression = parse_expression(text, expression_limits()).unwrap()
-    let root = expression_node(expression, expression_root(expression)).unwrap()
+    let expression = @query_syntax.parse_expression(text, expression_limits()).unwrap()
+    let root = @query_syntax.expression_node(
+      expression,
+      @query_syntax.expression_root(expression),
+    ).unwrap()
     assert_eq(root.start, 0)
     assert_eq(root.end, text.length())
     guard root.kind is ArrayConstructor(items, None) else {
@@ -15,14 +18,18 @@ test "array constructor owns ordered children and original source ranges" {
     assert_eq(kind(expression, items[0]), Number("2"))
     assert_true(kind(expression, items[1]) is Binary("+", _, _))
     assert_eq(kind(expression, items[2]), Number("2"))
-    let child = expression_child(expression, expression_root(expression)).unwrap()
+    let child = @query_syntax.expression_child(
+      expression,
+      @query_syntax.expression_root(expression),
+    ).unwrap()
     items.clear()
-    guard kind(expression, expression_root(expression))
+    guard kind(expression, @query_syntax.expression_root(expression))
       is ArrayConstructor(retained, None) else {
       fail("observation must preserve the array owner")
     }
     assert_eq(retained.length(), 3)
-    guard kind(child, expression_root(child)) is ArrayConstructor(copied, None) else {
+    guard kind(child, @query_syntax.expression_root(child))
+      is ArrayConstructor(copied, None) else {
       fail("subexpression must preserve its array constructor")
     }
     assert_eq(copied.length(), 3)
@@ -32,21 +39,30 @@ test "array constructor owns ordered children and original source ranges" {
 
 ///|
 test "array constructors retain common source complexity limits" {
-  let expression = parse_expression("[1, 2, 1]", expression_limits()).unwrap()
-  assert_eq(expression_node_count(expression), 4)
+  let expression = @query_syntax.parse_expression(
+    "[1, 2, 1]",
+    expression_limits(),
+  ).unwrap()
+  assert_eq(@query_syntax.expression_node_count(expression), 4)
   assert_true(
-    parse_expression("[1, 2, 1]", { ..expression_limits(), max_nodes: 3, })
-    is Err(_),
-  )
-  assert_true(
-    parse_expression("[1, 2, 1]", {
+    @query_syntax.parse_expression("[1, 2, 1]", {
       ..expression_limits(),
-      max_work: expression_work(expression) - 1,
+      max_nodes: 3,
     })
     is Err(_),
   )
   assert_true(
-    parse_expression("[1 + 2]", { ..expression_limits(), max_depth: 2, })
+    @query_syntax.parse_expression("[1, 2, 1]", {
+      ..expression_limits(),
+      max_work: @query_syntax.expression_work(expression) - 1,
+    })
+    is Err(_),
+  )
+  assert_true(
+    @query_syntax.parse_expression("[1 + 2]", {
+      ..expression_limits(),
+      max_depth: 2,
+    })
     is Err(_),
   )
 }
@@ -54,7 +70,10 @@ test "array constructors retain common source complexity limits" {
 ///|
 test "array delimiters reject incomplete and comma-only expressions" {
   for text in ["[", "[1", "[,1]", "[1,]", "[1,,2]", "ARRAY[1)", "[1 2]"] {
-    assert_true(parse_expression(text, expression_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_expression(text, expression_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -62,13 +81,13 @@ test "array delimiters reject incomplete and comma-only expressions" {
 test "typed arrays retain an explicit annotation separate from their children" {
   for
     (text, target) in [
-      ("ARRAY<STRING>[]", ArrayElementType::String),
-      ("ARRAY<BOOL>[TRUE, FALSE]", ArrayElementType::Boolean),
-      ("aRrAy<FLOAT64>[2, 1, 2]", ArrayElementType::Number),
-      ("ARRAY<JSON>[JSON 'null']", ArrayElementType::Json),
+      ("ARRAY<STRING>[]", @query_syntax.ArrayElementType::String),
+      ("ARRAY<BOOL>[TRUE, FALSE]", @query_syntax.ArrayElementType::Boolean),
+      ("aRrAy<FLOAT64>[2, 1, 2]", @query_syntax.ArrayElementType::Number),
+      ("ARRAY<JSON>[JSON 'null']", @query_syntax.ArrayElementType::Json),
     ] {
-    let expression = parse_expression(text, expression_limits()).unwrap()
-    guard kind(expression, expression_root(expression))
+    let expression = @query_syntax.parse_expression(text, expression_limits()).unwrap()
+    guard kind(expression, @query_syntax.expression_root(expression))
       is ArrayConstructor(items, Some(found)) else {
       fail("typed array annotation must not be a scalar CAST")
     }
@@ -76,6 +95,9 @@ test "typed arrays retain an explicit annotation separate from their children" {
     assert_true(items.length() <= 3)
   }
   for text in ["ARRAY<STRING[1]", "ARRAY<STRING>", "ARRAY<ARRAY<STRING>>[]"] {
-    assert_true(parse_expression(text, expression_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_expression(text, expression_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

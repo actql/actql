@@ -1,6 +1,6 @@
 ///|
 priv struct PublicationOccurrence {
-  task : Int
+  task : Int32
   definition : ResultDefinition
 }
 
@@ -11,14 +11,15 @@ struct CheckedPublicationInventory {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PublicationInventoryIssue {
   InvalidProgramDefinitionCid
   LengthMismatch
-  InvalidTask(Int)
+  InvalidTask(Int32)
   DuplicateResult(String)
   ResultDefinition(ResultDefinitionIssue)
   InvalidIndex
-} derive(Eq, Debug)
+}
 
 ///|
 /// Construct the complete publication inventory from the checked graph's
@@ -27,7 +28,7 @@ pub(all) enum PublicationInventoryIssue {
 pub fn prepare_checked_publication_inventory(
   program_definition_cid : String,
   result_names : Array[String],
-  result_tasks : Array[Int],
+  result_tasks : Array[Int32],
 ) -> Result[CheckedPublicationInventory, PublicationInventoryIssue] {
   if !valid_cid(program_definition_cid) {
     return Err(InvalidProgramDefinitionCid)
@@ -67,14 +68,14 @@ pub fn checked_publication_inventory_program_cid(
 ///|
 pub fn checked_publication_inventory_count(
   inventory : CheckedPublicationInventory,
-) -> Int {
+) -> Int32 {
   inventory.occurrences.length()
 }
 
 ///|
 fn checked_occurrence(
   inventory : CheckedPublicationInventory,
-  index : Int,
+  index : Int32,
 ) -> Result[PublicationOccurrence, PublicationInventoryIssue] {
   if index < 0 || index >= inventory.occurrences.length() {
     return Err(InvalidIndex)
@@ -85,7 +86,7 @@ fn checked_occurrence(
 ///|
 pub fn checked_publication_inventory_name(
   inventory : CheckedPublicationInventory,
-  index : Int,
+  index : Int32,
 ) -> Result[String, PublicationInventoryIssue] {
   let occurrence = match checked_occurrence(inventory, index) {
     Ok(value) => value
@@ -97,8 +98,8 @@ pub fn checked_publication_inventory_name(
 ///|
 pub fn checked_publication_inventory_task(
   inventory : CheckedPublicationInventory,
-  index : Int,
-) -> Result[Int, PublicationInventoryIssue] {
+  index : Int32,
+) -> Result[Int32, PublicationInventoryIssue] {
   let occurrence = match checked_occurrence(inventory, index) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -109,7 +110,7 @@ pub fn checked_publication_inventory_task(
 ///|
 pub fn checked_publication_inventory_definition_cid(
   inventory : CheckedPublicationInventory,
-  index : Int,
+  index : Int32,
 ) -> Result[String, PublicationInventoryIssue] {
   let occurrence = match checked_occurrence(inventory, index) {
     Ok(value) => value
@@ -122,7 +123,7 @@ pub fn checked_publication_inventory_definition_cid(
 /// Project the original sealed definition without serializing or replacing it.
 pub fn checked_publication_inventory_definition(
   inventory : CheckedPublicationInventory,
-  index : Int,
+  index : Int32,
 ) -> Result[PublicationContract, PublicationInventoryIssue] {
   checked_occurrence(inventory, index).map(occurrence => {
     result_definition_contract(occurrence.definition)
@@ -132,7 +133,7 @@ pub fn checked_publication_inventory_definition(
 ///|
 pub fn checked_publication_inventory_definition_json(
   inventory : CheckedPublicationInventory,
-  index : Int,
+  index : Int32,
 ) -> Result[String, PublicationInventoryIssue] {
   let occurrence = match checked_occurrence(inventory, index) {
     Ok(value) => value

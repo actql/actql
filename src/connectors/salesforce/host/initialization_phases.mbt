@@ -33,13 +33,13 @@ fn sf_initialization_metadata_retained(
 fn sf_initialization_observation_capacity(
   parts : Array[@execution.PreparationRepresentationUnits],
   retained : Array[@execution.PreparationRepresentationUnits],
-  encoded_units : Int,
-  observation_units : Int,
-  binding_units : Int,
+  encoded_units : Int32,
+  observation_units : Int32,
+  binding_units : Int32,
   total_names : Int64,
   total_fields : Int64,
-  count : Int,
-  max_observation_bytes : Int,
+  count : Int32,
+  max_observation_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   let resources = count.to_int64()
   let observation_bytes = 512L +
@@ -56,9 +56,9 @@ fn sf_initialization_observation_capacity(
     )
     is Some(writer) &&
     sf_initialization_decoded_construction(
-      Int::max(1, observation_units * 3),
-      Int::max(1, observation_units),
-      Int::max(1, observation_units),
+      Int32::max(1, observation_units * 3),
+      Int32::max(1, observation_units),
+      Int32::max(1, observation_units),
       false,
     )
     is Some(binding_parse) &&
@@ -143,14 +143,14 @@ fn sf_initialization_closed_capacity(
 /// representation DATA, not a new Describe, observation or authority. No
 /// parser runs here and no input body/identity is reconstructed from them.
 pub fn initialization_declaration_construction_capacity(
-  dimensions : Array[Int],
-  observation_units : Int,
-  name_lengths : Array[Int],
-  binding_units : Int,
-  connector_units : Int,
-  revision_units : Int,
+  dimensions : Array[Int32],
+  observation_units : Int32,
+  name_lengths : Array[Int32],
+  binding_units : Int32,
+  connector_units : Int32,
+  revision_units : Int32,
   describe : @catalog.DescribeLimits,
-  max_observation_bytes : Int,
+  max_observation_bytes : Int32,
   limits : @catalog.DeclarationLimits,
 ) -> @execution.ExecutionCapacity? {
   if dimensions.length() != 2 * name_lengths.length() {

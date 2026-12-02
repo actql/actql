@@ -17,7 +17,7 @@ pub fn client_read_node_values_pending_start(
     String,
     String,
   ),
-  Int,
+  Int32,
 ] {
   if !current() {
     return Err(1)
@@ -73,11 +73,11 @@ fn prepare_node_values_start_step(
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_submission : ClientNodeJournalDecodeFunding,
   fund_decode : ClientNodeJournalDecodeFunding,
-  fund_encode : (Int, Int, Int) -> Bool,
+  fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
 ) -> Result[
   @publication_host.ClientLocalNodeValuesStartStep,
-  @publication_host.ClientLocalNodeValuesStartIssue[Int],
+  @publication_host.ClientLocalNodeValuesStartIssue[Int32],
 ] {
   if !current() {
     return Err(@publication_host.Observation(1))
@@ -125,11 +125,11 @@ pub fn client_prepare_node_values_dispatch_step(
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_submission : ClientNodeJournalDecodeFunding,
   fund_decode : ClientNodeJournalDecodeFunding,
-  fund_encode : (Int, Int, Int) -> Bool,
+  fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
 ) -> Result[
   ClientNodeValuesDispatchStep,
-  @publication_host.ClientLocalNodeValuesStartIssue[Int],
+  @publication_host.ClientLocalNodeValuesStartIssue[Int32],
 ] {
   prepare_node_values_start_step(
     pending,
@@ -186,7 +186,7 @@ fn observe_node_values_start_step(
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_submission : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
-) -> Result[@publication_host.ClientLocalNodeValuesObservedStartStep, Int] {
+) -> Result[@publication_host.ClientLocalNodeValuesObservedStartStep, Int32] {
   if !current() {
     return Err(1)
   }
@@ -221,7 +221,7 @@ pub fn client_observe_node_values_dispatch_step(
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_submission : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
-) -> Result[@publication_host.ClientLocalNodeValuesObservedStartStep, Int] {
+) -> Result[@publication_host.ClientLocalNodeValuesObservedStartStep, Int32] {
   observe_node_values_start_step(
     selected.step,
     reference_wire,
@@ -253,11 +253,11 @@ pub fn client_prepare_node_values_physical_claim(
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_submission : ClientNodeJournalDecodeFunding,
   fund_decode : ClientNodeJournalDecodeFunding,
-  fund_encode : (Int, Int, Int) -> Bool,
+  fund_encode : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
 ) -> Result[
   ClientNodeValuesPhysicalClaim,
-  @publication_host.ClientLocalNodeValuesStartIssue[Int],
+  @publication_host.ClientLocalNodeValuesStartIssue[Int32],
 ] {
   let (original, _, _) = @publication_host.client_local_node_values_pending_start_originals(
     pending,
@@ -326,7 +326,7 @@ pub fn client_observe_node_values_physical_claim(
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_submission : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   observe_node_values_start_step(
     claim.step,
     reference_wire,

@@ -295,7 +295,7 @@ test "Bundle component-copy Reader Unknown retains its original Store and outer 
 #borrow(root)
 extern "C" fn bundle_copy_fail_root_sync(
   root : @filesystem.Root,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_filesystem_test_fail_root_sync"
 
 ///|

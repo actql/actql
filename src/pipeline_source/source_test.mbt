@@ -56,9 +56,11 @@ fn collected(steps : String) -> @collection.Collected {
 }
 
 ///|
-fn rendered(steps : Steps) -> String raise @encode.EncodeFailure {
+fn rendered(
+  steps : @pipeline_source.Steps,
+) -> String raise @encode.EncodeFailure {
   let writer = @encode.writer(1000000, 100000, 1000)
-  emit(steps, writer)
+  @pipeline_source.emit(steps, writer)
   @encode.finish(writer)
 }
 
@@ -69,15 +71,15 @@ test "step source replaces complete expression slots and retains unbound direct 
       #|[{"derive":{"y":"$n + $n"},"as":"unused","meta":{"note":"omit"}},{"take":{"$param":"n"},"from":"rows","meta":{"$param":"annotation"}}]
     ),
   )
-  let steps = prepare(owner, max_work=100000).unwrap()
-  assert_true(physical_equal(collection(steps), owner))
+  let steps = @pipeline_source.prepare(owner, max_work=100000).unwrap()
+  assert_true(physical_equal(@pipeline_source.collection(steps), owner))
   assert_eq(
     rendered(steps),
     (
       #|[{"as":"unused","derive":{"y":{"add":[{"$param":"n"},{"$param":"n"}]}}},{"from":"rows","take":{"$param":"n"}}]
     ),
   )
-  let same = prepare(
+  let same = @pipeline_source.prepare(
     collected(
       (
         #|[{"as":"unused","derive":{"y":{"add":[{"$param":"n"},{"$param":"n"}]}}},{"from":"rows","take":{"$param":"n"}}]
@@ -86,16 +88,28 @@ test "step source replaces complete expression slots and retains unbound direct 
     max_work=100000,
   ).unwrap()
   assert_eq(rendered(steps), rendered(same))
-  assert_true(!physical_equal(collection(steps), collection(same)))
-  let exact = work(steps)
-  assert_eq(rendered(prepare(owner, max_work=exact).unwrap()), rendered(steps))
-  assert_true(prepare(owner, max_work=exact - 1) is Err(WorkLimit))
-  assert_true(prepare(owner, max_work=-1) is Err(InvalidLimits))
+  assert_true(
+    !physical_equal(
+      @pipeline_source.collection(steps),
+      @pipeline_source.collection(same),
+    ),
+  )
+  let exact = @pipeline_source.work(steps)
+  assert_eq(
+    rendered(@pipeline_source.prepare(owner, max_work=exact).unwrap()),
+    rendered(steps),
+  )
+  assert_true(
+    @pipeline_source.prepare(owner, max_work=exact - 1) is Err(WorkLimit),
+  )
+  assert_true(
+    @pipeline_source.prepare(owner, max_work=-1) is Err(InvalidLimits),
+  )
 }
 
 ///|
 test "producer identifiers normalize independently of literal String values" {
-  let steps = prepare(
+  let steps = @pipeline_source.prepare(
     collected(
       (
         #|[{"derive":{"payload":{"literal":"e\u0301\r\n"}},"as":"e\u0301"},{"select":["payload"],"from":"e\u0301"}]
@@ -113,7 +127,7 @@ test "producer identifiers normalize independently of literal String values" {
 
 ///|
 test "step metadata exclusion does not descend into expression business data" {
-  let steps = prepare(
+  let steps = @pipeline_source.prepare(
     collected(
       (
         #|[{"derive":{"payload":{"literal":{"meta":"keep","literal":{"$param":"not a hole"}}}},"meta":{"note":"omit"}}]
@@ -131,7 +145,7 @@ test "step metadata exclusion does not descend into expression business data" {
 
 ///|
 test "ordered derive keeps its array shape and shadowed slots without completion" {
-  let steps = prepare(
+  let steps = @pipeline_source.prepare(
     collected(
       (
         #|[{"derive":[{"amount":"amount + 1"},{"y":"amount + $n"}],"meta":{"note":"omit"}},{"select":["y"]},{"derive":{}},{"sort":[]}]
@@ -145,12 +159,15 @@ test "ordered derive keeps its array shape and shadowed slots without completion
       #|[{"derive":[{"amount":{"add":[{"field":"amount"},{"literal":1}]}},{"y":{"add":[{"field":"amount"},{"$param":"n"}]}}]},{"select":["y"]},{"derive":{}},{"sort":[]}]
     ),
   )
-  assert_eq(rendered(prepare(collected("[]"), max_work=1).unwrap()), "[]")
+  assert_eq(
+    rendered(@pipeline_source.prepare(collected("[]"), max_work=1).unwrap()),
+    "[]",
+  )
 }
 
 ///|
 test "source emission shares enclosing sink limits and has no partial successful output" {
-  let steps = prepare(
+  let steps = @pipeline_source.prepare(
     collected("[{\"filter\":\"amount > 0\"}]"),
     max_work=100000,
   ).unwrap()
@@ -160,7 +177,7 @@ test "source emission shares enclosing sink limits and has no partial successful
     for depth in [4, 5, 6] {
       let accepted = try {
         let writer = @encode.hashing_writer(expected.length(), nodes, depth)
-        emit(steps, writer)
+        @pipeline_source.emit(steps, writer)
         // Fixed SHA-256 computed independently with Node crypto.
         assert_eq(
           @encode.finish_hash(writer),
@@ -176,7 +193,7 @@ test "source emission shares enclosing sink limits and has no partial successful
   for cap in [expected.length() - 1, expected.length(), expected.length() + 1] {
     let writer = @encode.writer(cap, 100, 100)
     let accepted = try {
-      emit(steps, writer)
+      @pipeline_source.emit(steps, writer)
       assert_eq(@encode.finish(writer), expected)
       true
     } catch {
@@ -185,7 +202,7 @@ test "source emission shares enclosing sink limits and has no partial successful
     assert_eq(accepted, cap >= expected.length())
     let measured = try {
       let writer = @encode.measuring_writer(cap, 100, 100)
-      emit(steps, writer)
+      @pipeline_source.emit(steps, writer)
       assert_eq(@encode.finish_measurement(writer), expected.length())
       true
     } catch {

@@ -1,16 +1,17 @@
 ///|
 /// DuckDB adapter types, not additions to the common Carrier or value contract.
+#derive(Eq, Debug)
 pub(all) enum PhysicalType {
   Boolean
   Varchar
-  Integer(bits~ : Int, signed~ : Bool)
+  Integer(bits~ : Int32, signed~ : Bool)
   Float32
   Float64
-  Decimal(precision~ : Int, scale~ : Int)
+  Decimal(precision~ : Int32, scale~ : Int32)
   Date
   TimestampTZ
   NaiveTimestamp
-} derive(Eq, Debug)
+}
 
 ///|
 struct ValueMapping {
@@ -19,6 +20,7 @@ struct ValueMapping {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ValueIssue {
   InputUnavailable
   InvalidLimits
@@ -31,7 +33,7 @@ pub(all) enum ValueIssue {
   OutOfRange
   Decode(@decode.Issue)
   Admission(@admitted.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Match types before reading data, including empty and all-NULL results.

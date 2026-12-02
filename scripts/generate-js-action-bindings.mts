@@ -25,7 +25,7 @@ export function readActionBoundary(root: URL, boundary: ActionBoundary) {
     .trim().split(/\s+/u);
   if (!variants.every(value => /^[A-Z][A-Za-z0-9_]*$/u.test(value)) ||
       new Set(variants).size !== variants.length) throw new Error('Unsupported Owner action enum');
-  const body = block(source, new RegExp(`pub fn ${boundary.projection}\\([\\s\\S]*?\\) -> Int \\{`, 'u'), boundary.projection).trim();
+  const body = block(source, new RegExp(`pub fn ${boundary.projection}\\([\\s\\S]*?\\) -> Int(?:32)? \\{`, 'u'), boundary.projection).trim();
   const match = /^match [a-z_]+(?:\([a-z_]+\))? \{([\s\S]*)\}$/u.exec(body);
   if (!match) throw new Error(`Unsupported Owner code projection: ${boundary.projection}`);
   const arms = [...match[1].matchAll(/([A-Z][A-Za-z0-9_]*)\s*=>\s*(\d+)/gu)];

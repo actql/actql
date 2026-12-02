@@ -67,12 +67,12 @@ pub fn NativeRuntimeBundleStoreOpenFailure::retry_cleanup(
 ///|
 fn bundle_store_open_failure(
   original_issue : NativeRuntimeBundleStoreIssue,
-  root? : @filesystem.Root? = None,
-  failed_root? : @filesystem.NativeRootOpenFailure? = None,
-  lock? : @filesystem.Lock? = None,
-  failed_lock? : @filesystem.NativeLockOpenFailure? = None,
-  database? : @sqlite.Database? = None,
-  failed_database? : @sqlite.NativeSqliteOpenFailure? = None,
+  root~ : @filesystem.Root? = None,
+  failed_root~ : @filesystem.NativeRootOpenFailure? = None,
+  lock~ : @filesystem.Lock? = None,
+  failed_lock~ : @filesystem.NativeLockOpenFailure? = None,
+  database~ : @sqlite.Database? = None,
+  failed_database~ : @sqlite.NativeSqliteOpenFailure? = None,
 ) -> NativeRuntimeBundleStoreOpenFailure {
   {
     original_issue,
@@ -95,8 +95,8 @@ pub fn open_runtime_bundle_store_with_custody(
   authorities : Array[NativeRuntimeBundleAuthority],
   target_triple : String,
   capacity_bytes : Int64,
-  max_bundles : Int,
-  max_owners : Int,
+  max_bundles : Int32,
+  max_owners : Int32,
   max_record_bytes : Int64,
 ) -> Result[NativeRuntimeBundleStore, NativeRuntimeBundleStoreOpenError] {
   open_runtime_bundle_store_with_authorities_and_custody(
@@ -112,7 +112,7 @@ pub fn open_runtime_bundle_store_with_custody(
 /// that Writer and the outer DB/Lock/Root alive without releasing copy bytes.
 fn close_bundle_component_reader(
   store : NativeRuntimeBundleStore,
-  original_reader? : @filesystem.Reader? = None,
+  original_reader~ : @filesystem.Reader? = None,
 ) -> Result[Unit, NativeRuntimeBundleStoreIssue] {
   if original_reader is Some(same) {
     // Successful verification keeps its live reader locally until this close.

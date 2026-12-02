@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourceAcquisitionIssue {
   InvalidLimits
   WorkLimit
   UnsupportedMode
   UnboundRequest
   MissingInput
-} derive(Eq, Debug)
+}
 
 ///|
 /// The original bounded Source input, before any authored computation. This
@@ -14,11 +15,11 @@ pub(all) enum SourceAcquisitionIssue {
 struct SourceAcquisition {
   owner : PipelineRequests
   pipeline : @pipeline.CheckedPipeline
-  source_index : Int
+  source_index : Int32
   input : @pipeline.Target
   mode : DirectMode
   request : ParameterizedRequest
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -27,8 +28,8 @@ struct SourceAcquisition {
 /// here. Changes/checkpoint and unbound Host requests need their own lane.
 pub fn derive_source_acquisition(
   requests : PipelineRequests,
-  source_index : Int,
-  max_work : Int,
+  source_index : Int32,
+  max_work : Int32,
 ) -> Result[SourceAcquisition, SourceAcquisitionIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -91,7 +92,7 @@ pub fn source_acquisition_pipeline(
 }
 
 ///|
-pub fn source_acquisition_source_index(value : SourceAcquisition) -> Int {
+pub fn source_acquisition_source_index(value : SourceAcquisition) -> Int32 {
   value.source_index
 }
 
@@ -115,6 +116,6 @@ pub fn source_acquisition_request(
 }
 
 ///|
-pub fn source_acquisition_work(value : SourceAcquisition) -> Int {
+pub fn source_acquisition_work(value : SourceAcquisition) -> Int32 {
   value.work
 }

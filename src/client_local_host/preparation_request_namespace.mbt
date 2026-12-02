@@ -37,13 +37,13 @@ fn request_query_namespace_controls_bytes(tokens : Int64) -> Int64? {
 // A single pass-through star has factor1. No runtime row count is used.
 fn request_query_namespace_construction(
   tokens : Int64,
-  geometry : (Int, Int, Int, Int, Int),
+  geometry : (Int32, Int32, Int32, Int32, Int32),
   inputs : (Int64, Int64),
-  schema : (Int, Int),
+  schema : (Int32, Int32),
   source_units : Int64,
   integer_context : Bool,
   has_star : Bool,
-) -> (@execution.PreparationRepresentationUnits, Int, Int64)? {
+) -> (@execution.PreparationRepresentationUnits, Int32, Int64)? {
   if tokens < 1L ||
     tokens > 2147483647L ||
     source_units < 0L ||

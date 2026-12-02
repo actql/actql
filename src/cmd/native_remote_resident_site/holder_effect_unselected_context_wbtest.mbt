@@ -4,7 +4,7 @@
 test "unselected holder operator builds no original contexts and leaves exact release routing available" {
   let contexts = Ref(0)
   let decisions = Ref(0)
-  let absent : Ref[Int]? = None
+  let absent : Ref[Int32]? = None
   for _ in 0..<3 {
     assert_false(
       holder_effect_installed_evidence(
@@ -85,7 +85,7 @@ test "selected holder operator preserves missing foreign and revoked context ref
   let original = Ref(2)
   let contexts = Ref(0)
   let decisions = Ref(0)
-  let missing : Ref[Int]? = None
+  let missing : Ref[Int32]? = None
   assert_false(
     holder_effect_installed_evidence(
       () => Some(installed),

@@ -6,8 +6,8 @@ priv struct ModelSlotIoDuty {
   access : @resources.ModelIoAccess
   lease : @resources.ModelIoLease
   reservation : @resources.Reservation
-  slot : Int
-  attempt : Int
+  slot : Int32
+  attempt : Int32
   mut entry : ModelCallEntry?
   mut io_retired : Bool
 }

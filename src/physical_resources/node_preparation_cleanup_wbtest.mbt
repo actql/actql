@@ -15,7 +15,7 @@ test "stopping original preparation permits cleanup but never new admission" {
   let body = [2]
   let initial = prepare_node_preparation_original(child, input, () => Ok(()))
   let ledger = start_node_preparation_admission(initial).unwrap()
-  let capacity : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -62,7 +62,7 @@ test "unavailable original preparation remains retained and cannot authorize cle
   let body = [2]
   let initial = prepare_node_preparation_original(child, input, () => Ok(()))
   let ledger = start_node_preparation_admission(initial).unwrap()
-  let capacity : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity(
+  let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -104,7 +104,7 @@ test "settled unknown Model quantities do not pin preparation or reset same pare
       duration_ms: 500L,
     }
     configure_quantities(ledger, amounts).unwrap()
-    let capacity : PreparationCapacity[Array[Int], Array[Int]] = if census {
+    let capacity : PreparationCapacity[Array[Int32], Array[Int32]] = if census {
       let value = reserve_preparation_capacity_inventory(
         ledger,
         input,

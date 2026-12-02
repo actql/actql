@@ -2,9 +2,9 @@
 /// Classifies a bounded Salesforce REST failure body. The HTTP adapter owns
 /// transport observation; this Connector owns provider-specific error meaning.
 pub fn catalog_http_failure(
-  status : Int,
+  status : Int32,
   body : Bytes,
-  max_body_bytes : Int,
+  max_body_bytes : Int32,
 ) -> DescribeFailure {
   if status == 429 {
     return RateLimited

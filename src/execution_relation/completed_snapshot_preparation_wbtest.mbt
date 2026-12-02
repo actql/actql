@@ -1,7 +1,7 @@
 ///|
 fn snapshot_finish(
   preparation : CompletedRelationSnapshotPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(String, Array[String]), CompletedExportIssue] raise {
   for _ in 0..<10000 {
     match preparation.advance(quantum) {

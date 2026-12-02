@@ -137,7 +137,7 @@ pub fn check_model_slot_capture_policy(
 ///|
 /// Indexed structural readers for the installing capture owner's bounded
 /// verifier. An absent field is distinct from the explicit zero-key array.
-pub fn model_observation_slot_count(observation : RunEvidenceValue) -> Int? {
+pub fn model_observation_slot_count(observation : RunEvidenceValue) -> Int32? {
   guard observation.name == "observation_set" &&
     @json.object_field(observation.value, "model_slot_capture_cids")
     is Some(@json.Array(captures)) else {
@@ -149,7 +149,7 @@ pub fn model_observation_slot_count(observation : RunEvidenceValue) -> Int? {
 ///|
 pub fn model_observation_slot_at(
   observation : RunEvidenceValue,
-  index : Int,
+  index : Int32,
 ) -> String? {
   guard observation.name == "observation_set" &&
     @json.object_field(observation.value, "model_slot_capture_cids")
@@ -294,9 +294,9 @@ pub fn issue_model_run_invocation(
   template : RunEvidenceValue,
   observation : RunEvidenceValue,
   expected : Array[BoundModelSlotCapture],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, RunEvidenceValueIssue] {
   // A Model-only capture does not prove a containing Content generation.
   if content_template_requires_generation(template) ||

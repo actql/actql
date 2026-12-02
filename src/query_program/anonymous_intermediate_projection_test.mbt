@@ -2,7 +2,7 @@
 test "intermediate unnamed SELECT retains its complete original captured row" {
   let source = "FROM pair |> SELECT x + 1, y AS n |> AS captured |> SELECT captured AS row"
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -37,7 +37,7 @@ test "intermediate unnamed aggregate analytic and retained CTE values stay compl
       "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x |> SELECT x + 1, n |> AS captured |> SELECT captured AS row",
     ] {
     let program = match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -94,7 +94,7 @@ test "intermediate anonymous values stay unnamed while genuine row names remain 
     ] {
     let source = "FROM pair |> SELECT x + 1, y AS n |> AS captured |> " + tail
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -115,11 +115,17 @@ test "intermediate anonymous values stay unnamed while genuine row names remain 
       "FROM pair |> SELECT x + 1 AS f0_, y AS n |> AS captured |> SELECT captured.f0_ AS value",
     ] {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
-    let program = compile(query, pair_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      pair_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(anonymous_result_fields(program), ["value"])
     assert_eq(
       semantic(program),
-      semantic(compile(query, pair_context(), construction_limits()).unwrap()),
+      semantic(
+        @query_program.compile(query, pair_context(), construction_limits()).unwrap(),
+      ),
     )
     match
       @check.check_parsed(
@@ -139,7 +145,7 @@ test "intermediate anonymous values stay unnamed while genuine row names remain 
 test "original intermediate SELECT set fixture reaches the real member namespace owner" {
   let source = "SELECT STRUCT(1 AS f0_, 2 AS n) AS row FROM pair UNION ALL (FROM pair |> SELECT 1, 2 AS n |> AS captured |> SELECT captured AS row) ORDER BY "
   match
-    compile(
+    @query_program.compile(
       @query.parse_query(source + "row.f0_", syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -153,7 +159,7 @@ test "original intermediate SELECT set fixture reaches the real member namespace
       )
     Ok(_) => fail("the original anonymous set member became named")
   }
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(source + "row.n", syntax_limits()).unwrap(),
     pair_context(),
     construction_limits(),
@@ -180,7 +186,7 @@ test "unnamed analytic staging does not require a later terminal SELECT" {
       "FROM pair |> SELECT RANK() OVER (ORDER BY x), y AS n |> AS kept |> AGGREGATE COUNT(*) AS total",
     ] {
     let program = match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -211,7 +217,7 @@ test "unnamed analytic staging does not require a later terminal SELECT" {
         fail("the original no-terminal aggregate remains closed")
     }
   }
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(
       "WITH counted AS (FROM pair |> SELECT RANK() OVER (ORDER BY x), y AS n |> AGGREGATE COUNT(*) AS total) SELECT total FROM counted",
       syntax_limits(),
@@ -243,7 +249,7 @@ test "no-terminal analytic profile never makes a private evaluated label readabl
     let source = "FROM pair |> SELECT RANK() OVER (ORDER BY x), y AS n |> " +
       tail
     match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),

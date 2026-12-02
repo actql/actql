@@ -28,7 +28,7 @@ fn LocalCommandPreparationOriginal::open_captured_reference_store(
   configuration : LocalCommandConfiguration,
   sqlite : @local_sqlite.Library,
   namespace_id : String,
-  stream_delivery? : Bool = false,
+  stream_delivery~ : Bool = false,
 ) -> @local_store.Store raise ClientStop {
   let settings = configuration.settings
   guard owner.journal is Some(actual) &&

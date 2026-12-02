@@ -15,21 +15,26 @@ priv enum PreparedEventParams {
     @schema.FieldName,
     @schema.FieldName,
     Bool,
-    Int64
+    Int64,
   )
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EventIssue {
   InvalidEventLimits
   InvalidEventWiring
   EventPreparationLimit
   MissingEventParameter(String)
   InvalidEventParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
-fn add_event_name_bytes(current : Int, name : String, maximum : Int) -> Int? {
+fn add_event_name_bytes(
+  current : Int32,
+  name : String,
+  maximum : Int32,
+) -> Int32? {
   if current < 0 || current > maximum || name.length() > maximum - current {
     return None
   }
@@ -45,10 +50,10 @@ fn add_event_name_bytes(current : Int, name : String, maximum : Int) -> Int? {
 fn prepare_event_node(
   owner : BoundPrepared,
   node : PreparedNode,
-  max_bindings~ : Int,
-  max_name_bytes~ : Int,
-  max_work~ : Int,
-) -> Result[(PreparedEvent, Int, Int, Int), EventIssue] {
+  max_bindings~ : Int32,
+  max_name_bytes~ : Int32,
+  max_work~ : Int32,
+) -> Result[(PreparedEvent, Int32, Int32, Int32), EventIssue] {
   if max_bindings < 0 || max_name_bytes < 0 || max_work < 0 {
     return Err(InvalidEventLimits)
   }
@@ -223,7 +228,7 @@ pub fn event_watermark_drops_late(value : PreparedEvent) -> Bool? {
 }
 
 ///|
-pub fn event_dedupe_key_count(value : PreparedEvent) -> Int? {
+pub fn event_dedupe_key_count(value : PreparedEvent) -> Int32? {
   match value.params {
     EventDedupeParams(spec) => Some(@event.dedupe_key_count(spec))
     _ => None
@@ -233,7 +238,7 @@ pub fn event_dedupe_key_count(value : PreparedEvent) -> Int? {
 ///|
 pub fn event_dedupe_key_at(
   value : PreparedEvent,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   match value.params {
     EventDedupeParams(spec) => @event.dedupe_key_at(spec, index)
@@ -242,7 +247,7 @@ pub fn event_dedupe_key_at(
 }
 
 ///|
-pub fn event_dedupe_order_count(value : PreparedEvent) -> Int? {
+pub fn event_dedupe_order_count(value : PreparedEvent) -> Int32? {
   match value.params {
     EventDedupeParams(spec) => Some(@event.dedupe_order_count(spec))
     _ => None
@@ -252,7 +257,7 @@ pub fn event_dedupe_order_count(value : PreparedEvent) -> Int? {
 ///|
 pub fn event_dedupe_order_at(
   value : PreparedEvent,
-  index : Int,
+  index : Int32,
 ) -> (@schema.FieldName, Bool, Bool)? {
   match value.params {
     EventDedupeParams(spec) =>

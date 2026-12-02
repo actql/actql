@@ -3,7 +3,7 @@
 /// The holder can observe the same paid byte backing without acquiring it.
 struct StartedTaskWorkspace {
   reservation : Reservation
-  attempt_sequence : Int
+  attempt_sequence : Int32
 }
 
 ///|
@@ -45,7 +45,7 @@ fn started_task_workspace_current(ledger : Ledger, token : Reservation) -> Bool 
 /// This is not a new read claim, restored Ledger or dispatch permission.
 pub fn[T] funded_read_consumer_handed_off_origin(
   value : FundedReadConsumer[T],
-  output_workspace? : StartedTaskWorkspace? = None,
+  output_workspace~ : StartedTaskWorkspace? = None,
 ) -> T? {
   if value.claim is Some(claim) && claim.children is Some(_) {
     return original_read_child_origin(claim, value, true, output_workspace~)

@@ -1,8 +1,8 @@
 ///|
 fn catalog_model_original(
-  registry_count : Int,
-  current? : () -> Bool = () => true,
-  planning_work? : Int = 500000,
+  registry_count : Int32,
+  current~ : () -> Bool = () => true,
+  planning_work~ : Int32 = 500000,
 ) -> (
   ClientInstalledManagedRun,
   ClientInstalledEffectManagedPlan,
@@ -211,7 +211,7 @@ test "managed Model Catalog small original bytes and planning work refuse before
   )
   let remaining = @resources.ledger_limits(ledger).planning_work -
     @resources.ledger_usage(ledger).planning_work
-  let first_chunk = Int::min(
+  let first_chunk = Int32::min(
     256,
     @environment.member_count(
       @checked.checked_environment(program),

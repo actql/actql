@@ -9,7 +9,7 @@ pub enum Issue {
 ///|
 struct Selector {
   expression : @expression.Expression
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -24,7 +24,7 @@ priv enum Position {
 pub fn admit(
   source : @decode.Cursor,
   limits : @expression.Limits,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[Selector, Issue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -32,7 +32,7 @@ pub fn admit(
   let expression = match
     @expression.admit(source, {
       ..limits,
-      max_nodes: Int::min(limits.max_nodes, max_work),
+      max_nodes: Int32::min(limits.max_nodes, max_work),
     }) {
     Ok(v) => v
     Err(e) => return Err(Expression(e))
@@ -110,6 +110,6 @@ pub fn expression(selector : Selector) -> @expression.Expression {
 
 ///|
 /// Includes common syntax's node work and the restricted traversal/edge work.
-pub fn work(selector : Selector) -> Int {
+pub fn work(selector : Selector) -> Int32 {
   selector.work
 }

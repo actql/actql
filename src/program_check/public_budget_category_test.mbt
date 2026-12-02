@@ -3,7 +3,7 @@ test "normal Program budget sweep exposes limits without preparation wrappers" {
   let (text, parsed, environment, _, limits) = public_input_fixture(
     generated=true,
   )
-  let unexpected : Array[Int] = []
+  let unexpected : Array[Int32] = []
   let mut successes = 0
   let mut failures = 0
   for work in 0..<=100 {

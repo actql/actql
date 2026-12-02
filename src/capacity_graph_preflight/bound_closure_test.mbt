@@ -3,7 +3,7 @@
 fn bound_capacity(
   p : @pipeline.CheckedPipeline,
   values : @parameter.BoundValues,
-  proof_pipeline? : @pipeline.CheckedPipeline? = None,
+  proof_pipeline~ : @pipeline.CheckedPipeline? = None,
 ) -> @capacity_graph_preflight.ApplicationCoverage {
   let proof = "{\"inputs\":[],\"law_id\":\"actql.bound.take\",\"semantic_ref\":\"checked-step:0\",\"unit\":\"rows\",\"value\":7,\"version\":\"actql-bound-proof/0.1\"}"
   let id = "sha256:db6a87fa0b3a193fe3ecf19742e8071fb7736e24e7847e89a315a487305aa449"

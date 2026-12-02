@@ -1,9 +1,10 @@
 ///|
 /// A field-set constraint, not row-order, uniqueness, or acquisition evidence.
+#derive(Eq, Debug)
 pub(all) enum FieldSet {
   Open
   Closed
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Field {
@@ -61,8 +62,8 @@ pub fn typed_rows(schema : @row.Schema) -> Knowledge {
 pub fn rows(
   fields : Array[(@row.FieldName, @value.Contract?)],
   field_set~ : FieldSet,
-  max_fields~ : Int,
-  max_name_bytes~ : Int,
+  max_fields~ : Int32,
+  max_name_bytes~ : Int32,
 ) -> Result[Knowledge, @row.Issue] {
   if max_fields < 0 || max_name_bytes < 0 {
     return Err(@row.InvalidLimits)
@@ -120,12 +121,12 @@ pub fn all_fields_required(rows : Knowledge) -> Bool {
 }
 
 ///|
-pub fn field_count(rows : Knowledge) -> Int {
+pub fn field_count(rows : Knowledge) -> Int32 {
   rows.entries.length()
 }
 
 ///|
-pub fn field_at(rows : Knowledge, index : Int) -> Field? {
+pub fn field_at(rows : Knowledge, index : Int32) -> Field? {
   if index < 0 || index >= rows.entries.length() {
     None
   } else {
@@ -170,7 +171,7 @@ pub fn lookup(rows : Knowledge, name : @row.FieldName) -> Lookup {
 fn compare_knowledge_reference(
   left : @row.FieldName,
   right : @row.FieldName,
-) -> Int {
+) -> Int32 {
   let mut offset = 0
   while true {
     let (order, next, _) = @row.compare_reference_fragment(

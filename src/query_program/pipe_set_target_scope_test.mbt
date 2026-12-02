@@ -32,7 +32,7 @@ test "Pipe SET refuses an ambiguous current target before lowering its value" {
         " = " +
         expression +
         " |> SELECT l.x AS left_x, r.x AS right_x"
-      let result = compile(
+      let result = @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -61,7 +61,7 @@ test "Pipe SET preserves one current target and its immutable JOIN range" {
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("the independent scalar SET control has closed inputs")
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM t AS l |> RIGHT JOIN r AS rr ON l.x = rr.k MAX_OUTPUT_ROWS 10 |> SET x = 99 |> SELECT x AS replaced, l.x AS original, rr.k AS matched",
       syntax_limits(),
@@ -75,7 +75,7 @@ test "Pipe SET preserves one current target and its immutable JOIN range" {
 ///|
 test "Pipe SET counts USING's one coalesced target instead of operand ranges" {
   let source = "FROM t AS l |> RIGHT JOIN t AS r USING (x) MAX_OUTPUT_ROWS 10 |> SET x = 99 |> SELECT x AS replaced, l.x AS left_x, r.x AS right_x"
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -91,7 +91,7 @@ test "Pipe SET counts USING's one coalesced target instead of operand ranges" {
 ///|
 test "Pipe SET public scalar control lowers through the script entry" {
   let source = "FROM t AS l |> RIGHT JOIN (SELECT 3 AS k) AS r ON l.x = r.k MAX_OUTPUT_ROWS 10 |> SET y = 99 |> SELECT y AS `current`, l.y AS original, r.k AS matched |> ORDER BY original"
-  let result = compile_query_script(
+  let result = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),

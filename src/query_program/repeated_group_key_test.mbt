@@ -14,7 +14,7 @@ test "repeated SQL computed GROUP keys reuse the same independently checked valu
     _ => fail("independent repeated-key control has no acquisition")
   }
   for keys in ["x + 1, x + 1", "x + 1, (pair.x + 1)", "(pair.x + 1), x + 1"] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT COUNT(*) + (pair.x + 1) AS n FROM pair GROUP BY " + keys,
         syntax_limits(),
@@ -63,7 +63,7 @@ test "repeated SQL direct and star ordinal keys keep an independent single key l
       construction_limits().program,
       format=Json,
     ).unwrap()
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -85,8 +85,8 @@ test "SQL GROUP reuse preserves different resolved receivers and Pipe output ali
   let distinct = checked_group_property(
     "SELECT payload.score AS `current`, other.score AS original, COUNT(*) AS n FROM objects GROUP BY payload.score, other.score, (objects.payload).score",
   )
-  assert_eq(semantic(distinct).split("\"property\":").length(), 3)
-  let joined = compile_query_script(
+  assert_eq(semantic(distinct).split("\"property\":").count(), 3)
+  let joined = @query_program.compile_query_script(
     @query.parse_query_script(
       "SELECT l.x + 1 AS first, r.x + 1 AS second, COUNT(*) AS n FROM t AS l JOIN t AS r ON l.x = r.x GROUP BY l.x + 1, r.x + 1, (l.x + 1)",
       syntax_limits(),
@@ -98,13 +98,13 @@ test "SQL GROUP reuse preserves different resolved receivers and Pipe output ali
     @check.check_parsed(joined, check_environment(), None, check_limits())
     is Checked(_),
   )
-  assert_eq(semantic(joined).split("\"aql_group_key_2\":").length(), 1)
+  assert_eq(semantic(joined).split("\"aql_group_key_2\":").count(), 1)
   assert_true(
     semantic(joined).contains(
       "\"by\":[\"aql_group_key_0\",\"aql_group_key_1\"]",
     ),
   )
-  let pipe = compile(
+  let pipe = @query_program.compile(
     @query.parse_query(
       "FROM t |> AGGREGATE COUNT(*) AS n GROUP BY x + 1 AS first, x + 1 AS second",
       syntax_limits(),
@@ -128,7 +128,7 @@ test "SQL repeated key comparison preserves the bounded expression work refusal"
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, join_order_context(), {
+    @query_program.compile(query, join_order_context(), {
       ..construction_limits(),
       max_expression_work: 5,
     })

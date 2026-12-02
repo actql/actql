@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum GraphEqualityPhase {
   CompareCounts
   FindNode
@@ -11,16 +12,16 @@ priv enum GraphEqualityPhase {
   CompareEdgeProperty
   EmitResult
   FinishResult
-} derive(Eq)
+}
 
 ///|
 priv struct GraphEqualityState {
   left : GraphReadSource
   right : GraphReadSource
-  left_nodes : Int
-  right_nodes : Int
-  left_edges : Int
-  right_edges : Int
+  left_nodes : Int32
+  right_nodes : Int32
+  left_edges : Int32
+  right_edges : Int32
   schema : @schema.Schema
   mut output : @execution.AdmittedOutput?
   rows : Ref[@execution.AdmittedOutputRows?]
@@ -29,16 +30,16 @@ priv struct GraphEqualityState {
   port : @execution.TrustedOutputPort[Unit]
   mut phase : GraphEqualityPhase
   mut equal : Bool
-  mut record : Int
-  mut candidate : Int
-  mut matched : Int
-  mut position : Int
-  mut property : Int
+  mut record : Int32
+  mut candidate : Int32
+  mut matched : Int32
+  mut position : Int32
+  mut property : Int32
   mut comparison : @value.CompleteEquality?
-  mut work_remaining : Int
-  value_nodes : Int
-  value_depth : Int
-  value_text_bytes : Int
+  mut work_remaining : Int32
+  value_nodes : Int32
+  value_depth : Int32
+  value_text_bytes : Int32
 }
 
 ///|
@@ -53,6 +54,7 @@ struct GraphEqualityExecution {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphEqualityIssue {
   InvalidGraphEqualityKernel
   GraphEqualityInputUnavailable
@@ -62,7 +64,7 @@ pub(all) enum GraphEqualityIssue {
   GraphEqualityOutput(@execution.CaptureIssue)
   GraphEqualityCompletion(@execution.TrustedOutputIssue)
   GraphEqualityExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum GraphEqualityPoll {
@@ -70,7 +72,7 @@ pub enum GraphEqualityPoll {
   GraphEqualityComplete(
     @execution.CompletedOutput,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   GraphEqualityFailed(GraphEqualityIssue, progress~ : Int64, work~ : Int64)
   GraphEqualityStopped(@bounded.StopReason, progress~ : Int64, work~ : Int64)
@@ -79,9 +81,9 @@ pub enum GraphEqualityPoll {
 ///|
 fn graph_equality_count(
   source : GraphReadSource,
-  record : Int,
+  record : Int32,
   edge : Bool,
-) -> Int? {
+) -> Int32? {
   guard graph_read_definition(source) is Some(graph) else { return None }
   let definition = if edge {
     graph_read_edge_definition(source, record).bind(index => {
@@ -100,8 +102,8 @@ fn graph_equality_count(
 ///|
 fn graph_equality_field(
   source : GraphReadSource,
-  record : Int,
-  property : Int,
+  record : Int32,
+  property : Int32,
   edge : Bool,
 ) -> @value.CheckedValue? {
   if edge {
@@ -114,7 +116,7 @@ fn graph_equality_field(
 ///|
 fn graph_equality_endpoint_key(
   source : GraphReadSource,
-  edge : Int,
+  edge : Int32,
   target : Bool,
 ) -> String? {
   graph_read_edge_endpoints(source, edge).bind(pair => {
@@ -158,7 +160,7 @@ fn graph_equality_keys(state : GraphEqualityState) -> (String, String)? {
 ///|
 fn graph_equality_step(
   state : GraphEqualityState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@execution.CompletedOutput, GraphEqualityIssue] {
   let mut used = 0
@@ -380,15 +382,15 @@ pub fn start_graph_equality_views(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   left : @lifecycle.ProducerView,
   right : @lifecycle.ProducerView,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
-  control_work_limit : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  control_work_limit : Int32,
 ) -> Result[GraphEqualityExecution, GraphEqualityIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -524,7 +526,7 @@ pub fn start_graph_equality_views(
 ///|
 pub fn advance_graph_equality(
   value : GraphEqualityExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[GraphEqualityPoll, GraphEqualityIssue] {
   guard value.token is Some(token) else {
     return Err(GraphEqualityExecutionIssue(@bounded.Terminal))

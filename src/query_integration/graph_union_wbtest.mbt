@@ -1,7 +1,7 @@
 ///|
 fn union_receiver(
   owner : @lower.BoundPrepared,
-  body? : String = "[{\"union_graphs\":{\"with\":[\"g1\",\"g2\"],\"merge\":{\"node_properties\":{\"p\":\"number_sum\"}}}}]",
+  body~ : String = "[{\"union_graphs\":{\"with\":[\"g1\",\"g2\"],\"merge\":{\"node_properties\":{\"p\":\"number_sum\"}}}}]",
 ) -> @lower.BoundPrepared {
   let input = @pipeline.ProducedInput(
     @pipeline.produced_input(

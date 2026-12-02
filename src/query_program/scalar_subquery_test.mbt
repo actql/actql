@@ -21,7 +21,7 @@ test "scalar subquery projects one independently checked column" {
     ] {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
     assert_eq(@query.scalar_projection_count(query), 1, msg=source)
-    let program = compile(
+    let program = @query_program.compile(
       query,
       { ..fixture_context(), inputs: [], captured_stage: Some("capture"), },
       construction_limits(),
@@ -55,14 +55,14 @@ test "scalar subquery projects one independently checked column" {
 test "scalar subquery rejects multiple columns and retains anonymous output" {
   let context = { ..fixture_context(), inputs: [], }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query("SELECT (SELECT 1 AS a, 2 AS b) AS x", syntax_limits()).unwrap(),
       context,
       construction_limits(),
     )
     is Err(UnsupportedProjection),
   )
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query("SELECT (SELECT 1)", syntax_limits()).unwrap(),
     context,
     construction_limits(),

@@ -5,8 +5,8 @@ fn generate(
   registered : @execution.RegisteredRelationContracts,
   fragment : @execution.FragmentContract,
   filter : Bool,
-  data? : DataProfile? = None,
-  acquisition? : Bool = false,
+  data~ : DataProfile? = None,
+  acquisition~ : Bool = false,
 ) -> @execution.GeneratedSequence {
   let row_limit = data
     .map(value => if acquisition { value.source_rows } else { value.task_rows })

@@ -1,6 +1,6 @@
 ///|
 test "COMMAND postlude lowers to the common Effect contract without another row operator" {
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(
       "FROM pair |> RESULT files; EFFECT upload COMMAND FROM RESULT files AS t TARGET t.x CONTRACT `command:files.upload.v1` INPUT (name = 'é\\r\\n', content = t.y);",
       syntax_limits(),
@@ -24,7 +24,7 @@ test "COMMAND continuation imports the original retained Model Result" {
     "FROM pair |> ASSERT UNIQUE BY (x) |> INFER score ITEM KEY (x) INPUT (n = y) KEEP (x, y) AS assessment |> SELECT x, y |> RESULT classified |> WHERE y > 0 |> RESULT files; EFFECT upload COMMAND FROM RESULT files AS t TARGET t.x CONTRACT c INPUT (n = t.y);",
     syntax_limits(),
   ).unwrap()
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     script,
     pair_context(),
     construction_limits(),
@@ -41,7 +41,7 @@ test "COMMAND continuation imports the original retained Model Result" {
       "\"files\":{\"from\":{\"result\":\"rows\",\"stage\":\"aql_script_continuation_0\"}}",
     ),
   )
-  assert_eq(body.split("\"command\"").length(), 2)
+  assert_eq(body.split("\"command\"").count(), 2)
   assert_true(body.contains("\"target\":{\"field\":\"x\"}"))
 }
 
@@ -60,7 +60,11 @@ test "COMMAND refuses computed values foreign aliases and undeclared Result fiel
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile_query_script(script, pair_context(), construction_limits())
+      @query_program.compile_query_script(
+        script,
+        pair_context(),
+        construction_limits(),
+      )
       is Err(_),
       msg=tail,
     )

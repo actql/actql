@@ -11,11 +11,19 @@ test "Run Invocation has one portable canonical identity owner" {
     "\",\"observation_set_cid\":\"" +
     contract_cid("2") +
     "\"}"
-  let contract = seal_publication_contract("run_invocation", body, 4096, 32, 4).unwrap()
-  assert_eq(publication_contract_name(contract), "run_invocation")
-  assert_eq(publication_contract_identity_field(contract), "invocation_cid")
+  let contract = @run_publication.seal_publication_contract(
+    "run_invocation", body, 4096, 32, 4,
+  ).unwrap()
   assert_eq(
-    publication_contract_identity(contract),
+    @run_publication.publication_contract_name(contract),
+    "run_invocation",
+  )
+  assert_eq(
+    @run_publication.publication_contract_identity_field(contract),
+    "invocation_cid",
+  )
+  assert_eq(
+    @run_publication.publication_contract_identity(contract),
     "sha256:49e5afcdeaf57b77db072d5db04ce83fcaf25b6eee8f5d33ae9606fb504ded18",
   )
   let complete = "{\"invocation_cid\":\"sha256:" +
@@ -25,16 +33,16 @@ test "Run Invocation has one portable canonical identity owner" {
     "\",\"observation_set_cid\":\"" +
     contract_cid("2") +
     "\",\"version\":\"actql-run-invocation/0.1\"}"
-  assert_eq(publication_contract_json(contract), complete)
-  let admitted = admit_publication_contract(
+  assert_eq(@run_publication.publication_contract_json(contract), complete)
+  let admitted = @run_publication.admit_publication_contract(
     "run_invocation", complete, 4096, 32, 4,
   ).unwrap()
-  assert_eq(publication_contract_json(admitted), complete)
+  assert_eq(@run_publication.publication_contract_json(admitted), complete)
 }
 
 ///|
 test "Run Definition and Result Artifact use fixed independent identities" {
-  let run = seal_publication_contract(
+  let run = @run_publication.seal_publication_contract(
     "run_definition",
     "{\"version\":\"actql-run-definition/0.1\"," +
     "\"scope_id\":\"scope\",\"run_id\":\"run\"," +
@@ -53,10 +61,10 @@ test "Run Definition and Result Artifact use fixed independent identities" {
     4,
   ).unwrap()
   assert_eq(
-    publication_contract_identity(run),
+    @run_publication.publication_contract_identity(run),
     "sha256:4a288ff6406340fbcf51438ee9f493b1cb32c8d804be16cab0774cdbdfe3484f",
   )
-  let artifact = seal_publication_contract(
+  let artifact = @run_publication.seal_publication_contract(
     "result_artifact",
     "{\"version\":\"actql-result-artifact/0.1\"," +
     "\"result_definition_cid\":\"" +
@@ -80,24 +88,24 @@ test "Run Definition and Result Artifact use fixed independent identities" {
     4,
   ).unwrap()
   assert_eq(
-    publication_contract_identity(artifact),
+    @run_publication.publication_contract_identity(artifact),
     "sha256:ffd75122db1282710004afc340b1777265d292e05006b8143f658262a85a2914",
   )
 }
 
 ///|
 fn chain_artifact(
-  definition : ResultDefinition,
-  invocation : PublicationContract,
+  definition : @run_publication.ResultDefinition,
+  invocation : @run_publication.PublicationContract,
   digit : String,
-) -> PublicationContract {
-  seal_publication_contract(
+) -> @run_publication.PublicationContract {
+  @run_publication.seal_publication_contract(
     "result_artifact",
     "{\"version\":\"actql-result-artifact/0.1\"," +
     "\"result_definition_cid\":\"" +
-    result_definition_cid(definition) +
+    @run_publication.result_definition_cid(definition) +
     "\",\"invocation_cid\":\"" +
-    publication_contract_identity(invocation) +
+    @run_publication.publication_contract_identity(invocation) +
     "\",\"logical_result_cid\":\"" +
     contract_cid(digit) +
     "\",\"result_schema_cid\":\"" +
@@ -119,7 +127,7 @@ fn chain_artifact(
 ///|
 test "Run publication chain fixes every declared Result exactly once" {
   let template = contract_cid("2")
-  let run = seal_publication_contract(
+  let run = @run_publication.seal_publication_contract(
     "run_definition",
     "{\"version\":\"actql-run-definition/0.1\"," +
     "\"scope_id\":\"scope\",\"run_id\":\"run\"," +
@@ -137,7 +145,7 @@ test "Run publication chain fixes every declared Result exactly once" {
     64,
     4,
   ).unwrap()
-  let invocation = seal_publication_contract(
+  let invocation = @run_publication.seal_publication_contract(
     "run_invocation",
     "{\"version\":\"actql-run-invocation/0.1\"," +
     "\"invocation_template_cid\":\"" +
@@ -149,31 +157,40 @@ test "Run publication chain fixes every declared Result exactly once" {
     64,
     4,
   ).unwrap()
-  let answer = prepare_result_definition(contract_cid("a"), "answer").unwrap()
-  let detail = prepare_result_definition(contract_cid("a"), "detail").unwrap()
+  let answer = @run_publication.prepare_result_definition(
+    contract_cid("a"),
+    "answer",
+  ).unwrap()
+  let detail = @run_publication.prepare_result_definition(
+    contract_cid("a"),
+    "detail",
+  ).unwrap()
   let answer_artifact = chain_artifact(answer, invocation, "b")
   let detail_artifact = chain_artifact(detail, invocation, "c")
-  let manifest = seal_publication_contract(
+  let manifest = @run_publication.seal_publication_contract(
     "result_manifest",
     "{\"version\":\"actql-result-manifest/0.1\"," +
     "\"run_definition_cid\":\"" +
-    publication_contract_identity(run) +
+    @run_publication.publication_contract_identity(run) +
     "\",\"invocation_cid\":\"" +
-    publication_contract_identity(invocation) +
+    @run_publication.publication_contract_identity(invocation) +
     "\",\"results\":{\"answer\":" +
-    publication_contract_json(answer_artifact) +
+    @run_publication.publication_contract_json(answer_artifact) +
     ",\"detail\":" +
-    publication_contract_json(detail_artifact) +
+    @run_publication.publication_contract_json(detail_artifact) +
     "}}",
     65536,
     512,
     12,
   ).unwrap()
   assert_true(
-    validate_run_publication_chain(
+    @run_publication.validate_run_publication_chain(
       run,
       invocation,
-      [result_definition_contract(answer), result_definition_contract(detail)],
+      [
+        @run_publication.result_definition_contract(answer),
+        @run_publication.result_definition_contract(detail),
+      ],
       [answer_artifact, detail_artifact],
       manifest,
       65536,
@@ -183,10 +200,13 @@ test "Run publication chain fixes every declared Result exactly once" {
     is Ok(_),
   )
   assert_true(
-    validate_run_publication_chain(
+    @run_publication.validate_run_publication_chain(
       run,
       invocation,
-      [result_definition_contract(answer), result_definition_contract(detail)],
+      [
+        @run_publication.result_definition_contract(answer),
+        @run_publication.result_definition_contract(detail),
+      ],
       [answer_artifact],
       manifest,
       65536,
@@ -220,7 +240,7 @@ test "Manifest sealing rejects a nested Artifact with a false self identity" {
     c +
     "\"}"
   assert_true(
-    seal_publication_contract(
+    @run_publication.seal_publication_contract(
       "result_manifest",
       "{\"version\":\"actql-result-manifest/0.1\"," +
       "\"run_definition_cid\":\"" +
@@ -258,17 +278,17 @@ test "generated protocol descriptor admits one exact delivery receipt" {
     "\",\"egress_admission_cid\":\"" +
     contract_cid("9") +
     "\"}"
-  let receipt = seal_publication_contract(
+  let receipt = @run_publication.seal_publication_contract(
     "result_delivery_receipt", body, 16384, 128, 8,
   ).unwrap()
   assert_eq(
-    publication_contract_identity(receipt),
+    @run_publication.publication_contract_identity(receipt),
     "sha256:1b672f923a8f34e603d8246a3541922ccb1eedb4be8d1691f9a290d14fe1e2ea",
   )
   assert_true(
-    admit_publication_contract(
+    @run_publication.admit_publication_contract(
       "result_delivery_receipt",
-      publication_contract_json(receipt),
+      @run_publication.publication_contract_json(receipt),
       16384,
       128,
       8,
@@ -276,7 +296,7 @@ test "generated protocol descriptor admits one exact delivery receipt" {
     is Ok(_),
   )
   assert_true(
-    seal_publication_contract(
+    @run_publication.seal_publication_contract(
       "result_delivery_receipt",
       body[:body.length() - 1].to_owned() + ",\"extra\":true}",
       16384,
@@ -296,7 +316,7 @@ test "closed contract admission rejects ambiguous bodies and identities" {
     contract_cid("2") +
     "\""
   assert_true(
-    seal_publication_contract(
+    @run_publication.seal_publication_contract(
       "run_invocation",
       prefix + ",\"extra\":true}",
       4096,
@@ -306,7 +326,7 @@ test "closed contract admission rejects ambiguous bodies and identities" {
     is Err(UnknownField("extra")),
   )
   assert_true(
-    seal_publication_contract(
+    @run_publication.seal_publication_contract(
       "run_invocation",
       "{\"version\":\"actql-run-invocation/0.1\"," +
       "\"observation_set_cid\":\"" +
@@ -319,7 +339,7 @@ test "closed contract admission rejects ambiguous bodies and identities" {
     is Err(MissingField("invocation_template_cid")),
   )
   assert_true(
-    seal_publication_contract(
+    @run_publication.seal_publication_contract(
       "run_invocation",
       prefix + ",\"invocation_cid\":\"" + contract_cid("3") + "\"}",
       4096,
@@ -330,7 +350,9 @@ test "closed contract admission rejects ambiguous bodies and identities" {
   )
   let mismatched = prefix + ",\"invocation_cid\":\"" + contract_cid("3") + "\"}"
   assert_true(
-    admit_publication_contract("run_invocation", mismatched, 4096, 32, 4)
+    @run_publication.admit_publication_contract(
+      "run_invocation", mismatched, 4096, 32, 4,
+    )
     is Err(IdentityMismatch),
   )
 }
@@ -344,7 +366,9 @@ test "publication and delivery terminal records enforce conditional evidence" {
     "\"observed_at\":\"2026-09-18T00:00:01.000Z\"," +
     "\"cleanup_owner_cids\":[]}"
   assert_true(
-    seal_publication_contract("publication_record", publication, 4096, 32, 4)
+    @run_publication.seal_publication_contract(
+      "publication_record", publication, 4096, 32, 4,
+    )
     is Err(ConditionalField("public_index_entry_cid")),
   )
   let delivery = "{\"version\":\"actql-delivery-record/0.1\"," +
@@ -356,17 +380,19 @@ test "publication and delivery terminal records enforce conditional evidence" {
     "\"observed_at\":\"2026-09-18T00:00:01.000Z\"," +
     "\"cleanup_owner_cids\":[]}"
   assert_true(
-    seal_publication_contract("delivery_record", delivery, 4096, 32, 4)
+    @run_publication.seal_publication_contract(
+      "delivery_record", delivery, 4096, 32, 4,
+    )
     is Err(ConditionalField("succeeded")),
   )
 }
 
 ///|
 fn publication_record_contract(
-  sequence : Int,
+  sequence : Int32,
   state : String,
   prior : String?,
-) -> PublicationContract {
+) -> @run_publication.PublicationContract {
   let prior_field = match prior {
     Some(value) => "\"prior_record_cid\":\"" + value + "\","
     None => ""
@@ -376,7 +402,7 @@ fn publication_record_contract(
     "failed" => "\"failure_cid\":\"" + contract_cid("8") + "\","
     _ => ""
   }
-  seal_publication_contract(
+  @run_publication.seal_publication_contract(
     "publication_record",
     "{\"version\":\"actql-publication-record/0.1\"," +
     "\"publication_attempt_cid\":\"" +
@@ -401,41 +427,58 @@ fn publication_record_contract(
 test "publication transition owner separates intent from durable CAS" {
   let preparing = publication_record_contract(0, "preparing", None)
   assert_true(
-    validate_publication_record_transition(None, preparing, false) is Ok(_),
+    @run_publication.validate_publication_record_transition(
+      None,
+      preparing,
+      false,
+    )
+    is Ok(_),
   )
   let committing = publication_record_contract(
     1,
     "committing",
-    Some(publication_contract_identity(preparing)),
+    Some(@run_publication.publication_contract_identity(preparing)),
   )
   assert_true(
-    validate_publication_record_transition(Some(preparing), committing, false)
+    @run_publication.validate_publication_record_transition(
+      Some(preparing),
+      committing,
+      false,
+    )
     is Ok(_),
   )
-  assert_true(publication_record_allows_commit(committing))
+  assert_true(@run_publication.publication_record_allows_commit(committing))
   let cancelled = publication_record_contract(
     2,
     "cancelled",
-    Some(publication_contract_identity(committing)),
+    Some(@run_publication.publication_contract_identity(committing)),
   )
   assert_true(
-    validate_publication_record_transition(Some(committing), cancelled, false)
+    @run_publication.validate_publication_record_transition(
+      Some(committing),
+      cancelled,
+      false,
+    )
     is Err(UncommittedNotConfirmed),
   )
   assert_true(
-    validate_publication_record_transition(Some(committing), cancelled, true)
+    @run_publication.validate_publication_record_transition(
+      Some(committing),
+      cancelled,
+      true,
+    )
     is Ok(_),
   )
-  assert_true(!publication_record_allows_commit(cancelled))
+  assert_true(!@run_publication.publication_record_allows_commit(cancelled))
 }
 
 ///|
 fn delivery_record_contract(
-  sequence : Int,
+  sequence : Int32,
   state : String,
-  bytes : Int,
+  bytes : Int32,
   prior : String?,
-) -> PublicationContract {
+) -> @run_publication.PublicationContract {
   let prior_field = match prior {
     Some(value) => "\"prior_record_cid\":\"" + value + "\","
     None => ""
@@ -449,7 +492,7 @@ fn delivery_record_contract(
   } else {
     ""
   }
-  seal_publication_contract(
+  @run_publication.seal_publication_contract(
     "delivery_record",
     "{\"version\":\"actql-delivery-record/0.1\"," +
     "\"delivery_attempt_cid\":\"" +
@@ -475,34 +518,44 @@ fn delivery_record_contract(
 ///|
 test "delivery transition owner preserves attempts and confirmed prefixes" {
   let streaming = delivery_record_contract(0, "streaming", 10, None)
-  assert_true(validate_delivery_record_transition(None, streaming) is Ok(_))
+  assert_true(
+    @run_publication.validate_delivery_record_transition(None, streaming)
+    is Ok(_),
+  )
   let decreased = delivery_record_contract(
     1,
     "failed",
     9,
-    Some(publication_contract_identity(streaming)),
+    Some(@run_publication.publication_contract_identity(streaming)),
   )
   assert_true(
-    validate_delivery_record_transition(Some(streaming), decreased)
+    @run_publication.validate_delivery_record_transition(
+      Some(streaming),
+      decreased,
+    )
     is Err(ConfirmedBytesDecreased),
   )
   let succeeded = delivery_record_contract(
     1,
     "succeeded",
     10,
-    Some(publication_contract_identity(streaming)),
+    Some(@run_publication.publication_contract_identity(streaming)),
   )
   assert_true(
-    validate_delivery_record_transition(Some(streaming), succeeded) is Ok(_),
+    @run_publication.validate_delivery_record_transition(
+      Some(streaming),
+      succeeded,
+    )
+    is Ok(_),
   )
   let late = delivery_record_contract(
     2,
     "streaming",
     10,
-    Some(publication_contract_identity(succeeded)),
+    Some(@run_publication.publication_contract_identity(succeeded)),
   )
   assert_true(
-    validate_delivery_record_transition(Some(succeeded), late)
+    @run_publication.validate_delivery_record_transition(Some(succeeded), late)
     is Err(DeliveryStateMismatch),
   )
 }
@@ -525,7 +578,7 @@ test "publication inventory names and Result grants are occurrence-unique" {
     contract_cid("6") +
     "\",\"requested_at\":\"2026-09-18T00:00:00.000Z\"}"
   assert_true(
-    seal_publication_contract(
+    @run_publication.seal_publication_contract(
       "publication_request", duplicate_inventory, 8192, 64, 6,
     )
     is Err(InvalidField("inventory")),
@@ -535,11 +588,11 @@ test "publication inventory names and Result grants are occurrence-unique" {
 ///|
 test "contract parsing keeps explicit budgets and strict JSON" {
   assert_true(
-    seal_publication_contract("run_invocation", "{}", 0, 1, 1)
+    @run_publication.seal_publication_contract("run_invocation", "{}", 0, 1, 1)
     is Err(InvalidLimits),
   )
   assert_true(
-    seal_publication_contract(
+    @run_publication.seal_publication_contract(
       "run_invocation",
       "{\"version\":\"actql-run-invocation/0.1\"," +
       "\"version\":\"actql-run-invocation/0.1\"}",
@@ -550,7 +603,9 @@ test "contract parsing keeps explicit budgets and strict JSON" {
     is Err(InvalidWire),
   )
   assert_true(
-    seal_publication_contract("result_definition", "{}", 4096, 16, 3)
+    @run_publication.seal_publication_contract(
+      "result_definition", "{}", 4096, 16, 3,
+    )
     is Err(MissingField("version")),
   )
 }
@@ -571,7 +626,7 @@ test "Result retention fixes an independent metadata deletion deadline" {
     "\""
   let suffix = ",\"clock_contract_cid\":\"" + c + "\"}"
   assert_true(
-    seal_publication_contract(
+    @run_publication.seal_publication_contract(
       "result_retention_policy",
       prefix + suffix,
       4096,
@@ -580,14 +635,14 @@ test "Result retention fixes an independent metadata deletion deadline" {
     )
     is Err(MissingField("metadata_delete_by")),
   )
-  let first = seal_publication_contract(
+  let first = @run_publication.seal_publication_contract(
     "result_retention_policy",
     prefix + ",\"metadata_delete_by\":\"2026-09-19T00:00:00.000Z\"" + suffix,
     4096,
     32,
     4,
   ).unwrap()
-  let second = seal_publication_contract(
+  let second = @run_publication.seal_publication_contract(
     "result_retention_policy",
     prefix + ",\"metadata_delete_by\":\"2026-09-20T00:00:00.000Z\"" + suffix,
     4096,
@@ -595,8 +650,8 @@ test "Result retention fixes an independent metadata deletion deadline" {
     4,
   ).unwrap()
   assert_not_eq(
-    publication_contract_identity(first),
-    publication_contract_identity(second),
+    @run_publication.publication_contract_identity(first),
+    @run_publication.publication_contract_identity(second),
   )
 }
 
@@ -792,12 +847,14 @@ test "finite publication registry admits every non-Result contract" {
     ),
   ]
   for (name, wire) in contracts {
-    let contract = seal_publication_contract(name, wire, 32768, 256, 8).unwrap()
-    assert_eq(publication_contract_name(contract), name)
+    let contract = @run_publication.seal_publication_contract(
+      name, wire, 32768, 256, 8,
+    ).unwrap()
+    assert_eq(@run_publication.publication_contract_name(contract), name)
     assert_true(
-      admit_publication_contract(
+      @run_publication.admit_publication_contract(
         name,
-        publication_contract_json(contract),
+        @run_publication.publication_contract_json(contract),
         32768,
         256,
         8,

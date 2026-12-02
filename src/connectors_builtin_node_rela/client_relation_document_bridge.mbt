@@ -5,11 +5,11 @@
 #export_name("clientProgramRelationAdmitDocument")
 pub fn client_program_relation_admit_document(
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[
   @client_row_source_host.RelationDocument,
   @client_row_source_host.RowSourceIssue,
@@ -55,11 +55,11 @@ pub fn client_program_relation_file_key_metadata_capacity(
   original : @execution.ExecutionCapacity,
   declaration : @client_row_source_host.RowDeclaration,
   resource : String,
-  width : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
+  width : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
 ) -> Result[@execution.ExecutionCapacity, @resources.PreparationCapacityIssue] {
   guard @client_row_source_host.relation_document_key_metadata_capacity(
       declaration,
@@ -81,10 +81,10 @@ pub fn client_program_relation_prepare_file_key(
   declaration : @client_row_source_host.RowDeclaration,
   resource : String,
   fields : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
 ) -> Result[
   @client_row_source_host.RelationDocumentPreparedKey?,
   @client_row_source_host.RowMappingIssue,
@@ -131,11 +131,11 @@ pub fn client_program_relation_admit_target_document(
   primary_identity : String,
   writable_fields : Array[String],
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[
   @client_row_source_host.RelationTargetDocument,
   @client_row_source_host.RowSourceIssue,
@@ -229,7 +229,7 @@ pub fn client_program_relation_prepare_target_update(
   row : @client_row_source_host.RelationTargetRow,
   expected_version : String,
   value_wire : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Bytes, @client_row_source_host.RowSourceIssue] {
   @client_row_source_host.prepare_relation_target_update(
     document, row, expected_version, value_wire, max_work,
@@ -242,7 +242,7 @@ pub fn client_program_relation_prepare_target_delete(
   document : @client_row_source_host.RelationTargetDocument,
   row : @client_row_source_host.RelationTargetRow,
   expected_version : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Bytes, @client_row_source_host.RowSourceIssue] {
   @client_row_source_host.prepare_relation_target_delete(
     document, row, expected_version, max_work,
@@ -255,10 +255,10 @@ pub fn client_program_relation_prepare_insert_contract(
   declaration : @client_row_source_host.RowDeclaration,
   resource : String,
   primary_identity : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
 ) -> Result[
   @client_row_source_host.RelationDocumentPreparedContract,
   @client_row_source_host.RowMappingIssue,
@@ -316,9 +316,9 @@ pub fn client_program_relation_prepare_ordered_target_insert(
 #export_name("clientProgramRelationInsertWorkspaceCapacity")
 pub fn client_program_relation_insert_workspace_capacity(
   prepared : @client_row_source_host.RelationDocumentPreparedContract,
-  items_path_depth : Int,
-  original_bytes : Int,
-  mapped_utf16 : Int,
+  items_path_depth : Int32,
+  original_bytes : Int32,
+  mapped_utf16 : Int32,
 ) -> Result[
   @execution.ExecutionCapacity,
   @client_row_source_host.RowSourceIssue,
@@ -340,10 +340,10 @@ pub fn client_program_relation_insert_workspace_capacity(
 #export_name("clientProgramRelationOrderedMutationWorkspaceCapacity")
 pub fn client_program_relation_ordered_mutation_workspace_capacity(
   prepared : @client_row_source_host.RelationDocumentPreparedKey?,
-  items_path_depth : Int,
-  original_bytes : Int,
-  key_utf16 : Int,
-  mapped_utf16 : Int?,
+  items_path_depth : Int32,
+  original_bytes : Int32,
+  key_utf16 : Int32,
+  mapped_utf16 : Int32?,
 ) -> Result[
   @execution.ExecutionCapacity,
   @client_row_source_host.RowSourceIssue,
@@ -383,7 +383,7 @@ pub fn client_program_effect_file_create_storage_key(
   installation_cid : String,
   effect_identity_cid : String,
   content_cid : String,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[String, @publication.EffectRowOutcomeIssue] {
   @publication.effect_file_create_storage_key(
     run_definition_cid, installation_cid, effect_identity_cid, content_cid, occurrence,
@@ -397,8 +397,8 @@ pub fn client_program_relation_accept_charged_document(
   charge : @client_row_source_host.RowPageCharge,
   acquisition : @client_row_source_host.RowAcquisition,
   document : @client_row_source_host.RelationTargetDocument,
-  max_work : Int,
-) -> Result[Int, @client_row_source_host.RowHostIssue] {
+  max_work : Int32,
+) -> Result[Int32, @client_row_source_host.RowHostIssue] {
   @client_row_source_host.accept_charged_relation_document(
     run, charge, acquisition, document, max_work,
   )
@@ -411,8 +411,8 @@ pub fn client_program_relation_accept_charged_input_document(
   charge : @client_row_source_host.RowPageCharge,
   acquisition : @client_row_source_host.RowInputAcquisition,
   document : @client_row_source_host.RelationTargetDocument,
-  max_work : Int,
-) -> Result[Int, @client_row_source_host.RowHostIssue] {
+  max_work : Int32,
+) -> Result[Int32, @client_row_source_host.RowHostIssue] {
   @client_row_source_host.accept_charged_relation_input_document(
     run, charge, acquisition, document, max_work,
   )
@@ -422,7 +422,7 @@ pub fn client_program_relation_accept_charged_input_document(
 #export_name("clientProgramRelationTargetRowCount")
 pub fn client_program_relation_target_row_count(
   document : @client_row_source_host.RelationTargetDocument,
-) -> Int? {
+) -> Int32? {
   @client_row_source_host.relation_target_row_count(document)
 }
 
@@ -430,7 +430,7 @@ pub fn client_program_relation_target_row_count(
 #export_name("clientProgramRelationTargetRowIdentity")
 pub fn client_program_relation_target_row_identity(
   document : @client_row_source_host.RelationTargetDocument,
-  index : Int,
+  index : Int32,
 ) -> String? {
   @client_row_source_host.relation_target_row_identity(document, index)
 }

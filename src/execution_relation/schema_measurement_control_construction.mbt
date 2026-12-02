@@ -3,12 +3,13 @@
 /// not an identity-mode recipe and owns no hash/text sink, identity, name list
 /// entries or wire. Writer/operation and CheckedEmission recipes, borrowed
 /// checked schema, and scalar scanner/runtime stack are separate obligations.
+#derive(Eq, Debug)
 pub(all) struct RelationSchemaMeasurementControls {
   collections : @shape.CollectionConstructionExtent
-  max_record_references : Int
-  max_record_words : Int
+  max_record_references : Int32
+  max_record_words : Int32
   reference_array_slots : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Conservative sum of named allocation-site maxima, NOT loop iterations.

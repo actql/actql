@@ -3,15 +3,15 @@ priv enum NativeRelationFileSources {
   Single(@row_file.NativeRelationFileCapture)
   Managed(
     Array[@row_file.NativeRelationFileCapture],
-    Array[@local.ClientInstalledSourceRead]
+    Array[@local.ClientInstalledSourceRead],
   )
 }
 
 ///|
 priv enum NativeRelationFileExecutionPlan {
   QueryFileExecution(@local.ClientLocalRequirements)
-  WholeFileExecution(@execution.RetainedRowDecodeLimits, Int, Int)
-  ManagedSourceFileExecution(@execution.RetainedRowDecodeLimits, Int, Int)
+  WholeFileExecution(@execution.RetainedRowDecodeLimits, Int32, Int32)
+  ManagedSourceFileExecution(@execution.RetainedRowDecodeLimits, Int32, Int32)
 }
 
 ///|
@@ -21,13 +21,13 @@ priv enum NativeRelationFileExecutionSelection {
     String,
     String?,
     String?,
-    @local.ClientLocalRequirements
+    @local.ClientLocalRequirements,
   )
   WholeFileSelection(
     @local.ClientInstalledManagedRun,
     @local.ClientInstalledWholeSourceCapacity,
     @row_file.NativeRelationFilePreparedProvider,
-    () -> String
+    () -> String,
   )
 }
 
@@ -114,9 +114,9 @@ pub fn NativeClientRelationFileWorkFailure::close(
 ///|
 fn relation_file_work_failure(
   issue : NativeClientSourceWorkIssue,
-  access? : NativeLocalValuesOriginalAccess? = None,
-  cleanup? : (() -> Bool)? = None,
-  entry? : NativeClientRelationFileWorkEntry? = None,
+  access~ : NativeLocalValuesOriginalAccess? = None,
+  cleanup~ : (() -> Bool)? = None,
+  entry~ : NativeClientRelationFileWorkEntry? = None,
 ) -> NativeClientRelationFileWorkFailure {
   { issue, access, cleanup, entry, }
 }
@@ -178,8 +178,8 @@ pub fn NativeLocalHostConnection::open_original_relation_file_source_work(
   ordered_body : String?,
   requirements : @local.ClientLocalRequirements,
   occurrence : String,
-  quantum : Int,
-  max_rounds : Int,
+  quantum : Int32,
+  max_rounds : Int32,
 ) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] {
   let ledger = match entry.take_entered_ledger(self, operation) {
     Some(value) => value
@@ -207,8 +207,8 @@ pub fn NativeLocalHostConnection::open_original_whole_relation_file_source_work(
   operation : NativeLocalStoreOperation,
   entry : NativeClientRelationFileWorkEntry,
   occurrence : String,
-  quantum : Int,
-  max_rounds : Int,
+  quantum : Int32,
+  max_rounds : Int32,
   current_time : () -> String,
 ) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] {
   guard entry.access is Some(access) &&
@@ -239,8 +239,8 @@ fn open_original_relation_file_work_selected(
   ledger : @resources.Ledger,
   selected : NativeRelationFileExecutionSelection,
   occurrence : String,
-  quantum : Int,
-  max_rounds : Int,
+  quantum : Int32,
+  max_rounds : Int32,
 ) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] {
   let selection = entry.selection
   let source_limits = entry.limits
@@ -589,13 +589,14 @@ fn open_original_relation_file_work_selected(
             ),
           )
       }
-    WholeFileSelection(managed, _, _, _) =>
-      match
-        @local.open_installed_managed_capture_host(managed, prepared, request, [
-          input,
-        ]) {
-        Ok((value, _, _)) => value
-        Err(issue) =>
+    WholeFileSelection(managed, _, _, _) => {
+      let (value, _, _) = @local.open_installed_managed_capture_host(
+        managed,
+        prepared,
+        request,
+        [input],
+      ) catch {
+        issue =>
           return Err(
             relation_file_work_failure(
               InstalledCapture(issue),
@@ -605,6 +606,8 @@ fn open_original_relation_file_work_selected(
             ),
           )
       }
+      value
+    }
   }
   let run = @driver.dispatch_driver_run(@builtin.configured_host_driver(setup))
   let computed = match

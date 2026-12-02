@@ -3,22 +3,23 @@
 /// This is not a completed input, Store lease, issuance authority or dispatch.
 struct PreparedSerialization {
   owner : BoundPrepared
-  step : Int
+  step : Int32
   checked : @pipeline.CheckedSerialization
   order : @pipeline.SerializationOrder
   row_guard : Int64?
   byte_guard : Int64?
-  work : Int
+  work : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SerializationPreparationIssueKind {
   InvalidLimits
   BudgetExceeded
   NotSerialization
   UnprovedInputOrder
   InvalidCountGuard(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct SerializationPreparationIssue {
@@ -31,8 +32,8 @@ pub struct SerializationPreparationIssue {
 /// must still supply finite physical ceilings before generation starts.
 pub fn prepare_serialization(
   owner : BoundPrepared,
-  step : Int,
-  max_work~ : Int,
+  step : Int32,
+  max_work~ : Int32,
 ) -> Result[PreparedSerialization, SerializationPreparationIssue] {
   let source = @pipeline.source(owner.prepared.owner)
   if max_work < 0 {
@@ -112,7 +113,7 @@ pub fn serialization_owner(value : PreparedSerialization) -> BoundPrepared {
 }
 
 ///|
-pub fn serialization_step(value : PreparedSerialization) -> Int {
+pub fn serialization_step(value : PreparedSerialization) -> Int32 {
   value.step
 }
 
@@ -158,7 +159,7 @@ pub fn serialization_author_guards(
 }
 
 ///|
-pub fn serialization_preparation_work(value : PreparedSerialization) -> Int {
+pub fn serialization_preparation_work(value : PreparedSerialization) -> Int32 {
   value.work
 }
 
@@ -168,9 +169,9 @@ pub fn serialization_preparation_work(value : PreparedSerialization) -> Int {
 /// preparation does not authorize byte generation or issue a completed input.
 pub fn prepare_serialization_sort_kernel(
   value : PreparedSerialization,
-  max_bindings~ : Int,
-  max_name_bytes~ : Int,
-  max_work~ : Int,
+  max_bindings~ : Int32,
+  max_name_bytes~ : Int32,
+  max_work~ : Int32,
 ) -> Result[PreparedKernel, KernelIssue] {
   if max_bindings < 0 || max_name_bytes < 0 || max_work < 0 {
     return Err(InvalidKernelLimits)

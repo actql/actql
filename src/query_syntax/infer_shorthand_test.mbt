@@ -1,11 +1,13 @@
 ///|
 test "INFER shorthand preserves mixed keys and original reference expressions" {
-  let query = parse_query(
+  let query = @query_syntax.parse_query(
     "/*😀*/\r\nFROM t |> INFER task ITEM KEY (id) INPUT (notes, SELECT = notes, `ROWS`, `a.b`) KEEP (*) AS risk",
     query_limits(),
     source_path="short.sql",
   ).unwrap()
-  guard operation_at(query, 0) is Some(Infer(clause)) else { fail("INFER") }
+  guard @query_syntax.operation_at(query, 0) is Some(Infer(clause)) else {
+    fail("INFER")
+  }
   assert_eq(clause.inputs.map(input => input.0), [
     { value: "notes", quoted: false, },
     { value: "SELECT", quoted: false, },
@@ -21,14 +23,20 @@ test "INFER shorthand preserves mixed keys and original reference expressions" {
       (3, 83, 88, "a.b"),
     ] {
     let expression = clause.inputs[index].1
-    assert_eq(expression_node_count(expression), 1)
-    guard expression_node(expression, expression_root(expression)).unwrap().kind
+    assert_eq(@query_syntax.expression_node_count(expression), 1)
+    guard @query_syntax.expression_node(
+        expression,
+        @query_syntax.expression_root(expression),
+      ).unwrap().kind
       is Reference([part]) else {
       fail("one reference")
     }
     assert_eq(part.value, name)
     let span = @origin.span(
-      expression_origin(expression, expression_root(expression)).unwrap(),
+      @query_syntax.expression_origin(
+        expression,
+        @query_syntax.expression_root(expression),
+      ).unwrap(),
     )
     assert_eq(span.source_path, "short.sql")
     assert_eq(span.start_byte, start)
@@ -45,7 +53,10 @@ test "INFER shorthand requires one admitted binding identifier" {
       "ROWS", "CURRENT", "TRUE",
     ] {
     assert_true(
-      parse_query(prefix + input + ") KEEP (*) AS risk", query_limits())
+      @query_syntax.parse_query(
+        prefix + input + ") KEEP (*) AS risk",
+        query_limits(),
+      )
       is Err(_),
       msg=input,
     )
@@ -56,14 +67,17 @@ test "INFER shorthand requires one admitted binding identifier" {
       "ROWS = notes", "`SELECT`", "`ROWS`",
     ] {
     assert_true(
-      parse_query(prefix + input + ") KEEP (*) AS risk", query_limits())
+      @query_syntax.parse_query(
+        prefix + input + ") KEEP (*) AS risk",
+        query_limits(),
+      )
       is Ok(_),
       msg=input,
     )
   }
   for input in ["notes", "notes = notes"] {
     assert_true(
-      parse_query(prefix + input + ") KEEP (*) AS risk", {
+      @query_syntax.parse_query(prefix + input + ") KEEP (*) AS risk", {
         ..query_limits(),
         expression: { ..query_limits().expression, max_nodes: 0, },
       })
@@ -82,7 +96,7 @@ test "INFER shorthand refusals retain original UTF-8 positions" {
         "t.notes", "INFER INPUT shorthand requires one identifier; use name = expression",
       ),
     ] {
-    guard parse_query(
+    guard @query_syntax.parse_query(
         "/*😀é*/\r\nFROM t |> INFER task ITEM KEY (id) INPUT (" +
         input +
         ") KEEP (*) AS risk",
@@ -109,17 +123,17 @@ test "terminal UPDATE omission is distinct from exact explicit names" {
       ("EFFECT `Save.Exact` UPDATE", Some("Save.Exact")),
       ("EFFECT UPDATE UPDATE", Some("UPDATE")),
     ] {
-    let query = parse_query(
+    let query = @query_syntax.parse_query(
       "FROM t |> RESULT updates |> " + clause + tail,
       query_limits(),
     ).unwrap()
     assert_eq(
-      terminal_effect(query).unwrap().name.map(part => part.value),
+      @query_syntax.terminal_effect(query).unwrap().name.map(part => part.value),
       name,
     )
   }
   assert_true(
-    parse_query(
+    @query_syntax.parse_query(
       "FROM t |> RESULT updates |> EFFECT `` UPDATE" + tail,
       query_limits(),
     )
@@ -138,7 +152,7 @@ test "anonymous UPDATE cannot name colliding or multiple terminal Effects implic
       "; EFFECT other COMMAND FROM RESULT updates AS row TARGET row.notes CONTRACT c INPUT ();",
     ] {
     assert_true(
-      parse_query_script(query + tail, query_limits()) is Err(_),
+      @query_syntax.parse_query_script(query + tail, query_limits()) is Err(_),
       msg=tail,
     )
   }

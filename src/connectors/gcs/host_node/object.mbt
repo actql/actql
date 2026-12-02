@@ -6,7 +6,7 @@
 pub fn gcs_object_restore_mutation_value(
   binding : @catalog.ObjectMutationBinding,
   name : String,
-  status : Int,
+  status : Int32,
   headers : Array[(String, String)],
   response : Bytes,
   response_sha256 : String,
@@ -34,9 +34,9 @@ pub fn gcs_object_response_matches(
 pub fn gcs_object_response_projection(
   binding : @catalog.ObjectMutationBinding,
   request : @catalog.ObjectMutationRequest,
-  status : Int,
+  status : Int32,
   body : Bytes,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, GcsFailure] {
   @catalog.object_mutation_response_projection_json(
     binding, request, status, body, max_bytes,
@@ -99,9 +99,9 @@ pub fn gcs_object_mutation_mapping_json(
   binding : @catalog.ObjectMutationBinding,
   declared_wire : String,
   connector_id : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.ObjectUploadDeclarationIssue] {
   @catalog.object_mutation_mapping_json(binding, declared_wire, connector_id, {
     max_bytes,
@@ -125,7 +125,7 @@ pub fn gcs_object_metadata_path(
 #export_name("gcsObjectMetadataMaxBytes")
 pub fn gcs_object_metadata_max_bytes(
   binding : @catalog.ObjectMutationBinding,
-) -> Int {
+) -> Int32 {
   @catalog.object_mutation_metadata_max_bytes(binding)
 }
 
@@ -134,7 +134,7 @@ pub fn gcs_object_metadata_max_bytes(
 pub fn gcs_object_target_observation(
   binding : @catalog.ObjectMutationBinding,
   name : String,
-  status : Int,
+  status : Int32,
   body : Bytes,
   headers : Array[(String, String)],
 ) -> Result[@catalog.ObjectMetadata, GcsFailure] {
@@ -150,10 +150,10 @@ pub fn gcs_object_metadata(
   bucket : String,
   prefix : String,
   name : String?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_entries : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_entries : Int32,
 ) -> Result[@catalog.ObjectMetadata, GcsFailure] {
   @catalog.admit_object_metadata(bytes, bucket, prefix, name, {
     max_bytes,
@@ -167,10 +167,10 @@ pub fn gcs_object_metadata(
 #export_name("gcsObjectMetadataJson")
 pub fn gcs_object_metadata_json(
   original : @catalog.ObjectMetadata,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_entries : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_entries : Int32,
 ) -> Result[String, GcsFailure] {
   @catalog.object_metadata_logical_json(original, {
     max_bytes,
@@ -186,11 +186,11 @@ pub fn gcs_object_metadata_page(
   bytes : Bytes,
   bucket : String,
   prefix : String,
-  max_items : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_entries : Int,
+  max_items : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_entries : Int32,
 ) -> Result[@catalog.ObjectMetadataPage, GcsFailure] {
   @catalog.admit_object_metadata_page(bytes, bucket, prefix, max_items, {
     max_bytes,
@@ -204,7 +204,7 @@ pub fn gcs_object_metadata_page(
 #export_name("gcsObjectMetadataPageCount")
 pub fn gcs_object_metadata_page_count(
   page : @catalog.ObjectMetadataPage,
-) -> Int {
+) -> Int32 {
   @catalog.object_metadata_page_count(page)
 }
 
@@ -220,10 +220,10 @@ pub fn gcs_object_metadata_page_next_token(
 #export_name("gcsObjectMetadataPageRowJson")
 pub fn gcs_object_metadata_page_row_json(
   page : @catalog.ObjectMetadataPage,
-  index : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  index : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, GcsFailure] {
   @catalog.object_metadata_page_row_json(page, index, max_bytes, {
     max_bytes,
@@ -238,9 +238,9 @@ pub fn gcs_object_metadata_page_row_json(
 pub fn gcs_object_listing_prefix(
   installed_prefix : String,
   request : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, GcsFailure] {
   @catalog.object_listing_prefix(installed_prefix, request, {
     max_bytes,
@@ -260,13 +260,13 @@ pub fn gcs_object_mutation_binding(
   installation_cid : String,
   contract_cid : String,
   permissions : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_entries : Int,
-  max_path_bytes : Int,
-  max_body_bytes : Int,
-  max_identity_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_entries : Int32,
+  max_path_bytes : Int32,
+  max_body_bytes : Int32,
+  max_identity_bytes : Int32,
 ) -> Result[@catalog.ObjectMutationBinding, GcsFailure] {
   let kind : @catalog.ObjectMutationKind = match kind {
     "patch_metadata" => PatchMetadata
@@ -351,7 +351,7 @@ pub fn gcs_object_prepare_delete(
 pub fn gcs_object_request_projection(
   binding : @catalog.ObjectMutationBinding,
   request : @catalog.ObjectMutationRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, GcsFailure] {
   @catalog.object_mutation_projection_json(binding, request, max_bytes).map_err(issue => {
       Request(issue)
@@ -364,7 +364,7 @@ pub fn gcs_object_request_projection(
 pub fn gcs_object_patch_effect_target(
   binding : @catalog.ObjectMutationBinding,
   request : @catalog.ObjectMutationRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, GcsFailure] {
   @catalog.object_metadata_patch_effect_target_json(binding, request, max_bytes).map_err(issue => {
       Request(issue)
@@ -388,7 +388,7 @@ pub fn gcs_object_request_body(
 pub fn gcs_object_delete_effect_target(
   binding : @catalog.ObjectMutationBinding,
   request : @catalog.ObjectMutationRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, GcsFailure] {
   @catalog.object_delete_effect_target_json(binding, request, max_bytes).map_err(issue => {
       Request(issue)

@@ -7,7 +7,7 @@ pub fn original_keyed_serialization_preparation_available(
   ledger : Ledger,
   prefix : Reservation,
   assembly : Reservation,
-  children : Int,
+  children : Int32,
 ) -> Bool {
   guard physical_equal(identity.ledger, ledger) &&
     original_ledger_preparation_available(identity) &&
@@ -80,7 +80,7 @@ pub fn original_keyed_inputs_serialization_preparation_available(
   originals : Array[(Reservation, Holding)],
   prefix : Reservation,
   assembly : Reservation,
-  children : Int,
+  children : Int32,
 ) -> Bool {
   let count = originals.length()
   guard count <= 2147483645 &&
@@ -128,7 +128,7 @@ pub fn original_keyed_inputs_lookup_dependents_retired(
   ledger : Ledger,
   originals : Array[(Reservation, Holding)],
   assembly : Reservation,
-  prefix? : Reservation? = None,
+  prefix~ : Reservation? = None,
 ) -> Bool {
   guard original_captured_inputs_cleanup_match(ledger, originals)
     is Some(serial) &&

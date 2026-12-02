@@ -65,9 +65,9 @@ pub fn complete_installed_effect_preview_dispatch_wire(
   dispatch : InstalledEffectPreviewDispatchKeys,
   run : String,
   authoring : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[
   (String, @publication.EffectPreviewIdentity),
   @publication.EffectPreviewIdentityIssue,
@@ -140,12 +140,12 @@ pub fn installed_update_effect_preview_dispatch_capacity(
         bytes > 0 else {
         return Err(InvalidRowKey)
       }
-      largest = Int::max(largest, bytes)
+      largest = Int32::max(largest, bytes)
       text += correlation.length().to_int64()
     }
   }
-  let nodes = Int::min(largest, max_key_nodes)
-  let depth = Int::min(nodes, max_key_depth)
+  let nodes = Int32::min(largest, max_key_nodes)
+  let depth = Int32::min(nodes, max_key_depth)
   let levels = depth.to_int64()
   let arrays = members.to_int64() + 1L
   let slots = members.to_int64() + rows
@@ -220,7 +220,7 @@ pub fn installed_update_effect_preview_dispatch_capacity(
 // decode/hash admission quote also covers the preceding emitter: both parse
 // one whole wire, and it covers the new wire, key CID vectors and controls.
 pub fn installed_effect_preview_completion_capacity(
-  usage : (Int, Int, Int),
+  usage : (Int32, Int32, Int32),
   keys : InstalledEffectPreviewDispatchKeys,
 ) -> @execution.ExecutionCapacity? {
   let (bytes, nodes, depth) = usage

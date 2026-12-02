@@ -78,11 +78,11 @@ pub fn issue_prepared_client_values_compilation(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientValuesCompilation, ClientValuesCompilationIssue] {
   issue_prepared_client_values_compilation_owned(
     value, manifests, sequence_limits, max_facts, max_witnesses, max_wire_bytes,
@@ -99,11 +99,11 @@ pub fn observe_prepared_client_values_plan_encoding(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   nodes_out~ : Ref[Int64],
 ) -> Result[ClientValuesCompilation, ClientValuesCompilationIssue] {
   nodes_out.val = 0L
@@ -125,12 +125,12 @@ fn issue_prepared_client_values_compilation_owned(
   value : PreparedClientProgram,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  plan_encoding_nodes_out? : Ref[Int64]? = None,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  plan_encoding_nodes_out~ : Ref[Int64]? = None,
 ) -> Result[ClientValuesCompilation, ClientValuesCompilationIssue] {
   let parts = match
     issue_prepared_client_values_executable_plan_parts(
@@ -156,9 +156,9 @@ fn issue_prepared_client_values_compilation_owned(
 fn issue_client_values_compilation_with_parts(
   value : PreparedClientProgram,
   parts : ClientValuesExecutablePlanParts,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientValuesCompilation, ClientValuesCompilationIssue] {
   if !physical_equal(value, parts.owner) {
     return Err(Plan(Graph(UnsupportedGraph)))
@@ -215,11 +215,11 @@ pub fn admit_prepared_client_values_compilation(
   saved_compiled_plan_wire : String,
   manifests : ClientCompilationManifests,
   sequence_limits : @lower.SequenceLimits,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientValuesCompilation, ClientValuesCompilationAdmissionIssue] {
   let issued = match
     issue_prepared_client_values_compilation(

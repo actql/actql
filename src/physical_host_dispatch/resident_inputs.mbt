@@ -1,8 +1,8 @@
 ///|
 pub fn[C, E] compute_host_resident_inputs(
   host : ComputeHost[C, E],
-  task : Int,
-) -> Array[(Int, Int64, Int, Int)]? {
+  task : Int32,
+) -> Array[(Int32, Int64, Int32, Int32)]? {
   guard @strategy.captured_dag_strategy(host.driver.owner.run) is Some(revision) &&
     @strategy.strategy_resident_profile(revision, task) is Some(profile) else {
     return None

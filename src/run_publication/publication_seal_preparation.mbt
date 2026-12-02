@@ -16,17 +16,17 @@ priv enum PublicationSealPhase {
 /// state. Schema scalar/unique checks retain their existing blocking semantics.
 priv struct PublicationSealPreparation {
   spec : ContractSpec
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_workspace : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_workspace : Int32
   mut phase : PublicationSealPhase
   mut value : @json.CanonicalValue?
   mut writer : @encode.Writer?
   mut identity : String?
   mut contract : PublicationContract?
-  mut live : Int
-  mut peak : Int
+  mut live : Int32
+  mut peak : Int32
   mut closed : Bool
 }
 
@@ -34,10 +34,10 @@ priv struct PublicationSealPreparation {
 fn start_publication_seal_preparation(
   name : String,
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> Result[PublicationSealPreparation, PublicationContractIssue] {
   guard contract_spec(name) is Some(spec) else { return Err(UnknownContract) }
   if max_wire_bytes < 1 || max_nodes < 2 || max_depth < 1 {
@@ -83,11 +83,11 @@ fn start_publication_seal_preparation(
 fn start_issued_publication_seal_preparation(
   name : String,
   value : @json.CanonicalValue,
-  usage : (Int, Int, Int),
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  usage : (Int32, Int32, Int32),
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> Result[PublicationSealPreparation, PublicationContractIssue] {
   guard contract_spec(name) is Some(spec) else { return Err(UnknownContract) }
   if max_wire_bytes < 1 || max_nodes < 2 || max_depth < 1 {
@@ -129,13 +129,13 @@ fn start_issued_publication_seal_preparation(
 ///|
 fn PublicationSealPreparation::reserve(
   self : PublicationSealPreparation,
-  count : Int,
+  count : Int32,
 ) -> Result[Unit, PublicationContractIssue] {
   if count < 0 || count > self.max_workspace - self.live {
     return Err(Encoding)
   }
   self.live += count
-  self.peak = Int::max(self.peak, self.live)
+  self.peak = Int32::max(self.peak, self.live)
   Ok(())
 }
 
@@ -327,8 +327,8 @@ fn PublicationSealPreparation::step(
 ///|
 fn PublicationSealPreparation::advance(
   self : PublicationSealPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), PublicationContractIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), PublicationContractIssue] {
   if self.closed || quantum < 1 {
     return Err(Encoding)
   }

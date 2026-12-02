@@ -81,7 +81,7 @@ pub fn installed_model_wasm_publication_limits(
 fn client_wasm_checked_publication_limits(
   prepared : @publication_host.PreparedClientProgram,
   capacity_plan : ClientLocalCapacityPlan,
-  whole_inputs? : Bool = false,
+  whole_inputs~ : Bool = false,
 ) -> @publication_host.PublicationOutputExportLimits? {
   let original = @publication_host.prepared_client_graph(prepared)
   guard capacity_plan.graph is Some(graph) &&
@@ -125,21 +125,21 @@ fn client_wasm_checked_publication_limits(
     max_rows: publication.rows,
     payload_wire: {
       ..profile.payload_wire,
-      max_bytes: Int::min(
+      max_bytes: Int32::min(
         profile.payload_wire.max_bytes,
         publication.wire_bytes.unwrap_or(profile.payload_wire.max_bytes),
       ),
     },
     logical_wire: {
       ..profile.logical_wire,
-      max_bytes: Int::min(
+      max_bytes: Int32::min(
         profile.logical_wire.max_bytes,
         publication.wire_bytes.unwrap_or(profile.logical_wire.max_bytes),
       ),
     },
     schema: {
       ..profile.schema,
-      max_bytes: Int::min(profile.schema.max_bytes, publication.schema_bytes),
+      max_bytes: Int32::min(profile.schema.max_bytes, publication.schema_bytes),
     },
   })
 }

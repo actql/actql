@@ -3,6 +3,7 @@
 /// runtime header/alignment and backing representation. These are installation
 /// inputs, not inferred from candidate wire or from a positive byte envelope.
 /// This type selects no numeric Native profile.
+#derive(Eq)
 pub(all) struct ResidentEffectComputationLayout {
   contract_record_bytes : Int64
   canonical_node_bytes : Int64
@@ -15,7 +16,7 @@ pub(all) struct ResidentEffectComputationLayout {
   frame_slot_bytes : Int64
   measurement_fixed_bytes : Int64
   capture_control_bytes : Int64
-} derive(Eq)
+}
 
 ///|
 fn original_computation_layout_valid(
@@ -91,7 +92,7 @@ fn original_computation_extent_charge(
 /// six-reference array, extent/pricing descriptors and array/control headers.
 fn original_computation_workspace_charge(
   layout : ResidentEffectComputationLayout,
-  max_depth : Int,
+  max_depth : Int32,
 ) -> Result[Int64, @resources.LedgerIssue] {
   if !original_computation_layout_valid(layout) || max_depth < 0 {
     return Err(InvalidCharge)
@@ -111,7 +112,7 @@ fn original_computation_workspace_charge(
 ///|
 fn original_computation_layout_admission(
   capacity : ResidentEffectComputationCapacity,
-  max_depth : Int,
+  max_depth : Int32,
 ) -> Result[Unit, @resources.LedgerIssue] {
   if !original_computation_capacity_valid(capacity) {
     return Err(InvalidCharge)

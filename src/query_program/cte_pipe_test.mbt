@@ -17,7 +17,11 @@ test "SELECT and Pipe CTE forms match an independently authored Program" {
       "WITH chosen AS (FROM left_rows |> WHERE a > 0 |> SELECT a, b) FROM chosen |> SELECT b, a",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let program = compile(query, set_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      set_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(semantic(program), semantic(expected))
     match
       @check.check_parsed(program, check_environment(), None, check_limits()) {
@@ -34,9 +38,13 @@ test "Pipe CTE chains retain prior scope and reject unchecked declarations" {
     "WITH first AS (FROM left_rows |> SELECT a, b), second AS (FROM first AS old |> AS `current` |> SELECT current.a AS a, current.b AS b) FROM second |> SELECT b, a",
     syntax_limits(),
   ).unwrap()
-  let program = compile(chain, set_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    chain,
+    set_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(@program.stage_count(program), 1)
-  assert_eq(semantic(program).split("\"values\":").length(), 2)
+  assert_eq(semantic(program).split("\"values\":").count(), 2)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -53,7 +61,8 @@ test "Pipe CTE chains retain prior scope and reject unchecked declarations" {
       Err(_) => ()
       Ok(query) =>
         assert_true(
-          compile(query, set_context(), construction_limits()) is Err(_),
+          @query_program.compile(query, set_context(), construction_limits())
+          is Err(_),
           msg=text,
         )
     }
@@ -87,7 +96,7 @@ test "captured WHERE-only and source-only CTEs bind the retained producer" {
       "WITH chosen AS (FROM orders |> WHERE amount > 10 |> AS fresh) FROM chosen |> SELECT id",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let program = compile(query, context, construction_limits()).unwrap()
+    let program = @query_program.compile(query, context, construction_limits()).unwrap()
     let expected = if text.contains("AS fresh") {
       expected_alias
     } else {
@@ -104,7 +113,7 @@ test "captured WHERE-only and source-only CTEs bind the retained producer" {
     "WITH chosen AS (FROM orders) FROM chosen |> SELECT id",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, context, construction_limits()).unwrap()
+  let program = @query_program.compile(query, context, construction_limits()).unwrap()
   assert_eq(@program.stage_count(program), 2)
   assert_true(!semantic(program).contains("aql_cte_0"))
 }

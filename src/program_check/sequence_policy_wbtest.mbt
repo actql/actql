@@ -94,7 +94,7 @@ test "SourceView sequence retains input policy and owned matching limits across 
 
 ///|
 test "sequence policy charges later predicate nodes even after unknown within provenance" {
-  let usages : Array[Int] = []
+  let usages : Array[Int32] = []
   for predicate in ["id = id", "id = id AND extra = extra"] {
     let body = "{\"by\":[],\"id\":\"id\",\"time\":\"extra\",\"pattern\":[{\"as\":\"a\",\"where\":\"TRUE\"},{\"as\":\"b\",\"where\":\"" +
       predicate +

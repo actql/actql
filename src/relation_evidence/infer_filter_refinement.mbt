@@ -9,10 +9,10 @@ pub(all) enum InferFilterNode {
 
 ///|
 pub(all) struct FilterProofLimits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 ///|
@@ -37,9 +37,9 @@ priv suberror FilterProofStop {
 ///|
 priv struct FilterProofBudget {
   limits : FilterProofLimits
-  mut work : Int
-  mut nodes : Int
-  mut text : Int
+  mut work : Int32
+  mut nodes : Int32
+  mut text : Int32
 }
 
 ///|
@@ -54,7 +54,7 @@ fn[T] filter_proof_fail(
 fn filter_proof_spend(
   b : FilterProofBudget,
   source : @decode.Cursor,
-  amount : Int,
+  amount : Int32,
 ) -> Unit raise FilterProofStop {
   if amount < 0 || amount > b.work {
     filter_proof_fail(source, ProofBudgetExceeded)
@@ -77,7 +77,7 @@ fn filter_proof_charge(
 ///|
 priv enum FilterProofTarget {
   External
-  Step(Int)
+  Step(Int32)
 }
 
 ///|
@@ -100,9 +100,9 @@ struct RefinedFilter {
 ///|
 pub struct FilterProofResult {
   proof : RefinedFilter
-  work : Int
-  nodes : Int
-  text_bytes : Int
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
 }
 
 ///|
@@ -126,7 +126,7 @@ fn infer_success_expression_path(
   b : FilterProofBudget,
   source : @decode.Cursor,
   expression : @typing.TypedExpression,
-  start : Int,
+  start : Int32,
   suffix : Array[String],
 ) -> (String, Array[String])? raise FilterProofStop {
   let mut index = start
@@ -154,7 +154,7 @@ fn infer_success_expression_path(
       Some(Expression("object", body)) if !path.is_empty() => {
         let names = @decode.object_field_names(body).unwrap()
         filter_proof_spend(b, source, names.length())
-        let mut selected : Int? = None
+        let mut selected : Int32? = None
         for i in 0..<names.length() {
           filter_proof_charge(b, source, names[i])
           if names[i] == path[0] {
@@ -184,11 +184,11 @@ fn infer_success_origin(
   target : FilterProofTarget,
   reference : String,
   suffix : Array[String],
-) -> (Int, String, Array[String], Array[(Int, @row.Side)])? raise FilterProofStop {
+) -> (Int32, String, Array[String], Array[(Int32, @row.Side)])? raise FilterProofStop {
   let mut target = target
   let mut reference = reference
   let mut path = suffix
-  let occurrences : Array[(Int, @row.Side)] = []
+  let occurrences : Array[(Int32, @row.Side)] = []
   while target is Step(index) {
     filter_proof_spend(b, source, 1)
     let step = steps[index]
@@ -306,7 +306,7 @@ fn infer_success_contract(
   b : FilterProofBudget,
   source : @decode.Cursor,
   steps : Array[FilterProofStep],
-  producer : Int,
+  producer : Int32,
   path : Array[String],
 ) -> @contract.Contract? raise FilterProofStop {
   guard steps[producer].operation is Infer(checked) else { return None }
@@ -402,7 +402,7 @@ fn infer_success_filter_schema(
   let output = @relation.output_schema(checked)
   let expression = @relation.binding_expression_at(checked, 0).unwrap()
   let pending = [0]
-  let successes : Array[(Int, Array[(Int, @row.Side)])] = []
+  let successes : Array[(Int32, Array[(Int32, @row.Side)])] = []
   while pending.pop() is Some(index) {
     filter_proof_spend(b, source, 1)
     match @typing.node_form(expression, index) {
@@ -501,7 +501,7 @@ fn filter_proof_same_input(
 fn filter_proof_named_target(
   b : FilterProofBudget,
   source : @decode.Cursor,
-  names : Map[String, Int],
+  names : Map[String, Int32],
 ) -> FilterProofTarget raise FilterProofStop {
   let name = @decode.text(source).unwrap_or("")
   filter_proof_charge(b, source, name)
@@ -543,7 +543,7 @@ pub fn refine_infer_filter(
     }
     filter_proof_spend(b, source, nodes.length())
     let steps : Array[FilterProofStep] = []
-    let names : Map[String, Int] = Map([])
+    let names : Map[String, Int32] = Map([])
     let mut current = External
     for i in 0..<=nodes.length() {
       filter_proof_spend(b, source, 1)
@@ -733,7 +733,7 @@ pub fn refined_filter_literals(
 }
 
 ///|
-pub fn refined_filter_lineage_count(value : RefinedFilter) -> Int {
+pub fn refined_filter_lineage_count(value : RefinedFilter) -> Int32 {
   value.lineage.length()
 }
 

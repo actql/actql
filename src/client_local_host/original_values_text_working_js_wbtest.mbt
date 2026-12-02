@@ -37,28 +37,26 @@ test "original few long Values retain their complete text working demand" {
   finish_request_native_intake_wire(parent, input, intent).unwrap()
   retain_request_submitted_intent(parent, input, intent).unwrap()
   reserve_request_retained_intent_source(parent, input).unwrap() |> ignore
-  match
-    prepare_request_default_source_computation_check(
-      parent,
-      input,
-      request_document_test_source(document, "json"),
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      None,
-      @publication_host.client_standard_effect_computation_limits(),
-    ) {
-    Ok(value) => value
-    Err(Preparation(issue)) => fail("Preparation:" + @debug.to_string(issue))
-    Err(CheckOutcome(_)) => fail("CheckOutcome")
-    Err(Publication(_)) => fail("Publication")
-    Err(QuerySyntax(_)) => fail("QuerySyntax")
-    Err(QueryLowering(_)) => fail("QueryLowering")
+  prepare_request_default_source_computation_check(
+    parent,
+    input,
+    request_document_test_source(document, "json"),
+    native_json_reader,
+    environment,
+    publication,
+    [],
+    None,
+    @publication_host.client_standard_effect_computation_limits(),
+  ) catch {
+    Preparation(issue) => fail("Preparation:" + @debug.to_string(issue))
+    CheckOutcome(_) => fail("CheckOutcome")
+    Publication(_) => fail("Publication")
+    QuerySyntax(_) => fail("QuerySyntax")
+    QueryLowering(_) => fail("QueryLowering")
   }
   let computation = finish_request_checked_computation(
     parent, input, environment, publication,
-  ).unwrap()
+  )
   assert_eq(computation, ClientRequestComputationKind::Pure)
   let prepared = parent.compiled_program.unwrap()
   let assets = @publication_host.client_local_product_assets()
@@ -95,9 +93,9 @@ test "original few long Values retain their complete text working demand" {
   assert_true(plan.imports.row.max_bytes >= actual_row_wire_bytes)
   assert_true(plan.imports.row.max_bytes <= plan.imports.wire.max_bytes)
   assert_true(plan.imports.row.max_text_bytes >= text)
-  assert_true(plan.imports.max_batch_bytes >= Int::min(wire, 16777216))
+  assert_true(plan.imports.max_batch_bytes >= Int32::min(wire, 16777216))
   assert_true(plan.exports.wire.max_bytes >= wire)
-  assert_true(plan.exports.max_batch_bytes >= Int::min(wire, 16777216))
+  assert_true(plan.exports.max_batch_bytes >= Int32::min(wire, 16777216))
   assert_true(plan.exports.max_batch_bytes <= 16777216)
   assert_true(plan.max_value_bytes >= actual_row_wire_bytes)
   assert_true(plan.max_value_bytes <= plan.imports.row.max_bytes)
@@ -129,27 +127,26 @@ test "original few long Values retain their complete text working demand" {
   assert_false(
     @syntax.program_preparation_data(parent.held_program.unwrap()).may_contain_expression_syntax,
   )
-  match
-    prepare_request_program_module_body(
-      parent,
-      input,
-      installed,
-      manifests=request_program_module_manifests(),
-      compilation_limits=request_program_compilation_limits(parent, input).unwrap(),
-      retained_output=false,
-      provider_factory=_ => [],
-    ) {
-    Ok(_) => ()
-    Err(Preparation(issue)) =>
-      fail("ModulePreparation:" + @debug.to_string(issue))
-    Err(Installed(Unsupported)) => fail("ModuleInstalled:Unsupported")
-    Err(Installed(ForeignOriginal)) => fail("ModuleInstalled:ForeignOriginal")
-    Err(Installed(_)) => fail("ModuleInstalled")
-    Err(CapacityExceeded(_)) => fail("ModuleCapacityExceeded")
-    Err(Construction(_)) => fail("ModuleConstruction")
-    Err(ValuesCompilation(_)) => fail("ModuleValuesCompilation")
-    Err(TaskCompilation(_)) => fail("ModuleTaskCompilation")
-    Err(_) => fail("ModuleOther")
+  let manifests = request_program_module_manifests()
+  let compilation_limits = request_program_compilation_limits(parent, input)
+  prepare_request_program_module_body(
+    parent,
+    input,
+    installed,
+    manifests~,
+    compilation_limits~,
+    retained_output=false,
+    provider_factory=_ => [],
+  ) catch {
+    Preparation(issue) => fail("ModulePreparation:" + @debug.to_string(issue))
+    Installed(Unsupported) => fail("ModuleInstalled:Unsupported")
+    Installed(ForeignOriginal) => fail("ModuleInstalled:ForeignOriginal")
+    Installed(_) => fail("ModuleInstalled")
+    CapacityExceeded(_) => fail("ModuleCapacityExceeded")
+    Construction(_) => fail("ModuleConstruction")
+    ValuesCompilation(_) => fail("ModuleValuesCompilation")
+    TaskCompilation(_) => fail("ModuleTaskCompilation")
+    _ => fail("ModuleOther")
   }
   assert_true(parent.program_source_free.unwrap().configuration is Some(_))
   assert_eq(
@@ -266,7 +263,7 @@ test "original few long Values retain their complete text working demand" {
 ///|
 // Same normal Request source/check/module/Run chain, with a supplied Parameter
 // or an evaluated Text expression. No installed package or Native FFI is used.
-fn original_bound_text_working_case(mode : Int) -> Unit raise {
+fn original_bound_text_working_case(mode : Int32) -> Unit raise {
   let parameter = mode == 0 || mode == 7
   let (environment, publication) = request_query_publication_fixture()
   let document = if parameter {
@@ -335,9 +332,9 @@ fn original_bound_text_working_case(mode : Int) -> Unit raise {
     None,
     @publication_host.client_standard_effect_computation_limits(),
     supplied=supplied.map(request_native_test_value),
-  ).unwrap()
+  )
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     ClientRequestComputationKind::Pure,
   )
   let prepared = parent.compiled_program.unwrap()
@@ -348,20 +345,27 @@ fn original_bound_text_working_case(mode : Int) -> Unit raise {
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let module_result = prepare_request_program_module_body(
-    parent,
-    input,
-    contracts,
-    manifests=request_program_module_manifests(),
-    compilation_limits=request_program_compilation_limits(parent, input).unwrap(),
-    retained_output=false,
-    provider_factory=_ => [],
-    source_free_max_work=if mode == 9 || mode == 10 {
-      Some(30000000)
-    } else {
-      None
-    },
-  )
+  let manifests = request_program_module_manifests()
+  let compilation_limits = request_program_compilation_limits(parent, input)
+  let module_result : Result[Unit, ClientRequestProgramPlanIssue] = try {
+    prepare_request_program_module_body(
+      parent,
+      input,
+      contracts,
+      manifests~,
+      compilation_limits~,
+      retained_output=false,
+      provider_factory=_ => [],
+      source_free_max_work=if mode == 9 || mode == 10 {
+        Some(30000000)
+      } else {
+        None
+      },
+    )
+    Ok(())
+  } catch {
+    issue => Err(issue)
+  }
   match module_result {
     Ok(_) => ()
     Err(Installed(issue)) => {
@@ -581,8 +585,8 @@ fn original_bound_text_working_case(mode : Int) -> Unit raise {
               @resources.ExecutionLimit,
               needed,
               available,
-              policy
-            )
+              policy,
+            ),
           ) else {
           fail("expected original typed ExecutionLimit reservation refusal")
         }
@@ -640,7 +644,7 @@ fn original_bound_text_working_case(mode : Int) -> Unit raise {
           Driver(Configuration(Execution(Rows(step, @execution.RowLimit)))) =>
             "BoundTextRowLimit:" + step.to_string()
           Driver(
-            Configuration(Execution(Rows(_, @execution.LogicalRows(cause))))
+            Configuration(Execution(Rows(_, @execution.LogicalRows(cause)))),
           ) => "BoundTextLogical:" + @debug.to_string(cause)
           Driver(Configuration(Execution(_))) => "BoundTextSequence"
           Driver(Configuration(_)) => "BoundTextConfiguration"
@@ -936,7 +940,7 @@ fn original_graph_parallel_requirements(
   fields.remove("evidence_bundle_cid")
   let body = @identity.from_json(Json::object(fields), 10000, 100, 100000)
   let cid = @identity.cid_value(body, 100000, 10000, 100)
-  fields["evidence_bundle_cid"] = cid.to_json()
+  fields["evidence_bundle_cid"] = Json(cid)
   let wire = @identity.stringify_value(
     @identity.from_json(Json::object(fields), 10000, 100, 100000),
     100000,

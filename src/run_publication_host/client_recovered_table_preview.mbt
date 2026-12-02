@@ -7,26 +7,26 @@ struct RecoveredClientTablePreview {
   mapping : @effect.StorageMappingReference
   preview : @publication.EffectPreviewIdentity
   source : @publication.CapturedEffectSourceArtifact
-  member_index : Int
+  member_index : Int32
   row_count : Int64
 }
 
 ///|
 pub fn bind_recovered_client_table_preview(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : @publication.PublicationContract,
   source : @publication.CapturedEffectSourceArtifact,
   captured : @publication.PublicationContract,
   scope : @request_scope.LogicalRequestScope,
   mapping : @effect.StorageMappingReference,
   store_authority_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  table_max_bytes : Int,
-  table_max_nodes : Int,
-  table_max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  table_max_bytes : Int32,
+  table_max_nodes : Int32,
+  table_max_depth : Int32,
 ) -> Result[RecoveredClientTablePreview, ClientTableInputIssue] {
   guard @publication.effect_preview_row_intended_value_wire(
       preview, member_index, 0,
@@ -151,9 +151,9 @@ pub fn recovered_client_table_preview_mapping(
 pub fn check_recovered_client_table_schema_wire(
   value : RecoveredClientTablePreview,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientTableInputIssue] {
   @publication.validate_result_schema_wire(
     @effect.storage_mapping_reference_schema_cid(value.mapping),
@@ -174,7 +174,7 @@ pub fn recovered_client_table_preview_ledger_identity(
 ///|
 pub fn recovered_client_table_preview_member_index(
   value : RecoveredClientTablePreview,
-) -> Int {
+) -> Int32 {
   value.member_index
 }
 
@@ -190,10 +190,10 @@ pub fn recovered_client_table_preview_matches_source(
 pub fn recovered_client_table_preview_commit_outcome(
   value : RecoveredClientTablePreview,
   response_wire : String,
-  status_code : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  status_code : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientTableInputIssue] {
   @effect.project_table_commit_outcome(
     value.operation,

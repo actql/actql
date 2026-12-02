@@ -5,9 +5,9 @@
 // plus wire/digest peak, including rejected request prefixes. The separate
 // native proposal parser remains in installed_standard_host_capture_row_capacity.
 fn local_file_store_json_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard bytes > 0 &&
     nodes > 0 &&
@@ -179,12 +179,12 @@ pub fn installed_local_file_store_initial_constructor_capacities() -> Array[
 // capacities do not select input policy, a Resource budget or send authority.
 // The original structural/callback backing remains alongside the output.
 pub fn installed_local_file_store_observed_constructor_capacities(
-  body_bytes : Int,
-  body_nodes : Int,
-  body_depth : Int,
-  request_bytes : Int,
-  request_nodes : Int,
-  recovery_bytes : Int,
+  body_bytes : Int32,
+  body_nodes : Int32,
+  body_depth : Int32,
+  request_bytes : Int32,
+  request_nodes : Int32,
+  recovery_bytes : Int32,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   if recovery_bytes < 1 {
     return Err(Unsupported)
@@ -269,9 +269,9 @@ pub fn installed_local_file_store_observed_constructor_capacities(
 // it is not another complete envelope for each row. Per-row handles remain
 // separately additive after the actual checked row multiplicity is known.
 pub fn installed_local_file_store_observed_recovery_capacities(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   guard local_file_store_json_capacity(bytes, nodes, depth) is Some(saved) &&
     local_file_store_json_capacity(bytes, nodes, depth) is Some(clone) &&
@@ -306,26 +306,26 @@ pub fn installed_local_file_store_observed_recovery_capacities(
 // Content/Store owner must still fund its metadata/read preparation; this quote
 // neither replaces that owner nor claims its maxObjectBytes as file backing.
 pub fn installed_local_file_store_recipe_capacities(
-  body_bytes : Int,
-  body_nodes : Int,
-  body_depth : Int,
-  preview_bytes : Int,
-  preview_nodes : Int,
-  preview_depth : Int,
-  request_bytes : Int,
-  recovery_bytes : Int,
-  response_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  body_bytes : Int32,
+  body_nodes : Int32,
+  body_depth : Int32,
+  preview_bytes : Int32,
+  preview_nodes : Int32,
+  preview_depth : Int32,
+  request_bytes : Int32,
+  recovery_bytes : Int32,
+  response_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   native_original_bytes : Int64,
-  path_bytes : Int,
-  name_bytes : Int,
-  max_components : Int,
-  native_depth : Int,
-  content_read_window_bytes : Int,
-  control_wire_bytes? : Int? = None,
-  control_response_bytes? : Int? = None,
+  path_bytes : Int32,
+  name_bytes : Int32,
+  max_components : Int32,
+  native_depth : Int32,
+  content_read_window_bytes : Int32,
+  control_wire_bytes~ : Int32? = None,
+  control_response_bytes~ : Int32? = None,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   let control_bytes = control_wire_bytes.unwrap_or(stored_bytes)
   let response_read_bytes = control_response_bytes.unwrap_or(stored_bytes)
@@ -463,7 +463,7 @@ pub fn installed_local_file_store_recipe_capacities(
 /// receipt. All strings here are ASCII keys/enums or validated SHA256 CIDs.
 /// The same installed codec limit must reject larger saved prefixes before
 /// parsing. This is not a bound on arbitrary provider outcomes.
-pub fn installed_local_file_store_control_wire_bound() -> Int {
+pub fn installed_local_file_store_control_wire_bound() -> Int32 {
   installed_effect_control_wire_bound(
     "{\"result\":{},\"state\":\"applied\"}".length(),
     1000000,

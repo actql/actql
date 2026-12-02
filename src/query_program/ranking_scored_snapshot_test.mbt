@@ -20,7 +20,7 @@ fn scored_snapshot_environment() -> @check.CheckEnvironment {
 }
 
 ///|
-fn scored_snapshot_context() -> Context {
+fn scored_snapshot_context() -> @query_program.Context raise @check.EnvironmentFailure {
   let declaration = from_unpivot_public_cursor(
     "{\"carrier\":\"relation\",\"primary_key\":[\"id\"],\"schema\":{\"id\":{\"nullable\":false,\"type\":\"number\"},\"s\":{\"nullable\":false,\"type\":\"number\"}}}",
   )
@@ -30,7 +30,7 @@ fn scored_snapshot_context() -> Context {
       max_bytes: 100000,
       max_nodes: 10000,
       max_depth: 100,
-    }).unwrap(),
+    }),
   )
   {
     ..pair_context(),
@@ -108,9 +108,9 @@ fn check_scored_snapshot_text(max~ : Bool) -> Unit raise {
         QueryLowering(
           BindingPreparation(
             SourceProgram(Program(Pipeline(index, issue)))
-            | LocalProgram(Pipeline(index, issue))
-          )
-        )
+            | LocalProgram(Pipeline(index, issue)),
+          ),
+        ),
       ) =>
         fail(
           "scored text pipeline " +
@@ -123,18 +123,18 @@ fn check_scored_snapshot_text(max~ : Bool) -> Unit raise {
           BindingPreparation(
             SourceRegistration(
               LocalInputs(
-                Environment(_, Snapshots(Resolution(UnknownInput(stage, name))))
-              )
-            )
-          )
-        )
+                Environment(_, Snapshots(Resolution(UnknownInput(stage, name)))),
+              ),
+            ),
+          ),
+        ),
       ) => fail("snapshot refers to absent prefix input " + stage + "/" + name)
       Err(
         QueryLowering(
           BindingPreparation(
-            SourceRegistration(LocalInputs(UnknownStage(_, stage)))
-          )
-        )
+            SourceRegistration(LocalInputs(UnknownStage(_, stage))),
+          ),
+        ),
       ) => fail("snapshot refers to absent prefix stage " + stage)
       Err(QueryLowering(BindingPreparation(SourceRegistration(_)))) =>
         fail("scored text: source registration")
@@ -153,7 +153,7 @@ fn check_scored_snapshot_text(max~ : Bool) -> Unit raise {
       @json.parse(with_carrier_argument(actual, "merge_rankings")),
       @json.parse(with_carrier_argument(control, "merge_rankings")),
     )
-    assert_eq(semantic(actual).split("\"merge_rankings\":").length(), 2)
+    assert_eq(semantic(actual).split("\"merge_rankings\":").count(), 2)
     let body = @json.parse(semantic(actual))
     guard body is Object(root) && root.get("stages") is Some(Array(stages)) else {
       fail("ordinary stage array")

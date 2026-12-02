@@ -1,7 +1,7 @@
 ///|
 // The encoded original subtrees are borrowed. The request writer owns only
 // six top-level fields, one active container, its returned text and digest.
-fn original_mock_effect_file_request_workspace(bytes : Int) -> Int64? {
+fn original_mock_effect_file_request_workspace(bytes : Int32) -> Int64? {
   guard @encode.text_writer_live_key_inventory(bytes, 6, 1) is Some(writer) &&
     @encode.hash_writer_live_key_inventory(0, 0) is Some(hash) else {
     return None
@@ -25,7 +25,7 @@ fn prepare_original_mock_effect_file_request(
   changes : @encode.EncodedDocument,
   version : String,
   occupied : Int64,
-) -> Result[(String, String), Int] {
+) -> Result[(String, String), Int32] {
   guard targets.workspace is Some(workspace) else { return Err(-32) }
   guard original_mock_effect_file_request_workspace(0).bind(bytes => {
       @execution.checked_preparation_add_product(occupied, 1L, bytes)
@@ -94,7 +94,7 @@ fn prepare_observed_mock_effect_file_request(
   identity : String,
 ) -> Result[
   (String, String, String, @encode.EncodedDocument, @encode.EncodedDocument),
-  Int,
+  Int32,
 ] {
   let before_original : Ref[@encode.EncodedDocument?] = Ref(None)
   guard @row_host.observe_relation_target(

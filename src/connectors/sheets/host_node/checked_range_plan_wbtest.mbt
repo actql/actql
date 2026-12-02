@@ -66,8 +66,8 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
       {
         "resource": "range_target",
         "resource_kind": "sheet_range",
-        "schema_wire": schema.to_json(),
-        "schema_cid": schema_cid.to_json(),
+        "schema_wire": Json(schema),
+        "schema_cid": Json(schema_cid),
       },
     ],
   }
@@ -82,8 +82,8 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
       {
         "resource": "rows",
         "resource_kind": "sheet_rows",
-        "schema_wire": row_schema.to_json(),
-        "schema_cid": row_schema_cid.to_json(),
+        "schema_wire": Json(row_schema),
+        "schema_cid": Json(row_schema_cid),
       },
       ..view_entries,
     ],
@@ -107,8 +107,8 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
     "sheets-book", columns, rectangle, limits,
   ).unwrap()
   let declared_wire = sheets_checked_plan_wire({
-    "catalog": declaration.catalog.to_json(),
-    "contracts": Json::array(declaration.contracts.map(wire => wire.to_json())),
+    "catalog": Json(declaration.catalog),
+    "contracts": Json::array(declaration.contracts.map(wire => Json(wire))),
   })
   guard @json.parse(
       @catalog.range_catalog_json(declared_wire, command_wire, limits).unwrap(),
@@ -149,7 +149,7 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
   base["command_contracts"] = Json::array([Json::object(command)])
   let evidence = "sha256:" +
     @sha.hex(@utf8.encode(sheets_checked_plan_wire(Json::object(base))))
-  base["evidence_bundle_cid"] = evidence.to_json()
+  base["evidence_bundle_cid"] = Json(evidence)
   let environment = @publication_host.admit_client_check_environment(
     sheets_checked_plan_wire(Json::object(base)),
     evidence,
@@ -261,7 +261,7 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
   ).unwrap()
   // Exact original sheetsGridReaderLimits vector, including its existing
   // default65536 secret bound. No cap or policy is reduced for this case.
-  let reader_limits : Array[Int] = [
+  let reader_limits : Array[Int32] = [
     2000000, 2000000, 200000, 32, 100, 100, 1, 100, 1, 1, 544, 1, 2000000, 12009902,
     401, 4,
   ]
@@ -435,8 +435,8 @@ test "authored clear Program quotes original empty input Command and installed S
       {
         "resource": "range_target",
         "resource_kind": "sheet_range",
-        "schema_wire": schema.to_json(),
-        "schema_cid": schema_cid.to_json(),
+        "schema_wire": Json(schema),
+        "schema_cid": Json(schema_cid),
       },
     ],
   }
@@ -451,8 +451,8 @@ test "authored clear Program quotes original empty input Command and installed S
       {
         "resource": "rows",
         "resource_kind": "sheet_rows",
-        "schema_wire": row_schema.to_json(),
-        "schema_cid": row_schema_cid.to_json(),
+        "schema_wire": Json(row_schema),
+        "schema_cid": Json(row_schema_cid),
       },
       ..view_entries,
     ],
@@ -476,8 +476,8 @@ test "authored clear Program quotes original empty input Command and installed S
     "sheets-book", columns, rectangle, limits,
   ).unwrap()
   let declared_wire = sheets_checked_plan_wire({
-    "catalog": declaration.catalog.to_json(),
-    "contracts": Json::array(declaration.contracts.map(wire => wire.to_json())),
+    "catalog": Json(declaration.catalog),
+    "contracts": Json::array(declaration.contracts.map(wire => Json(wire))),
   })
   guard @json.parse(
       @catalog.range_catalog_json(declared_wire, command_wire, limits).unwrap(),
@@ -518,7 +518,7 @@ test "authored clear Program quotes original empty input Command and installed S
   base["command_contracts"] = Json::array([Json::object(command)])
   let evidence = "sha256:" +
     @sha.hex(@utf8.encode(sheets_checked_plan_wire(Json::object(base))))
-  base["evidence_bundle_cid"] = evidence.to_json()
+  base["evidence_bundle_cid"] = Json(evidence)
   let environment = @publication_host.admit_client_check_environment(
     sheets_checked_plan_wire(Json::object(base)),
     evidence,
@@ -630,7 +630,7 @@ test "authored clear Program quotes original empty input Command and installed S
   ).unwrap()
   // Exact original sheetsGridReaderLimits vector, including its existing
   // default65536 secret bound. No cap or policy is reduced for this case.
-  let reader_limits : Array[Int] = [
+  let reader_limits : Array[Int32] = [
     2000000, 2000000, 200000, 32, 100, 100, 1, 100, 1, 1, 544, 1, 2000000, 12009902,
     401, 4,
   ]

@@ -1,12 +1,13 @@
 ///|
 /// Private loan transport tags; these are not Run or execution outcomes.
+#derive(Eq)
 pub(all) enum InstalledArenaBackingOperation {
   BorrowBacking
   ObserveBacking
   ReturnBacking
   EnterBackingScope
   LeaveBackingScope
-} derive(Eq)
+}
 
 ///|
 /// Data projection retaining the existing nominal Host and SharedBorrow. It
@@ -121,7 +122,7 @@ pub fn InstalledArenaBackingReply::original_loan(
 ///|
 pub fn InstalledArenaBackingReply::operation_tag(
   self : InstalledArenaBackingReply,
-) -> Int {
+) -> Int32 {
   match self.operation {
     BorrowBacking => 1
     ObserveBacking => 2
@@ -134,7 +135,7 @@ pub fn InstalledArenaBackingReply::operation_tag(
 ///|
 pub fn InstalledArenaBackingReply::issue_family(
   self : InstalledArenaBackingReply,
-) -> Int {
+) -> Int32 {
   self.original_result.issue_family()
 }
 

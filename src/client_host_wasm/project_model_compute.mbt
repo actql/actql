@@ -8,9 +8,9 @@ priv struct StoredPortableModelMember {
   quantities : @model.ModelQuantityCapacity
   model_retained_bytes : Int64
   model_execution_bytes : Int64
-  scope_bytes : Int
-  scope_nodes : Int
-  dispatch_extent : (Int, Int, Int)
+  scope_bytes : Int32
+  scope_nodes : Int32
+  dispatch_extent : (Int32, Int32, Int32)
   dispatch_clock : Ref[String?]
   mut dispatch : @host.ClientInferDispatchAdmission?
   mut entry : @model.ModelCallEntry?
@@ -18,14 +18,14 @@ priv struct StoredPortableModelMember {
   mut capture : @host.ClientModelRawCaptureRegistration?
   mut capture_capacity : @resources.CapacityReservation?
   mut transport : @model.ModelPhysicalCall?
-  mut request_material : Int?
+  mut request_material : Int32?
   mut transport_worker : PortableModelHttpWorker
   mut transport_stop : Bool
-  mut raw_output : Int?
+  mut raw_output : Int32?
   mut raw_save : @model.ModelRawCaptureSave?
   mut raw_capacity : @resources.CapacityReservation?
   mut raw_borrow : @buffers.BufferBorrow?
-  mut raw_plaintext_bytes : Int
+  mut raw_plaintext_bytes : Int32
   mut raw_store : PortableModelRawStore?
   mut settlement : PortableModelSettlement?
   mut scope : @host.ClientModelReadScope?
@@ -281,30 +281,28 @@ fn portable_file_model_compute_plan(
   @local_host.ClientInstalledManagedRunIssue,
 ] {
   guard run.members is [selected_task] else { return Err(ForeignOriginal) }
-  let module_ = match
-    @local_host.prepare_request_model_capture_module(
-      parent,
-      slot,
-      run.request,
-      run.compiled,
-      run.definition,
-      compilation,
-      [],
-      "",
-      "",
-      [file.transfer],
-      [file.execution],
-      value.installed_sequences.contracts,
-      true,
-      1,
-      _ => [],
-      whole_sources=[file.capacity],
-      component_factory=Some((_, prefix, suffix) => {
-        portable_model_module_provider(run, selected_task, prefix, suffix)
-      }),
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(ForeignOriginal)
+  let module_ = @local_host.prepare_request_model_capture_module(
+    parent,
+    slot,
+    run.request,
+    run.compiled,
+    run.definition,
+    compilation,
+    [],
+    "",
+    "",
+    [file.transfer],
+    [file.execution],
+    value.installed_sequences.contracts,
+    true,
+    1,
+    _ => [],
+    whole_sources=[file.capacity],
+    component_factory=Some((_, prefix, suffix) => {
+      portable_model_module_provider(run, selected_task, prefix, suffix)
+    }),
+  ) catch {
+    _ => return Err(ForeignOriginal)
   }
   let limits = selected_task.limits
   guard @local_host.portable_file_model_scope_inventory(
@@ -364,12 +362,12 @@ fn portable_compute_model_quantities(
 ///|
 fn configure_portable_model_compute(
   value : Instance,
-  run_handle : Int,
+  run_handle : Int32,
   original : StoredRun,
   current : StoredRunConfiguration,
   plan : @local_run.LocalRunPlan,
   start : @local_run.LocalRunPhysicalStart,
-  compute_handle : Int,
+  compute_handle : Int32,
   compute : StoredNativeCompute,
   physical : StoredPhysicalStart,
 ) -> Result[@local_run.LocalComputeHost?, @local_run.LocalComputeIssue] {
@@ -402,11 +400,11 @@ fn configure_portable_model_compute(
               _tls_ca: tls_ca,
               execution: Some((_, _, observed_egress)),
               ..
-            }
-          )
+            },
+          ),
         ),
         ..
-      }
+      },
     ) else {
     return Err(Configuration)
   }
@@ -450,7 +448,7 @@ fn configure_portable_model_compute(
     let task_limits = bounds[index]
     let model_limits = task_limits.model
     let graph = compilation.infers[index]
-    let slots = Int::min(model_limits.max_items, model_limits.ledger.attempts)
+    let slots = Int32::min(model_limits.max_items, model_limits.ledger.attempts)
     guard portable_model_task_authorization(current, graph)
       is Some((connection, resource, entry)) else {
       return Err(AuthorizationMismatch)
@@ -568,44 +566,42 @@ fn configure_portable_model_compute(
       value, parent, slot, run, compilation, file,
     )
   } else {
-    let selected_module = match
-      @local_host.prepare_request_model_source_free_module(
-        parent,
-        slot,
-        run.request,
-        run.compiled,
-        run.definition,
-        compilation,
-        value.installed_sequences.contracts,
-        true,
-        if count == 1 {
-          1
-        } else {
-          0
-        },
-        _ => [],
-        component_factory=if count == 1 {
-          Some((_, prefix, suffix) => {
-            portable_model_module_provider(run, run.members[0], prefix, suffix)
-          })
-        } else {
-          None
-        },
-        components_factory=if count > 1 {
-          Some((index, _, prefix, suffix) => {
-            portable_model_module_provider(
-              run,
-              run.members[index],
-              prefix,
-              suffix,
-            )
-          })
-        } else {
-          None
-        },
-      ) {
-      Err(_) => return Err(Configuration)
-      Ok(selected_module) => selected_module
+    let selected_module = @local_host.prepare_request_model_source_free_module(
+      parent,
+      slot,
+      run.request,
+      run.compiled,
+      run.definition,
+      compilation,
+      value.installed_sequences.contracts,
+      true,
+      if count == 1 {
+        1
+      } else {
+        0
+      },
+      _ => [],
+      component_factory=if count == 1 {
+        Some((_, prefix, suffix) => {
+          portable_model_module_provider(run, run.members[0], prefix, suffix)
+        })
+      } else {
+        None
+      },
+      components_factory=if count > 1 {
+        Some((index, _, prefix, suffix) => {
+          portable_model_module_provider(
+            run,
+            run.members[index],
+            prefix,
+            suffix,
+          )
+        })
+      } else {
+        None
+      },
+    ) catch {
+      _ => return Err(Configuration)
     }
     portable_compute_model_plan(parent, slot, run, selected_module, compilation)
   }
@@ -700,8 +696,8 @@ fn portable_compute_task_current(
   compute : StoredNativeCompute,
   original : StoredRun,
   current : StoredRunConfiguration,
-  current_handle : Int,
-) -> Int {
+  current_handle : Int32,
+) -> Int32 {
   if compute.host is Some(host) &&
     @local_run.local_compute_model_run(host) is Some(adopted) {
     guard !value.closing &&

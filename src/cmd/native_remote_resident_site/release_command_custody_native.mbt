@@ -36,7 +36,7 @@ fn open_release_command_store(
 /// into a remote status/release acknowledgment.
 fn retain_control_replay_journal_close(
   original : @journal.Journal,
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Unit {
   let retained = Ref(Some(ReplayJournalHandle(original)))
   install_partial_holder_cleanup_signal(report_progress~)

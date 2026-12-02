@@ -2,7 +2,7 @@
 struct ReconciledAttachment {
   inputs : EnvironmentInputs
   stage : @stages.CollectedStage
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -10,7 +10,7 @@ struct ReconciledAttachment {
 /// retains the source contract; conditional keys remain conditional.
 pub fn environment_input_at(
   value : EnvironmentInputs,
-  index : Int,
+  index : Int32,
 ) -> (String, @pipeline.InputContract)? {
   value.registrations.get(index)
 }
@@ -18,7 +18,7 @@ pub fn environment_input_at(
 ///|
 fn reconciled_input_at(
   checked : CheckedSnapshots,
-  index : Int,
+  index : Int32,
 ) -> (String, @pipeline.InputContract)? {
   let prepared = snapshot_inputs(checked)
   let entry = match prepared.entries.get(index) {
@@ -47,7 +47,7 @@ fn reconciled_input_at(
 pub fn attach_reconciled(
   inputs : EnvironmentInputs,
   stage : @stages.CollectedStage,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[ReconciledAttachment, Issue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -70,7 +70,7 @@ pub fn attach_reconciled(
     return Err(BudgetExceeded)
   }
   remaining -= count
-  let registered : Map[String, Int] = Map([])
+  let registered : Map[String, Int32] = Map([])
   for i in 0..<count {
     registered[@pipeline.input_at(pipeline, i).unwrap().0] = i
   }
@@ -113,6 +113,6 @@ pub fn reconciled_stage(v : ReconciledAttachment) -> @stages.CollectedStage {
 }
 
 ///|
-pub fn reconciled_work(v : ReconciledAttachment) -> Int {
+pub fn reconciled_work(v : ReconciledAttachment) -> Int32 {
   v.work
 }

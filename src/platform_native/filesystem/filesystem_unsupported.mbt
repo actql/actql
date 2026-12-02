@@ -18,7 +18,7 @@ pub fn Root::close(_self : Root) -> Result[Unit, NativeFilesystemIssue] {
 ///|
 pub fn open_root(
   _path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Root, NativeFilesystemIssue] {
   if diagnostic_ceiling is Some(limit) && limit <= 0 {
     return Err(InvalidLimit)
@@ -29,7 +29,7 @@ pub fn open_root(
 ///|
 pub fn open_private_root(
   _path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Root, NativeFilesystemIssue] {
   if diagnostic_ceiling is Some(limit) && limit <= 0 {
     return Err(InvalidLimit)
@@ -40,7 +40,7 @@ pub fn open_private_root(
 ///|
 pub fn open_private_root_with_custody(
   _path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Root, NativeRootOpenFailure] {
   if diagnostic_ceiling is Some(limit) && limit <= 0 {
     return Err({ original_issue: InvalidLimit, root: None, })
@@ -98,7 +98,7 @@ pub fn Root::create_writer(
 pub fn Writer::append(
   _self : Writer,
   chunk : Bytes,
-  length? : Int,
+  length? : Int32,
 ) -> Result[Unit, NativeFilesystemIssue] {
   ignore(chunk)
   ignore(length)
@@ -241,7 +241,7 @@ pub fn Root::open_reader_with_custody(
 ///|
 pub fn Reader::next(
   _self : Reader,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[NativeFileChunk, NativeFilesystemIssue] {
   ignore(max_bytes)
   Err(UnsupportedTarget)
@@ -266,7 +266,7 @@ fn retain_native_import() -> Unit {
 ///|
 pub fn open_root_with_custody(
   _path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Root, NativeRootOpenFailure] {
   if diagnostic_ceiling is Some(limit) && limit <= 0 {
     return Err({ original_issue: InvalidLimit, root: None, })

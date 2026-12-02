@@ -1,16 +1,17 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientJournalDecodingIssue {
   CustodyLost
-} derive(Eq, Debug)
+}
 
 ///|
 /// Construction geometry, never decoded authority or durable custody. Both
 /// observations belong to the same preserving parse and original Read.
 pub(all) enum ClientRunJournalConstruction {
-  RunJournalParse(Int)
-  RunJournalCanonical(Int, Int64, Int, Int)
+  RunJournalParse(Int32)
+  RunJournalCanonical(Int32, Int64, Int32, Int32)
   // Successful exact-row output handoff, not another construction grant.
-  RunJournalRetained(Int, Int64, Int, Int)
+  RunJournalRetained(Int32, Int64, Int32, Int32)
 }
 
 ///|
@@ -19,8 +20,8 @@ pub(all) enum ClientRunJournalConstruction {
 /// transaction and validate every original row and custody relationship.
 pub fn client_journal_issuance_count(
   bytes : Bytes,
-  max_records : Int,
-) -> Result[Int, ClientJournalDecodingIssue] {
+  max_records : Int32,
+) -> Result[Int32, ClientJournalDecodingIssue] {
   // A nonnegative Int has at most ten decimal digits. Bound parsing before
   // multiply/add; this is representation capacity, not another record policy.
   if max_records < 1 || bytes.length() > 10 {
@@ -85,7 +86,7 @@ pub fn client_run_journal_row_original_matches(
 /// count, epoch, current authority and transaction custody are separate facts.
 pub fn decode_client_run_journal_row(
   body : Bytes,
-  before_construction? : ((ClientRunJournalConstruction) -> Result[
+  before_construction~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
@@ -104,7 +105,7 @@ pub fn decode_client_run_journal_row(
 /// physical custody must still be validated by their existing Owners.
 pub fn decode_client_run_journal_row_with_local_policy(
   body : Bytes,
-  before_construction? : ((ClientRunJournalConstruction) -> Result[
+  before_construction~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
@@ -122,8 +123,8 @@ pub fn decode_client_run_journal_row_with_local_policy(
 /// original compiled-evidence validation and current authority remain separate.
 pub fn decode_client_run_journal_row_with_observation_originals(
   body : Bytes,
-  original? : ClientRunJournalRowOriginal? = None,
-  before_construction? : ((ClientRunJournalConstruction) -> Result[
+  original~ : ClientRunJournalRowOriginal? = None,
+  before_construction~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
@@ -152,8 +153,8 @@ pub fn decode_client_run_journal_row_with_retained_identity(
   body : Bytes,
   request : ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  require_retained_identity? : Bool = false,
-  before_construction? : ((ClientRunJournalConstruction) -> Result[
+  require_retained_identity~ : Bool = false,
+  before_construction~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
@@ -178,7 +179,7 @@ pub fn decode_client_run_journal_row_with_retained_identity(
 pub fn decode_native_client_run_journal_row_with_checkpoint_companion(
   body : Bytes,
   retained_identity : (ClientRequestIdentity, @publication.PublicationContract)?,
-  before_construction? : ((ClientRunJournalConstruction) -> Result[
+  before_construction~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
@@ -269,11 +270,11 @@ fn decode_client_run_journal_row_originals(
   body : Bytes,
   allow_local_policy : Bool,
   allow_observation_originals : Bool,
-  retained_identity? : (ClientRequestIdentity, @publication.PublicationContract)? = None,
-  require_retained_identity? : Bool = false,
-  checkpoint_companion? : Ref[Bool]? = None,
-  legacy_cancellation? : Ref[Bool?]? = None,
-  before_construction? : ((ClientRunJournalConstruction) -> Result[
+  retained_identity~ : (ClientRequestIdentity, @publication.PublicationContract)? = None,
+  require_retained_identity~ : Bool = false,
+  checkpoint_companion~ : Ref[Bool]? = None,
+  legacy_cancellation~ : Ref[Bool?]? = None,
+  before_construction~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,

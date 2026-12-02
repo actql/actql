@@ -46,7 +46,7 @@ fn native_run_observation_codec(
 ///|
 fn native_run_observation_originals_wire(
   original : @host.ClientRunObservationOriginals,
-  before_construction? : ((Int64, Int64, Int64) -> Result[
+  before_construction~ : ((Int64, Int64, Int64) -> Result[
     Unit,
     NativeClientRunJournalIssue,
   ])? = None,
@@ -108,7 +108,7 @@ fn read_native_stored_run_observation(
   wire : String,
   definition : @publication.PublicationContract,
   program_cid : String?,
-  before_construction? : ((Int64, Int64, Int64) -> Result[
+  before_construction~ : ((Int64, Int64, Int64) -> Result[
     Unit,
     NativeClientRunJournalIssue,
   ])? = None,
@@ -143,7 +143,7 @@ fn captured_native_run_stored_observation(
   observation : @host.ClientRunObservationOriginals,
   definition : @publication.PublicationContract,
   program : String,
-  before_construction? : ((Int64, Int64, Int64) -> Result[
+  before_construction~ : ((Int64, Int64, Int64) -> Result[
     Unit,
     NativeClientRunJournalIssue,
   ])? = None,

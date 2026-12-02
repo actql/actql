@@ -1,18 +1,18 @@
 ///|
 /// A real compiled payload whose identity must survive the private JS binding.
 struct Original {
-  value : Int
+  value : Int32
 }
 
 ///|
 #export_name("bindingOriginal")
-pub fn original(value : Int) -> Original {
+pub fn original(value : Int32) -> Original {
   { value, }
 }
 
 ///|
 #export_name("bindingOriginalValue")
-pub fn original_value(original : Original) -> Int {
+pub fn original_value(original : Original) -> Int32 {
   original.value
 }
 

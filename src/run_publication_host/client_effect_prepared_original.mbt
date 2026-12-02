@@ -26,7 +26,7 @@ pub fn client_effect_prepared_original_compilation(
 /// compilation's CID in its original captured_input before continuation.
 pub fn issue_client_effect_prepared_original(
   compilation : ClientEffectCompilation,
-  before_body? : ((String, Int, Int, Int) -> Bool)? = None,
+  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String, ClientEffectRunMaterialsIssue] {
   let prepared = compilation.owner
   guard prepared_client_effect_target_selections(prepared) is Some(selections) else {
@@ -184,7 +184,7 @@ pub fn admit_client_effect_prepared_original(
   manifests : ClientCompilationManifests,
   limits : ClientValuesRunMaterialsLimits,
   effect_limits : ClientEffectComputationLimits,
-  request_value_policies? : ((@checked.EffectComputationCandidate) -> Result[
+  request_value_policies~ : ((@checked.EffectComputationCandidate) -> Result[
     Array[@checked.HostRequestValuePolicyEvidence],
     ClientEffectComputationIssue,
   ])? = None,

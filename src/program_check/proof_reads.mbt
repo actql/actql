@@ -1,14 +1,14 @@
 ///|
 /// Candidate proofs remain conditional on their original admitted application.
 /// Reading a canonical claim does not discharge any dependency or preflight.
-pub fn publication_proof_count(value : PublicationExecution) -> Int {
+pub fn publication_proof_count(value : PublicationExecution) -> Int32 {
   value.proofs.length()
 }
 
 ///|
 pub fn publication_proof_at(
   value : PublicationExecution,
-  index : Int,
+  index : Int32,
 ) -> ReidentifiedStep? {
   value.proofs.get(index)
 }
@@ -31,27 +31,27 @@ pub fn proof_source(value : ReidentifiedStep) -> UnitOperationSource {
 ///|
 /// Step dependencies and Graph-input dependencies have separate indexed views.
 /// Their interleaving is retained by the original application's input sequence.
-pub fn proof_input_count(value : ReidentifiedStep) -> Int {
+pub fn proof_input_count(value : ReidentifiedStep) -> Int32 {
   value.inputs.length()
 }
 
 ///|
 pub fn proof_input_at(
   value : ReidentifiedStep,
-  index : Int,
+  index : Int32,
 ) -> ReidentifiedStep? {
   value.inputs.get(index)
 }
 
 ///|
-pub fn proof_graph_input_count(value : ReidentifiedStep) -> Int {
+pub fn proof_graph_input_count(value : ReidentifiedStep) -> Int32 {
   value.graph_inputs.length()
 }
 
 ///|
 pub fn proof_graph_input_at(
   value : ReidentifiedStep,
-  index : Int,
+  index : Int32,
 ) -> ReidentifiedGraphInput? {
   value.graph_inputs.get(index)
 }
@@ -59,14 +59,14 @@ pub fn proof_graph_input_at(
 ///|
 /// Persistent external source occurrences retained by the checked application.
 /// These are dependencies, not new Host authorization or runtime evidence.
-pub fn proof_external_input_count(value : ReidentifiedStep) -> Int {
+pub fn proof_external_input_count(value : ReidentifiedStep) -> Int32 {
   value.external_inputs.length()
 }
 
 ///|
 pub fn proof_external_input_at(
   value : ReidentifiedStep,
-  index : Int,
+  index : Int32,
 ) -> @wire.WireWitness? {
   value.external_inputs.get(index)
 }

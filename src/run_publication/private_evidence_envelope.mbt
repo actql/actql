@@ -19,7 +19,7 @@ fn private_evidence_envelope_text(
 }
 
 ///|
-let private_evidence_envelope_fixed : Int = private_evidence_envelope_text(
+let private_evidence_envelope_fixed : Int32 = private_evidence_envelope_text(
     "", "", "",
   ).length() +
   16 +
@@ -29,7 +29,7 @@ let private_evidence_envelope_fixed : Int = private_evidence_envelope_text(
 /// Exact plaintext ceiling for one existing physical Store record. The
 /// ciphertext expands by whole Base64 groups and keeps the original nonce,
 /// tag and framing. The caller still funds all simultaneously held buffers.
-pub fn private_evidence_plaintext_limit(record_limit : Int) -> Int {
+pub fn private_evidence_plaintext_limit(record_limit : Int32) -> Int32 {
   if record_limit <= private_evidence_envelope_fixed {
     return 0
   }

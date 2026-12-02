@@ -9,7 +9,7 @@ struct JournalTestFixtureIssue {
 fn journal_test_run(
   request_id : String,
   run_id : String,
-  scope? : String = "sha256:" + "a".repeat(64),
+  scope~ : String = "sha256:" + "a".repeat(64),
 ) -> (
   @host.ClientRequestIdentity,
   @host.PreparedClientProgram,
@@ -24,7 +24,7 @@ fn journal_test_prepared_run(
   prepared : @host.PreparedClientProgram,
   request_id : String,
   run_id : String,
-  scope? : String = "sha256:" + "a".repeat(64),
+  scope~ : String = "sha256:" + "a".repeat(64),
 ) -> (
   @host.ClientRequestIdentity,
   @host.PreparedClientProgram,
@@ -48,7 +48,7 @@ fn[T] journal_test_fixture_require(
 fn journal_test_run_result(
   request_id : String,
   run_id : String,
-  scope? : String = "sha256:" + "a".repeat(64),
+  scope~ : String = "sha256:" + "a".repeat(64),
 ) -> Result[
   (
     @host.ClientRequestIdentity,
@@ -85,7 +85,7 @@ fn journal_test_prepared_run_result(
   prepared : @host.PreparedClientProgram,
   request_id : String,
   run_id : String,
-  scope? : String = "sha256:" + "a".repeat(64),
+  scope~ : String = "sha256:" + "a".repeat(64),
 ) -> Result[
   (
     @host.ClientRequestIdentity,

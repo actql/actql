@@ -2,8 +2,8 @@
 /// A read-only binding of the original confirmed filesystem Sealed record.
 /// This transport pins the original parents; it does not commit or authorize.
 priv struct StoredPayloadBinding {
-  parent : Int
-  revision : Int
+  parent : Int32
+  revision : Int32
   slot : @buffers.BufferSlot
   mut invoked : Bool
   mut file_binding : @publication.PublicationContract?
@@ -14,11 +14,11 @@ priv struct StoredPayloadBinding {
 ///|
 fn payload_binding_parent(
   value : Instance,
-  parent : Int,
+  parent : Int32,
 ) -> StoredPayloadRecord? {
   guard value.payload_records.get(parent)
     is Some(
-      { confirmed: true, closing: false, record: Some(original), .. } as record
+      { confirmed: true, closing: false, record: Some(original), .. } as record,
     ) &&
     @payload.publication_payload_record_state(original) is Sealed &&
     @payload.publication_payload_record_generation(original) is Some(_) &&
@@ -33,7 +33,7 @@ fn payload_binding_parent(
 fn payload_binding_wire_limit(
   value : Instance,
   record : StoredPayloadRecord,
-) -> Int {
+) -> Int32 {
   guard record.source is LiveRequest &&
     value.payload_requests.get(record.request) is Some(request) &&
     value.publications.get(request.publication) is Some(publication) &&
@@ -50,7 +50,7 @@ fn payload_binding_wire_limit(
 }
 
 ///|
-pub fn payload_binding_transport_limit(nonce : Int64, parent : Int) -> Int {
+pub fn payload_binding_transport_limit(nonce : Int64, parent : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     payload_binding_parent(value, parent) is Some(record) else {
     return -2
@@ -64,10 +64,10 @@ pub fn payload_binding_transport_limit(nonce : Int64, parent : Int) -> Int {
 ///|
 pub fn reserve_payload_binding(
   nonce : Int64,
-  parent : Int,
-  physical_ticket : Int,
+  parent : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     payload_binding_parent(value, parent) is Some(record) &&
     record.record is Some(original) else {
@@ -117,9 +117,9 @@ pub fn reserve_payload_binding(
 ///|
 pub fn produce_payload_binding(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_bindings.get(handle) is Some(child) &&
     value.payload_records.get(child.parent) is Some(parent) &&
@@ -258,9 +258,9 @@ pub fn produce_payload_binding(
 ///|
 pub fn validate_payload_binding(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_bindings.get(handle) is Some(child) &&
     value.payload_records.get(child.parent) is Some(parent) &&
@@ -285,7 +285,7 @@ pub fn validate_payload_binding(
 }
 
 ///|
-pub fn payload_binding_length(nonce : Int64, handle : Int) -> Int {
+pub fn payload_binding_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_bindings.get(handle) is Some(child) else {
     return -2
@@ -297,7 +297,7 @@ pub fn payload_binding_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_payload_binding(nonce : Int64, handle : Int) -> Int {
+pub fn close_payload_binding(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_bindings.get(handle) is Some(child) else {
     return -2

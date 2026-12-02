@@ -49,9 +49,9 @@ pub fn measure_client_effect_keyed_plan_construction(
   acquisition : ClientKeyedAcquisition,
   profile : @publication.PublicationContract,
   sequence_limits : @lower.SequenceLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectKeyedPlanConstruction, ClientInferPlanGraphIssue] {
   guard client_keyed_acquisition_matches_effect_program(acquisition, effect) &&
     prepared_client_effect_infer_occurrences(effect) is Some([]) &&
@@ -104,8 +104,8 @@ pub fn measure_client_effect_keyed_plan_construction(
 /// permission. The issuer borrows these SAME lowered and policy originals.
 pub struct ClientEffectKeyedPlanConstruction {
   fragments : Array[ClientTaskFragmentConstruction]
-  barrier : (Int, Int, Int)
-  node : (Int, Int, Int)
+  barrier : (Int32, Int32, Int32)
+  node : (Int32, Int32, Int32)
   priv owner : PreparedClientEffectComputation
   priv original : ClientEffectKeyedPlanInput
 }
@@ -117,9 +117,9 @@ pub fn measure_client_effect_generic_keyed_plan_construction(
   effect : PreparedClientEffectComputation,
   acquisition : ClientKeyedAcquisition,
   sequence_limits : @lower.SequenceLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectKeyedPlanConstruction, ClientInferPlanGraphIssue] {
   guard client_keyed_acquisition_matches_effect_program(acquisition, effect) &&
     prepared_client_effect_infer_occurrences(effect) is Some([]) &&
@@ -172,9 +172,9 @@ pub fn measure_client_effect_generic_keyed_plan_construction(
 ///|
 pub fn issue_client_effect_keyed_plan_graph(
   construction : ClientEffectKeyedPlanConstruction,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectKeyedPlanGraph, ClientInferPlanGraphIssue] {
   let effect = construction.owner
   let component = match construction.original {
@@ -218,7 +218,7 @@ pub fn issue_client_effect_keyed_plan_graph(
 ///|
 pub fn client_effect_keyed_plan_graph_coordinates(
   value : ClientEffectKeyedPlanGraph,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   let original = client_effect_keyed_plan_fragments(value)
   let (stage, _, join) = client_keyed_acquisition_coordinates(
     original.acquisition,
@@ -366,7 +366,7 @@ fn client_composed_keyed_original_graph_nodes(
 ///|
 fn client_composed_keyed_original_stage(
   value : ClientComposedKeyedOriginal,
-) -> Int {
+) -> Int32 {
   match value.origin {
     ModelOrigin(_, plan) => plan.stage
     SourceEffectOrigin(original) =>
@@ -437,9 +437,9 @@ pub fn prepare_client_effect_keyed_plan_graph(
   acquisition : ClientKeyedAcquisition,
   profile : @publication.PublicationContract,
   sequence_limits : @lower.SequenceLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectKeyedPlanGraph, ClientInferPlanGraphIssue] {
   match
     measure_client_effect_keyed_plan_construction(

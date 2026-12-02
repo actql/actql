@@ -338,7 +338,7 @@ test "captured Mapping funds original changes and selector before their writers"
       }),
     )
     is Err(
-      @strategy.CapturedEffectProposalIssue::Changes(@stage_results.OutputLimit)
+      @strategy.CapturedEffectProposalIssue::Changes(@stage_results.OutputLimit),
     ),
   )
   assert_eq(calls.val, 1)

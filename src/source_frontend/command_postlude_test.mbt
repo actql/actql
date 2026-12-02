@@ -1,6 +1,6 @@
 ///|
 test "SQL and Pipe use the same checked COMMAND postlude without losing effects" {
-  let cases : Array[(Format, String, @query.Context)] = [
+  let cases : Array[(@source_frontend.Format, String, @query.Context)] = [
     (Sql, "SELECT id FROM records |> RESULT selected", test_context()),
     (Text, "FROM records |> SELECT id |> RESULT selected", test_context()),
     (
@@ -17,8 +17,8 @@ test "SQL and Pipe use the same checked COMMAND postlude without losing effects"
   for (format, query, context) in cases {
     let text = query +
       "; EFFECT upload COMMAND FROM RESULT selected AS t TARGET t.id CONTRACT c INPUT ();"
-    assert_true(parse_query(text, format) is Ok(_))
-    let lowered = match lower(text, format, Some(context)) {
+    assert_true(@source_frontend.parse_query(text, format) is Ok(_))
+    let lowered = match @source_frontend.lower(text, format, Some(context)) {
       Ok(value) => value
       Err(QueryLowering(UnknownColumn)) =>
         fail("COMMAND UnknownColumn: " + text)
@@ -39,7 +39,7 @@ test "SQL and Pipe use the same checked COMMAND postlude without losing effects"
   // A derived captured Source keeps its original Catalog obligation; a visible
   // column name or an attached schema cannot supply Source registration.
   assert_true(
-    lower(
+    @source_frontend.lower(
       "WITH ids AS (SELECT id FROM records) FROM ids |> RESULT selected; EFFECT upload COMMAND FROM RESULT selected AS t TARGET t.id CONTRACT c INPUT ();",
       Text,
       Some(test_context()),
@@ -47,7 +47,7 @@ test "SQL and Pipe use the same checked COMMAND postlude without losing effects"
     is Err(QueryLowering(BindingPreparation(MissingSourceCatalog(_)))),
   )
   assert_true(
-    lower(
+    @source_frontend.lower(
       "FROM records |> SELECT id |> RESULT selected; EFFECT upload COMMAND FROM RESULT selected AS t TARGET t.id CONTRACT c INPUT ();",
       Sql,
       Some(test_context()),

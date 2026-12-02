@@ -14,7 +14,7 @@ fn free_busy_limits() -> CalendarFreeBusyLimits {
 
 ///|
 fn free_busy_query(
-  ids? : Array[String] = ["a@example.test", "b"],
+  ids~ : Array[String] = ["a@example.test", "b"],
 ) -> CalendarFreeBusyQuery {
   prepare_calendar_free_busy_query(
     ids,

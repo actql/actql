@@ -1,8 +1,8 @@
 ///|
 fn original_workspace_binding_fixture() -> (
   Ledger,
-  Ref[Int],
-  FundedReadClaim[Ref[Int]],
+  Ref[Int32],
+  FundedReadClaim[Ref[Int32]],
   SharedCapacity,
 ) {
   let ledger = create_ledger({

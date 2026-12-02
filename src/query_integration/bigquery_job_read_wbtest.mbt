@@ -1,27 +1,27 @@
 ///|
 fn bigquery_job_status(
   state : String,
-  job? : String = "original_job-1",
-  sql? : String = "SELECT `ACCOUNT_ID`, `ACTIVE_USERS`, `TREND` FROM `acme-project`.`product`.`usage`",
-  failed? : Bool = false,
+  job~ : String = "original_job-1",
+  sql~ : String = "SELECT `ACCOUNT_ID`, `ACTIVE_USERS`, `TREND` FROM `acme-project`.`product`.`usage`",
+  failed~ : Bool = false,
 ) -> Bytes {
-  let status = Map([("state", state.to_json())])
+  let status = Map([("state", Json(state))])
   if failed {
     status["errorResult"] = Json::object(
-      Map([("reason", "invalidQuery".to_json())]),
+      Map([("reason", Json("invalidQuery"))]),
     )
   }
   @utf8.encode(
     Json::object(
       Map([
-        ("kind", "bigquery#job".to_json()),
+        ("kind", Json("bigquery#job")),
         (
           "jobReference",
           Json::object(
             Map([
-              ("projectId", "acme-project".to_json()),
-              ("jobId", job.to_json()),
-              ("location", "EU".to_json()),
+              ("projectId", Json("acme-project")),
+              ("jobId", Json(job)),
+              ("location", Json("EU")),
             ]),
           ),
         ),
@@ -33,9 +33,9 @@ fn bigquery_job_status(
                 "query",
                 Json::object(
                   Map([
-                    ("query", sql.to_json()),
-                    ("maximumBytesBilled", "1000000".to_json()),
-                    ("useLegacySql", false.to_json()),
+                    ("query", Json(sql)),
+                    ("maximumBytesBilled", Json("1000000")),
+                    ("useLegacySql", Json(false)),
                   ]),
                 ),
               ),
@@ -64,7 +64,7 @@ fn bigquery_job_request(
 fn bigquery_job_response(
   value : @bigquery_read.JobRead,
   body : Bytes,
-  status? : Int = 200,
+  status~ : Int32 = 200,
 ) -> Unit {
   let request = bigquery_job_request(value)
   @bigquery_read.attempt_job_request(value, request).unwrap()
@@ -208,8 +208,8 @@ test "BigQuery foreign Job or altered original query configuration cannot advanc
       @bigquery_read.accept_job_response(value, request, 200, body, body)
       is Err(
         @bigquery_read.Read(
-          @bigquery_read.Page(@bigquery_catalog.ForeignQueryJob)
-        )
+          @bigquery_read.Page(@bigquery_catalog.ForeignQueryJob),
+        ),
       ),
     )
     assert_false(@bigquery_read.job_read_remote_done(value))

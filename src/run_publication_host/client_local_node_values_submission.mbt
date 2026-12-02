@@ -205,11 +205,11 @@ pub fn prepare_client_local_node_values_ready_write(
   intent_cid : String,
   definition_cid : String,
   admission_revision : Int64,
-  before_construction : (Int, Int, Int) -> Result[
+  before_construction : (Int32, Int32, Int32) -> Result[
     Unit,
     ClientJournalEncodingIssue,
   ],
-  request_observed_at? : String? = None,
+  request_observed_at~ : String? = None,
 ) -> Result[ClientLocalNodeValuesReadyWrite?, ClientLocalNodeValuesReadyIssue] {
   let current = observed.snapshot
   let record = current.record
@@ -377,7 +377,7 @@ pub fn client_local_node_values_ready_write_matches_reference(
 pub fn confirm_client_local_node_values_ready_write(
   value : ClientLocalNodeValuesReadyWrite,
   observed : ClientLocalNodeValuesSubmission,
-  read_deadline? : ((String, String, Int64) -> ClientJournalPhysicalRow?)? = None,
+  read_deadline~ : ((String, String, Int64) -> ClientJournalPhysicalRow?)? = None,
 ) -> ClientSavedSubmissionSnapshot? {
   let actual = observed.snapshot
   let expected = value.successor.submission

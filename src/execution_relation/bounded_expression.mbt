@@ -20,10 +20,10 @@ pub fn start_expression_execution(
   expression : @lower.Expression,
   input : Map[String, Value],
   slots : Array[Value],
-  max_work : Int,
-  max_frames : Int,
-  max_workspace_slots : Int,
-  query_time? : @publication.QueryEvaluationTime? = None,
+  max_work : Int32,
+  max_frames : Int32,
+  max_workspace_slots : Int32,
+  query_time~ : @publication.QueryEvaluationTime? = None,
 ) -> Result[ExpressionExecution, EvalIssue] {
   let budget : ControlBudget = { remaining: max_work, max_frames, }
   let workspace = row_workspace(max_workspace_slots)
@@ -61,7 +61,7 @@ pub fn advance_expression_execution(
 }
 
 ///|
-pub fn expression_execution_remaining(execution : ExpressionExecution) -> Int {
+pub fn expression_execution_remaining(execution : ExpressionExecution) -> Int32 {
   execution.frame.budget.remaining
 }
 

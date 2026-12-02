@@ -29,7 +29,7 @@ test "ordinary SQL and unchanged Pipe bind parenthesized source range columns" {
       "SELECT ((p)).x + 0 AS value FROM pair p ORDER BY value", "FROM pair p |> SELECT ((p)).x + 0 AS value |> ORDER BY value",
       "SELECT ((`P`)).`X` + 0 AS value FROM pair `p` ORDER BY value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -46,7 +46,7 @@ test "ordinary SQL and unchanged Pipe bind parenthesized source range columns" {
 
 ///|
 test "ordinary range binding preserves nested nullable and same-named value receivers" {
-  let nested = compile(
+  let nested = @query_program.compile(
     @query.parse_query(
       "SELECT ((o)).payload.score AS value FROM objects o",
       syntax_limits(),
@@ -63,7 +63,7 @@ test "ordinary range binding preserves nested nullable and same-named value rece
     @check.check_parsed(nested, check_environment(), None, check_limits())
     is Checked(_),
   )
-  let value = compile(
+  let value = @query_program.compile(
     @query.parse_query(
       "SELECT (payload.payload).score AS value FROM objects payload",
       syntax_limits(),
@@ -84,7 +84,7 @@ test "ordinary range binding preserves nested nullable and same-named value rece
 
 ///|
 test "ordinary range binding cannot capture private-looking input references" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT ((o)).id + aql_pipe_range_property_0 AS value FROM objects o",
       syntax_limits(),
@@ -106,7 +106,7 @@ test "ordinary range binding cannot capture private-looking input references" {
 ///|
 test "ordinary range binding preserves exact unknown and bounded-work refusals" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT (missing).x AS value FROM pair p",
         syntax_limits(),
@@ -118,7 +118,7 @@ test "ordinary range binding preserves exact unknown and bounded-work refusals" 
   )
   // A known ordinary row receiver reaches common property typing. Its
   // missing member is not an unresolved lexical receiver.
-  let missing_member = compile(
+  let missing_member = @query_program.compile(
     @query.parse_query(
       "SELECT (p).missing AS value FROM pair p",
       syntax_limits(),
@@ -143,15 +143,15 @@ test "ordinary range binding preserves exact unknown and bounded-work refusals" 
           Program(
             Pipeline(
               _,
-              { kind: Operation(Expression(UnknownField("missing"))), .. }
-            )
-          )
-        )
-      )
+              { kind: Operation(Expression(UnknownField("missing"))), .. },
+            ),
+          ),
+        ),
+      ),
     ),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT ((p)).x + 0 AS value FROM pair p",
         syntax_limits(),

@@ -38,8 +38,8 @@ fn parse_int64(value : String, name : String) -> Result[Int64, String] {
 }
 
 ///|
-fn parse_int(value : String, name : String) -> Result[Int, String] {
-  let parsed : Int = @string.from_str(value) catch {
+fn parse_int(value : String, name : String) -> Result[Int32, String] {
+  let parsed : Int32 = @string.from_str(value) catch {
     _ => return Err("invalid integer option --" + name)
   }
   Ok(parsed)
@@ -272,7 +272,7 @@ fn snapshots_json(
 }
 
 ///|
-fn snapshots_output_limit(count : Int) -> Result[Int, String] {
+fn snapshots_output_limit(count : Int32) -> Result[Int32, String] {
   if count < 0 || count > (2147483647 - 2) / 131073 {
     return Err("result size overflow")
   }
@@ -284,7 +284,7 @@ fn snapshots_output_limit(count : Int) -> Result[Int, String] {
 // The enclosing array contributes one more node.
 fn snapshots_node_limit(
   values : Array[@runtime_bundle.NativeRuntimeBundleSnapshot],
-) -> Result[Int, String] {
+) -> Result[Int32, String] {
   let mut nodes = 1
   for value in values {
     let states = value.state.length()
@@ -299,8 +299,8 @@ fn snapshots_node_limit(
 ///|
 fn write_snapshots_with_limits(
   values : Array[@runtime_bundle.NativeRuntimeBundleSnapshot],
-  output_limit : Int,
-  node_limit : Int,
+  output_limit : Int32,
+  node_limit : Int32,
 ) -> Result[String, String] {
   try {
     let writer = @encode.writer(output_limit, node_limit, 10)

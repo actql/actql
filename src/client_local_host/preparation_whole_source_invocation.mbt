@@ -13,7 +13,7 @@ fn whole_source_publication_capture_matches(
   owner : ClientInstalledManagedRun,
   plan : ClientInstalledManagedCapturePlan,
   capture : @row_source_host.RowSourceCapture,
-  index? : Int = 0,
+  index~ : Int32 = 0,
 ) -> Bool {
   guard owner.captured_preparation is Some(original) &&
     physical_equal(original, plan) &&
@@ -47,9 +47,9 @@ pub fn issue_program_whole_source_publication_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   ClientClosedValuesPreparationIssue,
@@ -87,9 +87,9 @@ pub fn issue_program_whole_sources_publication_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   ClientClosedValuesPreparationIssue,

@@ -55,7 +55,7 @@ fn local_preview_literal(
 fn local_waiting_preview_display(
   state : String,
   root : @canonical.CanonicalValue,
-  maximum? : Int = 65536,
+  maximum~ : Int32 = 65536,
 ) -> String? {
   if maximum < 0 ||
     maximum > 65536 ||

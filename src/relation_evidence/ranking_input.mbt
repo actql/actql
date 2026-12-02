@@ -230,7 +230,7 @@ pub fn check_ranking_shape(
               | Date
               | Timestamp,
               ..
-            }
+            },
           ) => ()
           _ => @checking.fail(items[i], InvalidRankingField(name))
         }

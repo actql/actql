@@ -3,7 +3,7 @@
 #export_name("clientProgramTerminalInferStep")
 pub fn client_program_terminal_infer_step(
   prepared : @publication_host.PreparedClientProgram,
-) -> Int? {
+) -> Int32? {
   @publication_host.prepared_client_terminal_infer_step(prepared)
 }
 
@@ -11,7 +11,7 @@ pub fn client_program_terminal_infer_step(
 #export_name("clientProgramSelectedInferStep")
 pub fn client_program_selected_infer_step(
   prepared : @publication_host.PreparedClientProgram,
-) -> Int? {
+) -> Int32? {
   @publication_host.prepared_client_infer_step(prepared)
 }
 
@@ -19,7 +19,7 @@ pub fn client_program_selected_infer_step(
 #export_name("clientProgramPrepareInferComputeSuffix")
 pub fn client_program_prepare_infer_compute_suffix(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   sequence_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values : String,
   fragment : String,
@@ -66,7 +66,7 @@ pub fn client_program_bind_infer_compute_suffix(
 #export_name("clientProgramInferModelTaskCid")
 pub fn client_program_infer_model_task_cid(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
 ) -> String? {
   @publication_host.prepared_client_infer_model_task_cid(prepared, step)
 }
@@ -159,9 +159,9 @@ pub fn client_program_model_request_preflight(
 // host exception is not a physical-stop observation or a typed refusal.
 #export_name("clientProgramModelContentRequestPreflight")
 pub fn client_program_model_content_request_preflight(
-  advance : (Int) -> (
+  advance : (Int32) -> (
     Result[(Bool, @model.ModelPhysicalRequestPlan?), @model.ModelContentIssue],
-    Int,
+    Int32,
   ),
   cleanup : () -> Bool,
 ) -> @model.ModelRequestPreflight {
@@ -214,7 +214,7 @@ pub fn client_program_model_content_input(
   provider : @model.AdmittedModelProvider,
   request : @model.ModelRequest,
   role : String,
-  item : Int,
+  item : Int32,
 ) -> Result[@model.ModelContentInput?, @model.ModelContentIssue] {
   @model.model_content_input(provider, request, role, item)
 }
@@ -247,7 +247,7 @@ pub fn client_program_start_model_content_bytes(
 pub fn client_program_update_model_content_bytes(
   check : @model.ModelContentByteCheck,
   bytes : Bytes,
-) -> Result[Int, @model.ModelContentIssue] {
+) -> Result[Int32, @model.ModelContentIssue] {
   @model.update_model_content_bytes(check, bytes)
 }
 
@@ -321,10 +321,10 @@ pub fn client_program_original_infer_usage_projection(
   active : @infer_host.Execution,
   capacity : @model.OriginalModelPublicationCapacity,
   capture : @model.VerifiedModelCapture,
-  slot : Int,
+  slot : Int32,
   retained_prefix : Int64,
   execution_prefix : Int64,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[(String, Int64, Int64), @infer_host.Issue] {
   @infer_host.project_original_infer_capture_usage(
     active, capacity, capture, slot, retained_prefix, execution_prefix, max_bytes,
@@ -336,7 +336,7 @@ pub fn client_program_original_infer_usage_projection(
 /// select this separate Ledger or treat its maximum as admitted parent backing.
 #export_name("clientProgramReserveInferEvidenceCopy")
 pub fn client_program_reserve_infer_evidence_copy(
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[(@resources.Ledger, @resources.Reservation), @resources.LedgerIssue] {
   if max_bytes < 1 || max_bytes > 1048576 {
     return Err(@resources.InvalidLimits)
@@ -374,7 +374,7 @@ pub fn client_program_release_infer_evidence_copy(
 #export_name("clientProgramInferEvaluationRequest")
 pub fn client_program_infer_evaluation_request(
   active : @infer_host.Execution,
-  slot : Int,
+  slot : Int32,
 ) -> (@model.ModelRequest, String, String)? {
   @infer_host.evaluation_request(active, slot).map(pair => {
     (pair.0, pair.1.rendered_input, pair.1.context_manifest)
@@ -385,7 +385,7 @@ pub fn client_program_infer_evaluation_request(
 #export_name("clientProgramInferTargetName")
 pub fn client_program_infer_target_name(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
 ) -> String? {
   @publication_host.prepared_client_infer_target_name(prepared, step)
 }
@@ -396,9 +396,9 @@ pub fn client_program_bind_compiled_infer_result_policy(
   compiled : @publication_host.ClientCompiledRun,
   cid : String,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientCompiledRun,
   @publication_host.ClientCompiledRunIssue,
@@ -420,7 +420,7 @@ pub fn client_program_model_request_input_frame(
 #export_name("clientProgramModelRequestInputFrameBounded")
 pub fn client_program_model_request_input_frame_bounded(
   request : @model.ModelRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> String? {
   if max_bytes < 1 || max_bytes > 65536 {
     return None
@@ -489,7 +489,7 @@ fn emit_client_program_model_request_input_frame(
 #export_name("clientProgramModelRequestInputFrameGeometry")
 pub fn client_program_model_request_input_frame_geometry(
   request : @model.ModelRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@encode.EncodingConstructionGeometry, @model.ModelExecutionIssue] {
   if max_bytes < 1 || max_bytes > 65536 {
     return Err(@model.InvalidLimits)
@@ -511,12 +511,12 @@ pub fn client_program_model_request_input_frame_geometry(
 ///|
 #export_name("clientProgramEffectModelEvidenceCopyCapacity")
 pub fn client_program_effect_model_evidence_copy_capacity(
-  bundle_bytes : Int,
-  bundle_nodes : Int,
-  bundle_depth : Int,
+  bundle_bytes : Int32,
+  bundle_nodes : Int32,
+  bundle_depth : Int32,
   input : @encode.EncodingConstructionGeometry,
-  other_text_units : Int,
-  calls : Int,
+  other_text_units : Int32,
+  calls : Int32,
 ) -> Result[(Int64, Int64), @model.ModelExecutionIssue] {
   match
     @client_local_host.client_effect_model_evidence_copy_capacity(
@@ -574,7 +574,7 @@ pub fn client_program_compile_local_infer(
 #export_name("clientProgramAdmitInferCapturedInput")
 pub fn client_program_admit_infer_captured_input(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   source : @query.CapturedInputSource,
   identity : @query.CapturedSourceRelationIdentity,
   requirement : @planning.QueryRequirement,
@@ -613,7 +613,7 @@ pub fn client_program_admit_infer_captured_input(
 #export_name("clientProgramStartAcquiredInferExecution")
 pub fn client_program_start_acquired_infer_execution(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   graph : @publication_host.ClientInferPlanGraph,
   sequence_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values : String,
@@ -656,7 +656,7 @@ pub fn client_program_restore_infer_captured_input(
 #export_name("clientProgramStartAcquiredInferSlotReplay")
 pub fn client_program_start_acquired_infer_slot_replay(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   graph : @publication_host.ClientInferPlanGraph,
   sequence_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values : String,
@@ -683,7 +683,7 @@ pub fn client_program_start_acquired_infer_slot_replay(
 #export_name("clientProgramStartScopedInferExecution")
 pub fn client_program_start_scoped_infer_execution(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   graph : @publication_host.ClientInferPlanGraph,
   sequence_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values : String,
@@ -709,7 +709,7 @@ pub fn client_program_start_scoped_infer_execution(
 #export_name("clientProgramStartSerializedInferExecution")
 pub fn client_program_start_serialized_infer_execution(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   graph : @publication_host.ClientInferPlanGraph,
   output : @execution.CompletedOutput,
   provider : @model.ModelProvider,
@@ -853,7 +853,7 @@ pub fn client_program_start_original_generated_infer_inputs(
 #export_name("clientProgramStartInferReplay")
 pub fn client_program_start_infer_replay(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   graph : @publication_host.ClientInferPlanGraph,
   sequence_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values : String,
@@ -889,7 +889,7 @@ pub fn client_program_acquire_infer_capture(
 #export_name("clientProgramInferPublicationLedger")
 pub fn client_program_infer_publication_ledger(
   retained_bytes : Int64,
-  planning_work : Int,
+  planning_work : Int32,
 ) -> Result[@resources.Ledger, @resources.LedgerIssue] {
   @resources.create_ledger({
     retained_bytes,
@@ -905,7 +905,7 @@ pub fn client_program_infer_publication_ledger(
 #export_name("clientProgramInferPublicationUsage")
 pub fn client_program_infer_publication_usage(
   ledger : @resources.Ledger,
-) -> (Int, Int64) {
+) -> (Int32, Int64) {
   let usage = @resources.ledger_usage(ledger)
   (usage.planning_work, usage.reserved_retention_bytes)
 }
@@ -915,9 +915,9 @@ pub fn client_program_infer_publication_usage(
 pub fn client_program_start_infer_observation_issuance(
   active : @infer_host.Execution,
   ledger : @resources.Ledger,
-  max_slots : Int,
-  max_wire_bytes : Int,
-  max_work : Int,
+  max_slots : Int32,
+  max_wire_bytes : Int32,
+  max_work : Int32,
 ) -> Result[@infer_host.ObservationIssuance, @infer_host.Issue] {
   @infer_host.start_observation_issuance(active, ledger, {
     max_slots,
@@ -930,7 +930,7 @@ pub fn client_program_start_infer_observation_issuance(
 #export_name("clientProgramAdvanceInferObservationIssuance")
 pub fn client_program_advance_infer_observation_issuance(
   active : @infer_host.ObservationIssuance,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(Bool, Int64), @infer_host.Issue] {
   @infer_host.advance_observation_issuance(active, quantum)
 }
@@ -970,9 +970,9 @@ pub fn client_program_start_infer_observation_verification(
   capture : @model.VerifiedModelCapture,
   observation : @publication.RunEvidenceValue,
   records : Array[@publication.RunEvidenceValue],
-  max_slots : Int,
-  max_slot_wire_units : Int,
-  max_work : Int,
+  max_slots : Int32,
+  max_slot_wire_units : Int32,
+  max_work : Int32,
 ) -> Result[@model.ModelObservationVerification, @model.ModelExecutionIssue] {
   @model.start_model_observation_verification(capture, observation, records, {
     max_slots,
@@ -985,7 +985,7 @@ pub fn client_program_start_infer_observation_verification(
 #export_name("clientProgramAdvanceInferObservationVerification")
 pub fn client_program_advance_infer_observation_verification(
   active : @model.ModelObservationVerification,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(Bool, Int64), @model.ModelExecutionIssue] {
   @model.advance_model_observation_verification(active, quantum)
 }
@@ -1061,9 +1061,9 @@ pub fn client_program_begin_infer_original_read_scope(
   quantity_capacity : @model.ModelQuantityCapacity?,
   retained_bytes : Int64,
   execution_bytes : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
 ) -> Result[@publication_host.ClientModelReadScope, @infer_host.Issue] {
   @infer_host.begin_original_model_read_scope(
     compiled,
@@ -1215,7 +1215,7 @@ pub fn client_program_claim_infer_node_preparation_layout(
 #export_name("clientProgramStartOriginalInferExecution")
 pub fn client_program_start_original_infer_execution(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   graph : @publication_host.ClientInferPlanGraph,
   sequence_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values : String,
@@ -1317,7 +1317,7 @@ pub fn client_program_bind_infer_dispatch_admission(
 #export_name("clientProgramInferAttemptEvidence")
 pub fn client_program_infer_attempt_evidence(
   active : @infer_host.Execution,
-  slot : Int,
+  slot : Int32,
 ) -> Result[@model.ModelAttemptEvidence, @model.ModelExecutionIssue] {
   @infer_host.attempt_evidence(active, slot)
 }
@@ -1326,8 +1326,8 @@ pub fn client_program_infer_attempt_evidence(
 #export_name("clientProgramAdvanceInferStoppedRawUsage")
 pub fn client_program_advance_infer_stopped_raw_usage(
   active : @infer_host.Execution,
-  slot : Int,
-  quantum : Int,
+  slot : Int32,
+  quantum : Int32,
 ) -> Result[
   (Bool, Int64, @model.ModelExecutionIssue?),
   @model.ModelExecutionIssue,
@@ -1339,7 +1339,7 @@ pub fn client_program_advance_infer_stopped_raw_usage(
 #export_name("clientProgramInferStoppedAttemptCount")
 pub fn client_program_infer_stopped_attempt_count(
   active : @infer_host.Execution,
-) -> Int? {
+) -> Int32? {
   @infer_host.stopped_attempt_count(active)
 }
 
@@ -1362,7 +1362,7 @@ pub fn client_program_infer_attempt_leaf(
 #export_name("clientProgramIssueInferSlotCapture")
 pub fn client_program_issue_infer_slot_capture(
   active : @infer_host.Execution,
-  slot : Int,
+  slot : Int32,
 ) -> Result[@publication.RunEvidenceValue, @model.ModelExecutionIssue] {
   @infer_host.issued_slot_capture(active, slot)
 }
@@ -1371,7 +1371,7 @@ pub fn client_program_issue_infer_slot_capture(
 #export_name("clientProgramIssueInferAttachmentAdmission")
 pub fn client_program_issue_infer_attachment_admission(
   active : @infer_host.Execution,
-  slot : Int,
+  slot : Int32,
 ) -> Result[@publication.RunEvidenceValue?, @model.ModelExecutionIssue] {
   @infer_host.issued_attachment_admission(active, slot)
 }
@@ -1455,7 +1455,7 @@ pub fn client_program_infer_outcomes_accepted(
 #export_name("clientProgramInferOutcomesCount")
 pub fn client_program_infer_outcomes_count(
   read : @model.ModelOutcomeRead,
-) -> Int? {
+) -> Int32? {
   @model.model_outcomes_count(read)
 }
 
@@ -1463,8 +1463,8 @@ pub fn client_program_infer_outcomes_count(
 #export_name("clientProgramInferOutcomesSlotAt")
 pub fn client_program_infer_outcomes_slot_at(
   read : @model.ModelOutcomeRead,
-  index : Int,
-) -> Int? {
+  index : Int32,
+) -> Int32? {
   @model.model_outcomes_slot_at(read, index)
 }
 
@@ -1472,7 +1472,7 @@ pub fn client_program_infer_outcomes_slot_at(
 #export_name("clientProgramInferOutcomesCall")
 pub fn client_program_infer_outcomes_call(
   read : @model.ModelOutcomeRead,
-  slot : Int,
+  slot : Int32,
 ) -> @publication.RunEvidenceValue? {
   @model.model_outcomes_call_at(read, slot)
 }
@@ -1481,7 +1481,7 @@ pub fn client_program_infer_outcomes_call(
 #export_name("clientProgramInferOutcomesOutcome")
 pub fn client_program_infer_outcomes_outcome(
   read : @model.ModelOutcomeRead,
-  slot : Int,
+  slot : Int32,
 ) -> String? {
   @model.model_outcomes_outcome(read, slot)
 }
@@ -1500,7 +1500,7 @@ pub fn client_program_release_infer_outcomes(
 #export_name("clientProgramInferCaptureCallCount")
 pub fn client_program_infer_capture_call_count(
   capture : @model.VerifiedModelCapture,
-) -> Int? {
+) -> Int32? {
   @model.verified_model_capture_call_count(capture)
 }
 
@@ -1508,7 +1508,7 @@ pub fn client_program_infer_capture_call_count(
 #export_name("clientProgramInferCaptureOutcome")
 pub fn client_program_infer_capture_outcome(
   capture : @model.VerifiedModelCapture,
-  slot : Int,
+  slot : Int32,
 ) -> String? {
   @model.verified_model_capture_outcome(capture, slot)
 }
@@ -1517,7 +1517,7 @@ pub fn client_program_infer_capture_outcome(
 #export_name("clientProgramInferCaptureCall")
 pub fn client_program_infer_capture_call(
   capture : @model.VerifiedModelCapture,
-  slot : Int,
+  slot : Int32,
 ) -> @publication.RunEvidenceValue? {
   @model.verified_model_capture_call_at(capture, slot)
 }
@@ -1528,7 +1528,7 @@ pub fn client_program_infer_capture_call(
 #export_name("clientProgramBindInferSlotCapture")
 pub fn client_program_bind_infer_slot_capture(
   capture : @model.VerifiedModelCapture,
-  slot : Int,
+  slot : Int32,
   record : @publication.RunEvidenceValue,
 ) -> Result[@publication.BoundModelSlotCapture, @model.ModelExecutionIssue] {
   @model.bind_verified_model_slot_capture(capture, slot, record)
@@ -1553,7 +1553,7 @@ pub fn client_program_read_infer_capture_bundle(
 #export_name("clientProgramStartRestoredInferReplay")
 pub fn client_program_start_restored_infer_replay(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   graph : @publication_host.ClientInferPlanGraph,
   sequence_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values : String,
@@ -1590,8 +1590,8 @@ pub fn client_program_read_infer_slot_replay(
   observation : @publication.RunEvidenceValue,
   records : Array[@publication.RunEvidenceValue],
   bundle : @publication.ModelCaptureBundleRead,
-  max_slots : Int,
-  max_slot_wire_units : Int,
+  max_slots : Int32,
+  max_slot_wire_units : Int32,
 ) -> Result[@model.ModelSlotReplayRead, @model.ModelExecutionIssue] {
   @model.read_model_slot_replay(
     observation, records, bundle, max_slots, max_slot_wire_units,
@@ -1621,8 +1621,8 @@ pub fn client_program_read_verified_infer_slot_replay(
   proofs : Array[@model.ModelAttemptRecords],
   saved : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  max_slots : Int,
-  max_slot_wire_units : Int,
+  max_slots : Int32,
+  max_slot_wire_units : Int32,
 ) -> Result[@model.ModelSlotReplayRead, @model.ModelExecutionIssue] {
   if @publication_host.check_client_compiled_run_definition(saved, definition)
     is Err(_) {
@@ -1644,7 +1644,7 @@ pub fn client_program_read_verified_infer_slot_replay(
 #export_name("clientProgramStartRestoredInferSlotReplay")
 pub fn client_program_start_restored_infer_slot_replay(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   graph : @publication_host.ClientInferPlanGraph,
   sequence_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values : String,
@@ -1693,8 +1693,8 @@ pub fn client_program_release_infer_capture(
 #export_name("clientProgramStartInferCaptureExport")
 pub fn client_program_start_infer_capture_export(
   capture : @model.VerifiedModelCapture,
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
 ) -> Result[@model.ModelCaptureExport, @model.ModelExecutionIssue] {
   @model.start_model_capture_export(capture, {
     max_bytes,
@@ -1709,7 +1709,7 @@ pub fn client_program_start_infer_capture_export(
 #export_name("clientProgramAdvanceInferCaptureExport")
 pub fn client_program_advance_infer_capture_export(
   active : @model.ModelCaptureExport,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(Bool, String, Int64), @model.ModelExecutionIssue] {
   @model.advance_model_capture_export(active, quantum)
 }
@@ -1726,7 +1726,7 @@ pub fn client_program_infer_capture_export_identity(
 #export_name("clientProgramInferCaptureExportWireUsage")
 pub fn client_program_infer_capture_export_wire_usage(
   active : @model.ModelCaptureExport,
-) -> Result[(Int, Int, Int), @model.ModelExecutionIssue] {
+) -> Result[(Int32, Int32, Int32), @model.ModelExecutionIssue] {
   match @model.model_capture_export_wire_usage(active) {
     Some(value) => Ok(value)
     None => Err(@model.OutputIdentity)
@@ -1763,7 +1763,7 @@ pub fn client_program_cleanup_infer_capture_export(
 #export_name("clientProgramStartInferExecution")
 pub fn client_program_start_infer_execution(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   sequence_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values : String,
   provider : @model.ModelProvider,
@@ -1784,7 +1784,7 @@ pub fn client_program_start_infer_execution(
 #export_name("clientProgramAdvanceInferExecution")
 pub fn client_program_advance_infer_execution(
   active : @infer_host.Execution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@infer_host.Poll, @infer_host.Issue] {
   @infer_host.advance(active, quantum)
 }
@@ -1898,7 +1898,7 @@ pub fn client_program_release_infer_output(
 #export_name("clientProgramReadInferModelExecution")
 pub fn client_program_read_infer_model_execution(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   body : String,
   expected_cid : String,
 ) -> Result[
@@ -2083,11 +2083,11 @@ pub fn client_program_admitted_model_provider(
 pub fn client_program_project_openai_chat_request(
   provider : @model.AdmittedModelProvider,
   request : @model.ModelRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_frames : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_frames : Int32,
+  max_work : Int32,
 ) -> Result[
   (String, String, String, String, String, String, String),
   @model.OpenAIChatProjectionIssue,
@@ -2133,7 +2133,7 @@ pub fn client_program_retire_openai_chat_projection(
 #export_name("clientProgramInferPlanGraph")
 pub fn client_program_infer_plan_graph(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   execution : @check_environment.ModelExecutionContract,
   limits_cid : String,
   egress_cid : String,
@@ -2158,7 +2158,7 @@ pub fn client_program_infer_plan_graph(
 #export_name("clientProgramAdmitInferEgress")
 pub fn client_program_admit_infer_egress(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   execution : @check_environment.ModelExecutionContract,
   observe : () -> (String, String, Bool, Bool)?,
 ) -> Result[
@@ -2195,7 +2195,7 @@ fn client_infer_egress_observation(
 #export_name("clientProgramInstalledInferPlanGraph")
 pub fn client_program_installed_infer_plan_graph(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   execution : @check_environment.ModelExecutionContract,
 ) -> Result[
   @publication_host.ClientInferPlanGraph,
@@ -2218,7 +2218,7 @@ pub fn client_program_model_private_holding_cid(
   definition : @publication.PublicationContract,
   store : String,
   role : String,
-  slot : Int,
+  slot : Int32,
 ) -> String? {
   @publication.model_private_holding_cid(definition, store, role, slot)
 }
@@ -2331,8 +2331,8 @@ pub fn client_program_infer_execution_material_template_wire(
 #export_name("clientProgramInferPrefixFragment")
 pub fn client_program_infer_prefix_fragment(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
 ) -> Result[
   @publication_host.ClientTaskFragmentNode,
   @publication_host.ClientTaskFragmentIssue,
@@ -2355,7 +2355,7 @@ pub fn client_program_start_infer_input(
   prepared : @publication_host.PreparedClientProgram,
   installed_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values_body : String,
-  step : Int,
+  step : Int32,
 ) -> @client_local_host.ClientInferInputExecution? {
   let values : @execution.ValueLimits = {
     max_nodes: 20000,
@@ -2416,7 +2416,7 @@ pub fn client_program_start_infer_input(
 #export_name("clientProgramAdvanceInferInput")
 pub fn client_program_advance_infer_input(
   active : @client_local_host.ClientInferInputExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[
   @client_local_host.ClientInferInputPoll,
   @client_local_host.ClientInferInputIssue,
@@ -2581,7 +2581,7 @@ pub fn client_program_start_model_execution(
 #export_name("clientProgramAdvanceModelExecution")
 pub fn client_program_advance_model_execution(
   active : @model.ModelExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@model.ModelObservation, @model.ModelExecutionIssue] {
   @model.advance_model_execution(active, quantum)
 }
@@ -2647,7 +2647,7 @@ pub fn client_program_infer_execution_content_issue(
 #export_name("clientProgramInferInvocationEvidence")
 pub fn client_program_infer_invocation_evidence(
   active : @infer_host.Execution,
-  slot : Int,
+  slot : Int32,
 ) -> @publication.RunEvidenceValue? {
   @infer_host.invocation_evidence(active, slot)
 }
@@ -2716,7 +2716,7 @@ pub fn client_program_start_model_output(
 #export_name("clientProgramAdvanceModelOutput")
 pub fn client_program_advance_model_output(
   value : @model.ModelOutputPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@execution.AdmittedOutputPoll, @model.ModelExecutionIssue] {
   @model.advance_model_output_preparation(value, quantum)
 }
@@ -2750,7 +2750,7 @@ pub fn client_program_cleanup_model_output(
 #export_name("clientProgramInferPublicationBegin")
 pub fn client_program_infer_publication_begin(
   binding : @infer_host.InvocationBinding,
-  result : Int,
+  result : Int32,
 ) -> Result[@infer_host.ResultPublication, @infer_host.ResultPublicationIssue] {
   @infer_host.start_result_publication(
     binding,
@@ -2771,8 +2771,8 @@ pub fn client_program_infer_publication_selection(
 #export_name("clientProgramInferPublicationAdvance")
 pub fn client_program_infer_publication_advance(
   value : @infer_host.ResultPublication,
-  quantum : Int,
-) -> Result[(Bool, Int), @infer_host.ResultPublicationIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), @infer_host.ResultPublicationIssue] {
   @infer_host.advance_result_publication(value, quantum)
 }
 
@@ -2829,7 +2829,7 @@ pub fn client_program_infer_result_name(
 #export_name("clientProgramInferResultTask")
 pub fn client_program_infer_result_task(
   value : @publication_host.ClientResultTransformation,
-) -> Int {
+) -> Int32 {
   @publication_host.client_result_transformation_task(value)
 }
 
@@ -2847,7 +2847,7 @@ pub fn client_program_infer_result_definition(
 #export_name("clientProgramInferResultExportBegin")
 pub fn client_program_infer_result_export_begin(
   prepared : @publication_host.PreparedClientProgram,
-  result : Int,
+  result : Int32,
   output : @execution.CompletedOutput,
 ) -> Result[
   @publication_host.ClientResultTransformationPreparation,
@@ -2906,8 +2906,8 @@ fn client_infer_result_limits() -> @publication_host.PublicationOutputExportLimi
 #export_name("clientProgramInferResultExportAdvance")
 pub fn client_program_infer_result_export_advance(
   value : @publication_host.ClientResultTransformationPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), @publication_host.ClientResultTransformationIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), @publication_host.ClientResultTransformationIssue] {
   value.advance(quantum)
 }
 
@@ -2979,7 +2979,7 @@ pub fn client_program_infer_prepared_call_set(
 #export_name("clientProgramInferPreparedCallCount")
 pub fn client_program_infer_prepared_call_count(
   value : @model.ModelPreparedCallSet,
-) -> Int? {
+) -> Int32? {
   @model.prepared_model_call_count(value)
 }
 
@@ -2987,7 +2987,7 @@ pub fn client_program_infer_prepared_call_count(
 #export_name("clientProgramInferPreparedCallAt")
 pub fn client_program_infer_prepared_call_at(
   value : @model.ModelPreparedCallSet,
-  slot : Int,
+  slot : Int32,
 ) -> @publication.RunEvidenceValue? {
   @model.prepared_model_call_at(value, slot)
 }
@@ -3004,7 +3004,7 @@ pub fn client_program_infer_prepared_input_artifact(
 #export_name("clientProgramInferPreparedRequest")
 pub fn client_program_infer_prepared_request(
   value : @model.ModelPreparedCallSet,
-  slot : Int,
+  slot : Int32,
 ) -> @model.ModelRequest? {
   @model.prepared_model_request(value, slot)
 }
@@ -3013,7 +3013,7 @@ pub fn client_program_infer_prepared_request(
 #export_name("clientProgramInferPreparedPhysicalRequest")
 pub fn client_program_infer_prepared_physical_request(
   value : @model.ModelPreparedCallSet,
-  slot : Int,
+  slot : Int32,
 ) -> (@model.ModelRequest, String, String)? {
   @model.prepared_model_physical_request(value, slot).map(pair => {
     (pair.0, pair.1.rendered_input, pair.1.context_manifest)
@@ -3105,7 +3105,7 @@ pub fn client_program_bind_infer_model_dispatch(
 #export_name("clientProgramInferCallEntryOriginals")
 pub fn client_program_infer_call_entry_originals(
   value : @model.ModelCallEntry,
-) -> (Int, String, String, String)? {
+) -> (Int32, String, String, String)? {
   @model.model_call_entry_originals(value)
 }
 
@@ -3134,7 +3134,7 @@ pub fn client_program_bind_infer_model_observation(
 #export_name("clientProgramInferPhysicalObservationFacts")
 pub fn client_program_infer_physical_observation_facts(
   value : @model.ModelPhysicalObservation,
-) -> (Int, String, String, String) {
+) -> (Int32, String, String, String) {
   @model.model_physical_observation_facts(value)
 }
 
@@ -3159,7 +3159,7 @@ pub fn client_program_infer_call_settlement(
 #export_name("clientProgramInferCallSettlementSlot")
 pub fn client_program_infer_call_settlement_slot(
   value : @model.ModelCallSettlement,
-) -> Int? {
+) -> Int32? {
   @model.model_call_settlement_slot(value)
 }
 
@@ -3175,8 +3175,8 @@ pub fn client_program_acknowledge_infer_call_settlement(
 #export_name("clientProgramStartInferCallSettlementExport")
 pub fn client_program_start_infer_call_settlement_export(
   value : @model.ModelCallSettlement,
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
 ) -> Result[@model.ModelCaptureExport, @model.ModelExecutionIssue] {
   @model.start_model_call_settlement_export(
     value,
@@ -3188,7 +3188,7 @@ pub fn client_program_start_infer_call_settlement_export(
 #export_name("clientProgramRestoreInferPreparedCall")
 pub fn client_program_restore_infer_prepared_call(
   prepared : @model.ModelPreparedCallSet,
-  slot : Int,
+  slot : Int32,
   record : @publication.RunEvidenceValue,
   proof : @model.ModelAttemptRecords,
   bundle : @publication.ModelCaptureBundleRead?,
@@ -3203,7 +3203,7 @@ pub fn client_program_restore_infer_prepared_call(
 #export_name("clientProgramRestoreInferPreparedUnknown")
 pub fn client_program_restore_infer_prepared_unknown(
   prepared : @model.ModelPreparedCallSet,
-  slot : Int,
+  slot : Int32,
   attempt : @publication.RunEvidenceValue,
   authority : @publication.RunEvidenceValue,
 ) -> Result[Unit, @model.ModelExecutionIssue] {
@@ -3222,7 +3222,7 @@ pub fn client_program_infer_has_unknown_calls(
 #export_name("clientProgramPrepareInferResponseReconciliation")
 pub fn client_program_prepare_infer_response_reconciliation(
   prepared : @model.ModelPreparedCallSet,
-  slot : Int,
+  slot : Int32,
   attempt : @publication.RunEvidenceValue,
   authority : @publication.RunEvidenceValue,
 ) -> Result[@model.ModelResponseReconciliation, @model.ModelExecutionIssue] {
@@ -3244,8 +3244,8 @@ pub fn client_program_adopt_reconciled_infer_response(
 #export_name("clientProgramInferStoppedAttemptSlot")
 pub fn client_program_infer_stopped_attempt_slot(
   active : @infer_host.Execution,
-  index : Int,
-) -> Int? {
+  index : Int32,
+) -> Int32? {
   @infer_host.stopped_attempt_slot(active, index)
 }
 
@@ -3257,7 +3257,7 @@ pub fn client_program_model_scoped_private_holding_cid(
   scope : String,
   slot : String,
   attempt : String,
-  index : Int,
+  index : Int32,
   phase : String,
   role : String,
 ) -> String? {
@@ -3270,7 +3270,7 @@ pub fn client_program_model_scoped_private_holding_cid(
 #export_name("clientProgramInferPlanBoundary")
 pub fn client_program_infer_plan_boundary(
   value : @publication_host.ClientInferPlanGraph,
-) -> (Int, Int, Int, String) {
+) -> (Int32, Int32, Int32, String) {
   @publication_host.client_infer_plan_boundary(value)
 }
 
@@ -3354,7 +3354,7 @@ pub fn client_program_read_saved_infer_input_scope(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   graph : @publication_host.ClientInferPlanGraph,
   snapshot_wire : String,
   authority_scope_cid : String,
@@ -3373,7 +3373,7 @@ pub fn client_program_read_saved_infer_input_scope(
 #export_name("clientProgramStartRestoredInferInput")
 pub fn client_program_start_restored_infer_input(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   graph : @publication_host.ClientInferPlanGraph,
   sequence_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values : String,
@@ -3538,7 +3538,7 @@ pub fn client_program_start_restored_composed_infer_input(
 #export_name("clientProgramInferCleanupProgress")
 pub fn client_program_infer_cleanup_progress(
   active : @infer_host.Execution,
-) -> Int {
+) -> Int32 {
   @infer_host.model_cleanup_progress(active)
 }
 

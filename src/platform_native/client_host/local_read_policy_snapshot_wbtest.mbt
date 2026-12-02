@@ -3,7 +3,7 @@
 // authored current/lifetime counters do not supply an installed Read pair.
 fn read_snapshot_selected_original(
   name : String,
-  accepted_policy? : Bool = false,
+  accepted_policy~ : Bool = false,
 ) -> (
   NativeLocalHostConnection,
   NativeLocalReadPolicyBinding,
@@ -280,8 +280,8 @@ test "read snapshot preserves commit and rollback uncertainty plus original body
         is Err(
           OriginalRead(
             None,
-            Journal(JournalStepFailed(SqlStep(@sqlite.Commit, _), None))
-          )
+            Journal(JournalStepFailed(SqlStep(@sqlite.Commit, _), None)),
+          ),
         ),
       )
     } else {
@@ -293,10 +293,10 @@ test "read snapshot preserves commit and rollback uncertainty plus original body
             Journal(
               JournalStepFailed(
                 ScopeStep(@sqlite.Rollback, _, _),
-                Some(AuthorizationDenied)
-              )
-            )
-          )
+                Some(AuthorizationDenied),
+              ),
+            ),
+          ),
         ),
       )
     }

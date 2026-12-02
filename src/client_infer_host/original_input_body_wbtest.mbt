@@ -153,9 +153,9 @@ test "original first input scan capacity refusal preserves its read and never ca
       OriginalCapacity(
         @publication_host.Read(
           @publication_host.Resource(
-            @resources.Resource(@resources.RetentionLimit)
-          )
-        )
+            @resources.Resource(@resources.RetentionLimit),
+          ),
+        ),
       ),
       ..
     ),
@@ -280,7 +280,7 @@ test "original restored input body rejects a foreign checked Read before scan co
       input_body_read=Some(foreign_read),
     )
     is Err(
-      OriginalCapacity(@publication_host.Read(@publication_host.ForeignRun))
+      OriginalCapacity(@publication_host.Read(@publication_host.ForeignRun)),
     ),
   )
   assert_eq(calls.val, 0)

@@ -16,16 +16,16 @@ pub suberror UnitBuildFailure {
   ProofConversion(Error)
   PublicationMixed(@wire.MixedIssue)
   UnsupportedStaticPath(@decode.Cursor)
-  UnclosedSourceExecution(Int, Int)
-  UnclosedPublicationPolicy(Int, Int)
+  UnclosedSourceExecution(Int32, Int32)
+  UnclosedPublicationPolicy(Int32, Int32)
 }
 
 ///|
 priv struct IdentityBudget {
-  mut work : Int
-  mut bytes : Int
-  mut nodes : Int
-  depth : Int
+  mut work : Int32
+  mut bytes : Int32
+  mut nodes : Int32
+  depth : Int32
 }
 
 ///|
@@ -63,7 +63,7 @@ pub struct BuiltResultInterface {
 ///|
 fn identity_charge(
   b : IdentityBudget,
-  cost : Int,
+  cost : Int32,
 ) -> Unit raise UnitBuildFailure {
   if cost < 0 || cost > b.work {
     raise BudgetExceeded
@@ -74,8 +74,8 @@ fn identity_charge(
 ///|
 fn identity_writer(b : IdentityBudget) -> @encode.Writer raise UnitBuildFailure {
   @encode.hashing_writer(
-    Int::min(b.bytes, b.work),
-    Int::min(b.nodes, b.work),
+    Int32::min(b.bytes, b.work),
+    Int32::min(b.nodes, b.work),
     b.depth,
   ) catch {
     e => raise Encoding(e)
@@ -104,8 +104,8 @@ fn identity_compare(
   left : String,
   right : String,
   b : IdentityBudget,
-) -> Int raise UnitBuildFailure {
-  identity_charge(b, Int::min(left.length(), right.length()))
+) -> Int32 raise UnitBuildFailure {
+  identity_charge(b, Int32::min(left.length(), right.length()))
   identity_charge(b, 1)
   @canonical.compare_utf16(left, right)
 }
@@ -124,8 +124,8 @@ fn[T] identity_sort(
   while width < n {
     let mut start = 0
     while start < n {
-      let middle = start + Int::min(width, n - start)
-      let end = middle + Int::min(width, n - middle)
+      let middle = start + Int32::min(width, n - start)
+      let end = middle + Int32::min(width, n - middle)
       let mut left = start
       let mut right = middle
       for out in start..<end {
@@ -160,7 +160,7 @@ fn build_units(
   requirements : @context.StageRequirementClosure,
   gates : @context.ProgramIncomingGates,
   b : IdentityBudget,
-  request_value_policies? : Array[HostRequestValuePolicyEvidence] = [],
+  request_value_policies~ : Array[HostRequestValuePolicyEvidence] = [],
 ) -> Array[BuiltUnit] raise UnitBuildFailure {
   let owner = @context.stage_requirement_owner(requirements)
   let incoming = @context.incoming_links_requirements(owner)
@@ -197,7 +197,7 @@ fn build_units(
   }
   identity_charge(b, 1)
   identity_charge(b, stages)
-  let by_stage : Array[Array[Int]] = Array::makei(stages, _ => [])
+  let by_stage : Array[Array[Int32]] = Array::makei(stages, _ => [])
   identity_charge(b, stages)
   let publication_rows : Array[Array[@context.PublicationRowLimit]] = Array::makei(
     stages,
@@ -208,7 +208,7 @@ fn build_units(
   for index in 0..<@context.publication_closure_count(publications) {
     identity_charge(b, 1)
     let ceiling = publication_prefix +
-      Int::min(b.work, 2147483647 - publication_prefix)
+      Int32::min(b.work, 2147483647 - publication_prefix)
     let selected = match
       @context.select_publication_row_limit(
         publications,
@@ -283,8 +283,8 @@ fn build_units(
             @context.identify_result_import_type(
               owner,
               index,
-              Int::min(b.bytes, b.work),
-              Int::min(b.nodes, b.work),
+              Int32::min(b.bytes, b.work),
+              Int32::min(b.nodes, b.work),
               b.depth,
             ) {
             Ok(Some(row)) => row

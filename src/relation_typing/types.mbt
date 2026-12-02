@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Operation {
   Derive
   Filter
@@ -20,9 +21,10 @@ pub(all) enum Operation {
   TopKBy
   Lag
   WatermarkRows
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Form {
   DeriveMap
   DeriveArray
@@ -31,18 +33,20 @@ pub(all) enum Form {
   RowOperation
   Reshape
   Aggregation
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
-  max_work : Int
-  max_text_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_tokens : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_tokens : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   InvalidBody
@@ -77,7 +81,7 @@ pub(all) enum IssueKind {
   InvalidEventIdentity
   DuplicatePatternLabel(String)
   Temporal(@temporal.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -90,10 +94,11 @@ pub struct Issue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ReferenceTarget {
   InputField(@schema.FieldName)
-  PriorSlot(Int)
-} derive(Eq, Debug)
+  PriorSlot(Int32)
+}
 
 ///|
 pub struct Reference {
@@ -131,10 +136,10 @@ struct CheckedOperation {
   pivot : CheckedPivot?
   analytic : CheckedAnalytic?
   pending : Array[PendingValidation]
-  work_used : Int
-  text_bytes_used : Int
-  nodes_used : Int
-  tokens_used : Int
+  work_used : Int32
+  text_bytes_used : Int32
+  nodes_used : Int32
+  tokens_used : Int32
 }
 
 ///|
@@ -168,7 +173,7 @@ pub fn parameters(value : CheckedOperation) -> @parameter.Declarations? {
 }
 
 ///|
-pub fn binding_count(value : CheckedOperation) -> Int {
+pub fn binding_count(value : CheckedOperation) -> Int32 {
   value.bindings.length()
 }
 
@@ -176,7 +181,7 @@ pub fn binding_count(value : CheckedOperation) -> Int {
 /// Read the owned expression without copying its reference array.
 pub fn binding_expression_at(
   value : CheckedOperation,
-  index : Int,
+  index : Int32,
 ) -> @typing.TypedExpression? {
   value.bindings.get(index).map(b => b.expression)
 }
@@ -190,7 +195,7 @@ pub struct CopyBinding {
 ///|
 /// Exact whole-field copies only; no constant folding or value equivalence.
 /// Reference targets retain snapshot versus prior-slot resolution from checking.
-pub fn binding_copy_at(value : CheckedOperation, index : Int) -> CopyBinding? {
+pub fn binding_copy_at(value : CheckedOperation, index : Int32) -> CopyBinding? {
   guard value.bindings.get(index) is Some(binding) else { return None }
   let tree = @syntax.tree(@typing.expression(binding.expression))
   let input = if binding.references.length() == 1 {
@@ -211,7 +216,7 @@ pub fn binding_copy_at(value : CheckedOperation, index : Int) -> CopyBinding? {
 }
 
 ///|
-pub fn binding_at(value : CheckedOperation, index : Int) -> Binding? {
+pub fn binding_at(value : CheckedOperation, index : Int32) -> Binding? {
   if index < 0 || index >= value.bindings.length() {
     None
   } else {
@@ -236,43 +241,43 @@ pub fn projection(value : CheckedOperation) -> Array[ProjectionField] {
 /// The checked operation remains the only owner of projection authority.
 pub fn projection_field_at(
   value : CheckedOperation,
-  index : Int,
+  index : Int32,
 ) -> ProjectionField? {
   value.projection.get(index)
 }
 
 ///|
 /// Count the immutable checked projection without copying its entries.
-pub fn projection_field_count(value : CheckedOperation) -> Int {
+pub fn projection_field_count(value : CheckedOperation) -> Int32 {
   value.projection.length()
 }
 
 ///|
-pub fn work_used(value : CheckedOperation) -> Int {
+pub fn work_used(value : CheckedOperation) -> Int32 {
   value.work_used
 }
 
 ///|
-pub fn text_bytes_used(value : CheckedOperation) -> Int {
+pub fn text_bytes_used(value : CheckedOperation) -> Int32 {
   value.text_bytes_used
 }
 
 ///|
-pub fn nodes_used(value : CheckedOperation) -> Int {
+pub fn nodes_used(value : CheckedOperation) -> Int32 {
   value.nodes_used
 }
 
 ///|
-pub fn tokens_used(value : CheckedOperation) -> Int {
+pub fn tokens_used(value : CheckedOperation) -> Int32 {
   value.tokens_used
 }
 
 ///|
 priv struct Budget {
-  mut work : Int
-  mut text : Int
-  mut nodes : Int
-  mut tokens : Int
+  mut work : Int32
+  mut text : Int32
+  mut nodes : Int32
+  mut tokens : Int32
   limits : Limits
 }
 
@@ -310,7 +315,7 @@ fn[T] unknown_reference(
 fn spend(
   b : Budget,
   source : @decode.Cursor,
-  count? : Int = 1,
+  count~ : Int32 = 1,
 ) -> Unit raise Stop {
   if count < 0 || count > b.work {
     fail(source, BudgetExceeded)
@@ -392,7 +397,7 @@ fn preflight(
   b : Budget,
   source : @decode.Cursor,
   root : @contract.Contract,
-  depth? : Int = 0,
+  depth~ : Int32 = 0,
 ) -> Unit raise Stop {
   let work = [(root, depth)]
   while work.pop() is Some((c, depth)) {

@@ -37,7 +37,7 @@ pub(all) struct NativeRemoteApplicationExecutionLimits {
 /// matching dispatch and active bundle binding.
 pub(all) struct NativeRemoteApplicationTaskProfile {
   task_key : String
-  expected_task : Int
+  expected_task : Int32
   output : @remote_standard.NativeRemoteStandardTaskLimits
 }
 
@@ -54,7 +54,7 @@ pub(all) struct NativeRemoteApplicationOutputIntent {
   transfer_attempt : String
   transfer_route : @transfer.RemoteTransferRoute
   destination_site_key : String
-  destination_site_generation : Int
+  destination_site_generation : Int32
   transfer_max_bytes : Int64
   transfer_expires_unix_ms : Int64
   source_grant_cid : String
@@ -112,8 +112,8 @@ pub fn native_remote_application_output_cleanup_pending(
       )
     Transfer(
       Distribution(
-        @remote_standard.Component(@remote_standard.TransferSend(failure))
-      )
+        @remote_standard.Component(@remote_standard.TransferSend(failure)),
+      ),
     ) => @transfer_client.transfer_send_failure_cleanup_pending(failure)
     _ => false
   }
@@ -132,8 +132,8 @@ pub fn retry_native_remote_application_output_cleanup(
       )
     Transfer(
       Distribution(
-        @remote_standard.Component(@remote_standard.TransferSend(failure))
-      )
+        @remote_standard.Component(@remote_standard.TransferSend(failure)),
+      ),
     ) => @transfer_client.retry_transfer_send_failure_cleanup(failure)
     _ => false
   }
@@ -515,7 +515,7 @@ pub fn admit_native_remote_application_run(
 /// Projects the checked task count for configuration and diagnostics.
 pub fn native_remote_application_task_count(
   app : @application.Application,
-) -> Int {
+) -> Int32 {
   @strategy.graph_task_count(@application.application_graph(app))
 }
 
@@ -533,8 +533,8 @@ pub fn open_native_remote_application_run(
   import_limits : @native_host.NativeComputeImportLimits,
   transfer_bytes : Int64,
   execution_bytes : Int64,
-  library? : @native_duckdb.Library? = None,
-  database_path? : String = "",
+  library~ : @native_duckdb.Library? = None,
+  database_path~ : String = "",
 ) -> Result[NativeRemoteApplicationRun, NativeRemoteApplicationRunIssue] {
   if native_fixed_ms < 0L || transfer_bytes < 0L || execution_bytes < 0L {
     return Err(InvalidConfiguration)
@@ -614,8 +614,8 @@ pub fn register_native_remote_application_store_run_factory(
   binding_limits : @remote_standard.NativeRemoteStandardTransferBindingLimits,
   source_limits : @remote_standard.NativeRemoteStandardTransferSourceLimits,
   execution : NativeRemoteApplicationExecutionLimits,
-  library? : @native_duckdb.Library? = None,
-  database_path? : String = "",
+  library~ : @native_duckdb.Library? = None,
+  database_path~ : String = "",
 ) -> Result[
   @remote_standard.NativeRemoteStandardStoreRunFactory,
   @remote_standard.NativeRemoteStandardHostIssue,
@@ -659,8 +659,8 @@ pub fn register_native_remote_application_direct_run_factory(
   binding_limits : @remote_standard.NativeRemoteStandardTransferBindingLimits,
   source_limits : @remote_standard.NativeRemoteStandardTransferSourceLimits,
   execution : NativeRemoteApplicationExecutionLimits,
-  library? : @native_duckdb.Library? = None,
-  database_path? : String = "",
+  library~ : @native_duckdb.Library? = None,
+  database_path~ : String = "",
 ) -> Result[
   @remote_standard.NativeRemoteStandardDirectRunFactory,
   @remote_standard.NativeRemoteStandardHostIssue,
@@ -717,8 +717,8 @@ pub fn open_native_remote_application_store_site_distribution(
   client : @http.Client,
   poll_url : String,
   observation_url : String,
-  library? : @native_duckdb.Library? = None,
-  database_path? : String = "",
+  library~ : @native_duckdb.Library? = None,
+  database_path~ : String = "",
 ) -> Result[NativeRemoteApplicationSite, NativeRemoteApplicationSiteIssue] {
   let factory = match
     register_native_remote_application_store_run_factory(
@@ -918,7 +918,7 @@ pub fn NativeRemoteApplicationSite::execute_output(
   self : NativeRemoteApplicationSite,
   output : @remote.RemotePollOutput,
   store : @publication_store.Store,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   NativeRemoteApplicationOutputResult,
   NativeRemoteApplicationOutputIssue,
@@ -1070,7 +1070,7 @@ pub fn NativeRemoteApplicationSite::open_observed_output_reader(
   self : NativeRemoteApplicationSite,
   request : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[@runtime.NativeRemoteOutputReader, NativeRemoteApplicationSiteIssue] {
   if self.closed {
     return Err(Distribution(@remote_standard.Closed))
@@ -1106,7 +1106,7 @@ pub fn NativeRemoteApplicationSite::persist_observed_output_payload(
   completion : @runtime.NativeRemoteRuntimeCompletion,
   payload_request : @payload.PublicationPayloadRequest,
   store : @publication_store.Store,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @publication_store.NativePublicationPayloadInfo,
   @remote_standard.NativeRemoteStandardPayloadFailure,
@@ -1124,7 +1124,7 @@ pub fn NativeRemoteApplicationSite::open_observed_output_manifest_reader(
   self : NativeRemoteApplicationSite,
   request : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[
   @runtime.NativeRemoteOutputManifestReader,
   NativeRemoteApplicationSiteIssue,
@@ -1147,7 +1147,7 @@ pub fn NativeRemoteApplicationSite::send_observed_output_direct(
   dispatch : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
   transfer : @transfer.RemoteTransferRequest,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[@transfer.RemoteTransferRecord, NativeRemoteApplicationSiteIssue] {
   if self.closed {
     return Err(Distribution(@remote_standard.Closed))
@@ -1173,7 +1173,7 @@ pub fn NativeRemoteApplicationSite::send_observed_output_store(
   dispatch : @remote.DispatchRequest,
   completion : @runtime.NativeRemoteRuntimeCompletion,
   transfer : @transfer.RemoteTransferRequest,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[@transfer.RemoteTransferRecord, NativeRemoteApplicationSiteIssue] {
   if self.closed {
     return Err(Distribution(@remote_standard.Closed))

@@ -3,11 +3,11 @@
 /// saved-control construction. Its result stays in the already retained sum
 /// of row-control families; this does not create another owner or allowance.
 pub fn installed_effect_member_receipt_construction(
-  rows : Int,
-  row_bytes : Int,
-  row_nodes : Int,
-  row_depth : Int,
-) -> (@execution.ExecutionCapacity, Int, Int, Int)? {
+  rows : Int32,
+  row_bytes : Int32,
+  row_nodes : Int32,
+  row_depth : Int32,
+) -> (@execution.ExecutionCapacity, Int32, Int32, Int32)? {
   // Empty members keep their existing base-control path; no row reservation
   // exists from which to prove returned aggregate retention.
   if rows < 1 || row_bytes < 1 || row_nodes < 1 || row_depth < 1 {

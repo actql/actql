@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum ReferenceAdmissionPhase {
   ReferenceCanonical
   ReferenceWriter
@@ -6,7 +7,7 @@ priv enum ReferenceAdmissionPhase {
   ReferenceFinishWire
   ReferenceIssueValue
   ReferenceFinished
-} derive(Eq)
+}
 
 ///|
 /// A staged operation of the existing reference owner, not an issuance bypass.
@@ -22,14 +23,14 @@ struct ReferenceAdmission {
   mut writer : @encode.Writer?
   mut emission : @identity.CanonicalEmit?
   mut wire : String?
-  mut nodes : Int
-  mut text_bytes : Int
+  mut nodes : Int32
+  mut text_bytes : Int32
 }
 
 ///|
 pub enum ReferenceAdmissionPoll {
   ReferenceAdmissionContinue
-  ReferenceAdmissionComplete(CheckedValue, Int, Int)
+  ReferenceAdmissionComplete(CheckedValue, Int32, Int32)
   ReferenceAdmissionFailed(ReferenceIssue)
   ReferenceAdmissionTerminal
 }

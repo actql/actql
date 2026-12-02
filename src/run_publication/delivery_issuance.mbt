@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum DeliveryIssuanceIssue {
   DeliveryIssuanceWrongContract(String)
   DeliveryIssuanceReferenceMismatch(String)
@@ -11,7 +12,7 @@ pub(all) enum DeliveryIssuanceIssue {
   DeliveryIssuanceEncoding
   DeliveryIssuanceContract(PublicationContractIssue)
   DeliveryIssuanceTransition(DeliveryTransitionIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct GrantedResult {
@@ -83,7 +84,7 @@ pub(all) struct CommittedResultRead {
 }
 
 ///|
-fn delivery_format_rank(format : String) -> Int? {
+fn delivery_format_rank(format : String) -> Int32? {
   match format {
     "json" => Some(0)
     "jsonl" => Some(1)
@@ -105,9 +106,9 @@ fn delivery_serialization_version(format : String) -> String? {
 ///|
 pub fn result_serialization_contract_cid(
   format : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, DeliveryIssuanceIssue] {
   guard delivery_serialization_version(format) is Some(version) else {
     return Err(DeliveryIssuanceUnsupportedFormat(format))
@@ -142,9 +143,9 @@ pub fn result_serialization_contract_cid(
 fn finish_delivery_body(
   name : String,
   writer : @encode.Writer,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, DeliveryIssuanceIssue] {
   let body = @encode.finish(writer) catch {
     _ => return Err(DeliveryIssuanceEncoding)
@@ -187,9 +188,9 @@ pub fn manifest_result_names(
 ///|
 pub fn manifest_result_names_json(
   manifest : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, DeliveryIssuanceIssue] {
   let names = match manifest_result_names(manifest) {
     Ok(value) => value
@@ -376,9 +377,9 @@ pub fn issue_result_retention_extension(
   base : PublicationContract,
   available_until : String,
   admitted_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, DeliveryIssuanceIssue] {
   if base.name != "result_retention_policy" {
     return Err(DeliveryIssuanceWrongContract("result_retention_policy"))
@@ -548,8 +549,8 @@ fn emit_common_grant_fields(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int,
-  max_uses : Int,
+  max_bytes : Int32,
+  max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
 ) -> Unit raise @encode.EncodeFailure {
@@ -596,13 +597,13 @@ pub fn issue_manifest_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int,
-  max_uses : Int,
+  max_bytes : Int32,
+  max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, DeliveryIssuanceIssue] {
   match validate_public_read_root(index, manifest) {
     Ok(_) => ()
@@ -640,14 +641,52 @@ pub fn issue_result_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int,
-  max_uses : Int,
+  max_bytes : Int32,
+  max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
   egress_admission_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[PublicationContract, DeliveryIssuanceIssue] {
+  issue_result_read_grant_from_views(
+    index,
+    manifest,
+    result_names.exact_view(),
+    formats.exact_view(),
+    principal_id,
+    purpose,
+    data_ceiling_cid,
+    max_bytes,
+    max_uses,
+    expires_at,
+    authorization_context_cid,
+    egress_admission_cid,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+/// Issue from borrowed inputs and give the format sort its existing owned copy.
+pub fn issue_result_read_grant_from_views(
+  index : PublicationContract,
+  manifest : PublicationContract,
+  result_names : ArrayView[String],
+  formats : ArrayView[String],
+  principal_id : String,
+  purpose : String,
+  data_ceiling_cid : String,
+  max_bytes : Int32,
+  max_uses : Int32,
+  expires_at : String,
+  authorization_context_cid : String,
+  egress_admission_cid : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, DeliveryIssuanceIssue] {
   match validate_public_read_root(index, manifest) {
     Ok(_) => ()
@@ -672,7 +711,7 @@ pub fn issue_result_read_grant(
   results.sort_by((left, right) => {
     @canonical.compare_utf16(left.name, right.name)
   })
-  let ordered_formats = formats.copy()
+  let ordered_formats = formats.to_owned()
   let seen_formats : Array[String] = []
   for format in ordered_formats {
     if seen_formats.contains(format) {
@@ -764,9 +803,9 @@ pub fn issue_delivery_attempt(
   format : String,
   attempt_id : String,
   requested_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, DeliveryIssuanceIssue] {
   match validate_public_read_root(index, manifest) {
     Ok(_) => ()
@@ -1075,9 +1114,9 @@ pub fn project_durable_result_binding_read(
 pub fn validate_result_schema_wire(
   result_schema_cid : String,
   result_schema_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, DeliveryIssuanceIssue] {
   let schema = match
     parse_contract_wire(
@@ -1107,9 +1146,9 @@ pub fn validate_result_schema_wire(
 pub fn validate_durable_result_binding_facts(
   binding : PublicationContract,
   facts : DeliveryPayloadFacts,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, DeliveryIssuanceIssue] {
   if binding.name != "durable_result_binding" {
     return Err(DeliveryIssuanceWrongContract("durable_result_binding"))
@@ -1153,9 +1192,9 @@ pub fn validate_delivery_payload_binding(
   attempt : PublicationContract,
   binding : PublicationContract,
   facts : DeliveryPayloadFacts,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, DeliveryIssuanceIssue] {
   match validate_public_read_root(index, manifest) {
     Ok(_) => ()
@@ -1267,7 +1306,7 @@ pub fn result_read_grant_matches_evidence(
 ///|
 pub fn result_read_grant_allows_bytes(
   grant : PublicationContract,
-  byte_count : Int,
+  byte_count : Int32,
 ) -> Bool {
   if grant.name != "result_read_grant" || byte_count < 0 {
     return false
@@ -1280,7 +1319,7 @@ pub fn result_read_grant_allows_bytes(
 ///|
 pub fn manifest_read_grant_allows_bytes(
   grant : PublicationContract,
-  byte_count : Int,
+  byte_count : Int32,
 ) -> Bool {
   if grant.name != "manifest_read_grant" || byte_count < 0 {
     return false
@@ -1320,11 +1359,11 @@ pub fn issue_result_delivery_receipt(
   manifest : PublicationContract,
   grant : PublicationContract,
   attempt : PublicationContract,
-  delivered_byte_count : Int,
+  delivered_byte_count : Int32,
   delivered_sha256 : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, DeliveryIssuanceIssue] {
   match validate_public_read_root(index, manifest) {
     Ok(_) => ()
@@ -1436,12 +1475,12 @@ pub fn prepare_result_delivery_success(
   grant : PublicationContract,
   attempt : PublicationContract,
   streaming : PublicationContract,
-  confirmed_bytes : Int,
+  confirmed_bytes : Int32,
   delivered_sha256 : String,
   observed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue] {
   let receipt = match
     issue_result_delivery_receipt(
@@ -1503,17 +1542,17 @@ pub fn issue_delivery_record(
   attempt : PublicationContract,
   previous : PublicationContract?,
   state : String,
-  confirmed_byte_count : Int,
+  confirmed_byte_count : Int32,
   exposure : String,
-  possible_unconfirmed_max_bytes : Int?,
+  possible_unconfirmed_max_bytes : Int32?,
   delivered_sha256 : String?,
   receipt : PublicationContract?,
   failure_cid : String?,
   observed_at : String,
   cleanup_owner_cids : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, DeliveryIssuanceIssue] {
   if attempt.name != "delivery_attempt" {
     return Err(DeliveryIssuanceWrongContract("delivery_attempt"))

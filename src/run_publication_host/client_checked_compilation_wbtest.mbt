@@ -2,7 +2,7 @@
 /// Actual retained parser/binder/checker output, without a Host or Resource
 /// fixture. Backend funding and later Run adoption remain separate tests.
 fn retained_compilation_fixture(
-  supplied : Int,
+  supplied : Int32,
 ) -> (@checked.CheckedProgram, @syntax.Program, @checked.CheckEnvironment) raise {
   let environment = admit_client_check_environment(
     run_materials_environment_wire,
@@ -33,7 +33,7 @@ fn retained_compilation_fixture(
     Some(scalar_profile_cursor("{\"id\":" + supplied.to_string() + "}")),
     [],
     client_standard_program_preparation_limits().checking,
-  ).unwrap()
+  )
   let prelude = @checked.observe_parsed_check_prelude(input).0.unwrap()
   let registry_input = @checked.prepare_parsed_catalog_input(prelude).unwrap()
   let registry = @checked.observe_parsed_check_registry(registry_input).0.unwrap()

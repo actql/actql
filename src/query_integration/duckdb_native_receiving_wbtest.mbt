@@ -1,11 +1,11 @@
 ///|
 fn native_receiving_fixture(
-  max_rows? : Int = 10,
-  value_bytes? : Int = 1000,
-  output_rows? : Int = 100,
-  work? : Int = 1000,
-  bytes? : Int = 10000,
-  nodes? : Int = 1000,
+  max_rows~ : Int32 = 10,
+  value_bytes~ : Int32 = 1000,
+  output_rows~ : Int32 = 100,
+  work~ : Int32 = 1000,
+  bytes~ : Int32 = 10000,
+  nodes~ : Int32 = 1000,
 ) -> @duckdb.NativeReceiving {
   let (_, owner) = query_sequence_fixture(
     catalog=Some(query_amount_nullable_catalog()),

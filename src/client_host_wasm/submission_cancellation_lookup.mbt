@@ -6,11 +6,11 @@ fn submission_cancellation_lookup_original(
   snapshot : @host.ClientSavedSubmissionSnapshot?,
   run_namespace : String,
   cancel_id : String,
-  expected_revision : Int,
-  scan : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
-  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
+  expected_revision : Int32,
+  scan : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
   current : () -> Bool,
-) -> Result[@host.ClientCancellationJournalLookup, Int] {
+) -> Result[@host.ClientCancellationJournalLookup, Int32] {
   guard snapshot is Some(snapshot) &&
     @host.client_saved_submission_run_row(snapshot) is Some(row) else {
     return Err(-31)
@@ -72,9 +72,9 @@ fn submission_cancellation_lookup_view(
   scope : String,
   definition : String,
   cancel_id : String,
-  expected_revision : Int,
+  expected_revision : Int32,
   observed : @host.ClientCancellationJournalLookup,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   let writer = @encode.writer(8192, 40, 5) catch { _ => return Err(-34) }
   let run_ref = () => {
     @encode.key(writer, "namespaceId")
@@ -139,7 +139,7 @@ fn submission_cancellation_lookup_wire(
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
   snapshot : @host.ClientSavedSubmissionSnapshot?,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   guard record.borrow is Ok(borrow) &&
     input_cursor(value, borrow.slot) is Some(cursor) &&
     @decode.closed_object(cursor, [

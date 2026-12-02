@@ -18,8 +18,8 @@ fn form_test_body() -> String {
 
 ///|
 fn form_test_catalog(
-  body? : String = form_test_body(),
-  app_id? : String = "12",
+  body~ : String = form_test_body(),
+  app_id~ : String = "12",
 ) -> FormFieldCatalog {
   project_form_fields(@utf8.encode(body), app_id, form_test_limits()).unwrap()
 }

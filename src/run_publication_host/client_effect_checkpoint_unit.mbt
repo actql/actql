@@ -54,7 +54,7 @@ fn client_effect_allowed_unit_definition_cid(
   if @checked.unit_count(program) != stages.length() {
     return Err(UnsupportedReview)
   }
-  let mut selected : Int? = None
+  let mut selected : Int32? = None
   for index in 0..<stages.length() {
     if stages[index].id == unit_id {
       if selected is Some(_) {

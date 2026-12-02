@@ -5,12 +5,12 @@ struct InstalledArenaProcessReply {
   host : InstalledArenaHost
   domain : InstalledArenaDomain
   process : InstalledArenaProcess?
-  operation : Int
+  operation : Int32
   issue : @bootstrap.NativeBackedProcessRegionIssue?
-  descriptors : (Int, Int)?
-  backing_descriptor : Int
-  stop_observation : Int
-  stop_request_observation : Int
+  descriptors : (Int32, Int32)?
+  backing_descriptor : Int32
+  stop_observation : Int32
+  stop_request_observation : Int32
 }
 
 ///|
@@ -18,7 +18,7 @@ pub fn prepare_installed_arena_process_reply(
   host : InstalledArenaHost,
   domain : InstalledArenaDomain,
   path : String,
-  descriptor : Int,
+  descriptor : Int32,
   nonce : Int64,
   retained : Int64,
   execution : Int64,
@@ -47,7 +47,7 @@ pub fn operate_installed_arena_process_reply(
   host : InstalledArenaHost,
   domain : InstalledArenaDomain,
   process : InstalledArenaProcess,
-  operation : Int,
+  operation : Int32,
 ) -> InstalledArenaProcessReply {
   let mut descriptors = None
   let mut backing_descriptor = -1
@@ -157,14 +157,14 @@ pub fn InstalledArenaProcessReply::original_frame(
 ///|
 pub fn InstalledArenaProcessReply::operation_tag(
   self : InstalledArenaProcessReply,
-) -> Int {
+) -> Int32 {
   self.operation
 }
 
 ///|
 pub fn InstalledArenaProcessReply::issue_family(
   self : InstalledArenaProcessReply,
-) -> Int {
+) -> Int32 {
   match self.issue {
     None => 0
     Some(@bootstrap.Domain(@bootstrap.Bootstrap(issue))) =>
@@ -179,8 +179,8 @@ pub fn InstalledArenaProcessReply::issue_family(
 ///|
 pub fn InstalledArenaProcessReply::descriptor(
   self : InstalledArenaProcessReply,
-  ordinal : Int,
-) -> Int {
+  ordinal : Int32,
+) -> Int32 {
   match self.descriptors {
     Some((writer, _)) if ordinal == 0 => writer
     Some((_, reader)) if ordinal == 1 => reader
@@ -191,7 +191,7 @@ pub fn InstalledArenaProcessReply::descriptor(
 ///|
 pub fn InstalledArenaProcessReply::stop_observation(
   self : InstalledArenaProcessReply,
-) -> Int {
+) -> Int32 {
   self.stop_observation
 }
 
@@ -200,7 +200,7 @@ pub fn InstalledArenaProcessReply::stop_observation(
 /// operation6 stopped observation, even when the request was relayed.
 pub fn InstalledArenaProcessReply::stop_request_observation(
   self : InstalledArenaProcessReply,
-) -> Int {
+) -> Int32 {
   self.stop_request_observation
 }
 
@@ -210,7 +210,7 @@ pub fn InstalledArenaProcessReply::stop_request_observation(
 /// request-not-confirmed0/relayed1. Consumers must not interchange these laws.
 pub fn InstalledArenaProcessReply::transport_observation(
   self : InstalledArenaProcessReply,
-) -> Int {
+) -> Int32 {
   if self.operation == 12 {
     self.stop_request_observation
   } else {
@@ -221,7 +221,7 @@ pub fn InstalledArenaProcessReply::transport_observation(
 ///|
 pub fn InstalledArenaProcessReply::backing_descriptor(
   self : InstalledArenaProcessReply,
-) -> Int {
+) -> Int32 {
   self.backing_descriptor
 }
 
@@ -270,7 +270,7 @@ pub fn prepare_installed_arena_process_child_reply(
 // Private transport DATA only: NUL-terminated UTF-8 fields, with an empty
 // block denoting no fields. D's original Holder still validates argv/env and
 // owns their immutable snapshot; no managed Array layout is copied into C.
-fn decode_process_fields(block : Bytes, maximum : Int) -> Array[String]? {
+fn decode_process_fields(block : Bytes, maximum : Int32) -> Array[String]? {
   let fields = []
   let mut start = 0
   for index = 0; index < block.length(); index = index + 1 {

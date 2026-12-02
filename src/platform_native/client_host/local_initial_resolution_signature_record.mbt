@@ -5,7 +5,7 @@ fn local_initial_resolution_signature_fields(
   original : NativeLocalGrantOriginal,
   signing_use : @credential.LocalSigningCredentialUse,
   signature : String,
-  candidate_cid? : String? = None,
+  candidate_cid~ : String? = None,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
   guard original.grant is SigningGrant(grant) else { return Err(CustodyLost) }
   let scope = @credential.local_signing_credential_grant_scope(grant)
@@ -38,7 +38,7 @@ fn local_initial_resolution_signature_locked(
   host : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
   signing_use : @credential.LocalSigningCredentialUse,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[String, NativeClientRunJournalIssue] {
   local_initial_resolution_result_locked(host, original, signing_use, reads~).map(value => {
       value.0
@@ -53,7 +53,7 @@ fn local_initial_resolution_result_locked(
   host : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
   signing_use : @credential.LocalSigningCredentialUse,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[(String, String?), NativeClientRunJournalIssue] {
   if !host.journal.transaction_active || host.journal.fenced {
     return Err(Fenced)
@@ -137,12 +137,12 @@ fn store_local_initial_resolution_signature_locked(
   original : NativeLocalGrantOriginal,
   signing_use : @credential.LocalSigningCredentialUse,
   signature : String,
-  prepared? : @checkpoint.PreparedResolutionProof? = None,
-  approval? : @checkpoint.PreparedEffectApprovalProof? = None,
-  attested? : @checkpoint.AdmittedResolution? = None,
-  attested_limits? : @checkpoint.WireLimits = native_checkpoint_limits(),
-  capture? : NativeLocalJournalCapture? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  prepared~ : @checkpoint.PreparedResolutionProof? = None,
+  approval~ : @checkpoint.PreparedEffectApprovalProof? = None,
+  attested~ : @checkpoint.AdmittedResolution? = None,
+  attested_limits~ : @checkpoint.WireLimits = native_checkpoint_limits(),
+  capture~ : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   if !host.journal.transaction_active || host.journal.fenced {

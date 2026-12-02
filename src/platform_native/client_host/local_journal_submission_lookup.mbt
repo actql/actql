@@ -146,7 +146,7 @@ fn NativeClientRunJournal::lookup_submitted_admission_with_reads(
   self : NativeClientRunJournal,
   admission : NativeClientSubmittedRunAdmission,
   expected_scope : String,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if @host.client_request_authority_scope_cid(admission.request) !=
     expected_scope {

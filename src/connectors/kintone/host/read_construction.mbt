@@ -15,9 +15,9 @@ fn record_read_collection_units(
 // The preserving metadata parser and normalizing schema parser are distinct
 // original operations. This inventory neither parses nor admits their input.
 fn record_read_decoded_construction(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   normalize_keys : Bool,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
@@ -49,9 +49,9 @@ fn record_read_decoded_construction(
 
 ///|
 fn record_read_writer_units(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(writer) else {
@@ -70,12 +70,15 @@ fn record_read_writer_units(
 // Same Form projection family inventoried by mapped-form recheck; no Mapping
 // correspondence is executed here. Its extra comparison carriers co-count.
 fn record_read_form_inventory(
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @catalog.FormFieldLimits,
 ) -> RecordCreateProtocolConstructionInventory? {
-  let n = Int::min(body_bytes, limits.max_nodes).to_int64()
-  let f = Int::min(body_bytes, Int::min(limits.max_fields, limits.max_nodes)).to_int64()
-  let d = Int::min(body_bytes, Int::min(limits.max_depth, limits.max_nodes)).to_int64()
+  let n = Int32::min(body_bytes, limits.max_nodes).to_int64()
+  let f = Int32::min(
+    body_bytes,
+    Int32::min(limits.max_fields, limits.max_nodes),
+  ).to_int64()
+  let d = Int32::min(body_bytes, Int32::min(limits.max_depth, limits.max_nodes)).to_int64()
   // Shared JSON nodes bound ALL options and lookup entries together. Every
   // Object cursor is opened at most twice: properties in guard+loop, or a
   // SUBTABLE field in metadata+children selection. Hence <=2N maps and <=2N
@@ -149,14 +152,14 @@ fn record_read_form_inventory(
 /// Every provider prefix, including option/lookup arrays and SUBTABLE path
 /// copies, stays backed until initializer retirement; this issues no original.
 pub fn record_read_declaration_construction_capacity(
-  body_bytes : Int,
-  encoded_units : Int,
-  selected_count : Int,
-  selected_units : Int,
-  app_units : Int,
-  resource_units : Int,
-  connector_units : Int,
-  revision_units : Int,
+  body_bytes : Int32,
+  encoded_units : Int32,
+  selected_count : Int32,
+  selected_units : Int32,
+  app_units : Int32,
+  resource_units : Int32,
+  connector_units : Int32,
+  revision_units : Int32,
   form : @catalog.FormFieldLimits,
   values : @catalog.RecordValueLimits,
   declaration : @rows.RowDeclarationLimits,
@@ -183,8 +186,8 @@ pub fn record_read_declaration_construction_capacity(
     declaration.max_bytes < 1 {
     return None
   }
-  let b = Int::max(1, body_bytes)
-  let f = Int::min(b, Int::min(form.max_fields, form.max_nodes)).to_int64()
+  let b = Int32::max(1, body_bytes)
+  let f = Int32::min(b, Int32::min(form.max_fields, form.max_nodes)).to_int64()
   // Each selected tree is disjoint (top-level names are unique). A SUBTABLE
   // contributes array+object+synthetic id, all other supported fields <=array
   // plus string. The producer creates its initial text Contract even when it
@@ -214,7 +217,7 @@ pub fn record_read_declaration_construction_capacity(
   guard record_read_form_inventory(b, form) is Some(metadata) &&
     record_read_decoded_construction(
       b,
-      Int::min(b, form.max_nodes),
+      Int32::min(b, form.max_nodes),
       form.max_depth,
       false,
     )
@@ -226,7 +229,7 @@ pub fn record_read_declaration_construction_capacity(
     is Some(objects) &&
     @contract.object_construction_inventory(
       object_entries.to_int(),
-      Int::min(b, values.max_name_bytes),
+      Int32::min(b, values.max_name_bytes),
     )
     is Some(object_work) &&
     @contract.checked_emission_construction_extent(c.to_int()) is Some(emission) &&

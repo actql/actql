@@ -40,7 +40,7 @@ pub fn[Store, E] prepare_local_captured_task_publication_binding(
     Unit,
     @host.ClientJournalDecodingIssue,
   ],
-  fund_encode : (Int, Int, Int) -> Result[
+  fund_encode : (Int32, Int32, Int32) -> Result[
     Unit,
     @host.ClientJournalEncodingIssue,
   ],

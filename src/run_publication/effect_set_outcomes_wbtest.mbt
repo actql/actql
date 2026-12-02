@@ -1,7 +1,7 @@
 ///|
 fn partition_test_member(
   preview : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   state : String,
 ) -> PublicationContract {
   let cid = effect_receipt_test_cid("e")

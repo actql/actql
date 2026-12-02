@@ -1,7 +1,7 @@
 ///|
 priv enum LimitBody {
   ParsedLimit(@decode.Cursor)
-  ConstructedLimit(Array[WireWitness], (Int, Int), (Int, Int, Int))
+  ConstructedLimit(Array[WireWitness], (Int32, Int32), (Int32, Int32, Int32))
 }
 
 ///|
@@ -11,7 +11,7 @@ priv enum LimitBody {
 /// Creation limits cover the preimage; measure_limit bounds the complete wire.
 pub fn create_limit(
   claims : ArithmeticClaims,
-  indices : Array[Int],
+  indices : Array[Int32],
   unit : @arithmetic.BoundUnit,
   subject : String,
   enforcement : Enforcement,
@@ -149,7 +149,7 @@ fn emit_constructed_limit(
 ///|
 /// Actual creation usage is available only for an originally constructed claim.
 /// Reading this tuple is not wire admission or a source/permission proof.
-pub fn limit_creation_usage(claim : LimitClaim) -> (Int, Int)? {
+pub fn limit_creation_usage(claim : LimitClaim) -> (Int32, Int32)? {
   match claim.body {
     ParsedLimit(_) => None
     ConstructedLimit(_, usage, _) => Some(usage)
@@ -162,10 +162,10 @@ pub fn limit_creation_usage(claim : LimitClaim) -> (Int, Int)? {
 /// claims still use the ordinary bounded emitter when measurement is requested.
 pub fn measure_limit(
   claim : LimitClaim,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> (Int, Int, Int) raise @encode.EncodeFailure {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> (Int32, Int32, Int32) raise @encode.EncodeFailure {
   if max_bytes < 0 || max_nodes < 1 || max_depth < 0 {
     raise @encode.OutputLimit
   }
@@ -185,7 +185,7 @@ pub fn measure_limit(
 }
 
 ///|
-fn limit_body_bytes(claim : LimitClaim) -> Int {
+fn limit_body_bytes(claim : LimitClaim) -> Int32 {
   match claim.body {
     ParsedLimit(cursor) => {
       let span = @decode.cursor_span(cursor)

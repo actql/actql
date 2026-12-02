@@ -1,10 +1,10 @@
 ///|
 fn pivot_program_fixture(
-  reduction? : String = "sum",
-  empty? : Bool = false,
-  supplied? : @decode.Cursor? = None,
-  profile? : Bool = true,
-  ordered? : Bool = true,
+  reduction~ : String = "sum",
+  empty~ : Bool = false,
+  supplied~ : @decode.Cursor? = None,
+  profile~ : Bool = true,
+  ordered~ : Bool = true,
 ) -> CheckedProgram raise LocalConstructionFailure {
   let checked : Array[CheckedProgram] = []
   let suffix = (if reduction == "first" && ordered {
@@ -239,15 +239,15 @@ test "formal pivot retains numeric and stable-order requirements rather than byp
   try pivot_program_fixture(reduction="first", ordered=false) catch {
     Source(
       SourceView(
-        @context.Program(@context.Program(@results.Pipeline(_, issue)))
-      )
+        @context.Program(@context.Program(@results.Pipeline(_, issue))),
+      ),
     )
     | Source(
       SourceView(
         @context.Program(
-          @context.Program(@results.Order(_, @publication.PipelineOrder(issue)))
-        )
-      )
+          @context.Program(@results.Order(_, @publication.PipelineOrder(issue))),
+        ),
+      ),
     ) => assert_eq(issue.kind, @pipeline.UnresolvedOrder)
     error => raise error
   } noraise {

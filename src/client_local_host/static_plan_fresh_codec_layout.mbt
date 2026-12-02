@@ -4,8 +4,8 @@
 // Issued keys/maps validate both their body and their complete sealed shape.
 pub fn client_fresh_static_plan_codec_layout(
   name : String,
-  geometry : (Int, Int, Int),
-  quoted_name_bytes : Int,
+  geometry : (Int32, Int32, Int32),
+  quoted_name_bytes : Int32,
 ) -> ClientStaticPlanCodecLayout? {
   if name != "logical_step_key" &&
     name != "logical_port_key" &&
@@ -73,14 +73,14 @@ pub fn client_static_plan_carrier_construction_max(
   b : @publication_host.ClientCarrierMeasurementConstruction,
 ) -> @publication_host.ClientCarrierMeasurementConstruction {
   {
-    value_nodes: Int::max(a.value_nodes, b.value_nodes),
-    depth: Int::max(a.depth, b.depth),
-    max_contract_nodes: Int::max(a.max_contract_nodes, b.max_contract_nodes),
-    graph_nodes: Int::max(a.graph_nodes, b.graph_nodes),
+    value_nodes: Int32::max(a.value_nodes, b.value_nodes),
+    depth: Int32::max(a.depth, b.depth),
+    max_contract_nodes: Int32::max(a.max_contract_nodes, b.max_contract_nodes),
+    graph_nodes: Int32::max(a.graph_nodes, b.graph_nodes),
     graph_branch: a.graph_branch || b.graph_branch,
-    graph_edges: Int::max(a.graph_edges, b.graph_edges),
-    max_graph_keys: Int::max(a.max_graph_keys, b.max_graph_keys),
-    max_graph_labels: Int::max(a.max_graph_labels, b.max_graph_labels),
+    graph_edges: Int32::max(a.graph_edges, b.graph_edges),
+    max_graph_keys: Int32::max(a.max_graph_keys, b.max_graph_keys),
+    max_graph_labels: Int32::max(a.max_graph_labels, b.max_graph_labels),
     reference_name_headers: Int64::max(
       a.reference_name_headers,
       b.reference_name_headers,
@@ -94,7 +94,7 @@ pub fn client_static_plan_carrier_construction_max(
       b.max_reference_name_utf16,
     ),
     presence_fields: match (a.presence_fields, b.presence_fields) {
-      (Some(x), Some(y)) => Some(Int::max(x, y))
+      (Some(x), Some(y)) => Some(Int32::max(x, y))
       (Some(x), None) | (None, Some(x)) => Some(x)
       (None, None) => None
     },

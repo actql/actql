@@ -32,6 +32,7 @@ import {
   "actql/actql/execution_authorization" @authorization,
 }
 
+#cfg(target="js")
 import {
   "moonbitlang/core/debug",
 } for "wbtest"

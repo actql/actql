@@ -61,7 +61,7 @@ fn core_parameter_step_construction(
   if body.parameter_step is Select && body.from is Some(cursor) {
     // The public core may borrow a selector from another admitted tree. Its
     // own original path, not the steps Array's depth, backs its typed issue.
-    issue_depth = Int::max(issue_depth, @decode.admission_usage(cursor).depth)
+    issue_depth = Int32::max(issue_depth, @decode.admission_usage(cursor).depth)
   }
   guard body.phase == Parameters &&
     core_parameter_retained(body) is Some(replaced) &&

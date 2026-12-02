@@ -3,11 +3,12 @@
 /// This is not a language or Catalog validity check. A noneligible installation
 /// keeps the ordinary preparation path; it must not borrow an empty quote for
 /// newly interpreted carrier facts or pushdown contracts.
+#derive(Eq, Debug)
 pub(all) struct ClosedValuesCatalogDependencies {
-  registry_entries : Int
-  reference_entries : Int
-  scanned_work : Int
-} derive(Eq, Debug)
+  registry_entries : Int32
+  reference_entries : Int32
+  scanned_work : Int32
+}
 
 ///|
 /// Scan only the exact already interpreted installation owner, before creating
@@ -15,7 +16,7 @@ pub(all) struct ClosedValuesCatalogDependencies {
 /// All contracts, including unused ones, retain their existing semantic checks.
 pub fn closed_values_catalog_dependencies(
   references : CatalogReferences,
-  max_work : Int,
+  max_work : Int32,
 ) -> ClosedValuesCatalogDependencies? {
   if max_work < 0 {
     return None

@@ -40,50 +40,47 @@ pub fn[I] prepare_request_model_provider_binding(
   installation : String,
   contract : String,
   configuration : String,
-) -> Result[@publication.RunEvidenceValue, ClientRequestProgramPlanIssue] {
-  match
-    prepare_request_model_contract_materials(
-      owner,
-      input,
-      3,
-      index => {
-        match index {
-          0 => installation
-          1 => contract
-          _ => configuration
-        }
-      },
-      3,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+) -> @publication.RunEvidenceValue raise ClientRequestProgramPlanIssue {
+  prepare_request_model_contract_materials(
+    owner,
+    input,
+    3,
+    index => {
+      match index {
+        0 => installation
+        1 => contract
+        _ => configuration
+      }
+    },
+    3,
+  )
   let original_phase = owner.phase
   let prepared : ClientLocalSequenceOwner = match owner.phase {
     ModelPlanReserved => {
       guard owner.compiled_program is Some(original) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       Pure(original)
     }
     EffectPlanReserved => {
       guard owner.compiled_effect is Some(original) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       Effect(original)
     }
-    _ => return Err(Preparation(ForeignOriginal))
+    _ => raise Preparation(ForeignOriginal)
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[
+    @publication.RunEvidenceValue,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       guard request_model_binding_output_bytes(provider_id) is Some(bytes) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_model_graph_construction(owner, input, prepared, bytes) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(owner, input, prepared, bytes) catch {
+        issue => return Err(issue)
       }
       let value = match
         @publication_host.issue_client_model_provider_binding(
@@ -106,4 +103,5 @@ pub fn[I] prepare_request_model_provider_binding(
       }
     },
   )
+  result.unwrap_or_error()
 }

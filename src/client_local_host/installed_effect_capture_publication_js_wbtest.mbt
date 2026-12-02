@@ -269,7 +269,7 @@ test "late publication census keeps its failed workspace prefix and original spe
   assert_true(
     result
     is Err(
-      @resources.NodeManagedRunOperationIssue::Control(@resources.PlanningLimit)
+      @resources.NodeManagedRunOperationIssue::Control(@resources.PlanningLimit),
     ),
   )
   assert_eq(@resources.ledger_usage(ledger), prefix)

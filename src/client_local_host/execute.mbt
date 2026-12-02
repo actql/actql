@@ -5,13 +5,13 @@
 /// their existing modules; this adapter drives only their installed operations.
 pub struct LocalValuesExecution {
   run : @strategy.CapturedDAG
-  operations : @local_driver.LocalManagedDispatchOperations[Int]
-  completed : @execution.ManagedCompletedOutput[Int]
+  operations : @local_driver.LocalManagedDispatchOperations[Int32]
+  completed : @execution.ManagedCompletedOutput[Int32]
   available : Ref[Bool]
   tasks : (
-    (Int) -> (
-      @local_driver.LocalManagedDispatchOperations[Int],
-      @execution.ManagedCompletedOutput[Int],
+    (Int32) -> (
+      @local_driver.LocalManagedDispatchOperations[Int32],
+      @execution.ManagedCompletedOutput[Int32],
     )?,
     () -> Bool,
   )?
@@ -19,9 +19,9 @@ pub struct LocalValuesExecution {
 
 ///|
 priv struct LocalValuesTaskExecution {
-  operations : @local_driver.LocalManagedDispatchOperations[Int]
+  operations : @local_driver.LocalManagedDispatchOperations[Int32]
   mut settled : Bool
-  mut completed : @execution.ManagedCompletedOutput[Int]?
+  mut completed : @execution.ManagedCompletedOutput[Int32]?
 }
 
 ///|
@@ -29,7 +29,7 @@ priv struct LocalValuesTaskExecution {
 /// receiver is registered. The table remains owned by its original execution.
 struct LocalWholeTaskPreparation {
   run : @strategy.CapturedDAG
-  task : Int
+  task : Int32
   tasks : Array[LocalValuesTaskExecution?]
   available : Ref[Bool]
 }
@@ -39,7 +39,7 @@ struct LocalWholeTaskPreparation {
 pub fn local_whole_task_preparation_matches(
   value : LocalWholeTaskPreparation,
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Bool {
   value.available.val &&
   physical_equal(value.run, run) &&
@@ -110,7 +110,7 @@ fn stop_local_values_run(run : @strategy.CapturedDAG) -> Unit {
 ///|
 fn reject_local_values_operations(
   run : @strategy.CapturedDAG,
-  operations : @local_driver.LocalManagedDispatchOperations[Int],
+  operations : @local_driver.LocalManagedDispatchOperations[Int32],
   issue : LocalValuesExecutionIssue,
 ) -> LocalValuesExecutionFailure {
   (operations.close)()
@@ -131,8 +131,8 @@ fn reject_local_values_operations(
 /// chooses another candidate nor retries Compute after an uncertain start.
 pub fn execute_source_free_values(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
 ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
   execute_source_free_values_guarded(
     setup,
@@ -148,8 +148,8 @@ pub fn execute_source_free_values(
 /// Failure retains the same task's cleanup handle and never restarts Compute.
 pub fn execute_source_free_values_guarded(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
   require_current : () -> Bool,
 ) -> Result[LocalValuesExecution, LocalValuesExecutionFailure] {
   if finalization_quantum <= 0 || max_finalization_rounds <= 0 {
@@ -176,7 +176,7 @@ pub fn execute_source_free_values_guarded(
     stop_local_values_run(run)
     return Err(failed_local_values_execution(MissingLocalModule))
   }
-  let empty : Array[@execution.ManagedCompletedOutput[Int]] = []
+  let empty : Array[@execution.ManagedCompletedOutput[Int32]] = []
   let prepared = match
     @local_driver.prepare_local_managed_dispatch(
       installed,
@@ -320,14 +320,14 @@ pub fn execute_source_free_values_guarded(
 ///|
 pub fn LocalValuesExecution::completed_output(
   self : LocalValuesExecution,
-) -> @execution.ManagedCompletedOutput[Int] {
+) -> @execution.ManagedCompletedOutput[Int32] {
   self.completed
 }
 
 ///|
 pub fn LocalValuesExecution::material(
   self : LocalValuesExecution,
-) -> @execution.ManagedRetainedOutput[Int]? {
+) -> @execution.ManagedRetainedOutput[Int32]? {
   (self.operations.material)()
 }
 

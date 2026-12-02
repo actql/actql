@@ -3,7 +3,7 @@
 /// checked ownership, but does not establish registry/capacity admission.
 struct PreparedKernel {
   owner : BoundPrepared
-  step_index : Int
+  step_index : Int32
   input_id : String
   checked : @relation.CheckedOperation
   body : KernelBody
@@ -41,7 +41,7 @@ pub enum KernelBody {
     @schema.FieldName,
     Bool,
     @relation.LatePolicy,
-    PreparedWatermarkThreshold
+    PreparedWatermarkThreshold,
   )
   AnalyticRows(PreparedAnalytic)
   CountGroups(PreparedCountGroup)
@@ -76,7 +76,7 @@ pub fn kernel_owner(kernel : PreparedKernel) -> BoundPrepared {
 }
 
 ///|
-pub fn kernel_step(kernel : PreparedKernel) -> Int {
+pub fn kernel_step(kernel : PreparedKernel) -> Int32 {
   kernel.step_index
 }
 
@@ -158,7 +158,7 @@ pub fn kernel_take(kernel : PreparedKernel) -> (Int64, Int64)? {
 /// Indexed immutable binding view, without copying the complete slot array.
 pub fn ordered_binding_at(
   kernel : PreparedKernel,
-  index : Int,
+  index : Int32,
 ) -> (String, Expression)? {
   match kernel.body {
     OrderedBindings(bindings) => bindings.get(index)
@@ -217,7 +217,7 @@ pub fn kernel_body(kernel : PreparedKernel) -> KernelBody {
 
 ///|
 /// O(1), allocation-free number of entries copied by kernel_body.
-pub fn kernel_view_entries(kernel : PreparedKernel) -> Int {
+pub fn kernel_view_entries(kernel : PreparedKernel) -> Int32 {
   match kernel.body {
     SnapshotMap(bindings) | OrderedBindings(bindings) => bindings.length()
     Select(fields) => fields.length()
@@ -273,9 +273,9 @@ pub fn kernel_has_veca_bindings(kernel : PreparedKernel) -> Bool {
 ///|
 pub fn prepare_kernel(
   owner : BoundPrepared,
-  step_index : Int,
-  max_bindings~ : Int,
-  max_name_bytes~ : Int,
+  step_index : Int32,
+  max_bindings~ : Int32,
+  max_name_bytes~ : Int32,
   limits : ExpressionLimits,
 ) -> Result[PreparedKernel, KernelIssue] {
   prepare_kernel_measured(
@@ -290,11 +290,11 @@ pub fn prepare_kernel(
 ///|
 fn prepare_kernel_measured(
   owner : BoundPrepared,
-  step_index : Int,
-  max_bindings~ : Int,
-  max_name_bytes~ : Int,
+  step_index : Int32,
+  max_bindings~ : Int32,
+  max_name_bytes~ : Int32,
   limits : ExpressionLimits,
-) -> Result[(PreparedKernel, ExpressionLimits, Int, Int), KernelIssue] {
+) -> Result[(PreparedKernel, ExpressionLimits, Int32, Int32), KernelIssue] {
   if max_bindings < 0 ||
     max_name_bytes < 0 ||
     limits.max_nodes < 0 ||
@@ -950,7 +950,7 @@ fn prepare_kernel_measured(
         prepare_pivot(
           owner,
           checked,
-          Int::min(max_bindings, remaining.max_work),
+          Int32::min(max_bindings, remaining.max_work),
           names_remaining,
         ) {
         Ok(value) => value
@@ -967,7 +967,7 @@ fn prepare_kernel_measured(
         match
           prepare_count_group(
             checked,
-            Int::min(max_bindings, remaining.max_work),
+            Int32::min(max_bindings, remaining.max_work),
             names_remaining,
           ) {
           Ok(group) => Some(group)
@@ -991,7 +991,7 @@ fn prepare_kernel_measured(
             prepare_group(
               owner,
               step_index,
-              Int::min(max_bindings, remaining.max_work),
+              Int32::min(max_bindings, remaining.max_work),
               names_remaining,
               remaining,
             ) {

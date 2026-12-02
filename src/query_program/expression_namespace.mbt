@@ -4,7 +4,7 @@
 priv struct ExpressionNamespace {
   root : NamespaceView?
   rows : Array[(Array[@query.NamePart], Array[(String, String)])]
-  remaining : Int
+  remaining : Int32
 }
 
 ///|
@@ -28,7 +28,7 @@ fn slot_namespace(
 fn merge_namespace_views(
   left : NamespaceView?,
   right : NamespaceView?,
-  spend : (Int) -> Unit raise Abort,
+  spend : (Int32) -> Unit raise Abort,
 ) -> NamespaceView? raise Abort {
   spend(1)
   match (left, right) {
@@ -71,7 +71,7 @@ priv enum NamespaceUndo {
 ///|
 priv enum NamespaceVisit {
   Enter(NamespaceView)
-  Restore(Int)
+  Restore(Int32)
 }
 
 ///|
@@ -82,9 +82,9 @@ priv enum NamespaceVisit {
 fn namespace_validate_access(
   view : NamespaceView,
   access : NamespaceAccess,
-  spend : (Int) -> Unit raise Abort,
+  spend : (Int32) -> Unit raise Abort,
   expression : @query.Expression,
-  node : Int,
+  node : Int32,
 ) -> Unit raise Abort {
   let path = [access]
   let undo : Array[NamespaceUndo] = []
@@ -205,9 +205,9 @@ fn namespace_validate_access(
 fn namespace_member(
   view : NamespaceView?,
   name : @query.NamePart,
-  spend : (Int) -> Unit raise Abort,
+  spend : (Int32) -> Unit raise Abort,
   expression : @query.Expression,
-  node : Int,
+  node : Int32,
 ) -> NamespaceView? raise Abort {
   guard view is Some(view) else { return None }
   namespace_validate_access(view, Field(name), spend, expression, node)
@@ -217,7 +217,7 @@ fn namespace_member(
 ///|
 fn namespace_array_item(
   view : NamespaceView?,
-  spend : (Int) -> Unit raise Abort,
+  spend : (Int32) -> Unit raise Abort,
 ) -> NamespaceView? raise Abort {
   spend(1)
   view.map(view => Element(view))
@@ -229,8 +229,8 @@ fn namespace_array_item(
 fn namespace_row_fields(
   fields : Array[(String, String)],
   columns : Array[ResultColumn]?,
-  max_work : Int,
-) -> Result[(Array[(String, String)], Int), @expression.Issue] {
+  max_work : Int32,
+) -> Result[(Array[(String, String)], Int32), @expression.Issue] {
   let mut remaining = max_work
   if fields.length() > remaining {
     return Err(@expression.WorkLimit)
@@ -276,14 +276,14 @@ fn expression_namespace(
   resolve : (Array[@query.NamePart]) -> String?,
   resolve_row : (Array[@query.NamePart]) -> Array[(String, String)]?,
   columns : Array[ResultColumn]?,
-  max_work : Int,
+  max_work : Int32,
 ) -> ExpressionNamespace raise Abort {
   if columns is None {
     return { root: None, rows: [], remaining: max_work, }
   }
   let mut remaining = max_work
   let mut current = @query.expression_root(expression)
-  let spend = fn(amount : Int) -> Unit raise Abort {
+  let spend = fn(amount : Int32) -> Unit raise Abort {
     if amount < 0 || amount > remaining {
       raise Abort(
         Expression({
@@ -398,11 +398,11 @@ fn expression_namespace(
 fn namespace_object_columns(
   view : NamespaceView?,
   checked_names : Array[String],
-  max_work : Int,
-) -> (Array[ResultColumn]?, Int) raise Abort {
+  max_work : Int32,
+) -> (Array[ResultColumn]?, Int32) raise Abort {
   guard view is Some(view) else { return (None, max_work) }
   let mut remaining = max_work
-  let spend = fn(amount : Int) -> Unit raise Abort {
+  let spend = fn(amount : Int32) -> Unit raise Abort {
     if amount < 0 || amount > remaining {
       raise Abort(Expression({ issue: @expression.WorkLimit, origin: None, }))
     }
@@ -564,9 +564,9 @@ fn namespace_object_columns(
 fn scope_namespace_before_reuse(
   expression : @query.Expression,
   scope : JoinChainScope,
-  max_work : Int,
-  resolve? : ((Array[@query.NamePart]) -> String?)? = None,
-  profiles? : Array[ResultColumn]? = None,
+  max_work : Int32,
+  resolve~ : ((Array[@query.NamePart]) -> String?)? = None,
+  profiles~ : Array[ResultColumn]? = None,
 ) -> NamespaceView? raise Abort {
   let profiles = match profiles {
     Some(_) => profiles
@@ -595,7 +595,7 @@ fn resolved_namespace_before_reuse(
   resolve : (Array[@query.NamePart]) -> String?,
   row_ranges : Array[(@query.NamePart, Array[(String, String)])],
   profiles : Array[ResultColumn]?,
-  max_work : Int,
+  max_work : Int32,
 ) -> NamespaceView? raise Abort {
   guard profiles is Some(_) else { return None }
   let (lowered, slots, remaining) = bind_range_property_expression(

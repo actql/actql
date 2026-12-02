@@ -1,9 +1,10 @@
 ///|
+#derive(Eq)
 priv enum ClientHostInitializationPhase {
   Open
   Selected
   Closed
-} derive(Eq)
+}
 
 ///|
 // Backend acquisition/physical retirement stay with their original issuers.
@@ -25,13 +26,14 @@ struct ClientHostInitializationPreparation[I] {
 }
 
 ///|
+#derive(Debug)
 pub(all) enum ClientHostInitializationIssue {
   ForeignOriginal
   WrongPhase
   Policy
   Initial(@resources.ImportedChildLedgerIssue)
   Capacity(@resources.PreparationCapacityIssue)
-} derive(Debug)
+}
 
 ///|
 /// Open the actual original Node admission before the first Source constructor.

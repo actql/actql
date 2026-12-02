@@ -44,9 +44,9 @@ fn temporal_output_source(
 
 ///|
 fn temporal_output_fixture(
-  kind : Int,
+  kind : Int32,
   limits : ValueLimits,
-  max_entries? : Int = 100,
+  max_entries~ : Int32 = 100,
 ) -> (@bounded.Control, TemporalOutputFixture, Array[ProducerRead]) raise {
   let rows = "[{\"id\":1,\"key\":1,\"clock\":1,\"start\":0,\"end\":5,\"tag\":\"" +
     "x".repeat(4096) +
@@ -186,7 +186,7 @@ fn temporal_output_fixture(
 }
 
 ///|
-fn temporal_output_limits(kind : Int) -> ValueLimits {
+fn temporal_output_limits(kind : Int32) -> ValueLimits {
   // Join: outer row, two cells, id/tag names (five bytes), 4096 Text bytes.
   // Sequence: outer row, seven cells, 67 name bytes and 4099 Text bytes.
   let (nodes, bytes) = if kind == 2 { (8, 4166) } else { (3, 4101) }
@@ -297,7 +297,7 @@ fn cleanup_temporal_output(value : TemporalOutputFixture) -> Unit raise {
 }
 
 ///|
-fn assert_temporal_output(output : CompletedOutput, kind : Int) -> Unit raise {
+fn assert_temporal_output(output : CompletedOutput, kind : Int32) -> Unit raise {
   let names = if kind == 2 {
     [
       "end_id", "end_time_ms", "key", "match_end_ms", "match_start_ms", "start_id",

@@ -8,7 +8,10 @@ extern "js" fn request_subgraph_task_captured(
   #|(loader,name)=>{const f=loader('../../../../../scripts/fixtures/subgraph-source-input.mjs');const item=[...f.subgraphSourceSuccesses,...f.subgraphSourceRefusals].find(x=>x.name===name);if(!item)throw new Error('MissingOriginalSubgraphTaskFixture');return {kind:'aql',input:{format:item.format,text:item.text},parameters:null};}
 
 ///|
-fn request_subgraph_task_count(name : String, max_tasks : Int?) -> Int? raise {
+fn request_subgraph_task_count(
+  name : String,
+  max_tasks : Int32?,
+) -> Int32? raise {
   let loader = request_diagnostic_test_loader(request_diagnostic_test_url())
   // Same existing Graph policy as the ordinary Node default composition.
   let environment = @publication_host.admit_client_check_environment(
@@ -43,7 +46,7 @@ fn request_subgraph_task_count(name : String, max_tasks : Int?) -> Int? raise {
         environment,
         publication,
         None,
-      )
+      ).0
     Some(max_tasks) => {
       // Existing explicit-limit entry, same Source/check/compiler Owner.
       // Standard work, bytes and all unrelated configuration remain exact.
@@ -51,24 +54,28 @@ fn request_subgraph_task_count(name : String, max_tasks : Int?) -> Int? raise {
         ..@publication_host.client_standard_program_preparation_limits(),
         max_tasks,
       }
-      @client_local_host.prepare_request_native_source_computation_check(
-        parent,
-        receipt,
-        source,
-        native_json_reader,
-        environment,
-        publication,
-        [],
-        limits,
-        @publication_host.client_standard_effect_computation_limits(),
-      )
+      Ok(
+        @client_local_host.prepare_request_native_source_computation_check(
+          parent,
+          receipt,
+          source,
+          native_json_reader,
+          environment,
+          publication,
+          [],
+          limits,
+          @publication_host.client_standard_effect_computation_limits(),
+        ),
+      ) catch {
+        issue => Err(issue)
+      }
     }
   }
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   match result {
@@ -89,7 +96,7 @@ fn request_subgraph_task_count(name : String, max_tasks : Int?) -> Int? raise {
       let cause = match issue {
         CheckOutcome(Rejected(diagnostic)) =>
           "check/" +
-          @program_check.diagnostic_category(diagnostic).to_repr().to_string()
+          @debug.Debug::to_repr(@program_check.diagnostic_category(diagnostic)).to_string()
         CheckOutcome(NeedsInputs(_)) => "needs_inputs"
         CheckOutcome(_) => "check_other"
         Preparation(ProgramCheck(Compilation(Graph(_)))) => "compilation_graph"

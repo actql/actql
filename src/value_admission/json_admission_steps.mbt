@@ -1,11 +1,11 @@
 ///|
 priv enum JsonAdmissionFrame {
-  ReadJson(@decode.Cursor, Int, Bool, Bool)
-  ArrayNext(@decode.Cursor, ArrayBuilder, Int, Int)
-  ObjectKeys(@decode.Cursor, Array[Array[String]], Int, Int)
-  ObjectSort(@decode.Cursor, @sort.Sort, Int)
-  ObjectNames(@decode.Cursor, @sort.Sort, Int, Int)
-  ObjectNext(@decode.Cursor, @sort.Sort, ObjectBuilder, Int, Int)
+  ReadJson(@decode.Cursor, Int32, Bool, Bool)
+  ArrayNext(@decode.Cursor, ArrayBuilder, Int32, Int32)
+  ObjectKeys(@decode.Cursor, Array[Array[String]], Int32, Int32)
+  ObjectSort(@decode.Cursor, @sort.Sort, Int32)
+  ObjectNames(@decode.Cursor, @sort.Sort, Int32, Int32)
+  ObjectNext(@decode.Cursor, @sort.Sort, ObjectBuilder, Int32, Int32)
   ArrayAppend(ArrayBuilder)
   ObjectAppend(ObjectBuilder, String)
 }
@@ -27,7 +27,7 @@ struct JsonAdmission {
 ///|
 pub enum JsonAdmissionPoll {
   JsonAdmissionContinue
-  JsonAdmissionComplete(CheckedValue, Int, Int)
+  JsonAdmissionComplete(CheckedValue, Int32, Int32)
   JsonAdmissionFailed(Issue)
   JsonAdmissionTerminal
 }
@@ -36,8 +36,8 @@ pub enum JsonAdmissionPoll {
 pub fn start_json_admission(
   root : @decode.Cursor,
   limits : Limits,
-  allow_json_null? : Bool = false,
-  data_keys? : Bool = false,
+  allow_json_null~ : Bool = false,
+  data_keys~ : Bool = false,
 ) -> Result[JsonAdmission, Issue] {
   if limits.max_nodes < 0 || limits.max_depth < 0 || limits.max_text_bytes < 0 {
     return Err(

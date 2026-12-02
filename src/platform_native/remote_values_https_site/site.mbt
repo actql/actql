@@ -22,9 +22,9 @@ pub(all) struct NativeRemoteValuesDirectOutput {
   client : @http.Client
   transfer_journal : @transfer_journal.Journal
   destination_origin : String
-  max_chunk_bytes : Int
-  max_chunks : Int
-  max_manifest_bytes : Int
+  max_chunk_bytes : Int32
+  max_chunks : Int32
+  max_manifest_bytes : Int32
   max_referenced_bytes : Int64
 }
 
@@ -132,7 +132,7 @@ pub fn open_native_remote_values_https_site_with_direct_output(
 fn NativeRemoteValuesHttpsSite::reply(
   self : NativeRemoteValuesHttpsSite,
   request : @https.NativeHttpsRequest,
-  status : Int,
+  status : Int32,
   body : String,
 ) -> Result[Unit, NativeRemoteValuesHttpsSiteIssue] {
   self.server
@@ -145,7 +145,7 @@ fn NativeRemoteValuesHttpsSite::reply(
 /// malformed envelope reaches the common runtime or its Site journal.
 pub fn NativeRemoteValuesHttpsSite::poll(
   self : NativeRemoteValuesHttpsSite,
-  timeout_milliseconds : Int,
+  timeout_milliseconds : Int32,
 ) -> Result[Bool, NativeRemoteValuesHttpsSiteIssue] {
   let request = match self.server.poll(timeout_milliseconds) {
     Ok(Some(value)) => value
@@ -232,7 +232,7 @@ pub fn NativeRemoteValuesHttpsSite::poll(
 ///|
 pub fn NativeRemoteValuesHttpsSite::port(
   self : NativeRemoteValuesHttpsSite,
-) -> Int {
+) -> Int32 {
   self.server.port()
 }
 

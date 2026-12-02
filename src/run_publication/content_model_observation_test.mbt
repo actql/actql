@@ -1,6 +1,8 @@
 ///|
-fn content_model_test_slot(key : String) -> BoundModelSlotCapture raise {
-  let call = seal_run_evidence_value(
+fn content_model_test_slot(
+  key : String,
+) -> @run_publication.BoundModelSlotCapture raise {
+  let call = @run_publication.seal_run_evidence_value(
     "model_call_slot",
     "{\"version\":\"actql-model-call-slot/0.1\",\"program_definition_cid\":\"" +
     ordering_test_cid("8") +
@@ -27,8 +29,8 @@ fn content_model_test_slot(key : String) -> BoundModelSlotCapture raise {
   } else {
     "sha256:be7ff7e78c8f07c7b443644ef1993d33d617dbc3658711e9a09b3af3ad107c32"
   }
-  assert_eq(run_evidence_value_identity(call), slot)
-  let capture = seal_run_evidence_value(
+  assert_eq(@run_publication.run_evidence_value_identity(call), slot)
+  let capture = @run_publication.seal_run_evidence_value(
     "model_slot_capture",
     "{\"version\":\"actql-model-slot-capture/0.1\",\"slot_cid\":\"" +
     slot +
@@ -59,24 +61,24 @@ fn content_model_test_slot(key : String) -> BoundModelSlotCapture raise {
     1024,
     20,
   ).unwrap()
-  bind_model_slot_capture(call, capture).unwrap()
+  @run_publication.bind_model_slot_capture(call, capture).unwrap()
 }
 
 ///|
 fn content_model_test_inventory(
   live : Ref[Bool],
 ) -> (
-  RunEvidenceValue,
-  RunEvidenceValue,
-  BoundContentGeneration,
-  Array[BoundModelSlotCapture],
+  @run_publication.RunEvidenceValue,
+  @run_publication.RunEvidenceValue,
+  @run_publication.BoundContentGeneration,
+  Array[@run_publication.BoundModelSlotCapture],
 ) raise {
   let original = receipt_test_template(ordering_test_cid("8"))
   let body = @json.object_without_field(
-    captured_test_value(run_evidence_value_json(original)),
+    captured_test_value(@run_publication.run_evidence_value_json(original)),
     "bound_invocation_template_cid",
   ).unwrap()
-  let template = seal_run_evidence_value(
+  let template = @run_publication.seal_run_evidence_value(
     "bound_invocation_template",
     captured_test_wire(body).replace(
       old="\"required_profile_contracts\":[]",
@@ -90,7 +92,7 @@ fn content_model_test_inventory(
     4096,
     32,
   ).unwrap()
-  let run = issue_run_definition(
+  let run = @run_publication.issue_run_definition(
     receipt_test_admission(template, ordering_test_cid("8")),
     "scope",
     "run",
@@ -105,7 +107,9 @@ fn content_model_test_inventory(
   let models = [content_model_test_slot("7"), content_model_test_slot("8")]
   let observation_body = @json.object_without_field(
     captured_test_value(
-      run_evidence_value_json(receipt_test_observation(template)),
+      @run_publication.run_evidence_value_json(
+        receipt_test_observation(template),
+      ),
     ),
     "observation_set_cid",
   ).unwrap()
@@ -115,16 +119,20 @@ fn content_model_test_inventory(
       old="\"availability_evidence_cids\":[]",
       new="\"availability_evidence_cids\":[\"" + ordering_test_cid("3") + "\"]",
     )
-  let observation = seal_run_evidence_value(
+  let observation = @run_publication.seal_run_evidence_value(
     "observation_set",
     "{\"content_generation_cids\":[\"" +
-    run_evidence_value_identity(
-      bound_content_generation_value(generation).unwrap(),
+    @run_publication.run_evidence_value_identity(
+      @run_publication.bound_content_generation_value(generation).unwrap(),
     ) +
     "\"],\"model_slot_capture_cids\":[\"" +
-    run_evidence_value_identity(bound_model_slot_capture_value(models[0])) +
+    @run_publication.run_evidence_value_identity(
+      @run_publication.bound_model_slot_capture_value(models[0]),
+    ) +
     "\",\"" +
-    run_evidence_value_identity(bound_model_slot_capture_value(models[1])) +
+    @run_publication.run_evidence_value_identity(
+      @run_publication.bound_model_slot_capture_value(models[1]),
+    ) +
     "\"]," +
     observation_wire[1:].to_owned(),
     65536,
@@ -140,7 +148,7 @@ test "joint Content Model invocation requires both exact ordered inventories" {
   let (template, observation, generation, models) = content_model_test_inventory(
     live,
   )
-  let invocation = issue_content_model_run_invocation(
+  let invocation = @run_publication.issue_content_model_run_invocation(
     template,
     observation,
     models,
@@ -150,13 +158,13 @@ test "joint Content Model invocation requires both exact ordered inventories" {
     32,
   ).unwrap()
   assert_true(
-    publication_contract_json(invocation).contains(
-      run_evidence_value_identity(observation),
+    @run_publication.publication_contract_json(invocation).contains(
+      @run_publication.run_evidence_value_identity(observation),
     ),
   )
   for slots in [[], [models[0]], [models[1], models[0]], [models[0], models[0]]] {
     assert_true(
-      issue_content_model_run_invocation(
+      @run_publication.issue_content_model_run_invocation(
         template,
         observation,
         slots,
@@ -170,7 +178,7 @@ test "joint Content Model invocation requires both exact ordered inventories" {
   }
   for generations in [[], [generation, generation]] {
     assert_true(
-      issue_content_model_run_invocation(
+      @run_publication.issue_content_model_run_invocation(
         template, observation, models, generations, 65536, 4096, 32,
       )
       is Err(_),
@@ -179,11 +187,13 @@ test "joint Content Model invocation requires both exact ordered inventories" {
   // Neither dedicated path, nor the generic issuer, may ignore the other
   // component just because all supplied evidence was individually admitted.
   assert_true(
-    issue_model_run_invocation(template, observation, models, 65536, 4096, 32)
+    @run_publication.issue_model_run_invocation(
+      template, observation, models, 65536, 4096, 32,
+    )
     is Err(_),
   )
   assert_true(
-    issue_content_run_invocation(
+    @run_publication.issue_content_run_invocation(
       template,
       observation,
       [generation],
@@ -194,11 +204,14 @@ test "joint Content Model invocation requires both exact ordered inventories" {
     is Err(_),
   )
   assert_true(
-    issue_run_invocation(template, observation, 65536, 4096, 32) is Err(_),
+    @run_publication.issue_run_invocation(
+      template, observation, 65536, 4096, 32,
+    )
+    is Err(_),
   )
   live.val = false
   assert_true(
-    issue_content_model_run_invocation(
+    @run_publication.issue_content_model_run_invocation(
       template,
       observation,
       models,
@@ -217,7 +230,7 @@ test "joint Content Model invocation refuses substituted availability" {
     Ref(true),
   )
   let body = @json.object_without_field(
-    captured_test_value(run_evidence_value_json(observation)),
+    captured_test_value(@run_publication.run_evidence_value_json(observation)),
     "observation_set_cid",
   ).unwrap()
   for
@@ -237,11 +250,11 @@ test "joint Content Model invocation refuses substituted availability" {
       old~,
       new=old.replace(old=before, new=after),
     )
-    let substituted = seal_run_evidence_value(
+    let substituted = @run_publication.seal_run_evidence_value(
       "observation_set", changed, 65536, 4096, 32,
     ).unwrap()
     assert_true(
-      issue_content_model_run_invocation(
+      @run_publication.issue_content_model_run_invocation(
         template,
         substituted,
         models,
@@ -261,10 +274,10 @@ test "joint Content Model preserves intermediate policy independently of final M
     Ref(true),
   )
   let body = @json.object_without_field(
-    captured_test_value(run_evidence_value_json(observation)),
+    captured_test_value(@run_publication.run_evidence_value_json(observation)),
     "observation_set_cid",
   ).unwrap()
-  let model_observation = seal_run_evidence_value(
+  let model_observation = @run_publication.seal_run_evidence_value(
     "observation_set",
     captured_test_wire(body).replace(
       old="\"data_policy_cid\":\"" + ordering_test_cid("e") + "\"",
@@ -274,7 +287,7 @@ test "joint Content Model preserves intermediate policy independently of final M
     4096,
     32,
   ).unwrap()
-  let _ = issue_content_model_run_invocation(
+  let _ = @run_publication.issue_content_model_run_invocation(
     template,
     model_observation,
     models,
@@ -286,8 +299,8 @@ test "joint Content Model preserves intermediate policy independently of final M
   assert_eq(
     content_capture_test_string(
       captured_test_value(
-        run_evidence_value_json(
-          bound_content_generation_derivation(generation).unwrap(),
+        @run_publication.run_evidence_value_json(
+          @run_publication.bound_content_generation_derivation(generation).unwrap(),
         ),
       ),
       "effective_data_policy_cid",

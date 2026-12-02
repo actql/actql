@@ -1,13 +1,13 @@
 ///|
 test "SQL EXTRACT preserves the original CAST and static UTC part" {
   let source = "SELECT EXTRACT(YEAR FROM CAST('2026-01-02T03:04:05.000Z' AS TIMESTAMP)) AS year_part, EXTRACT(dAyOfYeAr FROM NULL) AS absent"
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),
   ).unwrap()
   let identity = semantic(program)
-  assert_eq(identity.split("\"extract_timestamp\":").length(), 3)
+  assert_eq(identity.split("\"extract_timestamp\":").count(), 3)
   assert_true(identity.contains("{\"literal\":\"year\"}"))
   assert_true(identity.contains("{\"literal\":\"dayofyear\"}"))
   match
@@ -29,7 +29,7 @@ test "SQL EXTRACT refuses alternate parts, argument syntax and implicit Timestam
   }
   for operand in ["1", "'2026-01-02T03:04:05.000Z'", "DATE '2026-01-02'"] {
     let text = "SELECT EXTRACT(YEAR FROM " + operand + ") AS x"
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

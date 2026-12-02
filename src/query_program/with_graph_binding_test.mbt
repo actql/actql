@@ -40,7 +40,7 @@ test "WITH Graph binding keeps nearest Carrier and constructor origin" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       parsed,
       { ..fixture_context(), inputs: [], },
       construction_limits(),

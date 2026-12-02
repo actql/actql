@@ -1,10 +1,11 @@
 ///|
+#derive(Debug)
 pub(all) enum ValuesMeasurementIssue {
   InvalidRequirement
   ForeignOwner
-  NeedsBinding(Int, Int)
+  NeedsBinding(Int32, Int32)
   Encoding(@encode.EncodeFailure)
-} derive(Debug)
+}
 
 ///|
 /// Measure the execution params' complete /rows JSON value for one owned values
@@ -15,11 +16,11 @@ pub(all) enum ValuesMeasurementIssue {
 /// ceilings or a discharge of ResolvePublicationResources.
 pub fn measure_operation_values_rows(
   cells : ProgramOperationCells,
-  requirement_index : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(Int, Int, Int), ValuesMeasurementIssue] {
+  requirement_index : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int32, Int32, Int32), ValuesMeasurementIssue] {
   let owner = match bound_values_resource_owner(cells, requirement_index) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -30,10 +31,10 @@ pub fn measure_operation_values_rows(
 ///|
 fn measure_values_resource_rows(
   owner : ValuesResourceOwner,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(Int, Int, Int), ValuesMeasurementIssue] {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int32, Int32, Int32), ValuesMeasurementIssue] {
   let values = owner.values
   let schema = @values.output_schema(values)
   let width = @schema.field_count(schema)
@@ -72,12 +73,12 @@ fn resolved_values_cell(
   cells : ProgramOperationCells,
   site : OperationRequirementSite,
   values : @values.CheckedValues,
-  requirement_index : Int,
+  requirement_index : Int32,
   row : @values.Row,
-  row_index : Int,
-  column : Int,
-  next_binding : Int,
-) -> Result[(@value.CheckedValue, Int), ValuesMeasurementIssue] {
+  row_index : Int32,
+  column : Int32,
+  next_binding : Int32,
+) -> Result[(@value.CheckedValue, Int32), ValuesMeasurementIssue] {
   match @values.cell_at(row, column).unwrap() {
     @values.Literal(value, ..) => Ok((value, next_binding))
     @values.Parameter(_, ..) => {

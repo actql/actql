@@ -20,7 +20,7 @@ pub struct ClientEffectSavedFileResponse {
 ///|
 fn effect_file_update_outcome_wire(
   identity : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> String? {
   try {
     let writer = @encode.writer(max_bytes, 8, 3)
@@ -48,8 +48,8 @@ pub fn ClientEffectSavedFileDispatch::prepare_response(
   device : Int64,
   inode : Int64,
   physical_digest : String,
-  max_bytes : Int,
-  fund : (Int, Int, Int) -> Bool,
+  max_bytes : Int32,
+  fund : (Int32, Int32, Int32) -> Bool,
 ) -> Result[ClientEffectSavedFileResponse, ClientEffectResolutionOriginalIssue] {
   let limits = client_checkpoint_journal_limits()
   guard device >= 0L &&

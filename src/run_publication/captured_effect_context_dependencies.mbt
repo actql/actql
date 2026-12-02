@@ -2,10 +2,10 @@
 fn effect_context_dependency_roots(
   local_sources : Array[@json.CanonicalValue],
   inventory : @json.CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work? : ((Int) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> Result[Array[CapturedEffectDependencyBody], CapturedEffectDependencyIssue] {
   let roots : Array[CapturedEffectDependencyBody] = []
   let seen : Map[String, Bool] = Map([])
@@ -80,7 +80,7 @@ fn effect_context_dependency_roots(
 fn effect_context_recorded_source_free_result(
   source : @json.CanonicalValue,
   inventory : @json.CanonicalValue,
-  work : ((Int) -> Bool)?,
+  work : ((Int32) -> Bool)?,
 ) -> Result[@json.CanonicalValue?, CapturedEffectDependencyIssue] {
   guard @json.object_field(source, "definition") is Some(definition) &&
     evidence_string(definition, "version") ==
@@ -109,11 +109,11 @@ fn effect_context_recorded_source_free_result(
 
 ///|
 fn effect_context_dependency_limits(
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> CapturedEffectDependencyLimits {
   {
     max_entries: 4096,
-    max_total_bytes: Int::min(max_bytes, 16777216),
+    max_total_bytes: Int32::min(max_bytes, 16777216),
     max_depth: 64,
     max_references: 65536,
   }
@@ -125,9 +125,9 @@ fn effect_context_dependency_limits(
 fn admit_effect_context_dependencies(
   local_sources : Array[@json.CanonicalValue],
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue] {
   let limits = effect_context_dependency_limits(max_bytes)
   let inventory = match
@@ -153,9 +153,9 @@ fn admit_effect_context_dependencies(
 pub fn admit_captured_effect_source_dependencies(
   sources : Array[CapturedLocalEffectSourceEvidence],
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue] {
   admit_effect_context_dependencies(
     sources.map(source => source.value),
@@ -169,10 +169,10 @@ pub fn admit_captured_effect_source_dependencies(
 ///|
 fn captured_effect_context_dependencies_valid(
   context : @json.CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  prepared? : CapturedEffectDependencyInventory? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared~ : CapturedEffectDependencyInventory? = None,
 ) -> Bool {
   guard @json.object_field(context, "effect_source_local_inventory")
     is Some(local_sources) &&
@@ -205,9 +205,9 @@ fn captured_effect_context_dependencies_valid(
 pub fn captured_effect_context_dependency_roots_match(
   context : @json.CanonicalValue,
   inventory : CapturedEffectDependencyInventory,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   guard @json.object_field(context, "effect_source_local_inventory")
     is Some(sources) &&
@@ -233,9 +233,9 @@ priv enum CapturedDependencySourceValues {
 pub fn captured_effect_dependency_sources_match(
   sources : Array[CapturedLocalEffectSourceEvidence],
   inventory : CapturedEffectDependencyInventory,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   captured_effect_dependency_source_values_match(
     AdmittedSources(sources),
@@ -250,9 +250,9 @@ pub fn captured_effect_dependency_sources_match(
 fn captured_effect_dependency_source_values_match(
   sources : CapturedDependencySourceValues,
   inventory : CapturedEffectDependencyInventory,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   let expected : Map[String, CapturedEffectDependencyBody] = Map([])
   let found : Map[String, Bool] = Map([])
@@ -305,7 +305,7 @@ fn captured_effect_dependency_source_values_match(
 }
 
 ///|
-fn admitted_dependency_list_count(value : @json.CanonicalValue?) -> Int? {
+fn admitted_dependency_list_count(value : @json.CanonicalValue?) -> Int32? {
   guard value is Some(@json.Array(items)) else { return None }
   let count = @json.array_count(items)
   for index in 0..<count {
@@ -323,9 +323,9 @@ fn admitted_dependency_list_count(value : @json.CanonicalValue?) -> Int? {
 pub fn bind_aligned_prepared_effect_dependency_sources(
   prepared : PreparedCapturedEffectDependencyInventory,
   sources : Array[CapturedLocalEffectSourceEvidence],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   PreparedCapturedEffectDependencyInventory,
   CapturedEffectDependencyIssue,

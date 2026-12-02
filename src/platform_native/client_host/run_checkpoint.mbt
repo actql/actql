@@ -134,7 +134,7 @@ fn NativeClientRunJournal::wait_effect_checkpoint_with_operations(
   unknown_effects : Array[String],
   updated_at : String,
   current : () -> Bool,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   self.wait_original_checkpoint(
     request,
@@ -201,7 +201,7 @@ fn NativeClientRunJournal::wait_original_checkpoint(
     Array[String],
     NativeClientRunJournalIssue,
   ],
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if unknown_effects.length() > 128 ||
     unknown_effects.any(value => value.length() > 65536) {

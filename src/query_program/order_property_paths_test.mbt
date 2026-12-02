@@ -1,5 +1,5 @@
 ///|
-fn order_property_context() -> Context {
+fn order_property_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       (
@@ -26,7 +26,7 @@ fn order_property_context() -> Context {
 ///|
 test "SQL ORDER property paths only reuse matching receiver slots" {
   for suffix in ["payload.score", "payload.score + 1", "`payload`.`score`"] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         "SELECT id, " +
         suffix +
@@ -59,7 +59,7 @@ test "SQL ORDER property paths use the common nullable object expression" {
     text in [
       "SELECT id FROM objects ORDER BY payload.score + 1 NULLS LAST", "SELECT id FROM objects ORDER BY objects.payload.score NULLS LAST",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       order_property_context(),
       construction_limits(),
@@ -86,7 +86,7 @@ test "SQL ORDER property paths resolve evaluated output aliases before input" {
         "payload",
       ),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       order_property_context(),
       construction_limits(),
@@ -109,7 +109,7 @@ test "SQL ORDER property paths resolve evaluated output aliases before input" {
 
 ///|
 test "SQL ORDER property paths match an independent complete Program" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT id FROM objects ORDER BY payload.score NULLS LAST",
       syntax_limits(),
@@ -138,7 +138,7 @@ test "SQL ORDER property paths match an independent complete Program" {
 ///|
 test "SQL ORDER property paths preserve output scope and common type checks" {
   match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT DISTINCT id FROM objects ORDER BY payload.score",
         syntax_limits(),
@@ -153,7 +153,7 @@ test "SQL ORDER property paths preserve output scope and common type checks" {
     text in [
       "SELECT id FROM objects ORDER BY payload.missing", "SELECT id FROM objects ORDER BY id.score",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       order_property_context(),
       construction_limits(),
@@ -196,7 +196,7 @@ test "SQL ORDER property paths retain WITH parameter declarations and values" {
     "WITH objects AS (SELECT 2 AS id, @a AS payload UNION ALL SELECT 1 AS id, @b AS payload) SELECT id FROM objects ORDER BY payload.score NULLS LAST",
     syntax_limits(),
   ).unwrap()
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     script,
     {
       ..fixture_context(),

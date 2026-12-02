@@ -31,10 +31,10 @@ fn combined_unit_finish_export(
 fn combined_unit_whole_capture(
   prepared : PreparedClientEffectComputation,
   live : Ref[Bool],
-  input_index : Int,
-  stage? : Int = 0,
-  availability_checks? : Ref[Int]? = None,
-  original_catalog? : Bool = false,
+  input_index : Int32,
+  stage~ : Int32 = 0,
+  availability_checks~ : Ref[Int32]? = None,
+  original_catalog~ : Bool = false,
 ) -> (
   @query.CapturedInputSource,
   @query.CapturedSourceRelationIdentity,
@@ -161,23 +161,23 @@ fn combined_unit_whole_capture(
 
 ///|
 fn combined_source_unit_completed_fixture(
-  foreign_controls? : Bool = false,
-  canonical_request? : Bool = false,
-  early_unit? : Bool = false,
-  consumer_model? : Bool = false,
-  late_run_binding? : Bool = false,
-  reuse_export? : Bool = false,
-  saved_artifact_scope? : Bool = false,
-  saved_artifact_controls? : Bool = false,
-  shared_ancestry? : Bool = false,
-  model_columns? : Bool = false,
-  construction_geometry? : Bool = false,
-  catalog_guard? : Bool = false,
-  artifact_geometry? : Bool = false,
-  model_scope_imports? : Bool = false,
-  model_scope_backing? : Bool = false,
-  two_result_ports? : Bool = false,
-  host_prefix_inputs? : Bool = false,
+  foreign_controls~ : Bool = false,
+  canonical_request~ : Bool = false,
+  early_unit~ : Bool = false,
+  consumer_model~ : Bool = false,
+  late_run_binding~ : Bool = false,
+  reuse_export~ : Bool = false,
+  saved_artifact_scope~ : Bool = false,
+  saved_artifact_controls~ : Bool = false,
+  shared_ancestry~ : Bool = false,
+  model_columns~ : Bool = false,
+  construction_geometry~ : Bool = false,
+  catalog_guard~ : Bool = false,
+  artifact_geometry~ : Bool = false,
+  model_scope_imports~ : Bool = false,
+  model_scope_backing~ : Bool = false,
+  two_result_ports~ : Bool = false,
+  host_prefix_inputs~ : Bool = false,
 ) -> Unit raise {
   let document =
     #|{"version":"actql/0.1","id":"combined-source-unit","stages":[{"id":"joined","inputs":{"left_rows":{"connector":"crm/main","resource":"r"},"right_rows":{"connector":"crm/right","resource":"r"}},"from":"left_rows","steps":[{"join":{"with":"right_rows","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":4,"select":{"value":"left.id"}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"joined":{"from":{"stage":"joined","result":"out"}}}}
@@ -452,7 +452,7 @@ fn combined_source_unit_completed_fixture(
     )
     assert_true(declined is Err(Dependency(BudgetExceeded)))
     assert_eq(calls.val, 1)
-    let geometries : Array[(Int, Int, Int)] = []
+    let geometries : Array[(Int32, Int32, Int32)] = []
     let body_result = client_effect_combined_source_unit_catalog_bodies(
       combined,
       100000,
@@ -476,7 +476,7 @@ fn combined_source_unit_completed_fixture(
     }
   }
   if construction is Some(shapes) {
-    let expected : Map[String, Int] = Map([])
+    let expected : Map[String, Int32] = Map([])
     for (kind, geometry) in shapes {
       let extra = if kind == "request_values" || kind == "local_computation" {
         0
@@ -494,7 +494,7 @@ fn combined_source_unit_completed_fixture(
       }
       expected[kind] = expected.get(kind).unwrap_or(0) + geometry.bytes + extra
     }
-    let actual : Map[String, Int] = Map([])
+    let actual : Map[String, Int32] = Map([])
     let append = (kind : String, wire : String) => {
       actual[kind] = actual.get(kind).unwrap_or(0) + @utf8.encode(wire).length()
     }
@@ -800,8 +800,8 @@ fn combined_source_unit_completed_fixture(
       for index in 1..<geometries.length() {
         let (_, body) = geometries[index]
         // Each original seal adds exactly one scalar self-CID field.
-        max_nodes = Int::max(max_nodes, body.nodes + 1)
-        max_depth = Int::max(max_depth, body.depth)
+        max_nodes = Int32::max(max_nodes, body.nodes + 1)
+        max_depth = Int32::max(max_depth, body.depth)
         wire_units += actual[index].length().to_int64()
       }
       let retained = client_effect_local_result_artifact_retained_bytes(
@@ -875,7 +875,7 @@ fn combined_source_unit_completed_fixture(
           10000,
           20000,
         ).unwrap()
-        let input_slots : Array[(Int, Int, @execution.ProducerRead)] = []
+        let input_slots : Array[(Int32, Int32, @execution.ProducerRead)] = []
         for position in 0..<@execution.generated_sequence_step_count(prefix) {
           let step = @execution.generated_sequence_step_index_at(
             prefix, position,
@@ -1393,7 +1393,7 @@ fn combined_source_unit_completed_fixture(
               "result_import_observation", "local_computation", "request_values",
               "acquisition_scope", "ordering_evidence", "acquisition_relation",
             ] {
-            let mut found : Int? = None
+            let mut found : Int32? = None
             for index, candidate in kinds {
               if candidate == kind && found is None {
                 found = Some(index)

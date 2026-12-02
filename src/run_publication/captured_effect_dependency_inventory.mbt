@@ -15,9 +15,9 @@ pub fn admit_captured_effect_dependency_body(
   kind : String,
   identity : String?,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
   let result = if [
       "local_result_definition", "local_table_input_definition", "local_computation",
@@ -81,10 +81,10 @@ fn dependency_inventory_limits_valid(
 fn dependency_inventory_validate_size(
   bodies : Array[CapturedEffectDependencyBody],
   roots : Array[CapturedEffectDependencyBody],
-  wire_bytes : Int,
+  wire_bytes : Int32,
   limits : CapturedEffectDependencyLimits,
-  prepared? : Bool = false,
-  work? : ((Int) -> Bool)? = None,
+  prepared~ : Bool = false,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> Result[Unit, CapturedEffectDependencyIssue] {
   if wire_bytes > limits.max_total_bytes {
     return Err(ByteLimit)
@@ -111,8 +111,8 @@ pub fn issue_captured_effect_dependency_inventory(
   bodies : Array[CapturedEffectDependencyBody],
   roots : Array[CapturedEffectDependencyBody],
   limits : CapturedEffectDependencyLimits,
-  max_nodes : Int,
-  max_json_depth : Int,
+  max_nodes : Int32,
+  max_json_depth : Int32,
 ) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue] {
   if !dependency_inventory_limits_valid(limits) {
     return Err(InvalidLimits)
@@ -177,8 +177,8 @@ pub fn admit_captured_effect_dependency_inventory(
   wire : String,
   roots : Array[CapturedEffectDependencyBody],
   limits : CapturedEffectDependencyLimits,
-  max_nodes : Int,
-  max_json_depth : Int,
+  max_nodes : Int32,
+  max_json_depth : Int32,
 ) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue] {
   if !dependency_inventory_limits_valid(limits) {
     return Err(InvalidLimits)
@@ -199,10 +199,10 @@ fn admit_captured_effect_dependency_inventory_material(
   wire : String,
   roots : Array[CapturedEffectDependencyBody],
   limits : CapturedEffectDependencyLimits,
-  max_nodes : Int,
-  max_json_depth : Int,
-  prepared? : Bool = false,
-  work? : ((Int) -> Bool)? = None,
+  max_nodes : Int32,
+  max_json_depth : Int32,
+  prepared~ : Bool = false,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> Result[CapturedEffectDependencyInventory, CapturedEffectDependencyIssue] {
   if canonical_value_wire(
       value,
@@ -306,6 +306,6 @@ pub fn captured_effect_dependency_inventory_json(
 ///|
 pub fn captured_effect_dependency_inventory_count(
   inventory : CapturedEffectDependencyInventory,
-) -> Int {
+) -> Int32 {
   inventory.bodies.length()
 }

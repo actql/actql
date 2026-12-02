@@ -127,7 +127,7 @@ fn read_holder_effect_host_text(
   root : String,
   name : String,
   limit : Int64,
-  trim_newline? : Bool = false,
+  trim_newline~ : Bool = false,
 ) -> String? {
   guard holder_effect_host_read_scope_current(scope) else { return None }
   let result = @bounded_files.read_bounded_text_file_with_custody(
@@ -194,7 +194,7 @@ fn prepare_holder_effect_host_operator(
   if snapshot.any(entry => entry.1.is_empty()) {
     stop("Effect Host Account input missing")
   }
-  let read = (index : Int) => snapshot[index].1
+  let read = (index : Int32) => snapshot[index].1
   let expires_ms : Int64 = @string.from_str(read(10)) catch {
     _ => stop("Effect Host identity expiry invalid")
   }

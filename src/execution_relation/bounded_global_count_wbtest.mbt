@@ -1,21 +1,21 @@
 ///|
 fn bounded_global_count_fixture(
   rows : String,
-  keyed? : Bool = false,
-  count_if? : Bool = false,
-  unused_payload? : Bool = false,
-  unused_text? : Bool = false,
-  text_key? : Bool = false,
-  admitted_source? : Bool = false,
-  malformed_raw_text? : Bool = false,
-  input_values? : ValueLimits = run_limits().input_values,
-  output_values? : ValueLimits = run_limits().output_values,
-  max_work? : Int = 100,
-  max_entries? : Int = 100,
-  name_bytes? : Int = 10000,
-  input_name? : String = "id",
-  count_name? : String = "n",
-  output_funding? : ((Int64, Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
+  keyed~ : Bool = false,
+  count_if~ : Bool = false,
+  unused_payload~ : Bool = false,
+  unused_text~ : Bool = false,
+  text_key~ : Bool = false,
+  admitted_source~ : Bool = false,
+  malformed_raw_text~ : Bool = false,
+  input_values~ : ValueLimits = run_limits().input_values,
+  output_values~ : ValueLimits = run_limits().output_values,
+  max_work~ : Int32 = 100,
+  max_entries~ : Int32 = 100,
+  name_bytes~ : Int32 = 10000,
+  input_name~ : String = "id",
+  count_name~ : String = "n",
+  output_funding~ : ((Int64, Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
 ) -> (@bounded.Control, BoundedGlobalCountExecution, CompletedOutput) raise {
   let schema = if count_if {
     "{\"flag\":{\"type\":\"boolean\",\"nullable\":true}}"
@@ -367,7 +367,7 @@ test "bounded keyed count admits exact work and workspace limits" {
 }
 
 ///|
-fn unused_count_payload_rows(count : Int) -> String {
+fn unused_count_payload_rows(count : Int32) -> String {
   let mut payload = "["
   for index in 0..<count {
     if index > 0 {
@@ -379,7 +379,7 @@ fn unused_count_payload_rows(count : Int) -> String {
 }
 
 ///|
-fn unused_count_text_rows(count : Int) -> String {
+fn unused_count_text_rows(count : Int32) -> String {
   let mut payload = ""
   for _ in 0..<count {
     payload = payload + "aaaaaaaaaaaaaaaa"
@@ -388,7 +388,7 @@ fn unused_count_text_rows(count : Int) -> String {
 }
 
 ///|
-fn long_count_key_rows(count : Int) -> String {
+fn long_count_key_rows(count : Int32) -> String {
   let mut key = ""
   for _ in 0..<count {
     key = key + "aaaaaaaaaaaaaaaa"

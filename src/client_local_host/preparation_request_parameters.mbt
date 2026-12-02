@@ -65,32 +65,37 @@ fn[I] prepare_request_parameter_check_owned(
     None => owner.parameter_source
   }
   if source is Some(original) {
-    return match effect_limits {
-      None =>
-        begin_program_check_preparation(
-          owner.capacity,
-          input,
-          program,
-          environment,
-          supplied,
-          evidence,
-          checking,
-          source_catalog~,
-          source_preparation=Some(original),
-        ).map_err(issue => ProgramCheck(issue))
-      Some(selected) =>
-        begin_effect_program_check_preparation(
-          owner.capacity,
-          input,
-          program,
-          environment,
-          supplied,
-          evidence,
-          selected,
-          source_catalog~,
-          source_preparation=Some(original),
-        ).map_err(issue => ProgramCheck(issue))
+    let child = try {
+      match effect_limits {
+        None =>
+          begin_program_check_preparation(
+            owner.capacity,
+            input,
+            program,
+            environment,
+            supplied,
+            evidence,
+            checking,
+            source_catalog~,
+            source_preparation=Some(original),
+          )
+        Some(selected) =>
+          begin_effect_program_check_preparation(
+            owner.capacity,
+            input,
+            program,
+            environment,
+            supplied,
+            evidence,
+            selected,
+            source_catalog~,
+            source_preparation=Some(original),
+          )
+      }
+    } catch {
+      issue => return Err(ProgramCheck(issue))
     }
+    return Ok(child)
   }
   let root = @syntax.program_body(program)
   // Root selection plus indexed geometry and original preflight visit at

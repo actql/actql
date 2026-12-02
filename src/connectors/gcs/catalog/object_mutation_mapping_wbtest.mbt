@@ -1,7 +1,7 @@
 ///|
 fn mutation_mapping_fixture(
   kind : ObjectMutationKind,
-  permissions? : Array[String] = [
+  permissions~ : Array[String] = [
     "storage.objects.get", "storage.objects.update", "storage.objects.delete",
   ],
 ) -> (ObjectMutationBinding, String) raise {
@@ -10,7 +10,7 @@ fn mutation_mapping_fixture(
   let limits = upload_limits()
   let cid = "sha256:" + "1".repeat(64)
   let view : Json = {
-    "contract_cid": cid.to_json(),
+    "contract_cid": Json(cid),
     "connector_id": "exports",
     "connector_version": "gcs/0.1",
     "resource_kind": "file",
@@ -33,14 +33,12 @@ fn mutation_mapping_fixture(
     @json.parse(upload_empty_catalog_fixture()) is Object(declared) else {
     abort("fixture DATA")
   }
-  declared["catalog"] = upload_declaration_json(catalog, limits)
-    .unwrap()
-    .to_json()
-  declared["catalog_cid"] = catalog_cid.to_json()
+  declared["catalog"] = Json(upload_declaration_json(catalog, limits).unwrap())
+  declared["catalog_cid"] = Json(catalog_cid)
   declared["views"] = Json::array([
     {
       "source_ref": "connector://exports/objects#records",
-      "view_cid": cid.to_json(),
+      "view_cid": Json(cid),
     },
   ])
   let binding = prepare_object_mutation_binding(
@@ -71,23 +69,27 @@ test "GCS mutation Mapping preserves nullable fields and independent identity pr
   }
   assert_eq(
     mapping["target_schema_identity"],
-    "sha256:db60ce045432c3ae0123cb24519334355b498f29e13a72a3c9a40046f7df808a".to_json(),
+    Json(
+      "sha256:db60ce045432c3ae0123cb24519334355b498f29e13a72a3c9a40046f7df808a",
+    ),
   )
   assert_eq(
     mapping["resource_identity_cid"],
-    "sha256:4295fd4519054f4972c3d274ad328c567cb768688d0cb969f4b3d54a910c3d7d".to_json(),
+    Json(
+      "sha256:4295fd4519054f4972c3d274ad328c567cb768688d0cb969f4b3d54a910c3d7d",
+    ),
   )
   let expected =
     #|{"additional_properties":false,"fields":{"content_type":{"nullable":true,"type":"string"},"metadata":{"nullable":true,"type":"json"},"name":{"nullable":false,"type":"string"}},"nullable":false,"type":"object"}
   assert_eq(mapping["target_schema"], @json.parse(expected))
-  assert_eq(mapping["primary_identity"], "name".to_json())
+  assert_eq(mapping["primary_identity"], Json("name"))
   assert_eq(mapping["writable_fields"], ["content_type", "metadata"])
-  assert_eq(mapping["minimum_approval"], "required".to_json())
+  assert_eq(mapping["minimum_approval"], Json("required"))
   assert_eq(rules.length(), 3)
   for rule in rules {
     guard rule is Object(fields) else { abort("rule") }
-    assert_eq(fields["effect_kind"], "update".to_json())
-    assert_eq(fields["selector_class"], "id".to_json())
+    assert_eq(fields["effect_kind"], Json("update"))
+    assert_eq(fields["selector_class"], Json("id"))
   }
   assert_false(mapping.contains("store_command"))
   assert_eq(
@@ -116,9 +118,7 @@ test "GCS DELETE Mapping derives its own purpose and never accepts UPDATE permis
       "effect_kind": "delete",
       "selector_class": "id",
       "write_fields": [],
-      "permissions": Json::array(
-        binding.permissions.map(value => value.to_json()),
-      ),
+      "permissions": Json::array(binding.permissions.map(value => Json(value))),
     },
   ])
   let (foreign, wire) = mutation_mapping_fixture(DeleteObject, permissions=[
@@ -146,7 +146,7 @@ test "GCS mutation Mapping refuses detached Catalog manifest registry and view s
   )
   for key in ["catalog_cid", "manifest_entry_cid"] {
     guard @json.parse(original) is Object(fields) else { abort("fixture") }
-    fields[key] = ("sha256:" + "f".repeat(64)).to_json()
+    fields[key] = Json("sha256:" + "f".repeat(64))
     assert_true(
       object_mutation_mapping_json(
         binding,
@@ -162,7 +162,7 @@ test "GCS mutation Mapping refuses detached Catalog manifest registry and view s
     fields[key] = if key == "views" {
       Json::array([])
     } else {
-      Json::array(["{}".to_json()])
+      Json::array([Json("{}")])
     }
     assert_true(
       object_mutation_mapping_json(

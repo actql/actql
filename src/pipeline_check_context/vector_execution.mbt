@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum VectorRule {
   AdmitVectorComponents
   RequireVectorIdentityUniqueness
@@ -6,15 +7,16 @@ pub(all) enum VectorRule {
   ComputeVectorScores
   OrderVectorScores
   RequireVectorResources
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum VectorResource {
   ComponentWork
   ValueAndTemporaryBytes
   RetainedVectorState
   ScoreOrderingWork
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct VectorCheck {
@@ -27,7 +29,7 @@ pub struct VectorCheck {
 }
 
 ///|
-pub fn vector_resource_count(check : VectorCheck) -> Int {
+pub fn vector_resource_count(check : VectorCheck) -> Int32 {
   if check.rule != RequireVectorResources {
     return 0
   }
@@ -39,7 +41,10 @@ pub fn vector_resource_count(check : VectorCheck) -> Int {
 }
 
 ///|
-pub fn vector_resource_at(check : VectorCheck, index : Int) -> VectorResource? {
+pub fn vector_resource_at(
+  check : VectorCheck,
+  index : Int32,
+) -> VectorResource? {
   if check.rule != RequireVectorResources {
     return None
   }

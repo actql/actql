@@ -34,7 +34,7 @@ pub fn configure_strategy_dispatch(@physical_strategy_host.CapturedDAG, @connect
 
 pub fn dispatch_duckdb_registration(StrategyHostDispatch) -> @connector_sdk.CapabilityRegistration
 
-pub fn dispatch_excluded_realizations(StrategyHostDispatch, Int) -> Result[Array[(Int, String, String)], @physical_host_dispatch.ComputeDiagnosticsIssue]
+pub fn dispatch_excluded_realizations(StrategyHostDispatch, Int32) -> Result[Array[(Int32, String, String)], @physical_host_dispatch.ComputeDiagnosticsIssue]
 
 pub fn dispatch_has_estimates(StrategyHostDispatch) -> Bool
 
@@ -46,7 +46,7 @@ pub fn dispatch_local_registration(StrategyHostDispatch) -> @connector_sdk.Capab
 
 pub fn dispatch_module_keys(StrategyHostDispatch) -> Array[String]
 
-pub fn dispatch_offline_policy_position(StrategyHostDispatch) -> Result[Int?, DispatchIssue]
+pub fn dispatch_offline_policy_position(StrategyHostDispatch) -> Result[Int32?, DispatchIssue]
 
 pub fn dispatch_policy_candidates(StrategyHostDispatch) -> @physical_strategy_host.PolicyCandidateSet?
 
@@ -54,17 +54,17 @@ pub fn dispatch_policy_search_diagnostics(StrategyHostDispatch) -> @physical_str
 
 pub fn dispatch_registration(TaskDispatch) -> @connector_sdk.CapabilityRegistration?
 
-pub fn dispatch_resident_inputs(StrategyHostDispatch, Int) -> Array[(Int, Int64, Int, Int)]?
+pub fn dispatch_resident_inputs(StrategyHostDispatch, Int32) -> Array[(Int32, Int64, Int32, Int32)]?
 
 pub fn dispatch_resource_binding(TaskDispatch) -> @connector_sdk.ResourceBinding?
 
 pub fn dispatch_run(StrategyHostDispatch) -> @physical_strategy_host.CapturedDAG
 
-pub fn dispatch_task(TaskDispatch) -> Int
+pub fn dispatch_task(TaskDispatch) -> Int32
 
 pub fn execute_synchronous_dispatch(TaskDispatch) -> Result[Unit, DispatchIssue]
 
-pub fn prepare_dispatch_local_offer(StrategyHostDispatch, Int, Int64?) -> Result[@physical_strategy_host.TaskOffer, DispatchIssue]
+pub fn prepare_dispatch_local_offer(StrategyHostDispatch, Int32, Int64?) -> Result[@physical_strategy_host.TaskOffer, DispatchIssue]
 
 pub fn prepare_dispatch_policy_choice(StrategyHostDispatch) -> Result[Bool, DispatchIssue]
 
@@ -78,7 +78,7 @@ pub fn refresh_dispatch_estimates(StrategyHostDispatch) -> Result[Unit, Dispatch
 
 pub fn stop_strategy_dispatch(StrategyHostDispatch) -> Unit
 
-pub fn strategy_dispatch_preparation_local_capacity(StrategyDispatchPreparation, Int) -> @physical_strategy_host.PhysicalEnvelope?
+pub fn strategy_dispatch_preparation_local_capacity(StrategyDispatchPreparation, Int32) -> @physical_strategy_host.PhysicalEnvelope?
 
 pub fn take_local_dispatch(TaskDispatch) -> Result[@actql/actql/connectors/local/driver.LocalDispatchOperations, DispatchIssue]
 
@@ -93,7 +93,7 @@ pub(all) struct DispatchEstimateProfile {
   local_rates : Array[@physical_cost.WorkRate]
   native_rates : Array[@physical_cost.WorkRate]
   native_capacity : @physical_strategy_host.PhysicalEnvelope
-  output_rows_per_mille : Int?
+  output_rows_per_mille : Int32?
 }
 
 pub(all) enum DispatchIssue {
@@ -117,9 +117,9 @@ type StrategyHostDispatch
 type TaskDispatch
 
 pub(all) struct TaskDispatchLimits {
-  input_entries : Int
-  input_name_bytes : Int
-  candidate_work : Int
+  input_entries : Int32
+  input_name_bytes : Int32
+  candidate_work : Int32
   capacity : @connector_sdk.FixedComputeCapacity
   local_execution : @execution_relation.SequenceExecutionLimits
   guards : @execution_relation.FixedInputGuardMeasureLimits

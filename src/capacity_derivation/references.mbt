@@ -18,22 +18,23 @@ pub(all) struct ReferencedNode {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ReferenceIssue {
   InvalidReferenceLimits
   ReferenceBudgetExceeded
-  InvalidIdentity(Int)
-  InvalidReference(Int)
-  DuplicateIdentity(Int)
-  MissingReference(Int, String)
+  InvalidIdentity(Int32)
+  InvalidReference(Int32)
+  DuplicateIdentity(Int32)
+  MissingReference(Int32, String)
   ArithmeticFailure(Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Complete numeric closure only. IDs are not checked against source bodies.
 struct LinkedArithmetic {
   arithmetic : CheckedArithmetic
   identities : Array[String]
-  indices : Map[String, Int]
+  indices : Map[String, Int32]
 }
 
 ///|
@@ -56,7 +57,7 @@ fn valid_identity(id : String) -> Bool {
 }
 
 ///|
-fn reference_count(d : ReferencedDerivation) -> Int {
+fn reference_count(d : ReferencedDerivation) -> Int32 {
   match d {
     Source | ClampReference(None, _) => 0
     PreserveReference(_)
@@ -69,10 +70,10 @@ fn reference_count(d : ReferencedDerivation) -> Int {
 
 ///|
 fn resolve_reference(
-  indices : Map[String, Int],
+  indices : Map[String, Int32],
   id : String,
-  node : Int,
-) -> Int raise ReferenceStop {
+  node : Int32,
+) -> Int32 raise ReferenceStop {
   if !valid_identity(id) {
     raise ReferenceStop(InvalidReference(node))
   }
@@ -97,7 +98,7 @@ pub fn link_references(
     if nodes.length() > limits.max_nodes {
       raise ReferenceStop(ReferenceBudgetExceeded)
     }
-    let indices : Map[String, Int] = Map([])
+    let indices : Map[String, Int32] = Map([])
     let identities : Array[String] = []
     let mut edges = 0
     for i = 0; i < nodes.length(); i = i + 1 {
@@ -123,7 +124,7 @@ pub fn link_references(
         Source => Leaf
         PreserveReference(id) => Preserve(resolve_reference(indices, id, i))
         MinimumReferences(refs) => {
-          let inputs : Array[Int] = []
+          let inputs : Array[Int32] = []
           for id in refs {
             inputs.push(resolve_reference(indices, id, i))
           }
@@ -161,11 +162,11 @@ pub fn linked_arithmetic(graph : LinkedArithmetic) -> CheckedArithmetic {
 }
 
 ///|
-pub fn linked_identity_at(graph : LinkedArithmetic, index : Int) -> String? {
+pub fn linked_identity_at(graph : LinkedArithmetic, index : Int32) -> String? {
   graph.identities.get(index)
 }
 
 ///|
-pub fn linked_index(graph : LinkedArithmetic, cid : String) -> Int? {
+pub fn linked_index(graph : LinkedArithmetic, cid : String) -> Int32? {
   graph.indices.get(cid)
 }

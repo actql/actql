@@ -16,7 +16,7 @@ priv struct NativeLocalRetainedProductPhysical {
 /// classification. On admission these are moved into the ordinary capture.
 struct NativeLocalRetainedProductOpening {
   parent_path : String
-  diagnostic_ceiling : Int
+  diagnostic_ceiling : Int32
   resources : NativeLocalJournalOriginalResources
   acquisition : NativeLocalAdoptionOpenFailure
   crypto : @crypto.Library
@@ -30,7 +30,7 @@ struct NativeLocalRetainedProductOpening {
 ///|
 pub fn prepare_native_local_retained_product_opening(
   parent_path : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
   host : @arena.InstalledArenaHost,
   pair : @arena.InstalledArenaLocalHostResources,
   read : @arena.InstalledArenaOriginalRead,

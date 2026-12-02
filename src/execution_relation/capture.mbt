@@ -26,7 +26,7 @@ pub fn captured_schema(rows : CapturedRows) -> @schema.Schema {
 }
 
 ///|
-pub fn captured_row_count(rows : CapturedRows) -> Int {
+pub fn captured_row_count(rows : CapturedRows) -> Int32 {
   if @schema.all_fields_required(rows.schema) {
     rows.rows.length()
   } else {
@@ -37,8 +37,8 @@ pub fn captured_row_count(rows : CapturedRows) -> Int {
 ///|
 pub fn captured_cell(
   rows : CapturedRows,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.Value? {
   if !@schema.all_fields_required(rows.schema) {
     return match rows.presence_rows.get(row) {
@@ -60,8 +60,8 @@ pub fn captured_usage(rows : CapturedRows) -> ValueUsage {
 ///|
 pub fn capture_values(
   owner : @lower.BoundPrepared,
-  node_index : Int,
-  max_rows~ : Int,
+  node_index : Int32,
+  max_rows~ : Int32,
   limits : ValueLimits,
 ) -> Result[CapturedRows, CaptureIssue] {
   if max_rows < 0 {
@@ -119,8 +119,8 @@ pub fn capture_values(
 ///|
 pub fn captured_presence_cell(
   rows : CapturedRows,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Result[RelationCell, RelationPresenceIssue] {
   if @schema.all_fields_required(rows.schema) {
     return match captured_cell(rows, row, column) {

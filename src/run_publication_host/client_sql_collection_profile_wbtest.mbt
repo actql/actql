@@ -29,8 +29,8 @@ fn collection_sql_original(sql : String) -> PreparedClientProgram raise {
       fail("SQL collection syntax: " + reason)
     Err(
       QueryLowering(
-        BindingPreparation(LocalProgram(Order(_, PipelineOrder(issue))))
-      )
+        BindingPreparation(LocalProgram(Order(_, PipelineOrder(issue)))),
+      ),
     ) => fail("SQL collection order: " + @debug.to_string(issue.kind))
     Err(_) => fail("SQL collection frontend")
   }
@@ -74,8 +74,8 @@ fn collection_sql_output(
 ///|
 fn assert_collection_numbers(
   output : @execution.CompletedOutput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
   expected : Array[Double],
 ) -> Unit raise {
   guard @execution.completed_cell(output, row, column)

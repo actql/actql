@@ -336,7 +336,7 @@ fn local_project_file_check_environment(
 // publication owner checks path syntax, complete schema and request contracts.
 fn LocalProjectMockDeclarations::source_aliases(
   self : Self,
-  visible? : ((LocalProjectMockSourceDeclaration, String) -> Bool)? = None,
+  visible~ : ((LocalProjectMockSourceDeclaration, String) -> Bool)? = None,
 ) -> Array[Json] raise ClientStop {
   local_project_file_source_aliases(self.sources, visible)
 }
@@ -386,7 +386,7 @@ fn local_project_file_source_aliases(
 fn LocalProjectMockDeclarations::prepare_source_publication(
   self : Self,
   environment : @checked.CheckEnvironment,
-  visible? : ((LocalProjectMockSourceDeclaration, String) -> Bool)? = None,
+  visible~ : ((LocalProjectMockSourceDeclaration, String) -> Bool)? = None,
 ) -> Result[
   (@source_publication.PreparedPublishedQueryEnvironment, String),
   LocalProjectMockModelIssue,
@@ -451,7 +451,7 @@ fn local_project_file_publication(
 ///|
 fn local_command_project_publication(
   environment : @checked.CheckEnvironment,
-  checking? : (@local_host.NativeLocalJournalCapture, String)? = None,
+  checking~ : (@local_host.NativeLocalJournalCapture, String)? = None,
 ) -> (@source_publication.PreparedPublishedQueryEnvironment, String) raise ClientStop {
   if command_preparation_invocation.val is Some(original) {
     let mock = original.project.bind(project => project.mock_declarations)

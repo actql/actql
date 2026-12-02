@@ -10,7 +10,7 @@ let checkpoint_lookup_account : Bytes = b"{\"version\":\"actql-execution-account
 // Account, limits, original scope and the production lock remain unchanged.
 fn checkpoint_lookup_host_fixture(
   name : String,
-  existing? : Bool = false,
+  existing~ : Bool = false,
 ) -> NativeLocalHostConnection raise {
   let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let root = signing_grant_fixture_require(
@@ -70,8 +70,8 @@ fn checkpoint_lookup_host_fixture(
 // physical CLI acceptance is represented by this sealed protocol artifact.
 fn local_checkpoint_lookup_fixture(
   name : String,
-  waiting? : Bool = true,
-  admitted? : Bool = true,
+  waiting~ : Bool = true,
+  admitted~ : Bool = true,
 ) -> (
   NativeLocalHostConnection,
   NativeClientSubmissionReference,
@@ -167,7 +167,7 @@ fn local_checkpoint_lookup_call(
   host : NativeLocalHostConnection,
   reference : NativeClientSubmissionReference,
   request : @host.ClientRequestIdentity,
-  principal? : String = "operator",
+  principal~ : String = "operator",
 ) -> Result[
   NativeClientOriginalCheckpointMetadata?,
   NativeClientOriginalCheckpointLookupIssue,

@@ -22,8 +22,8 @@ fn policy(other : Bool) -> @policy.Policy {
 
 ///|
 fn raw_fixture(
-  mode : Int,
-  step : Int,
+  mode : Int32,
+  step : Int32,
 ) -> (Array[(String, String)], Array[(String, String)]) {
   match (mode, step) {
     (0, 0) =>
@@ -361,12 +361,12 @@ fn raw_fixture(
 }
 
 ///|
-fn fixtures(mode : Int, step : Int) -> @host.HostSources {
+fn fixtures(mode : Int32, step : Int32) -> @host.HostSources {
   fixture_set(mode, [step])
 }
 
 ///|
-fn fixture_set(mode : Int, steps : Array[Int]) -> @host.HostSources {
+fn fixture_set(mode : Int32, steps : Array[Int32]) -> @host.HostSources {
   let raw : Array[(String, String)] = []
   let limits : Array[(String, String)] = []
   let seen : Map[String, Bool] = Map([])

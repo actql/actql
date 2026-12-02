@@ -32,7 +32,7 @@ fn optional_text(
 ///|
 fn read_fields(
   fields_frame : String,
-  max_contract_bytes : Int,
+  max_contract_bytes : Int32,
 ) -> Result[Array[PhysicalField], PhysicalManifestIssue] {
   if max_contract_bytes < 0 {
     return Err(InvalidManifest)
@@ -104,8 +104,8 @@ fn emit_optional_text(
 ///|
 fn encode_schema_contract(
   fields : Array[PhysicalField],
-  storage_order : Array[Int],
-  max_contract_bytes : Int,
+  storage_order : Array[Int32],
+  max_contract_bytes : Int32,
 ) -> Result[String, PhysicalManifestIssue] {
   let writer = @encode.writer(max_contract_bytes, max_contract_bytes, 3) catch {
     _ => return Err(ManifestLimit)
@@ -137,7 +137,7 @@ fn encode_schema_contract(
 ///|
 fn encode_view_contract(
   schema_contract_cid : String,
-  max_contract_bytes : Int,
+  max_contract_bytes : Int32,
 ) -> Result[String, PhysicalManifestIssue] {
   let writer = @encode.writer(max_contract_bytes, 8, 1) catch {
     _ => return Err(ManifestLimit)
@@ -163,8 +163,8 @@ fn encode_view_contract(
 /// identities. The adapter supplies metadata but cannot choose either CID.
 pub fn admit_contracts(
   fields_frame : String,
-  storage_order : Array[Int],
-  max_contract_bytes : Int,
+  storage_order : Array[Int32],
+  max_contract_bytes : Int32,
 ) -> Result[PhysicalContracts, PhysicalManifestIssue] {
   let fields = match read_fields(fields_frame, max_contract_bytes) {
     Ok(value) => value

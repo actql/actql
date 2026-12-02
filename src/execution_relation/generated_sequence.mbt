@@ -4,23 +4,23 @@
 struct GeneratedSequence {
   contracts : RegisteredRelationContracts
   sequence : @lower.PreparedSequence
-  selected_steps : Array[Int]?
-  selected_prefix_end : Int?
+  selected_steps : Array[Int32]?
+  selected_prefix_end : Int32?
   contexts : Array[FragmentRuntimeContext]
   retained_ids : Array[String]
-  join_ceilings : Array[(Int, Int64)]
-  expansion_ceilings : Array[(Int, Int64)]
-  session_output_ceilings : Array[(Int, Int64)]
-  calendar_output_ceilings : Array[(Int, Int64)]
-  traversal_ceilings : Array[(Int, Int64, Int64)]
-  interval_search_ceilings : Array[(Int, Int64)]
-  asof_search_ceilings : Array[(Int, Int64)]
-  sequence_match_ceilings : Array[(Int, Int64, Int64)]
+  join_ceilings : Array[(Int32, Int64)]
+  expansion_ceilings : Array[(Int32, Int64)]
+  session_output_ceilings : Array[(Int32, Int64)]
+  calendar_output_ceilings : Array[(Int32, Int64)]
+  traversal_ceilings : Array[(Int32, Int64, Int64)]
+  interval_search_ceilings : Array[(Int32, Int64)]
+  asof_search_ceilings : Array[(Int32, Int64)]
+  sequence_match_ceilings : Array[(Int32, Int64, Int64)]
   aggregate_outputs : Array[SelectedAggregateOutput]
   analytic_envelopes : Array[SelectedAnalyticEnvelope]
-  nest_item_ceilings : Array[(Int, Int64)]
-  nest_grouped_byte_ceilings : Array[(Int, Int64)]
-  nest_attached_byte_ceilings : Array[(Int, Int64)]
+  nest_item_ceilings : Array[(Int32, Int64)]
+  nest_grouped_byte_ceilings : Array[(Int32, Int64)]
+  nest_attached_byte_ceilings : Array[(Int32, Int64)]
   query_time : @publication.QueryEvaluationTime?
   numeric : NumericAggregateExecution?
   working : WorkspaceGrowth?
@@ -32,15 +32,15 @@ struct GeneratedSequence {
 /// physical stop. Diagnostic total work includes stop deltas and can exceed it.
 pub(all) struct SequenceExecutionLimits {
   rows : SequenceRunLimits
-  max_work : Int
-  max_frames : Int
+  max_work : Int32
+  max_frames : Int32
 }
 
 ///|
 fn selected_join_ceiling_at(
-  ceilings : Array[(Int, Int64)],
-  step : Int,
-) -> (Int, Int64)? {
+  ceilings : Array[(Int32, Int64)],
+  step : Int32,
+) -> (Int32, Int64)? {
   let mut selected : Int64? = None
   for (candidate, maximum) in ceilings {
     if candidate == step {
@@ -61,8 +61,8 @@ pub fn prepare_generated_sequence(
   sequence : @lower.PreparedSequence,
   contexts : Array[FragmentRuntimeContext],
   retained_ids : Array[String],
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
 ) -> Result[GeneratedSequence, SequenceRunIssue] {
   if max_work < 0 || max_entries < 0 {
     return Err(InvalidLimits)
@@ -134,7 +134,7 @@ pub fn execute_generated_sequence(
   generated : GeneratedSequence,
   supplied : Array[CapturedRows],
   limits : SequenceExecutionLimits,
-  produced? : Array[BoundProducerInput] = [],
+  produced~ : Array[BoundProducerInput] = [],
 ) -> Result[CompletedSequence, SequenceRunIssue] {
   if generated.selected_steps is Some(_) ||
     generated.selected_prefix_end is Some(_) ||
@@ -171,7 +171,7 @@ pub fn execute_generated_sequence(
 /// an authored guard or an earlier selected ceiling.
 pub fn constrain_generated_nest_items(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
   maximum : Int64,
 ) -> Result[GeneratedSequence, SequenceRunIssue] {
   if maximum < 0L {
@@ -212,7 +212,7 @@ pub fn bind_generated_numeric_execution(
 /// execution cannot consume this bounded-provider configuration.
 pub fn constrain_generated_sequence_match_limits(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
   matches_per_key : Int64,
   output_rows : Int64,
 ) -> Result[GeneratedSequence, SequenceRunIssue] {
@@ -241,7 +241,7 @@ pub fn constrain_generated_sequence_match_limits(
 ///|
 pub fn generated_sequence_match_limits(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
 ) -> (Int64, Int64)? {
   for (candidate, matches, output) in generated.sequence_match_ceilings {
     if candidate == step {
@@ -256,7 +256,7 @@ pub fn generated_sequence_match_limits(
 /// identities are unchanged. Repeated application cannot weaken the ceiling.
 pub fn constrain_generated_join_output(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
   ceiling : Int64,
 ) -> Result[GeneratedSequence, SequenceRunIssue] {
   if ceiling < 0L {
@@ -292,7 +292,7 @@ pub fn constrain_generated_join_output(
 /// force; it is not an implicit zero ceiling.
 pub fn generated_join_output_ceiling(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
 ) -> Int64? {
   selected_step_ceiling(generated.join_ceilings, step)
 }
@@ -302,7 +302,7 @@ pub fn generated_join_output_ceiling(
 /// Reapplying a ceiling cannot widen a previously selected bound.
 pub fn constrain_generated_expansion_output(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
   ceiling : Int64,
 ) -> Result[GeneratedSequence, SequenceRunIssue] {
   if ceiling < 0L {
@@ -334,7 +334,7 @@ pub fn constrain_generated_expansion_output(
 /// does not replace its conservative preparation/capacity upper bound.
 pub fn constrain_generated_calendar_output(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
   ceiling : Int64,
 ) -> Result[GeneratedSequence, SequenceRunIssue] {
   if ceiling < 0L {
@@ -359,7 +359,7 @@ pub fn constrain_generated_calendar_output(
 ///|
 pub fn generated_calendar_output_ceiling(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
 ) -> Int64? {
   selected_step_ceiling(generated.calendar_output_ceilings, step)
 }
@@ -369,7 +369,7 @@ pub fn generated_calendar_output_ceiling(
 /// The input and intermediate workspace limits remain separate.
 pub fn constrain_generated_session_output(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
   ceiling : Int64,
 ) -> Result[GeneratedSequence, SequenceRunIssue] {
   if ceiling < 0L {
@@ -399,7 +399,7 @@ pub fn constrain_generated_session_output(
 ///|
 pub fn generated_session_output_ceiling(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
 ) -> Int64? {
   selected_step_ceiling(generated.session_output_ceilings, step)
 }
@@ -409,7 +409,7 @@ pub fn generated_session_output_ceiling(
 /// traversal occurrence. Neither quantity is inferred from the other.
 pub fn constrain_generated_traversal(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
   paths : Int64,
   rows : Int64,
 ) -> Result[GeneratedSequence, SequenceRunIssue] {
@@ -438,7 +438,7 @@ pub fn constrain_generated_traversal(
 ///|
 pub fn generated_traversal_ceilings(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
 ) -> (Int64, Int64)? {
   for (candidate, paths, rows) in generated.traversal_ceilings {
     if candidate == step {
@@ -450,10 +450,10 @@ pub fn generated_traversal_ceilings(
 
 ///|
 fn selected_expansion_row_limit(
-  ceilings : Array[(Int, Int64)],
-  step : Int,
-  max_rows : Int,
-) -> Int {
+  ceilings : Array[(Int32, Int64)],
+  step : Int32,
+  max_rows : Int32,
+) -> Int32 {
   match selected_step_ceiling(ceilings, step) {
     Some(value) if value < max_rows.to_int64() => value.to_int()
     _ => max_rows
@@ -465,7 +465,7 @@ fn selected_expansion_row_limit(
 /// join. This is not inferred from observed input cardinality or output limits.
 pub fn constrain_generated_interval_search(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
   ceiling : Int64,
 ) -> Result[GeneratedSequence, SequenceRunIssue] {
   if ceiling < 0L {
@@ -495,7 +495,7 @@ pub fn constrain_generated_interval_search(
 /// Absence is not a zero bound and must keep execution selection closed.
 pub fn generated_interval_search_ceiling(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
 ) -> Int64? {
   selected_step_ceiling(generated.interval_search_ceilings, step)
 }
@@ -503,7 +503,7 @@ pub fn generated_interval_search_ceiling(
 ///|
 pub fn constrain_generated_asof_search(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
   ceiling : Int64,
 ) -> Result[GeneratedSequence, SequenceRunIssue] {
   if ceiling < 0L {
@@ -527,7 +527,7 @@ pub fn constrain_generated_asof_search(
 ///|
 pub fn generated_asof_search_ceiling(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
 ) -> Int64? {
   selected_step_ceiling(generated.asof_search_ceilings, step)
 }
@@ -537,7 +537,7 @@ pub fn generated_asof_search_ceiling(
 /// authored guard but cannot weaken it or apply to another aggregate unit.
 pub fn constrain_generated_aggregate_output(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
   aggregate : String,
   unit : AggregateOutputUnit,
   maximum : Int64,
@@ -634,7 +634,7 @@ pub fn constrain_generated_aggregate_output(
 /// can be substituted by the request's general row or value ceilings.
 pub fn constrain_generated_analytic_envelope(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
   input_wire_bytes : Int64,
   output_wire_bytes : Int64,
   partition_wire_bytes : Int64,
@@ -694,7 +694,7 @@ pub fn generated_prepared_sequence(
 /// This is explanatory DATA and never another counter or execution admission.
 pub fn generated_sequence_logical_work_limit(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
 ) -> Int64? {
   guard step >= 0 &&
     capacity_uses_fragment_step(generated, step) &&
@@ -750,7 +750,7 @@ pub fn retain_generated_sequence_refinement(
 /// grant execution authority or permit the generic whole-sequence evaluator.
 pub fn select_generated_sequence_step(
   generated : GeneratedSequence,
-  step : Int,
+  step : Int32,
 ) -> GeneratedSequence? {
   guard @lower.sequence_step(generated.sequence, step) is Some(_) &&
     @lower.node_at(
@@ -774,7 +774,7 @@ pub fn select_generated_sequence_step(
 /// the whole-sequence evaluator or expose any later checked occurrence.
 pub fn select_generated_sequence_prefix(
   generated : GeneratedSequence,
-  last : Int,
+  last : Int32,
 ) -> GeneratedSequence? {
   guard generated.selected_steps is None &&
     generated.selected_prefix_end is None &&
@@ -800,8 +800,8 @@ pub fn select_generated_sequence_prefix(
 /// selecting a segment neither executes its prefix nor grants input custody.
 pub fn select_generated_sequence_range(
   generated : GeneratedSequence,
-  first : Int,
-  last : Int,
+  first : Int32,
+  last : Int32,
 ) -> GeneratedSequence? {
   guard generated.selected_steps is None &&
     generated.selected_prefix_end is None &&
@@ -815,7 +815,7 @@ pub fn select_generated_sequence_range(
     is Some(node) else {
     return None
   }
-  let steps : Array[Int] = []
+  let steps : Array[Int32] = []
   for step in first..<(last + 1) {
     guard @lower.sequence_step(generated.sequence, step) is Some(_) else {
       return None
@@ -830,7 +830,7 @@ pub fn select_generated_sequence_range(
 }
 
 ///|
-pub fn generated_sequence_step_count(generated : GeneratedSequence) -> Int {
+pub fn generated_sequence_step_count(generated : GeneratedSequence) -> Int32 {
   if generated.selected_prefix_end is Some(last) {
     return last + 1
   }
@@ -844,8 +844,8 @@ pub fn generated_sequence_step_count(generated : GeneratedSequence) -> Int {
 /// Original checked step coordinate at one selected physical position.
 pub fn generated_sequence_step_index_at(
   generated : GeneratedSequence,
-  position : Int,
-) -> Int? {
+  position : Int32,
+) -> Int32? {
   if generated.selected_prefix_end is Some(last) {
     if position >= 0 && position <= last {
       return Some(position)
@@ -866,7 +866,7 @@ pub fn generated_sequence_step_index_at(
 ///|
 pub fn generated_sequence_step_at(
   generated : GeneratedSequence,
-  position : Int,
+  position : Int32,
 ) -> @lower.PreparedStep? {
   generated_sequence_step_index_at(generated, position).bind(step => {
     @lower.sequence_step(generated.sequence, step)
@@ -874,7 +874,7 @@ pub fn generated_sequence_step_at(
 }
 
 ///|
-pub fn generated_retained_count(generated : GeneratedSequence) -> Int {
+pub fn generated_retained_count(generated : GeneratedSequence) -> Int32 {
   generated.retained_ids.length()
 }
 
@@ -958,7 +958,7 @@ pub fn generated_sequence_all_steps(
 /// Bounded, non-copying inspection; never exposes the retained array.
 pub fn generated_retained_at(
   generated : GeneratedSequence,
-  index : Int,
+  index : Int32,
 ) -> String? {
   if index < 0 || index >= generated.retained_ids.length() {
     None
@@ -974,8 +974,8 @@ pub fn generated_retained_at(
 pub fn bind_generated_sequence_query_time(
   generated : GeneratedSequence,
   query_time : @publication.QueryEvaluationTime,
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
 ) -> Result[GeneratedSequence, SequenceRunIssue] {
   if max_work < 0 || max_entries < 0 {
     return Err(InvalidLimits)

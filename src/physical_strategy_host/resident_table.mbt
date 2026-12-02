@@ -2,7 +2,7 @@
 /// Exact environment generation and producer allocation, never a content cache.
 struct ResidentTable {
   environment : ResidentEnvironment
-  producer : Int
+  producer : Int32
   storage : @execution.ProducerStorage
   allocation : @resources.SharedAllocation
   mut committed : Bool
@@ -22,11 +22,11 @@ struct ResidentRead {
 pub fn prepare_resident_storage(
   run : CapturedDAG,
   env : ResidentEnvironment,
-  producer : Int,
+  producer : Int32,
   bytes : Int64,
-  max_entries : Int,
-  max_name_bytes : Int,
-  prepare : (@execution.ProducerStorage, Int) -> Result[
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  prepare : (@execution.ProducerStorage, Int32) -> Result[
     @execution.ProducerStorage,
     RunIssue,
   ],
@@ -163,7 +163,7 @@ pub fn resident_table_storage(
 }
 
 ///|
-pub fn resident_table_producer(table : ResidentTable) -> Int {
+pub fn resident_table_producer(table : ResidentTable) -> Int32 {
   table.producer
 }
 
@@ -176,7 +176,7 @@ pub fn resident_table_environment(table : ResidentTable) -> ResidentEnvironment 
 pub fn resident_table_at(
   run : CapturedDAG,
   env : ResidentEnvironment,
-  producer : Int,
+  producer : Int32,
 ) -> ResidentTable? {
   if !resident_environment_available(run, env) {
     return None
@@ -220,14 +220,14 @@ pub fn confirm_resident_table(
 pub fn borrow_resident_table(
   run : CapturedDAG,
   table : ResidentTable,
-  task : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  task : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   prepare_view : (ResidentTable, @execution.ProducerRead) -> Result[
     Unit,
     RunIssue,
   ],
-  input_index? : Int = 0,
+  input_index~ : Int32 = 0,
 ) -> Result[ResidentRead, RunIssue] {
   if run.stopped {
     return Err(Stopped)

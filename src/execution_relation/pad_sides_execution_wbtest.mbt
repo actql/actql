@@ -129,8 +129,8 @@ test "side slice and padding domain checks follow successful strict children" {
 ///|
 fn pad_sides_expression(
   name : String,
-  length : Int,
-  pattern? : Bool = true,
+  length : Int32,
+  pattern~ : Bool = true,
 ) -> @lower.Expression {
   let body = "{\"" +
     name +
@@ -158,8 +158,8 @@ fn pad_sides_frame(
   logical : LogicalBudget,
   workspace : RowWorkspace,
   name : String,
-  length : Int,
-  pattern? : Bool = true,
+  length : Int32,
+  pattern~ : Bool = true,
 ) -> ExpressionFrame {
   expression_frame(
     pad_sides_expression(name, length, pattern~),

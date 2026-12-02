@@ -4,7 +4,7 @@
 fn settle_sdk_submitted_journal_workspace(
   value : Instance,
   submission : StoredSubmittedMaterial,
-) -> Int {
+) -> Int32 {
   guard submission.journal_workspace is Some(workspace) else { return 0 }
   match @resources.settle_capacity(value.root, workspace) {
     Err(_) => -4
@@ -19,7 +19,7 @@ fn settle_sdk_submitted_journal_workspace(
 fn settle_sdk_whole_file_candidate_workspace(
   value : Instance,
   submission : StoredSubmittedMaterial,
-) -> Int {
+) -> Int32 {
   guard submission.file_candidate_workspace is Some(workspace) else { return 0 }
   match @resources.settle_capacity(value.root, workspace) {
     Err(_) => -4
@@ -34,7 +34,7 @@ fn settle_sdk_whole_file_candidate_workspace(
 fn close_sdk_submitted_journal_candidate(
   value : Instance,
   submission : StoredSubmittedMaterial,
-) -> Int {
+) -> Int32 {
   let capacity = match submission.journal_candidate {
     Some(Retained(_, capacity)) | Some(RetainedFile(_, capacity, _)) => {
       submission.journal_candidate = Some(Closing(capacity))
@@ -62,7 +62,7 @@ fn retain_sdk_whole_file_journal_candidate(
   workspace : @resources.CapacityReservation,
   material_prefix : Int64,
   candidate : @host.ClientCapturedTaskFirstRunRows,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   guard !submission.effect &&
     submission.journal_candidate is None &&
     submission.file_candidate_workspace is Some(original) &&
@@ -124,12 +124,12 @@ fn sdk_mock_effect_candidate_retained(
 ///|
 fn stage_sdk_mock_effect_journal(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   output : StoredMaterial,
   submission : StoredSubmittedMaterial,
   run : StoredRun,
   preparation : StoredPreparation,
-) -> Int {
+) -> Int32 {
   if value.closing ||
     value.runtime_closing ||
     output.closing ||
@@ -170,7 +170,7 @@ fn stage_sdk_mock_effect_journal(
     physical_equal(saved, snapshot) else {
     return -2
   }
-  fn current() -> Result[Unit, Int] {
+  fn current() -> Result[Unit, Int32] {
     match run_configuration_current(value, configuration) {
       Err(code) => return Err(code)
       Ok(_) => ()
@@ -239,7 +239,7 @@ fn stage_sdk_mock_effect_journal(
   submission.journal_workspace = Some(workspace)
   output.invoked = true
   let peak = Ref(base)
-  fn fund(additional : Int64) -> Result[Unit, Int] {
+  fn fund(additional : Int64) -> Result[Unit, Int32] {
     guard submission.journal_workspace is Some(token) &&
       physical_equal(token, workspace) &&
       @execution.checked_preparation_add_product(base, additional, 1L)
@@ -263,7 +263,7 @@ fn stage_sdk_mock_effect_journal(
       }
     }
   }
-  fn borrowed_current() -> Result[Unit, Int] {
+  fn borrowed_current() -> Result[Unit, Int32] {
     match current() {
       Err(code) => return Err(code)
       Ok(_) => ()
@@ -417,10 +417,10 @@ priv struct MockEffectJournalObservationOriginal {
 ///|
 fn mock_effect_journal_observation_original(
   value : Instance,
-  rows : Int,
-  configuration_handle : Int,
-  managed? : @local_host.ClientInstalledManagedRun? = None,
-) -> Result[MockEffectJournalObservationOriginal, Int] {
+  rows : Int32,
+  configuration_handle : Int32,
+  managed~ : @local_host.ClientInstalledManagedRun? = None,
+) -> Result[MockEffectJournalObservationOriginal, Int32] {
   if value.closing || value.runtime_closing {
     return Err(-5)
   }
@@ -436,7 +436,7 @@ fn mock_effect_journal_observation_original(
         journal_candidate: Some(Retained(candidate, capacity)),
         borrow: Ok(borrow),
         ..
-      }
+      },
     ) &&
     current_configuration == configuration_handle &&
     value.runs.get(material.run) is Some(run) &&
@@ -485,12 +485,12 @@ fn mock_effect_journal_observation_original(
 ///|
 fn mock_effect_journal_observation_current(
   value : Instance,
-  rows : Int,
-  configuration_handle : Int,
-  physical : Int,
+  rows : Int32,
+  configuration_handle : Int32,
+  physical : Int32,
   original : MockEffectJournalObservationOriginal,
-  managed? : @local_host.ClientInstalledManagedRun? = None,
-) -> Int {
+  managed~ : @local_host.ClientInstalledManagedRun? = None,
+) -> Int32 {
   let configuration = original.configuration
   match run_configuration_current(value, configuration) {
     Err(code) => return code
@@ -554,16 +554,16 @@ fn[T] with_mock_effect_journal_snapshot(
   value : Instance,
   original : MockEffectJournalObservationOriginal,
   expected : @host.ClientJournalPhysicalRow,
-  physical : Int,
+  physical : Int32,
   capacity : @resources.CapacityReservation,
   base : Int64,
-  current : () -> Result[Unit, Int],
+  current : () -> Result[Unit, Int32],
   consume : (
     @host.ClientSavedSubmissionSnapshot,
     @host.ClientJournalPhysicalRow,
-    (Int64, Int64) -> Result[Unit, Int],
-  ) -> Result[T, Int],
-) -> Result[T, Int] {
+    (Int64, Int64) -> Result[Unit, Int32],
+  ) -> Result[T, Int32],
+) -> Result[T, Int32] {
   let (_, _, _, (locator_key, _)) = @host.client_effect_run_journal_append_rows(
     original.candidate,
   )
@@ -600,17 +600,17 @@ fn[Plan, T] with_sdk_run_journal_snapshot(
   expected : @host.ClientJournalPhysicalRow,
   locator_key : String,
   task_original : @host.ClientTaskMaterialsOriginal[Plan]?,
-  physical : Int,
+  physical : Int32,
   capacity : @resources.CapacityReservation,
   base : Int64,
-  current : () -> Result[Unit, Int],
+  current : () -> Result[Unit, Int32],
   consume : (
     @host.ClientSavedSubmissionSnapshot,
     @host.ClientJournalPhysicalRow,
-    (Int64, Int64) -> Result[Unit, Int],
-  ) -> Result[T, Int],
-  selected_file_projection? : Bool = false,
-) -> Result[T, Int] {
+    (Int64, Int64) -> Result[Unit, Int32],
+  ) -> Result[T, Int32],
+  selected_file_projection~ : Bool = false,
+) -> Result[T, Int32] {
   if selected_file_projection && task_original is None {
     return Err(-35)
   }
@@ -643,7 +643,7 @@ fn[Plan, T] with_sdk_run_journal_snapshot(
   }
   let retained_peak = Ref(prefix)
   let execution_peak = Ref(prefix)
-  fn fund(retained : Int64, execution : Int64) -> Result[Unit, Int] {
+  fn fund(retained : Int64, execution : Int64) -> Result[Unit, Int32] {
     let retained = Int64::max(retained_peak.val, retained)
     let execution = Int64::max(execution_peak.val, execution)
     match
@@ -674,7 +674,7 @@ fn[Plan, T] with_sdk_run_journal_snapshot(
     sizes : SDKTaskJournalReadFunding,
     extra_retained : Int64,
     extra_scratch : Int64,
-  ) -> Result[Unit, Int] {
+  ) -> Result[Unit, Int32] {
     guard @execution.checked_preparation_add_product(prefix, extra_retained, 1L)
       is Some(retained) &&
       @execution.checked_preparation_add_product(retained, sizes.task, 1L)
@@ -701,7 +701,7 @@ fn[Plan, T] with_sdk_run_journal_snapshot(
   }
   fn inspect_saved_run(
     row : @host.ClientJournalPhysicalRow,
-  ) -> Result[@host.ClientRunJournalInspection, Int] {
+  ) -> Result[@host.ClientRunJournalInspection, Int32] {
     // The original issued/claimed row must match before using its nominal
     // definition or material. A changed cancellation advances that same row.
     guard row.key == expected.key &&
@@ -780,11 +780,11 @@ fn read_mock_effect_first_admission(
   child : StoredJournalObservation,
   frame : StoredJournalDecodeFrame,
   original : MockEffectJournalObservationOriginal,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   guard sdk_first_journal_admission_workspace() is Some(workspace) else {
     return Err(-4)
   }
-  fn current() -> Result[Unit, Int] {
+  fn current() -> Result[Unit, Int32] {
     let code = mock_effect_journal_observation_current(
       value,
       child.material,
@@ -835,8 +835,8 @@ fn read_sdk_whole_file_first_admission(
   preparing : @host.ClientSavedSubmissionSnapshot,
   materials : @host.ClientCapturedTaskRunMaterials,
   candidate : @host.ClientCapturedTaskFirstRunRows,
-  current : () -> Result[Unit, Int],
-) -> Result[Bytes, Int] {
+  current : () -> Result[Unit, Int32],
+) -> Result[Bytes, Int32] {
   let point = candidate.by_id.point()
   guard sdk_first_journal_admission_workspace() is Some(workspace) &&
     @execution.preparation_representation_cost({
@@ -856,7 +856,7 @@ fn read_sdk_whole_file_first_admission(
     return Err(-4)
   }
   let (key, body, _, _) = @host.client_run_journal_append_rows(candidate.run)
-  fn frame_current() -> Result[Unit, Int] {
+  fn frame_current() -> Result[Unit, Int32] {
     current().bind(_ => {
       if journal_decode_frame_current(value, child, frame) {
         Ok(())
@@ -899,9 +899,9 @@ fn read_sdk_whole_file_first_admission(
 ///|
 fn inspect_mock_effect_journal_observation(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   child : StoredJournalObservation,
-) -> Int {
+) -> Int32 {
   if child.closing {
     return -5
   }
@@ -954,8 +954,8 @@ fn finish_sdk_first_admission_observation(
   value : Instance,
   child : StoredJournalObservation,
   frame : StoredJournalDecodeFrame,
-  result : Result[Bytes, Int],
-) -> Int {
+  result : Result[Bytes, Int32],
+) -> Int32 {
   let released = dispose_journal_decode_rows(value, frame, false)
   let settled = if released == 0 {
     child.outcome = Some(ReservingDecode(frame.capacity, frame.issue))
@@ -993,9 +993,9 @@ priv struct WholeFileJournalOriginal {
 // state. A copied or foreign material and a closed handle are never selected.
 fn sdk_whole_file_rows_handle(
   value : Instance,
-  run_handle : Int,
-  configuration_handle : Int,
-) -> Int? {
+  run_handle : Int32,
+  configuration_handle : Int32,
+) -> Int32? {
   guard value.runs.get(run_handle) is Some(run) &&
     run.configuration == configuration_handle &&
     value.preparations.get(run.preparation) is Some(preparation) &&
@@ -1019,10 +1019,10 @@ fn sdk_whole_file_rows_handle(
 // buffer can retire while the candidate, Request and Read still belong here.
 fn sdk_whole_file_journal_material_original(
   value : Instance,
-  material_handle : Int,
-  configuration_handle : Int,
-  managed? : StoredSDKFileManaged? = None,
-) -> Result[WholeFileJournalOriginal, Int] {
+  material_handle : Int32,
+  configuration_handle : Int32,
+  managed~ : StoredSDKFileManaged? = None,
+) -> Result[WholeFileJournalOriginal, Int32] {
   if value.closing || value.runtime_closing {
     return Err(-5)
   }
@@ -1100,12 +1100,12 @@ fn sdk_whole_file_journal_material_original(
 ///|
 fn sdk_whole_file_journal_material_current(
   value : Instance,
-  material_handle : Int,
-  configuration_handle : Int,
+  material_handle : Int32,
+  configuration_handle : Int32,
   original : WholeFileJournalOriginal,
-  physical_current : () -> Result[Unit, Int],
-  managed? : StoredSDKFileManaged? = None,
-) -> Result[Unit, Int] {
+  physical_current : () -> Result[Unit, Int32],
+  managed~ : StoredSDKFileManaged? = None,
+) -> Result[Unit, Int32] {
   let { configuration, preparing, candidate, funded, } = original
   run_configuration_current(value, configuration).bind(_ => {
     let request = candidate.task_materials.plan.request
@@ -1143,19 +1143,19 @@ fn sdk_whole_file_journal_material_current(
 
 ///|
 priv struct WholeFileJournalRead {
-  scan : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int]
-  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int]
+  scan : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32]
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32]
   read_locator : (@host.ClientJournalPhysicalBodyTarget) -> Result[
     @host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ]
   inspect_run : (@host.ClientJournalPhysicalRow) -> Result[
     @host.ClientRunJournalInspection,
-    Int,
+    Int32,
   ]
-  confirm_cancellation : () -> Result[Unit, Int]
-  fund_indexes : (Int64) -> Result[Unit, Int]
-  fund_task : (Int64) -> Result[Unit, Int]
+  confirm_cancellation : () -> Result[Unit, Int32]
+  fund_indexes : (Int64) -> Result[Unit, Int32]
+  fund_task : (Int64) -> Result[Unit, Int32]
 }
 
 ///|
@@ -1163,13 +1163,13 @@ priv struct WholeFileJournalRead {
 // observation. Candidate retention belongs to the surrounding material.
 fn with_sdk_whole_file_journal_read(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   output : StoredMaterial,
   submission : StoredSubmittedMaterial,
   configuration : StoredRunConfiguration,
-  same_scope : (() -> Result[Unit, Int]) -> Result[Unit, Int],
-  consume : (WholeFileJournalRead) -> Result[Unit, Int],
-) -> Result[Unit, Int] {
+  same_scope : (() -> Result[Unit, Int32]) -> Result[Unit, Int32],
+  consume : (WholeFileJournalRead) -> Result[Unit, Int32],
+) -> Result[Unit, Int32] {
   if submission.journal_workspace is Some(_) {
     return Err(-33)
   }
@@ -1194,7 +1194,7 @@ fn with_sdk_whole_file_journal_read(
     Ok(token) => token
   }
   submission.journal_workspace = Some(workspace)
-  fn current() -> Result[Unit, Int] {
+  fn current() -> Result[Unit, Int32] {
     same_scope(() => {
       host_current_physical(value, physical).bind(_ => {
         guard value.host_currents.get(current_handle) is Some(still_physical) &&
@@ -1216,7 +1216,7 @@ fn with_sdk_whole_file_journal_read(
   let run_rows = Ref(0L)
   let task_chunks = Ref(0L)
   let cancellations = Ref(0L)
-  fn fund(peak : Ref[Int64], bytes : Int64) -> Result[Unit, Int] {
+  fn fund(peak : Ref[Int64], bytes : Int64) -> Result[Unit, Int32] {
     if bytes <= peak.val {
       return current()
     }
@@ -1252,7 +1252,7 @@ fn with_sdk_whole_file_journal_read(
   let read = (table, key) => {
     physical_journal_row(physical.physical, current, 1, table, key)
   }
-  fn fund_run(row : @host.ClientJournalPhysicalRow) -> Result[Unit, Int] {
+  fn fund_run(row : @host.ClientJournalPhysicalRow) -> Result[Unit, Int32] {
     guard journal_decode_row_capacity(row) is Some((retained, execution)) &&
       sdk_row_original_capacity(row.body.length()) is Some((_, sdk)) else {
       return Err(-31)
@@ -1313,12 +1313,12 @@ fn with_sdk_whole_file_journal_read(
 // returns before an independently backed candidate may reach its output.
 fn stage_sdk_whole_file_journal_rows(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   output : StoredMaterial,
   submission : StoredSubmittedMaterial,
   run : StoredRun,
   preparation : StoredPreparation,
-) -> Int {
+) -> Int32 {
   if output.invoked ||
     output.produced ||
     submission.effect ||
@@ -1347,7 +1347,7 @@ fn stage_sdk_whole_file_journal_rows(
     @buffers.buffer_output_limit(value.pool, output.slot) is Some(limit) else {
     return -2
   }
-  fn same_scope(fence : () -> Result[Unit, Int]) -> Result[Unit, Int] {
+  fn same_scope(fence : () -> Result[Unit, Int32]) -> Result[Unit, Int32] {
     run_configuration_current(value, configuration)
     .bind(_ => {
       if @authorization.bind_dispatch_authorization(
@@ -1423,7 +1423,7 @@ fn stage_sdk_whole_file_journal_rows(
   output.invoked = true
   let held_bytes = Ref(base)
   let execution = Ref(base)
-  fn fund(retained : Int64, scratch : Int64) -> Result[Unit, Int] {
+  fn fund(retained : Int64, scratch : Int64) -> Result[Unit, Int32] {
     match current() {
       Err(issue) => return Err(issue)
       Ok(_) => ()
@@ -1447,7 +1447,7 @@ fn stage_sdk_whole_file_journal_rows(
       }
     }
   }
-  let first_policy_error : Ref[Int?] = Ref(None)
+  let first_policy_error : Ref[Int32?] = Ref(None)
   let policy_hold = Ref(0L)
   let policy_peak = Ref(0L)
   fn fund_policy(stage : @host.ClientTaskPolicyConstructionStage) -> Bool {
@@ -1511,7 +1511,7 @@ fn stage_sdk_whole_file_journal_rows(
         guard size > 0 &&
           @decode.preserving_json_admission_construction_inventory(
             size,
-            Int::min(size, 16384),
+            Int32::min(size, 16384),
             64,
           )
           is Some(packet) &&
@@ -1666,10 +1666,10 @@ fn stage_sdk_whole_file_journal_rows(
 // the candidate or use its prospective rows as real historical records.
 fn validate_sdk_whole_file_journal_rows(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   output : StoredMaterial,
   submission : StoredSubmittedMaterial,
-) -> Int {
+) -> Int32 {
   let configuration_handle = submission.current_configuration
   let original = match
     sdk_whole_file_journal_material_original(
@@ -1716,7 +1716,7 @@ fn validate_sdk_whole_file_journal_rows(
 fn sdk_whole_file_journal_observation_original(
   value : Instance,
   child : StoredJournalObservation,
-) -> Result[WholeFileJournalOriginal, Int] {
+) -> Result[WholeFileJournalOriginal, Int32] {
   if child.closing {
     return Err(-5)
   }
@@ -1730,10 +1730,10 @@ fn sdk_whole_file_journal_observation_original(
 ///|
 fn sdk_whole_file_journal_observation_current(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   child : StoredJournalObservation,
   original : WholeFileJournalOriginal,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   sdk_whole_file_journal_material_current(
     value,
     child.material,
@@ -1759,9 +1759,9 @@ fn sdk_whole_file_journal_observation_current(
 ///|
 fn inspect_sdk_whole_file_journal_observation(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   child : StoredJournalObservation,
-) -> Int {
+) -> Int32 {
   if child.invoked {
     return -33
   }
@@ -1772,7 +1772,7 @@ fn inspect_sdk_whole_file_journal_observation(
   }
   let { preparing, candidate, .. } = original
   let materials = candidate.task_materials.plan
-  fn current() -> Result[Unit, Int] {
+  fn current() -> Result[Unit, Int32] {
     sdk_whole_file_journal_observation_current(value, handle, child, original)
   }
   match current() {

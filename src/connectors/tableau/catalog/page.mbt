@@ -2,14 +2,16 @@
 // a catalog snapshot, permission, physical funding or a conditional-write token.
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CatalogKind {
   Workbooks
   DataSources
   Views
   Flows
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CatalogIssue {
   InvalidLimits
   InvalidSelection
@@ -18,14 +20,14 @@ pub(all) enum CatalogIssue {
   InvalidResponse
   ForeignPage
   DuplicateIdentity
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct CatalogResponseLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
 }
 
 ///|
@@ -33,13 +35,14 @@ pub struct CatalogPageRequest {
   kind : CatalogKind
   api_version : String
   site_id : String
-  page_number : Int
+  page_number : Int32
   path : String
 }
 
 ///|
 // Missing/null optional metadata remains unknown, not a known empty collection,
 // zero usage, no extract, last refresh/run time, or permission.
+#derive(Eq, Debug)
 pub(all) struct CatalogRow {
   id : String
   name : String
@@ -54,13 +57,13 @@ pub(all) struct CatalogRow {
   datasource_type : String?
   has_extract : Bool?
   view_count : Int64?
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct CatalogPage {
   request : CatalogPageRequest
   total_available : Int64
-  provider_items : Int
+  provider_items : Int32
   rows : Array[CatalogRow]
   response_sha256 : String
 }
@@ -83,8 +86,8 @@ pub fn prepare_catalog_page_request(
   kind : CatalogKind,
   api_version : String,
   site_id : String,
-  page_number : Int,
-  max_path_bytes : Int,
+  page_number : Int32,
+  max_path_bytes : Int32,
 ) -> Result[CatalogPageRequest, CatalogIssue] {
   if max_path_bytes <= 0 {
     return Err(InvalidLimits)
@@ -413,7 +416,7 @@ fn catalog_row(
 // enforce the original endpoint, TLS, credentials, redirects and current scope.
 pub fn admit_catalog_page(
   request : CatalogPageRequest,
-  http_status : Int,
+  http_status : Int32,
   bytes : Bytes,
   limits : CatalogResponseLimits,
 ) -> Result[CatalogPage, CatalogIssue] {
@@ -531,7 +534,7 @@ pub fn catalog_page_response_sha256(page : CatalogPage) -> String {
 // DATA continuation only, not a stable snapshot or permission to fetch again.
 pub fn next_catalog_page(
   page : CatalogPage,
-  max_path_bytes : Int,
+  max_path_bytes : Int32,
 ) -> Result[CatalogPageRequest?, CatalogIssue] {
   let consumed = (page.request.page_number.to_int64() - 1L) * 100L +
     page.provider_items.to_int64()

@@ -16,11 +16,11 @@ fn registration_snapshot_environment() -> @checked.CheckEnvironment {
 
 ///|
 fn registration_local_snapshot_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
 ) raise {
   let text =
     #|{"version":"actql/0.1","id":"member-entry","stages":[{"id":"a","inputs":{"rows":{"carrier":"relation","schema":{"id":{"type":"number","nullable":false}}}},"from":"rows","steps":[],"results":{"out":{"from":"rows","fields":["id"]}}}],"results":{"out":{"from":{"stage":"a","result":"out"}}}}
@@ -29,17 +29,17 @@ fn registration_local_snapshot_fixture(
     text~,
     environment=Some(registration_snapshot_environment()),
   )
-  prepare_program_check_source_registration(owner, source).unwrap()
-  inspect_program_check_source_collection(owner).unwrap()
-  prepare_program_check_source_collection(owner).unwrap() |> ignore
-  inspect_program_check_source_resolution(owner).unwrap()
-  prepare_program_check_source_resolution(owner).unwrap() |> ignore
-  prepare_program_check_source_pipeline(owner).unwrap() |> ignore
-  prepare_program_check_source_local_entry(owner).unwrap() |> ignore
-  inspect_program_check_source_local_index(owner).unwrap()
-  prepare_program_check_source_local_index(owner).unwrap() |> ignore
-  prepare_program_check_source_local_groups(owner).unwrap() |> ignore
-  reconcile_program_check_source_local_groups(owner).unwrap()
+  prepare_program_check_source_registration(owner, source)
+  inspect_program_check_source_collection(owner)
+  prepare_program_check_source_collection(owner) |> ignore
+  inspect_program_check_source_resolution(owner)
+  prepare_program_check_source_resolution(owner) |> ignore
+  prepare_program_check_source_pipeline(owner) |> ignore
+  prepare_program_check_source_local_entry(owner) |> ignore
+  inspect_program_check_source_local_index(owner)
+  prepare_program_check_source_local_index(owner) |> ignore
+  prepare_program_check_source_local_groups(owner) |> ignore
+  reconcile_program_check_source_local_groups(owner)
   (parent, owner, input)
 }
 
@@ -76,7 +76,9 @@ test "same parent backs original Local member capture before either one-short me
         cap.execution_bytes - before.1 - 416L + 1L
       },
     ).unwrap()
-    let refused = inspect_program_check_source_local_snapshot(owner)
+    let refused = Ok(inspect_program_check_source_local_snapshot(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -92,7 +94,7 @@ test "same parent backs original Local member capture before either one-short me
       @context.source_registration_local_snapshot_limits(read) is None,
     )
     @resources.settle_capacity(parent.ledger, short).unwrap()
-    inspect_program_check_source_local_snapshot(owner).unwrap()
+    inspect_program_check_source_local_snapshot(owner)
     let geometry = @context.source_registration_local_snapshot_construction_geometry(
       read,
     ).unwrap()
@@ -103,9 +105,12 @@ test "same parent backs original Local member capture before either one-short me
       @context.source_registration_local_snapshot_emission(read) is None,
     )
     assert_true(
-      inspect_program_check_source_local_snapshot(owner) is Err(WrongPhase),
+      (Ok(inspect_program_check_source_local_snapshot(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase),
     )
-    reconcile_program_check_source_local_snapshot_inspection(owner).unwrap()
+    reconcile_program_check_source_local_snapshot_inspection(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + 248L, before.1 + 248L)),
@@ -117,12 +122,9 @@ test "same parent backs original Local member capture before either one-short me
       ),
     )
     assert_true(
-      physical_equal(
-        take_program_check_source_registration(owner).unwrap(),
-        original,
-      ),
+      physical_equal(take_program_check_source_registration(owner), original),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )
@@ -150,20 +152,31 @@ test "Local member capture checks current once and refuses reentry before alloca
     owner.source_registration.unwrap(),
   )
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 1
     }
-    if inspect_program_check_source_local_snapshot(owner) is Err(WrongPhase) {
+    if (Ok(inspect_program_check_source_local_snapshot(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 4
     }
   })
   stop.val = true
   let before = calls.val
   assert_true(
-    inspect_program_check_source_local_snapshot(owner)
+    (Ok(inspect_program_check_source_local_snapshot(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None
@@ -177,6 +190,6 @@ test "Local member capture checks current once and refuses reentry before alloca
   assert_true(
     @context.source_registration_local_snapshot_emission(read) is None,
   )
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

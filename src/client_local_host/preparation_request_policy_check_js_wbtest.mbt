@@ -22,7 +22,7 @@ test "Request policy supplement retains original Source Program Parameters Catal
   let before = @resources.ledger_usage(parent.ledger)
   let selected = supplement_request_computation_policies(
     parent, input, environment, evidence,
-  ).unwrap()
+  )
   let next = parent.program_check.unwrap()
   assert_false(physical_equal(selected, environment))
   assert_true(
@@ -62,16 +62,20 @@ test "Request policy supplement retains original Source Program Parameters Catal
   // Same completed evidence DATA neither rechecks nor consumes work again.
   assert_true(
     physical_equal(
-      supplement_request_computation_policies(parent, input, selected, evidence).unwrap(),
+      supplement_request_computation_policies(parent, input, selected, evidence),
       selected,
     ),
   )
   assert_true(physical_equal(parent.program_check.unwrap(), next))
   assert_eq(@resources.ledger_usage(parent.ledger), after)
   assert_true(
-    supplement_request_computation_policies(
-      parent, input, environment, evidence,
-    )
+    (Ok(
+      supplement_request_computation_policies(
+        parent, input, environment, evidence,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), after)
@@ -94,7 +98,7 @@ test "Request policy supplement preserves full default versus supplied origin ma
     supplied_input,
     environment,
     [proof],
-  ).unwrap()
+  )
   |> ignore
   let subject = @checked.source_execution_subject(
     request_policy_checked_egress(supplied),
@@ -110,7 +114,7 @@ test "Request policy supplement preserves full default versus supplied origin ma
     default_input,
     environment,
     [proof],
-  ).unwrap()
+  )
   |> ignore
   let subject = @checked.source_execution_subject(
     request_policy_checked_egress(defaults),
@@ -144,15 +148,21 @@ test "Request policy supplement decline retains cleanup and cannot compile the o
     0L,
   ).unwrap()
   assert_true(
-    supplement_request_computation_policies(parent, input, environment, [proof])
+    (Ok(
+      supplement_request_computation_policies(parent, input, environment, [
+        proof,
+      ]),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(
       Preparation(
         Capacity(
           @resources.PreparationCapacityIssue::Resource(
-            @resources.LedgerIssue::RetentionLimit
-          )
-        )
-      )
+            @resources.LedgerIssue::RetentionLimit,
+          ),
+        ),
+      ),
     ),
   )
   assert_true(
@@ -164,7 +174,9 @@ test "Request policy supplement decline retains cleanup and cannot compile the o
   )
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
   assert_true(
-    finish_request_computation_preparation(parent, input)
+    (Ok(finish_request_computation_preparation(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -178,12 +190,14 @@ test "Request policy supplement empty evidence and foreign input cannot refork i
   let child = parent.program_check.unwrap()
   let before = @resources.ledger_usage(parent.ledger)
   assert_true(
-    supplement_request_computation_policies(parent, [1], environment, [])
+    (Ok(supplement_request_computation_policies(parent, [1], environment, [])) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_true(
     physical_equal(
-      supplement_request_computation_policies(parent, input, environment, []).unwrap(),
+      supplement_request_computation_policies(parent, input, environment, []),
       environment,
     ),
   )
@@ -207,7 +221,7 @@ test "Request policy supplement retains original Effect headers and supplied Par
   let headers = @checked.effect_computation_headers(before)
   let supplied = @checked.effect_computation_supplied(before).unwrap()
   let proof = request_policy_supplement_evidence(parent)
-  supplement_request_computation_policies(parent, input, environment, [proof]).unwrap()
+  supplement_request_computation_policies(parent, input, environment, [proof])
   |> ignore
   let selected = child.effect_candidate.unwrap()
   assert_true(
@@ -250,7 +264,7 @@ test "Request policy supplement retains original Effect headers and supplied Par
 ///|
 test "Request policy supplement fences current reentry and selection input mutation" {
   for mutate in [false, true] {
-    let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+    let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
     let armed = Ref(false)
     let calls = Ref(0)
     let fenced = Ref(0)
@@ -261,12 +275,16 @@ test "Request policy supplement fences current reentry and selection input mutat
         calls.val += 1
         let parent = selected.val.unwrap()
         if abort_request_preparation_after_cleanup(parent) is Err(WrongPhase) &&
-          supplement_request_computation_policies(
-            parent,
-            parent.input.unwrap(),
-            environment,
-            evidence,
-          )
+          (Ok(
+            supplement_request_computation_policies(
+              parent,
+              parent.input.unwrap(),
+              environment,
+              evidence,
+            ),
+          ) catch {
+            issue => Err(issue)
+          })
           is Err(Preparation(ForeignOriginal)) {
           fenced.val += 1
         }
@@ -281,9 +299,13 @@ test "Request policy supplement fences current reentry and selection input mutat
     let original = request_policy_checked_program(parent)
     evidence.push(request_policy_supplement_evidence(parent))
     armed.val = true
-    let result = supplement_request_computation_policies(
-      parent, input, environment, evidence,
-    )
+    let result = Ok(
+      supplement_request_computation_policies(
+        parent, input, environment, evidence,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
     armed.val = false
     assert_true(calls.val > 0 && calls.val == fenced.val)
     assert_false(child.busy)
@@ -322,15 +344,21 @@ test "Request policy supplement retains cleanup after a foreign current throw" {
   // latches stopping; the original grow refuses ClosedReservation. No JS
   // exception or cleanup acknowledgement is supplied by that refusal.
   assert_true(
-    supplement_request_computation_policies(parent, input, environment, [proof])
+    (Ok(
+      supplement_request_computation_policies(parent, input, environment, [
+        proof,
+      ]),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(
       Preparation(
         Capacity(
           @resources.PreparationCapacityIssue::Resource(
-            @resources.ClosedReservation
-          )
-        )
-      )
+            @resources.ClosedReservation,
+          ),
+        ),
+      ),
     ),
   )
   armed.val = false
@@ -374,10 +402,10 @@ fn funded_policy_subjects_test_limits() -> @checked.CompileLimits {
 
 ///|
 fn funded_policy_subjects_prepare(
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
   environment : @checked.CheckEnvironment,
-) -> Result[Int, ClientRequestTerminalIssue] {
+) -> Int32 raise ClientRequestTerminalIssue {
   prepare_request_computation_policy_subjects(
     parent,
     input,
@@ -397,28 +425,29 @@ test "funded policy subjects keep original work through verifier binding and com
   let capacity = parent.capacity
   let parameters = parent.native_parameters.unwrap()
   let program = parent.held_program.unwrap()
-  assert_eq(
-    funded_policy_subjects_prepare(parent, input, environment).unwrap(),
-    1,
-  )
+  assert_eq(funded_policy_subjects_prepare(parent, input, environment), 1)
   let subjects = child.policy_subjects.unwrap()
   let work = child.policy_subject_work.unwrap()
-  let wire = request_computation_policy_subject(parent, input, environment, 0).unwrap()
+  let wire = request_computation_policy_subject(parent, input, environment, 0)
   assert_true(wire.contains("\"origin\":\"supplied\",\"parameter\":\"key\""))
   let before = @resources.ledger_usage(parent.ledger)
   let spent = @checked.request_policy_subjects_spent_work(subjects)
   assert_eq(
-    request_computation_policy_subject(parent, input, environment, 0).unwrap(),
+    request_computation_policy_subject(parent, input, environment, 0),
     wire,
   )
   assert_eq(@checked.request_policy_subjects_spent_work(subjects), spent)
   assert_eq(@resources.ledger_usage(parent.ledger), before)
   assert_true(
-    finish_request_computation_preparation(parent, input)
+    (Ok(finish_request_computation_preparation(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
   assert_true(
-    funded_policy_subjects_prepare(parent, input, environment)
+    (Ok(funded_policy_subjects_prepare(parent, input, environment)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
@@ -430,10 +459,10 @@ test "funded policy subjects keep original work through verifier binding and com
     Some(
       "sha256:bc75d87043cc6314215460b4e0f2fbf5a72363edbe989ee7bb69acfc9021c808",
     ),
-  ).unwrap()
+  )
   assert_true(physical_equal(child.policy_subject_work.unwrap(), work))
   assert_true(@checked.request_policy_subjects_spent_work(subjects) > spent)
-  finish_request_computation_policy_subjects(parent, input, environment).unwrap()
+  finish_request_computation_policy_subjects(parent, input, environment)
   assert_true(
     child.policy_subject_work is None && child.policy_subjects is None,
   )
@@ -441,7 +470,7 @@ test "funded policy subjects keep original work through verifier binding and com
     @checked.source_execution_subject(request_policy_checked_egress(parent)).request_value_policy
     is Some(_),
   )
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_preparation(parent, input)
   assert_true(parent.compiled_program is Some(_))
   assert_true(physical_equal(parent.capacity, capacity))
   assert_true(physical_equal(parent.native_parameters.unwrap(), parameters))
@@ -454,20 +483,24 @@ test "funded policy subjects keep original work through verifier binding and com
 test "funded policy subjects consume explicit declines and cannot finalize missing verifier entries" {
   let environment = request_policy_supplement_environment()
   let (parent, input) = request_policy_supplement_fixture(environment)
-  funded_policy_subjects_prepare(parent, input, environment).unwrap() |> ignore
+  funded_policy_subjects_prepare(parent, input, environment) |> ignore
   let child = parent.program_check.unwrap()
   let before = @resources.ledger_usage(parent.ledger)
   assert_true(
-    finish_request_computation_policy_subjects(parent, input, environment)
+    (Ok(finish_request_computation_policy_subjects(parent, input, environment)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
   assert_true(
-    request_computation_policy_subject(parent, [1], environment, 0)
+    (Ok(request_computation_policy_subject(parent, [1], environment, 0)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
-  bind_request_computation_policy_subject(parent, input, environment, 0, None).unwrap()
-  finish_request_computation_policy_subjects(parent, input, environment).unwrap()
+  bind_request_computation_policy_subject(parent, input, environment, 0, None)
+  finish_request_computation_policy_subjects(parent, input, environment)
   assert_true(
     child.policy_subject_work is None && child.policy_subjects is None,
   )
@@ -483,17 +516,21 @@ test "funded policy subjects consume explicit declines and cannot finalize missi
 test "funded policy subjects refuse a foreign policy without recompiling or refunding their work" {
   let environment = request_policy_supplement_environment()
   let (parent, input) = request_policy_supplement_fixture(environment)
-  funded_policy_subjects_prepare(parent, input, environment).unwrap() |> ignore
+  funded_policy_subjects_prepare(parent, input, environment) |> ignore
   let child = parent.program_check.unwrap()
   let work = child.policy_subject_work.unwrap()
   assert_true(
-    bind_request_computation_policy_subject(
-      parent,
-      input,
-      environment,
-      0,
-      Some("sha256:" + "0".repeat(64)),
-    )
+    (Ok(
+      bind_request_computation_policy_subject(
+        parent,
+        input,
+        environment,
+        0,
+        Some("sha256:" + "0".repeat(64)),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ProgramCheck(RequestPolicySubjects(_)))),
   )
   assert_true(
@@ -501,7 +538,9 @@ test "funded policy subjects refuse a foreign policy without recompiling or refu
   )
   assert_true(physical_equal(child.policy_subject_work.unwrap(), work))
   assert_true(
-    finish_request_computation_preparation(parent, input)
+    (Ok(finish_request_computation_preparation(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -512,7 +551,7 @@ test "funded policy subjects refuse a foreign policy without recompiling or refu
 test "funded policy subjects retire a returned verifier continuation on original Request cancellation" {
   let environment = request_policy_supplement_environment()
   let (parent, input) = request_policy_supplement_fixture(environment)
-  funded_policy_subjects_prepare(parent, input, environment).unwrap() |> ignore
+  funded_policy_subjects_prepare(parent, input, environment) |> ignore
   let child = parent.program_check.unwrap()
   let subjects = child.policy_subjects.unwrap()
   let work = child.policy_subject_work.unwrap()
@@ -532,7 +571,17 @@ test "funded policy subjects retire a returned verifier continuation on original
     _ => fail("retired verifier subject remained readable")
   }
   assert_true(
-    bind_request_computation_policy_subject(parent, input, environment, 0, None)
+    (Ok(
+      bind_request_computation_policy_subject(
+        parent,
+        input,
+        environment,
+        0,
+        None,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -559,15 +608,17 @@ test "funded policy subjects one-byte-short prelude preserves the same original 
     0L,
   ).unwrap()
   assert_true(
-    funded_policy_subjects_prepare(parent, input, environment)
+    (Ok(funded_policy_subjects_prepare(parent, input, environment)) catch {
+      issue => Err(issue)
+    })
     is Err(
       Preparation(
         Capacity(
           @resources.PreparationCapacityIssue::Resource(
-            @resources.LedgerIssue::RetentionLimit
-          )
-        )
-      )
+            @resources.LedgerIssue::RetentionLimit,
+          ),
+        ),
+      ),
     ),
   )
   assert_true(
@@ -584,7 +635,7 @@ test "funded policy subjects one-byte-short prelude preserves the same original 
 ///|
 test "funded policy subjects retain measured work when output grow loses currentness" {
   let environment = request_policy_supplement_environment()
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let (parent, input) = request_policy_supplement_fixture(environment, current=() => {
     match selected.val {
       None => true
@@ -594,7 +645,10 @@ test "funded policy subjects retain measured work when output grow loses current
   selected.val = Some(parent)
   let child = parent.program_check.unwrap()
   assert_true(
-    funded_policy_subjects_prepare(parent, input, environment) is Err(_),
+    (Ok(funded_policy_subjects_prepare(parent, input, environment)) catch {
+      issue => Err(issue)
+    })
+    is Err(_),
   )
   assert_true(
     parent.phase == ProgramCheckFailed && child.phase == Failed && !child.busy,
@@ -603,7 +657,9 @@ test "funded policy subjects retain measured work when output grow loses current
   let subjects = child.policy_subjects.unwrap()
   assert_true(@checked.request_policy_subjects_spent_work(subjects) > 0)
   assert_true(
-    request_computation_policy_subject(parent, input, environment, 0)
+    (Ok(request_computation_policy_subject(parent, input, environment, 0)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   selected.val = None
@@ -657,20 +713,19 @@ test "funded policy subjects price original supplied Unicode output before expos
       @publication_host.client_standard_program_preparation_limits(),
       @publication_host.client_standard_effect_computation_limits(),
       supplied=Some(request_native_test_value(supplied)),
-    ).unwrap()
+    )
     let parameters = parent.native_parameters.unwrap()
     let before = @resources.ledger_usage(parent.ledger)
-    funded_policy_subjects_prepare(parent, input, environment).unwrap()
-    |> ignore
+    funded_policy_subjects_prepare(parent, input, environment) |> ignore
     let after = @resources.ledger_usage(parent.ledger)
     let extra = after.reserved_retention_bytes - before.reserved_retention_bytes
     assert_true(extra > previous)
     previous = extra
-    let wire = request_computation_policy_subject(parent, input, environment, 0).unwrap()
+    let wire = request_computation_policy_subject(parent, input, environment, 0)
     assert_true(wire.contains("🙂".repeat(length)))
     assert_true(physical_equal(parent.native_parameters.unwrap(), parameters))
-    bind_request_computation_policy_subject(parent, input, environment, 0, None).unwrap()
-    finish_request_computation_policy_subjects(parent, input, environment).unwrap()
+    bind_request_computation_policy_subject(parent, input, environment, 0, None)
+    finish_request_computation_policy_subjects(parent, input, environment)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   }
@@ -689,21 +744,25 @@ test "funded policy subjects fence same-parent reentry around the original curre
     }
     true
   })
-  funded_policy_subjects_prepare(parent, input, environment).unwrap() |> ignore
+  funded_policy_subjects_prepare(parent, input, environment) |> ignore
   action.val = Some(() => {
-    refused.val = bind_request_computation_policy_subject(
-        parent,
-        input,
-        environment,
-        0,
-        None,
-      )
+    refused.val = (Ok(
+        bind_request_computation_policy_subject(
+          parent,
+          input,
+          environment,
+          0,
+          None,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(ForeignOriginal)) &&
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase)
   })
-  bind_request_computation_policy_subject(parent, input, environment, 0, None).unwrap()
+  bind_request_computation_policy_subject(parent, input, environment, 0, None)
   assert_true(entered.val && refused.val)
-  finish_request_computation_policy_subjects(parent, input, environment).unwrap()
+  finish_request_computation_policy_subjects(parent, input, environment)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }
@@ -720,7 +779,7 @@ test "funded policy subjects preserve the original Effect child and Parameters b
   let program = parent.held_program.unwrap()
   let parameters = parent.native_parameters.unwrap()
   assert_true(child.effect_candidate is Some(_))
-  funded_policy_subjects_prepare(parent, input, environment).unwrap() |> ignore
+  funded_policy_subjects_prepare(parent, input, environment) |> ignore
   bind_request_computation_policy_subject(
     parent,
     input,
@@ -729,8 +788,8 @@ test "funded policy subjects preserve the original Effect child and Parameters b
     Some(
       "sha256:bc75d87043cc6314215460b4e0f2fbf5a72363edbe989ee7bb69acfc9021c808",
     ),
-  ).unwrap()
-  finish_request_computation_policy_subjects(parent, input, environment).unwrap()
+  )
+  finish_request_computation_policy_subjects(parent, input, environment)
   assert_true(physical_equal(parent.program_check.unwrap(), child))
   assert_true(physical_equal(parent.held_program.unwrap(), program))
   assert_true(physical_equal(parent.native_parameters.unwrap(), parameters))
@@ -747,19 +806,21 @@ test "funded policy subject binder cannot borrow another original Request input"
   let environment = request_policy_supplement_environment()
   let (left, left_input) = request_policy_supplement_fixture(environment)
   let (right, right_input) = request_policy_supplement_fixture(environment)
-  funded_policy_subjects_prepare(left, left_input, environment).unwrap()
-  |> ignore
-  funded_policy_subjects_prepare(right, right_input, environment).unwrap()
-  |> ignore
+  funded_policy_subjects_prepare(left, left_input, environment) |> ignore
+  funded_policy_subjects_prepare(right, right_input, environment) |> ignore
   let before = @resources.ledger_usage(right.ledger)
   assert_true(
-    bind_request_computation_policy_subject(
-      right,
-      left_input,
-      environment,
-      0,
-      None,
-    )
+    (Ok(
+      bind_request_computation_policy_subject(
+        right,
+        left_input,
+        environment,
+        0,
+        None,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(right.ledger), before)
@@ -769,8 +830,8 @@ test "funded policy subject binder cannot borrow another original Request input"
     environment,
     0,
     None,
-  ).unwrap()
-  finish_request_computation_policy_subjects(right, right_input, environment).unwrap()
+  )
+  finish_request_computation_policy_subjects(right, right_input, environment)
   abort_request_preparation_after_cleanup(left).unwrap()
   abort_request_preparation_after_cleanup(right).unwrap()
   assert_eq(@resources.ledger_usage(left.ledger).live_reservations, 0)
@@ -787,12 +848,22 @@ test "funded policy subject original-current throw keeps returned work and clean
     }
     true
   })
-  funded_policy_subjects_prepare(parent, input, environment).unwrap() |> ignore
+  funded_policy_subjects_prepare(parent, input, environment) |> ignore
   let child = parent.program_check.unwrap()
   let original_work = child.policy_subject_work.unwrap()
   armed.val = true
   assert_true(
-    bind_request_computation_policy_subject(parent, input, environment, 0, None)
+    (Ok(
+      bind_request_computation_policy_subject(
+        parent,
+        input,
+        environment,
+        0,
+        None,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   assert_true(
@@ -819,14 +890,11 @@ test "funded policy subjects preserve zero static fields on the same checked Req
   let child = parent.program_check.unwrap()
   let checked = request_policy_checked_program(parent)
   assert_eq(@checked.source_execution_count(checked), 0)
-  assert_eq(
-    funded_policy_subjects_prepare(parent, input, environment).unwrap(),
-    0,
-  )
+  assert_eq(funded_policy_subjects_prepare(parent, input, environment), 0)
   assert_true(physical_equal(parent.held_program.unwrap(), program))
   assert_true(physical_equal(parent.program_check.unwrap(), child))
-  finish_request_computation_policy_subjects(parent, input, environment).unwrap()
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_policy_subjects(parent, input, environment)
+  finish_request_computation_preparation(parent, input)
   assert_true(parent.compiled_program is Some(_))
   assert_true(parent.program_capacity is Some(_))
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -857,14 +925,11 @@ test "funded policy subjects admit original scan Sources with zero static reques
     }
   }
   assert_true(requests > 0)
-  assert_eq(
-    funded_policy_subjects_prepare(parent, input, environment).unwrap(),
-    0,
-  )
+  assert_eq(funded_policy_subjects_prepare(parent, input, environment), 0)
   assert_true(physical_equal(parent.held_program.unwrap(), program))
   assert_true(physical_equal(parent.program_check.unwrap(), child))
-  finish_request_computation_policy_subjects(parent, input, environment).unwrap()
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_policy_subjects(parent, input, environment)
+  finish_request_computation_preparation(parent, input)
   assert_true(parent.compiled_program is Some(_))
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)

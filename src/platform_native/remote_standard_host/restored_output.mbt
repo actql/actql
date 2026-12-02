@@ -98,8 +98,8 @@ pub fn restore_native_remote_standard_output(
   root_path : String,
   max_bytes : Int64,
   current : () -> Bool,
-  cleanup_current? : (() -> Bool)? = None,
-  release_input? : () -> Bool = () => true,
+  cleanup_current~ : (() -> Bool)? = None,
+  release_input~ : () -> Bool = () => true,
 ) -> NativeRemoteOutputRestoration {
   let initially_current = current()
   let record = @journal.recovered_site_dispatch_record(recovered)
@@ -200,8 +200,8 @@ pub fn restore_native_remote_standard_runtime_output(
   root_path : String,
   max_bytes : Int64,
   current : () -> Bool,
-  cleanup_current? : (() -> Bool)? = None,
-  release_input? : () -> Bool = () => true,
+  cleanup_current~ : (() -> Bool)? = None,
+  release_input~ : () -> Bool = () => true,
 ) -> @runtime.NativeCompletedRuntimeRestoration {
   let custody_current = cleanup_current.unwrap_or(current)
   let cleanup : @runtime.NativeCompletedCleanupRestoration = {

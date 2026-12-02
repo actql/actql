@@ -1,8 +1,8 @@
 ///|
 fn pool_text_source(
   producer : @lower.BoundPrepared,
-  text_identity? : Bool = true,
-  width? : Int = 128,
+  text_identity~ : Bool = true,
+  width~ : Int32 = 128,
 ) -> @records.Completed {
   let builder = @records.prepare_output(
     producer,

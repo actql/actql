@@ -1,6 +1,6 @@
 ///|
 test "canonical timestamp cause describes its expected existing input form without the rejected value" {
-  let explanation = row_failure_diagnostic_explanation(
+  let explanation = @execution_relation.row_failure_diagnostic_explanation(
     "evaluation.timestamp_canonical_required",
   ).unwrap()
   assert_eq(
@@ -23,6 +23,9 @@ test "unregistered causes and arbitrary text do not select a timestamp explanati
       "evaluation.timestamp_canonical_required\n",
       "private-value".repeat(100),
     ] {
-    assert_eq(row_failure_diagnostic_explanation(cause), None)
+    assert_eq(
+      @execution_relation.row_failure_diagnostic_explanation(cause),
+      None,
+    )
   }
 }

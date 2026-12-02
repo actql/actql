@@ -3,10 +3,10 @@
 /// with the given execution work, operation-entry limits and resume quantum.
 /// Returns "complete", "work" or "workspace", with the charged work.
 fn run_window_group_chain_budget(
-  max_work : Int,
-  max_entries : Int,
-  cancel_after? : Int? = None,
-  quantum? : Int = 1,
+  max_work : Int32,
+  max_entries : Int32,
+  cancel_after~ : Int32? = None,
+  quantum~ : Int32 = 1,
 ) -> (String, Int64) raise {
   let (run, issuer) = captured_graph_fixture(
     local_values_window_group_chain=true,
@@ -51,7 +51,7 @@ fn run_window_group_chain_budget(
     None,
   ).unwrap()
   let owner = @strategy.graph_task_owner(@strategy.captured_dag_graph(run), 1).unwrap()
-  let setup : @local_driver.LocalManagedDispatchConfiguration[Int] = @local_driver.prepare_local_managed_dispatch_with_outputs(
+  let setup : @local_driver.LocalManagedDispatchConfiguration[Int32] = @local_driver.prepare_local_managed_dispatch_with_outputs(
       installed,
       [],
       @execution.process_managed_obligations(owner),
@@ -83,12 +83,12 @@ fn run_window_group_chain_budget(
         }
       }
       Err(
-        @local_driver.Configuration(@connector.Execution(@execution.InputLimit))
+        @local_driver.Configuration(@connector.Execution(@execution.InputLimit)),
       ) => outcome = "work"
       Err(
         @local_driver.Configuration(
-          @connector.Execution(@execution.Rows(_, @execution.RowLimit))
-        )
+          @connector.Execution(@execution.Rows(_, @execution.RowLimit)),
+        ),
       ) => outcome = "workspace"
       Err(_) => outcome = "other"
     }

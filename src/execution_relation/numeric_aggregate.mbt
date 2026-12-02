@@ -2,12 +2,12 @@
 /// Attempt-local access to an already selected common reduction. The callback
 /// does not select a member and cannot turn a missing slot into local fallback.
 struct NumericAggregateExecution {
-  reduce : (Int, String, Int, Array[Double], Int, Int) -> Result[
+  reduce : (Int32, String, Int32, Array[Double], Int32, Int32) -> Result[
     @numeric.Outcome,
     @numeric.ReductionIssue,
   ]?
-  seal : (Int, String, Int) -> Bool
-  start : ((Int, String, Int, Array[Double], Int, Int) -> Result[
+  seal : (Int32, String, Int32) -> Bool
+  start : ((Int32, String, Int32, Array[Double], Int32, Int32) -> Result[
     NumericAggregateStep,
     @numeric.ReductionIssue,
   ]?)?
@@ -30,12 +30,12 @@ pub fn numeric_aggregate_step(
 
 ///|
 pub fn numeric_aggregate_execution_with_steps(
-  reduce : (Int, String, Int, Array[Double], Int, Int) -> Result[
+  reduce : (Int32, String, Int32, Array[Double], Int32, Int32) -> Result[
     @numeric.Outcome,
     @numeric.ReductionIssue,
   ]?,
-  seal : (Int, String, Int) -> Bool,
-  start : (Int, String, Int, Array[Double], Int, Int) -> Result[
+  seal : (Int32, String, Int32) -> Bool,
+  start : (Int32, String, Int32, Array[Double], Int32, Int32) -> Result[
     NumericAggregateStep,
     @numeric.ReductionIssue,
   ]?,
@@ -47,7 +47,7 @@ pub fn numeric_aggregate_execution_with_steps(
 /// Install one trusted execution callback. Authority still belongs to the
 /// common managed attempt that created the callback and accepts its capture.
 pub fn numeric_aggregate_execution(
-  reduce : (Int, String, Int, Array[Double], Int, Int) -> Result[
+  reduce : (Int32, String, Int32, Array[Double], Int32, Int32) -> Result[
     @numeric.Outcome,
     @numeric.ReductionIssue,
   ]?,
@@ -60,11 +60,11 @@ pub fn numeric_aggregate_execution(
 /// Product execution uses this form; the simpler constructor remains useful
 /// for evaluator conformance tests that have no common Host attempt.
 pub fn numeric_aggregate_execution_with_seal(
-  reduce : (Int, String, Int, Array[Double], Int, Int) -> Result[
+  reduce : (Int32, String, Int32, Array[Double], Int32, Int32) -> Result[
     @numeric.Outcome,
     @numeric.ReductionIssue,
   ]?,
-  seal : (Int, String, Int) -> Bool,
+  seal : (Int32, String, Int32) -> Bool,
 ) -> NumericAggregateExecution {
   { reduce, seal, start: None, }
 }
@@ -75,9 +75,9 @@ pub fn numeric_aggregate_execution_with_seal(
 /// relational operations may change the task's final row count.
 fn seal_numeric_aggregate(
   execution : NumericAggregateExecution,
-  step : Int,
+  step : Int32,
   name : String,
-  occurrence_count : Int,
+  occurrence_count : Int32,
 ) -> Bool {
   (execution.seal)(step, name, occurrence_count)
 }

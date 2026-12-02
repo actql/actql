@@ -1,15 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum SourcePolicyIssue {
   InvalidLimits
   ForeignContext
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 struct SourcePolicyContext {
   rows : SourceRowContexts
   policy : SelectedPolicyContext
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -18,7 +19,7 @@ struct SourcePolicyContext {
 pub fn bind_source_policy(
   rows : SourceRowContexts,
   policy : SelectedPolicyContext,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[SourcePolicyContext, SourcePolicyIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -45,6 +46,6 @@ pub fn source_policy_selected(v : SourcePolicyContext) -> SelectedPolicyContext 
 }
 
 ///|
-pub fn source_policy_work(v : SourcePolicyContext) -> Int {
+pub fn source_policy_work(v : SourcePolicyContext) -> Int32 {
   v.work
 }

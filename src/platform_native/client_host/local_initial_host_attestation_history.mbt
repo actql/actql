@@ -4,7 +4,7 @@
 fn local_initial_signing_original_history_locked(
   host : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[
   @credential_resource.NativeLocalSigningHistoryCandidate,
   @credential_resource.NativeCredentialResourceIssue,

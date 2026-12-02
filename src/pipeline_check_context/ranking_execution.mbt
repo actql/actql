@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RankingRule {
   AdmitCompleteRankings
   ValidateRankingUniqueness
@@ -11,7 +12,7 @@ pub(all) enum RankingRule {
   OrderFusedRankings
   AssignFusedRanks
   RequireRankingResources
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct RankingCheck {
@@ -24,16 +25,17 @@ pub struct RankingCheck {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RankingResource {
   InputAdmissionWork
   FusionWork
   OrderingWork
   ValueAndTemporaryBytes
   RetainedRankingState
-} derive(Eq, Debug)
+}
 
 ///|
-pub fn ranking_resource_count(check : RankingCheck) -> Int {
+pub fn ranking_resource_count(check : RankingCheck) -> Int32 {
   if check.rule == RequireRankingResources {
     5
   } else {
@@ -44,7 +46,7 @@ pub fn ranking_resource_count(check : RankingCheck) -> Int {
 ///|
 pub fn ranking_resource_at(
   check : RankingCheck,
-  index : Int,
+  index : Int32,
 ) -> RankingResource? {
   guard check.rule == RequireRankingResources else { return None }
   match index {
@@ -58,7 +60,7 @@ pub fn ranking_resource_at(
 }
 
 ///|
-pub fn ranking_execution_input_count(check : RankingCheck) -> Int {
+pub fn ranking_execution_input_count(check : RankingCheck) -> Int32 {
   @vector.merged_ranking_input_count(check.operation)
 }
 
@@ -67,7 +69,7 @@ pub fn ranking_execution_input_count(check : RankingCheck) -> Int {
 /// Sample(index) edges, including repetitions; input shape retains its evidence.
 pub fn ranking_execution_input_at(
   check : RankingCheck,
-  index : Int,
+  index : Int32,
 ) -> (@pipeline.InputOccurrence, @vector.RankingShape)? {
   guard @pipeline.input_occurrence_at(check.step, index) is Some(edge) &&
     @vector.merged_ranking_input_at(check.operation, index) is Some(shape) else {

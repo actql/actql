@@ -9,10 +9,7 @@ pub fn[I] prepare_request_effect_keyed_plan(
   keyed : @publication_host.ClientKeyedAcquisition,
   contracts : ClientInstalledSequenceContracts,
   declarations : Array[@row_source_host.RowDeclaration],
-) -> Result[
-  @publication_host.ClientEffectKeyedPlanGraph,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientEffectKeyedPlanGraph raise ClientRequestProgramPlanIssue {
   guard owner.phase == EffectPlanReserved &&
     owner.compiled_effect is Some(prepared) &&
     owner.effect_capacity is Some(_) &&
@@ -24,11 +21,11 @@ pub fn[I] prepare_request_effect_keyed_plan(
       keyed, prepared,
     ) &&
     @publication_host.prepared_client_effect_infer_count(prepared) == Some(0) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   guard @publication_host.client_keyed_acquisition_source_evidence_facts(keyed)
     is Some(facts) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let mut profile = None
   for declaration in declarations {
@@ -41,13 +38,16 @@ pub fn[I] prepare_request_effect_keyed_plan(
         @publication.file_read_profile_contract_bindings(selected)
         is Some((original_cid, _, _)) &&
         original_cid == facts.source_contract_cid else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       profile = Some(selected)
     }
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[
+    @publication_host.ClientEffectKeyedPlanGraph,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       guard @publication_host.prepared_client_effect_keyed_plan_measurement_storage(
           prepared,
@@ -80,15 +80,13 @@ pub fn[I] prepare_request_effect_keyed_plan(
         is Some(bytes) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_model_graph_construction(
-          owner,
-          input,
-          Effect(prepared),
-          bytes,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(
+        owner,
+        input,
+        Effect(prepared),
+        bytes,
+      ) catch {
+        issue => return Err(issue)
       }
       let measurement = match profile {
         Some(profile) =>
@@ -125,15 +123,13 @@ pub fn[I] prepare_request_effect_keyed_plan(
       guard effect_keyed_graph_construction_cost(measured) is Some(bytes) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_model_graph_construction(
-          owner,
-          input,
-          Effect(prepared),
-          bytes,
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_model_graph_construction(
+        owner,
+        input,
+        Effect(prepared),
+        bytes,
+      ) catch {
+        issue => return Err(issue)
       }
       guard owner.program_domain_compilation_inputs
         is Some(RequestEffectKeyedGraphConstruction(p, k, c, original)) &&
@@ -159,6 +155,7 @@ pub fn[I] prepare_request_effect_keyed_plan(
     },
     () => if owner.phase == Selecting { owner.phase = EffectBodyFailed },
   )
+  result.unwrap_or_error()
 }
 
 ///|

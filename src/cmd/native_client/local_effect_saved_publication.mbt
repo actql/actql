@@ -381,7 +381,7 @@ fn LocalCommandPreparationOriginal::close_saved_effect_publication(
           SnapshotCleanup(_, _)
           | OutputCleanup(_, _)
           | StoreCleanup(_, _)
-          | BindingCleanup(_, _)
+          | BindingCleanup(_, _),
         ) &&
         saved.failed_generation is Some(generation) {
         match store.reclaim_payload(generation) {

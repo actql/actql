@@ -7,9 +7,9 @@ pub fn client_values_host_admit_effect_checkpoint_preview(
   definition : @publication.PublicationContract,
   stored_wire : String,
   preview_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.EffectPreviewIdentity,
   @host.ClientEffectCheckpointReconciliationIssue,
@@ -32,9 +32,9 @@ pub fn client_values_host_admit_effect_preview_identity(
   preview_wire : String,
   expected_run_identity_cid : String,
   expected_authoring_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.EffectPreviewIdentity,
   @publication.EffectPreviewIdentityIssue,
@@ -50,7 +50,7 @@ pub fn client_values_host_admit_effect_preview_identity(
 #export_name("clientValuesHostEffectPreviewMemberCount")
 pub fn client_values_host_effect_preview_member_count(
   preview : @publication.EffectPreviewIdentity,
-) -> Int {
+) -> Int32 {
   @publication.effect_preview_member_count(preview)
 }
 
@@ -74,9 +74,9 @@ pub fn client_values_host_issue_effectful_final_run_receipt(
   preview : @publication.EffectPreviewIdentity,
   set_receipt_wire : String,
   member_receipt_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @publication.EffectfulFinalReceiptIssuanceIssue,
@@ -110,9 +110,9 @@ pub fn client_values_host_validate_effectful_publication_commit(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index_entry : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @publication.EffectfulPublicationCommitIssue] {
   @publication.validate_effectful_publication_commit_with_result_evidence(
     run_definition,
@@ -158,9 +158,9 @@ pub fn client_values_host_admit_effectful_final_run_evidence(
   set_receipt_wire : String,
   member_receipt_wires : Array[String],
   final_receipt : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.EffectfulFinalRunEvidence,
   @publication.EffectfulPublicationCommitIssue,
@@ -219,9 +219,9 @@ pub fn client_values_host_effectful_final_run_all_unattempted(
 pub fn client_values_host_effectful_final_run_reconciliation_state(
   value : @publication.EffectfulFinalRunEvidence,
   updated_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication.RunStateIssue] {
   @publication.effectful_final_run_evidence_reconciliation_state(
     value, updated_at, max_wire_bytes, max_nodes, max_depth,
@@ -233,9 +233,9 @@ pub fn client_values_host_effectful_final_run_reconciliation_state(
 pub fn client_values_host_effectful_final_run_failed_state(
   value : @publication.EffectfulFinalRunEvidence,
   updated_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication.RunStateIssue] {
   @publication.effectful_final_run_evidence_failed_state(
     value, updated_at, max_wire_bytes, max_nodes, max_depth,

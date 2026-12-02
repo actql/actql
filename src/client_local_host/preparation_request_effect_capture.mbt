@@ -12,10 +12,10 @@
 // Existing decoded-text, tree, validation and depth inventories stay separate;
 // the legacy wire-only reader retains its original generic quote.
 fn request_effect_capture_staged_wire_capacity(
-  bytes : Int,
-  plaintext_bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  plaintext_bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard bytes >= 0 &&
     plaintext_bytes >= 0 &&
@@ -24,7 +24,7 @@ fn request_effect_capture_staged_wire_capacity(
     depth >= 0 &&
     @encode.text_writer_construction_inventory(
       plaintext_bytes,
-      Int::max(1, nodes),
+      Int32::max(1, nodes),
       depth,
     )
     is Some(text) &&
@@ -78,7 +78,7 @@ fn request_effect_capture_staged_wire_capacity(
 }
 
 ///|
-fn request_effect_capture_binary_bytes(bytes : Int, staged : Bool) -> Int64? {
+fn request_effect_capture_binary_bytes(bytes : Int32, staged : Bool) -> Int64? {
   @execution.execution_capacity_inventory_add(
     0L,
     if staged {
@@ -98,18 +98,18 @@ fn request_effect_capture_binary_bytes(bytes : Int, staged : Bool) -> Int64? {
 /// every JSON value occupies at least one wire byte. No claimed row count or
 /// smaller public collection bound can replace this original extent.
 fn request_effect_capture_recovery_capacity(
-  encrypted_bytes : Int,
-  definition_units : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  nodes? : Int? = None,
-  definition_nodes? : Int? = None,
-  staged_envelope? : Bool = false,
-  envelope_nodes? : Int? = None,
-  plaintext_bytes? : Int? = None,
-  envelope_units? : Int = 0,
-  publication_inputs? : Int = 0,
+  encrypted_bytes : Int32,
+  definition_units : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  nodes~ : Int32? = None,
+  definition_nodes~ : Int32? = None,
+  staged_envelope~ : Bool = false,
+  envelope_nodes~ : Int32? = None,
+  plaintext_bytes~ : Int32? = None,
+  envelope_units~ : Int32 = 0,
+  publication_inputs~ : Int32 = 0,
 ) -> @execution.ExecutionCapacity? {
   let tree_nodes = nodes.unwrap_or(
     if staged_envelope {
@@ -226,7 +226,7 @@ fn request_effect_capture_recovery_capacity(
       // overlap the complete retained inventory, including partial failure.
       {
         unit: ValueNodeSlots,
-        count: Int::min(tree_nodes, max_nodes).to_int64(),
+        count: Int32::min(tree_nodes, max_nodes).to_int64(),
         copies: 2,
       },
       // The staged adapter's exact byte-bounded writer/hash constructor is
@@ -242,7 +242,7 @@ fn request_effect_capture_recovery_capacity(
       },
       {
         unit: CursorRootSlots,
-        count: Int::min(encrypted_bytes, max_depth).to_int64(),
+        count: Int32::min(encrypted_bytes, max_depth).to_int64(),
         copies: 2,
       },
     ],
@@ -377,8 +377,8 @@ fn request_effect_capture_recovery_capacity(
     guard request_effect_capture_staged_wire_capacity(
         encrypted_bytes,
         decoded_bytes,
-        Int::min(tree_nodes, max_nodes),
-        Int::min(encrypted_bytes, max_depth),
+        Int32::min(tree_nodes, max_nodes),
+        Int32::min(encrypted_bytes, max_depth),
       )
       is Some(wire) else {
       return None
@@ -407,10 +407,10 @@ pub fn[I] reserve_request_effect_capture_recovery(
   input : I,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  encrypted_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  encrypted_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   reserve_request_effect_capture_recovery_owned(
     owner, input, request, definition, encrypted_bytes, max_wire_bytes, max_nodes,
@@ -424,10 +424,10 @@ pub fn[I] reserve_request_effect_capture_encrypted(
   input : I,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  encrypted_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  encrypted_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   reserve_request_effect_capture_recovery_owned(
     owner, input, request, definition, encrypted_bytes, max_wire_bytes, max_nodes,
@@ -441,10 +441,10 @@ fn[I] reserve_request_effect_capture_recovery_owned(
   input : I,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  encrypted_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  encrypted_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   staged_envelope : Bool,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard (owner.phase == Open || owner.phase == EffectCaptureRecovery) &&
@@ -552,7 +552,7 @@ fn[I] reserve_request_effect_capture_recovery_owned(
     Some(RequestEffectCaptureRecovery(_, _, Some(material))) =>
       if encrypted_bytes > 0 {
         material.encrypted_bytes = Some(
-          Int::max(material.encrypted_bytes.unwrap_or(0), encrypted_bytes),
+          Int32::max(material.encrypted_bytes.unwrap_or(0), encrypted_bytes),
         )
       }
     _ =>

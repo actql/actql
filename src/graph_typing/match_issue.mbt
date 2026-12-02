@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum MatchIssueKind {
   Structure(IssueKind)
   Syntax(@syntax.IssueKind)
@@ -8,7 +9,7 @@ pub(all) enum MatchIssueKind {
   ExpectedBoolean
   Value(@value.IssueKind)
   Decode(@decode.IssueKind)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct MatchDiagnostic {

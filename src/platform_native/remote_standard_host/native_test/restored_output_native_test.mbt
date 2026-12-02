@@ -1,11 +1,11 @@
 ///|
 fn restored_output_fixture(
   name : String,
-  wrong_content? : Bool = false,
-  runtime_bundle_cid? : String? = None,
-  input_binding_cid? : String? = None,
-  budget_cid? : String? = None,
-  root_path? : String? = None,
+  wrong_content~ : Bool = false,
+  runtime_bundle_cid~ : String? = None,
+  input_binding_cid~ : String? = None,
+  budget_cid~ : String? = None,
+  root_path~ : String? = None,
 ) -> (
   @journal.Journal,
   @remote.DispatchRequest,

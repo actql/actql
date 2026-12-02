@@ -2,7 +2,7 @@
 #borrow(root)
 extern "C" fn adoption_open_fail_census_close(
   root : @filesystem.Root,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_filesystem_test_fail_census_close"
 
 ///|

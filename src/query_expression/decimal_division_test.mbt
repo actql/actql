@@ -25,7 +25,11 @@ test "explicit DECIMAL_DIVIDE preserves original static target mode and refusal 
       "DECIMAL_DIVIDE(amount,2,4,2,'nearest')",
     ] {
     assert_true(
-      lower(fixture(text), path => Some(path[0].value), limits())
+      @query_expression.lower(
+        fixture(text),
+        path => Some(path[0].value),
+        limits(),
+      )
       is Err({ issue: InvalidArguments, .. }),
     )
   }
@@ -34,19 +38,28 @@ test "explicit DECIMAL_DIVIDE preserves original static target mode and refusal 
       "DECIMAL_DIVIDE(amount,2)", "ACTQL.DECIMAL_DIVIDE(amount,2,4,2,'floor')",
     ] {
     assert_true(
-      lower(fixture(text), path => Some(path[0].value), limits())
+      @query_expression.lower(
+        fixture(text),
+        path => Some(path[0].value),
+        limits(),
+      )
       is Err({ issue: UnsupportedFunction, .. }),
     )
   }
   assert_true(
-    lower(fixture("DECIMAL_DIVIDE(amount,2,4,2,'floor')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("DECIMAL_DIVIDE(amount,2,4,2,'floor')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnknownReference, .. }),
   )
   assert_true(
-    lower(fixture("DECIMAL_DIVIDE(amount,2,4,2,'floor')"), _ => None, {
-      ..limits(),
-      max_work: 0,
-    })
+    @query_expression.lower(
+      fixture("DECIMAL_DIVIDE(amount,2,4,2,'floor')"),
+      _ => None,
+      { ..limits(), max_work: 0, },
+    )
     is Err({ issue: WorkLimit, .. }),
   )
 }
@@ -66,7 +79,11 @@ test "exact division public SQL target is static and three arguments equal full 
       "DECIMAL_DIVIDE(a,b,'2')", "QUANTIZE(a,38,2,'exact')",
     ] {
     assert_true(
-      lower(fixture(text), path => Some(path[0].value), limits())
+      @query_expression.lower(
+        fixture(text),
+        path => Some(path[0].value),
+        limits(),
+      )
       is Err({ issue: InvalidArguments, .. }),
     )
   }

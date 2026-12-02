@@ -5,10 +5,10 @@
 #export_name("clientProgramGcsUploadCatalogConstructionCapacity")
 pub fn client_program_gcs_upload_catalog_construction_capacity(
   declared_wire : String,
-  connector_units : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  connector_units : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   @gcs_catalog.object_upload_catalog_construction_capacity(
     declared_wire,
@@ -21,14 +21,14 @@ pub fn client_program_gcs_upload_catalog_construction_capacity(
 #export_name("clientProgramGcsCollectionMappingConstructionCapacity")
 pub fn client_program_gcs_collection_mapping_construction_capacity(
   declared_wire : String,
-  project_units : Int,
-  bucket_units : Int,
-  prefix_units : Int,
-  target_ref_units : Int,
-  connector_units : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  project_units : Int32,
+  bucket_units : Int32,
+  prefix_units : Int32,
+  target_ref_units : Int32,
+  connector_units : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   @gcs_catalog.object_collection_mapping_construction_capacity(
     declared_wire,
@@ -44,7 +44,7 @@ pub fn client_program_gcs_collection_mapping_construction_capacity(
 ///|
 #export_name("clientProgramGcsSourceFactsConstructionCapacity")
 pub fn client_program_gcs_source_facts_construction_capacity(
-  view_count : Int,
+  view_count : Int32,
   scope_cid : String,
   version_cid : String,
   listing_schema_cid : String,

@@ -102,7 +102,7 @@ test "present invalid capacity is rejected rather than requested" {
     assert_true(
       @program_check.diagnostic_cause(diagnostic)
       is @program_check.LocalConstructionFailure::Source(
-        SourceView(Context(Policy(_)))
+        SourceView(Context(Policy(_))),
       ),
     )
   }

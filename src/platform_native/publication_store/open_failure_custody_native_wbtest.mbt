@@ -19,7 +19,7 @@ fn store_open_custody_fixture(name : String) -> (@sqlite.Library, String) {
 #borrow(database)
 extern "C" fn store_open_fail_close(
   database : @sqlite.Database,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
 
 ///|

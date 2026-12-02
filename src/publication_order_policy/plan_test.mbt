@@ -33,7 +33,7 @@ fn schema() -> @schema.Schema {
 test "policy planning preserves supplied lineage without certifying its ownership" {
   let s = source()
   let schema = schema()
-  let inherited = decide(
+  let inherited = @publication_order_policy.decide(
     s,
     schema,
     schema,
@@ -47,13 +47,13 @@ test "policy planning preserves supplied lineage without certifying its ownershi
   assert_eq(inherited.strategy, Inherited)
   assert_eq(inherited.inherited, Some(7))
   assert_eq(inherited.terms.length(), 0)
-  let term : AuthoredTerm = {
+  let term : @publication_order_policy.AuthoredTerm = {
     field: "id",
     direction: Desc,
     nulls: Last,
     source: s,
   }
-  let authored = decide(
+  let authored = @publication_order_policy.decide(
     s,
     schema,
     schema,
@@ -67,9 +67,9 @@ test "policy planning preserves supplied lineage without certifying its ownershi
   assert_eq(authored.strategy, Authored)
   assert_eq(authored.inherited, Some(7))
   assert_eq(authored.terms[0].direction, Desc)
-  let absent : Int? = None
+  let absent : Int32? = None
   assert_true(
-    decide(
+    @publication_order_policy.decide(
       s,
       schema,
       schema,
@@ -88,8 +88,8 @@ test "policy planning preserves supplied lineage without certifying its ownershi
 test "policy fallback preserves exact budget boundaries and rejects missing fields" {
   let s = source()
   let schema = schema()
-  let absent : Int? = None
-  let p = decide(
+  let absent : Int32? = None
+  let p = @publication_order_policy.decide(
     s,
     schema,
     schema,
@@ -103,7 +103,7 @@ test "policy fallback preserves exact budget boundaries and rejects missing fiel
   assert_eq(p.strategy, ProjectedFields)
   assert_eq(p.terms[0].field, @schema.Unqualified("id"))
   assert_true(
-    decide(
+    @publication_order_policy.decide(
       s,
       schema,
       schema,
@@ -117,7 +117,7 @@ test "policy fallback preserves exact budget boundaries and rejects missing fiel
     is Ok(_),
   )
   assert_true(
-    decide(
+    @publication_order_policy.decide(
       s,
       schema,
       schema,
@@ -131,7 +131,7 @@ test "policy fallback preserves exact budget boundaries and rejects missing fiel
     is Err({ kind: BudgetExceeded, .. }),
   )
   assert_true(
-    decide(
+    @publication_order_policy.decide(
       s,
       schema,
       schema,
@@ -145,7 +145,7 @@ test "policy fallback preserves exact budget boundaries and rejects missing fiel
     is Err({ kind: BudgetExceeded, .. }),
   )
   assert_true(
-    decide(
+    @publication_order_policy.decide(
       s,
       schema,
       schema,
@@ -158,14 +158,14 @@ test "policy fallback preserves exact budget boundaries and rejects missing fiel
     )
     is Err({ kind: InvalidInput, .. }),
   )
-  let term : AuthoredTerm = {
+  let term : @publication_order_policy.AuthoredTerm = {
     field: "missing",
     direction: Asc,
     nulls: Last,
     source: s,
   }
   assert_true(
-    decide(
+    @publication_order_policy.decide(
       s,
       schema,
       schema,
@@ -184,14 +184,14 @@ test "policy fallback preserves exact budget boundaries and rejects missing fiel
 test "partial policy retains authored order debt and exact bounded usage" {
   let source = source()
   let schema = schema()
-  let absent : Int? = None
-  let term : AuthoredTerm = {
+  let absent : Int32? = None
+  let term : @publication_order_policy.AuthoredTerm = {
     field: "id",
     direction: Desc,
     nulls: Last,
     source,
   }
-  let pending = resolve(
+  let pending = @publication_order_policy.resolve(
     source,
     schema,
     schema,
@@ -207,7 +207,7 @@ test "partial policy retains authored order debt and exact bounded usage" {
   assert_true(pending.work > 0)
   assert_true(pending.text_bytes > 0)
   assert_true(
-    resolve(
+    @publication_order_policy.resolve(
       source,
       schema,
       schema,
@@ -221,7 +221,7 @@ test "partial policy retains authored order debt and exact bounded usage" {
     is Ok(_),
   )
   assert_true(
-    resolve(
+    @publication_order_policy.resolve(
       source,
       schema,
       schema,
@@ -235,7 +235,7 @@ test "partial policy retains authored order debt and exact bounded usage" {
     is Err({ kind: BudgetExceeded, .. }),
   )
   assert_true(
-    resolve(
+    @publication_order_policy.resolve(
       source,
       schema,
       schema,
@@ -248,7 +248,7 @@ test "partial policy retains authored order debt and exact bounded usage" {
     )
     is Err({ kind: BudgetExceeded, .. }),
   )
-  guard decide(
+  guard @publication_order_policy.decide(
       source,
       schema,
       schema,
@@ -271,7 +271,7 @@ test "partial policy preserves inherited and scalar-field decisions" {
   let source = source()
   let schema = schema()
   for prior in [None, Some(7)] {
-    let resolved = resolve(
+    let resolved = @publication_order_policy.resolve(
       source,
       schema,
       schema,
@@ -282,7 +282,7 @@ test "partial policy preserves inherited and scalar-field decisions" {
       max_work=100,
       max_text_bytes=100,
     ).unwrap()
-    let strict = decide(
+    let strict = @publication_order_policy.decide(
       source,
       schema,
       schema,

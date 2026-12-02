@@ -12,9 +12,9 @@ struct CapturedEffectPinAdmission {
 
 ///|
 priv struct CapturedEffectPinMutation {
-  task : Int
+  task : Int32
   lifetime : TaskLifetime
-  before : Int
+  before : Int32
   previous : CapturedEffectPinMutation?
 }
 
@@ -47,8 +47,8 @@ fn begin_captured_effect_pin_admission(
 // admission can change any task pin count while this DAG owns the journal.
 fn acquire_captured_task_pin(
   dag : CapturedDAG,
-  task : Int,
-  max_pins : Int,
+  task : Int32,
+  max_pins : Int32,
   admission : CapturedEffectPinAdmission?,
 ) -> Result[Unit, RunIssue] {
   let lifetime = dag.lifetimes[task]

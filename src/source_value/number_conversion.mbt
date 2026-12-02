@@ -6,7 +6,7 @@
 /// that distinguish an exact rounding midpoint from a value just above it.
 fn Parser::read_binary64(
   self : Parser,
-  start : Int,
+  start : Int32,
   path : Array[PathSegment],
 ) -> Double raise ParseAbort {
   let negative = self.source[start].to_int() == 0x2d

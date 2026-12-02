@@ -17,7 +17,7 @@ fn original_keyed_serialized_expected() -> String {
 fn original_keyed_encode_whole(
   prepared : @publication_host.PreparedClientProgram,
   output : @execution.CompletedOutput,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> (String, @publication.ContentByteCompletion?) raise {
   let barrier = @publication_host.prepare_client_serialization(
     prepared,

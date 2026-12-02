@@ -31,16 +31,16 @@ test "original retained Events first dispatch coexists with its original explana
     environment,
     publication,
     None,
-  ).unwrap()
+  ).0.unwrap()
   assert_eq(
     client_program_finish_request_computation(
       parent, input, environment, publication,
-    ).unwrap(),
+    ).0.unwrap(),
     "effect_free",
   )
-  client_program_prepare_request_program_normalization(parent, input).unwrap()
+  client_program_prepare_request_program_normalization(parent, input).0.unwrap()
   |> ignore
-  client_program_prepare_request_program_authoring_context(parent, input).unwrap()
+  client_program_prepare_request_program_authoring_context(parent, input).0.unwrap()
   |> ignore
   let holder = client_program_borrow_request_program_plan_input(parent, input).unwrap()
   let prepared = client_program_preparation_borrow_read(holder).unwrap()
@@ -55,7 +55,7 @@ test "original retained Events first dispatch coexists with its original explana
   // compilation and before the module. Preserve its exact installed bounds.
   let artifact = client_program_prepare_request_program_compilation(
     parent, input, contracts, true,
-  ).unwrap()
+  ).0.unwrap()
   let explanation = client_program_prepare_request_original_explanation(
     parent, input, 1000000, 100000, 64, false,
   ).unwrap()
@@ -66,7 +66,7 @@ test "original retained Events first dispatch coexists with its original explana
     true,
     None,
     None,
-  ).unwrap()
+  ).0.unwrap()
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),

@@ -1,10 +1,10 @@
 ///|
 test "new public read-only Source selects main in the existing lowerer" {
   let context = test_context()
-  let formats : Array[Format] = [Sql, Text]
+  let formats : Array[@source_frontend.Format] = [Sql, Text]
   for format in formats {
-    let old = lower("SELECT 1 AS id", format, Some(context)).unwrap()
-    let public = lower(
+    let old = @source_frontend.lower("SELECT 1 AS id", format, Some(context)).unwrap()
+    let public = @source_frontend.lower(
       "SELECT 1 AS id",
       format,
       Some(context),
@@ -18,7 +18,7 @@ test "new public read-only Source selects main in the existing lowerer" {
     assert_eq(@program.export_count(public_program), 1)
     assert_true(old.document != public.document)
     assert_eq(
-      lower("SELECT 1 AS id", format, Some(context)).unwrap().document,
+      @source_frontend.lower("SELECT 1 AS id", format, Some(context)).unwrap().document,
       old.document,
     )
   }
@@ -32,11 +32,16 @@ test "public default never rewrites explicit Result or structured Program bytes"
       "SELECT 1 AS id |> RESULT answer", "SELECT 1 AS id |> RESULT main", "SELECT 1 AS id |> RESULT MiXeD",
       "SELECT 1 AS id |> RESULT saved |> SELECT id",
     ] {
-    let original = lower(text, Text, Some(context)).unwrap()
-    let public = lower(text, Text, Some(context), public_primary=true).unwrap()
+    let original = @source_frontend.lower(text, Text, Some(context)).unwrap()
+    let public = @source_frontend.lower(
+      text,
+      Text,
+      Some(context),
+      public_primary=true,
+    ).unwrap()
     assert_eq(public.document, original.document)
   }
-  let tail = lower(
+  let tail = @source_frontend.lower(
     "SELECT 1 AS id |> RESULT saved |> SELECT id",
     Text,
     Some(context),
@@ -46,13 +51,13 @@ test "public default never rewrites explicit Result or structured Program bytes"
   assert_eq(names.length(), 2)
   assert_true(names.contains("saved"))
   assert_true(names.contains("answer"))
-  let document = lower("SELECT 1 AS id", Sql, Some(context)).unwrap().document
+  let document = @source_frontend.lower("SELECT 1 AS id", Sql, Some(context)).unwrap().document
   assert_eq(
-    lower(document, Json, Some(context), public_primary=true).unwrap().document,
+    @source_frontend.lower(document, Json, Some(context), public_primary=true).unwrap().document,
     document,
   )
   assert_true(
-    lower("SELECT 1 AS id", Sql, None, public_primary=true)
+    @source_frontend.lower("SELECT 1 AS id", Sql, None, public_primary=true)
     is Err(MissingQueryContext),
   )
 }

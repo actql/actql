@@ -1,11 +1,11 @@
 ///|
 fn delta_provider_fixture(
-  snapshot? : Bool = false,
-  delta_policy? : @local_sga_provider.DeltaPolicy? = Some({
+  snapshot~ : Bool = false,
+  delta_policy~ : @local_sga_provider.DeltaPolicy? = Some({
     limits: graph_delta_input_limits(),
     workspace_bytes: 4000000L,
   }),
-  work? : Int = 100000,
+  work~ : Int32 = 100000,
 ) -> @local_connector.ManagedProvider {
   @local_sga_provider.provider(
     { ..carrier_graph_storage_limits(), max_work: work, },
@@ -36,9 +36,9 @@ fn start_delta_provider(
   provider : @local_connector.ManagedProvider,
   generated : @execution.GeneratedSequence,
   inputs : Array[@local_connector.ManagedProviderInput],
-  max_rows : Int,
-  max_value_bytes : Int,
-  work? : Int = 100000,
+  max_rows : Int32,
+  max_value_bytes : Int32,
+  work~ : Int32 = 100000,
 ) -> Result[
   @local_connector.ManagedProviderExecution,
   @connector.FixedComputeIssue,

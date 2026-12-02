@@ -42,7 +42,7 @@ priv struct HolderEffectHostAdmission {
   receiver_origin : String
   observation_url : String
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   read_current : (HolderEffectEvidencePurpose) -> HolderEffectHostCurrent?
   original_identity : @effect_review.NativeEffectCloudHostIdentityRead
 }
@@ -58,7 +58,7 @@ fn holder_effect_current_decision(
   dispatch_cid : String,
   purpose : HolderEffectEvidencePurpose,
   read_current : (HolderEffectEvidencePurpose) -> HolderEffectHostCurrent?,
-  current_original? : () -> Bool = () => true,
+  current_original~ : () -> Bool = () => true,
 ) -> Bool {
   if subject.principal.is_empty() || subject.account_id.is_empty() {
     return false

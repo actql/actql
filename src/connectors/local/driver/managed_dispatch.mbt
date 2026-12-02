@@ -31,7 +31,7 @@ fn[T] grow_local_finalization_workspace(
 // A synchronous callback can reenter cancellation. Its stack roots still
 // belong to this execution until the callback returns.
 fn[A] with_managed_scratch_use(
-  uses : Ref[Int],
+  uses : Ref[Int32],
   release : () -> Unit,
   action : () -> A,
 ) -> A {
@@ -64,8 +64,8 @@ fn[A] with_local_managed_import_mutation(
 // witness. Call only after the existing exact bridge/import validation.
 fn[T] install_local_managed_input_read(
   reads : Array[T?],
-  pending : Ref[Int],
-  index : Int,
+  pending : Ref[Int32],
+  index : Int32,
   value : T,
 ) -> Bool {
   if index < 0 ||
@@ -82,7 +82,7 @@ fn[T] install_local_managed_input_read(
 ///|
 priv enum ManagedOutputFunding {
   Prepaid
-  MeteredRows(Int)
+  MeteredRows(Int32)
   MeteredModel
 }
 
@@ -91,7 +91,7 @@ priv enum ManagedOutputFunding {
 /// only after common selection, reservation and task registration.
 struct LocalManagedDispatchConfiguration[T] {
   run : @strategy.CapturedDAG
-  task : Int
+  task : Int32
   choice : @connector.ManagedFixedComputeChoice[T]
   prepared : @connector.PreparedManagedCompute[T, @execution.GeneratedSequence]
   sequence : @execution.GeneratedSequence
@@ -107,10 +107,10 @@ struct LocalManagedDispatchConfiguration[T] {
   capacity : @connector.ExecutionCapacity
   output_funding : ManagedOutputFunding
   metered_retention : Bool
-  join_output_ceilings : Array[(Int, Int64)]
-  interval_search_ceilings : Array[(Int, Int64)]
-  asof_search_ceilings : Array[(Int, Int64)]
-  sequence_match_ceilings : Array[(Int, Int64, Int64)]
+  join_output_ceilings : Array[(Int32, Int64)]
+  interval_search_ceilings : Array[(Int32, Int64)]
+  asof_search_ceilings : Array[(Int32, Int64)]
+  sequence_match_ceilings : Array[(Int32, Int64, Int64)]
   aggregate_output_ceilings : Array[@connector.AggregateOutputCeiling]
   analytic_envelopes : Array[@connector.AnalyticEnvelope]
 }
@@ -122,7 +122,7 @@ pub enum LocalManagedAvailableOutput[T] {
   RelationOutput(@execution.ManagedCompletedOutput[T])
   CarrierOutput(
     @execution.CarrierManagedCompletedOutput,
-    @carrier_runtime.Material
+    @carrier_runtime.Material,
   )
 }
 
@@ -157,7 +157,7 @@ pub fn[T] local_managed_carrier_output(
 
 ///|
 priv enum LocalManagedPreparedInput {
-  PreparedRelation(Int)
+  PreparedRelation(Int32)
   PreparedSupplied(@execution.SuppliedRelationRead)
   PreparedCarrier(@carrier_runtime.ProducerView)
 }
@@ -172,7 +172,7 @@ priv enum LocalManagedRelationInput[T] {
 ///|
 fn bind_physical_operation_input(
   run : @strategy.CapturedDAG,
-  index : Int,
+  index : Int32,
   binding : @execution.ManagedInputBinding,
 ) -> @execution.ManagedInputBinding? {
   match @strategy.captured_next_managed_operation_input(run, index) {
@@ -201,7 +201,7 @@ pub(all) struct LocalManagedAdvance {
   complete : Bool
   waiting : Bool
   await_io : Bool
-  settlement : Int?
+  settlement : Int32?
   progress : Int64
   work : Int64
 }
@@ -211,14 +211,14 @@ pub(all) struct LocalManagedAdvance {
 /// File custody remains with the installed Store; no Graph payload is exposed.
 pub struct LocalManagedSnapshot {
   key : String
-  maximum_bytes : Int
-  maximum_frame_bytes : Int
-  advance_save : (Int) -> Result[LocalManagedAdvance, LocalDispatchIssue]
+  maximum_bytes : Int32
+  maximum_frame_bytes : Int32
+  advance_save : (Int32) -> Result[LocalManagedAdvance, LocalDispatchIssue]
   take_output : () -> Result[String, LocalDispatchIssue]
   content : () -> Result[@carrier_runtime.SnapshotContent, LocalDispatchIssue]
   release_source : (String) -> Result[Unit, LocalDispatchIssue]
   begin_reload : (String, () -> Bool) -> Result[Unit, LocalDispatchIssue]
-  advance_reload : (Int) -> Result[LocalManagedAdvance, LocalDispatchIssue]
+  advance_reload : (Int32) -> Result[LocalManagedAdvance, LocalDispatchIssue]
   finish : () -> Result[Unit, LocalDispatchIssue]
 }
 
@@ -229,7 +229,7 @@ pub struct LocalManagedSnapshot {
 pub struct LocalManagedRelationSnapshot {
   key : String
   frames : LocalInputFrames
-  advance_save : (Int) -> Result[LocalManagedAdvance, LocalDispatchIssue]
+  advance_save : (Int32) -> Result[LocalManagedAdvance, LocalDispatchIssue]
   take_output : () -> Result[String, LocalDispatchIssue]
   content : () -> Result[@carrier_runtime.SnapshotContent, LocalDispatchIssue]
   release_source : (String, () -> Bool) -> Result[Unit, LocalDispatchIssue]
@@ -237,11 +237,12 @@ pub struct LocalManagedRelationSnapshot {
   begin_reload : () -> Result[Unit, LocalDispatchIssue]
   append_reload : (String) -> Result[Unit, LocalDispatchIssue]
   finish_reload : () -> Result[Unit, LocalDispatchIssue]
-  cleanup_references : (Int) -> Bool
+  cleanup_references : (Int32) -> Bool
   finish : () -> Result[Unit, LocalDispatchIssue]
 }
 
 ///|
+#derive(Eq)
 priv enum SnapshotPhase {
   Saving
   Saved
@@ -250,14 +251,14 @@ priv enum SnapshotPhase {
   Restored
   Finished
   Failed
-} derive(Eq)
+}
 
 ///|
 pub struct LocalManagedDispatchOperations[T] {
-  inputs : Array[LocalManagedInputTransfer[T]]
-  retained_inputs : Array[LocalInputTransfer]
+  inputs : FixedArray[LocalManagedInputTransfer[T]]
+  retained_inputs : FixedArray[LocalInputTransfer]
   execute : () -> Result[Unit, LocalDispatchIssue]
-  advance : (Int) -> Result[LocalManagedAdvance, LocalDispatchIssue]
+  advance : (Int32) -> Result[LocalManagedAdvance, LocalDispatchIssue]
   request_cancel : () -> Bool
   execution_stopped : () -> Bool
   cumulative_provider_work : () -> Result[
@@ -268,7 +269,7 @@ pub struct LocalManagedDispatchOperations[T] {
     Unit,
     LocalDispatchIssue,
   ]
-  advance_finalization : (Int) -> Result[
+  advance_finalization : (Int32) -> Result[
     LocalManagedAdvance,
     LocalDispatchIssue,
   ]
@@ -281,8 +282,8 @@ pub struct LocalManagedDispatchOperations[T] {
     @execution.CarrierManagedCompletedOutput,
     LocalDispatchIssue,
   ]
-  output_rows : () -> Int
-  output_row : (Int) -> Result[String, LocalDispatchIssue]
+  output_rows : () -> Int32
+  output_row : (Int32) -> Result[String, LocalDispatchIssue]
   visit_continuation_relation : ((
     (
       @execution.ManagedCompletedOutput[T],
@@ -331,7 +332,7 @@ pub fn[T] with_local_managed_continuation_relation(
 /// length is UTF-16 code units and cannot be charged as transported bytes.
 fn managed_row_transfer_bytes(
   row : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[Int64, LocalDispatchIssue] {
   @scalar.admit_utf8_length64(row, max_bytes.to_int64()).map_err(_ => {
     Configuration(InputUnavailable)
@@ -553,11 +554,11 @@ fn local_relation_snapshot_reload_capacity(
     wire: { ..limits.wire, max_bytes: bytes, max_nodes: nodes, },
     row: {
       ..limits.row,
-      max_bytes: Int::max(1, Int::min(limits.row.max_bytes, bytes)),
-      max_nodes: Int::min(limits.row.max_nodes, values.nodes),
-      max_text_bytes: Int::min(limits.row.max_text_bytes, values.text_bytes),
+      max_bytes: Int32::max(1, Int32::min(limits.row.max_bytes, bytes)),
+      max_nodes: Int32::min(limits.row.max_nodes, values.nodes),
+      max_text_bytes: Int32::min(limits.row.max_text_bytes, values.text_bytes),
     },
-    max_batch_bytes: Int::max(1, Int::min(limits.max_batch_bytes, bytes)),
+    max_batch_bytes: Int32::max(1, Int32::min(limits.max_batch_bytes, bytes)),
   })
 }
 
@@ -592,7 +593,7 @@ pub fn[T] prepare_local_managed_dispatch(
 /// Prepare Local execution from the exact ordered Relation/Carrier output set.
 pub fn[T] prepare_local_managed_dispatch_with_outputs(
   installed : LocalDispatchModule,
-  outputs : Array[LocalManagedAvailableOutput[T]],
+  outputs : ArrayView[LocalManagedAvailableOutput[T]],
   obligations : @execution.ManagedObligations,
   _output_file_bytes : Int64,
 ) -> Result[LocalManagedDispatchConfiguration[T]?, LocalDispatchIssue] {
@@ -795,7 +796,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     Err(
       LogicalIdentityUnsupported
       | CommonFragmentUnsupported
-      | UnsupportedInputShape
+      | UnsupportedInputShape,
     ) => return Ok(None)
     Err(issue) => return Err(Configuration(issue))
   }
@@ -833,8 +834,8 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
         LogicalIdentityUnsupported
         | CommonFragmentUnsupported
         | UnsupportedInputShape
-        | ComputeUnsupported
-      )
+        | ComputeUnsupported,
+      ),
     ) => return Ok(None)
     Err(issue) => return Err(Preparation(issue))
   }
@@ -1129,9 +1130,9 @@ fn[T] local_managed_canonical_transfer_quote(
 ///|
 pub fn[T] start_local_managed_dispatch(
   setup : LocalManagedDispatchConfiguration[T],
-  retained_relation? : Bool = false,
-  canonical_managed_rows? : Bool = false,
-  on_relation_commit? : ((
+  retained_relation~ : Bool = false,
+  canonical_managed_rows~ : Bool = false,
+  on_relation_commit~ : ((
     @execution.ManagedCompletedOutput[T],
     @execution.CompletedOutput?,
   ) -> Unit)? = None,
@@ -1157,7 +1158,7 @@ pub fn[T] start_local_managed_dispatch(
   let output_row_reader : Ref[
     (
       @execution.CompletedOutput,
-      (Int, Int) -> Result[String, @execution.CompletedExportIssue],
+      (Int32, Int32) -> Result[String, @execution.CompletedExportIssue],
     )?,
   ] = Ref(None)
   let retained : Ref[@execution.ManagedRetainedOutput[T]?] = Ref(None)
@@ -1545,7 +1546,7 @@ pub fn[T] start_local_managed_dispatch(
   let import_extra = Ref(0L)
   let import_scalar_reusable = Ref(0L)
   let import_mutating = Ref(false)
-  let output_row_extent : Ref[Int?] = Ref(None)
+  let output_row_extent : Ref[Int32?] = Ref(None)
   let working_failure : Ref[LocalDispatchIssue?] = Ref(None)
   let reserve_capacity = fn(
     extra : Int64,
@@ -1794,7 +1795,7 @@ pub fn[T] start_local_managed_dispatch(
   let export_frame_extent = fn(
     receipt : @execution.ManagedOutputValueReceipt,
     result : @execution.ManagedResultOccurrence?,
-  ) -> Result[Int, LocalDispatchIssue] {
+  ) -> Result[Int32, LocalDispatchIssue] {
     guard @execution.managed_output_value_row_wire_bound(
         receipt,
         result,
@@ -1804,7 +1805,7 @@ pub fn[T] start_local_managed_dispatch(
       is Some(bytes) else {
       return Err(Configuration(InvalidLimits))
     }
-    let frame = Int::max(setup.imports.max_batch_bytes, bytes)
+    let frame = Int32::max(setup.imports.max_batch_bytes, bytes)
     guard @execution.execution_capacity_inventory_add(
         0L,
         CanonicalWireBytes,
@@ -2091,7 +2092,7 @@ pub fn[T] start_local_managed_dispatch(
   }
   let output_target = @strategy.captured_task_target(setup.run, setup.task)
   let advance_once = fn(
-    quantum : Int,
+    quantum : Int32,
   ) -> Result[LocalManagedAdvance, LocalDispatchIssue] {
     if quantum <= 0 {
       return Err(Configuration(InvalidLimits))
@@ -2405,7 +2406,7 @@ pub fn[T] start_local_managed_dispatch(
     }
   }
   let advance = fn(
-    quantum : Int,
+    quantum : Int32,
   ) -> Result[LocalManagedAdvance, LocalDispatchIssue] {
     if execution_failure.val is Some(issue) {
       return Err(issue)
@@ -2420,8 +2421,49 @@ pub fn[T] start_local_managed_dispatch(
     result
   }
   let operations : LocalManagedDispatchOperations[T] = {
-    inputs: transfers,
-    retained_inputs: retained_transfers,
+    inputs: FixedArray::makei(transfers.length(), index => {
+      let transfer = transfers[index]
+      {
+        ..transfer,
+        append: row => {
+          with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
+            (transfer.append)(row)
+          })
+        },
+        finish: () => {
+          with_managed_scratch_use(
+            scratch_uses,
+            release_owned_scratch,
+            transfer.finish,
+          )
+        },
+      }
+    }),
+    retained_inputs: FixedArray::makei(retained_transfers.length(), index => {
+      let transfer = retained_transfers[index]
+      {
+        ..transfer,
+        begin: () => {
+          with_managed_scratch_use(
+            scratch_uses,
+            release_owned_scratch,
+            transfer.begin,
+          )
+        },
+        append: row => {
+          with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
+            (transfer.append)(row)
+          })
+        },
+        finish: () => {
+          with_managed_scratch_use(
+            scratch_uses,
+            release_owned_scratch,
+            transfer.finish,
+          )
+        },
+      }
+    }),
     execute: fn() {
       if execution_failure.val is Some(issue) {
         return Err(issue)
@@ -2617,7 +2659,7 @@ pub fn[T] start_local_managed_dispatch(
         let poll = match
           @execution.advance_managed_output_values_finish(
             values,
-            Int::min(quantum - work, finalization_work_remaining.val),
+            Int32::min(quantum - work, finalization_work_remaining.val),
           ) {
           Ok(value) => value
           // The finished output exceeds its value limits: keep the cause.
@@ -2647,7 +2689,7 @@ pub fn[T] start_local_managed_dispatch(
           Err(issue) => return Err(issue)
         }
         output_row_extent.val = Some(
-          Int::max(setup.imports.row.max_bytes, extent),
+          Int32::max(setup.imports.row.max_bytes, extent),
         )
       }
       if finalization_storage.val is None {
@@ -2750,7 +2792,7 @@ pub fn[T] start_local_managed_dispatch(
                     if rows < 0 || rows > output_max_rows {
                       return Err(Configuration(InvalidLimits))
                     }
-                    let extra_rows = Int::max(0, rows - initial)
+                    let extra_rows = Int32::max(0, rows - initial)
                     // Result projection and stable ordering own two index arrays. This is
                     // their existing logical cursor-root allowance, not measured heap/RSS.
                     guard @execution.execution_capacity_inventory_add(
@@ -2822,7 +2864,7 @@ pub fn[T] start_local_managed_dispatch(
                 finalization_result_preparation.val = Some(preparation)
               }
               let preparation = finalization_result_preparation.val.unwrap()
-              let remaining = Int::min(
+              let remaining = Int32::min(
                 quantum - work,
                 finalization_work_remaining.val,
               )
@@ -3436,7 +3478,7 @@ pub fn[T] start_local_managed_dispatch(
       let maximum_bytes = if setup.metered_retention {
         setup.imports.wire.max_bytes
       } else {
-        Int::min(
+        Int32::min(
           setup.imports.wire.max_bytes,
           if setup.capacity.retained_bytes > 2147483647L {
             2147483647
@@ -3454,7 +3496,7 @@ pub fn[T] start_local_managed_dispatch(
         maxRows: setup.imports.max_rows,
         maxRowBytes: setup.imports.row.max_bytes,
         maxDepth: setup.imports.row.max_depth,
-        maxFrameBytes: Int::min(maximum_bytes, setup.imports.max_batch_bytes),
+        maxFrameBytes: Int32::min(maximum_bytes, setup.imports.max_batch_bytes),
       }
       let exporting = match
         @execution.prepare_completed_output_export(
@@ -3524,7 +3566,7 @@ pub fn[T] start_local_managed_dispatch(
       let save_work = Ref(0L)
       let save_issue : Ref[LocalDispatchIssue?] = Ref(None)
       let fund_batch_growth = fn(
-        pending : Int,
+        pending : Int32,
       ) -> Result[Bool, @execution.CompletedExportIssue] {
         if !live.val || phase.val != Saving || pending < 0 {
           save_issue.val = Some(Execution(Stopped))
@@ -3610,7 +3652,10 @@ pub fn[T] start_local_managed_dispatch(
         let imported_values = @execution.output_stream_value_usage(content)
         reload_scalar_text.val = @execution.checked_preparation_add_product(
           0L,
-          Int::min(setup.imports.row.max_text_bytes, imported_values.text_bytes).to_int64(),
+          Int32::min(
+            setup.imports.row.max_text_bytes,
+            imported_values.text_bytes,
+          ).to_int64(),
           8L,
         )
         if !live.val ||
@@ -3630,7 +3675,7 @@ pub fn[T] start_local_managed_dispatch(
         None => return Err(Configuration(InvalidLimits))
       }
       let advance_save = fn(
-        quantum : Int,
+        quantum : Int32,
       ) -> Result[LocalManagedAdvance, LocalDispatchIssue] {
         with_local_managed_import_mutation(import_mutating, fn() {
           if !live.val ||
@@ -3670,7 +3715,7 @@ pub fn[T] start_local_managed_dispatch(
           }
           // The same mutation scope excludes another save/reload/finalization
           // debit. Authorize only this finite allowance before entering poll.
-          let allowed = Int::max(
+          let allowed = Int32::max(
             1,
             Int64::min(remaining.val, quantum.to_int64()).to_int(),
           )
@@ -3771,7 +3816,7 @@ pub fn[T] start_local_managed_dispatch(
       // The same snapshot owner retains exact export authority until its
       // physical file is gone. Reloading copies does not transfer cleanup of
       // the old material to a hidden queue or discard its retained allowance.
-      let cleanup_references = fn(quantum : Int) -> Bool {
+      let cleanup_references = fn(quantum : Int32) -> Bool {
         if quantum <= 0 {
           return false
         }
@@ -4338,21 +4383,6 @@ pub fn[T] start_local_managed_dispatch(
   Ok({
     ..operations,
     complete,
-    inputs: operations.inputs.map(transfer => {
-      ..transfer,
-      append: row => {
-        with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
-          (transfer.append)(row)
-        })
-      },
-      finish: () => {
-        with_managed_scratch_use(
-          scratch_uses,
-          release_owned_scratch,
-          transfer.finish,
-        )
-      },
-    }),
     execute: () => {
       with_managed_scratch_use(
         scratch_uses,
@@ -4360,28 +4390,6 @@ pub fn[T] start_local_managed_dispatch(
         operations.execute,
       )
     },
-    retained_inputs: operations.retained_inputs.map(transfer => {
-      ..transfer,
-      begin: () => {
-        with_managed_scratch_use(
-          scratch_uses,
-          release_owned_scratch,
-          transfer.begin,
-        )
-      },
-      append: row => {
-        with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
-          (transfer.append)(row)
-        })
-      },
-      finish: () => {
-        with_managed_scratch_use(
-          scratch_uses,
-          release_owned_scratch,
-          transfer.finish,
-        )
-      },
-    }),
     advance: quantum => {
       with_managed_scratch_use(scratch_uses, release_owned_scratch, () => {
         (operations.advance)(quantum)
@@ -4402,14 +4410,14 @@ pub fn[T] start_local_managed_dispatch(
 
 ///|
 pub fn start_local_managed_dispatch_node(
-  setup : LocalManagedDispatchConfiguration[Int],
-  retained_relation? : Bool = false,
-  canonical_managed_rows? : Bool = false,
-  on_relation_commit? : ((
-    @execution.ManagedCompletedOutput[Int],
+  setup : LocalManagedDispatchConfiguration[Int32],
+  retained_relation~ : Bool = false,
+  canonical_managed_rows~ : Bool = false,
+  on_relation_commit~ : ((
+    @execution.ManagedCompletedOutput[Int32],
     @execution.CompletedOutput?,
   ) -> Unit)? = None,
-) -> Result[LocalManagedDispatchOperations[Int], LocalDispatchIssue] {
+) -> Result[LocalManagedDispatchOperations[Int32], LocalDispatchIssue] {
   start_local_managed_dispatch(
     setup,
     retained_relation~,

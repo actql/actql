@@ -3,11 +3,11 @@
 /// snapshot emission/parsing. This does not fund the preceding execution or
 /// output export: their same checked Plan remains independently responsible.
 fn recursive_snapshot_layout(
-  logical_bytes : Int,
-  logical_nodes : Int,
-  logical_depth : Int,
-  fields : Int,
-  name_bytes : Int,
+  logical_bytes : Int32,
+  logical_nodes : Int32,
+  logical_depth : Int32,
+  fields : Int32,
+  name_bytes : Int32,
 ) -> ScalarSnapshotLayout? {
   // The logical {sort:"relation",value:ROWS} adds two value nodes and one
   // open container to the bare rows Array. Keys are not value nodes. Byte
@@ -169,9 +169,9 @@ fn recursive_snapshot_layout(
 /// The occurrence supplies the same admitted schema and name geometry.
 pub fn original_recursive_result_snapshot_capacity(
   occurrence : @execution.ManagedResultOccurrence,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> (Int64, Int64)? {
   let schema = @results.port_schema(
     @execution.managed_result_occurrence_port(occurrence),

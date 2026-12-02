@@ -1,7 +1,7 @@
 ///|
 test "composition assertion and Effect retain the existing named Result owner" {
   let text = "FROM pair |> ASSERT UNIQUE BY (x) |> RESULT updates |> EFFECT save UPDATE TARGET 'connector://crm-main/Test_Record__c' MAPPING `mapping:fixture.v1` FROM RESULT updates ID x SET (Name = y)"
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     pair_context(),
     construction_limits(),
@@ -28,7 +28,7 @@ test "Effect evaluates pure SET values and refuses foreign Result inputs" {
     "unknown ID x SET (Name = y)", "updates ID missing SET (Name = y)", "updates ID x SET (Name = y, Name = x)",
   ]
   for index in 0..<refused.length() {
-    let result = compile(
+    let result = @query_program.compile(
       @query.parse_query(prefix + refused[index], syntax_limits()).unwrap(),
       pair_context(),
       construction_limits(),
@@ -42,7 +42,7 @@ test "Effect evaluates pure SET values and refuses foreign Result inputs" {
   }
   // The adopted pure-SET contract evaluates against the selected Result in
   // the ordinary Relation owner, then supplies a field to the closed Effect.
-  let computed = compile(
+  let computed = @query_program.compile(
     @query.parse_query(
       prefix + "updates ID x SET (Name = y + 1)",
       syntax_limits(),
@@ -127,8 +127,8 @@ test "Effect evaluates pure SET values and refuses foreign Result inputs" {
     @wire.text(@wire.required(assignment, "field").unwrap()).unwrap(),
     fields[1],
   )
-  assert_eq(semantic(computed).split("\"values\":{").length(), 2)
-  let actual = compile(
+  assert_eq(semantic(computed).split("\"values\":{").count(), 2)
+  let actual = @query_program.compile(
     @query.parse_query(
       prefix + "updates ID x SET (Name = 'é\\r\\n')",
       syntax_limits(),
@@ -141,7 +141,7 @@ test "Effect evaluates pure SET values and refuses foreign Result inputs" {
 
 ///|
 test "unshared WITH retains its ordinary Source predicate exactly once" {
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     @query.parse_query_script(
       "WITH kept AS (FROM orders |> WHERE id = id |> SELECT id) FROM kept |> SELECT id",
       syntax_limits(),
@@ -154,7 +154,7 @@ test "unshared WITH retains its ordinary Source predicate exactly once" {
     body.contains("\"filter\":{\"eq\":[{\"field\":\"id\"},{\"field\":\"id\"}]}"),
   )
   assert_false(body.contains("\"filter\":{\"literal\":true}"))
-  assert_eq(body.split("\"eq\"").length(), 2)
+  assert_eq(body.split("\"eq\"").count(), 2)
   assert_eq(@program.stage_count(actual), 2)
 }
 
@@ -162,14 +162,14 @@ test "unshared WITH retains its ordinary Source predicate exactly once" {
 test "WITH JOIN retains the authored output guard rather than the frontend default" {
   let text = "WITH joined AS (SELECT l.x AS x FROM pair AS l JOIN pair AS r ON l.x = r.x MAX_OUTPUT_ROWS 10) FROM joined |> RESULT updates"
   let script = @query.parse_query_script(text, syntax_limits()).unwrap()
-  let actual = compile_query_script(
+  let actual = @query_program.compile_query_script(
     script,
     pair_context(),
     construction_limits(),
   ).unwrap()
   assert_true(semantic(actual).contains("\"max_output_rows\":10"))
   assert_true(
-    compile_query_script(script, pair_context(), {
+    @query_program.compile_query_script(script, pair_context(), {
       ..construction_limits(),
       max_join_output_rows: 9L,
     })
@@ -180,7 +180,7 @@ test "WITH JOIN retains the authored output guard rather than the frontend defau
 ///|
 test "text Effect continuation keeps a retained Result at its own Stage boundary" {
   let text = "FROM pair |> ASSERT UNIQUE BY (x) |> INFER score ITEM KEY (x) INPUT (n = y) KEEP (x, y) AS assessment |> SELECT x, y |> RESULT classified |> WHERE y > 0 |> EXTEND 'next' AS next_name |> RESULT updates |> EFFECT save UPDATE TARGET 'connector://c/T' MAPPING m FROM RESULT updates ID x SET (Name = next_name)"
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     pair_context(),
     construction_limits(),
@@ -210,7 +210,7 @@ test "Model Result continuation cannot discard immutable range carriers or earli
       "FROM pair |> RESULT before" + infer + " |> SELECT x, y" + effect,
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),

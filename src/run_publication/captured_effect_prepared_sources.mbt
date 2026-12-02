@@ -14,12 +14,12 @@ pub fn prepared_captured_effect_run_sources(
   captured : PublicationContract,
   prepared : PreparedCapturedEffectRun,
   preview : EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[PublicationContract],
   store_authority_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Array[CapturedEffectSourceArtifact], RunEvidenceChainIssue] {
   match
     validate_prepared_effectful_computation_evidence_chain(

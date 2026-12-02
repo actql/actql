@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum LatePolicy {
   DropLate
   MarkLate
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum WatermarkSource {

@@ -8,11 +8,11 @@ test "short COMMAND refuses unresolved lowering at both actual compiler entrance
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
     assert_true(
-      compile(query, pair_context(), construction_limits())
+      @query_program.compile(query, pair_context(), construction_limits())
       is Err(UnsupportedEffect),
     )
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.single_query_script(query),
         pair_context(),
         construction_limits(),
@@ -29,7 +29,7 @@ test "short COMMAND lowers the original published installation and retained auth
     syntax_limits(),
   ).unwrap()
   let publication = command_publication_bind("installation")
-  let program = compile(
+  let program = @query_program.compile(
     query,
     pair_context(),
     construction_limits(),
@@ -43,7 +43,7 @@ test "short COMMAND lowers the original published installation and retained auth
 
 ///|
 fn short_command_program(text : String, mode : String) -> @program.Program {
-  compile(
+  @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     pair_context(),
     construction_limits(),
@@ -145,7 +145,7 @@ test "short COMMAND rejects wrong target mode unknown fields and unresolved or a
       ),
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -160,7 +160,7 @@ test "short COMMAND rejects wrong target mode unknown fields and unresolved or a
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(
+    @query_program.compile(
       query,
       pair_context(),
       construction_limits(),
@@ -178,7 +178,7 @@ test "short COMMAND rejects wrong target mode unknown fields and unresolved or a
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(
+    @query_program.compile(
       query,
       pair_context(),
       construction_limits(),
@@ -193,13 +193,13 @@ test "short COMMAND ordinary and Script entrances agree and keep public Results 
   let text = "FROM pair |> RESULT visible |> EFFECT sent COMMAND mail.send ID x INPUT (body = 'original')"
   let publication = command_publication_bind("installation")
   let parsed = @query.parse_query(text, syntax_limits()).unwrap()
-  let first = compile(
+  let first = @query_program.compile(
     parsed,
     pair_context(),
     construction_limits(),
     command_targets=Some(publication),
   ).unwrap()
-  let second = compile_query_script(
+  let second = @query_program.compile_query_script(
     @query.single_query_script(parsed),
     pair_context(),
     construction_limits(),
@@ -328,14 +328,14 @@ test "short COMMAND CTE and set inputs use only their actual completed exported 
   ).unwrap()
   // The original ID expression now shares the ordinary expression resolver.
   // Keep the missing-column refusal and demand its exact authored location.
-  guard compile(
+  guard @query_program.compile(
       query,
       pair_context(),
       construction_limits(),
       command_targets=Some(command_publication_bind("installation")),
     )
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(origin), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(origin), }),
     ) else {
     fail("missing Command ID must retain the original reference diagnostic")
   }
@@ -351,7 +351,7 @@ test "short COMMAND and declared postlude compose one effects object without nam
     "FROM pair |> RESULT visible |> EFFECT sent COMMAND mail.send ID x INPUT (body = 'same'); EFFECT later COMMAND FROM RESULT visible AS t TARGET t.x CONTRACT `command:legacy.v1` INPUT ();",
     syntax_limits(),
   ).unwrap()
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     script,
     pair_context(),
     construction_limits(),
@@ -376,7 +376,7 @@ test "short COMMAND target selection honors its original expression work bound" 
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(
+    @query_program.compile(
       query,
       pair_context(),
       { ..construction_limits(), max_expression_work: 0, },

@@ -12,9 +12,9 @@ priv struct CompletedNumbers {
   id : String
   names : Array[String]
   columns : Array[CompletedNumberColumn]
-  count : Int
+  count : Int32
   // Composed physical row coordinates, not a chain of mutable views.
-  selection : Array[Int]?
+  selection : Array[Int32]?
 }
 
 ///|
@@ -42,9 +42,9 @@ priv struct CompletedColumns {
   id : String
   names : Array[String]
   columns : Array[Array[Value]]
-  count : Int
+  count : Int32
   // Composed physical row coordinates, not a chain of mutable views.
-  selection : Array[Int]?
+  selection : Array[Int32]?
 }
 
 ///|
@@ -165,12 +165,12 @@ impl RelationRows for CompletedTable with fn field_names(self) {
 priv enum CompletedStore {
   RowStore(TableStore[Table])
   PhysicalStore(TableStore[CompletedTable])
-  ImportedStore(Int, @pipeline.Target, CompletedTable)
-  RetainedStore(Int, @pipeline.Target, RetainedOutputMaterial)
+  ImportedStore(Int32, @pipeline.Target, CompletedTable)
+  RetainedStore(Int32, @pipeline.Target, RetainedOutputMaterial)
 }
 
 ///|
-fn CompletedStore::input_count(self : CompletedStore) -> Int {
+fn CompletedStore::input_count(self : CompletedStore) -> Int32 {
   match self {
     RowStore(store) => store.wiring.input_count
     PhysicalStore(store) => store.wiring.input_count
@@ -181,7 +181,7 @@ fn CompletedStore::input_count(self : CompletedStore) -> Int {
 ///|
 fn CompletedStore::table_at(
   self : CompletedStore,
-  slot : Int,
+  slot : Int32,
 ) -> CompletedTable? {
   match self {
     RowStore(store) => store.tables[slot].map(held => RowTable(held.table))

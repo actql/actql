@@ -18,7 +18,7 @@ test "Table CTAS and Pipe lower to a private Table input without a Named Result"
       Err(_) => fail("Table syntax rejected: " + source)
     }
     let program = match
-      compile(
+      @query_program.compile(
         query,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -49,18 +49,22 @@ test "Table lowering rejects missing ambiguous and incompatible bindings" {
   let context = { ..fixture_context(), inputs: [], }
   let create = table_write_fixture(Create)
   assert_true(
-    compile(query, context, construction_limits())
+    @query_program.compile(query, context, construction_limits())
     is Err(TableWriteBinding(UnknownTable)),
   )
   assert_true(
-    compile(query, context, construction_limits(), table_writes=[create, create])
+    @query_program.compile(query, context, construction_limits(), table_writes=[
+      create, create,
+    ])
     is Err(TableWriteBinding(AmbiguousTable)),
   )
   let replace = table_write_fixture(
     Replace("12345678-1234-1234-1234-123456789abc", "sha256:" + "d".repeat(64)),
   )
   assert_true(
-    compile(query, context, construction_limits(), table_writes=[replace])
+    @query_program.compile(query, context, construction_limits(), table_writes=[
+      replace,
+    ])
     is Err(TableWriteBinding(ActionMismatch)),
   )
 }
@@ -71,12 +75,12 @@ test "Table OR REPLACE preserves its fixed selected action and expected generati
     "SELECT 1 AS id |> EFFECT save CREATE OR REPLACE TABLE analytics.report",
     syntax_limits(),
   ).unwrap()
-  let actions : Array[TableWriteAction] = [
+  let actions : Array[@query_program.TableWriteAction] = [
     Create,
     Replace("12345678-1234-1234-1234-123456789abc", "sha256:" + "d".repeat(64)),
   ]
   for action in actions {
-    let program = compile(
+    let program = @query_program.compile(
       query,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -100,7 +104,7 @@ test "Table OR REPLACE preserves its fixed selected action and expected generati
 test "Table private capture lowers sparse Graph rows without public Results" {
   let source = "WITH persons AS (SELECT 2 AS person_key, 'a' AS tenant_key, CAST(NULL AS FLOAT64) AS p UNION ALL SELECT 1 AS person_key, 'a' AS tenant_key, 7 AS p), companies AS (SELECT 3 AS person_key, 'a' AS tenant_key), g AS (GRAPH (NODE TABLES (persons AS N KEY (person_key, tenant_key) LABEL Person PROPERTIES (p), companies AS M KEY (person_key, tenant_key) LABEL Company NO PROPERTIES))) FROM g |> node_rows() |> DROP id, labels, tenant_key |> ORDER BY person_key |> EFFECT save CREATE TABLE analytics.report"
   let script = @query.parse_query_script(source, syntax_limits()).unwrap()
-  let compiled = compile_query_script(
+  let compiled = @query_program.compile_query_script(
     script,
     { ..fixture_context(), inputs: [], },
     construction_limits(),
@@ -124,7 +128,7 @@ test "Table private capture lowers sparse Graph rows without public Results" {
 
 ///|
 test "Table terminal publishes only authored prefix Results and keeps its final input private" {
-  let cases : Array[(String, TableWriteAction)] = [
+  let cases : Array[(String, @query_program.TableWriteAction)] = [
     ("CREATE TABLE", Create),
     (
       "CREATE OR REPLACE TABLE",
@@ -135,7 +139,7 @@ test "Table terminal publishes only authored prefix Results and keeps its final 
     ),
   ]
   for (statement, action) in cases {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         statement +
         " analytics.report AS (SELECT 1 AS id |> RESULT before_write |> WHERE id = 2)",
@@ -196,7 +200,7 @@ test "Table terminal publishes only authored prefix Results and keeps its final 
 
 ///|
 test "Table terminal authored final Result stays public without a second primary export" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "CREATE TABLE analytics.report AS (SELECT 1 AS id |> RESULT final)",
       syntax_limits(),
@@ -225,7 +229,7 @@ test "Table terminal authored final Result stays public without a second primary
 
 ///|
 test "ordinary nonterminal RESULT keeps its primary tail outside Table writes" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT 1 AS id |> RESULT before_write |> WHERE id = 2",
       syntax_limits(),

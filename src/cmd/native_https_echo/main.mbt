@@ -7,7 +7,7 @@ fn required(matches : @argparse.Matches, name : String) -> String {
 }
 
 ///|
-fn required_int(matches : @argparse.Matches, name : String) -> Int {
+fn required_int(matches : @argparse.Matches, name : String) -> Int32 {
   @string.from_str(required(matches, name)) catch {
     _ => abort("invalid integer option --" + name)
   }

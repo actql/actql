@@ -12,9 +12,9 @@ pub(all) enum ResidentEffectCapturedInvocationIssue {
 pub fn ResidentEffectProducerExecuted::invocation_for_capture(
   self : ResidentEffectProducerExecuted,
   journal : @journal.Journal,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   ResidentEffectCapturedInvocationIssue,
@@ -90,9 +90,9 @@ pub fn ResidentSourceCompute::effect_source_publication_invocation(
   capture_started_at : String,
   capture_completed_at : String,
   limits : @host.PublicationOutputExportLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (
     ResidentSourcePublicationObservation,

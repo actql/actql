@@ -34,17 +34,17 @@ pub(all) enum ClientSerializationPrefixIssue {
 ///|
 fn serialization_prefix_provider(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  acquired? : Bool = false,
-  whole? : Bool = false,
-  query_time? : (
+  acquired~ : Bool = false,
+  whole~ : Bool = false,
+  query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
   )? = None,
@@ -105,8 +105,8 @@ fn serialization_prefix_provider(
 /// Derive from the same selected provider, not a Host guess or row sample.
 pub fn client_serialization_prefix_capacity(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
@@ -123,8 +123,8 @@ pub fn client_serialization_prefix_capacity(
 ///|
 pub fn start_client_serialization_prefix(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
@@ -132,7 +132,7 @@ pub fn start_client_serialization_prefix(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   ledger : @resources.Ledger,
-  workspace? : @execution.ExecutionCapacity? = None,
+  workspace~ : @execution.ExecutionCapacity? = None,
 ) -> Result[ClientSerializationPrefix, ClientSerializationPrefixIssue] {
   guard serialization_prefix_provider(
       prepared, task, step, installed_contracts, values_body, fragment_body, ordered_body,
@@ -156,8 +156,8 @@ pub fn start_client_serialization_prefix(
 ///|
 pub fn client_acquired_serialization_prefix_capacity(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
@@ -184,8 +184,8 @@ pub fn client_acquired_serialization_prefix_capacity(
 /// The caller retains capture custody until this prefix confirms cleanup.
 pub fn start_client_acquired_serialization_prefix(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   source : @query.CapturedInputSource,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
@@ -194,8 +194,8 @@ pub fn start_client_acquired_serialization_prefix(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   ledger : @resources.Ledger,
-  workspace? : @execution.ExecutionCapacity? = None,
-  keyed? : @publication_host.ClientKeyedLookupInput? = None,
+  workspace~ : @execution.ExecutionCapacity? = None,
+  keyed~ : @publication_host.ClientKeyedLookupInput? = None,
 ) -> Result[ClientSerializationPrefix, ClientSerializationPrefixIssue] {
   start_client_acquired_serialization_prefix_owned(
     prepared,
@@ -221,8 +221,8 @@ pub fn start_client_acquired_serialization_prefix(
 // retain their previous entry; this is not a generic callback or new Owner.
 fn start_client_acquired_serialization_prefix_owned(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   source : @query.CapturedInputSource,
   installed_contracts : ClientInstalledSequenceContracts,
   values_body : String,
@@ -301,7 +301,7 @@ fn start_client_acquired_serialization_prefix_owned(
 // these liveness callbacks and input/row-buffer constructors can enter.
 fn prepare_acquired_serialization_prefix_inputs(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
   source : @query.CapturedInputSource,
   sequence : @execution.GeneratedSequence,
   original_query : @sourceviews.QueryAcquisition,
@@ -389,7 +389,7 @@ fn prepare_acquired_serialization_prefix_inputs(
 fn borrow_serialization_whole_captures(
   captures : Array[@row_source_host.RowSourceCapture],
   ledger : @resources.Ledger,
-  max_work : Int,
+  max_work : Int32,
 ) -> @row_source_host.RowCapturedInputs? {
   if max_work < 0 || captures.is_empty() || captures.length() > max_work / 2 {
     return None
@@ -416,14 +416,14 @@ fn prepare_whole_serialization_prefix_inputs(
   sequence : @execution.GeneratedSequence,
   captures : @row_source_host.RowCapturedInputs,
   ledger : @resources.Ledger,
-  occurrence? : Int? = None,
+  occurrence~ : Int32? = None,
 ) -> Result[Array[@local.ManagedProviderInput], ClientSerializationPrefixIssue] {
   let owner = @execution.generated_sequence_owner(sequence)
   let lower = @lower.bound_preparation(owner)
   let program = @checked.source_identity(
     @strategy.graph_program(@publication_host.prepared_client_graph(prepared)),
   )
-  let slots : Array[Int] = []
+  let slots : Array[Int32] = []
   let inputs : Array[@local.ManagedProviderInput] = []
   let count = @row_source_host.row_captured_inputs_count(captures)
   if occurrence is Some(index) && (index < 0 || index >= count) {
@@ -451,7 +451,7 @@ fn prepare_whole_serialization_prefix_inputs(
   }
   let mut used = 0
   let observed = Array::make(slots.length(), false)
-  let steps : Array[Int] = []
+  let steps : Array[Int32] = []
   for index in 0..<@execution.generated_sequence_step_count(sequence) {
     guard @execution.generated_sequence_step_index_at(sequence, index)
       is Some(step) &&
@@ -487,7 +487,7 @@ fn prepare_whole_serialization_prefix_inputs(
 priv struct ClientSerializationUpstream {
   sequence : @execution.GeneratedSequence
   target : @pipeline.Target
-  input : Int
+  input : Int32
   nonexpanding : Bool
 }
 
@@ -505,9 +505,9 @@ priv struct ClientPricedSerializationUpstream {
 // come from the checked graph, not from Source response shape.
 fn terminal_serialization_upstream_edge(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  upstream : Int,
-) -> (Int, @pipeline.Target)? {
+  task : Int32,
+  upstream : Int32,
+) -> (Int32, @pipeline.Target)? {
   let graph = @publication_host.prepared_client_graph(prepared)
   let count = @strategy.graph_task_count(graph) - 1
   guard count >= 1 &&
@@ -524,8 +524,8 @@ fn terminal_serialization_upstream_edge(
     return None
   }
   let mut match_input = None
-  let inputs : Array[Int] = []
-  let producers : Array[Int] = []
+  let inputs : Array[Int32] = []
+  let producers : Array[Int32] = []
   for index in 0..<count {
     guard @strategy.graph_data_at(graph, index) is Some(edge) &&
       @strategy.data_edge_consumer(edge) == task &&
@@ -555,8 +555,8 @@ fn terminal_serialization_upstream_edge(
 ///|
 fn prepare_terminal_serialization_upstream(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
-  upstream : Int,
+  task : Int32,
+  upstream : Int32,
   contracts : ClientInstalledSequenceContracts,
 ) -> ClientSerializationUpstream? {
   guard terminal_serialization_upstream_edge(prepared, task, upstream)
@@ -610,7 +610,7 @@ fn prepare_terminal_serialization_upstream(
 fn terminal_serialization_projection_node_bound(
   sequence : @execution.GeneratedSequence,
   read : @execution.SuppliedRelationRead,
-) -> Int? {
+) -> Int32? {
   let steps = @execution.generated_sequence_step_count(sequence)
   let input_fields = @schema.field_count(
     @execution.supplied_relation_read_schema(read),
@@ -636,7 +636,7 @@ fn terminal_serialization_projection_node_bound(
     @execution.checked_preparation_add_product(
       1L,
       values,
-      Int::max(1, Int::max(input_fields, output_fields)).to_int64() + 1L,
+      Int32::max(1, Int32::max(input_fields, output_fields)).to_int64() + 1L,
     )
     is Some(roots) &&
     @execution.checked_preparation_add_product(1L, roots, 3L) is Some(nodes) &&
@@ -673,7 +673,7 @@ fn price_terminal_serialization_upstreams(
       read,
     )
     let execution = if original.nonexpanding {
-      let max_rows = Int::min(execution.rows.max_rows, Int::max(1, count))
+      let max_rows = Int32::min(execution.rows.max_rows, Int32::max(1, count))
       let rows = { ..execution.rows, max_rows, }
       // The existing complete-schema proof covers Text/Signed64 and
       // bounded references/containers, not just immediate numeric fields.
@@ -685,7 +685,7 @@ fn price_terminal_serialization_upstreams(
         leaf_only=true,
       ).bind(proof => client_local_inventory_nodes(proof, max_rows))
       let nodes = match (nodes, projection_nodes) {
-        (Some(schema), Some(actual)) => Some(Int::min(schema, actual))
+        (Some(schema), Some(actual)) => Some(Int32::min(schema, actual))
         (Some(schema), None) => Some(schema)
         (None, Some(actual)) => Some(actual)
         (None, None) => None
@@ -697,11 +697,11 @@ fn price_terminal_serialization_upstreams(
             ..rows,
             input_values: {
               ..rows.input_values,
-              max_nodes: Int::min(rows.input_values.max_nodes, nodes),
+              max_nodes: Int32::min(rows.input_values.max_nodes, nodes),
             },
             output_values: {
               ..rows.output_values,
-              max_nodes: Int::min(rows.output_values.max_nodes, nodes),
+              max_nodes: Int32::min(rows.output_values.max_nodes, nodes),
             },
           }
       }
@@ -776,7 +776,7 @@ fn price_terminal_serialization_upstreams(
 priv struct ClientSerializationUpstreamExecution {
   upstream : Array[@local.ManagedProviderExecution?]
   outputs : Array[@execution.CompletedOutput?]
-  mut current : Int
+  mut current : Int32
   mut downstream : @local.ManagedProviderExecution?
   mut starting : Bool
   mut advancing : Bool
@@ -786,7 +786,7 @@ priv struct ClientSerializationUpstreamExecution {
 ///|
 fn advance_terminal_serialization_child(
   child : @local.ManagedProviderExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   let result = @local.advance_managed_provider(child, quantum)
   match @local.managed_provider_cumulative_work(child) {
@@ -798,7 +798,7 @@ fn advance_terminal_serialization_child(
 ///|
 fn advance_cancelled_serialization_upstream(
   children : ClientSerializationUpstreamExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   let mut selected = children.downstream.filter(child => {
     !@local.managed_provider_stopped(child)
@@ -831,7 +831,7 @@ fn advance_serialization_upstream(
   provider : @local.ManagedProvider,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   // A child may report final completion with zero work. That is an internal
   // handoff, not a zero-work public continuation: enter the next ready
@@ -1174,7 +1174,7 @@ fn start_retained_serialization_prefix_provider(
 ///|
 pub fn advance_client_serialization_prefix(
   value : ClientSerializationPrefix,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   if value.child_cleaned {
     return Ok(@local.managed_provider_stopped_poll(0L, 0L))

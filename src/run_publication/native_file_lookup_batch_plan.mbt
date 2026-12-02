@@ -31,9 +31,9 @@ pub fn issue_native_file_lookup_batch_plan(
   barrier_cid : String,
   keys : PublicationContract,
   transport : PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationContractIssue] {
   guard valid_contract_cid(barrier_cid) &&
     keys.name == "request_key_set" &&

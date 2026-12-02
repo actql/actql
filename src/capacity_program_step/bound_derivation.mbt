@@ -3,10 +3,10 @@
 /// request for checked premises, not an application or a capacity guarantee.
 pub struct BoundDerivation {
   pipeline : @pipeline.CheckedPipeline
-  index : Int
+  index : Int32
   unit : @arithmetic.BoundUnit
-  input_count : Int
-  fallback_input_count : Int?
+  input_count : Int32
+  fallback_input_count : Int32?
   priv step : @pipeline.CheckedStep
   priv rule : Rule
   priv law : String
@@ -17,7 +17,7 @@ pub struct BoundDerivation {
 pub struct BoundOperand {
   target : @pipeline.Target
   unit : @arithmetic.BoundUnit
-  edge : Int
+  edge : Int32
 }
 
 ///|
@@ -26,9 +26,9 @@ pub struct BoundOperand {
 /// validations. Bound Parameters must belong to this exact pipeline.
 pub fn prepare_bound_derivation(
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
-  unit? : @arithmetic.BoundUnit = @arithmetic.Rows,
-  bindings? : CountBindings? = None,
+  index : Int32,
+  unit~ : @arithmetic.BoundUnit = @arithmetic.Rows,
+  bindings~ : CountBindings? = None,
 ) -> Result[BoundDerivation, Issue] {
   if bindings is Some(bound) && !physical_equal(bound.pipeline, pipeline) {
     return Err(BindingOwnerMismatch)
@@ -72,8 +72,8 @@ pub fn prepare_bound_derivation(
 /// or index returns None without allocating an input array.
 pub fn bound_derivation_input_at(
   derivation : BoundDerivation,
-  operand_count : Int,
-  index : Int,
+  operand_count : Int32,
+  index : Int32,
 ) -> BoundOperand? {
   if index < 0 ||
     index >= operand_count ||
@@ -113,10 +113,10 @@ pub fn check_prepared_bound(
   derivation : BoundDerivation,
   proof : @wire.ProgramProofClaim,
   inputs : Array[BoundInput],
-  max_work : Int,
-  max_input_work? : Int = 2147483647,
-  max_operand_work? : Int = 2147483647,
-) -> (Result[StepBound, Issue], (Int, Int)) {
+  max_work : Int32,
+  max_input_work~ : Int32 = 2147483647,
+  max_operand_work~ : Int32 = 2147483647,
+) -> (Result[StepBound, Issue], (Int32, Int32)) {
   if max_work < 0 {
     return (Err(InvalidInputWorkLimit), (0, 0))
   }
@@ -145,7 +145,7 @@ pub fn check_prepared_bound(
 /// means that rule cannot transfer this measure, not that no other bound exists.
 pub fn forwarded_bound_target(
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
   unit : @arithmetic.BoundUnit,
 ) -> @pipeline.Target? {
   guard @pipeline.step_at(pipeline, index) is Some(step) else { return None }

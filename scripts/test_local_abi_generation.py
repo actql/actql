@@ -1,5 +1,6 @@
 """Independent declaration mutations fail at the named source boundary."""
 import importlib.util
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -20,6 +21,25 @@ def load(name, path):
 
 WASM = load('wasm_binding', ROOT / 'scripts/generate-local-wasm-abi.py')
 NATIVE = load('native_binding', ROOT / 'scripts/generate-local-native-runtime-binding.py')
+WASM_DECLARATION_SOURCES = (
+    ROOT / WASM.WASM_EXPORT_SOURCE,
+    *sorted((ROOT / 'src/client_host_wasm').glob('*.mbt')),
+    ROOT / 'src/physical_resources/imported_child_ledger_wasm.mbt',
+    ROOT / 'src/physical_resources/platform_vm_capacity_wasm.mbt',
+)
+
+
+def mutate_buffer_fill_signature(source, *, swap=False, start_type=None):
+    declaration, = re.finditer(
+        r'^pub fn fill\(\s*nonce : Int64,\s*handle : Int(?:32)?,\s*'
+        r'(start : Int(?:32)?)(,\s*)(count : Int(?:32)?)(?=\s*,?\s*\))',
+        source, re.M)
+    start, separator, count = declaration.groups()
+    if start_type is not None:
+        start = 'start : ' + start_type
+    if swap:
+        start, count = count, start
+    return source[:declaration.start(1)] + start + separator + count + source[declaration.end(3):]
 
 
 class BindingMutationTests(unittest.TestCase):
@@ -50,7 +70,8 @@ class BindingMutationTests(unittest.TestCase):
         self.assertEqual([(p['name'], p['type']) for p in scope['parameters']],
                          [('ticket', 'i32'), ('mode', 'i32'), ('stamp', 'i32')])
         self.assertEqual(scope['result'], 'i64')
-        self.assertIn('24 bytes on positive return', scope['parameters'][2]['unit'])
+        self.assertIn('40-byte stamp', scope['parameters'][2]['unit'])
+        self.assertIn('48-byte Publication predecessor', scope['parameters'][2]['unit'])
         self.assertEqual(WASM.CONTRACT_OUTPUT.read_text(), WASM.render_contract())
         self.assertEqual(WASM.OUTPUT.read_text(), WASM.render())
         self.assertEqual(WASM.COMPILER_OUTPUT.read_text(), WASM.render_compiler_header())
@@ -67,19 +88,18 @@ class BindingMutationTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for path in [ROOT / 'src/client_host_wasm/moon.pkg',
-                         *sorted((ROOT / 'src/client_host_wasm').glob('*.mbt')),
-                         ROOT / 'src/physical_resources/imported_child_ledger_wasm.mbt',
-                         ROOT / 'src/physical_resources/platform_vm_capacity_wasm.mbt']:
+            for path in WASM_DECLARATION_SOURCES:
                 target = root / path.relative_to(ROOT)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(path.read_bytes())
             path = root / 'src/client_host_wasm/buffers.mbt'
-            source = path.read_text()
-            original = 'pub fn fill(nonce : Int64, handle : Int, start : Int, count : Int)'
-            changed = 'pub fn fill(nonce : Int64, handle : Int, count : Int, start : Int)'
-            self.assertEqual(source.count(original), 1)
-            path.write_text(source.replace(original, changed, 1))
+            path.write_text(mutate_buffer_fill_signature(path.read_text(), swap=True))
+            with self.assertRaisesRegex(ValueError, 'export declaration differs from original'):
+                WASM.render_contract(root)
+            facade = root / WASM.WASM_EXPORT_SOURCE
+            facade.write_text(mutate_buffer_fill_signature(facade.read_text(), swap=True).replace(
+                '@host.fill(nonce, handle, start, count)',
+                '@host.fill(nonce, handle, count, start)', 1))
             contract = json.loads(WASM.render_contract(root))
             fill = next(entry for entry in contract['exports']
                         if entry['name'] == 'actql_buffer_fill')
@@ -92,10 +112,7 @@ class BindingMutationTests(unittest.TestCase):
     def test_scalar_width_and_same_type_order_change_generated_binding(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for path in [ROOT / 'src/client_host_wasm/moon.pkg',
-                         *sorted((ROOT / 'src/client_host_wasm').glob('*.mbt')),
-                         ROOT / 'src/physical_resources/imported_child_ledger_wasm.mbt',
-                         ROOT / 'src/physical_resources/platform_vm_capacity_wasm.mbt']:
+            for path in WASM_DECLARATION_SOURCES:
                 target = root / path.relative_to(ROOT)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(path.read_bytes())
@@ -103,22 +120,25 @@ class BindingMutationTests(unittest.TestCase):
             old = path.read_text()
             baseline = WASM.render(root)
             self.assertEqual(baseline, WASM.render())
-            for before, after in [('start : Int, count : Int', 'count : Int, start : Int'),
-                                  ('start : Int, count : Int', 'start : Int64, count : Int')]:
-                self.assertIn(before, old)
-                path.write_text(old.replace(before, after, 1))
+            facade = root / WASM.WASM_EXPORT_SOURCE
+            original_facade = facade.read_text()
+            for swap, start_type in [(True, None), (False, 'Int64')]:
+                path.write_text(mutate_buffer_fill_signature(old, swap=swap, start_type=start_type))
+                modified = mutate_buffer_fill_signature(original_facade, swap=swap, start_type=start_type)
+                if swap:
+                    modified = modified.replace('@host.fill(nonce, handle, start, count)',
+                                                '@host.fill(nonce, handle, count, start)', 1)
+                facade.write_text(modified)
                 self.assertNotEqual(WASM.render(root), baseline)
-            path.write_text(old.replace('start : Int, count : Int', 'start : String, count : Int', 1))
+            facade.write_text(original_facade)
+            path.write_text(mutate_buffer_fill_signature(old, start_type='String'))
             with self.assertRaisesRegex(ValueError, 'parameter declaration'):
                 WASM.render(root)
 
     def test_journal_buffer_imports_require_complete_original_borrow_contract(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for path in [ROOT / 'src/client_host_wasm/moon.pkg',
-                         *sorted((ROOT / 'src/client_host_wasm').glob('*.mbt')),
-                         ROOT / 'src/physical_resources/imported_child_ledger_wasm.mbt',
-                         ROOT / 'src/physical_resources/platform_vm_capacity_wasm.mbt']:
+            for path in WASM_DECLARATION_SOURCES:
                 target = root / path.relative_to(ROOT)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(path.read_bytes())
@@ -159,11 +179,11 @@ class BindingMutationTests(unittest.TestCase):
                     .replace('header_buffer : FixedArray[Byte]', 'header_buffer : Int')
                     .replace('key_buffer : FixedArray[Byte]', 'key_buffer : Int')
                     .replace('body_buffer : FixedArray[Byte]', 'body_buffer : Int')),
-                ('typed-arbitrary-import', original.replace(
-                    'fn physical_journal_current(ticket : Int)',
-                    'fn physical_journal_current(ticket : Bytes)', 1)),
-                ('typed-export', original.replace('physical_ticket : Int,',
-                                                  'physical_ticket : Bytes,', 1)),
+                ('typed-arbitrary-import', re.sub(
+                    r'^fn physical_journal_current\(ticket : Int(?:32)?\)',
+                    'fn physical_journal_current(ticket : Bytes)', original, count=1, flags=re.M)),
+                ('typed-export', re.sub(r'\bphysical_ticket : Int(?:32)?,',
+                                       'physical_ticket : Bytes,', original, count=1)),
             ]
             for name, modified in mutations:
                 with self.subTest(name=name):
@@ -181,73 +201,70 @@ class BindingMutationTests(unittest.TestCase):
             self.assertIn("'journal_query_header': ('i32 i32 i32 i32 i32 i32 i32', 'i32')", baseline)
             self.assertIn("'journal_copy_row': ('i32 i32 i32 i32 i32', 'i32')", baseline)
 
-    def test_export_map_matches_actual_public_declarations(self):
-        declared = WASM.package_wasm_exports(ROOT / 'src/client_host_wasm/moon.pkg')
-        self.assertEqual(len(declared), len(set(declared.values())))
-        self.assertEqual(declared['host_abi_version'], 'actql_host_abi_version')
-        self.assertTrue(all(symbol.startswith('actql_') for symbol in declared.values()))
+    def test_export_attributes_match_actual_public_declarations(self):
+        declared = WASM.wasm_export_declarations(ROOT / WASM.WASM_EXPORT_SOURCE)
+        self.assertEqual(len(declared), 311)
+        self.assertEqual(len({value[0] for value in declared.values()}), 311)
+        self.assertEqual(declared['host_abi_version'], ('actql_host_abi_version', (), 'i32'))
+        self.assertTrue(all(symbol.startswith('actql_') for symbol, _, _ in declared.values()))
         self.assertEqual(WASM.render(), WASM.OUTPUT.read_text())
 
-    def test_export_map_rejects_ambiguous_or_executable_configuration(self):
-        valid = 'options(link: {"wasm": {"exports": ["entry:actql_entry"]}})\n'
+    def test_export_attributes_reject_ambiguous_or_executable_declarations(self):
+        valid = '#export_name("actql_entry")\npub fn entry(value : Int) -> Int { @host.entry(value) }\n'
         cases = [
-            valid.replace('["entry:actql_entry"]', '[]'),
-            valid.replace('["entry:actql_entry"]', '["entry:actql_entry", "entry:actql_other"]'),
-            valid.replace('["entry:actql_entry"]', '["entry:actql_entry", "other:actql_entry"]'),
-            valid.replace('["entry:actql_entry"]', '["entry"]'),
-            valid.replace('["entry:actql_entry"]', '[load_exports()]'),
-            valid.replace('["entry:actql_entry"]', '["entry:actql_entry"] + extra()'),
-            valid.replace('"exports": [', '"exports": [], "exports": ['),
+            '',
             valid + valid,
-            'other(' + valid.strip() + ')',
-            'fn invalid() { ' + valid.strip() + ' }',
+            valid + valid.replace('actql_entry', 'actql_other'),
+            valid + valid.replace('fn entry', 'fn other').replace('@host.entry', '@host.other'),
+            valid.replace('#export_name("actql_entry")', '#export_name(compute_name())'),
+            valid.replace('@host.entry(value)', '@host.other(value)'),
+            valid.replace('@host.entry(value)', '@host.entry(0)'),
+            valid.replace('@host.entry(value)', '@host.entry(value) + 1'),
+            valid.replace('-> Int', '-> String'),
             '/* ' + valid + ' */\n',
-            'let decoy = ' + __import__('json').dumps(valid) + '\n',
-            valid.replace('"wasm"', '"js"'),
+            '// ' + valid.replace('\n', '\n// '),
+            '\n'.join('#|' + line for line in valid.splitlines()),
         ]
         with tempfile.TemporaryDirectory() as temporary:
-            path = Path(temporary) / 'moon.pkg'
+            path = Path(temporary) / 'exports.mbt'
             for text in cases:
                 with self.subTest(text=text):
                     path.write_text(text)
                     with self.assertRaises(ValueError):
-                        WASM.package_wasm_exports(path)
-            path.write_text('// options(fake())\n/* nested /* options() */ comment */\n' + valid)
-            self.assertEqual(WASM.package_wasm_exports(path), {'entry': 'actql_entry'})
+                        WASM.wasm_export_declarations(path)
+            path.write_text('// #export_name("fake")\n/* nested /* decoy */ comment */\n' + valid)
+            self.assertEqual(WASM.wasm_export_declarations(path),
+                             {'entry': ('actql_entry', (('value', 'i32'),), 'i32')})
 
-    def test_export_map_requires_bijection_and_preserves_alias_identity(self):
+    def test_export_attributes_require_bijection_and_preserve_alias_identity(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for path in [ROOT / 'src/client_host_wasm/moon.pkg',
-                         *sorted((ROOT / 'src/client_host_wasm').glob('*.mbt')),
-                         ROOT / 'src/physical_resources/imported_child_ledger_wasm.mbt',
-                         ROOT / 'src/physical_resources/platform_vm_capacity_wasm.mbt']:
+            for path in WASM_DECLARATION_SOURCES:
                 target = root / path.relative_to(ROOT)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(path.read_bytes())
-            path = root / 'src/client_host_wasm/moon.pkg'
+            path = root / WASM.WASM_EXPORT_SOURCE
             original = path.read_text()
-            entry = '"host_abi_version:actql_host_abi_version",'
+            entry = """#export_name("actql_host_abi_version")
+pub fn host_abi_version() -> Int32 {
+  @host.host_abi_version()
+}
+"""
             self.assertEqual(original.count(entry), 1)
             for modified in [original.replace(entry, ''),
-                             original.replace('host_abi_version:actql_host_abi_version',
-                                              'missing_function:actql_host_abi_version')]:
+                             original.replace(entry, entry.replace('host_abi_version()',
+                                                                   'missing_function()'))]:
                 path.write_text(modified)
                 with self.assertRaisesRegex(ValueError, 'declaration'):
                     WASM.render(root)
-            # The name is part of the independent ABI, not an interchangeable
-            # integer signature. A different symbol cannot remain fresh.
-            path.write_text(original.replace('host_abi_version:actql_host_abi_version',
-                                             'host_abi_version:actql_buffer_foreign_alias'))
+            # Renaming an ABI symbol changes its binding even at the same width.
+            path.write_text(original.replace('actql_host_abi_version', 'actql_buffer_foreign_alias'))
             self.assertNotEqual(WASM.render(root), WASM.render())
 
     def test_export_declarations_cannot_be_supplied_by_comments_or_literals(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for path in [ROOT / 'src/client_host_wasm/moon.pkg',
-                         *sorted((ROOT / 'src/client_host_wasm').glob('*.mbt')),
-                         ROOT / 'src/physical_resources/imported_child_ledger_wasm.mbt',
-                         ROOT / 'src/physical_resources/platform_vm_capacity_wasm.mbt']:
+            for path in WASM_DECLARATION_SOURCES:
                 target = root / path.relative_to(ROOT)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(path.read_bytes())
@@ -381,10 +398,7 @@ class BindingCliTests(unittest.TestCase):
         neutrals = [WASM.OUTPUT.relative_to(ROOT), WASM.COMPILER_OUTPUT.relative_to(ROOT),
                     WASM.CONTRACT_OUTPUT.relative_to(ROOT)]
         paths = [Path('scripts/generate-local-wasm-abi.py'),
-                 Path('src/client_host_wasm/moon.pkg'),
-                 *[p.relative_to(ROOT) for p in sorted((ROOT / 'src/client_host_wasm').glob('*.mbt'))],
-                 Path('src/physical_resources/imported_child_ledger_wasm.mbt'),
-                 Path('src/physical_resources/platform_vm_capacity_wasm.mbt'), *neutrals]
+                 *[p.relative_to(ROOT) for p in WASM_DECLARATION_SOURCES], *neutrals]
         for path in paths:
             target = root / path
             target.parent.mkdir(parents=True, exist_ok=True)

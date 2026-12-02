@@ -3,9 +3,9 @@
 /// wrappers. This emits DATA only and invents neither defaults nor keys.
 pub fn record_write_values_json(
   values : RecordWriteValues,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RecordWriteJsonIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

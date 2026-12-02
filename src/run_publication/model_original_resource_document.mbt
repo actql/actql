@@ -10,9 +10,9 @@ struct ModelOriginalResourceDocument {
 ///|
 pub fn read_model_original_resource_document(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ModelOriginalResourceDocument, PublicationContractIssue] {
   let value = match
     parse_contract_wire(

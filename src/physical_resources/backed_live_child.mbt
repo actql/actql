@@ -29,10 +29,11 @@ pub struct BackedExecutionLiveProjection[P, C, R] {
 
 ///|
 /// Original lifetime observation, not allocation/send/stop permission.
+#derive(Eq, Debug)
 pub(all) enum BackedExecutionLiveState {
   LiveOpen
   LiveClosing
-} derive(Eq, Debug)
+}
 
 ///|
 /// Call before the same physical bootstrap. Equal DATA, IDs and wire cannot

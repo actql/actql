@@ -4,7 +4,7 @@ fn initial_crypto_hex_recipe(value : String) -> Bytes raise ClientStop {
   if encoded.length() != 64 {
     stop("InitialCryptoProfileUnavailable")
   }
-  let digit = fn(byte : Byte) -> Int raise ClientStop {
+  let digit = fn(byte : Byte) -> Int32 raise ClientStop {
     let value = byte.to_int()
     if value >= 48 && value <= 57 {
       value - 48

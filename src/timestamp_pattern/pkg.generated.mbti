@@ -9,9 +9,9 @@ import {
 // Values
 pub fn cid(Pattern) -> String
 
-pub fn component_at(Pattern, Int) -> Component?
+pub fn component_at(Pattern, Int32) -> Component?
 
-pub fn component_count(Pattern) -> Int
+pub fn component_count(Pattern) -> Int32
 
 pub fn emit(Pattern, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
@@ -21,39 +21,43 @@ pub fn mode(Pattern) -> Mode
 
 pub fn parse(String, Mode, Limits) -> Result[Pattern, Issue]
 
-pub fn usage(Pattern) -> (Int, Int, Int, Int)
+pub fn usage(Pattern) -> (Int32, Int32, Int32, Int32)
 
-pub fn value_width(Pattern) -> Int
+pub fn value_width(Pattern) -> Int32
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum Component {
   Token(String)
   Literal(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
   EmptyPattern
-  InvalidComponent(Int)
+  InvalidComponent(Int32)
   DuplicateToken(String)
   MissingDate
   InvalidTimeDependencies
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Limits {
-  max_pattern_bytes : Int
-  max_components : Int
-  max_ast_bytes : Int
-  max_ast_nodes : Int
-} derive(Eq, @debug.Debug)
+  max_pattern_bytes : Int32
+  max_components : Int32
+  max_ast_bytes : Int32
+  max_ast_nodes : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Mode {
   Parse
   Format
-} derive(Eq, @debug.Debug)
+}
 
 type Pattern
 

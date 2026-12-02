@@ -431,7 +431,7 @@ test "SQL MOD and DIV preserve exact Decimal coefficients and original operand s
 ///|
 fn sql_integer_output(
   original : PreparedClientProgram,
-  expected_columns? : Array[(String, @contract.Primitive)] = [],
+  expected_columns~ : Array[(String, @contract.Primitive)] = [],
 ) -> @execution.CompletedOutput raise {
   let sequence = match
     @lower.prepare_sequence(
@@ -639,7 +639,7 @@ test "SQL exact companion is excluded from the original whole-row Number view" {
 ///|
 fn sql_integer_type_refusal(
   sql : String,
-  declarations? : String = "{}",
+  declarations~ : String = "{}",
 ) -> Unit raise {
   let environment = string_try_number_test_environment()
   let declared = @parameter.read_declarations(
@@ -675,11 +675,11 @@ fn sql_integer_type_refusal(
               {
                 kind: Operation(Expression(TypeMismatch("int64 or decimal"))),
                 ..
-              }
-            )
-          )
-        )
-      )
+              },
+            ),
+          ),
+        ),
+      ),
     ) => return
     Err(_) =>
       fail("an unrelated frontend refusal is not exact operand checking")
@@ -701,14 +701,14 @@ fn sql_integer_type_refusal(
                   _,
                   {
                     kind: Operation(
-                      Expression(TypeMismatch("int64 or decimal"))
+                      Expression(TypeMismatch("int64 or decimal")),
                     ),
                     ..
-                  }
-                )
-              )
-            )
-          )
+                  },
+                ),
+              ),
+            ),
+          ),
         ) => ()
         _ =>
           fail("an unrelated preparation failure is not exact operand checking")

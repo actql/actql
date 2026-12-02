@@ -43,7 +43,7 @@ fn captured_content_record(
   wire : String,
   state : String,
   generation : @filesystem.NativeFileGeneration?,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[Bytes, NativePublicationStoreIssue] {
   let fields = [
     "actql-native-captured-content-custody/0.1", holding, wire, state,
@@ -61,7 +61,7 @@ fn captured_content_generation(
   body : Bytes,
   holding : String,
   wire : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@filesystem.NativeFileGeneration, NativePublicationStoreIssue] {
   guard captured_content_record_bound(wire, max_bytes) is Some(bound) else {
     return Err(StateCollision)
@@ -339,7 +339,7 @@ fn CapturedContentCustody::register(
 struct NativeGeneratedContentOutput {
   encoder : @publication.ContentByteEncoder
   backing : FixedArray[Byte]
-  mut written : Int
+  mut written : Int32
 }
 
 ///|
@@ -355,8 +355,8 @@ pub fn start_native_generated_content_output(
 /// provisional strings or mutable array aliases leave this bounded port.
 pub fn NativeGeneratedContentOutput::advance(
   self : Self,
-  quantum : Int,
-) -> (Result[Bool, @publication.ContentSerializationIssue], Int) {
+  quantum : Int32,
+) -> (Result[Bool, @publication.ContentSerializationIssue], Int32) {
   let (ready, piece, work) = match
     @publication.advance_content_bytes(self.encoder, quantum) {
     @publication.ContentBytesContinue(piece, work~) => (false, piece, work)
@@ -427,7 +427,7 @@ pub fn CapturedContentCustody::persist_generated_output(
 fn CapturedContentCustody::persist_extent(
   self : Self,
   bytes : Bytes,
-  count : Int,
+  count : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   guard count.to_int64() == self.bytes &&
     @sha.hex_prefix(bytes, count) is Some(digest) &&
@@ -447,7 +447,7 @@ fn CapturedContentCustody::persist_extent(
 fn CapturedContentCustody::persist_in_scope(
   self : Self,
   bytes : Bytes,
-  count : Int,
+  count : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   match
     self.store.database.insert("captured_content", self.holding, self.intent) {
@@ -606,7 +606,7 @@ pub fn CapturedContentCustody::restore(
 /// caller backs the selected bounded read window before entering this method.
 pub fn CapturedContentCustody::confirm(
   self : Self,
-  chunk_bytes : Int,
+  chunk_bytes : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed ||
     !self.committed ||
@@ -960,7 +960,7 @@ fn CapturedContentCustody::reclaim_generated_in_scope(
 // creates neither a cleanup capability nor a new read of Source data.
 fn recover_captured_content_records(
   store : Store,
-) -> Result[Int, NativePublicationStoreIssue] {
+) -> Result[Int32, NativePublicationStoreIssue] {
   let mut cursor = ""
   let mut retained = 0
   while true {

@@ -1,8 +1,9 @@
 ///|
+#derive(Eq)
 pub(all) enum NativeReceiptRole {
   ValidationScan
   NativeResult
-} derive(Eq)
+}
 
 ///|
 pub(all) enum NativeReceivingIssue {
@@ -12,7 +13,7 @@ pub(all) enum NativeReceivingIssue {
   NotBaseTable
   InvalidMetadata
   Values(PhysicalResultIssue)
-  Guard(NativeReceiptRole, Int, Int, NativeValueIssue)
+  Guard(NativeReceiptRole, Int32, Int32, NativeValueIssue)
   Stream(@execution.OutputStreamIssue)
 }
 
@@ -33,7 +34,7 @@ priv enum ReceivingPhase {
 struct NativeReceiving {
   scan : NativeScan
   limits : PhysicalResultLimits
-  metadata_work : Int
+  metadata_work : Int32
   initial_measurement : @execution.FixedInputGuardMeasureLimits
   measurement : NativeValueBudget
   mut phase : ReceivingPhase
@@ -56,7 +57,7 @@ struct NativeReceiptPort {
 pub fn prepare_native_receiving(
   scan : NativeScan,
   limits : PhysicalResultLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
   guards : NativeValueGuards,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> Result[NativeReceiving, NativeReceivingIssue] {
@@ -100,7 +101,7 @@ pub fn prepare_native_receiving(
 /// This is neither predicate demand nor observed physical CPU work.
 pub fn native_receiving_measurement_usage(
   value : NativeReceiving,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (
     value.initial_measurement.max_work - value.measurement.work,
     value.initial_measurement.max_bytes - value.measurement.bytes,
@@ -130,7 +131,7 @@ pub fn abort_native_receiving(value : NativeReceiving) -> Unit {
 ///|
 pub fn admit_native_table_metadata(
   value : NativeReceiving,
-  row_count : Int,
+  row_count : Int32,
   fields : Array[(String, PhysicalType)],
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, NativeReceivingIssue] {
@@ -231,7 +232,7 @@ fn check_receipt_port(
 pub fn accept_native_receipt_chunk(
   value : NativeReceiving,
   port : NativeReceiptPort,
-  row_count : Int,
+  row_count : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, NativeReceivingIssue] {
   match check_receipt_port(value, port) {

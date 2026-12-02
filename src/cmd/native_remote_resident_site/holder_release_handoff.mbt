@@ -5,7 +5,7 @@ fn remember_holder_release(
   holder : @remote.DispatchRequest,
   retained : Map[String, @remote.DispatchRequest],
   request : @remote.DispatchRequest,
-  max_tasks : Int,
+  max_tasks : Int32,
 ) -> Bool {
   guard holder_can_receive(holder, request) else { return false }
   let identity = @remote.dispatch_request_identity(request)
@@ -21,7 +21,7 @@ fn remember_holder_release(
 fn begin_ended_holder_release(
   journal : @journal.Journal,
   delegation : @resident.ResidentSiteDelegation,
-  generation : Int,
+  generation : Int32,
   request : @remote.DispatchRequest,
 ) -> Bool {
   match
@@ -95,7 +95,7 @@ fn finish_stopped_control_release(
   request : @remote.DispatchRequest,
   delegation : @resident.ResidentSiteDelegation,
   recovery : Ref[StoppedReleaseRecovery?],
-  close_failures : Ref[Int],
+  close_failures : Ref[Int32],
   retained : Ref[ControlReplayJournalCustody?],
   client : @http.Client,
   observation_url : String,
@@ -170,7 +170,7 @@ fn finish_ended_holder_releases(
   environment : ControlEnvironment,
   delegation : @resident.ResidentSiteDelegation,
   recovery : Ref[StoppedReleaseRecovery?],
-  close_failures : Ref[Int],
+  close_failures : Ref[Int32],
   client : @http.Client,
   observation_url : String,
 ) -> Bool raise CommandStop {

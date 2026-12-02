@@ -198,7 +198,7 @@ pub fn admit_account_configuration_json(
 fn decode_account_configuration_source(
   source : @source.Node,
   bytes : Bytes,
-  size : Int,
+  size : Int32,
 ) -> Result[(RawAccountConfiguration, Bytes), ConfigurationIssue] {
   try {
     let cursor = wire_decoded(
@@ -261,8 +261,8 @@ fn decode_account_configuration_prepared(
   let byte_bound = Int64::min(2147483647L, 3L * body.length().to_int64()).to_int()
   let preflight = match
     @source.start_json_source_preflight(body, {
-      max_input_bytes: Int::max(1, byte_bound),
-      max_nodes: Int::max(1, body.length()),
+      max_input_bytes: Int32::max(1, byte_bound),
+      max_nodes: Int32::max(1, body.length()),
       max_depth: 7,
     }) {
     Ok(value) => value

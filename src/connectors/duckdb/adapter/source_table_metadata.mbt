@@ -11,7 +11,7 @@ fn source_table_metadata_sql() -> String {
 
 ///|
 fn validate_source_table_metadata(
-  rows : Int,
+  rows : Int32,
   fields : Array[(String, PhysicalType)],
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, SourceTableIssue] {

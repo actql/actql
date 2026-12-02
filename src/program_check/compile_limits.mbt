@@ -2,69 +2,76 @@
 /// Compilation controls, not runtime capacity contracts or physical budgets.
 /// The same selected ceiling can bound several independent traversals; it does
 /// not combine their different meters or replace aggregate work accounting.
+#derive(Eq, Debug)
 pub(all) struct CompileLimits {
-  work : Int
+  work : Int32
   artifacts : CompileArtifactLimits
   structure : CompileStructureLimits
   traversal : CompileTraversalLimits
   values : CompileValueLimits
   policy : CompilePolicyLimits
   patterns : CompilePatternLimits
-} derive(Eq, Debug)
+}
 
 ///|
 /// Aggregate generated/admitted artifact accounting used by Program checking.
 /// Depth is a per-traversal maximum, never an additive node counter.
+#derive(Eq, Debug)
 pub(all) struct CompileArtifactLimits {
-  bytes : Int
-  nodes : Int
-  depth : Int
-} derive(Eq, Debug)
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CompileStructureLimits {
-  stages : Int
-  steps : Int
-  results : Int
-  parameters : Int
-  bindings : Int
-  slots : Int
-  references : Int
-  requirements : Int
-  tokens : Int
-} derive(Eq, Debug)
+  stages : Int32
+  steps : Int32
+  results : Int32
+  parameters : Int32
+  bindings : Int32
+  slots : Int32
+  references : Int32
+  requirements : Int32
+  tokens : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CompileTraversalLimits {
-  nodes : Int
-  depth : Int
-  text_bytes : Int
-  string_bytes : Int
-  name_bytes : Int
-  pointer_units : Int
-  comparison_pairs : Int
-} derive(Eq, Debug)
+  nodes : Int32
+  depth : Int32
+  text_bytes : Int32
+  string_bytes : Int32
+  name_bytes : Int32
+  pointer_units : Int32
+  comparison_pairs : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CompileValueLimits {
-  nodes : Int
-  depth : Int
-  text_bytes : Int
-} derive(Eq, Debug)
+  nodes : Int32
+  depth : Int32
+  text_bytes : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CompilePolicyLimits {
-  bytes : Int
-  nodes : Int
-  depth : Int
-} derive(Eq, Debug)
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CompilePatternLimits {
-  bytes : Int
-  nodes : Int
-  depth : Int
-} derive(Eq, Debug)
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
+}
 
 ///|
 fn compile_limits_valid(limits : CompileLimits) -> Bool {
@@ -211,7 +218,7 @@ fn compile_source_limits(limits : CompileLimits) -> SourceLimits {
 /// replenished per Stage or publication. Keep the original work allowance
 /// alongside this finite codec allowance. This is not consumed Usage or Resource capacity, and no
 /// explicitly supplied CompileLimits is rewritten by this projection.
-pub fn compilation_artifact_pass_work_limit(limits : CompileLimits) -> Int? {
+pub fn compilation_artifact_pass_work_limit(limits : CompileLimits) -> Int32? {
   let artifacts = limits.artifacts
   if limits.work < 0 || artifacts.bytes < 0 || artifacts.nodes < 0 {
     return None

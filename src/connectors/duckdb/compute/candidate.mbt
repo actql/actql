@@ -32,7 +32,7 @@ pub fn duckdb_managed_candidate_unsupported(
     Request(
       LogicalIdentityUnsupported
       | CommonFragmentUnsupported
-      | UnsupportedInputShape
+      | UnsupportedInputShape,
     ) => true
     Compilation(UnsupportedShape | UnsupportedPredicate | UnsupportedField) =>
       true
@@ -51,7 +51,7 @@ pub fn[T] duckdb_managed_fixed_compute_candidate(
   compilation : @duckdb.NativeQueryLimits,
   estimates : Array[@cost.SerialEstimateLine],
   quantities : @connector.QueryQuantities,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[
   @connector.PreparedManagedCompute[T, @duckdb.ManagedFixedQuery[T]],
   DuckDBComputeCandidateIssue,
@@ -92,7 +92,7 @@ pub fn duckdb_fixed_compute_candidate(
   compilation : @duckdb.NativeQueryLimits,
   estimates : Array[@cost.SerialEstimateLine],
   quantities : @connector.QueryQuantities,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[
   @connector.PreparedCompute[@duckdb.FixedCompute],
   DuckDBComputeCandidateIssue,
@@ -130,7 +130,7 @@ pub fn duckdb_bound_compute_candidate(
   compiled : @duckdb.FixedCompute,
   estimates : Array[@cost.SerialEstimateLine],
   quantities : @connector.QueryQuantities,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[
   @connector.PreparedCompute[@duckdb.FixedCompute],
   DuckDBComputeCandidateIssue,

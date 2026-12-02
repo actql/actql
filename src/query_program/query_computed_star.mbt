@@ -8,8 +8,8 @@ fn materialize_computed_star_receivers(
   physical : Array[String],
   lower : (@query.Expression) -> @builder.Node raise Abort,
   already_evaluated : (@query.Expression) -> Bool,
-  max_work : Int,
-  object_expansions? : Array[ExpandedObjectColumn]? = None,
+  max_work : Int32,
+  object_expansions~ : Array[ExpandedObjectColumn]? = None,
 ) -> (
   Array[@query.Projection],
   Array[(String, String)],
@@ -17,7 +17,7 @@ fn materialize_computed_star_receivers(
 ) raise Abort {
   let receivers : Array[@query.Expression] = []
   let mut remaining = max_work
-  let spend = fn(count : Int) -> Unit raise Abort {
+  let spend = fn(count : Int32) -> Unit raise Abort {
     if count < 0 || count > remaining {
       raise Abort(Expression({ issue: @expression.WorkLimit, origin: None, }))
     }
@@ -82,7 +82,7 @@ fn materialize_computed_star_receivers(
   let derives : Array[(String, @builder.Node)] = []
   for receiver in receivers {
     let private_receiver = retained_receiver(receiver)
-    let matches : Array[(Int, Int)] = []
+    let matches : Array[(Int32, Int32)] = []
     for index in 0..<values.length() {
       spend(1)
       if private_receiver {

@@ -6,11 +6,12 @@ struct ManagedExecutionProfile {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ManagedProfileIssue {
   InvalidLimits
   BodyLimit
   UnsupportedProfile
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn admit_managed_execution_profile(

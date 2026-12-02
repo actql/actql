@@ -2,10 +2,10 @@
 /// Run one kernel attempt behind the same workspace scope used by product
 /// execution. The returned counters remain observable after rollback.
 fn[T] kernel_budget_attempt(
-  work : Int,
-  slots : Int,
+  work : Int32,
+  slots : Int32,
   run : (ControlBudget, RowWorkspace) -> Result[T, RowIssue],
-) -> (Result[T, RowIssue], Int, Int, Int) {
+) -> (Result[T, RowIssue], Int32, Int32, Int32) {
   let control = { remaining: work, max_frames: 100, }
   let workspace = row_workspace(slots)
   let result = with_scoped_slots(workspace, fn() { run(control, workspace) })

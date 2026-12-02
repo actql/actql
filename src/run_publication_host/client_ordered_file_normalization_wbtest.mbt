@@ -64,18 +64,18 @@ fn ordered_file_normalization_environment(
     abort("environment fixture")
   }
   body.remove("evidence_bundle_cid")
-  body["schema_snapshots"] = source_extent_members(schemas).to_json()
-  body["connector_capabilities"] = source_extent_members(capabilities).to_json()
-  body["source_views"] = source_extent_members(declaration.view_bodies).to_json()
-  body["contract_registry"] = source_extent_members(declaration.contracts).to_json()
-  body["connector_catalogs"] = [@json.parse(declaration.catalog)].to_json()
+  body["schema_snapshots"] = Json(source_extent_members(schemas))
+  body["connector_capabilities"] = Json(source_extent_members(capabilities))
+  body["source_views"] = Json(source_extent_members(declaration.view_bodies))
+  body["contract_registry"] = Json(source_extent_members(declaration.contracts))
+  body["connector_catalogs"] = Json([@json.parse(declaration.catalog)])
   body["connector_manifest"] = {
     "version": "actql-connectors/0.1",
     "connectors": [@json.parse(declaration.manifest_entry)],
   }
-  body["mapping_contracts"] = [@json.parse(mapping.body)].to_json()
+  body["mapping_contracts"] = Json([@json.parse(mapping.body)])
   let (_, cid) = source_extent_json(Json::object(body))
-  body["evidence_bundle_cid"] = cid.to_json()
+  body["evidence_bundle_cid"] = Json(cid)
   let (wire, _) = source_extent_json(Json::object(body))
   let environment = admit_client_check_environment(
     wire,
@@ -109,13 +109,13 @@ test "ordered File mutations use their original tuple journal and require File p
     let binding = "sha256:" + "b".repeat(64)
     let installation = "sha256:" + "a".repeat(64)
     let publication_wire = source_extent_json({
-        "environmentCid": @checked.checking_environment_cid(environment).to_json(),
+        "environmentCid": Json(@checked.checking_environment_cid(environment)),
         "updateTargets": [
           {
             "name": "ordered.records",
-            "targetRef": target.to_json(),
-            "installationBindingCid": binding.to_json(),
-            "installationOwnerCid": installation.to_json(),
+            "targetRef": Json(target),
+            "installationBindingCid": Json(binding),
+            "installationOwnerCid": Json(installation),
           },
         ],
       }).0
@@ -190,9 +190,9 @@ test "ordered File mutations use their original tuple journal and require File p
       guard @json.parse(selection) is Array([Object(row)]) else {
         fail("expected one installed target original")
       }
-      assert_eq(row.get("installation_owner_cid"), Some(installation.to_json()))
-      assert_eq(row.get("mapping_ref"), Some(mapping_ref.to_json()))
-      assert_eq(row.get("target_ref"), Some(target.to_json()))
+      assert_eq(row.get("installation_owner_cid"), Some(Json(installation)))
+      assert_eq(row.get("mapping_ref"), Some(Json(mapping_ref)))
+      assert_eq(row.get("target_ref"), Some(Json(target)))
     }
     assert_true(
       issue_prepared_client_effect_selected_normalization(owner)

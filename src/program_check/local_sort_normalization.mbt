@@ -13,7 +13,7 @@ priv struct LocalSortNormalizationEntry {
 /// The completion-free inventory remains a separate, strict subset.
 struct LocalSortNormalizationInventory {
   owner : CheckedProgram
-  audited_work : Int
+  audited_work : Int32
   entries : Array[LocalSortNormalizationEntry]
   distincts : Bool
   sets : Bool
@@ -24,7 +24,7 @@ struct LocalSortNormalizationInventory {
 }
 
 ///|
-fn local_sort_text_work(text : String, remaining : Int) -> Int? {
+fn local_sort_text_work(text : String, remaining : Int32) -> Int32? {
   if text.length() > remaining / 4 {
     None
   } else {
@@ -36,8 +36,8 @@ fn local_sort_text_work(text : String, remaining : Int) -> Int? {
 fn local_sort_normalization_entry(
   operation : @relation.CheckedOperation,
   order : @pipeline.SortOrder,
-  available : Int,
-) -> (LocalSortNormalizationEntry, Int)? {
+  available : Int32,
+) -> (LocalSortNormalizationEntry, Int32)? {
   guard @pipeline.sort_order_strategy(order) is CandidateKey(completion) &&
     @pipeline.sort_completion_count(completion) > 0 else {
     return None
@@ -172,8 +172,8 @@ fn local_sort_normalization_entry(
 // gives the full journal tuple order even when their frozen rules differ.
 fn canonical_local_sort_entries(
   entries : Array[LocalSortNormalizationEntry],
-  available : Int,
-) -> Int? {
+  available : Int32,
+) -> Int32? {
   let mut remaining = available
   for index in 1..<entries.length() {
     let mut at = index
@@ -257,14 +257,14 @@ pub fn local_sort_normalization_inventory_matches(
 ///|
 pub fn local_sort_normalization_inventory_work(
   value : LocalSortNormalizationInventory,
-) -> Int {
+) -> Int32 {
   value.audited_work
 }
 
 ///|
 pub fn local_sort_normalization_entry_count(
   value : LocalSortNormalizationInventory,
-) -> Int {
+) -> Int32 {
   value.entries.length()
 }
 
@@ -272,7 +272,7 @@ pub fn local_sort_normalization_entry_count(
 /// DATA projection from the nominal inventory, not an alternate issuer.
 pub fn local_sort_normalization_entry_at(
   value : LocalSortNormalizationInventory,
-  index : Int,
+  index : Int32,
 ) -> (String, String, String)? {
   guard value.entries.get(index) is Some(entry) else { return None }
   match entry.order {
@@ -295,7 +295,7 @@ pub fn local_sort_normalization_entry_at(
 /// Rule metadata from the same owned occurrence, never a caller-selected rule.
 pub fn local_sort_normalization_entry_rule_at(
   value : LocalSortNormalizationInventory,
-  index : Int,
+  index : Int32,
 ) -> String? {
   guard local_sort_normalization_entry_at(value, index) is Some(_) &&
     value.entries.get(index) is Some(entry) else {

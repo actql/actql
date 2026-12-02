@@ -1,8 +1,8 @@
 ///|
 priv enum GraphDefinitionValueFrame {
-  Value(@decode.Cursor, Int, Bool)
-  ArrayRest(@decode.Cursor, Int, Int, Int)
-  ObjectRest(@decode.ObjectView, Array[String], Int, Int, Bool)
+  Value(@decode.Cursor, Int32, Bool)
+  ArrayRest(@decode.Cursor, Int32, Int32, Int32)
+  ObjectRest(@decode.ObjectView, Array[String], Int32, Int32, Bool)
 }
 
 ///|
@@ -12,7 +12,7 @@ fn graph_element_definition_value(
   at : @decode.Cursor,
   out : @encode.Writer,
   b : Budget,
-  depth : Int,
+  depth : Int32,
   step_root : Bool,
 ) -> Unit raise {
   let pending = [GraphDefinitionValueFrame::Value(at, depth, step_root)]
@@ -76,7 +76,7 @@ priv enum GraphProducerDefinitionFrame {
     Array[ProducedInput?],
     Array[CheckedStep],
     Target,
-    Int
+    Int32,
   )
   Dependencies(
     Array[(String, @carrier.Carrier)],
@@ -84,10 +84,10 @@ priv enum GraphProducerDefinitionFrame {
     Array[ProducedInput?],
     Array[CheckedStep],
     Array[InputOccurrence],
-    Int,
-    Int
+    Int32,
+    Int32,
   )
-  Projection(@relation.CheckedOperation?, Int)
+  Projection(@relation.CheckedOperation?, Int32)
   EndObject
 }
 
@@ -101,7 +101,7 @@ fn graph_element_definition_target(
   at : @decode.Cursor,
   out : @encode.Writer,
   b : Budget,
-  depth : Int,
+  depth : Int32,
 ) -> Unit raise {
   let pending = [
     GraphProducerDefinitionFrame::Target(

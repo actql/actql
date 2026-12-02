@@ -132,7 +132,7 @@ test "listing capture preserves the full native Int64 Timestamp schema including
       read.columns.search("modified_time").unwrap(),
     )
     is Ok(
-      @execution.Present(@admitted.Timestamp("2026-10-20T00:00:00.000000001Z"))
+      @execution.Present(@admitted.Timestamp("2026-10-20T00:00:00.000000001Z")),
     ),
   )
   assert_false(cancel_row_source_read(read))

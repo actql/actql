@@ -4,8 +4,8 @@
 // do not erase a NOT, exchange a test, or replace null-safe comparison by =.
 fn negated_is_predicate_shape(
   expression : @query.Expression,
-  index : Int,
-) -> (String, Array[Int])? {
+  index : Int32,
+) -> (String, Array[Int32])? {
   let mut current = index
   let explicit = match
     @query.expression_node(expression, current).unwrap().kind {

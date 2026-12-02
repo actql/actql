@@ -23,7 +23,7 @@ fn nearest_continuation_checked(text : String) -> @program.Program raise {
             @debug.to_string(failure.kind),
           )
         Source(
-          SourceView(Program(Program(Order(stage, PipelineOrder(failure)))))
+          SourceView(Program(Program(Order(stage, PipelineOrder(failure))))),
         ) =>
           fail(
             "nearest prefix order stage \{stage}: " +
@@ -51,9 +51,9 @@ test "Relation WHERE and LIMIT reach NEAREST with intrinsic candidate Vectors ro
   // replaced by TRUE, dropped or applied to the candidate input instead.
   assert_true(body.contains("\"filter\":{\"is_null\":{\"field\":\"note\"}}"))
   assert_true(body.contains("\"take\":{\"count\":1,\"offset\":0}"))
-  assert_eq(body.split("\"to_vectors\":{").length(), 3)
-  assert_eq(body.split("\"nearest\":{").length(), 2)
-  assert_eq(body.split("\"values\":{").length(), 3)
+  assert_eq(body.split("\"to_vectors\":{").count(), 3)
+  assert_eq(body.split("\"nearest\":{").count(), 2)
+  assert_eq(body.split("\"values\":{").count(), 3)
 }
 
 ///|
@@ -64,10 +64,10 @@ test "typed NEAREST set head consumes both operands once and retains shared orig
     prefix + term + " |> UNION ALL (" + term + ") |> ORDER BY rank",
   )
   let body = semantic(actual)
-  assert_eq(body.split("\"nearest\":{").length(), 3)
-  assert_eq(body.split("\"append\":{").length(), 2)
-  assert_eq(body.split("\"values\":{").length(), 3)
-  assert_eq(body.split("\"to_vectors\":{").length(), 3)
+  assert_eq(body.split("\"nearest\":{").count(), 3)
+  assert_eq(body.split("\"append\":{").count(), 2)
+  assert_eq(body.split("\"values\":{").count(), 3)
+  assert_eq(body.split("\"to_vectors\":{").count(), 3)
   assert_true(!body.contains("\"vectors\":true"))
   let stage = @program.stages(actual)[0]
   let steps = @wire.required(

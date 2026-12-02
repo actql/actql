@@ -21,7 +21,7 @@ test "ranking workspace retains exact and one-short boundaries" {
 ///|
 fn ranking_comparison_result(
   goal : RankingComparison,
-) -> Result[Int, RankingIssue] {
+) -> Result[Int32, RankingIssue] {
   let cursor = start_ranking_comparison(goal)
   for _ in 0..<10000 {
     match advance_ranking_comparison(cursor) {
@@ -37,7 +37,7 @@ fn ranking_comparison_result(
 fn ranking_values_compare(
   left : Array[@value.CheckedValue],
   right : Array[@value.CheckedValue],
-) -> Result[Int, RankingIssue] {
+) -> Result[Int32, RankingIssue] {
   ranking_comparison_result(GroupComparison(left, right))
 }
 
@@ -45,7 +45,7 @@ fn ranking_values_compare(
 fn ranking_tie_values_compare(
   left : Array[@value.CheckedValue],
   right : Array[@value.CheckedValue],
-) -> Result[Int, RankingIssue] {
+) -> Result[Int32, RankingIssue] {
   ranking_comparison_result(TieComparison(left, right))
 }
 

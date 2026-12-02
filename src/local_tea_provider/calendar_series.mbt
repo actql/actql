@@ -26,7 +26,7 @@ fn calendar_series_provider_accepts(
 ///|
 fn calendar_series_provider_poll(
   value : CalendarSeriesProviderExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   if value.terminal || quantum <= 0 {
     return Err(@connector.InvalidLimits)

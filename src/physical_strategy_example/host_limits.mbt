@@ -32,7 +32,7 @@ fn transport() -> @duckdb.TransportColumnLimits {
 
 ///|
 fn acquisition_limits(
-  data? : DataProfile? = None,
+  data~ : DataProfile? = None,
 ) -> @acquisition_host.NativeHostLimits {
   let base : @acquisition_host.NativeHostLimits = {
     physical: {
@@ -117,7 +117,7 @@ fn acquisition_limits(
 }
 
 ///|
-fn dispatch_limits(data? : DataProfile? = None) -> @dbhost.TaskDispatchLimits {
+fn dispatch_limits(data~ : DataProfile? = None) -> @dbhost.TaskDispatchLimits {
   let values : @execution.ValueLimits = {
     max_nodes: 10000,
     max_text_bytes: 10000,

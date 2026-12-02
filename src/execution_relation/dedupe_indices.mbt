@@ -1,7 +1,7 @@
 ///|
 priv enum DedupeIssue {
   Ordering(OrderingIssue)
-  TopTie(Int, Int)
+  TopTie(Int32, Int32)
   IdentityCollision
 }
 
@@ -10,7 +10,7 @@ priv enum DedupeIssue {
 /// This is group ordering, never a representative-row tie-break.
 fn[T : IndexedRows] dedupe_key_identity(
   table : T,
-  row : Int,
+  row : Int32,
   by : Array[ColumnOrder],
   control : ControlBudget,
 ) -> Result[String, DedupeIssue] {
@@ -76,7 +76,7 @@ fn[T : IndexedRows] dedupe_indices(
   order : Array[ColumnOrder],
   control : ControlBudget,
   workspace : RowWorkspace,
-) -> Result[Array[Int], DedupeIssue] {
+) -> Result[Array[Int32], DedupeIssue] {
   if order.is_empty() ||
     control.remaining < 0 ||
     workspace.live < 0 ||
@@ -84,7 +84,7 @@ fn[T : IndexedRows] dedupe_indices(
     return Err(Ordering(InvalidInput))
   }
   let baseline = workspace.live
-  let run = fn() -> Result[Array[Int], DedupeIssue] {
+  let run = fn() -> Result[Array[Int32], DedupeIssue] {
     if !reserve_slots(workspace, by.length()) ||
       !reserve_slots(workspace, order.length()) ||
       !spend_control(control, by.length()) ||
@@ -108,7 +108,7 @@ fn[T : IndexedRows] dedupe_indices(
       Err(e) => return Err(Ordering(e))
     }
     let identities : Map[String, Bool] = Map([])
-    let result : Array[Int] = []
+    let result : Array[Int32] = []
     let mut i = 0
     while i < sorted.length() {
       if !spend_control(control, 1) {

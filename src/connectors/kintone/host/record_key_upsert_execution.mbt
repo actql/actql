@@ -23,7 +23,7 @@ pub struct RecordKeyUpsertProposal {
 fn check_record_key_upsert_written_fields(
   fields : Array[@rows.RowMappingSource],
   values : @catalog.RecordWriteValues,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Unit, RecordKeyUpsertExecutionIssue] {
   if max_work <= 0 {
     return Err(Lookup(InvalidLimits))
@@ -81,7 +81,7 @@ pub fn prepare_record_key_upsert_proposal(
   mapping : RecordKeyUpsertMapping,
   identity : String,
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : @catalog.RecordWriteLimits,
   lookup_limits : @catalog.RecordLookupLimits,
 ) -> Result[RecordKeyUpsertProposal, RecordKeyUpsertExecutionIssue] {
@@ -119,7 +119,7 @@ pub fn prepare_record_key_upsert_proposal(
   let value_wire = match
     @catalog.record_write_values_json(
       values,
-      Int::min(max_input_bytes, write_limits.max_output_bytes),
+      Int32::min(max_input_bytes, write_limits.max_output_bytes),
       write_limits.max_nodes,
       write_limits.max_depth,
     ) {
@@ -266,7 +266,7 @@ pub fn restore_record_key_upsert_execution(
   target_bytes : Bytes,
   operation : @catalog.RecordKeyUpsertOperation,
   original_body : String,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   lookup_limits : @catalog.RecordLookupLimits,
   pages : @catalog.RecordPageLimits,
   values : @catalog.RecordValueLimits,

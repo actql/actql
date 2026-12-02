@@ -7,7 +7,7 @@ import {carrierContinuationSuccesses as successes,carrierContinuationRefusals as
   from './fixtures/carrier-continuation-source-input.mjs';
 const path='src/query_program/carrier_continuation_public_fixture_test.mbt';
 const context=`///|
-fn carrier_continuation_public_context() -> Context {
+fn carrier_continuation_public_context() -> @query_program.Context {
   {
     ..pair_context(),
     inputs: [{
@@ -71,11 +71,11 @@ ${successBody}
     let wire = semantic(program)
     if name.contains("events") {
       for operation in ["node_rows", "to_events", "events"] {
-        assert_eq(wire.split("\\\"" + operation + "\\\":").length() - 1, 1, msg=name)
+        assert_eq(wire.split("\\\"" + operation + "\\\":").count() - 1, 1, msg=name)
       }
     }
     if name.contains("source-events") {
-      assert_eq(wire.split("\\\"values\\\":{").length(), 2, msg=name)
+      assert_eq(wire.split("\\\"values\\\":{").count(), 2, msg=name)
       assert_true(wire.contains("\\\"filter\\\":{\\\"eq\\\":[{\\\"field\\\":\\\"id\\\"},{\\\"literal\\\":1}]}"), msg=name)
     }
   }

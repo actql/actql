@@ -6,11 +6,11 @@ priv struct PublicationReadReceiver {
   read : InstalledArenaOriginalRead
   consumer : InstalledArenaOriginalReadConsumer
   library : @sqlite.Library
-  mode : Int
+  mode : Int32
   mut original : @sqlite.NativeStoreOperationOriginal?
   mut active : Bool
   mut cleanup : Bool
-  mut calls : Int
+  mut calls : Int32
   mut failure : InstalledArenaOriginalReadIssue?
 }
 
@@ -19,13 +19,13 @@ priv struct PublicationReadReceiver {
 extern "C" fn publication_read_prepare_original(
   library : @sqlite.Library,
   receiver : PublicationReadReceiver,
-  route : FuncRef[(PublicationReadReceiver, @sqlite.Library, Int) -> Int],
-  delivery : FuncRef[(PublicationReadReceiver, @sqlite.Library, Int) -> Int],
+  route : FuncRef[(PublicationReadReceiver, @sqlite.Library, Int32) -> Int32],
+  delivery : FuncRef[(PublicationReadReceiver, @sqlite.Library, Int32) -> Int32],
   preparation : FuncRef[
-    (PublicationReadReceiver, @sqlite.Library, Int, Int, Int, Int) -> Int,
+    (PublicationReadReceiver, @sqlite.Library, Int32, Int32, Int32, Int32) -> Int32,
   ],
   publication : FuncRef[
-    (PublicationReadReceiver, @sqlite.Library, Int64, Int64, Int64, Int) -> Int,
+    (PublicationReadReceiver, @sqlite.Library, Int64, Int64, Int64, Int32) -> Int32,
   ],
 ) -> @sqlite.NativeStoreOperationOriginal = "actql_native_sqlite_prepare_store_operation_with_publication_construction"
 
@@ -33,8 +33,8 @@ extern "C" fn publication_read_prepare_original(
 fn publication_read_route(
   receiver : PublicationReadReceiver,
   library : @sqlite.Library,
-  tag : Int,
-) -> Int {
+  tag : Int32,
+) -> Int32 {
   if !physical_equal(library, receiver.library) {
     return 21
   }
@@ -102,8 +102,8 @@ fn publication_read_fund(
   r : Int64,
   e : Int64,
   raw : Int64,
-  _retained_output : Int,
-) -> Int {
+  _retained_output : Int32,
+) -> Int32 {
   receiver.calls += 1
   if !physical_equal(library, receiver.library) ||
     !receiver.active ||
@@ -136,7 +136,7 @@ fn publication_read_original_work(
   host : InstalledArenaHost,
   sqlite : InstalledArenaSqliteLibrary,
   read_domain : InstalledArenaDomain,
-  mode : Int,
+  mode : Int32,
 ) -> Bool raise {
   let read = match
     host

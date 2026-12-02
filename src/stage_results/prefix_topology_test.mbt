@@ -1,7 +1,7 @@
 ///|
 fn prefix_control_source(
-  required_order? : Bool = false,
-  bad_type? : Bool = false,
+  required_order~ : Bool = false,
+  bad_type~ : Bool = false,
 ) -> @parameters.Source {
   // Independent input: a real capture with nullable object evidence followed
   // by an unfinished consumer. No unit Relation or synthetic Result is added.
@@ -69,14 +69,17 @@ test "check-only prefix preserves capture projection imports and unresolved debt
   let source = prefix_control_source()
   assert_true(@parameters.complete_program(source) is None)
   assert_true(@parameters.prefix(source) is Some(_))
-  let (topology, used) = check_local_program(source, local_program_limits()).unwrap()
-  assert_true(physical_equal(topology_source(topology), source))
-  assert_eq(used, topology_usage(topology))
+  let (topology, used) = @stage_results.check_local_program(
+    source,
+    local_program_limits(),
+  ).unwrap()
+  assert_true(physical_equal(@stage_results.topology_source(topology), source))
+  assert_eq(used, @stage_results.topology_usage(topology))
   assert_eq(used.steps, 3)
   assert_eq(used.results, 1)
-  assert_eq(topology_export_count(topology), 0)
-  let capture = topology_stage_at(topology, 0).unwrap()
-  let results = topology_stage_results(capture)
+  assert_eq(@stage_results.topology_export_count(topology), 0)
+  let capture = @stage_results.topology_stage_at(topology, 0).unwrap()
+  let results = @stage_results.topology_stage_results(capture)
   let definition = @results.result_at(
     @results.checked_inputs_results(results),
     0,
@@ -86,27 +89,33 @@ test "check-only prefix preserves capture projection imports and unresolved debt
   ])
   let projected = @results.checked_input_at(results, 0).unwrap()
   let producer = @collection.pipeline(
-    @parameters.collection(topology_stage_source(capture)),
+    @parameters.collection(@stage_results.topology_stage_source(capture)),
   )
   assert_true(physical_equal(@pipeline.producer_pipeline(projected), producer))
   assert_eq(@pipeline.producer_target(projected), Step(1))
   assert_true(@pipeline.producer_projection(projected) is Some(_))
-  let consumer = topology_stage_at(topology, 1).unwrap()
+  let consumer = @stage_results.topology_stage_at(topology, 1).unwrap()
   assert_eq(
     @results.count(
-      @results.checked_inputs_results(topology_stage_results(consumer)),
+      @results.checked_inputs_results(
+        @stage_results.topology_stage_results(consumer),
+      ),
     ),
     0,
   )
   let pipeline = @collection.pipeline(
-    @parameters.collection(topology_stage_source(consumer)),
+    @parameters.collection(@stage_results.topology_stage_source(consumer)),
   )
-  let imports = topology_imports_at(topology, 1).unwrap()
-  assert_eq(topology_import_count(imports), 2)
+  let imports = @stage_results.topology_imports_at(topology, 1).unwrap()
+  assert_eq(@stage_results.topology_import_count(imports), 2)
   for i in 0..<2 {
-    let edge = topology_import_at(imports, i).unwrap()
-    assert_true(physical_equal(topology_input_stage(edge), capture))
-    assert_true(physical_equal(topology_input_producer(edge), projected))
+    let edge = @stage_results.topology_import_at(imports, i).unwrap()
+    assert_true(
+      physical_equal(@stage_results.topology_input_stage(edge), capture),
+    )
+    assert_true(
+      physical_equal(@stage_results.topology_input_producer(edge), projected),
+    )
     assert_true(
       physical_equal(@pipeline.input_producer(pipeline, i).unwrap(), projected),
     )
@@ -124,11 +133,11 @@ test "check-only prefix preserves capture projection imports and unresolved debt
     @decode.tree_index(steps, steps),
   )
   assert_true(
-    prepare_local_program(source, local_program_limits())
+    @stage_results.prepare_local_program(source, local_program_limits())
     is Err(CheckOnlyPrefix),
   )
   assert_true(
-    wire_results(source, [], [], {
+    @stage_results.wire_results(source, [], [], {
       max_work: 100,
       max_text_bytes: 100,
       max_imports: 100,
@@ -140,7 +149,7 @@ test "check-only prefix preserves capture projection imports and unresolved debt
 
 ///|
 test "prefix checks unused type failures and operation required order" {
-  guard check_local_program(
+  guard @stage_results.check_local_program(
       prefix_control_source(bad_type=true),
       local_program_limits(),
     )
@@ -154,7 +163,7 @@ test "prefix checks unused type failures and operation required order" {
     Index(0),
     Key("filter"),
   ])
-  guard check_local_program(
+  guard @stage_results.check_local_program(
       prefix_control_source(required_order=true),
       local_program_limits(),
     )
@@ -167,8 +176,11 @@ test "prefix checks unused type failures and operation required order" {
 ///|
 test "prefix check preserves bounded accounting and actual local ownership" {
   let source = prefix_control_source()
-  let (topology, used) = check_local_program(source, local_program_limits()).unwrap()
-  assert_true(topology_local_input_at(topology, 0) is Some(_))
+  let (topology, used) = @stage_results.check_local_program(
+    source,
+    local_program_limits(),
+  ).unwrap()
+  assert_true(@stage_results.topology_local_input_at(topology, 0) is Some(_))
   let exact = {
     ..local_program_limits(),
     max_work: used.work,
@@ -178,18 +190,21 @@ test "prefix check preserves bounded accounting and actual local ownership" {
     max_steps: used.steps,
     max_results: used.results,
   }
-  let (_, again) = check_local_program(source, exact).unwrap()
+  let (_, again) = @stage_results.check_local_program(source, exact).unwrap()
   assert_eq(again, used)
-  let short = check_local_program(source, { ..exact, max_work: used.work - 1, })
+  let short = @stage_results.check_local_program(source, {
+    ..exact,
+    max_work: used.work - 1,
+  })
   // The shared closure checks each real import occurrence. One-less work
   // exhausts the capture producer on the second consumer input, not publication.
   guard short is Err(Order(1, ProducerOrder(issue))) else {
     fail("one-less work must refuse the actual captured producer closure")
   }
   assert_eq(issue.issue.kind, @pipeline.BudgetExceeded)
-  let capture = topology_stage_at(topology, 0).unwrap()
+  let capture = @stage_results.topology_stage_at(topology, 0).unwrap()
   let producer = @collection.pipeline(
-    @parameters.collection(topology_stage_source(capture)),
+    @parameters.collection(@stage_results.topology_stage_source(capture)),
   )
   // A separate check issues a new typed pipeline owner. Its retained source
   // must still be the original capture steps in the same source arena.
@@ -203,11 +218,16 @@ test "prefix check preserves bounded accounting and actual local ownership" {
 ///|
 test "Effect binding refuses a check-only prefix without unwrapping a Program" {
   let source = prefix_control_source()
-  let (topology, _) = check_local_program(source, local_program_limits()).unwrap()
+  let (topology, _) = @stage_results.check_local_program(
+    source,
+    local_program_limits(),
+  ).unwrap()
   let stages = []
   for index in 0..<@parameters.stage_count(source) {
     stages.push(
-      topology_stage_source(topology_stage_at(topology, index).unwrap()),
+      @stage_results.topology_stage_source(
+        @stage_results.topology_stage_at(topology, index).unwrap(),
+      ),
     )
   }
   let operations = @parameters.collect_prepared_operations(source, stages, {
@@ -217,7 +237,7 @@ test "Effect binding refuses a check-only prefix without unwrapping a Program" {
     max_pointer_units: 100000,
     max_direct_text_bytes: 100000,
   }).unwrap()
-  let checked = check(operations, {
+  let checked = @stage_results.check(operations, {
     max_results: 100,
     max_work: 1000000,
     max_nodes: 100000,
@@ -226,8 +246,8 @@ test "Effect binding refuses a check-only prefix without unwrapping a Program" {
   }).unwrap()
   let (_, headers) = effect_binding_inputs("{}")
   assert_eq(
-    effect_result_binding_issue_kind(
-      bind_effect_results(headers, checked, 100).unwrap_err(),
+    @stage_results.effect_result_binding_issue_kind(
+      @stage_results.bind_effect_results(headers, checked, 100).unwrap_err(),
     ),
     ForeignProgram,
   )

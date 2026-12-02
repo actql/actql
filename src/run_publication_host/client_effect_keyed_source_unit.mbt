@@ -165,10 +165,10 @@ pub fn issue_client_effect_keyed_captured_invocation(
   run_definition : @publication.PublicationContract,
   started_at : String,
   completed_at : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -294,10 +294,10 @@ pub fn prepare_client_effect_keyed_source_unit(
   lookup : ClientKeyedLookupInput,
   host : @strategy.CapturedEffectRunDAG,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[ClientEffectKeyedSourceUnit, ClientEffectAcquiredEvidenceIssue] {
   if parent.generic is Some(state) {
     return prepare_client_effect_generic_keyed_source_unit(

@@ -63,8 +63,8 @@ fn fetch_contract_body(
 fn required_int(
   matches : @argparse.Matches,
   name : String,
-) -> Int raise CommandStop {
-  let value : Int = @string.from_str(required(matches, name)) catch {
+) -> Int32 raise CommandStop {
+  let value : Int32 = @string.from_str(required(matches, name)) catch {
     _ => stop("invalid integer option --" + name)
   }
   value

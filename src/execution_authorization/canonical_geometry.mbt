@@ -2,9 +2,9 @@
 // Finite representation bounds observed by the existing identifier-validation
 // pass. They neither reserve memory nor authorize an Account decision.
 priv struct AccountCanonicalBounds {
-  nodes : Int
-  utf16_units : Int
-  encoded_bytes : Int
+  nodes : Int32
+  utf16_units : Int32
+  encoded_bytes : Int32
 }
 
 ///|
@@ -22,7 +22,7 @@ fn new_account_canonical_geometry() -> AccountCanonicalGeometry {
 ///|
 // Existing canonical writer/parser counters use Int. Saturation keeps that
 // representation ceiling; the original writer still checks actual usage.
-fn account_representation_limit(value : Int64) -> Int {
+fn account_representation_limit(value : Int64) -> Int32 {
   Int64::min(value, 2147483647L).to_int()
 }
 
@@ -41,15 +41,15 @@ fn AccountCanonicalGeometry::observe(
 ///|
 fn AccountCanonicalGeometry::observe_object(
   self : AccountCanonicalGeometry,
-  fields : Int,
-  key_units : Int,
+  fields : Int32,
+  key_units : Int32,
 ) -> Unit {
   // Braces, commas, colon/key quotes and at most six JSON bytes per key unit.
   self.observe(
     1L,
     key_units.to_int64(),
     2L +
-    Int::max(0, fields - 1).to_int64() +
+    Int32::max(0, fields - 1).to_int64() +
     3L * fields.to_int64() +
     6L * key_units.to_int64(),
   )
@@ -58,9 +58,9 @@ fn AccountCanonicalGeometry::observe_object(
 ///|
 fn AccountCanonicalGeometry::observe_array(
   self : AccountCanonicalGeometry,
-  count : Int,
+  count : Int32,
 ) -> Unit {
-  self.observe(1L, 0L, 2L + Int::max(0, count - 1).to_int64())
+  self.observe(1L, 0L, 2L + Int32::max(0, count - 1).to_int64())
 }
 
 ///|
@@ -100,7 +100,7 @@ fn AccountCanonicalGeometry::bounds(
 // size and the canonical Owner's normalization expansion, without another
 // parse/tree walk. Typed admission obtains tighter geometry in its existing
 // NFC validation pass. Neither path allocates a buffer of this maximum size.
-fn account_canonical_wire_bounds(input_bytes : Int) -> AccountCanonicalBounds {
+fn account_canonical_wire_bounds(input_bytes : Int32) -> AccountCanonicalBounds {
   let units = @canonical.nfc_lf_retained_output_units(input_bytes.to_int64()).unwrap()
   {
     nodes: input_bytes,

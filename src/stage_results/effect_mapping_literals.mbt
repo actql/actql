@@ -1,24 +1,26 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct EffectMappingLiteralLimits {
-  max_work : Int
-  max_value_nodes : Int
-  max_value_depth : Int
-  max_value_text_bytes : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_value_nodes : Int32
+  max_value_depth : Int32
+  max_value_text_bytes : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectMappingLiteralIssueKind {
   InvalidLimits
   WorkLimit
   IncompatibleLiteral(String)
   RejectedNull(String)
   RequiredOmission(String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectMappingLiteralIssue {
   kind : EffectMappingLiteralIssueKind
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
 }
 
@@ -32,7 +34,7 @@ pub fn effect_mapping_literal_issue_kind(
 ///|
 pub fn effect_mapping_literal_issue_stage(
   value : EffectMappingLiteralIssue,
-) -> Int {
+) -> Int32 {
   value.stage_index
 }
 
@@ -44,11 +46,12 @@ pub fn effect_mapping_literal_issue_effect(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectMappingLiteralOrigin {
   InlineCreate
   InlineSet
   ContractRow
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum EffectMappingLiteralValue {
@@ -96,9 +99,9 @@ pub fn effect_mapping_literal_value(
 pub struct EffectMappingLiterals {
   rules : EffectMappingRules
   entries : Array[EffectMappingLiteralBinding]
-  used_work : Int
-  used_value_nodes : Int
-  used_value_text_bytes : Int
+  used_work : Int32
+  used_value_nodes : Int32
+  used_value_text_bytes : Int32
 }
 
 ///|
@@ -109,14 +112,14 @@ pub fn effect_mapping_literals_rules(
 }
 
 ///|
-pub fn effect_mapping_literal_count(value : EffectMappingLiterals) -> Int {
+pub fn effect_mapping_literal_count(value : EffectMappingLiterals) -> Int32 {
   value.entries.length()
 }
 
 ///|
 pub fn effect_mapping_literal_at(
   value : EffectMappingLiterals,
-  index : Int,
+  index : Int32,
 ) -> EffectMappingLiteralBinding? {
   value.entries.get(index)
 }
@@ -124,7 +127,7 @@ pub fn effect_mapping_literal_at(
 ///|
 pub fn effect_mapping_literals_usage(
   value : EffectMappingLiterals,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.used_work, value.used_value_nodes, value.used_value_text_bytes)
 }
 
@@ -148,9 +151,9 @@ fn effect_mapping_literal_admit(
   origin : EffectMappingLiteralOrigin,
   null_behavior : String?,
   limits : EffectMappingLiteralLimits,
-  work : Ref[Int],
-  nodes : Ref[Int],
-  text : Ref[Int],
+  work : Ref[Int32],
+  nodes : Ref[Int32],
+  text : Ref[Int32],
   parameter_values : Array[@references.BoundIndex],
 ) -> Result[EffectMappingLiteralBinding, EffectMappingLiteralIssue] {
   let header = effect_result_binding_header(
@@ -268,7 +271,7 @@ fn effect_mapping_literal_admit(
 pub fn admit_effect_mapping_literals(
   rules : EffectMappingRules,
   limits : EffectMappingLiteralLimits,
-  parameter_values? : Array[@references.BoundIndex] = [],
+  parameter_values~ : Array[@references.BoundIndex] = [],
 ) -> Result[EffectMappingLiterals, EffectMappingLiteralIssue] {
   if limits.max_work < 0 ||
     limits.max_value_nodes < 0 ||

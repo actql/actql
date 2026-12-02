@@ -22,7 +22,7 @@ fn range_fixture(
   start : String,
   end : String,
   supplied : String,
-) -> ProgramOperationFills {
+) -> @pipeline_check_context.ProgramOperationFills {
   let name = if calendar { "calendar_series" } else { "time_series" }
   let options = if calendar {
     ",\"unit\":\"day\",\"timezone\":\"UTC\""
@@ -45,10 +45,16 @@ fn range_fixture(
     tea=true,
     calendar~,
   )
-  let orders = link_program_operation_orders(requirements, 10000000, 100).unwrap()
-  let scalars = check_program_operation_scalars(orders, 10000000, 100).unwrap()
-  let frames = check_program_operation_frames(scalars, 10000000, 100).unwrap()
-  check_program_operation_fills(frames, 10000000, 100).unwrap()
+  let orders = @pipeline_check_context.link_program_operation_orders(
+    requirements, 10000000, 100,
+  ).unwrap()
+  let scalars = @pipeline_check_context.check_program_operation_scalars(
+    orders, 10000000, 100,
+  ).unwrap()
+  let frames = @pipeline_check_context.check_program_operation_frames(
+    scalars, 10000000, 100,
+  ).unwrap()
+  @pipeline_check_context.check_program_operation_fills(frames, 10000000, 100).unwrap()
 }
 
 ///|
@@ -79,15 +85,22 @@ test "bound UTC ranges accept equality and reject reversed endpoints without hos
           },
           bound,
         )
-        let result = check_program_operation_ranges(fills, 10000000, 3)
+        let result = @pipeline_check_context.check_program_operation_ranges(
+          fills, 10000000, 3,
+        )
         let accepted = if first { order <= 0 } else { order >= 0 }
         assert_eq(result is Ok(_), accepted)
         if accepted {
           let result = result.unwrap()
-          assert_eq(operation_ranges_count(result), 3)
-          assert_true(physical_equal(operation_ranges_fills(result), fills))
+          assert_eq(@pipeline_check_context.operation_ranges_count(result), 3)
+          assert_true(
+            physical_equal(
+              @pipeline_check_context.operation_ranges_fills(result),
+              fills,
+            ),
+          )
           for i in 0..<3 {
-            let entry = operation_range_at(result, i).unwrap()
+            let entry = @pipeline_check_context.operation_range_at(result, i).unwrap()
             assert_eq(entry.start_parameter is Some(_), first)
             assert_eq(entry.end_parameter is Some(_), !first)
             assert_eq(if first { entry.start } else { entry.end }, bound)
@@ -98,41 +111,62 @@ test "bound UTC ranges accept equality and reject reversed endpoints without hos
             }
             assert_true(p.origin is Supplied)
             assert_eq(p.name, "n")
-            let scalars = operation_frames_scalars(
-              operation_fills_frames(fills),
+            let scalars = @pipeline_check_context.operation_frames_scalars(
+              @pipeline_check_context.operation_fills_frames(fills),
             )
-            let scalar = operation_scalar_at(scalars, i).unwrap()
+            let scalar = @pipeline_check_context.operation_scalar_at(scalars, i).unwrap()
             assert_eq(scalar.value, Timestamp(bound))
             assert_true(physical_equal(scalar.parameter, p))
-            let requirements = operation_orders_requirements(
-              operation_scalars_orders(scalars),
+            let requirements = @pipeline_check_context.operation_orders_requirements(
+              @pipeline_check_context.operation_scalars_orders(scalars),
             )
             assert_true(
               physical_equal(
                 entry.site,
-                operation_requirements_at(requirements, entry.requirement_index).unwrap(),
+                @pipeline_check_context.operation_requirements_at(
+                  requirements,
+                  entry.requirement_index,
+                ).unwrap(),
               ),
             )
           }
-          let work = operation_ranges_work(result)
-          assert_true(check_program_operation_ranges(fills, work, 3) is Ok(_))
+          let work = @pipeline_check_context.operation_ranges_work(result)
           assert_true(
-            check_program_operation_ranges(fills, work - 1, 3)
+            @pipeline_check_context.check_program_operation_ranges(
+              fills, work, 3,
+            )
+            is Ok(_),
+          )
+          assert_true(
+            @pipeline_check_context.check_program_operation_ranges(
+              fills,
+              work - 1,
+              3,
+            )
             is Err(BudgetExceeded),
           )
           assert_true(
-            check_program_operation_ranges(fills, work, 2)
+            @pipeline_check_context.check_program_operation_ranges(
+              fills, work, 2,
+            )
             is Err(BudgetExceeded),
           )
           assert_true(
-            check_program_operation_ranges(fills, -1, 3) is Err(InvalidLimits),
-          )
-          assert_true(
-            check_program_operation_ranges(fills, work, -1)
+            @pipeline_check_context.check_program_operation_ranges(fills, -1, 3)
             is Err(InvalidLimits),
           )
-          assert_true(operation_range_at(result, -1) is None)
-          assert_true(operation_range_at(result, 3) is None)
+          assert_true(
+            @pipeline_check_context.check_program_operation_ranges(
+              fills, work, -1,
+            )
+            is Err(InvalidLimits),
+          )
+          assert_true(
+            @pipeline_check_context.operation_range_at(result, -1) is None,
+          )
+          assert_true(
+            @pipeline_check_context.operation_range_at(result, 3) is None,
+          )
         } else {
           assert_true(result is Err(ReversedRange(_)))
         }
@@ -148,9 +182,11 @@ test "bound mixed-width UTC ranges retain original parameter values and exact or
   let bound = "2000-01-01T00:00:00.122999999Z"
   for calendar in [false, true] {
     let fills = range_fixture(calendar, symbolic, literal, bound)
-    let ranges = check_program_operation_ranges(fills, 10000000, 3).unwrap()
+    let ranges = @pipeline_check_context.check_program_operation_ranges(
+      fills, 10000000, 3,
+    ).unwrap()
     for i in 0..<3 {
-      let range = operation_range_at(ranges, i).unwrap()
+      let range = @pipeline_check_context.operation_range_at(ranges, i).unwrap()
       let parameter = range.start_parameter.unwrap()
       assert_eq(range.start, bound)
       assert_true(
@@ -160,7 +196,7 @@ test "bound mixed-width UTC ranges retain original parameter values and exact or
       assert_true(range.end_parameter is None)
     }
     assert_true(
-      check_program_operation_ranges(
+      @pipeline_check_context.check_program_operation_ranges(
         range_fixture(calendar, literal, symbolic, bound),
         10000000,
         3,
@@ -181,13 +217,15 @@ test "identical bound endpoints are empty while calendar rejects year zero" {
         "2000-02-29T00:00:00.000Z"
       }
       let fills = range_fixture(calendar, endpoint, endpoint, text)
-      let result = check_program_operation_ranges(fills, 10000000, 100)
+      let result = @pipeline_check_context.check_program_operation_ranges(
+        fills, 10000000, 100,
+      )
       if calendar && year_zero {
         assert_true(result is Err(InvalidCalendarYear(_)))
       } else {
         let result = result.unwrap()
         for i in 0..<3 {
-          let entry = operation_range_at(result, i).unwrap()
+          let entry = @pipeline_check_context.operation_range_at(result, i).unwrap()
           assert_eq(entry.start, entry.end)
           assert_true(
             physical_equal(

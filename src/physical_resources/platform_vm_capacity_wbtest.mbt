@@ -6,7 +6,7 @@ fn platform_vm_capacity_fixture() -> (
   SharedCapacity,
   PlatformVMCapacity,
   Ref[Int64],
-  Ref[Int],
+  Ref[Int32],
 ) {
   let root = create_ledger({
     planning_work: 64,

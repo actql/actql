@@ -9,16 +9,16 @@ pub enum SourceStateIssue {
 ///|
 pub struct SourceStateRequirement {
   identity : ProgramSourceIdentity
-  stage : Int
-  input : Int
+  stage : Int32
+  input : Int32
   request : @sourceviews.AcquisitionRequest
   stage_id : String
   input_name : String
   source_view_cid : String
   checkpoint_cid : String
   cid : String
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -54,8 +54,8 @@ fn emit_source_state_body(
 /// Snapshot selections return None; changes do not imply bounded range or Run state.
 pub fn prepare_source_state_requirement(
   identity : ProgramSourceIdentity,
-  stage : Int,
-  input : Int,
+  stage : Int32,
+  input : Int32,
   limits : @snapshot.Limits,
 ) -> Result[SourceStateRequirement?, SourceStateIssue] {
   if limits.max_bytes < 0 || limits.max_nodes < 0 || limits.max_depth < 0 {

@@ -13,20 +13,20 @@ pub struct ClientEffectSavedFileRow {
   target : String
   version : String
   changes : @canonical.CanonicalValue
-  member_index : Int
-  ordinal : Int
+  member_index : Int32
+  ordinal : Int32
 }
 
 ///|
 pub fn ClientEffectSavedApplication::prepare_file_row(
   self : ClientEffectSavedApplication,
-  member_index : Int,
-  ordinal : Int,
+  member_index : Int32,
+  ordinal : Int32,
   binding : String,
   mapping : String,
   now_ms : Int64,
   limits : @checkpoint.WireLimits,
-  fund : (Int, Int, Int) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
 ) -> Result[ClientEffectSavedFileRow, ClientEffectResolutionOriginalIssue] {
   let review = self.computation.preview
   guard self.ordered_original(member_index, ordinal, now_ms)
@@ -97,9 +97,9 @@ pub fn ClientEffectSavedApplication::prepare_file_row(
   }
   let request_cid = "sha256:" + digest
   let max_name = 3 *
-    Int::max(
+    Int32::max(
       program_id.length(),
-      Int::max(unit_id.length(), effect_id.length()),
+      Int32::max(unit_id.length(), effect_id.length()),
     )
   let (key_bytes, key_nodes, key_depth) = @effect.effect_dispatch_key_codec_limits()
   guard @scalar.admit_utf8_length(
@@ -172,7 +172,7 @@ pub fn ClientEffectSavedFileRow::selected_file_target(
   path : String,
   resource : String,
   limits : @checkpoint.WireLimits,
-  fund : (Int, Int, Int) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
 ) -> String? {
   let correlation = @effect.effect_dispatch_key_correlation_wire(self.key)
   guard path.has_prefix("/") &&
@@ -183,7 +183,7 @@ pub fn ClientEffectSavedFileRow::selected_file_target(
     is Ok(row_bytes) &&
     fund(
       512 + 6 * (path_bytes + resource_bytes + row_bytes),
-      Int::min(limits.max_nodes, 32 + row_bytes),
+      Int32::min(limits.max_nodes, 32 + row_bytes),
       limits.max_depth,
     ) else {
     return None

@@ -5,19 +5,20 @@
 pub struct ParsedCheckPrelude {
   priv original : ParsedCheckInput
   priv budget : IdentityBudget
-  priv declaration_work : Int
+  priv declaration_work : Int32
   priv mut available : Bool
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ParsedCheckPreludeIssue {
   AlreadyConsumed
-} derive(Eq, Debug)
+}
 
 ///|
 /// Actual remaining semantic-work restriction, after original evidence binding.
 /// It is work DATA, never a representation-size or physical-memory quotation.
-pub fn parsed_check_input_semantic_work(original : ParsedCheckInput) -> Int {
+pub fn parsed_check_input_semantic_work(original : ParsedCheckInput) -> Int32 {
   original.limits.work - @context.capacity_inputs_work(original.inputs)
 }
 
@@ -26,7 +27,7 @@ pub fn parsed_check_input_semantic_work(original : ParsedCheckInput) -> Int {
 /// and audit cell, including partial typed refusal; no second scan is run.
 pub fn observe_parsed_check_prelude(
   original : ParsedCheckInput,
-) -> (Result[ParsedCheckPrelude, LocalConstructionFailure], Int) {
+) -> (Result[ParsedCheckPrelude, LocalConstructionFailure], Int32) {
   let maximum = parsed_check_input_semantic_work(original)
   let limits = original.limits.artifacts
   let budget = IdentityBudget::{
@@ -75,7 +76,7 @@ pub fn observe_parsed_check_prelude(
 /// neither enters that constructor nor issues capacity or a reusable verdict.
 pub fn parsed_check_prelude_remaining_work(
   prepared : ParsedCheckPrelude,
-) -> Result[Int, ParsedCheckPreludeIssue] {
+) -> Result[Int32, ParsedCheckPreludeIssue] {
   if !prepared.available {
     return Err(AlreadyConsumed)
   }

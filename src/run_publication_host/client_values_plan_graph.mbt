@@ -34,9 +34,9 @@ pub fn client_values_plan_graph_wire(value : ClientValuesPlanGraph) -> String {
 pub fn issue_prepared_client_values_plan_graph(
   value : PreparedClientProgram,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientValuesPlanGraph, ClientValuesPlanGraphIssue] {
   issue_prepared_client_values_plan_graph_parts(
     value, sequence_limits, max_wire_bytes, max_nodes, max_depth,
@@ -47,9 +47,9 @@ pub fn issue_prepared_client_values_plan_graph(
 fn issue_prepared_client_values_plan_graph_parts(
   value : PreparedClientProgram,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (ClientValuesPlanGraph, ClientValuesFragmentNode, ClientValuesAoAParts),
   ClientValuesPlanGraphIssue,
@@ -162,9 +162,9 @@ pub fn admit_prepared_client_values_plan_graph(
   value : PreparedClientProgram,
   saved_wire : String,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientValuesPlanGraph, ClientValuesPlanGraphAdmissionIssue] {
   let issued = match
     issue_prepared_client_values_plan_graph(

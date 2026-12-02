@@ -173,7 +173,7 @@ fn local_product_model_policy_originals(
   if bytes < 1L || bytes > 9007199254740991L {
     stop("LocalModelRequestPolicyUnavailable")
   }
-  let original = fn(name : String) -> (Int, String) raise ClientStop {
+  let original = fn(name : String) -> (Int32, String) raise ClientStop {
     let mut found = None
     for index, (key, value) in originals {
       if key == name {

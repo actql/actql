@@ -1,8 +1,8 @@
 ///|
 fn automatic_sequence_fixture(
-  empty? : Bool = false,
-  unused? : Bool = false,
-  guarded? : Bool = false,
+  empty~ : Bool = false,
+  unused~ : Bool = false,
+  guarded~ : Bool = false,
 ) -> (@syntax.Program, @stage_results.PreparedLocalSource) {
   let operation = "{\"from\":\"seed\",\"sequence\":{\"by\":[\"key\"],\"id\":\"id\",\"time\":\"clock\",\"pattern\":[{\"as\":\"a\",\"where\":\"value = 1\"},{\"as\":\"b\",\"where\":\"value = 2\"}],\"within\":10,\"overlap\":\"allow\",\"contiguity\":\"subsequence\"" +
     (if guarded {
@@ -65,9 +65,9 @@ fn automatic_sequence_fixture(
 fn automatic_sequence_capacity(
   prepared : @stage_results.PreparedLocalSource,
   inputs : ProgramCapacityInputs,
-  max_work? : Int = 1000000,
-  max_bytes? : Int = 1000000,
-  max_nodes? : Int = 100000,
+  max_work~ : Int32 = 1000000,
+  max_bytes~ : Int32 = 1000000,
+  max_nodes~ : Int32 = 100000,
 ) -> Result[DerivedProgramCapacity, CapacityStageIssue] {
   derive_program_capacity(
     prepared,

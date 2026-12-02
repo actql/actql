@@ -7,12 +7,13 @@ pub type DiagnosticSource = @builder.Source
 /// The transport spelling is distinct from the structured Program parser's
 /// JSON/YAML enum. Installed Hosts provide a checked source context for query
 /// forms; the frontend itself never fetches Catalog facts or grants authority.
+#derive(Eq, Debug)
 pub(all) enum Format {
   Json
   Yaml
   Text
   Sql
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) struct Lowered {
@@ -48,7 +49,7 @@ pub(all) enum Issue {
 pub fn unknown_column_origin(issue : Issue) -> @origin.Origin? {
   match issue {
     QueryLowering(
-      Expression({ issue: UnknownReference, origin: Some(origin), })
+      Expression({ issue: UnknownReference, origin: Some(origin), }),
     ) if @origin.kind(origin) == @origin.Authored => Some(origin)
     _ => None
   }
@@ -88,12 +89,12 @@ pub(all) enum AliasIssue {
 pub fn bind_query_context(
   aliases : Array[PublishedAlias],
   environment_cid : String,
-  program_id? : String = "adhoc.query",
-  parameter_declarations? : @parameters.Declarations? = None,
-  input_schemas? : Array[(String, @schema.Schema)] = [],
-  model_tasks? : @environment.ModelTasks? = None,
-  calendar_profile? : @environment.SelectedCalendarProfile? = None,
-  source_catalog? : @environment.SourceRequestContracts? = None,
+  program_id~ : String = "adhoc.query",
+  parameter_declarations~ : @parameters.Declarations? = None,
+  input_schemas~ : Array[(String, @schema.Schema)] = [],
+  model_tasks~ : @environment.ModelTasks? = None,
+  calendar_profile~ : @environment.SelectedCalendarProfile? = None,
+  source_catalog~ : @environment.SourceRequestContracts? = None,
 ) -> Result[@query.Context, AliasIssue] {
   if aliases.length() > 1024 {
     return Err(TooManyAliases)
@@ -236,7 +237,7 @@ pub fn select_format(name : String) -> Result[Format, Issue] {
 ///|
 priv struct SourceLimits {
   construction : @builder.Limits
-  max_stages : Int
+  max_stages : Int32
 }
 
 ///|
@@ -338,7 +339,7 @@ fn emit(
 pub fn parse_query(
   document : String,
   format : Format,
-  source_path? : String = "<source>",
+  source_path~ : String = "<source>",
 ) -> Result[@syntax.Query, Issue] {
   observe_parse_query(document, format, source_path~).0
 }
@@ -350,9 +351,9 @@ pub fn parse_query(
 pub fn observe_parse_query(
   document : String,
   format : Format,
-  source_path? : String = "<source>",
-  calls_out? : Ref[Int64]? = None,
-  limits? : @syntax.QueryLimits? = None,
+  source_path~ : String = "<source>",
+  calls_out~ : Ref[Int64]? = None,
+  limits~ : @syntax.QueryLimits? = None,
 ) -> (Result[@syntax.Query, Issue], Int64, Bool) {
   match format {
     Text | Sql => ()
@@ -381,7 +382,7 @@ pub fn observe_parse_query(
 ///|
 /// The unchanged selected lexical and grammar budgets, for one funded phase.
 /// This projects policy DATA; it neither grants work nor selects a new limit.
-pub fn query_syntax_work_limit(limits? : @syntax.QueryLimits? = None) -> Int64 {
+pub fn query_syntax_work_limit(limits~ : @syntax.QueryLimits? = None) -> Int64 {
   let limits = match limits {
     Some(selected) => selected
     None => syntax_limits()
@@ -398,12 +399,12 @@ pub fn lower_with_source(
   document : String,
   format : Format,
   context : @query.Context?,
-  source_path? : String = "<source>",
-  table_writes? : Array[@query.TableWriteBinding] = [],
-  update_targets? : @query.UpdateTargetPublication? = None,
-  store_targets? : @query.StoreTargetPublication? = None,
-  command_targets? : @query.CommandTargetPublication? = None,
-  public_primary? : Bool = false,
+  source_path~ : String = "<source>",
+  table_writes~ : Array[@query.TableWriteBinding] = [],
+  update_targets~ : @query.UpdateTargetPublication? = None,
+  store_targets~ : @query.StoreTargetPublication? = None,
+  command_targets~ : @query.CommandTargetPublication? = None,
+  public_primary~ : Bool = false,
 ) -> Result[(Lowered, @builder.Source?), Issue] {
   match format {
     Json =>
@@ -466,12 +467,12 @@ pub fn lower_with_source(
 pub fn lower_parsed_with_source(
   parsed : @syntax.Query,
   context : @query.Context?,
-  table_writes? : Array[@query.TableWriteBinding] = [],
-  update_targets? : @query.UpdateTargetPublication? = None,
-  store_targets? : @query.StoreTargetPublication? = None,
-  command_targets? : @query.CommandTargetPublication? = None,
-  public_primary? : Bool = false,
-  limits? : @query.Limits? = None,
+  table_writes~ : Array[@query.TableWriteBinding] = [],
+  update_targets~ : @query.UpdateTargetPublication? = None,
+  store_targets~ : @query.StoreTargetPublication? = None,
+  command_targets~ : @query.CommandTargetPublication? = None,
+  public_primary~ : Bool = false,
+  limits~ : @query.Limits? = None,
 ) -> Result[(Lowered, @builder.Source), Issue] {
   guard context is Some(context) else { return Err(MissingQueryContext) }
   let limits = match limits {
@@ -538,12 +539,12 @@ pub fn lower(
   document : String,
   format : Format,
   context : @query.Context?,
-  source_path? : String = "<source>",
-  table_writes? : Array[@query.TableWriteBinding] = [],
-  update_targets? : @query.UpdateTargetPublication? = None,
-  store_targets? : @query.StoreTargetPublication? = None,
-  command_targets? : @query.CommandTargetPublication? = None,
-  public_primary? : Bool = false,
+  source_path~ : String = "<source>",
+  table_writes~ : Array[@query.TableWriteBinding] = [],
+  update_targets~ : @query.UpdateTargetPublication? = None,
+  store_targets~ : @query.StoreTargetPublication? = None,
+  command_targets~ : @query.CommandTargetPublication? = None,
+  public_primary~ : Bool = false,
 ) -> Result[Lowered, Issue] {
   lower_with_source(
     document,

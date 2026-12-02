@@ -6,10 +6,10 @@ priv struct NativeModelHttpRunPolicy {
   quantities : @model.ModelQuantityCapacity
   raw : NativeClientModelHttpRawOriginals
   ca_path : String
-  connect_timeout_ms : Int
-  operation_timeout_ms : Int
+  connect_timeout_ms : Int32
+  operation_timeout_ms : Int32
   credential_expires_at : Int64
-  max_projection_frames : Int
+  max_projection_frames : Int32
 }
 
 ///|
@@ -18,10 +18,10 @@ priv struct NativeModelHttpTransportPolicy {
   attempt_tokens : Int64
   attempt_cost_units : Int64
   ca_path : String
-  connect_timeout_ms : Int
-  operation_timeout_ms : Int
+  connect_timeout_ms : Int32
+  operation_timeout_ms : Int32
   credential_expires_at : Int64
-  max_projection_frames : Int
+  max_projection_frames : Int32
 }
 
 ///|
@@ -42,7 +42,7 @@ priv struct NativeModelHttpPolicySelection {
 fn native_model_http_policy_text(
   fields : @decode.ObjectView,
   name : String,
-  limit : Int,
+  limit : Int32,
 ) -> String? {
   guard @decode.lookup(fields, name) is Some(cursor) &&
     @decode.text(cursor) is Ok(text) &&
@@ -205,11 +205,11 @@ fn read_native_model_http_policy_body(
   // writer by the exact wire length without limiting any accepted body.
   let limits = {
     ..limits,
-    max_bytes: Int::min(limits.max_bytes, original.body.length()),
+    max_bytes: Int32::min(limits.max_bytes, original.body.length()),
   }
   // Each canonical dependency reader returns its own wire, root and reference
   // records. The parser and canonical hash/write scratch are transient.
-  let nodes = Int::min(original.body.length(), limits.max_nodes).to_int64()
+  let nodes = Int32::min(original.body.length(), limits.max_nodes).to_int64()
   guard native_model_http_profile_construction(original.body, limits)
     is Some((base, scratch)) else {
     return Err(ConfigurationLimit)

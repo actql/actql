@@ -2,15 +2,12 @@
 test "same Request pipeline entry one-short preserves original reader receipt and carrier backing" {
   for retention in [true, false] {
     let (parent, owner, input) = context_entry_parent(2)
-    prepare_program_check_source_context_input(owner).unwrap()
-    prepare_program_check_source_topology_entry(owner).unwrap()
-    assert_eq(advance_program_check_source_topology(owner).unwrap(), Imports)
-    assert_eq(
-      advance_program_check_source_topology(owner).unwrap(),
-      InputRegistration,
-    )
-    assert_eq(advance_program_check_source_topology(owner).unwrap(), Pipeline)
-    reconcile_program_check_source_topology(owner).unwrap()
+    prepare_program_check_source_context_input(owner)
+    prepare_program_check_source_topology_entry(owner)
+    assert_eq(advance_program_check_source_topology(owner), Imports)
+    assert_eq(advance_program_check_source_topology(owner), InputRegistration)
+    assert_eq(advance_program_check_source_topology(owner), Pipeline)
+    reconcile_program_check_source_topology(owner)
     let original = @checked.parsed_source_context_input(
         owner.source_registration.unwrap(),
       )
@@ -41,7 +38,9 @@ test "same Request pipeline entry one-short preserves original reader receipt an
         limits.execution_bytes - usage.reserved_execution_bytes - 12528L + 1L
       },
     ).unwrap()
-    let result = advance_program_check_source_topology(owner)
+    let result = Ok(advance_program_check_source_topology(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         result is Err(Capacity(Resource(RetentionLimit)))
@@ -53,24 +52,18 @@ test "same Request pipeline entry one-short preserves original reader receipt an
     assert_true(physical_equal(owner.topology_work.unwrap(), work))
     assert_eq(owner.topology_observed_work, 4L)
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    assert_eq(
-      advance_program_check_source_topology(owner).unwrap(),
-      PipelineCarriers,
-    )
+    assert_eq(advance_program_check_source_topology(owner), PipelineCarriers)
     let entry_held = owner.source_body_quote.unwrap().1
     assert_true(entry_held > 0L)
-    reconcile_program_check_source_topology(owner).unwrap()
+    reconcile_program_check_source_topology(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + entry_held, before.1 + entry_held)),
     )
-    assert_eq(
-      advance_program_check_source_topology(owner).unwrap(),
-      PipelineKeys,
-    )
+    assert_eq(advance_program_check_source_topology(owner), PipelineKeys)
     let carrier_held = owner.source_body_quote.unwrap().1
     assert_true(carrier_held > 0L)
-    reconcile_program_check_source_topology(owner).unwrap()
+    reconcile_program_check_source_topology(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok(
@@ -91,7 +84,7 @@ test "same Request pipeline entry one-short preserves original reader receipt an
       )
       is Err(WorkActive),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_eq(@stage_results.local_program_read_phase(read), Cleared)
     assert_eq(
       @resources.finish_preparation_phase_work_continuation64(work),

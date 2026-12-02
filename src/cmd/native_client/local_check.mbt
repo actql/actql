@@ -50,8 +50,8 @@ fn local_check_context(
   host : @local_host.NativeLocalHostConnection,
   crypto : @local_crypto.Library,
   configuration_name : String,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
-  configuration? : LocalCommandConfiguration? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
+  configuration~ : LocalCommandConfiguration? = None,
 ) -> LocalCheckContext raise ClientStop {
   let selected = fn(name : String) {
     match capture {
@@ -185,7 +185,7 @@ fn local_check_received(original : String?) -> Json {
 fn LocalCheckContext::reference(
   self : LocalCheckContext,
   input : LocalCheckInput,
-  visible_publication? : String? = None,
+  visible_publication~ : String? = None,
 ) -> String raise ClientStop {
   let (reason, outcome) = @preparation.client_program_check_reporting_schema_cids()
   let compiler = @json.parse(

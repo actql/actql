@@ -1,25 +1,27 @@
 ///|
+#derive(Debug)
 pub(all) enum EffectSetApplyReceiptBindingIssue {
   SetReceipt(PublicationContractIssue)
-  MemberReceipt(Int, EffectApplyReceiptBindingIssue)
+  MemberReceipt(Int32, EffectApplyReceiptBindingIssue)
   MemberCountMismatch
   ForeignPreview
-  ForeignMember(Int)
-  DuplicateMember(Int)
-  ForeignEffectId(Int)
-  ForeignMemberReceipt(Int)
-  MemberStateMismatch(Int)
+  ForeignMember(Int32)
+  DuplicateMember(Int32)
+  ForeignEffectId(Int32)
+  ForeignMemberReceipt(Int32)
+  MemberStateMismatch(Int32)
   SetStatusMismatch
-} derive(Debug)
+}
 
 ///|
+#derive(Debug)
 pub(all) enum EffectSetApplyReceiptIssuanceIssue {
   InvalidInventory
-  MemberReceipt(Int, EffectApplyReceiptBindingIssue)
+  MemberReceipt(Int32, EffectApplyReceiptBindingIssue)
   Receipt(PublicationContractIssue)
   References(EffectSetApplyReceiptBindingIssue)
   Encoding
-} derive(Debug)
+}
 
 ///|
 fn effect_receipt_has_state(
@@ -102,9 +104,9 @@ pub fn issue_effect_set_apply_receipt_from_members(
   preview : EffectPreviewIdentity,
   member_receipts : Array[PublicationContract],
   replayed : Array[Bool],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectSetApplyReceiptIssuanceIssue] {
   let count = effect_preview_member_count(preview)
   if count < 1 ||
@@ -200,9 +202,9 @@ pub fn admit_effect_set_apply_receipt_references(
   preview : EffectPreviewIdentity,
   set_wire : String,
   member_receipt_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectSetApplyReceiptBindingIssue] {
   admit_effect_set_apply_receipt_evidence(
     preview, set_wire, member_receipt_wires, max_wire_bytes, max_nodes, max_depth,
@@ -214,9 +216,9 @@ pub fn admit_effect_set_apply_receipt_references(
 /// This DATA is not a dispatch, cancellation, publication or physical ACK.
 pub struct EffectSetApplyReceiptEvidence {
   priv receipt : PublicationContract
-  priv disposition : Int
+  priv disposition : Int32
   priv all_unattempted : Bool
-  priv member_wire_usage : (Int, Int, Int)?
+  priv member_wire_usage : (Int32, Int32, Int32)?
 }
 
 ///|
@@ -226,17 +228,17 @@ pub fn admit_effect_set_apply_receipt_evidence(
   preview : EffectPreviewIdentity,
   set_wire : String,
   member_receipt_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectSetApplyReceiptEvidence, EffectSetApplyReceiptBindingIssue] {
   let count = effect_preview_member_count(preview)
   if member_receipt_wires.length() != count {
     return Err(MemberCountMismatch)
   }
   let receipts : Array[PublicationContract] = []
-  let mut member_wire_usage : (Int, Int, Int)? = Some((0, 0, 0))
-  let members : Map[String, Int] = Map([])
+  let mut member_wire_usage : (Int32, Int32, Int32)? = Some((0, 0, 0))
+  let members : Map[String, Int32] = Map([])
   for index in 0..<count {
     let receipt = match
       admit_effect_apply_receipt_for_member(
@@ -253,7 +255,7 @@ pub fn admit_effect_set_apply_receipt_evidence(
     receipts.push(receipt)
     member_wire_usage = match (member_wire_usage, receipt.wire_usage) {
       (Some((b, n, d)), Some((bytes, nodes, depth))) =>
-        Some((Int::max(b, bytes), Int::max(n, nodes), Int::max(d, depth)))
+        Some((Int32::max(b, bytes), Int32::max(n, nodes), Int32::max(d, depth)))
       _ => None
     }
     let member_cid = effect_preview_member_identity(preview, index).unwrap()
@@ -339,7 +341,7 @@ pub fn admit_effect_set_apply_receipt_evidence(
 ///|
 pub fn effect_set_apply_receipt_disposition(
   value : EffectSetApplyReceiptEvidence,
-) -> Int {
+) -> Int32 {
   value.disposition
 }
 
@@ -407,10 +409,10 @@ pub fn effect_set_receipt_run_disposition(
   preview : EffectPreviewIdentity,
   set_wire : String,
   member_receipt_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[Int, EffectSetApplyReceiptBindingIssue] {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[Int32, EffectSetApplyReceiptBindingIssue] {
   admit_effect_set_apply_receipt_evidence(
     preview, set_wire, member_receipt_wires, max_wire_bytes, max_nodes, max_depth,
   ).map(value => value.disposition)
@@ -422,9 +424,9 @@ pub fn effect_set_receipt_run_disposition(
 /// hashed or retained again, and no permission or physical capacity is granted.
 pub fn effect_set_apply_receipt_check_limits(
   value : EffectSetApplyReceiptEvidence,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, PublicationContractIssue] {
   match
     publication_contract_check_limits(

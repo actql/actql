@@ -35,7 +35,7 @@ pub fn coordinator_redelivery_eligible(
   not_seen_body : String,
   expected_authority : String,
   expected_site : String,
-  expected_generation : Int,
+  expected_generation : Int32,
   authorization_current : Bool,
   cancellation_requested : Bool,
 ) -> Result[Bool, DispatchIssue] {
@@ -78,7 +78,7 @@ pub fn coordinator_initial_delivery_eligible(
   request : DispatchRequest,
   expected_authority : String,
   expected_site : String,
-  expected_generation : Int,
+  expected_generation : Int32,
   authorization_current : Bool,
   cancellation_requested : Bool,
   outcome_persisted_before_every_send : Bool,
@@ -109,7 +109,7 @@ pub fn coordinator_delivery_context_current(
   request : DispatchRequest,
   expected_authority : String,
   expected_site : String,
-  expected_generation : Int,
+  expected_generation : Int32,
   authorization_current : Bool,
   cancellation_requested : Bool,
 ) -> Result[Bool, DispatchIssue] {

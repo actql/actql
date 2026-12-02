@@ -141,7 +141,7 @@ test "take retains canonical count and offset separately without summing or bind
   assert_true(
     @relation_typing.row_operation(checked)
     is Some(
-      Take(count=Literal(9007199254740991L), offset=Literal(9007199254740991L))
+      Take(count=Literal(9007199254740991L), offset=Literal(9007199254740991L)),
     ),
   )
   for
@@ -282,19 +282,24 @@ test "take accepts int64 count declarations while other count operations retain 
     limits(),
   ).unwrap()
   assert_true(
-    row_operation(take)
+    @relation_typing.row_operation(take)
     is Some(Take(count=Parameter("n"), offset=Parameter("off"))),
   )
   assert_true(
-    pending_validation_at(take, 0)
+    @relation_typing.pending_validation_at(take, 0)
     is Some({ kind: BoundInteger(name="n", minimum=1L), .. }),
   )
   assert_true(
-    pending_validation_at(take, 1)
+    @relation_typing.pending_validation_at(take, 1)
     is Some({ kind: BoundInteger(name="off", minimum=0L), .. }),
   )
   assert_true(
-    check_count_value(cursor("{\"$param\":\"n\"}"), 1L, Some(params), limits())
+    @relation_typing.check_count_value(
+      cursor("{\"$param\":\"n\"}"),
+      1L,
+      Some(params),
+      limits(),
+    )
     is Err({ kind: InvalidCount, .. }),
   )
 }

@@ -6,7 +6,7 @@ fn local_public_run_state_selection(
   settings : LocalHostSettings,
   crypto : @local_crypto.Library,
   reference : @local_host.NativeClientSubmissionReference,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> @local_host.NativeClientSavedRunStateSelection raise ClientStop {
   let result = match capture {
     Some(original) =>

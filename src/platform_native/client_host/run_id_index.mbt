@@ -56,7 +56,7 @@ fn NativeClientRunJournal::apply_saved_run_locators_locked(
   authority : NativeClientEpochAuthority,
   reference : NativeClientSubmissionReference,
   run : NativeClientRunRecord,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !self.transaction_active ||
     !physical_equal(self.database, authority.database) {
@@ -95,7 +95,7 @@ fn NativeClientRunJournal::run_reference_original_locked(
   authority : NativeClientEpochAuthority,
   reference : NativeClientSubmissionReference,
   scope : String,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[
   (
     NativeClientSubmissionReference,
@@ -131,9 +131,9 @@ fn NativeClientRunJournal::index_admitted_run_ids_locked(
   self : NativeClientRunJournal,
   authority : NativeClientEpochAuthority,
   scope : String,
-  issuance : (Int, Int64),
+  issuance : (Int32, Int64),
   originals : Array[(NativeClientSubmissionReference, NativeClientRunRecord)],
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !self.transaction_active ||
     !physical_equal(self.database, authority.database) {
@@ -199,8 +199,8 @@ fn NativeClientRunJournal::index_admitted_run_ids_locked(
 fn NativeClientRunJournal::run_id_absence_locked(
   self : NativeClientRunJournal,
   scope : String,
-  issuance : (Int, Int64),
-  reads? : NativeClientJournalReadAccess? = None,
+  issuance : (Int32, Int64),
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[
   (
     NativeClientSubmissionReference,

@@ -3,14 +3,14 @@
 pub fn notion_project_page(
   body : Bytes,
   expected_page_id : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_data_sources : Int,
-  max_properties : Int,
-  max_identity_bytes : Int,
-  max_name_bytes : Int,
-  max_text_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_data_sources : Int32,
+  max_properties : Int32,
+  max_identity_bytes : Int32,
+  max_name_bytes : Int32,
+  max_text_bytes : Int32,
 ) -> Result[@catalog.OriginalNotionPage, @catalog.NotionPageIssue] {
   @catalog.project_notion_page(body, expected_page_id, {
     metadata: {
@@ -30,9 +30,9 @@ pub fn notion_project_page(
 #export_name("notionPageMetadataJson")
 pub fn notion_page_metadata_json(
   page : @catalog.OriginalNotionPage,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.NotionPageIssue] {
   @catalog.notion_page_metadata_wire(page, max_bytes, max_nodes, max_depth)
 }
@@ -41,7 +41,7 @@ pub fn notion_page_metadata_json(
 #export_name("notionPageOriginalJson")
 pub fn notion_page_original_json(
   page : @catalog.OriginalNotionPage,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @catalog.NotionPageIssue] {
   @catalog.notion_page_original_json(page, max_bytes)
 }

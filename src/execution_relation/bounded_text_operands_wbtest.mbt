@@ -5,20 +5,20 @@ priv struct TextOperandFixture {
   cursor : BoundedRowComparison
   control : ControlBudget
   workspace : RowWorkspace
-  left_calls : Ref[Int]
-  right_calls : Ref[Int]
-  fallback_calls : Ref[Int]
+  left_calls : Ref[Int32]
+  right_calls : Ref[Int32]
+  fallback_calls : Ref[Int32]
 }
 
 ///|
 fn text_operand_fixture(
   left : String,
   right : String,
-  maximum? : Int = 13,
-  work? : Int = 100000,
-  growth? : WorkspaceGrowth? = None,
-  live? : Ref[Bool]? = None,
-  supplied_right? : Bool = false,
+  maximum~ : Int32 = 13,
+  work~ : Int32 = 100000,
+  growth~ : WorkspaceGrowth? = None,
+  live~ : Ref[Bool]? = None,
+  supplied_right~ : Bool = false,
 ) -> TextOperandFixture raise {
   let left_calls = Ref(0)
   let right_calls = Ref(0)
@@ -65,10 +65,10 @@ fn text_operand_fixture(
 ///|
 fn step_text_operand_fixture(
   fixture : TextOperandFixture,
-  fast? : Bool = true,
-  descending? : Bool = false,
-  terms? : Int = 1,
-) -> Result[Int?, OrderingIssue] {
+  fast~ : Bool = true,
+  descending~ : Bool = false,
+  terms~ : Int32 = 1,
+) -> Result[Int32?, OrderingIssue] {
   bounded_row_comparison_step_with(
     fixture.cursor,
     Array::makei(terms, column => { column, descending, nulls_first: false, }),
@@ -93,10 +93,10 @@ fn step_text_operand_fixture(
 ///|
 fn finish_text_operand_fixture(
   fixture : TextOperandFixture,
-  fast? : Bool = true,
-  descending? : Bool = false,
-  terms? : Int = 1,
-) -> (Result[Int, OrderingIssue], Int) raise {
+  fast~ : Bool = true,
+  descending~ : Bool = false,
+  terms~ : Int32 = 1,
+) -> (Result[Int32, OrderingIssue], Int32) raise {
   for steps in 1..<20000 {
     match step_text_operand_fixture(fixture, fast~, descending~, terms~) {
       Ok(Some(value)) => return (Ok(value), steps)

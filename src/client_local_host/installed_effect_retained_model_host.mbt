@@ -11,11 +11,11 @@ pub fn open_installed_effect_retained_model_host(
   model_graph : @publication_host.ClientInferPlanGraph,
   output : @execution.CompletedOutput,
   completed_model : @model.ModelExecution,
-  source_results? : Array[
+  source_results~ : Array[
     (
-      Int,
+      Int32,
       @execution.GeneratedSequence,
-      Array[(Int, Int, @execution.ProducerRead)],
+      Array[(Int32, Int32, @execution.ProducerRead)],
       @execution.CompletedSegmentInputs,
     ),
   ] = [],
@@ -57,15 +57,15 @@ fn select_installed_effect_retained_model_host(
   model_graph : @publication_host.ClientInferPlanGraph,
   output : @execution.CompletedOutput,
   completed_model : @model.ModelExecution,
-  source_results? : Array[
+  source_results~ : Array[
     (
-      Int,
+      Int32,
       @execution.GeneratedSequence,
-      Array[(Int, Int, @execution.ProducerRead)],
+      Array[(Int32, Int32, @execution.ProducerRead)],
       @execution.CompletedSegmentInputs,
     ),
   ] = [],
-  models? : Array[
+  models~ : Array[
     (
       @publication_host.ClientInferPlanGraph,
       @execution.CompletedOutput,

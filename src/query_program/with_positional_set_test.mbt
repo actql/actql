@@ -9,7 +9,7 @@ test "WITH positional right operands retain anonymous scalar values" {
     ] {
     let script = @query.parse_query_script(text, syntax_limits()).unwrap()
     let program = match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -58,7 +58,7 @@ test "WITH positional operands preserve their independently authored Program" {
 test "WITH positional names remain private and do not satisfy BY NAME" {
   let by_name = "WITH e AS (SELECT 1 AS id UNION ALL BY NAME SELECT 2) FROM e |> SELECT id"
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(by_name, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -67,7 +67,7 @@ test "WITH positional names remain private and do not satisfy BY NAME" {
   )
   let private_name = "WITH e AS (SELECT 1 AS id UNION ALL SELECT 2) FROM e |> WHERE aql_set_anonymous_0 > 0 |> SELECT id"
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(private_name, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),

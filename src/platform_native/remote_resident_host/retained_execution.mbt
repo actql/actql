@@ -58,7 +58,7 @@ pub fn execute_resident_retained_attempt(
   claimant : String,
   current_time : () -> String,
   executor_entry : ((String) -> Bool)?,
-  release_retired_input? : (() -> Bool)? = None,
+  release_retired_input~ : (() -> Bool)? = None,
 ) -> Result[ResidentExecuted, ResidentRetainedExecutionFailure] {
   execute_resident_retained_attempt_owned(
     journal,
@@ -185,7 +185,7 @@ pub fn execute_resident_effect_retained_attempt(
   current_time : () -> String,
   executor_entry : ((String) -> Bool)?,
   retain_computation? : (ResidentSourceCompute) -> Unit,
-  producer_context? : (@journal.Journal, @remote.DispatchRequest)? = None,
+  producer_context~ : (@journal.Journal, @remote.DispatchRequest)? = None,
 ) -> Result[ResidentExecuted, ResidentRetainedExecutionFailure] {
   execute_resident_retained_attempt_owned(
     journal,

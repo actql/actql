@@ -166,7 +166,7 @@ fn managed_projection_stream(
 fn managed_projection_copy(
   values : ManagedOutputValues,
   original : CompletedOutput,
-  row : Int,
+  row : Int32,
 ) -> Result[Unit, ManagedOutputValueIssue] {
   append_completed_projection_managed_wire(
     values,

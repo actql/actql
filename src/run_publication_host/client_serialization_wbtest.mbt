@@ -1,10 +1,10 @@
 ///|
 fn serialization_preparation_test_program(
-  detour? : Bool = false,
-  empty? : Bool = false,
-  ordered? : Bool = false,
-  projected? : Bool = false,
-  consumer? : Bool = false,
+  detour~ : Bool = false,
+  empty~ : Bool = false,
+  ordered~ : Bool = false,
+  projected~ : Bool = false,
+  consumer~ : Bool = false,
 ) -> PreparedClientProgram raise {
   let environment = admit_client_check_environment(
     run_materials_environment_wire,

@@ -1,6 +1,6 @@
 ///|
 test "P2 SGA selectors use operand column identifiers rather than String values" {
-  let call = parse_sga_call(
+  let call = @query_syntax.parse_sga_call(
     "reach(start: {from: seeds, id: `node.key`}, direction: 'out')",
     query_limits(),
   ).unwrap()
@@ -18,7 +18,7 @@ test "P2 SGA selectors use operand column identifiers rather than String values"
 
 ///|
 test "P2 SGA Delta field and weight are references while definition labels are data" {
-  let call = parse_sga_call(
+  let call = @query_syntax.parse_sga_call(
     "apply_graph_delta(with: changes, field: delta)",
     query_limits(),
   ).unwrap()
@@ -26,7 +26,7 @@ test "P2 SGA Delta field and weight are references while definition labels are d
     ("with", Producer({ value: "changes", quoted: false, })),
     ("field", FieldReference([{ value: "delta", quoted: false, }])),
   ])
-  let weighted = parse_sga_call(
+  let weighted = @query_syntax.parse_sga_call(
     "shortest_path(source: 'A', target: 'B', weight: cost)",
     query_limits(),
   ).unwrap()
@@ -38,7 +38,7 @@ test "P2 SGA Delta field and weight are references while definition labels are d
 
 ///|
 test "P2 SGA MATCH output bindings and selected fields accept identifiers" {
-  let call = parse_sga_call(
+  let call = @query_syntax.parse_sga_call(
     "match_edges(definition: 'E', label: 'R', bindings: {identity: edge_key, source: src, target: dst}, where: {literal: true}, fields: [edge_key, src, dst])",
     query_limits(),
   ).unwrap()
@@ -64,7 +64,7 @@ test "P2 SGA MATCH output bindings and selected fields accept identifiers" {
 
 ///|
 test "P2 SGA predicate field paths stay references and literal field keys stay data" {
-  let call = parse_sga_call(
+  let call = @query_syntax.parse_sga_call(
     "match_nodes(where: {eq: [{field: payload.score}, {literal: {field: 'payload.score', id: 'A'}}]}, fields: [payload])",
     query_limits(),
   ).unwrap()
@@ -106,10 +106,13 @@ test "P2 SGA retired reference strings are rejected without changing literal IDs
       "shortest_path(source: 'A', target: 'B', weight: 'cost')", "match_nodes(where: {field: 'name'}, fields: [name])",
       "match_nodes(bindings: {identity: 'element'}, fields: [element])", "match_nodes(where: {literal: true}, fields: ['name'])",
     ] {
-    assert_true(parse_sga_call(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_sga_call(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
   assert_eq(
-    parse_sga_call("reach(start: 'id')", query_limits()).unwrap().arguments,
+    @query_syntax.parse_sga_call("reach(start: 'id')", query_limits()).unwrap().arguments,
     [("start", TextValue("id"))],
   )
 }
@@ -117,7 +120,10 @@ test "P2 SGA retired reference strings are rejected without changing literal IDs
 ///|
 test "P2 SGA signed literal operands preserve spelling without evaluating expressions" {
   assert_eq(
-    parse_sga_call("reach(start: 'A', max_depth: +2)", query_limits()).unwrap().arguments[1].1,
+    @query_syntax.parse_sga_call(
+      "reach(start: 'A', max_depth: +2)",
+      query_limits(),
+    ).unwrap().arguments[1].1,
     NumberValue("+2"),
   )
   for
@@ -125,6 +131,9 @@ test "P2 SGA signed literal operands preserve spelling without evaluating expres
       "reach(start: 'A', max_depth: -@p)", "reach(start: 'A', max_depth: -(1))",
       "reach(start: 'A', max_depth: 1-2)",
     ] {
-    assert_true(parse_sga_call(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_sga_call(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

@@ -2,15 +2,15 @@
 /// Invocation custody around existing captured and source-free Compute Hosts.
 /// Configuration is not activation, task success or Result publication.
 priv enum ComputeOrigin {
-  Captured(Int)
-  SourceFree(Int, Int)
+  Captured(Int32)
+  SourceFree(Int32, Int32)
 }
 
 ///|
 priv struct StoredNativeCompute {
   origin : ComputeOrigin
   borrow : @buffers.BufferBorrow
-  mut current_configuration : Int?
+  mut current_configuration : Int32?
   mut invoked : Bool
   mut pending : Bool
   mut closing : Bool
@@ -45,7 +45,11 @@ fn stored_compute_original_run(
 }
 
 ///|
-pub fn reserve_native_compute(nonce : Int64, attempt : Int, input : Int) -> Int {
+pub fn reserve_native_compute(
+  nonce : Int64,
+  attempt : Int32,
+  input : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.native_attempts.get(attempt) is Some(original) &&
     original.outcome is Some(Ok(_)) &&
@@ -88,7 +92,7 @@ pub fn reserve_native_compute(nonce : Int64, attempt : Int, input : Int) -> Int 
 }
 
 ///|
-pub fn configure_native_compute(nonce : Int64, handle : Int) -> Int {
+pub fn configure_native_compute(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.computes.get(handle) is Some(record) &&
     record.origin is Captured(attempt) &&
@@ -196,7 +200,7 @@ pub fn configure_native_compute(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn native_compute_configured(nonce : Int64, handle : Int) -> Int {
+pub fn native_compute_configured(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.computes.get(handle) is Some(record) else {
     return -2
@@ -217,7 +221,7 @@ pub fn native_compute_configured(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_native_compute(nonce : Int64, handle : Int) -> Int {
+pub fn close_native_compute(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.computes.get(handle) is Some(record) else {
     return -2

@@ -4,12 +4,12 @@
 // These records/closures are additional funded holdings, not byte-free tickets.
 pub struct ModelIoAccess {
   priv mut leases : Array[ModelIoLease]?
-  priv mut within_limits : ((Int, Int) -> Bool)?
-  priv mut can_claim : ((Ledger, Reservation, Int, Int) -> Result[
+  priv mut within_limits : ((Int32, Int32) -> Bool)?
+  priv mut can_claim : ((Ledger, Reservation, Int32, Int32) -> Result[
     Bool,
     ModelIoAdmissionIssue,
   ])?
-  priv mut claim : ((ModelIoAccess, Ledger, Reservation, Int, Int) -> Result[
+  priv mut claim : ((ModelIoAccess, Ledger, Reservation, Int32, Int32) -> Result[
     ModelIoLease,
     ModelIoAdmissionIssue,
   ])?
@@ -19,11 +19,11 @@ pub struct ModelIoAccess {
 ///|
 pub struct ModelIoLease {
   priv mut access : ModelIoAccess?
-  priv mut settle_io : ((Ledger, Reservation, Int, Int) -> Result[
+  priv mut settle_io : ((Ledger, Reservation, Int32, Int32) -> Result[
     Unit,
     ModelIoAdmissionIssue,
   ])?
-  priv mut settle_holding : ((Ledger, Reservation, Int, Int) -> Result[
+  priv mut settle_holding : ((Ledger, Reservation, Int32, Int32) -> Result[
     Unit,
     ModelIoAdmissionIssue,
   ])?
@@ -106,8 +106,8 @@ pub fn[T] issue_model_io_access(
 // never raises its limits, claims a slot, funds bytes or grants Model send.
 pub fn model_io_access_within_limits(
   access : ModelIoAccess,
-  active_slots : Int,
-  unsettled_slots : Int,
+  active_slots : Int32,
+  unsettled_slots : Int32,
 ) -> Bool {
   if active_slots < 1 ||
     active_slots > 4 ||
@@ -128,8 +128,8 @@ pub fn can_claim_model_io_access(
   access : ModelIoAccess,
   ledger : Ledger,
   reservation : Reservation,
-  slot : Int,
-  attempt : Int,
+  slot : Int32,
+  attempt : Int32,
 ) -> Result[Bool, ModelIoAdmissionIssue] {
   guard access.can_claim is Some(check) else { return Err(AdmissionClosing) }
   check(ledger, reservation, slot, attempt)
@@ -140,8 +140,8 @@ pub fn claim_model_io_access(
   access : ModelIoAccess,
   ledger : Ledger,
   reservation : Reservation,
-  slot : Int,
-  attempt : Int,
+  slot : Int32,
+  attempt : Int32,
 ) -> Result[ModelIoLease, ModelIoAdmissionIssue] {
   guard access.claim is Some(claim) else { return Err(AdmissionClosing) }
   guard access.leases is Some(leases) else { return Err(AdmissionClosing) }
@@ -157,8 +157,8 @@ pub fn settle_model_io_lease_after_owner_ack(
   lease : ModelIoLease,
   ledger : Ledger,
   reservation : Reservation,
-  slot : Int,
-  attempt : Int,
+  slot : Int32,
+  attempt : Int32,
 ) -> Result[Unit, ModelIoAdmissionIssue] {
   guard lease.access is Some(original) else { return Err(TicketRetired) }
   if !physical_equal(access, original) {
@@ -178,8 +178,8 @@ pub fn settle_model_io_lease_holding_after_owner_ack(
   lease : ModelIoLease,
   ledger : Ledger,
   reservation : Reservation,
-  slot : Int,
-  attempt : Int,
+  slot : Int32,
+  attempt : Int32,
 ) -> Result[Unit, ModelIoAdmissionIssue] {
   guard lease.access is Some(original) else { return Err(TicketRetired) }
   if !physical_equal(access, original) {

@@ -1,18 +1,19 @@
 ///|
 pub(all) struct GmailThreadLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_messages : Int
-  max_labels : Int
-  max_headers : Int
-  max_header_units : Int
-  max_comment_depth : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_messages : Int32
+  max_labels : Int32
+  max_headers : Int32
+  max_header_units : Int32
+  max_comment_depth : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GmailThreadIssue {
   InvalidLimits
   BudgetExceeded
@@ -22,7 +23,7 @@ pub(all) enum GmailThreadIssue {
   DuplicateMessage
   UnsupportedDate
   InvalidSelection(String)
-} derive(Eq, Debug)
+}
 
 ///|
 // Projection DATA retains the same list occurrence. The physical receiver
@@ -31,7 +32,7 @@ pub(all) enum GmailThreadIssue {
 pub struct GmailThreadProjection {
   response_sha256 : String
   priv targets : GmailThreadListPage
-  priv target_index : Int
+  priv target_index : Int32
   priv metadata_request : GmailThreadRequest?
   priv values : Array[@admitted.CheckedValue]
 }
@@ -107,7 +108,7 @@ fn gmail_thread_limits_valid(limits : GmailThreadLimits) -> Bool {
 pub fn project_gmail_thread(
   bytes : Bytes,
   targets : GmailThreadListPage,
-  target_index : Int,
+  target_index : Int32,
   limits : GmailThreadLimits,
 ) -> Result[GmailThreadProjection, GmailThreadIssue] {
   project_gmail_thread_original(bytes, targets, target_index, limits, None)
@@ -129,7 +130,7 @@ fn project_gmail_thread_for_metadata_request(
 fn project_gmail_thread_original(
   bytes : Bytes,
   targets : GmailThreadListPage,
-  target_index : Int,
+  target_index : Int32,
   limits : GmailThreadLimits,
   metadata_request : GmailThreadRequest?,
 ) -> Result[GmailThreadProjection, GmailThreadIssue] {
@@ -400,7 +401,7 @@ fn project_gmail_thread_original(
 ///|
 pub fn gmail_thread_value_at(
   thread : GmailThreadProjection,
-  index : Int,
+  index : Int32,
 ) -> @admitted.CheckedValue? {
   if index < 0 || index >= thread.values.length() {
     None
@@ -413,15 +414,15 @@ pub fn gmail_thread_value_at(
 pub fn gmail_thread_rows_wire(
   thread : GmailThreadProjection,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, GmailThreadIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
   let columns = gmail_thread_column_names()
-  let selected : Array[(String, Int)] = []
+  let selected : Array[(String, Int32)] = []
   for name in names {
     if selected.any(entry => entry.0 == name) {
       return Err(InvalidSelection(name))
@@ -458,9 +459,9 @@ pub fn gmail_thread_rows_wire(
 
 ///|
 pub fn gmail_thread_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, GmailThreadIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

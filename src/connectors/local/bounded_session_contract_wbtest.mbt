@@ -4,7 +4,7 @@
 /// Callback errors are observable failures, not empty successful results.
 fn check_adapter_contract(
   reports : Array[(Int64, Int64)],
-  ending : Int,
+  ending : Int32,
 ) -> Unit raise {
   let calls = Ref(0)
   let cleanup_calls = Ref(0)

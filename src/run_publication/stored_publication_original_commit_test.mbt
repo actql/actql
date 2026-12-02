@@ -22,8 +22,10 @@ test "stored original commit consumes completed private inventory once" {
     .observed_result_read_materials(view, "answer", 16)
     .unwrap()
   assert_eq(
-    publication_contract_json(selected.artifact),
-    rows.get(publication_contract_identity(selected.artifact)).unwrap(),
+    @run_publication.publication_contract_json(selected.artifact),
+    rows
+    .get(@run_publication.publication_contract_identity(selected.artifact))
+    .unwrap(),
   )
   assert_true(owner.release_view(view) is Err(CommitEncoding))
   owner.release_observed_commit(view).unwrap()
@@ -58,7 +60,7 @@ test "stored original commit copied contract retains complete validation" {
       owner.view_contract(view, 7).unwrap(),
     ]
     let original = originals[copied - 5]
-    originals[copied - 5] = admit_publication_contract(
+    originals[copied - 5] = @run_publication.admit_publication_contract(
       if copied == 5 {
         "publication_request"
       } else if copied == 6 {
@@ -66,7 +68,7 @@ test "stored original commit copied contract retains complete validation" {
       } else {
         "public_index_entry"
       },
-      publication_contract_json(original),
+      @run_publication.publication_contract_json(original),
       65536,
       4096,
       32,
@@ -78,8 +80,10 @@ test "stored original commit copied contract retains complete validation" {
     let work = observed_commit_test_complete(owner, view, 64)
     assert_true(work > 1)
     assert_eq(
-      publication_contract_json(owner.finish_observed_commit(view).unwrap()),
-      publication_contract_json(originals[2]),
+      @run_publication.publication_contract_json(
+        owner.finish_observed_commit(view).unwrap(),
+      ),
+      @run_publication.publication_contract_json(originals[2]),
     )
     owner.release_observed_commit(view).unwrap()
     owner.release_view(view).unwrap()

@@ -1,6 +1,6 @@
 ///|
 fn request_query_publication_fixture(
-  numeric_profile_cid? : String? = None,
+  numeric_profile_cid~ : String? = None,
 ) -> (
   @checked.CheckEnvironment,
   @source_publication.PreparedPublishedQueryEnvironment,
@@ -50,11 +50,15 @@ test "Request original Query lowers once and hands the same Program and Catalog 
       client_local_resource_policy(),
     ).unwrap()
     reserve_request_snapshot(parent, input, 100L, 100L).unwrap()
-    let query = parse_request_query_syntax(parent, input, document, format).unwrap()
+    let query = parse_request_query_syntax(parent, input, document, format)
     action.val = Some(() => {
-      if lower_request_published_query(
-          parent, input, publication, environment, declarations,
-        )
+      if (Ok(
+          lower_request_published_query(
+            parent, input, publication, environment, declarations,
+          ),
+        ) catch {
+          issue => Err(issue)
+        })
         is Err(Request(WrongPhase)) {
         flags.val += 1
       }
@@ -70,7 +74,7 @@ test "Request original Query lowers once and hands the same Program and Catalog 
       environment,
       declarations,
       public_primary=true,
-    ).unwrap()
+    )
     action.val = None
     assert_eq(calls.val - before, 1)
     assert_eq(flags.val, 3)
@@ -84,15 +88,19 @@ test "Request original Query lowers once and hands the same Program and Catalog 
     assert_true(physical_equal(parent.held_program.unwrap(), program))
     assert_true(
       physical_equal(
-        prepared_request_query_lowering(parent, input).unwrap().0.program.unwrap(),
+        prepared_request_query_lowering(parent, input).0.program.unwrap(),
         program,
       ),
     )
     assert_eq(calls.val - before, 1)
     assert_true(
-      lower_request_published_query(
-        parent, input, publication, environment, declarations,
-      )
+      (Ok(
+        lower_request_published_query(
+          parent, input, publication, environment, declarations,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(WrongPhase)),
     )
     let supplied = @decode.admit_raw_json(
@@ -120,7 +128,7 @@ test "Request original Query lowers once and hands the same Program and Catalog 
         original.1,
       ),
     )
-    prepare_program_check_input(child).unwrap()
+    prepare_program_check_input(child)
     assert_true(physical_equal(child.check_input.unwrap().program, program))
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -138,7 +146,7 @@ test "Request query lowerer keeps original quote through short grows and typed l
       input,
       client_local_resource_policy(),
     ).unwrap()
-    parse_request_query_syntax(parent, input, "SELECT 1 AS n", @frontend.Sql).unwrap()
+    parse_request_query_syntax(parent, input, "SELECT 1 AS n", @frontend.Sql)
     |> ignore
     let catalog = @source_publication.prepared_published_query_catalog(
       publication, environment,
@@ -171,29 +179,37 @@ test "Request query lowerer keeps original quote through short grows and typed l
       },
     ).unwrap()
     assert_true(
-      lower_request_published_query(
-        parent,
-        input,
-        publication,
-        environment,
-        None,
-      )
+      (Ok(
+        lower_request_published_query(
+          parent,
+          input,
+          publication,
+          environment,
+          None,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(Capacity(_))),
     )
     let selected = parent.query_syntax.unwrap().lowering.unwrap()
     assert_true(parent.phase == QueryLoweringQuoted && selected.output is None)
     assert_true(
-      lower_request_published_query(
-        parent,
-        input,
-        publication,
-        environment,
-        Some("{}"),
-      )
+      (Ok(
+        lower_request_published_query(
+          parent,
+          input,
+          publication,
+          environment,
+          Some("{}"),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(ForeignOriginal)),
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    lower_request_published_query(parent, input, publication, environment, None).unwrap()
+    lower_request_published_query(parent, input, publication, environment, None)
     |> ignore
     assert_true(
       physical_equal(parent.query_syntax.unwrap().lowering.unwrap(), selected),
@@ -212,17 +228,37 @@ test "Request query lowerer keeps original quote through short grows and typed l
     input,
     "SELECT id FROM unknown_input",
     @frontend.Sql,
-  ).unwrap()
+  )
   |> ignore
   assert_true(
-    lower_request_published_query(parent, input, publication, environment, None)
+    (Ok(
+      lower_request_published_query(
+        parent,
+        input,
+        publication,
+        environment,
+        None,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Publication(_)),
   )
   assert_true(
     parent.phase == QueryLoweringFailed && parent.held_program is None,
   )
   assert_true(
-    lower_request_published_query(parent, input, publication, environment, None)
+    (Ok(
+      lower_request_published_query(
+        parent,
+        input,
+        publication,
+        environment,
+        None,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Request(WrongPhase)),
   )
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -243,7 +279,7 @@ test "Request lowered SQL keeps its original checker compiler Plan and Run throu
     client_local_resource_policy(),
   ).unwrap()
   reserve_request_snapshot(parent, input, 100L, 100L).unwrap()
-  parse_request_query_syntax(parent, input, "SELECT @n AS n", @frontend.Sql).unwrap()
+  parse_request_query_syntax(parent, input, "SELECT @n AS n", @frontend.Sql)
   |> ignore
   let (lowered, catalog, _) = lower_request_published_query(
     parent,
@@ -252,7 +288,7 @@ test "Request lowered SQL keeps its original checker compiler Plan and Run throu
     environment,
     Some("{\"n\":{\"type\":\"number\"}}"),
     public_primary=true,
-  ).unwrap()
+  )
   let program = lowered.program.unwrap()
   let supplied = @decode.admit_raw_json(
     @json.parse("{\"n\":7}"),
@@ -270,26 +306,25 @@ test "Request lowered SQL keeps its original checker compiler Plan and Run throu
   assert_true(
     physical_equal(child.arguments.unwrap().source_catalog.unwrap(), catalog),
   )
-  prepare_program_check_input(child).unwrap()
-  prepare_program_check_prelude(child).unwrap() |> ignore
-  prepare_program_check_registry(child).unwrap() |> ignore
-  prepare_program_check_contents(child).unwrap() |> ignore
-  prepare_program_check_references(child).unwrap() |> ignore
-  prepare_program_check_policies(child).unwrap() |> ignore
-  prepare_program_check_values(child).unwrap() |> ignore
-  prepare_program_check_views(child).unwrap() |> ignore
-  prepare_program_check_carriers(child).unwrap() |> ignore
-  prepare_program_check_requests(child).unwrap() |> ignore
-  reconcile_program_check_requests(child).unwrap()
-  guard finish_program_check_preparation(child).unwrap()
-    is @checked.Checked(checked) else {
+  prepare_program_check_input(child)
+  prepare_program_check_prelude(child) |> ignore
+  prepare_program_check_registry(child) |> ignore
+  prepare_program_check_contents(child).0.unwrap() |> ignore
+  prepare_program_check_references(child) |> ignore
+  prepare_program_check_policies(child) |> ignore
+  prepare_program_check_values(child) |> ignore
+  prepare_program_check_views(child) |> ignore
+  prepare_program_check_carriers(child) |> ignore
+  prepare_program_check_requests(child) |> ignore
+  reconcile_program_check_requests(child)
+  guard finish_program_check_preparation(child) is @checked.Checked(checked) else {
     fail("the original bound SQL must finish its existing checker")
   }
   assert_true(physical_equal(@checked.checked_source_program(checked), program))
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),
@@ -297,10 +332,14 @@ test "Request lowered SQL keeps its original checker compiler Plan and Run throu
     ),
   )
   assert_true(
-    compile_program_check_preparation(
-      child,
-      @publication_host.client_standard_program_preparation_limits(),
-    )
+    (Ok(
+      compile_program_check_preparation(
+        child,
+        @publication_host.client_standard_program_preparation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(WrongPhase),
   )
   reserve_request_program_plan(parent, input).unwrap()
@@ -367,8 +406,7 @@ test "source-free SQL keeps loose runtime maxima and refuses actual task allocat
       client_local_resource_policy(),
     ).unwrap()
     reserve_request_snapshot(parent, input, 1000L, 1000L).unwrap()
-    parse_request_query_syntax(parent, input, query, @frontend.Sql).unwrap()
-    |> ignore
+    parse_request_query_syntax(parent, input, query, @frontend.Sql) |> ignore
     lower_request_published_query(
       parent,
       input,
@@ -376,7 +414,7 @@ test "source-free SQL keeps loose runtime maxima and refuses actual task allocat
       environment,
       None,
       public_primary=true,
-    ).unwrap()
+    )
     |> ignore
     let child = prepare_request_program_check_preparation(
       parent,
@@ -386,18 +424,18 @@ test "source-free SQL keeps loose runtime maxima and refuses actual task allocat
       [],
       @publication_host.client_standard_program_preparation_limits().checking,
     ).unwrap()
-    prepare_program_check_input(child).unwrap()
-    prepare_program_check_prelude(child).unwrap() |> ignore
-    prepare_program_check_registry(child).unwrap() |> ignore
-    prepare_program_check_contents(child).unwrap() |> ignore
-    prepare_program_check_references(child).unwrap() |> ignore
-    prepare_program_check_policies(child).unwrap() |> ignore
-    prepare_program_check_values(child).unwrap() |> ignore
-    prepare_program_check_views(child).unwrap() |> ignore
-    prepare_program_check_carriers(child).unwrap() |> ignore
-    prepare_program_check_requests(child).unwrap() |> ignore
-    reconcile_program_check_requests(child).unwrap()
-    match finish_program_check_preparation(child).unwrap() {
+    prepare_program_check_input(child)
+    prepare_program_check_prelude(child) |> ignore
+    prepare_program_check_registry(child) |> ignore
+    prepare_program_check_contents(child).0.unwrap() |> ignore
+    prepare_program_check_references(child) |> ignore
+    prepare_program_check_policies(child) |> ignore
+    prepare_program_check_values(child) |> ignore
+    prepare_program_check_views(child) |> ignore
+    prepare_program_check_carriers(child) |> ignore
+    prepare_program_check_requests(child) |> ignore
+    reconcile_program_check_requests(child)
+    match finish_program_check_preparation(child) {
       @checked.Checked(_) => ()
       @checked.NeedsInputs(_) => fail("boundary fixture needs inputs: " + query)
       @checked.Rejected(_) => fail("boundary fixture rejected: " + query)
@@ -405,7 +443,7 @@ test "source-free SQL keeps loose runtime maxima and refuses actual task allocat
     let prepared = compile_program_check_preparation(
       child,
       @publication_host.client_standard_program_preparation_limits(),
-    ).unwrap()
+    )
     continue_request_program_preparation(parent, input).unwrap() |> ignore
     prepare_request_program_module_body(
       parent,
@@ -415,7 +453,7 @@ test "source-free SQL keeps loose runtime maxima and refuses actual task allocat
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       retained_output=true,
       provider_factory=_ => [],
-    ).unwrap()
+    )
     let plan = parent.program_source_free.unwrap()
     let available = preparation_initial_limits(parent.initial, input).unwrap()
     let ledger = parent.ledger
@@ -540,7 +578,7 @@ test "Request literal copies grow the original quote before repeated alias lower
       input,
       "SELECT l.id AS left_id, r.id AS right_id FROM records AS l CROSS JOIN records AS r",
       @frontend.Sql,
-    ).unwrap()
+    )
     let syntax = parent.query_syntax.unwrap()
     let bytes = request_query_lowering_data_bytes(
       syntax,
@@ -582,13 +620,17 @@ test "Request literal copies grow the original quote before repeated alias lower
       },
     ).unwrap()
     assert_true(
-      lower_request_published_query(
-        parent,
-        input,
-        publication,
-        environment,
-        None,
-      )
+      (Ok(
+        lower_request_published_query(
+          parent,
+          input,
+          publication,
+          environment,
+          None,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(Capacity(_))),
     )
     let original = parent.query_syntax.unwrap().lowering.unwrap()
@@ -596,7 +638,11 @@ test "Request literal copies grow the original quote before repeated alias lower
     assert_eq(original.quote, (base.0 + bytes, base.1 + bytes))
     let foreign = request_literal_publication_fixture()
     assert_true(
-      lower_request_published_query(parent, input, foreign.1, foreign.0, None)
+      (Ok(
+        lower_request_published_query(parent, input, foreign.1, foreign.0, None),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(ForeignOriginal)),
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
@@ -606,7 +652,7 @@ test "Request literal copies grow the original quote before repeated alias lower
       publication,
       environment,
       None,
-    ).unwrap()
+    )
     assert_true(physical_equal(original_catalog, catalog))
     assert_true(
       physical_equal(parent.held_program.unwrap(), lowered.program.unwrap()),
@@ -651,16 +697,20 @@ test "original standalone expression failure ignores unrelated publication filte
       input,
       document,
       @frontend.Sql,
-    ).unwrap()
+    )
     let terminal = match
-      lower_request_published_query(
-        parent,
-        input,
-        publication,
-        environment,
-        None,
-        public_primary=true,
-      ) {
+      (Ok(
+        lower_request_published_query(
+          parent,
+          input,
+          publication,
+          environment,
+          None,
+          public_primary=true,
+        ),
+      ) catch {
+        issue => Err(issue)
+      }) {
       Err(issue) => QueryLowering(issue)
       Ok(_) => fail("the authored unresolved expression must reject")
     }
@@ -763,16 +813,20 @@ test "original scalar implementation refusal uses only its same Source-independe
       input,
       document,
       @frontend.Sql,
-    ).unwrap()
+    )
     let terminal = match
-      lower_request_published_query(
-        parent,
-        input,
-        publication,
-        environment,
-        None,
-        public_primary=true,
-      ) {
+      (Ok(
+        lower_request_published_query(
+          parent,
+          input,
+          publication,
+          environment,
+          None,
+          public_primary=true,
+        ),
+      ) catch {
+        issue => Err(issue)
+      }) {
       Err(issue) => QueryLowering(issue)
       Ok(_) => fail("the original unsupported scalar must reject")
     }
@@ -885,7 +939,7 @@ test "original integer context is funded before lowerer entry and short grow ret
       input,
       source,
       @frontend.Sql,
-    ).unwrap()
+    )
     let selected = parent.query_syntax.unwrap()
     let catalog = @source_publication.prepared_published_query_catalog(
       publication, environment,
@@ -921,13 +975,17 @@ test "original integer context is funded before lowerer entry and short grow ret
       },
     ).unwrap()
     assert_true(
-      lower_request_published_query(
-        parent,
-        input,
-        publication,
-        environment,
-        None,
-      )
+      (Ok(
+        lower_request_published_query(
+          parent,
+          input,
+          publication,
+          environment,
+          None,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(Capacity(_))),
     )
     let original = selected.lowering.unwrap()
@@ -941,19 +999,23 @@ test "original integer context is funded before lowerer entry and short grow ret
       publication,
       environment,
       None,
-    ).unwrap()
+    )
     assert_true(physical_equal(selected.lowering.unwrap(), original))
     assert_true(
       physical_equal(parent.held_program.unwrap(), output.0.program.unwrap()),
     )
     assert_true(
-      lower_request_published_query(
-        parent,
-        input,
-        publication,
-        environment,
-        None,
-      )
+      (Ok(
+        lower_request_published_query(
+          parent,
+          input,
+          publication,
+          environment,
+          None,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(WrongPhase)),
     )
     abort_request_preparation_after_cleanup(parent).unwrap()

@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Operation {
   Union
   Difference
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum Phase {
@@ -25,35 +26,36 @@ priv struct State {
   right : @value.CheckedValue
   values : Map[String, @value.CheckedValue]
   mut phase : Phase
-  mut index : Int
+  mut index : Int32
   mut source : Array[String]
   mut target : Array[String]
-  mut width : Int
-  mut start : Int
-  mut middle : Int
-  mut end : Int
-  mut left_index : Int
-  mut right_index : Int
-  mut output_index : Int
+  mut width : Int32
+  mut start : Int32
+  mut middle : Int32
+  mut end : Int32
+  mut left_index : Int32
+  mut right_index : Int32
+  mut output_index : Int32
   result : Array[@value.Value]
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidSet
   WorkspaceLimit
   ValueLimit
   CompleteOrder(@value.CompleteOrderIssue)
   Execution(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 struct Execution {
   session : @bounded.Session[State, @value.CheckedValue, Issue]
   mut token : @bounded.Token?
-  workspace_slots : Int
-  max_noninterruptible_value_nodes : Int
-  max_noninterruptible_value_bytes : Int
+  workspace_slots : Int32
+  max_noninterruptible_value_nodes : Int32
+  max_noninterruptible_value_bytes : Int32
 }
 
 ///|
@@ -65,7 +67,7 @@ pub enum Poll {
 }
 
 ///|
-fn checked_add(left : Int, right : Int) -> Int? {
+fn checked_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -74,7 +76,7 @@ fn checked_add(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn checked_multiply(left : Int, right : Int) -> Int? {
+fn checked_multiply(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || (left != 0 && right > 2147483647 / left) {
     None
   } else {
@@ -86,7 +88,7 @@ fn checked_multiply(left : Int, right : Int) -> Int? {
 fn read_member(
   state : State,
   checked : @value.CheckedValue,
-  index : Int,
+  index : Int32,
 ) -> Result[(@value.CheckedValue, String), Issue] {
   guard checked.value is @value.Array(values) else { return Err(InvalidSet) }
   guard @value.element_at(values, index) is Some(value) &&
@@ -102,7 +104,7 @@ fn read_member(
 ///|
 fn step(
   state : State,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@value.CheckedValue, Issue] {
   let mut work = 0
@@ -192,9 +194,9 @@ fn step(
           continue
         }
         state.middle = state.start +
-          Int::min(state.width, state.source.length() - state.start)
+          Int32::min(state.width, state.source.length() - state.start)
         state.end = state.middle +
-          Int::min(state.width, state.source.length() - state.middle)
+          Int32::min(state.width, state.source.length() - state.middle)
         state.left_index = state.start
         state.right_index = state.middle
         state.output_index = state.start
@@ -274,7 +276,7 @@ pub fn start(
   right : @value.CheckedValue,
   contract : @contract.Contract,
   limits : @value.Limits,
-  workspace_slots : Int,
+  workspace_slots : Int32,
 ) -> Result[Execution, Issue] {
   guard contract.shape is @contract.Array(item, ..) &&
     left.value is @value.Array(left_values) &&
@@ -331,7 +333,7 @@ pub fn start(
 }
 
 ///|
-pub fn advance(value : Execution, quantum : Int) -> Result[Poll, Issue] {
+pub fn advance(value : Execution, quantum : Int32) -> Result[Poll, Issue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))
   }
@@ -372,16 +374,16 @@ pub fn cleanup(value : Execution) -> Result[Bool, Issue] {
 }
 
 ///|
-pub fn workspace_slots(value : Execution) -> Int {
+pub fn workspace_slots(value : Execution) -> Int32 {
   value.workspace_slots
 }
 
 ///|
-pub fn max_noninterruptible_value_nodes(value : Execution) -> Int {
+pub fn max_noninterruptible_value_nodes(value : Execution) -> Int32 {
   value.max_noninterruptible_value_nodes
 }
 
 ///|
-pub fn max_noninterruptible_value_bytes(value : Execution) -> Int {
+pub fn max_noninterruptible_value_bytes(value : Execution) -> Int32 {
   value.max_noninterruptible_value_bytes
 }

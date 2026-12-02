@@ -4,8 +4,8 @@
 /// co-counted. Original indexed backing, keys and scalar text remain borrowed.
 /// This is constructor DATA, not a view, validity claim or physical grant.
 pub fn shallow_value_view_construction_extent(
-  array_items : Int,
-  object_fields : Int,
+  array_items : Int32,
+  object_fields : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if array_items < 0 || object_fields < 0 {
     return None

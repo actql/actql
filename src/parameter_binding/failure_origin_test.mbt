@@ -14,8 +14,8 @@ test "binding failure origins follow selected values including default budget fa
             @parameter_binding.BudgetExceeded,
             path~,
             ..
-          )
-        )
+          ),
+        ),
       ) => {
         assert_true(
           if from_default {
@@ -39,7 +39,7 @@ test "binding failure origins follow selected values including default budget fa
   assert_true(
     @parameter_binding.bind(d, Some(cursor("[]")), values_limit())
     is Err(
-      @parameter_binding.BindingInput(Supplied, @parameter_binding.Decode(_))
+      @parameter_binding.BindingInput(Supplied, @parameter_binding.Decode(_)),
     ),
   )
   assert_true(

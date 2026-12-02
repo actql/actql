@@ -4,7 +4,7 @@ test "Journal current preserves the original configuration and first refusal" {
   let route = [1]
   let configuration = [2]
   for stop in 0..<=4 {
-    let calls : Array[Int] = []
+    let calls : Array[Int32] = []
     let enter = fn(actual, original, stage) {
       calls.push(stage)
       if !physical_equal(actual, owner) || !physical_equal(original, route) {

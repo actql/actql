@@ -5,9 +5,10 @@ struct PreparedGraphUnion {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphUnionIssue {
   InvalidGraphUnionWiring
-} derive(Eq, Debug)
+}
 
 ///|
 fn prepare_graph_union_node(

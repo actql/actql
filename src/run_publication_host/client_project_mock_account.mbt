@@ -7,8 +7,8 @@ pub fn[T] client_project_mock_account_subjects(
   connection : (T) -> String,
   declaration : (T) -> @row_host.RowDeclaration,
   writes : (T) -> Array[@row_host.ProjectMockWriteDeclaration],
-  task_slots : Int,
-  task_at : (Int) -> String?,
+  task_slots : Int32,
+  task_at : (Int32) -> String?,
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
 ) -> Result[
   (@authorization.LocalMockAccountSubjects, Array[(String, String)]),
@@ -35,8 +35,8 @@ pub fn[T, W] client_project_mock_account_subjects_by_resource(
   declaration : (T) -> @row_host.RowDeclaration,
   writes : (T) -> Array[W],
   write_resource : (W) -> String,
-  task_slots : Int,
-  task_at : (Int) -> String?,
+  task_slots : Int32,
+  task_at : (Int32) -> String?,
   prepare : (@authorization.AccountConfigurationConstruction) -> Bool,
 ) -> Result[
   (@authorization.LocalMockAccountSubjects, Array[(String, String)]),

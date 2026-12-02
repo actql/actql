@@ -17,13 +17,13 @@ pub struct WindowMembershipCandidate {
 ///|
 struct WindowMembershipBounds {
   owner : ProgramOperationResolutionIndex
-  requirement : Int
+  requirement : Int32
   execution : WindowExecutionCheck
   options : WindowMembershipOptions
   law : String
   candidates : Array[WindowMembershipCandidate]
   maximum : Int64?
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -31,9 +31,9 @@ struct WindowMembershipBounds {
 /// Empty coverage means unknown, never zero. Original claim coordinates survive.
 pub fn collect_window_membership_bounds(
   owner : ProgramOperationResolutionIndex,
-  requirement : Int,
-  max_work : Int,
-  max_candidates : Int,
+  requirement : Int32,
+  max_work : Int32,
+  max_candidates : Int32,
 ) -> Result[WindowMembershipBounds, WindowMembershipBoundIssue] {
   if max_work < 0 || max_candidates < 0 {
     return Err(InvalidLimits)
@@ -138,7 +138,7 @@ pub fn window_membership_bound_owner(
 }
 
 ///|
-pub fn window_membership_bound_requirement(v : WindowMembershipBounds) -> Int {
+pub fn window_membership_bound_requirement(v : WindowMembershipBounds) -> Int32 {
   v.requirement
 }
 
@@ -169,19 +169,19 @@ pub fn window_membership_bound_maximum(v : WindowMembershipBounds) -> Int64? {
 ///|
 pub fn window_membership_bound_candidate_count(
   v : WindowMembershipBounds,
-) -> Int {
+) -> Int32 {
   v.candidates.length()
 }
 
 ///|
 pub fn window_membership_bound_candidate_at(
   v : WindowMembershipBounds,
-  index : Int,
+  index : Int32,
 ) -> WindowMembershipCandidate? {
   v.candidates.get(index)
 }
 
 ///|
-pub fn window_membership_bound_work(v : WindowMembershipBounds) -> Int {
+pub fn window_membership_bound_work(v : WindowMembershipBounds) -> Int32 {
   v.work
 }

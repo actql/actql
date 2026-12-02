@@ -1,14 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum Tokenizer {
   UnicodeWords
   CharBigram
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TextRankSide {
   Corpus
   Queries
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct TextRankRoles {
@@ -123,6 +125,7 @@ pub fn read_text_rank_options(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TextRankObligation {
   ValidateCompleteTextInputs
   ValidateGlobalStringIdentities(TextRankSide)
@@ -137,7 +140,7 @@ pub(all) enum TextRankObligation {
   AssignContiguousTextRanks
   ResolveTextRankProfile
   ResolveStatisticsScoringAndOutputResources
-} derive(Eq, Debug)
+}
 
 ///|
 struct CheckedTextRank {
@@ -185,7 +188,7 @@ pub fn check_text_rank(
   corpus : @carrier.Carrier,
   queries : @carrier.Carrier,
   limits : @checking.Limits,
-  profile? : @text_rank_profile.Profile? = None,
+  profile~ : @text_rank_profile.Profile? = None,
 ) -> Result[CheckedTextRank, @checking.Issue] {
   let options = match read_text_rank_options(source, limits) {
     Ok(o) => o
@@ -225,7 +228,7 @@ pub fn check_text_rank_inputs(
   corpus : @carrier.Carrier,
   queries : @carrier.Carrier,
   limits : @checking.Limits,
-  profile? : @text_rank_profile.Profile? = None,
+  profile~ : @text_rank_profile.Profile? = None,
 ) -> Result[CheckedTextRank, @checking.Issue] {
   try {
     let source = options.source
@@ -407,7 +410,7 @@ fn text_rank_pending_each(
 
 ///|
 /// O(1), independent of input data size; no obligation array is materialized.
-pub fn text_rank_pending_count(c : CheckedTextRank) -> Int {
+pub fn text_rank_pending_count(c : CheckedTextRank) -> Int32 {
   let mut count = 0
   text_rank_pending_each(c, _ => count += 1)
   count
@@ -417,7 +420,7 @@ pub fn text_rank_pending_count(c : CheckedTextRank) -> Int {
 /// O(1), without copying the obligation array; invalid indices return None.
 pub fn text_rank_pending_at(
   c : CheckedTextRank,
-  index : Int,
+  index : Int32,
 ) -> TextRankObligation? {
   if index < 0 {
     return None

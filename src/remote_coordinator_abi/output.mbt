@@ -21,7 +21,7 @@ pub fn coordinator_issue_output_plan_poll_json(
   transfer_attempt : String,
   transfer_route : String,
   destination_site_key : String,
-  destination_site_generation : Int,
+  destination_site_generation : Int32,
   transfer_max_bytes : Int64,
   transfer_expires_unix_ms : Int64,
   source_grant_cid : String,
@@ -74,8 +74,8 @@ pub fn coordinator_admit_checked_output_plan(
   poll_body : String,
   plan_body : String,
   expected_result_definition_cid : String,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[CoordinatorCheckedOutputPlan, @remote.DispatchIssue] {
   match
@@ -196,8 +196,8 @@ pub fn coordinator_admit_durable_output_json(
   body : String,
   dispatch : @remote.DurableCoordinatorDispatchRecord,
   expected_result_definition_cid : String,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[@remote.DurableCoordinatorOutputRecord, @remote.DispatchIssue] {
   @remote.admit_durable_coordinator_output_record(
@@ -223,7 +223,7 @@ pub fn coordinator_restore_durable_output(
 #export_name("coordinatorDurableOutputRevision")
 pub fn coordinator_durable_output_revision(
   durable : @remote.DurableCoordinatorOutputRecord,
-) -> Int {
+) -> Int32 {
   @remote.durable_coordinator_output_record_revision(durable)
 }
 
@@ -321,7 +321,7 @@ pub fn coordinator_prepare_output_success_json(
 #export_name("coordinatorOutputTransitionExpectedRevision")
 pub fn coordinator_output_transition_expected_revision(
   transition : @remote.CoordinatorOutputTransition,
-) -> Int {
+) -> Int32 {
   @remote.coordinator_output_transition_expected_revision(transition)
 }
 

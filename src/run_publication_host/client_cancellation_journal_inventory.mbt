@@ -12,7 +12,7 @@ pub(all) struct ClientCancellationRunJournalInspection {
 /// It retains the issued anchor, immutable operation witness and full Run
 /// validator. Success is neither a transaction ACK nor physical-stop evidence.
 pub fn[E] inspect_client_cancellation_journal_inventory(
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (ClientJournalPhysicalRow) -> Result[
@@ -20,8 +20,8 @@ pub fn[E] inspect_client_cancellation_journal_inventory(
     E,
   ],
   custody_lost : E,
-  fund_row? : ((Int64) -> Result[Unit, E])? = None,
-) -> Result[(Int, Int64), E] {
+  fund_row~ : ((Int64) -> Result[Unit, E])? = None,
+) -> Result[(Int32, Int64), E] {
   inspect_client_cancellation_journal_inventory_with_run_identity(
     max_records,
     scan,
@@ -37,7 +37,7 @@ pub fn[E] inspect_client_cancellation_journal_inventory(
 /// Run validator. A validator may reuse only matching canonical input and
 /// must still perform its remaining checks on the actual Run row.
 pub fn[E] inspect_client_cancellation_journal_inventory_with_run_identity(
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (
@@ -45,8 +45,8 @@ pub fn[E] inspect_client_cancellation_journal_inventory_with_run_identity(
     (ClientRequestIdentity, @publication.PublicationContract)?,
   ) -> Result[ClientCancellationRunJournalInspection, E],
   custody_lost : E,
-  fund_row? : ((Int64) -> Result[Unit, E])? = None,
-) -> Result[(Int, Int64), E] {
+  fund_row~ : ((Int64) -> Result[Unit, E])? = None,
+) -> Result[(Int32, Int64), E] {
   inspect_client_cancellation_journal_inventory_original(
     max_records,
     scan,
@@ -60,11 +60,11 @@ pub fn[E] inspect_client_cancellation_journal_inventory_with_run_identity(
 
 ///|
 fn[E] read_client_cancellation_journal_issuance(
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
-) -> Result[(Int, Int64), E] {
+) -> Result[(Int32, Int64), E] {
   let marker = match read("client_cancel_custody", "issued") {
     Ok(Some(value)) if value.key == "issued" => value
     Err(issue) => return Err(issue)
@@ -89,7 +89,7 @@ fn[E] read_client_cancellation_journal_issuance(
 
 ///|
 fn[E] inspect_client_cancellation_journal_inventory_original(
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (
@@ -98,8 +98,8 @@ fn[E] inspect_client_cancellation_journal_inventory_original(
   ) -> Result[ClientCancellationRunJournalInspection, E],
   custody_lost : E,
   fund_row : ((Int64) -> Result[Unit, E])?,
-  run_coverage : (Int, Int64, Int)?,
-) -> Result[(Int, Int64), E] {
+  run_coverage : (Int32, Int64, Int32)?,
+) -> Result[(Int32, Int64), E] {
   let (count, revision) = match
     read_client_cancellation_journal_issuance(
       max_records, scan, read, custody_lost,

@@ -377,7 +377,7 @@ fn commit_effectful_index_native(
     (NativePublicationPublisherScope, @publication.PublicationPublisherPort),
     NativeRunPublicationIssue,
   ],
-  recover_prepared? : (() -> Bool)? = None,
+  recover_prepared~ : (() -> Bool)? = None,
 ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] {
   (service.commit_guard)(() => {
     let (scope, port) = match bind_in_original_fence() {

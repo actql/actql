@@ -1,7 +1,7 @@
 ///|
 fn installed_offer_fixture(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   registration : @connector.CapabilityRegistration,
 ) -> @strategy.TaskOffer {
   @strategy.prepare_task_offer(
@@ -151,7 +151,7 @@ test "installed offers cannot substitute a foreign run task or implementation" {
           registration,
           fn(
             _context : Unit,
-            _task : Int,
+            _task : Int32,
             _q : @host_driver.TaskEstimateQuantities,
           ) -> Result[Array[@strategy.TaskOffer], String] {
             Ok([offer])
@@ -181,7 +181,7 @@ test "installed offers cannot substitute a foreign run task or implementation" {
         registration,
         fn(
           _context : Unit,
-          _task : Int,
+          _task : Int32,
           _q : @host_driver.TaskEstimateQuantities,
         ) -> Result[Array[@strategy.TaskOffer], String] {
           @connector.close_capability_registry(registry)

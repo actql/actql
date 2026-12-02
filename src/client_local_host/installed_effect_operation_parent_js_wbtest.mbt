@@ -16,7 +16,7 @@ extern "js" fn effect_wrong_purpose_test_original(
 fn effect_wrong_purpose_test_admission(
   plan : ClientInstalledEffectManagedPlan,
   quote : Array[Int64],
-  current? : () -> Unit = () => (),
+  current~ : () -> Unit = () => (),
 ) -> @resources.NodeManagedRunAdmission[ClientInstalledEffectManagedPlan] {
   let original = effect_wrong_purpose_test_original(
     publication_test_loader(publication_test_url()),
@@ -34,12 +34,12 @@ fn effect_wrong_purpose_test_admission(
 fn effect_parent_test_preparation(
   plan : ClientInstalledEffectManagedPlan,
   quote : Array[Int64],
-  current? : () -> Unit = () => (),
+  current~ : () -> Unit = () => (),
 ) -> (
-  Array[Int],
-  @resources.NodePreparationAdmission[Array[Int]],
+  Array[Int32],
+  @resources.NodePreparationAdmission[Array[Int32]],
   @resources.Ledger,
-  @resources.PreparationCapacity[Array[Int], ClientInstalledEffectManagedPlan],
+  @resources.PreparationCapacity[Array[Int32], ClientInstalledEffectManagedPlan],
 ) {
   let original = quote.copy()
   original[4] += 10L
@@ -577,11 +577,11 @@ test "planned Effect Compute executes retained sequence on the original managed 
 ///|
 test "Effect Debug rejects a foreign physical start during an actual later Compute pause" {
   let (check_parent, child, _, _) = request_effect_fixture()
-  finish_effect_program_check_preparation(child).unwrap() |> ignore
+  finish_effect_program_check_preparation(child) |> ignore
   let prepared = compile_effect_program_check_preparation(
     child,
     execution_profile=Debug,
-  ).unwrap()
+  )
   let request = @publication_host.prepare_client_effect_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
@@ -771,7 +771,7 @@ test "Effect Debug rejects a foreign physical start during an actual later Compu
         unchanged,
         unchanged_generation,
         resumed,
-      )
+      ),
     ) else {
     fail("The first physical Compute did not reach the later pause")
   }
@@ -793,7 +793,7 @@ test "Effect Debug rejects a foreign physical start during an actual later Compu
   assert_false(@strategy.captured_relation_sample_start_selected(dag))
   assert_true(execution.close())
   retire_installed_managed_run(owner).unwrap()
-  clear_program_check_preparation(child).unwrap()
+  clear_program_check_preparation(child)
   abort_request_preparation_after_cleanup(check_parent).unwrap()
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }
@@ -966,10 +966,10 @@ test "Ledger codec uses the same grown original unknown-row controls instead of 
 ///|
 fn unknown_effect_capture_controls(
   plan : ClientInstalledEffectManagedPlan,
-  check_codec? : Bool = false,
-  same_unit_results? : Bool = false,
-  check_acquired_evidence? : Bool = false,
-  source_identity_history? : Ref[@query.CapturedSourceRelationIdentity?]? = None,
+  check_codec~ : Bool = false,
+  same_unit_results~ : Bool = false,
+  check_acquired_evidence~ : Bool = false,
+  source_identity_history~ : Ref[@query.CapturedSourceRelationIdentity?]? = None,
 ) -> Unit raise {
   assert_true(plan.closed_rows is None)
   // Existing fixed policy and explicit transport/current ports. This does not
@@ -1068,9 +1068,9 @@ fn unknown_effect_capture_controls(
   let graph = @strategy.captured_dag_graph(dag)
   let output_live = Ref(true)
   let completed_operations : Array[
-    @local_driver.LocalManagedDispatchOperations[Int],
+    @local_driver.LocalManagedDispatchOperations[Int32],
   ] = []
-  let mut available : Array[@local_driver.LocalManagedAvailableOutput[Int]] = [
+  let mut available : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = [
     @local_driver.local_managed_captured_relation_input(),
   ]
   let tasks = @strategy.graph_task_count(graph) - 1
@@ -1782,7 +1782,7 @@ test "temporal plan refuses an unbound context and copied request without a seco
 ///|
 extern "js" fn effect_preparation_test_original(
   loader : PublicationTestLoader,
-  input : () -> Array[Int],
+  input : () -> Array[Int32],
   quote : FixedArray[Int64],
   current : () -> Unit,
 ) -> @resources.OriginalNodeManagedRunReference =
@@ -1795,13 +1795,13 @@ extern "js" fn effect_preparation_test_original(
 fn effect_preparation_test_capacity(
   plan : ClientInstalledEffectManagedPlan,
   quote : Array[Int64],
-  max_borrowers? : Int = 3,
-  current? : () -> Unit = () => (),
+  max_borrowers~ : Int32 = 3,
+  current~ : () -> Unit = () => (),
 ) -> (
-  Array[Int],
-  @resources.NodePreparationAdmission[Array[Int]],
+  Array[Int32],
+  @resources.NodePreparationAdmission[Array[Int32]],
   @resources.Ledger,
-  @resources.PreparationCapacity[Array[Int], ClientInstalledEffectManagedPlan],
+  @resources.PreparationCapacity[Array[Int32], ClientInstalledEffectManagedPlan],
 ) {
   let input = [17]
   let original = effect_preparation_test_original(
@@ -1815,7 +1815,7 @@ fn effect_preparation_test_capacity(
   ).unwrap()
   let ledger = @resources.start_node_preparation_admission(initial).unwrap()
   let capacity : @resources.PreparationCapacity[
-    Array[Int],
+    Array[Int32],
     ClientInstalledEffectManagedPlan,
   ] = @resources.reserve_preparation_capacity(
     ledger,
@@ -2097,7 +2097,7 @@ test "pure staged preparation retains its original dispatch and same generic ret
   ).unwrap()
   let ledger = @resources.start_node_preparation_admission(initial).unwrap()
   let capacity : @resources.PreparationCapacity[
-    Array[Int],
+    Array[Int32],
     @publication_host.PreparedClientProgram,
   ] = @resources.reserve_preparation_capacity(
     ledger,

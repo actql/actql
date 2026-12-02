@@ -3,12 +3,12 @@ struct ModelSlotReplayStorage {
   mut bundle : @publication.ModelCaptureBundleRead?
   mut observation : @publication.RunEvidenceValue?
   mut records : Array[@publication.RunEvidenceValue]
-  count : Int
-  max_slot_wire_units : Int
+  count : Int32
+  max_slot_wire_units : Int32
   mut proofs : Array[ModelAttemptRecords]?
   mut saved_admission : @publication.RunPublicationAdmission?
   mut saved_definition : @publication.PublicationContract?
-  mut uses : Int
+  mut uses : Int32
 }
 
 ///|
@@ -29,8 +29,8 @@ pub fn read_model_slot_replay(
   observation : @publication.RunEvidenceValue,
   records : Array[@publication.RunEvidenceValue],
   bundle : @publication.ModelCaptureBundleRead,
-  max_slots : Int,
-  max_slot_wire_units : Int,
+  max_slots : Int32,
+  max_slot_wire_units : Int32,
 ) -> Result[ModelSlotReplayRead, ModelExecutionIssue] {
   if max_slots < 0 || max_slot_wire_units < 1 {
     return Err(InvalidLimits)
@@ -82,8 +82,8 @@ pub fn read_verified_model_slot_replay(
   proofs : Array[ModelAttemptRecords],
   saved_admission : @publication.RunPublicationAdmission,
   saved_definition : @publication.PublicationContract,
-  max_slots : Int,
-  max_slot_wire_units : Int,
+  max_slots : Int32,
+  max_slot_wire_units : Int32,
 ) -> Result[ModelSlotReplayRead, ModelExecutionIssue] {
   if proofs.length() != records.length() {
     return Err(OutputIdentity)
@@ -103,7 +103,7 @@ pub fn read_verified_model_slot_replay(
 }
 
 ///|
-pub fn model_slot_replay_count(read : ModelSlotReplayRead) -> Int? {
+pub fn model_slot_replay_count(read : ModelSlotReplayRead) -> Int32? {
   if read.released ||
     read.storage.observation is None ||
     read.storage.bundle is None ||
@@ -150,7 +150,7 @@ pub fn release_model_slot_replay(read : ModelSlotReplayRead) -> Bool {
 ///|
 fn restored_slot_binding(
   read : ModelSlotReplayRead,
-  index : Int,
+  index : Int32,
   call : @publication.RunEvidenceValue,
   policy_cid : String,
 ) -> Result[@publication.BoundModelSlotCapture, ModelExecutionIssue] {

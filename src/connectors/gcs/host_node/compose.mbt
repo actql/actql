@@ -19,7 +19,7 @@ pub fn gcs_compose_failure_code(issue : @catalog.ObjectUploadIssue) -> String {
 #export_name("gcsComposeBinding")
 pub fn gcs_compose_binding(
   target : @catalog.ObjectUploadBinding,
-  max_sources : Int,
+  max_sources : Int32,
   max_result_bytes : Int64,
 ) -> Result[@catalog.ObjectComposeBinding, @catalog.ObjectUploadIssue] {
   @catalog.prepare_object_compose_binding(target, max_sources, max_result_bytes)
@@ -41,7 +41,7 @@ pub fn gcs_compose_prepare(
 pub fn gcs_compose_projection(
   binding : @catalog.ObjectComposeBinding,
   request : @catalog.ObjectComposeRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @catalog.ObjectUploadIssue] {
   @catalog.object_compose_projection_json(binding, request, max_bytes)
 }
@@ -81,9 +81,9 @@ pub fn gcs_compose_response_matches(
 pub fn gcs_compose_response_projection(
   binding : @catalog.ObjectComposeBinding,
   request : @catalog.ObjectComposeRequest,
-  status : Int,
+  status : Int32,
   body : Bytes,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @catalog.ObjectUploadIssue] {
   @catalog.object_compose_response_projection_json(
     binding, request, status, body, max_bytes,

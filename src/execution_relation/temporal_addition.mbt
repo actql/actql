@@ -3,10 +3,10 @@
 // The coarse calendar-width guard bounds the significand/unit product below
 // 100 bits. Binary exponents are checked before shifts; tiny fractions fail
 // without allocating a denominator or iterating over their magnitude.
-const DATE_ADDITION_SLOTS : Int = 32
+const DATE_ADDITION_SLOTS : Int32 = 32
 
 ///|
-fn temporal_duration_parts(amount : Double, unit : String) -> (Int64, Int)? {
+fn temporal_duration_parts(amount : Double, unit : String) -> (Int64, Int32)? {
   if amount.is_nan() || amount.is_inf() {
     return None
   }

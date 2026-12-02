@@ -5,7 +5,7 @@ priv struct MockCheckGeometry {
   mut bytes : Int64
   mut nodes : Int64
   mut bodies : Int64
-  mut largest_original_text : Int
+  mut largest_original_text : Int32
 }
 
 ///|
@@ -17,7 +17,7 @@ fn MockCheckGeometry::include_wire(self : Self, wire : String) -> Bool {
   self.bytes += bytes.to_int64()
   self.nodes += nodes.to_int64()
   self.bodies += 1L
-  self.largest_original_text = Int::max(
+  self.largest_original_text = Int32::max(
     self.largest_original_text,
     wire.length(),
   )
@@ -28,11 +28,11 @@ fn MockCheckGeometry::include_wire(self : Self, wire : String) -> Bool {
 // Fund the original bounded literal parser, canonical forest and writer,
 // including the branch which refuses after constructing its partial tree.
 fn mock_check_codec_inventory(
-  bytes : Int,
-  nodes : Int,
+  bytes : Int32,
+  nodes : Int32,
   bodies : Int64,
   passes : Int64,
-  normalization_text? : Int,
+  normalization_text? : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @source.json_literal_construction_extent(bytes, nodes, 64)
     is Some(literal) &&
@@ -150,7 +150,7 @@ fn[T] project_check_assembly_inventory(
     nodes: base_nodes.to_int64(),
     bodies: 1L,
     // Static keys, literals and the newly issued SHA-256 CID.
-    largest_original_text: Int::max(71, base_bytes),
+    largest_original_text: Int32::max(71, base_bytes),
   }
   for source in sources {
     let original = declaration(source)
@@ -196,7 +196,7 @@ fn[T] project_check_assembly_inventory(
             view.carrier_schema_cid,
             view.data_policy_cid,
           ] {
-          geometry.largest_original_text = Int::max(
+          geometry.largest_original_text = Int32::max(
             geometry.largest_original_text,
             text.length(),
           )
@@ -249,7 +249,7 @@ pub fn mock_project_check_alias_reference_inventory(
     guard @scalar.admit_utf8_length(view.source_ref, 4096) is Ok(bytes) else {
       return None
     }
-    longest = Int::max(longest, bytes)
+    longest = Int32::max(longest, bytes)
   }
   // Escape each reference independently and include both original CIDs.
   // Only two final text buffers coexist here: the canonical writer's
@@ -411,7 +411,7 @@ pub fn mock_project_check_retained_inventory(
   environment : @checked.CheckEnvironment,
   body : String,
   publication : String,
-  task_inventory? : @environment.RegistryConstructionExtent? = None,
+  task_inventory~ : @environment.RegistryConstructionExtent? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   let wire = @checked.checking_environment_wire(environment)
   let tasks = match task_inventory {

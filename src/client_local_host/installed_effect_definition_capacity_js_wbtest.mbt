@@ -1,7 +1,7 @@
 ///|
 extern "js" fn definition_capacity_failure_codes(
   issue : ClientInstalledManagedRunIssue,
-) -> FixedArray[Int] =
+) -> FixedArray[Int32] =
   #|(issue) => { const out=[]; let value=issue; for(let i=0;i<6;i++){out.push(Number.isSafeInteger(value?.$tag)?value.$tag:-1); value=value?._0;} return out; }
 
 ///|
@@ -9,7 +9,7 @@ extern "js" fn definition_capacity_failure_codes(
 // ports supply no HTTP/Store/physical-close or ordinary execution evidence.
 fn definition_capacity_fixture(
   run_id : String,
-  current? : () -> Unit = () => (),
+  current~ : () -> Unit = () => (),
 ) -> (
   ClientInstalledEffectCaptureRecovery,
   ClientInstalledManagedRun,
@@ -43,7 +43,7 @@ fn definition_capacity_fixture(
     Err(issue) =>
       fail(
         "DefinitionCapacity.Constructors=" +
-        definition_capacity_failure_codes(issue).to_json().stringify(),
+        Json(definition_capacity_failure_codes(issue)).stringify(),
       )
   }
   (recovery, run, run.ledger.unwrap(), definition)

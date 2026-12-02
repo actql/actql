@@ -62,9 +62,9 @@ pub fn prepare_calendar_free_busy_request(
 /// Complete Source Request contract, separate from the output field map.
 /// Timestamp remains its existing canonical Value domain, never clock DATA.
 pub fn calendar_free_busy_request_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, CalendarFreeBusyIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

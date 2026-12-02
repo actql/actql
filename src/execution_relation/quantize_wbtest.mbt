@@ -1,6 +1,6 @@
 ///|
 fn quantize_original_expression(
-  mode? : String = "half_even",
+  mode~ : String = "half_even",
 ) -> @lower.Expression raise {
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"amount\":{\"type\":\"decimal\",\"nullable\":false,\"precision\":6,\"scale\":3}},\"rows\":[{\"amount\":\"1.235\"}]},\"as\":\"seed\"},{\"derive\":{\"rounded\":{\"quantize\":{\"value\":{\"field\":\"amount\"},\"precision\":4,\"scale\":2,\"rounding\":\"" +

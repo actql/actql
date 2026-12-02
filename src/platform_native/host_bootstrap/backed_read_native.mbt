@@ -1,53 +1,55 @@
 ///|
-extern "C" fn read_context_supported_ffi() -> Int = "actql_bootstrap_read_supported"
+extern "C" fn read_context_supported_ffi() -> Int32 = "actql_bootstrap_read_supported"
 
 ///|
 #borrow(domain)
-extern "C" fn prepare_read_context_ffi(domain : PhysicalExtentDomain) -> Int = "actql_bootstrap_prepare_read_context"
+extern "C" fn prepare_read_context_ffi(domain : PhysicalExtentDomain) -> Int32 = "actql_bootstrap_prepare_read_context"
 
 ///|
 #borrow(domain)
 extern "C" fn prepare_bounded_read_context_ffi(
   domain : PhysicalExtentDomain,
   bytes : Int64,
-) -> Int = "actql_bootstrap_prepare_bounded_read_context"
+) -> Int32 = "actql_bootstrap_prepare_bounded_read_context"
 
 ///|
 #borrow(domain)
 extern "C" fn prepare_working_read_context_ffi(
   domain : PhysicalExtentDomain,
   bytes : Int64,
-) -> Int = "actql_bootstrap_prepare_working_read_context"
+) -> Int32 = "actql_bootstrap_prepare_working_read_context"
 
 ///|
 #borrow(domain)
-extern "C" fn read_context_status_ffi(domain : PhysicalExtentDomain) -> Int = "actql_bootstrap_read_context_status"
+extern "C" fn read_context_status_ffi(domain : PhysicalExtentDomain) -> Int32 = "actql_bootstrap_read_context_status"
 
 ///|
 #borrow(domain)
-extern "C" fn read_context_entered_ffi(domain : PhysicalExtentDomain) -> Int = "actql_bootstrap_read_context_entered"
+extern "C" fn read_context_entered_ffi(domain : PhysicalExtentDomain) -> Int32 = "actql_bootstrap_read_context_entered"
 
 ///|
 #borrow(domain)
-extern "C" fn read_context_unentered_ffi(domain : PhysicalExtentDomain) -> Int = "actql_bootstrap_read_context_unentered"
+extern "C" fn read_context_unentered_ffi(
+  domain : PhysicalExtentDomain,
+) -> Int32 = "actql_bootstrap_read_context_unentered"
 
 ///|
 #borrow(domain)
-extern "C" fn enter_read_context_ffi(domain : PhysicalExtentDomain) -> Int = "actql_bootstrap_enter_read_context"
+extern "C" fn enter_read_context_ffi(domain : PhysicalExtentDomain) -> Int32 = "actql_bootstrap_enter_read_context"
 
 ///|
 #borrow(domain)
-extern "C" fn leave_read_context_ffi(domain : PhysicalExtentDomain) -> Int = "actql_bootstrap_leave_read_context"
+extern "C" fn leave_read_context_ffi(domain : PhysicalExtentDomain) -> Int32 = "actql_bootstrap_leave_read_context"
 
 ///|
 #borrow(domain)
 extern "C" fn finish_failed_read_entry_cleanup_ffi(
   domain : PhysicalExtentDomain,
-) -> Int = "actql_bootstrap_finish_failed_read_entry_cleanup"
+) -> Int32 = "actql_bootstrap_finish_failed_read_entry_cleanup"
 
 ///|
 #borrow(domain)
-extern "C" fn close_read_context_ffi(domain : PhysicalExtentDomain) -> Int = "actql_bootstrap_close_read_context"
+extern "C" fn close_read_context_ffi(domain : PhysicalExtentDomain) -> Int32 = "actql_bootstrap_close_read_context"
 
 ///|
 /// The existing domain is the original partial carrier; no new pointer, Root,
@@ -504,13 +506,14 @@ pub fn[T, C] NativeHostBootstrap::require_backed_read_context_retired(
 
 ///|
 #borrow(domain)
-extern "C" fn read_context_scope_ffi(domain : PhysicalExtentDomain) -> Int = "actql_bootstrap_read_context_scope"
+extern "C" fn read_context_scope_ffi(domain : PhysicalExtentDomain) -> Int32 = "actql_bootstrap_read_context_scope"
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeBackedReadScope {
   BackedReadUnentered
   BackedReadEntered
-} derive(Eq, Debug)
+}
 
 ///|
 /// Observe this exact current original, not a missing/foreign/failed result as
@@ -538,7 +541,7 @@ pub fn[T, C] NativeHostBootstrap::observe_backed_read_context_scope(
 #borrow(domain)
 extern "C" fn read_context_cleanup_scope_ffi(
   domain : PhysicalExtentDomain,
-) -> Int = "actql_bootstrap_read_context_cleanup_scope"
+) -> Int32 = "actql_bootstrap_read_context_cleanup_scope"
 
 ///|
 pub fn[T, C] NativeHostBootstrap::observe_backed_read_cleanup_scope(

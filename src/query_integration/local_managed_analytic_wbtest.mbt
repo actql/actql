@@ -150,7 +150,7 @@ fn run_local_managed_analytic_case(
   variant : String,
   expected : Array[String],
   reordered : Array[String],
-  minimum_advances? : Int = 4,
+  minimum_advances~ : Int32 = 4,
 ) -> Unit raise {
   let (run, issuer) = captured_graph_fixture(
     local_values_analytic_chain=true,

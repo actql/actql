@@ -196,8 +196,8 @@ test "HubSpot Effect actual Common issuer and Ledger fund original request then 
   let ledger = hubspot_mapping_initialization_ledger(536870912L)
   let input = [1]
   let owner : @resources.PreparationCapacity[
-    Array[Int],
-    (Array[Int], @source_publication.PreparedPublishedQueryEnvironment),
+    Array[Int32],
+    (Array[Int32], @source_publication.PreparedPublishedQueryEnvironment),
   ] = @resources.reserve_preparation_capacity(
     ledger,
     input,
@@ -254,8 +254,8 @@ test "HubSpot Effect real Ledger refuses one-short constructor peak before origi
   let ledger = hubspot_mapping_initialization_ledger(peak - 1L)
   let input = [2]
   let owner : @resources.PreparationCapacity[
-    Array[Int],
-    (Array[Int], @source_publication.PreparedPublishedQueryEnvironment),
+    Array[Int32],
+    (Array[Int32], @source_publication.PreparedPublishedQueryEnvironment),
   ] = @resources.reserve_preparation_capacity(
     ledger,
     input,

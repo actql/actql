@@ -2,8 +2,8 @@
 /// A child loan on one original publication Result. Its existing buffer Owner
 /// retains input/output custody; this table is not a Store or Run state machine.
 priv struct StoredResultBinding {
-  publication : Int
-  index : Int
+  publication : Int32
+  index : Int32
   borrow : Result[@buffers.BufferBorrow, @buffers.BufferIssue]
   slot : @buffers.BufferSlot
   mut invoked : Bool
@@ -15,12 +15,12 @@ priv struct StoredResultBinding {
 ///|
 pub fn reserve_result_binding(
   nonce : Int64,
-  publication : Int,
-  index : Int,
-  input : Int,
-  physical_ticket : Int,
+  publication : Int32,
+  index : Int32,
+  input : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(publication)
     is Some({ closing: false, produced: true, publications, .. }) &&
@@ -75,9 +75,9 @@ pub fn reserve_result_binding(
 /// current Run/Source authority. Success is encoding, never a Store commit.
 pub fn produce_result_binding(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.result_bindings.get(handle) is Some(record) &&
     value.publications.get(record.publication) is Some(parent) &&
@@ -141,7 +141,7 @@ pub fn produce_result_binding(
 }
 
 ///|
-pub fn result_binding_length(nonce : Int64, handle : Int) -> Int {
+pub fn result_binding_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.result_bindings.get(handle) is Some(record) else {
     return -2
@@ -153,7 +153,7 @@ pub fn result_binding_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_result_binding(nonce : Int64, handle : Int) -> Int {
+pub fn close_result_binding(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.result_bindings.get(handle) is Some(record) else {
     return -2

@@ -133,7 +133,7 @@ test "standard construction charges the independently sized automatic count once
   let (_, parsed, environment, evidence, limits) = public_input_fixture(
     generated=true,
   )
-  fn succeeds(bytes : Int, supplied : Bool) -> Bool {
+  fn succeeds(bytes : Int32, supplied : Bool) -> Bool {
     let limited = {
       ..limits,
       compilation: {
@@ -154,7 +154,7 @@ test "standard construction charges the independently sized automatic count once
     }
     outcome is Checked(_)
   }
-  fn threshold(supplied : Bool) -> Int raise {
+  fn threshold(supplied : Bool) -> Int32 raise {
     let mut low = 0
     let mut high = limits.compilation.artifacts.bytes
     assert_true(succeeds(high, supplied))

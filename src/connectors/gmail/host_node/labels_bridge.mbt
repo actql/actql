@@ -2,12 +2,12 @@
 #export_name("gmailProjectLabelList")
 pub fn gmail_project_label_list(
   body : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
 ) -> Result[@catalog.GmailLabelListPage, @catalog.GmailLabelListIssue] {
   @catalog.project_gmail_label_list(body, {
     max_bytes,
@@ -24,9 +24,9 @@ pub fn gmail_project_label_list(
 pub fn gmail_label_list_rows_wire(
   page : @catalog.GmailLabelListPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.GmailLabelListIssue] {
   @catalog.gmail_label_list_rows_wire(
     page, names, max_bytes, max_nodes, max_depth,
@@ -38,7 +38,7 @@ pub fn gmail_label_list_rows_wire(
 pub fn gmail_label_list_metadata_json(
   page : @catalog.GmailLabelListPage,
 ) -> String {
-  ({ "rowCount": @catalog.gmail_label_list_row_count(page).to_json() } : Json).stringify()
+  ({ "rowCount": Json(@catalog.gmail_label_list_row_count(page)) } : Json).stringify()
 }
 
 ///|
@@ -50,9 +50,9 @@ pub fn gmail_label_list_column_names() -> Array[String] {
 ///|
 #export_name("gmailLabelListSchemaWire")
 pub fn gmail_label_list_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.GmailLabelListIssue] {
   @catalog.gmail_label_list_schema_wire(max_bytes, max_nodes, max_depth)
 }

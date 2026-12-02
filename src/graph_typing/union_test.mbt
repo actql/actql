@@ -2,12 +2,12 @@
 fn union_test_node(
   name : String,
   fields : Array[(String, @contract.Contract)],
-  label? : String = "Entity",
-  key? : String = "original_key",
-  keys? : Array[@contract.Contract] = [
+  label~ : String = "Entity",
+  key~ : String = "original_key",
+  keys~ : Array[@contract.Contract] = [
     @contract.primitive(NumberType, nullable=false),
   ],
-  columns? : Array[String] = [key],
+  columns~ : Array[String] = [key],
 ) -> @carrier.GraphNodeDefinition {
   let properties = @carrier.rows(
     fields.map(pair => (@row.Unqualified(pair.0), Some(pair.1))),
@@ -29,13 +29,13 @@ fn union_test_node(
 ///|
 fn union_test_graph(
   nodes : Array[@carrier.GraphNodeDefinition],
-  edge_properties? : Array[(String, @contract.Contract)] = [],
-  target? : String = "N",
-  edge_name? : String = "Link",
-  edge_keys? : Array[@contract.Contract] = [
+  edge_properties~ : Array[(String, @contract.Contract)] = [],
+  target~ : String = "N",
+  edge_name~ : String = "Link",
+  edge_keys~ : Array[@contract.Contract] = [
     @contract.primitive(NumberType, nullable=false),
   ],
-  domain? : String = "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  domain~ : String = "sha256:0000000000000000000000000000000000000000000000000000000000000000",
 ) -> @carrier.Carrier {
   let edge = @carrier.graph_edge_definition(
     union_test_node(
@@ -345,7 +345,7 @@ test "union derives strategy output extents without narrowing nullable one sided
   assert_true(
     @row.lookup(schema, Unqualified("tags"))
     is Some(
-      { shape: Array({ nullable: true, .. }, max_items=None), nullable: true, }
+      { shape: Array({ nullable: true, .. }, max_items=None), nullable: true, },
     ),
   )
 }

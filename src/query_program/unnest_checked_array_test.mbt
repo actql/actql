@@ -60,7 +60,7 @@ test "UNNEST checked ARRAY expressions preserve contextual and explicit item con
         source +
         ") element WITH OFFSET position |> SELECT * |> ORDER BY position",
       ] {
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -77,7 +77,7 @@ test "UNNEST checked ARRAY scope never guesses unresolved or inadmissible elemen
       "SELECT * FROM UNNEST([]) element", "SELECT * FROM UNNEST([NULL]) element",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -91,7 +91,7 @@ test "UNNEST checked ARRAY scope never guesses unresolved or inadmissible elemen
       "SELECT * FROM UNNEST([1, 'wrong']) element", "SELECT * FROM UNNEST(ARRAY<BOOL>[1]) element",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -105,7 +105,7 @@ test "UNNEST checked ARRAY scope never guesses unresolved or inadmissible elemen
 ///|
 test "UNNEST scalar qualified star retains its existing unknown-column refusal" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT element.* FROM UNNEST([1, 2]) element",
         syntax_limits(),

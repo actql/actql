@@ -1,26 +1,27 @@
 ///|
 struct PreparedIntervalJoin {
   owner : BoundPrepared
-  step : Int
+  step : Int32
   checked : @join.CheckedIntervalJoin
   keys : Array[(@schema.FieldName, @schema.FieldName)]
   projection : Array[InnerJoinField]
   left_operand : @join.TemporalOperand
   right_operand : @join.TemporalOperand
   output_limit : Int64?
-  name_bytes : Int
+  name_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IntervalJoinIssue {
   InvalidIntervalJoinLimits
   InvalidIntervalJoinShape
   IntervalJoinPreparationLimit
   InvalidIntervalJoinGuard
-} derive(Eq, Debug)
+}
 
 ///|
-fn interval_operand_field_count(value : @join.TemporalOperand) -> Int {
+fn interval_operand_field_count(value : @join.TemporalOperand) -> Int32 {
   match value {
     @join.Point(_) => 1
     @join.Interval(_, _) => 2
@@ -30,9 +31,9 @@ fn interval_operand_field_count(value : @join.TemporalOperand) -> Int {
 ///|
 fn prepare_interval_join(
   owner : BoundPrepared,
-  step : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  step : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[PreparedIntervalJoin, IntervalJoinIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidIntervalJoinLimits)
@@ -141,7 +142,7 @@ pub fn interval_join_owner(value : PreparedIntervalJoin) -> BoundPrepared {
 }
 
 ///|
-pub fn interval_join_step(value : PreparedIntervalJoin) -> Int {
+pub fn interval_join_step(value : PreparedIntervalJoin) -> Int32 {
   value.step
 }
 
@@ -178,27 +179,27 @@ pub fn interval_join_operand(
 }
 
 ///|
-pub fn interval_join_key_count(value : PreparedIntervalJoin) -> Int {
+pub fn interval_join_key_count(value : PreparedIntervalJoin) -> Int32 {
   value.keys.length()
 }
 
 ///|
 pub fn interval_join_key_at(
   value : PreparedIntervalJoin,
-  index : Int,
+  index : Int32,
 ) -> (@schema.FieldName, @schema.FieldName)? {
   value.keys.get(index)
 }
 
 ///|
-pub fn interval_join_field_count(value : PreparedIntervalJoin) -> Int {
+pub fn interval_join_field_count(value : PreparedIntervalJoin) -> Int32 {
   value.projection.length()
 }
 
 ///|
 pub fn interval_join_field_at(
   value : PreparedIntervalJoin,
-  index : Int,
+  index : Int32,
 ) -> InnerJoinField? {
   value.projection.get(index)
 }

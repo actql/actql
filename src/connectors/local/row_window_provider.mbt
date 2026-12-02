@@ -1,7 +1,7 @@
 ///|
 fn bounded_row_window_issue(
   issue : @execution.BoundedRowWindowIssue,
-  step : Int,
+  step : Int32,
 ) -> @connector.FixedComputeIssue {
   match issue {
     @execution.InputLimit => @connector.Execution(@execution.InputLimit)

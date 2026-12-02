@@ -3,7 +3,7 @@
 /// and its canonical nodes. This is not a separate IR or a fragment identity.
 /// Claims on source_step apply even when a backend fuses its expanded nodes.
 pub struct CanonicalOccurrence {
-  source_step : Int
+  source_step : Int32
   id : String
   operation : String
 }
@@ -11,8 +11,8 @@ pub struct CanonicalOccurrence {
 ///|
 pub fn sequence_canonical_node_count(
   sequence : PreparedSequence,
-  step : Int,
-) -> Int? {
+  step : Int32,
+) -> Int32? {
   if sequence.steps.get(step) is Some(NestStep(kernel)) {
     return Some(kernel.expansion.length())
   }
@@ -35,8 +35,8 @@ pub fn sequence_canonical_node_count(
 /// allocation of alternative node IDs, rewriting or source re-interpretation.
 pub fn sequence_canonical_node_at(
   sequence : PreparedSequence,
-  step : Int,
-  index : Int,
+  step : Int32,
+  index : Int32,
 ) -> CanonicalOccurrence? {
   guard index >= 0 && sequence.owner.prepared.nodes.get(step) is Some(node) else {
     return None

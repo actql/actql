@@ -6,14 +6,14 @@ struct DuckDBDispatchPreparation {
   registration : @connector.CapabilityRegistration
   request : @connector.FixedComputeRequest
   work : DispatchPreparationWork
-  max_entries : Int
+  max_entries : Int32
   mut bound : Bool
 }
 
 ///|
 priv enum DispatchPreparationWork {
   Ready(@connector.PreparedCompute[@duckdb.FixedCompute])
-  Join(DuckDBJoinPreparation, @execution.FixedJoinValidationLimits, Int)
+  Join(DuckDBJoinPreparation, @execution.FixedJoinValidationLimits, Int32)
 }
 
 ///|
@@ -37,7 +37,7 @@ pub fn prepare_duckdb_dispatch_candidate(
   compilation : @duckdb.NativeQueryLimits,
   validation : @execution.FixedJoinValidationLimits,
   join_ceiling : Int64?,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[DuckDBDispatchPreparation, DuckDBComputeCandidateIssue] {
   let work = match join_ceiling {
     Some(required) => {
@@ -78,7 +78,7 @@ pub fn prepare_duckdb_dispatch_candidate(
 /// None means this preparation has no join preflight, not an unknown zero cost.
 pub fn duckdb_dispatch_preflight_work(
   preparation : DuckDBDispatchPreparation,
-) -> Int? {
+) -> Int32? {
   match preparation.work {
     Ready(_) => None
     Join(_, validation, _) => Some(validation.max_work)

@@ -2,7 +2,7 @@
 pub enum PreparedLocalInputsIssue {
   InvalidLimits
   MissingEnvironment
-  MissingStage(Int)
+  MissingStage(Int32)
   BudgetExceeded
   Inputs(ReconciledIssue)
 }
@@ -12,10 +12,10 @@ pub enum PreparedLocalInputsIssue {
 /// re-admit equal-shaped inputs or accept a second Environment at this join.
 pub fn attach_prepared_local_inputs(
   wired : WiredStages,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
-  max_local_input_nodes~ : Int,
-  sourceviews? : @sourceviews.PipelineInputs? = None,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
+  max_local_input_nodes~ : Int32,
+  sourceviews~ : @sourceviews.PipelineInputs? = None,
 ) -> Result[ReconciledContexts, PreparedLocalInputsIssue] {
   if max_work < 0 || max_text_bytes < 0 || max_local_input_nodes < 0 {
     return Err(InvalidLimits)

@@ -1,17 +1,18 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ProgramReferenceIssue {
   InvalidLimits
   ForeignSource
   ForeignValues
-  ForeignPipeline(Int)
+  ForeignPipeline(Int32)
   WorkLimit
-} derive(Eq, Debug)
+}
 
 ///|
 struct ProgramReferences {
   stages : StageContexts
   references : @program_refs.ParameterValues
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -20,7 +21,7 @@ struct ProgramReferences {
 pub fn attach_program_references(
   stages : StageContexts,
   references : @program_refs.ParameterValues,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[ProgramReferences, ProgramReferenceIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -81,6 +82,6 @@ pub fn program_reference_values(
 }
 
 ///|
-pub fn program_reference_work(value : ProgramReferences) -> Int {
+pub fn program_reference_work(value : ProgramReferences) -> Int32 {
   value.work
 }

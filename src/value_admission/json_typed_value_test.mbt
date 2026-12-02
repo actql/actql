@@ -85,8 +85,8 @@ test "JSON precision and duplicate payload budgets cannot be bypassed by typed l
     @value_admission.admit_json_literal("9007199254740993", limits())
     is Err(
       @value_admission.JsonLiteralParse(
-        { issue: @source.NumberPrecisionLoss, .. }
-      )
+        { issue: @source.NumberPrecisionLoss, .. },
+      ),
     ),
   )
   assert_true(

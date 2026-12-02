@@ -29,12 +29,12 @@ fn original_protocol_frontier_wire() -> String {
 ///|
 fn original_protocol_frontier_finish(
   cursor : ProtocolValidationCursor,
-) -> (Bool, Int) raise {
+) -> (Bool, Int32) raise {
   let mut peak = cursor.pending.length()
   for _ in 0..<10000 {
     let (done, used) = cursor.advance(1)
     assert_eq(used, 1)
-    peak = Int::max(peak, cursor.pending.length())
+    peak = Int32::max(peak, cursor.pending.length())
     // The actual generated rule DAG has depth nine. Sibling/alternative
     // iteration replaces a continuation rather than queueing all siblings.
     assert_true(peak <= 9)

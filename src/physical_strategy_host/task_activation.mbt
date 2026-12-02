@@ -6,7 +6,7 @@ priv enum CapturedTaskActivation {
   Unarmed
   Preparing
   SetupCleanup(CapturedBoundarySetup)
-  Granted(Int, Int)
+  Granted(Int32, Int32)
   Observed(CapturedTaskBoundaryHooks)
 }
 
@@ -99,7 +99,7 @@ pub fn captured_task_activation_required(run : CapturedDAG) -> Bool {
 /// invalidate it: it changes physical progress, not the task or its revision.
 pub fn authorize_captured_task_activation(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   grant : TaskActivationGrant,
 ) -> Result[Unit, RunIssue] {
   if run.stopped {
@@ -121,7 +121,10 @@ pub fn authorize_captured_task_activation(
 ///|
 /// Pending grant for `task` at the current strategy revision, without
 /// consuming it.
-pub fn captured_task_activation_granted(run : CapturedDAG, task : Int) -> Bool {
+pub fn captured_task_activation_granted(
+  run : CapturedDAG,
+  task : Int32,
+) -> Bool {
   match run.activation {
     Unarmed | Preparing | SetupCleanup(_) => false
     Granted(granted, revision) => granted == task && revision == run.revisions
@@ -135,7 +138,7 @@ pub fn captured_task_activation_granted(run : CapturedDAG, task : Int) -> Bool {
 ///|
 /// Checked by every task start before any reservation or external work. The
 /// grant is consumed whether or not the start later succeeds.
-fn consume_task_activation(run : CapturedDAG, task : Int) -> Bool {
+fn consume_task_activation(run : CapturedDAG, task : Int32) -> Bool {
   if !captured_task_control_allows_activation(run) ||
     run.activation is Preparing ||
     run.activation is SetupCleanup(_) {

@@ -22,7 +22,7 @@ pub fn client_program_admit_installed_effect_captured_run(
 #export_name("clientProgramReserveInstalledEffectCaptureEncrypted")
 pub fn client_program_reserve_installed_effect_capture_encrypted(
   owner : @client_local_host.ClientInstalledEffectCaptureRecovery,
-  bytes : Int,
+  bytes : Int32,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.reserve_installed_effect_capture_encrypted(owner, bytes)
 }
@@ -45,10 +45,10 @@ pub fn client_program_reserve_request_effect_capture_encrypted(
   input : ClientLocalPreparationInputOriginal,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.reserve_request_effect_capture_encrypted(
     parent, input, request, definition, bytes, max_bytes, max_nodes, max_depth,
@@ -118,7 +118,7 @@ pub fn client_program_recovered_effect_captured_run_contract(
 #export_name("clientProgramRecoveredEffectCapturedRunLimits")
 pub fn client_program_recovered_effect_captured_run_limits(
   value : @publication.PreparedCapturedEffectRun,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   @publication.prepared_captured_effect_run_limits(value)
 }
 
@@ -150,9 +150,9 @@ pub fn client_program_recovered_effect_captured_run_chain_valid(
   captured : @publication.PublicationContract,
   prepared : @publication.PreparedCapturedEffectRun,
   preview : @publication.EffectPreviewIdentity,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   @publication.validate_prepared_effectful_computation_evidence_chain(
     run, invocation, definitions, artifacts, manifest, receipt, captured, prepared,
@@ -173,12 +173,12 @@ pub fn client_program_recovered_effect_captured_run_sources(
   captured : @publication.PublicationContract,
   prepared : @publication.PreparedCapturedEffectRun,
   preview : @publication.EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[@publication.PublicationContract],
   store_authority_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[@publication.CapturedEffectSourceArtifact],
   @publication.RunEvidenceChainIssue,
@@ -207,9 +207,9 @@ pub fn client_program_issue_prepared_effectful_final_run_receipt(
   preview : @publication.EffectPreviewIdentity,
   set_receipt_wire : String,
   member_receipt_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   let final_receipt = match
     @publication.issue_effectful_final_run_receipt(
@@ -274,9 +274,9 @@ pub fn client_program_prepared_effectful_publication_commit_valid(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index_entry : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   @publication.validate_effectful_publication_commit_with_result_evidence(
     run_definition,

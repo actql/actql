@@ -5,7 +5,7 @@ fn local_run_policy_binding(
   host : @local_host.NativeLocalHostConnection,
   settings : LocalHostSettings,
   crypto : @local_crypto.Library,
-  business? : LocalCommandBusinessPreparation? = None,
+  business~ : LocalCommandBusinessPreparation? = None,
 ) -> @local_host.NativeLocalRunPolicyBinding? raise ClientStop {
   if business is Some(original) {
     if original.configuration.adopted_sdk() is Some(adopted) {

@@ -2,7 +2,7 @@
 priv enum LocalCommandFileSources {
   Original(
     Array[LocalProjectMockSourceDeclaration],
-    Array[LocalProjectMockFileSource]?
+    Array[LocalProjectMockFileSource]?,
   )
   Whole(LocalProjectMockSourceDeclaration, LocalProjectMockRowBinding)
   Query(Array[@local_host.NativeRelationFileQuerySource])
@@ -48,7 +48,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   input_root : String,
   operation : String,
   child : @argparse.Matches,
-  original_input? : (LocalRunSubmission, @run_host.ClientSubmittedIntent)? = None,
+  original_input~ : (LocalRunSubmission, @run_host.ClientSubmittedIntent)? = None,
 ) -> LocalCommandBusinessPreparation raise ClientStop {
   native_timing_begin(30)
   defer native_timing_end(30)
@@ -360,7 +360,7 @@ fn LocalCommandBusinessPreparation::current(
 // Result roots are verified by the existing dedicated Content Graph issuer.
 fn local_terminal_serialization_occurrence(
   prepared : @run_host.PreparedClientProgram,
-) -> (Int, Int)? {
+) -> (Int32, Int32)? {
   guard @run_host.prepared_client_acquisition_count(prepared) == 0 &&
     @strategy.graph_task_count(@run_host.prepared_client_graph(prepared)) == 1 &&
     @run_host.prepared_client_composed_infer_occurrences(prepared)

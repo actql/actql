@@ -21,7 +21,7 @@ pub fn CapturedContentCustody::matches_lookup_raw_confirmed(
 ///|
 pub fn Store::lookup_raw_custody_construction_inventory(
   _self : Store,
-  _chunk_bytes : Int,
+  _chunk_bytes : Int32,
   _original : @publication.PublicationContract,
 ) -> @execution.PreparationRepresentationUnits? {
   None
@@ -30,8 +30,8 @@ pub fn Store::lookup_raw_custody_construction_inventory(
 ///|
 pub fn Store::captured_content_custody_construction_inventory(
   _self : Store,
-  _chunk_bytes : Int,
-  candidate? : @publication.CapturedContentReference? = None,
+  _chunk_bytes : Int32,
+  candidate~ : @publication.CapturedContentReference? = None,
 ) -> @execution.PreparationRepresentationUnits? {
   ignore(candidate)
   None
@@ -58,7 +58,7 @@ pub fn Store::prepare_generated_content_custody(
 ///|
 pub fn Store::generated_content_custody_construction_inventory(
   _self : Store,
-  _chunk_bytes : Int,
+  _chunk_bytes : Int32,
   _original : @publication.GeneratedContentReference,
 ) -> @execution.PreparationRepresentationUnits? {
   None
@@ -84,7 +84,7 @@ pub fn Store::prepare_saved_generated_content_custody(
 ///|
 pub fn Store::saved_generated_content_custody_construction_inventory(
   _self : Store,
-  _chunk_bytes : Int,
+  _chunk_bytes : Int32,
   _original : @publication.StoredGeneratedContentReference,
 ) -> @execution.PreparationRepresentationUnits? {
   None
@@ -111,8 +111,8 @@ pub fn start_native_generated_content_output(
 ///|
 pub fn NativeGeneratedContentOutput::advance(
   _self : Self,
-  _quantum : Int,
-) -> (Result[Bool, @publication.ContentSerializationIssue], Int) {
+  _quantum : Int32,
+) -> (Result[Bool, @publication.ContentSerializationIssue], Int32) {
   (Err(@publication.ContentClosed), 0)
 }
 
@@ -152,7 +152,7 @@ pub fn CapturedContentCustody::restore(
 ///|
 pub fn CapturedContentCustody::confirm(
   _self : Self,
-  _chunk_bytes : Int,
+  _chunk_bytes : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }

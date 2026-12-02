@@ -1,25 +1,27 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum DataClassification {
   Public
   Internal
   Confidential
   Restricted
   Unknown
-} derive(Eq, Debug)
-
-///|
-pub(all) struct DataPolicyLimits {
-  max_work : Int
-  max_policies : Int
 }
 
 ///|
+pub(all) struct DataPolicyLimits {
+  max_work : Int32
+  max_policies : Int32
+}
+
+///|
+#derive(Eq, Debug)
 pub(all) enum DataPolicyIssue {
   InvalidLimits
   WorkLimit
   PolicyLimit
-  InvalidPolicy(Int)
-} derive(Eq, Debug)
+  InvalidPolicy(Int32)
+}
 
 ///|
 struct SourceDataPolicy {
@@ -39,13 +41,13 @@ struct SourceDataPolicies {
   references : CatalogReferences
   entries : Array[SourceDataPolicy]
   by_cid : Map[String, SourceDataPolicy]
-  views : Map[Int, SourceViewPolicy]
-  work : Int
+  views : Map[Int32, SourceViewPolicy]
+  work : Int32
 }
 
 ///|
 priv struct DataPolicyReader {
-  mut work : Int
+  mut work : Int32
 }
 
 ///|
@@ -67,7 +69,7 @@ pub fn check_source_data_policies(
 pub fn observe_source_data_policies(
   references : CatalogReferences,
   limits : DataPolicyLimits,
-) -> (Result[SourceDataPolicies, DataPolicyIssue], Int) {
+) -> (Result[SourceDataPolicies, DataPolicyIssue], Int32) {
   if limits.max_work < 0 || limits.max_policies < 0 {
     return (Err(InvalidLimits), 0)
   }
@@ -85,7 +87,7 @@ fn read_source_data_policies(
   let registry = references.contents.registry
   let entries = []
   let by_cid : Map[String, SourceDataPolicy] = Map([])
-  let views : Map[Int, SourceViewPolicy] = Map([])
+  let views : Map[Int32, SourceViewPolicy] = Map([])
   for i in 0..<registry.entries.length() {
     if reader.work >= limits.max_work {
       return Err(WorkLimit)
@@ -167,12 +169,12 @@ pub fn data_policy_references(v : SourceDataPolicies) -> CatalogReferences {
 }
 
 ///|
-pub fn data_policy_usage(v : SourceDataPolicies) -> (Int, Int) {
+pub fn data_policy_usage(v : SourceDataPolicies) -> (Int32, Int32) {
   (v.work, v.entries.length())
 }
 
 ///|
-pub fn data_policy_at(v : SourceDataPolicies, i : Int) -> SourceDataPolicy? {
+pub fn data_policy_at(v : SourceDataPolicies, i : Int32) -> SourceDataPolicy? {
   v.entries.get(i)
 }
 

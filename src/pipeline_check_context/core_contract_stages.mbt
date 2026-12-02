@@ -26,7 +26,7 @@ fn core_contract_dependency(
 fn core_contract_site_stage(
   site : CoreContractSite,
   incoming : ProgramIncomingRequirements,
-) -> Int {
+) -> Int32 {
   match site {
     StageExpression(stage)
     | OperationLaw(stage, _, _, _, _)
@@ -68,7 +68,7 @@ fn core_contract_site_stage(
 fn core_contract_stages(
   b : CoreContractBuilder,
   incoming : ProgramIncomingRequirements,
-  count : Int,
+  count : Int32,
 ) -> Array[Array[CoreContractBody]] raise CoreContractStop {
   let stages : Array[CoreContractDependencies] = []
   for _ in 0..<count {
@@ -110,23 +110,23 @@ fn core_contract_stages(
 
 ///|
 /// O(1) reads of the retained selection, without re-traversal or array copying.
-pub fn core_contract_stage_count(v : CoreContractInventory) -> Int {
+pub fn core_contract_stage_count(v : CoreContractInventory) -> Int32 {
   v.stages.length()
 }
 
 ///|
 pub fn core_contract_stage_body_count(
   v : CoreContractInventory,
-  stage : Int,
-) -> Int? {
+  stage : Int32,
+) -> Int32? {
   v.stages.get(stage).map(bodies => bodies.length())
 }
 
 ///|
 pub fn core_contract_stage_body_at(
   v : CoreContractInventory,
-  stage : Int,
-  index : Int,
+  stage : Int32,
+  index : Int32,
 ) -> CoreContractBody? {
   v.stages.get(stage).bind(bodies => bodies.get(index))
 }

@@ -1,18 +1,20 @@
 ///|
 /// Physical usage units reserved by the same attempt owner as bytes and pins.
 /// These are capacity, not model permission or logical computation work.
+#derive(Eq, Debug)
 pub(all) struct QuantityAmounts {
   tokens : Int64
   cost_units : Int64
   duration_ms : Int64
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct QuantityUsage {
   reserved : QuantityAmounts
   uncertain : QuantityAmounts
   consumed : QuantityAmounts
-} derive(Eq, Debug)
+}
 
 ///|
 fn zero_quantities() -> QuantityAmounts {
@@ -238,9 +240,9 @@ pub fn mark_quantities_uncertain(
 pub fn observe_quantities(
   ledger : Ledger,
   reservation : Reservation,
-  tokens? : Int64? = None,
-  cost_units? : Int64? = None,
-  duration_ms? : Int64? = None,
+  tokens~ : Int64? = None,
+  cost_units~ : Int64? = None,
+  duration_ms~ : Int64? = None,
 ) -> Result[Unit, LedgerIssue] {
   match reservation_check(ledger, reservation) {
     Err(issue) => return Err(issue)

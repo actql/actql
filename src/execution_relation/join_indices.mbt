@@ -4,15 +4,15 @@
 priv enum JoinIndexIssue {
   InvalidInput
   Limit
-  NullKey(left~ : Bool, row~ : Int, key~ : Int)
-  DuplicateKey(left~ : Bool, row~ : Int, previous~ : Int)
+  NullKey(left~ : Bool, row~ : Int32, key~ : Int32)
+  DuplicateKey(left~ : Bool, row~ : Int32, previous~ : Int32)
   Scalar(ScalarIssue)
 }
 
 ///|
 priv struct JoinPair {
-  left : Int?
-  right : Int?
+  left : Int32?
+  right : Int32?
 }
 
 ///|
@@ -37,8 +37,8 @@ fn[T : IndexedRows] validate_join_unique_indices(
     Err(Scalar(e)) => return Err(Scalar(e))
   }
   let check = fn() -> Result[Unit, JoinIndexIssue] {
-    let mut first : Int? = None
-    let mut duplicate : (Int, Int)? = None
+    let mut first : Int32? = None
+    let mut duplicate : (Int32, Int32)? = None
     for row in indices {
       if !spend_control(control, 1) {
         return Err(Limit)
@@ -86,12 +86,12 @@ fn[T : IndexedRows] validate_join_unique_indices(
 ///|
 fn[L : IndexedRows, R : IndexedRows] compare_join_indices(
   left : L,
-  lrow : Int,
+  lrow : Int32,
   right : R,
-  rrow : Int,
-  keys : Array[(Int, Int)],
+  rrow : Int32,
+  keys : Array[(Int32, Int32)],
   control : ControlBudget,
-) -> Result[Int, JoinIndexIssue] {
+) -> Result[Int32, JoinIndexIssue] {
   for (lc, rc) in keys {
     if !spend_control(control, 1) {
       return Err(Limit)
@@ -123,7 +123,7 @@ fn[L : IndexedRows, R : IndexedRows] compare_join_indices(
 ///|
 fn[T : IndexedRows] validate_join_index_input(
   input : T,
-  keys : Array[(Int, Int)],
+  keys : Array[(Int32, Int32)],
   left : Bool,
   fail_null : Bool,
   control : ControlBudget,
@@ -159,13 +159,13 @@ fn[T : IndexedRows] validate_join_index_input(
 fn[L : IndexedRows, R : IndexedRows] inner_join_indices(
   left : L,
   right : R,
-  keys : Array[(Int, Int)],
+  keys : Array[(Int32, Int32)],
   fail_null : Bool,
-  max_output_rows : Int,
+  max_output_rows : Int32,
   control : ControlBudget,
   workspace : RowWorkspace,
-  right_tie_order? : Array[ColumnOrder] = [],
-) -> Result[Array[(Int, Int)], JoinIndexIssue] {
+  right_tie_order~ : Array[ColumnOrder] = [],
+) -> Result[Array[(Int32, Int32)], JoinIndexIssue] {
   if keys.is_empty() ||
     max_output_rows < 0 ||
     control.remaining < 0 ||
@@ -176,7 +176,7 @@ fn[L : IndexedRows, R : IndexedRows] inner_join_indices(
   }
   let baseline = workspace.live
   let mut kept = 0
-  let run = fn() -> Result[Array[(Int, Int)], JoinIndexIssue] {
+  let run = fn() -> Result[Array[(Int32, Int32)], JoinIndexIssue] {
     if !reserve_slots(workspace, keys.length()) ||
       !spend_control(control, keys.length()) {
       return Err(Limit)
@@ -211,7 +211,7 @@ fn[L : IndexedRows, R : IndexedRows] inner_join_indices(
       Err(Limit) => return Err(Limit)
       Err(Scalar(e)) => return Err(Scalar(e))
     }
-    let output : Array[(Int, Int)] = []
+    let output : Array[(Int32, Int32)] = []
     for lrow in 0..<left.row_count() {
       if !spend_control(control, 1) {
         return Err(Limit)
@@ -287,7 +287,7 @@ fn[L : IndexedRows, R : IndexedRows] inner_join_indices(
 fn[L : IndexedRows, R : IndexedRows] join_left_match_flags(
   left : L,
   right : R,
-  keys : Array[(Int, Int)],
+  keys : Array[(Int32, Int32)],
   control : ControlBudget,
   workspace : RowWorkspace,
 ) -> Result[Array[Bool], JoinIndexIssue] {
@@ -394,8 +394,8 @@ fn[L : IndexedRows, R : IndexedRows] non_inner_join_indices(
   kind : @join.Kind,
   left : L,
   right : R,
-  keys : Array[(Int, Int)],
-  max_output_rows : Int,
+  keys : Array[(Int32, Int32)],
+  max_output_rows : Int32,
   control : ControlBudget,
   workspace : RowWorkspace,
 ) -> Result[Array[JoinPair], JoinIndexIssue] {
@@ -473,7 +473,7 @@ fn[L : IndexedRows, R : IndexedRows] non_inner_join_indices(
   }
   let output : Array[JoinPair] = []
   let mut cursor = 0
-  let append = fn(left : Int?, right : Int?) -> Bool {
+  let append = fn(left : Int32?, right : Int32?) -> Bool {
     if output.length() >= max_output_rows ||
       !spend_control(control, 1) ||
       !reserve_slots(workspace, 2) {

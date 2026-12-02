@@ -23,7 +23,7 @@ fn run_limits() -> SequenceRunLimits {
 ///|
 fn prepared_sequence(
   owner : @lower.BoundPrepared,
-  max_bindings? : Int = 100,
+  max_bindings~ : Int32 = 100,
 ) -> @lower.PreparedSequence {
   @lower.prepare_sequence(owner, {
     max_steps: 100,

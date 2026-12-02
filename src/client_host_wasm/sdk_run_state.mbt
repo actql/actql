@@ -1,5 +1,5 @@
 ///|
-const SAVED_SDK_RUN_STATE_MAX_BYTES : Int = 65536
+const SAVED_SDK_RUN_STATE_MAX_BYTES : Int32 = 65536
 
 ///|
 /// Project only an already saved SDK observation from the original admitted
@@ -8,7 +8,7 @@ const SAVED_SDK_RUN_STATE_MAX_BYTES : Int = 65536
 /// issues a replacement observation, preparation, publication or start claim.
 fn saved_sdk_run_state_wire(
   snapshot : @host.ClientSavedSubmissionSnapshot?,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   guard snapshot is Some(snapshot) &&
     @host.client_saved_submission_run_row(snapshot) is Some(row) &&
     @host.client_saved_submission_retained_state_original(snapshot)
@@ -46,9 +46,12 @@ fn saved_sdk_run_state_wire(
 ///|
 fn ordinary_sdk_run_state_snapshot(
   value : Instance,
-  run : Int,
-  current_configuration : Int,
-) -> Result[(@local_run.LocalRunPlan, @host.ClientSavedSubmissionSnapshot), Int] {
+  run : Int32,
+  current_configuration : Int32,
+) -> Result[
+  (@local_run.LocalRunPlan, @host.ClientSavedSubmissionSnapshot),
+  Int32,
+] {
   guard value.runs.get(run) is Some(record) &&
     record.outcome is Some(Ok(plan)) &&
     record.sdk_submission is Some(submission) &&
@@ -85,16 +88,16 @@ fn[T] with_sdk_file_state_snapshot(
   value : Instance,
   parent : StoredPublication,
   file : StoredFilePublicationCapture,
-  run : Int,
+  run : Int32,
   current : StoredRunConfiguration,
   consume : (
     @host.ClientRequestIdentity,
     @publication.PublicationContract,
     @host.ClientSavedSubmissionSnapshot,
-  ) -> Result[T, Int],
-  saved_state_update? : @host.ClientSavedRunStateUpdate? = None,
-  read_predecessor? : Bool = false,
-) -> Result[T, Int] {
+  ) -> Result[T, Int32],
+  saved_state_update~ : @host.ClientSavedRunStateUpdate? = None,
+  read_predecessor~ : Bool = false,
+) -> Result[T, Int32] {
   guard sdk_file_publication_owns_run(value, parent, file, run) &&
     value.publication_preflights.get(parent.preflight)
     is Some({ origin: FilePublicationPreflight(active), closing: false, .. }) &&
@@ -127,15 +130,15 @@ fn[T] with_sdk_file_state_snapshot(
 fn[T] with_sdk_run_state_snapshot(
   value : Instance,
   output : StoredPublicationCommitExport,
-  run : Int,
-  current_configuration : Int,
+  run : Int32,
+  current_configuration : Int32,
   consume : (
     @host.ClientRequestIdentity,
     @publication.PublicationContract,
     @host.ClientSavedSubmissionSnapshot,
-  ) -> Result[T, Int],
-  saved_state_update? : @host.ClientSavedRunStateUpdate? = None,
-) -> Result[T, Int] {
+  ) -> Result[T, Int32],
+  saved_state_update~ : @host.ClientSavedRunStateUpdate? = None,
+) -> Result[T, Int32] {
   guard value.publications.get(output.publication) is Some(parent) &&
     value.run_configurations.get(current_configuration) is Some(current) else {
     return Err(-2)
@@ -165,10 +168,10 @@ fn[T] with_sdk_run_state_snapshot(
 fn sdk_run_state_read_current(
   value : Instance,
   parent : StoredPublication,
-  run : Int,
+  run : Int32,
   current : StoredRunConfiguration,
-  saved_state_update? : @host.ClientSavedRunStateUpdate? = None,
-) -> Result[Unit, Int] {
+  saved_state_update~ : @host.ClientSavedRunStateUpdate? = None,
+) -> Result[Unit, Int32] {
   guard value.publication_preflights.get(parent.preflight)
     is Some({ closing: false, .. } as original) else {
     return Err(-32)
@@ -201,15 +204,15 @@ fn sdk_run_state_read_current(
 fn sdk_run_state_current(
   value : Instance,
   output : StoredPublicationCommitExport,
-  run : Int,
-  current_configuration : Int,
-  saved_state_update? : @host.ClientSavedRunStateUpdate? = None,
+  run : Int32,
+  current_configuration : Int32,
+  saved_state_update~ : @host.ClientSavedRunStateUpdate? = None,
 ) -> Result[
   (
     @publication.PublicationCommitPreparation,
     @publication.PublicationCommitReadView,
   ),
-  Int,
+  Int32,
 ] {
   guard value.publications.get(output.publication) is Some(parent) &&
     value.run_configurations.get(current_configuration) is Some(current) &&
@@ -294,10 +297,10 @@ fn sdk_run_state_availability(
   value : Instance,
   output : StoredPublicationCommitExport,
   input : @buffers.BufferSlot,
-  current_configuration : Int,
+  current_configuration : Int32,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
-) -> Result[SDKRunStateAvailability, Int] {
+) -> Result[SDKRunStateAvailability, Int32] {
   guard input_cursor(value, input) is Some(cursor) &&
     @decode.closed_object(cursor, ["observed_at", "payloads"]) is Ok(fields) &&
     required_text(fields, "observed_at") is Some(at) &&
@@ -308,7 +311,7 @@ fn sdk_run_state_availability(
     payloads.length() <= 8 else {
     return Err(-30)
   }
-  let selected : Array[(Int, Int, @publication.PublicationContract)] = []
+  let selected : Array[(Int32, Int32, @publication.PublicationContract)] = []
   for payload in payloads {
     guard @decode.closed_object(payload, ["record", "result", "binding"])
       is Ok(fields) else {
@@ -400,13 +403,13 @@ fn sdk_run_state_availability(
 // Prepare the same RunState observation once on its own original buffer loan.
 fn prepare_sdk_run_state_update(
   nonce : Int64,
-  handle : Int,
-  run : Int,
-  input : Int,
-  current_configuration : Int,
+  handle : Int32,
+  run : Int32,
+  input : Int32,
+  current_configuration : Int32,
 ) -> Result[
   (@host.ClientSavedRunStateUpdate, StoredPublicationCommitExport),
-  Int,
+  Int32,
 ] {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(output) &&
@@ -428,13 +431,13 @@ fn prepare_sdk_run_state_update(
 fn prepare_sdk_run_state_update_body(
   value : Instance,
   output : StoredPublicationCommitExport,
-  run : Int,
+  run : Int32,
   slot : @buffers.BufferSlot,
-  physical : Int,
-  handle : Int,
-  input : Int,
-  current_configuration : Int,
-) -> Result[@host.ClientSavedRunStateUpdate, Int] {
+  physical : Int32,
+  handle : Int32,
+  input : Int32,
+  current_configuration : Int32,
+) -> Result[@host.ClientSavedRunStateUpdate, Int32] {
   let (owner, view) = match
     sdk_run_state_current(value, output, run, current_configuration) {
     Err(code) => return Err(code)
@@ -488,8 +491,8 @@ fn prepare_sdk_run_state_update_body(
 fn sdk_run_state_source_read(
   value : Instance,
   output : StoredPublicationCommitExport,
-  run : Int,
-  current_configuration : Int,
+  run : Int32,
+  current_configuration : Int32,
 ) -> (
   StoredSubmissionProjection,
   StoredRunConfiguration,
@@ -502,7 +505,7 @@ fn sdk_run_state_source_read(
     is Some({ origin: ComputePublicationPreflight(_), closing: false, .. }) &&
     value.runs.get(run)
     is Some(
-      { configuration, restoration: None, sdk_submission: Some(handle), .. }
+      { configuration, restoration: None, sdk_submission: Some(handle), .. },
     ) &&
     configuration == current_configuration &&
     value.submissions.get(handle) is Some(submission) &&
@@ -519,12 +522,12 @@ fn sdk_run_state_source_read(
 fn build_sdk_run_state_update(
   value : Instance,
   output : StoredPublicationCommitExport,
-  run : Int,
+  run : Int32,
   slot : @buffers.BufferSlot,
-  current_configuration : Int,
+  current_configuration : Int32,
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
-) -> Result[(@host.ClientSavedRunStateUpdate, Int), Int] {
+) -> Result[(@host.ClientSavedRunStateUpdate, Int32), Int32] {
   let observation = match
     sdk_run_state_availability(
       value, output, slot, current_configuration, owner, view,
@@ -604,14 +607,14 @@ fn build_sdk_run_state_update(
 }
 
 ///|
-const SDK_RUN_STATE_TRANSPORT_HEADER : Int = 84
+const SDK_RUN_STATE_TRANSPORT_HEADER : Int32 = 84
 
 ///|
 fn sdk_run_state_transport_extent(
   key : String,
   body : Bytes,
   state : String,
-) -> Int? {
+) -> Int32? {
   guard @scalar.utf8_length_within(key, 71) == Some(71) &&
     body.length() > 0 &&
     body.length() < 1048576 - SDK_RUN_STATE_TRANSPORT_HEADER &&
@@ -632,9 +635,9 @@ fn sdk_run_state_transport_extent(
 fn with_sdk_run_state_transport_capacity(
   value : Instance,
   output : StoredPublicationCommitExport,
-  temporary_bytes : Int,
-  encode : () -> Result[Unit, Int],
-) -> Result[Unit, Int] {
+  temporary_bytes : Int32,
+  encode : () -> Result[Unit, Int32],
+) -> Result[Unit, Int32] {
   guard @execution.preparation_representation_cost({
       record_headers: 12L,
       reference_slots: 16L,
@@ -657,7 +660,7 @@ fn sdk_run_state_transport_packet(
   revision : Int64,
   body : Bytes,
   state : String,
-  bytes : Int,
+  bytes : Int32,
 ) -> Bytes? {
   guard sdk_run_state_transport_extent(key, body, state) == Some(bytes) &&
     prior >= 0L &&
@@ -698,8 +701,8 @@ fn emit_sdk_run_state_transport(
   value : Instance,
   output : StoredPublicationCommitExport,
   update : @host.ClientSavedRunStateUpdate,
-  bytes : Int,
-) -> Result[Unit, Int] {
+  bytes : Int32,
+) -> Result[Unit, Int32] {
   let (key, prior, revision, body) = @host.client_saved_run_state_update_row(
     update,
   )
@@ -727,11 +730,11 @@ fn emit_sdk_run_state_transport(
 /// small original holder is not a body output and cannot be confirmed alone.
 pub fn measure_publication_sdk_run_state(
   nonce : Int64,
-  handle : Int,
-  run : Int,
-  input : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  run : Int32,
+  input : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(output) &&
     @buffers.buffer_output_limit(value.pool, output.slot) == Some(1) else {
@@ -761,10 +764,10 @@ pub fn measure_publication_sdk_run_state(
 /// Original current and prior-row validation still govern the subsequent CAS.
 pub fn emit_publication_sdk_run_state(
   nonce : Int64,
-  handle : Int,
-  first_handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  first_handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(output) &&
     value.commit_exports.get(first_handle) is Some(original) &&
@@ -857,10 +860,10 @@ priv enum SDKRunStateValidationPhase {
 ///|
 fn sdk_run_state_validate(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
+  handle : Int32,
+  current_configuration : Int32,
   phase : SDKRunStateValidationPhase,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(output) &&
     output.produced &&
@@ -887,12 +890,12 @@ fn sdk_run_state_validate(
 fn sdk_run_state_validate_body(
   value : Instance,
   output : StoredPublicationCommitExport,
-  run : Int,
+  run : Int32,
   slot : @buffers.BufferSlot,
-  current_configuration : Int,
+  current_configuration : Int32,
   update : @host.ClientSavedRunStateUpdate,
   phase : SDKRunStateValidationPhase,
-) -> Int {
+) -> Int32 {
   let committed = phase is AfterSDKStateCommit
   let saved_state_update = if committed &&
     value.publications.get(output.publication) is Some({ file: Some(_), .. }) {
@@ -977,9 +980,9 @@ fn sdk_run_state_validate_body(
 ///|
 pub fn validate_publication_sdk_run_state(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   sdk_run_state_validate(
     nonce,
     handle,
@@ -991,9 +994,9 @@ pub fn validate_publication_sdk_run_state(
 ///|
 pub fn confirm_publication_sdk_run_state(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   sdk_run_state_validate(
     nonce,
     handle,

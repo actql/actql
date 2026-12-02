@@ -4,9 +4,9 @@
 #export_name("clientProgramEffectPublicationPolicyBodiesDeferredCatalog")
 pub fn client_program_effect_publication_policy_bodies_deferred_catalog(
   value : @publication_host.PreparedClientEffectComputation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, String, String)],
   @program_check.LocalDependencyBodyIssue,
@@ -26,9 +26,9 @@ pub fn client_program_keyed_lookup_declared_file_publication_input_deferred_cata
   lookup : @publication_host.ClientKeyedLookupInput,
   recorded_at : String,
   now_ms : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @execution.SuppliedRelationRead,
   @publication_host.ClientKeyedRequestIssue,

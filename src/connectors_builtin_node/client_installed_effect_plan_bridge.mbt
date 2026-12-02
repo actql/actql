@@ -66,22 +66,22 @@ pub fn client_program_installed_standard_create_recipe_capacities(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
   ]?,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  request_bytes : Int,
-  response_bytes : Int,
-  check_request_bytes : Int,
-  check_response_bytes : Int,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  request_bytes : Int32,
+  response_bytes : Int32,
+  check_request_bytes : Int32,
+  check_response_bytes : Int32,
   before_send : Bool,
-  secret_bytes : Int,
-  secret_prefix_units : Int,
-  header_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  secret_bytes : Int32,
+  secret_prefix_units : Int32,
+  header_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum : Int,
+  response_read_quantum : Int32,
 ) -> Result[
   Array[@execution.ExecutionCapacity],
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -113,25 +113,25 @@ pub fn client_program_installed_standard_create_request_recipe_capacities(
   original : Array[
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
   ]?,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  row_input_bytes : Int,
-  row_input_nodes : Int,
-  row_input_depth : Int,
-  request_bytes : Int,
-  response_bytes : Int,
-  check_request_bytes : Int,
-  check_response_bytes : Int,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  row_input_bytes : Int32,
+  row_input_nodes : Int32,
+  row_input_depth : Int32,
+  request_bytes : Int32,
+  response_bytes : Int32,
+  check_request_bytes : Int32,
+  check_response_bytes : Int32,
   before_send : Bool,
-  secret_bytes : Int,
-  secret_prefix_units : Int,
-  header_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  secret_bytes : Int32,
+  secret_prefix_units : Int32,
+  header_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum : Int,
+  response_read_quantum : Int32,
 ) -> Result[
   Array[@execution.ExecutionCapacity],
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -168,25 +168,25 @@ pub fn client_program_installed_standard_driver_recipe_capacities(
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
   ]?,
   capture_original : Array[@execution.ExecutionCapacity]?,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  row_input_bytes : Int,
-  row_input_nodes : Int,
-  row_input_depth : Int,
-  request_bytes : Int,
-  response_bytes : Int,
-  check_request_bytes : Int,
-  check_response_bytes : Int,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  row_input_bytes : Int32,
+  row_input_nodes : Int32,
+  row_input_depth : Int32,
+  request_bytes : Int32,
+  response_bytes : Int32,
+  check_request_bytes : Int32,
+  check_response_bytes : Int32,
   before_send : Bool,
-  secret_bytes : Int,
-  secret_prefix_units : Int,
-  header_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  secret_bytes : Int32,
+  secret_prefix_units : Int32,
+  header_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum : Int,
+  response_read_quantum : Int32,
 ) -> Result[
   Array[@execution.ExecutionCapacity],
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -223,27 +223,27 @@ pub fn client_program_installed_described_effect_recipe_capacities(
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
   ]?,
   capture_original : Array[@execution.ExecutionCapacity]?,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  row_input_bytes : Int,
-  row_input_nodes : Int,
-  row_input_depth : Int,
-  request_bytes : Int,
-  response_bytes : Int,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  row_input_bytes : Int32,
+  row_input_nodes : Int32,
+  row_input_depth : Int32,
+  request_bytes : Int32,
+  response_bytes : Int32,
   target_reads : Bool,
-  target_request_bytes : Int,
-  target_response_bytes : Int,
-  metadata_request_bytes : Int,
-  metadata_response_bytes : Int,
-  secret_bytes : Int,
-  secret_prefix_units : Int,
-  header_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  target_request_bytes : Int32,
+  target_response_bytes : Int32,
+  metadata_request_bytes : Int32,
+  metadata_response_bytes : Int32,
+  secret_bytes : Int32,
+  secret_prefix_units : Int32,
+  header_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum : Int,
+  response_read_quantum : Int32,
 ) -> Result[
   Array[@execution.ExecutionCapacity],
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -312,9 +312,9 @@ pub fn client_program_installed_effect_capture_recipe_extent_prepare(
 pub fn client_program_installed_effect_host_input_capture_recipe_extent_prepare(
   operation : String,
   recipe : Array[@execution.ExecutionCapacity],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @client_local_host.ClientInstalledEffectOperationExtent,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -336,7 +336,7 @@ pub fn client_program_installed_effect_managed_plan_has_host_input(
 #export_name("clientProgramInstalledEffectOperationDemandPrepare")
 pub fn client_program_installed_effect_operation_demand_prepare(
   prepared : @publication_host.PreparedClientEffectComputation,
-  stage_index : Int,
+  stage_index : Int32,
   effect_id : String,
   member_extents : Array[
     @client_local_host.ClientInstalledEffectOperationExtent,
@@ -355,7 +355,7 @@ pub fn client_program_installed_effect_operation_demand_prepare(
 #export_name("clientProgramInstalledEffectOperationDemandWithControlsPrepare")
 pub fn client_program_installed_effect_operation_demand_with_controls_prepare(
   prepared : @publication_host.PreparedClientEffectComputation,
-  stage_index : Int,
+  stage_index : Int32,
   effect_id : String,
   member_extents : Array[
     @client_local_host.ClientInstalledEffectOperationExtent,
@@ -463,7 +463,7 @@ pub fn client_program_installed_effect_managed_plan_requirements(
 #export_name("clientProgramInstalledEffectManagedPlanCaptureChildren")
 pub fn client_program_installed_effect_managed_plan_capture_children(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-) -> Int {
+) -> Int32 {
   @client_local_host.prepared_installed_effect_managed_capture_children(plan)
 }
 
@@ -471,7 +471,7 @@ pub fn client_program_installed_effect_managed_plan_capture_children(
 #export_name("clientProgramInstalledEffectManagedPlanShape")
 pub fn client_program_installed_effect_managed_plan_shape(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   @client_local_host.prepared_installed_effect_managed_shape(plan)
 }
 
@@ -479,7 +479,7 @@ pub fn client_program_installed_effect_managed_plan_shape(
 #export_name("clientProgramInstalledEffectManagedPlanSource")
 pub fn client_program_installed_effect_managed_plan_source(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     @client_row_source_host.RowDeclaration,
@@ -496,9 +496,9 @@ pub fn client_program_installed_effect_managed_plan_source(
 #export_name("clientProgramInstalledEffectManagedPlanOperation")
 pub fn client_program_installed_effect_managed_plan_operation(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-  member_index : Int,
+  member_index : Int32,
   per_row : Bool,
-  operation_index : Int,
+  operation_index : Int32,
   operation : String,
 ) -> Result[
   @client_local_host.ClientInstalledEffectOperationExtent,
@@ -623,7 +623,7 @@ pub fn client_program_installed_effect_managed_provider_plan_prepare_at_query_ti
 pub fn client_program_installed_effect_managed_source_read(
   owner : @client_local_host.ClientInstalledManagedRun,
   declaration : @client_row_source_host.RowDeclaration,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     @client_local_host.ClientInstalledSourceRead,
@@ -641,26 +641,26 @@ pub fn client_program_installed_effect_managed_source_read(
 ///|
 #export_name("clientProgramInstalledLocalFileStoreRecipeCapacities")
 pub fn client_program_installed_local_file_store_recipe_capacities(
-  body_bytes : Int,
-  body_nodes : Int,
-  body_depth : Int,
-  preview_bytes : Int,
-  preview_nodes : Int,
-  preview_depth : Int,
-  request_bytes : Int,
-  recovery_bytes : Int,
-  response_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  body_bytes : Int32,
+  body_nodes : Int32,
+  body_depth : Int32,
+  preview_bytes : Int32,
+  preview_nodes : Int32,
+  preview_depth : Int32,
+  request_bytes : Int32,
+  recovery_bytes : Int32,
+  response_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   native_original_bytes : Int64,
-  path_bytes : Int,
-  name_bytes : Int,
-  max_components : Int,
-  native_depth : Int,
-  content_read_window_bytes : Int,
-  control_wire_bytes : Int?,
-  control_response_bytes : Int?,
+  path_bytes : Int32,
+  name_bytes : Int32,
+  max_components : Int32,
+  native_depth : Int32,
+  content_read_window_bytes : Int32,
+  control_wire_bytes : Int32?,
+  control_response_bytes : Int32?,
 ) -> Result[
   Array[@execution.ExecutionCapacity],
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -786,7 +786,7 @@ pub fn client_program_installed_effect_content_managed_plan_prepare(
 
 ///|
 #export_name("clientProgramInstalledLocalFileStoreControlWireBound")
-pub fn client_program_installed_local_file_store_control_wire_bound() -> Int {
+pub fn client_program_installed_local_file_store_control_wire_bound() -> Int32 {
   @client_local_host.installed_local_file_store_control_wire_bound()
 }
 
@@ -809,29 +809,29 @@ pub fn client_program_installed_described_effect_input_recipe_capacities(
     (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
   ]?,
   capture_original : Array[@execution.ExecutionCapacity]?,
-  input_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  row_input_bytes : Int,
-  row_input_nodes : Int,
-  row_input_depth : Int,
-  request_bytes : Int,
-  response_bytes : Int,
+  input_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  row_input_bytes : Int32,
+  row_input_nodes : Int32,
+  row_input_depth : Int32,
+  request_bytes : Int32,
+  response_bytes : Int32,
   target_reads : Bool,
-  target_request_bytes : Int,
-  target_response_bytes : Int,
-  metadata_request_bytes : Int,
-  metadata_response_bytes : Int,
-  secret_bytes : Int,
-  secret_prefix_units : Int,
-  header_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  target_request_bytes : Int32,
+  target_response_bytes : Int32,
+  metadata_request_bytes : Int32,
+  metadata_response_bytes : Int32,
+  secret_bytes : Int32,
+  secret_prefix_units : Int32,
+  header_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   metadata_units : Int64,
-  response_read_quantum : Int,
-  control_wire_bytes : Int,
-  host_input_bytes : Int,
+  response_read_quantum : Int32,
+  control_wire_bytes : Int32,
+  host_input_bytes : Int32,
 ) -> Result[
   Array[@execution.ExecutionCapacity],
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -879,9 +879,9 @@ pub fn client_program_installed_described_effect_input_recipe_capacities(
 ///|
 #export_name("clientProgramInstalledEffectControlWireBound")
 pub fn client_program_installed_effect_control_wire_bound(
-  outcome_bytes : Int,
-  maximum_bytes : Int,
-) -> Result[Int, @client_local_host.ClientInstalledManagedRunIssue] {
+  outcome_bytes : Int32,
+  maximum_bytes : Int32,
+) -> Result[Int32, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.installed_effect_control_wire_bound(
     outcome_bytes, maximum_bytes,
   )
@@ -890,20 +890,20 @@ pub fn client_program_installed_effect_control_wire_bound(
 ///|
 #export_name("clientProgramInstalledPhysicalWriteRecipeCapacities")
 pub fn client_program_installed_physical_write_recipe_capacities(
-  body_bytes : Int,
-  body_nodes : Int,
-  body_depth : Int,
-  preview_bytes : Int,
-  preview_nodes : Int,
-  preview_depth : Int,
-  request_bytes : Int,
-  recovery_bytes : Int,
-  response_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  body_bytes : Int32,
+  body_nodes : Int32,
+  body_depth : Int32,
+  preview_bytes : Int32,
+  preview_nodes : Int32,
+  preview_depth : Int32,
+  request_bytes : Int32,
+  recovery_bytes : Int32,
+  response_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   physical : @execution.ExecutionCapacity,
-  control_wire_bytes : Int,
+  control_wire_bytes : Int32,
 ) -> Result[
   Array[@execution.ExecutionCapacity],
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -1027,7 +1027,7 @@ pub fn client_program_installed_effect_managed_duckdb_capture(
   run : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     @planning.QueryRequirement,
@@ -1044,9 +1044,9 @@ pub fn client_program_installed_effect_managed_duckdb_capture(
 #export_name("clientProgramInstalledFileEffectConstructionCapacity")
 pub fn client_program_installed_file_effect_construction_capacity(
   provider : @execution.ExecutionCapacity,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[
   @execution.ExecutionCapacity,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -1059,20 +1059,20 @@ pub fn client_program_installed_file_effect_construction_capacity(
 ///|
 #export_name("clientProgramInstalledPhysicalWriteRecipeCapacitiesWithRequest")
 pub fn client_program_installed_physical_write_recipe_capacities_with_request(
-  body_bytes : Int,
-  body_nodes : Int,
-  body_depth : Int,
-  preview_bytes : Int,
-  preview_nodes : Int,
-  preview_depth : Int,
-  request_bytes : Int,
-  recovery_bytes : Int,
-  response_bytes : Int,
-  stored_bytes : Int,
-  stored_nodes : Int,
-  stored_depth : Int,
+  body_bytes : Int32,
+  body_nodes : Int32,
+  body_depth : Int32,
+  preview_bytes : Int32,
+  preview_nodes : Int32,
+  preview_depth : Int32,
+  request_bytes : Int32,
+  recovery_bytes : Int32,
+  response_bytes : Int32,
+  stored_bytes : Int32,
+  stored_nodes : Int32,
+  stored_depth : Int32,
   physical : @execution.ExecutionCapacity,
-  control_wire_bytes : Int,
+  control_wire_bytes : Int32,
   request_construction : @execution.ExecutionCapacity,
 ) -> Result[
   Array[@execution.ExecutionCapacity],
@@ -1110,9 +1110,9 @@ pub fn client_program_construct_installed_update_text_request(
   text : String,
   request_domain : String,
   boundary_cid : String,
-  max_body_bytes : Int,
-  max_request_bytes : Int,
-  max_request_cid_preimage_bytes : Int,
+  max_body_bytes : Int32,
+  max_request_bytes : Int32,
+  max_request_cid_preimage_bytes : Int32,
   explicit_null : Bool,
 ) -> Result[Array[String], @client_local_host.ClientInstalledManagedRunIssue] {
   match
@@ -1138,11 +1138,11 @@ pub fn client_program_construct_installed_update_text_request(
 pub fn client_program_construct_installed_update_text_recovery(
   boundary_cid : String,
   effect_id : String,
-  member_index : Int,
+  member_index : Int32,
   mapping_cid : String,
   target : String,
   text : String,
-  max_recovery_bytes : Int,
+  max_recovery_bytes : Int32,
   explicit_null : Bool,
 ) -> Result[Array[String], @client_local_host.ClientInstalledManagedRunIssue] {
   match
@@ -1168,9 +1168,9 @@ pub fn client_program_installed_update_text_request_bounds(
   field : String,
   request_domain : String,
   boundary_cid : String,
-  target_ascii_units : Int,
-  text_utf16_units : Int,
-) -> Result[Array[Int], @client_local_host.ClientInstalledManagedRunIssue] {
+  target_ascii_units : Int32,
+  text_utf16_units : Int32,
+) -> Result[Array[Int32], @client_local_host.ClientInstalledManagedRunIssue] {
   match
     @client_local_host.installed_update_text_request_bounds(
       identity_field, field, request_domain, boundary_cid, target_ascii_units, text_utf16_units,
@@ -1183,12 +1183,12 @@ pub fn client_program_installed_update_text_request_bounds(
 ///|
 #export_name("clientProgramInstalledUpdateTextRecipeProfiles")
 pub fn client_program_installed_update_text_recipe_profiles(
-  body_bytes : Int,
-  request_bytes : Int,
-  preimage_bytes : Int,
-  recovery_bytes : Int,
-  target_response_bytes : Int,
-  write_response_bytes : Int,
+  body_bytes : Int32,
+  request_bytes : Int32,
+  preimage_bytes : Int32,
+  recovery_bytes : Int32,
+  target_response_bytes : Int32,
+  write_response_bytes : Int32,
 ) -> Result[
   (
     Array[

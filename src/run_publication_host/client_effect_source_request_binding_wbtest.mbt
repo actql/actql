@@ -9,7 +9,7 @@ let bound_effect_source_environment : String =
 
 ///|
 fn bound_effect_source_fixture(
-  canonical_request? : Bool = false,
+  canonical_request~ : Bool = false,
 ) -> (
   ClientEffectCompilation,
   ClientEffectAllowedRun,

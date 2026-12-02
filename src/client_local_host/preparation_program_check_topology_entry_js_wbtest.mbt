@@ -2,13 +2,13 @@
 test "same Request parent backs original topology entrance once and retirement clears its exact pending reader" {
   for count in [0, 2] {
     let (parent, owner, input) = context_entry_parent(count)
-    prepare_program_check_source_context_input(owner).unwrap()
+    prepare_program_check_source_context_input(owner)
     let original = owner.source_registration.unwrap()
     let context = @checked.parsed_source_context_input(original)
       .unwrap()
       .unwrap()
     assert_true(@context.sourceview_context_topology_read(context) is None)
-    prepare_program_check_source_topology_entry(owner).unwrap()
+    prepare_program_check_source_topology_entry(owner)
     assert_true(
       owner.phase == SourceTopologyEntryPrepared && owner.work is None,
     )
@@ -34,12 +34,15 @@ test "same Request parent backs original topology entrance once and retirement c
       )
       is Err(AlreadyClaimed),
     )
-    reconcile_program_check_source_topology_entry(owner).unwrap()
+    reconcile_program_check_source_topology_entry(owner)
     assert_true(owner.phase == SourceTopologyEntryComplete)
     assert_true(
-      prepare_program_check_source_topology_entry(owner) is Err(WrongPhase),
+      (Ok(prepare_program_check_source_topology_entry(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_eq(@stage_results.local_program_read_phase(read), Cleared)
     assert_eq(@stage_results.advance_local_program_read(read), Cleared)
     assert_true(
@@ -58,8 +61,8 @@ test "same Request parent backs original topology entrance once and retirement c
 test "topology entry one-short retention or execution does not construct or spend the original read" {
   for retention in [true, false] {
     let (parent, owner, _) = context_entry_parent(2)
-    prepare_program_check_source_context_input(owner).unwrap()
-    reconcile_program_check_source_context_input(owner).unwrap()
+    prepare_program_check_source_context_input(owner)
+    reconcile_program_check_source_context_input(owner)
     let context = @checked.parsed_source_context_input(
         owner.source_registration.unwrap(),
       )
@@ -87,7 +90,9 @@ test "topology entry one-short retention or execution does not construct or spen
         1L
       },
     ).unwrap()
-    let refused = prepare_program_check_source_topology_entry(owner)
+    let refused = Ok(prepare_program_check_source_topology_entry(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -102,9 +107,9 @@ test "topology entry one-short retention or execution does not construct or spen
       Some(2),
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    prepare_program_check_source_topology_entry(owner).unwrap()
+    prepare_program_check_source_topology_entry(owner)
     assert_true(@context.sourceview_context_topology_read(context) is Some(_))
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
   }
 }
@@ -119,25 +124,36 @@ test "topology entrance current reentry and cancellation precede reader construc
     }
     !stop.val
   })
-  prepare_program_check_source_context_input(owner).unwrap()
-  reconcile_program_check_source_context_input(owner).unwrap()
+  prepare_program_check_source_context_input(owner)
+  reconcile_program_check_source_context_input(owner)
   let original = owner.source_registration.unwrap()
   let context = @checked.parsed_source_context_input(original).unwrap().unwrap()
   let flags = Ref(0)
   action.val = Some(() => {
-    if prepare_program_check_source_topology_entry(owner) is Err(WrongPhase) {
+    if (Ok(prepare_program_check_source_topology_entry(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })
   stop.val = true
   assert_true(
-    prepare_program_check_source_topology_entry(owner)
+    (Ok(prepare_program_check_source_topology_entry(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None
@@ -150,6 +166,6 @@ test "topology entrance current reentry and cancellation precede reader construc
     ),
   )
   assert_true(owner.work is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

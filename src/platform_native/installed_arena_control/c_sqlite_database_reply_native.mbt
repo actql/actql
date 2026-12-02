@@ -16,14 +16,14 @@ priv enum SqliteDatabaseReplyValue {
 
 ///|
 struct InstalledArenaSqliteDatabaseReply {
-  operation : Int
+  operation : Int32
   host : InstalledArenaHost
   library : InstalledArenaSqliteLibrary
   original : InstalledArenaSqliteDatabase?
   lookup : InstalledArenaSqliteLookup?
   // 0=before physical callback, 1=acquisition carrier, 2=callback observed,
   // 3=original close observation. This never describes a Run's outcome.
-  stage : Int
+  stage : Int32
   issue : InstalledArenaSqliteIssue?
   after : InstalledArenaSqliteIssue?
   value : SqliteDatabaseReplyValue?
@@ -31,7 +31,7 @@ struct InstalledArenaSqliteDatabaseReply {
 
 ///|
 fn sqlite_database_open_reply(
-  operation : Int,
+  operation : Int32,
   host : InstalledArenaHost,
   library : InstalledArenaSqliteLibrary,
   path : String,
@@ -98,7 +98,7 @@ pub fn initialize_installed_sqlite_database_reply(
 
 ///|
 fn sqlite_database_call_reply(
-  operation : Int,
+  operation : Int32,
   host : InstalledArenaHost,
   original : InstalledArenaSqliteDatabase,
   call : (@sqlite.Database) -> Result[
@@ -244,7 +244,7 @@ pub fn compare_installed_sqlite_database_reply(
 pub fn transaction_installed_sqlite_database_reply(
   host : InstalledArenaHost,
   original : InstalledArenaSqliteDatabase,
-  operation : Int,
+  operation : Int32,
 ) -> InstalledArenaSqliteDatabaseReply {
   if operation != 7 && operation != 8 && operation != 9 {
     return {
@@ -575,35 +575,35 @@ pub fn InstalledArenaSqliteDatabaseReply::original_database(
 ///|
 pub fn InstalledArenaSqliteDatabaseReply::operation_tag(
   self : InstalledArenaSqliteDatabaseReply,
-) -> Int {
+) -> Int32 {
   self.operation
 }
 
 ///|
 pub fn InstalledArenaSqliteDatabaseReply::stage_tag(
   self : InstalledArenaSqliteDatabaseReply,
-) -> Int {
+) -> Int32 {
   self.stage
 }
 
 ///|
 pub fn InstalledArenaSqliteDatabaseReply::issue_family(
   self : InstalledArenaSqliteDatabaseReply,
-) -> Int {
+) -> Int32 {
   sqlite_reply_issue_family(self.issue)
 }
 
 ///|
 pub fn InstalledArenaSqliteDatabaseReply::after_issue_family(
   self : InstalledArenaSqliteDatabaseReply,
-) -> Int {
+) -> Int32 {
   sqlite_reply_issue_family(self.after)
 }
 
 ///|
 pub fn InstalledArenaSqliteDatabaseReply::has_row(
   self : InstalledArenaSqliteDatabaseReply,
-) -> Int {
+) -> Int32 {
   if self.value is Some(DatabaseRow(_, _, _)) {
     1
   } else {
@@ -658,7 +658,7 @@ pub fn InstalledArenaSqliteDatabaseReply::row_key_bytes(
 /// -1 means this exact reply contains no reservation-change observation.
 pub fn InstalledArenaSqliteDatabaseReply::capacity_changed(
   self : InstalledArenaSqliteDatabaseReply,
-) -> Int {
+) -> Int32 {
   match self.value {
     Some(CapacityChanged(true)) => 1
     Some(CapacityChanged(false)) => 0
@@ -720,7 +720,7 @@ pub fn InstalledArenaSqliteDatabaseReply::reservation_count(
 /// -1 means no physical state DATA, not inactive or safe to resend.
 pub fn InstalledArenaSqliteDatabaseReply::transaction_active(
   self : InstalledArenaSqliteDatabaseReply,
-) -> Int {
+) -> Int32 {
   match self.value {
     Some(DatabaseTransactionState(active)) => if active { 1 } else { 0 }
     _ => -1
@@ -730,7 +730,7 @@ pub fn InstalledArenaSqliteDatabaseReply::transaction_active(
 ///|
 pub fn InstalledArenaSqliteDatabaseReply::has_header(
   self : InstalledArenaSqliteDatabaseReply,
-) -> Int {
+) -> Int32 {
   if self.value is Some(DatabaseHeader(_, _)) {
     1
   } else {

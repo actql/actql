@@ -1,25 +1,25 @@
 ///|
 priv struct DerivedProgramCapacity {
   inputs : ProgramCapacityInputs
-  claims : Map[Int, Array[(@pipeline.CheckedPipeline, Array[Int?])]]
-  work : Int
-  text : Int
-  bytes : Int
-  nodes : Int
-  input_work : Int
-  operand_work : Int
+  claims : Map[Int32, Array[(@pipeline.CheckedPipeline, Array[Int32?])]]
+  work : Int32
+  text : Int32
+  bytes : Int32
+  nodes : Int32
+  input_work : Int32
+  operand_work : Int32
 }
 
 ///|
 fn derive_program_capacity(
   prepared : @stage_results.PreparedLocalSource,
   inputs : ProgramCapacityInputs,
-  max_work : Int,
+  max_work : Int32,
   metadata : @wire.Limits,
-  max_input_work : Int,
-  max_operand_work : Int,
+  max_input_work : Int32,
+  max_operand_work : Int32,
   count_bindings : CapacityCountBindings,
-  max_text_bytes : Int,
+  max_text_bytes : Int32,
   sourceviews : @sourceviews.PipelineInputs?,
   selected_policy : @policy.Policy,
 ) -> Result[DerivedProgramCapacity, CapacityStageIssue] {
@@ -44,7 +44,8 @@ fn derive_program_capacity(
   let mut nodes = 0
   let materials = []
   let seeds = []
-  let claims : Map[Int, Array[(@pipeline.CheckedPipeline, Array[Int?])]] = Map([])
+  let claims : Map[Int32, Array[(@pipeline.CheckedPipeline, Array[Int32?])]] = Map([],
+  )
   let wiring = @stage_results.local_source_wiring(prepared)
   for stage in 0..<count {
     let port = @stage_results.wiring_stage_at(wiring, stage).unwrap()
@@ -161,8 +162,8 @@ fn derive_program_capacity(
 fn retained_values_count(
   stages : StageContexts,
   site : OperationRequirementSite,
-  max_work : Int,
-) -> Result[(@step_bounds.StepBound?, Int), ValuesRowLimitIssue] {
+  max_work : Int32,
+) -> Result[(@step_bounds.StepBound?, Int32), ValuesRowLimitIssue] {
   guard stages.values_claims is Some(claims) else { return Ok((None, 0)) }
   if max_work < 1 {
     return Err(BudgetExceeded)

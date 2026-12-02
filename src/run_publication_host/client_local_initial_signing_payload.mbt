@@ -3,6 +3,7 @@
 /// an issuer, a current key, a grant or a signing use. These immutable Strings
 /// do not authenticate their own claims. The existing physical Host must still
 /// authenticate the original epoch/HMAC, Store, projection and current fence.
+#derive(Eq, Debug)
 pub(all) struct ClientLocalInitialSigningPayloadFields {
   adoption_cid : String
   initialization_intent_cid : String
@@ -17,7 +18,7 @@ pub(all) struct ClientLocalInitialSigningPayloadFields {
   purpose : String
   root_role : String
   version : String
-} derive(Eq, Debug)
+}
 
 ///|
 fn client_local_initial_signing_payload_keys() -> Array[String] {

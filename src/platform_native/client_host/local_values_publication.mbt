@@ -81,9 +81,9 @@ fn local_values_publication_policy(
 /// An empty external-input list is a formal observation, never a fake Source.
 pub fn NativeClientValuesWork::publication_invocation(
   self : NativeClientValuesWork,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   NativeClientValuesPublicationIssue,
@@ -140,10 +140,10 @@ pub fn NativeClientValuesWork::install_publication_service(
   store : @publication_store.Store,
   namespace_id : String,
   authorize : (@native_publication.NativeRunPublicationAuthorization) -> Bool,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  request_authorize? : ((
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  request_authorize~ : ((
     @publication.PublicationRequestContext,
     @native_publication.NativeRunPublicationAuthorization,
   ) -> Bool)? = None,
@@ -309,13 +309,13 @@ pub fn NativeClientValuesWork::prepare_local_publication(
   intent : @native_publication.NativeRunPublicationIntent,
   occurrence : @native_publication.NativeRunPublicationOccurrence,
   row_limits : @execution.RetainedRowDecodeLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   limits : @host.PublicationOutputExportLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  model_leader? : NativeClientMockModelWork? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  model_leader~ : NativeClientMockModelWork? = None,
 ) -> Result[
   @native_publication.NativePreparedCapturedRunPublication,
   NativeClientValuesPublicationIssue,

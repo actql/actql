@@ -2,7 +2,7 @@
 test "Carrier path table scans a long task chain once" {
   let own_carrier = Array::make(1025, false)
   own_carrier[1] = true
-  let edges : Array[(Int, Int)] = []
+  let edges : Array[(Int32, Int32)] = []
   for task in 1..<1024 {
     edges.push((task, task + 1))
   }
@@ -33,7 +33,7 @@ test "Carrier path table preserves branch and merge decisions" {
   let own_carrier = Array::make(8, false)
   own_carrier[0] = true
   own_carrier[1] = true
-  let edges : Array[(Int, Int)] = [
+  let edges : Array[(Int32, Int32)] = [
     (0, 5),
     (1, 2),
     (1, 3),

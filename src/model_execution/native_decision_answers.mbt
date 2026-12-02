@@ -1,14 +1,15 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeDecisionAnswerIssue {
   ForeignRequest
   Malformed
   Limit
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct NativeAnswerBudget {
-  limit : Int
-  mut work : Int
+  limit : Int32
+  mut work : Int32
 }
 
 ///|
@@ -19,7 +20,7 @@ priv suberror NativeAnswerStop {
 ///|
 fn native_answer_charge(
   b : NativeAnswerBudget,
-  count : Int,
+  count : Int32,
 ) -> Unit raise NativeAnswerStop {
   if count < 0 || count > b.limit - b.work {
     raise NativeAnswerStop(Limit)
@@ -100,11 +101,11 @@ pub fn project_native_decision_answers(
   provider : AdmittedModelProvider,
   request : ModelRequest,
   response : @decode.Cursor,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
-) -> Result[(String, Int), NativeDecisionAnswerIssue] {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+) -> Result[(String, Int32), NativeDecisionAnswerIssue] {
   if !native_decision_request_matches(original, provider, request) {
     return Err(ForeignRequest)
   }

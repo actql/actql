@@ -7,12 +7,12 @@ pub fn physical_manifest_admit(
   schema_contract_cid : String,
   view_contract_cid : String,
   codec_contract_cid : String,
-  row_count : Int,
+  row_count : Int32,
   chunk_cids : Array[String],
   chunk_byte_lengths : Array[Int64],
-  chunk_row_counts : Array[Int],
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  chunk_row_counts : Array[Int32],
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Array[String] {
   match
@@ -33,8 +33,8 @@ pub fn physical_manifest_admit(
 #export_name("physicalRepresentationContracts")
 pub fn physical_representation_contracts(
   fields_frame : String,
-  storage_order : Array[Int],
-  max_contract_bytes : Int,
+  storage_order : Array[Int32],
+  max_contract_bytes : Int32,
 ) -> Array[String] {
   match
     @manifest.admit_contracts(fields_frame, storage_order, max_contract_bytes) {

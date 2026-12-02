@@ -6,7 +6,7 @@ fn fund_installed_relation_sample_journal(
   profile : ClientCheckedRelationSampleProfile,
   prefix : InstalledRelationSamplePrefix,
   input : InstalledRelationSampleAdoptionInput,
-) -> Result[Int, InstalledRelationSampleAdoptionIssue] {
+) -> Result[Int32, InstalledRelationSampleAdoptionIssue] {
   guard prefix.adoption_reservation is Some(reservation) &&
     @publication.run_definition_namespace(profile.definition)
     is Some(namespace_id) else {
@@ -90,7 +90,7 @@ pub fn with_installed_relation_sample_journal(
   profile : ClientCheckedRelationSampleProfile,
   prefix : InstalledRelationSamplePrefix,
   require_current : () -> Bool,
-  consume : (InstalledRelationSampleAdoptionInput, () -> Bool, Int) -> Bool,
+  consume : (InstalledRelationSampleAdoptionInput, () -> Bool, Int32) -> Bool,
 ) -> Result[Unit, InstalledRelationSampleAdoptionIssue] {
   guard prefix.original is Some(original) &&
     physical_equal(profile, original.profile) else {

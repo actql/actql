@@ -17,27 +17,28 @@ pub(all) enum RowIssue {
   InvalidRowLimits
   MissingOrderedResourceContext
   LogicalRows(LogicalBudgetIssue)
-  Evaluation(Int, Int, EvalIssue)
+  Evaluation(Int32, Int32, EvalIssue)
   Comparison(ScalarIssue)
   Aggregation(ScalarIssue)
-  DedupeTopTie(Int, Int)
+  DedupeTopTie(Int32, Int32)
   DedupeIdentityCollision
-  AssertionPredicate(Int)
-  AssertionNullKey(Int, Int)
-  AssertionDuplicate(Int, Int)
-  JoinNullKey(Bool, Int, Int)
-  JoinDuplicateKey(Bool, Int, Int)
-  AsOfTopTie(Int, Int, Int)
-  WindowTime(Int)
-  WindowArithmetic(Int)
+  AssertionPredicate(Int32)
+  AssertionNullKey(Int32, Int32)
+  AssertionDuplicate(Int32, Int32)
+  JoinNullKey(Bool, Int32, Int32)
+  JoinDuplicateKey(Bool, Int32, Int32)
+  AsOfTopTie(Int32, Int32, Int32)
+  WindowTime(Int32)
+  WindowArithmetic(Int32)
   AnalyticEnvelope(AnalyticEnvelopeScope)
   NestItemLimitRequired
-  NestItemLimit(Int)
+  NestItemLimit(Int32)
   NestEnvelope(NestEnvelopeScope)
   TemporalPrecisionUnavailable
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AnalyticEnvelopeScope {
   InputWireBytes
   OutputWireBytes
@@ -45,19 +46,24 @@ pub(all) enum AnalyticEnvelopeScope {
   FrameMemberships
   OutputRows
   Measurement
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NestEnvelopeScope {
   GroupedBytes
   AttachedBytes
   Measurement
-} derive(Eq, Debug)
+}
 
 ///|
 /// Keep execution-resource exhaustion distinct from semantic expression
 /// failures at every row-kernel boundary.
-fn evaluation_row_issue(row : Int, slot : Int, issue : EvalIssue) -> RowIssue {
+fn evaluation_row_issue(
+  row : Int32,
+  slot : Int32,
+  issue : EvalIssue,
+) -> RowIssue {
   match issue.kind {
     ControlLimit | WorkspaceLimit => RowLimit
     _ => Evaluation(row, slot, issue)
@@ -186,16 +192,16 @@ priv enum RowBodyView {
 fn evaluate_rows_with_workspace(
   kernel : @lower.PreparedKernel,
   input : Table,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
-  ordered_budget? : LogicalBudget? = None,
-  aggregate_outputs? : Array[SelectedAggregateOutput] = [],
-  analytic_envelope? : SelectedAnalyticEnvelope? = None,
-  identity_limits? : ValueLimits? = None,
-  numeric? : NumericAggregateExecution? = None,
-  query_time? : @publication.QueryEvaluationTime? = None,
+  ordered_budget~ : LogicalBudget? = None,
+  aggregate_outputs~ : Array[SelectedAggregateOutput] = [],
+  analytic_envelope~ : SelectedAnalyticEnvelope? = None,
+  identity_limits~ : ValueLimits? = None,
+  numeric~ : NumericAggregateExecution? = None,
+  query_time~ : @publication.QueryEvaluationTime? = None,
 ) -> Result[Table, RowIssue] {
   evaluate_rows_dispatch(
     kernel,
@@ -302,7 +308,7 @@ fn[T : RelationRows] evaluate_rows_dispatch(
   kernel : @lower.PreparedKernel,
   input : T,
   backend : RowBackend[T],
-  ordered_budget? : LogicalBudget? = None,
+  ordered_budget~ : LogicalBudget? = None,
 ) -> Result[T, RowIssue] {
   if !physical_equal(@lower.kernel_owner(kernel), input.checked_owner()) {
     return Err(OwnerMismatch)
@@ -387,16 +393,16 @@ fn[T : RelationRows] evaluate_row_body(
   body : RowBodySource,
   input : T,
   output_id : String,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
-  ordered_budget? : LogicalBudget? = None,
-  aggregate_outputs? : Array[SelectedAggregateOutput] = [],
-  analytic_envelope? : SelectedAnalyticEnvelope? = None,
-  identity_limits? : ValueLimits? = None,
-  numeric? : NumericAggregateExecution? = None,
-  query_time? : @publication.QueryEvaluationTime? = None,
+  ordered_budget~ : LogicalBudget? = None,
+  aggregate_outputs~ : Array[SelectedAggregateOutput] = [],
+  analytic_envelope~ : SelectedAnalyticEnvelope? = None,
+  identity_limits~ : ValueLimits? = None,
+  numeric~ : NumericAggregateExecution? = None,
+  query_time~ : @publication.QueryEvaluationTime? = None,
 ) -> Result[Table, RowIssue] {
   let rows : Array[Array[Value]] = []
   let names = match
@@ -431,22 +437,22 @@ fn[T : RelationRows] evaluate_row_body(
 fn[T : RelationRows] evaluate_row_body_into(
   body : RowBodySource,
   input : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
-  accept_row : (Array[Value], Int, Array[String], Array[Int]?) -> Result[
+  accept_row : (Array[Value], Int32, Array[String], Array[Int32]?) -> Result[
     Unit,
     RowIssue,
   ],
-  ordered_budget? : LogicalBudget? = None,
-  aggregate_outputs? : Array[SelectedAggregateOutput] = [],
-  analytic_envelope? : SelectedAnalyticEnvelope? = None,
-  identity_limits? : ValueLimits? = None,
-  numeric? : NumericAggregateExecution? = None,
-  query_time? : @publication.QueryEvaluationTime? = None,
-  preserve_filter_rows? : Bool = false,
-  accept_presence_row? : ((Array[@admitted.Value?], Array[String], ValueUsage) -> Result[
+  ordered_budget~ : LogicalBudget? = None,
+  aggregate_outputs~ : Array[SelectedAggregateOutput] = [],
+  analytic_envelope~ : SelectedAnalyticEnvelope? = None,
+  identity_limits~ : ValueLimits? = None,
+  numeric~ : NumericAggregateExecution? = None,
+  query_time~ : @publication.QueryEvaluationTime? = None,
+  preserve_filter_rows~ : Bool = false,
+  accept_presence_row~ : ((Array[@admitted.Value?], Array[String], ValueUsage) -> Result[
     Unit,
     RowIssue,
   ])? = None,
@@ -493,12 +499,12 @@ fn[T : RelationRows] evaluate_row_body_into(
 fn[T : RelationRows] evaluate_row_body_impl(
   body : RowBodySource,
   input : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
   scope : ExpressionRoots?,
-  accept_row : (Array[Value], Int, Array[String], Array[Int]?) -> Result[
+  accept_row : (Array[Value], Int32, Array[String], Array[Int32]?) -> Result[
     Unit,
     RowIssue,
   ],
@@ -622,8 +628,8 @@ fn[T : RelationRows] evaluate_row_body_impl(
     return Err(InvalidRows)
   }
   let output_names : Array[String] = []
-  let projection : Array[Int] = []
-  let ordinals : Map[String, Int] = Map([])
+  let projection : Array[Int32] = []
+  let ordinals : Map[String, Int32] = Map([])
   for i = 0; i < input_names.length(); i = i + 1 {
     if !spend_control(control, 1) ||
       !spend_control_text(control, input_names[i]) {
@@ -972,7 +978,7 @@ fn[T : RelationRows] evaluate_row_body_impl(
         for root in roots {
           slot_roots.push(root)
         }
-        let by_name : Map[String, Int] = Map([])
+        let by_name : Map[String, Int32] = Map([])
         for i = 0; i < bindings.length(); i = i + 1 {
           if !reserve_slots(workspace, 1) ||
             !spend_control_text(control, bindings[i].0) {
@@ -1020,7 +1026,7 @@ fn[T : RelationRows] evaluate_row_body_impl(
         SnapshotMap(bindings) | OrderedBindings(bindings) => bindings
         _ => []
       }
-      let binding_columns : Map[String, Int] = Map([])
+      let binding_columns : Map[String, Int32] = Map([])
       for index = 0; index < bindings.length(); index = index + 1 {
         if !reserve_slots(workspace, 1) ||
           !spend_control(control, 1) ||

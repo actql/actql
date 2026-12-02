@@ -5,7 +5,7 @@
 priv struct NativeClientJournalOperationAccess {
   reads : NativeClientJournalReadAccess
   lookup_claim : (String, String) -> Result[Int64?, @sqlite.NativeSqliteIssue]
-  before_construction : ((Int, Int, Int) -> Result[
+  before_construction : ((Int32, Int32, Int32) -> Result[
     Unit,
     @host.ClientJournalEncodingIssue,
   ])?
@@ -323,7 +323,7 @@ fn read_client_journal_evidence_usage(
 fn submitted_encode_construction(
   database : @sqlite.Database,
   access : NativeClientJournalOperationAccess?,
-) -> ((Int, Int, Int) -> Result[Unit, @host.ClientJournalEncodingIssue])? {
+) -> ((Int32, Int32, Int32) -> Result[Unit, @host.ClientJournalEncodingIssue])? {
   access.bind(original => {
     if physical_equal(database, original.reads.database) {
       original.before_construction

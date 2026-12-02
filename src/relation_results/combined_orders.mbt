@@ -1,9 +1,9 @@
 ///|
 pub(all) struct OrderCheckLimits {
-  max_steps : Int
-  max_results : Int
-  max_work : Int
-  max_text_bytes : Int
+  max_steps : Int32
+  max_results : Int32
+  max_work : Int32
+  max_text_bytes : Int32
 }
 
 ///|
@@ -19,8 +19,8 @@ pub(all) enum OrderCheckIssue {
 struct CheckedOrders {
   contextual : @pipeline.ContextualClosure
   publication : PublicationOrders
-  work : Int
-  text_bytes : Int
+  work : Int32
+  text_bytes : Int32
 }
 
 ///|
@@ -101,6 +101,6 @@ pub fn checked_publication_orders(orders : CheckedOrders) -> PublicationOrders {
 }
 
 ///|
-pub fn checked_orders_usage(orders : CheckedOrders) -> (Int, Int) {
+pub fn checked_orders_usage(orders : CheckedOrders) -> (Int32, Int32) {
   (orders.work, orders.text_bytes)
 }

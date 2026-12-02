@@ -3,7 +3,7 @@
 // Its canonical preimage/CID is independently reproduced with Python hashlib;
 // neither the expected capture placement nor request form comes from lowering.
 fn chain_right_wire(
-  host_capacity? : Bool = false,
+  host_capacity~ : Bool = false,
 ) -> @environment.WireEnvironment {
   let text =
     #|{"command_contracts":[],"connector_capabilities":[],"connector_catalogs":[{"catalog_cid":"sha256:9a7ee4daaf749f3a196d0e7ca49efc2dc70fe8b0590ae55488a767b10ef885a4","commands":[],"connector_id":"crm/main","connector_version":"fixture","contracts":[{"body":{"additional_properties":false,"fields":{"extra":{"nullable":false,"type":"number"},"id":{"nullable":false,"type":"number"}},"nullable":false,"type":"object"},"cid":"sha256:41a0729d8beebc81de0e25d9908ff9daad85dcc9b4dbe8cc80f975ec559c1742","id":"fixture-1","kind":"carrier_schema","schema":"actql.contract/0.1","version":"fixture"},{"body":{"lookup_capacity":{"completeness":"complete_per_requested_key","max_pages_per_request":3,"max_response_bytes_per_page":4096,"max_rows_per_key":2,"version":"actql-lookup-capacity/0.1"}},"cid":"sha256:4b8161d63b6b21e5781bfe8d3d35fe79b736c4403ec2cf3bbecb8c87accd33e6","id":"fixture-3","kind":"carrier_facts","schema":"actql.contract/0.1","version":"fixture"},{"body":{"additional_properties":false,"fields":{"id":{"nullable":false,"type":"number"},"tenant":{"nullable":true,"type":"string"}},"nullable":false,"type":"object"},"cid":"sha256:9ed258994455d28e86f7029fa78995a4432882f346f46bbc25e5f7917ce7d1cf","id":"fixture-0","kind":"request_schema","schema":"actql.contract/0.1","version":"fixture"},{"body":{},"cid":"sha256:b1632a74e9ccd886ba08fb5082e7e053fe9cc1b141e8a48da7fec928a2e9fc24","id":"fixture-4","kind":"pushdown","schema":"actql.contract/0.1","version":"fixture"},{"body":{"classification":"unknown","source_ref":"connector://crm/main/r#v","version":"actql-source-data-policy/0.1"},"cid":"sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf","id":"fixture-2","kind":"data_policy","schema":"actql.contract/0.1","version":"fixture"}],"schema":"actql.connector_catalog/0.1","source_views":[{"acquisition":{"authority":"read_metadata","correlation":{"cardinality":"zero_or_many","identity":["id"],"request_fields":["id"],"response_fields":["id"]},"default_mode":"snapshot","kind":"fetch","modes":[{"bounded":true,"mode":"snapshot"}],"request_schema":{"cid":"sha256:9ed258994455d28e86f7029fa78995a4432882f346f46bbc25e5f7917ce7d1cf","id":"fixture-0","version":"fixture"}},"connector_id":"crm/main","connector_version":"fixture","contract_cid":"sha256:1a03e9c57e04b3fe35e6c43e7ebe8814c346757d42c0d72c830ffab5cbaef2f9","output":{"carrier":"relation","data_policy":{"cid":"sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf","id":"fixture-2","version":"fixture"},"facts":{"cid":"sha256:4b8161d63b6b21e5781bfe8d3d35fe79b736c4403ec2cf3bbecb8c87accd33e6","id":"fixture-3","version":"fixture"},"schema":{"cid":"sha256:41a0729d8beebc81de0e25d9908ff9daad85dcc9b4dbe8cc80f975ec559c1742","id":"fixture-1","version":"fixture"}},"pushdown":{"contract":{"cid":"sha256:b1632a74e9ccd886ba08fb5082e7e053fe9cc1b141e8a48da7fec928a2e9fc24","id":"fixture-4","version":"fixture"},"operations":[]},"request_processing":{"mutates_business_state":false},"resource_kind":"record","schema":"actql.source_view/0.1","view_id":"v","view_version":"fixture"}]}],"contract_registry":[{"body":{"additional_properties":false,"fields":{"id":{"nullable":false,"type":"number"},"tenant":{"nullable":true,"type":"string"}},"nullable":false,"type":"object"},"cid":"sha256:9ed258994455d28e86f7029fa78995a4432882f346f46bbc25e5f7917ce7d1cf","id":"fixture-0","kind":"request_schema","schema":"actql.contract/0.1","version":"fixture"},{"body":{"lookup_capacity":{"completeness":"complete_per_requested_key","max_pages_per_request":3,"max_response_bytes_per_page":4096,"max_rows_per_key":2,"version":"actql-lookup-capacity/0.1"}},"cid":"sha256:4b8161d63b6b21e5781bfe8d3d35fe79b736c4403ec2cf3bbecb8c87accd33e6","id":"fixture-3","kind":"carrier_facts","schema":"actql.contract/0.1","version":"fixture"},{"body":{"additional_properties":false,"fields":{"extra":{"nullable":false,"type":"number"},"id":{"nullable":false,"type":"number"}},"nullable":false,"type":"object"},"cid":"sha256:41a0729d8beebc81de0e25d9908ff9daad85dcc9b4dbe8cc80f975ec559c1742","id":"fixture-1","kind":"carrier_schema","schema":"actql.contract/0.1","version":"fixture"},{"body":{},"cid":"sha256:b1632a74e9ccd886ba08fb5082e7e053fe9cc1b141e8a48da7fec928a2e9fc24","id":"fixture-4","kind":"pushdown","schema":"actql.contract/0.1","version":"fixture"},{"body":{"classification":"unknown","source_ref":"connector://crm/main/r#v","version":"actql-source-data-policy/0.1"},"cid":"sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf","id":"fixture-2","kind":"data_policy","schema":"actql.contract/0.1","version":"fixture"}],"evidence_bundle_cid":"sha256:a8c80b49719db3ba178761ee4a200e45374a2dfc53d49f23e0efa3c570b223f2","host_policy_profile":{},"mapping_contracts":[],"model_task_contracts":[],"schema_snapshots":[],"source_views":[{"acquisition":{"authority":"read_metadata","correlation":{"cardinality":"zero_or_many","identity":["id"],"request_fields":["id"],"response_fields":["id"]},"default_mode":"snapshot","kind":"fetch","modes":[{"bounded":true,"mode":"snapshot"}],"request_schema":{"cid":"sha256:9ed258994455d28e86f7029fa78995a4432882f346f46bbc25e5f7917ce7d1cf","id":"fixture-0","version":"fixture"}},"connector_id":"crm/main","connector_version":"fixture","contract_cid":"sha256:1a03e9c57e04b3fe35e6c43e7ebe8814c346757d42c0d72c830ffab5cbaef2f9","output":{"carrier":"relation","data_policy":{"cid":"sha256:e29dbae5d01c451177772ccd55550b9ec4be9b47eb12e56afffea74cfdd879bf","id":"fixture-2","version":"fixture"},"facts":{"cid":"sha256:4b8161d63b6b21e5781bfe8d3d35fe79b736c4403ec2cf3bbecb8c87accd33e6","id":"fixture-3","version":"fixture"},"schema":{"cid":"sha256:41a0729d8beebc81de0e25d9908ff9daad85dcc9b4dbe8cc80f975ec559c1742","id":"fixture-1","version":"fixture"}},"pushdown":{"contract":{"cid":"sha256:b1632a74e9ccd886ba08fb5082e7e053fe9cc1b141e8a48da7fec928a2e9fc24","id":"fixture-4","version":"fixture"},"operations":[]},"request_processing":{"mutates_business_state":false},"resource_kind":"record","schema":"actql.source_view/0.1","view_id":"v","view_version":"fixture"}],"version":"actql-check-environment/0.1"}
@@ -35,7 +35,7 @@ fn chain_right_wire(
 }
 
 ///|
-fn chain_right_catalog() -> @environment.SourceRequestContracts {
+fn chain_right_catalog() -> @environment.SourceRequestContracts raise @check.EnvironmentFailure {
   let wire = chain_right_wire()
   @check.source_catalog_contracts(
     @check.prepare_source_catalog(
@@ -52,7 +52,7 @@ fn chain_right_catalog() -> @environment.SourceRequestContracts {
         max_nodes: 10000,
         max_depth: 100,
       },
-    ).unwrap(),
+    ),
   )
 }
 
@@ -61,7 +61,7 @@ fn chain_right_context(
   direct~ : Bool,
   captured~ : Bool,
   parameters~ : Bool,
-) -> Context {
+) -> @query_program.Context raise @check.EnvironmentFailure {
   let declaration = @wire.admit(
     @source.parse_json(
       if direct {
@@ -134,7 +134,7 @@ fn chain_right_queries() -> Array[String] {
 fn check_keyed_chain_right(query : String) -> Unit raise {
   for captured in [false, true] {
     let program = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(query, syntax_limits()).unwrap(),
         chain_right_context(
           direct=false,
@@ -158,7 +158,7 @@ fn check_keyed_chain_right(query : String) -> Unit raise {
 fn check_direct_chain_right(query : String) -> Unit raise {
   for captured in [false, true] {
     let program = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(query, syntax_limits()).unwrap(),
         chain_right_context(
           direct=true,
@@ -209,7 +209,7 @@ test "fully supplied right Source keeps preserved object scope capture" {
 test "near WITH producer shadows the same-named outer keyed Source" {
   let query = "WITH remote AS (SELECT 1 AS id) FROM (SELECT 1 AS id) AS l |> JOIN remote AS r ON l.id = r.id MAX_OUTPUT_ROWS 4 |> JOIN (SELECT 1 AS id) AS s ON r.id = s.id MAX_OUTPUT_ROWS 4 |> SELECT l.id AS id"
   let program = with_demand_program(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(query, syntax_limits()).unwrap(),
       chain_right_context(direct=false, captured=true, parameters=false),
       construction_limits(),

@@ -2,7 +2,7 @@
 // kernel scratch. Explicit caller-scratch cases retain their separate charge.
 
 ///|
-fn identity_step_builder(slots : Int, work : Int, bytes : Int) -> Builder {
+fn identity_step_builder(slots : Int32, work : Int32, bytes : Int32) -> Builder {
   prepare_with_additional_identities(
     relation(),
     [@schema.Unqualified("value")],
@@ -13,8 +13,8 @@ fn identity_step_builder(slots : Int, work : Int, bytes : Int) -> Builder {
 ///|
 fn identity_step_result(
   cursor : AppendCursor,
-  bound : Int,
-) -> (Result[Bool, Issue], Int) {
+  bound : Int32,
+) -> (Result[Bool, Issue], Int32) {
   for poll in 1..<(bound + 1) {
     let result = advance_append(cursor)
     if result != Ok(false) {

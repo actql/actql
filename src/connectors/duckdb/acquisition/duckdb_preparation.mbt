@@ -21,7 +21,7 @@ pub fn prepare_duckdb_query(
   requirement : @planning.QueryRequirement,
   database_schema : String,
   table : String,
-  max_columns : Int,
+  max_columns : Int32,
   limits : @duckdb.NativeQueryLimits,
 ) -> Result[DuckDBQueryPreparation, @duckdb.NativeQueryIssue] {
   let owner = @query.query_sequence_owner(
@@ -114,7 +114,7 @@ pub fn execute_duckdb_broad_residual(
   limits : @execution.SequenceExecutionLimits,
   measurement : @query.QueryGuardMeasureLimits,
 ) -> Result[
-  (@execution.CompletedSequence, (Int, Int, Int)),
+  (@execution.CompletedSequence, (Int32, Int32, Int32)),
   @query.QueryGuardIssue,
 ] {
   let sequence = @planning.query_material_owner(

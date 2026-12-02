@@ -8,7 +8,7 @@ pub fn salesforce_prepare_write_projection(
   connection_revision : String,
   org_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -16,10 +16,10 @@ pub fn salesforce_prepare_write_projection(
   dispatch_request_cid : String,
   sync_occurrence : String,
   resource_name : String,
-  operation_code : Int,
+  operation_code : Int32,
   external_id_field : String,
   field_names : Array[String],
-  max_fields : Int,
+  max_fields : Int32,
 ) -> @catalog.WriteProjection raise SalesforceCatalogBridgeIssue {
   let binding : @catalog.CatalogObservationBinding = {
     namespace_id,
@@ -69,9 +69,9 @@ pub fn salesforce_recheck_write_projection(
 pub fn salesforce_prepare_write_body(
   projection : @catalog.WriteProjection,
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @catalog.WriteBody raise SalesforceCatalogBridgeIssue {
   match
     @catalog.prepare_write_body(projection, bytes, {
@@ -89,12 +89,12 @@ pub fn salesforce_prepare_write_body(
 pub fn salesforce_prepare_single_write_request(
   body : @catalog.WriteBody,
   api_version : String,
-  target_code : Int,
+  target_code : Int32,
   target_text : String,
-  target_int : Int,
-  max_path_bytes : Int,
-  max_target_bytes : Int,
-  max_body_bytes : Int,
+  target_int : Int32,
+  max_path_bytes : Int32,
+  max_target_bytes : Int32,
+  max_body_bytes : Int32,
 ) -> @catalog.SingleWriteRequest raise SalesforceCatalogBridgeIssue {
   let target = match target_code {
     0 => @catalog.NoWriteTarget
@@ -122,9 +122,9 @@ pub fn salesforce_admit_recovery_preview(
   wire : String,
   expected_run_identity_cid : String,
   expected_authoring_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.EffectPreviewIdentity raise SalesforceCatalogBridgeIssue {
   match
     @publication.admit_effect_preview_identity(
@@ -140,7 +140,7 @@ pub fn salesforce_admit_recovery_preview(
 #export_name("salesforceRecoveryPreviewMemberCount")
 pub fn salesforce_recovery_preview_member_count(
   preview : @publication.EffectPreviewIdentity,
-) -> Int {
+) -> Int32 {
   @publication.effect_preview_member_count(preview)
 }
 
@@ -148,8 +148,8 @@ pub fn salesforce_recovery_preview_member_count(
 #export_name("salesforceRecoveryPreviewRowCount")
 pub fn salesforce_recovery_preview_row_count(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-) -> Int? {
+  member_index : Int32,
+) -> Int32? {
   @publication.effect_preview_row_count(preview, member_index)
 }
 
@@ -159,17 +159,17 @@ pub fn salesforce_recovery_preview_row_count(
 #export_name("salesforceRecoverSingleWriteRequest")
 pub fn salesforce_recover_single_write_request(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  ordered_row_index : Int,
+  member_index : Int32,
+  ordered_row_index : Int32,
   projection : @catalog.WriteProjection,
   api_version : String,
-  max_body_bytes : Int,
-  max_body_nodes : Int,
-  max_body_depth : Int,
-  max_path_bytes : Int,
-  max_target_bytes : Int,
-  max_request_body_bytes : Int,
-  max_identity_bytes : Int,
+  max_body_bytes : Int32,
+  max_body_nodes : Int32,
+  max_body_depth : Int32,
+  max_path_bytes : Int32,
+  max_target_bytes : Int32,
+  max_request_body_bytes : Int32,
+  max_identity_bytes : Int32,
   resource_origin : String,
   expected_request_cid : String,
 ) -> @catalog.SingleWriteRequest raise SalesforceCatalogBridgeIssue {
@@ -269,8 +269,8 @@ pub fn salesforce_single_write_request_target_json(
   request : @catalog.SingleWriteRequest,
 ) -> String? {
   match request.target {
-    RecordId(text) | ExternalText(text) => Some(text.to_json().stringify())
-    ExternalInt(number) => Some(number.to_json().stringify())
+    RecordId(text) | ExternalText(text) => Some(Json(text).stringify())
+    ExternalInt(number) => Some(Json(number).stringify())
     NoWriteTarget => None
   }
 }
@@ -287,7 +287,7 @@ pub fn salesforce_single_write_request_org_id(
 #export_name("salesforceSingleWriteRequestTargetIdentity")
 pub fn salesforce_single_write_request_target_identity(
   request : @catalog.SingleWriteRequest,
-  max_identity_bytes : Int,
+  max_identity_bytes : Int32,
 ) -> @catalog.WriteTargetIdentity? raise SalesforceCatalogBridgeIssue {
   match
     @catalog.single_write_request_target_identity(request, max_identity_bytes) {
@@ -300,7 +300,7 @@ pub fn salesforce_single_write_request_target_identity(
 #export_name("salesforceSingleWriteRequestBoundaryCid")
 pub fn salesforce_single_write_request_boundary_cid(
   request : @catalog.SingleWriteRequest,
-  max_identity_bytes : Int,
+  max_identity_bytes : Int32,
 ) -> String raise SalesforceCatalogBridgeIssue {
   match
     @catalog.single_write_request_boundary_cid(request, max_identity_bytes) {
@@ -315,8 +315,8 @@ pub fn salesforce_single_write_request_boundary_cid(
 #export_name("salesforceSingleWriteMemberFootprint")
 pub fn salesforce_single_write_member_footprint(
   requests : Array[@catalog.SingleWriteRequest],
-  max_rows : Int,
-  max_identity_bytes : Int,
+  max_rows : Int32,
+  max_identity_bytes : Int32,
 ) -> (String, String, String, String, String, Array[String]) raise SalesforceCatalogBridgeIssue {
   match
     @catalog.single_write_member_footprint(
@@ -334,10 +334,10 @@ pub fn salesforce_single_write_member_footprint(
 #export_name("salesforceSingleWriteRequestMatchesPreviewFootprint")
 pub fn salesforce_single_write_request_matches_preview_footprint(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   request : @catalog.SingleWriteRequest,
-  max_identity_bytes : Int,
+  max_identity_bytes : Int32,
 ) -> Bool raise SalesforceCatalogBridgeIssue {
   guard @publication.effect_preview_member_footprint(preview, member_index)
     is Some(footprint) else {
@@ -426,7 +426,7 @@ pub fn salesforce_single_write_request_effect_kind(
 pub fn salesforce_single_write_request_cid(
   request : @catalog.SingleWriteRequest,
   resource_origin : String,
-  max_wire_bytes : Int,
+  max_wire_bytes : Int32,
 ) -> String raise SalesforceCatalogBridgeIssue {
   match
     @catalog.single_write_request_cid(request, resource_origin, max_wire_bytes) {
@@ -453,12 +453,12 @@ pub fn salesforce_recheck_single_write_request(
 #export_name("salesforcePrepareTargetObservation")
 pub fn salesforce_prepare_target_observation(
   request : @catalog.SingleWriteRequest,
-  status : Int,
+  status : Int32,
   body : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_identity_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_identity_bytes : Int32,
 ) -> @catalog.TargetObservation raise SalesforceCatalogBridgeIssue {
   match
     @catalog.prepare_target_observation(request, status, body, {
@@ -495,7 +495,7 @@ pub fn salesforce_target_observation_before_value_wire(
 pub fn salesforce_prepare_observed_preview_row(
   request : @catalog.SingleWriteRequest,
   observation : @catalog.TargetObservation,
-  max_identity_bytes : Int,
+  max_identity_bytes : Int32,
 ) -> @catalog.TargetPreviewRow raise SalesforceCatalogBridgeIssue {
   match
     @catalog.prepare_observed_target_preview_row(
@@ -536,7 +536,7 @@ pub fn salesforce_single_write_request_scope_matches(
   principal : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -553,11 +553,11 @@ pub fn salesforce_single_write_request_scope_matches(
 #export_name("salesforceProjectSingleWriteSuccess")
 pub fn salesforce_project_single_write_success(
   request : @catalog.SingleWriteRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @catalog.WriteSingleResponse raise SalesforceCatalogBridgeIssue {
   match
     @catalog.project_write_single_success(
@@ -578,11 +578,11 @@ pub fn salesforce_project_single_write_success(
 #export_name("salesforceProjectSingleWriteRejection")
 pub fn salesforce_project_single_write_rejection(
   request : @catalog.SingleWriteRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @catalog.WriteSingleResponse raise SalesforceCatalogBridgeIssue {
   match
     @catalog.project_write_single_rejection(status, bytes, request, {
@@ -620,14 +620,14 @@ pub fn salesforce_single_write_success_projection(
 #export_name("salesforceProjectSingleEffectOutcome")
 pub fn salesforce_project_single_effect_outcome(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   request : @catalog.SingleWriteRequest,
   response : @catalog.WriteSingleResponse,
-  max_identity_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_identity_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @catalog.WriteRowEffectProjection raise SalesforceCatalogBridgeIssue {
   if !salesforce_single_write_request_matches_preview_footprint(
       preview, member_index, row_index, request, max_identity_bytes,
@@ -668,16 +668,16 @@ pub fn salesforce_project_single_effect_outcome(
 pub fn salesforce_prepare_continue_write_collection(
   row_preview_cids : Array[String],
   bodies : Array[@catalog.WriteBody],
-  target_codes : Array[Int],
+  target_codes : Array[Int32],
   target_texts : Array[String],
-  target_ints : Array[Int],
+  target_ints : Array[Int32],
   api_version : String,
-  max_path_bytes : Int,
-  max_target_bytes : Int,
-  max_body_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
+  max_path_bytes : Int32,
+  max_target_bytes : Int32,
+  max_body_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
 ) -> @catalog.WriteCollectionRequest raise SalesforceCatalogBridgeIssue {
   if row_preview_cids.length() != bodies.length() ||
     bodies.length() != target_codes.length() ||
@@ -719,11 +719,11 @@ pub fn salesforce_prepare_continue_write_collection(
 #export_name("salesforcePrepareWriteTargetIdentity")
 pub fn salesforce_prepare_write_target_identity(
   projection : @catalog.WriteProjection,
-  target_code : Int,
+  target_code : Int32,
   target_text : String,
-  target_int : Int,
-  max_target_bytes : Int,
-  max_identity_bytes : Int,
+  target_int : Int32,
+  max_target_bytes : Int32,
+  max_identity_bytes : Int32,
 ) -> @catalog.WriteTargetIdentity raise SalesforceCatalogBridgeIssue {
   let target = match target_code {
     1 => @catalog.RecordId(target_text)
@@ -800,8 +800,8 @@ pub fn salesforce_collection_write_request_org_id(
 #export_name("salesforceCollectionWriteRequestTargetIdentity")
 pub fn salesforce_collection_write_request_target_identity(
   request : @catalog.WriteCollectionRequest,
-  index : Int,
-  max_identity_bytes : Int,
+  index : Int32,
+  max_identity_bytes : Int32,
 ) -> @catalog.WriteTargetIdentity? raise SalesforceCatalogBridgeIssue {
   match
     @catalog.write_collection_request_target_identity(
@@ -816,7 +816,7 @@ pub fn salesforce_collection_write_request_target_identity(
 #export_name("salesforceCollectionWriteRequestBoundaryCid")
 pub fn salesforce_collection_write_request_boundary_cid(
   request : @catalog.WriteCollectionRequest,
-  max_identity_bytes : Int,
+  max_identity_bytes : Int32,
 ) -> String raise SalesforceCatalogBridgeIssue {
   match
     @catalog.write_collection_request_boundary_cid(request, max_identity_bytes) {
@@ -831,11 +831,11 @@ pub fn salesforce_collection_write_request_boundary_cid(
 #export_name("salesforceCollectionWriteRequestMatchesPreviewFootprint")
 pub fn salesforce_collection_write_request_matches_preview_footprint(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  first_row : Int,
+  member_index : Int32,
+  first_row : Int32,
   request : @catalog.WriteCollectionRequest,
-  max_identity_bytes : Int,
-  max_binding_work : Int,
+  max_identity_bytes : Int32,
+  max_binding_work : Int32,
 ) -> Bool raise SalesforceCatalogBridgeIssue {
   guard max_binding_work > 0 &&
     first_row >= 0 &&
@@ -953,7 +953,7 @@ pub fn salesforce_collection_write_request_effect_kind(
 #export_name("salesforceCollectionWriteRequestRowCount")
 pub fn salesforce_collection_write_request_row_count(
   request : @catalog.WriteCollectionRequest,
-) -> Int {
+) -> Int32 {
   @catalog.write_collection_request_row_count(request)
 }
 
@@ -961,7 +961,7 @@ pub fn salesforce_collection_write_request_row_count(
 #export_name("salesforceCollectionWriteRequestRowCid")
 pub fn salesforce_collection_write_request_row_cid(
   request : @catalog.WriteCollectionRequest,
-  index : Int,
+  index : Int32,
 ) -> String? {
   @catalog.write_collection_request_row_cid(request, index)
 }
@@ -971,7 +971,7 @@ pub fn salesforce_collection_write_request_row_cid(
 pub fn salesforce_collection_write_request_cid(
   request : @catalog.WriteCollectionRequest,
   resource_origin : String,
-  max_wire_bytes : Int,
+  max_wire_bytes : Int32,
 ) -> String raise SalesforceCatalogBridgeIssue {
   match
     @catalog.write_collection_request_cid(
@@ -990,7 +990,7 @@ pub fn salesforce_collection_write_request_scope_matches(
   principal : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -1019,12 +1019,12 @@ pub fn salesforce_recheck_collection_write_request(
 #export_name("salesforceProjectCollectionWriteResponse")
 pub fn salesforce_project_collection_write_response(
   request : @catalog.WriteCollectionRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
 ) -> @catalog.WriteCollectionResponse raise SalesforceCatalogBridgeIssue {
   match
     @catalog.project_write_collection_response_for_request(
@@ -1042,7 +1042,7 @@ pub fn salesforce_project_collection_write_response(
 #export_name("salesforceCollectionWriteResponseRowCount")
 pub fn salesforce_collection_write_response_row_count(
   response : @catalog.WriteCollectionResponse,
-) -> Int {
+) -> Int32 {
   @catalog.write_collection_result_count(response)
 }
 
@@ -1050,7 +1050,7 @@ pub fn salesforce_collection_write_response_row_count(
 #export_name("salesforceCollectionWriteResponseRowApplied")
 pub fn salesforce_collection_write_response_row_applied(
   response : @catalog.WriteCollectionResponse,
-  index : Int,
+  index : Int32,
 ) -> Bool raise SalesforceCatalogBridgeIssue {
   match @catalog.write_collection_bound_result_at(response, index) {
     Some((_, @catalog.RowApplied(_, _))) => true
@@ -1063,7 +1063,7 @@ pub fn salesforce_collection_write_response_row_applied(
 #export_name("salesforceCollectionWriteResponseRowCid")
 pub fn salesforce_collection_write_response_row_cid(
   response : @catalog.WriteCollectionResponse,
-  index : Int,
+  index : Int32,
 ) -> String raise SalesforceCatalogBridgeIssue {
   match @catalog.write_collection_bound_result_at(response, index) {
     Some((cid, _)) => cid
@@ -1075,13 +1075,13 @@ pub fn salesforce_collection_write_response_row_cid(
 #export_name("salesforceProjectCollectionEffectOutcome")
 pub fn salesforce_project_collection_effect_outcome(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  first_row_index : Int,
+  member_index : Int32,
+  first_row_index : Int32,
   response : @catalog.WriteCollectionResponse,
-  index : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  index : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @catalog.WriteRowEffectProjection raise SalesforceCatalogBridgeIssue {
   if first_row_index < 0 || index < 0 || first_row_index > 2147483647 - index {
     raise InvalidResource

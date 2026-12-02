@@ -74,8 +74,8 @@ test "Serialize Plan keeps checked defaults ceilings policy and original Result 
     @canonical.object_field(barrier, "effective_output_data_policy_cid")
     is Some(
       @canonical.String(
-        "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563"
-      )
+        "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563",
+      ),
     ),
   )
   let graph = parse_plan_identity_value(

@@ -2,13 +2,16 @@
 // Real same Request/Plan/Run numeric ownership with explicit component Source
 // and typed authorization ports. No ordinary Account/physical ACK claim.
 struct EffectPublicationSourceOriginal {
-  parent : ClientRequestPreparation[Array[Int]]
+  parent : ClientRequestPreparation[Array[Int32]]
   plan : ClientInstalledEffectManagedPlan
   run : ClientInstalledManagedRun
 }
 
 ///|
-fn effect_publication_source_document(document : String, count : Int) -> String {
+fn effect_publication_source_document(
+  document : String,
+  count : Int32,
+) -> String {
   let inputs = StringBuilder()
   for index in 0..<count {
     if index > 0 {
@@ -32,8 +35,8 @@ fn effect_publication_source_document(document : String, count : Int) -> String 
 fn effect_publication_source_check(
   document : String,
   environment : @checked.CheckEnvironment,
-  graph_work : Int,
-) -> (ClientRequestPreparation[Array[Int]], Array[Int]) {
+  graph_work : Int32,
+) -> (ClientRequestPreparation[Array[Int32]], Array[Int32]) {
   let limits = client_local_preparation_initial_limits(
     client_local_resource_policy(),
     retained_bytes=Some(536870912L),
@@ -54,24 +57,29 @@ fn effect_publication_source_check(
     ..original,
     program: { ..original.program, max_graph_work: graph_work, },
   }
-  prepare_request_default_source_computation_check(
-    parent,
-    input,
-    request_document_test_source(document, "json"),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    None,
-    selected,
-  ).unwrap()
+  let checked = Ok(
+    prepare_request_default_source_computation_check(
+      parent,
+      input,
+      request_document_test_source(document, "json"),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      None,
+      selected,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  checked.unwrap()
   (parent, input)
 }
 
 ///|
 fn effect_publication_source_original() -> EffectPublicationSourceOriginal raise {
-  let parent : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
-  let input : Ref[Array[Int]?] = Ref(None)
+  let parent : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
+  let input : Ref[Array[Int32]?] = Ref(None)
   let plan = effect_operation_source_plan_fixture(
     runtime_admission=true,
     document_for=Some(document => {
@@ -81,7 +89,12 @@ fn effect_publication_source_original() -> EffectPublicationSourceOriginal raise
       let (owner, original_input) = effect_publication_source_check(
         document, selected_environment, 1000000,
       )
-      finish_request_computation_preparation(owner, original_input).unwrap()
+      let finished = Ok(
+        finish_request_computation_preparation(owner, original_input),
+      ) catch {
+        issue => Err(issue)
+      }
+      finished.unwrap()
       let prepared = owner.compiled_effect.unwrap()
       reserve_request_effect_plan(owner, original_input).unwrap()
       parent.val = Some(owner)
@@ -193,7 +206,7 @@ fn effect_publication_binding_materials(
 
 ///|
 struct EffectPublicationValuesOriginal {
-  parent : ClientRequestPreparation[Array[Int]]
+  parent : ClientRequestPreparation[Array[Int32]]
   prepared : @publication_host.PreparedClientEffectComputation
   request : @publication_host.ClientRequestIdentity
   plan : ClientInstalledEffectManagedPlan
@@ -208,7 +221,7 @@ struct EffectPublicationValuesOriginal {
 
 ///|
 fn effect_publication_values_original(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> EffectPublicationValuesOriginal raise {
   let (parent, input, prepared) = request_effect_compile_fixture(current~)
   reserve_request_effect_plan(parent, input).unwrap()

@@ -1,12 +1,13 @@
 ///|
 /// Exact old acceptance facts captured at explicit upgrade. This metadata is
 /// not current authority, an accepted new Run or permission to replay work.
+#derive(Eq, Debug)
 pub(all) struct ClientLocalLegacyPolicyRun {
   request_scope_cid : String
   run_definition_cid : String
   submission_reference_cid : String
   admitted_revision : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 struct ClientLocalRunPolicyUpgrade {

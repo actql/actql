@@ -10,9 +10,9 @@ fn mutation_limits() -> ObjectRequestLimits {
 
 ///|
 fn mutation_binding(
-  kind? : ObjectMutationKind = PatchMetadata,
-  permissions? : Array[String] = ["storage.objects.update"],
-  limits? : ObjectRequestLimits = mutation_limits(),
+  kind~ : ObjectMutationKind = PatchMetadata,
+  permissions~ : Array[String] = ["storage.objects.update"],
+  limits~ : ObjectRequestLimits = mutation_limits(),
 ) -> ObjectMutationBinding {
   prepare_object_mutation_binding(
     kind,
@@ -27,7 +27,7 @@ fn mutation_binding(
 }
 
 ///|
-fn mutation_original(metageneration? : String = "2") -> ObjectMetadata {
+fn mutation_original(metageneration~ : String = "2") -> ObjectMetadata {
   metadata_read(
     "{\"bucket\":\"bucket\",\"name\":\"in/é%2F.csv\",\"generation\":\"9007199254740993\",\"metageneration\":\"" +
     metageneration +

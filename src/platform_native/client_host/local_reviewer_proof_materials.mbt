@@ -1,12 +1,13 @@
 ///|
+#derive(Eq)
 priv struct NativeLocalReviewerProofSnapshot {
   artifact : @checkpoint.SealedCheckpoint
   revision : Int64
   cancellation_requested : Bool
   state : @checkpoint.RunStateView
-  reported_unknown_effect_count : Int
+  reported_unknown_effect_count : Int32
   settlement_only : Bool
-} derive(Eq)
+}
 
 ///|
 /// Original subject and candidate proof metadata in the existing Host assembly.
@@ -76,7 +77,7 @@ fn local_reviewer_proof_snapshot_locked(
   request : @host.ClientRequestIdentity,
   expected_run : String,
   expected_checkpoint : String,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeLocalReviewerProofSnapshot, NativeClientRunJournalIssue] {
   // Cold retained reads admit the complete checkpoint in read_checkpoint_record;
   // the existing operation/transaction slot reuses only that admitted record,
@@ -367,7 +368,7 @@ pub fn NativeLocalReviewerProofMaterials::preimage(
 pub fn NativeLocalReviewerProofMaterials::original_facts(
   self : NativeLocalReviewerProofMaterials,
 ) -> Result[
-  (Int64, Bool, @checkpoint.RunStateView, Int, Bool),
+  (Int64, Bool, @checkpoint.RunStateView, Int32, Bool),
   NativeLocalReviewerProofMaterialsIssue,
 ] {
   self

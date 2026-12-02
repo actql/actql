@@ -178,7 +178,7 @@ test "GCS declaration quote rejects impossible geometry and Ledger refuses befor
 }
 
 ///|
-fn construction_actual_nodes(wire : String) -> Int {
+fn construction_actual_nodes(wire : String) -> Int32 {
   let parsed = @source.parse_json(wire, {
     max_input_bytes: 1048576,
     max_nodes: 100000,

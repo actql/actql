@@ -16,35 +16,37 @@ struct RetainedCompletionEvidence {
 /// Transportable facts only, not a completion/retention/admission grant. An
 /// installed Host must separately bind the issuing execution, exact producer,
 /// output occurrence and physical holding. Equal descriptors confer no rights.
+#derive(Eq, Debug)
 pub(all) struct RetainedCompletionDescriptor {
   registry_cid : String
   values_contract_cid : String
   rows_cid : String
-  output_step : Int
-  input_count : Int
-  columns : Int
-  rows : Int
-  bytes : Int
-  nodes : Int
-  depth : Int
+  output_step : Int32
+  input_count : Int32
+  columns : Int32
+  rows : Int32
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
   values : ValueUsage
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RetainedCompletionEvidenceIssue {
   Unavailable
   NotRetained
   MetadataLimit
   InvalidTarget
-} derive(Eq, Debug)
+}
 
 ///|
 /// Snapshot only while the exact result and retained copy remain available.
 /// The bounded input-binding copy contains identity tokens, not producer data.
 pub fn retain_completion_evidence(
   output : CompletedOutput,
-  max_inputs : Int,
-  max_columns : Int,
+  max_inputs : Int32,
+  max_columns : Int32,
 ) -> Result[RetainedCompletionEvidence, RetainedCompletionEvidenceIssue] {
   if max_inputs < 0 || max_columns < 0 {
     return Err(MetadataLimit)

@@ -58,9 +58,9 @@ test "template rejects unknown fields duplicate entries and malformed references
 
 ///|
 fn trajectory_test_candidates(
-  first : Int,
-  second : Int,
-  other? : Bool = false,
+  first : Int32,
+  second : Int32,
+  other~ : Bool = false,
 ) -> PolicyCandidateSet {
   let first_offer = "[1,\"a\",0,0,0,0,0,0,0,null]"
   let second_offer = if other {

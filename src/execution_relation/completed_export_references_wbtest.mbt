@@ -287,7 +287,7 @@ test "completed Content identity projection reads nested cached references witho
     row_wire_limits().max_nodes,
     limits,
     count => {
-      pending_peak.val = Int::max(pending_peak.val, count)
+      pending_peak.val = Int32::max(pending_peak.val, count)
       true
     },
   ).unwrap()

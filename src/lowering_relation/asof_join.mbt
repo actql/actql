@@ -2,31 +2,32 @@
 /// Owner-bound typed parameters for one admitted as-of join occurrence.
 struct PreparedAsOfJoin {
   owner : BoundPrepared
-  step : Int
+  step : Int32
   checked : @asof.CheckedAsOf
   keys : Array[(@schema.FieldName, @schema.FieldName)]
   projection : Array[InnerJoinField]
   identity : Array[@schema.FieldName]
   tie_break : Array[@schema.FieldName]
   tolerance : Int64
-  name_bytes : Int
+  name_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AsOfJoinIssue {
   InvalidAsOfJoinLimits
   InvalidAsOfJoinShape
   AsOfJoinPreparationLimit
   MissingAsOfJoinParameter(String)
   InvalidAsOfJoinParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn prepare_asof_join(
   owner : BoundPrepared,
-  step : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  step : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[PreparedAsOfJoin, AsOfJoinIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidAsOfJoinLimits)
@@ -130,7 +131,7 @@ pub fn asof_join_owner(value : PreparedAsOfJoin) -> BoundPrepared {
 }
 
 ///|
-pub fn asof_join_step(value : PreparedAsOfJoin) -> Int {
+pub fn asof_join_step(value : PreparedAsOfJoin) -> Int32 {
   value.step
 }
 
@@ -182,53 +183,53 @@ pub fn asof_join_tolerance(value : PreparedAsOfJoin) -> Int64 {
 }
 
 ///|
-pub fn asof_join_key_count(value : PreparedAsOfJoin) -> Int {
+pub fn asof_join_key_count(value : PreparedAsOfJoin) -> Int32 {
   value.keys.length()
 }
 
 ///|
 pub fn asof_join_key_at(
   value : PreparedAsOfJoin,
-  index : Int,
+  index : Int32,
 ) -> (@schema.FieldName, @schema.FieldName)? {
   value.keys.get(index)
 }
 
 ///|
-pub fn asof_join_identity_count(value : PreparedAsOfJoin) -> Int {
+pub fn asof_join_identity_count(value : PreparedAsOfJoin) -> Int32 {
   value.identity.length()
 }
 
 ///|
 pub fn asof_join_identity_at(
   value : PreparedAsOfJoin,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   value.identity.get(index)
 }
 
 ///|
-pub fn asof_join_tie_break_count(value : PreparedAsOfJoin) -> Int {
+pub fn asof_join_tie_break_count(value : PreparedAsOfJoin) -> Int32 {
   value.tie_break.length()
 }
 
 ///|
 pub fn asof_join_tie_break_at(
   value : PreparedAsOfJoin,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   value.tie_break.get(index)
 }
 
 ///|
-pub fn asof_join_field_count(value : PreparedAsOfJoin) -> Int {
+pub fn asof_join_field_count(value : PreparedAsOfJoin) -> Int32 {
   value.projection.length()
 }
 
 ///|
 pub fn asof_join_field_at(
   value : PreparedAsOfJoin,
-  index : Int,
+  index : Int32,
 ) -> InnerJoinField? {
   value.projection.get(index)
 }

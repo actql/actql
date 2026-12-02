@@ -273,9 +273,9 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_source_imports(
         // additional retained original, not an assumption that parsing freed it.
         if !construction.prepare_snapshot(
             self.original,
-            Int::max(1, bytes),
-            Int::max(1, nodes),
-            Int::max(1, depth),
+            Int32::max(1, bytes),
+            Int32::max(1, nodes),
+            Int32::max(1, depth),
           ) {
           stop("LocalOriginalEffectProposalsUnavailable")
         }

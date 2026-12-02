@@ -2,7 +2,7 @@
 pub(all) struct DuckDBEstimateSettings {
   schedules : Array[@cost.RateSchedule]
   capacities : Array[@strategy.PhysicalEnvelope]
-  max_work : Int
+  max_work : Int32
 }
 
 ///|
@@ -28,7 +28,7 @@ struct DuckDBEstimateModule {
 priv struct DuckDBEstimateConfiguration {
   schedules : Array[@cost.RateSchedule]
   capacities : Array[@strategy.PhysicalEnvelope]
-  max_work : Int
+  max_work : Int32
 }
 
 ///|
@@ -49,7 +49,7 @@ pub fn prepare_duckdb_estimate_module(
   installed : DuckDBDispatchModule,
   schedules : Array[@cost.RateSchedule],
   capacities : Array[@strategy.PhysicalEnvelope],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[DuckDBEstimateModule, DuckDBEstimateIssue] {
   if max_work < 0 ||
     schedules.length() > max_work ||
@@ -174,7 +174,7 @@ pub fn duckdb_resident_estimates_installed(
 ///|
 pub fn estimate_duckdb_module_offers(
   policy : DuckDBEstimateModule,
-  task : Int,
+  task : Int32,
   quantities : @host.TaskEstimateQuantities,
 ) -> Result[Array[@strategy.TaskOffer], DuckDBEstimateIssue] {
   estimate_duckdb_configuration(
@@ -189,7 +189,7 @@ pub fn estimate_duckdb_module_offers(
 fn estimate_duckdb_configuration(
   installed : DuckDBDispatchModule,
   configuration : DuckDBEstimateConfiguration,
-  task : Int,
+  task : Int32,
   quantities : @host.TaskEstimateQuantities,
 ) -> Result[Array[@strategy.TaskOffer], DuckDBEstimateIssue] {
   guard task > 0 && configuration.schedules.get(task - 1) is Some(schedule) else {
@@ -280,7 +280,7 @@ pub fn install_duckdb_dispatch_estimates(
 ///|
 pub fn estimate_duckdb_installed_offers(
   installed : DuckDBDispatchModule,
-  task : Int,
+  task : Int32,
   quantities : @host.TaskEstimateQuantities,
 ) -> Result[Array[@strategy.TaskOffer], DuckDBEstimateIssue] {
   guard installed.estimate_configuration is Some(configuration) else {
@@ -296,7 +296,7 @@ pub fn estimate_duckdb_installed_offers(
 /// depending on that quantity remains Unknown rather than becoming zero.
 fn[T] duckdb_managed_estimate_lines(
   installed : DuckDBDispatchModule,
-  task : Int,
+  task : Int32,
   inputs : Array[@execution.ManagedProducerRead[T]],
 ) -> Result[Array[@cost.SerialEstimateLine], DuckDBEstimateIssue] {
   guard task > 0 else { return Err(InvalidConfiguration) }

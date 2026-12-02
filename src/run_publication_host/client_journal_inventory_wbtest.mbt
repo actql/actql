@@ -4,7 +4,7 @@
 fn inventory_row(
   key : String,
   body : Bytes,
-  revision? : Int64 = 0L,
+  revision~ : Int64 = 0L,
 ) -> ClientJournalPhysicalRow {
   { key, body, revision, }
 }
@@ -72,8 +72,8 @@ fn inventory_run_rows() -> Array[(String, ClientJournalPhysicalRow)] {
 ///|
 fn inventory_check(
   rows : Array[(String, ClientJournalPhysicalRow)],
-  original? : ClientRunJournalInspection = inventory_run_original(),
-) -> Result[(Int, Int64), String] {
+  original~ : ClientRunJournalInspection = inventory_run_original(),
+) -> Result[(Int32, Int64), String] {
   inspect_client_run_journal_inventory(
     1024,
     (table, cursor) => inventory_scan(rows, table, cursor),
@@ -88,7 +88,7 @@ fn inventory_check(
 test "complete original Run inventory visits every scope and original cancellation validator" {
   let rows = inventory_run_rows()
   let visited : Array[String] = []
-  let cancellations : Array[Int] = []
+  let cancellations : Array[Int32] = []
   let result = inspect_client_run_journal_inventory(
     1024,
     (table, cursor) => {
@@ -434,7 +434,7 @@ fn inventory_submission_rows(
 ///|
 fn inventory_submission_check(
   rows : Array[(String, ClientJournalPhysicalRow)],
-) -> Result[(Int, Int64, Int64), String] {
+) -> Result[(Int32, Int64, Int64), String] {
   inspect_client_submitted_journal_inventory(
     1024,
     (table, cursor) => inventory_scan(rows, table, cursor),

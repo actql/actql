@@ -1,5 +1,7 @@
 ///|
-fn table_write_fixture(action : TableWriteAction) -> TableWriteBinding {
+fn table_write_fixture(
+  action : @query_program.TableWriteAction,
+) -> @query_program.TableWriteBinding {
   let cid = "sha256:" + "a".repeat(64)
   {
     name: [
@@ -18,7 +20,7 @@ fn table_write_fixture(action : TableWriteAction) -> TableWriteBinding {
 ///|
 test "Table write binding resolves a published name without a read alias" {
   let binding = table_write_fixture(Create)
-  let selected = resolve_table_write_binding(
+  let selected = @query_program.resolve_table_write_binding(
     [binding],
     [
       { value: "ANALYTICS", quoted: false, },
@@ -32,7 +34,7 @@ test "Table write binding resolves a published name without a read alias" {
   assert_eq(selected.capability_cid, binding.capability_cid)
   assert_true(selected.action is Create)
   assert_true(
-    resolve_table_write_binding([], binding.name, false, 20)
+    @query_program.resolve_table_write_binding([], binding.name, false, 20)
     is Err(UnknownTable),
   )
 }
@@ -44,18 +46,33 @@ test "Table write binding rejects ambiguity and action mismatch" {
   let generation = "sha256:" + "d".repeat(64)
   let replace = table_write_fixture(Replace(uuid, generation))
   assert_true(
-    resolve_table_write_binding([create, replace], create.name, true, 20)
+    @query_program.resolve_table_write_binding(
+      [create, replace],
+      create.name,
+      true,
+      20,
+    )
     is Err(AmbiguousTable),
   )
   assert_true(
-    resolve_table_write_binding([replace], create.name, false, 20)
+    @query_program.resolve_table_write_binding(
+      [replace],
+      create.name,
+      false,
+      20,
+    )
     is Err(ActionMismatch),
   )
-  let selected = resolve_table_write_binding([replace], create.name, true, 20).unwrap()
+  let selected = @query_program.resolve_table_write_binding(
+    [replace],
+    create.name,
+    true,
+    20,
+  ).unwrap()
   assert_eq(selected.action, Replace(uuid, generation))
   // OR REPLACE retains the published create action; no head lookup or fallback.
   assert_true(
-    resolve_table_write_binding([create], create.name, true, 20).unwrap().action
+    @query_program.resolve_table_write_binding([create], create.name, true, 20).unwrap().action
     is Create,
   )
 }
@@ -64,7 +81,7 @@ test "Table write binding rejects ambiguity and action mismatch" {
 test "Table write binding keeps quoted name rules and validates all metadata" {
   let binding = table_write_fixture(Create)
   assert_true(
-    resolve_table_write_binding(
+    @query_program.resolve_table_write_binding(
       [binding],
       [
         { value: "analytics", quoted: false, },
@@ -80,16 +97,31 @@ test "Table write binding keeps quoted name rules and validates all metadata" {
     action: Replace("not-a-uuid", "sha256:" + "d".repeat(64)),
   }
   assert_true(
-    resolve_table_write_binding([binding, bad], binding.name, false, 20)
+    @query_program.resolve_table_write_binding(
+      [binding, bad],
+      binding.name,
+      false,
+      20,
+    )
     is Err(InvalidBinding),
   )
   assert_true(
-    resolve_table_write_binding([binding], binding.name, false, 2)
+    @query_program.resolve_table_write_binding(
+      [binding],
+      binding.name,
+      false,
+      2,
+    )
     is Err(WorkLimit),
   )
   let foreign = { ..binding, target_ref: "source:local.report", }
   assert_true(
-    resolve_table_write_binding([foreign], binding.name, false, 20)
+    @query_program.resolve_table_write_binding(
+      [foreign],
+      binding.name,
+      false,
+      20,
+    )
     is Err(InvalidBinding),
   )
 }

@@ -34,9 +34,9 @@ pub fn client_values_host_capture_original_values_run_plan(
   compilation : @host.ClientValuesCompilation,
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Array[String], ClientValuesHostOriginalPlanIssue] {
   match
     @host.bind_source_free_client_values_run(
@@ -69,9 +69,9 @@ pub fn client_values_host_capture_original_task_run_plan(
   compilation : @host.ClientTaskCompilation,
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Array[String], ClientValuesHostOriginalPlanIssue] {
   match
     @host.bind_client_task_run(prepared, compilation, admission, definition) {
@@ -99,9 +99,9 @@ pub fn client_values_host_capture_original_task_run_plan(
 #export_name("clientValuesHostCheckStoredPlanView")
 pub fn client_values_host_check_stored_plan_view(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @publication.PublicationContractIssue] {
   @publication.parse_interactive_run_control_shape(
     "plan_view", wire, max_bytes, max_nodes, max_depth,
@@ -113,9 +113,9 @@ pub fn client_values_host_check_stored_plan_view(
 pub fn client_values_host_check_logical_map_binding(
   map : @publication.RunEvidenceValue,
   plan : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @publication.RunEvidenceValueIssue] {
   @publication.check_interactive_logical_map_binding(
     map, plan, max_bytes, max_nodes, max_depth,

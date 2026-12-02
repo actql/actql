@@ -20,7 +20,7 @@ export type UncheckedComputeManifest = {
   estimate_policy: ComputePolicy | null; resource_policy: ComputePolicy | null;
   synchronous_dispatch?: string; completion_dispatch?: string;
   managed_dispatch?: string; managed_dispatch_result?: ComputeTypeReference;
-  managed_dispatch_optional?: boolean; managed_start?: string;
+  managed_dispatch_optional?: boolean; managed_dispatch_output_view?: true; managed_start?: string;
   managed_start_result?: ComputeTypeReference; managed_start_error?: ComputeTypeReference;
   managed_duration?: string; managed_capacity?: string;
 };
@@ -70,13 +70,15 @@ export function generateComputeAssembly(entries: readonly ComputeEntry[], {build
     const managedDuration = Object.hasOwn(m, 'managed_duration');
     const managedCapacity = Object.hasOwn(m, 'managed_capacity');
     const managedOptional = m.managed_dispatch_optional === true;
+    const managedOutputView = Object.hasOwn(m, 'managed_dispatch_output_view');
     if (!identifier(name) || names.has(name) ||
-        !keys(m, ['package', 'module', 'configuration', 'configure', 'registration', 'validate_binding', 'contribution', 'dispatch', 'dispatch_result', 'dispatch_error', 'estimate_error', 'estimate_policy', 'resource_policy', ...(Object.hasOwn(m, 'synchronous_dispatch') ? ['synchronous_dispatch'] : []), ...(Object.hasOwn(m, 'completion_dispatch') ? ['completion_dispatch'] : []), ...(managed ? ['managed_dispatch', 'managed_dispatch_result'] : []), ...(managedOptional ? ['managed_dispatch_optional'] : []), ...(managedStart ? ['managed_start', 'managed_start_result', 'managed_start_error'] : []), ...(managedDuration ? ['managed_duration'] : []), ...(managedCapacity ? ['managed_capacity'] : [])]) ||
+        !keys(m, ['package', 'module', 'configuration', 'configure', 'registration', 'validate_binding', 'contribution', 'dispatch', 'dispatch_result', 'dispatch_error', 'estimate_error', 'estimate_policy', 'resource_policy', ...(Object.hasOwn(m, 'synchronous_dispatch') ? ['synchronous_dispatch'] : []), ...(Object.hasOwn(m, 'completion_dispatch') ? ['completion_dispatch'] : []), ...(managed ? ['managed_dispatch', 'managed_dispatch_result'] : []), ...(managedOptional ? ['managed_dispatch_optional'] : []), ...(managedOutputView ? ['managed_dispatch_output_view'] : []), ...(managedStart ? ['managed_start', 'managed_start_result', 'managed_start_error'] : []), ...(managedDuration ? ['managed_duration'] : []), ...(managedCapacity ? ['managed_capacity'] : [])]) ||
         (Object.hasOwn(m, 'synchronous_dispatch') && !identifier(m.synchronous_dispatch)) ||
         (Object.hasOwn(m, 'completion_dispatch') &&
           (m.dispatch_result !== 'Unit' || !identifier(m.completion_dispatch))) ||
         (Object.hasOwn(m, 'managed_dispatch_optional') &&
           (!managed || typeof m.managed_dispatch_optional !== 'boolean')) ||
+        (managedOutputView && (!managed || m.managed_dispatch_output_view !== true)) ||
         (managed && (!identifier(m.managed_dispatch) ||
           !keys(m.managed_dispatch_result, ['package', 'type']) ||
           !packageName(m.managed_dispatch_result!.package) ||
@@ -198,7 +200,7 @@ function configurationAssembly(entries: readonly ComputeEntry[], alias: Alias, t
   const managedDispatches = entries.filter(({manifest:m}) => m.managed_dispatch)
     .map(({name, manifest:m}) =>
       `\n///|\n/// Prepare one managed task through the configured implementation.\n` +
-    `pub fn[E] dispatch_managed_${name}(value : ConfiguredComputeModules[E], completed : Array[@execution.ManagedCompletedOutput[Int]], obligations : @execution.ManagedObligations, output_file_bytes : Int64) -> Result[${typed(m.managed_dispatch_result!)}[Int]${m.managed_dispatch_optional === true ? '?' : ''}, ConfiguredDispatchIssue[E]] {\n` +
+    `pub fn[E] dispatch_managed_${name}(value : ConfiguredComputeModules[E], completed : ${m.managed_dispatch_output_view ? 'ArrayView' : 'Array'}[@execution.ManagedCompletedOutput[Int]], obligations : @execution.ManagedObligations, output_file_bytes : Int64) -> Result[${typed(m.managed_dispatch_result!)}[Int]${m.managed_dispatch_optional === true ? '?' : ''}, ConfiguredDispatchIssue[E]] {\n` +
     `  match value.installed_${name} {\n` +
     `    None => Err(MissingImplementation)\n` +
     `    Some((installed, project, _)) => @${alias(m.package)}.${m.managed_dispatch}(installed, completed, obligations, output_file_bytes).map_err(issue => Implementation(project(issue)))\n` +

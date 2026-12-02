@@ -3,7 +3,7 @@
 /// extents plus the parser node ceiling for physical allocator quotes.
 pub fn client_submitted_journal_decode_construction(
   stage : ClientSubmittedJournalConstruction,
-) -> (Int64, Int64, Int)? {
+) -> (Int64, Int64, Int32)? {
   let outer_nodes = 16
   let outer_depth = 2
   let (bytes, text_units, nodes, depth, parsing) = match stage {
@@ -47,7 +47,7 @@ pub fn client_submitted_journal_decode_construction(
     @decode.preserving_json_parser_construction_inventory(
       bytes,
       nodes,
-      Int::max(1, depth),
+      Int32::max(1, depth),
     )
     is Some(inner_parser) else {
     return None

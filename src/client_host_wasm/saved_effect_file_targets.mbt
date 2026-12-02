@@ -8,13 +8,13 @@ priv struct StoredSavedEffectFileRow {
 fn prepare_saved_effect_file_targets(
   value : Instance,
   configuration : StoredRunConfiguration,
-  environment : Int,
+  environment : Int32,
   application : @host.ClientEffectSavedApplication,
   at : String,
   now : Int64,
-  work : (Int) -> Bool,
-  fund : (Int, Int, Int) -> Bool,
-) -> Result[Array[StoredSavedEffectFileRow], Int] {
+  work : (Int32) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[Array[StoredSavedEffectFileRow], Int32] {
   guard mock_project_request_configuration(value, environment)
     is Some((selected_configuration, check)) &&
     physical_equal(configuration, selected_configuration) else {

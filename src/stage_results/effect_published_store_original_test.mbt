@@ -1,11 +1,11 @@
 ///|
-fn published_store_input_originals() -> EffectCommandInputs {
+fn published_store_input_originals() -> @stage_results.EffectCommandInputs {
   let environment = published_store_environment("object")
   let (mappings, references) = published_store_parts(environment)
   let effects =
     #|{"upload":{"command":{"contract":"command:fixture.upload.v1","from":{"result":"r"},"input":{"id":{"literal":"one"},"value":{"literal":"original"}},"target":{"published_store":{"mapping_ref":"mapping:fixture.archive.v1","target_ref":"connector://storage/archive"}}}}}
   let (checked, headers) = effect_binding_inputs(effects)
-  let candidate = prepare_effect_static_candidate(
+  let candidate = @stage_results.prepare_effect_static_candidate(
     headers,
     checked,
     environment,
@@ -13,13 +13,13 @@ fn published_store_input_originals() -> EffectCommandInputs {
     references,
     effect_static_candidate_limits(),
   ).unwrap()
-  effect_static_candidate_command_inputs(candidate)
+  @stage_results.effect_static_candidate_command_inputs(candidate)
 }
 
 ///|
 fn published_store_issued_target(
   live : Ref[Bool],
-  kind? : String = "file",
+  kind~ : String = "file",
 ) -> @value.CheckedValue {
   let wire = command_row_target().replace(old="crm/account", new=kind)
   let source = @source.parse_json_bytes(
@@ -56,19 +56,21 @@ fn published_store_issued_target(
 ///|
 test "published STORE projects only the original issued target without a query target field" {
   let inputs = published_store_input_originals()
-  let binding = effect_command_input_at(inputs, 0).unwrap()
-  let pair = effect_command_target_store_binding(
-    effect_command_input_target(binding),
+  let binding = @stage_results.effect_command_input_at(inputs, 0).unwrap()
+  let pair = @stage_results.effect_command_target_store_binding(
+    @stage_results.effect_command_input_target(binding),
   ).unwrap()
   let live = Ref(true)
   let checked = published_store_issued_target(live)
-  let original = bind_effect_published_store_target(binding, pair, checked).unwrap()
+  let original = @stage_results.bind_effect_published_store_target(
+    binding, pair, checked,
+  ).unwrap()
   let row = effect_plan_test_row("{\"amount\":1}")
   let expected_target = command_row_target().replace(
     old="crm/account",
     new="file",
   )
-  let (selector, changes) = project_effect_command_row(
+  let (selector, changes) = @stage_results.project_effect_command_row(
     binding,
     row,
     2,
@@ -83,11 +85,11 @@ test "published STORE projects only the original issued target without a query t
     changes, "{\"state\":\"present\",\"value\":{\"id\":\"one\",\"value\":\"original\"}}",
   )
   assert_eq(
-    project_effect_command_row(binding, row, 2, 100, 1024, 64, 8).unwrap_err(),
+    @stage_results.project_effect_command_row(binding, row, 2, 100, 1024, 64, 8).unwrap_err(),
     MissingTarget,
   )
   assert_eq(
-    project_effect_command_row(
+    @stage_results.project_effect_command_row(
       binding,
       row,
       2,
@@ -100,7 +102,7 @@ test "published STORE projects only the original issued target without a query t
     OutputLimit,
   )
   assert_eq(
-    project_effect_command_row(
+    @stage_results.project_effect_command_row(
       binding,
       row,
       2,
@@ -113,7 +115,7 @@ test "published STORE projects only the original issued target without a query t
     OutputLimit,
   )
   assert_eq(
-    project_effect_command_row(
+    @stage_results.project_effect_command_row(
       binding,
       row,
       2,
@@ -126,9 +128,11 @@ test "published STORE projects only the original issued target without a query t
     WorkLimit,
   )
   live.val = false
-  assert_false(effect_published_store_target_current(original, binding))
+  assert_false(
+    @stage_results.effect_published_store_target_current(original, binding),
+  )
   assert_eq(
-    project_effect_command_row(
+    @stage_results.project_effect_command_row(
       binding,
       row,
       2,
@@ -141,7 +145,7 @@ test "published STORE projects only the original issued target without a query t
     InvalidTargetOriginal,
   )
   assert_true(
-    bind_effect_published_store_target(binding, pair, checked)
+    @stage_results.bind_effect_published_store_target(binding, pair, checked)
     is Err(Unavailable),
   )
 }
@@ -149,23 +153,29 @@ test "published STORE projects only the original issued target without a query t
 ///|
 test "published STORE refuses a foreign occurrence or equal pair and never upgrades DATA to an issuer" {
   let inputs = published_store_input_originals()
-  let first = effect_command_input_at(inputs, 0).unwrap()
-  let second = effect_command_input_at(inputs, 1).unwrap()
-  let pair = effect_command_target_store_binding(
-    effect_command_input_target(first),
+  let first = @stage_results.effect_command_input_at(inputs, 0).unwrap()
+  let second = @stage_results.effect_command_input_at(inputs, 1).unwrap()
+  let pair = @stage_results.effect_command_target_store_binding(
+    @stage_results.effect_command_input_target(first),
   ).unwrap()
-  let second_pair = effect_command_target_store_binding(
-    effect_command_input_target(second),
+  let second_pair = @stage_results.effect_command_target_store_binding(
+    @stage_results.effect_command_input_target(second),
   ).unwrap()
   let checked = published_store_issued_target(Ref(true))
   assert_true(
-    bind_effect_published_store_target(first, second_pair, checked)
+    @stage_results.bind_effect_published_store_target(
+      first, second_pair, checked,
+    )
     is Err(ForeignBinding),
   )
-  let original = bind_effect_published_store_target(first, pair, checked).unwrap()
-  assert_false(effect_published_store_target_current(original, second))
+  let original = @stage_results.bind_effect_published_store_target(
+    first, pair, checked,
+  ).unwrap()
+  assert_false(
+    @stage_results.effect_published_store_target_current(original, second),
+  )
   assert_eq(
-    project_effect_command_row(
+    @stage_results.project_effect_command_row(
       second,
       effect_plan_test_row("{}"),
       2,
@@ -177,9 +187,12 @@ test "published STORE refuses a foreign occurrence or equal pair and never upgra
     ).unwrap_err(),
     InvalidTargetOriginal,
   )
-  let foreign = effect_command_input_at(published_store_input_originals(), 0).unwrap()
-  let foreign_pair = effect_command_target_store_binding(
-    effect_command_input_target(foreign),
+  let foreign = @stage_results.effect_command_input_at(
+    published_store_input_originals(),
+    0,
+  ).unwrap()
+  let foreign_pair = @stage_results.effect_command_target_store_binding(
+    @stage_results.effect_command_input_target(foreign),
   ).unwrap()
   assert_eq(
     @environment.mapping_shape_cid(@environment.store_command_mapping(pair)),
@@ -188,12 +201,17 @@ test "published STORE refuses a foreign occurrence or equal pair and never upgra
     ),
   )
   assert_true(
-    bind_effect_published_store_target(first, foreign_pair, checked)
+    @stage_results.bind_effect_published_store_target(
+      first, foreign_pair, checked,
+    )
     is Err(ForeignBinding),
   )
-  let field = effect_command_input_at(command_row_binding("{}", "{}"), 0).unwrap()
+  let field = @stage_results.effect_command_input_at(
+    command_row_binding("{}", "{}"),
+    0,
+  ).unwrap()
   assert_true(
-    bind_effect_published_store_target(field, pair, checked)
+    @stage_results.bind_effect_published_store_target(field, pair, checked)
     is Err(ForeignBinding),
   )
   let plain = @value.checked_text_value(
@@ -201,11 +219,11 @@ test "published STORE refuses a foreign occurrence or equal pair and never upgra
     @contract.primitive(@contract.StringType, nullable=false),
   ).unwrap()
   assert_true(
-    bind_effect_published_store_target(first, pair, plain)
+    @stage_results.bind_effect_published_store_target(first, pair, plain)
     is Err(IncompatibleReference),
   )
   assert_true(
-    bind_effect_published_store_target(
+    @stage_results.bind_effect_published_store_target(
       first,
       pair,
       published_store_issued_target(Ref(true), kind="folder"),

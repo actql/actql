@@ -16,10 +16,10 @@ export function projectCoreLedger(source: string) {
     if (records.has(name)) throw Error(`Duplicate Core ledger declaration: ${name}`);
     const names = new Set();
     const fields = body.split('\n').map(line => line.trim()).filter(Boolean).map(line => {
-      const field = /^([a-z][a-z0-9_]*)\s*:\s*(Int|Int64)$/u.exec(line);
+      const field = /^([a-z][a-z0-9_]*)\s*:\s*(Int|Int32|Int64)$/u.exec(line);
       if (!field || names.has(field[1])) throw Error(`Unsupported Core ledger field: ${line}`);
       names.add(field[1]);
-      // MoonBit Int is the signed 32-bit primitive; Int64 names its width.
+      // MoonBit Int and Int32 name the same signed 32-bit primitive.
       // The generated width drives both wire range and host representation.
       return Object.freeze({name: field[1], bits: field[2] === 'Int' ? 32 : Number(field[2].slice(3))});
     });
@@ -81,7 +81,7 @@ export function renderLedgerAccountingValues(source: string) {
     '  let limits = ledger_limits(ledger)\n  let usage = ledger_usage(ledger)\n  [\n' +
     [...values('limits', contract.limits), ...values('usage', contract.usage)].join('\n') +
     '\n  ]\n}\n\n' +
-    '///|\npub fn ledger_usage_values(usage : LedgerUsage) -> Array[Int64] {\n  [\n' +
+    '///|\npub fn ledger_usage_values(usage : LedgerUsage) -> FixedArray[Int64] {\n  [\n' +
     values('usage', contract.usage).join('\n') + '\n  ]\n}\n';
 }
 

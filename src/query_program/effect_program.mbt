@@ -7,7 +7,7 @@ fn lower_update_effect(
   target : (String, String),
   default_port : String,
   retained : Array[RetainedResult],
-  max_work : Int,
+  max_work : Int32,
 ) -> @builder.Node raise Abort {
   // One terminal UPDATE has one stable Program-local identity. An authored
   // empty name is invalid, rather than an instruction to choose the default.
@@ -131,10 +131,10 @@ fn lower_update_capture(
   visible : Array[(String, String)],
   ranges : Array[(@query.NamePart, Array[(String, String)])],
   physical : Array[String],
-  max_work : Int,
-  reserved_bindings? : Array[String] = [],
-  expression_columns? : Array[(String, String)]? = None,
-  value_ranges? : Array[@query.NamePart] = [],
+  max_work : Int32,
+  reserved_bindings~ : Array[String] = [],
+  expression_columns~ : Array[(String, String)]? = None,
+  value_ranges~ : Array[@query.NamePart] = [],
 ) -> (RetainedResult, Array[Array[(String, @builder.Node)]]) raise Abort {
   let expression_visible = expression_columns.unwrap_or(visible)
   let resolve = path => {
@@ -270,7 +270,7 @@ fn append_effect_value(
   construction : Construction,
   expression : @query.Expression,
   resolve : (Array[@query.NamePart]) -> String?,
-  max_work : Int,
+  max_work : Int32,
 ) -> @builder.Node raise Abort {
   let mut root = @query.expression_node(
     expression,
@@ -309,7 +309,7 @@ fn append_effect_value(
 fn resolve_update_effect_target(
   clause : @query.UpdateEffectClause,
   publication : UpdateTargetPublication?,
-  max_work : Int,
+  max_work : Int32,
 ) -> (String, String) raise Abort {
   match clause.target {
     ConcreteTarget(target) => {

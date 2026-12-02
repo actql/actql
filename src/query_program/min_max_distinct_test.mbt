@@ -13,7 +13,7 @@ test "grouped DISTINCT extrema match an independent checked Program" {
       "SELECT MIN(DISTINCT amount + 1) AS low, MAX(DISTINCT amount + 1) AS high FROM orders",
       "FROM orders |> AGGREGATE MIN(DISTINCT amount + 1) AS low, MAX(DISTINCT amount + 1) AS high",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       values_context(),
       construction_limits(),
@@ -35,7 +35,7 @@ test "grouped DISTINCT extrema preserve calls filters and input scopes" {
       "SELECT COALESCE(MIN(DISTINCT amount), 0) AS low FROM orders WHERE FALSE",
     ] {
     check_statistical_program(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -46,7 +46,7 @@ test "grouped DISTINCT extrema preserve calls filters and input scopes" {
 
 ///|
 test "grouped extrema normalization retains duplicate-sensitive aggregate modifiers" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT MIN(DISTINCT amount) AS low, MAX(DISTINCT amount) AS high, SUM(DISTINCT amount) AS total, COUNT(DISTINCT amount) AS n FROM orders",
       syntax_limits(),
@@ -55,7 +55,7 @@ test "grouped extrema normalization retains duplicate-sensitive aggregate modifi
     construction_limits(),
   ).unwrap()
   check_statistical_program(actual)
-  assert_eq(semantic(actual).split("\"distinct\":true").length() - 1, 2)
+  assert_eq(semantic(actual).split("\"distinct\":true").count() - 1, 2)
   assert_true(!semantic(actual).contains("\"distinct\":["))
 }
 
@@ -63,7 +63,7 @@ test "grouped extrema normalization retains duplicate-sensitive aggregate modifi
 test "DISTINCT analytic extrema stay an explicit profile gap" {
   for name in ["MIN", "MAX"] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT " + name + "(DISTINCT amount) OVER () AS value FROM orders",
           syntax_limits(),

@@ -20,7 +20,7 @@ fn publication_borrowed_collection_inventory(
 fn publication_borrowed_object_count(
   value : @json.CanonicalValue,
   name : String,
-) -> Int? {
+) -> Int32? {
   guard @json.object_field(value, name) is Some(child) else { return None }
   @json.object_field_count(child)
 }
@@ -32,10 +32,10 @@ fn publication_borrowed_object_count(
 fn publication_prepared_capture_borrowed_inventory(
   captured : PublicationContract,
   prepared : PreparedCapturedEffectRun,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work? : ((Int) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> (
   EffectPreviewIdentityConstructionInventory,
   EffectPreviewIdentityConstructionInventory,
@@ -171,7 +171,7 @@ fn publication_prepared_capture_borrowed_inventory(
       guard @json.array_at(names, column) is Some(@json.String(name)) else {
         return None
       }
-      field_units = Int::max(field_units, name.length())
+      field_units = Int32::max(field_units, name.length())
     }
   }
   let model_count = @json.array_count(models).to_int64()
@@ -190,9 +190,9 @@ fn publication_prepared_capture_borrowed_inventory(
 
   guard publication_local_source_construction_inventory(
       context,
-      Int::max(max_bytes, prepared.max_bytes),
-      Int::max(max_nodes, prepared.max_nodes),
-      Int::max(max_depth, prepared.max_depth),
+      Int32::max(max_bytes, prepared.max_bytes),
+      Int32::max(max_nodes, prepared.max_nodes),
+      Int32::max(max_depth, prepared.max_depth),
       work~,
     )
     is Some(local_source) &&
@@ -227,21 +227,21 @@ fn publication_prepared_capture_borrowed_inventory(
 // quantity checks share these collection/lifetime formulas. It grants no
 // validity and retains no census token or object beside the original capture.
 fn publication_prepared_capture_phase_inventory(
-  depth : Int,
-  largest_object : Int,
+  depth : Int32,
+  largest_object : Int32,
   roots : Int64,
   key_units : Int64,
   prefix_units : Int64,
   key_count : Int64,
   source_refs : Int64,
-  effects : Int,
-  artifacts : Int,
-  holdings : Int,
-  sources : Int,
-  plans : Int,
-  plan_cids : Int,
+  effects : Int32,
+  artifacts : Int32,
+  holdings : Int32,
+  sources : Int32,
+  plans : Int32,
+  plan_cids : Int32,
   fields : Int64,
-  field_units : Int,
+  field_units : Int32,
   model_count : Int64,
   external_models : Int64,
   local_source : EffectPreviewIdentityConstructionInventory,

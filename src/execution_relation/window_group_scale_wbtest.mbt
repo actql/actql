@@ -1,5 +1,8 @@
 ///|
-fn window_group_scale_input(owner : @lower.BoundPrepared, count : Int) -> Table {
+fn window_group_scale_input(
+  owner : @lower.BoundPrepared,
+  count : Int32,
+) -> Table {
   {
     owner,
     id: @lower.kernel_input(row_kernel(owner, 2)),
@@ -28,7 +31,7 @@ fn window_group_scale_owner() -> @lower.BoundPrepared {
 }
 
 ///|
-fn window_group_scale_sample(count : Int) -> (Int, Int) raise {
+fn window_group_scale_sample(count : Int32) -> (Int32, Int32) raise {
   let owner = window_group_scale_owner()
   let maximum = 100000000
   let control = { remaining: maximum, max_frames: 100, }
@@ -145,8 +148,8 @@ test "empty window group has an independently bounded resource path" {
 
 ///|
 fn numeric_window_group_workspace_attempt(
-  limit : Int,
-) -> (Result[Table, RowIssue], Int) {
+  limit : Int32,
+) -> (Result[Table, RowIssue], Int32) {
   let owner = bound_pipeline(
     (
       #|[{"values":{"schema":{"at":{"type":"number","nullable":false},"id":{"type":"number","nullable":false},"n":{"type":"number","nullable":true}},"rows":[{"at":0,"id":0,"n":1}]} ,"as":"seed"},{"row_window":{"kind":"fixed","time":"at","size":10},"as":"windowed"},{"from":"windowed","window_group":{"by":[],"aggregates":{"mean":{"fn":"avg","field":"n"},"total":{"fn":"sum","field":"n"}}}}]

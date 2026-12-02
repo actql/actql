@@ -34,7 +34,11 @@ test "GoogleSQL direct trig spellings retain canonical unary operations" {
       )
       for args in ["", "1,2", "1,2,3"] {
         assert_true(
-          lower(fixture(spelling + "(" + args + ")"), _ => None, limits())
+          @query_expression.lower(
+            fixture(spelling + "(" + args + ")"),
+            _ => None,
+            limits(),
+          )
           is Err({ issue: InvalidArguments, .. }),
         )
       }
@@ -66,7 +70,11 @@ test "GoogleSQL atan2 keeps ordered authored children for every spelling" {
     }
     for args in ["", "1", "1,2,3"] {
       assert_true(
-        lower(fixture(spelling + "(" + args + ")"), _ => None, limits())
+        @query_expression.lower(
+          fixture(spelling + "(" + args + ")"),
+          _ => None,
+          limits(),
+        )
         is Err({ issue: InvalidArguments, .. }),
       )
     }
@@ -81,7 +89,7 @@ test "direct trig registry identity adds no aliases SAFE prefix or scoped extens
   ]
   for name in names {
     assert_true(
-      same_scalar_function(
+      @query_expression.same_scalar_function(
         scalar_identity_name(name),
         scalar_identity_name(name.to_upper(), quoted=true),
       ),
@@ -89,7 +97,7 @@ test "direct trig registry identity adds no aliases SAFE prefix or scoped extens
     for other in names {
       if name != other {
         assert_false(
-          same_scalar_function(
+          @query_expression.same_scalar_function(
             scalar_identity_name(name),
             scalar_identity_name(other),
           ),
@@ -99,13 +107,17 @@ test "direct trig registry identity adds no aliases SAFE prefix or scoped extens
     let args = if name == "atan2" { "1,2" } else { "1" }
     for spelling in ["SAFE." + name, "ACTQL." + name, "safe_" + name] {
       assert_true(
-        lower(fixture(spelling + "(" + args + ")"), _ => None, limits())
+        @query_expression.lower(
+          fixture(spelling + "(" + args + ")"),
+          _ => None,
+          limits(),
+        )
         is Err({ issue: UnsupportedFunction, .. }),
       )
     }
     for scope in ["SAFE", "ACTQL"] {
       assert_false(
-        same_scalar_function(
+        @query_expression.same_scalar_function(
           [{ value: scope, quoted: false, }, { value: name, quoted: false, }],
           scalar_identity_name(name),
         ),

@@ -46,7 +46,7 @@ fn durable_store_use_int64(
 fn durable_store_use_int(
   object : @decode.ObjectView,
   key : String,
-) -> Int raise DurableStoreUseStop {
+) -> Int32 raise DurableStoreUseStop {
   let value = durable_store_use_int64(object, key)
   if value < 0L || value > 2147483647L {
     raise DurableStoreUseStop
@@ -65,7 +65,7 @@ fn durable_store_use_bool(
 }
 
 ///|
-fn durable_store_use_limit(manifest_bytes : Int) -> Int? {
+fn durable_store_use_limit(manifest_bytes : Int32) -> Int32? {
   if manifest_bytes < 0 {
     return None
   }
@@ -85,16 +85,16 @@ fn emit_durable_store_use_record(
   if state.length() != 7 {
     return Err(InvalidTransfer)
   }
-  let revision : Int = @string.from_str(state[0]) catch {
+  let revision : Int32 = @string.from_str(state[0]) catch {
     _ => return Err(InvalidTransfer)
   }
-  let attempt_state : Int = @string.from_str(state[1]) catch {
+  let attempt_state : Int32 = @string.from_str(state[1]) catch {
     _ => return Err(InvalidTransfer)
   }
-  let cleanup_state : Int = @string.from_str(state[2]) catch {
+  let cleanup_state : Int32 = @string.from_str(state[2]) catch {
     _ => return Err(InvalidTransfer)
   }
-  let confirmed_chunks : Int = @string.from_str(state[3]) catch {
+  let confirmed_chunks : Int32 = @string.from_str(state[3]) catch {
     _ => return Err(InvalidTransfer)
   }
   let confirmed_bytes : Int64 = @string.from_str(state[4]) catch {
@@ -197,7 +197,7 @@ pub fn remote_transfer_store_use_transition_durable_json(
 ///|
 pub fn remote_transfer_store_use_transition_expected_revision(
   transition : RemoteTransferStoreUseTransition,
-) -> Int {
+) -> Int32 {
   @string.from_str(transition.expected[0]) catch {
     _ => -1
   }
@@ -213,8 +213,8 @@ pub fn remote_transfer_store_use_transition_journal_identity(
 ///|
 pub fn admit_durable_remote_transfer_store_use_record(
   bytes : Bytes,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[DurableRemoteTransferStoreUseRecord, RemoteTransferIssue] {
   guard durable_store_use_limit(max_manifest_bytes) is Some(limit) else {
@@ -298,16 +298,16 @@ pub fn admit_durable_remote_transfer_store_use_record(
 pub fn restore_durable_remote_transfer_store_use_record(
   durable : DurableRemoteTransferStoreUseRecord,
 ) -> Result[RemoteTransferStoreUseRecord, RemoteTransferIssue] {
-  let revision : Int = @string.from_str(durable.state[0]) catch {
+  let revision : Int32 = @string.from_str(durable.state[0]) catch {
     _ => return Err(InvalidTransfer)
   }
-  let attempt_state : Int = @string.from_str(durable.state[1]) catch {
+  let attempt_state : Int32 = @string.from_str(durable.state[1]) catch {
     _ => return Err(InvalidTransfer)
   }
-  let cleanup_state : Int = @string.from_str(durable.state[2]) catch {
+  let cleanup_state : Int32 = @string.from_str(durable.state[2]) catch {
     _ => return Err(InvalidTransfer)
   }
-  let confirmed_chunks : Int = @string.from_str(durable.state[3]) catch {
+  let confirmed_chunks : Int32 = @string.from_str(durable.state[3]) catch {
     _ => return Err(InvalidTransfer)
   }
   let confirmed_bytes : Int64 = @string.from_str(durable.state[4]) catch {
@@ -337,7 +337,7 @@ pub fn restore_durable_remote_transfer_store_use_record(
 ///|
 pub fn durable_remote_transfer_store_use_revision(
   durable : DurableRemoteTransferStoreUseRecord,
-) -> Int {
+) -> Int32 {
   @string.from_str(durable.state[0]) catch {
     _ => -1
   }

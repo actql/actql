@@ -13,8 +13,8 @@ struct DuckDBNativeOutput {
 /// cannot supply another verifier or replacement output material.
 pub fn complete_duckdb_native_output(
   output : DuckDBNativeOutput,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[@execution.CompletedOutput, @execution.TrustedOutputIssue] {
   let query = @planning.query_material_owner(
     @planning.query_requirement_material(output.attempt.preparation.requirement),
@@ -47,7 +47,7 @@ pub fn materialize_duckdb_native_output(
   issuer : DuckDBNativeIssuer,
   attempt : DuckDBNativeAttempt,
   observation : DuckDBNativeObservation,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
 ) -> Result[DuckDBNativeOutput, DuckDBEvidenceIssue] {
   match verify_duckdb_native_observation(issuer, attempt, observation) {

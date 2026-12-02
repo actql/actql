@@ -27,8 +27,8 @@ fn notion_public_connection_is_original(value : NotionPublicConnection) -> Bool 
 pub fn read_notion_public_connection(
   bytes : Bytes,
   limits : NotionReadContractLimits,
-  max_databases : Int,
-  max_reference_bytes : Int,
+  max_databases : Int32,
+  max_reference_bytes : Int32,
 ) -> Result[NotionPublicConnection, NotionReadContractIssue] {
   if !read_contract_limits_valid(limits) ||
     max_databases < 0 ||
@@ -169,7 +169,7 @@ pub fn notion_public_connection_source_cid(
 ///|
 pub fn notion_public_connection_original_json(
   value : NotionPublicConnection,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, NotionReadContractIssue] {
   if !notion_public_connection_is_original(value) {
     return Err(ForeignOriginal)

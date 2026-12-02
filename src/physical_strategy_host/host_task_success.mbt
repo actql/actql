@@ -2,6 +2,7 @@
 /// Common progression after one implementation returns. The environment
 /// observes readiness and retains opaque physical output; MoonBit owns the
 /// order in which those facts may become a completed Host task.
+#derive(Eq, Debug)
 pub(all) enum HostTaskSuccessAction {
   HostTaskCheckSiteCompletion
   HostTaskRejectSiteCompletion
@@ -14,7 +15,7 @@ pub(all) enum HostTaskSuccessAction {
   HostTaskRejectManagedBinding
   HostTaskSuccessFinished
   HostTaskSuccessInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 /// Common ownership state for the successful completion of one Host task.
@@ -203,7 +204,7 @@ pub fn prepare_host_task_success_step(
 }
 
 ///|
-pub fn host_task_success_action_code(action : HostTaskSuccessAction) -> Int {
+pub fn host_task_success_action_code(action : HostTaskSuccessAction) -> Int32 {
   match action {
     HostTaskCheckSiteCompletion => 0
     HostTaskRejectSiteCompletion => 1

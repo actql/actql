@@ -253,9 +253,9 @@ test "Whole Source snapshots restore exact original Inputs and execute the same 
   let installed = @builtin.configured_local_module(
     @builtin.configured_host_modules(host),
   ).unwrap()
-  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int]] = []
+  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int32]] = []
   let output_live = Ref(true)
-  let mut available : Array[@local_driver.LocalManagedAvailableOutput[Int]] = [
+  let mut available : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = [
     @local_driver.local_managed_supplied_relation_input(),
     @local_driver.local_managed_supplied_relation_input(),
   ]
@@ -370,8 +370,8 @@ test "Whole Source snapshots restore exact original Inputs and execute the same 
 ///|
 #cfg(target="js")
 fn whole_source_saved_input_fixture(
-  rows_count? : Int = 128,
-  source_width? : Int = 1,
+  rows_count~ : Int32 = 128,
+  source_width~ : Int32 = 1,
 ) -> (
   ClientInstalledEffectManagedPlan,
   (Array[String], String, String, Array[String]),
@@ -379,7 +379,7 @@ fn whole_source_saved_input_fixture(
   let base = installed_row_input_policy(128, 2097152, 10000, 32, 128)
   let policy = {
     ..base,
-    wire: { ..base.wire, max_columns: Int::max(100, source_width), },
+    wire: { ..base.wire, max_columns: Int32::max(100, source_width), },
   }
   let plan = effect_operation_source_plan_fixture(
     whole_inputs=true,

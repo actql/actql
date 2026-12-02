@@ -93,9 +93,9 @@ fn client_task_record_role(name : @schema.FieldName) -> String? {
 fn issue_client_task_record_contract(
   carrier : @carrier.Carrier,
   row : @contract.Contract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> (String, String)? {
   try {
     let writer = @encode.hashing_writer(max_wire_bytes, max_nodes, max_depth)
@@ -169,9 +169,9 @@ fn emit_client_task_record_carrier_body(
 ///|
 fn client_task_carrier_contract(
   carrier : @carrier.Carrier,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> (String, String)? {
   guard client_task_contract_source(carrier) is Some(source) else {
     return None
@@ -221,11 +221,11 @@ fn client_task_carrier_contract(
 /// are separate admission obligations before an Executable Plan is issued.
 pub fn issue_prepared_client_task_fragment(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -259,11 +259,11 @@ pub fn issue_prepared_client_task_fragment(
 /// and reference admission still belong to the real issuer.
 pub fn measure_prepared_client_task_fragment_construction(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskFragmentConstruction, ClientTaskFragmentIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -295,14 +295,14 @@ pub fn measure_prepared_client_task_fragment_construction(
 fn measure_client_task_fragment_construction(
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
-  selected : Int?,
+  selected : Int32?,
   node_id : String,
   input : ClientTaskPipelineInput,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  serialization_input? : @lower.PreparedSerialization? = None,
-  source_selection? : Array[Int]? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  serialization_input~ : @lower.PreparedSerialization? = None,
+  source_selection~ : Array[Int32]? = None,
 ) -> Result[ClientTaskFragmentConstruction, ClientTaskFragmentIssue] {
   let (initial, pipeline) = match
     measure_client_task_pipeline_construction(
@@ -350,7 +350,7 @@ fn measure_client_task_fragment_construction(
     is Some(output_contract) else {
     return Err(UnrepresentableContract)
   }
-  let input_contracts : Array[(Int, Int, Int)] = []
+  let input_contracts : Array[(Int32, Int32, Int32)] = []
   try {
     let empty = @encode.measuring_writer(max_wire_bytes, max_nodes, max_depth)
     @encode.begin_object(empty)
@@ -439,12 +439,12 @@ fn measure_client_task_fragment_construction(
 /// adjacent computation, not an Infer Plan or an execution authorization.
 pub fn issue_prepared_client_infer_prefix_fragment(
   value : PreparedClientProgram,
-  task : Int,
-  infer_step : Int,
+  task : Int32,
+  infer_step : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -463,12 +463,12 @@ pub fn issue_prepared_client_infer_prefix_fragment(
 /// bound preparation. This helper only lowers its pure pre-Model computation.
 fn issue_client_infer_prefix_fragment_for_owner(
   owner : @lower.BoundPrepared,
-  task : Int,
-  infer_step : Int,
+  task : Int32,
+  infer_step : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   if infer_step <= 0 {
     return Err(MissingOutput)
@@ -490,13 +490,13 @@ fn issue_client_infer_prefix_fragment_for_owner(
 /// consumes it. Existing Infer fragment identities and bytes stay unchanged.
 fn issue_client_compute_prefix_fragment_for_owner(
   owner : @lower.BoundPrepared,
-  prefix_end : Int,
-  output_step : Int,
+  prefix_end : Int32,
+  output_step : Int32,
   node_id : String,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   guard output_step >= 0 &&
     output_step <= prefix_end &&
@@ -534,14 +534,14 @@ fn issue_client_compute_prefix_fragment_for_owner(
 ///|
 fn issue_client_infer_compute_fragment(
   owner : @lower.BoundPrepared,
-  task : Int,
-  infer_step : Int,
-  step : Int,
+  task : Int32,
+  infer_step : Int32,
+  step : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  serialization_boundary? : Int? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  serialization_boundary~ : Int32? = None,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   guard step > infer_step &&
     @lower.node_at(@lower.bound_preparation(owner), step) is Some(output) else {
@@ -582,12 +582,12 @@ fn issue_client_infer_compute_fragment(
 /// Content producer. The producer's byte generation is not in the AoA body.
 fn issue_client_serialized_infer_compute_fragment(
   component : ClientSerializationPlanGraph,
-  infer_step : Int,
-  step : Int,
+  infer_step : Int32,
+  step : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   if step >= infer_step {
     return Err(MissingOutput)
@@ -608,12 +608,12 @@ fn issue_client_serialized_infer_compute_fragment(
 /// Its producer remains the checked Content barrier, never an AoA evaluator.
 fn issue_client_serialized_compute_fragment(
   component : ClientSerializationPlanGraph,
-  terminal : Int,
-  step : Int,
+  terminal : Int32,
+  step : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   let owner = @lower.serialization_owner(component.barrier)
   guard component.step < step &&
@@ -656,9 +656,9 @@ fn issue_client_serialized_compute_fragment(
 ///|
 fn client_task_input_contract_cid(
   carrier : @carrier.Carrier,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String? {
   client_task_carrier_contract(carrier, max_wire_bytes, max_nodes, max_depth).map(pair => {
       pair.1
@@ -671,9 +671,9 @@ fn client_task_input_contract_cid(
 // issue, hash or admit an input contract, nor promise a representable Carrier.
 fn client_task_input_contract_measurement(
   _carrier : @carrier.Carrier,
-  _max_wire_bytes : Int,
-  _max_nodes : Int,
-  _max_depth : Int,
+  _max_wire_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
 ) -> Unit? {
   Some(())
 }
@@ -681,8 +681,8 @@ fn client_task_input_contract_measurement(
 ///|
 fn client_task_fragment_input_count(
   owner : @lower.BoundPrepared,
-  selected : Int?,
-) -> Int {
+  selected : Int32?,
+) -> Int32 {
   let prepared = @lower.bound_preparation(owner)
   let checked = @lower.pipeline(prepared)
   if selected is Some(step) {
@@ -695,7 +695,7 @@ fn client_task_fragment_input_count(
 ///|
 fn[P, C] emit_client_task_fragment_body(
   owner : @lower.BoundPrepared,
-  selected : Int?,
+  selected : Int32?,
   node_id : String,
   output_port : String,
   pipeline : P,
@@ -703,12 +703,12 @@ fn[P, C] emit_client_task_fragment_body(
   output_contract_cid : C,
   emit_pipeline : (P, @encode.Writer) -> Unit raise @encode.EncodeFailure,
   emit_cid : (C, @encode.Writer) -> Unit raise @encode.EncodeFailure,
-  input_contract : (@carrier.Carrier, Int, Int, Int) -> C?,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  input_contract : (@carrier.Carrier, Int32, Int32, Int32) -> C?,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   writer : @encode.Writer,
-  source_selection? : Array[Int]? = None,
+  source_selection~ : Array[Int32]? = None,
 ) -> Result[Unit, ClientTaskFragmentIssue] raise @encode.EncodeFailure {
   let prepared = @lower.bound_preparation(owner)
   let checked = @lower.pipeline(prepared)
@@ -760,14 +760,14 @@ fn[P, C] emit_client_task_fragment_body(
 fn issue_client_task_fragment_body(
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
-  selected : Int?,
+  selected : Int32?,
   node_id : String,
   construction : ClientTaskPipelineConstruction,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  serialization_input? : @lower.PreparedSerialization? = None,
-  source_selection? : Array[Int]? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  serialization_input~ : @lower.PreparedSerialization? = None,
+  source_selection~ : Array[Int32]? = None,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentIssue] {
   let pipeline = construction.body
   let logical_cid = @canonical.cid_value(
@@ -850,12 +850,12 @@ fn issue_client_task_fragment_body(
 /// A saved task node cannot be substituted for another checked Program.
 pub fn admit_prepared_client_task_fragment(
   value : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   saved_wire : String,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientTaskFragmentAdmissionIssue] {
   let issued = match
     issue_prepared_client_task_fragment(

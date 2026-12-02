@@ -23,7 +23,7 @@ test "statistical DISTINCT ORDER aliases reuse one independently checked aggrega
     let expected = statistical_alias_reuse_expected(function_name)
     check_statistical_program(expected)
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT DISTINCT " +
           selected +
@@ -60,7 +60,7 @@ test "statistical aliases do not reuse different arguments functions filters or 
       "SELECT DISTINCT 0 AS amount, VARIANCE(amount) AS v FROM orders ORDER BY VAR_SAMP(amount)",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),

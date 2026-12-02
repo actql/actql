@@ -1,12 +1,13 @@
 ///|
 pub(all) struct CalendarEventTimeLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_resolution_work : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_resolution_work : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarEventTimeIssue {
   InvalidLimits
   BudgetExceeded
@@ -17,7 +18,7 @@ pub(all) enum CalendarEventTimeIssue {
   TimeZoneUnavailable
   TimeZoneCoverage
   ResolutionWorkLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Checked provider DATA only. A selected CalendarProfile is not a Calendar
@@ -47,8 +48,8 @@ fn event_resolve_local_time(
   civil : String,
   zone : String,
   profile : @calendar_profile.Profile,
-  remaining : Int,
-) -> Result[(String, Int), CalendarEventTimeIssue] {
+  remaining : Int32,
+) -> Result[(String, Int32), CalendarEventTimeIssue] {
   if civil.length() > 39 {
     return Err(InvalidTime)
   }
@@ -104,8 +105,8 @@ fn event_endpoint(
   value : @decode.Cursor,
   calendar_time_zone : String,
   profile : @calendar_profile.Profile,
-  remaining : Int,
-) -> Result[(String, Bool, Int), CalendarEventTimeIssue] {
+  remaining : Int32,
+) -> Result[(String, Bool, Int32), CalendarEventTimeIssue] {
   guard @decode.open_object(value) is Ok(object) else {
     return Err(InvalidTime)
   }

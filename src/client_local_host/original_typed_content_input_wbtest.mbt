@@ -26,12 +26,12 @@ fn original_keyed_typed_content_input(
   generation : @publication_host.ClientSerializationGeneration,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  original? : (
+  original~ : (
     @publication_host.ClientModelReadScope,
     @publication.PublicationContract,
     @resources.Ledger,
   )? = None,
-  one_short_census? : Bool = false,
+  one_short_census~ : Bool = false,
 ) -> Unit raise {
   let occurrence = @publication_host.client_serialization_generation_infer_occurrence(
     generation, compiled, plan,
@@ -72,8 +72,8 @@ fn original_keyed_typed_content_input(
         Ok(value) => value
         Err(
           @publication_host.Resource(
-            @resources.Resource(@resources.RetentionLimit)
-          )
+            @resources.Resource(@resources.RetentionLimit),
+          ),
         ) => fail("the original census has no reservation slot for the read")
         Err(_) => fail("unexpected original read preparation failure")
       }
@@ -167,8 +167,8 @@ fn original_keyed_typed_content_input(
             )
             is Err(
               @publication_host.Read(
-                Resource(@resources.Resource(@resources.RetentionLimit))
-              )
+                Resource(@resources.Resource(@resources.RetentionLimit)),
+              ),
             ),
           )
           assert_eq(@resources.ledger_usage(ledger), before)

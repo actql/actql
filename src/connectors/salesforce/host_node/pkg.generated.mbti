@@ -10,9 +10,9 @@ import {
 }
 
 // Values
-pub fn salesforce_admit_recovery_preview(String, String, String, Int, Int, Int) -> @run_publication.EffectPreviewIdentity raise SalesforceCatalogBridgeIssue
+pub fn salesforce_admit_recovery_preview(String, String, String, Int32, Int32, Int32) -> @run_publication.EffectPreviewIdentity raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_begin_query_read(@catalog.ReadProjection, String, Int, Int, Int, Int, Int, Int, Int64) -> @catalog.QueryRead raise SalesforceCatalogBridgeIssue
+pub fn salesforce_begin_query_read(@catalog.ReadProjection, String, Int32, Int32, Int32, Int32, Int32, Int32, Int64) -> @catalog.QueryRead raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_catalog_begin(@catalog.ResourceListing) -> @catalog.CatalogSync
 
@@ -20,13 +20,13 @@ pub fn salesforce_catalog_begin_named(Array[String]) -> @catalog.CatalogSync rai
 
 pub fn salesforce_catalog_cancel(@catalog.CatalogSync) -> Bool raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_catalog_describe(@catalog.CatalogSync, String, Bytes, Int, Int, Int, Int, Int) -> Bool raise SalesforceCatalogBridgeIssue
+pub fn salesforce_catalog_describe(@catalog.CatalogSync, String, Bytes, Int32, Int32, Int32, Int32, Int32) -> Bool raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_catalog_finish(@catalog.CatalogSync) -> Bool raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_catalog_first_unconfirmed_field(@catalog.CatalogObservation, String, String, String, String, String, String, Int, String, String, String, String, String, String, String, Array[String]) -> String? raise SalesforceCatalogBridgeIssue
+pub fn salesforce_catalog_first_unconfirmed_field(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Array[String]) -> String? raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_catalog_http_failure(Int, Bytes, Int) -> Int
+pub fn salesforce_catalog_http_failure(Int32, Bytes, Int32) -> Int32
 
 pub fn salesforce_catalog_next(@catalog.CatalogSync) -> String?
 
@@ -36,19 +36,19 @@ pub fn salesforce_catalog_observation_is_complete(@catalog.CatalogObservation) -
 
 pub fn salesforce_catalog_observation_json(@catalog.CatalogObservation) -> String
 
-pub fn salesforce_catalog_observation_matches_binding(@catalog.CatalogObservation, String, String, String, String, String, String, Int, String, String, String, String, String, String) -> Bool
+pub fn salesforce_catalog_observation_matches_binding(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String) -> Bool
 
-pub fn salesforce_catalog_observed_resource_state(@catalog.CatalogObservation, String, String, String, String, String, String, Int, String, String, String, String, String, String, String) -> Int raise SalesforceCatalogBridgeIssue
+pub fn salesforce_catalog_observed_resource_state(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String) -> Int32 raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_catalog_resource_names(@catalog.ResourceListing) -> Array[String]
 
-pub fn salesforce_catalog_resource_state(@catalog.CatalogSync, String) -> Int
+pub fn salesforce_catalog_resource_state(@catalog.CatalogSync, String) -> Int32
 
-pub fn salesforce_catalog_resource_summary_json(@catalog.CatalogObservation, String, String, String, String, String, String, Int, String, String, String, String, String, String, String, Int) -> String raise SalesforceCatalogBridgeIssue
+pub fn salesforce_catalog_resource_summary_json(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Int32) -> String raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_catalog_response_sha256(Bytes) -> String
 
-pub fn salesforce_catalog_unavailable(@catalog.CatalogSync, String, Int) -> Bool raise SalesforceCatalogBridgeIssue
+pub fn salesforce_catalog_unavailable(@catalog.CatalogSync, String, Int32) -> Bool raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_check_declared_read(@catalog.StaticDeclaration, @catalog.ReadProjection, String) -> Unit raise SalesforceDeclarationBridgeIssue
 
@@ -60,15 +60,15 @@ pub fn salesforce_check_write_capability_request(@catalog.WriteCapabilityEvidenc
 
 pub fn salesforce_collection_write_request_body(@catalog.WriteCollectionRequest) -> String
 
-pub fn salesforce_collection_write_request_boundary_cid(@catalog.WriteCollectionRequest, Int) -> String raise SalesforceCatalogBridgeIssue
+pub fn salesforce_collection_write_request_boundary_cid(@catalog.WriteCollectionRequest, Int32) -> String raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_collection_write_request_cid(@catalog.WriteCollectionRequest, String, Int) -> String raise SalesforceCatalogBridgeIssue
+pub fn salesforce_collection_write_request_cid(@catalog.WriteCollectionRequest, String, Int32) -> String raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_collection_write_request_effect_kind(@catalog.WriteCollectionRequest) -> String
 
 pub fn salesforce_collection_write_request_grant_operation(@catalog.WriteCollectionRequest) -> String
 
-pub fn salesforce_collection_write_request_matches_preview_footprint(@run_publication.EffectPreviewIdentity, Int, Int, @catalog.WriteCollectionRequest, Int, Int) -> Bool raise SalesforceCatalogBridgeIssue
+pub fn salesforce_collection_write_request_matches_preview_footprint(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.WriteCollectionRequest, Int32, Int32) -> Bool raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_collection_write_request_method(@catalog.WriteCollectionRequest) -> String
 
@@ -76,45 +76,45 @@ pub fn salesforce_collection_write_request_org_id(@catalog.WriteCollectionReques
 
 pub fn salesforce_collection_write_request_path(@catalog.WriteCollectionRequest) -> String
 
-pub fn salesforce_collection_write_request_row_cid(@catalog.WriteCollectionRequest, Int) -> String?
+pub fn salesforce_collection_write_request_row_cid(@catalog.WriteCollectionRequest, Int32) -> String?
 
-pub fn salesforce_collection_write_request_row_count(@catalog.WriteCollectionRequest) -> Int
+pub fn salesforce_collection_write_request_row_count(@catalog.WriteCollectionRequest) -> Int32
 
-pub fn salesforce_collection_write_request_scope_matches(@catalog.WriteCollectionRequest, String, String, String, String, Int, String, String, String, String, String) -> Bool
+pub fn salesforce_collection_write_request_scope_matches(@catalog.WriteCollectionRequest, String, String, String, String, Int32, String, String, String, String, String) -> Bool
 
-pub fn salesforce_collection_write_request_target_identity(@catalog.WriteCollectionRequest, Int, Int) -> @catalog.WriteTargetIdentity? raise SalesforceCatalogBridgeIssue
+pub fn salesforce_collection_write_request_target_identity(@catalog.WriteCollectionRequest, Int32, Int32) -> @catalog.WriteTargetIdentity? raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_collection_write_response_row_applied(@catalog.WriteCollectionResponse, Int) -> Bool raise SalesforceCatalogBridgeIssue
+pub fn salesforce_collection_write_response_row_applied(@catalog.WriteCollectionResponse, Int32) -> Bool raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_collection_write_response_row_cid(@catalog.WriteCollectionResponse, Int) -> String raise SalesforceCatalogBridgeIssue
+pub fn salesforce_collection_write_response_row_cid(@catalog.WriteCollectionResponse, Int32) -> String raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_collection_write_response_row_count(@catalog.WriteCollectionResponse) -> Int
+pub fn salesforce_collection_write_response_row_count(@catalog.WriteCollectionResponse) -> Int32
 
-pub fn salesforce_effect_capture_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Array[@execution_relation.ExecutionCapacity]?
+pub fn salesforce_effect_capture_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[@execution_relation.ExecutionCapacity]?
 
-pub fn salesforce_effect_construction_profile(Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
+pub fn salesforce_effect_construction_profile(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 
-pub fn salesforce_effect_current_metadata_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int, Int, Int, Int, Int, Int, Int, Int, Bytes) -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
+pub fn salesforce_effect_current_metadata_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bytes) -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 
 pub fn salesforce_effect_driver_construction_capacity() -> @execution_relation.ExecutionCapacity?
 
-pub fn salesforce_effect_input_capture_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Array[@execution_relation.ExecutionCapacity]?
+pub fn salesforce_effect_input_capture_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[@execution_relation.ExecutionCapacity]?
 
-pub fn salesforce_effect_metadata_construction_capacity(Int, Int, Int, Int, Int, Int, Int, Int) -> @execution_relation.ExecutionCapacity?
+pub fn salesforce_effect_metadata_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn salesforce_effect_metadata_input_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
+pub fn salesforce_effect_metadata_input_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 
-pub fn salesforce_effect_recovery_input_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Bytes) -> Array[@execution_relation.ExecutionCapacity]?
+pub fn salesforce_effect_recovery_input_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Bytes) -> Array[@execution_relation.ExecutionCapacity]?
 
-pub fn salesforce_effect_recovery_preview_construction_capacity(Int, Int, Int) -> @execution_relation.ExecutionCapacity?
+pub fn salesforce_effect_recovery_preview_construction_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn salesforce_effect_request_construction_capacity(Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> @execution_relation.ExecutionCapacity?
+pub fn salesforce_effect_request_construction_capacity(Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn salesforce_effect_response_construction_capacity(Int, Int, Int, Int, Int) -> @execution_relation.ExecutionCapacity?
+pub fn salesforce_effect_response_construction_capacity(Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn salesforce_effect_target_construction_capacity(Int, Int, Int, Int, Int) -> @execution_relation.ExecutionCapacity?
+pub fn salesforce_effect_target_construction_capacity(Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
-pub fn salesforce_effect_target_input_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int, Int, Int, Int, Int, Int) -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
+pub fn salesforce_effect_target_input_construction_profile(Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?, Int32, Int32, Int32, Int32, Int32, Int32) -> Array[(@execution_relation.ExecutionCapacity, @source_value.ParseLimits?, @source_value.ParseLimits?)]?
 
 pub fn salesforce_execution_mapping_body(@catalog.ExecutionMapping) -> String
 
@@ -122,7 +122,7 @@ pub fn salesforce_execution_mapping_cid(@catalog.ExecutionMapping) -> String
 
 pub fn salesforce_execution_mapping_ref(@catalog.ExecutionMapping) -> String
 
-pub fn salesforce_generate_static_declaration(@catalog.CatalogObservation, String, String, String, String, String, String, Int, String, String, String, String, String, String, @catalog.SalesforceImplementation, String, Array[String], Int, Int, Int) -> @catalog.StaticDeclaration raise SalesforceDeclarationBridgeIssue
+pub fn salesforce_generate_static_declaration(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, @catalog.SalesforceImplementation, String, Array[String], Int32, Int32, Int32) -> @catalog.StaticDeclaration raise SalesforceDeclarationBridgeIssue
 
 pub fn salesforce_implementation(String) -> @catalog.SalesforceImplementation raise SalesforceDeclarationBridgeIssue
 
@@ -138,55 +138,55 @@ pub fn salesforce_managed_query_next_path(@host.ManagedQuery) -> String? raise S
 
 pub fn salesforce_managed_query_row_count(@host.ManagedQuery) -> Int64
 
-pub fn salesforce_observation_construction_dimensions(@catalog.CatalogObservation) -> Array[Int]
+pub fn salesforce_observation_construction_dimensions(@catalog.CatalogObservation) -> Array[Int32]
 
 pub fn salesforce_observed_preview_row_fields(@catalog.TargetPreviewRow) -> Array[String]
 
-pub fn salesforce_prepare_catalog_observation(@catalog.CatalogSync, String, String, String, String, String, String, Int, String, String, String, String, String, String, String, Array[String?], Array[String?], Int) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue
+pub fn salesforce_prepare_catalog_observation(@catalog.CatalogSync, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Array[String?], Array[String?], Int32) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_prepare_continue_write_collection(Array[String], Array[@catalog.WriteBody], Array[Int], Array[String], Array[Int], String, Int, Int, Int, Int, Int, Int) -> @catalog.WriteCollectionRequest raise SalesforceCatalogBridgeIssue
+pub fn salesforce_prepare_continue_write_collection(Array[String], Array[@catalog.WriteBody], Array[Int32], Array[String], Array[Int32], String, Int32, Int32, Int32, Int32, Int32, Int32) -> @catalog.WriteCollectionRequest raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_prepare_execution_mapping(@catalog.StaticDeclaration, String, Int, Array[String], String, Array[String], Array[String], Array[String], Int, Int, Int) -> @catalog.ExecutionMapping raise SalesforceDeclarationBridgeIssue
+pub fn salesforce_prepare_execution_mapping(@catalog.StaticDeclaration, String, Int32, Array[String], String, Array[String], Array[String], Array[String], Int32, Int32, Int32) -> @catalog.ExecutionMapping raise SalesforceDeclarationBridgeIssue
 
-pub fn salesforce_prepare_execution_write_body(@catalog.ExecutionMapping, @catalog.WriteProjection, Bytes, Int, Int, Int) -> @catalog.WriteBody raise SalesforceCatalogBridgeIssue
+pub fn salesforce_prepare_execution_write_body(@catalog.ExecutionMapping, @catalog.WriteProjection, Bytes, Int32, Int32, Int32) -> @catalog.WriteBody raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_prepare_managed_query(@catalog.ReadProjection, String, Int, Int, Int, Int, Int, Int, Int64, @execution_relation.ManagedOutputValues) -> @host.ManagedQuery raise SalesforceCatalogBridgeIssue
+pub fn salesforce_prepare_managed_query(@catalog.ReadProjection, String, Int32, Int32, Int32, Int32, Int32, Int32, Int64, @execution_relation.ManagedOutputValues) -> @host.ManagedQuery raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_prepare_observed_preview_row(@catalog.SingleWriteRequest, @catalog.TargetObservation, Int) -> @catalog.TargetPreviewRow raise SalesforceCatalogBridgeIssue
+pub fn salesforce_prepare_observed_preview_row(@catalog.SingleWriteRequest, @catalog.TargetObservation, Int32) -> @catalog.TargetPreviewRow raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_prepare_read_projection(@catalog.CatalogObservation, String, String, String, String, String, String, Int, String, String, String, String, String, String, String, Array[String], Int) -> @catalog.ReadProjection raise SalesforceCatalogBridgeIssue
+pub fn salesforce_prepare_read_projection(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Array[String], Int32) -> @catalog.ReadProjection raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_prepare_single_write_request(@catalog.WriteBody, String, Int, String, Int, Int, Int, Int) -> @catalog.SingleWriteRequest raise SalesforceCatalogBridgeIssue
+pub fn salesforce_prepare_single_write_request(@catalog.WriteBody, String, Int32, String, Int32, Int32, Int32, Int32) -> @catalog.SingleWriteRequest raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_prepare_target_observation(@catalog.SingleWriteRequest, Int, Bytes, Int, Int, Int, Int) -> @catalog.TargetObservation raise SalesforceCatalogBridgeIssue
+pub fn salesforce_prepare_target_observation(@catalog.SingleWriteRequest, Int32, Bytes, Int32, Int32, Int32, Int32) -> @catalog.TargetObservation raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_prepare_write_body(@catalog.WriteProjection, Bytes, Int, Int, Int) -> @catalog.WriteBody raise SalesforceCatalogBridgeIssue
+pub fn salesforce_prepare_write_body(@catalog.WriteProjection, Bytes, Int32, Int32, Int32) -> @catalog.WriteBody raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_prepare_write_capability(@catalog.SingleWriteRequest, String, Bool, Int) -> @catalog.WriteCapabilityEvidence raise SalesforceCatalogBridgeIssue
+pub fn salesforce_prepare_write_capability(@catalog.SingleWriteRequest, String, Bool, Int32) -> @catalog.WriteCapabilityEvidence raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_prepare_write_projection(@catalog.CatalogObservation, String, String, String, String, String, String, Int, String, String, String, String, String, String, String, Int, String, Array[String], Int) -> @catalog.WriteProjection raise SalesforceCatalogBridgeIssue
+pub fn salesforce_prepare_write_projection(@catalog.CatalogObservation, String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Int32, String, Array[String], Int32) -> @catalog.WriteProjection raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_prepare_write_target_identity(@catalog.WriteProjection, Int, String, Int, Int, Int) -> @catalog.WriteTargetIdentity raise SalesforceCatalogBridgeIssue
+pub fn salesforce_prepare_write_target_identity(@catalog.WriteProjection, Int32, String, Int32, Int32, Int32) -> @catalog.WriteTargetIdentity raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_project_collection_effect_outcome(@run_publication.EffectPreviewIdentity, Int, Int, @catalog.WriteCollectionResponse, Int, Int, Int, Int) -> @catalog.WriteRowEffectProjection raise SalesforceCatalogBridgeIssue
+pub fn salesforce_project_collection_effect_outcome(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.WriteCollectionResponse, Int32, Int32, Int32, Int32) -> @catalog.WriteRowEffectProjection raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_project_collection_write_response(@catalog.WriteCollectionRequest, Int, Bytes, Int, Int, Int, Int) -> @catalog.WriteCollectionResponse raise SalesforceCatalogBridgeIssue
+pub fn salesforce_project_collection_write_response(@catalog.WriteCollectionRequest, Int32, Bytes, Int32, Int32, Int32, Int32) -> @catalog.WriteCollectionResponse raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_project_listing(Bytes, Int, Int, Int, Int, Int, Int) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue
+pub fn salesforce_project_listing(Bytes, Int32, Int32, Int32, Int32, Int32, Int32) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_project_listing_for(Bytes, Int, Int, Int, Int, Int, Int, Array[String]) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue
+pub fn salesforce_project_listing_for(Bytes, Int32, Int32, Int32, Int32, Int32, Int32, Array[String]) -> @catalog.ResourceListing raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_project_single_effect_outcome(@run_publication.EffectPreviewIdentity, Int, Int, @catalog.SingleWriteRequest, @catalog.WriteSingleResponse, Int, Int, Int, Int) -> @catalog.WriteRowEffectProjection raise SalesforceCatalogBridgeIssue
+pub fn salesforce_project_single_effect_outcome(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.SingleWriteRequest, @catalog.WriteSingleResponse, Int32, Int32, Int32, Int32) -> @catalog.WriteRowEffectProjection raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_project_single_write_rejection(@catalog.SingleWriteRequest, Int, Bytes, Int, Int, Int) -> @catalog.WriteSingleResponse raise SalesforceCatalogBridgeIssue
+pub fn salesforce_project_single_write_rejection(@catalog.SingleWriteRequest, Int32, Bytes, Int32, Int32, Int32) -> @catalog.WriteSingleResponse raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_project_single_write_success(@catalog.SingleWriteRequest, Int, Bytes, Int, Int, Int) -> @catalog.WriteSingleResponse raise SalesforceCatalogBridgeIssue
+pub fn salesforce_project_single_write_success(@catalog.SingleWriteRequest, Int32, Bytes, Int32, Int32, Int32) -> @catalog.WriteSingleResponse raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_query_page_response_sha256(@catalog.QueryPage) -> String
 
-pub fn salesforce_query_page_row_count(@catalog.QueryPage) -> Int
+pub fn salesforce_query_page_row_count(@catalog.QueryPage) -> Int32
 
-pub fn salesforce_query_page_rows_json(@catalog.QueryPage, Int, Int) -> String raise SalesforceCatalogBridgeIssue
+pub fn salesforce_query_page_rows_json(@catalog.QueryPage, Int32, Int32) -> String raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_query_read_accept_page(@catalog.QueryRead, String, Bytes) -> @catalog.QueryPage raise SalesforceCatalogBridgeIssue
 
@@ -198,7 +198,7 @@ pub fn salesforce_query_read_interrupt(@catalog.QueryRead) -> Bool
 
 pub fn salesforce_query_read_next_path(@catalog.QueryRead) -> String? raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_query_read_page_count(@catalog.QueryRead) -> Int
+pub fn salesforce_query_read_page_count(@catalog.QueryRead) -> Int32
 
 pub fn salesforce_query_read_row_count(@catalog.QueryRead) -> Int64
 
@@ -208,13 +208,13 @@ pub fn salesforce_read_projection_observation_cid(@catalog.ReadProjection) -> St
 
 pub fn salesforce_read_projection_ordered_by_id(@catalog.ReadProjection) -> Bool
 
-pub fn salesforce_read_projection_scope_matches(@catalog.ReadProjection, String, String, String, String, Int, String, String, String, String, String) -> Bool
+pub fn salesforce_read_projection_scope_matches(@catalog.ReadProjection, String, String, String, String, Int32, String, String, String, String, String) -> Bool
 
 pub fn salesforce_read_projection_soql(@catalog.ReadProjection) -> String
 
 pub fn salesforce_read_projection_with_id_order_if_sortable(@catalog.ReadProjection) -> @catalog.ReadProjection raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_read_projection_with_row_limit(@catalog.ReadProjection, Int) -> @catalog.ReadProjection raise SalesforceCatalogBridgeIssue
+pub fn salesforce_read_projection_with_row_limit(@catalog.ReadProjection, Int32) -> @catalog.ReadProjection raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_recheck_collection_write_request(@catalog.WriteCollectionRequest, @catalog.CatalogObservation) -> Bool raise SalesforceCatalogBridgeIssue
 
@@ -226,29 +226,29 @@ pub fn salesforce_recheck_write_capability(@catalog.WriteCapabilityEvidence, @ca
 
 pub fn salesforce_recheck_write_projection(@catalog.WriteProjection, @catalog.CatalogObservation) -> Bool raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_recover_catalog_observation(String, Bytes, Array[Bytes?], Array[Int], String, String, String, String, String, String, Int, String, String, String, String, String, String, String, Array[String?], Array[String?], Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue
+pub fn salesforce_recover_catalog_observation(String, Bytes, Array[Bytes?], Array[Int32], String, String, String, String, String, String, Int32, String, String, String, String, String, String, String, Array[String?], Array[String?], Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_recover_named_catalog_observation(String, Array[String], Array[Bytes?], Array[Int], String, String, String, String, String, String, Int, String, String, String, String, String, String, Array[String?], Array[String?], Int, Int, Int, Int, Int, Int) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue
+pub fn salesforce_recover_named_catalog_observation(String, Array[String], Array[Bytes?], Array[Int32], String, String, String, String, String, String, Int32, String, String, String, String, String, String, Array[String?], Array[String?], Int32, Int32, Int32, Int32, Int32, Int32) -> @catalog.CatalogObservation raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_recover_single_write_request(@run_publication.EffectPreviewIdentity, Int, Int, @catalog.WriteProjection, String, Int, Int, Int, Int, Int, Int, Int, String, String) -> @catalog.SingleWriteRequest raise SalesforceCatalogBridgeIssue
+pub fn salesforce_recover_single_write_request(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.WriteProjection, String, Int32, Int32, Int32, Int32, Int32, Int32, Int32, String, String) -> @catalog.SingleWriteRequest raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_recovery_preview_member_count(@run_publication.EffectPreviewIdentity) -> Int
+pub fn salesforce_recovery_preview_member_count(@run_publication.EffectPreviewIdentity) -> Int32
 
-pub fn salesforce_recovery_preview_row_count(@run_publication.EffectPreviewIdentity, Int) -> Int?
+pub fn salesforce_recovery_preview_row_count(@run_publication.EffectPreviewIdentity, Int32) -> Int32?
 
-pub fn salesforce_single_write_member_footprint(Array[@catalog.SingleWriteRequest], Int, Int) -> (String, String, String, String, String, Array[String]) raise SalesforceCatalogBridgeIssue
+pub fn salesforce_single_write_member_footprint(Array[@catalog.SingleWriteRequest], Int32, Int32) -> (String, String, String, String, String, Array[String]) raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_single_write_request_body(@catalog.SingleWriteRequest) -> String
 
-pub fn salesforce_single_write_request_boundary_cid(@catalog.SingleWriteRequest, Int) -> String raise SalesforceCatalogBridgeIssue
+pub fn salesforce_single_write_request_boundary_cid(@catalog.SingleWriteRequest, Int32) -> String raise SalesforceCatalogBridgeIssue
 
-pub fn salesforce_single_write_request_cid(@catalog.SingleWriteRequest, String, Int) -> String raise SalesforceCatalogBridgeIssue
+pub fn salesforce_single_write_request_cid(@catalog.SingleWriteRequest, String, Int32) -> String raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_single_write_request_effect_kind(@catalog.SingleWriteRequest) -> String
 
 pub fn salesforce_single_write_request_grant_operation(@catalog.SingleWriteRequest) -> String
 
-pub fn salesforce_single_write_request_matches_preview_footprint(@run_publication.EffectPreviewIdentity, Int, Int, @catalog.SingleWriteRequest, Int) -> Bool raise SalesforceCatalogBridgeIssue
+pub fn salesforce_single_write_request_matches_preview_footprint(@run_publication.EffectPreviewIdentity, Int32, Int32, @catalog.SingleWriteRequest, Int32) -> Bool raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_single_write_request_method(@catalog.SingleWriteRequest) -> String
 
@@ -256,9 +256,9 @@ pub fn salesforce_single_write_request_org_id(@catalog.SingleWriteRequest) -> St
 
 pub fn salesforce_single_write_request_path(@catalog.SingleWriteRequest) -> String
 
-pub fn salesforce_single_write_request_scope_matches(@catalog.SingleWriteRequest, String, String, String, String, Int, String, String, String, String, String) -> Bool
+pub fn salesforce_single_write_request_scope_matches(@catalog.SingleWriteRequest, String, String, String, String, Int32, String, String, String, String, String) -> Bool
 
-pub fn salesforce_single_write_request_target_identity(@catalog.SingleWriteRequest, Int) -> @catalog.WriteTargetIdentity? raise SalesforceCatalogBridgeIssue
+pub fn salesforce_single_write_request_target_identity(@catalog.SingleWriteRequest, Int32) -> @catalog.WriteTargetIdentity? raise SalesforceCatalogBridgeIssue
 
 pub fn salesforce_single_write_request_target_json(@catalog.SingleWriteRequest) -> String?
 
@@ -268,7 +268,7 @@ pub fn salesforce_single_write_success_projection(@catalog.WriteSingleResponse) 
 
 pub fn salesforce_source_evidence_members(@catalog.StaticDeclaration) -> Array[Array[String]] raise SalesforceDeclarationBridgeIssue
 
-pub fn salesforce_static_declaration_json(@catalog.StaticDeclaration, Int, Int, Int) -> String raise SalesforceDeclarationBridgeIssue
+pub fn salesforce_static_declaration_json(@catalog.StaticDeclaration, Int32, Int32, Int32) -> String raise SalesforceDeclarationBridgeIssue
 
 pub fn salesforce_target_observation_before_value_wire(@catalog.TargetObservation) -> String
 
@@ -280,7 +280,7 @@ pub fn salesforce_write_capability_body(@catalog.WriteCapabilityEvidence) -> Str
 
 pub fn salesforce_write_capability_identity(@catalog.WriteCapabilityEvidence) -> String
 
-pub fn salesforce_write_capability_route(@catalog.WriteCapabilityEvidence) -> Int
+pub fn salesforce_write_capability_route(@catalog.WriteCapabilityEvidence) -> Int32
 
 pub fn salesforce_write_effect_outcome_response_sha256(@catalog.WriteRowEffectProjection) -> String
 

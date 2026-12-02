@@ -47,10 +47,10 @@ fn native_resident_wire() -> @execution.RowWireLimits {
 fn prepare_native_resident_run(
   library_path : String,
   retained_root : String,
-  max_file_bytes? : Int64 = 100000L,
-  import_limits? : @native_host.NativeComputeImportLimits = native_compute_import_limits(),
-  import_scratch_bytes? : Int64 = 2000000L,
-  task_execution_bytes? : Int64 = 134217728L,
+  max_file_bytes~ : Int64 = 100000L,
+  import_limits~ : @native_host.NativeComputeImportLimits = native_compute_import_limits(),
+  import_scratch_bytes~ : Int64 = 2000000L,
+  task_execution_bytes~ : Int64 = 134217728L,
 ) -> (
   @strategy.CapturedDAG,
   @native_host.NativeStandardStrategyRun,
@@ -170,7 +170,7 @@ fn prepare_native_resident_run(
 ///|
 fn native_resident_task_cid(
   owner : @native_host.NativeStandardStrategyRun,
-  task : Int,
+  task : Int32,
 ) -> String {
   let output = @native_host.read_native_standard_task_output(
     owner,

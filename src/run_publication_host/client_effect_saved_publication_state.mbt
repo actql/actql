@@ -8,7 +8,10 @@ pub fn ClientEffectSavedFilePublication::prepare_completed_state(
   state_wire : String,
   at : String,
   now : Int64,
-  before_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
 ) -> Result[ClientEffectFileJournalWrite, ClientEffectResolutionOriginalIssue] {
   let application = self.completion.application
   let waiting = application.computation.preview.waiting

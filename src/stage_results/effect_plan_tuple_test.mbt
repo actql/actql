@@ -148,9 +148,12 @@ fn tuple_plan_fixture_mappings(
 ///|
 fn tuple_plan_fixture_rules(
   second_type : String,
-  first_target? : String = "a",
-  second_target? : String = "b",
-) -> Result[EffectMappingRules, EffectMappingRuleIssue] raise {
+  first_target~ : String = "a",
+  second_target~ : String = "b",
+) -> Result[
+  @stage_results.EffectMappingRules,
+  @stage_results.EffectMappingRuleIssue,
+] raise {
   let effect =
     #|{"member":{"delete":{"target":"connector://example/record","mapping":"mapping:example.record.v1","from":{"result":"r"},"match_tuple":[{"target_field":"@first","result_field":"amount"},{"target_field":"@second","result_field":"amount"}]}}}
   let (checked, headers) = effect_binding_inputs(
@@ -160,36 +163,43 @@ fn tuple_plan_fixture_rules(
     amount_type=Some(@contract.primitive(Signed64Type, nullable=false)),
     header_work=64,
   )
-  let bindings = bind_effect_results(headers, checked, 64).unwrap()
-  let shapes = bind_effect_mapping_shapes(
+  let bindings = @stage_results.bind_effect_results(headers, checked, 64).unwrap()
+  let shapes = @stage_results.bind_effect_mapping_shapes(
     bindings,
     tuple_plan_fixture_mappings(second_type),
     10,
   ).unwrap()
-  bind_effect_mapping_rules(shapes, 100)
+  @stage_results.bind_effect_mapping_rules(shapes, 100)
 }
 
 ///|
 test "checked tuple Plan and row retain the same repeated Result field in target order" {
-  let rule = effect_mapping_rule_at(
+  let rule = @stage_results.effect_mapping_rule_at(
     tuple_plan_fixture_rules("int64").unwrap(),
     0,
   ).unwrap()
-  assert_eq(prepare_effect_plan_terminal(rule, 1).unwrap_err(), FieldLimit)
-  let terminal = prepare_effect_plan_terminal(rule, 2).unwrap().unwrap()
+  assert_eq(
+    @stage_results.prepare_effect_plan_terminal(rule, 1).unwrap_err(),
+    FieldLimit,
+  )
+  let terminal = @stage_results.prepare_effect_plan_terminal(rule, 2)
+    .unwrap()
+    .unwrap()
   let out = @encode.writer(1024, 50, 12)
-  emit_effect_plan_pipeline(terminal, out)
+  @stage_results.emit_effect_plan_pipeline(terminal, out)
   let expected =
     #|{"output":"intent","sources":{"r":{"sort":"relation"}},"steps":[{"id":"intent","in":["r"],"op":"EFFECT.plan","params":{"entity":"connector://example/record","op":"delete","selector":"byTuple","selector_tuple":[{"result_field":"amount","target_field":"a","value_type":"int64"},{"result_field":"amount","target_field":"b","value_type":"int64"}]}}],"version":"aoa-pipeline/0.1"}
   assert_eq(@encode.finish(out), expected)
   let row = effect_plan_test_row("{\"amount\":\"9007199254740993\"}")
   let work = 108
-  let projection = project_effect_plan_row(terminal, row, 0, 2, work).unwrap()
+  let projection = @stage_results.project_effect_plan_row(
+    terminal, row, 0, 2, work,
+  ).unwrap()
   let out = @encode.writer(64, 3, 2)
-  emit_effect_plan_row_selector(projection, out)
+  @stage_results.emit_effect_plan_row_selector(projection, out)
   assert_eq(@encode.finish(out), "[\"9007199254740993\",\"9007199254740993\"]")
   assert_eq(
-    project_effect_plan_row(terminal, row, 0, 2, work - 1).unwrap_err(),
+    @stage_results.project_effect_plan_row(terminal, row, 0, 2, work - 1).unwrap_err(),
     WorkLimit,
   )
   for
@@ -197,7 +207,13 @@ test "checked tuple Plan and row retain the same repeated Result field in target
       "{\"amount\":null}", "{\"amount\":1}", "{\"amount\":\"01\"}", "{\"amount\":\"9223372036854775808\"}",
     ] {
     assert_eq(
-      project_effect_plan_row(terminal, effect_plan_test_row(wire), 0, 2, 256).unwrap_err(),
+      @stage_results.project_effect_plan_row(
+        terminal,
+        effect_plan_test_row(wire),
+        0,
+        2,
+        256,
+      ).unwrap_err(),
       InvalidTupleComponent("a"),
     )
   }
@@ -207,7 +223,7 @@ test "checked tuple Plan and row retain the same repeated Result field in target
 test "reused Result field must independently match each checked target type and order" {
   let mismatch = tuple_plan_fixture_rules("string").unwrap_err()
   assert_eq(
-    effect_mapping_rule_issue_kind(mismatch),
+    @stage_results.effect_mapping_rule_issue_kind(mismatch),
     IncompatibleSourceType("b"),
   )
   let reversed = tuple_plan_fixture_rules(
@@ -215,5 +231,8 @@ test "reused Result field must independently match each checked target type and 
     first_target="b",
     second_target="a",
   ).unwrap_err()
-  assert_eq(effect_mapping_rule_issue_kind(reversed), InvalidBody)
+  assert_eq(
+    @stage_results.effect_mapping_rule_issue_kind(reversed),
+    InvalidBody,
+  )
 }

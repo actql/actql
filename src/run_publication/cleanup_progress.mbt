@@ -2,18 +2,19 @@
 /// Initial release progression for prepared Result payloads after publication
 /// fails. Payloads are visited in reverse construction order; the adapter
 /// observes physical status and performs the selected release operation.
+#derive(Eq, Debug)
 pub(all) enum PublicationPreparedReleaseAction {
   PublicationInspectPreparedRelease
   PublicationReleasePrepared
   PublicationAdvancePreparedRelease
   PublicationPreparedReleaseFinished
   PublicationPreparedReleaseInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_publication_prepared_release_step(
-  current_index : Int,
-  owner_count : Int,
+  current_index : Int32,
+  owner_count : Int32,
   status_checked : Bool,
   pending : Bool,
   release_attempted : Bool,
@@ -39,7 +40,7 @@ pub fn prepare_publication_prepared_release_step(
 ///|
 pub fn publication_prepared_release_action_code(
   action : PublicationPreparedReleaseAction,
-) -> Int {
+) -> Int32 {
   match action {
     PublicationInspectPreparedRelease => 0
     PublicationReleasePrepared => 1
@@ -52,18 +53,19 @@ pub fn publication_prepared_release_action_code(
 ///|
 /// Retry every independent cleanup owner once per call. One failure cannot
 /// suppress a later owner, and diagnostic errors do not become ownership.
+#derive(Eq, Debug)
 pub(all) enum PublicationCleanupOwnerAction {
   PublicationInspectCleanupOwner
   PublicationRetryCleanupOwner
   PublicationAdvanceCleanupOwner
   PublicationCleanupOwnersFinished
   PublicationCleanupOwnerInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_publication_cleanup_owner_step(
-  current_index : Int,
-  owner_count : Int,
+  current_index : Int32,
+  owner_count : Int32,
   status_checked : Bool,
   pending : Bool,
   retry_available : Bool,
@@ -90,7 +92,7 @@ pub fn prepare_publication_cleanup_owner_step(
 ///|
 pub fn publication_cleanup_owner_action_code(
   action : PublicationCleanupOwnerAction,
-) -> Int {
+) -> Int32 {
   match action {
     PublicationInspectCleanupOwner => 0
     PublicationRetryCleanupOwner => 1
@@ -104,13 +106,14 @@ pub fn publication_cleanup_owner_action_code(
 /// Cleanup progression for one failed durable Result payload export. Writer
 /// reclamation, prepared custody release, and logical export cancellation are
 /// separate responsibilities and are attempted in that order.
+#derive(Eq, Debug)
 pub(all) enum DurablePayloadFailureAction {
   DurablePayloadCancelWriter
   DurablePayloadReleasePrepared
   DurablePayloadCancelExport
   DurablePayloadFailureFinished
   DurablePayloadFailureInvalid
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn prepare_durable_payload_failure_step(
@@ -143,7 +146,7 @@ pub fn prepare_durable_payload_failure_step(
 ///|
 pub fn durable_payload_failure_action_code(
   action : DurablePayloadFailureAction,
-) -> Int {
+) -> Int32 {
   match action {
     DurablePayloadCancelWriter => 0
     DurablePayloadReleasePrepared => 1

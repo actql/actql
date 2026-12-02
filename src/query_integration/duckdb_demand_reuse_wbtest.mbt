@@ -44,7 +44,7 @@ fn empty_native_retained_receive(
 ///|
 fn demand_reuse_input(
   f : NativeIssuerFixture,
-  empty? : Bool = false,
+  empty~ : Bool = false,
 ) -> @execution.ProducerRead raise {
   let attempt = native_issued_attempt(f)
   let receipt = if empty {
@@ -131,10 +131,10 @@ fn demand_outcome_text(
 /// otherwise (or when they are declined) the ordered one-column scan runs.
 fn demand_reuse_outcome(
   input : @execution.ProducerRead,
-  ceiling : Int,
+  ceiling : Int32,
   physical : @execution.FixedInputGuardMeasureLimits,
   summary : Bool,
-  live? : Ref[Bool] = Ref(true),
+  live~ : Ref[Bool] = Ref(true),
 ) -> (Bool, String) raise {
   let compute = @duckdb.prepare_fixed_compute(
     input,
@@ -218,7 +218,7 @@ test "reused comparison demand facts equal the ordered demand scan" {
     max_nodes: 3,
     max_depth: 10,
   }
-  let cases : Array[(Int, @execution.FixedInputGuardMeasureLimits, Bool)] = [
+  let cases : Array[(Int32, @execution.FixedInputGuardMeasureLimits, Bool)] = [
     // Work, bytes and nodes exactly suffice: the scan is not needed.
     (5, exact, true),
     // One unit short: the first failing operand must be located by the scan.

@@ -48,7 +48,7 @@ priv struct BindingTopology {
   sourceviews : @check_context.SourceViewCheckedTopology?
   // Includes the source-registration/attachment owner, not only its nested
   // local topology. Prefix callers use this once against their shared budget.
-  work : Int
+  work : Int32
 }
 
 ///|

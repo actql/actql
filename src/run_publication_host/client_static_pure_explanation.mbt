@@ -13,10 +13,10 @@ struct ClientStaticPureExplanationOriginal {
 pub fn capture_client_static_pure_explanation_original(
   prepared : PreparedClientProgram,
   compiled : ClientRunCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  debug_entry? : Bool = false,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  debug_entry~ : Bool = false,
 ) -> Result[
   (ClientStaticPureExplanationOriginal, String),
   ClientStaticExplanationSourceIssue,
@@ -55,9 +55,9 @@ pub fn capture_client_static_pure_explanation_original(
 ///|
 pub fn measure_client_static_pure_explanation_facts(
   original : ClientStaticPureExplanationOriginal,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientExplanationFactsConstruction, ClientExplanationFactsIssue] {
   measure_client_explanation_facts_from_map(
     original.prepared,
@@ -72,9 +72,9 @@ pub fn measure_client_static_pure_explanation_facts(
 ///|
 pub fn seal_client_static_pure_explanation_facts(
   original : ClientStaticPureExplanationOriginal,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientExplanationFactsIssue] {
   seal_client_explanation_facts_from_map(
     original.prepared,
@@ -90,7 +90,7 @@ pub fn seal_client_static_pure_explanation_facts(
 pub fn write_client_static_pure_explanation_context(
   original : ClientStaticPureExplanationOriginal,
   writer : @encode.Writer,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Unit, ClientStaticExplanationSourceIssue] {
   write_client_static_explanation_context(
     original.map,

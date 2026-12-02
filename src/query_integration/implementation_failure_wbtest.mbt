@@ -1,6 +1,6 @@
 ///|
 suberror IndependentPreparationFailure {
-  Refused(Int)
+  Refused(Int32)
 }
 
 ///|

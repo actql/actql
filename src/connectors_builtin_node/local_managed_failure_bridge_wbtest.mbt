@@ -3,7 +3,7 @@
 extern "js" fn original_unit_finalization_node_diagnostic(
   original : Result[Unit, @local_driver.LocalDispatchIssue],
   completed : Result[
-    @execution.ManagedCompletedOutput[Int],
+    @execution.ManagedCompletedOutput[Int32],
     @local_driver.LocalDispatchIssue,
   ],
   carrier : Result[
@@ -20,16 +20,16 @@ extern "js" fn original_unit_finalization_node_diagnostic(
   ) -> (String, Bool, Int64, Int64, Int64)?,
   control : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
-  ) -> Int?,
+  ) -> Int32?,
   capture : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
-  ) -> Array[Int]?,
+  ) -> Array[Int32]?,
   cause : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
   ) -> String?,
   step : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
-  ) -> Int,
+  ) -> Int32,
 ) -> Bool =
   #|(original, completed, carrier, success, foreign, resource, budget, control, capture, cause, step) => {
   #|  const require = process.getBuiltinModule('module').createRequire(process.cwd() + '/package.json');
@@ -103,7 +103,7 @@ test "original typed Unit finalization Result reaches the imported Node diagnost
 #cfg(target="js")
 extern "js" fn original_row_failure_option_abi(
   value : String?,
-  step : Int,
+  step : Int32,
 ) -> Bool =
   #|(value, step) => value === 'rows.row_limit' && step === 42
 
@@ -322,7 +322,7 @@ extern "js" fn original_nonrow_failure_node_diagnostic(
   ) -> String?,
   step : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
-  ) -> Int,
+  ) -> Int32,
 ) -> Bool =
   #|(original, cause, step) => {
   #|  const require = process.getBuiltinModule('module').createRequire(process.cwd() + '/package.json');
@@ -378,7 +378,7 @@ extern "js" fn original_remaining_row_cause_node_abi(
   ) -> String?,
   step : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
-  ) -> Int,
+  ) -> Int32,
   expected : String,
 ) -> Bool =
   #|(original, cause, step, expected) => {
@@ -445,7 +445,7 @@ extern "js" fn original_logical_work_node_abi(
   ],
   project : (
     Result[@local_driver.LocalManagedAdvance, @local_driver.LocalDispatchIssue],
-  ) -> (Int, Int64, String)?,
+  ) -> (Int32, Int64, String)?,
   policy : String,
   setting : String,
 ) -> Bool =

@@ -40,7 +40,10 @@ test "analytic envelope yields within copied long Text emission" {
         if writer is Some(writer) &&
           before[index] is Some((prior, bytes)) &&
           physical_equal(writer, prior) {
-          maximum = Int::max(maximum, @encode.writer_progress(writer).0 - bytes)
+          maximum = Int32::max(
+            maximum,
+            @encode.writer_progress(writer).0 - bytes,
+          )
         }
       }
     }

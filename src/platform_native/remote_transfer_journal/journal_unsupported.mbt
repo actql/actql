@@ -23,10 +23,10 @@ pub fn open_journal(
   _library : @sqlite.Library,
   path : String,
   max_record_bytes : Int64,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
-  max_destination_readers? : Int64 = 1024L,
+  max_destination_readers~ : Int64 = 1024L,
 ) -> Result[Journal, NativeRemoteTransferJournalIssue] {
   ignore(path)
   ignore(max_record_bytes)
@@ -129,7 +129,7 @@ pub fn Journal::prepare_destination_allocation(
   _self : Journal,
   request : @transfer.RemoteTransferRequest,
   use_id : String,
-  index : Int,
+  index : Int32,
   staging_name : String,
   final_name : String,
 ) -> Result[NativeRemoteDestinationAllocation, NativeRemoteTransferJournalIssue] {
@@ -146,7 +146,7 @@ pub fn Journal::inspect_destination_allocation(
   _self : Journal,
   request : @transfer.RemoteTransferRequest,
   use_id : String,
-  index : Int,
+  index : Int32,
 ) -> Result[NativeRemoteDestinationAllocation, NativeRemoteTransferJournalIssue] {
   ignore(request)
   ignore(use_id)
@@ -159,7 +159,7 @@ pub fn Journal::inspect_destination_allocation_if_present(
   _self : Journal,
   request : @transfer.RemoteTransferRequest,
   use_id : String,
-  index : Int,
+  index : Int32,
 ) -> Result[
   NativeRemoteDestinationAllocation?,
   NativeRemoteTransferJournalIssue,
@@ -356,10 +356,10 @@ pub fn open_journal_with_custody(
   _library : @sqlite.Library,
   _path : String,
   _max_record_bytes : Int64,
-  _max_chunks : Int,
-  _max_manifest_bytes : Int,
+  _max_chunks : Int32,
+  _max_manifest_bytes : Int32,
   _max_referenced_bytes : Int64,
-  max_destination_readers? : Int64 = 1024L,
+  max_destination_readers~ : Int64 = 1024L,
 ) -> Result[Journal, NativeRemoteTransferJournalOpenError] {
   ignore(max_destination_readers)
   Err(RefusedBeforeAcquisition(UnsupportedTarget))

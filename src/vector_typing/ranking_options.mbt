@@ -8,11 +8,12 @@ pub type ScoreContract = @evidence.ScoreContract
 pub type RankingOptions = @evidence.RankingOptions
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RankingPolicyKind {
   MaximumPolicy
   WeightedSumPolicy
   ReciprocalRankPolicy
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn ranking_policy_kind(value : RankingOptions) -> RankingPolicyKind {

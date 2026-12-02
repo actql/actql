@@ -31,7 +31,7 @@ pub fn prepare_local_credential_use(
   grant : LocalCredentialGrant,
   use_id : String,
   trusted_now_ms : Int64,
-  used_count : Int,
+  used_count : Int32,
   revoked : Bool,
   current_scope : LocalCredentialScope,
 ) -> Result[LocalCredentialUse, RemoteCredentialIssue] {
@@ -76,7 +76,7 @@ pub fn local_credential_use_cid(value : LocalCredentialUse) -> String {
 ///|
 pub fn local_credential_use_projection(
   value : LocalCredentialUse,
-) -> (String, String, Int) {
+) -> (String, String, Int32) {
   (value.grant.grant_cid, value.use_id, value.use_ordinal)
 }
 

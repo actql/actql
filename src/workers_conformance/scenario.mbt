@@ -17,7 +17,7 @@ priv suberror ScenarioFailure {
 pub fn prepare_scenario(
   rows : Array[String],
   nullable : Bool,
-  max_rows : Int,
+  max_rows : Int32,
   compute_filter : String,
 ) -> Scenario raise {
   let (run, issuer) = captured_graph_fixture(
@@ -159,7 +159,7 @@ pub fn output_identity(output : @execution.CompletedOutput) -> String {
 
 ///|
 #export_name("workersOutputRows")
-pub fn output_rows(output : @execution.CompletedOutput) -> Int {
+pub fn output_rows(output : @execution.CompletedOutput) -> Int32 {
   @execution.completed_row_count(output)
 }
 
@@ -175,7 +175,7 @@ pub fn failure_text(error : Error) -> String {
 
 ///|
 #export_name("workersArithmeticFailure")
-pub fn arithmetic_failure(scenario : Scenario) -> Array[Int] {
+pub fn arithmetic_failure(scenario : Scenario) -> Array[Int32] {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(scenario.installed),
   )

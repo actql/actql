@@ -3,16 +3,16 @@
 struct PublicationOrders {
   results : CheckedResults
   orders : Array[PublicationOrder]
-  work : Int
-  text_bytes : Int
+  work : Int32
+  text_bytes : Int32
 }
 
 ///|
 pub fn resolve_publication_orders(
   results : CheckedResults,
-  max_results~ : Int,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  max_results~ : Int32,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[PublicationOrders, Issue] {
   try {
     if max_results < 0 || max_work < 0 || max_text_bytes < 0 {
@@ -56,19 +56,19 @@ pub fn publication_orders_results(p : PublicationOrders) -> CheckedResults {
 }
 
 ///|
-pub fn publication_orders_count(p : PublicationOrders) -> Int {
+pub fn publication_orders_count(p : PublicationOrders) -> Int32 {
   p.orders.length()
 }
 
 ///|
 pub fn publication_order_at(
   p : PublicationOrders,
-  index : Int,
+  index : Int32,
 ) -> PublicationOrder? {
   p.orders.get(index)
 }
 
 ///|
-pub fn publication_orders_usage(p : PublicationOrders) -> (Int, Int) {
+pub fn publication_orders_usage(p : PublicationOrders) -> (Int32, Int32) {
   (p.work, p.text_bytes)
 }

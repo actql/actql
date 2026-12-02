@@ -58,10 +58,10 @@ fn bind_duckdb_join_candidate(
   registration : @connector.CapabilityRegistration,
   preparation : DuckDBJoinPreparation,
   validation : @execution.FixedJoinValidationLimits,
-  output_ceiling : Int,
+  output_ceiling : Int32,
   estimates : Array[@cost.SerialEstimateLine],
   quantities : @connector.QueryQuantities,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[
   @connector.PreparedCompute[@duckdb.FixedCompute],
   DuckDBComputeCandidateIssue,

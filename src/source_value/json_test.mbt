@@ -1,20 +1,20 @@
 ///|
 fn limits(
-  bytes? : Int = 1000000,
-  nodes? : Int = 100000,
-  depth? : Int = 20000,
-) -> ParseLimits {
+  bytes~ : Int32 = 1000000,
+  nodes~ : Int32 = 100000,
+  depth~ : Int32 = 20000,
+) -> @source_value.ParseLimits {
   { max_input_bytes: bytes, max_nodes: nodes, max_depth: depth, }
 }
 
 ///|
-fn parsed(text : String) -> Node {
-  parse_json(text, limits()).unwrap()
+fn parsed(text : String) -> @source_value.Node {
+  @source_value.parse_json(text, limits()).unwrap()
 }
 
 ///|
-fn rejected(text : String) -> ParseError raise {
-  match parse_json(text, limits()) {
+fn rejected(text : String) -> @source_value.ParseError raise {
+  match @source_value.parse_json(text, limits()) {
     Err(error) => error
     Ok(_) => fail("expected JSON rejection")
   }
@@ -96,7 +96,7 @@ test "JSON grammar rejects malformed tokens separators strings and trailing docu
       "\"raw\nline\"", "\"raw\tcontrol\"", "\"\\x20\"", "\"\\u12g4\"", "\"\\u123\"",
       "\"\\v\"", "\"\\'\"",
     ] {
-    assert_true(parse_json(text, limits()) is Err(_))
+    assert_true(@source_value.parse_json(text, limits()) is Err(_))
   }
   for text in ["null null", "{}[]", "1true"] {
     assert_eq(rejected(text).issue, TrailingContent)

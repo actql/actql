@@ -86,7 +86,7 @@ test "derived operation preparation spends one aggregate work budget across its 
 ///|
 fn assert_derived_application(
   p : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
   inputs : Array[@capacity_program_step.BoundInput],
   expected : Int64,
 ) -> @capacity_program_step.StepBound raise {

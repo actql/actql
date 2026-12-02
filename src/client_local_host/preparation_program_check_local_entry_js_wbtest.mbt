@@ -4,8 +4,8 @@ test "same parent backs original Local child before entry across both one-byte-s
   assert_eq(program_source_local_entry_retained_bytes, 416L)
   for retention in [true, false] {
     let (parent, owner, input) = registration_pipeline_fixture()
-    prepare_program_check_source_pipeline(owner).unwrap() |> ignore
-    reconcile_program_check_source_pipeline(owner).unwrap()
+    prepare_program_check_source_pipeline(owner) |> ignore
+    reconcile_program_check_source_pipeline(owner)
     let original = owner.source_registration.unwrap()
     let read = @checked.parsed_source_registration_read(original)
     let prefix = @context.source_registration_pipeline_work(read)
@@ -27,7 +27,9 @@ test "same parent backs original Local child before entry across both one-byte-s
         limits.execution_bytes - before.1 - 608L + 1L
       },
     ).unwrap()
-    let refused = prepare_program_check_source_local_entry(owner)
+    let refused = Ok(prepare_program_check_source_local_entry(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -40,7 +42,7 @@ test "same parent backs original Local child before entry across both one-byte-s
     assert_eq(@context.source_registration_pipeline_work(read), prefix)
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
     assert_eq(
-      prepare_program_check_source_local_entry(owner).unwrap(),
+      prepare_program_check_source_local_entry(owner),
       RegistrationLocal,
     )
     let observed = @context.source_registration_local_entry_work(read)
@@ -53,7 +55,10 @@ test "same parent backs original Local child before entry across both one-byte-s
     assert_true(@context.source_registration_local_groups_work(read) is None)
     assert_eq(@context.source_registration_pipeline_work(read), prefix)
     assert_true(
-      prepare_program_check_source_local_entry(owner) is Err(WrongPhase),
+      (Ok(prepare_program_check_source_local_entry(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase),
     )
     assert_true(
       @resources.begin_preparation_phase_work64(
@@ -64,18 +69,15 @@ test "same parent backs original Local child before entry across both one-byte-s
       )
       is Err(AlreadyClaimed),
     )
-    reconcile_program_check_source_local_entry(owner).unwrap()
+    reconcile_program_check_source_local_entry(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + 416L, before.1 + 416L)),
     )
     assert_true(
-      physical_equal(
-        take_program_check_source_registration(owner).unwrap(),
-        original,
-      ),
+      physical_equal(take_program_check_source_registration(owner), original),
     )
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     assert_true(
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )
@@ -105,26 +107,37 @@ test "Local entrance current callback cannot reenter or construct a child after 
     }
     !stop.val
   })
-  prepare_program_check_source_pipeline(owner).unwrap() |> ignore
-  reconcile_program_check_source_pipeline(owner).unwrap()
+  prepare_program_check_source_pipeline(owner) |> ignore
+  reconcile_program_check_source_pipeline(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
   )
   action.val = Some(() => {
-    if clear_program_check_preparation(owner) is Err(WrongPhase) {
+    if (Ok(clear_program_check_preparation(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
-    if prepare_program_check_source_local_entry(owner) is Err(WrongPhase) {
+    if (Ok(prepare_program_check_source_local_entry(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })
   stop.val = true
   let before = calls.val
   assert_true(
-    prepare_program_check_source_local_entry(owner)
+    (Ok(prepare_program_check_source_local_entry(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None
@@ -132,6 +145,6 @@ test "Local entrance current callback cannot reenter or construct a child after 
   assert_eq(flags.val, 7)
   assert_true(@context.source_registration_local_entry_work(read) is None)
   assert_true(@context.source_registration_local_phase(read) is None)
-  clear_program_check_preparation(owner).unwrap()
+  clear_program_check_preparation(owner)
   abort_request_preparation_after_cleanup(parent).unwrap()
 }

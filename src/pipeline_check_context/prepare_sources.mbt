@@ -18,10 +18,10 @@ pub enum PrepareSourcesIssue {
 pub fn prepare_program_sources(
   selected : SelectedPolicyContext,
   bounds : Array[Array[@step_bounds.TargetRows]],
-  locations : Array[Array[(Int, Int)]],
+  locations : Array[Array[(Int32, Int32)]],
   limits : @sourceviews.RequestLimits,
-  max_bindings~ : Int,
-  max_slots~ : Int,
+  max_bindings~ : Int32,
+  max_slots~ : Int32,
 ) -> Result[SourceProducerContext, PrepareSourcesIssue] {
   prepare_program_sources_internal(
     selected,
@@ -39,10 +39,10 @@ pub fn prepare_program_sources(
 /// checks remain mandatory. This does not admit rows or authorize acquisition.
 pub fn prepare_program_source_acquisitions(
   selected : SelectedPolicyContext,
-  locations : Array[Array[(Int, Int)]],
+  locations : Array[Array[(Int32, Int32)]],
   limits : @sourceviews.RequestLimits,
-  max_bindings~ : Int,
-  max_slots~ : Int,
+  max_bindings~ : Int32,
+  max_slots~ : Int32,
 ) -> Result[SourceProducerContext, PrepareSourcesIssue] {
   prepare_program_sources_internal(
     selected,
@@ -61,8 +61,8 @@ pub fn prepare_program_source_acquisitions(
 pub fn prepare_program_source_acquisitions_auto(
   selected : SelectedPolicyContext,
   limits : @sourceviews.RequestLimits,
-  max_bindings~ : Int,
-  max_slots~ : Int,
+  max_bindings~ : Int32,
+  max_slots~ : Int32,
 ) -> Result[SourceProducerContext, PrepareSourcesIssue] {
   prepare_program_sources_internal(
     selected,
@@ -78,10 +78,10 @@ pub fn prepare_program_source_acquisitions_auto(
 fn prepare_program_sources_internal(
   selected : SelectedPolicyContext,
   bounds : Array[Array[@step_bounds.TargetRows]]?,
-  locations : Array[Array[(Int, Int)]]?,
+  locations : Array[Array[(Int32, Int32)]]?,
   limits : @sourceviews.RequestLimits,
-  max_bindings~ : Int,
-  max_slots~ : Int,
+  max_bindings~ : Int32,
+  max_slots~ : Int32,
 ) -> Result[SourceProducerContext, PrepareSourcesIssue] {
   if limits.max_work < 0 ||
     limits.max_pairs < 0 ||

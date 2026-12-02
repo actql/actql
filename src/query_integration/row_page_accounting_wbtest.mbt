@@ -1,7 +1,7 @@
 ///|
 fn row_page_observation(
-  native_type? : String = "int",
-  site_generation? : Int = 1,
+  native_type~ : String = "int",
+  site_generation~ : Int32 = 1,
 ) -> @salesforce_catalog.CatalogObservation {
   let listing = @salesforce_catalog.project_resource_listing(
     @utf8.encode("{\"sobjects\":[{\"name\":\"r\",\"queryable\":true}]}"),
@@ -128,10 +128,10 @@ fn row_page_acquisition() -> (
 ///|
 fn row_page_run(
   nonce : String,
-  transfer_bytes? : Int64 = 1024L,
-  max_page_bytes? : Int = 128,
-  verify? : (@row_host.RowAttempt) -> Bool = _ => true,
-  original_inventory? : Bool = false,
+  transfer_bytes~ : Int64 = 1024L,
+  max_page_bytes~ : Int32 = 128,
+  verify~ : (@row_host.RowAttempt) -> Bool = _ => true,
+  original_inventory~ : Bool = false,
 ) -> (@row_host.RowRun, @resources.Ledger, @salesforce_catalog.ReadProjection) raise {
   let (declaration, acquisition) = row_page_acquisition()
   let plan = @salesforce_host.recheck_installed_salesforce_row_projection(
@@ -275,7 +275,7 @@ test "borrowed Direct Source projection keeps captured custody across abort and 
 }
 
 ///|
-fn row_page_body(id : Int) -> Bytes {
+fn row_page_body(id : Int32) -> Bytes {
   @utf8.encode(
     "{\"totalSize\":1,\"done\":true,\"records\":[{\"id\":" +
     id.to_string() +

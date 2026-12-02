@@ -2,8 +2,8 @@
 fn unnest_as_expected(
   struct_value : Bool,
   with_offset : Bool,
-  tail_override? : String? = None,
-  fields_override? : String? = None,
+  tail_override~ : String? = None,
+  fields_override~ : String? = None,
 ) -> @program.Program {
   let declarations = if struct_value {
     (
@@ -86,7 +86,7 @@ test "Pipe AS retains the scalar value table under its new range" {
     )
     is Checked(_),
   )
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM UNNEST(@items) element |> AS `current` |> WHERE current > 0 |> SELECT current AS value |> ORDER BY value",
       syntax_limits(),
@@ -205,7 +205,7 @@ test "AS preserves scalar value-table kind across repeated aliases" {
       "FROM UNNEST(@items) element |> AS first |> AS `current` |> WHERE current > 0 |> SELECT current AS value |> ORDER BY value",
       "FROM UNNEST(@items) element |> AS `Current` |> WHERE `CURRENT` > 0 |> SELECT current AS value |> ORDER BY value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..fixture_context(),
@@ -217,7 +217,7 @@ test "AS preserves scalar value-table kind across repeated aliases" {
     assert_eq(semantic(actual), semantic(expected), msg=text)
   }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM UNNEST(@items) element |> AS `current` |> RENAME current AS next |> SELECT next",
         syntax_limits(),
@@ -240,7 +240,7 @@ test "AS does not authorize editing implicit object members" {
       operation +
       " |> SELECT position"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         {
           ..fixture_context(),
@@ -262,7 +262,7 @@ test "AS cannot bypass the existing whole-object DISTINCT refusal" {
       "FROM UNNEST(@items) element |> AS `current` |> DISTINCT |> SELECT id", "FROM UNNEST(@items) element WITH OFFSET position |> AS `current` |> DISTINCT |> SELECT id",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         {
           ..fixture_context(),

@@ -1,15 +1,16 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectMappingShapeIssueKind {
   InvalidLimits
   WorkLimit
   MissingMapping
   TargetMismatch
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectMappingShapeIssue {
   kind : EffectMappingShapeIssueKind
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
 }
 
@@ -21,7 +22,9 @@ pub fn effect_mapping_shape_issue_kind(
 }
 
 ///|
-pub fn effect_mapping_shape_issue_stage(issue : EffectMappingShapeIssue) -> Int {
+pub fn effect_mapping_shape_issue_stage(
+  issue : EffectMappingShapeIssue,
+) -> Int32 {
   issue.stage_index
 }
 
@@ -57,7 +60,7 @@ pub struct EffectMappingShapes {
   effects : EffectResultBindings
   mappings : @environment.MappingContractShapes
   entries : Array[EffectMappingShapeBinding]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -75,20 +78,20 @@ pub fn effect_mapping_shapes_environment(
 }
 
 ///|
-pub fn effect_mapping_shape_count(value : EffectMappingShapes) -> Int {
+pub fn effect_mapping_shape_count(value : EffectMappingShapes) -> Int32 {
   value.entries.length()
 }
 
 ///|
 pub fn effect_mapping_shape_at(
   value : EffectMappingShapes,
-  index : Int,
+  index : Int32,
 ) -> EffectMappingShapeBinding? {
   value.entries.get(index)
 }
 
 ///|
-pub fn effect_mapping_shapes_work(value : EffectMappingShapes) -> Int {
+pub fn effect_mapping_shapes_work(value : EffectMappingShapes) -> Int32 {
   value.work
 }
 
@@ -111,7 +114,7 @@ fn effect_mapping_shape_issue(
 pub fn bind_effect_mapping_shapes(
   effects : EffectResultBindings,
   mappings : @environment.MappingContractShapes,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[EffectMappingShapes, EffectMappingShapeIssue] {
   if max_work < 0 {
     return Err({ kind: InvalidLimits, stage_index: -1, effect_id: "", })

@@ -1,8 +1,8 @@
 ///|
-const MOCK_EFFECT_SOURCE_EVIDENCE_KIND : Int = 15
+const MOCK_EFFECT_SOURCE_EVIDENCE_KIND : Int32 = 15
 
 ///|
-const MOCK_EFFECT_COMPUTE_KIND : Int = 16
+const MOCK_EFFECT_COMPUTE_KIND : Int32 = 16
 
 ///|
 priv struct StoredMockEffectSourceEvidence {
@@ -43,7 +43,7 @@ priv struct StoredMockEffectArtifactBody {
 }
 
 ///|
-fn mock_effect_descriptor_field(wire : Bytes, offset : Int) -> Int {
+fn mock_effect_descriptor_field(wire : Bytes, offset : Int32) -> Int32 {
   wire[offset].to_int() |
   (wire[offset + 1].to_int() << 8) |
   (wire[offset + 2].to_int() << 16) |
@@ -54,7 +54,7 @@ fn mock_effect_descriptor_field(wire : Bytes, offset : Int) -> Int {
 // Input arrays are references to accounted Source/identity backing. The
 // quote covers the new ordinal table, the Common issuer's metadata and the
 // Source-specific logical/observation constructors through the handoff.
-fn mock_effect_source_evidence_capacity(count : Int) -> Int64? {
+fn mock_effect_source_evidence_capacity(count : Int32) -> Int64? {
   guard count > 0 && count <= 1024 else { return None }
   let slots = count.to_int64()
   guard @execution.preparation_array_representation(9L, 9L * slots, true)
@@ -82,10 +82,10 @@ fn mock_effect_source_evidence_capacity(count : Int) -> Int64? {
 ///|
 fn seal_original_mock_effect_sources(
   value : Instance,
-  start : Int,
+  start : Int32,
   completed : String,
   record : StoredOriginalMetadata,
-) -> Int {
+) -> Int32 {
   guard value.physical_starts.get(start) is Some(custody) &&
     custody.mock_effect_compute is Some(compute) &&
     compute.source_evidence is None else {
@@ -169,12 +169,12 @@ fn seal_original_mock_effect_sources(
 ///|
 fn issue_original_mock_effect_sources(
   value : Instance,
-  start : Int,
+  start : Int32,
   original : MockEffectJournalObservationOriginal,
   managed : @local_host.ClientInstalledManagedRun,
   compute : StoredMockEffectCompute,
   completed : String,
-) -> Result[@host.ClientEffectDirectSourcesPublication, Int] {
+) -> Result[@host.ClientEffectDirectSourcesPublication, Int32] {
   let materials = original.journal.materials
   let prepared = materials.prepared
   let request = original.effect.request
@@ -308,7 +308,7 @@ fn issue_original_mock_effect_sources(
 ///|
 fn mock_effect_work_issue(
   issue : @local_host.ClientInstalledManagedRunIssue,
-) -> Int {
+) -> Int32 {
   match issue {
     ForeignOriginal | Retired => -32
     InsufficientCapacity
@@ -326,7 +326,7 @@ fn mock_effect_work_issue(
 fn begin_original_mock_effect_task_drive(
   compute : StoredMockEffectCompute,
   evidence : StoredMockEffectSourceEvidence,
-) -> Int {
+) -> Int32 {
   compute.attempted = true
   let graph = @strategy.captured_dag_graph(
     @strategy.captured_effect_run_dag(compute.dag),
@@ -384,7 +384,9 @@ fn begin_original_mock_effect_task_drive(
 }
 
 ///|
-fn mock_effect_task_issue(issue : @local_host.LocalValuesExecutionIssue) -> Int {
+fn mock_effect_task_issue(
+  issue : @local_host.LocalValuesExecutionIssue,
+) -> Int32 {
   match issue {
     Fenced => -32
     Driver(issue) => -managed_task_dispatch_issue_code(issue)
@@ -395,9 +397,9 @@ fn mock_effect_task_issue(issue : @local_host.LocalValuesExecutionIssue) -> Int 
 ///|
 fn advance_original_mock_effect_tasks(
   value : Instance,
-  start : Int,
+  start : Int32,
   at : String,
-) -> Int {
+) -> Int32 {
   guard value.physical_starts.get(start) is Some(custody) &&
     custody.mock_effect_compute is Some(compute) &&
     compute.source_evidence is Some(evidence) &&
@@ -533,7 +535,7 @@ fn advance_original_mock_effect_artifacts(
   result : @local_host.LocalValuesExecution,
   inputs : @strategy.CapturedEffectInputs,
   unit : @host.ClientEffectCombinedSourceUnit,
-) -> Int {
+) -> Int32 {
   let count = @strategy.captured_effect_local_result_count(inputs)
   guard count > 0 else { return -31 }
   guard drive.artifacts is Some(artifacts) else {
@@ -646,7 +648,7 @@ fn advance_original_mock_effect_artifacts(
 ///|
 fn mock_effect_artifact_issue(
   issue : @local_host.InstalledEffectResultCaptureIssue,
-) -> Int {
+) -> Int32 {
   match issue {
     Unit(Run(issue)) => mock_effect_work_issue(issue)
     _ => -31
@@ -686,7 +688,7 @@ fn retain_original_mock_effect_inputs(
   original : MockEffectJournalObservationOriginal,
   managed : @local_host.ClientInstalledManagedRun,
   compute : StoredMockEffectCompute,
-) -> Result[@strategy.CapturedEffectInputs, Int] {
+) -> Result[@strategy.CapturedEffectInputs, Int32] {
   guard @builtin.configured_local_module(
       @builtin.configured_host_modules(compute.host),
     )
@@ -789,8 +791,8 @@ fn prepare_original_mock_effect_source_unit(
 ///|
 fn fail_original_mock_effect_tasks(
   compute : StoredMockEffectCompute,
-  code : Int,
-) -> Int {
+  code : Int32,
+) -> Int32 {
   compute.attempted = true
   if compute.task_drive is Some(drive) {
     drive.failed = true
@@ -802,7 +804,7 @@ fn fail_original_mock_effect_tasks(
 fn produce_original_mock_effect_work(
   value : Instance,
   record : StoredOriginalMetadata,
-) -> Int {
+) -> Int32 {
   if record.invoked {
     return -33
   }

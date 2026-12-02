@@ -337,7 +337,7 @@ pub fn ResidentSavedOutput::recover(
   transfer_journal : @transfer_journal.Journal,
   client : @http.Client,
   origin : String,
-  max_transfers : Int,
+  max_transfers : Int32,
 ) -> ResidentDelivery {
   let owned = Some(self.payload)
   let failure = issue => { payload: owned, result: Err(issue), }

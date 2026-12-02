@@ -19,7 +19,7 @@ test "Salesforce original Base64 geometry includes full strings Unicode and fail
     // including duplicates and one-short/malformed grammar prefixes.
     assert_eq(
       sf_initialization_original_geometry(encoded, 4000000, 2),
-      Some((bytes.length(), Int::min(expected, 2))),
+      Some((bytes.length(), Int32::min(expected, 2))),
     )
     assert_true(
       sf_initialization_original_geometry(encoded, bytes.length() - 1, 400000)

@@ -17,9 +17,9 @@ pub fn prepare_installation_publication_storage_binding(
   store_contract_wire : String,
   store_authority_cid : String,
   key_generation_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[InstallationPublicationStorageBinding, PublicationContractIssue] {
   if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(InvalidLimits)
@@ -72,9 +72,9 @@ pub fn prepare_installation_publication_storage_binding(
 pub fn read_installation_publication_storage_binding(
   wire : String,
   expected_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[InstallationPublicationStorageBinding, PublicationContractIssue] {
   // Reject the code-unit lower bound before allocating the preserving UTF-8
   // input. The full parser/Writer still checks exact bytes, nodes and depth.

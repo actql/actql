@@ -131,10 +131,10 @@ fn holder_effect_catalog_grant_scope(
     fields[14] == dispatch_cid else {
     return None
   }
-  let generation : Int = @string.from_str(execution[1]) catch {
+  let generation : Int32 = @string.from_str(execution[1]) catch {
     _ => return None
   }
-  let attempt : Int = @string.from_str(route[6]) catch { _ => return None }
+  let attempt : Int32 = @string.from_str(route[6]) catch { _ => return None }
   guard generation >= 0 && attempt >= 0 else { return None }
   Some({
     principal: configured.principal,

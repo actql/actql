@@ -136,9 +136,9 @@ pub fn bind_generated_content_observation(
   input_artifact : RunEvidenceValue,
   candidate : GeneratedContentReference,
   content : @admitted.CheckedValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[BoundContentGeneration, RunEvidenceValueIssue] {
   if template.name != "bound_invocation_template" ||
     !content_template_requires_generation(template) {
@@ -322,7 +322,7 @@ pub fn content_generation_private_holding_cid(
 /// The index is an occurrence, never a content-CID deduplication key.
 pub fn captured_content_generation_count(
   captured : PublicationContract,
-) -> Int? {
+) -> Int32? {
   if captured.name != "captured_run" {
     return None
   }
@@ -341,7 +341,7 @@ pub fn captured_content_generation_storage(
   captured : PublicationContract,
   definition : PublicationContract,
   store_authority_cid : String,
-  index : Int,
+  index : Int32,
 ) -> (String, String, String, Int64, Array[(String, String, String, String)])? {
   if captured.name != "captured_run" || definition.name != "run_definition" {
     return None
@@ -411,7 +411,7 @@ pub fn readmit_captured_generated_content_observation(
   node_id : String,
   barrier_cid : String,
   store_authority_cid : String,
-  index : Int,
+  index : Int32,
   candidate : StoredGeneratedContentReference,
   content : @admitted.CheckedValue,
 ) -> Result[BoundContentGeneration, RunEvidenceValueIssue] {
@@ -508,7 +508,7 @@ pub fn bound_content_generation_availability(
 /// envelope is evidence, not a ReferenceIssuer or renewed read authority.
 fn content_generation_capture_field(
   generation : BoundContentGeneration,
-  index : Int,
+  index : Int32,
 ) -> @json.CanonicalValue? {
   if bound_content_generation_value(generation) is None {
     return None
@@ -522,7 +522,7 @@ fn content_generation_capture_field(
 // callback on every original boundary.
 fn content_generation_capture_field_data(
   generation : BoundContentGeneration,
-  index : Int,
+  index : Int32,
 ) -> @json.CanonicalValue? {
   match index {
     0 => Some(generation.derivation.value)
@@ -607,9 +607,9 @@ pub fn issue_content_run_invocation(
   template : RunEvidenceValue,
   observation : RunEvidenceValue,
   expected : Array[BoundContentGeneration],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, RunEvidenceValueIssue] {
   // Model observations still require their own complete capture proof. The
   // joint capture issuer must be connected before a mixed component can pass.
@@ -680,9 +680,9 @@ pub fn issue_content_model_run_invocation(
   observation : RunEvidenceValue,
   models : Array[BoundModelSlotCapture],
   generations : Array[BoundContentGeneration],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, RunEvidenceValueIssue] {
   match
     verify_content_invocation_observation(template, observation, generations) {

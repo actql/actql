@@ -2,7 +2,7 @@
 /// Selected JSON-page reader representation. Inputs are rejection bounds,
 /// never Ledger limits, permission, reservations or runtime heap measurements.
 /// The original acquisition still reserves this declaration on its B parent.
-pub fn installed_source_reader_policy() -> Array[Int] {
+pub fn installed_source_reader_policy() -> Array[Int32] {
   let preparation = @publication_host.client_standard_program_preparation_limits()
   let values = @publication_host.client_standard_values_sequence_limits()
   [
@@ -18,9 +18,9 @@ pub fn installed_source_reader_policy() -> Array[Int] {
 /// parse_json_bytes owns a separate decoded String. No ASCII eligibility or
 /// string-value normalization is inferred, and no capacity is granted here.
 fn installed_source_response_workspace(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @source.json_literal_construction_extent(bytes, nodes, depth)
     is Some(literal) &&
@@ -41,7 +41,7 @@ fn installed_source_response_workspace(
     quoted_utf16_units: 0,
     longest_quoted_utf16: 0,
     longest_atom_utf16: 0,
-    depth_upper: Int::min(nodes, depth),
+    depth_upper: Int32::min(nodes, depth),
   })
   let source : @execution.PreparationRepresentationUnits = {
     record_headers: literal.record_headers,
@@ -76,9 +76,9 @@ fn installed_source_response_workspace(
 
 ///|
 fn installed_source_response_preserving_workspace(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @decode.preserving_json_admission_construction_inventory(
       bytes, nodes, depth,
@@ -100,12 +100,12 @@ fn installed_source_response_preserving_workspace(
 /// owner. The original Bytes are already held. The returned checker keeps
 /// its new profile, table and selection while borrowing the prior checker.
 pub fn installed_calendar_artifact_construction_capacity(
-  bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_zones : Int,
-  max_transitions : Int,
-  policy_fields : Int,
+  bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_zones : Int32,
+  max_transitions : Int32,
+  policy_fields : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard bytes >= 0 &&
     max_nodes >= 0 &&
@@ -116,10 +116,10 @@ pub fn installed_calendar_artifact_construction_capacity(
     return None
   }
   // Each parsed node and each object key consumes original input bytes.
-  let nodes = Int::min(bytes, max_nodes)
-  let depth = Int::min(max_depth, nodes)
-  let zones = Int::min(max_zones, nodes).to_int64()
-  let transitions = Int::min(max_transitions, nodes).to_int64()
+  let nodes = Int32::min(bytes, max_nodes)
+  let depth = Int32::min(max_depth, nodes)
+  let zones = Int32::min(max_zones, nodes).to_int64()
+  let transitions = Int32::min(max_transitions, nodes).to_int64()
   let n = nodes.to_int64()
   guard installed_source_response_workspace(bytes, nodes, depth) is Some(parser) &&
     @encode.hash_writer_construction_inventory(nodes, depth) is Some(hash) &&
@@ -130,7 +130,7 @@ pub fn installed_calendar_artifact_construction_capacity(
     )
     is Some(object) &&
     @decode.closed_object_field_construction_extent(
-      Some(Int::max(4, policy_fields)),
+      Some(Int32::max(4, policy_fields)),
       4,
       2L,
     )
@@ -209,9 +209,9 @@ pub fn installed_calendar_artifact_construction_capacity(
 
 ///|
 pub fn installed_json_source_reader_capacity(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   installed_json_source_reader_capacity_with_decoder(
     limits, columns, secret_bytes, installed_source_response_workspace,
@@ -222,9 +222,9 @@ pub fn installed_json_source_reader_capacity(
 /// The same JSON reader with portable Core cursor progress. This replaces its
 /// old cursor Set entries, not the identity Set, physical reader or parent.
 pub fn installed_json_cursor_source_reader_capacity(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   installed_json_source_reader_capacity_with_decoder(
     limits,
@@ -272,13 +272,13 @@ fn installed_source_cursor_progress_inventory(
 
 ///|
 fn installed_source_reader_retained_inventory(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
-  track_row_identity? : Bool = true,
-  received? : (Int64, Int)? = None,
-  cursor_progress? : Bool = false,
-  codec_identities? : Bool = false,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  track_row_identity~ : Bool = true,
+  received~ : (Int64, Int32)? = None,
+  cursor_progress~ : Bool = false,
+  codec_identities~ : Bool = false,
 ) -> @execution.PreparationRepresentationUnits? {
   // Same field order as the installed JSON reader's immutable limits view.
   // response/total/nodes/depth/rows/totalRows/pages/pageSize/cursor/identity/
@@ -491,13 +491,13 @@ fn installed_source_reader_control_inventory() -> @execution.PreparationRepresen
 
 ///|
 fn installed_json_source_reader_capacity_with_decoder(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
-  response_workspace : (Int, Int, Int) -> @execution.PreparationRepresentationUnits?,
-  sequential_preserving? : Bool = false,
-  cursor_progress? : Bool = false,
-  codec_identities? : Bool = false,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  response_workspace : (Int32, Int32, Int32) -> @execution.PreparationRepresentationUnits?,
+  sequential_preserving~ : Bool = false,
+  cursor_progress~ : Bool = false,
+  codec_identities~ : Bool = false,
 ) -> @execution.ExecutionCapacity? {
   guard installed_source_reader_retained_inventory(
       limits,
@@ -677,11 +677,11 @@ fn installed_json_source_reader_capacity_with_decoder(
 /// actual inventory with the SAME JSON response/row/failed-body recipe. Neither
 /// this quote nor a matching operation name issues a grant or an admission.
 pub fn installed_gmail_thread_reader_capacity(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
-  list_pages : Int,
-  mailbox_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  list_pages : Int32,
+  mailbox_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard limits.length() == 16 &&
     columns == 5 &&
@@ -766,10 +766,10 @@ pub fn installed_gmail_thread_reader_capacity(
 /// prefixes. Compose this selected inventory with the existing JSON/HTTP
 /// recipe; neither amount issues an Account grant or a new Resource owner.
 pub fn installed_slack_source_reader_capacity(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
-  protocol_pages : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
+  protocol_pages : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard limits.length() == 16 &&
     columns == 11 &&
@@ -857,9 +857,9 @@ pub fn installed_slack_source_reader_capacity(
 /// infers HTTP permission from a byte limit; Core still admits the full reader
 /// on its original acquisition. Missing/overflowing constructors fail closed.
 pub fn installed_json_source_reader_capacity_with_request(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
   request : @execution.ExecutionCapacity?,
 ) -> @execution.ExecutionCapacity? {
   guard request is Some(request) &&
@@ -876,9 +876,9 @@ pub fn installed_json_source_reader_capacity_with_request(
 /// sequential peak reuse, a new allowance, or permission to construct/send.
 /// Preserve the legacy Set reader's request entry above unchanged.
 pub fn installed_json_cursor_source_reader_capacity_with_request(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
   request : @execution.ExecutionCapacity?,
 ) -> @execution.ExecutionCapacity? {
   guard request is Some(request) &&
@@ -894,9 +894,9 @@ pub fn installed_json_cursor_source_reader_capacity_with_request(
 /// identity progress. The same original request and reader remain charged
 /// on both axes. This selects construction DATA, never a read grant.
 pub fn installed_json_identity_cursor_source_reader_capacity_with_request(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
   request : @execution.ExecutionCapacity?,
 ) -> @execution.ExecutionCapacity? {
   guard request is Some(request) &&
@@ -920,9 +920,9 @@ pub fn installed_json_identity_cursor_source_reader_capacity_with_request(
 /// The installing caller must actually use preserving parsing and exact-key
 /// admission; this quantity grants no parser mode, admission or capacity.
 pub fn installed_preserving_json_source_reader_capacity_with_request(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
   request : @execution.ExecutionCapacity?,
 ) -> @execution.ExecutionCapacity? {
   guard request is Some(request) &&
@@ -950,12 +950,12 @@ pub fn installed_preserving_json_source_reader_capacity_with_request(
 /// no generic JSON row serialization or a second raw decoder is selected.
 /// A missing native constructor quote remains unavailable, never zero/default.
 pub fn installed_native_source_reader_capacity(
-  limits : Array[Int],
-  columns : Int,
-  secret_bytes : Int,
+  limits : Array[Int32],
+  columns : Int32,
+  secret_bytes : Int32,
   native : @execution.ExecutionCapacity?,
-  received? : (Int64, Int)? = None,
-  max_query_bytes? : Int = 0,
+  received~ : (Int64, Int32)? = None,
+  max_query_bytes~ : Int32 = 0,
 ) -> @execution.ExecutionCapacity? {
   if max_query_bytes < 0 {
     return None

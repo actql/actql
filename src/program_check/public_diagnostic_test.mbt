@@ -37,8 +37,8 @@ test "missing analytic policy is a typed configuration refusal" {
     @program_check.diagnostic_cause(diagnostic)
     is Closure(
       Operations(
-        Index(MissingAnalyticCeiling(_, "max_analytic_input_wire_bytes"))
-      )
+        Index(MissingAnalyticCeiling(_, "max_analytic_input_wire_bytes")),
+      ),
     ),
   )
 }

@@ -7,12 +7,13 @@ struct OriginalStateComparison[T] {
   mut claim : FundedReadClaim[T]?
   mut origin : T?
   mut document : OriginalStateDocument?
-  total : Int
-  mut position : Int
+  total : Int32
+  mut position : Int32
   mut terminal : Bool
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OriginalStateComparisonIssue {
   InvalidBounds
   InvalidQuantum
@@ -20,13 +21,13 @@ pub(all) enum OriginalStateComparisonIssue {
   Original(OriginalReadIssue)
   RecordMismatch
   Terminal
-} derive(Eq, Debug)
+}
 
 ///|
 pub enum OriginalStateComparisonPoll {
-  ComparisonContinue(work~ : Int)
-  ComparisonComplete(work~ : Int)
-  ComparisonFailed(OriginalStateComparisonIssue, work~ : Int)
+  ComparisonContinue(work~ : Int32)
+  ComparisonComplete(work~ : Int32)
+  ComparisonFailed(OriginalStateComparisonIssue, work~ : Int32)
 }
 
 ///|
@@ -34,7 +35,7 @@ pub fn[T] start_original_state_comparison(
   claim : FundedReadClaim[T],
   origin : T,
   document : OriginalStateDocument,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[OriginalStateComparison[T], OriginalStateComparisonIssue] {
   let descriptor = claim.descriptor
   let n = descriptor.reservations.length()
@@ -80,7 +81,7 @@ pub fn[T] cancel_original_state_comparison(
 ///|
 pub fn[T] advance_original_state_comparison(
   value : OriginalStateComparison[T],
-  quantum : Int,
+  quantum : Int32,
 ) -> OriginalStateComparisonPoll {
   if quantum < 1 {
     return ComparisonFailed(InvalidQuantum, work=0)

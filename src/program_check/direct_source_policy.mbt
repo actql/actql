@@ -15,7 +15,7 @@ fn prepare_direct_source_policy(
   request : @sourceviews.ParameterizedRequest,
   response : SourceResponsePolicy,
   response_cid : String,
-  request_value_policy? : @environment.SourceDataPolicy? = None,
+  request_value_policy~ : @environment.SourceDataPolicy? = None,
 ) -> DirectSourcePolicy raise UnitBuildFailure {
   guard physical_equal(
     @sourceviews.request_input(@sourceviews.parameterized_request(request)),

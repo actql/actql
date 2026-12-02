@@ -8,12 +8,12 @@ fn[L : RelationRows, R : RelationRows] evaluate_asof_join_rows(
   kernel : @lower.PreparedAsOfJoin,
   left : L,
   right : R,
-  max_rows : Int,
+  max_rows : Int32,
   max_search_visits : Int64,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
-  selected_ceiling? : (Int, Int64)? = None,
+  selected_ceiling~ : (Int32, Int64)? = None,
 ) -> Result[Table, RowIssue] {
   let owner = @lower.asof_join_owner(kernel)
   if !physical_equal(left.checked_owner(), owner) ||
@@ -54,7 +54,7 @@ fn[L : RelationRows, R : RelationRows] evaluate_asof_join_rows(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    let keys : Array[(Int, Int)] = []
+    let keys : Array[(Int32, Int32)] = []
     for index in 0..<@lower.asof_join_key_count(kernel) {
       if !reserve_slots(workspace, 2) || !spend_control(control, 1) {
         return Err(RowLimit)
@@ -78,7 +78,7 @@ fn[L : RelationRows, R : RelationRows] evaluate_asof_join_rows(
     if !reserve_slots(workspace, left_names.length()) {
       return Err(RowLimit)
     }
-    let left_ordinals : Map[String, Int] = Map([])
+    let left_ordinals : Map[String, Int32] = Map([])
     for index, name in left_names {
       if !spend_control(control, 1) || !spend_control_text(control, name) {
         return Err(RowLimit)
@@ -106,7 +106,7 @@ fn[L : RelationRows, R : RelationRows] evaluate_asof_join_rows(
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
-    let ties : Array[Int] = []
+    let ties : Array[Int32] = []
     for index in 0..<@lower.asof_join_tie_break_count(kernel) {
       guard @lower.asof_join_tie_break_at(kernel, index) is Some(field) else {
         return Err(InvalidRows)
@@ -153,7 +153,7 @@ fn[L : RelationRows, R : RelationRows] evaluate_asof_join_rows(
       Err(issue) => return Err(ordering_row_issue(issue))
     }
     let names : Array[String] = []
-    let columns : Array[(Bool, Int)] = []
+    let columns : Array[(Bool, Int32)] = []
     for index in 0..<@lower.asof_join_field_count(kernel) {
       if !reserve_slots(workspace, 3) || !spend_control(control, 1) {
         return Err(RowLimit)
@@ -200,8 +200,8 @@ fn[L : RelationRows, R : RelationRows] evaluate_asof_join_rows(
       return Err(RowLimit)
     }
     let equal_keys = fn(
-      left_row : Int,
-      right_row : Int,
+      left_row : Int32,
+      right_row : Int32,
     ) -> Result[Bool, RowIssue] {
       for (left_column, right_column) in keys {
         let left_value = IndexedRows::read_cell(left, left_row, left_column)
@@ -220,7 +220,10 @@ fn[L : RelationRows, R : RelationRows] evaluate_asof_join_rows(
       }
       Ok(true)
     }
-    let compare_tie = fn(first : Int, second : Int) -> Result[Int, RowIssue] {
+    let compare_tie = fn(
+      first : Int32,
+      second : Int32,
+    ) -> Result[Int32, RowIssue] {
       for column in ties {
         let first_value = IndexedRows::read_cell(right, first, column)
         let second_value = IndexedRows::read_cell(right, second, column)
@@ -245,9 +248,9 @@ fn[L : RelationRows, R : RelationRows] evaluate_asof_join_rows(
     let direction = @lower.asof_join_direction(kernel)
     let tolerance = @lower.asof_join_tolerance(kernel)
     for left_row in ordered_left {
-      let mut best : Int? = None
+      let mut best : Int32? = None
       let mut best_distance = 0L
-      let mut best_tied_with : Int? = None
+      let mut best_tied_with : Int32? = None
       for right_row in 0..<right_count {
         if !spend_control(control, 1) {
           return Err(RowLimit)

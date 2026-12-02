@@ -3,7 +3,7 @@
 // driver, final success construction and downstream execution are production.
 fn test_typed_completion(
   generated : GeneratedSequence,
-  width : Int,
+  width : Int32,
 ) -> CompletedSequence {
   try_typed_completion(generated, width, run_limits()).unwrap()
 }
@@ -11,9 +11,9 @@ fn test_typed_completion(
 ///|
 fn try_typed_completion(
   generated : GeneratedSequence,
-  width : Int,
+  width : Int32,
   limits : SequenceRunLimits,
-  mutate_original? : Bool = false,
+  mutate_original~ : Bool = false,
 ) -> Result[CompletedSequence, SequenceRunIssue] {
   let control = { remaining: 1000000, max_frames: 100, }
   let invocation = match

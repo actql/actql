@@ -1,6 +1,6 @@
 ///|
 #borrow(writer)
-extern "C" fn writer_close_retaining_files_ffi(writer : Writer) -> Int = "actql_native_filesystem_writer_close_retaining_files"
+extern "C" fn writer_close_retaining_files_ffi(writer : Writer) -> Int32 = "actql_native_filesystem_writer_close_retaining_files"
 
 ///|
 /// Preserve partial names even on finalization. Ok acknowledges only this

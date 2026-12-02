@@ -5,9 +5,9 @@ fn graph_fixture_proof(
   law : String,
   value : Int64,
   derivation : String,
-  inputs? : Array[String] = [],
-  step? : Int = 0,
-  unit? : String = "rows",
+  inputs~ : Array[String] = [],
+  step~ : Int32 = 0,
+  unit~ : String = "rows",
 ) -> @wire.ProgramProofClaim {
   let proof_inputs = inputs.copy()
   proof_inputs.sort()
@@ -72,7 +72,7 @@ fn graph_fixture_capacity(
   environment : @environment.WireEnvironment,
   stage : String,
   rows : Int64,
-  node_rows? : Int64 = rows,
+  node_rows~ : Int64 = rows,
 ) -> @context.StageCapacityInput {
   let policy = @environment.capacity_policy(
     @environment.read_capacity(environment, {

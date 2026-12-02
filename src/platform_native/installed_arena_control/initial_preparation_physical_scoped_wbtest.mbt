@@ -3,7 +3,7 @@
 // numerical profile. It deliberately has the existing small test allowance.
 fn initialization_physical_fixture(
   label : String,
-) -> (InstalledArenaHost, InstalledArenaDomain, Int) raise {
+) -> (InstalledArenaHost, InstalledArenaDomain, Int32) raise {
   let root = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
   let descriptor = process_test_open(
     @utf8.encode(root + "/" + label + ".backing\u{0}"),
@@ -54,7 +54,7 @@ fn initialization_physical_fixture(
 fn initialization_physical_finish(
   host : InstalledArenaHost,
   domain : InstalledArenaDomain,
-  descriptor : Int,
+  descriptor : Int32,
 ) -> Unit raise {
   host.close_domain_after_owner_ack(domain).unwrap()
   host.try_close().unwrap()
@@ -91,7 +91,7 @@ test "actual initialization retains its same input and waits for the last physic
   assert_true(
     @resources.take_backed_initialization_admission(initial, input) is Err(_),
   )
-  let working : @resources.PreparationCapacity[Ref[Int], Unit] = @resources.reserve_preparation_capacity(
+  let working : @resources.PreparationCapacity[Ref[Int32], Unit] = @resources.reserve_preparation_capacity(
     ledger,
     input,
     0L,

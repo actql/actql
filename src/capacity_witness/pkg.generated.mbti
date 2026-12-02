@@ -29,25 +29,25 @@ pub fn cid(WireWitness) -> String
 
 pub fn claim_arithmetic(ArithmeticClaims) -> @capacity_derivation.CheckedArithmetic
 
-pub fn claim_at(ArithmeticClaims, Int) -> WireWitness?
+pub fn claim_at(ArithmeticClaims, Int32) -> WireWitness?
 
-pub fn claim_count(ArithmeticClaims) -> Int
+pub fn claim_count(ArithmeticClaims) -> Int32
 
-pub fn claim_index(ArithmeticClaims, String) -> Int?
+pub fn claim_index(ArithmeticClaims, String) -> Int32?
 
-pub fn claim_reference_count(ArithmeticClaims) -> Int
+pub fn claim_reference_count(ArithmeticClaims) -> Int32
 
-pub fn collect_program_dependencies(Array[ProgramClaims], ClosureLimits, max_work~ : Int) -> Result[ProgramDependencies, ProgramDependencyIssue]
+pub fn collect_program_dependencies(Array[ProgramClaims], ClosureLimits, max_work~ : Int32) -> Result[ProgramDependencies, ProgramDependencyIssue]
 
 pub fn create_host_source(@capacity_policy.Ceiling, @capacity_derivation.BoundUnit, @capacity_law.RegisteredLaw, Limits) -> Result[WireWitness, Issue]
 
-pub fn create_limit(ArithmeticClaims, Array[Int], @capacity_derivation.BoundUnit, String, Enforcement, LimitLimits) -> Result[LimitClaim, Issue]
+pub fn create_limit(ArithmeticClaims, Array[Int32], @capacity_derivation.BoundUnit, String, Enforcement, LimitLimits) -> Result[LimitClaim, Issue]
 
 pub fn create_program_source(String, Int64, @capacity_derivation.BoundUnit, @capacity_law.RegisteredLaw, Limits) -> Result[ProgramProofClaim, Issue]
 
 pub fn dependencies(WireWitness) -> Array[String]
 
-pub fn dependency_count(WireWitness) -> Int
+pub fn dependency_count(WireWitness) -> Int32
 
 pub fn derivation(WireWitness) -> Derivation
 
@@ -65,7 +65,7 @@ pub fn limit_cid(LimitClaim) -> String
 
 pub fn limit_claims(LimitClaim) -> ArithmeticClaims
 
-pub fn limit_creation_usage(LimitClaim) -> (Int, Int)?
+pub fn limit_creation_usage(LimitClaim) -> (Int32, Int32)?
 
 pub fn limit_enforcement(LimitClaim) -> Enforcement
 
@@ -73,39 +73,39 @@ pub fn limit_minimum(LimitClaim) -> @capacity_derivation.CandidateMinimum
 
 pub fn limit_subject(LimitClaim) -> String
 
-pub fn measure_limit(LimitClaim, Int, Int, Int) -> (Int, Int, Int) raise @encode_core.EncodeFailure
+pub fn measure_limit(LimitClaim, Int32, Int32, Int32) -> (Int32, Int32, Int32) raise @encode_core.EncodeFailure
 
 pub fn mixed_arithmetic(MixedClaims) -> ArithmeticClaims
 
-pub fn mixed_enforced_limit(MixedClaims, Int) -> LimitClaim?
+pub fn mixed_enforced_limit(MixedClaims, Int32) -> LimitClaim?
 
-pub fn mixed_limit_at(MixedClaims, Int) -> LimitClaim?
+pub fn mixed_limit_at(MixedClaims, Int32) -> LimitClaim?
 
-pub fn mixed_limit_count(MixedClaims) -> Int
+pub fn mixed_limit_count(MixedClaims) -> Int32
 
-pub fn mixed_usage(MixedClaims) -> (Int, Int, Int)
+pub fn mixed_usage(MixedClaims) -> (Int32, Int32, Int32)
 
 pub fn program_claim_arithmetic(ProgramClaims) -> ArithmeticClaims
 
 pub fn program_claim_mixed(ProgramClaims) -> MixedClaims?
 
-pub fn program_claim_proof_at(ProgramClaims, Int) -> ProgramProofClaim?
+pub fn program_claim_proof_at(ProgramClaims, Int32) -> ProgramProofClaim?
 
-pub fn program_claim_reference_count(ProgramClaims) -> Int
+pub fn program_claim_reference_count(ProgramClaims) -> Int32
 
 pub fn program_dependency_claims(ProgramDependencies) -> ProgramClaims
 
-pub fn program_dependency_source_at(ProgramDependencies, Int) -> ProgramClaims?
+pub fn program_dependency_source_at(ProgramDependencies, Int32) -> ProgramClaims?
 
-pub fn program_dependency_source_count(ProgramDependencies) -> Int
+pub fn program_dependency_source_count(ProgramDependencies) -> Int32
 
-pub fn program_dependency_work(ProgramDependencies) -> Int
+pub fn program_dependency_work(ProgramDependencies) -> Int32
 
 pub fn program_proof_form(ProgramProofClaim) -> ProgramProofForm
 
-pub fn program_proof_input_at(ProgramProofClaim, Int) -> String?
+pub fn program_proof_input_at(ProgramProofClaim, Int32) -> String?
 
-pub fn program_proof_input_count(ProgramProofClaim) -> Int
+pub fn program_proof_input_count(ProgramProofClaim) -> Int32
 
 pub fn program_proof_witness(ProgramProofClaim) -> WireWitness
 
@@ -117,23 +117,24 @@ pub fn unit(WireWitness) -> @capacity_derivation.BoundUnit
 
 pub fn value(WireWitness) -> Int64
 
-pub fn witness_operand_count(WireWitness) -> Int
+pub fn witness_operand_count(WireWitness) -> Int32
 
 // Errors
 
 // Types and methods
 type ArithmeticClaims
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ClosureIssue {
   InvalidClosureLimits
   ClosureBudgetExceeded
-  UnresolvedEnforcement(Int, String)
+  UnresolvedEnforcement(Int32, String)
   InvalidArithmetic(@capacity_derivation.ReferenceIssue)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct ClosureLimits {
-  max_witnesses : Int
-  max_references : Int
+  max_witnesses : Int32
+  max_references : Int32
 }
 
 pub(all) enum Derivation {
@@ -146,6 +147,7 @@ pub(all) enum Derivation {
   EnforcedCeiling(String)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Enforcement {
   Static
   UnitPreflight
@@ -153,67 +155,71 @@ pub(all) enum Enforcement {
   BeforeEffectCommit
   StreamingAtomic
   EngineAtomic
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
   InvalidWitness
   IdentityMismatch
   NoncanonicalArtifact
-} derive(Eq, @debug.Debug)
+}
 
 type LimitClaim
 
 pub(all) struct LimitLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_candidates : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_candidates : Int32
 }
 
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 type MixedClaims
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MixedIssue {
   InvalidMixedLimits
   MixedBudgetExceeded
   MixedArithmetic(ClosureIssue)
-  InvalidLimit(Int, Issue)
+  InvalidLimit(Int32, Issue)
   DuplicateLimit(String)
-  MissingLimit(Int, String)
-  InvalidEnforcedClaim(Int)
+  MissingLimit(Int32, String)
+  InvalidEnforcedClaim(Int32)
   CyclicLimitDependencies
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct MixedLimits {
-  max_entities : Int
-  max_references : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_entities : Int32
+  max_references : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 type ProgramClaims
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ProgramClosureIssue {
   InvalidProgramLimits
   ProgramBudgetExceeded
-  ForeignProgramProof(Int)
-  DuplicateProgramProof(Int)
-  MissingProgramProof(Int)
-  MissingProgramInput(Int, String)
-  ProgramOperandMismatch(Int)
+  ForeignProgramProof(Int32)
+  DuplicateProgramProof(Int32)
+  MissingProgramProof(Int32)
+  MissingProgramInput(Int32, String)
+  ProgramOperandMismatch(Int32)
   CyclicProgramInputs
-} derive(Eq, @debug.Debug)
+}
 
 type ProgramDependencies
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ProgramDependencyIssue {
   InvalidLimits
   BudgetExceeded
@@ -222,30 +228,33 @@ pub(all) enum ProgramDependencyIssue {
   ConflictingIdentity(String)
   InvalidMinimum(String)
   Extension(ProgramExtensionIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ProgramExtensionIssue {
   InvalidLimits
   BudgetExceeded
-  EnforcedProof(Int)
+  EnforcedProof(Int32)
   Arithmetic(ClosureIssue)
   Program(ProgramClosureIssue)
-} derive(Eq, @debug.Debug)
+}
 
 type ProgramProofClaim
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ProgramProofForm {
   DerivedInputs
   ProgramDependencies(String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Source {
   Program(String, String)
   AuthorGuard(String, String)
   Contract(String, String)
   LanguageLaw(String, String)
   HostPolicy(String, String)
-} derive(Eq, @debug.Debug)
+}
 
 type WireWitness
 

@@ -49,7 +49,7 @@ pub fn prepare_duckdb_native_attempt(
     DuckDBNativePreparation,
   ],
   physical : @duckdb.PhysicalResultLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
   measurement : @execution.FixedInputGuardMeasureLimits,
 ) -> Result[DuckDBNativeAttempt, DuckDBNativeAttemptIssue] {
   guard @planning.acquisition_choice_payload(choice, candidate)
@@ -102,7 +102,7 @@ pub fn stream_duckdb_native_validation(
   attempt : DuckDBNativeAttempt,
   wire : @execution.RowWireLimits,
   demand : @execution.FixedInputGuardMeasureLimits,
-  max_chunk_rows : Int,
+  max_chunk_rows : Int32,
 ) -> Result[Unit, DuckDBNativeAttemptIssue] {
   if !(attempt.state is Receiving) {
     return Err(InvalidState)
@@ -146,7 +146,7 @@ fn[T] native_attempt_receive(
 ///|
 pub fn admit_duckdb_native_metadata(
   attempt : DuckDBNativeAttempt,
-  rows : Int,
+  rows : Int32,
   fields : Array[(String, @duckdb.PhysicalType)],
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, DuckDBNativeAttemptIssue] {
@@ -170,7 +170,7 @@ pub fn begin_duckdb_native_receipt(
 pub fn accept_duckdb_native_chunk(
   attempt : DuckDBNativeAttempt,
   port : @duckdb.NativeReceiptPort,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, DuckDBNativeAttemptIssue] {
   native_attempt_receive(attempt, () => {
@@ -211,8 +211,8 @@ pub fn measure_duckdb_native_attempt(
   attempt : DuckDBNativeAttempt,
   demand_limits : @execution.FixedInputGuardMeasureLimits,
   wire_limits : @execution.RowWireLimits,
-  max_received_rows : Int,
-  max_received_bytes : Int,
+  max_received_rows : Int32,
+  max_received_bytes : Int32,
 ) -> Result[DuckDBNativeMeasurement, DuckDBNativeAttemptIssue] {
   if !(attempt.state is Settled) {
     abort_duckdb_native_attempt(attempt)
@@ -285,6 +285,6 @@ pub fn duckdb_native_measured_demand(
 pub fn duckdb_native_measured_receipt(
   measurement : DuckDBNativeMeasurement,
   role : @duckdb.NativeReceiptRole,
-) -> (String, Int, Int, Int) {
+) -> (String, Int32, Int32, Int32) {
   @duckdb.native_receipt_digest(measurement.receipts, role)
 }

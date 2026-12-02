@@ -1,6 +1,7 @@
 ///|
 /// Validated unbound metadata. The trusted local adapter supplies and pins the
 /// original; this header grants neither candidate membership nor authority.
+#derive(Eq, Debug)
 pub(all) struct OperationalProfileTemplateHeader {
   profile_revision : String
   candidate_snapshot_cid : String
@@ -8,7 +9,7 @@ pub(all) struct OperationalProfileTemplateHeader {
   oldest_ms : Int64
   newest_ms : Int64
   max_age_ms : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn operational_profile_template_header(
@@ -110,7 +111,7 @@ pub fn operational_profile_template_header(
       if seen.contains(key) {
         raise PolicyWireStop
       }
-      seen.add(key)
+      seen.insert(key)
     }
     Ok({
       profile_revision: profile,

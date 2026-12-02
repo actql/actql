@@ -62,7 +62,7 @@ test "retired Graph constructors are refused without issuing a compatible Graph"
         kind: Graph(@graph.UnsupportedGraphOperation),
         path: [Index(0), Key("graph")],
         ..
-      }
+      },
     ),
   )
   for extra in ["", ",\"as\":\"g\",\"from\":\"r\""] {

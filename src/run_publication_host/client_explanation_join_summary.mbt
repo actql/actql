@@ -151,7 +151,7 @@ fn explanation_join_input(
   topology : ExplanationJoinTopology,
   step_id : String,
   port_id : String,
-  ordinal : Int,
+  ordinal : Int32,
   budget : ExplanationNarrativeBudget,
 ) -> ExplanationJoinInput? raise ClientExplanationNarrativeIssue {
   budget.visit()
@@ -271,7 +271,7 @@ fn explain_narrative_join(
         raise InvalidExplanation
       }
       fn read(
-        index : Int,
+        index : Int32,
       ) -> ExplanationJoinInput? raise ClientExplanationNarrativeIssue {
         guard @canonical.array_at(inputs, index)
           is Some(@canonical.String(port)) else {

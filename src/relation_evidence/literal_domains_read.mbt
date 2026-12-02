@@ -1,12 +1,13 @@
 ///|
 /// States of the original literal admission, not another type or resource Owner.
+#derive(Eq, Debug)
 pub(all) enum LiteralDomainsReadPhase {
   Pending
   Complete
   Failed
   Taken
   Cleared
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct LiteralDomainsReadBody {
@@ -16,7 +17,7 @@ priv struct LiteralDomainsReadBody {
   budget : TransferBudget
   fields : Iter[(String, LiteralDomain)]
   mut domain : LiteralDomain?
-  mut index : Int
+  mut index : Int32
 }
 
 ///|
@@ -70,7 +71,7 @@ pub fn literal_domains_read_phase(
 
 ///|
 /// Original partial work remains observable on rejection, not successful Usage.
-pub fn literal_domains_read_consumed_work(read : LiteralDomainsRead) -> Int? {
+pub fn literal_domains_read_consumed_work(read : LiteralDomainsRead) -> Int32? {
   match read.state {
     Reading(body) | Rejected(body, _) =>
       Some(body.limits.max_work - body.budget.work)

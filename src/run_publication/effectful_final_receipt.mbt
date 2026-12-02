@@ -1,4 +1,5 @@
 ///|
+#derive(Debug)
 pub(all) enum EffectfulFinalReferenceIssue {
   WrongContract(String)
   ComputationAlreadyFinal
@@ -11,28 +12,31 @@ pub(all) enum EffectfulFinalReferenceIssue {
   FinalReceipt(PublicationContractIssue)
   ForeignFinalReference(String)
   ChangedComputationEvidence
-} derive(Debug)
+}
 
 ///|
+#derive(Debug)
 pub(all) enum EffectfulFinalReceiptIssuanceIssue {
   InvalidComputation
   Encoding
   References(EffectfulFinalReferenceIssue)
-} derive(Debug)
+}
 
 ///|
+#derive(Debug)
 pub(all) enum EffectfulFinalChainIssue {
   Computation(RunEvidenceChainIssue)
   FinalReferences(EffectfulFinalReferenceIssue)
-} derive(Debug)
+}
 
 ///|
+#derive(Debug)
 pub(all) enum EffectfulPublicationCommitIssue {
   ResultEvidence(ResultEvidenceSetIssue)
   DurableBinding(PublicationCommitIssue)
   FinalChain(EffectfulFinalChainIssue)
   Index(PublicationCommitIssue)
-} derive(Debug)
+}
 
 ///|
 /// Retained facts from the existing complete admission. This is immutable
@@ -70,10 +74,10 @@ pub fn admit_retained_effectful_final_run_evidence(
   set_receipt_wire : String,
   member_receipt_wires : Array[String],
   final_receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  computation? : RetainedEffectfulComputation? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  computation~ : RetainedEffectfulComputation? = None,
 ) -> Result[EffectfulFinalRunEvidence, EffectfulPublicationCommitIssue] {
   let definitions = definitions.copy()
   let artifacts = artifacts.copy()
@@ -179,9 +183,9 @@ pub fn effectful_final_run_evidence_matches_definition(
 pub fn effectful_final_run_evidence_reconciliation_state(
   value : EffectfulFinalRunEvidence,
   updated_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RunStateIssue] {
   let run_id = match run_definition_run_id(value.run_definition) {
     Err(_) => return Err(InvalidRunId)
@@ -204,9 +208,9 @@ pub fn effectful_final_run_evidence_reconciliation_state(
 pub fn effectful_final_run_evidence_failed_state(
   value : EffectfulFinalRunEvidence,
   updated_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RunStateIssue] {
   let run_id = match run_definition_run_id(value.run_definition) {
     Err(_) => return Err(InvalidRunId)
@@ -278,10 +282,10 @@ pub fn validate_effectful_publication_commit(
   request : PublicationContract,
   attempt : PublicationContract,
   index_entry : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  prepared_capture? : PreparedCapturedEffectRun? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared_capture~ : PreparedCapturedEffectRun? = None,
 ) -> Result[Unit, EffectfulPublicationCommitIssue] {
   let final_receipt = match
     admit_effectful_final_run_evidence_chain(
@@ -332,10 +336,10 @@ pub fn validate_effectful_publication_commit_with_result_evidence(
   request : PublicationContract,
   attempt : PublicationContract,
   index_entry : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  prepared_capture? : PreparedCapturedEffectRun? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared_capture~ : PreparedCapturedEffectRun? = None,
 ) -> Result[Unit, EffectfulPublicationCommitIssue] {
   match
     validate_result_evidence_set(
@@ -391,10 +395,10 @@ pub fn admit_effectful_final_run_evidence_chain(
   set_receipt_wire : String,
   member_receipt_wires : Array[String],
   final_receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  prepared_capture? : PreparedCapturedEffectRun? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared_capture~ : PreparedCapturedEffectRun? = None,
 ) -> Result[PublicationContract, EffectfulFinalChainIssue] {
   admit_effectful_final_run_evidence_with_outcomes(
     run_definition,
@@ -430,10 +434,10 @@ pub fn admit_effectful_final_run_evidence_with_outcomes(
   set_receipt_wire : String,
   member_receipt_wires : Array[String],
   final_receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  prepared_capture? : PreparedCapturedEffectRun? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared_capture~ : PreparedCapturedEffectRun? = None,
 ) -> Result[
   (PublicationContract, EffectSetApplyReceiptEvidence),
   EffectfulFinalChainIssue,
@@ -482,10 +486,10 @@ pub fn admit_effectful_final_receipt_references(
   set_receipt_wire : String,
   member_receipt_wires : Array[String],
   final_receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  prepared_capture? : PreparedCapturedEffectRun? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared_capture~ : PreparedCapturedEffectRun? = None,
 ) -> Result[PublicationContract, EffectfulFinalReferenceIssue] {
   admit_effectful_final_receipt_evidence(
     run_definition,
@@ -511,10 +515,10 @@ fn admit_effectful_final_receipt_evidence(
   set_receipt_wire : String,
   member_receipt_wires : Array[String],
   final_receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  prepared_capture? : PreparedCapturedEffectRun? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared_capture~ : PreparedCapturedEffectRun? = None,
 ) -> Result[
   (PublicationContract, EffectSetApplyReceiptEvidence),
   EffectfulFinalReferenceIssue,
@@ -570,9 +574,9 @@ fn admit_effectful_final_receipt_evidence(
         return Err(ForeignComputation)
       }
       (
-        Int::max(max_wire_bytes, original.max_bytes),
-        Int::max(max_nodes, original.max_nodes),
-        Int::max(max_depth, original.max_depth),
+        Int32::max(max_wire_bytes, original.max_bytes),
+        Int32::max(max_nodes, original.max_nodes),
+        Int32::max(max_depth, original.max_depth),
       )
     }
   }
@@ -675,10 +679,10 @@ pub fn issue_effectful_final_run_receipt(
   preview : EffectPreviewIdentity,
   set_receipt_wire : String,
   member_receipt_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  prepared_capture? : PreparedCapturedEffectRun? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared_capture~ : PreparedCapturedEffectRun? = None,
 ) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue] {
   if prepared_capture is Some(original) &&
     !physical_equal(captured_run, original.captured) {
@@ -733,9 +737,9 @@ fn compose_effectful_final_receipt(
   captured_run : PublicationContract,
   preview : EffectPreviewIdentity,
   set_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue] {
   let body = match
     @json.object_without_field(
@@ -794,9 +798,9 @@ pub fn issue_retained_effectful_final_run_evidence(
   retentions : Array[PublicationContract],
   set_receipt_wire : String,
   member_receipt_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectfulFinalRunEvidence, EffectfulPublicationCommitIssue] {
   let original = computation.inputs
   guard original.preview is Some(preview) &&

@@ -44,7 +44,7 @@ pub fn fixed_query_sql(query : FixedQuery) -> String {
 }
 
 ///|
-pub fn fixed_query_parameter_count(query : FixedQuery) -> Int {
+pub fn fixed_query_parameter_count(query : FixedQuery) -> Int32 {
   match query {
     FilterSelect(_) => 1
     CountGroup(_) => 0
@@ -55,7 +55,7 @@ pub fn fixed_query_parameter_count(query : FixedQuery) -> Int {
 ///|
 pub fn fixed_query_parameter(
   query : FixedQuery,
-  index : Int,
+  index : Int32,
 ) -> PhysicalParameter? {
   match query {
     FilterSelect(query) if index == 0 => Some(query.parameter)
@@ -73,7 +73,7 @@ pub fn fixed_query_target(query : FixedQuery) -> @pipeline.Target {
 }
 
 ///|
-pub fn fixed_query_input_table(query : FixedQuery, port : Int) -> String? {
+pub fn fixed_query_input_table(query : FixedQuery, port : Int32) -> String? {
   match query {
     FilterSelect(query) if port == 0 => Some(query.table)
     CountGroup(query) if port == 0 => Some(query.table)

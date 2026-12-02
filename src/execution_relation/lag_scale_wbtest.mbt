@@ -1,5 +1,5 @@
 ///|
-fn lag_scale_levels(count : Int) -> Int {
+fn lag_scale_levels(count : Int32) -> Int32 {
   let mut size = 1
   let mut levels = 0
   while size < count {
@@ -10,7 +10,7 @@ fn lag_scale_levels(count : Int) -> Int {
 }
 
 ///|
-fn check_lag_scale(count : Int) -> Unit raise {
+fn check_lag_scale(count : Int32) -> Unit raise {
   let owner = lag_input_owner("1")
   let template = table_from_capture(
     capture_input(

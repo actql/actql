@@ -1,5 +1,5 @@
 ///|
-fn nested_array_contract(depth : Int) -> String {
+fn nested_array_contract(depth : Int32) -> String {
   let mut contract = "{\"type\":\"number\",\"nullable\":false}"
   for index = 0; index < depth; index = index + 1 {
     contract = "{\"type\":\"array\",\"nullable\":false,\"max_items\":1,\"items\":" +
@@ -10,7 +10,7 @@ fn nested_array_contract(depth : Int) -> String {
 }
 
 ///|
-fn nested_array_value(value : Int, depth : Int) -> String {
+fn nested_array_value(value : Int32, depth : Int32) -> String {
   "[".repeat(depth) + value.to_string() + "]".repeat(depth)
 }
 
@@ -35,7 +35,7 @@ fn nested_distinct_program(
 fn execute_nested_count(
   owner : @lower.BoundPrepared,
   limits : SequenceRunLimits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Double raise {
   let generated = prepare_generated_sequence(
     registered_relation_contracts(),

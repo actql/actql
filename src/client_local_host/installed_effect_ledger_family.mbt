@@ -3,11 +3,11 @@
 // full-history quote. Frozen Host collection lengths are quantity DATA, never
 // proof of Preview membership, a durable head or current authorization.
 fn installed_effect_ledger_family_workspace(
-  counts : Array[Int],
-  max_entries : Int,
-  max_entry_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  counts : Array[Int32],
+  max_entries : Int32,
+  max_entry_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Int64? {
   if counts.length() < 1 ||
     counts.length() > 1000 ||

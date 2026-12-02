@@ -4,9 +4,9 @@
 pub(all) struct DuckDBNativeCompletionLimits {
   demand : @execution.FixedInputGuardMeasureLimits
   receipts : @execution.RowWireLimits
-  max_received_rows : Int
-  max_received_bytes : Int
-  max_retained_wire_bytes : Int
+  max_received_rows : Int32
+  max_received_bytes : Int32
+  max_retained_wire_bytes : Int32
   records : @planning.QueryMaterialLimits
   capture : @planning.QueryEvidenceLimits
 }

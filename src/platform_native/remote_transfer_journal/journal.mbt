@@ -8,7 +8,7 @@ pub(all) enum NativeRemoteTransferJournalIssue {
   TransactionCommit(@sqlite.NativeSqliteJournalCommitFailure)
   TransactionStop(
     NativeRemoteTransferJournalIssue?,
-    @sqlite.NativeSqliteTransactionStopFailure
+    @sqlite.NativeSqliteTransactionStopFailure,
   )
   Protocol(@transfer.RemoteTransferIssue)
   StateCollision
@@ -17,13 +17,15 @@ pub(all) enum NativeRemoteTransferJournalIssue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeRemoteDestinationMaterialPhase {
   DestinationMaterialActive
   DestinationMaterialReclaiming
   DestinationMaterialReleased
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeRemoteDestinationAllocationPhase {
   DestinationAllocationIntent
   DestinationAllocationStagingOwned(@filesystem.NativeFileOwnership)
@@ -32,7 +34,7 @@ pub(all) enum NativeRemoteDestinationAllocationPhase {
   DestinationAllocationReclaimingOwned(@filesystem.NativeFileOwnership)
   DestinationAllocationReclaimingSealed(@filesystem.NativeFileGeneration)
   DestinationAllocationReleased
-} derive(Eq, Debug)
+}
 
 ///|
 #warnings("-struct_never_constructed")
@@ -80,10 +82,11 @@ fn destination_allocation_i64(value : String) -> Int64? {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeRemoteTransferAdmission {
   NewTransfer
   ExistingTransfer
-} derive(Eq, Debug)
+}
 
 ///|
 #warnings("-struct_never_constructed")

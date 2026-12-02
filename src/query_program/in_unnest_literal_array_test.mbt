@@ -35,7 +35,7 @@ test "literal array membership has an independently checked complete Program" {
       "SELECT 2 IN UNNEST([1, 2, NULL, @p]) AS included, 2 NOT IN UNNEST([1, 2, NULL, @p]) AS excluded",
       "SELECT 2 IN UNNEST(ARRAY[(1), +((2)), NULL, ((@p))]) AS included, 2 NOT IN UNNEST((ARRAY[1, 2, NULL, @p])) AS excluded",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       {
         ..fixture_context(),
@@ -67,7 +67,7 @@ test "literal array membership preserves the common type and parameter refusal" 
     text in [
       "SELECT 2 IN UNNEST([1, TRUE]) AS included", "SELECT 2 IN UNNEST([@missing]) AS included",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -82,7 +82,7 @@ test "literal array membership preserves the common type and parameter refusal" 
 
 ///|
 test "scalar annotated membership preserves the original item type refusal" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT 2 IN UNNEST(ARRAY<STRING>[1]) AS found",
       syntax_limits(),

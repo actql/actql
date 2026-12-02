@@ -4,9 +4,9 @@ pub type ClientNodeDeliveryEvidenceUsage = (
   Array[Double],
   (Array[Double]) -> Result[
     @publication_host.ClientJournalPhysicalInventory,
-    Int,
+    Int32,
   ],
-) -> Result[@publication_host.ClientJournalPhysicalInventory, Int]
+) -> Result[@publication_host.ClientJournalPhysicalInventory, Int32]
 
 ///|
 pub type ClientNodeDeliveryEvidenceReserve = (
@@ -86,7 +86,7 @@ fn client_node_delivery_observe_evidence(
   observe : ClientNodeDeliveryEvidenceUsage,
   scope : String,
   limits : @publication_host.ClientJournalPhysicalInventory,
-) -> Result[@publication_host.ClientJournalPhysicalInventory, Int] {
+) -> Result[@publication_host.ClientJournalPhysicalInventory, Int32] {
   observe(scope, client_node_delivery_words([limits.rows, limits.body_bytes]), words => {
     guard words.length() == 4 &&
       client_node_submission_nonnegative_word64(words[0], words[1])
@@ -103,7 +103,7 @@ fn client_node_delivery_observe_evidence(
 fn client_node_delivery_stage_rows(
   offer : ClientNodeDeliveryStageRows,
   mutations : Array[@publication_host.ClientJournalPhysicalMutation],
-) -> Result[Array[Int64], Int] {
+) -> Result[Array[Int64], Int32] {
   let applied = offer(put => {
     for mutation in mutations {
       let expected = mutation.expected_revision
@@ -154,9 +154,9 @@ pub fn client_stage_node_values_sdk_first_delivery(
   principal : String,
   purpose : String,
   attempt_id : String,
-  max_bytes : Int,
-  max_results : Int,
-  max_reservations : Int,
+  max_bytes : Int32,
+  max_results : Int32,
+  max_reservations : Int32,
   read : ClientNodeSubmissionPhysicalRead,
   observe_usage : ClientNodeDeliveryEvidenceUsage,
   reserve : ClientNodeDeliveryEvidenceReserve,
@@ -164,7 +164,7 @@ pub fn client_stage_node_values_sdk_first_delivery(
   current : () -> Bool,
 ) -> Result[
   @client_local_run.LocalNodeValuesSDKDelivery?,
-  @client_local_run.LocalSDKReadDeliveryIssue[Int],
+  @client_local_run.LocalSDKReadDeliveryIssue[Int32],
 ] {
   let maximum = max_reservations.to_int64()
   let prepared = @client_local_run.prepare_local_node_values_sdk_first_delivery(

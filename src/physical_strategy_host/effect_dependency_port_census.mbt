@@ -4,25 +4,27 @@
 // returned counts/names before materializing requests or acquiring any pins.
 struct CapturedEffectDependencyPortCensus {
   run : CapturedEffectRunDAG
-  depths : Array[Int]
-  remaining : Int
-  results : Int
-  members : Int
-  tables : Int
+  depths : Array[Int32]
+  remaining : Int32
+  results : Int32
+  members : Int32
+  tables : Int32
   name_units : Int64
 }
 
 ///|
-pub fn captured_effect_dependency_unit_count(run : CapturedEffectRunDAG) -> Int {
+pub fn captured_effect_dependency_unit_count(
+  run : CapturedEffectRunDAG,
+) -> Int32 {
   @checked.unit_count(run.checked.computation.graph_value().program_value())
 }
 
 ///|
 pub fn census_captured_effect_dependency_ports(
   run : CapturedEffectRunDAG,
-  max_work : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
+  max_work : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
 ) -> Result[CapturedEffectDependencyPortCensus, RunIssue] {
   if run.captured.stopped {
     return Err(ForeignCandidate)
@@ -94,7 +96,7 @@ pub fn census_captured_effect_dependency_ports(
 ///|
 pub fn captured_effect_dependency_port_census_geometry(
   value : CapturedEffectDependencyPortCensus,
-) -> (Int, Int, Int, Int, Int64) {
+) -> (Int32, Int32, Int32, Int32, Int64) {
   (
     value.depths.length(),
     value.results,
@@ -112,7 +114,7 @@ pub fn captured_effect_dependency_port_census_geometry(
 // No physical owner is deduplicated by DATA identity.
 pub fn pin_censused_captured_effect_sources(
   value : CapturedEffectDependencyPortCensus,
-  configured_max_pins : Int?,
+  configured_max_pins : Int32?,
   admission : CapturedEffectPinAdmission,
 ) -> Result[CapturedEffectInputs, RunIssue] {
   if value.run.captured.stopped {
@@ -120,7 +122,7 @@ pub fn pin_censused_captured_effect_sources(
   }
   let actual = value.results + value.members + value.tables
   let selected = match configured_max_pins {
-    Some(limit) if limit >= 0 => Int::min(limit, actual)
+    Some(limit) if limit >= 0 => Int32::min(limit, actual)
     Some(_) => return Err(PreviewWorkLimit)
     None => actual
   }

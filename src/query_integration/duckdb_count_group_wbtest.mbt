@@ -3,7 +3,7 @@ fn count_group_owner(
   typ : @value_contract.Contract,
   by : String,
   counts : String,
-  name? : String = "k",
+  name~ : String = "k",
 ) -> @lower.BoundPrepared {
   let schema = @schema.from_fields(
     [(@schema.Unqualified(name), typ)],

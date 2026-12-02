@@ -17,13 +17,13 @@ fn normal_host_example(
   root : String,
   dispatch : @standard_host.StrategyHostDispatch,
   source : @query.CapturedInputSource,
-  rows : Int,
-  columns : Int,
-  value_nodes : Int,
-  text_bytes : Int,
-  wire_bytes : Int,
-  work : Int,
-  batch_bytes : Int,
+  rows : Int32,
+  columns : Int32,
+  value_nodes : Int32,
+  text_bytes : Int32,
+  wire_bytes : Int32,
+  work : Int32,
+  batch_bytes : Int32,
 ) -> NormalHostExample? {
   guard @env.get_env_var("ACTQL_NATIVE_HOST_PROFILE_SETTINGS") is Some(name) else {
     return None

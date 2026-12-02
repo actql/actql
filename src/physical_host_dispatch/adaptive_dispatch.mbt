@@ -6,13 +6,16 @@ struct AdaptiveDispatch[E] {
   registry : @connector.CapabilityRegistry
   root_rows : Int64?
   root_bytes : Int64?
-  output_rows_per_mille : Array[Int?]
+  output_rows_per_mille : Array[Int32?]
   limits : @strategy.SearchLimits
-  estimate_work : Int
+  estimate_work : Int32
   implementations : @connector.CapabilityImplementations[
-    (Unit, Int, TaskEstimateQuantities) -> Result[Array[@strategy.TaskOffer], E],
+    (Unit, Int32, TaskEstimateQuantities) -> Result[
+      Array[@strategy.TaskOffer],
+      E,
+    ],
   ]
-  mut seen : (Int, Int, @resources.LedgerUsage)?
+  mut seen : (Int32, Int32, @resources.LedgerUsage)?
   mut pending_choice : @strategy.StrategyChoiceSet?
   mut failure : AdaptiveEstimateIssue[E]?
 }
@@ -33,11 +36,14 @@ pub fn[E] open_adaptive_dispatch(
   driver : DispatchDriver,
   registry : @connector.CapabilityRegistry,
   implementations : @connector.CapabilityImplementations[
-    (Unit, Int, TaskEstimateQuantities) -> Result[Array[@strategy.TaskOffer], E],
+    (Unit, Int32, TaskEstimateQuantities) -> Result[
+      Array[@strategy.TaskOffer],
+      E,
+    ],
   ],
-  output_rows_per_mille : Array[Int?],
+  output_rows_per_mille : Array[Int32?],
   limits : @strategy.SearchLimits,
-  estimate_work : Int,
+  estimate_work : Int32,
 ) -> Result[AdaptiveDispatch[E], AdaptiveEstimateIssue[E]] {
   let run = driver.owner.run
   let first = @strategy.captured_compute_first_task(run)
@@ -203,7 +209,7 @@ pub fn[E] prepare_adaptive_policy_choice(
 /// an explicit decision to use the offline default after a policy failure.
 pub fn[E] commit_adaptive_policy_choice(
   policy : AdaptiveDispatch[E],
-  position : Int?,
+  position : Int32?,
 ) -> Result[Unit, AdaptiveEstimateIssue[E]] {
   commit_adaptive_choice(policy, position)
 }
@@ -237,7 +243,7 @@ pub fn[E] adaptive_policy_candidates(
 ///|
 pub fn[E] adaptive_offline_policy_position(
   policy : AdaptiveDispatch[E],
-) -> Result[Int?, AdaptiveEstimateIssue[E]] {
+) -> Result[Int32?, AdaptiveEstimateIssue[E]] {
   guard policy.pending_choice is Some(choices) else {
     return Err(InvalidConfiguration)
   }
@@ -318,7 +324,7 @@ pub fn[E] commit_adaptive_policy_response_json(
 ///|
 fn[E] commit_adaptive_choice(
   policy : AdaptiveDispatch[E],
-  position : Int?,
+  position : Int32?,
 ) -> Result[Unit, AdaptiveEstimateIssue[E]] {
   if policy.failure is Some(issue) {
     return Err(issue)
@@ -386,7 +392,7 @@ fn[E] rebuild_adaptive_dispatch(
     Err(issue) => return Err(Resources(issue))
     Ok(_) => ()
   }
-  let parents : Array[Array[Int]] = Array::makei(count, _ => [])
+  let parents : Array[Array[Int32]] = Array::makei(count, _ => [])
   for i in 0..<edges {
     let edge = @strategy.graph_data_at(graph, i).unwrap()
     parents[edge.consumer].push(edge.producer)

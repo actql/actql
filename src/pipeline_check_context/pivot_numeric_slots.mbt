@@ -2,7 +2,7 @@
 /// One owned demand with a static template for every generated pivot column.
 /// Empty generated columns retain the checked demand but have no observations.
 pub struct PivotNumericDemand {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   step : @pipeline.CheckedStep
   input : @pipeline.Target
@@ -14,19 +14,19 @@ pub struct PivotNumericDemand {
 struct ProgramPivotNumericSlots {
   requirements : ProgramOperationRequirements
   entries : Array[PivotNumericDemand]
-  columns : Int
-  work : Int
+  columns : Int32
+  work : Int32
 }
 
 ///|
-pub fn pivot_numeric_demand_count(v : ProgramPivotNumericSlots) -> Int {
+pub fn pivot_numeric_demand_count(v : ProgramPivotNumericSlots) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn pivot_numeric_demand_at(
   v : ProgramPivotNumericSlots,
-  index : Int,
+  index : Int32,
 ) -> PivotNumericDemand? {
   v.entries.get(index)
 }
@@ -39,24 +39,24 @@ pub fn pivot_numeric_slots_requirements(
 }
 
 ///|
-pub fn pivot_numeric_slots_work(v : ProgramPivotNumericSlots) -> Int {
+pub fn pivot_numeric_slots_work(v : ProgramPivotNumericSlots) -> Int32 {
   v.work
 }
 
 ///|
-pub fn pivot_numeric_total_slot_count(v : ProgramPivotNumericSlots) -> Int {
+pub fn pivot_numeric_total_slot_count(v : ProgramPivotNumericSlots) -> Int32 {
   v.columns
 }
 
 ///|
-pub fn pivot_numeric_slot_count(v : PivotNumericDemand) -> Int {
+pub fn pivot_numeric_slot_count(v : PivotNumericDemand) -> Int32 {
   @relation.pivot_column_count(v.pivot)
 }
 
 ///|
 pub fn pivot_numeric_slot_name_at(
   v : PivotNumericDemand,
-  index : Int,
+  index : Int32,
 ) -> String? {
   @relation.pivot_column_at(v.pivot, index)
 }
@@ -65,9 +65,9 @@ pub fn pivot_numeric_slot_name_at(
 pub fn prepare_program_pivot_numeric_slots(
   requirements : ProgramOperationRequirements,
   profile : @numeric.Profile,
-  max_work : Int,
-  max_demands : Int,
-  max_columns : Int,
+  max_work : Int32,
+  max_demands : Int32,
+  max_columns : Int32,
 ) -> Result[ProgramPivotNumericSlots, NumericSlotsIssue] {
   if max_work < 0 || max_demands < 0 || max_columns < 0 {
     return Err(InvalidLimits)
@@ -149,8 +149,8 @@ pub fn prepare_program_pivot_numeric_slots(
 pub fn link_program_pivot_numeric_slots(
   index : ProgramOperationResolutionIndex,
   slots : ProgramPivotNumericSlots,
-  max_work : Int,
-  max_links : Int,
+  max_work : Int32,
+  max_links : Int32,
 ) -> Result[ProgramOperationResolutionIndex, NumericSlotsIssue] {
   if max_work < 0 || max_links < 0 {
     return Err(InvalidLimits)

@@ -8,11 +8,11 @@ import {
 }
 
 // Values
-pub fn check_resident_dispatch_delegation(ResidentSiteDelegation, @remote_site_protocol.DispatchRequest, Int) -> Result[Unit, ResidentDispatchRefusal]
+pub fn check_resident_dispatch_delegation(ResidentSiteDelegation, @remote_site_protocol.DispatchRequest, Int32) -> Result[Unit, ResidentDispatchRefusal]
 
 pub fn check_resident_materials_current(@run_publication_host.ClientRunMaterials, String) -> Result[Unit, ResidentDispatchRefusal]
 
-pub fn check_resident_retained_input_delegation(ResidentRetainedInputDelegation, @remote_site_protocol.DispatchRequest, @remote_transfer.RemoteTransferRequest, Int) -> Result[Unit, ResidentDispatchRefusal]
+pub fn check_resident_retained_input_delegation(ResidentRetainedInputDelegation, @remote_site_protocol.DispatchRequest, @remote_transfer.RemoteTransferRequest, Int32) -> Result[Unit, ResidentDispatchRefusal]
 
 pub fn check_resident_run_current(@run_publication_host.ClientValuesRunMaterials, String) -> Result[Unit, ResidentDispatchRefusal]
 
@@ -23,8 +23,8 @@ pub fn resident_utc_timestamp(Int64) -> String?
 // Types and methods
 type ResidentAcceptedQueue
 pub fn ResidentAcceptedQueue::contains(Self, String) -> Bool
-pub fn ResidentAcceptedQueue::length(Self) -> Int
-pub fn ResidentAcceptedQueue::new(Int) -> Self?
+pub fn ResidentAcceptedQueue::length(Self) -> Int32
+pub fn ResidentAcceptedQueue::new(Int32) -> Self?
 pub fn ResidentAcceptedQueue::next(Self) -> String?
 pub fn ResidentAcceptedQueue::remove(Self, String) -> Bool
 pub fn ResidentAcceptedQueue::reserve(Self, String) -> Result[Unit, ResidentDispatchRefusal]

@@ -2,7 +2,7 @@
 pub(all) enum InputScoreIssue {
   WrongOrigin
   MissingField
-  InvalidScore(Int)
+  InvalidScore(Int32)
   InvalidLimits
   Limit
 }
@@ -29,8 +29,8 @@ priv struct InputScoreCursor {
   control : ControlBudget
   workspace : RowWorkspace
   text_charge : BoundedTextCharge
-  mut schema_index : Int
-  mut row_index : Int
+  mut schema_index : Int32
+  mut row_index : Int32
   mut phase : InputScorePhase
 }
 
@@ -222,7 +222,7 @@ fn validate_captured_scores(
 ///|
 struct SuppliedScoreValidation {
   state : InputScoreCursor
-  session : @bounded.Session[InputScoreCursor, Int, InputScoreIssue]
+  session : @bounded.Session[InputScoreCursor, Int32, InputScoreIssue]
   mut token : @bounded.Token
 }
 
@@ -230,9 +230,9 @@ struct SuppliedScoreValidation {
 pub fn start_supplied_score_validation(
   engine : @bounded.Control,
   input : SuppliedRelationRead,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
 ) -> Result[SuppliedScoreValidation?, InputScoreIssue] {
   if max_work < 0 || max_frames < 0 || max_entries < 0 {
     return Err(InvalidLimits)
@@ -283,8 +283,8 @@ pub fn start_supplied_score_validation(
 ///|
 pub fn advance_supplied_score_validation(
   validation : SuppliedScoreValidation,
-  quantum : Int,
-) -> Result[@bounded.Observation[Int, InputScoreIssue], @bounded.Issue] {
+  quantum : Int32,
+) -> Result[@bounded.Observation[Int32, InputScoreIssue], @bounded.Issue] {
   let poll = match
     @bounded.advance(validation.session, validation.token, quantum) {
     Ok(poll) => poll

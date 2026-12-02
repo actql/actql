@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   Options(@options.IssueKind)
   MissingProfile
@@ -10,7 +11,7 @@ pub(all) enum IssueKind {
   UnknownOutputFields
   OutputCollision(String)
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Issue {
@@ -20,19 +21,21 @@ pub struct Issue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Obligation {
   ValidateCalendarValues
   ValidateBoundaryDomain
   ResolveResources
   BindTimestamp(String)
   ValidateBoundRange
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Cardinality {
   PreserveInput
-  AtMost(Int)
-} derive(Eq, Debug)
+  AtMost(Int32)
+}
 
 ///|
 struct CheckedCalendar {
@@ -294,7 +297,7 @@ fn pending_validations_each(
 
 ///|
 /// O(1), independent of input data size; no obligation array is materialized.
-pub fn pending_validation_count(v : CheckedCalendar) -> Int {
+pub fn pending_validation_count(v : CheckedCalendar) -> Int32 {
   let mut count = 0
   pending_validations_each(v, _ => count += 1)
   count
@@ -302,7 +305,7 @@ pub fn pending_validation_count(v : CheckedCalendar) -> Int {
 
 ///|
 /// O(1), without copying the obligation array; invalid indices return None.
-pub fn pending_validation_at(v : CheckedCalendar, index : Int) -> Obligation? {
+pub fn pending_validation_at(v : CheckedCalendar, index : Int32) -> Obligation? {
   if index < 0 {
     return None
   }

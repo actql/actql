@@ -9,13 +9,13 @@ test "whole input publication binds the same RowRun originals and one adopted in
     text=document,
     environment=Some(pure_provider_environment(declaration)),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("unfiltered whole Source must check")
   }
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),
@@ -89,7 +89,7 @@ test "whole input publication binds the same RowRun originals and one adopted in
   assert_eq(@strategy.graph_captured_prefix(plan.graph), 0)
   assert_eq(plan.captures.length(), 0)
   let holder = borrow_request_program_plan_input(parent, input).unwrap()
-  match
+  let body_result = Ok(
     prepare_request_capture_module_body(
       parent,
       input,
@@ -97,7 +97,11 @@ test "whole input publication binds the same RowRun originals and one adopted in
       manifests=request_program_module_manifests(),
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       provider_factory=_ => [],
-    ) {
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  match body_result {
     Ok(_) => ()
     Err(Preparation(_)) => fail("whole module: Preparation")
     Err(CapacityExceeded(_)) =>
@@ -112,7 +116,7 @@ test "whole input publication binds the same RowRun originals and one adopted in
       | ContentQuery(_)
       | ContentSource(_)
       | EffectMaterials(_)
-      | InferMaterials(_)
+      | InferMaterials(_),
     ) => fail("whole module: unexpected domain constructor")
     Err(Installed(_)) => fail("whole module: Installed")
     Err(Construction(issue)) => {
@@ -288,7 +292,7 @@ test "whole input publication binds the same RowRun originals and one adopted in
     prepared,
     request,
     [captured],
-  ).unwrap()
+  )
   match reserve_program_publication(owner, prepared) {
     Ok(_) => ()
     Err(ForeignOriginal) => fail("reserve publication: ForeignOriginal")

@@ -1,7 +1,7 @@
 ///|
 /// Explicit diagnostic original, never an installed product supplier or grant.
 struct ConformanceOriginal {
-  marker : Int
+  marker : Int32
 }
 
 ///|

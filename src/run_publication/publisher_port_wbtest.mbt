@@ -183,12 +183,13 @@ test "publisher port rejects copied intent foreign scope and Store before author
 }
 
 ///|
+#derive(Eq, Debug)
 priv enum PublicationRequestDriveTestIssue {
   RequestAuthority(PublicationPublisherIssue)
   StorageUnknown
   StorageConflict
   StorageRefused
-} derive(Eq, Debug)
+}
 
 ///|
 test "publication drive observes the original commit before selecting an attempt" {

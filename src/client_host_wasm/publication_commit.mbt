@@ -6,7 +6,7 @@ fn prepare_publication_commit_owner(
   borrow : @buffers.BufferBorrow,
 ) -> Result[
   (@publication.PublicationContract, @publication.PublicationCommitPreparation),
-  Int,
+  Int32,
 ] {
   guard input_cursor(value, borrow.slot) is Some(cursor) &&
     @decode.closed_object(cursor, ["bindings", "committed_at"]) is Ok(object) &&
@@ -35,7 +35,7 @@ fn prepare_publication_commit_owner(
         closing: false,
         origin: ComputePublicationPreflight({ prepared: Some(preflight), .. }),
         ..
-      }
+      },
     ) &&
     value.run_invocations.get(record.source) is Some({ compute, .. }) &&
     value.computes.get(compute) is Some(original_compute) &&
@@ -79,10 +79,10 @@ fn prepare_publication_commit_owner(
 /// commit. The Store must separately verify payload facts and current access.
 pub fn prepare_publication_commit(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  input : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
     value.copies.get(input) is Some((slot, physical)) &&
@@ -146,9 +146,9 @@ pub fn prepare_publication_commit(
 ///|
 pub fn advance_publication_commit(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-  quantum : Int,
+  handle : Int32,
+  current_configuration : Int32,
+  quantum : Int32,
 ) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
@@ -211,9 +211,9 @@ pub fn advance_publication_commit(
 /// chain. It is neither a durable commit acknowledgement nor Run admission.
 pub fn finish_publication_commit(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
     value.run_configurations.get(current_configuration) is Some(current) else {

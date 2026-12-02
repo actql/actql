@@ -4,7 +4,7 @@
 fn evaluate_distinct_rows(
   input : Table,
   output_id : String,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -25,11 +25,11 @@ fn evaluate_distinct_rows(
 ///|
 fn[T : RelationRows] evaluate_distinct_selection(
   input : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
-) -> Result[Array[Int], RowIssue] {
+) -> Result[Array[Int32], RowIssue] {
   if max_rows < 0 ||
     control.remaining < 0 ||
     control.max_frames < 0 ||

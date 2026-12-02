@@ -1,6 +1,6 @@
 ///|
 priv enum BoundedKeyKind {
-  FixedOrder(Int)
+  FixedOrder(Int32)
   TextOrder(String, String)
   TimestampOrder(String, String)
   DecimalOrder(DecimalValue, DecimalValue)
@@ -9,15 +9,15 @@ priv enum BoundedKeyKind {
 ///|
 struct BoundedKeyComparison {
   kind : BoundedKeyKind
-  mut index : Int
+  mut index : Int32
   mut terminal : Bool
-  mut null_order : Int?
+  mut null_order : Int32?
 }
 
 ///|
 pub enum BoundedKeyComparisonPoll {
-  KeyComparisonContinue(work~ : Int)
-  KeyComparisonComplete(order~ : Int, work~ : Int)
+  KeyComparisonContinue(work~ : Int32)
+  KeyComparisonComplete(order~ : Int32, work~ : Int32)
 }
 
 ///|
@@ -89,7 +89,7 @@ pub fn start_bounded_author_order_comparison(
 fn start_bounded_nullable_comparison(
   left : CheckedValue,
   right : CheckedValue,
-  null_order : Int,
+  null_order : Int32,
 ) -> Result[BoundedKeyComparison, KeyOrderIssue] {
   match (left.value, right.value) {
     (Null, Null) => {
@@ -169,8 +169,8 @@ fn start_bounded_nonnull_comparison(
 ///|
 fn bounded_key_result(
   value : BoundedKeyComparison,
-  order : Int,
-  work : Int,
+  order : Int32,
+  work : Int32,
 ) -> BoundedKeyComparisonPoll {
   value.terminal = true
   KeyComparisonComplete(order=value.null_order.unwrap_or(order), work~)
@@ -179,7 +179,7 @@ fn bounded_key_result(
 ///|
 pub fn advance_bounded_key_comparison(
   value : BoundedKeyComparison,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedKeyComparisonPoll, KeyOrderIssue] {
   if value.terminal || quantum <= 0 {
     return Err(InvalidKey)
@@ -283,7 +283,7 @@ pub fn advance_bounded_key_comparison(
           )
         }
         let index = value.index
-        let length = Int::max(digits_a, digits_b)
+        let length = Int32::max(digits_a, digits_b)
         if index < length {
           let digit_a = if index < digits_a { a[offset_a + index] } else { '0' }
           let digit_b = if index < digits_b { b[offset_b + index] } else { '0' }

@@ -87,7 +87,7 @@ test "Relation Pool retains caller reservation through exact output completion" 
                     (
                       @schema.Unqualified("embedding"),
                       { value: @admitted.Vector(vector), .. },
-                    )
+                    ),
                   ) else {
                   fail("Relation Pool output must retain its vector")
                 }

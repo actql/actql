@@ -3,11 +3,11 @@ fn cells_fixture(
   field : String,
   declaration : String,
   rows : String,
-  capacity_policy? : @policy.Policy = policy(),
-  schema? : String? = None,
-  supplied? : @decode.Cursor? = None,
-  host_profile? : String = bound_profile(),
-) -> ProgramOperationQueries {
+  capacity_policy~ : @policy.Policy = policy(),
+  schema~ : String? = None,
+  supplied~ : @decode.Cursor? = None,
+  host_profile~ : String = bound_profile(),
+) -> @pipeline_check_context.ProgramOperationQueries {
   let parameters = "{\"p\":{\"type\":\"string\",\"default\":\"x\"},\"n\":" +
     declaration +
     "}"
@@ -23,12 +23,22 @@ fn cells_fixture(
     host_profile~,
     capacity_policy~,
   )
-  let orders = link_program_operation_orders(requirements, 10000000, 100).unwrap()
-  let scalars = check_program_operation_scalars(orders, 10000000, 100).unwrap()
-  let frames = check_program_operation_frames(scalars, 10000000, 100).unwrap()
-  let fills = check_program_operation_fills(frames, 10000000, 100).unwrap()
-  let ranges = check_program_operation_ranges(fills, 10000000, 100).unwrap()
-  check_program_operation_queries(ranges, 10000000, 100).unwrap()
+  let orders = @pipeline_check_context.link_program_operation_orders(
+    requirements, 10000000, 100,
+  ).unwrap()
+  let scalars = @pipeline_check_context.check_program_operation_scalars(
+    orders, 10000000, 100,
+  ).unwrap()
+  let frames = @pipeline_check_context.check_program_operation_frames(
+    scalars, 10000000, 100,
+  ).unwrap()
+  let fills = @pipeline_check_context.check_program_operation_fills(
+    frames, 10000000, 100,
+  ).unwrap()
+  let ranges = @pipeline_check_context.check_program_operation_ranges(
+    fills, 10000000, 100,
+  ).unwrap()
+  @pipeline_check_context.check_program_operation_queries(ranges, 10000000, 100).unwrap()
 }
 
 ///|
@@ -41,11 +51,18 @@ test "values cell resolutions retain repeated sites and selected typed bindings"
       rows,
       supplied~,
     )
-    let result = check_program_operation_cells(queries, 10000000, 6).unwrap()
-    assert_true(physical_equal(operation_cells_queries(result), queries))
-    assert_eq(operation_cells_count(result), 6)
+    let result = @pipeline_check_context.check_program_operation_cells(
+      queries, 10000000, 6,
+    ).unwrap()
+    assert_true(
+      physical_equal(
+        @pipeline_check_context.operation_cells_queries(result),
+        queries,
+      ),
+    )
+    assert_eq(@pipeline_check_context.operation_cells_count(result), 6)
     for i in 0..<6 {
-      let entry = operation_cell_at(result, i).unwrap()
+      let entry = @pipeline_check_context.operation_cell_at(result, i).unwrap()
       assert_eq(entry.occurrence.row, if i % 2 == 0 { 0 } else { 2 })
       assert_eq(entry.occurrence.column, 0)
       assert_true(entry.occurrence.target.nullable)
@@ -67,27 +84,38 @@ test "values cell resolutions retain repeated sites and selected typed bindings"
         assert_true(entry.parameter.value.value is @value.Number(7.0))
       }
       if i % 2 == 1 {
-        let previous = operation_cell_at(result, i - 1).unwrap()
+        let previous = @pipeline_check_context.operation_cell_at(result, i - 1).unwrap()
         assert_true(physical_equal(previous.parameter, entry.parameter))
         assert_true(previous.site.index != entry.site.index)
       }
     }
-    let used = operation_cells_work(result)
-    assert_true(check_program_operation_cells(queries, used, 6) is Ok(_))
+    let used = @pipeline_check_context.operation_cells_work(result)
     assert_true(
-      check_program_operation_cells(queries, used - 1, 6) is Err(BudgetExceeded),
+      @pipeline_check_context.check_program_operation_cells(queries, used, 6)
+      is Ok(_),
     )
     assert_true(
-      check_program_operation_cells(queries, used, 5) is Err(BudgetExceeded),
+      @pipeline_check_context.check_program_operation_cells(
+        queries,
+        used - 1,
+        6,
+      )
+      is Err(BudgetExceeded),
     )
     assert_true(
-      check_program_operation_cells(queries, -1, 6) is Err(InvalidLimits),
+      @pipeline_check_context.check_program_operation_cells(queries, used, 5)
+      is Err(BudgetExceeded),
     )
     assert_true(
-      check_program_operation_cells(queries, used, -1) is Err(InvalidLimits),
+      @pipeline_check_context.check_program_operation_cells(queries, -1, 6)
+      is Err(InvalidLimits),
     )
-    assert_true(operation_cell_at(result, -1) is None)
-    assert_true(operation_cell_at(result, 6) is None)
+    assert_true(
+      @pipeline_check_context.check_program_operation_cells(queries, used, -1)
+      is Err(InvalidLimits),
+    )
+    assert_true(@pipeline_check_context.operation_cell_at(result, -1) is None)
+    assert_true(@pipeline_check_context.operation_cell_at(result, 6) is None)
   }
 }
 
@@ -114,9 +142,11 @@ test "bound cells preserve null decimal arrays and parameter-like business objec
     let queries = cells_fixture(
       field, declaration, "[{\"x\":{\"$param\":\"n\"}}]",
     )
-    let result = check_program_operation_cells(queries, 10000000, 3).unwrap()
-    assert_eq(operation_cells_count(result), 3)
-    let bound = operation_cell_at(result, 0).unwrap().parameter.value
+    let result = @pipeline_check_context.check_program_operation_cells(
+      queries, 10000000, 3,
+    ).unwrap()
+    assert_eq(@pipeline_check_context.operation_cells_count(result), 3)
+    let bound = @pipeline_check_context.operation_cell_at(result, 0).unwrap().parameter.value
     match bound.value {
       @value.Null => ()
       @value.Decimal(d) => assert_eq(d.coefficient, "1990")
@@ -141,8 +171,13 @@ test "empty rows and quoted literals do not fabricate cell binding resolutions" 
       "{\"type\":\"number\",\"nullable\":false}", "{\"type\":\"number\",\"default\":7}",
       rows,
     )
-    let result = check_program_operation_cells(queries, 10000000, 0).unwrap()
-    assert_eq(operation_cells_count(result), 0)
-    assert_true(operation_cells_work(result) > operation_queries_work(queries))
+    let result = @pipeline_check_context.check_program_operation_cells(
+      queries, 10000000, 0,
+    ).unwrap()
+    assert_eq(@pipeline_check_context.operation_cells_count(result), 0)
+    assert_true(
+      @pipeline_check_context.operation_cells_work(result) >
+      @pipeline_check_context.operation_queries_work(queries),
+    )
   }
 }

@@ -2,11 +2,17 @@
 // Private port stand-ins only; production has no public callback factory.
 // No physical child, actual VM, channel, FD or parent reservation is created.
 fn imported_child_fixture(
-  admit_code? : Int = 0,
-  host_bytes? : Int64 = 4L,
-  execution_bytes? : Int64 = 32L,
-  report_code? : Int = 0,
-) -> (ImportedChildLedger, Ref[Int], Ref[Int], Ref[Int], Array[LedgerUsage]) {
+  admit_code~ : Int32 = 0,
+  host_bytes~ : Int64 = 4L,
+  execution_bytes~ : Int64 = 32L,
+  report_code~ : Int32 = 0,
+) -> (
+  ImportedChildLedger,
+  Ref[Int32],
+  Ref[Int32],
+  Ref[Int32],
+  Array[LedgerUsage],
+) {
   let current = Ref(0)
   let admits = Ref(0)
   let reports = Ref(0)

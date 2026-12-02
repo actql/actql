@@ -8,10 +8,10 @@ suberror RetainedContentFailure {
 pub fn retained_content_begin(
   preparation : @execution.CompletionPreparation,
   expected : @execution.RetainedCompletionDescriptor,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   wire : @execution.RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> @execution.RetainedContentRead raise RetainedContentFailure {
   match
     @execution.prepare_retained_content_read(

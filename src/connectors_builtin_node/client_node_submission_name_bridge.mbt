@@ -1,5 +1,5 @@
 ///|
-pub type ClientNodeSubmissionNameHeader = Result[(String, Int64)?, Int]
+pub type ClientNodeSubmissionNameHeader = Result[(String, Int64)?, Int32]
 
 ///|
 pub type ClientNodeSubmissionNameObserve = (
@@ -37,13 +37,13 @@ pub fn client_read_node_submission_name(
   name : String,
   scope : String,
   intent : @publication_host.ClientSubmittedIntent,
-  max_records : Int,
+  max_records : Int32,
   physical_read : ClientNodeSubmissionPhysicalRead,
   observe : ClientNodeSubmissionNameObserve,
   authenticate : (Bytes) -> Bytes,
   fund_submission : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
-) -> Result[(String, String, ClientNodeSubmissionNameVacancy?), Int] {
+) -> Result[(String, String, ClientNodeSubmissionNameVacancy?), Int32] {
   if !current() {
     return Err(1)
   }
@@ -167,10 +167,10 @@ pub fn client_prepare_node_submission_name_append(
   vacancy : ClientNodeSubmissionNameVacancy,
   preparing : @publication_host.ClientNodeSubmissionPreparing,
   reference_wire : String,
-  max_records : Int,
+  max_records : Int32,
   authenticate : (Bytes) -> Bytes,
   fund_submission : ClientNodeJournalDecodeFunding,
-  fund : (Int, Int, Int) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
 ) -> Result[ClientNodeSubmissionNameAppend, String] {
   if !current() {

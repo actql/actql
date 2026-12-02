@@ -6,7 +6,7 @@ test "observed Run row keeps canonical bytes while admitting large observation o
     client_run_journal_row_body(record, run_observation_originals=Some(raw)),
     Err(CapacityExceeded),
   )
-  let emissions : Array[(Int, Int, Int)] = []
+  let emissions : Array[(Int32, Int32, Int32)] = []
   let body = client_run_journal_row_body(
     record,
     run_observation_originals=Some(raw),
@@ -186,7 +186,7 @@ test "Run canonical comparison cannot emit past its funded original body" {
       run_observation_originals=Some(raw),
       comparison_bytes=Some(limit),
       before_construction=Some((bytes, _, _) => {
-        largest = Int::max(largest, bytes)
+        largest = Int32::max(largest, bytes)
         Ok(())
       }),
     )
@@ -302,7 +302,7 @@ test "measured Run journal emission preserves exact original bytes and refusal" 
     effect_material_originals: Some("original\"text".repeat(300)),
   }
   let original = client_run_journal_row_body(record).unwrap()
-  let measured : Array[Int] = []
+  let measured : Array[Int32] = []
   let issued = client_run_journal_row_body(
     record,
     measure_construction=true,

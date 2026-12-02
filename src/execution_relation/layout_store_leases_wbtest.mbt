@@ -148,7 +148,7 @@ test "store final consumers release owned columns without invalidating retained 
     released.push(table.id)
     release_layout_columns(table.storage)
   }).unwrap()
-  let live_before : Array[Int] = []
+  let live_before : Array[Int32] = []
   run_sequence_steps(
     prepared_sequence(owner),
     store,

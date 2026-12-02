@@ -21,7 +21,7 @@ pub(all) enum ExecutionPreparationIssue[E] {
 struct PreparedExecution[T, E] {
   candidate : FixedComputeCandidate
   capacity : ExecutionCapacity
-  join_output_ceilings : Array[(Int, Int64)]
+  join_output_ceilings : Array[(Int32, Int64)]
   aggregate_output_ceilings : Array[AggregateOutputCeiling]
   analytic_envelopes : Array[AnalyticEnvelope]
   prepare : () -> Result[(T, ExecutionLifecycleOperations[E]), E]
@@ -37,11 +37,11 @@ pub fn[T, E, U] bind_prepared_materializing_execution(
   choice : FixedComputeChoice,
   prepared : PreparedCompute[U],
   capacity : ExecutionCapacity,
-  join_output_ceilings : Array[(Int, Int64)],
+  join_output_ceilings : Array[(Int32, Int64)],
   prepare : (U) -> Result[(T, ExecutionLifecycleOperations[E]), E],
   retained_bytes? : () -> Result[Int64, E],
-  aggregate_output_ceilings? : Array[AggregateOutputCeiling] = [],
-  analytic_envelopes? : Array[AnalyticEnvelope] = [],
+  aggregate_output_ceilings~ : Array[AggregateOutputCeiling] = [],
+  analytic_envelopes~ : Array[AnalyticEnvelope] = [],
 ) -> Result[PreparedExecution[T, E], FixedComputeIssue] {
   guard fixed_compute_choice_payload(choice, prepared) is Some(payload) else {
     return Err(NotSelected)
@@ -118,7 +118,7 @@ pub fn[T, E] prepared_execution_capacity(
 ///|
 pub fn[T, E] prepared_execution_join_output_ceiling(
   prepared : PreparedExecution[T, E],
-  step : Int,
+  step : Int32,
 ) -> Int64? {
   step_ceiling(prepared.join_output_ceilings, step)
 }
@@ -126,7 +126,7 @@ pub fn[T, E] prepared_execution_join_output_ceiling(
 ///|
 pub fn[T, E] prepared_execution_aggregate_output_ceiling(
   prepared : PreparedExecution[T, E],
-  step : Int,
+  step : Int32,
   aggregate : String,
   unit : AggregateOutputUnit,
 ) -> Int64? {
@@ -141,7 +141,7 @@ pub fn[T, E] prepared_execution_aggregate_output_ceiling(
 ///|
 pub fn[T, E] prepared_execution_analytic_envelope(
   prepared : PreparedExecution[T, E],
-  step : Int,
+  step : Int32,
 ) -> AnalyticEnvelope? {
   find_analytic_envelope(prepared.analytic_envelopes, step)
 }

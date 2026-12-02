@@ -72,7 +72,7 @@ fn local_catalog_test_sync() -> CatalogSync {
 
 ///|
 fn local_catalog_test_observation(
-  binding? : LocalCatalogObservationBinding = local_catalog_test_binding(),
+  binding~ : LocalCatalogObservationBinding = local_catalog_test_binding(),
 ) -> CatalogObservation {
   prepare_local_catalog_observation(
     local_catalog_test_sync(),
@@ -88,7 +88,7 @@ fn local_catalog_test_observation(
 fn local_catalog_test_write(
   observation : CatalogObservation,
   binding : LocalCatalogObservationBinding,
-  value? : String = "{\"Name\":\"new\"}",
+  value~ : String = "{\"Name\":\"new\"}",
 ) -> SingleWriteRequest {
   let projection = prepare_local_write_projection(
     observation,

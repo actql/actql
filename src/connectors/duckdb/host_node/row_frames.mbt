@@ -1,11 +1,11 @@
 ///|
 #export_name("retainedFramesPrepare")
 pub fn retained_frames_prepare(
-  max_bytes : Int,
-  max_rows : Int,
-  max_row_bytes : Int,
-  max_depth : Int,
-  max_frame_bytes : Int,
+  max_bytes : Int32,
+  max_rows : Int32,
+  max_row_bytes : Int32,
+  max_depth : Int32,
+  max_frame_bytes : Int32,
 ) -> @publication.DurableResultRowFrames raise NodeHostFailure {
   match
     @publication.prepare_durable_result_row_frames(
@@ -21,8 +21,8 @@ pub fn retained_frames_prepare(
 pub fn retained_frames_feed(
   frames : @publication.DurableResultRowFrames,
   chunk : Bytes,
-) -> Array[String] raise NodeHostFailure {
-  match @publication.feed_durable_result_row_frames(frames, chunk) {
+) -> @publication_js.JsDurableResultRows raise NodeHostFailure {
+  match @publication_js.feed_durable_result_row_frames(frames, chunk) {
     Ok(value) => value
     Err(issue) => raise Frame(issue)
   }
@@ -32,7 +32,7 @@ pub fn retained_frames_feed(
 #export_name("retainedFramesFinish")
 pub fn retained_frames_finish(
   frames : @publication.DurableResultRowFrames,
-) -> Array[Int] raise NodeHostFailure {
+) -> FixedArray[Int32] raise NodeHostFailure {
   match @publication.finish_durable_result_row_frames(frames) {
     Ok(value) => [value.bytes, value.rows]
     Err(issue) => raise Frame(issue)

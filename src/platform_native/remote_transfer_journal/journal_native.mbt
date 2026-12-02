@@ -28,8 +28,8 @@ pub fn NativeRemoteTransferJournalOpenFailure::retry_cleanup(
 ///|
 struct Journal {
   database : @sqlite.Database
-  max_chunks : Int
-  max_manifest_bytes : Int
+  max_chunks : Int32
+  max_manifest_bytes : Int32
   max_referenced_bytes : Int64
   max_destination_readers : Int64
   mut closed : Bool
@@ -63,9 +63,9 @@ priv struct DestinationRecordAdmission {
   body : Bytes
   revision : Int64
   request_cid : String
-  attempt_state : Int
-  integrity_state : Int
-  destination_material_available : Int
+  attempt_state : Int32
+  integrity_state : Int32
+  destination_material_available : Int32
 }
 
 ///|
@@ -134,7 +134,7 @@ fn parse_destination_material(
 fn destination_allocation_key(
   request : @transfer.RemoteTransferRequest,
   use_id : String,
-  index : Int,
+  index : Int32,
 ) -> Result[String, NativeRemoteTransferJournalIssue] {
   if index < 0 {
     return Err(Protocol(@transfer.InvalidTransfer))
@@ -372,10 +372,10 @@ pub fn open_journal(
   library : @sqlite.Library,
   path : String,
   max_record_bytes : Int64,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
-  max_destination_readers? : Int64 = 1024L,
+  max_destination_readers~ : Int64 = 1024L,
 ) -> Result[Journal, NativeRemoteTransferJournalIssue] {
   match
     open_journal_with_custody(
@@ -403,10 +403,10 @@ pub fn open_journal_with_custody(
   library : @sqlite.Library,
   path : String,
   max_record_bytes : Int64,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
-  max_destination_readers? : Int64 = 1024L,
+  max_destination_readers~ : Int64 = 1024L,
 ) -> Result[Journal, NativeRemoteTransferJournalOpenError] {
   if max_record_bytes < 0L ||
     max_chunks < 0 ||
@@ -853,7 +853,7 @@ pub fn Journal::prepare_destination_allocation(
   self : Journal,
   request : @transfer.RemoteTransferRequest,
   use_id : String,
-  index : Int,
+  index : Int32,
   staging_name : String,
   final_name : String,
 ) -> Result[NativeRemoteDestinationAllocation, NativeRemoteTransferJournalIssue] {
@@ -918,7 +918,7 @@ pub fn Journal::inspect_destination_allocation(
   self : Journal,
   request : @transfer.RemoteTransferRequest,
   use_id : String,
-  index : Int,
+  index : Int32,
 ) -> Result[NativeRemoteDestinationAllocation, NativeRemoteTransferJournalIssue] {
   if self.closed {
     return Err(Closed)
@@ -945,7 +945,7 @@ pub fn Journal::inspect_destination_allocation_if_present(
   self : Journal,
   request : @transfer.RemoteTransferRequest,
   use_id : String,
-  index : Int,
+  index : Int32,
 ) -> Result[
   NativeRemoteDestinationAllocation?,
   NativeRemoteTransferJournalIssue,

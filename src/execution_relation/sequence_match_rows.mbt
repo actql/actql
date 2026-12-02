@@ -1,13 +1,13 @@
 ///|
 priv struct SequencePartial {
-  positions : Array[Int]
+  positions : Array[Int32]
 }
 
 ///|
 fn[T : RelationRows] evaluate_sequence_match_rows(
   kernel : @lower.PreparedSequenceMatch,
   input : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -32,7 +32,7 @@ fn[T : RelationRows] evaluate_sequence_match_rows(
   let mut retained = 0
   let run = fn() -> Result[Table, RowIssue] {
     let input_names = input.field_names()
-    let key_columns : Array[Int] = []
+    let key_columns : Array[Int32] = []
     let key_fields : Array[@schema.FieldName] = []
     let order : Array[ColumnOrder] = []
     for index in 0..<@lower.sequence_match_key_count(kernel) {
@@ -71,7 +71,7 @@ fn[T : RelationRows] evaluate_sequence_match_rows(
     if !reserve_slots(workspace, input_names.length()) {
       return Err(RowLimit)
     }
-    let ordinals : Map[String, Int] = Map([])
+    let ordinals : Map[String, Int32] = Map([])
     for index, name in input_names {
       if !spend_control(control, 1) || !spend_control_text(control, name) {
         return Err(RowLimit)
@@ -117,8 +117,8 @@ fn[T : RelationRows] evaluate_sequence_match_rows(
     }
     let predicates = Array::makei(pattern_count, _ => Array::make(count, -1))
     let matches_pattern = fn(
-      position : Int,
-      pattern : Int,
+      position : Int32,
+      pattern : Int32,
     ) -> Result[Bool, RowIssue] {
       let row = ordered[position]
       if predicates[pattern][row] >= 0 {
@@ -159,8 +159,8 @@ fn[T : RelationRows] evaluate_sequence_match_rows(
       Ok(matched)
     }
     let same_key = fn(
-      left_position : Int,
-      right_position : Int,
+      left_position : Int32,
+      right_position : Int32,
     ) -> Result[Bool, RowIssue] {
       let left = ordered[left_position]
       let right = ordered[right_position]
@@ -215,7 +215,7 @@ fn[T : RelationRows] evaluate_sequence_match_rows(
           if first == group_end {
             break
           }
-          let selected : Array[Int] = [first]
+          let selected : Array[Int32] = [first]
           if !reserve_slots(workspace, 1) {
             return Err(RowLimit)
           }

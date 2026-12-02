@@ -26,7 +26,7 @@ fn funded_materials_large_environment() -> @checked.CheckEnvironment raise {
     for value in right {
       merged.push(value.stringify())
     }
-    body[name] = source_extent_members(merged).to_json()
+    body[name] = Json(source_extent_members(merged))
   }
   guard (body.get("connector_manifest"), extra.get("connector_manifest"))
     is (Some(Object(left)), Some(Object(right))) &&
@@ -37,10 +37,10 @@ fn funded_materials_large_environment() -> @checked.CheckEnvironment raise {
   for value in additional {
     connectors.push(value)
   }
-  left["connectors"] = connectors.to_json()
+  left["connectors"] = Json(connectors)
   body["connector_manifest"] = Json::object(left)
   let (_, cid) = source_extent_json(Json::object(body))
-  body["evidence_bundle_cid"] = cid.to_json()
+  body["evidence_bundle_cid"] = Json(cid)
   let (wire, _) = source_extent_json(Json::object(body))
   assert_true(@utf8.encode(wire).length() > 262144)
   admit_client_check_environment(
@@ -155,7 +155,7 @@ test "funded material projection and inverse retain the complete large original 
     @checked.checking_environment_wire(environment),
   )
   assert_true(geometry.0 > 65536 && geometry.1 > 4096)
-  let emitted : Array[(Int, Int, Int)] = []
+  let emitted : Array[(Int32, Int32, Int32)] = []
   let wire = issue_prepared_client_effect_run_materials(
     allowed,
     definition,

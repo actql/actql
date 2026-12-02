@@ -9,14 +9,16 @@ pub(all) struct Environment {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
-  max_nodes : Int
-  max_depth : Int
-  max_work : Int
-  max_text_bytes : Int
-} derive(Eq, Debug)
+  max_nodes : Int32
+  max_depth : Int32
+  max_work : Int32
+  max_text_bytes : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   InvalidScope(String)
@@ -29,7 +31,7 @@ pub(all) enum IssueKind {
   InvalidStaticOption(String)
   InvalidJsonLiteral(@value.JsonLiteralIssue)
   BudgetExceeded
-} derive(Eq, Debug)
+}
 
 ///|
 /// source is a semantic-tree cursor; location separately identifies the original
@@ -41,15 +43,16 @@ pub struct Issue {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ObligationKind {
   ProfileAdmission(String)
   PatternValidation(String)
   HostEnvelope
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct Obligation {
-  node_index : Int
+  node_index : Int32
   kind : ObligationKind
 }
 
@@ -63,12 +66,13 @@ pub struct TypedNode {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum AnnotationRole {
   ExpressionNode
   MembershipList
   MembershipElement
   ImplicitElse
-} derive(Eq, Debug)
+}
 
 ///|
 struct TypedExpression {
@@ -98,7 +102,7 @@ pub(all) enum NodeForm {
 }
 
 ///|
-pub fn node_form(value : TypedExpression, index : Int) -> NodeForm? {
+pub fn node_form(value : TypedExpression, index : Int32) -> NodeForm? {
   value.layout
   .get(index)
   .map(fn(node) {
@@ -111,14 +115,18 @@ pub fn node_form(value : TypedExpression, index : Int) -> NodeForm? {
 }
 
 ///|
-pub fn child_count(value : TypedExpression, index : Int) -> Int? {
+pub fn child_count(value : TypedExpression, index : Int32) -> Int32? {
   value.layout.get(index).map(node => node.children.length())
 }
 
 ///|
 /// Child indices are local to value, in the checker's semantic operand order.
 /// No mutable child array or internal inference state is exposed.
-pub fn child_at(value : TypedExpression, index : Int, child : Int) -> Int? {
+pub fn child_at(
+  value : TypedExpression,
+  index : Int32,
+  child : Int32,
+) -> Int32? {
   match value.layout.get(index) {
     Some(node) => node.children.get(child)
     None => None
@@ -130,8 +138,8 @@ pub fn child_at(value : TypedExpression, index : Int, child : Int) -> Int? {
 /// the child at the same ordinal. Other forms return None, not an inferred name.
 pub fn object_field_name_at(
   value : TypedExpression,
-  index : Int,
-  field : Int,
+  index : Int32,
+  field : Int32,
 ) -> String? {
   match value.layout.get(index) {
     Some(node) => node.names.get(field)
@@ -140,11 +148,12 @@ pub fn object_field_name_at(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
-  work : Int
-  text_bytes : Int
-  nodes : Int
-} derive(Eq, Debug)
+  work : Int32
+  text_bytes : Int32
+  nodes : Int32
+}
 
 ///|
 pub fn usage(value : TypedExpression) -> Usage {
@@ -167,12 +176,12 @@ pub fn result_type(value : TypedExpression) -> @contract.Contract {
 }
 
 ///|
-pub fn node_count(value : TypedExpression) -> Int {
+pub fn node_count(value : TypedExpression) -> Int32 {
   value.annotations.length()
 }
 
 ///|
-pub fn node_at(value : TypedExpression, index : Int) -> TypedNode? {
+pub fn node_at(value : TypedExpression, index : Int32) -> TypedNode? {
   if index < 0 || index >= value.annotations.length() {
     None
   } else {
@@ -191,14 +200,14 @@ pub fn pending_validations(value : TypedExpression) -> Array[Obligation] {
 }
 
 ///|
-pub fn pending_validation_count(value : TypedExpression) -> Int {
+pub fn pending_validation_count(value : TypedExpression) -> Int32 {
   value.pending.length()
 }
 
 ///|
 pub fn pending_validation_at(
   value : TypedExpression,
-  index : Int,
+  index : Int32,
 ) -> Obligation? {
   value.pending.get(index)
 }
@@ -210,8 +219,8 @@ priv suberror Stop {
 
 ///|
 priv struct Budget {
-  mut work : Int
-  mut text : Int
+  mut work : Int32
+  mut text : Int32
   limits : Limits
 }
 
@@ -224,7 +233,7 @@ fn[T] fail(source : @decode.Cursor, kind : IssueKind) -> T raise Stop {
 fn spend(
   b : Budget,
   source : @decode.Cursor,
-  amount? : Int = 1,
+  amount~ : Int32 = 1,
 ) -> Unit raise Stop {
   if amount < 0 || amount > b.work {
     fail(source, BudgetExceeded)
@@ -273,9 +282,9 @@ fn string(body : @decode.Cursor) -> String raise Stop {
 priv enum Kind {
   Leaf(@contract.Contract)
   Hole
-  Link(Int)
-  Sequence(Int, Int64?)
-  Product(Array[(String, Int)])
+  Link(Int32)
+  Sequence(Int32, Int64?)
+  Product(Array[(String, Int32)])
 }
 
 ///|
@@ -283,7 +292,7 @@ priv struct Draft {
   mut kind : Kind
   mut nullable : Bool
   mut complete : @contract.Contract?
-  mut height : Int
+  mut height : Int32
 }
 
 ///|
@@ -298,7 +307,7 @@ fn put(
   kind : Kind,
   nullable : Bool,
   source : @decode.Cursor,
-) -> Int raise Stop {
+) -> Int32 raise Stop {
   spend(t.budget, source)
   let id = t.entries.length()
   t.entries.push({ kind, nullable, complete: None, height: 0, })
@@ -311,14 +320,18 @@ fn primitive(
   p : @contract.Primitive,
   nullable : Bool,
   source : @decode.Cursor,
-) -> Int raise Stop {
+) -> Int32 raise Stop {
   put(t, Leaf(@contract.primitive(p, nullable~)), nullable, source)
 }
 
 ///|
-fn head(t : Types, id : Int, source : @decode.Cursor) -> (Int, Bool) raise Stop {
+fn head(
+  t : Types,
+  id : Int32,
+  source : @decode.Cursor,
+) -> (Int32, Bool) raise Stop {
   let mut current = id
-  let trail : Array[Int] = []
+  let trail : Array[Int32] = []
   while true {
     spend(t.budget, source)
     let d = t.entries[current]
@@ -346,17 +359,21 @@ fn head(t : Types, id : Int, source : @decode.Cursor) -> (Int, Bool) raise Stop 
 }
 
 ///|
-fn nullability(t : Types, id : Int, source : @decode.Cursor) -> Bool raise Stop {
+fn nullability(
+  t : Types,
+  id : Int32,
+  source : @decode.Cursor,
+) -> Bool raise Stop {
   head(t, id, source).1
 }
 
 ///|
 fn refine(
   t : Types,
-  id : Int,
+  id : Int32,
   nullable : Bool,
   source : @decode.Cursor,
-) -> Int raise Stop {
+) -> Int32 raise Stop {
   let (base, _) = head(t, id, source)
   let kind = match t.entries[base].kind {
     Hole => Link(base)
@@ -366,7 +383,7 @@ fn refine(
 }
 
 ///|
-fn reverse_fields(fields : Array[(String, Int)]) -> Unit {
+fn reverse_fields(fields : Array[(String, Int32)]) -> Unit {
   for i in 0..<(fields.length() / 2) {
     let j = fields.length() - 1 - i
     let saved = fields[i]
@@ -377,7 +394,7 @@ fn reverse_fields(fields : Array[(String, Int)]) -> Unit {
 
 ///|
 priv enum TypeWork {
-  Import(@contract.Contract, Int)
+  Import(@contract.Contract, Int32)
   ArrayEnd(Bool, Int64?)
   ObjectEnd(Bool, Array[String])
 }
@@ -388,9 +405,9 @@ fn import_type(
   t : Types,
   contract : @contract.Contract,
   source : @decode.Cursor,
-) -> Int raise Stop {
+) -> Int32 raise Stop {
   let work = [Import(contract, 0)]
-  let results : Array[Int] = []
+  let results : Array[Int32] = []
   while work.pop() is Some(task) {
     spend(t.budget, source)
     match task {
@@ -441,7 +458,7 @@ fn import_type(
           put(t, Sequence(results.pop().unwrap(), bound), nullable, source),
         )
       ObjectEnd(nullable, names) => {
-        let fields : Array[(String, Int)] = []
+        let fields : Array[(String, Int32)] = []
         for i = names.length() - 1; i >= 0; i = i - 1 {
           fields.push((names[i], results.pop().unwrap()))
         }

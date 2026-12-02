@@ -1,24 +1,27 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct IncomingLimits {
-  max_work : Int
-  max_name_units : Int
-  max_requirements : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_name_units : Int32
+  max_requirements : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IncomingIssue {
   InvalidLimits
   BudgetExceeded
   InconsistentSource
-  MissingProducer(Int, String)
-  MissingResult(Int, String)
-} derive(Eq, Debug)
+  MissingProducer(Int32, String)
+  MissingResult(Int32, String)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum IncomingMilestone {
   Accepted
   Completed
-} derive(Eq, Debug)
+}
 
 ///|
 /// Requirements, not proof of successful execution or admitted receipts.
@@ -30,7 +33,7 @@ pub enum IncomingRequirement {
 
 ///|
 pub struct IncomingSite {
-  stage : Int
+  stage : Int32
   consumer : StageSourceIdentity
   requirement : IncomingRequirement
 }
@@ -40,15 +43,15 @@ struct ProgramIncomingRequirements {
   identity : ProgramSourceIdentity
   wiring : @stage_results.ResultWiring
   entries : Array[IncomingSite]
-  work : Int
-  name_units : Int
+  work : Int32
+  name_units : Int32
 }
 
 ///|
 priv struct IncomingBudget {
-  mut work : Int
-  mut names : Int
-  mut entries : Int
+  mut work : Int32
+  mut names : Int32
+  mut entries : Int32
 }
 
 ///|
@@ -57,7 +60,7 @@ priv suberror IncomingStop {
 }
 
 ///|
-fn incoming_work(b : IncomingBudget, n : Int) -> Unit raise IncomingStop {
+fn incoming_work(b : IncomingBudget, n : Int32) -> Unit raise IncomingStop {
   if n > b.work {
     raise IncomingStop(BudgetExceeded)
   }
@@ -77,7 +80,7 @@ fn incoming_name(b : IncomingBudget, name : String) -> Unit raise IncomingStop {
 fn incoming_producer(
   known : Map[String, StageSourceIdentity],
   name : String,
-  index : Int,
+  index : Int32,
   b : IncomingBudget,
 ) -> StageSourceIdentity raise IncomingStop {
   incoming_name(b, name)
@@ -91,7 +94,7 @@ fn incoming_producer(
 fn incoming_push(
   out : Array[IncomingSite],
   b : IncomingBudget,
-  stage : Int,
+  stage : Int32,
   consumer : StageSourceIdentity,
   requirement : IncomingRequirement,
 ) -> Unit raise IncomingStop {
@@ -247,14 +250,14 @@ pub fn program_incoming_wiring(
 }
 
 ///|
-pub fn program_incoming_count(v : ProgramIncomingRequirements) -> Int {
+pub fn program_incoming_count(v : ProgramIncomingRequirements) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn program_incoming_at(
   v : ProgramIncomingRequirements,
-  index : Int,
+  index : Int32,
 ) -> IncomingSite? {
   v.entries.get(index)
 }
@@ -262,7 +265,9 @@ pub fn program_incoming_at(
 ///|
 /// Inventory work and name units consumed by this call, excluding identity
 /// construction. Consumers compose this increment once with other preparation.
-pub fn program_incoming_usage(v : ProgramIncomingRequirements) -> (Int, Int) {
+pub fn program_incoming_usage(
+  v : ProgramIncomingRequirements,
+) -> (Int32, Int32) {
   (v.work, v.name_units)
 }
 
@@ -270,7 +275,7 @@ pub fn program_incoming_usage(v : ProgramIncomingRequirements) -> (Int, Int) {
 /// Typed namespace pair; never concatenate IDs or substitute a parent CID.
 pub fn program_incoming_namespace(
   v : ProgramIncomingRequirements,
-  stage : Int,
+  stage : Int32,
 ) -> (String, String)? {
   v.identity.stages
   .get(stage)

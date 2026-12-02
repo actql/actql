@@ -132,7 +132,7 @@ pub fn client_program_source_capture_source(
 #export_name("clientProgramCloseSourceCapture")
 pub fn client_program_close_source_capture(
   value : @client_local_host.ClientAccountedSourceCapture,
-  quantum : Int?,
+  quantum : Int32?,
 ) -> Bool {
   @client_local_host.close_accounted_client_source_capture(
     value,
@@ -145,7 +145,7 @@ pub fn client_program_close_source_capture(
 pub fn client_program_source_capture_retain_task(
   value : @client_local_host.ClientAccountedSourceCapture,
   dag : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Result[Unit, @client_local_host.ClientSourceCaptureIssue] {
   @client_local_host.retain_accounted_client_source_capture_task(
     value, dag, task,

@@ -19,7 +19,7 @@ test "quoted NODE_ID retains the same independently checked identity predicate" 
       "(`A`) IS NOT NULL AND a.payload.score > 10 |> SELECT a.id AS id, a.payload.score AS score",
     )
     let actual = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         graph_projection_property_context(),
         construction_limits(),

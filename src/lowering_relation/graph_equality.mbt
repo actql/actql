@@ -5,9 +5,10 @@ struct PreparedGraphEquality {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphEqualityIssue {
   InvalidGraphEqualityWiring
-} derive(Eq, Debug)
+}
 
 ///|
 fn prepare_graph_equality_node(

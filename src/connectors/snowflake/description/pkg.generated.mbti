@@ -11,29 +11,29 @@ import {
 }
 
 // Values
-pub fn description_column_contract(TableDescription, Int) -> @value_contract.Contract?
+pub fn description_column_contract(TableDescription, Int32) -> @value_contract.Contract?
 
-pub fn description_column_count(TableDescription) -> Int
+pub fn description_column_count(TableDescription) -> Int32
 
-pub fn description_column_max_characters(TableDescription, Int) -> Int64?
+pub fn description_column_max_characters(TableDescription, Int32) -> Int64?
 
-pub fn description_column_name(TableDescription, Int) -> String?
+pub fn description_column_name(TableDescription, Int32) -> String?
 
-pub fn description_column_nullable(TableDescription, Int) -> Bool?
+pub fn description_column_nullable(TableDescription, Int32) -> Bool?
 
-pub fn description_column_numeric_properties(TableDescription, Int) -> (Int64?, Int64?)?
+pub fn description_column_numeric_properties(TableDescription, Int32) -> (Int64?, Int64?)?
 
-pub fn description_column_type(TableDescription, Int) -> String?
+pub fn description_column_type(TableDescription, Int32) -> String?
 
 pub fn description_matches_response(TableDescription, @catalog.ResultSet) -> Bool
 
 pub fn description_matches_target(TableDescription, TableTarget) -> Bool
 
-pub fn description_response_count(TableDescription) -> Int
+pub fn description_response_count(TableDescription) -> Int32
 
 pub fn generate_read_declaration(ReadProjection, String, String, String, @client_row_source_host.RowDeclarationLimits) -> Result[@client_row_source_host.RowDeclaration, @client_row_source_host.RowHostIssue]
 
-pub fn managed_read_construction_capacity(@catalog.ResponseLimits, DescriptionLimits, Int, Int) -> @execution_relation.ExecutionCapacity?
+pub fn managed_read_construction_capacity(@catalog.ResponseLimits, DescriptionLimits, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn prepare_read_projection(TableDescription, Array[String], DescriptionLimits) -> Result[ReadProjection, DescriptionIssue]
 
@@ -41,7 +41,7 @@ pub fn prepare_update_candidate(TableDescription, String, @value_admission.Check
 
 pub fn project_table_description(TableTarget, @catalog.ResultSet, Array[@catalog.Partition], DescriptionLimits) -> Result[TableDescription, DescriptionIssue]
 
-pub fn read_declaration_construction_capacity(Array[Int], Int, Int, Int, Int, Int, @catalog.ResponseLimits, DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
+pub fn read_declaration_construction_capacity(Array[Int32], Int32, Int32, Int32, Int32, Int32, @catalog.ResponseLimits, DescriptionLimits, @client_row_source_host.RowDeclarationLimits) -> @execution_relation.ExecutionCapacity?
 
 pub fn read_projection_fields(ReadProjection) -> Array[String]
 
@@ -53,7 +53,7 @@ pub fn read_projection_schema(ReadProjection) -> (String, String)
 
 pub fn read_projection_statement(ReadProjection) -> String
 
-pub fn table_target(String, String, String, Int) -> Result[TableTarget, DescriptionIssue]
+pub fn table_target(String, String, String, Int32) -> Result[TableTarget, DescriptionIssue]
 
 pub fn update_candidate_assignments(UpdateCandidate) -> Array[(String, @value_admission.CheckedValue)]
 
@@ -70,6 +70,7 @@ pub fn update_candidate_statement(UpdateCandidate) -> String
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum DescriptionIssue {
   InvalidLimits
   InvalidTarget
@@ -84,14 +85,14 @@ pub(all) enum DescriptionIssue {
   UnsupportedType(String, String)
   InvalidSelection
   InvalidSchema
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct DescriptionLimits {
-  max_columns : Int
-  max_name_bytes : Int
-  max_schema_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_columns : Int32
+  max_name_bytes : Int32
+  max_schema_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 pub struct ReadProjection {
@@ -110,6 +111,7 @@ pub struct UpdateCandidate {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum UpdateCandidateIssue {
   InvalidLimits
   Limit
@@ -120,17 +122,17 @@ pub(all) enum UpdateCandidateIssue {
   DifferentBeforeImageKey
   UnsupportedWriteType(String, String)
   InvalidValue(String)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct UpdateCandidateLimits {
-  max_fields : Int
-  max_comparison_work : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
-  max_value_depth : Int
-  max_statement_bytes : Int
-  max_body_bytes : Int
-  max_body_nodes : Int
+  max_fields : Int32
+  max_comparison_work : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
+  max_value_depth : Int32
+  max_statement_bytes : Int32
+  max_body_bytes : Int32
+  max_body_nodes : Int32
 }
 
 // Type aliases

@@ -14,7 +14,7 @@ fn initial_signing_cli_options(
 ///|
 fn initial_signing_cli_session(
   name : String,
-  existing_only? : Bool = false,
+  existing_only~ : Bool = false,
 ) -> (
   @local_host.NativeLocalAdoptionSession,
   @local_crypto.Library,

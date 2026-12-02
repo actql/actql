@@ -2,7 +2,7 @@
 priv enum RawJsonScalar {
   JsonRawContinue
   JsonRawMissing
-  JsonRawSelected(start~ : Int, end~ : Int, quoted~ : Bool)
+  JsonRawSelected(start~ : Int32, end~ : Int32, quoted~ : Bool)
 }
 
 ///|
@@ -19,19 +19,19 @@ priv enum JsonNumberPhase {
 
 ///|
 priv enum JsonRawPhase {
-  JsonRawValue(Int)
+  JsonRawValue(Int32)
   JsonRawItem(Bool)
-  JsonRawKey(Int)
-  JsonRawColon(Int)
+  JsonRawKey(Int32)
+  JsonRawColon(Int32)
   JsonRawAfterValue
-  JsonRawQuotedValue(Int, Bool)
-  JsonRawNumber(Int, Bool, JsonNumberPhase)
+  JsonRawQuotedValue(Int32, Bool)
+  JsonRawNumber(Int32, Bool, JsonNumberPhase)
 }
 
 ///|
 priv struct JsonRawParent {
   object : Bool
-  level : Int
+  level : Int32
   mut index : Int64
 }
 
@@ -40,15 +40,15 @@ priv struct JsonRawScalarCursor {
   text : String
   parents : Array[JsonRawParent]
   mut phase : JsonRawPhase
-  mut position : Int
-  mut highwater : Int
+  mut position : Int32
+  mut highwater : Int32
 }
 
 ///|
-const JSON_RAW_PARENT_SLOTS : Int = 6
+const JSON_RAW_PARENT_SLOTS : Int32 = 6
 
 ///|
-fn json_raw_space(unit : Int) -> Bool {
+fn json_raw_space(unit : Int32) -> Bool {
   unit == 32 || unit == 9 || unit == 10 || unit == 13
 }
 
@@ -71,10 +71,10 @@ fn json_raw_literal(cursor : JsonRawScalarCursor, literal : String) -> Bool {
 ///|
 fn advance_json_raw_number(
   cursor : JsonRawScalarCursor,
-  start : Int,
+  start : Int32,
   selected : Bool,
   phase : JsonNumberPhase,
-  unit : Int,
+  unit : Int32,
 ) -> RawJsonScalar {
   let digit = json_value_digit(unit)
   let next = match phase {
@@ -140,7 +140,7 @@ fn advance_json_raw_number(
 ///|
 fn start_json_raw_container(
   cursor : JsonRawScalarCursor,
-  level : Int,
+  level : Int32,
   object : Bool,
   workspace : RowWorkspace,
   expression : @lower.Expression,

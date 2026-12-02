@@ -59,8 +59,8 @@ fn traversal_limits_candidate(
       | EnforceTraversalOutputGuard
       | ShortestRequirement(
         ResolveShortestResources
-        | EnforceShortestOutputGuard
-      )
+        | EnforceShortestOutputGuard,
+      ),
     ) else {
     return Ok(None)
   }

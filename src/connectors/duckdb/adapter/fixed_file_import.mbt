@@ -5,8 +5,8 @@
 /// is checked by hashing or the installed Host's exact native-copy proof.
 pub fn fixed_import_file_sql(
   stream : FixedImportStream,
-  max_row_bytes : Int,
-  max_sql_bytes : Int,
+  max_row_bytes : Int32,
+  max_sql_bytes : Int32,
 ) -> (String, String)? {
   let schema = @execution.retained_producer_scan_schema(stream.scan)
   if max_row_bytes <= 0 ||

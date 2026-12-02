@@ -1,6 +1,9 @@
 ///|
-fn command_row_binding(input : String, fields : String) -> EffectCommandInputs {
-  bind_effect_command_inputs(
+fn command_row_binding(
+  input : String,
+  fields : String,
+) -> @stage_results.EffectCommandInputs {
+  @stage_results.bind_effect_command_inputs(
     command_input_targets(input, fields, amount_nullable=true),
     command_input_limits(work=2000, nodes=200, text=2000),
   ).unwrap()
@@ -26,16 +29,25 @@ test "Command row selects the original authored member rather than command index
     ),
   )
   for index in 0..<2 {
-    let selected = effect_command_input_for_member(inputs, index, 3)
+    let selected = @stage_results.effect_command_input_for_member(
+        inputs, index, 3,
+      )
       .unwrap()
       .unwrap()
     assert_true(
-      physical_equal(selected, effect_command_input_at(inputs, index).unwrap()),
+      physical_equal(
+        selected,
+        @stage_results.effect_command_input_at(inputs, index).unwrap(),
+      ),
     )
   }
-  assert_true(effect_command_input_for_member(inputs, 0, 2) is Err(WorkLimit))
   assert_true(
-    effect_command_input_for_member(inputs, 2, 3) is Err(InvalidMember),
+    @stage_results.effect_command_input_for_member(inputs, 0, 2)
+    is Err(WorkLimit),
+  )
+  assert_true(
+    @stage_results.effect_command_input_for_member(inputs, 2, 3)
+    is Err(InvalidMember),
   )
 }
 
@@ -49,12 +61,12 @@ test "Command row retains exact target, typed NULL and admitted literal" {
       #|{"a":{"nullable":true,"type":"number"},"z":{"nullable":false,"type":"json"}}
     ),
   )
-  let binding = effect_command_input_at(inputs, 0).unwrap()
+  let binding = @stage_results.effect_command_input_at(inputs, 0).unwrap()
   let target = command_row_target()
   let row = effect_plan_test_row("{\"amount\":null,\"ref\":" + target + "}")
   // Two Result bindings, three possible lookups over a two-field row and a
   // two-field sort: 2 + 3 + 3*2 + 2*2 = 15 units of planning capacity.
-  let (selector, changes) = project_effect_command_row(
+  let (selector, changes) = @stage_results.project_effect_command_row(
     binding, row, 2, 15, 1024, 64, 8,
   ).unwrap()
   assert_eq(selector, target)
@@ -65,15 +77,15 @@ test "Command row retains exact target, typed NULL and admitted literal" {
     ),
   )
   assert_eq(
-    project_effect_command_row(binding, row, 2, 14, 1024, 64, 8).unwrap_err(),
+    @stage_results.project_effect_command_row(binding, row, 2, 14, 1024, 64, 8).unwrap_err(),
     WorkLimit,
   )
   assert_eq(
-    project_effect_command_row(binding, row, 1, 15, 1024, 64, 8).unwrap_err(),
+    @stage_results.project_effect_command_row(binding, row, 1, 15, 1024, 64, 8).unwrap_err(),
     WorkLimit,
   )
   assert_eq(
-    project_effect_command_row(binding, row, 2, 15, 20, 64, 8).unwrap_err(),
+    @stage_results.project_effect_command_row(binding, row, 2, 15, 20, 64, 8).unwrap_err(),
     OutputLimit,
   )
 }
@@ -88,9 +100,9 @@ test "Command row never invents missing input or null target" {
       #|{"value":{"nullable":true,"type":"number"}}
     ),
   )
-  let binding = effect_command_input_at(inputs, 0).unwrap()
+  let binding = @stage_results.effect_command_input_at(inputs, 0).unwrap()
   assert_eq(
-    project_effect_command_row(
+    @stage_results.project_effect_command_row(
       binding,
       effect_plan_test_row("{\"ref\":" + command_row_target() + "}"),
       1,
@@ -103,7 +115,7 @@ test "Command row never invents missing input or null target" {
   )
   for wire in ["{\"amount\":7}", "{\"amount\":7,\"ref\":null}"] {
     assert_eq(
-      project_effect_command_row(
+      @stage_results.project_effect_command_row(
         binding,
         effect_plan_test_row(wire),
         1,
@@ -116,7 +128,7 @@ test "Command row never invents missing input or null target" {
     )
   }
   assert_eq(
-    project_effect_command_row(
+    @stage_results.project_effect_command_row(
       binding,
       effect_plan_test_row("[]"),
       1,
@@ -135,8 +147,8 @@ test "Command empty input still projects the required target" {
   let row = effect_plan_test_row("{\"ref\":" + command_row_target() + "}")
   // Target binding + one lookup over one Result field = 3 units.
   assert_eq(
-    project_effect_command_row(
-      effect_command_input_at(inputs, 0).unwrap(),
+    @stage_results.project_effect_command_row(
+      @stage_results.effect_command_input_at(inputs, 0).unwrap(),
       row,
       0,
       3,
@@ -147,8 +159,8 @@ test "Command empty input still projects the required target" {
     (command_row_target(), "{\"state\":\"present\",\"value\":{}}"),
   )
   assert_eq(
-    project_effect_command_row(
-      effect_command_input_at(inputs, 0).unwrap(),
+    @stage_results.project_effect_command_row(
+      @stage_results.effect_command_input_at(inputs, 0).unwrap(),
       row,
       0,
       2,
@@ -168,8 +180,8 @@ test "Command selection retains authored ordinals around Mapping members" {
     effects,
     reference_nullable=Some(false),
   )
-  let results = bind_effect_results(headers, checked, 50).unwrap()
-  let targets = bind_effect_command_targets(
+  let results = @stage_results.bind_effect_results(headers, checked, 50).unwrap()
+  let targets = @stage_results.bind_effect_command_targets(
     results,
     command_target_catalog(
       "crm/account",
@@ -179,25 +191,26 @@ test "Command selection retains authored ordinals around Mapping members" {
     ),
     100,
   ).unwrap()
-  let inputs = bind_effect_command_inputs(
+  let inputs = @stage_results.bind_effect_command_inputs(
     targets,
     command_input_limits(work=1000),
   ).unwrap()
-  assert_eq(effect_result_binding_count(results), 4)
-  assert_eq(effect_command_input_count(inputs), 2)
+  assert_eq(@stage_results.effect_result_binding_count(results), 4)
+  assert_eq(@stage_results.effect_command_input_count(inputs), 2)
   for (member_index, command_index) in [(1, 0), (3, 1)] {
     assert_true(
       physical_equal(
-        effect_command_input_for_member(inputs, member_index, 3)
+        @stage_results.effect_command_input_for_member(inputs, member_index, 3)
         .unwrap()
         .unwrap(),
-        effect_command_input_at(inputs, command_index).unwrap(),
+        @stage_results.effect_command_input_at(inputs, command_index).unwrap(),
       ),
     )
   }
   for member_index in [0, 2] {
     assert_true(
-      effect_command_input_for_member(inputs, member_index, 3) is Ok(None),
+      @stage_results.effect_command_input_for_member(inputs, member_index, 3)
+      is Ok(None),
     )
   }
 }

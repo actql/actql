@@ -10,12 +10,13 @@ import {
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum KeyObligation {
   ValidateKeyProducer
   AdmitPresentNonNullComparableComponents
   ValidateWholeTupleUniquenessAfterInputNormalization
   RevalidateReferenceComponents
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

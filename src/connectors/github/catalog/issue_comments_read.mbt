@@ -4,13 +4,13 @@
 pub struct IssueCommentsRead {
   repository : GraphqlRepository
   limits : PageLimits
-  max_pages : Int
-  max_subjects : Int
-  mut pages : Int
-  mut rows : Int
+  max_pages : Int32
+  max_subjects : Int32
+  mut pages : Int32
+  mut rows : Int32
   subjects : Array[IssueCommentSubject]
   row_ids : Array[Int64]
-  mut subject_index : Int
+  mut subject_index : Int32
   mut native_type : String
   mut enumeration_after : String?
   enumeration_cursors : Array[String]
@@ -25,16 +25,16 @@ pub struct IssueCommentsRead {
 
 ///|
 pub enum IssueCommentsReadRequest {
-  Subjects(Int)
-  Comments(Int)
+  Subjects(Int32)
+  Comments(Int32)
 }
 
 ///|
 pub fn begin_issue_comments_read(
   repository : GraphqlRepository,
   limits : PageLimits,
-  max_pages : Int,
-  max_subjects : Int,
+  max_pages : Int32,
+  max_subjects : Int32,
 ) -> Result[IssueCommentsRead, GraphqlResponseIssue] {
   if !valid_subject_id(repository.node_id) ||
     repository.database_id <= 0L ||
@@ -85,7 +85,7 @@ fn[T] IssueCommentsRead::refuse(
 /// by another request, and an incomplete/failed reply is never retried here.
 pub fn issue_comments_read_next_request(
   read : IssueCommentsRead,
-  first : Int,
+  first : Int32,
 ) -> Result[String?, GraphqlResponseIssue] {
   if read.closed || read.pending is Some(_) || read.page is Some(_) {
     return read.refuse(InvalidResponse)

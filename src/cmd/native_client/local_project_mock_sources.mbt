@@ -14,13 +14,13 @@ priv struct LocalProjectMockSourceDeclaration {
 
 ///|
 // Original adapter writer/parser ceilings, also read by its construction quote.
-let local_project_mock_relation_wire_bytes : Int = 4000000
+let local_project_mock_relation_wire_bytes : Int32 = 4000000
 
 ///|
-let local_project_mock_relation_wire_nodes : Int = 400000
+let local_project_mock_relation_wire_nodes : Int32 = 400000
 
 ///|
-let local_project_mock_relation_wire_depth : Int = 64
+let local_project_mock_relation_wire_depth : Int32 = 64
 
 ///|
 // Mechanical adapter encoding under the existing Relation declaration bounds.
@@ -68,7 +68,7 @@ fn local_project_mock_collection_overlaps(
   selected : Array[String],
   previous : Array[String],
 ) -> Bool {
-  for index in 0..<Int::min(selected.length(), previous.length()) {
+  for index in 0..<Int32::min(selected.length(), previous.length()) {
     if selected[index] != previous[index] {
       return false
     }
@@ -81,7 +81,7 @@ fn local_project_mock_conflicts_with_writes(
   path : Array[String],
   rows : Array[LocalProjectMockRowBinding],
   writes : Array[LocalProjectMockWriteDeclaration],
-  end : Int,
+  end : Int32,
 ) -> Bool {
   if writes.is_empty() {
     return false
@@ -178,7 +178,7 @@ fn local_native_file_source_declaration(
 ///|
 fn LocalProjectMockDeclarations::prepare_source_declarations(
   self : Self,
-  fund_ordered? : ((@execution.ExecutionCapacity) -> Bool)? = None,
+  fund_ordered~ : ((@execution.ExecutionCapacity) -> Bool)? = None,
 ) -> Result[Unit, LocalProjectMockModelIssue] {
   if self.closing || self.retired {
     return Err(ForeignOriginal)

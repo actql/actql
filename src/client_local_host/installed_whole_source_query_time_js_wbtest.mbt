@@ -10,13 +10,13 @@ test "whole Source timed Plan and module retain the first original invocation" {
     text=document,
     environment=Some(pure_provider_environment(declaration)),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("original unfiltered timed Source must check")
   }
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),
@@ -43,8 +43,8 @@ test "whole Source timed Plan and module retain the first original invocation" {
     compilation_limits~,
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
-  reserve_request_query_time_invocation(parent, input, artifact).unwrap()
+  )
+  reserve_request_query_time_invocation(parent, input, artifact)
   guard artifact is @publication_host.Tasks(compilation) else {
     fail("whole Source must retain its original Task compilation")
   }
@@ -184,7 +184,7 @@ test "whole Source timed Plan and module retain the first original invocation" {
     compilation_limits~,
     provider_factory=factory,
     invocation~,
-  ).unwrap()
+  )
   assert_true(
     plan.compilation is Some(@publication_host.Tasks(actual)) &&
     physical_equal(actual, compilation),

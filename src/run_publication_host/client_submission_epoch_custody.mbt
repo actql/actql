@@ -1,8 +1,8 @@
 ///|
-const CLIENT_SUBMISSION_EPOCH_CUSTODY_BYTES : Int = 4096
+const CLIENT_SUBMISSION_EPOCH_CUSTODY_BYTES : Int32 = 4096
 
 ///|
-pub fn client_submission_epoch_custody_body_limit() -> Int {
+pub fn client_submission_epoch_custody_body_limit() -> Int32 {
   CLIENT_SUBMISSION_EPOCH_CUSTODY_BYTES
 }
 

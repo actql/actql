@@ -13,8 +13,8 @@ struct RemoteBundleHoldBinding {
   distribution_cid : String
   runtime_bundle_cid : String
   site_key : String
-  site_generation : Int
-  initial_revision : Int
+  site_generation : Int32
+  initial_revision : Int32
   attempt_id : String
   binding_cid : String
 }
@@ -107,8 +107,8 @@ pub fn prepare_bundle_hold_binding(
   set_revision_cid : String,
   runtime_bundle_cid : String,
   site_key : String,
-  site_generation : Int,
-  initial_revision : Int,
+  site_generation : Int32,
+  initial_revision : Int32,
   attempt_id : String,
 ) -> Result[RemoteBundleHoldBinding, RemoteBundleIssue] {
   if bundle_distribution_json(distribution) is Err(_) ||
@@ -212,7 +212,7 @@ pub fn bundle_hold_binding_projection(
 fn bundle_hold_int(
   object : @decode.ObjectView,
   key : String,
-) -> Int raise RemoteBundleDecodeStop {
+) -> Int32 raise RemoteBundleDecodeStop {
   let value = decoded(
     @decode.safe_integer(decoded(@decode.required(object, key))),
   )

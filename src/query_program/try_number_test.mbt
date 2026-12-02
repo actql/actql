@@ -9,7 +9,7 @@ test "TRY_NUMBER literal SQL retains the independently authored Common Program" 
     let expected = google_scalar_literal_control(
       "{\"try_number\":{\"value\":" + child + "}}",
     )
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT TRY_NUMBER(" + argument + ") AS value",
         syntax_limits(),
@@ -34,7 +34,7 @@ test "TRY_NUMBER SQL and Pipe preserve the same original String field Program" {
     source in [
       "SELECT TRY_NUMBER(status) AS value FROM orders", "FROM orders |> SELECT TRY_NUMBER(status) AS value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       fixture_context(),
       construction_limits(),

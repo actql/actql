@@ -213,7 +213,7 @@ fn require_saved_model_read_current(
 }
 
 ///|
-type NativeCompletedModelDependencySlot = (Int, String, String, String)
+type NativeCompletedModelDependencySlot = (Int32, String, String, String)
 
 ///|
 /// One completed producer's authenticated durable references. Multiple
@@ -227,7 +227,7 @@ priv struct NativeCompletedModelDependencyOriginal {
 }
 
 ///|
-fn native_completed_model_dependency_capacity(count : Int) -> (Int64, Int64)? {
+fn native_completed_model_dependency_capacity(count : Int32) -> (Int64, Int64)? {
   let count = count.to_int64()
   guard count > 0L &&
     @execution.preparation_array_representation(1L, count, true) is Some(array) &&
@@ -263,7 +263,7 @@ fn native_completed_model_dependency_capacity(count : Int) -> (Int64, Int64)? {
 fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
   self : Self,
   held : @infer.OutputUse,
-  maximum_bundle_bytes : Int,
+  maximum_bundle_bytes : Int32,
 ) -> Result[NativeCompletedModelDependencyOriginal, NativeClientMockModelIssue] {
   guard !self.closing &&
     !self.closed &&
@@ -319,7 +319,7 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     Err(issue) => return Err(Transport(issue))
   }
   let limits = @model.model_call_settlement_export_limits(
-    Int::min(maximum_bundle_bytes, 1048576),
+    Int32::min(maximum_bundle_bytes, 1048576),
     self._retained_limits.model.max_work,
   )
   let scope_cid = @publication.model_invocation_scope_cid(scope)
@@ -478,11 +478,11 @@ fn NativeClientMockModelWork::verify_completed_dependency_store(
   evidence : @model.ModelAttemptEvidence,
   observation : @publication.RunEvidenceValue,
   original : NativeSavedModelSettlement,
-  slot : Int,
+  slot : Int32,
   limits : @model.ModelCaptureExportLimits,
   key : Bytes,
   reads : NativeClientJournalReadAccess,
-  remaining_work : Ref[Int],
+  remaining_work : Ref[Int32],
 ) -> Result[NativeCompletedModelDependencySlot, NativeClientRunJournalIssue] {
   let attempt = @model.model_attempt_identity(evidence)
   let authority = @model.model_attempt_authority(evidence)

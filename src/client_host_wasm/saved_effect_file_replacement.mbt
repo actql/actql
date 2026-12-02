@@ -6,7 +6,7 @@ fn prepare_saved_effect_file_replacement(
   original : @host.ClientEffectSavedFileDispatch,
   data : Bytes,
   fund : (Int64) -> Bool,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   let resource = selected.write.mapping.resource
   let source = selected.source
   let page = @row_host.project_mock_row_page_limits()
@@ -54,7 +54,10 @@ fn prepare_saved_effect_file_replacement(
   let projection_limits = match
     @row_host.relation_document_text_contract_nodes(typed) {
     Some(schema_nodes) =>
-      { ..raw_limits, max_nodes: Int::max(raw_limits.max_nodes, schema_nodes), }
+      {
+        ..raw_limits,
+        max_nodes: Int32::max(raw_limits.max_nodes, schema_nodes),
+      }
     None => limits
   }
   guard @row_host.relation_document_raw_construction_inventory(raw_limits).bind(

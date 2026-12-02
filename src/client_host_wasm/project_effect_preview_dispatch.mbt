@@ -4,7 +4,7 @@ fn prepare_original_mock_effect_preview_dispatch_keys(
   targets : StoredMockEffectTargetDrive,
   original : MockEffectJournalObservationOriginal,
   authored : @publication.AuthoredEffectPreview,
-) -> Result[@local_host.InstalledEffectPreviewDispatchKeys, Int] {
+) -> Result[@local_host.InstalledEffectPreviewDispatchKeys, Int32] {
   guard targets.workspace is None &&
     targets.dispatch_keys is None &&
     targets.authored is Some(held) &&
@@ -62,7 +62,7 @@ fn prepare_original_mock_effect_preview_completion(
   drive : StoredMockEffectTaskDrive,
   targets : StoredMockEffectTargetDrive,
   original : MockEffectJournalObservationOriginal,
-) -> Result[StoredMockEffectCompletedPreview, Int] {
+) -> Result[StoredMockEffectCompletedPreview, Int32] {
   guard targets.workspace is None &&
     targets.completed is None &&
     targets.authored is Some(authored) &&

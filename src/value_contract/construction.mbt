@@ -1,5 +1,6 @@
 ///|
 /// Unbounded primitive contracts; this does not infer a type from a value.
+#derive(Eq, Debug)
 pub(all) enum Primitive {
   StringType
   NumberType
@@ -9,7 +10,7 @@ pub(all) enum Primitive {
   JsonType
   Signed64Type
   BytesType
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn primitive(kind : Primitive, nullable~ : Bool) -> Contract {
@@ -44,7 +45,7 @@ pub fn with_nullability(value : Contract, nullable : Bool) -> Contract {
 pub fn content_reference_contract(
   media_type : String?,
   nullable~ : Bool,
-  max_name_bytes~ : Int,
+  max_name_bytes~ : Int32,
 ) -> Contract? {
   if max_name_bytes < 0 {
     return None
@@ -88,9 +89,9 @@ fn valid_size_bound(value : Int64?) -> Bool {
 ///|
 pub fn string_contract(
   nullable~ : Bool,
-  min_length? : Int64? = None,
-  max_codepoints? : Int64? = None,
-  max_utf8_bytes? : Int64? = None,
+  min_length~ : Int64? = None,
+  max_codepoints~ : Int64? = None,
+  max_utf8_bytes~ : Int64? = None,
 ) -> Contract? {
   if !valid_size_bound(min_length) ||
     !valid_size_bound(max_codepoints) ||
@@ -116,9 +117,9 @@ pub fn string_enum_contract(
   enumerants : Array[String],
   limits : Limits,
   nullable~ : Bool,
-  min_length? : Int64? = None,
-  max_codepoints? : Int64? = None,
-  max_utf8_bytes? : Int64? = None,
+  min_length~ : Int64? = None,
+  max_codepoints~ : Int64? = None,
+  max_utf8_bytes~ : Int64? = None,
 ) -> Contract? {
   guard string_contract(
       nullable~,
@@ -150,8 +151,8 @@ pub fn string_enum_contract(
 
 ///|
 pub fn decimal_contract(
-  precision : Int,
-  scale : Int,
+  precision : Int32,
+  scale : Int32,
   nullable~ : Bool,
 ) -> Contract? {
   if precision < 1 || precision > 38 || scale < 0 || scale > precision {
@@ -172,7 +173,7 @@ pub fn vector_contract(dimensions : Double, nullable~ : Bool) -> Contract? {
 pub fn array_contract(
   items : Contract,
   nullable~ : Bool,
-  max_items? : Int64? = None,
+  max_items~ : Int64? = None,
 ) -> Contract? {
   if !valid_size_bound(max_items) {
     return None
@@ -181,6 +182,7 @@ pub fn array_contract(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ConstructionIssue {
   InvalidConstructionLimits
   ConstructionLimit
@@ -188,7 +190,7 @@ pub(all) enum ConstructionIssue {
   NonCanonicalConstructionName(String)
   InvalidConstructionUnicode
   DuplicateConstructionName(String)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Assembles already admitted children without traversing them again. Limits
@@ -197,8 +199,8 @@ pub(all) enum ConstructionIssue {
 pub fn object_contract(
   entries : Array[(String, Contract)],
   nullable~ : Bool,
-  max_fields~ : Int,
-  max_name_bytes~ : Int,
+  max_fields~ : Int32,
+  max_name_bytes~ : Int32,
 ) -> Result[Contract, ConstructionIssue] {
   if max_fields < 0 || max_name_bytes < 0 {
     return Err(InvalidConstructionLimits)
@@ -243,7 +245,7 @@ pub fn object_contract(
 
 ///|
 /// Read-only indexed access; unlike fields(), this does not copy the field array.
-pub fn field_at(fields : Fields, index : Int) -> Field? {
+pub fn field_at(fields : Fields, index : Int32) -> Field? {
   if index < 0 || index >= fields.values.length() {
     None
   } else {
@@ -252,12 +254,12 @@ pub fn field_at(fields : Fields, index : Int) -> Field? {
 }
 
 ///|
-pub fn field_count(fields : Fields) -> Int {
+pub fn field_count(fields : Fields) -> Int32 {
   fields.values.length()
 }
 
 ///|
 /// Exact original UTF-8 name bytes; no normalization or repeated traversal.
-pub fn field_name_bytes(fields : Fields) -> Int {
+pub fn field_name_bytes(fields : Fields) -> Int32 {
   fields.name_bytes
 }

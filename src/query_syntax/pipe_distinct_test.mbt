@@ -4,10 +4,10 @@ test "Pipe DISTINCT is a separate operation rather than SELECT star" {
     source in [
       "FROM rows |> DISTINCT", "SELECT id FROM rows |> DISTINCT", "WITH c AS (FROM rows |> DISTINCT) FROM c |> DISTINCT",
     ] {
-    let query = parse_query(source, query_limits()).unwrap()
+    let query = @query_syntax.parse_query(source, query_limits()).unwrap()
     let mut found = false
-    for index in 0..<operation_count(query) {
-      if operation_at(query, index) is Some(Distinct) {
+    for index in 0..<@query_syntax.operation_count(query) {
+      if @query_syntax.operation_at(query, index) is Some(Distinct) {
         found = true
       }
     }
@@ -22,6 +22,9 @@ test "Pipe DISTINCT rejects arguments and modifiers" {
       "FROM rows |> DISTINCT id", "FROM rows |> DISTINCT(id)", "FROM rows |> DISTINCT ALL",
       "FROM rows |> DISTINCT BY id",
     ] {
-    assert_true(parse_query(source, query_limits()) is Err(_), msg=source)
+    assert_true(
+      @query_syntax.parse_query(source, query_limits()) is Err(_),
+      msg=source,
+    )
   }
 }

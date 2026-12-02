@@ -1,5 +1,5 @@
 ///|
-fn concat_reuse_context() -> Context {
+fn concat_reuse_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       (
@@ -26,7 +26,7 @@ fn concat_reuse_context() -> Context {
 ///|
 fn concat_reuse_expected(
   tail : String,
-  fields? : String = "[\"value\",\"n\"]",
+  fields~ : String = "[\"value\",\"n\"]",
 ) -> @program.Program {
   @program.parse(
     (
@@ -62,7 +62,7 @@ test "grouped binary strict CONCAT spellings reuse one checked value" {
       ("CONCAT(x, y)", "x || y"),
       ("(x) || (t.y)", "`concat`(t.x, y)"),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT " +
         selected +
@@ -94,7 +94,7 @@ test "DISTINCT ORDER recognizes binary strict CONCAT without restoring input" {
       ("x || y", "CONCAT(x, y)"),
       ("CONCAT(x, y)", "x || y"),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT DISTINCT " +
         selected +
@@ -108,7 +108,7 @@ test "DISTINCT ORDER recognizes binary strict CONCAT without restoring input" {
     ).unwrap()
     let body = semantic(actual)
     assert_eq(body, semantic(expected))
-    assert_eq(body.split("\"concat_strict\":").length(), 2)
+    assert_eq(body.split("\"concat_strict\":").count(), 2)
     assert_true(body.contains("\"field\":\"value\",\"nulls\":\"last\""))
     assert_false(body.contains("aql_pipe_sort_"))
     assert_true(
@@ -128,7 +128,7 @@ test "strict CONCAT reuse preserves argument order arity and clause receivers" {
       "SELECT DISTINCT CONCAT(x,y,'') AS value FROM t ORDER BY x || y", "SELECT DISTINCT CONCAT(x,y) AS x FROM t ORDER BY x || y",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         concat_reuse_context(),
         construction_limits(),
@@ -138,7 +138,7 @@ test "strict CONCAT reuse preserves argument order arity and clause receivers" {
     )
   }
   for (ordered, count) in [("x || y", 3), ("t.x || y", 2)] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT CONCAT(x,y) AS original, y AS x FROM t ORDER BY " + ordered,
         syntax_limits(),
@@ -146,7 +146,7 @@ test "strict CONCAT reuse preserves argument order arity and clause receivers" {
       concat_reuse_context(),
       construction_limits(),
     ).unwrap()
-    assert_eq(semantic(actual).split("\"concat_strict\":").length(), count)
+    assert_eq(semantic(actual).split("\"concat_strict\":").count(), count)
     assert_true(
       @check.check_parsed(actual, check_environment(), None, check_limits())
       is Checked(_),
@@ -161,7 +161,7 @@ test "Pipe selected strict CONCAT reuses the evaluated slot in ORDER" {
       ("CONCAT(x,y)", "x || y"),
       ("x || y", "`concat`(t.x, y)"),
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "FROM t |> SELECT DISTINCT " +
         selected +
@@ -174,7 +174,7 @@ test "Pipe selected strict CONCAT reuses the evaluated slot in ORDER" {
       construction_limits(),
     ).unwrap()
     let body = semantic(actual)
-    assert_eq(body.split("\"concat_strict\":").length(), 2)
+    assert_eq(body.split("\"concat_strict\":").count(), 2)
     assert_true(body.contains("\"field\":\"value\",\"nulls\":\"last\""))
     assert_true(
       @check.check_parsed(actual, check_environment(), None, check_limits())

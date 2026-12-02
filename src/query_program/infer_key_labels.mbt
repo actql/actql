@@ -132,7 +132,7 @@ fn retain_infer_key_labels(
   }
   let live : Map[String, Bool] = Map([])
   let old_names : Map[String, Map[String, Bool]] = Map([])
-  let indices : Map[String, Int] = Map([])
+  let indices : Map[String, Int32] = Map([])
   let labels : Array[(String, String)] = []
   if !reset {
     for slot in physical {

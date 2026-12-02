@@ -55,7 +55,7 @@ fn NativeClientRunJournal::saved_run_state_locked(
   self : NativeClientRunJournal,
   reference : NativeClientSubmissionReference,
   request : @host.ClientRequestIdentity,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[
   (NativeClientSubmittedIntentRecord, NativeClientRunRecord),
   NativeClientRunJournalIssue,
@@ -95,8 +95,8 @@ fn NativeClientRunJournal::retain_observed_run_state(
   request : @host.ClientRequestIdentity,
   observed : NativeLocalObservedRunState,
   authority : NativeLocalPolicyAuthority,
-  operations? : NativeClientJournalOperationAccess? = None,
-  settlement? : NativeLocalEffectPublicationSettlement? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  settlement~ : NativeLocalEffectPublicationSettlement? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   self.transaction_with_reads(
@@ -218,9 +218,9 @@ fn NativeClientRunJournal::retain_run_state_locked(
   candidate_wire : String,
   manifest : @publication.PublicationContract?,
   current : () -> Bool,
-  operations? : NativeClientJournalOperationAccess? = None,
-  model_failure? : @publication.BoundModelHttpFailure? = None,
-  model_unknown? : (String, String)? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  model_failure~ : @publication.BoundModelHttpFailure? = None,
+  model_unknown~ : (String, String)? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
   guard self.transaction_active else { return Err(CustodyLost) }
   if (manifest is Some(_) && model_failure is Some(_)) ||
@@ -350,9 +350,9 @@ fn NativeLocalHostConnection::retain_submitted_run_state_with_operations(
   request : @host.ClientRequestIdentity,
   observed : NativeLocalObservedRunState,
   now : Double,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
-  settlement? : NativeLocalEffectPublicationSettlement? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  settlement~ : NativeLocalEffectPublicationSettlement? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientRunJournalIssue] {
   if !physical_equal(observed.host, self) ||
     @host.client_request_identity_relation(observed.request, request) !=
@@ -426,9 +426,9 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_operations(
   reference : NativeClientSubmissionReference,
   request : @host.ClientRequestIdentity,
   now : Double,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
-  model_store? : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
 ) -> Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue] {
   let reads = operations.map(value => value.reads)
   let authority = match

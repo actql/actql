@@ -56,8 +56,8 @@ fn installed_usage_table_declaration() -> @row_source_host.RowDeclaration {
 ///|
 fn pure_provider_environment(
   declaration : @row_source_host.RowDeclaration,
-  numeric_profile_cid? : String? = None,
-  artifact_bytes? : Int? = None,
+  numeric_profile_cid~ : String? = None,
+  artifact_bytes~ : Int32? = None,
 ) -> @checked.CheckEnvironment raise {
   let parsed = @json.parse(source_query_original_environment)
   guard parsed is Object(base) else { fail("fixture Environment") }
@@ -123,15 +123,15 @@ fn pure_provider_environment(
 
 ///|
 fn pure_provider_capture_fixture(
-  current? : () -> Bool = () => true,
-  provider_limits? : Array[Int]? = None,
-  transport_bytes? : Int64 = 4096L,
-  transport_execution? : Int64 = 2048L,
-  original_declaration? : @row_source_host.RowDeclaration? = None,
-  original_environment? : @checked.CheckEnvironment? = None,
-  runtime_admission? : Bool = false,
+  current~ : () -> Bool = () => true,
+  provider_limits~ : Array[Int32]? = None,
+  transport_bytes~ : Int64 = 4096L,
+  transport_execution~ : Int64 = 2048L,
+  original_declaration~ : @row_source_host.RowDeclaration? = None,
+  original_environment~ : @checked.CheckEnvironment? = None,
+  runtime_admission~ : Bool = false,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
+  ClientRequestPreparation[Array[Int32]],
   ClientInstalledManagedRun,
   ClientInstalledManagedCapturePlan,
   @row_source_host.RowDeclaration,
@@ -150,13 +150,13 @@ fn pure_provider_capture_fixture(
     text=document,
     environment=Some(environment),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("fixture checked Pure provider Source")
   }
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),

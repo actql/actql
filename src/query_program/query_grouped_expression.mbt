@@ -9,7 +9,7 @@ fn append_grouped_expression(
   resolve_input : (Array[@query.NamePart]) -> String?,
   visible : Array[(String, String)],
   ranges : Array[(@query.NamePart, Array[(String, String)])],
-  max_work : Int,
+  max_work : Int32,
 ) -> @builder.Node raise Abort {
   append_grouped_expression_resolved(
     construction,
@@ -35,7 +35,7 @@ fn append_grouped_expression_resolved(
   resolve_expression_input : (Array[@query.NamePart]) -> String?,
   resolve : (Array[@query.NamePart]) -> String?,
   reserved_names : Array[String],
-  max_work : Int,
+  max_work : Int32,
 ) -> @builder.Node raise Abort {
   if grouped_keys.is_empty() {
     return match
@@ -50,7 +50,7 @@ fn append_grouped_expression_resolved(
       Err(error) => raise Abort(Expression(error))
     }
   }
-  let bindings : Array[(Int, @query.NamePart)] = []
+  let bindings : Array[(Int32, @query.NamePart)] = []
   let bound_visible : Array[(String, String)] = []
   let authored_paths = join_reference_paths(expression)
   let mut binding_work = 0
@@ -128,7 +128,7 @@ fn append_grouped_expression_resolved(
 // members before resolution can turn (payload).score into a range column.
 fn group_reference_parts(
   expression : @query.Expression,
-  node : Int,
+  node : Int32,
 ) -> (Array[@query.NamePart], Array[@query.NamePart])? {
   let members : Array[@query.NamePart] = []
   let mut current = node
@@ -200,7 +200,7 @@ fn grouped_namespace_before_reuse(
   private_columns : Array[(String, String)],
   result_profiles : Array[ResultColumn]?,
   value_ranges : Array[@query.NamePart],
-  max_work : Int,
+  max_work : Int32,
 ) -> NamespaceView? raise Abort {
   let profiles = match (result_profiles, input_profiles) {
     (None, None) => return None

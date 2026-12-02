@@ -9,26 +9,26 @@ extern "C" fn acquire_domain_ffi(
 
 ///|
 #borrow(domain)
-extern "C" fn domain_status_ffi(domain : PhysicalExtentDomain) -> Int = "actql_bootstrap_domain_status"
+extern "C" fn domain_status_ffi(domain : PhysicalExtentDomain) -> Int32 = "actql_bootstrap_domain_status"
 
 ///|
 #borrow(domain)
-extern "C" fn transfer_domain_ffi(domain : PhysicalExtentDomain) -> Int = "actql_bootstrap_transfer_domain"
+extern "C" fn transfer_domain_ffi(domain : PhysicalExtentDomain) -> Int32 = "actql_bootstrap_transfer_domain"
 
 ///|
 #borrow(domain)
-extern "C" fn enter_domain_ffi(domain : PhysicalExtentDomain) -> Int = "actql_bootstrap_enter_domain"
+extern "C" fn enter_domain_ffi(domain : PhysicalExtentDomain) -> Int32 = "actql_bootstrap_enter_domain"
 
 ///|
 #borrow(domain)
-extern "C" fn leave_domain_ffi(domain : PhysicalExtentDomain) -> Int = "actql_bootstrap_leave_domain"
+extern "C" fn leave_domain_ffi(domain : PhysicalExtentDomain) -> Int32 = "actql_bootstrap_leave_domain"
 
 ///|
 #borrow(view, domain)
 extern "C" fn close_domain_ffi(
   view : PhysicalRegionView,
   domain : PhysicalExtentDomain,
-) -> Int = "actql_bootstrap_close_domain"
+) -> Int32 = "actql_bootstrap_close_domain"
 
 ///|
 /// Same original view/loan holding. No new Ledger, Root or physical reserve.
@@ -64,10 +64,11 @@ pub(all) enum NativeBackedDomainAcquisition[T, C] {
 ///|
 /// Checked original transport DATA, not a launch/funding/Account grant. The
 /// same trusted worker bootstrap must retain its nominal and durable originals.
+#derive(Eq, Debug)
 pub(all) struct NativePreparedDomainTransport {
   extent : NativeBackedExtentTransport
   limits : @resources.LedgerLimits
-} derive(Eq, Debug)
+}
 
 ///|
 /// Reuse the existing region/child/ticket Owner before projecting any material.

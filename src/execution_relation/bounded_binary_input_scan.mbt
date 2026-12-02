@@ -7,20 +7,20 @@ priv struct BoundedBinaryInputScan {
   budget : ValueBudget
   control : ControlBudget
   workspace : RowWorkspace
-  mut port : Int
-  mut row : Int
-  mut column : Int
+  mut port : Int32
+  mut row : Int32
+  mut column : Int32
   mut row_open : Bool
   frames : Array[BinaryInputFrame]
 }
 
 ///|
 priv enum BinaryInputFrame {
-  ScanValue(@admitted.Value, Int)
-  ScanArray(@admitted.FrozenArray[@admitted.Value], Int, Int)
-  ScanObject(@admitted.FrozenArray[(String, @admitted.Value)], Int, Int)
-  ScanVector(@admitted.FrozenArray[Double], Int, Int)
-  ScanText(String, Int)
+  ScanValue(@admitted.Value, Int32)
+  ScanArray(@admitted.FrozenArray[@admitted.Value], Int32, Int32)
+  ScanObject(@admitted.FrozenArray[(String, @admitted.Value)], Int32, Int32)
+  ScanVector(@admitted.FrozenArray[Double], Int32, Int32)
+  ScanText(String, Int32)
 }
 
 ///|
@@ -101,7 +101,7 @@ fn binary_input_push_text(
   scan : BoundedBinaryInputScan,
   text : String,
 ) -> Result[Unit, BinaryInputScanIssue] {
-  let available = Int::min(
+  let available = Int32::min(
     scan.budget.limits.max_text_bytes - scan.budget.text,
     scan.budget.limits.max_work - scan.budget.work,
   )
@@ -118,8 +118,8 @@ fn binary_input_push_text(
 fn binary_input_scan_text(
   scan : BoundedBinaryInputScan,
   text : String,
-  index : Int,
-) -> Result[Int, BinaryInputScanIssue] {
+  index : Int32,
+) -> Result[Int32, BinaryInputScanIssue] {
   if index >= text.length() {
     return Err(InputUnavailable)
   }

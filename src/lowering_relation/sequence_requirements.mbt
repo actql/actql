@@ -4,9 +4,9 @@
 pub struct FragmentEnforcement {
   request : FragmentRequest
   logical : FragmentRowLimits
-  measure_bytes : Int
-  measure_nodes : Int
-  measure_depth : Int
+  measure_bytes : Int32
+  measure_nodes : Int32
+  measure_depth : Int32
   root_result_bytes : Int64?
   all_expression_roots : Bool
 }
@@ -17,8 +17,8 @@ pub struct FragmentEnforcement {
 struct SequenceRequirements {
   sequence : PreparedSequence
   fragments : Array[FragmentEnforcement]
-  by_step : Map[Int, FragmentEnforcement]
-  join_ceilings : Array[(Int, Int64)]
+  by_step : Map[Int32, FragmentEnforcement]
+  join_ceilings : Array[(Int32, Int64)]
 }
 
 ///|
@@ -33,9 +33,9 @@ pub(all) enum SequenceRequirementsIssue {
 pub fn prepare_fragment_enforcement(
   request : FragmentRequest,
   logical : FragmentRowLimits,
-  measure_bytes : Int,
-  measure_nodes : Int,
-  measure_depth : Int,
+  measure_bytes : Int32,
+  measure_nodes : Int32,
+  measure_depth : Int32,
   root_result_bytes : Int64?,
   all_expression_roots : Bool,
 ) -> Result[FragmentEnforcement, SequenceRequirementsIssue] {
@@ -76,15 +76,15 @@ pub fn prepare_fragment_enforcement(
 pub fn prepare_sequence_requirements(
   sequence : PreparedSequence,
   fragments : Array[FragmentEnforcement],
-  join_ceilings : Array[(Int, Int64)],
-  max_entries : Int,
+  join_ceilings : Array[(Int32, Int64)],
+  max_entries : Int32,
 ) -> Result[SequenceRequirements, SequenceRequirementsIssue] {
   if max_entries < 0 ||
     fragments.length() > max_entries ||
     join_ceilings.length() > max_entries - fragments.length() {
     return Err(InvalidLimits)
   }
-  let by_step : Map[Int, FragmentEnforcement] = Map([])
+  let by_step : Map[Int32, FragmentEnforcement] = Map([])
   for requirement in fragments {
     let fragment = requirement.request.pipeline
     if !physical_equal(fragment.roots.sequence, sequence) {
@@ -131,14 +131,14 @@ pub fn sequence_requirements_sequence(
 ///|
 pub fn sequence_requirements_fragment_count(
   value : SequenceRequirements,
-) -> Int {
+) -> Int32 {
   value.fragments.length()
 }
 
 ///|
 pub fn sequence_requirements_fragment_at(
   value : SequenceRequirements,
-  index : Int,
+  index : Int32,
 ) -> FragmentEnforcement? {
   value.fragments.get(index)
 }
@@ -148,20 +148,20 @@ pub fn sequence_requirements_fragment_at(
 /// Enumeration order has no bearing on the sequence's execution order.
 pub fn sequence_requirements_fragment_for_step(
   value : SequenceRequirements,
-  step : Int,
+  step : Int32,
 ) -> FragmentEnforcement? {
   value.by_step.get(step)
 }
 
 ///|
-pub fn sequence_requirements_join_count(value : SequenceRequirements) -> Int {
+pub fn sequence_requirements_join_count(value : SequenceRequirements) -> Int32 {
   value.join_ceilings.length()
 }
 
 ///|
 pub fn sequence_requirements_join_at(
   value : SequenceRequirements,
-  index : Int,
-) -> (Int, Int64)? {
+  index : Int32,
+) -> (Int32, Int64)? {
   value.join_ceilings.get(index)
 }

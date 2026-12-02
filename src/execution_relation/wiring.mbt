@@ -4,10 +4,10 @@
 /// remains scheduled, including nodes with no later consumers.
 priv struct Wiring {
   owner : @lower.BoundPrepared
-  input_count : Int
+  input_count : Int32
   ids : Array[String]
-  routes : Array[Array[Int]]
-  last_use : Array[Int]
+  routes : Array[Array[Int32]]
+  last_use : Array[Int32]
   retained : Array[Bool]
 }
 
@@ -39,10 +39,10 @@ fn prepare_wiring(
   let inputs = @lower.preparation_input_count(prepared)
   let nodes = @lower.node_count(prepared)
   let ids : Array[String] = []
-  let last_use : Array[Int] = []
+  let last_use : Array[Int32] = []
   let retained : Array[Bool] = []
-  let routes : Array[Array[Int]] = []
-  let positions : Map[String, Int] = Map([])
+  let routes : Array[Array[Int32]] = []
+  let positions : Map[String, Int32] = Map([])
   // Input registration is separate from node registration, so a forward node
   // reference cannot become valid merely because its ID is known eventually.
   for i = 0; i < inputs; i = i + 1 {
@@ -79,7 +79,7 @@ fn prepare_wiring(
     if refs.length() != arity {
       return Err(InvalidReference)
     }
-    let route : Array[Int] = []
+    let route : Array[Int32] = []
     for id in refs {
       if !spend_control(control, 1) ||
         !spend_control_text(control, id) ||

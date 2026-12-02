@@ -1,12 +1,12 @@
 ///|
 priv struct Node {
   source : @decode.Cursor
-  parent : Int?
+  parent : Int32?
   tag : String
   body : @decode.Cursor
-  children : Array[Int]
+  children : Array[Int32]
   names : Array[String]
-  mut inferred : Int
+  mut inferred : Int32
   role : AnnotationRole
 }
 
@@ -22,8 +22,8 @@ priv enum Input {
 priv struct Visit {
   source : @decode.Cursor
   input : Input
-  parent : Int?
-  depth : Int
+  parent : Int32?
+  depth : Int32
 }
 
 ///|
@@ -262,10 +262,10 @@ fn flatten(
 
 ///|
 priv struct Scopes {
-  fields : Map[String, Int]
-  left : Map[String, Int]?
-  right : Map[String, Int]?
-  parameters : Map[String, Int]
+  fields : Map[String, Int32]
+  left : Map[String, Int32]?
+  right : Map[String, Int32]?
+  parameters : Map[String, Int32]
 }
 
 ///|
@@ -274,7 +274,7 @@ fn scope(
   contract : @contract.Contract?,
   name : String,
   source : @decode.Cursor,
-) -> Map[String, Int]? raise Stop {
+) -> Map[String, Int32]? raise Stop {
   match contract {
     None => None
     Some(c) => {
@@ -284,7 +284,7 @@ fn scope(
       let id = import_type(t, c, source)
       match t.entries[id].kind {
         Product(fields) => {
-          let map : Map[String, Int] = Map([])
+          let map : Map[String, Int32] = Map([])
           for (name, id) in fields {
             spend(t.budget, source)
             map[name] = id
@@ -306,7 +306,7 @@ fn scopes(
   let fields = scope(t, env.fields, "fields", source).unwrap_or(Map([]))
   let left = scope(t, env.left, "left", source)
   let right = scope(t, env.right, "right", source)
-  let parameters : Map[String, Int] = Map([])
+  let parameters : Map[String, Int32] = Map([])
   if env.parameters is Some(declarations) {
     let count = @parameter.declaration_count(declarations)
     spend(t.budget, source, amount=count)

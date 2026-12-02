@@ -1,7 +1,7 @@
 ///|
 pub(all) struct NativeValueGuards {
-  max_value_bytes : Int
-  max_output_rows : Int
+  max_value_bytes : Int32
+  max_output_rows : Int32
 }
 
 ///|
@@ -17,10 +17,10 @@ pub(all) enum NativeValueIssue {
 /// logical work, receipt transport bytes, or a credit for input admission.
 priv struct NativeValueBudget {
   guards : NativeValueGuards
-  mut work : Int
-  mut bytes : Int
-  mut nodes : Int
-  depth : Int
+  mut work : Int32
+  mut bytes : Int32
+  mut nodes : Int32
+  depth : Int32
 }
 
 ///|
@@ -30,7 +30,7 @@ priv struct NativeValueBudget {
 fn measure_native_record(
   budget : NativeValueBudget,
   batch : PhysicalBatch,
-  row : Int,
+  row : Int32,
 ) -> Result[Unit, NativeValueIssue] {
   let usage = try {
     let writer = @encode.measuring_writer(
@@ -76,9 +76,9 @@ fn measure_native_record(
 /// ordered measurement to preserve its exact first error and partial charge.
 fn charge_native_encoded_record(
   budget : NativeValueBudget,
-  width : Int,
-  previous : (Int, Int, Int),
-  current : (Int, Int, Int),
+  width : Int32,
+  previous : (Int32, Int32, Int32),
+  current : (Int32, Int32, Int32),
   comma : Bool,
 ) -> Bool {
   let record_bytes = current.0 - previous.0 - (if comma { 1 } else { 0 })

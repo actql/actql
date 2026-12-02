@@ -3,10 +3,10 @@ test "constructor key columns retain component order types and detached names" {
   let number = @value.primitive(NumberType, nullable=true)
   let text = @value.primitive(StringType, nullable=false)
   let columns = ["person_key", "tenant_key"]
-  let definition = graph_node_definition(
+  let definition = @carrier_contract.graph_node_definition(
     "Person",
     [number, text],
-    rows([], field_set=Closed, max_fields=0, max_name_bytes=0).unwrap(),
+    @carrier_contract.rows([], field_set=Closed, max_fields=0, max_name_bytes=0).unwrap(),
     [],
     key_columns=columns,
     max_fields=4,
@@ -14,32 +14,42 @@ test "constructor key columns retain component order types and detached names" {
   ).unwrap()
   columns.clear()
   assert_eq(
-    graph_element_definition_key_column_at(definition, 0),
+    @carrier_contract.graph_element_definition_key_column_at(definition, 0),
     Some("person_key"),
   )
   assert_eq(
-    graph_element_definition_key_column_at(definition, 1),
+    @carrier_contract.graph_element_definition_key_column_at(definition, 1),
     Some("tenant_key"),
   )
-  assert_true(graph_element_definition_key_column_at(definition, 2) is None)
   assert_true(
-    graph_element_definition_key_at(definition, 0).unwrap().shape
+    @carrier_contract.graph_element_definition_key_column_at(definition, 2)
+    is None,
+  )
+  assert_true(
+    @carrier_contract.graph_element_definition_key_at(definition, 0).unwrap().shape
     is @value.Number,
   )
   assert_true(
-    graph_element_definition_key_at(definition, 1).unwrap().shape
+    @carrier_contract.graph_element_definition_key_at(definition, 1).unwrap().shape
     is @value.Text(_),
   )
-  assert_false(graph_element_definition_key_at(definition, 0).unwrap().nullable)
+  assert_false(
+    @carrier_contract.graph_element_definition_key_at(definition, 0).unwrap().nullable,
+  )
 }
 
 ///|
 test "key column correspondence rejects missing components duplicate names and limits" {
   let number = @value.primitive(NumberType, nullable=false)
-  let properties = rows([], field_set=Closed, max_fields=0, max_name_bytes=0).unwrap()
+  let properties = @carrier_contract.rows(
+    [],
+    field_set=Closed,
+    max_fields=0,
+    max_name_bytes=0,
+  ).unwrap()
   for columns in [["one"], ["one", "ONE"], ["one", "e\u0301"]] {
     assert_true(
-      graph_node_definition(
+      @carrier_contract.graph_node_definition(
         "N",
         [number, number],
         properties,
@@ -52,7 +62,7 @@ test "key column correspondence rejects missing components duplicate names and l
     )
   }
   assert_true(
-    graph_node_definition(
+    @carrier_contract.graph_node_definition(
       "N",
       [number],
       properties,
@@ -63,7 +73,7 @@ test "key column correspondence rejects missing components duplicate names and l
     )
     is Err(LimitExceeded),
   )
-  let (_, work) = graph_node_definition_usage(
+  let (_, work) = @carrier_contract.graph_node_definition_usage(
     "N",
     [number],
     properties,
@@ -73,7 +83,7 @@ test "key column correspondence rejects missing components duplicate names and l
     max_name_bytes=100,
   ).unwrap()
   assert_true(
-    graph_node_definition_usage(
+    @carrier_contract.graph_node_definition_usage(
       "N",
       [number],
       properties,

@@ -62,8 +62,8 @@ fn lower_script_join_relation(
   steps : Array[@builder.Node],
   reserved : Array[String],
   retained : Array[RetainedResult]?,
-  preserved_scope? : Array[JoinChainScope]? = None,
-  positional_set_output? : Bool = false,
+  preserved_scope~ : Array[JoinChainScope]? = None,
+  positional_set_output~ : Bool = false,
 ) -> Input raise Abort {
   // Bind independent right inputs through their original Source owner and
   // requested capture boundary. Correlated UNNEST stays in the JOIN-chain

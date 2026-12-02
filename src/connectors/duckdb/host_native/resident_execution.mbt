@@ -11,9 +11,9 @@ priv struct NativeResidentEnvironment {
   /// Import reservations whose native end was not confirmed. Destroying the
   /// database is their stop confirmation.
   unsettled_transfers : Array[@strategy.ResidentTransfer]
-  mut imports : Int
-  mut imported_rows : Int
-  mut borrowed_inputs : Int
+  mut imports : Int32
+  mut imported_rows : Int32
+  mut borrowed_inputs : Int32
   /// A task or import on this database ended without a confirmed rollback or
   /// commit. Its state is unknown, so no later task may borrow it; only its
   /// destruction at Run release confirms the stop.
@@ -36,17 +36,17 @@ priv enum NativeResidentFault {
 priv struct NativeResidentTaskBinding {
   environment : NativeResidentEnvironment
   inputs : @duckdb_driver.DuckDBResidentInputs
-  max_sql_bytes : Int
+  max_sql_bytes : Int32
   /// Frame bound of any retained holding this task may re-read; enforced at
   /// use because the task reservation was sized from it.
-  row_bytes : Int
+  row_bytes : Int32
   /// Whitebox-only seam; see `fail_next_native_resident_transaction_end`.
   fault : NativeResidentFault?
 }
 
 ///|
 /// Commands return at most one count row; this bounds that transport only.
-const NATIVE_RESIDENT_COMMAND_BYTES : Int = 4096
+const NATIVE_RESIDENT_COMMAND_BYTES : Int32 = 4096
 
 ///|
 /// Per boxed value or container entry: the same entry convention the portable
@@ -57,8 +57,8 @@ const NATIVE_RESIDENT_ENTRY_BYTES : Int64 = 256L
 /// One native retained-holding read: the reader's chunk (at most 64 KiB and at
 /// most one frame), the row-frame decoder's partial frame, and the current
 /// row's text held as a MoonBit string (at most 2 bytes per UTF-8 byte).
-fn native_resident_storage_read_bytes(row_bytes : Int) -> Int64 {
-  Int::min(65536, row_bytes).to_int64() +
+fn native_resident_storage_read_bytes(row_bytes : Int32) -> Int64 {
+  Int32::min(65536, row_bytes).to_int64() +
   row_bytes.to_int64() +
   row_bytes.to_int64() * 2L
 }
@@ -73,9 +73,9 @@ fn native_resident_storage_read_bytes(row_bytes : Int) -> Int64 {
 /// environment's separate shared reservation and is never counted here.
 pub fn native_resident_import_scratch_bytes(
   limits : NativeComputeImportLimits,
-  rows : Int,
-  columns : Int,
-  row_bytes : Int,
+  rows : Int32,
+  columns : Int32,
+  row_bytes : Int32,
   retained : Bool,
 ) -> Int64? {
   if rows < 0 ||
@@ -88,9 +88,9 @@ pub fn native_resident_import_scratch_bytes(
   }
   let sql = limits.max_sql_bytes.to_int64()
   // The batch bound handed to the statement compiler.
-  let batch_rows = Int::min(
+  let batch_rows = Int32::min(
     rows,
-    Int::min(limits.max_batch_rows, limits.max_parameters / columns),
+    Int32::min(limits.max_batch_rows, limits.max_parameters / columns),
   ).to_int64()
   let row = row_bytes.to_int64()
   // CREATE, batch INSERT and tail INSERT stay live for the whole import as
@@ -122,10 +122,10 @@ pub fn native_resident_import_scratch_bytes(
 /// the environment's shared reservation.
 pub fn native_resident_task_scratch_bytes(
   limits : NativeComputeImportLimits,
-  inputs : Int,
-  max_tables : Int,
-  query_parameters : Int,
-  retained_row_bytes : Int?,
+  inputs : Int32,
+  max_tables : Int32,
+  query_parameters : Int32,
+  retained_row_bytes : Int32?,
 ) -> Int64? {
   if inputs < 0 ||
     max_tables < 0 ||
@@ -237,7 +237,7 @@ fn run_native_resident_query(
     @duckdb.PhysicalResult,
     @duckdb_compute.DuckDBComputeIssue,
   ],
-  accept : (@duckdb.PhysicalResult, Int, Array[@decode.Cursor]) -> Result[
+  accept : (@duckdb.PhysicalResult, Int32, Array[@decode.Cursor]) -> Result[
     Unit,
     @duckdb_compute.DuckDBComputeIssue,
   ],
@@ -309,7 +309,7 @@ fn verify_native_resident_input(
   runtime : NativeStrategyComputeRuntime,
   binding : NativeResidentTaskBinding,
   attempt : @duckdb_compute.DuckDBComputeAttempt,
-  port : Int,
+  port : Int32,
   retained_source : ((@execution.ProducerRead) -> NativeComputeRetainedInput?)?,
 ) -> Result[Unit, NativeComputeExecutionIssue] {
   let plan = @duckdb_compute.duckdb_compute_attempt_plan(attempt)
@@ -696,13 +696,13 @@ fn execute_native_resident_transaction(
 fn import_native_resident_table(
   graph : @strategy.CapturedDAG,
   env : NativeResidentEnvironment,
-  producer : Int,
+  producer : Int32,
   table_bytes : Int64,
-  entries : Int,
-  names : Int,
+  entries : Int32,
+  names : Int32,
   limits : NativeComputeImportLimits,
   transfer_bytes : Int64,
-  frame_bytes : Int,
+  frame_bytes : Int32,
   resolve : (@execution.ProducerStorage) -> NativeComputeRetainedInput?,
 ) -> Result[Unit, NativeStrategyComputeRunIssue] {
   guard env.database is Some(database) && !env.database_closed else {
@@ -801,9 +801,9 @@ fn import_native_resident_table(
     match
       @duckdb.resident_import_batch_insert_sql(
         imported,
-        Int::min(
+        Int32::min(
           rows,
-          Int::min(limits.max_batch_rows, limits.max_parameters / columns),
+          Int32::min(limits.max_batch_rows, limits.max_parameters / columns),
         ),
         limits.max_parameters,
         limits.max_sql_bytes,
@@ -929,11 +929,11 @@ fn import_native_resident_table(
                   match
                     @duckdb.append_resident_import_stream(stream, row, {
                       max_bytes: source.max_batch_bytes,
-                      max_nodes: Int::min(
+                      max_nodes: Int32::min(
                         source.wire.max_nodes,
                         source.max_batch_bytes,
                       ),
-                      max_depth: Int::min(64, source.wire.max_depth),
+                      max_depth: Int32::min(64, source.wire.max_depth),
                       max_text_bytes: source.max_batch_bytes,
                     }) {
                     Ok(values) => append(values)

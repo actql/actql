@@ -2,8 +2,8 @@
 pub enum OperationClosureIssue {
   InvalidLimits
   BudgetExceeded
-  IncompleteResolution(Int)
-  ForeignOccurrence(Int)
+  IncompleteResolution(Int32)
+  ForeignOccurrence(Int32)
 }
 
 ///|
@@ -16,7 +16,7 @@ pub(all) enum OperationDisposition {
 struct ProgramOperationClosure {
   index : ProgramOperationResolutionIndex
   entries : Array[OperationDisposition]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -24,8 +24,8 @@ struct ProgramOperationClosure {
 /// Execution bindings remain mandatory future checks, never success receipts.
 pub fn close_program_operations(
   index : ProgramOperationResolutionIndex,
-  max_work : Int,
-  max_requirements : Int,
+  max_work : Int32,
+  max_requirements : Int32,
 ) -> Result[ProgramOperationClosure, OperationClosureIssue] {
   if max_work < 0 || max_requirements < 0 {
     return Err(InvalidLimits)
@@ -131,19 +131,19 @@ pub fn operation_closure_index(
 }
 
 ///|
-pub fn operation_closure_count(v : ProgramOperationClosure) -> Int {
+pub fn operation_closure_count(v : ProgramOperationClosure) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn operation_closure_at(
   v : ProgramOperationClosure,
-  index : Int,
+  index : Int32,
 ) -> OperationDisposition? {
   v.entries.get(index)
 }
 
 ///|
-pub fn operation_closure_work(v : ProgramOperationClosure) -> Int {
+pub fn operation_closure_work(v : ProgramOperationClosure) -> Int32 {
   v.work
 }

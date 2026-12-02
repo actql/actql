@@ -21,7 +21,7 @@ test "CBRT spellings match an independent complete checked Program" {
       Rejected(diagnostic) => raise @check.diagnostic_cause(diagnostic)
     }
     for function in ["CBRT", "cbrt", "`CbRt`"] {
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(
           "SELECT " + function + "(" + operand + ") AS value",
           syntax_limits(),
@@ -45,7 +45,7 @@ test "cbrt uses ordinary numeric type and parameter validation" {
       "SELECT CBRT('text') AS value", "SELECT CBRT(CAST(TRUE AS BOOL)) AS value",
       "SELECT CBRT(CAST('1.25' AS DECIMAL(8,3))) AS value",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -55,7 +55,7 @@ test "cbrt uses ordinary numeric type and parameter validation" {
       is Rejected(_),
     )
   }
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query("SELECT CBRT(@p) AS value", syntax_limits()).unwrap(),
     {
       ..fixture_context(),

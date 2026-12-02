@@ -1,5 +1,5 @@
 ///|
-fn comment_read_subject(kind? : String = "Issue") -> IssueCommentSubject {
+fn comment_read_subject(kind~ : String = "Issue") -> IssueCommentSubject {
   {
     node_id: "S_original",
     number: 7L,
@@ -15,8 +15,8 @@ fn comment_read_subject(kind? : String = "Issue") -> IssueCommentSubject {
 
 ///|
 fn comment_read_body(
-  kind? : String = "Issue",
-  key? : String = "9007199254740993",
+  kind~ : String = "Issue",
+  key~ : String = "9007199254740993",
 ) -> String {
   let repository = "{\"__typename\":\"Repository\",\"id\":\"R_original\",\"databaseId\":13,\"nameWithOwner\":\"o/r\"}"
   "{\"data\":{\"node\":{\"__typename\":\"" +
@@ -33,7 +33,7 @@ fn comment_read_body(
 ///|
 fn read_comment_page(
   body : String,
-  subject? : IssueCommentSubject = comment_read_subject(),
+  subject~ : IssueCommentSubject = comment_read_subject(),
 ) -> Result[GraphqlIssueCommentPage, GraphqlResponseIssue] {
   project_issue_comments_response(
     @utf8.encode(body),
@@ -195,9 +195,9 @@ test "comment Source request chooses closed native subject and fixed read query 
     let json = @json.parse(request) catch { _ => abort("invalid request JSON") }
     guard json is Object(root) else { abort("request not object") }
     let expected : Json = {
-      "id": "S_original".to_json(),
+      "id": Json("S_original"),
       "first": Json::number(100.0),
-      "after": "cursor-original".to_json(),
+      "after": Json("cursor-original"),
     }
     assert_eq(root.get("variables"), Some(expected))
     assert_true(request.contains("comments(first: $first"))

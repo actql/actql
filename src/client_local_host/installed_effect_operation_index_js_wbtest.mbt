@@ -1,7 +1,7 @@
 ///|
 // The existing authored Effect/Plan/original Resource fixture, with N distinct
 // member occurrences. No Source I/O, physical attempt or business Run is used.
-fn effect_operation_lookup_work(count : Int) -> Int64 raise {
+fn effect_operation_lookup_work(count : Int32) -> Int64 raise {
   let (prepared, request, contracts) = effect_operation_plan_inputs()
   let extent = prepare_installed_effect_operation_extent(
     "indexed-constructor",

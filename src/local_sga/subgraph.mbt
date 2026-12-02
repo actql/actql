@@ -28,39 +28,39 @@ priv struct SubgraphState {
   profile : @carrier.GraphDefinition
   prepared : @lower.PreparedGraphSubgraph
   owner : @lower.BoundPrepared
-  step : Int
+  step : Int32
   limits : @storage.Limits
   storage_bytes : Int64
   available : () -> Bool
-  node_count : Int
-  edge_count : Int
+  node_count : Int32
+  edge_count : Int32
   mut output : @graph.OutputBuilder?
   mut phase : SubgraphPhase
   selected : Array[Bool]
-  mut definition : Int
-  mut widest_node_key : Int
-  mut widest_record : Int
-  mut node : Int
-  mut edge : Int
-  mut selector_row : Int
-  selector_column : Int
-  mut column : Int
-  mut source_node : Int
-  mut target_node : Int
+  mut definition : Int32
+  mut widest_node_key : Int32
+  mut widest_record : Int32
+  mut node : Int32
+  mut edge : Int32
+  mut selector_row : Int32
+  selector_column : Int32
+  mut column : Int32
+  mut source_node : Int32
+  mut target_node : Int32
   mut keys : Array[@value.CheckedValue]
   mut source_keys : Array[@value.CheckedValue]
   mut target_keys : Array[@value.CheckedValue]
   mut properties : Array[@value.CheckedValue]
   edge_predicate : @lower.Expression?
   edge_literal : Bool?
-  predicate_fields : Int
-  mut predicate_field : Int
+  predicate_fields : Int32
+  mut predicate_field : Int32
   predicate_input : Map[String, @execution.Value]
   mut predicate_execution : @execution.PredicateExpressionExecution?
-  mut predicate_work_remaining : Int
-  mut predicate_workspace : Int
+  mut predicate_work_remaining : Int32
+  mut predicate_workspace : Int32
   value_limits : @value.Limits
-  mut control_work_remaining : Int
+  mut control_work_remaining : Int32
 }
 
 ///|
@@ -78,18 +78,19 @@ pub enum SubgraphPoll {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SubgraphIssue {
   InvalidSubgraphKernel
   InvalidSubgraphLimits
   SubgraphInputUnavailable
-  MissingSubgraphNodeIdentity(Int)
+  MissingSubgraphNodeIdentity(Int32)
   SubgraphWorkspaceLimit
   SubgraphWorkLimit
   SubgraphIdentity
   SubgraphPredicate(@execution.EvalIssueKind)
   SubgraphOutput(@graph.Issue)
   SubgraphExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 fn subgraph_node_definition(
@@ -136,7 +137,7 @@ fn subgraph_predicate_field(
 ///|
 fn subgraph_step(
   state : SubgraphState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@graph.Completed, SubgraphIssue] {
   let mut used = 0
@@ -171,8 +172,11 @@ fn subgraph_step(
             keys > state.limits.max_workspace_slots - properties {
             return @bounded.Failed(SubgraphWorkspaceLimit, progress, used)
           }
-          state.widest_node_key = Int::max(state.widest_node_key, keys)
-          state.widest_record = Int::max(state.widest_record, keys + properties)
+          state.widest_node_key = Int32::max(state.widest_node_key, keys)
+          state.widest_record = Int32::max(
+            state.widest_record,
+            keys + properties,
+          )
           state.definition += 1
         } else {
           state.definition = 0
@@ -199,7 +203,7 @@ fn subgraph_step(
             properties > state.limits.max_workspace_slots - endpoints - keys {
             return @bounded.Failed(SubgraphWorkspaceLimit, progress, used)
           }
-          state.widest_record = Int::max(
+          state.widest_record = Int32::max(
             state.widest_record,
             endpoints + keys + properties,
           )
@@ -604,13 +608,13 @@ fn cleanup_subgraph_state(state : SubgraphState) -> Bool {
 fn start_subgraph_core(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   source : GraphReadSource,
   selector_input : @execution.ProducerRead?,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[SubgraphExecution, SubgraphIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.sequence_step(sequence, step)
@@ -730,13 +734,13 @@ fn start_subgraph_core(
 pub fn start_subgraph(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @graph.ProducerRead,
   selector_input : @execution.ProducerRead?,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[SubgraphExecution, SubgraphIssue] {
   guard @graph.producer_read_matches_operation_input(
       input,
@@ -765,13 +769,13 @@ pub fn start_subgraph(
 pub fn start_subgraph_view(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @lifecycle.ProducerView,
   selector_input : @execution.ProducerRead?,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[SubgraphExecution, SubgraphIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lifecycle.producer_view_kind(input) == @carrier.GraphKind &&
@@ -799,7 +803,7 @@ pub fn start_subgraph_view(
 ///|
 pub fn advance_subgraph(
   value : SubgraphExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[SubgraphPoll, SubgraphIssue] {
   guard value.token is Some(token) else {
     return Err(SubgraphExecutionIssue(@bounded.Terminal))

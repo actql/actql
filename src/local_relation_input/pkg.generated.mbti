@@ -33,7 +33,7 @@ pub fn read(@decode_core.Cursor, Limits) -> Result[Checked, Issue]
 
 pub fn read_construction_inventory(ReadConstructionGeometry) -> ReadConstructionInventory?
 
-pub fn schema_agreement_construction_inventory(ReadConstructionGeometry, Int, Int) -> ReadConstructionInventory?
+pub fn schema_agreement_construction_inventory(ReadConstructionGeometry, Int32, Int32) -> ReadConstructionInventory?
 
 pub fn schema_carrier(SchemaAgreement) -> @carrier_contract.Carrier
 
@@ -74,25 +74,27 @@ pub enum Issue {
 }
 
 pub(all) struct Limits {
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ReadConstructionGeometry {
   body : @decode_core.SubtreeGeometry
-  expected_names : Int
-  key_fields : Int
-  order_keys : Int
-  max_name_utf16_units : Int
+  expected_names : Int32
+  key_fields : Int32
+  order_keys : Int32
+  max_name_utf16_units : Int32
   inspection_work : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ReadConstructionInventory {
   retained : @decode_shape.CollectionConstructionExtent
   scratch : @decode_shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type SchemaAgreement
 
@@ -106,10 +108,11 @@ pub enum SchemaIssue {
   InvalidOrderField(String)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Usage {
-  nodes : Int
-  text_bytes : Int
-} derive(Eq, @debug.Debug)
+  nodes : Int32
+  text_bytes : Int32
+}
 
 // Type aliases
 

@@ -2,9 +2,9 @@
 /// Bind the selected payload-byte ceiling separately for every analytic frame.
 pub fn link_program_analytic_string_limits(
   index : ProgramOperationResolutionIndex,
-  max_work : Int,
-  max_links : Int,
-  max_candidates : Int,
+  max_work : Int32,
+  max_links : Int32,
+  max_candidates : Int32,
 ) -> Result[ProgramOperationResolutionIndex, GroupStringLimitIssue] {
   if max_work < 0 || max_links < 0 || max_candidates < 0 {
     return Err(InvalidLimits)

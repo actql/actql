@@ -17,9 +17,9 @@ fn materialize_clause_aliases(
   lower_expression : (@query.Expression) -> @builder.Node raise Abort,
   slot_prefix : String,
   reject_window_aliases : Bool,
-  aggregate_outputs? : Array[(String, String)] = [],
-  namespace_check? : ((@query.Expression) -> NamespaceView? raise Abort)? = None,
-  namespace_columns? : Array[(String, NamespaceView)]? = None,
+  aggregate_outputs~ : Array[(String, String)] = [],
+  namespace_check~ : ((@query.Expression) -> NamespaceView? raise Abort)? = None,
+  namespace_columns~ : Array[(String, NamespaceView)]? = None,
 ) -> Array[(@query.NamePart, String)] raise Abort {
   let aliases : Array[(@query.NamePart, String)] = []
   for projection in projections {

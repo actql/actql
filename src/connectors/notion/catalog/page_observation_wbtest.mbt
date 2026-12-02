@@ -6,7 +6,7 @@ fn page_test_limits() -> NotionPageLimits {
 ///|
 fn page_test_wire(
   parent : String,
-  flags? : String = "\"in_trash\":false",
+  flags~ : String = "\"in_trash\":false",
 ) -> String {
   "{\"object\":\"page\",\"id\":\"p\",\"parent\":" +
   parent +

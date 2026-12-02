@@ -21,7 +21,7 @@ test "formal Graph construction reaches owned closure without exposing partial s
         assert_true(
           site.requirement
           is @pipeline.ConstructionRequirement(
-            ResolveGraphConstructionResources
+            ResolveGraphConstructionResources,
           ),
         )
         assert_eq(site.step, 2)

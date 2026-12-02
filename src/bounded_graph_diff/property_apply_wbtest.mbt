@@ -13,7 +13,7 @@ fn delta_expected_target_snapshot() -> String {
 ///|
 fn complete_apply(
   value : ApplyPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> @storage.Storage raise {
   for _ in 0..<100000 {
     match advance_apply(value, quantum).unwrap() {

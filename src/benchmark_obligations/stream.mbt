@@ -4,21 +4,21 @@
 struct ObligationStream {
   physical : @duckdb.PhysicalResult
   order : @execution.RowWireOrder
-  width : Int
+  width : Int32
   writer : @encode.Writer
   transport : @duckdb.TransportColumnLimits
   guard_budget : GuardBudget
   records : Bool
   retain : Bool
   identity : Bool
-  initial_work : Int
-  initial_bytes : Int
-  initial_nodes : Int
-  mut max_value_bytes : Int
-  mut value_depth : Int
+  initial_work : Int32
+  initial_bytes : Int32
+  initial_nodes : Int32
+  mut max_value_bytes : Int32
+  mut value_depth : Int32
   mut open : Bool
   mut finished : Bool
-  comparisons : Array[(Int, ComparisonSlot)]
+  comparisons : Array[(Int32, ComparisonSlot)]
   mut record_guard_issue : ObligationFailure?
 }
 
@@ -26,11 +26,11 @@ struct ObligationStream {
 /// Successful scalar measurement only. Independent orchestration must bind
 /// this to its exact immutable table; it is not a product admission token.
 struct GuardSummary {
-  work : Int
-  bytes : Int
-  nodes : Int
-  depth : Int
-  max_value_bytes : Int
+  work : Int32
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
+  max_value_bytes : Int32
   records : Bool
 }
 
@@ -60,11 +60,11 @@ pub fn obligation_reuse_measurement(
 ///|
 struct GuardBudget {
   mut borrowed : Bool
-  mut work : Int
-  mut bytes : Int
-  mut nodes : Int
-  depth : Int
-  ceiling : Int
+  mut work : Int32
+  mut bytes : Int32
+  mut nodes : Int32
+  depth : Int32
+  ceiling : Int32
 }
 
 ///|
@@ -81,11 +81,11 @@ suberror ObligationFailure {
 ///|
 #export_name("obligationBudget")
 pub fn obligation_budget(
-  work : Int,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  ceiling : Int,
+  work : Int32,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  ceiling : Int32,
 ) -> GuardBudget raise ObligationFailure {
   if work < 0 || bytes < 0 || nodes < 0 || depth < 0 || ceiling < 0 {
     raise InvalidConfiguration
@@ -97,7 +97,7 @@ pub fn obligation_budget(
 #export_name("obligationBegin")
 pub fn obligation_begin(
   names : Array[String],
-  kinds : Array[Int],
+  kinds : Array[Int32],
   nullable : Array[Bool],
   physical : @duckdb.PhysicalResultLimits,
   wire : @execution.RowWireLimits,
@@ -106,7 +106,7 @@ pub fn obligation_begin(
   records : Bool,
   retain : Bool,
   identity : Bool,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> ObligationStream raise ObligationFailure {
   if budget.borrowed ||
     names.length() != kinds.length() ||
@@ -207,7 +207,7 @@ pub fn obligation_begin(
 fn measure_row(
   stream : ObligationStream,
   batch : @duckdb.PhysicalBatch,
-  row : Int,
+  row : Int32,
 ) -> Unit raise ObligationFailure {
   let budget = stream.guard_budget
   if budget.work <= 0 {
@@ -239,8 +239,8 @@ fn measure_row(
       }
       @encode.end_object(writer)
       let (bytes, nodes, depth) = @encode.finish_measurement_usage(writer)
-      stream.max_value_bytes = Int::max(stream.max_value_bytes, bytes)
-      stream.value_depth = Int::max(stream.value_depth, depth)
+      stream.max_value_bytes = Int32::max(stream.max_value_bytes, bytes)
+      stream.value_depth = Int32::max(stream.value_depth, depth)
       budget.bytes -= bytes
       budget.nodes -= nodes
       if bytes > budget.ceiling {
@@ -262,8 +262,8 @@ fn measure_row(
           writer,
         )
         let (bytes, nodes, depth) = @encode.finish_measurement_usage(writer)
-        stream.max_value_bytes = Int::max(stream.max_value_bytes, bytes)
-        stream.value_depth = Int::max(stream.value_depth, depth)
+        stream.max_value_bytes = Int32::max(stream.max_value_bytes, bytes)
+        stream.value_depth = Int32::max(stream.value_depth, depth)
         budget.bytes -= bytes
         budget.nodes -= nodes
         if bytes > budget.ceiling {
@@ -280,7 +280,7 @@ fn measure_row(
 #export_name("obligationAppend")
 pub fn obligation_append(
   stream : ObligationStream,
-  rows : Int,
+  rows : Int32,
   text : String,
 ) -> String raise ObligationFailure {
   if !stream.open {
@@ -356,7 +356,7 @@ pub fn obligation_append(
 #export_name("obligationFinish")
 pub fn obligation_finish(
   stream : ObligationStream,
-) -> (String, String?, Int, Int, Int, GuardSummary) raise ObligationFailure {
+) -> (String, String?, Int32, Int32, Int32, GuardSummary) raise ObligationFailure {
   if !stream.open {
     raise Closed
   }

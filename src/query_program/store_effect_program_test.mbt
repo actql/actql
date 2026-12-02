@@ -24,7 +24,7 @@ fn store_effect_check_environment() -> @check.CheckEnvironment {
 ///|
 // A nominal captured input declaration, not a Values substitute for ContentRef
 // acquisition. Installed availability, issuer/current and apply remain Host-owned.
-fn store_capture_context() -> Context {
+fn store_capture_context() -> @query_program.Context {
   let declaration = @wire.admit(
     @source.parse_json(
       "{\"carrier\":\"relation\",\"schema\":{\"path\":{\"type\":\"string\",\"nullable\":false},\"content\":{\"type\":\"content_ref\",\"nullable\":false}}}",
@@ -32,7 +32,7 @@ fn store_capture_context() -> Context {
     ).unwrap(),
     construction_limits().source.tree,
   ).unwrap()
-  let input : Input = {
+  let input : @query_program.Input = {
     relation: [{ value: "files", quoted: false, }],
     name: "files",
     source: Captured(declaration),
@@ -43,7 +43,7 @@ fn store_capture_context() -> Context {
 }
 
 ///|
-fn store_capture_publication() -> StoreTargetPublication {
+fn store_capture_publication() -> @query_program.StoreTargetPublication {
   let environment = store_source_environment("collection")
   @source_publication.published_store_targets(
     environment,
@@ -57,7 +57,7 @@ fn store_capture_publication() -> StoreTargetPublication {
 fn store_capture_program(source : String) -> @program.Program raise {
   let query = @query.parse_query(source, syntax_limits()).unwrap()
   match
-    compile(
+    @query_program.compile(
       query,
       store_capture_context(),
       construction_limits(),
@@ -75,7 +75,7 @@ fn store_capture_program(source : String) -> @program.Program raise {
 }
 
 ///|
-fn store_capture_issue_label(issue : Issue) -> String {
+fn store_capture_issue_label(issue : @query_program.Issue) -> String {
   match issue {
     BindingPreparation(LocalProgram(Pipeline(_, detail))) =>
       @debug.to_string(detail.kind)
@@ -223,11 +223,15 @@ test "STORE target admission precedes SET binding and never guesses from rows" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, store_capture_context(), construction_limits())
+    @query_program.compile(
+      query,
+      store_capture_context(),
+      construction_limits(),
+    )
     is Err(StoreTargetBinding(UnresolvedTarget)),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       query,
       store_capture_context(),
       construction_limits(),
@@ -236,7 +240,7 @@ test "STORE target admission precedes SET binding and never guesses from rows" {
     is Err(StoreTargetBinding(AmbiguousMapping)),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       query,
       store_capture_context(),
       construction_limits(),
@@ -250,7 +254,12 @@ test "STORE target admission precedes SET binding and never guesses from rows" {
 test "STORE WITH control retains the same captured input before terminal lowering" {
   let source = "WITH original AS (FROM files) FROM original"
   let query = @query.parse_query(source, syntax_limits()).unwrap()
-  match compile(query, store_capture_context(), construction_limits()) {
+  match
+    @query_program.compile(
+      query,
+      store_capture_context(),
+      construction_limits(),
+    ) {
     Ok(_) => ()
     Err(issue) => fail(store_capture_issue_label(issue))
   }
@@ -325,7 +334,7 @@ test "STORE relation Mapping keeps canonical relation materialization" {
     "FROM orders |> EFFECT STORE storage.archive SET (id = id, value = status)",
     syntax_limits(),
   ).unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     query,
     fixture_context(),
     construction_limits(),
@@ -364,7 +373,7 @@ test "STORE takes original typed content from SERIALIZE through the existing com
     syntax_limits(),
   ).unwrap()
   let program = match
-    compile(
+    @query_program.compile(
       query,
       pair_context(),
       construction_limits(),
@@ -458,7 +467,7 @@ fn store_serialized_program(
     ")",
     syntax_limits(),
   ).unwrap()
-  compile(
+  @query_program.compile(
     query,
     pair_context(),
     construction_limits(),
@@ -535,7 +544,7 @@ test "STORE SET siblings do not become expression bindings" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(
+    @query_program.compile(
       query,
       store_capture_context(),
       construction_limits(),
@@ -564,7 +573,7 @@ test "STORE Model continuation keeps its original public prefix without an impli
     "FROM pair |> ASSERT UNIQUE BY (x) |> INFER score ITEM KEY (x) INPUT (n = y) KEEP (x, y) AS assessment |> RESULT classified |> SERIALIZE FORMAT JSONL PRESERVE ORDER OPTIONS (name = 'pair.jsonl', max_rows = 1, max_bytes = 128) |> EFFECT STORE storage.archive SET (path = name, content = content)",
     syntax_limits(),
   ).unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     query,
     pair_context(),
     construction_limits(),

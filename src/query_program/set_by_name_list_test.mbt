@@ -2,10 +2,11 @@
 test "integer context work refusal retains the same authored Query document" {
   for text in ["WITH t AS (SELECT 5 AS v) SELECT MOD(v,2) AS value FROM t"] {
     let original = @query.parse_query(text, syntax_limits()).unwrap()
-    guard compile(original, { ..fixture_context(), inputs: [], }, {
-        ..construction_limits(),
-        max_expression_work: 1,
-      })
+    guard @query_program.compile(
+        original,
+        { ..fixture_context(), inputs: [], },
+        { ..construction_limits(), max_expression_work: 1, },
+      )
       is Err(Expression({ issue: WorkLimit, origin: Some(origin), })) else {
       fail("context inventory must retain its original bounded-work refusal")
     }
@@ -56,7 +57,8 @@ test "BY NAME ON SQL and Pipe sets retain explicit output spelling" {
       "WITH chosen AS (SELECT id, amount FROM orders UNION ALL BY NAME ON (amount, id) SELECT amount, id FROM orders) SELECT amount, id FROM chosen ORDER BY amount, id",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let actual = match compile(query, values_context(), construction_limits()) {
+    let actual = match
+      @query_program.compile(query, values_context(), construction_limits()) {
       Ok(program) => program
       Err(_) => fail(text)
     }
@@ -90,7 +92,7 @@ test "BY NAME ON rejects invalid lists with the set diagnostic" {
       "FROM orders |> SELECT id, amount |> UNION ALL BY NAME ON (id) (FROM orders |> SELECT id, amount)",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         values_context(),
         construction_limits(),
@@ -110,7 +112,7 @@ test "BY NAME ON WITH has the same set diagnostic and common type checking" {
       "WITH e AS (SELECT 1 AS x, 2 AS y UNION ALL BY NAME ON (y, x) SELECT 3 AS y) FROM e |> SELECT y, x",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(text, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -127,7 +129,7 @@ test "BY NAME ON WITH has the same set diagnostic and common type checking" {
 
 ///|
 fn expect_with_set_append_refusal(text : String, field : String) -> Unit raise {
-  let result = compile_query_script(
+  let result = @query_program.compile_query_script(
     @query.parse_query_script(text, syntax_limits()).unwrap(),
     { ..fixture_context(), inputs: [], },
     construction_limits(),
@@ -153,7 +155,7 @@ test "BY NAME ON still rejects invalid public lists with contextual exact compan
       "WITH t AS (SELECT 9007199254740993 AS v UNION ALL BY NAME ON (aql_integer_1_0_0) SELECT 9007199254740995 AS v) SELECT MOD(v,2) AS m FROM t",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(text, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),

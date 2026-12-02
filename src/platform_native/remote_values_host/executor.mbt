@@ -2,11 +2,11 @@
 /// Bounds one source-free Values occurrence and its Result export. Site
 /// registration does not open the Local kernel or consume these limits.
 pub(all) struct NativeRemoteValuesTaskLimits {
-  finalization_quantum : Int
-  max_finalization_rounds : Int
+  finalization_quantum : Int32
+  max_finalization_rounds : Int32
   row_decode : @execution.RetainedRowDecodeLimits
-  bridge_max_entries : Int
-  bridge_max_name_bytes : Int
+  bridge_max_entries : Int32
+  bridge_max_name_bytes : Int32
   output : @output.NativeRemoteStandardTaskLimits
 }
 

@@ -1,18 +1,20 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferStoreUseState {
   StoreUseAdmitted
   StoreUseReading
   StoreUseCompleted
   StoreUseFailed
   StoreUseUnknown
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum RemoteTransferStoreUseCleanupState {
   StoreUseCleanupActive
   StoreUseCleanupReleased
   StoreUseCleanupUnknown
-} derive(Eq, Debug)
+}
 
 ///|
 struct RemoteTransferStoreUse {
@@ -24,10 +26,10 @@ struct RemoteTransferStoreUse {
 ///|
 struct RemoteTransferStoreUseRecord {
   store_use : RemoteTransferStoreUse
-  mut revision : Int
+  mut revision : Int32
   mut state : RemoteTransferStoreUseState
   mut cleanup : RemoteTransferStoreUseCleanupState
-  mut confirmed_chunks : Int
+  mut confirmed_chunks : Int32
   mut confirmed_bytes : Int64
   mut reader_stopped : Bool
   mut destination_receipt_cid : String
@@ -40,7 +42,7 @@ struct RemoteTransferStoreUseTransition {
   next : Array[String]
   state : RemoteTransferStoreUseState
   cleanup : RemoteTransferStoreUseCleanupState
-  confirmed_chunks : Int
+  confirmed_chunks : Int32
   confirmed_bytes : Int64
   reader_stopped : Bool
   destination_receipt_cid : String
@@ -48,7 +50,7 @@ struct RemoteTransferStoreUseTransition {
 }
 
 ///|
-fn store_use_state_code(value : RemoteTransferStoreUseState) -> Int {
+fn store_use_state_code(value : RemoteTransferStoreUseState) -> Int32 {
   match value {
     StoreUseAdmitted => 0
     StoreUseReading => 1
@@ -59,7 +61,7 @@ fn store_use_state_code(value : RemoteTransferStoreUseState) -> Int {
 }
 
 ///|
-fn store_use_cleanup_code(value : RemoteTransferStoreUseCleanupState) -> Int {
+fn store_use_cleanup_code(value : RemoteTransferStoreUseCleanupState) -> Int32 {
   match value {
     StoreUseCleanupActive => 0
     StoreUseCleanupReleased => 1
@@ -124,7 +126,7 @@ fn store_use_total_bytes(request : RemoteTransferRequest) -> Int64 {
 ///|
 fn store_use_prefix_bytes(
   request : RemoteTransferRequest,
-  confirmed_chunks : Int,
+  confirmed_chunks : Int32,
 ) -> Result[Int64, RemoteTransferIssue] {
   let lengths = request_chunk_byte_lengths(request)
   if confirmed_chunks < 0 || confirmed_chunks > lengths.length() {
@@ -219,7 +221,7 @@ fn prepare_store_use_transition(
   record : RemoteTransferStoreUseRecord,
   state : RemoteTransferStoreUseState,
   cleanup : RemoteTransferStoreUseCleanupState,
-  confirmed_chunks : Int,
+  confirmed_chunks : Int32,
   confirmed_bytes : Int64,
   reader_stopped : Bool,
   destination_receipt_cid : String,
@@ -273,7 +275,7 @@ pub fn prepare_store_use_start(
 ///|
 pub fn prepare_store_use_progress(
   record : RemoteTransferStoreUseRecord,
-  confirmed_chunks : Int,
+  confirmed_chunks : Int32,
   confirmed_bytes : Int64,
 ) -> Result[RemoteTransferStoreUseTransition, RemoteTransferIssue] {
   let expected_bytes = match
@@ -450,10 +452,10 @@ pub fn store_use_record_projection(
 ///|
 pub fn restore_store_use_record(
   store_use : RemoteTransferStoreUse,
-  revision : Int,
-  state_code : Int,
-  cleanup_code : Int,
-  confirmed_chunks : Int,
+  revision : Int32,
+  state_code : Int32,
+  cleanup_code : Int32,
+  confirmed_chunks : Int32,
   confirmed_bytes : Int64,
   reader_stopped : Bool,
   destination_receipt_cid : String,

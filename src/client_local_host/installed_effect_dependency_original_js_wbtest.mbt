@@ -3,8 +3,8 @@
 // The existing fixture uses in-memory physical ports and Allow DATA; this is
 // Core funding/current evidence, not ordinary Account/Journal/STORE acceptance.
 fn dependency_original_fixture(
-  current? : () -> Unit = () => (),
-  selected_environment? : @checked.CheckEnvironment? = None,
+  current~ : () -> Unit = () => (),
+  selected_environment~ : @checked.CheckEnvironment? = None,
 ) -> (
   @publication_host.PreparedClientEffectComputation,
   @publication_host.ClientRequestIdentity,

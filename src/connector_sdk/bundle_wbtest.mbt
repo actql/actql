@@ -1,7 +1,7 @@
 ///|
 test "bundle manifest validates before factories and isolates immutable Host installations" {
   let calls = Ref(0)
-  let bundle : CapabilityBundle[Int, CapabilityRegistration, Unit] = {
+  let bundle : CapabilityBundle[Int32, CapabilityRegistration, Unit] = {
     name: "compute-only",
     acquisition: None,
     fixed_compute: Some(fn(_registry, registration) {

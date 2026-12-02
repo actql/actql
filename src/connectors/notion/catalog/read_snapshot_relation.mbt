@@ -124,8 +124,8 @@ pub fn notion_database_read_snapshot_relation_specification(
 pub fn notion_database_read_snapshots_relation_specification(
   views : Array[(String, NotionDatabaseReadSnapshot)],
   limits : NotionReadSnapshotLimits,
-  max_views : Int,
-  max_alias_work : Int,
+  max_views : Int32,
+  max_alias_work : Int32,
 ) -> Result[String, NotionReadSnapshotIssue] {
   if !read_snapshot_limits_valid(limits) || max_views < 0 || max_alias_work < 0 {
     return Err(InvalidLimits)

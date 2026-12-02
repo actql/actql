@@ -133,7 +133,7 @@ test "original read scope keeps failed read custody until original cleanup" {
   assert_true(
     @publication_host.prepare_client_model_read(scope, 7L, 5L)
     is Err(
-      @publication_host.Resource(@resources.Resource(@resources.RetentionLimit))
+      @publication_host.Resource(@resources.Resource(@resources.RetentionLimit)),
     ),
   )
   // No preparation exists, but the original scope still owns bootstrap.
@@ -186,7 +186,7 @@ test "original read scope refuses invalid bootstrap and foreign originals withou
       0,
     )
     is Err(
-      OriginalCapacity(@publication_host.Read(@publication_host.ForeignRun))
+      OriginalCapacity(@publication_host.Read(@publication_host.ForeignRun)),
     ),
   )
   assert_true(
@@ -203,7 +203,7 @@ test "original read scope refuses invalid bootstrap and foreign originals withou
       0,
     )
     is Err(
-      OriginalCapacity(@publication_host.Read(@publication_host.ForeignRun))
+      OriginalCapacity(@publication_host.Read(@publication_host.ForeignRun)),
     ),
   )
   assert_true(
@@ -221,8 +221,8 @@ test "original read scope refuses invalid bootstrap and foreign originals withou
     )
     is Err(
       OriginalCapacity(
-        @publication_host.Read(@publication_host.InvalidBootstrap)
-      )
+        @publication_host.Read(@publication_host.InvalidBootstrap),
+      ),
     ),
   )
   assert_true(

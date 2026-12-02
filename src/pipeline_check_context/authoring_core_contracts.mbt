@@ -4,10 +4,10 @@ pub enum AuthoringCoreContractIssue {
   BudgetExceeded
   ForeignSemantics
   StageInventory
-  ForeignPublication(Int)
-  UnsupportedIncoming(Int)
-  UnsupportedLocalInputs(Int)
-  UnsupportedTableInputs(Int)
+  ForeignPublication(Int32)
+  UnsupportedIncoming(Int32)
+  UnsupportedLocalInputs(Int32)
+  UnsupportedTableInputs(Int32)
   Collection(CoreContractIssue)
 }
 
@@ -21,8 +21,8 @@ struct AuthoringCoreContracts {
   publications : Array[AuthoringPublicationChecks]
   roots : Array[CoreContractRoot]
   bodies : Array[CoreContractBody]
-  work : Int
-  edges : Int
+  work : Int32
+  edges : Int32
 }
 
 ///|
@@ -165,38 +165,40 @@ pub fn authoring_core_contract_semantics(
 ///|
 pub fn authoring_core_contract_publication_at(
   v : AuthoringCoreContracts,
-  stage : Int,
+  stage : Int32,
 ) -> AuthoringPublicationChecks? {
   v.publications.get(stage)
 }
 
 ///|
-pub fn authoring_core_contract_root_count(v : AuthoringCoreContracts) -> Int {
+pub fn authoring_core_contract_root_count(v : AuthoringCoreContracts) -> Int32 {
   v.roots.length()
 }
 
 ///|
 pub fn authoring_core_contract_root_at(
   v : AuthoringCoreContracts,
-  index : Int,
+  index : Int32,
 ) -> CoreContractRoot? {
   v.roots.get(index)
 }
 
 ///|
-pub fn authoring_core_contract_body_count(v : AuthoringCoreContracts) -> Int {
+pub fn authoring_core_contract_body_count(v : AuthoringCoreContracts) -> Int32 {
   v.bodies.length()
 }
 
 ///|
 pub fn authoring_core_contract_body_at(
   v : AuthoringCoreContracts,
-  index : Int,
+  index : Int32,
 ) -> CoreContractBody? {
   v.bodies.get(index)
 }
 
 ///|
-pub fn authoring_core_contract_usage(v : AuthoringCoreContracts) -> (Int, Int) {
+pub fn authoring_core_contract_usage(
+  v : AuthoringCoreContracts,
+) -> (Int32, Int32) {
   (v.work, v.edges)
 }

@@ -63,7 +63,7 @@ pub fn duckdb_broad_observation_cid(value : DuckDBBroadObservation) -> String {
 ///|
 pub fn duckdb_broad_observation_usage(
   value : DuckDBBroadObservation,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   @planning.query_evidence_capture_usage(value.captured)
 }
 
@@ -73,7 +73,7 @@ pub fn bind_captured_duckdb_broad_input(
   attempt : DuckDBBroadAttempt,
   observation : DuckDBBroadObservation,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
 ) -> Result[@execution.BoundProducerInput, DuckDBEvidenceIssue] {
   match verify_duckdb_broad_records(issuer, attempt, observation.records) {

@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/map_capacity",
   "actql/actql/capacity_arithmetic" @counts,
   "actql/actql/decode_shape" @shape,
   "actql/actql/program_source_builder" @builder,

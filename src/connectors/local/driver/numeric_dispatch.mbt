@@ -4,7 +4,7 @@
 fn local_task_numeric_execution(
   run : @strategy.CapturedDAG,
   ticket : @strategy.TaskExecution,
-  count : Int,
+  count : Int32,
 ) -> @execution.NumericAggregateExecution? {
   if count == 0 {
     return None

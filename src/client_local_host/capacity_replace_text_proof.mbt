@@ -21,8 +21,8 @@ fn client_local_replace_output_text_bytes(
 fn client_local_replace_expression_text(
   expression : @lower.Expression,
   field_bytes : Int64,
-  remaining : Ref[Int],
-  depth : Int,
+  remaining : Ref[Int32],
+  depth : Int32,
 ) -> (Int64, Int64, Bool)? {
   let entries = @lower.expression_view_entries(expression)
   if depth < 0 ||
@@ -121,9 +121,9 @@ fn client_local_original_values_replace_text_bound(
   sequences : Array[@execution.GeneratedSequence],
   demand : ClientLocalValueNodeDemand,
   graph : @strategy.CheckedDAG?,
-  graph_offset : Int,
-  max_work? : Int = client_local_schema_proof_work(),
-) -> (Int, Int, Int)? {
+  graph_offset : Int32,
+  max_work~ : Int32 = client_local_schema_proof_work(),
+) -> (Int32, Int32, Int32)? {
   guard graph is Some(graph) &&
     graph_offset == 0 &&
     @strategy.graph_captured_prefix(graph) == 0 &&

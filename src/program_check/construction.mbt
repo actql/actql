@@ -16,7 +16,7 @@ pub suberror ConstructionFailure {
   Links(@context.IncomingLinksIssue)
   Requirements(@context.StageRequirementIssue)
   UnresolvedOperation(@context.OperationRequirementSite)
-  IncompleteInventory(Int)
+  IncompleteInventory(Int32)
   Gates(@context.ProgramIncomingGatesIssue)
   Contracts(@context.CoreContractIssue)
 }
@@ -28,9 +28,9 @@ pub suberror ConstructionFailure {
 fn prepare_owned_closure(
   identity : @context.ProgramSourceIdentity,
   budget : IdentityBudget,
-  numeric_profile? : @numeric.Profile? = None,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  text_rank? : @environment.SelectedTextRankProfile? = None,
+  numeric_profile~ : @numeric.Profile? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  text_rank~ : @environment.SelectedTextRankProfile? = None,
 ) -> (
   @context.StageRequirementClosure,
   @context.ProgramIncomingGates,
@@ -304,8 +304,8 @@ fn prepare_owned_closure(
     Ok(v) => v
     Err(
       @context.StageRequirementIssue::Operations(
-        @context.OperationClosureIssue::IncompleteResolution(index)
-      )
+        @context.OperationClosureIssue::IncompleteResolution(index),
+      ),
     ) =>
       match
         @context.operation_requirements_at(

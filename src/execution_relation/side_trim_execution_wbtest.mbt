@@ -1,7 +1,7 @@
 ///|
 fn side_trim_text_expression(
   tag : String,
-  skipped? : Bool = false,
+  skipped~ : Bool = false,
 ) -> @lower.Expression {
   let body = "{\"" + tag + "\":{\"field\":\"payload\"}}"
   let selected = if skipped {
@@ -28,7 +28,7 @@ fn side_trim_text_frame(
   tag : String,
   logical : LogicalBudget,
   workspace : RowWorkspace,
-  input? : String = String::make(128, ' ') +
+  input~ : String = String::make(128, ' ') +
     String::make(128, '😀') +
     String::make(128, ' '),
 ) -> ExpressionFrame {

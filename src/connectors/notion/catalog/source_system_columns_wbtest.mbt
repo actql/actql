@@ -1,10 +1,10 @@
 ///|
 fn system_test_row(
-  id? : String = "page",
-  created? : String = "\"2026-10-18T10:20:30+09:00\"",
-  edited? : String = "\"2026-10-18T01:21:30.000Z\"",
-  created_by? : String = "{\"object\":\"user\",\"id\":\"maker\"}",
-  url? : String = "\"https://notion.test/page\"",
+  id~ : String = "page",
+  created~ : String = "\"2026-10-18T10:20:30+09:00\"",
+  edited~ : String = "\"2026-10-18T01:21:30.000Z\"",
+  created_by~ : String = "{\"object\":\"user\",\"id\":\"maker\"}",
+  url~ : String = "\"https://notion.test/page\"",
 ) -> String {
   let base = query_test_row(id)
   base[:base.length() - 1].to_owned() +
@@ -110,8 +110,8 @@ test "Notion finer system timestamps preserve exact instants and original versio
       ("2026-10-18T10:21:30.000100+09:00", "2026-10-18T01:21:30.0001Z"),
       ("2026-10-18T10:21:30.123456789+09:00", "2026-10-18T01:21:30.123456789Z"),
     ] {
-    let original_json = original.to_json().stringify()
-    let canonical_json = canonical.to_json().stringify()
+    let original_json = Json(original).stringify()
+    let canonical_json = Json(canonical).stringify()
     let (binding, page) = system_test_setup(
       system_test_row(created=original_json, edited=original_json),
     )

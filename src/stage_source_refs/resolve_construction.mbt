@@ -1,14 +1,15 @@
 ///|
 /// The original Index and References remain borrowed. This describes the
 /// actual all-or-failure resolver, not a Reference admission or new Index.
+#derive(Eq, Debug)
 pub(all) struct ResolveConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn resolve_construction_inventory(
-  references : Int,
+  references : Int32,
 ) -> ResolveConstructionInventory? {
   if references < 0 {
     return None

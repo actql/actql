@@ -124,7 +124,7 @@ test "traverse hop predicates require fields on every static candidate" {
         predicate_limits(),
       )
       is Err(
-        @graph_typing.MatchPredicate(@graph_typing.UnknownPredicateField(_))
+        @graph_typing.MatchPredicate(@graph_typing.UnknownPredicateField(_)),
       ),
     )
   }

@@ -20,9 +20,9 @@ priv enum CompletedExportRowPhase {
 /// blocking export's ordered first-failure rules and logical value charges.
 priv struct CompletedExportRowProgress {
   workspace : RowWorkspace
-  mut column : Int
-  mut wire_bound : Int
-  mut full_wire_bound : Int
+  mut column : Int32
+  mut wire_bound : Int32
+  mut full_wire_bound : Int32
   mut wire_fits_batch : Bool
   mut phase : CompletedExportRowPhase
   mut closed : Bool
@@ -32,7 +32,7 @@ priv struct CompletedExportRowProgress {
 pub(all) struct CompletedOutputExportAdvance {
   batch : String?
   complete : Bool
-  steps : Int
+  steps : Int32
 }
 
 ///|
@@ -41,8 +41,8 @@ pub(all) struct CompletedOutputExportAdvance {
 pub fn completed_output_export_workspace_slots(
   values : ValueLimits,
   wire : RowWireLimits,
-) -> Int? {
-  let depth = Int::max(values.max_depth, wire.max_depth)
+) -> Int32? {
+  let depth = Int32::max(values.max_depth, wire.max_depth)
   if values.max_depth < 0 || wire.max_depth < 0 {
     None
   } else {
@@ -261,11 +261,11 @@ fn advance_completed_export_row_frame(
             stream.column_rows[column] += 1
             stream.column_bytes[column] += bytes
             stream.column_nodes[column] += nodes
-            stream.column_max_value_bytes[column] = Int::max(
+            stream.column_max_value_bytes[column] = Int32::max(
               stream.column_max_value_bytes[column],
               bytes,
             )
-            stream.column_admitted_depths[column] = Int::max(
+            stream.column_admitted_depths[column] = Int32::max(
               stream.column_admitted_depths[column],
               depth,
             )
@@ -359,7 +359,7 @@ fn advance_completed_export_row_frame(
 // Source, order and reference backing belong to the export's constructor.
 fn completed_export_row_writer_capacity(
   stream : CompletedOutputExport,
-  bytes : Int,
+  bytes : Int32,
 ) -> ExecutionCapacity? {
   // The grow port reports total pending bytes, including an opening
   // delimiter already in the sink. The writer inventory includes the
@@ -385,8 +385,8 @@ fn completed_export_row_writer_capacity(
   let buffered_peak = Int64::min(earlier, max_buffer).to_int()
   // Each emitted JSON node needs at least one payload byte. The payload
   // writer admits the entire row before the logical writer visits it.
-  let nodes = Int::min(fragment, stream.measurement_max_nodes)
-  let depth = Int::min(nodes, stream.measurement_max_depth)
+  let nodes = Int32::min(fragment, stream.measurement_max_nodes)
+  let depth = Int32::min(nodes, stream.measurement_max_depth)
   guard @encode.buffered_hash_writer_next_construction_inventory(
       stream.writer,
       fragment,
@@ -434,7 +434,7 @@ fn completed_export_row_writer_capacity(
 // ordered writer. Values and physical Reference backing are borrowed.
 fn completed_export_row_traversal_capacity(
   stream : CompletedOutputExport,
-  slots : Int,
+  slots : Int32,
 ) -> ExecutionCapacity? {
   let count = slots.to_int64()
   let depth = stream.measurement_max_depth
@@ -477,7 +477,7 @@ fn completed_export_row_traversal_capacity(
 fn completed_export_payload_fragment_bound(
   stream : CompletedOutputExport,
   cursor : CompletedExportRowProgress,
-) -> Int {
+) -> Int32 {
   match cursor.phase {
     EmitColumn(false) =>
       if cursor.column == stream.order.columns.length() {
@@ -486,7 +486,7 @@ fn completed_export_payload_fragment_bound(
         let name = stream.order.columns[cursor.column].0
         // A short ordered key plus the possible opening Text quote. Long
         // keys retain their existing incremental cursor instead.
-        6 * Int::min(64, name.length()) + 5
+        6 * Int32::min(64, name.length()) + 5
       }
     EmitKey(_, false) => @admitted.wire_emit_fragment_byte_bound()
     EmitCell(wire, false) =>
@@ -507,10 +507,10 @@ fn completed_export_payload_fragment_bound(
 /// Traversal steps do not replace or double-charge logical value work.
 pub fn advance_completed_output_export(
   stream : CompletedOutputExport,
-  quantum : Int,
-  max_workspace_slots : Int,
-  batch? : Bool = false,
-  before_batch_growth? : ((Int) -> Result[Bool, CompletedExportIssue])? = None,
+  quantum : Int32,
+  max_workspace_slots : Int32,
+  batch~ : Bool = false,
+  before_batch_growth~ : ((Int32) -> Result[Bool, CompletedExportIssue])? = None,
 ) -> Result[CompletedOutputExportAdvance, CompletedExportIssue] {
   advance_completed_output_export_with_row_start(
     stream,
@@ -528,8 +528,8 @@ pub fn advance_completed_output_export(
 /// retains the canonical export and does not decode the emitted row again.
 pub fn advance_completed_output_export_measured(
   stream : CompletedOutputExport,
-  quantum : Int,
-  max_workspace_slots : Int,
+  quantum : Int32,
+  max_workspace_slots : Int32,
   fund : (ExecutionCapacity) -> Bool,
 ) -> Result[CompletedOutputExportAdvance, CompletedExportIssue] {
   guard completed_export_row_traversal_capacity(stream, max_workspace_slots)
@@ -562,10 +562,10 @@ pub fn advance_completed_output_export_measured(
 ///|
 fn advance_completed_output_export_with_row_start(
   stream : CompletedOutputExport,
-  quantum : Int,
-  max_workspace_slots : Int,
+  quantum : Int32,
+  max_workspace_slots : Int32,
   batch : Bool,
-  before_batch_growth : ((Int) -> Result[Bool, CompletedExportIssue])?,
+  before_batch_growth : ((Int32) -> Result[Bool, CompletedExportIssue])?,
   before_row_start : (() -> Result[Bool, CompletedExportIssue])?,
 ) -> Result[CompletedOutputExportAdvance, CompletedExportIssue] {
   if stream.reading {
@@ -748,7 +748,7 @@ fn advance_completed_output_export_with_row_start(
 /// Cancellation retains this observation; the next poll resets it.
 pub fn completed_output_export_poll_steps(
   stream : CompletedOutputExport,
-) -> Int {
+) -> Int32 {
   stream.poll_steps
 }
 

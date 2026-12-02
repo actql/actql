@@ -21,7 +21,7 @@ test "same-stage acquired serialized Model preserves original capture module inp
     environment=Some(environment),
     initial_limits=Some(@resources.add_ledger_limits(ordinary, domain).unwrap()),
   )
-  let outcome = finish_program_check_preparation(child).unwrap()
+  let outcome = finish_program_check_preparation(child)
   let semantic = match outcome {
     @checked.Checked(_) => "checked"
     @checked.NeedsInputs(_) => "needs-inputs"
@@ -59,17 +59,17 @@ test "same-stage acquired serialized Model preserves original capture module inp
           @checked.SourceView(
             @context.SourceViewContextIssue::Program(
               @context.SourceViewProgramIssue::Program(
-                @stage_results.LocalProgramIssue::Pipeline(stage, issue)
-              )
-            )
-          )
+                @stage_results.LocalProgramIssue::Pipeline(stage, issue),
+              ),
+            ),
+          ),
         ) =>
           "Source.SourceView.Program.Pipeline/" +
           stage.to_string() +
           "/" +
           @debug.to_string(issue.kind)
         @checked.Source(
-          @checked.SourceView(@context.SourceViewContextIssue::Program(reason))
+          @checked.SourceView(@context.SourceViewContextIssue::Program(reason)),
         ) => {
           let branch = match reason {
             @context.SourceViewProgramIssue::InvalidLimits => "InvalidLimits"
@@ -105,11 +105,11 @@ test "same-stage acquired serialized Model preserves original capture module inp
                 @stage_results.LocalProgramIssue::SourceViewStageCount =>
                   "Program.SourceViewStageCount"
                 @stage_results.LocalProgramIssue::MissingSourceViewRegistrations(
-                  _
+                  _,
                 ) => "Program.MissingSourceViewRegistrations"
                 @stage_results.LocalProgramIssue::InvalidSourceViewRegistration(
                   _,
-                  _
+                  _,
                 ) => "Program.InvalidSourceViewRegistration"
                 @stage_results.LocalProgramIssue::UnsupportedReceipt(_, _) =>
                   "Program.UnsupportedReceipt"
@@ -157,10 +157,14 @@ test "same-stage acquired serialized Model preserves original capture module inp
     }
   }
   let prepared = match
-    compile_program_check_preparation(
-      child,
-      @publication_host.client_standard_program_preparation_limits(),
-    ) {
+    (Ok(
+      compile_program_check_preparation(
+        child,
+        @publication_host.client_standard_program_preparation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }) {
     Ok(value) => value
     Err(WrongPhase) =>
       fail("same-stage checked fixture: WrongPhase/" + semantic)
@@ -190,7 +194,7 @@ test "same-stage acquired serialized Model preserves original capture module inp
     contracts,
     manifests~,
     compilation_limits~,
-  ).unwrap()
+  )
   let (occurrence, execution) = request_model_graph_inputs(prepared)
   let graph = prepare_request_model_graph(
     parent,
@@ -201,7 +205,7 @@ test "same-stage acquired serialized Model preserves original capture module inp
     manifests~,
     compilation_limits~,
     serialization=Some(component),
-  ).unwrap()
+  )
   let compilation = prepare_request_model_compilation(
     parent,
     input,
@@ -209,7 +213,7 @@ test "same-stage acquired serialized Model preserves original capture module inp
     contracts,
     manifests~,
     compilation_limits~,
-  ).unwrap()
+  )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
     compilation,
@@ -258,27 +262,31 @@ test "same-stage acquired serialized Model preserves original capture module inp
     provider_captures=1,
   )
   let calls = Ref(0)
-  let result = prepare_request_model_capture_module(
-    parent,
-    input,
-    request,
-    compiled,
-    definition,
-    compilation,
-    [declaration],
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
-    [4096L],
-    [2048L],
-    contracts,
-    true,
-    0,
-    _ => {
-      calls.val += 1
-      []
-    },
-    providers=Some([Some(provider)]),
-  )
+  let result = Ok(
+    prepare_request_model_capture_module(
+      parent,
+      input,
+      request,
+      compiled,
+      definition,
+      compilation,
+      [declaration],
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      [4096L],
+      [2048L],
+      contracts,
+      true,
+      0,
+      _ => {
+        calls.val += 1
+        []
+      },
+      providers=Some([Some(provider)]),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   let stopped_before_construction = parent.phase == ModelPlanReserved &&
     parent.program_captured is None &&
     calls.val == 0

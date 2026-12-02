@@ -29,7 +29,7 @@ priv enum BackedInitializationCleanupPhase {
 pub fn[P, C, I] prepare_backed_initialization_admission(
   projection : BackedExecutionLiveProjection[P, C, I],
   input : I,
-  acquire_window? : ((Int64, Int64) -> Result[Unit, LedgerIssue])? = None,
+  acquire_window~ : ((Int64, Int64) -> Result[Unit, LedgerIssue])? = None,
 ) -> Result[BackedInitializationAdmission[I], ImportedChildLedgerIssue] {
   match backed_live_projection_original(projection, input) {
     Err(_) => return Err(ForeignOriginal)

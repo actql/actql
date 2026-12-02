@@ -5,7 +5,7 @@ enum ClientInstalledEffectSourceInput {
   InstalledEffectRowSource(
     @row_source_host.RowDeclaration,
     @execution.ExecutionCapacity?,
-    @row_source_host.RowInputLimits?
+    @row_source_host.RowInputLimits?,
   )
   InstalledEffectDuckDBSource(String, String, String, String, String, String)
 }
@@ -14,7 +14,7 @@ enum ClientInstalledEffectSourceInput {
 pub fn prepare_installed_effect_row_source_input(
   declaration : @row_source_host.RowDeclaration,
   provider : @execution.ExecutionCapacity?,
-  input_limits? : @row_source_host.RowInputLimits? = None,
+  input_limits~ : @row_source_host.RowInputLimits? = None,
 ) -> Result[ClientInstalledEffectSourceInput, ClientInstalledManagedRunIssue] {
   Ok(InstalledEffectRowSource(declaration, provider, input_limits))
 }
@@ -55,10 +55,10 @@ pub fn prepare_installed_effect_managed_source_plan(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
-  model? : ClientInstalledEffectModelDemand? = None,
-  content? : ClientInstalledEffectContentPreparation? = None,
-  runtime_admission? : Bool = false,
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  model~ : ClientInstalledEffectModelDemand? = None,
+  content~ : ClientInstalledEffectContentPreparation? = None,
+  runtime_admission~ : Bool = false,
 ) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue] {
   prepare_installed_effect_managed_plan_owned(
     prepared,
@@ -217,7 +217,7 @@ fn prepare_installed_effect_source_inputs(
         table,
         query,
         evidence,
-        receipts
+        receipts,
       ) => {
         if @planning.query_requirement_source(requirement).0 != source_ref {
           return Err(ForeignOriginal)
@@ -239,8 +239,8 @@ fn prepare_installed_effect_source_inputs(
 ///|
 fn installed_effect_source_row_index(
   plan : ClientInstalledEffectManagedPlan,
-  occurrence : Int,
-) -> Int? {
+  occurrence : Int32,
+) -> Int32? {
   guard installed_effect_source_capture_index(plan, occurrence)
     is Some(capture_index) &&
     plan.captures.get(capture_index) is Some(capacity) &&
@@ -263,7 +263,7 @@ pub fn installed_effect_managed_duckdb_capture(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (@planning.QueryRequirement, ClientInstalledCaptureCapacity),
   ClientInstalledManagedRunIssue,
@@ -295,8 +295,8 @@ pub fn installed_effect_managed_duckdb_capture(
 ///|
 fn prepare_installed_effect_whole_source_capacity(
   prepared : @publication_host.PreparedClientEffectComputation,
-  stage : Int,
-  ordinal : Int,
+  stage : Int32,
+  ordinal : Int32,
   original : @sourceviews.SourceAcquisition,
   declaration : @row_source_host.RowDeclaration,
   contracts : ClientInstalledSequenceContracts,
@@ -345,7 +345,7 @@ fn prepare_installed_effect_whole_source_capacity(
 /// Borrow the exact retained complete input. No read/current callback occurs.
 pub fn prepared_installed_effect_managed_whole_source(
   plan : ClientInstalledEffectManagedPlan,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     @sourceviews.SourceAcquisition,
@@ -363,8 +363,8 @@ pub fn prepared_installed_effect_managed_whole_source(
 ///|
 fn installed_effect_source_capture_index(
   plan : ClientInstalledEffectManagedPlan,
-  occurrence : Int,
-) -> Int? {
+  occurrence : Int32,
+) -> Int32? {
   guard plan.whole_sources.get(occurrence) is Some(None) else { return None }
   let mut index = 0
   for slot in 0..<occurrence {

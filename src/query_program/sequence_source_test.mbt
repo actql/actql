@@ -48,7 +48,7 @@ test "sequence predicate AST reaches the unchanged common operation body" {
 ///|
 fn sequence_checked_text(
   source : String,
-  context? : Context = { ..pair_context(), inputs: [], },
+  context~ : @query_program.Context = { ..pair_context(), inputs: [], },
 ) -> @program.Program raise {
   let actual = match @frontend.lower(source, Sql, Some(context)) {
     Ok(frontend) => frontend.program.unwrap()
@@ -59,9 +59,9 @@ fn sequence_checked_text(
       QueryLowering(
         BindingPreparation(
           LocalProgram(Pipeline(_, issue))
-          | SourceProgram(Program(Pipeline(_, issue)))
-        )
-      )
+          | SourceProgram(Program(Pipeline(_, issue))),
+        ),
+      ),
     ) =>
       fail("actual sequence common pipeline: " + @debug.to_string(issue.kind))
     Err(QueryLowering(Expression(issue))) =>
@@ -94,7 +94,7 @@ test "sequence Events identity and numeric clock remain with the existing common
   let body = with_carrier_argument(actual, "sequence")
   assert_true(body.contains("\"time\":\"occurred_ms\""))
   assert_true(body.contains("\"id\":\"id\""))
-  assert_eq(semantic(actual).split("\"to_events\":").length(), 2)
+  assert_eq(semantic(actual).split("\"to_events\":").count(), 2)
 }
 
 ///|
@@ -119,7 +119,7 @@ test "sequence labels do not become input fields for a later predicate" {
   assert_true(
     @frontend.lower(text, Sql, Some({ ..pair_context(), inputs: [], }))
     is Err(
-      QueryLowering(Expression({ issue: @expression.UnknownReference, .. }))
+      QueryLowering(Expression({ issue: @expression.UnknownReference, .. })),
     ),
   )
   let dropped = sequence_source_text().replace(
@@ -129,7 +129,7 @@ test "sequence labels do not become input fields for a later predicate" {
   assert_true(
     @frontend.lower(dropped, Sql, Some({ ..pair_context(), inputs: [], }))
     is Err(
-      QueryLowering(Expression({ issue: @expression.UnknownReference, .. }))
+      QueryLowering(Expression({ issue: @expression.UnknownReference, .. })),
     ),
   )
 }
@@ -145,9 +145,9 @@ test "sequence Strings are data expressions rather than reparsed predicates" {
       QueryLowering(
         BindingPreparation(
           SourceProgram(Program(Pipeline(_, issue)))
-          | LocalProgram(Pipeline(_, issue))
-        )
-      )
+          | LocalProgram(Pipeline(_, issue)),
+        ),
+      ),
     ) => assert_true(issue.kind is Operation(ExpectedBoolean))
     _ => fail("a String expression cannot supply a Boolean predicate")
   }
@@ -182,9 +182,9 @@ test "sequence OutputName labels and common generated collisions stay distinct" 
       QueryLowering(
         BindingPreparation(
           SourceProgram(Program(Pipeline(_, issue)))
-          | LocalProgram(Pipeline(_, issue))
-        )
-      )
+          | LocalProgram(Pipeline(_, issue)),
+        ),
+      ),
     ) => assert_true(issue.kind is Operation(DuplicatePatternLabel("first")))
     _ => fail("common owner must reject duplicate labels")
   }
@@ -200,7 +200,7 @@ test "sequence shared input and authored limits are retained" {
   assert_true(body.contains("\"max_output_rows\":3"))
   assert_true(body.contains("\"overlap\":\"allow\""))
   assert_true(body.contains("\"contiguity\":\"subsequence\""))
-  assert_eq(semantic(actual).split("\"values\":").length(), 2)
+  assert_eq(semantic(actual).split("\"values\":").count(), 2)
 }
 
 ///|

@@ -34,19 +34,19 @@ pub fn abort_captured_managed_transfer(CapturedDAG, ManagedTransfer, Bool) -> Re
 
 pub fn abort_resident_transfer(CapturedDAG, ResidentTransfer) -> Result[Unit, RunIssue]
 
-pub fn acknowledge_captured_relation_sample_start(CapturedDAG, CapturedTaskBoundaryHooks, String, String, Int) -> Result[Unit, CapturedTaskControlIssue]
+pub fn acknowledge_captured_relation_sample_start(CapturedDAG, CapturedTaskBoundaryHooks, String, String, Int32) -> Result[Unit, CapturedTaskControlIssue]
 
 pub fn admit_operational_estimate_sidecar_json(String, PolicyRequest, PolicyCandidateSet, String, String, Int64) -> Result[OperationalEstimateSidecar, SearchIssue]
 
 pub fn admit_placement_policy_response_json(String, PolicyRequest, String) -> Result[PolicyResponse, SearchIssue]
 
-pub fn advance_captured_effect_command_key_validation(CapturedEffectCommandKeyValidation, Int) -> Result[@bounded_execution.Observation[Int, @execution_relation.CompletedResultKeyIssue], CapturedEffectCommandKeyIssue]
+pub fn advance_captured_effect_command_key_validation(CapturedEffectCommandKeyValidation, Int32) -> Result[@bounded_execution.Observation[Int32, @execution_relation.CompletedResultKeyIssue], CapturedEffectCommandKeyIssue]
 
 pub fn advance_task_numeric_reduction(CapturedDAG, TaskNumericExecution) -> Result[@numeric_reduction.Outcome?, @numeric_reduction.ReductionIssue]?
 
-pub fn authorize_captured_task_activation(CapturedDAG, Int, TaskActivationGrant) -> Result[Unit, RunIssue]
+pub fn authorize_captured_task_activation(CapturedDAG, Int32, TaskActivationGrant) -> Result[Unit, RunIssue]
 
-pub fn begin_captured_managed_transfer(CapturedDAG, Int, Int64, Int64, Int64) -> Result[ManagedTransfer, RunIssue]
+pub fn begin_captured_managed_transfer(CapturedDAG, Int32, Int64, Int64, Int64) -> Result[ManagedTransfer, RunIssue]
 
 pub fn begin_host_cleanup_progress() -> HostCleanupProgress
 
@@ -56,7 +56,7 @@ pub fn begin_managed_failure_progress(Bool, Bool, Bool) -> ManagedFailureProgres
 
 pub fn begin_managed_transfer_progress(ManagedTransfer) -> ManagedTransferProgress
 
-pub fn begin_resident_environment(CapturedDAG, Int, Int64) -> Result[ResidentEnvironment, RunIssue]
+pub fn begin_resident_environment(CapturedDAG, Int32, Int64) -> Result[ResidentEnvironment, RunIssue]
 
 pub fn begin_resident_transfer(CapturedDAG, ResidentTable, Int64, Int64) -> Result[ResidentTransfer, RunIssue]
 
@@ -64,15 +64,15 @@ pub fn begin_task_execution_use(CapturedDAG, TaskExecution) -> Result[Unit, @phy
 
 pub fn bind_captured_effect_command_key_workspace(CapturedEffectCommandKeyValidation, @physical_resources.SharedBorrow) -> Bool
 
-pub fn bind_captured_effect_command_target(CapturedEffectInputs, Int, @check_environment.StoreCommandBinding, @value_admission.CheckedValue, Int) -> Result[CapturedEffectCommandTarget, CapturedEffectProposalIssue]
+pub fn bind_captured_effect_command_target(CapturedEffectInputs, Int32, @check_environment.StoreCommandBinding, @value_admission.CheckedValue, Int32) -> Result[CapturedEffectCommandTarget, CapturedEffectProposalIssue]
 
-pub fn bind_captured_effect_completed_keyed_input(CapturedEffectRunDAG, Int, Int, @execution_relation.SuppliedRelationRead) -> Result[Unit, RunIssue]
+pub fn bind_captured_effect_completed_keyed_input(CapturedEffectRunDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> Result[Unit, RunIssue]
 
-pub fn[T] bind_captured_effect_local_result_managed_export(CapturedEffectInputs, Int, @execution_relation.ManagedCompletedOutput[T], @execution_relation.ManagedPublicationBridge[T], @execution_relation.CompletedResultRelationExportPreparation) -> Result[CapturedEffectLocalResultExport, CapturedEffectLocalResultExportIssue]
+pub fn[T] bind_captured_effect_local_result_managed_export(CapturedEffectInputs, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.ManagedPublicationBridge[T], @execution_relation.CompletedResultRelationExportPreparation) -> Result[CapturedEffectLocalResultExport, CapturedEffectLocalResultExportIssue]
 
-pub fn[T] bind_captured_effect_local_unit_result_managed_export(CapturedEffectLocalUnitInputs, Int, @execution_relation.ManagedCompletedOutput[T], @execution_relation.ManagedPublicationBridge[T], @execution_relation.CompletedResultRelationExportPreparation) -> Result[CapturedEffectLocalResultExport, CapturedEffectLocalResultExportIssue]
+pub fn[T] bind_captured_effect_local_unit_result_managed_export(CapturedEffectLocalUnitInputs, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.ManagedPublicationBridge[T], @execution_relation.CompletedResultRelationExportPreparation) -> Result[CapturedEffectLocalResultExport, CapturedEffectLocalResultExportIssue]
 
-pub fn bind_captured_effect_preview_inputs(CapturedEffectRunDAG, CapturedEffectInputs, @effect_program_binding.EffectProgramRunPreview, Int) -> Result[CapturedEffectPreviewInputs, RunIssue]
+pub fn bind_captured_effect_preview_inputs(CapturedEffectRunDAG, CapturedEffectInputs, @effect_program_binding.EffectProgramRunPreview, Int32) -> Result[CapturedEffectPreviewInputs, RunIssue]
 
 pub fn bind_checked_effect_run_dag(@physical_strategy.CheckedEffectComputationDAG, @effect_program_binding.EffectProgramRunCandidate) -> Result[@physical_strategy.CheckedEffectRunDAG, RunIssue]
 
@@ -80,21 +80,21 @@ pub fn bind_operational_profile_template(String, PolicyRequest) -> Result[String
 
 pub fn bind_task_execution_output_workspace(CapturedDAG, TaskExecution, @execution_relation.GeneratedSequence, @execution_relation.SequenceExecutionLimits, (Int64) -> Result[Unit, @execution_relation.WorkspaceGrowthIssue], ((Int64, Int64) -> Result[Unit, @execution_relation.WorkspaceGrowthIssue])?) -> Result[(@execution_relation.GeneratedSequence, TaskOutputWorkspace), @execution_relation.SequenceRunIssue]
 
-pub fn borrow_captured_any_result_output(CapturedDAG, Int, @execution_relation.ManagedResultOccurrence, Int) -> Result[CapturedAnyResultBorrow, RunIssue]
+pub fn borrow_captured_any_result_output(CapturedDAG, Int32, @execution_relation.ManagedResultOccurrence, Int32) -> Result[CapturedAnyResultBorrow, RunIssue]
 
-pub fn borrow_captured_carrier_result_output(CapturedDAG, Int, @execution_relation.ManagedResultOccurrence, @execution_relation.CarrierManagedCompletedOutput, Int) -> Result[CapturedResidentResultBorrow, RunIssue]
+pub fn borrow_captured_carrier_result_output(CapturedDAG, Int32, @execution_relation.ManagedResultOccurrence, @execution_relation.CarrierManagedCompletedOutput, Int32) -> Result[CapturedResidentResultBorrow, RunIssue]
 
 pub fn borrow_captured_effect_input_workspace(CapturedEffectInputs, @physical_resources.SharedCapacity, @physical_resources.SharedAllocation) -> Result[@physical_resources.SharedBorrow, @physical_resources.LedgerIssue]
 
-pub fn[T] borrow_captured_managed_result_output(CapturedDAG, Int, @execution_relation.ManagedResultOccurrence, @execution_relation.ManagedCompletedOutput[T], Int) -> Result[CapturedResidentResultBorrow, RunIssue]
+pub fn[T] borrow_captured_managed_result_output(CapturedDAG, Int32, @execution_relation.ManagedResultOccurrence, @execution_relation.ManagedCompletedOutput[T], Int32) -> Result[CapturedResidentResultBorrow, RunIssue]
 
-pub fn borrow_captured_result_completion(CapturedDAG, Int, @execution_relation.ManagedResultOccurrence, Int) -> Result[CapturedResultBorrow, RunIssue]
+pub fn borrow_captured_result_completion(CapturedDAG, Int32, @execution_relation.ManagedResultOccurrence, Int32) -> Result[CapturedResultBorrow, RunIssue]
 
-pub fn borrow_captured_result_output(CapturedDAG, Int, @execution_relation.ManagedResultOccurrence, Int) -> Result[CapturedResultBorrow, RunIssue]
+pub fn borrow_captured_result_output(CapturedDAG, Int32, @execution_relation.ManagedResultOccurrence, Int32) -> Result[CapturedResultBorrow, RunIssue]
 
-pub fn borrow_captured_table_input_output(CapturedDAG, Int, @execution_relation.ManagedTableInputOccurrence, Int) -> Result[CapturedTableInputBorrow, RunIssue]
+pub fn borrow_captured_table_input_output(CapturedDAG, Int32, @execution_relation.ManagedTableInputOccurrence, Int32) -> Result[CapturedTableInputBorrow, RunIssue]
 
-pub fn borrow_resident_table(CapturedDAG, ResidentTable, Int, Int, Int, (ResidentTable, @execution_relation.ProducerRead) -> Result[Unit, RunIssue], input_index? : Int) -> Result[ResidentRead, RunIssue]
+pub fn borrow_resident_table(CapturedDAG, ResidentTable, Int32, Int32, Int32, (ResidentTable, @execution_relation.ProducerRead) -> Result[Unit, RunIssue], input_index? : Int32) -> Result[ResidentRead, RunIssue]
 
 pub fn cancel_captured_effect_pin_admission(CapturedEffectPinAdmission) -> Result[Bool, RunIssue]
 
@@ -106,11 +106,11 @@ pub fn cancel_resident_inputs(ResidentInputs) -> Result[Unit, @physical_resource
 
 pub fn cancel_resident_table_preparation(CapturedDAG, ResidentTable) -> Result[Unit, @physical_resources.LedgerIssue]
 
-pub fn[T] capture_captured_managed_relation_sample_prefix(CapturedDAG, CapturedTaskBoundary, @execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, Int, @execution_relation.RelationSchemaIdentityLimits, Int, Int, Int, () -> Bool) -> Result[CapturedRelationSamplePrefix, CapturedRelationSamplePrefixIssue]
+pub fn[T] capture_captured_managed_relation_sample_prefix(CapturedDAG, CapturedTaskBoundary, @execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, Int32, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, Int32, () -> Bool) -> Result[CapturedRelationSamplePrefix, CapturedRelationSamplePrefixIssue]
 
-pub fn capture_captured_relation_sample_prefix(CapturedDAG, CapturedTaskBoundary, CapturedOutputPin, Int, @execution_relation.RelationSchemaIdentityLimits, Int, Int, Int) -> Result[CapturedRelationSamplePrefix, CapturedRelationSamplePrefixIssue]
+pub fn capture_captured_relation_sample_prefix(CapturedDAG, CapturedTaskBoundary, CapturedOutputPin, Int32, @execution_relation.RelationSchemaIdentityLimits, Int32, Int32, Int32) -> Result[CapturedRelationSamplePrefix, CapturedRelationSamplePrefixIssue]
 
-pub fn capture_effect_result_import(CapturedEffectInputs, Int, Int, Int) -> Result[CapturedEffectResultImport, RunIssue]
+pub fn capture_effect_result_import(CapturedEffectInputs, Int32, Int32, Int32) -> Result[CapturedEffectResultImport, RunIssue]
 
 pub fn captured_any_result_borrow_available(CapturedAnyResultBorrow) -> Bool
 
@@ -126,37 +126,37 @@ pub fn captured_any_result_borrow_occurrence(CapturedAnyResultBorrow) -> @execut
 
 pub fn captured_any_result_borrow_requires_managed_export(CapturedAnyResultBorrow) -> Bool
 
-pub fn captured_any_result_borrow_row_count(CapturedAnyResultBorrow) -> Int?
+pub fn captured_any_result_borrow_row_count(CapturedAnyResultBorrow) -> Int32?
 
 pub fn captured_any_result_borrows_share_view(CapturedAnyResultBorrow, CapturedAnyResultBorrow) -> Bool
 
-pub fn captured_any_result_output_set_borrow_at(CapturedAnyResultOutputSet, Int) -> CapturedAnyResultBorrow?
+pub fn captured_any_result_output_set_borrow_at(CapturedAnyResultOutputSet, Int32) -> CapturedAnyResultBorrow?
 
-pub fn captured_carrier_managed_task_input(CapturedDAG, Int, @execution_relation.CarrierManagedCompletedOutput, @managed_carrier_runtime.ProducerReadReference, input_index? : Int) -> Result[@execution_relation.CarrierManagedProducerRead, RunIssue]
+pub fn captured_carrier_managed_task_input(CapturedDAG, Int32, @execution_relation.CarrierManagedCompletedOutput, @managed_carrier_runtime.ProducerReadReference, input_index? : Int32) -> Result[@execution_relation.CarrierManagedProducerRead, RunIssue]
 
-pub fn captured_carrier_managed_task_output_matches(CapturedDAG, Int, @pipeline_typing.Target, @execution_relation.CarrierManagedCompletedOutput) -> Bool
+pub fn captured_carrier_managed_task_output_matches(CapturedDAG, Int32, @pipeline_typing.Target, @execution_relation.CarrierManagedCompletedOutput) -> Bool
 
-pub fn captured_completed_unit_result_at(CapturedCompletedUnitResults, Int) -> CapturedAnyResultBorrow?
+pub fn captured_completed_unit_result_at(CapturedCompletedUnitResults, Int32) -> CapturedAnyResultBorrow?
 
-pub fn captured_completed_unit_result_count(CapturedCompletedUnitResults) -> Int
+pub fn captured_completed_unit_result_count(CapturedCompletedUnitResults) -> Int32
 
-pub fn captured_completed_unit_result_export_matches_output(CapturedCompletedUnitResultHandoff, CapturedDAG, Int, Int, @execution_relation.CompletedOutput) -> Bool
+pub fn captured_completed_unit_result_export_matches_output(CapturedCompletedUnitResultHandoff, CapturedDAG, Int32, Int32, @execution_relation.CompletedOutput) -> Bool
 
-pub fn captured_completed_unit_result_export_original(CapturedCompletedUnitResultHandoff, CapturedCompletedUnitResults, Int) -> (@relation_results.ResultPort, @execution_relation.CompletedRelationExportReceipt)?
+pub fn captured_completed_unit_result_export_original(CapturedCompletedUnitResultHandoff, CapturedCompletedUnitResults, Int32) -> (@relation_results.ResultPort, @execution_relation.CompletedRelationExportReceipt)?
 
-pub fn captured_completed_unit_result_input_matches(CapturedCompletedUnitResultHandoff, Int, @execution_relation.ProducerRead) -> Bool
+pub fn captured_completed_unit_result_input_matches(CapturedCompletedUnitResultHandoff, Int32, @execution_relation.ProducerRead) -> Bool
 
 pub fn captured_completed_unit_result_input_original(CapturedCompletedUnitResultHandoff) -> @execution_relation.CompletedOutput?
 
-pub fn captured_completed_unit_result_input_retained(CapturedCompletedUnitResultHandoff, Int, @execution_relation.ProducerRead) -> Bool
+pub fn captured_completed_unit_result_input_retained(CapturedCompletedUnitResultHandoff, Int32, @execution_relation.ProducerRead) -> Bool
 
-pub fn captured_completed_unit_results_match(CapturedCompletedUnitResults, CapturedDAG, Int) -> Bool
+pub fn captured_completed_unit_results_match(CapturedCompletedUnitResults, CapturedDAG, Int32) -> Bool
 
-pub fn captured_compute_first_task(CapturedDAG) -> Int
+pub fn captured_compute_first_task(CapturedDAG) -> Int32
 
-pub fn captured_dag_failure(CapturedDAG) -> (Int, RunIssue)?
+pub fn captured_dag_failure(CapturedDAG) -> (Int32, RunIssue)?
 
-pub fn captured_dag_generation(CapturedDAG) -> Int
+pub fn captured_dag_generation(CapturedDAG) -> Int32
 
 pub fn captured_dag_graph(CapturedDAG) -> @physical_strategy.CheckedDAG
 
@@ -164,31 +164,31 @@ pub fn captured_dag_ledger(CapturedDAG) -> @physical_resources.Ledger
 
 pub fn captured_dag_strategy(CapturedDAG) -> StrategyRevision?
 
-pub fn captured_dag_strategy_revision(CapturedDAG) -> Int
+pub fn captured_dag_strategy_revision(CapturedDAG) -> Int32
 
 pub fn captured_effect_apply_preflight_target_version_changed(CapturedEffectApplyPreflightIssue) -> Bool
 
-pub fn captured_effect_checked_proposal_change_count(CapturedEffectProposalPlan) -> Int?
+pub fn captured_effect_checked_proposal_change_count(CapturedEffectProposalPlan) -> Int32?
 
 pub fn captured_effect_checked_proposal_row_available(CapturedEffectCheckedProposalRow) -> Bool
 
 pub fn captured_effect_checked_proposal_row_data(CapturedEffectCheckedProposalRow) -> @stage_results.EffectPlanCheckedRow?
 
-pub fn captured_effect_checked_proposal_row_field_at(CapturedEffectCheckedProposalRow, Int) -> (String, @value_admission.CheckedValue)?
+pub fn captured_effect_checked_proposal_row_field_at(CapturedEffectCheckedProposalRow, Int32) -> (String, @value_admission.CheckedValue)?
 
-pub fn captured_effect_checked_proposal_row_field_count(CapturedEffectCheckedProposalRow) -> Int?
+pub fn captured_effect_checked_proposal_row_field_count(CapturedEffectCheckedProposalRow) -> Int32?
 
 pub fn captured_effect_checked_proposal_row_selector(CapturedEffectCheckedProposalRow) -> @value_admission.CheckedValue?
 
-pub fn captured_effect_command_key_validation_matches(CapturedEffectCommandKeyValidation, CapturedEffectInputs, Int, @stage_results.EffectCommandInputBinding) -> Bool
+pub fn captured_effect_command_key_validation_matches(CapturedEffectCommandKeyValidation, CapturedEffectInputs, Int32, @stage_results.EffectCommandInputBinding) -> Bool
 
-pub fn captured_effect_command_requires_input_key(CapturedEffectInputs, Int, Int) -> Result[Bool, CapturedEffectCommandKeyIssue]
+pub fn captured_effect_command_requires_input_key(CapturedEffectInputs, Int32, Int32) -> Result[Bool, CapturedEffectCommandKeyIssue]
 
-pub fn captured_effect_dependency_port_census_geometry(CapturedEffectDependencyPortCensus) -> (Int, Int, Int, Int, Int64)
+pub fn captured_effect_dependency_port_census_geometry(CapturedEffectDependencyPortCensus) -> (Int32, Int32, Int32, Int32, Int64)
 
-pub fn captured_effect_dependency_unit_count(CapturedEffectRunDAG) -> Int
+pub fn captured_effect_dependency_unit_count(CapturedEffectRunDAG) -> Int32
 
-pub fn captured_effect_input_at(CapturedEffectInputs, Int) -> CapturedEffectInput?
+pub fn captured_effect_input_at(CapturedEffectInputs, Int32) -> CapturedEffectInput?
 
 pub fn captured_effect_input_borrow(CapturedEffectInput) -> CapturedAnyResultBorrow
 
@@ -196,23 +196,23 @@ pub fn captured_effect_input_matches_carrier(CapturedEffectInput, @execution_rel
 
 pub fn[T] captured_effect_input_matches_managed(CapturedEffectInput, @execution_relation.ManagedCompletedOutput[T]) -> Bool
 
-pub fn captured_effect_input_member_index(CapturedEffectInput) -> Int
+pub fn captured_effect_input_member_index(CapturedEffectInput) -> Int32
 
 pub fn captured_effect_input_occurrence(CapturedEffectInput) -> @execution_relation.ManagedResultOccurrence
 
 pub fn captured_effect_input_output(CapturedEffectInput) -> @execution_relation.CompletedOutput?
 
-pub fn captured_effect_input_retained(CapturedEffectInputs, Int, CapturedEffectInput) -> Bool
+pub fn captured_effect_input_retained(CapturedEffectInputs, Int32, CapturedEffectInput) -> Bool
 
-pub fn captured_effect_input_stage(CapturedEffectInput) -> Int
+pub fn captured_effect_input_stage(CapturedEffectInput) -> Int32
 
-pub fn captured_effect_input_task(CapturedEffectInput) -> Int
+pub fn captured_effect_input_task(CapturedEffectInput) -> Int32
 
-pub fn captured_effect_inputs_acquired_source_matches(CapturedEffectInputs, Int, @execution_query.CapturedSourceRelationIdentity) -> Bool
+pub fn captured_effect_inputs_acquired_source_matches(CapturedEffectInputs, Int32, @execution_query.CapturedSourceRelationIdentity) -> Bool
 
 pub fn captured_effect_inputs_closed(CapturedEffectInputs) -> Bool
 
-pub fn captured_effect_inputs_count(CapturedEffectInputs) -> Int
+pub fn captured_effect_inputs_count(CapturedEffectInputs) -> Int32
 
 pub fn captured_effect_inputs_match_captured_run(CapturedEffectInputs, CapturedDAG) -> Bool
 
@@ -222,29 +222,29 @@ pub fn captured_effect_inputs_match_run(CapturedEffectInputs, CapturedEffectRunD
 
 pub fn captured_effect_inputs_retained(CapturedEffectInputs) -> Bool
 
-pub fn captured_effect_inputs_row_inventory(CapturedEffectInputs, Int) -> Int?
+pub fn captured_effect_inputs_row_inventory(CapturedEffectInputs, Int32) -> Int32?
 
 pub fn captured_effect_inputs_run_definition_cid(CapturedEffectInputs) -> String?
 
-pub fn captured_effect_inputs_share_view(CapturedEffectInputs, Int, Int) -> Bool
+pub fn captured_effect_inputs_share_view(CapturedEffectInputs, Int32, Int32) -> Bool
 
 pub fn captured_effect_inputs_shared_capacity_current(CapturedEffectInputs, @physical_resources.SharedCapacity) -> Bool
 
-pub fn captured_effect_keyed_completed_input_matches(CapturedEffectRunDAG, Int, Int, @execution_relation.SuppliedRelationRead) -> Bool
+pub fn captured_effect_keyed_completed_input_matches(CapturedEffectRunDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> Bool
 
-pub fn captured_effect_keyed_prefix_input_matches(CapturedEffectRunDAG, Int, Int, Int, @execution_relation.ProducerRead) -> Bool
+pub fn captured_effect_keyed_prefix_input_matches(CapturedEffectRunDAG, Int32, Int32, Int32, @execution_relation.ProducerRead) -> Bool
 
-pub fn captured_effect_keyed_supplied_input_matches(CapturedDAG, Int, Int, @execution_relation.SuppliedRelationRead) -> Bool
+pub fn captured_effect_keyed_supplied_input_matches(CapturedDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> Bool
 
-pub fn captured_effect_local_result_at(CapturedEffectInputs, Int) -> CapturedEffectLocalResult?
+pub fn captured_effect_local_result_at(CapturedEffectInputs, Int32) -> CapturedEffectLocalResult?
 
 pub fn captured_effect_local_result_borrow(CapturedEffectLocalResult) -> CapturedAnyResultBorrow
 
-pub fn captured_effect_local_result_count(CapturedEffectInputs) -> Int
+pub fn captured_effect_local_result_count(CapturedEffectInputs) -> Int32
 
-pub fn captured_effect_local_result_export_matches_computed_unit(CapturedEffectLocalResultExport, @physical_strategy.CheckedEffectComputationDAG, Int) -> Bool
+pub fn captured_effect_local_result_export_matches_computed_unit(CapturedEffectLocalResultExport, @physical_strategy.CheckedEffectComputationDAG, Int32) -> Bool
 
-pub fn captured_effect_local_result_export_matches_model_suffix(CapturedEffectLocalResultExport, CapturedEffectInputs, @physical_strategy.CheckedEffectComputationDAG, Int, Int, @execution_relation.CompletedOutput, @execution_relation.CompletedRelationExportReceipt) -> Bool
+pub fn captured_effect_local_result_export_matches_model_suffix(CapturedEffectLocalResultExport, CapturedEffectInputs, @physical_strategy.CheckedEffectComputationDAG, Int32, Int32, @execution_relation.CompletedOutput, @execution_relation.CompletedRelationExportReceipt) -> Bool
 
 pub fn captured_effect_local_result_export_matches_receipt(CapturedEffectInputs, CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt) -> Bool
 
@@ -254,15 +254,15 @@ pub fn captured_effect_local_result_export_result(CapturedEffectLocalResultExpor
 
 pub fn captured_effect_local_result_export_retained(CapturedEffectInputs, CapturedEffectLocalResultExport) -> Bool
 
-pub fn captured_effect_local_result_matches_member(CapturedEffectInputs, Int, Int) -> Bool
+pub fn captured_effect_local_result_matches_member(CapturedEffectInputs, Int32, Int32) -> Bool
 
 pub fn captured_effect_local_result_matches_source(CapturedEffectInputs, CapturedEffectLocalResult, @execution_query.CapturedSourceRelationIdentity) -> Bool
 
 pub fn captured_effect_local_result_original_row_available(CapturedEffectInputs, CapturedEffectLocalResultExport, @execution_relation.CompletedOutputExportOriginalRow) -> Bool
 
-pub fn captured_effect_local_result_stage(CapturedEffectLocalResult) -> Int
+pub fn captured_effect_local_result_stage(CapturedEffectLocalResult) -> Int32
 
-pub fn captured_effect_local_result_task(CapturedEffectLocalResult) -> Int
+pub fn captured_effect_local_result_task(CapturedEffectLocalResult) -> Int32
 
 pub fn captured_effect_local_unit_acquired_source_matches(CapturedEffectLocalUnitInputs, @execution_query.CapturedSourceRelationIdentity) -> Bool
 
@@ -274,11 +274,11 @@ pub fn captured_effect_local_unit_inputs_match_run(CapturedEffectLocalUnitInputs
 
 pub fn captured_effect_local_unit_inputs_run_definition_cid(CapturedEffectLocalUnitInputs) -> String?
 
-pub fn captured_effect_local_unit_result_at(CapturedEffectLocalUnitInputs, Int) -> CapturedEffectLocalResult?
+pub fn captured_effect_local_unit_result_at(CapturedEffectLocalUnitInputs, Int32) -> CapturedEffectLocalResult?
 
-pub fn captured_effect_local_unit_result_count(CapturedEffectLocalUnitInputs) -> Int
+pub fn captured_effect_local_unit_result_count(CapturedEffectLocalUnitInputs) -> Int32
 
-pub fn captured_effect_local_unit_result_export_matches_model_suffix(CapturedEffectLocalResultExport, CapturedEffectLocalUnitInputs, @physical_strategy.CheckedEffectComputationDAG, Int, Int, @execution_relation.CompletedOutput, @execution_relation.CompletedRelationExportReceipt) -> Bool
+pub fn captured_effect_local_unit_result_export_matches_model_suffix(CapturedEffectLocalResultExport, CapturedEffectLocalUnitInputs, @physical_strategy.CheckedEffectComputationDAG, Int32, Int32, @execution_relation.CompletedOutput, @execution_relation.CompletedRelationExportReceipt) -> Bool
 
 pub fn captured_effect_local_unit_result_export_matches_receipt(CapturedEffectLocalUnitInputs, CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt) -> Bool
 
@@ -286,11 +286,11 @@ pub fn captured_effect_local_unit_result_export_retained(CapturedEffectLocalUnit
 
 pub fn captured_effect_local_unit_result_matches_source(CapturedEffectLocalUnitInputs, CapturedEffectLocalResult, @execution_query.CapturedSourceRelationIdentity) -> Bool
 
-pub fn captured_effect_local_unit_source_ancestor_matches(CapturedEffectLocalUnitInputs, Int, @execution_query.CapturedSourceRelationIdentity) -> Bool
+pub fn captured_effect_local_unit_source_ancestor_matches(CapturedEffectLocalUnitInputs, Int32, @execution_query.CapturedSourceRelationIdentity) -> Bool
 
-pub fn captured_effect_plan_proof_matches(CapturedEffectPlanProof, CapturedEffectPreviewInputs, Int) -> Bool
+pub fn captured_effect_plan_proof_matches(CapturedEffectPlanProof, CapturedEffectPreviewInputs, Int32) -> Bool
 
-pub fn captured_effect_preview_input_at(CapturedEffectPreviewInputs, Int) -> CapturedEffectInput?
+pub fn captured_effect_preview_input_at(CapturedEffectPreviewInputs, Int32) -> CapturedEffectInput?
 
 pub fn captured_effect_preview_inputs_available(CapturedEffectPreviewInputs) -> Bool
 
@@ -298,29 +298,29 @@ pub fn captured_effect_preview_inputs_retained(CapturedEffectPreviewInputs) -> B
 
 pub fn captured_effect_preview_ledger_identity(CapturedEffectPreviewInputs) -> @run_publication.EffectPreviewIdentity
 
-pub fn captured_effect_preview_member_count(CapturedEffectPreviewInputs) -> Int?
+pub fn captured_effect_preview_member_count(CapturedEffectPreviewInputs) -> Int32?
 
-pub fn captured_effect_preview_member_occurrence(CapturedEffectPreviewInputs, Int) -> Result[(Int, Int, String, String), RunIssue]
+pub fn captured_effect_preview_member_occurrence(CapturedEffectPreviewInputs, Int32) -> Result[(Int32, Int32, String, String), RunIssue]
 
 pub fn captured_effect_preview_owner(CapturedEffectPreviewInputs) -> @effect_program_binding.EffectProgramRunPreview
 
-pub fn captured_effect_preview_plan_terminal(CapturedEffectPreviewInputs, Int, Int, Int) -> Result[@stage_results.EffectPlanTerminal?, CapturedEffectPlanIssue]
+pub fn captured_effect_preview_plan_terminal(CapturedEffectPreviewInputs, Int32, Int32, Int32) -> Result[@stage_results.EffectPlanTerminal?, CapturedEffectPlanIssue]
 
 pub fn captured_effect_preview_subject_cid(CapturedEffectPreviewInputs) -> String?
 
-pub fn captured_effect_preview_table_input_at(CapturedEffectPreviewInputs, Int) -> CapturedEffectTableInput?
+pub fn captured_effect_preview_table_input_at(CapturedEffectPreviewInputs, Int32) -> CapturedEffectTableInput?
 
-pub fn captured_effect_proposal_plan_field_only_count(CapturedEffectProposalPlan) -> Int?
+pub fn captured_effect_proposal_plan_field_only_count(CapturedEffectProposalPlan) -> Int32?
 
-pub fn captured_effect_proposal_plan_staged_rows(CapturedEffectProposalPlan) -> Int?
+pub fn captured_effect_proposal_plan_staged_rows(CapturedEffectProposalPlan) -> Int32?
 
-pub fn captured_effect_published_store_binding(CapturedEffectInputs, Int, Int) -> Result[@check_environment.StoreCommandBinding?, CapturedEffectProposalIssue]
+pub fn captured_effect_published_store_binding(CapturedEffectInputs, Int32, Int32) -> Result[@check_environment.StoreCommandBinding?, CapturedEffectProposalIssue]
 
-pub fn captured_effect_result_import_consumer(CapturedEffectResultImport) -> Int
+pub fn captured_effect_result_import_consumer(CapturedEffectResultImport) -> Int32
 
 pub fn captured_effect_result_import_interface(CapturedEffectResultImport) -> @program_check.BuiltResultInterface
 
-pub fn captured_effect_result_import_matches(CapturedEffectResultImport, CapturedEffectInputs, Int, CapturedEffectLocalResult) -> Bool
+pub fn captured_effect_result_import_matches(CapturedEffectResultImport, CapturedEffectInputs, Int32, CapturedEffectLocalResult) -> Bool
 
 pub fn captured_effect_result_import_producer(CapturedEffectResultImport) -> CapturedEffectLocalResult
 
@@ -332,79 +332,83 @@ pub fn captured_effect_run_matches_preparation(CapturedEffectRunDAG, CapturedDAG
 
 pub fn captured_effect_run_owner(CapturedEffectRunDAG) -> @effect_program_binding.EffectProgramRunCandidate
 
-pub fn captured_effect_run_source_at(CapturedEffectRunDAG, Int) -> @physical_strategy.CheckedEffectSourcePort?
+pub fn captured_effect_run_source_at(CapturedEffectRunDAG, Int32) -> @physical_strategy.CheckedEffectSourcePort?
 
-pub fn captured_effect_run_source_count(CapturedEffectRunDAG) -> Int
+pub fn captured_effect_run_source_count(CapturedEffectRunDAG) -> Int32
 
-pub fn captured_effect_table_input_at(CapturedEffectInputs, Int) -> CapturedEffectTableInput?
+pub fn captured_effect_table_input_at(CapturedEffectInputs, Int32) -> CapturedEffectTableInput?
 
 pub fn captured_effect_table_input_borrow(CapturedEffectTableInput) -> CapturedTableInputBorrow
 
-pub fn captured_effect_table_input_member(CapturedEffectTableInput) -> Int
+pub fn captured_effect_table_input_member(CapturedEffectTableInput) -> Int32
 
 pub fn captured_effect_table_input_name(CapturedEffectTableInput) -> String
 
 pub fn captured_effect_table_input_occurrence(CapturedEffectTableInput) -> @execution_relation.ManagedTableInputOccurrence
 
-pub fn captured_effect_table_input_stage(CapturedEffectTableInput) -> Int
+pub fn captured_effect_table_input_stage(CapturedEffectTableInput) -> Int32
 
-pub fn captured_effect_table_input_task(CapturedEffectTableInput) -> Int
+pub fn captured_effect_table_input_task(CapturedEffectTableInput) -> Int32
 
-pub fn captured_effect_task_control_started(CapturedEffectRunDAG, CapturedTaskBoundaryHooks, Int) -> Bool
+pub fn captured_effect_task_control_started(CapturedEffectRunDAG, CapturedTaskBoundaryHooks, Int32) -> Bool
 
 pub fn captured_execution_root_statistics(CapturedDAG) -> CapturedExecutionRootStatistics?
 
 pub fn captured_logical_observation_construction_bytes() -> Int64
 
-pub fn captured_managed_relation_sample_prefix_current(CapturedDAG, CapturedRelationSamplePrefix) -> (@encode_core.EncodedDocument, Int, Int, Int, Int64, Int)?
+pub fn captured_managed_relation_sample_prefix_current(CapturedDAG, CapturedRelationSamplePrefix) -> (@encode_core.EncodedDocument, Int32, Int32, Int32, Int64, Int32)?
 
-pub fn[T] captured_managed_task_input(CapturedDAG, Int, @execution_relation.ManagedCompletedOutput[T], Int, Int, input_index? : Int) -> Result[@execution_relation.ManagedProducerRead[T], RunIssue]
+pub fn[T] captured_managed_task_input(CapturedDAG, Int32, @execution_relation.ManagedCompletedOutput[T], Int32, Int32, input_index? : Int32) -> Result[@execution_relation.ManagedProducerRead[T], RunIssue]
 
-pub fn[T] captured_managed_task_output_matches(CapturedDAG, Int, @pipeline_typing.Target, @execution_relation.ManagedCompletedOutput[T]) -> Bool
+pub fn[T] captured_managed_task_output_matches(CapturedDAG, Int32, @pipeline_typing.Target, @execution_relation.ManagedCompletedOutput[T]) -> Bool
 
 pub fn captured_managed_transfer_pending(ManagedTransfer) -> Bool
 
-pub fn captured_managed_transfer_receipt_attempt(ManagedTransferReceipt) -> Int
+pub fn captured_managed_transfer_receipt_attempt(ManagedTransferReceipt) -> Int32
 
 pub fn captured_managed_transfer_receipt_available(ManagedTransferReceipt) -> Bool
 
 pub fn captured_managed_transfer_receipt_bytes(ManagedTransferReceipt) -> (Int64, Int64)
 
-pub fn captured_managed_transfer_receipt_matches(ManagedTransferReceipt, ManagedTransfer, Int, Int64, Int64) -> Bool
+pub fn captured_managed_transfer_receipt_matches(ManagedTransferReceipt, ManagedTransfer, Int32, Int64, Int64) -> Bool
 
-pub fn captured_managed_transfer_receipt_source(ManagedTransferReceipt) -> Int
+pub fn captured_managed_transfer_receipt_source(ManagedTransferReceipt) -> Int32
 
-pub fn captured_next_managed_input_count(CapturedDAG) -> Int?
+pub fn captured_next_managed_input_count(CapturedDAG) -> Int32?
 
-pub fn captured_next_managed_obligations(CapturedDAG, Int) -> Result[@execution_relation.ManagedObligations, @execution_relation.ManagedObligationIssue]
+pub fn captured_next_managed_obligations(CapturedDAG, Int32) -> Result[@execution_relation.ManagedObligations, @execution_relation.ManagedObligationIssue]
 
-pub fn captured_next_managed_operation_input(CapturedDAG, Int) -> (Int, Int)?
+pub fn captured_next_managed_operation_input(CapturedDAG, Int32) -> (Int32, Int32)?
 
-pub fn captured_next_managed_producer(CapturedDAG) -> Int?
+pub fn captured_next_managed_producer(CapturedDAG) -> Int32?
 
-pub fn captured_next_managed_producers(CapturedDAG) -> Array[Int]
+pub fn captured_next_managed_producers(CapturedDAG) -> Array[Int32]
 
-pub fn captured_next_task_has_prepared_input(CapturedDAG, Int) -> Bool
+pub fn captured_next_managed_producers_fixed(CapturedDAG) -> FixedArray[Int32]
+
+pub fn captured_next_task_has_prepared_input(CapturedDAG, Int32) -> Bool
 
 pub fn captured_output_pin_materialized(CapturedOutputPin) -> @execution_relation.CompletedOutput
 
-pub fn captured_paused_materialized_dependency_shape(CapturedPausedMaterializedDependency) -> (Int, Int)?
+pub fn captured_paused_materialized_dependency_shape(CapturedPausedMaterializedDependency) -> (Int32, Int32)?
 
-pub fn captured_paused_next_dependency(CapturedDAG, CapturedTaskBoundaryHooks, Int, Int, Int) -> Result[@physical_strategy.DataEdge, CapturedPausedDependencyIssue]
+pub fn captured_paused_next_dependency(CapturedDAG, CapturedTaskBoundaryHooks, Int32, Int32, Int32) -> Result[@physical_strategy.DataEdge, CapturedPausedDependencyIssue]
 
-pub fn captured_paused_next_sample_dependency(CapturedDAG, CapturedTaskBoundaryHooks, Int, Int, Int) -> Result[(@physical_strategy.DataEdge, Int, Int, Int), CapturedPausedDependencyIssue]
+pub fn captured_paused_next_sample_dependency(CapturedDAG, CapturedTaskBoundaryHooks, Int32, Int32, Int32) -> Result[(@physical_strategy.DataEdge, Int32, Int32, Int32), CapturedPausedDependencyIssue]
 
-pub fn captured_paused_next_sample_input(CapturedDAG, CapturedTaskBoundaryHooks, Int, Int, Int, Int) -> Result[(@physical_strategy.DataEdge, Int, Int, Int), CapturedPausedDependencyIssue]
+pub fn captured_paused_next_sample_input(CapturedDAG, CapturedTaskBoundaryHooks, Int32, Int32, Int32, Int32) -> Result[(@physical_strategy.DataEdge, Int32, Int32, Int32), CapturedPausedDependencyIssue]
 
-pub fn captured_pending_task_input_output(CapturedDAG, Int, Int) -> @execution_relation.CompletedOutput?
+pub fn captured_pending_task_input_output(CapturedDAG, Int32, Int32) -> @execution_relation.CompletedOutput?
 
-pub fn captured_relation_sample_prefix_current(CapturedDAG, CapturedRelationSamplePrefix, CapturedOutputPin) -> (@encode_core.EncodedDocument, Int, Int, Int, Int64, Int)?
+pub fn captured_relation_sample_prefix_current(CapturedDAG, CapturedRelationSamplePrefix, CapturedOutputPin) -> (@encode_core.EncodedDocument, Int32, Int32, Int32, Int64, Int32)?
 
-pub fn captured_relation_sample_start_matches_revision(CapturedDAG, Int) -> Bool
+pub fn captured_relation_sample_start_matches_revision(CapturedDAG, Int32) -> Bool
 
 pub fn captured_relation_sample_start_selected(CapturedDAG) -> Bool
 
-pub fn captured_releasable_managed_producers(CapturedDAG) -> Array[Int]
+pub fn captured_releasable_managed_producers(CapturedDAG) -> Array[Int32]
+
+pub fn[T] captured_releasable_managed_producers_into(CapturedDAG, () -> T, (T, Int32) -> Unit) -> T
 
 pub fn captured_resident_output_available(CapturedDAG, TaskExecution) -> Bool
 
@@ -424,15 +428,15 @@ pub fn captured_result_borrow_occurrence(CapturedResultBorrow) -> @execution_rel
 
 pub fn captured_result_borrow_output(CapturedResultBorrow) -> @execution_relation.CompletedOutput
 
-pub fn captured_result_output_set_borrow_at(CapturedResultOutputSet, Int) -> CapturedResultBorrow?
+pub fn captured_result_output_set_borrow_at(CapturedResultOutputSet, Int32) -> CapturedResultBorrow?
 
-pub fn captured_result_output_set_pin_at(CapturedResultOutputSet, Int) -> CapturedOutputPin?
+pub fn captured_result_output_set_pin_at(CapturedResultOutputSet, Int32) -> CapturedOutputPin?
 
 pub fn captured_root_statistics(CapturedDAG) -> @execution_query.CapturedSourceStatistics?
 
-pub fn captured_source_input_original_matches(CapturedDAG, Int, Int, @execution_query.CapturedInputSource, after_completion? : Bool) -> Bool
+pub fn captured_source_input_original_matches(CapturedDAG, Int32, Int32, @execution_query.CapturedInputSource, after_completion? : Bool) -> Bool
 
-pub fn captured_supplied_task_input(CapturedDAG, Int, input_index? : Int) -> Result[@execution_relation.SuppliedRelationRead, RunIssue]
+pub fn captured_supplied_task_input(CapturedDAG, Int32, input_index? : Int32) -> Result[@execution_relation.SuppliedRelationRead, RunIssue]
 
 pub fn captured_table_input_borrow_available(CapturedTableInputBorrow) -> Bool
 
@@ -442,31 +446,31 @@ pub fn[T] captured_table_input_borrow_matches_managed(CapturedTableInputBorrow, 
 
 pub fn captured_table_input_borrow_occurrence(CapturedTableInputBorrow) -> @execution_relation.ManagedTableInputOccurrence
 
-pub fn captured_table_input_borrow_row_count(CapturedTableInputBorrow) -> Int?
+pub fn captured_table_input_borrow_row_count(CapturedTableInputBorrow) -> Int32?
 
 pub fn captured_table_input_borrows_share_view(CapturedTableInputBorrow, CapturedTableInputBorrow) -> Bool
 
-pub fn captured_table_input_output_set_borrow_at(CapturedTableInputOutputSet, Int) -> CapturedTableInputBorrow?
+pub fn captured_table_input_output_set_borrow_at(CapturedTableInputOutputSet, Int32) -> CapturedTableInputBorrow?
 
-pub fn captured_task_activation_granted(CapturedDAG, Int) -> Bool
+pub fn captured_task_activation_granted(CapturedDAG, Int32) -> Bool
 
 pub fn captured_task_activation_required(CapturedDAG) -> Bool
 
-pub fn captured_task_aggregate_output_at(CapturedDAG, Int, Int) -> @connector_sdk.AggregateOutputCeiling?
+pub fn captured_task_aggregate_output_at(CapturedDAG, Int32, Int32) -> @connector_sdk.AggregateOutputCeiling?
 
-pub fn captured_task_aggregate_output_count(CapturedDAG, Int) -> Int?
+pub fn captured_task_aggregate_output_count(CapturedDAG, Int32) -> Int32?
 
-pub fn captured_task_aggregate_output_limit(CapturedDAG, Int, Int, String, @connector_sdk.AggregateOutputUnit) -> Int64?
+pub fn captured_task_aggregate_output_limit(CapturedDAG, Int32, Int32, String, @connector_sdk.AggregateOutputUnit) -> Int64?
 
-pub fn captured_task_allocation_matches(CapturedDAG, Int, @physical_resources.Holding) -> Bool
+pub fn captured_task_allocation_matches(CapturedDAG, Int32, @physical_resources.Holding) -> Bool
 
-pub fn captured_task_analytic_envelope_at(CapturedDAG, Int, Int) -> @connector_sdk.AnalyticEnvelope?
+pub fn captured_task_analytic_envelope_at(CapturedDAG, Int32, Int32) -> @connector_sdk.AnalyticEnvelope?
 
-pub fn captured_task_analytic_envelope_count(CapturedDAG, Int) -> Int?
+pub fn captured_task_analytic_envelope_count(CapturedDAG, Int32) -> Int32?
 
-pub fn captured_task_asof_search_at(CapturedDAG, Int, Int) -> (Int, Int64)?
+pub fn captured_task_asof_search_at(CapturedDAG, Int32, Int32) -> (Int32, Int64)?
 
-pub fn captured_task_asof_search_count(CapturedDAG, Int) -> Int?
+pub fn captured_task_asof_search_count(CapturedDAG, Int32) -> Int32?
 
 pub fn captured_task_boundary_cleanup_issue(CapturedDAG) -> @physical_resources.LedgerIssue?
 
@@ -474,7 +478,7 @@ pub fn captured_task_boundary_cleanup_pending(CapturedDAG) -> Bool
 
 pub fn captured_task_boundary_current(CapturedDAG, CapturedTaskBoundary) -> Bool
 
-pub fn captured_task_boundary_generation(CapturedTaskBoundary) -> Int
+pub fn captured_task_boundary_generation(CapturedTaskBoundary) -> Int32
 
 pub fn captured_task_boundary_hooks(CapturedDAG) -> CapturedTaskBoundaryHooks?
 
@@ -484,49 +488,49 @@ pub fn captured_task_boundary_phase(CapturedTaskBoundary) -> CapturedTaskBoundar
 
 pub fn captured_task_boundary_setup_failure(CapturedDAG) -> CapturedTaskBoundaryIssue?
 
-pub fn captured_task_boundary_strategy_revision(CapturedTaskBoundary) -> Int
+pub fn captured_task_boundary_strategy_revision(CapturedTaskBoundary) -> Int32
 
-pub fn captured_task_boundary_task(CapturedTaskBoundary) -> Int
+pub fn captured_task_boundary_task(CapturedTaskBoundary) -> Int32
 
-pub fn captured_task_completed(CapturedDAG, Int) -> Bool
+pub fn captured_task_completed(CapturedDAG, Int32) -> Bool
 
-pub fn captured_task_continuation_completion(CapturedDAG, CapturedTaskContinuation, Int) -> (Int, Int, Bool)?
+pub fn captured_task_continuation_completion(CapturedDAG, CapturedTaskContinuation, Int32) -> (Int32, Int32, Bool)?
 
-pub fn captured_task_continuation_position(CapturedDAG, CapturedTaskContinuation) -> (Int, Int, Int, Int, Int)?
+pub fn captured_task_continuation_position(CapturedDAG, CapturedTaskContinuation) -> (Int32, Int32, Int32, Int32, Int32)?
 
-pub fn captured_task_control_construction_bytes(Int) -> Int64
+pub fn captured_task_control_construction_bytes(Int32) -> Int64
 
-pub fn captured_task_control_entry_task(CapturedDAG, CapturedTaskBoundaryHooks) -> Int?
+pub fn captured_task_control_entry_task(CapturedDAG, CapturedTaskBoundaryHooks) -> Int32?
 
-pub fn captured_task_control_paused_task(CapturedDAG, CapturedTaskBoundaryHooks) -> Result[(Int, Int, Int?, Int), CapturedTaskControlIssue]
+pub fn captured_task_control_paused_task(CapturedDAG, CapturedTaskBoundaryHooks) -> Result[(Int32, Int32, Int32?, Int32), CapturedTaskControlIssue]
 
-pub fn captured_task_control_state(CapturedDAG, CapturedTaskBoundaryHooks) -> Result[(Int, CapturedTaskControlPhase), CapturedTaskControlIssue]
+pub fn captured_task_control_state(CapturedDAG, CapturedTaskBoundaryHooks) -> Result[(Int32, CapturedTaskControlPhase), CapturedTaskControlIssue]
 
-pub fn captured_task_input(CapturedDAG, Int, Int, Int, input_index? : Int, data_index? : Int) -> Result[@execution_relation.ProducerRead, RunIssue]
+pub fn captured_task_input(CapturedDAG, Int32, Int32, Int32, input_index? : Int32, data_index? : Int32) -> Result[@execution_relation.ProducerRead, RunIssue]
 
-pub fn captured_task_interval_search_at(CapturedDAG, Int, Int) -> (Int, Int64)?
+pub fn captured_task_interval_search_at(CapturedDAG, Int32, Int32) -> (Int32, Int64)?
 
-pub fn captured_task_interval_search_count(CapturedDAG, Int) -> Int?
+pub fn captured_task_interval_search_count(CapturedDAG, Int32) -> Int32?
 
-pub fn captured_task_join_output_at(CapturedDAG, Int, Int) -> (Int, Int64)?
+pub fn captured_task_join_output_at(CapturedDAG, Int32, Int32) -> (Int32, Int64)?
 
-pub fn captured_task_join_output_count(CapturedDAG, Int) -> Int?
+pub fn captured_task_join_output_count(CapturedDAG, Int32) -> Int32?
 
-pub fn captured_task_join_output_limit(CapturedDAG, Int, Int) -> Int64?
+pub fn captured_task_join_output_limit(CapturedDAG, Int32, Int32) -> Int64?
 
-pub fn captured_task_output(CapturedDAG, Int, @pipeline_typing.Target) -> @execution_relation.CompletedOutput?
+pub fn captured_task_output(CapturedDAG, Int32, @pipeline_typing.Target) -> @execution_relation.CompletedOutput?
 
 pub fn captured_task_output_pin_matches_committed_relation(CapturedDAG, CapturedTaskBoundary, CapturedOutputPin) -> Bool
 
 pub fn captured_task_retirement_pending(CapturedDAG) -> Bool
 
-pub fn captured_task_source_matches(CapturedDAG, Int, @execution_query.CapturedInputSource) -> Bool
+pub fn captured_task_source_matches(CapturedDAG, Int32, @execution_query.CapturedInputSource) -> Bool
 
-pub fn captured_task_source_original_matches(CapturedDAG, Int, @execution_query.CapturedInputSource) -> Bool
+pub fn captured_task_source_original_matches(CapturedDAG, Int32, @execution_query.CapturedInputSource) -> Bool
 
-pub fn captured_task_target(CapturedDAG, Int) -> @pipeline_typing.Target?
+pub fn captured_task_target(CapturedDAG, Int32) -> @pipeline_typing.Target?
 
-pub fn census_captured_effect_dependency_ports(CapturedEffectRunDAG, Int, Int, (Int) -> Bool) -> Result[CapturedEffectDependencyPortCensus, RunIssue]
+pub fn census_captured_effect_dependency_ports(CapturedEffectRunDAG, Int32, Int32, (Int32) -> Bool) -> Result[CapturedEffectDependencyPortCensus, RunIssue]
 
 pub fn charge_captured_managed_transfer(CapturedDAG, ManagedTransfer, Int64) -> Result[Unit, @physical_resources.LedgerIssue]
 
@@ -534,67 +538,67 @@ pub fn charge_resident_transfer(CapturedDAG, ResidentTransfer, Int64) -> Result[
 
 pub fn charge_task_execution_transfer(CapturedDAG, TaskExecution, Int64) -> Result[Unit, @physical_resources.LedgerIssue]
 
-pub fn check_captured_effect_apply_preflight(CapturedEffectPreviewInputs, Array[CapturedEffectPlanProof], Array[String], Array[String], Array[String], Array[String], Array[@effect_application.EffectTargetVersionObservation], Array[@effect_application.EffectApplyCapabilityObservation], @effect_application.EffectRiskAcceptanceBody?, Bool, String, String, String, String, String, String, String, String, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int, Int, Int, Int, recovery_guards? : @effect_application.RecoveredEffectTargetGuards) -> Result[Unit, CapturedEffectApplyPreflightIssue]
+pub fn check_captured_effect_apply_preflight(CapturedEffectPreviewInputs, Array[CapturedEffectPlanProof], Array[String], Array[String], Array[String], Array[String], Array[@effect_application.EffectTargetVersionObservation], Array[@effect_application.EffectApplyCapabilityObservation], @effect_application.EffectRiskAcceptanceBody?, Bool, String, String, String, String, String, String, String, String, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int32, Int32, Int32, Int32, recovery_guards? : @effect_application.RecoveredEffectTargetGuards) -> Result[Unit, CapturedEffectApplyPreflightIssue]
 
-pub fn check_captured_effect_plan_proofs(CapturedEffectPreviewInputs, Array[CapturedEffectPlanProof], Int, Int) -> Result[Unit, CapturedEffectPlanInventoryIssue]
+pub fn check_captured_effect_plan_proofs(CapturedEffectPreviewInputs, Array[CapturedEffectPlanProof], Int32, Int32) -> Result[Unit, CapturedEffectPlanInventoryIssue]
 
-pub fn check_captured_effect_plan_row(CapturedEffectPlanVerifier, @canonical_json.CanonicalValue, Int, Int, Int, Int, Int, Int) -> Result[Unit, CapturedEffectPlanVerifyIssue]
+pub fn check_captured_effect_plan_row(CapturedEffectPlanVerifier, @canonical_json.CanonicalValue, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Unit, CapturedEffectPlanVerifyIssue]
 
-pub fn check_captured_effect_preview_apply_keys(CapturedEffectPreviewInputs, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int, Int) -> Result[Unit, CapturedEffectApplyKeyIssue]
+pub fn check_captured_effect_preview_apply_keys(CapturedEffectPreviewInputs, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int32, Int32) -> Result[Unit, CapturedEffectApplyKeyIssue]
 
-pub fn check_captured_effect_preview_capabilities(CapturedEffectPreviewInputs, Array[@effect_application.EffectApplyCapabilityObservation], Int, Int) -> Result[Unit, CapturedEffectCapabilityIssue]
+pub fn check_captured_effect_preview_capabilities(CapturedEffectPreviewInputs, Array[@effect_application.EffectApplyCapabilityObservation], Int32, Int32) -> Result[Unit, CapturedEffectCapabilityIssue]
 
-pub fn check_captured_effect_preview_current_bindings(CapturedEffectPreviewInputs, Array[String], Array[String], Array[String], Array[String], Int, Int) -> Result[Unit, CapturedEffectCurrentBindingIssue]
+pub fn check_captured_effect_preview_current_bindings(CapturedEffectPreviewInputs, Array[String], Array[String], Array[String], Array[String], Int32, Int32) -> Result[Unit, CapturedEffectCurrentBindingIssue]
 
-pub fn check_captured_effect_preview_target_guards(CapturedEffectPreviewInputs, Array[@effect_application.EffectTargetVersionObservation], Int, Int) -> Result[Unit, CapturedEffectGuardIssue]
+pub fn check_captured_effect_preview_target_guards(CapturedEffectPreviewInputs, Array[@effect_application.EffectTargetVersionObservation], Int32, Int32) -> Result[Unit, CapturedEffectGuardIssue]
 
 pub fn check_captured_effect_risk_acceptance_body(CapturedEffectPreviewInputs, @effect_application.EffectRiskAcceptanceBody, String, String, String, String, String, String, String, String, Bool) -> Result[Unit, CapturedEffectRiskIssue]
 
-pub fn check_effect_preview_apply_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int, Int) -> Result[Unit, CapturedEffectApplyKeyIssue]
+pub fn check_effect_preview_apply_keys(@run_publication.EffectPreviewIdentity, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int32, Int32) -> Result[Unit, CapturedEffectApplyKeyIssue]
 
-pub fn check_effect_preview_apply_semantics(@run_publication.EffectPreviewIdentity, Array[String], Array[String], Array[String], Array[String], Array[@effect_application.EffectTargetVersionObservation], Array[@effect_application.EffectApplyCapabilityObservation], @effect_application.EffectRiskAcceptanceBody?, Bool, String, String, String, String, String, String, String, String, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int, Int, Int, Int, recovery_guards? : @effect_application.RecoveredEffectTargetGuards, selected_member? : Int) -> Result[Unit, CapturedEffectApplyPreflightIssue]
+pub fn check_effect_preview_apply_semantics(@run_publication.EffectPreviewIdentity, Array[String], Array[String], Array[String], Array[String], Array[@effect_application.EffectTargetVersionObservation], Array[@effect_application.EffectApplyCapabilityObservation], @effect_application.EffectRiskAcceptanceBody?, Bool, String, String, String, String, String, String, String, String, @logical_request_scope.LogicalRequestScope, Array[Array[@effect_application.EffectDispatchKey]], Int32, Int32, Int32, Int32, recovery_guards? : @effect_application.RecoveredEffectTargetGuards, selected_member? : Int32) -> Result[Unit, CapturedEffectApplyPreflightIssue]
 
-pub fn check_effect_preview_current_bindings(@run_publication.EffectPreviewIdentity, Array[String], Array[String], Array[String], Array[String], Int, Int) -> Result[Unit, CapturedEffectCurrentBindingIssue]
+pub fn check_effect_preview_current_bindings(@run_publication.EffectPreviewIdentity, Array[String], Array[String], Array[String], Array[String], Int32, Int32) -> Result[Unit, CapturedEffectCurrentBindingIssue]
 
 pub fn checked_effect_computation_graph(@physical_strategy.CheckedEffectComputationDAG) -> @physical_strategy.CheckedDAG
 
 pub fn checked_effect_computation_owner(@physical_strategy.CheckedEffectComputationDAG) -> @program_check.EffectProgramStaticCandidate
 
-pub fn checked_effect_preview_member_indexes(@physical_strategy.CheckedEffectRunDAG, @effect_program_binding.EffectProgramRunPreview, Int) -> Result[Array[Int], RunIssue]
+pub fn checked_effect_preview_member_indexes(@physical_strategy.CheckedEffectRunDAG, @effect_program_binding.EffectProgramRunPreview, Int32) -> Result[Array[Int32], RunIssue]
 
 pub fn checked_effect_run_graph(@physical_strategy.CheckedEffectRunDAG) -> @physical_strategy.CheckedDAG
 
 pub fn checked_effect_run_owner(@physical_strategy.CheckedEffectRunDAG) -> @effect_program_binding.EffectProgramRunCandidate
 
-pub fn checked_effect_run_source_at(@physical_strategy.CheckedEffectRunDAG, Int) -> @physical_strategy.CheckedEffectSourcePort?
+pub fn checked_effect_run_source_at(@physical_strategy.CheckedEffectRunDAG, Int32) -> @physical_strategy.CheckedEffectSourcePort?
 
-pub fn checked_effect_run_source_count(@physical_strategy.CheckedEffectRunDAG) -> Int
+pub fn checked_effect_run_source_count(@physical_strategy.CheckedEffectRunDAG) -> Int32
 
-pub fn checked_effect_source_at(@physical_strategy.CheckedEffectComputationDAG, Int) -> @physical_strategy.CheckedEffectSourcePort?
+pub fn checked_effect_source_at(@physical_strategy.CheckedEffectComputationDAG, Int32) -> @physical_strategy.CheckedEffectSourcePort?
 
-pub fn checked_effect_source_count(@physical_strategy.CheckedEffectComputationDAG) -> Int
+pub fn checked_effect_source_count(@physical_strategy.CheckedEffectComputationDAG) -> Int32
 
-pub fn checked_effect_source_member(@physical_strategy.CheckedEffectSourcePort) -> Int
+pub fn checked_effect_source_member(@physical_strategy.CheckedEffectSourcePort) -> Int32
 
 pub fn checked_effect_source_occurrence(@physical_strategy.CheckedEffectSourcePort) -> @execution_relation.ManagedResultOccurrence
 
-pub fn checked_effect_source_stage(@physical_strategy.CheckedEffectSourcePort) -> Int
+pub fn checked_effect_source_stage(@physical_strategy.CheckedEffectSourcePort) -> Int32
 
-pub fn checked_effect_source_task(@physical_strategy.CheckedEffectSourcePort) -> Int
+pub fn checked_effect_source_task(@physical_strategy.CheckedEffectSourcePort) -> Int32
 
-pub fn checked_effect_table_input_at(@physical_strategy.CheckedEffectComputationDAG, Int) -> @physical_strategy.CheckedEffectTableInputPort?
+pub fn checked_effect_table_input_at(@physical_strategy.CheckedEffectComputationDAG, Int32) -> @physical_strategy.CheckedEffectTableInputPort?
 
-pub fn checked_effect_table_input_member(@physical_strategy.CheckedEffectTableInputPort) -> Int
+pub fn checked_effect_table_input_member(@physical_strategy.CheckedEffectTableInputPort) -> Int32
 
-pub fn checked_effect_table_input_stage(@physical_strategy.CheckedEffectTableInputPort) -> Int
+pub fn checked_effect_table_input_stage(@physical_strategy.CheckedEffectTableInputPort) -> Int32
 
-pub fn checked_effect_table_input_task(@physical_strategy.CheckedEffectTableInputPort) -> Int
+pub fn checked_effect_table_input_task(@physical_strategy.CheckedEffectTableInputPort) -> Int32
 
 pub fn checked_source_free_effect_control_has_entry(@physical_strategy.CheckedDAG) -> Bool
 
-pub fn checked_task_control_entry_boundary_issue(@physical_strategy.CheckedDAG) -> Int?
+pub fn checked_task_control_entry_boundary_issue(@physical_strategy.CheckedDAG) -> Int32?
 
-pub fn checked_task_control_operation_task(@physical_strategy.CheckedDAG, Int, Int) -> Int?
+pub fn checked_task_control_operation_task(@physical_strategy.CheckedDAG, Int32, Int32) -> Int32?
 
 pub fn checked_task_identity(@physical_strategy.CheckedTaskReference) -> @physical_strategy.CheckedTaskIdentity
 
@@ -602,9 +606,9 @@ pub fn checked_task_output_matches(@physical_strategy.CheckedTaskReference, @exe
 
 pub fn cleanup_captured_effect_command_key_validation(CapturedEffectCommandKeyValidation) -> Result[Bool, CapturedEffectCommandKeyIssue]
 
-pub fn close_captured_effect_source_port(CapturedEffectInputs, Int) -> Bool
+pub fn close_captured_effect_source_port(CapturedEffectInputs, Int32) -> Bool
 
-pub fn close_captured_task_output(CapturedDAG, Int) -> Unit
+pub fn close_captured_task_output(CapturedDAG, Int32) -> Unit
 
 pub fn close_resident_environment(CapturedDAG, ResidentEnvironment) -> Result[Unit, @physical_resources.LedgerIssue]
 
@@ -612,11 +616,11 @@ pub fn close_task_execution(CapturedDAG, TaskExecution) -> Unit
 
 pub fn close_task_numeric_reduction(CapturedDAG, TaskNumericExecution) -> Bool
 
-pub fn command_captured_effect_task_control(CapturedEffectRunDAG, CapturedTaskBoundaryHooks, Int, Int, CapturedTaskControlCommand, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple) -> Result[Unit, CapturedTaskControlIssue]
+pub fn command_captured_effect_task_control(CapturedEffectRunDAG, CapturedTaskBoundaryHooks, Int32, Int32, CapturedTaskControlCommand, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple) -> Result[Unit, CapturedTaskControlIssue]
 
-pub fn command_captured_task_control(CapturedDAG, CapturedTaskBoundaryHooks, Int, CapturedTaskControlCommand, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String, acknowledge_breakpoint? : () -> Bool) -> Result[Unit, CapturedTaskControlIssue]
+pub fn command_captured_task_control(CapturedDAG, CapturedTaskBoundaryHooks, Int32, CapturedTaskControlCommand, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String, acknowledge_breakpoint? : () -> Bool) -> Result[Unit, CapturedTaskControlIssue]
 
-pub fn commit_strategy_choice(StrategyChoiceSet, Int?) -> Result[StrategyDecision, SearchIssue]
+pub fn commit_strategy_choice(StrategyChoiceSet, Int32?) -> Result[StrategyDecision, SearchIssue]
 
 pub fn commit_strategy_policy_decision(StrategyChoiceSet, PolicyRequest, PolicyResponse, Int64) -> Result[StrategyDecision, SearchIssue]
 
@@ -648,47 +652,47 @@ pub fn confirm_resident_environment(CapturedDAG, ResidentEnvironment, Int64) -> 
 
 pub fn confirm_resident_table(CapturedDAG, ResidentTable) -> Result[Unit, RunIssue]
 
-pub fn control_edge_consumer(@physical_strategy.ControlEdge) -> Int
+pub fn control_edge_consumer(@physical_strategy.ControlEdge) -> Int32
 
-pub fn control_edge_predecessor(@physical_strategy.ControlEdge) -> Int
+pub fn control_edge_predecessor(@physical_strategy.ControlEdge) -> Int32
 
-pub fn data_edge_consumer(@physical_strategy.DataEdge) -> Int
+pub fn data_edge_consumer(@physical_strategy.DataEdge) -> Int32
 
-pub fn data_edge_input(@physical_strategy.DataEdge) -> Int
+pub fn data_edge_input(@physical_strategy.DataEdge) -> Int32
 
-pub fn data_edge_operation_input(@physical_strategy.DataEdge) -> (Int, Int)?
+pub fn data_edge_operation_input(@physical_strategy.DataEdge) -> (Int32, Int32)?
 
-pub fn data_edge_producer(@physical_strategy.DataEdge) -> Int
+pub fn data_edge_producer(@physical_strategy.DataEdge) -> Int32
 
 pub fn data_edge_target(@physical_strategy.DataEdge) -> @pipeline_typing.Target
 
-pub fn execute_captured_synchronous_task(CapturedDAG, Int, @connector_sdk.SynchronousCompute) -> Result[Unit, RunIssue]
+pub fn execute_captured_synchronous_task(CapturedDAG, Int32, @connector_sdk.SynchronousCompute) -> Result[Unit, RunIssue]
 
-pub fn execute_task_numeric_reduction_for_slot(CapturedDAG, TaskExecution, Int, String, Int, Array[Double], Int, Int) -> Result[@numeric_reduction.Outcome, @numeric_reduction.ReductionIssue]?
+pub fn execute_task_numeric_reduction_for_slot(CapturedDAG, TaskExecution, Int32, String, Int32, Array[Double], Int32, Int32) -> Result[@numeric_reduction.Outcome, @numeric_reduction.ReductionIssue]?
 
-pub fn expand_internal_carrier_tasks(@physical_strategy.CheckedDAG, Int, Int) -> Result[@physical_strategy.CheckedDAG, @physical_strategy.GraphIssue]
+pub fn expand_internal_carrier_tasks(@physical_strategy.CheckedDAG, Int32, Int32) -> Result[@physical_strategy.CheckedDAG, @physical_strategy.GraphIssue]
 
-pub fn explain_captured_strategy(CapturedDAG, Int, Int, excluded? : Array[(Int, String, String)]) -> Result[String, @encode_core.EncodeFailure]
+pub fn explain_captured_strategy(CapturedDAG, Int32, Int32, excluded? : Array[(Int32, String, String)]) -> String raise @encode_core.EncodeFailure
 
 pub fn fail_task_execution(CapturedDAG, TaskExecution, RunIssue) -> Bool
 
 pub fn finish_captured_effect_plan_verifier(CapturedEffectPlanVerifier) -> Result[CapturedEffectPlanProof, CapturedEffectPlanVerifyIssue]
 
-pub fn finish_captured_effect_proposal_plan(CapturedEffectProposalPlan, Int) -> Result[Unit, CapturedEffectProposalIssue]
+pub fn finish_captured_effect_proposal_plan(CapturedEffectProposalPlan, Int32) -> Result[Unit, CapturedEffectProposalIssue]
 
 pub fn fork_captured_task_boundary_for_logical_projection(CapturedDAG, CapturedTaskBoundary) -> Result[CapturedTaskBoundary, CapturedTaskBoundaryIssue]
 
-pub fn graph_captured_prefix(@physical_strategy.CheckedDAG) -> Int
+pub fn graph_captured_prefix(@physical_strategy.CheckedDAG) -> Int32
 
-pub fn graph_control_at(@physical_strategy.CheckedDAG, Int) -> @physical_strategy.ControlEdge?
+pub fn graph_control_at(@physical_strategy.CheckedDAG, Int32) -> @physical_strategy.ControlEdge?
 
-pub fn graph_control_count(@physical_strategy.CheckedDAG) -> Int
+pub fn graph_control_count(@physical_strategy.CheckedDAG) -> Int32
 
-pub fn graph_data_at(@physical_strategy.CheckedDAG, Int) -> @physical_strategy.DataEdge?
+pub fn graph_data_at(@physical_strategy.CheckedDAG, Int32) -> @physical_strategy.DataEdge?
 
-pub fn graph_data_count(@physical_strategy.CheckedDAG) -> Int
+pub fn graph_data_count(@physical_strategy.CheckedDAG) -> Int32
 
-pub fn graph_keyed_model_plan_inputs_complete(@physical_strategy.CheckedDAG, Int, Int) -> Bool
+pub fn graph_keyed_model_plan_inputs_complete(@physical_strategy.CheckedDAG, Int32, Int32) -> Bool
 
 pub fn graph_ordered_inputs_complete(@physical_strategy.CheckedDAG) -> Bool
 
@@ -700,87 +704,87 @@ pub fn graph_program_has_effects(@physical_strategy.CheckedDAG) -> Bool
 
 pub fn graph_requires_acquisition_result_publication(@physical_strategy.CheckedDAG) -> Bool
 
-pub fn graph_result_count(@physical_strategy.CheckedDAG) -> Int
+pub fn graph_result_count(@physical_strategy.CheckedDAG) -> Int32
 
-pub fn graph_result_name(@physical_strategy.CheckedDAG, Int) -> String?
+pub fn graph_result_name(@physical_strategy.CheckedDAG, Int32) -> String?
 
-pub fn graph_result_occurrence(@physical_strategy.CheckedDAG, Int) -> @execution_relation.ManagedResultOccurrence?
+pub fn graph_result_occurrence(@physical_strategy.CheckedDAG, Int32) -> @execution_relation.ManagedResultOccurrence?
 
-pub fn graph_result_task(@physical_strategy.CheckedDAG, Int) -> Int?
+pub fn graph_result_task(@physical_strategy.CheckedDAG, Int32) -> Int32?
 
 pub fn graph_source_free_inputs_complete(@physical_strategy.CheckedDAG) -> Bool
 
-pub fn graph_stage_operation_task(@physical_strategy.CheckedDAG, Int, Int) -> Int?
+pub fn graph_stage_operation_task(@physical_strategy.CheckedDAG, Int32, Int32) -> Int32?
 
-pub fn graph_stage_target_task(@physical_strategy.CheckedDAG, Int, @pipeline_typing.Target) -> Int?
+pub fn graph_stage_target_task(@physical_strategy.CheckedDAG, Int32, @pipeline_typing.Target) -> Int32?
 
-pub fn graph_task_count(@physical_strategy.CheckedDAG) -> Int
+pub fn graph_task_count(@physical_strategy.CheckedDAG) -> Int32
 
-pub fn graph_task_input_count(@physical_strategy.CheckedDAG, Int) -> Int?
+pub fn graph_task_input_count(@physical_strategy.CheckedDAG, Int32) -> Int32?
 
-pub fn graph_task_numeric_observation_at(@physical_strategy.CheckedDAG, Int, Int) -> @physical_strategy.TaskNumericObservation?
+pub fn graph_task_numeric_observation_at(@physical_strategy.CheckedDAG, Int32, Int32) -> @physical_strategy.TaskNumericObservation?
 
-pub fn graph_task_numeric_observation_count(@physical_strategy.CheckedDAG, Int) -> Int?
+pub fn graph_task_numeric_observation_count(@physical_strategy.CheckedDAG, Int32) -> Int32?
 
-pub fn graph_task_operation_at(@physical_strategy.CheckedDAG, Int, Int) -> @physical_strategy.TaskOperationRequirement?
+pub fn graph_task_operation_at(@physical_strategy.CheckedDAG, Int32, Int32) -> @physical_strategy.TaskOperationRequirement?
 
-pub fn graph_task_operation_count(@physical_strategy.CheckedDAG, Int) -> Int?
+pub fn graph_task_operation_count(@physical_strategy.CheckedDAG, Int32) -> Int32?
 
-pub fn graph_task_original_index(@physical_strategy.CheckedDAG, Int) -> Int?
+pub fn graph_task_original_index(@physical_strategy.CheckedDAG, Int32) -> Int32?
 
-pub fn graph_task_owner(@physical_strategy.CheckedDAG, Int) -> @lowering_relation.BoundPrepared?
+pub fn graph_task_owner(@physical_strategy.CheckedDAG, Int32) -> @lowering_relation.BoundPrepared?
 
-pub fn graph_task_prefix_end(@physical_strategy.CheckedDAG, Int) -> Int?
+pub fn graph_task_prefix_end(@physical_strategy.CheckedDAG, Int32) -> Int32?
 
-pub fn graph_task_selected_step(@physical_strategy.CheckedDAG, Int) -> Int?
+pub fn graph_task_selected_step(@physical_strategy.CheckedDAG, Int32) -> Int32?
 
-pub fn graph_task_target(@physical_strategy.CheckedDAG, Int) -> @pipeline_typing.Target?
+pub fn graph_task_target(@physical_strategy.CheckedDAG, Int32) -> @pipeline_typing.Target?
 
-pub fn graph_task_unit_index(@physical_strategy.CheckedDAG, Int) -> Int?
+pub fn graph_task_unit_index(@physical_strategy.CheckedDAG, Int32) -> Int32?
 
-pub fn graph_with_completed_keyed_model_input(@physical_strategy.CheckedDAG, Int, Int, @execution_relation.SuppliedRelationRead) -> @physical_strategy.CheckedDAG?
+pub fn graph_with_completed_keyed_model_input(@physical_strategy.CheckedDAG, Int32, Int32, @execution_relation.SuppliedRelationRead) -> @physical_strategy.CheckedDAG?
 
 pub fn grow_task_execution_workspace(CapturedDAG, TaskExecution, Int64, retained? : Int64?) -> Result[Unit, @physical_resources.LedgerIssue]
 
 pub fn host_cleanup_pending(Bool, Bool, Bool) -> Bool
 
-pub fn host_cleanup_runtime_action_code(HostCleanupRuntimeAction) -> Int
+pub fn host_cleanup_runtime_action_code(HostCleanupRuntimeAction) -> Int32
 
-pub fn host_task_run_outcome_code(HostTaskRunOutcome) -> Int
+pub fn host_task_run_outcome_code(HostTaskRunOutcome) -> Int32
 
-pub fn host_task_success_action_code(HostTaskSuccessAction) -> Int
+pub fn host_task_success_action_code(HostTaskSuccessAction) -> Int32
 
 pub fn host_task_success_site_operation_settled(HostTaskSuccessProgress) -> Bool
 
-pub fn managed_failure_runtime_action_code(ManagedFailureRuntimeAction) -> Int
+pub fn managed_failure_runtime_action_code(ManagedFailureRuntimeAction) -> Int32
 
 pub fn managed_transfer_destination_admitted(ManagedTransferDestinationFacts, Int64, Int64) -> Bool
 
-pub fn managed_transfer_runtime_action_code(ManagedTransferRuntimeAction) -> Int
+pub fn managed_transfer_runtime_action_code(ManagedTransferRuntimeAction) -> Int32
 
-pub fn next_captured_task(CapturedDAG) -> Int?
+pub fn next_captured_task(CapturedDAG) -> Int32?
 
-pub fn next_dependency_ready_task(@physical_strategy.CheckedDAG, (Int) -> Bool, first_task? : Int) -> Int?
+pub fn next_dependency_ready_task(@physical_strategy.CheckedDAG, (Int32) -> Bool, first_task? : Int32) -> Int32?
 
-pub fn open_captured_dag(@physical_strategy.CheckedDAG, @execution_query.CapturedInputSource, @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows], supplied_reads? : Array[(Int, Int, @execution_relation.SuppliedRelationRead)]) -> Result[CapturedDAG, RunIssue]
+pub fn open_captured_dag(@physical_strategy.CheckedDAG, @execution_query.CapturedInputSource, @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows], supplied_reads? : Array[(Int32, Int32, @execution_relation.SuppliedRelationRead)]) -> Result[CapturedDAG, RunIssue]
 
-pub fn open_captured_effect_keyed_source_run_dag(@physical_strategy.CheckedEffectRunDAG, Array[(Int, @execution_query.CapturedInputSource)], @physical_resources.Ledger, Int, @execution_relation.SuppliedRelationRead) -> Result[CapturedEffectRunDAG, RunIssue]
+pub fn open_captured_effect_keyed_source_run_dag(@physical_strategy.CheckedEffectRunDAG, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, Int32, @execution_relation.SuppliedRelationRead) -> Result[CapturedEffectRunDAG, RunIssue]
 
 pub fn open_captured_effect_run_dag(@physical_strategy.CheckedEffectRunDAG, @execution_query.CapturedInputSource, @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows]) -> Result[CapturedEffectRunDAG, RunIssue]
 
-pub fn open_multi_captured_dag(@physical_strategy.CheckedDAG, Array[(Int, @execution_query.CapturedInputSource)], @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows]) -> Result[CapturedDAG, RunIssue]
+pub fn open_multi_captured_dag(@physical_strategy.CheckedDAG, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows]) -> Result[CapturedDAG, RunIssue]
 
-pub fn open_multi_captured_effect_run_dag(@physical_strategy.CheckedEffectRunDAG, Array[(Int, @execution_query.CapturedInputSource)], @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows]) -> Result[CapturedEffectRunDAG, RunIssue]
+pub fn open_multi_captured_effect_run_dag(@physical_strategy.CheckedEffectRunDAG, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, supplied? : Array[@execution_relation.CapturedRows]) -> Result[CapturedEffectRunDAG, RunIssue]
 
-pub fn open_multi_captured_effect_run_keyed_dag(@physical_strategy.CheckedEffectRunDAG, Array[(Int, @execution_query.CapturedInputSource)], @physical_resources.Ledger, Int, Int, @execution_relation.SuppliedRelationRead) -> Result[CapturedEffectRunDAG, RunIssue]
+pub fn open_multi_captured_effect_run_keyed_dag(@physical_strategy.CheckedEffectRunDAG, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, Int32, Int32, @execution_relation.SuppliedRelationRead) -> Result[CapturedEffectRunDAG, RunIssue]
 
-pub fn open_multi_captured_effect_run_retained_model_dag(@physical_strategy.CheckedEffectRunDAG, Array[(Int, @execution_query.CapturedInputSource)], @physical_resources.Ledger, Int, Int, @execution_relation.CompletedOutput) -> Result[CapturedEffectRunDAG, RunIssue]
+pub fn open_multi_captured_effect_run_retained_model_dag(@physical_strategy.CheckedEffectRunDAG, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, Int32, Int32, @execution_relation.CompletedOutput) -> Result[CapturedEffectRunDAG, RunIssue]
 
-pub fn open_multi_captured_effect_run_retained_models_dag(@physical_strategy.CheckedEffectRunDAG, Array[(Int, @execution_query.CapturedInputSource)], @physical_resources.Ledger, Array[(Int, Int, @execution_relation.CompletedOutput)]) -> Result[CapturedEffectRunDAG, RunIssue]
+pub fn open_multi_captured_effect_run_retained_models_dag(@physical_strategy.CheckedEffectRunDAG, Array[(Int32, @execution_query.CapturedInputSource)], @physical_resources.Ledger, Array[(Int32, Int32, @execution_relation.CompletedOutput)]) -> Result[CapturedEffectRunDAG, RunIssue]
 
-pub fn open_retained_effect_task_dag(@physical_strategy.CheckedEffectRunDAG, @physical_strategy.RetainedTaskProjection, @execution_relation.CompletedOutput, @physical_resources.Ledger, canonical_wire_bytes~ : Int) -> Result[CapturedEffectRunDAG, RunIssue]
+pub fn open_retained_effect_task_dag(@physical_strategy.CheckedEffectRunDAG, @physical_strategy.RetainedTaskProjection, @execution_relation.CompletedOutput, @physical_resources.Ledger, canonical_wire_bytes~ : Int32) -> Result[CapturedEffectRunDAG, RunIssue]
 
-pub fn open_retained_task_dag(@physical_strategy.RetainedTaskProjection, @execution_relation.CompletedOutput, @physical_resources.Ledger, canonical_wire_bytes~ : Int) -> Result[CapturedDAG, RunIssue]
+pub fn open_retained_task_dag(@physical_strategy.RetainedTaskProjection, @execution_relation.CompletedOutput, @physical_resources.Ledger, canonical_wire_bytes~ : Int32) -> Result[CapturedDAG, RunIssue]
 
 pub fn open_source_free_dag(@physical_strategy.CheckedDAG, @physical_resources.Ledger) -> Result[CapturedDAG, RunIssue]
 
@@ -790,37 +794,37 @@ pub fn open_source_input_dag(@physical_strategy.CheckedDAG, @execution_query.Cap
 
 pub fn open_source_inputs_dag(@physical_strategy.CheckedDAG, Array[@execution_query.CapturedInputSource], @physical_resources.Ledger) -> Result[CapturedDAG, RunIssue]
 
-pub fn open_source_inputs_effect_run_dag(@physical_strategy.CheckedEffectRunDAG, @physical_strategy.CheckedDAG, Array[@execution_query.CapturedInputSource], @physical_resources.Ledger, keyed? : (Int, Int, @execution_relation.SuppliedRelationRead)?, models? : Array[(Int, Int, @execution_relation.CompletedOutput)], deferred_keyed? : (Int, Int)?, source_results? : Array[(Int, @execution_relation.GeneratedSequence, Array[(Int, Int, @execution_relation.ProducerRead)], @execution_relation.CompletedSegmentInputs)]) -> Result[CapturedEffectRunDAG, RunIssue]
+pub fn open_source_inputs_effect_run_dag(@physical_strategy.CheckedEffectRunDAG, @physical_strategy.CheckedDAG, Array[@execution_query.CapturedInputSource], @physical_resources.Ledger, keyed? : (Int32, Int32, @execution_relation.SuppliedRelationRead)?, models? : Array[(Int32, Int32, @execution_relation.CompletedOutput)], deferred_keyed? : (Int32, Int32)?, source_results? : Array[(Int32, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.ProducerRead)], @execution_relation.CompletedSegmentInputs)]) -> Result[CapturedEffectRunDAG, RunIssue]
 
-pub fn operational_candidate_positions(PolicyCandidateSet) -> Result[Array[Int], SearchIssue]
+pub fn operational_candidate_positions(PolicyCandidateSet) -> Result[Array[Int32], SearchIssue]
 
-pub fn operational_candidate_trajectory(PolicyCandidateSet, Int) -> Result[OperationalAssignmentTrajectory, SearchIssue]
+pub fn operational_candidate_trajectory(PolicyCandidateSet, Int32) -> Result[OperationalAssignmentTrajectory, SearchIssue]
 
 pub fn operational_estimate_conditions_json(OperationalEstimateConditions) -> Result[String, SearchIssue]
 
 pub fn operational_profile_template_header(String) -> Result[OperationalProfileTemplateHeader, SearchIssue]
 
-pub fn operational_residual_position(PolicyCandidateSet, OperationalAssignmentTrajectory, Int) -> Result[Int?, SearchIssue]
+pub fn operational_residual_position(PolicyCandidateSet, OperationalAssignmentTrajectory, Int32) -> Result[Int32?, SearchIssue]
 
-pub fn pin_captured_any_result_output_set(CapturedDAG, Array[(Int, @execution_relation.ManagedResultOccurrence)], Int) -> Result[CapturedAnyResultOutputSet, RunIssue]
+pub fn pin_captured_any_result_output_set(CapturedDAG, Array[(Int32, @execution_relation.ManagedResultOccurrence)], Int32) -> Result[CapturedAnyResultOutputSet, RunIssue]
 
-pub fn pin_captured_completed_unit_results(CapturedDAG, Int, Int, Int) -> Result[CapturedCompletedUnitResults, RunIssue]
+pub fn pin_captured_completed_unit_results(CapturedDAG, Int32, Int32, Int32) -> Result[CapturedCompletedUnitResults, RunIssue]
 
-pub fn pin_captured_effect_acquired_unit_results(CapturedEffectRunDAG, Int, Int, max_dependency_work? : Int, max_dependency_depth? : Int) -> Result[CapturedEffectLocalUnitInputs, RunIssue]
+pub fn pin_captured_effect_acquired_unit_results(CapturedEffectRunDAG, Int32, Int32, max_dependency_work? : Int32, max_dependency_depth? : Int32) -> Result[CapturedEffectLocalUnitInputs, RunIssue]
 
-pub fn pin_captured_effect_source(CapturedEffectRunDAG, Int, Int) -> Result[CapturedEffectInput, RunIssue]
+pub fn pin_captured_effect_source(CapturedEffectRunDAG, Int32, Int32) -> Result[CapturedEffectInput, RunIssue]
 
-pub fn pin_captured_effect_sources(CapturedEffectRunDAG, Int, max_dependency_work? : Int, max_dependency_depth? : Int) -> Result[CapturedEffectInputs, RunIssue]
+pub fn pin_captured_effect_sources(CapturedEffectRunDAG, Int32, max_dependency_work? : Int32, max_dependency_depth? : Int32) -> Result[CapturedEffectInputs, RunIssue]
 
-pub fn pin_captured_result_output(CapturedDAG, Int, @execution_relation.ManagedResultOccurrence, Int) -> Result[CapturedOutputPin, RunIssue]
+pub fn pin_captured_result_output(CapturedDAG, Int32, @execution_relation.ManagedResultOccurrence, Int32) -> Result[CapturedOutputPin, RunIssue]
 
-pub fn pin_captured_result_output_set(CapturedDAG, Array[(Int, @execution_relation.ManagedResultOccurrence)], Int) -> Result[CapturedResultOutputSet, RunIssue]
+pub fn pin_captured_result_output_set(CapturedDAG, Array[(Int32, @execution_relation.ManagedResultOccurrence)], Int32) -> Result[CapturedResultOutputSet, RunIssue]
 
-pub fn pin_captured_table_input_output_set(CapturedDAG, Array[(Int, @execution_relation.ManagedTableInputOccurrence)], Int) -> Result[CapturedTableInputOutputSet, RunIssue]
+pub fn pin_captured_table_input_output_set(CapturedDAG, Array[(Int32, @execution_relation.ManagedTableInputOccurrence)], Int32) -> Result[CapturedTableInputOutputSet, RunIssue]
 
-pub fn pin_captured_task_output(CapturedDAG, Int, @pipeline_typing.Target, Int) -> Result[CapturedOutputPin, RunIssue]
+pub fn pin_captured_task_output(CapturedDAG, Int32, @pipeline_typing.Target, Int32) -> Result[CapturedOutputPin, RunIssue]
 
-pub fn pin_censused_captured_effect_sources(CapturedEffectDependencyPortCensus, Int?, CapturedEffectPinAdmission) -> Result[CapturedEffectInputs, RunIssue]
+pub fn pin_censused_captured_effect_sources(CapturedEffectDependencyPortCensus, Int32?, CapturedEffectPinAdmission) -> Result[CapturedEffectInputs, RunIssue]
 
 pub fn placement_policy_request_json(PolicyRequest) -> Result[String, SearchIssue]
 
@@ -830,27 +834,27 @@ pub fn prepare_bounded_strategy_choices(CapturedDAG, Array[TaskOffer], @connecto
 
 pub fn[T] prepare_captured_cleanup(CapturedDAG, TaskExecution, (Array[ResidentTable]) -> Result[T, RunIssue]) -> Result[T, RunIssue]
 
-pub fn[T] prepare_captured_completed_unit_result_handoff(CapturedCompletedUnitResults, Int, @execution_relation.ManagedCompletedOutput[T], @execution_relation.ManagedPublicationBridge[T], @execution_relation.CompletedResultRelationExportPreparation, @execution_relation.CompletedRelationExportReceipt) -> Result[CapturedCompletedUnitResultHandoff, RunIssue]
+pub fn[T] prepare_captured_completed_unit_result_handoff(CapturedCompletedUnitResults, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.ManagedPublicationBridge[T], @execution_relation.CompletedResultRelationExportPreparation, @execution_relation.CompletedRelationExportReceipt) -> Result[CapturedCompletedUnitResultHandoff, RunIssue]
 
 pub fn prepare_captured_effect_pin_admission(CapturedEffectRunDAG) -> CapturedEffectPinAdmission
 
-pub fn prepare_captured_effect_plan_verifier(CapturedEffectPreviewInputs, Int, Int, Int, published_target? : CapturedEffectCommandTarget?, input_key? : CapturedEffectCommandKeyValidation?) -> Result[CapturedEffectPlanVerifier, CapturedEffectPlanVerifyIssue]
+pub fn prepare_captured_effect_plan_verifier(CapturedEffectPreviewInputs, Int32, Int32, Int32, published_target? : CapturedEffectCommandTarget?, input_key? : CapturedEffectCommandKeyValidation?) -> Result[CapturedEffectPlanVerifier, CapturedEffectPlanVerifyIssue]
 
-pub fn prepare_captured_effect_proposal_plan(CapturedEffectInputs, Int, Int, Int, published_target? : CapturedEffectCommandTarget?, input_key? : CapturedEffectCommandKeyValidation?) -> Result[CapturedEffectProposalPlan, CapturedEffectProposalIssue]
+pub fn prepare_captured_effect_proposal_plan(CapturedEffectInputs, Int32, Int32, Int32, published_target? : CapturedEffectCommandTarget?, input_key? : CapturedEffectCommandKeyValidation?) -> Result[CapturedEffectProposalPlan, CapturedEffectProposalIssue]
 
 pub fn prepare_captured_effect_task_control(CapturedEffectRunDAG, CapturedTaskBoundaryHooks, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple) -> Result[Unit, CapturedTaskControlIssue]
 
-pub fn prepare_captured_task_boundary_hooks(CapturedDAG, @physical_strategy.CheckedDAG, Int) -> Result[CapturedTaskBoundaryHooks, CapturedTaskBoundaryIssue]
+pub fn prepare_captured_task_boundary_hooks(CapturedDAG, @physical_strategy.CheckedDAG, Int32) -> Result[CapturedTaskBoundaryHooks, CapturedTaskBoundaryIssue]
 
 pub fn prepare_captured_task_control(CapturedDAG, CapturedTaskBoundaryHooks, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String) -> Result[Unit, CapturedTaskControlIssue]
 
-pub fn prepare_checked_dag(@program_check.CheckedProgram, Array[@lowering_relation.BoundPrepared], Int, Int, source_free_root? : Bool, captured_prefix? : Int) -> Result[@physical_strategy.CheckedDAG, @physical_strategy.GraphIssue]
+pub fn prepare_checked_dag(@program_check.CheckedProgram, Array[@lowering_relation.BoundPrepared], Int32, Int32, source_free_root? : Bool, captured_prefix? : Int32) -> Result[@physical_strategy.CheckedDAG, @physical_strategy.GraphIssue]
 
-pub fn prepare_checked_debug_dag(@program_check.CheckedProgram, Array[@lowering_relation.BoundPrepared], Int, Int, source_free_root? : Bool, captured_prefix? : Int) -> Result[@physical_strategy.CheckedDAG, @physical_strategy.DebugTaskGraphIssue]
+pub fn prepare_checked_debug_dag(@program_check.CheckedProgram, Array[@lowering_relation.BoundPrepared], Int32, Int32, source_free_root? : Bool, captured_prefix? : Int32) -> Result[@physical_strategy.CheckedDAG, @physical_strategy.DebugTaskGraphIssue]
 
-pub fn prepare_checked_effect_computation_dag(@program_check.EffectProgramStaticCandidate, Array[@lowering_relation.BoundPrepared], Int, Int, source_free_root? : Bool, captured_prefix? : Int, split_debug_operations? : Bool) -> Result[@physical_strategy.CheckedEffectComputationDAG, @physical_strategy.GraphIssue]
+pub fn prepare_checked_effect_computation_dag(@program_check.EffectProgramStaticCandidate, Array[@lowering_relation.BoundPrepared], Int32, Int32, source_free_root? : Bool, captured_prefix? : Int32, split_debug_operations? : Bool) -> Result[@physical_strategy.CheckedEffectComputationDAG, @physical_strategy.GraphIssue]
 
-pub fn prepare_checked_task_reference(@physical_strategy.CheckedDAG, Int, Int, Int) -> Result[@physical_strategy.CheckedTaskReference, @physical_strategy.CheckedTaskReferenceIssue]
+pub fn prepare_checked_task_reference(@physical_strategy.CheckedDAG, Int32, Int32, Int32) -> Result[@physical_strategy.CheckedTaskReference, @physical_strategy.CheckedTaskReferenceIssue]
 
 pub fn prepare_host_cleanup_progress_step(HostCleanupProgress, Bool, Bool, Bool, Bool) -> HostCleanupRuntimeAction
 
@@ -870,41 +874,41 @@ pub fn prepare_managed_transfer_cleanup_step(ManagedTransferProgress) -> Result[
 
 pub fn prepare_managed_transfer_commit_step(ManagedTransferProgress) -> Result[ManagedTransferRuntimeAction, RunIssue]
 
-pub fn[T, P] prepare_resident_execution(CapturedDAG, Int, @connector_sdk.FixedComputeChoice, @connector_sdk.PreparedCompute[P], ResidentInputs, Int64, Int64, (Int) -> Result[T, RunIssue], (T, @execution_relation.CompletedOutput) -> Result[@execution_relation.ProducerStorage, RunIssue], independent_retention? : Int64) -> Result[ResidentExecution, RunIssue]
+pub fn[T, P] prepare_resident_execution(CapturedDAG, Int32, @connector_sdk.FixedComputeChoice, @connector_sdk.PreparedCompute[P], ResidentInputs, Int64, Int64, (Int32) -> Result[T, RunIssue], (T, @execution_relation.CompletedOutput) -> Result[@execution_relation.ProducerStorage, RunIssue], independent_retention? : Int64) -> Result[ResidentExecution, RunIssue]
 
-pub fn prepare_resident_inputs(CapturedDAG, ResidentEnvironment, Int, Array[ResidentTable], @connector_sdk.FixedComputeCandidate, Int, Int, Int, (Int, ResidentTable, @execution_relation.ProducerRead, Int) -> Result[Int, RunIssue]) -> Result[ResidentInputs, RunIssue]
+pub fn prepare_resident_inputs(CapturedDAG, ResidentEnvironment, Int32, Array[ResidentTable], @connector_sdk.FixedComputeCandidate, Int32, Int32, Int32, (Int32, ResidentTable, @execution_relation.ProducerRead, Int32) -> Result[Int32, RunIssue]) -> Result[ResidentInputs, RunIssue]
 
 pub fn prepare_resident_profile(CapturedDAG, @connector_sdk.ResourceBinding, Int64, SharedWorkEstimate, SharedWorkEstimate, Array[ResidentImportEstimate]) -> Result[ResidentProfile, SearchIssue]
 
-pub fn prepare_resident_storage(CapturedDAG, ResidentEnvironment, Int, Int64, Int, Int, (@execution_relation.ProducerStorage, Int) -> Result[@execution_relation.ProducerStorage, RunIssue]) -> Result[ResidentTable, RunIssue]
+pub fn prepare_resident_storage(CapturedDAG, ResidentEnvironment, Int32, Int64, Int32, Int32, (@execution_relation.ProducerStorage, Int32) -> Result[@execution_relation.ProducerStorage, RunIssue]) -> Result[ResidentTable, RunIssue]
 
 pub fn prepare_retained_effect_task_projection(@physical_strategy.CheckedEffectRunDAG) -> Result[@physical_strategy.RetainedTaskProjection, RunIssue]
 
-pub fn prepare_retained_task_projection(@physical_strategy.CheckedDAG, Int) -> Result[@physical_strategy.RetainedTaskProjection, RunIssue]
+pub fn prepare_retained_task_projection(@physical_strategy.CheckedDAG, Int32) -> Result[@physical_strategy.RetainedTaskProjection, RunIssue]
 
-pub fn prepare_shared_work(CapturedDAG, Int, Array[@physical_cost.SerialEstimateLine], Int) -> Result[SharedWorkEstimate, SearchIssue]
+pub fn prepare_shared_work(CapturedDAG, Int32, Array[@physical_cost.SerialEstimateLine], Int32) -> Result[SharedWorkEstimate, SearchIssue]
 
 pub fn prepare_source_input_dag(@physical_strategy.CheckedDAG, @sourceview_resolution.SourceAcquisition) -> Result[@physical_strategy.CheckedDAG, @physical_strategy.GraphIssue]
 
 pub fn prepare_source_inputs_dag(@physical_strategy.CheckedDAG, Array[@sourceview_resolution.SourceAcquisition]) -> Result[@physical_strategy.CheckedDAG, @physical_strategy.GraphIssue]
 
-pub fn prepare_strategy_choices(CapturedDAG, Array[TaskOffer], @connector_sdk.CapabilityRegistry, Array[Int]?) -> Result[StrategyChoiceSet, SearchIssue]
+pub fn prepare_strategy_choices(CapturedDAG, Array[TaskOffer], @connector_sdk.CapabilityRegistry, Array[Int32]?) -> Result[StrategyChoiceSet, SearchIssue]
 
 pub fn prepare_strategy_policy_request(StrategyChoiceSet, String, String, String, Int64, Int64) -> Result[PolicyRequest, SearchIssue]
 
-pub fn prepare_task_offer(CapturedDAG, Int, @connector_sdk.CapabilityRegistration, Int, Array[@physical_cost.SerialEstimateLine], PhysicalEnvelope, Int) -> Result[TaskOffer, SearchIssue]
+pub fn prepare_task_offer(CapturedDAG, Int32, @connector_sdk.CapabilityRegistration, Int32, Array[@physical_cost.SerialEstimateLine], PhysicalEnvelope, Int32) -> Result[TaskOffer, SearchIssue]
 
-pub fn project_captured_effect_checked_proposal_row(CapturedEffectProposalPlan, CapturedEffectLocalResultExport, @execution_relation.CompletedOutputExportOriginalRow, Int, Int, @value_admission.Limits) -> Result[CapturedEffectCheckedProposalRow, CapturedEffectCheckedProposalIssue]
+pub fn project_captured_effect_checked_proposal_row(CapturedEffectProposalPlan, CapturedEffectLocalResultExport, @execution_relation.CompletedOutputExportOriginalRow, Int32, Int32, @value_admission.Limits) -> Result[CapturedEffectCheckedProposalRow, CapturedEffectCheckedProposalIssue]
 
-pub fn project_captured_effect_proposal_row(CapturedEffectProposalPlan, @canonical_json.CanonicalValue, Int, Int, Int, Int, Int, Int, before_encode? : ((Int, Int, Int, Int) -> Bool)?) -> Result[(String, String), CapturedEffectProposalIssue]
+pub fn project_captured_effect_proposal_row(CapturedEffectProposalPlan, @canonical_json.CanonicalValue, Int32, Int32, Int32, Int32, Int32, Int32, before_encode? : ((Int32, Int32, Int32, Int32) -> Bool)?) -> Result[(String, String), CapturedEffectProposalIssue]
 
-pub fn rank_operational_candidates(PolicyCandidateSet, OperationalEstimateSidecar, Int, String, Int64, quantity? : String) -> Result[EmpiricalRanking, SearchIssue]
+pub fn rank_operational_candidates(PolicyCandidateSet, OperationalEstimateSidecar, Int32, String, Int64, quantity? : String) -> Result[EmpiricalRanking, SearchIssue]
 
-pub fn read_captured_paused_materialized_dependency_cell(CapturedPausedMaterializedDependency, Int, Int) -> Result[@execution_relation.Value?, CapturedPausedDependencyIssue]
+pub fn read_captured_paused_materialized_dependency_cell(CapturedPausedMaterializedDependency, Int32, Int32) -> Result[@execution_relation.Value?, CapturedPausedDependencyIssue]
 
 pub fn read_captured_task_boundary(CapturedDAG, CapturedTaskBoundaryHooks, CapturedTaskBoundaryPhase) -> Result[CapturedTaskBoundary?, CapturedTaskBoundaryIssue]
 
-pub fn read_captured_task_continuation(CapturedDAG, CapturedTaskBoundaryHooks, Int, Int, Int, visitor_backing? : Int64) -> Result[CapturedTaskContinuation, CapturedTaskContinuationIssue]
+pub fn read_captured_task_continuation(CapturedDAG, CapturedTaskBoundaryHooks, Int32, Int32, Int32, visitor_backing? : Int64) -> Result[CapturedTaskContinuation, CapturedTaskContinuationIssue]
 
 pub fn record_host_cleanup_closes_awaited(HostCleanupProgress) -> Bool
 
@@ -994,9 +998,9 @@ pub fn resident_environment_available(CapturedDAG, ResidentEnvironment) -> Bool
 
 pub fn resident_environment_resource_binding(ResidentEnvironment) -> @connector_sdk.ResourceBinding?
 
-pub fn resident_input_content_available(CapturedDAG, ResidentInputs, Int, @execution_relation.ProducerRead) -> Bool
+pub fn resident_input_content_available(CapturedDAG, ResidentInputs, Int32, @execution_relation.ProducerRead) -> Bool
 
-pub fn resident_profile_import(ResidentProfile, Int) -> ResidentImportEstimate?
+pub fn resident_profile_import(ResidentProfile, Int32) -> ResidentImportEstimate?
 
 pub fn resident_profile_matches(CapturedDAG, ResidentProfile) -> Bool
 
@@ -1006,11 +1010,11 @@ pub fn resident_profile_resource_binding(ResidentProfile) -> @connector_sdk.Reso
 
 pub fn resident_read_matches(CapturedDAG, ResidentRead, @execution_relation.ProducerRead) -> Bool
 
-pub fn resident_table_at(CapturedDAG, ResidentEnvironment, Int) -> ResidentTable?
+pub fn resident_table_at(CapturedDAG, ResidentEnvironment, Int32) -> ResidentTable?
 
 pub fn resident_table_environment(ResidentTable) -> ResidentEnvironment
 
-pub fn resident_table_producer(ResidentTable) -> Int
+pub fn resident_table_producer(ResidentTable) -> Int32
 
 pub fn resident_table_storage(ResidentTable) -> @execution_relation.ProducerStorage
 
@@ -1018,27 +1022,27 @@ pub fn resident_task_offer(CapturedDAG, TaskOffer, ResidentProfile, Int64) -> Re
 
 pub fn restore_captured_task_cut(CapturedDAG, CapturedTaskBoundaryHooks, RestoredTaskCut, @physical_resources.CapacityReservation, () -> Bool) -> Result[Unit, CapturedTaskContinuationIssue]
 
-pub fn restored_task_cut_backing(Int) -> Int64
+pub fn restored_task_cut_backing(Int32) -> Int64
 
-pub fn retain_captured_completed_unit_result_input(CapturedCompletedUnitResultHandoff, Int, Int, Int) -> Result[(Int, @execution_relation.ProducerRead), RunIssue]
+pub fn retain_captured_completed_unit_result_input(CapturedCompletedUnitResultHandoff, Int32, Int32, Int32) -> Result[(Int32, @execution_relation.ProducerRead), RunIssue]
 
 pub fn retain_captured_effect_command_key_validation(CapturedEffectCommandKeyValidation) -> Result[Unit, CapturedEffectCommandKeyIssue]
 
-pub fn retain_captured_effect_local_unit_result_pending_inputs(CapturedEffectLocalResultExport, Int, Int) -> Result[Unit, CapturedEffectLocalResultExportIssue]
+pub fn retain_captured_effect_local_unit_result_pending_inputs(CapturedEffectLocalResultExport, Int32, Int32) -> Result[Unit, CapturedEffectLocalResultExportIssue]
 
-pub fn retain_captured_task_allocation(CapturedDAG, Int, @physical_resources.Holding, release_confirmed? : () -> Bool) -> Result[Unit, @physical_resources.LedgerIssue]
+pub fn retain_captured_task_allocation(CapturedDAG, Int32, @physical_resources.Holding, release_confirmed? : () -> Bool) -> Result[Unit, @physical_resources.LedgerIssue]
 
 pub fn retain_materializing_task_execution_capacity(CapturedDAG, TaskExecution) -> Result[Unit, @physical_resources.LedgerIssue]
 
 pub fn retain_task_execution_allocation(CapturedDAG, TaskExecution, Int64) -> Result[TaskRetainedAllocation, @physical_resources.LedgerIssue]
 
-pub fn retained_task_projection_consumer(@physical_strategy.RetainedTaskProjection) -> Int
+pub fn retained_task_projection_consumer(@physical_strategy.RetainedTaskProjection) -> Int32
 
 pub fn retained_task_projection_matches_output(@physical_strategy.RetainedTaskProjection, @execution_relation.CompletedOutput) -> Bool
 
-pub fn retained_task_projection_producer(@physical_strategy.RetainedTaskProjection) -> Int
+pub fn retained_task_projection_producer(@physical_strategy.RetainedTaskProjection) -> Int32
 
-pub fn retained_task_projection_reference(@physical_strategy.RetainedTaskProjection, Int, Int) -> Result[@physical_strategy.CheckedTaskReference, @physical_strategy.CheckedTaskReferenceIssue]
+pub fn retained_task_projection_reference(@physical_strategy.RetainedTaskProjection, Int32, Int32) -> Result[@physical_strategy.CheckedTaskReference, @physical_strategy.CheckedTaskReferenceIssue]
 
 pub fn retained_task_projection_target(@physical_strategy.RetainedTaskProjection) -> @pipeline_typing.Target
 
@@ -1058,13 +1062,13 @@ pub fn return_captured_task_continuation(CapturedTaskContinuation) -> Result[Uni
 
 pub fn return_resident_read(ResidentRead) -> Result[Unit, @physical_resources.LedgerIssue]
 
-pub fn revise_strategy(CapturedDAG, Array[TaskOffer], @connector_sdk.CapabilityRegistry, Array[Int]?) -> Result[StrategyDecision, SearchIssue]
+pub fn revise_strategy(CapturedDAG, Array[TaskOffer], @connector_sdk.CapabilityRegistry, Array[Int32]?) -> Result[StrategyDecision, SearchIssue]
 
-pub fn seal_task_numeric_reduction_slot(CapturedDAG, TaskExecution, Int, String, Int) -> Bool
+pub fn seal_task_numeric_reduction_slot(CapturedDAG, TaskExecution, Int32, String, Int32) -> Bool
 
 pub fn seal_task_numeric_reductions(CapturedDAG, TaskExecution) -> Bool
 
-pub fn select_captured_managed_registration(CapturedDAG, Int, @connector_sdk.CapabilityRegistration) -> Result[Unit, RunIssue]
+pub fn select_captured_managed_registration(CapturedDAG, Int32, @connector_sdk.CapabilityRegistration) -> Result[Unit, RunIssue]
 
 pub fn settle_captured_managed_transfer(CapturedDAG, ManagedTransfer, Bool) -> Result[Unit, @physical_resources.LedgerIssue]
 
@@ -1078,33 +1082,33 @@ pub fn shared_work_duration(SharedWorkEstimate) -> @physical_cost.DurationEstima
 
 pub fn source_input_dag_matches_read(CapturedDAG, @execution_relation.SuppliedRelationRead) -> Bool
 
-pub fn source_input_dag_matches_read_at(CapturedDAG, @execution_relation.SuppliedRelationRead, Int) -> Bool
+pub fn source_input_dag_matches_read_at(CapturedDAG, @execution_relation.SuppliedRelationRead, Int32) -> Bool
 
-pub fn source_input_dag_retains_completed_read_at(CapturedDAG, @execution_relation.SuppliedRelationRead, Int) -> Bool
+pub fn source_input_dag_retains_completed_read_at(CapturedDAG, @execution_relation.SuppliedRelationRead, Int32) -> Bool
 
 pub fn source_inputs_dag_matches_original(@physical_strategy.CheckedDAG, @physical_strategy.CheckedDAG) -> Bool
 
-pub fn start_captured_any_result_borrow_export(CapturedAnyResultBorrow, @execution_relation.CompletedResultViewLimits, Int, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int, converted_output? : @execution_relation.CompletedOutput) -> Result[@execution_relation.CompletedResultRelationExportPreparation, @execution_relation.CompletedExportIssue]
+pub fn start_captured_any_result_borrow_export(CapturedAnyResultBorrow, @execution_relation.CompletedResultViewLimits, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, converted_output? : @execution_relation.CompletedOutput) -> Result[@execution_relation.CompletedResultRelationExportPreparation, @execution_relation.CompletedExportIssue]
 
-pub fn start_captured_effect_command_key_validation(@bounded_execution.Control, CapturedEffectInputs, Int, Int, CapturedEffectLocalResultExport, Int, Int, Int, Int) -> Result[CapturedEffectCommandKeyValidation, CapturedEffectCommandKeyIssue]
+pub fn start_captured_effect_command_key_validation(@bounded_execution.Control, CapturedEffectInputs, Int32, Int32, CapturedEffectLocalResultExport, Int32, Int32, Int32, Int32) -> Result[CapturedEffectCommandKeyValidation, CapturedEffectCommandKeyIssue]
 
-pub fn start_captured_effect_input_export(CapturedEffectInput, @execution_relation.CompletedResultViewLimits, Int, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int) -> Result[@execution_relation.CompletedResultRelationExportPreparation, @execution_relation.CompletedExportIssue]
+pub fn start_captured_effect_input_export(CapturedEffectInput, @execution_relation.CompletedResultViewLimits, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32) -> Result[@execution_relation.CompletedResultRelationExportPreparation, @execution_relation.CompletedExportIssue]
 
-pub fn start_captured_effect_local_result_export(CapturedEffectInputs, Int, @execution_relation.CompletedResultViewLimits, Int, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int, converted_output? : @execution_relation.CompletedOutput) -> Result[CapturedEffectLocalResultExport, CapturedEffectLocalResultExportIssue]
+pub fn start_captured_effect_local_result_export(CapturedEffectInputs, Int32, @execution_relation.CompletedResultViewLimits, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32, converted_output? : @execution_relation.CompletedOutput) -> Result[CapturedEffectLocalResultExport, CapturedEffectLocalResultExportIssue]
 
-pub fn start_captured_effect_local_unit_result_export(CapturedEffectLocalUnitInputs, Int, @execution_relation.CompletedResultViewLimits, Int, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int) -> Result[CapturedEffectLocalResultExport, CapturedEffectLocalResultExportIssue]
+pub fn start_captured_effect_local_unit_result_export(CapturedEffectLocalUnitInputs, Int32, @execution_relation.CompletedResultViewLimits, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32) -> Result[CapturedEffectLocalResultExport, CapturedEffectLocalResultExportIssue]
 
-pub fn[I, T] start_captured_managed_execution(CapturedDAG, Int, @connector_sdk.PreparedManagedExecution[I, T, RunIssue], transfer_limit? : Int64) -> Result[(T, TaskExecution), RunIssue]
+pub fn[I, T] start_captured_managed_execution(CapturedDAG, Int32, @connector_sdk.PreparedManagedExecution[I, T, RunIssue], transfer_limit? : Int64) -> Result[(T, TaskExecution), RunIssue]
 
-pub fn[T] start_captured_materializing_execution(CapturedDAG, Int, @connector_sdk.PreparedExecution[T, RunIssue], resident? : ResidentExecution) -> Result[(T, TaskExecution), RunIssue]
+pub fn[T] start_captured_materializing_execution(CapturedDAG, Int32, @connector_sdk.PreparedExecution[T, RunIssue], resident? : ResidentExecution) -> Result[(T, TaskExecution), RunIssue]
 
-pub fn start_captured_result_borrow_export(CapturedResultBorrow, @execution_relation.CompletedResultViewLimits, Int, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int) -> Result[@execution_relation.CompletedResultRelationExportPreparation, @execution_relation.CompletedExportIssue]
+pub fn start_captured_result_borrow_export(CapturedResultBorrow, @execution_relation.CompletedResultViewLimits, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32) -> Result[@execution_relation.CompletedResultRelationExportPreparation, @execution_relation.CompletedExportIssue]
 
-pub fn start_captured_table_input_borrow_export(CapturedTableInputBorrow, @execution_relation.CompletedResultViewLimits, Int, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int) -> Result[@execution_relation.CompletedTableInputRelationExportPreparation, @execution_relation.CompletedExportIssue]
+pub fn start_captured_table_input_borrow_export(CapturedTableInputBorrow, @execution_relation.CompletedResultViewLimits, Int32, @execution_relation.ValueLimits, @execution_relation.RowWireLimits, @execution_relation.RowWireLimits, @execution_relation.RelationSchemaIdentityLimits, Int32) -> Result[@execution_relation.CompletedTableInputRelationExportPreparation, @execution_relation.CompletedExportIssue]
 
-pub fn start_task_numeric_reduction_for_slot(CapturedDAG, TaskExecution, Int, String, Int, Array[Double], Int, Int) -> Result[TaskNumericExecution, @numeric_reduction.ReductionIssue]?
+pub fn start_task_numeric_reduction_for_slot(CapturedDAG, TaskExecution, Int32, String, Int32, Array[Double], Int32, Int32) -> Result[TaskNumericExecution, @numeric_reduction.ReductionIssue]?
 
-pub fn step_captured_effect_command_key_validation(CapturedEffectCommandKeyValidation, Int) -> Result[(Bool, Int), CapturedEffectCommandKeyIssue]
+pub fn step_captured_effect_command_key_validation(CapturedEffectCommandKeyValidation, Int32) -> Result[(Bool, Int32), CapturedEffectCommandKeyIssue]
 
 pub fn stop_captured_dag(CapturedDAG) -> Unit
 
@@ -1112,39 +1116,39 @@ pub fn strategy_assessment(StrategyRevision) -> StrategyAssessment
 
 pub fn strategy_assessment_rejection_code(StrategyAssessment) -> String?
 
-pub fn strategy_choice_assessment(StrategyChoiceSet, Int) -> StrategyAssessment?
+pub fn strategy_choice_assessment(StrategyChoiceSet, Int32) -> StrategyAssessment?
 
-pub fn strategy_choice_count(StrategyChoiceSet) -> Int
+pub fn strategy_choice_count(StrategyChoiceSet) -> Int32
 
-pub fn strategy_choice_registration(StrategyChoiceSet, Int, Int) -> @connector_sdk.CapabilityRegistration?
+pub fn strategy_choice_registration(StrategyChoiceSet, Int32, Int32) -> @connector_sdk.CapabilityRegistration?
 
-pub fn strategy_generation(StrategyRevision) -> Int
+pub fn strategy_generation(StrategyRevision) -> Int32
 
-pub fn strategy_history_at(CapturedDAG, Int) -> StrategyRevision?
+pub fn strategy_history_at(CapturedDAG, Int32) -> StrategyRevision?
 
-pub fn strategy_history_count(CapturedDAG) -> Int
+pub fn strategy_history_count(CapturedDAG) -> Int32
 
-pub fn strategy_offline_policy_position(StrategyChoiceSet) -> Result[Int?, SearchIssue]
+pub fn strategy_offline_policy_position(StrategyChoiceSet) -> Result[Int32?, SearchIssue]
 
 pub fn strategy_policy_candidates(StrategyChoiceSet) -> PolicyCandidateSet?
 
-pub fn strategy_registration(StrategyRevision, Int) -> @connector_sdk.CapabilityRegistration?
+pub fn strategy_registration(StrategyRevision, Int32) -> @connector_sdk.CapabilityRegistration?
 
-pub fn strategy_report_at(CapturedDAG, Int) -> StrategyAssessment?
+pub fn strategy_report_at(CapturedDAG, Int32) -> StrategyAssessment?
 
 pub fn strategy_report_complete(CapturedDAG) -> Bool
 
-pub fn strategy_report_count(CapturedDAG) -> Int
+pub fn strategy_report_count(CapturedDAG) -> Int32
 
-pub fn strategy_resident_profile(StrategyRevision, Int) -> ResidentProfile?
+pub fn strategy_resident_profile(StrategyRevision, Int32) -> ResidentProfile?
 
-pub fn strategy_revision_number(StrategyRevision) -> Int
+pub fn strategy_revision_number(StrategyRevision) -> Int32
 
 pub fn strategy_search_diagnostics(StrategyChoiceSet) -> StrategySearchDiagnostics
 
 pub fn strategy_selection_source(StrategyRevision) -> StrategySelectionSource
 
-pub fn strategy_task_envelope(CapturedDAG, Int) -> PhysicalEnvelope?
+pub fn strategy_task_envelope(CapturedDAG, Int32) -> PhysicalEnvelope?
 
 pub fn strategy_usage_before(StrategyRevision) -> @physical_resources.LedgerUsage
 
@@ -1158,15 +1162,15 @@ pub fn task_execution_allocation_available(TaskRetainedAllocation) -> Bool
 
 pub fn task_execution_managed_attempt(CapturedDAG, TaskExecution) -> @execution_relation.ManagedExecutionAttempt?
 
-pub fn task_execution_numeric_capture_count(CapturedDAG, TaskExecution) -> Int?
+pub fn task_execution_numeric_capture_count(CapturedDAG, TaskExecution) -> Int32?
 
-pub fn task_execution_numeric_capture_work(CapturedDAG, TaskExecution, Int) -> Int?
+pub fn task_execution_numeric_capture_work(CapturedDAG, TaskExecution, Int32) -> Int32?
 
-pub fn task_execution_numeric_reduction_count(CapturedDAG, TaskExecution) -> Int?
+pub fn task_execution_numeric_reduction_count(CapturedDAG, TaskExecution) -> Int32?
 
-pub fn task_execution_numeric_reduction_member_cid(CapturedDAG, TaskExecution, Int) -> String?
+pub fn task_execution_numeric_reduction_member_cid(CapturedDAG, TaskExecution, Int32) -> String?
 
-pub fn task_execution_numeric_reduction_slot_cid(CapturedDAG, TaskExecution, Int) -> String?
+pub fn task_execution_numeric_reduction_slot_cid(CapturedDAG, TaskExecution, Int32) -> String?
 
 pub fn task_execution_registration_key(CapturedDAG, TaskExecution) -> String?
 
@@ -1182,25 +1186,25 @@ pub fn task_numeric_observation_same_owner(@physical_strategy.TaskNumericObserva
 
 pub fn task_numeric_observation_slot_cid(@physical_strategy.TaskNumericObservation) -> String
 
-pub fn task_numeric_observation_step(@physical_strategy.TaskNumericObservation) -> Int
+pub fn task_numeric_observation_step(@physical_strategy.TaskNumericObservation) -> Int32
 
-pub fn task_offer_matches(CapturedDAG, Int, @connector_sdk.CapabilityRegistration, TaskOffer) -> Bool
+pub fn task_offer_matches(CapturedDAG, Int32, @connector_sdk.CapabilityRegistration, TaskOffer) -> Bool
 
 pub fn task_output_workspace_resource(TaskOutputWorkspace, @execution_relation.OutputWorkspaceOriginal) -> @physical_resources.StartedTaskWorkspace?
 
 pub fn validate_strategy_policy_request(StrategyChoiceSet, PolicyRequest, Int64) -> Result[Unit, SearchIssue]
 
-pub fn visit_captured_paused_next_sample_inputs(CapturedDAG, CapturedTaskBoundaryHooks, Int, Int, Int, (Int, @physical_strategy.DataEdge, Int, Int, Int) -> Unit) -> Result[Unit, CapturedPausedDependencyIssue]
+pub fn visit_captured_paused_next_sample_inputs(CapturedDAG, CapturedTaskBoundaryHooks, Int32, Int32, Int32, (Int32, @physical_strategy.DataEdge, Int32, Int32, Int32) -> Unit) -> Result[Unit, CapturedPausedDependencyIssue]
 
-pub fn visit_captured_task_breakpoint_targets(CapturedDAG, CapturedTaskBoundaryHooks, Int, Int, Int, (Int, Int) -> Bool) -> Result[Unit, CapturedTaskControlIssue]
+pub fn visit_captured_task_breakpoint_targets(CapturedDAG, CapturedTaskBoundaryHooks, Int32, Int32, Int32, (Int32, Int32) -> Bool) -> Result[Unit, CapturedTaskControlIssue]
 
-pub fn with_captured_paused_materialized_dependency(CapturedDAG, CapturedTaskBoundary, Int, Int, Int, (@physical_strategy.DataEdge, CapturedPausedMaterializedDependency) -> Unit) -> Result[Unit, CapturedPausedDependencyIssue]
+pub fn with_captured_paused_materialized_dependency(CapturedDAG, CapturedTaskBoundary, Int32, Int32, Int32, (@physical_strategy.DataEdge, CapturedPausedMaterializedDependency) -> Unit) -> Result[Unit, CapturedPausedDependencyIssue]
 
-pub fn with_captured_task_continuation_materialized_relation(CapturedDAG, CapturedTaskContinuation, Int, () -> Bool, CapturedContinuationRelationLimits, (CapturedContinuationRelation, () -> Bool) -> Bool, handoff_bytes? : Int64) -> Result[Unit, CapturedTaskContinuationIssue]
+pub fn with_captured_task_continuation_materialized_relation(CapturedDAG, CapturedTaskContinuation, Int32, () -> Bool, CapturedContinuationRelationLimits, (CapturedContinuationRelation, () -> Bool) -> Bool, handoff_bytes? : Int64) -> Result[Unit, CapturedTaskContinuationIssue]
 
-pub fn[T] with_captured_task_continuation_output(CapturedDAG, CapturedTaskContinuation, Int, @execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, () -> Bool, (() -> Bool) -> Unit) -> Result[Unit, CapturedTaskContinuationIssue]
+pub fn[T] with_captured_task_continuation_output(CapturedDAG, CapturedTaskContinuation, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, () -> Bool, (() -> Bool) -> Unit) -> Result[Unit, CapturedTaskContinuationIssue]
 
-pub fn[T] with_captured_task_continuation_relation(CapturedDAG, CapturedTaskContinuation, Int, @execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, () -> Bool, CapturedContinuationRelationLimits, (CapturedContinuationRelation, () -> Bool) -> Bool, handoff_bytes? : Int64) -> Result[Unit, CapturedTaskContinuationIssue]
+pub fn[T] with_captured_task_continuation_relation(CapturedDAG, CapturedTaskContinuation, Int32, @execution_relation.ManagedCompletedOutput[T], @execution_relation.CompletedOutput, () -> Bool, CapturedContinuationRelationLimits, (CapturedContinuationRelation, () -> Bool) -> Bool, handoff_bytes? : Int64) -> Result[Unit, CapturedTaskContinuationIssue]
 
 // Errors
 
@@ -1214,39 +1218,41 @@ type CapturedCompletedUnitResultHandoff
 type CapturedCompletedUnitResults
 
 pub(all) struct CapturedContinuationRelation {
-  start_revision : Int
-  pause_revision : Int
-  task : Int
-  committed_generation : Int
-  attempt : Int
+  start_revision : Int32
+  pause_revision : Int32
+  task : Int32
+  committed_generation : Int32
+  attempt : Int32
   relation_cid : String
   relation_wire : String
-  relation_bytes : Int
+  relation_bytes : Int32
   schema_cid : String
   schema_wire : String
-  schema_bytes : Int
-  rows : Int
+  schema_bytes : Int32
+  rows : Int32
 }
 
 pub(all) struct CapturedContinuationRelationLimits {
-  rows : Int
+  rows : Int32
   wire : @execution_relation.RowWireLimits
   values : @execution_relation.ValueLimits
   schema : @execution_relation.RelationSchemaIdentityLimits
-  work : Int
-  workspace_slots : Int
+  work : Int32
+  workspace_slots : Int32
   workspace_bytes : Int64
 }
 
 type CapturedDAG
 
+#derive(@debug.Debug)
 pub(all) enum CapturedEffectApplyKeyIssue {
   InvalidLimits
   CapacityExceeded
   NotReady
   Keys(@effect_application.EffectPreviewApplyIdentityIssue)
-} derive(@debug.Debug)
+}
 
+#derive(@debug.Debug)
 pub(all) enum CapturedEffectApplyPreflightIssue {
   Plan(CapturedEffectPlanInventoryIssue)
   Binding(CapturedEffectCurrentBindingIssue)
@@ -1255,13 +1261,15 @@ pub(all) enum CapturedEffectApplyPreflightIssue {
   Risk(CapturedEffectRiskIssue)
   Keys(CapturedEffectApplyKeyIssue)
   Footprint(@effect_application.EffectFootprintIssue)
-} derive(@debug.Debug)
+}
 
+#derive(@debug.Debug)
 pub(all) enum CapturedEffectCapabilityIssue {
   NotReady
   Current(@effect_application.EffectApplyCapabilityIssue)
-} derive(@debug.Debug)
+}
 
+#derive(@debug.Debug)
 pub(all) enum CapturedEffectCheckedProposalIssue {
   NotReady
   ForeignExport
@@ -1270,7 +1278,7 @@ pub(all) enum CapturedEffectCheckedProposalIssue {
   ConversionUnavailable
   OriginalRow(@execution_relation.CompletedExportOriginalRowIssue)
   Projection(@stage_results.EffectPlanCheckedRowIssue)
-} derive(@debug.Debug)
+}
 
 type CapturedEffectCheckedProposalRow
 
@@ -1287,28 +1295,30 @@ type CapturedEffectCommandKeyValidation
 
 pub struct CapturedEffectCommandTarget {
   inputs : CapturedEffectInputs
-  member_index : Int
+  member_index : Int32
   target : @stage_results.EffectPublishedStoreTarget
 }
 
+#derive(@debug.Debug)
 pub(all) enum CapturedEffectCurrentBindingIssue {
   InvalidLimits
   CapacityExceeded
   NotReady
   InventoryMismatch
-  ForeignSource(Int)
-  ForeignContract(Int)
-  ForeignCapability(Int)
-  ForeignAuthority(Int)
-} derive(@debug.Debug)
+  ForeignSource(Int32)
+  ForeignContract(Int32)
+  ForeignCapability(Int32)
+  ForeignAuthority(Int32)
+}
 
 type CapturedEffectDependencyPortCensus
 
+#derive(@debug.Debug)
 pub(all) enum CapturedEffectGuardIssue {
   InvalidLimits
   NotReady
   Current(@effect_application.EffectPreviewTargetGuardIssue)
-} derive(@debug.Debug)
+}
 
 type CapturedEffectInput
 
@@ -1328,20 +1338,22 @@ type CapturedEffectLocalUnitInputs
 
 type CapturedEffectPinAdmission
 
+#derive(@debug.Debug)
 pub(all) enum CapturedEffectPlanInventoryIssue {
   InvalidLimits
   CapacityExceeded
-  ForeignProof(Int)
-  DuplicateProof(Int)
-  MissingProof(Int)
-} derive(@debug.Debug)
+  ForeignProof(Int32)
+  DuplicateProof(Int32)
+  MissingProof(Int32)
+}
 
+#derive(@debug.Debug)
 pub(all) enum CapturedEffectPlanIssue {
   InvalidMember
   NotReady
   ForeignBinding
   Plan(@stage_results.EffectPlanBindingIssue)
-} derive(@debug.Debug)
+}
 
 type CapturedEffectPlanProof
 
@@ -1361,6 +1373,7 @@ pub(all) enum CapturedEffectPlanVerifyIssue {
 
 type CapturedEffectPreviewInputs
 
+#derive(@debug.Debug)
 pub(all) enum CapturedEffectProposalIssue {
   InvalidMember
   NotReady
@@ -1374,24 +1387,25 @@ pub(all) enum CapturedEffectProposalIssue {
   Create(@stage_results.EffectCreateRowIssue)
   Command(@stage_results.EffectCommandRowIssue)
   SelectorEncoding
-} derive(@debug.Debug)
+}
 
 type CapturedEffectProposalPlan
 
 type CapturedEffectResultImport
 
+#derive(@debug.Debug)
 pub(all) enum CapturedEffectRiskIssue {
   NotReady
   Risk(@effect_application.EffectRiskAcceptanceIssue)
-} derive(@debug.Debug)
+}
 
 type CapturedEffectRunDAG
 
 type CapturedEffectTableInput
 
 pub struct CapturedExecutionRootStatistics {
-  rows : Int
-  canonical_wire_bytes : Int
+  rows : Int32
+  canonical_wire_bytes : Int32
 }
 
 type CapturedOutputPin
@@ -1436,6 +1450,7 @@ type CapturedTaskBoundary
 
 type CapturedTaskBoundaryHooks
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CapturedTaskBoundaryIssue {
   AlreadyStarted
   Stopped
@@ -1446,40 +1461,44 @@ pub(all) enum CapturedTaskBoundaryIssue {
   ReadInProgress
   SetupInUse
   Resource(@physical_resources.LedgerIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CapturedTaskBoundaryPhase {
   Before
   Settled
   OutputEmitted
-} derive(Eq, @debug.Debug)
+}
 
 type CapturedTaskContinuation
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CapturedTaskContinuationIssue {
   StalePause
   WorkLimit
   InvalidCut
-  MissingCompletion(Int)
-  MissingOutput(Int)
+  MissingCompletion(Int32)
+  MissingOutput(Int32)
   OutputCapacity
   OutputEncoding
   OutputRefused
   Boundary(CapturedTaskBoundaryIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CapturedTaskControlCommand {
   Pause
   ResumeStep
-  ResumeBefore(Int, Int)
+  ResumeBefore(Int32, Int32)
   ResumeTerminal
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CapturedTaskControlIssue {
   NotPrepared
   ForeignOwner
   AuthorizationMismatch
-  BoundaryUnavailable(Int)
+  BoundaryUnavailable(Int32)
   AlreadyStarted
   Stopped
   InProgress
@@ -1487,44 +1506,49 @@ pub(all) enum CapturedTaskControlIssue {
   ControlRevisionExhausted
   InvalidTransition
   Resource(@physical_resources.LedgerIssue)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CapturedTaskControlPhase {
   Paused
   Running
-  Stepping(Int)
-  RunningToBreakpoint(Int)
+  Stepping(Int32)
+  RunningToBreakpoint(Int32)
   PausePending
   Completed
   Retired
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct EmpiricalRanking {
   request : PolicyRequest
   profile_revision : String
   policy_revision : String
-  task : Int
-  positions : Array[Int]
-  selected_position : Int?
+  task : Int32
+  positions : Array[Int32]
+  selected_position : Int32?
   reason : String
-} derive(Eq, @debug.Debug)
+}
 
 type HostCleanupProgress
 
+#derive(Eq, @debug.Debug)
 pub(all) enum HostCleanupRuntimeAction {
   HostCleanupRetryKnown
   HostCleanupAwaitCloses
   HostCleanupPending
   HostCleanupFailed
   HostCleanupFinished
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum HostTaskRunOutcome {
   HostTasksCompleted
   HostTasksFailed
   HostTaskRunInvalid
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum HostTaskSuccessAction {
   HostTaskCheckSiteCompletion
   HostTaskRejectSiteCompletion
@@ -1537,12 +1561,13 @@ pub(all) enum HostTaskSuccessAction {
   HostTaskRejectManagedBinding
   HostTaskSuccessFinished
   HostTaskSuccessInvalid
-} derive(Eq, @debug.Debug)
+}
 
 type HostTaskSuccessProgress
 
 type ManagedFailureProgress
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedFailureRuntimeAction {
   FailureCloseAdditional
   FailureCloseOperations
@@ -1550,17 +1575,17 @@ pub(all) enum ManagedFailureRuntimeAction {
   FailureSettleOperations
   FailureRefreshCleanup
   FailureFinished
-} derive(Eq, @debug.Debug)
+}
 
 type ManagedTransfer
 
 pub(all) struct ManagedTransferDestinationFacts {
   distinct_material : Bool
   distinct_generation : Bool
-  rows : Int
-  batches : Int
-  max_batch_rows : Int
-  max_batch_bytes : Int
+  rows : Int32
+  batches : Int32
+  max_batch_rows : Int32
+  max_batch_bytes : Int32
   transferred_bytes : Int64
   retained_bytes : Int64
 }
@@ -1569,6 +1594,7 @@ type ManagedTransferProgress
 
 type ManagedTransferReceipt
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ManagedTransferRuntimeAction {
   TransferAwaitSourceStop
   TransferMarkCleanupPending
@@ -1583,12 +1609,13 @@ pub(all) enum ManagedTransferRuntimeAction {
   TransferReleaseRun
   TransferReleaseSiteHolding
   TransferFinished
-} derive(Eq, @debug.Debug)
+}
 
 pub struct OperationalAssignmentTrajectory {
   tasks : Array[OperationalRealization?]
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct OperationalEstimateConditions {
   host : String
   realization : String
@@ -1597,19 +1624,20 @@ pub(all) struct OperationalEstimateConditions {
   binary_digest : String
   input_digest : String
   program_digest : String
-  input_rows : Int
+  input_rows : Int32
   schema_layout : String
   limits_digest : String
   instrumentation_revision : String
   measurement_scope_revision : String
   environment_digest : String
   control_digest : String
-  concurrency : Int
+  concurrency : Int32
   process_state : String
   os_cache : String
   authorized_scope : String
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct OperationalEstimateSidecar {
   request : PolicyRequest
   conditions : OperationalEstimateConditions
@@ -1619,8 +1647,9 @@ pub(all) struct OperationalEstimateSidecar {
   max_age_ms : Int64
   capture_ms : Double?
   references : Array[OperationalTimeReference]
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct OperationalProfileTemplateHeader {
   profile_revision : String
   candidate_snapshot_cid : String
@@ -1628,57 +1657,64 @@ pub(all) struct OperationalProfileTemplateHeader {
   oldest_ms : Int64
   newest_ms : Int64
   max_age_ms : Int64
-} derive(Eq, @debug.Debug)
+}
 
-type OperationalRealization derive(Eq)
+#derive(Eq)
+type OperationalRealization
 
+#derive(Eq, @debug.Debug)
 pub(all) struct OperationalTimeReference {
-  position : Int
-  task : Int
+  position : Int32
+  task : Int32
   quantity : String
   median_ms : Double?
   minimum_ms : Double?
   maximum_ms : Double?
-  sample_count : Int
+  sample_count : Int32
   unknown_reason : String?
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PhysicalEnvelope {
   transfer_bytes : Int64
   retained_bytes : Int64
   execution_bytes : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PolicyCandidateSet {
   cid : String
   canonical_json : String
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PolicyDecisionRef {
   policy_id : String
   revision : String
   request_id : String
   explanation : String
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PolicyRequest {
   version : String
   request_id : String
   run_identity : String
   authority : String
   candidate_set_cid : String
-  generation : Int
-  revision : Int
+  generation : Int32
+  revision : Int32
   deadline_ms : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct PolicyResponse {
   request : PolicyRequest
-  position : Int
+  position : Int32
   policy_id : String
   policy_revision : String
   explanation : String
-} derive(Eq, @debug.Debug)
+}
 
 type ResidentEnvironment
 
@@ -1702,18 +1738,18 @@ type ResidentTable
 type ResidentTransfer
 
 pub(all) struct RestoredTaskCut {
-  start_revision : Int
-  control_revision : Int
-  generation : Int
-  completed_task : Int
-  next_task : Int
+  start_revision : Int32
+  control_revision : Int32
+  generation : Int32
+  completed_task : Int32
+  next_task : Int32
   completed : ReadOnlyArray[RestoredTaskOccurrence]
 }
 
 pub(all) struct RestoredTaskOccurrence {
-  task : Int
-  generation : Int
-  attempt : Int
+  task : Int32
+  generation : Int32
+  attempt : Int32
   output : @execution_relation.CompletedOutput?
   retire : (() -> Bool)?
 }
@@ -1745,9 +1781,9 @@ pub(all) enum SearchIssue {
   RevisionLimit
   OfferLimit
   StrategyLimit
-  MissingTask(Int)
-  ForeignOffer(Int)
-  CapabilityUnavailable(Int)
+  MissingTask(Int32)
+  ForeignOffer(Int32)
+  CapabilityUnavailable(Int32)
   InvalidCapacity
   InvalidPreference
   StaleChoice
@@ -1757,16 +1793,16 @@ pub(all) enum SearchIssue {
 }
 
 pub(all) struct SearchLimits {
-  max_offers : Int
-  max_strategies : Int
-  max_work : Int
-  max_revisions : Int
+  max_offers : Int32
+  max_strategies : Int32
+  max_work : Int32
+  max_revisions : Int32
 }
 
 type SharedWorkEstimate
 
 pub struct StrategyAssessment {
-  position : Int
+  position : Int32
   duration : @physical_cost.DurationEstimate
   rejection : @physical_resources.LedgerIssue?
   transfer_bytes : Int64
@@ -1786,18 +1822,19 @@ type StrategyRevision
 
 pub(all) struct StrategySearchDiagnostics {
   complete : Bool
-  evaluated_assignments : Int
-  generated_prefixes : Int
-  peak_frontier_states : Int
-  peak_index_cells : Int
+  evaluated_assignments : Int32
+  generated_prefixes : Int32
+  peak_frontier_states : Int32
+  peak_index_cells : Int32
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum StrategySelectionSource {
   OfflineLatency
   BoundedLatency
   HostProposal
   ExternalPolicy(PolicyDecisionRef)
-} derive(Eq, @debug.Debug)
+}
 
 type TaskActivationGrant
 

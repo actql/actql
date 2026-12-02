@@ -65,7 +65,7 @@ fn managed_test_material(
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
   live : Ref[Bool],
-) -> ManagedRetainedOutput[Int] {
+) -> ManagedRetainedOutput[Int32] {
   let stream = prepare_managed_output_values(
     owner,
     target,
@@ -302,7 +302,7 @@ test "managed identity establishment rejects issuer reentry" {
   let permit = authorize_managed_identity_execution_attempt(
     capability, attempt, preparation, requirement,
   ).unwrap()
-  let completed : Ref[ManagedCompletedOutput[Int]?] = Ref(None)
+  let completed : Ref[ManagedCompletedOutput[Int32]?] = Ref(None)
   let calls = Ref(0)
   let reentrant : Ref[ManagedIdentityEstablishmentIssue?] = Ref(None)
   let issuer = try_bind_managed_identity_issuer(permit, material, _ => {
@@ -685,7 +685,7 @@ test "managed completion cannot revive cancellation from a verifier callback" {
     1000,
   ).unwrap()
   let material = managed_test_material(owner, Step(1), Ref(true))
-  let holder : Ref[ManagedCompletionPort[Unit, Int]?] = Ref(None)
+  let holder : Ref[ManagedCompletionPort[Unit, Int32]?] = Ref(None)
   let cancelled = Ref(false)
   let reentrant_rejected = Ref(false)
   let port = prepare_managed_completion_port(

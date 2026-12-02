@@ -9,9 +9,9 @@ pub fn encode_model_original_resource_document(
   resource_state_wire : String,
   cut_wire : String,
   resource_phase : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, PublicationContractIssue] {
   // Reject the UTF-16 lower bound before allocating any additional trees.
   if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {

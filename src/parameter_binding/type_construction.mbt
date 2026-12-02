@@ -3,7 +3,7 @@
 /// No caller geometry/ordinal/equal proof can replace the original association.
 pub fn declaration_type_construction_inventory(
   original : DeclarationReadInput,
-  root_path_depth : Int,
+  root_path_depth : Int32,
 ) -> @contract.ParameterReadPhaseConstructionInventory? {
   if root_path_depth < 0 {
     return None

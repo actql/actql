@@ -7,12 +7,12 @@ pub fn client_program_reserve_request_result_read(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  max_row : Int,
-  frame : Int,
-  schema_units : Int,
-  max_nodes : Int,
-  desired_window : Int,
-) -> Result[Int, @client_local_host.ClientRequestPreparationIssue] {
+  max_row : Int32,
+  frame : Int32,
+  schema_units : Int32,
+  max_nodes : Int32,
+  desired_window : Int32,
+) -> Result[Int32, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.reserve_request_result_read(
     parent, input, max_row, frame, schema_units, max_nodes, desired_window,
   )
@@ -25,8 +25,8 @@ pub fn client_program_grow_request_result_read_row(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  units : Int,
-) -> Result[(Int, Int), @client_local_host.ClientRequestPreparationIssue] {
+  units : Int32,
+) -> Result[(Int32, Int32), @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.grow_request_result_read_row(parent, input, units)
 }
 
@@ -37,7 +37,7 @@ pub fn client_program_reserve_request_result_metadata(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  bytes : Int,
+  bytes : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.reserve_request_result_read_metadata(parent, input, bytes)
 }
@@ -49,7 +49,7 @@ pub fn client_program_reserve_request_result_construction(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  peak : Int,
+  peak : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.reserve_request_result_read_construction(
     parent, input, peak,
@@ -63,7 +63,7 @@ pub fn client_program_with_request_result_capture_scratch(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  read : ((Int) -> Bool) -> Bool,
+  read : ((Int32) -> Bool) -> Bool,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.with_request_result_capture_scratch(parent, input, read)
 }
@@ -75,9 +75,9 @@ pub fn client_program_reserve_request_journal_row_construction(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.reserve_request_journal_row_construction(
     parent, input, bytes, nodes, depth,
@@ -93,10 +93,10 @@ pub fn client_program_reserve_request_result_journal_decode(
   input : ClientLocalPreparationInputOriginal,
   submission : Bool,
   phase : String,
-  bytes : Int,
+  bytes : Int32,
   text : Int64,
-  nodes : Int,
-  depth : Int,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   if !submission {
     let stage = match phase {
@@ -131,9 +131,9 @@ pub fn client_program_retain_request_result_metadata_contract(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  slot : Int,
+  slot : Int32,
   contract : @publication.PublicationContract,
-  mode : Int,
+  mode : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.retain_request_result_metadata_contract(
     parent, input, slot, contract, mode,
@@ -147,9 +147,9 @@ pub fn client_program_retain_request_result_metadata_data(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  slot : Int,
-  nodes : Int,
-  text_units : Int,
+  slot : Int32,
+  nodes : Int32,
+  text_units : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.retain_request_result_metadata_data(
     parent, input, slot, nodes, text_units,
@@ -163,7 +163,7 @@ pub fn client_program_release_request_result_metadata(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  slot : Int,
+  slot : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.release_request_result_metadata(parent, input, slot)
 }
@@ -212,7 +212,7 @@ pub fn client_program_begin_request_result_read_wire(
   ],
   input : ClientLocalPreparationInputOriginal,
   payload_bytes : Int64,
-  row_count : Int,
+  row_count : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.begin_request_result_read_wire(
     parent, input, payload_bytes, row_count,
@@ -227,7 +227,7 @@ pub fn client_program_begin_canonical_request_result_read_wire(
   ],
   input : ClientLocalPreparationInputOriginal,
   payload_bytes : Int64,
-  row_count : Int,
+  row_count : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.begin_request_result_read_wire(
     parent,
@@ -245,8 +245,8 @@ pub fn client_program_grow_request_result_read_frame(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  units : Int,
-) -> Result[(Int, Int), @client_local_host.ClientRequestPreparationIssue] {
+  units : Int32,
+) -> Result[(Int32, Int32), @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.grow_request_result_read_frame(parent, input, units)
 }
 
@@ -269,8 +269,11 @@ pub fn client_program_advance_request_result_read_wire_row(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  quantum : Int,
-) -> Result[(Bool, Int, Int), @client_local_host.ClientRequestPreparationIssue] {
+  quantum : Int32,
+) -> Result[
+  (Bool, Int32, Int32),
+  @client_local_host.ClientRequestPreparationIssue,
+] {
   @client_local_host.advance_request_result_read_wire_row(
     parent, input, quantum,
   )

@@ -30,7 +30,7 @@ pub fn parameter_fields(
 /// Read-only access in canonical field order without copying the field array.
 pub fn parameter_field_at(
   fields : ParameterFields,
-  index : Int,
+  index : Int32,
 ) -> (String, ParameterType)? {
   fields.values.get(index)
 }
@@ -42,7 +42,7 @@ pub struct ParameterSyntax {
   parameter_type : ParameterType
   default_value : @decode.Cursor?
   metadata : @decode.Cursor?
-  priv maximum_decimal_precision : Int
+  priv maximum_decimal_precision : Int32
 }
 
 ///|
@@ -60,9 +60,9 @@ let parameter_metadata_field : String = "meta"
 
 ///|
 priv enum ParameterWork {
-  ReadParameter(@decode.Cursor, Int)
+  ReadParameter(@decode.Cursor, Int32)
   ParameterArray(Bool, Int64?, Int64?)
-  ParameterObject(Bool, Array[String], Int)
+  ParameterObject(Bool, Array[String], Int32)
 }
 
 ///|
@@ -200,7 +200,7 @@ fn parameter_decode(
             if scale < 0L || scale > precision {
               invalid(s, InvalidRange)
             }
-            maximum_decimal_precision = Int::max(
+            maximum_decimal_precision = Int32::max(
               maximum_decimal_precision,
               precision.to_int(),
             )
@@ -289,6 +289,6 @@ pub fn read_parameter_syntax(
 /// no type/default traversal, callback, admission or resource grant occurs here.
 pub fn parameter_syntax_maximum_decimal_precision(
   original : ParameterSyntax,
-) -> Int {
+) -> Int32 {
   original.maximum_decimal_precision
 }

@@ -4,23 +4,25 @@
 pub struct TemplateParameterCondition {
   program : @syntax.Program
   declaration : @parameters.Declaration
-  stage : Int
-  step : Int
+  stage : Int32
+  step : Int32
   owner : @pipeline.OperationObligations
-  index : Int
+  index : Int32
   minimum : Int64
-  priv ordinal : Int
+  priv ordinal : Int32
 }
 
 ///|
-pub fn template_checked_condition_count(value : TemplateCheckedProgram) -> Int {
+pub fn template_checked_condition_count(
+  value : TemplateCheckedProgram,
+) -> Int32 {
   value.conditions.length()
 }
 
 ///|
 pub fn template_checked_condition_at(
   value : TemplateCheckedProgram,
-  index : Int,
+  index : Int32,
 ) -> TemplateParameterCondition? {
   value.conditions.get(index)
 }

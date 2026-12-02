@@ -160,7 +160,7 @@ fn second_input_normalize_owner(
 ///|
 fn sequence(
   owner : @lower.BoundPrepared,
-  name_bytes? : Int = 1000,
+  name_bytes~ : Int32 = 1000,
 ) -> @lower.PreparedSequence {
   @lower.prepare_sequence(owner, {
     max_steps: 10,
@@ -179,7 +179,7 @@ fn sequence(
 }
 
 ///|
-fn limits(workspace? : Int = 1000, work? : Int = 1000) -> @storage.Limits {
+fn limits(workspace~ : Int32 = 1000, work~ : Int32 = 1000) -> @storage.Limits {
   {
     max_input_records: 10,
     max_records: 10,

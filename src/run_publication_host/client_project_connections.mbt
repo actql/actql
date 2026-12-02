@@ -57,7 +57,7 @@ pub fn ClientProjectConnections::original_wire(self : Self) -> String {
 }
 
 ///|
-pub fn ClientProjectConnections::count(self : Self) -> Int {
+pub fn ClientProjectConnections::count(self : Self) -> Int32 {
   self.entries.length()
 }
 
@@ -65,7 +65,7 @@ pub fn ClientProjectConnections::count(self : Self) -> Int {
 /// Out-of-range is absence, not selection of another alias or a default.
 pub fn ClientProjectConnections::at(
   self : Self,
-  index : Int,
+  index : Int32,
 ) -> (String, String, String)? {
   self.entries.get(index)
 }

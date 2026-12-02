@@ -1,13 +1,14 @@
 ///|
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_zones : Int
-  max_transitions : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_zones : Int32
+  max_transitions : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -20,7 +21,7 @@ pub(all) enum Issue {
   InvalidZone
   InvalidTable(String, @transition.Issue)
   NoncanonicalArtifact
-} derive(Eq, Debug)
+}
 
 ///|
 struct Profile {

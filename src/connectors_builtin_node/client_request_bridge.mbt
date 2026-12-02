@@ -117,7 +117,7 @@ pub fn client_request_input_cid(
 pub fn client_request_relation(
   requested : @publication_host.ClientRequestIdentity,
   retained : @publication_host.ClientRequestIdentity,
-) -> Int {
+) -> Int32 {
   match
     @publication_host.client_request_identity_relation(requested, retained) {
     DifferentRequest => 0
@@ -138,7 +138,7 @@ pub fn client_run_start_action(
   retained_run_definition_cid : String,
   dispatch_reserved : Bool,
   current_authorization : Bool,
-) -> Int {
+) -> Int32 {
   match
     @publication_host.prepare_client_run_start(
       requested, retained, run_definition, retained_run_definition_cid, dispatch_reserved,
@@ -165,7 +165,7 @@ pub fn client_run_physical_start_action(
   dispatch_reserved : Bool,
   physically_unstarted : Bool,
   current_authorization : Bool,
-) -> Int {
+) -> Int32 {
   match
     @publication_host.prepare_client_run_physical_start(
       requested, retained, run_definition, retained_run_definition_cid, dispatch_reserved,
@@ -193,7 +193,7 @@ pub fn client_run_physical_start_with_cancellation_action(
   physically_unstarted : Bool,
   current_authorization : Bool,
   cancellation_requested : Bool,
-) -> Int {
+) -> Int32 {
   match
     @publication_host.prepare_client_run_physical_start(
       requested,
@@ -222,7 +222,7 @@ pub fn client_run_cancellation_action(
   current_authorization : Bool,
   terminal_observed : Bool,
   cancellation_requested : Bool,
-) -> Int {
+) -> Int32 {
   match
     @publication_host.prepare_client_run_cancellation(
       run_definition, retained_run_definition_cid, current_authorization, terminal_observed,
@@ -270,7 +270,7 @@ pub fn client_cancellation_admit_record(
   authority_scope_cid : String,
   cancel_id : String,
   run_definition : @publication.PublicationContract,
-  expected_revision : Int,
+  expected_revision : Int32,
 ) -> @publication_host.ClientCancellationIdentity? {
   match
     @publication_host.prepare_client_cancellation_identity(
@@ -296,11 +296,11 @@ pub fn client_cancellation_operation_action(
   retained : @publication_host.ClientCancellationIdentity,
   has_retained : Bool,
   run_definition : @publication.PublicationContract,
-  current_revision : Int,
+  current_revision : Int32,
   current_authorization : Bool,
   terminal_observed : Bool,
   cancellation_requested : Bool,
-) -> Int {
+) -> Int32 {
   match
     @publication_host.prepare_client_cancellation_operation(
       requested,

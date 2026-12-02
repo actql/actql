@@ -1,10 +1,10 @@
 ///|
 fn sequence_position_fixture(
-  overlap? : String = "disallow",
-  contiguity? : String = "adjacent",
-  positions? : Int = 16,
-  max_work? : Int = 100000,
-  max_entries? : Int = 10000,
+  overlap~ : String = "disallow",
+  contiguity~ : String = "adjacent",
+  positions~ : Int32 = 16,
+  max_work~ : Int32 = 100000,
+  max_entries~ : Int32 = 10000,
 ) -> (@bounded.Control, BoundedSequenceMatchExecution, ProducerRead) raise {
   // One independent full-length match. All clocks are equal; explicit
   // identities determine their order. No result is taken from the evaluator.
@@ -27,7 +27,7 @@ fn sequence_position_fixture(
 }
 
 ///|
-fn sequence_position_scratch_entries(state : BoundedSequenceState) -> Int {
+fn sequence_position_scratch_entries(state : BoundedSequenceState) -> Int32 {
   let mut entries = state.copy_positions.length() +
     state.selected.length() +
     state.row_matches.length() +
@@ -61,7 +61,7 @@ fn sequence_position_scratch_entries(state : BoundedSequenceState) -> Int {
 ///|
 fn finish_sequence_position_cleanup(
   execution : BoundedSequenceMatchExecution,
-) -> Int raise {
+) -> Int32 raise {
   let mut attempts = 0
   for _ in 0..<1000 {
     if !bounded_sequence_match_cleanup_pending(execution) {
@@ -138,7 +138,7 @@ test "sequence positions preserve independent rows and logical work across quant
       // positions: its combinatorial partial set is a separate finite demand,
       // not a reason to weaken the workspace limit for the wide fixture.
       let positions = if contiguity == "adjacent" { 16 } else { 4 }
-      let remainder : Ref[Int?] = Ref(None)
+      let remainder : Ref[Int32?] = Ref(None)
       for quantum in [1, 7, 256] {
         let (_, execution, input) = sequence_position_fixture(
           overlap~,

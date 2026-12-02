@@ -20,10 +20,10 @@ fn Parser::node_range(self : Parser, value : @map.Value[Range]) -> Range {
 
 ///|
 priv suberror ExpressionError {
-  SyntaxFailure(Int, Int)
-  UnknownFunction(Int, Int)
-  InvalidArguments(Int, Int)
-  CapacityExceeded(Int, Int)
+  SyntaxFailure(Int32, Int32)
+  UnknownFunction(Int32, Int32)
+  InvalidArguments(Int32, Int32)
+  CapacityExceeded(Int32, Int32)
 }
 
 ///|
@@ -39,10 +39,10 @@ priv struct Parser {
   relation_references : Array[FieldReference]
   tokens : Array[Token]
   span : @value.Span
-  mut pos : Int
-  mut nodes : Int
-  max_depth : Int
-  max_nodes : Int
+  mut pos : Int32
+  mut nodes : Int32
+  max_depth : Int32
+  max_nodes : Int32
 }
 
 ///|
@@ -128,7 +128,7 @@ fn literal_value(node : Node) -> Node? {
 }
 
 ///|
-fn precedence(token : TokenKind) -> Int {
+fn precedence(token : TokenKind) -> Int32 {
   match token {
     Reserved(Or) => 1
     Reserved(And) => 2
@@ -159,7 +159,7 @@ fn precedence(token : TokenKind) -> Int {
       | Else
       | End
       | Cast
-      | As
+      | As,
     )
     | Punctuation(
       OpenParen
@@ -167,7 +167,7 @@ fn precedence(token : TokenKind) -> Int {
       | OpenBracket
       | CloseBracket
       | Comma
-      | Dot
+      | Dot,
     ) => 0
   }
 }

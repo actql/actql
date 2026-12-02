@@ -17,7 +17,7 @@ struct ManagedQuery {
   plan : @catalog.ReadProjection
   read : @catalog.QueryRead
   values : @execution.ManagedOutputValues
-  columns : Array[Int]
+  columns : Array[Int32]
   mut open : Bool
 }
 
@@ -25,12 +25,12 @@ struct ManagedQuery {
 fn projection_columns(
   plan : @catalog.ReadProjection,
   schema : @schema.Schema,
-) -> (Array[Int], @catalog.ReadProjection)? {
+) -> (Array[Int32], @catalog.ReadProjection)? {
   let names = @catalog.read_projection_fields(plan)
   if @schema.field_count(schema) != names.length() {
     return None
   }
-  let indices : Map[String, Int] = Map([])
+  let indices : Map[String, Int32] = Map([])
   for source_column in 0..<names.length() {
     let name = names[source_column]
     if indices.contains(name) {
@@ -66,7 +66,7 @@ fn projection_columns(
 fn output_columns(
   plan : @catalog.ReadProjection,
   values : @execution.ManagedOutputValues,
-) -> (Array[Int], @catalog.ReadProjection)? {
+) -> (Array[Int32], @catalog.ReadProjection)? {
   projection_columns(plan, @execution.managed_output_values_schema(values))
 }
 
@@ -75,7 +75,7 @@ pub fn prepare_managed_query(
   plan : @catalog.ReadProjection,
   api_version : String,
   page_limits : @catalog.QueryPageLimits,
-  max_pages : Int,
+  max_pages : Int32,
   max_total_rows : Int64,
   values : @execution.ManagedOutputValues,
 ) -> Result[ManagedQuery, ManagedQueryIssue] {

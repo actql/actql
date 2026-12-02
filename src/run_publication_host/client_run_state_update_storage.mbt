@@ -18,11 +18,11 @@ pub fn prepare_client_run_state_storage_update(
   manifest : @publication.PublicationContract?,
   state_wire : String,
   fund : (Int64, Int64) -> Bool,
-  settle? : ((ClientSavedSubmissionSnapshot) -> Result[
+  settle~ : ((ClientSavedSubmissionSnapshot) -> Result[
     ClientLocalNodeValuesSettledOwner,
     ClientSavedRunStateUpdateIssue,
   ])? = None,
-  project_control? : Bool = false,
+  project_control~ : Bool = false,
 ) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue] {
   guard before.run is Some(prior_run) &&
     before.inspection is Some(_) &&
@@ -224,9 +224,9 @@ pub fn client_run_state_storage_update_rows(
 pub fn confirm_client_run_state_storage_update(
   value : ClientRunStateStorageUpdate,
   read_current : () -> ClientSavedSubmissionSnapshot,
-  acknowledged? : ClientJournalOriginalDataStamp? = None,
-  observed? : ClientJournalOriginalDataStamp? = None,
-  confirm_owner? : ((ClientJournalPhysicalExactRow) -> Bool)? = None,
+  acknowledged~ : ClientJournalOriginalDataStamp? = None,
+  observed~ : ClientJournalOriginalDataStamp? = None,
+  confirm_owner~ : ((ClientJournalPhysicalExactRow) -> Bool)? = None,
 ) -> Result[String, ClientSavedRunStateUpdateIssue] {
   if acknowledged is Some(written) &&
     observed is Some(current) &&

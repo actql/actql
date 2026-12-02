@@ -45,7 +45,7 @@ test "standalone JOIN set entry retains independently checked ordinary operation
     "SELECT t.x AS id FROM t JOIN r ON t.x = r.k WHERE t.x = 1 UNION ALL SELECT t.x AS id FROM t JOIN r ON t.x = r.k ORDER BY id",
     syntax_limits(),
   ).unwrap()
-  let script = compile_query_script(
+  let script = @query_program.compile_query_script(
     @query.single_query_script(query),
     join_order_context(),
     construction_limits(),
@@ -56,7 +56,7 @@ test "standalone JOIN set entry retains independently checked ordinary operation
     _ => fail("the existing script route must retain the declared values")
   }
   let actual = match
-    compile(query, join_order_context(), construction_limits()) {
+    @query_program.compile(query, join_order_context(), construction_limits()) {
     Ok(program) => program
     Err(UnsupportedJoin) =>
       fail("the standalone entry refuses the existing JOIN set route")
@@ -77,12 +77,16 @@ test "JOIN set entry preserves nested operand and CTE scopes through existing ow
       "FROM t |> JOIN r ON t.x = r.k |> SELECT t.x AS id |> UNION ALL (FROM r |> SELECT k AS id) |> ORDER BY id",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let expected_route = compile_query_script(
+    let expected_route = @query_program.compile_query_script(
       @query.single_query_script(query),
       join_order_context(),
       construction_limits(),
     ).unwrap()
-    let actual = compile(query, join_order_context(), construction_limits()).unwrap()
+    let actual = @query_program.compile(
+      query,
+      join_order_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(semantic(actual), semantic(expected_route), msg=text)
     match
       @check.check_parsed(actual, check_environment(), None, check_limits()) {
@@ -97,7 +101,7 @@ test "JOIN set entry preserves nested operand and CTE scopes through existing ow
 test "JOIN set entry retains declared output ceilings and final output scope" {
   let text = "SELECT t.x AS id FROM t JOIN r ON t.x = r.k UNION ALL SELECT t.x AS id FROM t JOIN r ON t.x = r.k ORDER BY id + 1 LIMIT 2 OFFSET 1"
   let query = @query.parse_query(text, syntax_limits()).unwrap()
-  let program = compile(query, join_order_context(), {
+  let program = @query_program.compile(query, join_order_context(), {
     ..construction_limits(),
     max_join_output_rows: 7L,
   }).unwrap()
@@ -106,7 +110,7 @@ test "JOIN set entry retains declared output ceilings and final output scope" {
   // The context ceiling admits that existing derivation; it is not authored SQL.
   assert_eq(set_join_checked_ceilings(program), [4L, 4L])
   let explicit = text.split("t.x = r.k").join("t.x = r.k MAX_OUTPUT_ROWS 7")
-  let explicit_program = compile(
+  let explicit_program = @query_program.compile(
     @query.parse_query(explicit, syntax_limits()).unwrap(),
     join_order_context(),
     { ..construction_limits(), max_join_output_rows: 7L, },
@@ -121,7 +125,11 @@ test "JOIN set entry retains declared output ceilings and final output scope" {
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile(invalid, join_order_context(), construction_limits())
+      @query_program.compile(
+        invalid,
+        join_order_context(),
+        construction_limits(),
+      )
       is Err(Expression({ issue: @expression.UnknownReference, .. })),
       msg=order,
     )
@@ -134,7 +142,11 @@ test "JOIN set alignment composes terminal column projection without another mat
     "SELECT l.x AS id, r.y AS amount FROM t AS l JOIN t AS r ON l.x = r.x WHERE l.x = 1 UNION ALL CORRESPONDING SELECT r.y AS amount, l.x AS id FROM t AS l JOIN t AS r ON l.x = r.x WHERE l.x >= 2 ORDER BY id",
     syntax_limits(),
   ).unwrap()
-  let program = compile(query, join_order_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
   assert_true(!wire.contains("aql_data_set_aligned_"), msg=wire)
   assert_true(
@@ -161,7 +173,7 @@ test "JOIN set routing preserves the existing nearest placement refusal" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile(query, nearest_context(), construction_limits())
+    @query_program.compile(query, nearest_context(), construction_limits())
     is Err(UnsupportedNearest),
   )
 }
@@ -177,7 +189,7 @@ test "JOIN set output binding does not allocate an identity projection" {
       (left + " UNION ALL " + right + " ORDER BY id LIMIT 2 OFFSET 1", "take"),
       (left + " UNION DISTINCT " + right + " ORDER BY id", "sort"),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),

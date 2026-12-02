@@ -48,14 +48,14 @@ test "current TRAIL evaluates reached edge and nullable node predicates on deman
   let domain = @carrier_contract.graph_domain(
     @carrier_contract.graph_definition(contract),
   )
-  let node = fn(key : Int) {
+  let node = fn(key : Int32) {
     "{\"definition\":\"N\",\"domain\":\"" +
     domain +
     "\",\"key\":[" +
     key.to_string() +
     "],\"key_types\":[{\"kind\":\"number\"}]}"
   }
-  let edge = fn(key : Int) {
+  let edge = fn(key : Int32) {
     "{\"definition\":\"E\",\"domain\":\"" +
     domain +
     "\",\"key\":[" +

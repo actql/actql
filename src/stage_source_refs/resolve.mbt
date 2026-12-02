@@ -1,16 +1,18 @@
 ///|
 pub(all) struct Limits {
-  max_work : Int
-  max_text_bytes : Int
+  max_work : Int32
+  max_text_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct Usage {
-  work : Int
-  text_bytes : Int
-} derive(Eq, Debug)
+  work : Int32
+  text_bytes : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
@@ -18,7 +20,7 @@ pub(all) enum Issue {
   UnknownInput(String, String)
   NonLocalInput(String, String)
   DuplicateReference(String)
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct Slot {
@@ -28,7 +30,7 @@ priv struct Slot {
 
 ///|
 priv struct StageIndex {
-  position : Int
+  position : Int32
   inputs : Map[String, Slot]
 }
 
@@ -43,7 +45,7 @@ struct Index {
 struct ResolvedInput {
   owner : Index
   reference : @reference.Reference
-  stage : Int
+  stage : Int32
   cursor : @decode.Cursor
 }
 
@@ -56,8 +58,8 @@ struct Resolved {
 
 ///|
 priv struct Budget {
-  mut work : Int
-  mut text : Int
+  mut work : Int32
+  mut text : Int32
 }
 
 ///|
@@ -66,7 +68,7 @@ priv suberror Stop {
 }
 
 ///|
-fn charge(b : Budget, work : Int) -> Unit raise Stop {
+fn charge(b : Budget, work : Int32) -> Unit raise Stop {
   if work > b.work {
     raise Stop
   }
@@ -113,7 +115,7 @@ fn preparation_limits_invalid(limits : Limits) -> Bool {
 fn prepare_owned(
   source : @stages.Source,
   limits : Limits,
-  usage_out? : Ref[Usage]? = None,
+  usage_out~ : Ref[Usage]? = None,
 ) -> Result[Index, Issue] {
   if preparation_limits_invalid(limits) {
     return Err(InvalidLimits)
@@ -281,12 +283,12 @@ pub fn resolved_usage(v : Resolved) -> Usage {
 }
 
 ///|
-pub fn count(v : Resolved) -> Int {
+pub fn count(v : Resolved) -> Int32 {
   v.inputs.length()
 }
 
 ///|
-pub fn entry_at(v : Resolved, index : Int) -> ResolvedInput? {
+pub fn entry_at(v : Resolved, index : Int32) -> ResolvedInput? {
   v.inputs.get(index)
 }
 
@@ -301,7 +303,7 @@ pub fn input_reference(v : ResolvedInput) -> @reference.Reference {
 }
 
 ///|
-pub fn stage_index(v : ResolvedInput) -> Int {
+pub fn stage_index(v : ResolvedInput) -> Int32 {
   v.stage
 }
 

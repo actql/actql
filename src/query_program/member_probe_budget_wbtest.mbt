@@ -18,7 +18,7 @@ fn probe_budget_source() -> (@builder.Source, @origin.Document) {
 fn probe_budget_state(
   source : @builder.Source,
   document : @origin.Document,
-  work? : Int = 10000,
+  work~ : Int32 = 10000,
 ) -> MemberResolution {
   {
     source,
@@ -49,7 +49,7 @@ fn probe_budget_rows() -> @schema.Schema {
 
 ///|
 fn probe_graph_prefix_source(
-  bad_key? : Bool = false,
+  bad_key~ : Bool = false,
 ) -> (@builder.Source, @origin.Document) {
   let text =
     #|[{"values":{"schema":{"id":{"type":"number","nullable":false},"payload":{"type":"object","nullable":true,"fields":{"score":{"type":"number","nullable":true}}}},"rows":[{"id":1,"payload":null}]},"as":"nodes"},{"graph":{"version":"actql-graph-constructor/0.1","nodes":[{"name":"N","from":"nodes","key":["id"],"labels":[{"name":"Person","properties":{"mode":"columns","columns":[{"from":"payload","to":"payload"}]}}]}],"edges":[]},"as":"g"},{"from":"g","match_nodes":{"definition":"N","label":"Person","where":{"literal":true},"fields":["payload"]}}]

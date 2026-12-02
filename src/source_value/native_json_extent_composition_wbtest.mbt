@@ -9,7 +9,7 @@ test "captured native JSON composes the original Source key peak once with nativ
     assert_eq(
       captured.record_headers,
       tree.record_headers +
-      Int::min(nodes, depth).to_int64() +
+      Int32::min(nodes, depth).to_int64() +
       number.record_headers,
     )
     assert_eq(

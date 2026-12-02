@@ -1,5 +1,5 @@
 ///|
-fn command_publication_alias() -> CommandTargetAlias {
+fn command_publication_alias() -> @query_program.CommandTargetAlias {
   {
     name: [{ value: "mail", quoted: false, }, { value: "send", quoted: false, }],
     target_ref: "connector://example/mailbox",
@@ -17,9 +17,11 @@ fn command_publication_limits() -> @contract.Limits {
 ///|
 fn command_publication_bind(
   mode : String,
-  aliases? : Array[CommandTargetAlias] = [command_publication_alias()],
-) -> CommandTargetPublication {
-  bind_command_target_publication(
+  aliases~ : Array[@query_program.CommandTargetAlias] = [
+    command_publication_alias(),
+  ],
+) -> @query_program.CommandTargetPublication {
+  @query_program.bind_command_target_publication(
     @environment.reference_contents(command_publication_references(mode)),
     aliases,
     command_publication_limits(),
@@ -37,32 +39,38 @@ test "Command publication retains original declared modes Catalog and installati
     let catalogs = @environment.reference_contents(
       command_publication_references(mode),
     )
-    let publication = bind_command_target_publication(
+    let publication = @query_program.bind_command_target_publication(
       catalogs,
       [command_publication_alias()],
       command_publication_limits(),
       10000,
     ).unwrap()
-    let selected = resolve_command_target_binding(
+    let selected = @query_program.resolve_command_target_binding(
       publication,
       command_publication_alias().name,
       100,
     ).unwrap()
-    let binding = resolved_command_target_binding(selected).unwrap()
+    let binding = @query_program.resolved_command_target_binding(selected).unwrap()
     let target = @environment.published_command_binding_target(binding)
     assert_true(
-      physical_equal(resolved_command_target_contract(selected), target),
+      physical_equal(
+        @query_program.resolved_command_target_contract(selected),
+        target,
+      ),
     )
     assert_eq(@environment.published_command_binding_mode(binding), expected)
     assert_eq(
-      resolved_command_target(selected),
+      @query_program.resolved_command_target(selected),
       (
         command_publication_alias().target_ref,
         command_publication_alias().command_ref,
       ),
     )
     assert_true(
-      physical_equal(command_target_publication_catalogs(publication), catalogs),
+      physical_equal(
+        @query_program.command_target_publication_catalogs(publication),
+        catalogs,
+      ),
     )
     assert_true(
       physical_equal(
@@ -72,22 +80,24 @@ test "Command publication retains original declared modes Catalog and installati
     )
     assert_true(
       physical_equal(
-        command_target_publication_environment(publication),
+        @query_program.command_target_publication_environment(publication),
         @environment.member_environment(
           @environment.command_target_member(target),
         ),
       ),
     )
     assert_eq(
-      resolved_command_target_identity(selected),
+      @query_program.resolved_command_target_identity(selected),
       (
-        @environment.cid(command_target_publication_environment(publication)),
+        @environment.cid(
+          @query_program.command_target_publication_environment(publication),
+        ),
         @environment.command_target_cid(target),
         command_publication_alias().installation_binding_cid,
         command_publication_alias().installation_owner_cid,
       ),
     )
-    let concrete = resolve_concrete_command_target_binding(
+    let concrete = @query_program.resolve_concrete_command_target_binding(
       publication,
       command_publication_alias().target_ref,
       command_publication_alias().command_ref,
@@ -95,7 +105,7 @@ test "Command publication retains original declared modes Catalog and installati
     ).unwrap()
     assert_true(
       physical_equal(
-        resolved_command_target_binding(concrete).unwrap(),
+        @query_program.resolved_command_target_binding(concrete).unwrap(),
         binding,
       ),
     )
@@ -107,17 +117,17 @@ test "Command publication copies mutable alias paths and does not infer a suffix
   let original = command_publication_alias()
   let publication = command_publication_bind("installation", aliases=[original])
   original.name[0] = { value: "changed", quoted: false, }
-  let selected = resolve_command_target_binding(
+  let selected = @query_program.resolve_command_target_binding(
     publication,
     command_publication_alias().name,
     100,
   ).unwrap()
   assert_eq(
-    resolved_command_target(selected).1,
+    @query_program.resolved_command_target(selected).1,
     command_publication_alias().command_ref,
   )
   assert_eq(
-    resolve_command_target_binding(
+    @query_program.resolve_command_target_binding(
       publication,
       [{ value: "send", quoted: false, }],
       100,
@@ -125,11 +135,15 @@ test "Command publication copies mutable alias paths and does not infer a suffix
     UnresolvedTarget,
   )
   assert_eq(
-    resolve_command_target_binding(publication, original.name, 100).unwrap_err(),
+    @query_program.resolve_command_target_binding(
+      publication,
+      original.name,
+      100,
+    ).unwrap_err(),
     UnresolvedTarget,
   )
   assert_true(
-    resolve_concrete_command_target_binding(
+    @query_program.resolve_concrete_command_target_binding(
       publication,
       "connector://other/mailbox",
       command_publication_alias().command_ref,
@@ -138,7 +152,7 @@ test "Command publication copies mutable alias paths and does not infer a suffix
     is Err(UnresolvedTarget),
   )
   assert_true(
-    resolve_concrete_command_target_binding(
+    @query_program.resolve_concrete_command_target_binding(
       publication,
       command_publication_alias().target_ref,
       "command:other.send.v1",
@@ -156,11 +170,11 @@ test "Command publication rejects logical ambiguity and conflicting concrete ins
     first, other,
   ])
   assert_eq(
-    resolve_command_target_binding(publication, first.name, 100).unwrap_err(),
+    @query_program.resolve_command_target_binding(publication, first.name, 100).unwrap_err(),
     AmbiguousTarget,
   )
   assert_eq(
-    resolve_concrete_command_target_binding(
+    @query_program.resolve_concrete_command_target_binding(
       publication,
       first.target_ref,
       first.command_ref,
@@ -173,7 +187,7 @@ test "Command publication rejects logical ambiguity and conflicting concrete ins
     { ..first, name: [{ value: "other", quoted: false, }], },
   ])
   assert_true(
-    resolve_concrete_command_target_binding(
+    @query_program.resolve_concrete_command_target_binding(
       same,
       first.target_ref,
       first.command_ref,
@@ -195,7 +209,7 @@ test "Command publication admits every alias and retains legacy field selection 
     command_ref: "command:missing.v1",
   }
   assert_eq(
-    bind_command_target_publication(
+    @query_program.bind_command_target_publication(
       catalogs,
       [first, missing],
       command_publication_limits(),
@@ -206,19 +220,23 @@ test "Command publication admits every alias and retains legacy field selection 
   let legacy = @environment.reference_contents(
     command_publication_references("legacy-field"),
   )
-  let legacy_publication = bind_command_target_publication(
+  let legacy_publication = @query_program.bind_command_target_publication(
     legacy,
     [first],
     command_publication_limits(),
     10000,
   ).unwrap()
-  let legacy_selection = resolve_command_target_binding(
+  let legacy_selection = @query_program.resolve_command_target_binding(
     legacy_publication,
     first.name,
     100,
   ).unwrap()
-  assert_true(resolved_command_target_binding(legacy_selection) is None)
-  let legacy_contract = resolved_command_target_contract(legacy_selection)
+  assert_true(
+    @query_program.resolved_command_target_binding(legacy_selection) is None,
+  )
+  let legacy_contract = @query_program.resolved_command_target_contract(
+    legacy_selection,
+  )
   assert_eq(@environment.command_target_id(legacy_contract), first.command_ref)
   assert_true(
     physical_equal(
@@ -235,7 +253,7 @@ test "Command publication admits every alias and retains legacy field selection 
       { ..first, name: [], },
     ] {
     assert_eq(
-      bind_command_target_publication(
+      @query_program.bind_command_target_publication(
         catalogs,
         [invalid],
         command_publication_limits(),
@@ -258,28 +276,38 @@ test "Command publication shares work and checked domain budgets across every oc
       name: [{ value: "other", quoted: false, }],
     },
   ]
-  let publication = bind_command_target_publication(
+  let publication = @query_program.bind_command_target_publication(
     catalogs,
     aliases,
     command_publication_limits(),
     10000,
   ).unwrap()
-  let exact = command_target_publication_work(publication)
-  let (nodes, text) = command_target_publication_usage(publication)
+  let exact = @query_program.command_target_publication_work(publication)
+  let (nodes, text) = @query_program.command_target_publication_usage(
+    publication,
+  )
   let limits : @contract.Limits = {
     max_nodes: nodes,
     max_text_bytes: text,
     max_depth: 10,
   }
   assert_true(
-    bind_command_target_publication(catalogs, aliases, limits, exact) is Ok(_),
+    @query_program.bind_command_target_publication(
+      catalogs, aliases, limits, exact,
+    )
+    is Ok(_),
   )
   assert_eq(
-    bind_command_target_publication(catalogs, aliases, limits, exact - 1).unwrap_err(),
+    @query_program.bind_command_target_publication(
+      catalogs,
+      aliases,
+      limits,
+      exact - 1,
+    ).unwrap_err(),
     WorkLimit,
   )
   assert_eq(
-    bind_command_target_publication(
+    @query_program.bind_command_target_publication(
       catalogs,
       aliases,
       { ..limits, max_nodes: nodes - 1, },
@@ -288,7 +316,7 @@ test "Command publication shares work and checked domain budgets across every oc
     WorkLimit,
   )
   assert_eq(
-    bind_command_target_publication(
+    @query_program.bind_command_target_publication(
       catalogs,
       aliases,
       { ..limits, max_text_bytes: text - 1, },
@@ -297,11 +325,15 @@ test "Command publication shares work and checked domain budgets across every oc
     WorkLimit,
   )
   assert_eq(
-    resolve_command_target_binding(publication, aliases[0].name, 0).unwrap_err(),
+    @query_program.resolve_command_target_binding(
+      publication,
+      aliases[0].name,
+      0,
+    ).unwrap_err(),
     WorkLimit,
   )
   assert_eq(
-    resolve_concrete_command_target_binding(
+    @query_program.resolve_concrete_command_target_binding(
       publication,
       aliases[0].target_ref,
       aliases[0].command_ref,
@@ -310,7 +342,7 @@ test "Command publication shares work and checked domain budgets across every oc
     WorkLimit,
   )
   assert_true(
-    bind_command_target_publication(
+    @query_program.bind_command_target_publication(
       catalogs,
       [],
       { max_nodes: 0, max_depth: 0, max_text_bytes: 0, },
@@ -324,30 +356,30 @@ test "Command publication shares work and checked domain budgets across every oc
 test "equal Command declaration identities do not merge separate original environments" {
   let first = command_publication_bind("installation")
   let second = command_publication_bind("installation")
-  let a = resolve_command_target_binding(
+  let a = @query_program.resolve_command_target_binding(
     first,
     command_publication_alias().name,
     100,
   ).unwrap()
-  let b = resolve_command_target_binding(
+  let b = @query_program.resolve_command_target_binding(
     second,
     command_publication_alias().name,
     100,
   ).unwrap()
   assert_eq(
-    resolved_command_target_identity(a),
-    resolved_command_target_identity(b),
+    @query_program.resolved_command_target_identity(a),
+    @query_program.resolved_command_target_identity(b),
   )
   assert_true(
     !physical_equal(
-      command_target_publication_environment(first),
-      command_target_publication_environment(second),
+      @query_program.command_target_publication_environment(first),
+      @query_program.command_target_publication_environment(second),
     ),
   )
   assert_true(
     !physical_equal(
-      resolved_command_target_binding(a).unwrap(),
-      resolved_command_target_binding(b).unwrap(),
+      @query_program.resolved_command_target_binding(a).unwrap(),
+      @query_program.resolved_command_target_binding(b).unwrap(),
     ),
   )
 }
@@ -356,58 +388,74 @@ test "equal Command declaration identities do not merge separate original enviro
 test "legacy Command publication budget and concrete lookup keep the original ResourceRef contract" {
   let publication = command_publication_bind("legacy-field")
   let target_alias = command_publication_alias()
-  let selected = resolve_command_target_binding(
+  let selected = @query_program.resolve_command_target_binding(
     publication,
     target_alias.name,
     100,
   ).unwrap()
-  let concrete = resolve_concrete_command_target_binding(
+  let concrete = @query_program.resolve_concrete_command_target_binding(
     publication,
     target_alias.target_ref,
     target_alias.command_ref,
     1000,
   ).unwrap()
-  assert_true(resolved_command_target_binding(selected) is None)
-  assert_true(resolved_command_target_binding(concrete) is None)
+  assert_true(@query_program.resolved_command_target_binding(selected) is None)
+  assert_true(@query_program.resolved_command_target_binding(concrete) is None)
   assert_true(
     physical_equal(
-      resolved_command_target_contract(selected),
-      resolved_command_target_contract(concrete),
+      @query_program.resolved_command_target_contract(selected),
+      @query_program.resolved_command_target_contract(concrete),
     ),
   )
-  let (nodes, text) = command_target_publication_usage(publication)
+  let (nodes, text) = @query_program.command_target_publication_usage(
+    publication,
+  )
   assert_eq((nodes, text), (0, 0))
-  let catalogs = command_target_publication_catalogs(publication)
-  let exact = command_target_publication_work(publication)
+  let catalogs = @query_program.command_target_publication_catalogs(publication)
+  let exact = @query_program.command_target_publication_work(publication)
   let limits : @contract.Limits = {
     max_nodes: 0,
     max_depth: 0,
     max_text_bytes: 0,
   }
   assert_true(
-    bind_command_target_publication(catalogs, [target_alias], limits, exact)
+    @query_program.bind_command_target_publication(
+      catalogs,
+      [target_alias],
+      limits,
+      exact,
+    )
     is Ok(_),
   )
   assert_true(
-    bind_command_target_publication(catalogs, [target_alias], limits, exact - 1)
+    @query_program.bind_command_target_publication(
+      catalogs,
+      [target_alias],
+      limits,
+      exact - 1,
+    )
     is Err(WorkLimit),
   )
   let copy = command_publication_bind("legacy-field")
-  let other = resolve_command_target_binding(copy, target_alias.name, 100).unwrap()
+  let other = @query_program.resolve_command_target_binding(
+    copy,
+    target_alias.name,
+    100,
+  ).unwrap()
   assert_eq(
-    resolved_command_target_identity(selected),
-    resolved_command_target_identity(other),
+    @query_program.resolved_command_target_identity(selected),
+    @query_program.resolved_command_target_identity(other),
   )
   assert_true(
     !physical_equal(
       @environment.member_environment(
         @environment.command_target_member(
-          resolved_command_target_contract(selected),
+          @query_program.resolved_command_target_contract(selected),
         ),
       ),
       @environment.member_environment(
         @environment.command_target_member(
-          resolved_command_target_contract(other),
+          @query_program.resolved_command_target_contract(other),
         ),
       ),
     ),

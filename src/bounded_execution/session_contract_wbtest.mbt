@@ -2,7 +2,7 @@
 /// A contract oracle over command history. It knows no Session fields: work
 /// is the amount removed from an initial demand, tokens count admitted calls,
 /// and reclamation is a separate obligation after an observed terminal result.
-fn check_session_contract_trace(commands : Array[Int]) -> Unit raise {
+fn check_session_contract_trace(commands : Array[Int32]) -> Unit raise {
   let owner = control()
   let actual = { current: 0, limit: 3, cleanup_calls: 0, cleanup_ready: false, }
   let (session, first) = start(
@@ -64,7 +64,7 @@ fn check_session_contract_trace(commands : Array[Int]) -> Unit raise {
               work == (3 - demand).to_int64(),
             )
           } else {
-            demand = Int::max(0, demand - quantum)
+            demand = Int32::max(0, demand - quantum)
             let expected = (3 - demand).to_int64()
             if demand == 0 {
               stopped = true
@@ -161,7 +161,7 @@ test "session contract checks Int64 boundaries and reentrant resume" {
   // Reentrant access is blocked before invoking the kernel again.
   let nested = Ref(None)
   let perform = Ref(fn() -> Unit { () })
-  let step : (CounterState, Int, Reader) -> KernelStep[Int, String] = fn(
+  let step : (CounterState, Int32, Reader) -> KernelStep[Int32, String] = fn(
     _,
     _,
     _,

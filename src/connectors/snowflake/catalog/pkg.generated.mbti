@@ -8,41 +8,41 @@ import {
 }
 
 // Values
-pub fn partition_cell(Partition, Int, Int) -> @value_admission.CheckedValue?
+pub fn partition_cell(Partition, Int32, Int32) -> @value_admission.CheckedValue?
 
 pub fn partition_matches_original(Partition, ResultSet) -> Bool
 
-pub fn partition_ordinal(Partition) -> Int
+pub fn partition_ordinal(Partition) -> Int32
 
 pub fn partition_response_sha256(Partition) -> String
 
-pub fn partition_row_count(Partition) -> Int
+pub fn partition_row_count(Partition) -> Int32
 
-pub fn project_partition(Bytes, ResultSet, Int, ResponseLimits) -> Result[Partition, ResponseIssue]
+pub fn project_partition(Bytes, ResultSet, Int32, ResponseLimits) -> Result[Partition, ResponseIssue]
 
 pub fn project_result_set(Bytes, ResponseLimits) -> Result[ResultSet, ResponseIssue]
 
-pub fn project_result_set_with_contracts(Bytes, ResponseLimits, Array[(String, @value_contract.Contract)], Int) -> Result[ResultSet, ResponseIssue]
+pub fn project_result_set_with_contracts(Bytes, ResponseLimits, Array[(String, @value_contract.Contract)], Int32) -> Result[ResultSet, ResponseIssue]
 
 pub fn project_running_statement(Bytes, ResponseLimits) -> Result[String, ResponseIssue]
 
-pub fn result_set_cell(ResultSet, Int, Int) -> @value_admission.CheckedValue?
+pub fn result_set_cell(ResultSet, Int32, Int32) -> @value_admission.CheckedValue?
 
-pub fn result_set_column_contract(ResultSet, Int) -> @value_contract.Contract?
+pub fn result_set_column_contract(ResultSet, Int32) -> @value_contract.Contract?
 
-pub fn result_set_column_count(ResultSet) -> Int
+pub fn result_set_column_count(ResultSet) -> Int32
 
-pub fn result_set_column_name(ResultSet, Int) -> String?
+pub fn result_set_column_name(ResultSet, Int32) -> String?
 
 pub fn result_set_handle(ResultSet) -> String
 
-pub fn result_set_partition_count(ResultSet) -> Int
+pub fn result_set_partition_count(ResultSet) -> Int32
 
-pub fn result_set_partition_rows(ResultSet, Int) -> Int64?
+pub fn result_set_partition_rows(ResultSet, Int32) -> Int64?
 
 pub fn result_set_response_sha256(ResultSet) -> String
 
-pub fn result_set_row_count(ResultSet) -> Int
+pub fn result_set_row_count(ResultSet) -> Int32
 
 pub fn result_set_total_rows(ResultSet) -> Int64
 
@@ -57,6 +57,7 @@ pub struct Partition {
   // private fields
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ResponseIssue {
   InvalidLimits
   BudgetExceeded
@@ -72,17 +73,17 @@ pub(all) enum ResponseIssue {
   ValueOutOfRange(String)
   ValueBeyondScale(String)
   ValueAdmission(String, @value_admission.Issue)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct ResponseLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_columns : Int
-  max_name_units : Int
-  max_handle_units : Int
-  max_partitions : Int
-  max_rows : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_columns : Int32
+  max_name_units : Int32
+  max_handle_units : Int32
+  max_partitions : Int32
+  max_rows : Int32
   max_total_rows : Int64
 }
 

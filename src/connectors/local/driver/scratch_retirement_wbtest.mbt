@@ -3,7 +3,7 @@ test "managed scratch retirement keeps roots beyond one cleanup slice" {
   let cursor = local_managed_scratch_retirement()
   let bridges = Array::makei(70, index => Ref(Some(index)))
   let imports = Array::makei(3, index => Ref(Some(index + 100)))
-  let reads : Array[Int?] = [Some(200), Some(201), Some(202), None, Some(204)]
+  let reads : Array[Int32?] = [Some(200), Some(201), Some(202), None, Some(204)]
   let cids : Array[String?] = [Some("first"), Some("second")]
   let issuers = [300, 301, 302, 303]
   assert_false(
@@ -43,9 +43,9 @@ test "managed scratch retirement keeps roots beyond one cleanup slice" {
 ///|
 test "managed scratch retirement counts boundaries and issuer roots in its slice" {
   let cursor = local_managed_scratch_retirement()
-  let bridges : Array[Ref[Int?]] = []
-  let imports : Array[Ref[Int?]] = []
-  let reads : Array[Int?] = []
+  let bridges : Array[Ref[Int32?]] = []
+  let imports : Array[Ref[Int32?]] = []
+  let reads : Array[Int32?] = []
   let cids : Array[String?] = []
   let issuers = Array::makei(130, index => index)
   // Four empty-collection boundaries leave sixty issuer pops in the first slice.
@@ -73,11 +73,11 @@ test "managed scratch retirement counts boundaries and issuer roots in its slice
 ///|
 test "managed scratch retirement closes an empty collection set" {
   let cursor = local_managed_scratch_retirement()
-  let bridges : Array[Ref[Int?]] = []
-  let imports : Array[Ref[Int?]] = []
-  let reads : Array[Int?] = []
+  let bridges : Array[Ref[Int32?]] = []
+  let imports : Array[Ref[Int32?]] = []
+  let reads : Array[Int32?] = []
   let cids : Array[String?] = []
-  let issuers : Array[Int] = []
+  let issuers : Array[Int32] = []
   assert_true(
     advance_local_managed_scratch_retirement(
       cursor, bridges, imports, reads, cids, issuers,
@@ -91,10 +91,10 @@ test "managed scratch retirement requires the final phase boundary" {
   for bridge_count in [59, 60] {
     let cursor = local_managed_scratch_retirement()
     let bridges = Array::makei(bridge_count, index => Ref(Some(index)))
-    let imports : Array[Ref[Int?]] = []
-    let reads : Array[Int?] = []
+    let imports : Array[Ref[Int32?]] = []
+    let reads : Array[Int32?] = []
     let cids : Array[String?] = []
-    let issuers : Array[Int] = []
+    let issuers : Array[Int32] = []
     // Each set needs its five phase boundaries even when later sets are empty.
     assert_eq(
       advance_local_managed_scratch_retirement(
@@ -118,10 +118,10 @@ test "managed scratch retirement waits for a reentrant callback to return" {
   let uses = Ref(0)
   let disposed = Ref(false)
   let bridges = [Ref(Some(7))]
-  let imports : Array[Ref[Int?]] = []
-  let reads : Array[Int?] = []
+  let imports : Array[Ref[Int32?]] = []
+  let reads : Array[Int32?] = []
   let cids : Array[String?] = []
-  let issuers : Array[Int] = []
+  let issuers : Array[Int32] = []
   let release = fn() {
     if disposed.val && uses.val == 0 {
       advance_local_managed_scratch_retirement(
@@ -130,7 +130,7 @@ test "managed scratch retirement waits for a reentrant callback to return" {
       |> ignore
     }
   }
-  let during : Ref[(Int?, Bool, Int)] = Ref((None, false, 0))
+  let during : Ref[(Int32?, Bool, Int32)] = Ref((None, false, 0))
   with_managed_scratch_use(uses, release, fn() {
     disposed.val = true
     release()

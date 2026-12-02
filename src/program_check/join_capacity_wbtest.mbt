@@ -3,9 +3,9 @@
 // coordinates or expected acceptance from an already checked Program.
 fn local_join_capacity_fixture(
   environment : @environment.WireEnvironment,
-  maximum : Int,
-  step : Int,
-  proofs? : Array[@wire.ProgramProofClaim] = [],
+  maximum : Int32,
+  step : Int32,
+  proofs~ : Array[@wire.ProgramProofClaim] = [],
 ) -> @host.HostSources raise @encode.EncodeFailure {
   let policy = @environment.capacity_policy(
     @environment.read_capacity(environment, {
@@ -93,10 +93,10 @@ test "formal join rejects missing capacity and missing full-join identity atomic
         SourceFailure::SourceView(
           Context(
             Stages(
-              Capacity(stage, visit, JoinCollection(MissingApplication(step)))
-            )
-          )
-        )
+              Capacity(stage, visit, JoinCollection(MissingApplication(step))),
+            ),
+          ),
+        ),
       ) => {
         assert_false(full)
         assert_eq(stage, 1)

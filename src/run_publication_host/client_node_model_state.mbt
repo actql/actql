@@ -10,10 +10,11 @@ struct ClientNodeModelStateWriter {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientNodeModelStateIssue {
   Layout(ClientModelPreparationLayoutIssue)
   State(@resources.OriginalStateWriteIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 // The original scope binding, selected layout and current bootstrap are checked
@@ -30,9 +31,9 @@ pub fn prepare_client_node_model_read_state(
   runtime_artifact_cid : String,
   layout_artifact_cid : String,
   probability : @environment.DecisionProbabilityProfile?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientNodeModelStateWriter, ClientNodeModelStateIssue] {
   if scope.group is Some(_) {
     return Err(State(@resources.Original(@resources.SpentClaim)))
@@ -95,7 +96,7 @@ pub fn advance_client_node_model_read_state(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   plan : ClientInferPlanGraph,
-  quantum : Int,
+  quantum : Int32,
 ) -> @resources.OriginalStateWritePoll {
   guard value.read is Some(read) else {
     return @resources.StateWriteFailed(@resources.Terminal, work=0)

@@ -174,7 +174,7 @@ fn prepare_managed_duckdb_failure_step(
 /// a persistent execution state or a wire protocol.
 fn managed_duckdb_failure_action_code(
   action : ManagedDuckDBFailureAction,
-) -> Int {
+) -> Int32 {
   match action {
     CancelManagedOutput => 0
     CloseManagedOutputOwners => 1
@@ -191,7 +191,7 @@ fn managed_duckdb_failure_action_code(
 ///|
 pub fn managed_duckdb_failure_progress_action_code(
   progress : ManagedDuckDBFailureProgress,
-) -> Int {
+) -> Int32 {
   managed_duckdb_failure_action_code(
     prepare_managed_duckdb_failure_step(
       progress.output_cancel_attempted,
@@ -264,7 +264,7 @@ fn prepare_managed_duckdb_failure_retry_step(
 ///|
 fn managed_duckdb_failure_retry_action_code(
   action : ManagedDuckDBFailureRetryAction,
-) -> Int {
+) -> Int32 {
   match action {
     RetryManagedNativeCleanup => 0
     RetryManagedOutputCleanup => 1
@@ -277,7 +277,7 @@ pub fn managed_duckdb_failure_retry_progress_action_code(
   progress : ManagedDuckDBFailureRetryProgress,
   native_pending : Bool,
   output_pending : Bool,
-) -> Int {
+) -> Int32 {
   managed_duckdb_failure_retry_action_code(
     prepare_managed_duckdb_failure_retry_step(
       native_pending,

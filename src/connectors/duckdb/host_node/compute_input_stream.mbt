@@ -3,7 +3,7 @@
 pub fn compute_host_resident_input_reuse(
   run : ComputeNodeRun,
   inputs : @duckdb_driver.DuckDBResidentInputs,
-  port : Int,
+  port : Int32,
 ) -> Bool raise NodeHostFailure {
   let input = compute_host_input_read(run, port)
   guard @duckdb_driver.resident_input_scan_reuse(inputs, port, input)
@@ -21,7 +21,7 @@ pub fn compute_host_resident_input_reuse(
 #export_name("computeHostInputValuesReuse")
 pub fn compute_host_input_values_reuse(
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
 ) -> Bool {
   !run.closed &&
   @duckdb_compute.reuse_duckdb_compute_input_values(run.attempt, port)
@@ -32,7 +32,7 @@ pub fn compute_host_input_values_reuse(
 #export_name("computeHostInputDemandReuse")
 pub fn compute_host_input_demand_reuse(
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
 ) -> Bool {
   !run.closed &&
   @duckdb_compute.reuse_duckdb_compute_input_demand(run.attempt, port)
@@ -42,8 +42,8 @@ pub fn compute_host_input_demand_reuse(
 #export_name("computeHostInputDemandColumn")
 pub fn compute_host_input_demand_column(
   run : ComputeNodeRun,
-  port : Int,
-) -> Int? {
+  port : Int32,
+) -> Int32? {
   if run.closed {
     return None
   }
@@ -54,7 +54,7 @@ pub fn compute_host_input_demand_column(
 #export_name("computeHostInputDemandPhysicalBegin")
 pub fn compute_host_input_demand_physical_begin(
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
   fields : String,
 ) -> @duckdb.PhysicalResult raise NodeHostFailure {
   if run.closed {
@@ -75,9 +75,9 @@ pub fn compute_host_input_demand_physical_begin(
 #export_name("computeHostInputDemandPhysicalAccept")
 pub fn compute_host_input_demand_physical_accept(
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
   physical : @duckdb.PhysicalResult,
-  rows : Int,
+  rows : Int32,
   data : String,
 ) -> Unit raise NodeHostFailure {
   if run.closed {
@@ -100,10 +100,10 @@ pub fn compute_host_input_demand_physical_accept(
 #export_name("computeHostInputFileSql")
 pub fn compute_host_input_file_sql(
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
   wire : @execution.RowWireLimits,
-  max_row_bytes : Int,
-  max_sql_bytes : Int,
+  max_row_bytes : Int32,
+  max_sql_bytes : Int32,
 ) -> (String, String)? {
   if run.closed {
     return None
@@ -121,7 +121,7 @@ pub fn compute_host_input_file_sql(
 #export_name("computeHostInputRead")
 pub fn compute_host_input_read(
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
 ) -> @execution.ProducerRead raise NodeHostFailure {
   if run.closed {
     raise InvalidCommand
@@ -140,7 +140,7 @@ pub fn compute_host_input_read(
 #export_name("computeHostInputPhysicalBegin")
 pub fn compute_host_input_physical_begin(
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
   fields : String,
 ) -> @duckdb.PhysicalResult raise NodeHostFailure {
   if run.closed {
@@ -161,9 +161,9 @@ pub fn compute_host_input_physical_begin(
 #export_name("computeHostInputPhysicalAccept")
 pub fn compute_host_input_physical_accept(
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
   physical : @duckdb.PhysicalResult,
-  rows : Int,
+  rows : Int32,
   data : String,
 ) -> Unit raise NodeHostFailure {
   if run.closed {
@@ -194,9 +194,9 @@ pub fn compute_host_input_material(
 #export_name("computeHostInputStreamBegin")
 pub fn compute_host_input_stream_begin(
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
   wire : @execution.RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Unit raise NodeHostFailure {
   if run.closed || max_batch_bytes > run.transport.max_bytes {
     raise InvalidCommand
@@ -217,7 +217,7 @@ pub fn compute_host_input_stream_begin(
 #export_name("computeHostInputStreamAppend")
 pub fn compute_host_input_stream_append(
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
   row : String,
   limits : @execution.RetainedRowDecodeLimits,
 ) -> String raise NodeHostFailure {
@@ -226,10 +226,10 @@ pub fn compute_host_input_stream_append(
   }
   let parameters = match
     @duckdb_compute.append_duckdb_compute_input_stream(run.attempt, port, row, {
-      max_bytes: Int::min(limits.max_bytes, run.transport.max_bytes),
-      max_nodes: Int::min(limits.max_nodes, run.transport.max_nodes),
+      max_bytes: Int32::min(limits.max_bytes, run.transport.max_bytes),
+      max_nodes: Int32::min(limits.max_nodes, run.transport.max_nodes),
       max_depth: limits.max_depth,
-      max_text_bytes: Int::min(
+      max_text_bytes: Int32::min(
         limits.max_text_bytes,
         run.transport.max_text_bytes,
       ),
@@ -261,7 +261,7 @@ pub fn compute_host_input_stream_append(
 #export_name("computeHostInputStreamVerify")
 pub fn compute_host_input_stream_verify(
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
   row : String,
   limits : @execution.RetainedRowDecodeLimits,
 ) -> Unit raise NodeHostFailure {
@@ -274,10 +274,10 @@ pub fn compute_host_input_stream_verify(
       port,
       row,
       {
-        max_bytes: Int::min(limits.max_bytes, run.transport.max_bytes),
-        max_nodes: Int::min(limits.max_nodes, run.transport.max_nodes),
+        max_bytes: Int32::min(limits.max_bytes, run.transport.max_bytes),
+        max_nodes: Int32::min(limits.max_nodes, run.transport.max_nodes),
         max_depth: limits.max_depth,
-        max_text_bytes: Int::min(
+        max_text_bytes: Int32::min(
           limits.max_text_bytes,
           run.transport.max_text_bytes,
         ),
@@ -293,7 +293,7 @@ pub fn compute_host_input_stream_verify(
 #export_name("computeHostInputStreamFinish")
 pub fn compute_host_input_stream_finish(
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
 ) -> Unit raise NodeHostFailure {
   if run.closed {
     raise InvalidCommand

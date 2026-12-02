@@ -21,8 +21,8 @@ pub(all) enum CapabilityInstallationIssue {
   InvalidLimits
   EntryLimit
   RegistryClosed
-  ForeignRegistration(Int)
-  DuplicateRegistration(Int)
+  ForeignRegistration(Int32)
+  DuplicateRegistration(Int32)
 }
 
 ///|
@@ -34,8 +34,8 @@ pub(all) enum CapabilityInstallationIssue {
 pub fn[T] install_capability_implementations(
   registry : CapabilityRegistry,
   entries : Array[(CapabilityRegistration, T)],
-  max_entries : Int,
-  registry_order? : Bool = false,
+  max_entries : Int32,
+  registry_order~ : Bool = false,
 ) -> Result[CapabilityImplementations[T], CapabilityInstallationIssue] {
   if max_entries < 0 {
     return Err(InvalidLimits)
@@ -48,7 +48,7 @@ pub fn[T] install_capability_implementations(
   }
   // Registration position is private, bounded and stable for this registry.
   // It is not an implementation ID, semantic identity or resource binding.
-  let seen : Map[Int, Bool] = Map([])
+  let seen : Map[Int32, Bool] = Map([])
   for index, (registration, _) in entries {
     if !capability_registration_matches(registration, registry) {
       return Err(ForeignRegistration(index))
@@ -89,7 +89,7 @@ pub fn[T] capability_implementation(
 /// retained after closure; actual implementation lookup still checks liveness.
 pub fn[T] capability_implementation_registrations(
   installed : CapabilityImplementations[T],
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Array[CapabilityRegistration]? {
   if max_entries < 0 || installed.entries.length() > max_entries {
     return None
@@ -104,7 +104,7 @@ pub fn[T] capability_implementation_registrations(
 pub fn[T, U] project_capability_implementations(
   installed : CapabilityImplementations[T],
   project : (T) -> U,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[CapabilityImplementations[U], CapabilityInstallationIssue] {
   if max_entries < 0 {
     return Err(InvalidLimits)

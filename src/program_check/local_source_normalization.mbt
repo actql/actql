@@ -4,8 +4,8 @@
 /// Catalog nor discharges Source permission, currentness or execution checks.
 fn local_source_normalization_entry(
   source : @sourceviews.ResolvedInput,
-  available : Int,
-) -> (LocalCommonNormalizationEntry, Int)? {
+  available : Int32,
+) -> (LocalCommonNormalizationEntry, Int32)? {
   let declaration = @sourceviews.declaration(source)
   guard declaration.view is None && @sourceviews.selection(source) is SoleView else {
     return None

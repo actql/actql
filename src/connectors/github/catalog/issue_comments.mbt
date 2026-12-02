@@ -14,6 +14,7 @@ let comment_read_query_suffix : String = " { id number updatedAt repository { __
 /// A comment's public numeric key and its separate opaque provider identity.
 /// Neither is permission; the Source projection exports only the six declared
 /// comment columns. The opaque ID remains with the original acquisition.
+#derive(Eq, Debug)
 pub(all) struct IssueCommentRow {
   id : Int64
   node_id : String
@@ -22,33 +23,35 @@ pub(all) struct IssueCommentRow {
   body : String
   created_at : String
   updated_at : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// The original native subject selected by the repository-bound enumeration.
 /// A caller-supplied value is DATA, not an admitted Source or credential use.
+#derive(Eq, Debug)
 pub(all) struct IssueCommentSubject {
   node_id : String
   number : Int64
   native_type : String
   updated_at : String
   repository : GraphqlRepository
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct GraphqlIssueCommentPage {
   subject : IssueCommentSubject
   rows : Array[IssueCommentRow]
   has_next_page : Bool
   end_cursor : String?
-} derive(Eq, Debug)
+}
 
 ///|
 /// Only the subject type changes between these fixed read-only documents.
 /// Refetching by opaque node ID never falls back to a repository access name.
 pub fn issue_comments_request(
   subject : IssueCommentSubject,
-  first : Int,
+  first : Int32,
   after : String?,
 ) -> Result[String, GraphqlRequestIssue] {
   if !valid_subject_id(subject.node_id) {
@@ -69,10 +72,10 @@ pub fn issue_comments_request(
   Ok(
     (
       {
-        "query": query.to_json(),
+        "query": Json(query),
         "variables": {
-          "id": subject.node_id.to_json(),
-          "first": first.to_json(),
+          "id": Json(subject.node_id),
+          "first": Json(first),
           "after": optional_json(after),
         },
       } : Json).stringify(),
@@ -240,12 +243,13 @@ pub fn project_issue_comments_response(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct GraphqlIssueCommentSubjectsPage {
   repository : GraphqlRepository
   subjects : Array[IssueCommentSubject]
   has_next_page : Bool
   end_cursor : String?
-} derive(Eq, Debug)
+}
 
 ///|
 /// Enumerate real subjects by the already published repository node. Comments
@@ -253,7 +257,7 @@ pub(all) struct GraphqlIssueCommentSubjectsPage {
 pub fn issue_comment_subjects_request(
   repository_id : String,
   native_type : String,
-  first : Int,
+  first : Int32,
   after : String?,
 ) -> Result[String, GraphqlRequestIssue] {
   if !valid_subject_id(repository_id) {
@@ -276,10 +280,10 @@ pub fn issue_comment_subjects_request(
   Ok(
     (
       {
-        "query": query.to_json(),
+        "query": Json(query),
         "variables": {
-          "id": repository_id.to_json(),
-          "first": first.to_json(),
+          "id": Json(repository_id),
+          "first": Json(first),
           "after": optional_json(after),
         },
       } : Json).stringify(),
@@ -366,8 +370,8 @@ pub fn project_issue_comment_subjects_response(
 ///|
 // Quantity of the SAME fixed fragments used by both original request builders.
 // No request or response is constructed to obtain this immutable geometry.
-pub fn comment_read_query_units() -> Int {
-  Int::max(
+pub fn comment_read_query_units() -> Int32 {
+  Int32::max(
     comment_read_query_prefix.length() +
     "PullRequest".length() +
     comment_read_query_suffix.length(),

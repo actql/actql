@@ -7,9 +7,9 @@ struct NativeResidentEffectCreatedTargets {
   materials : @host.ClientEffectRunMaterials
   inputs : @strategy.CapturedEffectInputs
   request : @host.ClientRequestIdentity
-  stage : Int
+  stage : Int32
   effect_id : String
-  local_result : Int
+  local_result : Int32
   requests : Array[@catalog.SingleWriteRequest]
 }
 
@@ -19,9 +19,9 @@ fn NativeResidentEffectCreatedTargets::matches(
   consumer : @resident.ResidentSourceCompute,
   materials : @host.ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
-  stage : Int,
+  stage : Int32,
   effect_id : String,
-  local_result : Int,
+  local_result : Int32,
 ) -> Bool {
   physical_equal(self.consumer, consumer) &&
   physical_equal(self.materials.prepared, materials.prepared) &&
@@ -46,20 +46,20 @@ pub fn prepare_native_resident_effect_created_targets(
   consumer : @resident.ResidentSourceCompute,
   materials : @host.ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
-  stage : Int,
+  stage : Int32,
   effect_id : String,
-  local_result : Int,
+  local_result : Int32,
   mapping : @catalog.ExecutionMapping,
   projection : @catalog.WriteProjection,
   api_version : String,
   export_limits : @host.PublicationOutputExportLimits,
   body_limits : @catalog.WriteBodyLimits,
   request_limits : @catalog.WriteRequestLimits,
-  max_rows : Int,
-  max_fields : Int,
-  max_work : Int,
-  max_utf16_units : Int,
-  max_total_bytes : Int,
+  max_rows : Int32,
+  max_fields : Int32,
+  max_work : Int32,
+  max_utf16_units : Int32,
+  max_total_bytes : Int32,
 ) -> Result[NativeResidentEffectCreatedTargets, NativeResidentEffectTargetIssue] {
   if max_rows < 1 ||
     max_work < 1 ||
@@ -98,7 +98,7 @@ pub fn prepare_native_resident_effect_created_targets(
   let requests : Array[@catalog.SingleWriteRequest] = []
   let mut remaining = max_total_bytes
   let mut failure : NativeResidentEffectTargetIssue? = None
-  let receive = (index : Int, selector : String, changes : String) => {
+  let receive = (index : Int32, selector : String, changes : String) => {
     let prepare = () => {
       if index != requests.length() ||
         index >= max_rows ||

@@ -213,7 +213,7 @@ test "join refinement retains exact key owners and keeps empty side rules" {
 ///|
 fn unique_join_operand(
   n : Int64,
-  unique? : Bool = true,
+  unique~ : Bool = true,
 ) -> (@pipeline.CheckedPipeline, @capacity_program_step.StepBound) {
   if !unique {
     let p = pipeline(

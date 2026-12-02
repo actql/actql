@@ -22,7 +22,7 @@ fn operational_require(value : Bool) -> Unit {
 fn inspect_operational_estimate(
   dispatch : @standard_host.StrategyHostDispatch,
   request : @strategy.PolicyRequest,
-  task : Int,
+  task : Int32,
   root : String,
   profile_revision : String,
   pins : Array[String],
@@ -133,7 +133,7 @@ fn inspect_operational_estimate(
 ///|
 priv struct EmpiricalProbe {
   mode : String
-  position : Int?
+  position : Int32?
   root : String
   profile_revision : String
   template_pin : String
@@ -149,7 +149,7 @@ fn commit_empirical_probe(
   probe : EmpiricalProbe,
   dispatch : @standard_host.StrategyHostDispatch,
   request : @strategy.PolicyRequest,
-  task : Int,
+  task : Int32,
   ledger : @resources.Ledger,
 ) -> String? {
   if (!probe.whole_run && task != 1) ||
@@ -224,9 +224,9 @@ fn commit_empirical_probe(
         "task-processing-median"
       }) +
       "\",\"positions\":" +
-      ranking.positions.to_json().stringify() +
+      Json(ranking.positions).stringify() +
       ",\"selected_position\":" +
-      ranking.selected_position.to_json().stringify() +
+      Json(ranking.selected_position).stringify() +
       "}",
     )
     operational_require(@resources.ledger_usage(ledger) == before)
@@ -325,8 +325,8 @@ fn optional_quantity_json(value : Int64?) -> String {
 }
 
 ///|
-fn int_option(matches : @argparse.Matches, name : String) -> Int {
-  let parsed : Int = @string.from_str(required(matches, name)) catch {
+fn int_option(matches : @argparse.Matches, name : String) -> Int32 {
+  let parsed : Int32 = @string.from_str(required(matches, name)) catch {
     _ => abort("invalid integer option --" + name)
   }
   if parsed < 1 {
@@ -350,7 +350,7 @@ fn int64_option(matches : @argparse.Matches, name : String) -> Int64 {
 fn task_rates_option(
   matches : @argparse.Matches,
   name : String,
-  task_count : Int,
+  task_count : Int32,
 ) -> Array[Int64] {
   let raw = required(matches, name)
   if raw == "-" {
@@ -376,7 +376,7 @@ fn task_rates_option(
 ///|
 fn resident_estimates_option(
   matches : @argparse.Matches,
-  task_count : Int,
+  task_count : Int32,
 ) -> @example.NativeResidentEstimateProfile? {
   let names = [
     "resident-task-ms", "resident-prepare-ms", "resident-cleanup-ms", "resident-import-ms",
@@ -518,7 +518,7 @@ fn execute_timed_native_strategy_run(
   dispatch : @standard_host.StrategyHostDispatch,
   captured : @strategy.CapturedDAG,
   ledger : @resources.Ledger,
-  stop_after_task : Int?,
+  stop_after_task : Int32?,
   operational : (String, String, Array[String], @clock.NativeTrustedClock)?,
   empirical : EmpiricalProbe?,
 ) -> Result[Unit, @host.NativeStandardStrategyRunIssue] {
@@ -713,11 +713,16 @@ fn execute_timed_native_strategy_run(
         // Preserve the owner's rejected assessments as well as feasible
         // policy candidates. Unknown estimates and capacity refusals stay
         // distinguishable from an executed physical provider.
+        let explanation = Ok(
+          @strategy.explain_captured_strategy(captured, 65536, 10000),
+        ) catch {
+          issue => Err(issue)
+        }
         println(
           "compute-explanation:" +
           next_task.to_string() +
           ":" +
-          @strategy.explain_captured_strategy(captured, 65536, 10000).unwrap(),
+          explanation.unwrap(),
         )
         let revision = @strategy.strategy_history_at(
           captured,
@@ -893,7 +898,7 @@ fn execute_timed_native_strategy_run(
 /// cost stays inside the enclosing execution interval and is recorded separately.
 fn emit_owner_observation(
   boundary : String,
-  task : Int,
+  task : Int32,
   run : @host.NativeStandardStrategyRun,
   ledger : @resources.Ledger,
 ) -> Unit {
@@ -954,8 +959,8 @@ fn emit_owner_observation(
 fn close_observed_run(
   run : @host.NativeStandardStrategyRun,
   ledger : @resources.Ledger,
-  task : Int,
-  observe_before? : Bool = true,
+  task : Int32,
+  observe_before~ : Bool = true,
 ) -> Unit {
   if observe_before {
     emit_owner_observation("before-close", task, run, ledger)
@@ -1105,7 +1110,7 @@ fn main {
   // A candidate position is zero-based, unlike positive fixture counts.
   // Admit this input before opening Source or allocating Native resources.
   let empirical_position = if empirical_mode == "forced" {
-    let position : Int = @string.from_str(
+    let position : Int32 = @string.from_str(
       required(matches, "empirical-position"),
     ) catch {
       _ => abort("invalid candidate position")
@@ -1445,7 +1450,7 @@ fn main {
       max_cells: (source_rows + task_rows) * columns,
       max_parameters: columns + 100,
       max_sql_bytes: 100000,
-      max_batch_rows: Int::min(source_rows, 1000),
+      max_batch_rows: Int32::min(source_rows, 1000),
     },
     @example.application_native_retained_task_transfer_capacity(app),
     // The selected execution envelope also reserves decoder and query scratch.
@@ -1466,7 +1471,7 @@ fn main {
       },
       max_batch_bytes: batch_bytes,
       // The configured transport admits at most 512 rows per physical frame.
-      max_chunk_rows: Int::min(task_rows, 512),
+      max_chunk_rows: Int32::min(task_rows, 512),
     },
     observe_phase?,
     performance?,
@@ -1711,7 +1716,7 @@ fn main {
       @execution.completed_column_name(output, column).unwrap(),
     )
   }
-  println("result-schema-fields:" + schema_fields.to_json().stringify())
+  println("result-schema-fields:" + Json(schema_fields).stringify())
   let cid = @execution.row_wire_cid(
     @execution.identify_completed_rows(output, {
       max_columns: columns,

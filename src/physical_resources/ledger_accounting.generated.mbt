@@ -29,7 +29,7 @@ pub fn ledger_limits_usage_values(ledger : Ledger) -> Array[Int64] {
 }
 
 ///|
-pub fn ledger_usage_values(usage : LedgerUsage) -> Array[Int64] {
+pub fn ledger_usage_values(usage : LedgerUsage) -> FixedArray[Int64] {
   [
     usage.planning_work.to_int64(),
     usage.attempts.to_int64(),

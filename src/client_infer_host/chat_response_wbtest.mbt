@@ -4,7 +4,7 @@
 fn install_saved_chat_response_fixture(
   fixture : RawSaveFixture,
   body : String,
-  status? : Int = 200,
+  status~ : Int32 = 200,
 ) -> Unit {
   let bytes = @utf8.encode(body)
   let save = @model.observe_model_raw_capture(

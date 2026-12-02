@@ -1,9 +1,9 @@
 ///|
 fn local_source_program_fixture(
-  unknown_input? : Bool = false,
-  first_by_order? : Bool = false,
-  unused_operation? : Bool = false,
-  third_stage? : Bool = false,
+  unknown_input~ : Bool = false,
+  first_by_order~ : Bool = false,
+  unused_operation~ : Bool = false,
+  third_stage~ : Bool = false,
 ) -> @syntax.Program {
   let stage_count = if third_stage { 3 } else { 2 }
   @syntax.parse(
@@ -58,11 +58,11 @@ fn local_source_program_fixture(
 
 ///|
 fn prepared_local_source_fixture(
-  unknown_input? : Bool = false,
-  first_by_order? : Bool = false,
-  unused_operation? : Bool = false,
-  third_stage? : Bool = false,
-  environment? : @environment.WireEnvironment? = None,
+  unknown_input~ : Bool = false,
+  first_by_order~ : Bool = false,
+  unused_operation~ : Bool = false,
+  third_stage~ : Bool = false,
+  environment~ : @environment.WireEnvironment? = None,
 ) -> @stage_results.PreparedLocalSource {
   let stage_count = if third_stage { 3 } else { 2 }
   let program = local_source_program_fixture(
@@ -95,17 +95,17 @@ fn prepared_local_source_fixture(
 
 ///|
 fn prepared_local_context_fixture(
-  first_by_order? : Bool = false,
-  unused_operation? : Bool = false,
-  third_stage? : Bool = false,
-  environment? : @environment.WireEnvironment? = None,
+  first_by_order~ : Bool = false,
+  unused_operation~ : Bool = false,
+  third_stage~ : Bool = false,
+  environment~ : @environment.WireEnvironment? = None,
 ) -> (
-  StageContexts,
+  @pipeline_check_context.StageContexts,
   @stage_results.ResultWiring,
   Array[@local_inputs.Attached],
   @stages.BoundOperations,
   @stage_results.Checked,
-  Array[BoundParameters],
+  Array[@pipeline_check_context.BoundParameters],
 ) {
   let stage_count = if third_stage { 3 } else { 2 }
   let prepared_source = prepared_local_source_fixture(
@@ -131,7 +131,7 @@ fn prepared_local_context_fixture(
       // These two scalar derives have no acquired inputs or capacity claims.
       // The existing admission fixture still runs application coverage; this
       // is not a generic empty-proof default for other operations.
-      materials.push(CapacityMaterial::{
+      materials.push(@pipeline_check_context.CapacityMaterial::{
         sources: empty_capacity_sources(),
         consumers: [],
       })
@@ -140,7 +140,7 @@ fn prepared_local_context_fixture(
   }
   let bound = @stage_results.local_source_operations(prepared_source)
   let checked = @stage_results.local_source_results(prepared_source)
-  let stages = prepare_local_stage_contexts(
+  let stages = @pipeline_check_context.prepare_local_stage_contexts(
     prepared_source,
     stage_materials,
     policy(),
@@ -153,7 +153,7 @@ fn prepared_local_context_fixture(
     },
   ).unwrap()
   let contexts = Array::makei(stage_count, i => {
-    stage_context_at(stages, i).unwrap()
+    @pipeline_check_context.stage_context_at(stages, i).unwrap()
   })
   (stages, wiring, locals, bound, checked, contexts)
 }
@@ -161,13 +161,13 @@ fn prepared_local_context_fixture(
 ///|
 test "prepared Local Program composes binding order capacity and input checks without reissuing stages" {
   let (stages, wiring, locals, bound, _, _) = prepared_local_context_fixture()
-  let wired = attach_result_wiring(
+  let wired = @pipeline_check_context.attach_result_wiring(
     stages,
     wiring,
     max_work=10000000,
     max_text_bytes=10000000,
   ).unwrap()
-  let checked = attach_local_inputs(
+  let checked = @pipeline_check_context.attach_local_inputs(
     wired,
     locals,
     max_work=10000000,
@@ -178,7 +178,7 @@ test "prepared Local Program composes binding order capacity and input checks wi
   let refs = @stages.operations_index(operations)
   assert_eq(@references.reference_count(refs), 2)
   for i in 0..<2 {
-    let retained = local_inputs_at(checked, i).unwrap()
+    let retained = @pipeline_check_context.local_inputs_at(checked, i).unwrap()
     assert_true(
       physical_equal(
         @local_inputs.attached_stage(retained),
@@ -197,9 +197,9 @@ test "prepared Local Program composes binding order capacity and input checks wi
     @stage_results.wiring_imports_at(wiring, 1).unwrap(),
   )
   assert_eq(@stage_results.import_count(imported), 2)
-  let used = input_usage(checked)
+  let used = @pipeline_check_context.input_usage(checked)
   assert_true(
-    attach_local_inputs(
+    @pipeline_check_context.attach_local_inputs(
       wired,
       locals,
       max_work=used.work,
@@ -209,7 +209,7 @@ test "prepared Local Program composes binding order capacity and input checks wi
     is Ok(_),
   )
   assert_true(
-    attach_local_inputs(
+    @pipeline_check_context.attach_local_inputs(
       wired,
       locals,
       max_work=used.work - 1,
@@ -219,7 +219,7 @@ test "prepared Local Program composes binding order capacity and input checks wi
     is Err(BudgetExceeded(_)),
   )
   locals.clear()
-  assert_true(local_inputs_at(checked, 1) is Some(_))
+  assert_true(@pipeline_check_context.local_inputs_at(checked, 1) is Some(_))
 }
 
 ///|
@@ -227,7 +227,7 @@ test "prepared Local Program rejects equal-content foreign contexts and missing 
   let (stages, wiring, locals, bound, checked, contexts) = prepared_local_context_fixture()
   let (_, other_wiring, other_locals, _, _, other_contexts) = prepared_local_context_fixture()
   assert_true(
-    attach_result_wiring(
+    @pipeline_check_context.attach_result_wiring(
       stages,
       other_wiring,
       max_work=10000000,
@@ -236,7 +236,7 @@ test "prepared Local Program rejects equal-content foreign contexts and missing 
     is Err(ForeignSource),
   )
   assert_true(
-    attach_stage_contexts(
+    @pipeline_check_context.attach_stage_contexts(
       bound,
       checked,
       [contexts[0]],
@@ -247,7 +247,7 @@ test "prepared Local Program rejects equal-content foreign contexts and missing 
     is Err(StageCount),
   )
   assert_true(
-    attach_stage_contexts(
+    @pipeline_check_context.attach_stage_contexts(
       bound,
       checked,
       [contexts[0], other_contexts[1]],
@@ -257,14 +257,14 @@ test "prepared Local Program rejects equal-content foreign contexts and missing 
     )
     is Err(ForeignResults(1)),
   )
-  let wired = attach_result_wiring(
+  let wired = @pipeline_check_context.attach_result_wiring(
     stages,
     wiring,
     max_work=10000000,
     max_text_bytes=10000000,
   ).unwrap()
   assert_true(
-    attach_local_inputs(
+    @pipeline_check_context.attach_local_inputs(
       wired,
       [locals[0], other_locals[1]],
       max_work=10000000,
@@ -294,7 +294,7 @@ test "prepared Local Program cannot substitute another effective binding into re
     max_work=1000000,
   ).unwrap()
   assert_true(
-    attach_stage_contexts(
+    @pipeline_check_context.attach_stage_contexts(
       substituted,
       checked,
       contexts,

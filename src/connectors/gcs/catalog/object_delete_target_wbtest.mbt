@@ -6,13 +6,13 @@ test "GCS original DELETE target has exact before and no invented after or value
   let root = @json.parse(wire)
   let expected : Json = {
     "identity": "in/é%2F.csv",
-    "versionCid": ("sha256:" + mutation_original().response_sha256).to_json(),
+    "versionCid": Json("sha256:" + mutation_original().response_sha256),
     "before": {
       "name": "in/é%2F.csv",
       "content_type": Json::null(),
       "metadata": { "$json": { "drop": "old", "keep": "kept" } },
     },
-    "requestCid": object_mutation_cid(request).to_json(),
+    "requestCid": Json(object_mutation_cid(request)),
   }
   assert_eq(root, expected)
   assert_eq(request.body, "")

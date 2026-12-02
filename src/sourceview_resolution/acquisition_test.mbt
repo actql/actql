@@ -2,8 +2,8 @@
 fn check_acquisition_fixture(
   wire : String,
   cid : String,
-  arity : Int,
-  capacity_kind : Int,
+  arity : Int32,
+  capacity_kind : Int32,
 ) -> Unit raise {
   let catalog = fixture_catalog(wire, cid)
   for variant in 0..<12 {
@@ -64,12 +64,18 @@ fn check_acquisition_fixture(
       "\",\"fields\":[\"id\"]}}}"
     let source_inputs = fixture_inputs(complete, stage_bodies=Some(body))
     let source = @inputs.source(source_inputs)
-    let resolved = resolve(source_inputs, catalog, caps()).unwrap()
-    let prepared = prepare_pipeline_inputs(resolved, 10000000).unwrap()
+    let resolved = @sourceview_resolution.resolve(
+      source_inputs,
+      catalog,
+      caps(),
+    ).unwrap()
+    let prepared = @sourceview_resolution.prepare_pipeline_inputs(
+      resolved, 10000000,
+    ).unwrap()
     let stage = registered_stage(source, [
-      pipeline_input_at(prepared, 0, 2).unwrap(),
-      pipeline_input_at(prepared, 0, 1).unwrap(),
-      pipeline_input_at(prepared, 0, 0).unwrap(),
+      @sourceview_resolution.pipeline_input_at(prepared, 0, 2).unwrap(),
+      @sourceview_resolution.pipeline_input_at(prepared, 0, 1).unwrap(),
+      @sourceview_resolution.pipeline_input_at(prepared, 0, 0).unwrap(),
     ])
     let operations = @stages.collect_operations(
       source,
@@ -82,7 +88,7 @@ fn check_acquisition_fixture(
         max_direct_text_bytes: 1000000,
       },
     ).unwrap()
-    let attachment = attach_pipeline_inputs(
+    let attachment = @sourceview_resolution.attach_pipeline_inputs(
       prepared,
       @stages.operations_stage_at(operations, 0).unwrap(),
       10000000,
@@ -94,58 +100,100 @@ fn check_acquisition_fixture(
       max_text_bytes: 1000000,
       max_depth: 100,
     }).unwrap()
-    let uses = collect_pipeline_uses(attachment, results, 1000000).unwrap()
-    let context = prepare_requests(
+    let uses = @sourceview_resolution.collect_pipeline_uses(
+      attachment, results, 1000000,
+    ).unwrap()
+    let context = @sourceview_resolution.prepare_requests(
       resolved,
       request_slots(source_inputs),
       1000000,
     ).unwrap()
-    let parameters = prepare_request_parameters(
+    let parameters = @sourceview_resolution.prepare_request_parameters(
       context,
       supplied_values(source_inputs, "{}"),
       1000000,
     ).unwrap()
-    let original_right = pipeline_input_source(prepared, 0, 1).unwrap()
-    let form = check_request_form(context, original_right, 1000000)
+    let original_right = @sourceview_resolution.pipeline_input_source(
+      prepared, 0, 1,
+    ).unwrap()
+    let form = @sourceview_resolution.check_request_form(
+      context, original_right, 1000000,
+    )
     if variant == 7 && arity == 2 {
-      assert_eq(form.unwrap_err(), RequestFormIssue::PartialCorrelation)
+      assert_eq(
+        form.unwrap_err(),
+        @sourceview_resolution.RequestFormIssue::PartialCorrelation,
+      )
     } else {
       let projected = form.unwrap()
       assert_eq(
-        request_form(projected),
+        @sourceview_resolution.request_form(projected),
         if variant == 1 || (variant == 7 && arity == 1) {
           DirectForm
         } else {
           KeyedTemplate
         },
       )
-      assert_true(physical_equal(request_form_context(projected), context))
-      assert_true(physical_equal(request_form_input(projected), original_right))
-      let work = request_form_work(projected)
-      assert_true(check_request_form(context, original_right, work) is Ok(_))
+      assert_true(
+        physical_equal(
+          @sourceview_resolution.request_form_context(projected),
+          context,
+        ),
+      )
+      assert_true(
+        physical_equal(
+          @sourceview_resolution.request_form_input(projected),
+          original_right,
+        ),
+      )
+      let work = @sourceview_resolution.request_form_work(projected)
+      assert_true(
+        @sourceview_resolution.check_request_form(context, original_right, work)
+        is Ok(_),
+      )
       assert_eq(
-        check_request_form(context, original_right, work - 1).unwrap_err(),
-        RequestFormIssue::WorkLimit,
+        @sourceview_resolution.check_request_form(
+          context,
+          original_right,
+          work - 1,
+        ).unwrap_err(),
+        @sourceview_resolution.RequestFormIssue::WorkLimit,
       )
     }
     assert_eq(
-      check_request_form(context, original_right, -1).unwrap_err(),
-      RequestFormIssue::InvalidLimits,
+      @sourceview_resolution.check_request_form(context, original_right, -1).unwrap_err(),
+      @sourceview_resolution.RequestFormIssue::InvalidLimits,
     )
-    let foreign_resolved = resolve(source_inputs, catalog, caps()).unwrap()
+    let foreign_resolved = @sourceview_resolution.resolve(
+      source_inputs,
+      catalog,
+      caps(),
+    ).unwrap()
     assert_eq(
-      check_request_form(context, at(foreign_resolved, 1).unwrap(), 1000000).unwrap_err(),
-      RequestFormIssue::ForeignRequests,
+      @sourceview_resolution.check_request_form(
+        context,
+        @sourceview_resolution.at(foreign_resolved, 1).unwrap(),
+        1000000,
+      ).unwrap_err(),
+      @sourceview_resolution.RequestFormIssue::ForeignRequests,
     )
     let foreign_inputs = fixture_inputs(complete, stage_bodies=Some(body))
     assert_true(
-      prepare_requests(resolved, request_slots(foreign_inputs), 1000000)
+      @sourceview_resolution.prepare_requests(
+        resolved,
+        request_slots(foreign_inputs),
+        1000000,
+      )
       is Err(issue) &&
-      issue.kind == RequestIssueKind::ForeignSource,
+      issue.kind == @sourceview_resolution.RequestIssueKind::ForeignSource,
     )
     // The projection above is only authored coverage. The original consumer,
     // mode, request-value and missing-field refusals below remain mandatory.
-    let outcome = check_pipeline_requests(uses, parameters, request_caps())
+    let outcome = @sourceview_resolution.check_pipeline_requests(
+      uses,
+      parameters,
+      request_caps(),
+    )
     match variant {
       2 | 4 => assert_true(outcome is Err(InvalidKeyedConsumer(1, _)))
       3 => assert_true(outcome is Err(MissingKeyedConsumer(1)))
@@ -158,19 +206,36 @@ fn check_acquisition_fixture(
       7 if arity == 2 => assert_true(outcome is Err(PartialCorrelation(1)))
       _ => {
         let v = outcome.unwrap()
-        assert_true(physical_equal(pipeline_requests_uses(v), uses))
-        assert_true(physical_equal(pipeline_requests_parameters(v), parameters))
-        assert_eq(pipeline_requests_count(v), 3)
-        assert_true(pipeline_request_at(v, 0) is Some(Direct(_, _)))
-        assert_true(pipeline_request_at(v, 2) is Some(Direct(_, _)))
+        assert_true(
+          physical_equal(@sourceview_resolution.pipeline_requests_uses(v), uses),
+        )
+        assert_true(
+          physical_equal(
+            @sourceview_resolution.pipeline_requests_parameters(v),
+            parameters,
+          ),
+        )
+        assert_eq(@sourceview_resolution.pipeline_requests_count(v), 3)
+        assert_true(
+          @sourceview_resolution.pipeline_request_at(v, 0) is Some(Direct(_, _)),
+        )
+        assert_true(
+          @sourceview_resolution.pipeline_request_at(v, 2) is Some(Direct(_, _)),
+        )
         if variant == 0 || variant >= 8 {
-          assert_true(pipeline_request_at(v, 1) is Some(Keyed(_, _)))
+          assert_true(
+            @sourceview_resolution.pipeline_request_at(v, 1)
+            is Some(Keyed(_, _)),
+          )
         } else {
-          assert_true(pipeline_request_at(v, 1) is Some(Direct(_, _)))
+          assert_true(
+            @sourceview_resolution.pipeline_request_at(v, 1)
+            is Some(Direct(_, _)),
+          )
         }
-        assert_true(pipeline_request_at(v, -1) is None)
-        assert_true(pipeline_request_at(v, 3) is None)
-        let joins = check_keyed_joins(v, 1000000)
+        assert_true(@sourceview_resolution.pipeline_request_at(v, -1) is None)
+        assert_true(@sourceview_resolution.pipeline_request_at(v, 3) is None)
+        let joins = @sourceview_resolution.check_keyed_joins(v, 1000000)
         if variant == 10 {
           assert_true(joins is Err(e) && e.kind == FullJoin(0))
         } else if variant == 11 {
@@ -184,19 +249,43 @@ fn check_acquisition_fixture(
           )
         } else {
           let joined = joins.unwrap()
-          assert_true(physical_equal(keyed_joins_requests(joined), v))
-          assert_true(check_keyed_joins(v, keyed_joins_work(joined)) is Ok(_))
           assert_true(
-            check_keyed_joins(v, keyed_joins_work(joined) - 1) is Err(e) &&
+            physical_equal(
+              @sourceview_resolution.keyed_joins_requests(joined),
+              v,
+            ),
+          )
+          assert_true(
+            @sourceview_resolution.check_keyed_joins(
+              v,
+              @sourceview_resolution.keyed_joins_work(joined),
+            )
+            is Ok(_),
+          )
+          assert_true(
+            @sourceview_resolution.check_keyed_joins(
+              v,
+              @sourceview_resolution.keyed_joins_work(joined) - 1,
+            )
+            is Err(e) &&
             e.kind == WorkLimit,
           )
           let is_keyed = variant == 0 || variant >= 8
-          assert_eq(keyed_join_count(joined), if is_keyed { 1 } else { 0 })
+          assert_eq(
+            @sourceview_resolution.keyed_join_count(joined),
+            if is_keyed {
+              1
+            } else {
+              0
+            },
+          )
           let facts = @environment.check_lookup_capacities(
-            pipeline_catalog_references(prepared),
+            @sourceview_resolution.pipeline_catalog_references(prepared),
             { max_work: 1000000, max_facts: 100, },
           ).unwrap()
-          let facts_result = check_keyed_facts(joined, facts, 100)
+          let facts_result = @sourceview_resolution.check_keyed_facts(
+            joined, facts, 100,
+          )
           if is_keyed && capacity_kind < 1 {
             assert_eq(
               facts_result.unwrap_err(),
@@ -208,76 +297,105 @@ fn check_acquisition_fixture(
             )
           } else {
             let matched = facts_result.unwrap()
-            assert_true(physical_equal(keyed_facts_joins(matched), joined))
-            assert_true(physical_equal(keyed_facts_owner(matched), facts))
-            assert_eq(keyed_facts_count(matched), if is_keyed { 1 } else { 0 })
             assert_true(
-              check_keyed_facts(joined, facts, keyed_facts_work(matched))
+              physical_equal(
+                @sourceview_resolution.keyed_facts_joins(matched),
+                joined,
+              ),
+            )
+            assert_true(
+              physical_equal(
+                @sourceview_resolution.keyed_facts_owner(matched),
+                facts,
+              ),
+            )
+            assert_eq(
+              @sourceview_resolution.keyed_facts_count(matched),
+              if is_keyed {
+                1
+              } else {
+                0
+              },
+            )
+            assert_true(
+              @sourceview_resolution.check_keyed_facts(
+                joined,
+                facts,
+                @sourceview_resolution.keyed_facts_work(matched),
+              )
               is Ok(_),
             )
             if is_keyed {
-              let entry = keyed_facts_at(matched, 0).unwrap()
+              let entry = @sourceview_resolution.keyed_facts_at(matched, 0).unwrap()
               assert_true(
                 physical_equal(
-                  keyed_source_join(entry),
-                  keyed_join_at(joined, 0).unwrap(),
+                  @sourceview_resolution.keyed_source_join(entry),
+                  @sourceview_resolution.keyed_join_at(joined, 0).unwrap(),
                 ),
               )
               assert_eq(
                 @environment.lookup_capacity_rows_per_key(
-                  keyed_source_capacity(entry),
+                  @sourceview_resolution.keyed_source_capacity(entry),
                 ),
                 2L,
               )
               assert_eq(
                 @environment.lookup_capacity_pages_per_request(
-                  keyed_source_capacity(entry),
+                  @sourceview_resolution.keyed_source_capacity(entry),
                 ),
                 3L,
               )
               assert_eq(
                 @environment.lookup_capacity_response_bytes_per_page(
-                  keyed_source_capacity(entry),
+                  @sourceview_resolution.keyed_source_capacity(entry),
                 ),
                 4096L,
               )
               assert_true(
                 physical_equal(
                   @environment.lookup_facts_capacity(
-                    @environment.source_lookup_body(keyed_source_facts(entry)),
+                    @environment.source_lookup_body(
+                      @sourceview_resolution.keyed_source_facts(entry),
+                    ),
                   ).unwrap(),
-                  keyed_source_capacity(entry),
+                  @sourceview_resolution.keyed_source_capacity(entry),
                 ),
               )
               assert_eq(
-                check_keyed_facts(joined, facts, 0).unwrap_err(),
+                @sourceview_resolution.check_keyed_facts(joined, facts, 0).unwrap_err(),
                 WorkLimit,
               )
             }
             assert_true(
-              keyed_facts_at(matched, keyed_facts_count(matched)) is None,
+              @sourceview_resolution.keyed_facts_at(
+                matched,
+                @sourceview_resolution.keyed_facts_count(matched),
+              )
+              is None,
             )
           }
           assert_eq(
-            check_keyed_facts(joined, facts, -1).unwrap_err(),
+            @sourceview_resolution.check_keyed_facts(joined, facts, -1).unwrap_err(),
             InvalidLimits,
           )
-          let other_resolved = resolve(
+          let other_resolved = @sourceview_resolution.resolve(
             source_inputs,
             fixture_catalog(wire, cid),
             caps(),
           ).unwrap()
-          let other_inputs = prepare_pipeline_inputs(other_resolved, 10000000).unwrap()
+          let other_inputs = @sourceview_resolution.prepare_pipeline_inputs(
+            other_resolved, 10000000,
+          ).unwrap()
           let other_facts = @environment.check_lookup_capacities(
-            pipeline_catalog_references(other_inputs),
+            @sourceview_resolution.pipeline_catalog_references(other_inputs),
             { max_work: 1000000, max_facts: 100, },
           ).unwrap()
           assert_eq(
-            check_keyed_facts(joined, other_facts, 100).unwrap_err(),
+            @sourceview_resolution.check_keyed_facts(joined, other_facts, 100).unwrap_err(),
             ForeignFacts,
           )
           if is_keyed {
-            let linked = keyed_join_at(joined, 0).unwrap()
+            let linked = @sourceview_resolution.keyed_join_at(joined, 0).unwrap()
             check_captured_keyed_request(
               stage,
               parameters,
@@ -285,15 +403,25 @@ fn check_acquisition_fixture(
               arity,
               variant,
               if capacity_kind >= 1 {
-                Some(keyed_facts_at(facts_result.unwrap(), 0).unwrap())
+                Some(
+                  @sourceview_resolution.keyed_facts_at(
+                    facts_result.unwrap(),
+                    0,
+                  ).unwrap(),
+                )
               } else {
                 None
               },
             )
-            assert_eq(keyed_join_input(linked), 1)
-            assert_eq(keyed_join_step(linked), 0)
-            assert_eq(keyed_join_left(linked), @pipeline.Input(2))
-            let (_, first) = keyed_join_role_at(linked, 0).unwrap()
+            assert_eq(@sourceview_resolution.keyed_join_input(linked), 1)
+            assert_eq(@sourceview_resolution.keyed_join_step(linked), 0)
+            assert_eq(
+              @sourceview_resolution.keyed_join_left(linked),
+              @pipeline.Input(2),
+            )
+            let (_, first) = @sourceview_resolution.keyed_join_role_at(
+              linked, 0,
+            ).unwrap()
             assert_eq(
               first.left,
               @row.Unqualified(if variant == 9 { "extra" } else { "id" }),
@@ -310,23 +438,50 @@ fn check_acquisition_fixture(
               [0]
             }
             assert_eq(
-              @join.key_count(keyed_join_operation(linked)),
+              @join.key_count(
+                @sourceview_resolution.keyed_join_operation(linked),
+              ),
               expected.length(),
             )
             for j in 0..<expected.length() {
-              assert_eq(keyed_join_pair_role(linked, j), Some(expected[j]))
+              assert_eq(
+                @sourceview_resolution.keyed_join_pair_role(linked, j),
+                Some(expected[j]),
+              )
             }
-            assert_true(keyed_join_role_at(linked, arity) is None)
-            assert_true(keyed_join_pair_role(linked, expected.length()) is None)
-            guard pipeline_request_at(v, 1) is Some(Keyed(_, request)) else {
+            assert_true(
+              @sourceview_resolution.keyed_join_role_at(linked, arity) is None,
+            )
+            assert_true(
+              @sourceview_resolution.keyed_join_pair_role(
+                linked,
+                expected.length(),
+              )
+              is None,
+            )
+            guard @sourceview_resolution.pipeline_request_at(v, 1)
+              is Some(Keyed(_, request)) else {
               fail("lost keyed request")
             }
-            assert_true(physical_equal(keyed_join_request(linked), request))
+            assert_true(
+              physical_equal(
+                @sourceview_resolution.keyed_join_request(linked),
+                request,
+              ),
+            )
           }
-          assert_true(keyed_join_at(joined, keyed_join_count(joined)) is None)
+          assert_true(
+            @sourceview_resolution.keyed_join_at(
+              joined,
+              @sourceview_resolution.keyed_join_count(joined),
+            )
+            is None,
+          )
         }
-        let (work, pairs, nodes, text) = pipeline_requests_usage(v)
-        let exact : RequestLimits = {
+        let (work, pairs, nodes, text) = @sourceview_resolution.pipeline_requests_usage(
+          v,
+        )
+        let exact : @sourceview_resolution.RequestLimits = {
           max_work: work,
           max_pairs: pairs,
           values: {
@@ -335,16 +490,21 @@ fn check_acquisition_fixture(
             max_text_bytes: text,
           },
         }
-        assert_true(check_pipeline_requests(uses, parameters, exact) is Ok(_))
         assert_true(
-          check_pipeline_requests(uses, parameters, {
+          @sourceview_resolution.check_pipeline_requests(
+            uses, parameters, exact,
+          )
+          is Ok(_),
+        )
+        assert_true(
+          @sourceview_resolution.check_pipeline_requests(uses, parameters, {
             ..exact,
             max_work: work - 1,
           })
           is Err(_),
         )
         assert_true(
-          check_pipeline_requests(uses, parameters, {
+          @sourceview_resolution.check_pipeline_requests(uses, parameters, {
             ..exact,
             values: { ..exact.values, max_nodes: nodes - 1, },
           })
@@ -353,25 +513,29 @@ fn check_acquisition_fixture(
       }
     }
     assert_true(
-      check_pipeline_requests(uses, parameters, {
+      @sourceview_resolution.check_pipeline_requests(uses, parameters, {
         ..request_caps(),
         max_work: -1,
       })
       is Err(InvalidLimits),
     )
-    let other = resolve(source_inputs, catalog, caps()).unwrap()
-    let other_context = prepare_requests(
+    let other = @sourceview_resolution.resolve(source_inputs, catalog, caps()).unwrap()
+    let other_context = @sourceview_resolution.prepare_requests(
       other,
       request_slots(source_inputs),
       1000000,
     ).unwrap()
-    let other_parameters = prepare_request_parameters(
+    let other_parameters = @sourceview_resolution.prepare_request_parameters(
       other_context,
       supplied_values(source_inputs, "{}"),
       1000000,
     ).unwrap()
     assert_true(
-      check_pipeline_requests(uses, other_parameters, request_caps())
+      @sourceview_resolution.check_pipeline_requests(
+        uses,
+        other_parameters,
+        request_caps(),
+      )
       is Err(ForeignRequests),
     )
   }
@@ -400,11 +564,11 @@ fn keyed_input_row_cursor(text : String) -> @decode.Cursor {
 /// of the request implementation, not measured from a successful dry run.
 fn check_captured_keyed_request(
   stage : @stages.CollectedStage,
-  parameters : RequestParameters,
-  joined : KeyedJoin,
-  arity : Int,
-  variant : Int,
-  facts : KeyedSourceFacts?,
+  parameters : @sourceview_resolution.RequestParameters,
+  joined : @sourceview_resolution.KeyedJoin,
+  arity : Int32,
+  variant : Int32,
+  facts : @sourceview_resolution.KeyedSourceFacts?,
 ) -> Unit raise {
   let pipeline = @collection.pipeline(@stages.collection(stage))
   let prepared = @lower.prepare(pipeline, {
@@ -413,7 +577,7 @@ fn check_captured_keyed_request(
     max_work: 100000,
     max_identifier_bytes: 10000,
   }).unwrap()
-  let values = request_parameter_values(parameters)
+  let values = @sourceview_resolution.request_parameter_values(parameters)
   let owner = @lower.bind_parameters(
     prepared,
     Some(values),
@@ -444,7 +608,7 @@ fn check_captured_keyed_request(
   }
   // The fixture deliberately registers c,b,a in that order. The checked left
   // `a` is input 2; input 0 has equal schema but is a different occurrence.
-  assert_eq(keyed_join_left(joined), @pipeline.Input(2))
+  assert_eq(@sourceview_resolution.keyed_join_left(joined), @pipeline.Input(2))
   let captured = @execution.capture_input(owner, 2, rows, max_rows=2, admission).unwrap()
   let extraction_work = if arity == 2 {
     if variant == 9 {
@@ -459,7 +623,7 @@ fn check_captured_keyed_request(
   }
   let request_work = if arity == 2 { 24 } else { 15 }
   let total_work = extraction_work + request_work
-  let exact : RequestLimits = {
+  let exact : @sourceview_resolution.RequestLimits = {
     max_work: total_work,
     max_pairs: arity + 1,
     values: { max_nodes: arity, max_depth: 1, max_text_bytes: 0, },
@@ -470,14 +634,16 @@ fn check_captured_keyed_request(
   assert_eq(actual_extraction, extraction_work)
   let mut complete = None
   for _ in 0..<(3 * arity + 1) {
-    match advance_keyed_row_request(cursor) {
+    match @sourceview_resolution.advance_keyed_row_request(cursor) {
       KeyedRowRequestContinue => ()
       KeyedRowRequestComplete(row) => complete = Some(row)
       KeyedRowRequestFailed(_) => fail("checked capture request failed")
     }
   }
   let request = complete.unwrap()
-  let (work, nodes, text) = keyed_row_request_usage(request)
+  let (work, nodes, text) = @sourceview_resolution.keyed_row_request_usage(
+    request,
+  )
   assert_eq((actual_extraction + work, nodes, text), (total_work, arity, 0))
   let expected_id = if variant == 9 { "9" } else { "7" }
   let expected = "{\"id\":" +
@@ -485,7 +651,9 @@ fn check_captured_keyed_request(
     (if arity == 2 { ",\"other\":11" } else { "" }) +
     ",\"tenant\":null}"
   assert_eq(
-    @json.parse(keyed_row_request_wire(request, 1000, 100, 10).unwrap()),
+    @json.parse(
+      @sourceview_resolution.keyed_row_request_wire(request, 1000, 100, 10).unwrap(),
+    ),
     @json.parse(expected),
   )
   if facts is Some(facts) {
@@ -499,10 +667,14 @@ fn check_captured_keyed_request(
     { ..exact, max_work: total_work - 1, },
   ).unwrap()
   for _ in 0..<(3 * arity) {
-    assert_true(advance_keyed_row_request(short) is KeyedRowRequestContinue)
+    assert_true(
+      @sourceview_resolution.advance_keyed_row_request(short)
+      is KeyedRowRequestContinue,
+    )
   }
   assert_true(
-    advance_keyed_row_request(short) is KeyedRowRequestFailed(WorkLimit),
+    @sourceview_resolution.advance_keyed_row_request(short)
+    is KeyedRowRequestFailed(WorkLimit),
   )
   assert_true(
     @query.start_captured_keyed_request(owner, joined, captured, 2, exact)
@@ -534,10 +706,14 @@ fn check_captured_keyed_request(
   let (cancelled, _) = @query.start_captured_keyed_request(
     owner, joined, captured, 1, exact,
   ).unwrap()
-  assert_true(advance_keyed_row_request(cancelled) is KeyedRowRequestContinue)
-  cancel_keyed_row_request(cancelled)
   assert_true(
-    advance_keyed_row_request(cancelled) is KeyedRowRequestFailed(Closed),
+    @sourceview_resolution.advance_keyed_row_request(cancelled)
+    is KeyedRowRequestContinue,
+  )
+  @sourceview_resolution.cancel_keyed_row_request(cancelled)
+  assert_true(
+    @sourceview_resolution.advance_keyed_row_request(cancelled)
+    is KeyedRowRequestFailed(Closed),
   )
   // Request cancellation never reclaims or mutates the borrowed source rows.
   assert_eq(@execution.captured_row_count(captured), 2)
@@ -549,14 +725,16 @@ fn check_captured_keyed_request(
 ///|
 fn check_captured_keyed_response(
   owner : @lower.BoundPrepared,
-  facts : KeyedSourceFacts,
-  request : KeyedRowRequest,
+  facts : @sourceview_resolution.KeyedSourceFacts,
+  request : @sourceview_resolution.KeyedRowRequest,
   expected_id : String,
-  arity : Int,
+  arity : Int32,
 ) -> Unit raise {
-  let joined = keyed_source_join(facts)
-  let input = keyed_request_input(
-    parameterized_keyed_request(keyed_join_request(joined)),
+  let joined = @sourceview_resolution.keyed_source_join(facts)
+  let input = @sourceview_resolution.keyed_request_input(
+    @sourceview_resolution.parameterized_keyed_request(
+      @sourceview_resolution.keyed_join_request(joined),
+    ),
   )
   let schema = @query.keyed_response_input_schema(owner, joined, request).unwrap()
   let columns = []
@@ -575,7 +753,7 @@ fn check_captured_keyed_response(
   let view = @rowhost.declared_row_view(
     "r",
     source_facts.source_ref,
-    selected_cid(input),
+    @sourceview_resolution.selected_cid(input),
     columns,
     source_facts.carrier_schema_contract_cid,
     source_facts.source_data_policy_cid,
@@ -598,7 +776,7 @@ fn check_captured_keyed_response(
   // The resumable row owner additionally charges admission, append and page
   // completion once each. Quantum and repeated completion add no row work.
   let total = if arity == 2 { 79 } else { 35 }
-  let limits : RequestLimits = {
+  let limits : @sourceview_resolution.RequestLimits = {
     max_work: total,
     max_pairs: arity,
     values: { max_nodes: 100, max_depth: 10, max_text_bytes: 4096, },
@@ -607,7 +785,7 @@ fn check_captured_keyed_response(
     expected_id +
     (if arity == 2 { ",\"other\":11" } else { "" }) +
     "}]"
-  let begin = fn(work : Int) {
+  let begin = fn(work : Int32) {
     @rowhost.begin_declared_keyed_row_read(
       owner,
       facts,

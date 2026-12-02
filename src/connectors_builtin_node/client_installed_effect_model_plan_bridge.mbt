@@ -143,9 +143,9 @@ pub fn client_program_prepare_request_node_model_source_free_plan(
   probability : @check_environment.DecisionProbabilityProfile?,
   model_retained_bytes : Int64,
   model_execution_bytes : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
   bootstrap_retained_bytes : Int64,
   bootstrap_execution_bytes : Int64,
 ) -> Result[
@@ -180,9 +180,9 @@ pub fn client_program_prepare_request_node_model_source_free_plan(
     runtime_artifact_cid,
     layout_artifact_cid,
     probability,
-    Int::max(selected.input.rows.operation_entries, max_reservations),
-    Int::max(selected.input.rows.retained_entries, max_holdings),
-    Int::max(selected.input.rows.metadata_entries, max_delegations),
+    Int32::max(selected.input.rows.operation_entries, max_reservations),
+    Int32::max(selected.input.rows.retained_entries, max_holdings),
+    Int32::max(selected.input.rows.metadata_entries, max_delegations),
     bootstrap=Some((bootstrap_retained_bytes, bootstrap_execution_bytes)),
   )
 }
@@ -211,9 +211,9 @@ pub fn client_program_prepare_request_node_model_capture_plan(
   probability : @check_environment.DecisionProbabilityProfile?,
   model_retained_bytes : Int64,
   model_execution_bytes : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
   bootstrap_retained_bytes : Int64,
   bootstrap_execution_bytes : Int64,
 ) -> Result[
@@ -248,9 +248,9 @@ pub fn client_program_prepare_request_node_model_capture_plan(
     runtime_artifact_cid,
     layout_artifact_cid,
     probability,
-    Int::max(selected.input.rows.operation_entries, max_reservations),
-    Int::max(selected.input.rows.retained_entries, max_holdings),
-    Int::max(selected.input.rows.metadata_entries, max_delegations),
+    Int32::max(selected.input.rows.operation_entries, max_reservations),
+    Int32::max(selected.input.rows.retained_entries, max_holdings),
+    Int32::max(selected.input.rows.metadata_entries, max_delegations),
     bootstrap=Some((bootstrap_retained_bytes, bootstrap_execution_bytes)),
   )
 }
@@ -453,7 +453,7 @@ fn installed_effect_model_plan_from_original_sources(
   model : @client_local_host.ClientInstalledEffectModelDemand,
   components : Array[@local.ManagedProvider],
   query_time : @publication_host.ClientQueryTimePreparation?,
-  content? : @client_local_host.ClientInstalledEffectContentPreparation? = None,
+  content~ : @client_local_host.ClientInstalledEffectContentPreparation? = None,
 ) -> Result[
   @client_local_host.ClientInstalledEffectManagedPlan,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -528,11 +528,11 @@ pub fn client_program_prepare_request_model_component_capture_module(
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let prepared = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -557,7 +557,13 @@ pub fn client_program_prepare_request_model_component_capture_module(
         }
       })
     }),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|
@@ -582,11 +588,11 @@ pub fn client_program_prepare_request_model_provider_capture_module(
   contracts : @client_local_host.ClientInstalledSequenceContracts,
   retained_output : Bool,
   query_time : @publication_host.ClientQueryTimePreparation?,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let prepared = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -604,7 +610,13 @@ pub fn client_program_prepare_request_model_provider_capture_module(
     installed_client_family_providers,
     query_time~,
     providers=Some([provider]),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|
@@ -656,11 +668,11 @@ pub fn client_program_prepare_request_model_provider_component_capture_module(
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let prepared = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -688,7 +700,13 @@ pub fn client_program_prepare_request_model_provider_component_capture_module(
         }
       })
     }),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|
@@ -720,11 +738,11 @@ pub fn client_program_prepare_request_model_duckdb_component_capture_module(
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let prepared = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -755,7 +773,13 @@ pub fn client_program_prepare_request_model_duckdb_component_capture_module(
         }
       })
     }),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|
@@ -783,16 +807,16 @@ pub fn client_program_prepare_request_models_duckdb_component_capture_module(
   retained_output : Bool,
   query_time : @publication_host.ClientQueryTimePreparation?,
   construct : (
-    Int,
+    Int32,
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let prepared = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -823,7 +847,13 @@ pub fn client_program_prepare_request_models_duckdb_component_capture_module(
         }
       })
     }),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|
@@ -847,11 +877,11 @@ pub fn client_program_prepare_request_model_source_free_component_module(
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedSourceFreePreparation,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_source_free_module(
+  let prepared = @client_local_host.prepare_request_model_source_free_module(
     parent,
     input,
     request,
@@ -871,7 +901,13 @@ pub fn client_program_prepare_request_model_source_free_component_module(
         }
       })
     }),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|
@@ -893,9 +929,9 @@ pub fn client_program_installed_node_effect_model_demand_prepare(
   probability : @check_environment.DecisionProbabilityProfile?,
   model_retained_bytes : Int64,
   model_execution_bytes : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
   bootstrap_retained_bytes : Int64,
   bootstrap_execution_bytes : Int64,
 ) -> Result[
@@ -935,9 +971,9 @@ pub fn client_program_installed_node_effect_model_demand_prepare(
     },
     layout.retained_bytes,
     layout.execution_bytes,
-    Int::max(selected.input.rows.operation_entries, max_reservations),
-    Int::max(selected.input.rows.retained_entries, max_holdings),
-    Int::max(selected.input.rows.metadata_entries, max_delegations),
+    Int32::max(selected.input.rows.operation_entries, max_reservations),
+    Int32::max(selected.input.rows.retained_entries, max_holdings),
+    Int32::max(selected.input.rows.metadata_entries, max_delegations),
     bootstrap=Some((bootstrap_retained_bytes, bootstrap_execution_bytes)),
   )
 }
@@ -960,16 +996,16 @@ pub fn client_program_prepare_request_models_source_free_component_module(
   retained_output : Bool,
   query_time : @publication_host.ClientQueryTimePreparation?,
   construct : (
-    Int,
+    Int32,
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedSourceFreePreparation,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_source_free_module(
+  let prepared = @client_local_host.prepare_request_model_source_free_module(
     parent,
     input,
     request,
@@ -989,7 +1025,13 @@ pub fn client_program_prepare_request_models_source_free_component_module(
         }
       })
     }),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|
@@ -1013,16 +1055,16 @@ pub fn client_program_prepare_request_models_provider_component_capture_module(
   retained_output : Bool,
   query_time : @publication_host.ClientQueryTimePreparation?,
   construct : (
-    Int,
+    Int32,
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   ClientRequestProgramModuleBridgeIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let prepared = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -1048,7 +1090,13 @@ pub fn client_program_prepare_request_models_provider_component_capture_module(
         }
       })
     }),
-  ).map_err(issue => Preparation(issue))
+  ) catch {
+    issue =>
+      return ClientNodeReply(
+        Err(ClientRequestProgramModuleBridgeIssue::Preparation(issue)),
+      )
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|
@@ -1118,9 +1166,9 @@ struct ClientNodeGroupModelDemand {
   model : @resources.LedgerLimits
   retained : Int64
   execution : Int64
-  reservations : Int
-  holdings : Int
-  delegations : Int
+  reservations : Int32
+  holdings : Int32
+  delegations : Int32
   bootstrap_retained : Int64
   bootstrap_execution : Int64
   quantities : @resources.QuantityAmounts
@@ -1135,9 +1183,9 @@ pub type CheckClientNodeGroupModelDemand = (
   @check_environment.DecisionProbabilityProfile?,
   Int64,
   Int64,
-  Int,
-  Int,
-  Int,
+  Int32,
+  Int32,
+  Int32,
   Int64,
   Int64,
   Int64,
@@ -1150,7 +1198,7 @@ pub type CheckClientNodeGroupModelDemand = (
 
 ///|
 pub type ProjectClientNodeGroupModelDemand = (
-  Int,
+  Int32,
   CheckClientNodeGroupModelDemand,
 ) -> Result[
   ClientNodeGroupModelDemand,
@@ -1168,9 +1216,9 @@ fn check_client_node_group_model_demand(
   probability : @check_environment.DecisionProbabilityProfile?,
   model_retained : Int64,
   model_execution : Int64,
-  reservations : Int,
-  holdings : Int,
-  delegations : Int,
+  reservations : Int32,
+  holdings : Int32,
+  delegations : Int32,
   bootstrap_retained : Int64,
   bootstrap_execution : Int64,
   tokens : Int64,
@@ -1212,9 +1260,12 @@ fn check_client_node_group_model_demand(
     },
     retained: layout.retained_bytes,
     execution: layout.execution_bytes,
-    reservations: Int::max(selected.input.rows.operation_entries, reservations),
-    holdings: Int::max(selected.input.rows.retained_entries, holdings),
-    delegations: Int::max(selected.input.rows.metadata_entries, delegations),
+    reservations: Int32::max(
+      selected.input.rows.operation_entries,
+      reservations,
+    ),
+    holdings: Int32::max(selected.input.rows.retained_entries, holdings),
+    delegations: Int32::max(selected.input.rows.metadata_entries, delegations),
     bootstrap_retained,
     bootstrap_execution,
     quantities: { tokens, cost_units, duration_ms, },
@@ -1347,16 +1398,16 @@ fn client_request_models_plan_projection(
     Array[@resources.LedgerLimits],
     Array[Int64],
     Array[Int64],
-    Int,
-    Int,
-    Int,
+    Int32,
+    Int32,
+    Int32,
     (Int64, Int64)?,
     Array[@resources.QuantityAmounts]?,
   ) -> Result[
     @client_local_host.ClientInstalledManagedModelPlan,
     @client_local_host.ClientInstalledManagedRunIssue,
   ],
-  project? : ProjectClientNodeGroupModelDemand? = None,
+  project~ : ProjectClientNodeGroupModelDemand? = None,
 ) -> Result[
   @client_local_host.ClientInstalledManagedModelPlan,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -1489,7 +1540,7 @@ pub fn client_program_request_model_direct_source_coordinates(
   ],
   input : ClientLocalPreparationInputOriginal,
 ) -> Result[
-  Array[Array[Int]],
+  Array[Array[Int32]],
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
   let selected = match
@@ -1497,7 +1548,7 @@ pub fn client_program_request_model_direct_source_coordinates(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let coordinates : Array[Array[Int]] = []
+  let coordinates : Array[Array[Int32]] = []
   for
     index in 0..<@publication_host.client_direct_acquisition_occurrence_count(
       selected,
@@ -1519,7 +1570,7 @@ pub fn client_program_installed_effect_funded_model_selection_count(
   value : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-) -> Result[Int, @client_local_host.ClientInstalledManagedRunIssue] {
+) -> Result[Int32, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.installed_effect_funded_model_selection_count(
     value, prepared, request,
   )

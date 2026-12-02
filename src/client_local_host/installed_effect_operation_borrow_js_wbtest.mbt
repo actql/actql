@@ -227,7 +227,7 @@ test "Effect operation constructor fences same-parent reentry before current cal
   let (prepared, request, contracts) = effect_operation_plan_inputs()
   let plan = effect_operation_plan_fixture(prepared, request, contracts)
   let owner_ref : Ref[ClientInstalledManagedRun?] = Ref(None)
-  let refusals : Ref[Int] = Ref(0)
+  let refusals : Ref[Int32] = Ref(0)
   let valid : Ref[Bool] = Ref(true)
   let (input, initial, _, capacity) = effect_parent_test_preparation(
     plan,
@@ -262,7 +262,7 @@ test "Effect operation constructor fences same-parent reentry before current cal
 test "one Effect operation borrow observes original current once for Plan and Ledger" {
   let (prepared, request, contracts) = effect_operation_plan_inputs()
   let plan = effect_operation_plan_fixture(prepared, request, contracts)
-  let calls : Ref[Int] = Ref(0)
+  let calls : Ref[Int32] = Ref(0)
   let (input, initial, _, capacity) = effect_parent_test_preparation(
     plan,
     prepared_installed_effect_managed_requirements(plan),
@@ -329,7 +329,7 @@ extern "js" fn effect_plan_node_original(
   extent : ClientInstalledEffectOperationExtent,
   demand : (
     @publication_host.PreparedClientEffectComputation,
-    Int,
+    Int32,
     String,
     FixedArray[ClientInstalledEffectOperationExtent],
     FixedArray[ClientInstalledEffectOperationExtent],
@@ -343,7 +343,7 @@ extern "js" fn effect_plan_node_original(
     ClientInstalledSequenceContracts,
     FixedArray[ClientInstalledEffectOperationDemand],
   ) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue],
-  sources : (@publication_host.PreparedClientEffectComputation) -> Int,
+  sources : (@publication_host.PreparedClientEffectComputation) -> Int32,
 ) -> ClientInstalledEffectManagedPlan =
   #|(loader,prepared,request,contracts,values,fragment,extent,demand,construct,sources) => {
   #| const helper=loader('../../../../../adapters/host-node/installed-effect-plan.mjs');
@@ -2022,7 +2022,7 @@ test "partial restored Host cleanup fences construction and preserves the same o
 ///|
 fn effect_output_refinement_fixture(
   current : () -> Unit,
-  staged? : Bool = false,
+  staged~ : Bool = false,
 ) -> (
   ClientInstalledEffectOperationBorrow,
   ClientInstalledManagedRun,

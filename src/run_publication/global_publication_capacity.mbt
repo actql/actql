@@ -5,10 +5,10 @@
 fn measured_complete_publication_bytes(
   kind : String,
   writer : @encode.Writer,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Int {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Int32 {
   try {
     let (bytes, nodes, depth) = @encode.finish_measurement_usage(writer)
     guard contract_spec(kind) is Some(spec) else { return max_wire_bytes }
@@ -43,11 +43,11 @@ fn measured_complete_publication_bytes(
 /// No contract, timestamp assertion, or authority is issued by this projection.
 pub fn ordinary_publication_frontier_byte_bounds(
   request : PublicationContract,
-  result_count : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Array[Int] {
+  result_count : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Array[Int32] {
   if request.name != "publication_request" ||
     result_count < 0 ||
     max_wire_bytes <= 0 ||
@@ -68,9 +68,9 @@ pub fn ordinary_publication_frontier_byte_bounds(
   // valid_timestamp admits exactly 24 ASCII characters. Future invalid clocks
   // fail issuance; measuring an accepted width does not sample the caller clock.
   let timestamp = "2000-01-01T00:00:00.000Z"
-  let result : Array[Int] = []
+  let result : Array[Int32] = []
   for position in 0..<6 {
-    let bound = (fn() -> Int {
+    let bound = (fn() -> Int32 {
       try {
         let writer = @encode.measuring_writer(
           max_wire_bytes, max_nodes, max_depth,
@@ -137,10 +137,10 @@ pub fn ordinary_publication_frontier_byte_bounds(
 /// Each embedded artifact replaces its four-byte null; no CID-only shortcut.
 pub fn ordinary_publication_manifest_byte_bound(
   request : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Int {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Int32 {
   if request.name != "publication_request" ||
     max_wire_bytes <= 0 ||
     max_nodes <= 0 ||
@@ -206,10 +206,10 @@ pub fn ordinary_publication_receipt_byte_bound(
   sources : Array[RunEvidenceValue],
   models : Array[RunEvidenceValue],
   barrier_cids : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Int {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Int32 {
   if request.name != "publication_request" ||
     invocation.name != "run_invocation" ||
     observation.name != "observation_set" ||

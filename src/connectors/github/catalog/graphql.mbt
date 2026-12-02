@@ -42,7 +42,7 @@ pub fn repository_access_valid(owner : String, name : String) -> Bool {
 ///|
 fn optional_json(value : String?) -> Json {
   match value {
-    Some(text) => text.to_json()
+    Some(text) => Json(text)
     None => Json::null()
   }
 }
@@ -52,20 +52,22 @@ fn optional_json(value : String?) -> Json {
 pub fn repository_request(owner : String, name : String) -> String {
   (
     {
-      "query": repository_query.to_json(),
-      "variables": { "owner": owner.to_json(), "name": name.to_json() },
+      "query": Json(repository_query),
+      "variables": { "owner": Json(owner), "name": Json(name) },
     } : Json).stringify()
 }
 
 ///|
 /// The Issue filters a read may carry. `state` is "open", "closed" or "all".
+#derive(Eq, Debug)
 pub(all) struct IssueFilters {
   state : String
   labels : Array[String]
   since : String?
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum GraphqlRequestIssue {
   InvalidNodeId
   InvalidPageSize
@@ -73,14 +75,14 @@ pub(all) enum GraphqlRequestIssue {
   InvalidState
   InvalidLabel
   InvalidSince
-} derive(Eq, Debug)
+}
 
 ///|
 /// The JSON body of one Issue page request: the fixed query with typed
 /// variables only.
 pub fn issues_request(
   node_id : String,
-  first : Int,
+  first : Int32,
   after : String?,
   filters : IssueFilters,
 ) -> Result[String, GraphqlRequestIssue] {
@@ -94,8 +96,8 @@ pub fn issues_request(
     return Err(InvalidCursor)
   }
   let states : Json = match filters.state {
-    "open" => ["OPEN".to_json()]
-    "closed" => ["CLOSED".to_json()]
+    "open" => [Json("OPEN")]
+    "closed" => [Json("CLOSED")]
     "all" => Json::null()
     _ => return Err(InvalidState)
   }
@@ -114,16 +116,16 @@ pub fn issues_request(
   Ok(
     (
       {
-        "query": issues_query.to_json(),
+        "query": Json(issues_query),
         "variables": {
-          "id": node_id.to_json(),
-          "first": first.to_json(),
+          "id": Json(node_id),
+          "first": Json(first),
           "after": optional_json(after),
           "states": states,
           "labels": if filters.labels.is_empty() {
             Json::null()
           } else {
-            filters.labels.to_json()
+            Json(filters.labels)
           },
           "since": optional_json(since),
         },
@@ -135,6 +137,7 @@ pub fn issues_request(
 /// Why a GraphQL response is not an accepted page or repository. None of
 /// these is a completed read: an HTTP 200 with `errors` or incomplete `data`
 /// is refused, and a rate limit is a stop, never a retry.
+#derive(Eq, Debug)
 pub(all) enum GraphqlResponseIssue {
   InvalidResponse
   RateLimited
@@ -149,33 +152,36 @@ pub(all) enum GraphqlResponseIssue {
   MissingCursor
   BudgetExceeded
   Row(IssuePageIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// A repository as one response states it.
+#derive(Eq, Debug)
 pub(all) struct GraphqlRepository {
   node_id : String
   database_id : Int64
   name_with_owner : String
-} derive(Eq, Debug)
+}
 
 ///|
 /// One accepted Issue page and its continuation.
+#derive(Eq, Debug)
 pub(all) struct GraphqlIssuePage {
   repository : GraphqlRepository
   rows : Array[IssueRow]
   pending_fields : Array[IssueFieldContinuation]
   has_next_page : Bool
   end_cursor : String?
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct IssueFieldContinuation {
-  row_index : Int
+  row_index : Int32
   field : String
   after : String
   total_count : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 fn graphql_text_connection(
@@ -183,7 +189,7 @@ fn graphql_text_connection(
   name : String,
   item_name : String,
   body : Bytes,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[(Array[String], String?, Int64), IssuePageIssue] {
   let cursor = match required_field(object, name) {
     Ok(value) => value
@@ -384,8 +390,8 @@ fn graphql_timestamp(
 fn graphql_issue_row(
   object : @decode.ObjectView,
   body_bytes : Bytes,
-  max_bytes : Int,
-  pull_request? : Bool = false,
+  max_bytes : Int32,
+  pull_request~ : Bool = false,
 ) -> Result[(IssueRow, Array[(String, String, Int64)]), IssuePageIssue] {
   let number = match @decode.field(object, "number") {
     Present(value) =>

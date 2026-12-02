@@ -4,6 +4,7 @@ package "actql/actql/encode_core"
 import {
   "actql/actql/decode_shape",
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -19,15 +20,15 @@ pub fn begin_ordered_object(Writer) -> Unit raise EncodeFailure
 
 pub fn bool_value(Writer, Bool) -> Unit raise EncodeFailure
 
-pub fn buffered_hash_writer_next_construction_inventory(Writer, Int, Int, Int, Int) -> HashWriterConstructionInventory?
+pub fn buffered_hash_writer_next_construction_inventory(Writer, Int32, Int32, Int32, Int32) -> HashWriterConstructionInventory?
 
 pub fn buffered_hash_writer_start_construction_inventory() -> HashWriterConstructionInventory
 
-pub fn buffered_hashing_writer(Int, Int, Int, Int) -> Writer raise EncodeFailure
+pub fn buffered_hashing_writer(Int32, Int32, Int32, Int32) -> Writer raise EncodeFailure
 
-pub fn buffered_writer(Int, Int, Int, Int) -> Writer raise EncodeFailure
+pub fn buffered_writer(Int32, Int32, Int32, Int32) -> Writer raise EncodeFailure
 
-pub fn buffered_writer_next_construction_inventory(Writer, Int, Int) -> BufferedWriterConstructionInventory?
+pub fn buffered_writer_next_construction_inventory(Writer, Int32, Int32) -> BufferedWriterConstructionInventory?
 
 pub fn buffered_writer_start_construction_inventory() -> BufferedWriterConstructionInventory
 
@@ -37,25 +38,25 @@ pub fn cancel_string_value(StringEmitCursor) -> Unit
 
 pub fn cancel_writer(Writer) -> Unit
 
-pub fn comparing_writer(String, Int, Int, Int) -> Writer raise EncodeFailure
+pub fn comparing_writer(String, Int32, Int32, Int32) -> Writer raise EncodeFailure
 
 pub fn construction_census_mode(Writer) -> Bool
 
-pub fn construction_geometry_usage(EncodingConstructionGeometry) -> (Int, Int, Int)
+pub fn construction_geometry_usage(EncodingConstructionGeometry) -> (Int32, Int32, Int32)
 
-pub fn construction_measuring_writer(Int, Int, Int) -> Writer raise EncodeFailure
+pub fn construction_measuring_writer(Int32, Int32, Int32) -> Writer raise EncodeFailure
 
 pub fn construction_work_active(Writer) -> Bool
 
-pub fn construction_work_step(Writer, Int) -> Unit raise EncodeFailure
+pub fn construction_work_step(Writer, Int32) -> Unit raise EncodeFailure
 
 pub fn decimal_number_value(Writer, String) -> Unit raise EncodeFailure
 
-pub fn document_bytes(EncodedDocument) -> Int
+pub fn document_bytes(EncodedDocument) -> Int32
 
 pub fn document_text(EncodedDocument) -> String
 
-pub fn document_usage(EncodedDocument) -> (Int, Int, Int)
+pub fn document_usage(EncodedDocument) -> (Int32, Int32, Int32)
 
 pub fn drain_buffered_output(Writer) -> String raise EncodeFailure
 
@@ -65,9 +66,9 @@ pub fn emit_construction_measurement(Writer, EncodingConstructionGeometry) -> Un
 
 pub fn emit_document(Writer, EncodedDocument) -> Unit raise EncodeFailure
 
-pub fn emit_json(Json, Writer) -> Unit raise EncodeFailure
+pub fn emit_json(@json.Json, Writer) -> Unit raise EncodeFailure
 
-pub fn emit_measurement(Writer, (Int, Int, Int)) -> Unit raise EncodeFailure
+pub fn emit_measurement(Writer, (Int32, Int32, Int32)) -> Unit raise EncodeFailure
 
 pub fn end_array(Writer) -> Unit raise EncodeFailure
 
@@ -75,9 +76,9 @@ pub fn end_object(Writer) -> Unit raise EncodeFailure
 
 pub fn finish(Writer) -> String raise EncodeFailure
 
-pub fn finish_buffered_usage(Writer) -> (Int, Int, Int) raise EncodeFailure
+pub fn finish_buffered_usage(Writer) -> (Int32, Int32, Int32) raise EncodeFailure
 
-pub fn finish_comparison_usage(Writer) -> (Bool, Int, Int, Int) raise EncodeFailure
+pub fn finish_comparison_usage(Writer) -> (Bool, Int32, Int32, Int32) raise EncodeFailure
 
 pub fn finish_construction_measurement(Writer) -> EncodingConstructionGeometry raise EncodeFailure
 
@@ -85,37 +86,37 @@ pub fn finish_document(Writer) -> EncodedDocument raise EncodeFailure
 
 pub fn finish_hash(Writer) -> String raise EncodeFailure
 
-pub fn finish_hash_metrics(Writer) -> (String, Int, Int, Int) raise EncodeFailure
+pub fn finish_hash_metrics(Writer) -> (String, Int32, Int32, Int32) raise EncodeFailure
 
-pub fn finish_hash_usage(Writer) -> (String, Int, Int) raise EncodeFailure
+pub fn finish_hash_usage(Writer) -> (String, Int32, Int32) raise EncodeFailure
 
-pub fn finish_measurement(Writer) -> Int raise EncodeFailure
+pub fn finish_measurement(Writer) -> Int32 raise EncodeFailure
 
-pub fn finish_measurement_usage(Writer) -> (Int, Int, Int) raise EncodeFailure
+pub fn finish_measurement_usage(Writer) -> (Int32, Int32, Int32) raise EncodeFailure
 
-pub fn finish_text_usage(Writer) -> (String, Int, Int, Int) raise EncodeFailure
+pub fn finish_text_usage(Writer) -> (String, Int32, Int32, Int32) raise EncodeFailure
 
-pub fn hash_writer_construction_inventory(Int, Int) -> HashWriterConstructionInventory?
+pub fn hash_writer_construction_inventory(Int32, Int32) -> HashWriterConstructionInventory?
 
-pub fn hash_writer_live_key_inventory(Int, Int) -> HashWriterConstructionInventory?
+pub fn hash_writer_live_key_inventory(Int32, Int32) -> HashWriterConstructionInventory?
 
-pub fn hash_writer_next_construction_inventory(Writer, Int, Int) -> HashWriterConstructionInventory?
+pub fn hash_writer_next_construction_inventory(Writer, Int32, Int32) -> HashWriterConstructionInventory?
 
-pub fn hashing_writer(Int, Int, Int) -> Writer raise EncodeFailure
+pub fn hashing_writer(Int32, Int32, Int32) -> Writer raise EncodeFailure
 
 pub fn key(Writer, String) -> Unit raise EncodeFailure
 
 pub fn measurement_operation_construction_extent() -> MeasurementOperationConstruction
 
-pub fn measuring_writer(Int, Int, Int) -> Writer raise EncodeFailure
+pub fn measuring_writer(Int32, Int32, Int32) -> Writer raise EncodeFailure
 
-pub fn measuring_writer_construction_extent(Int, Int, unordered_depth? : Int) -> @decode_shape.CollectionConstructionExtent?
+pub fn measuring_writer_construction_extent(Int32, Int32, unordered_depth? : Int32) -> @decode_shape.CollectionConstructionExtent?
 
 pub fn null_value(Writer) -> Unit raise EncodeFailure
 
 pub fn number_value(Writer, Double) -> Unit raise EncodeFailure
 
-pub fn observed_writer_usage(Writer) -> (Int, Int, Int)
+pub fn observed_writer_usage(Writer) -> (Int32, Int32, Int32)
 
 pub fn ordered_key(Writer, String) -> Unit raise EncodeFailure
 
@@ -131,85 +132,91 @@ pub fn start_string_value(Writer, String) -> StringEmitCursor raise EncodeFailur
 
 pub fn string_value(Writer, String) -> Unit raise EncodeFailure
 
-pub fn text_writer_construction_inventory(Int, Int, Int) -> TextWriterConstructionInventory?
+pub fn text_writer_construction_inventory(Int32, Int32, Int32) -> TextWriterConstructionInventory?
 
-pub fn text_writer_live_key_inventory(Int, Int, Int) -> TextWriterConstructionInventory?
+pub fn text_writer_live_key_inventory(Int32, Int32, Int32) -> TextWriterConstructionInventory?
 
-pub fn text_writer_next_construction_inventory(Writer, Int, Int, Int) -> TextWriterConstructionInventory?
+pub fn text_writer_next_construction_inventory(Writer, Int32, Int32, Int32) -> TextWriterConstructionInventory?
 
-pub fn work_comparing_writer(String, Int, Int, Int, (Int) -> Bool) -> Writer raise EncodeFailure
+pub fn work_comparing_writer(String, Int32, Int32, Int32, (Int32) -> Bool) -> Writer raise EncodeFailure
 
-pub fn work_construction_census_writer(Int, Int, Int, (Int) -> Bool) -> Writer raise EncodeFailure
+pub fn work_construction_census_writer(Int32, Int32, Int32, (Int32) -> Bool) -> Writer raise EncodeFailure
 
-pub fn work_construction_measuring_writer(Int, Int, Int, (Int) -> Bool) -> Writer raise EncodeFailure
+pub fn work_construction_measuring_writer(Int32, Int32, Int32, (Int32) -> Bool) -> Writer raise EncodeFailure
 
-pub fn work_hashing_writer(Int, Int, Int, (Int) -> Bool) -> Writer raise EncodeFailure
+pub fn work_hashing_writer(Int32, Int32, Int32, (Int32) -> Bool) -> Writer raise EncodeFailure
 
-pub fn work_writer(Int, Int, Int, (Int) -> Bool) -> Writer raise EncodeFailure
+pub fn work_writer(Int32, Int32, Int32, (Int32) -> Bool) -> Writer raise EncodeFailure
 
-pub fn writer(Int, Int, Int) -> Writer raise EncodeFailure
+pub fn writer(Int32, Int32, Int32) -> Writer raise EncodeFailure
 
-pub fn writer_next_frame_construction_extent(Writer, Int, Int) -> @decode_shape.CollectionConstructionExtent?
+pub fn writer_next_frame_construction_extent(Writer, Int32, Int32) -> @decode_shape.CollectionConstructionExtent?
 
-pub fn writer_progress(Writer) -> (Int, Int, Int) raise EncodeFailure
+pub fn writer_progress(Writer) -> (Int32, Int32, Int32) raise EncodeFailure
 
 // Errors
+#derive(Eq, @debug.Debug)
 pub(all) suberror EncodeFailure {
   InvalidStructure
   InvalidUnicode
   InvalidNumber
   OutputLimit
   ClosedWriter
-} derive(Eq, @debug.Debug)
+}
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) struct BufferedWriterConstructionInventory {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type EncodedDocument
 
+#derive(Eq, @debug.Debug)
 pub(all) struct EncodingConstructionGeometry {
-  bytes : Int
-  nodes : Int
-  depth : Int
-  arrays : Int
-  objects : Int
-  fields : Int
-  largest_object : Int
-  strings : Int
-  text_units : Int
-} derive(Eq, @debug.Debug)
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
+  arrays : Int32
+  objects : Int32
+  fields : Int32
+  largest_object : Int32
+  strings : Int32
+  text_units : Int32
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct HashWriterConstructionInventory {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct MeasurementOperationConstruction {
   collections : @decode_shape.CollectionConstructionExtent
   owned_utf16_units : Int64
   max_string_utf16_units : Int64
-  max_record_references : Int
-  max_record_words : Int
-} derive(Eq, @debug.Debug)
+  max_record_references : Int32
+  max_record_words : Int32
+}
 
 type OrderedKeyEmitCursor
 
 type StringEmitCursor
 
+#derive(Eq, @debug.Debug)
 pub(all) struct TextWriterConstructionInventory {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
-} derive(Eq, @debug.Debug)
+}
 
 type Writer
 

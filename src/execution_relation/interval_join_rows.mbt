@@ -44,19 +44,19 @@ priv enum IntervalSearchPhase {
 /// construction remain owned by the surrounding evaluator; this state owns
 /// only the position at which the next exact pair must be considered.
 priv struct IntervalSearchState {
-  left_count : Int
-  right_count : Int
+  left_count : Int32
+  right_count : Int32
   kind : @join.Kind
   overlap : Bool
   left_starts : Array[Int64]
   left_ends : Array[Int64]
   right_starts : Array[Int64]
   right_ends : Array[Int64]
-  equal_keys : (Int, Int) -> Result[Bool, RowIssue]
-  emit : (Int, Int?) -> Result[Unit, RowIssue]
+  equal_keys : (Int32, Int32) -> Result[Bool, RowIssue]
+  emit : (Int32, Int32?) -> Result[Unit, RowIssue]
   mut phase : IntervalSearchPhase
-  mut left_row : Int
-  mut right_row : Int
+  mut left_row : Int32
+  mut right_row : Int32
   mut matched : Bool
 }
 
@@ -77,7 +77,7 @@ priv enum IntervalSearchPoll {
 ///|
 fn interval_search_step(
   state : IntervalSearchState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[Unit, RowIssue] {
   let mut used = 0
@@ -149,16 +149,16 @@ fn interval_search_step(
 ///|
 fn start_interval_search(
   control : @bounded.Control,
-  left_count : Int,
-  right_count : Int,
+  left_count : Int32,
+  right_count : Int32,
   kind : @join.Kind,
   overlap : Bool,
   left_starts : Array[Int64],
   left_ends : Array[Int64],
   right_starts : Array[Int64],
   right_ends : Array[Int64],
-  equal_keys : (Int, Int) -> Result[Bool, RowIssue],
-  emit : (Int, Int?) -> Result[Unit, RowIssue],
+  equal_keys : (Int32, Int32) -> Result[Bool, RowIssue],
+  emit : (Int32, Int32?) -> Result[Unit, RowIssue],
 ) -> IntervalSearchExecution {
   let state : IntervalSearchState = {
     left_count,
@@ -189,7 +189,7 @@ fn start_interval_search(
 ///|
 fn advance_interval_search(
   value : IntervalSearchExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[IntervalSearchPoll, RowIssue] {
   guard value.token is Some(token) else { return Err(InvalidRows) }
   match @bounded.advance(value.session, token, quantum) {
@@ -223,12 +223,12 @@ fn[L : RelationRows, R : RelationRows] evaluate_interval_join_rows(
   kernel : @lower.PreparedIntervalJoin,
   left : L,
   right : R,
-  max_rows : Int,
+  max_rows : Int32,
   max_search_visits : Int64,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
-  selected_ceiling? : (Int, Int64)? = None,
+  selected_ceiling~ : (Int32, Int64)? = None,
 ) -> Result[Table, RowIssue] {
   let owner = @lower.interval_join_owner(kernel)
   if !physical_equal(left.checked_owner(), owner) ||
@@ -257,7 +257,7 @@ fn[L : RelationRows, R : RelationRows] evaluate_interval_join_rows(
   }
   let mut retained = 0
   let run = fn() -> Result[Table, RowIssue] {
-    let keys : Array[(Int, Int)] = []
+    let keys : Array[(Int32, Int32)] = []
     for index in 0..<@lower.interval_join_key_count(kernel) {
       if !reserve_slots(workspace, 2) || !spend_control(control, 1) {
         return Err(RowLimit)
@@ -278,7 +278,7 @@ fn[L : RelationRows, R : RelationRows] evaluate_interval_join_rows(
     let resolve_operand = fn(
       operand : @join.TemporalOperand,
       on_left : Bool,
-    ) -> Result[(Int, Int?), RowIssue] {
+    ) -> Result[(Int32, Int32?), RowIssue] {
       match operand {
         @join.Point(time) =>
           resolve_column(
@@ -402,7 +402,7 @@ fn[L : RelationRows, R : RelationRows] evaluate_interval_join_rows(
       right_ends.push(end)
     }
     let names : Array[String] = []
-    let columns : Array[(Bool, Int)] = []
+    let columns : Array[(Bool, Int32)] = []
     for index in 0..<@lower.interval_join_field_count(kernel) {
       if !reserve_slots(workspace, 3) || !spend_control(control, 1) {
         return Err(RowLimit)
@@ -451,7 +451,10 @@ fn[L : RelationRows, R : RelationRows] evaluate_interval_join_rows(
     guard checked_row_slots_add(names.length(), 1) is Some(row_slots) else {
       return Err(RowLimit)
     }
-    let emit = fn(left_row : Int, right_row : Int?) -> Result[Unit, RowIssue] {
+    let emit = fn(
+      left_row : Int32,
+      right_row : Int32?,
+    ) -> Result[Unit, RowIssue] {
       if rows.length() == ceiling ||
         !reserve_slots(workspace, row_slots) ||
         !spend_control(control, row_slots) {
@@ -475,8 +478,8 @@ fn[L : RelationRows, R : RelationRows] evaluate_interval_join_rows(
       Ok(())
     }
     let equal_keys = fn(
-      left_row : Int,
-      right_row : Int,
+      left_row : Int32,
+      right_row : Int32,
     ) -> Result[Bool, RowIssue] {
       for (left_column, right_column) in keys {
         let left_value = IndexedRows::read_cell(left, left_row, left_column)

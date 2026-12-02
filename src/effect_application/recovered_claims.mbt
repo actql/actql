@@ -1,10 +1,11 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectRecoveredClaimIssue {
   InvalidLimits
-  ForeignPreviewRow(Int, Int)
-  MissingHead(Int, Int)
-  ForeignHead(Int, Int)
-} derive(Eq, Debug)
+  ForeignPreviewRow(Int32, Int32)
+  MissingHead(Int32, Int32)
+  ForeignHead(Int32, Int32)
+}
 
 ///|
 /// A locator derived from an admitted Preview. It only identifies a durable
@@ -31,8 +32,8 @@ pub fn prepare_effect_recovery_bindings(
   scope : LogicalRequestScope,
   program_id : String,
   node_id : String,
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[Array[Array[EffectRecoveryBinding]], EffectRecoveredClaimIssue] {
   prepare_effect_recovery_bindings_internal(
     preview,
@@ -54,8 +55,8 @@ pub fn prepare_effect_recovery_bindings_from_keys(
   program_id : String,
   node_id : String,
   keys : Array[Array[EffectDispatchKey]],
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[Array[Array[EffectRecoveryBinding]], EffectRecoveredClaimIssue] {
   prepare_effect_recovery_bindings_internal(
     preview,
@@ -75,8 +76,8 @@ fn prepare_effect_recovery_bindings_internal(
   program_id : String,
   node_id : String,
   original_keys : Array[Array[EffectDispatchKey]]?,
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[Array[Array[EffectRecoveryBinding]], EffectRecoveredClaimIssue] {
   if max_rows < 1 || max_work < 1 {
     return Err(InvalidLimits)
@@ -206,7 +207,7 @@ pub fn effect_recovery_binding_locator_cid(
 pub fn recover_effect_claims_from_heads(
   bindings : Array[Array[EffectRecoveryBinding]],
   heads : Array[Array[EffectLedgerEntry?]],
-  max_rows : Int,
+  max_rows : Int32,
 ) -> Result[Array[Array[EffectRecoveredClaim]], EffectRecoveredClaimIssue] {
   if max_rows < 1 || bindings.length() != heads.length() {
     return Err(InvalidLimits)

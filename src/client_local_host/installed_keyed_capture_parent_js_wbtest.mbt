@@ -2,9 +2,9 @@
 // Actual Request check/compiler/adoption and unknown-row Source declaration.
 // Currentness and physical installation are component ports, not public ACKs.
 fn keyed_capture_parent_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
+  ClientRequestPreparation[Array[Int32]],
   ClientInstalledManagedRun,
   ClientInstalledManagedCapturePlan,
   @row_source_host.RowDeclaration,
@@ -30,13 +30,13 @@ fn keyed_capture_parent_fixture(
     text=document,
     environment=Some(environment),
   )
-  guard finish_program_check_preparation(child).unwrap() is @checked.Checked(_) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("unknown-row keyed Source must check")
   }
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),
@@ -225,15 +225,17 @@ test "managed keyed Host retains the original configuration and rejects a foreig
   let wrong = @publication_host.start_client_keyed_lookup_input(
     left, foreign, 4096, 100000,
   ).unwrap()
-  assert_true(
+  let wrong_ledger = Ok(
     open_installed_managed_keyed_capture_host(
       owner,
       plan.prepared,
       plan.request,
       wrong,
-    )
-    is Err(Keyed(_)),
-  )
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(wrong_ledger is Err(Keyed(_)))
   assert_true(owner.source_free_captured is None)
   @publication_host.stop_client_keyed_lookup_input(wrong)
   while !@publication_host.cleanup_client_keyed_lookup_input(wrong, 10).unwrap() {
@@ -253,22 +255,24 @@ test "managed keyed Host retains the original configuration and rejects a foreig
     plan.prepared,
     plan.request,
     lookup,
-  ).unwrap()
+  )
   assert_true(physical_equal(@strategy.captured_dag_ledger(dag), parent.ledger))
   assert_true(physical_equal(sequences, plan.sequences))
   assert_true(
     owner.source_free_captured is Some(original) &&
     physical_equal(original, dag),
   )
-  assert_true(
+  let repeated_open = Ok(
     open_installed_managed_keyed_capture_host(
       owner,
       plan.prepared,
       plan.request,
       lookup,
-    )
-    is Err(Managed(AlreadyBound)),
-  )
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(repeated_open is Err(Managed(AlreadyBound)))
   @strategy.stop_captured_dag(dag)
   @publication_host.stop_client_keyed_lookup_input(lookup)
   while !@publication_host.cleanup_client_keyed_lookup_input(lookup, 10).unwrap() {

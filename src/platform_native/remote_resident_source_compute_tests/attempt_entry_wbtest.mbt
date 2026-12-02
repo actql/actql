@@ -24,7 +24,7 @@ test "Source current entry refusal precedes real database open and retains origi
       (
         @resident.ObservationUnrecorded(@resident.AcquisitionEntered),
         denied_cleanup,
-      )
+      ),
     ) else {
     fail("current refusal must happen before the malformed database is opened")
   }

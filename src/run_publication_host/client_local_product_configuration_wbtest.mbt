@@ -12,8 +12,8 @@ fn product_test_assets() -> ClientLocalProductAssets {
 
 ///|
 fn product_test_originals(
-  assets? : ClientLocalProductAssets = product_test_assets(),
-  root? : String = "/Users/operator/.actql-local",
+  assets~ : ClientLocalProductAssets = product_test_assets(),
+  root~ : String = "/Users/operator/.actql-local",
 ) -> Array[(String, Bytes)] {
   client_local_product_originals(
     root, "/product/lib/sqlite.dylib", "/product/lib/crypto.dylib", "2026-10-12T00:00:00.000Z",
@@ -599,7 +599,7 @@ test "finite Mock product retains all prepared update targets in one Account" {
     })
     is @authorization.Allow(_),
   )
-  assert_eq(wire.split("\"entry_id\":\"local-result-read\"").length(), 2)
+  assert_eq(wire.split("\"entry_id\":\"local-result-read\"").count(), 2)
 }
 
 ///|

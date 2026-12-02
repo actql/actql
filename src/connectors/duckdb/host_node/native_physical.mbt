@@ -11,7 +11,7 @@ priv struct NativePhysical {
   mut closed : Bool
   mut completed : Bool
   mut holding : @resources.Holding?
-  mut dag : (@strategy.CapturedDAG, Int)?
+  mut dag : (@strategy.CapturedDAG, Int32)?
   mut capture : @acquisition_host.NativeHostSourceCapture?
   mut source : @query.CapturedInputSource?
   mut observation : @duckdb_query.DuckDBNativeObservation?
@@ -22,7 +22,7 @@ priv struct NativePhysical {
 #export_name("nativeHostTransportWindow")
 pub fn native_host_transport_window(
   setup : @acquisition_host.NativeHostConfiguration,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   let limits = @acquisition_host.configured_native_host_limits(setup).transport
   (limits.max_rows, limits.max_bytes)
 }
@@ -85,7 +85,7 @@ pub fn native_retained_strategy_host_open(
   transfer : Int64,
   execution : Int64,
   file_bytes : Int64,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
   release_confirmed : () -> Bool,
 ) -> NativeNodeRun raise NodeHostFailure {
   open_native_physical(
@@ -111,7 +111,7 @@ fn open_native_physical(
   execution : Int64,
   file_bytes : Int64,
   release_confirmed : () -> Bool,
-  stream_batch? : Int? = None,
+  stream_batch~ : Int32? = None,
 ) -> NativeNodeRun raise NodeHostFailure {
   if stream_batch is Some(bytes) &&
     (
@@ -293,7 +293,7 @@ pub fn native_host_open_dag(
 pub fn native_host_retain_captured_task(
   run : NativeNodeRun,
   dag : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   observation : @duckdb_query.DuckDBNativeObservation,
 ) -> Unit raise NodeHostFailure {
   guard run.physical is Some(p) &&

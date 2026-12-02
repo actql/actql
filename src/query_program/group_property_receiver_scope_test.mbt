@@ -2,7 +2,7 @@
 // The object operand is the range-qualified payload column.
 
 ///|
-fn group_receiver_scope_context() -> Context {
+fn group_receiver_scope_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       (
@@ -35,7 +35,7 @@ test "GROUP reuse distinguishes an explicit object receiver from a range column"
       "SELECT (payload.payload).score + 1 AS next, COUNT(*) AS n FROM objects AS payload GROUP BY payload.score",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         group_receiver_scope_context(),
         construction_limits(),
@@ -73,7 +73,7 @@ test "GROUP BY ALL keeps both range and object property keys in an independent P
       "SELECT payload.score AS input_score, ((payload.payload)).`SCORE` AS object_score, COUNT(*) AS n FROM objects AS payload GROUP BY ALL",
       "SELECT payload.score AS input_score, (payload.payload).score AS object_score, COUNT(*) AS n FROM objects AS payload GROUP BY payload.score, (payload.payload).score",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       group_receiver_scope_context(),
       construction_limits(),
@@ -90,7 +90,7 @@ test "grouped computed subtrees retain the object receiver boundary" {
       "SELECT ((payload.payload).score + 1) * 2 AS object_next, COUNT(*) AS n FROM objects AS payload GROUP BY (payload.payload).score + 1",
       "SELECT payload.score + 1 AS input_next, (payload.payload).score + 1 AS object_next, COUNT(*) AS n FROM objects AS payload GROUP BY ALL",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       group_receiver_scope_context(),
       construction_limits(),
@@ -109,7 +109,7 @@ test "grouped computed subtrees retain the object receiver boundary" {
       "SELECT COUNT(*) AS n FROM objects AS payload GROUP BY payload.score ORDER BY (payload.payload).score",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         group_receiver_scope_context(),
         construction_limits(),

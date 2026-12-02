@@ -16,9 +16,9 @@ pub fn client_program_prepare_installed_effect_direct_sources_publication(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectDirectSourcesPublication,
   @publication.RunEvidenceValueIssue,
@@ -80,11 +80,11 @@ pub fn client_program_combined_effect_source_unit_dependency_bodies(
 #export_name("clientProgramPrepareCombinedEffectSourceUnit")
 pub fn client_program_prepare_combined_effect_source_unit(
   publication : @publication_host.ClientEffectDirectSourcesPublication,
-  unit : Int,
+  unit : Int32,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectCombinedSourceUnit,
   @publication_host.ClientEffectAcquiredEvidenceIssue,
@@ -98,9 +98,9 @@ pub fn client_program_prepare_combined_effect_source_unit(
 #export_name("clientProgramCombinedEffectSourceUnitCatalogBodies")
 pub fn client_program_combined_effect_source_unit_catalog_bodies(
   value : @publication_host.ClientEffectCombinedSourceUnit,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, String, String)],
   @publication_host.ClientEffectAcquiredEvidenceIssue,
@@ -123,9 +123,9 @@ pub fn client_program_issue_combined_source_effect_local_result_artifact(
   run_definition : @publication.PublicationContract,
   run_invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalResultArtifact,
   @publication_host.ClientEffectLocalResultArtifactIssue,
@@ -142,11 +142,11 @@ fn client_program_installed_effect_source_originals(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-  capture_count : Int,
-  identity_count : Int,
-  source_count : Int,
-  input_count : Int,
-  max_nodes : Int,
+  capture_count : Int32,
+  identity_count : Int32,
+  source_count : Int32,
+  input_count : Int32,
+  max_nodes : Int32,
 ) -> Result[
   (
     @publication_host.ClientDirectAcquisitionOccurrences,
@@ -211,9 +211,9 @@ pub fn client_program_prepare_installed_effect_source_unit_inputs(
   inputs : Array[@publication.RunEvidenceValue],
   authority_scope_cid : String,
   data_policy_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectSourceUnitInputs,
   @publication.RunEvidenceValueIssue,
@@ -243,11 +243,11 @@ pub fn client_program_prepare_installed_effect_source_unit_inputs(
 #export_name("clientProgramPreparePreconsumerEffectSourceUnit")
 pub fn client_program_prepare_preconsumer_effect_source_unit(
   inputs : @publication_host.ClientEffectSourceUnitInputs,
-  unit : Int,
+  unit : Int32,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectCombinedSourceUnit,
   @publication_host.ClientEffectAcquiredEvidenceIssue,
@@ -264,11 +264,11 @@ pub fn client_program_prepare_installed_effect_model_source_unit(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   inputs : @publication_host.ClientEffectSourceUnitInputs,
-  unit : Int,
+  unit : Int32,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectCombinedSourceUnit,
   @client_local_host.ClientEffectUnitPreparationIssue,
@@ -286,9 +286,9 @@ pub fn client_program_prepare_installed_effect_model_source_unit_catalog(
   request : @publication_host.ClientRequestIdentity,
   inputs : @publication_host.ClientEffectSourceUnitInputs,
   unit : @publication_host.ClientEffectCombinedSourceUnit,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, String, String)],
   @client_local_host.ClientEffectUnitPreparationIssue,
@@ -305,7 +305,7 @@ pub fn client_program_pin_installed_effect_model_unit_results(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   captured : @strategy.CapturedEffectRunDAG,
-  unit : Int,
+  unit : Int32,
 ) -> Result[
   @strategy.CapturedEffectLocalUnitInputs,
   @client_local_host.ClientEffectUnitPreparationIssue,
@@ -323,7 +323,7 @@ pub fn client_program_prepare_installed_effect_model_unit_result_export(
   request : @publication_host.ClientRequestIdentity,
   captured : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
-  index : Int,
+  index : Int32,
 ) -> Result[
   @strategy.CapturedEffectLocalResultExport,
   @client_local_host.ClientEffectUnitPreparationIssue,
@@ -425,8 +425,8 @@ pub fn client_program_effect_model_unit_result_artifact_issue_kind(
 #export_name("clientProgramEffectModelUnitResultTask")
 pub fn client_program_effect_model_unit_result_task(
   inputs : @strategy.CapturedEffectLocalUnitInputs,
-  index : Int,
-) -> Int? {
+  index : Int32,
+) -> Int32? {
   @strategy.captured_effect_local_unit_result_at(inputs, index).map(result => {
     @strategy.captured_effect_local_result_task(result)
   })
@@ -436,7 +436,7 @@ pub fn client_program_effect_model_unit_result_task(
 #export_name("clientProgramEffectModelUnitResultRequiresManagedExport")
 pub fn client_program_effect_model_unit_result_requires_managed_export(
   inputs : @strategy.CapturedEffectLocalUnitInputs,
-  index : Int,
+  index : Int32,
 ) -> Bool {
   match @strategy.captured_effect_local_unit_result_at(inputs, index) {
     Some(result) =>
@@ -455,9 +455,9 @@ pub fn client_program_begin_installed_effect_model_unit_managed_export(
   request : @publication_host.ClientRequestIdentity,
   captured : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
-  index : Int,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  index : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
 ) -> Result[ClientEffectManagedInputImport, ClientEffectManagedInputIssue] {
   let limits = match
     @client_local_host.installed_effect_model_unit_managed_export_limits(
@@ -484,7 +484,7 @@ pub fn client_program_begin_installed_effect_model_unit_managed_export(
 #export_name("clientProgramEffectModelUnitManagedExportOwner")
 pub fn client_program_effect_model_unit_managed_export_owner(
   inputs : @strategy.CapturedEffectLocalUnitInputs,
-  index : Int,
+  index : Int32,
   value : ClientEffectManagedInputImport,
 ) -> Result[
   @strategy.CapturedEffectLocalResultExport,
@@ -519,7 +519,7 @@ pub fn client_program_effect_model_unit_managed_export_owner(
 #export_name("clientProgramEffectModelUnitResultCount")
 pub fn client_program_effect_model_unit_result_count(
   inputs : @strategy.CapturedEffectLocalUnitInputs,
-) -> Int {
+) -> Int32 {
   @strategy.captured_effect_local_unit_result_count(inputs)
 }
 
@@ -543,9 +543,9 @@ pub fn client_program_prepare_installed_effect_model_source_unit_artifact(
   receipt : @execution.CompletedRelationExportReceipt,
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalResultArtifact,
   @client_local_host.ClientEffectUnitPreparationIssue,
@@ -564,9 +564,9 @@ pub fn client_program_prepare_installed_effect_model_unit_manifest(
   request : @publication_host.ClientRequestIdentity,
   invocation : @publication_host.ClientEffectLocalInvocation,
   artifacts : Array[@publication_host.ClientEffectLocalResultArtifact],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalManifest,
   @client_local_host.ClientEffectUnitPreparationIssue,
@@ -620,7 +620,7 @@ pub fn client_program_effect_model_unit_export_receipt(
 #export_name("clientProgramEffectModelUnitResultName")
 pub fn client_program_effect_model_unit_result_name(
   inputs : @strategy.CapturedEffectLocalUnitInputs,
-  index : Int,
+  index : Int32,
 ) -> String? {
   @strategy.captured_effect_local_unit_result_at(inputs, index).map(result => {
     @execution.managed_result_occurrence_name(

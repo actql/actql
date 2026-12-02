@@ -6,7 +6,7 @@ test "HAVING projection aliases retain computed grouped input values" {
       "SELECT -x AS x, COUNT(*) AS n FROM t GROUP BY t.x HAVING x < 0 AND t.x > 0 ORDER BY x",
       "SELECT x + 1 AS next, x + 1 AS also, COUNT(*) AS n FROM t GROUP BY x HAVING next > 2 AND also < 4 ORDER BY next",
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -23,7 +23,7 @@ test "HAVING projection aliases retain computed grouped input values" {
 ///|
 test "HAVING projection aliases retain qualified grouped JOIN input values" {
   let source = "WITH a AS (SELECT 1 AS x), b AS (SELECT 1 AS k), c AS (SELECT 1 AS z) SELECT a.x + 1 AS next, COUNT(*) AS n FROM a JOIN b ON a.x = b.k JOIN c ON b.k = c.z GROUP BY a.x HAVING next > 1 ORDER BY next"
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -39,7 +39,7 @@ test "HAVING projection aliases retain qualified grouped JOIN input values" {
 ///|
 test "HAVING projection aliases share one evaluated physical slot" {
   let source = "SELECT x + 1 AS next, x + 1 AS also, COUNT(*) AS n FROM t GROUP BY x HAVING next > 2 AND also < 4 ORDER BY next"
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),
@@ -71,7 +71,7 @@ test "HAVING projection aliases do not restore ungrouped or sibling references" 
       "SELECT x + 1 AS next, x + 2 AS next, COUNT(*) AS n FROM t GROUP BY x HAVING next > 0",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -85,13 +85,13 @@ test "HAVING projection aliases do not restore ungrouped or sibling references" 
 ///|
 test "HAVING projection aliases retain expression limits and original origin" {
   let source = "SELECT y + 1 AS next, COUNT(*) AS n FROM t GROUP BY x HAVING next > 0"
-  guard compile(
+  guard @query_program.compile(
       @query.parse_query(source, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
     )
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(origin), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(origin), }),
     ) else {
     fail("ungrouped alias input must retain its typed source diagnostic")
   }
@@ -99,7 +99,7 @@ test "HAVING projection aliases retain expression limits and original origin" {
   assert_eq(@origin.end(origin).utf16_offset, 8)
   let limits = { ..construction_limits(), max_expression_work: 2, }
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT x + 1 AS next, COUNT(*) AS n FROM t GROUP BY x HAVING next > 0",
         syntax_limits(),
@@ -114,7 +114,7 @@ test "HAVING projection aliases retain expression limits and original origin" {
 ///|
 test "HAVING projection aliases expire before the next Pipe projection" {
   let source = "SELECT x + 1 AS x, COUNT(*) AS n FROM t GROUP BY t.x HAVING x > 0 |> SELECT x + 1 AS next, n |> ORDER BY next"
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(source, syntax_limits()).unwrap(),
     join_order_context(),
     construction_limits(),

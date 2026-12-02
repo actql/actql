@@ -38,32 +38,32 @@ pub fn pivot_index(value : CheckedPivot) -> Array[KeyField] {
 }
 
 ///|
-pub fn pivot_index_count(value : CheckedPivot) -> Int {
+pub fn pivot_index_count(value : CheckedPivot) -> Int32 {
   value.index.length()
 }
 
 ///|
-pub fn pivot_index_at(value : CheckedPivot, index : Int) -> KeyField? {
+pub fn pivot_index_at(value : CheckedPivot, index : Int32) -> KeyField? {
   value.index.get(index)
 }
 
 ///|
-pub fn pivot_value_count(value : CheckedPivot) -> Int {
+pub fn pivot_value_count(value : CheckedPivot) -> Int32 {
   value.values.length()
 }
 
 ///|
-pub fn pivot_value_at(value : CheckedPivot, index : Int) -> String? {
+pub fn pivot_value_at(value : CheckedPivot, index : Int32) -> String? {
   value.values.get(index)
 }
 
 ///|
-pub fn pivot_column_count(value : CheckedPivot) -> Int {
+pub fn pivot_column_count(value : CheckedPivot) -> Int32 {
   value.columns.length()
 }
 
 ///|
-pub fn pivot_column_at(value : CheckedPivot, index : Int) -> String? {
+pub fn pivot_column_at(value : CheckedPivot, index : Int32) -> String? {
   value.columns.get(index)
 }
 

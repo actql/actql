@@ -2,20 +2,25 @@
 test "Carrier observation keeps original successful counters and first typed byte and work refusals" {
   let modes = carrier_modes(relation_presence_body(), "relation")
   let limits = carrier_limits()
-  let original = check_carrier_schemas(modes, limits).unwrap()
-  let (observed, bytes, nodes, work, entries) = observe_carrier_schemas(
+  let original = @check_environment.check_carrier_schemas(modes, limits).unwrap()
+  let (observed, bytes, nodes, work, entries) = @check_environment.observe_carrier_schemas(
     modes, limits,
   )
   assert_true(observed is Ok(_))
-  assert_eq((bytes, nodes, work, entries), carrier_schema_usage(original))
+  assert_eq(
+    (bytes, nodes, work, entries),
+    @check_environment.carrier_schema_usage(original),
+  )
   for short_bytes in [false, true] {
     let tighter = if short_bytes {
       { ..limits, bodies: { ..limits.bodies, max_bytes: bytes - 1, }, }
     } else {
       { ..limits, max_work: work - 1, }
     }
-    let expected = check_carrier_schemas(modes, tighter).unwrap_err()
-    let (result, b, n, w, e) = observe_carrier_schemas(modes, tighter)
+    let expected = @check_environment.check_carrier_schemas(modes, tighter).unwrap_err()
+    let (result, b, n, w, e) = @check_environment.observe_carrier_schemas(
+      modes, tighter,
+    )
     let actual = result.unwrap_err()
     assert_eq(actual.kind, expected.kind)
     assert_eq(actual.kind, if short_bytes { BudgetExceeded } else { WorkLimit })
@@ -33,8 +38,11 @@ test "Carrier typed invalid body retains the original successful prefix without 
     "{\"fields\":{\"id\":{\"nullable\":false,\"type\":\"number\"},\"p\":{\"nullable\":false,\"type\":\"not-a-type\"}},\"version\":\"actql-relation-schema/0.1\"}",
   )
   let modes = carrier_modes(body, "relation")
-  let expected = check_carrier_schemas(modes, carrier_limits()).unwrap_err()
-  let (result, bytes, nodes, work, entries) = observe_carrier_schemas(
+  let expected = @check_environment.check_carrier_schemas(
+    modes,
+    carrier_limits(),
+  ).unwrap_err()
+  let (result, bytes, nodes, work, entries) = @check_environment.observe_carrier_schemas(
     modes,
     carrier_limits(),
   )

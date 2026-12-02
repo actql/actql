@@ -17,18 +17,30 @@ test "GoogleSQL side slices and padding keep every authored child once" {
       )
       for args in ["", "'x'", "'x',1,'a','b'"] {
         assert_true(
-          lower(fixture(spelling + "(" + args + ")"), _ => None, limits())
+          @query_expression.lower(
+            fixture(spelling + "(" + args + ")"),
+            _ => None,
+            limits(),
+          )
           is Err({ issue: InvalidArguments, .. }),
         )
       }
     }
     assert_true(
-      lower(fixture("ACTQL." + name + "('x',1)"), _ => None, limits())
+      @query_expression.lower(
+        fixture("ACTQL." + name + "('x',1)"),
+        _ => None,
+        limits(),
+      )
       is Err({ issue: UnsupportedFunction, .. }),
     )
     if name == "LEFT" || name == "RIGHT" {
       assert_true(
-        lower(fixture(name + "('x',1,'a')"), _ => None, limits())
+        @query_expression.lower(
+          fixture(name + "('x',1,'a')"),
+          _ => None,
+          limits(),
+        )
         is Err({ issue: InvalidArguments, .. }),
       )
     } else {
@@ -52,7 +64,7 @@ test "side and pad scalar identities preserve spelling aliases but distinct func
       ("rpad", "RPAD"),
     ] {
     assert_true(
-      same_scalar_function(
+      @query_expression.same_scalar_function(
         scalar_identity_name(lower),
         scalar_identity_name(upper, quoted=true),
       ),
@@ -67,7 +79,7 @@ test "side and pad scalar identities preserve spelling aliases but distinct func
       ("LPAD", "LEFT"),
     ] {
     assert_false(
-      same_scalar_function(
+      @query_expression.same_scalar_function(
         scalar_identity_name(left),
         scalar_identity_name(right),
       ),

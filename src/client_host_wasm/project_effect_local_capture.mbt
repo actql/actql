@@ -7,7 +7,7 @@ fn advance_original_mock_effect_local_capture(
   inputs : @strategy.CapturedEffectInputs,
   publication : @host.ClientEffectDirectSourcesPublication,
   unit : @host.ClientEffectCombinedSourceUnit,
-) -> Int {
+) -> Int32 {
   guard targets.workspace is None &&
     targets.completed is Some(completed) &&
     targets.bound is Some(bound) &&
@@ -117,7 +117,7 @@ fn retain_original_mock_effect_local_manifest(
   prepared : @host.PreparedClientEffectComputation,
   artifacts : Array[StoredMockEffectArtifact],
   invocation : @host.ClientEffectLocalInvocation,
-) -> Int {
+) -> Int32 {
   let limits = @host.client_standard_effect_computation_limits().effects
   let max_bytes = limits.max_admission_text_bytes
   let max_nodes = limits.max_admission_nodes

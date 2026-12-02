@@ -11,7 +11,7 @@ test "parsed check input retains original owners and bound evidence across calle
     None,
     evidence,
     limits,
-  ).unwrap()
+  )
   assert_true(physical_equal(prepared.program, program))
   assert_true(physical_equal(prepared.environment, environment))
   let work = @program_check.parsed_check_input_binding_work(prepared)
@@ -25,13 +25,17 @@ test "parsed check input retains original owners and bound evidence across calle
     uses: [],
   })
   assert_true(
-    @program_check.prepare_parsed_check_input(
-      program,
-      environment,
-      None,
-      evidence,
-      limits,
-    )
+    (Ok(
+      @program_check.prepare_parsed_check_input(
+        program,
+        environment,
+        None,
+        evidence,
+        limits,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(CapacityInputs(UnknownStage(0))),
   )
   let checked = public_checked(
@@ -57,26 +61,34 @@ test "parsed check preparation keeps invalid limit precedence and exact original
     generated=true,
   )
   assert_true(
-    @program_check.prepare_parsed_check_input(
-      program,
-      environment,
-      None,
-      evidence,
-      {
-        input: { ..limits.input, max_stages: 1, },
-        compilation: { ..limits.compilation, work: -1, },
-      },
-    )
+    (Ok(
+      @program_check.prepare_parsed_check_input(
+        program,
+        environment,
+        None,
+        evidence,
+        {
+          input: { ..limits.input, max_stages: 1, },
+          compilation: { ..limits.compilation, work: -1, },
+        },
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(InvalidLimits),
   )
   assert_true(
-    @program_check.prepare_parsed_check_input(
-      program,
-      environment,
-      None,
-      evidence,
-      { ..limits, input: { ..limits.input, max_stages: 1, }, },
-    )
+    (Ok(
+      @program_check.prepare_parsed_check_input(
+        program,
+        environment,
+        None,
+        evidence,
+        { ..limits, input: { ..limits.input, max_stages: 1, }, },
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Program(RetentionLimit(Stages, ..))),
   )
   let prepared = @program_check.prepare_parsed_check_input(
@@ -85,16 +97,20 @@ test "parsed check preparation keeps invalid limit precedence and exact original
     None,
     evidence,
     limits,
-  ).unwrap()
+  )
   let used = @program_check.parsed_check_input_binding_work(prepared)
   assert_true(
-    @program_check.prepare_parsed_check_input(
-      program,
-      environment,
-      None,
-      evidence,
-      { ..limits, compilation: { ..limits.compilation, work: used - 1, }, },
-    )
+    (Ok(
+      @program_check.prepare_parsed_check_input(
+        program,
+        environment,
+        None,
+        evidence,
+        { ..limits, compilation: { ..limits.compilation, work: used - 1, }, },
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(CapacityInputs(BudgetExceeded)),
   )
   let exact = @program_check.prepare_parsed_check_input(
@@ -103,7 +119,7 @@ test "parsed check preparation keeps invalid limit precedence and exact original
     None,
     evidence,
     { ..limits, compilation: { ..limits.compilation, work: used, }, },
-  ).unwrap()
+  )
   assert_eq(@program_check.parsed_check_input_binding_work(exact), used)
   // Prefix readiness is not a successful complete check under zero remaining
   // semantic work. Its actual typed continuation still refuses.
@@ -118,21 +134,25 @@ test "parsed check input retains exact Catalog owner and original missing Parame
     max_bytes: 1000000,
     max_nodes: 100000,
     max_depth: 100,
-  }).unwrap()
+  })
   let (_, _, foreign, _, _) = public_input_fixture()
   assert_eq(
     @program_check.checking_environment_cid(foreign),
     @program_check.checking_environment_cid(environment),
   )
   assert_true(
-    @program_check.prepare_parsed_check_input(
-      program,
-      foreign,
-      None,
-      [],
-      limits,
-      source_catalog=Some(catalog),
-    )
+    (Ok(
+      @program_check.prepare_parsed_check_input(
+        program,
+        foreign,
+        None,
+        [],
+        limits,
+        source_catalog=Some(catalog),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Environment(ForeignPreparedCatalog)),
   )
   let original = @syntax.parse(
@@ -148,7 +168,7 @@ test "parsed check input retains exact Catalog owner and original missing Parame
     [],
     limits,
     source_catalog=Some(catalog),
-  ).unwrap()
+  )
   guard @program_check.finish_parsed_check_input(prepared)
     is NeedsInputs(requests) else {
     fail("original missing Parameter frontier was lost")

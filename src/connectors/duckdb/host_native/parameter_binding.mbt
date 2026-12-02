@@ -1,17 +1,18 @@
 ///|
 /// Native physical binding errors retain the owning Connector's projection
 /// failure separately from the environment adapter's observed failure.
+#derive(Eq, Debug)
 pub(all) enum NativeParameterBindingIssue {
   Parameter(@duckdb.ValueIssue)
   Runtime(@native_duckdb.NativeDuckDBIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Bind one Connector-admitted parameter through the native DuckDB adapter.
 /// The bridge performs no parsing, coercion, or logical value admission.
 pub fn bind_native_parameter(
   query : @native_duckdb.Query,
-  index : Int,
+  index : Int32,
   parameter : @duckdb.PhysicalParameter,
 ) -> Result[Unit, NativeParameterBindingIssue] {
   let binding = match @duckdb.physical_parameter_binding(parameter) {

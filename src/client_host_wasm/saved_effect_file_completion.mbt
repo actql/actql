@@ -1,12 +1,12 @@
 ///|
-const SAVED_EFFECT_FILE_COMPLETION_KIND : Int = 29
+const SAVED_EFFECT_FILE_COMPLETION_KIND : Int32 = 29
 
 ///|
-const SAVED_EFFECT_FILE_COMPLETION_HEADER : Int = 75
+const SAVED_EFFECT_FILE_COMPLETION_HEADER : Int32 = 75
 
 ///|
 priv struct StoredSavedEffectFileCompletion {
-  parent : Int
+  parent : Int32
   capacity : @resources.CapacityReservation
   original : @host.ClientEffectSavedFileCompletion
 }
@@ -16,7 +16,7 @@ fn produce_saved_effect_file_completion(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   guard saved_effect_decision_parent(
@@ -100,7 +100,7 @@ fn produce_saved_effect_file_completion(
     }
     true
   }
-  let fund = (bytes : Int, nodes : Int, _) => {
+  let fund = (bytes : Int32, nodes : Int32, _) => {
     guard @host.client_protocol_metadata_construction_bytes(
         bytes,
         nodes.to_int64(),
@@ -122,7 +122,7 @@ fn produce_saved_effect_file_completion(
   let work_remaining = Ref(
     @host.client_standard_effect_computation_limits().effects.max_work,
   )
-  let work = (units : Int) => {
+  let work = (units : Int32) => {
     if units < 0 || units > work_remaining.val {
       return false
     }
@@ -172,7 +172,7 @@ fn validate_saved_effect_file_completion(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard record.append_plan is EffectFileCompletion(completion) &&
     completion.original.result_count() > 0 &&
     value.submissions.get(completion.parent) is Some(holder) else {

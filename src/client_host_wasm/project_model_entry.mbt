@@ -2,7 +2,7 @@
 priv enum PortableModelHttpWorker {
   Unclaimed
   Active
-  ClosedAwaitingRaw(Int, Int)
+  ClosedAwaitingRaw(Int32, Int32)
   ClosedUnknown
   RawReady(@model.ModelPhysicalCallPoll)
 }
@@ -74,9 +74,9 @@ fn queue_portable_model_transport(
 /// physical Store successor. The caller's clock ends with this bounded step.
 pub fn stage_portable_model_entry(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     !record.pending &&
@@ -171,11 +171,11 @@ priv enum PortableModelEntryState {
 ///|
 /// Owns one pending Entry's exported material and actual Store observation.
 priv struct PortableModelEntryJournal {
-  output : Int
+  output : Int32
   mut projection : @model.ModelCallEntryJournalProjection?
   mut attempt_cid : String?
   mut entry_digest : String?
-  mut entry_extent : Int
+  mut entry_extent : Int32
   mut scope_slot : (String, String)?
   mut workspace : @buffers.WorkspaceLoan?
   mut state : PortableModelEntryState
@@ -232,7 +232,7 @@ fn portable_entry_dimensions(
   prepared : @model.ModelPreparedCallSet,
   admission : @host.ClientInferDispatchAdmission,
   entry : @model.ModelCallEntry,
-) -> (Int, Int)? {
+) -> (Int32, Int32)? {
   guard @model.model_call_entry_persistence_originals(
       entry, prepared, admission,
     )
@@ -265,9 +265,9 @@ fn portable_entry_dimensions(
 ///|
 pub fn portable_model_entry_bound(
   nonce : Int64,
-  handle : Int,
-  compute : Int,
-) -> Int {
+  handle : Int32,
+  compute : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     record.compute == compute &&
@@ -284,11 +284,11 @@ pub fn portable_model_entry_bound(
 ///|
 pub fn reserve_portable_model_entry(
   nonce : Int64,
-  handle : Int,
-  compute : Int,
-  physical_ticket : Int,
+  handle : Int32,
+  compute : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     record.compute == compute &&
@@ -328,7 +328,7 @@ pub fn reserve_portable_model_entry(
 }
 
 ///|
-fn portable_entry_clock(value : Instance, clock_input : Int) -> String? {
+fn portable_entry_clock(value : Instance, clock_input : Int32) -> String? {
   guard value.copies.get(clock_input) is Some((slot, _)) &&
     input_cursor(value, slot) is Some(cursor) &&
     @decode.closed_object(cursor, ["observed_at"]) is Ok(fields) &&
@@ -342,10 +342,10 @@ fn portable_entry_clock(value : Instance, clock_input : Int) -> String? {
 ///|
 pub fn produce_portable_model_entry(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-  material : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+  material : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     value.materials.get(material) is Some(output) &&
@@ -420,9 +420,9 @@ fn build_portable_model_entry(
   prepared : @model.ModelPreparedCallSet,
   admission : @host.ClientInferDispatchAdmission,
   entry : @model.ModelCallEntry,
-  body : Int,
+  body : Int32,
   at : String,
-) -> Int {
+) -> Int32 {
   selected_task.dispatch_clock.val = Some(at)
   defer {
     selected_task.dispatch_clock.val = None
@@ -472,11 +472,11 @@ fn build_portable_model_entry(
 /// Validate the write or read back its actual SQLite row in that reader.
 pub fn inspect_portable_model_entry(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-  material : Int,
-  kind : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+  material : Int32,
+  kind : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     value.materials.get(material)
@@ -535,10 +535,10 @@ pub fn inspect_portable_model_entry(
 /// operation. A failed confirmation cannot publish a Saved acknowledgement.
 pub fn finish_portable_model_entry(
   nonce : Int64,
-  handle : Int,
-  material : Int,
-  kind : Int,
-) -> Int {
+  handle : Int32,
+  material : Int32,
+  kind : Int32,
+) -> Int32 {
   // Closing does not lose the original pending operation. No new authority
   // is evaluated here, and the Core still owns the check before dispatch.
   guard selected(nonce) is Some(value) &&

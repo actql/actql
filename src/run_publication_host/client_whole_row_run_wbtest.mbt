@@ -65,7 +65,7 @@ fn whole_row_environment(
 
 ///|
 fn whole_row_selection(
-  input_limits? : @row_host.RowInputLimits? = None,
+  input_limits~ : @row_host.RowInputLimits? = None,
 ) -> (
   PreparedClientProgram,
   @acquisition.SourceAcquisition,

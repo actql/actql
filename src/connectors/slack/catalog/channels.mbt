@@ -1,15 +1,16 @@
 ///|
 pub(all) struct SlackChannelListLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_cursor_bytes : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_cursor_bytes : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SlackChannelListIssue {
   InvalidLimits
   BudgetExceeded
@@ -18,7 +19,7 @@ pub(all) enum SlackChannelListIssue {
   InvalidSelection(String)
   DuplicateChannel
   InvalidCell(String)
-} derive(Eq, Debug)
+}
 
 ///|
 // This is one checked conversation vendor page. It is not a workspace selection, token
@@ -57,7 +58,7 @@ fn channel_field_contract(name : String) -> @contract.Contract {
 fn channel_original_integer(
   bytes : Bytes,
   cursor : @decode.Cursor,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Int64? {
   guard @decode.view(cursor) is @decode.NumberValue(_) else { return None }
   let span = @decode.cursor_span(cursor)
@@ -336,7 +337,7 @@ pub fn slack_channel_list_ids(page : SlackChannelListPage) -> Array[String] {
 }
 
 ///|
-pub fn slack_channel_list_row_count(page : SlackChannelListPage) -> Int {
+pub fn slack_channel_list_row_count(page : SlackChannelListPage) -> Int32 {
   page.rows.length()
 }
 
@@ -344,15 +345,15 @@ pub fn slack_channel_list_row_count(page : SlackChannelListPage) -> Int {
 pub fn slack_channel_list_rows_wire(
   page : SlackChannelListPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, SlackChannelListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
   let columns = slack_channel_list_column_names()
-  let selected : Array[(String, Int)] = []
+  let selected : Array[(String, Int32)] = []
   for name in names {
     if selected.any(entry => entry.0 == name) {
       return Err(InvalidSelection(name))
@@ -391,9 +392,9 @@ pub fn slack_channel_list_rows_wire(
 
 ///|
 pub fn slack_channel_list_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, SlackChannelListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

@@ -7,8 +7,8 @@
 fn local_command_installed_profile(
   source : String,
   manifest : String,
-  shared_journal_wal? : Bool = false,
-  publication_snapshot_bytes? : Int64? = None,
+  shared_journal_wal~ : Bool = false,
+  publication_snapshot_bytes~ : Int64? = None,
 ) -> LocalCommandPreparationProfile raise ClientStop {
   let mib = 1048576L
   let read_ceiling = 96L * mib
@@ -162,7 +162,7 @@ fn local_command_installed_profile(
 // scope. This choice performs no IO and creates no physical original.
 fn local_command_preparation_selected(
   matches : @argparse.Matches,
-  retained_stream_selected? : Bool = false,
+  retained_stream_selected~ : Bool = false,
 ) -> Bool raise ClientStop {
   if matches.subcommand is Some(("read", _)) {
     return retained_stream_selected && required(matches, "mode") == "local"
@@ -182,7 +182,7 @@ fn local_command_preparation_selected(
         | "delivery-attempt"
         | "lookup-policy-upgrade",
         _,
-      )
+      ),
     ) ||
     matches.subcommand is Some(("new-submission", _)) ||
     matches.subcommand is Some(("lookup-submission", _)) ||
@@ -196,7 +196,7 @@ fn local_command_preparation_selected(
           | "lookup-preparation-raw"
           | "upgrade-policy",
           _,
-        )
+        ),
       )
     ) ||
     matches.subcommand is Some(("cancel", _)) ||
@@ -291,7 +291,7 @@ fn local_command_default_publication_snapshot(
 // BEFORE its first backing/Host/Root/Reader acquisition, including failures.
 fn prepare_native_command_invocation(
   matches : @argparse.Matches,
-  publication_snapshot_bytes? : Int64? = None,
+  publication_snapshot_bytes~ : Int64? = None,
 ) -> Unit raise ClientStop {
   native_timing_begin(8)
   defer native_timing_end(8)
@@ -320,7 +320,7 @@ fn prepare_native_command_invocation(
             | "lookup-preparation-raw"
             | "upgrade-policy",
             _,
-          )
+          ),
         )
       ) ||
       matches.subcommand is Some(("cancel", _)) ||

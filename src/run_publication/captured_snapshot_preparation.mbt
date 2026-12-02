@@ -4,11 +4,11 @@ priv enum CapturedSnapshotPhase {
   Decode(@decode.Admission)
   Canonical(@json.CursorAdmission)
   Emit(@json.CanonicalEmit)
-  Compare(String, Int)
+  Compare(String, Int32)
   Fields
   Sort(@sort.Sort)
-  Unique(Int, Int)
-  Rows(Int, Int, Int)
+  Unique(Int32, Int32)
+  Rows(Int32, Int32, Int32)
   Hash(@json.CanonicalEmit)
   Done
 }
@@ -21,10 +21,10 @@ struct CapturedResultSnapshotPreparation {
   name : String
   definition : PublicationContract
   artifact : PublicationContract
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_workspace : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_workspace : Int32
   mut wire : String?
   mut source_fields : Array[String]?
   mut rows : @json.CanonicalValue?
@@ -33,13 +33,13 @@ struct CapturedResultSnapshotPreparation {
   mut sorted : @sort.Sort?
   mut writer : @encode.Writer?
   mut phase : CapturedSnapshotPhase
-  mut field : Int
-  mut live : Int
-  mut peak : Int
+  mut field : Int32
+  mut live : Int32
+  mut peak : Int32
   mut closed : Bool
-  mut row_wire_bytes : Int
-  mut row_nodes : Int
-  mut row_depth : Int
+  mut row_wire_bytes : Int32
+  mut row_nodes : Int32
+  mut row_depth : Int32
 }
 
 ///|
@@ -48,10 +48,10 @@ pub fn start_captured_result_snapshot(
   artifact : PublicationContract,
   rows_wire : String,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> Result[CapturedResultSnapshotPreparation, CapturedRunIssuanceIssue] {
   if definition.name != "result_definition" ||
     artifact.name != "result_artifact" {
@@ -114,10 +114,10 @@ fn start_captured_snapshot_value_check(
   artifact : PublicationContract,
   rows : @json.CanonicalValue,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> Result[CapturedResultSnapshotPreparation, CapturedRunIssuanceIssue] {
   if definition.name != "result_definition" ||
     artifact.name != "result_artifact" {
@@ -165,13 +165,13 @@ fn start_captured_snapshot_value_check(
 ///|
 fn CapturedResultSnapshotPreparation::reserve(
   self : CapturedResultSnapshotPreparation,
-  count : Int,
+  count : Int32,
 ) -> Result[Unit, CapturedRunIssuanceIssue] {
   if count < 0 || count > self.max_workspace - self.live {
     return Err(CaptureIssuanceEncoding)
   }
   self.live += count
-  self.peak = Int::max(self.peak, self.live)
+  self.peak = Int32::max(self.peak, self.live)
   Ok(())
 }
 
@@ -393,8 +393,8 @@ fn CapturedResultSnapshotPreparation::step(
 ///|
 pub fn CapturedResultSnapshotPreparation::advance(
   self : CapturedResultSnapshotPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), CapturedRunIssuanceIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), CapturedRunIssuanceIssue] {
   if self.closed || quantum < 1 {
     return Err(CaptureIssuanceEncoding)
   }

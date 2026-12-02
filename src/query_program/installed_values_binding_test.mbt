@@ -1,5 +1,5 @@
 ///|
-fn installed_values_collision_context(first : Int) -> Context {
+fn installed_values_collision_context(first : Int32) -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       "{\"as\":\"aql_source_free\",\"values\":{\"schema\":{\"a\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"a\":" +
@@ -26,8 +26,10 @@ fn installed_values_collision_context(first : Int) -> Context {
 }
 
 ///|
-fn checked_installed_values_collision(context : Context) -> String raise {
-  let program = compile_query_script(
+fn checked_installed_values_collision(
+  context : @query_program.Context,
+) -> String raise {
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(
       "WITH supplied_rows AS (SELECT a FROM supplied), unit_rows AS (SELECT 7 AS n) SELECT l.a AS a, r.n AS n FROM supplied_rows AS l CROSS JOIN unit_rows AS r",
       syntax_limits(),
@@ -50,7 +52,7 @@ test "installed Values named like the synthetic Unit retain separate producer ro
   )
   // Independent source rows have cardinality two; the source-free body has one
   // Unit row. Sharing them would duplicate the CROSS JOIN's output cardinality.
-  assert_eq(body.split("\"values\":").length(), 3)
+  assert_eq(body.split("\"values\":").count(), 3)
   assert_true(body.contains("\"rows\":[{\"a\":31},{\"a\":32}]"))
   assert_true(body.contains("\"rows\":[{\"aql_source_free_unit\":true}]"))
   assert_true(body.contains("\"literal\":7"))

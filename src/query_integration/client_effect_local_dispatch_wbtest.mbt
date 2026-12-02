@@ -3,7 +3,7 @@
 // capacity recipe. This in-memory Core fixture is not a normal physical Host
 // funding supplier, a journal start claim or an authorization callback.
 fn local_effect_dispatch_fixture(
-  empty? : Bool = false,
+  empty~ : Bool = false,
 ) -> (
   @publication_host.PreparedClientEffectRun,
   @strategy.CapturedEffectRunDAG,
@@ -197,7 +197,7 @@ test "source-free Effect refuses exhausted original capacity and invalid install
       let installed = @builtin.configured_local_module(
         @builtin.configured_host_modules(setup),
       ).unwrap()
-      let empty : Array[@execution.ManagedCompletedOutput[Int]] = []
+      let empty : Array[@execution.ManagedCompletedOutput[Int32]] = []
       let candidate = @local_driver.prepare_local_managed_dispatch(
           installed,
           empty,

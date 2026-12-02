@@ -6,8 +6,8 @@ fn[T] with_effect_finite_policy_fixture(
   fixture : JournalMetadataOriginalReadFixture,
   name : String,
   observe : (NativeLocalJournalCapture, NativeLocalRunPolicyBinding) -> T raise,
-  existing? : Bool = false,
-  publish? : Bool = true,
+  existing~ : Bool = false,
+  publish~ : Bool = true,
 ) -> T raise {
   let files = canonical_finite_policy_files(name)
   let originals = if publish {
@@ -52,8 +52,8 @@ fn finite_policy_effect_input(
   capture : NativeLocalJournalCapture,
   policy : NativeLocalRunPolicyBinding,
   nonce : String,
-  created_at? : String = "2026-10-10T00:00:00.000Z",
-  valid_until? : String = "2026-10-11T00:00:00.000Z",
+  created_at~ : String = "2026-10-10T00:00:00.000Z",
+  valid_until~ : String = "2026-10-11T00:00:00.000Z",
 ) -> (
   NativeClientSubmissionReference,
   NativeClientSubmittedPreparation,

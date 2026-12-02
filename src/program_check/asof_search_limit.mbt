@@ -67,7 +67,7 @@ fn assemble_asof_search_limit(
   source : UnitOperationSource,
   selected : @context.AsOfSearchCheck,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> AsOfSearchLimit raise UnitBuildFailure {
   let remaining = IdentityBudget::{ ..budget, }
   identity_charge(remaining, 1)
@@ -185,7 +185,7 @@ fn prepare_program_asof_search_limits(
   units : Array[BuiltUnit],
   requirements : @context.StageRequirementClosure,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> Array[Array[AsOfSearchLimit]] raise UnitBuildFailure {
   let remaining = IdentityBudget::{ ..budget, }
   identity_charge(remaining, units.length())
@@ -208,7 +208,7 @@ fn prepare_program_asof_search_limits(
   guard units.length() == @context.program_identity_stage_count(identity) else {
     raise ForeignOwner
   }
-  let seen : Map[(Int, Int), Bool] = Map([])
+  let seen : Map[(Int32, Int32), Bool] = Map([])
   for i in 0..<@context.operation_closure_count(closure) {
     identity_charge(remaining, 1)
     guard @context.operation_closure_at(closure, i)
@@ -245,15 +245,18 @@ fn prepare_program_asof_search_limits(
 }
 
 ///|
-pub fn unit_asof_search_limit_count(p : CheckedProgram, stage : Int) -> Int? {
+pub fn unit_asof_search_limit_count(
+  p : CheckedProgram,
+  stage : Int32,
+) -> Int32? {
   p.asof_search_limits.get(stage).map(a => a.length())
 }
 
 ///|
 pub fn unit_asof_search_limit_at(
   p : CheckedProgram,
-  stage : Int,
-  index : Int,
+  stage : Int32,
+  index : Int32,
 ) -> AsOfSearchLimit? {
   p.asof_search_limits.get(stage).bind(a => a.get(index))
 }
@@ -276,15 +279,18 @@ pub fn asof_search_limit_selection(
 }
 
 ///|
-pub fn asof_search_limit_proof_count(v : AsOfSearchLimit, side : Int) -> Int {
+pub fn asof_search_limit_proof_count(
+  v : AsOfSearchLimit,
+  side : Int32,
+) -> Int32 {
   v.proofs.get(side).map(a => a.length()).unwrap_or(0)
 }
 
 ///|
 pub fn asof_search_limit_proof_at(
   v : AsOfSearchLimit,
-  side : Int,
-  index : Int,
+  side : Int32,
+  index : Int32,
 ) -> ReidentifiedStep? {
   v.proofs.get(side).bind(a => a.get(index))
 }

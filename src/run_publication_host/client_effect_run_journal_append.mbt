@@ -173,7 +173,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
   host_adoption_cid : String,
   read_selection_cid : String,
   now : Double,
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (ClientJournalPhysicalRow) -> Result[
@@ -182,7 +182,7 @@ pub fn[E] prepare_client_effect_run_journal_append(
   ],
   confirm_cancellation : () -> Result[Unit, E],
   custody_lost : E,
-  indexed_store? : Bool = false,
+  indexed_store~ : Bool = false,
 ) -> Result[ClientEffectRunJournalAppend, ClientRunJournalAppendIssue[E]] {
   let record = snapshot.record
   guard record.run_admission is None &&

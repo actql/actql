@@ -17,7 +17,7 @@ test "layout sequences use the common routing and final consumer release loop" {
     let store = table_store(wiring, workspace).unwrap()
     let physical = layout_allocation(100000, 100000, 100000)
     let output = row_output()
-    let visited : Array[Int] = []
+    let visited : Array[Int32] = []
     let retention : Array[Bool] = []
     run_sequence_steps(
       sequence,
@@ -82,7 +82,7 @@ test "common layout loop stops at an unused failure and rejects owner substituti
       row_workspace(1000),
     ).unwrap()
     let store = table_store(wiring, row_workspace(1000)).unwrap()
-    let visited : Array[Int] = []
+    let visited : Array[Int32] = []
     let result = run_sequence_steps(
       sequence,
       store,

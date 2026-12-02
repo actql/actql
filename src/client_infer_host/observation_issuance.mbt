@@ -3,19 +3,19 @@
 /// A whole inventory is emitted one adopted slot per bounded step. Final schema
 /// admission is capped at 16 KiB and 1,024 nodes, independently of input size.
 pub(all) struct ObservationIssuanceLimits {
-  max_slots : Int
-  max_wire_bytes : Int
-  max_work : Int
+  max_slots : Int32
+  max_wire_bytes : Int32
+  max_work : Int32
 }
 
 ///|
 // The unchanged metadata component shared by its issuer and original Native
 // caller. This is not a whole-platform constructor/Store envelope or a grant.
 fn observation_issuance_metadata_bytes(
-  wire_bytes : Int,
-  slots : Int,
-  owners : Int,
-  generations : Int,
+  wire_bytes : Int32,
+  slots : Int32,
+  owners : Int32,
+  generations : Int32,
 ) -> Int64 {
   wire_bytes.to_int64() * 16L +
   slots.to_int64() * 128L +
@@ -29,7 +29,7 @@ fn observation_issuance_metadata_bytes(
 /// complete physical publication recipe. Actual issuance still counts rows.
 pub fn prepared_observation_issuance_metadata_bytes(
   limits : ObservationIssuanceLimits,
-  owners? : Int = 1,
+  owners~ : Int32 = 1,
 ) -> Int64? {
   if owners < 1 ||
     limits.max_slots < 0 ||
@@ -73,7 +73,7 @@ pub fn original_observation_issuance_metadata_bytes(
 }
 
 ///|
-pub fn original_observation_issuance_slot_count(active : Execution) -> Int? {
+pub fn original_observation_issuance_slot_count(active : Execution) -> Int32? {
   guard !active.advancing &&
     !active.reclaimed &&
     !active.cancelled &&
@@ -140,9 +140,9 @@ pub fn original_model_observation_requirements(
 
 ///|
 fn model_observation_projection_bytes(
-  max_wire_bytes : Int,
-  count : Int,
-  owners : Int,
+  max_wire_bytes : Int32,
+  count : Int32,
+  owners : Int32,
   source_references : Int64,
 ) -> Int64? {
   guard @relation.preparation_array_representation(
@@ -177,7 +177,7 @@ fn model_observation_projection_bytes(
 // Source route keeps its existing precedence over the composed Source list.
 fn observation_scope_source_count(
   scope : @publication_host.ClientInferCallScope,
-) -> Int {
+) -> Int32 {
   if scope.source is Some(_) {
     1
   } else {
@@ -235,7 +235,7 @@ struct ObservationIssuanceState {
   owners : Array[Execution]
   output_uses : Array[OutputUse]
   captures : Array[@model.VerifiedModelCapture]
-  slots : Array[(@model.VerifiedModelCapture, Int)]
+  slots : Array[(@model.VerifiedModelCapture, Int32)]
   compiled : @publication_host.ClientCompiledRun
   definition : @publication.PublicationContract
   template : @publication.RunEvidenceValue
@@ -246,10 +246,10 @@ struct ObservationIssuanceState {
   mut funding : ObservationIssuanceFunding?
   writer : @encode.Writer
   limits : ObservationIssuanceLimits
-  count : Int
-  mut index : Int
+  count : Int32
+  mut index : Int32
   mut phase : ObservationIssuancePhase
-  mut work : Int
+  mut work : Int32
   mut bindings : Array[@publication.BoundModelSlotCapture]
   mut observation : @publication.RunEvidenceValue?
   mut invocation : @publication.PublicationContract?
@@ -267,7 +267,7 @@ pub struct ObservationIssuance {
   mut token : @bounded.Token
   mut accepted : Bool
   mut reclaimed : Bool
-  mut uses : Int
+  mut uses : Int32
 }
 
 ///|
@@ -383,7 +383,7 @@ pub fn start_observation_issuance(
   active : Execution,
   ledger : @resources.Ledger,
   limits : ObservationIssuanceLimits,
-  generations? : Array[@publication_host.ClientSerializationGeneration] = [],
+  generations~ : Array[@publication_host.ClientSerializationGeneration] = [],
 ) -> Result[ObservationIssuance, Issue] {
   start_complete_observation_issuance([active], ledger, limits, generations~)
 }
@@ -396,7 +396,7 @@ pub fn start_complete_observation_issuance(
   owners : Array[Execution],
   ledger : @resources.Ledger,
   limits : ObservationIssuanceLimits,
-  generations? : Array[@publication_host.ClientSerializationGeneration] = [],
+  generations~ : Array[@publication_host.ClientSerializationGeneration] = [],
 ) -> Result[ObservationIssuance, Issue] {
   start_observation_issuance_owned(
     owners,
@@ -416,7 +416,7 @@ pub fn start_original_observation_issuance(
   active : Execution,
   capacity : @model.OriginalModelPublicationCapacity,
   limits : ObservationIssuanceLimits,
-  generations? : Array[@publication_host.ClientSerializationGeneration] = [],
+  generations~ : Array[@publication_host.ClientSerializationGeneration] = [],
 ) -> Result[ObservationIssuance, Issue] {
   if !original_infer_publication_owner_current(active) ||
     !@model.original_model_publication_capacity_current(
@@ -445,7 +445,7 @@ pub fn start_complete_original_observation_issuance(
   owners : Array[Execution],
   capacity : @model.OriginalModelPublicationCapacity,
   limits : ObservationIssuanceLimits,
-  generations? : Array[@publication_host.ClientSerializationGeneration] = [],
+  generations~ : Array[@publication_host.ClientSerializationGeneration] = [],
 ) -> Result[ObservationIssuance, Issue] {
   if !complete_original_observation_funding_current(owners, capacity) {
     return Err(Model(@model.OutputIdentity))
@@ -639,7 +639,7 @@ fn start_observation_issuance_owned(
   let sources : Array[@publication.ModelSourceObservation] = Array(
     capacity=source_references.to_int(),
   )
-  let slots : Array[(@model.VerifiedModelCapture, Int)] = []
+  let slots : Array[(@model.VerifiedModelCapture, Int32)] = []
   for index in 0..<owners.length() {
     let scope = owners[index].call_scope.unwrap()
     artifacts.push(@publication_host.client_infer_call_scope_artifact(scope))
@@ -903,7 +903,7 @@ fn emit_observation_issuance_step(
 ///|
 fn advance_observation_issuance_step(
   state : ObservationIssuanceState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[Unit, Issue] {
   if @bounded.stop_requested(reader) is Some(reason) {
@@ -936,7 +936,7 @@ fn advance_observation_issuance_step(
 ///|
 pub fn advance_observation_issuance(
   active : ObservationIssuance,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(Bool, Int64), Issue] {
   match @bounded.advance(active.session, active.token, quantum) {
     Err(_) => Err(InvalidAdvance)
@@ -983,7 +983,7 @@ pub fn observation_issuance_value(
 /// inspecting each slot adds no callback, capture issuance or output use.
 pub fn observation_issuance_slot_outcome(
   active : ObservationIssuance,
-  index : Int,
+  index : Int32,
 ) -> String? {
   if !active.accepted ||
     active.reclaimed ||

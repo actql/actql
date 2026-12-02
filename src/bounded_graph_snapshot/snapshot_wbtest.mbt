@@ -1,5 +1,5 @@
 ///|
-fn snapshot_limits(workspace : Int) -> Limits {
+fn snapshot_limits(workspace : Int32) -> Limits {
   {
     max_workspace_slots: workspace,
     max_identity_bytes: 100000,

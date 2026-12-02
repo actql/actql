@@ -12,7 +12,7 @@ fn analytic_countif_seed() -> @wire.Cursor {
 }
 
 ///|
-fn analytic_countif_context() -> Context {
+fn analytic_countif_context() -> @query_program.Context {
   {
     ..fixture_context(),
     inputs: [
@@ -58,7 +58,7 @@ test "analytic COUNTIF source matches the independent checked full Program" {
       "SELECT " + projection + " FROM flags ORDER BY id",
       "FROM flags |> SELECT " + projection + " |> ORDER BY id",
     ] {
-    let generated = compile(
+    let generated = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       analytic_countif_context(),
       construction_limits(),
@@ -69,7 +69,7 @@ test "analytic COUNTIF source matches the independent checked full Program" {
 
 ///|
 test "analytic COUNTIF retains its default frame and input snapshot scope" {
-  let program = compile(
+  let program = @query_program.compile(
     @query.parse_query(
       "SELECT COUNTIF(flag) OVER (ORDER BY id) AS n FROM flags",
       syntax_limits(),
@@ -90,7 +90,7 @@ test "analytic COUNTIF retains its default frame and input snapshot scope" {
       "FROM flags AS old |> AS `current` |> SELECT COUNTIF(old.flag) OVER (ORDER BY id ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS n",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         analytic_countif_context(),
         construction_limits(),

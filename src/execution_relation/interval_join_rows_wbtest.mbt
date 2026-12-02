@@ -2,8 +2,8 @@
 fn interval_join_test_kernel(
   kind : String,
   mode : String,
-  timestamp? : Bool = false,
-  options? : String = "",
+  timestamp~ : Bool = false,
+  options~ : String = "",
 ) -> (@lower.BoundPrepared, @lower.PreparedIntervalJoin) raise {
   let domain = if timestamp { "timestamp" } else { "number" }
   let value = if timestamp { "\"2000-01-01T00:00:00.000Z\"" } else { "1" }
@@ -366,7 +366,7 @@ test "interval join uses exact canonical timestamp boundaries" {
 ///|
 test "interval search yields and observes cancellation between pairs" {
   let control = @bounded.control()
-  let emitted : Array[(Int, Int?)] = []
+  let emitted : Array[(Int32, Int32?)] = []
   let search = start_interval_search(
     control,
     2,
@@ -400,7 +400,7 @@ test "interval search yields and observes cancellation between pairs" {
 
 ///|
 test "interval search resumes left unmatched output without a retry" {
-  let emitted : Array[(Int, Int?)] = []
+  let emitted : Array[(Int32, Int32?)] = []
   let search = start_interval_search(
     @bounded.control(),
     2,

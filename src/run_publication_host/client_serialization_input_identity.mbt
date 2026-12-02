@@ -5,7 +5,7 @@
 /// nonnegative Int fields and its sealed identity; it embeds no row, schema,
 /// Program body or Source response. Empty invocation bindings are fixed too.
 /// These are codec bounds, not a Resource allowance or a new proof owner.
-pub fn client_serialization_evidence_codec_bounds() -> (Int, Int, Int) {
+pub fn client_serialization_evidence_codec_bounds() -> (Int32, Int32, Int32) {
   (16384, 256, 16)
 }
 
@@ -27,8 +27,8 @@ pub fn start_client_serialization_input_identity(
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  max_workspace_slots : Int,
+  max_work : Int32,
+  max_workspace_slots : Int32,
 ) -> Result[
   @execution.CompletedRelationIdentityScan,
   @execution.CompletedExportIssue,
@@ -52,9 +52,9 @@ pub fn bind_client_serialization_input_identity(
   run : ClientCompiledRun,
   input : ClientSerializationInput,
   receipt : @execution.CompletedRelationExportReceipt,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientSerializationInputEvidence,
   @publication.RunEvidenceValueIssue,
@@ -83,9 +83,9 @@ pub fn bind_client_acquired_serialization_input_identity(
   input : ClientSerializationInput,
   receipt : @execution.CompletedRelationExportReceipt,
   captured : ClientSerializationCapturedInput,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientSerializationInputEvidence,
   @publication.RunEvidenceValueIssue,
@@ -111,9 +111,9 @@ fn bind_client_serialization_input_identity_owned(
   run : ClientCompiledRun,
   input : ClientSerializationInput,
   receipt : @execution.CompletedRelationExportReceipt,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   captured : ClientSerializationCapturedInput?,
 ) -> Result[
   ClientSerializationInputEvidence,
@@ -141,9 +141,9 @@ fn bind_client_serialization_input_identity_owned(
   // Keep caller refusals below the existing closed proof bounds. A large
   // generic contract decoder ceiling cannot become this constructor's size.
   let (proof_bytes, proof_nodes, proof_depth) = client_serialization_evidence_codec_bounds()
-  let max_wire_bytes = Int::min(max_wire_bytes, proof_bytes)
-  let max_nodes = Int::min(max_nodes, proof_nodes)
-  let max_depth = Int::min(max_depth, proof_depth)
+  let max_wire_bytes = Int32::min(max_wire_bytes, proof_bytes)
+  let max_nodes = Int32::min(max_nodes, proof_nodes)
+  let max_depth = Int32::min(max_depth, proof_depth)
   let bindings = match
     issue_prepared_client_empty_invocation_bindings(
       run.owner,

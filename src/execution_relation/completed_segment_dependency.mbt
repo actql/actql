@@ -85,7 +85,7 @@ pub fn producer_read_matches_completed_output(
 pub fn completed_output_has_original_operation_input(
   output : CompletedOutput,
   original : CompletedOutput,
-  input_index : Int,
+  input_index : Int32,
 ) -> Bool {
   guard !output.completion.readmitted &&
     output.target is @pipeline.Step(step) &&

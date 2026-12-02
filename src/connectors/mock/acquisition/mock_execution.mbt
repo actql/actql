@@ -29,9 +29,9 @@ struct MockQueryComputation {
   // Kept private: this alone never authorizes process-evidence issuance.
   _scan : @query.QueryReceipt
   output : @execution.CompletedOutput
-  source_rows : Int
-  received_rows : Int
-  received_columns : Int
+  source_rows : Int32
+  received_rows : Int32
+  received_columns : Int32
 }
 
 ///|
@@ -54,9 +54,9 @@ pub(all) enum MockQueryIssue {
 
 ///|
 pub(all) struct MockQueryLimits {
-  source_rows : Int
-  received_rows : Int
-  received_cells : Int
+  source_rows : Int32
+  received_rows : Int32
+  received_cells : Int32
   source_admission : @execution.ValueLimits
   computation : @execution.SequenceExecutionLimits
 }
@@ -65,7 +65,7 @@ pub(all) struct MockQueryLimits {
 pub fn prepare_mock_query_attempt(
   strategy : QueryStrategy,
   source : Array[@decode.Cursor],
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[MockQueryAttempt, MockQueryIssue] {
   if max_entries < 0 {
     return Err(InvalidLimits)
@@ -87,7 +87,7 @@ pub fn prepare_requirement_mock_query_attempt(
   requirement : @planning.QueryRequirement,
   strategy : QueryStrategy,
   source : Array[@decode.Cursor],
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[MockQueryAttempt, MockQueryIssue] {
   if !physical_equal(
       @planning.query_material_owner(
@@ -112,8 +112,8 @@ pub fn prepare_requirement_mock_query_attempt(
 
 ///|
 fn check_receipt(
-  rows : Int,
-  columns : Int,
+  rows : Int32,
+  columns : Int32,
   limits : MockQueryLimits,
 ) -> Result[Unit, MockQueryIssue] {
   if rows > limits.received_rows {
@@ -232,7 +232,7 @@ fn compute_mock_query(
 pub fn execute_mock_query(
   attempt : MockQueryAttempt,
   limits : MockQueryLimits,
-  guard_measure? : @query.QueryGuardMeasureLimits? = None,
+  guard_measure~ : @query.QueryGuardMeasureLimits? = None,
 ) -> Result[MockQueryComputation, MockQueryIssue] {
   match attempt.state {
     Pending(strategy, source) => {
@@ -298,21 +298,21 @@ pub fn mock_query_strategy(v : MockQueryComputation) -> QueryStrategy {
 }
 
 ///|
-pub fn mock_query_source_rows(v : MockQueryComputation) -> Int {
+pub fn mock_query_source_rows(v : MockQueryComputation) -> Int32 {
   v.source_rows
 }
 
 ///|
-pub fn mock_query_received_rows(v : MockQueryComputation) -> Int {
+pub fn mock_query_received_rows(v : MockQueryComputation) -> Int32 {
   v.received_rows
 }
 
 ///|
-pub fn mock_query_received_columns(v : MockQueryComputation) -> Int {
+pub fn mock_query_received_columns(v : MockQueryComputation) -> Int32 {
   v.received_columns
 }
 
 ///|
-pub fn mock_query_output_rows(v : MockQueryComputation) -> Int {
+pub fn mock_query_output_rows(v : MockQueryComputation) -> Int32 {
   @execution.completed_row_count(v.output)
 }

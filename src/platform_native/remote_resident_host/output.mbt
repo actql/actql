@@ -20,7 +20,7 @@ pub(all) enum ResidentOutputIssue {
   /// A prepared original report whose durable handoff is not confirmed.
   OutputReportPending(
     @remote.RemoteOutputReportCustody,
-    @journal.NativeRemoteJournalIssue
+    @journal.NativeRemoteJournalIssue,
   )
 }
 
@@ -73,7 +73,7 @@ fn observed_output(
   journal : @journal.Journal,
   coordinator_authority : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   output : @remote.RemotePollOutput,
 ) -> Result[
   (
@@ -156,7 +156,7 @@ pub fn plan_resident_output(
   journal : @journal.Journal,
   coordinator_authority : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   output : @remote.RemotePollOutput,
 ) -> Result[@remote.RemoteOutputPlan, ResidentOutputIssue] {
   match
@@ -197,14 +197,14 @@ pub fn deliver_resident_output(
   journal : @journal.Journal,
   coordinator_authority : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   output : @remote.RemotePollOutput,
   store : @publication_store.Store,
   transfer_client : @http.Client,
   transfer_journal : @transfer_journal.Journal,
   destination_origin : String,
   store_authority : String,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
   checkpoint : (String) -> Unit,
 ) -> ResidentDelivery {
   let intent_key = @remote.remote_output_intent_identity(
@@ -405,7 +405,7 @@ pub fn complete_resident_output_intent(
 pub fn begin_resident_output_release(
   journal : @journal.Journal,
   delegation : @resident.ResidentSiteDelegation,
-  generation : Int,
+  generation : Int32,
   request : @remote.DispatchRequest,
 ) -> Result[Unit, ResidentOutputIssue] {
   if @resident.check_resident_dispatch_delegation(
@@ -483,7 +483,7 @@ fn output_intent_release_started(
 pub fn reclaim_resident_output_intents(
   journal : @journal.Journal,
   store : @publication_store.Store,
-) -> Result[Int, ResidentOutputIssue] {
+) -> Result[Int32, ResidentOutputIssue] {
   reclaim_resident_output_intents_selected(journal, store, None)
 }
 
@@ -495,7 +495,7 @@ pub fn reclaim_resident_dispatch_output_intents(
   journal : @journal.Journal,
   store : @publication_store.Store,
   request : @remote.DispatchRequest,
-) -> Result[Int, ResidentOutputIssue] {
+) -> Result[Int32, ResidentOutputIssue] {
   match journal.require(request) {
     Ok(_) => ()
     Err(issue) => return Err(OutputJournal(issue))
@@ -508,7 +508,7 @@ fn reclaim_resident_output_intents_selected(
   journal : @journal.Journal,
   store : @publication_store.Store,
   selected : @remote.DispatchRequest?,
-) -> Result[Int, ResidentOutputIssue] {
+) -> Result[Int32, ResidentOutputIssue] {
   let pending = match journal.pending_output_intents() {
     Ok(value) => value
     Err(issue) => return Err(OutputIntent(issue))

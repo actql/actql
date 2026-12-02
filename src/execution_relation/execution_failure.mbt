@@ -25,20 +25,20 @@ pub(all) enum SequenceFailureKind {
   InvalidLimits
   InputOwnership
   InputSet
-  InputEvidencePending(Int)
-  InputRepresentationRequired(Int)
+  InputEvidencePending(Int32)
+  InputRepresentationRequired(Int32)
   InputLimit
-  InputKey(Int)
-  InputScore(Int)
+  InputKey(Int32)
+  InputScore(Int32)
   Wiring
-  Capture(Int)
-  Rows(Int)
+  Capture(Int32)
+  Rows(Int32)
   Store
-  OrderedContext(Int)
-  FragmentContext(Int)
-  MissingFragmentContext(Int)
+  OrderedContext(Int32)
+  FragmentContext(Int32)
+  MissingFragmentContext(Int32)
   MixedExecutionConfiguration
-  UnsupportedRowComparison(Int)
+  UnsupportedRowComparison(Int32)
 }
 
 ///|

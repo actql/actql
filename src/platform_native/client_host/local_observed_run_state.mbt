@@ -69,9 +69,9 @@ pub fn NativeLocalHostConnection::observe_publication_run_state(
   publisher : NativeLocalPublisherBinding,
   pending : @native_publication.NativePreparedCapturedRunPublication,
   observed_at : String,
-  max_workspace : Int,
-  quantum : Int,
-  max_rounds : Int,
+  max_workspace : Int32,
+  quantum : Int32,
+  max_rounds : Int32,
 ) -> Result[NativeLocalObservedRunState, NativeLocalObservedRunStateIssue] {
   let authority = match
     self.prepare_publication_observation_authority(publisher) {
@@ -111,9 +111,9 @@ pub fn NativeLocalHostConnection::observe_effectful_publication_run_state(
   publisher : NativeLocalPublisherBinding,
   pending : @native_publication.NativePreparedEffectfulRunPublication,
   observed_at : String,
-  max_workspace : Int,
-  quantum : Int,
-  max_rounds : Int,
+  max_workspace : Int32,
+  quantum : Int32,
+  max_rounds : Int32,
 ) -> Result[NativeLocalObservedRunState, NativeLocalObservedRunStateIssue] {
   let authority = match
     self.prepare_publication_observation_authority(publisher) {
@@ -173,7 +173,7 @@ fn NativeLocalHostConnection::finalize_observed_run_state_candidate(
   publisher : NativeLocalPublisherBinding,
   authority : NativeLocalPolicyAuthority,
   candidate : @native_publication.NativeRunStateCandidate,
-  read_fence? : (() -> Result[
+  read_fence~ : (() -> Result[
     Unit,
     @native_publication.NativeRunStateCandidateIssue,
   ])? = None,

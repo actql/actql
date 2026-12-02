@@ -18,7 +18,7 @@ fn reference_steps_cursor_preserving(text : String) -> @decode.Cursor {
 ///|
 fn complete_reference_steps(
   value : ReferenceAdmission,
-) -> Result[(CheckedValue, Int, Int), ReferenceIssue] {
+) -> Result[(CheckedValue, Int32, Int32), ReferenceIssue] {
   for _ in 0..<10000 {
     match advance_reference_admission(value) {
       ReferenceAdmissionContinue => ()

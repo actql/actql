@@ -13,9 +13,9 @@ pub fn client_program_infer_invocation_binding_original_model_outcomes(
 pub fn client_program_issue_infer_invocation_binding_original_model_observation(
   binding : @infer_host.InvocationBinding,
   receipt : @execution.CompletedRelationExportReceipt,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @infer_host.LocalModelObservation? {
   @infer_host.issue_invocation_binding_original_model_observation(
     binding, receipt, max_bytes, max_nodes, max_depth,
@@ -39,7 +39,7 @@ pub fn client_program_original_model_observation_body(
 #export_name("clientProgramOriginalModelObservationCoordinates")
 pub fn client_program_original_model_observation_coordinates(
   value : @infer_host.LocalModelObservation,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   @infer_host.original_local_model_observation_coordinates(value)
 }
 
@@ -48,9 +48,9 @@ pub fn client_program_original_model_observation_coordinates(
 pub fn client_program_original_model_acquired_effect_evidence(
   value : @infer_host.LocalModelObservation,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   imports : @publication_host.ClientEffectImportedEvidence?,
   source_originals : Array[@publication_host.ClientEffectAcquiredEvidence],
 ) -> Result[
@@ -192,9 +192,9 @@ pub fn client_program_original_model_effect_result_artifact(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalResultArtifact,
   @publication_host.ClientEffectLocalResultArtifactIssue,
@@ -248,10 +248,10 @@ pub fn client_program_infer_model_identity_next_capacity(
 #export_name("clientProgramInferModelIdentityAdvance")
 pub fn client_program_infer_model_identity_advance(
   scan : @execution.CompletedRelationIdentityScan,
-  quantum : Int,
+  quantum : Int32,
   retained : Int64,
   execution : Int64,
-) -> Result[(Bool, Int), @execution.CompletedExportIssue] {
+) -> Result[(Bool, Int32), @execution.CompletedExportIssue] {
   guard @execution.execution_capacity(retained, execution) is Some(capacity) else {
     return Err(Admission(InvalidCaptureLimits))
   }
@@ -267,7 +267,7 @@ pub fn client_program_infer_model_identity_advance(
 pub fn client_program_infer_model_observation_capacity(
   binding : @infer_host.InvocationBinding,
   receipt : @execution.CompletedRelationExportReceipt,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> (Int64, Int64)? {
   @infer_host.invocation_binding_original_model_observation_capacity(
     binding, receipt, max_bytes,
@@ -375,7 +375,7 @@ pub fn client_program_preconsumer_model_unit_observation_capacity(
   definition : @publication.PublicationContract,
   plan : @publication_host.ClientInferPlanGraph,
   receipt : @execution.CompletedRelationExportReceipt,
-  max_wire_bytes : Int,
+  max_wire_bytes : Int32,
 ) -> (Int64, Int64)? {
   @infer_host.preconsumer_model_unit_observation_capacity(
     held, compiled, definition, plan, receipt, max_wire_bytes,
@@ -399,9 +399,9 @@ pub fn client_program_prepare_installed_effect_model_unit_evidence(
   graph : @publication_host.ClientInferPlanGraph,
   receipt : @execution.CompletedRelationExportReceipt,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @infer_host.PreconsumerModelUnitEvidence,
   @client_local_host.ClientEffectUnitPreparationIssue,
@@ -482,9 +482,9 @@ pub fn client_program_prepare_installed_effect_model_unit_artifact(
   exported : @strategy.CapturedEffectLocalResultExport,
   receipt : @execution.CompletedRelationExportReceipt,
   admission : @publication.RunPublicationAdmission,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalResultArtifact,
   @client_local_host.ClientEffectUnitPreparationIssue,

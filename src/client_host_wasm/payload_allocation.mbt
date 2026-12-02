@@ -1,7 +1,7 @@
 ///|
 priv struct StoredPayloadAllocation {
-  parent : Int
-  kind : Int
+  parent : Int32
+  kind : Int32
   slot : @buffers.BufferSlot
   mut write : @payload.PublicationPayloadAllocationWrite?
   mut produced : Bool
@@ -39,12 +39,12 @@ fn allocation_physical_revision(wire : String) -> Int64? {
 ///|
 pub fn reserve_payload_allocation(
   nonce : Int64,
-  parent : Int,
-  kind : Int,
-  physical_ticket : Int,
-  max_wire_bytes : Int,
+  parent : Int32,
+  kind : Int32,
+  physical_ticket : Int32,
+  max_wire_bytes : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_records.get(parent)
     is Some({ confirmed: true, closing: false, record: Some(original), .. }) &&
@@ -104,10 +104,10 @@ pub fn reserve_payload_allocation(
 ///|
 pub fn produce_payload_allocation(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  input : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_allocations.get(handle) is Some(child) &&
     value.payload_records.get(child.parent) is Some(parent) &&
@@ -216,9 +216,9 @@ pub fn produce_payload_allocation(
 ///|
 pub fn validate_payload_allocation(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_allocations.get(handle) is Some(child) &&
     value.payload_records.get(child.parent) is Some(parent) else {
@@ -242,9 +242,9 @@ pub fn validate_payload_allocation(
 ///|
 pub fn begin_payload_allocation(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   let result = validate_payload_allocation(nonce, handle, current_configuration)
   if result != 0 {
     return result
@@ -260,10 +260,10 @@ pub fn begin_payload_allocation(
 ///|
 pub fn confirm_payload_allocation(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  input : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_allocations.get(handle) is Some(child) &&
     child.write is Some(write) &&
@@ -323,7 +323,7 @@ pub fn confirm_payload_allocation(
 }
 
 ///|
-pub fn payload_allocation_length(nonce : Int64, handle : Int) -> Int {
+pub fn payload_allocation_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_allocations.get(handle) is Some(child) else {
     return -2
@@ -335,7 +335,7 @@ pub fn payload_allocation_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_payload_allocation(nonce : Int64, handle : Int) -> Int {
+pub fn close_payload_allocation(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_allocations.get(handle) is Some(child) else {
     return -2

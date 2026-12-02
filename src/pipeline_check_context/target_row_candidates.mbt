@@ -13,11 +13,14 @@ fn collect_target_row_candidates(
   closure : @capacity.ApplicationClosure,
   pipeline : @pipeline.CheckedPipeline,
   target : @pipeline.Target,
-  consumer : Int?,
-  max_work : Int,
-  max_candidates : Int,
-  source_requests? : @environment.SourceRequestContracts? = None,
-) -> Result[(Array[@capacity.TargetMembership], Int), TargetRowCandidatesIssue] {
+  consumer : Int32?,
+  max_work : Int32,
+  max_candidates : Int32,
+  source_requests~ : @environment.SourceRequestContracts? = None,
+) -> Result[
+  (Array[@capacity.TargetMembership], Int32),
+  TargetRowCandidatesIssue,
+] {
   if max_work < 0 || max_candidates < 0 {
     return Err(CandidateBudget)
   }
@@ -106,7 +109,7 @@ fn collect_target_row_candidates(
         Err(
           @step_bounds.WrongUnit
           | @step_bounds.UnrelatedBound
-          | @step_bounds.MissingProducer
+          | @step_bounds.MissingProducer,
         ) => ()
         Err(@step_bounds.WorkLimit) => return Err(CandidateBudget)
         Err(e) => return Err(CandidateTarget(e))

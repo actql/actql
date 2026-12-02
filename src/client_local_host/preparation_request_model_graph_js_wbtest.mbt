@@ -2,10 +2,10 @@
 // The real Effect compiler/borrower precedes Model Graph construction. No
 // Graph, Model Plan or Scope is constructed to manufacture these inputs.
 fn request_effect_model_graph_inputs(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientEffectComputation,
   @resources.PreparationBodyBorrow[
     @publication_host.PreparedClientEffectComputation,
@@ -27,8 +27,8 @@ fn request_effect_model_graph_inputs(
     ),
     initial_limits=Some(initial),
   )
-  finish_effect_program_check_preparation(child).unwrap() |> ignore
-  let prepared = compile_effect_program_check_preparation(child).unwrap()
+  finish_effect_program_check_preparation(child) |> ignore
+  let prepared = compile_effect_program_check_preparation(child)
   assert_true(
     physical_equal(
       continue_request_effect_preparation(parent, input).unwrap(),
@@ -65,7 +65,7 @@ test "Effect Model Graph grows its same Request before measuring and issuing the
     request_program_module_contracts(),
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).unwrap()
+  )
   let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   assert_true(after.0 > before.0 && after.1 > before.1)
   assert_true(physical_equal(parent.effect_capacity.unwrap(), capacity))
@@ -105,15 +105,19 @@ test "Effect Model Graph refuses current loss before each constructor and retain
     let capacity = parent.effect_capacity.unwrap()
     armed.val = true
     assert_true(
-      prepare_request_model_graph(
-        parent,
-        input,
-        occurrence,
-        execution,
-        request_program_module_contracts(),
-        manifests=request_program_module_manifests(),
-        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-      )
+      (Ok(
+        prepare_request_model_graph(
+          parent,
+          input,
+          occurrence,
+          execution,
+          request_program_module_contracts(),
+          manifests=request_program_module_manifests(),
+          compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Capacity(_))),
     )
     assert_true(parent.phase == EffectBodyFailed)
@@ -141,15 +145,19 @@ test "Effect Model Graph refuses another original occurrence without debiting it
   let (foreign, _, _, foreign_holder, occurrence, execution) = request_effect_model_graph_inputs()
   let before = request_preparation_accounting(parent)
   assert_true(
-    prepare_request_model_graph(
-      parent,
-      input,
-      occurrence,
-      execution,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-    )
+    (Ok(
+      prepare_request_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(request_preparation_accounting(parent), before)
@@ -173,7 +181,7 @@ test "Effect Model Graph transfers its same component to Scope and clears only t
     request_program_module_contracts(),
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).unwrap()
+  )
   let compilation = @publication_host.issue_prepared_client_effect_compilation(
     prepared,
     request_program_module_manifests(),
@@ -250,7 +258,7 @@ test "Effect Model Graph transfers its same component to Scope and clears only t
 // a Graph before the Request's new construction reservation.
 fn request_model_graph_inputs(
   prepared : @publication_host.PreparedClientProgram,
-  selected? : @publication_host.ClientInferOccurrence? = None,
+  selected~ : @publication_host.ClientInferOccurrence? = None,
 ) -> (
   @publication_host.ClientInferOccurrence,
   @environment.ModelExecutionContract,
@@ -293,7 +301,7 @@ test "Model Graph keeps the same Request capacity and original through sourcefre
       contracts,
       manifests~,
       compilation_limits=limits,
-    ).unwrap()
+    )
     assert_true(
       @publication_host.client_infer_occurrence_matches_plan(occurrence, graph),
     )
@@ -305,15 +313,19 @@ test "Model Graph keeps the same Request capacity and original through sourcefre
       physical_equal(original, graph),
     )
     assert_true(
-      prepare_request_model_graph(
-        parent,
-        input,
-        occurrence,
-        execution,
-        contracts,
-        manifests~,
-        compilation_limits=limits,
-      )
+      (Ok(
+        prepare_request_model_graph(
+          parent,
+          input,
+          occurrence,
+          execution,
+          contracts,
+          manifests~,
+          compilation_limits=limits,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(ForeignOriginal)),
     )
     assert_eq(
@@ -327,7 +339,7 @@ test "Model Graph keeps the same Request capacity and original through sourcefre
       contracts,
       manifests~,
       compilation_limits=limits,
-    ).unwrap()
+    )
     let components = @publication_host.client_task_compilation_infers(
       compilation,
     )
@@ -358,15 +370,19 @@ test "Model Graph original-current refusal leaves no component and retains same 
   let before = request_preparation_accounting(parent)
   armed.val = true
   assert_true(
-    prepare_request_model_graph(
-      parent,
-      input,
-      occurrence,
-      execution,
-      contracts,
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-    )
+    (Ok(
+      prepare_request_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution,
+        contracts,
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   armed.val = false
@@ -385,7 +401,7 @@ test "Model Graph original-current refusal leaves no component and retains same 
 ///|
 test "Model Graph retains its already backed original preparation through refused issuer reservation on the same Request" {
   let armed = Ref(false)
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let (parent, input, prepared) = request_model_input_fixture(current=() => {
     if armed.val &&
       selected.val is Some(owner) &&
@@ -405,15 +421,19 @@ test "Model Graph retains its already backed original preparation through refuse
   ).unwrap()
   armed.val = true
   assert_true(
-    prepare_request_model_graph(
-      parent,
-      input,
-      occurrence,
-      execution,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-    )
+    (Ok(
+      prepare_request_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   armed.val = false
@@ -457,7 +477,7 @@ test "same Request retains Content component before the original serialized Mode
     contracts,
     manifests~,
     compilation_limits~,
-  ).unwrap()
+  )
   assert_true(parent.phase == ModelPlanReserved)
   let (occurrence, execution) = request_model_graph_inputs(prepared)
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
@@ -470,7 +490,7 @@ test "same Request retains Content component before the original serialized Mode
     manifests~,
     compilation_limits~,
     serialization=Some(component),
-  ).unwrap()
+  )
   let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   assert_true(after.0 > before.0 && after.1 > before.1)
   assert_true(physical_equal(graph.serialization.unwrap(), component))
@@ -486,7 +506,7 @@ test "same Request retains Content component before the original serialized Mode
     contracts,
     manifests~,
     compilation_limits~,
-  ).unwrap()
+  )
   assert_true(
     physical_equal(
       @publication_host.client_task_compilation_infers(compilation)[0],
@@ -507,7 +527,7 @@ test "same Request retains Content component before the original serialized Mode
 ///|
 test "same Request serialized Model Graph current refusal retains its original Content construction for abort" {
   let armed = Ref(false)
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let (parent, input, prepared) = request_model_input_fixture(
     with_serialization=true,
     current=() => {
@@ -535,20 +555,24 @@ test "same Request serialized Model Graph current refusal retains its original C
     contracts,
     manifests~,
     compilation_limits~,
-  ).unwrap()
+  )
   let (occurrence, execution) = request_model_graph_inputs(prepared)
   armed.val = true
   assert_true(
-    prepare_request_model_graph(
-      parent,
-      input,
-      occurrence,
-      execution,
-      contracts,
-      manifests~,
-      compilation_limits~,
-      serialization=Some(component),
-    )
+    (Ok(
+      prepare_request_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution,
+        contracts,
+        manifests~,
+        compilation_limits~,
+        serialization=Some(component),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   armed.val = false
@@ -567,8 +591,8 @@ test "same Request serialized Model Graph current refusal retains its original C
 // Real Request/Graph/compiler/Scope/prefix owners. Resource admission and the
 // module factory remain explicit component ports, not a physical Model call.
 priv struct RequestSerializedModelFixture {
-  parent : ClientRequestPreparation[Array[Int]]
-  input : Array[Int]
+  parent : ClientRequestPreparation[Array[Int32]]
+  input : Array[Int32]
   prepared : @publication_host.PreparedClientProgram
   holder : @resources.PreparationBodyBorrow[
     @publication_host.PreparedClientProgram,
@@ -585,13 +609,13 @@ priv struct RequestSerializedModelFixture {
 
 ///|
 fn request_serialized_model_fixture(
-  current? : () -> Bool = () => true,
-  single_capture? : Bool = false,
-  two_captures? : Bool = false,
-  serialized? : Bool = true,
-  nonterminal? : Bool = false,
-  authored? : String? = None,
-  source_declaration? : @row_source_host.RowDeclaration? = None,
+  current~ : () -> Bool = () => true,
+  single_capture~ : Bool = false,
+  two_captures~ : Bool = false,
+  serialized~ : Bool = true,
+  nonterminal~ : Bool = false,
+  authored~ : String? = None,
+  source_declaration~ : @row_source_host.RowDeclaration? = None,
 ) -> RequestSerializedModelFixture raise {
   let declaration = if single_capture || two_captures {
     Some(
@@ -636,7 +660,7 @@ fn request_serialized_model_fixture(
         contracts,
         manifests~,
         compilation_limits~,
-      ).unwrap(),
+      ),
     )
   } else {
     Some(
@@ -653,7 +677,7 @@ fn request_serialized_model_fixture(
         contracts,
         manifests~,
         compilation_limits~,
-      ).unwrap(),
+      ),
     )
   }
   let (occurrence, execution) = request_model_graph_inputs(prepared)
@@ -666,7 +690,7 @@ fn request_serialized_model_fixture(
     manifests~,
     compilation_limits~,
     serialization=component,
-  ).unwrap()
+  )
   let compilation = prepare_request_model_compilation(
     parent,
     input,
@@ -674,7 +698,7 @@ fn request_serialized_model_fixture(
     contracts,
     manifests~,
     compilation_limits~,
-  ).unwrap()
+  )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
     compilation,
@@ -748,7 +772,7 @@ test "one acquired serialized Model retains its original Query module and prefix
       calls.val += 1
       []
     },
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   assert_eq(original.captures.length(), 1)
   let capture = original.captures[0]
@@ -828,7 +852,7 @@ test "single generic acquired Model binds original Request module and Scope with
     0,
     _ => [],
     providers=Some([Some(provider)]),
-  ).unwrap()
+  )
   let before = @resources.ledger_usage(f.parent.ledger)
   assert_true(
     prepare_request_model_capture_plan(
@@ -922,7 +946,7 @@ test "single native Model retains original Request Query capacity without a Row 
     native_receipt_body=Some(
       capture_parent_contract(loader, "actql-query-two-receipt.json"),
     ),
-  ).unwrap()
+  )
   let after = @resources.preparation_capacity_working_extents(capacity, f.input).unwrap()
   let legacy = request_model_material_body_bytes(3, index => {
     capture_parent_contract(
@@ -1013,9 +1037,9 @@ priv struct RequestAcquiredModelCaptureFixture {
 
 ///|
 fn request_acquired_model_capture_fixture(
-  current? : () -> Bool = () => true,
-  provider? : @execution.ExecutionCapacity? = None,
-  provider_stopped? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
+  provider~ : @execution.ExecutionCapacity? = None,
+  provider_stopped~ : () -> Bool = () => true,
 ) -> RequestAcquiredModelCaptureFixture raise {
   let f = request_serialized_model_fixture(single_capture=true, current~)
   let (_, execution, measurement) = client_local_execution_limits(max_rows=1)
@@ -1047,7 +1071,7 @@ fn request_acquired_model_capture_fixture(
     0,
     _ => [],
     providers=provider.map(value => [Some(value)]),
-  ).unwrap()
+  )
   let plan = prepare_installed_mock_model_capture_plan_binding(
     module_plan,
     f.compiled,
@@ -1317,21 +1341,25 @@ test "serialized Model adopts the same Request Content prefix and retains both o
   let calls = Ref(0)
   // The actual module cannot allocate providers before its prefix constructor.
   assert_true(
-    prepare_request_model_source_free_module(
-      f.parent,
-      f.input,
-      f.request,
-      f.compiled,
-      f.definition,
-      f.compilation,
-      f.contracts,
-      true,
-      0,
-      _ => {
-        calls.val += 1
-        []
-      },
-    )
+    (Ok(
+      prepare_request_model_source_free_module(
+        f.parent,
+        f.input,
+        f.request,
+        f.compiled,
+        f.definition,
+        f.compilation,
+        f.contracts,
+        true,
+        0,
+        _ => {
+          calls.val += 1
+          []
+        },
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(calls.val, 0)
@@ -1360,7 +1388,7 @@ test "serialized Model adopts the same Request Content prefix and retains both o
       calls.val += 1
       []
     },
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   // An old module-only Plan cannot discard the still-live Content component.
   assert_true(
@@ -1589,7 +1617,7 @@ fn request_node_model_plan_inputs() -> (
     true,
     0,
     _ => [],
-  ).unwrap()
+  )
   (f, selected_module, prefix)
 }
 
@@ -1835,27 +1863,31 @@ test "Request acquired Node Model binds original provider and physical Plan on t
   let calls = Ref(0)
   // A missing original provider cannot enter any Query/module constructor.
   assert_true(
-    prepare_request_model_capture_module(
-      f.parent,
-      f.input,
-      f.request,
-      f.compiled,
-      f.definition,
-      f.compilation,
-      [f.declaration.unwrap()],
-      original_row_query_contract_fixture,
-      original_row_evidence_contract_fixture,
-      [4096L],
-      [2048L],
-      f.contracts,
-      true,
-      0,
-      _ => {
-        calls.val += 1
-        []
-      },
-      providers=Some([None]),
-    )
+    (Ok(
+      prepare_request_model_capture_module(
+        f.parent,
+        f.input,
+        f.request,
+        f.compiled,
+        f.definition,
+        f.compilation,
+        [f.declaration.unwrap()],
+        original_row_query_contract_fixture,
+        original_row_evidence_contract_fixture,
+        [4096L],
+        [2048L],
+        f.contracts,
+        true,
+        0,
+        _ => {
+          calls.val += 1
+          []
+        },
+        providers=Some([None]),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Installed(Unsupported)),
   )
   assert_eq(calls.val, 0)
@@ -1880,7 +1912,7 @@ test "Request acquired Node Model binds original provider and physical Plan on t
       []
     },
     providers=Some([Some(provider)]),
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   let capture = original.captures[0]
   assert_true(
@@ -1963,8 +1995,8 @@ test "Request acquired Node Model binds original provider and physical Plan on t
 // Scope. Resource admission/physical transport are explicit component ports;
 // no normal Account, Model send, Store operation or ACK is issued here.
 fn request_plain_captured_model_case(
-  authored? : String? = None,
-  consume_input? : Bool = false,
+  authored~ : String? = None,
+  consume_input~ : Bool = false,
 ) -> Unit raise {
   let f = request_serialized_model_fixture(
     single_capture=true,
@@ -1998,7 +2030,7 @@ fn request_plain_captured_model_case(
     0,
     _ => [],
     providers=Some([Some(provider)]),
-  ).unwrap()
+  )
   let after = @resources.preparation_capacity_working_extents(
     f.parent.program_capacity.unwrap(),
     f.input,
@@ -2248,15 +2280,19 @@ test "plain acquired Model original occurrence gate does not widen ordinary purp
   )
   let before = request_preparation_accounting(parent)
   assert_true(
-    prepare_request_model_graph(
-      parent,
-      input,
-      other,
-      execution,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-    )
+    (Ok(
+      prepare_request_model_graph(
+        parent,
+        input,
+        other,
+        execution,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(request_preparation_accounting(parent), before)
@@ -2328,7 +2364,7 @@ test "plain Node Model input lowering is backed on the same Request before modul
       []
     },
     providers=Some([Some(provider)]),
-  ).unwrap()
+  )
   |> ignore
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
   abort_request_preparation_after_cleanup(f.parent).unwrap()
@@ -2367,7 +2403,7 @@ test "plain Model module retains its original input segments without getters pre
       0,
       _ => [],
       providers=Some([Some(provider)]),
-    ).unwrap()
+    )
     let before = @resources.preparation_capacity_working_extents(
       f.parent.program_capacity.unwrap(),
       f.input,
@@ -2409,7 +2445,7 @@ test "plain Model module retains its original input segments without getters pre
 ///|
 test "plain Model refused input construction keeps the same parent and enters no provider factory" {
   let armed = Ref(false)
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let threshold = Ref(0L)
   let observed = Ref(false)
   let f = request_serialized_model_fixture(
@@ -2446,27 +2482,31 @@ test "plain Model refused input construction keeps the same parent and enters no
   let factories = Ref(0)
   armed.val = true
   assert_true(
-    prepare_request_model_capture_module(
-      f.parent,
-      f.input,
-      f.request,
-      f.compiled,
-      f.definition,
-      f.compilation,
-      [f.declaration.unwrap()],
-      original_row_query_contract_fixture,
-      original_row_evidence_contract_fixture,
-      [4096L],
-      [2048L],
-      f.contracts,
-      true,
-      0,
-      _ => {
-        factories.val += 1
-        []
-      },
-      providers=Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
-    )
+    (Ok(
+      prepare_request_model_capture_module(
+        f.parent,
+        f.input,
+        f.request,
+        f.compiled,
+        f.definition,
+        f.compilation,
+        [f.declaration.unwrap()],
+        original_row_query_contract_fixture,
+        original_row_evidence_contract_fixture,
+        [4096L],
+        [2048L],
+        f.contracts,
+        true,
+        0,
+        _ => {
+          factories.val += 1
+          []
+        },
+        providers=Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   armed.val = false
@@ -2518,7 +2558,7 @@ test "plain Model component factory receives the already backed original input b
         _,
       ) => Err(@connector.ComputeUnsupported))
     }),
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   assert_true(
     captured.val is Some(prefix) &&
@@ -2599,7 +2639,7 @@ test "two Source singleton Model component keeps its backed original prefix and 
           Err(@connector.ComputeUnsupported)
         })
       }),
-    ).unwrap()
+    )
     assert_eq(calls.val, 1)
     assert_true(backed.val)
     assert_eq(original.captures.length(), 2)
@@ -2634,29 +2674,37 @@ test "two Source singleton Model component refuses original current loss before 
   let calls = Ref(0)
   current.val = false
   assert_true(
-    prepare_request_model_capture_module(
-      f.parent,
-      f.input,
-      f.request,
-      f.compiled,
-      f.definition,
-      f.compilation,
-      [f.declaration.unwrap(), f.declaration.unwrap()],
-      original_row_query_contract_fixture,
-      original_row_evidence_contract_fixture,
-      [4096L, 4096L],
-      [2048L, 2048L],
-      f.contracts,
-      true,
-      1,
-      _ => [],
-      component_factory=Some((capacity, _, _) => {
-        calls.val += 1
-        @local.managed_provider(_ => false, _ => Some(capacity), (_, _, _, _, _) => {
-          Err(@connector.ComputeUnsupported)
-        })
-      }),
-    )
+    (Ok(
+      prepare_request_model_capture_module(
+        f.parent,
+        f.input,
+        f.request,
+        f.compiled,
+        f.definition,
+        f.compilation,
+        [f.declaration.unwrap(), f.declaration.unwrap()],
+        original_row_query_contract_fixture,
+        original_row_evidence_contract_fixture,
+        [4096L, 4096L],
+        [2048L, 2048L],
+        f.contracts,
+        true,
+        1,
+        _ => [],
+        component_factory=Some((capacity, _, _) => {
+          calls.val += 1
+          @local.managed_provider(_ => false, _ => Some(capacity), (
+            _,
+            _,
+            _,
+            _,
+            _,
+          ) => Err(@connector.ComputeUnsupported))
+        }),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Capacity(_))),
   )
   assert_eq(calls.val, 0)
@@ -2757,7 +2805,7 @@ test "multiple Model graphs retain complete original order on one Request compil
         contracts,
         manifests~,
         compilation_limits=limits,
-      ).unwrap(),
+      ),
     )
   }
   guard parent.program_domain_compilation_inputs
@@ -2770,14 +2818,18 @@ test "multiple Model graphs retain complete original order on one Request compil
   let capacity = parent.program_capacity.unwrap()
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   assert_true(
-    prepare_request_models_compilation(
-      parent,
-      input,
-      [graphs[1], graphs[0]],
-      contracts,
-      manifests~,
-      compilation_limits=limits,
-    )
+    (Ok(
+      prepare_request_models_compilation(
+        parent,
+        input,
+        [graphs[1], graphs[0]],
+        contracts,
+        manifests~,
+        compilation_limits=limits,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(
@@ -2791,7 +2843,7 @@ test "multiple Model graphs retain complete original order on one Request compil
     contracts,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   assert_eq(compiled.infers.length(), 2)
   assert_true(physical_equal(compiled.infers[0], graphs[0]))
   assert_true(physical_equal(compiled.infers[1], graphs[1]))
@@ -2812,7 +2864,7 @@ test "multiple Model graphs retain complete original order on one Request compil
     "sha256:" + "a".repeat(64),
     "two-model-original-module",
   ).unwrap()
-  let entries : Array[Int] = []
+  let entries : Array[Int32] = []
   let backed = Ref(true)
   let before_module = @resources.preparation_capacity_working_extents(
     capacity, input,
@@ -2840,7 +2892,7 @@ test "multiple Model graphs retain complete original order on one Request compil
         Err(@connector.ComputeUnsupported)
       })
     }),
-  ).unwrap()
+  )
   assert_eq(entries, [0, 1])
   assert_true(backed.val)
   assert_true(
@@ -2858,8 +2910,8 @@ test "multiple Model graphs retain complete original order on one Request compil
 
 ///|
 priv struct RequestTwoModelPlanFixture {
-  parent : ClientRequestPreparation[Array[Int]]
-  input : Array[Int]
+  parent : ClientRequestPreparation[Array[Int32]]
+  input : Array[Int32]
   prepared : @publication_host.PreparedClientProgram
   holder : @resources.PreparationBodyBorrow[
     @publication_host.PreparedClientProgram,
@@ -2870,12 +2922,12 @@ priv struct RequestTwoModelPlanFixture {
   definition : @publication.PublicationContract
   request : @publication_host.ClientRequestIdentity
   selected_module : ClientInstalledManagedSourceFreePreparation
-  module_entries : Array[Int]
+  module_entries : Array[Int32]
 }
 
 ///|
 fn request_two_model_plan_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> RequestTwoModelPlanFixture raise {
   let (parent, input, prepared) = request_model_input_fixture(
     authored=Some(request_two_model_document()),
@@ -2904,7 +2956,7 @@ fn request_two_model_plan_fixture(
         contracts,
         manifests~,
         compilation_limits=limits,
-      ).unwrap(),
+      ),
     )
   }
   let compilation = prepare_request_models_compilation(
@@ -2914,7 +2966,7 @@ fn request_two_model_plan_fixture(
     contracts,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
     compilation,
@@ -2930,7 +2982,7 @@ fn request_two_model_plan_fixture(
     "sha256:" + "a".repeat(64),
     "two-model-aggregate",
   ).unwrap()
-  let module_entries : Array[Int] = []
+  let module_entries : Array[Int32] = []
   let selected_module = prepare_request_model_source_free_module(
     parent,
     input,
@@ -2948,7 +3000,7 @@ fn request_two_model_plan_fixture(
         Err(@connector.ComputeUnsupported)
       })
     }),
-  ).unwrap()
+  )
   {
     parent,
     input,
@@ -3243,10 +3295,10 @@ test "two Model Plan current mutation refuses changed original read partition an
 // are explicit pure component ports; no physical read or normal ABI is claimed.
 fn request_captured_models_original_case(
   native : Bool,
-  whole? : Bool = false,
-  swapped? : Bool = false,
-  duplicate? : Bool = false,
-  read_headroom? : (Bool, Int64)? = None,
+  whole~ : Bool = false,
+  swapped~ : Bool = false,
+  duplicate~ : Bool = false,
+  read_headroom~ : (Bool, Int64)? = None,
 ) -> Unit raise {
   let row_document =
     #|{"version":"actql/0.1","id":"request-two-captured-models","stages":[{"id":"left","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","amount"]}}},{"id":"right","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","amount"]}}},{"id":"classify","inputs":{"left":{"result":{"stage":"left","result":"rows"}},"right":{"result":{"stage":"right","result":"rows"}}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}},{"derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}},{"id":"classify-second","inputs":{"left":{"result":{"stage":"left","result":"rows"}},"right":{"result":{"stage":"right","result":"rows"}}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}},{"derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"first":{"from":{"stage":"classify","result":"rows"}},"second":{"from":{"stage":"classify-second","result":"rows"}}}}
@@ -3289,7 +3341,7 @@ fn request_captured_models_original_case(
         contracts,
         manifests~,
         compilation_limits=limits,
-      ).unwrap(),
+      ),
     )
   }
   let compilation = prepare_request_models_compilation(
@@ -3299,7 +3351,7 @@ fn request_captured_models_original_case(
     contracts,
     manifests~,
     compilation_limits=limits,
-  ).unwrap()
+  )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
     compilation,
@@ -3319,10 +3371,14 @@ fn request_captured_models_original_case(
     (request_model_direct_occurrences(parent, input).unwrap(), [])
   } else {
     assert_true(
-      reserve_request_model_file_source_inputs(parent, input.copy(), request)
+      (Ok(
+        reserve_request_model_file_source_inputs(parent, input.copy(), request),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(ForeignOriginal)),
     )
-    reserve_request_model_file_source_inputs(parent, input, request).unwrap()
+    reserve_request_model_file_source_inputs(parent, input, request)
   }
   assert_true(
     physical_equal(
@@ -3384,7 +3440,7 @@ fn request_captured_models_original_case(
     whole_sources[1] = whole_sources[0]
   }
   let loader = publication_test_loader(publication_test_url())
-  let entries : Array[Int] = []
+  let entries : Array[Int32] = []
   let declared_provider = if !native && !whole {
     Some(
       installed_json_source_reader_capacity(
@@ -3410,55 +3466,61 @@ fn request_captured_models_original_case(
   } else {
     [2048L, 2048L]
   }
-  let selected = prepare_request_model_capture_module(
-    parent,
-    input,
-    request,
-    compiled,
-    definition,
-    compilation,
-    if native || whole {
-      []
-    } else {
-      [declaration, declaration]
-    },
-    if native {
-      capture_parent_contract(loader, "actql-query-acquisition.json")
-    } else {
-      original_row_query_contract_fixture
-    },
-    if native {
-      capture_parent_contract(loader, "actql-query-process-evidence.json")
-    } else {
-      original_row_evidence_contract_fixture
-    },
-    transport,
-    transport_execution,
-    contracts,
-    true,
-    0,
-    _ => [],
-    native_source_ref=if native {
-      Some(declaration.views[0].source_ref)
-    } else {
-      None
-    },
-    native_database_schema=if native { Some("main") } else { None },
-    native_table=if native { Some("records") } else { None },
-    native_receipt_body=if native {
-      Some(capture_parent_contract(loader, "actql-query-two-receipt.json"))
-    } else {
-      None
-    },
-    providers=declared_provider.map(provider => [Some(provider), Some(provider)]),
-    whole_sources~,
-    components_factory=Some((index, extent, _, _) => {
-      entries.push(index)
-      @local.managed_provider(_ => false, _ => Some(extent), (_, _, _, _, _) => {
-        Err(@connector.ComputeUnsupported)
-      })
-    }),
-  )
+  let selected = Ok(
+    prepare_request_model_capture_module(
+      parent,
+      input,
+      request,
+      compiled,
+      definition,
+      compilation,
+      if native || whole {
+        []
+      } else {
+        [declaration, declaration]
+      },
+      if native {
+        capture_parent_contract(loader, "actql-query-acquisition.json")
+      } else {
+        original_row_query_contract_fixture
+      },
+      if native {
+        capture_parent_contract(loader, "actql-query-process-evidence.json")
+      } else {
+        original_row_evidence_contract_fixture
+      },
+      transport,
+      transport_execution,
+      contracts,
+      true,
+      0,
+      _ => [],
+      native_source_ref=if native {
+        Some(declaration.views[0].source_ref)
+      } else {
+        None
+      },
+      native_database_schema=if native { Some("main") } else { None },
+      native_table=if native { Some("records") } else { None },
+      native_receipt_body=if native {
+        Some(capture_parent_contract(loader, "actql-query-two-receipt.json"))
+      } else {
+        None
+      },
+      providers=declared_provider.map(provider => {
+        [Some(provider), Some(provider)]
+      }),
+      whole_sources~,
+      components_factory=Some((index, extent, _, _) => {
+        entries.push(index)
+        @local.managed_provider(_ => false, _ => Some(extent), (_, _, _, _, _) => {
+          Err(@connector.ComputeUnsupported)
+        })
+      }),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   if swapped || duplicate {
     assert_true(selected is Err(Installed(ForeignOriginal)))
     assert_true(entries.is_empty())
@@ -3782,7 +3844,7 @@ test "captured reusable inputs retain one owner and fund only missing import cop
         Err(@connector.ComputeUnsupported)
       })
     }),
-  ).unwrap()
+  )
   let plan = prepare_installed_mock_model_capture_plan_binding(
     original,
     f.compiled,
@@ -3859,7 +3921,7 @@ test "captured reusable inputs retain one owner and fund only missing import cop
     f.prepared,
     f.request,
     sources,
-  ).unwrap()
+  )
   assert_true(physical_equal(@strategy.captured_dag_ledger(dag), ledger))
   for index in 0..<2 {
     let read = @strategy.captured_task_input(
@@ -3889,7 +3951,7 @@ test "captured reusable inputs retain one owner and fund only missing import cop
   let installed = @builtin.configured_local_module(
     @builtin.configured_host_modules(host),
   ).unwrap()
-  let setup : @local_driver.LocalManagedDispatchConfiguration[Int] = @local_driver.prepare_local_managed_dispatch_with_outputs(
+  let setup : @local_driver.LocalManagedDispatchConfiguration[Int32] = @local_driver.prepare_local_managed_dispatch_with_outputs(
       installed,
       [
         @local_driver.local_managed_captured_relation_input(),
@@ -3927,7 +3989,7 @@ test "captured reusable inputs retain one owner and fund only missing import cop
   assert_true(
     @local_driver.start_local_managed_dispatch_node(setup)
     is Err(
-      @local_driver.Execution(@strategy.Physical(@resources.ExecutionLimit))
+      @local_driver.Execution(@strategy.Physical(@resources.ExecutionLimit)),
     ),
   )
   assert_eq(starts.val, 0)
@@ -3979,7 +4041,7 @@ test "captured unavailable originals receive no missing-copy credit or provider 
         Err(@connector.ComputeUnsupported)
       })
     }),
-  ).unwrap()
+  )
   let plan = prepare_installed_mock_model_capture_plan_binding(
     original,
     f.compiled,
@@ -4043,7 +4105,11 @@ test "captured unavailable originals receive no missing-copy credit or provider 
   retire_installed_source_read(reads[0]).unwrap()
   assert_false(@query.captured_source_available(sources[0]))
   assert_true(
-    open_installed_managed_capture_host(run, f.prepared, f.request, sources)
+    (Ok(
+      open_installed_managed_capture_host(run, f.prepared, f.request, sources),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(_),
   )
   assert_true(run.source_free_captured is None)
@@ -4125,7 +4191,7 @@ test "adopted captured Model reads only its retained original prefix before payl
     0,
     _ => [],
     providers=Some([Some(provider)]),
-  ).unwrap()
+  )
   let expected = prepared_request_model_input_prefix(original).unwrap()
   let plan = prepare_installed_mock_model_capture_plan_binding(
     original,
@@ -4288,7 +4354,7 @@ test "Request wide Query shape quote funds its same admitted Source before modul
       []
     },
     providers=Some([Some(@execution.execution_capacity(7L, 9L).unwrap())]),
-  ).unwrap()
+  )
   let query = @query.query_sequence_requirement(
     @planning.query_material_owner(
       @planning.query_requirement_material(original.captures[0].requirement),
@@ -4339,7 +4405,7 @@ test "Effect Graph admits the installed caller material on its same Request befo
       manifests=request_program_module_manifests(),
       compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
       caller_material=if extended { Some(storage) } else { None },
-    ).unwrap()
+    )
     let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
     if extended {
       let bytes = @execution.preparation_representation_cost(storage).unwrap()
@@ -4368,22 +4434,26 @@ test "invalid caller material cannot construct an Effect Model Graph or replace 
   let capacity = parent.effect_capacity.unwrap()
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   assert_true(
-    prepare_request_model_graph(
-      parent,
-      input,
-      occurrence,
-      execution,
-      request_program_module_contracts(),
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-      caller_material=Some({
-        record_headers: -1L,
-        reference_slots: 0L,
-        scalar_words: 0L,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      }),
-    )
+    (Ok(
+      prepare_request_model_graph(
+        parent,
+        input,
+        occurrence,
+        execution,
+        request_program_module_contracts(),
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+        caller_material=Some({
+          record_headers: -1L,
+          reference_slots: 0L,
+          scalar_words: 0L,
+          owned_utf16_units: 0L,
+          owned_wire_bytes: 0L,
+        }),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Policy)),
   )
   assert_true(parent.phase == EffectBodyFailed)
@@ -4419,7 +4489,7 @@ test "static Model Plan consumes only the same original graph and retains its in
     request_program_module_contracts(),
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).unwrap()
+  )
   let foreign_graph = prepare_request_model_graph(
     foreign,
     foreign_input,
@@ -4428,19 +4498,23 @@ test "static Model Plan consumes only the same original graph and retains its in
     request_program_module_contracts(),
     manifests=request_program_module_manifests(),
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-  ).unwrap()
+  )
   let checks = parent._observed_semantic_check_calls
   for graphs in [[], [foreign_graph]] {
     assert_true(
-      request_prepared_static_plan_view(
-        parent,
-        input,
-        request_program_module_manifests(),
-        65536,
-        8192,
-        64,
-        infers=graphs,
-      )
+      (Ok(
+        request_prepared_static_plan_view(
+          parent,
+          input,
+          request_program_module_manifests(),
+          65536,
+          8192,
+          64,
+          infers=graphs,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Policy)),
     )
     assert_true(parent.phase == EffectPlanReserved)
@@ -4459,7 +4533,7 @@ test "static Model Plan consumes only the same original graph and retains its in
     8192,
     64,
     infers=[graph],
-  ).unwrap()
+  )
   assert_true(wire.contains("actql-effectful-static-plan-view/0.1"))
   assert_eq(parent._observed_semantic_check_calls, checks)
   assert_true(parent.effect_plan is None)
@@ -4534,7 +4608,7 @@ test "static Model inventory keeps the ordinary non-Model Effect path" {
     65536,
     8192,
     64,
-  ).unwrap()
+  )
   assert_true(wire.contains("actql-effectful-static-plan-view/0.1"))
   assert_true(
     physical_equal(

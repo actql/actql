@@ -1,8 +1,8 @@
 ///|
 fn local_effect_export_fixture(
-  graph? : Bool = false,
-  table? : Bool = false,
-  empty? : Bool = false,
+  graph~ : Bool = false,
+  table~ : Bool = false,
+  empty~ : Bool = false,
 ) -> (
   String,
   @program_check.CheckEnvironment,
@@ -344,8 +344,8 @@ fn local_effect_execute_managed_values(
   prepared : @publication_host.PreparedClientEffectComputation,
   run : @strategy.CapturedDAG,
 ) -> (
-  @local_driver.LocalManagedDispatchOperations[Int],
-  @execution.ManagedCompletedOutput[Int],
+  @local_driver.LocalManagedDispatchOperations[Int32],
+  @execution.ManagedCompletedOutput[Int32],
   Ref[Bool],
 ) raise {
   let registry = search_registry()

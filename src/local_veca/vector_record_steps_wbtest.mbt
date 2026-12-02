@@ -1,9 +1,9 @@
 ///|
 fn vector_record_source(
   producer : @lower.BoundPrepared,
-  dimensions : Int,
-  id_name? : String = "id",
-  vector_name? : String = "embedding",
+  dimensions : Int32,
+  id_name~ : String = "id",
+  vector_name~ : String = "embedding",
 ) -> @records.Completed {
   let builder = @records.prepare_output(
     producer,

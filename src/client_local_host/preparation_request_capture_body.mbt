@@ -33,7 +33,7 @@ fn[I] complete_request_capture_preparation(
   // The retained Whole Plan counts input occurrences, while the original
   // Run's base read array was priced per captured task. Several Whole inputs
   // can feed one task. Fund just the extra slots before adopting the Run.
-  let extra_reads = Int::max(
+  let extra_reads = Int32::max(
     0,
     plan.whole_sources.length() -
     @strategy.graph_captured_prefix(
@@ -91,7 +91,7 @@ pub fn[I] with_request_captured_task_journal_materials(
     (
       @publication_host.ClientCompiledRun,
       @publication.PublicationContract,
-      (String, Int, Int, Int) -> Bool,
+      (String, Int32, Int32, Int32) -> Bool,
     ) -> Result[
       @publication_host.ClientCapturedTaskRunMaterials,
       @publication_host.ClientTaskRunMaterialsIssue,
@@ -165,7 +165,7 @@ pub fn[I] retain_request_capture_transfer(
 pub fn[I] begin_request_capture_managed_run(
   owner : ClientRequestPreparation[I],
   request : @publication_host.ClientRequestIdentity,
-  transfer? : ClientRequestCaptureTransfer[I]? = None,
+  transfer~ : ClientRequestCaptureTransfer[I]? = None,
 ) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue] {
   guard !owner.debug_plan_read &&
     owner.phase == ProgramBodyReady &&

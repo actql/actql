@@ -20,15 +20,15 @@ priv enum RequestPreparationPhase {
 
 ///|
 priv struct ModelRequestPreparation {
-  slot : Int
+  slot : Int32
   keys : Array[@admitted.CheckedValue]
   inputs : Array[(String, @admitted.CheckedValue)]
   key_writer : @encode.Writer
   slot_writer : @encode.Writer
   input_writer : @encode.Writer
   mut value_writer : @encode.Writer?
-  mut key_index : Int
-  mut input_index : Int
+  mut key_index : Int32
+  mut input_index : Int32
   mut key_cid : String?
   mut slot_cid : String?
   mut call : @publication.RunEvidenceValue?

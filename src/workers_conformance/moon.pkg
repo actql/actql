@@ -34,6 +34,7 @@ import {
   "actql/actql/physical_host_dispatch" @host_driver,
   "actql/actql/connector_sdk" @connector,
   "actql/actql/run_publication" @publication,
+  "actql/actql/run_publication_js" @publication_js,
   "actql/actql/run_publication_host" @publication_host,
   "actql/actql/publication_payload" @payload,
   "actql/actql/execution_site" @site,

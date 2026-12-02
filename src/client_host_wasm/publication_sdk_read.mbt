@@ -9,13 +9,13 @@ priv enum SDKReadExport {
 /// The holder stays responsible for this preparation through commit/payload.
 pub fn prepare_publication_sdk_read_delivery_storage(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  run : Int,
-  current_configuration : Int,
+  handle : Int32,
+  input : Int32,
+  run : Int32,
+  current_configuration : Int32,
   observed_at_ms : Int64,
   maximum_scopes : Int64,
-) -> Int {
+) -> Int32 {
   produce_sdk_read_operation(
     nonce,
     handle,
@@ -32,12 +32,12 @@ pub fn prepare_publication_sdk_read_delivery_storage(
 /// Existing read-only delivery-attempt response from original Store metadata.
 pub fn produce_publication_sdk_delivery_lookup(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  run : Int,
-  current_configuration : Int,
+  handle : Int32,
+  input : Int32,
+  run : Int32,
+  current_configuration : Int32,
   observed_at_ms : Int64,
-) -> Int {
+) -> Int32 {
   produce_sdk_read_operation(
     nonce,
     handle,
@@ -52,14 +52,14 @@ pub fn produce_publication_sdk_delivery_lookup(
 ///|
 fn produce_sdk_read_operation(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  run : Int,
-  current_configuration : Int,
+  handle : Int32,
+  input : Int32,
+  run : Int32,
+  current_configuration : Int32,
   kind : SDKReadExport,
   observed_at_ms : Int64,
-  maximum_scopes? : Int64 = 0L,
-) -> Int {
+  maximum_scopes~ : Int64 = 0L,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(record) &&
     value.copies.get(input) is Some((slot, physical)) else {
@@ -334,11 +334,11 @@ fn begin_sdk_read_request(
   context : OriginalSDKReadContext,
   projection : PublicationCommitExportProjection,
   slot : @buffers.BufferSlot,
-  physical : Int,
-  handle : Int,
+  physical : Int32,
+  handle : Int32,
   observed_at_ms : Int64,
   kind : SDKReadExport,
-) -> Result[(String, String), Int] {
+) -> Result[(String, String), Int32] {
   guard !record.invoked && !record.pending && !record.produced else {
     return Err(-33)
   }
@@ -399,7 +399,7 @@ fn begin_sdk_read_request(
 fn saved_delivery_journal_reader(
   value : Instance,
   current : StoredRunConfiguration,
-) -> (Int, Int64)? {
+) -> (Int32, Int64)? {
   guard current.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(installed) &&
     !installed.closing &&
@@ -418,10 +418,10 @@ fn saved_delivery_journal_reader(
 fn sdk_saved_delivery_writer_context(
   value : Instance,
   first : StoredPublicationCommitExport,
-  run : Int,
-  configuration : Int,
-  journal : (Int, Int64),
-) -> Result[OriginalSDKReadContext, Int] {
+  run : Int32,
+  configuration : Int32,
+  journal : (Int32, Int64),
+) -> Result[OriginalSDKReadContext, Int32] {
   saved_sdk_read_context(
     value,
     first,
@@ -454,11 +454,11 @@ fn sdk_saved_delivery_writer_context(
 /// after staging. This export cannot construct a proposal.
 pub fn validate_publication_sdk_read_delivery_storage(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  run : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  input : Int32,
+  run : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(first) &&
     first.projection == Some(SDKReadDeliveryStorage(input, run)) &&
@@ -472,13 +472,15 @@ pub fn validate_publication_sdk_read_delivery_storage(
   }
   let (serial, saved_journal) = first.sdk_delivery_write
   guard serial > 0L else { return -41 }
-  fn validation_code(issue : @local_run.LocalSDKReadDeliveryIssue[Int]) -> Int {
+  fn validation_code(
+    issue : @local_run.LocalSDKReadDeliveryIssue[Int32],
+  ) -> Int32 {
     match issue {
       Observation(code) => code
       _ => -32
     }
   }
-  fn validate_applied(context : OriginalSDKReadContext) -> Result[Unit, Int] {
+  fn validate_applied(context : OriginalSDKReadContext) -> Result[Unit, Int32] {
     staged_sdk_delivery_mutations(value, context.current, handle, serial).bind(staged => {
       prepared
       .validate_first_applied_commit(staged, context.check_current)
@@ -527,11 +529,11 @@ pub fn validate_publication_sdk_read_delivery_storage(
 /// write it already staged and validated. The first holder stays the same.
 pub fn observe_publication_sdk_first_commit(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  run : Int,
-  mode : Int,
-) -> Int {
+  handle : Int32,
+  input : Int32,
+  run : Int32,
+  mode : Int32,
+) -> Int32 {
   let outcome : @local_run.LocalSDKFirstDeliveryOutcome = match mode {
     0 => FirstCommitConfirmed
     1 => FirstCommitUnknown

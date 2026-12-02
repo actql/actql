@@ -1,76 +1,100 @@
 ///|
 test "every Catalog reference role retains its exact source member and target" {
   let contents = reference_fixture()
-  let checked = check_catalog_references(contents, reference_caps()).unwrap()
-  assert_true(physical_equal(reference_contents(checked), contents))
-  let (work, count) = reference_usage(checked)
+  let checked = @check_environment.check_catalog_references(
+    contents,
+    reference_caps(),
+  ).unwrap()
+  assert_true(
+    physical_equal(@check_environment.reference_contents(checked), contents),
+  )
+  let (work, count) = @check_environment.reference_usage(checked)
   assert_eq(count, 19)
   for i in 0..<count {
-    let reference = catalog_reference_at(checked, i).unwrap()
+    let reference = @check_environment.catalog_reference_at(checked, i).unwrap()
     assert_true(
       physical_equal(
-        catalog_reference_for_cursor(checked, reference_source(reference)).unwrap(),
+        @check_environment.catalog_reference_for_cursor(
+          checked,
+          @check_environment.reference_source(reference),
+        ).unwrap(),
         reference,
       ),
     )
     assert_true(
-      catalog_reference_for_cursor(
+      @check_environment.catalog_reference_for_cursor(
         checked,
-        member_body(reference_member(reference)),
+        @check_environment.member_body(
+          @check_environment.reference_member(reference),
+        ),
       )
       is None,
     )
     assert_true(
       physical_equal(
-        reference_catalog(reference),
-        catalog_at(contents, 0).unwrap(),
+        @check_environment.reference_catalog(reference),
+        @check_environment.catalog_at(contents, 0).unwrap(),
       ),
     )
-    let item = reference_member(reference)
+    let item = @check_environment.reference_member(reference)
     assert_true(
-      @decode.tree_index(member_body(item), reference_source(reference))
+      @decode.tree_index(
+        @check_environment.member_body(item),
+        @check_environment.reference_source(reference),
+      )
       is Some(_),
     )
-    let target = reference_contract(reference)
-    assert_eq(contract_identity(target).0, contract_role(target))
+    let target = @check_environment.reference_contract(reference)
+    assert_eq(
+      @check_environment.contract_identity(target).0,
+      @check_environment.contract_role(target),
+    )
     assert_true(
       physical_equal(
-        member_environment(contract_member(target)),
-        member_environment(item),
+        @check_environment.member_environment(
+          @check_environment.contract_member(target),
+        ),
+        @check_environment.member_environment(item),
       ),
     )
   }
-  assert_true(catalog_reference_at(checked, -1) is None)
-  assert_true(catalog_reference_at(checked, count) is None)
+  assert_true(@check_environment.catalog_reference_at(checked, -1) is None)
+  assert_true(@check_environment.catalog_reference_at(checked, count) is None)
   assert_true(
-    check_catalog_references(contents, {
+    @check_environment.check_catalog_references(contents, {
       max_work: work,
       max_references: count,
     })
     is Ok(_),
   )
   assert_true(
-    check_catalog_references(contents, {
+    @check_environment.check_catalog_references(contents, {
       max_work: work - 1,
       max_references: count,
     })
     is Err({ kind: WorkLimit, .. }),
   )
   assert_true(
-    check_catalog_references(contents, {
+    @check_environment.check_catalog_references(contents, {
       max_work: work,
       max_references: count - 1,
     })
     is Err({ kind: ReferenceLimit, .. }),
   )
   assert_true(
-    check_catalog_references(contents, { max_work: -1, max_references: count, })
+    @check_environment.check_catalog_references(contents, {
+      max_work: -1,
+      max_references: count,
+    })
     is Err({ kind: InvalidLimits, .. }),
   )
   assert_true(
-    check_catalog_references(reference_fixture(modes=10), reference_caps())
+    @check_environment.check_catalog_references(
+      reference_fixture(modes=10),
+      reference_caps(),
+    )
     is Ok(v) &&
-    reference_usage(v).1 == 46,
+    @check_environment.reference_usage(v).1 == 46,
   )
 }
 
@@ -90,11 +114,14 @@ test "every optional Catalog reference container rejects null rather than disapp
       ["command", "cancel"],
     ] {
     assert_true(
-      check_catalog_references(reference_fixture(path~), reference_caps())
+      @check_environment.check_catalog_references(
+        reference_fixture(path~),
+        reference_caps(),
+      )
       is Ok(_),
     )
     assert_true(
-      check_catalog_references(
+      @check_environment.check_catalog_references(
         reference_fixture(path~, replacement=Some(Json::null())),
         reference_caps(),
       )
@@ -105,9 +132,14 @@ test "every optional Catalog reference container rejects null rather than disapp
 
 ///|
 test "all nineteen reference slots reject wrong kind and preserve diagnostic cursor" {
-  let baseline = check_catalog_references(reference_fixture(), reference_caps()).unwrap()
-  let first = reference_contract(catalog_reference_at(baseline, 0).unwrap())
-  let (id, version, cid) = contract_identity(first)
+  let baseline = @check_environment.check_catalog_references(
+    reference_fixture(),
+    reference_caps(),
+  ).unwrap()
+  let first = @check_environment.reference_contract(
+    @check_environment.catalog_reference_at(baseline, 0).unwrap(),
+  )
+  let (id, version, cid) = @check_environment.contract_identity(first)
   let wrong = @json.parse(
     "{\"id\":\"" +
     id +
@@ -141,7 +173,7 @@ test "all nineteen reference slots reject wrong kind and preserve diagnostic cur
       ["command", "poll"],
       ["command", "cancel"],
     ] {
-    let error = check_catalog_references(
+    let error = @check_environment.check_catalog_references(
       reference_fixture(path~, replacement=Some(wrong)),
       reference_caps(),
     ).unwrap_err()
@@ -151,8 +183,10 @@ test "all nineteen reference slots reject wrong kind and preserve diagnostic cur
       actual[actual.length() - 1] is Key(v) && v == path[path.length() - 1],
     )
   }
-  let other = reference_contract(catalog_reference_at(baseline, 1).unwrap())
-  let (id, version, cid) = contract_identity(other)
+  let other = @check_environment.reference_contract(
+    @check_environment.catalog_reference_at(baseline, 1).unwrap(),
+  )
+  let (id, version, cid) = @check_environment.contract_identity(other)
   let wrong = @json.parse(
     "{\"id\":\"" +
     id +
@@ -163,7 +197,7 @@ test "all nineteen reference slots reject wrong kind and preserve diagnostic cur
     "\"}",
   )
   assert_true(
-    check_catalog_references(
+    @check_environment.check_catalog_references(
       reference_fixture(
         path=["view", "acquisition", "request_schema"],
         replacement=Some(wrong),
@@ -185,7 +219,10 @@ test "missing malformed and foreign Catalog references cannot be masked by aggre
       ["command", "input_schema"],
     ] {
     assert_true(
-      check_catalog_references(reference_fixture(path~), reference_caps())
+      @check_environment.check_catalog_references(
+        reference_fixture(path~),
+        reference_caps(),
+      )
       is Err({ kind: InvalidSlot, .. }),
     )
   }
@@ -195,7 +232,7 @@ test "missing malformed and foreign Catalog references cannot be masked by aggre
       "{\"id\":null,\"version\":\"external\",\"cid\":\"x\"}", "{\"id\":\"request_schema\",\"version\":\"external\",\"cid\":\"x\",\"extra\":0}",
     ] {
     assert_true(
-      check_catalog_references(
+      @check_environment.check_catalog_references(
         reference_fixture(
           path=["view", "acquisition", "request_schema"],
           replacement=Some(@json.parse(body)),
@@ -206,7 +243,7 @@ test "missing malformed and foreign Catalog references cannot be masked by aggre
     )
   }
   assert_true(
-    check_catalog_references(
+    @check_environment.check_catalog_references(
       reference_fixture(misplaced=true),
       reference_caps(),
     )
@@ -218,7 +255,7 @@ test "missing malformed and foreign Catalog references cannot be masked by aggre
     "\"}",
   )
   assert_true(
-    check_catalog_references(
+    @check_environment.check_catalog_references(
       reference_fixture(path=["command", "cancel"], replacement=Some(missing)),
       reference_caps(),
     )

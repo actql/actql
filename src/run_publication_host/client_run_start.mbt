@@ -2,18 +2,20 @@
 /// A durable request may reserve one physical dispatch. A reservation is not
 /// evidence that the task started or completed; after a lost dispatch outcome
 /// the Host must inspect the same Run rather than start another Compute.
+#derive(Eq, Debug)
 pub(all) enum ClientRunStartAction {
   ReserveDispatch
   ReconcileReservedDispatch
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientRunStartIssue {
   DifferentRequest
   ChangedIntent
   ForeignRunDefinition
   AuthorizationDenied
-} derive(Eq, Debug)
+}
 
 ///|
 /// Decide the start boundary from the exact retained request and Run. The
@@ -61,8 +63,8 @@ pub fn prepare_client_run_physical_start(
   dispatch_reserved : Bool,
   physically_unstarted : Bool,
   current_authorization : Bool,
-  cancellation_requested? : Bool = false,
-  pre_start_failure_confirmed? : Bool = false,
+  cancellation_requested~ : Bool = false,
+  pre_start_failure_confirmed~ : Bool = false,
 ) -> Result[Bool, ClientRunStartIssue] {
   match
     prepare_client_run_start(
@@ -107,11 +109,12 @@ pub fn prepare_client_run_pre_start_failure(
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientRunCancellationAction {
   AcceptCancellation
   AlreadyRequested
   AlreadyTerminal
-} derive(Eq, Debug)
+}
 
 ///|
 /// Cancellation records intent independently of physical stop. A terminal

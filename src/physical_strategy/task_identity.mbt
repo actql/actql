@@ -3,7 +3,7 @@
 /// Retains semantic preparation only, never a running DAG, buffers or holdings.
 struct CheckedTaskReference {
   graph : CheckedDAG
-  task : Int
+  task : Int32
   target : @pipeline.Target
   identity : CheckedTaskIdentity
 }
@@ -11,42 +11,45 @@ struct CheckedTaskReference {
 ///|
 /// Bounded local-transport projection of existing canonical identities. These
 /// fields do not define a new canonical preimage or prove an execution occurred.
+#derive(Eq, Debug)
 pub(all) struct CheckedTaskIdentity {
-  task : Int
+  task : Int32
   program_definition_cid : String
   program_parameters_cid : String
   unit_definition_cid : String
   unit_parameters_cid : String
   unit_contracts_cid : String
-  output_step : Int
+  output_step : Int32
   inputs : Array[CheckedTaskInputIdentity]
-  controls : Array[Int]
-} derive(Eq, Debug)
+  controls : Array[Int32]
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct CheckedTaskInputIdentity {
-  input : Int
-  producer : Int
+  input : Int32
+  producer : Int32
   producer_target_is_input : Bool
-  producer_target_index : Int
-} derive(Eq, Debug)
+  producer_target_index : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CheckedTaskReferenceIssue {
   InvalidLimits
   InvalidTask
   WorkLimit
   ReferenceLimit
-} derive(Eq, Debug)
+}
 
 ///|
 /// Common projection of the owned graph. No operation-name/step-count profile
 /// is selected here; Connector eligibility still interprets the AoA fragment.
 pub fn prepare_checked_task_reference(
   graph : CheckedDAG,
-  task : Int,
-  max_references : Int,
-  max_work : Int,
+  task : Int32,
+  max_references : Int32,
+  max_work : Int32,
 ) -> Result[CheckedTaskReference, CheckedTaskReferenceIssue] {
   if max_references < 0 || max_work < 0 {
     return Err(InvalidLimits)

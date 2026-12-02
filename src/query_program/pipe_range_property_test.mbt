@@ -1,5 +1,5 @@
 ///|
-fn pipe_range_property_context() -> Context {
+fn pipe_range_property_context() -> @query_program.Context {
   let seed =
     #|{"values":{"schema":{"id":{"type":"number","nullable":false},"score":{"type":"number","nullable":false},"payload":{"type":"object","nullable":false,"fields":{"score":{"type":"number","nullable":false}}},"aql_pipe_range_property_0":{"type":"number","nullable":false}},"rows":[{"id":1,"score":90,"payload":{"score":10},"aql_pipe_range_property_0":100}]},"as":"objects"}
   {
@@ -18,7 +18,7 @@ fn pipe_range_property_context() -> Context {
 
 ///|
 test "parenthesized range binding cannot capture an authored private-looking name" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM objects |> AS p |> SELECT (p).id + aql_pipe_range_property_0 AS value",
       syntax_limits(),
@@ -39,7 +39,7 @@ test "parenthesized range binding cannot capture an authored private-looking nam
 
 ///|
 test "a parenthesized ordinary range keeps priority over an object column" {
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "FROM objects |> AS payload |> SELECT (payload).score AS value",
       syntax_limits(),
@@ -62,7 +62,7 @@ test "a parenthesized ordinary range keeps priority over an object column" {
 ///|
 test "parenthesized removed ranges cannot manufacture a column" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM objects p |> SELECT id |> WHERE (p).id > 0",
         syntax_limits(),
@@ -76,7 +76,7 @@ test "parenthesized removed ranges cannot manufacture a column" {
 
 ///|
 test "missing member of an ordinary row is refused by the existing property checker" {
-  let p = compile(
+  let p = @query_program.compile(
     @query.parse_query(
       "SELECT (p).missing AS value FROM objects p",
       syntax_limits(),
@@ -96,11 +96,11 @@ test "missing member of an ordinary row is refused by the existing property chec
           Program(
             Pipeline(
               _,
-              { kind: Operation(Expression(UnknownField("missing"))), .. }
-            )
-          )
-        )
-      )
+              { kind: Operation(Expression(UnknownField("missing"))), .. },
+            ),
+          ),
+        ),
+      ),
     ),
   )
 }

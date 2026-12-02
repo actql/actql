@@ -19,14 +19,14 @@ test "Request structural projection keeps the original malformed Program and par
     ] {
     let (parent, input) = request_diagnostic_test_parent()
     let original = client_program_prepare_request_native_computation(
-      parent,
-      input,
-      request_diagnostic_test_json(document),
-      request_diagnostic_test_json("null"),
-      environment,
-      publication,
-      None,
-    )
+        parent,
+        input,
+        request_diagnostic_test_json(document),
+        request_diagnostic_test_json("null"),
+        environment,
+        publication,
+        None,
+      ).0
     assert_true(original is Err(Preparation(ProgramJson(Syntax(_)))))
     let project = () => {
       client_program_project_request_check_outcome(
@@ -82,7 +82,7 @@ test "Request structural projection refuses a different original failure or Requ
       environment,
       publication,
       None,
-    )
+    ).0
   }
   let original = prepare(parent, input)
   let other_result = prepare(foreign, other)

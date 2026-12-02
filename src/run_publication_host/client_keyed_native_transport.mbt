@@ -60,9 +60,9 @@ fn check_client_keyed_native_acquisition_profile(
 // original static document survived its first writer; no new Request/check.
 fn prepare_client_keyed_native_transport(
   lookup : ClientKeyedLookupInput,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   guard lookup.native_read_profile is Some(profile) &&
     lookup.native_static_request is Some(document) else {

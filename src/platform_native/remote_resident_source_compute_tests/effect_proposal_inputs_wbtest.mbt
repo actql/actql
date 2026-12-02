@@ -6,16 +6,16 @@ fn retained_effect_proposal_inputs(
   consumer : @resident.ResidentSourceCompute,
   producer : @resident.ResidentSourceCompute,
   inputs : @strategy.CapturedEffectInputs,
-  local_result : Int,
-  foreign_result : Int,
+  local_result : Int32,
+  foreign_result : Int32,
 ) -> Unit raise {
   let deliveries = Ref(0)
   let read = (
     owner : @resident.ResidentSourceCompute,
     pins : @strategy.CapturedEffectInputs,
-    result : Int,
-    bytes : Int,
-    receive : (Int, String, String) -> Result[Unit, Unit],
+    result : Int32,
+    bytes : Int32,
+    receive : (Int32, String, String) -> Result[Unit, Unit],
   ) => {
     owner.read_effect_proposals(
       pins,

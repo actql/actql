@@ -29,7 +29,7 @@ struct NativeLocalInitialHostAttestationPreparation {
 fn local_initial_host_attestation_current_locked(
   reviewer : NativeLocalInitialSigningCurrent,
   account : NativeLocalInitialHostSigningAccount,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   match reviewer.require_locked(reads~) {
     Err(issue) => return Err(issue)
@@ -60,8 +60,8 @@ pub fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation(
   account : NativeLocalInitialHostSigningAccount,
   materials : NativeLocalReviewerProofMaterials,
   operation_id : String,
-  approval_evidence_wire? : String? = None,
-  earlier_valid_until? : Int64? = None,
+  approval_evidence_wire~ : String? = None,
+  earlier_valid_until~ : Int64? = None,
 ) -> Result[
   NativeLocalInitialHostAttestationPreparation,
   NativeLocalInitialHostAttestationIssue,
@@ -120,9 +120,9 @@ fn NativeLocalAuthenticatedEffectReviewer::prepare_initial_host_attestation_with
   account : NativeLocalInitialHostSigningAccount,
   materials : NativeLocalReviewerProofMaterials,
   operation_id : String,
-  approval_evidence_wire? : String? = None,
-  earlier_valid_until? : Int64? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  approval_evidence_wire~ : String? = None,
+  earlier_valid_until~ : Int64? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[
   NativeLocalInitialHostAttestationPreparation,
   NativeLocalInitialHostAttestationIssue,

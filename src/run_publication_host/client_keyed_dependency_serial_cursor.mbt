@@ -5,10 +5,10 @@
 priv enum KeyedDependencyMeasuredBodies {
   ReturnedKeyedDependencyRange(
     bodies~ : Array[@publication.CapturedEffectDependencyBody],
-    start~ : Int,
-    end~ : Int,
+    start~ : Int32,
+    end~ : Int32,
     bytes~ : Int64,
-    previous~ : KeyedDependencyMeasuredBodies?
+    previous~ : KeyedDependencyMeasuredBodies?,
   )
 }
 
@@ -24,9 +24,9 @@ priv struct KeyedDependencySerialCursor {
   mut available_execution : Int64
   mut pending_retained : Int64
   mut pending_execution : Int64
-  mut pending_depth : Int
-  mut extent_workspace_depth : Int
-  mut batch_start : Int
+  mut pending_depth : Int32
+  mut extent_workspace_depth : Int32
+  mut batch_start : Int32
   mut measured : KeyedDependencyMeasuredBodies?
   mut serial_witness : KeyedDependencyWitnessChunk?
 }
@@ -39,7 +39,7 @@ priv struct KeyedDependencySerialCompletion {
   reservation : @resources.Reservation
   phase : KeyedProtocolConstruction
   bodies : Array[@publication.CapturedEffectDependencyBody]
-  body_count : Int
+  body_count : Int32
   mut serial_range : KeyedDependencyMeasuredBodies?
   mut serial_witness : KeyedDependencyWitnessChunk?
 }
@@ -48,17 +48,17 @@ priv struct KeyedDependencySerialCompletion {
 // Fixed-size chunks grow linearly without copying or replacing earlier refs.
 priv struct KeyedDependencyWitnessChunk {
   members : FixedArray[@publication.CapturedEffectDependencyBody]
-  mut used : Int
+  mut used : Int32
   previous : KeyedDependencyWitnessChunk?
 }
 
 ///|
-let keyed_dependency_witness_slots : Int = 32
+let keyed_dependency_witness_slots : Int32 = 32
 
 ///|
 fn KeyedDependencySerialCursor::fund_keyed_dependency_witness(
   self : KeyedDependencySerialCursor,
-  count : Int,
+  count : Int32,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   let free = match self.serial_witness {
     Some(chunk) => keyed_dependency_witness_slots - chunk.used
@@ -232,8 +232,8 @@ fn complete_unmeasured_keyed_dependencies(
 
 ///|
 priv struct KeyedDependencySerialFunding {
-  before : ((Int, Int, Int) -> Bool)?
-  begin_batch : (Int) -> Bool
+  before : ((Int32, Int32, Int32) -> Bool)?
+  begin_batch : (Int32) -> Bool
   record : (Array[@publication.CapturedEffectDependencyBody]) -> Bool
 }
 
@@ -241,7 +241,7 @@ priv struct KeyedDependencySerialFunding {
 fn KeyedDependencySerialCursor::begin_batch(
   self : KeyedDependencySerialCursor,
   lookup : ClientKeyedLookupInput,
-  start : Int,
+  start : Int32,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   match self.validate(lookup) {
     Err(issue) => return Err(issue)
@@ -259,7 +259,7 @@ fn KeyedDependencySerialCursor::record_body(
   self : KeyedDependencySerialCursor,
   lookup : ClientKeyedLookupInput,
   bodies : Array[@publication.CapturedEffectDependencyBody],
-  max_nodes : Int,
+  max_nodes : Int32,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   match self.validate(lookup) {
     Err(issue) => return Err(issue)
@@ -322,8 +322,8 @@ fn KeyedDependencySerialCursor::record_body(
           start=low,
           end=high,
           bytes=prior,
-          previous~
-        )
+          previous~,
+        ),
       ) => {
         guard physical_equal(original, bodies) && high <= first else {
           return Err(Assembly("foreign_dependency_body_extent"))
@@ -422,7 +422,7 @@ fn begin_keyed_dependency_serial_cursor(
 // The Request interval, two policy invocations and the Catalog suffix. The
 // Generic suffix can be split by at most one separately borrowed retention
 // body, because its one original identity is inserted at most once.
-let keyed_dependency_measured_range_capacity : Int = 5
+let keyed_dependency_measured_range_capacity : Int32 = 5
 
 ///|
 let keyed_dependency_member_bytes : Int64 = 4096L
@@ -430,9 +430,9 @@ let keyed_dependency_member_bytes : Int64 = 4096L
 ///|
 fn grow_keyed_dependency_body(
   lookup : ClientKeyedLookupInput,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   serial : KeyedDependencySerialCursor?,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   if serial is Some(value) {
@@ -524,8 +524,8 @@ fn grow_keyed_dependency_body(
           (grow_e - needed_e)
         value.pending_retained = total_r
         value.pending_execution = total_e
-        value.pending_depth = Int::max(value.pending_depth, depth)
-        value.extent_workspace_depth = Int::max(
+        value.pending_depth = Int32::max(value.pending_depth, depth)
+        value.extent_workspace_depth = Int32::max(
           value.extent_workspace_depth,
           depth,
         )

@@ -123,8 +123,8 @@ pub fn client_program_row_source_grow_response_construction_capacity(
 #export_name("clientProgramInstalledTableSourceBodyCapacity")
 pub fn client_program_installed_table_source_body_capacity(
   previous : @execution.ExecutionCapacity,
-  body_bytes : Int,
-  max_depth : Int,
+  body_bytes : Int32,
+  max_depth : Int32,
 ) -> Result[@execution.ExecutionCapacity, @resources.PreparationCapacityIssue] {
   match
     @client_local_host.installed_table_source_body_capacity(
@@ -138,7 +138,7 @@ pub fn client_program_installed_table_source_body_capacity(
 ///|
 #export_name("clientProgramInstalledTableSourceReaderCapacity")
 pub fn client_program_installed_table_source_reader_capacity(
-  columns : Int,
+  columns : Int32,
   profile : @execution.ExecutionCapacity,
 ) -> @execution.ExecutionCapacity? {
   @client_local_host.installed_table_source_reader_capacity(columns, profile)
@@ -148,7 +148,7 @@ pub fn client_program_installed_table_source_reader_capacity(
 #export_name("clientProgramInstalledTableSourceSerializationCapacity")
 pub fn client_program_installed_table_source_serialization_capacity(
   previous : @execution.ExecutionCapacity,
-  bytes : Int,
+  bytes : Int32,
 ) -> Result[@execution.ExecutionCapacity, @resources.PreparationCapacityIssue] {
   match
     @client_local_host.installed_table_source_serialization_capacity(
@@ -225,11 +225,11 @@ pub fn client_program_row_source_complete_response_construction_capacity(
 #export_name("clientProgramInstalledTableSourceCompletedCapacity")
 pub fn client_program_installed_table_source_completed_capacity(
   initial : @execution.ExecutionCapacity,
-  nodes : Int,
-  fields : Int,
-  objects : Int,
-  arrays : Int,
-  utf16_units : Int,
+  nodes : Int32,
+  fields : Int32,
+  objects : Int32,
+  arrays : Int32,
+  utf16_units : Int32,
 ) -> Result[@execution.ExecutionCapacity, @resources.PreparationCapacityIssue] {
   match
     @client_local_host.installed_table_source_completed_capacity(

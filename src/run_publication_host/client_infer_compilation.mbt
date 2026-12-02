@@ -7,11 +7,11 @@ pub fn issue_prepared_client_infer_compilation(
   value : PreparedClientProgram,
   graph : ClientInferPlanGraph,
   manifests : ClientCompilationManifests,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   if !physical_equal(value, graph.owner) {
     return Err(ForeignInferOwner)

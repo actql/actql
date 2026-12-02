@@ -18,13 +18,12 @@ fn canonical_cursor(text : String) -> @decode.Cursor {
 ///|
 fn complete_cursor(
   admission : CursorAdmission,
-) -> Result[(CanonicalValue, Int, Int), CanonicalFailure] {
+) -> (CanonicalValue, Int32, Int32) raise CanonicalFailure {
   for _ in 0..<10000 {
     match advance_cursor_admission(admission) {
       CursorAdmissionContinue => ()
-      CursorAdmissionComplete(value, nodes, text) =>
-        return Ok((value, nodes, text))
-      CursorAdmissionFailed(issue) => return Err(issue)
+      CursorAdmissionComplete(value, nodes, text) => return (value, nodes, text)
+      CursorAdmissionFailed(issue) => raise issue
       CursorAdmissionTerminal => abort("premature canonical admission terminal")
     }
   }
@@ -104,7 +103,7 @@ test "indexed canonical admission shares normalization and immutable identity" {
     max_total_string_bytes: 10000,
   }).unwrap()
   let admission = start_cursor_admission(decoded, 8, 3, 100, 100).unwrap()
-  let (value, nodes, text) = complete_cursor(admission).unwrap()
+  let (value, nodes, text) = complete_cursor(admission)
   let expected = "{\"z\":[null,2],\"é\":{\"😀\":\"e\u0301\\r\\n\",\"\ue000\":false}}"
   assert_eq(stringify_value(value, 1000, 100, 10), expected)
   assert_eq((nodes, text), (7, 16))
@@ -122,12 +121,16 @@ test "indexed canonical admission shares normalization and immutable identity" {
 ///|
 test "indexed canonical admission refuses collisions and every input budget" {
   let collision = canonical_cursor("{\"é\":1,\"e\\u0301\":2}")
-  assert_true(
-    complete_cursor(
+  let refused_collision = try {
+    let _ = complete_cursor(
       start_cursor_admission(collision, 10, 10, 100, 100).unwrap(),
     )
-    is Err(DuplicateKey("é")),
-  )
+    false
+  } catch {
+    DuplicateKey("é") => true
+    _ => false
+  }
+  assert_true(refused_collision)
   let cursor = canonical_cursor("{\"z\":[null,2],\"a\":\"é\"}")
   for
     (nodes, depth, units, bytes) in [
@@ -137,7 +140,14 @@ test "indexed canonical admission refuses collisions and every input budget" {
       (100, 10, 100, 3),
     ] {
     let admission = start_cursor_admission(cursor, nodes, depth, units, bytes).unwrap()
-    assert_true(complete_cursor(admission) is Err(InputLimit))
+    let refused_budget = try {
+      let _ = complete_cursor(admission)
+      false
+    } catch {
+      InputLimit => true
+      _ => false
+    }
+    assert_true(refused_budget)
     assert_true(
       admission.pending.is_empty() &&
       admission.root is None &&

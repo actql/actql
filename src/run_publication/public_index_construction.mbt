@@ -101,9 +101,9 @@ pub fn public_index_entry_construction_geometry(
   request : PublicationContract,
   attempt : PublicationContract,
   committed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @encode.EncodingConstructionGeometry,
   PublicationCommitIssuanceIssue,

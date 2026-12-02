@@ -8,6 +8,7 @@
 /// number of visits to that constructor. It is NOT another simultaneously live
 /// Array count. A target/allocator that retains dead storage must account for
 /// those repeated constructions separately before treating this as funding.
+#derive(Eq, Debug)
 pub(all) struct ModelProviderDefaultsResolutionConstructionInventory {
   resolved_records : Int64
   generation_copies : Int64
@@ -18,7 +19,7 @@ pub(all) struct ModelProviderDefaultsResolutionConstructionInventory {
   issue_tags : Int64
   error_results : Int64
   success_results : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Source-constructor envelope for the SAME original profile and Task override.

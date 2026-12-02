@@ -1,15 +1,15 @@
 ///|
 priv struct NodeCardinalityInputs {
-  count : Int
-  first : Int
-  second : Int
+  count : Int32
+  first : Int32
+  second : Int32
   total : Int64
 }
 
 ///|
 fn collect_node_cardinality_inputs(
-  count : Int,
-  input_at : (Int) -> Int?,
+  count : Int32,
+  input_at : (Int32) -> Int32?,
 ) -> NodeCardinalityInputs? {
   let mut first = 0
   let mut second = 0
@@ -31,7 +31,10 @@ fn collect_node_cardinality_inputs(
 /// A cardinality fact about the original checked node, not execution authority.
 /// Unknown/expanding operations deliberately return None. Input occurrences are
 /// positional, so repeated Append inputs contribute independently.
-pub fn node_row_count_bound(node : PreparedNode, inputs : Array[Int]) -> Int? {
+pub fn node_row_count_bound(
+  node : PreparedNode,
+  inputs : Array[Int32],
+) -> Int32? {
   let count = inputs.length()
   guard count == node.input_targets.length() &&
     collect_node_cardinality_inputs(count, index => inputs.get(index))
@@ -45,7 +48,7 @@ pub fn node_row_count_bound(node : PreparedNode, inputs : Array[Int]) -> Int? {
 fn node_row_count_bound_from_inputs(
   node : PreparedNode,
   inputs : NodeCardinalityInputs,
-) -> Int? {
+) -> Int32? {
   match node.payload {
     Values(_) | Serialize(_) => node_input_independent_row_count_bound(node)
     InnerJoin(join) =>
@@ -90,7 +93,7 @@ fn node_row_count_bound_from_inputs(
     | AssertRows(_) => if inputs.count == 1 { Some(inputs.first) } else { None }
     CountGroup(_) =>
       if inputs.count == 1 {
-        Some(Int::max(1, inputs.first))
+        Some(Int32::max(1, inputs.first))
       } else {
         None
       }
@@ -109,7 +112,7 @@ fn node_row_count_bound_from_inputs(
 /// when an upstream input's cardinality is unknown. This neither proves that
 /// input's demand nor turns a failed output guard into successful truncation.
 /// Parameter guards require their original binding and deliberately decline.
-pub fn node_input_independent_row_count_bound(node : PreparedNode) -> Int? {
+pub fn node_input_independent_row_count_bound(node : PreparedNode) -> Int32? {
   match node.payload {
     Values(values) => Some(@values.row_count(values))
     // Successful serialization emits one Content metadata row, including for
@@ -140,9 +143,9 @@ pub fn node_input_independent_row_count_bound(node : PreparedNode) -> Int? {
 /// unknown cardinality operations cannot borrow an assumed row count.
 pub fn prepared_closed_row_bound(
   prepared : Prepared,
-  max_work : Int,
-  target_step? : Int? = None,
-) -> (Int, Int)? {
+  max_work : Int32,
+  target_step~ : Int32? = None,
+) -> (Int32, Int32)? {
   if target_step is Some(step) && (step < 0 || step >= node_count(prepared)) {
     return None
   }
@@ -154,7 +157,7 @@ pub fn prepared_closed_row_bound(
     return None
   }
   let mut remaining = max_work - count
-  let bounds : Array[Int] = []
+  let bounds : Array[Int32] = []
   let mut maximum = 0
   for index in 0..<count {
     guard node_at(prepared, index) is Some(node) else { return None }
@@ -163,7 +166,7 @@ pub fn prepared_closed_row_bound(
       return None
     }
     remaining -= ports
-    let inputs : Array[Int] = []
+    let inputs : Array[Int32] = []
     for port in 0..<ports {
       guard node_input_target(node, port) is Some(@pipeline.Step(step)) &&
         bounds.get(step) is Some(rows) else {
@@ -173,7 +176,7 @@ pub fn prepared_closed_row_bound(
     }
     guard node_row_count_bound(node, inputs) is Some(rows) else { return None }
     bounds.push(rows)
-    maximum = Int::max(maximum, rows)
+    maximum = Int32::max(maximum, rows)
     if target_step == Some(index) {
       return Some((rows, max_work - remaining))
     }
@@ -186,7 +189,10 @@ pub fn prepared_closed_row_bound(
 // including unmatched outer rows. It does not bound authored input demand and
 // does not imply that an output above the guard may be truncated successfully.
 // Parameter guards require their original binding; this unbound proof declines.
-fn declared_join_row_bound(output_guard : @join.Guard?, ports : Int) -> Int? {
+fn declared_join_row_bound(
+  output_guard : @join.Guard?,
+  ports : Int32,
+) -> Int32? {
   if ports != 2 {
     return None
   }
@@ -205,7 +211,7 @@ fn intrinsic_join_row_bound(
   kind : @join.Kind,
   output_guard : @join.Guard?,
   inputs : NodeCardinalityInputs,
-) -> Int? {
+) -> Int32? {
   if inputs.count != 2 {
     return None
   }

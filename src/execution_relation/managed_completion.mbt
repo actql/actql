@@ -210,7 +210,7 @@ struct ManagedCompletedOutput[T] {
 /// completion can create it.
 struct ManagedCompletionReference {
   lifecycle : @managed_carrier.CompletionReference
-  rows : Int
+  rows : Int32
 }
 
 ///|
@@ -218,8 +218,8 @@ pub fn[P, T] prepare_managed_completion_port(
   profile : ManagedExecutionProfile,
   preparation : CompletionPreparation,
   target : @pipeline.Target,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   verify : (P) -> ManagedRetainedOutput[T]?,
   inputs? : Array[ProducerRead],
   managed_inputs? : Array[ManagedProducerRead[T]],
@@ -803,7 +803,7 @@ pub fn[T] managed_completed_reference(
 /// payload, reopening its producer or issuing another completion.
 pub fn managed_completed_reference_row_count(
   reference : ManagedCompletionReference,
-) -> Int? {
+) -> Int32? {
   if managed_completed_reference_available(reference) {
     Some(reference.rows)
   } else {
@@ -847,7 +847,7 @@ pub fn[T] managed_completed_output_storage_bytes(
 ///|
 pub fn[T] managed_completed_output_row_count(
   output : ManagedCompletedOutput[T],
-) -> Int {
+) -> Int32 {
   output.material.receipt.rows
 }
 

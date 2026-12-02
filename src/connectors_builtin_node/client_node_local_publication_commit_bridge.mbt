@@ -26,9 +26,9 @@ pub fn client_with_node_local_publication_commit(
   validation : @client_local_host.ClientProgramValidation,
   schemas : Array[String],
   sealed_bindings : Array[@publication.PublicationContract],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   consume : (
     ClientNodeLocalPublicationCommit,
     String,

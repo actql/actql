@@ -4,18 +4,18 @@
 /// still admit the complete live inventory on its original Ledger.
 priv struct ClientLocalScalarDemand {
   original : ClientLocalSchemaProofInventory
-  rows : Int
-  value_nodes : Int
-  name_bytes : Int
-  wire_bytes : Int
+  rows : Int32
+  value_nodes : Int32
+  name_bytes : Int32
+  wire_bytes : Int32
 }
 
 ///|
 fn client_local_scalar_product(
   width : Int64,
-  rows : Int,
-  headroom : Int,
-) -> Int? {
+  rows : Int32,
+  headroom : Int32,
+) -> Int32? {
   if width < 0L ||
     rows < 1 ||
     headroom < 0 ||
@@ -28,7 +28,7 @@ fn client_local_scalar_product(
 ///|
 fn client_local_scalar_demand(
   original : ClientLocalSchemaProofInventory,
-  rows : Int,
+  rows : Int32,
 ) -> ClientLocalScalarDemand? {
   guard client_local_scalar_product(original.max_node_width, rows, 3)
     is Some(nodes) &&

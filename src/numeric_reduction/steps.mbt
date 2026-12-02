@@ -6,10 +6,10 @@ struct ReductionExecution {
   reduction : Reduction
   operation : Operation
   mut contributors : Array[Double]
-  max_work : Int
-  mut work : Int
-  mut phase : Int
-  mut index : Int
+  max_work : Int32
+  mut work : Int32
+  mut phase : Int32
+  mut index : Int32
   mut value : Double
   mut current : Array[Double]
   mut next : Array[Double]
@@ -21,8 +21,8 @@ pub fn start_reduction(
   reduction : Reduction,
   operation : Operation,
   contributors : Array[Double],
-  max_contributors : Int,
-  max_work : Int,
+  max_contributors : Int32,
+  max_work : Int32,
 ) -> Result[ReductionExecution, ReductionIssue] {
   if max_contributors < 0 || max_work < 0 {
     return Err(InvalidLimits)

@@ -7,7 +7,7 @@ priv struct TemporalArgumentsState {
   children : Array[@lower.Expression]
   values : Array[Value]
   roots : Array[ExpressionRootLease?]
-  mut index : Int
+  mut index : Int32
 }
 
 ///|

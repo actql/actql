@@ -18,8 +18,8 @@ fn settings_test_body() -> String {
 
 ///|
 fn settings_test_original(
-  body? : String = settings_test_body(),
-  app_id? : String = "12",
+  body~ : String = settings_test_body(),
+  app_id~ : String = "12",
 ) -> AppNumberSettings {
   project_number_settings(@utf8.encode(body), app_id, {
     max_bytes: 4000,
@@ -30,8 +30,8 @@ fn settings_test_original(
 
 ///|
 fn values_test_catalog(
-  display_scale? : String = "2",
-  required? : Bool = false,
+  display_scale~ : String = "2",
+  required~ : Bool = false,
 ) -> FormFieldCatalog {
   form_test_catalog(
     body=(
@@ -43,7 +43,7 @@ fn values_test_catalog(
 }
 
 ///|
-fn values_test_row(amount? : String = "1.007") -> String {
+fn values_test_row(amount~ : String = "1.007") -> String {
   (
     #|{"$id":{"type":"__ID__","value":"9007199254740993"},"$revision":{"type":"__REVISION__","value":"7"},"amount":{"type":"NUMBER","value":"AMOUNT"},"text":{"type":"SINGLE_LINE_TEXT","value":"e\u0301\r\n"},"number":{"type":"RECORD_NUMBER","value":"APP-9007199254740993"},"date":{"type":"DATE","value":"2024-02-29"},"observed":{"type":"DATETIME","value":"2026-10-17T01:02:03Z"},"choices":{"type":"MULTI_SELECT","value":["a","a",""]},"owner":{"type":"CREATOR","value":{"code":"u0","name":"display only"}},"users":{"type":"USER_SELECT","value":[{"code":"u2","name":"second"},{"code":"u1","name":"first"}]},"calc":{"type":"CALC","value":"49:30"},"table":{"type":"SUBTABLE","value":[{"id":"81","value":{"value":{"type":"NUMBER","value":"1.2345"},"label":{"type":"SINGLE_LINE_TEXT","value":"first"}}}]},"time":{"type":"TIME","value":"09:15"},"files":{"type":"FILE","value":[]}}
   ).replace(old="AMOUNT", new=amount)
@@ -51,11 +51,11 @@ fn values_test_row(amount? : String = "1.007") -> String {
 
 ///|
 fn values_test_page(
-  names? : Array[String] = ["amount"],
-  amount? : String = "1.007",
-  display_scale? : String = "2",
-  required? : Bool = false,
-  row? : String? = None,
+  names~ : Array[String] = ["amount"],
+  amount~ : String = "1.007",
+  display_scale~ : String = "2",
+  required~ : Bool = false,
+  row~ : String? = None,
 ) -> OriginalRecordPage {
   let row = row.unwrap_or(values_test_row(amount~))
   project_record_page(
@@ -68,8 +68,8 @@ fn values_test_page(
 
 ///|
 fn checked_values_test_page(
-  page? : OriginalRecordPage = values_test_page(names=["text"]),
-  settings? : AppNumberSettings? = Some(settings_test_original()),
+  page~ : OriginalRecordPage = values_test_page(names=["text"]),
+  settings~ : AppNumberSettings? = Some(settings_test_original()),
 ) -> CheckedRecordPage {
   project_checked_record_page(page, settings, values_test_limits()).unwrap()
 }
@@ -212,8 +212,8 @@ test "explicit Common numeric nullability retains refusal rather than an invente
     is Err(
       ValueAdmission(
         "amount",
-        @admitted.ValueIssue(@admitted.UnexpectedNull, ..)
-      )
+        @admitted.ValueIssue(@admitted.UnexpectedNull, ..),
+      ),
     ),
   )
   for value in ["#INVALID!", "1,000", "01", "1.23451"] {

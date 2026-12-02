@@ -17,8 +17,8 @@ fn cursor(text : String) -> @decode.Cursor {
 
 ///|
 fn plan(
-  id_type? : String = "id",
-  filterable? : Bool = false,
+  id_type~ : String = "id",
+  filterable~ : Bool = false,
 ) -> @catalog.ReadProjection {
   let list = @catalog.project_resource_listing(
     @utf8.encode(

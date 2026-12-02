@@ -2,7 +2,7 @@
 // Actual checked Model definitions, not permitted calls/rows/tokens. Borrow
 // original graph/selection names and immutable contracts; own only the Host's
 // component/Scope/preparation/group wrappers and their live array alternatives.
-fn installed_model_selection_layout(count : Int) -> (Int64, Int64)? {
+fn installed_model_selection_layout(count : Int32) -> (Int64, Int64)? {
   if count < 0 {
     return None
   }
@@ -50,7 +50,7 @@ pub fn installed_effect_funded_model_selection_count(
   value : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-) -> Result[Int, ClientInstalledManagedRunIssue] {
+) -> Result[Int32, ClientInstalledManagedRunIssue] {
   let plan = match
     installed_effect_managed_operation_plan(value, prepared, request) {
     Err(issue) => return Err(issue)

@@ -87,7 +87,7 @@ fn number(value : Double) -> @value.CheckedValue {
 }
 
 ///|
-fn text(value : String, nullable? : Bool = false) -> @value.CheckedValue {
+fn text(value : String, nullable~ : Bool = false) -> @value.CheckedValue {
   @value.admit(
     @contract.primitive(@contract.StringType, nullable~),
     cursor("\"" + value + "\""),

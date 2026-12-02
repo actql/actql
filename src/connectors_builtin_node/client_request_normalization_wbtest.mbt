@@ -23,11 +23,11 @@ fn original_node_normalization_parent() -> (
     environment,
     publication,
     None,
-  ).unwrap()
+  ).0.unwrap()
   assert_eq(
     client_program_finish_request_computation(
       parent, input, environment, publication,
-    ).unwrap(),
+    ).0.unwrap(),
     "effect_free",
   )
   (parent, input)
@@ -38,10 +38,10 @@ test "Node normalization bridge retains the same Request original before Plan an
   let (parent, input) = original_node_normalization_parent()
   let original = client_program_prepare_request_program_normalization(
     parent, input,
-  ).unwrap()
+  ).0.unwrap()
   let repeated = client_program_prepare_request_program_normalization(
     parent, input,
-  ).unwrap()
+  ).0.unwrap()
   assert_true(physical_equal(original, repeated))
   let holder = client_program_borrow_request_program_plan_input(parent, input).unwrap()
   let prepared = client_program_preparation_borrow_read(holder).unwrap()
@@ -62,7 +62,7 @@ test "Node normalization bridge retains the same Request original before Plan an
   )
   // Plan reservation does not permit another normalization constructor.
   assert_true(
-    client_program_prepare_request_program_normalization(parent, input)
+    client_program_prepare_request_program_normalization(parent, input).0
     is Err(Preparation(WrongPhase)),
   )
   ignore(client_program_abort_request_preparation(parent))
@@ -74,7 +74,7 @@ test "Node normalization bridge retains the same Request original before Plan an
 ///|
 test "Node cached normalization read preserves exact wire bound and refuses unissued originals" {
   let (parent, input) = original_node_normalization_parent()
-  client_program_prepare_request_program_normalization(parent, input).unwrap()
+  client_program_prepare_request_program_normalization(parent, input).0.unwrap()
   |> ignore
   let holder = client_program_borrow_request_program_plan_input(parent, input).unwrap()
   let prepared = client_program_preparation_borrow_read(holder).unwrap()
@@ -143,7 +143,7 @@ extern "js" fn original_node_normalization_runtime_view(
   loader : RequestDiagnosticTestLoader,
   prepared : @publication_host.PreparedClientProgram,
   expected : @publication.RunEvidenceValue,
-  project : (@publication_host.PreparedClientProgram, Int, Int, Int) -> Result[
+  project : (@publication_host.PreparedClientProgram, Int32, Int32, Int32) -> Result[
     @publication.RunEvidenceValue,
     @publication_host.ClientLocalNormalizationIssue,
   ],
@@ -157,7 +157,7 @@ extern "js" fn original_node_normalization_runtime_view(
 ///|
 test "actual original normalization enters the imported Runtime evidence wrapper once" {
   let (parent, input) = original_node_normalization_parent()
-  client_program_prepare_request_program_normalization(parent, input).unwrap()
+  client_program_prepare_request_program_normalization(parent, input).0.unwrap()
   |> ignore
   let holder = client_program_borrow_request_program_plan_input(parent, input).unwrap()
   let prepared = client_program_preparation_borrow_read(holder).unwrap()
@@ -189,7 +189,7 @@ test "actual original normalization enters the imported Runtime evidence wrapper
 ///|
 test "original normalization survives the actual Module constructor on the same Request" {
   let (parent, input) = original_node_normalization_parent()
-  client_program_prepare_request_program_normalization(parent, input).unwrap()
+  client_program_prepare_request_program_normalization(parent, input).0.unwrap()
   |> ignore
   let holder = client_program_borrow_request_program_plan_input(parent, input).unwrap()
   let prepared = client_program_preparation_borrow_read(holder).unwrap()
@@ -210,7 +210,7 @@ test "original normalization survives the actual Module constructor on the same 
     false,
     None,
     None,
-  ).unwrap()
+  ).0.unwrap()
   assert_true(
     physical_equal(
       prepared,
@@ -230,7 +230,7 @@ test "original normalization survives the actual Module constructor on the same 
 ///|
 test "adopted ordinary Run preserves the same original normalization evidence" {
   let (parent, input) = original_node_normalization_parent()
-  client_program_prepare_request_program_normalization(parent, input).unwrap()
+  client_program_prepare_request_program_normalization(parent, input).0.unwrap()
   |> ignore
   let holder = client_program_borrow_request_program_plan_input(parent, input).unwrap()
   let prepared = client_program_preparation_borrow_read(holder).unwrap()
@@ -251,7 +251,7 @@ test "adopted ordinary Run preserves the same original normalization evidence" {
     false,
     None,
     None,
-  ).unwrap()
+  ).0.unwrap()
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),

@@ -1,18 +1,19 @@
 ///|
 pub(all) struct CalendarEventsLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_identity_bytes : Int
-  max_cursor_bytes : Int
-  max_attendees : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
-  max_resolution_work : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_identity_bytes : Int32
+  max_cursor_bytes : Int32
+  max_attendees : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
+  max_resolution_work : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum CalendarEventsIssue {
   InvalidLimits
   BudgetExceeded
@@ -26,7 +27,7 @@ pub(all) enum CalendarEventsIssue {
   IncompleteAttendees
   InvalidSelection(String)
   EventTime(CalendarEventTimeIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Original provider query DATA. The same caller still owns the selected
@@ -92,9 +93,9 @@ pub fn prepare_calendar_events_query(
 /// and the API ignores fractional seconds in those request bounds.
 pub fn calendar_events_query_wire(
   query : CalendarEventsQuery,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, CalendarEventsIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -252,7 +253,7 @@ pub fn project_calendar_events_envelope(
 }
 
 ///|
-pub fn calendar_events_envelope_count(page : CalendarEventsEnvelope) -> Int {
+pub fn calendar_events_envelope_count(page : CalendarEventsEnvelope) -> Int32 {
   page.events.length()
 }
 

@@ -4,8 +4,11 @@ pub fn client_program_installed_managed_source_occurrence(
   value : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-  slot : Int,
-) -> Result[(Int, Int, Int), @client_local_host.ClientInstalledManagedRunIssue] {
+  slot : Int32,
+) -> Result[
+  (Int32, Int32, Int32),
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
   @client_local_host.installed_managed_source_occurrence(
     value, prepared, request, slot,
   )
@@ -17,8 +20,11 @@ pub fn client_program_installed_effect_managed_source_occurrence(
   value : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-  slot : Int,
-) -> Result[(Int, Int, Int), @client_local_host.ClientInstalledManagedRunIssue] {
+  slot : Int32,
+) -> Result[
+  (Int32, Int32, Int32),
+  @client_local_host.ClientInstalledManagedRunIssue,
+] {
   @client_local_host.installed_effect_managed_source_occurrence(
     value, prepared, request, slot,
   )
@@ -31,7 +37,7 @@ pub fn client_program_installed_effect_managed_plan_source_coordinates(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
 ) -> Result[
-  Array[Array[Int]],
+  FixedArray[FixedArray[Int32]],
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
   let selected = match
@@ -43,7 +49,7 @@ pub fn client_program_installed_effect_managed_plan_source_coordinates(
     Ok(Some(selected)) => selected
   }
   Ok(
-    Array::makei(
+    FixedArray::makei(
       @publication_host.client_direct_acquisition_occurrence_count(selected),
       slot => {
         let (stage, input, task) = @publication_host.client_direct_acquisition_occurrence_at(

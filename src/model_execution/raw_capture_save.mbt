@@ -10,7 +10,7 @@ pub struct ModelRawCaptureSave {
   priv mut usage_reader : ModelRawUsageReader?
   priv mut usage_result : Result[Unit, ModelExecutionIssue]?
   priv mut usage_retired : Bool
-  priv mut usage_work : Int
+  priv mut usage_work : Int32
   priv mut usage_advancing : Bool
 }
 
@@ -136,8 +136,8 @@ pub fn observe_model_raw_capture(
   call : ModelPhysicalCall,
   registration : @publication_host.ClientModelRawCaptureRegistration,
   content_cid : String,
-  byte_count : Int,
-  http_status : Int,
+  byte_count : Int32,
+  http_status : Int32,
   transport_eof : Bool,
   observed_at : String,
 ) -> Result[ModelRawCaptureSave, ModelRawCaptureSaveIssue] {
@@ -210,7 +210,7 @@ pub fn model_call_settlement_success_raw(
 ///|
 fn model_call_settlement_complete_raw(
   value : ModelCallSettlement,
-  slot : Int,
+  slot : Int32,
 ) -> @publication.BoundModelRawResponse? {
   let state = value.owner.state
   guard value.progress.call is Some(call) &&
@@ -340,7 +340,7 @@ pub fn model_raw_capture_save_portable_input(
   value : ModelRawCaptureSave,
   call : ModelPhysicalCall,
   bytes : Bytes,
-  plaintext_limit : Int,
+  plaintext_limit : Int32,
 ) -> Result[(Bytes, Bytes), ModelRawCaptureSaveIssue] {
   guard physical_equal(value.call, call) &&
     call.raw_capture is Some(original) &&
@@ -393,7 +393,7 @@ pub fn acknowledge_portable_model_raw_readback(
   value : ModelRawCaptureSave,
   call : ModelPhysicalCall,
   authenticated : Bytes,
-  plaintext_limit : Int,
+  plaintext_limit : Int32,
 ) -> Result[(ModelSavedRawReceipt, Bytes), ModelRawCaptureSaveIssue] {
   guard physical_equal(value.call, call) &&
     call.raw_capture is Some(original) &&
@@ -435,7 +435,7 @@ pub fn portable_model_saved_chat_response(
   value : ModelRawCaptureSave,
   call : ModelPhysicalCall,
   authenticated : Bytes,
-  plaintext_limit : Int,
+  plaintext_limit : Int32,
 ) -> Result[
   (ModelSavedRawReceipt, ModelPhysicalCallPoll),
   ModelRawCaptureSaveIssue,

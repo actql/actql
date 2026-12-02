@@ -5,7 +5,7 @@
 #export_name("clientProgramKintoneKeyUpsertProposalConstructionCapacity")
 pub fn client_program_kintone_key_upsert_proposal_construction_capacity(
   mapping : @kintone_host.RecordKeyUpsertMapping,
-  input : Int,
+  input : Int32,
   write : @kintone_catalog.RecordWriteLimits,
   request : @kintone_catalog.RecordMutationLimits,
   lookup : @kintone_catalog.RecordLookupLimits,
@@ -19,7 +19,7 @@ pub fn client_program_kintone_key_upsert_proposal_construction_capacity(
 #export_name("clientProgramKintoneKeyUpsertBeforeConstructionCapacity")
 pub fn client_program_kintone_key_upsert_before_construction_capacity(
   mapping : @kintone_host.RecordKeyUpsertMapping,
-  bytes : Int,
+  bytes : Int32,
   pages : @kintone_catalog.RecordPageLimits,
   values : @kintone_catalog.RecordValueLimits,
   limits : @kintone_catalog.RecordMutationLimits,
@@ -33,7 +33,7 @@ pub fn client_program_kintone_key_upsert_before_construction_capacity(
 #export_name("clientProgramKintoneKeyUpsertFormConstructionCapacity")
 pub fn client_program_kintone_key_upsert_form_construction_capacity(
   mapping : @kintone_host.RecordKeyUpsertMapping,
-  bytes : Int,
+  bytes : Int32,
   limits : @kintone_catalog.FormFieldLimits,
 ) -> @execution.ExecutionCapacity? {
   @kintone_host.record_key_upsert_form_construction_capacity(
@@ -45,7 +45,7 @@ pub fn client_program_kintone_key_upsert_form_construction_capacity(
 #export_name("clientProgramKintoneKeyUpsertResponseConstructionCapacity")
 pub fn client_program_kintone_key_upsert_response_construction_capacity(
   mapping : @kintone_host.RecordKeyUpsertMapping,
-  bytes : Int,
+  bytes : Int32,
   limits : @kintone_catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {
   @kintone_host.record_key_upsert_response_construction_capacity(
@@ -69,8 +69,8 @@ pub fn client_program_kintone_key_upsert_finalization_construction_capacity(
 #export_name("clientProgramKintoneKeyUpsertRecoveryConstructionCapacity")
 pub fn client_program_kintone_key_upsert_recovery_construction_capacity(
   mapping : @kintone_host.RecordKeyUpsertMapping,
-  target_bytes : Int,
-  input : Int,
+  target_bytes : Int32,
+  input : Int32,
   lookup : @kintone_catalog.RecordLookupLimits,
   pages : @kintone_catalog.RecordPageLimits,
   values : @kintone_catalog.RecordValueLimits,
@@ -87,13 +87,13 @@ pub fn client_program_kintone_key_upsert_recovery_construction_capacity(
 #export_name("clientProgramKintoneKeyUpsertRecipeCapacities")
 pub fn client_program_kintone_key_upsert_recipe_capacities(
   original : Array[@execution.ExecutionCapacity],
-  output_limits : Array[Int],
+  output_limits : Array[Int32],
   cold_original : @execution.ExecutionCapacity?,
-  limits : Array[Int],
+  limits : Array[Int32],
   metadata_units : Int64,
-  response_read_quantum : Int,
-  control_wire_bytes : Int,
-  host_input_bytes : Int,
+  response_read_quantum : Int32,
+  control_wire_bytes : Int32,
+  host_input_bytes : Int32,
 ) -> Result[
   Array[@execution.ExecutionCapacity],
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -109,7 +109,7 @@ pub fn client_program_kintone_key_upsert_recipe_capacities(
 pub fn client_program_kintone_write_values_json(
   catalog : @kintone_catalog.FormFieldCatalog,
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   limits : @kintone_catalog.RecordWriteLimits,
 ) -> Result[
   @kintone_catalog.RecordWriteValues,
@@ -165,7 +165,7 @@ pub fn client_program_kintone_key_upsert_update_request(
 #export_name("clientProgramKintoneKeyUpsertResponse")
 pub fn client_program_kintone_key_upsert_response(
   request : @kintone_catalog.RecordKeyUpsertRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   limits : @kintone_catalog.RecordMutationLimits,
 ) -> Result[
@@ -323,7 +323,7 @@ pub fn client_program_kintone_key_upsert_observed_request(
 pub fn client_program_kintone_key_upsert_mapping_construction_capacity(
   original : @kintone_host.RecordDeclaration,
   key : String,
-  source_count : Int,
+  source_count : Int32,
   input_units : Int64,
   limits : @client_row_source_host.RowDeclarationLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -352,9 +352,9 @@ pub fn client_program_kintone_prepare_key_upsert_mapping(
 ///|
 #export_name("clientProgramKintoneKeyUpsertInstallationConstructionCapacity")
 pub fn client_program_kintone_key_upsert_installation_construction_capacity(
-  fields : Int,
-  text_units : Int,
-  retained_text_units : Int,
+  fields : Int32,
+  text_units : Int32,
+  retained_text_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   @kintone_host.record_key_upsert_installation_construction_capacity(
     fields, text_units, retained_text_units,
@@ -394,7 +394,7 @@ pub fn client_program_kintone_prepare_key_upsert_proposal(
   mapping : @kintone_host.RecordKeyUpsertMapping,
   identity : String,
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : @kintone_catalog.RecordWriteLimits,
   lookup_limits : @kintone_catalog.RecordLookupLimits,
 ) -> Result[
@@ -496,7 +496,7 @@ pub fn client_program_kintone_restore_key_upsert_execution(
   target_bytes : Bytes,
   branch : String,
   body : String,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   lookup : @kintone_catalog.RecordLookupLimits,
   pages : @kintone_catalog.RecordPageLimits,
   values : @kintone_catalog.RecordValueLimits,

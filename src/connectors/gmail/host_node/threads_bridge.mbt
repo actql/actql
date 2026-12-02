@@ -2,21 +2,21 @@
 #export_name("gmailPrepareThreadRead")
 pub fn gmail_prepare_thread_read(
   mailbox : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_page_rows : Int,
-  max_id_bytes : Int,
-  max_token_bytes : Int,
-  max_messages : Int,
-  max_labels : Int,
-  max_headers : Int,
-  max_header_units : Int,
-  max_comment_depth : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_pages : Int,
-  max_threads : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_page_rows : Int32,
+  max_id_bytes : Int32,
+  max_token_bytes : Int32,
+  max_messages : Int32,
+  max_labels : Int32,
+  max_headers : Int32,
+  max_header_units : Int32,
+  max_comment_depth : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_pages : Int32,
+  max_threads : Int32,
 ) -> Result[@catalog.GmailThreadRead, @catalog.GmailThreadReadIssue] {
   @catalog.prepare_gmail_thread_read(
     mailbox,
@@ -63,18 +63,18 @@ pub fn gmail_thread_request_json(
   request : @catalog.GmailThreadRequest,
 ) -> String {
   let token : Json = match @catalog.gmail_thread_request_page_token(request) {
-    Some(value) => value.to_json()
+    Some(value) => Json(value)
     None => Json::null()
   }
   let id : Json = match @catalog.gmail_thread_request_target_id(request) {
-    Some(value) => value.to_json()
+    Some(value) => Json(value)
     None => Json::null()
   }
   (
     {
-      "mailbox": @catalog.gmail_thread_request_mailbox(request).to_json(),
-      "ordinal": @catalog.gmail_thread_request_ordinal(request).to_json(),
-      "isList": @catalog.gmail_thread_request_is_list(request).to_json(),
+      "mailbox": Json(@catalog.gmail_thread_request_mailbox(request)),
+      "ordinal": Json(@catalog.gmail_thread_request_ordinal(request)),
+      "isList": Json(@catalog.gmail_thread_request_is_list(request)),
       "pageToken": token,
       "threadId": id,
     } : Json).stringify()
@@ -135,9 +135,9 @@ pub fn gmail_close_thread_read(read : @catalog.GmailThreadRead) -> Unit {
 pub fn gmail_thread_rows_wire(
   thread : @catalog.GmailThreadProjection,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.GmailThreadIssue] {
   @catalog.gmail_thread_rows_wire(
     thread, names, max_bytes, max_nodes, max_depth,
@@ -147,9 +147,9 @@ pub fn gmail_thread_rows_wire(
 ///|
 #export_name("gmailThreadSchemaWire")
 pub fn gmail_thread_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.GmailThreadIssue] {
   @catalog.gmail_thread_schema_wire(max_bytes, max_nodes, max_depth)
 }

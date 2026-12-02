@@ -48,13 +48,13 @@ test "Pipe GROUP property member aliases become visible to later operations" {
   assert_true(body.contains("\"fields\":[\"score\",\"n\"]"))
   assert_true(body.contains("\"field\":\"score\",\"nulls\":\"last\""))
   assert_true(body.contains("\"field\":\"score\""))
-  assert_eq(body.split("\"property\":").length(), 2)
+  assert_eq(body.split("\"property\":").count(), 2)
 }
 
 ///|
 test "Pipe GROUP property member aliases retain collisions and removed scopes" {
   match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "FROM objects |> AGGREGATE COUNT(*) AS score GROUP BY (payload).score",
         syntax_limits(),
@@ -71,7 +71,7 @@ test "Pipe GROUP property member aliases retain collisions and removed scopes" {
       "FROM objects AS old |> AGGREGATE COUNT(*) AS n GROUP BY (old.payload).score |> SELECT old.payload.score",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         group_property_context(),
         construction_limits(),

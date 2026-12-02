@@ -13,10 +13,10 @@ export function generateUpdateTargetDataCodec(root: string, write = false) {
   const template = readFileSync(join(root, templatePath), 'utf8').split(marker);
   if (template.length !== 2) throw new Error('Invalid UPDATE transport codec ceiling marker');
   const material = readFileSync(join(root, 'src/remote_site_protocol/poll.mbt'), 'utf8');
-  const materialMaximum = /pub const REMOTE_RUN_MATERIALS_MAX_BYTES\s*:\s*Int\s*=\s*(\d+)/u.exec(material)?.[1];
+  const materialMaximum = /pub const REMOTE_RUN_MATERIALS_MAX_BYTES\s*:\s*Int(?:32)?\s*=\s*(\d+)/u.exec(material)?.[1];
   if (materialMaximum === undefined) throw new Error('Missing existing Run material ceiling');
   const constant = (name: string) => {
-    const match = new RegExp(`const ${name}\\s*:\\s*Int\\s*=\\s*(\\d+)`, 'u').exec(owner);
+    const match = new RegExp(`const ${name}\\s*:\\s*Int(?:32)?\\s*=\\s*(\\d+)`, 'u').exec(owner);
     if (!match) throw new Error(`Missing original Owner codec ceiling: ${name}`);
     return match[1];
   };

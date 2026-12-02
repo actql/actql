@@ -1,11 +1,12 @@
 ///|
 // Experimental physical storage only. No product dispatch or semantic opcode.
 // All mutable buffers are sealed before a LayoutStorage is returned.
+#derive(Eq)
 priv enum LayoutCandidate {
   RowLayout
   ValueColumns
   TypedColumns
-} derive(Eq)
+}
 
 ///|
 priv enum LayoutColumn {
@@ -24,11 +25,11 @@ priv enum LayoutStorageBody {
 ///|
 priv struct LayoutStorage {
   body : LayoutStorageBody
-  width : Int
-  count : Int
+  width : Int32
+  count : Int32
   // Already composed against physical buffers, never a chain of prior views.
-  selection : Array[Int]?
-  owned_selection : LayoutOwnedBuffer[Array[Int]]?
+  selection : Array[Int32]?
+  owned_selection : LayoutOwnedBuffer[Array[Int32]]?
 }
 
 ///|
@@ -68,7 +69,7 @@ priv enum LayoutStorageIssue {
 }
 
 ///|
-fn layout_bytes(b : LayoutAllocation, count : Int, unit : Int) -> Bool {
+fn layout_bytes(b : LayoutAllocation, count : Int32, unit : Int32) -> Bool {
   if count < 0 || unit < 1 || count > (b.bytes.limit - b.bytes.live) / unit {
     return false
   }
@@ -187,7 +188,7 @@ fn import_layout(
 }
 
 ///|
-fn layout_cell(input : LayoutStorage, row : Int, column : Int) -> Value? {
+fn layout_cell(input : LayoutStorage, row : Int32, column : Int32) -> Value? {
   if row < 0 || row >= input.count || column < 0 || column >= input.width {
     return None
   }
@@ -205,7 +206,7 @@ fn layout_cell(input : LayoutStorage, row : Int, column : Int) -> Value? {
 }
 
 ///|
-fn layout_physical_row(input : LayoutStorage, row : Int) -> Int? {
+fn layout_physical_row(input : LayoutStorage, row : Int32) -> Int32? {
   if input.owned_selection is Some(handle) {
     guard handle.value is Some(indices) else { return None }
     return indices.get(row)
@@ -217,7 +218,7 @@ fn layout_physical_row(input : LayoutStorage, row : Int) -> Int? {
 }
 
 ///|
-fn layout_column_cell(column : LayoutColumn, at : Int) -> Value {
+fn layout_column_cell(column : LayoutColumn, at : Int32) -> Value {
   match column {
     Generic(values) => values[at]
     Numeric(values, valid) =>
@@ -238,7 +239,7 @@ fn layout_column_cell(column : LayoutColumn, at : Int) -> Value {
 ///|
 fn select_layout_rows(
   input : LayoutStorage,
-  indices : Array[Int],
+  indices : Array[Int32],
   b : LayoutAllocation,
 ) -> Result[LayoutStorage, LayoutStorageIssue] {
   if !reserve_slots(b.slots, indices.length()) ||
@@ -311,7 +312,7 @@ fn select_layout_rows(
 ///|
 fn project_layout(
   input : LayoutStorage,
-  ordinals : Array[Int],
+  ordinals : Array[Int32],
   b : LayoutAllocation,
 ) -> Result[LayoutStorage, LayoutStorageIssue] {
   if !reserve_slots(b.slots, ordinals.length()) ||
@@ -379,7 +380,11 @@ fn project_layout(
 }
 
 ///|
-fn layout_allocation(slots : Int, bytes : Int, work : Int) -> LayoutAllocation {
+fn layout_allocation(
+  slots : Int32,
+  bytes : Int32,
+  work : Int32,
+) -> LayoutAllocation {
   {
     ledger: None,
     slots: { ..row_workspace(slots), live: 0, peak: 0, },

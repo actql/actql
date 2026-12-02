@@ -471,14 +471,14 @@ pub fn construction_source(value : CheckedGraphConstruction) -> @decode.Cursor {
 }
 
 ///|
-pub fn construction_pending_count(_value : CheckedGraphConstruction) -> Int {
+pub fn construction_pending_count(_value : CheckedGraphConstruction) -> Int32 {
   5
 }
 
 ///|
 pub fn construction_pending_at(
   _value : CheckedGraphConstruction,
-  index : Int,
+  index : Int32,
 ) -> ConstructionObligation? {
   match index {
     0 => Some(AdmitGraphInputRows)
@@ -496,19 +496,19 @@ pub fn construction_usage(value : CheckedGraphConstruction) -> Usage {
 }
 
 ///|
-pub fn construction_node_count(value : CheckedGraphConstruction) -> Int {
+pub fn construction_node_count(value : CheckedGraphConstruction) -> Int32 {
   value.nodes.length()
 }
 
 ///|
-pub fn construction_edge_count(value : CheckedGraphConstruction) -> Int {
+pub fn construction_edge_count(value : CheckedGraphConstruction) -> Int32 {
   value.edges.length()
 }
 
 ///|
 pub fn construction_node_at(
   value : CheckedGraphConstruction,
-  index : Int,
+  index : Int32,
 ) -> GraphElementConstruction? {
   value.nodes.get(index)
 }
@@ -516,7 +516,7 @@ pub fn construction_node_at(
 ///|
 pub fn construction_edge_at(
   value : CheckedGraphConstruction,
-  index : Int,
+  index : Int32,
 ) -> GraphEdgeConstruction? {
   value.edges.get(index)
 }

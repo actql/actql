@@ -9,23 +9,23 @@ struct ClientInstalledEffectCaptureRecovery {
   mut request : @publication_host.ClientRequestIdentity?
   mut definition : @publication.PublicationContract?
   mut ledger : @resources.Ledger?
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
   mut fixed : @resources.CapacityReservation?
   mut material : @resources.CapacityReservation?
-  mut material_bytes : Int?
-  mut material_nodes : Int?
-  mut material_plaintext_bytes : Int?
+  mut material_bytes : Int32?
+  mut material_nodes : Int32?
+  mut material_plaintext_bytes : Int32?
   mut material_staged_envelope : Bool
   mut material_envelope_wire : String?
-  mut material_envelope_nodes : Int?
+  mut material_envelope_nodes : Int32?
   mut material_wire : String?
   mut material_captured : @publication.PreparedCapturedEffectRun?
   mut material_ready : Bool
   mut material_completed : Bool
   mut publication_retained : Int64
-  mut publication_inputs : Int?
+  mut publication_inputs : Int32?
   mut transitioning : Bool
   mut closing : Bool
 }
@@ -36,9 +36,9 @@ pub fn prepare_installed_effect_capture_recovery(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientInstalledEffectCaptureRecovery,
   ClientInstalledManagedRunIssue,
@@ -167,7 +167,7 @@ pub fn begin_installed_effect_capture_validation(
 /// list lengths before flattening/tokenizing any publication argument Arrays.
 pub fn installed_effect_capture_publication_input_limit(
   owner : ClientInstalledEffectCaptureRecovery,
-) -> Result[Int, ClientInstalledManagedRunIssue] {
+) -> Result[Int32, ClientInstalledManagedRunIssue] {
   if owner.transitioning || owner.closing || owner.fixed is None {
     return Err(Retired)
   }
@@ -223,9 +223,9 @@ pub fn begin_installed_effect_capture_publication(
   issue : Bool,
   contracts : Array[@publication.PublicationContract],
   receipt_wires : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   let limit = match installed_effect_capture_publication_input_limit(owner) {
     Ok(value) => value
@@ -519,7 +519,7 @@ fn installed_effect_capture_completed_material_retention(
 /// is idempotent; another extent cannot replace an in-flight original.
 pub fn reserve_installed_effect_capture_recovery(
   owner : ClientInstalledEffectCaptureRecovery,
-  encrypted_bytes : Int,
+  encrypted_bytes : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   if owner.transitioning || owner.closing || owner.fixed is None {
     return Err(Retired)
@@ -590,7 +590,7 @@ pub fn reserve_installed_effect_capture_recovery(
 ///|
 pub fn reserve_installed_effect_capture_encrypted(
   owner : ClientInstalledEffectCaptureRecovery,
-  bytes : Int,
+  bytes : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   if owner.material is None {
     if owner.transitioning || owner.closing || owner.fixed is None {
@@ -681,7 +681,7 @@ fn prepare_installed_effect_capture_recovery_work(
 /// One escape can introduce at most one decoded code unit, including a
 /// structural Unicode escape. First values are already covered by the root,
 /// collection openings and field/element separators; quotes are not two nodes.
-fn effect_capture_wire_nodes(wire : String) -> Int? {
+fn effect_capture_wire_nodes(wire : String) -> Int32? {
   let mut nodes = 1L
   for index = 0; index < wire.length(); index = index + 1 {
     let code = wire[index].to_int()
@@ -871,7 +871,7 @@ fn resize_installed_effect_capture_recovery_definition(
 fn resize_installed_effect_capture_recovery_material(
   owner : ClientInstalledEffectCaptureRecovery,
   completed : Bool,
-  validation? : Bool = false,
+  validation~ : Bool = false,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   guard !owner.closing &&
     owner.transitioning &&

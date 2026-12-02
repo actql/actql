@@ -120,10 +120,10 @@ pub struct Read {
   priv run : @rows.RowRun
   priv job : @catalog.QueryJob
   priv limits : @catalog.QueryLimits
-  priv max_pages : Int
+  priv max_pages : Int32
   priv custody : ReadCustody
   priv mut job_bound : Bool
-  priv mut pages : Int
+  priv mut pages : Int32
   priv mut rows : Int64
   priv mut total : Int64?
   priv mut next : String?
@@ -136,7 +136,7 @@ pub struct Read {
 }
 
 ///|
-fn valid_limits(limits : @catalog.QueryLimits, max_pages : Int) -> Bool {
+fn valid_limits(limits : @catalog.QueryLimits, max_pages : Int32) -> Bool {
   let description = limits.description
   max_pages > 0 &&
   limits.max_rows >= 0 &&
@@ -159,7 +159,7 @@ fn new_read(
   run : @rows.RowRun,
   job : @catalog.QueryJob,
   limits : @catalog.QueryLimits,
-  max_pages : Int,
+  max_pages : Int32,
   custody : ReadCustody,
 ) -> Read {
   {
@@ -193,7 +193,7 @@ pub fn start_accounted_read(
   transfer_bytes : Int64,
   execution_scratch : Int64,
   limits : @catalog.QueryLimits,
-  max_pages : Int,
+  max_pages : Int32,
 ) -> Result[Read, ReadStartFailure] {
   if !valid_limits(limits, max_pages) || limits.max_total_rows > 2147483647L {
     return Err({ issue: InvalidLimits, cleanup: None, })
@@ -241,7 +241,7 @@ pub fn borrow_accounted_read(
   run : @rows.RowRun,
   job : @catalog.QueryJob,
   limits : @catalog.QueryLimits,
-  max_pages : Int,
+  max_pages : Int32,
 ) -> Result[Read, ReadIssue] {
   if !valid_limits(limits, max_pages) {
     return Err(InvalidLimits)
@@ -332,7 +332,7 @@ pub fn accept_query_page(
   read : Read,
   requested_token : String?,
   body : Bytes,
-) -> Result[Int, ReadIssue] {
+) -> Result[Int32, ReadIssue] {
   if !read_available(read) || read.finished || read.job_bound {
     return Err(Closed)
   }
@@ -359,7 +359,7 @@ fn accept_projected_query_page(
   charge : @rows.RowPageCharge,
   requested_token : String?,
   page : @catalog.QueryPage,
-) -> Result[Int, ReadIssue] {
+) -> Result[Int32, ReadIssue] {
   if requested_token != read.next ||
     read.pages >= read.max_pages ||
     (read.pages > 0 && read.next is None) ||
@@ -423,7 +423,7 @@ fn accept_projected_query_page(
 }
 
 ///|
-pub fn result_read_usage(read : Read) -> (Int, Int64) {
+pub fn result_read_usage(read : Read) -> (Int32, Int64) {
   (read.pages, read.rows)
 }
 
@@ -476,7 +476,7 @@ pub fn finish_result_read(read : Read) -> Result[Unit, ReadIssue] {
 /// advancement before close; pending cleanup never resumes capture or pages.
 pub fn advance_result_capture_cleanup(
   read : Read,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[Bool, ReadIssue] {
   if read.custody is InstalledBorrow(_) {
     return Err(BorrowedRun)
@@ -504,7 +504,7 @@ pub fn begin_result_capture(read : Read) -> Result[Unit, ReadIssue] {
 /// transport or resource-release acknowledgement; final capture still checks it.
 pub fn advance_result_capture(
   read : Read,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(Bool, Int64), ReadIssue] {
   if read.custody is InstalledBorrow(_) {
     return Err(BorrowedRun)

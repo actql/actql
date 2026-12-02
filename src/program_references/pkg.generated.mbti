@@ -15,13 +15,13 @@ import {
 }
 
 // Values
-pub fn bind_parameter_values(DeclarationUsage, @parameter_binding.BoundValues, max_work~ : Int) -> Result[ParameterValues, @parameter_references.BindingIssue]
+pub fn bind_parameter_values(DeclarationUsage, @parameter_binding.BoundValues, max_work~ : Int32) -> Result[ParameterValues, @parameter_references.BindingIssue]
 
-pub fn binding_at(Index, Int) -> BindingReference?
+pub fn binding_at(Index, Int32) -> BindingReference?
 
-pub fn binding_count(Index) -> Int
+pub fn binding_count(Index) -> Int32
 
-pub fn check_declaration_usage(Inventory, max_work~ : Int) -> Result[DeclarationUsage, UsageIssue]
+pub fn check_declaration_usage(Inventory, max_work~ : Int32) -> Result[DeclarationUsage, UsageIssue]
 
 pub fn emit_binding_references(Index, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
@@ -41,23 +41,23 @@ pub fn parameter_usage(ParameterValues) -> DeclarationUsage
 
 pub fn parameter_values(ParameterValues) -> @parameter_binding.BoundValues
 
-pub fn parameter_work(ParameterValues) -> Int
+pub fn parameter_work(ParameterValues) -> Int32
 
 pub fn parameters(Index) -> @parameter_references.Index
 
 pub fn prepare(@source_request_slots.Slots, Array[@stage_source.ParameterUses], Limits) -> Result[Inventory, Issue]
 
-pub fn prepare_declaration_usage(@source_request_slots.Slots, Array[@stage_parameters.CollectedStage], @stage_source.Limits, @pipeline_parameters.Limits, Limits, max_work~ : Int) -> Result[DeclarationUsage, PreparationIssue]
+pub fn prepare_declaration_usage(@source_request_slots.Slots, Array[@stage_parameters.CollectedStage], @stage_source.Limits, @pipeline_parameters.Limits, Limits, max_work~ : Int32) -> Result[DeclarationUsage, PreparationIssue]
 
-pub fn prepare_program_definition(ProgramSemantics, Int, Int, Int) -> ProgramDefinition raise @encode_core.EncodeFailure
+pub fn prepare_program_definition(ProgramSemantics, Int32, Int32, Int32) -> ProgramDefinition raise @encode_core.EncodeFailure
 
 pub fn prepare_program_semantics(DeclarationUsage, ProgramSemanticsLimits) -> Result[ProgramSemantics, ProgramSemanticsIssue]
 
-pub fn prepare_stage_definition(StageSemantics, Int, Int, Int) -> StageDefinition raise @encode_core.EncodeFailure
+pub fn prepare_stage_definition(StageSemantics, Int32, Int32, Int32) -> StageDefinition raise @encode_core.EncodeFailure
 
-pub fn program_definition_cid(ProgramDefinition, Int, Int, Int) -> String raise @encode_core.EncodeFailure
+pub fn program_definition_cid(ProgramDefinition, Int32, Int32, Int32) -> String raise @encode_core.EncodeFailure
 
-pub fn program_definition_hash_usage(ProgramDefinition) -> (Int, Int)
+pub fn program_definition_hash_usage(ProgramDefinition) -> (Int32, Int32)
 
 pub fn program_definition_id(ProgramDefinition) -> String
 
@@ -69,25 +69,25 @@ pub fn program_index(Inventory) -> Index
 
 pub fn program_parameter_values(ParameterValues) -> @parameter_references.BoundIndex
 
-pub fn program_semantics_cid(ProgramSemantics, Int, Int, Int) -> String raise @encode_core.EncodeFailure
+pub fn program_semantics_cid(ProgramSemantics, Int32, Int32, Int32) -> String raise @encode_core.EncodeFailure
 
-pub fn program_semantics_hash_usage(ProgramSemantics) -> (Int, Int)
+pub fn program_semantics_hash_usage(ProgramSemantics) -> (Int32, Int32)
 
-pub fn program_semantics_stage_cid(ProgramSemantics, Int) -> String?
+pub fn program_semantics_stage_cid(ProgramSemantics, Int32) -> String?
 
-pub fn program_semantics_stage_count(ProgramSemantics) -> Int
+pub fn program_semantics_stage_count(ProgramSemantics) -> Int32
 
 pub fn program_semantics_usage(ProgramSemantics) -> DeclarationUsage
 
-pub fn program_semantics_work(ProgramSemantics) -> Int
+pub fn program_semantics_work(ProgramSemantics) -> Int32
 
 pub fn requests(Inventory) -> @source_request_slots.Slots
 
-pub fn stage_definition_at(ProgramSemantics, Int) -> StageDefinition?
+pub fn stage_definition_at(ProgramSemantics, Int32) -> StageDefinition?
 
-pub fn stage_definition_cid(StageDefinition, Int, Int, Int) -> String raise @encode_core.EncodeFailure
+pub fn stage_definition_cid(StageDefinition, Int32, Int32, Int32) -> String raise @encode_core.EncodeFailure
 
-pub fn stage_definition_hash_usage(StageDefinition) -> (Int, Int)
+pub fn stage_definition_hash_usage(StageDefinition) -> (Int32, Int32)
 
 pub fn stage_definition_id(StageDefinition) -> String
 
@@ -95,29 +95,29 @@ pub fn stage_definition_semantics(StageDefinition) -> StageSemantics
 
 pub fn stage_definition_semantics_cid(StageDefinition) -> String
 
-pub fn stage_index(Inventory, Int) -> Index?
+pub fn stage_index(Inventory, Int32) -> Index?
 
-pub fn stage_parameter_declarations_cid(StageSemantics, Int, Int, Int) -> String raise @encode_core.EncodeFailure
+pub fn stage_parameter_declarations_cid(StageSemantics, Int32, Int32, Int32) -> String raise @encode_core.EncodeFailure
 
-pub fn stage_parameter_values(ParameterValues, Int) -> @parameter_references.BoundIndex?
+pub fn stage_parameter_values(ParameterValues, Int32) -> @parameter_references.BoundIndex?
 
-pub fn stage_semantics_at(DeclarationUsage, Int) -> StageSemantics?
+pub fn stage_semantics_at(DeclarationUsage, Int32) -> StageSemantics?
 
-pub fn stage_semantics_cid(StageSemantics, Int, Int, Int) -> String raise @encode_core.EncodeFailure
+pub fn stage_semantics_cid(StageSemantics, Int32, Int32, Int32) -> String raise @encode_core.EncodeFailure
 
 pub fn stage_semantics_expression_contract(StageSemantics) -> String
 
-pub fn stage_semantics_index(StageSemantics) -> Int
+pub fn stage_semantics_index(StageSemantics) -> Int32
 
 pub fn stage_semantics_usage(StageSemantics) -> DeclarationUsage
 
-pub fn stage_uses(Inventory, Int) -> @stage_source.ParameterUses?
+pub fn stage_uses(Inventory, Int32) -> @stage_source.ParameterUses?
 
 pub fn usage_inventory(DeclarationUsage) -> Inventory
 
-pub fn usage_work(DeclarationUsage) -> Int
+pub fn usage_work(DeclarationUsage) -> Int32
 
-pub fn work(Inventory) -> Int
+pub fn work(Inventory) -> Int32
 
 // Errors
 
@@ -137,7 +137,7 @@ type Inventory
 pub enum Issue {
   InvalidLimits
   StageCountMismatch
-  ForeignStage(Int)
+  ForeignStage(Int32)
   WorkLimit
   SlotLimit
   ReferenceLimit
@@ -147,11 +147,11 @@ pub enum Issue {
 }
 
 pub(all) struct Limits {
-  max_work : Int
-  max_slots : Int
-  max_references : Int
-  max_pointer_units : Int
-  max_request_text_bytes : Int
+  max_work : Int32
+  max_slots : Int32
+  max_references : Int32
+  max_pointer_units : Int32
+  max_request_text_bytes : Int32
 }
 
 type ParameterValues
@@ -159,8 +159,8 @@ type ParameterValues
 pub enum PreparationIssue {
   InvalidLimits
   BudgetExceeded
-  Body(Int, @stage_source.Issue)
-  Uses(Int, @stage_source.ParameterIssue)
+  Body(Int32, @stage_source.Issue)
+  Uses(Int32, @stage_source.ParameterIssue)
   Inventory(Issue)
   Usage(UsageIssue)
 }
@@ -172,16 +172,17 @@ type ProgramSemantics
 pub enum ProgramSemanticsIssue {
   InvalidLimits
   BudgetExceeded
-  StageHash(Int, @encode_core.EncodeFailure)
+  StageHash(Int32, @encode_core.EncodeFailure)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct ProgramSemanticsLimits {
-  max_work : Int
-  max_stages : Int
-  max_hash_bytes : Int
-  max_hash_nodes : Int
-  max_depth : Int
-} derive(Eq, @debug.Debug)
+  max_work : Int32
+  max_stages : Int32
+  max_hash_bytes : Int32
+  max_hash_nodes : Int32
+  max_depth : Int32
+}
 
 type StageDefinition
 

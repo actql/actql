@@ -7,7 +7,7 @@ pub fn PublicationOutputExport::snapshot_original_extent(
   self : PublicationOutputExport,
   run : @strategy.CapturedDAG,
   occurrence : @execution.ManagedResultOccurrence,
-) -> Result[(Int, Int, Int, Int), PublicationOutputExportIssue] {
+) -> Result[(Int32, Int32, Int32, Int32), PublicationOutputExportIssue] {
   if !self.matches_captured_run(run) {
     return Err(InvalidState)
   }

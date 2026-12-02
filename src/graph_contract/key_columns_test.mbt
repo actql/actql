@@ -7,9 +7,12 @@ fn key_column_body() -> String {
 
 ///|
 test "Graph contract roundtrip retains original key column component and type correspondence" {
-  let decoded = read_cursor(read_source(key_column_body()), caps()).unwrap()
-  assert_eq(stringify(decoded, caps()), key_column_body())
-  let profile = @carrier.graph_definition(graph(decoded))
+  let decoded = @graph_contract.read_cursor(
+    read_source(key_column_body()),
+    caps(),
+  ).unwrap()
+  assert_eq(@graph_contract.stringify(decoded, caps()), key_column_body())
+  let profile = @carrier.graph_definition(@graph_contract.graph(decoded))
   let node = @carrier.graph_node_at(profile, 0).unwrap()
   assert_eq(
     @carrier.graph_element_definition_key_column_at(node, 0),
@@ -27,8 +30,11 @@ test "Graph contract roundtrip retains original key column component and type co
     @carrier.graph_element_definition_key_at(node, 1).unwrap().shape
     is @value.Text(_),
   )
-  let admitted = admit(@carrier.graph_carrier(graph(decoded)), caps()).unwrap()
-  assert_eq(cid(admitted), cid(decoded))
+  let admitted = @graph_contract.admit(
+    @carrier.graph_carrier(@graph_contract.graph(decoded)),
+    caps(),
+  ).unwrap()
+  assert_eq(@graph_contract.cid(admitted), @graph_contract.cid(decoded))
 }
 
 ///|
@@ -38,7 +44,7 @@ test "Graph contract rejects incomplete duplicate and erased key column correspo
       "[\"person_key\"]", "[\"person_key\",null]", "[\"person_key\",\"PERSON_KEY\"]",
     ] {
     assert_true(
-      read_cursor(
+      @graph_contract.read_cursor(
         read_source(
           key_column_body().replace(
             old="[\"person_key\",\"tenant_key\"]",
@@ -51,7 +57,7 @@ test "Graph contract rejects incomplete duplicate and erased key column correspo
     )
   }
   assert_true(
-    read_cursor(
+    @graph_contract.read_cursor(
       read_source(
         key_column_body().replace(
           old="\"key_columns\":[\"person_key\",\"tenant_key\"],",
@@ -62,10 +68,13 @@ test "Graph contract rejects incomplete duplicate and erased key column correspo
     )
     is Err(InvalidBody),
   )
-  let changed = read_cursor(
+  let changed = @graph_contract.read_cursor(
     read_source(key_column_body().replace(old="person_key", new="company_key")),
     caps(),
   ).unwrap()
-  let original = read_cursor(read_source(key_column_body()), caps()).unwrap()
-  assert_true(cid(original) != cid(changed))
+  let original = @graph_contract.read_cursor(
+    read_source(key_column_body()),
+    caps(),
+  ).unwrap()
+  assert_true(@graph_contract.cid(original) != @graph_contract.cid(changed))
 }

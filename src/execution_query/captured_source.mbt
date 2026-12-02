@@ -6,7 +6,7 @@ struct CapturedInputSource {
   owner : CapturedSourceOwner
   output : @execution.CompletedOutput
   live : () -> Bool
-  wire_bytes : Int
+  wire_bytes : Int32
 }
 
 ///|
@@ -29,8 +29,8 @@ fn captured_source_bound_owner(
 /// Already measured canonical row-wire size, not transport frames, allocator
 /// bytes, an admission exemption or a physical capacity bound.
 pub struct CapturedSourceStatistics {
-  rows : Int
-  canonical_wire_bytes : Int
+  rows : Int32
+  canonical_wire_bytes : Int32
 }
 
 ///|
@@ -67,12 +67,12 @@ pub fn start_captured_source_result_export(
   source : CapturedInputSource,
   occurrence : @execution.ManagedResultOccurrence,
   result_view : @execution.CompletedResultViewLimits,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[
   @execution.CompletedResultRelationExportPreparation,
   @execution.CompletedExportIssue,
@@ -105,8 +105,8 @@ pub(all) enum CapturedSourceIssue {
 /// bypasses observation liveness through ordinary producer binding.
 pub fn captured_source_storage(
   source : CapturedInputSource,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[@execution.ProducerStorage, CapturedSourceIssue] {
   if !(source.live)() {
     return Err(Unavailable)
@@ -124,12 +124,12 @@ pub fn captured_source_storage(
 /// caller advances the export; this does not expose a raw completion handle.
 pub fn prepare_captured_source_relation_export(
   source : CapturedInputSource,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[@execution.CompletedOutputExport, CapturedSourceIssue] {
   if !(source.live)() {
     return Err(Unavailable)
@@ -160,10 +160,10 @@ pub fn prepare_captured_source_relation_export(
 /// fields are deliberately not represented as nesting depth.
 pub struct CapturedSourceRelationDependencyUsage {
   priv bodies : (String, String)?
-  logical_bytes : Int
-  logical_nodes : Int
-  schema_bytes : Int
-  schema_nodes : Int
+  logical_bytes : Int32
+  logical_nodes : Int32
+  schema_bytes : Int32
+  schema_nodes : Int32
 }
 
 ///|
@@ -174,7 +174,7 @@ pub struct CapturedSourceRelationIdentity {
   origin : CapturedInputSource
   logical_relation_cid : String
   schema_cid : String
-  row_count : Int
+  row_count : Int32
   priv mut dependency_bodies : CapturedSourceRelationDependencyUsage?
 }
 
@@ -207,7 +207,7 @@ pub fn captured_source_relation_schema_cid(
 ///|
 pub fn captured_source_relation_row_count(
   identity : CapturedSourceRelationIdentity,
-) -> Int {
+) -> Int32 {
   identity.row_count
 }
 
@@ -263,13 +263,13 @@ pub fn captured_source_relation_dependency_usage(
 /// callers retain no row frames. The byte limit covers both retained bodies.
 pub fn identify_captured_source_relation(
   source : CapturedInputSource,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
-  retain_body_bytes? : Int = 0,
+  max_batch_bytes : Int32,
+  retain_body_bytes~ : Int32 = 0,
 ) -> Result[CapturedSourceRelationIdentity, CapturedSourceIssue] {
   if retain_body_bytes < 0 || retain_body_bytes > 16777216 {
     return Err(DependencyBodyLimit)
@@ -408,7 +408,7 @@ pub fn restrict_captured_source(
 }
 
 ///|
-pub fn captured_source_row_count(source : CapturedInputSource) -> Int? {
+pub fn captured_source_row_count(source : CapturedInputSource) -> Int32? {
   if (source.live)() {
     Some(@execution.completed_row_count(source.output))
   } else {
@@ -420,7 +420,7 @@ pub fn captured_source_row_count(source : CapturedInputSource) -> Int? {
 pub fn bind_captured_source(
   source : CapturedInputSource,
   receiver : @lower.BoundPrepared,
-  input : Int,
+  input : Int32,
 ) -> Result[@execution.BoundProducerInput, CapturedSourceIssue] {
   if !(source.live)() {
     return Err(Unavailable)
@@ -441,8 +441,8 @@ pub fn bind_captured_source(
 pub fn bind_captured_source_operation(
   source : CapturedInputSource,
   receiver : @lower.BoundPrepared,
-  step : Int,
-  input : Int,
+  step : Int32,
+  input : Int32,
 ) -> Result[@execution.BoundProducerInput, CapturedSourceIssue] {
   if !(source.live)() {
     return Err(Unavailable)
@@ -472,7 +472,7 @@ pub fn bind_captured_source_operation(
 struct TrustedCapturePort[P] {
   owner : QuerySequence
   program : @context.ProgramSourceIdentity
-  verify : (P) -> (@execution.CompletedOutput, Int)?
+  verify : (P) -> (@execution.CompletedOutput, Int32)?
 }
 
 ///|
@@ -501,7 +501,7 @@ pub fn query_program_matches(
 pub fn[P] prepare_trusted_capture_port(
   owner : QuerySequence,
   program : @context.ProgramSourceIdentity,
-  verify : (P) -> (@execution.CompletedOutput, Int)?,
+  verify : (P) -> (@execution.CompletedOutput, Int32)?,
 ) -> Result[TrustedCapturePort[P], CapturedSourceIssue] {
   if !query_program_matches(owner, program) {
     return Err(Unavailable)

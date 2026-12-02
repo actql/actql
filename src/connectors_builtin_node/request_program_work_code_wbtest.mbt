@@ -22,25 +22,25 @@ test "Request supplied declaration code retains original binder root and nested 
     ] {
     let (parent, receipt) = request_diagnostic_test_parent()
     let foreign = client_program_prepare_request_source_computation(
-      parent,
-      request_diagnostic_test_receipt(),
-      request_diagnostic_test_json(source),
-      request_diagnostic_test_json(parameters),
-      environment,
-      publication,
-      None,
-    )
+        parent,
+        request_diagnostic_test_receipt(),
+        request_diagnostic_test_json(source),
+        request_diagnostic_test_json(parameters),
+        environment,
+        publication,
+        None,
+      ).0
     assert_true(foreign is Err(_))
     assert_true(request_diagnostic_checked_issue_code(foreign) is None)
     let result = client_program_prepare_request_source_computation(
-      parent,
-      receipt,
-      request_diagnostic_test_json(source),
-      request_diagnostic_test_json(parameters),
-      environment,
-      publication,
-      None,
-    )
+        parent,
+        receipt,
+        request_diagnostic_test_json(source),
+        request_diagnostic_test_json(parameters),
+        environment,
+        publication,
+        None,
+      ).0
     assert_true(result is Err(_))
     assert_eq(request_diagnostic_checked_issue_code(result), Some(expected))
     client_program_abort_request_preparation(parent).unwrap()
@@ -67,11 +67,11 @@ test "Request compatible work code forwards only the same original Common issue"
     environment,
     publication,
     None,
-  ).unwrap()
+  ).0.unwrap()
   assert_eq(
     client_program_finish_request_computation(
       parent, receipt, environment, publication,
-    ).unwrap(),
+    ).0.unwrap(),
     "effect_free",
   )
   let holder = client_program_borrow_request_program_plan_input(parent, receipt).unwrap()
@@ -84,23 +84,23 @@ test "Request compatible work code forwards only the same original Common issue"
     assets.ordered,
   ).unwrap()
   let foreign = client_program_prepare_request_program_module_body(
-    parent,
-    request_diagnostic_test_receipt(),
-    contracts,
-    false,
-    None,
-    Some(1),
-  )
+      parent,
+      request_diagnostic_test_receipt(),
+      contracts,
+      false,
+      None,
+      Some(1),
+    ).0
   assert_true(foreign is Err(Preparation(Preparation(ForeignOriginal))))
   assert_true(client_program_request_program_module_issue_code(foreign) is None)
   let original = client_program_prepare_request_program_module_body(
-    parent,
-    receipt,
-    contracts,
-    false,
-    None,
-    Some(1),
-  )
+      parent,
+      receipt,
+      contracts,
+      false,
+      None,
+      Some(1),
+    ).0
   assert_true(
     original is Err(Preparation(Installed(RuntimeFragmentWorkLimit(1, 1)))),
   )

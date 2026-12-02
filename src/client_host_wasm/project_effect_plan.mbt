@@ -5,7 +5,7 @@ priv struct StoredMockProjectEffectPlan {
   plan : @local_host.ClientInstalledEffectManagedPlan
   request : @host.ClientRequestIdentity
   mut ready : Bool
-  mut sdk_run : Int?
+  mut sdk_run : Int32?
   mut journal : StoredMockEffectJournal?
   file : StoredProjectInputPreparation
   data : Bytes
@@ -24,8 +24,8 @@ fn select_mock_effect_source(
   connection : String,
   resource : String,
   view : String,
-  remaining : Ref[Int],
-) -> Result[StoredMockEffectSourceSelection, Int] {
+  remaining : Ref[Int32],
+) -> Result[StoredMockEffectSourceSelection, Int32] {
   let mut selected : StoredMockEffectSourceSelection? = None
   for source in sources {
     if remaining.val == 0 {
@@ -61,7 +61,7 @@ fn select_mock_effect_source(
 fn mock_project_record_read_limits(
   source : StoredMockProjectSource,
   selection : @row_host.ProjectMockRowSelection,
-  bytes : Int,
+  bytes : Int32,
   profile : @row_host.RowPageLimits,
 ) -> @row_host.RowPageLimits {
   let mut units = selection.view.resource.length().to_int64() +
@@ -80,12 +80,12 @@ fn mock_project_record_read_limits(
   }
   let bound = Int64::min(
     profile.max_bytes.to_int64(),
-    Int64::max(Int::max(1, bytes).to_int64(), 3L * units),
+    Int64::max(Int32::max(1, bytes).to_int64(), 3L * units),
   ).to_int()
   {
     ..profile,
     max_bytes: bound,
-    max_nodes: Int::min(profile.max_nodes, bound),
+    max_nodes: Int32::min(profile.max_nodes, bound),
   }
 }
 
@@ -95,7 +95,7 @@ fn prepare_original_mock_effect_target_contract(
   check : StoredMockProjectCheck,
   original : StoredMockProjectWriteTarget,
   data : Bytes,
-) -> Result[StoredMockProjectTargetContract, Int] {
+) -> Result[StoredMockProjectTargetContract, Int32] {
   if original.preparation is Some(prepared) {
     return if physical_equal(prepared.data, data) {
       Ok(prepared)
@@ -168,7 +168,7 @@ fn assemble_original_mock_effect_target_contract(
   limits : @row_host.RowPageLimits,
   raw_limits : @row_host.RowPageLimits,
   data : Bytes,
-) -> Result[(StoredMockProjectTargetContract, Int64), Int] {
+) -> Result[(StoredMockProjectTargetContract, Int64), Int32] {
   guard @row_host.prepare_relation_document_contract(
       original.source.relation,
       original.write.mapping.resource,
@@ -232,7 +232,7 @@ fn prepare_mock_project_effect_plan(
   check : StoredMockProjectCheck,
   prepared : @host.PreparedClientEffectComputation,
   snapshot : @host.ClientSavedSubmissionSnapshot,
-) -> Result[StoredMockProjectEffectPlan, Int] {
+) -> Result[StoredMockProjectEffectPlan, Int32] {
   guard value.original_metadata.get(check.project) is Some(record) &&
     record.produced &&
     !record.output_closed &&
@@ -268,7 +268,7 @@ fn prepare_mock_project_effect_plan(
   let limits = @local_host.installed_row_input_policy(
     page.max_rows,
     bytes,
-    Int::min(bytes, page.max_nodes),
+    Int32::min(bytes, page.max_nodes),
     page.max_depth,
     page.max_rows,
   )
@@ -412,7 +412,7 @@ fn mock_project_effect_plan_current(
   value : Instance,
   check : StoredMockProjectCheck,
   effect : StoredMockProjectEffectPlan,
-) -> Int {
+) -> Int32 {
   guard value.original_metadata.get(check.project) is Some(record) &&
     record.produced &&
     !record.output_closed &&

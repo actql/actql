@@ -1,5 +1,5 @@
 ///|
-fn rule_input_count_valid(rule : Rule, n : Int) -> Bool {
+fn rule_input_count_valid(rule : Rule, n : Int32) -> Bool {
   match rule {
     One | Constant(_) => n == 0
     Preserve | Multiply(_) | GraphMeasure(_, _, _, _) => n == 1
@@ -15,9 +15,9 @@ fn rule_input_count_valid(rule : Rule, n : Int) -> Bool {
 ///|
 fn rule_input_descriptor(
   rule : Rule,
-  n : Int,
-  i : Int,
-) -> (@arithmetic.BoundUnit, Int) {
+  n : Int32,
+  i : Int32,
+) -> (@arithmetic.BoundUnit, Int32) {
   let unit = match rule {
     GraphMeasure(_, unit, _, _) => unit
     _ => @arithmetic.Rows
@@ -38,11 +38,11 @@ fn check_input_target_usage(
   pipeline : @pipeline.CheckedPipeline,
   step : @pipeline.CheckedStep,
   rule : Rule,
-  n : Int,
-  i : Int,
+  n : Int32,
+  i : Int32,
   input : BoundInput,
-  max_input_work : Int,
-) -> (Result[Unit, Issue], Int) {
+  max_input_work : Int32,
+) -> (Result[Unit, Issue], Int32) {
   let mut input_work = 0
   let (input_owner, input_target) = source_target(input)
   let (expected_unit, edge) = rule_input_descriptor(rule, n, i)

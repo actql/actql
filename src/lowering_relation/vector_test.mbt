@@ -82,8 +82,8 @@ fn vector_text_relation() -> @carrier.Carrier {
 ///|
 fn vector_owner(
   query : String,
-  declarations? : @parameter.Declarations? = None,
-  bindings? : @parameter.BoundValues? = None,
+  declarations~ : @parameter.Declarations? = None,
+  bindings~ : @parameter.BoundValues? = None,
 ) -> @lowering_relation.BoundPrepared {
   let checked = @pipeline.check_carriers(
     cursor(
@@ -757,8 +757,8 @@ test "vector lowering admits parameter preparation before emission" {
     is Err(
       @lowering_relation.VectorFailure(
         0,
-        @lowering_relation.VectorPreparationLimit
-      )
+        @lowering_relation.VectorPreparationLimit,
+      ),
     ),
   )
 }

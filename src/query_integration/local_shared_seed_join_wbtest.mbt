@@ -38,8 +38,8 @@ test "product retained shared seed JOIN executes once per task and releases cust
   assert_true(@strategy.captured_dag_strategy(run) is None)
   assert_eq(@resources.ledger_limits(ledger).execution_bytes, 536870912L)
   let sources = [[], [0], [1], [2], [3], [2], [5], [4, 6], [7], [8]]
-  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int]] = []
-  let outputs : Array[@execution.ManagedCompletedOutput[Int]] = []
+  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int32]] = []
+  let outputs : Array[@execution.ManagedCompletedOutput[Int32]] = []
   let rows : Array[Array[String]] = []
   let lives : Array[Ref[Bool]] = []
   for task, inputs in sources {

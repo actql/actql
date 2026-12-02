@@ -52,7 +52,7 @@ fn exact_decimal_integer_value(
     exact_integer_decimal_operand(right) is Some(b) else {
     return Err(InvalidOperand)
   }
-  let aligned_scale = Int::max(a.scale, b.scale)
+  let aligned_scale = Int32::max(a.scale, b.scale)
   let numerator = decimal_coefficient_magnitude(a) *
     decimal_scale_power(aligned_scale - a.scale)
   let denominator = decimal_coefficient_magnitude(b) *

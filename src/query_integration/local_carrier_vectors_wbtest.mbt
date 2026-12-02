@@ -26,7 +26,7 @@ fn local_supplied_ranking_schema_snapshots() -> String {
 }
 
 ///|
-fn local_supplied_ranking_program(policy? : String = "\"max\"") -> String {
+fn local_supplied_ranking_program(policy~ : String = "\"max\"") -> String {
   let input = "{\"carrier\":\"relation\",\"schema\":{" +
     "\"id\":{\"type\":\"number\",\"nullable\":false}," +
     "\"q\":{\"type\":\"number\",\"nullable\":false}," +
@@ -68,7 +68,7 @@ fn local_supplied_ranking_program(policy? : String = "\"max\"") -> String {
 }
 
 ///|
-fn local_carrier_vectors_program(variant? : String = "normalize") -> String {
+fn local_carrier_vectors_program(variant~ : String = "normalize") -> String {
   if variant == "ranking_max" ||
     variant == "ranking_weighted" ||
     variant == "ranking_rrf" ||
@@ -1004,7 +1004,7 @@ fn run_standard_vectors_provider(variant : String) -> Unit raise {
 ///|
 fn run_standard_host_mixed_vectors_relation_path(
   variant : String,
-  execution_quantum? : Int = 0,
+  execution_quantum~ : Int32 = 0,
 ) -> Unit raise {
   let (run, issuer) = captured_graph_fixture(
     local_carrier_vectors_chain=true,
@@ -2147,7 +2147,7 @@ test "standard Host validates empty nearest queries" {
 
 ///|
 fn direct_nearest_vector_carrier(
-  text_identity? : Bool = false,
+  text_identity~ : Bool = false,
 ) -> @carrier_contract.Carrier {
   @carrier_contract.vectors(
     @carrier_contract.rows(
@@ -2182,7 +2182,7 @@ fn direct_nearest_vector_carrier(
 
 ///|
 fn direct_nearest_relation_carrier(
-  text_identity? : Bool = false,
+  text_identity~ : Bool = false,
 ) -> @carrier_contract.Carrier {
   guard direct_nearest_vector_carrier(text_identity~)
     is @carrier_contract.VectorValue(vectors) else {
@@ -2210,7 +2210,7 @@ fn direct_nearest_bind(
 
 ///|
 fn direct_nearest_vector_owner(
-  text_identity? : Bool = false,
+  text_identity~ : Bool = false,
 ) -> @lower.BoundPrepared {
   direct_nearest_bind(
     @pipeline.check_carriers(
@@ -2237,8 +2237,8 @@ fn direct_nearest_vector_owner(
 fn direct_nearest_owner(
   candidates : @lower.BoundPrepared,
   queries : @lower.BoundPrepared,
-  candidate_relation? : Bool = false,
-  query_relation? : Bool = false,
+  candidate_relation~ : Bool = false,
+  query_relation~ : Bool = false,
 ) -> @lower.BoundPrepared {
   let candidate_roles = if candidate_relation {
     ",\"candidate_id\":\"id\",\"candidate_vector\":\"embedding\""
@@ -2388,7 +2388,7 @@ fn mixed_step_nearest_owner(
 ///|
 fn run_selected_nearest_provider(
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
   inputs : Array[@local_connector.ManagedProviderInput],
   expected : Array[(Double, Double)],
 ) -> Unit raise {
@@ -2872,7 +2872,7 @@ fn direct_vector_expression_source_owner() -> @lower.BoundPrepared {
 ///|
 fn direct_vector_expression_owner(
   source : @lower.BoundPrepared,
-  prefix? : Bool = false,
+  prefix~ : Bool = false,
 ) -> @lower.BoundPrepared {
   let checked = @pipeline.check_with_evidence(
     input_cursor(
@@ -3020,7 +3020,7 @@ test "registered VecA provider bounds row expressions and cancellation" {
     @lower.pipeline(@lower.bound_preparation(owner)),
     @pipeline.Step(0),
   ).unwrap()
-  let columns : Map[String, Int] = Map([])
+  let columns : Map[String, Int32] = Map([])
   for column in 0..<@schema.field_count(schema) {
     columns.set(
       @schema.reference_name(@schema.field_at(schema, column).unwrap().name),
@@ -3253,7 +3253,7 @@ fn mixed_ranking_fusion_owner(
 ///|
 fn supplied_ranking_rows(
   owner : @lower.BoundPrepared,
-  input : Int,
+  input : Int32,
   rows : Array[(Double, Double, Double)],
 ) -> @execution.SuppliedRelationRead {
   let captured = @execution.capture_input(
@@ -3281,7 +3281,7 @@ fn supplied_ranking_rows(
 ///|
 fn direct_ranking_number(
   owner : @lower.BoundPrepared,
-  column : Int,
+  column : Int32,
   value : Double,
 ) -> @admitted.CheckedValue {
   let schema = @pipeline.schema_at(
@@ -3300,7 +3300,7 @@ fn direct_ranking_number(
 fn direct_ranking_output(
   owner : @lower.BoundPrepared,
   rows : Array[(Double, Double, Double)],
-  unused? : @admitted.CheckedValue? = None,
+  unused~ : @admitted.CheckedValue? = None,
 ) -> @execution.CompletedOutput raise {
   let values = @execution.prepare_admitted_output(
     owner,
@@ -3463,7 +3463,7 @@ fn direct_nullable_ranking_fusion_owner(
 fn direct_nullable_ranking_output(
   owner : @lower.BoundPrepared,
   rows : Array[(Double?, String?, Double, Double, String?)],
-  text_limit? : Int = 10,
+  text_limit~ : Int32 = 10,
 ) -> @execution.CompletedOutput raise {
   let values = @execution.prepare_admitted_output(
     owner,
@@ -3791,7 +3791,7 @@ fn run_direct_nullable_ranking_provider(
     @lower.pipeline(@lower.bound_preparation(owner)),
     @pipeline.Step(0),
   ).unwrap()
-  let columns : Map[String, Int] = Map([])
+  let columns : Map[String, Int32] = Map([])
   for column in 0..<@schema.field_count(schema) {
     columns.set(
       @schema.reference_name(@schema.field_at(schema, column).unwrap().name),
@@ -4018,7 +4018,7 @@ test "registered VecA provider preserves supplied score authority" {
       @lower.pipeline(@lower.bound_preparation(owner)),
       @pipeline.Step(0),
     ).unwrap()
-    let columns : Map[String, Int] = Map([], capacity=4)
+    let columns : Map[String, Int32] = Map([], capacity=4)
     for column in 0..<@schema.field_count(output_schema) {
       columns.set(
         @schema.reference_name(
@@ -4446,7 +4446,7 @@ test "standard Host executes supplied scored rankings through two consumers" {
 
 ///|
 fn direct_rrf_carrier(
-  unused? : @value_contract.Contract? = None,
+  unused~ : @value_contract.Contract? = None,
 ) -> @carrier_contract.Carrier {
   let number = @value_contract.primitive(
     @value_contract.NumberType,
@@ -4537,7 +4537,7 @@ fn direct_nullable_rrf_output(
 
 ///|
 fn direct_rrf_owner(
-  unused? : @value_contract.Contract? = None,
+  unused~ : @value_contract.Contract? = None,
 ) -> @lower.BoundPrepared {
   direct_nearest_bind(
     @pipeline.check_with_evidence(
@@ -4763,7 +4763,7 @@ fn run_direct_nullable_rrf() -> Unit raise {
     @lower.pipeline(@lower.bound_preparation(owner)),
     @pipeline.Step(0),
   ).unwrap()
-  let columns : Map[String, Int] = Map([])
+  let columns : Map[String, Int32] = Map([])
   for column in 0..<@schema.field_count(output_schema) {
     columns.set(
       @schema.reference_name(
@@ -6277,9 +6277,9 @@ fn direct_relation_pool_source_owner() -> @lower.BoundPrepared {
 ///|
 fn direct_relation_pool_owner(
   source : @lower.BoundPrepared,
-  prefix? : Bool = false,
-  group_name? : String = "group",
-  source_step? : Int = 1,
+  prefix~ : Bool = false,
+  group_name~ : String = "group",
+  source_step~ : Int32 = 1,
 ) -> @lower.BoundPrepared {
   direct_nearest_bind(
     @pipeline.check_with_evidence(
@@ -6323,8 +6323,8 @@ fn direct_relation_pool_owner(
 
 ///|
 fn direct_relation_pool_limits(
-  workspace : Int,
-  work : Int,
+  workspace : Int32,
+  work : Int32,
 ) -> @record_storage.Limits {
   {
     max_input_records: 10,

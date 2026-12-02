@@ -11,10 +11,10 @@ pub fn[Store, Config, E] check_client_journal_retained_configuration(
   store : Store,
   config : Config,
   manifest : Bytes?,
-  file_count : Int,
-  max_positions : Int,
-  file_original : (Config, Int) -> (String, Bytes),
-  fund : (Store, Int) -> Result[Unit, E],
+  file_count : Int32,
+  max_positions : Int32,
+  file_original : (Config, Int32) -> (String, Bytes),
+  fund : (Store, Int32) -> Result[Unit, E],
   refused : E,
 ) -> Result[Unit, E] {
   guard file_count >= 0 &&
@@ -27,7 +27,7 @@ pub fn[Store, Config, E] check_client_journal_retained_configuration(
   let count = file_count + manifest_count
   let mut start = 0
   while start < count {
-    let positions = Int::min(max_positions, count - start)
+    let positions = Int32::min(max_positions, count - start)
     match fund(store, positions) {
       Err(issue) => return Err(issue)
       Ok(_) => ()

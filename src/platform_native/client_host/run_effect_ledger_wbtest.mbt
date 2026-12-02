@@ -1,8 +1,8 @@
 ///|
 fn effect_row_test_binding(
   request : @host.ClientRequestIdentity,
-  row? : String = "row-1",
-  preview? : String = "sha256:" + "3".repeat(64),
+  row~ : String = "row-1",
+  preview~ : String = "sha256:" + "3".repeat(64),
 ) -> (
   @effect.LogicalItemLocator,
   @effect.EffectDispatchKey,
@@ -48,8 +48,8 @@ fn effect_row_test_binding(
 fn effect_row_test_claim(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
-  claimant? : String = "host-first",
-  at? : Int64 = 1000L,
+  claimant~ : String = "host-first",
+  at~ : Int64 = 1000L,
 ) -> NativeClientEffectResumeClaim raise {
   guard resume_test_claim(
       journal,

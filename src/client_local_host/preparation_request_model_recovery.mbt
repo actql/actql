@@ -5,7 +5,7 @@
 // These are existing managed execution units, not an RSS/GC guarantee.
 pub fn request_model_recovery_capacity(
   units : Int64,
-  containers : Int,
+  containers : Int32,
 ) -> @execution.ExecutionCapacity? {
   if units < 0L || units > 2147483647L || containers < 0 {
     return None
@@ -37,9 +37,9 @@ pub fn[I] reserve_request_model_recovery_materials(
   input : I,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  count : Int,
-  wire_at : (Int) -> String,
-  containers : Int,
+  count : Int32,
+  wire_at : (Int32) -> String,
+  containers : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard (owner.phase == Open || owner.phase == ModelRecovery) &&
     owner.input is Some(original) &&
@@ -189,10 +189,10 @@ pub fn[I] prepare_request_model_recovery_read_scopes(
   model_limits : @resources.LedgerLimits,
   read_retained_bytes : Array[Int64],
   read_execution_bytes : Array[Int64],
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  quantity_limits? : @resources.QuantityAmounts? = None,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  quantity_limits~ : @resources.QuantityAmounts? = None,
 ) -> Result[
   Array[@publication_host.ClientModelReadScope],
   ClientInstalledManagedRunIssue,
@@ -304,7 +304,7 @@ pub fn[I] prepare_request_model_recovery_read_scopes(
           input,
           r,
           e,
-          Int::max(request_preparation_borrow_limit, max_reservations),
+          Int32::max(request_preparation_borrow_limit, max_reservations),
           max_holdings,
           max_delegations,
         ) {
@@ -442,8 +442,8 @@ pub fn request_model_recovery_effect_compiler_capacity(
 pub fn request_model_recovery_material_capacity(
   wire : String,
   geometry : @decode.SubtreeConstructionGeometry,
-  depth : Int,
-  containers : Int,
+  depth : Int32,
+  containers : Int32,
 ) -> @execution.ExecutionCapacity? {
   if depth < 0 ||
     geometry.nodes < 1 ||
@@ -492,7 +492,7 @@ pub fn request_model_recovery_material_capacity(
 /// Index ownership, observation work and later compiler roles remain separate.
 pub fn request_model_recovery_program_capacity(
   inventory : @syntax.ProgramConstructorInventory,
-  source_depth : Int,
+  source_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard program_structure_generic_inventories(inventory, source_depth)
     is Some(value) &&
@@ -525,10 +525,7 @@ pub fn[I] prepare_request_model_recovery_authoring_context(
   prepared : @publication_host.PreparedClientProgram,
   compiled : @publication_host.ClientCompiledRun,
   compiler : @publication_host.ClientProgramPreparationLimits,
-) -> Result[
-  @publication_host.ClientAuthoringContextPreparation,
-  ClientRequestAuthoringIssue,
-] {
+) -> @publication_host.ClientAuthoringContextPreparation raise ClientRequestAuthoringIssue {
   guard owner.phase == ModelRecovery &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -545,7 +542,7 @@ pub fn[I] prepare_request_model_recovery_authoring_context(
     @publication_host.prepared_client_identity(prepared).program_definition_cid &&
     @publication_host.client_request_parameters_cid(request) ==
     @publication_host.prepared_client_identity(prepared).parameter_values_cid else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   prepare_request_authoring_in_capacity(
     owner,
@@ -568,10 +565,7 @@ pub fn[I] prepare_request_model_recovery_normalization(
   prepared : @publication_host.PreparedClientProgram,
   wire : String,
   compiler : @publication_host.ClientProgramPreparationLimits,
-) -> Result[
-  @publication_host.ClientLocalNormalization,
-  ClientRequestNormalizationIssue,
-] {
+) -> @publication_host.ClientLocalNormalization raise ClientRequestNormalizationIssue {
   guard owner.phase == ModelRecovery &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -585,7 +579,7 @@ pub fn[I] prepare_request_model_recovery_normalization(
     @publication_host.prepared_client_identity(prepared).program_definition_cid &&
     @publication_host.client_request_parameters_cid(request) ==
     @publication_host.prepared_client_identity(prepared).parameter_values_cid else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   prepare_request_model_recovery_normalization_owned(
     owner, input, prepared, wire, compiler,
@@ -601,10 +595,7 @@ fn[I] prepare_request_model_recovery_normalization_owned(
   prepared : @publication_host.PreparedClientProgram,
   wire : String,
   compiler : @publication_host.ClientProgramPreparationLimits,
-) -> Result[
-  @publication_host.ClientLocalNormalization,
-  ClientRequestNormalizationIssue,
-] {
+) -> @publication_host.ClientLocalNormalization raise ClientRequestNormalizationIssue {
   let phase = owner.phase
   owner.phase = Selecting
   defer {
@@ -614,14 +605,14 @@ fn[I] prepare_request_model_recovery_normalization_owned(
   if owner.program_normalization is None {
     let base = match
       @resources.preparation_capacity_working_extents(capacity, input) {
-      Err(issue) => return Err(Preparation(Capacity(issue)))
+      Err(issue) => raise Preparation(Capacity(issue))
       Ok(value) => value
     }
     guard request_original_normalization_audit_extent_cost(prepared)
       is Some(bytes) &&
       @execution.checked_preparation_add_product(base.0, bytes, 1L) is Some(r) &&
       @execution.checked_preparation_add_product(base.1, bytes, 1L) is Some(e) else {
-      return Err(Preparation(Policy))
+      raise Preparation(Policy)
     }
     let codec = compiler.checking.compilation.artifacts
     owner.program_normalization = Some({
@@ -649,23 +640,27 @@ fn[I] prepare_request_model_recovery_normalization_owned(
   let state = owner.program_normalization.unwrap()
   if !physical_equal(state.original, prepared) ||
     !physical_equal(state.compiler, compiler) {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   if state.result is Some(result) {
     match result {
-      Err(_) => return result
+      Err(issue) => raise issue
       Ok(_) => {
         match
           @resources.check_working_preparation_capacity_current(capacity, input) {
-          Err(issue) => return Err(Preparation(Capacity(issue)))
+          Err(issue) => raise Preparation(Capacity(issue))
           Ok(_) => ()
         }
         // Exact saved bytes still matter on a cached constructor retry.
-        return @publication_host.admit_measured_prepared_client_local_normalization(
-          state.audit.unwrap(),
-          wire,
-          state.construction.unwrap(),
-        ).map_err(issue => Normalization(issue))
+        match
+          @publication_host.admit_measured_prepared_client_local_normalization(
+            state.audit.unwrap(),
+            wire,
+            state.construction.unwrap(),
+          ) {
+          Err(issue) => raise Normalization(issue)
+          Ok(value) => return value
+        }
       }
     }
   }
@@ -701,13 +696,10 @@ pub fn[I] admit_request_model_recovery_materials(
   operations : @context.PureOperationProfiles,
   manifests : @publication_host.ClientCompilationManifests,
   limits : @publication_host.ClientValuesRunMaterialsLimits,
-) -> Result[
-  (
-    @publication_host.ClientTaskRunMaterials,
-    @publication_host.ClientAuthoringContextPreparation,
-  ),
-  ClientRequestModelRecoveryMaterialsIssue,
-] {
+) -> (
+  @publication_host.ClientTaskRunMaterials,
+  @publication_host.ClientAuthoringContextPreparation,
+) raise ClientRequestModelRecoveryMaterialsIssue {
   guard owner.phase == ModelRecovery &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -717,7 +709,7 @@ pub fn[I] admit_request_model_recovery_materials(
     physical_equal(old_definition, definition) &&
     owner.program_capacity is None &&
     owner.effect_capacity is None else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   owner.phase = Selecting
   defer {
@@ -725,7 +717,7 @@ pub fn[I] admit_request_model_recovery_materials(
   }
   match
     @resources.check_working_preparation_capacity_current(owner.capacity, input) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(_) => ()
   }
   let normalization_issue : Ref[ClientRequestNormalizationIssue?] = Ref(None)
@@ -745,33 +737,32 @@ pub fn[I] admit_request_model_recovery_materials(
         normalization_issue.val = Some(Preparation(ForeignOriginal))
         return false
       }
-      match
-        prepare_request_model_recovery_normalization_owned(
-          owner,
-          input,
-          prepared,
-          journal,
-          limits.preparation,
-        ) {
-        Err(issue) => {
+      let _ = prepare_request_model_recovery_normalization_owned(
+        owner,
+        input,
+        prepared,
+        journal,
+        limits.preparation,
+      ) catch {
+        issue => {
           normalization_issue.val = Some(issue)
-          false
+          return false
         }
-        Ok(_) => true
       }
+      true
     }),
   )
   let material = match material {
     Err(issue) =>
-      return match normalization_issue.val {
-        Some(original) => Err(Normalization(original))
-        None => Err(Materials(issue))
+      match normalization_issue.val {
+        Some(original) => raise Normalization(original)
+        None => raise Materials(issue)
       }
     Ok(value) => value
   }
   let compiled = match
     @publication_host.client_task_run_materials_compiled_original(material) {
-    Err(issue) => return Err(Compilation(issue))
+    Err(issue) => raise Compilation(issue)
     Ok(value) => value
   }
   if !@publication_host.client_compiled_run_matches(compiled, material.prepared) ||
@@ -779,20 +770,18 @@ pub fn[I] admit_request_model_recovery_materials(
       compiled, definition,
     )
     is Ok(_)) {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
-  let authoring = match
-    prepare_request_authoring_in_capacity(
-      owner,
-      input,
-      material.prepared,
-      limits.preparation,
-      owner.capacity,
-    ) {
-    Err(issue) => return Err(Authoring(issue))
-    Ok(value) => value
+  let authoring = prepare_request_authoring_in_capacity(
+    owner,
+    input,
+    material.prepared,
+    limits.preparation,
+    owner.capacity,
+  ) catch {
+    issue => raise Authoring(issue)
   }
-  Ok((material, authoring))
+  (material, authoring)
 }
 
 ///|
@@ -805,17 +794,14 @@ pub fn[I] issue_request_model_run_materials(
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-) -> Result[
-  @publication_host.ClientCapturedInferRunMaterials,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientCapturedInferRunMaterials raise ClientRequestProgramPlanIssue {
   guard owner.phase == ModelPlanReserved &&
     owner.compiled_program is Some(prepared) &&
     @publication_host.validate_client_run_binding(
       request, prepared, compiled, definition,
     )
     is Ok(_) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   // The Common material holder and its two-field Host projection coexist
   // with the already funded material wire.
@@ -827,7 +813,7 @@ pub fn[I] issue_request_model_run_materials(
       owned_wire_bytes: 0L,
     })
     is Some(controls) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   construct_request_model_run_materials_on_request(
     owner,
@@ -855,12 +841,12 @@ fn[I, A] construct_request_model_run_materials_on_request(
   compiled : @publication_host.ClientCompiledRun,
   retained_aliases~ : Int64,
   extra_control_bytes~ : Int64,
-  extra_scratch_bytes? : Int64 = 0L,
-  construct : ((String, Int, Int, Int) -> Bool) -> Result[
+  extra_scratch_bytes~ : Int64 = 0L,
+  construct : ((String, Int32, Int32, Int32) -> Bool) -> Result[
     A,
     ClientRequestProgramPlanIssue,
   ],
-) -> Result[A, ClientRequestProgramPlanIssue] {
+) -> A raise ClientRequestProgramPlanIssue {
   guard owner.program_capacity is Some(capacity) &&
     owner.compiled_program is Some(prepared) &&
     owner.program_compilation is Some(original_compilation) &&
@@ -869,7 +855,7 @@ fn[I, A] construct_request_model_run_materials_on_request(
     ) &&
     owner.input is Some(original) &&
     physical_equal(original, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   construct_request_original_materials_owned(
     owner,

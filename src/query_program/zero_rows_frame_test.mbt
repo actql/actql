@@ -57,7 +57,7 @@ test "zero ROWS SQL Pipe and named windows match complete checked Programs" {
         boundary +
         ") ORDER BY id",
       ] {
-      let actual = compile(
+      let actual = @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         analytic_countif_context(),
         construction_limits(),
@@ -79,7 +79,7 @@ test "zero frame projection does not legalize forbidden boundary categories" {
       boundary +
       ") AS invalid FROM flags"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         analytic_countif_context(),
         construction_limits(),

@@ -37,28 +37,28 @@ pub struct PublicationSourcePolicy {
 /// Keep its checked occurrence for capture admission while retaining all of
 /// its input provenance. Static preparation alone cannot attest its output.
 pub struct PublicationPolicyModelStep {
-  step : Int
+  step : Int32
   infer : @evidence.CheckedInfer
 }
 
 ///|
 pub fn publication_policy_model_step_count(
   value : PublicationSourcePolicy,
-) -> Int {
+) -> Int32 {
   value.model_steps.length()
 }
 
 ///|
 pub fn publication_policy_model_step_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyModelStep? {
   value.model_steps.get(index)
 }
 
 ///|
 pub struct PublicationPolicyCarrierStep {
-  step : Int
+  step : Int32
   operation : @pipeline.CheckedOperation
   unknown_provenance : Bool
 }
@@ -66,21 +66,21 @@ pub struct PublicationPolicyCarrierStep {
 ///|
 pub fn publication_policy_carrier_step_count(
   value : PublicationSourcePolicy,
-) -> Int {
+) -> Int32 {
   value.carrier_steps.length()
 }
 
 ///|
 pub fn publication_policy_carrier_step_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyCarrierStep? {
   value.carrier_steps.get(index)
 }
 
 ///|
 pub struct PublicationPolicyTemporalJoin {
-  step : Int
+  step : Int32
   operation : @pipeline.CheckedOperation
   unknown_provenance : Bool
 }
@@ -88,41 +88,41 @@ pub struct PublicationPolicyTemporalJoin {
 ///|
 pub fn publication_policy_temporal_join_count(
   value : PublicationSourcePolicy,
-) -> Int {
+) -> Int32 {
   value.temporal_joins.length()
 }
 
 ///|
 pub fn publication_policy_temporal_join_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyTemporalJoin? {
   value.temporal_joins.get(index)
 }
 
 ///|
 pub struct PublicationPolicyNest {
-  step : Int
+  step : Int32
   operation : @nest.CheckedNest
   unknown_provenance : Bool
 }
 
 ///|
-pub fn publication_policy_nest_count(value : PublicationSourcePolicy) -> Int {
+pub fn publication_policy_nest_count(value : PublicationSourcePolicy) -> Int32 {
   value.nests.length()
 }
 
 ///|
 pub fn publication_policy_nest_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyNest? {
   value.nests.get(index)
 }
 
 ///|
 pub struct PublicationPolicyWatermark {
-  step : Int
+  step : Int32
   operation : @relation.CheckedOperation
   threshold : @relation.WatermarkSource
 }
@@ -130,100 +130,104 @@ pub struct PublicationPolicyWatermark {
 ///|
 pub fn publication_policy_watermark_count(
   value : PublicationSourcePolicy,
-) -> Int {
+) -> Int32 {
   value.watermarks.length()
 }
 
 ///|
 pub fn publication_policy_watermark_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyWatermark? {
   value.watermarks.get(index)
 }
 
 ///|
 pub struct PublicationPolicyTopK {
-  step : Int
+  step : Int32
   operation : @relation.CheckedOperation
   count : @relation.CountValue
 }
 
 ///|
-pub fn publication_policy_top_k_count(value : PublicationSourcePolicy) -> Int {
+pub fn publication_policy_top_k_count(value : PublicationSourcePolicy) -> Int32 {
   value.top_ks.length()
 }
 
 ///|
 pub fn publication_policy_top_k_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyTopK? {
   value.top_ks.get(index)
 }
 
 ///|
 pub struct PublicationPolicyUnnest {
-  step : Int
+  step : Int32
   operation : @relation.CheckedOperation
 }
 
 ///|
-pub fn publication_policy_unnest_count(value : PublicationSourcePolicy) -> Int {
+pub fn publication_policy_unnest_count(
+  value : PublicationSourcePolicy,
+) -> Int32 {
   value.unnests.length()
 }
 
 ///|
 pub fn publication_policy_unnest_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyUnnest? {
   value.unnests.get(index)
 }
 
 ///|
 pub struct PublicationPolicyJsonPick {
-  step : Int
+  step : Int32
   operation : @relation.CheckedOperation
 }
 
 ///|
 pub fn publication_policy_json_pick_count(
   value : PublicationSourcePolicy,
-) -> Int {
+) -> Int32 {
   value.json_picks.length()
 }
 
 ///|
 pub fn publication_policy_json_pick_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyJsonPick? {
   value.json_picks.get(index)
 }
 
 ///|
 pub struct PublicationPolicyUnpivot {
-  step : Int
+  step : Int32
   operation : @relation.CheckedOperation
 }
 
 ///|
-pub fn publication_policy_unpivot_count(value : PublicationSourcePolicy) -> Int {
+pub fn publication_policy_unpivot_count(
+  value : PublicationSourcePolicy,
+) -> Int32 {
   value.unpivots.length()
 }
 
 ///|
 pub fn publication_policy_unpivot_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyUnpivot? {
   value.unpivots.get(index)
 }
 
 ///|
 pub struct PublicationPolicyLag {
-  step : Int
+  step : Int32
   operation : @relation.CheckedOperation
   field : @relation.KeyField
   output : String
@@ -231,21 +235,21 @@ pub struct PublicationPolicyLag {
 }
 
 ///|
-pub fn publication_policy_lag_count(value : PublicationSourcePolicy) -> Int {
+pub fn publication_policy_lag_count(value : PublicationSourcePolicy) -> Int32 {
   value.lags.length()
 }
 
 ///|
 pub fn publication_policy_lag_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyLag? {
   value.lags.get(index)
 }
 
 ///|
 pub struct PublicationPolicyAnalytic {
-  step : Int
+  step : Int32
   operation : @relation.CheckedOperation
   analytic : @relation.CheckedAnalytic
   unknown_provenance : Bool
@@ -254,63 +258,63 @@ pub struct PublicationPolicyAnalytic {
 ///|
 pub fn publication_policy_analytic_count(
   value : PublicationSourcePolicy,
-) -> Int {
+) -> Int32 {
   value.analytics.length()
 }
 
 ///|
 pub fn publication_policy_analytic_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyAnalytic? {
   value.analytics.get(index)
 }
 
 ///|
 pub struct PublicationPolicyPivot {
-  step : Int
+  step : Int32
   operation : @relation.CheckedOperation
   pivot : @relation.CheckedPivot
   unknown_provenance : Bool
 }
 
 ///|
-pub fn publication_policy_pivot_count(value : PublicationSourcePolicy) -> Int {
+pub fn publication_policy_pivot_count(value : PublicationSourcePolicy) -> Int32 {
   value.pivots.length()
 }
 
 ///|
 pub fn publication_policy_pivot_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyPivot? {
   value.pivots.get(index)
 }
 
 ///|
 pub struct PublicationPolicyGroup {
-  step : Int
+  step : Int32
   operation : @relation.CheckedOperation
   group : @relation.CheckedGroup
   unknown_provenance : Bool
 }
 
 ///|
-pub fn publication_policy_group_count(value : PublicationSourcePolicy) -> Int {
+pub fn publication_policy_group_count(value : PublicationSourcePolicy) -> Int32 {
   value.groups.length()
 }
 
 ///|
 pub fn publication_policy_group_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyGroup? {
   value.groups.get(index)
 }
 
 ///|
 pub struct PublicationPolicyDerivation {
-  step : Int
+  step : Int32
   operation : @relation.CheckedOperation
   unknown_provenance : Bool
 }
@@ -318,33 +322,33 @@ pub struct PublicationPolicyDerivation {
 ///|
 pub fn publication_policy_derivation_count(
   value : PublicationSourcePolicy,
-) -> Int {
+) -> Int32 {
   value.derivations.length()
 }
 
 ///|
 pub fn publication_policy_derivation_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyDerivation? {
   value.derivations.get(index)
 }
 
 ///|
 pub struct PublicationPolicyCopies {
-  step : Int
+  step : Int32
   operation : @relation.CheckedOperation
 }
 
 ///|
-pub fn publication_policy_copy_count(value : PublicationSourcePolicy) -> Int {
+pub fn publication_policy_copy_count(value : PublicationSourcePolicy) -> Int32 {
   value.copies.length()
 }
 
 ///|
 pub fn publication_policy_copy_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyCopies? {
   value.copies.get(index)
 }
@@ -352,107 +356,111 @@ pub fn publication_policy_copy_at(
 ///|
 pub fn publication_policy_local_check_count(
   value : PublicationSourcePolicy,
-) -> Int {
+) -> Int32 {
   value.locals.length()
 }
 
 ///|
 pub fn publication_policy_local_check_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> @context.LocalInputExecutionCheck? {
   value.locals.get(index)
 }
 
 ///|
 pub struct PublicationPolicyGenerator {
-  step : Int
+  step : Int32
   operation : @pipeline.CheckedOperation
 }
 
 ///|
 pub fn publication_policy_generator_count(
   value : PublicationSourcePolicy,
-) -> Int {
+) -> Int32 {
   value.generators.length()
 }
 
 ///|
 pub fn publication_policy_generator_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyGenerator? {
   value.generators.get(index)
 }
 
 ///|
 pub struct PublicationPolicyEdge {
-  step : Int
+  step : Int32
   occurrence : @pipeline.InputOccurrence
 }
 
 ///|
 pub struct PublicationPolicyImport {
-  input : Int
+  input : Int32
   publication : PublicationExecution
 }
 
 ///|
-pub fn publication_policy_source_count(value : PublicationSourcePolicy) -> Int {
+pub fn publication_policy_source_count(
+  value : PublicationSourcePolicy,
+) -> Int32 {
   value.sources.length()
 }
 
 ///|
 pub fn publication_policy_source_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> SourceExecution? {
   value.sources.get(index)
 }
 
 ///|
-pub fn publication_policy_import_count(value : PublicationSourcePolicy) -> Int {
+pub fn publication_policy_import_count(
+  value : PublicationSourcePolicy,
+) -> Int32 {
   value.imports.length()
 }
 
 ///|
 pub fn publication_policy_import_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyImport? {
   value.imports.get(index)
 }
 
 ///|
-pub fn publication_policy_edge_count(value : PublicationSourcePolicy) -> Int {
+pub fn publication_policy_edge_count(value : PublicationSourcePolicy) -> Int32 {
   value.edges.length()
 }
 
 ///|
 pub fn publication_policy_edge_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyEdge? {
   value.edges.get(index)
 }
 
 ///|
 pub struct PublicationPolicySlice {
-  step : Int
+  step : Int32
   operation : @relation.CheckedOperation
   count : @relation.CountValue
   offset : @relation.CountValue
 }
 
 ///|
-pub fn publication_policy_slice_count(value : PublicationSourcePolicy) -> Int {
+pub fn publication_policy_slice_count(value : PublicationSourcePolicy) -> Int32 {
   value.slices.length()
 }
 
 ///|
 pub fn publication_policy_slice_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicySlice? {
   value.slices.get(index)
 }
@@ -466,7 +474,7 @@ pub fn publication_policy_classification(
 
 ///|
 pub struct PublicationPolicyPredicate {
-  step : Int
+  step : Int32
   expression : @typing.TypedExpression
   unknown_provenance : Bool
 }
@@ -474,14 +482,14 @@ pub struct PublicationPolicyPredicate {
 ///|
 pub fn publication_policy_predicate_count(
   value : PublicationSourcePolicy,
-) -> Int {
+) -> Int32 {
   value.predicates.length()
 }
 
 ///|
 pub fn publication_policy_predicate_at(
   value : PublicationSourcePolicy,
-  index : Int,
+  index : Int32,
 ) -> PublicationPolicyPredicate? {
   value.predicates.get(index)
 }
@@ -521,7 +529,7 @@ fn prepare_publication_source_policy(
   unit : BuiltUnit,
   publication : @context.PublicationResolution,
   budget : IdentityBudget,
-  producers? : Array[BuiltUnit]? = None,
+  producers~ : Array[BuiltUnit]? = None,
 ) -> PublicationSourcePolicy? raise UnitBuildFailure {
   prepare_target_source_policy(
     unit,
@@ -544,10 +552,10 @@ pub(all) enum CheckedInferInputPolicy {
 /// live admission must bind each settled output to the actual receiving read.
 struct CheckedInferModelInputs {
   program : CheckedProgram
-  receiving_stage : Int
-  receiving_step : Int
-  producers : Array[(Int, Int)]
-  result_dependencies : Array[(BuiltResultInterface, Int, Int)]
+  receiving_stage : Int32
+  receiving_step : Int32
+  producers : Array[(Int32, Int32)]
+  result_dependencies : Array[(BuiltResultInterface, Int32, Int32)]
   source_classification : @environment.DataClassification?
 }
 
@@ -555,8 +563,8 @@ struct CheckedInferModelInputs {
 pub fn checked_infer_model_inputs_match(
   value : CheckedInferModelInputs,
   program : CheckedProgram,
-  stage : Int,
-  step : Int,
+  stage : Int32,
+  step : Int32,
 ) -> Bool {
   physical_equal(value.program, program) &&
   value.receiving_stage == stage &&
@@ -564,15 +572,17 @@ pub fn checked_infer_model_inputs_match(
 }
 
 ///|
-pub fn checked_infer_model_inputs_count(value : CheckedInferModelInputs) -> Int {
+pub fn checked_infer_model_inputs_count(
+  value : CheckedInferModelInputs,
+) -> Int32 {
   value.producers.length()
 }
 
 ///|
 pub fn checked_infer_model_input_at(
   value : CheckedInferModelInputs,
-  index : Int,
-) -> (Int, Int)? {
+  index : Int32,
+) -> (Int32, Int32)? {
   value.producers.get(index)
 }
 
@@ -588,7 +598,7 @@ pub fn checked_infer_model_input_source_classification(
 /// borrow the same producer. The producer coordinate count can be smaller.
 pub fn checked_infer_model_result_dependency_count(
   value : CheckedInferModelInputs,
-) -> Int {
+) -> Int32 {
   value.result_dependencies.length()
 }
 
@@ -599,8 +609,8 @@ pub fn checked_infer_model_result_dependency_count(
 pub fn checked_infer_model_result_dependency_matches(
   value : CheckedInferModelInputs,
   receiving_import : BuiltResultInterface,
-  producer_stage : Int,
-  producer_step : Int,
+  producer_stage : Int32,
+  producer_step : Int32,
 ) -> Bool {
   value.result_dependencies.any(dependency => {
     let (original, stage, step) = dependency
@@ -612,11 +622,11 @@ pub fn checked_infer_model_result_dependency_matches(
 
 ///|
 priv struct InferInputWalk {
-  producers : Array[(Int, Int)]
-  seen : Map[(Int, Int), Bool]
-  result_dependencies : Array[(BuiltResultInterface, Int, Int)]
-  seen_result_dependencies : Map[(Int, Int, Int), Bool]
-  receiving_import : (Int, BuiltResultInterface)?
+  producers : Array[(Int32, Int32)]
+  seen : Map[(Int32, Int32), Bool]
+  result_dependencies : Array[(BuiltResultInterface, Int32, Int32)]
+  seen_result_dependencies : Map[(Int32, Int32, Int32), Bool]
+  receiving_import : (Int32, BuiltResultInterface)?
   mut closed_local : Bool
   mut has_models : Bool
 }
@@ -626,12 +636,12 @@ priv struct InferInputWalk {
 /// scheduling. The returned policy does not admit a Model response.
 pub fn prepare_infer_input_policy(
   program : CheckedProgram,
-  unit : Int,
-  index : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  unit : Int32,
+  index : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> CheckedInferInputPolicy? raise UnitBuildFailure {
   if max_work < 0 || max_bytes < 0 || max_nodes < 0 || max_depth < 0 {
     raise BudgetExceeded
@@ -695,12 +705,12 @@ pub fn prepare_infer_input_policy(
 /// response or public projection cannot supply the generated bytes' policy.
 pub fn prepare_serialization_output_source_policy(
   program : CheckedProgram,
-  unit : Int,
-  index : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  unit : Int32,
+  index : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> PublicationSourcePolicy? raise UnitBuildFailure {
   if max_work < 0 || max_bytes < 0 || max_nodes < 0 || max_depth < 0 {
     raise BudgetExceeded
@@ -725,12 +735,12 @@ pub fn prepare_serialization_output_source_policy(
 /// its actual producing target.
 pub fn prepare_local_result_source_policy(
   program : CheckedProgram,
-  unit : Int,
+  unit : Int32,
   port : @publication.ResultPort,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> PublicationSourcePolicy? raise UnitBuildFailure {
   if max_work < 0 || max_bytes < 0 || max_nodes < 0 || max_depth < 0 {
     raise BudgetExceeded
@@ -775,19 +785,19 @@ pub fn prepare_local_result_source_policy(
 ///|
 fn prepare_target_source_policy(
   unit : BuiltUnit,
-  stage : Int,
+  stage : Int32,
   original : @pipeline.Target,
   budget : IdentityBudget,
-  producers? : Array[BuiltUnit]? = None,
-  infer_input? : InferInputWalk? = None,
-  import_depth? : Int = 0,
+  producers~ : Array[BuiltUnit]? = None,
+  infer_input~ : InferInputWalk? = None,
+  import_depth~ : Int32 = 0,
 ) -> PublicationSourcePolicy? raise UnitBuildFailure {
   if unit.source_execution.is_empty() && infer_input is None {
     return None
   }
   let pending = [original]
-  let visited_steps : Map[Int, Bool] = Map([])
-  let visited_inputs : Map[Int, Bool] = Map([])
+  let visited_steps : Map[Int32, Bool] = Map([])
+  let visited_inputs : Map[Int32, Bool] = Map([])
   let source_ids : Map[String, Bool] = Map([])
   let sources : Array[SourceExecution] = []
   let imports : Array[PublicationPolicyImport] = []
@@ -813,7 +823,7 @@ fn prepare_target_source_policy(
   let model_steps : Array[PublicationPolicyModelStep] = []
   // A single named keyed input can have several correlation producers. Index
   // the owned gates by join occurrence, never by response CID or input name.
-  let keyed_responses : Map[Int, SourceExecution] = Map([])
+  let keyed_responses : Map[Int32, SourceExecution] = Map([])
   for check in unit.source_execution {
     identity_charge(budget, 1)
     if check.subject.stage == stage && check.kind is KeyedResponse(binding) {

@@ -344,7 +344,9 @@ pub fn client_static_plan_quote_construction_bytes() -> Int64 {
 /// Fixed measuring writers and the checked recursive depth-frame extent.
 /// The caller must separately retain the quotation forest above and reserve
 /// this exact working addition before any original-IR scan or writer exists.
-pub fn client_static_plan_measurement_construction_bytes(depth : Int) -> Int64? {
+pub fn client_static_plan_measurement_construction_bytes(
+  depth : Int32,
+) -> Int64? {
   if depth < 1 {
     return None
   }

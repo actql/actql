@@ -1,30 +1,32 @@
 ///|
 /// An explicitly selected finite profile, not adoption, current permission,
 /// a grant or an issued Run policy. Legacy absolute originals are unchanged.
+#derive(Eq, Debug)
 struct ClientLocalRunPolicyProfile {
   wire : String
   result_policy_cid : String
   retention_contract_cid : String
   metadata_retention_policy_cid : String
   clock_contract_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ClientLocalRunPolicyProfileIssue {
   InvalidOriginal
   ForeignProfile
   InvalidObservationTime
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
-const LOCAL_POLICY_JSON_BYTES : Int = 8192
+const LOCAL_POLICY_JSON_BYTES : Int32 = 8192
 
 ///|
-const LOCAL_POLICY_JSON_NODES : Int = 512
+const LOCAL_POLICY_JSON_NODES : Int32 = 512
 
 ///|
-const LOCAL_POLICY_JSON_DEPTH : Int = 8
+const LOCAL_POLICY_JSON_DEPTH : Int32 = 8
 
 ///|
 fn run_profile_value(wire : String) -> @canonical.CanonicalValue? {

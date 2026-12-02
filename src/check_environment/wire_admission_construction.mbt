@@ -2,22 +2,23 @@
 /// Geometry of the SAME complete, immutable JSON input selected by the Host.
 /// This DATA is observed by its already-funded input owner, before read. It is
 /// neither wire admission nor a policy ceiling. No body is parsed here.
+#derive(Eq, Debug)
 pub(all) struct WireAdmissionConstructionGeometry {
-  bytes : Int
-  nodes : Int
-  depth : Int
-  fields : Int
-  objects : Int
-  arrays : Int
-  root_fields : Int
-  max_fields : Int
-  key_utf16_units : Int
-  max_key_utf16_units : Int
-  members : Int
-  snapshots : Int
-  catalogs : Int
-  manifest_entries : Int
-} derive(Eq, Debug)
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
+  fields : Int32
+  objects : Int32
+  arrays : Int32
+  root_fields : Int32
+  max_fields : Int32
+  key_utf16_units : Int32
+  max_key_utf16_units : Int32
+  members : Int32
+  snapshots : Int32
+  catalogs : Int32
+  manifest_entries : Int32
+}
 
 ///|
 fn wire_admission_geometry_valid(g : WireAdmissionConstructionGeometry) -> Bool {

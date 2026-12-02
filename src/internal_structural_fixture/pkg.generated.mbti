@@ -12,7 +12,7 @@ import {
 }
 
 // Values
-pub fn format_fixture(@stage_syntax.Program, Int) -> Result[String, @encode_core.EncodeFailure]
+pub fn format_fixture(@stage_syntax.Program, Int32) -> String raise @encode_core.EncodeFailure
 
 pub fn parse_fixture(String, Limits, source_path? : String) -> Result[Parsed, Diagnostic]
 
@@ -22,27 +22,29 @@ pub fn program(Parsed) -> @stage_syntax.Program
 
 pub fn source(Parsed) -> @program_source_builder.Source
 
-pub fn usage(Parsed, Resource) -> Int
+pub fn usage(Parsed, Resource) -> Int32
 
 // Errors
 
 // Types and methods
+#derive(@debug.Debug)
 pub(all) struct Diagnostic {
   issue : Issue
   span : @source_span.Span?
-} derive(@debug.Debug)
-
-pub(all) struct FrontendLimits {
-  max_tokens : Int
-  max_syntax_nodes : Int
-  max_syntax_depth : Int
-  max_literal_bytes : Int
-  max_symbol_count : Int
-  max_generated_steps : Int
-  max_generated_fields : Int
-  max_lowering_work : Int
 }
 
+pub(all) struct FrontendLimits {
+  max_tokens : Int32
+  max_syntax_nodes : Int32
+  max_syntax_depth : Int32
+  max_literal_bytes : Int32
+  max_symbol_count : Int32
+  max_generated_steps : Int32
+  max_generated_fields : Int32
+  max_lowering_work : Int32
+}
+
+#derive(@debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   ResourceLimit(Resource)
@@ -52,8 +54,9 @@ pub(all) enum Issue {
   Json(@source_value.ParseIssue)
   Construction(@program_source_builder.Issue)
   Admission(@stage_syntax.SyntaxError)
-} derive(@debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LexicalIssue {
   UnexpectedEnd
   UnexpectedToken
@@ -61,16 +64,17 @@ pub(all) enum LexicalIssue {
   InvalidScalar
   EmptyIdentifier
   UnterminatedComment
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct Limits {
   frontend : FrontendLimits
   construction : @program_source_builder.Limits
-  max_stages : Int
+  max_stages : Int32
 }
 
 type Parsed
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Resource {
   Tokens
   SyntaxNodes
@@ -80,7 +84,7 @@ pub(all) enum Resource {
   GeneratedSteps
   GeneratedFields
   LoweringWork
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

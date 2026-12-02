@@ -13,10 +13,10 @@ priv struct ClientManagedPreparationRetirement[P] {
 /// same generic retirement below; no second cleanup engine or resource owner.
 priv enum ClientManagedPreparationCustody {
   PurePreparation(
-    ClientManagedPreparationRetirement[@publication_host.PreparedClientProgram]
+    ClientManagedPreparationRetirement[@publication_host.PreparedClientProgram],
   )
   EffectPlanPreparation(
-    ClientManagedPreparationRetirement[ClientInstalledEffectManagedPlan]
+    ClientManagedPreparationRetirement[ClientInstalledEffectManagedPlan],
   )
 }
 
@@ -236,7 +236,7 @@ fn[I] begin_preparation_owned_installed_effect_model_run(
   plan : ClientInstalledEffectManagedPlan,
   ledger : @resources.Ledger,
   scope : @publication_host.ClientModelReadScope,
-  scopes? : Array[@publication_host.ClientModelReadScope]? = None,
+  scopes~ : Array[@publication_host.ClientModelReadScope]? = None,
 ) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue] {
   if !installed_effect_plan_matches(plan, prepared, request) {
     return Err(ForeignOriginal)

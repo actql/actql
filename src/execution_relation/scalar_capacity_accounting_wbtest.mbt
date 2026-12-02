@@ -1,7 +1,7 @@
 ///|
 fn scalar_accounting_reads(
-  width : Int,
-  count : Int,
+  width : Int32,
+  count : Int32,
 ) -> Array[ProducerRead] raise {
   let fields = []
   let cells = []

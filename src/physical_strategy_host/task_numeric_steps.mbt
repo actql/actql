@@ -3,8 +3,8 @@
 /// Only the common owner can turn its completed reduction into a capture.
 struct TaskNumericExecution {
   execution : TaskExecution
-  selected : Int
-  occurrence : Int
+  selected : Int32
+  occurrence : Int32
   state : @numeric.ReductionExecution
   mut closed : Bool
 }
@@ -13,12 +13,12 @@ struct TaskNumericExecution {
 pub fn start_task_numeric_reduction_for_slot(
   run : CapturedDAG,
   execution : TaskExecution,
-  step : Int,
+  step : Int32,
   name : String,
-  occurrence : Int,
+  occurrence : Int32,
   contributors : Array[Double],
-  expected_count : Int,
-  max_work : Int,
+  expected_count : Int32,
+  max_work : Int32,
 ) -> Result[TaskNumericExecution, @numeric.ReductionIssue]? {
   if run.stopped ||
     !task_execution_matches(run, execution) ||

@@ -1,7 +1,7 @@
 ///|
 fn structural_explanation_prepared(
   filter : String,
-  parameter? : Bool = false,
+  parameter~ : Bool = false,
 ) -> PreparedClientProgram {
   let declarations = if parameter {
     ",\"params\":{\"threshold\":{\"type\":\"number\",\"default\":7}}"

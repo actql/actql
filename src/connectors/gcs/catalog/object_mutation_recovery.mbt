@@ -10,7 +10,7 @@
 pub fn restore_object_mutation_value_wire(
   binding : ObjectMutationBinding,
   expected_name : String,
-  response_status : Int,
+  response_status : Int32,
   response_headers : Array[(String, String)],
   response_bytes : Bytes,
   response_sha256 : String,

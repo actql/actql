@@ -7,7 +7,7 @@ struct ClientNodeValuesPayloadAllocationWrite {
 ///|
 fn node_values_observed_payload_allocation(
   value : ClientNodeValuesResultPayload,
-  revision : Int,
+  revision : Int32,
   body : Bytes,
 ) -> Result[
   @payload.PublicationPayloadAllocationObservation,
@@ -29,12 +29,12 @@ fn node_values_observed_payload_allocation(
 #export_name("clientPrepareNodeValuesPayloadAllocation")
 pub fn client_prepare_node_values_payload_allocation(
   value : ClientNodeValuesResultPayload,
-  record_revision : Int,
+  record_revision : Int32,
   record_body : Bytes,
-  previous_revision : Int,
+  previous_revision : Int32,
   previous_body : Bytes?,
   identity_words : Array[Double],
-  stage : (String, String, String, Int, Bytes) -> Bool,
+  stage : (String, String, String, Int32, Bytes) -> Bool,
 ) -> Result[
   ClientNodeValuesPayloadAllocationWrite,
   ClientNodeValuesResultPayloadIssue,
@@ -92,7 +92,7 @@ pub fn client_prepare_node_values_payload_allocation(
 #export_name("clientConfirmNodeValuesPayloadAllocation")
 pub fn client_confirm_node_values_payload_allocation(
   plan : ClientNodeValuesPayloadAllocationWrite,
-  revision : Int,
+  revision : Int32,
   body : Bytes,
 ) -> Result[Unit, ClientNodeValuesResultPayloadIssue] {
   let observed = match

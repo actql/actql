@@ -143,7 +143,7 @@ test "installed entrypoints are snapshotted exact and never called by installati
   let second = capability_registration_at(registry, 1).unwrap()
   let third = capability_registration_at(registry, 2).unwrap()
   let calls = Ref(0)
-  let entries : Array[(CapabilityRegistration, () -> Int)] = [
+  let entries : Array[(CapabilityRegistration, () -> Int32)] = [
     (
       third,
       fn() {
@@ -203,7 +203,7 @@ test "installation rejects duplicate foreign closed and over-budget registration
     install_capability_implementations(registry, [(first, 1), (foreign, 2)], 2)
     is Err(ForeignRegistration(1)),
   )
-  let empty : CapabilityImplementations[Int] = install_capability_implementations(
+  let empty : CapabilityImplementations[Int32] = install_capability_implementations(
     registry,
     [],
     0,

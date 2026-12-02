@@ -208,7 +208,7 @@ pub fn Journal::recover_after(
 pub fn Journal::restart(
   _self : Journal,
   replacement : @site.ExecutionSite,
-) -> Result[Int, NativeRemoteJournalIssue] {
+) -> Result[Int32, NativeRemoteJournalIssue] {
   ignore(replacement)
   Err(UnsupportedTarget)
 }
@@ -240,8 +240,8 @@ pub fn Journal::commit_evidence_transition(
   evidence : @remote.RemoteExecutionEvidence,
   subject : @remote.RemoteManagedOutputSubject,
   measurement : @remote.RemoteManagedOutputMeasurement,
-  source_observation? : @remote.RemoteSourceObservation? = None,
-  file_custody? : NativeOutputFileCustody? = None,
+  source_observation~ : @remote.RemoteSourceObservation? = None,
+  file_custody~ : NativeOutputFileCustody? = None,
 ) -> Result[Unit, NativeRemoteJournalIssue] {
   ignore(file_custody)
   ignore(source_observation)
@@ -281,9 +281,9 @@ pub fn CoordinatorJournal::require(
 pub fn CoordinatorJournal::commit_transition(
   _self : CoordinatorJournal,
   transition : @remote.CoordinatorDispatchTransition,
-  evidence? : @remote.RemoteExecutionEvidence? = None,
-  subject? : @remote.RemoteManagedOutputSubject? = None,
-  measurement? : @remote.RemoteManagedOutputMeasurement? = None,
+  evidence~ : @remote.RemoteExecutionEvidence? = None,
+  subject~ : @remote.RemoteManagedOutputSubject? = None,
+  measurement~ : @remote.RemoteManagedOutputMeasurement? = None,
 ) -> Result[Unit, NativeRemoteJournalIssue] {
   ignore(transition)
   ignore(evidence)

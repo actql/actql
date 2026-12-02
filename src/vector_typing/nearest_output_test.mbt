@@ -39,7 +39,7 @@ test "opaque vector sides preserve unknown identity contracts and deferred dimen
       {
         kind: WrongCarrierAlternatives(RelationKind, VectorsKind, GraphKind),
         ..
-      }
+      },
     ),
   )
 }

@@ -20,7 +20,7 @@ fn analytic_shared_seed_document(join : Bool) -> String {
 
 ///|
 fn analytic_shared_seed_environment(
-  numeric? : Bool = false,
+  numeric~ : Bool = false,
 ) -> @program_check.CheckEnvironment {
   @program_check.checking_environment(
     @environment.member_environment(
@@ -176,7 +176,7 @@ test "analytic shared Values JOIN owns exact selected tasks and publication" {
 fn run_analytic_shared_seed(
   join : Bool,
   expected : Array[String],
-  cancel? : Bool = false,
+  cancel~ : Bool = false,
 ) -> Unit raise {
   let prepared = analytic_shared_seed_prepared(join)
   let setup = @client_local_host.open_source_free_local_retained_host(
@@ -216,8 +216,8 @@ fn run_analytic_shared_seed(
   assert_eq(@connector.analytic_envelope_partition_wire_bytes(envelope), 10000L)
   assert_eq(@connector.analytic_envelope_frame_memberships(envelope), 10000L)
   let sources = [[], [0], [1], [0], [3], [2, 4], [5], [6]]
-  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int]] = []
-  let outputs : Array[@execution.ManagedCompletedOutput[Int]] = []
+  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int32]] = []
+  let outputs : Array[@execution.ManagedCompletedOutput[Int32]] = []
   let rows : Array[Array[String]] = []
   let lives : Array[Ref[Bool]] = []
   for task, inputs in sources {

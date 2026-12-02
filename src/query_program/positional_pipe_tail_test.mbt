@@ -1,7 +1,7 @@
 ///|
 test "positional-extend-after-projection retains the prior ordinal values" {
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a, 0 AS b, 0 AS c UNION ALL (FROM t |> SELECT x AS kept, -x |> EXTEND kept + 10 AS extra) ORDER BY a, b, c",
         syntax_limits(),
@@ -32,7 +32,7 @@ test "positional-extend-after-projection retains the prior ordinal values" {
 ///|
 test "positional-as-after-projection retains the prior ordinal values" {
   let program = match
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT 0 AS a, 0 AS b UNION ALL (FROM t |> SELECT x AS kept, -x |> AS r |> WHERE r.kept > 1) ORDER BY a, b",
         syntax_limits(),
@@ -102,7 +102,7 @@ test "pure positional tails retain snapshots and private-shaped authored destina
       "SELECT 0 AS a,0 AS b,0 AS c UNION ALL (FROM t |> SELECT x AS kept,-x |> RENAME kept AS renamed |> EXTEND renamed+10 AS extra |> AS r |> WHERE r.renamed > 1) ORDER BY a,b,c",
     ] {
     let program = match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -132,7 +132,7 @@ test "EXTEND cannot read anonymous private or ambiguous authored values" {
       "aql_set_anonymous_4+1 AS extra", "`AQL_SET_ANONYMOUS_4`+1 AS extra",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           head + expression + ") ORDER BY a,b,c",
           syntax_limits(),
@@ -145,7 +145,7 @@ test "EXTEND cannot read anonymous private or ambiguous authored values" {
   }
   let duplicate = "SELECT 0 AS a,0 AS b,0 AS c UNION ALL (FROM t |> SELECT x AS v,-x AS `V` |> EXTEND v+1 AS extra) ORDER BY a,b,c"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(duplicate, syntax_limits()).unwrap(),
       join_order_context(),
       construction_limits(),
@@ -153,7 +153,7 @@ test "EXTEND cannot read anonymous private or ambiguous authored values" {
     is Err(AmbiguousColumn),
   )
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         head + "kept+1 AS kept) ORDER BY a,b,c",
         syntax_limits(),
@@ -175,7 +175,7 @@ test "AS cannot qualify private fields while authored duplicate qualifiers remai
       "SELECT 0 AS a,0 AS b,0 AS c,0 AS d UNION ALL (FROM t |> SELECT x AS v,-x AS `V`,x+10 AS kept |> EXTEND kept+1 AS aql_set_duplicate_5 |> AS r |> WHERE r.aql_set_duplicate_6 > 0) ORDER BY a,b,c,d",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -189,7 +189,7 @@ test "AS cannot qualify private fields while authored duplicate qualifiers remai
       tail +
       ") ORDER BY a,b"
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -211,7 +211,7 @@ test "EXTEND siblings and AS receivers cannot restore dropped or displaced names
       "SELECT 0 AS a,0 AS b UNION ALL (FROM t |> SELECT x AS kept,-x |> AS first |> AS second |> WHERE first.kept > 0) ORDER BY a,b",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),

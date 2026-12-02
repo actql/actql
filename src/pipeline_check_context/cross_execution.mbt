@@ -1,9 +1,10 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum CrossJoinRowsRule {
   CheckProductArithmetic
   PreserveLeftMajorOrder
   RequireExactlyOneRightRow
-} derive(Eq, Debug)
+}
 
 ///|
 /// A missing cross-join identity is retained as unknown, not invented and not

@@ -43,14 +43,14 @@ pub fn cancel_emit(cursor : CanonicalEmit) -> Unit {
 ///|
 /// Include nested canonical continuations in the caller's traversal reservation.
 /// One advance grows this count by at most one; no pending-stack scan is needed.
-pub fn emit_pending_frames(cursor : CanonicalEmit) -> Int {
+pub fn emit_pending_frames(cursor : CanonicalEmit) -> Int32 {
   cursor.pending.length()
 }
 
 ///|
 /// Actual retained native/JS array backing, not current pending occupancy.
 /// Retired slots are payload-free; completed child owners are not hidden here.
-pub fn emit_storage_frames(cursor : CanonicalEmit) -> Int {
+pub fn emit_storage_frames(cursor : CanonicalEmit) -> Int32 {
   cursor.pending.capacity()
 }
 
@@ -130,13 +130,13 @@ pub fn advance_emit(cursor : CanonicalEmit) -> Bool raise @encode.EncodeFailure 
 ///|
 priv struct EmitArrayCursor {
   values : FrozenArray[CanonicalValue]
-  mut index : Int
+  mut index : Int32
 }
 
 ///|
 priv struct EmitObjectCursor {
   values : FrozenArray[(String, CanonicalValue)]
-  mut index : Int
+  mut index : Int32
 }
 
 ///|
@@ -214,9 +214,9 @@ pub fn emit_value(
 ///|
 pub fn stringify_value(
   value : CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise @encode.EncodeFailure {
   stringify_value_with_usage(value, max_bytes, max_nodes, max_depth).0
 }
@@ -226,10 +226,10 @@ pub fn stringify_value(
 /// projection and its immutable-bound facts share one emission algorithm.
 pub fn stringify_value_with_usage(
   value : CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> (String, Int, Int, Int) raise @encode.EncodeFailure {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> (String, Int32, Int32, Int32) raise @encode.EncodeFailure {
   let output = @encode.writer(max_bytes, max_nodes, max_depth)
   emit_value(value, output)
   @encode.finish_text_usage(output)
@@ -240,10 +240,10 @@ pub fn stringify_value_with_usage(
 /// The output sink retains no rendered text.
 pub fn measure_value(
   value : CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Int raise @encode.EncodeFailure {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Int32 raise @encode.EncodeFailure {
   let output = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
   emit_value(value, output)
   @encode.finish_measurement(output)
@@ -253,9 +253,9 @@ pub fn measure_value(
 /// Hash exactly the canonical UTF-8 serialization, with no envelope rewriting.
 pub fn cid_value(
   value : CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise @encode.EncodeFailure {
   let output = @encode.hashing_writer(max_bytes, max_nodes, max_depth)
   emit_value(value, output)

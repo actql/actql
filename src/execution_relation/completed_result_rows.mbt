@@ -2,10 +2,10 @@
 /// Bounded metadata for one exact checked Named Result view. The retained row
 /// and column maps do not copy cells or weaken the completed producer's life.
 pub(all) struct CompletedResultViewLimits {
-  max_fields : Int
-  max_mapping_work : Int
-  max_order_work : Int
-  max_workspace_entries : Int
+  max_fields : Int32
+  max_mapping_work : Int32
+  max_order_work : Int32
+  max_workspace_entries : Int32
 }
 
 ///|
@@ -25,8 +25,8 @@ priv struct CompletedExportRows {
   table : CompletedTable
   schema : @schema.Schema
   names : Array[String]
-  columns : Array[Int]?
-  rows : Array[Int]?
+  columns : Array[Int32]?
+  rows : Array[Int32]?
 }
 
 ///|
@@ -39,35 +39,35 @@ priv struct CompletedResultRowsPreparation {
   schema : @schema.Schema
   port : @results.ResultPort
   limits : CompletedResultViewLimits
-  mapping_work : Ref[Int]
+  mapping_work : Ref[Int32]
   order_work : ControlBudget
-  mut columns : Array[Int]
+  mut columns : Array[Int32]
   mut names : Array[String]
   mut terms : Array[ColumnOrder]
   comparison : BoundedRowComparison
-  mut mapping_phase : Int
-  mut mapping_index : Int
-  mut mapping_offset : Int
+  mut mapping_phase : Int32
+  mut mapping_index : Int32
+  mut mapping_offset : Int32
   mut mapping_input : @schema.FieldName?
   mut merge_charged : Bool
   mut advancing : Bool
-  mut projection : Int
-  mut order_term : Int
-  mut initializing : Int
-  mut scratch_initializing : Int
-  mut rows : Array[Int]
-  mut scratch : Array[Int]
-  mut width : Int
-  mut start : Int
-  mut middle : Int
-  mut end : Int
-  mut left : Int
-  mut right : Int
-  mut out : Int
+  mut projection : Int32
+  mut order_term : Int32
+  mut initializing : Int32
+  mut scratch_initializing : Int32
+  mut rows : Array[Int32]
+  mut scratch : Array[Int32]
+  mut width : Int32
+  mut start : Int32
+  mut middle : Int32
+  mut end : Int32
+  mut left : Int32
+  mut right : Int32
+  mut out : Int32
   mut merging : Bool
   mut done : Bool
   mut closed : Bool
-  mut poll_work : Int
+  mut poll_work : Int32
 }
 
 ///|
@@ -137,7 +137,7 @@ impl IndexedRows for CompletedExportRows with fn cell_present(self, row, column)
 }
 
 ///|
-fn spend_result_mapping(work : Ref[Int], amount : Int) -> Bool {
+fn spend_result_mapping(work : Ref[Int32], amount : Int32) -> Bool {
   if amount < 0 || amount > work.val {
     false
   } else {
@@ -387,8 +387,8 @@ fn cancel_completed_result_rows(value : CompletedResultRowsPreparation) -> Bool 
 /// lookup, Text charging and comparison inside a stable merge.
 fn advance_completed_result_rows(
   value : CompletedResultRowsPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), CompletedResultViewIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), CompletedResultViewIssue] {
   if quantum <= 0 || value.advancing {
     return Err(InvalidLimits)
   }
@@ -397,7 +397,7 @@ fn advance_completed_result_rows(
   }
   value.poll_work = 0
   value.advancing = true
-  let result = (fn() -> Result[(Bool, Int), CompletedResultViewIssue] {
+  let result = (fn() -> Result[(Bool, Int32), CompletedResultViewIssue] {
     if !completed_output_available(value.source) || value.closed {
       return Err(Unavailable)
     }
@@ -416,8 +416,8 @@ fn advance_completed_result_rows(
 ///|
 fn advance_completed_result_rows_impl(
   value : CompletedResultRowsPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), CompletedResultViewIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), CompletedResultViewIssue] {
   let count = IndexedRows::row_count(value.table)
   let mut spent = 0
   while spent < quantum && !value.done {
@@ -486,8 +486,8 @@ fn advance_completed_result_rows_impl(
         value.width *= 2
         value.start = 0
       }
-      value.middle = value.start + Int::min(value.width, count - value.start)
-      value.end = value.middle + Int::min(value.width, count - value.middle)
+      value.middle = value.start + Int32::min(value.width, count - value.start)
+      value.end = value.middle + Int32::min(value.width, count - value.middle)
       value.left = value.start
       value.right = value.middle
       value.out = value.start

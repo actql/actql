@@ -2,8 +2,8 @@
 fn[P] retained_readmission_test_attempt(
   preparation : CompletionPreparation,
   expected : RetainedCompletionDescriptor,
-  metadata_entries : Int,
-  name_bytes : Int,
+  metadata_entries : Int32,
+  name_bytes : Int32,
   verify : (P) -> RetainedOutputMaterial?,
 ) -> Result[TrustedRetainedReadmission[P], TrustedOutputIssue] {
   prepare_retained_readmission_facts(preparation, expected, expected.rows, {
@@ -396,7 +396,7 @@ test "retained logical Relation readmission verifies typed order and schema on t
     }
   }
   let spent = Ref(0)
-  let work = fn(count : Int) {
+  let work = fn(count : Int32) {
     spent.val += count
     true
   }

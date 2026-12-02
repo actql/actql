@@ -26,9 +26,9 @@ pub(all) struct ResidentLocalEffectCaptureFacts {
   acquired_bodies : (String, String)
   producer : @host.ClientEffectLocalResultArtifact
   producer_manifest : @host.ClientEffectLocalManifest
-  producer_index : Int
+  producer_index : Int32
   consumer : @host.ClientEffectLocalResultArtifact
-  consumer_index : Int
+  consumer_index : Int32
   imported : @host.ClientEffectImportedEvidence
   observation : @publication.RunEvidenceValue
   invocation : @publication.PublicationContract
@@ -118,11 +118,11 @@ pub fn ResidentSourceCompute::prepare_local_effect_capture_context(
   retention : @publication.PublicationContract,
   normalization : @publication.RunEvidenceValue,
   limits : @host.PublicationOutputExportLimits,
-  max_pins : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_pins : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   current : () -> Bool,
 ) -> Result[ResidentLocalEffectCaptureContext, ResidentLocalEffectCaptureIssue] {
   if max_pins <= 0 ||

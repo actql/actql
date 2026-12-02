@@ -2,12 +2,12 @@
 /// Admitted durable body for one Coordinator-owned dispatch intent.
 struct DurableCoordinatorDispatchRecord {
   request : DispatchRequest
-  revision : Int
-  progress_code : Int
-  site_revision : Int
-  site_execution : Int
-  site_evidence : Int
-  site_cleanup : Int
+  revision : Int32
+  progress_code : Int32
+  site_revision : Int32
+  site_execution : Int32
+  site_evidence : Int32
+  site_cleanup : Int32
   site_material_available : Bool
   site_quarantined_capacity : Bool
   accepted_evidence_cid : String
@@ -27,12 +27,12 @@ struct DurableCoordinatorDispatchRecord {
 ///|
 fn emit_durable_coordinator_record(
   request : DispatchRequest,
-  revision : Int,
-  progress_code : Int,
-  site_revision : Int,
-  site_execution : Int,
-  site_evidence : Int,
-  site_cleanup : Int,
+  revision : Int32,
+  progress_code : Int32,
+  site_revision : Int32,
+  site_execution : Int32,
+  site_evidence : Int32,
+  site_cleanup : Int32,
   site_material_available : Bool,
   site_quarantined_capacity : Bool,
   accepted_evidence_cid : String,
@@ -42,7 +42,7 @@ fn emit_durable_coordinator_record(
   accepted_measurement_cid : String,
   accepted_measurement_json : String,
   observation_history_json : String,
-  source_observation? : RemoteSourceObservation? = None,
+  source_observation~ : RemoteSourceObservation? = None,
 ) -> Result[String, DispatchIssue] {
   if revision < 0 {
     return Err(InvalidJournal)
@@ -270,10 +270,10 @@ fn transition_measurement_body(
 pub fn coordinator_dispatch_transition_durable_json(
   current : DurableCoordinatorDispatchRecord,
   transition : CoordinatorDispatchTransition,
-  evidence? : RemoteExecutionEvidence? = None,
-  subject? : RemoteManagedOutputSubject? = None,
-  measurement? : RemoteManagedOutputMeasurement? = None,
-  source_observation? : RemoteSourceObservation? = None,
+  evidence~ : RemoteExecutionEvidence? = None,
+  subject~ : RemoteManagedOutputSubject? = None,
+  measurement~ : RemoteManagedOutputMeasurement? = None,
+  source_observation~ : RemoteSourceObservation? = None,
 ) -> Result[String, DispatchIssue] {
   if current.request.dispatch_request_cid !=
     transition.record.request.dispatch_request_cid ||
@@ -376,7 +376,7 @@ pub fn coordinator_dispatch_transition_durable_json(
 ///|
 pub fn coordinator_dispatch_transition_expected_revision(
   transition : CoordinatorDispatchTransition,
-) -> Int {
+) -> Int32 {
   transition.record.revision
 }
 
@@ -391,7 +391,7 @@ pub fn coordinator_dispatch_transition_attempt_identity(
 fn coordinator_signed_int(
   object : @decode.ObjectView,
   name : String,
-) -> Int raise EvidenceJsonStop {
+) -> Int32 raise EvidenceJsonStop {
   let value = evidence_decoded(
     @decode.safe_integer(evidence_decoded(@decode.required(object, name))),
   )
@@ -670,7 +670,7 @@ pub fn restore_durable_coordinator_dispatch_record(
 ///|
 pub fn durable_coordinator_dispatch_record_revision(
   durable : DurableCoordinatorDispatchRecord,
-) -> Int {
+) -> Int32 {
   durable.revision
 }
 

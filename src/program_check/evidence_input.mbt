@@ -9,8 +9,8 @@ pub fn check_parsed_with_evidence(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : CheckLimits,
-  source_catalog? : PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
+  source_catalog~ : PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> CheckOutcome {
   checking_outcome(program, environment, () => {
     construct_parsed(
@@ -32,9 +32,9 @@ fn construct_parsed(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : CheckLimits,
-  effect_headers? : @syntax.EffectHeaders? = None,
-  source_catalog? : PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
+  effect_headers~ : @syntax.EffectHeaders? = None,
+  source_catalog~ : PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> CheckedProgram raise LocalConstructionFailure {
   let original = prepare_parsed_check_input_owned(
     program,
@@ -56,10 +56,10 @@ fn prepare_parsed_check_input_owned(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : CheckLimits,
-  source_catalog? : PreparedSourceCatalog? = None,
-  binding_work_out? : Ref[Int]? = None,
-  effect_headers? : @syntax.EffectHeaders? = None,
-  source_preparation? : @stages.Source? = None,
+  source_catalog~ : PreparedSourceCatalog? = None,
+  binding_work_out~ : Ref[Int32]? = None,
+  effect_headers~ : @syntax.EffectHeaders? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> ParsedCheckInput raise LocalConstructionFailure {
   if !compile_limits_valid(limits.compilation) {
     raise InvalidLimits

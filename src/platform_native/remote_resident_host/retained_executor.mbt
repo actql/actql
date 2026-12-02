@@ -16,7 +16,7 @@ pub fn install_resident_retained_compute_executor(
   current : @output.NativeRemoteRetainedInputCurrent,
   output_limits : @output.NativeRemoteStandardTaskLimits,
   observe_failure? : (ResidentSourceComputeIssue) -> Unit,
-  release_retired_input? : (() -> Bool)? = None,
+  release_retired_input~ : (() -> Bool)? = None,
 ) -> Result[
   @output.NativeRemoteStandardTaskExecutor,
   ResidentSourceComputeIssue,
@@ -96,7 +96,7 @@ pub fn install_resident_effect_retained_compute_executor(
   current : @output.NativeRemoteRetainedInputCurrent,
   output_limits : @output.NativeRemoteStandardTaskLimits,
   observe_failure? : (ResidentSourceComputeIssue) -> Unit,
-  release_retired_input? : (() -> Bool)? = None,
+  release_retired_input~ : (() -> Bool)? = None,
   retain_computation? : (ResidentSourceCompute) -> Unit,
 ) -> Result[
   @output.NativeRemoteStandardTaskExecutor,
@@ -148,7 +148,7 @@ fn install_resident_retained_executor_owned(
   dispatch : @remote.DispatchRequest,
   definition_cid : String,
   task_key : String,
-  consumer_task : Int,
+  consumer_task : Int32,
   output_limits : @output.NativeRemoteStandardTaskLimits,
   release_retired_input : (() -> Bool)?,
   open_consumer : () -> Result[

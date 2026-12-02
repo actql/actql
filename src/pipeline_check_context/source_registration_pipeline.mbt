@@ -3,7 +3,7 @@
 /// Counts/limits never enter from a replacement caller or reconstructed Source.
 pub fn source_registration_pipeline_work_bound(
   read : SourceRegistrationRead,
-) -> Int? {
+) -> Int32? {
   guard read.state is BuildRegistrations(resolved) &&
     read.arguments is Some(original) else {
     return None

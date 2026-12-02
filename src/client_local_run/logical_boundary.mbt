@@ -26,7 +26,7 @@ pub fn read_local_compute_logical_boundary(
   host : LocalComputeHost,
   original : @host.ClientStructuralExplanationOriginal,
   phase : @strategy.CapturedTaskBoundaryPhase,
-  max_nodes : Int,
+  max_nodes : Int32,
 ) -> Result[
   @host.ClientLogicalTaskBoundaryProjection,
   @host.ClientLogicalTaskBoundaryIssue,

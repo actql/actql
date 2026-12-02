@@ -2,13 +2,13 @@
 #export_name("calendarProjectCalendarList")
 pub fn calendar_project_calendar_list(
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_cursor_units : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_cursor_units : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
 ) -> Result[@catalog.CalendarListPage, @catalog.CalendarListIssue] {
   @catalog.project_calendar_list(bytes, {
     max_bytes,
@@ -26,9 +26,9 @@ pub fn calendar_project_calendar_list(
 pub fn calendar_list_rows_wire(
   page : @catalog.CalendarListPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.CalendarListIssue] {
   @catalog.calendar_list_rows_wire(page, names, max_bytes, max_nodes, max_depth)
 }
@@ -38,11 +38,11 @@ pub fn calendar_list_rows_wire(
 pub fn calendar_list_metadata_json(page : @catalog.CalendarListPage) -> String {
   (
     {
-      "responseSha256": page.response_sha256.to_json(),
-      "rowCount": @catalog.calendar_list_row_count(page).to_json(),
-      "ids": @catalog.calendar_list_ids(page).to_json(),
+      "responseSha256": Json(page.response_sha256),
+      "rowCount": Json(@catalog.calendar_list_row_count(page)),
+      "ids": Json(@catalog.calendar_list_ids(page)),
       "nextPageToken": match page.next_page_token {
-        Some(value) => value.to_json()
+        Some(value) => Json(value)
         None => Json::null()
       },
     } : Json).stringify()
@@ -51,9 +51,9 @@ pub fn calendar_list_metadata_json(page : @catalog.CalendarListPage) -> String {
 ///|
 #export_name("calendarListSchemaWire")
 pub fn calendar_list_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.CalendarListIssue] {
   @catalog.calendar_list_schema_wire(max_bytes, max_nodes, max_depth)
 }

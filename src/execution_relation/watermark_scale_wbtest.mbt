@@ -1,5 +1,5 @@
 ///|
-fn check_watermark_scale(count : Int) -> Unit raise {
+fn check_watermark_scale(count : Int32) -> Unit raise {
   let owner = watermark_owner(
     "{\"type\":\"number\",\"nullable\":false}", "[{\"id\":0,\"time\":0}]", "\"max_skew\":10",
     "mark",

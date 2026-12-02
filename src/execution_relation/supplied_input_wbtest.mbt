@@ -378,9 +378,9 @@ test "bounded supplied projection admits exact work and workspace" {
 
 ///|
 fn long_supplied_projection_fixture(
-  output_text_bytes : Int,
-  output_work? : Int = 6000,
-  max_entries? : Int = 100,
+  output_text_bytes : Int32,
+  output_work~ : Int32 = 6000,
+  max_entries~ : Int32 = 100,
 ) -> (@bounded.Control, BoundedBindingRowsExecution, SuppliedRelationRead) raise {
   let owner = input_owner()
   let text = Array::make(256, "aaaaaaaaaaaaaaaa").join("")
@@ -456,8 +456,8 @@ test "bounded supplied projection stops during admitted output retention" {
 
 ///|
 fn nested_supplied_projection_fixture(
-  count : Int,
-  output_nodes : Int,
+  count : Int32,
+  output_nodes : Int32,
 ) -> (@bounded.Control, BoundedBindingRowsExecution, SuppliedRelationRead) raise {
   let seed_owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"items\":{\"type\":\"array\",\"nullable\":false,\"items\":{\"type\":\"number\",\"nullable\":false}}},\"rows\":[{\"items\":[1]}]},\"as\":\"seed\"}]",

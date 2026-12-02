@@ -16,7 +16,7 @@ test "original submitted Debug intent selects its first same-Request compiler an
     let original = request_submitted_intent_original(parent, input).unwrap()
     let original_source = parent.held_program.unwrap()
     let checks = child._observed_semantic_check_calls
-    finish_request_computation_preparation(parent, input).unwrap()
+    finish_request_computation_preparation(parent, input)
     let prepared = parent.compiled_program.unwrap()
     let graph = @publication_host.prepared_client_graph(prepared)
     assert_eq(@strategy.graph_task_count(graph), if debug { 3 } else { 1 })
@@ -56,7 +56,7 @@ test "normal Request terminal selects the original Pure inventory and consumes c
   assert_eq(@syntax.program_preparation_data(program).effect_members, 0)
   assert_true(child.effect_limits is None)
   assert_true(physical_equal(parent.computation_limits.unwrap(), limits))
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_preparation(parent, input)
   assert_true(
     parent.phase == ProgramCompiled && parent.compiled_program is Some(_),
   )
@@ -70,7 +70,9 @@ test "normal Request terminal selects the original Pure inventory and consumes c
   )
   let usage = @resources.ledger_usage(parent.ledger)
   assert_true(
-    finish_request_computation_preparation(parent, input)
+    (Ok(finish_request_computation_preparation(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), usage)
@@ -105,7 +107,7 @@ test "normal Request terminal selects the original Effect inventory Parameters a
   assert_true(
     physical_equal(child.arguments.unwrap().supplied.unwrap(), supplied),
   )
-  finish_request_computation_preparation(parent, input).unwrap()
+  finish_request_computation_preparation(parent, input)
   assert_true(
     parent.phase == EffectCompiled && parent.compiled_effect is Some(_),
   )
@@ -115,7 +117,9 @@ test "normal Request terminal selects the original Effect inventory Parameters a
   assert_true(child.phase == Transferred && parent.program_check is None)
   let usage = @resources.ledger_usage(parent.ledger)
   assert_true(
-    finish_request_computation_preparation(parent, input)
+    (Ok(finish_request_computation_preparation(parent, input)) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), usage)
@@ -134,7 +138,9 @@ test "normal Request terminal retains the actual typed rejection without compile
       ),
     ),
   )
-  let result = finish_request_computation_preparation(parent, input)
+  let result = Ok(finish_request_computation_preparation(parent, input)) catch {
+    issue => Err(issue)
+  }
   guard result is Err(CheckOutcome(@checked.Rejected(original))) else {
     fail("Original negative Take rejection must survive terminal handoff")
   }
@@ -146,8 +152,10 @@ test "normal Request terminal retains the actual typed rejection without compile
   assert_true(child.compiled_program is None && child.compiled_effect is None)
   assert_true(child.phase == SemanticCheckRejected)
   let before = @resources.ledger_usage(parent.ledger)
-  guard finish_request_computation_preparation(parent, input)
-    is Err(CheckOutcome(@checked.Rejected(same))) else {
+  let repeated = Ok(finish_request_computation_preparation(parent, input)) catch {
+    issue => Err(issue)
+  }
+  guard repeated is Err(CheckOutcome(@checked.Rejected(same))) else {
     fail(
       "Reading retained rejection must not become WrongPhase or repeat check",
     )

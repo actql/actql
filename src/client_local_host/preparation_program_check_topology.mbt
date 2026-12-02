@@ -102,18 +102,12 @@ fn[I, P] topology_quote_still_original(
 // survives a declined grow; external callbacks cannot move it to another step.
 fn[I, P] inspect_program_check_source_topology(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceTopologyEntryPrepared {
-    match reconcile_program_check_source_topology_entry(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_source_topology_entry(owner)
   }
   if owner.phase == SourceTopologyBodyReturned {
-    match reconcile_program_check_source_topology(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_source_topology(owner)
   }
   guard !owner.busy &&
     (
@@ -126,7 +120,7 @@ fn[I, P] inspect_program_check_source_topology(
     owner.source_registration is Some(original) &&
     @checked.parsed_source_context_input(original) is Some(Ok(context)) &&
     @context.sourceview_context_topology_read(context) is Some(read) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   if owner.phase == SourceTopologyEntryComplete ||
     owner.phase == SourceTopologyBodyRetained {
@@ -134,7 +128,7 @@ fn[I, P] inspect_program_check_source_topology(
     guard topology_phase_supported(phase) &&
       @stage_results.local_program_read_constructor_position(read)
       is Some((stage, position)) else {
-      return Err(WrongPhase)
+      raise WrongPhase
     }
     owner.source_body_quote = None
     owner.topology_quoted_phase = phase
@@ -144,22 +138,19 @@ fn[I, P] inspect_program_check_source_topology(
   }
   if !topology_quote_still_original(owner, read) {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   if owner.phase == SourceTopologyBodyInspectionInitial {
     owner.busy = true
-    let result = inspect_program_check_source_topology_owned(owner, input, read)
-    owner.busy = false
-    match result {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    defer {
+      owner.busy = false
     }
+    inspect_program_check_source_topology_owned(owner, input, read)
   }
   if !topology_quote_still_original(owner, read) {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
-  Ok(())
 }
 
 ///|
@@ -167,28 +158,22 @@ fn[I, P] inspect_program_check_source_topology_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   read : @stage_results.LocalProgramRead,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
-  match
-    grow_program_check_source_body(
-      owner, input, program_topology_quotation_bytes,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+) -> Unit raise ClientProgramCheckPreparationIssue {
+  grow_program_check_source_body(owner, input, program_topology_quotation_bytes)
   guard topology_quote_still_original(owner, read) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   // Returned work can span quantity observation and the later capacity grow.
   // Resume/return are internal original-state transitions, not current/I/O.
   let inspect_work = owner.topology_quoted_phase == @stage_results.PipelineKeys ||
     owner.topology_quoted_phase == @stage_results.PipelineRankings
   if inspect_work {
-    guard owner.topology_work is Some(work) else { return Err(WrongPhase) }
+    guard owner.topology_work is Some(work) else { raise WrongPhase }
     match @resources.resume_preparation_phase_work_continuation64(work) {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(_) => ()
     }
@@ -216,20 +201,17 @@ fn[I, P] inspect_program_check_source_topology_owned(
     )
     is Some(peak) else {
     owner.phase = Failed
-    return Err(Overflow)
+    raise Overflow
   }
   if inspect_work {
-    match charge_program_topology_observed_work(owner, read) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    charge_program_topology_observed_work(owner, read)
     match
       @resources.return_preparation_phase_work_continuation64(
         owner.topology_work.unwrap(),
       ) {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(_) => ()
     }
@@ -241,7 +223,6 @@ fn[I, P] inspect_program_check_source_topology_owned(
   owner.source_body_quote = Some((peak, peak))
   owner.environment_scratch = None
   owner.phase = SourceTopologyBodyQuoted
-  Ok(())
 }
 
 ///|
@@ -251,26 +232,21 @@ fn[I, P] inspect_program_check_source_topology_owned(
 /// core stages, Result and Context bodies still need their original recipes.
 pub fn[I, P] advance_program_check_source_topology(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @stage_results.LocalProgramReadPhase,
-  ClientProgramCheckPreparationIssue,
-] {
-  match inspect_program_check_source_topology(owner) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+) -> @stage_results.LocalProgramReadPhase raise ClientProgramCheckPreparationIssue {
+  inspect_program_check_source_topology(owner)
   guard !owner.busy &&
     owner.phase == SourceTopologyBodyQuoted &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) &&
     @checked.parsed_source_context_input(original) is Some(Ok(context)) &&
     @context.sourceview_context_topology_read(context) is Some(read) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = advance_program_check_source_topology_owned(owner, input, read)
-  owner.busy = false
-  result
+  defer {
+    owner.busy = false
+  }
+  advance_program_check_source_topology_owned(owner, input, read)
 }
 
 ///|
@@ -278,21 +254,15 @@ fn[I, P] advance_program_check_source_topology_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   read : @stage_results.LocalProgramRead,
-) -> Result[
-  @stage_results.LocalProgramReadPhase,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @stage_results.LocalProgramReadPhase raise ClientProgramCheckPreparationIssue {
   let (peak, _) = owner.source_body_quote.unwrap()
   let additional = peak - program_topology_quotation_bytes
   if additional > 0L {
-    match grow_program_check_source_body(owner, input, additional) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    grow_program_check_source_body(owner, input, additional)
   }
   guard topology_quote_still_original(owner, read) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let first = owner.topology_work is None
   let work = match owner.topology_work {
@@ -300,7 +270,7 @@ fn[I, P] advance_program_check_source_topology_owned(
       match @resources.resume_preparation_phase_work_continuation64(work) {
         Err(issue) => {
           owner.phase = Failed
-          return Err(Work(issue))
+          raise Work(issue)
         }
         Ok(_) => work
       }
@@ -308,7 +278,7 @@ fn[I, P] advance_program_check_source_topology_owned(
       guard @stage_results.local_program_read_work_bound(read) is Some(bound) &&
         @stage_results.local_program_read_owned_work(read) is Some(prior) else {
         owner.phase = Failed
-        return Err(WrongPhase)
+        raise WrongPhase
       }
       let work = match
         @resources.begin_preparation_phase_work_continuation64(
@@ -319,7 +289,7 @@ fn[I, P] advance_program_check_source_topology_owned(
         ) {
         Err(issue) => {
           owner.phase = Failed
-          return Err(Work(issue))
+          raise Work(issue)
         }
         Ok(work) => work
       }
@@ -337,7 +307,7 @@ fn[I, P] advance_program_check_source_topology_owned(
     if @stage_results.local_program_read_owned_work(read) is Some(observed) {
       if observed < owner.topology_observed_work {
         owner.phase = Failed
-        return Err(WrongPhase)
+        raise WrongPhase
       }
       match
         @resources.spend_preparation_phase_work_continuation64(
@@ -346,21 +316,21 @@ fn[I, P] advance_program_check_source_topology_owned(
         ) {
         Err(issue) => {
           owner.phase = Failed
-          return Err(Work(issue))
+          raise Work(issue)
         }
         Ok(_) => owner.topology_observed_work = observed
       }
       match @resources.return_preparation_phase_work_continuation64(work) {
         Err(issue) => {
           owner.phase = Failed
-          return Err(Work(issue))
+          raise Work(issue)
         }
         Ok(_) => ()
       }
     }
     // The complete construction peak remains backed until actual clear.
     owner.phase = SourceTopologyBodyFailed
-    return Ok(phase)
+    return phase
   }
   let expected = match previous {
     LocalInputs => @stage_results.Imports
@@ -377,7 +347,7 @@ fn[I, P] advance_program_check_source_topology_owned(
     | PipelineCoreDeltaContracts => phase
     _ => {
       owner.phase = Failed
-      return Err(WrongPhase)
+      raise WrongPhase
     }
   }
   guard @stage_results.local_program_read_constructor_position(read)
@@ -408,7 +378,7 @@ fn[I, P] advance_program_check_source_topology_owned(
     @stage_results.local_program_read_owned_work(read) is Some(spent) &&
     spent >= owner.topology_observed_work else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   match
     @resources.spend_preparation_phase_work_continuation64(
@@ -417,7 +387,7 @@ fn[I, P] advance_program_check_source_topology_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => owner.topology_observed_work = spent
   }
@@ -443,24 +413,21 @@ fn[I, P] advance_program_check_source_topology_owned(
     is Some(backed) &&
     held <= backed else {
     owner.phase = Failed
-    return Err(Overflow)
+    raise Overflow
   }
   // Retained-buffer observations also belong to the SAME original meter.
-  match charge_program_topology_observed_work(owner, read) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  charge_program_topology_observed_work(owner, read)
   match @resources.return_preparation_phase_work_continuation64(work) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => ()
   }
   owner.source_body_quote = Some((peak, held))
   owner.environment_scratch = Some(peak + owner.topology_replaced_bytes - held)
   owner.phase = SourceTopologyBodyReturned
-  Ok(phase)
+  phase
 }
 
 ///|
@@ -468,7 +435,7 @@ fn[I, P] advance_program_check_source_topology_owned(
 /// previously retained typed body stay with this SAME preparation parent.
 pub fn[I, P] reconcile_program_check_source_topology(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceTopologyBodyReturned,
@@ -494,12 +461,12 @@ fn program_topology_extent_cost(
 fn[I, P] charge_program_topology_observed_work(
   owner : ClientProgramCheckPreparation[I, P],
   read : @stage_results.LocalProgramRead,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   guard owner.topology_work is Some(work) &&
     @stage_results.local_program_read_owned_work(read) is Some(observed) &&
     observed >= owner.topology_observed_work else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   match
     @resources.spend_preparation_phase_work_continuation64(
@@ -508,11 +475,8 @@ fn[I, P] charge_program_topology_observed_work(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      Err(Work(issue))
+      raise Work(issue)
     }
-    Ok(_) => {
-      owner.topology_observed_work = observed
-      Ok(())
-    }
+    Ok(_) => owner.topology_observed_work = observed
   }
 }

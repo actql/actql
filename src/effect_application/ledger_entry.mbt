@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectLedgerIssue {
   InvalidLimits
   InvalidWire
@@ -6,7 +7,7 @@ pub(all) enum EffectLedgerIssue {
   InvalidIdentity
   InvalidTransition
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct EffectLedgerEntry {
@@ -96,9 +97,9 @@ fn ledger_state(text : String) -> EffectRowState? {
 ///|
 pub fn admit_effect_ledger_entry(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectLedgerEntry, EffectLedgerIssue] {
   if max_wire_bytes < 1 ||
     max_wire_bytes > 1000000 ||
@@ -234,7 +235,7 @@ pub fn effect_ledger_entry_wire(entry : EffectLedgerEntry) -> String {
 }
 
 ///|
-pub fn effect_ledger_entry_state_code(entry : EffectLedgerEntry) -> Int {
+pub fn effect_ledger_entry_state_code(entry : EffectLedgerEntry) -> Int32 {
   match entry.state {
     Prepared => 0
     Dispatching => 1

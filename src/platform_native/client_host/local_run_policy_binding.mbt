@@ -53,7 +53,7 @@ pub(all) enum NativeLocalRunPolicyPreparation {
 fn local_run_policy_selected(
   host : NativeLocalHostConnection,
   name : String,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeLocalSelectedFile, NativeClientRunJournalIssue] {
   let selected = match capture {
     None => host.selected_configuration(name)
@@ -182,9 +182,9 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
   run_file : String,
   retention_file : String,
   store_file : String,
-  capture? : NativeLocalJournalCapture? = None,
-  reads? : NativeClientJournalReadAccess? = None,
-  sdk_roles? : @host.ClientLocalProductSDKSettings? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
+  sdk_roles~ : @host.ClientLocalProductSDKSettings? = None,
 ) -> Result[NativeLocalRunPolicyBinding, NativeClientRunJournalIssue] {
   if sdk_roles is Some(roles) &&
     (
@@ -430,12 +430,12 @@ fn NativeLocalRunPolicyBinding::current_for(
 }
 
 ///|
-const SAVED_SDK_READ_BYTES : Int = 8192
+const SAVED_SDK_READ_BYTES : Int32 = 8192
 
 ///|
 fn saved_sdk_read_construction_working(
-  input_bytes : Int,
-  profile_bytes : Int,
+  input_bytes : Int32,
+  profile_bytes : Int32,
 ) -> (Int64, Int64)? {
   guard input_bytes > 0 &&
     input_bytes <= SAVED_SDK_READ_BYTES &&
@@ -608,9 +608,9 @@ fn NativeLocalRunPolicyBinding::admit_saved_run_policy(
 fn NativeLocalRunPolicyBinding::restore_read_original(
   self : NativeLocalRunPolicyBinding,
   record : NativeClientRunRecord,
-  reads? : NativeClientJournalReadAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
-  stdout? : Bool = false,
+  reads~ : NativeClientJournalReadAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  stdout~ : Bool = false,
 ) -> Result[
   (NativeClientSubmissionReference, @host.ClientLocalRunPolicyOriginal),
   NativeClientRunJournalIssue,
@@ -764,7 +764,7 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
   now : Double,
   current_read : () -> Bool,
   current_submission : () -> Bool,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeLocalRunPolicyPreparation, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   match
@@ -890,8 +890,8 @@ fn NativeLocalRunPolicyBinding::accept_submitted_run_with_operations(
   original : @host.ClientLocalRunPolicyOriginal,
   now : Double,
   current : () -> Bool,
-  operations? : NativeClientJournalOperationAccess? = None,
-  managed? : @local.ClientInstalledManagedRun? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  managed~ : @local.ClientInstalledManagedRun? = None,
 ) -> Result[NativeClientSubmittedIntentRecord, NativeClientRunJournalIssue] {
   match
     self.host.journal.authorize_submitted_run(
@@ -1046,8 +1046,8 @@ fn NativeLocalRunPolicyBinding::lookup_submitted_run_policy_with_operations(
   request : @host.ClientRequestIdentity,
   now : Double,
   current : () -> Bool,
-  operations? : NativeClientJournalOperationAccess? = None,
-  stdout_restore? : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  stdout_restore~ : NativeLocalJournalCapture? = None,
 ) -> Result[@host.ClientLocalRunPolicyOriginal, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   let submission = match

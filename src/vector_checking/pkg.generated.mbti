@@ -34,7 +34,7 @@ pub fn score_contract_minimum(ScoreContract) -> Double
 
 pub fn score_contract_normalization(ScoreContract) -> String
 
-pub fn spend(Budget, @decode_core.Cursor, Int) -> Unit raise Stop
+pub fn spend(Budget, @decode_core.Cursor, Int32) -> Unit raise Stop
 
 // Errors
 pub(all) suberror Stop {
@@ -44,9 +44,9 @@ pub(all) suberror Stop {
 // Types and methods
 pub(all) struct Budget {
   limits : Limits
-  mut work : Int
-  mut nodes : Int
-  mut text : Int
+  mut work : Int32
+  mut nodes : Int32
+  mut text : Int32
 }
 
 pub struct Issue {
@@ -55,6 +55,7 @@ pub struct Issue {
   span : @source_span.Span
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IssueKind {
   InvalidLimits
   BudgetExceeded
@@ -84,20 +85,21 @@ pub(all) enum IssueKind {
   MissingScoreContract
   ScoreContractMismatch
   RankingInputMismatch
-} derive(Eq, @debug.Debug)
-
-pub(all) struct Limits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
 }
 
+pub(all) struct Limits {
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Metric {
   Cosine
   Dot
   L2
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ScoreContract {
   domain : String
@@ -106,11 +108,12 @@ pub struct ScoreContract {
   maximum : Double
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct Usage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
-} derive(Eq, @debug.Debug)
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
+}
 
 // Type aliases
 

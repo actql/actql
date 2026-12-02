@@ -2,7 +2,7 @@
 /// Immutable operation observation retaining the actual input originals even
 /// when binding fails. It neither issues a scope nor acknowledges physical I/O.
 struct InstalledArenaLocalHostResourcesReply {
-  operation : Int
+  operation : Int32
   read : InstalledArenaOriginalRead
   sqlite : InstalledArenaSqliteLibrary
   original : InstalledArenaLocalHostResources?
@@ -15,7 +15,7 @@ struct InstalledArenaLocalHostResourcesReply {
 /// existing Owner; the caller's declared control envelope is not subtracted.
 pub fn installed_arena_capacity_scalar(
   host : InstalledArenaHost,
-  index : Int,
+  index : Int32,
 ) -> Int64 {
   let backing = match host.original_backing() {
     Err(_) => return -1L
@@ -50,7 +50,7 @@ pub fn bind_installed_local_host_resources_reply(
 pub fn operate_installed_local_host_resources_reply(
   host : InstalledArenaHost,
   original : InstalledArenaLocalHostResources,
-  operation : Int,
+  operation : Int32,
 ) -> InstalledArenaLocalHostResourcesReply {
   let (tag, result) = match operation {
     2 => (2, host.require_local_host_resources_current(original))
@@ -114,7 +114,7 @@ pub fn InstalledArenaLocalHostResourcesReply::original_resources(
 ///|
 pub fn InstalledArenaLocalHostResourcesReply::operation_tag(
   self : InstalledArenaLocalHostResourcesReply,
-) -> Int {
+) -> Int32 {
   self.operation
 }
 
@@ -123,7 +123,7 @@ pub fn InstalledArenaLocalHostResourcesReply::operation_tag(
 /// original child Unknown is not collapsed into a known refusal or a close ACK.
 pub fn InstalledArenaLocalHostResourcesReply::issue_origin(
   self : InstalledArenaLocalHostResourcesReply,
-) -> Int {
+) -> Int32 {
   match self.issue {
     None => 0
     Some(Domain(_)) => 1
@@ -135,7 +135,7 @@ pub fn InstalledArenaLocalHostResourcesReply::issue_origin(
 ///|
 pub fn InstalledArenaLocalHostResourcesReply::issue_family(
   self : InstalledArenaLocalHostResourcesReply,
-) -> Int {
+) -> Int32 {
   match self.issue {
     None => 0
     Some(Domain(@bootstrap.Bootstrap(issue))) =>

@@ -21,31 +21,31 @@ test "normal actual intent finish retains the original SQL compiler continuation
   |> ignore
   client_program_finish_request_submitted_intent(parent, receipt).unwrap()
   let checked = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    source,
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  )
+      parent,
+      receipt,
+      source,
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   match result {
     Err(@client_local_host.QuerySyntax(@client_local_host.Request(issue))) =>
       println(
         "Actual original typed query Request refusal: " +
-        issue.to_repr().to_string(),
+        @debug.Debug::to_repr(issue).to_string(),
       )
     Err(@client_local_host.QuerySyntax(@client_local_host.Work(issue))) =>
       println(
         "Actual original typed query Work refusal: " +
-        issue.to_repr().to_string(),
+        @debug.Debug::to_repr(issue).to_string(),
       )
     Err(issue) => {
       let original : Error = issue
@@ -82,19 +82,19 @@ test "normal native Program after original intent keeps typed preparation and or
   client_program_finish_request_submitted_intent(parent, receipt).unwrap()
   let intent = client_program_request_submitted_intent_original(parent, receipt).unwrap()
   let checked = client_program_prepare_request_native_computation(
-    parent,
-    receipt,
-    request_diagnostic_test_json(document),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  )
+      parent,
+      receipt,
+      request_diagnostic_test_json(document),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      )
+      ).0
     Err(issue) => Err(issue)
   }
   let same_intent = client_program_request_submitted_intent_original(

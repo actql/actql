@@ -6,8 +6,8 @@
 pub fn client_program_select_installed_source_input(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Result[
   @acquisition.SourceAcquisitionRoute,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -22,8 +22,8 @@ pub fn client_program_select_installed_source_input(
 pub fn client_program_select_installed_effect_source_input(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Result[
   @acquisition.SourceAcquisitionRoute,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -37,12 +37,12 @@ pub fn client_program_select_installed_effect_source_input(
 /// Normal Effect Whole capture uses its trusted Source page envelope.
 #export_name("clientProgramInstalledEffectRowInputPolicy")
 pub fn client_program_installed_effect_row_input_policy(
-  max_pages : Int,
-  max_rows : Int,
-  max_page_bytes : Int,
-  max_page_nodes : Int,
-  max_page_depth : Int,
-  max_page_rows : Int,
+  max_pages : Int32,
+  max_rows : Int32,
+  max_page_bytes : Int32,
+  max_page_nodes : Int32,
+  max_page_depth : Int32,
+  max_page_rows : Int32,
 ) -> Result[
   @client_row_source_host.RowInputLimits,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -60,12 +60,12 @@ pub fn client_program_prepare_whole_source_capacity(
   declaration : @client_row_source_host.RowDeclaration,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
   provider : @execution.ExecutionCapacity?,
-  max_rows : Int,
-  max_page_bytes : Int,
-  max_page_nodes : Int,
-  max_page_depth : Int,
-  max_page_rows : Int,
-  max_pages : Int,
+  max_rows : Int32,
+  max_page_bytes : Int32,
+  max_page_nodes : Int32,
+  max_page_depth : Int32,
+  max_page_rows : Int32,
+  max_pages : Int32,
 ) -> Result[
   @client_local_host.ClientInstalledWholeSourceCapacity,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -170,7 +170,7 @@ pub fn client_program_installed_managed_source_input_kind(
 pub fn client_program_whole_source_check_compute_binding(
   capture : @client_row_source_host.RowSourceCapture,
   dag : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Result[Unit, @client_row_source_host.RowHostIssue] {
   @client_row_source_host.check_row_input_compute_binding(capture, dag, task)
 }
@@ -229,9 +229,9 @@ pub fn client_program_issue_whole_source_publication_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @client_local_host.ClientClosedValuesPreparationIssue,
@@ -396,13 +396,18 @@ pub fn client_program_open_installed_managed_capture_host(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   sources : Array[@query.CapturedInputSource],
-) -> Result[
+) -> ClientNodeReply[
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @client_local_host.ClientInstalledCaptureHostIssue,
 ] {
-  @client_local_host.open_installed_managed_capture_host(
-    owner, prepared, request, sources,
-  ).map(value => value.0)
+  let result = Ok(
+    @client_local_host.open_installed_managed_capture_host(
+      owner, prepared, request, sources,
+    ).0,
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -412,13 +417,18 @@ pub fn client_program_open_installed_managed_keyed_capture_host(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   lookup : @publication_host.ClientKeyedLookupInput,
-) -> Result[
+) -> ClientNodeReply[
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @client_local_host.ClientInstalledCaptureHostIssue,
 ] {
-  @client_local_host.open_installed_managed_keyed_capture_host(
-    owner, prepared, request, lookup,
-  ).map(value => value.0)
+  let result = Ok(
+    @client_local_host.open_installed_managed_keyed_capture_host(
+      owner, prepared, request, lookup,
+    ).0,
+  ) catch {
+    issue => Err(issue)
+  }
+  ClientNodeReply(result)
 }
 
 ///|
@@ -522,13 +532,13 @@ pub fn client_program_whole_source_issue_source_evidence_wire(
 pub fn client_program_effect_direct_source_coordinates(
   prepared : @publication_host.PreparedClientEffectComputation,
 ) -> Result[
-  Array[Array[Int]],
+  FixedArray[FixedArray[Int32]],
   @publication_host.ClientDirectAcquisitionOccurrenceIssue,
 ] {
   @publication_host.select_client_effect_direct_acquisition_occurrences(
     prepared, 1000000,
   ).map(value => {
-    Array::makei(
+    FixedArray::makei(
       @publication_host.client_direct_acquisition_occurrence_count(value),
       slot => {
         let (stage, input, task) = @publication_host.client_direct_acquisition_occurrence_at(
@@ -571,7 +581,7 @@ pub fn client_program_issue_installed_whole_effect_source_unit(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-  slot : Int,
+  slot : Int32,
   captured : @query.CapturedInputSource,
   identity : @query.CapturedSourceRelationIdentity,
   capacity : @client_local_host.ClientInstalledWholeSourceCapacity,
@@ -579,9 +589,9 @@ pub fn client_program_issue_installed_whole_effect_source_unit(
   observation : @publication.RunEvidenceValue,
   authority_scope_cid : String,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectAcquiredEvidence,
   @publication_host.ClientEffectAcquiredEvidenceIssue,
@@ -627,9 +637,9 @@ pub fn client_program_issue_installed_effect_direct_sources_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -683,7 +693,7 @@ pub fn client_program_issue_installed_effect_direct_sources_invocation(
 #export_name("clientProgramInstalledEffectManagedPlanWholeSource")
 pub fn client_program_installed_effect_managed_plan_whole_source(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     @acquisition.SourceAcquisition,
@@ -703,7 +713,7 @@ pub fn client_program_installed_effect_managed_source_input_kind(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[String, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.installed_effect_managed_source_input_kind(
     owner, prepared, request, occurrence,
@@ -717,7 +727,7 @@ pub fn client_program_installed_effect_managed_whole_source_read(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   declaration : @client_row_source_host.RowDeclaration,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     @client_local_host.ClientInstalledSourceRead,
@@ -787,11 +797,11 @@ pub fn client_program_issue_effect_whole_source_input_logical(
 /// Immutable policy DATA from the same installed Source constructor as Pure.
 #export_name("clientProgramInstalledRowInputPolicy")
 pub fn client_program_installed_row_input_policy(
-  max_rows : Int,
-  max_page_bytes : Int,
-  max_page_nodes : Int,
-  max_page_depth : Int,
-  max_page_rows : Int,
+  max_rows : Int32,
+  max_page_bytes : Int32,
+  max_page_nodes : Int32,
+  max_page_depth : Int32,
+  max_page_rows : Int32,
 ) -> @client_row_source_host.RowInputLimits {
   @client_local_host.installed_row_input_policy(
     max_rows, max_page_bytes, max_page_nodes, max_page_depth, max_page_rows,
@@ -849,7 +859,7 @@ pub fn client_program_restore_whole_source_capture(
 pub fn client_program_source_capture_retain_input(
   value : @client_local_host.ClientAccountedSourceCapture,
   dag : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Result[Unit, @client_local_host.ClientSourceCaptureIssue] {
   @client_local_host.retain_accounted_client_source_capture_input(
     value, dag, task,
@@ -985,11 +995,11 @@ pub fn client_program_prepare_duckdb_whole_source_capacity(
   prepared : @publication_host.PreparedClientProgram,
   selection : @acquisition.SourceAcquisitionRoute,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
-  max_rows : Int,
-  max_page_bytes : Int,
-  max_page_nodes : Int,
-  max_page_depth : Int,
-  max_page_rows : Int,
+  max_rows : Int32,
+  max_page_bytes : Int32,
+  max_page_nodes : Int32,
+  max_page_depth : Int32,
+  max_page_rows : Int32,
 ) -> Result[
   @client_local_host.ClientInstalledWholeSourceCapacity,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -1039,7 +1049,7 @@ pub fn client_program_duckdb_whole_source_sql(
   capacity : @client_local_host.ClientInstalledWholeSourceCapacity,
   database_schema : String,
   table : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @client_row_source_host.RowHostIssue] {
   @client_local_host.render_installed_catalog_source_sql(
     capacity, database_schema, table, max_bytes,
@@ -1056,8 +1066,8 @@ pub fn client_program_duckdb_whole_source_accept_page(
   charge : @client_row_source_host.RowPageCharge,
   fields_wire : String,
   columns_wire : String,
-  rows : Int,
-) -> Result[Int, @client_row_source_host.RowHostIssue] {
+  rows : Int32,
+) -> Result[Int32, @client_row_source_host.RowHostIssue] {
   match
     @client_row_source_host.check_native_row_input_original(run, acquisition) {
     Ok(_) => ()
@@ -1159,7 +1169,7 @@ pub fn client_program_duckdb_whole_source_charge_response(
 ///|
 /// Actual selected native scalar-column codec depth, not a reader column ratio.
 #export_name("clientProgramDuckDBWholeSourcePageDepth")
-pub fn client_program_duckdb_whole_source_page_depth() -> Int {
+pub fn client_program_duckdb_whole_source_page_depth() -> Int32 {
   @duckdb_input.transport_column_frame_depth()
 }
 
@@ -1255,13 +1265,13 @@ pub fn client_program_prepare_installed_managed_whole_sources_plan_at_query_time
 pub fn client_program_direct_source_coordinates(
   prepared : @publication_host.PreparedClientProgram,
 ) -> Result[
-  Array[Array[Int]],
+  FixedArray[FixedArray[Int32]],
   @publication_host.ClientDirectAcquisitionOccurrenceIssue,
 ] {
   @publication_host.select_client_direct_acquisition_occurrences(
     prepared, 1000000,
   ).map(value => {
-    Array::makei(
+    FixedArray::makei(
       @publication_host.client_direct_acquisition_occurrence_count(value),
       slot => {
         let (stage, input, task) = @publication_host.client_direct_acquisition_occurrence_at(
@@ -1280,7 +1290,7 @@ pub fn client_program_installed_managed_whole_source_read_at(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   declaration : @client_row_source_host.RowDeclaration,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     @client_local_host.ClientInstalledSourceRead,
@@ -1328,9 +1338,9 @@ pub fn client_program_issue_whole_sources_publication_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @client_local_host.ClientClosedValuesPreparationIssue,
@@ -1366,11 +1376,11 @@ pub fn client_program_prepare_request_model_whole_inputs_component_capture_modul
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   @client_local_host.ClientRequestProgramPlanIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let prepared = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -1396,7 +1406,10 @@ pub fn client_program_prepare_request_model_whole_inputs_component_capture_modul
         }
       })
     }),
-  )
+  ) catch {
+    issue => return ClientNodeReply(Err(issue))
+  }
+  ClientNodeReply(Ok(prepared))
 }
 
 ///|

@@ -5,8 +5,8 @@ pub fn star_column_projection(
   query : Query,
   projection : Projection,
   column : String,
-  object_field? : Bool = false,
-  anonymous? : Bool = false,
+  object_field~ : Bool = false,
+  anonymous~ : Bool = false,
 ) -> Projection {
   let name : NamePart = { value: column, quoted: true, }
   for value in projection.replacements {

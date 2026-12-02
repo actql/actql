@@ -1,9 +1,9 @@
 ///|
 priv struct Budget {
   limits : Limits
-  mut work : Int
-  mut nodes : Int
-  mut text : Int
+  mut work : Int32
+  mut nodes : Int32
+  mut text : Int32
 }
 
 ///|
@@ -30,7 +30,7 @@ fn[T] decoded(result : Result[T, @decode.Issue]) -> T raise Stop {
 }
 
 ///|
-fn spend(b : Budget, c : @decode.Cursor, n : Int) -> Unit raise Stop {
+fn spend(b : Budget, c : @decode.Cursor, n : Int32) -> Unit raise Stop {
   if n > b.work {
     fail(c, BudgetExceeded)
   }

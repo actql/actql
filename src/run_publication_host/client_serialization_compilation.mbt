@@ -6,11 +6,11 @@ pub fn issue_prepared_client_serialization_compilation(
   owner : PreparedClientProgram,
   component : ClientSerializationPlanGraph,
   manifests : ClientCompilationManifests,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   issue_prepared_client_serialization_compilation_owned(
     owner, component, manifests, max_facts, max_witnesses, max_wire_bytes, max_nodes,
@@ -26,11 +26,11 @@ pub fn observe_prepared_client_serialization_plan_encoding(
   owner : PreparedClientProgram,
   component : ClientSerializationPlanGraph,
   manifests : ClientCompilationManifests,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   nodes_out~ : Ref[Int64],
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   nodes_out.val = 0L
@@ -52,12 +52,12 @@ fn issue_prepared_client_serialization_compilation_owned(
   owner : PreparedClientProgram,
   component : ClientSerializationPlanGraph,
   manifests : ClientCompilationManifests,
-  max_facts : Int,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  plan_encoding_nodes_out? : Ref[Int64]? = None,
+  max_facts : Int32,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  plan_encoding_nodes_out~ : Ref[Int64]? = None,
 ) -> Result[ClientTaskCompilation, ClientTaskCompilationIssue] {
   if !physical_equal(owner, component.owner) {
     return Err(ForeignSerializationOwner)

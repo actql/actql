@@ -2,19 +2,20 @@
 /// Original score-declaration output and its sequential nested read overlap.
 /// Counts and text lengths belong to the selected original score map only.
 /// No score/domain/value admission, inferred identity or authority is supplied.
+#derive(Eq, Debug)
 pub(all) struct RankingReadConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   retained_utf16_units : Int64
   scratch_utf16_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn ranking_scores_construction_inventory(
   geometry : @decode.SubtreeGeometry,
-  scores : Int,
+  scores : Int32,
   total_field_name_utf16_units : Int64,
-  max_field_name_utf16_units : Int,
+  max_field_name_utf16_units : Int32,
 ) -> RankingReadConstructionInventory? {
   let g = geometry
   if scores < 0 ||

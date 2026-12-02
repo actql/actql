@@ -6,8 +6,8 @@
 /// Node count bounds fields and containers independently; text is the complete
 /// original key/value UTF16 bound, not a Catalog or policy allowance.
 pub fn cursor_import_construction_extent(
-  nodes : Int,
-  text_utf16 : Int,
+  nodes : Int32,
+  text_utf16 : Int32,
 ) -> @source.JsonLiteralConstructionExtent? {
   if nodes < 1 || text_utf16 < 0 {
     return None

@@ -1,7 +1,7 @@
 ///|
 pub type ClientNodeSubmissionPhysicalRowReply = Result[
   @publication_host.ClientJournalPhysicalRow?,
-  Int,
+  Int32,
 ]
 
 ///|
@@ -73,13 +73,13 @@ pub fn client_prepare_node_submission_preparing(
   authority_low : Double,
   authority_high : Double,
   authority_body : Bytes,
-  max_records : Int,
+  max_records : Int32,
   max_retained_low : Double,
   max_retained_high : Double,
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_submission : ClientNodeJournalDecodeFunding,
   fund_run : ClientNodeJournalDecodeFunding,
-  fund_construction : (Int, Int, Int) -> Bool,
+  fund_construction : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
   initial_problem : (String, String, String, String)?,
 ) -> Result[
@@ -163,7 +163,7 @@ pub fn client_prepare_node_submission_preparing(
         "ClientSubmittedIntentConflict"
       @publication_host.ClientSubmittedJournalAppendIssue::CapacityExceeded
       | @publication_host.ClientSubmittedJournalAppendIssue::Encoding(
-        @publication_host.CapacityExceeded
+        @publication_host.CapacityExceeded,
       ) => "ClientSubmittedIntentCapacity"
       _ => "ClientSubmittedIntentCustodyLost"
     }
@@ -193,7 +193,7 @@ pub fn client_bind_node_submission_preparing_attempt(
   plan : @publication_host.ClientNodeSubmissionPreparing,
   namespace_id : String,
   attempt_id : String,
-  fund : (Int, Int, Int) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
 ) -> Result[@publication_host.ClientNodeSubmissionPreparing, String] {
   @publication_host.bind_client_node_submission_preparing_attempt(
     plan,

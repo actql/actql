@@ -234,7 +234,7 @@ pub fn native_relation_file_listing_construction_inventory(
 ///|
 fn file_listing_construction_inventory(
   provider : NativeRelationFilePreparedProvider,
-  response_bytes : Int?,
+  response_bytes : Int32?,
 ) -> @execution.PreparationRepresentationUnits? {
   let limits = provider.limits.page
   guard file_provider_projection_inventory(provider, response_bytes~)

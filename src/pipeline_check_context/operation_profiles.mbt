@@ -1,28 +1,30 @@
 ///|
 /// Additional checker declarations for pure operations. VecA and text-time
 /// declarations are shared with the preparation's expression profile checks.
+#derive(Eq, Debug)
 pub(all) struct PureOperationProfiles {
   rela : Bool
   sga : Bool
   tea : Bool
   calendar : Bool
   text_rank : Bool
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum OperationProfilesIssue {
   InvalidLimits
   BudgetExceeded
-  UnsupportedProfile(Int, Int, Int, @pipeline.OperationProfile)
-} derive(Eq, Debug)
+  UnsupportedProfile(Int32, Int32, Int32, @pipeline.OperationProfile)
+}
 
 ///|
 struct OperationProfileChecks {
   preparation : ProgramPreparation
   declared : PureOperationProfiles
   graph : Bool
-  count : Int
-  work : Int
+  count : Int32
+  work : Int32
 }
 
 ///|
@@ -31,8 +33,8 @@ struct OperationProfileChecks {
 pub fn check_operation_profiles(
   preparation : ProgramPreparation,
   declared : PureOperationProfiles,
-  max_work : Int,
-  graph? : Bool = false,
+  max_work : Int32,
+  graph~ : Bool = false,
 ) -> Result[OperationProfileChecks, OperationProfilesIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -94,12 +96,12 @@ pub fn operation_profiles_declared(
 }
 
 ///|
-pub fn operation_profiles_count(v : OperationProfileChecks) -> Int {
+pub fn operation_profiles_count(v : OperationProfileChecks) -> Int32 {
   v.count
 }
 
 ///|
-pub fn operation_profiles_work(v : OperationProfileChecks) -> Int {
+pub fn operation_profiles_work(v : OperationProfileChecks) -> Int32 {
   v.work
 }
 

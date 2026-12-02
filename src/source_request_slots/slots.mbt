@@ -7,7 +7,7 @@ pub enum Value {
 
 ///|
 pub struct Slot {
-  stage_index : Int
+  stage_index : Int32
   input_name : String
   field_name : String
   source : @decode.Cursor
@@ -19,13 +19,13 @@ struct Slots {
   source : @stages.Source
   bindings : @binding.Declarations
   entries : Array[Slot]
-  work : Int
+  work : Int32
 }
 
 ///|
 pub(all) struct Limits {
-  max_work : Int
-  max_slots : Int
+  max_work : Int32
+  max_slots : Int32
 }
 
 ///|
@@ -47,11 +47,11 @@ priv suberror Stop {
 
 ///|
 priv struct Budget {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
-fn spend(b : Budget, n : Int) -> Unit raise Stop {
+fn spend(b : Budget, n : Int32) -> Unit raise Stop {
   if n > b.remaining {
     raise Stop(WorkLimit)
   }
@@ -221,16 +221,16 @@ pub fn bindings(slots : Slots) -> @binding.Declarations {
 }
 
 ///|
-pub fn count(slots : Slots) -> Int {
+pub fn count(slots : Slots) -> Int32 {
   slots.entries.length()
 }
 
 ///|
-pub fn at(slots : Slots, index : Int) -> Slot? {
+pub fn at(slots : Slots, index : Int32) -> Slot? {
   slots.entries.get(index)
 }
 
 ///|
-pub fn work(slots : Slots) -> Int {
+pub fn work(slots : Slots) -> Int32 {
   slots.work
 }

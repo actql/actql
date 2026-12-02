@@ -3,7 +3,7 @@
 // is created, and no undisclosed input values are added to its public Reasons.
 priv struct LocalCheckText {
   body : StringBuilder
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
@@ -221,7 +221,7 @@ fn local_check_reply(
   wire : String,
   json : Bool,
   source : String,
-  max_bytes? : Int = 65536,
+  max_bytes~ : Int32 = 65536,
 ) -> String raise ClientStop {
   // Preserve exact machine output, including all identities and locations.
   if json {

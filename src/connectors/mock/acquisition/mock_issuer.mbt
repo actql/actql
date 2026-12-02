@@ -43,7 +43,7 @@ pub fn prepare_mock_query_issuer(
   contracts : @planning.QueryEvidenceContracts,
   requirement : @planning.QueryRequirement,
   process_nonce : String,
-  max_nonce_chars : Int,
+  max_nonce_chars : Int32,
 ) -> Result[MockQueryIssuer, MockEvidenceIssue] {
   if max_nonce_chars < 0 {
     return Err(InvalidLimits)
@@ -70,7 +70,7 @@ pub fn prepare_issued_mock_query_attempt(
   issuer : MockQueryIssuer,
   strategy : QueryStrategy,
   source : Array[@decode.Cursor],
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[MockQueryAttempt, MockEvidenceIssue] {
   if !issuer.live {
     return Err(IssuerClosed)
@@ -246,12 +246,12 @@ pub fn verify_mock_query_records(
 /// never an alternative to the opaque issued set and expected live attempt.
 pub fn mock_query_record_at(
   records : MockQueryRecords,
-  index : Int,
+  index : Int32,
 ) -> (@encode.EncodedDocument, String)? {
   @planning.query_record_artifact_at(records.artifacts, index)
 }
 
 ///|
-pub fn mock_query_record_usage(records : MockQueryRecords) -> (Int, Int) {
+pub fn mock_query_record_usage(records : MockQueryRecords) -> (Int32, Int32) {
   @planning.query_record_artifact_usage(records.artifacts)
 }

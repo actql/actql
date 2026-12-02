@@ -11,7 +11,7 @@ test "Calendar topology selection belongs to the registration Environment" {
     repeat_remote=true,
     profile=host,
   )
-  let (views, locals) = prepare_source_registrations(
+  let (views, locals) = @pipeline_check_context.prepare_source_registrations(
     @stage_results.wiring_source(wiring),
     @sourceviews.catalog(@sourceviews.pipeline_resolution(remote[0])),
     {
@@ -40,8 +40,10 @@ test "Calendar topology selection belongs to the registration Environment" {
     },
   ).unwrap()
   let limits = local_program_context_source_limits()
-  let (_, plain) = prepare_sourceview_program(views, locals, limits).unwrap()
-  let (_, used) = prepare_sourceview_program(
+  let (_, plain) = @pipeline_check_context.prepare_sourceview_program(
+    views, locals, limits,
+  ).unwrap()
+  let (_, used) = @pipeline_check_context.prepare_sourceview_program(
     views,
     locals,
     limits,
@@ -51,7 +53,7 @@ test "Calendar topology selection belongs to the registration Environment" {
   // bounded selection cost; absent material does not make the scan free.
   assert_eq(used.work, plain.work)
   assert_true(
-    prepare_sourceview_program(views, locals, {
+    @pipeline_check_context.prepare_sourceview_program(views, locals, {
       ..limits,
       max_work: @sourceviews.pipeline_inputs_work(views) +
       @environment.calendar_selection_work(selection) -
@@ -61,11 +63,16 @@ test "Calendar topology selection belongs to the registration Environment" {
   )
   let exact = { ..limits, max_work: used.work, }
   assert_true(
-    prepare_sourceview_program(views, locals, exact, calendar=Some(selected))
+    @pipeline_check_context.prepare_sourceview_program(
+      views,
+      locals,
+      exact,
+      calendar=Some(selected),
+    )
     is Ok(_),
   )
   assert_true(
-    prepare_sourceview_program(
+    @pipeline_check_context.prepare_sourceview_program(
       views,
       locals,
       { ..exact, max_work: used.work - 1, },
@@ -77,7 +84,12 @@ test "Calendar topology selection belongs to the registration Environment" {
     calendar_program(program_calendar_host()),
   )
   assert_true(
-    prepare_sourceview_program(views, locals, limits, calendar=Some(foreign))
+    @pipeline_check_context.prepare_sourceview_program(
+      views,
+      locals,
+      limits,
+      calendar=Some(foreign),
+    )
     is Err(ForeignCalendarEnvironment),
   )
 }

@@ -32,30 +32,29 @@ let program_check_source_retained_bytes : Int64 = {
 pub fn[I, P] prepare_program_check_source_registration(
   owner : ClientProgramCheckPreparation[I, P],
   source : @stages.Source,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == RequestsPrepared {
-    match reconcile_program_check_requests(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_requests(owner)
   }
   guard !owner.busy &&
     (owner.phase == RequestsRetained || owner.phase == SourceRegistrationQuoted) &&
     owner.input is Some(input) &&
     owner.check_registry is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   if owner.phase == SourceRegistrationQuoted &&
     !(owner.registration_source is Some(selected) &&
     physical_equal(selected, source)) {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = prepare_program_check_source_registration_owned(
+  errdefer {
+    owner.busy = false
+  }
+  prepare_program_check_source_registration_owned(
     owner, input, original, source,
   )
   owner.busy = false
-  result
 }
 
 ///|
@@ -64,14 +63,14 @@ fn[I, P] prepare_program_check_source_registration_owned(
   input : I,
   original : @checked.ParsedCheckRegistry,
   source : @stages.Source,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == RequestsRetained {
     owner.registration_source = Some(source)
     owner.phase = SourceRegistrationQuoted
   }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(value) => value
   }
   guard @execution.checked_preparation_add_product(
@@ -82,27 +81,24 @@ fn[I, P] prepare_program_check_source_registration_owned(
       e, program_check_source_entry_bytes, 1L,
     )
     is Some(e1) else {
-    return Err(Overflow)
+    raise Overflow
   }
   match
     @resources.reserve_working_preparation_phase(owner.capacity, input, r1, e1) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
-  match @checked.begin_parsed_source_registration(original, source) {
-    Err(issue) => {
+  let value = @checked.begin_parsed_source_registration(original, source) catch {
+    issue => {
       owner.phase = Failed
-      Err(SourceRegistration(issue))
-    }
-    Ok(value) => {
-      owner.source_registration = Some(value)
-      owner.environment_scratch = Some(
-        program_check_source_entry_bytes - program_check_source_retained_bytes,
-      )
-      owner.phase = SourceRegistrationPrepared
-      Ok(())
+      raise SourceRegistration(issue)
     }
   }
+  owner.source_registration = Some(value)
+  owner.environment_scratch = Some(
+    program_check_source_entry_bytes - program_check_source_retained_bytes,
+  )
+  owner.phase = SourceRegistrationPrepared
 }
 
 ///|
@@ -110,7 +106,7 @@ fn[I, P] prepare_program_check_source_registration_owned(
 /// completed Catalog, continuation and the same parent reservation survive.
 pub fn[I, P] reconcile_program_check_source_registration(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceRegistrationPrepared,
@@ -124,10 +120,7 @@ pub fn[I, P] reconcile_program_check_source_registration(
 /// this take does not complete a check, Plan or physical cleanup.
 pub fn[I, P] take_program_check_source_registration(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @checked.ParsedSourceRegistration,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @checked.ParsedSourceRegistration raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     (
       owner.phase == SourceRegistrationPrepared ||
@@ -161,15 +154,14 @@ pub fn[I, P] take_program_check_source_registration(
       owner.phase == SourceLocalSnapshotBatchComplete
     ) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let current = current_program_check_preparation(owner)
-  owner.busy = false
-  match current {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
+  errdefer {
+    owner.busy = false
   }
+  current_program_check_preparation(owner)
+  owner.busy = false
   transfer_program_check_input(owner)
-  Ok(original)
+  original
 }

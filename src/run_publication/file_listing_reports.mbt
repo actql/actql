@@ -4,7 +4,7 @@
 // the original Row/capture issuer must bind the same actual captured input.
 fn completed_file_listing_reports_consistent(
   value : @json.CanonicalValue,
-  max_wire_bytes : Int,
+  max_wire_bytes : Int32,
 ) -> Bool {
   guard @json.object_field(value, "file_listing_reports") is Some(reports) else {
     return true

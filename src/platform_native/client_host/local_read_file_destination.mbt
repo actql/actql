@@ -7,7 +7,7 @@ priv struct NativeLocalReadFileDestination {
   parent : String
   name : String
   staging_name : String
-  max_bytes : Int
+  max_bytes : Int32
   mut root : @filesystem.Root?
   mut root_failure : @filesystem.NativeRootOpenFailure?
   mut parent_observation : @filesystem.NativeDirectoryObservation?
@@ -31,7 +31,7 @@ fn local_read_file_destination(
   parent : String,
   name : String,
   staging_name : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> NativeLocalReadFileDestination {
   {
     path,

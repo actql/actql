@@ -3,18 +3,19 @@
 /// generation. Checked values are immutable; row/column occurrence arrays are
 /// copied so the new generation no longer borrows the producer bridge or its
 /// source material. This establishes no logical content identity.
+#derive(Eq, Debug)
 pub(all) enum ManagedIndependentOutputIssue {
   Unavailable
   UnsupportedRepresentation
   Limit
   Control(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn copy_completed_output_independent(
   output : CompletedOutput,
-  max_rows : Int,
-  max_columns : Int,
+  max_rows : Int32,
+  max_columns : Int32,
 ) -> Result[CompletedOutput, ManagedIndependentOutputIssue] {
   if max_rows < 0 || max_columns < 0 || !completed_output_available(output) {
     return Err(
@@ -149,8 +150,8 @@ priv struct IndependentRowCopyState {
   mut row_values : Array[Value]?
   mut presence_rows : Array[AdmittedRelationRow]
   mut presence_cells : Array[@admitted.Value?]?
-  mut row : Int
-  mut column : Int
+  mut row : Int32
+  mut column : Int32
   mut phase : IndependentRowCopyPhase
 }
 
@@ -176,7 +177,7 @@ pub enum IndependentRowCopyPoll {
 ///|
 fn independent_row_copy_step(
   state : IndependentRowCopyState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, ManagedIndependentOutputIssue] {
   let mut used = 0
@@ -353,9 +354,9 @@ fn cleanup_independent_row_copy_state(state : IndependentRowCopyState) -> Bool {
 pub fn start_bounded_independent_row_copy(
   control : @bounded.Control,
   output : CompletedOutput,
-  max_rows : Int,
-  max_columns : Int,
-  max_entries : Int,
+  max_rows : Int32,
+  max_columns : Int32,
+  max_entries : Int32,
 ) -> Result[BoundedIndependentRowCopy, ManagedIndependentOutputIssue] {
   if max_rows < 0 || max_columns < 0 || max_entries < 0 {
     return Err(Limit)
@@ -405,7 +406,7 @@ pub fn completed_output_has_row_table(output : CompletedOutput) -> Bool {
 ///|
 pub fn advance_bounded_independent_row_copy(
   value : BoundedIndependentRowCopy,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[IndependentRowCopyPoll, ManagedIndependentOutputIssue] {
   guard value.token is Some(token) else {
     return Err(Control(@bounded.Terminal))

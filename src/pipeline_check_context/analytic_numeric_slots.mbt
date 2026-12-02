@@ -1,6 +1,6 @@
 ///|
 pub struct AnalyticNumericSlot {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   step : @pipeline.CheckedStep
   input : @pipeline.Target
@@ -14,7 +14,7 @@ pub struct AnalyticNumericSlot {
 struct ProgramAnalyticNumericSlots {
   requirements : ProgramOperationRequirements
   entries : Array[AnalyticNumericSlot]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -23,8 +23,8 @@ struct ProgramAnalyticNumericSlots {
 pub fn prepare_program_analytic_numeric_slots(
   requirements : ProgramOperationRequirements,
   profile : @numeric.Profile,
-  max_work : Int,
-  max_slots : Int,
+  max_work : Int32,
+  max_slots : Int32,
 ) -> Result[ProgramAnalyticNumericSlots, NumericSlotsIssue] {
   if max_work < 0 || max_slots < 0 {
     return Err(InvalidLimits)
@@ -110,19 +110,19 @@ pub fn analytic_numeric_slots_requirements(
 }
 
 ///|
-pub fn analytic_numeric_slot_count(v : ProgramAnalyticNumericSlots) -> Int {
+pub fn analytic_numeric_slot_count(v : ProgramAnalyticNumericSlots) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn analytic_numeric_slot_at(
   v : ProgramAnalyticNumericSlots,
-  index : Int,
+  index : Int32,
 ) -> AnalyticNumericSlot? {
   v.entries.get(index)
 }
 
 ///|
-pub fn analytic_numeric_slots_work(v : ProgramAnalyticNumericSlots) -> Int {
+pub fn analytic_numeric_slots_work(v : ProgramAnalyticNumericSlots) -> Int32 {
   v.work
 }

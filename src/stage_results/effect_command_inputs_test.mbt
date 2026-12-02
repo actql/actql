@@ -9,15 +9,15 @@ fn command_input_effects(input : String) -> String {
 fn command_input_targets(
   input : String,
   input_fields : String,
-  amount_nullable? : Bool = false,
-) -> EffectCommandTargets {
+  amount_nullable~ : Bool = false,
+) -> @stage_results.EffectCommandTargets {
   let (checked, headers) = effect_binding_inputs(
     command_input_effects(input),
     reference_nullable=Some(false),
     amount_nullable~,
   )
-  let results = bind_effect_results(headers, checked, 20).unwrap()
-  bind_effect_command_targets(
+  let results = @stage_results.bind_effect_results(headers, checked, 20).unwrap()
+  @stage_results.bind_effect_command_targets(
     results,
     command_target_catalog("crm/account", input_fields~),
     100,
@@ -26,10 +26,10 @@ fn command_input_targets(
 
 ///|
 fn command_input_limits(
-  work? : Int = 100,
-  nodes? : Int = 30,
-  text? : Int = 100,
-) -> EffectCommandInputLimits {
+  work~ : Int32 = 100,
+  nodes~ : Int32 = 30,
+  text~ : Int32 = 100,
+) -> @stage_results.EffectCommandInputLimits {
   { max_work: work, max_nodes: nodes, max_depth: 10, max_text_bytes: text, }
 }
 
@@ -38,32 +38,47 @@ test "Command input binds exact typed Result fields under one budget" {
   let targets = command_input_targets(
     "{\"value\":{\"field\":\"amount\"}}", "{\"value\":{\"nullable\":false,\"type\":\"number\"}}",
   )
-  let inputs = bind_effect_command_inputs(targets, command_input_limits()).unwrap()
-  assert_true(physical_equal(effect_command_inputs_targets(inputs), targets))
-  assert_eq(effect_command_input_count(inputs), 2)
-  let first = effect_command_input_at(inputs, 0).unwrap()
+  let inputs = @stage_results.bind_effect_command_inputs(
+    targets,
+    command_input_limits(),
+  ).unwrap()
   assert_true(
     physical_equal(
-      effect_command_input_target(first),
-      effect_command_target_at(targets, 0).unwrap(),
+      @stage_results.effect_command_inputs_targets(inputs),
+      targets,
     ),
   )
-  assert_eq(effect_command_input_field_count(first), 1)
-  let field = effect_command_input_field_at(first, 0).unwrap()
-  assert_eq(effect_command_input_field_name(field), "value")
-  assert_true(effect_command_input_field_value(field) is ResultField(_))
-  assert_true(effect_command_input_field_at(first, 1) is None)
-  let (used_work, used_nodes, used_text) = effect_command_inputs_usage(inputs)
+  assert_eq(@stage_results.effect_command_input_count(inputs), 2)
+  let first = @stage_results.effect_command_input_at(inputs, 0).unwrap()
+  assert_true(
+    physical_equal(
+      @stage_results.effect_command_input_target(first),
+      @stage_results.effect_command_target_at(targets, 0).unwrap(),
+    ),
+  )
+  assert_eq(@stage_results.effect_command_input_field_count(first), 1)
+  let field = @stage_results.effect_command_input_field_at(first, 0).unwrap()
+  assert_eq(@stage_results.effect_command_input_field_name(field), "value")
+  assert_true(
+    @stage_results.effect_command_input_field_value(field) is ResultField(_),
+  )
+  assert_true(@stage_results.effect_command_input_field_at(first, 1) is None)
+  let (used_work, used_nodes, used_text) = @stage_results.effect_command_inputs_usage(
+    inputs,
+  )
   assert_true(used_work > 0)
   assert_true(used_nodes > 0)
   assert_true(used_text > 0)
   assert_true(
-    bind_effect_command_inputs(targets, command_input_limits(work=used_work))
+    @stage_results.bind_effect_command_inputs(
+      targets,
+      command_input_limits(work=used_work),
+    )
     is Ok(_),
   )
   assert_eq(
-    effect_command_input_issue_kind(
-      bind_effect_command_inputs(
+    @stage_results.effect_command_input_issue_kind(
+      @stage_results.bind_effect_command_inputs(
         targets,
         command_input_limits(work=used_work - 1),
       ).unwrap_err(),
@@ -71,8 +86,8 @@ test "Command input binds exact typed Result fields under one budget" {
     WorkLimit,
   )
   assert_eq(
-    effect_command_input_issue_kind(
-      bind_effect_command_inputs(
+    @stage_results.effect_command_input_issue_kind(
+      @stage_results.bind_effect_command_inputs(
         targets,
         command_input_limits(nodes=used_nodes - 1),
       ).unwrap_err(),
@@ -80,8 +95,8 @@ test "Command input binds exact typed Result fields under one budget" {
     WorkLimit,
   )
   assert_eq(
-    effect_command_input_issue_kind(
-      bind_effect_command_inputs(
+    @stage_results.effect_command_input_issue_kind(
+      @stage_results.bind_effect_command_inputs(
         targets,
         command_input_limits(text=used_text - 1),
       ).unwrap_err(),
@@ -95,15 +110,15 @@ test "Command input rejects missing, unknown and incompatible fields" {
   let numeric = "{\"value\":{\"nullable\":false,\"type\":\"number\"}}"
   let missing = command_input_targets("{}", numeric)
   assert_eq(
-    effect_command_input_issue_kind(
-      bind_effect_command_inputs(missing, command_input_limits()).unwrap_err(),
+    @stage_results.effect_command_input_issue_kind(
+      @stage_results.bind_effect_command_inputs(missing, command_input_limits()).unwrap_err(),
     ),
     MissingField("value"),
   )
   let unknown = command_input_targets("{\"other\":{\"literal\":7}}", "{}")
   assert_eq(
-    effect_command_input_issue_kind(
-      bind_effect_command_inputs(unknown, command_input_limits()).unwrap_err(),
+    @stage_results.effect_command_input_issue_kind(
+      @stage_results.bind_effect_command_inputs(unknown, command_input_limits()).unwrap_err(),
     ),
     UnknownField("other"),
   )
@@ -111,8 +126,8 @@ test "Command input rejects missing, unknown and incompatible fields" {
     "{\"value\":{\"field\":\"amount\"}}", "{\"value\":{\"nullable\":false,\"type\":\"string\"}}",
   )
   assert_eq(
-    effect_command_input_issue_kind(
-      bind_effect_command_inputs(string, command_input_limits()).unwrap_err(),
+    @stage_results.effect_command_input_issue_kind(
+      @stage_results.bind_effect_command_inputs(string, command_input_limits()).unwrap_err(),
     ),
     IncompatibleField("value"),
   )
@@ -122,8 +137,11 @@ test "Command input rejects missing, unknown and incompatible fields" {
     amount_nullable=true,
   )
   assert_eq(
-    effect_command_input_issue_kind(
-      bind_effect_command_inputs(nullable, command_input_limits()).unwrap_err(),
+    @stage_results.effect_command_input_issue_kind(
+      @stage_results.bind_effect_command_inputs(
+        nullable,
+        command_input_limits(),
+      ).unwrap_err(),
     ),
     IncompatibleField("value"),
   )
@@ -131,8 +149,11 @@ test "Command input rejects missing, unknown and incompatible fields" {
     "{\"value\":{\"field\":\"ref\"}}", "{\"value\":{\"nullable\":false,\"resource_kind\":\"crm/contact\",\"type\":\"resource_ref\"}}",
   )
   assert_eq(
-    effect_command_input_issue_kind(
-      bind_effect_command_inputs(foreign_reference, command_input_limits()).unwrap_err(),
+    @stage_results.effect_command_input_issue_kind(
+      @stage_results.bind_effect_command_inputs(
+        foreign_reference,
+        command_input_limits(),
+      ).unwrap_err(),
     ),
     IncompatibleField("value"),
   )
@@ -142,11 +163,14 @@ test "Command input rejects missing, unknown and incompatible fields" {
 test "Command input literals retain typed values and reject foreign types" {
   let numeric = "{\"value\":{\"nullable\":false,\"type\":\"number\"}}"
   let valid = command_input_targets("{\"value\":{\"literal\":7}}", numeric)
-  let admitted = bind_effect_command_inputs(valid, command_input_limits()).unwrap()
+  let admitted = @stage_results.bind_effect_command_inputs(
+    valid,
+    command_input_limits(),
+  ).unwrap()
   assert_true(
-    effect_command_input_field_value(
-      effect_command_input_field_at(
-        effect_command_input_at(admitted, 0).unwrap(),
+    @stage_results.effect_command_input_field_value(
+      @stage_results.effect_command_input_field_at(
+        @stage_results.effect_command_input_at(admitted, 0).unwrap(),
         0,
       ).unwrap(),
     )
@@ -155,19 +179,25 @@ test "Command input literals retain typed values and reject foreign types" {
   let foreign = command_input_targets(
     "{\"value\":{\"literal\":\"seven\"}}", numeric,
   )
-  let issue = bind_effect_command_inputs(foreign, command_input_limits()).unwrap_err()
+  let issue = @stage_results.bind_effect_command_inputs(
+    foreign,
+    command_input_limits(),
+  ).unwrap_err()
   assert_eq(
-    effect_command_input_issue_kind(issue),
+    @stage_results.effect_command_input_issue_kind(issue),
     IncompatibleLiteral("value"),
   )
-  assert_eq(effect_command_input_issue_stage(issue), 0)
-  assert_eq(effect_command_input_issue_effect(issue), "command")
+  assert_eq(@stage_results.effect_command_input_issue_stage(issue), 0)
+  assert_eq(@stage_results.effect_command_input_issue_effect(issue), "command")
   let null_value = command_input_targets(
     "{\"value\":{\"literal\":null}}", numeric,
   )
   assert_eq(
-    effect_command_input_issue_kind(
-      bind_effect_command_inputs(null_value, command_input_limits()).unwrap_err(),
+    @stage_results.effect_command_input_issue_kind(
+      @stage_results.bind_effect_command_inputs(
+        null_value,
+        command_input_limits(),
+      ).unwrap_err(),
     ),
     IncompatibleLiteral("value"),
   )
@@ -175,14 +205,15 @@ test "Command input literals retain typed values and reject foreign types" {
 
 ///|
 fn command_input_literal_wire(
-  inputs : EffectCommandInputs,
-  index : Int,
+  inputs : @stage_results.EffectCommandInputs,
+  index : Int32,
 ) -> String raise {
-  let input = effect_command_input_at(inputs, index).unwrap()
-  assert_eq(effect_command_input_field_count(input), 1)
-  let field = effect_command_input_field_at(input, 0).unwrap()
-  assert_eq(effect_command_input_field_name(field), "value")
-  guard effect_command_input_field_value(field) is Literal(checked) else {
+  let input = @stage_results.effect_command_input_at(inputs, index).unwrap()
+  assert_eq(@stage_results.effect_command_input_field_count(input), 1)
+  let field = @stage_results.effect_command_input_field_at(input, 0).unwrap()
+  assert_eq(@stage_results.effect_command_input_field_name(field), "value")
+  guard @stage_results.effect_command_input_field_value(field)
+    is Literal(checked) else {
     abort("expected an admitted Command literal")
   }
   let writer = @encode.writer(10000, 1000, 20)
@@ -202,14 +233,16 @@ test "Command JSON literals retain exact source keys and aggregate bounds" {
   // their Catalog-owned input contract before literal admission.
   let targets = command_input_targets(source, fields)
   let limits = command_input_limits(work=1000, nodes=200, text=1000)
-  let admitted = bind_effect_command_inputs(targets, limits).unwrap()
-  assert_eq(effect_command_input_count(admitted), 2)
-  for index in 0..<effect_command_input_count(admitted) {
+  let admitted = @stage_results.bind_effect_command_inputs(targets, limits).unwrap()
+  assert_eq(@stage_results.effect_command_input_count(admitted), 2)
+  for index in 0..<@stage_results.effect_command_input_count(admitted) {
     assert_eq(command_input_literal_wire(admitted, index), expected)
   }
-  let (work, nodes, text) = effect_command_inputs_usage(admitted)
+  let (work, nodes, text) = @stage_results.effect_command_inputs_usage(admitted)
   let exact = command_input_limits(work~, nodes~, text~)
-  assert_true(bind_effect_command_inputs(targets, exact) is Ok(_))
+  assert_true(
+    @stage_results.bind_effect_command_inputs(targets, exact) is Ok(_),
+  )
   for
     reduced in [
       { ..exact, max_work: work - 1, },
@@ -217,8 +250,8 @@ test "Command JSON literals retain exact source keys and aggregate bounds" {
       { ..exact, max_text_bytes: text - 1, },
     ] {
     assert_eq(
-      effect_command_input_issue_kind(
-        bind_effect_command_inputs(targets, reduced).unwrap_err(),
+      @stage_results.effect_command_input_issue_kind(
+        @stage_results.bind_effect_command_inputs(targets, reduced).unwrap_err(),
       ),
       WorkLimit,
     )
@@ -234,12 +267,12 @@ test "Command Object literal normalizes fields without normalizing nested JSON" 
   let expected =
     #|{"nested":[{"$json":{"\r\n":"data","é":1,"é":2}}],"é":"v"}
   let targets = command_input_targets(source, fields)
-  let admitted = bind_effect_command_inputs(
+  let admitted = @stage_results.bind_effect_command_inputs(
     targets,
     command_input_limits(work=1000, nodes=200, text=1000),
   ).unwrap()
-  assert_eq(effect_command_input_count(admitted), 2)
-  for index in 0..<effect_command_input_count(admitted) {
+  assert_eq(@stage_results.effect_command_input_count(admitted), 2)
+  for index in 0..<@stage_results.effect_command_input_count(admitted) {
     assert_eq(command_input_literal_wire(admitted, index), expected)
   }
 }
@@ -253,14 +286,14 @@ test "Command Object literal rejects normalized field collision after source adm
   // Source parsing admits both exact spellings inside the quoted subtree;
   // the checked Object contract is what makes these two fields collide.
   let targets = command_input_targets(source, fields)
-  let issue = bind_effect_command_inputs(
+  let issue = @stage_results.bind_effect_command_inputs(
     targets,
     command_input_limits(work=1000, nodes=200, text=1000),
   ).unwrap_err()
   assert_eq(
-    effect_command_input_issue_kind(issue),
+    @stage_results.effect_command_input_issue_kind(issue),
     IncompatibleLiteral("value"),
   )
-  assert_eq(effect_command_input_issue_stage(issue), 0)
-  assert_eq(effect_command_input_issue_effect(issue), "command")
+  assert_eq(@stage_results.effect_command_input_issue_stage(issue), 0)
+  assert_eq(@stage_results.effect_command_input_issue_effect(issue), "command")
 }

@@ -4,7 +4,7 @@
 /// neither a path nor a matching physical digest can construct that evidence.
 struct NativeFileInputPlan {
   run : ComputeNodeRun
-  port : Int
+  port : Int32
   input : @execution.ProducerRead
   sql : (String, String)
   mut used : Bool
@@ -14,10 +14,10 @@ struct NativeFileInputPlan {
 #export_name("computeHostInputFilePlan")
 pub fn compute_host_input_file_plan(
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
   wire : @execution.RowWireLimits,
-  max_row_bytes : Int,
-  max_sql_bytes : Int,
+  max_row_bytes : Int32,
+  max_sql_bytes : Int32,
 ) -> NativeFileInputPlan? raise NodeHostFailure {
   guard compute_host_input_file_sql(
       run, port, wire, max_row_bytes, max_sql_bytes,
@@ -52,7 +52,7 @@ pub fn compute_host_input_file_plan_sql(
 pub fn compute_host_input_file_plan_reuse(
   plan : NativeFileInputPlan,
   run : ComputeNodeRun,
-  port : Int,
+  port : Int32,
   verified_copy : () -> Bool,
 ) -> Bool {
   if plan.used ||

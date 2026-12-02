@@ -3,7 +3,7 @@ fn sdk_file_publication_owns_run(
   value : Instance,
   publication : StoredPublication,
   file : StoredFilePublicationCapture,
-  run : Int,
+  run : Int32,
 ) -> Bool {
   publication.source == file.original.start &&
   value.physical_starts.get(publication.source)
@@ -17,10 +17,10 @@ fn sdk_file_publication_owns_run(
 ///|
 fn sdk_file_held_state_update(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   file : StoredFilePublicationCapture,
-  run : Int,
-) -> Result[@host.ClientSavedRunStateUpdate?, Int] {
+  run : Int32,
+) -> Result[@host.ClientSavedRunStateUpdate?, Int32] {
   guard file.state_export is Some(state_handle) else { return Ok(None) }
   guard value.commit_exports.get(state_handle) is Some(output) &&
     output.publication == handle &&
@@ -40,13 +40,13 @@ fn sdk_file_held_state_update(
 /// physical Store, without using state updates to authorize Request or Commit.
 fn sdk_file_live_state_read_current(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   publication : StoredPublication,
   file : StoredFilePublicationCapture,
-  run : Int,
+  run : Int32,
   current : StoredRunConfiguration,
-  confirm_update? : @host.ClientSavedRunStateUpdate? = None,
-) -> Result[Unit, Int] {
+  confirm_update~ : @host.ClientSavedRunStateUpdate? = None,
+) -> Result[Unit, Int32] {
   let custody = sdk_file_capture_custody_current(value, publication, file)
   if custody != 0 {
     return Err(custody)
@@ -91,11 +91,11 @@ fn sdk_file_live_state_read_current(
 /// exact Run from the original start. This path grants no payload mutation.
 fn sdk_file_observed_payload_current(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   publication : StoredPublication,
   file : StoredFilePublicationCapture,
   current : StoredRunConfiguration,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   guard value.physical_starts.get(publication.source) is Some({ run, .. }) &&
     value.runs.get(run) is Some(_) else {
     return Err(-35)
@@ -111,10 +111,10 @@ fn sdk_file_observed_payload_current(
 /// in the original RunState export. No admission, state or ACK is issued here.
 pub fn validate_publication_run(
   nonce : Int64,
-  handle : Int,
-  run : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  run : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(publication) &&
     value.runs.get(run) is Some(original_run) &&

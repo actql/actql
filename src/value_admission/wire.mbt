@@ -4,10 +4,10 @@ priv enum WireFrame {
   Read(Value)
   TextNext(@encode.StringEmitCursor)
   KeyNext(@encode.OrderedKeyEmitCursor)
-  ArrayNext(FrozenArray[Value], Int)
-  ObjectNext(FrozenArray[(String, Value)], Int)
-  ObjectValueNext(FrozenArray[(String, Value)], Int)
-  VectorNext(FrozenArray[Double], Int)
+  ArrayNext(FrozenArray[Value], Int32)
+  ObjectNext(FrozenArray[(String, Value)], Int32)
+  ObjectValueNext(FrozenArray[(String, Value)], Int32)
+  VectorNext(FrozenArray[Double], Int32)
   ReferenceNext(@identity.CanonicalEmit)
   JsonEnd
 }
@@ -41,7 +41,7 @@ pub fn decimal_wire_text(value : DecimalValue) -> String {
 /// exposed.
 pub fn canonical_scalar_text(
   value : CheckedValue,
-  max_utf8_bytes : Int,
+  max_utf8_bytes : Int32,
 ) -> String? {
   guard start_scalar_text(value, max_utf8_bytes) is Some(cursor) else {
     return None
@@ -61,13 +61,13 @@ pub fn canonical_scalar_text(
 struct ScalarText {
   mut text : String?
   mut recheck : RecheckCursor?
-  max_utf8_bytes : Int
+  max_utf8_bytes : Int32
 }
 
 ///|
 pub enum ScalarTextPoll {
   ScalarTextContinue
-  ScalarTextComplete(String, Int, Int)
+  ScalarTextComplete(String, Int32, Int32)
   ScalarTextFailed
 }
 
@@ -76,7 +76,7 @@ pub enum ScalarTextPoll {
 /// A successful poll returns text, scalar count and exact preserved UTF-8 bytes.
 pub fn start_scalar_text(
   value : CheckedValue,
-  max_utf8_bytes : Int,
+  max_utf8_bytes : Int32,
 ) -> ScalarText? {
   if max_utf8_bytes < 0 {
     return None
@@ -183,7 +183,7 @@ pub fn emit_checked_wire_value(
 struct WireEmitCursor {
   pending : Array[WireFrame]
   output : @encode.Writer
-  mut reference_frames : Int
+  mut reference_frames : Int32
 }
 
 ///|
@@ -213,7 +213,7 @@ pub fn cancel_wire_emit(cursor : WireEmitCursor) -> Unit {
 ///|
 /// Number of owned continuations, for callers that reserve traversal custody
 /// before advancing. One frame can grow the pending stack by at most one.
-pub fn wire_emit_pending_frames(cursor : WireEmitCursor) -> Int {
+pub fn wire_emit_pending_frames(cursor : WireEmitCursor) -> Int32 {
   cursor.pending.length() + cursor.reference_frames
 }
 

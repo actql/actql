@@ -10,9 +10,9 @@ let source_free_original_policy_cid : String = "sha256:470e10d347bfe887c4a91d9f6
 ///|
 fn source_free_policy_plan(
   input : @input.LocalPreparedInput,
-  cid? : String = source_free_original_policy_cid,
-  body? : String = source_free_original_policy,
-  original? : (
+  cid~ : String = source_free_original_policy_cid,
+  body~ : String = source_free_original_policy,
+  original~ : (
     @input.LocalSubmittedPreparation,
     @host.ClientSubmissionReferenceRecord,
   )? = None,

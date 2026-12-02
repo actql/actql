@@ -40,7 +40,7 @@ fn signed64(text : String) -> Int64? {
 ///|
 // Parse only canonical fixed-scale wire text. No binary64 or bounded integer
 // accumulator is involved, including at precision 38.
-fn decimal(text : String, precision : Int, scale : Int) -> DecimalValue? {
+fn decimal(text : String, precision : Int32, scale : Int32) -> DecimalValue? {
   let size = text.length()
   let negative = size > 0 && text[0] == '-'
   let start = if negative { 1 } else { 0 }
@@ -93,8 +93,8 @@ fn decimal(text : String, precision : Int, scale : Int) -> DecimalValue? {
 /// own the arithmetic law and the result contract that select these values.
 pub fn decimal_from_coefficient(
   coefficient : String,
-  precision : Int,
-  scale : Int,
+  precision : Int32,
+  scale : Int32,
 ) -> Value? {
   if precision < 1 || precision > 38 || scale < 0 || scale > precision {
     return None
@@ -121,7 +121,7 @@ pub fn decimal_from_coefficient(
 }
 
 ///|
-fn digits(text : String, start : Int, end : Int) -> Int? {
+fn digits(text : String, start : Int32, end : Int32) -> Int32? {
   let mut result = 0
   for index = start; index < end; index = index + 1 {
     let unit = text[index].to_int()

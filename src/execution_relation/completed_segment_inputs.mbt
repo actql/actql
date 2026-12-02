@@ -14,8 +14,8 @@ struct CompletedSegmentInputs {
 // signatures and read references; fixed callers also retain supplied ports.
 // The fixed variant control uses the existing Common fixed owner overhead.
 priv enum CompletedSegmentInputInventory {
-  Ordinary(Array[(Int, Int, ProducerRead)])
-  Fixed(Array[(Int, Int, FixedRelationRead)])
+  Ordinary(Array[(Int32, Int32, ProducerRead)])
+  Fixed(Array[(Int32, Int32, FixedRelationRead)])
 }
 
 ///|
@@ -23,7 +23,7 @@ priv enum CompletedSegmentInputInventory {
 // originals are borrowed; their construction and lifetime overlap remain the
 // caller's separate inventory. No scalar here grants physical capacity.
 pub fn completed_segment_inputs_construction_inventory(
-  input_count : Int,
+  input_count : Int32,
 ) -> PreparationRepresentationUnits? {
   if input_count < 0 {
     return None
@@ -48,9 +48,9 @@ pub fn completed_segment_inputs_construction_inventory(
 fn[T] completed_segment_inputs_shape(
   output : CompletedOutput,
   sequence : GeneratedSequence,
-  inputs : Array[(Int, Int, T)],
-  max_work : Int,
-  matches : (T, @lower.BoundPrepared, Int, Int) -> Bool,
+  inputs : Array[(Int32, Int32, T)],
+  max_work : Int32,
+  matches : (T, @lower.BoundPrepared, Int32, Int32) -> Bool,
 ) -> Bool {
   let count = generated_sequence_step_count(sequence)
   guard max_work > 0 &&
@@ -117,8 +117,8 @@ fn[T] completed_segment_inputs_shape(
 pub fn retain_completed_segment_inputs(
   output : CompletedOutput,
   sequence : GeneratedSequence,
-  inputs : Array[(Int, Int, ProducerRead)],
-  max_work : Int,
+  inputs : Array[(Int32, Int32, ProducerRead)],
+  max_work : Int32,
 ) -> CompletedSegmentInputs? {
   if max_work <= 0 || inputs.length() > max_work {
     return None
@@ -147,7 +147,7 @@ pub fn retain_completed_segment_inputs(
 pub fn completed_segment_inputs_output(
   value : CompletedSegmentInputs,
   sequence : GeneratedSequence,
-  inputs : Array[(Int, Int, ProducerRead)],
+  inputs : Array[(Int32, Int32, ProducerRead)],
 ) -> CompletedOutput? {
   guard value.inputs is Ordinary(originals) else { return None }
   if !physical_equal(value.sequence, sequence) ||
@@ -177,8 +177,8 @@ pub fn completed_segment_inputs_output(
 fn fixed_segment_input_binding_matches(
   input : FixedRelationRead,
   owner : @lower.BoundPrepared,
-  step : Int,
-  port : Int,
+  step : Int32,
+  port : Int32,
 ) -> Bool {
   match input {
     CompletedRelation(read) =>
@@ -198,8 +198,8 @@ fn fixed_segment_input_binding_matches(
 pub fn retain_completed_fixed_segment_inputs(
   output : CompletedOutput,
   sequence : GeneratedSequence,
-  inputs : Array[(Int, Int, FixedRelationRead)],
-  max_work : Int,
+  inputs : Array[(Int32, Int32, FixedRelationRead)],
+  max_work : Int32,
 ) -> CompletedSegmentInputs? {
   if max_work <= 0 || inputs.length() > max_work {
     return None
@@ -228,7 +228,7 @@ pub fn retain_completed_fixed_segment_inputs(
 pub fn completed_fixed_segment_inputs_output(
   value : CompletedSegmentInputs,
   sequence : GeneratedSequence,
-  inputs : Array[(Int, Int, FixedRelationRead)],
+  inputs : Array[(Int32, Int32, FixedRelationRead)],
 ) -> CompletedOutput? {
   guard value.inputs is Fixed(originals) else { return None }
   if !physical_equal(value.sequence, sequence) ||
@@ -264,7 +264,7 @@ pub fn completed_fixed_segment_inputs_output(
 pub fn completed_segment_inputs_has_original_pipeline_input(
   value : CompletedSegmentInputs,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   original : CompletedOutput,
 ) -> Bool {
   completed_segment_inputs_has_pipeline_input(value, receiver, input_index, read => {
@@ -278,7 +278,7 @@ pub fn completed_segment_inputs_has_original_pipeline_input(
 pub fn completed_segment_inputs_has_exact_pipeline_input(
   value : CompletedSegmentInputs,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   original : CompletedOutput,
 ) -> Bool {
   completed_segment_inputs_has_pipeline_input(value, receiver, input_index, read => {
@@ -291,7 +291,7 @@ pub fn completed_segment_inputs_has_exact_pipeline_input(
 pub fn completed_segment_inputs_has_exact_pipeline_reader(
   value : CompletedSegmentInputs,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   original : ProducerRead,
 ) -> Bool {
   completed_segment_inputs_has_pipeline_input(value, receiver, input_index, read => {
@@ -303,7 +303,7 @@ pub fn completed_segment_inputs_has_exact_pipeline_reader(
 fn completed_segment_inputs_has_pipeline_input(
   value : CompletedSegmentInputs,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   matches : (ProducerRead) -> Bool,
 ) -> Bool {
   if input_index < 0 ||
@@ -328,10 +328,10 @@ fn completed_segment_inputs_has_pipeline_input(
 
 ///|
 fn[T] completed_segment_original_pipeline_input(
-  inputs : Array[(Int, Int, T)],
+  inputs : Array[(Int32, Int32, T)],
   completed : (T) -> ProducerRead?,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   matches : (ProducerRead) -> Bool,
 ) -> Bool {
   let mut found = false

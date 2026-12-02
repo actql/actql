@@ -1,13 +1,14 @@
 ///|
 /// Constructor boundaries of the SAME original binding read. These are DATA
 /// observations, not caller-supplied transitions, resource grants or validation.
+#derive(Eq, Debug)
 pub(all) enum BindingReadPhase {
   BindingHeader
   BindingSelection
   BindingPreflight
   BindingValue
   BindingComplete
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum BindingReadState {
@@ -22,7 +23,7 @@ priv struct BindingReadBody {
   budget : Budget
   entries : Array[BoundParameter]
   missing : Array[Declaration]
-  mut index : Int
+  mut index : Int32
   mut declaration : Declaration?
   mut selected : @decode.Cursor?
   mut provided : Bool
@@ -40,8 +41,8 @@ struct BindingReadInput {
   limits : @value.Limits
   mut origin : Origin
   mut state : BindingReadState
-  mut value_nodes : Int
-  mut value_text : Int
+  mut value_nodes : Int32
+  mut value_text : Int32
 }
 
 ///|
@@ -227,8 +228,8 @@ fn binding_read_value(
     )
     // Value admission has a fresh per-value budget; selected-value preflight
     // separately charges the cumulative binding budget, including names.
-    original.value_nodes = Int::max(original.value_nodes, nodes)
-    original.value_text = Int::max(original.value_text, text)
+    original.value_nodes = Int32::max(original.value_nodes, nodes)
+    original.value_text = Int32::max(original.value_text, text)
     (value, Supplied)
   } else {
     (declaration.default_value.unwrap(), Default)

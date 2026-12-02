@@ -2,7 +2,7 @@
 // Fixed authored wire inputs; independent Node SHA-256 preimages are retained
 // in reviews/2026-10-13-c-keyed-capture-independent-inputs.json. Neither this
 // helper nor parsing the envelope establishes actual Store/Source authority.
-fn original_keyed_child_resource(index : Int) -> String {
+fn original_keyed_child_resource(index : Int32) -> String {
   if index == 0 {
     "{\"$actql_ref\":\"resource\",\"authority_scope_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boundary_cid\":\"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"identity_cid\":\"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"provider_identity_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"provider_namespace\":\"content-fixture\",\"resource_kind\":\"file\",\"version\":\"actql-resource-ref/0.1\"}"
   } else {
@@ -11,7 +11,7 @@ fn original_keyed_child_resource(index : Int) -> String {
 }
 
 ///|
-fn original_keyed_child_content(index : Int) -> String {
+fn original_keyed_child_content(index : Int32) -> String {
   if index == 0 {
     "{\"$actql_ref\":\"content\",\"content_ref_cid\":\"sha256:47d3281cea0ae2c62b082a6617b2ed53145c822037a37d7179a2f447351c96d9\",\"media_type\":\"application/pdf\",\"metadata\":{\"availability_evidence_cid\":\"sha256:3333333333333333333333333333333333333333333333333333333333333333\",\"capture_authority\":\"read_content\",\"content_cid\":\"sha256:f79c623f18207b93d5e90ec7942ee5eff11e1aa6055df67e496e1d98a60ca8a2\",\"content_store_id\":\"fixture\",\"data_classification\":\"internal\",\"effective_data_policy_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"issuer_evidence\":{\"capture_authority_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"content_cid\":\"sha256:f79c623f18207b93d5e90ec7942ee5eff11e1aa6055df67e496e1d98a60ca8a2\",\"content_store_cid\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"effective_data_policy_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"evidence_cid\":\"sha256:232594f96193e5251333ddd17a9dc1810a9915a31848dae367fa2b37cbe53a08\",\"issuer_contract_cid\":\"sha256:5555555555555555555555555555555555555555555555555555555555555555\",\"issuer_kind\":\"connector_capture\",\"version\":\"actql-content-issuer-evidence/0.1\",\"workspace_scope_cid\":\"sha256:2222222222222222222222222222222222222222222222222222222222222222\"},\"media_type\":\"application/pdf\",\"retention_class\":\"fixture\",\"size_bytes\":8,\"storage_scope\":\"workspace\",\"truncated\":false},\"version\":\"actql-content-ref/0.1\"}"
   } else {
@@ -20,7 +20,7 @@ fn original_keyed_child_content(index : Int) -> String {
 }
 
 ///|
-fn original_keyed_child_expected_row(index : Int) -> String {
+fn original_keyed_child_expected_row(index : Int32) -> String {
   if index == 0 {
     "{\"content\":{\"$actql_ref\":\"content\",\"content_ref_cid\":\"sha256:47d3281cea0ae2c62b082a6617b2ed53145c822037a37d7179a2f447351c96d9\",\"media_type\":\"application/pdf\",\"metadata\":{\"availability_evidence_cid\":\"sha256:3333333333333333333333333333333333333333333333333333333333333333\",\"capture_authority\":\"read_content\",\"content_cid\":\"sha256:f79c623f18207b93d5e90ec7942ee5eff11e1aa6055df67e496e1d98a60ca8a2\",\"content_store_id\":\"fixture\",\"data_classification\":\"internal\",\"effective_data_policy_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"issuer_evidence\":{\"capture_authority_cid\":\"sha256:6666666666666666666666666666666666666666666666666666666666666666\",\"content_cid\":\"sha256:f79c623f18207b93d5e90ec7942ee5eff11e1aa6055df67e496e1d98a60ca8a2\",\"content_store_cid\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"effective_data_policy_cid\":\"sha256:4444444444444444444444444444444444444444444444444444444444444444\",\"evidence_cid\":\"sha256:232594f96193e5251333ddd17a9dc1810a9915a31848dae367fa2b37cbe53a08\",\"issuer_contract_cid\":\"sha256:5555555555555555555555555555555555555555555555555555555555555555\",\"issuer_kind\":\"connector_capture\",\"version\":\"actql-content-issuer-evidence/0.1\",\"workspace_scope_cid\":\"sha256:2222222222222222222222222222222222222222222222222222222222222222\"},\"media_type\":\"application/pdf\",\"retention_class\":\"fixture\",\"size_bytes\":8,\"storage_scope\":\"workspace\",\"truncated\":false},\"version\":\"actql-content-ref/0.1\"},\"resource\":{\"$actql_ref\":\"resource\",\"authority_scope_cid\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"boundary_cid\":\"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"identity_cid\":\"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\",\"provider_identity_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"provider_namespace\":\"content-fixture\",\"resource_kind\":\"file\",\"version\":\"actql-resource-ref/0.1\"},\"version\":\"v1\"}"
   } else {
@@ -262,7 +262,7 @@ test "original keyed children share original custody and retain failed physical 
         _ => stops.val,
       )
       is Err(
-        Lookup(@publication_host.Assembly("original_child_custody_changed"))
+        Lookup(@publication_host.Assembly("original_child_custody_changed")),
       ),
     )
     assert_eq(@resources.ledger_usage(ledger), before_repeat)

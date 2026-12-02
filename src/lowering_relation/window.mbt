@@ -3,7 +3,7 @@
 /// execution preparation, not a second parser or an admission token.
 struct PreparedWindow {
   owner : BoundPrepared
-  step_index : Int
+  step_index : Int32
   input_id : String
   kind : @window.Kind
   time : @schema.FieldName
@@ -17,6 +17,7 @@ struct PreparedWindow {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum WindowIssue {
   InvalidWindowLimits
   MissingWindowNode
@@ -24,14 +25,14 @@ pub(all) enum WindowIssue {
   WindowBudgetExceeded
   MissingWindowParameter(String)
   InvalidWindowParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn resolve_window_milliseconds(
   owner : BoundPrepared,
   value : @window.Milliseconds,
-  max_name_bytes : Int,
-) -> Result[(Int64, Int), WindowIssue] {
+  max_name_bytes : Int32,
+) -> Result[(Int64, Int32), WindowIssue] {
   match value {
     @window.Literal(value) => Ok((value, 0))
     @window.Parameter(name, duration~, domain~) => {
@@ -68,11 +69,11 @@ fn resolve_window_milliseconds(
 ///|
 fn prepare_window(
   owner : BoundPrepared,
-  step_index : Int,
-  max_bindings~ : Int,
-  max_name_bytes~ : Int,
-  max_work~ : Int,
-) -> Result[(PreparedWindow, Int, Int, Int), WindowIssue] {
+  step_index : Int32,
+  max_bindings~ : Int32,
+  max_name_bytes~ : Int32,
+  max_work~ : Int32,
+) -> Result[(PreparedWindow, Int32, Int32, Int32), WindowIssue] {
   if max_bindings < 0 || max_name_bytes < 0 || max_work < 0 {
     return Err(InvalidWindowLimits)
   }
@@ -175,7 +176,7 @@ pub fn window_owner(value : PreparedWindow) -> BoundPrepared {
 }
 
 ///|
-pub fn window_step_index(value : PreparedWindow) -> Int {
+pub fn window_step_index(value : PreparedWindow) -> Int32 {
   value.step_index
 }
 

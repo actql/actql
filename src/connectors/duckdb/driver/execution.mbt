@@ -3,7 +3,7 @@
 struct CapturedDuckDBTask {
   attempt : @compute.DuckDBComputeAttempt
   execution : @strategy.TaskExecution
-  cleanup_sql_bytes : Int
+  cleanup_sql_bytes : Int32
   output_plan : Ref[@compute.DuckDBResidentOutput?]
   store : DuckDBResidentStore?
 }
@@ -27,7 +27,7 @@ pub fn captured_duckdb_execution(
 /// returns the exact task execution. This function itself performs no I/O.
 pub fn start_captured_duckdb_task(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   choice : @connector.FixedComputeChoice,
   prepared : @connector.PreparedCompute[@duckdb.FixedCompute],
   generated : @execution.CompletionPreparation,

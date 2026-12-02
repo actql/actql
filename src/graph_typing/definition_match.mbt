@@ -2,7 +2,7 @@
 // A definition-scoped match preserves heterogeneous schema knowledge. Bindings
 // are normalized field aliases selected by the caller, not reserved properties.
 priv struct GraphMatchScope {
-  definition : Int
+  definition : Int32
   name : String
   properties : @carrier.Knowledge
   bindings : Array[(String, @row.FieldName)]
@@ -125,7 +125,7 @@ fn check_property_match_scope(
 }
 
 ///|
-pub fn match_definition_index(c : CheckedMatch) -> Int {
+pub fn match_definition_index(c : CheckedMatch) -> Int32 {
   c.graph_scope.definition
 }
 

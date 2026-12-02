@@ -22,12 +22,9 @@ let program_source_local_tail_driver_bytes : Int64 = {
 // there is no callback, new input or second metadata traversal on retry.
 fn[I, P] inspect_program_check_local_tail_metadata(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalSnapshotBatchPrepared {
-    match reconcile_program_check_source_local_snapshots(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_source_local_snapshots(owner)
   }
   if !owner.busy && owner.phase == SourceLocalSnapshotBatchComplete {
     owner.source_body_quote = None
@@ -42,16 +39,17 @@ fn[I, P] inspect_program_check_local_tail_metadata(
     ) &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = inspect_program_check_local_tail_metadata_owned(
+  defer {
+    owner.busy = false
+  }
+  inspect_program_check_local_tail_metadata_owned(
     owner,
     input,
     @checked.parsed_source_registration_read(original),
   )
-  owner.busy = false
-  result
 }
 
 ///|
@@ -59,15 +57,12 @@ fn[I, P] inspect_program_check_local_tail_metadata_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   read : @context.SourceRegistrationRead,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalTailInitial {
-    match
-      grow_program_check_source_body(
-        owner, input, program_source_local_tail_quote_bytes,
-      ) {
-      Err(issue) => return Err(issue)
-      Ok(_) => owner.phase = SourceLocalTailQuoted
-    }
+    grow_program_check_source_body(
+      owner, input, program_source_local_tail_quote_bytes,
+    )
+    owner.phase = SourceLocalTailQuoted
   }
   if owner.phase == SourceLocalTailQuoted {
     if owner.source_body_quote is None {
@@ -82,19 +77,16 @@ fn[I, P] inspect_program_check_local_tail_metadata_owned(
           peak, program_source_local_tail_driver_bytes, 1L,
         )
         is Some(peak) else {
-        return Err(Overflow)
+        raise Overflow
       }
       owner.source_body_quote = Some((peak, held))
     }
     let (peak, held) = owner.source_body_quote.unwrap()
-    match grow_program_check_source_body(owner, input, peak) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    grow_program_check_source_body(owner, input, peak)
     guard @context.source_registration_local_tail_inspection_bound(read)
       is Some(bound) else {
       owner.phase = Failed
-      return Err(WrongPhase)
+      raise WrongPhase
     }
     let work = match
       @resources.begin_preparation_phase_work64(
@@ -105,7 +97,7 @@ fn[I, P] inspect_program_check_local_tail_metadata_owned(
       ) {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(value) => value
     }
@@ -115,31 +107,24 @@ fn[I, P] inspect_program_check_local_tail_metadata_owned(
       // The constructor failed without a completed usage. Keep the active
       // receipt and complete peak until the original clear, not a zero debit.
       owner.phase = Failed
-      return Err(Overflow)
+      raise Overflow
     }
-    match
-      finish_program_check_source_work(owner, work, inventory.inspection_work) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    finish_program_check_source_work(owner, work, inventory.inspection_work)
     owner.environment_scratch = Some(peak - held)
     owner.source_body_quote = None
     owner.phase = SourceLocalTailInspected
   }
   if owner.phase == SourceLocalTailInspected {
-    match reconcile_program_check_source_body_metadata(owner, input) {
-      Err(issue) => return Err(issue)
-      Ok(_) => owner.phase = SourceLocalTailRetained
-    }
+    reconcile_program_check_source_body_metadata(owner, input)
+    owner.phase = SourceLocalTailRetained
   }
-  Ok(())
 }
 
 ///|
 fn[I, P] quote_program_check_local_tail_body(
   owner : ClientProgramCheckPreparation[I, P],
   read : @context.SourceRegistrationRead,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.source_body_quote is None {
     guard @context.source_registration_local_tail_construction(read)
       is Some(inventory) &&
@@ -149,11 +134,10 @@ fn[I, P] quote_program_check_local_tail_body(
         peak, program_source_local_tail_driver_bytes, 1L,
       )
       is Some(peak) else {
-      return Err(Overflow)
+      raise Overflow
     }
     owner.source_body_quote = Some((peak, held))
   }
-  Ok(())
 }
 
 ///|
@@ -162,28 +146,23 @@ fn[I, P] quote_program_check_local_tail_body(
 /// successors; this does not consume the completed registry or issue a Plan.
 pub fn[I, P] prepare_program_check_source_local_tail(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
-  match inspect_program_check_local_tail_metadata(owner) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
+  inspect_program_check_local_tail_metadata(owner)
   guard !owner.busy &&
     owner.phase == SourceLocalTailRetained &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = prepare_program_check_source_local_tail_owned(
+  defer {
+    owner.busy = false
+  }
+  prepare_program_check_source_local_tail_owned(
     owner,
     input,
     @checked.parsed_source_registration_read(original),
   )
-  owner.busy = false
-  result
 }
 
 ///|
@@ -191,22 +170,13 @@ fn[I, P] prepare_program_check_source_local_tail_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   read : @context.SourceRegistrationRead,
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
-  match quote_program_check_local_tail_body(owner, read) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
+  quote_program_check_local_tail_body(owner, read)
   let (peak, held) = owner.source_body_quote.unwrap()
-  match grow_program_check_source_body(owner, input, peak) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  grow_program_check_source_body(owner, input, peak)
   guard @context.source_registration_local_tail_work_bound(read) is Some(bound) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let work = match
     @resources.begin_preparation_phase_work64(
@@ -217,7 +187,7 @@ fn[I, P] prepare_program_check_source_local_tail_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -229,16 +199,15 @@ fn[I, P] prepare_program_check_source_local_tail_owned(
       // A nested failure has no Usage total. Earlier successful debits remain
       // on this exact receipt; only clear may finish it after unwinding.
       owner.phase = SourceLocalTailFailed
-      return if phase == RegistrationFailed {
-        Ok(phase)
-      } else {
-        Err(WrongPhase)
+      if phase == RegistrationFailed {
+        return phase
       }
+      raise WrongPhase
     }
     match @resources.spend_preparation_phase_work64(work, spent.to_int64()) {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(_) => ()
     }
@@ -246,7 +215,7 @@ fn[I, P] prepare_program_check_source_local_tail_owned(
   match @resources.finish_preparation_phase_work64(work) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => owner.work = None
   }
@@ -259,15 +228,15 @@ fn[I, P] prepare_program_check_source_local_tail_owned(
     owner.phase = SourceLocalTailPrepared
   } else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
-  Ok(phase)
+  phase
 }
 
 ///|
 pub fn[I, P] reconcile_program_check_source_local_tail(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceLocalTailPrepared,

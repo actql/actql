@@ -30,8 +30,8 @@ fn NativeLocalHostConnection::current_adoption_material(
 fn NativeLocalHostConnection::current_adoption_material_with_reads(
   self : NativeLocalHostConnection,
   current : () -> Result[Unit, NativeLocalAdoptionIssue],
-  reads? : NativeClientJournalReadAccess? = None,
-  snapshot_current? : (() -> Result[Unit, NativeLocalAdoptionIssue])? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
+  snapshot_current~ : (() -> Result[Unit, NativeLocalAdoptionIssue])? = None,
 ) -> Result[
   @host.ClientLocalAdoptionCurrentObservation[@sqlite.Database],
   NativeLocalAdoptionIssue,

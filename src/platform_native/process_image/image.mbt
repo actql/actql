@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum NativeProcessImageIssue {
   InvalidLimit
   Open(String)
@@ -6,4 +7,4 @@ pub(all) enum NativeProcessImageIssue {
   Close(String)
   CapacityExceeded
   EmptyImage
-} derive(Eq, Debug)
+}

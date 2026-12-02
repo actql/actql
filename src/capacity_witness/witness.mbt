@@ -1,27 +1,29 @@
 ///|
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
   InvalidWitness
   IdentityMismatch
   NoncanonicalArtifact
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Source {
   Program(String, String)
   AuthorGuard(String, String)
   Contract(String, String)
   LanguageLaw(String, String)
   HostPolicy(String, String)
-} derive(Eq, Debug)
+}
 
 ///|
 pub(all) enum Derivation {
@@ -471,12 +473,12 @@ pub fn dependencies(w : WireWitness) -> Array[String] {
 }
 
 ///|
-pub fn dependency_count(w : WireWitness) -> Int {
+pub fn dependency_count(w : WireWitness) -> Int32 {
   w.dependencies.length()
 }
 
 ///|
-pub fn witness_operand_count(w : WireWitness) -> Int {
+pub fn witness_operand_count(w : WireWitness) -> Int32 {
   operand_count(w.derivation)
 }
 

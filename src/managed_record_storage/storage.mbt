@@ -1,19 +1,21 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct Limits {
-  max_input_records : Int
-  max_records : Int
-  max_fields_per_record : Int
-  max_value_bytes : Int
-  max_total_value_bytes : Int
-  max_retained_value_bytes : Int
-  max_value_nodes : Int
-  max_value_depth : Int
-  max_contract_work : Int
-  max_work : Int
-  max_workspace_slots : Int
-} derive(Eq, Debug)
+  max_input_records : Int32
+  max_records : Int32
+  max_fields_per_record : Int32
+  max_value_bytes : Int32
+  max_total_value_bytes : Int32
+  max_retained_value_bytes : Int32
+  max_value_nodes : Int32
+  max_value_depth : Int32
+  max_contract_work : Int32
+  max_work : Int32
+  max_workspace_slots : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum Issue {
   InvalidLimits
   WrongCarrier
@@ -28,7 +30,7 @@ pub(all) enum Issue {
   WorkspaceLimit
   DuplicateIdentity
   Closed
-} derive(Eq, Debug)
+}
 
 ///|
 priv struct Record {
@@ -45,11 +47,11 @@ struct Builder {
   values : Array[Record]
   // Fixed-size wire digests select buckets; records remain the equality owner.
   keys : Map[String, Record]
-  mut input_records : Int
-  mut value_bytes : Int
-  mut retained_value_bytes : Int
-  mut work : Int
-  mut workspace_slots : Int
+  mut input_records : Int32
+  mut value_bytes : Int32
+  mut retained_value_bytes : Int32
+  mut work : Int32
+  mut workspace_slots : Int32
   mut open : Bool
   mut owns_private : Bool
   mut pending_append : AppendCursor?
@@ -60,11 +62,11 @@ struct Storage {
   carrier : @carrier.Carrier
   identities : Array[String]
   values : Array[Record]
-  input_records : Int
-  value_bytes : Int
-  retained_value_bytes : Int
-  work : Int
-  workspace_slots : Int
+  input_records : Int32
+  value_bytes : Int32
+  retained_value_bytes : Int32
+  work : Int32
+  workspace_slots : Int32
 }
 
 ///|
@@ -228,14 +230,14 @@ fn checked_fields(
 fn encode_values(
   builder : Builder,
   values : Array[@value.CheckedValue],
-  pending_bytes : Int,
-  pending_work : Int,
-) -> Result[(String, Int, Int), Issue] {
+  pending_bytes : Int32,
+  pending_work : Int32,
+) -> Result[(String, Int32, Int32), Issue] {
   if pending_work > builder.limits.max_work - builder.work {
     return Err(WorkLimit)
   }
   let remaining_work = builder.limits.max_work - builder.work - pending_work
-  let node_limit = Int::min(builder.limits.max_value_nodes, remaining_work)
+  let node_limit = Int32::min(builder.limits.max_value_nodes, remaining_work)
   if node_limit < 1 {
     return Err(WorkLimit)
   }
@@ -245,7 +247,7 @@ fn encode_values(
   let remaining = builder.limits.max_total_value_bytes -
     builder.value_bytes -
     pending_bytes
-  let byte_limit = Int::min(builder.limits.max_value_bytes, remaining)
+  let byte_limit = Int32::min(builder.limits.max_value_bytes, remaining)
   if byte_limit < 0 {
     return Err(ValueLimit)
   }
@@ -276,14 +278,14 @@ fn encode_values(
 fn encode_record(
   builder : Builder,
   fields : Array[(@schema.FieldName, @value.CheckedValue)],
-  pending_bytes : Int,
-  pending_work : Int,
-) -> Result[(String, Int, Int), Issue] {
+  pending_bytes : Int32,
+  pending_work : Int32,
+) -> Result[(String, Int32, Int32), Issue] {
   if pending_work > builder.limits.max_work - builder.work {
     return Err(WorkLimit)
   }
   let remaining_work = builder.limits.max_work - builder.work - pending_work
-  let node_limit = Int::min(builder.limits.max_value_nodes, remaining_work)
+  let node_limit = Int32::min(builder.limits.max_value_nodes, remaining_work)
   if node_limit < 1 {
     return Err(WorkLimit)
   }
@@ -293,7 +295,7 @@ fn encode_record(
   let remaining = builder.limits.max_total_value_bytes -
     builder.value_bytes -
     pending_bytes
-  let byte_limit = Int::min(builder.limits.max_value_bytes, remaining)
+  let byte_limit = Int32::min(builder.limits.max_value_bytes, remaining)
   if byte_limit < 0 {
     return Err(ValueLimit)
   }
@@ -326,10 +328,10 @@ fn encode_record(
 ///|
 fn reserve(
   builder : Builder,
-  bytes : Int,
-  retained_bytes : Int,
-  work : Int,
-  slots : Int,
+  bytes : Int32,
+  retained_bytes : Int32,
+  work : Int32,
+  slots : Int32,
 ) -> Issue? {
   if builder.input_records >= builder.limits.max_input_records {
     return Some(InputRecordLimit)
@@ -486,13 +488,13 @@ pub fn cancel(builder : Builder) -> Bool {
 
 ///|
 /// Structural slots already retained by records accepted into this builder.
-pub fn builder_workspace_slots(builder : Builder) -> Int {
+pub fn builder_workspace_slots(builder : Builder) -> Int32 {
   builder.workspace_slots +
   builder.pending_append.map(cursor => cursor.workspace).unwrap_or(0)
 }
 
 ///|
-pub fn builder_record_count(builder : Builder) -> Int {
+pub fn builder_record_count(builder : Builder) -> Int32 {
   builder.values.length()
 }
 
@@ -502,17 +504,17 @@ pub fn builder_append_pending(builder : Builder) -> Bool {
 }
 
 ///|
-pub fn builder_retained_value_bytes(builder : Builder) -> Int {
+pub fn builder_retained_value_bytes(builder : Builder) -> Int32 {
   builder.retained_value_bytes
 }
 
 ///|
-pub fn builder_measured_input_value_bytes(builder : Builder) -> Int {
+pub fn builder_measured_input_value_bytes(builder : Builder) -> Int32 {
   builder.value_bytes
 }
 
 ///|
-pub fn builder_construction_work(builder : Builder) -> Int {
+pub fn builder_construction_work(builder : Builder) -> Int32 {
   builder.work
 }
 
@@ -522,56 +524,56 @@ pub fn carrier(value : Storage) -> @carrier.Carrier {
 }
 
 ///|
-pub fn record_count(value : Storage) -> Int {
+pub fn record_count(value : Storage) -> Int32 {
   value.values.length()
 }
 
 ///|
-pub fn input_record_count(value : Storage) -> Int {
+pub fn input_record_count(value : Storage) -> Int32 {
   value.input_records
 }
 
 ///|
-pub fn identity_count(value : Storage) -> Int {
+pub fn identity_count(value : Storage) -> Int32 {
   value.identities.length()
 }
 
 ///|
-pub fn identity_name_at(value : Storage, index : Int) -> String? {
+pub fn identity_name_at(value : Storage, index : Int32) -> String? {
   value.identities.get(index)
 }
 
 ///|
-pub fn record_field_count(value : Storage, record : Int) -> Int? {
+pub fn record_field_count(value : Storage, record : Int32) -> Int32? {
   value.values.get(record).map(row => row.fields.length())
 }
 
 ///|
 pub fn record_field_at(
   value : Storage,
-  record : Int,
-  field : Int,
+  record : Int32,
+  field : Int32,
 ) -> (@schema.FieldName, @value.CheckedValue)? {
   value.values.get(record).bind(row => row.fields.get(field))
 }
 
 ///|
-pub fn measured_input_value_bytes(value : Storage) -> Int {
+pub fn measured_input_value_bytes(value : Storage) -> Int32 {
   value.value_bytes
 }
 
 ///|
-pub fn retained_value_bytes(value : Storage) -> Int {
+pub fn retained_value_bytes(value : Storage) -> Int32 {
   value.retained_value_bytes
 }
 
 ///|
-pub fn construction_work(value : Storage) -> Int {
+pub fn construction_work(value : Storage) -> Int32 {
   value.work
 }
 
 ///|
-pub fn retained_workspace_slots(value : Storage) -> Int {
+pub fn retained_workspace_slots(value : Storage) -> Int32 {
   value.workspace_slots
 }
 

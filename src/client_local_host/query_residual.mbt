@@ -15,8 +15,8 @@ struct ClientQueryResidual {
   query : @query.QuerySequence
   receipt : @query.QueryReceipt
   owner : @local.GuardedRelationExecution
-  max_rows : Int
-  max_value_bytes : Int
+  max_rows : Int32
+  max_value_bytes : Int32
   execution_limits : @execution.SequenceExecutionLimits
   measurement_limits : @execution.FixedInputGuardMeasureLimits
 }
@@ -86,8 +86,8 @@ pub fn client_query_residual_output(
   residual : ClientQueryResidual,
   query : @query.QuerySequence,
   receipt : @query.QueryReceipt,
-  max_rows : Int,
-  max_value_bytes : Int,
+  max_rows : Int32,
+  max_value_bytes : Int32,
 ) -> @execution.CompletedOutput? {
   guard physical_equal(residual.query, query) &&
     physical_equal(residual.receipt, receipt) &&
@@ -105,9 +105,9 @@ pub fn start_client_query_residual(
   live : () -> Bool,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  max_output_rows : Int,
-  max_value_bytes : Int,
-  max_name_bytes~ : Int,
+  max_output_rows : Int32,
+  max_value_bytes : Int32,
+  max_name_bytes~ : Int32,
 ) -> Result[@local.ManagedProviderExecution, ClientQueryResidualIssue] {
   prepare_client_query_residual(
     query,
@@ -132,9 +132,9 @@ pub fn prepare_client_query_residual(
   live : () -> Bool,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  max_output_rows : Int,
-  max_value_bytes : Int,
-  max_name_bytes~ : Int,
+  max_output_rows : Int32,
+  max_value_bytes : Int32,
+  max_name_bytes~ : Int32,
 ) -> Result[ClientQueryResidual, ClientQueryResidualIssue] {
   if max_output_rows < 0 ||
     max_value_bytes < 0 ||

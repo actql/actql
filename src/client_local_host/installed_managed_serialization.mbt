@@ -6,7 +6,7 @@ priv enum ClientInstalledContentPreparation {
   NoContent
   KeyedContent(
     ClientInstalledManagedKeyedPreparation,
-    @publication_host.ClientRunCompilation?
+    @publication_host.ClientRunCompilation?,
   )
   SerializationContent(ClientInstalledManagedSerializationPreparation)
 }
@@ -46,9 +46,9 @@ fn prepare_installed_managed_serialization(
   measurement : @execution.FixedInputGuardMeasureLimits,
   workspace : @execution.ExecutionCapacity?,
   terminal_output : ClientSerializationOutputDemand?,
-  whole_plan? : ClientInstalledManagedCapturePlan? = None,
-  model? : @publication_host.ClientInferPlanGraph? = None,
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
+  whole_plan~ : ClientInstalledManagedCapturePlan? = None,
+  model~ : @publication_host.ClientInferPlanGraph? = None,
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
 ) -> Result[
   ClientInstalledManagedSerializationPreparation,
   ClientInstalledManagedRunIssue,
@@ -463,7 +463,7 @@ pub fn start_installed_managed_whole_serialization_prefix(
 /// Borrow the selected execution allowance from the existing prefix Plan.
 pub fn terminal_serialization_execution_work(
   selected : ClientInstalledManagedSerializationPreparation,
-) -> Int {
+) -> Int32 {
   selected.execution.max_work
 }
 
@@ -503,7 +503,7 @@ fn start_installed_managed_serialization_prefix_owned(
   prepared : @publication_host.PreparedClientProgram,
   selected : ClientInstalledManagedSerializationPreparation,
   capture : @row_source_host.RowSourceCapture?,
-  whole? : Array[@row_source_host.RowSourceCapture]? = None,
+  whole~ : Array[@row_source_host.RowSourceCapture]? = None,
 ) -> Result[ClientSerializationPrefix, ClientInstalledManagedRunIssue] {
   guard owner.original is Some(original) &&
     physical_equal(original, owner) &&
@@ -999,7 +999,7 @@ pub fn fund_terminal_serialization_store(
 /// Receipt readback uses the selected prefix's existing evidence limit.
 pub fn terminal_serialization_evidence_entries(
   owner : ClientInstalledManagedRun,
-) -> Int? {
+) -> Int32? {
   guard owner.content is SerializationContent(plan) &&
     plan.terminal_output is Some(_) else {
     return None

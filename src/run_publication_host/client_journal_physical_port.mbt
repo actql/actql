@@ -1,9 +1,10 @@
 ///|
 /// Namespace and exact key selected by the Common Journal.
+#derive(Eq)
 pub(all) struct ClientJournalPhysicalKey {
   namespace_name : String
   key : String
-} derive(Eq)
+}
 
 ///|
 /// A point request or the original strict next key in namespace order.
@@ -31,11 +32,12 @@ pub(all) enum ClientJournalPhysicalStagedMutation {
 
 ///|
 /// Header-only observation. The key is material for a later exact copy.
+#derive(Eq)
 pub(all) struct ClientJournalPhysicalHeader {
   key : String
   revision : Int64
   body_bytes : Int64
-} derive(Eq)
+}
 
 ///|
 pub(all) struct ClientJournalPhysicalBodyTarget {
@@ -125,17 +127,19 @@ pub(all) enum ClientJournalPhysicalSchema {
 }
 
 ///|
+#derive(Eq)
 pub(all) struct ClientJournalPhysicalCapacity {
   reserved_bytes : Int64
   reserved_objects : Int64
-} derive(Eq)
+}
 
 ///|
 /// A bounded census of material already present in one physical namespace.
+#derive(Eq)
 pub(all) struct ClientJournalPhysicalInventory {
   rows : Int64
   body_bytes : Int64
-} derive(Eq)
+}
 
 ///|
 pub(all) enum ClientJournalPhysicalCapacityScope {
@@ -144,28 +148,31 @@ pub(all) enum ClientJournalPhysicalCapacityScope {
 }
 
 ///|
+#derive(Eq)
 pub(all) enum ClientJournalPhysicalTransactionStep {
   BeginDeferred
   BeginImmediate
   Commit
   Rollback
-} derive(Eq)
+}
 
 ///|
+#derive(Eq)
 pub(all) enum ClientJournalPhysicalTransactionState {
   ActiveTransaction
   NoActiveTransaction
-} derive(Eq)
+}
 
 ///|
 /// Physical reply to the actual SQL step before returning to its caller.
 /// Confirmed can coexist with a failed scope return. Lost supplies no code.
+#derive(Eq)
 pub(all) enum ClientJournalPhysicalTransactionReply {
   StepNotIssued
-  StepRejected(Int, Int) // physical primary and extended result codes
+  StepRejected(Int32, Int32) // physical primary and extended result codes
   StepReplyLost
   StepConfirmed
-} derive(Eq)
+}
 
 ///|
 pub(all) struct ClientJournalPhysicalTransactionFailure[E] {
@@ -258,22 +265,23 @@ pub(all) struct ClientJournalPhysicalPort[Store, E] {
     ClientJournalPhysicalInventory,
     E,
   ]
-  read_schema : (Store, ClientJournalPhysicalSchema) -> Result[Int, E]
+  read_schema : (Store, ClientJournalPhysicalSchema) -> Result[Int32, E]
   install_schema : (Store, ClientJournalPhysicalSchema, Int64) -> Result[
     Unit,
     E,
   ]
   clock : (Store, ClientJournalPhysicalClock) -> Result[Int64, E]
-  random_bytes : (Store, Int) -> Result[Bytes, E]
+  random_bytes : (Store, Int32) -> Result[Bytes, E]
 }
 
 ///|
 /// The Node transport uses two unsigned 32-bit words, low word first. Signed
 /// fields use the same two's-complement bits as Native and Wasm i64.
+#derive(Eq, Debug)
 pub(all) struct ClientJournalPhysicalWord64 {
-  low : UInt
-  high : UInt
-} derive(Eq, Debug)
+  low : UInt32
+  high : UInt32
+}
 
 ///|
 pub fn client_journal_physical_split_word64(
@@ -302,7 +310,7 @@ pub fn client_journal_physical_body_response_layout() -> (Int64, Int64) {
 /// revision, key extent and body extent. Present rows append their UTF-8 key
 /// and original BLOB; absence and refusal contribute the fixed slot only.
 pub fn client_journal_physical_body_response_extent(
-  positions : Int,
+  positions : Int32,
   key_bytes : Int64,
   body_bytes : Int64,
 ) -> Int64? {

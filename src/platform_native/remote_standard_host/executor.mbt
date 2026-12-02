@@ -4,7 +4,7 @@
 /// and its compact physical manifest.
 pub(all) struct NativeRemoteStandardTaskLimits {
   output_export : @publication_host.PublicationOutputExportLimits
-  max_manifest_bytes : Int
+  max_manifest_bytes : Int32
   max_retained_bytes : Int64
 }
 
@@ -59,8 +59,8 @@ struct NativeRemoteStandardRunOwner {
 /// the standard runtime owner without inventing a Compute execution.
 priv enum NativeRemoteStandardRun {
   Compute(@native_host.NativeStandardStrategyRun)
-  Acquired(@strategy.CapturedDAG, Int, Int)
-  AcquiredTask(@strategy.CapturedDAG, Int, @query.CapturedInputSource)
+  Acquired(@strategy.CapturedDAG, Int32, Int32)
+  AcquiredTask(@strategy.CapturedDAG, Int32, @query.CapturedInputSource)
 }
 
 ///|
@@ -189,9 +189,9 @@ pub fn prepare_native_remote_standard_captured_run_owner(
   run : @native_host.NativeStandardStrategyRun,
   finish_output_owner : () -> Bool,
   finish_input_owner : () -> Bool,
-  output_storage? : (() -> Result[@retained_file.NativeRetainedTaskFile, String])? = None,
-  retire_run_after_file_handoff? : Bool = false,
-  retired_input_cleanup? : (() -> Bool)? = None,
+  output_storage~ : (() -> Result[@retained_file.NativeRetainedTaskFile, String])? = None,
+  retire_run_after_file_handoff~ : Bool = false,
+  retired_input_cleanup~ : (() -> Bool)? = None,
 ) -> NativeRemoteStandardRunOwner {
   {
     run: Compute(run),
@@ -214,10 +214,10 @@ pub fn prepare_native_remote_standard_captured_run_owner(
 /// no database and does not execute or combine checked tasks.
 pub fn prepare_native_remote_standard_acquired_run_owner(
   run : @strategy.CapturedDAG,
-  result : Int,
+  result : Int32,
   finish_input_owner : () -> Bool,
-  output_storage? : (() -> Result[@retained_file.NativeRetainedTaskFile, String])? = None,
-  source_observation? : ((@remote.DispatchRequest) -> Result[
+  output_storage~ : (() -> Result[@retained_file.NativeRetainedTaskFile, String])? = None,
+  source_observation~ : ((@remote.DispatchRequest) -> Result[
     @remote.RemoteSourceObservation,
     @remote.DispatchIssue,
   ])? = None,
@@ -247,11 +247,11 @@ pub fn prepare_native_remote_standard_acquired_run_owner(
 /// by this checked Run; equal content or another prepared capture is refused.
 pub fn prepare_native_remote_standard_acquired_task_owner(
   run : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   source : @query.CapturedInputSource,
   finish_input_owner : () -> Bool,
-  output_storage? : (() -> Result[@retained_file.NativeRetainedTaskFile, String])? = None,
-  source_observation? : ((@remote.DispatchRequest) -> Result[
+  output_storage~ : (() -> Result[@retained_file.NativeRetainedTaskFile, String])? = None,
+  source_observation~ : ((@remote.DispatchRequest) -> Result[
     @remote.RemoteSourceObservation,
     @remote.DispatchIssue,
   ])? = None,
@@ -425,7 +425,7 @@ priv struct NativeRemoteStandardOutputOwner {
 priv struct NativeRemoteStandardReaderState {
   replay : @publication_host.PublicationOutputReplay
   mut pending : Bytes?
-  mut offset : Int
+  mut offset : Int32
   mut replay_finished : Bool
   mut eof_reported : Bool
   mut closed : Bool
@@ -438,7 +438,7 @@ priv struct NativeRemoteStandardReaderState {
 priv struct NativeRemoteStandardManifestReaderState {
   replay : @publication_host.PublicationOutputReplay
   mut pending : String?
-  mut next_index : Int
+  mut next_index : Int32
   mut replay_finished : Bool
   mut closed : Bool
 }
@@ -484,7 +484,7 @@ fn remote_standard_rejection(
 fn remote_standard_material_generation(
   request : @remote.DispatchRequest,
   physical_content_cid : String,
-  task : Int,
+  task : Int32,
 ) -> String? {
   let writer = @encode.writer(1024, 12, 2) catch { _ => return None }
   try {
@@ -573,7 +573,7 @@ fn NativeRemoteStandardOutputOwner::confirm_file_handoff(
 ///|
 fn native_remote_standard_reader_next(
   state : NativeRemoteStandardReaderState,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@runtime.NativeRemoteOutputChunk, String] {
   if state.closed || max_bytes < 1 {
     return Err("invalid-reader-state")
@@ -581,7 +581,7 @@ fn native_remote_standard_reader_next(
   while true {
     match state.pending {
       Some(bytes) if state.offset < bytes.length() => {
-        let count = Int::min(max_bytes, bytes.length() - state.offset)
+        let count = Int32::min(max_bytes, bytes.length() - state.offset)
         let output = Bytes::from_array(
           Array::makei(count, index => bytes[state.offset + index]),
         )
@@ -595,7 +595,7 @@ fn native_remote_standard_reader_next(
     }
     if state.replay_finished {
       state.eof_reported = true
-      return Ok({ bytes: Bytes::new(0), eof: true, })
+      return Ok({ bytes: Bytes::make(0, b'\x00'), eof: true, })
     }
     match state.replay.next() {
       Err(_) => return Err("output-replay-read")
@@ -666,7 +666,7 @@ fn NativeRemoteStandardOutputOwner::open_reader(
 ///|
 fn native_remote_standard_manifest_reader_next(
   state : NativeRemoteStandardManifestReaderState,
-  index : Int,
+  index : Int32,
 ) -> Result[Bytes, String] {
   if state.closed || state.replay_finished || index != state.next_index {
     return Err("invalid-manifest-reader-state")
@@ -767,7 +767,7 @@ fn NativeRemoteStandardOutputOwner::open_manifest_reader(
 
 ///|
 fn execute_native_remote_standard_task(
-  expected_task : Int,
+  expected_task : Int32,
   resolve_run : (@remote.DispatchRequest, @remote.RemoteInputBinding) -> Result[
     NativeRemoteStandardBoundRun,
     NativeRemoteStandardInputFailure,
@@ -908,14 +908,14 @@ fn execute_native_remote_standard_task(
 /// standard tasks and source-free Local Values alike.
 pub fn prepare_native_remote_standard_output_from_export(
   request : @remote.DispatchRequest,
-  expected_task : Int,
+  expected_task : Int32,
   output_export : @publication_host.PublicationOutputExport,
   release_run : () -> Bool,
   limits : NativeRemoteStandardTaskLimits,
   budget : @remote.RemoteDispatchBudget,
-  retained_file? : @retained_file.NativeRetainedTaskFile? = None,
-  retire_run_after_file_handoff? : Bool = false,
-  retired_input_cleanup? : (() -> Bool)? = None,
+  retained_file~ : @retained_file.NativeRetainedTaskFile? = None,
+  retire_run_after_file_handoff~ : Bool = false,
+  retired_input_cleanup~ : (() -> Bool)? = None,
 ) -> @runtime.NativeRemotePhysicalExecution {
   // The same cleanup callback is retained on every failure, including append
   // and seal failures. Run cleanup cannot hide unconfirmed physical custody.
@@ -933,7 +933,7 @@ pub fn prepare_native_remote_standard_output_from_export(
   }
   let chunk_cids : Array[String] = []
   let chunk_byte_lengths : Array[Int64] = []
-  let chunk_row_counts : Array[Int] = []
+  let chunk_row_counts : Array[Int32] = []
   let mut pending_chunk : String? = None
   while true {
     match output_export.next() {
@@ -1100,7 +1100,7 @@ pub fn prepare_native_remote_standard_output_from_export(
       chunk_cids,
       chunk_byte_lengths,
       chunk_row_counts,
-      Int::max(row_count, 1),
+      Int32::max(row_count, 1),
       limits.max_manifest_bytes,
       limits.max_retained_bytes,
     ) {
@@ -1217,7 +1217,7 @@ pub fn prepare_native_remote_standard_output_from_export(
 fn install_native_remote_standard_task_executor(
   run_definition_cid : String,
   task_key : String,
-  expected_task : Int,
+  expected_task : Int32,
   resolve_run : (@remote.DispatchRequest, @remote.RemoteInputBinding) -> Result[
     NativeRemoteStandardBoundRun,
     NativeRemoteStandardInputFailure,
@@ -1251,7 +1251,7 @@ fn install_native_remote_standard_task_executor(
 pub fn install_native_remote_standard_bound_task_executor(
   run_definition_cid : String,
   task_key : String,
-  expected_task : Int,
+  expected_task : Int32,
   factory : NativeRemoteStandardBoundRunFactory,
   limits : NativeRemoteStandardTaskLimits,
 ) -> Result[NativeRemoteStandardTaskExecutor, NativeRemoteStandardHostIssue] {
@@ -1271,7 +1271,7 @@ pub fn install_native_remote_standard_bound_task_executor(
 pub fn install_native_remote_standard_store_task_executor(
   run_definition_cid : String,
   task_key : String,
-  expected_task : Int,
+  expected_task : Int32,
   factory : NativeRemoteStandardStoreRunFactory,
   limits : NativeRemoteStandardTaskLimits,
 ) -> Result[NativeRemoteStandardTaskExecutor, NativeRemoteStandardHostIssue] {

@@ -31,25 +31,25 @@ pub fn authenticate_native_effect_reviewer(NativeEffectReviewerInstallation, Nat
 
 pub fn authenticate_native_effect_wrapper_reviewer(NativeEffectReviewerInstallation, NativeEffectReviewerSelection, String, String, @checkpoint_runtime.WireLimits) -> Result[@checkpoint_runtime.HostAuthentication, NativeResidentEffectResolutionIssue]
 
-pub fn install_native_effect_host_account(NativeEffectHostAccountFile?, read_ceiling? : Int, diagnostic_ceiling? : Int?, require_current_read_context? : Bool, on_read_failure? : ((@bounded_files.NativeBoundedTextFailure) -> Unit)?, read_scope_current? : (() -> Bool)?) -> Result[NativeEffectHostAccountInstallation?, NativeEffectHostAccountInstallationIssue]
+pub fn install_native_effect_host_account(NativeEffectHostAccountFile?, read_ceiling? : Int32, diagnostic_ceiling? : Int32?, require_current_read_context? : Bool, on_read_failure? : ((@bounded_files.NativeBoundedTextFailure) -> Unit)?, read_scope_current? : (() -> Bool)?) -> Result[NativeEffectHostAccountInstallation?, NativeEffectHostAccountInstallationIssue]
 
-pub fn observe_and_retain_native_salesforce_named_catalog(@credential_resource.NativeCredentialResourceService, @remote_credential.RemoteCredentialGrant, String, @credential_resource.NativeCredentialScope, @catalog.CatalogObservationBinding, String, String, String, @catalog.DescribeLimits, Int, @publication_store.Store, @signature.Library, Bytes, () -> Bool) -> Result[(@publication_store.EffectCatalogCustody, @publication_store.NativeEffectCatalogResponse), NativeSalesforceCatalogCustodyFailure]
+pub fn observe_and_retain_native_salesforce_named_catalog(@credential_resource.NativeCredentialResourceService, @remote_credential.RemoteCredentialGrant, String, @credential_resource.NativeCredentialScope, @catalog.CatalogObservationBinding, String, String, String, @catalog.DescribeLimits, Int32, @publication_store.Store, @signature.Library, Bytes, () -> Bool) -> Result[(@publication_store.EffectCatalogCustody, @publication_store.NativeEffectCatalogResponse), NativeSalesforceCatalogCustodyFailure]
 
 pub fn observe_native_local_salesforce_effect_target(@credential_resource.NativeCredentialResourceService, @remote_credential.LocalPreparationCredentialGrant, String, @remote_credential.LocalPreparationCredentialScope, String, @catalog.LocalTargetReadRequest, @catalog.CatalogObservation, @catalog.TargetObservationLimits, () -> Bool) -> Result[NativeLocalSalesforceTargetObservation, NativeSalesforcePreviewIssue]
 
-pub fn observe_native_resident_effect_targets(@remote_resident_host.ResidentSourceCompute, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, Int, String, Int, @catalog.ExecutionMapping, @catalog.WriteProjection, @catalog.CatalogObservation, String, @run_publication_host.PublicationOutputExportLimits, @catalog.WriteBodyLimits, @catalog.WriteRequestLimits, @catalog.TargetObservationLimits, Int, Int, Int, Int, (Int, @catalog.SingleWriteRequest) -> Result[NativeSalesforceTargetAccess, NativeSalesforcePreviewIssue]) -> Result[Array[(@catalog.SingleWriteRequest, String, @catalog.TargetObservation, @catalog.TargetPreviewRow)], NativeResidentEffectTargetIssue]
+pub fn observe_native_resident_effect_targets(@remote_resident_host.ResidentSourceCompute, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, Int32, String, Int32, @catalog.ExecutionMapping, @catalog.WriteProjection, @catalog.CatalogObservation, String, @run_publication_host.PublicationOutputExportLimits, @catalog.WriteBodyLimits, @catalog.WriteRequestLimits, @catalog.TargetObservationLimits, Int32, Int32, Int32, Int32, (Int32, @catalog.SingleWriteRequest) -> Result[NativeSalesforceTargetAccess, NativeSalesforcePreviewIssue]) -> Result[Array[(@catalog.SingleWriteRequest, String, @catalog.TargetObservation, @catalog.TargetPreviewRow)], NativeResidentEffectTargetIssue]
 
 pub fn observe_native_salesforce_effect_target(@credential_resource.NativeCredentialResourceService, @remote_credential.RemoteCredentialGrant, String, @credential_resource.NativeCredentialScope, String, @catalog.SingleWriteRequest, @catalog.CatalogObservation, @catalog.TargetObservationLimits) -> Result[(String, @catalog.TargetObservation, @catalog.TargetPreviewRow), NativeSalesforcePreviewIssue]
 
-pub fn observe_native_salesforce_named_catalog(@credential_resource.NativeCredentialResourceService, @remote_credential.RemoteCredentialGrant, String, @credential_resource.NativeCredentialScope, @catalog.CatalogObservationBinding, String, String, String, @catalog.DescribeLimits, Int, () -> Bool) -> Result[(@catalog.CatalogObservation, @credential_resource.NativeCredentialResponse), NativeSalesforceNamedCatalogIssue]
+pub fn observe_native_salesforce_named_catalog(@credential_resource.NativeCredentialResourceService, @remote_credential.RemoteCredentialGrant, String, @credential_resource.NativeCredentialScope, @catalog.CatalogObservationBinding, String, String, String, @catalog.DescribeLimits, Int32, () -> Bool) -> Result[(@catalog.CatalogObservation, @credential_resource.NativeCredentialResponse), NativeSalesforceNamedCatalogIssue]
 
-pub fn prepare_native_resident_create_review_mapping(@run_publication_host.PreparedClientEffectComputation, Int, String, @catalog.CatalogObservation, @catalog.CatalogObservationBinding, String, String, @catalog.DeclarationLimits, Int, Int) -> Result[(@catalog.ExecutionMapping, @catalog.WriteProjection), NativeResidentEffectCatalogPolicyIssue]
+pub fn prepare_native_resident_create_review_mapping(@run_publication_host.PreparedClientEffectComputation, Int32, String, @catalog.CatalogObservation, @catalog.CatalogObservationBinding, String, String, @catalog.DeclarationLimits, Int32, Int32) -> Result[(@catalog.ExecutionMapping, @catalog.WriteProjection), NativeResidentEffectCatalogPolicyIssue]
 
-pub fn prepare_native_resident_effect_created_targets(@remote_resident_host.ResidentSourceCompute, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, Int, String, Int, @catalog.ExecutionMapping, @catalog.WriteProjection, String, @run_publication_host.PublicationOutputExportLimits, @catalog.WriteBodyLimits, @catalog.WriteRequestLimits, Int, Int, Int, Int, Int) -> Result[NativeResidentEffectCreatedTargets, NativeResidentEffectTargetIssue]
+pub fn prepare_native_resident_effect_created_targets(@remote_resident_host.ResidentSourceCompute, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, Int32, String, Int32, @catalog.ExecutionMapping, @catalog.WriteProjection, String, @run_publication_host.PublicationOutputExportLimits, @catalog.WriteBodyLimits, @catalog.WriteRequestLimits, Int32, Int32, Int32, Int32, Int32) -> Result[NativeResidentEffectCreatedTargets, NativeResidentEffectTargetIssue]
 
-pub fn prepare_native_resident_effect_preview(@remote_resident_host.ResidentSourceCompute, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @run_publication_host.ClientRequestIdentity, Int, String, Int, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, @catalog.ExecutionMapping, String, @catalog.CatalogObservation, Array[(@catalog.SingleWriteRequest, String, @catalog.TargetObservation, @catalog.TargetPreviewRow)], @run_publication_host.ClientCapturedEffectPreviewLimits, @run_publication_host.PublicationOutputExportLimits, NativeEffectDispatchKeyLimits, created_targets? : NativeResidentEffectCreatedTargets?) -> Result[NativeResidentEffectPreview, NativeResidentEffectPreviewIssue]
+pub fn prepare_native_resident_effect_preview(@remote_resident_host.ResidentSourceCompute, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @run_publication_host.ClientRequestIdentity, Int32, String, Int32, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, @catalog.ExecutionMapping, String, @catalog.CatalogObservation, Array[(@catalog.SingleWriteRequest, String, @catalog.TargetObservation, @catalog.TargetPreviewRow)], @run_publication_host.ClientCapturedEffectPreviewLimits, @run_publication_host.PublicationOutputExportLimits, NativeEffectDispatchKeyLimits, created_targets? : NativeResidentEffectCreatedTargets?) -> Result[NativeResidentEffectPreview, NativeResidentEffectPreviewIssue]
 
-pub fn prepare_native_resident_effect_review(@remote_resident_host.ResidentRetainedConsumer, @remote_journal.Journal, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @remote_resident_host.ResidentEffectProducerCapture, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication_host.ClientEffectImportedEvidence, Int, @remote_resident_host.ResidentEffectResultCapture, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, NativeResidentEffectReviewPolicy) -> Result[NativeResidentEffectReview, NativeResidentEffectReviewIssue]
+pub fn prepare_native_resident_effect_review(@remote_resident_host.ResidentRetainedConsumer, @remote_journal.Journal, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @remote_resident_host.ResidentEffectProducerCapture, @run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody], @run_publication_host.ClientEffectImportedEvidence, Int32, @remote_resident_host.ResidentEffectResultCapture, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, NativeResidentEffectReviewPolicy) -> Result[NativeResidentEffectReview, NativeResidentEffectReviewIssue]
 
 pub fn prepare_native_resident_effect_review_from_catalog_custody(@remote_resident_host.ResidentRetainedConsumer, @remote_journal.Journal, @remote_resident_host.ResidentEffectReviewInputContext, @publication_store.EffectCatalogCustody, @catalog.CatalogObservationBinding, String, String, @catalog.DeclarationLimits, NativeResidentEffectReviewConfiguration, () -> Bool) -> Result[NativeResidentEffectReview, NativeResidentEffectReviewPreparationFailure]
 
@@ -63,7 +63,7 @@ pub fn retry_native_salesforce_catalog_custody(@publication_store.EffectCatalogC
 
 pub fn upload_native_resident_original_review_projection(@remote_resident_host.ResidentEffectReviewInputContext, @remote_journal.Journal, @publication_store.Store, String, @signature.Library, Bytes, @checkpoint_runtime.WireLimits, @http_client.Client, String, String, () -> Bool) -> Result[Unit, NativeResidentEffectReviewUploadIssue]
 
-pub fn visit_native_effect_target_requests(@remote_resident_host.ResidentSourceCompute, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, Int, String, Int, @catalog.ExecutionMapping, @catalog.WriteProjection, String, @run_publication_host.PublicationOutputExportLimits, @catalog.WriteBodyLimits, @catalog.WriteRequestLimits, Int, Int, Int, Int, () -> Bool, (Int, @catalog.SingleWriteRequest) -> Result[Unit, NativeResidentEffectTargetIssue]) -> Result[Int, NativeResidentEffectTargetIssue]
+pub fn visit_native_effect_target_requests(@remote_resident_host.ResidentSourceCompute, @run_publication_host.ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, Int32, String, Int32, @catalog.ExecutionMapping, @catalog.WriteProjection, String, @run_publication_host.PublicationOutputExportLimits, @catalog.WriteBodyLimits, @catalog.WriteRequestLimits, Int32, Int32, Int32, Int32, () -> Bool, (Int32, @catalog.SingleWriteRequest) -> Result[Unit, NativeResidentEffectTargetIssue]) -> Result[Int32, NativeResidentEffectTargetIssue]
 
 // Errors
 
@@ -109,9 +109,9 @@ pub(all) struct NativeEffectCloudReviewerScope {
 }
 
 pub(all) struct NativeEffectDispatchKeyLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 pub(all) struct NativeEffectHostAccountFile {
@@ -165,6 +165,7 @@ pub(all) struct NativeEffectReviewerInstallation {
   read_current : (NativeEffectReviewerSelection, String) -> NativeEffectReviewerRegistration?
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) struct NativeEffectReviewerRegistration {
   selection : NativeEffectReviewerSelection
   key_id : String
@@ -173,12 +174,13 @@ pub(all) struct NativeEffectReviewerRegistration {
   approval_authority_scope_cid : String
   authority_context_cid : String
   policy_cid : String
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) struct NativeEffectReviewerSelection {
   principal_id : String
   checkpoint_cid : String
-} derive(Eq, @debug.Debug)
+}
 
 pub struct NativeLocalSalesforceTargetObservation {
   request : @catalog.LocalTargetReadRequest
@@ -256,7 +258,7 @@ pub struct NativeResidentEffectObservation {
   checkpoint_cid : String
   effect_id : String
   ledger_head_cid : String?
-  recovery_action : Int
+  recovery_action : Int32
   response_saved : Bool
   // private fields
 }
@@ -333,7 +335,7 @@ pub fn NativeResidentEffectReview::dispatch_identity(Self) -> String
 pub fn NativeResidentEffectReview::execute_remote_approved_row(Self, String, NativeResidentEffectResumeConfiguration, () -> Bool) -> Result[(@run_publication.PublicationContract, @effect_application.EffectLedgerEntry), NativeResidentEffectWriteIssue]
 pub fn NativeResidentEffectReview::execute_remote_approved_row_with_cloud_current(Self, String, NativeResidentEffectResumeConfiguration, NativeEffectCloudCurrentRead, () -> Bool) -> Result[(@run_publication.PublicationContract, @effect_application.EffectLedgerEntry), NativeResidentEffectWriteIssue]
 pub fn NativeResidentEffectReview::execute_remote_approved_row_with_cloud_reviewer(Self, String, NativeResidentEffectCloudResumeInstallation, NativeEffectCloudCurrentRead, NativeEffectCloudCurrentRead, () -> Bool) -> Result[(@run_publication.PublicationContract, @effect_application.EffectLedgerEntry), NativeResidentEffectWriteIssue]
-pub fn NativeResidentEffectReview::observe(Self, (Int, @catalog.SingleWriteRequest) -> Result[NativeSalesforceTargetAccess, NativeSalesforcePreviewIssue]) -> Result[Array[(@catalog.SingleWriteRequest, String, @catalog.TargetObservation, @catalog.TargetPreviewRow)], NativeResidentEffectTargetIssue]
+pub fn NativeResidentEffectReview::observe(Self, (Int32, @catalog.SingleWriteRequest) -> Result[NativeSalesforceTargetAccess, NativeSalesforcePreviewIssue]) -> Result[Array[(@catalog.SingleWriteRequest, String, @catalog.TargetObservation, @catalog.TargetPreviewRow)], NativeResidentEffectTargetIssue]
 pub fn NativeResidentEffectReview::observe_effect_custody(Self, () -> Bool, @checkpoint_runtime.WireLimits) -> Result[NativeResidentEffectObservation, NativeResidentEffectObservationIssue]
 pub fn NativeResidentEffectReview::original_signing_subject(Self, () -> Bool) -> Result[(String, String, String, String), NativeResidentEffectReviewIssue]
 pub fn NativeResidentEffectReview::persist_and_retain_report(Self, @publication_store.Store, @signature.Library, Bytes, String, String, String, @checkpoint_runtime.WireLimits, computation_capacity? : @remote_resident_host.ResidentEffectComputationCapacity?) -> Result[@remote_site_protocol.RemoteEffectCheckpointReport, NativeResidentEffectReviewIssue]
@@ -348,7 +350,7 @@ pub fn NativeResidentEffectReview::restore_row_custody(Self, @checkpoint_runtime
 pub fn NativeResidentEffectReview::result_capture(Self) -> @remote_resident_host.ResidentEffectResultCapture?
 pub fn NativeResidentEffectReview::retry_approved_row_custody(Self) -> Result[Bool, NativeResidentEffectWriteIssue]
 pub fn NativeResidentEffectReview::retry_cleanup(Self) -> Result[Bool, NativeResidentEffectReviewIssue]
-pub fn NativeResidentEffectReview::review_projection(Self, () -> Bool, Int) -> Result[(@remote_site_protocol.RemoteEffectCheckpointReport, String), NativeResidentEffectReviewIssue]
+pub fn NativeResidentEffectReview::review_projection(Self, () -> Bool, Int32) -> Result[(@remote_site_protocol.RemoteEffectCheckpointReport, String), NativeResidentEffectReviewIssue]
 pub fn NativeResidentEffectReview::settle_saved_row(Self, NativeResidentEffectWriteLimits) -> Result[(@run_publication.PublicationContract, @effect_application.EffectLedgerEntry), NativeResidentEffectWriteIssue]
 pub fn NativeResidentEffectReview::target_uses(Self) -> Array[NativeSalesforceTargetAccess]
 pub fn NativeResidentEffectReview::upload_review_projection(Self, @http_client.Client, String, String, () -> Bool) -> Result[Unit, NativeResidentEffectReviewUploadIssue]
@@ -365,7 +367,7 @@ pub(all) struct NativeResidentEffectReviewCapture {
 }
 
 pub(all) struct NativeResidentEffectReviewConfiguration {
-  stage : Int
+  stage : Int32
   effect_id : String
   api_version : String
   runtime_bundle_cid : String
@@ -380,11 +382,11 @@ pub(all) struct NativeResidentEffectReviewConfiguration {
   body_limits : @catalog.WriteBodyLimits
   request_limits : @catalog.WriteRequestLimits
   observation_limits : @catalog.TargetObservationLimits
-  max_rows : Int
-  max_fields : Int
-  max_capture_workspace_entries : Int
-  max_work : Int
-  max_utf16_units : Int
+  max_rows : Int32
+  max_fields : Int32
+  max_capture_workspace_entries : Int32
+  max_work : Int32
+  max_utf16_units : Int32
 }
 
 pub(all) enum NativeResidentEffectReviewIssue {
@@ -407,9 +409,9 @@ pub(all) enum NativeResidentEffectReviewIssue {
 }
 
 pub(all) struct NativeResidentEffectReviewPolicy {
-  stage : Int
+  stage : Int32
   effect_id : String
-  result_index : Int
+  result_index : Int32
   mapping : @catalog.ExecutionMapping
   projection : @catalog.WriteProjection
   catalog : @catalog.CatalogObservation
@@ -426,11 +428,11 @@ pub(all) struct NativeResidentEffectReviewPolicy {
   body_limits : @catalog.WriteBodyLimits
   request_limits : @catalog.WriteRequestLimits
   observation_limits : @catalog.TargetObservationLimits
-  max_rows : Int
-  max_fields : Int
-  max_capture_workspace_entries : Int
-  max_work : Int
-  max_utf16_units : Int
+  max_rows : Int32
+  max_fields : Int32
+  max_capture_workspace_entries : Int32
+  max_work : Int32
+  max_utf16_units : Int32
 }
 
 pub(all) struct NativeResidentEffectReviewPreparationFailure {
@@ -455,7 +457,7 @@ pub(all) struct NativeResidentEffectReviewPublication {
   limits : @checkpoint_runtime.WireLimits
   report_url : String
   artifact_url : String
-  access : (Int, @catalog.SingleWriteRequest) -> Result[NativeSalesforceTargetAccess, NativeSalesforcePreviewIssue]
+  access : (Int32, @catalog.SingleWriteRequest) -> Result[NativeSalesforceTargetAccess, NativeSalesforcePreviewIssue]
 }
 
 pub(all) enum NativeResidentEffectReviewPublicationIssue {
@@ -470,7 +472,7 @@ pub(all) enum NativeResidentEffectReviewUploadIssue {
   OriginalReview(@remote_resident_host.ResidentEffectOriginalReviewIssue)
   Report(@remote_client.NativeRemoteClientIssue)
   Http(@http_client.NativeHttpIssue)
-  HttpStatus(Int)
+  HttpStatus(Int32)
   InvalidResponse
 }
 

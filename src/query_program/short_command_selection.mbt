@@ -3,7 +3,7 @@
 /// compiler. This is not target issuance, currentness or execution authority.
 struct ShortCommandSelection {
   target : ResolvedCommandTarget
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
 }
 
@@ -15,7 +15,7 @@ pub fn short_command_selection_target(
 }
 
 ///|
-pub fn short_command_selection_stage(value : ShortCommandSelection) -> Int {
+pub fn short_command_selection_stage(value : ShortCommandSelection) -> Int32 {
   value.stage_index
 }
 
@@ -33,9 +33,9 @@ pub fn compile_short_command_with_source(
   context : Context,
   limits : Limits,
   publication : CommandTargetPublication,
-  table_writes? : Array[TableWriteBinding] = [],
-  update_targets? : UpdateTargetPublication? = None,
-  store_targets? : StoreTargetPublication? = None,
+  table_writes~ : Array[TableWriteBinding] = [],
+  update_targets~ : UpdateTargetPublication? = None,
+  store_targets~ : StoreTargetPublication? = None,
 ) -> Result[(@program.Program, @builder.Source, ShortCommandSelection), Issue] {
   guard @query.terminal_short_command_effect(query) is Some(_) else {
     return Err(UnsupportedEffect)

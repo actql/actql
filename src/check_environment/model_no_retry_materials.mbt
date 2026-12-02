@@ -63,10 +63,10 @@ pub fn normalized_public_model_task_no_retry_materials(
   max_duration_ms : Int64,
   max_wire_bytes : Int64,
   max_tokens : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
 ) -> Result[(String, String, String, String, String, String), ModelTaskIssue] {
   let source = Some(normalized.declaration.original)
   if normalized.mock_profile is Some(_) {

@@ -4,7 +4,7 @@
 struct LocalNodeValuesSDKDelivery {
   progress : LocalSDKDeliveryPayloadProgress
   clock : @host.ClientLocalNodeReadClock
-  max_bytes : Int
+  max_bytes : Int32
 }
 
 ///|
@@ -49,7 +49,7 @@ fn observe_node_values_sdk_read_materials(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   result_name : String,
-  max_results : Int,
+  max_results : Int32,
 ) -> Result[
   (@host.ClientRequestIdentity, @publication.ObservedResultReadMaterials),
   LocalSDKReadOriginalsIssue,
@@ -95,7 +95,7 @@ fn prepare_node_values_sdk_read_original(
   clock : @host.ClientLocalNodeReadClock,
   result_name : String,
   attempt_id : String,
-  max_results : Int,
+  max_results : Int32,
 ) -> Result[LocalSDKReadOriginals, LocalSDKReadOriginalsIssue] {
   if attempt_id.is_empty() {
     return Err(InvalidOriginal)
@@ -153,10 +153,10 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
   principal : String,
   purpose : String,
   attempt_id : String,
-  max_bytes : Int,
-  max_results : Int,
+  max_bytes : Int32,
+  max_results : Int32,
   maximum_scopes : Int64,
-  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
   observe_usage : (String, @host.ClientJournalPhysicalInventory) -> Result[
     @host.ClientJournalPhysicalInventory,
     E,
@@ -228,7 +228,7 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
     revision: 0L,
     body: packet,
   }
-  let read_group : (Array[(String, String, Int)]) -> Result[
+  let read_group : (Array[(String, String, Int32)]) -> Result[
     Array[Result[@host.ClientJournalPhysicalRow?, E]],
     E,
   ] = targets => {

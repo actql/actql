@@ -2,10 +2,10 @@
 /// One imported single-row Local materializing attempt over a retained DuckDB
 /// producer, ready for its bounded provider to run.
 fn provider_work_attempt(
-  imported_rows? : Int = 1,
-  finish_input? : Bool = true,
-  max_work? : Int = compute_test_limits().max_work,
-  transform_provider? : ((@local_connector.ManagedProvider) -> @local_connector.ManagedProvider)? = None,
+  imported_rows~ : Int32 = 1,
+  finish_input~ : Bool = true,
+  max_work~ : Int32 = compute_test_limits().max_work,
+  transform_provider~ : ((@local_connector.ManagedProvider) -> @local_connector.ManagedProvider)? = None,
 ) -> (
   @strategy.CapturedDAG,
   @strategy.TaskExecution,
@@ -40,7 +40,7 @@ fn provider_work_attempt(
     common_fragment: None,
   }).unwrap()
   let limits : @local_connector.LocalImportLimits = {
-    max_rows: Int::max(2, imported_rows),
+    max_rows: Int32::max(2, imported_rows),
     values: {
       ..fixed_compute_attempt_limits().retention,
       max_nodes: 1000,

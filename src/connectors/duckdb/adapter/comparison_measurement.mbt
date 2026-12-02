@@ -12,7 +12,7 @@ struct ComparisonMeasurement {
 ///|
 pub fn prepare_comparison_measurement(
   rhs : @admitted.Value,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
   physical : @execution.FixedInputGuardMeasureLimits,
 ) -> Result[ComparisonMeasurement, NativeDemandIssue] {
   if max_value_bytes < 0 ||
@@ -61,7 +61,7 @@ pub fn append_comparison_measurement(
 ///|
 pub fn finish_comparison_measurement(
   measurement : ComparisonMeasurement,
-  true_rows : Int,
+  true_rows : Int32,
 ) -> Result[NativeDemandUsage, NativeDemandIssue] {
   if !measurement.open {
     return Err(InvalidState)

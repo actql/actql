@@ -5,6 +5,7 @@
 /// prove that shape from its admitted original preparation. Parsing, validation,
 /// hashing, writer workspace and the caller's audit wrapper remain separate
 /// simultaneously-live owners and are deliberately not hidden in these facts.
+#derive(Eq, Debug)
 pub(all) struct EmptyNormalizationJournalLayout {
   record_headers : Int64
   reference_slots : Int64
@@ -12,7 +13,7 @@ pub(all) struct EmptyNormalizationJournalLayout {
   owned_utf16_units : Int64
   body_wire_units : Int64
   sealed_wire_units : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// Original-constructor upper inventory. No output is built or sampled here.

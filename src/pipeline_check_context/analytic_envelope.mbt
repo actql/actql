@@ -16,7 +16,7 @@ pub struct AnalyticEnvelopeCheck {
 }
 
 ///|
-pub fn analytic_envelope_step(check : AnalyticEnvelopeCheck) -> Int {
+pub fn analytic_envelope_step(check : AnalyticEnvelopeCheck) -> Int32 {
   check.site.step
 }
 

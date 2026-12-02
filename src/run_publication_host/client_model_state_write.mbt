@@ -10,7 +10,7 @@ pub fn prepare_client_model_read_state(
   writer : @encode.Writer,
   retained_bytes : Int64,
   execution_bytes : Int64,
-  binding_work? : Int = 0,
+  binding_work~ : Int32 = 0,
 ) -> Result[ClientModelReadPreparation, @resources.OriginalStateWriteIssue] {
   // The closed group has one shared descriptor/read. A singular state writer
   // cannot claim that census for one member and strand the other children.
@@ -49,7 +49,7 @@ pub fn advance_client_model_read_state(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   plan : ClientInferPlanGraph,
-  quantum : Int,
+  quantum : Int32,
 ) -> @resources.OriginalStateWritePoll {
   if !client_model_read_origin_matches(value, compiled, definition, plan) {
     return @resources.StateWriteFailed(

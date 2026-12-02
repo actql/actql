@@ -10,7 +10,7 @@ pub(all) enum ClientLocalAdoptionCurrentObservation[Store] {
     @authorization.AdmittedAccountConfiguration,
     Bytes,
     ClientJournalPhysicalRow,
-    (UInt64, UInt64)
+    (UInt64, UInt64),
   )
 }
 
@@ -236,7 +236,7 @@ pub fn[Store, E] client_local_adopted_authority_scope_cid(
   store : Store,
   principal : String,
   connection : String,
-  retain? : Bool = true,
+  retain~ : Bool = true,
 ) -> Result[String, ClientLocalAdoptedCurrentIssue[E]] {
   let account = match client_local_adopted_current_account(material, store) {
     Ok(value) => value

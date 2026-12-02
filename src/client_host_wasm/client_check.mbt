@@ -2,9 +2,9 @@
 /// One nonexecuting report invocation and its original input/output custody.
 /// It never owns a checked Program, admission, Run or dispatch authority.
 priv struct StoredClientCheck {
-  environment : Int
-  configuration : Int
-  kind : Int
+  environment : Int32
+  configuration : Int32
+  kind : Int32
   borrow : Result[@buffers.BufferBorrow, @buffers.BufferIssue]
   slot : @buffers.BufferSlot
   mut invoked : Bool
@@ -15,8 +15,8 @@ priv struct StoredClientCheck {
 ///|
 fn client_check_environment(
   value : Instance,
-  environment : Int,
-  configuration : Int,
+  environment : Int32,
+  configuration : Int32,
 ) -> (@checked.CheckEnvironment, String?, String?)? {
   guard value.run_configurations.get(configuration) is Some(current) else {
     return None
@@ -55,13 +55,13 @@ fn client_check_environment(
 /// context encoder. kind=1 reports an exact captured request through Common.
 pub fn reserve_client_check(
   nonce : Int64,
-  environment : Int,
-  configuration : Int,
-  input : Int,
-  kind : Int,
-  physical_ticket : Int,
+  environment : Int32,
+  configuration : Int32,
+  input : Int32,
+  kind : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     client_check_environment(value, environment, configuration) is Some(_) &&
     value.run_configurations.get(configuration) is Some(original) &&
@@ -147,7 +147,7 @@ fn client_check_metadata(
 fn client_check_report(
   environment : @checked.CheckEnvironment,
   request : @decode.ObjectView,
-  publication? : String? = None,
+  publication~ : String? = None,
 ) -> String? {
   guard required_text(request, "kind") is Some(kind) &&
     required_text(request, "scope") is Some(scope) &&
@@ -230,7 +230,11 @@ fn client_check_report(
 }
 
 ///|
-pub fn current_client_check(nonce : Int64, handle : Int, current : Int) -> Int {
+pub fn current_client_check(
+  nonce : Int64,
+  handle : Int32,
+  current : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.client_checks.get(handle) is Some(record) &&
     !record.output_closed &&
@@ -245,7 +249,7 @@ pub fn current_client_check(nonce : Int64, handle : Int, current : Int) -> Int {
 }
 
 ///|
-pub fn produce_client_check(nonce : Int64, handle : Int) -> Int {
+pub fn produce_client_check(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.client_checks.get(handle) is Some(record) &&
     client_check_environment(value, record.environment, record.configuration)
@@ -299,7 +303,7 @@ pub fn produce_client_check(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn client_check_length(nonce : Int64, handle : Int) -> Int {
+pub fn client_check_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.client_checks.get(handle) is Some(record) &&
     record.produced &&
@@ -310,7 +314,7 @@ pub fn client_check_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_client_check(nonce : Int64, handle : Int) -> Int {
+pub fn close_client_check(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.client_checks.get(handle) is Some(record) else {
     return -2

@@ -5,7 +5,7 @@ fn temporal_truncation(
   expression : @lower.Expression,
   unit_value : Value,
   value : Value,
-  timestamp_only? : Bool = false,
+  timestamp_only~ : Bool = false,
 ) -> Result[Value, ScalarIssue] {
   if unit_value is Null || value is Null {
     return Ok(Null)

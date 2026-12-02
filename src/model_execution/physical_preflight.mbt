@@ -44,12 +44,12 @@ enum ModelPhysicalInvocation {
   AsynchronousHttpChat(PreparedModelHttpChatRequest, ModelHttpChatStart?)
   AsynchronousMeasuredHttpChat(
     PreparedModelHttpChatRequest,
-    (ModelCallEntry) -> ModelPhysicalCall?
+    (ModelCallEntry) -> ModelPhysicalCall?,
   )
   AsynchronousSavedStructured(
     StructuredModelCapability,
     (ModelCallEntry) -> ModelPhysicalCall?,
-    (ModelPhysicalCall, ModelSavedRawReceipt, Bytes) -> ModelSavedStructuredDecoded?
+    (ModelPhysicalCall, ModelSavedRawReceipt, Bytes) -> ModelSavedStructuredDecoded?,
   )
 }
 
@@ -69,7 +69,7 @@ pub fn model_physical_request_plan(
   quantities : @resources.QuantityAmounts,
   invoke : () -> Result[ModelResponse, ModelProviderFailure],
   evidence? : ModelPhysicalRequestEvidence,
-  attachments? : Array[ModelContentAdmission] = [],
+  attachments~ : Array[ModelContentAdmission] = [],
 ) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue] {
   prepare_model_physical_plan(
     request,
@@ -95,7 +95,7 @@ pub fn model_async_physical_request_plan(
   installation : @environment.ModelResponseProfileInstallation,
   start : (ModelCallEntry) -> ModelPhysicalCall?,
   evidence? : ModelPhysicalRequestEvidence,
-  attachments? : Array[ModelContentAdmission] = [],
+  attachments~ : Array[ModelContentAdmission] = [],
 ) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue] {
   prepare_structured_model_physical_plan(
     request,
@@ -307,7 +307,7 @@ fn prepare_model_physical_plan(
 /// response. Missing physical originals stay missing, including restored calls.
 pub fn model_evaluation_request(
   execution : ModelExecution,
-  slot : Int,
+  slot : Int32,
 ) -> (ModelRequest, ModelPhysicalRequestEvidence)? {
   if execution.state.reclaimed ||
     model_execution_invocation_evidence(execution, slot) is None {
@@ -452,7 +452,7 @@ fn advance_model_physical_preflight(
 }
 
 ///|
-fn model_slot_send_eligible(state : ModelState, slot : Int) -> Bool {
+fn model_slot_send_eligible(state : ModelState, slot : Int32) -> Bool {
   match state.send_mask {
     None => true
     Some(mask) => mask.get(slot).unwrap_or(false)
@@ -462,6 +462,6 @@ fn model_slot_send_eligible(state : ModelState, slot : Int) -> Bool {
 ///|
 /// Monotone physical-cursor cleanup progress, never a stop or release permit.
 /// A Host may schedule another bounded cleanup step only while this advances.
-pub fn model_cleanup_progress(execution : ModelExecution) -> Int {
+pub fn model_cleanup_progress(execution : ModelExecution) -> Int32 {
   execution.state.physical_cleanup_index
 }

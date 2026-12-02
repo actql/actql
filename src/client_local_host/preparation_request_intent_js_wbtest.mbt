@@ -139,7 +139,16 @@ test "Request native intent refuses one-byte-short before reader construction on
       is Err(WrongPhase),
     )
     assert_true(
-      parse_request_query_syntax(parent, input, "SELECT 1 AS n", @frontend.Sql)
+      (Ok(
+        parse_request_query_syntax(
+          parent,
+          input,
+          "SELECT 1 AS n",
+          @frontend.Sql,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(WrongPhase)),
     )
     assert_eq(reads.val, 0)
@@ -254,18 +263,18 @@ test "Request native intent enters the same Program checker module and Run witho
     limits,
     @publication_host.client_standard_effect_computation_limits(),
   ).unwrap()
-  prepare_program_check_input(child).unwrap()
-  prepare_program_check_prelude(child).unwrap() |> ignore
-  prepare_program_check_registry(child).unwrap() |> ignore
-  prepare_program_check_contents(child).unwrap() |> ignore
-  prepare_program_check_references(child).unwrap() |> ignore
-  prepare_program_check_policies(child).unwrap() |> ignore
-  prepare_program_check_values(child).unwrap() |> ignore
-  prepare_program_check_views(child).unwrap() |> ignore
-  prepare_program_check_carriers(child).unwrap() |> ignore
-  prepare_program_check_requests(child).unwrap() |> ignore
-  reconcile_program_check_requests(child).unwrap()
-  finish_request_computation_preparation(parent, input).unwrap()
+  prepare_program_check_input(child)
+  prepare_program_check_prelude(child) |> ignore
+  prepare_program_check_registry(child) |> ignore
+  prepare_program_check_contents(child).0.unwrap() |> ignore
+  prepare_program_check_references(child) |> ignore
+  prepare_program_check_policies(child) |> ignore
+  prepare_program_check_values(child) |> ignore
+  prepare_program_check_views(child) |> ignore
+  prepare_program_check_carriers(child) |> ignore
+  prepare_program_check_requests(child) |> ignore
+  reconcile_program_check_requests(child)
+  finish_request_computation_preparation(parent, input)
   let prepared = parent.compiled_program.unwrap()
   prepare_request_program_module_body(
     parent,
@@ -275,7 +284,7 @@ test "Request native intent enters the same Program checker module and Run witho
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=_ => [],
-  ).unwrap()
+  )
   let held = borrow_request_program_preparation(parent).unwrap()
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
@@ -459,7 +468,7 @@ test "retained Program material constructor refuses one-short original capacity 
 ///|
 test "retained Program material constructor fences foreign input and original current reentry" {
   let input = [1]
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let armed = Ref(false)
   let refused = Ref(false)
   let wire = "{}"
@@ -541,7 +550,7 @@ test "retained Request intent refuses reentrant retention at its first current b
     "{\"kind\":\"aql\",\"input\":{\"format\":\"sql\",\"text\":\"SELECT 1\"},\"parameters\":null}",
     1048576, 65536, 64,
   ).unwrap()
-  let retained : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let retained : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let armed = Ref(false)
   let refused = Ref(false)
   let parent = begin_request_preparation(
@@ -649,7 +658,7 @@ test "retained Request intent continues native Effect Parameters Plan and retire
     assert_eq(
       finish_request_checked_computation(
         parent, input, environment, publication,
-      ).unwrap(),
+      ),
       Effect,
     )
     assert_true(physical_equal(parent.ledger, ledger))
@@ -701,8 +710,8 @@ test "retained Request intent continues native Effect Parameters Plan and retire
 // generic 1000-row Environment used by other component fixtures is unchanged.
 extern "js" fn request_numeric_local_environment_with_artifact_bytes(
   wire : String,
-  rows : Int,
-  artifact_bytes : Int,
+  rows : Int32,
+  artifact_bytes : Int32,
 ) -> String =
   #|(wire, rows, artifactBytes) => {const value=JSON.parse(wire);delete value.evidence_bundle_cid;
   #| value.host_policy_profile.capacity.max_relation_output_rows=rows;
@@ -712,7 +721,7 @@ extern "js" fn request_numeric_local_environment_with_artifact_bytes(
   #| value.evidence_bundle_cid='sha256:'+process.getBuiltinModule('node:crypto').createHash('sha256').update(canonical(value)).digest('hex');return canonical(value);}
 
 ///|
-fn request_numeric_local_environment(wire : String, rows : Int) -> String {
+fn request_numeric_local_environment(wire : String, rows : Int32) -> String {
   request_numeric_local_environment_with_artifact_bytes(wire, rows, 0)
 }
 
@@ -738,7 +747,7 @@ test "original numeric 100000 enters normalization before its Program borrow" {
 ///|
 fn request_numeric_100000_profile_fixture(
   check_execution : Bool,
-  normalization_only? : Bool = false,
+  normalization_only~ : Bool = false,
 ) -> Unit raise {
   // Match the ordinary installation default: retained-file output is an
   // explicit separate consumer, not required to retain all completed rows.
@@ -756,7 +765,7 @@ fn request_numeric_100000_profile_fixture(
   ).unwrap()
   reserve_request_snapshot(parent, input, 1703936L, 262144L).unwrap()
   let original_limits = @resources.ledger_limits(parent.ledger)
-  let selected = request_default_program_preparation_limits(parent, input).unwrap()
+  let selected = request_default_program_preparation_limits(parent, input)
   assert_true(
     selected.checking.input.source.max_input_bytes >= document.length(),
   )
@@ -799,7 +808,7 @@ fn request_numeric_100000_profile_fixture(
     @publication_host.client_submitted_intent_wire(original).length() > 1048576,
   )
   finish_request_submitted_intent(parent, input).unwrap()
-  let continued = request_default_program_preparation_limits(parent, input).unwrap()
+  let continued = request_default_program_preparation_limits(parent, input)
   assert_eq(
     continued.checking.input.source.max_input_bytes,
     selected.checking.input.source.max_input_bytes,
@@ -850,7 +859,7 @@ fn request_numeric_100000_profile_fixture(
     parent.capacity,
     input,
   ).unwrap()
-  match
+  let computation = Ok(
     prepare_request_native_computation(
       parent,
       input,
@@ -861,7 +870,11 @@ fn request_numeric_100000_profile_fixture(
       [],
       selected,
       @publication_host.client_standard_effect_computation_limits(),
-    ) {
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  match computation {
     Ok(Pure) => ()
     Ok(_) => fail("The same original numeric Program changed computation kind")
     Err(Preparation(ProgramCheck(issue))) => {
@@ -920,10 +933,8 @@ fn request_numeric_100000_profile_fixture(
       parent.program_capacity.unwrap(),
       input,
     ).unwrap()
-    let normalized = match
-      prepare_request_program_normalization(parent, input) {
-      Ok(value) => value
-      Err(issue) =>
+    let normalized = prepare_request_program_normalization(parent, input) catch {
+      issue =>
         fail(
           "Original100000 normalization: " +
           (match issue {
@@ -960,7 +971,7 @@ fn request_numeric_100000_profile_fixture(
   let module_base = @resources.ledger_usage(parent.ledger).reserved_execution_bytes
   let module_contracts = request_program_module_contracts()
   let module_manifests = request_program_module_manifests()
-  let module_limits = request_program_compilation_limits(parent, input).unwrap()
+  let module_limits = request_program_compilation_limits(parent, input)
   let factory : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider] = _ => {
     []
   }
@@ -974,20 +985,24 @@ fn request_numeric_100000_profile_fixture(
       compilation_limits=module_limits,
       retained_output=retained_file_output,
       provider_factory=factory,
-    ).unwrap()
+    )
     |> ignore
     artifact_peak.val = parent.program_artifact_quote
   }
   match
-    prepare_request_program_module_body(
-      parent,
-      input,
-      module_contracts,
-      manifests=module_manifests,
-      compilation_limits=module_limits,
-      retained_output=retained_file_output,
-      provider_factory=factory,
-    ) {
+    (Ok(
+      prepare_request_program_module_body(
+        parent,
+        input,
+        module_contracts,
+        manifests=module_manifests,
+        compilation_limits=module_limits,
+        retained_output=retained_file_output,
+        provider_factory=factory,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }) {
     Ok(_) => ()
     Err(CapacityExceeded(issue)) =>
       fail("Original100000 module: " + @debug.to_string(issue))
@@ -1030,10 +1045,10 @@ fn request_numeric_100000_profile_fixture(
         @publication_host.Graph(@publication_host.UnsupportedGraph) =>
           "Graph.UnsupportedGraph"
         @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.InvalidLimits)
+          @publication_host.Fragment(@publication_host.InvalidLimits),
         ) => "Graph.Fragment.InvalidLimits"
         @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.AoA(inner))
+          @publication_host.Fragment(@publication_host.AoA(inner)),
         ) => {
           let reason = match inner {
             @publication_host.Pipeline(@publication_host.MissingTask) =>
@@ -1050,16 +1065,16 @@ fn request_numeric_100000_profile_fixture(
           "Graph.Fragment.AoA." + reason
         }
         @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.MissingCheckedOutput)
+          @publication_host.Fragment(@publication_host.MissingCheckedOutput),
         ) => "Graph.Fragment.MissingCheckedOutput"
         @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.OutputMismatch)
+          @publication_host.Fragment(@publication_host.OutputMismatch),
         ) => "Graph.Fragment.OutputMismatch"
         @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.UnrepresentableOutput)
+          @publication_host.Fragment(@publication_host.UnrepresentableOutput),
         ) => "Graph.Fragment.UnrepresentableOutput"
         @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.Encoding)
+          @publication_host.Fragment(@publication_host.Encoding),
         ) => "Graph.Fragment.Encoding"
         @publication_host.Graph(@publication_host.Root(_)) => "Graph.Root"
         @publication_host.Graph(@publication_host.Encoding) => "Graph.Encoding"
@@ -1244,7 +1259,7 @@ fn request_numeric_100000_profile_fixture(
   retain_request_submitted_intent(restored, restored_input, original).unwrap()
   let restored_limits = request_default_program_preparation_limits(
     restored, restored_input,
-  ).unwrap()
+  )
   assert_true(
     restored_limits.checking.input.source.max_input_bytes >= document.length(),
   )

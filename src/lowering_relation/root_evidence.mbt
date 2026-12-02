@@ -8,9 +8,9 @@ struct RootEvidence {
 
 ///|
 pub(all) struct RootEvidenceLimits {
-  max_nodes : Int
-  max_tests : Int
-  max_pointer_bytes : Int
+  max_nodes : Int32
+  max_tests : Int32
+  max_pointer_bytes : Int32
 }
 
 ///|
@@ -24,7 +24,7 @@ pub(all) enum RootEvidenceIssue {
 ///|
 pub fn prepare_root_evidence(
   index : DemandIndex,
-  root_index : Int,
+  root_index : Int32,
   limits : RootEvidenceLimits,
 ) -> Result[RootEvidence, RootEvidenceIssue] {
   if limits.max_nodes < 0 ||

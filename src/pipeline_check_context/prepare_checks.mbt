@@ -18,10 +18,10 @@ pub fn prepare_program_checks(
   expression_profiles : ExpressionProfiles,
   operation_profiles : PureOperationProfiles,
   limits : PreparationBudget,
-  max_policy_depth~ : Int,
-  max_requirements~ : Int,
-  max_regex_depth~ : Int,
-  graph? : Bool = false,
+  max_policy_depth~ : Int32,
+  max_requirements~ : Int32,
+  max_regex_depth~ : Int32,
+  graph~ : Bool = false,
 ) -> Result[OperationProfileChecks, PrepareChecksIssue] {
   if limits.work < 0 ||
     limits.text_bytes < 0 ||

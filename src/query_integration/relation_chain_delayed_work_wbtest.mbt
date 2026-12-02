@@ -5,10 +5,10 @@
 /// completion or handoff is needed to expose the exhausted-budget branch.
 struct DelayedChainWorkProbe {
   child_charges : Array[Int64]
-  starts : Ref[Int]
-  compute_steps : Ref[Int]
-  cancellations : Ref[Int]
-  cleanup_calls : Ref[Int]
+  starts : Ref[Int32]
+  compute_steps : Ref[Int32]
+  cancellations : Ref[Int32]
+  cleanup_calls : Ref[Int32]
 }
 
 ///|
@@ -209,7 +209,7 @@ test "budget stop retains cleanup when a stopped child rejects further polling" 
         @connector.Execution(@execution.InputLimit),
         work=0L,
         ..
-      )
+      ),
     ),
   )
   assert_true(@local_connector.managed_provider_stopped(chain))
@@ -349,7 +349,7 @@ test "standard driver retains exhausted chain work through failure and cleanup" 
   assert_true(
     failure
     is Err(
-      @local_driver.Configuration(@connector.Execution(@execution.InputLimit))
+      @local_driver.Configuration(@connector.Execution(@execution.InputLimit)),
     ),
   )
   assert_eq(probe.child_charges, [1L, 1L, 1L])
@@ -357,7 +357,7 @@ test "standard driver retains exhausted chain work through failure and cleanup" 
   assert_true(
     (operations.advance)(1)
     is Err(
-      @local_driver.Configuration(@connector.Execution(@execution.InputLimit))
+      @local_driver.Configuration(@connector.Execution(@execution.InputLimit)),
     ),
   )
   assert_true((operations.execution_stopped)())

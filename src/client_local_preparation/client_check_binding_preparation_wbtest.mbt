@@ -230,7 +230,7 @@ fn private_binding_declaration(
 ///|
 fn binding_local_failure(
   source : @stage_parameters.Source,
-  work : Int,
+  work : Int32,
 ) -> @effect_results.LocalProgramIssue raise {
   match
     @effect_results.check_local_program(source, {

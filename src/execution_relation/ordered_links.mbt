@@ -57,7 +57,7 @@ fn prepare_ordered_links(
   if count > budget.max_body_nodes {
     return Err(Limit)
   }
-  let by_pointer : Map[String, Int] = Map([])
+  let by_pointer : Map[String, Int32] = Map([])
   for r = 0; r < count; r = r + 1 {
     let root = @lower.root_at(roots, r).unwrap()
     if by_pointer.contains(root.parameter_pointer) {

@@ -12,10 +12,10 @@ priv enum BoundedValuesPhase {
 ///|
 priv struct BoundedValuesState {
   owner : @lower.BoundPrepared
-  step : Int
+  step : Int32
   schema : @schema.Schema
-  count : Int
-  width : Int
+  count : Int32
+  width : Int32
   input_values : ValueBudget
   admitted_limits : @admitted.Limits
   control : ControlBudget
@@ -27,9 +27,9 @@ priv struct BoundedValuesState {
   mut port : TrustedOutputPort[Unit]?
   mut port_preparation : TrustedOutputPreparation?
   mut phase : BoundedValuesPhase
-  mut name : Int
-  mut row : Int
-  mut column : Int
+  mut name : Int32
+  mut row : Int32
+  mut column : Int32
   mut checked_row : Array[@admitted.Value]
   mut pending_input : @admitted.CheckedValue?
   mut input_measure : SteppedValueMeasure?
@@ -104,7 +104,7 @@ fn cleanup_bounded_values_state(state : BoundedValuesState) -> Bool {
 ///|
 fn bounded_values_step(
   state : BoundedValuesState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedValuesIssue] {
   let mut used = 0
@@ -359,13 +359,13 @@ fn bounded_values_step(
 pub fn start_bounded_values(
   engine : @bounded.Control,
   generated : GeneratedSequence,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedValuesExecution, BoundedValuesIssue] {
   if max_rows < 0 ||
     max_work < 0 ||
@@ -470,7 +470,7 @@ pub fn start_bounded_values(
 ///|
 pub fn advance_bounded_values(
   value : BoundedValuesExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedValuesPoll, BoundedValuesIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

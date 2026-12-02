@@ -35,7 +35,7 @@ fn parameter_preparation() -> (@lower.Prepared, @parameter.Declarations) {
 fn bind_number(
   prepared : @lower.Prepared,
   declarations : @parameter.Declarations,
-  n : Int,
+  n : Int32,
 ) -> @lower.BoundPrepared {
   guard @parameter.bind(
       declarations,

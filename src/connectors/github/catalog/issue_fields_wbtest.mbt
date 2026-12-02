@@ -2,26 +2,26 @@
 fn field_connection(
   field : String,
   values : Array[String],
-  total : Int,
+  total : Int32,
   next : String?,
 ) -> String {
   let item = if field == "assignees" { "login" } else { "name" }
   let nodes : Array[Json] = values.map(value => {
     let fields : Map[String, Json] = Map([])
-    fields[item] = value.to_json()
+    fields[item] = Json(value)
     Json::object(fields)
   })
   (
     {
-      "totalCount": total.to_json(),
+      "totalCount": Json(total),
       "pageInfo": {
-        "hasNextPage": (next is Some(_)).to_json(),
+        "hasNextPage": Json(next is Some(_)),
         "endCursor": match next {
-          Some(value) => value.to_json()
+          Some(value) => Json(value)
           None => Json::null()
         },
       },
-      "nodes": nodes.to_json(),
+      "nodes": Json(nodes),
     } : Json).stringify()
 }
 
@@ -55,7 +55,7 @@ fn fields_read() -> IssuePageRead {
 fn field_response(
   field : String,
   values : Array[String],
-  total : Int,
+  total : Int32,
   next : String?,
 ) -> String {
   "{\"data\":{\"node\":{\"__typename\":\"Repository\",\"id\":\"R_A\"," +
@@ -75,10 +75,10 @@ test "nested Issue fields finish only after exact original repository Issue and 
   let parsed = @json.parse(request) catch { _ => abort("invalid request JSON") }
   guard parsed is Object(root) else { abort("request not object") }
   let expected : Json = {
-    "id": "R_A".to_json(),
+    "id": Json("R_A"),
     "number": Json::number(7.0),
     "first": Json::number(100.0),
-    "after": "A0".to_json(),
+    "after": Json("A0"),
   }
   assert_eq(root.get("variables"), Some(expected))
 

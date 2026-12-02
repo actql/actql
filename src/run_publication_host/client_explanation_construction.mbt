@@ -6,11 +6,11 @@
 fn measure_client_explanation_body(
   plan : @publication.PublicationContract,
   prepared : PreparedClientProgram,
-  b : Int,
-  n : Int,
-  d : Int,
+  b : Int32,
+  n : Int32,
+  d : Int32,
   complete : Bool,
-) -> Result[(Int, Int, Int), ClientExplanationFactsIssue] {
+) -> Result[(Int32, Int32, Int32), ClientExplanationFactsIssue] {
   let identity = prepared_client_identity(prepared)
   let checked = @strategy.graph_program(prepared.graph)
   try {
@@ -120,9 +120,9 @@ fn measure_client_explanation_body(
 pub fn measure_client_compiled_explanation_facts(
   compiled : ClientCompiledRun,
   prepared : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientExplanationFactsConstruction, ClientExplanationFactsIssue] {
   if !client_compiled_run_matches(compiled, prepared) {
     return Err(ForeignOriginal)
@@ -144,9 +144,9 @@ pub fn measure_client_compiled_explanation_facts(
 pub fn measure_client_pure_compilation_explanation_facts(
   compilation : ClientRunCompilation,
   prepared : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientExplanationFactsConstruction, ClientExplanationFactsIssue] {
   let plan = match
     client_pure_compilation_original_plan(prepared, compilation) {

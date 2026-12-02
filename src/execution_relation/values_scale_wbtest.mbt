@@ -1,5 +1,5 @@
 ///|
-fn values_scale_sample(count : Int, width : Int) -> (Int, Int) raise {
+fn values_scale_sample(count : Int32, width : Int32) -> (Int32, Int32) raise {
   let payload = "x".repeat(width)
   let rows = Array::makei(count, _ => {
     "{\"x\":{\"literal\":\"" + payload + "\"}}"

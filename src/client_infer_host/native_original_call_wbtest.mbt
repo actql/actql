@@ -7,13 +7,13 @@ struct NativeOriginalCallFixture {
   prepared : @model.ModelPreparedCallSet
   registration : @publication_host.ClientModelRawCaptureRegistration
   provider : @model.AdmittedModelProvider
-  views : Map[Int, @model.NativeDecisionRequest]
-  calls : Map[Int, @model.ModelPhysicalCall]
-  responses : Map[Int, @model.ModelPhysicalCallPoll]
+  views : Map[Int32, @model.NativeDecisionRequest]
+  calls : Map[Int32, @model.ModelPhysicalCall]
+  responses : Map[Int32, @model.ModelPhysicalCallPoll]
   current : Ref[@authorization.AdmittedAccountConfiguration]
   now : Ref[String]
   release : Ref[Bool]
-  sent : Ref[Int]
+  sent : Ref[Int32]
   work : Int64
 }
 
@@ -121,9 +121,9 @@ fn native_original_call_fixture() -> NativeOriginalCallFixture raise {
   let now = Ref("2026-10-02T00:00:00.000Z")
   let holder : Ref[@model.ModelPreparedCallSet?] = Ref(None)
   let admitted : Ref[@model.AdmittedModelProvider?] = Ref(None)
-  let views : Map[Int, @model.NativeDecisionRequest] = Map([])
-  let calls : Map[Int, @model.ModelPhysicalCall] = Map([])
-  let responses : Map[Int, @model.ModelPhysicalCallPoll] = Map([])
+  let views : Map[Int32, @model.NativeDecisionRequest] = Map([])
+  let calls : Map[Int32, @model.ModelPhysicalCall] = Map([])
+  let responses : Map[Int32, @model.ModelPhysicalCallPoll] = Map([])
   let release = Ref(false)
   let (active, prepared, admission, work) = entry_gate_fixture(
     sent,
@@ -265,10 +265,10 @@ fn native_original_call_fixture() -> NativeOriginalCallFixture raise {
 ///|
 fn native_original_saved_response(
   fixture : NativeOriginalCallFixture,
-  slot : Int,
+  slot : Int32,
   body : String,
-  eof? : Bool = true,
-  status? : Int = 200,
+  eof~ : Bool = true,
+  status~ : Int32 = 200,
 ) -> @model.ModelPhysicalChatResponse {
   let bytes = @utf8.encode(body)
   let save = @model.observe_model_raw_capture(

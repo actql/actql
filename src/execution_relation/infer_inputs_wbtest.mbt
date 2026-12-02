@@ -51,8 +51,8 @@ fn infer_fixture_input() -> @carrier.Carrier {
 ///|
 fn infer_fixture_checked(
   mapping : String,
-  parameters? : @parameter.Declarations? = None,
-  extra? : String = "",
+  parameters~ : @parameter.Declarations? = None,
+  extra~ : String = "",
 ) -> @infer.CheckedInfer {
   let input = infer_fixture_input()
   let key = @evidence.declare_primary_key(input_cursor("[\"id\"]"), input, {

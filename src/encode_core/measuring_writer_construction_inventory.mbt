@@ -5,9 +5,9 @@
 /// Input Strings and emitter/scanner continuations remain separately owned.
 /// A proved ordered emitter can exclude its ordered frames from Map backing.
 pub fn measuring_writer_construction_extent(
-  live_keys : Int,
-  depth : Int,
-  unordered_depth? : Int = depth,
+  live_keys : Int32,
+  depth : Int32,
+  unordered_depth~ : Int32 = depth,
 ) -> @shape.CollectionConstructionExtent? {
   if live_keys < 0 ||
     depth < 0 ||

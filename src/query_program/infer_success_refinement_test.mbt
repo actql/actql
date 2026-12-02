@@ -29,7 +29,7 @@ fn success_fixture_program(
 ///|
 fn success_fixture_check(
   program : @program.Program,
-  environment? : @check.CheckEnvironment = infer_member_environment(),
+  environment~ : @check.CheckEnvironment = infer_member_environment(),
 ) -> @pipeline.CheckedPipeline raise {
   match @check.check_parsed(program, environment, None, check_limits()) {
     Checked(checked) => @check.unit_pipeline(checked, 0).unwrap()
@@ -152,7 +152,7 @@ test "Infer success proof keeps same-producer self-join occurrences distinct" {
 ///|
 fn success_fixture_nodes(
   pipeline : @pipeline.CheckedPipeline,
-  count : Int,
+  count : Int32,
 ) -> Array[@evidence.InferFilterNode] {
   let nodes : Array[@evidence.InferFilterNode] = []
   for i in 0..<count {
@@ -176,7 +176,7 @@ fn success_fixture_nodes(
 ///|
 fn success_fixture_filter(
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
 ) -> @relation.CheckedOperation {
   match @pipeline.step_at(pipeline, index).unwrap().operation {
     Unary(operation) => operation

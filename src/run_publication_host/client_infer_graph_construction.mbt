@@ -6,23 +6,23 @@
 /// consumes these originals; it still selects and validates every Result.
 pub struct ClientInferGraphConstruction {
   fragments : Array[ClientTaskFragmentConstruction]
-  request : (Int, Int, Int)
-  barrier : (Int, Int, Int)
-  node : (Int, Int, Int)
-  output_contract : (Int, Int, Int)
-  lookup : ((Int, Int, Int), (Int, Int, Int))?
-  nodes : Array[(Int, Int, Int)]
-  edges : Array[(Int, Int, Int)]
-  roots : Array[(Int, Int, Int)]
+  request : (Int32, Int32, Int32)
+  barrier : (Int32, Int32, Int32)
+  node : (Int32, Int32, Int32)
+  output_contract : (Int32, Int32, Int32)
+  lookup : ((Int32, Int32, Int32), (Int32, Int32, Int32))?
+  nodes : Array[(Int32, Int32, Int32)]
+  edges : Array[(Int32, Int32, Int32)]
+  roots : Array[(Int32, Int32, Int32)]
   projections : Array[ClientResultGraphConstruction]
-  results : Array[(Int, Int, Int)]
-  graph : (Int, Int, Int)
+  results : Array[(Int32, Int32, Int32)]
+  graph : (Int32, Int32, Int32)
   priv occurrence : ClientInferOccurrence
   priv execution : @environment.ModelExecutionContract
   priv sequence_limits : @lower.SequenceLimits
-  priv max_wire_bytes : Int
-  priv max_nodes : Int
-  priv max_depth : Int
+  priv max_wire_bytes : Int32
+  priv max_nodes : Int32
+  priv max_depth : Int32
   priv mappings : @lower.PreparedInferInputs
   priv pipeline_inputs : Array[ClientTaskPipelineInput]
   priv serialization : ClientSerializationPlanGraph?
@@ -37,11 +37,11 @@ pub fn measure_installed_client_composed_infer_graph_construction(
   occurrence : ClientInferOccurrence,
   execution : @environment.ModelExecutionContract,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  serialization? : ClientSerializationPlanGraph? = None,
-  keyed_native_read? : (
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  serialization~ : ClientSerializationPlanGraph? = None,
+  keyed_native_read~ : (
     ClientKeyedAcquisition,
     @publication.PublicationContract,
   )? = None,
@@ -201,12 +201,12 @@ pub fn measure_installed_client_composed_infer_graph_construction(
     let barrier_node = @encode.finish_measurement_usage(node_writer)
     let fragments : Array[ClientTaskFragmentConstruction] = []
     let pipeline_inputs : Array[ClientTaskPipelineInput] = []
-    let nodes : Array[(Int, Int, Int)] = []
-    let edges : Array[(Int, Int, Int)] = []
-    let roots : Array[(Int, Int, Int)] = []
+    let nodes : Array[(Int32, Int32, Int32)] = []
+    let edges : Array[(Int32, Int32, Int32)] = []
+    let roots : Array[(Int32, Int32, Int32)] = []
     let projections : Array[ClientResultGraphConstruction] = []
-    let results : Array[(Int, Int, Int)] = []
-    let producers : Array[(Int, String, String)] = []
+    let results : Array[(Int32, Int32, Int32)] = []
+    let producers : Array[(Int32, String, String)] = []
     match serialization {
       None if keyed is Some(original) => {
         let (left, joined) = keyed_fragments.unwrap()
@@ -301,7 +301,7 @@ pub fn measure_installed_client_composed_infer_graph_construction(
               is Some(@pipeline.Step(source)) else {
               return Err(UnsupportedProgram)
             }
-            let mut producer : (Int, String, String)? = None
+            let mut producer : (Int32, String, String)? = None
             for candidate in producers {
               if candidate.0 == source {
                 producer = Some(candidate)
@@ -375,7 +375,7 @@ pub fn measure_installed_client_composed_infer_graph_construction(
           is Some(@pipeline.Step(source)) else {
           return Err(UnsupportedProgram)
         }
-        let mut producer : (Int, String, String)? = None
+        let mut producer : (Int32, String, String)? = None
         for candidate in producers {
           if candidate.0 == source {
             producer = Some(candidate)
@@ -414,7 +414,7 @@ pub fn measure_installed_client_composed_infer_graph_construction(
         is @pipeline.Step(target) else {
         return Err(UnsupportedProgram)
       }
-      let mut producer : (Int, String, String)? = None
+      let mut producer : (Int32, String, String)? = None
       for candidate in producers {
         if candidate.0 == target {
           producer = Some(candidate)
@@ -442,9 +442,9 @@ pub fn measure_installed_client_composed_infer_graph_construction(
       edges.push(projection.edge)
       roots.push(
         (
-          Int::max(projection.root.0, projection.direct_root.0),
-          Int::max(projection.root.1, projection.direct_root.1),
-          Int::max(projection.root.2, projection.direct_root.2),
+          Int32::max(projection.root.0, projection.direct_root.0),
+          Int32::max(projection.root.1, projection.direct_root.1),
+          Int32::max(projection.root.2, projection.direct_root.2),
         ),
       )
       projections.push(projection)

@@ -9,7 +9,7 @@ pub struct UnitCompletenessRequirement {
 ///|
 pub fn unit_completeness_requirement(
   program : CheckedProgram,
-  unit_index : Int,
+  unit_index : Int32,
   target : @pipeline.Target,
 ) -> UnitCompletenessRequirement? {
   guard program.units.get(unit_index) is Some(unit) &&

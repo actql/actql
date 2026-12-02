@@ -11,7 +11,7 @@ test "submission diagnostic tags keep physical cause separate from transaction u
     ),
     test_original_routed_commit_issue(),
   )
-  let fields : Map[Int, Int64] = Map([])
+  let fields : Map[Int32, Int64] = Map([])
   local_submission_failure_tags(issue, (tag, value) => fields[tag] = value)
   assert_eq(fields.get(8), Some(1L))
   assert_eq(fields.get(9), Some(1L))
@@ -24,8 +24,8 @@ test "submission diagnostic tags keep physical cause separate from transaction u
 
 ///|
 test "submission diagnostic tags cannot carry SQL payloads or arbitrary error text" {
-  let one : Map[Int, Int64] = Map([])
-  let two : Map[Int, Int64] = Map([])
+  let one : Map[Int32, Int64] = Map([])
+  let two : Map[Int32, Int64] = Map([])
   local_submission_failure_tags(
     @local_host.InstallationReadTransactionFailure(
       @local_host.Physical(@local_sqlite.Physical("private-SQL-and-path-one")),
@@ -49,7 +49,7 @@ test "submission diagnostic tags cannot carry SQL payloads or arbitrary error te
 
 ///|
 test "submission diagnostic tags preserve Core funding refusal and plain Unknown" {
-  let fields : Map[Int, Int64] = Map([])
+  let fields : Map[Int32, Int64] = Map([])
   local_submission_failure_tags(
     @local_host.InstallationReadTransactionFailure(
       @local_host.OriginalResources(
@@ -85,7 +85,7 @@ test "submission diagnostic tags distinguish closed Journal refusal from SQL sta
       (@local_host.Encoding, 5002L),
       (@local_host.CustodyLost, 5003L),
     ] {
-    let fields : Map[Int, Int64] = Map([])
+    let fields : Map[Int32, Int64] = Map([])
     local_submission_failure_tags(@local_host.Journal(issue), (tag, value) => {
       fields[tag] = value
     })
@@ -94,7 +94,7 @@ test "submission diagnostic tags distinguish closed Journal refusal from SQL sta
     assert_eq(fields.get(14), None)
     assert_eq(fields.get(15), None)
   }
-  let fields : Map[Int, Int64] = Map([])
+  let fields : Map[Int32, Int64] = Map([])
   local_submission_failure_tags(
     @local_host.Journal(@local_host.Physical(@local_sqlite.BodyTooLarge)),
     (tag, value) => fields[tag] = value,
@@ -106,8 +106,8 @@ test "submission diagnostic tags distinguish closed Journal refusal from SQL sta
 
 ///|
 test "Journal diagnostic projection never includes physical message content" {
-  let one : Map[Int, Int64] = Map([])
-  let two : Map[Int, Int64] = Map([])
+  let one : Map[Int32, Int64] = Map([])
+  let two : Map[Int32, Int64] = Map([])
   for
     (message, fields) in [
       ("private-SQL-key-and-path", one),

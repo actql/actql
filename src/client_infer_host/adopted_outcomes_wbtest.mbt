@@ -1,13 +1,13 @@
 ///|
 fn failed_outcome_start(
   failure : @model.ModelProviderFailure,
-  calls : Ref[Int],
-  strict? : Bool = false,
-  rows? : String = "[{\"id\":\"a\",\"text\":\"hello\"}]",
-  mixed? : Bool = false,
-  success_first? : Bool = false,
-  cancel_after_failure? : Bool = false,
-  limits? : Limits = standard_limits(),
+  calls : Ref[Int32],
+  strict~ : Bool = false,
+  rows~ : String = "[{\"id\":\"a\",\"text\":\"hello\"}]",
+  mixed~ : Bool = false,
+  success_first~ : Bool = false,
+  cancel_after_failure~ : Bool = false,
+  limits~ : Limits = standard_limits(),
 ) -> Execution {
   let source = infer_fixture_program.replace(
     old="[{\"id\":\"a\",\"text\":\"hello\"}]",
@@ -253,8 +253,8 @@ test "failure slot binding rejects a substituted classification or fake response
       guard result
         is Err(
           @model.InvocationEvidence(
-            @publication.RunEvidenceReferenceMismatch(cause)
-          )
+            @publication.RunEvidenceReferenceMismatch(cause),
+          ),
         ) else {
         abort("wrong failure capture rejection")
       }

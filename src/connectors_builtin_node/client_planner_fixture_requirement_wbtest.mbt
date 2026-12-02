@@ -61,11 +61,11 @@ test "planner fixture requirements retain complete original preimages" {
       environment,
       publication,
       None,
-    ).unwrap()
+    ).0.unwrap()
     assert_eq(
       client_program_finish_request_computation(
         parent, receipt, environment, publication,
-      ).unwrap(),
+      ).0.unwrap(),
       "effect_free",
     )
     let held = client_program_borrow_request_program_plan_input(parent, receipt).unwrap()

@@ -28,10 +28,10 @@ pub fn start_client_original_keyed_prefix_lookup(
   output : @execution.CompletedOutput,
   input : @execution.ProducerRead,
   prefix : @resources.Reservation,
-  max_entries : Int,
-  max_name_bytes : Int,
-  max_bytes : Int,
-  max_work : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  max_bytes : Int32,
+  max_work : Int32,
 ) -> Result[ClientOriginalKeyedPrefixLookup, ClientKeyedRequestIssue] {
   guard @query.captured_source_matches_segment_input(source, input) &&
     @execution.completed_output_matches_segment_input(output, input) else {
@@ -118,7 +118,7 @@ pub fn borrow_client_original_keyed_prefix_child(
     @resources.Ledger,
     @resources.OriginalLedgerIdentity,
     @resources.Reservation,
-    Int,
+    Int32,
     @acquisition.KeyedRowRequest,
     @resources.Reservation,
   ),
@@ -146,7 +146,7 @@ pub fn borrow_client_original_keyed_prefix_child(
 ///|
 pub fn cleanup_client_original_keyed_prefix_lookup(
   value : ClientOriginalKeyedPrefixLookup,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[Bool, ClientKeyedRequestIssue] {
   guard value.lookup is Some(lookup) else { return Ok(true) }
   if !@resources.original_keyed_lookup_dependents_retired(

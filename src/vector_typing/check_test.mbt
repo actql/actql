@@ -127,8 +127,8 @@ test "vector checker retains independently required and actual carrier facts" {
 
 ///|
 fn vectors(
-  extra_score? : Bool = false,
-  open? : Bool = false,
+  extra_score~ : Bool = false,
+  open~ : Bool = false,
 ) -> @carrier.Carrier {
   let fields : Array[(@row.FieldName, @contract.Contract?)] = [
     (Unqualified("id"), Some(@contract.primitive(NumberType, nullable=false))),

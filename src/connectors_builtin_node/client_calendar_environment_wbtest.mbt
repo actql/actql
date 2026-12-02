@@ -1,6 +1,6 @@
 ///|
 fn client_calendar_fixture(
-  enabled? : Bool = true,
+  enabled~ : Bool = true,
 ) -> @program_check.CheckEnvironment {
   client_program_check_environment(
     (

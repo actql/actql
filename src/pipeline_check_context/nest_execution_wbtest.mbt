@@ -84,7 +84,7 @@ test "nest execution bindings retain both roles without resolving static limits"
             is @pipeline.NestRequirement(
               @nest.ResolveTotalOrder
               | ResolveItemLimit
-              | ResolveNestedEnvelope
+              | ResolveNestedEnvelope,
             ),
           )
         }

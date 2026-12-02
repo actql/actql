@@ -107,7 +107,7 @@ fn append_pair(
     return
   }
   spend(b, source, rs.length())
-  let names : Map[String, (Int, KeyField)] = Map([])
+  let names : Map[String, (Int32, KeyField)] = Map([])
   for i in 0..<rs.length() {
     spend(b, source, rs[i].length())
     for field in rs[i] {
@@ -116,11 +116,11 @@ fn append_pair(
     }
   }
   let schema = @append.output_schema(op)
-  let adjacency : Array[Array[(Int, Array[KeyField])]] = []
+  let adjacency : Array[Array[(Int32, Array[KeyField])]] = []
   spend(b, source, ls.length())
   for group in ls {
-    let matches : Map[Int, Array[KeyField]] = Map([])
-    let choices : Array[(Int, Array[KeyField])] = []
+    let matches : Map[Int32, Array[KeyField]] = Map([])
+    let choices : Array[(Int32, Array[KeyField])] = []
     spend(b, source, group.length())
     for field in group {
       charge(b, source, field.name)

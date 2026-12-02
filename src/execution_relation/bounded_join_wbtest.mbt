@@ -1,23 +1,23 @@
 ///|
 fn bounded_join_fixture(
-  left_rows? : String = "[{\"id\":1,\"v\":10}]",
-  right_rows? : String = "[{\"id\":1,\"v\":20}]",
-  kind? : String = "inner",
-  options? : String = "",
-  key_type? : String = "number",
-  value_type? : String = "number",
-  max_work? : Int = 100000,
-  max_entries? : Int = 1000,
-  output_nodes? : Int = 1000,
-  output_values? : ValueLimits = run_limits().output_values,
-  name_bytes? : Int = 10000,
-  right_name? : String = "r",
-  key_name? : String = "id",
-  reserve? : ((Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
-  left_current? : (() -> Bool)? = None,
-  right_current? : (() -> Bool)? = None,
-  supplied_right? : Bool = false,
-  join_keys? : String = "[{\"left\":\"id\",\"right\":\"id\"}]",
+  left_rows~ : String = "[{\"id\":1,\"v\":10}]",
+  right_rows~ : String = "[{\"id\":1,\"v\":20}]",
+  kind~ : String = "inner",
+  options~ : String = "",
+  key_type~ : String = "number",
+  value_type~ : String = "number",
+  max_work~ : Int32 = 100000,
+  max_entries~ : Int32 = 1000,
+  output_nodes~ : Int32 = 1000,
+  output_values~ : ValueLimits = run_limits().output_values,
+  name_bytes~ : Int32 = 10000,
+  right_name~ : String = "r",
+  key_name~ : String = "id",
+  reserve~ : ((Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
+  left_current~ : (() -> Bool)? = None,
+  right_current~ : (() -> Bool)? = None,
+  supplied_right~ : Bool = false,
+  join_keys~ : String = "[{\"left\":\"id\",\"right\":\"id\"}]",
 ) -> (@bounded.Control, BoundedJoinExecution, Array[ProducerRead]) raise {
   let schema = "{\"id\":{\"type\":\"" +
     key_type +
@@ -164,7 +164,7 @@ fn bounded_join_fixture(
 ///|
 fn finish_bounded_join_test(
   execution : BoundedJoinExecution,
-  quantum? : Int = 1,
+  quantum~ : Int32 = 1,
 ) -> Result[CompletedOutput, BoundedJoinIssue] raise {
   let mut previous_work = 0L
   for _ in 0..<100000 {

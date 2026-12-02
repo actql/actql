@@ -18,10 +18,10 @@ struct NativeClientEffectPreparationFence {
   inputs : @strategy.CapturedEffectInputs
   artifact : @host.ClientEffectLocalResultArtifact
   occurrence : @host.ClientEffectLocalIdentity
-  member_index : Int
-  stage : Int
+  member_index : Int32
+  stage : Int32
   effect_id : String
-  max_work : Int
+  max_work : Int32
   identity : @credential.LocalPreparationFenceIdentity
 }
 
@@ -80,12 +80,12 @@ fn NativeClientEffectPreparationFence::require_current(
 pub fn NativeClientEffectSourceWork::prepare_observation_fence(
   self : NativeClientEffectSourceWork,
   context : @resident.ResidentLocalEffectCaptureContext,
-  stage : Int,
+  stage : Int32,
   effect_id : String,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   NativeClientEffectPreparationFence,
   NativeClientPreparationFenceIssue,

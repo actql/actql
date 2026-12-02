@@ -20,20 +20,21 @@ pub enum PreparedPivotFill {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PivotIssue {
   NotPivot
   InvalidLimits
   PreparationLimit
   MissingFillParameter(String)
-} derive(Eq, Debug)
+}
 
 ///|
 fn prepare_pivot(
   owner : BoundPrepared,
   checked : @relation.CheckedOperation,
-  max_entries : Int,
-  max_name_bytes : Int,
-) -> Result[(PreparedPivot, Int, Int), PivotIssue] {
+  max_entries : Int32,
+  max_name_bytes : Int32,
+) -> Result[(PreparedPivot, Int32, Int32), PivotIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidLimits)
   }
@@ -107,12 +108,15 @@ fn prepare_pivot(
 }
 
 ///|
-pub fn pivot_index_count(value : PreparedPivot) -> Int {
+pub fn pivot_index_count(value : PreparedPivot) -> Int32 {
   value.index.length()
 }
 
 ///|
-pub fn pivot_index_at(value : PreparedPivot, index : Int) -> @schema.FieldName? {
+pub fn pivot_index_at(
+  value : PreparedPivot,
+  index : Int32,
+) -> @schema.FieldName? {
   value.index.get(index)
 }
 
@@ -127,12 +131,12 @@ pub fn pivot_value(value : PreparedPivot) -> @schema.FieldName {
 }
 
 ///|
-pub fn pivot_axis_count(value : PreparedPivot) -> Int {
+pub fn pivot_axis_count(value : PreparedPivot) -> Int32 {
   value.values.length()
 }
 
 ///|
-pub fn pivot_axis_at(value : PreparedPivot, index : Int) -> String? {
+pub fn pivot_axis_at(value : PreparedPivot, index : Int32) -> String? {
   value.values.get(index)
 }
 

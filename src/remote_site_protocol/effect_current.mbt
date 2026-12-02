@@ -159,7 +159,7 @@ pub fn admit_remote_effect_current_query_json(
 struct RemoteEffectCurrentReply {
   query : RemoteEffectCurrentQuery
   ledger_head_cid : String?
-  recovery_action : Int
+  recovery_action : Int32
   response_saved : Bool
   body : String
   cid : String
@@ -169,7 +169,7 @@ struct RemoteEffectCurrentReply {
 pub fn prepare_remote_effect_current_reply(
   query : RemoteEffectCurrentQuery,
   ledger_head_cid : String?,
-  recovery_action : Int,
+  recovery_action : Int32,
   response_saved : Bool,
   limits : @checkpoint.WireLimits,
 ) -> Result[RemoteEffectCurrentReply, DispatchIssue] {
@@ -356,6 +356,6 @@ pub fn remote_effect_current_reply_query(
 ///|
 pub fn remote_effect_current_reply_facts(
   reply : RemoteEffectCurrentReply,
-) -> (String?, Int, Bool) {
+) -> (String?, Int32, Bool) {
   (reply.ledger_head_cid, reply.recovery_action, reply.response_saved)
 }

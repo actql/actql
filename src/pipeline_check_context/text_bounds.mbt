@@ -1,27 +1,30 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct TextBoundsLimits {
-  max_work : Int
-  max_text_bytes : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_text_bytes : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum TextBoundsIssue {
   InvalidLimits
   BudgetExceeded
-  MissingPolicy(Int)
-  MissingBindings(Int)
-  InvalidSite(Int)
-  UnsupportedOperation(Int, String)
-  Value(Int, @value.Issue)
-  Bounds(Int, @bounds.Issue)
-  Demand(Int, @typing.DemandIssue)
-} derive(Eq, Debug)
+  MissingPolicy(Int32)
+  MissingBindings(Int32)
+  InvalidSite(Int32)
+  UnsupportedOperation(Int32, String)
+  Value(Int32, @value.Issue)
+  Bounds(Int32, @bounds.Issue)
+  Demand(Int32, @typing.DemandIssue)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct TextBoundsUsage {
-  work : Int
-  text_bytes : Int
-} derive(Eq, Debug)
+  work : Int32
+  text_bytes : Int32
+}
 
 ///|
 struct TextBoundResolution {
@@ -47,12 +50,12 @@ priv suberror TextBoundStop {
 
 ///|
 priv struct TextBoundBudget {
-  mut work : Int
-  mut text : Int
+  mut work : Int32
+  mut text : Int32
 }
 
 ///|
-fn bound_spend(b : TextBoundBudget, n : Int) -> Unit raise TextBoundStop {
+fn bound_spend(b : TextBoundBudget, n : Int32) -> Unit raise TextBoundStop {
   if n > b.work {
     raise TextBoundStop(BudgetExceeded)
   }
@@ -63,7 +66,7 @@ fn bound_spend(b : TextBoundBudget, n : Int) -> Unit raise TextBoundStop {
 fn bound_parameter(
   site : ExpressionValidationSite,
   body : @decode.Cursor,
-  index : Int,
+  index : Int32,
   b : TextBoundBudget,
 ) -> @parameter.BoundParameter raise TextBoundStop {
   let name = match @decode.text(body) {
@@ -95,7 +98,7 @@ fn bound_parameter(
 ///|
 fn[T] bound_result(
   v : Result[T, @bounds.Issue],
-  index : Int,
+  index : Int32,
 ) -> T raise TextBoundStop {
   match v {
     Ok(v) => v
@@ -108,7 +111,7 @@ fn[T] bound_result(
 fn bound_value(
   value : @value.CheckedValue,
   policy : @text_policy.Policy,
-  index : Int,
+  index : Int32,
   b : TextBoundBudget,
 ) -> @bounds.Input raise TextBoundStop {
   let units = match value.value {
@@ -130,10 +133,10 @@ fn bound_value(
 ///|
 fn bound_input(
   expression : @typing.TypedExpression,
-  child : Int,
+  child : Int32,
   outputs : Array[@bounds.Output?],
   site : ExpressionValidationSite,
-  index : Int,
+  index : Int32,
   policy : @text_policy.Policy,
   b : TextBoundBudget,
 ) -> (@bounds.Input, @parameter.BoundParameter?) raise TextBoundStop {
@@ -174,10 +177,10 @@ fn bound_input(
 ///|
 fn bound_length(
   expression : @typing.TypedExpression,
-  node : Int,
-  ordinal : Int,
+  node : Int32,
+  ordinal : Int32,
   site : ExpressionValidationSite,
-  index : Int,
+  index : Int32,
   b : TextBoundBudget,
 ) -> (Double?, @parameter.BoundParameter?) raise TextBoundStop {
   let child = match @typing.child_at(expression, node, ordinal) {
@@ -222,7 +225,7 @@ pub fn check_text_bounds(
     text: limits.max_text_bytes - before.text_bytes,
   }
   let context = pattern_context(patterns)
-  let resolved_patterns : Map[(Int, Int), PatternResolution] = Map([])
+  let resolved_patterns : Map[(Int32, Int32), PatternResolution] = Map([])
   let entries : Array[TextBoundResolution] = []
   try {
     bound_spend(b, pattern_count(patterns))
@@ -237,9 +240,9 @@ pub fn check_text_bounds(
       let first_req = validation_site_requirement(first)
       let stage = validation_site_location(first).0
       let expression = first_req.expression
-      let hosts : Map[Int, (ExpressionValidationSite, Int)] = Map([])
-      let local_patterns : Map[Int, PatternResolution] = Map([])
-      let order : Array[Int] = []
+      let hosts : Map[Int32, (ExpressionValidationSite, Int32)] = Map([])
+      let local_patterns : Map[Int32, PatternResolution] = Map([])
+      let order : Array[Int32] = []
       let mut end = start
       while end < count {
         let site = expression_validation_at(context, end).unwrap()
@@ -289,7 +292,7 @@ pub fn check_text_bounds(
         bound_spend(b, n)
         bound_spend(b, n)
         let outputs : Array[@bounds.Output?] = Array::make(n, None)
-        let resolutions : Map[Int, TextBoundResolution] = Map([])
+        let resolutions : Map[Int32, TextBoundResolution] = Map([])
         for node = n - 1; node >= 0; node = node - 1 {
           let (site, index) = match hosts.get(node) {
             Some(v) => v
@@ -384,12 +387,12 @@ pub fn text_bounds_patterns(v : TextBoundsChecks) -> PatternChecks {
 }
 
 ///|
-pub fn text_bound_count(v : TextBoundsChecks) -> Int {
+pub fn text_bound_count(v : TextBoundsChecks) -> Int32 {
   v.entries.length()
 }
 
 ///|
-pub fn text_bound_at(v : TextBoundsChecks, i : Int) -> TextBoundResolution? {
+pub fn text_bound_at(v : TextBoundsChecks, i : Int32) -> TextBoundResolution? {
   v.entries.get(i)
 }
 

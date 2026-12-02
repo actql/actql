@@ -46,8 +46,8 @@ fn update_mapping_sources() -> Array[@rows.RowMappingSource] {
 ///|
 fn update_mapping_request(
   catalog : @catalog.FormFieldCatalog,
-  fields? : Array[String] = ["Subject", "Tags", "Computed"],
-  write_tags? : Bool = true,
+  fields~ : Array[String] = ["Subject", "Tags", "Computed"],
+  write_tags~ : Bool = true,
 ) -> @catalog.RecordUpdateRequest {
   let page = @catalog.project_record_page(
     b"{\"records\":[{\"$id\":{\"type\":\"__ID__\",\"value\":\"9007199254740993\"},\"$revision\":{\"type\":\"__REVISION__\",\"value\":\"9\"},\"Subject\":{\"type\":\"SINGLE_LINE_TEXT\",\"value\":\"original\"},\"Tags\":{\"type\":\"MULTI_SELECT\",\"value\":[\"old\"]},\"Computed\":{\"type\":\"SINGLE_LINE_TEXT\",\"value\":\"server\"}}],\"totalCount\":null}",

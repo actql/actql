@@ -16,11 +16,11 @@ pub(all) enum ClientPublicationDeliveryRecordIssue[E] {
 pub fn[E] observe_client_publication_delivery_record(
   attempt : @publication.PublicationContract,
   head : ClientJournalPhysicalRow,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  read : (String, String, Int) -> Result[ClientJournalPhysicalRow?, E],
-  require_streaming_original? : Bool = false,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  read : (String, String, Int32) -> Result[ClientJournalPhysicalRow?, E],
+  require_streaming_original~ : Bool = false,
 ) -> Result[
   (@publication.PublicationContract, @publication.PublicationContract?),
   ClientPublicationDeliveryRecordIssue[E],

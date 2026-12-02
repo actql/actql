@@ -6,17 +6,17 @@
 // scoped Work segment; they select no policy and issue no authority.
 pub fn installed_effect_capture_constructor_capacity(
   plan : @publication.CapturedRunConstructionPlan,
-  dependencies : Int,
-  sources : Int,
-  local_sources : Int,
-  advances : Int,
-  members : Int,
-  generations : Int,
+  dependencies : Int32,
+  sources : Int32,
+  local_sources : Int32,
+  advances : Int32,
+  members : Int32,
+  generations : Int32,
   plan_wires : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
 ) -> @execution.ExecutionCapacity? {
   if dependencies < 0 ||
     sources < 0 ||
@@ -28,7 +28,7 @@ pub fn installed_effect_capture_constructor_capacity(
   }
   guard @publication.capture_construction_layout_facts(plan)
     is Some(
-      (bytes, all_nodes, depth, nodes, results, fields, max_fields, models)
+      (bytes, all_nodes, depth, nodes, results, fields, max_fields, models),
     ) &&
     publication_capture_constructor_layout(
       bytes,
@@ -100,9 +100,9 @@ pub fn installed_effect_capture_constructor_capacity(
     })
     is Some(index) &&
     closed_values_sort_scratch_layout(
-      Int::max(
+      Int32::max(
         1,
-        Int::max(sources, Int::max(local_sources, plan_wires.length())),
+        Int32::max(sources, Int32::max(local_sources, plan_wires.length())),
       ),
     )
     is Some(sort) &&
@@ -163,7 +163,7 @@ pub fn reserve_installed_effect_dependency_capture(
   expected_plan : ClientInstalledEffectManagedPlan,
   definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
-  slots : Int,
+  slots : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   guard owner.original is Some(original) && physical_equal(original, owner) else {
     return Err(ForeignOriginal)
@@ -238,9 +238,9 @@ pub fn begin_installed_effect_dependency_capture(
   plan_wires : Array[String],
   dependency_wire : String,
   content_generations : Array[@publication.BoundContentGeneration],
-  max_body_bytes : Int,
-  max_body_nodes : Int,
-  max_body_depth : Int,
+  max_body_bytes : Int32,
+  max_body_nodes : Int32,
+  max_body_depth : Int32,
 ) -> Result[
   @publication.CapturedRunIssuancePreparation,
   ClientInstalledManagedRunIssue,
@@ -307,7 +307,7 @@ pub fn begin_installed_effect_dependency_capture(
       control.reservation,
       () => owner.effect_operation_opening && !owner.effect_operation_closing,
       spend => {
-        let work = fn(units : Int) -> Bool {
+        let work = fn(units : Int32) -> Bool {
           match spend(units) {
             Ok(_) => true
             Err(issue) => {
@@ -397,7 +397,7 @@ pub fn advance_installed_effect_dependency_capture(
   request : @publication_host.ClientRequestIdentity,
   expected_plan : ClientInstalledEffectManagedPlan,
   issuer : @publication.CapturedRunIssuancePreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[Bool, ClientInstalledManagedRunIssue] {
   guard owner.original is Some(original) && physical_equal(original, owner) else {
     return Err(ForeignOriginal)

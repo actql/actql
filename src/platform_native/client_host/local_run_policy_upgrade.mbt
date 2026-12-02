@@ -33,7 +33,7 @@ fn local_policy_upgrade_current(
   connection : String,
   scope : String,
   append : Bool,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Bool {
   if !(host.authority_scope_cid(principal, connection, crypto, capture~)
     is Ok(current) &&
@@ -79,7 +79,7 @@ fn local_policy_upgrade_current(
 fn local_policy_upgrade_packet(
   host : NativeLocalHostConnection,
   payload : Bytes,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
   if payload.length() > 5632 {
     return Err(CapacityExceeded)
@@ -105,7 +105,7 @@ fn local_policy_upgrade_packet(
 fn local_policy_upgrade_payload(
   host : NativeLocalHostConnection,
   packet : Bytes,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
   let fields = match
     @host.client_local_original_record_fields(packet, [
@@ -138,8 +138,8 @@ fn local_policy_upgrade_payload(
 fn read_local_policy_upgrade_original(
   host : NativeLocalHostConnection,
   row : @sqlite.NativeJournalValue,
-  capture? : NativeLocalJournalCapture? = None,
-  reads? : NativeClientJournalReadAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeLocalPolicyUpgradeOriginal, NativeClientRunJournalIssue] {
   read_local_policy_upgrade_original_with_runtime_dependency(
     host,
@@ -170,8 +170,8 @@ fn read_local_policy_upgrade_original_with_runtime_dependency(
     @host.ClientNativeLocalScalarRuntimePair,
     NativeClientRunJournalIssue,
   ],
-  capture? : NativeLocalJournalCapture? = None,
-  reads? : NativeClientJournalReadAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeLocalPolicyUpgradeOriginal, NativeClientRunJournalIssue] {
   if row.revision != 0L {
     return Err(CustodyLost)
@@ -311,7 +311,7 @@ fn read_local_policy_upgrade_original_with_runtime_dependency(
 fn local_policy_legacy_admissions(
   host : NativeLocalHostConnection,
   scope : String,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[
   Array[@host.ClientLocalLegacyPolicyRun],
   NativeClientRunJournalIssue,
@@ -478,8 +478,8 @@ fn NativeLocalHostConnection::upgrade_run_policy_with_operations(
   run_file : String,
   retention_file : String,
   store_file : String,
-  capture? : NativeLocalJournalCapture? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeLocalPolicyUpgradeReceipt, NativeClientRunJournalIssue] {
   if operation_id.is_empty() ||
     operation_id.length() > 128 ||
@@ -741,8 +741,8 @@ fn NativeLocalHostConnection::lookup_run_policy_upgrade_with_reads(
   principal : String,
   connection : String,
   operation_id : String,
-  capture? : NativeLocalJournalCapture? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeLocalPolicyUpgradeReceipt?, NativeClientRunJournalIssue] {
   if operation_id.is_empty() ||
     operation_id.length() > 128 ||

@@ -20,7 +20,7 @@ import {
 // Values
 pub fn bind_query_context(Array[PublishedAlias], String, program_id? : String, parameter_declarations? : @parameter_binding.Declarations?, input_schemas? : Array[(String, @relation_schema.Schema)], model_tasks? : @check_environment.ModelTasks?, calendar_profile? : @check_environment.SelectedCalendarProfile?, source_catalog? : @check_environment.SourceRequestContracts?) -> Result[@query_program.Context, AliasIssue]
 
-pub fn check_array_profile(@program_check.CheckedProgram, max_work~ : Int, max_slots~ : Int) -> Result[Unit, ArrayProfileIssue]
+pub fn check_array_profile(@program_check.CheckedProgram, max_work~ : Int32, max_slots~ : Int32) -> Result[Unit, ArrayProfileIssue]
 
 pub fn lower(String, Format, @query_program.Context?, source_path? : String, table_writes? : Array[@query_program.TableWriteBinding], update_targets? : @query_program.UpdateTargetPublication?, store_targets? : @query_program.StoreTargetPublication?, command_targets? : @query_program.CommandTargetPublication?, public_primary? : Bool) -> Result[Lowered, Issue]
 
@@ -64,16 +64,17 @@ pub(all) enum ArrayProfileIssue {
   InvalidLimits
   BudgetExceeded
   InvalidCheckedProgram
-  UnsupportedNestedArray(Int, Int, @expression_syntax.Location)
-  UnsupportedNestedArrayColumn(Int, @pipeline_typing.Target, String)
+  UnsupportedNestedArray(Int32, Int32, @expression_syntax.Location)
+  UnsupportedNestedArrayColumn(Int32, @pipeline_typing.Target, String)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Format {
   Json
   Yaml
   Text
   Sql
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum Issue {
   InvalidFormat

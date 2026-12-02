@@ -29,7 +29,7 @@ test "GROUP scalar aliases share the independent evaluated key" {
       "SELECT COUNT(*) + CHARACTER_LENGTH(objects.name) AS n FROM objects GROUP BY CHAR_LENGTH(name)",
     ] {
     let actual = match
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         aggregate_property_order_context(),
         construction_limits(),
@@ -56,7 +56,7 @@ test "GROUP scalar alias reuse preserves receiver and function differences" {
       "SELECT COUNT(*) + ABS(id) AS n FROM objects GROUP BY CEIL(id)", "SELECT COUNT(*) + CHAR_LENGTH(old.name) AS n FROM objects AS `current` GROUP BY CHARACTER_LENGTH(current.name)",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(source, syntax_limits()).unwrap(),
         aggregate_property_order_context(),
         construction_limits(),
@@ -70,7 +70,7 @@ test "GROUP scalar alias reuse preserves receiver and function differences" {
 ///|
 test "GROUP scalar aliases cannot hide invalid function arity" {
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(
         "SELECT COUNT(*) + CHARACTER_LENGTH(1, 1) AS n FROM objects GROUP BY CHAR_LENGTH(name)",
         syntax_limits(),
@@ -97,7 +97,7 @@ test "GROUP ceiling aliases use the existing checked numeric composition" {
     @check.check_parsed(expected, check_environment(), None, check_limits())
     is Checked(_),
   )
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT COUNT(*) + CEILING(id) AS n FROM objects GROUP BY CEIL(id)",
       syntax_limits(),

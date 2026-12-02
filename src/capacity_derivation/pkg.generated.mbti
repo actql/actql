@@ -9,27 +9,27 @@ import {
 // Values
 pub fn check(Array[Node], Limits) -> Result[CheckedArithmetic, Issue]
 
-pub fn count(CheckedArithmetic) -> Int
+pub fn count(CheckedArithmetic) -> Int32
 
-pub fn edge_count(CheckedArithmetic) -> Int
+pub fn edge_count(CheckedArithmetic) -> Int32
 
 pub fn empty_linked_arithmetic_construction_inventory() -> @decode_shape.CollectionConstructionInventory
 
-pub fn leaf_at(CheckedArithmetic, Int) -> Int?
+pub fn leaf_at(CheckedArithmetic, Int32) -> Int32?
 
-pub fn leaf_count(CheckedArithmetic) -> Int
+pub fn leaf_count(CheckedArithmetic) -> Int32
 
 pub fn link_references(Array[ReferencedNode], Limits) -> Result[LinkedArithmetic, ReferenceIssue]
 
 pub fn linked_arithmetic(LinkedArithmetic) -> CheckedArithmetic
 
-pub fn linked_identity_at(LinkedArithmetic, Int) -> String?
+pub fn linked_identity_at(LinkedArithmetic, Int32) -> String?
 
-pub fn linked_index(LinkedArithmetic, String) -> Int?
+pub fn linked_index(LinkedArithmetic, String) -> Int32?
 
-pub fn minimum_candidate_at(CandidateMinimum, Int) -> Candidate?
+pub fn minimum_candidate_at(CandidateMinimum, Int32) -> Candidate?
 
-pub fn minimum_candidate_count(CandidateMinimum) -> Int
+pub fn minimum_candidate_count(CandidateMinimum) -> Int32
 
 pub fn minimum_graph(CandidateMinimum) -> CheckedArithmetic
 
@@ -39,15 +39,16 @@ pub fn minimum_unit(CandidateMinimum) -> BoundUnit
 
 pub fn minimum_value(CandidateMinimum) -> Int64
 
-pub fn select_candidate_minimum(CheckedArithmetic, Array[Candidate], BoundUnit, max_candidates~ : Int) -> Result[CandidateMinimum, CandidateIssue]
+pub fn select_candidate_minimum(CheckedArithmetic, Array[Candidate], BoundUnit, max_candidates~ : Int32) -> Result[CandidateMinimum, CandidateIssue]
 
-pub fn unit_at(CheckedArithmetic, Int) -> BoundUnit?
+pub fn unit_at(CheckedArithmetic, Int32) -> BoundUnit?
 
-pub fn value_at(CheckedArithmetic, Int) -> Int64?
+pub fn value_at(CheckedArithmetic, Int32) -> Int64?
 
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum BoundUnit {
   Rows
   DistinctKeys
@@ -58,64 +59,68 @@ pub(all) enum BoundUnit {
   Edges
   Paths
   MatchesPerKey
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct Candidate {
-  node : Int
+  node : Int32
   role : CandidateRole
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CandidateIssue {
   InvalidLimit
   BudgetExceeded
   EmptyCandidates
-  MissingNode(Int)
-  WrongUnit(Int)
-  NonpositiveGuard(Int)
-} derive(Eq, @debug.Debug)
+  MissingNode(Int32)
+  WrongUnit(Int32)
+  NonpositiveGuard(Int32)
+}
 
 type CandidateMinimum
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CandidateRole {
   ProvenUpperBound
   AuthorGuard
   ContractCeiling
   LanguageCeiling
   HostCeiling
-} derive(Eq, @debug.Debug)
+}
 
 type CheckedArithmetic
 
 pub(all) enum Derivation {
   Leaf
-  Preserve(Int)
-  Minimum(Array[Int])
-  Add(Int, Int)
-  Multiply(Int, Int64)
-  Clamp(Int?, Int64)
+  Preserve(Int32)
+  Minimum(Array[Int32])
+  Add(Int32, Int32)
+  Multiply(Int32, Int64)
+  Clamp(Int32?, Int64)
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum GuardBinding {
   Absent
   Binding
   CurrentlyNonBinding
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
-  InvalidValue(Int)
-  EmptyMinimum(Int)
-  MissingDependency(Int, Int)
-  UnitMismatch(Int, Int)
-  Overflow(Int)
-  ValueMismatch(Int)
+  InvalidValue(Int32)
+  EmptyMinimum(Int32)
+  MissingDependency(Int32, Int32)
+  UnitMismatch(Int32, Int32)
+  Overflow(Int32)
+  ValueMismatch(Int32)
   Cycle
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) struct Limits {
-  max_nodes : Int
-  max_edges : Int
+  max_nodes : Int32
+  max_edges : Int32
 }
 
 type LinkedArithmetic
@@ -126,15 +131,16 @@ pub(all) struct Node {
   derivation : Derivation
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ReferenceIssue {
   InvalidReferenceLimits
   ReferenceBudgetExceeded
-  InvalidIdentity(Int)
-  InvalidReference(Int)
-  DuplicateIdentity(Int)
-  MissingReference(Int, String)
+  InvalidIdentity(Int32)
+  InvalidReference(Int32)
+  DuplicateIdentity(Int32)
+  MissingReference(Int32, String)
   ArithmeticFailure(Issue)
-} derive(Eq, @debug.Debug)
+}
 
 pub(all) enum ReferencedDerivation {
   Source

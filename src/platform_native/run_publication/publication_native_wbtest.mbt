@@ -695,9 +695,9 @@ test "Native publisher preserves a conflict inside unconfirmed Store return" {
       Store(
         @store.OperationRouting(
           Some(@store.PublicationCommitConflict),
-          @sqlite.OperationRoutingAfter(None, 19)
-        )
-      )
+          @sqlite.OperationRoutingAfter(None, 19),
+        ),
+      ),
     ),
   )
 }

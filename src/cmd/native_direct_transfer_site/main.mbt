@@ -20,7 +20,7 @@ fn required(matches : @argparse.Matches, name : String) -> String {
 }
 
 ///|
-fn required_int(matches : @argparse.Matches, name : String) -> Int {
+fn required_int(matches : @argparse.Matches, name : String) -> Int32 {
   @string.from_str(required(matches, name)) catch {
     _ => abort("invalid integer option --" + name)
   }
@@ -138,16 +138,16 @@ fn admit_request(
   clock : @clock.NativeTrustedClock,
   entries : Array[DirectSiteEntry],
   source_site : String,
-  source_generation : Int,
+  source_generation : Int32,
   source_fingerprint : String,
   destination_site : String,
-  destination_generation : Int,
+  destination_generation : Int32,
   source_grant_cid : String,
   destination_grant_cid : String,
   route_capability_cid : String,
-  max_chunks : Int,
-  max_entries : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_entries : Int32,
+  max_manifest_bytes : Int32,
   max_bytes : Int64,
   max_objects : Int64,
 ) -> Result[Bytes, DirectSiteIssue] {
@@ -238,7 +238,7 @@ fn handle_existing(
   if server_request.request_method() == "PUT" &&
     parts.length() == 3 &&
     parts[1] == "chunks" {
-    let index : Int = @string.from_str(parts[2].to_owned()) catch {
+    let index : Int32 = @string.from_str(parts[2].to_owned()) catch {
       _ => return Err(InvalidRequest)
     }
     let body = server_request.body()

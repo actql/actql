@@ -5,7 +5,7 @@ pub fn observe_supplement_checked_request_value_policies(
   original : CheckedProgram,
   evidence : Array[HostRequestValuePolicyEvidence],
   limits : CompileLimits,
-) -> (Result[CheckOutcome, LocalConstructionFailure], Int, Bool) {
+) -> (Result[CheckOutcome, LocalConstructionFailure], Int32, Bool) {
   let (result, spent, complete) = observe_supplement_checked_request_value_policies_owned(
     original, evidence, limits,
   )
@@ -22,7 +22,7 @@ fn observe_supplement_checked_request_value_policies_owned(
   original : CheckedProgram,
   evidence : Array[HostRequestValuePolicyEvidence],
   limits : CompileLimits,
-) -> (Result[CheckedProgram, LocalConstructionFailure], Int, Bool) {
+) -> (Result[CheckedProgram, LocalConstructionFailure], Int32, Bool) {
   if !compile_limits_valid(limits) {
     return (Err(InvalidLimits), 0, false)
   }
@@ -83,7 +83,7 @@ fn supplement_checked_request_value_policies(
   }
   // Keyed input proofs keep the original converted proof and producer. Only
   // their policy-bearing execution edge changes; no bound is re-derived.
-  let keyed : Map[(Int, Int), SourceExecution] = Map([])
+  let keyed : Map[(Int32, Int32), SourceExecution] = Map([])
   for check in checks {
     identity_charge(budget, 1)
     if check.kind is KeyedRequest(binding) {
@@ -111,7 +111,7 @@ pub fn observe_supplement_effect_request_value_policies(
   original : EffectComputationCandidate,
   evidence : Array[HostRequestValuePolicyEvidence],
   limits : CompileLimits,
-) -> (Result[EffectComputationCandidate, EffectComputationIssue], Int, Bool) {
+) -> (Result[EffectComputationCandidate, EffectComputationIssue], Int32, Bool) {
   let (result, spent, complete) = observe_supplement_checked_request_value_policies_owned(
     original.checked,
     evidence,

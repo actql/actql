@@ -3,7 +3,7 @@
 /// No policy closure, Source evidence, permission or Graph is issued here.
 pub fn prepared_client_serialization_policy_construction(
   prepared : PreparedClientProgram,
-  task : Int,
+  task : Int32,
 ) -> Result[
   @checked.SerializationPolicyConstruction,
   ClientSerializationPlanGraphIssue,

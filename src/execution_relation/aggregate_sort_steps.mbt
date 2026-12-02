@@ -4,25 +4,25 @@
 /// step and returns `None` until its comparison is decided. Every pass writes
 /// its output in order, so no advance initializes a whole array.
 priv struct AggregateMergeSort[T] {
-  compare : (T, T) -> Result[Int?, RowIssue]
-  count : Int
+  compare : (T, T) -> Result[Int32?, RowIssue]
+  count : Int32
   mut source : Array[T]
   mut target : Array[T]
   mut input : Array[T]
-  mut phase : Int
-  mut width : Int
-  mut start : Int
-  mut middle : Int
-  mut end : Int
-  mut left : Int
-  mut right : Int
+  mut phase : Int32
+  mut width : Int32
+  mut start : Int32
+  mut middle : Int32
+  mut end : Int32
+  mut left : Int32
+  mut right : Int32
   mut closed : Bool
 }
 
 ///|
 fn[T] start_aggregate_merge_sort(
   items : Array[T],
-  compare : (T, T) -> Result[Int?, RowIssue],
+  compare : (T, T) -> Result[Int32?, RowIssue],
 ) -> AggregateMergeSort[T] {
   {
     compare,
@@ -90,8 +90,8 @@ fn[T] advance_aggregate_merge_sort_impl(
         s.start = 0
         s.width = if s.width > s.count / 2 { s.count } else { s.width * 2 }
       } else {
-        s.middle = s.start + Int::min(s.width, s.count - s.start)
-        s.end = s.middle + Int::min(s.width, s.count - s.middle)
+        s.middle = s.start + Int32::min(s.width, s.count - s.start)
+        s.end = s.middle + Int32::min(s.width, s.count - s.middle)
         s.left = s.start
         s.right = s.middle
         s.phase = 2
@@ -133,7 +133,7 @@ fn[T] advance_aggregate_merge_sort_impl(
 /// Compare two complete values one bounded step at a time.
 fn complete_value_step_comparator(
   control : ControlBudget,
-) -> (Value, Value) -> Result[Int?, RowIssue] {
+) -> (Value, Value) -> Result[Int32?, RowIssue] {
   let cursor = bounded_complete_value_comparison()
   (left, right) => {
     match bounded_complete_value_comparison_step(cursor, left, right, control) {
@@ -148,7 +148,7 @@ fn complete_value_step_comparator(
 /// per advance, then compare them in UTF-16 order.
 fn identity_step_comparator(
   control : ControlBudget,
-) -> ((String, Double), (String, Double)) -> Result[Int?, RowIssue] {
+) -> ((String, Double), (String, Double)) -> Result[Int32?, RowIssue] {
   let charge : BoundedTextCharge = { offset: 0, next: 0, remaining: 0, }
   let phase = Ref(0)
   (left, right) => {

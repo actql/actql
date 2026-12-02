@@ -176,9 +176,9 @@ pub fn client_model_provider_defaults_retained_extent(
 /// Bound the escaping configuration before construction from its original
 /// bytes, a node upper bound and the measured binding writer upper bound.
 pub fn client_model_provider_defaults_retained_bound(
-  bytes : Int,
-  n : Int,
-  binding_units : Int,
+  bytes : Int32,
+  n : Int32,
+  binding_units : Int32,
 ) -> @environment.RegistryConstructionExtent? {
   if bytes <= 0 || n <= 0 || binding_units <= 0 {
     return None

@@ -35,7 +35,7 @@ pub fn client_effect_dependency_capture_bodies(
 ///|
 pub fn client_effect_dependency_capture_body_count(
   value : ClientEffectDependencyCapture,
-) -> Int {
+) -> Int32 {
   value.bodies.length()
 }
 
@@ -43,7 +43,7 @@ pub fn client_effect_dependency_capture_body_count(
 /// Borrow one admitted body without copying the original immutable inventory.
 pub fn client_effect_dependency_capture_body_at(
   value : ClientEffectDependencyCapture,
-  index : Int,
+  index : Int32,
 ) -> @publication.CapturedEffectDependencyBody? {
   value.bodies.get(index)
 }
@@ -54,9 +54,9 @@ pub fn client_effect_dependency_capture_body_at(
 pub fn client_effect_dependency_capture_relation_rows(
   value : ClientEffectDependencyCapture,
   artifact : ClientEffectLocalResultArtifact,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @canonical.FrozenArray[@canonical.CanonicalValue]? {
   guard physical_equal(value.artifact, artifact) &&
     value.bodies.get(0) is Some(relation) else {
@@ -81,7 +81,7 @@ pub fn client_effect_dependency_capture_matches(
   materials : ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
   artifact : ClientEffectLocalResultArtifact,
-  local_result : Int,
+  local_result : Int32,
 ) -> Bool {
   if !client_effect_local_artifact_matches_inputs(artifact, inputs) ||
     !client_effect_local_artifact_matches_computation(
@@ -114,14 +114,14 @@ pub fn admit_client_effect_dependency_capture(
   materials : ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
   artifact : ClientEffectLocalResultArtifact,
-  local_result : Int,
+  local_result : Int32,
   exported : @strategy.CapturedEffectLocalResultExport,
   receipt : @execution.CompletedRelationExportReceipt,
   rows_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((Int, Int, Int) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[ClientEffectDependencyCapture, ClientEffectDependencyCaptureIssue] {
   if !client_effect_dependency_capture_matches(
       materials, inputs, artifact, local_result,
@@ -165,8 +165,8 @@ pub fn admit_client_effect_dependency_capture(
     kind : String,
     cid : String?,
     wire : String,
-    measured : (Int, Int)?,
-    measured_depth : Int?,
+    measured : (Int32, Int32)?,
+    measured_depth : Int32?,
     wrap_relation_rows : Bool,
   ) -> Result[Unit, ClientEffectDependencyCaptureIssue] {
     let measured = if before_body is Some(_) { measured } else { None }
@@ -305,13 +305,13 @@ pub fn admit_client_effect_dependency_capture(
 fn capture_client_effect_publication_dependency(
   kind : String,
   contract : @publication.PublicationContract,
-  remaining : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body : ((Int, Int, Int) -> Bool)?,
+  remaining : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((Int32, Int32, Int32) -> Bool)?,
   original : () -> Bool,
 ) -> Result[
-  (@publication.CapturedEffectDependencyBody, Int),
+  (@publication.CapturedEffectDependencyBody, Int32),
   ClientEffectDependencyCaptureIssue,
 ] {
   guard before_body is Some(prepare) &&
@@ -354,17 +354,17 @@ fn admit_client_effect_dependency_capture_body(
   kind : String,
   cid : String?,
   wire : String,
-  remaining : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body : ((Int, Int, Int) -> Bool)?,
+  remaining : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body : ((Int32, Int32, Int32) -> Bool)?,
   original : () -> Bool,
-  wire_extent? : (Int, Int)? = None,
-  wire_depth? : Int? = None,
-  enforce_extent? : Bool = false,
-  wrap_relation_rows? : Bool = false,
+  wire_extent~ : (Int32, Int32)? = None,
+  wire_depth~ : Int32? = None,
+  enforce_extent~ : Bool = false,
+  wrap_relation_rows~ : Bool = false,
 ) -> Result[
-  (@publication.CapturedEffectDependencyBody, Int),
+  (@publication.CapturedEffectDependencyBody, Int32),
   ClientEffectDependencyCaptureIssue,
 ] {
   let relation_prefix = "{\"sort\":\"relation\",\"value\":"
@@ -406,7 +406,7 @@ fn admit_client_effect_dependency_capture_body(
   // admission remains below and cannot be replaced by these DATA dimensions.
   let (nodes, depth) = match wire_extent {
     Some((original_bytes, nodes)) => {
-      let depth = wire_depth.unwrap_or(Int::min(max_depth, nodes))
+      let depth = wire_depth.unwrap_or(Int32::min(max_depth, nodes))
       if original_bytes != bytes ||
         nodes < 1 ||
         nodes > max_nodes ||
@@ -414,12 +414,12 @@ fn admit_client_effect_dependency_capture_body(
         depth > max_depth {
         return Err(Dependency(InvalidBody))
       }
-      (nodes, Int::max(1, depth))
+      (nodes, Int32::max(1, depth))
     }
     None =>
       (
-        Int::min(max_nodes, Int::max(1, bytes)),
-        Int::min(max_depth, Int::min(max_nodes, Int::max(1, bytes))),
+        Int32::min(max_nodes, Int32::max(1, bytes)),
+        Int32::min(max_depth, Int32::min(max_nodes, Int32::max(1, bytes))),
       )
   }
   if before_body is Some(prepare) {

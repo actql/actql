@@ -1,8 +1,8 @@
 ///|
 fn original_continuous_work_capacity() -> (
   Ledger,
-  Array[Int],
-  PreparationCapacity[Array[Int], Unit],
+  Array[Int32],
+  PreparationCapacity[Array[Int32], Unit],
 ) {
   let ledger = create_ledger({
     planning_work: 0,
@@ -99,7 +99,7 @@ test "declined growth keeps original returned work and blocks completion transfe
     complete_preparation_capacity(owner, input, (), 40L, 20L) is Err(WorkActive),
   )
   let next : Result[
-    PreparationCapacity[Array[Int], Bool],
+    PreparationCapacity[Array[Int32], Bool],
     PreparationCapacityIssue,
   ] = continue_preparation_capacity(owner, input)
   assert_true(next is Err(WorkActive))

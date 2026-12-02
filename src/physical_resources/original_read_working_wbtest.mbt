@@ -2,7 +2,7 @@
 fn working_read_fixture(
   retained : Int64,
   execution : Int64,
-  preparing? : Bool = false,
+  preparing~ : Bool = false,
 ) -> (
   Ledger,
   OriginalReadTestOrigin,

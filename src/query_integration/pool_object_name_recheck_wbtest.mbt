@@ -96,7 +96,7 @@ fn pool_name_limits_and_stop(json_names : Bool) -> Unit raise {
                 assert_true(
                   issue
                   is @local_veca.PoolOutput(
-                    @records.Storage(@record_storage.WorkspaceLimit)
+                    @records.Storage(@record_storage.WorkspaceLimit),
                   ),
                 )
               } else {

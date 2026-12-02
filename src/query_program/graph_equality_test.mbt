@@ -39,8 +39,8 @@ test "Graph equality WITH resolves quoted aliases without copying the Graph" {
     "WITH n AS (SELECT 1 AS node_key, 7 AS p), g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (p))))  , `peer graph` AS (FROM g), same AS (FROM g |> normalize_graph() |> graphs_equal(with: `peer graph`)) FROM same |> WHERE equal |> SELECT equal",
   )
   let body = semantic(program)
-  assert_eq(body.split("\"graph\":").length(), 2)
-  assert_eq(body.split("\"graphs_equal\":").length(), 2)
+  assert_eq(body.split("\"graph\":").count(), 2)
+  assert_eq(body.split("\"graphs_equal\":").count(), 2)
   assert_true(body.contains("\"normalize_graph\":true"))
   assert_true(body.contains("\"graphs_equal\":{\"with\":\"aql_with_graph_2\"}"))
   assert_true(body.contains("\"fields\":[\"equal\"]"))
@@ -111,7 +111,7 @@ test "Graph equality rejects unknown or Relation producer references" {
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -126,7 +126,7 @@ test "Graph equality rejects unknown or Relation producer references" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       forward,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -147,7 +147,7 @@ test "Graph equality rejects unknown arguments and repeated Carrier transitions"
       graph_rows_prefix() + suffix,
       syntax_limits(),
     ).unwrap()
-    let result = compile_query_script(
+    let result = @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -156,8 +156,8 @@ test "Graph equality rejects unknown arguments and repeated Carrier transitions"
       guard result
         is Err(
           Expression(
-            { issue: @expression.UnknownReference, origin: Some(origin), }
-          )
+            { issue: @expression.UnknownReference, origin: Some(origin), },
+          ),
         ) else {
         fail("the Relation output must reject the old Graph column: " + suffix)
       }

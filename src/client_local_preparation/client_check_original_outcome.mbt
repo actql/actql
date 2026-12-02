@@ -20,16 +20,16 @@ pub fn client_program_project_original_check_outcome(
   context_ref : String,
   input_kind : String,
   input_revision : String,
-  input_bytes : Int,
+  input_bytes : Int32,
   declarations_revision : String?,
-  declarations_bytes : Int,
+  declarations_bytes : Int32,
   parameters_revision : String?,
-  parameters_bytes : Int,
+  parameters_bytes : Int32,
   correlation_ref : String,
   selector_namespace : ClientCheckSourceSelectorNamespace?,
-  original_parameters? : String? = None,
-  original_document? : String? = None,
-  document_format? : @syntax.Format = Json,
+  original_parameters~ : String? = None,
+  original_document~ : String? = None,
+  document_format~ : @syntax.Format = Json,
 ) -> String {
   if !["program", "text"].contains(input_kind) {
     return check_failed_json("check_request_invalid", correlation_ref)

@@ -29,7 +29,7 @@ fn prepare_native_query(
   sql : String,
   parameters : Array[@duckdb.PhysicalParameter],
   limits : @duckdb_host.NativeHostLimits,
-  max_rows : Int,
+  max_rows : Int32,
 ) -> Result[
   (@native_duckdb.Query, Array[(String, @duckdb.PhysicalType)]),
   NativeAcquisitionExecutionIssue,

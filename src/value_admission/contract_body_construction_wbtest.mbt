@@ -112,7 +112,7 @@ test "Decimal row text upper bound follows original coefficient and canonical wi
     assert_eq(body.owned_value_utf16_units, precision.to_int64() + 1L)
     assert_eq(
       body.owned_decimal_scratch_utf16_units,
-      2L + 3L * Int::min(geometry.max_text_utf16, precision).to_int64(),
+      2L + 3L * Int32::min(geometry.max_text_utf16, precision).to_int64(),
     )
   }
   let original = @contract.decimal_contract(38, 38, nullable=true).unwrap()

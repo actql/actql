@@ -43,8 +43,8 @@ pub(all) enum ResidentSourceComputeIssue {
 pub(all) enum ResidentSourceComputeEvent {
   AcquisitionEntered
   ProducerCaptured
-  ConsumerEntered(Int)
-  ConsumerCompleted(Int)
+  ConsumerEntered(Int32)
+  ConsumerCompleted(Int32)
   CleanupPending
   CleanupCompleted
 }
@@ -452,7 +452,7 @@ fn open_resident_source_compute_owned(
 /// caller must separately admit the exact task's dispatch before this call.
 pub fn ResidentSourceCompute::execute_task(
   self : ResidentSourceCompute,
-  task : Int,
+  task : Int32,
 ) -> Result[
   @duckdb_native.NativeStandardStrategyTaskCompletion,
   ResidentSourceComputeIssue,
@@ -691,15 +691,15 @@ fn open_resident_captured_compute(
   estimates : Array[@standard.DispatchEstimateProfile],
   close_source : () -> Bool,
   observe : ((ResidentSourceComputeEvent) -> Bool)?,
-  retained_input? : (
+  retained_input~ : (
     @strategy.RetainedTaskProjection,
     @execution.CompletedOutput,
-    Int,
+    Int32,
   )? = None,
-  effect_source? : ResidentEffectSourceCapture? = None,
-  acquired_source? : ResidentAcquiredSourceCapture? = None,
-  effect_retained? : ResidentEffectRetainedCapture? = None,
-  effect_materials? : (
+  effect_source~ : ResidentEffectSourceCapture? = None,
+  acquired_source~ : ResidentAcquiredSourceCapture? = None,
+  effect_retained~ : ResidentEffectRetainedCapture? = None,
+  effect_materials~ : (
     @host.ClientEffectRunMaterials,
     @host.PreparedClientEffectRun,
   )? = None,

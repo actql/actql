@@ -1,7 +1,7 @@
 ///|
 fn metadata_selection_projection_fixture(
   wire : String,
-  first_write? : Bool = false,
+  first_write~ : Bool = false,
 ) -> (
   Bytes,
   (UInt64, UInt64)?,
@@ -184,7 +184,7 @@ fn retained_sdk_metadata_fixture(
   sdk_wire : String,
   caller : String,
   live_account : String?,
-  settings : Int,
+  settings : Int32,
 ) -> @decode.ObjectView raise {
   let writer = @encode.writer(65536, 16, 3)
   @encode.begin_object(writer)

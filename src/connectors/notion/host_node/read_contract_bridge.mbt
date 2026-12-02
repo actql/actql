@@ -2,18 +2,18 @@
 #export_name("notionReadDatabaseDeclaration")
 pub fn notion_read_database_declaration(
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_data_sources : Int,
-  max_properties : Int,
-  max_identity_bytes : Int,
-  max_name_bytes : Int,
-  contract_nodes : Int,
-  contract_depth : Int,
-  contract_text_bytes : Int,
-  max_columns : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_data_sources : Int32,
+  max_properties : Int32,
+  max_identity_bytes : Int32,
+  max_name_bytes : Int32,
+  contract_nodes : Int32,
+  contract_depth : Int32,
+  contract_text_bytes : Int32,
+  max_columns : Int32,
+  max_work : Int32,
 ) -> Result[
   @catalog.NotionDatabaseReadDeclaration,
   @catalog.NotionReadContractIssue,
@@ -51,7 +51,7 @@ pub fn notion_read_database_id(
 pub fn notion_read_source_index(
   declaration : @catalog.NotionDatabaseReadDeclaration,
   database : @catalog.NotionDatabaseCatalog,
-) -> Result[Int, @catalog.NotionReadContractIssue] {
+) -> Result[Int32, @catalog.NotionReadContractIssue] {
   @catalog.notion_database_read_source_index(declaration, database)
 }
 
@@ -60,18 +60,18 @@ pub fn notion_read_source_index(
 pub fn notion_bind_data_source_read_contracts(
   declaration : @catalog.NotionDatabaseReadDeclaration,
   source : @catalog.NotionDataSourceCatalog,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_data_sources : Int,
-  max_properties : Int,
-  max_identity_bytes : Int,
-  max_name_bytes : Int,
-  contract_nodes : Int,
-  contract_depth : Int,
-  contract_text_bytes : Int,
-  max_columns : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_data_sources : Int32,
+  max_properties : Int32,
+  max_identity_bytes : Int32,
+  max_name_bytes : Int32,
+  contract_nodes : Int32,
+  contract_depth : Int32,
+  contract_text_bytes : Int32,
+  max_columns : Int32,
+  max_work : Int32,
 ) -> Result[
   @catalog.NotionDataSourceReadContracts,
   @catalog.NotionReadContractIssue,
@@ -110,9 +110,9 @@ pub fn notion_data_source_read_matches(
 #export_name("notionDataSourceReadSchemaJson")
 pub fn notion_data_source_read_schema_json(
   binding : @catalog.NotionDataSourceReadContracts,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.NotionReadContractIssue] {
   @catalog.notion_data_source_read_schema_wire(
     binding, max_bytes, max_nodes, max_depth,
@@ -124,15 +124,15 @@ pub fn notion_data_source_read_schema_json(
 pub fn notion_property_read_cell_json(
   binding : @catalog.NotionDataSourceReadContracts,
   page : @catalog.OriginalNotionQueryPage,
-  row : Int,
-  column : Int,
-  admission_nodes : Int,
-  admission_depth : Int,
-  admission_text_bytes : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  row : Int32,
+  column : Int32,
+  admission_nodes : Int32,
+  admission_depth : Int32,
+  admission_text_bytes : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.NotionReadCellIssue] {
   guard @catalog.notion_query_page_row_at(page, row) is Some(original) else {
     return Err(@catalog.InvalidColumn)
@@ -157,18 +157,18 @@ pub fn notion_property_read_cell_json(
 #export_name("notionSourceSystemReadContracts")
 pub fn notion_source_system_read_contracts(
   binding : @catalog.NotionDataSourceReadContracts,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_data_sources : Int,
-  max_properties : Int,
-  max_identity_bytes : Int,
-  max_name_bytes : Int,
-  contract_nodes : Int,
-  contract_depth : Int,
-  contract_text_bytes : Int,
-  max_columns : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_data_sources : Int32,
+  max_properties : Int32,
+  max_identity_bytes : Int32,
+  max_name_bytes : Int32,
+  contract_nodes : Int32,
+  contract_depth : Int32,
+  contract_text_bytes : Int32,
+  max_columns : Int32,
+  max_work : Int32,
 ) -> Result[
   @catalog.NotionDataSourceReadContracts,
   @catalog.NotionReadContractIssue,

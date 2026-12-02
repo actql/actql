@@ -55,7 +55,7 @@ fn row_schema_measurement_capacity(schema : @schema.Schema) -> (Int64, Int64)? {
 // the original evidence record names, so both are funded before provider I/O.
 fn row_capture_measurement_geometry(
   preparation : RowSourcePreparation,
-) -> (Int, Int64, Int64, Int)? {
+) -> (Int32, Int64, Int64, Int32)? {
   let owner = @lower.bound_preparation(preparation.owner)
   guard @lower.preparation_input_schema(owner, preparation.input_index)
     is Some(input) &&
@@ -86,7 +86,7 @@ fn row_capture_measurement_geometry(
   }
   Some(
     (
-      Int::max(@schema.field_count(input), @schema.field_count(output)),
+      Int32::max(@schema.field_count(input), @schema.field_count(output)),
       working,
       record_retained,
       @schema.field_count(output),
@@ -101,7 +101,7 @@ fn row_capture_measurement_geometry(
 pub fn row_capture_schema_columns(
   capture : RowSourceCapture,
   source : @query.CapturedInputSource,
-) -> Int? {
+) -> Int32? {
   guard row_capture_source(capture) is Ok(original) &&
     physical_equal(original, source) else {
     return None

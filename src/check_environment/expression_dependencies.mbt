@@ -1,13 +1,14 @@
 ///|
 /// Declared body-reference graph. Selected operation/profile laws are additional
 /// Program roots, not inferred from this graph or from arbitrary schema strings.
+#derive(Eq, Debug)
 pub(all) enum ExpressionContractBody {
   ExpressionRoot
   RegexRepresentation
   RegexRepresentationSchema
   ConsumerCapacity
   Inherited(InheritedTextTimeContract)
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct ExpressionContractDependency {
@@ -43,7 +44,9 @@ pub fn expression_contract_body_cid(v : ExpressionContractBody) -> String {
 }
 
 ///|
-pub fn expression_contract_dependency_count(v : ExpressionContractBody) -> Int {
+pub fn expression_contract_dependency_count(
+  v : ExpressionContractBody,
+) -> Int32 {
   match v {
     ExpressionRoot => 3
     RegexRepresentation => 1
@@ -55,7 +58,7 @@ pub fn expression_contract_dependency_count(v : ExpressionContractBody) -> Int {
 ///|
 pub fn expression_contract_dependency_at(
   v : ExpressionContractBody,
-  index : Int,
+  index : Int32,
 ) -> ExpressionContractDependency? {
   match v {
     ExpressionRoot =>

@@ -57,7 +57,7 @@ fn emit_contract_set(
 fn emit_unit_preimage(
   value : UnitIdentityMaterial,
   writer : @encode.Writer,
-  self_cid? : String? = None,
+  self_cid~ : String? = None,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
   @encode.key(writer, "import_interface_cids")
@@ -90,7 +90,7 @@ fn emit_result_interface(
   result_name : String,
   type_cid : String,
   writer : @encode.Writer,
-  self_cid? : String? = None,
+  self_cid~ : String? = None,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
   @encode.key(writer, "availability")

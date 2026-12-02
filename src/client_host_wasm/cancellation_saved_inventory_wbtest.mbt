@@ -47,7 +47,7 @@ fn cancellation_saved_rows() -> Array[(String, @host.ClientJournalPhysicalRow)] 
 fn cancellation_saved_observe(
   rows : Array[(String, @host.ClientJournalPhysicalRow)],
   original : @host.ClientSavedSubmissionSnapshot?,
-) -> Result[@host.ClientSavedSubmissionSnapshot?, Int] {
+) -> Result[@host.ClientSavedSubmissionSnapshot?, Int32] {
   submission_run_reference_snapshot(
     "scope",
     "sha256:" + "b".repeat(64),

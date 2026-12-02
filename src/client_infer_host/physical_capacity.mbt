@@ -141,10 +141,10 @@ pub fn bind_egress_admission(
 pub fn portable_chat_model_startup_capacity(
   limits : Limits,
   profile : @environment.ModelResponseProfile,
-  scope? : @relation.ExecutionCapacity? = None,
+  scope~ : @relation.ExecutionCapacity? = None,
 ) -> @relation.ExecutionCapacity? {
   let bounds = @environment.model_response_profile_limits(profile)
-  let slots = Int::min(limits.model.max_items, limits.model.ledger.attempts)
+  let slots = Int32::min(limits.model.max_items, limits.model.ledger.attempts)
   guard bounds.request_bytes.to_int64() <= limits.model.max_request_bytes &&
     bounds.response_bytes.to_int64() <= limits.model.max_response_bytes &&
     @model.model_http_chat_preflight_scope_capacity(

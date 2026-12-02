@@ -28,8 +28,8 @@ pub fn reuse_binding_read(
       match result {
         Ok(binding) => {
           let (nodes, text) = binding_usage(binding)
-          if Int::max(nodes, original.value_nodes) <= limits.max_nodes &&
-            Int::max(text, original.value_text) <= limits.max_text_bytes &&
+          if Int32::max(nodes, original.value_nodes) <= limits.max_nodes &&
+            Int32::max(text, original.value_text) <= limits.max_text_bytes &&
             original.limits.max_depth <= limits.max_depth {
             Some(result)
           } else {

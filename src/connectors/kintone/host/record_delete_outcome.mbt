@@ -17,8 +17,8 @@ pub struct RecordDeletePreviewOutcome {
   priv request : @catalog.RecordDeleteRequest
   priv response : @catalog.RecordDeleteAcknowledgement
   priv preview : @publication.EffectPreviewIdentity
-  priv member_index : Int
-  priv row_index : Int
+  priv member_index : Int32
+  priv row_index : Int32
   priv row_cid : String
   priv document : @encode.EncodedDocument
 }
@@ -29,8 +29,8 @@ pub fn project_record_delete_preview_outcome(
   request : @catalog.RecordDeleteRequest,
   response : @catalog.RecordDeleteAcknowledgement,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   values : @catalog.RecordValueLimits,
   limits : @catalog.RecordMutationLimits,
 ) -> Result[RecordDeletePreviewOutcome, RecordDeleteOutcomeIssue] {
@@ -55,11 +55,11 @@ pub fn project_record_delete_observed_outcome(
   mapping : RecordDeleteMapping,
   request : @catalog.RecordDeleteRequest,
   before : RecordDeletePreview,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   limits : @catalog.RecordMutationLimits,
 ) -> Result[RecordDeletePreviewOutcome, RecordDeleteOutcomeIssue] {
   let response = match
@@ -114,8 +114,8 @@ fn project_record_delete_outcome(
   response : @catalog.RecordDeleteAcknowledgement,
   before : RecordDeletePreview,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   limits : @catalog.RecordMutationLimits,
 ) -> Result[RecordDeletePreviewOutcome, RecordDeleteOutcomeIssue] {
   guard @publication.effect_preview_member_kind(preview, member_index) ==
@@ -243,8 +243,8 @@ pub fn record_delete_preview_outcome_matches(
   mapping : RecordDeleteMapping,
   request : @catalog.RecordDeleteRequest,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> Bool {
   record_delete_mapping_is_original(mapping) &&
   @catalog.record_delete_request_is_original(request) &&

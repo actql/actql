@@ -4,7 +4,7 @@
 /// admission are separate obligations; this is not an execution permit.
 struct EffectProgramStaticPreview {
   candidate : @checked.EffectProgramStaticCandidate
-  stage_index : Int
+  stage_index : Int32
   preview : @run_publication.EffectPreviewIdentity
 }
 
@@ -28,17 +28,20 @@ struct EffectProgramRunPreview {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectProgramRunPreviewIssue {
   Static(EffectProgramStaticPreviewIssue)
   Run(@run_publication.EffectPreviewRunBindingIssue)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectProgramRunIssue {
   Binding(@run_publication.RunProgramBindingIssue)
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum EffectProgramStaticPreviewIssue {
   ForeignProgramDefinition
   ForeignProgramSemantics
@@ -47,7 +50,7 @@ pub(all) enum EffectProgramStaticPreviewIssue {
   LimitWorkExceeded
   Inventory(@results.EffectPreviewStaticInventoryIssue)
   PlanInventory(@results.EffectPlanInventoryIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// Resolve only the author's Effect scope guard from the admitted Program
@@ -55,7 +58,7 @@ pub(all) enum EffectProgramStaticPreviewIssue {
 fn effect_authored_max_items(
   candidate : @checked.EffectProgramStaticCandidate,
   header : @syntax.EffectHeader,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
 ) -> Result[Int64?, EffectProgramStaticPreviewIssue] {
   let body = @decode.open_object(@syntax.effect_header_body(header)).unwrap()
   guard @decode.lookup(body, "max_items") is Some(guard_value) else {
@@ -137,9 +140,9 @@ pub fn effect_program_run_definition(
 pub fn bind_effect_program_run_preview(
   run : EffectProgramRunCandidate,
   invocation : @run_publication.PublicationContract,
-  stage_index : Int,
+  stage_index : Int32,
   preview : @run_publication.EffectPreviewIdentity,
-  max_work : Int,
+  max_work : Int32,
   plan_limits : @results.EffectPlanIdentityLimits,
 ) -> Result[EffectProgramRunPreview, EffectProgramRunPreviewIssue] {
   let static_preview = match
@@ -187,7 +190,9 @@ pub fn effect_program_run_preview_owner(
 }
 
 ///|
-pub fn effect_program_run_preview_stage(value : EffectProgramRunPreview) -> Int {
+pub fn effect_program_run_preview_stage(
+  value : EffectProgramRunPreview,
+) -> Int32 {
   value.preview.stage_index
 }
 
@@ -198,9 +203,9 @@ pub fn effect_program_run_preview_stage(value : EffectProgramRunPreview) -> Int 
 /// payload equivalence are separate apply-admission obligations.
 pub fn check_effect_program_run_preview_footprints(
   value : EffectProgramRunPreview,
-  max_members : Int,
-  max_targets : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_targets : Int32,
+  max_work : Int32,
 ) -> Result[Unit, @effect.EffectFootprintIssue] {
   @effect.check_admitted_effect_preview_footprint_conflicts(
     value.preview.preview,
@@ -213,9 +218,9 @@ pub fn check_effect_program_run_preview_footprints(
 ///|
 pub fn bind_effect_program_static_preview(
   candidate : @checked.EffectProgramStaticCandidate,
-  stage_index : Int,
+  stage_index : Int32,
   preview : @run_publication.EffectPreviewIdentity,
-  max_work : Int,
+  max_work : Int32,
   plan_limits : @results.EffectPlanIdentityLimits,
 ) -> Result[EffectProgramStaticPreview, EffectProgramStaticPreviewIssue] {
   if @run_publication.effect_preview_program_definition_cid(preview) !=
@@ -314,7 +319,7 @@ pub fn effect_program_static_preview_identity(
 ///|
 pub fn effect_program_static_preview_stage(
   value : EffectProgramStaticPreview,
-) -> Int {
+) -> Int32 {
   value.stage_index
 }
 

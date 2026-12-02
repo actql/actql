@@ -97,7 +97,7 @@ pub fn client_values_run_binding_result_name(
 /// the installing Host and the common Remote runtime.
 pub(all) struct ClientValuesSiteSelection {
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   runtime_bundle_cid : String
   connector_registration : String
   connector_revision : String
@@ -123,7 +123,7 @@ pub(all) enum ClientValuesDispatchIssue {
 pub fn prepare_source_free_client_values_dispatch(
   binding : ClientValuesRunBinding,
   request : ClientRequestIdentity,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_id : String,
   selected : ClientValuesSiteSelection,
 ) -> Result[@remote.DispatchRequest, ClientValuesDispatchIssue] {

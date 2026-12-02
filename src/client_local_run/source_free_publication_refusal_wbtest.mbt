@@ -18,8 +18,8 @@ fn s7_memory_assert_empty(
 fn s7_memory_refused_preparation(
   source_text : String,
   environment : @checked.CheckEnvironment,
-  values_max_rows? : Int? = None,
-  known_problem? : (String, String)? = None,
+  values_max_rows~ : Int32? = None,
+  known_problem~ : (String, String)? = None,
 ) -> @input.LocalPreparationIssue raise {
   let input_wire = s7_original_submission_wire(source_text)
   let (intent, reference) = s7_submission_original(input_wire)
@@ -113,9 +113,9 @@ fn s7_memory_refused_preparation(
 ///|
 fn exercise_original_s7_memory_refusal(
   source_text : String,
-  expected_failure? : (String, Int, Int)? = None,
-  expected_start_refusal? : (String, Int)? = None,
-  values_max_rows? : Int? = None,
+  expected_failure~ : (String, Int32, Int32)? = None,
+  expected_start_refusal~ : (String, Int32)? = None,
+  values_max_rows~ : Int32? = None,
 ) -> Unit raise {
   let (memory, intent, reference, submitted) = prepare_s7_memory_submission(
     source_text, values_max_rows,
@@ -173,8 +173,8 @@ fn exercise_original_s7_memory_refusal(
 ///|
 fn assert_s7_original_syntax_refusal(
   source_text : String,
-  authored_byte : Int,
-  aggregate_order_required? : Bool = false,
+  authored_byte : Int32,
+  aggregate_order_required~ : Bool = false,
 ) -> Unit raise {
   let environment = ordinary_product_test_environment(
     @host.client_local_product_assets().environment,
@@ -264,8 +264,8 @@ test "S7 original compat-31 retains its checked refusal before any Run" {
       BindingPreparation(LocalProgram(Order(_, PipelineOrder(issue))))
       | BindingPreparationSource(
         LocalProgram(Order(_, PipelineOrder(issue))),
-        _
-      )
+        _,
+      ),
     ) else {
     fail("the original aggregate must refuse at its Common ordering proof")
   }
@@ -343,8 +343,8 @@ test "S7 original compat-37 refuses at its original managed advance without publ
 ///|
 fn assert_authored_s7_expression_refusal(
   source_text : String,
-  byte_range : (Int, Int),
-  implementation_limit? : Bool = false,
+  byte_range : (Int32, Int32),
+  implementation_limit~ : Bool = false,
 ) -> Unit raise {
   let environment = ordinary_product_test_environment(
     s7_local_memory_environment, true,

@@ -34,7 +34,7 @@ test "row wrappers and projected row values do not turn display keys into SQL me
       " AS value FROM t"
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -42,8 +42,8 @@ test "row wrappers and projected row values do not turn display keys into SQL me
       Err(UnknownColumn) => ()
       Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) =>
         assert_true(
           @origin.belongs_to(@query.script_document(script), origin),
@@ -55,13 +55,13 @@ test "row wrappers and projected row values do not turn display keys into SQL me
   }
   let source = "WITH t AS (SELECT 1, 2 AS n), r AS (SELECT t AS row FROM t) SELECT row.f0_ AS value FROM r"
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(source, syntax_limits()).unwrap(),
       { ..fixture_context(), inputs: [], },
       construction_limits(),
     )
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
     ),
   )
 }
@@ -102,15 +102,15 @@ test "row namespace survives joins and set type joins without hiding authored co
     ] {
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
       ) {
       Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) =>
         assert_true(
           @origin.belongs_to(@query.script_document(script), origin),
@@ -151,15 +151,15 @@ test "row namespace restrictions also apply to predicates ordering and original 
     ] {
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
       ) {
       Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) =>
         assert_true(
           @origin.belongs_to(@query.script_document(script), origin),
@@ -188,7 +188,7 @@ test "pipeline edit targets require original SQL names rather than anonymous sto
     let source = "WITH t AS (SELECT 1) FROM t |> " + operation
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -220,15 +220,15 @@ test "row value namespace follows new SET EXTEND and RENAME slots while AS keeps
     let source = prefix + tail
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
       ) {
       Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) =>
         assert_true(
           @origin.belongs_to(@query.script_document(script), origin),
@@ -258,13 +258,13 @@ test "a fresh AS row preserves a renamed value namespace through whole-row reent
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
     )
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
     ),
   )
   let named = anonymous_result_program(prefix + "whole.renamed.n AS named")
@@ -286,7 +286,7 @@ test "range star exclusions and replacement targets use original optional SQL na
     ] {
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -352,14 +352,14 @@ test "range star replacements preserve anonymous occurrences and their original 
       tail
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
       ) {
       Err(UnknownColumn)
       | Err(
-        Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+        Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
       ) => ()
       _ =>
         fail(
@@ -371,13 +371,13 @@ test "range star replacements preserve anonymous occurrences and their original 
   let nested = "WITH a AS (SELECT 1, 2 AS n), t AS (SELECT a AS row, 3 AS z FROM a), r AS (SELECT * REPLACE (4 AS z) FROM t) SELECT row.f0_ AS value FROM r"
   let script = @query.parse_query_script(nested, syntax_limits()).unwrap()
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
     )
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
     ),
   )
 }
@@ -419,7 +419,7 @@ test "computed row stars retain anonymous roles order and nested row views" {
       ),
     ] {
     let program = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -455,7 +455,7 @@ test "computed row stars never grant generated keys as SQL aliases" {
     ] {
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -476,7 +476,7 @@ test "computed row star receiver substitution retains authored sibling checks an
   let program = anonymous_result_program(source)
   assert_eq(anonymous_result_fields(program), ["f0_", "n", "good"])
   assert_eq(
-    semantic(program).split("\"derive\":{\"aql_computed_star_").length(),
+    semantic(program).split("\"derive\":{\"aql_computed_star_").count(),
     2,
   )
   let nested = "WITH u AS (SELECT 1, 2 AS n), t AS (SELECT u AS nested, 3 AS z FROM u), s AS (SELECT (t).*, (t).nested AS saved FROM t) SELECT saved.n AS value FROM s"
@@ -504,7 +504,7 @@ test "window argument key and returned row namespaces reject anonymous DATA memb
     let source = prefix + suffix
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -566,7 +566,7 @@ test "window reused output slots replace retired row namespaces" {
     ] {
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     let program = match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -599,7 +599,7 @@ test "group aggregate arguments filter ordering and row elements keep original n
     let source = prefix + suffix
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -656,14 +656,14 @@ test "Pipe aggregate select projects the actual array namespace to its output na
   let source = prefix + "row[OFFSET(0)].f0_ AS bad"
   let script = @query.parse_query_script(source, syntax_limits()).unwrap()
   match
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
     ) {
     Err(UnknownColumn) => ()
     Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(origin), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(origin), }),
     ) => assert_true(@origin.belongs_to(@query.script_document(script), origin))
     Err(_) => fail("wrong original Pipe array member refusal")
     Ok(_) => fail("Pipe select dropped the actual Array row namespace")
@@ -709,7 +709,7 @@ test "group nested HAVING and ORDER inputs do not promote anonymous row members"
     let source = prefix + suffix
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -729,7 +729,7 @@ test "group nested scalar array expressions retain anonymous element roles" {
   let source = "WITH t AS (SELECT 1, 2 AS n), r AS (SELECT t AS row, n AS sort_key FROM t), keyed AS (FROM r |> ASSERT UNIQUE BY (sort_key)) SELECT ARRAY_AGG(row ORDER BY sort_key)[OFFSET(0)].f0_ AS value FROM keyed"
   let script = @query.parse_query_script(source, syntax_limits()).unwrap()
   match
-    compile_query_script(
+    @query_program.compile_query_script(
       script,
       { ..fixture_context(), inputs: [], },
       construction_limits(),
@@ -769,7 +769,7 @@ test "group nested HAVING ORDER and computed alias keep named members" {
     ] {
     let source = prefix + suffix
     let program = match
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(source, syntax_limits()).unwrap(),
         { ..fixture_context(), inputs: [], },
         construction_limits(),
@@ -844,7 +844,7 @@ test "group scalar row arrays preserve named members in SQL Pipe and retained re
     let source = prefix + suffix
     let script = @query.parse_query_script(source, syntax_limits()).unwrap()
     match
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),

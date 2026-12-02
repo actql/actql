@@ -1,10 +1,10 @@
 ///|
 priv struct StoredSDKFileStart {
-  publication_material : Int
-  dispatch_material : Int?
+  publication_material : Int32
+  dispatch_material : Int32?
   mut capacity : @resources.CapacityReservation?
-  mut step : @local_run.LocalCapturedTaskStartStep[Ref[Int], Int]?
-  mut observed : @local_run.LocalCapturedTaskStartObservation[Ref[Int], Int]?
+  mut step : @local_run.LocalCapturedTaskStartStep[Ref[Int32], Int32]?
+  mut observed : @local_run.LocalCapturedTaskStartObservation[Ref[Int32], Int32]?
   mut reading : SDKFileStartReadOwner?
 }
 
@@ -19,18 +19,18 @@ priv enum SDKFileStartReadOwner {
 ///|
 fn reserve_sdk_file_start(
   value : Instance,
-  run : Int,
-  rows : Int,
-  kind : Int,
-  physical_ticket : Int,
+  run : Int32,
+  rows : Int32,
+  kind : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard value.materials.get(rows)
     is Some(
       {
         submission: Some({ file_publication_material: Some(publication), .. }),
         ..
-      }
+      },
     ) &&
     value.materials.get(publication) is Some(parent) &&
     parent.run == run &&
@@ -99,23 +99,23 @@ fn sdk_file_start_capacity() -> Int64? {
 ///|
 fn[T] with_sdk_file_start_read(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   material : StoredMaterial,
   start : StoredSDKFileStart,
   successor : Bool,
   consume : (
-    @local_run.LocalCapturedTaskPublicationBinding[Ref[Int], Int],
-    @local_run.LocalCapturedTaskStartObservation[Ref[Int], Int]?,
+    @local_run.LocalCapturedTaskPublicationBinding[Ref[Int32], Int32],
+    @local_run.LocalCapturedTaskStartObservation[Ref[Int32], Int32]?,
     StoredRunConfiguration,
     @host.ClientSavedSubmissionSnapshot,
     @host.ClientJournalPhysicalRow,
-    () -> Result[Unit, Int],
-    (Int64, Int64) -> Result[Unit, Int],
-  ) -> Result[T, Int],
-  live? : (Int, StoredPhysicalStart, StoredSDKFileManaged)? = None,
-  preflight? : StoredFilePublicationPreflight? = None,
-  selected_file_projection? : Bool = false,
-) -> Result[T, Int] {
+    () -> Result[Unit, Int32],
+    (Int64, Int64) -> Result[Unit, Int32],
+  ) -> Result[T, Int32],
+  live~ : (Int32, StoredPhysicalStart, StoredSDKFileManaged)? = None,
+  preflight~ : StoredFilePublicationPreflight? = None,
+  selected_file_projection~ : Bool = false,
+) -> Result[T, Int32] {
   if selected_file_projection &&
     (!successor || live is None || preflight is None) {
     return Err(-35)
@@ -167,7 +167,7 @@ fn[T] with_sdk_file_start_read(
             step: Some(step),
             observed: Some(observed),
             ..
-          }
+          },
         ) &&
         publication_material == start.publication_material else {
         return Err(-35)
@@ -189,7 +189,7 @@ fn[T] with_sdk_file_start_read(
     Some(original) => FileStartPreflightRead(original)
     None => FileStartMaterialRead
   }
-  fn alive() -> Result[Unit, Int] {
+  fn alive() -> Result[Unit, Int32] {
     guard value.materials.get(handle) is Some(active) &&
       physical_equal(active, material) &&
       !material.closing &&
@@ -268,7 +268,7 @@ fn sdk_file_start_retained(base : Int64, start : StoredSDKFileStart) -> Int64 {
 }
 
 ///|
-fn close_sdk_file_start(value : Instance, start : StoredSDKFileStart) -> Int {
+fn close_sdk_file_start(value : Instance, start : StoredSDKFileStart) -> Int32 {
   if start.reading is Some(_) {
     return -9
   }
@@ -290,7 +290,7 @@ fn close_sdk_file_start(value : Instance, start : StoredSDKFileStart) -> Int {
 fn sdk_file_start_retire_read(
   value : Instance,
   start : StoredSDKFileStart,
-) -> Int {
+) -> Int32 {
   if start.reading is Some(_) {
     return -9
   }
@@ -313,14 +313,17 @@ fn sdk_file_start_retire_read(
 
 ///|
 fn prepare_sdk_file_start(
-  publication : @local_run.LocalCapturedTaskPublicationBinding[Ref[Int], Int],
-  dispatch : @local_run.LocalCapturedTaskStartObservation[Ref[Int], Int]?,
+  publication : @local_run.LocalCapturedTaskPublicationBinding[
+    Ref[Int32],
+    Int32,
+  ],
+  dispatch : @local_run.LocalCapturedTaskStartObservation[Ref[Int32], Int32]?,
   configuration : StoredRunConfiguration,
   saved : @host.ClientSavedSubmissionSnapshot,
   locator : @host.ClientJournalPhysicalRow,
-  current : () -> Result[Unit, Int],
-  fund : (Int64, Int64) -> Result[Unit, Int],
-) -> Result[@local_run.LocalCapturedTaskStartStep[Ref[Int], Int], Int] {
+  current : () -> Result[Unit, Int32],
+  fund : (Int64, Int64) -> Result[Unit, Int32],
+) -> Result[@local_run.LocalCapturedTaskStartStep[Ref[Int32], Int32], Int32] {
   guard @host.client_saved_submission_run_row(saved) is Some(run) else {
     return Err(-31)
   }
@@ -333,7 +336,7 @@ fn prepare_sdk_file_start(
     Ok(_) => ()
   }
   let peak = Ref(request)
-  let failure : Ref[Int?] = Ref(None)
+  let failure : Ref[Int32?] = Ref(None)
   fn quote(retained : Int64, scratch : Int64) -> Bool {
     if failure.val is Some(_) {
       return false
@@ -395,10 +398,10 @@ fn prepare_sdk_file_start(
 ///|
 fn stage_sdk_file_start(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   material : StoredMaterial,
   start : StoredSDKFileStart,
-) -> Result[@host.ClientJournalPhysicalMutation, Int] {
+) -> Result[@host.ClientJournalPhysicalMutation, Int32] {
   guard sdk_file_start_capacity() is Some(base) else { return Err(-4) }
   let capacity = match @resources.reserve_capacity(value.root, base, base) {
     Ok(token) => token
@@ -434,10 +437,10 @@ fn stage_sdk_file_start(
 ///|
 fn observe_sdk_file_start(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   start : StoredSDKFileStart,
-  live? : (Int, StoredPhysicalStart, StoredSDKFileManaged)? = None,
-) -> Int {
+  live~ : (Int32, StoredPhysicalStart, StoredSDKFileManaged)? = None,
+) -> Int32 {
   if start.reading is Some(_) {
     return -33
   }

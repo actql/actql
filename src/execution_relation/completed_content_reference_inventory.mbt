@@ -55,8 +55,8 @@ pub fn take_completed_relation_content_references(
 ///|
 fn completed_content_reference_at(
   value : CompletedContentReferences,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.ReferenceValue? {
   guard value.original is Some(original) &&
     original.view.map(issued => physical_equal(issued, value)) == Some(true) &&
@@ -80,10 +80,10 @@ fn completed_content_reference_at(
 ///|
 pub fn completed_content_reference_field(
   value : CompletedContentReferences,
-  row : Int,
+  row : Int32,
   field : @schema.Field,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[@admitted.ReferenceValue, CompletedExportIssue] {
   guard value.original is Some(original) && original.fields is Some(fields) else {
     return Err(Unavailable)
@@ -98,7 +98,7 @@ pub fn completed_content_reference_field(
 /// work. False retains the same inventory and its original parent's custody.
 pub fn advance_release_completed_content_references(
   value : CompletedContentReferences,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool {
   guard value.original is Some(original) else { return true }
   if original.view.map(issued => physical_equal(issued, value)) != Some(true) {

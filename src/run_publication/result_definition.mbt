@@ -10,6 +10,7 @@ struct ResultDefinition {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum ResultDefinitionIssue {
   InvalidProgramDefinitionCid
   EmptyResultName
@@ -17,7 +18,7 @@ pub(all) enum ResultDefinitionIssue {
   ResultNameLimit
   Contract(PublicationContractIssue)
   Encoding
-} derive(Eq, Debug)
+}
 
 ///|
 fn valid_cid(value : String) -> Bool {
@@ -101,9 +102,9 @@ pub fn prepare_result_definition(
 /// owner used for construction and every other publication contract.
 pub fn admit_result_definition(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ResultDefinition, ResultDefinitionIssue] {
   let contract = match
     admit_publication_contract(

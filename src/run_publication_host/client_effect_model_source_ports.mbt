@@ -91,7 +91,7 @@ fn model_effect_result_port_source(
 ///|
 fn model_effect_checked_source_port_name(
   program : @checked.CheckedProgram,
-  unit : Int,
+  unit : Int32,
   check : @checked.SourceExecution,
 ) -> String? {
   let subject = @checked.source_execution_subject(check)
@@ -123,7 +123,7 @@ fn model_effect_checked_source_port_name(
 ///|
 fn model_effect_inline_source(
   program : @checked.CheckedProgram,
-  unit : Int,
+  unit : Int32,
   original : ClientInferSourceOriginal,
 ) -> Bool {
   for index in 0..<@checked.source_execution_count(program) {
@@ -142,7 +142,7 @@ fn model_effect_inline_source(
 // separately requires the actual completed Result at that port.
 fn model_effect_source_port_name(
   program : @checked.CheckedProgram,
-  unit : Int,
+  unit : Int32,
   original : ClientInferSourceOriginal,
 ) -> String? {
   for index in 0..<@checked.source_execution_count(program) {
@@ -237,7 +237,7 @@ fn model_effect_keyed_policy_matches(
 // is ancestry membership, never a second completed input or a read grant.
 fn model_effect_checks_share_result_port(
   program : @checked.CheckedProgram,
-  unit : Int,
+  unit : Int32,
   name : String,
   left : @checked.SourceExecution,
   right : @checked.SourceExecution,
@@ -268,7 +268,7 @@ fn model_effect_checks_share_result_port(
 ///|
 fn model_effect_originals_share_result_port(
   program : @checked.CheckedProgram,
-  unit : Int,
+  unit : Int32,
   name : String,
   left : ClientInferSourceOriginal,
   right : ClientInferSourceOriginal,

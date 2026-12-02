@@ -1,6 +1,6 @@
 ///|
 fn worker_key_test_request(
-  caller? : String = "worker-original-run",
+  caller~ : String = "worker-original-run",
 ) -> ClientRequestIdentity {
   let original = journal_encoding_original().request
   derive_client_request_identity(
@@ -16,8 +16,8 @@ fn worker_key_test_request(
 
 ///|
 fn worker_key_test_retained(
-  request? : ClientRequestIdentity = worker_key_test_request(),
-  revision? : Int64 = 3L,
+  request~ : ClientRequestIdentity = worker_key_test_request(),
+  revision~ : Int64 = 3L,
 ) -> ClientRetainedRunJournalRow {
   let record = { ..journal_encoding_original(), request, }
   read_client_retained_run_journal(

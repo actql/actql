@@ -11,7 +11,7 @@ priv enum DimSet {
 /// Lexicographic order on UTF-16 code units (a proper prefix sorts first).
 /// Used for every sorted set and for entry order, independently of the
 /// standard library's `String::compare`.
-fn code_unit_compare(left : String, right : String) -> Int {
+fn code_unit_compare(left : String, right : String) -> Int32 {
   let shared = if left.length() < right.length() {
     left.length()
   } else {
@@ -142,7 +142,7 @@ fn DimSet::contains(self : DimSet, value : String) -> Bool {
 }
 
 ///|
-fn DimSet::size(self : DimSet) -> Int {
+fn DimSet::size(self : DimSet) -> Int32 {
   match self {
     Finite(values) | Cofinite(values) => values.length()
   }
@@ -243,8 +243,8 @@ priv suberror OverlapBudgetExhausted {
 // Continuations of the SAME depth-first exact subtraction. Store the next
 // dimension, rather than precomputing later branches that may never be used.
 priv enum OverlapContinuation {
-  OverlapVisit(Region, Int)
-  OverlapSplit(Region, Region, Int, Int)
+  OverlapVisit(Region, Int32)
+  OverlapSplit(Region, Region, Int32, Int32)
 }
 
 ///|
@@ -258,8 +258,8 @@ priv enum OverlapContinuation {
 fn uncovered_region(
   region : Region,
   exclusions : Array[Region],
-  index : Int,
-  budget : Ref[Int],
+  index : Int32,
+  budget : Ref[Int32],
 ) -> Region? raise OverlapBudgetExhausted {
   let frames : Array[OverlapContinuation] = [OverlapVisit(region, index)]
   while frames.pop() is Some(frame) {

@@ -2,7 +2,7 @@
 fn long_text_membership(
   left : String,
   items : String,
-  op? : String = "in",
+  op~ : String = "in",
 ) -> @lower.Expression {
   membership_lowered(
     "{\"type\":\"string\",\"nullable\":true}",

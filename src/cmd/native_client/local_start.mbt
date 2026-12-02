@@ -1,6 +1,6 @@
 ///|
 #borrow(bytes)
-extern "C" fn local_utc_now_ffi(bytes : Bytes, length : Int) -> Bool = "actql_native_client_utc_now"
+extern "C" fn local_utc_now_ffi(bytes : Bytes, length : Int32) -> Bool = "actql_native_client_utc_now"
 
 ///|
 // An empty value on clock failure is refused by the existing timestamp owner.
@@ -22,7 +22,7 @@ fn local_submit_allowed(
   settings : LocalHostSettings,
   crypto : @local_crypto.Library,
   scope : String,
-  business? : LocalCommandBusinessPreparation? = None,
+  business~ : LocalCommandBusinessPreparation? = None,
 ) -> Bool {
   match business {
     Some(original) =>
@@ -45,7 +45,7 @@ fn local_run_operation_allowed(
   crypto : @local_crypto.Library,
   scope : String,
   operation : String,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> Bool {
   native_timing_count(19)
   if capture is Some(original) {

@@ -21,19 +21,19 @@ pub fn parameter_body(ParameterUses) -> Body
 
 pub fn parameter_index(ParameterUses) -> @parameter_references.Index
 
-pub fn parameter_work(ParameterUses) -> Int
+pub fn parameter_work(ParameterUses) -> Int32
 
 pub fn prepare(@stage_parameters.CollectedStage, Limits) -> Result[Body, Issue]
 
-pub fn selector_at(Body, Int) -> @selector_syntax.Selector?
+pub fn selector_at(Body, Int32) -> @selector_syntax.Selector?
 
-pub fn selector_count(Body) -> Int
+pub fn selector_count(Body) -> Int32
 
 pub fn stage(Body) -> @stage_parameters.CollectedStage
 
 pub fn steps(Body) -> @pipeline_source.Steps
 
-pub fn work(Body) -> Int
+pub fn work(Body) -> Int32
 
 // Errors
 
@@ -51,7 +51,7 @@ pub enum Issue {
 }
 
 pub(all) struct Limits {
-  max_work : Int
+  max_work : Int32
   selectors : @expression_syntax.Limits
 }
 

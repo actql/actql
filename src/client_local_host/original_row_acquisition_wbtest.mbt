@@ -26,9 +26,9 @@ fn original_row_scope(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   plan : @publication_host.ClientInferPlanGraph,
-  retained_bytes? : Int64 = 20L,
-  execution_bytes? : Int64 = 12L,
-  transfer_bytes? : Int64 = 0L,
+  retained_bytes~ : Int64 = 20L,
+  execution_bytes~ : Int64 = 12L,
+  transfer_bytes~ : Int64 = 0L,
 ) -> (@publication_host.ClientModelReadScope, @resources.Ledger) {
   // Independent small census/lifetime fixture, not a Node physical profile.
   let ledger = @resources.create_ledger({
@@ -166,7 +166,7 @@ test "original row acquisition authenticates the nominal checked Source before r
       0L,
     )
     is Err(
-      Original(@publication_host.Resource(@resources.ChangedOriginalState))
+      Original(@publication_host.Resource(@resources.ChangedOriginalState)),
     ),
   )
   @row_source_host.close_accounted_row_run(run).unwrap()

@@ -1,26 +1,32 @@
 ///|
 test "COMMAND postlude retains its Result scope and original expression origins" {
-  let script = parse_query_script(
+  let script = @query_syntax.parse_query_script(
     "FROM transfers |> RESULT files; EFFECT upload COMMAND FROM RESULT files AS t TARGET t.destination CONTRACT `command:files.upload.v1` INPUT (name = t.name, content = t.content);",
     query_limits(),
   ).unwrap()
-  assert_eq(command_effect_count(script), 1)
-  let clause = command_effect_at(script, 0).unwrap()
+  assert_eq(@query_syntax.command_effect_count(script), 1)
+  let clause = @query_syntax.command_effect_at(script, 0).unwrap()
   assert_eq(clause.name.value, "upload")
   assert_eq(clause.result_alias.value, "t")
   assert_eq(clause.contract.value, "command:files.upload.v1")
   assert_true(
-    expression_node(clause.target, expression_root(clause.target)).unwrap().kind
+    @query_syntax.expression_node(
+      clause.target,
+      @query_syntax.expression_root(clause.target),
+    ).unwrap().kind
     is Reference([_, _]),
   )
   assert_eq(clause.input.map(entry => entry.0.value), ["name", "content"])
   clause.input.clear()
-  assert_eq(command_effect_at(script, 0).unwrap().input.length(), 2)
+  assert_eq(
+    @query_syntax.command_effect_at(script, 0).unwrap().input.length(),
+    2,
+  )
 }
 
 ///|
 test "COMMAND postlude follows WITH SERIALIZE and an ordinary destination JOIN" {
-  let script = parse_query_script(
+  let script = @query_syntax.parse_query_script(
     (
       #|WITH destinations AS (FROM files.transfers |> WHERE name IS NOT NULL |> SELECT destination, name),
       #|attachment AS (FROM destinations |> SELECT name |> ASSERT UNIQUE BY (name)
@@ -33,8 +39,11 @@ test "COMMAND postlude follows WITH SERIALIZE and an ordinary destination JOIN" 
     ),
     query_limits(),
   ).unwrap()
-  assert_eq(query_binding_count(script_query(script)), 2)
-  assert_eq(command_effect_count(script), 1)
+  assert_eq(
+    @query_syntax.query_binding_count(@query_syntax.script_query(script)),
+    2,
+  )
+  assert_eq(@query_syntax.command_effect_count(script), 1)
 }
 
 ///|
@@ -56,6 +65,9 @@ test "COMMAND postlude refuses duplicate names malformed boundaries and mixed te
       "EFFECT upload COMMAND FROM RESULT files AS t TARGET t.destination CONTRACT c INPUT ()",
       "FROM transfers |> EFFECT save CREATE TABLE report; " + valid,
     ] {
-    assert_true(parse_query_script(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query_script(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

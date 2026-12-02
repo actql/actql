@@ -20,9 +20,9 @@ pub fn admit_bundle_manifest_json(String, String) -> Result[RemoteBundleManifest
 
 pub fn admit_bundle_signature_envelope(String, String, String, String, String) -> Result[RemoteBundleSignatureEnvelope, RemoteBundleIssue]
 
-pub fn bundle_activation_transition_at(RemoteBundleActivation, Int) -> Result[RemoteBundleTransition, RemoteBundleIssue]
+pub fn bundle_activation_transition_at(RemoteBundleActivation, Int32) -> Result[RemoteBundleTransition, RemoteBundleIssue]
 
-pub fn bundle_activation_transition_count(RemoteBundleActivation) -> Int
+pub fn bundle_activation_transition_count(RemoteBundleActivation) -> Int32
 
 pub fn bundle_component_projection(RemoteBundleComponent) -> Array[String]
 
@@ -54,7 +54,7 @@ pub fn bundle_custody_response_observation(RemoteBundleCustodyResponse) -> Remot
 
 pub fn bundle_custody_response_observation_text(RemoteBundleCustodyResponse) -> String
 
-pub fn bundle_custody_response_record_revision(RemoteBundleCustodyResponse) -> Int?
+pub fn bundle_custody_response_record_revision(RemoteBundleCustodyResponse) -> Int32?
 
 pub fn bundle_custody_response_record_revision_text(RemoteBundleCustodyResponse) -> String
 
@@ -86,7 +86,7 @@ pub fn bundle_hold_scope_projection(RemoteBundleHoldScope) -> Array[String]
 
 pub fn bundle_manifest_component(RemoteBundleManifest, String) -> RemoteBundleComponent?
 
-pub fn bundle_manifest_component_count(RemoteBundleManifest) -> Int
+pub fn bundle_manifest_component_count(RemoteBundleManifest) -> Int32
 
 pub fn bundle_manifest_components_projection(RemoteBundleManifest) -> Array[Array[String]]
 
@@ -118,7 +118,7 @@ pub fn open_bundle_record(RemoteBundleManifest) -> RemoteBundleRecord
 
 pub fn prepare_active_bundle_drain(String?, RemoteBundleRecord) -> Result[RemoteBundleTransition, RemoteBundleIssue]
 
-pub fn prepare_active_bundle_retain(String?, RemoteBundleRecord, Int) -> Result[RemoteBundleTransition, RemoteBundleIssue]
+pub fn prepare_active_bundle_retain(String?, RemoteBundleRecord, Int32) -> Result[RemoteBundleTransition, RemoteBundleIssue]
 
 pub fn prepare_bundle_activate(RemoteBundleRecord) -> Result[RemoteBundleTransition, RemoteBundleIssue]
 
@@ -132,23 +132,23 @@ pub fn prepare_bundle_custody_context_response(RemoteBundleCustodyRequest, Remot
 
 pub fn prepare_bundle_custody_request(RemoteBundleDistribution, RemoteBundleHoldBinding, String) -> Result[RemoteBundleCustodyRequest, RemoteBundleIssue]
 
-pub fn prepare_bundle_custody_response(RemoteBundleCustodyRequest, RemoteBundleHoldObservation, String?, Int?) -> Result[RemoteBundleCustodyResponse, RemoteBundleIssue]
+pub fn prepare_bundle_custody_response(RemoteBundleCustodyRequest, RemoteBundleHoldObservation, String?, Int32?) -> Result[RemoteBundleCustodyResponse, RemoteBundleIssue]
 
-pub fn prepare_bundle_custody_response_fields(RemoteBundleCustodyRequest, String, String?, Int?) -> Result[RemoteBundleCustodyResponse, RemoteBundleIssue]
+pub fn prepare_bundle_custody_response_fields(RemoteBundleCustodyRequest, String, String?, Int32?) -> Result[RemoteBundleCustodyResponse, RemoteBundleIssue]
 
 pub fn prepare_bundle_distribution(Array[String]) -> Result[RemoteBundleDistribution, RemoteBundleIssue]
 
 pub fn prepare_bundle_drain(RemoteBundleRecord) -> Result[RemoteBundleTransition, RemoteBundleIssue]
 
-pub fn prepare_bundle_hold_binding(RemoteBundleDistribution, String, String, String, String, String, String, String, String, Int, Int, String) -> Result[RemoteBundleHoldBinding, RemoteBundleIssue]
+pub fn prepare_bundle_hold_binding(RemoteBundleDistribution, String, String, String, String, String, String, String, String, Int32, Int32, String) -> Result[RemoteBundleHoldBinding, RemoteBundleIssue]
 
-pub fn prepare_bundle_hold_binding_from_scope(RemoteBundleHoldScope, String, Int) -> Result[RemoteBundleHoldBinding, RemoteBundleIssue]
+pub fn prepare_bundle_hold_binding_from_scope(RemoteBundleHoldScope, String, Int32) -> Result[RemoteBundleHoldBinding, RemoteBundleIssue]
 
 pub fn prepare_bundle_hold_fence(String, RemoteBundleRecord, RemoteBundleHoldBinding, Bool) -> Result[RemoteBundleTransition, RemoteBundleIssue]
 
-pub fn prepare_bundle_hold_retain(String, String?, RemoteBundleRecord, RemoteBundleHoldBinding, Int) -> Result[RemoteBundleTransition, RemoteBundleIssue]
+pub fn prepare_bundle_hold_retain(String, String?, RemoteBundleRecord, RemoteBundleHoldBinding, Int32) -> Result[RemoteBundleTransition, RemoteBundleIssue]
 
-pub fn prepare_bundle_hold_scope(RemoteBundleDistribution, String, String, String, String, String, String, String, Int, String) -> Result[RemoteBundleHoldScope, RemoteBundleIssue]
+pub fn prepare_bundle_hold_scope(RemoteBundleDistribution, String, String, String, String, String, String, String, Int32, String) -> Result[RemoteBundleHoldScope, RemoteBundleIssue]
 
 pub fn prepare_bundle_manifest(String, String, String, String, String, Int64, String, String, String) -> Result[RemoteBundleManifest, RemoteBundleIssue]
 
@@ -158,13 +158,13 @@ pub fn prepare_bundle_reclaim(RemoteBundleRecord) -> Result[RemoteBundleTransiti
 
 pub fn prepare_bundle_release(RemoteBundleRecord) -> Result[RemoteBundleTransition, RemoteBundleIssue]
 
-pub fn prepare_bundle_retain(RemoteBundleRecord, Int) -> Result[RemoteBundleTransition, RemoteBundleIssue]
+pub fn prepare_bundle_retain(RemoteBundleRecord, Int32) -> Result[RemoteBundleTransition, RemoteBundleIssue]
 
 pub fn prepare_bundle_signature_envelope(RemoteBundleManifest, String, String) -> Result[RemoteBundleSignatureEnvelope, RemoteBundleIssue]
 
 pub fn prepare_inactive_bundle_reclaim(String?, RemoteBundleRecord) -> Result[RemoteBundleTransition, RemoteBundleIssue]
 
-pub fn restore_bundle_record(RemoteBundleManifest, Int, Int, Int) -> Result[RemoteBundleRecord, RemoteBundleIssue]
+pub fn restore_bundle_record(RemoteBundleManifest, Int32, Int32, Int32) -> Result[RemoteBundleRecord, RemoteBundleIssue]
 
 pub fn valid_bundle_catalog_incarnation(String) -> Bool
 
@@ -187,15 +187,17 @@ type RemoteBundleDistribution
 
 type RemoteBundleHoldBinding
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteBundleHoldObservation {
   BundleHoldRetained
   BundleHoldFenced
   BundleHoldUnresolved
   BundleHoldUnavailable
-} derive(Eq, @debug.Debug)
+}
 
 type RemoteBundleHoldScope
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteBundleIssue {
   InvalidBundle
   BundleIdentityMismatch
@@ -203,16 +205,17 @@ pub(all) enum RemoteBundleIssue {
   InvalidBundleState
   BundleOwnerLimit
   BundleTransitionNotDurable
-} derive(Eq, @debug.Debug)
+}
 
 type RemoteBundleManifest
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RemoteBundlePhase {
   BundleInstalled
   BundleActive
   BundleDraining
   BundleReclaimed
-} derive(Eq, @debug.Debug)
+}
 
 type RemoteBundleRecord
 

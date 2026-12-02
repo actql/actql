@@ -3,14 +3,14 @@
 /// this package constructs the descriptor. The Host must reserve its existing
 /// owner before starting the issuer with the same nominal plan.
 priv struct CapturedRunConstructionExtent {
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  metadata_nodes : Int
-  results : Int
-  total_fields : Int
-  max_fields : Int
-  models : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  metadata_nodes : Int32
+  results : Int32
+  total_fields : Int32
+  max_fields : Int32
+  models : Int32
   source_work : Int64
 }
 
@@ -18,7 +18,7 @@ priv struct CapturedRunConstructionExtent {
 struct CapturedRunConstructionPlan {
   mut inputs : CapturedRunIssuanceInputs?
   extent : CapturedRunConstructionExtent
-  max_workspace : Int
+  max_workspace : Int32
 }
 
 ///|
@@ -34,7 +34,7 @@ pub fn prepare_original_effect_free_capture_plan(
   snapshots : Array[CapturedResultSnapshot],
   authoring : RunEvidenceValue,
   models : Array[RunEvidenceValue],
-  limits? : (Int, Int, Int, Int)? = None,
+  limits~ : (Int32, Int32, Int32, Int32)? = None,
 ) -> CapturedRunConstructionPlan? {
   // These private reference inventories sever every caller-owned Array alias.
   // Nominal children (contracts, snapshots and canonical values) are immutable.
@@ -53,10 +53,10 @@ pub fn prepare_original_effect_free_capture_plan(
   let (bytes, nodes, depth, workspace) = match limits {
     Some((bytes, nodes, depth, limit)) =>
       (
-        Int::min(bytes, extent.max_wire_bytes),
-        Int::min(nodes, extent.max_nodes),
-        Int::min(depth, extent.max_depth),
-        Int::min(limit, workspace),
+        Int32::min(bytes, extent.max_wire_bytes),
+        Int32::min(nodes, extent.max_nodes),
+        Int32::min(depth, extent.max_depth),
+        Int32::min(limit, workspace),
       )
     None =>
       (extent.max_wire_bytes, extent.max_nodes, extent.max_depth, workspace)
@@ -93,7 +93,7 @@ pub fn prepare_original_effect_free_capture_plan(
 /// cancelling a plan never fabricates a new original or releases Store custody.
 pub fn capture_construction_layout_facts(
   original : CapturedRunConstructionPlan,
-) -> (Int, Int, Int, Int, Int, Int, Int, Int)? {
+) -> (Int32, Int32, Int32, Int32, Int32, Int32, Int32, Int32)? {
   guard original.inputs is Some(_) else { return None }
   let e = original.extent
   Some(

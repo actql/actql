@@ -3,7 +3,7 @@
 /// Source/provider configuration may install its own proof verifier.
 struct SourceInputCapturePort[P] {
   context : SourceInputCaptureContext
-  verify : (P) -> (@execution.SuppliedRelationRead, Int)?
+  verify : (P) -> (@execution.SuppliedRelationRead, Int32)?
 }
 
 ///|
@@ -12,8 +12,8 @@ priv struct SourceInputCaptureContext {
   sequence : @lower.PreparedSequence
   acquisition : @acquisition.SourceAcquisition
   program : @context.ProgramSourceIdentity
-  max_fields : Int
-  max_name_bytes : Int
+  max_fields : Int32
+  max_name_bytes : Int32
 }
 
 ///|
@@ -68,9 +68,9 @@ pub fn[P] prepare_trusted_source_input_capture_port(
   sequence : @lower.PreparedSequence,
   acquisition : @acquisition.SourceAcquisition,
   program : @context.ProgramSourceIdentity,
-  max_fields : Int,
-  max_name_bytes : Int,
-  verify : (P) -> (@execution.SuppliedRelationRead, Int)?,
+  max_fields : Int32,
+  max_name_bytes : Int32,
+  verify : (P) -> (@execution.SuppliedRelationRead, Int32)?,
 ) -> Result[SourceInputCapturePort[P], CapturedSourceIssue] {
   if max_fields < 0 || max_name_bytes < 0 {
     return Err(Completion(InvalidLimits))

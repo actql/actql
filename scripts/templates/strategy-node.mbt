@@ -86,8 +86,8 @@ pub fn strategy_host_next(
 #export_name("strategyHostManagedProducers")
 pub fn strategy_host_managed_producers(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int] {
-  @strategy.captured_next_managed_producers(
+) -> FixedArray[Int] {
+  @strategy.captured_next_managed_producers_fixed(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
   )
 }
@@ -116,12 +116,29 @@ pub fn strategy_host_managed_producer(
 }
 
 ///|
+#external
+type StrategyHostReleasableProducerIds
+
+///|
+extern "js" fn strategy_make_releasable_producer_ids() -> StrategyHostReleasableProducerIds =
+  #|() => []
+
+///|
+extern "js" fn strategy_append_releasable_producer_id(
+  ids : StrategyHostReleasableProducerIds,
+  producer : Int,
+) -> Unit =
+  #|(ids, producer) => { ids[ids.length] = producer; }
+
+///|
 #export_name("strategyHostReleasableManagedProducers")
 pub fn strategy_host_releasable_managed_producers(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int] {
-  @strategy.captured_releasable_managed_producers(
+) -> StrategyHostReleasableProducerIds {
+  @strategy.captured_releasable_managed_producers_into(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
+    strategy_make_releasable_producer_ids,
+    strategy_append_releasable_producer_id,
   )
 }
 
@@ -257,9 +274,11 @@ pub fn strategy_host_managed_input_matches_material(
 #export_name("strategyHostModules")
 pub fn strategy_host_modules(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[String] {
-  @builtin.configured_compute_module_keys(
-    @builtin.configured_host_modules(host),
+) -> FixedArray[String] {
+  FixedArray::from_array(
+    @builtin.configured_compute_module_keys(
+      @builtin.configured_host_modules(host),
+    ),
   )
 }
 
@@ -274,7 +293,7 @@ pub fn strategy_host_task(task : @host_driver.PreparedTaskDispatch) -> Int {
 pub fn strategy_host_task_capacity(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   task : Int,
-) -> Array[Int64] raise NodeHostFailure {
+) -> FixedArray[Int64] raise NodeHostFailure {
   guard @strategy.strategy_task_envelope(
       @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
       task,
@@ -389,11 +408,11 @@ pub fn strategy_host_has_effects(
 #export_name("strategyHostResultNames")
 pub fn strategy_host_result_names(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[String] {
+) -> FixedArray[String] {
   let graph = @strategy.captured_dag_graph(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
   )
-  Array::makei(@strategy.graph_result_count(graph), index => {
+  FixedArray::makei(@strategy.graph_result_count(graph), index => {
     @strategy.graph_result_name(graph, index).unwrap()
   })
 }
@@ -2200,7 +2219,7 @@ pub fn strategy_result_serialization_contract_cid(
 
 ///|
 #export_name("clientPublicationCapacityFits")
-pub fn client_publication_capacity_fits(values : Array[Int64]) -> Bool {
+pub fn client_publication_capacity_fits(values : FixedArray[Int64]) -> Bool {
   @publication_host.publication_capacity_preflight_fits(values)
 }
 
@@ -2259,8 +2278,8 @@ pub fn strategy_issue_manifest_read_grant(
 pub fn strategy_issue_result_read_grant(
   index : @publication.PublicationContract,
   manifest : @publication.PublicationContract,
-  result_names : Array[String],
-  formats : Array[String],
+  result_names : FixedArray[String],
+  formats : FixedArray[String],
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
@@ -2274,8 +2293,14 @@ pub fn strategy_issue_result_read_grant(
   max_depth : Int,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
-    @publication.issue_result_read_grant(
-      index, manifest, result_names, formats, principal_id, purpose, data_ceiling_cid,
+    @publication.issue_result_read_grant_from_views(
+      index,
+      manifest,
+      result_names.exact_view(),
+      formats.exact_view(),
+      principal_id,
+      purpose,
+      data_ceiling_cid,
       max_bytes, max_uses, expires_at, authorization_context_cid, egress_admission_cid,
       max_wire_bytes, max_nodes, max_depth,
     ) {
@@ -2600,7 +2625,7 @@ pub fn strategy_prepare_result_delivery_success(
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
-) -> Array[@publication.PublicationContract] raise NodeHostFailure {
+) -> FixedArray[@publication.PublicationContract] raise NodeHostFailure {
   match
     @publication.prepare_result_delivery_success(
       index, manifest, grant, attempt, streaming, confirmed_bytes, delivered_sha256,
@@ -2616,14 +2641,19 @@ pub fn strategy_prepare_result_delivery_success(
 pub fn strategy_prepare_result_delivery_serializer(
   format : String,
   schema_wire : String,
-  fields : Array[String],
+  fields : FixedArray[String],
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
 ) -> @publication.ResultDeliverySerializer raise NodeHostFailure {
   match
-    @publication.prepare_result_delivery_serializer(
-      format, schema_wire, fields, max_wire_bytes, max_nodes, max_depth,
+    @publication.prepare_result_delivery_serializer_from_view(
+      format,
+      schema_wire,
+      fields.exact_view(),
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
@@ -2718,8 +2748,8 @@ pub fn strategy_grow_durable_result_row_frame_buffer(
 pub fn strategy_feed_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
   chunk : Bytes,
-) -> Array[String] raise NodeHostFailure {
-  match @publication.feed_durable_result_row_frames(frames, chunk) {
+) -> @publication_js.JsDurableResultRows raise NodeHostFailure {
+  match @publication_js.feed_durable_result_row_frames(frames, chunk) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
   }
@@ -2729,7 +2759,7 @@ pub fn strategy_feed_durable_result_row_frames(
 #export_name("strategyFinishDurableResultRowFrames")
 pub fn strategy_finish_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
-) -> Array[Int] raise NodeHostFailure {
+) -> FixedArray[Int] raise NodeHostFailure {
   match @publication.finish_durable_result_row_frames(frames) {
     Ok(value) => [value.bytes, value.rows]
     Err(_) => raise InvalidCommand
@@ -3700,15 +3730,13 @@ pub fn strategy_host_explain(
     Ok(value) => value
     Err(issue) => raise Diagnostics(issue)
   }
-  match
-    @strategy.explain_captured_strategy(
-      @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
-      max_bytes,
-      max_nodes,
-      excluded~,
-    ) {
-    Ok(value) => value
-    Err(issue) => raise Encoding(issue)
+  @strategy.explain_captured_strategy(
+    @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
+    max_bytes,
+    max_nodes,
+    excluded~,
+  ) catch {
+    issue => raise Encoding(issue)
   }
 }
 
@@ -3716,7 +3744,7 @@ pub fn strategy_host_explain(
 #export_name("strategyHostUsage")
 pub fn strategy_host_usage(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int64] {
+) -> FixedArray[Int64] {
   let usage = @resources.ledger_usage(
     @strategy.captured_dag_ledger(
       @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
@@ -4272,10 +4300,10 @@ pub fn strategy_site_status(site : @site.ExecutionSite) -> Array[Int64] {
 ///|
 #export_name("strategySiteSelectCandidate")
 pub fn strategy_site_select_candidate(
-  durations : Array[Int64],
-  selection_keys : Array[String],
+  durations : FixedArray[Int64],
+  selection_keys : FixedArray[String],
 ) -> Int {
-  @site.select_site_candidate_index(durations, selection_keys)
+  @site.select_site_candidate_index(durations.exact_view(), selection_keys.exact_view())
 }
 
 ///|

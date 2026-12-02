@@ -1,5 +1,5 @@
 ///|
-fn composite_nearest_context() -> Context {
+fn composite_nearest_context() -> @query_program.Context {
   let seeds = [
     (
       "queries",
@@ -39,7 +39,7 @@ test "explicit composite Relation NEAREST keeps complete ordered query and candi
     "FROM queries AS q |> NEAREST candidates AS c QUERY KEY (q.request_id, q.tenant) VECTOR q.embedding CANDIDATE KEY (c.item_id, c.tenant) VECTOR c.embedding METRIC dot K 2 KEEP (q.note) AS hit",
     syntax_limits(),
   ).unwrap()
-  let program = compile(
+  let program = @query_program.compile(
     query,
     composite_nearest_context(),
     construction_limits(),

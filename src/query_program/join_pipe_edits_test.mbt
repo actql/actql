@@ -60,7 +60,7 @@ fn check_join_pipe_edit(
     _ => fail("the independent JOIN edit control is closed")
   }
   let query = @query.parse_query(source, syntax_limits()).unwrap()
-  let scripted = compile_query_script(
+  let scripted = @query_program.compile_query_script(
     @query.single_query_script(query),
     join_order_context(),
     construction_limits(),
@@ -71,7 +71,11 @@ fn check_join_pipe_edit(
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("the script JOIN edit uses the normal closed Program")
   }
-  let actual = compile(query, join_order_context(), construction_limits()).unwrap()
+  let actual = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(semantic(actual), semantic(expected))
 }
 
@@ -116,7 +120,7 @@ test "post-JOIN edits retain exact current-target and range failures" {
   let prefix = "FROM t AS l |> JOIN r AS rr ON l.x = rr.k MAX_OUTPUT_ROWS 10 |> "
   for tail in ["DROP y |> SELECT y", "EXTEND y + 10 AS z |> SELECT l.z"] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(prefix + tail, syntax_limits()).unwrap(),
         join_order_context(),
         construction_limits(),
@@ -126,7 +130,7 @@ test "post-JOIN edits retain exact current-target and range failures" {
     )
   }
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         prefix + "SET missing = 1 |> SELECT l.x",
         syntax_limits(),
@@ -137,7 +141,7 @@ test "post-JOIN edits retain exact current-target and range failures" {
     is Err(UnknownColumn),
   )
   assert_true(
-    compile_query_script(
+    @query_program.compile_query_script(
       @query.parse_query_script(
         "FROM t AS l |> JOIN t AS r ON l.x = r.x MAX_OUTPUT_ROWS 10 |> SET x = 1 |> SELECT l.x",
         syntax_limits(),

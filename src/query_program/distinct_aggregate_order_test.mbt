@@ -8,7 +8,7 @@ test "DISTINCT aggregate ordering refuses a different argument source" {
       "SELECT ARRAY_AGG(DISTINCT x IGNORE NULLS ORDER BY x, y) AS items FROM pair",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         pair_context(),
         construction_limits(),
@@ -42,7 +42,7 @@ test "DISTINCT order preserves one resolved argument across qualification" {
       "SELECT STRING_AGG(DISTINCT o.name, '|' ORDER BY (`o`.`NAME`)) AS names FROM objects AS o",
       "FROM objects AS old |> SET name = 'changed' |> AGGREGATE STRING_AGG(DISTINCT old.name, '|' ORDER BY old.name) AS names",
     ] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       aggregate_property_order_context(),
       construction_limits(),
@@ -69,7 +69,7 @@ test "DISTINCT order checks computed and property receiver identity" {
       "FROM objects AS before |> SET name = 'changed' |> AGGREGATE STRING_AGG(DISTINCT name, '|' ORDER BY before.name) AS names",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         aggregate_property_order_context(),
         construction_limits(),
@@ -85,7 +85,7 @@ test "DISTINCT order checks computed and property receiver identity" {
       "SELECT ARRAY_AGG(DISTINCT (payload).score IGNORE NULLS ORDER BY objects.payload.score) AS items FROM objects",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(text, syntax_limits()).unwrap(),
         aggregate_property_order_context(),
         construction_limits(),
@@ -107,7 +107,7 @@ test "DISTINCT order keeps a parenthesized object receiver separate from a range
     ).unwrap(),
     construction_limits().source.tree,
   ).unwrap()
-  let context : Context = {
+  let context : @query_program.Context = {
     ..pair_context(),
     inputs: [
       {
@@ -121,14 +121,14 @@ test "DISTINCT order keeps a parenthesized object receiver separate from a range
   }
   let text = "SELECT STRING_AGG(DISTINCT (payload.payload).name, '|' ORDER BY payload.name) AS names FROM objects AS payload"
   assert_true(
-    compile(
+    @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
       context,
       construction_limits(),
     )
     is Err(UnsupportedAggregate),
   )
-  let valid = compile(
+  let valid = @query_program.compile(
     @query.parse_query(
       "SELECT STRING_AGG(DISTINCT (payload).name, '|' ORDER BY objects.payload.name) AS names FROM objects",
       syntax_limits(),

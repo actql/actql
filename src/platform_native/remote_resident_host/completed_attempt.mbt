@@ -25,7 +25,7 @@ pub(all) enum ResidentCompletedRestoration {
 fn admit_resident_completed_envelope(
   admission : ResidentRunAdmission,
   delegation : @resident.ResidentSiteDelegation,
-  site_generation : Int,
+  site_generation : Int32,
   attempt_identity : String,
   envelope : String,
   at : String,
@@ -76,7 +76,7 @@ pub fn resident_completed_holder_claimant(
   journal : @journal.Journal,
   admission : ResidentRunAdmission,
   delegation : @resident.ResidentSiteDelegation,
-  site_generation : Int,
+  site_generation : Int32,
   attempt_identity : String,
   at : String,
 ) -> Result[String?, ResidentHostIssue] {
@@ -146,7 +146,7 @@ pub fn prepare_resident_completed_attempt(
   attempt_identity : String,
   current_time : () -> String,
   exclusive_current : () -> Bool,
-  retained_cleanup? : (@transfer_journal.Journal, @filesystem.Root?, Int64)? = None,
+  retained_cleanup~ : (@transfer_journal.Journal, @filesystem.Root?, Int64)? = None,
 ) -> Result[ResidentCompletedAttempt, ResidentExecutionFailure] {
   if !exclusive_current() {
     return Err(failed(Refused(@resident.NotCurrent)))

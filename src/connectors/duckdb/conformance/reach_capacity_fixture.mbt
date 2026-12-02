@@ -3,9 +3,9 @@
 fn traversal_fixture_proof(
   law : String,
   value : Int64,
-  inputs? : Array[String] = [],
-  step? : Int = 0,
-  unit? : String = "rows",
+  inputs~ : Array[String] = [],
+  step~ : Int32 = 0,
+  unit~ : String = "rows",
 ) -> @wire.ProgramProofClaim {
   let proof_inputs = inputs.copy()
   proof_inputs.sort()
@@ -68,8 +68,8 @@ fn traversal_fixture_capacity(
   environment : @environment.WireEnvironment,
   stage : String,
   operation : String,
-  step? : Int = 1,
-  path_emission? : Bool = false,
+  step~ : Int32 = 1,
+  path_emission~ : Bool = false,
 ) -> @context.StageCapacityInput raise {
   let policy = @environment.capacity_policy(
     @environment.read_capacity(environment, {
@@ -199,7 +199,7 @@ fn traversal_fixture_capacity(
 fn reach_fixture_capacity(
   environment : @environment.WireEnvironment,
   stage : String,
-  step? : Int = 1,
+  step~ : Int32 = 1,
 ) -> @context.StageCapacityInput raise {
   traversal_fixture_capacity(environment, stage, "reach", step~)
 }
@@ -208,7 +208,7 @@ fn reach_fixture_capacity(
 fn shortest_fixture_capacity(
   environment : @environment.WireEnvironment,
   stage : String,
-  step? : Int = 1,
+  step~ : Int32 = 1,
 ) -> @context.StageCapacityInput raise {
   traversal_fixture_capacity(environment, stage, "shortest_path", step~)
 }
@@ -217,8 +217,8 @@ fn shortest_fixture_capacity(
 fn traverse_fixture_capacity(
   environment : @environment.WireEnvironment,
   stage : String,
-  step? : Int = 1,
-  path_emission? : Bool = false,
+  step~ : Int32 = 1,
+  path_emission~ : Bool = false,
 ) -> @context.StageCapacityInput raise {
   traversal_fixture_capacity(
     environment,

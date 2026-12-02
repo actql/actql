@@ -1,12 +1,13 @@
 ///|
 // A physical sub-scope of the same one-shot consuming execution. An attempted
 // foreign call is cleanup-only until its actual result is retained here.
+#derive(Eq)
 priv enum InstalledArenaOriginalReadConsumerScope {
   ConsumerScopeNew
   ConsumerScopeOpen
   ConsumerScopeLeft
   ConsumerScopeCleanupOnly
-} derive(Eq)
+}
 
 ///|
 /// The existing read Owner's issued consuming view. The original read keeps

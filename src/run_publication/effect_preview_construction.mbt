@@ -2,13 +2,14 @@
 /// Logical construction of this Owner's original private Preview identity.
 /// The caller keeps the supplied wire alive separately. These are constructor
 /// facts, including refused prefixes, not a tariff, admission or physical ACK.
+#derive(Eq, Debug)
 pub(all) struct EffectPreviewIdentityConstructionInventory {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
   owned_utf16_units : Int64
   owned_wire_bytes : Int64
-} derive(Eq, Debug)
+}
 
 ///|
 /// parse_effect_preview_shape -> effect_member_row_inventory -> final identity.
@@ -17,15 +18,15 @@ pub(all) struct EffectPreviewIdentityConstructionInventory {
 /// per Preview. Member/row controls below include malformed prefixes before
 /// any provider-specific member/row limit can be checked by the caller.
 pub fn effect_preview_identity_construction_inventory(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> EffectPreviewIdentityConstructionInventory? {
   guard protocol_wire_codec_construction_inventory(bytes, nodes, depth)
     is Some(codec) else {
     return None
   }
-  let count = Int::min(bytes, nodes).to_int64()
+  let count = Int32::min(bytes, nodes).to_int64()
   guard preview_identity_member_row_inventory(count) is Some(identity) else {
     return None
   }
@@ -44,12 +45,12 @@ pub fn effect_preview_identity_construction_inventory(
 /// have their final width. Its row_order arrays are initially empty. The
 /// caller still owns the template wire and anything used to assemble it.
 pub fn effect_preview_semantic_authoring_construction_inventory(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  rows : Int,
-  max_bytes : Int,
-  max_nodes : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  rows : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
 ) -> EffectPreviewIdentityConstructionInventory? {
   if bytes > max_bytes || nodes > max_nodes || rows < 0 {
     return None
@@ -107,9 +108,9 @@ pub fn effect_preview_semantic_authoring_construction_inventory(
 // subtrees are shared. The row patch replaces only two scalar fields, one
 // ordered array per member and the outer member/row array spines.
 fn preview_authored_emission_inventory(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> EffectPreviewIdentityConstructionInventory? {
   let count = nodes.to_int64()
   let frames = depth.to_int64()
@@ -243,18 +244,18 @@ fn preview_identity_member_row_inventory(
 // conversion/views, generated shape visits and canonical text/hash writers.
 // Preview identity admission adds its member/row inventories separately.
 fn protocol_wire_codec_construction_inventory(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  geometry? : @encode.EncodingConstructionGeometry? = None,
-  live_keys? : Int? = None,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  geometry~ : @encode.EncodingConstructionGeometry? = None,
+  live_keys~ : Int32? = None,
 ) -> EffectPreviewIdentityConstructionInventory? {
   if bytes < 1 || nodes < 1 || depth < 1 {
     return None
   }
-  let n = Int::min(bytes, nodes)
+  let n = Int32::min(bytes, nodes)
   let count = n.to_int64()
-  let d = Int::min(n, depth).to_int64()
+  let d = Int32::min(n, depth).to_int64()
   let parser = match geometry {
     None =>
       @decode.preserving_json_parser_construction_inventory(bytes, n, depth)

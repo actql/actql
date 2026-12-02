@@ -46,9 +46,9 @@ fn range_output_fields_document(clear : Bool) -> Json {
 fn range_contract_document(id : String, kind : String, fields : Json) -> Json {
   {
     "schema": "actql.contract/0.1",
-    "id": id.to_json(),
+    "id": Json(id),
     "version": "sheets/0.1",
-    "kind": kind.to_json(),
+    "kind": Json(kind),
     "body": {
       "type": "object",
       "nullable": false,
@@ -73,20 +73,20 @@ fn range_named_contract(
   guard body is Object(fields) else {
     return Err(range_failure("InvalidSheetsRangeInput"))
   }
-  fields["cid"] = cid.to_json()
+  fields["cid"] = Json(cid)
   Ok(Json::object(fields))
 }
 
 ///|
 fn range_input_fields_document(
   fields : Map[String, Json],
-  row_count : Int,
+  row_count : Int32,
 ) -> Json {
   {
     "rows": {
       "type": "array",
       "nullable": false,
-      "max_items": row_count.to_json(),
+      "max_items": Json(row_count),
       "items": {
         "type": "object",
         "nullable": false,
@@ -108,8 +108,8 @@ fn range_command_document(
 ) -> Json {
   {
     "schema": "actql.command_contract/0.1",
-    "command_id": command_id.to_json(),
-    "connector_id": connector_id.to_json(),
+    "command_id": Json(command_id),
+    "connector_id": Json(connector_id),
     "version": "sheets/0.1",
     "target": { "resource_kind": "sheet_range", "cardinality": "single" },
     "input_schema": range_contract_ref(input),
@@ -138,9 +138,9 @@ fn range_command_bundle_document(
     "contracts": [input, output],
     "installed": {
       "resource": "range_target",
-      "commandRef": command_id.to_json(),
-      "commandCid": cid.to_json(),
-      "body": body.to_json(),
+      "commandRef": Json(command_id),
+      "commandCid": Json(cid),
+      "body": Json(body),
     },
   }
 }
@@ -166,9 +166,9 @@ pub fn range_command_json(
   for column in columns {
     fields[column.name] = {
       "type": match column.cell_type {
-        Text => "string".to_json()
-        Number => "number".to_json()
-        Boolean => "boolean".to_json()
+        Text => Json("string")
+        Number => Json("number")
+        Boolean => Json("boolean")
       },
       "nullable": false,
     }
@@ -202,7 +202,7 @@ pub fn range_command_json(
   guard body is Object(fields) else {
     return Err(range_failure("InvalidSheetsRangeInput"))
   }
-  fields["contract_cid"] = cid.to_json()
+  fields["contract_cid"] = Json(cid)
   let command = Json::object(fields)
   let body = match range_canonical(command, limits) {
     Ok(value) => value
@@ -265,7 +265,7 @@ pub fn range_catalog_json(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  catalog["catalog_cid"] = cid.to_json()
+  catalog["catalog_cid"] = Json(cid)
   let catalog_wire = match range_canonical(Json::object(catalog), limits) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -273,12 +273,12 @@ pub fn range_catalog_json(
   let contract_wires = []
   for contract in contracts {
     match range_canonical(contract, limits) {
-      Ok(value) => contract_wires.push(value.to_json())
+      Ok(value) => contract_wires.push(Json(value))
       Err(issue) => return Err(issue)
     }
   }
-  declared["catalog_cid"] = cid.to_json()
-  declared["catalog"] = catalog_wire.to_json()
+  declared["catalog_cid"] = Json(cid)
+  declared["catalog"] = Json(catalog_wire)
   declared["contracts"] = Json::array(contract_wires)
   // Keep the complete SAME Command beside the Catalog for the existing
   // common Environment constructor. No Host-specific second recipe adds it.
@@ -286,6 +286,6 @@ pub fn range_catalog_json(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  declared["command_bodies"] = Json::array([command_wire.to_json()])
+  declared["command_bodies"] = Json::array([Json(command_wire)])
   range_canonical(Json::object(declared), limits)
 }

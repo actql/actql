@@ -34,9 +34,9 @@ fn project_write_row_effect_outcome(
   result : WriteRowResult,
   response_sha256 : String,
   rejection : WriteRejection?,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[WriteRowEffectProjection, WriteCollectionResponseIssue] {
   if max_wire_bytes < 1 ||
     max_wire_bytes > 1000000 ||
@@ -122,10 +122,10 @@ fn project_write_row_effect_outcome(
 ///|
 pub fn project_collection_effect_outcome_at(
   response : WriteCollectionResponse,
-  index : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  index : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[WriteRowEffectProjection, WriteCollectionResponseIssue] {
   guard write_collection_bound_result_at(response, index)
     is Some((row_preview_cid, result)) else {
@@ -148,9 +148,9 @@ pub fn project_collection_effect_outcome_at(
 pub fn project_single_effect_outcome(
   response : WriteSingleResponse,
   row_preview_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[WriteRowEffectProjection, WriteCollectionResponseIssue] {
   match (write_single_result(response), response.rejection) {
     (RowApplied(_, _), None) | (RowFailed(_), Some(_)) =>

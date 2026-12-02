@@ -114,12 +114,12 @@ pub fn check(
   parameters : @parameter.Declarations?,
   from : @decode.Cursor?,
   limits : Limits,
-  calendar_profile? : @calendar_profile.Profile? = None,
-  text_rank_profile? : @text_rank_profile.Profile? = None,
-  delta_contracts? : Array[
+  calendar_profile~ : @calendar_profile.Profile? = None,
+  text_rank_profile~ : @text_rank_profile.Profile? = None,
+  delta_contracts~ : Array[
     (String, @schema.FieldName, @graph_contract.CheckedContract),
   ] = [],
-  model_tasks? : @model_environment.ModelTasks? = None,
+  model_tasks~ : @model_environment.ModelTasks? = None,
 ) -> Result[CheckedPipeline, Issue] {
   check_carriers(
     source,
@@ -143,12 +143,12 @@ pub fn check_carriers(
   parameters : @parameter.Declarations?,
   from : @decode.Cursor?,
   limits : Limits,
-  calendar_profile? : @calendar_profile.Profile? = None,
-  text_rank_profile? : @text_rank_profile.Profile? = None,
-  delta_contracts? : Array[
+  calendar_profile~ : @calendar_profile.Profile? = None,
+  text_rank_profile~ : @text_rank_profile.Profile? = None,
+  delta_contracts~ : Array[
     (String, @schema.FieldName, @graph_contract.CheckedContract),
   ] = [],
-  model_tasks? : @model_environment.ModelTasks? = None,
+  model_tasks~ : @model_environment.ModelTasks? = None,
 ) -> Result[CheckedPipeline, Issue] {
   Ok(
     check_impl(
@@ -179,12 +179,12 @@ pub fn check_with_evidence(
   parameters : @parameter.Declarations?,
   from : @decode.Cursor?,
   limits : Limits,
-  calendar_profile? : @calendar_profile.Profile? = None,
-  text_rank_profile? : @text_rank_profile.Profile? = None,
-  delta_contracts? : Array[
+  calendar_profile~ : @calendar_profile.Profile? = None,
+  text_rank_profile~ : @text_rank_profile.Profile? = None,
+  delta_contracts~ : Array[
     (String, @schema.FieldName, @graph_contract.CheckedContract),
   ] = [],
-  model_tasks? : @model_environment.ModelTasks? = None,
+  model_tasks~ : @model_environment.ModelTasks? = None,
 ) -> Result[CheckedPipeline, Issue] {
   let original = match
     begin_pipeline_evidence_read(

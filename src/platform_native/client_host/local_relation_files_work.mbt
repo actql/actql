@@ -26,15 +26,15 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
   operation : NativeLocalStoreOperation,
   entry : NativeClientRelationFileWorkEntry,
   occurrence : String,
-  quantum : Int,
-  max_rounds : Int,
+  quantum : Int32,
+  max_rounds : Int32,
   current_time : () -> String,
-  drive_task? : ((Int, @local_driver.LocalManagedDispatchOperations[Int]) -> Result[
+  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     @local.LocalValuesExecutionIssue,
   ])? = None,
-  retain_model_sources? : ((Array[@host.ClientInferComposedSources]) -> Bool)? = None,
-  model_results? : NativeWholeModelResults? = None,
+  retain_model_sources~ : ((Array[@host.ClientInferComposedSources]) -> Bool)? = None,
+  model_results~ : NativeWholeModelResults? = None,
 ) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] {
   guard entry.access is Some(access) &&
     entry.payload is Some((prepared, compiled, definition)) else {
@@ -346,12 +346,10 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
     is Some((_, rows, entries, evidence_entries)) else {
     return refuse(Configuration)
   }
-  let (setup, _, _) = match
-    @local.open_installed_managed_capture_host(
-      managed, prepared, request, captured_inputs,
-    ) {
-    Err(issue) => return refuse(InstalledCapture(issue))
-    Ok(value) => value
+  let (setup, _, _) = @local.open_installed_managed_capture_host(
+    managed, prepared, request, captured_inputs,
+  ) catch {
+    issue => return refuse(InstalledCapture(issue))
   }
   let run = @driver.dispatch_driver_run(@builtin.configured_host_driver(setup))
   let owner : NativeClientRelationFileWork = {

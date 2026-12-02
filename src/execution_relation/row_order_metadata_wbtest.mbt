@@ -69,7 +69,7 @@ test "ordered metadata preserves independent rows and charges across resume quan
         [1.0, 2.0],
       ),
     ] {
-    let mut reference : (Int, Int)? = None
+    let mut reference : (Int32, Int32)? = None
     for quantum in [1, 7, 256] {
       let execution = indexed_snapshot_fixture(
         name,
@@ -140,7 +140,7 @@ test "long sort term has independently derived work and temporary workspace boun
         entries~,
       )
       assert_eq(execution.state.workspace.live, 11)
-      let mut result : Result[Int?, RowIssue] = Ok(None)
+      let mut result : Result[Int32?, RowIssue] = Ok(None)
       for _ in 0..<400 {
         if result is Ok(None) {
           result = advance_row_term_preparation(
@@ -169,7 +169,7 @@ test "long sort term has independently derived work and temporary workspace boun
 ///|
 fn finish_order_metadata_fixture(
   execution : BoundedBindingRowsExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> CompletedOutput raise {
   for _ in 0..<12000 {
     match advance_bounded_binding_rows(execution, quantum).unwrap() {

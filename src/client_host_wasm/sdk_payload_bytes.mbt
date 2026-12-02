@@ -1,7 +1,7 @@
 ///|
 fn sdk_payload_encoding_issue(
   issue : @local_run.LocalSDKPayloadEncodingIssue,
-) -> Int {
+) -> Int32 {
   match issue {
     CapacityExceeded => -4
     Sink(DeliverySinkChunkOutstanding)
@@ -26,19 +26,19 @@ fn sdk_payload_access_current(
   value : Instance,
   output : StoredPublicationCommitExport,
   first : StoredPublicationCommitExport,
-  run : Int,
+  run : Int32,
   observed_at_ms : Int64,
-  current_configuration : Int,
-) -> Result[Unit, Int] {
+  current_configuration : Int32,
+) -> Result[Unit, Int32] {
   guard sdk_first_delivery(first) is Some(original) else { return Err(-30) }
   fn validate(
     context : OriginalSDKReadContext,
-    read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
+    read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
     saved_read : (
       @local_run.LocalSDKPayloadEncoding,
       @local_run.LocalSDKSavedRead,
     )?,
-  ) -> Result[Unit, Int] {
+  ) -> Result[Unit, Int32] {
     guard retained_sdk_read_request(value, first) is Some(request) &&
       request.result_name == context.result_name &&
       request.format == context.format &&
@@ -153,9 +153,9 @@ fn sdk_stamped_saved_payload_binding(
   value : Instance,
   first : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
-  configuration : Int,
-  payload_handle : Int,
-) -> Int {
+  configuration : Int32,
+  payload_handle : Int32,
+) -> Int32 {
   guard value.payload_records.get(payload_handle) is Some(payload) &&
     payload.source is SavedResult(_, _) &&
     payload.record is Some(original) &&
@@ -193,10 +193,10 @@ fn sdk_stamped_saved_payload_binding(
 /// physical caller advances its descriptor. Chunk production checks again.
 pub fn prepare_publication_sdk_payload_input(
   nonce : Int64,
-  first_handle : Int,
+  first_handle : Int32,
   observed_at_ms : Int64,
-  current_configuration : Int,
-) -> Int {
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(first_handle) is Some(first) &&
     sdk_delivery_encoding(first) is Some(encoding) &&
@@ -227,13 +227,13 @@ pub fn prepare_publication_sdk_payload_input(
 /// Owners. These bytes are offered, not sink-confirmed or durably delivered.
 pub fn produce_publication_sdk_payload_chunk(
   nonce : Int64,
-  handle : Int,
-  first_handle : Int,
-  source_extent : Int,
+  handle : Int32,
+  first_handle : Int32,
+  source_extent : Int32,
   observed_at_ms : Int64,
-  eof : Int,
-  current_configuration : Int,
-) -> Int {
+  eof : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(output) &&
     value.commit_exports.get(first_handle) is Some(first) &&
@@ -287,7 +287,7 @@ pub fn produce_publication_sdk_payload_chunk(
               let raw = staging.unsafe_reinterpret_as_bytes()
               let mut copied = 0
               while copied < source_extent {
-                let count = Int::min(16384, source_extent - copied)
+                let count = Int32::min(16384, source_extent - copied)
                 let offset = journal_bytes_offset(raw) + copied
                 if physical_input_copy(physical, copied, offset, count) != count {
                   return Err(issue_code(@buffers.InvalidByte))
@@ -321,7 +321,7 @@ pub fn produce_publication_sdk_payload_chunk(
 /// sink Owner. This is not a new read/publisher permit or durable Store receipt.
 pub fn confirm_publication_sdk_payload_chunk(
   nonce : Int64,
-  handle : Int,
+  handle : Int32,
 ) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(output) &&

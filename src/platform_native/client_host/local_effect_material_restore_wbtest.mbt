@@ -118,7 +118,7 @@ fn effect_original_restore_fixture_call(
   host : NativeLocalHostConnection,
   reference : NativeClientSubmissionReference,
   request : @host.ClientRequestIdentity,
-  limits? : @host.ClientValuesRunMaterialsLimits = effect_original_restore_limits(),
+  limits~ : @host.ClientValuesRunMaterialsLimits = effect_original_restore_limits(),
 ) -> Result[
   @host.ClientEffectRunMaterials,
   NativeClientSubmittedEffectMaterialsIssue,

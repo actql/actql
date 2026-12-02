@@ -3,8 +3,8 @@
 #borrow(ledger)
 extern "C" fn capacity_observation(
   ledger : @resources.Ledger,
-  kind : Int,
-  serial : Int,
+  kind : Int32,
+  serial : Int32,
   requested : Int64,
   capacity : Int64,
   limit : Int64,

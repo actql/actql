@@ -27,7 +27,9 @@ test "automatic values count reserves independently measured complete artifacts"
   // 15 nodes; their combined UTF-8 encoding is 606 bytes. Not a counter delta
   // from a previous product run. Duplicates remain three authored rows.
   let caps : @wire.Limits = { max_bytes: 606, max_nodes: 22, max_depth: 10, }
-  let result = prepare_values_row_bound(pipeline, 0, caps).unwrap()
+  let result = @pipeline_check_context.prepare_values_row_bound(
+    pipeline, 0, caps,
+  ).unwrap()
   assert_eq(result.metadata_bytes, 606)
   assert_eq(result.metadata_nodes, 22)
   assert_true(physical_equal(@program.checked_pipeline(result.bound), pipeline))
@@ -47,12 +49,15 @@ test "automatic values count reserves independently measured complete artifacts"
       { ..caps, max_depth: 0, },
       { ..caps, max_bytes: -1, },
     ] {
-    assert_true(prepare_values_row_bound(pipeline, 0, short) is Err(_))
+    assert_true(
+      @pipeline_check_context.prepare_values_row_bound(pipeline, 0, short)
+      is Err(_),
+    )
   }
   // Same wire identity is not an application owner. Each construction applies
   // the proof to its own checked operation and retains that exact owner.
   let other = row_bound_pipeline("[{\"id\":3},{\"id\":4},{\"id\":5}]")
-  let again = prepare_values_row_bound(other, 0, caps).unwrap()
+  let again = @pipeline_check_context.prepare_values_row_bound(other, 0, caps).unwrap()
   assert_false(physical_equal(@program.checked_pipeline(again.bound), pipeline))
   assert_true(physical_equal(@program.checked_pipeline(again.bound), other))
   assert_eq(
@@ -65,7 +70,9 @@ test "automatic values count reserves independently measured complete artifacts"
 test "automatic values count rejects unrelated steps and retains empty cardinality" {
   let pipeline = row_bound_pipeline("[]")
   let caps : @wire.Limits = { max_bytes: 606, max_nodes: 22, max_depth: 10, }
-  let result = prepare_values_row_bound(pipeline, 0, caps).unwrap()
+  let result = @pipeline_check_context.prepare_values_row_bound(
+    pipeline, 0, caps,
+  ).unwrap()
   assert_eq(
     @wire.value(
       @wire.program_proof_witness(@program.checked_proof(result.bound)),
@@ -74,7 +81,8 @@ test "automatic values count rejects unrelated steps and retains empty cardinali
   )
   for step in [-1, 1, 2] {
     assert_true(
-      prepare_values_row_bound(pipeline, step, caps) is Err(InvalidOwner),
+      @pipeline_check_context.prepare_values_row_bound(pipeline, step, caps)
+      is Err(InvalidOwner),
     )
   }
 }

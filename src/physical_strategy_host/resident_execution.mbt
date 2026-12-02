@@ -3,10 +3,10 @@
 /// allocates an output nor claims the borrowers; common start owns both.
 struct ResidentExecution {
   owner : StrategyOfferOwner
-  task : Int
+  task : Int32
   candidate : @connector.FixedComputeCandidate
   inputs : ResidentInputs
-  prepare_output : (Int) -> Result[
+  prepare_output : (Int32) -> Result[
     (@execution.CompletedOutput) -> Result[@execution.ProducerStorage, RunIssue],
     RunIssue,
   ]
@@ -22,13 +22,13 @@ struct ResidentExecution {
 /// Neither value substitutes for the other's reservation or release evidence.
 pub fn[T, P] prepare_resident_execution(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   choice : @connector.FixedComputeChoice,
   prepared : @connector.PreparedCompute[P],
   inputs : ResidentInputs,
   retention : Int64,
   scratch : Int64,
-  prepare_output : (Int) -> Result[T, RunIssue],
+  prepare_output : (Int32) -> Result[T, RunIssue],
   bind_output : (T, @execution.CompletedOutput) -> Result[
     @execution.ProducerStorage,
     RunIssue,
@@ -68,7 +68,7 @@ pub fn[T, P] prepare_resident_execution(
 ///|
 fn resident_execution_capacity(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   candidate : @connector.FixedComputeCandidate,
   capacity : @connector.ExecutionCapacity,
   resident : ResidentExecution?,

@@ -128,8 +128,8 @@ test "formal preparation cannot replace authored Sequence proof candidates with 
   catch {
     LocalConstructionFailure::Source(
       SourceFailure::SourceView(
-        Context(Stages(Capacity(1, 0, Program(InvalidSequenceProof(_)))))
-      )
+        Context(Stages(Capacity(1, 0, Program(InvalidSequenceProof(_))))),
+      ),
     ) => ()
     e => raise e
   } noraise {

@@ -6,10 +6,10 @@ pub fn sheets_clear_command_json(
   connector_id : String,
   columns : String,
   range : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> Result[String, @catalog.RangeFailure] {
   @catalog.clear_command_json(connector_id, columns, range, {
     max_bytes,
@@ -26,10 +26,10 @@ pub fn sheets_clear_binding(
   command_cid : String,
   binding_cid : String,
   target : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> Result[@catalog.ClearRangeBinding, @catalog.RangeFailure] {
   @catalog.admit_clear_range_binding(
     configuration,
@@ -92,7 +92,7 @@ pub fn sheets_clear_request_body(
 pub fn sheets_clear_outcome_json(
   binding : @catalog.ClearRangeBinding,
   request : @catalog.ClearRangeRequest,
-  status : Int,
+  status : Int32,
   body : Bytes,
 ) -> Result[String, @catalog.RangeFailure] {
   @catalog.clear_range_request_outcome(binding, request, status, body).map(outcome => {
@@ -120,10 +120,10 @@ pub fn sheets_clear_recover(
   binding : @catalog.ClearRangeBinding,
   effects : String,
   recovery : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> Result[Array[Array[@catalog.ClearRangeRequest]], @catalog.RangeFailure] {
   @catalog.recover_clear_range_requests(binding, effects, recovery, {
     max_bytes,

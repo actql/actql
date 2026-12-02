@@ -33,14 +33,14 @@ const FARM_K2 : UInt64 = 0x9ae16a3b2f90404fUL
 ///|
 // Continuation (two entries), state (thirteen), ring (nine), and six
 // overlapping weak-hash pair entries. The input is the original Text root.
-const FARM_FINGERPRINT_SLOTS : Int = 30
+const FARM_FINGERPRINT_SLOTS : Int32 = 30
 
 ///|
 priv struct FarmFingerprint {
   expression : @lower.Expression
   text : String
   ring : FixedArray[UInt64]
-  mut position : Int
+  mut position : Int32
   mut bytes : Int64
   mut x : UInt64
   mut y : UInt64
@@ -52,7 +52,7 @@ priv struct FarmFingerprint {
 }
 
 ///|
-fn farm_rotate(n : UInt64, count : Int) -> UInt64 {
+fn farm_rotate(n : UInt64, count : Int32) -> UInt64 {
   (n >> count) | (n << (64 - count))
 }
 
@@ -67,7 +67,7 @@ fn farm_mix_pair(a : UInt64, b : UInt64, factor : UInt64) -> UInt64 {
 }
 
 ///|
-fn farm_word(state : FarmFingerprint, offset : Int) -> UInt64 {
+fn farm_word(state : FarmFingerprint, offset : Int32) -> UInt64 {
   let lane = (offset & 63) >> 3
   let shift = (offset & 7) << 3
   let low = state.ring[lane] >> shift
@@ -79,7 +79,7 @@ fn farm_word(state : FarmFingerprint, offset : Int) -> UInt64 {
 }
 
 ///|
-fn farm_short(state : FarmFingerprint, count : Int) -> UInt64 {
+fn farm_short(state : FarmFingerprint, count : Int32) -> UInt64 {
   if count == 0 {
     return FARM_K2
   }
@@ -139,7 +139,7 @@ fn farm_short(state : FarmFingerprint, count : Int) -> UInt64 {
 ///|
 fn farm_weak_hash(
   state : FarmFingerprint,
-  offset : Int,
+  offset : Int32,
   seed_a : UInt64,
   seed_b : UInt64,
 ) -> (UInt64, UInt64) {
@@ -153,7 +153,7 @@ fn farm_weak_hash(
 ///|
 fn farm_block(
   state : FarmFingerprint,
-  offset : Int,
+  offset : Int32,
   factor : UInt64,
   tail_scale : UInt64,
 ) -> Unit {
@@ -187,7 +187,7 @@ fn farm_block(
 }
 
 ///|
-fn farm_push_byte(state : FarmFingerprint, byte : Int) -> Unit {
+fn farm_push_byte(state : FarmFingerprint, byte : Int32) -> Unit {
   let offset = (state.bytes & 63L).to_int()
   // A full block is processed only when another byte arrives. This leaves
   // exactly the reference's 1–64 unprocessed bytes at the end, and the ring

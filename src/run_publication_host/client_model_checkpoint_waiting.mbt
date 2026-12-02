@@ -37,9 +37,12 @@ pub fn prepare_client_model_waiting_checkpoint_write(
     Unit,
     ClientJournalDecodingIssue,
   ],
-  fund_observation : (Int, Int, Int) -> Bool,
+  fund_observation : (Int32, Int32, Int32) -> Bool,
   before_checkpoint : () -> Bool,
-  before_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
 ) -> Result[
   ClientModelWaitingCheckpointWrite,
   ClientModelWaitingCheckpointIssue,
@@ -93,7 +96,7 @@ pub fn prepare_client_model_waiting_checkpoint_write(
   let construction_bytes = bytes * 3
   if !fund_observation(
       construction_bytes,
-      Int::min(8192, construction_bytes),
+      Int32::min(8192, construction_bytes),
       64,
     ) {
     return Err(Encoding(CapacityExceeded))
@@ -236,13 +239,16 @@ pub fn prepare_client_model_waiting_checkpoint_body(
   environment_binding_cid : String,
   updated_at : String,
   current : () -> Bool,
-  before_artifact : (Int, Int, Int) -> Bool,
+  before_artifact : (Int32, Int32, Int32) -> Bool,
   before_decode : (ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ],
   before_checkpoint : () -> Bool,
-  before_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
 ) -> Result[
   ClientModelWaitingCheckpointWrite,
   ClientModelWaitingCheckpointIssue,
@@ -317,7 +323,7 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(
   decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
   current : () -> Bool,
   custody_lost : E,
-  fund : (Int, Int, Int) -> Result[Unit, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
 ) -> Result[ClientModelWaitingOriginal, E] {
   guard current() &&
     locator.revision == 0L &&
@@ -518,8 +524,8 @@ pub struct ClientModelSavedReviewReference {
 pub fn ClientModelWaitingOriginal::admit_review_continuation(
   self : ClientModelWaitingOriginal,
   bytes : Bytes,
-  max_bytes : Int,
-  fund : (Int, Int, Int) -> Bool,
+  max_bytes : Int32,
+  fund : (Int32, Int32, Int32) -> Bool,
   observed_at : String,
   current : () -> Bool,
 ) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue] {
@@ -588,8 +594,8 @@ pub fn ClientModelSavedReviewReference::confirm_review(
   self : ClientModelSavedReviewReference,
   scope : @publication.BoundModelInvocationScope,
   bytes : Bytes,
-  max_bytes : Int,
-  fund : (Int, Int, Int) -> Bool,
+  max_bytes : Int32,
+  fund : (Int32, Int32, Int32) -> Bool,
   observed_at : String,
   current : () -> Bool,
 ) -> Result[Bytes, ClientCheckpointJournalIssue] {

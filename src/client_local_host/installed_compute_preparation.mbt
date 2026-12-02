@@ -36,12 +36,12 @@ fn prepare_installed_compute_preparation(
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  runtime_admission? : Bool = false,
-  physical_graph? : @strategy.CheckedDAG? = None,
-  whole_sources? : Array[
+  runtime_admission~ : Bool = false,
+  physical_graph~ : @strategy.CheckedDAG? = None,
+  whole_sources~ : Array[
     (@row_source_host.RowDeclaration, ClientInstalledWholeSourceCapacity)?,
   ] = [],
-  whole_capacities? : Array[ClientInstalledWholeSourceCapacity] = [],
+  whole_capacities~ : Array[ClientInstalledWholeSourceCapacity] = [],
 ) -> Result[ClientInstalledComputePreparation, ClientInstalledManagedRunIssue] {
   let graph = physical_graph.unwrap_or(installed_managed_owner_graph(owner))
   let (compute_sequences, capacity_plan, local_capacity) = match source_free {
@@ -72,21 +72,21 @@ fn prepare_installed_compute_preparation(
       // that original input envelope before quoting and configuring this Plan.
       for capture in captures {
         if capture.acquisition is Some(original) {
-          max_rows = Int::max(
+          max_rows = Int32::max(
             max_rows,
             @row_source_host.row_acquisition_max_rows(original),
           )
         }
       }
       for source in whole_capacities {
-        max_rows = Int::max(
+        max_rows = Int32::max(
           max_rows,
           @row_source_host.row_input_acquisition_max_rows(source.acquisition),
         )
       }
       for source in whole_sources {
         if source is Some((_, original)) {
-          max_rows = Int::max(
+          max_rows = Int32::max(
             max_rows,
             @row_source_host.row_input_acquisition_max_rows(
               original.acquisition,

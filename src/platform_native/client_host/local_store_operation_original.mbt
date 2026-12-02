@@ -6,12 +6,13 @@ priv enum LocalStoreOperationOrigin {
 }
 
 ///|
+#derive(Eq)
 priv enum LocalStoreOperationPhase {
   StoreRouteIdle
   StoreRouteRead
   StoreRouteSqlite
   StoreRoutePending
-} derive(Eq)
+}
 
 ///|
 // The observation route owns only the existing Host Read/SQLite pair. It has
@@ -72,13 +73,20 @@ extern "C" fn prepare_store_operation_ffi(
   library : @sqlite.Library,
   receiver : NativeLocalStoreOperationReceiver,
   route : FuncRef[
-    (NativeLocalStoreOperationReceiver, @sqlite.Library, Int) -> Int,
+    (NativeLocalStoreOperationReceiver, @sqlite.Library, Int32) -> Int32,
   ],
   construction : FuncRef[
-    (NativeLocalStoreOperationReceiver, @sqlite.Library, Int) -> Int,
+    (NativeLocalStoreOperationReceiver, @sqlite.Library, Int32) -> Int32,
   ],
   preparation : FuncRef[
-    (NativeLocalStoreOperationReceiver, @sqlite.Library, Int, Int, Int, Int) -> Int,
+    (
+      NativeLocalStoreOperationReceiver,
+      @sqlite.Library,
+      Int32,
+      Int32,
+      Int32,
+      Int32,
+    ) -> Int32,
   ],
   publication : FuncRef[
     (
@@ -87,13 +95,13 @@ extern "C" fn prepare_store_operation_ffi(
       Int64,
       Int64,
       Int64,
-      Int,
-    ) -> Int,
+      Int32,
+    ) -> Int32,
   ],
 ) -> @sqlite.NativeStoreOperationOriginal = "actql_native_sqlite_prepare_store_operation_with_publication_construction"
 
 ///|
-extern "C" fn store_operation_control_clear_ffi() -> Int = "actql_bootstrap_control_scope_clear"
+extern "C" fn store_operation_control_clear_ffi() -> Int32 = "actql_bootstrap_control_scope_clear"
 
 ///|
 /// Construct routing custody only in the original outer control scope. The
@@ -191,8 +199,8 @@ fn NativeLocalStoreOperationReceiver::prepare_publication_construction(
   retained : Int64,
   execution : Int64,
   contiguous : Int64,
-  retained_output : Int,
-) -> Int {
+  retained_output : Int32,
+) -> Int32 {
   let (_, original) = match self.originals(library, false) {
     Ok(value) => value
     Err(issue) => return self.refuse(issue)
@@ -275,7 +283,7 @@ fn NativeLocalStoreOperationReceiver::prepare_publication_construction(
 /// The original Read's row/input basis is unchanged and remains additive.
 /// The selected ABI supplies contiguous requests independently of the tariff.
 pub fn native_local_result_delivery_window_construction(
-  target : Int,
+  target : Int32,
 ) -> (Int64, Int64, Int64)? {
   if target < 1 || target > 16777216 {
     return None
@@ -309,10 +317,10 @@ pub fn native_local_result_delivery_window_construction(
 /// second component is a selected-runtime largest-block bound, not logical
 /// bytes substituted for allocator geometry or a new resource admission.
 pub fn native_local_result_delivery_preparation_capacity(
-  row : Int,
-  frame : Int,
-  schema_units : Int,
-  nodes : Int,
+  row : Int32,
+  frame : Int32,
+  schema_units : Int32,
+  nodes : Int32,
 ) -> (Int64, Int64, Int64)? {
   guard row > 0 &&
     frame > 0 &&
@@ -348,7 +356,7 @@ pub fn native_local_result_delivery_preparation_capacity(
     4L * utf16 * (schema_units.to_int64() + nodes.to_int64() + 1L) +
     terminator
   let references = array_header +
-    2L * pointer * Int::max(nodes, frame).to_int64()
+    2L * pointer * Int32::max(nodes, frame).to_int64()
   Some(
     (
       total,
@@ -365,11 +373,11 @@ pub fn native_local_result_delivery_preparation_capacity(
 fn NativeLocalStoreOperationReceiver::prepare_delivery_workspace(
   self : NativeLocalStoreOperationReceiver,
   library : @sqlite.Library,
-  row : Int,
-  frame : Int,
-  schema_units : Int,
-  nodes : Int,
-) -> Int {
+  row : Int32,
+  frame : Int32,
+  schema_units : Int32,
+  nodes : Int32,
+) -> Int32 {
   let (_, original) = match self.originals(library, false) {
     Ok(value) => value
     Err(issue) => return self.refuse(issue)
@@ -424,8 +432,8 @@ fn NativeLocalStoreOperationReceiver::prepare_delivery_workspace(
 fn NativeLocalStoreOperationReceiver::prepare_delivery_window(
   self : NativeLocalStoreOperationReceiver,
   library : @sqlite.Library,
-  target : Int,
-) -> Int {
+  target : Int32,
+) -> Int32 {
   let (_, original) = match self.originals(library, false) {
     Ok(value) => value
     Err(issue) => return self.refuse(issue)
@@ -468,7 +476,7 @@ fn NativeLocalStoreOperationReceiver::prepare_delivery_window(
 fn NativeLocalStoreOperationReceiver::refuse(
   self : NativeLocalStoreOperationReceiver,
   issue : NativeLocalStoreOperationIssue,
-) -> Int {
+) -> Int32 {
   if self.primary is None {
     self.primary = Some(issue)
   } else if self.cleanup_issue is None {
@@ -782,8 +790,8 @@ fn NativeLocalStoreOperationReceiver::begin_cleanup(
 fn NativeLocalStoreOperationReceiver::route(
   self : NativeLocalStoreOperationReceiver,
   library : @sqlite.Library,
-  tag : Int,
-) -> Int {
+  tag : Int32,
+) -> Int32 {
   // C still requires this exact outstanding flight before invoking tag3.
   // A cached actual return ACK cannot start another operation; every new
   // begin invalidates it before its first attempted acquisition.

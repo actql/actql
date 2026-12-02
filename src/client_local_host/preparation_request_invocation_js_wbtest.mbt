@@ -2,8 +2,8 @@
 // Original compiler, invocation, module and Resource lifetime only. Factory
 // and capture ports are explicit; no provider IO or physical ACK is observed.
 struct RequestInvocationFixture {
-  parent : ClientRequestPreparation[Array[Int]]
-  input : Array[Int]
+  parent : ClientRequestPreparation[Array[Int32]]
+  input : Array[Int32]
   prepared : @publication_host.PreparedClientProgram
   contracts : ClientInstalledSequenceContracts
   artifact : @publication_host.ClientRunCompilation
@@ -15,8 +15,8 @@ struct RequestInvocationFixture {
     @publication_host.PreparedClientProgram,
   ]
   factory : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider]
-  calls : Ref[Int]
-  current_calls : Ref[Int]
+  calls : Ref[Int32]
+  current_calls : Ref[Int32]
 }
 
 ///|
@@ -47,7 +47,7 @@ fn request_invocation_issue_run(
 
 ///|
 fn request_invocation_fixture(
-  captured? : Bool = false,
+  captured~ : Bool = false,
 ) -> RequestInvocationFixture raise {
   let current_calls = Ref(0)
   let current = () => {
@@ -65,11 +65,11 @@ fn request_invocation_fixture(
       text=source_free_document,
       current~,
     )
-    finish_program_check_preparation(check).unwrap() |> ignore
+    finish_program_check_preparation(check) |> ignore
     let prepared = compile_program_check_preparation(
       check,
       @publication_host.client_standard_program_preparation_limits(),
-    ).unwrap()
+    )
     continue_request_program_preparation(parent, input).unwrap() |> ignore
     (parent, input, prepared)
   }
@@ -102,7 +102,7 @@ fn request_invocation_fixture(
     compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
     retained_output=true,
     provider_factory=factory,
-  ).unwrap()
+  )
   let compiled = request_invocation_issue_run(prepared, artifact)
   let definition = @publication_host.issue_client_compiled_run_definition(
     compiled, "request-invocation", "same-original", "2026-10-31T00:00:00.000Z",
@@ -189,7 +189,7 @@ test "ordinary invocation binds the same compiler Request time and module throug
         compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
         provider_factory=f.factory,
         invocation~,
-      ).unwrap()
+      )
       Some(plan)
     } else {
       assert_true(
@@ -205,7 +205,7 @@ test "ordinary invocation binds the same compiler Request time and module throug
         retained_output=true,
         provider_factory=f.factory,
         invocation~,
-      ).unwrap()
+      )
       None
     }
     let expected = @publication_host.client_query_time_preparation_context(
@@ -294,16 +294,20 @@ test "ordinary invocation refuses a copied Request before its factory and keeps 
   ).unwrap()
   let spent = f.parent.program_artifact_work_spent
   assert_true(
-    prepare_request_program_module_body(
-      f.parent,
-      f.input,
-      f.contracts,
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-      retained_output=true,
-      provider_factory=f.factory,
-      invocation=Some((f.time, copied, f.compiled, f.definition)),
-    )
+    (Ok(
+      prepare_request_program_module_body(
+        f.parent,
+        f.input,
+        f.contracts,
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+        retained_output=true,
+        provider_factory=f.factory,
+        invocation=Some((f.time, copied, f.compiled, f.definition)),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(QueryTime(ForeignRequest)),
   )
   assert_eq(f.calls.val, 0)
@@ -340,16 +344,20 @@ test "ordinary invocation refuses another Definition and never binds an unbound 
       ).unwrap()
     }
     assert_true(
-      prepare_request_program_module_body(
-        f.parent,
-        f.input,
-        f.contracts,
-        manifests=request_program_module_manifests(),
-        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-        retained_output=true,
-        provider_factory=f.factory,
-        invocation=Some((time, f.request, f.compiled, definition)),
-      )
+      (Ok(
+        prepare_request_program_module_body(
+          f.parent,
+          f.input,
+          f.contracts,
+          manifests=request_program_module_manifests(),
+          compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+          retained_output=true,
+          provider_factory=f.factory,
+          invocation=Some((time, f.request, f.compiled, definition)),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(QueryTime(ForeignRun)),
     )
     assert_eq(f.calls.val, 0)
@@ -441,16 +449,20 @@ test "ordinary invocation refuses independently compiled equal Plan bytes" {
     ),
   )
   assert_true(
-    prepare_request_program_module_body(
-      f.parent,
-      f.input,
-      f.contracts,
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-      retained_output=true,
-      provider_factory=f.factory,
-      invocation=Some((time, f.request, compiled, definition)),
-    )
+    (Ok(
+      prepare_request_program_module_body(
+        f.parent,
+        f.input,
+        f.contracts,
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+        retained_output=true,
+        provider_factory=f.factory,
+        invocation=Some((time, f.request, compiled, definition)),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(f.calls.val, 0)
@@ -466,14 +478,18 @@ test "captured bound invocation cannot use an omitted module handoff" {
   let spent = f.parent.program_artifact_work_spent
   assert_eq(f.calls.val, 1)
   assert_true(
-    prepare_request_capture_module_body(
-      f.parent,
-      f.input,
-      plan,
-      manifests=request_program_module_manifests(),
-      compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
-      provider_factory=f.factory,
-    )
+    (Ok(
+      prepare_request_capture_module_body(
+        f.parent,
+        f.input,
+        plan,
+        manifests=request_program_module_manifests(),
+        compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+        provider_factory=f.factory,
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(WrongPhase)),
   )
   assert_eq(f.calls.val, 1)

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum RecordWriteResponseIssue {
   InvalidLimits
   BudgetExceeded
@@ -7,7 +8,7 @@ pub(all) enum RecordWriteResponseIssue {
   IncompleteResponse
   UncorrelatedResult
   DuplicateRecord
-} derive(Eq, Debug)
+}
 
 ///|
 pub struct RecordWriteResult {
@@ -27,13 +28,13 @@ pub struct RecordWriteResponse {
 ///|
 pub fn record_write_response_result(
   response : RecordWriteResponse,
-  index : Int,
+  index : Int32,
 ) -> RecordWriteResult? {
   response.results.get(index)
 }
 
 ///|
-pub fn record_write_response_count(response : RecordWriteResponse) -> Int {
+pub fn record_write_response_count(response : RecordWriteResponse) -> Int32 {
   response.results.length()
 }
 
@@ -51,12 +52,12 @@ pub fn record_write_response_request(
 /// when present, must still agree. Trace IDs are not idempotency guarantees.
 pub fn project_record_write_success(
   request : RecordBatchRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
 ) -> Result[RecordWriteResponse, RecordWriteResponseIssue] {
   if max_bytes <= 0 ||
     max_nodes <= 0 ||
@@ -121,15 +122,15 @@ pub fn project_record_write_success(
     @decode.array_length(results) == Some(request.inputs.length()) else {
     return Err(IncompleteResponse)
   }
-  let by_trace : Map[String, Int] = Map([])
-  let by_id : Map[String, Int] = Map([])
+  let by_trace : Map[String, Int32] = Map([])
+  let by_id : Map[String, Int32] = Map([])
   for index, input in request.inputs {
     by_trace[input.trace_id] = index
     if request.operation is Update && input.target is Some(target) {
       by_id[target.provider_value] = index
     }
   }
-  let ordered : Map[Int, RecordWriteResult] = Map([])
+  let ordered : Map[Int32, RecordWriteResult] = Map([])
   let seen_ids : Map[String, Bool] = Map([])
   for index in 0..<request.inputs.length() {
     guard @decode.element_at(results, index) is Some(cursor) &&

@@ -4,9 +4,9 @@
 /// Paths borrow their original Strings; these are their bounded array lengths.
 pub(all) struct RelationDocumentProjectionConstruction {
   original : @contract.Contract
-  items_path_depth : Int
-  key_path_depth : Int?
-  writable_fields : Int
+  items_path_depth : Int32
+  key_path_depth : Int32?
+  writable_fields : Int32
 }
 
 ///|
@@ -207,7 +207,7 @@ pub fn relation_document_mapping_construction_inventory(
 /// The authored names are borrowed. A later probe needs its own workspace.
 pub fn relation_document_key_metadata_construction_inventory(
   limits : RowPageLimits,
-  key_fields : Int,
+  key_fields : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard key_fields >= 2 &&
     key_fields <= limits.max_nodes &&
@@ -258,7 +258,7 @@ pub fn relation_document_key_metadata_capacity(
   declaration : RowDeclaration,
   resource : String,
   limits : RowPageLimits,
-  key_fields : Int,
+  key_fields : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard relation_document_construction_limits_valid(limits) &&
     declaration.views.search_by(view => view.resource == resource)
@@ -267,8 +267,8 @@ pub fn relation_document_key_metadata_capacity(
     update_mapping_original_geometry(declaration, view) is Some(geometry) else {
     return None
   }
-  let bytes = Int::min(limits.max_bytes, geometry.bytes)
-  let nodes = Int::min(limits.max_nodes, geometry.nodes)
+  let bytes = Int32::min(limits.max_bytes, geometry.bytes)
+  let nodes = Int32::min(limits.max_nodes, geometry.nodes)
   let depth = limits.max_depth
   guard relation_document_key_metadata_construction_inventory(
       { max_bytes: bytes, max_nodes: nodes, max_depth: depth, max_rows: 0, },
@@ -334,7 +334,7 @@ pub fn relation_document_key_metadata_capacity(
 fn relation_document_typed_construction(
   original : @contract.Contract,
   limits : RowPageLimits,
-  returned_only? : Bool = false,
+  returned_only~ : Bool = false,
 ) -> @execution.PreparationRepresentationUnits? {
   let n = limits.max_nodes
   let parts = []
@@ -448,7 +448,7 @@ fn relation_document_typed_construction(
 // The outer row Object is projected field-by-field, never rechecked as a value.
 fn relation_document_nested_construction(
   fields : @contract.Fields,
-) -> (Int, Bool, Bool, Bool) {
+) -> (Int32, Bool, Bool, Bool) {
   let pending = []
   for index in 0..<@contract.field_count(fields) {
     pending.push((@contract.field_at(fields, index).unwrap().contract, 0))
@@ -460,12 +460,12 @@ fn relation_document_nested_construction(
   while pending.pop() is Some((current, level)) {
     match current.shape {
       @contract.Array(item, ..) => {
-        depth = Int::max(depth, level + 1)
+        depth = Int32::max(depth, level + 1)
         pending.push((item, level + 1))
       }
       @contract.Object(children) => {
         objects = true
-        depth = Int::max(depth, level + 1)
+        depth = Int32::max(depth, level + 1)
         for index in 0..<@contract.field_count(children) {
           pending.push(
             (@contract.field_at(children, index).unwrap().contract, level + 1),
@@ -565,11 +565,14 @@ pub fn relation_document_projection_construction_inventory(
   }
   let f = @contract.field_count(fields).to_int64()
   let n = limits.max_nodes.to_int64()
-  let r = Int::min(limits.max_rows, limits.max_nodes).to_int64()
+  let r = Int32::min(limits.max_rows, limits.max_nodes).to_int64()
   let (nested_depth, has_objects, has_decimals, has_integers) = relation_document_nested_construction(
     fields,
   )
-  let d = Int::min(nested_depth, Int::min(limits.max_depth, limits.max_nodes)).to_int64()
+  let d = Int32::min(
+    nested_depth,
+    Int32::min(limits.max_depth, limits.max_nodes),
+  ).to_int64()
   let recheck_count = if d == 0L { 0L } else { n * d }
   let normalization_depth = if has_objects { d } else { 0L }
   let decimal_depth = if has_decimals { d } else { 0L }
@@ -891,7 +894,7 @@ pub fn relation_document_key_prepared_contract(
 /// funded. The original request wire is retained by the caller.
 pub fn relation_target_key_wire_workspace_inventory(
   prepared : RelationDocumentPreparedKey,
-  key_wire_utf16 : Int,
+  key_wire_utf16 : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   let limits = prepared.original.limits
   let width = prepared.positions.length()
@@ -978,9 +981,9 @@ pub fn relation_target_key_wire_workspace_inventory(
 /// observation, and the caller still funds transport buffers separately.
 pub fn relation_target_insert_workspace_inventory(
   prepared : RelationDocumentPreparedContract,
-  items_path_depth : Int,
-  original_bytes : Int,
-  row_wire_utf16 : Int,
+  items_path_depth : Int32,
+  original_bytes : Int32,
+  row_wire_utf16 : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   relation_target_insert_workspace_inventory_with_width(
     prepared, items_path_depth, original_bytes, row_wire_utf16, 1,
@@ -992,9 +995,9 @@ pub fn relation_target_insert_workspace_inventory(
 /// probe and original projection.
 pub fn relation_target_ordered_insert_workspace_inventory(
   prepared : RelationDocumentPreparedKey,
-  items_path_depth : Int,
-  original_bytes : Int,
-  row_wire_utf16 : Int,
+  items_path_depth : Int32,
+  original_bytes : Int32,
+  row_wire_utf16 : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   relation_target_insert_workspace_inventory_with_width(
     prepared.original,
@@ -1008,10 +1011,10 @@ pub fn relation_target_ordered_insert_workspace_inventory(
 ///|
 fn relation_target_insert_workspace_inventory_with_width(
   prepared : RelationDocumentPreparedContract,
-  items_path_depth : Int,
-  original_bytes : Int,
-  row_wire_utf16 : Int,
-  key_fields : Int,
+  items_path_depth : Int32,
+  original_bytes : Int32,
+  row_wire_utf16 : Int32,
+  key_fields : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   let limits = prepared.limits
   guard relation_document_construction_limits_valid(limits) &&
@@ -1030,8 +1033,8 @@ fn relation_target_insert_workspace_inventory_with_width(
     3L * row_wire_utf16.to_int64(),
     limits.max_bytes.to_int64(),
   ).to_int()
-  let nodes = Int::min(input_bytes, limits.max_nodes)
-  let input_depth = Int::min(nodes, limits.max_depth)
+  let nodes = Int32::min(input_bytes, limits.max_nodes)
+  let input_depth = Int32::min(nodes, limits.max_depth)
   let row_limits = {
     max_bytes: input_bytes,
     max_nodes: nodes,
@@ -1040,8 +1043,8 @@ fn relation_target_insert_workspace_inventory_with_width(
   }
   let room = limits.max_bytes - original_bytes
   // Key nodes are emitted from the separately admitted identity.
-  let physical_nodes = nodes + Int::min(key_fields, limits.max_nodes - nodes)
-  let output_depth = Int::min(
+  let physical_nodes = nodes + Int32::min(key_fields, limits.max_nodes - nodes)
+  let output_depth = Int32::min(
     input_depth,
     limits.max_depth - items_path_depth - 1,
   )
@@ -1100,7 +1103,7 @@ fn relation_target_insert_workspace_inventory_with_width(
 /// its row projection have separate backing. Physical write buffers and
 /// transport belong to the installed adapter.
 pub struct RelationTargetWriteWireConstruction {
-  change_limits : (Int, Int, Int)
+  change_limits : (Int32, Int32, Int32)
   encoded_change_bytes : Int64
   replacement_bytes : Int64
   value_writer_cost : Int64
@@ -1174,7 +1177,7 @@ pub fn relation_document_prepared_contract_retained_inventory(
 // enumeration is traversed by the quote. Broader contracts keep old bounds.
 pub fn relation_document_text_contract_nodes(
   contract : @contract.Contract,
-) -> Int? {
+) -> Int32? {
   guard contract.shape is @contract.Object(fields) else { return None }
   let count = @contract.field_count(fields)
   if count == 2147483647 {
@@ -1195,8 +1198,8 @@ pub fn relation_document_text_contract_nodes(
 pub fn relation_target_write_wire_construction(
   contract : @contract.Contract,
   page : RowPageLimits,
-  file_bytes : Int,
-  changes_utf16_units : Int,
+  file_bytes : Int32,
+  changes_utf16_units : Int32,
   deleting~ : Bool,
 ) -> RelationTargetWriteWireConstruction? {
   guard relation_document_construction_limits_valid(page) &&
@@ -1210,12 +1213,12 @@ pub fn relation_target_write_wire_construction(
   // Count the full UTF-8 allocation even when the original parser later
   // refuses it. The parser and writer themselves retain their page limits.
   let encoded_change_bytes = 3L * changes_utf16_units.to_int64()
-  let change_bytes = Int::max(
+  let change_bytes = Int32::max(
     1,
     Int64::min(page.max_bytes.to_int64(), encoded_change_bytes).to_int(),
   )
-  let change_nodes = Int::min(page.max_nodes, change_bytes)
-  let change_depth = Int::min(page.max_depth, change_nodes)
+  let change_nodes = Int32::min(page.max_nodes, change_bytes)
+  let change_depth = Int32::min(page.max_depth, change_nodes)
   guard @decode.preserving_json_admission_construction_inventory(
       change_bytes, change_nodes, change_depth,
     )

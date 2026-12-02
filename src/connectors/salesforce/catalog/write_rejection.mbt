@@ -10,16 +10,17 @@
 /// evidence and stays unknown. An upsert 300 is documented as writing
 /// nothing, but the credential transport refuses every 3xx as a redirect
 /// before its body is read, so it stays unknown too.
+#derive(Eq, Debug)
 pub(all) struct WriteRejection {
   code : String
-  http_status : Int
-} derive(Eq, Debug)
+  http_status : Int32
+}
 
 ///|
 const REJECTED_CODE : String = "SalesforceWriteRejected"
 
 ///|
-fn write_rejection_status(status : Int) -> Bool {
+fn write_rejection_status(status : Int32) -> Bool {
   status == 400 ||
   status == 401 ||
   status == 403 ||
@@ -227,7 +228,7 @@ fn rejection_errors(
 /// this request's operation; every other response is an issue, and the
 /// caller keeps the write unknown.
 pub fn project_write_single_rejection(
-  http_status : Int,
+  http_status : Int32,
   bytes : Bytes,
   request : SingleWriteRequest,
   limits : WriteCollectionResponseLimits,
@@ -258,7 +259,7 @@ pub fn project_write_single_rejection(
 /// rejection saved no row, so every row of the request failed with the same
 /// errors. Every other response keeps every row unknown.
 pub fn project_write_collection_rejection(
-  http_status : Int,
+  http_status : Int32,
   bytes : Bytes,
   request : WriteCollectionRequest,
   limits : WriteCollectionResponseLimits,

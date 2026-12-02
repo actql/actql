@@ -16,7 +16,7 @@ fn encoded_response(body : String) -> @model.ModelPhysicalCallPoll {
 // does not increase the profile, Run work limit, bytes or allocation bounds.
 fn encoded_finish(
   active : Execution,
-  quantum : Int,
+  quantum : Int32,
   work : Int64,
 ) -> Poll raise {
   let mut last = work
@@ -43,7 +43,7 @@ fn encoded_finish(
 ///|
 fn finish_encoded_case(
   body : String,
-  quantum : Int,
+  quantum : Int32,
 ) -> (Array[String], Int64) raise {
   let calls = Ref(0)
   let cleaned : Array[Bool] = []

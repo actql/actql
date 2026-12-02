@@ -141,15 +141,15 @@ fn original_observation_test_cold_setup(
 
 ///|
 fn original_observation_test_start(
-  producer? : Ref[@resources.Reservation?]? = None,
-  source? : String = infer_fixture_program,
-  provider? : @model.ModelProvider = original_funded_start_provider(Ref(0)),
-  run_id? : String = "run",
-  spare_publication_slot? : Bool = false,
-  input_body? : Bool = false,
-  input_read_ceiling? : Int64? = None,
-  restored_input? : Bool = false,
-  restored_custody? : () -> Bool = () => true,
+  producer~ : Ref[@resources.Reservation?]? = None,
+  source~ : String = infer_fixture_program,
+  provider~ : @model.ModelProvider = original_funded_start_provider(Ref(0)),
+  run_id~ : String = "run",
+  spare_publication_slot~ : Bool = false,
+  input_body~ : Bool = false,
+  input_read_ceiling~ : Int64? = None,
+  restored_input~ : Bool = false,
+  restored_custody~ : () -> Bool = () => true,
 ) -> (Execution, @resources.Ledger, @publication_host.ClientModelReadConsumer) {
   let (attempted, ledger, consumer) = original_observation_test_attempt(
     producer~,
@@ -167,23 +167,23 @@ fn original_observation_test_start(
 
 ///|
 fn original_observation_test_attempt(
-  producer? : Ref[@resources.Reservation?]? = None,
-  preparation_original? : Ref[
+  producer~ : Ref[@resources.Reservation?]? = None,
+  preparation_original~ : Ref[
     (
       @resources.PreparationBodyBorrow[@publication_host.PreparedClientProgram],
       @resources.PreparationRetirement,
       @publication_host.ClientModelReadScope,
     )?,
   ]? = None,
-  source? : String = infer_fixture_program,
-  provider? : @model.ModelProvider = original_funded_start_provider(Ref(0)),
-  run_id? : String = "run",
-  spare_publication_slot? : Bool = false,
-  input_body? : Bool = false,
-  input_read_ceiling? : Int64? = None,
-  restored_input? : Bool = false,
-  restored_custody? : () -> Bool = () => true,
-  short_restored_import? : Ref[(Int64, Int64)]? = None,
+  source~ : String = infer_fixture_program,
+  provider~ : @model.ModelProvider = original_funded_start_provider(Ref(0)),
+  run_id~ : String = "run",
+  spare_publication_slot~ : Bool = false,
+  input_body~ : Bool = false,
+  input_read_ceiling~ : Int64? = None,
+  restored_input~ : Bool = false,
+  restored_custody~ : () -> Bool = () => true,
+  short_restored_import~ : Ref[(Int64, Int64)]? = None,
 ) -> (
   Result[Execution, Issue],
   @resources.Ledger,
@@ -236,7 +236,7 @@ fn original_observation_test_attempt(
   let ledger = @resources.create_ledger({
     ..limits.model.ledger,
     retained_bytes: selected_retained,
-    attempts: Int::min(limits.model.ledger.attempts, 4),
+    attempts: Int32::min(limits.model.ledger.attempts, 4),
     transfer_bytes: Int64::min(limits.model.ledger.transfer_bytes, 133072L),
   }).unwrap()
   let reservation_slots = (if producer is Some(_) { 5 } else { 4 }) +

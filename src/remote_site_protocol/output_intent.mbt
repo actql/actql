@@ -12,7 +12,7 @@ struct RemoteOutputIntent {
   transfer_attempt : String
   transfer_route : @transfer.RemoteTransferRoute
   destination_site_key : String
-  destination_site_generation : Int
+  destination_site_generation : Int32
   transfer_max_bytes : Int64
   transfer_expires_unix_ms : Int64
   source_grant_cid : String
@@ -35,7 +35,7 @@ pub(all) struct RemoteOutputIntentProjection {
   transfer_attempt : String
   transfer_route : @transfer.RemoteTransferRoute
   destination_site_key : String
-  destination_site_generation : Int
+  destination_site_generation : Int32
   transfer_max_bytes : Int64
   transfer_expires_unix_ms : Int64
   source_grant_cid : String

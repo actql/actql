@@ -84,7 +84,7 @@ pub fn ClientEffectSavedFilePublication::contracts(
 ///|
 pub fn ClientEffectSavedFilePublication::payload_intent(
   self : ClientEffectSavedFilePublication,
-  ordinal : Int,
+  ordinal : Int32,
   store : String,
   material : String,
   maximum : Int64,
@@ -129,7 +129,7 @@ pub fn ClientEffectSavedFilePublication::payload_intent(
 ///|
 pub fn ClientEffectSavedFilePublication::snapshot(
   self : ClientEffectSavedFilePublication,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> @publication.CapturedResultSnapshot? {
   @publication.retained_effectful_computation_result_at(
     self.completion.application.computation.retained,
@@ -142,7 +142,7 @@ pub fn ClientEffectSavedFilePublication::prepare_commit(
   self : ClientEffectSavedFilePublication,
   bindings : Array[@publication.PublicationContract],
   committed_at : String,
-  max_workspace : Int,
+  max_workspace : Int32,
 ) -> Result[
   (@publication.PublicationContract, @publication.PublicationCommitPreparation),
   ClientEffectResolutionOriginalIssue,
@@ -186,7 +186,7 @@ pub fn ClientEffectSavedFilePublication::prepare_commit(
 ///|
 pub fn ClientEffectSavedFilePublication::result_count(
   self : ClientEffectSavedFilePublication,
-) -> Int {
+) -> Int32 {
   self.completion.result_count()
 }
 
@@ -209,7 +209,7 @@ pub fn ClientEffectSavedFilePublication::original_evidence(
 ///|
 pub fn ClientEffectSavedFilePublication::bind_sealed_payload(
   self : ClientEffectSavedFilePublication,
-  ordinal : Int,
+  ordinal : Int32,
   payload : @payload.PublicationPayloadRecord,
 ) -> Result[
   @publication.PublicationContract,
@@ -262,7 +262,7 @@ pub fn ClientEffectSavedFilePublication::bind_sealed_payload(
 /// The wire is the same retained schema already selected by payload binding.
 pub fn ClientEffectSavedFilePublication::result_schema(
   self : ClientEffectSavedFilePublication,
-  ordinal : Int,
+  ordinal : Int32,
   wire : Bool,
 ) -> String? {
   guard self.snapshot(ordinal) is Some(snapshot) &&

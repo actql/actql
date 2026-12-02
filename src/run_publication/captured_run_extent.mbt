@@ -89,7 +89,7 @@ fn captured_plain_run_construction_extent(
       2L
     metadata_nodes += artifact_nodes + 1L + snapshot.fields.length().to_int64()
     total_fields += snapshot.fields.length().to_int64()
-    max_fields = Int::max(max_fields, snapshot.fields.length())
+    max_fields = Int32::max(max_fields, snapshot.fields.length())
     nodes += artifact_nodes + snapshot.row_nodes.to_int64() + 1L
     depth = Int64::max(
       depth,
@@ -138,7 +138,7 @@ fn captured_plain_run_extent(
   snapshots : Array[CapturedResultSnapshot],
   authoring : RunEvidenceValue,
   models : Array[RunEvidenceValue],
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   match
     captured_plain_run_construction_extent(
       receipt, snapshots, authoring, models,
@@ -153,7 +153,7 @@ fn captured_plain_run_extent(
 /// Limits of this original preparation, not a separately supplied grant.
 pub fn captured_run_preparation_limits(
   preparation : CapturedRunIssuancePreparation,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   if preparation.closed {
     return None
   }
@@ -186,11 +186,11 @@ pub fn start_original_effect_free_captured_run(
   advances : Array[PendingSourceStateAdvance],
   authoring : RunEvidenceValue,
   models : Array[RunEvidenceValue],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
-  content_generations? : Array[BoundContentGeneration] = [],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
+  content_generations~ : Array[BoundContentGeneration] = [],
 ) -> CapturedRunIssuancePreparation {
   // Plain/current Model evidence has owned wire extents. Source advances and
   // generated Content still use their existing guarded issuer until their
@@ -199,7 +199,7 @@ pub fn start_original_effect_free_captured_run(
     content_generations.is_empty() {
     match captured_plain_run_extent(receipt, snapshots, authoring, models) {
       Some((b, n, d)) =>
-        (b, n, d, Int::max(max_workspace, publication_evidence_workspace(n)))
+        (b, n, d, Int32::max(max_workspace, publication_evidence_workspace(n)))
       None => (0, 0, 0, max_workspace)
     }
   } else {

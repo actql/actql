@@ -1,14 +1,14 @@
 ///|
 fn bounded_row_window_fixture(
   rows : String,
-  unused_payload? : Bool = false,
-  input_values? : ValueLimits = run_limits().input_values,
-  window? : String = "{\"kind\":\"sliding\",\"time\":\"at\",\"size\":10,\"step\":6,\"offset\":2}",
-  output_funding? : ((Int64, Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
-  max_rows? : Int = 10,
-  max_work? : Int = 10000,
-  max_entries? : Int = 100,
-  name_bytes? : Int = 10000,
+  unused_payload~ : Bool = false,
+  input_values~ : ValueLimits = run_limits().input_values,
+  window~ : String = "{\"kind\":\"sliding\",\"time\":\"at\",\"size\":10,\"step\":6,\"offset\":2}",
+  output_funding~ : ((Int64, Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
+  max_rows~ : Int32 = 10,
+  max_work~ : Int32 = 10000,
+  max_entries~ : Int32 = 100,
+  name_bytes~ : Int32 = 10000,
 ) -> (@bounded.Control, BoundedRowWindowExecution, CompletedOutput) raise {
   let schema = "{\"at\":{\"type\":\"number\",\"nullable\":false},\"id\":{\"type\":\"number\",\"nullable\":false}" +
     (if unused_payload {
@@ -107,7 +107,7 @@ fn bounded_row_window_fixture(
 }
 
 ///|
-fn row_window_unused_payload_rows(count : Int) -> String {
+fn row_window_unused_payload_rows(count : Int32) -> String {
   "[{\"at\":5,\"id\":1,\"payload\":[" +
   Array::make(count, "1").join(",") +
   "]}]"
@@ -117,7 +117,7 @@ fn row_window_unused_payload_rows(count : Int) -> String {
 /// Three scans of window_0, three transitions, literal schema spellings,
 /// one push per output name and one finish. This is a poll bound, not an
 /// increase to the logical work or workspace admitted by the kernel.
-fn row_window_completion_poll_steps(unused_payload : Bool) -> Int {
+fn row_window_completion_poll_steps(unused_payload : Bool) -> Int32 {
   3 * 8 + 3 + 2 + 2 + 10 + 12 + 4 + 1 + (if unused_payload { 7 + 1 } else { 0 })
 }
 

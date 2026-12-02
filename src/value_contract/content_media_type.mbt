@@ -1,12 +1,13 @@
 ///|
+#derive(Eq, Debug)
 pub(all) enum ContentMediaTypeIssue {
   Utf8(@scalar.Utf8AdmissionIssue)
   InvalidSyntax
   NonCanonicalCase
-} derive(Eq, Debug)
+}
 
 ///|
-fn content_media_token(unit : Int) -> Bool {
+fn content_media_token(unit : Int32) -> Bool {
   if (unit >= 48 && unit <= 57) ||
     (unit >= 65 && unit <= 90) ||
     (unit >= 97 && unit <= 122) {
@@ -33,15 +34,15 @@ fn content_media_token(unit : Int) -> Bool {
 }
 
 ///|
-fn content_media_ows(unit : Int) -> Bool {
+fn content_media_ows(unit : Int32) -> Bool {
   unit == 32 || unit == 9
 }
 
 ///|
 fn content_media_lower(
   value : String,
-  start : Int,
-  end : Int,
+  start : Int32,
+  end : Int32,
   output : StringBuilder,
 ) -> Unit {
   for index in start..<end {
@@ -55,8 +56,8 @@ fn content_media_lower(
 ///|
 fn validate_content_media_type(
   reported : String,
-  max_bytes : Int,
-) -> Result[(Int, Bool), ContentMediaTypeIssue] {
+  max_bytes : Int32,
+) -> Result[(Int32, Bool), ContentMediaTypeIssue] {
   match @scalar.admit_utf8_length(reported, max_bytes) {
     Ok(_) => ()
     Err(issue) => return Err(Utf8(issue))
@@ -171,7 +172,7 @@ fn validate_content_media_type(
 // opaque parameter values are never passed through identifier normalization.
 pub fn admit_content_media_type_descriptor(
   descriptor : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[Unit, ContentMediaTypeIssue] {
   match validate_content_media_type(descriptor, max_bytes) {
     Ok((_, true)) => Err(NonCanonicalCase)
@@ -187,7 +188,7 @@ pub fn admit_content_media_type_descriptor(
 // finite data helper issues no Ref, custody, completion or send authority.
 pub fn normalize_content_media_type_case(
   reported : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ContentMediaTypeIssue] {
   let (head, needs_fold) = match
     validate_content_media_type(reported, max_bytes) {

@@ -4,15 +4,16 @@ pub let pull_requests_query : String = "query ActqlPullRequests($id: ID!, $first
 
 ///|
 /// Native Source states only; this does not change authored write-state inputs.
+#derive(Eq, Debug)
 pub(all) struct PullRequestFilters {
   state : String
   labels : Array[String]
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn pull_requests_request(
   node_id : String,
-  first : Int,
+  first : Int32,
   after : String?,
   filters : PullRequestFilters,
 ) -> Result[String, GraphqlRequestIssue] {
@@ -26,9 +27,9 @@ pub fn pull_requests_request(
     return Err(InvalidCursor)
   }
   let states : Json = match filters.state {
-    "open" => ["OPEN".to_json()]
-    "closed" => ["CLOSED".to_json()]
-    "merged" => ["MERGED".to_json()]
+    "open" => [Json("OPEN")]
+    "closed" => [Json("CLOSED")]
+    "merged" => [Json("MERGED")]
     "all" => Json::null()
     _ => return Err(InvalidState)
   }
@@ -39,16 +40,16 @@ pub fn pull_requests_request(
   Ok(
     (
       {
-        "query": pull_requests_query.to_json(),
+        "query": Json(pull_requests_query),
         "variables": {
-          "id": node_id.to_json(),
-          "first": first.to_json(),
+          "id": Json(node_id),
+          "first": Json(first),
           "after": optional_json(after),
           "states": states,
           "labels": if filters.labels.is_empty() {
             Json::null()
           } else {
-            filters.labels.to_json()
+            Json(filters.labels)
           },
         },
       } : Json).stringify(),
@@ -58,6 +59,7 @@ pub fn pull_requests_request(
 ///|
 /// Native PullRequest fields additional to the shared Issue-shaped columns.
 /// These values are observations, not merge permission or mutation selectors.
+#derive(Eq, Debug)
 pub(all) struct PullRequestNativeFields {
   base : String
   head : String
@@ -66,22 +68,24 @@ pub(all) struct PullRequestNativeFields {
   merged_at : String?
   merged_by : String?
   review_decision : String?
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct PullRequestRow {
   common : IssueRow
   native : PullRequestNativeFields
-} derive(Eq, Debug)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) struct GraphqlPullRequestPage {
   repository : GraphqlRepository
   rows : Array[PullRequestRow]
   pending_fields : Array[IssueFieldContinuation]
   has_next_page : Bool
   end_cursor : String?
-} derive(Eq, Debug)
+}
 
 ///|
 /// The existing nested-field state machine owns both native row families.
@@ -95,7 +99,7 @@ pub struct PullRequestPageRead {
 pub fn begin_pull_request_page_read(
   body : Bytes,
   limits : PageLimits,
-  max_pages : Int,
+  max_pages : Int32,
   expected_node_id : String,
   expected_database_id : Int64,
   expected_name_with_owner : String,
@@ -136,7 +140,7 @@ pub fn begin_pull_request_page_read(
 ///|
 pub fn pull_request_page_read_next_request(
   read : PullRequestPageRead,
-  first : Int,
+  first : Int32,
 ) -> Result[String?, GraphqlResponseIssue] {
   issue_page_read_next_request(read.shared, first)
 }

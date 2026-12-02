@@ -20,7 +20,7 @@ pub fn[E] read_client_waiting_effect_original(
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
   custody_lost : E,
-  fund : (Int, Int, Int) -> Result[Unit, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
 ) -> Result[ClientEffectWaitingOriginal, E] {
   let original : Ref[
     (
@@ -143,7 +143,7 @@ pub fn[E] read_client_waiting_effect_original(
 fn[E] fund_client_run_nested_originals(
   checkpoint : String?,
   materials : String?,
-  fund : (Int, Int, Int) -> Result[Unit, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
 ) -> Result[Unit, E] {
   let checkpoint_units = checkpoint.map(wire => wire.length()).unwrap_or(0)
   let material_units = materials.map(wire => wire.length()).unwrap_or(0)
@@ -162,7 +162,7 @@ pub fn[E] read_client_waiting_effect_checkpoint_locator(
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
   custody_lost : E,
-  fund : (Int, Int, Int) -> Result[Unit, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
 ) -> Result[ClientEffectWaitingOriginal, E] {
   guard locator.revision == 0L &&
     locator.body.length() > 0 &&
@@ -362,7 +362,7 @@ fn[E] inspect_client_effect_pending_locator(
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
   custody_lost : E,
-  fund : (Int, Int, Int) -> Result[Unit, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
 ) -> Result[ClientEffectWaitingOriginal?, E] {
   guard locator.revision == 0L &&
     locator.body.length() > 0 &&
@@ -444,13 +444,13 @@ pub fn[E] write_client_waiting_effect_checkpoint_page(
   authority_scope_cid : String,
   store_binding : String,
   after : String,
-  limit : Int,
+  limit : Int32,
   checkpoint_id : String?,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   scan_after : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
   custody_lost : E,
-  fund : (Int, Int, Int) -> Result[Unit, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
 ) -> Result[Unit, E] {
   if limit < 1 ||
     limit > 100 ||
@@ -546,7 +546,7 @@ pub fn[E] select_client_waiting_effect_checkpoint_cid(
   scan_after : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
   custody_lost : E,
-  fund : (Int, Int, Int) -> Result[Unit, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
 ) -> Result[ClientEffectWaitingOriginal?, E] {
   if !valid_client_request_cid(selected_cid) {
     return Err(custody_lost)

@@ -48,14 +48,14 @@ test "current paths retain start-major depth order and direction across resume q
     let domain = @carrier_contract.graph_domain(
       @carrier_contract.graph_definition(contract),
     )
-    let node = fn(key : Int) {
+    let node = fn(key : Int32) {
       "{\"definition\":\"N\",\"domain\":\"" +
       domain +
       "\",\"key\":[\"a\"," +
       key.to_string() +
       "],\"key_types\":[{\"kind\":\"string\"},{\"kind\":\"number\"}]}"
     }
-    let edge = fn(key : Int) {
+    let edge = fn(key : Int32) {
       "{\"definition\":\"E\",\"domain\":\"" +
       domain +
       "\",\"key\":[" +

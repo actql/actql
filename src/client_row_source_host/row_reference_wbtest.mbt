@@ -70,7 +70,7 @@ fn row_reference_append(
   input : @execution.AdmittedInput,
   schema : @schema.Schema,
   suffix : String,
-  references? : (@admitted.ReferenceIssuer, @admitted.ReferenceLimits)? = None,
+  references~ : (@admitted.ReferenceIssuer, @admitted.ReferenceLimits)? = None,
 ) -> Result[Unit, RowSourceIssue] {
   append_row_source_object(
     input,

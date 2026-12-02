@@ -40,7 +40,7 @@ fn local_publication_commit_cause(
 ///|
 fn local_publication_preparation_owner_cause(
   issue : @local_values.ClientClosedValuesPreparationIssue,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Int64 {
   match issue {
     ForeignOriginal => 1L
@@ -78,7 +78,7 @@ fn local_publication_preparation_owner_cause(
 ///|
 fn local_publication_validation_cause(
   issue : @local_values.ClientProgramValidationIssue,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Int64 {
   match issue {
     Owner(original) =>
@@ -136,7 +136,7 @@ fn local_publication_commit_issuance_cause(
 ///|
 fn local_publication_commit_store_cause(
   issue : @local_store.NativePublicationStoreIssue,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Int64 {
   match issue {
     PublicationPreparation(original) =>
@@ -160,7 +160,7 @@ fn local_publication_commit_store_cause(
 ///|
 fn local_publication_commit_failure_tags(
   issue : @local_publication.NativeRunPublicationIssue,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Unit {
   let (family, cause) = match issue {
     InvalidConfiguration => (1L, 0L)

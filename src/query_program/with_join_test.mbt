@@ -1,9 +1,9 @@
 ///|
 fn checked_with_join(
   text : String,
-  context : Context,
+  context : @query_program.Context,
 ) -> @program.Program raise {
-  let program = compile_query_script(
+  let program = @query_program.compile_query_script(
     @query.parse_query_script(text, syntax_limits()).unwrap(),
     context,
     construction_limits(),
@@ -57,8 +57,8 @@ test "several WITH JOINs have disjoint bindings and share one capture" {
     assert_eq(@program.stage_count(program), 2)
     assert_eq(@program.export_count(program), 1)
     let body = semantic(program)
-    assert_eq(body.split("\"carrier\":\"relation\"").length(), 2)
-    assert_eq(body.split("\"stage\":\"capture\"").length(), 2)
+    assert_eq(body.split("\"carrier\":\"relation\"").count(), 2)
+    assert_eq(body.split("\"stage\":\"capture\"").count(), 2)
   }
 }
 
@@ -99,7 +99,7 @@ test "WITH JOIN refuses invalid names and output limits without fallback" {
       "WITH seed AS (FROM orders |> SELECT id), joined AS (SELECT a.id FROM seed AS a JOIN missing AS b ON a.id = b.id) FROM joined |> SELECT id",
     ] {
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         @query.parse_query_script(text, syntax_limits()).unwrap(),
         fixture_context(),
         construction_limits(),
@@ -113,7 +113,7 @@ test "WITH JOIN refuses invalid names and output limits without fallback" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    compile_query_script(script, fixture_context(), {
+    @query_program.compile_query_script(script, fixture_context(), {
       ..construction_limits(),
       max_join_output_rows: 0L,
     })

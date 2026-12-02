@@ -336,7 +336,7 @@ test "preserving decoder owner retains the installed original structural invento
         quoted_utf16_units: 0,
         longest_quoted_utf16: 0,
         longest_atom_utf16: 0,
-        depth_upper: Int::min(nodes, depth),
+        depth_upper: Int32::min(nodes, depth),
       })
       @execution.compose_preparation_representation([
         inventory.indexed_additional,

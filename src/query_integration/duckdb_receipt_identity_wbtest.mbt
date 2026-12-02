@@ -1,8 +1,8 @@
 ///|
 fn received_identity_fixture(
-  split? : Bool = false,
-  streamed? : Bool = false,
-  wire? : @execution.RowWireLimits = receipt_wire_limits(),
+  split~ : Bool = false,
+  streamed~ : Bool = false,
+  wire~ : @execution.RowWireLimits = receipt_wire_limits(),
 ) -> @duckdb.NativeReceiving {
   let value = native_receiving_fixture()
   if streamed {

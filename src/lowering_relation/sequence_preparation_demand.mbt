@@ -2,17 +2,18 @@
 /// Checked original Values intake and projection spelling demand, not output
 /// cardinality. A JOIN can change output without changing this lowering input.
 /// These scalar facts grant no execution, storage, or binding authority.
+#derive(Eq, Debug)
 pub(all) struct SequencePreparationDemand {
-  authored_literal_rows : Int
-  authored_literal_cells : Int
-  projection_name_bytes_bound : Int
-  authored_expression_nodes : Int
-  work_used : Int
+  authored_literal_rows : Int32
+  authored_literal_cells : Int32
+  projection_name_bytes_bound : Int32
+  authored_expression_nodes : Int32
+  work_used : Int32
   // Original cached pipeline inventory, separate from work and output rows.
-  full_sequence_steps : Int
+  full_sequence_steps : Int32
   // Appended: original checker UTF8 consumption, not a configured maximum.
-  authored_expression_text_bytes : Int
-} derive(Eq, Debug)
+  authored_expression_text_bytes : Int32
+}
 
 ///|
 // Checked references need no new spelling or UTF8 Buffer to size their later
@@ -28,11 +29,12 @@ fn sequence_projection_reference_name_bound(name : @schema.FieldName) -> Int64 {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum SequencePreparationDemandIssue {
   InvalidLimits
   WorkLimit
   CountOverflow
-} derive(Eq, Debug)
+}
 
 ///|
 /// Scan each original node once. Unknown, expanding and input-backed nodes do
@@ -40,7 +42,7 @@ pub(all) enum SequencePreparationDemandIssue {
 /// Values owner; no row/cell copy or input-dependent collection is constructed.
 pub fn prepared_sequence_preparation_demand(
   prepared : Prepared,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[SequencePreparationDemand, SequencePreparationDemandIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)

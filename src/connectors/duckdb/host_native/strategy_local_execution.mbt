@@ -3,11 +3,11 @@
 /// attempt is already reserved when this owner is constructed; its complete
 /// callback is invoked only after the exact output file has been sealed.
 priv struct NativeStrategyLocalOwner {
-  task_index : Int
+  task_index : Int32
   operations : @local_driver.LocalDispatchOperations
   file : @retained_file.NativeRetainedTaskFile
   wire : @execution.RowWireLimits
-  max_batch_bytes : Int
+  max_batch_bytes : Int32
   mut representation : @local_driver.LocalRetainedRepresentation?
   mut settled : Bool
   mut closed : Bool
@@ -53,7 +53,7 @@ pub(all) enum NativeStrategyLocalIssue {
 fn start_native_strategy_local_owner(
   operations : @local_driver.LocalDispatchOperations,
   profile : NativeStrategyRetainedOutputProfile,
-  task : Int,
+  task : Int32,
 ) -> Result[NativeStrategyLocalOwner, NativeStrategyLocalIssue] {
   guard operations.output is Some(_) &&
     profile.root_path != "" &&
@@ -128,9 +128,9 @@ fn import_native_strategy_local_input(
     source.file.stored_bytes() is None {
     return Err(InvalidState)
   }
-  let frame_bytes = Int::min(
+  let frame_bytes = Int32::min(
     65536,
-    Int::min(source.max_batch_bytes, limits.maxFrameBytes),
+    Int32::min(source.max_batch_bytes, limits.maxFrameBytes),
   )
   let frames = match
     @publication.prepare_durable_result_row_frames(

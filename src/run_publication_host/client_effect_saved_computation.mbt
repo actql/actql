@@ -22,11 +22,11 @@ fn read_client_effect_saved_contract(
   wire : String,
   kind : String,
   limits : @checkpoint.WireLimits,
-  fund : (Int, Int, Int) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
 ) -> Result[@publication.PublicationContract, ClientCheckpointJournalIssue] {
   guard @scalar.admit_utf8_length(wire, limits.max_wire_bytes) is Ok(bytes) &&
     bytes > 0 &&
-    fund(bytes, Int::min(limits.max_nodes, bytes), limits.max_depth) else {
+    fund(bytes, Int32::min(limits.max_nodes, bytes), limits.max_depth) else {
     return Err(ClientCheckpointJournalIssue::InvalidMaterial)
   }
   @publication.admit_publication_contract(
@@ -46,8 +46,8 @@ pub fn restore_client_effect_saved_computation(
   original : ClientEffectSavedReviewReference,
   authenticated_capture : String,
   limits : @checkpoint.WireLimits,
-  fund : (Int, Int, Int) -> Bool,
-  work : (Int) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+  work : (Int32) -> Bool,
 ) -> Result[ClientEffectSavedComputation, ClientCheckpointJournalIssue] {
   let fields = original.fields
   fn single(field, kind) {

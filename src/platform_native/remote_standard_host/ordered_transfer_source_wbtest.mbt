@@ -4,8 +4,8 @@
 ///|
 fn ordered_transfer_source_input(
   chunks : Array[Bytes],
-  rows : Array[Int],
-  codec_cid? : String = @execution.ordered_rows_canonical_contract_cid(),
+  rows : Array[Int32],
+  codec_cid~ : String = @execution.ordered_rows_canonical_contract_cid(),
 ) -> NativeRemoteStandardTransferInput {
   let total = chunks.fold(init=0L, (sum, chunk) => {
     sum + chunk.length().to_int64()
@@ -54,10 +54,10 @@ fn ordered_transfer_source_input(
 ///|
 fn ordered_transfer_source_capture(
   chunks : Array[Bytes],
-  rows : Array[Int],
+  rows : Array[Int32],
   cleanup_ready : Ref[Bool],
-  releases : Ref[Int],
-  codec_cid? : String = @execution.ordered_rows_canonical_contract_cid(),
+  releases : Ref[Int32],
+  codec_cid~ : String = @execution.ordered_rows_canonical_contract_cid(),
 ) -> Result[
   NativeRemoteStandardTransferSource,
   NativeRemoteStandardInputFailure,
@@ -70,7 +70,7 @@ fn ordered_transfer_source_capture(
       for index, chunk in chunks {
         let mut offset = 0
         while offset < chunk.length() {
-          let count = Int::min(max_bytes, chunk.length() - offset)
+          let count = Int32::min(max_bytes, chunk.length() - offset)
           match
             emit(
               index,

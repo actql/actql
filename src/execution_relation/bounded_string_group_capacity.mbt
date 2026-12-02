@@ -168,7 +168,7 @@ fn bounded_string_group_cast_capacity(
   // retained beyond its Fragment keeps its contributor source and value
   // slots through permutation and reduction. A cast that cannot reserve
   // the pair still fits in the existing transient Fragment quote.
-  let count = Int::min(
+  let count = Int32::min(
     limits.max_work / scalar_cast_work,
     limits.rows.operation_entries / aggregate_contributor_slots,
   ).to_int64()

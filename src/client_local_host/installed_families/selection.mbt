@@ -194,7 +194,7 @@ pub fn providers(
 
 ///|
 // Same compiled composition before constructing its original providers.
-pub fn provider_count() -> Int {
+pub fn provider_count() -> Int32 {
   installed_client_family_composition.length()
 }
 

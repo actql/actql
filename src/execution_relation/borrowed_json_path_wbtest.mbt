@@ -1,9 +1,9 @@
 ///|
 fn borrowed_json_path_fixture(
-  count : Int,
-  work? : Int = 10000,
-  nonnull? : Bool = false,
-  segment? : String = "step",
+  count : Int32,
+  work~ : Int32 = 10000,
+  nonnull~ : Bool = false,
+  segment~ : String = "step",
 ) -> BoundedBindingRowsExecution raise {
   let mut contract = "{\"type\":\"number\",\"nullable\":false}"
   let mut value = "7"

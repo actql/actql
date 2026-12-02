@@ -10,7 +10,7 @@ fn bind_original_mock_effect_completed_preview(
   run : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectInputs,
   publication : @host.ClientEffectDirectSourcesPublication,
-) -> Result[@strategy.CapturedEffectPreviewInputs, Int] {
+) -> Result[@strategy.CapturedEffectPreviewInputs, Int32] {
   let materials = original.journal.materials
   let count = targets.members.length()
   guard targets.workspace is None &&
@@ -33,7 +33,7 @@ fn bind_original_mock_effect_completed_preview(
     let member_fields = selected.original.write.writable_fields.length()
     guard member_fields <= 2147483647 - fields else { return Err(-4) }
     fields += member_fields
-    largest = Int::max(largest, member_fields)
+    largest = Int32::max(largest, member_fields)
   }
   let members = count.to_int64()
   guard mock_effect_preview_plan_workspace(largest) is Some(plan) &&

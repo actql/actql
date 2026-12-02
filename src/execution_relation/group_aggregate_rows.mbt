@@ -1,8 +1,8 @@
 ///|
 priv struct AggregateGroupRange {
-  representative : Int?
-  start : Int
-  end : Int
+  representative : Int32?
+  start : Int32
+  end : Int32
 }
 
 ///|
@@ -10,15 +10,15 @@ priv struct AggregateGroupRange {
 /// coordinates while the original relation and group index remain immutable.
 priv struct AggregateRangeRows[T] {
   input : T
-  indices : Array[Int]
-  start : Int
-  end : Int
+  indices : Array[Int32]
+  start : Int32
+  end : Int32
 }
 
 ///|
 priv enum AggregateInput {
   AggregateInputRows
-  AggregateInputField(Int)
+  AggregateInputField(Int32)
   AggregateInputExpression(@lower.Expression)
 }
 
@@ -27,7 +27,7 @@ priv enum AggregateInput {
 /// order can sort the values without evaluating a filtered argument again.
 priv struct AggregateContributorRows[T] {
   input : T
-  sources : Array[Int]
+  sources : Array[Int32]
 }
 
 ///|
@@ -145,7 +145,7 @@ impl[T : IndexedRows] IndexedRows for AggregateRangeRows[T] with fn cell_present
 fn direct_aggregate_execution_supported(
   aggregate : @lower.PreparedAggregate,
   ordered : Bool,
-  numeric? : Bool = false,
+  numeric~ : Bool = false,
 ) -> Bool {
   if @lower.group_aggregate_requires_numeric_observation(aggregate) && !numeric {
     return false
@@ -273,7 +273,7 @@ fn runtime_value_identity_usage(
   control : ControlBudget,
   workspace : RowWorkspace,
   limits : ValueLimits,
-) -> Result[(String, Int), RowIssue] {
+) -> Result[(String, Int32), RowIssue] {
   if limits.max_nodes < 0 ||
     limits.max_text_bytes < 0 ||
     limits.max_work < 0 ||
@@ -281,10 +281,13 @@ fn runtime_value_identity_usage(
     !reserve_slots(workspace, limits.max_depth) {
     return Err(RowLimit)
   }
-  let result : Result[(String, Int), RowIssue] = try {
+  let result : Result[(String, Int32), RowIssue] = try {
     let writer = @encode.hashing_writer(
-      Int::min(control.remaining, limits.max_work),
-      Int::min(Int::min(control.remaining, limits.max_work), limits.max_nodes),
+      Int32::min(control.remaining, limits.max_work),
+      Int32::min(
+        Int32::min(control.remaining, limits.max_work),
+        limits.max_nodes,
+      ),
       limits.max_depth,
     )
     emit_runtime_value(value, writer)
@@ -345,19 +348,19 @@ fn finite_aggregate_number(value : Double) -> Result[Double, RowIssue] {
 fn[T : RelationRows] evaluate_group_into(
   group : @lower.PreparedGroup,
   input : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
   scope : ExpressionRoots?,
-  accept_row : (Array[Value], Int, Array[String], Array[Int]?) -> Result[
+  accept_row : (Array[Value], Int32, Array[String], Array[Int32]?) -> Result[
     Unit,
     RowIssue,
   ],
   aggregate_outputs : Array[SelectedAggregateOutput],
   identity_limits : ValueLimits,
   numeric : NumericAggregateExecution?,
-  step~ : Int,
+  step~ : Int32,
 ) -> Result[Array[String], RowIssue] {
   let state = start_bounded_group(
     group,

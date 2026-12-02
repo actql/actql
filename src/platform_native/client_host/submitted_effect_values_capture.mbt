@@ -11,9 +11,9 @@ pub(all) enum NativeClientSubmittedEffectValuesCaptureIssue {
 /// Artifact evidence, a Preview or a Checkpoint. The caller owns their release.
 pub fn NativeClientSubmittedEffectValuesWork::pin_original_capture_inputs(
   self : NativeClientSubmittedEffectValuesWork,
-  max_pins : Int,
-  max_dependency_work? : Int = 65536,
-  max_dependency_depth? : Int = 64,
+  max_pins : Int32,
+  max_dependency_work~ : Int32 = 65536,
+  max_dependency_depth~ : Int32 = 64,
 ) -> Result[
   @strategy.CapturedEffectInputs,
   NativeClientSubmittedEffectValuesCaptureIssue,
@@ -56,10 +56,10 @@ pub fn NativeClientSubmittedEffectValuesWork::pin_original_capture_inputs(
 pub fn NativeClientSubmittedEffectValuesWork::prepare_original_result_export(
   self : NativeClientSubmittedEffectValuesWork,
   inputs : @strategy.CapturedEffectInputs,
-  local_result : Int,
+  local_result : Int32,
   row_limits : @execution.RetainedRowDecodeLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   limits : @host.PublicationOutputExportLimits,
 ) -> Result[
   @local.LocalValuesEffectResultExport,

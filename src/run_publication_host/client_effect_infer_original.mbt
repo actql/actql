@@ -4,7 +4,7 @@
 /// current installation or caller-supplied replacement is introduced here.
 fn client_effect_original_infer_input(
   compilation : ClientEffectCompilation,
-  before_body? : ((String, Int, Int, Int) -> Bool)? = None,
+  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[(String, String)?, ClientEffectRunMaterialsIssue] {
   guard compilation.compiled.infer is Some(component) else { return Ok(None) }
   guard client_effect_compilation_infer_original(compilation) is Some(_) else {
@@ -98,7 +98,7 @@ fn restore_client_effect_original_infer(
   prepared : PreparedClientEffectComputation,
   input : (String, String)?,
   limits : ClientValuesRunMaterialsLimits,
-  native_read_profile? : String? = None,
+  native_read_profile~ : String? = None,
 ) -> Result[ClientInferPlanGraph?, ClientEffectRunMaterialsIssue] {
   let occurrence = prepared_client_effect_infer_occurrence(prepared)
   let missing = ClientEffectRunMaterialsIssue::Input(
@@ -165,7 +165,7 @@ fn restore_client_effect_original_infer(
 ///|
 fn client_effect_original_infer_inputs(
   compilation : ClientEffectCompilation,
-  before_body? : ((String, Int, Int, Int) -> Bool)? = None,
+  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[String?, ClientEffectRunMaterialsIssue] {
   if compilation.compiled.infers.length() <= 1 {
     return Ok(None)

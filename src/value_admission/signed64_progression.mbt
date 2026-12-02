@@ -6,7 +6,7 @@ pub fn signed64_progression_count(
   start : Int64,
   end : Int64,
   step : Int64,
-) -> Int? {
+) -> Int32? {
   if step == 0L {
     return None
   }

@@ -4,7 +4,7 @@
 /// independently by callers. Equal table contents never establish ownership.
 struct ResidentInputs {
   owner : StrategyOfferOwner
-  task : Int
+  task : Int32
   environment : ResidentEnvironment
   candidate : @connector.FixedComputeCandidate
   reads : Array[ResidentRead]
@@ -18,7 +18,7 @@ struct ResidentInputs {
 pub fn resident_input_content_available(
   run : CapturedDAG,
   value : ResidentInputs,
-  port : Int,
+  port : Int32,
   input : @execution.ProducerRead,
 ) -> Bool {
   guard !run.stopped &&
@@ -35,14 +35,14 @@ pub fn resident_input_content_available(
 pub fn prepare_resident_inputs(
   run : CapturedDAG,
   env : ResidentEnvironment,
-  task : Int,
+  task : Int32,
   tables : Array[ResidentTable],
   candidate : @connector.FixedComputeCandidate,
-  max_entries : Int,
-  max_name_bytes : Int,
-  max_representation_bytes : Int,
-  prepare_view : (Int, ResidentTable, @execution.ProducerRead, Int) -> Result[
-    Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  max_representation_bytes : Int32,
+  prepare_view : (Int32, ResidentTable, @execution.ProducerRead, Int32) -> Result[
+    Int32,
     RunIssue,
   ],
 ) -> Result[ResidentInputs, RunIssue] {
@@ -124,7 +124,7 @@ pub fn prepare_resident_inputs(
 fn resident_inputs_match(
   run : CapturedDAG,
   value : ResidentInputs,
-  task : Int,
+  task : Int32,
   candidate : @connector.FixedComputeCandidate,
 ) -> Bool {
   if value.claimed ||

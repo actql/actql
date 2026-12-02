@@ -3,7 +3,7 @@
 /// Adapters must not rediscover a source ordinal by inspecting Program JSON.
 pub fn prepared_client_terminal_infer_step(
   value : PreparedClientProgram,
-) -> Int? {
+) -> Int32? {
   if prepared_client_acquired_infer_step(value) is Some(step) &&
     client_acquired_infer_prefix_owner(value, 0, step) is Some(owner) &&
     @lower.preparation_output_target(@lower.bound_preparation(owner)) ==
@@ -21,7 +21,7 @@ pub fn prepared_client_terminal_infer_step(
 ///|
 /// Select one acquisition in a checked task, retaining any following Compute
 /// occurrences. Their provider and input admission remain separate checks.
-pub fn prepared_client_infer_step(value : PreparedClientProgram) -> Int? {
+pub fn prepared_client_infer_step(value : PreparedClientProgram) -> Int32? {
   if prepared_client_acquired_infer_step(value) is Some(step) {
     return Some(step)
   }
@@ -51,7 +51,7 @@ pub fn prepared_client_infer_step(value : PreparedClientProgram) -> Int? {
 /// an adapter's source ordinal. This is metadata, never dispatch authority.
 pub fn prepared_client_infer_model_task_cid(
   value : PreparedClientProgram,
-  step : Int,
+  step : Int32,
 ) -> String? {
   guard client_infer_metadata_owner(value, 0, step) is Some(owner) else {
     return None
@@ -62,7 +62,7 @@ pub fn prepared_client_infer_model_task_cid(
 ///|
 fn client_infer_owner_model_task_cid(
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
 ) -> String? {
   guard @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
     @lower.payload(node) is @lower.Infer(infer) else {
@@ -76,8 +76,8 @@ fn client_infer_owner_model_task_cid(
 /// identity and egress must still choose their own source-specific admission.
 fn client_infer_metadata_owner(
   value : PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
 ) -> @lower.BoundPrepared? {
   match client_infer_prefix_owner(value, task, step) {
     Some(owner) => Some(owner)
@@ -89,7 +89,7 @@ fn client_infer_metadata_owner(
 /// A checked occurrence's local name, not a physical task index or row offset.
 pub fn prepared_client_infer_target_name(
   value : PreparedClientProgram,
-  step : Int,
+  step : Int32,
 ) -> String? {
   guard client_infer_metadata_owner(value, 0, step) is Some(owner) else {
     return None
@@ -100,7 +100,7 @@ pub fn prepared_client_infer_target_name(
 ///|
 fn client_infer_owner_target_name(
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
 ) -> String? {
   guard @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
     @lower.payload(node) is @lower.Infer(_) else {
@@ -129,8 +129,8 @@ fn client_infer_owner_target_name(
 /// Other task/input shapes need their own admitted acquisition connection.
 pub fn client_infer_prefix_owner(
   value : PreparedClientProgram,
-  task : Int,
-  infer_step : Int,
+  task : Int32,
+  infer_step : Int32,
 ) -> @lower.BoundPrepared? {
   client_infer_prefix_owner_for_input(value, task, infer_step, false)
 }
@@ -141,8 +141,8 @@ pub fn client_infer_prefix_owner(
 /// callers still need captured input, source evidence and egress admission.
 pub fn client_acquired_infer_prefix_owner(
   value : PreparedClientProgram,
-  task : Int,
-  infer_step : Int,
+  task : Int32,
+  infer_step : Int32,
 ) -> @lower.BoundPrepared? {
   guard prepare_client_query_acquisition(value, task, 0) is Ok(_) else {
     return None
@@ -153,7 +153,7 @@ pub fn client_acquired_infer_prefix_owner(
 ///|
 pub fn prepared_client_acquired_infer_step(
   value : PreparedClientProgram,
-) -> Int? {
+) -> Int32? {
   guard @strategy.graph_task_count(value.graph) == 1 &&
     @strategy.graph_task_owner(value.graph, 0) is Some(owner) &&
     @lower.preparation_output_target(@lower.bound_preparation(owner))
@@ -179,8 +179,8 @@ pub fn prepared_client_acquired_infer_step(
 ///|
 fn client_infer_prefix_owner_for_input(
   value : PreparedClientProgram,
-  task : Int,
-  infer_step : Int,
+  task : Int32,
+  infer_step : Int32,
   acquired : Bool,
 ) -> @lower.BoundPrepared? {
   guard task == 0 &&
@@ -225,11 +225,11 @@ pub(all) enum ClientInferItemLimitIssue {
 /// It does not replace the barrier's physical envelope or egress admission.
 pub fn prepare_client_infer_item_limit(
   value : PreparedClientProgram,
-  step : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  step : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@checked.InferItemLimit, ClientInferItemLimitIssue] {
   if client_infer_metadata_owner(value, 0, step) is None {
     return Err(UnsupportedProgram)
@@ -254,7 +254,7 @@ pub fn prepare_client_infer_item_limit(
 /// physical admission candidate, not the complete inference Plan envelope.
 pub fn prepared_client_infer_host_item_ceiling(
   value : PreparedClientProgram,
-  step : Int,
+  step : Int32,
 ) -> Result[Int64, ClientInferHostCapacityIssue] {
   prepared_client_infer_host_ceiling(
     value,
@@ -268,7 +268,7 @@ pub fn prepared_client_infer_host_item_ceiling(
 /// Read the checked per-item request ceiling for bounded physical preflight.
 pub fn prepared_client_infer_host_request_ceiling(
   value : PreparedClientProgram,
-  step : Int,
+  step : Int32,
 ) -> Result[Int64, ClientInferHostCapacityIssue] {
   prepared_client_infer_host_ceiling(
     value,
@@ -281,7 +281,7 @@ pub fn prepared_client_infer_host_request_ceiling(
 ///|
 fn prepared_client_infer_host_ceiling(
   value : PreparedClientProgram,
-  step : Int,
+  step : Int32,
   field : String,
   missing : ClientInferHostCapacityIssue,
 ) -> Result[Int64, ClientInferHostCapacityIssue] {

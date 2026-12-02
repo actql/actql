@@ -65,51 +65,67 @@ test "GoogleSQL translate instr spellings and authored optional children remain 
     "{\"instr\":[{\"field\":\"s\"},{\"$param\":\"t\"},{\"$param\":\"p\"},{\"$param\":\"o\"}]}",
   )
   assert_true(
-    lower(fixture("TRANSLATE()"), _ => None, limits())
+    @query_expression.lower(fixture("TRANSLATE()"), _ => None, limits())
     is Err({ issue: InvalidArguments, .. }),
   )
   assert_true(
-    lower(fixture("TRANSLATE('a','b')"), _ => None, limits())
+    @query_expression.lower(fixture("TRANSLATE('a','b')"), _ => None, limits())
     is Err({ issue: InvalidArguments, .. }),
   )
   assert_true(
-    lower(fixture("TRANSLATE('a','b','c','d')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("TRANSLATE('a','b','c','d')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: InvalidArguments, .. }),
   )
   assert_true(
-    lower(fixture("INSTR()"), _ => None, limits())
+    @query_expression.lower(fixture("INSTR()"), _ => None, limits())
     is Err({ issue: InvalidArguments, .. }),
   )
   assert_true(
-    lower(fixture("INSTR('a')"), _ => None, limits())
+    @query_expression.lower(fixture("INSTR('a')"), _ => None, limits())
     is Err({ issue: InvalidArguments, .. }),
   )
   assert_true(
-    lower(fixture("INSTR('a','b',1,1,1)"), _ => None, limits())
+    @query_expression.lower(
+      fixture("INSTR('a','b',1,1,1)"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: InvalidArguments, .. }),
   )
   assert_true(
-    lower(fixture("ACTQL.TRANSLATE('a','b')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("ACTQL.TRANSLATE('a','b')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnsupportedFunction, .. }),
   )
   assert_true(
-    same_scalar_function(
+    @query_expression.same_scalar_function(
       scalar_identity_name("translate"),
       scalar_identity_name("TRANSLATE", quoted=true),
     ),
   )
   assert_true(
-    lower(fixture("ACTQL.INSTR('a','b')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("ACTQL.INSTR('a','b')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnsupportedFunction, .. }),
   )
   assert_true(
-    same_scalar_function(
+    @query_expression.same_scalar_function(
       scalar_identity_name("instr"),
       scalar_identity_name("INSTR", quoted=true),
     ),
   )
   assert_false(
-    same_scalar_function(
+    @query_expression.same_scalar_function(
       scalar_identity_name("TRANSLATE"),
       scalar_identity_name("INSTR"),
     ),

@@ -11,7 +11,7 @@ test "unary plus preserves numeric expression lowering without duplicating its o
   )
   assert_eq(emit("+1"), "{\"literal\":1}")
   assert_true(
-    lower(fixture("+'text'"), _ => None, limits())
+    @query_expression.lower(fixture("+'text'"), _ => None, limits())
     is Err({ issue: InvalidArguments, .. }),
   )
 }

@@ -18,7 +18,7 @@ fn source_facts_decimal_digits(value : Int64) -> Int64 {
 /// limits is the same eight original safe integers: listing items, examined
 /// items, pages, attempts, listing bytes, duration, path bytes and page bytes.
 pub fn source_facts_construction_capacity(
-  view_count : Int,
+  view_count : Int32,
   scope_cid : String,
   version_cid : String,
   listing_schema_cid : String,

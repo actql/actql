@@ -2,7 +2,7 @@
 fn protocol_test_property_node(
   name : String,
   path : Array[String],
-) -> (Array[ProtocolSchemaRule], Int) {
+) -> (Array[ProtocolSchemaRule], Int32) {
   let nodes = generated_protocol_schema_nodes()
   let mut index = generated_protocol_schema_root(name, false).unwrap()
   for field in path {
@@ -47,9 +47,9 @@ test "EffectOutcome retains exact result and error data under its closed shape" 
 ///|
 fn protocol_test_find_property(
   nodes : Array[ProtocolSchemaRule],
-  index : Int,
+  index : Int32,
   field : String,
-) -> Int? {
+) -> Int32? {
   match nodes[index] {
     ObjectRule(properties, _, _, _, _, _) =>
       protocol_property_schema(properties, field)
@@ -68,7 +68,7 @@ fn protocol_test_find_property(
 ///|
 fn protocol_test_accepts(
   nodes : Array[ProtocolSchemaRule],
-  index : Int,
+  index : Int32,
   wire : String,
 ) -> Bool {
   let value = parse_contract_wire(wire, 4096, 64, 8).unwrap()

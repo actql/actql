@@ -9,7 +9,7 @@ priv struct ExpandedObjectColumn {
 fn expanded_object_column(
   projection : @query.Projection,
   expanded : Array[ExpandedObjectColumn]?,
-  max_work : Int,
+  max_work : Int32,
 ) -> ResultColumn? raise Abort {
   guard expanded is Some(expanded) else { return None }
   if expanded.length() > max_work {
@@ -31,15 +31,15 @@ fn expanded_replacement_projections(
   projections : Array[@query.Projection],
   visible : Array[(String, String)],
   ranges : Array[(@query.NamePart, Array[(String, String)])],
-  max_work : Int,
-  object_columns? : ((@query.Expression) -> (
+  max_work : Int32,
+  object_columns~ : ((@query.Expression) -> (
     Array[String],
     Array[ResultColumn]?,
   ) raise Abort)? = None,
-  object_expansions? : Array[ExpandedObjectColumn]? = None,
-  authored_aliases? : Array[(String, String)] = [],
-  column_profiles? : Array[ResultColumn]? = None,
-  expansions_out? : Array[ExpandedStarColumn]? = None,
+  object_expansions~ : Array[ExpandedObjectColumn]? = None,
+  authored_aliases~ : Array[(String, String)] = [],
+  column_profiles~ : Array[ResultColumn]? = None,
+  expansions_out~ : Array[ExpandedStarColumn]? = None,
 ) -> Array[@query.Projection] raise Abort {
   let is_object_star = fn(projection : @query.Projection) -> Bool {
     guard projection.star == Some("*") &&
@@ -66,7 +66,7 @@ fn expanded_replacement_projections(
   }
   let values : Array[@query.Projection] = []
   let mut remaining = max_work
-  let spend = fn(count : Int) -> Unit raise Abort {
+  let spend = fn(count : Int32) -> Unit raise Abort {
     if count < 0 || count > remaining {
       raise Abort(Expression({ issue: @expression.WorkLimit, origin: None, }))
     }

@@ -5,7 +5,7 @@
 struct CapturedSourceCellIdentityScan {
   mut origin : CapturedInputSource?
   mut scan : @execution.CompletedRelationIdentityScan?
-  body_limit : Int
+  body_limit : Int32
   mut advancing : Bool
   mut closed : Bool
   mut stopped : Bool
@@ -63,7 +63,7 @@ pub fn captured_source_cell_identity_workspace_slots(
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
-) -> Int? {
+) -> Int32? {
   @execution.completed_relation_identity_scan_workspace_slots(
     source.output,
     values,
@@ -75,14 +75,14 @@ pub fn captured_source_cell_identity_workspace_slots(
 ///|
 pub fn start_captured_source_cell_identity(
   source : CapturedInputSource,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_work : Int,
-  max_workspace_slots : Int,
-  body_limit : Int,
+  max_work : Int32,
+  max_workspace_slots : Int32,
+  body_limit : Int32,
 ) -> Result[CapturedSourceCellIdentityScan, CapturedSourceIssue] {
   if body_limit < 1 || body_limit > 16777216 {
     return Err(DependencyBodyLimit)
@@ -134,9 +134,9 @@ pub fn captured_source_cell_identity_next_capacity(
 ///|
 pub fn advance_captured_source_cell_identity(
   value : CapturedSourceCellIdentityScan,
-  quantum : Int,
+  quantum : Int32,
   construction_capacity : @execution.ExecutionCapacity,
-) -> Result[(Bool, Int), CapturedSourceIssue] {
+) -> Result[(Bool, Int32), CapturedSourceIssue] {
   if value.closed || value.advancing {
     return Err(Unavailable)
   }

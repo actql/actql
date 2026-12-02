@@ -2,9 +2,9 @@
 /// A private input in the same checked Effect inventory. Its authored member,
 /// Stage declaration and producer target cannot be replaced by a Result port.
 pub struct CheckedEffectTableInputPort {
-  member_index : Int
-  stage : Int
-  task : Int
+  member_index : Int32
+  stage : Int32
+  task : Int32
   occurrence : @execution.ManagedTableInputOccurrence
 }
 
@@ -70,7 +70,7 @@ fn bind_checked_effect_table_inputs(
 ///|
 pub fn checked_effect_table_input_at(
   value : CheckedEffectComputationDAG,
-  index : Int,
+  index : Int32,
 ) -> CheckedEffectTableInputPort? {
   value.table_sources.get(index).bind(value => value)
 }
@@ -78,20 +78,20 @@ pub fn checked_effect_table_input_at(
 ///|
 pub fn checked_effect_table_input_member(
   value : CheckedEffectTableInputPort,
-) -> Int {
+) -> Int32 {
   value.member_index
 }
 
 ///|
 pub fn checked_effect_table_input_stage(
   value : CheckedEffectTableInputPort,
-) -> Int {
+) -> Int32 {
   value.stage
 }
 
 ///|
 pub fn checked_effect_table_input_task(
   value : CheckedEffectTableInputPort,
-) -> Int {
+) -> Int32 {
   value.task
 }

@@ -4,17 +4,17 @@
 // advance returns a bounded piece; a piece never establishes content completion.
 priv struct CsvQuotedText {
   mut text : String?
-  max_bytes : Int
-  mut bytes : Int
-  mut position : Int
-  mut phase : Int
+  max_bytes : Int32
+  mut bytes : Int32
+  mut position : Int32
+  mut phase : Int32
   quoted : Bool
 }
 
 ///|
 fn start_csv_quoted_text(
   text : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[CsvQuotedText, DeliverySerializationIssue] {
   start_csv_text(text, max_bytes, quoted=true)
 }
@@ -24,7 +24,7 @@ fn start_csv_quoted_text(
 // canonical-value fragments inside one enclosing CSV quoted cell.
 fn start_csv_text(
   text : String,
-  max_bytes : Int,
+  max_bytes : Int32,
   quoted~ : Bool,
 ) -> Result[CsvQuotedText, DeliverySerializationIssue] {
   if max_bytes < 0 {
@@ -55,8 +55,8 @@ fn cancel_csv_quoted_text(cursor : CsvQuotedText) -> Unit {
 // Quote doubling is emitted in that scalar's unit; UTF-16 pairs never split.
 fn advance_csv_quoted_text(
   cursor : CsvQuotedText,
-  quantum : Int,
-) -> Result[(String, Bool, Int), DeliverySerializationIssue] {
+  quantum : Int32,
+) -> Result[(String, Bool, Int32), DeliverySerializationIssue] {
   if quantum < 1 || quantum > 64 {
     return Err(DeliverySerializationInvalidLimits)
   }

@@ -1,4 +1,5 @@
 ///|
+#derive(Eq)
 priv enum UnionFoldPhase {
   ScanUnionElements
   CompareUnionPrevious
@@ -14,9 +15,10 @@ priv enum UnionFoldPhase {
   AppendUnionRecord
   FinishUnionFold
   UnionFoldFinished
-} derive(Eq)
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum UnionIssue {
   InvalidUnionFold
   UnionInputUnavailable
@@ -27,7 +29,7 @@ pub(all) enum UnionIssue {
   UnionFoldStorage(@storage.Issue)
   UnionOutput(@graph.Issue)
   UnionExecutionIssue(@bounded.Issue)
-} derive(Eq, Debug)
+}
 
 ///|
 /// One private fold on the existing Graph Store builder. The enclosing managed
@@ -36,27 +38,27 @@ pub(all) enum UnionIssue {
 priv struct UnionFoldPreparation {
   checked : @graph_type.CheckedUnion
   subtraction : Bool
-  fold : Int
+  fold : Int32
   left : GraphReadSource
   right : GraphReadSource
   builder : @storage.Builder
   profile : @carrier.GraphDefinition
   value_limits : @value.Limits
-  mut remaining : Int
+  mut remaining : Int32
   mut phase : UnionFoldPhase
   mut edge : Bool
-  mut scan_side : Int
-  mut scan_index : Int
+  mut scan_side : Int32
+  mut scan_index : Int32
   mut previous : String?
   mut selected : String?
   mut candidate : String?
   mut comparison : @value.BoundedKeyComparison?
-  mut left_index : Int
-  mut right_index : Int
-  mut definition_index : Int
+  mut left_index : Int32
+  mut right_index : Int32
+  mut definition_index : Int32
   mut definition : @carrier.GraphNodeDefinition?
-  mut column : Int
-  mut endpoint : Int
+  mut column : Int32
+  mut endpoint : Int32
   mut identity : @value.CheckedValue?
   mut source : @value.CheckedValue?
   mut target : @value.CheckedValue?
@@ -68,21 +70,21 @@ priv struct UnionFoldPreparation {
 
 ///|
 priv enum UnionFoldPoll {
-  UnionFoldContinue(Int)
-  UnionFoldComplete(@storage.Storage, Int)
-  UnionFoldFailed(UnionIssue, Int)
+  UnionFoldContinue(Int32)
+  UnionFoldComplete(@storage.Storage, Int32)
+  UnionFoldFailed(UnionIssue, Int32)
 }
 
 ///|
 fn prepare_union_fold(
   checked : @graph_type.CheckedUnion,
-  fold : Int,
+  fold : Int32,
   left : GraphReadSource,
   right : GraphReadSource,
   builder : @storage.Builder,
   limits : @storage.Limits,
-  remaining : Int,
-  subtraction? : Bool = false,
+  remaining : Int32,
+  subtraction~ : Bool = false,
 ) -> Result[UnionFoldPreparation, UnionIssue] {
   if subtraction && (fold != 0 || @graph_type.union_input_count(checked) != 2) {
     return Err(InvalidUnionFold)
@@ -143,7 +145,7 @@ fn union_fold_source(value : UnionFoldPreparation) -> GraphReadSource {
 }
 
 ///|
-fn union_fold_index(value : UnionFoldPreparation) -> Int {
+fn union_fold_index(value : UnionFoldPreparation) -> Int32 {
   if value.left_index >= 0 {
     value.left_index
   } else {
@@ -154,7 +156,7 @@ fn union_fold_index(value : UnionFoldPreparation) -> Int {
 ///|
 fn union_fold_definition(
   value : UnionFoldPreparation,
-  index : Int,
+  index : Int32,
 ) -> @carrier.GraphNodeDefinition? {
   if value.edge {
     @carrier.graph_edge_at(value.profile, index).map(
@@ -195,7 +197,7 @@ fn union_fold_finish_candidate(value : UnionFoldPreparation) -> Unit {
 ///|
 fn union_fold_select_candidate(
   value : UnionFoldPreparation,
-  order : Int,
+  order : Int32,
 ) -> Unit {
   if order < 0 {
     value.selected = value.candidate
@@ -238,7 +240,7 @@ fn union_fold_next_endpoint(value : UnionFoldPreparation) -> Unit {
 fn union_fold_failed(
   value : UnionFoldPreparation,
   issue : UnionIssue,
-  work : Int,
+  work : Int32,
 ) -> UnionFoldPoll {
   // Do not cancel the builder or borrow sources here. The enclosing cleanup
   // owner retains reservations until it has acknowledged cleanup completion.
@@ -250,7 +252,7 @@ fn union_fold_failed(
 ///|
 fn advance_union_fold(
   value : UnionFoldPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> UnionFoldPoll {
   if value.phase == UnionFoldFinished || quantum < 1 {
     return UnionFoldFailed(InvalidUnionFold, 0)
@@ -263,7 +265,7 @@ fn advance_union_fold(
     if work >= value.remaining {
       return union_fold_failed(value, UnionFoldWorkLimit, work)
     }
-    let budget = Int::min(quantum - work, value.remaining - work)
+    let budget = Int32::min(quantum - work, value.remaining - work)
     match value.phase {
       ScanUnionElements => {
         work += 1

@@ -3,7 +3,7 @@
 // reference. Its emitted claims are not the independent expected CID vectors.
 fn previous_values_measurement_proof(
   subject : String,
-  bytes : Int,
+  bytes : Int32,
   metadata : @wire.LimitLimits,
   meter : ValuesMetadataBudget?,
 ) -> Result[@wire.ProgramProofClaim, ValuesWireResolutionIssue] {

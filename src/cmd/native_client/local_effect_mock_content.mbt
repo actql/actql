@@ -1,7 +1,7 @@
 ///|
 fn native_mock_effect_record_bytes(
   installation : LocalRunInstallation,
-) -> Int raise ClientStop {
+) -> Int32 raise ClientStop {
   guard installation.store_record_bytes > 0L &&
     installation.store_record_bytes <= 2147483647L else {
     stop("LocalOriginalStoreRecordCodecUnavailable")

@@ -43,9 +43,9 @@ fn keyed_sourceview_claim() -> @wire.ProgramProofClaim {
 ///|
 fn capacity_profile(
   changed : Bool,
-  analytic? : Bool = false,
-  nest? : Bool = false,
-  graph? : Bool = false,
+  analytic~ : Bool = false,
+  nest~ : Bool = false,
+  graph~ : Bool = false,
 ) -> String {
   let names = [
     "max_aggregate_array_items", "max_artifact_bytes", "max_artifact_rows", "max_effect_items",
@@ -94,11 +94,11 @@ fn capacity_profile(
 
 ///|
 fn remote_environment_fixture(
-  analytic? : Bool = false,
-  nest? : Bool = false,
-  text_rank? : Bool = false,
-  graph? : Bool = false,
-  calendar? : Bool = false,
+  analytic~ : Bool = false,
+  nest~ : Bool = false,
+  text_rank~ : Bool = false,
+  graph~ : Bool = false,
+  calendar~ : Bool = false,
 ) -> @environment.WireEnvironment raise {
   let original = keyed_sourceview_environment()
   let writer = @encode.writer(1000000, 100000, 100)
@@ -155,14 +155,14 @@ fn remote_environment_fixture(
 ///|
 fn remote_construction_fixture(
   budget : IdentityBudget,
-  publish_join? : Bool = false,
-  second_join? : Bool = false,
-  through_check? : Bool = false,
-  checked_results? : Array[CheckedProgram] = [],
-  imported_left? : Bool = false,
-  selected_environment? : @environment.WireEnvironment? = None,
-  request_value_policies? : Array[HostRequestValuePolicyEvidence] = [],
-  omit_estimate? : Bool = false,
+  publish_join~ : Bool = false,
+  second_join~ : Bool = false,
+  through_check~ : Bool = false,
+  checked_results~ : Array[CheckedProgram] = [],
+  imported_left~ : Bool = false,
+  selected_environment~ : @environment.WireEnvironment? = None,
+  request_value_policies~ : Array[HostRequestValuePolicyEvidence] = [],
+  omit_estimate~ : Bool = false,
 ) -> (
   @context.ProgramSourceIdentity,
   @context.StageRequirementClosure,
@@ -479,7 +479,7 @@ test "keyed SourceView construction retains capacity and incoming ownership" {
     budget,
   ) catch {
     LocalConstructionFailure::Closure(
-      ConstructionFailure::UnresolvedOperation(site)
+      ConstructionFailure::UnresolvedOperation(site),
     ) => {
       match site.requirement {
         @pipeline.ValuesRequirement(v) => @debug.debug(v)
@@ -493,24 +493,24 @@ test "keyed SourceView construction retains capacity and incoming ownership" {
     LocalConstructionFailure::Closure(
       ConstructionFailure::Requirements(
         @context.StageRequirementIssue::Operations(
-          @context.OperationClosureIssue::IncompleteResolution(index)
-        )
-      )
+          @context.OperationClosureIssue::IncompleteResolution(index),
+        ),
+      ),
     ) => fail("unresolved operation requirement " + index.to_string())
     LocalConstructionFailure::Closure(
       ConstructionFailure::Requirements(
-        @context.StageRequirementIssue::LocalInputs(_)
-      )
+        @context.StageRequirementIssue::LocalInputs(_),
+      ),
     ) => fail("Local input closure")
     LocalConstructionFailure::Closure(
       ConstructionFailure::Requirements(
-        @context.StageRequirementIssue::Incoming(_)
-      )
+        @context.StageRequirementIssue::Incoming(_),
+      ),
     ) => fail("incoming closure")
     LocalConstructionFailure::Closure(
       ConstructionFailure::Requirements(
-        @context.StageRequirementIssue::Publications(_)
-      )
+        @context.StageRequirementIssue::Publications(_),
+      ),
     ) => fail("publication closure")
     LocalConstructionFailure::Closure(ConstructionFailure::Contracts(_)) =>
       fail("contract collection")

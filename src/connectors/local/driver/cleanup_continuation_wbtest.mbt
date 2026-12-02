@@ -1,11 +1,11 @@
 ///|
 test "scratch continuation counter advances only finite original retirement" {
   let cursor = local_managed_scratch_retirement()
-  let bridges : Array[Ref[Int?]] = []
-  let imports : Array[Ref[Int?]] = []
-  let reads : Array[Int?] = Array::make(200, Some(1))
+  let bridges : Array[Ref[Int32?]] = []
+  let imports : Array[Ref[Int32?]] = []
+  let reads : Array[Int32?] = Array::make(200, Some(1))
   let cids : Array[String?] = Array::make(200, Some("identity"))
-  let issuers : Array[Int] = Array::make(200, 1)
+  let issuers : Array[Int32] = Array::make(200, 1)
   let mut slices = 0
   while cursor.phase != Retired {
     let before = cursor.steps

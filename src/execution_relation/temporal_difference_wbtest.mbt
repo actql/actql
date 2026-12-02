@@ -9,8 +9,8 @@ fn difference_value(domain : String, text : String) -> Value {
 ///|
 fn difference_expression(
   unit : String,
-  domain? : String = "timestamp",
-  operation? : String = "date_diff",
+  domain~ : String = "timestamp",
+  operation~ : String = "date_diff",
 ) -> @lower.Expression {
   let start = if domain == "date" {
     "1970-01-01"

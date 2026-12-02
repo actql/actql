@@ -40,7 +40,7 @@ fn admitted_relation_output_target(
 pub fn prepare_admitted_output(
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
-  max_rows : Int,
+  max_rows : Int32,
   limits : ValueLimits,
 ) -> Result[AdmittedOutput, CaptureIssue] {
   guard admitted_relation_output_target(owner, target) &&
@@ -56,7 +56,7 @@ fn prepare_admitted_output_with_schema(
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
   schema : @schema.Schema,
-  max_rows : Int,
+  max_rows : Int32,
   limits : ValueLimits,
 ) -> Result[AdmittedOutput, CaptureIssue] {
   if max_rows < 0 {
@@ -93,7 +93,7 @@ fn prepare_admitted_output_with_schema(
 pub fn prepare_bounded_admitted_output(
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
-  max_rows : Int,
+  max_rows : Int32,
   limits : ValueLimits,
 ) -> Result[AdmittedOutput, CaptureIssue] {
   match prepare_admitted_output(owner, target, max_rows, limits) {
@@ -109,7 +109,7 @@ pub fn prepare_bounded_admitted_output(
 fn prepare_bounded_sequence_admitted_output(
   generated : GeneratedSequence,
   target : @pipeline.Target,
-  max_rows : Int,
+  max_rows : Int32,
   limits : ValueLimits,
 ) -> Result[AdmittedOutput, CaptureIssue] {
   let preparation = generated_completion_preparation(generated)
@@ -155,7 +155,7 @@ pub fn reclaim_bounded_admitted_output(
 fn reclaim_bounded_admitted_output_counted(
   output : AdmittedOutput,
   accepted : Bool,
-) -> (Bool, Int) {
+) -> (Bool, Int32) {
   if accepted {
     return (true, 0)
   }
@@ -178,7 +178,7 @@ pub fn append_admitted_output(
 /// budget without including it in the retained value-usage observation.
 pub fn admitted_output_charge_control_work(
   output : AdmittedOutput,
-  units : Int,
+  units : Int32,
 ) -> Bool {
   let buffer = output.buffer
   buffer.open &&
@@ -192,8 +192,8 @@ pub fn admitted_output_charge_control_work(
 /// checked immutable values; it is not an execution-success verifier.
 pub fn append_admitted_output_cells(
   output : AdmittedOutput,
-  width : Int,
-  read : (Int) -> @admitted.CheckedValue?,
+  width : Int32,
+  read : (Int32) -> @admitted.CheckedValue?,
 ) -> Result[Unit, CaptureIssue] {
   append_admitted_buffer_cells(output.buffer, width, read)
 }
@@ -244,7 +244,7 @@ pub fn admitted_output_schema(output : AdmittedOutputRows) -> @schema.Schema {
 }
 
 ///|
-pub fn admitted_output_row_count(output : AdmittedOutputRows) -> Int {
+pub fn admitted_output_row_count(output : AdmittedOutputRows) -> Int32 {
   if @schema.all_fields_required(output.schema) {
     output.rows.length()
   } else {
@@ -255,8 +255,8 @@ pub fn admitted_output_row_count(output : AdmittedOutputRows) -> Int {
 ///|
 pub fn admitted_output_cell(
   output : AdmittedOutputRows,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.Value? {
   if !@schema.all_fields_required(output.schema) {
     return match output.presence_rows.get(row) {

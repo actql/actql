@@ -7,9 +7,9 @@ fn sdk_run_state_update_construction_capacity() -> (Int64, Int64)? {
 fn reconcile_sdk_run_state_update_capacity(
   value : Instance,
   output : StoredPublicationCommitExport,
-  prior_bytes : Int,
+  prior_bytes : Int32,
   update : @host.ClientSavedRunStateUpdate,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   guard output.sdk_run_state_update_capacity is Some(capacity) else {
     return Err(-4)
   }

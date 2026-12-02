@@ -1,7 +1,7 @@
 ///|
 // The sizing pass has already established both quantities. Wire bytes remain
 // a logical/value guard, not a count of nodes or an allocated wire buffer.
-fn measured_text_capacity(utf16_units : Int, wire_bytes : Int) -> Int64? {
+fn measured_text_capacity(utf16_units : Int32, wire_bytes : Int32) -> Int64? {
   if utf16_units < 0 ||
     utf16_units > 1073741823 ||
     wire_bytes < 2 ||
@@ -31,8 +31,8 @@ fn measured_text_capacity(utf16_units : Int, wire_bytes : Int) -> Int64? {
 fn reserve_measured_text_buffer(
   root : ExpressionRootLease,
   workspace : RowWorkspace,
-  utf16_units : Int,
-  wire_bytes : Int,
+  utf16_units : Int32,
+  wire_bytes : Int32,
 ) -> Result[Unit, LogicalBudgetIssue] {
   let budget = root.scope.budget
   guard !budget.failed &&

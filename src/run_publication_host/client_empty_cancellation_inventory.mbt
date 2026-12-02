@@ -5,7 +5,7 @@
 /// is not initialized. Nonempty history requires the original full validator;
 /// it cannot be omitted to complete a narrower inspection silently.
 pub fn[E] inspect_client_empty_cancellation_inventory(
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,

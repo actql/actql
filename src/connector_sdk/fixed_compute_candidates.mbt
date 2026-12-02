@@ -34,11 +34,11 @@ pub fn[T] bind_compute_candidate(
   registration : CapabilityRegistration,
   request : FixedComputeRequest,
   payload : T,
-  work_slots : Int,
+  work_slots : Int32,
   estimates : Array[@cost.SerialEstimateLine],
   quantities : QueryQuantities,
-  max_entries : Int,
-  numeric_reductions? : Array[NumericReductionSupport] = [],
+  max_entries : Int32,
+  numeric_reductions~ : Array[NumericReductionSupport] = [],
 ) -> Result[PreparedCompute[T], FixedComputeIssue] {
   if max_entries < 0 {
     return Err(InvalidLimits)
@@ -83,14 +83,14 @@ pub fn[T] bind_compute_candidate(
 ///|
 pub fn fixed_compute_candidate_numeric_reduction_count(
   candidate : FixedComputeCandidate,
-) -> Int {
+) -> Int32 {
   candidate.numeric_reductions.length()
 }
 
 ///|
 pub fn fixed_compute_candidate_numeric_reduction_at(
   candidate : FixedComputeCandidate,
-  index : Int,
+  index : Int32,
 ) -> NumericReductionSupport? {
   candidate.numeric_reductions.get(index)
 }
@@ -122,8 +122,8 @@ pub fn choose_fixed_compute_candidate(
   registry : CapabilityRegistry,
   request : FixedComputeRequest,
   candidates : Array[FixedComputeCandidate],
-  host_priority : Array[Int]?,
-  max_entries : Int,
+  host_priority : Array[Int32]?,
+  max_entries : Int32,
 ) -> Result[FixedComputeSelection, FixedComputeIssue] {
   if max_entries < 0 {
     return Err(InvalidLimits)

@@ -25,13 +25,17 @@ test "public DATE_TRUNC refuses guessed order dynamic units and foreign namespac
       "DATE_TRUNC(clock, NULL)", "DATE_TRUNC(clock, 'm' || 's')",
     ] {
     assert_true(
-      lower(fixture(text), path => Some(path[0].value), limits())
+      @query_expression.lower(
+        fixture(text),
+        path => Some(path[0].value),
+        limits(),
+      )
       is Err({ issue: InvalidArguments, .. }),
       msg=text,
     )
   }
   assert_true(
-    lower(
+    @query_expression.lower(
       fixture("ACTQL.DATE_TRUNC(clock, 'ms')"),
       path => Some(path[0].value),
       limits(),
@@ -39,11 +43,15 @@ test "public DATE_TRUNC refuses guessed order dynamic units and foreign namespac
     is Err({ issue: UnsupportedFunction, .. }),
   )
   assert_true(
-    lower(fixture("DATE_TRUNC(clock, 'ms')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("DATE_TRUNC(clock, 'ms')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnknownReference, .. }),
   )
   assert_true(
-    lower(fixture("DATE_TRUNC(clock, 'ms')"), _ => None, {
+    @query_expression.lower(fixture("DATE_TRUNC(clock, 'ms')"), _ => None, {
       ..limits(),
       max_work: 0,
     })

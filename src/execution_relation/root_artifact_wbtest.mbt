@@ -23,29 +23,44 @@ fn artifact_evidence(expr : String) -> @lower.RootEvidence {
 }
 
 ///|
-test "generated JSON codec honors explicit depth below and above the core default" {
-  for depth in [1, 8, 1025] {
-    let mut text = "null"
-    for i = 0; i < depth; i = i + 1 {
-      text = "[" + text + "]"
-    }
-    let accepted = try {
-      let _ = parse_generated_with_depth(text, depth)
-      true
-    } catch {
-      _ => false
-    }
-    assert_true(accepted)
-    let rejected = try {
-      let _ = parse_generated_with_depth(text, depth - 1)
-      false
-    } catch {
-      @json.DepthLimitExceeded => true
-      _ => false
-    }
-    assert_true(rejected)
+fn generated_depth_fixture(
+  depth : Int32,
+  limit : Int32,
+) -> @encode.EncodedDocument raise @encode.EncodeFailure {
+  let out = @encode.writer(depth * 2 + 4, depth + 1, limit)
+  for i = 0; i < depth; i = i + 1 {
+    @encode.begin_array(out)
   }
-  assert_true(parse_generated_with_depth("null", 0) is Null)
+  @encode.null_value(out)
+  for i = 0; i < depth; i = i + 1 {
+    @encode.end_array(out)
+  }
+  @encode.finish_document(out)
+}
+
+///|
+test "generated JSON codec honors explicit depth below and above the core default" {
+  for depth in [0, 1, 8, 1025] {
+    let document = generated_depth_fixture(depth, depth)
+    assert_eq(
+      @encode.document_usage(document),
+      (depth * 2 + 4, depth + 1, depth),
+    )
+    assert_true(
+      canonicalize_generated_artifact(document, depth * 2 + 4, depth + 1, depth)
+      is Ok(_),
+    )
+    if depth > 0 {
+      let rejected = try {
+        ignore(generated_depth_fixture(depth, depth - 1))
+        false
+      } catch {
+        @encode.OutputLimit => true
+        _ => false
+      }
+      assert_true(rejected)
+    }
+  }
 }
 
 ///|

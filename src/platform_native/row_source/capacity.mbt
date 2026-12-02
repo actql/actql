@@ -41,9 +41,9 @@
 fn file_capture_metadata_capacity(
   selection : NativeRelationFileSelection,
   limits : NativeRelationFileLimits,
-  prepared_provider? : NativeRelationFilePreparedProvider? = None,
-  listing? : Bool = false,
-  response_quote_nodes? : Int? = None,
+  prepared_provider~ : NativeRelationFilePreparedProvider? = None,
+  listing~ : Bool = false,
+  response_quote_nodes~ : Int32? = None,
 ) -> Int64? {
   let mapped = match prepared_provider {
     Some(_) => 0L
@@ -190,7 +190,7 @@ fn file_capture_transport_capacity(
   selection : NativeRelationFileSelection,
   limits : NativeRelationFileLimits,
   layout : @files.NativeFilesystemReadLayout,
-  measured_transport_bytes? : Int? = None,
+  measured_transport_bytes~ : Int32? = None,
 ) -> Int64? {
   let receive_bytes = measured_transport_bytes.unwrap_or(limits.page.max_bytes)
   if receive_bytes < 0 || receive_bytes > limits.page.max_bytes {
@@ -283,12 +283,12 @@ fn file_capture_provider_capacity(
   selection : NativeRelationFileSelection,
   limits : NativeRelationFileLimits,
   contract : @contract.Contract,
-  prepared_contract? : @rows.RelationDocumentPreparedContract? = None,
-  response_bytes? : Int? = None,
-  writable_fields? : Int = 0,
-  ordered_projection? : Bool = false,
-  measured_transport_bytes? : Int? = None,
-  measured_projection? : @rows.RowPageLimits? = None,
+  prepared_contract~ : @rows.RelationDocumentPreparedContract? = None,
+  response_bytes~ : Int32? = None,
+  writable_fields~ : Int32 = 0,
+  ordered_projection~ : Bool = false,
+  measured_transport_bytes~ : Int32? = None,
+  measured_projection~ : @rows.RowPageLimits? = None,
 ) -> @execution.ExecutionCapacity? {
   file_capture_provider_construction(
     selection,
@@ -308,12 +308,12 @@ fn file_capture_provider_construction(
   selection : NativeRelationFileSelection,
   limits : NativeRelationFileLimits,
   contract : @contract.Contract,
-  prepared_contract? : @rows.RelationDocumentPreparedContract? = None,
-  response_bytes? : Int? = None,
-  writable_fields? : Int = 0,
-  ordered_projection? : Bool = false,
-  measured_transport_bytes? : Int? = None,
-  measured_projection? : @rows.RowPageLimits? = None,
+  prepared_contract~ : @rows.RelationDocumentPreparedContract? = None,
+  response_bytes~ : Int32? = None,
+  writable_fields~ : Int32 = 0,
+  ordered_projection~ : Bool = false,
+  measured_transport_bytes~ : Int32? = None,
+  measured_projection~ : @rows.RowPageLimits? = None,
 ) -> (@execution.ExecutionCapacity, @execution.PreparationRepresentationUnits)? {
   let page = match
     file_capture_response_backing_page(limits.page, response_bytes) {
@@ -572,7 +572,7 @@ pub fn native_relation_file_input_capture_limits(
 // parser below still receives the original limits; no refusal is relaxed.
 fn file_capture_response_backing_page(
   page : @rows.RowPageLimits,
-  response_bytes : Int?,
+  response_bytes : Int32?,
 ) -> @rows.RowPageLimits? {
   match response_bytes {
     None => Some(page)
@@ -587,9 +587,9 @@ fn file_capture_response_backing_page(
         // prefixes. Keep the original parser/decoder guards at admission.
         Some({
           ..page,
-          max_bytes: Int::max(1, bytes),
-          max_nodes: Int::min(page.max_nodes, Int::max(1, bytes)),
-          max_depth: Int::min(page.max_depth, Int::max(1, bytes)),
+          max_bytes: Int32::max(1, bytes),
+          max_nodes: Int32::min(page.max_nodes, Int32::max(1, bytes)),
+          max_depth: Int32::min(page.max_depth, Int32::max(1, bytes)),
         })
       }
   }
@@ -604,7 +604,7 @@ fn file_capture_response_backing_page(
 fn file_capture_projection_backing_page(
   contract : @contract.Contract,
   page : @rows.RowPageLimits,
-  response_bytes : Int?,
+  response_bytes : Int32?,
 ) -> @rows.RowPageLimits? {
   guard response_bytes is Some(bytes) else { return Some(page) }
   if bytes < 0 || bytes > page.max_bytes {
@@ -627,9 +627,9 @@ fn file_capture_projection_backing_page(
     // field frontier even for a tiny malformed input; valid and failed raw
     // node traversal remains bounded by the received-byte count. Source
     // projection still receives its original guards, not this quote geometry.
-    max_nodes: Int::min(
+    max_nodes: Int32::min(
       page.max_nodes,
-      Int::max(@contract.field_count(fields), Int::max(1, bytes)),
+      Int32::max(@contract.field_count(fields), Int32::max(1, bytes)),
     ),
   })
 }
@@ -644,10 +644,10 @@ fn file_capture_construction_capacity(
   original : NativeRelationFileAcquisition,
   prepared_provider : NativeRelationFilePreparedProvider?,
   content : NativeRelationFileContentInput?,
-  response_bytes : Int?,
-  storage? : NativeFileStorageCapacity? = None,
-  raw_storage? : NativeFileStorageCapacity? = None,
-  workspace? : NativeFileContentWorkspace = NoContentWorkspace,
+  response_bytes : Int32?,
+  storage~ : NativeFileStorageCapacity? = None,
+  raw_storage~ : NativeFileStorageCapacity? = None,
+  workspace~ : NativeFileContentWorkspace = NoContentWorkspace,
 ) -> (Int64, Int64)? {
   let listing = match original {
     ManagedFileListingAcquisition(_, _, _, _)
@@ -657,7 +657,7 @@ fn file_capture_construction_capacity(
   let response_bound = if prepared_provider
     .map(provider => provider.response_measured)
     .unwrap_or(false) {
-    Some(Int::max(1, response_bytes.unwrap_or(1)))
+    Some(Int32::max(1, response_bytes.unwrap_or(1)))
   } else {
     None
   }
@@ -751,11 +751,11 @@ fn file_capture_construction_capacity(
 fn NativeRelationFileCapture::resize_keyed_content_capacity(
   self : Self,
   input : NativeRelationFileContentInput,
-  response_bytes : Int,
-  storage? : NativeFileStorageCapacity? = None,
-  raw_storage? : NativeFileStorageCapacity? = None,
-  workspace? : NativeFileContentWorkspace = NoContentWorkspace,
-  return_workspace? : Bool = false,
+  response_bytes : Int32,
+  storage~ : NativeFileStorageCapacity? = None,
+  raw_storage~ : NativeFileStorageCapacity? = None,
+  workspace~ : NativeFileContentWorkspace = NoContentWorkspace,
+  return_workspace~ : Bool = false,
 ) -> Result[Unit, NativeRelationFileIssue] {
   guard self.ledger is Some(ledger) &&
     self.metadata is Some(metadata) &&
@@ -830,7 +830,7 @@ fn file_capture_keyed_retained_capacity(
 // The same closed Text-only Contract profile used by measured projection.
 // Each field is one typed Contract node; no array/nested Contract or value
 // enumeration is traversed by the quote. Broader contracts keep old bounds.
-fn file_capture_text_contract_nodes(contract : @contract.Contract) -> Int? {
+fn file_capture_text_contract_nodes(contract : @contract.Contract) -> Int32? {
   guard contract.shape is @contract.Object(fields) else { return None }
   let count = @contract.field_count(fields)
   if count == 2147483647 {

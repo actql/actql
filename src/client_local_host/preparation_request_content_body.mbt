@@ -80,10 +80,7 @@ pub fn[I] prepare_request_serialization_compilation(
   contracts : ClientInstalledSequenceContracts,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
-) -> Result[
-  @publication_host.ClientTaskCompilation,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue {
   prepare_request_serialization_compilation_owned(
     owner,
     input,
@@ -107,10 +104,7 @@ pub fn[I] prepare_request_keyed_serialization_compilation(
   component : @publication_host.ClientSerializationPlanGraph,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
-) -> Result[
-  @publication_host.ClientTaskCompilation,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue {
   prepare_request_serialization_compilation_owned(
     owner,
     input,
@@ -131,10 +125,7 @@ fn[I] prepare_request_serialization_compilation_owned(
   keyed : ClientInstalledManagedKeyedPreparation?,
   manifests : @publication_host.ClientCompilationManifests,
   compilation_limits : @publication_host.ClientPureCompilationLimits,
-) -> Result[
-  @publication_host.ClientTaskCompilation,
-  ClientRequestProgramPlanIssue,
-] {
+) -> @publication_host.ClientTaskCompilation raise ClientRequestProgramPlanIssue {
   guard owner.phase == ContentPlanReserved &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -152,7 +143,7 @@ fn[I] prepare_request_serialization_compilation_owned(
     !owner.program_body_attempted &&
     owner.program_artifact_work is None &&
     owner.program_artifact_work_issue is None else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   match keyed {
     None => {
@@ -168,7 +159,7 @@ fn[I] prepare_request_serialization_compilation_owned(
         infers.is_empty() &&
         @publication_host.prepared_client_serialization_occurrences(prepared) ==
         [(component.task, component.step)] else {
-        return Err(Installed(Unsupported))
+        raise Installed(Unsupported)
       }
     }
     Some(selected) => {
@@ -182,7 +173,7 @@ fn[I] prepare_request_serialization_compilation_owned(
             physical_equal(original, selected)
           )
         ) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
     }
   }
@@ -192,14 +183,14 @@ fn[I] prepare_request_serialization_compilation_owned(
         old_manifests,
         old_limits,
         old_contracts,
-        old_component
-      )
+        old_component,
+      ),
     ) => {
       guard physical_equal(old_manifests, manifests) &&
         old_limits == compilation_limits &&
         physical_equal(old_contracts, contracts) &&
         physical_equal(old_component, component) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
       owner.program_domain_compilation_inputs = Some(
         match keyed {
@@ -219,15 +210,15 @@ fn[I] prepare_request_serialization_compilation_owned(
         old_manifests,
         old_limits,
         old_contracts,
-        old_component
-      )
+        old_component,
+      ),
     ) => {
       guard keyed is None &&
         physical_equal(old_manifests, manifests) &&
         old_limits == compilation_limits &&
         physical_equal(old_contracts, contracts) &&
         physical_equal(old_component, component) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
     }
     Some(
@@ -235,18 +226,18 @@ fn[I] prepare_request_serialization_compilation_owned(
         old_manifests,
         old_limits,
         old_keyed,
-        old_component
-      )
+        old_component,
+      ),
     ) => {
       guard keyed is Some(selected) &&
         physical_equal(old_keyed, selected) &&
         physical_equal(old_manifests, manifests) &&
         old_limits == compilation_limits &&
         physical_equal(old_component, component) else {
-        return Err(Preparation(ForeignOriginal))
+        raise Preparation(ForeignOriginal)
       }
     }
-    Some(_) => return Err(Preparation(ForeignOriginal))
+    Some(_) => raise Preparation(ForeignOriginal)
     None =>
       owner.program_domain_compilation_inputs = Some(
         match keyed {
@@ -262,7 +253,10 @@ fn[I] prepare_request_serialization_compilation_owned(
       )
   }
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[
+    @publication_host.ClientTaskCompilation,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       match
         @publication_host.bind_prepared_client_compiler_contracts(
@@ -272,15 +266,16 @@ fn[I] prepare_request_serialization_compilation_owned(
         Err(_) => return Err(Preparation(ForeignOriginal))
         Ok(_) => ()
       }
-      match
-        prepare_request_compilation_owned(
-          owner, input, prepared, manifests, compilation_limits,
-        ) {
-        Ok(@publication_host.Tasks(compilation)) => {
+      let compiled = prepare_request_compilation_owned(
+        owner, input, prepared, manifests, compilation_limits,
+      ) catch {
+        issue => return Err(issue)
+      }
+      match compiled {
+        @publication_host.Tasks(compilation) => {
           owner.phase = ContentPlanReserved
           Ok(compilation)
         }
-        Err(issue) => Err(issue)
         _ => Err(Preparation(ForeignOriginal))
       }
     },
@@ -291,6 +286,10 @@ fn[I] prepare_request_serialization_compilation_owned(
       }
     },
   )
+  match result {
+    Err(issue) => raise issue
+    Ok(value) => value
+  }
 }
 
 ///|
@@ -379,7 +378,7 @@ pub fn[I] prepare_request_serialization_plan(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   workspace : @execution.ExecutionCapacity?,
-  whole_plan? : ClientInstalledManagedCapturePlan? = None,
+  whole_plan~ : ClientInstalledManagedCapturePlan? = None,
 ) -> Result[
   ClientInstalledManagedSerializationPreparation,
   ClientInstalledManagedRunIssue,
@@ -449,7 +448,7 @@ fn[I] prepare_request_serialization_plan_owned(
   model : @publication_host.ClientInferPlanGraph?,
   query_time : @publication_host.ClientQueryTimePreparation?,
   terminal_output : ClientSerializationOutputDemand?,
-  whole_plan? : ClientInstalledManagedCapturePlan? = None,
+  whole_plan~ : ClientInstalledManagedCapturePlan? = None,
 ) -> Result[
   ClientInstalledManagedSerializationPreparation,
   ClientInstalledManagedRunIssue,
@@ -622,8 +621,8 @@ fn[I] prepare_request_serialization_plan_owned(
             _,
             _,
             current_contracts,
-            current_component
-          )
+            current_component,
+          ),
         ),
       ) =>
         physical_equal(current_contracts, contracts) &&

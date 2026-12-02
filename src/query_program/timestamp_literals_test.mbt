@@ -10,7 +10,7 @@ test "SQL TIMESTAMP literal produces the canonical UTC expression" {
       ("9999-12-31 23:59:59.999999Z", "9999-12-31T23:59:59.999999Z"),
       ("0001-01-01 14:00:00+14", "0001-01-01T00:00:00.000Z"),
     ] {
-    let program = compile(
+    let program = @query_program.compile(
       @query.parse_query(
         "SELECT TIMESTAMP '" + source + "' AS x",
         syntax_limits(),
@@ -37,7 +37,7 @@ test "SQL TIMESTAMP literal refuses invalid dates, offsets and precision" {
       "2026-01-02 24:00:00Z",
     ] {
     assert_true(
-      compile(
+      @query_program.compile(
         @query.parse_query(
           "SELECT TIMESTAMP '" + source + "' AS x",
           syntax_limits(),

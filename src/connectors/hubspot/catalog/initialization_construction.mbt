@@ -16,9 +16,9 @@ fn initialization_collection_units(
 // an already-authorized metadata recheck build the same Catalog family; a row
 // ValueNode limit or row-wire writer does not describe this constructor.
 fn property_projection_construction_extent(
-  n : Int,
-  f : Int,
-  object_fields? : Int,
+  n : Int32,
+  f : Int32,
+  object_fields? : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   let object_fields = object_fields.unwrap_or(n)
   if n < 1 || f < 0 || f > n || object_fields < 0 {
@@ -59,18 +59,18 @@ fn property_projection_construction_extent(
 // One Catalog output model for both Source initialization and Effect metadata.
 // Parser/index/sort/schema-writer forests do not escape with these originals.
 fn property_catalog_retained_units(
-  body_bytes : Int,
-  object_units : Int,
+  body_bytes : Int32,
+  object_units : Int32,
   limits : PropertyLimits,
-  object_bound? : Int,
+  object_bound? : Int32,
 ) -> @execution.PreparationRepresentationUnits {
-  let full = Int::min(Int::max(1, body_bytes), limits.max_nodes)
+  let full = Int32::min(Int32::max(1, body_bytes), limits.max_nodes)
   // The returned Catalog keeps property records and option String arrays,
   // not arbitrary parsed JSON nodes. Every option/property is an object;
   // include all objects (even unknown ones) as a conservative output bound.
   // Keep the complete original source-text envelope independently below.
   let n = object_bound
-    .map(value => Int::min(full, Int::max(1, value)))
+    .map(value => Int32::min(full, Int32::max(1, value)))
     .unwrap_or(full)
     .to_int64()
   let f = Int64::min(n, limits.max_properties.to_int64())
@@ -87,9 +87,9 @@ fn property_catalog_retained_units(
 // The preserving metadata parser and normalizing schema parser are distinct
 // original operations. This inventory neither parses nor admits their input.
 fn initialization_decoded_construction(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   normalize_keys : Bool,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
@@ -121,9 +121,9 @@ fn initialization_decoded_construction(
 
 ///|
 fn initialization_writer_units(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(writer) else {
@@ -165,12 +165,12 @@ fn initialization_capacity(
 /// Account response projection/recheck and its fixed native JSON export. Input
 /// Bytes/base64 comparison are included; credential/physical Site are not.
 pub fn account_initialization_construction_capacity(
-  body_bytes : Int,
-  encoded_units : Int,
-  portal_units : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  body_bytes : Int32,
+  encoded_units : Int32,
+  portal_units : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   if body_bytes < 0 ||
     encoded_units < 0 ||
@@ -181,8 +181,8 @@ pub fn account_initialization_construction_capacity(
     max_depth < 1 {
     return None
   }
-  let b = Int::max(1, body_bytes)
-  let n = Int::min(b, max_nodes)
+  let b = Int32::max(1, body_bytes)
+  let n = Int32::min(b, max_nodes)
   guard initialization_decoded_construction(b, n, max_depth, false)
     is Some(parsed) &&
     @shape.collection_construction_extent({
@@ -229,15 +229,15 @@ pub fn account_initialization_construction_capacity(
 /// native catalog stays in the provider runtime; only its schema DATA crosses
 /// to the separately funded common declaration restore. No parse occurs here.
 pub fn object_initialization_construction_capacity(
-  body_bytes : Int,
-  encoded_units : Int,
-  object_units : Int,
+  body_bytes : Int32,
+  encoded_units : Int32,
+  object_units : Int32,
   limits : PropertyLimits,
-  max_columns : Int,
-  max_name_bytes : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
+  max_columns : Int32,
+  max_name_bytes : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard object_initialization_peak_capacity(
       body_bytes, encoded_units, object_units, limits, max_columns, max_name_bytes,
@@ -246,7 +246,7 @@ pub fn object_initialization_construction_capacity(
     is Some((peak, schema_bytes)) else {
     return None
   }
-  let n = Int::min(Int::max(1, body_bytes), limits.max_nodes).to_int64()
+  let n = Int32::min(Int32::max(1, body_bytes), limits.max_nodes).to_int64()
   let f = Int64::min(n, limits.max_properties.to_int64())
   guard @execution.compose_preparation_representation([
       property_catalog_retained_units(body_bytes, object_units, limits),
@@ -282,16 +282,16 @@ pub fn object_initialization_construction_capacity(
 // The schema extent is the same already-computed output bound, not another
 // parse, copied String or a maximum newly treated as initialized storage.
 fn object_initialization_peak_capacity(
-  body_bytes : Int,
-  encoded_units : Int,
-  object_units : Int,
+  body_bytes : Int32,
+  encoded_units : Int32,
+  object_units : Int32,
   limits : PropertyLimits,
-  max_columns : Int,
-  max_name_bytes : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
-) -> (@execution.ExecutionCapacity, Int)? {
+  max_columns : Int32,
+  max_name_bytes : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
+) -> (@execution.ExecutionCapacity, Int32)? {
   if body_bytes < 0 ||
     encoded_units < 0 ||
     object_units < 0 ||
@@ -308,9 +308,9 @@ fn object_initialization_peak_capacity(
     max_schema_depth < 1 {
     return None
   }
-  let b = Int::max(1, body_bytes)
-  let n = Int::min(b, limits.max_nodes)
-  let f = Int::min(n, limits.max_properties)
+  let b = Int32::max(1, body_bytes)
+  let n = Int32::min(b, limits.max_nodes)
+  let f = Int32::min(n, limits.max_properties)
   if f > 1073741822 {
     return None
   }
@@ -339,7 +339,10 @@ fn object_initialization_peak_capacity(
   guard initialization_decoded_construction(b, n, limits.max_depth, true)
     is Some(parsed) &&
     property_projection_construction_extent(n, f) is Some(metadata) &&
-    @contract.object_construction_inventory(f + 1, Int::min(b, max_name_bytes))
+    @contract.object_construction_inventory(
+      f + 1,
+      Int32::min(b, max_name_bytes),
+    )
     is Some(object) &&
     @contract.checked_emission_construction_extent(2 * f + 1) is Some(emission) &&
     initialization_writer_units(sb, sn, max_schema_depth) is Some(writer) &&

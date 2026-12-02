@@ -44,7 +44,7 @@ pub(all) enum QuerySequenceIssue {
 pub fn prepare_query_sequence(
   query : @acquisition.QueryAcquisition,
   generated : @execution.GeneratedSequence,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[QuerySequence, QuerySequenceIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -126,7 +126,7 @@ pub fn prepare_query_sequence(
 pub fn evaluate_query_receipt(
   prepared : QuerySequence,
   rows : Array[@decode.Cursor],
-  max_received_rows : Int,
+  max_received_rows : Int32,
   admission : @execution.ValueLimits,
   execution : @execution.SequenceExecutionLimits,
 ) -> Result[@execution.CompletedSequence, QuerySequenceIssue] {
@@ -147,7 +147,7 @@ pub fn evaluate_query_receipt(
 pub fn admit_query_receipt(
   prepared : QuerySequence,
   rows : Array[@decode.Cursor],
-  max_received_rows : Int,
+  max_received_rows : Int32,
   admission : @execution.ValueLimits,
 ) -> Result[QueryReceipt, QuerySequenceIssue] {
   let captured = match
@@ -219,7 +219,7 @@ fn query_has_complete_synchronous_shape(prepared : QuerySequence) -> Bool {
 
 ///|
 /// Original input ordinal, not the adapter's assumed first input.
-pub fn query_receipt_input_index(prepared : QuerySequence) -> Int {
+pub fn query_receipt_input_index(prepared : QuerySequence) -> Int32 {
   match @acquisition.query_acquisition_input(prepared.query) {
     @pipeline.Input(index) => index
     @pipeline.Step(_) =>

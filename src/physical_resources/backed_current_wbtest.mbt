@@ -24,7 +24,7 @@ test "backed current-only rejects foreign provider child copied ticket and regio
   let child = Ref(2)
   let ticket = backed_read_test_ticket(region, provider, child)
   let before = ledger_usage(ledger)
-  let copied : BackedExecutionDelegation[Ref[Int], Ref[Int]] = { ..ticket, }
+  let copied : BackedExecutionDelegation[Ref[Int32], Ref[Int32]] = { ..ticket, }
   let (_, _, _, other_provider, other_region) = backed_test_region()
   for
     (selected_region, selected_provider, selected_child, selected_ticket) in [
@@ -111,7 +111,7 @@ test "backed current-only preserves the original Resource park fence" {
   let capacity = reserve_shared_capacity(ledger, 80L).unwrap()
   let allocation = allocate_shared_capacity(capacity, 80L).unwrap()
   let provider = Ref(1)
-  let region : BackedExecutionRegion[Ref[Int], Ref[Int]] = issue_backed_execution_region(
+  let region : BackedExecutionRegion[Ref[Int32], Ref[Int32]] = issue_backed_execution_region(
     capacity, allocation, provider,
   ).unwrap()
   let child = Ref(2)

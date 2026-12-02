@@ -20,7 +20,7 @@ test "unordered Result index construction consumes exactly one work unit per row
         max_fields: 1,
         max_mapping_work: 10,
         max_order_work: work,
-        max_workspace_entries: Int::max(1, 2 * count),
+        max_workspace_entries: Int32::max(1, 2 * count),
       }).unwrap()
       let mut succeeded = false
       let mut failed = false

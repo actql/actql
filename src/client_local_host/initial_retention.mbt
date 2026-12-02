@@ -134,9 +134,9 @@ pub fn issue_program_initial_retention(
   metadata_retention_policy_cid : String,
   metadata_delete_by : String,
   clock_contract_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   ClientClosedValuesPreparationIssue,
@@ -222,9 +222,9 @@ pub fn issue_installed_effect_initial_retention(
   metadata_retention_policy_cid : String,
   metadata_delete_by : String,
   clock_contract_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract, ClientEffectUnitPreparationIssue] {
   if owner.effect_operation_opening || owner.effect_operation_closing {
     return Err(Run(AlreadyBound))

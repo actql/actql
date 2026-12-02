@@ -1,6 +1,6 @@
 ///|
 fn acquired_serialization_prepared(
-  infer? : Bool = false,
+  infer~ : Bool = false,
 ) -> @publication_host.PreparedClientProgram raise {
   let document =
     #|{"version":"actql/0.1","id":"acquired-serialize","stages":[{"id":"main","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0","as":"filtered"},{"select":["id"],"as":"captured"},{"assert_rows":{"unique_by":["id"]},"as":"unique"},{"serialize":{"format":"jsonl","fields":["id"],"order_by":[{"id":"asc"}],"name":"out.jsonl"},"as":"attachment"}],"results":{"file":{"from":"attachment","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
@@ -148,7 +148,7 @@ fn acquired_serialization_capture(
 ///|
 fn acquired_serialization_ledger(
   capacity : @execution.ExecutionCapacity,
-  short? : Bool = false,
+  short~ : Bool = false,
 ) -> @resources.Ledger {
   @resources.create_ledger({
     planning_work: 0,
@@ -163,7 +163,7 @@ fn acquired_serialization_ledger(
 
 ///|
 fn acquired_serialization_generation_fixture(
-  infer? : Bool = false,
+  infer~ : Bool = false,
 ) -> Unit raise {
   let prepared = acquired_serialization_prepared(infer~)
   assert_eq(

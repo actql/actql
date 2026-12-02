@@ -11,7 +11,7 @@ pub fn client_read_journal_saved_run_original(
   fund_submission : ClientNodeJournalDecodeFunding,
   fund_run : ClientNodeJournalDecodeFunding,
   fund_task_materials : (Double, Double) -> Bool,
-  fund_nested : (Int, Int, Int) -> Bool,
+  fund_nested : (Int32, Int32, Int32) -> Bool,
   current : () -> Bool,
 ) -> Result[
   (
@@ -21,7 +21,7 @@ pub fn client_read_journal_saved_run_original(
     Double,
     Double,
   ),
-  Int,
+  Int32,
 ] {
   guard current() else { return Err(1) }
   let installed = selected_policy.saved_policy()

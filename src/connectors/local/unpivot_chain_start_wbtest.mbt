@@ -1,6 +1,6 @@
 ///|
 fn unpivot_label_chain_sequence(
-  recursive_output? : Bool = false,
+  recursive_output~ : Bool = false,
 ) -> @execution.GeneratedSequence raise {
   let binding = if recursive_output {
     "{\"array\":[{\"field\":\"private_name\"}]}"

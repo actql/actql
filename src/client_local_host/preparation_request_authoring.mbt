@@ -58,10 +58,10 @@ fn[I, O] grow_request_authoring(
   capacity : @resources.PreparationCapacity[I, O],
   retained : Int64,
   execution : Int64,
-) -> Result[Unit, ClientRequestAuthoringIssue] {
+) -> Unit raise ClientRequestAuthoringIssue {
   if state.work is Some(work) && !state.returned {
     match @resources.return_preparation_phase_work_continuation64(work) {
-      Err(issue) => return Err(Preparation(Work(issue)))
+      Err(issue) => raise Preparation(Work(issue))
       Ok(_) => state.returned = true
     }
   }
@@ -69,36 +69,36 @@ fn[I, O] grow_request_authoring(
     @resources.reserve_working_preparation_phase(
       capacity, input, retained, execution,
     ) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(_) => ()
   }
   if state.work is Some(work) && state.returned {
     match @resources.resume_preparation_phase_work_continuation64(work) {
-      Err(issue) => return Err(Preparation(Work(issue)))
+      Err(issue) => raise Preparation(Work(issue))
       Ok(_) => state.returned = false
     }
   }
-  Ok(())
 }
 
 ///|
 fn authoring_spend(
   state : ClientRequestProgramAuthoring,
   units : Int64,
-) -> Result[Unit, ClientRequestAuthoringIssue] {
-  guard state.work is Some(work) else { return Err(Preparation(WrongPhase)) }
+) -> Unit raise ClientRequestAuthoringIssue {
+  guard state.work is Some(work) else { raise Preparation(WrongPhase) }
   guard @execution.checked_preparation_add_product(
       state.charged_work,
       units,
       1L,
     )
     is Some(total) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   state.charged_work = total
-  @resources.spend_preparation_phase_work_continuation64(work, units).map_err(issue => {
-    Preparation(Work(issue))
-  })
+  match @resources.spend_preparation_phase_work_continuation64(work, units) {
+    Err(issue) => raise Preparation(Work(issue))
+    Ok(_) => ()
+  }
 }
 
 ///|
@@ -108,18 +108,15 @@ fn authoring_spend(
 pub fn[I] prepare_request_program_authoring_context(
   owner : ClientRequestPreparation[I],
   input : I,
-) -> Result[
-  @publication_host.ClientAuthoringContextPreparation,
-  ClientRequestAuthoringIssue,
-] {
+) -> @publication_host.ClientAuthoringContextPreparation raise ClientRequestAuthoringIssue {
   guard owner.input is Some(original) && physical_equal(original, input) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   guard owner.phase == ProgramCompiled &&
     owner.program_capacity is Some(capacity) &&
     owner.compiled_program is Some(prepared) &&
     owner.computation_limits is Some(compiler) else {
-    return Err(Preparation(WrongPhase))
+    raise Preparation(WrongPhase)
   }
   prepare_request_authoring_in_capacity(
     owner, input, prepared, compiler, capacity,
@@ -136,10 +133,7 @@ fn[I, O] prepare_request_authoring_in_capacity(
   prepared : @publication_host.PreparedClientProgram,
   compiler : @publication_host.ClientProgramPreparationLimits,
   capacity : @resources.PreparationCapacity[I, O],
-) -> Result[
-  @publication_host.ClientAuthoringContextPreparation,
-  ClientRequestAuthoringIssue,
-] {
+) -> @publication_host.ClientAuthoringContextPreparation raise ClientRequestAuthoringIssue {
   let phase = owner.phase
   owner.phase = Selecting
   defer {
@@ -148,7 +142,7 @@ fn[I, O] prepare_request_authoring_in_capacity(
   if owner.program_authoring is None {
     let base = match
       @resources.preparation_capacity_working_extents(capacity, input) {
-      Err(issue) => return Err(Preparation(Capacity(issue)))
+      Err(issue) => raise Preparation(Capacity(issue))
       Ok(value) => value
     }
     guard @execution.checked_preparation_add_product(
@@ -163,12 +157,12 @@ fn[I, O] prepare_request_authoring_in_capacity(
         1L,
       )
       is Some(e) else {
-      return Err(Preparation(Policy))
+      raise Preparation(Policy)
     }
     // No observer, state record, path, collection or work cell exists before
     // this grow/current callback. The initial Request already backs its field.
     match @resources.reserve_working_preparation_phase(capacity, input, r, e) {
-      Err(issue) => return Err(Preparation(Capacity(issue)))
+      Err(issue) => raise Preparation(Capacity(issue))
       Ok(_) => ()
     }
     owner.program_authoring = Some({
@@ -189,26 +183,30 @@ fn[I, O] prepare_request_authoring_in_capacity(
   let state = owner.program_authoring.unwrap()
   if !physical_equal(state.original, prepared) ||
     !physical_equal(state.compiler, compiler) {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   if state.result is Some(result) {
     if result is Ok(_) {
       match
         @resources.check_working_preparation_capacity_current(capacity, input) {
-        Err(issue) => return Err(Preparation(Capacity(issue)))
+        Err(issue) => raise Preparation(Capacity(issue))
         Ok(_) => ()
       }
     }
-    return result
+    return result.unwrap_or_error()
   }
-  let result = prepare_request_program_authoring_owned(
-    owner, input, state, capacity,
-  )
-  if result is Err(issue) {
-    state.result = Some(Err(issue))
-    ignore(finish_request_program_authoring_work(owner))
+  let result = try {
+    prepare_request_program_authoring_owned(owner, input, state, capacity)
+    state.result.unwrap()
+  } catch {
+    issue => {
+      let failed = Err(issue)
+      state.result = Some(failed)
+      ignore(finish_request_program_authoring_work(owner))
+      failed
+    }
   }
-  result
+  result.unwrap_or_error()
 }
 
 ///|
@@ -217,10 +215,7 @@ fn[I, O] prepare_request_program_authoring_owned(
   input : I,
   state : ClientRequestProgramAuthoring,
   capacity : @resources.PreparationCapacity[I, O],
-) -> Result[
-  @publication_host.ClientAuthoringContextPreparation,
-  ClientRequestAuthoringIssue,
-] {
+) -> Unit raise ClientRequestAuthoringIssue {
   let codec = state.compiler.checking.compilation.artifacts
   if state.work is None {
     let work = match
@@ -230,7 +225,7 @@ fn[I, O] prepare_request_program_authoring_owned(
         @resources.AuthoringContext,
         state.compiler.checking.compilation.work.to_int64(),
       ) {
-      Err(issue) => return Err(Preparation(Work(issue)))
+      Err(issue) => raise Preparation(Work(issue))
       Ok(value) => value
     }
     state.work = Some(work)
@@ -243,29 +238,30 @@ fn[I, O] prepare_request_program_authoring_owned(
     if result is Ok(original) {
       state.inventory = Some(original)
     }
-    let charged = authoring_spend(state, known)
-    if result is Err(issue) {
-      return Err(Authoring(issue))
+    let charged = try {
+      authoring_spend(state, known)
+      None
+    } catch {
+      issue => Some(issue)
     }
-    match charged {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    if result is Err(issue) {
+      raise Authoring(issue)
+    }
+    if charged is Some(issue) {
+      raise issue
     }
   }
   let inventory = state.inventory.unwrap()
   if state.collection_quote is None {
     guard request_authoring_collection_extents(inventory) is Some((r, e)) &&
       request_authoring_targets(state, r, e) is Some(quote) else {
-      return Err(Preparation(Policy))
+      raise Preparation(Policy)
     }
     state.collection_quote = Some(quote)
   }
   if state.preparation is None {
     let quote = state.collection_quote.unwrap()
-    match grow_request_authoring(input, state, capacity, quote.0, quote.1) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    grow_request_authoring(input, state, capacity, quote.0, quote.1)
     // Declared original visit/path construction dimensions, not VM/CPU time.
     guard @execution.checked_preparation_add_product(0L, inventory.work, 2L)
       is Some(work) &&
@@ -277,12 +273,9 @@ fn[I, O] prepare_request_program_authoring_owned(
         1L,
       )
       is Some(work) else {
-      return Err(Preparation(Policy))
+      raise Preparation(Policy)
     }
-    match authoring_spend(state, work) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    authoring_spend(state, work)
     let original = match
       @publication_host.prepare_client_authoring_context(
         state.original,
@@ -290,7 +283,7 @@ fn[I, O] prepare_request_program_authoring_owned(
         codec.nodes,
         codec.depth,
       ) {
-      Err(issue) => return Err(Authoring(issue))
+      Err(issue) => raise Authoring(issue)
       Ok(value) => value
     }
     state.preparation = Some(original)
@@ -299,7 +292,7 @@ fn[I, O] prepare_request_program_authoring_owned(
   if state.construction is None {
     let construction = match
       @publication_host.measure_prepared_client_authoring_context(original) {
-      Err(issue) => return Err(Authoring(issue))
+      Err(issue) => raise Authoring(issue)
       Ok(value) => value
     }
     state.construction = Some(construction)
@@ -307,10 +300,7 @@ fn[I, O] prepare_request_program_authoring_owned(
       construction.body.nodes.to_int64() +
       construction.complete.bytes.to_int64() +
       construction.complete.nodes.to_int64()
-    match authoring_spend(state, known) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    authoring_spend(state, known)
   }
   let construction = state.construction.unwrap()
   if state.publication_quote is None {
@@ -322,25 +312,19 @@ fn[I, O] prepare_request_program_authoring_owned(
       @execution.checked_preparation_add_product(collection.1, output, 1L)
       is Some(e) &&
       @execution.checked_preparation_add_product(e, scratch, 1L) is Some(e) else {
-      return Err(Preparation(Policy))
+      raise Preparation(Policy)
     }
     state.publication_quote = Some((r, e, output))
   }
   let quote = state.publication_quote.unwrap()
-  match grow_request_authoring(input, state, capacity, quote.0, quote.1) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  match authoring_spend(state, construction.body.bytes.to_int64() * 4L) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
+  grow_request_authoring(input, state, capacity, quote.0, quote.1)
+  authoring_spend(state, construction.body.bytes.to_int64() * 4L)
   match @publication_host.finish_prepared_client_authoring_context(original) {
-    Err(issue) => return Err(Authoring(issue))
+    Err(issue) => raise Authoring(issue)
     Ok(_) => ()
   }
   match finish_request_program_authoring_work(owner) {
-    Err(issue) => return Err(Preparation(issue))
+    Err(issue) => raise Preparation(issue)
     Ok(_) => ()
   }
   // Finished proof:1H/4R/3W + cached result/Some2H/2R/2W. Heavy vector,
@@ -348,7 +332,7 @@ fn[I, O] prepare_request_program_authoring_owned(
   guard @execution.checked_preparation_add_product(quote.2, 136L, 1L)
     is Some(held) &&
     request_authoring_targets(state, held, held) is Some(retained) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   match
     @resources.reconcile_working_preparation_phase(
@@ -357,7 +341,7 @@ fn[I, O] prepare_request_program_authoring_owned(
       retained.0,
       retained.1,
     ) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(_) => ()
   }
   state.result = Some(Ok(original))
@@ -366,7 +350,6 @@ fn[I, O] prepare_request_program_authoring_owned(
   state.construction = None
   state.collection_quote = None
   state.publication_quote = None
-  state.result.unwrap()
 }
 
 ///|

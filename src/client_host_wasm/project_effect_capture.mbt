@@ -1,10 +1,10 @@
 ///|
-const MOCK_EFFECT_SOURCE_CAPTURE_KIND : Int = 14
+const MOCK_EFFECT_SOURCE_CAPTURE_KIND : Int32 = 14
 
 ///|
 priv struct StoredMockEffectCapture {
-  start : Int
-  occurrence : Int
+  start : Int32
+  occurrence : Int32
   started_at : String
   capacity : @resources.CapacityReservation
   mut charged : Int64
@@ -50,7 +50,7 @@ fn authorize_mock_effect_source(
 }
 
 ///|
-fn mock_effect_capture_issue(issue : @row_host.RowHostIssue) -> Int {
+fn mock_effect_capture_issue(issue : @row_host.RowHostIssue) -> Int32 {
   match issue {
     Physical(_) => -4
     InvalidState => -23
@@ -61,10 +61,10 @@ fn mock_effect_capture_issue(issue : @row_host.RowHostIssue) -> Int {
 ///|
 fn mock_effect_claimed_current(
   value : Instance,
-  start : Int,
+  start : Int32,
 ) -> Result[
   (MockEffectJournalObservationOriginal, @local_host.ClientInstalledManagedRun),
-  Int,
+  Int32,
 ] {
   guard value.physical_starts.get(start) is Some(custody) &&
     custody.mock_managed is Some(managed) &&
@@ -86,11 +86,11 @@ fn mock_effect_claimed_current(
 ///|
 fn mock_effect_capture_current(
   value : Instance,
-  start : Int,
-  occurrence : Int,
+  start : Int32,
+  occurrence : Int32,
 ) -> Result[
   (MockEffectJournalObservationOriginal, @local_host.ClientInstalledManagedRun),
-  Int,
+  Int32,
 ] {
   mock_effect_claimed_current(value, start).bind(pair => {
     let (original, _) = pair
@@ -145,7 +145,7 @@ fn accept_original_mock_effect_capture(
   child : StoredMockEffectCapture,
   original : MockEffectJournalObservationOriginal,
   managed : @local_host.ClientInstalledManagedRun,
-) -> Int {
+) -> Int32 {
   guard original.effect.sources.get(child.occurrence) is Some(selected) else {
     return -20
   }
@@ -190,7 +190,7 @@ fn accept_original_project_capture_rows(
   acquisition : @row_host.RowInputAcquisition,
   bytes : Bytes,
   original_stop : (@row_host.RowAttempt) -> Bool,
-) -> Int {
+) -> Int32 {
   let source = selected.source
   let selection = selected.row
   child.read = Some(read)
@@ -356,7 +356,7 @@ fn begin_mock_effect_source_identity(
   value : Instance,
   child : StoredMockEffectCapture,
   capture : @row_host.RowSourceCapture,
-) -> Int {
+) -> Int32 {
   guard child.acquisition is Some(acquisition) &&
     @row_host.row_capture_source(capture) is Ok(source) else {
     return -33
@@ -410,7 +410,7 @@ fn advance_mock_effect_source_identity(
   value : Instance,
   child : StoredMockEffectCapture,
   held : StoredMockSourceIdentityScan,
-) -> Int {
+) -> Int32 {
   if !child.advancing {
     return -33
   }
@@ -467,7 +467,7 @@ fn open_original_mock_effect_compute(
   child : StoredMockEffectCapture,
   original : MockEffectJournalObservationOriginal,
   managed : @local_host.ClientInstalledManagedRun,
-) -> Int {
+) -> Int32 {
   guard value.physical_starts.get(child.start) is Some(start) else { return -2 }
   if start.mock_effect_compute_started {
     return if start.mock_effect_compute is Some(_) { 0 } else { -33 }
@@ -585,9 +585,9 @@ fn open_original_mock_effect_compute(
 ///|
 fn advance_original_project_capture(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   record : StoredOriginalMetadata,
-) -> Int {
+) -> Int32 {
   guard record.borrow is Ok(borrow) &&
     @buffers.filled_payload_input_bytes(value.pool, borrow) is Some(wire) &&
     wire.length() == 32 else {
@@ -613,10 +613,10 @@ fn advance_original_project_capture(
 fn advance_original_mock_effect_capture(
   value : Instance,
   record : StoredOriginalMetadata,
-  start : Int,
-  occurrence : Int,
+  start : Int32,
+  occurrence : Int32,
   wire : Bytes,
-) -> Int {
+) -> Int32 {
   let (original, managed) = match
     mock_effect_capture_current(value, start, occurrence) {
     Ok(selected) => selected
@@ -705,7 +705,7 @@ fn finish_original_mock_effect_capture(
   value : Instance,
   record : StoredOriginalMetadata,
   child : StoredMockEffectCapture,
-) -> Int {
+) -> Int32 {
   let start = child.start
   let occurrence = child.occurrence
   match mock_effect_capture_current(value, start, occurrence) {
@@ -737,7 +737,7 @@ fn finish_original_mock_effect_capture(
 fn close_original_mock_effect_capture(
   value : Instance,
   child : StoredMockEffectCapture,
-) -> Int {
+) -> Int32 {
   child.advancing = false
   if child.identity_scan is Some(scan) {
     // The existing Host close export cannot reenter a running Wasm call.

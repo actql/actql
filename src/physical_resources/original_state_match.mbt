@@ -12,7 +12,7 @@ pub fn[T] original_state_document_block_matches(
   claim : FundedReadClaim[T],
   origin : T,
   document : OriginalStateDocument,
-  position : Int,
+  position : Int32,
 ) -> Result[Bool, OriginalReadIssue] {
   let descriptor = claim.descriptor
   let n = descriptor.reservations.length()

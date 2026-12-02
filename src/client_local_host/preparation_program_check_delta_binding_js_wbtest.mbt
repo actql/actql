@@ -1,15 +1,15 @@
 ///|
 fn funded_original_delta_binding_parent() -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
   @stage_results.LocalProgramRead,
 ) raise {
   let (parent, owner, input, read) = funded_original_imported_parent()
   while @stage_results.local_program_read_phase(read) ==
         PipelineCoreImportedEvidence {
-    advance_program_check_source_topology(owner).unwrap() |> ignore
-    reconcile_program_check_source_topology(owner).unwrap()
+    advance_program_check_source_topology(owner) |> ignore
+    reconcile_program_check_source_topology(owner)
   }
   (parent, owner, input, read)
 }
@@ -26,11 +26,11 @@ test "same Request advances original empty explicit-binding table into operation
       parent.capacity,
       input,
     ).unwrap()
-    advance_program_check_source_topology(owner).unwrap() |> ignore
+    advance_program_check_source_topology(owner) |> ignore
     let (peak, held) = owner.source_body_quote.unwrap()
     let old = owner.topology_replaced_bytes
     assert_eq(owner.environment_scratch, Some(peak + old - held))
-    reconcile_program_check_source_topology(owner).unwrap()
+    reconcile_program_check_source_topology(owner)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + held - old, before.1 + held - old)),
@@ -41,8 +41,13 @@ test "same Request advances original empty explicit-binding table into operation
   }
   assert_eq(steps, 1)
   assert_eq(@stage_results.local_program_read_phase(read), PipelineCoreSteps)
-  assert_true(advance_program_check_source_topology(owner) is Err(WrongPhase))
-  clear_program_check_preparation(owner).unwrap()
+  assert_true(
+    (Ok(advance_program_check_source_topology(owner)) catch {
+      issue => Err(issue)
+    })
+    is Err(WrongPhase),
+  )
+  clear_program_check_preparation(owner)
   assert_eq(@stage_results.local_program_read_phase(read), Cleared)
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).reserved_retention_bytes, 0L)
@@ -76,7 +81,9 @@ test "explicit-binding one-short metadata admission preserves original phase and
         1L
       },
     ).unwrap()
-    let refused = advance_program_check_source_topology(owner)
+    let refused = Ok(advance_program_check_source_topology(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -90,12 +97,9 @@ test "explicit-binding one-short metadata admission preserves original phase and
     )
     assert_eq(owner.topology_observed_work, work)
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    assert_eq(
-      advance_program_check_source_topology(owner).unwrap(),
-      PipelineCoreSteps,
-    )
+    assert_eq(advance_program_check_source_topology(owner), PipelineCoreSteps)
     assert_eq(owner.topology_observed_work, work)
-    clear_program_check_preparation(owner).unwrap()
+    clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(
       @resources.ledger_usage(parent.ledger).reserved_retention_bytes,

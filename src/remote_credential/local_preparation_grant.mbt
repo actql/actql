@@ -3,6 +3,7 @@
 /// retained here, not just its CID. Native Work must separately supply its opaque
 /// first-start witness and current authority before any protected observation.
 /// This value cannot mint that operational witness or authorize mutation.
+#derive(Eq, Debug)
 pub(all) struct LocalPreparationCredentialScope {
   account_configuration_cid : String
   account_id : String
@@ -23,14 +24,14 @@ pub(all) struct LocalPreparationCredentialScope {
   run_invocation_cid : String
   submission_scope_cid : String
   unit_definition_cid : String
-} derive(Eq, Debug)
+}
 
 ///|
 struct LocalPreparationCredentialGrant {
   issuer_authority : String
   scope : LocalPreparationCredentialScope
   expires_unix_ms : Int64
-  max_uses : Int
+  max_uses : Int32
   grant_cid : String
 }
 
@@ -38,7 +39,7 @@ struct LocalPreparationCredentialGrant {
 struct LocalPreparationCredentialUse {
   grant : LocalPreparationCredentialGrant
   use_id : String
-  use_ordinal : Int
+  use_ordinal : Int32
   use_cid : String
 }
 
@@ -172,7 +173,7 @@ pub fn prepare_local_preparation_credential_grant(
   issuer_authority : String,
   scope : LocalPreparationCredentialScope,
   expires_unix_ms : Int64,
-  max_uses : Int,
+  max_uses : Int32,
 ) -> Result[LocalPreparationCredentialGrant, RemoteCredentialIssue] {
   if !bounded_text(issuer_authority, 512) ||
     !valid_local_preparation_credential_scope(scope) ||
@@ -225,7 +226,7 @@ pub fn local_preparation_credential_grant_scope(
 ///|
 pub fn local_preparation_credential_grant_limits(
   grant : LocalPreparationCredentialGrant,
-) -> (Int, Int64) {
+) -> (Int32, Int64) {
   (grant.max_uses, grant.expires_unix_ms)
 }
 

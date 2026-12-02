@@ -4,7 +4,7 @@
 struct ManagedFixedComputeDemand {
   compute : FixedCompute
   receipt : @execution.ManagedOutputValueReceipt
-  ceiling : Int
+  ceiling : Int32
   usage : FixedComputeDemandUsage
 }
 
@@ -37,7 +37,7 @@ fn managed_fixed_receipt_matches(
 pub fn measure_managed_fixed_compute_demand(
   compute : FixedCompute,
   receipt : @execution.ManagedOutputValueReceipt,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
   physical : @execution.FixedInputGuardMeasureLimits,
   input_demand? : FixedImportDemand,
 ) -> Result[ManagedFixedComputeDemand, NativeDemandIssue] {
@@ -62,7 +62,7 @@ pub fn managed_fixed_compute_demand_matches(
   value : ManagedFixedComputeDemand,
   compute : FixedCompute,
   receipt : @execution.ManagedOutputValueReceipt,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
 ) -> Bool {
   physical_equal(value.compute, compute) &&
   physical_equal(value.receipt, receipt) &&

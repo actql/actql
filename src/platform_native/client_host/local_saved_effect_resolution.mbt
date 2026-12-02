@@ -33,7 +33,7 @@ fn emit_saved_effect_resolution(
   actor : String,
   decision : String,
   decided_at : String,
-  approval_evidence_cid? : String? = None,
+  approval_evidence_cid~ : String? = None,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
   for

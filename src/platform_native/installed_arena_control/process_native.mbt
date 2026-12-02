@@ -31,7 +31,7 @@ pub(all) enum InstalledArenaProcessAcquisition {
   PreparedProcess(InstalledArenaProcess)
   PendingProcess(
     InstalledArenaProcess,
-    @bootstrap.NativeBackedProcessRegionIssue
+    @bootstrap.NativeBackedProcessRegionIssue,
   )
 }
 
@@ -54,7 +54,7 @@ pub fn InstalledArenaHost::prepare_process(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
   slot_path : String,
-  descriptor : Int,
+  descriptor : Int32,
   nonce : Int64,
   retained : Int64,
   execution : Int64,
@@ -103,7 +103,7 @@ pub fn InstalledArenaHost::prepare_process(
 fn InstalledArenaProcess::prepare_original(
   self : InstalledArenaProcess,
   slot_path : String,
-  descriptor : Int,
+  descriptor : Int32,
   nonce : Int64,
   retained : Int64,
   execution : Int64,
@@ -244,7 +244,7 @@ pub fn InstalledArenaHost::process_descriptors(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
   process : InstalledArenaProcess,
-) -> Result[(Int, Int), @bootstrap.NativeBackedProcessRegionIssue] {
+) -> Result[(Int32, Int32), @bootstrap.NativeBackedProcessRegionIssue] {
   match self.require_process_current(domain, process) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -264,7 +264,7 @@ pub fn InstalledArenaHost::process_backing_descriptor(
   self : InstalledArenaHost,
   domain : InstalledArenaDomain,
   process : InstalledArenaProcess,
-) -> Result[Int, @bootstrap.NativeBackedProcessRegionIssue] {
+) -> Result[Int32, @bootstrap.NativeBackedProcessRegionIssue] {
   match self.require_process_current(domain, process) {
     Err(issue) => return Err(issue)
     Ok(_) => ()

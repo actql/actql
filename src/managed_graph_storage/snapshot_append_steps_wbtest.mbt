@@ -2,7 +2,7 @@
 fn snapshot_test_identity(
   name : String,
   key : String,
-  composite? : Bool = false,
+  composite~ : Bool = false,
 ) -> String {
   "{\"definition\":\"" +
   name +
@@ -19,7 +19,7 @@ fn snapshot_test_identity(
 ///|
 fn snapshot_test_node(
   key : String,
-  composite? : Bool = false,
+  composite~ : Bool = false,
 ) -> @decode.Cursor {
   cursor(
     "{\"id\":" +
@@ -53,8 +53,8 @@ fn snapshot_test_edge(
 ///|
 fn complete_snapshot_append(
   state : GraphSnapshotAppend,
-  quantum : Int,
-) -> Result[Int, Issue] raise {
+  quantum : Int32,
+) -> Result[Int32, Issue] raise {
   let mut total = 0
   for _ in 0..<10000 {
     let poll = advance_graph_snapshot_append(state, quantum)

@@ -4,10 +4,10 @@
 fn prepare_row_listing_progress(
   profile : @environment.FileListProfile?,
   request : @sourcequery.ParameterizedRequest,
-  max_pattern_units : Int,
+  max_pattern_units : Int32,
   reference_issuer : @admitted.ReferenceIssuer?,
   rows : RowListingRows?,
-  retention? : RowListingRetention? = None,
+  retention~ : RowListingRetention? = None,
 ) -> Result[RowListingProgress?, RowSourceIssue] {
   guard profile is Some(profile) else { return Ok(None) }
   if reference_issuer is None {
@@ -36,10 +36,10 @@ fn prepare_row_listing_progress(
 // The same RowRun's retained-metadata inventory, not a second input, Ledger
 // or listing permission. Usage comes from the original typed admission once.
 priv struct RowListingRetention {
-  max_nodes : Int
-  max_text : Int
-  mut nodes : Int
-  mut text : Int
+  max_nodes : Int32
+  max_text : Int32
+  mut nodes : Int32
+  mut text : Int32
 }
 
 ///|
@@ -56,7 +56,7 @@ priv struct RowListingProgress {
   mut preflight : @source.JsonSourcePreflight?
   mut parser : @source.JsonParse?
   mut page : RowListingPage?
-  mut work : Int
+  mut work : Int32
   mut next_token : String?
   mut request_pending : Bool
   mut attempts : Int64
@@ -69,9 +69,9 @@ priv struct RowListingProgress {
 ///|
 fn new_row_listing_progress(
   limits : Array[(String, Int64)],
-  resolved_rows? : RowListingRows? = None,
-  selection? : RowFileSelection? = None,
-  retention? : RowListingRetention? = None,
+  resolved_rows~ : RowListingRows? = None,
+  selection~ : RowFileSelection? = None,
+  retention~ : RowListingRetention? = None,
 ) -> RowListingProgress {
   {
     limits: limits.copy(),
@@ -125,23 +125,23 @@ fn clear_row_listing_tokens(progress : RowListingProgress) -> Unit {
 priv struct RowListingPage {
   items : Array[@decode.Cursor]
   next_token : String?
-  mut index : Int
-  mut emitted : Int
+  mut index : Int32
+  mut emitted : Int32
   mut cells : Array[@admitted.CheckedValue?]?
   mut prior : Array[@admitted.CheckedValue?]?
-  mut column : Int
+  mut column : Int32
   mut equality : @admitted.CompleteEquality?
   mut selector : ListingSelectionCursor?
   mut selected : Bool?
   mut duplicate : Bool
-  mut checked_path : Int
-  mut retention_before : (Int, Int)?
+  mut checked_path : Int32
+  mut retention_before : (Int32, Int32)?
 }
 
 ///|
 pub enum RowListingPagePoll {
-  ListingPageContinue(work~ : Int)
-  ListingPageComplete(rows~ : Int, work~ : Int)
+  ListingPageContinue(work~ : Int32)
+  ListingPageComplete(rows~ : Int32, work~ : Int32)
 }
 
 ///|
@@ -254,8 +254,8 @@ fn begin_row_source_listing_page(
   read : RowSourceRead,
   body : Bytes,
   elapsed_ms : Int64,
-  received_bytes? : Int64 = body.length().to_int64(),
-  parsed? : @source.Node? = None,
+  received_bytes~ : Int64 = body.length().to_int64(),
+  parsed~ : @source.Node? = None,
 ) -> Result[Unit, RowSourceIssue] {
   guard read.open && read.listing is Some(progress) else {
     return Err(ListingProtocol)
@@ -373,7 +373,7 @@ fn listing_named_cell(
 // physical page is counted once at admission, not once per poll/quantum.
 fn advance_row_source_listing_page(
   read : RowSourceRead,
-  quantum : Int,
+  quantum : Int32,
   elapsed_ms : Int64,
 ) -> Result[RowListingPagePoll, RowSourceIssue] {
   guard read.open &&

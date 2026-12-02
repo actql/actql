@@ -1,8 +1,8 @@
 ///|
 fn bounded_group_fixture(
   rows : String,
-  max_work? : Int = 1000,
-  max_entries? : Int = 1000,
+  max_work~ : Int32 = 1000,
+  max_entries~ : Int32 = 1000,
 ) -> (@bounded.Control, BoundedGroupExecution, CompletedOutput) raise {
   let (control, execution, source) = bounded_group_start(
     rows,
@@ -19,8 +19,8 @@ fn bounded_group_start(
   rows : String,
   aggregates : String,
   fragment : Bool,
-  max_work? : Int = 1000,
-  max_entries? : Int = 1000,
+  max_work~ : Int32 = 1000,
+  max_entries~ : Int32 = 1000,
 ) -> (
   @bounded.Control,
   Result[BoundedGroupExecution, BoundedGroupIssue],
@@ -44,13 +44,13 @@ fn bounded_relation_start(
   operation : String,
   retained : String,
   fragment : Bool,
-  max_output_rows? : Int = 10,
-  max_work? : Int = 1000,
-  max_entries? : Int = 1000,
-  name_bytes? : Int = 10000,
-  constrain? : (GeneratedSequence) -> GeneratedSequence = generated => generated,
-  numeric? : NumericAggregateExecution? = None,
-  input_live? : Ref[Bool]? = None,
+  max_output_rows~ : Int32 = 10,
+  max_work~ : Int32 = 1000,
+  max_entries~ : Int32 = 1000,
+  name_bytes~ : Int32 = 10000,
+  constrain~ : (GeneratedSequence) -> GeneratedSequence = generated => generated,
+  numeric~ : NumericAggregateExecution? = None,
+  input_live~ : Ref[Bool]? = None,
 ) -> (
   @bounded.Control,
   Result[BoundedGroupExecution, BoundedGroupIssue],
@@ -695,10 +695,10 @@ test "pivot output funds original measured rows before transfer and keeps refusa
 
 ///|
 fn bounded_number_group_workspace_fixture(
-  max_entries : Int,
-  rows? : String? = None,
-  counts? : Bool = false,
-  input_live? : Ref[Bool]? = None,
+  max_entries : Int32,
+  rows~ : String? = None,
+  counts~ : Bool = false,
+  input_live~ : Ref[Bool]? = None,
 ) -> (@bounded.Control, BoundedGroupExecution, CompletedOutput) raise {
   let profile = @numeric.builtin_profile()
   let reduction = @numeric.select(

@@ -14,7 +14,7 @@ fn relation_document_test_text() -> String {
 fn relation_document_test_admit(
   declaration : RowDeclaration,
   text : String,
-  writable? : Array[String] = ["choices", "amount", "label"],
+  writable~ : Array[String] = ["choices", "amount", "label"],
 ) -> Result[RelationTargetDocument, RowSourceIssue] {
   admit_relation_target_document(
     declaration,
@@ -604,7 +604,7 @@ fn mock_document_warehouse() -> RowDeclaration {
 }
 
 ///|
-fn mock_document_text(count? : String = "4") -> String {
+fn mock_document_text(count~ : String = "4") -> String {
   "{\"salesforce\":{\"Account\":{\"key\":[\"id\"],\"rows\":[" +
   "{\"id\":\"001Acme\",\"name\":\"Acme Corp\",\"description\":\"Evaluating a competitor; usage down since June.\",\"Churn_Risk__c\":\"low\",\"Risk_Reason__c\":null}," +
   "{\"id\":\"001Globex\",\"name\":\"Globex Inc\",\"description\":\"Several support tickets about the new pricing.\",\"Churn_Risk__c\":\"medium\",\"Risk_Reason__c\":null}]}}," +

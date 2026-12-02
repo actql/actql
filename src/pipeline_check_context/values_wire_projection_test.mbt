@@ -1,14 +1,21 @@
 ///|
 test "Values limit retains typed construction and independent complete-wire bounds" {
   let cells = wire_bound_cells()
-  let bound = check_values_wire_bound(cells, 0, values_wire_claim(25), 25, 7, 2).unwrap()
+  let bound = @pipeline_check_context.check_values_wire_bound(
+    cells,
+    0,
+    values_wire_claim(25),
+    25,
+    7,
+    2,
+  ).unwrap()
   let limits : @wire.LimitLimits = {
     max_bytes: 784,
     max_nodes: 25,
     max_depth: 4,
     max_candidates: 1,
   }
-  let result = create_values_wire_limit(bound, limits).unwrap()
+  let result = @pipeline_check_context.create_values_wire_limit(bound, limits).unwrap()
   assert_true(physical_equal(result.bound, bound))
   // These are the independently pinned complete wire size/node counts minus
   // the fixed 95-byte/one-node identity field, not product-derived expectations.

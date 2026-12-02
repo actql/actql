@@ -117,7 +117,7 @@ test "Graph row WITH alias lowers the existing edge bridge once" {
     ", `rows` AS (FROM `g` |> edge_rows() |> SELECT edge_key, labels) FROM `rows` |> ORDER BY edge_key",
   )
   let body = semantic(program)
-  assert_eq(body.split("\"edge_rows\":true").length(), 2)
+  assert_eq(body.split("\"edge_rows\":true").count(), 2)
   assert_true(body.contains("\"fields\":[\"edge_key\",\"labels\"]"))
   match
     @check.check_parsed_with_evidence(
@@ -146,7 +146,7 @@ test "Graph row source rejects invented selection arguments and Carrier changes"
       syntax_limits(),
     ).unwrap()
     assert_true(
-      compile_query_script(
+      @query_program.compile_query_script(
         script,
         { ..fixture_context(), inputs: [], },
         construction_limits(),

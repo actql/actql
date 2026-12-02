@@ -5,8 +5,8 @@
 struct OriginalCurrentStateWrite[T] {
   mut park : OriginalResourcePark[T]?
   mut writer : @encode.Writer?
-  total : Int
-  mut position : Int
+  total : Int32
+  mut position : Int32
 }
 
 ///|
@@ -181,7 +181,7 @@ pub fn[T] cancel_original_current_state_write(
 ///|
 pub fn[T] advance_original_current_state_write(
   value : OriginalCurrentStateWrite[T],
-  quantum : Int,
+  quantum : Int32,
 ) -> OriginalStateWritePoll {
   if quantum <= 0 {
     return StateWriteFailed(InvalidQuantum, work=0)

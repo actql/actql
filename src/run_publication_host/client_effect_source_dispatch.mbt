@@ -50,7 +50,7 @@ fn client_effect_source_fragment(
 /// This identity grants neither a start claim nor approval or physical input.
 pub fn issue_client_effect_task_fragment(
   materials : ClientEffectRunMaterials,
-  task : Int,
+  task : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientEffectSourceDispatchIssue] {
   match
     bind_client_effect_compiled_run(
@@ -89,7 +89,7 @@ pub fn issue_client_effect_task_fragment(
 /// credential, approval or acquisition is created here.
 pub fn prepare_client_effect_source_input_binding(
   compilation : ClientEffectCompilation,
-  request? : ClientRequestIdentity? = None,
+  request~ : ClientRequestIdentity? = None,
 ) -> Result[@remote.RemoteInputBinding, ClientEffectSourceDispatchIssue] {
   match client_effect_source_fragment(compilation) {
     Ok(_) => ()
@@ -202,7 +202,7 @@ pub fn prepare_client_effect_source_dispatch(
   allowed : ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
   request : ClientRequestIdentity,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_id : String,
   selected : ClientValuesSiteSelection,
 ) -> Result[@remote.DispatchRequest, ClientEffectSourceDispatchIssue] {
@@ -224,8 +224,8 @@ fn client_effect_checked_task_dispatch(
   allowed : ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
   request : ClientRequestIdentity,
-  task : Int,
-  task_attempt : Int,
+  task : Int32,
+  task_attempt : Int32,
   dispatch_id : String,
   selected : ClientValuesSiteSelection,
   input : @remote.RemoteInputBinding,

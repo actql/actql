@@ -36,7 +36,7 @@ struct ClientEffectDirectSourcesPublication {
 
 ///|
 priv struct ClientLocalSourceUnitContribution {
-  slot : Int
+  slot : Int32
   request : @encode.EncodedDocument
   request_cid : String
   retention : @publication.PublicationContract
@@ -80,11 +80,11 @@ pub fn client_effect_direct_sources_publication_observation(
 /// individual Source contribution enters the old single-producer issuer.
 pub fn prepare_client_effect_combined_source_unit(
   value : ClientEffectDirectSourcesPublication,
-  unit : Int,
+  unit : Int32,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectCombinedSourceUnit, ClientEffectAcquiredEvidenceIssue] {
   prepare_client_effect_source_unit_body(
     client_effect_direct_source_unit_inputs(value),
@@ -112,11 +112,11 @@ fn client_effect_direct_source_unit_inputs(
 /// Measure the same original Unit used by the final-context constructor.
 pub fn client_effect_combined_source_unit_construction_geometry(
   value : ClientEffectDirectSourcesPublication,
-  unit : Int,
+  unit : Int32,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, @encode.EncodingConstructionGeometry)],
   ClientEffectAcquiredEvidenceIssue,
@@ -136,11 +136,11 @@ pub fn client_effect_combined_source_unit_construction_geometry(
 /// Prepare the same Unit semantics without synthesizing a whole-Run observation.
 pub fn prepare_client_effect_source_unit(
   value : ClientEffectSourceUnitInputs,
-  unit : Int,
+  unit : Int32,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectCombinedSourceUnit, ClientEffectAcquiredEvidenceIssue] {
   prepare_client_effect_source_unit_body(
     value,
@@ -158,15 +158,15 @@ pub fn prepare_client_effect_source_unit(
 // source policy. This single issuer retains the Request and builds the
 // retention, acquisition scope, ordering and Relation from that observation.
 fn prepare_client_local_source_unit_contribution(
-  slot : Int,
+  slot : Int32,
   original : ClientDirectSourceOriginal,
   input : @publication.RunEvidenceValue,
   evidence : @publication.RunEvidenceValue,
   identity : @query.CapturedSourceRelationIdentity,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientLocalSourceUnitContribution,
   ClientEffectAcquiredEvidenceIssue,
@@ -242,11 +242,11 @@ fn prepare_client_effect_source_unit_body(
     @publication.PublicationContract,
     @publication.RunEvidenceValue,
   )?,
-  unit : Int,
+  unit : Int32,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectCombinedSourceUnit, ClientEffectAcquiredEvidenceIssue] {
   let owner = value.owner
   let source = value.source
@@ -426,7 +426,7 @@ pub fn client_effect_combined_source_unit_dependency_bodies(
 ///|
 pub fn client_effect_combined_source_unit_catalog_subject(
   value : ClientEffectCombinedSourceUnit,
-) -> (@checked.CheckedProgram, Int, Int) {
+) -> (@checked.CheckedProgram, Int32, Int32) {
   (
     @checked.effect_program_static_checked_computation(
       value.original.owner.candidate,
@@ -439,7 +439,7 @@ pub fn client_effect_combined_source_unit_catalog_subject(
 ///|
 pub fn client_effect_combined_source_unit_catalog_dependencies_at(
   value : ClientEffectCombinedSourceUnit,
-  index : Int,
+  index : Int32,
 ) -> Result[Array[(String, String)], ClientEffectAcquiredEvidenceIssue] {
   guard value.contributions.get(index) is Some(part) else {
     return Err(Dependency(MissingDependency))
@@ -452,17 +452,17 @@ pub fn client_effect_combined_source_unit_catalog_dependencies_at(
 ///|
 pub fn client_effect_combined_source_unit_catalog_bodies(
   value : ClientEffectCombinedSourceUnit,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((Int, Int, Int) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[Array[(String, String, String)], ClientEffectAcquiredEvidenceIssue] {
   let program = @checked.effect_program_static_checked_computation(
     value.original.owner.candidate,
   )
   let bodies = []
   let seen : Map[String, Bool] = Map([])
-  let mut remaining = Int::min(max_bytes, 16777216)
+  let mut remaining = Int32::min(max_bytes, 16777216)
   for index in 0..<value.contributions.length() {
     let references = match
       client_effect_combined_source_unit_catalog_dependencies_at(value, index) {
@@ -513,9 +513,9 @@ pub fn issue_combined_source_client_effect_local_result_artifact(
   run_definition : @publication.PublicationContract,
   run_invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientEffectLocalResultArtifact,
   ClientEffectLocalResultArtifactIssue,
@@ -550,9 +550,9 @@ pub fn issue_combined_source_client_effect_unit_result_artifact(
   run_definition : @publication.PublicationContract,
   run_invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientEffectLocalResultArtifact,
   ClientEffectLocalResultArtifactIssue,
@@ -587,9 +587,9 @@ fn build_combined_source_client_effect_result_artifact(
     @publication.PublicationContract,
     @publication.RunEvidenceValue,
   )?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientEffectLocalResultArtifact,
   ClientEffectLocalResultArtifactIssue,
@@ -780,9 +780,9 @@ pub fn issue_preconsumer_client_effect_unit_result_artifact(
   receipt : @execution.CompletedRelationExportReceipt,
   admission : @publication.RunPublicationAdmission,
   run_definition : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientEffectLocalResultArtifact,
   ClientEffectLocalResultArtifactIssue,
@@ -806,7 +806,7 @@ pub fn issue_preconsumer_client_effect_unit_result_artifact(
 ///|
 fn client_effect_source_unit_definition(
   value : ClientEffectSourceUnitInputs,
-  unit : Int,
+  unit : Int32,
 ) -> Result[(String, String, String), ClientEffectAcquiredEvidenceIssue] {
   let owner = value.owner
   let source = value.source
@@ -837,11 +837,11 @@ fn client_effect_source_unit_definition(
 /// other names select their existing PublicationContract constructor layout.
 pub fn client_effect_source_unit_construction_geometry(
   value : ClientEffectSourceUnitInputs,
-  unit : Int,
+  unit : Int32,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, @encode.EncodingConstructionGeometry)],
   ClientEffectAcquiredEvidenceIssue,
@@ -860,11 +860,11 @@ pub fn client_effect_source_unit_construction_geometry(
 ///|
 fn measure_client_effect_source_unit(
   value : ClientEffectSourceUnitInputs,
-  unit : Int,
+  unit : Int32,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   allow_single_source~ : Bool,
 ) -> Result[
   Array[(String, @encode.EncodingConstructionGeometry)],
@@ -990,7 +990,7 @@ pub fn client_effect_combined_source_public_result_evidence_refs(
   inputs : @strategy.CapturedEffectInputs,
   combined : ClientEffectCombinedSourceUnit,
   artifact : ClientEffectLocalResultArtifact,
-  result : Int,
+  result : Int32,
   invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
 ) -> Result[
@@ -1061,9 +1061,9 @@ pub fn client_effect_source_unit_artifact_construction_geometry(
   result_name : String,
   receipt : @execution.CompletedRelationExportReceipt,
   admission : @publication.RunPublicationAdmission,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, @encode.EncodingConstructionGeometry)],
   ClientEffectLocalResultArtifactIssue,
@@ -1095,9 +1095,9 @@ fn measure_client_effect_unit_result_artifact(
   result_name : String,
   receipt : @execution.CompletedRelationExportReceipt,
   admission : @publication.RunPublicationAdmission,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, @encode.EncodingConstructionGeometry)],
   ClientEffectLocalResultArtifactIssue,
@@ -1156,10 +1156,10 @@ pub fn issue_client_effect_direct_sources_computation_receipt(
   definitions : Array[@publication.PublicationContract],
   artifacts : Array[@publication.PublicationContract],
   manifest : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  funding : ((Int64) -> Bool, (Int, Int, Int) -> Bool),
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  funding : ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool),
 ) -> Result[
   @publication.PublicationContract,
   @publication.RunReceiptIssuanceIssue,
@@ -1206,8 +1206,8 @@ pub fn issue_client_effect_direct_sources_computation_receipt(
 /// retained array backings along with the newly admitted evidence and Invoke.
 pub fn client_effect_direct_sources_publication_retained_bytes(
   value : ClientEffectDirectSourcesPublication,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Int64? {
   let source = value.source
   let original = source.original
@@ -1261,7 +1261,7 @@ pub fn client_effect_direct_sources_publication_retained_bytes(
 /// still own this identity. This never goes back to the provider.
 pub fn client_effect_combined_source_unit_relation_dependencies(
   value : ClientEffectCombinedSourceUnit,
-  index : Int,
+  index : Int32,
 ) -> ((String, String), (String, String))? {
   guard value.contributions.get(index) is Some(part) &&
     value.original.source.captures.get(part.slot) is Some(source) &&

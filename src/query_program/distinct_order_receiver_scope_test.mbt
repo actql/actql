@@ -6,7 +6,7 @@ fn distinct_order_receiver_seed() -> String {
 }
 
 ///|
-fn distinct_order_receiver_context() -> Context {
+fn distinct_order_receiver_context() -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       distinct_order_receiver_seed(),
@@ -82,7 +82,7 @@ test "DISTINCT ORDER shadowed range preserves a numeric alias's property type re
   let expected = distinct_order_receiver_expected(true)
   assert_distinct_order_receiver_type_refusal(expected)
   for receiver_path in ["payload.score", "(payload).score", "`PAYLOAD`.`score`"] {
-    let actual = compile(
+    let actual = @query_program.compile(
       @query.parse_query(
         "SELECT DISTINCT score AS original_score, -score AS payload FROM objects AS payload ORDER BY " +
         receiver_path +
@@ -104,7 +104,7 @@ test "DISTINCT ORDER keeps a selected input path when its range is not shadowed"
     @check.check_parsed(expected, check_environment(), None, check_limits())
     is Checked(_),
   )
-  let actual = compile(
+  let actual = @query_program.compile(
     @query.parse_query(
       "SELECT DISTINCT score AS original_score, -score AS payload FROM objects AS original ORDER BY original.score + 1 NULLS LAST",
       syntax_limits(),

@@ -1,20 +1,22 @@
 ///|
 /// Observation purposes never supply execution or disclosure authority.
+#derive(Eq, Debug)
 pub(all) enum ObservationPurpose {
   CustomerTelemetry
   ServiceOperations
-} derive(Eq, Debug)
+}
 
 ///|
 /// The Host has already authorized these installation references. This owner
 /// binds them before optional aggregation; it does not authorize a destination.
+#derive(Eq)
 struct ObservationScope {
   workspace : String
   authority : String
   destination_revision : String
   disclosure_revision : String
   purpose : ObservationPurpose
-} derive(Eq)
+}
 
 ///|
 fn scope_label(value : String) -> Bool {

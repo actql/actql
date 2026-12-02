@@ -1,31 +1,33 @@
 ///|
+#derive(Eq, Debug)
 pub(all) struct PreparationLimits {
-  max_work : Int
-  max_input_work : Int
-  max_operand_work : Int
-} derive(Eq, Debug)
+  max_work : Int32
+  max_input_work : Int32
+  max_operand_work : Int32
+}
 
 ///|
+#derive(Eq, Debug)
 pub(all) enum PreparationIssue {
   InvalidLimits
   WorkLimit
   ForeignBindings
   ForeignGraphInputs
   ForeignSequenceApplications
-  MissingSequenceApplication(Int)
-  InvalidSequenceProof(Int)
-  UnknownSubject(Int)
-  UnsupportedProof(Int)
-  MissingDependency(Int, Int)
-  CyclicDependency(Int)
-  Application(Int, Issue)
+  MissingSequenceApplication(Int32)
+  InvalidSequenceProof(Int32)
+  UnknownSubject(Int32)
+  UnsupportedProof(Int32)
+  MissingDependency(Int32, Int32)
+  CyclicDependency(Int32)
+  Application(Int32, Issue)
   Collection(ApplicationIssue)
-} derive(Eq, Debug)
+}
 
 ///|
 priv enum PreparationFrame {
-  Visit(Int)
-  Finish(Int)
+  Visit(Int32)
+  Finish(Int32)
 }
 
 ///|
@@ -43,10 +45,10 @@ pub fn prepare_derived_applications(
   pipeline : @pipeline.CheckedPipeline,
   claims : @wire.ProgramClaims,
   limits : PreparationLimits,
-  bindings? : CountBindings? = None,
-  graph_inputs? : @graph_input.GraphInputs? = None,
-  sequences? : @sequence.Applications? = None,
-  producers? : Array[Applications] = [],
+  bindings~ : CountBindings? = None,
+  graph_inputs~ : @graph_input.GraphInputs? = None,
+  sequences~ : @sequence.Applications? = None,
+  producers~ : Array[Applications] = [],
 ) -> Result[Applications, PreparationIssue] {
   if limits.max_work < 0 ||
     limits.max_input_work < 0 ||
@@ -123,7 +125,7 @@ pub fn prepare_derived_applications(
       }
     }
   }
-  let subjects : Map[String, Int] = Map([])
+  let subjects : Map[String, Int32] = Map([])
   for step in 0..<steps {
     subjects[subject_ref(pipeline, step).unwrap()] = step
   }

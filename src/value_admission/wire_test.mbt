@@ -2,9 +2,9 @@
 fn assert_wire(
   value : @value_admission.CheckedValue,
   expected : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Unit raise {
   let out = @encode.writer(bytes, nodes, depth)
   @value_admission.emit_wire_value(value.value, out)
@@ -58,7 +58,7 @@ test "resumable typed wire yields inside a long nested Text and cancels" {
   while !done && polls < 100 {
     let before = @encode.writer_progress(writer).0
     done = @value_admission.advance_wire_emit(cursor)
-    largest = Int::max(largest, @encode.writer_progress(writer).0 - before)
+    largest = Int32::max(largest, @encode.writer_progress(writer).0 - before)
     polls += 1
   }
   assert_true(done && polls > 3)

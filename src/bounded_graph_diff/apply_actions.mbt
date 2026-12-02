@@ -138,12 +138,12 @@ priv struct ActionAdmission {
   limits : Limits
   result : ActionSet
   seen : Map[String, Bool]
-  mut remaining_text : Int
+  mut remaining_text : Int32
   mut phase : ActionsPhase
-  mut kind : Int
+  mut kind : Int32
   mut array : @decode.Cursor?
-  mut count : Int
-  mut index : Int
+  mut count : Int32
+  mut index : Int32
   mut previous : String?
   mut before : @decode.Cursor?
   mut after : @decode.Cursor?
@@ -154,13 +154,13 @@ priv struct ActionAdmission {
 
 ///|
 priv enum ActionsPoll {
-  ActionsContinue(work~ : Int)
-  ActionsComplete(work~ : Int)
-  ActionsFailed(work~ : Int)
+  ActionsContinue(work~ : Int32)
+  ActionsComplete(work~ : Int32)
+  ActionsFailed(work~ : Int32)
 }
 
 ///|
-fn action_workspace_slots(limits : Limits) -> Int? {
+fn action_workspace_slots(limits : Limits) -> Int32? {
   // The identity's admitted value, object-name/sort indexes and wire frames
   // coexist with the action arrays. Text has its separate byte ceiling. This
   // is conservative preparation admission, not a total-Graph memory theorem.
@@ -211,7 +211,7 @@ fn start_actions(
 }
 
 ///|
-fn advance_actions(value : ActionAdmission, quantum : Int) -> ActionsPoll {
+fn advance_actions(value : ActionAdmission, quantum : Int32) -> ActionsPoll {
   let mut used = 0
   while used < quantum {
     used += 1

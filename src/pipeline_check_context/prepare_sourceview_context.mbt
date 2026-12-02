@@ -18,12 +18,12 @@ pub fn prepare_sourceview_context(
   materials : Array[Array[CapacityMaterial]],
   source_limits : @stage_results.LocalProgramLimits,
   limits : LocalContextLimits,
-  proof_owners? : Array[Array[(Int, Int, Int)]]? = None,
-  input_owners? : Array[Array[(Int, Int, Int, Int)]]? = None,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  capacity_inputs? : ProgramCapacityInputs? = None,
-  model_tasks? : @environment.ModelTasks? = None,
-  derived_capacity_limits? : @wire.Limits? = None,
+  proof_owners~ : Array[Array[(Int32, Int32, Int32)]]? = None,
+  input_owners~ : Array[Array[(Int32, Int32, Int32, Int32)]]? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  capacity_inputs~ : ProgramCapacityInputs? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
+  derived_capacity_limits~ : @wire.Limits? = None,
 ) -> Result[SelectedPolicyContext, SourceViewContextIssue] {
   let original = match
     prepare_sourceview_context_input(
@@ -68,7 +68,9 @@ pub fn sourceview_context_input_source(
 ///|
 /// Original completed entrance work, excluding its already retained view
 /// registration prefix. Missing failed entrance Usage is handled separately.
-pub fn sourceview_context_input_work(original : SourceViewContextInput) -> Int {
+pub fn sourceview_context_input_work(
+  original : SourceViewContextInput,
+) -> Int32 {
   original.program.extra - original.program.prior
 }
 
@@ -90,16 +92,16 @@ pub fn prepare_sourceview_context_input(
   locals : @local_inputs.ProgramEnvironmentInputs,
   source_limits : @stage_results.LocalProgramLimits,
   limits : LocalContextLimits,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  model_tasks? : @environment.ModelTasks? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
 ) -> Result[SourceViewContextInput, SourceViewContextIssue] {
   if !local_context_limits_valid(limits) {
     return Err(InvalidLimits)
   }
   let source_limits = {
     ..source_limits,
-    max_work: Int::min(source_limits.max_work, limits.stages.max_work),
-    max_text_bytes: Int::min(
+    max_work: Int32::min(source_limits.max_work, limits.stages.max_work),
+    max_text_bytes: Int32::min(
       source_limits.max_text_bytes,
       limits.stages.max_text_bytes,
     ),
@@ -125,10 +127,10 @@ pub fn prepare_sourceview_context_from_input(
   original : SourceViewContextInput,
   supplied : @decode.Cursor?,
   materials : Array[Array[CapacityMaterial]],
-  proof_owners? : Array[Array[(Int, Int, Int)]]? = None,
-  input_owners? : Array[Array[(Int, Int, Int, Int)]]? = None,
-  capacity_inputs? : ProgramCapacityInputs? = None,
-  derived_capacity_limits? : @wire.Limits? = None,
+  proof_owners~ : Array[Array[(Int32, Int32, Int32)]]? = None,
+  input_owners~ : Array[Array[(Int32, Int32, Int32, Int32)]]? = None,
+  capacity_inputs~ : ProgramCapacityInputs? = None,
+  derived_capacity_limits~ : @wire.Limits? = None,
 ) -> Result[SelectedPolicyContext, SourceViewContextIssue] {
   let program = original.program
   let { views, limits: source_limits, prior, .. } = program
@@ -201,7 +203,7 @@ pub fn sourceview_context_topology_read(
 /// admitted at its original constructor; the read retains that exact prefix.
 pub fn sourceview_context_topology_entry_work_bound(
   original : SourceViewContextInput,
-) -> Int? {
+) -> Int32? {
   guard original.program.topology is Ready else { return None }
   Some(@stages.stage_count(original.program.source))
 }

@@ -9,10 +9,10 @@ priv struct ScalarSnapshotLayout {
 
 ///|
 fn scalar_snapshot_layout(
-  fields : Int,
-  name_bytes : Int,
-  rows : Int,
-  total_text_bytes? : Int? = None,
+  fields : Int32,
+  name_bytes : Int32,
+  rows : Int32,
+  total_text_bytes~ : Int32? = None,
 ) -> ScalarSnapshotLayout? {
   if fields < 0 ||
     name_bytes < 0 ||
@@ -55,7 +55,7 @@ fn scalar_snapshot_layout(
     quoted_tokens: quoted.to_int(),
     quoted_utf16_units: text.to_int(),
     longest_quoted_utf16: if total_text_bytes is Some(_) {
-      Int::max(name_bytes, text.to_int())
+      Int32::max(name_bytes, text.to_int())
     } else {
       name_bytes
     },
@@ -202,7 +202,7 @@ fn scalar_snapshot_layout(
   guard compilation_writer_ancestry_layout(
       n.to_int() + 2,
       3,
-      Int::max(2, fields),
+      Int32::max(2, fields),
       2,
       1,
       bytes.to_int(),
@@ -323,7 +323,7 @@ fn scalar_snapshot_layout(
 /// A canonical field may still be NFC_QC=Maybe. Borrow the canonical owner's
 /// actual construction inventory; only the shared owner prices its units.
 fn scalar_snapshot_name_normalization_layout(
-  units : Int,
+  units : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @canonical.nfc_lf_construction_extent(units) is Some(extent) else {
     return None

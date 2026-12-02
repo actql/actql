@@ -55,12 +55,12 @@ if (process.argv.includes('--write')) {
 const moonPath = 'src/run_publication/model_call_slot.generated_test.mbt';
 const moonSource = '// Generated independent model identity admission vectors.\n' +
   vectors.cases.map(fixture => `\n///|\ntest ${JSON.stringify('model identity: ' + fixture.id)} {\n` +
-    `  let issued = seal_run_evidence_value(${JSON.stringify(fixture.kind)},\n` +
+    `  let issued = @run_publication.seal_run_evidence_value(${JSON.stringify(fixture.kind)},\n` +
     `    ${JSON.stringify(fixture.expected_canonical_bytes)}, 10000, 1000, 20).unwrap()\n` +
-    `  assert_eq(run_evidence_value_identity(issued), ${JSON.stringify(fixture.expected_cid)})\n` +
-    `  let reconstructed = admit_run_evidence_value(${JSON.stringify(fixture.kind)},\n` +
-    `    run_evidence_value_json(issued), 10000, 1000, 20).unwrap()\n` +
-    `  assert_eq(run_evidence_value_identity(reconstructed), run_evidence_value_identity(issued))\n` +
+    `  assert_eq(@run_publication.run_evidence_value_identity(issued), ${JSON.stringify(fixture.expected_cid)})\n` +
+    `  let reconstructed = @run_publication.admit_run_evidence_value(${JSON.stringify(fixture.kind)},\n` +
+    `    @run_publication.run_evidence_value_json(issued), 10000, 1000, 20).unwrap()\n` +
+    `  assert_eq(@run_publication.run_evidence_value_identity(reconstructed), @run_publication.run_evidence_value_identity(issued))\n` +
     `}\n`).join('');
 const moon = execFileSync(process.env.MOON_HOME
   ? join(process.env.MOON_HOME, 'bin/moonfmt') : 'moonfmt', ['-'],

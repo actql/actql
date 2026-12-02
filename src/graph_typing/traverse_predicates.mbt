@@ -7,7 +7,7 @@ fn traversal_hop_candidates(
   direction : Direction,
   types : Array[String]?,
   b : Budget,
-) -> (Array[Int], Array[Int]) raise Stop {
+) -> (Array[Int32], Array[Int32]) raise Stop {
   let profile = @carrier.graph_definition(graph)
   let edges = []
   for edge in 0..<@carrier.graph_edge_count(profile) {
@@ -53,7 +53,7 @@ fn traversal_hop_candidates(
 fn traversal_definition_properties(
   profile : @carrier.GraphDefinition,
   entity : EntityKind,
-  definition : Int,
+  definition : Int32,
 ) -> @carrier.Knowledge {
   let element = if entity == Edges {
     @carrier.graph_edge_element(
@@ -69,17 +69,17 @@ fn traversal_definition_properties(
 fn traversal_common_scope(
   profile : @carrier.GraphDefinition,
   entity : EntityKind,
-  candidates : Array[Int],
+  candidates : Array[Int32],
   at : @decode.Cursor,
   b : Budget,
-) -> (@carrier.Knowledge, Array[Array[Int]]) raise Stop {
+) -> (@carrier.Knowledge, Array[Array[Int32]]) raise Stop {
   let total = if entity == Edges {
     @carrier.graph_edge_count(profile)
   } else {
     @carrier.graph_node_count(profile)
   }
   spend(b, at, total)
-  let positions : Array[Array[Int]] = []
+  let positions : Array[Array[Int32]] = []
   for _ in 0..<total {
     positions.push([])
   }
@@ -93,7 +93,7 @@ fn traversal_common_scope(
       charge(b, at, name)
       let mut joined = field.contract.unwrap()
       let mut common = true
-      let candidate_positions : Array[Int] = []
+      let candidate_positions : Array[Int32] = []
       for definition in candidates {
         let properties = traversal_definition_properties(
           profile, entity, definition,
@@ -155,9 +155,9 @@ fn check_traversal_hop_predicates(
   edge_where : @decode.Cursor?,
   node_where : @decode.Cursor?,
   parameters : @parameter.Declarations?,
-  max_tokens : Int,
+  max_tokens : Int32,
   b : Budget,
-) -> Result[(TraversalHop, Int), MatchIssue] {
+) -> Result[(TraversalHop, Int32), MatchIssue] {
   try {
     let profile = @carrier.graph_definition(graph)
     let empty = @carrier.rows(

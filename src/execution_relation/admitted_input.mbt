@@ -3,14 +3,14 @@
 /// field contracts. This owns its row containers, not acquisition authority.
 struct AdmittedInput {
   owner : @lower.BoundPrepared
-  input_index : Int
+  input_index : Int32
   buffer : AdmittedRowBuffer
 }
 
 ///|
 priv struct AdmittedRowBuffer {
   schema : @schema.Schema
-  max_rows : Int
+  max_rows : Int32
   budget : ValueBudget
   mut rows : Array[Array[@admitted.Value]]
   mut presence_rows : Array[AdmittedRelationRow]
@@ -23,8 +23,8 @@ priv struct AdmittedRowBuffer {
 ///|
 pub fn prepare_admitted_input(
   owner : @lower.BoundPrepared,
-  input_index : Int,
-  max_rows : Int,
+  input_index : Int32,
+  max_rows : Int32,
   limits : ValueLimits,
 ) -> Result[AdmittedInput, CaptureIssue] {
   if max_rows < 0 {
@@ -97,7 +97,7 @@ fn revoke_admitted_buffer(input : AdmittedRowBuffer) -> Unit {
 /// Overwrite before pop because non-JS arrays retain references in unused slots.
 fn advance_admitted_buffer_reclamation(
   input : AdmittedRowBuffer,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool {
   advance_admitted_buffer_reclamation_counted(input, quantum).0
 }
@@ -106,8 +106,8 @@ fn advance_admitted_buffer_reclamation(
 // Count actual private reference removals, never cleanup calls or Compute work.
 fn advance_admitted_buffer_reclamation_counted(
   input : AdmittedRowBuffer,
-  quantum : Int,
-) -> (Bool, Int) {
+  quantum : Int32,
+) -> (Bool, Int32) {
   if !input.open && !input.reclaiming {
     return (true, 0)
   }
@@ -174,8 +174,8 @@ fn append_admitted_buffer(
 ///|
 fn append_admitted_buffer_cells(
   input : AdmittedRowBuffer,
-  width : Int,
-  read : (Int) -> @admitted.CheckedValue?,
+  width : Int32,
+  read : (Int32) -> @admitted.CheckedValue?,
 ) -> Result[Unit, CaptureIssue] {
   if !input.open || input.reading {
     return Err(ClosedCapture)
@@ -238,8 +238,8 @@ fn append_admitted_buffer_values(
 ///|
 fn append_admitted_row(
   input : AdmittedRowBuffer,
-  supplied_width : Int,
-  read : (Int) -> @admitted.CheckedValue?,
+  supplied_width : Int32,
+  read : (Int32) -> @admitted.CheckedValue?,
 ) -> Result[Unit, CaptureIssue] {
   let width = @schema.field_count(input.schema)
   if supplied_width != width {
@@ -314,7 +314,7 @@ pub fn finish_admitted_input(
 /// before entry. No row admission, authorization or logical hashing is repeated.
 pub fn finish_ordered_admitted_input(
   input : AdmittedInput,
-  order : Array[Int],
+  order : Array[Int32],
 ) -> Result[CapturedRows, CaptureIssue] {
   let buffer = input.buffer
   if !buffer.open || buffer.reading {
