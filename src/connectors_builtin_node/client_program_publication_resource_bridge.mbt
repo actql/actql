@@ -163,12 +163,12 @@ pub fn client_program_prepare_commit_validation(
   capture : @client_local_host.ClientProgramCapture,
   definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
-  derivations : Array[@publication.PublicationContract],
-  orderings : Array[@publication.PublicationContract],
-  retentions : Array[@publication.PublicationContract],
-  bindings : Array[@publication.PublicationContract],
+  definitions : FixedArray[@publication.PublicationContract],
+  artifacts : FixedArray[@publication.PublicationContract],
+  derivations : FixedArray[@publication.PublicationContract],
+  orderings : FixedArray[@publication.PublicationContract],
+  retentions : FixedArray[@publication.PublicationContract],
+  bindings : FixedArray[@publication.PublicationContract],
   manifest : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
   captured_run : @publication.PublicationContract,
@@ -179,7 +179,7 @@ pub fn client_program_prepare_commit_validation(
   @client_local_host.ClientProgramValidation,
   @client_local_host.ClientProgramValidationIssue,
 ] {
-  @client_local_host.prepare_program_commit_validation(
+  @client_local_host.prepare_program_commit_validation_from_fixed_arrays(
     capture, definition, invocation, definitions, artifacts, derivations, orderings,
     retentions, bindings, manifest, receipt, captured_run, request, attempt, index,
   )

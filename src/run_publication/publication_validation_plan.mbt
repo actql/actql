@@ -217,6 +217,7 @@ pub fn prepare_fixed_original_effect_free_commit_validation(
   request : PublicationContract,
   attempt : PublicationContract,
   index_entry : PublicationContract,
+  retained~ : CapturedRunIssuancePreparation? = None,
 ) -> PublicationValidationPlan? {
   prepare_owned_original_effect_free_commit_validation(
     run_definition,
@@ -233,7 +234,7 @@ pub fn prepare_fixed_original_effect_free_commit_validation(
     request,
     attempt,
     index_entry,
-    None,
+    retained,
   )
 }
 

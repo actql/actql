@@ -341,35 +341,156 @@ fn prepare_program_commit_validation_funded(
     ClientProgramValidationIssue,
   ])?,
 ) -> Result[ClientProgramValidation, ClientProgramValidationIssue] {
+  prepare_program_commit_validation_observing(
+    capture, run_definition, invocation, definitions, artifacts, derivations,
+    orderings, retentions, bindings, manifest, receipt, captured_run, request,
+    attempt, index_entry, read_funding,
+    Array::length, prepare_array_program_commit_validation_plan,
+  )
+}
+
+///|
+/// The Node entry retains the raw contract inventories until the original
+/// Program validation funds its private copies.
+pub fn prepare_program_commit_validation_from_fixed_arrays(
+  capture : ClientProgramCapture,
+  run_definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  definitions : FixedArray[@publication.PublicationContract],
+  artifacts : FixedArray[@publication.PublicationContract],
+  derivations : FixedArray[@publication.PublicationContract],
+  orderings : FixedArray[@publication.PublicationContract],
+  retentions : FixedArray[@publication.PublicationContract],
+  bindings : FixedArray[@publication.PublicationContract],
+  manifest : @publication.PublicationContract,
+  receipt : @publication.PublicationContract,
+  captured_run : @publication.PublicationContract,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  index_entry : @publication.PublicationContract,
+) -> Result[ClientProgramValidation, ClientProgramValidationIssue] {
+  prepare_program_commit_validation_observing(
+    capture, run_definition, invocation, definitions, artifacts, derivations,
+    orderings, retentions, bindings, manifest, receipt, captured_run, request,
+    attempt, index_entry, None,
+    FixedArray::length, prepare_fixed_program_commit_validation_plan,
+  )
+}
+
+///|
+fn prepare_array_program_commit_validation_plan(
+  run_definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  definitions : Array[@publication.PublicationContract],
+  artifacts : Array[@publication.PublicationContract],
+  derivations : Array[@publication.PublicationContract],
+  orderings : Array[@publication.PublicationContract],
+  retentions : Array[@publication.PublicationContract],
+  bindings : Array[@publication.PublicationContract],
+  manifest : @publication.PublicationContract,
+  receipt : @publication.PublicationContract,
+  captured_run : @publication.PublicationContract,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  index_entry : @publication.PublicationContract,
+  issuer : @publication.CapturedRunIssuancePreparation,
+) -> @publication.PublicationValidationPlan? {
+  @publication.prepare_original_effect_free_commit_validation(
+    run_definition, invocation, definitions, artifacts, derivations, orderings,
+    retentions, bindings, manifest, receipt, captured_run, request, attempt,
+    index_entry, retained=Some(issuer),
+  )
+}
+
+///|
+fn prepare_fixed_program_commit_validation_plan(
+  run_definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  definitions : FixedArray[@publication.PublicationContract],
+  artifacts : FixedArray[@publication.PublicationContract],
+  derivations : FixedArray[@publication.PublicationContract],
+  orderings : FixedArray[@publication.PublicationContract],
+  retentions : FixedArray[@publication.PublicationContract],
+  bindings : FixedArray[@publication.PublicationContract],
+  manifest : @publication.PublicationContract,
+  receipt : @publication.PublicationContract,
+  captured_run : @publication.PublicationContract,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  index_entry : @publication.PublicationContract,
+  issuer : @publication.CapturedRunIssuancePreparation,
+) -> @publication.PublicationValidationPlan? {
+  @publication.prepare_fixed_original_effect_free_commit_validation(
+    run_definition, invocation, definitions, artifacts, derivations, orderings,
+    retentions, bindings, manifest, receipt, captured_run, request, attempt,
+    index_entry, retained=Some(issuer),
+  )
+}
+
+///|
+fn[R] prepare_program_commit_validation_observing(
+  capture : ClientProgramCapture,
+  run_definition : @publication.PublicationContract,
+  invocation : @publication.PublicationContract,
+  definitions : R,
+  artifacts : R,
+  derivations : R,
+  orderings : R,
+  retentions : R,
+  bindings : R,
+  manifest : @publication.PublicationContract,
+  receipt : @publication.PublicationContract,
+  captured_run : @publication.PublicationContract,
+  request : @publication.PublicationContract,
+  attempt : @publication.PublicationContract,
+  index_entry : @publication.PublicationContract,
+  read_funding : ((ClientProgramValidationReadDemand) -> Result[
+    Unit,
+    ClientProgramValidationIssue,
+  ])?,
+  contract_count : (R) -> Int32,
+  prepare_plan : (
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    R, R, R, R, R, R,
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    @publication.PublicationContract,
+    @publication.CapturedRunIssuancePreparation,
+  ) -> @publication.PublicationValidationPlan?,
+) -> Result[ClientProgramValidation, ClientProgramValidationIssue] {
   let value = match new_program_validation(capture, true) {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let slots = definitions.length().to_int64() +
-    artifacts.length().to_int64() +
-    derivations.length().to_int64() +
-    orderings.length().to_int64() +
-    retentions.length().to_int64() +
-    bindings.length().to_int64()
+  let slots = contract_count(definitions).to_int64() +
+    contract_count(artifacts).to_int64() +
+    contract_count(derivations).to_int64() +
+    contract_count(orderings).to_int64() +
+    contract_count(retentions).to_int64() +
+    contract_count(bindings).to_int64()
   match fund_validation_inventory(value, slots, 6, read_funding~) {
     Err(issue) => return validation_failure(value, issue)
     Ok(_) => ()
   }
   // Imported currentness may mutate caller arrays. Never copy more members
   // than the same original growth just funded. Plan snapshots actual members.
-  if definitions.length().to_int64() +
-    artifacts.length().to_int64() +
-    derivations.length().to_int64() +
-    orderings.length().to_int64() +
-    retentions.length().to_int64() +
-    bindings.length().to_int64() >
+  if contract_count(definitions).to_int64() +
+    contract_count(artifacts).to_int64() +
+    contract_count(derivations).to_int64() +
+    contract_count(orderings).to_int64() +
+    contract_count(retentions).to_int64() +
+    contract_count(bindings).to_int64() >
     slots {
     return validation_failure(value, Owner(Policy))
   }
   guard capture.issuer is Some(issuer) else {
     return validation_failure(value, Owner(ForeignOriginal))
   }
-  guard @publication.prepare_original_effect_free_commit_validation(
+  guard prepare_plan(
       run_definition,
       invocation,
       definitions,
@@ -384,7 +505,7 @@ fn prepare_program_commit_validation_funded(
       request,
       attempt,
       index_entry,
-      retained=Some(issuer),
+      issuer,
     )
     is Some(plan) else {
     return validation_failure(value, Owner(Policy))
