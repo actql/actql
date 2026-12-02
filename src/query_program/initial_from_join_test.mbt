@@ -113,8 +113,8 @@ test "initial Relation JOIN stays in the prefix before a typed Carrier call" {
   let text = "WITH r AS (SELECT 9 AS tag) FROM candidates AS c CROSS JOIN r MAX_OUTPUT_ROWS 10 |> to_vectors(id: c.id, vector: c.embedding) |> vectors() |> SELECT id"
   let actual = initial_from_compiled(text, initial_from_vector_context())
   let body = semantic(actual)
-  assert_eq(body.split("\"cross_join\":").length(), 2)
-  assert_eq(body.split("\"to_vectors\":").length(), 2)
+  assert_eq(body.split("\"cross_join\":").count(), 2)
+  assert_eq(body.split("\"to_vectors\":").count(), 2)
   assert_true(body.contains("\"fields\":[\"id\"]"))
   let prefix = text
     .strip_suffix(" |> vectors() |> SELECT id")
@@ -209,7 +209,7 @@ test "three initial JOIN forms retain the same logical Values and nullable outpu
   for program in programs {
     assert_eq(@program.stage_count(program), 1)
     let body = semantic(program)
-    assert_eq(body.split("\"join\":").length(), 2)
+    assert_eq(body.split("\"join\":").count(), 2)
     assert_true(body.contains("\"fields\":[\"id\",\"amount\",\"tag\"]"))
     assert_true(body.contains("\"max_output_rows\":10"))
   }

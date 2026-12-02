@@ -583,8 +583,8 @@ test "JOIN set heads do not capture terminal UPDATE before the complete set" {
   let program = compile(query, pair_context(), construction_limits()).unwrap()
   let body = semantic(program)
   assert_eq(@program.export_count(program), 0)
-  assert_eq(body.split("\"append\":").length() - 1, 1)
-  assert_eq(body.split("\"aql_private_update\":{").length() - 1, 1)
+  assert_eq(body.split("\"append\":").count() - 1, 1)
+  assert_eq(body.split("\"aql_private_update\":{").count() - 1, 1)
   let stages = @program.stages(program)
   let mut capture_aliases = 0
   for stage in stages {

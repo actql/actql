@@ -50,7 +50,7 @@ test "HAVING hidden aggregates reuse only semantically identical input slots" {
       construction_limits(),
     ).unwrap()
     let text = semantic(generated)
-    assert_eq(text.split("\"fn\":").length() - 1, aggregate_count, msg=source)
+    assert_eq(text.split("\"fn\":").count() - 1, aggregate_count, msg=source)
     match
       @check.check_parsed(
         generated,

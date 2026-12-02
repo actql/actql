@@ -5,7 +5,7 @@ fn expect_distinct_filter_calls(source : String) -> Unit raise {
     join_order_context(),
     construction_limits(),
   ).unwrap()
-  assert_eq(semantic(generated).split("\"fn\":").length() - 1, 2, msg=source)
+  assert_eq(semantic(generated).split("\"fn\":").count() - 1, 2, msg=source)
 }
 
 ///|
@@ -77,7 +77,7 @@ test "equal aggregate filters retain common result reuse" {
     join_order_context(),
     construction_limits(),
   ).unwrap()
-  assert_eq(semantic(generated).split("\"fn\":").length() - 1, 1)
+  assert_eq(semantic(generated).split("\"fn\":").count() - 1, 1)
 }
 
 ///|
@@ -136,7 +136,7 @@ test "filter reuse respects equivalent qualified references" {
     join_order_context(),
     construction_limits(),
   ).unwrap()
-  assert_eq(semantic(generated).split("\"fn\":").length() - 1, 1)
+  assert_eq(semantic(generated).split("\"fn\":").count() - 1, 1)
 }
 
 ///|

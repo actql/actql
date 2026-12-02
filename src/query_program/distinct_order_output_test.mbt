@@ -31,8 +31,8 @@ test "SQL DISTINCT ORDER shares its helper and does not reevaluate SELECT" {
   let body = checked_join_order(
     "SELECT DISTINCT x + 1 AS score FROM t ORDER BY -score, -score DESC LIMIT 1",
   )
-  assert_eq(body.split("\"add\":").length(), 2)
-  assert_eq(body.split("\"negate\":").length(), 2)
+  assert_eq(body.split("\"add\":").count(), 2)
+  assert_eq(body.split("\"negate\":").count(), 2)
   assert_true(body.contains("\"distinct\":[\"score\"]"))
   assert_true(body.contains("\"take\":{\"count\":1,\"offset\":0}"))
   assert_true(body.contains("\"fields\":[\"score\"]"))
@@ -43,7 +43,7 @@ test "SQL DISTINCT ORDER reuses the selected expression without a helper" {
   let body = checked_join_order(
     "SELECT DISTINCT x + 1 AS score FROM t ORDER BY x + 1",
   )
-  assert_eq(body.split("\"add\":").length(), 2)
+  assert_eq(body.split("\"add\":").count(), 2)
   assert_false(body.contains("aql_pipe_sort_"))
 }
 

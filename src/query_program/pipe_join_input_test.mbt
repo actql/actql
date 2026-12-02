@@ -81,7 +81,7 @@ test "Pipe JOIN prefix keeps evaluated fields predicates limits and rebound rang
           wire.contains("\"gt\":[{\"field\":\"id\"},{\"literal\":11}]"),
         )
         assert_true(wire.contains("\"take\":{\"count\":1,\"offset\":0}"))
-        assert_eq(wire.split("\"add\":").length(), 2)
+        assert_eq(wire.split("\"add\":").count(), 2)
       }
     }
   }

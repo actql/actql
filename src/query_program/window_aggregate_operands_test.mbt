@@ -125,7 +125,7 @@ test "window argument extraction reuses evaluated aggregate slots without siblin
   let actual = checked_window_aggregate_operand(
     "SELECT t.x AS original, COUNT(*) AS x, LAG(COUNT(*)) OVER (ORDER BY t.x) AS value FROM t GROUP BY t.x ORDER BY original",
   )
-  assert_eq(actual.split("\"fn\":\"count\"").length(), 2)
+  assert_eq(actual.split("\"fn\":\"count\"").count(), 2)
   assert_true(actual.contains("\"expr\":{\"field\":\"aql_select_aggregate_"))
   assert_true(
     compile(

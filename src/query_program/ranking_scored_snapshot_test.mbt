@@ -153,7 +153,7 @@ fn check_scored_snapshot_text(max~ : Bool) -> Unit raise {
       @json.parse(with_carrier_argument(actual, "merge_rankings")),
       @json.parse(with_carrier_argument(control, "merge_rankings")),
     )
-    assert_eq(semantic(actual).split("\"merge_rankings\":").length(), 2)
+    assert_eq(semantic(actual).split("\"merge_rankings\":").count(), 2)
     let body = @json.parse(semantic(actual))
     guard body is Object(root) && root.get("stages") is Some(Array(stages)) else {
       fail("ordinary stage array")

@@ -108,7 +108,7 @@ test "DISTINCT ORDER recognizes binary strict CONCAT without restoring input" {
     ).unwrap()
     let body = semantic(actual)
     assert_eq(body, semantic(expected))
-    assert_eq(body.split("\"concat_strict\":").length(), 2)
+    assert_eq(body.split("\"concat_strict\":").count(), 2)
     assert_true(body.contains("\"field\":\"value\",\"nulls\":\"last\""))
     assert_false(body.contains("aql_pipe_sort_"))
     assert_true(
@@ -146,7 +146,7 @@ test "strict CONCAT reuse preserves argument order arity and clause receivers" {
       concat_reuse_context(),
       construction_limits(),
     ).unwrap()
-    assert_eq(semantic(actual).split("\"concat_strict\":").length(), count)
+    assert_eq(semantic(actual).split("\"concat_strict\":").count(), count)
     assert_true(
       @check.check_parsed(actual, check_environment(), None, check_limits())
       is Checked(_),
@@ -174,7 +174,7 @@ test "Pipe selected strict CONCAT reuses the evaluated slot in ORDER" {
       construction_limits(),
     ).unwrap()
     let body = semantic(actual)
-    assert_eq(body.split("\"concat_strict\":").length(), 2)
+    assert_eq(body.split("\"concat_strict\":").count(), 2)
     assert_true(body.contains("\"field\":\"value\",\"nulls\":\"last\""))
     assert_true(
       @check.check_parsed(actual, check_environment(), None, check_limits())

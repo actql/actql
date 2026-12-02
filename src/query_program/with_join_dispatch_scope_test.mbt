@@ -19,7 +19,7 @@ test "WITH JOIN dispatch installs producer scope before resolving the right inpu
       "\"filter\":{\"gt\":[{\"property\":{\"name\":\"score\",\"value\":{\"field\":\"payload\"}}},{\"literal\":15}]}",
     ),
   )
-  assert_eq(body.split("\"values\":").length(), 3)
+  assert_eq(body.split("\"values\":").count(), 3)
   assert_true(body.contains("\"fields\":[\"id\",\"score\"]"))
 }
 
@@ -32,8 +32,8 @@ test "WITH JOIN right bindings keep their original lexical body and shared input
   let actual = compile(query, join_order_context(), construction_limits()).unwrap()
   check_join_property(actual)
   let body = semantic(actual)
-  assert_eq(body.split("\"values\":").length(), 2)
-  assert_eq(body.split("\"assert_rows\":").length(), 2)
+  assert_eq(body.split("\"values\":").count(), 2)
+  assert_eq(body.split("\"assert_rows\":").count(), 2)
   assert_true(body.contains("\"max_output_rows\":10"))
   assert_eq(@program.stage_count(actual), 1)
 }

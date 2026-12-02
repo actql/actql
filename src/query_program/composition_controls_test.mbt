@@ -127,7 +127,7 @@ test "Effect evaluates pure SET values and refuses foreign Result inputs" {
     @wire.text(@wire.required(assignment, "field").unwrap()).unwrap(),
     fields[1],
   )
-  assert_eq(semantic(computed).split("\"values\":{").length(), 2)
+  assert_eq(semantic(computed).split("\"values\":{").count(), 2)
   let actual = compile(
     @query.parse_query(
       prefix + "updates ID x SET (Name = 'é\\r\\n')",
@@ -154,7 +154,7 @@ test "unshared WITH retains its ordinary Source predicate exactly once" {
     body.contains("\"filter\":{\"eq\":[{\"field\":\"id\"},{\"field\":\"id\"}]}"),
   )
   assert_false(body.contains("\"filter\":{\"literal\":true}"))
-  assert_eq(body.split("\"eq\"").length(), 2)
+  assert_eq(body.split("\"eq\"").count(), 2)
   assert_eq(@program.stage_count(actual), 2)
 }
 

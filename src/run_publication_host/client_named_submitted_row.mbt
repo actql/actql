@@ -41,7 +41,7 @@ pub fn client_submitted_name_index_input(
 
 ///|
 fn submitted_name_authenticator_hex(bytes : Bytes) -> String {
-  let output = StringBuilder(size_hint=64)
+  let output = StringBuilder(capacity=64)
   let digits : FixedArray[Char] = [
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
   ]

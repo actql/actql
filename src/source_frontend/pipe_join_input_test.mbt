@@ -21,9 +21,9 @@ test "captured Pipe JOIN chain uses the existing shared source binding" {
       Err(_) => fail("other frontend issue")
     }
     assert_true(lowered.program is Some(_))
-    assert_eq(lowered.document.split("\"connector\":").length() - 1, 1)
-    assert_eq(lowered.document.split("\"join\":").length() - 1, 2)
-    assert_eq(lowered.document.split("\"max_output_rows\":10").length() - 1, 2)
+    assert_eq(lowered.document.split("\"connector\":").count() - 1, 1)
+    assert_eq(lowered.document.split("\"join\":").count() - 1, 2)
+    assert_eq(lowered.document.split("\"max_output_rows\":10").count() - 1, 2)
     assert_true(lowered.document.contains("\"gt\":[{\"field\":"))
     assert_true(lowered.document.contains("},{\"literal\":2}]"))
     assert_true(lowered.document.contains("\"fields\":[\"id\"]"))

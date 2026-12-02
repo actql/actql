@@ -34,7 +34,7 @@ test "WITH producer alias and row alias after a Graph bridge remain valid" {
     ] {
     let program = compile_with_set(with_graph_alias_prefix() + tail)
     let body = semantic(program)
-    assert_eq(body.split("\"graph\":{").length(), 2)
+    assert_eq(body.split("\"graph\":{").count(), 2)
     match
       @check.check_parsed_with_evidence(
         program,

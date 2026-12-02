@@ -94,7 +94,7 @@ test "sequence Events identity and numeric clock remain with the existing common
   let body = with_carrier_argument(actual, "sequence")
   assert_true(body.contains("\"time\":\"occurred_ms\""))
   assert_true(body.contains("\"id\":\"id\""))
-  assert_eq(semantic(actual).split("\"to_events\":").length(), 2)
+  assert_eq(semantic(actual).split("\"to_events\":").count(), 2)
 }
 
 ///|
@@ -200,7 +200,7 @@ test "sequence shared input and authored limits are retained" {
   assert_true(body.contains("\"max_output_rows\":3"))
   assert_true(body.contains("\"overlap\":\"allow\""))
   assert_true(body.contains("\"contiguity\":\"subsequence\""))
-  assert_eq(semantic(actual).split("\"values\":").length(), 2)
+  assert_eq(semantic(actual).split("\"values\":").count(), 2)
 }
 
 ///|

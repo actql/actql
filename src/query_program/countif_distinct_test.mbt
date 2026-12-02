@@ -82,8 +82,8 @@ test "COUNTIF DISTINCT keeps the authored predicate once in the Program" {
     construction_limits(),
   ).unwrap()
   check_statistical_program(actual)
-  assert_eq(semantic(actual).split("\"distinct\":true").length() - 1, 1)
-  assert_eq(semantic(actual).split("\"gt\":[").length() - 1, 2)
+  assert_eq(semantic(actual).split("\"distinct\":true").count() - 1, 1)
+  assert_eq(semantic(actual).split("\"gt\":[").count() - 1, 2)
   assert_true(semantic(actual).contains("\"fn\":\"count_if\""))
   assert_true(!semantic(actual).contains("\"distinct\":["))
 }

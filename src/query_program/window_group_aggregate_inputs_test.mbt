@@ -82,7 +82,7 @@ test "window aggregate keys reuse evaluated GROUP slots and exclude SELECT sibli
   let actual = checked_window_group_input(
     "SELECT t.x, COUNT(*) AS total, ROW_NUMBER() OVER (ORDER BY COUNT(*) DESC, t.x) AS rn FROM t GROUP BY t.x ORDER BY rn",
   )
-  assert_eq(actual.split("\"fn\":\"count\"").length(), 2)
+  assert_eq(actual.split("\"fn\":\"count\"").count(), 2)
   assert_true(actual.contains("\"field\":\"total\""))
   assert_true(
     compile(

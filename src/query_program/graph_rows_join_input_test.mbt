@@ -39,7 +39,7 @@ test "Graph rows join prefix reuses the existing Relation join owner" {
     NeedsInputs(_) => fail("Graph row JOIN must not add acquisition")
   }
   let body = semantic(actual)
-  assert_eq(body.split("\"node_rows\":true").length(), 2)
+  assert_eq(body.split("\"node_rows\":true").count(), 2)
   assert_true(body.contains("\"max_output_rows\":10"))
   assert_true(
     body.contains("\"select\":{\"tag\":\"right.tag\",\"value\":\"left.p\"}"),

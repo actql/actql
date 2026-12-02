@@ -36,7 +36,7 @@ test "Local Mock complete inventory scopes each delegate and retains one updates
     )
     is Allow(_),
   )
-  assert_eq(wire.split("\"entry_id\":\"local-result-read\"").length(), 2)
+  assert_eq(wire.split("\"entry_id\":\"local-result-read\"").count(), 2)
   assert_eq(
     local_mock_account_configuration_prepared(
       subjects,

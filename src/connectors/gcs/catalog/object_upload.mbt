@@ -226,7 +226,7 @@ fn upload_crc32c(bytes : Bytes) -> String {
   }
   crc = crc ^ 0xffffffff
   @base64.encode(
-    Bytes::makei(4, index => (crc >> (24 - 8 * index)).to_byte()).view(),
+    Bytes::makei(4, index => (crc >> (24 - 8 * index)).to_byte()).exact_view(),
   )
 }
 
@@ -316,7 +316,7 @@ pub fn prepare_object_multipart_upload(
   }
   let boundary = "actql-" + content_hash
   let separator = @utf8.encode("\r\n--" + boundary)
-  if content.find(separator.view()) is Some(_) {
+  if content.find(separator.exact_view()) is Some(_) {
     return Err(InvalidInput)
   }
   let head = @utf8.encode(

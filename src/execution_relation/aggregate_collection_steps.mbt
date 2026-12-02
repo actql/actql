@@ -637,7 +637,7 @@ fn advance_aggregate_string_impl(
         return Err(RowLimit)
       }
       s.allocated = allocated
-      s.builder = Some(StringBuilder(size_hint=s.units.to_int() * 2))
+      s.builder = Some(StringBuilder(capacity=s.units.to_int() * 2))
       s.index = 0
       s.offset = 0
       s.separator = false

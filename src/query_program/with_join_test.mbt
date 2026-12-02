@@ -57,8 +57,8 @@ test "several WITH JOINs have disjoint bindings and share one capture" {
     assert_eq(@program.stage_count(program), 2)
     assert_eq(@program.export_count(program), 1)
     let body = semantic(program)
-    assert_eq(body.split("\"carrier\":\"relation\"").length(), 2)
-    assert_eq(body.split("\"stage\":\"capture\"").length(), 2)
+    assert_eq(body.split("\"carrier\":\"relation\"").count(), 2)
+    assert_eq(body.split("\"stage\":\"capture\"").count(), 2)
   }
 }
 

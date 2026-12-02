@@ -9,8 +9,8 @@ test "initial FROM JOIN and explicit Pipe JOIN share one captured Source" {
   for (source, format) in forms {
     let actual = lower(source, format, Some(registered_test_context())).unwrap()
     assert_true(actual.program is Some(_))
-    assert_eq(actual.document.split("\"connector\":").length() - 1, 1)
-    assert_eq(actual.document.split("\"join\":").length() - 1, 1)
+    assert_eq(actual.document.split("\"connector\":").count() - 1, 1)
+    assert_eq(actual.document.split("\"join\":").count() - 1, 1)
     assert_true(actual.document.contains("\"max_output_rows\":10"))
     assert_true(actual.document.contains("\"fields\":[\"id\"]"))
   }

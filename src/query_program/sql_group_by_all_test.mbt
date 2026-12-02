@@ -158,7 +158,7 @@ test "GROUP BY ALL preserves property input meaning and evaluated key reuse" {
       "SELECT objects.payload.score + 1 AS next, (payload).score AS score, COUNT(*) AS n FROM objects GROUP BY ALL",
     ] {
     let body = semantic(checked_group_property(source))
-    assert_eq(body.split("\"property\":").length(), 2, msg=source)
+    assert_eq(body.split("\"property\":").count(), 2, msg=source)
     assert_true(body.contains("\"by\":[\"aql_group_key_0\"]"), msg=source)
   }
 }

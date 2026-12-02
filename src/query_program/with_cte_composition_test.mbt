@@ -61,8 +61,8 @@ test "WITH CTEs reuse a retained capture through nested and set queries" {
     assert_eq(@program.stage_count(program), 2)
     assert_eq(@program.export_count(program), 1)
     let body = semantic(program)
-    assert_eq(body.split("\"carrier\":\"relation\"").length(), 2)
-    assert_eq(body.split("\"stage\":\"capture\"").length(), 2)
+    assert_eq(body.split("\"carrier\":\"relation\"").count(), 2)
+    assert_eq(body.split("\"stage\":\"capture\"").count(), 2)
     match
       @check.check_parsed(program, check_environment(), None, check_limits()) {
       Checked(_) => ()
@@ -83,7 +83,7 @@ test "WITH CTE scope quotes aliases and does not export them into later WITH" {
     construction_limits(),
   ).unwrap()
   assert_eq(@program.stage_count(valid), 1)
-  assert_eq(semantic(valid).split("\"values\":").length(), 2)
+  assert_eq(semantic(valid).split("\"values\":").count(), 2)
   match @check.check_parsed(valid, check_environment(), None, check_limits()) {
     Checked(_) => ()
     Rejected(diagnostic) => raise @check.diagnostic_cause(diagnostic)

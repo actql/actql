@@ -57,7 +57,7 @@ test "captured parameter projection retains its one original declaration" {
     construction_limits(),
   ).unwrap()
   let body = semantic(actual)
-  assert_eq(body.split("\"$param\":\"p\"").length(), 2)
+  assert_eq(body.split("\"$param\":\"p\"").count(), 2)
   assert_true(body.contains("\"fields\":[\"Id\",\"next_value\"]"))
   match
     @check.check_parsed(
@@ -255,8 +255,8 @@ test "captured original Salesforce UPDATE text retains its scalar Result and Par
   assert_eq(@wire.field_at(original_schema, 1).unwrap().0, "Name")
   assert_eq(@wire.field_at(original_schema, 2).unwrap().0, "payload")
   let body = semantic(actual)
-  assert_eq(body.split("\"$param\":\"next_name\"").length(), 2)
-  assert_eq(body.split("\"$param\":\"record_id\"").length(), 2)
+  assert_eq(body.split("\"$param\":\"next_name\"").count(), 2)
+  assert_eq(body.split("\"$param\":\"record_id\"").count(), 2)
   assert_true(
     body.contains("\"fields\":[\"Id\",\"previous_name\",\"next_name\"]"),
   )

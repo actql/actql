@@ -237,7 +237,7 @@ test "Native generated Content issues and reopens only under its verified Store 
   assert_true(
     output.backing
     .unsafe_reinterpret_as_bytes()
-    .view(end=18)
+    .exact_view(end=18)
     .equal_to_bytes(bytes),
   )
   assert_eq(

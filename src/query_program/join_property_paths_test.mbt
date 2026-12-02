@@ -153,14 +153,14 @@ test "JOIN property ORDER reuses only the same resolved receiver" {
     if same_receiver {
       // Bare input payload and qualified l.payload resolve to the same slot.
       // Reuse its selected score; no additional ORDER property is evaluated.
-      assert_eq(body.split("\"property\":").length(), 2)
+      assert_eq(body.split("\"property\":").count(), 2)
       assert_false(body.contains("aql_join_sort_"))
       assert_true(
         body.contains("\"field\":\"original_score\",\"nulls\":\"last\""),
       )
     } else {
       // The output payload alias selects right.other, a different receiver.
-      assert_eq(body.split("\"property\":").length(), 3)
+      assert_eq(body.split("\"property\":").count(), 3)
       assert_true(body.contains("aql_join_visible"))
     }
     assert_true(
@@ -171,7 +171,7 @@ test "JOIN property ORDER reuses only the same resolved receiver" {
   let reused = checked_join_property(
     "SELECT l.payload.score AS a, l.payload.score AS b FROM objects AS l JOIN others AS r ON l.id = r.id ORDER BY l.payload.score NULLS LAST",
   )
-  assert_eq(reused.split("\"property\":").length(), 3)
+  assert_eq(reused.split("\"property\":").count(), 3)
   assert_false(reused.contains("aql_join_sort_"))
   assert_true(reused.contains("\"field\":\"a\",\"nulls\":\"last\""))
 }

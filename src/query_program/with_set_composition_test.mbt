@@ -66,7 +66,7 @@ test "WITH set uses shared alignment duplicate and bounded ordering owners" {
     ),
   )
   // One hidden expression slot is reused by both terms, then projected away.
-  assert_eq(ordered.split("\"aql_set_sort_1\":").length(), 2)
+  assert_eq(ordered.split("\"aql_set_sort_1\":").count(), 2)
   assert_true(
     ordered.contains(
       "\"sort\":[{\"dir\":\"asc\",\"field\":\"aql_set_sort_1\",\"nulls\":\"first\"},{\"dir\":\"desc\",\"field\":\"aql_set_sort_1\",\"nulls\":\"last\"}]",

@@ -34,14 +34,14 @@ test "partition expressions share evaluated input slots across partition order a
       "SELECT id, ROW_NUMBER() OVER (PARTITION BY COALESCE(payload.bucket, 'missing'), COALESCE(payload.bucket, 'missing') ORDER BY COALESCE(payload.bucket, 'missing'), id) AS pos, RANK() OVER (PARTITION BY COALESCE(payload.bucket, 'missing') ORDER BY id) AS ranking FROM objects ORDER BY id",
     ),
   )
-  assert_eq(wire.split("\"coalesce\":").length(), 2)
-  assert_eq(wire.split("\"property\":").length(), 2)
+  assert_eq(wire.split("\"coalesce\":").count(), 2)
+  assert_eq(wire.split("\"property\":").count(), 2)
   assert_true(
     wire.contains(
       "\"partition_by\":[\"aql_analytic_sort_5\",\"aql_analytic_sort_5\"]",
     ),
   )
-  assert_eq(wire.split("\"analytic\":").length(), 3)
+  assert_eq(wire.split("\"analytic\":").count(), 3)
 }
 
 ///|

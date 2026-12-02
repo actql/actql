@@ -40,7 +40,7 @@ test "SQL grouped subexpressions preserve property receivers and output collisio
     ] {
     let body = semantic(checked_group_property(source))
     assert_eq(
-      body.split("\"property\":").length(),
+      body.split("\"property\":").count(),
       2,
       msg="the grouped receiver is projected once, before GROUP: " + source,
     )

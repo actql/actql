@@ -50,8 +50,8 @@ test "Graph union WITH and chained row entry retain producer names" {
   )
   check_graph_union_source(program)
   let body = semantic(program)
-  assert_eq(body.split("\"graph\":").length(), 2)
-  assert_eq(body.split("\"union_graphs\":").length(), 3)
+  assert_eq(body.split("\"graph\":").count(), 2)
+  assert_eq(body.split("\"union_graphs\":").count(), 3)
   assert_true(body.contains("\"with\":[\"aql_sga_3\",\"aql_with_graph_2\"]"))
   assert_true(body.contains("\"node_properties\":{\"p\":\"number_mean\"}"))
 }

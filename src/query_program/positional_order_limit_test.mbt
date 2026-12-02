@@ -24,7 +24,7 @@ test "positional anonymous scalar retains explicit inner order and limit" {
     NeedsInputs(_) => fail("closed two-row input")
   }
   let wire = semantic(program)
-  assert_eq(wire.split("\"negate\":").length(), 2)
+  assert_eq(wire.split("\"negate\":").count(), 2)
   assert_true(
     wire.contains(
       "\"sort\":[{\"dir\":\"desc\",\"field\":\"x\",\"nulls\":\"last\"}]",

@@ -43,7 +43,7 @@ test "OVER key reuse retains distinct current and original Pipe values" {
       "FROM objects AS original |> SET payload = other |> SELECT id, ROW_NUMBER() OVER (PARTITION BY COALESCE((original.payload).bucket, 'missing') ORDER BY id) AS before, RANK() OVER (PARTITION BY COALESCE(payload.bucket, 'missing') ORDER BY id) AS `current` |> ORDER BY id",
     ),
   )
-  assert_eq(body.split("\"coalesce\":").length() - 1, 2)
+  assert_eq(body.split("\"coalesce\":").count() - 1, 2)
   assert_true(body.contains("\"value\":{\"field\":\"payload\"}"))
   assert_true(body.contains("\"value\":{\"field\":\"aql_pipe_set_3\"}"))
 }
@@ -63,7 +63,7 @@ test "OVER key reuse distinguishes explicit object and Relation range receivers"
     is Checked(_),
   )
   let body = semantic(program)
-  assert_eq(body.split("\"property\":").length() - 1, 1)
+  assert_eq(body.split("\"property\":").count() - 1, 1)
   assert_true(body.contains("\"field\":\"score\""))
   assert_true(body.contains("\"value\":{\"field\":\"payload\"}"))
 }

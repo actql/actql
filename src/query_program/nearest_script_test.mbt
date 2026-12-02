@@ -87,7 +87,7 @@ test "NEAREST WITH aliases retain one shared seed with both key roles" {
     nearest_context(),
     construction_limits(),
   ).unwrap()
-  assert_eq(semantic(actual).split("\"values\":").length(), 2)
+  assert_eq(semantic(actual).split("\"values\":").count(), 2)
   assert_true(semantic(actual).contains("\"cardinality\":\"many_to_one\""))
   assert_false(semantic(actual).contains("\"cardinality\":\"one_to_one\""))
   match

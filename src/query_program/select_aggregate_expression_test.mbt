@@ -50,7 +50,7 @@ test "SELECT aggregate expression reuses only identical input meanings" {
       construction_limits(),
     ).unwrap()
     assert_eq(
-      semantic(program).split("\"fn\":").length() - 1,
+      semantic(program).split("\"fn\":").count() - 1,
       calls,
       msg=source,
     )

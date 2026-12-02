@@ -25,7 +25,7 @@ test "Farm fingerprint matches upstream vectors at every block and short-range b
       (193, -4607613093606640252L),
       (257, 6951152463520653364L),
     ] {
-    let text = StringBuilder(size_hint=count)
+    let text = StringBuilder(capacity=count)
     for i in 0..<count {
       text.write_char("abcdef0123456789!"[i % 17].to_int().unsafe_to_char())
     }

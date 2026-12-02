@@ -83,7 +83,7 @@ test "aggregate Boolean keys preserve scope and per-call filters" {
     "SELECT STRING_AGG(IF(id / (id - id) = 0, name, name), '|' WHERE FALSE ORDER BY payload.score IS NULL, id) AS names FROM objects",
   )
   assert_true(semantic(masked).contains("\"filter\":{\"literal\":false}"))
-  assert_eq(semantic(masked).split("\"derive\":").length(), 2)
+  assert_eq(semantic(masked).split("\"derive\":").count(), 2)
 }
 
 ///|

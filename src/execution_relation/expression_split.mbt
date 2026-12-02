@@ -149,7 +149,7 @@ fn split_part_boundary(
     // The sizing pass has already admitted all UTF-16 units and array slots.
     // Exact capacity preserves the pinned builder's transfer-only finish.
     state.text_builder = Some(
-      StringBuilder(size_hint=(end - state.part_start) * 2),
+      StringBuilder(capacity=(end - state.part_start) * 2),
     )
     state.emission = state.part_start
     state.part_end = end

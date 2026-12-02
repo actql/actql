@@ -71,7 +71,7 @@ test "aggregate member reuse keeps SELECT input and HAVING alias receivers separ
       )
       is Checked(_),
     )
-    assert_eq(semantic(actual).split("\"fn\":\"count\"").length() - 1, count)
+    assert_eq(semantic(actual).split("\"fn\":\"count\"").count() - 1, count)
   }
 }
 
@@ -90,7 +90,7 @@ test "aggregate member reuse keeps explicit object and range receivers separate"
     is Checked(_),
   )
   let body = semantic(actual)
-  assert_eq(body.split("\"fn\":\"count\"").length() - 1, 2)
+  assert_eq(body.split("\"fn\":\"count\"").count() - 1, 2)
   assert_true(body.contains("\"field\":\"score\""))
   assert_true(body.contains("\"value\":{\"field\":\"payload\"}"))
 }
@@ -105,7 +105,7 @@ test "aggregate member reuse preserves DISTINCT filter and ordering differences"
       "SELECT STRING_AGG(name, '|' ORDER BY payload.score NULLS LAST, id) AS names FROM objects HAVING STRING_AGG(name, '|' ORDER BY (payload).score NULLS FIRST, id) = 'c|b|a'",
     ] {
     let actual = checked_aggregate_property_order(text)
-    assert_eq(semantic(actual).split("\"fn\":").length() - 1, 2, msg=text)
+    assert_eq(semantic(actual).split("\"fn\":").count() - 1, 2, msg=text)
   }
 }
 
@@ -114,7 +114,7 @@ test "hidden aggregate member calls also share their evaluated result" {
   let actual = checked_aggregate_property_order(
     "SELECT COUNT(*) AS n FROM objects HAVING COUNT(payload.score) > 0 AND COUNT((objects.payload).`SCORE`) < 10",
   )
-  assert_eq(semantic(actual).split("\"fn\":\"count\"").length() - 1, 2)
+  assert_eq(semantic(actual).split("\"fn\":\"count\"").count() - 1, 2)
 }
 
 ///|

@@ -915,7 +915,7 @@ fn[I, P] finish_request_static_explanation_output(
     Ok(_) => ()
   }
   guard current() else { return Err(Preparation(ForeignOriginal)) }
-  let builder = StringBuilder(size_hint=extent)
+  let builder = StringBuilder(capacity=extent)
   builder.write_string(static_explanation_context_prefix)
   builder.write_string(facets.context)
   builder.write_string(static_explanation_facts_prefix)
@@ -1004,7 +1004,7 @@ fn[I, P] render_working_static_explanation(
   if extent > bytes {
     return Err(Encoding(@encode.OutputLimit))
   }
-  let report = StringBuilder(size_hint=extent)
+  let report = StringBuilder(capacity=extent)
   report.write_string(narrative.summary)
   report.write_char('\n')
   for line in narrative.context {

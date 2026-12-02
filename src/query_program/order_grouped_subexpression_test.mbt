@@ -62,7 +62,7 @@ test "ORDER grouped subexpressions keep nullable properties and hidden aggregate
       "SELECT payload.score + 1 AS first, payload.score + 1 AS second, COUNT(*) AS n FROM objects GROUP BY payload.score + 1 ORDER BY n + (objects.payload.score + 1)",
     ] {
     let body = semantic(checked_group_property(source))
-    assert_eq(body.split("\"property\":").length() - 1, 1, msg=source)
+    assert_eq(body.split("\"property\":").count() - 1, 1, msg=source)
   }
 }
 
@@ -100,11 +100,11 @@ test "ORDER grouped subexpressions distinguish output object receivers" {
     }
     let body = semantic(actual)
     assert_eq(
-      body.split("\"property\":").length() - 1,
+      body.split("\"property\":").count() - 1,
       property_count,
       msg=order,
     )
-    assert_eq(body.split("\"$param\":").length() - 1, 1)
+    assert_eq(body.split("\"$param\":").count() - 1, 1)
   }
 }
 

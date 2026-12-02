@@ -64,8 +64,8 @@ test "Graph Delta source preserves quoted WITH bindings and MATCH continuation" 
     ] {
     let actual = graph_delta_source_compile(graph_delta_source_prefix() + tail)
     let body = semantic(actual)
-    assert_eq(body.split("\"graph\":").length(), 2)
-    assert_eq(body.split("\"apply_graph_delta\":").length(), 2)
+    assert_eq(body.split("\"graph\":").count(), 2)
+    assert_eq(body.split("\"apply_graph_delta\":").count(), 2)
     assert_true(body.contains("\"field\":\"delta\""))
     match
       @check.check_parsed_with_evidence(

@@ -84,7 +84,7 @@ test "analytic partition properties preserve current and Pipe snapshot slots" {
   )
   assert_true(wire.contains("\"value\":{\"field\":\"payload\"}"))
   assert_true(wire.contains("\"value\":{\"field\":\"aql_pipe_set_3\"}"))
-  assert_eq(wire.split("\"analytic\":").length(), 3)
+  assert_eq(wire.split("\"analytic\":").count(), 3)
 }
 
 ///|
@@ -94,13 +94,13 @@ test "analytic partition properties share evaluation and retain repeated keys" {
       "SELECT id, ROW_NUMBER() OVER (PARTITION BY payload.bucket, payload.bucket ORDER BY payload.bucket, id) AS pos, RANK() OVER (PARTITION BY payload.bucket, payload.bucket ORDER BY payload.bucket, id) AS ranking FROM objects ORDER BY id",
     ),
   )
-  assert_eq(wire.split("\"property\":").length(), 2)
+  assert_eq(wire.split("\"property\":").count(), 2)
   assert_true(
     wire.contains(
       "\"partition_by\":[\"aql_analytic_sort_5\",\"aql_analytic_sort_5\"]",
     ),
   )
-  assert_eq(wire.split("\"analytic\":").length(), 2)
+  assert_eq(wire.split("\"analytic\":").count(), 2)
 }
 
 ///|

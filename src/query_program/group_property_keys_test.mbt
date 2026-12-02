@@ -98,7 +98,7 @@ test "GROUP property keys reuse resolved input meanings across SELECT spellings"
     ] {
     let body = semantic(checked_group_property(source))
     assert_eq(
-      body.split("\"property\":").length(),
+      body.split("\"property\":").count(),
       2,
       msg="the selected key is evaluated once, before grouping",
     )
@@ -125,8 +125,8 @@ test "GROUP property keys retain qualified references inside computed keys" {
     "SELECT objects.payload.score + 1 AS next, COUNT(*) AS n FROM objects GROUP BY payload.score + 1 HAVING next > 10 ORDER BY next",
   )
   let body = semantic(program)
-  assert_eq(body.split("\"property\":").length(), 2)
-  assert_eq(body.split("\"add\":").length(), 2)
+  assert_eq(body.split("\"property\":").count(), 2)
+  assert_eq(body.split("\"add\":").count(), 2)
   assert_true(body.contains("\"fields\":[\"next\",\"n\"]"))
 }
 

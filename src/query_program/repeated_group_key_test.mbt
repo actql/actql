@@ -85,7 +85,7 @@ test "SQL GROUP reuse preserves different resolved receivers and Pipe output ali
   let distinct = checked_group_property(
     "SELECT payload.score AS `current`, other.score AS original, COUNT(*) AS n FROM objects GROUP BY payload.score, other.score, (objects.payload).score",
   )
-  assert_eq(semantic(distinct).split("\"property\":").length(), 3)
+  assert_eq(semantic(distinct).split("\"property\":").count(), 3)
   let joined = compile_query_script(
     @query.parse_query_script(
       "SELECT l.x + 1 AS first, r.x + 1 AS second, COUNT(*) AS n FROM t AS l JOIN t AS r ON l.x = r.x GROUP BY l.x + 1, r.x + 1, (l.x + 1)",
@@ -98,7 +98,7 @@ test "SQL GROUP reuse preserves different resolved receivers and Pipe output ali
     @check.check_parsed(joined, check_environment(), None, check_limits())
     is Checked(_),
   )
-  assert_eq(semantic(joined).split("\"aql_group_key_2\":").length(), 1)
+  assert_eq(semantic(joined).split("\"aql_group_key_2\":").count(), 1)
   assert_true(
     semantic(joined).contains(
       "\"by\":[\"aql_group_key_0\",\"aql_group_key_1\"]",

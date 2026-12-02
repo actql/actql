@@ -40,7 +40,7 @@ test "grouped implicit property names preserve quoted spelling and evaluated key
     "SELECT objects.payload.`SCORE`, COUNT(*) AS n FROM objects GROUP BY objects.payload.score ORDER BY `SCORE` NULLS LAST",
   )
   let body = semantic(program)
-  assert_eq(body.split("\"property\":").length() - 1, 1)
+  assert_eq(body.split("\"property\":").count() - 1, 1)
   assert_true(body.contains("\"fields\":[\"SCORE\",\"n\"]"))
   assert_true(body.contains("\"field\":\"SCORE\",\"nulls\":\"last\""))
 }
@@ -79,7 +79,7 @@ test "grouped implicit property names pass the same naming snapshot to QUALIFY" 
       _ => fail("the grouped analytic control uses ordinary checked inputs")
     }
     let body = semantic(program)
-    assert_eq(body.split("\"property\":").length() - 1, 1)
+    assert_eq(body.split("\"property\":").count() - 1, 1)
     assert_true(body.contains("\"fields\":[\"id\",\"score\",\"n\",\"rank\"]"))
   }
 }
@@ -108,7 +108,7 @@ test "grouped implicit property names retain CTE and JOIN input scopes" {
       _ =>
         fail("grouped implicit properties retain their existing producer scope")
     }
-    assert_eq(semantic(program).split("\"property\":").length() - 1, 1)
+    assert_eq(semantic(program).split("\"property\":").count() - 1, 1)
   }
 }
 

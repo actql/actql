@@ -1256,7 +1256,7 @@ fn begin_measured_text_output(
     }
     state.allocated = state.units
   }
-  state.builder = Some(StringBuilder(size_hint=state.units * 2))
+  state.builder = Some(StringBuilder(capacity=state.units * 2))
   state.building = true
   Ok(())
 }

@@ -435,7 +435,7 @@ test "GCS multipart uses the existing canonical media descriptor without normali
   assert_true(
     object_upload_body_for(binding, request)
     .unwrap()
-    .find(@utf8.encode("Content-Type: " + media + "\r\n").view())
+    .find(@utf8.encode("Content-Type: " + media + "\r\n").exact_view())
     is Some(_),
   )
 }

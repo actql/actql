@@ -599,7 +599,7 @@ test "finite Mock product retains all prepared update targets in one Account" {
     })
     is @authorization.Allow(_),
   )
-  assert_eq(wire.split("\"entry_id\":\"local-result-read\"").length(), 2)
+  assert_eq(wire.split("\"entry_id\":\"local-result-read\"").count(), 2)
 }
 
 ///|

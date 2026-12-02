@@ -105,8 +105,8 @@ test "Graph diagnostic WITH reuses the normalized producer and current columns" 
     " , `stats` AS (FROM g |> normalize_graph() |> degree(direction: 'out')) FROM `stats` |> WHERE degree = 0 |> SELECT degree, node_id |> ORDER BY degree |> LIMIT 1",
   )
   let body = semantic(program)
-  assert_eq(body.split("\"graph\":").length(), 2)
-  assert_eq(body.split("\"degree\":{").length(), 2)
+  assert_eq(body.split("\"graph\":").count(), 2)
+  assert_eq(body.split("\"degree\":{").count(), 2)
   assert_true(body.contains("\"normalize_graph\":true"))
   assert_true(body.contains("\"take\":{\"count\":1,\"offset\":0}"))
   match

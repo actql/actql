@@ -42,7 +42,7 @@ test "Graph traversal node output continues as a Relation WITH producer" {
     body.contains("\"hops\":[{\"direction\":\"out\",\"edge_types\":[]}]"),
   )
   assert_true(body.contains("\"path_mode\":\"walk\""))
-  assert_eq(body.split("\"traverse\":").length(), 2)
+  assert_eq(body.split("\"traverse\":").count(), 2)
   match
     @check.check_parsed_with_evidence(
       actual,

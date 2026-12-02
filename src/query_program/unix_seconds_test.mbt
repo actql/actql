@@ -8,7 +8,7 @@ test "SQL UNIX_SECONDS checks the original Timestamp operand" {
     { ..fixture_context(), inputs: [], },
     construction_limits(),
   ).unwrap()
-  assert_eq(semantic(program).split("\"unix_seconds\":").length(), 3)
+  assert_eq(semantic(program).split("\"unix_seconds\":").count(), 3)
   assert_true(
     @check.check_parsed(program, check_environment(), None, check_limits())
     is Checked(_),

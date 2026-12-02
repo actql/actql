@@ -502,7 +502,7 @@ test "matching OVER windows share one analytic operation" {
   let query = @query.parse_query(text, syntax_limits()).unwrap()
   let program = compile(query, values_context(), construction_limits()).unwrap()
   let wire = semantic(program)
-  assert_eq(wire.split("\"analytic\":").length(), 2)
+  assert_eq(wire.split("\"analytic\":").count(), 2)
   assert_true(wire.contains("\"pos\":{\"fn\":\"row_number\"}"))
   assert_true(
     wire.contains(
@@ -522,7 +522,7 @@ test "matching OVER windows share one analytic operation" {
     construction_limits(),
   ).unwrap()
   let default_wire = semantic(defaults)
-  assert_eq(default_wire.split("\"analytic\":").length(), 2)
+  assert_eq(default_wire.split("\"analytic\":").count(), 2)
   assert_false(default_wire.contains("\"frame\":"))
   assert_true(
     @check.check_parsed(defaults, check_environment(), None, check_limits())
@@ -842,10 +842,10 @@ test "captured set terms share one checked acquisition stage" {
   ).unwrap()
   let program = compile(query, fixture_context(), construction_limits()).unwrap()
   let wire = semantic(program)
-  assert_eq(wire.split("\"id\":\"aql_set_capture_0\"").length(), 2)
+  assert_eq(wire.split("\"id\":\"aql_set_capture_0\"").count(), 2)
   assert_true(wire.contains("\"result\":\"source\""))
   assert_true(wire.contains("\"append\":{\"with\":\"r\"}"))
-  assert_eq(wire.split("\"gt\":").length(), 2)
+  assert_eq(wire.split("\"gt\":").count(), 2)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) | NeedsInputs(_) => ()
@@ -860,7 +860,7 @@ test "captured set terms share one checked acquisition stage" {
     fixture_context(),
     construction_limits(),
   ).unwrap()
-  assert_eq(semantic(preserved).split("\"gt\":").length(), 2)
+  assert_eq(semantic(preserved).split("\"gt\":").count(), 2)
 }
 
 ///|
@@ -923,8 +923,8 @@ test "three SQL and Pipe set terms keep authored order and one final limit" {
   let piped = compile(pipe, set_context(), construction_limits()).unwrap()
   assert_eq(semantic(standard), semantic(piped))
   let wire = semantic(standard)
-  assert_eq(wire.split("\"append\":").length(), 3)
-  assert_eq(wire.split("\"take\":").length(), 2)
+  assert_eq(wire.split("\"append\":").count(), 3)
+  assert_eq(wire.split("\"take\":").count(), 2)
   match
     @check.check_parsed(standard, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -1171,7 +1171,7 @@ test "Pipe WHERE before JOIN filters the left seed before null extension" {
   let program = compile(query, set_context(), construction_limits()).unwrap()
   let wire = semantic(program)
   assert_true(wire.contains("\"aql_join_prefiltered_4\""))
-  assert_eq(wire.split("\"filter\":").length(), 2)
+  assert_eq(wire.split("\"filter\":").count(), 2)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -1314,7 +1314,7 @@ test "one CTE lowers to a shared checked Stage Result" {
   assert_true(
     wire.contains("\"filter\":{\"gt\":[{\"field\":\"a\"},{\"literal\":1}]}"),
   )
-  assert_eq(wire.split("\"values\"").length(), 2)
+  assert_eq(wire.split("\"values\"").count(), 2)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -1329,7 +1329,7 @@ test "one CTE lowers to a shared checked Stage Result" {
   // bound only for the following query. This is not a recursive reference.
   let shadow_program = compile(shadow, set_context(), construction_limits()).unwrap()
   assert_eq(@program.stage_count(shadow_program), 1)
-  assert_eq(semantic(shadow_program).split("\"values\"").length(), 2)
+  assert_eq(semantic(shadow_program).split("\"values\"").count(), 2)
   match
     @check.check_parsed(
       shadow_program,
@@ -1440,7 +1440,7 @@ test "CTE branches share one checked producer and reject unchecked declarations"
     )
     is Checked(_),
   )
-  assert_eq(semantic(unused_program).split("\"values\"").length(), 2)
+  assert_eq(semantic(unused_program).split("\"values\"").count(), 2)
   assert_true(
     semantic(unused_program).contains(
       "\"filter\":{\"gt\":[{\"field\":\"a\"},{\"literal\":1}]}",
@@ -1558,7 +1558,7 @@ test "named JOIN subquery reuses an earlier checked CTE result" {
   let program = compile(query, values_context(), construction_limits()).unwrap()
   assert_eq(@program.stage_count(program), 1)
   let wire = semantic(program)
-  assert_eq(wire.split("\"values\"").length(), 2)
+  assert_eq(wire.split("\"values\"").count(), 2)
   assert_true(
     wire.contains(
       "\"filter\":{\"eq\":[{\"field\":\"id\"},{\"literal\":\"a\"}]}",
@@ -1581,7 +1581,7 @@ test "CTE join body consumes prior checked results without source replay" {
   let program = compile(query, values_context(), construction_limits()).unwrap()
   assert_eq(@program.stage_count(program), 1)
   let wire = semantic(program)
-  assert_eq(wire.split("\"values\"").length(), 2)
+  assert_eq(wire.split("\"values\"").count(), 2)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -1600,7 +1600,7 @@ test "CTE join body consumes prior checked results without source replay" {
     construction_limits(),
   ).unwrap()
   assert_eq(@program.stage_count(outer_program), 1)
-  assert_eq(semantic(outer_program).split("\"values\"").length(), 2)
+  assert_eq(semantic(outer_program).split("\"values\"").count(), 2)
   assert_true(
     @check.check_parsed(
       outer_program,
@@ -1668,7 +1668,7 @@ test "FULL CTE join retains keyed input identity for common closure" {
   ).unwrap()
   let right_only_wire = semantic(right_only_program)
   assert_true(right_only_wire.contains("\"coalesce\""))
-  assert_eq(right_only_wire.split("\"carrier\":\"relation\"").length(), 2)
+  assert_eq(right_only_wire.split("\"carrier\":\"relation\"").count(), 2)
   assert_true(
     right_only_wire.contains(
       "\"filter\":{\"eq\":[{\"field\":\"id\"},{\"literal\":\"one\"}]}",
@@ -1769,7 +1769,7 @@ test "SQL exact BY NAME and positional shape reject mismatched outputs" {
   let program = compile(named, set_context(), construction_limits()).unwrap()
   let wire = semantic(program)
   assert_true(wire.contains("\"append\":{\"with\":"))
-  assert_eq(wire.split("\"values\":").length(), 3)
+  assert_eq(wire.split("\"values\":").count(), 3)
   for
     text in [
       "SELECT a, b FROM left_rows UNION ALL BY NAME SELECT c, d FROM right_rows",

@@ -476,7 +476,7 @@ test "computed row star receiver substitution retains authored sibling checks an
   let program = anonymous_result_program(source)
   assert_eq(anonymous_result_fields(program), ["f0_", "n", "good"])
   assert_eq(
-    semantic(program).split("\"derive\":{\"aql_computed_star_").length(),
+    semantic(program).split("\"derive\":{\"aql_computed_star_").count(),
     2,
   )
   let nested = "WITH u AS (SELECT 1, 2 AS n), t AS (SELECT u AS nested, 3 AS z FROM u), s AS (SELECT (t).*, (t).nested AS saved FROM t) SELECT saved.n AS value FROM s"

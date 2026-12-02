@@ -25,15 +25,15 @@ fn graph_row_set_continuation_program(
 // continuation must not consume the outer set owner's right operand again.
 test "Graph row root continuation leaves exactly one append to the set owner" {
   let program = graph_row_set_continuation_program(false)
-  assert_eq(semantic(program).split("\"append\":").length() - 1, 1)
-  assert_eq(semantic(program).split("\"sort\":").length() - 1, 1)
+  assert_eq(semantic(program).split("\"append\":").count() - 1, 1)
+  assert_eq(semantic(program).split("\"sort\":").count() - 1, 1)
 }
 
 ///|
 test "Graph row WITH continuation leaves exactly one append to the set owner" {
   let program = graph_row_set_continuation_program(true)
-  assert_eq(semantic(program).split("\"append\":").length() - 1, 1)
-  assert_eq(semantic(program).split("\"sort\":").length() - 1, 1)
+  assert_eq(semantic(program).split("\"append\":").count() - 1, 1)
+  assert_eq(semantic(program).split("\"sort\":").count() - 1, 1)
 }
 
 ///|
@@ -45,10 +45,10 @@ test "Graph row Carrier continuation keeps the original set head ownership" {
     construction_limits(),
   ).unwrap()
   let body = semantic(program)
-  assert_eq(body.split("\"append\":").length() - 1, 1)
-  assert_eq(body.split("\"sort\":").length() - 1, 1)
+  assert_eq(body.split("\"append\":").count() - 1, 1)
+  assert_eq(body.split("\"sort\":").count() - 1, 1)
   for operation in ["node_rows", "to_events", "events"] {
-    assert_eq(body.split("\"" + operation + "\":").length() - 1, 1)
+    assert_eq(body.split("\"" + operation + "\":").count() - 1, 1)
   }
   match
     @check.check_parsed_with_evidence(

@@ -115,11 +115,11 @@ test "HAVING object properties reuse one evaluated alias for predicate and SELEC
   )
   let body = semantic(program)
   assert_eq(
-    body.split("\"$param\":").length(),
+    body.split("\"$param\":").count(),
     2,
     msg="the selected object is evaluated once, not expanded per property",
   )
-  assert_eq(body.split("\"property\":").length(), 3)
+  assert_eq(body.split("\"property\":").count(), 3)
   assert_true(body.contains("{\"first\":\"aql_having_expr_6\"}"))
   assert_true(body.contains("{\"second\":\"aql_having_expr_6\"}"))
 }

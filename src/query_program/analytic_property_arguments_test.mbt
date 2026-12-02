@@ -74,7 +74,7 @@ test "analytic property arguments retain a Pipe range snapshot after SET" {
   let wire = semantic(program)
   assert_true(wire.contains("\"value\":{\"field\":\"payload\"}"))
   assert_true(wire.contains("\"value\":{\"field\":\"aql_pipe_set_3\"}"))
-  assert_eq(wire.split("\"analytic\":").length(), 2)
+  assert_eq(wire.split("\"analytic\":").count(), 2)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -111,7 +111,7 @@ test "analytic property arguments lower computed values within the common call" 
   let wire = semantic(program)
   assert_true(wire.contains("\"fn\":\"lag\""))
   assert_true(wire.contains("\"property\""))
-  assert_eq(wire.split("\"derive\":").length(), 1)
+  assert_eq(wire.split("\"derive\":").count(), 1)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()

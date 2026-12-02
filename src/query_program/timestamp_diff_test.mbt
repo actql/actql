@@ -9,7 +9,7 @@ test "SQL TIMESTAMP_DIFF checks authored and nullable Timestamp operands" {
     construction_limits(),
   ).unwrap()
   let identity = semantic(program)
-  assert_eq(identity.split("\"timestamp_diff\":").length(), 3)
+  assert_eq(identity.split("\"timestamp_diff\":").count(), 3)
   assert_true(identity.contains("{\"literal\":\"h\"}"))
   assert_true(identity.contains("{\"literal\":\"us\"}"))
   match

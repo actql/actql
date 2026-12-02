@@ -50,7 +50,7 @@ test "installed Values named like the synthetic Unit retain separate producer ro
   )
   // Independent source rows have cardinality two; the source-free body has one
   // Unit row. Sharing them would duplicate the CROSS JOIN's output cardinality.
-  assert_eq(body.split("\"values\":").length(), 3)
+  assert_eq(body.split("\"values\":").count(), 3)
   assert_true(body.contains("\"rows\":[{\"a\":31},{\"a\":32}]"))
   assert_true(body.contains("\"rows\":[{\"aql_source_free_unit\":true}]"))
   assert_true(body.contains("\"literal\":7"))

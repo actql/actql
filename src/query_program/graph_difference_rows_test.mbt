@@ -57,8 +57,8 @@ test "Graph difference WITH aliases retain existing producers and Relation scope
     "WITH n AS (SELECT 1 AS node_key, 7 AS p), g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (p))))  , `peer graph` AS (FROM g), changes AS (FROM g |> normalize_graph() |> graph_diff(with: `peer graph`)) FROM changes |> SELECT delta",
   )
   let body = semantic(program)
-  assert_eq(body.split("\"graph\":").length(), 2)
-  assert_eq(body.split("\"graph_diff\":").length(), 2)
+  assert_eq(body.split("\"graph\":").count(), 2)
+  assert_eq(body.split("\"graph_diff\":").count(), 2)
   assert_true(body.contains("\"normalize_graph\":true"))
   assert_true(body.contains("\"graph_diff\":{\"with\":\"aql_with_graph_2\"}"))
   assert_true(body.contains("\"fields\":[\"delta\"]"))

@@ -60,7 +60,7 @@ fn valid_epoch_clock(now : Double) -> Bool {
 
 ///|
 fn epoch_hex(bytes : Bytes) -> String {
-  let out = StringBuilder(size_hint=bytes.length() * 2)
+  let out = StringBuilder(capacity=bytes.length() * 2)
   for byte in bytes {
     let text = byte.to_hex()
     if text.length() == 1 {

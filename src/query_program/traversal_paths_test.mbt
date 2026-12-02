@@ -56,7 +56,7 @@ test "Graph traversal path WITH preserves declared arguments and current column 
     ") FROM visited |> WHERE hop_count >= 0 |> SELECT edge_ids, node_ids, hop_count |> ORDER BY hop_count"
   let program = compile_with_set(source)
   let body = semantic(program)
-  assert_eq(body.split("\"traverse\":").length(), 2)
+  assert_eq(body.split("\"traverse\":").count(), 2)
   assert_true(body.contains("\"max_output_rows\":10"))
   assert_true(
     body.contains("\"fields\":[\"edge_ids\",\"node_ids\",\"hop_count\"]"),

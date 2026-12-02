@@ -243,7 +243,7 @@ fn advance_timestamp_function(
       return Err({ kind: WorkspaceLimit, expression, })
     }
     state.allocated = state.units * 2
-    state.builder = Some(StringBuilder(size_hint=state.units * 2))
+    state.builder = Some(StringBuilder(capacity=state.units * 2))
     state.building = true
     state.position = 0
     timestamp.component = 0

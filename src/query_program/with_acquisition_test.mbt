@@ -114,8 +114,8 @@ test "WITH set and constructor references reuse one captured input" {
     let body = semantic(program)
     assert_eq(@program.stage_count(program), 2)
     assert_eq(@program.export_count(program), 1)
-    assert_eq(body.split("\"carrier\":\"relation\"").length(), 2)
-    assert_eq(body.split("\"stage\":\"capture\"").length(), 2)
+    assert_eq(body.split("\"carrier\":\"relation\"").count(), 2)
+    assert_eq(body.split("\"stage\":\"capture\"").count(), 2)
     assert_false(body.contains("\"filter\":{\"literal\":true}"))
     assert_true(
       body.contains(

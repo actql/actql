@@ -14,9 +14,9 @@ test "JOIN chain resolves every previous range and output alias" {
     )
     let wire = semantic(program)
     assert_eq(@program.stage_count(program), 1)
-    assert_eq(wire.split("\"join\":").length(), 3)
+    assert_eq(wire.split("\"join\":").count(), 3)
     assert_true(wire.contains("\"fields\":[\"y\"]"))
-    assert_eq(wire.split("\"add\":").length(), 2)
+    assert_eq(wire.split("\"add\":").count(), 2)
   }
 }
 
@@ -74,7 +74,7 @@ test "standalone and CTE JOIN chains use the shared column scope" {
       Rejected(error) => raise @check.diagnostic_cause(error)
       _ => fail("JOIN chain inputs must be closed")
     }
-    assert_eq(semantic(program).split("\"join\":").length(), 3)
+    assert_eq(semantic(program).split("\"join\":").count(), 3)
     assert_true(semantic(program).contains("\"fields\":[\"y\"]"))
   }
 }
@@ -110,7 +110,7 @@ test "JOIN chain preserves shared CTE capture and rejected resource ceilings" {
     { ..fixture_context(), captured_stage: Some("capture"), },
   )
   assert_eq(@program.stage_count(program), 2)
-  assert_eq(semantic(program).split("\"stage\":\"capture\"").length(), 2)
+  assert_eq(semantic(program).split("\"stage\":\"capture\"").count(), 2)
   let query = @query.parse_query(
     "SELECT l.x FROM t AS l CROSS JOIN t AS r CROSS JOIN t AS s",
     syntax_limits(),

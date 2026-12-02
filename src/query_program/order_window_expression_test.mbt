@@ -104,7 +104,7 @@ test "ORDER windows consume evaluated SELECT aliases in arguments and OVER keys"
   let text = checked_order_window(
     "SELECT id, -amount AS amount FROM orders ORDER BY ROW_NUMBER() OVER (ORDER BY amount, id) DESC",
   )
-  assert_eq(text.split("\"negate\":").length() - 1, 1)
+  assert_eq(text.split("\"negate\":").count() - 1, 1)
   assert_true(text.contains("\"field\":\"aql_order_alias_4\""))
   assert_true(text.contains("{\"amount\":\"aql_order_alias_4\"}"))
   for

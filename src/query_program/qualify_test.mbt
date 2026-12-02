@@ -47,7 +47,7 @@ test "QUALIFY shares evaluated scalar aliases with the final SELECT" {
   let text = checked_join_order(
     "SELECT x + 1 AS y, ROW_NUMBER() OVER (ORDER BY x) AS n FROM t QUALIFY y > 2 ORDER BY y",
   )
-  assert_eq(text.split("\"add\":").length() - 1, 1)
+  assert_eq(text.split("\"add\":").count() - 1, 1)
   assert_true(
     text.contains(
       "\"filter\":{\"gt\":[{\"field\":\"aql_qualify_expr_3\"},{\"literal\":2}]}",
@@ -141,7 +141,7 @@ test "QUALIFY scalar slot reuse expires before a later Pipe input scope" {
   let text = checked_join_order(
     "SELECT x + 1 AS x, ROW_NUMBER() OVER (ORDER BY x) AS n FROM t QUALIFY x > 1 |> SET x = -x |> SELECT x + 1 AS y |> ORDER BY y",
   )
-  assert_eq(text.split("\"add\":").length() - 1, 2)
+  assert_eq(text.split("\"add\":").count() - 1, 2)
   assert_true(
     text.contains("\"add\":[{\"field\":\"aql_pipe_set_2\"},{\"literal\":1}]"),
   )

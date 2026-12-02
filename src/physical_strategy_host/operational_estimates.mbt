@@ -223,7 +223,7 @@ pub fn admit_operational_estimate_sidecar_json(
         ].contains(quantity) {
         raise PolicyWireStop
       }
-      seen.add(key)
+      seen.insert(key)
       let mut found = false
       for assignment in assignments {
         let projected = policy_wire_decoded(@decode.elements(assignment))

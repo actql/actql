@@ -51,7 +51,7 @@ test "GROUP ordinal uses selected input expressions instead of alias lookup" {
   let wire = checked_join_order(
     "SELECT -x AS x, -x AS other, COUNT(*) AS n FROM t GROUP BY (1) ORDER BY x",
   )
-  assert_eq(wire.split("\"negate\":").length(), 2)
+  assert_eq(wire.split("\"negate\":").count(), 2)
   assert_true(wire.contains("\"fields\":[\"x\",\"other\",\"n\"]"))
   let mixed = checked_join_order(
     "SELECT y AS x, x AS y, COUNT(*) AS n FROM t GROUP BY (+1), 2",

@@ -82,5 +82,5 @@ test "ordinary analytic calls preserve an independent full Program" {
     construction_limits(),
   ).unwrap()
   check_statistical_program(grouped)
-  assert_eq(semantic(grouped).split("\"distinct\":true").length() - 1, 3)
+  assert_eq(semantic(grouped).split("\"distinct\":true").count() - 1, 3)
 }

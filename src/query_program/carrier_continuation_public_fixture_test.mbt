@@ -161,14 +161,14 @@ test "F01 F02 declared public inputs reach the normal SQL AQL-text and machine c
     if name.contains("events") {
       for operation in ["node_rows", "to_events", "events"] {
         assert_eq(
-          wire.split("\"" + operation + "\":").length() - 1,
+          wire.split("\"" + operation + "\":").count() - 1,
           1,
           msg=name,
         )
       }
     }
     if name.contains("source-events") {
-      assert_eq(wire.split("\"values\":{").length(), 2, msg=name)
+      assert_eq(wire.split("\"values\":{").count(), 2, msg=name)
       assert_true(
         wire.contains(
           "\"filter\":{\"eq\":[{\"field\":\"id\"},{\"literal\":1}]}",

@@ -83,10 +83,10 @@ test "OVER order expressions share input evaluation across different windows" {
       "SELECT ROW_NUMBER() OVER (ORDER BY amount + 1, id) AS pos, RANK() OVER (ORDER BY amount + 1 DESC) AS ranking FROM orders",
     ),
   )
-  assert_eq(wire.split("\"add\":").length(), 2)
-  assert_eq(wire.split("\"derive\":").length(), 2)
-  assert_eq(wire.split("\"analytic\":").length(), 3)
-  assert_eq(wire.split("\"field\":\"aql_analytic_sort_6\"").length(), 3)
+  assert_eq(wire.split("\"add\":").count(), 2)
+  assert_eq(wire.split("\"derive\":").count(), 2)
+  assert_eq(wire.split("\"analytic\":").count(), 3)
+  assert_eq(wire.split("\"field\":\"aql_analytic_sort_6\"").count(), 3)
 }
 
 ///|

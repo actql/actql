@@ -87,13 +87,13 @@ test "computed object properties guard ORDER reuse by receiver reference meaning
       "SELECT id, COALESCE(payload, other).score AS score FROM objects ORDER BY COALESCE(payload, other).score NULLS LAST, id",
     ),
   )
-  assert_eq(shared.split("\"coalesce\":").length(), 2)
+  assert_eq(shared.split("\"coalesce\":").count(), 2)
   let collision = semantic(
     checked_computed_object(
       "SELECT id, COALESCE(payload, other).score AS original_score, other AS payload FROM objects ORDER BY COALESCE(payload, other).score NULLS LAST, id",
     ),
   )
-  assert_eq(collision.split("\"coalesce\":").length(), 3)
+  assert_eq(collision.split("\"coalesce\":").count(), 3)
   let qualified = semantic(
     checked_computed_object(
       "SELECT id, COALESCE(payload, other).score AS original_score, other AS payload FROM objects ORDER BY COALESCE(objects.payload, objects.other).score NULLS LAST, id",

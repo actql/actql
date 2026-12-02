@@ -41,7 +41,7 @@ test "COMMAND continuation imports the original retained Model Result" {
       "\"files\":{\"from\":{\"result\":\"rows\",\"stage\":\"aql_script_continuation_0\"}}",
     ),
   )
-  assert_eq(body.split("\"command\"").length(), 2)
+  assert_eq(body.split("\"command\"").count(), 2)
   assert_true(body.contains("\"target\":{\"field\":\"x\"}"))
 }
 

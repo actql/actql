@@ -21,8 +21,8 @@ test "Vectors to Relation retains a visible candidate peer for NEAREST" {
     suffix,
   )
   for program in [actual, explicit] {
-    assert_eq(semantic(program).split("\"values\":{").length(), 3)
-    assert_eq(semantic(program).split("\"nearest\":{").length(), 2)
+    assert_eq(semantic(program).split("\"values\":{").count(), 3)
+    assert_eq(semantic(program).split("\"nearest\":{").count(), 2)
     assert_true(semantic(program).contains("\"cardinality\":\"many_to_one\""))
     match
       @check.check_parsed(
@@ -46,9 +46,9 @@ test "a nested candidate peer shadows the outer peer after a Carrier bridge" {
     prefix +
     "FROM (WITH candidate_rows AS (SELECT item_id, embedding, label FROM candidates WHERE item_id = 'a') FROM v |> vectors() |> NEAREST candidate_rows AS c QUERY KEY (request_id) VECTOR embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding METRIC dot K 1 KEEP (c.label) AS hit)",
   )
-  assert_eq(semantic(actual).split("\"values\":{").length(), 3)
+  assert_eq(semantic(actual).split("\"values\":{").count(), 3)
   assert_true(semantic(actual).contains("\"literal\":\"a\""))
-  assert_eq(semantic(actual).split("\"nearest\":{").length(), 2)
+  assert_eq(semantic(actual).split("\"nearest\":{").count(), 2)
   match
     @check.check_parsed(
       actual,
@@ -77,8 +77,8 @@ test "a Carrier bridge and its candidate peer reuse one original named input" {
   let actual = carrier_peer_program(
     "WITH v AS (FROM queries |> to_vectors(id: request_id, vector: embedding)), candidate_rows AS (SELECT request_id AS item_id, embedding, 'same' AS label FROM queries) FROM v |> vectors() |> NEAREST candidate_rows AS c QUERY KEY (request_id) VECTOR embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding METRIC dot K 1 KEEP (c.label) AS hit",
   )
-  assert_eq(semantic(actual).split("\"values\":{").length(), 2)
-  assert_eq(semantic(actual).split("\"nearest\":{").length(), 2)
+  assert_eq(semantic(actual).split("\"values\":{").count(), 2)
+  assert_eq(semantic(actual).split("\"nearest\":{").count(), 2)
   match
     @check.check_parsed(
       actual,

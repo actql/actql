@@ -72,7 +72,7 @@ test "ORDER ordinal uses current Pipe columns and computed slots once" {
     assert_false(body.contains("aql_join_sort_"), msg=source)
   }
   let body = checked_join_order("SELECT x + 1 AS score, y FROM t ORDER BY 1")
-  assert_eq(body.split("\"add\":").length(), 2)
+  assert_eq(body.split("\"add\":").count(), 2)
 }
 
 ///|

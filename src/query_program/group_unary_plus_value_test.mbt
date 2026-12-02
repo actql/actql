@@ -48,8 +48,8 @@ test "GROUP unary plus retains nullable members and grouped scalar consumers" {
     ] {
     let program = checked_group_property(text)
     let body = semantic(program)
-    assert_eq(body.split("\"property\":").length(), 2, msg=text)
-    assert_eq(body.split("\"negate\":").length(), 3, msg=text)
+    assert_eq(body.split("\"property\":").count(), 2, msg=text)
+    assert_eq(body.split("\"negate\":").count(), 3, msg=text)
   }
 }
 
@@ -85,7 +85,7 @@ test "GROUP unary plus keeps nonnumeric key rejection in the common checker" {
       join_order_context(),
       construction_limits(),
     ).unwrap()
-    assert_eq(semantic(program).split("\"negate\":").length(), 3)
+    assert_eq(semantic(program).split("\"negate\":").count(), 3)
     match
       @check.check_parsed(program, check_environment(), None, check_limits()) {
       Rejected(diagnostic) =>
@@ -110,7 +110,7 @@ test "GROUP unary plus preserves nested signs and one evaluated key" {
     construction_limits(),
   ).unwrap()
   let body = semantic(program)
-  assert_eq(body.split("\"negate\":").length(), 5)
+  assert_eq(body.split("\"negate\":").count(), 5)
   assert_true(body.contains("\"by\":[\"aql_group_key_0\"]"))
   assert_true(body.contains("\"select\":[{\"x\":\"aql_group_key_0\"},\"n\"]"))
   assert_true(

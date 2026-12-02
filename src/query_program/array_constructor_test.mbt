@@ -275,7 +275,7 @@ test "SQL ARRAY_LENGTH accepts an array and retains its own typed operation" {
     construction_limits(),
   ).unwrap()
   let rendered = semantic(program)
-  assert_eq(rendered.split("\"array_length\":").length(), 4)
+  assert_eq(rendered.split("\"array_length\":").count(), 4)
   assert_true(
     @check.check_parsed(program, check_environment(), None, check_limits())
     is Checked(_),

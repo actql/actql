@@ -148,7 +148,7 @@ test "GROUP HAVING implicit aliases retain quoted names and hidden aggregate inp
           "implicit aliases retain the existing property and aggregate contracts",
         )
     }
-    assert_eq(semantic(actual).split("\"property\":").length() - 1, 1)
+    assert_eq(semantic(actual).split("\"property\":").count() - 1, 1)
   }
 }
 
@@ -175,7 +175,7 @@ test "GROUP HAVING implicit aliases retain CTE and qualified JOIN scopes" {
       Rejected(error) => raise @check.diagnostic_cause(error)
       _ => fail("scoped grouping passes only the qualified left property slot")
     }
-    assert_eq(semantic(actual).split("\"property\":").length() - 1, 1)
+    assert_eq(semantic(actual).split("\"property\":").count() - 1, 1)
   }
 }
 
@@ -278,8 +278,8 @@ test "GROUP HAVING implicit aliases compare implicit object receivers in their o
         )
     }
     let body = semantic(actual)
-    assert_eq(body.split("\"property\":").length() - 1, property_count)
-    assert_eq(body.split("\"$param\":").length() - 1, 1)
+    assert_eq(body.split("\"property\":").count() - 1, property_count)
+    assert_eq(body.split("\"$param\":").count() - 1, 1)
   }
 }
 

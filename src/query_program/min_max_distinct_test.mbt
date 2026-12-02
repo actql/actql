@@ -55,7 +55,7 @@ test "grouped extrema normalization retains duplicate-sensitive aggregate modifi
     construction_limits(),
   ).unwrap()
   check_statistical_program(actual)
-  assert_eq(semantic(actual).split("\"distinct\":true").length() - 1, 2)
+  assert_eq(semantic(actual).split("\"distinct\":true").count() - 1, 2)
   assert_true(!semantic(actual).contains("\"distinct\":["))
 }
 

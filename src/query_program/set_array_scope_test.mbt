@@ -40,8 +40,8 @@ test "correlated UNNEST after Pipe UNION retains the normal owner operations" {
     _ => fail("set ARRAY expansion must retain its checked input")
   }
   let wire = semantic(actual)
-  assert_eq(wire.split("\"append\":").length(), 2)
-  assert_eq(wire.split("\"unnest\":").length(), 2)
+  assert_eq(wire.split("\"append\":").count(), 2)
+  assert_eq(wire.split("\"unnest\":").count(), 2)
   assert_true(wire.contains("\"is_null\""))
   assert_true(wire.contains("\"count\":3"))
   assert_true(wire.contains("\"fields\":[\"id\",\"element\",\"position\"]"))

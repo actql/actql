@@ -40,8 +40,8 @@ test "CTE JOIN-right consumers retain the complete shared capture" {
     ).unwrap()
     let body = semantic(actual)
     assert_false(body.contains("\"filter\":{\"literal\":true}"), msg=text)
-    assert_eq(body.split("\"carrier\":\"relation\"").length(), 2)
-    assert_eq(body.split("\"eq\":").length(), 2)
+    assert_eq(body.split("\"carrier\":\"relation\"").count(), 2)
+    assert_eq(body.split("\"eq\":").count(), 2)
     assert_true(
       body.contains("\"filter\":{\"eq\":[{\"field\":\"id\"},{\"literal\":1}]}"),
     )
@@ -71,7 +71,7 @@ test "captured Source keeps absent predicates distinct from authored TRUE" {
     ).unwrap()
     let body = semantic(actual)
     assert_eq(body.contains("\"filter\":{\"literal\":true}"), explicit)
-    assert_eq(body.split("\"carrier\":\"relation\"").length(), 2)
+    assert_eq(body.split("\"carrier\":\"relation\"").count(), 2)
     assert_true(body.contains("\"results\":{\"source\":"))
     match
       @check.check_parsed(actual, check_environment(), None, check_limits()) {
@@ -101,7 +101,7 @@ test "CTE aliases shadow the outer capture in JOIN-right dependency checks" {
     assert_true(
       body.contains("\"filter\":{\"eq\":[{\"field\":\"id\"},{\"literal\":1}]}"),
     )
-    assert_eq(body.split("\"carrier\":\"relation\"").length(), 2)
-    assert_eq(body.split("\"eq\":").length(), 2)
+    assert_eq(body.split("\"carrier\":\"relation\"").count(), 2)
+    assert_eq(body.split("\"eq\":").count(), 2)
   }
 }

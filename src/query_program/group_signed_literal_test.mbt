@@ -139,7 +139,7 @@ test "signed literal reuse preserves ORDER alias receiver meaning" {
   let body = checked_join_order(
     "SELECT DISTINCT -x + +1 AS x FROM t ORDER BY -x + 1",
   )
-  assert_eq(body.split("\"add\":").length() - 1, 2)
+  assert_eq(body.split("\"add\":").count() - 1, 2)
   assert_true(body.contains("\"field\":\"x\""))
   assert_true(body.contains("aql_pipe_sort_"))
   assert_true(body.contains("\"fields\":[\"x\"]"))

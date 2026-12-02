@@ -7,7 +7,7 @@ test "SQL EXTRACT preserves the original CAST and static UTC part" {
     construction_limits(),
   ).unwrap()
   let identity = semantic(program)
-  assert_eq(identity.split("\"extract_timestamp\":").length(), 3)
+  assert_eq(identity.split("\"extract_timestamp\":").count(), 3)
   assert_true(identity.contains("{\"literal\":\"year\"}"))
   assert_true(identity.contains("{\"literal\":\"dayofyear\"}"))
   match

@@ -81,7 +81,7 @@ test "short nearest projects original candidate body without flattening or refet
   )
   let program = with_demand_program(actual)
   let body = semantic(program)
-  assert_eq(body.split("\"values\":{").length(), 3)
+  assert_eq(body.split("\"values\":{").count(), 3)
   assert_true(body.contains("\"cardinality\":\"many_to_one\""))
   match
     @check.check_parsed(
@@ -117,7 +117,7 @@ test "short nearest shares one actual producer without creating an alias ambigui
   let program = with_demand_program(
     with_carrier_program(text, nearest_context()),
   )
-  assert_eq(semantic(program).split("\"values\":{").length(), 2)
+  assert_eq(semantic(program).split("\"values\":{").count(), 2)
   assert_true(
     semantic(program).contains("\"candidate_key\":{\"object\":{\"request_id\":"),
   )

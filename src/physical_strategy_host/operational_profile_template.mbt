@@ -111,7 +111,7 @@ pub fn operational_profile_template_header(
       if seen.contains(key) {
         raise PolicyWireStop
       }
-      seen.add(key)
+      seen.insert(key)
     }
     Ok({
       profile_revision: profile,

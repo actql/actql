@@ -170,8 +170,8 @@ test "HAVING grouped subexpressions compare alias property receivers in their ow
       _ => fail("the constant alias retains its nullable object contract")
     }
     let body = semantic(program)
-    assert_eq(body.split("\"property\":").length() - 1, property_count)
-    assert_eq(body.split("\"$param\":").length() - 1, 1)
+    assert_eq(body.split("\"property\":").count() - 1, property_count)
+    assert_eq(body.split("\"$param\":").count() - 1, 1)
   }
 }
 

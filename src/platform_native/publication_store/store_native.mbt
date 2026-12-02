@@ -4031,7 +4031,7 @@ fn PayloadDelivery::next_in_scope(
   }
   // The exact size hint prevents growth. Both this backing and to_bytes' copy
   // were funded additively on the SAME Read before this first allocation.
-  let output = Buffer(size_hint=target)
+  let output = Buffer(capacity=target)
   while output.length() < target {
     match fill_delivery_pending(self) {
       Ok(_) => ()
@@ -4045,7 +4045,7 @@ fn PayloadDelivery::next_in_scope(
       break
     }
     let end = self.pending_offset + count
-    output.write_bytes(self.pending[self.pending_offset:end])
+    output.write_bytesview(self.pending[self.pending_offset:end])
     self.pending_offset = end
     if self.serializer_finished && self.pending_offset == self.pending.length() {
       self.terminal = true

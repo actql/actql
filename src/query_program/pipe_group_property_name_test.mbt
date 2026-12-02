@@ -48,7 +48,7 @@ test "Pipe GROUP property member aliases become visible to later operations" {
   assert_true(body.contains("\"fields\":[\"score\",\"n\"]"))
   assert_true(body.contains("\"field\":\"score\",\"nulls\":\"last\""))
   assert_true(body.contains("\"field\":\"score\""))
-  assert_eq(body.split("\"property\":").length(), 2)
+  assert_eq(body.split("\"property\":").count(), 2)
 }
 
 ///|

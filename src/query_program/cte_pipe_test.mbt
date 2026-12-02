@@ -36,7 +36,7 @@ test "Pipe CTE chains retain prior scope and reject unchecked declarations" {
   ).unwrap()
   let program = compile(chain, set_context(), construction_limits()).unwrap()
   assert_eq(@program.stage_count(program), 1)
-  assert_eq(semantic(program).split("\"values\":").length(), 2)
+  assert_eq(semantic(program).split("\"values\":").count(), 2)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()

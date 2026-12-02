@@ -83,5 +83,5 @@ test "Graph expectation and ordinary Graph binding retain the same producer" {
     prefix + ", chosen AS (FROM g) FROM chosen |> node_rows() |> SELECT p",
   )
   assert_eq(semantic(marked), semantic(unmarked))
-  assert_eq(semantic(marked).split("\"graph\":{").length(), 2)
+  assert_eq(semantic(marked).split("\"graph\":{").count(), 2)
 }

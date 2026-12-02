@@ -69,8 +69,8 @@ test "HAVING property order never reuses a SELECT input receiver for its alias" 
       _ => fail("typed alias properties use ordinary Group/expression checking")
     }
     let body = semantic(actual)
-    assert_eq(body.split("\"property\":").length() - 1, properties)
-    assert_eq(body.split("\"fn\":").length() - 1, aggregates)
+    assert_eq(body.split("\"property\":").count() - 1, properties)
+    assert_eq(body.split("\"fn\":").count() - 1, aggregates)
     assert_true(body.contains("\"value\":{\"field\":\"payload\"}"))
     if properties == 2 {
       assert_true(body.contains("\"value\":{\"field\":\"aql_having_argument_"))

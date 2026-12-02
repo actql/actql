@@ -63,7 +63,7 @@ fn compose_crc_value(text : String) -> UInt? {
 ///|
 fn compose_crc_text(value : UInt) -> String {
   @base64.encode(
-    Bytes::makei(4, index => (value >> (24 - index * 8)).to_byte()).view(),
+    Bytes::makei(4, index => (value >> (24 - index * 8)).to_byte()).exact_view(),
   )
 }
 

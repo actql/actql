@@ -281,7 +281,7 @@ fn normalize_text(value : String) -> Result[String, TextNormalizationError] {
       }
       order_canonically(decomposed)
       let composed = compose_nfc(decomposed)
-      let builder = StringBuilder(size_hint=value.length())
+      let builder = StringBuilder(capacity=value.length())
       for scalar in composed {
         builder.write_char(scalar.unsafe_to_char())
       }

@@ -135,7 +135,7 @@ test "aggregate property ORDER shares total projections while retaining per-call
       "SELECT STRING_AGG(name, '|' ORDER BY payload.score NULLS LAST, id) AS names, STRING_AGG(name, '|' ORDER BY payload.score DESC NULLS FIRST, id) AS reverse FROM objects",
     ),
   )
-  assert_eq(body.split("\"property\":").length(), 2)
+  assert_eq(body.split("\"property\":").count(), 2)
   assert_true(
     body.contains(
       "\"dir\":\"asc\",\"field\":\"aql_aggregate_sort_6\",\"nulls\":\"last\"",
@@ -170,7 +170,7 @@ test "aggregate property ORDER uses input scope and does not hoist demanded argu
   )
   assert_true(body.contains("\"value\":{\"field\":\"payload\"}"))
   assert_true(body.contains("\"expr\":{\"if\":"))
-  assert_eq(body.split("\"derive\":").length(), 2)
+  assert_eq(body.split("\"derive\":").count(), 2)
   assert_true(body.contains("\"fields\":[\"payload\",\"names\"]"))
 }
 

@@ -34,7 +34,7 @@ test "set ORDER expressions use only evaluated combined output slots" {
       "\"derive\":{\"aql_set_sort_2\":{\"add\":[{\"field\":\"a\"},{\"literal\":1}]}}",
     ),
   )
-  assert_eq(wire.split("\"aql_set_sort_2\":").length(), 2)
+  assert_eq(wire.split("\"aql_set_sort_2\":").count(), 2)
   assert_true(
     wire.contains(
       "\"sort\":[{\"dir\":\"asc\",\"field\":\"aql_set_sort_2\",\"nulls\":\"first\"},{\"dir\":\"desc\",\"field\":\"aql_set_sort_2\",\"nulls\":\"last\"},{\"dir\":\"asc\",\"field\":\"b\",\"nulls\":\"first\"}]",

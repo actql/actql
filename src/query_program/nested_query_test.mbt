@@ -205,7 +205,7 @@ test "captured set CTE preserves differing filters after one source capture" {
     assert_true(
       wire.contains("\"lt\":[{\"field\":\"amount\"},{\"literal\":5}]"),
     )
-    assert_eq(wire.split("\"carrier\":\"relation\"").length(), 2)
+    assert_eq(wire.split("\"carrier\":\"relation\"").count(), 2)
     match
       @check.check_parsed(program, check_environment(), None, check_limits()) {
       Checked(_) => ()

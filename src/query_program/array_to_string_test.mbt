@@ -6,7 +6,7 @@ test "SQL ARRAY_TO_STRING accepts original arrays with optional replacement" {
     { ..fixture_context(), inputs: [], },
     construction_limits(),
   ).unwrap()
-  assert_eq(semantic(program).split("\"array_to_string\":").length(), 4)
+  assert_eq(semantic(program).split("\"array_to_string\":").count(), 4)
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()

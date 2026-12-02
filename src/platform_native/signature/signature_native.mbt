@@ -327,7 +327,7 @@ pub fn Sha256Hasher::finish_hex(
   if digest.length() != 32 {
     return Err(Verification("SHA-256 finalization failed"))
   }
-  let builder = StringBuilder(size_hint=64)
+  let builder = StringBuilder(capacity=64)
   for byte in digest {
     let part = byte.to_hex()
     if part.length() == 1 {

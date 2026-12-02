@@ -9,7 +9,7 @@ test "SQL TIMESTAMP_TRUNC supports the original date part and nullable Timestamp
     construction_limits(),
   ).unwrap()
   let identity = semantic(program)
-  assert_eq(identity.split("\"timestamp_trunc\":").length(), 4)
+  assert_eq(identity.split("\"timestamp_trunc\":").count(), 4)
   for unit in ["d", "us", "s"] {
     assert_true(identity.contains("{\"literal\":\"" + unit + "\"}"))
   }
