@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { validate } from '../audit.mjs';
+import { semanticAuditFixture } from '../semantic-audit.fixture.mjs';
+import { hash } from '../../inventory.mjs';
 import { checkCore } from './source.mjs';
 import { maximum, growthCapacity, currentSlotsCeiling, liveSlotsCeiling, admitObservation } from './model.mjs';
 test('Int32 fallback preserves the exact requirement instead of wrapping allocation size', () => {

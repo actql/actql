@@ -1021,14 +1021,6 @@
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
     {
-      "path": "scripts/model-observation-vectors.mjs",
-      "token": "actql-model-capture-bundle/0.2",
-      "contextSha256": "f73247d4544569367984854dd11a3fdda622ac3e5e9661e34477508e895c0f8c",
-      "line": 82,
-      "count": 1,
-      "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
-    },
-    {
       "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "3f136f4957d0b4c29e1adb56138e6f3ee773f8ac62b70d87c38767a918d1e809",

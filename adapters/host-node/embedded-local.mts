@@ -3386,10 +3386,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       maxNodes: resultReadLimits.maxRowWireBytes, maxDepth: localContractLimits.maxDepth,
     });
     const authorityCid = () => observeOriginalLocalPublisherDatabase(local.publisher.view).authorityCid;
-    const currentAccount = () => observeInstalledAccount(moon, local.authorization, accountConstruction);
+    const localAuthorization = accountConstruction === undefined ? local.authorization
+      : Object.freeze({...local.authorization, accountConstruction});
+    const currentAccount = () => observeInstalledAccount(moon, localAuthorization);
+    const {maxResults} = hostResultReadPolicy;
     const publication = bindNodeValuesPublicationInstallation(moon, local.journal, local.publisher.database,
-      scope.namespaceId, authorityCid(), authorityCid, currentAccount);
-    const readAuthorization = createLocalReadAuthorizations({moon, authorization: local.authorization,
+      scope.namespaceId, authorityCid(), authorityCid, maxResults, resultReadLimits.maxReadWireBytes, currentAccount);
+    const readAuthorization = createLocalReadAuthorizations({moon, authorization: localAuthorization,
       principalId: local.principal, ...scope});
     const selectedAuthorization = publication.resultAuthorization(readAuthorization);
     const readAuthority = installResultAccessAuthority({
@@ -3422,7 +3425,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         };
       },
     });
-    const {maxResults} = hostResultReadPolicy;
     await preparation.prepareManagedCompute();
     const requestPreparation = preparation.requestPreparation();
     const readRunState = bindNodeValuesRunState(moon, local.journal);

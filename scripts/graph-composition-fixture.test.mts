@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFileSync} from 'node:fs';
-import {join} from 'node:path';
 import {installNodeClientEffectRun} from '../adapters/host-node/client-effect-run.mjs';
 import {modelConfiguration} from './fixtures/composed-infer-effect-input.mjs';
 import {graphCompositionProgram, graphCompositionTemplates,
   graphCompositionExpectations, graphDefinitionCid,
   graphCompositionRefusalProgram, graphCompositionRefusalTemplates,
-  computationCustodySince} from
+  computationCustodySince, observeGraphCompositionAcceptance} from
   './fixtures/graph-infer-effect-input.mjs';
 
 const savedResultPolicy = Object.freeze({kind: 'data_policy',
@@ -232,36 +230,14 @@ test('NULL refusal asserts a guaranteed nullable property without changing Graph
   assert.equal(program.stages[0].steps[0].values!.rows[0].note, null);
 });
 
-async function graphCleanupObservation(events: ReturnType<typeof graphCleanupEvents>, {offset = 0} = {}) {
-  const source = readFileSync(new URL('./test-packed-salesforce-source.mjs', import.meta.url), 'utf8');
-  const marker = '      if (graphFamily) {\n        assert.equal(submission.installedSourceProfiles';
-  const start = source.indexOf(marker);
-  assert(start >= 0);
-  const end = source.indexOf('\n      }\n      await appendFile(join(root, \'composition-acceptance.jsonl\')', start);
-  assert(end > start);
-  const body = source.slice(start + '      if (graphFamily) {'.length, end);
-  // Run the actual packed consumer's Graph assertions with explicit DATA ports.
-  // No Host, Ledger, normal artifact, provider, state directory or Run is opened.
-  const helperStart = source.indexOf('function assertReleasedComputationCleanup(');
-  const helper = helperStart < 0 ? '' : source.slice(helperStart, source.indexOf('\n}\n', helperStart) + 2);
-  const observation: {temporaryRetention?: {resourceUsage: unknown}; namedResultRetention?: unknown; resultPolicyOriginal?: SavedPolicy} = {}, root = 'fixture-root', reference = 'fixture-original';
-  const ports = {assert, join, root, observation, custodyBefore: offset,
-    submission: {installedSourceProfiles: 0},
-    normalResult: {retainedNamedResults: [{name:'classified', rows:2}, {name:'updates', rows:1}]},
-    graphResultDataPolicy: savedResultPolicy,
-    ref: {runDefinitionCid: reference}, rceEnvironment: {ACTQL_LOCAL_STATE_DIR: 'not-opened'},
-    async readFile(path: string, encoding: string) {
-      assert.equal(path, join(root, 'composition-custody.jsonl'));
-      assert.equal(encoding, 'utf8');
-      return events.map(event => JSON.stringify(event)).join('\n') + '\n';
-    },
-    readTwoSourceJournal(directory: string) {
-      assert.equal(directory, 'not-opened');
-      return [{run_definition_cid: reference,
-        run_admission_evidence_json: JSON.stringify({resultPolicyOriginal: savedResultPolicy})}];
-    }};
-  await new Function(...Object.keys(ports), helper + '\nreturn (async () => {' + body + '\n})();')(...Object.values(ports));
-  return observation;
+function graphCleanupObservation(events: ReturnType<typeof graphCleanupEvents>, {offset = 0} = {}) {
+  const runDefinitionCid = 'fixture-original';
+  return observeGraphCompositionAcceptance({installedSourceProfiles: 0, custodyBefore: offset,
+    retainedNamedResults: [{name:'classified', rows:2}, {name:'updates', rows:1}], runDefinitionCid,
+    readCustody: async () => events.map(event => JSON.stringify(event)).join('\n') + '\n',
+    readJournal: () => [{run_definition_cid: runDefinitionCid,
+      run_admission_evidence_json: JSON.stringify({resultPolicyOriginal: savedResultPolicy})}],
+  });
 }
 
 const graphCleanupEvents = () => [
@@ -276,7 +252,7 @@ const graphCleanupEvents = () => [
 test('packed Graph cleanup preserves the shared Request reservation after temporary holdings retire', async () => {
   const events = graphCleanupEvents();
   const result = await graphCleanupObservation(events);
-  assert.deepEqual(result.temporaryRetention!.resourceUsage, events[1].resourceUsage,
+  assert.deepEqual(result.temporaryRetention.resourceUsage, events[1].resourceUsage,
     'keep the complete original snapshot without a baseline subtraction or zeroing');
   assert.deepEqual(result.namedResultRetention, [{name:'classified', rows:2}, {name:'updates', rows:1}]);
   assert.deepEqual(result.resultPolicyOriginal, savedResultPolicy);
@@ -284,11 +260,11 @@ test('packed Graph cleanup preserves the shared Request reservation after tempor
 
 test('packed Graph cleanup rejects live holdings, missing current owner release and refunded work', async () => {
   const held = graphCleanupEvents(); held[1].resourceUsage.heldBytes = '1';
-  await assert.rejects(graphCleanupObservation(held));
-  await assert.rejects(graphCleanupObservation(graphCleanupEvents().slice(0, 1)));
+  await assert.rejects(graphCleanupObservation(held), /temporary computation holdings must be released/);
+  await assert.rejects(graphCleanupObservation(graphCleanupEvents().slice(0, 1)), /original owner confirms cleanup/);
   await assert.rejects(graphCleanupObservation([...graphCleanupEvents(), graphCleanupEvents()[0]], {offset:2}),
     /original owner confirms cleanup/);
-  await assert.rejects(graphCleanupObservation(graphCleanupEvents().slice(1)));
+  await assert.rejects(graphCleanupObservation(graphCleanupEvents().slice(1)), /same completed computation owner/);
   for (const field of ['transferredBytes', 'planningWork'] as const) {
     const refunded = graphCleanupEvents(); refunded[1].resourceUsage[field] = '0';
     await assert.rejects(graphCleanupObservation(refunded), /must not be refunded/);

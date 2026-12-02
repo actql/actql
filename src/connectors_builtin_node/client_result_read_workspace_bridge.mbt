@@ -55,6 +55,18 @@ pub fn client_program_reserve_request_result_construction(
 }
 
 ///|
+#export_name("clientProgramWithRequestResultCaptureScratch")
+pub fn client_program_with_request_result_capture_scratch(
+  parent : @client_local_host.ClientRequestPreparation[
+    ClientLocalPreparationInputOriginal,
+  ],
+  input : ClientLocalPreparationInputOriginal,
+  read : ((Int) -> Bool) -> Bool,
+) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
+  @client_local_host.with_request_result_capture_scratch(parent, input, read)
+}
+
+///|
 #export_name("clientProgramReserveRequestJournalRowConstruction")
 pub fn client_program_reserve_request_journal_row_construction(
   parent : @client_local_host.ClientRequestPreparation[
@@ -101,18 +113,12 @@ pub fn client_program_reserve_request_result_journal_decode(
     "parse" => @publication_host.SubmittedJournalParse(bytes)
     "canonical" =>
       @publication_host.SubmittedJournalCanonical(bytes, text, nodes, depth)
+    "retained" =>
+      @publication_host.SubmittedJournalRetained(bytes, text, nodes, depth)
     _ => return Err(Policy)
   }
-  let working = @publication_host.client_submitted_journal_decode_construction(
-    stage,
-  ).map(quote => quote.1)
-  guard working is Some(peak) && peak > 0L && peak <= 2147483647L else {
-    return Err(Policy)
-  }
-  @client_local_host.reserve_request_result_read_construction(
-    parent,
-    input,
-    peak.to_int(),
+  @client_local_host.reserve_request_submitted_journal_decode(
+    parent, input, stage,
   )
 }
 

@@ -1786,6 +1786,8 @@ pub fn[I] reserve_request_run_journal_decode(ClientRequestPreparation[I], I, @ru
 
 pub fn[I] reserve_request_snapshot(ClientRequestPreparation[I], I, Int64, Int64) -> Result[Unit, ClientRequestPreparationIssue]
 
+pub fn[I] reserve_request_submitted_journal_decode(ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedJournalConstruction) -> Result[Unit, ClientRequestPreparationIssue]
+
 pub fn[I] reserve_request_whole_file_provider_selection(ClientRequestPreparation[I], I, ClientRequestWholeFileInput[I], @execution_relation.PreparationRepresentationUnits) -> Result[Unit, ClientRequestProgramPlanIssue]
 
 pub fn[I] reserve_request_whole_source_construction(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> Result[(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]), ClientRequestProgramPlanIssue]
@@ -2039,6 +2041,8 @@ pub fn[T] with_program_commit_checker(ClientProgramValidation, (@run_publication
 pub fn[T, E] with_program_commit_validation_view_in_read(ClientProgramCapture, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int, Int, Int, (ClientProgramValidationReadDemand) -> Result[Unit, ClientProgramValidationIssue], (ClientProgramValidation, @run_publication.PublicationCommitPreparation) -> Result[T, E]) -> Result[Result[T, E]?, ClientProgramValidationIssue]
 
 pub fn[I] with_request_captured_task_journal_materials(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, (@run_publication_host.ClientRunCompilation, (@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, (String, Int, Int, Int) -> Bool) -> Result[@run_publication_host.ClientCapturedTaskRunMaterials, @run_publication_host.ClientTaskRunMaterialsIssue]) -> Bool) -> Result[Unit, @run_publication_host.ClientTaskRunMaterialsIssue]
+
+pub fn[I] with_request_result_capture_scratch(ClientRequestPreparation[I], I, ((Int) -> Bool) -> Bool) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn yield_installed_effect_operation_construction_workspace(ClientInstalledEffectOperationBorrow) -> Result[Unit, ClientInstalledManagedRunIssue]
 

@@ -20,6 +20,7 @@ pub fn[E] observe_local_node_values_run_availability(
   (String, @publication.PublicationContract),
   LocalSDKReadPayloadCodecIssue[E],
 ] {
+  let max_results = owner.observed_result_limit(view, max_results)
   guard owner.finish_observed_commit(view) is Ok(_) &&
     owner.view_contract(view, 0) is Ok(definition) &&
     owner.view_contract(view, 2) is Ok(manifest) &&

@@ -18,8 +18,8 @@ pub struct ClientSavedRunPolicyEvidence {
 }
 
 ///|
-/// The input is the Host's same entered, already decoded row. Observation
-/// restoration uses the Common codec or borrows its earlier exact result.
+/// The input is the Host's same entered, already decoded row. Its reader owns
+/// the funded extent. Observation restoration stays bound to that same row.
 pub fn[E] inspect_client_saved_run_policy_evidence(
   reference : ClientSubmissionReferenceRecord,
   row : ClientJournalPhysicalRow,
@@ -31,7 +31,6 @@ pub fn[E] inspect_client_saved_run_policy_evidence(
 ) -> Result[ClientSavedRunPolicyEvidence, E] {
   if row.revision < 0L ||
     row.body.length() == 0 ||
-    row.body.length() > CLIENT_RUN_JOURNAL_BODY_BYTES ||
     row.key != client_request_scope_cid(request) ||
     !client_submission_reference_matches_request(reference, request) {
     return Err(custody_lost)

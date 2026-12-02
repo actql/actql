@@ -12,6 +12,7 @@ import {
   ResultAccessError,
 } from '../host-common/result-access.mjs';
 import {journalNonnegativeI64, selectLocalNodeReadClock} from '../host-common/runtime-result-delivery-control.mjs';
+import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {bindNodeValuesPublicationInstallation} from './client-values-publication-installation.mjs';
 import type {Handler} from './in-process-client.mjs';
 import type {NodeResultDelivery} from './in-process-result.mjs';
@@ -32,7 +33,7 @@ type ResultReadWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace
 type PayloadIO = Parameters<Publication['deliverPayload']>[5];
 type DeliveryWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
   'begin' | 'close' | 'journalDecode' | 'journalConstruction' | 'construction' | 'metadata' |
-  'metadataData' | 'metadataFinish' | 'prepare' | 'serializer' | 'row'>;
+  'metadataData' | 'metadataFinish' | 'prepare' | 'serializer' | 'row' | 'withCaptureScratch'>;
 type DeliveryLimits = Parameters<DeliveryWorkspace['prepare']>[2];
 type FrameLimits = Parameters<DeliveryWorkspace['prepare']>[3];
 
@@ -93,7 +94,7 @@ export function bindNodeJournalReadFunding(workspace: ResultReadWorkspace,
       return workspace.journalDecode(request, false, phase, bytes,
         journalNonnegativeI64([low, high]), nodes, depth);
     },
-    taskMaterials(growth) {
+    construction(growth) {
       if (growth > 2147483647n) return false;
       workspace.construction(request, Number(growth));
       return true;
@@ -237,7 +238,10 @@ export function installNodeValuesResultDelivery({publication, moon, authorizatio
 }>): NodeResultDelivery {
   return async (input, sink, signal) => {
     const request = Object.freeze({...input, indexKey: Object.freeze({...input.indexKey})});
-    const fund = bindNodeJournalReadFunding(workspace, request);
+    const fund = Object.freeze({...bindNodeJournalReadFunding(workspace, request),
+      withCaptureScratch: <Value extends SynchronousRuntimeData>(use: (reserve: (peak: number) => boolean) => Value) =>
+        workspace.withCaptureScratch(request, use),
+    });
     let workspaceOpened = false;
     let failure;
     let sinkCallbackCount = 0;

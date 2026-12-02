@@ -1243,7 +1243,7 @@ pub fn read_model_raw_response_store_plaintext(BoundModelRawResponse, Bytes, Int
 
 pub fn read_profile_uses_installed_rows(PublicationContract) -> Bool
 
-pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int, Int, Int, Int, Int, Int, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?, read_captured_run? : ((String, Int) -> Result[Bytes?, E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
+pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int, Int, Int, Int, Int, Int, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?, read_captured_run? : ((String, Int) -> Result[Bytes?, E])?, fund_capture? : (Int, (EffectPreviewIdentityConstructionInventory) -> Bool)?, fund_inventory? : (Int, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
 pub fn[E] read_stored_effect_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int, Int, Int, Int, Int, Int, String, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
@@ -2451,6 +2451,7 @@ pub fn PublicationCommitPreparation::finish(Self) -> Result[Unit, PublicationCom
 pub fn PublicationCommitPreparation::finish_observed_commit(Self, PublicationCommitReadView) -> Result[PublicationContract, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::finish_view(Self) -> Result[PublicationCommitReadView, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::is_stored_effectful_read(Self, PublicationCommitReadView) -> Bool
+pub fn PublicationCommitPreparation::observed_result_limit(Self, PublicationCommitReadView, Int) -> Int
 pub fn PublicationCommitPreparation::observed_result_read_materials(Self, PublicationCommitReadView, String, Int) -> Result[ObservedResultReadMaterials, ObservedResultReadIssue]
 pub fn PublicationCommitPreparation::observed_run_state_wire(Self, PublicationCommitReadView, String, Int, Int, Int) -> Result[String, ObservedPublicationRunStateIssue]
 pub fn PublicationCommitPreparation::prepare_store_commit_rows(Self, PublicationCommitReadView, Array[String], Int, Int, Int) -> Result[PublicationCommitStoreRows, PublicationCommitIssue]

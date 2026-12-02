@@ -32,6 +32,8 @@ fn[E] load_stored_publication(
   max_workspace : Int,
   effect_preview : String?,
   read_captured_run : ((String, Int) -> Result[Bytes?, E])?,
+  fund_capture : (Int, (EffectPreviewIdentityConstructionInventory) -> Bool)?,
+  fund_inventory : (Int, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?,
 ) -> Result[PublicationCommitPreparation, StoredPublicationReadIssue[E]] {
   if max_contracts < 8 ||
     max_total_bytes <= 0 ||
@@ -64,6 +66,7 @@ fn[E] load_stored_publication(
   let mut used = index_bytes
   let mut chain_wire_bytes = max_wire_bytes
   let mut chain_nodes = max_nodes
+  let mut contract_limit = max_contracts
   fn admit_original(
     name : String,
     cid : String,
@@ -76,8 +79,12 @@ fn[E] load_stored_publication(
       Err(issue) => return Err(Read(issue))
     }
     let bytes = body.length()
-    if bytes > max_total_bytes - used ||
-      (!funded_capture && bytes > max_wire_bytes) {
+    let capture = if funded_capture { fund_capture } else { None }
+    let byte_limit = match capture {
+      Some((limit, _)) => limit
+      None => max_total_bytes - used
+    }
+    if bytes > byte_limit || (!funded_capture && bytes > max_wire_bytes) {
       return Err(Bounds)
     }
     // Each JSON value consumes at least one byte. The physical Read funds
@@ -87,12 +94,22 @@ fn[E] load_stored_publication(
     } else {
       max_wire_bytes
     }
-    let node_bound = if funded_capture {
-      Int::max(max_nodes, bytes)
-    } else {
-      max_nodes
-    }
     let wire = @utf8.decode(body) catch { _ => return Err(References) }
+    let node_bound = match capture {
+      Some((_, reserve)) => {
+        guard review_original_wire_geometry(wire, bytes, bytes, max_depth)
+          is Some(geometry) &&
+          protocol_wire_codec_construction_inventory(
+            bytes, geometry.nodes, geometry.depth, geometry=Some(geometry),
+            live_keys=Some(0),
+          ) is Some(inventory) &&
+          reserve(inventory) else {
+          return Err(Bounds)
+        }
+        geometry.nodes
+      }
+      None => if funded_capture { Int::max(max_nodes, bytes) } else { max_nodes }
+    }
     let original = match
       admit_publication_contract(name, wire, wire_bound, node_bound, max_depth) {
       Ok(value) => value
@@ -109,7 +126,9 @@ fn[E] load_stored_publication(
       chain_nodes = Int::max(max_nodes, nodes)
     }
     retained[cid] = original
-    used += bytes
+    if capture is None {
+      used += bytes
+    }
     Ok(())
   }
   // Every target in a group comes from the already-admitted preceding phase.
@@ -136,7 +155,7 @@ fn[E] load_stored_publication(
           }
           continue
         }
-        if retained.length() + pending.length() >= max_contracts ||
+        if retained.length() + pending.length() >= contract_limit ||
           !valid_contract_cid(cid) {
           return Err(Bounds)
         }
@@ -181,7 +200,13 @@ fn[E] load_stored_publication(
               None
             }
             let observed = match selected {
-              Some(read_capture) => read_capture(cid, max_total_bytes - used)
+              Some(read_capture) => {
+                let maximum = match fund_capture {
+                  Some((limit, _)) => limit
+                  None => max_total_bytes - used
+                }
+                read_capture(cid, maximum)
+              }
               None => read(cid)
             }
             if observed is Ok(Some(_)) {
@@ -213,6 +238,57 @@ fn[E] load_stored_publication(
     ("run_receipt", receipt_cid),
     ("captured_run", captured_cid),
   ]
+  let mut funded_results = None
+  let count = projected.durable_result_binding_cids.length()
+  if fund_inventory is Some((default_results, reserve)) && count > default_results {
+    let originals = match load_group(root_names) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let manifest = originals[2]
+    let request = originals[3]
+    guard validate_public_read_root(index, manifest) is Ok(_) &&
+      contract_string(request, "namespace_id") == Some(namespace_id) &&
+      contract_string(request, "authority_scope_cid") == Some(authority_scope_cid) &&
+      contract_string(request, "run_definition_cid") == Some(definition_cid) &&
+      check_receipt_manifest_reference(originals[5].value, manifest) is Ok(_) &&
+      @json.object_field(manifest.value, "results") is Some(results) &&
+      @json.object_field_count(results) == Some(count) &&
+      @json.object_field(request.value, "inventory") is Some(@json.Array(inventory)) &&
+      @json.array_count(inventory) == count else {
+      return Err(References)
+    }
+    let n = count.to_int64()
+    // The index and seven roots precede six roles per admitted Result:
+    // binding, Definition, Artifact, ordering, retention and derivation.
+    let slots = 8L + 6L * n
+    guard slots <= 2147483647L &&
+      @shape.collection_construction_extent({
+        // Each role contributes one target pair and one retained reference.
+        // Also hold the projected names, the six checked inventories, and the
+        // availability observations during the same Read.
+        records: 7L * n,
+        record_references: 13L * n,
+        record_words: n,
+        reference_arrays: 18L,
+        reference_items: 23L * n,
+        scalar_arrays: 0L,
+        scalar_items: 0L,
+        maps: 1L,
+        map_entries: slots,
+      }) is Some(extent) else {
+      return Err(Bounds)
+    }
+    match reserve(
+      request, (extent.record_headers, extent.reference_slots, extent.scalar_words),
+    ) {
+      Err(issue) => return Err(Read(issue))
+      Ok(false) => return Err(Bounds)
+      Ok(true) => ()
+    }
+    contract_limit = slots.to_int()
+    funded_results = Some(count)
+  }
   for cid in projected.durable_result_binding_cids {
     root_names.push(("durable_result_binding", cid))
   }
@@ -320,7 +396,7 @@ fn[E] load_stored_publication(
   // All six inventories were created here and never exposed as mutable arrays.
   // The first complete validation is still required before a read view exists.
   let inputs = preparation.inputs.unwrap()
-  preparation.inputs = Some({ ..inputs, origin: StoredInputs, })
+  preparation.inputs = Some({ ..inputs, origin: StoredInputs(funded_results), })
   if effect_preview is Some(_) {
     preparation.checked_effectful_receipt = Some(roots[5])
     preparation.live += 1
@@ -352,6 +428,8 @@ pub fn[E] read_stored_effect_free_publication(
   max_workspace : Int,
   read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])? = None,
   read_captured_run? : ((String, Int) -> Result[Bytes?, E])? = None,
+  fund_capture? : (Int, (EffectPreviewIdentityConstructionInventory) -> Bool)? = None,
+  fund_inventory? : (Int, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])? = None,
 ) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]] {
   read_stored_publication(
     namespace_id,
@@ -368,6 +446,8 @@ pub fn[E] read_stored_effect_free_publication(
     None,
     read_group,
     read_captured_run,
+    fund_capture,
+    fund_inventory,
   )
 }
 
@@ -408,6 +488,8 @@ pub fn[E] read_stored_effect_publication(
     Some(completed_preview),
     read_group,
     None,
+    None,
+    None,
   )
 }
 
@@ -427,6 +509,8 @@ fn[E] read_stored_publication(
   effect_preview : String?,
   read_group : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?,
   read_captured_run : ((String, Int) -> Result[Bytes?, E])?,
+  fund_capture : (Int, (EffectPreviewIdentityConstructionInventory) -> Bool)?,
+  fund_inventory : (Int, (PublicationContract, (Int64, Int64, Int64)) -> Result[Bool, E])?,
 ) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]] {
   if max_contracts < 8 ||
     max_total_bytes <= PUBLICATION_STORE_CONTRACT_POINTER_BYTES ||
@@ -506,6 +590,8 @@ fn[E] read_stored_publication(
     max_workspace,
     effect_preview,
     read_captured_run,
+    fund_capture,
+    fund_inventory,
   ).map(owner => Some(owner))
 }
 
@@ -574,7 +660,7 @@ pub fn PublicationCommitPreparation::is_stored_effectful_read(
   self : PublicationCommitPreparation,
   view : PublicationCommitReadView,
 ) -> Bool {
-  self.read_view_inputs(view) is Ok({ origin: StoredInputs, computation, .. }) &&
+  self.read_view_inputs(view) is Ok({ origin: StoredInputs(_), computation, .. }) &&
   self.checked_effectful_receipt is Some(receipt) &&
   physical_equal(receipt, computation.receipt)
 }

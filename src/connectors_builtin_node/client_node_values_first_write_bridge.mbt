@@ -362,6 +362,7 @@ fn client_fund_node_journal_decode(
 fn client_fund_node_submitted_journal_decode(
   value : @publication_host.ClientSubmittedJournalConstruction,
   fund : ClientNodeJournalDecodeFunding,
+  current? : (() -> Bool)? = None,
 ) -> Result[Unit, @publication_host.ClientJournalDecodingIssue] {
   let funded = match value {
     @publication_host.SubmittedJournalParse(bytes) =>
@@ -370,6 +371,15 @@ fn client_fund_node_submitted_journal_decode(
       client_fund_node_journal_decode(
         "canonical", bytes, retained, nodes, depth, fund,
       )
+    @publication_host.SubmittedJournalRetained(bytes, retained, nodes, depth) =>
+      match current {
+        Some(check) =>
+          check() &&
+          client_fund_node_journal_decode(
+            "retained", bytes, retained, nodes, depth, fund,
+          )
+        None => true
+      }
   }
   if funded {
     Ok(())

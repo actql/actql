@@ -227,6 +227,15 @@ fn verify_local_saved_run_original(
   let (decoded, policy_wire, _) = decode_client_run_journal_row_with_observation_originals(
     held_row.body,
   ).unwrap()
+  verify_funded_saved_policy_evidence(
+    reference,
+    held_row,
+    decoded,
+    policy_wire.unwrap(),
+    observation.wire().unwrap(),
+    installed,
+    policy,
+  )
   let read_cid = @publication.local_sdk_result_read_selection_cid(
     installed.read,
   )
@@ -518,4 +527,101 @@ fn verify_local_saved_run_original(
     ("client_cancellations", 262144L),
     ("client_cancel_originals", 64L),
   ])
+}
+
+///|
+fn verify_funded_saved_policy_evidence(
+  reference : ClientSubmissionReferenceRecord,
+  original_row : ClientJournalPhysicalRow,
+  original_run : ClientRunJournalEncoding,
+  policy_wire : String,
+  observation_wire : String,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+  policy : ClientLocalRunPolicyOriginal,
+) -> Unit raise {
+  // Fill the opaque publication field just below the legacy aggregate bound.
+  // The independently valid observation takes the full canonical row over it.
+  let run = { ..original_run, publication_policy_originals: Some(""), }
+  let legacy = client_run_journal_row_body(
+    run,
+    local_run_policy_originals=Some(policy_wire),
+  ).unwrap()
+  let companion = "x".repeat(
+    CLIENT_RUN_JOURNAL_BODY_BYTES - legacy.length() - 64,
+  )
+  let body = client_run_journal_row_body(
+    { ..run, publication_policy_originals: Some(companion), },
+    local_run_policy_originals=Some(policy_wire),
+    run_observation_originals=Some(observation_wire),
+    measure_construction=true,
+    before_construction=Some((extent, _, _) => {
+      if extent <= 2 * CLIENT_RUN_JOURNAL_BODY_BYTES {
+        Ok(())
+      } else {
+        Err(CapacityExceeded)
+      }
+    }),
+  ).unwrap()
+  assert_true(body.length() > CLIENT_RUN_JOURNAL_BODY_BYTES)
+  let row = { ..original_row, body, }
+  let quotes : Array[Int] = []
+  let (decoded, policy_wire, observation_wire, _, _) = decode_native_client_run_journal_row_with_checkpoint_companion(
+    body,
+    Some((run.request, run.definition)),
+    before_construction=Some(stage => {
+      let extent = match stage {
+        RunJournalParse(bytes)
+        | RunJournalCanonical(bytes, _, _, _)
+        | RunJournalRetained(bytes, _, _, _) => bytes
+      }
+      quotes.push(extent)
+      if extent == body.length() {
+        Ok(())
+      } else {
+        Err(CustodyLost)
+      }
+    }),
+  ).unwrap()
+  assert_true(!quotes.is_empty())
+  let observed = restore_client_run_observation_originals_wire(
+    decoded.definition,
+    observation_wire.unwrap(),
+    CLIENT_RUN_JOURNAL_BODY_BYTES,
+    8192,
+    64,
+    program=Some(client_request_program_cid(decoded.request)),
+  ).unwrap()
+  let evidence = inspect_client_saved_run_policy_evidence(
+    reference,
+    row,
+    decoded.request,
+    decoded.definition,
+    policy_wire.unwrap(),
+    () => Ok(observed),
+    "foreign",
+  ).unwrap()
+  let admitted = admit_client_saved_run_original_policy(
+    evidence,
+    installed.profile,
+    installed.adoption_cid,
+    @publication.local_sdk_result_read_selection_cid(installed.read),
+  ).unwrap()
+  assert_eq(
+    client_local_run_policy_original_body(admitted),
+    client_local_run_policy_original_body(policy),
+  )
+  let cold_constructed = Ref(false)
+  assert_true(
+    inspect_client_saved_run_original(
+      reference,
+      row,
+      "cold",
+      before_construction=Some(_ => {
+        cold_constructed.val = true
+        Ok(())
+      }),
+    )
+    is Err("cold"),
+  )
+  assert_false(cold_constructed.val)
 }

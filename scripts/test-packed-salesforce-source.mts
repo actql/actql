@@ -23,15 +23,14 @@ import {canonicalJson} from '../adapters/host-node/local-account-config.mjs';
 import {packedClientPackage, packedNpmCache, pinnedDuckDBPackage} from './packed-client-packages.mjs';
 import {readTwoSourceJournal} from './fixtures/two-source-public-query.mjs';
 import {graphCompositionExpectations, graphResultDataPolicy,
-  computationCustodySince} from './fixtures/graph-infer-effect-input.mjs';
+  computationCustodySince, assertCompletedComputationCleanup, observeGraphCompositionAcceptance,
+  type ComputationCustody} from './fixtures/graph-infer-effect-input.mjs';
 import {optionalEffectCases, optionalEffectFixtureFiles, optionalEffectExpectations} from
   './fixtures/two-source-optional-effect.mjs';
 import {admitCompositionRelease, compositionReleaseDirectory} from './composition-release-input.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {runPackedCompositionChild} from './packed-composition-child.mjs';
 
-type ResourceUsage = {heldBytes: string; reservedExecutionBytes: string; transferredBytes: string; planningWork: string};
-type ComputationCustody = {resourceUsage: ResourceUsage};
 type RequestTrace = {method: string | undefined; path: string; body?: string};
 type CompositionExpectation = (typeof compositionExpectations | ReturnType<typeof graphCompositionExpectations>) & {
   sourceReadSessions?: readonly unknown[];
@@ -42,7 +41,6 @@ type SelectedOutput = {
   temporaryRetention?: unknown; namedResultRetention?: unknown; installedSourceProfiles?: number;
   resultPolicyOriginal?: unknown; recoveryHostPolicy?: string;
 };
-type RetainedResult = {name: string; rows: number};
 type SourceEnvironment = Awaited<ReturnType<typeof loadTwoSourceFixtures>>['environments'][string];
 type PublicEnvironment = Parameters<typeof publicFixtureEnvironment>[0];
 type CompositionSourceEnvironment = SourceEnvironment & PublicEnvironment;
@@ -108,33 +106,6 @@ let childBoundary = {source: 'publication', protocol: 'local'};
 function runChild(script: string, env: NodeJS.ProcessEnv, args: readonly string[] = [], expectedExit = 0) {
   return runPackedCompositionChild({script, cwd: root, env, args, expectedExit,
     ...childBoundary});
-}
-
-function assertReleasedComputationCleanup(completed: ComputationCustody | undefined, released: ComputationCustody | undefined) {
-  assert.ok(completed && released,
-    'the same completed computation owner must report its actual release');
-  assert.equal(released.resourceUsage.heldBytes, '0',
-    'temporary computation holdings must be released');
-  // These snapshots cover the shared Request Ledger. Preview and control
-  // reservations can remain after the computation's actual custody retires;
-  // its later Preview read may also charge transfer and work. Neither that
-  // progress nor cleanup may refund cumulative use. The caller separately
-  // verifies original Model/Source call counts and no unapproved Effect send.
-  for (const name of ['transferredBytes', 'planningWork'] as const) {
-    assert.ok(BigInt(released.resourceUsage[name]) >= BigInt(completed.resourceUsage[name]),
-      name + ' must not be refunded by cleanup');
-  }
-}
-
-function assertCompletedComputationCleanup(completed: ComputationCustody | undefined, pending: ComputationCustody | undefined, released: ComputationCustody | undefined) {
-  assert.ok(completed && pending && released,
-    'the original completed computation must report pending and then actual release');
-  assert.ok(BigInt(pending.resourceUsage.reservedExecutionBytes) > 0n);
-  assertReleasedComputationCleanup(pending, released);
-  for (const name of ['transferredBytes', 'planningWork'] as const) {
-    assert.ok(BigInt(pending.resourceUsage[name]) >= BigInt(completed.resourceUsage[name]),
-      name + ' must not be refunded while cleanup is pending');
-  }
 }
 
 const server = await (async () => {
@@ -1711,27 +1682,13 @@ try {
           body: JSON.parse(item.body!)})), rows: normalResult.rows,
         restartBoundaries: boundaries} as SelectedOutput & Record<string, unknown>;
       if (graphFamily) {
-        assert.equal(submission.installedSourceProfiles, 0,
-          'source-free Graph acceptance must not borrow an unused Source Policy');
-        const custody = (await readFile(join(root, 'composition-custody.jsonl'), 'utf8'))
-          .trim().split('\n').filter(Boolean).slice(custodyBefore).map(line => JSON.parse(line));
-        const completed = custody.find(item => item.name === 'effect_computation_completed');
-        const released = custody.find(item => item.name === 'effect_computation_cleanup_completed');
-        assert.ok(released, 'the original owner confirms cleanup before the capture-waiting crash');
-        assertReleasedComputationCleanup(completed, released);
-        assert.deepEqual(normalResult.retainedNamedResults.map(({name, rows}: RetainedResult) => ({name, rows})),
-          [{name:'classified', rows:2}, {name:'updates', rows:1}]);
-        observation.temporaryRetention = {cleanupConfirmed:true, resourceUsage:released.resourceUsage};
-        observation.namedResultRetention = normalResult.retainedNamedResults;
-        observation.installedSourceProfiles = submission.installedSourceProfiles;
-        const retained = readTwoSourceJournal(rceEnvironment.ACTQL_LOCAL_STATE_DIR!)
-          .find(row => row.run_definition_cid === ref.runDefinitionCid);
-        assert.ok(retained, 'the same Run retains its accepted Policy dependency');
-        const evidence = JSON.parse(retained.run_admission_evidence_json as string);
-        assert.deepEqual(evidence.resultPolicyOriginal, graphResultDataPolicy,
-          'restart uses the exact accepted Policy original, without a current Host binding');
-        observation.resultPolicyOriginal = evidence.resultPolicyOriginal;
-        observation.recoveryHostPolicy = 'absent';
+        Object.assign(observation, await observeGraphCompositionAcceptance({
+          installedSourceProfiles: submission.installedSourceProfiles,
+          retainedNamedResults: normalResult.retainedNamedResults, custodyBefore,
+          readCustody: () => readFile(join(root, 'composition-custody.jsonl'), 'utf8'),
+          readJournal: () => readTwoSourceJournal(rceEnvironment.ACTQL_LOCAL_STATE_DIR!),
+          runDefinitionCid: ref.runDefinitionCid,
+        }));
       }
       await appendFile(join(root, 'composition-acceptance.jsonl'),
         JSON.stringify(observation) + '\n');

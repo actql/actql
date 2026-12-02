@@ -282,6 +282,234 @@
           "sha256": "c8b99a145a7f41c93ecdd7cf82f551c4c3df3c931a8778fe335720abc497122e"
         }
       ]
+    },
+    {
+      "revision": "636bffb95cd2b9cfe13b77b79a4b9246281c5446",
+      "inputs": [
+        {
+          "path": "src/client_local_run/sdk_read_payload_codecs.mbt",
+          "mode": "100644",
+          "object": "25d1f8098fd3c7e815a8b5af3cab3c5305850d60",
+          "bytes": 7005,
+          "sha256": "5cae682fe2e0d30bb77608ad816bc6d35c8a73c9e08c16371fa1174d0e943234"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_journal_read_stamp_bridge.mbt",
+          "mode": "100644",
+          "object": "4096b11e8c163dffaad46e300b55754c79b1ec4a",
+          "bytes": 2405,
+          "sha256": "2efd0e47e8fb9591107c90723d39d6d2be956e7e7c0fb9f52974f036fca31c2a"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_payload_allocation.mbt",
+          "mode": "100644",
+          "object": "0608f482ba3802a933ebbe23dcb848b8430a7691",
+          "bytes": 3979,
+          "sha256": "1bd9b760577f986df3f3e1755bbcd283674a5032961d965e78a51c43763d7ecc"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_result_payload_storage.mbt",
+          "mode": "100644",
+          "object": "750325b2420aaf90076057d7fd74c1fb19d907bd",
+          "bytes": 9344,
+          "sha256": "7d5d3b6eaad47960f98dc200534728a0ba5cab69ea5213099385146217089058"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_program_publication_resource_bridge.mbt",
+          "mode": "100644",
+          "object": "dee9056f2f3c310b6f721b741716e0a775b9c2cb",
+          "bytes": 11774,
+          "sha256": "9d2538b7d4a523128e5a0fbaddb567ec47e801d8c50859f80477993f48a80a54"
+        }
+      ]
+    },
+    {
+      "revision": "b3cc9dece573803cba29fb1a89f54069703bd395",
+      "inputs": [
+        {
+          "path": "src/connectors_builtin_node/client_node_local_journal_adoption_bridge.mbt",
+          "mode": "100644",
+          "object": "fae261aa05f23fea137d7c337b777dea346f3b68",
+          "bytes": 12313,
+          "sha256": "dd218dfde1cb9f61edcd49a65b65edeebca51edcf0d71c93099e055c0f693f0a"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_local_publication_commit_bridge.mbt",
+          "mode": "100644",
+          "object": "c31f51ded7d15f27d0e1951a0f1db885a557ce4b",
+          "bytes": 3387,
+          "sha256": "147cd4e43b6287276a8925dfb4940226dceb219e5c88396fce74eb5bcb48ba00"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_result_payload_bridge.mbt",
+          "mode": "100644",
+          "object": "e05090a90b4e3f2a629166c6b1ce83674608c3ba",
+          "bytes": 6848,
+          "sha256": "dc303adcc96b056ffd5fd1d83fa52d08ca34bc86fd222953eea73f8505ec6efc"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_stored_publication.mbt",
+          "mode": "100644",
+          "object": "8dc27d4e236b35ae8a5986429555dd6e1b7529af",
+          "bytes": 13802,
+          "sha256": "a4f3f8c9738e831e30f0224b732ad6b2b104e7a1d2d44a2cbbcb577838ef93a6"
+        }
+      ]
+    },
+    {
+      "revision": "eec2c3707d6ced3dee28a1079f598cff6cf4a946",
+      "inputs": [
+        {
+          "path": "src/client_local_run/sdk_delivery_terminal_wbtest.mbt",
+          "mode": "100644",
+          "object": "73d3669ef8b4c008fff59e81bc553c1e0e73589f",
+          "bytes": 23580,
+          "sha256": "78898a6472a8be4d7e330d7875d2f3f07c42363fc7c2f990c6615594ae786393"
+        },
+        {
+          "path": "src/client_local_run/sdk_node_values_availability.mbt",
+          "mode": "100644",
+          "object": "7e0af66e1228893bc94608d59d257591403c3941",
+          "bytes": 5138,
+          "sha256": "0c939a4992fcef96528c9a219d312ac64b1f6caf61e1fd2fa76add5249b8b31e"
+        },
+        {
+          "path": "src/client_local_run/sdk_node_values_delivery_terminal.mbt",
+          "mode": "100644",
+          "object": "8a0e5e9a391bfd32d05d482769da2a553f1f41d6",
+          "bytes": 9549,
+          "sha256": "0dcbdf26f6d19223fe182a8f11b7d639e50fc4782beff6476dc1f56361e5d7cd"
+        },
+        {
+          "path": "src/client_local_run/sdk_node_values_payload_encoding.mbt",
+          "mode": "100644",
+          "object": "6bd2626526d97d64cb7dc8c42ec3d36aaad79752",
+          "bytes": 9595,
+          "sha256": "7e90d9828ead4d63943e36d2cea703f6346460afcaac3cdeb8ea90e118e30052"
+        },
+        {
+          "path": "src/client_local_run/sdk_node_values_read_originals.mbt",
+          "mode": "100644",
+          "object": "1423cca6d82c7ffcca477262ef22281f5fb3b19b",
+          "bytes": 9830,
+          "sha256": "2f8c744ce5d3bc6176cb9941bc9214b1bd5cfb418ae46757c676e71ced71edb7"
+        },
+        {
+          "path": "src/client_local_run/sdk_read_delivery.mbt",
+          "mode": "100644",
+          "object": "895dce63f2229fc221ee4dec89fb9572174a5db0",
+          "bytes": 30845,
+          "sha256": "44b9db7f528e51370a395c7d2e5613e9e0c171ba461d533e9d2c27a14b36b9a4"
+        },
+        {
+          "path": "src/client_local_run/sdk_saved_payload_record.mbt",
+          "mode": "100644",
+          "object": "c94b90853133d5215571ae6658ebf733b79df8b3",
+          "bytes": 7828,
+          "sha256": "0babca7194e78c7d952854972a8771de922ce932a6b5070370d46da5d2ad0715"
+        },
+        {
+          "path": "src/client_local_run/sdk_saved_payload_record_wbtest.mbt",
+          "mode": "100644",
+          "object": "3e39df061005d174b8b93e0028fcc48a596218a8",
+          "bytes": 7161,
+          "sha256": "129e62de6e8414181a8e99af338032320470c3245b59366cae47f5e27236d713"
+        },
+        {
+          "path": "src/client_local_run/sdk_saved_read_drive.mbt",
+          "mode": "100644",
+          "object": "c13c23871cab3d416a1bd9a6339c2b7769215de7",
+          "bytes": 17408,
+          "sha256": "2eabe28457cd40841e44801a5b57339c0ee5f3cdd741650929e9253d069ef331"
+        },
+        {
+          "path": "src/client_local_run/sdk_saved_read_source_wbtest.mbt",
+          "mode": "100644",
+          "object": "b4ee07006dc303e60b455c3dff400f964bd03aaf",
+          "bytes": 28420,
+          "sha256": "1e8681aa434e40a2170c433f5a62ad67283b9b2fc33366796ba305921cc2735e"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_local_publication_store_bridge.mbt",
+          "mode": "100644",
+          "object": "ed8f932defe29aef5b4e42a4d65356bd0bc25bf3",
+          "bytes": 2460,
+          "sha256": "e6de8220bb89d37a22965443cae57657d6ed1a07520dbaa9115b451a629ff070"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_run_state_bridge.mbt",
+          "mode": "100644",
+          "object": "5b9dc1760c068a4408e7e0363a7eab6767e98196",
+          "bytes": 8421,
+          "sha256": "10dedf50a9185200e59ea08bdd31334400582991e5f4622c30276620d5e008a0"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_cancellation_bridge.mbt",
+          "mode": "100644",
+          "object": "f712fd6479fbbf3881680672ddadccb6c41d87e9",
+          "bytes": 16148,
+          "sha256": "65ec15016fee7d34c380f8eca376fddb1db27d000e288b9fb6d488b7f14453bd"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_delivery_terminal.mbt",
+          "mode": "100644",
+          "object": "3eaaa7bcf7671450b984a81ccb484a63acd5d711",
+          "bytes": 5661,
+          "sha256": "7b25b05c80c6e74cdfc465aae678d68e977360283068723135c77c73dcf933f9"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_saved_run_original_bridge.mbt",
+          "mode": "100644",
+          "object": "891a85c89629e8338d2b7f70ea16a16ccde35a41",
+          "bytes": 4675,
+          "sha256": "5e43fa9dc2f3a2c294eb952909a790daf3e9ff7cb15cd6a97d5c6369ed824466"
+        }
+      ]
+    },
+    {
+      "revision": "72b5acedaaf1ae6c2cd715e742b25fe91a7a6775",
+      "inputs": [
+        {
+          "path": "src/client_local_run/sdk_read_payload_codecs.mbt",
+          "mode": "100644",
+          "object": "a693d0302700bb8cd449e94b373cfdb40e59d634",
+          "bytes": 7210,
+          "sha256": "c1b5057a3d58d31d0468e7f5631209dade78cb6d96136c3534565506b3ef462f"
+        }
+      ]
+    },
+    {
+      "revision": "9e5004e383fcd378e0c4a98a5ef78db0be99bfa3",
+      "inputs": [
+        {
+          "path": "adapters/host-node/client-values-publication-installation.mts",
+          "mode": "100644",
+          "object": "f0a148eedd81d846f3b42dd5735ec29bc83f277c",
+          "bytes": 58416,
+          "sha256": "3043dddf48ae8340b5ebf32b3fbc0ca284e507e792c6092370352089966c9d73"
+        },
+        {
+          "path": "src/client_local_run/sdk_node_values_availability.mbt",
+          "mode": "100644",
+          "object": "f23b9b750e14f4cd282ab55adca30ab61328c9fc",
+          "bytes": 5205,
+          "sha256": "d042c0065d6cc90a11eb9bdbd0559c1f6839e1d6cfbb4a9d18c250f00691acc0"
+        },
+        {
+          "path": "src/connectors_builtin_node/client_node_values_stored_publication.mbt",
+          "mode": "100644",
+          "object": "a89d700dbd08d09b42755969204afaa02af7166d",
+          "bytes": 16493,
+          "sha256": "a4c8b00b0b2b94e57f125b1eaa15609a09ac8c137c5a8911056948f805447c00"
+        },
+        {
+          "path": "src/connectors_builtin_node/pkg.generated.mbti",
+          "mode": "100644",
+          "object": "b6d5fe196fc904b384aebb237bfb9646668e8eb1",
+          "bytes": 786236,
+          "sha256": "d229e78a3f103f5f29d180e34cbcf0e9c76c19255683f052c2181065fd3b981d"
+        }
+      ]
     }
   ],
   "calls": [

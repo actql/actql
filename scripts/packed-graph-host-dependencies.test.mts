@@ -189,7 +189,7 @@ test('finite Mean partitions retain every authored normal oracle once', async ()
   assert.deepEqual(groups.flat().map(sample => sample.name),
     graphMeanSourceOracles.map(sample => sample.name));
   const body = await readFile(new URL('./graph-public-host.test.mjs', import.meta.url), 'utf8');
-  assert.ok(body.includes("test(name, {timeout:60_000}"));
+  assert.match(body, /\btest\(\s*name\s*,\s*\{\s*timeout\s*:\s*60_000\s*\}/u);
   assert.ok(body.includes("partition === 'basic' ? graphMeanSourceOracles.slice(0, 4)"));
   assert.ok(body.includes('graphMeanSourceOracles.slice(4)'));
   for (const sample of ['graph-reach-json-connected-out', 'graph-shortest-json-weighted-parallel-edges']) {
@@ -287,7 +287,7 @@ test('abbreviated edge controls preserve unfiltered keyed multiplicity and norma
   const consumer = await readFile(resolve(scripts, 'fixtures/packed-public-query.mjs'), 'utf8');
   assert.ok(consumer.includes('scopeInputs.successes.push(...graphAbbreviatedSuccesses)'));
   assert.ok(consumer.includes('scopeInputs.refusals.push(...graphAbbreviatedRefusals)'));
-  assert.ok(consumer.includes('graphAbbreviatedOnly ? {successes: graphAbbreviatedSuccesses, refusals: graphAbbreviatedRefusals}'));
+  assert.match(consumer, /\bgraphAbbreviatedOnly\s*\?\s*\{\s*successes\s*:\s*graphAbbreviatedSuccesses\s*,\s*refusals\s*:\s*graphAbbreviatedRefusals\s*\}/u);
 });
 
 test('finite quantifier source and JSON controls retain exact bounds and transitive staging', async () => {
@@ -316,5 +316,5 @@ test('finite quantifier source and JSON controls retain exact bounds and transit
   const consumer = await readFile(resolve(scripts, 'fixtures/packed-public-query.mjs'), 'utf8');
   assert.ok(consumer.includes('scopeInputs.successes.push(...graphQuantifierFormsSuccesses)'));
   assert.ok(consumer.includes('scopeInputs.refusals.push(...graphQuantifierFormsRefusals)'));
-  assert.ok(consumer.includes('graphQuantifierFormsOnly ? {successes: graphQuantifierFormsSuccesses, refusals: graphQuantifierFormsRefusals}'));
+  assert.match(consumer, /\bgraphQuantifierFormsOnly\s*\?\s*\{\s*successes\s*:\s*graphQuantifierFormsSuccesses\s*,\s*refusals\s*:\s*graphQuantifierFormsRefusals\s*\}/u);
 });

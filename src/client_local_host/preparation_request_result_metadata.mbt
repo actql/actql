@@ -12,11 +12,21 @@ priv struct ClientRequestResultMetadataBudget {
   mut before_held : Int64
   mut peak : Int64
   mut run_decode_peak : Int64?
+  mut capture_scratch : Int64
+  mut submitted_decode_peak : (Int64, (Int, Int64, Int, Int)?)?
 }
 
 ///|
 fn[I] result_read_metadata_active(owner : ClientRequestPreparation[I]) -> Bool {
   owner.result_read_metadata is Some(value) && value.active
+}
+
+///|
+fn[I] result_read_capture_scratch(owner : ClientRequestPreparation[I]) -> Int64 {
+  match owner.result_read_metadata {
+    Some(value) => value.capture_scratch
+    None => 0L
+  }
 }
 
 ///|
@@ -119,6 +129,7 @@ fn[I] reserve_request_result_read_metadata_peak(
   owner : ClientRequestPreparation[I],
   input : I,
   peak : Int64,
+  capture? : Bool = false,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   match check_request_result_metadata_owner(owner, input) {
     Ok(_) => ()
@@ -140,6 +151,8 @@ fn[I] reserve_request_result_read_metadata_peak(
         before_held: 0L,
         peak: 0L,
         run_decode_peak: None,
+        capture_scratch: 0L,
+        submitted_decode_peak: None,
       }
       owner.result_read_metadata = Some(value)
       value
@@ -157,14 +170,86 @@ fn[I] reserve_request_result_read_metadata_peak(
   match result {
     Err(issue) => Err(Capacity(issue))
     Ok(_) => {
-      if !value.active {
-        value.before_retention = old.0
-        value.before_execution = old.1
-        value.before_held = result_read_metadata_held(value)
-        value.peak = 0L
+      if capture {
+        value.capture_scratch += peak
+      } else {
+        if !value.active {
+          value.before_retention = old.0 - value.capture_scratch
+          value.before_execution = old.1 - value.capture_scratch
+          value.before_held = result_read_metadata_held(value)
+          value.peak = 0L
+        }
+        value.peak += peak
+        value.active = true
       }
-      value.peak += peak
-      value.active = true
+      Ok(())
+    }
+  }
+}
+
+///|
+/// The caller acknowledges only after the stored Capture and its physical
+/// Read have returned. A failed scope keeps its charge until Request cleanup.
+pub fn[I] with_request_result_capture_scratch(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  read : ((Int) -> Bool) -> Bool,
+) -> Result[Unit, ClientRequestPreparationIssue] {
+  match check_request_result_metadata_owner(owner, input) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  guard result_read_capture_scratch(owner) == 0L else { return Err(WrongPhase) }
+  let mut refusal : ClientRequestPreparationIssue? = None
+  let returned = read(peak => {
+    if refusal is Some(_) {
+      false
+    } else if peak <= 0 {
+      refusal = Some(Policy)
+      false
+    } else {
+      match
+        reserve_request_result_read_metadata_peak(
+          owner,
+          input,
+          peak.to_int64(),
+          capture=true,
+        ) {
+        Ok(_) => true
+        Err(issue) => {
+          refusal = Some(issue)
+          false
+        }
+      }
+    }
+  })
+  if refusal is Some(issue) {
+    return Err(issue)
+  }
+  guard returned &&
+    owner.result_read_metadata is Some(value) &&
+    value.capture_scratch > 0L else {
+    return Ok(())
+  }
+  let old = match
+    @resources.preparation_capacity_working_extents(owner.capacity, input) {
+    Ok(value) => value
+    Err(issue) => return Err(Capacity(issue))
+  }
+  let scratch = value.capture_scratch
+  let phase = owner.phase
+  owner.phase = Selecting
+  let result = @resources.reconcile_working_preparation_phase(
+    owner.capacity,
+    input,
+    old.0 - scratch,
+    old.1 - scratch,
+  )
+  owner.phase = phase
+  match result {
+    Err(issue) => Err(Capacity(issue))
+    Ok(_) => {
+      value.capture_scratch = 0L
       Ok(())
     }
   }
@@ -208,6 +293,77 @@ pub fn[I] reserve_request_run_journal_decode(
       working - peak,
     ).map(_ => value.run_decode_peak = Some(working))
   }
+  reconcile_request_journal_decode_scratch(owner, input, value, peak - retained).map(_ => {
+      value.run_decode_peak = None
+    },
+  )
+}
+
+///|
+/// Reuse the parsing peak for the same Submitted decode. Return only its
+/// scratch after the original row compared equal and the decoder has returned.
+pub fn[I] reserve_request_submitted_journal_decode(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  stage : @publication_host.ClientSubmittedJournalConstruction,
+) -> Result[Unit, ClientRequestPreparationIssue] {
+  guard @publication_host.client_submitted_journal_decode_construction(stage)
+    is Some((retained, working, _)) &&
+    working > 0L &&
+    working <= 2147483647L else {
+    return Err(Policy)
+  }
+  if stage is @publication_host.SubmittedJournalParse(_) {
+    return reserve_request_result_read_metadata_peak(owner, input, working).map(_ => {
+        owner.result_read_metadata.unwrap().submitted_decode_peak = Some(
+          (working, None),
+        )
+      },
+    )
+  }
+  guard owner.result_read_metadata is Some(value) &&
+    value.active &&
+    value.submitted_decode_peak is Some((peak, measured)) else {
+    return Err(WrongPhase)
+  }
+  match stage {
+    @publication_host.SubmittedJournalCanonical(bytes, text, nodes, depth) => {
+      if measured is Some(_) {
+        return Err(WrongPhase)
+      }
+      let reserve = if working <= peak {
+        check_request_result_metadata_owner(owner, input)
+      } else {
+        reserve_request_result_read_metadata_peak(owner, input, working - peak)
+      }
+      reserve.map(_ => {
+        value.submitted_decode_peak = Some(
+          (Int64::max(working, peak), Some((bytes, text, nodes, depth))),
+        )
+      })
+    }
+    @publication_host.SubmittedJournalRetained(bytes, text, nodes, depth) => {
+      if measured != Some((bytes, text, nodes, depth)) || retained > peak {
+        return Err(Policy)
+      }
+      reconcile_request_journal_decode_scratch(
+        owner,
+        input,
+        value,
+        peak - retained,
+      ).map(_ => value.submitted_decode_peak = None)
+    }
+    @publication_host.SubmittedJournalParse(_) => Err(WrongPhase)
+  }
+}
+
+///|
+fn[I] reconcile_request_journal_decode_scratch(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  value : ClientRequestResultMetadataBudget,
+  scratch : Int64,
+) -> Result[Unit, ClientRequestPreparationIssue] {
   match check_request_result_metadata_owner(owner, input) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -217,7 +373,6 @@ pub fn[I] reserve_request_run_journal_decode(
     Ok(value) => value
     Err(issue) => return Err(Capacity(issue))
   }
-  let scratch = peak - retained
   let phase = owner.phase
   owner.phase = Selecting
   let result = @resources.reconcile_working_preparation_phase(
@@ -231,7 +386,6 @@ pub fn[I] reserve_request_run_journal_decode(
     Err(issue) => Err(Capacity(issue))
     Ok(_) => {
       value.peak -= scratch
-      value.run_decode_peak = None
       Ok(())
     }
   }
@@ -415,6 +569,7 @@ pub fn[I] finish_request_result_metadata(
     value.active = false
     value.peak = 0L
     value.run_decode_peak = None
+    value.submitted_decode_peak = None
     return Ok(())
   }
   let delta = result_read_metadata_held(value) - value.before_held
@@ -423,8 +578,8 @@ pub fn[I] finish_request_result_metadata(
   let result = @resources.reconcile_working_preparation_phase(
     owner.capacity,
     input,
-    value.before_retention + delta,
-    value.before_execution + delta,
+    value.before_retention + delta + value.capture_scratch,
+    value.before_execution + delta + value.capture_scratch,
   )
   owner.phase = phase
   match result {
@@ -433,6 +588,7 @@ pub fn[I] finish_request_result_metadata(
       value.active = false
       value.peak = 0L
       value.run_decode_peak = None
+      value.submitted_decode_peak = None
       Ok(())
     }
   }
