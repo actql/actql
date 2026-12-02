@@ -1501,7 +1501,11 @@ runtime resource limits and the component lifetime profile are unchanged.
 
 Lean model checks and the proof tooling unit tests run in `proof-checks`. The
 differential pipeline run and the structural capacity observations run in
-`pipeline-differential`. Mutation campaigns (`proof-mutations`,
+`pipeline-differential`. A pull request runs that job only when it changes an
+input of the run's workspace: `src`, `vendor`, `proofs`, the files of the
+harness source snapshot, the modules the runners import from `scripts`, the
+compiler configuration, the CI workflow, its actions or the selector. Scheduled
+and manual runs always run it. Mutation campaigns (`proof-mutations`,
 `client-distribution-mutations`) run only on schedule and manual dispatch;
 pull requests and the aggregate `check` do not wait for them.
 

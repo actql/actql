@@ -816,6 +816,8 @@ jobs:
         run: node proofs/relation-capacity/repro-delayed-stop.mjs
   # Differential run of the registered pipeline corpus against the independent
   # oracle, plus structural capacity observations, on every target.
+  # A pull request selects it only for a changed input of the run's workspace
+  # (scripts/ci-targets.mts); scheduled and manual runs always select it.
   pipeline-differential:
     needs: [select-targets]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' && needs.select-targets.outputs.deep_proofs == 'true' }}

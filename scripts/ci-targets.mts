@@ -59,6 +59,7 @@ type WorkflowJob = {'runs-on'?: unknown; steps?: unknown; env?: unknown; default
 type Workflow = {jobs: Record<string, WorkflowJob>; env?: unknown; defaults?: unknown};
 
 const all: CoreTarget[] = ['js', 'wasm', 'native'];
+const ciWorkflow = '.github/workflows/ci.yml';
 const sha = /^[0-9a-f]{40}$/u;
 // Exact prose owners with no compiler, generator, proof or executable-example
 // consumer. Keep README/Quickstart, normative specs and generated references out.
@@ -130,20 +131,33 @@ function coreTargetInput(path: string) {
     || /\.(?:c|h|cc|cpp|inc|s|a|so|dylib|wasm)$/iu.test(path)
     || path === 'scripts/ci-targets.mjs' || path === 'scripts/ci-targets.mts';
 }
-// The differential pipeline run compiles ALL Core source and vendor code, so
-// those roots plus orchestration and safety boundaries select it. Unknown roots
-// remain deep. This is scheduling only, not a passed proof claim.
+// The differential pipeline run materializes its own workspaces from the
+// source snapshot declared in proofs/relation-pipeline/inventory.mts: all of
+// `src` and `vendor` plus the listed build and test-runtime files. Its harness
+// is a white-box test of src/query_integration, which links most of Core, so
+// the whole source roots stay inputs. The proof tooling, the modules it imports
+// from `scripts`, the compiler configuration that emits it, and the workflow,
+// its actions and this selector complete the inventory. Scheduling only: an
+// unselected run is not a passed proof claim.
+const differentialInputFiles = new Set([
+  'toolchain.json', 'moon.mod', 'moon.lock', 'package.json', 'package-lock.json',
+  'tsconfig.base.json', 'tsconfig.tooling.json',
+  'scripts/native-cxx-link-driver.sh', 'scripts/ar',
+  'docs/spec/language.md', 'docs/spec/execution.md',
+  'scripts/owned-scratch.mts', 'scripts/owned-scratch.mjs', 'scripts/portable-core.mts', 'scripts/portable-core.mjs',
+  'adapters/host-node/ordinary-node-resource-runtime.cts', 'adapters/host-node/ordinary-node-resource-runtime.cjs',
+  ciWorkflow, 'scripts/ci-targets.mts', 'scripts/ci-targets.mjs',
+]);
+export function differentialInput(path: string) {
+  return /^(?:src|vendor|proofs|\.github\/actions)\//u.test(path) || differentialInputFiles.has(path);
+}
+// Scheduled, manual and main integration runs and an unknown diff always run
+// the differential. A pull request runs it for a changed input only.
 export function deepProofRequired(selection: Selection) {
   validateSelection(selection);
   if (selection.profile !== 'full') return false;
-  if (['workflow_dispatch', 'schedule'].includes(selection.event) || !selection.paths.length) return true;
-  return selection.paths.some(path => {
-    if (/^(?:src|vendor)\//u.test(path)) return true;
-    if (sensitive.test(path) || /^(?:scripts|proofs|spec|portability|\.github)\//u.test(path)) return true;
-    // Integration paths can still own resources, build configuration or proof
-    // inputs. Only an exact reviewed nondependency may omit deep campaigns.
-    return !reviewedPortableFiles.has(path) && !maintenance.has(path);
-  });
+  if (selection.event !== 'pull_request' || !selection.paths.length) return true;
+  return selection.paths.some(differentialInput);
 }
 export function gateJobRequired(selection: Selection, name: string) {
   if (['select-targets', 'preflight', 'lint', 'spec'].includes(name)) return true;
@@ -201,7 +215,6 @@ const wheelBuildInputs = new Set([
   'scripts/python_interface_inventory.py', 'scripts/python_wasm_table_geometry.py',
   'scripts/release-version.mjs', 'scripts/release-version.mts', 'spec/contracts/core-wasm-abi.generated.json',
 ]);
-const ciWorkflow = '.github/workflows/ci.yml';
 
 function darwinWheelInput(path: string) {
   return platformBuildInputs.has(path) || wheelBuildInputs.has(path)

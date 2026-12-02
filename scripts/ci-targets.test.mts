@@ -12,7 +12,7 @@ import test from 'node:test';
 import {parse} from 'yaml';
 import {parse as parseModule} from 'acorn';
 import ts from 'typescript';
-import {pullRequestDraft, readChanges, selectTargets, validateSelection, verifyGate, maintenanceFiles, documentationFiles, gateJobs, pythonWheelAcceptanceRequired, pythonWheelMatrix, pythonWheelPreparationOnly, deepProofRequired, gateJobRequired, readPushChanges} from './ci-targets.mjs';
+import {pullRequestDraft, readChanges, selectTargets, validateSelection, verifyGate, maintenanceFiles, documentationFiles, gateJobs, pythonWheelAcceptanceRequired, pythonWheelMatrix, pythonWheelPreparationOnly, deepProofRequired, differentialInput, gateJobRequired, readPushChanges} from './ci-targets.mjs';
 import type {CiPlan} from './ci-targets.mjs';
 import {occurrences} from './check-owned-contract-versions.mjs';
 import {prepareNativeRuntimeBundle} from './native-runtime-bundle-fixture.mjs';
@@ -1232,7 +1232,9 @@ test('reviewed evaluation test modifications retain the existing light gate', ()
     'proofs/relation-pipeline/inventory.mts', 'examples/infer-evaluation/new.test.mjs']) {
     const value = maintenanceSelection([paths[0], input]);
     assert.equal(value.profile, 'full', input);
-    assert.equal(deepProofRequired(value), true, input);
+    // Only an input of the differential workspace selects that campaign.
+    assert.equal(deepProofRequired(value), ['src/client_local_host/moon.pkg', 'package.json', 'toolchain.json',
+      '.github/workflows/ci.yml', 'proofs/relation-pipeline/inventory.mts'].includes(input), input);
   }
 });
 
@@ -1303,9 +1305,10 @@ test('Native command parsing remains a full execution input when its implementat
   assert.equal(selection.profile, 'full');
   assert.deepEqual(selection.targets, ['js', 'wasm', 'native']);
   assert.equal(selection.macos, true);
-  assert.equal(deepProofRequired(selection), true);
+  // The parser is not an input of the differential workspace.
+  assert.equal(deepProofRequired(selection), false);
   assert(!maintenanceFiles.includes(path));
-  for (const job of ['core', 'native', 'native-macos', 'host', 'client', 'pipeline-differential', 'proof-checks'])
+  for (const job of ['core', 'native', 'native-macos', 'host', 'client', 'proof-checks'])
     assert.equal(gateJobRequired(selection, job), true, job);
   assert.throws(() => verifyGate(plan(selection), {...results(selection), core: {result: 'skipped'}}, context));
   assert.equal(maintenanceSelection(['scripts/verification-actions.test.mts']).profile, 'maintenance');
@@ -2758,63 +2761,93 @@ test('deleted or renamed Python inputs remain in the tested merge diff and selec
   }
 });
 
-test('deep proof scheduling covers its complete source and safety inputs without narrowing runtime', async () => {
+test('a pull request runs the differential for an input of its workspace only', async () => {
   const {snapshotDirectories, snapshotFiles} = await import('../proofs/relation-pipeline/inventory.mjs');
-  for (const path of [...snapshotFiles, ...snapshotDirectories.map(root => `${root}/new-input`),
-    'adapters/store-local/new-owner.mjs', 'packages/sdk/resource-control.mjs',
-    'proofs/relation-pipeline/run.mjs', 'scripts/new-tool.mjs', 'unknown/config']) {
-    assert.equal(deepProofRequired(selectTargets([path])), true, path);
+  // The run's own source snapshot, with each emitted member's authored source.
+  const snapshot = [...snapshotDirectories.map(root => `${root}/new-input`), ...snapshotFiles,
+    ...snapshotFiles.filter(path => /\.[mc]js$/u.test(path)).map(path => path.replace(/js$/u, 'ts'))];
+  // Modules outside `proofs` that the two runner entries and the Lean setup import.
+  const imported = new Set<string>(), pending = ['proofs/relation-pipeline/run.mts',
+    'proofs/relation-pipeline/capacity/run.mts', 'proofs/bounded-session/setup-lean.mts'];
+  for (let module = pending.pop(); module; module = pending.pop()) {
+    if (imported.has(module)) continue;
+    imported.add(module);
+    const source = readFileSync(new URL('../' + module, import.meta.url), 'utf8');
+    for (const [, specifier] of source.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/gu)) {
+      pending.push(join(dirname(module), specifier).replace(/\.mjs$/u, '.mts').replace(/\.cjs$/u, '.cts'));
+    }
   }
-  for (const path of ['README.md', 'LICENSE', 'CONTRIBUTING.md']) {
-    const selection = selectTargets([path], {event: 'push'});
-    assert.equal(selection.profile, 'full'); assert.deepEqual(selection.targets, all);
-    assert.equal(deepProofRequired(selection), false, path);
-    assert.equal(gateJobRequired(selection, 'proof-checks'), true);
-  }
-  for (const options of [{failure: 'unavailable'}, {event: 'schedule'}, {event: 'workflow_dispatch'}])
-    assert.equal(deepProofRequired(selectTargets(['README.md'], options)), true);
-  assert.equal(deepProofRequired(selectTargets([])), true);
-});
-
-test('unclassified adapter and package safety inputs retain deep campaigns', () => {
-  const duckdbWitness = 'adapters/connectors/duckdb/node/test/standard-host.test.mjs';
-  for (const path of [
-    'adapters/host-node/infer-original-installation.mts',
-    'packages/python-sdk/src/actql_sdk/_local_core.py',
-    'adapters/workers/wrangler.toml',
-    'packages/sdk/tsconfig.json',
-    duckdbWitness,
-    'packages/sdk/format.mjs',
-    'adapters/connectors/rest/format.test.mjs',
-  ]) for (const event of ['pull_request', 'push']) {
-    const selection = selectTargets([path], {event});
+  const outside = [...imported].filter(path => !path.startsWith('proofs/'));
+  assert(imported.size > 20 && outside.length > 0);
+  for (const path of [...snapshot, ...outside,
+    'src/execution_relation/bounded_index_sort.mbt', 'src/bounded_execution/session.mbt',
+    'src/physical_resources/ledger.mbt', 'src/query_integration/moon.pkg', 'src/connectors/local/managed_provider.mbt',
+    'vendor/duckdb/1.4.3/duckdb.h', 'proofs/relation-pipeline/run.mts', 'proofs/relation-pipeline/harness.mbt',
+    'proofs/relation-pipeline/capacity/census.json', 'proofs/bounded-session/setup-lean.mts', 'proofs/README.md',
+    'toolchain.json', 'moon.mod', 'tsconfig.tooling.json',
+    '.github/workflows/ci.yml', '.github/actions/setup-toolchain/action.yml',
+    '.github/actions/typescript-emit-cache/action.yml', 'scripts/ci-targets.mts']) {
+    assert.equal(differentialInput(path), true, path);
+    const selection = selectTargets([path]);
     assert.equal(selection.profile, 'full', path);
-    // The Python SDK is a Core target input and the DuckDB transport selects
-    // the macOS workload; the remaining paths use JS core on a PR only.
-    assert.deepEqual(selection.targets, event === 'push' || path === duckdbWitness ||
-      path.startsWith('packages/python-sdk/') ? all : ['js'], `${event}/${path}`);
-    assert.equal(deepProofRequired(selection), true, `${event}/${path}`);
+    assert.equal(deepProofRequired(selection), true, path);
+    assert.equal(deepProofRequired(selectTargets(['adapters/store-local/new-owner.mts', path])), true, path);
+  }
+  for (const path of ['README.md', 'LICENSE', 'CONTRIBUTING.md', 'docs/guides/node.md', 'docs/spec/values.md',
+    'adapters/store-local/new-owner.mts', 'adapters/host-node/infer-original-installation.mts',
+    'adapters/connectors/duckdb/node/test/standard-host.test.mjs', 'adapters/workers/wrangler.toml',
+    'packages/sdk/resource-control.mts', 'packages/sdk/tsconfig.json',
+    'packages/python-sdk/src/actql_sdk/_local_core.py', 'scripts/new-tool.mts', 'scripts/owned-scratch.test.mts',
+    'scripts/fixtures/node-wait-cpu.actor.mts', 'spec/contracts/example.json', 'portability/corpus/bound-join.json',
+    'benchmarks/retained-results/fixtures.mts', 'examples/sheets/acceptance.mts',
+    '.github/workflows/release-candidate.yml', 'unknown/config']) {
+    assert.equal(differentialInput(path), false, path);
+    const selection = selectTargets([path]);
+    assert.equal(selection.profile, 'full', path);
+    assert.equal(deepProofRequired(selection), false, path);
+    // Narrowing the differential leaves the remaining proof and runtime owners required.
+    for (const name of ['proof-checks', 'core', 'host', 'client', 'native']) {
+      assert.equal(gateJobRequired(selection, name), true, `${path}/${name}`);
+    }
   }
 });
 
-test('unclassified safety changes require proof success while reviewed shallow changes require skips', () => {
-  for (const event of ['pull_request', 'push']) for (const [path, deep] of [
-    ['adapters/host-node/infer-original-installation.mts', true],
-    ['README.md', false],
-  ]) {
+test('scheduled, manual, main and unknown changes always run the differential', () => {
+  for (const event of ['schedule', 'workflow_dispatch', 'push']) for (const paths of [[], ['README.md'],
+    ['adapters/store-local/new-owner.mts'], ['src/execution_relation/bounded_index_sort.mbt']]) {
+    const selection = selectTargets(paths, {event});
+    assert.equal(selection.profile, 'full');
+    assert.equal(deepProofRequired(selection), true, `${event}/${paths}`);
+    assert.equal(gateJobRequired(selection, 'pipeline-differential'), true);
+  }
+  assert.equal(deepProofRequired(selectTargets(['README.md'], {event: 'workflow_dispatch', mainIntegration: true})), true);
+  assert.equal(deepProofRequired(selectTargets(['README.md'], {failure: 'unavailable'})), true);
+  assert.equal(deepProofRequired(selectTargets([])), true);
+  // Profiles without proof owners never select it.
+  assert.equal(deepProofRequired(selectTargets(['src/execution_relation/bounded_index_sort.mbt'], {draft: true})), false);
+});
+
+test('the aggregate requires a selected differential to succeed and an unselected one to be skipped', () => {
+  for (const [event, path, deep] of [
+    ['pull_request', 'src/execution_relation/bounded_index_sort.mbt', true],
+    ['pull_request', 'proofs/relation-pipeline/corpus.mts', true],
+    ['pull_request', 'adapters/host-node/infer-original-installation.mts', false],
+    ['pull_request', 'README.md', false],
+    ['schedule', 'README.md', true],
+    ['workflow_dispatch', 'README.md', true],
+  ] as const) {
     const selection = selectTargets([path], {event});
-    const needs = results(selection);
-    for (const name of ['pipeline-differential']) needs[name]!.result = deep ? 'success' : 'skipped';
+    assert.equal(deepProofRequired(selection), deep, `${event}/${path}`);
+    const needs = results(selection), name = 'pipeline-differential';
+    assert.equal(needs[name]!.result, deep ? 'success' : 'skipped');
     const lines = verifyGate(plan(selection), needs, {...context, event});
-    for (const name of ['pipeline-differential']) {
-      assert(lines.some(line => line.startsWith(`${deep ? 'PASS' : 'NOT APPLICABLE'} ${name}:`)));
-      assert.throws(() => verifyGate(plan(selection), {...needs,
-        [name]: {result: deep ? 'skipped' : 'success'}}, {...context, event}), `${event}/${path}/${name}`);
+    assert(lines.some(line => line.startsWith(`${deep ? 'PASS' : 'NOT APPLICABLE'} ${name}:`)));
+    for (const wrong of ['success', 'skipped', 'failure', 'cancelled', undefined].filter(value => value !== needs[name]!.result)) {
+      assert.throws(() => verifyGate(plan(selection), {...needs, [name]: {result: wrong}}, {...context, event}),
+        /pipeline-differential/u, `${event}/${path}/${wrong}`);
     }
-    const scheduleNeeds = {'select-targets': {outputs: {profile: 'full', deep_proofs: String(deepProofRequired(selection))}}};
-    for (const name of ['pipeline-differential']) {
-      assert.equal(scheduled(name, scheduleNeeds), deep, `${event}/${path}/${name}`);
-    }
+    const published = {'select-targets': {outputs: {profile: 'full', deep_proofs: String(deep)}}};
+    assert.equal(scheduled(name, published), deep, `${event}/${path}`);
   }
 });
 
