@@ -212,6 +212,10 @@ class InstalledPortableModelHarness(unittest.TestCase):
                       **{key: wire(value).decode() for key, value in
                          [('attempt', attempt), ('authority', authority), ('call', call)]}})
         path.parent.mkdir(parents=True)
+        # The product binds a Run to the Publication Store database, not the Journal.
+        publication = path.parent.parent / 'results/.actql-publication.sqlite3'
+        publication.parent.mkdir(parents=True)
+        publication.write_bytes(b'original publication store')
         db = sqlite3.connect(path)
         try:
             db.executescript('CREATE TABLE actql_records(namespace TEXT, record_key TEXT, revision INTEGER, '
@@ -232,7 +236,7 @@ class InstalledPortableModelHarness(unittest.TestCase):
                 put(namespace, holding, wire(envelope))
                 return holding
 
-            actual = path.stat()
+            actual = (path if fault == 'journal-binding' else publication).stat()
             run_id = 'controlled-ordinary-python-model'
             environment = {'host_policy_profile': {'capacity': {'max_model_request_bytes_per_item': 1000}}}
             environment_cid = cid(wire(environment))
@@ -381,7 +385,13 @@ class InstalledPortableModelHarness(unittest.TestCase):
                     'worker_stopped_without_status': None if cold else child_fault != 'loss-subscriber'})
             if not cold:
                 self.model_store_fixture(store, ref, profile['task']['contract_cid'],
-                    reported_input={'usage-zero': 0, 'usage-absent': None}.get(child_fault, 3))
+                    reported_input={'usage-zero': 0, 'usage-absent': None}.get(child_fault, 3),
+                    fault=child_fault)
+            elif child_fault == 'replaced-publication':
+                publication = cwd / 'state/results/.actql-publication.sqlite3'
+                foreign = publication.with_name('foreign.sqlite3')
+                foreign.write_bytes(publication.read_bytes())
+                foreign.replace(publication)
             elif child_fault in ('ciphertext', 'generation', 'missing-raw', 'capacity', 'foreign-material', 'material-gap'):
                 db = sqlite3.connect(store)
                 try:
@@ -605,7 +615,9 @@ else:
     def test_reject_foreign_identity_same_process_and_real_cold_resend(self):
         for injected, reason in [('foreign', 'reuse its original Run'),
                                  ('same-process', 'reuse its original Run'),
-                                 ('resend', 'Cold Saved reached')]:
+                                 ('resend', 'Cold Saved reached'),
+                                 ('journal-binding', 'physical binding differs'),
+                                 ('replaced-publication', 'physical binding differs')]:
             with self.subTest(injected=injected), tempfile.TemporaryDirectory() as scratch:
                 with self.assertRaisesRegex(ValueError, reason):
                     self.observed_run(Path(scratch), injected)

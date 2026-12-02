@@ -85,7 +85,7 @@ test "Node first Values admission retains the original Preparing and clock" {
   assert_true(physical_equal(definition_original, definition))
   assert_true(physical_equal(intent_original, intent))
   assert_true(physical_equal(observation.prepared(), compiled.prepared))
-  assert_eq(bounds.length(), 2)
+  assert_submitted_decode_handoffs(bounds, 1)
   assert_true(
     admit(preparing, "2026-10-12T00:00:00.001Z", 1500.0) is Err(InvalidRunClock),
   )

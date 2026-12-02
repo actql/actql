@@ -4,7 +4,7 @@
 test "scanned submission exact row uses one canonical decode and fresh point read" {
   let rows = saved_snapshot_rows(saved_submission_preparing)
   let scanned = rows[3].1
-  let phases = Ref(0)
+  let phases : Array[ClientSubmittedJournalConstruction] = []
   let reads : Array[String] = []
   let original : ClientTaskMaterialsOriginal[Unit]? = None
   let snapshot = read_client_scanned_submission_with_task_original(
@@ -16,12 +16,12 @@ test "scanned submission exact row uses one canonical decode and fresh point rea
     _ => Err("unexpected-run-validator"),
     "custody",
     original,
-    before_construction=Some(_ => {
-      phases.val += 1
+    before_construction=Some(stage => {
+      phases.push(stage)
       Ok(())
     }),
   ).unwrap()
-  assert_eq(phases.val, 2) // One Parse and one Canonical construction.
+  assert_submitted_decode_handoffs(phases, 1)
   assert_eq(reads, ["client_submitted_intents:" + scanned.key])
   assert_true(physical_equal(client_saved_submission_row(snapshot), scanned))
   assert_true(client_saved_submission_record(snapshot).run_admission is None)
@@ -36,7 +36,7 @@ test "scanned ready row retains original Run validation and failure ordering" {
   let rows = saved_snapshot_rows(saved_submission_ready)
   let scanned = rows[3].1
   let original : ClientTaskMaterialsOriginal[Unit]? = None
-  let phases = Ref(0)
+  let phases : Array[ClientSubmittedJournalConstruction] = []
   let reads : Array[String] = []
   let validators = Ref(0)
   let snapshot = read_client_scanned_submission_with_task_original(
@@ -51,12 +51,12 @@ test "scanned ready row retains original Run validation and failure ordering" {
     },
     "custody",
     original,
-    before_construction=Some(_ => {
-      phases.val += 1
+    before_construction=Some(stage => {
+      phases.push(stage)
       Ok(())
     }),
   ).unwrap()
-  assert_eq(phases.val, 2)
+  assert_submitted_decode_handoffs(phases, 1)
   assert_eq(reads, ["client_submitted_intents", "client_runs"])
   assert_eq(validators.val, 1)
   assert_eq(client_saved_submission_revision(snapshot), 6L)
@@ -111,7 +111,7 @@ test "scanned row key revision and complete bytes cannot be substituted" {
       is Err("custody"),
     )
   }
-  let phases = Ref(0)
+  let phases : Array[ClientSubmittedJournalConstruction] = []
   let changed = { ..scanned, revision: scanned.revision + 1L, }
   assert_true(
     read_client_scanned_submission_with_task_original(
@@ -126,14 +126,14 @@ test "scanned row key revision and complete bytes cannot be substituted" {
       _ => Err("original-validator-failure"),
       "custody",
       original,
-      before_construction=Some(_ => {
-        phases.val += 1
+      before_construction=Some(stage => {
+        phases.push(stage)
         Ok(())
       }),
     )
     is Err("original-validator-failure"),
   )
-  assert_eq(phases.val, 4) // Miss keeps both original decodes before that failure.
+  assert_submitted_decode_handoffs(phases, 2) // Miss keeps both original decodes before that failure.
 }
 
 ///|

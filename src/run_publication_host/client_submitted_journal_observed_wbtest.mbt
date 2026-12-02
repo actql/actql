@@ -108,3 +108,36 @@ test "observed cold row resource refusal cannot replace canonical admission" {
     )
   }
 }
+
+///|
+/// Every complete observed Submitted decode quotes Parse, then Canonical from
+/// that same parse, and after the row compared equal hands the identical
+/// Canonical geometry back as Retained so its owner keeps only the retained
+/// representation and returns the decode scratch.
+fn assert_submitted_decode_handoffs(
+  stages : Array[ClientSubmittedJournalConstruction],
+  decodes : Int,
+) -> Unit raise {
+  assert_eq(stages.length(), decodes * 3)
+  for index in 0..<decodes {
+    guard stages[index * 3] is SubmittedJournalParse(row) &&
+      stages[index * 3 + 1]
+      is SubmittedJournalCanonical(bytes, text, nodes, depth) &&
+      stages[index * 3 + 2] is SubmittedJournalRetained(b, t, n, d) else {
+      fail("Submitted decode stages are not Parse, Canonical, Retained")
+    }
+    assert_eq(bytes, row)
+    assert_eq((b, t, n, d), (bytes, text, nodes, depth))
+    guard client_submitted_journal_decode_construction(stages[index * 3 + 1])
+      is Some((retained, working, _)) &&
+      client_submitted_journal_decode_construction(stages[index * 3 + 2])
+      is Some((held, handoff, _)) else {
+      fail("Submitted decode stage has no construction inventory")
+    }
+    // The handoff holds exactly the retained representation, never more than
+    // the Canonical working quote it replaces.
+    assert_eq(held, retained)
+    assert_eq(handoff, retained)
+    assert_true(retained <= working)
+  }
+}
