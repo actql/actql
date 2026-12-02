@@ -11,8 +11,22 @@ pub(all) enum ClientLocalJournalBootstrapObservation {
 
 ///|
 pub(all) enum ClientLocalJournalAdoptionSelection {
-  InitializeOriginal(ClientJournalPhysicalExactRow)
+  InitializeOriginal(ClientLocalJournalFirstAdoption)
   ObserveRetainedOriginal(ClientJournalPhysicalExactRow)
+}
+
+///|
+/// A first file selected from the same initialization and settings original.
+struct ClientLocalJournalFirstAdoption {
+  settings : ClientLocalJournalSettingsOriginal
+  row : ClientJournalPhysicalExactRow
+}
+
+///|
+pub fn ClientLocalJournalFirstAdoption::exact_row(
+  self : ClientLocalJournalFirstAdoption,
+) -> ClientJournalPhysicalExactRow {
+  self.row
 }
 
 ///|
@@ -40,6 +54,7 @@ pub fn client_local_journal_adoption_point() -> ClientJournalPhysicalBodyTarget 
 /// The physical owner compares the directory and holds its original lease.
 struct ClientLocalJournalInstallationOriginal {
   initialization : Bytes
+  settings_original : Bytes
   account_configuration_cid : String
   account : @authorization.AdmittedAccountConfiguration
   installation_root : (UInt64, UInt64)
@@ -57,15 +72,20 @@ pub fn select_client_local_journal_installation(
   settings_original : Bytes,
   physical : ClientLocalInitializationPhysical,
   initialization_original : Bytes,
+  selected_state_name? : String = client_local_journal_state_directory(),
 ) -> Result[
   ClientLocalJournalInstallationOriginal,
   ClientLocalJournalAdoptionIssue,
 ] {
-  if physical.state_name != client_local_journal_state_directory() {
+  if physical.state_name != selected_state_name {
     return Err(ForeignState)
   }
-  guard client_local_initialization_body(
-      account, account_original, settings_original, physical,
+  guard client_local_initialization_body_for_installation(
+      account,
+      account_original,
+      settings_original,
+      physical,
+      allow_prepared_wire=true,
     )
     is Ok(initialization) &&
     initialization == initialization_original else {
@@ -73,6 +93,7 @@ pub fn select_client_local_journal_installation(
   }
   Ok({
     initialization: initialization_original,
+    settings_original,
     account_configuration_cid: account.configuration_cid(),
     account,
     installation_root: physical.parent,
@@ -117,6 +138,7 @@ pub fn select_client_local_journal_adoption(
   configuration_original : Bytes,
   journal_original : Bytes,
   observation : ClientLocalJournalBootstrapObservation,
+  first_settings? : ClientLocalJournalSettingsOriginal? = None,
 ) -> Result[
   ClientLocalJournalAdoptionSelection,
   ClientLocalJournalAdoptionIssue,
@@ -148,7 +170,13 @@ pub fn select_client_local_journal_adoption(
   match observation {
     FirstFile(generation) if generation ==
       (database_generation.0, database_generation.1) &&
-      database_generation.2 == 0L => Ok(InitializeOriginal(row))
+      database_generation.2 == 0L => {
+      guard first_settings is Some(settings) &&
+        settings.manifest == installation.settings_original else {
+        return Err(ChangedOriginal)
+      }
+      Ok(InitializeOriginal({ settings, row, }))
+    }
     RetainedMarker(body) if body == journal_original =>
       Ok(ObserveRetainedOriginal(row))
     _ => Err(ChangedOriginal)
@@ -163,7 +191,8 @@ pub fn confirm_client_local_journal_adoption(
   row : ClientJournalPhysicalRow?,
 ) -> Bool {
   let expected = match selection {
-    InitializeOriginal(exact) | ObserveRetainedOriginal(exact) => exact.row
+    InitializeOriginal(first) => first.row.row
+    ObserveRetainedOriginal(exact) => exact.row
   }
   row is Some(actual) &&
   actual.key == expected.key &&

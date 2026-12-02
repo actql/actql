@@ -55,7 +55,7 @@ export function selectOrdinaryValuesJournalAdoption<Kind extends 'fresh' | 'reta
   const adopted = installNodeJournalAdoption(moon);
   const installation = adopted.installation({
     account: original.account, accountOriginal: account.body,
-    settingsOriginal: project.manifest, nonce,
+    settings: project.settings, nonce,
     stateName: localSqliteFormat.storeLocation.stateDirectory,
     parent: files.parentIdentity(), state: stateIdentity,
     sourceRoot: project.source.identity, sourcePath: project.source.path,
@@ -140,7 +140,7 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
         source = lease.withProjectSourceBootstrap(staged.write);
       } else {
         source = lease.withProjectSourceFiles(files =>
-          readOrdinaryValuesProjectSource(moon, root, files, principal, connection, accountBody));
+          readOrdinaryValuesProjectSource(moon, root, files, principal, true, connection, accountBody));
       }
       selectProject(moon, original, source);
     },
@@ -168,7 +168,7 @@ function openSelectedOrdinaryValuesState(root: string, native: unknown, publicat
           publicationDatabase !== undefined || project !== undefined) return fail();
       assertOriginalPreparedLocalPublicationStoreOwnership(publicationOwner, join(root, 'publication'));
       const source = lease.withProjectSourceFiles(files =>
-        readOrdinaryValuesProjectSource(moon, root, files, observedPrincipal));
+        readOrdinaryValuesProjectSource(moon, root, files, observedPrincipal, true));
       const accountText = new TextDecoder('utf-8', {fatal: true}).decode(source.account.body);
       const original = Object.freeze({account: moon.executionAuthorizationAdmit(accountText),
         journalStartupKind: 'retained' as const});

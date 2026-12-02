@@ -2,6 +2,9 @@
 const CLIENT_TASK_MATERIAL_SLOT_BYTES : Int = 131072
 
 ///|
+const CLIENT_TASK_MATERIAL_NAMESPACE : String = "client_task_run_materials"
+
+///|
 /// Pure material codec original. The owner parameter is retained DATA only;
 /// it does not certify a Plan/wire relationship or authorize execution. The
 /// enclosing Local Run capture and its original-purpose checks own that join.
@@ -262,7 +265,7 @@ fn[Plan, E] read_task_material_original_details_with_original(
   read_task_material_original_slots(
     key,
     cid,
-    (_, chunk_key) => read("client_task_run_materials", chunk_key),
+    (_, chunk_key) => read(CLIENT_TASK_MATERIAL_NAMESPACE, chunk_key),
     custody_lost,
     original,
     digest~,

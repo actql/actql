@@ -5,11 +5,11 @@ import {spawnSync} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {chmod, copyFile, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import type {TestContext} from 'node:test';
-import {prepareCopiedTypeScript} from './copied-typescript-preparation.mjs';
+import {prepareCopiedTypeScript, typescriptPreparationTimeoutMs} from './copied-typescript-preparation.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 async function fixture(t: TestContext, {linkTools = true}: {linkTools?: boolean} = {}) {
@@ -26,8 +26,12 @@ async function fixture(t: TestContext, {linkTools = true}: {linkTools?: boolean}
     scripts: {prepare: scripts.prepare, 'build:typescript': scripts['build:typescript'],
       postprepare: 'node scripts/entry.mjs'},
   }));
-  for (const path of ['tsconfig.base.json', 'tsconfig.tooling.json'])
-    await copyFile(join(repository, path), join(root, path));
+  for (const path of ['tsconfig.base.json', 'tsconfig.tooling.json',
+    'docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json']) {
+    const target = join(root, path);
+    await mkdir(dirname(target), {recursive: true});
+    await copyFile(join(repository, path), target);
+  }
   if (linkTools) await symlink(join(repository, 'node_modules'), join(root, 'node_modules'), 'dir');
   await mkdir(join(root, 'scripts'));
   await copyFile(join(repository, 'scripts/typescript-executable-modes.mts'),
@@ -38,7 +42,7 @@ export const payload: string = 'original';
 writeFileSync(new URL('../executed.json', import.meta.url), JSON.stringify({payload, node: process.versions.node}));
 `);
   const prepare = () => spawnSync('npm', ['--cache', join(root, 'npm-cache'), 'run', 'prepare'], {
-    cwd: root, encoding: 'utf8', timeout: 30_000, maxBuffer: 4 * 1024 * 1024,
+    cwd: root, encoding: 'utf8', timeout: typescriptPreparationTimeoutMs, maxBuffer: 4 * 1024 * 1024,
     env: {...process.env, npm_config_update_notifier: 'false'},
   });
   return {root, prepare};

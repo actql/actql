@@ -144,14 +144,39 @@ pub fn client_local_initialization_body(
   settings_original : Bytes,
   physical : ClientLocalInitializationPhysical,
 ) -> Result[Bytes, ClientLocalOriginalCodecIssue] {
-  if physical.source_generation.2 != account_original.length().to_int64() ||
-    account_original.length() > 1048576 ||
-    settings_original.length() > 8192 {
+  client_local_initialization_body_for_installation(
+    account,
+    account_original,
+    settings_original,
+    physical,
+    allow_prepared_wire=false,
+  )
+}
+
+///|
+fn client_local_initialization_body_for_installation(
+  account : @authorization.AdmittedAccountConfiguration,
+  account_original : Bytes,
+  settings_original : Bytes,
+  physical : ClientLocalInitializationPhysical,
+  allow_prepared_wire~ : Bool,
+) -> Result[Bytes, ClientLocalOriginalCodecIssue] {
+  let account_size = account_original.length()
+  let oversized = account_size > @authorization.MAX_CONFIG_INPUT_BYTES
+  if physical.source_generation.2 != account_size.to_int64() ||
+    settings_original.length() > 8192 ||
+    (
+      oversized &&
+      (!allow_prepared_wire || !account.original_wire_was_prepared())
+    ) {
     return Err(InvalidOriginal)
   }
   // An already admitted wire keeps the actual immutable original. Typed
   // admission and other same-CID encodings still use the existing proof.
   if !account.retains_original_bytes(account_original) {
+    if oversized {
+      return Err(InvalidOriginal)
+    }
     let wire = @utf8.decode(account_original) catch {
       _ => return Err(InvalidOriginal)
     }

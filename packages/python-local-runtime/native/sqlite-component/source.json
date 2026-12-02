@@ -36,8 +36,8 @@
   ],
   "local": {
     "component.c": {
-      "bytes": 25886,
-      "sha256": "abc580bdb6ddac56c119d69380314cf6df2b31808780f375a20b4e114af02dc8"
+      "bytes": 27065,
+      "sha256": "f955a5d180e0ba4bfdca7b8f753b3e93ee4dec09444cbac3b1c452ac4f94ce39"
     },
     "component.h": {
       "bytes": 2764,

@@ -1,5 +1,7 @@
 # F04: candidate binding through JOIN continuation
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-12-frontend-nearest-join-continuation/prepared-checks.mjs) refer to the linked historical revision.
+
 This is a finite follow-up to #1692, with the same roles and ordinary NEAREST
 owner. The JOIN continuation previously passed no candidate inputs to
 `compile_steps`: both the Relation and typed Vectors cases returned

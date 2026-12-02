@@ -627,9 +627,15 @@ pub fn client_local_default_stdout_read_original(
   if run_file != "run.json" && run_file != roles.compute {
     return Err(UnsupportedAsset)
   }
-  let (principal, connection, installed_result_authority) = match sdk_read {
+  let (principal, connection, installed_result_authority, accepted_run_policy) = match
+    sdk_read {
     None =>
-      (PRODUCT_DEFAULT_LOCAL_PRINCIPAL, PRODUCT_DEFAULT_LOCAL_CONNECTION, true)
+      (
+        PRODUCT_DEFAULT_LOCAL_PRINCIPAL,
+        PRODUCT_DEFAULT_LOCAL_CONNECTION,
+        true,
+        false,
+      )
     Some(read) => {
       let (principal, connection, _, _, _, _, _) = @publication.local_sdk_result_read_selection_parameters(
         read,
@@ -643,7 +649,14 @@ pub fn client_local_default_stdout_read_original(
         ) {
         return Err(UnsupportedAsset)
       }
-      (principal, connection, installed)
+      (
+        principal,
+        connection,
+        installed,
+        @publication.local_sdk_result_read_selection_uses_accepted_run_policy(
+          read,
+        ),
+      )
     }
   }
   product_stdout_read_wire(
@@ -653,7 +666,7 @@ pub fn client_local_default_stdout_read_original(
     "",
     Some(profile),
     run_file,
-    false,
+    accepted_run_policy,
     installed_result_authority,
   )
 }

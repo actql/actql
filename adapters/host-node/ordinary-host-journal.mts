@@ -5,7 +5,7 @@ import {openClientRequestJournal, observeOriginalClientRequestJournalCustody} fr
 import {prepareCanonicalLocalPublicationOwnership, prepareLocalPublicationStoreOwnership,
   closePreparedLocalPublicationStoreOwnership, assertOriginalPreparedLocalPublicationStoreOwnership}
   from '../store-local/prepared-publication-store-ownership.mjs';
-import {admitHostRootFormat} from './host-root-format.mjs';
+import {admitHostRootFormat, rejectLegacyHostControlRoot} from './host-root-format.mjs';
 import {observeAdoptedOrdinaryValuesAccount, openAdoptedOrdinaryValuesJournal,
   openFreshOrdinaryValuesJournal, openFreshOrdinaryValuesState, openOrdinaryValuesState,
   openRetainedOrdinaryValuesJournal} from './ordinary-values-journal-adoption.mjs';
@@ -387,8 +387,11 @@ export function prepareOrdinaryHostJournal(originals: HostJournalOriginals): Ord
     const selectedOptions = journalRecipe(epochOptions);
     const flight = Promise.resolve().then(async () => {
       const directory = join(root, localSqliteFormat.storeLocation.stateDirectory);
-      if (first === undefined && lstatSync(directory, {bigint: true, throwIfNoEntry: false})?.isDirectory() !== true) {
-        noAccountOriginal();
+      const beforeOwnership = lstatSync(directory, {bigint: true, throwIfNoEntry: false});
+      if (first === undefined && beforeOwnership?.isDirectory() !== true) noAccountOriginal();
+      if (first !== undefined && beforeOwnership === undefined) {
+        await rejectLegacyHostControlRoot(root);
+        current();
       }
       await retainOwnership('canonical');
       current();

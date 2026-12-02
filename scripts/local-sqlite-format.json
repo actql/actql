@@ -68,6 +68,16 @@
       "writeOwner": "prepare_client_saved_run_id_locator",
       "writeBoundary": "first Run admission write, insert or compare-and-exchange ambiguous"
     },
+    "runReferenceLocator": {
+      "store": "journal",
+      "namespace": "client_run_reference_index",
+      "key": "lower hex SHA-256 of UTF-8(namespace ID + NUL + authority scope CID + NUL + Run Definition CID)",
+      "keyOwner": "client_saved_run_reference_locator_key",
+      "bodyOwner": "client_submission_reference_record_wire",
+      "ambiguous": "ambiguous",
+      "writeOwner": "client_saved_run_reference_locator",
+      "writeBoundary": "first Run admission write, insert or compare-and-exchange ambiguous"
+    },
     "publicationIndex": {
       "store": "publication",
       "namespace": "public_index",
