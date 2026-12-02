@@ -11,7 +11,9 @@ test "Program gates retain Stage sites and share aggregate emission budgets" {
     max_name_units: 10000,
     max_requirements: 100,
   }
-  let incoming = @pipeline_check_context.collect_program_incoming(identity, incoming_limits).unwrap()
+  let incoming = @pipeline_check_context.collect_program_incoming(
+    identity, incoming_limits,
+  ).unwrap()
   let owner = @pipeline_check_context.link_resolved_program_incoming(
     resolved, incoming, incoming_limits,
   ).unwrap()
@@ -21,12 +23,31 @@ test "Program gates retain Stage sites and share aggregate emission budgets" {
     max_nodes: 100,
     max_depth: 10,
   }
-  let gates = @pipeline_check_context.prepare_program_incoming_gates(owner, limits).unwrap()
-  assert_true(physical_equal(@pipeline_check_context.program_incoming_gates_owner(gates), owner))
-  assert_eq(@pipeline_check_context.program_incoming_gates_stage_count(gates), 3)
-  assert_eq(@pipeline_check_context.program_incoming_gates_count(gates, 0), Some(0))
-  assert_eq(@pipeline_check_context.program_incoming_gates_count(gates, 1), Some(1))
-  assert_eq(@pipeline_check_context.program_incoming_gates_count(gates, 2), Some(1))
+  let gates = @pipeline_check_context.prepare_program_incoming_gates(
+    owner, limits,
+  ).unwrap()
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.program_incoming_gates_owner(gates),
+      owner,
+    ),
+  )
+  assert_eq(
+    @pipeline_check_context.program_incoming_gates_stage_count(gates),
+    3,
+  )
+  assert_eq(
+    @pipeline_check_context.program_incoming_gates_count(gates, 0),
+    Some(0),
+  )
+  assert_eq(
+    @pipeline_check_context.program_incoming_gates_count(gates, 1),
+    Some(1),
+  )
+  assert_eq(
+    @pipeline_check_context.program_incoming_gates_count(gates, 2),
+    Some(1),
+  )
   // Two gates and three Result imports. The latter are not gate resolutions.
   assert_eq(@pipeline_check_context.program_incoming_count(incoming), 5)
   let first = @pipeline_check_context.program_incoming_gates_at(gates, 1, 0).unwrap()
@@ -52,15 +73,23 @@ test "Program gates retain Stage sites and share aggregate emission budgets" {
     @pipeline_check_context.incoming_gate_cid(second),
     "sha256:c4c4e617c41bcbdf65fc6fb46b417fbe242717f3af64c6fbee21967fc449e696",
   )
-  let (work, bytes, nodes) = @pipeline_check_context.program_incoming_gates_usage(gates)
+  let (work, bytes, nodes) = @pipeline_check_context.program_incoming_gates_usage(
+    gates,
+  )
   assert_eq(
     work,
     @pipeline_check_context.incoming_links_work(owner) +
     1 +
     3 +
     5 +
-    (@pipeline_check_context.incoming_gate_usage(first).0 - @pipeline_check_context.incoming_links_work(owner)) +
-    (@pipeline_check_context.incoming_gate_usage(second).0 - @pipeline_check_context.incoming_links_work(owner)),
+    (
+      @pipeline_check_context.incoming_gate_usage(first).0 -
+      @pipeline_check_context.incoming_links_work(owner)
+    ) +
+    (
+      @pipeline_check_context.incoming_gate_usage(second).0 -
+      @pipeline_check_context.incoming_links_work(owner)
+    ),
   )
   assert_eq(bytes, 499) // completed: producer "first" then "second"
   assert_eq(nodes, 18)
@@ -70,9 +99,15 @@ test "Program gates retain Stage sites and share aggregate emission budgets" {
     max_nodes: nodes,
     max_depth: 2,
   }
-  assert_true(@pipeline_check_context.prepare_program_incoming_gates(owner, exact) is Ok(_))
   assert_true(
-    @pipeline_check_context.prepare_program_incoming_gates(owner, { ..exact, max_work: work - 1, })
+    @pipeline_check_context.prepare_program_incoming_gates(owner, exact)
+    is Ok(_),
+  )
+  assert_true(
+    @pipeline_check_context.prepare_program_incoming_gates(owner, {
+      ..exact,
+      max_work: work - 1,
+    })
     is Err(_),
   )
   for
@@ -81,14 +116,22 @@ test "Program gates retain Stage sites and share aggregate emission budgets" {
       { ..exact, max_nodes: nodes - 1, },
     ] {
     // Each individual gate fits. The second cannot reset the aggregate cap.
-    assert_true(@pipeline_check_context.prepare_incoming_gate(owner, 0, short) is Ok(_))
-    assert_true(@pipeline_check_context.prepare_incoming_gate(owner, 3, short) is Ok(_))
     assert_true(
-      @pipeline_check_context.prepare_program_incoming_gates(owner, short) is Err(Gate(3, Hash(_))),
+      @pipeline_check_context.prepare_incoming_gate(owner, 0, short) is Ok(_),
+    )
+    assert_true(
+      @pipeline_check_context.prepare_incoming_gate(owner, 3, short) is Ok(_),
+    )
+    assert_true(
+      @pipeline_check_context.prepare_program_incoming_gates(owner, short)
+      is Err(Gate(3, Hash(_))),
     )
   }
   assert_true(
-    @pipeline_check_context.prepare_program_incoming_gates(owner, { ..exact, max_depth: 1, })
+    @pipeline_check_context.prepare_program_incoming_gates(owner, {
+      ..exact,
+      max_depth: 1,
+    })
     is Err(Gate(0, Hash(_))),
   )
   for
@@ -99,14 +142,26 @@ test "Program gates retain Stage sites and share aggregate emission budgets" {
       { ..exact, max_depth: -1, },
     ] {
     assert_true(
-      @pipeline_check_context.prepare_program_incoming_gates(owner, invalid) is Err(InvalidLimits),
+      @pipeline_check_context.prepare_program_incoming_gates(owner, invalid)
+      is Err(InvalidLimits),
     )
   }
   for index in [-2147483648, -1, 3, 2147483647] {
-    assert_eq(@pipeline_check_context.program_incoming_gates_count(gates, index), None)
-    assert_true(@pipeline_check_context.program_incoming_gates_at(gates, index, 0) is None)
+    assert_eq(
+      @pipeline_check_context.program_incoming_gates_count(gates, index),
+      None,
+    )
+    assert_true(
+      @pipeline_check_context.program_incoming_gates_at(gates, index, 0) is None,
+    )
   }
-  assert_true(@pipeline_check_context.program_incoming_gates_at(gates, 0, 0) is None)
-  assert_true(@pipeline_check_context.program_incoming_gates_at(gates, 1, -1) is None)
-  assert_true(@pipeline_check_context.program_incoming_gates_at(gates, 2, 1) is None)
+  assert_true(
+    @pipeline_check_context.program_incoming_gates_at(gates, 0, 0) is None,
+  )
+  assert_true(
+    @pipeline_check_context.program_incoming_gates_at(gates, 1, -1) is None,
+  )
+  assert_true(
+    @pipeline_check_context.program_incoming_gates_at(gates, 2, 1) is None,
+  )
 }

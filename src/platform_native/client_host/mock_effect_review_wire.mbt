@@ -113,9 +113,9 @@ pub fn NativeClientMockModelWork::save_effect_review_in_original_read(
   authoring_cid : String,
   store_authority : String,
   connection : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard !self.closing &&
     !self.closed &&
@@ -191,9 +191,9 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
   authoring_cid : String,
   store_authority : String,
   connection : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     let definition = materials.run_definition

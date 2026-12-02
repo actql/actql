@@ -42,8 +42,8 @@ pub fn map_retained_extent(
 /// bounded here, alongside the existing collection recipe. JS hidden backing
 /// is covered by the same logical bound, not measured by Array.capacity().
 pub fn reference_array_push_construction_extent(
-  length : Int,
-  capacity : Int,
+  length : Int32,
+  capacity : Int32,
 ) -> CollectionConstructionExtent? {
   if length < 0 || capacity < length {
     return None

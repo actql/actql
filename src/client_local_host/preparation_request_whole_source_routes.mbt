@@ -7,8 +7,8 @@ fn[I] reserve_request_whole_source_routes(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
-  select_query? : Bool = false,
-  phase? : ClientRequestPreparationPhase = ProgramPlanReserved,
+  select_query~ : Bool = false,
+  phase~ : ClientRequestPreparationPhase = ProgramPlanReserved,
 ) -> (
   @publication_host.ClientDirectAcquisitionOccurrences,
   Array[@sourceviews.SourceAcquisition],

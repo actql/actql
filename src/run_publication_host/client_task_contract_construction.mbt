@@ -8,11 +8,11 @@ pub(all) struct ClientTaskFragmentConstruction {
   pipeline_geometry : @encode.EncodingConstructionGeometry?
   fragment_geometry : @encode.EncodingConstructionGeometry?
   output_contract_geometry : @encode.EncodingConstructionGeometry?
-  initial_pipeline : (Int, Int, Int)
-  pipeline : (Int, Int, Int)
-  fragment : (Int, Int, Int)
-  input_contracts : Array[(Int, Int, Int)]
-  output_contract : (Int, Int, Int)
+  initial_pipeline : (Int32, Int32, Int32)
+  pipeline : (Int32, Int32, Int32)
+  fragment : (Int32, Int32, Int32)
+  input_contracts : Array[(Int32, Int32, Int32)]
+  output_contract : (Int32, Int32, Int32)
   output_carrier : String
   node_id : String
   output_port : String
@@ -21,10 +21,10 @@ pub(all) struct ClientTaskFragmentConstruction {
 ///|
 fn measure_client_task_carrier_contract(
   carrier : @carrier.Carrier,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> (Int, Int, Int)? {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> (Int32, Int32, Int32)? {
   guard client_task_contract_source(carrier) is Some(source) else {
     return None
   }

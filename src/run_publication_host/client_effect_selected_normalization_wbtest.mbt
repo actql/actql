@@ -110,7 +110,7 @@ test "selected normalization supplier refuses copied and substituted original pr
 
 ///|
 fn common_update_normalization_fixture(
-  completion? : Bool = false,
+  completion~ : Bool = false,
 ) -> PreparedClientEffectComputation {
   let (document, environment, limits) = local_update_normalization_fixture()
   let document = if completion {

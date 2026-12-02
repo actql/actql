@@ -3,7 +3,7 @@
 // acquisition is exercised separately under the physical capture owner.
 fn source_observation_fixture(
   request : @remote_site_protocol.DispatchRequest,
-  snapshot? : String = "snapshot-1",
+  snapshot~ : String = "snapshot-1",
 ) -> @remote_site_protocol.RemoteSourceObservation raise {
   let contract = "sha256:" + "b".repeat(64)
   let other = "sha256:" + "d".repeat(64)
@@ -76,7 +76,9 @@ test "completed Source candidate preserves original bytes and rejects substituti
   let request = coordinator_request("source-observation", 61)
   let candidate = source_observation_fixture(request)
   let wire = @remote_site_protocol.remote_source_observation_json(candidate)
-  let restored = @remote_site_protocol.admit_remote_source_observation_json(wire, request).unwrap()
+  let restored = @remote_site_protocol.admit_remote_source_observation_json(
+    wire, request,
+  ).unwrap()
   assert_eq(
     @remote_site_protocol.remote_source_observation_projection(restored),
     @remote_site_protocol.remote_source_observation_projection(candidate),
@@ -89,7 +91,11 @@ test "completed Source candidate preserves original bytes and rejects substituti
     is Err(_),
   )
   assert_true(
-    @remote_site_protocol.admit_remote_source_observation_json(wire + " ", request) is Err(_),
+    @remote_site_protocol.admit_remote_source_observation_json(
+      wire + " ",
+      request,
+    )
+    is Err(_),
   )
   assert_true(
     @remote_site_protocol.admit_remote_source_observation_json(
@@ -111,14 +117,22 @@ test "completed Source candidate preserves original bytes and rejects substituti
 test "Coordinator preserves completed Source with output and refuses replacement after restore" {
   let request = coordinator_request("durable-source-observation", 63)
   let candidate = source_observation_fixture(request)
-  let journal = @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap()
-  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(journal, request).unwrap()
+  let journal = @remote_site_protocol.create_coordinator_dispatch_journal(
+    "coordinator-a",
+  ).unwrap()
+  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(
+    journal, request,
+  ).unwrap()
   let initial = @remote_site_protocol.admit_durable_coordinator_dispatch_record(
     @utf8.encode(
-      @remote_site_protocol.coordinator_dispatch_admission_durable_json(admission).unwrap(),
+      @remote_site_protocol.coordinator_dispatch_admission_durable_json(
+        admission,
+      ).unwrap(),
     ),
   ).unwrap()
-  let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(admission, true).unwrap()
+  let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(
+    admission, true,
+  ).unwrap()
   let (evidence, subject, measurement) = managed_output_for_coordinator(request)
   let transition = @remote_site_protocol.prepare_coordinator_managed_output_observation(
     record, 5, 3, 2, 0, true, false, evidence, subject, measurement,
@@ -131,10 +145,14 @@ test "Coordinator preserves completed Source with output and refuses replacement
     measurement=Some(measurement),
     source_observation=Some(candidate),
   ).unwrap()
-  let durable = @remote_site_protocol.admit_durable_coordinator_dispatch_record(@utf8.encode(next)).unwrap()
+  let durable = @remote_site_protocol.admit_durable_coordinator_dispatch_record(
+    @utf8.encode(next),
+  ).unwrap()
   assert_eq(
     @remote_site_protocol.remote_source_observation_json(
-      @remote_site_protocol.durable_coordinator_dispatch_record_source_observation(durable).unwrap(),
+      @remote_site_protocol.durable_coordinator_dispatch_record_source_observation(
+        durable,
+      ).unwrap(),
     ),
     @remote_site_protocol.remote_source_observation_json(candidate),
   )
@@ -145,7 +163,9 @@ test "Coordinator preserves completed Source with output and refuses replacement
   let replay = @remote_site_protocol.prepare_coordinator_managed_output_observation(
     restored, 5, 3, 2, 0, true, false, evidence, subject, measurement,
   ).unwrap()
-  assert_true(@remote_site_protocol.coordinator_dispatch_transition_is_replay(replay))
+  assert_true(
+    @remote_site_protocol.coordinator_dispatch_transition_is_replay(replay),
+  )
   assert_eq(
     @remote_site_protocol.coordinator_dispatch_transition_durable_json(
       durable,

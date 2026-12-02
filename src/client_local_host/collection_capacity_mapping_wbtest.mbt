@@ -2,8 +2,8 @@
 // Match the ordinary Local service's selected row ceiling before compilation.
 // This changes fixture Environment DATA, not the existing Resource authority.
 fn collection_capacity_selected_environment(
-  rows : Int,
-  numeric_profile_cid? : String? = None,
+  rows : Int32,
+  numeric_profile_cid~ : String? = None,
 ) -> @checked.CheckEnvironment raise {
   let assets = @publication_host.client_local_product_assets()
   let parsed = @json.parse(assets.environment)
@@ -40,7 +40,7 @@ fn collection_capacity_selected_environment(
 ///|
 fn collection_capacity_selected_prepared(
   sql : String,
-  rows : Int,
+  rows : Int32,
 ) -> @publication_host.PreparedClientProgram raise {
   let environment = collection_capacity_selected_environment(rows)
   let cid = @checked.checking_environment_cid(environment)

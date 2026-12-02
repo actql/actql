@@ -2,7 +2,7 @@
 // Independent machine controls retain authored threshold sources and policy.
 fn row_watermark_control(
   body : String,
-  parameters? : Bool = false,
+  parameters~ : Bool = false,
 ) -> @program.Program {
   @program.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.row_watermark\"," +

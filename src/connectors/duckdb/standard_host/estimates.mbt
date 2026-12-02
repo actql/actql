@@ -3,7 +3,7 @@ pub(all) struct DispatchEstimateProfile {
   local_rates : Array[@cost.WorkRate]
   native_rates : Array[@cost.WorkRate]
   native_capacity : @strategy.PhysicalEnvelope
-  output_rows_per_mille : Int?
+  output_rows_per_mille : Int32?
 }
 
 ///|
@@ -13,7 +13,7 @@ pub fn configure_dispatch_estimates(
   host : StrategyHostDispatch,
   profiles : Array[DispatchEstimateProfile],
   limits : @strategy.SearchLimits,
-  local_eligible? : Array[Bool] = [],
+  local_eligible~ : Array[Bool] = [],
 ) -> Result[Unit, DispatchIssue] {
   if @host_driver.compute_host_has_estimates(host.runtime) ||
     @host_driver.dispatch_driver_pending(host.driver) ||
@@ -193,7 +193,7 @@ pub fn dispatch_policy_candidates(
 ///|
 pub fn dispatch_offline_policy_position(
   host : StrategyHostDispatch,
-) -> Result[Int?, DispatchIssue] {
+) -> Result[Int32?, DispatchIssue] {
   @host_driver.compute_host_offline_policy_position(host.runtime).map_err(
     adaptive_estimate_issue,
   )

@@ -8,7 +8,7 @@ pub(all) enum NativeRemoteJournalIssue {
   TransactionCommit(@sqlite.NativeSqliteJournalCommitFailure)
   TransactionStop(
     NativeRemoteJournalIssue?,
-    @sqlite.NativeSqliteTransactionStopFailure
+    @sqlite.NativeSqliteTransactionStopFailure,
   )
   Protocol(@remote.DispatchIssue)
   StaleSiteBinding
@@ -17,7 +17,7 @@ pub(all) enum NativeRemoteJournalIssue {
   InitializationCleanupPending(
     NativeRemoteJournalIssue?,
     NativeRemoteJournalIssue,
-    CoordinatorInitializationCleanup
+    CoordinatorInitializationCleanup,
   )
 }
 

@@ -6,7 +6,7 @@ struct BoundPrepared {
   bindings : @parameter.BoundValues?
   by_name : Map[String, @value.CheckedValue]
   expression_profiles : ExpressionProfileAdmission
-  expression_context : (@context.ProgramExpressionClosure, Int)?
+  expression_context : (@context.ProgramExpressionClosure, Int32)?
   text_time_policy : @text_policy.Policy?
 }
 
@@ -38,9 +38,9 @@ pub struct BindingIssue {
 pub fn bind_parameters(
   prepared : Prepared,
   bindings : @parameter.BoundValues?,
-  max_parameters~ : Int,
-  max_name_bytes~ : Int,
-  expression_profiles? : ExpressionProfileAdmission = {
+  max_parameters~ : Int32,
+  max_name_bytes~ : Int32,
+  expression_profiles~ : ExpressionProfileAdmission = {
     text_time: false,
     veca: false,
   },
@@ -68,9 +68,9 @@ fn resolve_expression_bindings(
   source : @decode.Cursor,
   declared : @parameter.Declarations?,
   bindings : @parameter.BoundValues?,
-  max_parameters : Int,
-  max_name_bytes : Int,
-) -> Result[(Map[String, @value.CheckedValue], Int, Int), BindingIssue] {
+  max_parameters : Int32,
+  max_name_bytes : Int32,
+) -> Result[(Map[String, @value.CheckedValue], Int32, Int32), BindingIssue] {
   if max_parameters < 0 || max_name_bytes < 0 {
     return Err({ kind: InvalidBindingLimits, source, })
   }
@@ -153,8 +153,8 @@ pub fn parameter_value(
 pub fn bind_program_expression_closure(
   bound : BoundPrepared,
   closure : @context.ProgramExpressionClosure,
-  stage : Int,
-  max_work : Int,
+  stage : Int32,
+  max_work : Int32,
 ) -> Result[BoundPrepared, BindingIssue] {
   let source = @pipeline.source(bound.prepared.owner)
   if max_work < 0 {

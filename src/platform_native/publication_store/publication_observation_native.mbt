@@ -7,9 +7,9 @@ pub fn Store::observe_publication_payload_facts(
   self : Store,
   bindings : Array[@publication.PublicationContract],
   binding_schema_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
     self.observe_publication_payload_facts_in_scope(
@@ -23,11 +23,11 @@ fn Store::observe_publication_payload_facts_in_scope(
   self : Store,
   bindings : Array[@publication.PublicationContract],
   binding_schema_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  expected_attempt? : String? = None,
-  lease_current? : (() -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  expected_attempt~ : String? = None,
+  lease_current~ : (() -> Bool)? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)

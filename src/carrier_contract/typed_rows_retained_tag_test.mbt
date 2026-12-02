@@ -15,6 +15,8 @@ test "typed row constructor retained quantity includes original complete and fie
   ).unwrap()
   let schema = @row.from_object(original).unwrap()
   let actual = @carrier_contract.typed_rows(schema)
-  assert_true(physical_equal(@carrier_contract.complete_schema(actual).unwrap(), schema))
+  assert_true(
+    physical_equal(@carrier_contract.complete_schema(actual).unwrap(), schema),
+  )
   assert_eq(@carrier_contract.field_count(actual), 1)
 }

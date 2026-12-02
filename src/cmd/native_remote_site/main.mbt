@@ -7,8 +7,8 @@ fn option(matches : @argparse.Matches, name : String) -> Result[String, String] 
 }
 
 ///|
-fn parse_int(value : String, name : String) -> Result[Int, String] {
-  let parsed : Int = @string.from_str(value) catch {
+fn parse_int(value : String, name : String) -> Result[Int32, String] {
+  let parsed : Int32 = @string.from_str(value) catch {
     _ => return Err("invalid integer option --" + name)
   }
   Ok(parsed)
@@ -26,7 +26,7 @@ fn parse_int64(value : String, name : String) -> Result[Int64, String] {
 fn int_option(
   matches : @argparse.Matches,
   name : String,
-) -> Result[Int, String] {
+) -> Result[Int32, String] {
   match option(matches, name) {
     Ok(value) => parse_int(value, name)
     Err(issue) => Err(issue)
@@ -213,7 +213,7 @@ fn force_loss(
 fn poll_result_json(
   kind : String,
   request_cid : String,
-  revision : Int,
+  revision : Int32,
 ) -> Result[String, String] {
   let writer = @encode.writer(4096, 8, 1) catch {
     _ => return Err("result encoding failed")

@@ -4,7 +4,7 @@ fn reserve_effect_unit_catalog_controls(
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   holder : @resources.PreparationBodyBorrow[ClientInstalledEffectManagedPlan],
-  parts : Int,
+  parts : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   guard effect_unit_publication_body(value, plan, request) is Ok(actual) &&
     physical_equal(actual, holder) &&
@@ -50,14 +50,14 @@ fn prepare_effect_model_catalog_body(
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   program : @checked.CheckedProgram,
-  unit : Int,
+  unit : Int32,
   role : String,
   cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
-  (@checked.CheckedLocalDependencyBody, Int),
+  (@checked.CheckedLocalDependencyBody, Int32),
   ClientEffectUnitPreparationIssue,
 ] {
   let holder = match effect_unit_publication_body(value, plan, request) {
@@ -88,7 +88,7 @@ fn prepare_effect_model_catalog_body(
   }
   let refused : Ref[@resources.LedgerIssue?] = Ref(None)
   while @checked.checked_local_catalog_selection_remaining(selected) > 0 {
-    let visits = Int::min(
+    let visits = Int32::min(
       256,
       @checked.checked_local_catalog_selection_remaining(selected),
     )
@@ -157,9 +157,9 @@ fn reserve_effect_unit_catalog_body(
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   holder : @resources.PreparationBodyBorrow[ClientInstalledEffectManagedPlan],
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   guard effect_unit_publication_body(value, plan, request) is Ok(actual) &&
     physical_equal(actual, holder) &&

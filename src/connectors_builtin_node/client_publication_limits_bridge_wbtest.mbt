@@ -1,6 +1,6 @@
 ///|
 extern "js" fn publication_limits_are_js_array(
-  values : FixedArray[Int],
+  values : FixedArray[Int32],
 ) -> Bool =
   #|(values) => Array.isArray(values)
 

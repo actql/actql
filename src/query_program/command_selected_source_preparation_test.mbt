@@ -172,8 +172,8 @@ test "selected short COMMAND declaration-only fixture still refuses the missing 
     )
     is Err(
       Candidate(
-        Computation(Source(SourceView(Context(Policy(MissingCapacity)))))
-      )
+        Computation(Source(SourceView(Context(Policy(MissingCapacity))))),
+      ),
     ),
   )
 }

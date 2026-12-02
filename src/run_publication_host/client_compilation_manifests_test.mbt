@@ -22,7 +22,9 @@ test "compiler manifests require exact pinned bodies" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientCompilationManifestIssue::InvalidGrammarManifest),
+    is Err(
+      @run_publication_host.ClientCompilationManifestIssue::InvalidGrammarManifest,
+    ),
   )
   assert_true(
     @run_publication_host.admit_client_compilation_manifests(
@@ -32,7 +34,9 @@ test "compiler manifests require exact pinned bodies" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientCompilationManifestIssue::GrammarManifestMismatch),
+    is Err(
+      @run_publication_host.ClientCompilationManifestIssue::GrammarManifestMismatch,
+    ),
   )
   assert_true(
     @run_publication_host.admit_client_compilation_manifests(
@@ -42,7 +46,9 @@ test "compiler manifests require exact pinned bodies" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientCompilationManifestIssue::BarrierManifestMismatch),
+    is Err(
+      @run_publication_host.ClientCompilationManifestIssue::BarrierManifestMismatch,
+    ),
   )
   // Structural grammar and lowering rules are current manifest obligations.
   // An otherwise intact old or substituted body cannot issue a current Plan.
@@ -56,7 +62,9 @@ test "compiler manifests require exact pinned bodies" {
         1000,
         20,
       )
-      is Err(@run_publication_host.ClientCompilationManifestIssue::GrammarManifestMismatch),
+      is Err(
+        @run_publication_host.ClientCompilationManifestIssue::GrammarManifestMismatch,
+      ),
     )
   }
 }

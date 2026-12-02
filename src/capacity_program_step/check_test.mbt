@@ -18,12 +18,12 @@ fn cursor(text : String) -> @decode.Cursor {
 ///|
 fn pipeline(
   body : String,
-  parameters? : @parameter.Declarations? = None,
-  field_type? : @contract.Contract = @contract.primitive(
+  parameters~ : @parameter.Declarations? = None,
+  field_type~ : @contract.Contract = @contract.primitive(
     NumberType,
     nullable=false,
   ),
-  calendar_profile? : @calendar_profile.Profile? = None,
+  calendar_profile~ : @calendar_profile.Profile? = None,
 ) -> @pipeline.CheckedPipeline {
   let schema = @schema.from_object(
     @contract.object_contract(
@@ -57,9 +57,9 @@ fn proof(
   law : String,
   value : Int64,
   derivation : String,
-  reference? : String = "checked-step:0",
-  unit? : String = "rows",
-  inputs? : Array[String] = [],
+  reference~ : String = "checked-step:0",
+  unit~ : String = "rows",
+  inputs~ : Array[String] = [],
 ) -> @wire.ProgramProofClaim {
   let body = "{\"inputs\":" +
     cid_array(inputs) +
@@ -102,7 +102,7 @@ fn proof(
 }
 
 ///|
-fn cid_array(ids : Array[String], unique? : Bool = false) -> String {
+fn cid_array(ids : Array[String], unique~ : Bool = false) -> String {
   let ordered : Array[String] = []
   for id in ids {
     if unique && ordered.contains(id) {
@@ -130,8 +130,8 @@ fn bound_id(bound : @capacity_program_step.StepBound) -> String {
 ///|
 fn fusion_pipeline(
   global : Bool,
-  inputs : Int,
-  parameters? : @parameter.Declarations? = None,
+  inputs : Int32,
+  parameters~ : @parameter.Declarations? = None,
 ) -> @pipeline.CheckedPipeline {
   let amount = if parameters is Some(_) { "{\"$param\":\"n\"}" } else { "3" }
   pipeline(
@@ -511,8 +511,8 @@ fn window_pipeline(
   kind : String,
   options : String,
   events : Bool,
-  parameters? : @parameter.Declarations? = None,
-  rows? : Int64 = 3,
+  parameters~ : @parameter.Declarations? = None,
+  rows~ : Int64 = 3,
 ) -> @pipeline.CheckedPipeline {
   let (bridge, operation, time) = if events {
     ("{\"to_events\":{\"id\":\"id\",\"time\":\"id\"}},", "window_events", "")
@@ -1108,8 +1108,8 @@ test "window Parameters bind once and validate unused fixed step and signed offs
 ///|
 fn transport_case(
   body : String,
-  last : Int,
-  field_type? : @contract.Contract = @contract.primitive(
+  last : Int32,
+  field_type~ : @contract.Contract = @contract.primitive(
     NumberType,
     nullable=false,
   ),

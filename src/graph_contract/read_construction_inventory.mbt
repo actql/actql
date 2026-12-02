@@ -38,16 +38,16 @@ pub struct GraphReadConstructionInventory {
 
 ///|
 priv struct GraphReadGeometry {
-  mut definitions : Int
-  mut edges : Int
-  mut keys : Int
-  mut properties : Int
-  mut labels : Int
-  mut selected_fields : Int
-  mut max_schema_fields : Int
+  mut definitions : Int32
+  mut edges : Int32
+  mut keys : Int32
+  mut properties : Int32
+  mut labels : Int32
+  mut selected_fields : Int32
+  mut max_schema_fields : Int32
   mut name_units : Int64
-  mut max_name_units : Int
-  mut type_nodes : Int
+  mut max_name_units : Int32
+  mut type_nodes : Int32
   mut type_retained : @shape.CollectionConstructionExtent
   mut type_scratch : @shape.CollectionConstructionExtent
   mut type_utf16 : Int64
@@ -76,7 +76,7 @@ fn graph_metadata_child(
 ///|
 fn graph_metadata_name(value : String, g : GraphReadGeometry) -> Unit {
   g.name_units += value.length().to_int64()
-  g.max_name_units = Int::max(g.max_name_units, value.length())
+  g.max_name_units = Int32::max(g.max_name_units, value.length())
 }
 
 ///|
@@ -141,7 +141,7 @@ fn graph_metadata_definition(
   if graph_metadata_child(root, graph_properties_field, g) is Some(fields) {
     let count = @decode.object_length(fields).unwrap_or(0)
     g.properties += count
-    g.max_schema_fields = Int::max(g.max_schema_fields, count)
+    g.max_schema_fields = Int32::max(g.max_schema_fields, count)
     for i in 0..<count {
       g.work += 1L
       let (name, body) = @decode.field_at(fields, i).unwrap()
@@ -158,7 +158,7 @@ fn graph_metadata_definition(
       graph_metadata_name(name, g)
       let size = @decode.array_length(selected).unwrap_or(0)
       g.selected_fields += size
-      g.max_schema_fields = Int::max(g.max_schema_fields, size)
+      g.max_schema_fields = Int32::max(g.max_schema_fields, size)
       // These reference already admitted property display names. Retaining
       // their own occurrences is not another String or Contract body copy.
       g.work += size.to_int64()

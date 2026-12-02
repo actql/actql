@@ -25,7 +25,12 @@ test "pipeline authoring requires completed static resource selection from the e
   let closure = @pipeline_check_context.close_pipeline_authoring(
     profiles, capacity, resources, 100000, 100, 100,
   ).unwrap()
-  assert_true(physical_equal(@pipeline_check_context.pipeline_authoring_profiles(closure), profiles))
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.pipeline_authoring_profiles(closure),
+      profiles,
+    ),
+  )
   assert_true(
     physical_equal(
       @pipeline.expression_slots_pipeline(
@@ -34,35 +39,63 @@ test "pipeline authoring requires completed static resource selection from the e
       pipeline,
     ),
   )
-  assert_eq(@pipeline_check_context.pipeline_authoring_runtime_count(closure), 0)
+  assert_eq(
+    @pipeline_check_context.pipeline_authoring_runtime_count(closure),
+    0,
+  )
   assert_eq(@pipeline_check_context.pipeline_authoring_values_count(closure), 1)
   assert_true(
-    physical_equal(@pipeline_check_context.pipeline_authoring_values_at(closure, 0).unwrap(), resource),
+    physical_equal(
+      @pipeline_check_context.pipeline_authoring_values_at(closure, 0).unwrap(),
+      resource,
+    ),
   )
   let exact = @pipeline_check_context.pipeline_authoring_work(closure)
   assert_true(
-    @pipeline_check_context.close_pipeline_authoring(profiles, capacity, resources, exact, 100, 100)
+    @pipeline_check_context.close_pipeline_authoring(
+      profiles, capacity, resources, exact, 100, 100,
+    )
     is Ok(_),
   )
   assert_true(
-    @pipeline_check_context.close_pipeline_authoring(profiles, capacity, resources, exact - 1, 100, 100)
+    @pipeline_check_context.close_pipeline_authoring(
+      profiles,
+      capacity,
+      resources,
+      exact - 1,
+      100,
+      100,
+    )
     is Err(BudgetExceeded),
   )
   assert_true(
-    @pipeline_check_context.close_pipeline_authoring(profiles, capacity, resources, 0, 100, 100)
+    @pipeline_check_context.close_pipeline_authoring(
+      profiles, capacity, resources, 0, 100, 100,
+    )
     is Err(BudgetExceeded),
   )
   assert_true(
-    @pipeline_check_context.close_pipeline_authoring(profiles, capacity, resources, -1, 100, 100)
+    @pipeline_check_context.close_pipeline_authoring(
+      profiles, capacity, resources, -1, 100, 100,
+    )
     is Err(InvalidLimits),
   )
   assert_true(
-    @pipeline_check_context.close_pipeline_authoring(profiles, capacity, resources, 100000, 0, 100)
+    @pipeline_check_context.close_pipeline_authoring(
+      profiles, capacity, resources, 100000, 0, 100,
+    )
     is Err(ExpressionSlots(SlotLimit)),
   )
   // A raw resource obligation is not an already selected future check.
   assert_true(
-    @pipeline_check_context.close_pipeline_authoring(profiles, capacity, [], 100000, 100, 100)
+    @pipeline_check_context.close_pipeline_authoring(
+      profiles,
+      capacity,
+      [],
+      100000,
+      100,
+      100,
+    )
     is Err(PendingOperation(0, _, 0)),
   )
   assert_true(
@@ -106,7 +139,12 @@ test "pipeline authoring requires completed static resource selection from the e
     )
     is Err(ForeignValues(0)),
   )
-  assert_true(physical_equal(@pipeline_check_context.pipeline_authoring_capacity(closure), capacity))
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.pipeline_authoring_capacity(closure),
+      capacity,
+    ),
+  )
   resources.clear()
   assert_eq(@pipeline_check_context.pipeline_authoring_values_count(closure), 1)
 }
@@ -126,7 +164,14 @@ test "pipeline authoring cannot certify unresolved expressions or unconnected op
     values_publication_limits(),
   ).unwrap()
   assert_true(
-    @pipeline_check_context.close_pipeline_authoring(profiles, capacity, [resource], 100000, 100, 100)
+    @pipeline_check_context.close_pipeline_authoring(
+      profiles,
+      capacity,
+      [resource],
+      100000,
+      100,
+      100,
+    )
     is Err(PendingExpression(1, _)),
   )
   let unconnected = unbound_profile_pipeline(
@@ -142,7 +187,14 @@ test "pipeline authoring cannot certify unresolved expressions or unconnected op
     values_publication_limits(),
   ).unwrap()
   assert_true(
-    @pipeline_check_context.close_pipeline_authoring(profiles, capacity, [resource], 100000, 100, 100)
+    @pipeline_check_context.close_pipeline_authoring(
+      profiles,
+      capacity,
+      [resource],
+      100000,
+      100,
+      100,
+    )
     is Err(UnsupportedOperation(3)),
   )
   let cell = unbound_profile_pipeline(true, value_cell=true)

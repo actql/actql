@@ -11,12 +11,12 @@ struct NormalizedPublicModelTask {
   provider : String
   task_wire : String
   task_cid : String
-  task_bytes : Int
-  task_nodes : Int
-  task_depth : Int
+  task_bytes : Int32
+  task_nodes : Int32
+  task_depth : Int32
   prompt_wire : String
   prompt_cid : String
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -319,7 +319,7 @@ pub fn normalized_public_model_task_original_for(
 ///|
 pub fn normalized_public_model_task_usage(
   value : NormalizedPublicModelTask,
-) -> Int {
+) -> Int32 {
   value.work
 }
 

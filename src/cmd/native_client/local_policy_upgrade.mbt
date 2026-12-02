@@ -8,7 +8,7 @@ fn local_run_policy_upgrade_operation(
   crypto : @local_crypto.Library,
   operation : String,
   child : @argparse.Matches,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> String raise ClientStop {
   let operation_id = required(child, "operation-id")
   let receipt = if operation == "lookup-policy-upgrade" {

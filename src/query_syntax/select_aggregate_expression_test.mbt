@@ -4,7 +4,8 @@ test "SELECT aggregate expression uses private calls without changing whole-call
     "SELECT COUNT(*) AS n, COUNT(*) + COUNT(*) AS twice FROM t",
     query_limits(),
   ).unwrap()
-  guard @query_syntax.operation_at(query, 0) is Some(Group(_, projections, SqlSelect)) else {
+  guard @query_syntax.operation_at(query, 0)
+    is Some(Group(_, projections, SqlSelect)) else {
     fail("expected GROUP")
   }
   assert_eq(projections.length(), 4)
@@ -38,18 +39,24 @@ test "SELECT aggregate expression retains analytic and placement boundaries" {
     query_limits(),
   ).unwrap()
   assert_true(
-    @query_syntax.operation_at(aggregate, 0) is Some(Group(_, _, PipeAggregate(_, _))),
+    @query_syntax.operation_at(aggregate, 0)
+    is Some(Group(_, _, PipeAggregate(_, _))),
   )
   for
     source in [
       "SELECT COUNT(*) + 1 AS n FROM t WHERE COUNT(*) > 0", "FROM t |> EXTEND COUNT(*) + 1 AS n",
       "FROM t |> SELECT COUNT(*) + 1 AS n",
     ] {
-    assert_true(@query_syntax.parse_query(source, query_limits()) is Err(_), msg=source)
+    assert_true(
+      @query_syntax.parse_query(source, query_limits()) is Err(_),
+      msg=source,
+    )
   }
   let source = "SELECT COUNT(*) + SUM(x + 1) AS total FROM t"
   let limits = query_limits()
-  assert_true(@query_syntax.parse_query(source, { ..limits, max_work: 30, }) is Err(_))
+  assert_true(
+    @query_syntax.parse_query(source, { ..limits, max_work: 30, }) is Err(_),
+  )
   assert_true(
     @query_syntax.parse_query(source, {
       ..limits,

@@ -13,7 +13,7 @@ fn local_operator_host_location(
   selected : String?,
   cwd : String,
   read_home : () -> String? raise ClientStop,
-  initialize? : Bool = false,
+  initialize~ : Bool = false,
 ) -> LocalOperatorHostLocation raise ClientStop {
   match selected {
     Some(path) => {

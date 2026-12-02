@@ -1,9 +1,9 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct SourceContractLimits {
-  max_work : Int
-  max_inputs : Int
-  max_references : Int
+  max_work : Int32
+  max_inputs : Int32
+  max_references : Int32
 }
 
 ///|
@@ -18,16 +18,16 @@ pub(all) enum SourceContractIssue {
 struct SourceContractRequirements {
   context : ReconciledContexts
   stages : Array[Array[@sourceviews.ResolvedInput]]
-  work : Int
-  inputs : Int
-  references : Int
+  work : Int32
+  inputs : Int32
+  references : Int32
 }
 
 ///|
 struct ProgramSourceContracts {
   identity : ProgramSourceIdentity
   requirements : SourceContractRequirements
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -78,7 +78,7 @@ pub fn collect_source_contracts(
 pub fn bind_program_source_contracts(
   identity : ProgramSourceIdentity,
   requirements : SourceContractRequirements,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ProgramSourceContracts, SourceContractIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -102,28 +102,30 @@ pub fn source_contract_context(
 
 ///|
 /// Collection work only; the admitted context is not prepared again.
-pub fn source_contract_usage(v : SourceContractRequirements) -> (Int, Int, Int) {
+pub fn source_contract_usage(
+  v : SourceContractRequirements,
+) -> (Int32, Int32, Int32) {
   (v.work, v.inputs, v.references)
 }
 
 ///|
-pub fn source_contract_stage_count(v : SourceContractRequirements) -> Int {
+pub fn source_contract_stage_count(v : SourceContractRequirements) -> Int32 {
   v.stages.length()
 }
 
 ///|
 pub fn source_contract_input_count(
   v : SourceContractRequirements,
-  stage : Int,
-) -> Int? {
+  stage : Int32,
+) -> Int32? {
   v.stages.get(stage).map(xs => xs.length())
 }
 
 ///|
 pub fn source_contract_input_at(
   v : SourceContractRequirements,
-  stage : Int,
-  index : Int,
+  stage : Int32,
+  index : Int32,
 ) -> @sourceviews.ResolvedInput? {
   v.stages.get(stage).bind(xs => xs.get(index))
 }
@@ -134,9 +136,9 @@ pub fn source_contract_input_at(
 /// an unsupported body is an error, not a dependency-free leaf.
 pub fn source_contract_body_at(
   v : SourceContractRequirements,
-  stage : Int,
-  input : Int,
-  reference : Int,
+  stage : Int32,
+  input : Int32,
+  reference : Int32,
 ) -> Result[
   @environment.CatalogBodyDependencies?,
   @environment.BodyDependencyIssue,
@@ -177,7 +179,7 @@ pub fn program_source_contract_requirements(
 
 ///|
 /// Binding work only; neither input's prior preparation is charged here.
-pub fn program_source_contract_work(v : ProgramSourceContracts) -> Int {
+pub fn program_source_contract_work(v : ProgramSourceContracts) -> Int32 {
   v.work
 }
 
@@ -186,9 +188,9 @@ pub fn program_source_contract_work(v : ProgramSourceContracts) -> Int {
 /// Component admission cannot cover other fact extensions implicitly.
 pub fn program_source_contract_body_at(
   v : ProgramSourceContracts,
-  stage : Int,
-  input : Int,
-  reference : Int,
+  stage : Int32,
+  input : Int32,
+  reference : Int32,
 ) -> Result[
   @environment.CatalogBodyDependencies?,
   @environment.BodyDependencyIssue,

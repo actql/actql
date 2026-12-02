@@ -134,7 +134,7 @@ let local_runtime_environment_max_depth = 64
 // separately. The remaining original Environment members stay identical.
 fn local_runtime_capacity_environment_context(
   wire : String,
-  model? : NativeLocalRuntimeModelProjection = PreserveModels,
+  model~ : NativeLocalRuntimeModelProjection = PreserveModels,
 ) -> String? {
   let source = match
     @source.parse_json_bytes_preserving(@utf8.encode(wire), {
@@ -203,13 +203,13 @@ fn fund_local_runtime_configured_environment(
   operations : NativeClientJournalOperationAccess,
 ) -> Bool {
   let limit = local_runtime_environment_max_bytes
-  let text = Int::max(original.length(), installed.length())
+  let text = Int32::max(original.length(), installed.length())
   if text < 1 || text > limit {
     return false
   }
-  let bytes = Int::min(limit, 3 * text)
-  let nodes = Int::min(local_runtime_environment_max_nodes, bytes)
-  let depth = Int::min(local_runtime_environment_max_depth, nodes)
+  let bytes = Int32::min(limit, 3 * text)
+  let nodes = Int32::min(local_runtime_environment_max_nodes, bytes)
+  let depth = Int32::min(local_runtime_environment_max_depth, nodes)
   guard native_model_http_configuration_parse(
       bytes,
       limit,
@@ -484,7 +484,7 @@ fn NativeLocalHostConnection::bind_packaged_runtime_with_access(
   run_file : String,
   runtime_file : String,
   access : NativeLocalRuntimeBindingAccess,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   native_timing_begin(16)
   defer native_timing_end(16)
@@ -617,7 +617,7 @@ fn NativeLocalHostConnection::retain_packaged_runtime_original(
 fn NativeLocalHostConnection::runtime_policy_pair(
   self : NativeLocalHostConnection,
   scope : String,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[
   @host.ClientNativeLocalScalarRuntimePair?,
   NativeClientRunJournalIssue,

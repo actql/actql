@@ -2,7 +2,7 @@
 fn replay_fixture_original() -> (
   Execution,
   @model.VerifiedModelCapture,
-  Ref[Int],
+  Ref[Int32],
 ) raise {
   let prepared = fixture_prepared()
   let plan = call_identity_plan(prepared)

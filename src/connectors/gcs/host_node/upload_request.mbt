@@ -22,14 +22,14 @@ pub fn gcs_upload_binding(
   collection : @catalog.ObjectCollectionBinding,
   command_cid : String,
   permissions : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_entries : Int,
-  max_content_bytes : Int,
-  max_body_bytes : Int,
-  max_path_bytes : Int,
-  max_identity_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_entries : Int32,
+  max_content_bytes : Int32,
+  max_body_bytes : Int32,
+  max_path_bytes : Int32,
+  max_identity_bytes : Int32,
 ) -> Result[@catalog.ObjectUploadBinding, @catalog.ObjectUploadIssue] {
   @catalog.prepare_object_upload_binding(collection, command_cid, permissions, {
     metadata: {
@@ -58,7 +58,7 @@ pub fn gcs_upload_metadata_path(
 #export_name("gcsUploadMetadataMaxBytes")
 pub fn gcs_upload_metadata_max_bytes(
   binding : @catalog.ObjectUploadBinding,
-) -> Int {
+) -> Int32 {
   @catalog.object_upload_metadata_max_bytes(binding)
 }
 
@@ -67,7 +67,7 @@ pub fn gcs_upload_metadata_max_bytes(
 pub fn gcs_upload_observation(
   binding : @catalog.ObjectUploadBinding,
   name : String,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
 ) -> Result[@catalog.ObjectUploadObservation, @catalog.ObjectUploadIssue] {
   @catalog.admit_object_upload_observation(binding, name, status, bytes)
@@ -78,7 +78,7 @@ pub fn gcs_upload_observation(
 pub fn gcs_upload_target_observation(
   binding : @catalog.ObjectUploadBinding,
   name : String,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   headers : Array[(String, String)],
 ) -> Result[@catalog.ObjectUploadObservation, @catalog.ObjectUploadIssue] {
@@ -127,7 +127,7 @@ pub fn gcs_upload_body(
 pub fn gcs_upload_projection(
   binding : @catalog.ObjectUploadBinding,
   request : @catalog.ObjectUploadRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @catalog.ObjectUploadIssue] {
   @catalog.object_upload_projection_json(binding, request, max_bytes)
 }
@@ -157,9 +157,9 @@ pub fn gcs_upload_response_matches(
 pub fn gcs_upload_response_projection(
   binding : @catalog.ObjectUploadBinding,
   request : @catalog.ObjectUploadRequest,
-  status : Int,
+  status : Int32,
   body : Bytes,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @catalog.ObjectUploadIssue] {
   @catalog.object_upload_response_projection_json(
     binding, request, status, body, max_bytes,

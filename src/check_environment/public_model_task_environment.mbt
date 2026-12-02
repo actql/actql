@@ -13,7 +13,7 @@ pub fn read_project_public_model_task_environment(
   evidence_cid : String,
   tasks : Array[NormalizedPublicModelTask],
   limits : ModelTaskLimits,
-) -> Result[(String, String, Int), ModelTaskIssue] {
+) -> Result[(String, String, Int32), ModelTaskIssue] {
   if limits.max_work < 0 ||
     limits.bodies.max_bytes < 0 ||
     limits.bodies.max_nodes < 0 ||
@@ -57,7 +57,7 @@ pub fn project_public_model_task_environment(
   environment : WireEnvironment,
   tasks : Array[NormalizedPublicModelTask],
   limits : ModelTaskLimits,
-) -> Result[(String, String, Int), ModelTaskIssue] {
+) -> Result[(String, String, Int32), ModelTaskIssue] {
   let root = environment.root
   if limits.max_work < 0 ||
     limits.bodies.max_bytes < 0 ||
@@ -83,7 +83,7 @@ pub fn project_public_model_task_environment(
   for task in tasks {
     output_bytes += task.task_bytes.to_int64() + 1L
     output_nodes += task.task_nodes.to_int64()
-    output_depth = Int::max(output_depth, task.task_depth + 2)
+    output_depth = Int32::max(output_depth, task.task_depth + 2)
   }
   if output_bytes > limits.bodies.max_bytes.to_int64() ||
     output_nodes > limits.bodies.max_nodes.to_int64() ||

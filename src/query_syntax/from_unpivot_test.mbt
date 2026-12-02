@@ -28,7 +28,8 @@ test "FROM UNPIVOT rejects expressions qualified inputs and uncovered forms" {
       "SELECT * FROM rows UNPIVOT(value FOR label IN(x AS id))",
     ] {
     assert_true(
-      @query_syntax.parse_query(source, query_limits()) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_query(source, query_limits())
+      is Err({ issue: Syntax(_), .. }),
     )
   }
 }

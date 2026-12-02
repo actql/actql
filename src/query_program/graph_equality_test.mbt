@@ -156,8 +156,8 @@ test "Graph equality rejects unknown arguments and repeated Carrier transitions"
       guard result
         is Err(
           Expression(
-            { issue: @expression.UnknownReference, origin: Some(origin), }
-          )
+            { issue: @expression.UnknownReference, origin: Some(origin), },
+          ),
         ) else {
         fail("the Relation output must reject the old Graph column: " + suffix)
       }

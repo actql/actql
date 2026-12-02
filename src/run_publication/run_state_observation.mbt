@@ -4,9 +4,9 @@
 struct RunStateObservation {
   value : @json.CanonicalValue
   key : String
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -96,9 +96,9 @@ pub fn prepare_run_state_observation(
   wire : String,
   expected_run_id : String,
   current_revision : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[RunStateObservation, RunStateObservationIssue] {
   if !valid_observation_revision(current_revision) {
     return Err(InvalidRevision)

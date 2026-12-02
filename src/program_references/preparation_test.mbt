@@ -39,8 +39,11 @@ fn retained_stages(
 fn prepare_usage(
   requests : @requests.Slots,
   stages : Array[@stages.CollectedStage],
-  max_work : Int,
-) -> Result[@program_references.DeclarationUsage, @program_references.PreparationIssue] {
+  max_work : Int32,
+) -> Result[
+  @program_references.DeclarationUsage,
+  @program_references.PreparationIssue,
+] {
   @program_references.prepare_declaration_usage(
     requests,
     stages,
@@ -70,12 +73,18 @@ test "owned declaration preparation needs no runtime values and retains original
   for i in 0..<stages.length() {
     assert_true(
       physical_equal(
-        @body.stage(@body.parameter_body(@program_references.stage_uses(inventory, i).unwrap())),
+        @body.stage(
+          @body.parameter_body(
+            @program_references.stage_uses(inventory, i).unwrap(),
+          ),
+        ),
         stages[i],
       ),
     )
   }
-  let index = @program_references.parameters(@program_references.program_index(inventory))
+  let index = @program_references.parameters(
+    @program_references.program_index(inventory),
+  )
   let paths = []
   for i in 0..<@parameters.reference_count(index) {
     paths.push(@parameters.reference_at(index, i).unwrap().path)
@@ -88,9 +97,15 @@ test "owned declaration preparation needs no runtime values and retains original
     @program_references.prepare(slots, uses, caps()).unwrap(),
     max_work=8000000,
   ).unwrap()
-  assert_eq(@program_references.usage_work(checked), @program_references.usage_work(existing))
+  assert_eq(
+    @program_references.usage_work(checked),
+    @program_references.usage_work(existing),
+  )
   let exact = @program_references.usage_work(checked)
-  assert_eq(@program_references.usage_work(prepare_usage(slots, stages, exact).unwrap()), exact)
+  assert_eq(
+    @program_references.usage_work(prepare_usage(slots, stages, exact).unwrap()),
+    exact,
+  )
   assert_true(prepare_usage(slots, stages, exact - 1) is Err(_))
   assert_true(prepare_usage(slots, stages, 0) is Err(BudgetExceeded))
   assert_true(prepare_usage(slots, stages, -1) is Err(InvalidLimits))

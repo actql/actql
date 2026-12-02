@@ -85,15 +85,12 @@ pub fn prepare_row_delete_mapping(
         ("mapping_ref", Json(mapping_ref)),
         (
           "target_ref",
-          Json(("connector://" + declaration.connector_id + "/" + resource)),
+          Json("connector://" + declaration.connector_id + "/" + resource),
         ),
         ("connector_manifest_cid", Json(declaration.manifest_entry_cid)),
         ("resource_identity_cid", Json(identity)),
         ("target_schema", target_schema),
-        (
-          "target_schema_identity",
-          Json(canonical_cid(target_schema, limits)),
-        ),
+        ("target_schema_identity", Json(canonical_cid(target_schema, limits))),
         ("primary_identity", Json(primary_identity)),
         ("writable_fields", Json::array([])),
         ("required_fields", Json::array([])),

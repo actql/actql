@@ -3,8 +3,8 @@ fn series_fixture(
   table : @calendar_transition.Table,
   start : String,
   end : String,
-  quantum : Int,
-) -> (Array[(String, String)], Int) raise {
+  quantum : Int32,
+) -> (Array[(String, String)], Int32) raise {
   let cursor = @calendar_transition.start_series(
     table,
     @value.timestamp_epoch_milliseconds(start).unwrap(),
@@ -92,10 +92,21 @@ test "empty reversed and exhausted series retain typed terminal limits" {
     max_rows=0,
     max_work=0,
   ).unwrap()
-  assert_eq(@calendar_transition.advance_series(empty, 1), Ok(CalendarSeriesComplete(work=0)))
+  assert_eq(
+    @calendar_transition.advance_series(empty, 1),
+    Ok(CalendarSeriesComplete(work=0)),
+  )
   assert_eq(@calendar_transition.advance_series(empty, 1), Err(SeriesTerminal))
   assert_true(
-    @calendar_transition.start_series(table, 1L, 0L, Day, week_start=None, max_rows=4, max_work=100)
+    @calendar_transition.start_series(
+      table,
+      1L,
+      0L,
+      Day,
+      week_start=None,
+      max_rows=4,
+      max_work=100,
+    )
     is Err(InvalidSeriesRange),
   )
   let exhausted = @calendar_transition.start_series(

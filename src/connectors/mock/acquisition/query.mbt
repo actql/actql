@@ -56,7 +56,7 @@ pub enum QuerySelection {
 }
 
 ///|
-pub fn query_work_count(realization : QueryRealization) -> Int {
+pub fn query_work_count(realization : QueryRealization) -> Int32 {
   match realization {
     NativeQuery => 6
     BroadWithResidual => 7
@@ -64,7 +64,10 @@ pub fn query_work_count(realization : QueryRealization) -> Int {
 }
 
 ///|
-pub fn query_work_at(realization : QueryRealization, index : Int) -> QueryWork? {
+pub fn query_work_at(
+  realization : QueryRealization,
+  index : Int32,
+) -> QueryWork? {
   match (realization, index) {
     (NativeQuery, 0) => Some(SourceQuery)
     (BroadWithResidual, 0) => Some(SourceScan)
@@ -89,7 +92,7 @@ pub fn offer_mock_query(
   realization : QueryRealization,
   estimates : Array[@cost.SerialEstimateLine],
   quantities : @connector.QueryQuantities,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[QueryOffer, @planning.QueryPlanningIssue] {
   if max_entries < 0 {
     return Err(InvalidLimits)
@@ -112,8 +115,8 @@ pub fn offer_mock_query(
 pub fn choose_query_strategy(
   owner : @query.QuerySequence,
   offers : Array[QueryOffer],
-  host_priority : Array[Int]?,
-  max_entries : Int,
+  host_priority : Array[Int32]?,
+  max_entries : Int32,
 ) -> Result[QuerySelection, @planning.QueryPlanningIssue] {
   if max_entries < 0 {
     return Err(InvalidLimits)
@@ -173,12 +176,12 @@ pub fn query_strategy_owner(v : QueryStrategy) -> @query.QuerySequence {
 }
 
 ///|
-pub fn query_strategy_task_count(_v : QueryStrategy) -> Int {
+pub fn query_strategy_task_count(_v : QueryStrategy) -> Int32 {
   2
 }
 
 ///|
-pub fn query_strategy_task_at(_v : QueryStrategy, index : Int) -> QueryTask? {
+pub fn query_strategy_task_at(_v : QueryStrategy, index : Int32) -> QueryTask? {
   match index {
     0 => Some(RealizeQuery)
     1 => Some(CaptureObservation)
@@ -187,7 +190,7 @@ pub fn query_strategy_task_at(_v : QueryStrategy, index : Int) -> QueryTask? {
 }
 
 ///|
-pub fn query_strategy_pending_count(v : QueryStrategy) -> Int {
+pub fn query_strategy_pending_count(v : QueryStrategy) -> Int32 {
   @sourcequery.query_acquisition_requirement_count(
     @query.query_sequence_requirement(v.offer.owner),
   )
@@ -196,7 +199,7 @@ pub fn query_strategy_pending_count(v : QueryStrategy) -> Int {
 ///|
 pub fn query_strategy_pending_at(
   v : QueryStrategy,
-  index : Int,
+  index : Int32,
 ) -> @sourcequery.QueryAcquisitionRequirement? {
   @sourcequery.query_acquisition_requirement_at(
     @query.query_sequence_requirement(v.offer.owner),

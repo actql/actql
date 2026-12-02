@@ -3,7 +3,7 @@
 // visits do not become authored operations of this Unit.
 fn unit_source_pipeline(
   identity : @context.ProgramSourceIdentity,
-  stage : Int,
+  stage : Int32,
   budget : IdentityBudget,
 ) -> @pipeline.CheckedPipeline raise UnitBuildFailure {
   guard @context.program_identity_producer_count(identity, stage) is Some(count) else {
@@ -50,7 +50,7 @@ pub struct UnitOperationSource {
   unit_definition_cid : String
   stage : @context.StageSourceIdentity
   pipeline : @pipeline.CheckedPipeline
-  source_ordinal : Int
+  source_ordinal : Int32
   source : @decode.Cursor
 }
 
@@ -58,7 +58,7 @@ pub struct UnitOperationSource {
 fn unit_operation_source(
   unit : BuiltUnit,
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
 ) -> UnitOperationSource? {
   if !physical_equal(unit.pipeline, pipeline) {
     return None

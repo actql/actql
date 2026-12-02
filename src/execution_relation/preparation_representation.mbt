@@ -217,7 +217,7 @@ pub fn preparation_array_representation(
 /// Pre-entry UTF8 Source text and the existing lexical preflight controls.
 /// The caller already owns received bytes and separately admits the grammar
 /// tree. This fixed constructor DATA grants no parse/current/permission proof.
-pub fn json_source_preflight_capacity(max_bytes : Int) -> ExecutionCapacity? {
+pub fn json_source_preflight_capacity(max_bytes : Int32) -> ExecutionCapacity? {
   if max_bytes < 1 {
     return None
   }

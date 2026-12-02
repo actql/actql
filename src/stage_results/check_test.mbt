@@ -1,12 +1,12 @@
 ///|
 fn prepared(
   body : String,
-  effects? : String = "",
-  reference_nullable? : Bool? = None,
-  amount_nullable? : Bool = false,
-  amount_type? : @contract.Contract? = None,
-  amount_presence? : @schema.Presence? = None,
-  effect_only? : Bool = false,
+  effects~ : String = "",
+  reference_nullable~ : Bool? = None,
+  amount_nullable~ : Bool = false,
+  amount_type~ : @contract.Contract? = None,
+  amount_presence~ : @schema.Presence? = None,
+  effect_only~ : Bool = false,
 ) -> @parameters.CollectedOperations {
   let local_results = if effect_only { "{}" } else { "{\"r\":" + body + "}" }
   let text = "{\"version\":\"actql/0.1\",\"id\":\"p\",\"stages\":[" +
@@ -184,9 +184,12 @@ test "source-bound stage Results preserve owners and share admission budgets" {
     ] {
     assert_true(@stage_results.check(input, limit) is Err(_))
   }
-  assert_true(@stage_results.check(input, { ..limits(), max_work: 0, }) is Err(WorkLimit))
   assert_true(
-    @stage_results.check(input, { ..limits(), max_results: -1, }) is Err(InvalidLimits),
+    @stage_results.check(input, { ..limits(), max_work: 0, }) is Err(WorkLimit),
+  )
+  assert_true(
+    @stage_results.check(input, { ..limits(), max_results: -1, })
+    is Err(InvalidLimits),
   )
 }
 
@@ -198,6 +201,8 @@ test "Result structural selectors cannot introduce Parameter holes" {
       "{\"from\":\"rows\",\"fields\":[\"amount\"],\"order_by\":[{\"field\":\"amount\",\"dir\":{\"$param\":\"p\"},\"nulls\":\"last\"}]}",
       "{\"from\":\"rows\",\"fields\":[\"amount\"],\"$param\":\"p\"}",
     ] {
-    assert_true(@stage_results.check(prepared(body), limits()) is Err(Stage(0, _)))
+    assert_true(
+      @stage_results.check(prepared(body), limits()) is Err(Stage(0, _)),
+    )
   }
 }

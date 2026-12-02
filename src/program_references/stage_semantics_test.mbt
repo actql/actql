@@ -1,14 +1,17 @@
 ///|
 fn assert_stage_semantics(
   empty : Bool,
-  index : Int,
+  index : Int32,
   expected : String,
   expected_cid : String,
   expected_expression_contract : String,
 ) -> Unit raise {
   let (requests, stages) = fixture(used_bindings=true, empty~)
   let inventory = @program_references.prepare(requests, stages, caps()).unwrap()
-  let usage = @program_references.check_declaration_usage(inventory, max_work=8000000).unwrap()
+  let usage = @program_references.check_declaration_usage(
+    inventory,
+    max_work=8000000,
+  ).unwrap()
   let value = @program_references.stage_semantics_at(usage, index).unwrap()
   let (annotated_requests, annotated_stages) = fixture(
     used_bindings=true,
@@ -28,7 +31,9 @@ fn assert_stage_semantics(
     ),
     expected_cid,
   )
-  assert_true(physical_equal(@program_references.stage_semantics_usage(value), usage))
+  assert_true(
+    physical_equal(@program_references.stage_semantics_usage(value), usage),
+  )
   assert_eq(@program_references.stage_semantics_index(value), index)
   assert_eq(
     @program_references.stage_semantics_expression_contract(value),
@@ -40,11 +45,17 @@ fn assert_stage_semantics(
   let writer = @encode.writer(10000, 1000, 100)
   @program_references.emit_stage_semantics(value, writer)
   assert_eq(@encode.finish(writer), expected)
-  assert_eq(@program_references.stage_semantics_cid(value, 10000, 1000, 100), expected_cid)
+  assert_eq(
+    @program_references.stage_semantics_cid(value, 10000, 1000, 100),
+    expected_cid,
+  )
   let measure = @encode.measuring_writer(10000, 1000, 100)
   @program_references.emit_stage_semantics(value, measure)
   let bytes = @encode.finish_measurement(measure)
-  assert_eq(@program_references.stage_semantics_cid(value, bytes, 1000, 100), expected_cid)
+  assert_eq(
+    @program_references.stage_semantics_cid(value, bytes, 1000, 100),
+    expected_cid,
+  )
   for (b, n, d) in [(bytes - 1, 1000, 100), (bytes, 0, 100), (bytes, 1000, 0)] {
     try @program_references.stage_semantics_cid(value, b, n, d) catch {
       @encode.OutputLimit => ()

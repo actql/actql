@@ -47,8 +47,8 @@ pub fn prepare_installed_managed_capture_plan(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
-  runtime_admission? : Bool = false,
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  runtime_admission~ : Bool = false,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   prepare_installed_managed_capture_plan_owned(
     prepared,
@@ -84,12 +84,12 @@ fn prepare_installed_managed_capture_plan_owned(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
-  direct_occurrences? : @publication_host.ClientDirectAcquisitionOccurrences? = None,
-  model? : @publication_host.ClientInferPlanGraph? = None,
-  model_graphs? : Array[@publication_host.ClientInferPlanGraph]? = None,
-  runtime_admission? : Bool = false,
-  whole_sources? : Array[ClientInstalledWholeSourceCapacity] = [],
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
+  model~ : @publication_host.ClientInferPlanGraph? = None,
+  model_graphs~ : Array[@publication_host.ClientInferPlanGraph]? = None,
+  runtime_admission~ : Bool = false,
+  whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
   let identity = @publication_host.prepared_client_identity(prepared)
   if identity.program_definition_cid !=
@@ -509,7 +509,7 @@ pub fn prepared_installed_managed_capture_requirements(
 /// than Native capture. No declaration, query or read token is reconstructed.
 pub fn prepared_installed_managed_capture_acquisition(
   original : ClientInstalledManagedCapturePlan,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> @row_source_host.RowAcquisition? {
   match original.captures.get(occurrence) {
     Some(value) => value.acquisition
@@ -523,7 +523,7 @@ pub fn prepared_installed_managed_capture_acquisition(
 /// read, execution, cleanup or resource authority.
 pub fn prepared_installed_managed_whole_source_capacity(
   original : ClientInstalledManagedCapturePlan,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> ClientInstalledWholeSourceCapacity? {
   original.whole_sources.get(occurrence)
 }
@@ -821,7 +821,7 @@ fn bind_retained_installed_capture_host(
 /// full original declaration; no copied wire/CID can supply this constructor.
 pub fn begin_installed_managed_capture_read(
   value : ClientInstalledManagedRun,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[ClientInstalledSourceRead, ClientInstalledManagedRunIssue] {
   guard value.captured_preparation is Some(plan) &&
     plan.captures.get(occurrence) is Some(capacity) &&
@@ -870,7 +870,7 @@ pub fn installed_managed_capture_publication_geometry_original(
   value : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-) -> (@strategy.CheckedDAG, @execution.RetainedRowDecodeLimits, Int, Int)? {
+) -> (@strategy.CheckedDAG, @execution.RetainedRowDecodeLimits, Int32, Int32)? {
   guard installed_managed_preparation_admission_original(
       value, prepared, request,
     )

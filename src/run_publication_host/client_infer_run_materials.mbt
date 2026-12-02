@@ -112,7 +112,7 @@ pub fn admit_client_infer_run_materials(
   operations : @context.PureOperationProfiles,
   manifests : ClientCompilationManifests,
   limits : ClientValuesRunMaterialsLimits,
-  restore_normalization? : ((PreparedClientProgram, String) -> Bool)? = None,
+  restore_normalization~ : ((PreparedClientProgram, String) -> Bool)? = None,
 ) -> Result[ClientTaskRunMaterials, ClientTaskRunMaterialsIssue] {
   let input = match
     read_client_run_materials_input(
@@ -592,7 +592,7 @@ pub fn issue_original_client_captured_infer_run_materials(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   supplied : @decode.Cursor?,
-  before_body : (String, Int, Int, Int) -> Bool,
+  before_body : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[ClientCapturedInferRunMaterials, ClientTaskRunMaterialsIssue] {
   guard client_compiled_run_has_original_definition(compiled, definition) &&
     validate_client_run_binding(request, compiled.owner, compiled, definition)
@@ -613,8 +613,8 @@ pub fn issue_original_client_infer_run_materials(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   supplied : @decode.Cursor?,
-  before_body : (String, Int, Int, Int) -> Bool,
-  program_out? : Ref[String?]? = None,
+  before_body : (String, Int32, Int32, Int32) -> Bool,
+  program_out~ : Ref[String?]? = None,
 ) -> Result[String, ClientTaskRunMaterialsIssue] {
   let prepared = compiled.owner
   guard compiled.compilation is Tasks(compilation) &&

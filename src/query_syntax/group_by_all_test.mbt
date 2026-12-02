@@ -5,7 +5,8 @@ test "SQL GROUP BY ALL survives operation snapshots and aggregate ORDER" {
     query_limits(),
   ).unwrap()
   for _ in 0..<2 {
-    guard @query_syntax.operation_at(query, 0) is Some(Group(keys, projections, SqlSelectAll)) else {
+    guard @query_syntax.operation_at(query, 0)
+      is Some(Group(keys, projections, SqlSelectAll)) else {
       fail("inferred keys retain their SQL input scope")
     }
     assert_eq(keys.length(), 0)
@@ -16,6 +17,11 @@ test "SQL GROUP BY ALL survives operation snapshots and aggregate ORDER" {
 
 ///|
 test "a quoted ALL remains an explicit GROUP key" {
-  let query = @query_syntax.parse_query("SELECT `ALL` FROM t GROUP BY `ALL`", query_limits()).unwrap()
-  assert_true(@query_syntax.operation_at(query, 0) is Some(Group([_], _, SqlSelect)))
+  let query = @query_syntax.parse_query(
+    "SELECT `ALL` FROM t GROUP BY `ALL`",
+    query_limits(),
+  ).unwrap()
+  assert_true(
+    @query_syntax.operation_at(query, 0) is Some(Group([_], _, SqlSelect)),
+  )
 }

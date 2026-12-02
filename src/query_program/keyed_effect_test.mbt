@@ -1,18 +1,24 @@
 ///|
-fn keyed_record_publication(mode : String) -> @query_program.UpdateTargetPublication {
+fn keyed_record_publication(
+  mode : String,
+) -> @query_program.UpdateTargetPublication {
   let environment = keyed_record_environment(mode)
   let mappings = @environment.check_mapping_contract_shapes(
     @check.checking_environment_wire(environment),
     { max_bytes: 30000, max_nodes: 4000, max_depth: 100, max_members: 100, },
     1000,
   ).unwrap()
-  @query_program.bind_update_target_publication(mappings, [update_target_alias()], 1000).unwrap()
+  @query_program.bind_update_target_publication(
+    mappings,
+    [update_target_alias()],
+    1000,
+  ).unwrap()
 }
 
 ///|
 fn keyed_record_program(
   text : String,
-  mode? : String = "all",
+  mode~ : String = "all",
 ) -> @program.Program raise {
   let query = @query.parse_query(text, syntax_limits()).unwrap()
   match
@@ -255,7 +261,11 @@ test "keyed static selection precedes expression lowering and never infers an in
     syntax_limits(),
   ).unwrap()
   assert_true(
-    @query_program.compile(query, short_command_context(), construction_limits())
+    @query_program.compile(
+      query,
+      short_command_context(),
+      construction_limits(),
+    )
     is Err(UpdateTargetBinding(UnresolvedTarget)),
   )
   assert_true(

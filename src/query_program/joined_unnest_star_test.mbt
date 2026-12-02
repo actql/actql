@@ -1,5 +1,5 @@
 ///|
-fn joined_unnest_star_seed(name? : String = "parents") -> String {
+fn joined_unnest_star_seed(name~ : String = "parents") -> String {
   (
     #|{"values":{"schema":{"id":{"type":"number","nullable":false},"items":{"type":"array","nullable":true,"max_items":3,"items":{"type":"object","nullable":true,"fields":{"code":{"type":"number","nullable":false},"label":{"type":"string","nullable":true}}}}},"rows":[{"id":2,"items":[{"code":20,"label":null},null,{"code":20,"label":null}]},{"id":1,"items":[{"code":10,"label":"a"}]},{"id":3,"items":[]},{"id":4,"items":null}]},"as":"
   ) +
@@ -89,7 +89,7 @@ test "joined correlated star preserves exact type scope and work refusals" {
 }
 
 ///|
-fn joined_unnest_star_keys(name? : String = "keys") -> String {
+fn joined_unnest_star_keys(name~ : String = "keys") -> String {
   (
     #|{"values":{"schema":{"key":{"type":"number","nullable":false}},"rows":[{"key":1},{"key":2},{"key":3},{"key":4}]},"as":"
   ) +

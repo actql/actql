@@ -5,8 +5,8 @@
 /// admission still follows. The default identifier-key normalization is intact.
 struct JsonParse {
   document : JsonDocument
-  mut preflight_offset : Int
-  mut preflight_bytes : Int
+  mut preflight_offset : Int32
+  mut preflight_bytes : Int32
   mut preflight_done : Bool
   mut terminal : Bool
 }
@@ -20,17 +20,17 @@ pub(all) enum JsonParseControlIssue {
 
 ///|
 pub enum JsonParsePoll {
-  JsonParseContinue(work~ : Int)
-  JsonParseComplete(ParsedSource, work~ : Int)
-  JsonParseFailed(ParseError, work~ : Int)
+  JsonParseContinue(work~ : Int32)
+  JsonParseComplete(ParsedSource, work~ : Int32)
+  JsonParseFailed(ParseError, work~ : Int32)
 }
 
 ///|
 pub fn start_json_parse(
   source : String,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
-  data_keys? : Bool = false,
+  source_path~ : String = "<memory>",
+  data_keys~ : Bool = false,
 ) -> Result[JsonParse, ParseError] {
   if !valid_limits(limits) {
     return Err(input_error(InvalidLimits, source_path, Unavailable))
@@ -80,8 +80,8 @@ fn make_json_parse(
 pub fn start_json_document_parse(
   document : @encode.EncodedDocument,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
-  data_keys? : Bool = false,
+  source_path~ : String = "<memory>",
+  data_keys~ : Bool = false,
 ) -> Result[JsonParse, ParseError] {
   match
     start_json_parse(
@@ -137,7 +137,7 @@ fn json_preflight_step(cursor : JsonParse) -> ParseError? {
 ///|
 pub fn advance_json_parse(
   cursor : JsonParse,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[JsonParsePoll, JsonParseControlIssue] {
   if quantum < 1 {
     return Err(InvalidQuantum)

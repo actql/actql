@@ -74,7 +74,7 @@ pub fn admit_object_mutation_request(
 pub fn object_mutation_projection_json(
   binding : ObjectMutationBinding,
   request : ObjectMutationRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ObjectRequestIssue] {
   if admit_object_mutation_request(binding, request) is Err(issue) {
     return Err(issue)
@@ -99,11 +99,13 @@ pub fn object_mutation_projection_json(
     "before": metadata_fields_json(object_mutation_before(request)),
     "after": after,
     "protocol_behavior": behavior,
-    "operation": Json((match binding.kind {
-      PatchMetadata => "gcs:object:metadata:update"
-      DeleteObject => "gcs:object:delete"
-    })),
-    "has_body": Json((binding.kind == PatchMetadata)),
+    "operation": Json(
+      match binding.kind {
+        PatchMetadata => "gcs:object:metadata:update"
+        DeleteObject => "gcs:object:delete"
+      },
+    ),
+    "has_body": Json(binding.kind == PatchMetadata),
   }
   mutation_json(projection, max_bytes, binding.limits.metadata)
 }
@@ -137,7 +139,7 @@ pub fn object_mutation_body_for(
 pub fn object_metadata_patch_effect_target_json(
   binding : ObjectMutationBinding,
   request : ObjectMutationRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ObjectRequestIssue] {
   if admit_object_mutation_request(binding, request) is Err(issue) {
     return Err(issue)
@@ -204,7 +206,7 @@ pub fn object_metadata_patch_effect_target_json(
   mutation_json(
     {
       "identity": Json(fields.name),
-      "versionCid": Json(("sha256:" + request.original.response_sha256)),
+      "versionCid": Json("sha256:" + request.original.response_sha256),
       "before": Json::object(before),
       "after": Json::object(after),
       "value": changes,
@@ -223,7 +225,7 @@ pub fn object_metadata_patch_effect_target_json(
 pub fn object_delete_effect_target_json(
   binding : ObjectMutationBinding,
   request : ObjectMutationRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ObjectRequestIssue] {
   if admit_object_mutation_request(binding, request) is Err(issue) {
     return Err(issue)
@@ -252,7 +254,7 @@ pub fn object_delete_effect_target_json(
   mutation_json(
     {
       "identity": Json(fields.name),
-      "versionCid": Json(("sha256:" + request.original.response_sha256)),
+      "versionCid": Json("sha256:" + request.original.response_sha256),
       "before": {
         "name": Json(fields.name),
         "content_type": fields.content_type

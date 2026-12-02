@@ -5,7 +5,11 @@ test "body dependencies require admitted grammar and preserve exact envelope own
     protocol_value_limits(),
   ).unwrap()
   let registry = @check_environment.catalog_registry(
-    @check_environment.reference_contents(@check_environment.data_policy_references(@check_environment.value_contract_policies(checked))),
+    @check_environment.reference_contents(
+      @check_environment.data_policy_references(
+        @check_environment.value_contract_policies(checked),
+      ),
+    ),
   )
   let (_, _, count) = @check_environment.contract_registry_usage(registry)
   let mut admitted = 0
@@ -16,7 +20,10 @@ test "body dependencies require admitted grammar and preserve exact envelope own
       Ok(dependencies) => {
         admitted += 1
         assert_true(
-          physical_equal(@check_environment.body_dependency_contract(dependencies), envelope),
+          physical_equal(
+            @check_environment.body_dependency_contract(dependencies),
+            envelope,
+          ),
         )
         assert_true(
           physical_equal(
@@ -32,12 +39,17 @@ test "body dependencies require admitted grammar and preserve exact envelope own
           ),
         )
         for index in [-2147483648, -1, 1, 2147483647] {
-          assert_true(@check_environment.body_dependency_at(dependencies, index) is None)
+          assert_true(
+            @check_environment.body_dependency_at(dependencies, index) is None,
+          )
         }
       }
       Err(error) => {
         unsupported += 1
-        assert_eq(error, UnsupportedBodyGrammar(@check_environment.contract_role(envelope)))
+        assert_eq(
+          error,
+          UnsupportedBodyGrammar(@check_environment.contract_role(envelope)),
+        )
       }
     }
   }
@@ -49,7 +61,10 @@ test "body dependencies require admitted grammar and preserve exact envelope own
   for i in 0..<count {
     // Environment mismatch precedes grammar dispatch, even for unsupported kinds.
     assert_true(
-      @check_environment.check_body_dependencies(other, @check_environment.contract_at(registry, i).unwrap())
+      @check_environment.check_body_dependencies(
+        other,
+        @check_environment.contract_at(registry, i).unwrap(),
+      )
       is Err(ForeignEnvironment),
     )
   }

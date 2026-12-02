@@ -23,13 +23,21 @@ test "explicit TRY_DECIMAL refuses absent dynamic or invalid target literals" {
       "TRY_DECIMAL(amount, 4, '2')",
     ] {
     assert_true(
-      @query_expression.lower(fixture(text), path => Some(path[0].value), limits())
+      @query_expression.lower(
+        fixture(text),
+        path => Some(path[0].value),
+        limits(),
+      )
       is Err({ issue: InvalidArguments, .. }),
       msg=text,
     )
   }
   assert_true(
-    @query_expression.lower(fixture("TRY_DECIMAL(amount)"), path => Some(path[0].value), limits())
+    @query_expression.lower(
+      fixture("TRY_DECIMAL(amount)"),
+      path => Some(path[0].value),
+      limits(),
+    )
     is Err({ issue: UnsupportedFunction, .. }),
   )
   assert_true(
@@ -41,7 +49,11 @@ test "explicit TRY_DECIMAL refuses absent dynamic or invalid target literals" {
     is Err({ issue: UnsupportedFunction, .. }),
   )
   assert_true(
-    @query_expression.lower(fixture("TRY_DECIMAL(amount, 4, 2)"), _ => None, limits())
+    @query_expression.lower(
+      fixture("TRY_DECIMAL(amount, 4, 2)"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnknownReference, .. }),
   )
   assert_true(

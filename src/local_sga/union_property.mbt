@@ -28,14 +28,14 @@ priv struct UnionProperty {
   output : @contract.Contract
   strategy : @graph_type.UnionPropertyStrategy
   limits : @value.Limits
-  max_items : Int
-  max_order_bytes : Int
-  mut retained_order_bytes : Int
-  mut candidate_order_bytes : Int
+  max_items : Int32
+  max_order_bytes : Int32
+  mut retained_order_bytes : Int32
+  mut candidate_order_bytes : Int32
   mut phase : UnionPropertyPhase
-  mut side : Int
-  mut index : Int
-  mut comparison_index : Int
+  mut side : Int32
+  mut index : Int32
+  mut comparison_index : Int32
   mut candidate : @value.CheckedValue?
   mut candidate_order : String
   items : Array[UnionSetItem]
@@ -60,9 +60,9 @@ pub(all) enum UnionPropertyIssue {
 
 ///|
 priv enum UnionPropertyPoll {
-  PropertyContinue(Int)
-  PropertyComplete(@value.CheckedValue, Int)
-  PropertyFailed(UnionPropertyIssue, Int)
+  PropertyContinue(Int32)
+  PropertyComplete(@value.CheckedValue, Int32)
+  PropertyFailed(UnionPropertyIssue, Int32)
 }
 
 ///|
@@ -72,8 +72,8 @@ fn start_union_property(
   output : @contract.Contract,
   strategy : @graph_type.UnionPropertyStrategy,
   limits : @value.Limits,
-  max_items : Int,
-  max_order_bytes? : Int? = None,
+  max_items : Int32,
+  max_order_bytes~ : Int32? = None,
 ) -> UnionProperty? {
   let max_order_bytes = max_order_bytes.unwrap_or(limits.max_text_bytes)
   if limits.max_nodes < 0 ||
@@ -138,7 +138,7 @@ fn cleanup_union_property(value : UnionProperty) -> Unit {
 fn union_property_failed(
   value : UnionProperty,
   issue : UnionPropertyIssue,
-  work : Int,
+  work : Int32,
 ) -> UnionPropertyPoll {
   cleanup_union_property(value)
   PropertyFailed(issue, work)
@@ -158,7 +158,7 @@ fn union_property_recheck(value : UnionProperty, result : @value.Value) -> Bool 
 ///|
 fn advance_union_property(
   value : UnionProperty,
-  quantum : Int,
+  quantum : Int32,
 ) -> UnionPropertyPoll {
   if value.terminal || quantum < 1 {
     return PropertyFailed(InvalidUnionProperty, 0)

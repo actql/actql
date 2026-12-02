@@ -1,12 +1,12 @@
 ///|
-const SAVED_EFFECT_ATTESTATION_USE_KIND : Int = 17
+const SAVED_EFFECT_ATTESTATION_USE_KIND : Int32 = 17
 
 ///|
-const SAVED_EFFECT_ATTESTATION_USE_MAX : Int = 32768
+const SAVED_EFFECT_ATTESTATION_USE_MAX : Int32 = 32768
 
 ///|
 priv struct StoredSavedEffectAttestationUse {
-  parent : Int
+  parent : Int32
   capacity : @resources.CapacityReservation
   original : @host.ClientEffectHostAttestationUse
   mut decision_attempted : Bool
@@ -16,7 +16,7 @@ priv struct StoredSavedEffectAttestationUse {
 fn saved_effect_attestation_use_parent(
   instance : Instance,
   record : StoredSubmissionProjection,
-) -> (Int, StoredSubmissionProjection, StoredEffectResolutionProof, Bytes)? {
+) -> (Int32, StoredSubmissionProjection, StoredEffectResolutionProof, Bytes)? {
   guard record.borrow is Ok(borrow) &&
     @buffers.filled_payload_input_bytes(instance.pool, borrow) is Some(packet) &&
     packet.length() > 4 + 106 &&
@@ -71,7 +71,7 @@ fn produce_saved_effect_attestation_use(
   instance : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if record.invoked || record.output_closed {
     return -33
   }
@@ -197,7 +197,7 @@ fn validate_saved_effect_attestation_use(
   instance : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard record.append_plan is EffectAttestationUse(use_entry) &&
     use_entry.original.originals() is Ok(_) &&
     instance.submissions.get(use_entry.parent) is Some(parent) else {

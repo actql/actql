@@ -1,20 +1,20 @@
 ///|
 fn prepared_keyed_source_context(
-  changes? : Bool = false,
-  artifact_rows? : Int = 1,
-  host_first? : Bool = false,
-  omit_proof? : Bool = false,
-  array_group? : Bool = false,
-  nest_items? : Bool = false,
-  aggregate_items? : Int = 1,
-  window_body? : String? = None,
-  window_events? : Bool = false,
-  window_from? : String = "seed",
-  temporal_rows? : Int = 1,
-  interval_kind? : String? = None,
-  interval_with? : String = "seed",
-  asof_kind? : String? = None,
-  asof_direction? : String = "nearest",
+  changes~ : Bool = false,
+  artifact_rows~ : Int32 = 1,
+  host_first~ : Bool = false,
+  omit_proof~ : Bool = false,
+  array_group~ : Bool = false,
+  nest_items~ : Bool = false,
+  aggregate_items~ : Int32 = 1,
+  window_body~ : String? = None,
+  window_events~ : Bool = false,
+  window_from~ : String = "seed",
+  temporal_rows~ : Int32 = 1,
+  interval_kind~ : String? = None,
+  interval_with~ : String = "seed",
+  asof_kind~ : String? = None,
+  asof_direction~ : String = "nearest",
 ) -> @pipeline_check_context.SelectedPolicyContext raise {
   let original = keyed_sourceview_environment(changes~)
   let writer = @encode.writer(1000000, 100000, 100)
@@ -153,7 +153,9 @@ fn prepared_keyed_source_context(
     max_order_keys=100,
   ).unwrap()
   let limits = local_program_context_source_limits()
-  let (wiring, _) = @pipeline_check_context.prepare_sourceview_program(views, locals, limits).unwrap()
+  let (wiring, _) = @pipeline_check_context.prepare_sourceview_program(
+    views, locals, limits,
+  ).unwrap()
   let prepared = @stage_results.bind_prepared_program(wiring, None, limits).unwrap()
   let proof = keyed_sourceview_claim()
   let policy = @environment.capacity_policy(
@@ -257,7 +259,11 @@ test "prepared keyed acquisition retains its actual producer bound" {
   let closure = @pipeline_check_context.checked_capacity(
     @pipeline_check_context.parameter_context(
       @pipeline_check_context.stage_context_at(
-        @pipeline_check_context.wired_stage_contexts(@pipeline_check_context.reconciled_wiring(@pipeline_check_context.policy_context(selected))),
+        @pipeline_check_context.wired_stage_contexts(
+          @pipeline_check_context.reconciled_wiring(
+            @pipeline_check_context.policy_context(selected),
+          ),
+        ),
         0,
       ).unwrap(),
     ),
@@ -302,7 +308,10 @@ test "prepared keyed acquisition retains its actual producer bound" {
   assert_eq(@program.target_rows_value(constructed_rows), 1L)
   // Construction adds one candidate selection visit; target traversal is not
   // charged again merely because it is assembled inside the boundary.
-  assert_eq(@pipeline_check_context.source_producer_work(constructed), @pipeline_check_context.source_producer_work(result) + 1)
+  assert_eq(
+    @pipeline_check_context.source_producer_work(constructed),
+    @pipeline_check_context.source_producer_work(result) + 1,
+  )
   let constructed_caps = {
     ..caps,
     max_work: @pipeline_check_context.source_producer_work(constructed),
@@ -380,7 +389,10 @@ test "prepared keyed acquisition retains its actual producer bound" {
     @capacity.target_membership_coordinates(membership).unwrap(),
     (0, 0, 0),
   )
-  let limits = { ..caps, max_work: @pipeline_check_context.source_producer_work(result), }
+  let limits = {
+    ..caps,
+    max_work: @pipeline_check_context.source_producer_work(result),
+  }
   assert_true(
     @pipeline_check_context.prepare_program_sources(
       selected,
@@ -495,7 +507,9 @@ test "prepared keyed acquisition retains its actual producer bound" {
       assert_eq(step, 1)
       assert_true(
         @pipeline.step_at(
-          @pipeline_check_context.program_identity_producer_at(identity, stage, visit).unwrap(),
+          @pipeline_check_context.program_identity_producer_at(
+            identity, stage, visit,
+          ).unwrap(),
           step,
         ).unwrap().operation
         is @pipeline.Join(..),

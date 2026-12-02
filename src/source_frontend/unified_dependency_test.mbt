@@ -36,7 +36,9 @@ test "unified dependency checkpoint has no retired constructor fallback" {
       "WITH g AS (graph(nodes: n)) FROM GRAPH g |> MATCH WALK (a) |> SELECT a.id",
       "WITH g AS (OP graph {}) FROM GRAPH g |> MATCH WALK (a) |> SELECT a.id",
     ] {
-    assert_true(@source_frontend.lower(source, Text, Some(context)) is Err(QuerySyntax(_)))
+    assert_true(
+      @source_frontend.lower(source, Text, Some(context)) is Err(QuerySyntax(_)),
+    )
   }
 }
 
@@ -50,7 +52,12 @@ test "unified Graph equality WITH lowers to its independent complete Program" {
   let context = { ..test_context(), inputs: [], captured_stage: None, }
   let source = unified_graph_prefix() +
     ", same AS (FROM g |> graphs_equal(with: g)) FROM same |> SELECT equal"
-  let actual = @source_frontend.lower(source, Text, Some(context), source_path="equality.aql").unwrap()
+  let actual = @source_frontend.lower(
+    source,
+    Text,
+    Some(context),
+    source_path="equality.aql",
+  ).unwrap()
   // Independently authored from the current Graph equality contract and WITH
   // naming rules, not from serialized lowerer output or legacy SGA dispatch.
   let expected = @program.parse(
@@ -102,7 +109,12 @@ test "unified Graph equality rejects malformed producer syntax at exact authored
       ", same AS (FROM g |> " +
       call +
       ") FROM same |> SELECT equal"
-    guard @source_frontend.lower(source, Text, Some(context), source_path="invalid-equality.aql")
+    guard @source_frontend.lower(
+        source,
+        Text,
+        Some(context),
+        source_path="invalid-equality.aql",
+      )
       is Err(QuerySyntax(diagnostic)) else {
       fail("malformed equality producer syntax must be rejected")
     }
@@ -135,7 +147,8 @@ test "unified Graph equality retains unresolved producer and invalid argument re
       ", same AS (FROM g |> " +
       call +
       ") FROM same |> SELECT equal"
-    guard @source_frontend.lower(source, Text, Some(context)) is Err(QueryLowering(actual)) else {
+    guard @source_frontend.lower(source, Text, Some(context))
+      is Err(QueryLowering(actual)) else {
       fail("invalid equality arguments must retain a lowerer rejection")
     }
     assert_true(
@@ -147,7 +160,9 @@ test "unified Graph equality retains unresolved producer and invalid argument re
       msg=call,
     )
     // These lowerer issues carry no location; do not fabricate a column span.
-    assert_true(@source_frontend.unknown_column_origin(QueryLowering(actual)) is None)
+    assert_true(
+      @source_frontend.unknown_column_origin(QueryLowering(actual)) is None,
+    )
   }
 }
 

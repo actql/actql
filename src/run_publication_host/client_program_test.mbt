@@ -70,24 +70,51 @@ test "ordinary values document prepares one named Effect-free result" {
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   )
   let prepared = match
-    @run_publication_host.prepare_effect_free_client_program(document, Json, selected, None, limits) {
+    @run_publication_host.prepare_effect_free_client_program(
+      document,
+      Json,
+      selected,
+      None,
+      limits,
+    ) {
     Ok(value) => value
     Err(_) => fail("ordinary values preparation failed")
   }
-  assert_eq(@run_publication_host.prepared_client_artifact_limits(prepared), (9000001, 900001, 99))
-  let copied = @run_publication_host.with_prepared_client_values_row_limit(prepared, 100).unwrap()
-  assert_eq(@run_publication_host.prepared_client_artifact_limits(copied), (9000001, 900001, 99))
+  assert_eq(
+    @run_publication_host.prepared_client_artifact_limits(prepared),
+    (9000001, 900001, 99),
+  )
+  let copied = @run_publication_host.with_prepared_client_values_row_limit(
+    prepared, 100,
+  ).unwrap()
+  assert_eq(
+    @run_publication_host.prepared_client_artifact_limits(copied),
+    (9000001, 900001, 99),
+  )
   assert_eq(@run_publication_host.prepared_client_result_count(prepared), 1)
-  assert_eq(@run_publication_host.prepared_client_result_name(prepared, 0), Some("answer"))
-  assert_eq(@strategy.graph_task_count(@run_publication_host.prepared_client_graph(prepared)), 1)
+  assert_eq(
+    @run_publication_host.prepared_client_result_name(prepared, 0),
+    Some("answer"),
+  )
+  assert_eq(
+    @strategy.graph_task_count(
+      @run_publication_host.prepared_client_graph(prepared),
+    ),
+    1,
+  )
   let result_row = @run_publication_host.issue_prepared_client_result_row_contract(
     prepared, 0, 0, 10000, 1000, 20,
   ).unwrap()
-  assert_eq(@run_publication_host.client_result_row_contract_name(result_row), "rows")
+  assert_eq(
+    @run_publication_host.client_result_row_contract_name(result_row),
+    "rows",
+  )
   assert_eq(
     @run_publication_host.client_result_row_contract_unit_cid(result_row),
     @checked.unit_definition_cid(
-      @strategy.graph_program(@run_publication_host.prepared_client_graph(prepared)),
+      @strategy.graph_program(
+        @run_publication_host.prepared_client_graph(prepared),
+      ),
       0,
     ).unwrap(),
   )
@@ -102,7 +129,10 @@ test "ordinary values document prepares one named Effect-free result" {
   let result_plan = @run_publication_host.issue_prepared_client_result_plan(
     prepared, 0, 10000, 1000, 20,
   ).unwrap()
-  assert_eq(@run_publication_host.client_result_plan_name(result_plan), "answer")
+  assert_eq(
+    @run_publication_host.client_result_plan_name(result_plan),
+    "answer",
+  )
   assert_eq(
     @run_publication_host.client_result_plan_row_contract_cid(result_plan),
     @run_publication_host.client_result_row_contract_cid(result_row),
@@ -145,20 +175,30 @@ test "ordinary values document prepares one named Effect-free result" {
     is Err(@run_publication_host.ClientResultPlanAdmissionIssue::MismatchedPlan),
   )
   assert_true(
-    @run_publication_host.issue_prepared_client_result_plan(prepared, 1, 10000, 1000, 20)
+    @run_publication_host.issue_prepared_client_result_plan(
+      prepared, 1, 10000, 1000, 20,
+    )
     is Err(@run_publication_host.ClientResultPlanIssue::MissingResult),
   )
   assert_true(
-    @run_publication_host.issue_prepared_client_result_row_contract(prepared, 0, 1, 10000, 1000, 20)
-    is Err(@run_publication_host.ClientResultRowContractIssue::MissingPublication),
+    @run_publication_host.issue_prepared_client_result_row_contract(
+      prepared, 0, 1, 10000, 1000, 20,
+    )
+    is Err(
+      @run_publication_host.ClientResultRowContractIssue::MissingPublication,
+    ),
   )
   assert_true(
-    @run_publication_host.issue_prepared_client_result_row_contract(prepared, 0, 0, 1, 1000, 20)
+    @run_publication_host.issue_prepared_client_result_row_contract(
+      prepared, 0, 0, 1, 1000, 20,
+    )
     is Err(@run_publication_host.ClientResultRowContractIssue::Encoding(_)),
   )
   assert_eq(
     @checked.unit_publication_count(
-      @strategy.graph_program(@run_publication_host.prepared_client_graph(prepared)),
+      @strategy.graph_program(
+        @run_publication_host.prepared_client_graph(prepared),
+      ),
       0,
     ),
     Some(1),
@@ -207,9 +247,10 @@ test "ordinary values document prepares one named Effect-free result" {
   assert_eq(@run_publication_host.client_publication_plan_fact_limits(facts), [
     rows_limit, bytes_limit,
   ])
-  assert_eq(@run_publication_host.client_publication_plan_fact_bindings(facts), [
-    rows_binding, bytes_binding,
-  ])
+  assert_eq(
+    @run_publication_host.client_publication_plan_fact_bindings(facts),
+    [rows_binding, bytes_binding],
+  )
   let rows_entry = "{\"kind\":\"resolved_limit\",\"value\":" + rows_limit + "}"
   let bytes_entry = "{\"kind\":\"resolved_limit\",\"value\":" +
     bytes_limit +
@@ -220,8 +261,12 @@ test "ordinary values document prepares one named Effect-free result" {
   let witnesses = @run_publication_host.issue_prepared_client_publication_witnesses(
     prepared, 10, 10000, 1000, 20,
   ).unwrap()
-  let witness_bodies = @run_publication_host.client_publication_witness_bodies(witnesses)
-  let witness_cids = @run_publication_host.client_publication_witness_cids(witnesses)
+  let witness_bodies = @run_publication_host.client_publication_witness_bodies(
+    witnesses,
+  )
+  let witness_cids = @run_publication_host.client_publication_witness_cids(
+    witnesses,
+  )
   assert_eq(witness_bodies.length(), 3)
   assert_eq(witness_cids.length(), 3)
   assert_true(witness_cids[0] != witness_cids[1])
@@ -240,7 +285,9 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationWitnessAdmissionIssue::MismatchedWitnesses),
+    is Err(
+      @run_publication_host.ClientPublicationWitnessAdmissionIssue::MismatchedWitnesses,
+    ),
   )
   assert_true(
     @run_publication_host.admit_prepared_client_publication_witnesses(
@@ -251,10 +298,14 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationWitnessAdmissionIssue::MismatchedWitnesses),
+    is Err(
+      @run_publication_host.ClientPublicationWitnessAdmissionIssue::MismatchedWitnesses,
+    ),
   )
   assert_true(
-    @run_publication_host.issue_prepared_client_publication_witnesses(prepared, 2, 10000, 1000, 20)
+    @run_publication_host.issue_prepared_client_publication_witnesses(
+      prepared, 2, 10000, 1000, 20,
+    )
     is Err(@run_publication_host.ClientPublicationWitnessIssue::BudgetExceeded),
   )
   assert_true(
@@ -312,15 +363,31 @@ test "ordinary values document prepares one named Effect-free result" {
     )
     is Err(BudgetExceeded),
   )
-  let changed_limits = @run_publication_host.client_publication_plan_fact_limits(facts)
+  let changed_limits = @run_publication_host.client_publication_plan_fact_limits(
+    facts,
+  )
   changed_limits.push("foreign")
-  assert_eq(@run_publication_host.client_publication_plan_fact_limits(facts).length(), 2)
-  let changed_entries = @run_publication_host.client_publication_plan_fact_entries(facts)
+  assert_eq(
+    @run_publication_host.client_publication_plan_fact_limits(facts).length(),
+    2,
+  )
+  let changed_entries = @run_publication_host.client_publication_plan_fact_entries(
+    facts,
+  )
   changed_entries.push("foreign")
-  assert_eq(@run_publication_host.client_publication_plan_fact_entries(facts).length(), 2)
+  assert_eq(
+    @run_publication_host.client_publication_plan_fact_entries(facts).length(),
+    2,
+  )
   assert_true(
-    @run_publication_host.issue_prepared_client_publication_plan_facts(prepared, 1, 10000, 1000, 20)
-    is Err(@run_publication_host.ClientPublicationPlanFactIssue::Limits(BudgetExceeded)),
+    @run_publication_host.issue_prepared_client_publication_plan_facts(
+      prepared, 1, 10000, 1000, 20,
+    )
+    is Err(
+      @run_publication_host.ClientPublicationPlanFactIssue::Limits(
+        BudgetExceeded,
+      ),
+    ),
   )
   assert_true(
     @run_publication_host.admit_prepared_client_publication_plan_facts(
@@ -344,7 +411,9 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationPlanFactIssue::Limits(MissingLimit)),
+    is Err(
+      @run_publication_host.ClientPublicationPlanFactIssue::Limits(MissingLimit),
+    ),
   )
   assert_true(
     @run_publication_host.admit_prepared_client_publication_plan_facts(
@@ -356,7 +425,11 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationPlanFactIssue::Limits(DuplicateLimit)),
+    is Err(
+      @run_publication_host.ClientPublicationPlanFactIssue::Limits(
+        DuplicateLimit,
+      ),
+    ),
   )
   assert_true(
     @run_publication_host.admit_prepared_client_publication_plan_facts(
@@ -368,7 +441,11 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationPlanFactIssue::Bindings(MissingBinding)),
+    is Err(
+      @run_publication_host.ClientPublicationPlanFactIssue::Bindings(
+        MissingBinding,
+      ),
+    ),
   )
   assert_true(
     @run_publication_host.admit_prepared_client_publication_binding_set(
@@ -390,7 +467,9 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationBindingSetIssue::MissingBinding),
+    is Err(
+      @run_publication_host.ClientPublicationBindingSetIssue::MissingBinding,
+    ),
   )
   assert_true(
     @run_publication_host.admit_prepared_client_publication_binding_set(
@@ -401,7 +480,9 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationBindingSetIssue::DuplicateBinding),
+    is Err(
+      @run_publication_host.ClientPublicationBindingSetIssue::DuplicateBinding,
+    ),
   )
   assert_true(
     @run_publication_host.admit_prepared_client_publication_binding_set(
@@ -412,7 +493,9 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationBindingSetIssue::InvalidBinding),
+    is Err(
+      @run_publication_host.ClientPublicationBindingSetIssue::InvalidBinding,
+    ),
   )
   assert_true(
     @run_publication_host.admit_prepared_client_publication_binding_set(
@@ -423,7 +506,9 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationBindingSetIssue::BudgetExceeded),
+    is Err(
+      @run_publication_host.ClientPublicationBindingSetIssue::BudgetExceeded,
+    ),
   )
   assert_true(
     @run_publication_host.admit_prepared_client_publication_binding(
@@ -449,7 +534,9 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationBindingAdmissionIssue::MismatchedBinding),
+    is Err(
+      @run_publication_host.ClientPublicationBindingAdmissionIssue::MismatchedBinding,
+    ),
   )
   let wrong_port = rows_binding.replace(
     old="\"result_name\":\"rows\"",
@@ -464,7 +551,9 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationBindingSetIssue::MismatchedBinding),
+    is Err(
+      @run_publication_host.ClientPublicationBindingSetIssue::MismatchedBinding,
+    ),
   )
   let foreign_cid = rows_binding.replace(
     old="\"binding_cid\":\"sha256:",
@@ -479,7 +568,9 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationBindingSetIssue::UnexpectedBinding),
+    is Err(
+      @run_publication_host.ClientPublicationBindingSetIssue::UnexpectedBinding,
+    ),
   )
   assert_true(
     @run_publication_host.admit_prepared_client_publication_binding(
@@ -492,7 +583,9 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationBindingAdmissionIssue::MismatchedBinding),
+    is Err(
+      @run_publication_host.ClientPublicationBindingAdmissionIssue::MismatchedBinding,
+    ),
   )
   assert_true(
     @run_publication_host.emit_prepared_client_publication_binding(
@@ -504,7 +597,9 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationBindingIssue::MissingPublication),
+    is Err(
+      @run_publication_host.ClientPublicationBindingIssue::MissingPublication,
+    ),
   )
   assert_true(
     @run_publication_host.emit_prepared_client_publication_binding(
@@ -528,7 +623,9 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientPublicationLimitIssue::MissingPublication),
+    is Err(
+      @run_publication_host.ClientPublicationLimitIssue::MissingPublication,
+    ),
   )
   assert_true(
     @run_publication_host.emit_prepared_client_publication_limit(
@@ -547,7 +644,9 @@ test "ordinary values document prepares one named Effect-free result" {
     @run_publication_host.prepared_client_check_environment_cid(prepared),
     "sha256:aa727ea3fb169143aa8b774d7ee16679166cdae133c990a128921eaad0c3d904",
   )
-  let semantics_cid = @run_publication_host.prepared_client_program_semantics_cid(prepared)
+  let semantics_cid = @run_publication_host.prepared_client_program_semantics_cid(
+    prepared,
+  )
   assert_true(semantics_cid.has_prefix("sha256:"))
   assert_eq(semantics_cid.length(), 71)
   let definition = @run_publication_host.emit_prepared_client_program_definition(
@@ -582,7 +681,9 @@ test "ordinary values document prepares one named Effect-free result" {
     prepared, 0, 10000, 1000, 20,
   ).unwrap()
   let source = @checked.source_identity(
-    @strategy.graph_program(@run_publication_host.prepared_client_graph(prepared)),
+    @strategy.graph_program(
+      @run_publication_host.prepared_client_graph(prepared),
+    ),
   )
   let expected_stage_cid = @program_refs.program_semantics_stage_cid(
     @program_refs.program_definition_semantics(
@@ -595,7 +696,9 @@ test "ordinary values document prepares one named Effect-free result" {
     expected_stage_cid,
   )
   assert_true(
-    @run_publication_host.emit_prepared_client_stage_semantics(prepared, 1, 10000, 1000, 20)
+    @run_publication_host.emit_prepared_client_stage_semantics(
+      prepared, 1, 10000, 1000, 20,
+    )
     is Err(@run_publication_host.ClientIdentityMaterialIssue::MissingStage),
   )
   assert_true(
@@ -651,13 +754,18 @@ test "ordinary values document prepares one named Effect-free result" {
     pipeline, "{\"output\":\"values_0\",\"sources\":{},\"steps\":[{\"id\":\"values_0\",\"in\":[],\"op\":\"REL.values\",\"params\":{\"rows\":[{\"id\":1},{\"id\":2}],\"schema\":{\"id\":{\"nullable\":false,\"type\":\"number\"}}}}],\"version\":\"aoa-pipeline/0.1\"}",
   )
   assert_eq(
-    @run_publication_host.emit_prepared_client_task_pipeline(prepared, 0, aoa_limits, 10000, 1000, 20).unwrap(),
+    @run_publication_host.emit_prepared_client_task_pipeline(
+      prepared, 0, aoa_limits, 10000, 1000, 20,
+    ).unwrap(),
     pipeline,
   )
   let aoa = @run_publication_host.issue_prepared_client_values_aoa_identity(
     prepared, 0, aoa_limits, 10000, 1000, 20,
   ).unwrap()
-  assert_eq(@run_publication_host.client_values_aoa_identity_wire(aoa), pipeline)
+  assert_eq(
+    @run_publication_host.client_values_aoa_identity_wire(aoa),
+    pipeline,
+  )
   // Independently hashed from the specified one-step AoA body.
   assert_eq(
     @run_publication_host.client_values_aoa_identity_cid(aoa),
@@ -695,7 +803,10 @@ test "ordinary values document prepares one named Effect-free result" {
   let fragment = @run_publication_host.issue_prepared_client_values_fragment(
     prepared, 0, aoa_limits, 10000, 1000, 20,
   ).unwrap()
-  assert_eq(@run_publication_host.client_values_fragment_node_id(fragment), "values_0")
+  assert_eq(
+    @run_publication_host.client_values_fragment_node_id(fragment),
+    "values_0",
+  )
   assert_eq(
     @run_publication_host.client_values_fragment_logical_cid(fragment),
     "sha256:5e502ceb8e7f0833fd2491ac223453d9204e99a3c29642cad6d782cee9ff7723",
@@ -718,7 +829,10 @@ test "ordinary values document prepares one named Effect-free result" {
     prepared, 0, aoa_limits, 10000, 1000, 20,
   ).unwrap()
   let root_wire = "{\"name\":\"answer\",\"ref\":{\"node_id\":\"values_0\",\"port\":\"values_0\"},\"role\":\"requested_result\"}"
-  assert_eq(@run_publication_host.client_direct_result_root_wire(root), root_wire)
+  assert_eq(
+    @run_publication_host.client_direct_result_root_wire(root),
+    root_wire,
+  )
   let graph_component = @run_publication_host.issue_prepared_client_values_plan_graph(
     prepared, aoa_limits, 10000, 1000, 20,
   ).unwrap()
@@ -753,7 +867,9 @@ test "ordinary values document prepares one named Effect-free result" {
     @run_publication_host.client_execution_material_template_cid(material),
     @publication.run_evidence_value_identity(template),
   )
-  let material_wire = @run_publication_host.client_execution_material_wire(material)
+  let material_wire = @run_publication_host.client_execution_material_wire(
+    material,
+  )
   assert_true(
     material_wire.contains(
       "\"aoa_contract_cid\":\"" +
@@ -791,22 +907,30 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientExecutionMaterialAdmissionIssue::MismatchedMaterial),
+    is Err(
+      @run_publication_host.ClientExecutionMaterialAdmissionIssue::MismatchedMaterial,
+    ),
   )
   let executable = @run_publication_host.issue_prepared_client_values_executable_plan(
     prepared, compiler_manifests, aoa_limits, 32, 64, 100000, 10000, 100,
   ).unwrap()
   assert_true(
-    @run_publication_host.client_values_executable_plan_cid(executable).has_prefix("sha256:"),
+    @run_publication_host.client_values_executable_plan_cid(executable).has_prefix(
+      "sha256:",
+    ),
   )
-  let executable_wire = @run_publication_host.client_values_executable_plan_wire(executable)
+  let executable_wire = @run_publication_host.client_values_executable_plan_wire(
+    executable,
+  )
   let manifest_wire = @run_publication_host.client_values_executable_plan_fact_manifest_wire(
     executable,
   )
   assert_true(
     executable_wire.contains(
       "\"plan_fact_manifest_cid\":\"" +
-      @run_publication_host.client_values_executable_plan_fact_manifest_cid(executable) +
+      @run_publication_host.client_values_executable_plan_fact_manifest_cid(
+        executable,
+      ) +
       "\"",
     ),
   )
@@ -833,7 +957,9 @@ test "ordinary values document prepares one named Effect-free result" {
       10000,
       100,
     )
-    is Err(@run_publication_host.ClientValuesExecutablePlanAdmissionIssue::MismatchedPlan),
+    is Err(
+      @run_publication_host.ClientValuesExecutablePlanAdmissionIssue::MismatchedPlan,
+    ),
   )
   let compilation = @run_publication_host.issue_prepared_client_values_compilation(
     prepared, compiler_manifests, aoa_limits, 32, 64, 100000, 10000, 100,
@@ -850,8 +976,12 @@ test "ordinary values document prepares one named Effect-free result" {
   let allowed = @run_publication_host.issue_client_values_compiled_run(
     prepared, compilation, policy_cid, policy_cid, "2027-01-01T00:00:00.000Z",
   ).unwrap()
-  assert_true(@run_publication_host.client_compiled_run_matches(allowed, prepared))
-  assert_false(@run_publication_host.client_compiled_run_matches(allowed, foreign_prepared))
+  assert_true(
+    @run_publication_host.client_compiled_run_matches(allowed, prepared),
+  )
+  assert_false(
+    @run_publication_host.client_compiled_run_matches(allowed, foreign_prepared),
+  )
   assert_true(
     @run_publication_host.issue_client_values_compiled_run(
       foreign_prepared, compilation, policy_cid, policy_cid, "2027-01-01T00:00:00.000Z",
@@ -924,7 +1054,9 @@ test "ordinary values document prepares one named Effect-free result" {
           executable_wire,
           manifest_wire,
           @publication.run_evidence_value_json(
-            @run_publication_host.client_values_compilation_template(compilation),
+            @run_publication_host.client_values_compilation_template(
+              compilation,
+            ),
           ),
           compiled_wire,
           compiler_manifests,
@@ -972,13 +1104,20 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientValuesPlanGraphAdmissionIssue::MismatchedGraph),
+    is Err(
+      @run_publication_host.ClientValuesPlanGraphAdmissionIssue::MismatchedGraph,
+    ),
   )
   assert_true(
-    @run_publication_host.issue_prepared_client_values_plan_graph(prepared, aoa_limits, 0, 1000, 20)
+    @run_publication_host.issue_prepared_client_values_plan_graph(
+      prepared, aoa_limits, 0, 1000, 20,
+    )
     is Err(@run_publication_host.ClientValuesPlanGraphIssue::InvalidLimits),
   )
-  assert_eq(@run_publication_host.client_direct_result_root_name(root), "answer")
+  assert_eq(
+    @run_publication_host.client_direct_result_root_name(root),
+    "answer",
+  )
   assert_eq(
     @run_publication_host.client_direct_result_root_plan_cid(root),
     @run_publication_host.client_result_plan_cid(result_plan),
@@ -1005,7 +1144,9 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientDirectResultRootAdmissionIssue::MismatchedRoot),
+    is Err(
+      @run_publication_host.ClientDirectResultRootAdmissionIssue::MismatchedRoot,
+    ),
   )
   assert_true(
     @run_publication_host.issue_prepared_client_direct_values_result_root(
@@ -1040,7 +1181,9 @@ test "ordinary values document prepares one named Effect-free result" {
       1000,
       20,
     )
-    is Err(@run_publication_host.ClientValuesFragmentAdmissionIssue::MismatchedNode),
+    is Err(
+      @run_publication_host.ClientValuesFragmentAdmissionIssue::MismatchedNode,
+    ),
   )
   assert_true(
     @run_publication_host.issue_prepared_client_values_fragment(
@@ -1049,7 +1192,9 @@ test "ordinary values document prepares one named Effect-free result" {
     is Err(@run_publication_host.ClientValuesFragmentIssue::AoA(_)),
   )
   assert_true(
-    @run_publication_host.issue_prepared_client_values_fragment(prepared, 0, aoa_limits, 1, 1000, 20)
+    @run_publication_host.issue_prepared_client_values_fragment(
+      prepared, 0, aoa_limits, 1, 1000, 20,
+    )
     is Err(@run_publication_host.ClientValuesFragmentIssue::AoA(_)),
   )
   assert_true(
@@ -1119,8 +1264,8 @@ test "ordinary values document prepares one named Effect-free result" {
     )
     is Err(
       @run_publication_host.ClientValuesAoAIdentityIssue::Pipeline(
-        @run_publication_host.ClientValuesPipelineIssue::MissingTask
-      )
+        @run_publication_host.ClientValuesPipelineIssue::MissingTask,
+      ),
     ),
   )
   assert_true(
@@ -1170,7 +1315,9 @@ test "ordinary values document prepares one named Effect-free result" {
   )
   assert_eq(
     identity.program_definition_cid,
-    @strategy.graph_program_definition_cid(@run_publication_host.prepared_client_graph(prepared)),
+    @strategy.graph_program_definition_cid(
+      @run_publication_host.prepared_client_graph(prepared),
+    ),
   )
   let spaced = @run_publication_host.prepare_effect_free_client_program(
     " \n" + document + " \n",
@@ -1184,29 +1331,50 @@ test "ordinary values document prepares one named Effect-free result" {
     @run_publication_host.prepared_client_check_environment_cid(spaced),
     @run_publication_host.prepared_client_check_environment_cid(prepared),
   )
-  assert_eq(@run_publication_host.prepared_client_program_semantics_cid(spaced), semantics_cid)
   assert_eq(
-    @run_publication_host.emit_prepared_client_publication_limit(spaced, 0, 0, Rows, 10000, 1000, 20).unwrap(),
+    @run_publication_host.prepared_client_program_semantics_cid(spaced),
+    semantics_cid,
+  )
+  assert_eq(
+    @run_publication_host.emit_prepared_client_publication_limit(
+      spaced,
+      0,
+      0,
+      Rows,
+      10000,
+      1000,
+      20,
+    ).unwrap(),
     rows_limit,
   )
   assert_eq(
-    @run_publication_host.emit_prepared_client_program_definition(spaced, 10000, 1000, 20).unwrap(),
+    @run_publication_host.emit_prepared_client_program_definition(
+      spaced, 10000, 1000, 20,
+    ).unwrap(),
     definition,
   )
   assert_eq(
-    @run_publication_host.emit_prepared_client_semantic_program(spaced, 10000, 1000, 20).unwrap(),
+    @run_publication_host.emit_prepared_client_semantic_program(
+      spaced, 10000, 1000, 20,
+    ).unwrap(),
     semantic_program,
   )
   assert_eq(
-    @run_publication_host.emit_prepared_client_program_semantics(spaced, 10000, 1000, 20).unwrap(),
+    @run_publication_host.emit_prepared_client_program_semantics(
+      spaced, 10000, 1000, 20,
+    ).unwrap(),
     semantics,
   )
   assert_eq(
-    @run_publication_host.emit_prepared_client_stage_semantics(spaced, 0, 10000, 1000, 20).unwrap(),
+    @run_publication_host.emit_prepared_client_stage_semantics(
+      spaced, 0, 10000, 1000, 20,
+    ).unwrap(),
     stage_semantics,
   )
   assert_eq(
-    @run_publication_host.emit_prepared_client_task_aoa_steps(spaced, 0, aoa_limits, 10000, 1000, 20).unwrap(),
+    @run_publication_host.emit_prepared_client_task_aoa_steps(
+      spaced, 0, aoa_limits, 10000, 1000, 20,
+    ).unwrap(),
     steps,
   )
   let changed = @run_publication_host.prepare_effect_free_client_program(
@@ -1220,13 +1388,20 @@ test "ordinary values document prepares one named Effect-free result" {
     @run_publication_host.prepared_client_identity(changed).program_definition_cid !=
     identity.program_definition_cid,
   )
-  assert_true(@run_publication_host.prepared_client_program_semantics_cid(changed) != semantics_cid)
   assert_true(
-    @run_publication_host.emit_prepared_client_program_definition(changed, 10000, 1000, 20).unwrap() !=
+    @run_publication_host.prepared_client_program_semantics_cid(changed) !=
+    semantics_cid,
+  )
+  assert_true(
+    @run_publication_host.emit_prepared_client_program_definition(
+      changed, 10000, 1000, 20,
+    ).unwrap() !=
     definition,
   )
   assert_true(
-    @run_publication_host.emit_prepared_client_task_aoa_steps(changed, 0, aoa_limits, 10000, 1000, 20).unwrap() !=
+    @run_publication_host.emit_prepared_client_task_aoa_steps(
+      changed, 0, aoa_limits, 10000, 1000, 20,
+    ).unwrap() !=
     steps,
   )
   assert_eq(
@@ -1242,7 +1417,9 @@ test "ordinary values document prepares one named Effect-free result" {
   let source_free = @run_publication_host.prepare_source_free_client_request_identity(
     prepared, scope_cid, "no-input-request",
   ).unwrap()
-  let source_free_identity = @run_publication_host.prepared_client_identity(prepared)
+  let source_free_identity = @run_publication_host.prepared_client_identity(
+    prepared,
+  )
   assert_eq(
     @run_publication_host.admit_source_free_client_request_identity_record(
       scope_cid,
@@ -1288,7 +1465,10 @@ test "ordinary values document prepares one named Effect-free result" {
     @run_publication_host.client_request_intent_cid(request),
   ).unwrap()
   assert_eq(readmitted, request)
-  assert_eq(@run_publication_host.client_request_identity_relation(request, readmitted), SameRequest)
+  assert_eq(
+    @run_publication_host.client_request_identity_relation(request, readmitted),
+    SameRequest,
+  )
   assert_true(
     @run_publication_host.admit_client_request_identity_record(
       scope_cid,
@@ -1319,14 +1499,17 @@ test "ordinary values document prepares one named Effect-free result" {
     @run_publication_host.client_request_intent_cid(request),
   )
   assert_eq(
-    @run_publication_host.client_request_identity_relation(changed_request, request),
+    @run_publication_host.client_request_identity_relation(
+      changed_request, request,
+    ),
     ChangedIntent,
   )
   let other_id = @run_publication_host.prepare_client_request_identity(
     prepared, scope_cid, "another-request", input_cid,
   ).unwrap()
   assert_true(
-    @run_publication_host.client_request_scope_cid(other_id) != @run_publication_host.client_request_scope_cid(request),
+    @run_publication_host.client_request_scope_cid(other_id) !=
+    @run_publication_host.client_request_scope_cid(request),
   )
   assert_eq(
     @run_publication_host.client_request_intent_cid(other_id),
@@ -1347,10 +1530,13 @@ test "ordinary values document prepares one named Effect-free result" {
     @run_publication_host.client_request_scope_cid(request),
   )
   assert_true(
-    @run_publication_host.client_request_intent_cid(other_input) != @run_publication_host.client_request_intent_cid(request),
+    @run_publication_host.client_request_intent_cid(other_input) !=
+    @run_publication_host.client_request_intent_cid(request),
   )
   assert_true(
-    @run_publication_host.prepare_client_request_identity(prepared, scope_cid, "", input_cid)
+    @run_publication_host.prepare_client_request_identity(
+      prepared, scope_cid, "", input_cid,
+    )
     is Err(InvalidRequestId),
   )
   assert_true(
@@ -1359,14 +1545,17 @@ test "ordinary values document prepares one named Effect-free result" {
     )
     is Err(InvalidAuthorityScope),
   )
-  let run = @run_publication_host.open_prepared_source_free_client_run(prepared, {
-    planning_work: 10000,
-    attempts: 2,
-    holdings: 2,
-    transfer_bytes: 10000L,
-    retained_bytes: 10000L,
-    execution_bytes: 10000L,
-  }).unwrap()
+  let run = @run_publication_host.open_prepared_source_free_client_run(
+    prepared,
+    {
+      planning_work: 10000,
+      attempts: 2,
+      holdings: 2,
+      transfer_bytes: 10000L,
+      retained_bytes: 10000L,
+      execution_bytes: 10000L,
+    },
+  ).unwrap()
   assert_true(
     @run_publication_host.open_prepared_source_free_client_run(prepared, {
       planning_work: -1,
@@ -1433,10 +1622,13 @@ test "ordinary values document prepares one named Effect-free result" {
     is Err(Syntax(_)),
   )
   assert_true(
-    @run_publication_host.prepare_effect_free_client_program(document, Json, selected, None, {
-      ..limits,
-      lowering: { ..limits.lowering, max_nodes: 0, },
-    })
+    @run_publication_host.prepare_effect_free_client_program(
+      document,
+      Json,
+      selected,
+      None,
+      { ..limits, lowering: { ..limits.lowering, max_nodes: 0, }, },
+    )
     is Err(Lowering(_)),
   )
   let parameterized =
@@ -1508,7 +1700,9 @@ test "ordinary values document prepares one named Effect-free result" {
       limits,
     ).unwrap()
     assert_eq(
-      @run_publication_host.emit_prepared_client_task_aoa_steps(bound, 0, aoa_limits, 10000, 1000, 20).unwrap(),
+      @run_publication_host.emit_prepared_client_task_aoa_steps(
+        bound, 0, aoa_limits, 10000, 1000, 20,
+      ).unwrap(),
       expected_steps,
     )
   }

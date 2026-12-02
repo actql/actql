@@ -25,7 +25,7 @@ pub(all) struct ClientStaticPlanCodecLayout {
 /// These arguments are sizing data only; the original owners still validate
 /// shape, identity, policy, currentness and resource admission independently.
 pub fn client_static_plan_codec_layout(
-  geometry : (Int, Int, Int),
+  geometry : (Int32, Int32, Int32),
   validator : @execution.PreparationRepresentationUnits,
   validator_string_utf16_units : Int64,
   validator_reference_array_slots : Int64,
@@ -153,7 +153,7 @@ pub fn client_static_plan_codec_layout(
 /// Borrowed tree/input text and any unique-array seen strings are excluded and
 /// must remain with their original validator owner. This quotes no parser.
 pub fn client_static_plan_canonical_emission_layout(
-  geometry : (Int, Int, Int),
+  geometry : (Int32, Int32, Int32),
 ) -> @execution.PreparationRepresentationUnits? {
   let (bytes, nodes, depth) = geometry
   guard compilation_canonical_emitter_layout(depth) is Some(emitter) &&
@@ -178,19 +178,19 @@ pub fn client_static_plan_canonical_emission_layout(
 /// element count. Empty arrays keep a conservative one-element control basis.
 /// Input/output element storage and opaque runtime stack remain separate.
 pub fn client_static_plan_array_sort_layout(
-  items : Int,
+  items : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if items < 0 {
     None
   } else {
-    closed_values_sort_scratch_layout(Int::max(1, items))
+    closed_values_sort_scratch_layout(Int32::max(1, items))
   }
 }
 
 ///|
 /// Largest bucket array of the pinned growing linked Map. Input is actual
 /// maximum simultaneously present entries, not a resource policy or byte fee.
-pub fn client_static_plan_map_bucket_slots(entries : Int) -> Int64? {
+pub fn client_static_plan_map_bucket_slots(entries : Int32) -> Int64? {
   if entries < 0 {
     return None
   }

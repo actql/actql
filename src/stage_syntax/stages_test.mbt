@@ -32,14 +32,14 @@ fn source() -> String {
 
 ///|
 fn limits(
-  bytes? : Int = 1000000,
-  nodes? : Int = 100000,
-  depth? : Int = 20000,
-  stage_count? : Int = 10000,
-  tree_nodes? : Int = 100000,
-  tree_depth? : Int = 20000,
-  string_bytes? : Int = 1000000,
-  total_bytes? : Int = 1000000,
+  bytes~ : Int32 = 1000000,
+  nodes~ : Int32 = 100000,
+  depth~ : Int32 = 20000,
+  stage_count~ : Int32 = 10000,
+  tree_nodes~ : Int32 = 100000,
+  tree_depth~ : Int32 = 20000,
+  string_bytes~ : Int32 = 1000000,
+  total_bytes~ : Int32 = 1000000,
 ) -> @stage_syntax.Limits {
   {
     source: { max_input_bytes: bytes, max_nodes: nodes, max_depth: depth, },
@@ -54,8 +54,12 @@ fn limits(
 }
 
 ///|
-fn parsed(text : String, format? : @stage_syntax.Format = Auto) -> @stage_syntax.Program raise {
-  match @stage_syntax.parse(text, limits(), format~, source_path="program.aql") {
+fn parsed(
+  text : String,
+  format~ : @stage_syntax.Format = Auto,
+) -> @stage_syntax.Program raise {
+  match
+    @stage_syntax.parse(text, limits(), format~, source_path="program.aql") {
     Ok(value) => value
     Err(error) => {
       debug_inspect(error, content="no error")
@@ -65,8 +69,12 @@ fn parsed(text : String, format? : @stage_syntax.Format = Auto) -> @stage_syntax
 }
 
 ///|
-fn rejected(text : String, format? : @stage_syntax.Format = Auto) -> @stage_syntax.SyntaxError raise {
-  match @stage_syntax.parse(text, limits(), format~, source_path="program.aql") {
+fn rejected(
+  text : String,
+  format~ : @stage_syntax.Format = Auto,
+) -> @stage_syntax.SyntaxError raise {
+  match
+    @stage_syntax.parse(text, limits(), format~, source_path="program.aql") {
     Err(error) => error
     Ok(_) => fail("expected rejection")
   }
@@ -306,10 +314,12 @@ test "source and admission budgets remain independent with exact boundaries" {
     assert_eq(issue.kind, @wire.BudgetExceeded)
   }
   assert_true(
-    @stage_syntax.parse(text, limits(stage_count=0)) is Err(Structure(StageLimit, ..)),
+    @stage_syntax.parse(text, limits(stage_count=0))
+    is Err(Structure(StageLimit, ..)),
   )
   assert_true(
-    @stage_syntax.parse(source(), limits(stage_count=2)) is Err(Structure(StageLimit, ..)),
+    @stage_syntax.parse(source(), limits(stage_count=2))
+    is Err(Structure(StageLimit, ..)),
   )
   for
     budget in [
@@ -452,14 +462,19 @@ test "automatic YAML selection supports Core values inside deferred bodies" {
     rejected(text, format=Json) is Parse({ issue: @source.InvalidNumber, .. }),
   )
   let p = parsed(text)
-  let root = @wire.open_object(@stage_syntax.stage_body(@stage_syntax.stages(p)[0])).unwrap()
+  let root = @wire.open_object(
+    @stage_syntax.stage_body(@stage_syntax.stages(p)[0]),
+  ).unwrap()
   let results = @wire.open_object(@wire.required(root, "results").unwrap()).unwrap()
   let body = @wire.open_object(@wire.required(results, "r").unwrap()).unwrap()
   assert_eq(
     @wire.finite_number(@wire.required(body, "n").unwrap()).unwrap(),
     1.0,
   )
-  assert_eq(@stage_syntax.parse_bytes(@utf8.encode(text), limits()).unwrap().id, p.id)
+  assert_eq(
+    @stage_syntax.parse_bytes(@utf8.encode(text), limits()).unwrap().id,
+    p.id,
+  )
   // A complete JSON parse must never retry after a stricter owned-tree budget.
   assert_true(
     @stage_syntax.parse(minimal(), limits(tree_nodes=0))
@@ -485,7 +500,8 @@ test "wide stage chains preserve immediate predecessors without recursion" {
   assert_eq(@stage_syntax.stages(p).length(), count)
   assert_eq(@stage_syntax.stages(p)[999].predecessor, Completed("s998"))
   assert_true(
-    @stage_syntax.parse(text, limits(stage_count=count - 1)) is Err(Structure(StageLimit, ..)),
+    @stage_syntax.parse(text, limits(stage_count=count - 1))
+    is Err(Structure(StageLimit, ..)),
   )
 }
 
@@ -497,7 +513,9 @@ test "short-form local inputs remain available to the domain checker" {
   )
   let p = parsed(text)
   assert_eq(@stage_syntax.imports(@stage_syntax.stages(p)[0]), [])
-  let stage = @wire.open_object(@stage_syntax.stage_body(@stage_syntax.stages(p)[0])).unwrap()
+  let stage = @wire.open_object(
+    @stage_syntax.stage_body(@stage_syntax.stages(p)[0]),
+  ).unwrap()
   let inputs = @wire.open_object(@wire.required(stage, "inputs").unwrap()).unwrap()
   assert_eq(
     @wire.text(@wire.required(inputs, "rows").unwrap()).unwrap(),
@@ -586,9 +604,14 @@ test "import annotations preserve arbitrary JSON without changing port connectio
     )
   let before = parsed(source())
   let after = parsed(text)
-  assert_eq(@stage_syntax.imports(@stage_syntax.stages(before)[1]), @stage_syntax.imports(@stage_syntax.stages(after)[1]))
+  assert_eq(
+    @stage_syntax.imports(@stage_syntax.stages(before)[1]),
+    @stage_syntax.imports(@stage_syntax.stages(after)[1]),
+  )
   assert_eq(@stage_syntax.exports(before), @stage_syntax.exports(after))
-  let stage = @wire.open_object(@stage_syntax.stage_body(@stage_syntax.stages(after)[1])).unwrap()
+  let stage = @wire.open_object(
+    @stage_syntax.stage_body(@stage_syntax.stages(after)[1]),
+  ).unwrap()
   let inputs = @wire.open_object(@wire.required(stage, "inputs").unwrap()).unwrap()
   let input = @wire.open_object(@wire.required(inputs, "parents").unwrap()).unwrap()
   let meta = @wire.open_object(@wire.required(input, "meta").unwrap()).unwrap()

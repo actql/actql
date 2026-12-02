@@ -76,7 +76,7 @@ pub fn client_static_plan_carrier_measurement_layout(
 // measured under the same original Read before this quote is consumed.
 pub fn client_static_plan_carrier_codec_layout(
   data : @publication_host.ClientCarrierMeasurementConstruction,
-  geometry : (Int, Int, Int),
+  geometry : (Int32, Int32, Int32),
 ) -> ClientStaticPlanCodecLayout? {
   let (bytes, nodes, depth) = geometry
   if bytes < 1 || nodes < 1 || depth < 0 {

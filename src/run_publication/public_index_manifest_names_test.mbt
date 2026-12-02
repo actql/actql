@@ -25,7 +25,9 @@ fn indexed_names_changed_contract(
 test "indexed manifest names retain exact bounded existing JSON projection" {
   let (index, manifest, _) = delivery_test_root()
   assert_eq(
-    @run_publication.public_index_manifest_result_names_json(index, manifest, 10, 2, 1),
+    @run_publication.public_index_manifest_result_names_json(
+      index, manifest, 10, 2, 1,
+    ),
     Ok("[\"answer\"]"),
   )
   for (bytes, nodes, depth) in [(9, 2, 1), (10, 1, 1), (10, 2, 0)] {
@@ -42,11 +44,15 @@ test "indexed manifest names retain exact bounded existing JSON projection" {
 test "indexed manifest names reject wrong contract and each original reference" {
   let (index, manifest, artifact) = delivery_test_root()
   assert_true(
-    @run_publication.public_index_manifest_result_names_json(artifact, manifest, 4096, 64, 8)
+    @run_publication.public_index_manifest_result_names_json(
+      artifact, manifest, 4096, 64, 8,
+    )
     is Err(DeliveryIssuanceWrongContract("public_index_entry")),
   )
   assert_true(
-    @run_publication.public_index_manifest_result_names_json(index, artifact, 4096, 64, 8)
+    @run_publication.public_index_manifest_result_names_json(
+      index, artifact, 4096, 64, 8,
+    )
     is Err(DeliveryIssuanceWrongContract("result_manifest")),
   )
   for
@@ -62,7 +68,9 @@ test "indexed manifest names reject wrong contract and each original reference" 
       ),
     )
     assert_true(
-      @run_publication.public_index_manifest_result_names_json(index, changed, 4096, 64, 8)
+      @run_publication.public_index_manifest_result_names_json(
+        index, changed, 4096, 64, 8,
+      )
       is Err(DeliveryIssuanceReferenceMismatch("result_manifest_cid")),
     )
     let corresponding = indexed_names_changed_contract(
@@ -103,7 +111,9 @@ test "indexed manifest names preserve Unicode names and UTF16 order" {
     ),
   )
   assert_eq(
-    @run_publication.public_index_manifest_result_names_json(corresponding, changed, 64, 8, 4),
+    @run_publication.public_index_manifest_result_names_json(
+      corresponding, changed, 64, 8, 4,
+    ),
     Ok("[\"\u{10000}\",\"\u{e000}\"]"),
   )
 }
@@ -112,15 +122,21 @@ test "indexed manifest names preserve Unicode names and UTF16 order" {
 test "original Result membership validates the same complete index and manifest without a name copy" {
   let (index, manifest, artifact) = delivery_test_root()
   assert_eq(
-    @run_publication.public_index_manifest_has_original_result(index, manifest, "answer"),
+    @run_publication.public_index_manifest_has_original_result(
+      index, manifest, "answer",
+    ),
     Ok(true),
   )
   assert_eq(
-    @run_publication.public_index_manifest_has_original_result(index, manifest, "file"),
+    @run_publication.public_index_manifest_has_original_result(
+      index, manifest, "file",
+    ),
     Ok(false),
   )
   assert_true(
-    @run_publication.public_index_manifest_has_original_result(artifact, manifest, "answer")
+    @run_publication.public_index_manifest_has_original_result(
+      artifact, manifest, "answer",
+    )
     is Err(_),
   )
   let changed = indexed_names_changed_contract(
@@ -131,7 +147,10 @@ test "original Result membership validates the same complete index and manifest 
     ),
   )
   assert_true(
-    @run_publication.public_index_manifest_has_original_result(index, changed, "file") is Err(_),
+    @run_publication.public_index_manifest_has_original_result(
+      index, changed, "file",
+    )
+    is Err(_),
   )
   let original_index = indexed_names_changed_contract(
     index,
@@ -141,11 +160,15 @@ test "original Result membership validates the same complete index and manifest 
     ),
   )
   assert_eq(
-    @run_publication.public_index_manifest_has_original_result(original_index, changed, "file"),
+    @run_publication.public_index_manifest_has_original_result(
+      original_index, changed, "file",
+    ),
     Ok(true),
   )
   assert_eq(
-    @run_publication.public_index_manifest_has_original_result(original_index, changed, "answer"),
+    @run_publication.public_index_manifest_has_original_result(
+      original_index, changed, "answer",
+    ),
     Ok(false),
   )
 }

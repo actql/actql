@@ -27,8 +27,8 @@ fn union_property_test_cursor(
   right : @value.CheckedValue?,
   output : @contract.Contract,
   strategy : @graph_type.UnionPropertyStrategy,
-  max_items? : Int = 100,
-  max_order_bytes? : Int? = None,
+  max_items~ : Int32 = 100,
+  max_order_bytes~ : Int32? = None,
 ) -> UnionProperty {
   start_union_property(
     left,
@@ -44,8 +44,8 @@ fn union_property_test_cursor(
 ///|
 fn union_property_test_finish(
   cursor : UnionProperty,
-  quantum : Int,
-) -> (@value.CheckedValue, Int) raise {
+  quantum : Int32,
+) -> (@value.CheckedValue, Int32) raise {
   let mut total = 0
   for _ in 0..<10000 {
     match advance_union_property(cursor, quantum) {
@@ -410,7 +410,7 @@ test "union set sorting holds long token comparisons and clears them on cancella
     let before_decision = 9 + 512
     let mut work = 0
     while work < before_decision {
-      let budget = Int::min(quantum, before_decision - work)
+      let budget = Int32::min(quantum, before_decision - work)
       assert_true(
         advance_union_property(active, budget) is PropertyContinue(used) &&
         used == budget,

@@ -16,6 +16,8 @@ test "public unary TRY_TIMESTAMP retains original argument without a manufacture
     source in [
       "TRY_TIMESTAMP()", "TRY_TIMESTAMP(1,2,3)", "ACTQL.TRY_TIMESTAMP('x')",
     ] {
-    assert_true(@query_expression.lower(fixture(source), _ => None, limits()) is Err(_))
+    assert_true(
+      @query_expression.lower(fixture(source), _ => None, limits()) is Err(_),
+    )
   }
 }

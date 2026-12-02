@@ -34,8 +34,8 @@ pub fn inspect_native_client_state(
   path : String,
   max_record_bytes : Int64,
   max_snapshot_bytes : Int64,
-  max_records : Int,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_records : Int32,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> Result[NativeClientStateInspection, NativeClientStateInspectionIssue] {
   if max_record_bytes < 1L ||
     max_record_bytes > 1048576L ||
@@ -82,9 +82,9 @@ pub fn inspect_native_client_state(
 // Routing SQL queries does not weaken any original Run, Policy or intent check.
 fn inspect_native_client_custody_rows(
   database : @sqlite.Database,
-  max_records : Int,
-  reads? : NativeClientJournalReadAccess? = None,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_records : Int32,
+  reads~ : NativeClientJournalReadAccess? = None,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> Result[NativeClientStateInspection, NativeClientCustodyIssue] {
   match read_epoch_custody(database, reads~) {
     Ok(_) => ()

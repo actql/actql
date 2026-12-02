@@ -25,10 +25,10 @@ test "source construction retains values recursive scope before Result projectio
         SourceFailure::SourceView(
           @context.SourceViewContextIssue::Program(
             @context.SourceViewProgramIssue::Program(
-              @results.LocalProgramIssue::Pipeline(_, issue)
-            )
-          )
-        )
+              @results.LocalProgramIssue::Pipeline(_, issue),
+            ),
+          ),
+        ),
       ) => {
         @debug.debug(issue.kind)
         fail("pipeline preparation")
@@ -76,7 +76,7 @@ test "source construction retains values recursive scope before Result projectio
       )
     catch {
       LocalConstructionFailure::Closure(
-        ConstructionFailure::Values(@context.Recursive(_, issue))
+        ConstructionFailure::Values(@context.Recursive(_, issue)),
       ) =>
         if depth_failure {
           assert_true(issue is @context.DepthExceeded)

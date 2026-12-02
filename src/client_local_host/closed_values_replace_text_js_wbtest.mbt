@@ -1,6 +1,6 @@
 ///|
 extern "js" fn closed_replace_text_document(
-  length : Int,
+  length : Int32,
   mode : String,
 ) -> String =
   #|(length,mode)=>JSON.stringify({version:'actql/0.1',id:'closed-replace-text',stages:[{id:'producer',inputs:{},steps:[{values:{schema:{id:{type:'number',nullable:false},payload:{type:'string',nullable:true}},rows:[{id:1,payload:'😀'.repeat(length)},{id:2,payload:null}]},as:'seed'},{derive:{replaced:mode==='concat'?{concat:[{field:'payload'},{literal:'new'}]}:mode==='dormant'?{coalesce:[{field:'payload'},{concat:[{field:'payload'},{literal:'new'}]}]}:{replace:[{field:'payload'},{literal:''},mode==='dynamic'?{field:'payload'}:{literal:'bb'}]},length:{len:{field:'payload'}}},as:'derived'},{select:['id','replaced','length'],as:'out'}],results:{r:{from:'out',fields:['id','replaced','length']}}},...['a','b'].map(id=>({id,inputs:{rows:{result:{stage:'producer',result:'r'}}},steps:[{select:['id','replaced','length'],as:'out'}],results:{r:{from:'out',fields:['id','replaced','length']}}}))],results:{answer:{from:{stage:'b',result:'r'}}}})

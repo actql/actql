@@ -6,12 +6,12 @@
 /// establish those original-source preconditions before using this dependency.
 #derive(Eq, Debug)
 pub(all) struct ClosedValuesContractShape {
-  roots : Int
-  bodies : Int
-  dependency_owners : Int
-  unique_edges : Int
-  visited_edges : Int
-  stages : Int
+  roots : Int32
+  bodies : Int32
+  dependency_owners : Int32
+  unique_edges : Int32
+  visited_edges : Int32
+  stages : Int32
 }
 
 ///|

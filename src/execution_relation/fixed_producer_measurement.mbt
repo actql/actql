@@ -5,15 +5,15 @@
 struct FixedProducerMeasurement {
   inputs : Array[ProducerRead]
   target : @pipeline.Target
-  max_rows : Int
-  max_value_bytes : Int
+  max_rows : Int32
+  max_value_bytes : Int32
   budget : FixedInputGuardBudget
   initial : FixedInputGuardMeasureLimits
   mut open : Bool
   identity : Ref[Bool]
-  mut streamed_rows : Int
+  mut streamed_rows : Int32
   mut streamed_issue : FixedInputGuardIssue?
-  mut next_input : Int
+  mut next_input : Int32
   mut scanning_input : Bool
 }
 
@@ -68,8 +68,8 @@ impl IndexedRows for AdmittedGuardRows with fn cell_present(self, row, column) {
 pub fn prepare_fixed_producer_measurement(
   inputs : Array[ProducerRead],
   target : @pipeline.Target,
-  max_rows~ : Int,
-  max_value_bytes~ : Int,
+  max_rows~ : Int32,
+  max_value_bytes~ : Int32,
   physical : FixedInputGuardMeasureLimits,
 ) -> Result[FixedProducerMeasurement, FixedInputGuardIssue] {
   prepare_fixed_producer_measurement_impl(
@@ -81,8 +81,8 @@ pub fn prepare_fixed_producer_measurement(
 pub fn prepare_streamed_fixed_producer_measurement(
   inputs : Array[ProducerRead],
   target : @pipeline.Target,
-  max_rows~ : Int,
-  max_value_bytes~ : Int,
+  max_rows~ : Int32,
+  max_value_bytes~ : Int32,
   physical : FixedInputGuardMeasureLimits,
 ) -> Result[FixedProducerMeasurement, FixedInputGuardIssue] {
   prepare_fixed_producer_measurement_impl(
@@ -94,8 +94,8 @@ pub fn prepare_streamed_fixed_producer_measurement(
 fn prepare_fixed_producer_measurement_impl(
   inputs : Array[ProducerRead],
   target : @pipeline.Target,
-  max_rows : Int,
-  max_value_bytes : Int,
+  max_rows : Int32,
+  max_value_bytes : Int32,
   physical : FixedInputGuardMeasureLimits,
   streaming : Bool,
 ) -> Result[FixedProducerMeasurement, FixedInputGuardIssue] {
@@ -209,8 +209,8 @@ pub fn fixed_producer_measurement_matches(
   value : FixedProducerMeasuredOutput,
   inputs : Array[ProducerRead],
   rows : AdmittedOutputRows,
-  max_rows : Int,
-  max_value_bytes : Int,
+  max_rows : Int32,
+  max_value_bytes : Int32,
 ) -> Bool {
   if inputs.length() != value.measurement.inputs.length() {
     return false
@@ -229,7 +229,7 @@ pub fn fixed_producer_measurement_matches(
 ///|
 pub fn fixed_producer_measurement_usage(
   value : FixedProducerMeasuredOutput,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   let measurement = value.measurement
   (
     measurement.initial.max_work - measurement.budget.work,

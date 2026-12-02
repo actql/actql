@@ -1,7 +1,7 @@
 ///|
 fn pull_request_fields_fixture(
   replacements : Array[(String, Json)],
-  omitted? : String = "",
+  omitted~ : String = "",
 ) -> @decode.ObjectView {
   let values : Map[String, Json] = {
     "baseRefName": Json("main"),
@@ -51,7 +51,7 @@ test "PullRequest fixed request preserves native state and repository variables 
       "query": Json(pull_requests_query),
       "variables": {
         "id": Json("R_A"),
-        "first": Json((17)),
+        "first": Json(17),
         "after": Json("original-cursor"),
         "states": [Json(native)],
         "labels": [Json(" é "), Json("none"), Json("2")],
@@ -161,7 +161,7 @@ test "PullRequest malformed requested fields refuse instead of becoming SQL null
   for
     (name, value) in [
       ("baseRefName", Json::null()),
-      ("headRefName", Json((7))),
+      ("headRefName", Json(7)),
       ("isDraft", Json("false")),
       ("mergeable", Json("false")),
       ("mergeable", Json::null()),
@@ -182,10 +182,10 @@ fn graphql_pull_request_fixture(
   state : String,
   fields : Array[(String, String)],
 ) -> String {
-  let common = graphql_issue(
-    1,
-    [("state", Json(state).stringify()), ..fields],
-  ).replace_all(old="\"stateReason\":null,", new="")
+  let common = graphql_issue(1, [("state", Json(state).stringify()), ..fields]).replace_all(
+    old="\"stateReason\":null,",
+    new="",
+  )
   let native = "\"__typename\":\"PullRequest\",\"baseRefName\":\"main\",\"headRefName\":\"deleted/original\",\"isDraft\":false,\"mergeable\":\"UNKNOWN\",\"mergedAt\":null,\"mergedBy\":null,\"reviewDecision\":null,"
   let fields = common.unsafe_view(start=1, end=common.length()).to_owned()
   "{" + (native + fields)
@@ -306,7 +306,7 @@ test "PullRequest page keeps the original repository and pagination refusal boun
 }
 
 ///|
-fn pull_request_nested_read(max_pages? : Int = 4) -> PullRequestPageRead {
+fn pull_request_nested_read(max_pages~ : Int32 = 4) -> PullRequestPageRead {
   let body = pull_request_outer_fixture(
     graphql_pull_request_fixture("MERGED", [
       ("assignees", field_connection("assignees", ["a"], 3, Some("A0"))),
@@ -327,7 +327,7 @@ fn pull_request_nested_read(max_pages? : Int = 4) -> PullRequestPageRead {
 fn pull_request_field_response(
   field : String,
   values : Array[String],
-  total : Int,
+  total : Int32,
   after : String?,
 ) -> String {
   field_response(field, values, total, after)

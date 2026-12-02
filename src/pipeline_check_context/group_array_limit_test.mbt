@@ -9,7 +9,9 @@ test "array aggregate limits select owned Host and literal or bound guards" {
         "}}}}]",
       ),
     )
-    let owner = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 100).unwrap()
+    let owner = @pipeline_check_context.index_program_operation_resolutions(
+      profiles, 10000000, 100,
+    ).unwrap()
     let mut found = 0
     for i in 0..<@pipeline_check_context.operation_resolution_count(owner) {
       let site = @pipeline_check_context.operation_requirements_at(
@@ -18,16 +20,31 @@ test "array aggregate limits select owned Host and literal or bound guards" {
       ).unwrap()
       if site.requirement is @pipeline.RelationRequirement(p) &&
         p.kind is @relation.AggregateEnvelope {
-        let limit = @pipeline_check_context.select_group_array_limit(owner, i, 10000000, 100).unwrap()
-        assert_true(physical_equal(@pipeline_check_context.group_array_limit_owner(limit), owner))
-        assert_eq(@pipeline_check_context.group_array_limit_requirement(limit), i)
+        let limit = @pipeline_check_context.select_group_array_limit(
+          owner, i, 10000000, 100,
+        ).unwrap()
+        assert_true(
+          physical_equal(
+            @pipeline_check_context.group_array_limit_owner(limit),
+            owner,
+          ),
+        )
+        assert_eq(
+          @pipeline_check_context.group_array_limit_requirement(limit),
+          i,
+        )
         assert_eq(
           @pipeline_check_context.group_array_limit_input_law(limit),
           "actql.bound.array-aggregate-input",
         )
         if guard_text.contains("$param") {
-          let resolution = @pipeline_check_context.group_array_limit_guard_resolution(limit).unwrap()
-          guard @pipeline_check_context.operation_resolution_at(owner, resolution.requirement_index)
+          let resolution = @pipeline_check_context.group_array_limit_guard_resolution(
+            limit,
+          ).unwrap()
+          guard @pipeline_check_context.operation_resolution_at(
+              owner,
+              resolution.requirement_index,
+            )
             is Some(Resolved(Scalar(retained))) else {
             abort("retained scalar resolution")
           }
@@ -37,16 +54,24 @@ test "array aggregate limits select owned Host and literal or bound guards" {
           assert_eq(resolution.site.producer_visit, site.producer_visit)
           assert_true(resolution.value is Integer(1L))
         } else {
-          assert_true(@pipeline_check_context.group_array_limit_guard_resolution(limit) is None)
+          assert_true(
+            @pipeline_check_context.group_array_limit_guard_resolution(limit)
+            is None,
+          )
         }
         assert_eq(@pipeline_check_context.group_array_limit_name(limit), "a")
-        let host = @policy.ceiling_value(@pipeline_check_context.group_array_limit_host(limit))
+        let host = @policy.ceiling_value(
+          @pipeline_check_context.group_array_limit_host(limit),
+        )
         let expected = if guard_text == "" {
           host
         } else {
           Int64::min(host, 1L)
         }
-        assert_eq(@pipeline_check_context.group_array_limit_maximum(limit), expected)
+        assert_eq(
+          @pipeline_check_context.group_array_limit_maximum(limit),
+          expected,
+        )
         assert_eq(
           @pipeline_check_context.group_array_limit_guard(limit),
           if guard_text == "" {
@@ -56,21 +81,35 @@ test "array aggregate limits select owned Host and literal or bound guards" {
           },
         )
         let work = @pipeline_check_context.group_array_limit_work(limit)
-        assert_true(@pipeline_check_context.select_group_array_limit(owner, i, work, 100) is Ok(_))
         assert_true(
-          @pipeline_check_context.select_group_array_limit(owner, i, work - 1, 100)
+          @pipeline_check_context.select_group_array_limit(owner, i, work, 100)
+          is Ok(_),
+        )
+        assert_true(
+          @pipeline_check_context.select_group_array_limit(
+            owner,
+            i,
+            work - 1,
+            100,
+          )
           is Err(BudgetExceeded),
         )
         assert_true(
-          @pipeline_check_context.select_group_array_limit(owner, i, work, 0) is Err(InvalidLimits),
+          @pipeline_check_context.select_group_array_limit(owner, i, work, 0)
+          is Err(InvalidLimits),
         )
         if guard_text != "" {
           assert_true(
-            @pipeline_check_context.select_group_array_limit(owner, i, 10000000, 1)
+            @pipeline_check_context.select_group_array_limit(
+              owner, i, 10000000, 1,
+            )
             is Err(BudgetExceeded),
           )
         }
-        assert_true(@pipeline_check_context.operation_resolution_at(owner, i) is Some(Unresolved))
+        assert_true(
+          @pipeline_check_context.operation_resolution_at(owner, i)
+          is Some(Unresolved),
+        )
         found += 1
       }
     }
@@ -99,15 +138,30 @@ test "array aggregate selection retains Program input bounds after sparse Host s
         ).unwrap()
         if site.requirement is @pipeline.RelationRequirement(p) &&
           p.kind is @relation.AggregateEnvelope {
-          let limit = @pipeline_check_context.select_group_array_limit(owner, i, 10000000, 10).unwrap()
-          assert_eq(@pipeline_check_context.group_array_limit_maximum(limit), 1L)
-          assert_eq(@pipeline_check_context.group_array_limit_guard(limit), Some(3L))
+          let limit = @pipeline_check_context.select_group_array_limit(
+            owner, i, 10000000, 10,
+          ).unwrap()
           assert_eq(
-            @policy.ceiling_value(@pipeline_check_context.group_array_limit_host(limit)),
+            @pipeline_check_context.group_array_limit_maximum(limit),
+            1L,
+          )
+          assert_eq(
+            @pipeline_check_context.group_array_limit_guard(limit),
+            Some(3L),
+          )
+          assert_eq(
+            @policy.ceiling_value(
+              @pipeline_check_context.group_array_limit_host(limit),
+            ),
             aggregate_items.to_int64(),
           )
-          assert_eq(@pipeline_check_context.group_array_limit_candidate_count(limit), 1)
-          let membership = @pipeline_check_context.group_array_limit_candidate_at(limit, 0).unwrap()
+          assert_eq(
+            @pipeline_check_context.group_array_limit_candidate_count(limit),
+            1,
+          )
+          let membership = @pipeline_check_context.group_array_limit_candidate_at(
+            limit, 0,
+          ).unwrap()
           let claim = if host_first { 1 } else { 0 }
           assert_eq(
             @capacity.target_membership_coordinates(membership).unwrap(),
@@ -123,16 +177,31 @@ test "array aggregate selection retains Program input bounds after sparse Host s
             is Err(_),
           )
           let work = @pipeline_check_context.group_array_limit_work(limit)
-          assert_true(@pipeline_check_context.select_group_array_limit(owner, i, work, 3) is Ok(_))
           assert_true(
-            @pipeline_check_context.select_group_array_limit(owner, i, work - 1, 3)
+            @pipeline_check_context.select_group_array_limit(owner, i, work, 3)
+            is Ok(_),
+          )
+          assert_true(
+            @pipeline_check_context.select_group_array_limit(
+              owner,
+              i,
+              work - 1,
+              3,
+            )
             is Err(BudgetExceeded),
           )
           assert_true(
-            @pipeline_check_context.select_group_array_limit(owner, i, work, 2) is Err(BudgetExceeded),
+            @pipeline_check_context.select_group_array_limit(owner, i, work, 2)
+            is Err(BudgetExceeded),
           )
-          assert_true(@pipeline_check_context.group_array_limit_candidate_at(limit, -1) is None)
-          assert_true(@pipeline_check_context.group_array_limit_candidate_at(limit, 1) is None)
+          assert_true(
+            @pipeline_check_context.group_array_limit_candidate_at(limit, -1)
+            is None,
+          )
+          assert_true(
+            @pipeline_check_context.group_array_limit_candidate_at(limit, 1)
+            is None,
+          )
           found += 1
         }
       }

@@ -9,8 +9,12 @@ test "analytic calls retain filter demand and per-frame unresolved resource and 
       ),
     ),
   )
-  let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
-  let requirements = @pipeline_check_context.operation_resolution_requirements(index)
+  let index = @pipeline_check_context.index_program_operation_resolutions(
+    profiles, 10000000, 1000,
+  ).unwrap()
+  let requirements = @pipeline_check_context.operation_resolution_requirements(
+    index,
+  )
   let mut peers = 0
   let mut demands = 0
   let mut aggregates = 0
@@ -19,7 +23,9 @@ test "analytic calls retain filter demand and per-frame unresolved resource and 
   let mut collection = 0
   let mut numeric = 0
   for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
-    let site = @pipeline_check_context.operation_requirements_at(requirements, i).unwrap()
+    let site = @pipeline_check_context.operation_requirements_at(
+      requirements, i,
+    ).unwrap()
     guard site.requirement is @pipeline.RelationRequirement(pending) else {
       continue
     }
@@ -40,11 +46,15 @@ test "analytic calls retain filter demand and per-frame unresolved resource and 
           ),
         )
         assert_eq(
-          @pipeline_check_context.operation_execution_phase(AnalyticExecution(check)),
+          @pipeline_check_context.operation_execution_phase(
+            AnalyticExecution(check),
+          ),
           BeforeOperationOutput,
         )
         assert_eq(
-          @pipeline_check_context.operation_execution_failure(AnalyticExecution(check)),
+          @pipeline_check_context.operation_execution_failure(
+            AnalyticExecution(check),
+          ),
           RejectOperationOutput,
         )
         let call = match check.rule {
@@ -132,14 +142,25 @@ test "analytic calls retain filter demand and per-frame unresolved resource and 
   let work = @pipeline_check_context.operation_resolution_work(index)
   let count = @pipeline_check_context.operation_resolution_count(index)
   assert_true(
-    @pipeline_check_context.index_program_operation_resolutions(profiles, work, count) is Ok(_),
+    @pipeline_check_context.index_program_operation_resolutions(
+      profiles, work, count,
+    )
+    is Ok(_),
   )
   assert_true(
-    @pipeline_check_context.index_program_operation_resolutions(profiles, work - 1, count)
+    @pipeline_check_context.index_program_operation_resolutions(
+      profiles,
+      work - 1,
+      count,
+    )
     is Err(BudgetExceeded),
   )
   assert_true(
-    @pipeline_check_context.index_program_operation_resolutions(profiles, work, count - 1)
+    @pipeline_check_context.index_program_operation_resolutions(
+      profiles,
+      work,
+      count - 1,
+    )
     is Err(BudgetExceeded),
   )
 }

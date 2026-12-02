@@ -3,7 +3,7 @@
 // identity. Its Program and complete checked graph remain the same. This is
 // historical cleanup evidence, never an executable replacement Template.
 fn recorded_source_cleanup_fixture(
-  foreign_graph? : Bool = false,
+  foreign_graph~ : Bool = false,
 ) -> (String, @publication.RecordedRunPublication, String, String) raise {
   let (prepared, compilation, _, _) = retained_input_run("recorded-cleanup")
   let template_value = parse_plan_identity_value(

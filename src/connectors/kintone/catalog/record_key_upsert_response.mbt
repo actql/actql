@@ -11,7 +11,7 @@ pub struct RecordKeyUpsertAcknowledgement {
 ///|
 pub fn project_record_key_upsert_acknowledgement(
   request : RecordKeyUpsertRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   limits : RecordMutationLimits,
 ) -> Result[RecordKeyUpsertAcknowledgement, RecordMutationIssue] {

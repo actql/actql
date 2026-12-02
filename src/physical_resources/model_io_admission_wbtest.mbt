@@ -225,7 +225,7 @@ test "Model shared tickets reject foreign installation admission Run slot and at
     settle_model_io_after_owner_ack(shared, installation, origin, ticket, 0, 2)
     is Err(ForeignTicket),
   )
-  let copied : ModelIoTicket[Ref[Int]] = { ..ticket, }
+  let copied : ModelIoTicket[Ref[Int32]] = { ..ticket, }
   assert_true(
     settle_model_io_after_owner_ack(shared, installation, origin, copied, 0, 1)
     is Err(ForeignTicket),

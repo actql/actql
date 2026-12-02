@@ -22,11 +22,11 @@ pub struct ReadProjection {
   field_components : Array[Array[(String, FieldMetadata)]]
   contracts : Array[@contract.Contract]
   soql : String
-  max_soql_bytes : Int
+  max_soql_bytes : Int32
   prefiltered : Bool
   id_sortable : Bool
   ordered_by_id : Bool
-  row_limit : Int?
+  row_limit : Int32?
 }
 
 ///|
@@ -46,7 +46,7 @@ pub(all) enum ExactIntComparison {
 /// from its reply's original number text. `time` is not admitted here.
 fn read_field_contract(
   field : FieldMetadata,
-  components? : Array[(String, FieldMetadata)] = [],
+  components~ : Array[(String, FieldMetadata)] = [],
 ) -> @contract.Contract? {
   if field.native_type == "location" {
     return geolocation_contract(field, components)
@@ -100,7 +100,7 @@ pub fn prepare_read_projection(
   current : CatalogObservationBinding,
   resource_name : String,
   field_names : Array[String],
-  max_soql_bytes : Int,
+  max_soql_bytes : Int32,
 ) -> Result[ReadProjection, ReadProjectionIssue] {
   let resource = match
     catalog_observation_resource(observation, current, resource_name) {
@@ -185,7 +185,7 @@ pub fn with_exact_int_comparison(
   plan : ReadProjection,
   field_name : String,
   operator : ExactIntComparison,
-  threshold : Int,
+  threshold : Int32,
 ) -> ReadProjection? {
   let mut eligible = false
   for field in plan.fields {
@@ -245,7 +245,7 @@ pub fn read_projection_ordered_by_id(plan : ReadProjection) -> Bool {
 /// A preview of at most `limit` rows. The limit bounds only the provider
 /// reply: the rows are a prefix in provider order, never a complete read, and
 /// no further filter can follow it.
-pub fn with_row_limit(plan : ReadProjection, limit : Int) -> ReadProjection? {
+pub fn with_row_limit(plan : ReadProjection, limit : Int32) -> ReadProjection? {
   if limit < 1 || limit > 2000 || plan.row_limit is Some(_) {
     return None
   }
@@ -257,7 +257,7 @@ pub fn with_row_limit(plan : ReadProjection, limit : Int) -> ReadProjection? {
 }
 
 ///|
-pub fn read_projection_row_limit(plan : ReadProjection) -> Int? {
+pub fn read_projection_row_limit(plan : ReadProjection) -> Int32? {
   plan.row_limit
 }
 
@@ -359,7 +359,7 @@ pub fn read_projection_matches_site_scope(
   principal : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,

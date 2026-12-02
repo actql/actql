@@ -72,10 +72,7 @@ test "key quotation one-short retains the same metadata debit receipt and actual
       Err(WrongPhase),
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    assert_eq(
-      advance_program_check_source_topology(owner),
-      PipelineRankings,
-    )
+    assert_eq(advance_program_check_source_topology(owner), PipelineRankings)
     assert_true(
       @stage_results.local_program_read_owned_work(read).unwrap() > observed,
     )
@@ -84,10 +81,7 @@ test "key quotation one-short retains the same metadata debit receipt and actual
       @stage_results.local_program_read_owned_work(read).unwrap(),
     )
     assert_true(physical_equal(owner.topology_work.unwrap(), work))
-    assert_eq(
-      advance_program_check_source_topology(owner),
-      PipelineCore,
-    )
+    assert_eq(advance_program_check_source_topology(owner), PipelineCore)
     clear_program_check_preparation(owner)
     assert_eq(@stage_results.local_program_read_phase(read), Cleared)
     assert_eq(
@@ -140,8 +134,9 @@ test "key constructor cancellation after metadata return cannot consume or retir
   let refused = Ref(0)
   action.val = Some(() => {
     if (Ok(advance_program_check_source_topology(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase) {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       refused.val += 1
     }
     if (Ok(clear_program_check_preparation(owner)) catch {

@@ -7,8 +7,8 @@ struct HostRequestValuePolicyEvidence {
   environment : @environment.WireEnvironment
   program_cid : String
   parameters_cid : String
-  stage : Int
-  input : Int
+  stage : Int32
+  input : Int32
   source_view_cid : String
   request_cid : String
   origins : Array[(String, RequestValuePolicyOrigin)]
@@ -122,10 +122,10 @@ fn emit_request_value_body(
 /// credential or authored assertion. Preserve raw value strings and origins.
 pub fn request_value_policy_subject_wire(
   check : SourceExecution,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise UnitBuildFailure {
   if max_work < 0 || max_bytes < 0 || max_nodes < 0 || max_depth < 0 {
     raise BudgetExceeded
@@ -144,10 +144,10 @@ pub fn request_value_policy_subject_wire(
 /// budget; per-request ceilings must not multiply into unaccounted retention.
 pub fn request_value_policy_subject_wires(
   checks : Array[SourceExecution],
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Array[String] raise UnitBuildFailure {
   if max_work < 0 || max_bytes < 0 || max_nodes < 0 || max_depth < 0 {
     raise BudgetExceeded
@@ -268,10 +268,10 @@ fn emit_request_value_policy_subject(
 pub fn bind_host_verified_request_value_policy_cid(
   check : SourceExecution,
   policy_cid : String,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> HostRequestValuePolicyEvidence raise UnitBuildFailure {
   let budget = IdentityBudget::{
     work: max_work,
@@ -323,10 +323,10 @@ fn request_value_policy_for_cid(
 pub fn bind_host_verified_request_value_policy(
   check : SourceExecution,
   policy : @environment.SourceDataPolicy,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> HostRequestValuePolicyEvidence raise UnitBuildFailure {
   if max_work < 0 || max_bytes < 0 || max_nodes < 0 || max_depth < 0 {
     raise BudgetExceeded
@@ -401,8 +401,8 @@ fn bind_request_value_policy_facts(
 // policy Envelope cannot be transplanted to another value occurrence.
 fn select_request_value_policy(
   identity : @context.ProgramSourceIdentity,
-  stage : Int,
-  input : Int,
+  stage : Int32,
+  input : Int32,
   request : @sourceviews.AcquisitionRequest,
   response : SourceResponsePolicy,
   evidence : Array[HostRequestValuePolicyEvidence],

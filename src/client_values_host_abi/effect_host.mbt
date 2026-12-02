@@ -109,7 +109,7 @@ pub fn client_values_host_compile_effect(
 #export_name("clientValuesHostEffectShape")
 pub fn client_values_host_effect_shape(
   compilation : @host.ClientEffectCompilation,
-) -> FixedArray[Int] {
+) -> FixedArray[Int32] {
   let checked = @host.prepared_client_effect_computation_graph(
     @host.client_effect_compilation_owner(compilation),
   )

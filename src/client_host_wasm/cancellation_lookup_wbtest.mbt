@@ -2,9 +2,9 @@
 fn cancellation_lookup_observe(
   rows : Array[(String, @host.ClientJournalPhysicalRow)],
   cancel_id : String,
-  revision : Int,
-  current? : () -> Bool = () => true,
-) -> Result[@host.ClientCancellationJournalLookup, Int] {
+  revision : Int32,
+  current~ : () -> Bool = () => true,
+) -> Result[@host.ClientCancellationJournalLookup, Int32] {
   submission_cancellation_lookup_original(
     Some(targeted_original(rows)),
     "scope",

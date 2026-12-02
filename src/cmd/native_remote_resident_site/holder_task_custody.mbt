@@ -30,7 +30,7 @@ fn new_holder_task_custody(
   executed : @resident_host.ResidentExecuted?,
   consumer : @resident_host.ResidentRetainedConsumer?,
   producer_identity : String?,
-  effect_producer? : @resident_host.ResidentEffectProducerExecuted? = None,
+  effect_producer~ : @resident_host.ResidentEffectProducerExecuted? = None,
 ) -> HolderTaskCustody {
   {
     request,
@@ -165,7 +165,7 @@ fn close_holder_task(
   environment : SiteEnvironment,
   execution : @resident_host.ResidentExecution,
   resources : HolderOutputResources,
-  control_ended? : Bool = false,
+  control_ended~ : Bool = false,
 ) -> Bool {
   if task.released {
     return true
@@ -293,7 +293,7 @@ fn reconcile_holder_task_release(
   task : HolderTaskCustody,
   cleanup : () -> Bool,
   observe : (@remote.DispatchRequest) -> Unit,
-  control_ended? : Bool = false,
+  control_ended~ : Bool = false,
 ) -> Bool {
   if !task.released {
     if !cleanup() {
@@ -314,7 +314,7 @@ fn release_holder_task(
   environment : SiteEnvironment,
   execution : @resident_host.ResidentExecution,
   resources : HolderOutputResources,
-  control_ended? : Bool = false,
+  control_ended~ : Bool = false,
 ) -> Bool {
   reconcile_holder_task_release(
     task,

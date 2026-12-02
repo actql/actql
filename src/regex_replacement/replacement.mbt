@@ -2,16 +2,16 @@
 #derive(Eq, Debug)
 pub(all) enum Part {
   Literal(String)
-  Capture(Int)
+  Capture(Int32)
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct Limits {
-  max_input_bytes : Int
-  max_parts : Int
-  max_ast_bytes : Int
-  max_ast_nodes : Int
+  max_input_bytes : Int32
+  max_parts : Int32
+  max_ast_bytes : Int32
+  max_ast_nodes : Int32
 }
 
 ///|
@@ -19,17 +19,17 @@ pub(all) struct Limits {
 pub(all) enum Issue {
   InvalidLimits
   BudgetExceeded
-  InvalidUnicode(Int)
+  InvalidUnicode(Int32)
   NonCanonicalText
-  InvalidReplacement(Int)
+  InvalidReplacement(Int32)
 }
 
 ///|
 #derive(Eq, Debug)
 pub struct Stats {
-  literal_utf8_bytes : Int
-  capture_reference_count : Int
-  max_capture_index : Int
+  literal_utf8_bytes : Int32
+  capture_reference_count : Int32
+  max_capture_index : Int32
 }
 
 ///|
@@ -45,9 +45,9 @@ struct Replacement {
   parts : Array[Part]
   stats : Stats
   cid : String
-  input_bytes : Int
-  ast_bytes : Int
-  ast_nodes : Int
+  input_bytes : Int32
+  ast_bytes : Int32
+  ast_nodes : Int32
 }
 
 ///|
@@ -107,7 +107,7 @@ fn emit_parts(
 pub fn parse(
   text : String,
   limits : Limits,
-  syntax? : Syntax = Actql,
+  syntax~ : Syntax = Actql,
 ) -> Result[Replacement, Issue] {
   if limits.max_input_bytes < 0 ||
     limits.max_parts < 0 ||
@@ -190,7 +190,7 @@ pub fn parse(
     }
     parts.push(Capture(capture))
     captures += 1
-    maximum = Int::max(maximum, capture)
+    maximum = Int32::max(maximum, capture)
     literal_bytes -= consumed
     offset += consumed
   }
@@ -253,18 +253,18 @@ pub fn stats(v : Replacement) -> Stats {
 }
 
 ///|
-pub fn part_count(v : Replacement) -> Int {
+pub fn part_count(v : Replacement) -> Int32 {
   v.parts.length()
 }
 
 ///|
-pub fn part_at(v : Replacement, index : Int) -> Part? {
+pub fn part_at(v : Replacement, index : Int32) -> Part? {
   v.parts.get(index)
 }
 
 ///|
 /// Original replacement UTF-8 bytes, full AST bytes and full AST nodes.
-pub fn usage(v : Replacement) -> (Int, Int, Int) {
+pub fn usage(v : Replacement) -> (Int32, Int32, Int32) {
   (v.input_bytes, v.ast_bytes, v.ast_nodes)
 }
 

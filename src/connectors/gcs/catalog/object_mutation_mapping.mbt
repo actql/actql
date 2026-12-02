@@ -78,7 +78,7 @@ fn mutation_mapping_catalog(
   let mut selected = None
   for view in views {
     guard view is Object(fields) else { return Err(InvalidDeclaration) }
-    if fields.get("source_ref") == Some(Json((target + "#records"))) {
+    if fields.get("source_ref") == Some(Json(target + "#records")) {
       guard selected is None && fields.get("view_cid") is Some(String(cid)) else {
         return Err(InvalidDeclaration)
       }
@@ -172,14 +172,14 @@ pub fn object_mutation_mapping_json(
       [["content_type"], ["metadata"], ["content_type", "metadata"]]
     DeleteObject => [[]]
   }
-  let permissions = Json::array(
-    binding.permissions.map(value => Json(value)),
-  )
+  let permissions = Json::array(binding.permissions.map(value => Json(value)))
   let rules : Array[Json] = field_sets.map(names => {
-    "effect_kind": Json((match binding.kind {
-      PatchMetadata => "update"
-      DeleteObject => "delete"
-    })),
+    "effect_kind": Json(
+      match binding.kind {
+        PatchMetadata => "update"
+        DeleteObject => "delete"
+      },
+    ),
     "selector_class": "id",
     "write_fields": Json::array(names.map(name => Json(name))),
     "permissions": permissions,

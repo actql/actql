@@ -120,7 +120,7 @@ fn valid_client_request_cid(value : String) -> Bool {
 }
 
 ///|
-fn valid_sha256_hex_from(value : String, start : Int) -> Bool {
+fn valid_sha256_hex_from(value : String, start : Int32) -> Bool {
   if value.length() != start + 64 {
     return false
   }
@@ -222,7 +222,7 @@ pub fn prepare_client_original_effect_request_identity(
   prepared : PreparedClientEffectComputation,
   authority_scope_cid : String,
   caller_request_id : String,
-  submitted_input_cid? : String? = None,
+  submitted_input_cid~ : String? = None,
 ) -> Result[ClientRequestIdentity, ClientRequestIdentityIssue] {
   let input = client_effect_original_input_intent_cid(prepared)
   if submitted_input_cid is Some(expected) &&

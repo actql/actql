@@ -14,9 +14,9 @@ pub(all) enum ValuesWireBoundIssue {
 pub struct ValuesWireBound {
   owner : ValuesResourceOwner
   proof : @wire.ProgramProofClaim
-  bytes : Int
-  nodes : Int
-  depth : Int
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
 }
 
 ///|
@@ -27,7 +27,7 @@ pub fn values_wire_bound_pipeline(
 }
 
 ///|
-pub fn values_wire_bound_step(value : ValuesWireBound) -> Int {
+pub fn values_wire_bound_step(value : ValuesWireBound) -> Int32 {
   values_resource_step(value.owner)
 }
 
@@ -61,11 +61,11 @@ pub fn values_wire_bound_contract(_v : ValuesWireBound) -> String {
 /// Re-measure bound typed values; integrity admission alone is insufficient.
 pub fn check_values_wire_bound(
   cells : ProgramOperationCells,
-  requirement_index : Int,
+  requirement_index : Int32,
   proof : @wire.ProgramProofClaim,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ValuesWireBound, ValuesWireBoundIssue] {
   let owner = match bound_values_resource_owner(cells, requirement_index) {
     Ok(value) => value

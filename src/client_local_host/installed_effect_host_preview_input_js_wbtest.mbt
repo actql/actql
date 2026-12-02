@@ -1,8 +1,8 @@
 ///|
 fn effect_host_preview_input_fixture(
-  standard? : Bool = false,
-  wide_controls? : Bool = false,
-  current? : () -> Unit = () => (),
+  standard~ : Bool = false,
+  wide_controls~ : Bool = false,
+  current~ : () -> Unit = () => (),
 ) -> (
   @publication_host.PreparedClientEffectComputation,
   @publication_host.ClientRequestIdentity,

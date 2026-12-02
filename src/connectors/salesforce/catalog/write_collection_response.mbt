@@ -1,9 +1,9 @@
 ///|
 pub(all) struct WriteCollectionResponseLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
 }
 
 ///|
@@ -50,14 +50,14 @@ pub struct WriteCollectionResponse {
 }
 
 ///|
-pub fn write_collection_result_count(value : WriteCollectionResponse) -> Int {
+pub fn write_collection_result_count(value : WriteCollectionResponse) -> Int32 {
   value.results.length()
 }
 
 ///|
 pub fn write_collection_result_at(
   value : WriteCollectionResponse,
-  index : Int,
+  index : Int32,
 ) -> WriteRowResult? {
   value.results.get(index)
 }
@@ -68,7 +68,7 @@ pub fn write_collection_result_at(
 /// no row ownership. This binding alone is not terminal outcome evidence.
 pub fn write_collection_bound_result_at(
   value : WriteCollectionResponse,
-  index : Int,
+  index : Int32,
 ) -> (String, WriteRowResult)? {
   guard value.row_preview_cids is Some(rows) &&
     rows.get(index) is Some(row_cid) &&
@@ -89,7 +89,7 @@ pub fn write_collection_response_sha256(
 /// The admitted request fixes both the operation and the row count. Neither
 /// may be supplied afresh when classifying a physical HTTP observation.
 pub fn project_write_collection_response_for_request(
-  http_status : Int,
+  http_status : Int32,
   bytes : Bytes,
   request : WriteCollectionRequest,
   limits : WriteCollectionResponseLimits,
@@ -222,7 +222,7 @@ fn collection_result(
 pub fn project_write_collection_response(
   bytes : Bytes,
   kind : WriteCollectionKind,
-  expected_count : Int,
+  expected_count : Int32,
   limits : WriteCollectionResponseLimits,
 ) -> Result[WriteCollectionResponse, WriteCollectionResponseIssue] {
   if limits.max_bytes < 0 ||

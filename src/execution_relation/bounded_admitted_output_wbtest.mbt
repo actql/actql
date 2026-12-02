@@ -1,8 +1,8 @@
 ///|
 fn stepped_output_fixture(
   values : ValueLimits,
-  work : Int,
-  workspace : Int,
+  work : Int32,
+  workspace : Int32,
 ) -> (AdmittedOutput, AdmittedOutputPreparation) {
   let owner = capture_fixture()
   let output = prepare_admitted_output(owner, Step(1), 2, values).unwrap()

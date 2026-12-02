@@ -13,24 +13,37 @@ test "inherited text-time pins resolve a closed graph with explicit leaves" {
     }
     seen.push(body)
     assert_eq(
-      @check_environment.inherited_text_time_contract(@check_environment.inherited_text_time_cid(body)),
+      @check_environment.inherited_text_time_contract(
+        @check_environment.inherited_text_time_cid(body),
+      ),
       Some(body),
     )
     let count = @check_environment.inherited_text_time_dependency_count(body)
     for index in 0..<count {
-      let edge = @check_environment.inherited_text_time_dependency_at(body, index).unwrap()
+      let edge = @check_environment.inherited_text_time_dependency_at(
+        body, index,
+      ).unwrap()
       assert_true(edge.pointer.has_prefix("/"))
       pending.push(edge.target)
       edges += 1
     }
     for invalid in [-2147483648, -1, count, 2147483647] {
-      assert_true(@check_environment.inherited_text_time_dependency_at(body, invalid) is None)
+      assert_true(
+        @check_environment.inherited_text_time_dependency_at(body, invalid)
+        is None,
+      )
     }
   }
   assert_eq(seen.length(), 11)
   assert_eq(edges, 12)
-  assert_eq(@check_environment.inherited_text_time_dependency_count(UnicodeData), 0)
-  assert_eq(@check_environment.inherited_text_time_dependency_count(RegexAst), 0)
+  assert_eq(
+    @check_environment.inherited_text_time_dependency_count(UnicodeData),
+    0,
+  )
+  assert_eq(
+    @check_environment.inherited_text_time_dependency_count(RegexAst),
+    0,
+  )
 }
 
 ///|

@@ -3,14 +3,20 @@ test "DOUBLE is the same unquoted numeric annotation as FLOAT64" {
   for target in ["FLOAT64", "DOUBLE", "dOuBlE"] {
     let text = "CAST(1.25 AS " + target + ")"
     let expression = @query_syntax.parse_expression(text, expression_limits()).unwrap()
-    let root = @query_syntax.expression_node(expression, @query_syntax.expression_root(expression)).unwrap()
+    let root = @query_syntax.expression_node(
+      expression,
+      @query_syntax.expression_root(expression),
+    ).unwrap()
     assert_eq(root.start, 0)
     assert_eq(root.end, text.length())
     guard root.kind is Cast(value, @query_syntax.CastType::Number) else {
       fail("numeric alias must retain the existing cast target")
     }
     assert_eq(kind(expression, value), Number("1.25"))
-    let array = @query_syntax.parse_expression("ARRAY<" + target + ">[]", expression_limits()).unwrap()
+    let array = @query_syntax.parse_expression(
+      "ARRAY<" + target + ">[]",
+      expression_limits(),
+    ).unwrap()
     guard kind(array, @query_syntax.expression_root(array))
       is ArrayConstructor(items, Some(@query_syntax.ArrayElementType::Number)) else {
       fail("numeric alias must retain the existing item annotation")
@@ -22,7 +28,10 @@ test "DOUBLE is the same unquoted numeric annotation as FLOAT64" {
 ///|
 test "numeric type aliases do not admit quoted names or separate FLOAT types" {
   for target in ["`DOUBLE`", "FLOAT", "FLOAT32", "DOUBLEISH"] {
-    guard @query_syntax.parse_expression("CAST(1 AS " + target + ")", expression_limits())
+    guard @query_syntax.parse_expression(
+        "CAST(1 AS " + target + ")",
+        expression_limits(),
+      )
       is Err(cast_error) else {
       fail("unsupported cast target must remain a syntax refusal")
     }
@@ -37,7 +46,10 @@ test "numeric type aliases do not admit quoted names or separate FLOAT types" {
         "Unsupported query cast type"
       },
     )
-    guard @query_syntax.parse_expression("ARRAY<" + target + ">[1]", expression_limits())
+    guard @query_syntax.parse_expression(
+        "ARRAY<" + target + ">[1]",
+        expression_limits(),
+      )
       is Err(array_error) else {
       fail("unsupported array target must remain a syntax refusal")
     }

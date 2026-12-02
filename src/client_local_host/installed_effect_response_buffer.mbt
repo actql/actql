@@ -8,8 +8,8 @@
 // unchanged, including failed prefixes. Headers/secret/Journal/TLS/runtime and
 // provider output are separate owners, never paid by this body inventory.
 fn installed_effect_response_buffer_representation(
-  max_response_bytes : Int,
-  response_read_quantum? : Int = 1,
+  max_response_bytes : Int32,
+  response_read_quantum~ : Int32 = 1,
 ) -> @execution.PreparationRepresentationUnits? {
   if max_response_bytes < 1 || response_read_quantum < 1 {
     return None
@@ -49,8 +49,8 @@ fn installed_effect_response_buffer_representation(
 /// cleanup observation or whole Host/secret/failed-child capacity. The caller
 /// separately backs quotation and composes every other overlapping owner.
 pub fn installed_effect_response_buffer_construction_capacity(
-  max_response_bytes : Int,
-  response_read_quantum? : Int = 1,
+  max_response_bytes : Int32,
+  response_read_quantum~ : Int32 = 1,
 ) -> @execution.ExecutionCapacity? {
   guard installed_effect_response_buffer_representation(
       max_response_bytes,
@@ -92,7 +92,7 @@ pub fn installed_effect_response_buffer_construction_capacity(
 // See pinned node v22.22.0 src/node_http_parser.cc TrackHeader and
 // on_headers_complete. No wrapper/VM/TLS tariff is defined here.
 fn installed_effect_response_headers_representation(
-  max_header_bytes : Int,
+  max_header_bytes : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if max_header_bytes < 1 {
     return None
@@ -138,7 +138,7 @@ fn installed_effect_response_headers_representation(
 // Raw/trailer dictionaries, parser flush vectors and byte prefixes belong to
 // the complete constructor peak, not this returned immutable header DATA.
 fn installed_effect_response_headers_retained_representation(
-  max_header_bytes : Int,
+  max_header_bytes : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if max_header_bytes < 1 {
     return None
@@ -171,7 +171,7 @@ fn installed_effect_response_headers_retained_representation(
 // Only an explicitly installed empty observation returns the outer Array with
 // no pairs/text. Full receive/parser backing is unchanged until success.
 fn installed_effect_empty_response_header_return(
-  max_header_bytes : Int,
+  max_header_bytes : Int32,
 ) -> (Int64, Int64)? {
   guard installed_effect_response_headers_retained_representation(
       max_header_bytes,
@@ -209,9 +209,9 @@ fn installed_effect_empty_response_header_return(
 /// native/provider output, requests, secrets, saved/failed overlap and control
 /// backing must still be composed by the selected original implementation.
 pub fn installed_effect_http_response_construction_capacity(
-  max_response_bytes : Int,
-  max_header_bytes : Int,
-  response_read_quantum? : Int = 1,
+  max_response_bytes : Int32,
+  max_header_bytes : Int32,
+  response_read_quantum~ : Int32 = 1,
 ) -> @execution.ExecutionCapacity? {
   guard installed_effect_response_buffer_construction_capacity(
       max_response_bytes,
@@ -260,9 +260,9 @@ pub fn installed_effect_http_response_construction_capacity(
 /// True says nothing about the remaining physical/Host/provider inventory.
 pub fn installed_effect_operation_response_backing_fits(
   original : ClientInstalledEffectOperationExtent,
-  max_response_bytes : Int,
-  max_header_bytes : Int,
-  response_read_quantum? : Int = 1,
+  max_response_bytes : Int32,
+  max_header_bytes : Int32,
+  response_read_quantum~ : Int32 = 1,
 ) -> Bool {
   if !original.physical_attempt {
     return false

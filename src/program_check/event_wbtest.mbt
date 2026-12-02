@@ -153,8 +153,8 @@ test "formal session rejects invalid bound gaps before exposing any later Stage"
     catch {
       Closure(
         Operations(
-          Scalars(InvalidValue(_, @pipeline.Milliseconds("n", signed=false)))
-        )
+          Scalars(InvalidValue(_, @pipeline.Milliseconds("n", signed=false))),
+        ),
       ) => ()
       error => raise error
     } noraise {

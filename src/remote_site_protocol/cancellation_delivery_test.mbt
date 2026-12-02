@@ -19,11 +19,17 @@ test "response and durable Coordinator project the same Cancel delivery decision
     ).unwrap()
     let initial = @remote_site_protocol.admit_durable_coordinator_dispatch_record(
       @utf8.encode(
-        @remote_site_protocol.coordinator_dispatch_admission_durable_json(admission).unwrap(),
+        @remote_site_protocol.coordinator_dispatch_admission_durable_json(
+          admission,
+        ).unwrap(),
       ),
     ).unwrap()
-    let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(admission, true).unwrap()
-    assert_false(@remote_site_protocol.coordinator_can_retire_cancellation_delivery(record))
+    let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(
+      admission, true,
+    ).unwrap()
+    assert_false(
+      @remote_site_protocol.coordinator_can_retire_cancellation_delivery(record),
+    )
     let body = "{\"version\":\"actql-remote-dispatch-response/0.1\",\"dispatch_request_cid\":\"" +
       @remote_site_protocol.dispatch_request_identity(request) +
       "\",\"revision\":1,\"state\":" +
@@ -35,20 +41,33 @@ test "response and durable Coordinator project the same Cancel delivery decision
       DispatchReply,
     ).unwrap()
     assert_eq(
-      @remote_site_protocol.remote_dispatch_response_can_retire_cancellation_delivery(response),
+      @remote_site_protocol.remote_dispatch_response_can_retire_cancellation_delivery(
+        response,
+      ),
       expected,
     )
-    let transition = @remote_site_protocol.prepare_coordinator_response_observation(record, response).unwrap()
+    let transition = @remote_site_protocol.prepare_coordinator_response_observation(
+      record, response,
+    ).unwrap()
     assert_true(
-      @remote_site_protocol.commit_coordinator_dispatch_transition(transition, false)
+      @remote_site_protocol.commit_coordinator_dispatch_transition(
+        transition, false,
+      )
       is Err(DurabilityUnconfirmed),
     )
-    assert_false(@remote_site_protocol.coordinator_can_retire_cancellation_delivery(record))
+    assert_false(
+      @remote_site_protocol.coordinator_can_retire_cancellation_delivery(record),
+    )
     let persisted = @remote_site_protocol.coordinator_dispatch_transition_durable_json(
       initial, transition,
     ).unwrap()
-    @remote_site_protocol.commit_coordinator_dispatch_transition(transition, true).unwrap()
-    assert_eq(@remote_site_protocol.coordinator_can_retire_cancellation_delivery(record), expected)
+    @remote_site_protocol.commit_coordinator_dispatch_transition(
+      transition, true,
+    ).unwrap()
+    assert_eq(
+      @remote_site_protocol.coordinator_can_retire_cancellation_delivery(record),
+      expected,
+    )
     // Reconstruct after losing the acknowledgement; replay changes no decision.
     let durable = @remote_site_protocol.admit_durable_coordinator_dispatch_record(
       @utf8.encode(persisted),
@@ -57,10 +76,24 @@ test "response and durable Coordinator project the same Cancel delivery decision
       @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap(),
       durable,
     ).unwrap()
-    assert_eq(@remote_site_protocol.coordinator_can_retire_cancellation_delivery(restored), expected)
-    let replay = @remote_site_protocol.prepare_coordinator_response_observation(restored, response).unwrap()
-    assert_true(@remote_site_protocol.coordinator_dispatch_transition_is_replay(replay))
+    assert_eq(
+      @remote_site_protocol.coordinator_can_retire_cancellation_delivery(
+        restored,
+      ),
+      expected,
+    )
+    let replay = @remote_site_protocol.prepare_coordinator_response_observation(
+      restored, response,
+    ).unwrap()
+    assert_true(
+      @remote_site_protocol.coordinator_dispatch_transition_is_replay(replay),
+    )
     @remote_site_protocol.commit_coordinator_dispatch_transition(replay, true).unwrap()
-    assert_eq(@remote_site_protocol.coordinator_can_retire_cancellation_delivery(restored), expected)
+    assert_eq(
+      @remote_site_protocol.coordinator_can_retire_cancellation_delivery(
+        restored,
+      ),
+      expected,
+    )
   }
 }

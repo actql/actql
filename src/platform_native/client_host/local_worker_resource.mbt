@@ -18,7 +18,7 @@ pub(all) enum NativeLocalWorkerResourceObservation {
   UnresolvedRecorded(
     String,
     @bootstrap.NativePreparedDomainTransport,
-    @resources.UnresolvedBackedExecutionOriginal
+    @resources.UnresolvedBackedExecutionOriginal,
   )
 }
 

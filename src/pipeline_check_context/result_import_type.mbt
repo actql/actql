@@ -15,8 +15,8 @@ struct ResultImportType {
   site : IncomingSite
   contract : @contract.Contract
   cid : String
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -25,10 +25,10 @@ struct ResultImportType {
 /// without serializing a complete text or copying the schema field array.
 pub fn identify_result_import_type(
   incoming : ProgramIncomingLinks,
-  index : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  index : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ResultImportType?, ResultImportTypeIssue] {
   if max_bytes < 0 || max_nodes < 0 || max_depth < 0 {
     return Err(InvalidLimits)
@@ -79,6 +79,6 @@ pub fn result_import_type_cid(v : ResultImportType) -> String {
 ///|
 /// Incremental emitted bytes/nodes; the containing Program must subtract these
 /// from its shared hash budget, including repeated incoming occurrences.
-pub fn result_import_type_usage(v : ResultImportType) -> (Int, Int) {
+pub fn result_import_type_usage(v : ResultImportType) -> (Int32, Int32) {
   (v.bytes, v.nodes)
 }

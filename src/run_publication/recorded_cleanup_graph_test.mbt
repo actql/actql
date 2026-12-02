@@ -4,7 +4,9 @@ fn recorded_cleanup_graph_fixture() -> @run_publication.RecordedRunPublication {
   let plan = admission_test_plan(admission_test_cid("1"))
   let prepared = admission_test_prepared(template, plan, "allow")
   let authorization = admission_test_authorization(prepared, "allowed", false)
-  let admission = @run_publication.admit_run_publication(template, prepared, authorization, plan).unwrap()
+  let admission = @run_publication.admit_run_publication(
+    template, prepared, authorization, plan,
+  ).unwrap()
   let definition = @run_publication.issue_run_definition(
     admission,
     "original-scope",
@@ -19,7 +21,10 @@ fn recorded_cleanup_graph_fixture() -> @run_publication.RecordedRunPublication {
   @run_publication.prepare_recorded_run_publication(
     admission,
     definition,
-    @run_publication.prepare_result_definition(admission_test_cid("1"), "answer").unwrap(),
+    @run_publication.prepare_result_definition(
+      admission_test_cid("1"),
+      "answer",
+    ).unwrap(),
   ).unwrap()
 }
 
@@ -48,7 +53,9 @@ test "recorded cleanup graph requires every original checked identity" {
   }
   // Cleanup matching is independent of execution expiry and cannot renew it.
   assert_false(
-    @run_publication.recorded_run_publication_current(recorded, "2026-10-07T00:00:00.000Z"),
+    @run_publication.recorded_run_publication_current(
+      recorded, "2026-10-07T00:00:00.000Z",
+    ),
   )
   assert_true(check(facts))
 }

@@ -69,7 +69,11 @@ test "current traverse homogeneous predicates reach the typed expression owner" 
       limits(),
     ).unwrap()
     // A homogeneous hop owns one predicate pair, reused at every depth.
-    let slots = @pipeline_typing.collect_expression_slots(pipeline, max_work=100, max_slots=2).unwrap()
+    let slots = @pipeline_typing.collect_expression_slots(
+      pipeline,
+      max_work=100,
+      max_slots=2,
+    ).unwrap()
     assert_eq(@pipeline_typing.expression_slot_count(slots), 2)
     assert_eq(
       @pipeline_typing.expression_slot_at(slots, 0).unwrap().consumer,
@@ -116,7 +120,12 @@ test "TRAIL without predicates has no slots while MATCH keeps the common express
       max_work=expected_work,
       max_slots=expected_slots,
     ).unwrap()
-    assert_true(physical_equal(@pipeline_typing.expression_slots_pipeline(slots), pipeline))
+    assert_true(
+      physical_equal(
+        @pipeline_typing.expression_slots_pipeline(slots),
+        pipeline,
+      ),
+    )
     assert_eq(@pipeline_typing.expression_slots_work(slots), expected_work)
     assert_eq(@pipeline_typing.expression_slot_count(slots), expected_slots)
     assert_true(
@@ -128,13 +137,19 @@ test "TRAIL without predicates has no slots while MATCH keeps the common express
       is Err(WorkLimit),
     )
     assert_true(@pipeline_typing.expression_slot_at(slots, -1) is None)
-    assert_true(@pipeline_typing.expression_slot_at(slots, expected_slots) is None)
+    assert_true(
+      @pipeline_typing.expression_slot_at(slots, expected_slots) is None,
+    )
     if expected_slots == 1 {
       let slot = @pipeline_typing.expression_slot_at(slots, 0).unwrap()
       assert_eq(slot.consumer, GraphMatchPredicate)
       assert_eq(slot.step, 0)
       assert_true(
-        @pipeline_typing.collect_expression_slots(pipeline, max_work=expected_work, max_slots=0)
+        @pipeline_typing.collect_expression_slots(
+          pipeline,
+          max_work=expected_work,
+          max_slots=0,
+        )
         is Err(SlotLimit),
       )
     }
@@ -388,7 +403,8 @@ test "current Graph graft preserves independent definition and property contract
     None,
     limits(),
   ).unwrap()
-  guard @pipeline_typing.carrier_at(checked, Step(0)) is Some(@carrier.GraphValue(graph)) else {
+  guard @pipeline_typing.carrier_at(checked, Step(0))
+    is Some(@carrier.GraphValue(graph)) else {
     fail("Graft must retain a Graph")
   }
   let profile = @carrier.graph_definition(graph)
@@ -514,7 +530,7 @@ test "current Graph checks Delta application while retaining runtime admission o
   assert_true(
     @pipeline_typing.operation_obligations_at(group, 4)
     is Some(
-      @pipeline_typing.DeltaRequirement(@graph.VerifyDeltaBaseBeforeTarget)
+      @pipeline_typing.DeltaRequirement(@graph.VerifyDeltaBaseBeforeTarget),
     ),
   )
 }

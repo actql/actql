@@ -5,9 +5,9 @@ fn expression(
   name : String?,
   visible : Map[String, (@contract.Contract, ReferenceTarget)],
   parameters : @parameter.Declarations?,
-  argument_domain? : @typing.ArgumentDomain? = None,
-  presence_schema? : @schema.Schema? = None,
-  root_null_context? : @contract.Contract? = None,
+  argument_domain~ : @typing.ArgumentDomain? = None,
+  presence_schema~ : @schema.Schema? = None,
+  root_null_context~ : @contract.Contract? = None,
 ) -> Binding raise Stop {
   let admitted = match
     @syntax.admit(source, {
@@ -112,7 +112,7 @@ fn check_impl(
   input : @schema.Schema,
   parameters : @parameter.Declarations?,
   limits : Limits,
-  group_prefix? : Array[@schema.FieldName] = [],
+  group_prefix~ : Array[@schema.FieldName] = [],
 ) -> CheckedOperation raise Stop {
   if limits.max_work < 0 ||
     limits.max_text_bytes < 0 ||

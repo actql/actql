@@ -182,7 +182,7 @@ test "completed close cursor does not call any Owner a second time" {
 ///|
 test "unopened resources preserve original environment through release pending" {
   let original = Ref(77)
-  let unopened : Ref[Int]? = None
+  let unopened : Ref[Int32]? = None
   let position = Ref(holder_cleanup_initial_position(unopened))
   assert_eq(position.val, 7)
   assert_eq(holder_cleanup_initial_position(Some(original)), 0)
@@ -223,7 +223,7 @@ test "unopened resources preserve original environment through release pending" 
 ///|
 test "unopened resources do not turn missing process hold into slot release" {
   let original = Ref(88)
-  let unopened : Ref[Int]? = None
+  let unopened : Ref[Int32]? = None
   let position = Ref(holder_cleanup_initial_position(unopened))
   let calls = Array::make(11, 0)
   let same_owner = Ref(true)
@@ -256,7 +256,7 @@ test "controller shutdown drives several pending original phases without another
   let ready = Ref(false)
   let attempts = Ref(0)
   let input_reads = Ref(0)
-  let pauses : Array[Int] = []
+  let pauses : Array[Int32] = []
   let facts = Ref(true)
   let interval = control_shutdown_cleanup_interval(0, 0, 0, 50)
   let returned = retain_holder_cleanup_lifetime(
@@ -295,7 +295,7 @@ test "controller shutdown pacing never turns an unconfirmed original close into 
   let original = Ref(29)
   let position = Ref(0)
   let calls = [0, 0, 0, 0]
-  let pauses : Array[Int] = []
+  let pauses : Array[Int32] = []
   let facts = Ref(true)
   for _ in 0..<3 {
     assert_false(

@@ -11,8 +11,8 @@ fn bigquery_record_limits() -> @bigquery_read.JobRecordLimits {
 
 ///|
 fn bigquery_record_wire(
-  body? : String = "original body",
-  job? : String = "original_job-1",
+  body~ : String = "original body",
+  job~ : String = "original_job-1",
 ) -> String {
   // This independent vector is not obtained from the record emitter.
   "{\"body\":" +

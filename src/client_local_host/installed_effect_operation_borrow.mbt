@@ -3,8 +3,8 @@ pub struct ClientInstalledEffectOperationBorrow {
   priv mut original : ClientInstalledEffectOperationBorrow?
   priv mut owner : ClientInstalledManagedRun?
   priv mut ledger : @resources.Ledger?
-  priv slot : Int
-  priv member_index : Int
+  priv slot : Int32
+  priv member_index : Int32
   priv mut extent : ClientInstalledEffectOperationExtent?
   // One original extent selection: owned input or detached successful output.
   priv mut input_selected : Bool
@@ -24,8 +24,8 @@ pub struct ClientInstalledEffectOperationBorrow {
 // operation token below funds provider bodies; this separate capacity token
 // keeps spent occurrence controls live after those bodies actually retire.
 fn installed_effect_operation_control_capacity(
-  children : Int,
-  recovery_members? : Int = 0,
+  children : Int32,
+  recovery_members~ : Int32 = 0,
 ) -> @execution.ExecutionCapacity? {
   if children < 0 || recovery_members < 0 {
     return None
@@ -265,10 +265,10 @@ pub fn borrow_installed_effect_operation(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   expected_plan : ClientInstalledEffectManagedPlan,
-  member_index : Int,
+  member_index : Int32,
   per_row : Bool,
-  operation_index : Int,
-  row_index : Int,
+  operation_index : Int32,
+  row_index : Int32,
   operation : String,
 ) -> Result[
   ClientInstalledEffectOperationBorrow,
@@ -290,10 +290,10 @@ pub fn retain_installed_effect_operation_construction(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   expected_plan : ClientInstalledEffectManagedPlan,
-  member_index : Int,
+  member_index : Int32,
   per_row : Bool,
-  operation_index : Int,
-  row_index : Int,
+  operation_index : Int32,
+  row_index : Int32,
   operation : String,
 ) -> Result[
   ClientInstalledEffectOperationBorrow,
@@ -312,10 +312,10 @@ fn select_installed_effect_operation_original(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   expected_plan : ClientInstalledEffectManagedPlan,
-  member_index : Int,
+  member_index : Int32,
   per_row : Bool,
-  operation_index : Int,
-  row_index : Int,
+  operation_index : Int32,
+  row_index : Int32,
   operation : String,
   defer_construction : Bool,
 ) -> Result[
@@ -354,13 +354,13 @@ fn borrow_installed_effect_operation_original(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   expected_plan : ClientInstalledEffectManagedPlan,
-  member_index : Int,
+  member_index : Int32,
   per_row : Bool,
-  operation_index : Int,
-  row_index : Int,
+  operation_index : Int32,
+  row_index : Int32,
   operation : String,
-  defer_construction? : Bool = false,
-  lookup_probes? : Ref[Int64]? = None,
+  defer_construction~ : Bool = false,
+  lookup_probes~ : Ref[Int64]? = None,
 ) -> Result[
   ClientInstalledEffectOperationBorrow,
   ClientInstalledManagedRunIssue,
@@ -546,7 +546,7 @@ fn refuse_installed_effect_operation_after_current(
 ///|
 fn require_installed_effect_operation(
   value : ClientInstalledEffectOperationBorrow,
-  lookup_probes? : Ref[Int64]? = None,
+  lookup_probes~ : Ref[Int64]? = None,
 ) -> Result[@resources.Ledger, ClientInstalledManagedRunIssue] {
   guard value.original is Some(original) && physical_equal(original, value) else {
     return Err(ForeignOriginal)
@@ -738,7 +738,7 @@ fn installed_effect_operation_reservation_issue(
     @resources.NodeManagedRunOperationIssue::Original(issue) => issue
     @resources.NodeManagedRunOperationIssue::Control(issue) => Ledger(issue)
     @resources.NodeManagedRunOperationIssue::Admission(
-      @resources.Resource(ResourceParked)
+      @resources.Resource(ResourceParked),
     ) => Ledger(ResourceParked)
     @resources.NodeManagedRunOperationIssue::Admission(issue) => Resource(issue)
   }
@@ -750,7 +750,7 @@ fn retain_installed_effect_operation_controls(
   owner : ClientInstalledManagedRun,
   previous : ClientEffectOperationControls?,
   reservation : @resources.CapacityReservation,
-  construction_deferred? : Bool = false,
+  construction_deferred~ : Bool = false,
 ) -> ClientEffectOperationControls {
   match previous {
     Some(control) => control
@@ -934,7 +934,7 @@ pub fn begin_installed_effect_operation_input(
 pub fn grow_installed_effect_operation_input(
   value : ClientInstalledEffectOperationBorrow,
   input : ClientInstalledEffectOperationExtent,
-  reuse_execution_peak? : Bool = false,
+  reuse_execution_peak~ : Bool = false,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   resize_installed_effect_operation_input(
     value,
@@ -949,7 +949,7 @@ fn resize_installed_effect_operation_input(
   value : ClientInstalledEffectOperationBorrow,
   input : ClientInstalledEffectOperationExtent,
   growing : Bool,
-  reuse_execution_peak? : Bool = false,
+  reuse_execution_peak~ : Bool = false,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   guard value.original is Some(original) && physical_equal(original, value) else {
     return Err(ForeignOriginal)
@@ -1139,7 +1139,7 @@ pub fn complete_installed_effect_owned_physical_operation(
 pub fn require_installed_effect_operation_response_headers(
   value : ClientInstalledEffectOperationBorrow,
   selected_names : Array[String],
-  max_header_bytes : Int,
+  max_header_bytes : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   guard value.original is Some(original) &&
     physical_equal(original, value) &&
@@ -1489,7 +1489,7 @@ pub fn begin_installed_effect_operation_control_construction(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   plan : ClientInstalledEffectManagedPlan,
-  native? : @execution.ExecutionCapacity? = None,
+  native~ : @execution.ExecutionCapacity? = None,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   resize_installed_effect_operation_control_construction(
     owner,
@@ -1552,9 +1552,9 @@ pub fn begin_installed_effect_operation_request_projection(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   plan : ClientInstalledEffectManagedPlan,
-  member_index : Int,
-  operation_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  operation_index : Int32,
+  row_index : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   resize_installed_effect_operation_control_construction(
     owner,
@@ -1575,8 +1575,8 @@ pub fn begin_installed_effect_operation_footprint_construction(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   plan : ClientInstalledEffectManagedPlan,
-  member_index : Int,
-  operation_index : Int,
+  member_index : Int32,
+  operation_index : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   resize_installed_effect_operation_control_construction(
     owner,
@@ -1618,11 +1618,11 @@ pub fn begin_installed_effect_operation_ledger_family(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   plan : ClientInstalledEffectManagedPlan,
-  counts : Array[Int],
-  max_entries : Int,
-  max_entry_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  counts : Array[Int32],
+  max_entries : Int32,
+  max_entry_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   resize_installed_effect_operation_control_construction(
     owner,
@@ -1643,10 +1643,10 @@ pub fn begin_installed_effect_operation_ledger_row(
   request : @publication_host.ClientRequestIdentity,
   plan : ClientInstalledEffectManagedPlan,
   kind : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  response_bytes : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  response_bytes : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   resize_installed_effect_operation_control_construction(
     owner,
@@ -1664,7 +1664,7 @@ pub fn grow_installed_effect_operation_ledger_history(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   plan : ClientInstalledEffectManagedPlan,
-  count : Int,
+  count : Int32,
   wire_units : Int64,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   resize_installed_effect_operation_control_construction(
@@ -1772,8 +1772,8 @@ pub fn begin_installed_effect_operation_ledger_codec(
   request : @publication_host.ClientRequestIdentity,
   plan : ClientInstalledEffectManagedPlan,
   wire : String?,
-  nodes : Int,
-  depth : Int,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   resize_installed_effect_operation_control_construction(
     owner,
@@ -1795,8 +1795,8 @@ pub fn begin_installed_effect_operation_receipt_codec(
   request : @publication_host.ClientRequestIdentity,
   plan : ClientInstalledEffectManagedPlan,
   wire : String,
-  nodes : Int,
-  depth : Int,
+  nodes : Int32,
+  depth : Int32,
   receipt_wire : Bool,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   resize_installed_effect_operation_control_construction(
@@ -1834,18 +1834,18 @@ fn resize_installed_effect_operation_control_construction(
   request : @publication_host.ClientRequestIdentity,
   expected_plan : ClientInstalledEffectManagedPlan,
   active : Bool,
-  input_wire? : String? = None,
-  grant_construction? : Bool = false,
-  request_projection? : (Int, Int, Int)? = None,
-  footprint_construction? : (Int, Int)? = None,
-  ledger_open? : String? = None,
-  ledger_family? : (Array[Int], Int, Int, Int, Int)? = None,
-  ledger_row? : (String, Int, Int, Int, Int)? = None,
-  ledger_history? : (Int, Int64)? = None,
-  receipt_codec? : Bool? = None,
-  ledger_codec? : (Bool, String?, Int, Int)? = None,
-  native_construction? : @execution.ExecutionCapacity? = None,
-  member_receipt_construction? : @execution.ExecutionCapacity? = None,
+  input_wire~ : String? = None,
+  grant_construction~ : Bool = false,
+  request_projection~ : (Int32, Int32, Int32)? = None,
+  footprint_construction~ : (Int32, Int32)? = None,
+  ledger_open~ : String? = None,
+  ledger_family~ : (Array[Int32], Int32, Int32, Int32, Int32)? = None,
+  ledger_row~ : (String, Int32, Int32, Int32, Int32)? = None,
+  ledger_history~ : (Int32, Int64)? = None,
+  receipt_codec~ : Bool? = None,
+  ledger_codec~ : (Bool, String?, Int32, Int32)? = None,
+  native_construction~ : @execution.ExecutionCapacity? = None,
+  member_receipt_construction~ : @execution.ExecutionCapacity? = None,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   guard owner.original is Some(original) && physical_equal(original, owner) else {
     return Err(ForeignOriginal)
@@ -2288,14 +2288,14 @@ fn installed_effect_host_preview_input_capacity(
   plan : ClientInstalledEffectManagedPlan,
   wire : String,
 ) -> Result[@execution.ExecutionCapacity, ClientInstalledManagedRunIssue] {
-  let mut maximum : Int? = None
+  let mut maximum : Int32? = None
   for demand in plan.operations {
     for extent in demand.member_extents {
       if extent.host_input_limits is Some(limits) {
         maximum = Some(
           match maximum {
             None => limits.max_input_bytes
-            Some(old) => Int::min(old, limits.max_input_bytes)
+            Some(old) => Int32::min(old, limits.max_input_bytes)
           },
         )
       }
@@ -2357,7 +2357,7 @@ fn installed_effect_host_preview_input_capacity(
 // still reserve their own bytes, transfer and attempts at their real entrance.
 fn installed_effect_control_capacity_for_rows(
   plan : ClientInstalledEffectManagedPlan,
-  rows : Int,
+  rows : Int32,
 ) -> (@execution.ExecutionCapacity, Int64)? {
   if rows < 0 || rows > plan.rows {
     return None
@@ -2581,7 +2581,7 @@ pub fn retain_installed_effect_recovered_input_inventory(
       count <= plan.rows else {
       return Err(InsufficientCapacity)
     }
-    rows = Int::max(rows, count)
+    rows = Int32::max(rows, count)
   }
   // A live capture may already back a larger input than its selected changes.
   // Keep that original inventory and reservation; recovery never shrinks it.
@@ -2618,7 +2618,7 @@ fn retain_installed_effect_control_row_inventory(
   plan : ClientInstalledEffectManagedPlan,
   ledger : @resources.Ledger,
   control : ClientEffectOperationControls,
-  rows : Int,
+  rows : Int32,
   check_inventory : () -> Result[Unit, ClientInstalledManagedRunIssue],
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   if rows < 0 || rows > plan.rows {
@@ -2676,13 +2676,13 @@ fn retain_installed_effect_control_row_inventory(
 fn installed_effect_control_capacity(
   control : ClientEffectOperationControls?,
   plan : ClientInstalledEffectManagedPlan,
-  input? : (String, @execution.ExecutionCapacity)? = None,
-  codec_workspace? : Int64? = None,
-  captured_rows? : Int? = None,
-  codec_retained? : Int64? = None,
-  constructor_frame? : ClientEffectControlConstructorFrame?? = None,
-  dependency_capacity? : @execution.ExecutionCapacity? = None,
-  native_output_retained? : Int64? = None,
+  input~ : (String, @execution.ExecutionCapacity)? = None,
+  codec_workspace~ : Int64? = None,
+  captured_rows~ : Int32? = None,
+  codec_retained~ : Int64? = None,
+  constructor_frame~ : ClientEffectControlConstructorFrame?? = None,
+  dependency_capacity~ : @execution.ExecutionCapacity? = None,
+  native_output_retained~ : Int64? = None,
 ) -> (@execution.ExecutionCapacity, Int64)? {
   let selected = match input {
     Some(value) => Some(value)

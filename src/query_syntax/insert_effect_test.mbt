@@ -30,7 +30,10 @@ test "INSERT is terminal and retains record operator name disambiguation" {
       " INSERT crm.records (Name) VALUES ('original')",
       query_limits(),
     ).unwrap()
-    assert_eq(@query_syntax.terminal_insert_effect(query).unwrap().name.unwrap().value, name)
+    assert_eq(
+      @query_syntax.terminal_insert_effect(query).unwrap().name.unwrap().value,
+      name,
+    )
     assert_true(@query_syntax.terminal_effect(query) is None)
     assert_true(@query_syntax.terminal_short_command_effect(query) is None)
     assert_true(@query_syntax.terminal_store_effect(query) is None)
@@ -42,7 +45,10 @@ test "INSERT is terminal and retains record operator name disambiguation" {
       "FROM incoming |> EFFECT INSERT crm.records (Name, age) VALUES ('a')", "FROM incoming |> EFFECT INSERT crm.records (Name) |> SELECT Name",
       "WITH q AS (FROM incoming |> EFFECT INSERT crm.records (Name)) FROM q", "CREATE TABLE output AS (FROM incoming |> EFFECT INSERT crm.records (Name))",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -55,8 +61,16 @@ test "INSERT getter owns field lists and original VALUES occurrences" {
   let clause = @query_syntax.terminal_insert_effect(query).unwrap()
   clause.fields.clear()
   clause.values.unwrap().clear()
-  assert_eq(@query_syntax.terminal_insert_effect(query).unwrap().fields.length(), 1)
-  assert_eq(@query_syntax.terminal_insert_effect(query).unwrap().values.unwrap().length(), 1)
+  assert_eq(
+    @query_syntax.terminal_insert_effect(query).unwrap().fields.length(),
+    1,
+  )
+  assert_eq(
+    @query_syntax.terminal_insert_effect(query).unwrap().values
+    .unwrap()
+    .length(),
+    1,
+  )
   let command = @query_syntax.parse_query(
     "FROM incoming |> EFFECT COMMAND insert.events ID id",
     query_limits(),
@@ -64,8 +78,9 @@ test "INSERT getter owns field lists and original VALUES occurrences" {
   assert_true(@query_syntax.terminal_insert_effect(command) is None)
   assert_eq(
     @query_syntax.terminal_short_command_effect(command).unwrap().operation.map(part => {
-      part.value
-    }),
+        part.value
+      },
+    ),
     ["insert", "events"],
   )
 }

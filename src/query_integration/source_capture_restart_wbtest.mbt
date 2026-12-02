@@ -28,7 +28,7 @@ fn[T] source_restart_ok(
 
 ///|
 fn source_restart_requirement(
-  id? : String = "p",
+  id~ : String = "p",
 ) -> (@planning.QueryRequirement, @query.QuerySequence) raise {
   let (program, sequence) = query_program_fixture(id~)
   let requirement = @planning.prepare_query_requirement(

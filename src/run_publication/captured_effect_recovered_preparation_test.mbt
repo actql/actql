@@ -14,7 +14,10 @@ test "recovered captured Effect inventory retains complete typed DATA and binds 
     },
   ).unwrap()
   assert_true(
-    physical_equal(@run_publication.prepared_captured_effect_run_contract(prepared), captured),
+    physical_equal(
+      @run_publication.prepared_captured_effect_run_contract(prepared),
+      captured,
+    ),
   )
   assert_eq(
     @run_publication.captured_effect_dependency_inventory_json(
@@ -65,13 +68,23 @@ test "recovered captured Effect inventory retains complete typed DATA and binds 
     is Err(EvidenceInventoryMismatch(_)),
   )
   assert_true(
-    @run_publication.prepare_recovered_captured_effect_run(chain.receipt, 65536, 4096, 32, _ => {
-      true
-    })
+    @run_publication.prepare_recovered_captured_effect_run(
+      chain.receipt,
+      65536,
+      4096,
+      32,
+      _ => true,
+    )
     is Err(InvalidBody),
   )
   assert_true(
-    @run_publication.prepare_recovered_captured_effect_run(captured, 65536, 4096, 32, _ => false)
+    @run_publication.prepare_recovered_captured_effect_run(
+      captured,
+      65536,
+      4096,
+      32,
+      _ => false,
+    )
     is Err(ReferenceLimit),
   )
 }
@@ -107,15 +120,22 @@ test "prepared dependency inventory retains exact nonempty root DATA without cal
     32,
   ).unwrap()
   roots.clear()
-  let funded = @run_publication.issue_prepared_captured_effect_dependency_inventory(prepared, _ => {
-    true
-  }).unwrap()
+  let funded = @run_publication.issue_prepared_captured_effect_dependency_inventory(
+    prepared,
+    _ => true,
+  ).unwrap()
   for inventory in [legacy, funded] {
     assert_true(
-      @run_publication.captured_effect_dependency_inventory_matches_roots(inventory, [body]),
+      @run_publication.captured_effect_dependency_inventory_matches_roots(
+        inventory,
+        [body],
+      ),
     )
     assert_false(
-      @run_publication.captured_effect_dependency_inventory_matches_roots(inventory, []),
+      @run_publication.captured_effect_dependency_inventory_matches_roots(
+        inventory,
+        [],
+      ),
     )
     assert_false(
       @run_publication.captured_effect_dependency_inventory_matches_roots(
@@ -146,9 +166,10 @@ test "aligned prepared inventory rechecks the closure when an original Source se
     32,
     _ => true,
   ).unwrap()
-  let issued = @run_publication.issue_prepared_captured_effect_dependency_inventory(prepared, _ => {
-    true
-  }).unwrap()
+  let issued = @run_publication.issue_prepared_captured_effect_dependency_inventory(
+    prepared,
+    _ => true,
+  ).unwrap()
   let legacy = @run_publication.admit_captured_effect_source_dependencies(
     [source],
     @run_publication.captured_effect_dependency_inventory_json(issued),

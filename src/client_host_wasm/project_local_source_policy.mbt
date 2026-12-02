@@ -10,7 +10,7 @@ priv struct StoredPortableLocalSourcePolicy {
 }
 
 ///|
-fn portable_local_source_policy_capacity(bytes : Int) -> Int64? {
+fn portable_local_source_policy_capacity(bytes : Int32) -> Int64? {
   guard bytes > 0 &&
     bytes <= 8192 &&
     @decode.preserving_json_admission_construction_inventory(bytes, 7, 1)

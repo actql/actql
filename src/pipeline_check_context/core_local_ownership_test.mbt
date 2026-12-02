@@ -19,11 +19,18 @@ test "imported validation visits do not become consumer Unit operation roots" {
         ),
       ),
     )
-    for visit in 0..<@pipeline_check_context.program_identity_producer_count(identity, stage).unwrap() {
-      let pipeline = @pipeline_check_context.program_identity_producer_at(identity, stage, visit).unwrap()
+    for
+      visit in 0..<@pipeline_check_context.program_identity_producer_count(
+        identity, stage,
+      ).unwrap() {
+      let pipeline = @pipeline_check_context.program_identity_producer_at(
+        identity, stage, visit,
+      ).unwrap()
       let owned = physical_equal(pipeline, authored)
       assert_eq(
-        @pipeline_check_context.program_identity_producer_is_local(identity, stage, visit),
+        @pipeline_check_context.program_identity_producer_is_local(
+          identity, stage, visit,
+        ),
         Some(owned),
       )
       if owned {
@@ -45,7 +52,16 @@ test "imported validation visits do not become consumer Unit operation roots" {
   }
   assert_eq(local_visits, 2)
   assert_true(imported > 0)
-  assert_true(@pipeline_check_context.program_identity_producer_is_local(identity, -1, 0) is None)
-  assert_true(@pipeline_check_context.program_identity_producer_is_local(identity, 0, -1) is None)
-  assert_true(@pipeline_check_context.program_identity_producer_is_local(identity, 2, 0) is None)
+  assert_true(
+    @pipeline_check_context.program_identity_producer_is_local(identity, -1, 0)
+    is None,
+  )
+  assert_true(
+    @pipeline_check_context.program_identity_producer_is_local(identity, 0, -1)
+    is None,
+  )
+  assert_true(
+    @pipeline_check_context.program_identity_producer_is_local(identity, 2, 0)
+    is None,
+  )
 }

@@ -183,7 +183,10 @@ test "native HMAC authenticates exact bytes with independent RFC 4231 vectors" {
     library.verify_hmac_sha256(key, @utf8.encode("e\u0301\n"), decomposed),
     Ok(false),
   )
-  assert_eq(library.hmac_sha256(Bytes::make(0, b'\x00'), b"message"), Err(InvalidInput))
+  assert_eq(
+    library.hmac_sha256(Bytes::make(0, b'\x00'), b"message"),
+    Err(InvalidInput),
+  )
   assert_eq(
     library.hmac_sha256(Bytes::make(4097, 0), b"message"),
     Err(InvalidInput),

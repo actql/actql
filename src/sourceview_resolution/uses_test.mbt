@@ -27,8 +27,14 @@ fn check_pipeline_uses_fixture(
       "\",\"fields\":[\"id\"]}}}"
     let source_inputs = fixture_inputs(input, stage_bodies=Some(body))
     let source = @inputs.source(source_inputs)
-    let resolved = @sourceview_resolution.resolve(source_inputs, catalog, caps()).unwrap()
-    let prepared = @sourceview_resolution.prepare_pipeline_inputs(resolved, 10000000).unwrap()
+    let resolved = @sourceview_resolution.resolve(
+      source_inputs,
+      catalog,
+      caps(),
+    ).unwrap()
+    let prepared = @sourceview_resolution.prepare_pipeline_inputs(
+      resolved, 10000000,
+    ).unwrap()
     let registrations = [
       @sourceview_resolution.pipeline_input_at(prepared, 0, 2).unwrap(),
       @sourceview_resolution.pipeline_input_at(prepared, 0, 0).unwrap(),
@@ -55,7 +61,9 @@ fn check_pipeline_uses_fixture(
       max_text_bytes: 1000000,
       max_depth: 100,
     }).unwrap()
-    let v = @sourceview_resolution.collect_pipeline_uses(attachment, results, 1000000).unwrap()
+    let v = @sourceview_resolution.collect_pipeline_uses(
+      attachment, results, 1000000,
+    ).unwrap()
     let expected : Array[Array[@sourceview_resolution.SourceUse]] = if empty {
       [[], [ResultInput(0)], []]
     } else {
@@ -72,29 +80,58 @@ fn check_pipeline_uses_fixture(
       ]
     }
     for i in 0..<3 {
-      assert_eq(@sourceview_resolution.pipeline_use_count(v, i), Some(expected[i].length()))
+      assert_eq(
+        @sourceview_resolution.pipeline_use_count(v, i),
+        Some(expected[i].length()),
+      )
       for j in 0..<expected[i].length() {
-        assert_eq(@sourceview_resolution.pipeline_use_at(v, i, j), Some(expected[i][j]))
+        assert_eq(
+          @sourceview_resolution.pipeline_use_at(v, i, j),
+          Some(expected[i][j]),
+        )
       }
-      assert_true(@sourceview_resolution.pipeline_use_at(v, i, expected[i].length()) is None)
+      assert_true(
+        @sourceview_resolution.pipeline_use_at(v, i, expected[i].length())
+        is None,
+      )
     }
     assert_true(@sourceview_resolution.pipeline_use_count(v, -1) is None)
     assert_true(@sourceview_resolution.pipeline_use_at(v, 3, 0) is None)
-    assert_true(physical_equal(@sourceview_resolution.pipeline_uses_attachment(v), attachment))
-    assert_true(physical_equal(@sourceview_resolution.pipeline_uses_results(v), results))
     assert_true(
-      @sourceview_resolution.collect_pipeline_uses(attachment, results, @sourceview_resolution.pipeline_uses_work(v)) is Ok(_),
+      physical_equal(
+        @sourceview_resolution.pipeline_uses_attachment(v),
+        attachment,
+      ),
     )
     assert_true(
-      @sourceview_resolution.collect_pipeline_uses(attachment, results, @sourceview_resolution.pipeline_uses_work(v) - 1)
+      physical_equal(@sourceview_resolution.pipeline_uses_results(v), results),
+    )
+    assert_true(
+      @sourceview_resolution.collect_pipeline_uses(
+        attachment,
+        results,
+        @sourceview_resolution.pipeline_uses_work(v),
+      )
+      is Ok(_),
+    )
+    assert_true(
+      @sourceview_resolution.collect_pipeline_uses(
+        attachment,
+        results,
+        @sourceview_resolution.pipeline_uses_work(v) - 1,
+      )
       is Err(WorkLimit),
     )
     assert_true(
-      @sourceview_resolution.collect_pipeline_uses(attachment, results, -1) is Err(InvalidLimits),
+      @sourceview_resolution.collect_pipeline_uses(attachment, results, -1)
+      is Err(InvalidLimits),
     )
-    let foreign = @sourceview_resolution.attach_pipeline_inputs(prepared, stage, 10000000).unwrap()
+    let foreign = @sourceview_resolution.attach_pipeline_inputs(
+      prepared, stage, 10000000,
+    ).unwrap()
     assert_true(
-      @sourceview_resolution.collect_pipeline_uses(foreign, results, 1000000) is Err(ForeignResults),
+      @sourceview_resolution.collect_pipeline_uses(foreign, results, 1000000)
+      is Err(ForeignResults),
     )
     registrations.clear()
     pipelines.clear()

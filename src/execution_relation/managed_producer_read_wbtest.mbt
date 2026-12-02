@@ -2,9 +2,9 @@
 fn managed_read_fixture(
   owner : @lower.BoundPrepared,
   live : Ref[Bool],
-  index_cells? : Int,
-  row_count? : Int = 2,
-) -> ManagedCompletedOutput[Int] raise {
+  index_cells? : Int32,
+  row_count~ : Int32 = 2,
+) -> ManagedCompletedOutput[Int32] raise {
   let preparation = prepare_completion(
     registered_relation_contracts(),
     prepared_sequence(owner),

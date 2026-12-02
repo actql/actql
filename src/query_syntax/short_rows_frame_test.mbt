@@ -5,7 +5,10 @@ test "short ROWS frame preserves boundary and supplies only the implicit end" {
       ("UNBOUNDED PRECEDING", @query_syntax.FrameBoundary::UnboundedPreceding),
       ("CURRENT ROW", @query_syntax.FrameBoundary::CurrentRow),
       ("2 PRECEDING", @query_syntax.FrameBoundary::Preceding(2L)),
-      ("@before PRECEDING", @query_syntax.FrameBoundary::PrecedingParameter("before")),
+      (
+        "@before PRECEDING",
+        @query_syntax.FrameBoundary::PrecedingParameter("before"),
+      ),
     ] {
     let query = @query_syntax.parse_query(
       "SELECT SUM(amount) OVER (ORDER BY id ROWS " +

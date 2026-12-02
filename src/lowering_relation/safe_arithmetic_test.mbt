@@ -65,7 +65,7 @@ test "SAFE arithmetic does not silently replace the legacy safe_div owner" {
   assert_true(
     @lowering_relation.lower_expression(owner, 1, 0, expression_limits())
     is Err(
-      { kind: @lowering_relation.ExpressionNotImplemented("safe_div"), .. }
+      { kind: @lowering_relation.ExpressionNotImplemented("safe_div"), .. },
     ),
   )
 }

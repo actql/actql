@@ -59,17 +59,17 @@ test "same-stage acquired serialized Model preserves original capture module inp
           @checked.SourceView(
             @context.SourceViewContextIssue::Program(
               @context.SourceViewProgramIssue::Program(
-                @stage_results.LocalProgramIssue::Pipeline(stage, issue)
-              )
-            )
-          )
+                @stage_results.LocalProgramIssue::Pipeline(stage, issue),
+              ),
+            ),
+          ),
         ) =>
           "Source.SourceView.Program.Pipeline/" +
           stage.to_string() +
           "/" +
           @debug.to_string(issue.kind)
         @checked.Source(
-          @checked.SourceView(@context.SourceViewContextIssue::Program(reason))
+          @checked.SourceView(@context.SourceViewContextIssue::Program(reason)),
         ) => {
           let branch = match reason {
             @context.SourceViewProgramIssue::InvalidLimits => "InvalidLimits"
@@ -105,11 +105,11 @@ test "same-stage acquired serialized Model preserves original capture module inp
                 @stage_results.LocalProgramIssue::SourceViewStageCount =>
                   "Program.SourceViewStageCount"
                 @stage_results.LocalProgramIssue::MissingSourceViewRegistrations(
-                  _
+                  _,
                 ) => "Program.MissingSourceViewRegistrations"
                 @stage_results.LocalProgramIssue::InvalidSourceViewRegistration(
                   _,
-                  _
+                  _,
                 ) => "Program.InvalidSourceViewRegistration"
                 @stage_results.LocalProgramIssue::UnsupportedReceipt(_, _) =>
                   "Program.UnsupportedReceipt"
@@ -157,10 +157,14 @@ test "same-stage acquired serialized Model preserves original capture module inp
     }
   }
   let prepared = match
-    (Ok(compile_program_check_preparation(
-      child,
-      @publication_host.client_standard_program_preparation_limits(),
-    )) catch { issue => Err(issue) }) {
+    (Ok(
+      compile_program_check_preparation(
+        child,
+        @publication_host.client_standard_program_preparation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }) {
     Ok(value) => value
     Err(WrongPhase) =>
       fail("same-stage checked fixture: WrongPhase/" + semantic)

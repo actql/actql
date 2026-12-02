@@ -1,9 +1,9 @@
 ///|
 pub(all) struct Limits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 ///|
@@ -20,15 +20,15 @@ pub enum Issue {
 ///|
 #derive(Eq, Debug)
 pub(all) struct Usage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
 }
 
 ///|
 struct Prepared {
   source : @stages.Source
-  stage : Int
+  stage : Int32
   entries : Array[(String, @local_input.Checked)]
   usage : Usage
   sourceviews : @sourceviews.Inputs?
@@ -38,7 +38,7 @@ struct Prepared {
 struct Attached {
   prepared : Prepared
   stage : @stages.CollectedStage
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -47,9 +47,9 @@ struct Attached {
 /// validated SourceView collection owned by this exact Program source.
 pub fn prepare(
   source : @stages.Source,
-  stage_index : Int,
+  stage_index : Int32,
   limits : Limits,
-  sourceviews? : @sourceviews.Inputs? = None,
+  sourceviews~ : @sourceviews.Inputs? = None,
 ) -> Result[Prepared, Issue] {
   if limits.max_work < 0 ||
     limits.max_nodes < 0 ||
@@ -145,12 +145,12 @@ pub fn sourceview_inputs(v : Prepared) -> @sourceviews.Inputs? {
 }
 
 ///|
-pub fn count(v : Prepared) -> Int {
+pub fn count(v : Prepared) -> Int32 {
   v.entries.length()
 }
 
 ///|
-pub fn entry_at(v : Prepared, index : Int) -> (String, @local_input.Checked)? {
+pub fn entry_at(v : Prepared, index : Int32) -> (String, @local_input.Checked)? {
   v.entries.get(index)
 }
 
@@ -165,14 +165,14 @@ pub fn source(v : Prepared) -> @stages.Source {
 }
 
 ///|
-pub fn stage_index(v : Prepared) -> Int {
+pub fn stage_index(v : Prepared) -> Int32 {
   v.stage
 }
 
 ///|
 pub fn input_at(
   v : Prepared,
-  index : Int,
+  index : Int32,
 ) -> (String, @pipeline.InputContract)? {
   v.entries
   .get(index)
@@ -193,7 +193,7 @@ pub fn input_at(
 pub fn attach(
   prepared : Prepared,
   stage : @stages.CollectedStage,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[Attached, Issue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -215,7 +215,7 @@ pub fn attach(
     return Err(BudgetExceeded)
   }
   remaining -= count
-  let registered : Map[String, Int] = Map([])
+  let registered : Map[String, Int32] = Map([])
   for i in 0..<count {
     let (name, _) = @pipeline.input_at(pipeline, i).unwrap()
     registered[name] = i
@@ -255,6 +255,6 @@ pub fn attached_stage(v : Attached) -> @stages.CollectedStage {
 }
 
 ///|
-pub fn attached_work(v : Attached) -> Int {
+pub fn attached_work(v : Attached) -> Int32 {
   v.work
 }

@@ -29,10 +29,10 @@ pub fn client_program_installed_node_model_deadline_capacity() -> Array[Int64] {
 /// Additional expected-wire and serial verification demand on the SAME Read.
 #export_name("clientProgramInstalledNodeModelSdkV4RequestCapacity")
 pub fn client_program_installed_node_model_sdk_v4_request_capacity(
-  max_rows : Int,
-  max_request_bytes : Int,
-  projection_nodes : Int,
-  projection_depth : Int,
+  max_rows : Int32,
+  max_request_bytes : Int32,
+  projection_nodes : Int32,
+  projection_depth : Int32,
 ) -> Array[Int64] {
   match
     @client_local_host.installed_node_model_sdk_v4_request_capacity(
@@ -54,9 +54,9 @@ pub fn client_program_prepare_installed_effect_capture_recovery(
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @client_local_host.ClientInstalledEffectCaptureRecovery,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -86,7 +86,7 @@ pub fn client_program_begin_installed_effect_capture_validation(
 #export_name("clientProgramInstalledEffectCapturePublicationInputLimit")
 pub fn client_program_installed_effect_capture_publication_input_limit(
   original : @client_local_host.ClientInstalledEffectCaptureRecovery,
-) -> Result[Int, @client_local_host.ClientInstalledManagedRunIssue] {
+) -> Result[Int32, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.installed_effect_capture_publication_input_limit(original)
 }
 
@@ -97,9 +97,9 @@ pub fn client_program_begin_installed_effect_capture_publication(
   issue : Bool,
   contracts : Array[@publication.PublicationContract],
   receipt_wires : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.begin_installed_effect_capture_publication(
     original, issue, contracts, receipt_wires, max_bytes, max_nodes, max_depth,
@@ -110,7 +110,7 @@ pub fn client_program_begin_installed_effect_capture_publication(
 #export_name("clientProgramReserveInstalledEffectCaptureRecovery")
 pub fn client_program_reserve_installed_effect_capture_recovery(
   original : @client_local_host.ClientInstalledEffectCaptureRecovery,
-  encrypted_bytes : Int,
+  encrypted_bytes : Int32,
 ) -> Result[Unit, @client_local_host.ClientInstalledManagedRunIssue] {
   @client_local_host.reserve_installed_effect_capture_recovery(
     original, encrypted_bytes,
@@ -134,10 +134,10 @@ pub fn client_program_reserve_request_effect_capture_recovery(
   input : ClientLocalPreparationInputOriginal,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  encrypted_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  encrypted_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.reserve_request_effect_capture_recovery(
     parent, input, request, definition, encrypted_bytes, max_wire_bytes, max_nodes,
@@ -154,9 +154,9 @@ pub fn client_program_reserve_request_model_recovery_materials(
   input : ClientLocalPreparationInputOriginal,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  count : Int,
-  wire_at : (Int) -> String,
-  containers : Int,
+  count : Int32,
+  wire_at : (Int32) -> String,
+  containers : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.reserve_request_model_recovery_materials(
     parent, input, request, definition, count, wire_at, containers,
@@ -184,9 +184,9 @@ pub fn client_program_prepare_request_model_contract_materials(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  count : Int,
-  wire_at : (Int) -> String,
-  container_count : Int,
+  count : Int32,
+  wire_at : (Int32) -> String,
+  container_count : Int32,
 ) -> ClientNodeReply[Unit, ClientRequestProgramModuleBridgeIssue] {
   let result = Ok(
     @client_local_host.prepare_request_model_contract_materials(
@@ -418,7 +418,7 @@ fn prepare_request_model_graph_with_file_declarations(
   execution : @check_environment.ModelExecutionContract,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
   keyed_file_declarations : Array[@client_row_source_host.RowDeclaration]?,
-  provider? : @model.ModelProvider? = None,
+  provider~ : @model.ModelProvider? = None,
 ) -> @publication_host.ClientInferPlanGraph raise ClientRequestProgramModuleBridgeIssue {
   let manifests = match client_generated_compilation_manifests() {
     Ok(value) => value
@@ -709,10 +709,10 @@ pub fn client_program_reserve_request_http_input(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  wire : Int,
-  chunks : Int,
-  quantum : Int,
-  wire_limit : Int,
+  wire : Int32,
+  chunks : Int32,
+  quantum : Int32,
+  wire_limit : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.reserve_request_http_input(
     parent, input, wire, chunks, quantum, wire_limit,
@@ -813,7 +813,9 @@ pub fn client_program_parse_request_query_syntax(
     Ok(value) => value
   }
   let result = Ok(
-    @client_local_host.parse_request_query_syntax(parent, input, document, format),
+    @client_local_host.parse_request_query_syntax(
+      parent, input, document, format,
+    ),
   ) catch {
     issue => Err(issue)
   }
@@ -906,7 +908,7 @@ pub fn client_program_advance_program_json_preparation(
     ClientLocalPreparationInputOriginal,
     Unit,
   ],
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[
   @source.JsonSourcePreflightPoll,
   @client_local_host.ClientProgramJsonPreparationIssue,
@@ -1307,7 +1309,7 @@ pub fn client_program_preparation_capacity_refusal(
 #export_name("strategyCapturedRunPreparationLimits")
 pub fn strategy_captured_run_preparation_limits(
   original : @publication.CapturedRunIssuancePreparation,
-) -> Array[Int]? {
+) -> Array[Int32]? {
   @publication.captured_run_preparation_limits(original).map(values => {
     [values.0, values.1, values.2]
   })
@@ -1326,10 +1328,10 @@ pub fn strategy_begin_original_effect_free_captured_run(
   advances : Array[@publication.PendingSourceStateAdvance],
   authoring : @publication.RunEvidenceValue,
   models : Array[@publication.RunEvidenceValue],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
   content_generations : Array[@publication.BoundContentGeneration],
 ) -> @publication.CapturedRunIssuancePreparation {
   @publication.start_original_effect_free_captured_run(
@@ -1523,9 +1525,9 @@ pub fn client_program_request_program_authoring_context_issue_code(
 pub fn client_program_prepared_authoring_context_evidence(
   prepared : @publication_host.PreparedClientProgram,
   original : @publication_host.ClientAuthoringContextPreparation,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.RunEvidenceValue,
   @publication_host.ClientAuthoringContextIssue,
@@ -1541,9 +1543,9 @@ pub fn client_program_prepared_authoring_context_evidence(
 #export_name("clientProgramPreparedLocalNormalizationEvidence")
 pub fn client_program_prepared_local_normalization_evidence(
   prepared : @publication_host.PreparedClientProgram,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.RunEvidenceValue,
   @publication_host.ClientLocalNormalizationIssue,
@@ -1643,7 +1645,7 @@ pub fn client_program_prepare_request_program_module_body(
     @publication_host.ClientCompiledRun,
     @publication.PublicationContract,
   )?,
-  source_free_max_work : Int?,
+  source_free_max_work : Int32?,
 ) -> ClientNodeReply[Unit, ClientRequestProgramModuleBridgeIssue] {
   let compilation_limits = @client_local_host.request_program_compilation_limits(
     parent, input,
@@ -1692,10 +1694,10 @@ pub fn client_program_request_program_module_issue_code(
       Preparation(
         Construction(
           Graph(
-            Fragment(AoA(Pipeline(Sequence(ValuesFailure(_, ValuesLimit)))))
-          )
-        )
-      )
+            Fragment(AoA(Pipeline(Sequence(ValuesFailure(_, ValuesLimit))))),
+          ),
+        ),
+      ),
     ) => Some("values_profile_unsupported")
     // The original error owner projects only its exact sequence-budget cause.
     // No caller reconstructs this read-only error or treats a current/foreign
@@ -1926,8 +1928,8 @@ pub fn client_program_reserve_request_effect_original_material(
   ],
   input : ClientLocalPreparationInputOriginal,
   prepared : @publication_host.PreparedClientEffectComputation,
-  count : Int,
-  wire_at : (Int) -> String,
+  count : Int32,
+  wire_at : (Int32) -> String,
 ) -> Result[Unit, @client_local_host.ClientRequestPreparationIssue] {
   @client_local_host.reserve_request_effect_original_material(
     parent, input, prepared, count, wire_at,
@@ -2016,7 +2018,7 @@ pub fn client_program_prepare_request_native_computation(
   parameters : NativeJsonValue,
   environment : @program_check.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-  values_max_rows : Int?,
+  values_max_rows : Int32?,
 ) -> ClientNodeReply[Unit, @client_local_host.ClientRequestTerminalIssue] {
   let selected = @client_local_host.request_default_program_preparation_limits(
     parent, input,
@@ -2081,7 +2083,7 @@ pub fn client_program_prepare_request_source_computation(
   parameters : NativeJsonValue,
   environment : @program_check.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-  values_max_rows : Int?,
+  values_max_rows : Int32?,
 ) -> ClientNodeReply[Unit, @client_local_host.ClientRequestTerminalIssue] {
   let result = Ok(
     @client_local_host.prepare_request_default_source_computation_check(
@@ -2115,7 +2117,7 @@ pub fn client_program_prepare_request_policy_subjects(
   ],
   input : ClientLocalPreparationInputOriginal,
   environment : @program_check.CheckEnvironment,
-) -> ClientNodeReply[Int, @client_local_host.ClientRequestTerminalIssue] {
+) -> ClientNodeReply[Int32, @client_local_host.ClientRequestTerminalIssue] {
   let result = Ok(
     @client_local_host.prepare_request_computation_policy_subjects(
       parent,
@@ -2137,7 +2139,7 @@ pub fn client_program_read_request_policy_subject(
   ],
   input : ClientLocalPreparationInputOriginal,
   environment : @program_check.CheckEnvironment,
-  index : Int,
+  index : Int32,
 ) -> ClientNodeReply[String, @client_local_host.ClientRequestTerminalIssue] {
   let result = Ok(
     @client_local_host.request_computation_policy_subject(
@@ -2158,7 +2160,7 @@ pub fn client_program_bind_request_policy_subject(
   ],
   input : ClientLocalPreparationInputOriginal,
   environment : @program_check.CheckEnvironment,
-  index : Int,
+  index : Int32,
   policy_cid : String?,
 ) -> ClientNodeReply[Unit, @client_local_host.ClientRequestTerminalIssue] {
   let result = Ok(
@@ -2299,12 +2301,12 @@ pub fn client_program_prepare_request_serialization_graph(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   policy_cid : String,
   policy_wire : String,
-  max_rows : Int,
-  max_bytes : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
   include_results : Bool,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
 ) -> ClientNodeReply[
@@ -2344,10 +2346,10 @@ pub fn client_program_prepare_request_acquired_serialization_graph(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  task : Int,
-  step : Int,
-  max_rows : Int,
-  max_bytes : Int,
+  task : Int32,
+  step : Int32,
+  max_rows : Int32,
+  max_bytes : Int32,
   include_results : Bool,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
 ) -> ClientNodeReply[
@@ -2465,19 +2467,19 @@ pub fn client_program_installed_managed_keyed_content_prepare(
   direct : @client_local_host.ClientInstalledCaptureCapacity,
   keyed : @publication_host.ClientKeyedAcquisition,
   declaration : @client_row_source_host.RowDeclaration,
-  max_page_bytes : Int,
-  max_text_bytes : Int,
-  row_work : Int,
+  max_page_bytes : Int32,
+  max_text_bytes : Int32,
+  row_work : Int32,
   transport_bytes : Array[Int64],
   transport_execution_bytes : Array[Int64],
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
   installed_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   prefix_retained_bytes : Int64,
   prefix_execution_bytes : Int64,
 ) -> Result[
@@ -2516,12 +2518,12 @@ pub fn client_program_prepare_request_model_serialization_graph(
   ],
   input : ClientLocalPreparationInputOriginal,
   occurrence : @publication_host.ClientInferOccurrence,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   policy_cid : String,
   policy_wire : String,
-  max_rows : Int,
-  max_bytes : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
   include_results : Bool,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
 ) -> ClientNodeReply[
@@ -2564,10 +2566,10 @@ pub fn client_program_prepare_request_model_acquired_serialization_graph(
   ],
   input : ClientLocalPreparationInputOriginal,
   occurrence : @publication_host.ClientInferOccurrence,
-  task : Int,
-  step : Int,
-  max_rows : Int,
-  max_bytes : Int,
+  task : Int32,
+  step : Int32,
+  max_rows : Int32,
+  max_bytes : Int32,
   include_results : Bool,
   contracts : @client_local_host.ClientInstalledSequenceContracts,
 ) -> ClientNodeReply[
@@ -2694,9 +2696,9 @@ fn prepare_request_model_recovery_scopes_original(
   model_execution_bytes : Array[Int64],
   read_retained_bytes : Array[Int64],
   read_execution_bytes : Array[Int64],
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
   quantities : @resources.QuantityAmounts?,
 ) -> Result[
   Array[@publication_host.ClientModelReadScope],
@@ -2771,9 +2773,9 @@ pub fn client_program_prepare_request_model_recovery_read_scopes(
   model_execution_bytes : Array[Int64],
   read_retained_bytes : Array[Int64],
   read_execution_bytes : Array[Int64],
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
 ) -> Result[
   Array[@publication_host.ClientModelReadScope],
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -2815,9 +2817,9 @@ pub fn client_program_prepare_request_model_recovery_read_scopes_with_quantities
   model_execution_bytes : Array[Int64],
   read_retained_bytes : Array[Int64],
   read_execution_bytes : Array[Int64],
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
   tokens : Int64,
   cost_units : Int64,
   duration_ms : Int64,
@@ -2967,7 +2969,7 @@ pub fn client_program_request_model_recovery_source_coordinates(
   definition : @publication.PublicationContract,
   prepared : @publication_host.PreparedClientProgram,
 ) -> Result[
-  Array[Array[Int]],
+  Array[Array[Int32]],
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
   let selected = match
@@ -3092,9 +3094,9 @@ pub fn client_program_prepare_request_original_explanation(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   debug_entry_installed : Bool,
 ) -> Result[
   @client_local_host.ClientRequestOriginalExplanation[
@@ -3126,9 +3128,9 @@ pub fn client_program_read_request_checked_static_plan(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   infers : Array[@publication_host.ClientInferPlanGraph],
   inspect_installed : Bool,
 ) -> ClientNodeReply[String, ClientRequestStaticPlanBridgeIssue] {
@@ -3147,7 +3149,9 @@ pub fn client_program_read_request_checked_static_plan(
     inspect_installed~,
   ) catch {
     issue =>
-      return ClientNodeReply(Err(ClientRequestStaticPlanBridgeIssue::Preparation(issue)))
+      return ClientNodeReply(
+        Err(ClientRequestStaticPlanBridgeIssue::Preparation(issue)),
+      )
   }
   ClientNodeReply(Ok(wire))
 }
@@ -3181,10 +3185,10 @@ pub fn client_program_read_request_checked_static_effect_explanation(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
   infers : Array[@publication_host.ClientInferPlanGraph],
   debug_entry_installed : Bool,
 ) -> ClientNodeReply[
@@ -3205,9 +3209,9 @@ pub fn client_program_read_request_checked_static_effect_explanation(
     max_work,
     infers,
     debug_entry_installed~,
-  ).map_err(issue =>
+  ).map_err(issue => {
     ClientRequestStaticExplanationBridgeIssue::Projection(issue)
-  )
+  })
   ClientNodeReply(result)
 }
 
@@ -3244,10 +3248,10 @@ pub fn client_program_try_capture_effect_run_explanation(
   input : ClientLocalPreparationInputOriginal,
   allowed : @publication_host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  work : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  work : Int32,
 ) -> Result[
   @client_local_host.ClientRequestEffectRunExplanation[
     ClientLocalPreparationInputOriginal,
@@ -3403,7 +3407,16 @@ pub fn client_program_observe_original_dispatch_failure(
   original : @client_local_host.ClientOriginalExplanationCapture,
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
 ) -> Result[
-  (String, String, Int, Int, Bool, Bool, FixedArray[(Int, String?)], String)?,
+  (
+    String,
+    String,
+    Int32,
+    Int32,
+    Bool,
+    Bool,
+    FixedArray[(Int32, String?)],
+    String,
+  )?,
   @client_local_host.ClientOriginalExplanationCaptureIssue,
 ] {
   @client_local_host.observe_installed_original_dispatch_failure(original, host)
@@ -3440,10 +3453,10 @@ pub fn client_program_reserve_request_explanation_read(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  stored_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stored_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestExplanationReadIssue] {
   @client_local_host.reserve_request_explanation_read(
     parent, input, stored_bytes, max_bytes, max_nodes, max_depth,
@@ -3468,10 +3481,10 @@ pub fn client_program_read_request_explanation(
   namespace_id : String,
   authority_scope_cid : String,
   definition_cid : String,
-  stored_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stored_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @client_local_host.ClientRequestExplanationReadIssue] {
   @client_local_host.read_request_explanation_view(
     parent, input, definition_wire, plan_wire, plan_view_wire, facts_wire, program_cid,
@@ -3501,12 +3514,12 @@ pub fn client_program_reserve_request_explanation_context_read(
     ClientLocalPreparationInputOriginal,
   ],
   input : ClientLocalPreparationInputOriginal,
-  stored_bytes : Int,
-  context_bytes : Int,
-  template_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stored_bytes : Int32,
+  context_bytes : Int32,
+  template_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @client_local_host.ClientRequestExplanationReadIssue] {
   @client_local_host.reserve_request_explanation_context_read(
     parent, input, stored_bytes, context_bytes, template_bytes, max_bytes, max_nodes,
@@ -3534,10 +3547,10 @@ pub fn client_program_read_request_explanation_context(
   namespace_id : String,
   authority_scope_cid : String,
   definition_cid : String,
-  stored_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stored_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @client_local_host.ClientRequestExplanationReadIssue] {
   @client_local_host.read_request_explanation_context(
     parent, input, definition_wire, plan_wire, plan_view_wire, facts_wire, context_wire,
@@ -3563,9 +3576,9 @@ pub fn client_program_check_relation_sample_profile(
   observation : @client_local_host.ClientLogicalObservation,
   original_reference_wire : String,
   records : @client_local_host.InstalledRelationSampleProfileEvidence,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (
     @client_local_host.ClientCheckedRelationSampleProfile,
@@ -3615,9 +3628,9 @@ pub fn client_program_issue_relation_sample_profile(
   observation : @client_local_host.ClientLogicalObservation,
   original_reference_wire : String,
   installed_profile_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (
     @client_local_host.ClientCheckedRelationSampleProfile,
@@ -3648,7 +3661,7 @@ pub fn client_program_with_relation_sample_journal(
   profile : @client_local_host.ClientCheckedRelationSampleProfile,
   prefix : @client_local_host.InstalledRelationSamplePrefix,
   require_current : () -> Bool,
-  consume : (String, String, String, String, String, () -> Bool, Int) -> Bool,
+  consume : (String, String, String, String, String, () -> Bool, Int32) -> Bool,
 ) -> Result[Unit, @client_local_host.InstalledRelationSampleAdoptionIssue] {
   @client_local_host.with_installed_relation_sample_journal(
     owner,
@@ -3678,9 +3691,9 @@ pub fn client_program_reserve_relation_sample_start(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  journal_bytes : Int,
+  journal_bytes : Int32,
   debug_entry : Bool,
-  previous_journal_bytes : Int,
+  previous_journal_bytes : Int32,
 ) -> Result[Unit, @client_local_host.InstalledRelationSampleStartIssue] {
   @client_local_host.reserve_installed_relation_sample_start(
     owner,
@@ -3704,7 +3717,7 @@ pub fn client_program_acknowledge_relation_sample_start(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   captured : @strategy.CapturedDAG,
-  revision : Int,
+  revision : Int32,
 ) -> Result[Unit, @client_local_host.InstalledRelationSampleStartIssue] {
   @client_local_host.acknowledge_installed_relation_sample_start(
     owner, prepared, request, compiled, definition, captured, revision,
@@ -3718,9 +3731,9 @@ pub fn client_program_prepare_logical_observation(
   prepared : @publication_host.PreparedClientProgram,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[
   @client_local_host.ClientLogicalObservation,
   @client_local_host.ClientLogicalObservationIssue,

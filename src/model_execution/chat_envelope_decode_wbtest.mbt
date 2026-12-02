@@ -1,6 +1,6 @@
 ///|
 fn chat_test_limits(
-  work? : Int = 20000,
+  work~ : Int32 = 20000,
 ) -> @environment.ModelResponseProfileLimits {
   {
     request_bytes: 4096,
@@ -24,8 +24,8 @@ fn chat_test_limits(
 ///|
 fn decode_chat_test(
   body : String,
-  quantum? : Int = 1,
-) -> Result[(ChatEnvelopeFacts, Int), ModelExecutionIssue] {
+  quantum~ : Int32 = 1,
+) -> Result[(ChatEnvelopeFacts, Int32), ModelExecutionIssue] {
   let cursor = start_chat_envelope_decode(body, chat_test_limits()).unwrap()
   let mut work = 0
   for _ in 0..<20000 {

@@ -48,7 +48,12 @@ test "candidate minima preserve role distinctions and strict author binding" {
           )
           candidates.clear()
           assert_eq(@capacity_derivation.minimum_candidate_count(result), 2)
-          assert_eq(@capacity_derivation.count(@capacity_derivation.minimum_graph(result)), 2)
+          assert_eq(
+            @capacity_derivation.count(
+              @capacity_derivation.minimum_graph(result),
+            ),
+            2,
+          )
         }
       }
     }
@@ -65,7 +70,10 @@ test "all candidates remain inspected even after a zero minimum" {
     ],
     { max_nodes: 3, max_edges: 0, },
   ).unwrap()
-  let zero : @capacity_derivation.Candidate = { node: 0, role: ProvenUpperBound, }
+  let zero : @capacity_derivation.Candidate = {
+    node: 0,
+    role: ProvenUpperBound,
+  }
   assert_eq(
     @capacity_derivation.select_candidate_minimum(
       graph,
@@ -103,18 +111,38 @@ test "all candidates remain inspected even after a zero minimum" {
     NonpositiveGuard(1),
   )
   assert_eq(
-    @capacity_derivation.select_candidate_minimum(graph, [], Rows, max_candidates=0).unwrap_err(),
+    @capacity_derivation.select_candidate_minimum(
+      graph,
+      [],
+      Rows,
+      max_candidates=0,
+    ).unwrap_err(),
     EmptyCandidates,
   )
   assert_eq(
-    @capacity_derivation.select_candidate_minimum(graph, [], Rows, max_candidates=-1).unwrap_err(),
+    @capacity_derivation.select_candidate_minimum(
+      graph,
+      [],
+      Rows,
+      max_candidates=-1,
+    ).unwrap_err(),
     InvalidLimit,
   )
   assert_eq(
-    @capacity_derivation.select_candidate_minimum(graph, [zero], Rows, max_candidates=0).unwrap_err(),
+    @capacity_derivation.select_candidate_minimum(
+      graph,
+      [zero],
+      Rows,
+      max_candidates=0,
+    ).unwrap_err(),
     BudgetExceeded,
   )
-  let plain = @capacity_derivation.select_candidate_minimum(graph, [zero], Rows, max_candidates=1).unwrap()
+  let plain = @capacity_derivation.select_candidate_minimum(
+    graph,
+    [zero],
+    Rows,
+    max_candidates=1,
+  ).unwrap()
   assert_eq(@capacity_derivation.minimum_guard_binding(plain), Absent)
   let guards = @capacity_derivation.select_candidate_minimum(
     graph,
@@ -165,6 +193,9 @@ test "derived candidates and multiple author guards use the complete minimum" {
     max_candidates=4,
   ).unwrap()
   assert_eq(@capacity_derivation.minimum_value(restricted), 10L)
-  assert_eq(@capacity_derivation.minimum_guard_binding(restricted), CurrentlyNonBinding)
+  assert_eq(
+    @capacity_derivation.minimum_guard_binding(restricted),
+    CurrentlyNonBinding,
+  )
   assert_eq(@capacity_derivation.minimum_candidate_count(restricted), 4)
 }

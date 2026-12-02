@@ -37,7 +37,7 @@ priv enum LocalProgramStageRead {
     @syntax.Stage,
     @local.EnvironmentInputs?,
     @local.Prepared,
-    @local.Usage
+    @local.Usage,
   )
   InputRegistration(
     @syntax.Stage,
@@ -45,95 +45,95 @@ priv enum LocalProgramStageRead {
     @local.Prepared,
     @local.Usage,
     ProgramImports,
-    Int,
-    Int
+    Int32,
+    Int32,
   )
   Pipeline(
     @local.EnvironmentInputs?,
     @local.Prepared,
     @local.Usage,
     ProgramImports,
-    Int,
-    Int,
+    Int32,
+    Int32,
     @decode.ObjectView,
-    Array[(String, @pipeline.InputContract)]
+    Array[(String, @pipeline.InputContract)],
   )
   PipelineRead(
     @local.EnvironmentInputs?,
     @local.Prepared,
     @local.Usage,
     ProgramImports,
-    Int,
-    Int,
+    Int32,
+    Int32,
     @decode.ObjectView,
-    @pipeline.PipelineEvidenceRead
+    @pipeline.PipelineEvidenceRead,
   )
   ParameterCollection(
     @local.EnvironmentInputs?,
     @local.Prepared,
     @local.Usage,
     ProgramImports,
-    Int,
-    Int,
+    Int32,
+    Int32,
     @decode.ObjectView,
-    @pipeline.CheckedPipeline
+    @pipeline.CheckedPipeline,
   )
   LocalAttachment(
     @local.EnvironmentInputs?,
     @local.Prepared,
     @local.Usage,
     ProgramImports,
-    Int,
-    Int,
+    Int32,
+    Int32,
     @decode.ObjectView,
     @pipeline.CheckedPipeline,
     @parameters.CollectedStage,
-    Int
+    Int32,
   )
   ImportAttachment(
     ProgramImports,
-    Int,
-    Int,
+    Int32,
+    Int32,
     @decode.ObjectView,
     @pipeline.CheckedPipeline,
-    @parameters.CollectedStage
+    @parameters.CollectedStage,
   )
   Results(
     ProgramAttachedImports,
-    Int,
+    Int32,
     @decode.ObjectView,
     @pipeline.CheckedPipeline,
-    @parameters.CollectedStage
+    @parameters.CollectedStage,
   )
   Projection(
     ProgramAttachedImports,
-    Int,
+    Int32,
     @decode.ObjectView,
     @pipeline.CheckedPipeline,
     @parameters.CollectedStage,
     @results.CheckedResults,
-    Int
+    Int32,
   )
   TableInputs(
     ProgramAttachedImports,
-    Int,
+    Int32,
     @decode.ObjectView,
     @pipeline.CheckedPipeline,
-    @parameters.CollectedStage,
-    @results.ResultPorts?,
-    @results.CheckedResultInputs?,
-    @pipeline.ContextualClosure?,
-    @results.Usage
-  )
-  StagePorts(
-    ProgramAttachedImports,
-    Int,
     @parameters.CollectedStage,
     @results.ResultPorts?,
     @results.CheckedResultInputs?,
     @pipeline.ContextualClosure?,
     @results.Usage,
-    @results.CheckedTableInputs?
+  )
+  StagePorts(
+    ProgramAttachedImports,
+    Int32,
+    @parameters.CollectedStage,
+    @results.ResultPorts?,
+    @results.CheckedResultInputs?,
+    @pipeline.ContextualClosure?,
+    @results.Usage,
+    @results.CheckedTableInputs?,
   )
   Wiring
 }
@@ -147,20 +147,20 @@ priv struct LocalProgramReadBody {
   calendar_profile : @calendar_profile.Profile?
   model_tasks : @environment.ModelTasks?
   check_only : Bool
-  count : Int
+  count : Int32
   stages : Array[ProgramStage]
   imports : Array[ProgramAttachedImports]
   local_inputs : Array[@local.Attached]
   reconciled_inputs : Array[@local.ReconciledAttachment]
-  mut work : Int
-  mut nodes : Int
-  mut tokens : Int
-  mut text : Int
-  mut steps : Int
-  mut results : Int
-  mut wiring_work : Int
-  mut wiring_text : Int
-  mut index : Int
+  mut work : Int32
+  mut nodes : Int32
+  mut tokens : Int32
+  mut text : Int32
+  mut steps : Int32
+  mut results : Int32
+  mut wiring_work : Int32
+  mut wiring_text : Int32
+  mut index : Int32
   mut stage : LocalProgramStageRead
 }
 
@@ -168,7 +168,7 @@ priv struct LocalProgramReadBody {
 priv enum LocalProgramReadState {
   Reading(LocalProgramReadBody)
   Completed(
-    Result[(LocalProgramPreparation, LocalProgramUsage), LocalProgramIssue]
+    Result[(LocalProgramPreparation, LocalProgramUsage), LocalProgramIssue],
   )
   Failed(LocalProgramReadBody, LocalProgramIssue)
   Taken
@@ -180,7 +180,7 @@ priv enum LocalProgramReadState {
 /// same Source, selected inputs and semantic budgets survive each boundary.
 struct LocalProgramRead {
   mut state : LocalProgramReadState
-  borrowed_work : Int
+  borrowed_work : Int32
   mut inspection_work : Int64
   mut construction_position : Int64
 }
@@ -203,10 +203,10 @@ pub fn local_program_read_control_construction_extent() -> @shape.CollectionCons
 pub fn begin_local_program_read(
   source : @parameters.Source,
   limits : LocalProgramLimits,
-  environment? : @local.ProgramEnvironmentInputs? = None,
-  sourceview_registrations? : Array[Array[(String, @pipeline.InputContract)]]? = None,
-  calendar_profile? : @calendar_profile.Profile? = None,
-  model_tasks? : @environment.ModelTasks? = None,
+  environment~ : @local.ProgramEnvironmentInputs? = None,
+  sourceview_registrations~ : Array[Array[(String, @pipeline.InputContract)]]? = None,
+  calendar_profile~ : @calendar_profile.Profile? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
 ) -> Result[LocalProgramRead, LocalProgramIssue] {
   begin_local_program_read_owned(
     source,
@@ -223,10 +223,10 @@ pub fn begin_local_program_read(
 fn begin_local_program_read_owned(
   source : @parameters.Source,
   limits : LocalProgramLimits,
-  environment? : @local.ProgramEnvironmentInputs? = None,
-  sourceview_registrations? : Array[Array[(String, @pipeline.InputContract)]]? = None,
-  calendar_profile? : @calendar_profile.Profile? = None,
-  model_tasks? : @environment.ModelTasks? = None,
+  environment~ : @local.ProgramEnvironmentInputs? = None,
+  sourceview_registrations~ : Array[Array[(String, @pipeline.InputContract)]]? = None,
+  calendar_profile~ : @calendar_profile.Profile? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
   check_only~ : Bool,
 ) -> Result[LocalProgramRead, LocalProgramIssue] {
   if limits.max_stages < 0 ||
@@ -367,7 +367,7 @@ pub fn local_program_read_phase(
 /// Int64; it is association DATA, never a work credit or a current callback.
 pub fn local_program_read_constructor_position(
   original : LocalProgramRead,
-) -> (Int, Int64)? {
+) -> (Int32, Int64)? {
   match original.state {
     Reading(body) | Failed(body, _) =>
       Some((body.index, original.construction_position))
@@ -602,7 +602,7 @@ fn advance_local_program_read_owned(
       local_used,
       resolved,
       import_work,
-      import_text
+      import_text,
     ) => {
       let local_count = @local.count(prepared)
       let resolved_count = program_import_count(resolved)
@@ -668,7 +668,7 @@ fn advance_local_program_read_owned(
       import_work,
       import_text,
       body,
-      inputs
+      inputs,
     ) => {
       let pipeline_read = match
         @pipeline.begin_pipeline_evidence_read(
@@ -703,7 +703,7 @@ fn advance_local_program_read_owned(
       import_work,
       import_text,
       body,
-      pipeline_read
+      pipeline_read,
     ) => {
       let phase = @pipeline.advance_pipeline_evidence_read(pipeline_read)
       if phase != @pipeline.Complete && phase != @pipeline.Failed {
@@ -741,7 +741,7 @@ fn advance_local_program_read_owned(
       import_work,
       import_text,
       body,
-      pipeline
+      pipeline,
     ) => {
       let collected = match
         @parameters.collect(source, i, pipeline, {
@@ -772,7 +772,7 @@ fn advance_local_program_read_owned(
       body,
       pipeline,
       collected,
-      collection_work
+      collection_work,
     ) => {
       match reconciled {
         Some(checked) => {
@@ -815,7 +815,7 @@ fn advance_local_program_read_owned(
       import_text,
       body,
       pipeline,
-      collected
+      collected,
     ) => {
       let attached = match
         attach_program_imports(resolved, collected, work + import_work) {
@@ -858,7 +858,7 @@ fn advance_local_program_read_owned(
       pipeline,
       collected,
       checked,
-      result_count
+      result_count,
     ) => {
       let (publication, projected, contextual, projection_used) = if check_only {
         let contextual = match
@@ -950,7 +950,7 @@ fn advance_local_program_read_owned(
       publication,
       projected,
       contextual,
-      projection_used
+      projection_used,
     ) => {
       let table_inputs = match @decode.lookup(body, "table_inputs") {
         None => None
@@ -989,7 +989,7 @@ fn advance_local_program_read_owned(
       projected,
       contextual,
       projection_used,
-      table_inputs
+      table_inputs,
     ) => {
       let owner : ProgramStage = match publication {
         Some(ports) =>
@@ -1135,7 +1135,7 @@ fn finish_local_program_read_wiring(
 ///|
 /// Remaining original semantic work, not memory demand or new work credit.
 /// The same successful read has already debited Stage/environment prefixes.
-pub fn local_program_read_remaining_work(original : LocalProgramRead) -> Int? {
+pub fn local_program_read_remaining_work(original : LocalProgramRead) -> Int32? {
   match original.state {
     Reading(body) =>
       match body.stage {

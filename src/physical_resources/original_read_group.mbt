@@ -38,7 +38,7 @@ priv struct OriginalReadChildren[T] {
 /// Array, its entries and existing consumer controls. The actual caller backs
 /// this on the SAME preparation before construction. No byte price or grant.
 pub fn original_read_children_construction_slots(
-  count : Int,
+  count : Int32,
 ) -> (Int64, Int64, Int64)? {
   if count < 1 {
     return None
@@ -146,7 +146,7 @@ fn[T] original_read_child(
 ///|
 fn[T] original_read_children_current(
   claim : FundedReadClaim[T],
-  output_workspace? : StartedTaskWorkspace? = None,
+  output_workspace~ : StartedTaskWorkspace? = None,
 ) -> Bool {
   guard claim.children is Some(group) &&
     !(claim.phase is Reclaimed) &&
@@ -171,7 +171,7 @@ fn[T] original_read_children_current(
 // after the group starts. No snapshot is refreshed.
 fn[T] original_read_children_snapshot_matches(
   claim : FundedReadClaim[T],
-  output_workspace? : StartedTaskWorkspace? = None,
+  output_workspace~ : StartedTaskWorkspace? = None,
 ) -> Bool {
   claim.children is Some(_) &&
   !(claim.phase is Reclaimed) &&
@@ -508,7 +508,7 @@ fn[T] original_read_child_origin(
   claim : FundedReadClaim[T],
   consumer : FundedReadConsumer[T],
   handed_off : Bool,
-  output_workspace? : StartedTaskWorkspace? = None,
+  output_workspace~ : StartedTaskWorkspace? = None,
 ) -> T? {
   guard original_read_child(claim, consumer) is Some(child) else { return None }
   if !original_read_children_current(claim, output_workspace~) {

@@ -14,19 +14,19 @@ pub(all) enum Issue {
 /// odd, except for zero, so equivalent binary64 inputs have one form.
 priv struct Dyadic {
   coefficient : @bigint.BigInt
-  exponent : Int
+  exponent : Int32
 }
 
 ///|
 struct WeightSum {
-  max_bits : Int
+  max_bits : Int32
   mut value : Dyadic
   mut open : Bool
 }
 
 ///|
 struct Mean {
-  max_bits : Int
+  max_bits : Int32
   mut numerator : Dyadic
   mut denominator : Dyadic
   mut open : Bool
@@ -47,7 +47,7 @@ fn magnitude(value : @bigint.BigInt) -> @bigint.BigInt {
 }
 
 ///|
-fn normalized(coefficient : @bigint.BigInt, exponent : Int) -> Dyadic {
+fn normalized(coefficient : @bigint.BigInt, exponent : Int32) -> Dyadic {
   if coefficient.is_zero() {
     return zero()
   }
@@ -56,7 +56,7 @@ fn normalized(coefficient : @bigint.BigInt, exponent : Int) -> Dyadic {
 }
 
 ///|
-fn admitted_bits(value : @bigint.BigInt, max_bits : Int) -> Bool {
+fn admitted_bits(value : @bigint.BigInt, max_bits : Int32) -> Bool {
   max_bits >= 1 &&
   (value.is_zero() || magnitude(value).bit_length() <= max_bits)
 }
@@ -90,7 +90,7 @@ fn from_finite(value : Double) -> Result[Dyadic, Issue] {
 }
 
 ///|
-fn shifted_bits(value : Dyadic, exponent : Int) -> Int {
+fn shifted_bits(value : Dyadic, exponent : Int32) -> Int32 {
   if value.coefficient.is_zero() {
     0
   } else {
@@ -99,7 +99,11 @@ fn shifted_bits(value : Dyadic, exponent : Int) -> Int {
 }
 
 ///|
-fn add(left : Dyadic, right : Dyadic, max_bits : Int) -> Result[Dyadic, Issue] {
+fn add(
+  left : Dyadic,
+  right : Dyadic,
+  max_bits : Int32,
+) -> Result[Dyadic, Issue] {
   if left.coefficient.is_zero() {
     return if admitted_bits(right.coefficient, max_bits) {
       Ok(right)
@@ -114,7 +118,7 @@ fn add(left : Dyadic, right : Dyadic, max_bits : Int) -> Result[Dyadic, Issue] {
       Err(BitLimit)
     }
   }
-  let exponent = Int::min(left.exponent, right.exponent)
+  let exponent = Int32::min(left.exponent, right.exponent)
   if shifted_bits(left, exponent) > max_bits ||
     shifted_bits(right, exponent) > max_bits {
     return Err(BitLimit)
@@ -132,7 +136,7 @@ fn add(left : Dyadic, right : Dyadic, max_bits : Int) -> Result[Dyadic, Issue] {
 fn multiply(
   left : Dyadic,
   right : Dyadic,
-  max_bits : Int,
+  max_bits : Int32,
 ) -> Result[Dyadic, Issue] {
   if left.coefficient.is_zero() || right.coefficient.is_zero() {
     return Ok(zero())
@@ -151,7 +155,11 @@ fn multiply(
 }
 
 ///|
-fn compare(left : Dyadic, right : Dyadic, max_bits : Int) -> Result[Int, Issue] {
+fn compare(
+  left : Dyadic,
+  right : Dyadic,
+  max_bits : Int32,
+) -> Result[Int32, Issue] {
   if left.coefficient.compare_int(0) < 0 &&
     right.coefficient.compare_int(0) >= 0 {
     return Ok(-1)
@@ -160,7 +168,7 @@ fn compare(left : Dyadic, right : Dyadic, max_bits : Int) -> Result[Int, Issue] 
     right.coefficient.compare_int(0) < 0 {
     return Ok(1)
   }
-  let exponent = Int::min(left.exponent, right.exponent)
+  let exponent = Int32::min(left.exponent, right.exponent)
   if shifted_bits(left, exponent) > max_bits ||
     shifted_bits(right, exponent) > max_bits {
     return Err(BitLimit)
@@ -193,8 +201,8 @@ fn rounded_quotient(
 fn scaled_quotient(
   numerator : @bigint.BigInt,
   denominator : @bigint.BigInt,
-  shift : Int,
-  max_bits : Int,
+  shift : Int32,
+  max_bits : Int32,
 ) -> Result[@bigint.BigInt, Issue] {
   if shift >= 0 {
     if numerator.bit_length() + shift > max_bits {
@@ -213,9 +221,9 @@ fn scaled_quotient(
 fn ratio_exponent(
   numerator : @bigint.BigInt,
   denominator : @bigint.BigInt,
-  binary_shift : Int,
-  max_bits : Int,
-) -> Result[Int, Issue] {
+  binary_shift : Int32,
+  max_bits : Int32,
+) -> Result[Int32, Issue] {
   let mut exponent = numerator.bit_length() -
     denominator.bit_length() +
     binary_shift
@@ -242,7 +250,7 @@ fn ratio_exponent(
 fn divide_to_binary64(
   numerator : Dyadic,
   denominator : Dyadic,
-  max_bits : Int,
+  max_bits : Int32,
 ) -> Result[Double, Issue] {
   if denominator.coefficient.compare_int(0) <= 0 {
     return Err(ZeroDenominator)
@@ -311,7 +319,7 @@ fn divide_to_binary64(
 
 ///|
 /// Start a bounded exact sum of nonnegative binary64 weights.
-pub fn prepare_weight_sum(max_bits : Int) -> Result[WeightSum, Issue] {
+pub fn prepare_weight_sum(max_bits : Int32) -> Result[WeightSum, Issue] {
   if max_bits < 1 {
     Err(BitLimit)
   } else {
@@ -356,7 +364,7 @@ pub fn accumulated_support_at_least(
   if total.value.coefficient.compare_int(0) <= 0 {
     return Err(ZeroDenominator)
   }
-  let max_bits = Int::min(present.max_bits, total.max_bits)
+  let max_bits = Int32::min(present.max_bits, total.max_bits)
   let exact_threshold = match from_finite(threshold) {
     Ok(value) if value.coefficient.compare_int(0) >= 0 => value
     Ok(_) => return Err(NegativeWeight)
@@ -383,7 +391,7 @@ pub fn cancel_weight_sum(sum : WeightSum) -> Bool {
 ///|
 /// Start an exact weighted-mean fold. One call to `add_weighted_value`
 /// corresponds to one included semantic sample occurrence.
-pub fn prepare_weighted_mean(max_bits : Int) -> Result[Mean, Issue] {
+pub fn prepare_weighted_mean(max_bits : Int32) -> Result[Mean, Issue] {
   if max_bits < 1 {
     Err(BitLimit)
   } else {
@@ -463,7 +471,7 @@ pub fn support_at_least(
   present : Array[Double],
   total : Array[Double],
   threshold : Double,
-  max_bits : Int,
+  max_bits : Int32,
 ) -> Result[Bool, Issue] {
   let present_sum = match prepare_weight_sum(max_bits) {
     Ok(value) => value
@@ -493,7 +501,7 @@ pub fn support_at_least(
 /// nearest-ties-to-even binary64 rounding.
 pub fn weighted_mean(
   values : Array[(Double, Double)],
-  max_bits : Int,
+  max_bits : Int32,
 ) -> Result[Double, Issue] {
   let mean = match prepare_weighted_mean(max_bits) {
     Ok(value) => value

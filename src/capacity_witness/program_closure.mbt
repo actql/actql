@@ -3,11 +3,11 @@
 pub(all) enum ProgramClosureIssue {
   InvalidProgramLimits
   ProgramBudgetExceeded
-  ForeignProgramProof(Int)
-  DuplicateProgramProof(Int)
-  MissingProgramProof(Int)
-  MissingProgramInput(Int, String)
-  ProgramOperandMismatch(Int)
+  ForeignProgramProof(Int32)
+  DuplicateProgramProof(Int32)
+  MissingProgramProof(Int32)
+  MissingProgramInput(Int32, String)
+  ProgramOperandMismatch(Int32)
   CyclicProgramInputs
 }
 
@@ -18,7 +18,7 @@ struct ProgramClaims {
   claims : ArithmeticClaims
   mixed : MixedClaims?
   proofs : Array[ProgramProofClaim?]
-  references : Int
+  references : Int32
 }
 
 ///|
@@ -122,7 +122,7 @@ fn program_claims(
     }
     indexed[index] = Some(proof)
   }
-  let successors : Array[Array[Int]] = Array::makei(n + extra, _ => [])
+  let successors : Array[Array[Int32]] = Array::makei(n + extra, _ => [])
   let indegrees = Array::make(n + extra, 0)
   for i, witness in claims.witnesses {
     let preflight = match mixed {
@@ -187,10 +187,10 @@ fn program_claims(
 
 ///|
 fn program_inputs_acyclic(
-  successors : Array[Array[Int]],
-  indegrees : Array[Int],
+  successors : Array[Array[Int32]],
+  indegrees : Array[Int32],
 ) -> Bool {
-  let ready : Array[Int] = []
+  let ready : Array[Int32] = []
   for i, degree in indegrees {
     if degree == 0 {
       ready.push(i)
@@ -224,7 +224,7 @@ pub fn program_claim_mixed(claims : ProgramClaims) -> MixedClaims? {
 /// Indexed in arithmetic claim order, not the supplied proof-array order.
 pub fn program_claim_proof_at(
   claims : ProgramClaims,
-  index : Int,
+  index : Int32,
 ) -> ProgramProofClaim? {
   match claims.proofs.get(index) {
     Some(proof) => proof
@@ -233,6 +233,6 @@ pub fn program_claim_proof_at(
 }
 
 ///|
-pub fn program_claim_reference_count(claims : ProgramClaims) -> Int {
+pub fn program_claim_reference_count(claims : ProgramClaims) -> Int32 {
   claims.references
 }

@@ -6,8 +6,8 @@ pub fn[E] observe_local_node_values_run_availability(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   at : String,
-  max_results : Int,
-  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  max_results : Int32,
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
   fund_policy : (@host.ClientTaskPolicyConstructionStage) -> Bool,
   trusted_clock : (String) -> Bool,
   generation_current : (

@@ -78,7 +78,7 @@ fn local_effect_request_identity(
   preparation : @local_host.NativeClientSubmittedPreparation,
   scope : String,
   request_id : String,
-  submitted_input_cid? : String? = None,
+  submitted_input_cid~ : String? = None,
 ) -> @run_host.ClientRequestIdentity raise ClientStop {
   guard @local_host.native_client_submitted_preparation(preparation)
     is EffectComputation(prepared) else {
@@ -122,10 +122,10 @@ fn local_effect_first_compilation(
   request_id : String,
   now : String,
   until : String,
-  infers? : Array[@run_host.ClientInferPlanGraph] = [],
-  models? : Array[LocalEffectModelInput] = [],
-  request? : @run_host.ClientRequestIdentity? = None,
-  source_inputs? : Array[LocalProjectMockEffectSourceInput] = [],
+  infers~ : Array[@run_host.ClientInferPlanGraph] = [],
+  models~ : Array[LocalEffectModelInput] = [],
+  request~ : @run_host.ClientRequestIdentity? = None,
+  source_inputs~ : Array[LocalProjectMockEffectSourceInput] = [],
 ) -> LocalEffectFirstCompilation raise ClientStop {
   guard @local_host.native_client_submitted_preparation(preparation)
     is EffectComputation(prepared) else {
@@ -235,7 +235,7 @@ fn local_effect_prepare_start(
   submitted : @local_host.NativeClientSubmittedIntentRecord,
   run : LocalRunInstallation,
   scope : String,
-  business? : LocalCommandBusinessPreparation? = None,
+  business~ : LocalCommandBusinessPreparation? = None,
 ) -> LocalEffectPreflightStatus raise ClientStop {
   let submitted_cid = @run_host.client_submitted_intent_cid(
     @local_host.native_client_submitted_intent(submitted),
@@ -286,8 +286,8 @@ fn local_effect_prepare_start_with_clocks(
   scope : String,
   utc_now : () -> String,
   epoch_now : () -> Double,
-  business? : LocalCommandBusinessPreparation? = None,
-  submitted_input_cid? : String? = None,
+  business~ : LocalCommandBusinessPreparation? = None,
+  submitted_input_cid~ : String? = None,
 ) -> LocalEffectPreflightStatus raise ClientStop {
   if !local_submit_allowed(host, settings, crypto, scope, business~) {
     stop("LocalSubmissionAuthorizationDenied")

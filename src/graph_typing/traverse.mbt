@@ -6,8 +6,8 @@ struct TraversalHop {
   node_predicate : CheckedPredicate?
   edge_fields : @carrier.Knowledge
   node_fields : @carrier.Knowledge
-  edge_property_positions : Array[Array[Int]]
-  node_property_positions : Array[Array[Int]]
+  edge_property_positions : Array[Array[Int32]]
+  node_property_positions : Array[Array[Int32]]
 }
 
 ///|
@@ -469,12 +469,12 @@ pub fn traverse_bounds(c : CheckedTraverse) -> (Double, Double) {
 }
 
 ///|
-pub fn traverse_hop_count(c : CheckedTraverse) -> Int {
+pub fn traverse_hop_count(c : CheckedTraverse) -> Int32 {
   c.hops.length()
 }
 
 ///|
-pub fn traverse_hop_at(c : CheckedTraverse, i : Int) -> TraversalHop? {
+pub fn traverse_hop_at(c : CheckedTraverse, i : Int32) -> TraversalHop? {
   c.hops.get(i)
 }
 
@@ -489,12 +489,12 @@ pub fn hop_types(h : TraversalHop) -> Array[String]? {
 }
 
 ///|
-pub fn hop_type_count(h : TraversalHop) -> Int? {
+pub fn hop_type_count(h : TraversalHop) -> Int32? {
   h.types.map(xs => xs.length())
 }
 
 ///|
-pub fn hop_type_at(h : TraversalHop, index : Int) -> String? {
+pub fn hop_type_at(h : TraversalHop, index : Int32) -> String? {
   match h.types {
     Some(types) => types.get(index)
     None => None
@@ -524,9 +524,9 @@ pub fn hop_node_fields(h : TraversalHop) -> @carrier.Knowledge {
 ///|
 pub fn hop_edge_property_position(
   h : TraversalHop,
-  definition : Int,
-  field : Int,
-) -> Int? {
+  definition : Int32,
+  field : Int32,
+) -> Int32? {
   h.edge_property_positions
   .get(definition)
   .bind(positions => positions.get(field))
@@ -535,9 +535,9 @@ pub fn hop_edge_property_position(
 ///|
 pub fn hop_node_property_position(
   h : TraversalHop,
-  definition : Int,
-  field : Int,
-) -> Int? {
+  definition : Int32,
+  field : Int32,
+) -> Int32? {
   h.node_property_positions
   .get(definition)
   .bind(positions => positions.get(field))
@@ -602,7 +602,7 @@ fn traverse_pending_each(
 
 ///|
 /// O(1), independent of input data size; no obligation array is materialized.
-pub fn traverse_pending_count(c : CheckedTraverse) -> Int {
+pub fn traverse_pending_count(c : CheckedTraverse) -> Int32 {
   let mut count = 0
   traverse_pending_each(c, _ => count += 1)
   count
@@ -612,7 +612,7 @@ pub fn traverse_pending_count(c : CheckedTraverse) -> Int {
 /// O(1), without copying the obligation array; invalid indices return None.
 pub fn traverse_pending_at(
   c : CheckedTraverse,
-  index : Int,
+  index : Int32,
 ) -> TraverseObligation? {
   if index < 0 {
     return None

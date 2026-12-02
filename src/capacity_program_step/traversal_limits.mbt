@@ -30,30 +30,30 @@ pub(all) enum TraversalLimitIssue {
 /// cannot acquire an application or runtime permission.
 struct TraversalLimits {
   pipeline : @pipeline.CheckedPipeline
-  step : Int
+  step : Int32
   sources : @host.HostSources
   program : Applications
   policy : @policy.Policy
   paths : @wire.LimitClaim
   rows : @wire.LimitClaim
-  paths_index : Int
-  rows_index : Int
-  work : Int
+  paths_index : Int32
+  rows_index : Int32
+  work : Int32
   guards : @pipeline.BoundAuthorGuards?
-  output_guard : Int?
+  output_guard : Int32?
 }
 
 ///|
 pub fn check_traversal_limits(
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
+  step : Int32,
   sources : @host.HostSources,
   program : Applications,
   policy : @policy.Policy,
-  paths_index : Int,
-  rows_index : Int,
-  guards? : @pipeline.BoundAuthorGuards? = None,
-  max_work~ : Int,
+  paths_index : Int32,
+  rows_index : Int32,
+  guards~ : @pipeline.BoundAuthorGuards? = None,
+  max_work~ : Int32,
 ) -> Result[TraversalLimits, TraversalLimitIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -202,7 +202,7 @@ pub fn traversal_limit_pipeline(
 }
 
 ///|
-pub fn traversal_limit_step(v : TraversalLimits) -> Int {
+pub fn traversal_limit_step(v : TraversalLimits) -> Int32 {
   v.step
 }
 
@@ -238,7 +238,7 @@ pub fn traversal_limit_claim(
 pub fn traversal_limit_index(
   v : TraversalLimits,
   scope : TraversalScope,
-) -> Int {
+) -> Int32 {
   match scope {
     SearchPaths => v.paths_index
     OutputRows => v.rows_index
@@ -246,7 +246,7 @@ pub fn traversal_limit_index(
 }
 
 ///|
-pub fn traversal_limit_work(v : TraversalLimits) -> Int {
+pub fn traversal_limit_work(v : TraversalLimits) -> Int32 {
   v.work
 }
 
@@ -260,7 +260,7 @@ pub fn traversal_limit_guards(
 }
 
 ///|
-pub fn traversal_limit_guard_index(v : TraversalLimits) -> Int? {
+pub fn traversal_limit_guard_index(v : TraversalLimits) -> Int32? {
   v.output_guard
 }
 

@@ -61,7 +61,7 @@ pub fn coordinator_bundle_hold_scope_prepare(
   set_revision_cid : String,
   runtime_bundle_cid : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   attempt_id : String,
 ) -> Result[@bundle.RemoteBundleHoldScope, @bundle.RemoteBundleIssue] {
   @bundle.prepare_bundle_hold_scope(

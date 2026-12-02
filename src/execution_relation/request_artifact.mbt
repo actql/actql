@@ -10,9 +10,9 @@ priv struct RequestArtifact {
 ///|
 fn prepare_request_artifact(
   request : @lower.FragmentRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[RequestArtifact, RootArtifactIssue] {
   if max_bytes < 0 || max_nodes < 1 || max_depth < 0 {
     return Err(InvalidLimits)

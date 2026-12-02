@@ -145,7 +145,7 @@ test "complete public edge union source has one query and passes ordinary checke
 ///|
 fn expect_with_graph_static_refusal(
   text : String,
-  expected? : @pipeline.IssueKind? = None,
+  expected~ : @pipeline.IssueKind? = None,
 ) -> Unit raise {
   match classified_graph_source(text) {
     Err(BindingPreparation(LocalProgram(Pipeline(_, issue)))) =>

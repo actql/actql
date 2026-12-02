@@ -1,8 +1,8 @@
 ///|
 pub(all) struct Limits {
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 ///|
@@ -39,8 +39,8 @@ struct Checked {
 ///|
 #derive(Eq, Debug)
 pub(all) struct Usage {
-  nodes : Int
-  text_bytes : Int
+  nodes : Int32
+  text_bytes : Int32
 }
 
 ///|

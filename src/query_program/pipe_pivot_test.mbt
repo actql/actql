@@ -26,7 +26,11 @@ test "Pipe PIVOT connects aggregate arguments grouping columns and authored colu
     "FROM orders |> PIVOT(COUNT(amount) FOR status IN ('open' AS opened, 'closed'))",
     syntax_limits(),
   ).unwrap()
-  let actual = @query_program.compile(query, values_context(), construction_limits()).unwrap()
+  let actual = @query_program.compile(
+    query,
+    values_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(semantic(actual), semantic(pipe_pivot_expected()))
   match @check.check_parsed(actual, check_environment(), None, check_limits()) {
     Checked(_) => ()

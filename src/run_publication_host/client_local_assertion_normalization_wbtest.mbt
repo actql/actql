@@ -8,7 +8,7 @@ let local_assertion_expected_journal : String =
 fn local_assertion_document(
   rows : String,
   body : String,
-  suffix? : String = "",
+  suffix~ : String = "",
 ) -> PreparedClientProgram raise {
   local_group_original_document(
     "{\"version\":\"actql/0.1\",\"id\":\"local.original-assertion\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"id\":{\"type\":\"int64\",\"nullable\":true},\"ok\":{\"type\":\"boolean\",\"nullable\":true}},\"rows\":" +

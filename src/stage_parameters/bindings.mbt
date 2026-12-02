@@ -4,7 +4,7 @@ pub(all) enum BindingsIssue {
   InvalidLimits
   WorkLimit
   ProgramBinding(@references.BindingIssue)
-  StageBinding(Int, @references.BindingIssue)
+  StageBinding(Int32, @references.BindingIssue)
 }
 
 ///|
@@ -21,7 +21,7 @@ struct BoundOperations {
 pub fn bind_operations(
   operations : CollectedOperations,
   values : @parameter.BoundValues,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[BoundOperations, BindingsIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -67,7 +67,7 @@ pub fn bound_program_index(v : BoundOperations) -> @references.BoundIndex {
 ///|
 pub fn bound_stage_at(
   v : BoundOperations,
-  index : Int,
+  index : Int32,
 ) -> @references.BoundIndex? {
   v.stages.get(index)
 }

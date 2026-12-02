@@ -16,12 +16,12 @@ fn refresh_request() -> JobStartRequest {
 
 ///|
 fn response(
-  id? : String = "33333333-3333-3333-3333-333333333333",
-  kind? : String = "RefreshExtract",
-  mode? : String = "Asynchronous",
-  target? : String = "22222222-2222-2222-2222-222222222222",
-  detail? : String = "extractRefreshJob",
-  resource? : String = "datasource",
+  id~ : String = "33333333-3333-3333-3333-333333333333",
+  kind~ : String = "RefreshExtract",
+  mode~ : String = "Asynchronous",
+  target~ : String = "22222222-2222-2222-2222-222222222222",
+  detail~ : String = "extractRefreshJob",
+  resource~ : String = "datasource",
 ) -> Bytes {
   @utf8.encode(
     "{\"job\":{\"id\":\"\{id}\",\"mode\":\"\{mode}\",\"type\":\"\{kind}\",\"\{detail}\":{\"\{resource}\":{\"id\":\"\{target}\"}}}}",

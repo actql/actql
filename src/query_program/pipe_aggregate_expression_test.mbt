@@ -64,11 +64,7 @@ test "Pipe aggregate scalar expressions retain input scope and reuse checked cal
       pair_context(),
       construction_limits(),
     ).unwrap()
-    assert_eq(
-      semantic(program).split("\"fn\":").count() - 1,
-      calls,
-      msg=source,
-    )
+    assert_eq(semantic(program).split("\"fn\":").count() - 1, calls, msg=source)
     match
       @check.check_parsed(
         program,

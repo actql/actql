@@ -16,11 +16,11 @@ struct CheckedTopologyImport {
 ///|
 struct CheckedTopologyImports {
   source : @parameters.Source
-  index : Int
+  index : Int32
   entries : Array[CheckedTopologyImport]
   stage : @parameters.CollectedStage?
-  work : Int
-  text_bytes : Int
+  work : Int32
+  text_bytes : Int32
 }
 
 ///|
@@ -92,7 +92,7 @@ fn program_result_input(
 }
 
 ///|
-fn program_import_usage(value : ProgramImports) -> (Int, Int) {
+fn program_import_usage(value : ProgramImports) -> (Int32, Int32) {
   match value {
     Publication(v) => import_usage(v)
     Topology(v) => (v.work, v.text_bytes)
@@ -100,7 +100,7 @@ fn program_import_usage(value : ProgramImports) -> (Int, Int) {
 }
 
 ///|
-fn program_import_count(value : ProgramImports) -> Int {
+fn program_import_count(value : ProgramImports) -> Int32 {
   match value {
     Publication(v) => import_count(v)
     Topology(v) => v.entries.length()
@@ -110,7 +110,7 @@ fn program_import_count(value : ProgramImports) -> Int {
 ///|
 fn program_import_at(
   value : ProgramImports,
-  i : Int,
+  i : Int32,
 ) -> (String, @pipeline.ProducedInput) {
   match value {
     Publication(v) => {
@@ -124,7 +124,7 @@ fn program_import_at(
 ///|
 fn resolve_program_imports(
   source : @parameters.Source,
-  index : Int,
+  index : Int32,
   stages : Array[ProgramStage],
   limits : ImportLimits,
   check_only : Bool,
@@ -174,7 +174,7 @@ fn resolve_program_imports(
 fn attach_program_imports(
   value : ProgramImports,
   stage : @parameters.CollectedStage,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ProgramAttachedImports, ImportIssue] {
   match value {
     Publication(v) =>
@@ -200,7 +200,7 @@ fn attach_program_imports(
 }
 
 ///|
-fn program_attached_work(value : ProgramAttachedImports) -> Int {
+fn program_attached_work(value : ProgramAttachedImports) -> Int32 {
   match value {
     Publication(v) => attached_work(v)
     Topology(v) => v.work
@@ -302,7 +302,7 @@ pub fn topology_source(value : CheckedTopology) -> @parameters.Source {
 ///|
 pub fn topology_stage_at(
   value : CheckedTopology,
-  index : Int,
+  index : Int32,
 ) -> CheckedStageTopology? {
   value.stages.get(index)
 }
@@ -324,20 +324,20 @@ pub fn topology_stage_results(
 ///|
 pub fn topology_imports_at(
   value : CheckedTopology,
-  index : Int,
+  index : Int32,
 ) -> CheckedTopologyImports? {
   value.imports.get(index)
 }
 
 ///|
-pub fn topology_import_count(value : CheckedTopologyImports) -> Int {
+pub fn topology_import_count(value : CheckedTopologyImports) -> Int32 {
   value.entries.length()
 }
 
 ///|
 pub fn topology_import_at(
   value : CheckedTopologyImports,
-  index : Int,
+  index : Int32,
 ) -> CheckedTopologyImport? {
   value.entries.get(index)
 }
@@ -362,14 +362,14 @@ pub fn topology_input_producer(
 }
 
 ///|
-pub fn topology_export_count(value : CheckedTopology) -> Int {
+pub fn topology_export_count(value : CheckedTopology) -> Int32 {
   value.exports.length()
 }
 
 ///|
 pub fn topology_export_at(
   value : CheckedTopology,
-  index : Int,
+  index : Int32,
 ) -> CheckedTopologyExport? {
   value.exports.get(index)
 }
@@ -403,7 +403,7 @@ pub fn topology_local_environment(
 ///|
 pub fn topology_local_input_at(
   value : CheckedTopology,
-  index : Int,
+  index : Int32,
 ) -> @local.Attached? {
   value.local_inputs.bind(fn(entries) { entries.get(index) })
 }
@@ -411,7 +411,7 @@ pub fn topology_local_input_at(
 ///|
 pub fn topology_reconciled_input_at(
   value : CheckedTopology,
-  index : Int,
+  index : Int32,
 ) -> @local.ReconciledAttachment? {
   value.reconciled_inputs.bind(fn(entries) { entries.get(index) })
 }

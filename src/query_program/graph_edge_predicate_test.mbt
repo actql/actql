@@ -48,7 +48,9 @@ fn edge_predicate_prefix() -> String {
 }
 
 ///|
-fn edge_predicate_compile(edge : String) -> Result[@program.Program, @query_program.Issue] {
+fn edge_predicate_compile(
+  edge : String,
+) -> Result[@program.Program, @query_program.Issue] {
   @query_program.compile_query_script(
     @query.parse_query_script(
       edge_predicate_prefix() +
@@ -192,7 +194,7 @@ test "edge predicates refuse foreign receivers and projection names during lower
     assert_true(
       edge_predicate_compile("-[:R WHERE " + predicate + "]->")
       is Err(
-        Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+        Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
       ),
       msg=predicate,
     )

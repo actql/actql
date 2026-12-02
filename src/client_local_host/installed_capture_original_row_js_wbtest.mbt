@@ -3,13 +3,13 @@
 // physical Node admission and empty Compute providers are component ports;
 // this proves no Native Files backing, Account, authorization or physical ACK.
 fn original_row_capture_fixture(
-  current? : () -> Bool = () => true,
-  transport_bytes? : Int64 = 4096L,
-  transport_execution? : Int64 = 2048L,
-  original_declaration? : @row_source_host.RowDeclaration? = None,
-  original_environment? : @checked.CheckEnvironment? = None,
+  current~ : () -> Bool = () => true,
+  transport_bytes~ : Int64 = 4096L,
+  transport_execution~ : Int64 = 2048L,
+  original_declaration~ : @row_source_host.RowDeclaration? = None,
+  original_environment~ : @checked.CheckEnvironment? = None,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
+  ClientRequestPreparation[Array[Int32]],
   ClientInstalledManagedRun,
   ClientInstalledManagedCapturePlan,
   @row_source_host.RowDeclaration,

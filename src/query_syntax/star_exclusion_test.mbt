@@ -32,6 +32,9 @@ test "star exclusion syntax rejects incomplete column lists" {
       "SELECT * EXCEPT () FROM rows", "SELECT * EXCEPT (id,) FROM rows", "SELECT * EXCEPT (t.id) FROM rows",
       "SELECT * EXCEPT id FROM rows", "SELECT * EXCEPT (id FROM rows",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

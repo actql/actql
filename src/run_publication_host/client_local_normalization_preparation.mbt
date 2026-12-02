@@ -3,10 +3,10 @@
 /// These bounds grant no Resource, currentness, Run or publication authority.
 #derive(Eq, Debug)
 pub(all) struct ClientLocalNormalizationLimits {
-  max_work : Int
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -136,7 +136,7 @@ pub fn observe_prepare_client_local_normalization(
   limits : ClientLocalNormalizationLimits,
 ) -> (
   Result[ClientLocalNormalizationPreparation, ClientLocalNormalizationIssue],
-  Int,
+  Int32,
 ) {
   if owner.local_normalization is NormalizationRetired {
     return (Err(ForeignPreparation), 0)
@@ -162,7 +162,7 @@ pub fn observe_prepare_client_local_normalization(
 ///|
 pub fn client_local_normalization_preparation_work(
   original : ClientLocalNormalizationPreparation,
-) -> Int {
+) -> Int32 {
   @checked.local_common_normalization_inventory_work(original.inventory)
 }
 
@@ -184,7 +184,7 @@ pub fn measure_client_local_normalization_construction(
     let body = @encode.construction_measuring_writer(
       limits.max_wire_bytes,
       limits.max_nodes,
-      Int::min(4, limits.max_depth),
+      Int32::min(4, limits.max_depth),
     )
     match emit_local_common_normalization_journal(original.inventory, body) {
       Err(issue) => return Err(issue)
@@ -194,7 +194,7 @@ pub fn measure_client_local_normalization_construction(
     let complete = @encode.construction_measuring_writer(
       limits.max_wire_bytes,
       limits.max_nodes,
-      Int::min(4, limits.max_depth),
+      Int32::min(4, limits.max_depth),
     )
     match
       emit_local_common_normalization_journal(
@@ -240,7 +240,7 @@ pub fn finish_prepared_client_local_normalization(
       limits.max_work - client_local_normalization_preparation_work(original)
     ) /
     4
-  let bytes = Int::min(limits.max_wire_bytes, remaining)
+  let bytes = Int32::min(limits.max_wire_bytes, remaining)
   let wire = local_common_normalization_journal_body(
     original.inventory,
     bytes,
@@ -297,7 +297,7 @@ pub fn prepared_client_normalization_source_count(
 /// No checking, lowering, rule selection, wire projection or capacity is here.
 pub fn prepared_client_normalization_audit_data(
   owner : PreparedClientProgram,
-) -> (@lower.SequencePreparationDemand, Int64, Int) {
+) -> (@lower.SequencePreparationDemand, Int64, Int32) {
   let source = @decode.admission_preparation_data(
     @syntax.program_body(owner.source),
   )

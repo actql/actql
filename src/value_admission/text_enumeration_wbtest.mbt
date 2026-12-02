@@ -1,7 +1,7 @@
 ///|
 fn enum_contract(
   values : Array[String],
-  nullable? : Bool = false,
+  nullable~ : Bool = false,
 ) -> @contract.Contract {
   @contract.string_enum_contract(
     values,

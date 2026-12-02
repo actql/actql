@@ -1,8 +1,8 @@
 ///|
 pub(all) struct NotionReadRowLimits {
   values : @admitted.Limits
-  max_columns : Int
-  max_work : Int
+  max_columns : Int32
+  max_work : Int32
 }
 
 ///|
@@ -31,10 +31,10 @@ pub struct NotionReadRow {
   priv observed_page : OriginalNotionPage?
   priv limits : NotionReadRowLimits
   priv cells : Array[@admitted.CheckedValue?]
-  priv mut nodes : Int
-  priv mut text : Int
-  priv mut work : Int
-  priv mut complete : (@admitted.CheckedValue, Int, Int)?
+  priv mut nodes : Int32
+  priv mut text : Int32
+  priv mut work : Int32
+  priv mut complete : (@admitted.CheckedValue, Int32, Int32)?
 }
 
 ///|
@@ -46,7 +46,7 @@ fn read_row_is_original(row : NotionReadRow) -> Bool {
 }
 
 ///|
-fn read_row_spend(row : NotionReadRow, units : Int) -> Bool {
+fn read_row_spend(row : NotionReadRow, units : Int32) -> Bool {
   if units < 0 || units > row.work {
     false
   } else {
@@ -58,8 +58,8 @@ fn read_row_spend(row : NotionReadRow, units : Int) -> Bool {
 ///|
 fn read_row_store(
   row : NotionReadRow,
-  column : Int,
-  value : (@admitted.CheckedValue, Int, Int),
+  column : Int32,
+  value : (@admitted.CheckedValue, Int32, Int32),
 ) -> Result[Unit, NotionReadRowIssue] {
   let (checked, input_nodes, input_text) = value
   if !physical_equal(checked.contract, notion_row_column(row.binding, column).1) {
@@ -95,7 +95,7 @@ fn read_row_store(
 pub fn start_notion_read_row(
   binding : NotionDataSourceReadContracts,
   page : OriginalNotionQueryPage,
-  row_index : Int,
+  row_index : Int32,
   limits : NotionReadRowLimits,
 ) -> Result[NotionReadRow, NotionReadRowIssue] {
   if limits.values.max_nodes <= 0 ||
@@ -127,7 +127,7 @@ pub fn start_notion_read_row(
 fn start_notion_read_row_original(
   binding : NotionDataSourceReadContracts,
   original : OriginalNotionQueryRow,
-  raw_bytes : Int,
+  raw_bytes : Int32,
   observed_page : OriginalNotionPage?,
   limits : NotionReadRowLimits,
 ) -> Result[NotionReadRow, NotionReadRowIssue] {
@@ -222,7 +222,7 @@ fn start_notion_read_row_original(
 /// cannot stand in for the retained original occurrence.
 pub fn complete_notion_read_row_property(
   row : NotionReadRow,
-  column : Int,
+  column : Int32,
   page : NotionPropertyItemPage,
 ) -> Result[Unit, NotionReadRowIssue] {
   if !read_row_is_original(row) || !property_item_page_is_original(page) {
@@ -263,9 +263,9 @@ pub fn complete_notion_read_row_property(
 ///|
 pub fn notion_read_row_pending_wire(
   row : NotionReadRow,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionReadRowIssue] {
   if !read_row_is_original(row) {
     return Err(ForeignOriginal)
@@ -293,7 +293,7 @@ pub fn notion_read_row_pending_wire(
 ///|
 pub fn finish_notion_read_row(
   row : NotionReadRow,
-) -> Result[(@admitted.CheckedValue, Int, Int), NotionReadRowIssue] {
+) -> Result[(@admitted.CheckedValue, Int32, Int32), NotionReadRowIssue] {
   if !read_row_is_original(row) {
     return Err(ForeignOriginal)
   }
@@ -348,9 +348,9 @@ pub fn finish_notion_read_row(
 ///|
 pub fn notion_read_row_wire(
   row : NotionReadRow,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionReadRowIssue] {
   let (value, _, _) = match finish_notion_read_row(row) {
     Ok(value) => value
@@ -378,10 +378,10 @@ pub fn notion_read_page_rows_wire(
   page : OriginalNotionQueryPage,
   rows : Array[NotionReadRow],
   limits : @admitted.Limits,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionReadRowIssue] {
   if limits.max_nodes <= 0 ||
     limits.max_depth <= 0 ||

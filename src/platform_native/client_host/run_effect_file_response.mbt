@@ -2,11 +2,11 @@
 fn NativeClientEffectResponseRecord::row_receipt(
   self : Self,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_cid : String,
   outcome_wire : String,
-  max_response_bytes : Int,
+  max_response_bytes : Int32,
   bounds : @checkpoint.WireLimits,
 ) -> Result[
   @publication.PublicationContract,
@@ -50,8 +50,8 @@ fn NativeClientEffectResponseRecord::row_receipt(
 fn NativeClientEffectResponseRecord::terminal_entry(
   self : Self,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   scope : @scope.LogicalRequestScope,
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
@@ -60,7 +60,7 @@ fn NativeClientEffectResponseRecord::terminal_entry(
   history : Array[@effect.EffectLedgerEntry],
   dispatch_cid : String,
   receipt_wire : String,
-  max_response_bytes : Int,
+  max_response_bytes : Int32,
   bounds : @checkpoint.WireLimits,
 ) -> Result[@effect.EffectLedgerEntry, @effect.EffectRowReceiptCommitIssue] {
   match self.protocol {
@@ -115,15 +115,15 @@ pub fn NativeClientRunJournal::record_effect_file_response(
   self : NativeClientRunJournal,
   dispatch : NativeClientEffectDispatchClaim,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
   operation : @publication.EffectFileOperation,
   ack : @row_file.NativeRelationFileReplacementAck,
   outcome_wire : String,
   current : () -> Bool,
-  max_response_bytes : Int,
+  max_response_bytes : Int32,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   self.record_effect_file_response_with_operations(
     dispatch,
@@ -146,15 +146,15 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
   self : NativeClientRunJournal,
   dispatch : NativeClientEffectDispatchClaim,
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
   operation : @publication.EffectFileOperation,
   ack : @row_file.NativeRelationFileReplacementAck,
   outcome_wire : String,
   current : () -> Bool,
-  max_response_bytes : Int,
+  max_response_bytes : Int32,
   operations : NativeClientJournalOperationAccess?,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if operations is Some(original) &&

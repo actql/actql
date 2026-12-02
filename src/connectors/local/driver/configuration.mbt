@@ -7,7 +7,7 @@ pub(all) struct LocalComputeConfiguration {
   managed_capacity : @connector.FixedComputeCapacity
   execution : @execution.SequenceExecutionLimits
   measurement : @execution.FixedInputGuardMeasureLimits
-  max_work : Int
+  max_work : Int32
 }
 
 ///|

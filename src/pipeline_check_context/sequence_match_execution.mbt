@@ -13,11 +13,11 @@ pub struct SequenceMatchCheck {
 ///|
 fn sequence_match_check(
   site : OperationRequirementSite,
-  occurrence : Int,
+  occurrence : Int32,
   entries : Array[OperationRequirementSite],
   states : Array[OperationResolutionState],
-  max_work : Int,
-) -> (Result[OperationExecutionCheck?, OperationResolutionIndexIssue], Int) {
+  max_work : Int32,
+) -> (Result[OperationExecutionCheck?, OperationResolutionIndexIssue], Int32) {
   guard site.requirement is @pipeline.SequenceRequirement(BoundedMatchSearch) else {
     return (Ok(None), 0)
   }

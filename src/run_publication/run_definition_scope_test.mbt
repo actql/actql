@@ -37,10 +37,18 @@ test "Run scope projection preserves the fixed admitted definition and wire" {
     @run_publication.publication_contract_run_definition_scope(definition),
     Some("scope"),
   )
-  assert_eq(@run_publication.publication_contract_identity(definition), identity)
+  assert_eq(
+    @run_publication.publication_contract_identity(definition),
+    identity,
+  )
   assert_eq(@run_publication.publication_contract_json(definition), wire)
-  let restored = @run_publication.admit_publication_contract("run_definition", wire, 8192, 64, 4).unwrap()
-  assert_eq(@run_publication.publication_contract_run_definition_scope(restored), Some("scope"))
+  let restored = @run_publication.admit_publication_contract(
+    "run_definition", wire, 8192, 64, 4,
+  ).unwrap()
+  assert_eq(
+    @run_publication.publication_contract_run_definition_scope(restored),
+    Some("scope"),
+  )
 }
 
 ///|
@@ -56,7 +64,10 @@ test "Run scope projection refuses another contract kind and keeps external fiel
     32,
     4,
   ).unwrap()
-  assert_eq(@run_publication.publication_contract_run_definition_scope(invocation), None)
+  assert_eq(
+    @run_publication.publication_contract_run_definition_scope(invocation),
+    None,
+  )
   for invalid in ["null", "7", "\"\""] {
     assert_true(
       @run_publication.seal_publication_contract(
@@ -74,7 +85,9 @@ test "Run scope projection refuses another contract kind and keeps external fiel
     new="",
   )
   assert_true(
-    @run_publication.seal_publication_contract("run_definition", missing, 8192, 64, 4)
+    @run_publication.seal_publication_contract(
+      "run_definition", missing, 8192, 64, 4,
+    )
     is Err(MissingField("scope_id")),
   )
 }

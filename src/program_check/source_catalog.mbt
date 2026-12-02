@@ -3,18 +3,18 @@
 /// name binding. These are preparation bounds, not execution capacity.
 #derive(Eq, Debug)
 pub(all) struct SourceCatalogLimits {
-  max_work : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct SourceCatalogUsage {
-  work : Int
-  bytes : Int
-  nodes : Int
+  work : Int32
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -25,7 +25,7 @@ pub struct PreparedSourceCatalog {
   catalog : @environment.SourceRequestContracts
   references : @environment.CatalogReferences
   usage : SourceCatalogUsage
-  depth_limit : Int
+  depth_limit : Int32
   require_reuse : Bool
 }
 
@@ -145,7 +145,7 @@ pub fn source_catalog_usage(
 // original admitted ceiling, not a post-hoc observed depth inferred from usage.
 fn source_catalog_replay_fits(
   usage : SourceCatalogUsage,
-  depth_limit : Int,
+  depth_limit : Int32,
   budget : IdentityBudget,
 ) -> Bool {
   budget.work >= usage.work &&
@@ -205,7 +205,7 @@ pub fn source_catalog_replay_limits(
 // the legacy fresh-reader path without partially debiting the caller's budget.
 fn source_catalog_replay_accounting(
   usage : SourceCatalogUsage,
-  depth_limit : Int,
+  depth_limit : Int32,
   budget : IdentityBudget,
   require_reuse : Bool,
 ) -> Bool raise EnvironmentFailure {
@@ -226,7 +226,7 @@ fn source_catalog_replay_accounting(
 /// Catalog. This does not authorize a fresh interpretation or replace replay.
 pub fn source_catalog_closed_values_dependencies(
   prepared : PreparedSourceCatalog,
-  max_work : Int,
+  max_work : Int32,
 ) -> @environment.ClosedValuesCatalogDependencies? {
   if !@environment.closed_values_policy_shape(prepared.environment.wire) ||
     @environment.source_request_usage(prepared.catalog).2 != 0 ||

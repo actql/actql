@@ -54,7 +54,11 @@ test "PIVOT aggregate expression keeps multiple consumed input columns" {
     Err(_) => fail("unexpected expression syntax failure")
   }
   let program = match
-    @query_program.compile(query, { ..values_context(), inputs: [], }, construction_limits()) {
+    @query_program.compile(
+      query,
+      { ..values_context(), inputs: [], },
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnknownColumn) => fail(source + ": UnknownColumn")
     Err(UnsupportedProjection) => fail(source + ": UnsupportedProjection")
@@ -83,7 +87,11 @@ test "PIVOT aggregate expression keeps literal without consumed columns" {
     Err(_) => fail("unexpected expression syntax failure")
   }
   let program = match
-    @query_program.compile(query, { ..values_context(), inputs: [], }, construction_limits()) {
+    @query_program.compile(
+      query,
+      { ..values_context(), inputs: [], },
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnknownColumn) => fail(source + ": UnknownColumn")
     Err(UnsupportedProjection) => fail(source + ": UnsupportedProjection")
@@ -112,7 +120,11 @@ test "PIVOT aggregate expression keeps nullable property arithmetic" {
     Err(_) => fail("unexpected expression syntax failure")
   }
   let program = match
-    @query_program.compile(query, aggregate_property_order_context(), construction_limits()) {
+    @query_program.compile(
+      query,
+      aggregate_property_order_context(),
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnknownColumn) => fail(source + ": UnknownColumn")
     Err(UnsupportedProjection) => fail(source + ": UnsupportedProjection")
@@ -141,7 +153,11 @@ test "PIVOT aggregate expression keeps nullable property alone" {
     Err(_) => fail("unexpected expression syntax failure")
   }
   let program = match
-    @query_program.compile(query, aggregate_property_order_context(), construction_limits()) {
+    @query_program.compile(
+      query,
+      aggregate_property_order_context(),
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnknownColumn) => fail(source + ": UnknownColumn")
     Err(UnsupportedProjection) => fail(source + ": UnsupportedProjection")
@@ -170,7 +186,11 @@ test "PIVOT aggregate expression keeps immutable range consumption" {
     Err(_) => fail("unexpected expression syntax failure")
   }
   let program = match
-    @query_program.compile(query, { ..values_context(), inputs: [], }, construction_limits()) {
+    @query_program.compile(
+      query,
+      { ..values_context(), inputs: [], },
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnknownColumn) => fail(source + ": UnknownColumn")
     Err(UnsupportedProjection) => fail(source + ": UnsupportedProjection")

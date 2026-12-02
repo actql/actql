@@ -307,7 +307,7 @@ fn LocalCommandBusinessPreparation::configured_model_compilation(
 // Fund the selected Native arrays and caller records before the first Graph
 // returns. Each member separately funds the real Common bounds selection.
 fn native_model_compilation_storage(
-  count : Int,
+  count : Int32,
   has_source : Bool,
 ) -> @execution.PreparationRepresentationUnits raise ClientStop {
   let bounds = @infer.prepared_composed_bounds_construction()

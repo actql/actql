@@ -45,7 +45,7 @@ test "computed qualified ORDER shares the independent SELECT input slot" {
 ///|
 fn checked_computed_object(
   text : String,
-  context? : @query_program.Context = analytic_property_context(),
+  context~ : @query_program.Context = analytic_property_context(),
 ) -> @program.Program raise {
   let program = @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),

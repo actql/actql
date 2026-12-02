@@ -56,7 +56,9 @@ test "publication constructor covers actual final Receipt and escaped adoption o
   let receipts = [set_wire, members[0]]
   let contracts = [captured, chain.receipt, chain.run, source]
   let captured_wire = @run_publication.publication_contract_json(captured)
-  let computation_wire = @run_publication.publication_contract_json(chain.receipt)
+  let computation_wire = @run_publication.publication_contract_json(
+    chain.receipt,
+  )
   let (checked_retained, checked_workspace) = @run_publication.effectful_publication_construction_inventory(
     false, contracts, receipts, 65536, 4096, 32,
   ).unwrap()
@@ -132,7 +134,10 @@ test "publication constructor covers actual final Receipt and escaped adoption o
     issued_workspace.owned_wire_bytes >= checked_workspace.owned_wire_bytes,
   )
   assert_eq(@run_publication.publication_contract_json(captured), captured_wire)
-  assert_eq(@run_publication.publication_contract_json(chain.receipt), computation_wire)
+  assert_eq(
+    @run_publication.publication_contract_json(chain.receipt),
+    computation_wire,
+  )
   assert_eq(receipts, [set_wire, members[0]])
 }
 
@@ -241,12 +246,15 @@ test "publication constructor retains exact Receipt codec limits and original or
   let member_bytes = @utf8.encode(members[0]).length()
   // Set: six root fields and a five-field member_receipt object in its Array.
   // Member: seven root fields, including the empty rows Array.
-  assert_eq(@run_publication.publication_contract_wire_usage(set), Some((set_bytes, 13, 3)))
+  assert_eq(
+    @run_publication.publication_contract_wire_usage(set),
+    Some((set_bytes, 13, 3)),
+  )
   assert_eq(
     @run_publication.publication_contract_wire_usage(member_receipt),
     Some((member_bytes, 8, 2)),
   )
-  let bytes = Int::max(set_bytes, member_bytes)
+  let bytes = Int32::max(set_bytes, member_bytes)
   let contracts = [captured, chain.receipt]
   let receipts = [set_wire, members[0]]
   for issue in [false, true] {

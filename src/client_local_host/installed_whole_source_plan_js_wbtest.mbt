@@ -283,9 +283,9 @@ test "one original Request Plan captures whole unfiltered Source and leaves auth
 // Actual checked Source/Request and RowRun with explicit physical reader ports.
 // This isolates cumulative capture policy; it is not ordinary Table acceptance.
 fn whole_source_selected_capture_bytes_fixture(
-  selected_bytes : Int,
-  max_pages? : Int = 3,
-  explicit_small? : Bool = false,
+  selected_bytes : Int32,
+  max_pages~ : Int32 = 3,
+  explicit_small~ : Bool = false,
 ) -> Unit raise {
   let declaration = @row_source_host.generate_row_declaration(
     "pure-provider",

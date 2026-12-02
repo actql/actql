@@ -2,7 +2,7 @@
 pub(all) enum NativeRemoteTransferClientIssue {
   InvalidRequest
   SourceMismatch
-  Rejected(Int)
+  Rejected(Int32)
   Physical(@http.NativeHttpIssue)
   Durable(@journal.NativeRemoteTransferJournalIssue)
   Destination(@filesystem.NativeFilesystemIssue)
@@ -25,10 +25,10 @@ pub fn wait_for_remote_control_retry() -> Unit {
 struct NativeRemoteTransferChunkSource {
   material_generation : String
   physical_manifest_cid : String
-  next : (Int) -> Result[Bytes, String]
+  next : (Int32) -> Result[Bytes, String]
   finish : () -> Result[Unit, String]
   close : () -> Result[Unit, String]
-  mut index : Int
+  mut index : Int32
   mut stopped : Bool
 }
 
@@ -48,7 +48,7 @@ struct NativeRemoteTransferSendFailure {
 pub fn prepare_transfer_chunk_source(
   material_generation : String,
   physical_manifest_cid : String,
-  next : (Int) -> Result[Bytes, String],
+  next : (Int32) -> Result[Bytes, String],
   finish : () -> Result[Unit, String],
   close : () -> Result[Unit, String],
 ) -> Result[NativeRemoteTransferChunkSource, NativeRemoteTransferClientIssue] {
@@ -547,7 +547,7 @@ fn upload_store_transfer_from_source(
     }
     return Ok(())
   }
-  let next_chunk : Int = @string.from_str(admitted[1]) catch {
+  let next_chunk : Int32 = @string.from_str(admitted[1]) catch {
     _ => return Err(Protocol(@transfer.InvalidTransfer))
   }
   let chunk_count = @transfer.request_chunk_cids(request).length()
@@ -808,7 +808,7 @@ fn admit_store_use(
 ///|
 fn destination_object_name(
   request : @transfer.RemoteTransferRequest,
-  index : Int,
+  index : Int32,
 ) -> Result[String, NativeRemoteTransferClientIssue] {
   match @sha.text_hex(@transfer.request_cid(request)) {
     Ok(value) => Ok("transfer-" + value + "-" + index.to_string())
@@ -820,7 +820,7 @@ fn destination_object_name(
 fn destination_staging_name(
   request : @transfer.RemoteTransferRequest,
   use_id : String,
-  index : Int,
+  index : Int32,
 ) -> Result[String, NativeRemoteTransferClientIssue] {
   match @sha.text_hex(@transfer.request_cid(request) + "\n" + use_id) {
     Ok(value) => Ok("transfer-stage-" + value + "-" + index.to_string())
@@ -887,7 +887,7 @@ fn prepare_destination_chunk_with_loader(
   root : @filesystem.Root,
   request : @transfer.RemoteTransferRequest,
   use_id : String,
-  index : Int,
+  index : Int32,
   expected_cid : String,
   expected_bytes : Int64,
   load : () -> Result[Bytes, NativeRemoteTransferClientIssue],
@@ -1029,7 +1029,7 @@ fn prepare_destination_chunk(
   base : String,
   request : @transfer.RemoteTransferRequest,
   use_id : String,
-  index : Int,
+  index : Int32,
   expected_cid : String,
   expected_bytes : Int64,
 ) -> Result[@filesystem.NativeFileGeneration, NativeRemoteTransferClientIssue] {
@@ -1164,7 +1164,7 @@ pub fn durable_store_object_next_chunk(
   journal : @journal.Journal,
   root : @filesystem.Root,
   request : @transfer.RemoteTransferRequest,
-) -> Result[Int, NativeRemoteTransferClientIssue] {
+) -> Result[Int32, NativeRemoteTransferClientIssue] {
   if @transfer.request_projection(request)[1] != "store" {
     return Err(InvalidRequest)
   }
@@ -1209,7 +1209,7 @@ pub fn write_durable_store_object_chunk(
   journal : @journal.Journal,
   root : @filesystem.Root,
   request : @transfer.RemoteTransferRequest,
-  index : Int,
+  index : Int32,
   body : Bytes,
 ) -> Result[@filesystem.NativeFileGeneration, NativeRemoteTransferClientIssue] {
   if @transfer.request_projection(request)[1] != "store" || index < 0 {
@@ -1292,8 +1292,8 @@ pub fn read_durable_store_object_chunk(
   journal : @journal.Journal,
   root : @filesystem.Root,
   request : @transfer.RemoteTransferRequest,
-  index : Int,
-  max_bytes : Int,
+  index : Int32,
+  max_bytes : Int32,
 ) -> Result[Bytes, NativeRemoteTransferClientIssue] {
   if @transfer.request_projection(request)[1] != "store" ||
     index < 0 ||
@@ -1427,7 +1427,7 @@ pub fn write_durable_direct_destination_chunk(
   journal : @journal.Journal,
   root : @filesystem.Root,
   request : @transfer.RemoteTransferRequest,
-  index : Int,
+  index : Int32,
   body : Bytes,
 ) -> Result[@filesystem.NativeFileGeneration, NativeRemoteTransferClientIssue] {
   if @transfer.request_projection(request)[1] != "direct" || index < 0 {
@@ -1917,8 +1917,8 @@ pub fn destination_material_use_available(
 /// function returns successfully.
 pub fn stream_destination_material_use(
   material : NativeRemoteDestinationMaterialUse,
-  max_read_bytes : Int,
-  consume : (Int, Bytes) -> Result[Unit, String],
+  max_read_bytes : Int32,
+  consume : (Int32, Bytes) -> Result[Unit, String],
 ) -> Result[Unit, NativeRemoteTransferClientIssue] {
   if material.released ||
     material.reading ||

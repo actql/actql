@@ -3,7 +3,7 @@
 /// success; current evidence-view permission is the caller's responsibility.
 pub(all) struct NativeEffectSavedResponse {
   credential_use_cid : String
-  status_code : Int
+  status_code : Int32
   body : Bytes
 }
 

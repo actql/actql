@@ -18,7 +18,10 @@ test "CORRESPONDING defaults to INNER while STRICT retains exact names" {
       "SELECT id FROM orders UNION ALL STRICT CORRESPONDING BY (id) SELECT id FROM orders",
       "FROM orders |> UNION ALL STRICT CORRESPONDING BY (id) (FROM orders)",
     ] {
-    let part = @query_syntax.set_part_at(@query_syntax.parse_query(text, query_limits()).unwrap(), 0).unwrap()
+    let part = @query_syntax.set_part_at(
+      @query_syntax.parse_query(text, query_limits()).unwrap(),
+      0,
+    ).unwrap()
     assert_true(part.by_name)
     assert_false(part.inner_by_name)
   }
@@ -35,6 +38,9 @@ test "CORRESPONDING rejects conflicting and malformed modifiers" {
       "SELECT id FROM orders FULL UNION ALL CORRESPONDING SELECT id FROM orders",
       "SELECT id FROM orders LEFT UNION ALL CORRESPONDING SELECT id FROM orders",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

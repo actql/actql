@@ -18,8 +18,8 @@ fn quotation_supplied(text : String) -> @decode.Cursor {
 ///|
 fn quotation_registry(
   supplied : @decode.Cursor?,
-  retained_source? : Bool = false,
-  declaration_ceiling? : Int = 1,
+  retained_source~ : Bool = false,
+  declaration_ceiling~ : Int32 = 1,
 ) -> @program_check.ParsedCheckRegistry raise @program_check.LocalConstructionFailure {
   let (_, program, environment, evidence, limits) = public_input_fixture(
     generated=true,
@@ -75,8 +75,8 @@ fn quotation_registry(
 ///|
 fn quotation_estimate(
   supplied : @decode.Cursor?,
-  retained_source? : Bool = false,
-  declaration_ceiling? : Int = 1,
+  retained_source~ : Bool = false,
+  declaration_ceiling~ : Int32 = 1,
 ) -> @program_check.ParsedCheckDataEstimate raise {
   let registry = quotation_registry(
     supplied,

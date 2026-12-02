@@ -5,9 +5,9 @@
 /// newly interpreted carrier facts or pushdown contracts.
 #derive(Eq, Debug)
 pub(all) struct ClosedValuesCatalogDependencies {
-  registry_entries : Int
-  reference_entries : Int
-  scanned_work : Int
+  registry_entries : Int32
+  reference_entries : Int32
+  scanned_work : Int32
 }
 
 ///|
@@ -16,7 +16,7 @@ pub(all) struct ClosedValuesCatalogDependencies {
 /// All contracts, including unused ones, retain their existing semantic checks.
 pub fn closed_values_catalog_dependencies(
   references : CatalogReferences,
-  max_work : Int,
+  max_work : Int32,
 ) -> ClosedValuesCatalogDependencies? {
   if max_work < 0 {
     return None

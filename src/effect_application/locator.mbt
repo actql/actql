@@ -24,10 +24,10 @@ pub fn prepare_logical_item_locator(
   node_id : String,
   effect_id : String,
   item_correlation_wire : String,
-  max_name_bytes : Int,
-  max_item_bytes : Int,
-  max_item_nodes : Int,
-  max_item_depth : Int,
+  max_name_bytes : Int32,
+  max_item_bytes : Int32,
+  max_item_nodes : Int32,
+  max_item_depth : Int32,
 ) -> Result[LogicalItemLocator, EffectIdentityIssue] {
   if max_name_bytes < 1 ||
     max_name_bytes > 1000000 ||
@@ -102,7 +102,7 @@ pub fn prepare_effect_apply_key(
   effect_preview_cid : String,
   effect_id : String,
   effect_member_preview_cid : String,
-  max_effect_bytes : Int,
+  max_effect_bytes : Int32,
 ) -> Result[EffectApplyKey, EffectIdentityIssue] {
   if max_effect_bytes < 1 || max_effect_bytes > 1000000 {
     return Err(InvalidLimits)

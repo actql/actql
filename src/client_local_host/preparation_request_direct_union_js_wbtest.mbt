@@ -150,9 +150,9 @@ test "explicit tiny Query Stage budget retains its original typed refusal and Re
     is Err(
       QueryLowering(
         Publication(
-          Frontend(QueryLowering(Admission(Structure(StageLimit, ..))))
-        )
-      )
+          Frontend(QueryLowering(Admission(Structure(StageLimit, ..)))),
+        ),
+      ),
     ),
   )
   assert_eq(parent._observed_query_parse_calls, 1L)
@@ -233,9 +233,7 @@ test "same Request CTE task sequence selects its original full step count beyond
       assets.values,
       Some(assets.fragment),
       assets.ordered,
-      compilation_limits=Some(
-        request_program_compilation_limits(parent, input),
-      ),
+      compilation_limits=Some(request_program_compilation_limits(parent, input)),
     ).unwrap()
     assert_eq(sequences.length(), @strategy.graph_task_count(graph))
     abort_request_preparation_after_cleanup(parent).unwrap()
@@ -322,8 +320,8 @@ test "explicit tiny checking work keeps its original typed refusal on the same R
     outcome
     is Err(
       Preparation(
-        ProgramCheck(Check(@checked.CapacityInputs(@context.BudgetExceeded)))
-      )
+        ProgramCheck(Check(@checked.CapacityInputs(@context.BudgetExceeded))),
+      ),
     ),
   )
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -335,7 +333,7 @@ test "default Query callback reentry cannot replace its selected original or rep
   let query = "SELECT 1 AS n UNION ALL SELECT 1 AS n"
   let (environment, publication) = request_query_publication_fixture()
   let input = [1]
-  let original : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let original : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let armed = Ref(false)
   let inside = Ref(false)
   let refused = Ref(0)
@@ -347,20 +345,20 @@ test "default Query callback reentry cannot replace its selected original or rep
         let parent = original.val.unwrap()
         let selected = parent.computation_limits
         if (Ok(
-          prepare_request_default_source_computation_check(
-            parent,
-            input,
-            request_document_test_source(query, "sql"),
-            native_json_reader,
-            environment,
-            publication,
-            [],
-            None,
-            @publication_host.client_standard_effect_computation_limits(),
-          ),
-        ) catch {
-          issue => Err(issue)
-        })
+            prepare_request_default_source_computation_check(
+              parent,
+              input,
+              request_document_test_source(query, "sql"),
+              native_json_reader,
+              environment,
+              publication,
+              [],
+              None,
+              @publication_host.client_standard_effect_computation_limits(),
+            ),
+          ) catch {
+            issue => Err(issue)
+          })
           is Err(Preparation(WrongPhase)) {
           refused.val += 1
         }
@@ -443,9 +441,7 @@ test "direct forty-branch Request compiles once then prepares every original tas
     assets.values,
     Some(assets.fragment),
     assets.ordered,
-    compilation_limits=Some(
-      request_program_compilation_limits(parent, input),
-    ),
+    compilation_limits=Some(request_program_compilation_limits(parent, input)),
   ).unwrap()
   assert_true(sequences.length() > 32)
   assert_eq(sequences.length(), @strategy.graph_task_count(graph))
@@ -524,13 +520,13 @@ test "CTE forty-branch same Request continues through actual module body prepara
     Ok(_) => "ok"
     Err(
       Construction(
-        Graph(Fragment(AoA(Pipeline(Sequence(@lower.SequenceLimit)))))
-      )
+        Graph(Fragment(AoA(Pipeline(Sequence(@lower.SequenceLimit))))),
+      ),
     ) => "Construction.Graph.Fragment.AoA.Pipeline.Sequence.SequenceLimit"
     Err(
       Construction(
-        TaskGraph(Fragment(Pipeline(Sequence(@lower.SequenceLimit))))
-      )
+        TaskGraph(Fragment(Pipeline(Sequence(@lower.SequenceLimit)))),
+      ),
     ) => "Construction.TaskGraph.Fragment.Pipeline.Sequence.SequenceLimit"
     Err(Construction(Graph(_))) => "Construction.Graph.other"
     Err(Construction(TaskGraph(_))) => "Construction.TaskGraph.other"

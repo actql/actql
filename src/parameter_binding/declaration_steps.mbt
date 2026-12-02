@@ -26,7 +26,7 @@ priv struct DeclarationReadBody {
   entries : Array[Declaration]
   mut current : @decode.Cursor?
   mut syntax : @contract.ParameterSyntax?
-  mut index : Int
+  mut index : Int32
   mut construction : DeclarationReadConstruction?
 }
 

@@ -8,8 +8,8 @@ pub(all) struct EmptyNormalizationValidationLayout {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-  pending_frames_upper : Int
-  live_frames_upper : Int
+  pending_frames_upper : Int32
+  live_frames_upper : Int32
 }
 
 ///|

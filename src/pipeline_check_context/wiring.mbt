@@ -3,7 +3,7 @@
 pub(all) enum WiringIssue {
   InvalidLimits
   ForeignSource
-  ForeignOrders(Int)
+  ForeignOrders(Int32)
   InconsistentUsage
   BudgetExceeded
 }
@@ -12,8 +12,8 @@ pub(all) enum WiringIssue {
 struct WiredStages {
   stages : StageContexts
   wiring : @stage_results.ResultWiring
-  work : Int
-  text : Int
+  work : Int32
+  text : Int32
 }
 
 ///|
@@ -23,8 +23,8 @@ struct WiredStages {
 pub fn attach_result_wiring(
   stages : StageContexts,
   wiring : @stage_results.ResultWiring,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[WiredStages, WiringIssue] {
   if max_work < 0 || max_text_bytes < 0 {
     return Err(InvalidLimits)
@@ -85,6 +85,6 @@ pub fn result_wiring(v : WiredStages) -> @stage_results.ResultWiring {
 }
 
 ///|
-pub fn wired_usage(v : WiredStages) -> (Int, Int) {
+pub fn wired_usage(v : WiredStages) -> (Int32, Int32) {
   (v.work, v.text)
 }

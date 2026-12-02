@@ -12,7 +12,7 @@ pub(all) enum RequestParameterIssue {
 struct RequestParameters {
   context : RequestContext
   values : @references.PreparedValues
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -33,8 +33,8 @@ struct ParameterizedRequest {
   request : DirectRequest
   parameters : RequestParameters
   fields : Array[ParameterizedRequestField]
-  work : Int
-  host_bindings : Int
+  work : Int32
+  host_bindings : Int32
 }
 
 ///|
@@ -42,8 +42,8 @@ struct ParameterizedKeyedRequest {
   request : KeyedRequest
   parameters : RequestParameters
   fields : Array[ParameterizedRequestField]
-  work : Int
-  host_bindings : Int
+  work : Int32
+  host_bindings : Int32
 }
 
 ///|
@@ -51,7 +51,7 @@ struct ParameterizedKeyedRequest {
 pub fn prepare_request_parameters(
   context : RequestContext,
   values : @parameters.BoundValues,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[RequestParameters, RequestParameterIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -83,7 +83,7 @@ pub fn prepare_request_parameters(
 pub fn bind_request_parameters(
   parameters : RequestParameters,
   request : DirectRequest,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ParameterizedRequest, RequestParameterIssue] {
   bind_request_fields(parameters, request.data, max_work).map(result => {
     let (fields, work, host_bindings) = result
@@ -95,7 +95,7 @@ pub fn bind_request_parameters(
 pub fn bind_keyed_request_parameters(
   parameters : RequestParameters,
   request : KeyedRequest,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ParameterizedKeyedRequest, RequestParameterIssue] {
   bind_request_fields(parameters, request.data, max_work).map(result => {
     let (fields, work, host_bindings) = result
@@ -107,8 +107,11 @@ pub fn bind_keyed_request_parameters(
 fn bind_request_fields(
   parameters : RequestParameters,
   request : RequestData,
-  max_work : Int,
-) -> Result[(Array[ParameterizedRequestField], Int, Int), RequestParameterIssue] {
+  max_work : Int32,
+) -> Result[
+  (Array[ParameterizedRequestField], Int32, Int32),
+  RequestParameterIssue,
+] {
   if max_work < 0 {
     return Err(InvalidLimits)
   }
@@ -168,27 +171,27 @@ pub fn parameterized_keyed_request_parameters(
 ///|
 pub fn parameterized_keyed_request_field_count(
   v : ParameterizedKeyedRequest,
-) -> Int {
+) -> Int32 {
   v.fields.length()
 }
 
 ///|
 pub fn parameterized_keyed_request_field_at(
   v : ParameterizedKeyedRequest,
-  i : Int,
+  i : Int32,
 ) -> ParameterizedRequestField? {
   v.fields.get(i)
 }
 
 ///|
-pub fn parameterized_keyed_request_work(v : ParameterizedKeyedRequest) -> Int {
+pub fn parameterized_keyed_request_work(v : ParameterizedKeyedRequest) -> Int32 {
   v.work
 }
 
 ///|
 pub fn parameterized_keyed_request_host_binding_count(
   v : ParameterizedKeyedRequest,
-) -> Int {
+) -> Int32 {
   v.host_bindings
 }
 
@@ -205,7 +208,7 @@ pub fn request_parameter_values(
 }
 
 ///|
-pub fn request_parameter_work(v : RequestParameters) -> Int {
+pub fn request_parameter_work(v : RequestParameters) -> Int32 {
   v.work
 }
 
@@ -222,26 +225,26 @@ pub fn parameterized_request_parameters(
 }
 
 ///|
-pub fn parameterized_request_field_count(v : ParameterizedRequest) -> Int {
+pub fn parameterized_request_field_count(v : ParameterizedRequest) -> Int32 {
   v.fields.length()
 }
 
 ///|
 pub fn parameterized_request_field_at(
   v : ParameterizedRequest,
-  i : Int,
+  i : Int32,
 ) -> ParameterizedRequestField? {
   v.fields.get(i)
 }
 
 ///|
-pub fn parameterized_request_work(v : ParameterizedRequest) -> Int {
+pub fn parameterized_request_work(v : ParameterizedRequest) -> Int32 {
   v.work
 }
 
 ///|
 pub fn parameterized_request_host_binding_count(
   v : ParameterizedRequest,
-) -> Int {
+) -> Int32 {
   v.host_bindings
 }

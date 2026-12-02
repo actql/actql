@@ -3,10 +3,10 @@
 /// name alignment; physical execution must not realign rows independently.
 struct PreparedSetKernel {
   owner : BoundPrepared
-  step : Int
+  step : Int32
   checked : @set.CheckedSet
-  fields : Array[(@schema.FieldName, Int, Int)]
-  name_bytes : Int
+  fields : Array[(@schema.FieldName, Int32, Int32)]
+  name_bytes : Int32
 }
 
 ///|
@@ -20,9 +20,9 @@ pub(all) enum SetIssue {
 ///|
 pub fn prepare_set_kernel(
   owner : BoundPrepared,
-  step : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  step : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[PreparedSetKernel, SetIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidLimits)
@@ -75,7 +75,7 @@ pub fn set_kernel_owner(kernel : PreparedSetKernel) -> BoundPrepared {
 }
 
 ///|
-pub fn set_kernel_step(kernel : PreparedSetKernel) -> Int {
+pub fn set_kernel_step(kernel : PreparedSetKernel) -> Int32 {
   kernel.step
 }
 
@@ -105,20 +105,20 @@ pub fn set_kernel_output_schema(kernel : PreparedSetKernel) -> @schema.Schema {
 }
 
 ///|
-pub fn set_kernel_field_count(kernel : PreparedSetKernel) -> Int {
+pub fn set_kernel_field_count(kernel : PreparedSetKernel) -> Int32 {
   kernel.fields.length()
 }
 
 ///|
 pub fn set_kernel_field_at(
   kernel : PreparedSetKernel,
-  index : Int,
-) -> (@schema.FieldName, Int, Int)? {
+  index : Int32,
+) -> (@schema.FieldName, Int32, Int32)? {
   kernel.fields.get(index)
 }
 
 ///|
-pub fn set_kernel_name_bytes(kernel : PreparedSetKernel) -> Int {
+pub fn set_kernel_name_bytes(kernel : PreparedSetKernel) -> Int32 {
   kernel.name_bytes
 }
 

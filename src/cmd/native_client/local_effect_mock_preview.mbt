@@ -53,7 +53,7 @@ priv enum NativeEffectPreviewFailureStage {
 ///|
 fn[T] stop_native_effect_preview(
   stage : NativeEffectPreviewFailureStage,
-  managed_reason? : Int = 0,
+  managed_reason~ : Int32 = 0,
 ) -> T raise ClientStop {
   let stage = match stage {
     Selection => 1
@@ -78,7 +78,7 @@ fn[T] stop_native_effect_preview(
 ///|
 fn native_effect_preview_managed_reason(
   issue : LocalNativeMockEffectProposalIssue,
-) -> Int {
+) -> Int32 {
   match issue {
     Managed(InsufficientCapacity) => 1
     Managed(Ledger(RetentionLimit)) => 2
@@ -254,8 +254,8 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
   proposals : LocalNativeMockEffectProposals,
   installations : Array[LocalProjectMockWriteInstallation],
   store_authority_cid : String,
-  max_bytes : Int,
-  max_fields : Int,
+  max_bytes : Int32,
+  max_fields : Int32,
   observe : () -> (
     @publication.RunEvidenceValue,
     @publication.PublicationContract,
@@ -325,7 +325,7 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
   let max_work = policy.effects.max_work
   let encode_with_usage = fn(
     value : Json,
-  ) -> (String, Int, Int, Int) raise ClientStop {
+  ) -> (String, Int32, Int32, Int32) raise ClientStop {
     let original = @canonical.from_json(
       value,
       max_nodes,
@@ -563,7 +563,7 @@ fn LocalNativeMockEffectPlan::build_mock_effect_preview(
             json_text(request, "mapping") == Some(descriptor.5) else {
             stop("LocalOriginalEffectPreviewTargetUnavailable")
           }
-          let (before, target_guard, fields) : (Json, Json, Int) = match
+          let (before, target_guard, fields) : (Json, Json, Int32) = match
             (request.get("before"), json_text(request, "version")) {
             (Some(before), Some(version)) if !version.is_empty() =>
               (
@@ -973,10 +973,10 @@ fn LocalNativeMockEffectImportConstruction::prepare_mock_file_create_preview(
       stop("LocalOriginalEffectPreviewTargetUnavailable")
     }
     remaining -= bytes
-    largest = Int::max(largest, bytes)
+    largest = Int32::max(largest, bytes)
   }
-  let nodes = Int::min(limits.max_nodes, largest + 2)
-  let depth = Int::min(limits.max_depth, nodes)
+  let nodes = Int32::min(limits.max_nodes, largest + 2)
+  let depth = Int32::min(limits.max_depth, nodes)
   guard native_mock_effect_dependency_body_capacity(largest, nodes, depth)
     is Some(codec) &&
     @encode.hash_writer_construction_inventory(nodes, depth) is Some(hash) &&
@@ -1053,9 +1053,9 @@ fn LocalNativeMockEffectImportConstruction::prepare_mock_file_create_preview(
 // the CID-only vector is a temporary input to Preview completion.
 fn native_mock_effect_preview_dispatch_capacity(
   preview : @publication.EffectPreviewIdentity,
-  max_key_bytes : Int,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  max_key_bytes : Int32,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> Result[@execution.ExecutionCapacity, LocalNativeMockEffectProposalIssue] {
   let members = @publication.effect_preview_member_count(preview)
   let mut rows = 0L
@@ -1077,12 +1077,12 @@ fn native_mock_effect_preview_dispatch_capacity(
         bytes > 0 else {
         return Err(PreviewDispatch(InvalidRowKey))
       }
-      largest = Int::max(largest, bytes)
+      largest = Int32::max(largest, bytes)
       text += correlation.length().to_int64()
     }
   }
-  let nodes = Int::min(largest, max_key_nodes)
-  let depth = Int::min(nodes, max_key_depth)
+  let nodes = Int32::min(largest, max_key_nodes)
+  let depth = Int32::min(nodes, max_key_depth)
   let levels = depth.to_int64()
   let arrays = members.to_int64() + 1L
   let slots = members.to_int64() + rows
@@ -1299,11 +1299,11 @@ fn native_mock_effect_preview_target_row_capacity(
 // are visited again: the same value used for "after" and "intended_changes"
 // is converted twice. No output tree or detached field vector is allocated.
 priv struct NativePreviewDraftGeometry {
-  mut nodes : Int
-  mut fields : Int
-  mut objects : Int
-  mut arrays : Int
-  mut depth : Int
+  mut nodes : Int32
+  mut fields : Int32
+  mut objects : Int32
+  mut arrays : Int32
+  mut depth : Int32
   mut text : Int64
 }
 
@@ -1311,10 +1311,10 @@ priv struct NativePreviewDraftGeometry {
 fn NativePreviewDraftGeometry::observe(
   self : Self,
   value : Json,
-  level : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_bytes : Int,
+  level : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_bytes : Int32,
 ) -> Bool {
   if self.nodes >= max_nodes {
     return false
@@ -1327,7 +1327,7 @@ fn NativePreviewDraftGeometry::observe(
       }
       self.objects += 1
       self.fields += values.length()
-      self.depth = Int::max(self.depth, level + 1)
+      self.depth = Int32::max(self.depth, level + 1)
       for key, child in values {
         self.text += key.length().to_int64()
         if !self.observe(child, level + 1, max_nodes, max_depth, max_bytes) {
@@ -1340,7 +1340,7 @@ fn NativePreviewDraftGeometry::observe(
         return false
       }
       self.arrays += 1
-      self.depth = Int::max(self.depth, level + 1)
+      self.depth = Int32::max(self.depth, level + 1)
       for child in values {
         if !self.observe(child, level + 1, max_nodes, max_depth, max_bytes) {
           return false
@@ -1358,9 +1358,9 @@ fn LocalNativeMockEffectImportConstruction::fund_preview_draft_encoding(
   self : Self,
   draft : Json,
   row_backing : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
 ) -> Unit raise ClientStop {
   let depth = max_depth.to_int64()
@@ -1400,7 +1400,7 @@ fn LocalNativeMockEffectImportConstruction::fund_preview_draft_encoding(
 fn native_mock_effect_preview_draft_capacity(
   geometry : NativePreviewDraftGeometry,
   row_backing : Int64,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   let nodes = geometry.nodes.to_int64()
   let fields = geometry.fields.to_int64()

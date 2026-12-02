@@ -4,12 +4,24 @@ test "Shortest lowering binds repeated Relation selectors to separate ordered po
     "[{\"from\":\"g\",\"shortest_path\":{\"source\":{\"from\":\"selected\",\"id\":\"key\"},\"target\":{\"from\":\"selected\",\"id\":\"key\"},\"selection\":\"each_pair\",\"direction\":\"out\",\"max_hops\":3}}]",
     true,
   )
-  let node = @lowering_relation.node_at(@lowering_relation.bound_preparation(owner), 0).unwrap()
+  let node = @lowering_relation.node_at(
+    @lowering_relation.bound_preparation(owner),
+    0,
+  ).unwrap()
   assert_eq(@lowering_relation.operation(node), "SGA.shortest_path")
   assert_eq(@lowering_relation.node_input_count(node), 3)
-  assert_eq(@lowering_relation.node_input_target(node, 0), Some(@pipeline.Input(0)))
-  assert_eq(@lowering_relation.node_input_target(node, 1), Some(@pipeline.Input(1)))
-  assert_eq(@lowering_relation.node_input_target(node, 2), Some(@pipeline.Input(1)))
+  assert_eq(
+    @lowering_relation.node_input_target(node, 0),
+    Some(@pipeline.Input(0)),
+  )
+  assert_eq(
+    @lowering_relation.node_input_target(node, 1),
+    Some(@pipeline.Input(1)),
+  )
+  assert_eq(
+    @lowering_relation.node_input_target(node, 2),
+    Some(@pipeline.Input(1)),
+  )
   assert_true(@lowering_relation.node_supports_selected_managed_execution(node))
   assert_true(@lowering_relation.node_accepts_managed_relation_view(node, 1))
   assert_true(@lowering_relation.node_accepts_managed_relation_view(node, 2))
@@ -29,11 +41,16 @@ test "Shortest source and target predicates lower as distinct existing expressio
     false,
   )
   let sequence = @lowering_relation.prepare_sequence(owner, sequence_limits()).unwrap()
-  guard @lowering_relation.sequence_step(sequence, 0) is Some(GraphTraverseStep(prepared)) else {
+  guard @lowering_relation.sequence_step(sequence, 0)
+    is Some(GraphTraverseStep(prepared)) else {
     fail("shared path preparation")
   }
-  assert_true(@lowering_relation.graph_traverse_start_predicate(prepared) is Some(_))
-  assert_true(@lowering_relation.graph_traverse_target_predicate(prepared) is Some(_))
+  assert_true(
+    @lowering_relation.graph_traverse_start_predicate(prepared) is Some(_),
+  )
+  assert_true(
+    @lowering_relation.graph_traverse_target_predicate(prepared) is Some(_),
+  )
   assert_true(@lowering_relation.graph_traverse_shortest(prepared) is Some(_))
   assert_true(@lowering_relation.graph_traverse_emits_paths(prepared))
   let writer = @encode.writer(20000, 2000, 100)

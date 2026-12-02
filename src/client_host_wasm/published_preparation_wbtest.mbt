@@ -8,9 +8,9 @@ let published_preparation_environment_wire : String =
 fn published_preparation_fixture(
   nonce : Int64,
   text : String,
-  read_only? : Bool = false,
-  retained_bytes? : Int64 = 67108864L,
-  execution_bytes? : Int64 = 67108864L,
+  read_only~ : Bool = false,
+  retained_bytes~ : Int64 = 67108864L,
+  execution_bytes~ : Int64 = 67108864L,
 ) -> (
   Instance,
   StoredPreparation,

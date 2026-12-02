@@ -2,7 +2,7 @@
 // Closed numeric constructor path only; no diagnostic String/body/key fields.
 extern "js" fn dependency_boundary_failure_codes(
   issue : LocalValuesExecutionIssue,
-) -> FixedArray[Int] =
+) -> FixedArray[Int32] =
   #|(issue) => { const out=[]; let value=issue; for(let i=0;i<6;i++){out.push(Number.isSafeInteger(value?.$tag)?value.$tag:-1); value=value?._0;} return out; }
 
 ///|
@@ -10,7 +10,7 @@ extern "js" fn dependency_boundary_failure_codes(
 // adopted Run controls are the existing originals. No ordinary Account/I/O or
 // physical ACK claim is made by these semantic component ports.
 struct DependencyBoundaryOriginal {
-  parent : ClientRequestPreparation[Array[Int]]
+  parent : ClientRequestPreparation[Array[Int32]]
   plan : ClientInstalledEffectManagedPlan
   run : ClientInstalledManagedRun
   document : String
@@ -20,8 +20,8 @@ struct DependencyBoundaryOriginal {
 ///|
 fn dependency_boundary_document(
   document : String,
-  count : Int,
-  program_id_width? : Int = 0,
+  count : Int32,
+  program_id_width~ : Int32 = 0,
 ) -> String {
   let document = document.replace(
     old="\"id\":\"apply\",\"inputs\":{\"i0\":{\"result\":{\"stage\":\"acquire\",\"result\":\"rows\"}},\"i1\":{\"result\":{\"stage\":\"acquire\",\"result\":\"rows\"}}},\"from\":\"i0\",\"steps\":",
@@ -65,11 +65,11 @@ fn dependency_boundary_document(
 fn dependency_boundary_check(
   document : String,
   environment : @checked.CheckEnvironment,
-  graph_work : Int,
-  wide? : Bool = false,
-  failure? : Ref[ClientRequestTerminalIssue?]? = None,
-  selected_memory? : Int64? = None,
-) -> (ClientRequestPreparation[Array[Int]], Array[Int]) {
+  graph_work : Int32,
+  wide~ : Bool = false,
+  failure~ : Ref[ClientRequestTerminalIssue?]? = None,
+  selected_memory~ : Int64? = None,
+) -> (ClientRequestPreparation[Array[Int32]], Array[Int32]) {
   let memory = selected_memory.unwrap_or(
     if wide {
       1073741824L
@@ -138,12 +138,12 @@ fn dependency_boundary_check(
 
 ///|
 fn dependency_boundary_original(
-  count : Int,
-  program_id_width? : Int = 0,
-  selected_memory? : Int64? = None,
+  count : Int32,
+  program_id_width~ : Int32 = 0,
+  selected_memory~ : Int64? = None,
 ) -> DependencyBoundaryOriginal raise {
-  let parent : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
-  let input : Ref[Array[Int]?] = Ref(None)
+  let parent : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
+  let input : Ref[Array[Int32]?] = Ref(None)
   let text = Ref("")
   let environment : Ref[@checked.CheckEnvironment?] = Ref(None)
   let plan = effect_operation_source_plan_fixture(
@@ -250,13 +250,13 @@ fn dependency_boundary_capture(
 
 ///|
 fn dependency_boundary_execute_static(
-  count : Int,
-  complete? : Bool = false,
-  program_id_width? : Int = 0,
-  expect_execution_refusal? : Bool = false,
-  selected_memory? : Int64? = None,
-  duplicate_root? : Bool = false,
-  observe_inventory_retained? : ((Int64) -> Unit)? = None,
+  count : Int32,
+  complete~ : Bool = false,
+  program_id_width~ : Int32 = 0,
+  expect_execution_refusal~ : Bool = false,
+  selected_memory~ : Int64? = None,
+  duplicate_root~ : Bool = false,
+  observe_inventory_retained~ : ((Int64) -> Unit)? = None,
 ) -> Unit raise {
   // The 2050-port component retains its original Request/Source alongside
   // the materializing Compute quote. Complete variants additionally retain
@@ -421,7 +421,7 @@ fn dependency_boundary_execute_static(
     let installed = @builtin.configured_local_module(
       @builtin.configured_host_modules(host),
     ).unwrap()
-    let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int]] = @strategy.captured_next_managed_producers(
+    let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = @strategy.captured_next_managed_producers(
       dag,
     ).map(producer => {
       if producer == -1 {
@@ -495,8 +495,8 @@ fn dependency_boundary_execute_static(
           local_values_execution_failure_issue(failure)
           is Driver(
             @local_driver.Execution(
-              @strategy.Physical(@resources.ExecutionLimit)
-            )
+              @strategy.Physical(@resources.ExecutionLimit),
+            ),
           ),
         )
         assert_true(
@@ -692,7 +692,8 @@ test "explicit finite test graph profile retains production graph refusal and on
     issue => Err(issue)
   }
   assert_true(
-    finished is Err(Preparation(ProgramCheck(EffectCompilation(Graph(WorkLimit))))),
+    finished
+    is Err(Preparation(ProgramCheck(EffectCompilation(Graph(WorkLimit))))),
   )
   assert_true(parent.compiled_effect is None)
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -707,8 +708,8 @@ test "explicit finite test graph profile retains production graph refusal and on
 ///|
 fn dependency_boundary_export(
   inputs : @strategy.CapturedEffectInputs,
-  index : Int,
-  exact_export? : @strategy.CapturedEffectLocalResultExport? = None,
+  index : Int32,
+  exact_export~ : @strategy.CapturedEffectLocalResultExport? = None,
 ) -> (
   @strategy.CapturedEffectLocalResultExport,
   @execution.CompletedRelationExportReceipt,
@@ -773,8 +774,8 @@ fn dependency_boundary_complete_inventory(
   captured_run : @strategy.CapturedEffectRunDAG,
   consumer_static : Array[(String, @checked.CheckedLocalDependencyBody)],
   minimum_data_bytes : Int64,
-  duplicate_root? : Bool = false,
-  observe_inventory_retained? : ((Int64) -> Unit)? = None,
+  duplicate_root~ : Bool = false,
+  observe_inventory_retained~ : ((Int64) -> Unit)? = None,
 ) -> Unit raise {
   let plan = original.plan
   let max_bytes = 1000000
@@ -1031,8 +1032,8 @@ fn dependency_boundary_complete_inventory(
       let (_, relation_nodes, relation_depth) = @publication.publication_contract_wire_usage(
         contract,
       ).unwrap()
-      nodes = Int::max(nodes, relation_nodes)
-      retained_depth = Int::max(retained_depth, relation_depth)
+      nodes = Int32::max(nodes, relation_nodes)
+      retained_depth = Int32::max(retained_depth, relation_depth)
       text += wire.length().to_int64()
     }
     let retained = @publication_host.client_effect_imported_evidence_retained_bytes(
@@ -1272,7 +1273,7 @@ fn dependency_boundary_complete_inventory(
     fail("DependencyBoundary.Inventory.Array")
   }
   let unique : Map[String, Bool] = Map([])
-  let mut metadata_bytes = 2L + Int::max(0, entries.length() - 1).to_int64()
+  let mut metadata_bytes = 2L + Int32::max(0, entries.length() - 1).to_int64()
   let mut import_observations = 0
   let mut import_interfaces = 0
   for entry in entries {
@@ -1397,7 +1398,7 @@ fn dependency_boundary_cold_issue(
     )
   }
   let segment = fn(
-    task : ((Int) -> Bool) -> Result[
+    task : ((Int32) -> Bool) -> Result[
       ClientEffectDependencyGroupStep,
       ClientInstalledManagedRunIssue,
     ],
@@ -1578,12 +1579,12 @@ test "wide genuine Program keeps ordinary finite10M compiler resource refusal be
           EffectInput(
             @checked.EffectComputationIssue::Computation(
               @checked.LocalConstructionFailure::Units(
-                @checked.UnitBuildFailure::Encoding(@encode.OutputLimit)
-              )
-            )
-          )
-        )
-      )
+                @checked.UnitBuildFailure::Encoding(@encode.OutputLimit),
+              ),
+            ),
+          ),
+        ),
+      ),
     ),
   )
   assert_true(parent.compiled_effect is None)

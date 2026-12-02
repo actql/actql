@@ -83,7 +83,8 @@ test "same parent funds original Source selection once without repeating collect
     assert_true(
       (Ok(prepare_program_check_source_resolution(owner)) catch {
         issue => Err(issue)
-      }) is Err(Capacity(_)),
+      })
+      is Err(Capacity(_)),
     )
     let quote = owner.source_body_quote.unwrap()
     assert_true(!physical_equal(old_quote, quote))
@@ -123,7 +124,8 @@ test "same parent funds original Source selection once without repeating collect
     assert_true(
       (Ok(inspect_program_check_source_resolution(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase),
+      })
+      is Err(WrongPhase),
     )
     assert_true(
       @resources.begin_preparation_phase_work64(
@@ -158,7 +160,8 @@ test "same parent funds original Source selection once without repeating collect
     assert_true(
       (Ok(prepare_program_check_source_resolution(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase),
+      })
+      is Err(WrongPhase),
     )
     reconcile_program_check_source_resolution(owner)
     assert_eq(
@@ -166,10 +169,7 @@ test "same parent funds original Source selection once without repeating collect
       Ok((before.0 + 224L + quote.1, before.1 + 224L + quote.1)),
     )
     assert_true(
-      physical_equal(
-        take_program_check_source_registration(owner),
-        original,
-      ),
+      physical_equal(take_program_check_source_registration(owner), original),
     )
     clear_program_check_preparation(owner)
     assert_true(
@@ -205,17 +205,20 @@ test "resolution stop and reentry preserve the same collected inputs and pending
   action.val = Some(() => {
     if (Ok(clear_program_check_preparation(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase) {
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
     if (Ok(inspect_program_check_source_resolution(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase) {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 2
     }
     if (Ok(take_program_check_source_registration(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase) {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })
@@ -256,10 +259,7 @@ test "original unresolved Source selection retains its own typed issue and full 
   let (parent, owner, source, input) = registration_parent_fixture(text~)
   prepare_program_check_source_registration(owner, source)
   inspect_program_check_source_collection(owner)
-  assert_eq(
-    prepare_program_check_source_collection(owner),
-    RegistrationSelect,
-  )
+  assert_eq(prepare_program_check_source_collection(owner), RegistrationSelect)
   inspect_program_check_source_resolution(owner)
   reconcile_program_check_source_resolution_inspection(owner)
   let read = @checked.parsed_source_registration_read(
@@ -270,10 +270,7 @@ test "original unresolved Source selection retains its own typed issue and full 
     parent.capacity,
     input,
   ).unwrap()
-  assert_eq(
-    prepare_program_check_source_resolution(owner),
-    RegistrationFailed,
-  )
+  assert_eq(prepare_program_check_source_resolution(owner), RegistrationFailed)
   assert_true(owner.phase == SourceResolutionFailed && owner.work is None)
   let quote = owner.source_body_quote.unwrap()
   assert_eq(@context.source_registration_collection_work(read), prefix)

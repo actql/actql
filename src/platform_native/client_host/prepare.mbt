@@ -27,8 +27,8 @@ pub fn prepare_native_client_program(
   context : @query.Context?,
   evidence : Array[@context.StageCapacityInput],
   limits : @host.ClientEffectComputationLimits,
-  source_path? : String = "<source>",
-  table_writes? : Array[@query.TableWriteBinding] = [],
+  source_path~ : String = "<source>",
+  table_writes~ : Array[@query.TableWriteBinding] = [],
 ) -> Result[NativeClientPreparation, NativeClientPreparationIssue] {
   let lowered = match
     @frontend.lower(document, format, context, source_path~, table_writes~) {

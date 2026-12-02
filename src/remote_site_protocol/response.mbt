@@ -11,10 +11,10 @@ pub(all) enum RemoteDispatchResponseKind {
 struct RemoteDispatchResponse {
   kind : RemoteDispatchResponseKind
   dispatch_request_cid : String
-  revision : Int
-  execution : Int
-  evidence_state : Int
-  cleanup : Int
+  revision : Int32
+  execution : Int32
+  evidence_state : Int32
+  cleanup : Int32
   material_available : Bool
   quarantined_capacity : Bool
   evidence : RemoteExecutionEvidence?
@@ -82,7 +82,7 @@ pub fn remote_dispatch_status_json(
   evidence : RemoteExecutionEvidence?,
   subject : RemoteManagedOutputSubject?,
   measurement : RemoteManagedOutputMeasurement?,
-  source_observation? : RemoteSourceObservation? = None,
+  source_observation~ : RemoteSourceObservation? = None,
 ) -> Result[String, DispatchIssue] {
   let state = dispatch_record_state_codes(record)
   let complete = evidence is Some(_) &&
@@ -239,7 +239,7 @@ fn response_text(
 }
 
 ///|
-fn response_int_cursor(cursor : @decode.Cursor) -> Int raise ResponseJsonStop {
+fn response_int_cursor(cursor : @decode.Cursor) -> Int32 raise ResponseJsonStop {
   let value = response_decoded(@decode.safe_integer(cursor))
   if value < 0L || value > 2147483647L {
     raise ResponseJsonStop
@@ -251,14 +251,14 @@ fn response_int_cursor(cursor : @decode.Cursor) -> Int raise ResponseJsonStop {
 fn response_int(
   object : @decode.ObjectView,
   name : String,
-) -> Int raise ResponseJsonStop {
+) -> Int32 raise ResponseJsonStop {
   response_int_cursor(response_decoded(@decode.required(object, name)))
 }
 
 ///|
 fn response_state(
   object : @decode.ObjectView,
-) -> (Int, Int, Int, Bool, Bool) raise ResponseJsonStop {
+) -> (Int32, Int32, Int32, Bool, Bool) raise ResponseJsonStop {
   let cursor = response_decoded(@decode.required(object, "state"))
   let elements = response_decoded(@decode.elements(cursor))
   if elements.length() != 5 {
@@ -469,14 +469,14 @@ pub fn remote_dispatch_response_kind(
 ///|
 pub fn remote_dispatch_response_revision(
   response : RemoteDispatchResponse,
-) -> Int {
+) -> Int32 {
   response.revision
 }
 
 ///|
 pub fn remote_dispatch_response_projection(
   response : RemoteDispatchResponse,
-) -> Array[Int] {
+) -> Array[Int32] {
   [
     response.revision,
     response.execution,

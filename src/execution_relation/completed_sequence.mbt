@@ -1,6 +1,6 @@
 ///|
 fn[T] with_sequence_workspace(
-  limit : Int,
+  limit : Int32,
   action : (RowWorkspace) -> Result[T, RowIssue],
 ) -> Result[T, RowIssue] {
   let workspace = row_workspace(limit)
@@ -79,16 +79,16 @@ fn evaluate_physical_sequence(
   produced : Array[BoundProducerInput],
   fragments : Array[FragmentRuntimeContext]?,
   ordered : OrderedExecution,
-  join_ceilings? : Array[(Int, Int64)] = [],
-  expansion_ceilings? : Array[(Int, Int64)] = [],
-  interval_search_ceilings? : Array[(Int, Int64)] = [],
-  asof_search_ceilings? : Array[(Int, Int64)] = [],
-  aggregate_outputs? : Array[SelectedAggregateOutput] = [],
-  analytic_envelopes? : Array[SelectedAnalyticEnvelope] = [],
-  numeric? : NumericAggregateExecution? = None,
-  nest_item_ceilings? : Array[(Int, Int64)] = [],
-  nest_grouped_byte_ceilings? : Array[(Int, Int64)] = [],
-  nest_attached_byte_ceilings? : Array[(Int, Int64)] = [],
+  join_ceilings~ : Array[(Int32, Int64)] = [],
+  expansion_ceilings~ : Array[(Int32, Int64)] = [],
+  interval_search_ceilings~ : Array[(Int32, Int64)] = [],
+  asof_search_ceilings~ : Array[(Int32, Int64)] = [],
+  aggregate_outputs~ : Array[SelectedAggregateOutput] = [],
+  analytic_envelopes~ : Array[SelectedAnalyticEnvelope] = [],
+  numeric~ : NumericAggregateExecution? = None,
+  nest_item_ceilings~ : Array[(Int32, Int64)] = [],
+  nest_grouped_byte_ceilings~ : Array[(Int32, Int64)] = [],
+  nest_attached_byte_ceilings~ : Array[(Int32, Int64)] = [],
 ) -> Result[CompletedSequence, SequenceRunIssue] {
   let invocation = match
     prepare_physical_sequence(

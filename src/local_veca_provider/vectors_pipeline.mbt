@@ -40,24 +40,24 @@ priv struct Execution {
   control : @bounded.Control
   limits : @storage.Limits
   storage_bytes : Int64
-  max_rows : Int
-  max_value_bytes : Int
+  max_rows : Int32
+  max_value_bytes : Int32
   execution_limits : @execution.SequenceExecutionLimits
-  projection_step : Int
+  projection_step : Int32
   relation_pool : Bool
   mut phase : Phase
   mut binding_execution : @execution.BoundedBindingRowsExecution?
   mut rows : @bridge.RowsToVectorsExecution?
-  row_step : Int
-  mut kernel_step : Int
+  row_step : Int32
+  mut kernel_step : Int32
   mut kernel : VectorExecution?
   mut transformed : @records.Completed?
   mut pending_transformed : @records.Completed?
   mut projection_input : @records.ProducerRead?
   mut projection : @bridge.VectorsToRowsExecution?
-  nearest_step : Int
+  nearest_step : Int32
   fused_nearest : Bool
-  mut nearest_bridge_step : Int
+  mut nearest_bridge_step : Int32
   mut nearest_bridge : @bridge.RowsToVectorsExecution?
   mut nearest_bridge_output : @records.Completed?
   mut nearest_bridge_outputs : Array[@records.Completed]
@@ -78,7 +78,7 @@ fn issue() -> @connector.FixedComputeIssue {
 ///|
 fn accepts_nearest_pipeline(
   sequence : @execution.GeneratedSequence,
-  count : Int,
+  count : Int32,
 ) -> Bool {
   if count < 2 || count > 3 {
     return false
@@ -217,7 +217,7 @@ fn accepts(sequence : @execution.GeneratedSequence) -> Bool {
 fn provider_capacity(
   base : @execution.ExecutionCapacity,
   storage_bytes : Int64,
-  intermediate_count : Int,
+  intermediate_count : Int32,
 ) -> @execution.ExecutionCapacity? {
   if intermediate_count < 1 {
     return None
@@ -354,7 +354,7 @@ fn cleanup_kernel_execution(
 ///|
 fn advance_execution(
   value : Execution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   if quantum <= 0 || value.terminal {
     return Err(@connector.InvalidLimits)
@@ -1351,7 +1351,7 @@ pub fn provider(
   limits : @storage.Limits,
   storage_bytes : Int64,
   capacity : @execution.ExecutionCapacity,
-  bounded_constructor? : Bool = false,
+  bounded_constructor~ : Bool = false,
 ) -> @local.ManagedProvider {
   let max_workspace_slots = limits.max_workspace_slots
   @local.managed_provider_with_inputs(

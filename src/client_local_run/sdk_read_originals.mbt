@@ -122,7 +122,7 @@ pub fn prepare_local_sdk_read_originals_for_source(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
 ) -> Result[LocalSDKReadOriginals, LocalSDKReadOriginalsIssue] {
   let (adoption, resource) = match
     validate_sdk_read_original_binding(
@@ -239,7 +239,7 @@ pub fn prepare_local_sdk_read_originals_for_source(
 /// does not confirm that a Store persisted it or grant permission to disclose.
 pub fn local_sdk_read_original(
   original : LocalSDKReadOriginals,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> Result[(String, String), LocalSDKReadOriginalsIssue] {
   match ordinal {
     0 => Ok(original.authorization)
@@ -263,7 +263,7 @@ pub fn prepare_local_sdk_read_originals(
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
 ) -> Result[LocalSDKReadOriginals, LocalSDKReadOriginalsIssue] {
   prepare_local_sdk_read_originals_for_source(
     live_sdk_read_source(preflight, selection~),

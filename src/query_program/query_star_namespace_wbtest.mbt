@@ -308,7 +308,7 @@ test "original namespace fold preserves foreign links and exact remaining Work" 
   let original : NamespaceView = Joined(a, b)
   let foreign : NamespaceView = Row([{ name: None, name_view: None, }])
   let mut remaining = 3
-  let spend = fn(amount : Int) -> Unit raise Abort {
+  let spend = fn(amount : Int32) -> Unit raise Abort {
     if amount > remaining {
       raise Abort(Expression({ issue: @expression.WorkLimit, origin: None, }))
     }

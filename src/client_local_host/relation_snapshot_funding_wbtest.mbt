@@ -248,11 +248,11 @@ test "acknowledged snapshot reuses only retired export backing before exact relo
       wire: { ..policy.wire, max_bytes: 19, max_nodes: 5, },
       row: {
         ..policy.row,
-        max_bytes: Int::min(policy.row.max_bytes, 19),
-        max_nodes: Int::min(policy.row.max_nodes, 4),
-        max_text_bytes: Int::min(policy.row.max_text_bytes, 4),
+        max_bytes: Int32::min(policy.row.max_bytes, 19),
+        max_nodes: Int32::min(policy.row.max_nodes, 4),
+        max_text_bytes: Int32::min(policy.row.max_text_bytes, 4),
       },
-      max_batch_bytes: Int::min(policy.max_batch_bytes, 19),
+      max_batch_bytes: Int32::min(policy.max_batch_bytes, 19),
     }).unwrap()
     assert_true(reload > export_extent)
     // Saved DATA is not physical ACK. A receiving constructor and a false
@@ -289,8 +289,8 @@ test "acknowledged snapshot reuses only retired export backing before exact relo
             ExecutionLimit,
             actual,
             left,
-            limit
-          )
+            limit,
+          ),
         ) else {
         fail("expected exact same-original reload budget refusal")
       }

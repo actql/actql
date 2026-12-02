@@ -4,8 +4,8 @@
 /// projection does not issue provider permission or a current Form decision.
 pub fn record_create_required_fields(
   catalog : FormFieldCatalog,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[Array[String], RecordWriteIssue] {
   if max_fields <= 0 || max_work <= 0 {
     return Err(InvalidLimits)
@@ -88,9 +88,9 @@ pub fn record_create_required_fields(
 /// repeated destinations as a conservative bound. No field verdict is issued.
 pub fn record_create_copied_target_bound(
   catalog : FormFieldCatalog,
-  max_fields : Int,
-  max_work : Int,
-) -> Int {
+  max_fields : Int32,
+  max_work : Int32,
+) -> Int32 {
   if catalog.fields.length() > max_fields || max_work <= 0 {
     return 0
   }
@@ -102,7 +102,7 @@ pub fn record_create_copied_target_bound(
     }
     work -= 1
     guard owner.write_lookup_targets is Some(targets) else { break }
-    let count = Int::min(work, targets.length())
+    let count = Int32::min(work, targets.length())
     entries += count
     work -= count
   }

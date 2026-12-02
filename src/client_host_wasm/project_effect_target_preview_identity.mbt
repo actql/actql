@@ -6,7 +6,7 @@ fn prepare_original_mock_effect_preview_identity(
   targets : StoredMockEffectTargetDrive,
   check : StoredMockProjectCheck,
   selected : StoredMockEffectTargetMember,
-) -> Result[@host.ClientEffectFilePreviewIdentity, Int] {
+) -> Result[@host.ClientEffectFilePreviewIdentity, Int32] {
   guard targets.workspace is None &&
     selected.preview_identity is None &&
     selected.count == selected.rows.length() &&
@@ -80,8 +80,8 @@ fn prepare_original_mock_effect_member_identity(
   original : MockEffectJournalObservationOriginal,
   selected : StoredMockEffectTargetMember,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-) -> Result[@host.ClientEffectLocalIdentity, Int] {
+  member_index : Int32,
+) -> Result[@host.ClientEffectLocalIdentity, Int32] {
   guard targets.workspace is None &&
     selected.preview_source is Some(_) &&
     selected.effect_identity is None else {

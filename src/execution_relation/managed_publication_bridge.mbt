@@ -4,9 +4,9 @@
 /// exact live Run before publication borrows it. Final Result encoding and
 /// ordering workspace are deliberately absent from this ingress record.
 pub(all) struct ManagedPublicationBridgeLimits {
-  entries : Int
-  name_bytes : Int
-  max_rows : Int
+  entries : Int32
+  name_bytes : Int32
+  max_rows : Int32
   values : ValueLimits
   row : RetainedRowDecodeLimits
 }
@@ -22,7 +22,7 @@ struct ManagedPublicationBridge[T] {
   rows : Ref[AdmittedOutputRows?]
   port : TrustedOutputPort[Unit]
   live : Ref[Bool]
-  mut imported_rows : Int
+  mut imported_rows : Int32
   mut finished : Bool
   mut completed : CompletedOutput?
 }
@@ -33,8 +33,8 @@ struct ManagedPublicationBridge[T] {
 /// This private constructor cannot turn raw material into completion proof.
 fn[T] prepare_managed_bridge_output_port(
   output : ManagedCompletedOutput[T],
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   verify : (Unit) -> AdmittedOutputRows?,
 ) -> Result[TrustedOutputPort[Unit], TrustedOutputIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
@@ -74,8 +74,8 @@ fn[T] prepare_managed_bridge_output_port(
 pub fn[T] managed_publication_bridge_import_geometry(
   output : ManagedCompletedOutput[T],
   material : ManagedRetainedOutput[T],
-  max_columns : Int,
-  max_row_bytes : Int,
+  max_columns : Int32,
+  max_row_bytes : Int32,
 ) -> ManagedPublicationBridgeLimits? {
   if !managed_completed_output_available(output) ||
     !managed_completed_output_matches_material(output, material) {
@@ -106,7 +106,7 @@ pub fn[T] managed_publication_bridge_import_geometry(
     return None
   }
   Some({
-    entries: Int::max(
+    entries: Int32::max(
       output.bindings.length(),
       @schema.field_count(receipt.schema),
     ),
@@ -123,7 +123,7 @@ pub fn[T] managed_publication_bridge_import_geometry(
       max_nodes: nodes.to_int(),
       // The producer's shape includes its configured measurement depth.
       // Retained row admission still applies the existing codec ceiling.
-      max_depth: Int::min(receipt.measured_depth + 2, 64),
+      max_depth: Int32::min(receipt.measured_depth + 2, 64),
       max_text_bytes: bytes,
     },
   })
@@ -134,8 +134,8 @@ pub fn[T] managed_publication_bridge_import_geometry(
 /// sizing read does not inspect rows or grant permission to copy them.
 pub fn[T] managed_publication_bridge_fixed_entries(
   output : ManagedCompletedOutput[T],
-) -> Int {
-  Int::max(
+) -> Int32 {
+  Int32::max(
     output.bindings.length(),
     @schema.field_count(output.material.receipt.schema),
   )
@@ -145,10 +145,10 @@ pub fn[T] managed_publication_bridge_fixed_entries(
 pub fn[T] prepare_managed_publication_bridge(
   output : ManagedCompletedOutput[T],
   material : ManagedRetainedOutput[T],
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[ManagedPublicationBridge[T], ManagedProducerBridgeIssue] {
   if !managed_completed_output_available(output) ||
     !managed_completed_output_matches_material(output, material) {

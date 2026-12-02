@@ -38,12 +38,25 @@ test "real attempt wire independently exceeds captured Run envelope" {
   let originals = asymmetric_commit_originals()
   // All fixture text is ASCII; String length is exact UTF8 byte length here.
   let bytes = @run_publication.publication_contract_json(originals[6]).length()
-  assert_true(bytes > @run_publication.publication_contract_json(originals[4]).length())
   assert_true(
-    @run_publication.publication_contract_check_limits(originals[6], bytes, 4096, 32) is Ok(_),
+    bytes > @run_publication.publication_contract_json(originals[4]).length(),
   )
   assert_true(
-    @run_publication.publication_contract_check_limits(originals[6], bytes - 1, 4096, 32)
+    @run_publication.publication_contract_check_limits(
+      originals[6],
+      bytes,
+      4096,
+      32,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    @run_publication.publication_contract_check_limits(
+      originals[6],
+      bytes - 1,
+      4096,
+      32,
+    )
     is Err(_),
   )
 }
@@ -91,13 +104,24 @@ test "owned commit validation derives all original dimensions and survives calle
   ).unwrap()
   @run_publication.cancel_publication_validation_plan(cancelled)
   @run_publication.cancel_publication_validation_plan(cancelled)
-  assert_true(@run_publication.publication_validation_plan_limits(cancelled) is None)
-  assert_true(@run_publication.start_planned_commit_validation(cancelled) is None)
+  assert_true(
+    @run_publication.publication_validation_plan_limits(cancelled) is None,
+  )
+  assert_true(
+    @run_publication.start_planned_commit_validation(cancelled) is None,
+  )
   let limits = @run_publication.publication_validation_plan_limits(plan).unwrap()
-  assert_true(limits.0 >= @run_publication.publication_contract_json(o[6]).length())
+  assert_true(
+    limits.0 >= @run_publication.publication_contract_json(o[6]).length(),
+  )
   for contract in o {
     assert_true(
-      @run_publication.publication_contract_check_limits(contract, limits.0, limits.1, limits.2)
+      @run_publication.publication_contract_check_limits(
+        contract,
+        limits.0,
+        limits.1,
+        limits.2,
+      )
       is Ok(_),
     )
   }

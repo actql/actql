@@ -2,8 +2,8 @@
 fn carrier_modes(
   body : Json,
   kind : String,
-  unused? : Json? = None,
-  facts? : Json? = None,
+  unused~ : Json? = None,
+  facts~ : Json? = None,
 ) -> @check_environment.SourceReadModes raise {
   let bodies = value_bodies("{\"type\":\"number\",\"nullable\":false}")
   bodies["carrier_schema"] = body
@@ -17,9 +17,18 @@ fn carrier_modes(
     unused_carrier=unused,
     policy_body=Some(policy_body_fixture("unknown")),
   )
-  let refs = @check_environment.check_catalog_references(contents, reference_caps()).unwrap()
-  let policies = @check_environment.check_source_data_policies(refs, policy_limits()).unwrap()
-  let values = @check_environment.check_protocol_value_contracts(policies, protocol_value_limits()).unwrap()
+  let refs = @check_environment.check_catalog_references(
+    contents,
+    reference_caps(),
+  ).unwrap()
+  let policies = @check_environment.check_source_data_policies(
+    refs,
+    policy_limits(),
+  ).unwrap()
+  let values = @check_environment.check_protocol_value_contracts(
+    policies,
+    protocol_value_limits(),
+  ).unwrap()
   let shapes = @check_environment.check_source_view_shapes(values, {
     max_views: 10,
     max_work: 100000,
@@ -57,8 +66,13 @@ fn relation_presence_body() -> Json raise {
 ///|
 test "Relation schema declaration preserves presence independently from nullable and extents" {
   let modes = carrier_modes(relation_presence_body(), "relation")
-  let admitted = @check_environment.check_carrier_schemas(modes, carrier_limits()).unwrap()
-  let carrier = @check_environment.carrier_schema_value(@check_environment.carrier_schema_at(admitted, 0).unwrap())
+  let admitted = @check_environment.check_carrier_schemas(
+    modes,
+    carrier_limits(),
+  ).unwrap()
+  let carrier = @check_environment.carrier_schema_value(
+    @check_environment.carrier_schema_at(admitted, 0).unwrap(),
+  )
   let schema = @carrier.complete_schema(
     @carrier.relation_rows(carrier).unwrap(),
   ).unwrap()
@@ -95,7 +109,11 @@ test "Relation schema declaration shares work and body bounds including unused i
   }
   assert_true(@check_environment.check_carrier_schemas(modes, exact) is Ok(_))
   assert_true(
-    @check_environment.check_carrier_schemas(modes, { ..exact, max_work: work - 1, }) is Err(_),
+    @check_environment.check_carrier_schemas(modes, {
+      ..exact,
+      max_work: work - 1,
+    })
+    is Err(_),
   )
   assert_true(
     @check_environment.check_carrier_schemas(modes, {
@@ -137,8 +155,13 @@ test "Graph schema comparisons share the enclosing work owner, not its structura
     ),
   )
   let modes = carrier_modes(body, "graph")
-  let admitted = @check_environment.check_carrier_schemas(modes, carrier_limits()).unwrap()
-  let (bytes, nodes, work, count) = @check_environment.carrier_schema_usage(admitted)
+  let admitted = @check_environment.check_carrier_schemas(
+    modes,
+    carrier_limits(),
+  ).unwrap()
+  let (bytes, nodes, work, count) = @check_environment.carrier_schema_usage(
+    admitted,
+  )
   assert_eq(count, 1)
   let exact : @check_environment.CarrierSchemaLimits = {
     max_schemas: 1,
@@ -147,13 +170,19 @@ test "Graph schema comparisons share the enclosing work owner, not its structura
   }
   assert_true(@check_environment.check_carrier_schemas(modes, exact) is Ok(_))
   assert_true(
-    @check_environment.check_carrier_schemas(modes, { ..exact, max_work: work - 1, }) is Err(_),
+    @check_environment.check_carrier_schemas(modes, {
+      ..exact,
+      max_work: work - 1,
+    })
+    is Err(_),
   )
   // Checking an unused second schema must charge its same validation work;
   // a Catalog can neither reset the owner nor hide a non-output definition.
   let doubled = carrier_modes(body, "graph", unused=Some(body))
   let both = @check_environment.check_carrier_schemas(doubled, carrier_limits()).unwrap()
-  let (double_bytes, double_nodes, double_work, _) = @check_environment.carrier_schema_usage(both)
+  let (double_bytes, double_nodes, double_work, _) = @check_environment.carrier_schema_usage(
+    both,
+  )
   assert_eq((double_bytes, double_nodes), (bytes * 2, nodes * 2))
   assert_true(double_work > work)
   assert_true(
@@ -196,30 +225,50 @@ test "Carrier schema proof links complete Catalogs through modes and exact outpu
   for kind in ["relation", "events", "vectors"] {
     let body = role_body(kind)
     let modes = carrier_modes(body, kind)
-    let admitted = @check_environment.check_carrier_schemas(modes, carrier_limits()).unwrap()
-    assert_true(physical_equal(@check_environment.carrier_schema_modes(admitted), modes))
-    let view = @check_environment.read_mode_member(@check_environment.read_mode_view_at(modes, 0).unwrap())
+    let admitted = @check_environment.check_carrier_schemas(
+      modes,
+      carrier_limits(),
+    ).unwrap()
+    assert_true(
+      physical_equal(@check_environment.carrier_schema_modes(admitted), modes),
+    )
+    let view = @check_environment.read_mode_member(
+      @check_environment.read_mode_view_at(modes, 0).unwrap(),
+    )
     let linked = @check_environment.source_view_carrier(admitted, view).unwrap()
     let schema = @check_environment.source_view_carrier_schema(linked)
-    assert_true(physical_equal(schema, @check_environment.carrier_schema_at(admitted, 0).unwrap()))
     assert_true(
       physical_equal(
-        @check_environment.reference_member(@check_environment.source_view_carrier_reference(linked)),
+        schema,
+        @check_environment.carrier_schema_at(admitted, 0).unwrap(),
+      ),
+    )
+    assert_true(
+      physical_equal(
+        @check_environment.reference_member(
+          @check_environment.source_view_carrier_reference(linked),
+        ),
         view,
       ),
     )
     let envelope = @check_environment.carrier_schema_envelope(schema)
     assert_true(
-      physical_equal(@check_environment.carrier_schema_for(admitted, envelope).unwrap(), schema),
+      physical_equal(
+        @check_environment.carrier_schema_for(admitted, envelope).unwrap(),
+        schema,
+      ),
     )
     assert_true(
       physical_equal(
-        @check_environment.reference_contract(@check_environment.source_view_carrier_reference(linked)),
+        @check_environment.reference_contract(
+          @check_environment.source_view_carrier_reference(linked),
+        ),
         envelope,
       ),
     )
     assert_true(
-      @check_environment.carrier_schema_body_cid(schema) != @check_environment.contract_identity(envelope).2,
+      @check_environment.carrier_schema_body_cid(schema) !=
+      @check_environment.contract_identity(envelope).2,
     )
     match @check_environment.carrier_schema_value(schema) {
       @carrier.Relation(rows) => assert_eq(@carrier.field_count(rows), 4)
@@ -242,24 +291,33 @@ test "Carrier schema proof links complete Catalogs through modes and exact outpu
       _ => abort("wrong Carrier")
     }
     let other_modes = carrier_modes(body, kind)
-    let other = @check_environment.check_carrier_schemas(other_modes, carrier_limits()).unwrap()
+    let other = @check_environment.check_carrier_schemas(
+      other_modes,
+      carrier_limits(),
+    ).unwrap()
     assert_true(
       @check_environment.source_view_carrier(
         admitted,
-        @check_environment.read_mode_member(@check_environment.read_mode_view_at(other_modes, 0).unwrap()),
+        @check_environment.read_mode_member(
+          @check_environment.read_mode_view_at(other_modes, 0).unwrap(),
+        ),
       )
       is None,
     )
     assert_true(
       @check_environment.carrier_schema_for(
         admitted,
-        @check_environment.carrier_schema_envelope(@check_environment.carrier_schema_at(other, 0).unwrap()),
+        @check_environment.carrier_schema_envelope(
+          @check_environment.carrier_schema_at(other, 0).unwrap(),
+        ),
       )
       is None,
     )
     assert_true(@check_environment.carrier_schema_at(admitted, -1) is None)
     assert_true(@check_environment.carrier_schema_at(admitted, 1) is None)
-    let (bytes, nodes, work, count) = @check_environment.carrier_schema_usage(admitted)
+    let (bytes, nodes, work, count) = @check_environment.carrier_schema_usage(
+      admitted,
+    )
     assert_eq(count, 1)
     let exact : @check_environment.CarrierSchemaLimits = {
       max_schemas: 1,
@@ -275,7 +333,9 @@ test "Carrier schema proof links complete Catalogs through modes and exact outpu
         { ..exact, bodies: { ..exact.bodies, max_nodes: nodes - 1, }, },
         { ..exact, bodies: { ..exact.bodies, max_depth: 0, }, },
       ] {
-      assert_true(@check_environment.check_carrier_schemas(modes, cap) is Err(_))
+      assert_true(
+        @check_environment.check_carrier_schemas(modes, cap) is Err(_),
+      )
     }
   }
 }

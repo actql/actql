@@ -15,7 +15,7 @@ priv enum RowCapturedInputOriginal {
     @resources.Ledger,
     @resources.Reservation,
     @resources.Holding,
-    Ref[Bool]
+    Ref[Bool],
   )
 }
 

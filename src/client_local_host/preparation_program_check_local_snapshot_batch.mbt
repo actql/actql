@@ -329,9 +329,7 @@ fn[I, P] reconcile_program_check_source_body_metadata(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
 ) -> Unit raise ClientProgramCheckPreparationIssue {
-  guard owner.environment_scratch is Some(scratch) else {
-    raise WrongPhase
-  }
+  guard owner.environment_scratch is Some(scratch) else { raise WrongPhase }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(owner.capacity, input) {
     Err(issue) => raise Capacity(issue)

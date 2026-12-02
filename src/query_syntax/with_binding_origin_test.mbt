@@ -1,7 +1,11 @@
 ///|
 test "authored WITH names and original UTF-8 ranges survive scope binding" {
   let source = "WITH `é` AS (SELECT 1 AS id), second AS (FROM `é` |> SELECT id) SELECT id FROM second"
-  let query = @query_syntax.parse_query(source, query_limits(), source_path="bindings.sql").unwrap()
+  let query = @query_syntax.parse_query(
+    source,
+    query_limits(),
+    source_path="bindings.sql",
+  ).unwrap()
   assert_eq(@query_syntax.query_binding_count(query), 2)
   let first = @query_syntax.query_binding_at(query, 0).unwrap()
   let second = @query_syntax.query_binding_at(query, 1).unwrap()
@@ -14,12 +18,16 @@ test "authored WITH names and original UTF-8 ranges survive scope binding" {
   assert_false(first.carry_ranges)
   assert_false(second.carry_ranges)
   assert_eq(@query_syntax.relation(second.query), [first.name])
-  guard @query_syntax.operation_at(first.query, 0) is Some(Select(projections, false)) else {
+  guard @query_syntax.operation_at(first.query, 0)
+    is Some(Select(projections, false)) else {
     fail("the authored producer retains its SELECT")
   }
   let expression = projections[0].expression.unwrap()
   let span = @origin.span(
-    @query_syntax.expression_origin(expression, @query_syntax.expression_root(expression)).unwrap(),
+    @query_syntax.expression_origin(
+      expression,
+      @query_syntax.expression_root(expression),
+    ).unwrap(),
   )
   assert_eq(span.source_path, "bindings.sql")
 }

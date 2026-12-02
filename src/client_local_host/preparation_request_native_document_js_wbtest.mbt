@@ -505,7 +505,7 @@ test "static Native UPDATE keeps one original semantic check and never compiles 
       guard outcome is Err(issue) &&
         issue
         is Preparation(
-          ProgramCheck(EffectCompilation(Static(MappingLiterals(_))))
+          ProgramCheck(EffectCompilation(Static(MappingLiterals(_)))),
         ) else {
         fail("retain the actual static Mapping type error")
       }
@@ -661,7 +661,9 @@ test "static Native UPDATE quote keeps its original before exact or one-short Ma
           limits.execution_bytes - expected.1 + (if short { 1L } else { 0L })
         },
       ).unwrap()
-      let result = Ok(prepare_request_static_effect_check(parent, input, publication)) catch {
+      let result = Ok(
+        prepare_request_static_effect_check(parent, input, publication),
+      ) catch {
         issue => Err(issue)
       }
       let original = child.static_effect_check.unwrap()
@@ -674,12 +676,12 @@ test "static Native UPDATE quote keeps its original before exact or one-short Ma
           if retention {
             result
             is Err(
-              Preparation(ProgramCheck(Capacity(Resource(RetentionLimit))))
+              Preparation(ProgramCheck(Capacity(Resource(RetentionLimit)))),
             )
           } else {
             result
             is Err(
-              Preparation(ProgramCheck(Capacity(Resource(ExecutionLimit))))
+              Preparation(ProgramCheck(Capacity(Resource(ExecutionLimit)))),
             )
           },
         )

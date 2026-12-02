@@ -5,9 +5,9 @@ let initial_reviewer_account : String =
 ///|
 fn initial_reviewer_fixture(
   name : String,
-  host_wire? : String = "{\"version\":\"actql-host/0.1\"}",
-  account? : String = initial_reviewer_account,
-  host_signing_subject? : (String, String, String)? = None,
+  host_wire~ : String = "{\"version\":\"actql-host/0.1\"}",
+  account~ : String = initial_reviewer_account,
+  host_signing_subject~ : (String, String, String)? = None,
 ) -> (NativeLocalHostConnection, String) {
   let top = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let parent = @filesystem.open_private_root(top).unwrap()

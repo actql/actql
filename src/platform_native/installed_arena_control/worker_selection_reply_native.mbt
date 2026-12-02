@@ -44,7 +44,7 @@ pub fn InstalledArenaWorkerSelectionReply::original_selection(
 /// Reuse the existing original-control issue family without a new outcome map.
 pub fn InstalledArenaWorkerSelectionReply::issue_family(
   self : InstalledArenaWorkerSelectionReply,
-) -> Int {
+) -> Int32 {
   installed_arena_issue_family(self.issue)
 }
 
@@ -73,7 +73,7 @@ pub fn current_installed_arena_worker_selection_reply(
 ///|
 pub fn InstalledArenaWorkerSelectionReply::operation_tag(
   self : InstalledArenaWorkerSelectionReply,
-) -> Int {
+) -> Int32 {
   match self.operation {
     Select => 1
     Current => 2

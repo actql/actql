@@ -6,21 +6,32 @@ test "input evidence uses independently fixed canonical preimages and digests" {
   for
     (input, text, expected, nodes, depth) in [
       (
-        @text_time_bounds.from_contract(text_type(points=Some(2L), bytes=Some(8L)), p).unwrap(),
+        @text_time_bounds.from_contract(
+          text_type(points=Some(2L), bytes=Some(8L)),
+          p,
+        ).unwrap(),
         "{\"max_codepoints\":2,\"max_utf8_bytes\":8,\"nullable\":false,\"type\":\"string\"}",
         "sha256:85a2941d561c553ee4609dee9564a1c33d1b08751fa91497c72f2f29ba4095fa",
         5,
         1,
       ),
       (
-        @text_time_bounds.from_value(value(text_type(), "\"é😀\""), p, max_text_bytes=6).unwrap(),
+        @text_time_bounds.from_value(
+          value(text_type(), "\"é😀\""),
+          p,
+          max_text_bytes=6,
+        ).unwrap(),
         "{\"value\":\"é😀\",\"version\":\"actql-literal-text-extent/0.1\"}",
         "sha256:5f8734970b74a7b533b4a7196402a6fe3cb2a75b1bfb5a0c6924795d12db194e",
         3,
         1,
       ),
       (
-        @text_time_bounds.from_value(value(text_type(nullable=true), "null"), p, max_text_bytes=0).unwrap(),
+        @text_time_bounds.from_value(
+          value(text_type(nullable=true), "null"),
+          p,
+          max_text_bytes=0,
+        ).unwrap(),
         "{\"value\":null,\"version\":\"actql-literal-text-extent/0.1\"}",
         "sha256:8c79be79b304cc0413f23347de62165c25f25b1ff121764c9fd9f97dd6e0a5a0",
         3,
@@ -64,7 +75,10 @@ test "input evidence uses independently fixed canonical preimages and digests" {
           }
           assert_eq(emitted, success)
           let hashed = try {
-            assert_eq(@text_time_bounds.input_evidence_cid(input, cap, n, d), expected)
+            assert_eq(
+              @text_time_bounds.input_evidence_cid(input, cap, n, d),
+              expected,
+            )
             true
           } catch {
             _ => false
@@ -100,7 +114,10 @@ test "extent content identities do not erase policy or producer applicability" {
   let p = policy()
   let changed = policy(output=20000L)
   let runtime = @text_time_bounds.from_contract(text_type(), p).unwrap()
-  assert_eq(@text_time_bounds.input_evidence_source(runtime), "runtime_preflight")
+  assert_eq(
+    @text_time_bounds.input_evidence_source(runtime),
+    "runtime_preflight",
+  )
   assert_true(
     @text_time_bounds.input_evidence_cid(runtime, 1000, 100, 10) !=
     @text_time_bounds.input_evidence_cid(
@@ -124,13 +141,21 @@ test "extent content identities do not erase policy or producer applicability" {
   )
   let out = @text_time_bounds.derive_output(runtime, Utf8Truncate(Some(2.0))).unwrap()
   let child = @text_time_bounds.from_output(out).unwrap()
-  let independent = @text_time_bounds.from_contract(@text_time_bounds.output_contract(out), p).unwrap()
+  let independent = @text_time_bounds.from_contract(
+    @text_time_bounds.output_contract(out),
+    p,
+  ).unwrap()
   assert_eq(@text_time_bounds.input_evidence_source(child), "value_contract")
   assert_eq(
     @text_time_bounds.input_evidence_cid(child, 1000, 100, 10),
     @text_time_bounds.input_evidence_cid(independent, 1000, 100, 10),
   )
-  assert_true(physical_equal(@text_time_bounds.input_producer(child).unwrap(), out))
+  assert_true(
+    physical_equal(@text_time_bounds.input_producer(child).unwrap(), out),
+  )
   assert_true(@text_time_bounds.input_producer(independent) is None)
-  assert_eq(@text_time_bounds.input_origin(@text_time_bounds.output_input(out)), RuntimePreflight)
+  assert_eq(
+    @text_time_bounds.input_origin(@text_time_bounds.output_input(out)),
+    RuntimePreflight,
+  )
 }

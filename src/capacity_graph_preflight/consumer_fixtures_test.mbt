@@ -3,8 +3,8 @@
 ///|
 fn combined_sources(
   extra : Bool,
-  joins? : Bool = false,
-  proofs? : Array[@wire.ProgramProofClaim] = [],
+  joins~ : Bool = false,
+  proofs~ : Array[@wire.ProgramProofClaim] = [],
 ) -> @host.HostSources {
   let raw = [
     (

@@ -5,12 +5,12 @@
 /// successful admission depth, not a measured exact maximum.
 #derive(Eq, Debug)
 pub(all) struct ManagedColumnMeasurement {
-  rows : Int
-  bytes : Int
-  nodes : Int
-  max_value_bytes : Int
-  null_rows : Int
-  admitted_depth : Int
+  rows : Int32
+  bytes : Int32
+  nodes : Int32
+  max_value_bytes : Int32
+  null_rows : Int32
+  admitted_depth : Int32
 }
 
 ///|
@@ -18,7 +18,7 @@ pub(all) struct ManagedColumnMeasurement {
 /// Logical column indices are translated through the exact receiving view.
 pub fn[T] managed_producer_read_column_measurement(
   input : ManagedProducerRead[T],
-  column : Int,
+  column : Int32,
 ) -> ManagedColumnMeasurement? {
   if !managed_producer_read_available(input) {
     return None

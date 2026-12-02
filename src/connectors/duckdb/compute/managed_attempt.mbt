@@ -81,7 +81,7 @@ pub fn managed_duckdb_compute_output_values(
 ///|
 pub fn managed_duckdb_compute_output_storage_order(
   output : ManagedDuckDBComputeOutput,
-) -> Array[Int] {
+) -> Array[Int32] {
   @duckdb.managed_physical_output_storage_order(output.receiver)
 }
 
@@ -111,7 +111,7 @@ pub fn cancel_managed_duckdb_compute_output(
 ///|
 pub fn receive_managed_duckdb_compute_output(
   output : ManagedDuckDBComputeOutput,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, DuckDBComputeIssue] {
   if !output.open || output.finishing || !output.attempt.live {
@@ -152,7 +152,7 @@ pub fn finish_managed_duckdb_compute_output(
 /// still belong to the existing selected-attempt completion owner.
 pub fn advance_managed_duckdb_compute_output_finish(
   output : ManagedDuckDBComputeOutput,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@execution.ManagedOutputFinishAdvance, DuckDBComputeIssue] {
   if !output.open || !output.attempt.live || quantum <= 0 {
     return Err(InvalidState)

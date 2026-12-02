@@ -1,5 +1,5 @@
 ///|
-fn keyed_file_reference_wire(identity? : String = "d") -> String {
+fn keyed_file_reference_wire(identity~ : String = "d") -> String {
   "{\"$actql_ref\":\"resource\",\"authority_scope_cid\":\"sha256:" +
   "b".repeat(64) +
   "\",\"boundary_cid\":\"sha256:" +
@@ -124,8 +124,12 @@ fn keyed_file_declared_catalog() -> (
 
 ///|
 fn keyed_file_checked_owner(
-  filtered? : Bool = false,
-) -> (@lower.BoundPrepared, @sourceview_resolution.KeyedSourceFacts, @rowhost.RowDeclaredView) raise {
+  filtered~ : Bool = false,
+) -> (
+  @lower.BoundPrepared,
+  @sourceview_resolution.KeyedSourceFacts,
+  @rowhost.RowDeclaredView,
+) raise {
   let (declaration, catalog) = keyed_file_declared_catalog()
   let body = if filtered {
     (
@@ -138,12 +142,15 @@ fn keyed_file_checked_owner(
   }
   let inputs = fixture_inputs("{}", stage_bodies=Some(body))
   let resolved = @sourceview_resolution.resolve(inputs, catalog, caps()).unwrap()
-  let prepared = @sourceview_resolution.prepare_pipeline_inputs(resolved, 1000000).unwrap()
+  let prepared = @sourceview_resolution.prepare_pipeline_inputs(
+    resolved, 1000000,
+  ).unwrap()
   // Select registrations by their actual declaration names, not incidental
   // source-input collection order.
   let registrations = []
   for name in ["files", "contents"] {
-    for i in 0..<@sourceview_resolution.pipeline_input_count(prepared, 0).unwrap() {
+    for
+      i in 0..<@sourceview_resolution.pipeline_input_count(prepared, 0).unwrap() {
       let entry = @sourceview_resolution.pipeline_input_at(prepared, 0, i).unwrap()
       if entry.0 == name {
         registrations.push(entry)
@@ -174,14 +181,24 @@ fn keyed_file_checked_owner(
     max_text_bytes: 1000000,
     max_depth: 100,
   }).unwrap()
-  let uses = @sourceview_resolution.collect_pipeline_uses(attached, results, 1000000).unwrap()
-  let context = @sourceview_resolution.prepare_requests(resolved, request_slots(inputs), 1000000).unwrap()
+  let uses = @sourceview_resolution.collect_pipeline_uses(
+    attached, results, 1000000,
+  ).unwrap()
+  let context = @sourceview_resolution.prepare_requests(
+    resolved,
+    request_slots(inputs),
+    1000000,
+  ).unwrap()
   let parameters = @sourceview_resolution.prepare_request_parameters(
     context,
     supplied_values(inputs, "{}"),
     1000000,
   ).unwrap()
-  let requests = @sourceview_resolution.check_pipeline_requests(uses, parameters, request_caps()).unwrap()
+  let requests = @sourceview_resolution.check_pipeline_requests(
+    uses,
+    parameters,
+    request_caps(),
+  ).unwrap()
   let joined = @sourceview_resolution.check_keyed_joins(requests, 1000000).unwrap()
   let facts = @environment.check_lookup_capacities(
     @sourceview_resolution.pipeline_catalog_references(prepared),
@@ -218,7 +235,7 @@ fn keyed_file_request_fixture(
   owner : @lower.BoundPrepared,
   facts : @sourceview_resolution.KeyedSourceFacts,
   issuer : @value.ReferenceIssuer,
-  occurrences? : Int = 1,
+  occurrences~ : Int32 = 1,
 ) -> (@sourceview_resolution.KeyedRowRequest, @execution.CapturedRows) raise {
   let join = @sourceview_resolution.keyed_source_join(facts)
   guard @sourceview_resolution.keyed_join_left(join) is @pipeline.Input(index) else {
@@ -1512,7 +1529,11 @@ test "keyed resource version response preserves NULL and enforces exact cardinal
     assert_eq(@execution.captured_row_count(captured), 1)
     assert_eq(
       @execution.captured_origin(captured),
-      @execution.SuppliedInput(@sourceview_resolution.keyed_join_input(@sourceview_resolution.keyed_source_join(facts))),
+      @execution.SuppliedInput(
+        @sourceview_resolution.keyed_join_input(
+          @sourceview_resolution.keyed_source_join(facts),
+        ),
+      ),
     )
     match kind {
       1 =>

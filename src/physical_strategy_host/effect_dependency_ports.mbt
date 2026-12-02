@@ -2,8 +2,8 @@
 /// A checked local Result needed by an Effect's complete semantic Manifest.
 /// The capture uses the ordinary Result borrow; this is not a second ledger.
 struct CapturedEffectLocalResult {
-  stage : Int
-  task : Int
+  stage : Int32
+  task : Int32
   borrow : CapturedAnyResultBorrow
 }
 
@@ -41,7 +41,7 @@ pub fn captured_effect_local_result_matches_source(
 // for that original capture. The callback may retire the Run synchronously.
 fn captured_effect_original_acquisition_matches(
   run : CapturedDAG,
-  unit : Int,
+  unit : Int32,
   identity : @query.CapturedSourceRelationIdentity,
 ) -> Bool {
   if run.stopped || unit < 0 {
@@ -83,7 +83,7 @@ fn captured_effect_original_acquisition_matches(
 /// Result export/currentness and publication admission remain separate duties.
 pub fn captured_effect_inputs_acquired_source_matches(
   inputs : CapturedEffectInputs,
-  unit : Int,
+  unit : Int32,
   identity : @query.CapturedSourceRelationIdentity,
 ) -> Bool {
   inputs.live &&
@@ -101,9 +101,9 @@ pub fn captured_effect_inputs_acquired_source_matches(
 /// caller-authored dependency CIDs or task masks are not accepted.
 fn effect_dependency_ports(
   value : CheckedEffectComputationDAG,
-  max_results : Int,
-  max_work : Int,
-  max_depth : Int,
+  max_results : Int32,
+  max_work : Int32,
+  max_depth : Int32,
 ) -> Result[Array[CheckedLocalUnitResultPort], RunIssue] {
   if max_results < 0 {
     return Err(PreviewWorkLimit)
@@ -120,9 +120,9 @@ fn effect_dependency_ports(
 ///|
 fn materialize_effect_dependency_ports(
   value : CheckedEffectComputationDAG,
-  depth : Array[Int],
-  max_results : Int,
-  remaining : Int,
+  depth : Array[Int32],
+  max_results : Int32,
+  remaining : Int32,
 ) -> Result[Array[CheckedLocalUnitResultPort], RunIssue] {
   let graph = value.graph_value()
   let program = graph.program_value()
@@ -156,7 +156,9 @@ fn materialize_effect_dependency_ports(
 }
 
 ///|
-pub fn captured_effect_local_result_count(value : CapturedEffectInputs) -> Int {
+pub fn captured_effect_local_result_count(
+  value : CapturedEffectInputs,
+) -> Int32 {
   if value.live {
     value.local_results.length()
   } else {
@@ -167,7 +169,7 @@ pub fn captured_effect_local_result_count(value : CapturedEffectInputs) -> Int {
 ///|
 pub fn captured_effect_local_result_at(
   value : CapturedEffectInputs,
-  index : Int,
+  index : Int32,
 ) -> CapturedEffectLocalResult? {
   if !value.live {
     return None
@@ -186,14 +188,14 @@ pub fn captured_effect_local_result_at(
 ///|
 pub fn captured_effect_local_result_stage(
   value : CapturedEffectLocalResult,
-) -> Int {
+) -> Int32 {
   value.stage
 }
 
 ///|
 pub fn captured_effect_local_result_task(
   value : CapturedEffectLocalResult,
-) -> Int {
+) -> Int32 {
   value.task
 }
 
@@ -202,8 +204,8 @@ pub fn captured_effect_local_result_task(
 /// another Result with the same shape or bytes.
 pub fn captured_effect_local_result_matches_member(
   inputs : CapturedEffectInputs,
-  local_index : Int,
-  member_index : Int,
+  local_index : Int32,
+  member_index : Int32,
 ) -> Bool {
   guard captured_effect_local_result_at(inputs, local_index) is Some(result) &&
     captured_effect_input_at(inputs, member_index) is Some(input) else {
@@ -255,14 +257,14 @@ pub(all) enum CapturedEffectLocalResultExportIssue {
 ///|
 pub fn start_captured_effect_local_result_export(
   inputs : CapturedEffectInputs,
-  index : Int,
+  index : Int32,
   result_view : @execution.CompletedResultViewLimits,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   payload_wire : @execution.RowWireLimits,
   logical_wire : @execution.RowWireLimits,
   schema_limits : @execution.RelationSchemaIdentityLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
   converted_output? : @execution.CompletedOutput,
 ) -> Result[
   CapturedEffectLocalResultExport,
@@ -299,7 +301,7 @@ pub fn start_captured_effect_local_result_export(
 /// identity. Ownership and generation are checked before accepting its export.
 pub fn[T] bind_captured_effect_local_result_managed_export(
   inputs : CapturedEffectInputs,
-  index : Int,
+  index : Int32,
   output : @execution.ManagedCompletedOutput[T],
   bridge : @execution.ManagedPublicationBridge[T],
   preparation : @execution.CompletedResultRelationExportPreparation,
@@ -403,7 +405,7 @@ pub fn captured_effect_local_result_export_retained(
 pub fn captured_effect_local_result_export_matches_computed_unit(
   value : CapturedEffectLocalResultExport,
   computation : CheckedEffectComputationDAG,
-  unit : Int,
+  unit : Int32,
 ) -> Bool {
   let run = match value.owner {
     EffectInputs(inputs) if inputs.live => inputs.run
@@ -441,8 +443,8 @@ pub fn captured_effect_local_result_export_matches_model_suffix(
   value : CapturedEffectLocalResultExport,
   inputs : CapturedEffectInputs,
   computation : CheckedEffectComputationDAG,
-  unit : Int,
-  model_task : Int,
+  unit : Int32,
+  model_task : Int32,
   original : @execution.CompletedOutput,
   receipt : @execution.CompletedRelationExportReceipt,
 ) -> Bool {
@@ -462,8 +464,8 @@ pub fn captured_effect_local_unit_result_export_matches_model_suffix(
   value : CapturedEffectLocalResultExport,
   inputs : CapturedEffectLocalUnitInputs,
   computation : CheckedEffectComputationDAG,
-  unit : Int,
-  model_task : Int,
+  unit : Int32,
+  model_task : Int32,
   original : @execution.CompletedOutput,
   receipt : @execution.CompletedRelationExportReceipt,
 ) -> Bool {
@@ -479,8 +481,8 @@ pub fn captured_effect_local_unit_result_export_matches_model_suffix(
 fn captured_effect_local_result_export_matches_model_suffix_owner(
   value : CapturedEffectLocalResultExport,
   computation : CheckedEffectComputationDAG,
-  unit : Int,
-  model_task : Int,
+  unit : Int32,
+  model_task : Int32,
   original : @execution.CompletedOutput,
   receipt : @execution.CompletedRelationExportReceipt,
 ) -> Bool {
@@ -574,7 +576,7 @@ fn captured_effect_local_result_export_matches_model_suffix_owner(
 // inputs before making the output visible. No callbacks or material reads.
 fn captured_completed_task_has_original_input(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   original : @execution.CompletedOutput,
 ) -> Bool {
   if run.lifetimes[task].completion is Some(completed) {
@@ -609,7 +611,7 @@ fn captured_completed_task_has_original_input(
 }
 
 ///|
-fn effect_dependency_work(work : ((Int) -> Bool)?, units : Int) -> Bool {
+fn effect_dependency_work(work : ((Int32) -> Bool)?, units : Int32) -> Bool {
   match work {
     Some(spend) => spend(units)
     None => true
@@ -619,10 +621,10 @@ fn effect_dependency_work(work : ((Int) -> Bool)?, units : Int) -> Bool {
 ///|
 fn effect_dependency_depth_inventory(
   value : CheckedEffectComputationDAG,
-  max_work : Int,
-  max_depth : Int,
-  work_view : ((Int) -> Bool)?,
-) -> Result[(Array[Int], Int), RunIssue] {
+  max_work : Int32,
+  max_depth : Int32,
+  work_view : ((Int32) -> Bool)?,
+) -> Result[(Array[Int32], Int32), RunIssue] {
   let graph = value.graph_value()
   let program = graph.program_value()
   let count = @checked.unit_count(program)
@@ -701,7 +703,7 @@ fn effect_dependency_depth_inventory(
       if depth[stage] >= max_depth {
         return Err(PreviewWorkLimit)
       }
-      depth[producer] = Int::max(depth[producer], depth[stage] + 1)
+      depth[producer] = Int32::max(depth[producer], depth[stage] + 1)
     }
   }
   Ok((depth, work))

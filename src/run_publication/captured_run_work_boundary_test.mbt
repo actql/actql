@@ -16,7 +16,7 @@ test "metered capture returns its Work segment before each actual Content author
   let original_calls = authorizations.val
   let preparation = content_capture_test_start(chain, [generation])
   let remaining = Ref(2000000)
-  let work = fn(units : Int) -> Bool {
+  let work = fn(units : Int32) -> Bool {
     if units < 0 || units > remaining.val {
       return false
     }
@@ -54,7 +54,10 @@ test "metered capture returns its Work segment before each actual Content author
   assert_eq(authorizations.val - original_calls, 5)
   assert_true(remaining.val < 2000000 && remaining.val >= 0)
   let captured = preparation.finish().unwrap()
-  assert_eq(@run_publication.captured_content_generation_count(captured), Some(1))
+  assert_eq(
+    @run_publication.captured_content_generation_count(captured),
+    Some(1),
+  )
   let ordinary = content_capture_test_finish(
       content_capture_test_start(chain, [generation]),
       256,
@@ -70,7 +73,7 @@ test "metered capture refuses exhausted work before a step and never revives the
   let (chain, generation) = content_capture_test_chain(Ref(true))
   let preparation = content_capture_test_start(chain, [generation])
   let remaining = Ref(1)
-  let work = fn(units : Int) -> Bool {
+  let work = fn(units : Int32) -> Bool {
     if units < 0 || units > remaining.val {
       return false
     }
@@ -85,5 +88,7 @@ test "metered capture refuses exhausted work before a step and never revives the
     preparation.advance_with_work(1, work) is Err(CaptureIssuanceEncoding),
   )
   assert_true(preparation.finish() is Err(CaptureIssuanceEncoding))
-  assert_true(@run_publication.bound_content_generation_value(generation) is Some(_))
+  assert_true(
+    @run_publication.bound_content_generation_value(generation) is Some(_),
+  )
 }

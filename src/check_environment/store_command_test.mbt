@@ -2,10 +2,10 @@
 // These are independent synthetic originals, not a production upload selector.
 // Existing fixture sealing hashes authored preimages, never binding output.
 fn store_command_fixture(
-  relationship? : Json? = None,
-  omit? : Bool = false,
-  operation? : String = "store",
-  foreign? : Bool = false,
+  relationship~ : Json? = None,
+  omit~ : Bool = false,
+  operation~ : String = "store",
+  foreign~ : Bool = false,
 ) -> (@check_environment.WireEnvironment, String) raise {
   let connector = if foreign { "other" } else { "crm" }
   let command = @json.parse(
@@ -74,7 +74,10 @@ fn store_command_fixture(
     wire_fields["evidence_bundle_cid"] is String(cid) else {
     abort("fixture environment")
   }
-  (@check_environment.read(@utf8.encode(wire), cid, mapping_shape_limits()).unwrap(), wire)
+  (
+    @check_environment.read(@utf8.encode(wire), cid, mapping_shape_limits()).unwrap(),
+    wire,
+  )
 }
 
 ///|
@@ -82,7 +85,10 @@ fn store_command_fixture_catalogs(
   environment : @check_environment.WireEnvironment,
 ) -> @check_environment.CatalogContents {
   @check_environment.check_catalog_contents(
-    @check_environment.check_contract_registry(environment, mapping_shape_limits()).unwrap(),
+    @check_environment.check_contract_registry(
+      environment,
+      mapping_shape_limits(),
+    ).unwrap(),
     mapping_shape_limits(),
   ).unwrap()
 }
@@ -98,10 +104,18 @@ test "STORE relationship binds original Mapping and exact Command with bounded w
   let mapping = @check_environment.mapping_shape_at(mappings, 0).unwrap()
   let catalogs = store_command_fixture_catalogs(environment)
   let bound = @check_environment.bind_store_command(mapping, catalogs, 100).unwrap()
-  assert_true(physical_equal(@check_environment.store_command_mapping(bound), mapping))
+  assert_true(
+    physical_equal(@check_environment.store_command_mapping(bound), mapping),
+  )
   let command = @check_environment.store_command_target(bound)
-  assert_eq(@check_environment.command_target_id(command), "command:crm.upload.v1")
-  assert_eq(@check_environment.command_target_resource_kind(command), "crm/collection")
+  assert_eq(
+    @check_environment.command_target_id(command),
+    "command:crm.upload.v1",
+  )
+  assert_eq(
+    @check_environment.command_target_resource_kind(command),
+    "crm/collection",
+  )
   assert_true(
     physical_equal(
       @check_environment.command_target_catalog(command),
@@ -110,12 +124,16 @@ test "STORE relationship binds original Mapping and exact Command with bounded w
   )
   assert_true(
     physical_equal(
-      @check_environment.member_environment(@check_environment.command_target_member(command)),
+      @check_environment.member_environment(
+        @check_environment.command_target_member(command),
+      ),
       environment,
     ),
   )
   let work = @check_environment.store_command_work(bound)
-  assert_true(@check_environment.bind_store_command(mapping, catalogs, work) is Ok(_))
+  assert_true(
+    @check_environment.bind_store_command(mapping, catalogs, work) is Ok(_),
+  )
   assert_true(
     @check_environment.bind_store_command(mapping, catalogs, work - 1)
     is Err(@check_environment.StoreCommandIssue::WorkLimit),
@@ -130,7 +148,11 @@ test "STORE relationship binds original Mapping and exact Command with bounded w
 test "STORE relationship refuses absent selection and equal-CID replacement environment" {
   let (environment, wire) = store_command_fixture()
   let mapping = @check_environment.mapping_shape_at(
-    @check_environment.check_mapping_contract_shapes(environment, mapping_shape_limits(), 100).unwrap(),
+    @check_environment.check_mapping_contract_shapes(
+      environment,
+      mapping_shape_limits(),
+      100,
+    ).unwrap(),
     0,
   ).unwrap()
   let copied = @check_environment.read(
@@ -139,21 +161,37 @@ test "STORE relationship refuses absent selection and equal-CID replacement envi
     mapping_shape_limits(),
   ).unwrap()
   assert_true(
-    @check_environment.bind_store_command(mapping, store_command_fixture_catalogs(copied), 100)
+    @check_environment.bind_store_command(
+      mapping,
+      store_command_fixture_catalogs(copied),
+      100,
+    )
     is Err(@check_environment.StoreCommandIssue::ForeignEnvironment),
   )
   let (old, _) = store_command_fixture(omit=true)
   let old_mapping = @check_environment.mapping_shape_at(
-    @check_environment.check_mapping_contract_shapes(old, mapping_shape_limits(), 100).unwrap(),
+    @check_environment.check_mapping_contract_shapes(
+      old,
+      mapping_shape_limits(),
+      100,
+    ).unwrap(),
     0,
   ).unwrap()
   assert_true(
-    @check_environment.bind_store_command(old_mapping, store_command_fixture_catalogs(old), 100)
+    @check_environment.bind_store_command(
+      old_mapping,
+      store_command_fixture_catalogs(old),
+      100,
+    )
     is Err(@check_environment.StoreCommandIssue::MissingRelationship),
   )
   let (create, _) = store_command_fixture(operation="create")
   let create_mapping = @check_environment.mapping_shape_at(
-    @check_environment.check_mapping_contract_shapes(create, mapping_shape_limits(), 100).unwrap(),
+    @check_environment.check_mapping_contract_shapes(
+      create,
+      mapping_shape_limits(),
+      100,
+    ).unwrap(),
     0,
   ).unwrap()
   assert_true(
@@ -192,7 +230,11 @@ test "STORE relationship is closed and a malformed present component never defau
     ] {
     let (environment, _) = store_command_fixture(relationship=Some(invalid))
     assert_true(
-      @check_environment.check_mapping_contract_shapes(environment, mapping_shape_limits(), 100)
+      @check_environment.check_mapping_contract_shapes(
+        environment,
+        mapping_shape_limits(),
+        100,
+      )
       is Err(InvalidMapping(0)),
     )
   }
@@ -222,7 +264,9 @@ test "STORE relationship cannot substitute a compatible foreign Catalog Command 
       (
         "command_ref",
         "command:crm.other.v1",
-        @check_environment.StoreCommandIssue::Command(MissingCommand("command:crm.other.v1")),
+        @check_environment.StoreCommandIssue::Command(
+          MissingCommand("command:crm.other.v1"),
+        ),
       ),
     ] {
     let value = @json.parse(canonical_fixture(relationship))
@@ -230,7 +274,11 @@ test "STORE relationship cannot substitute a compatible foreign Catalog Command 
     fields[field] = Json(replacement)
     let (environment, _) = store_command_fixture(relationship=Some(value))
     let mapping = @check_environment.mapping_shape_at(
-      @check_environment.check_mapping_contract_shapes(environment, mapping_shape_limits(), 100).unwrap(),
+      @check_environment.check_mapping_contract_shapes(
+        environment,
+        mapping_shape_limits(),
+        100,
+      ).unwrap(),
       0,
     ).unwrap()
     assert_eq(
@@ -248,12 +296,19 @@ test "STORE relationship cannot substitute a compatible foreign Catalog Command 
 test "STORE relationship rejects a real foreign connection even when its exact Command resolves" {
   let (environment, _) = store_command_fixture(foreign=true)
   let mapping = @check_environment.mapping_shape_at(
-    @check_environment.check_mapping_contract_shapes(environment, mapping_shape_limits(), 100).unwrap(),
+    @check_environment.check_mapping_contract_shapes(
+      environment,
+      mapping_shape_limits(),
+      100,
+    ).unwrap(),
     0,
   ).unwrap()
   let catalogs = store_command_fixture_catalogs(environment)
   assert_true(
-    @check_environment.select_command_target(catalogs, "command:crm.upload.v1", 100) is Ok(_),
+    @check_environment.select_command_target(
+      catalogs, "command:crm.upload.v1", 100,
+    )
+    is Ok(_),
   )
   assert_true(
     @check_environment.bind_store_command(mapping, catalogs, 100)
@@ -270,7 +325,7 @@ test "STORE relationship changes cannot retain the old Mapping self identity" {
     mapping_fields["store_command"] is Object(relationship) else {
     abort("fixture originals")
   }
-  relationship["catalog_cid"] = Json(("sha256:" + "a".repeat(64)))
+  relationship["catalog_cid"] = Json("sha256:" + "a".repeat(64))
   ignore(environment_fields.remove("evidence_bundle_cid"))
   let changed = sealed_fixture(
     Json::object(environment_fields),
@@ -286,7 +341,11 @@ test "STORE relationship changes cannot retain the old Mapping self identity" {
     mapping_shape_limits(),
   ).unwrap()
   assert_true(
-    @check_environment.check_mapping_contract_shapes(environment, mapping_shape_limits(), 100)
+    @check_environment.check_mapping_contract_shapes(
+      environment,
+      mapping_shape_limits(),
+      100,
+    )
     is Err(IdentityMismatch(0)),
   )
 }

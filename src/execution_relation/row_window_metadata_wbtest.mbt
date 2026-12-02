@@ -1,11 +1,11 @@
 ///|
 fn window_metadata_fixture(
-  kind : Int,
+  kind : Int32,
   name : String,
-  output? : String = "zzzz",
-  work? : Int = 100000,
-  entries? : Int = 10000,
-  empty? : Bool = false,
+  output~ : String = "zzzz",
+  work~ : Int32 = 100000,
+  entries~ : Int32 = 10000,
+  empty~ : Bool = false,
 ) -> BoundedBindingRowsExecution raise {
   let contract = if kind == 0 {
     "{\"type\":\"object\",\"nullable\":true,\"fields\":{\"leaf\":{\"type\":\"number\",\"nullable\":false}}}"
@@ -142,7 +142,7 @@ test "generated metadata preserves exact roles NULL and occurrence order across 
   let name = "a".repeat(128) + "😀é"
   let output_name = "z".repeat(128) + "😀é"
   for kind in [0, 1, 2] {
-    let mut charges : (Int, Int)? = None
+    let mut charges : (Int32, Int32)? = None
     for quantum in [1, 7, 256] {
       let execution = window_metadata_fixture(kind, name, output=output_name)
       let output = finish_order_metadata_fixture(execution, quantum)

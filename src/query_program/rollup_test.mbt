@@ -4,7 +4,11 @@ test "SQL ROLLUP lowers complete prefixes of atomic grouping items" {
     "SELECT x, y, COUNT(*) AS n FROM t WHERE y > 0 GROUP BY ROLLUP((x, y), x)",
     syntax_limits(),
   ).unwrap()
-  let actual = @query_program.compile(query, join_order_context(), construction_limits()).unwrap()
+  let actual = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
   match @check.check_parsed(actual, check_environment(), None, check_limits()) {
     Checked(_) => ()
     Rejected(error) => raise @check.diagnostic_cause(error)

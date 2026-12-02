@@ -3,10 +3,10 @@
 // component setup supplies its own physical input/module backing; it is not a
 // packed ordinary Host or Journal/Store ACK acceptance fixture.
 fn original_explanation_capture_fixture(
-  current? : () -> Bool = () => true,
-  text? : String = request_check_wire,
+  current~ : () -> Bool = () => true,
+  text~ : String = request_check_wire,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
+  ClientRequestPreparation[Array[Int32]],
   ClientInstalledManagedRun,
   @publication_host.PreparedClientProgram,
   @publication_host.ClientCompiledRun,
@@ -529,7 +529,7 @@ test "optional Facts current loss remains a typed admission failure rather than 
 
 ///|
 test "optional Node wrapper entry is backed before any admitted measuring prefix" {
-  let observed : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let observed : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let watching = Ref(false)
   let peak = Ref(0L)
   let (parent, input, _) = request_program_body_fixture(current=() => {

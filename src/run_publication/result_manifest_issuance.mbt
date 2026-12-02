@@ -37,9 +37,9 @@ fn manifest_artifacts_by_definition(
 fn emit_result_manifest_fields(
   run_definition_cid : String,
   invocation_cid : String,
-  count : Int,
-  name_at : (Int) -> String,
-  artifact_at : (Int) -> @json.CanonicalValue?,
+  count : Int32,
+  name_at : (Int32) -> String,
+  artifact_at : (Int32) -> @json.CanonicalValue?,
   writer : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
@@ -60,7 +60,7 @@ fn emit_result_manifest_body(
   invocation_cid : String,
   entries : Array[ResultManifestEntry],
   writer : @encode.Writer,
-  placeholders? : Bool = false,
+  placeholders~ : Bool = false,
 ) -> Unit raise @encode.EncodeFailure {
   emit_result_manifest_fields(
     run_definition_cid,
@@ -87,10 +87,10 @@ pub fn issue_result_manifest(
   invocation : PublicationContract,
   definitions : Array[PublicationContract],
   artifacts : Array[PublicationContract],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  funding? : ((Int) -> Bool, (Int, Int, Int) -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  funding~ : ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[PublicationContract, ResultManifestIssuanceIssue] {
   if run_definition.name != "run_definition" ||
     invocation.name != "run_invocation" {
@@ -236,9 +236,9 @@ pub fn issue_result_manifest(
 
 ///|
 fn emit_result_artifact_inventory(
-  count : Int,
-  name_at : (Int) -> String,
-  artifact_at : (Int) -> @json.CanonicalValue?,
+  count : Int32,
+  name_at : (Int32) -> String,
+  artifact_at : (Int32) -> @json.CanonicalValue?,
   writer : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)

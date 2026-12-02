@@ -4,7 +4,7 @@ pub(all) enum IntervalSearchIssue {
   InvalidLimits
   WorkLimit
   InvalidOperation
-  ForeignOperand(Int)
+  ForeignOperand(Int32)
   MissingOperandBound
   Overflow
 }
@@ -14,7 +14,7 @@ pub(all) enum IntervalSearchIssue {
 /// original row proofs, not a fabricated rows witness for the numeric product.
 struct IntervalSearchProduct {
   pipeline : @pipeline.CheckedPipeline
-  step : Int
+  step : Int32
   left : @pipeline.Target
   right : @pipeline.Target
   left_bound : TargetRows?
@@ -28,10 +28,10 @@ struct IntervalSearchProduct {
 /// Charges one step and both ordered input occurrences, including absent bounds.
 pub fn check_interval_search_product(
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
+  step : Int32,
   left_bound : TargetRows?,
   right_bound : TargetRows?,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[IntervalSearchProduct, IntervalSearchIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -78,7 +78,7 @@ pub fn interval_search_pipeline(
 }
 
 ///|
-pub fn interval_search_step(v : IntervalSearchProduct) -> Int {
+pub fn interval_search_step(v : IntervalSearchProduct) -> Int32 {
   v.step
 }
 
@@ -91,7 +91,7 @@ pub fn interval_search_upper(v : IntervalSearchProduct) -> Int64 {
 /// Index 0 is left and 1 is right, including repeated producer occurrences.
 pub fn interval_search_input_at(
   v : IntervalSearchProduct,
-  index : Int,
+  index : Int32,
 ) -> @pipeline.Target? {
   match index {
     0 => Some(v.left)
@@ -103,7 +103,7 @@ pub fn interval_search_input_at(
 ///|
 pub fn interval_search_bound_at(
   v : IntervalSearchProduct,
-  index : Int,
+  index : Int32,
 ) -> TargetRows? {
   match index {
     0 => v.left_bound
@@ -113,6 +113,6 @@ pub fn interval_search_bound_at(
 }
 
 ///|
-pub fn interval_search_work(_v : IntervalSearchProduct) -> Int {
+pub fn interval_search_work(_v : IntervalSearchProduct) -> Int32 {
   3
 }

@@ -16,14 +16,22 @@ test "window count contract follows the owning Program operation" {
     max_edges: 100,
   }).unwrap()
   let mut windows = 0
-  for stage in 0..<@pipeline_check_context.program_identity_stage_count(identity) {
+  for
+    stage in 0..<@pipeline_check_context.program_identity_stage_count(identity) {
     let mut owned = false
-    for visit in 0..<@pipeline_check_context.program_identity_producer_count(identity, stage).unwrap() {
-      if @pipeline_check_context.program_identity_producer_is_local(identity, stage, visit) !=
+    for
+      visit in 0..<@pipeline_check_context.program_identity_producer_count(
+        identity, stage,
+      ).unwrap() {
+      if @pipeline_check_context.program_identity_producer_is_local(
+          identity, stage, visit,
+        ) !=
         Some(true) {
         continue
       }
-      let pipeline = @pipeline_check_context.program_identity_producer_at(identity, stage, visit).unwrap()
+      let pipeline = @pipeline_check_context.program_identity_producer_at(
+        identity, stage, visit,
+      ).unwrap()
       for step in 0..<@pipeline.step_count(pipeline) {
         let expected = @pipeline.step_at(pipeline, step).unwrap().operation
           is @pipeline.Window(_)
@@ -51,9 +59,14 @@ test "window count contract follows the owning Program operation" {
     max_bodies: @pipeline_check_context.core_contract_body_count(inventory),
     max_edges: @pipeline_check_context.core_contract_usage(inventory).1,
   }
-  assert_true(@pipeline_check_context.collect_core_contracts(identity, exact) is Ok(_))
   assert_true(
-    @pipeline_check_context.collect_core_contracts(identity, { ..exact, max_work: exact.max_work - 1, })
+    @pipeline_check_context.collect_core_contracts(identity, exact) is Ok(_),
+  )
+  assert_true(
+    @pipeline_check_context.collect_core_contracts(identity, {
+      ..exact,
+      max_work: exact.max_work - 1,
+    })
     is Err(BudgetExceeded),
   )
 }

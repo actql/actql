@@ -28,11 +28,11 @@ pub struct WindowExecutionCheck {
 ///|
 fn window_execution_check(
   site : OperationRequirementSite,
-  occurrence : Int,
+  occurrence : Int32,
   requirements : ProgramOperationRequirements,
   states : Array[OperationResolutionState],
-  max_work : Int,
-) -> (Result[OperationExecutionCheck?, OperationResolutionIndexIssue], Int) {
+  max_work : Int32,
+) -> (Result[OperationExecutionCheck?, OperationResolutionIndexIssue], Int32) {
   guard site.requirement is @pipeline.WindowRequirement(_) else {
     return (Ok(None), 0)
   }
@@ -46,7 +46,7 @@ fn window_execution_check(
 ///|
 fn window_execution_owned(
   site : OperationRequirementSite,
-  occurrence : Int,
+  occurrence : Int32,
   requirements : ProgramOperationRequirements,
   states : Array[OperationResolutionState],
   budget : OperationScalarBudget,
@@ -132,7 +132,7 @@ fn window_execution_owned(
 fn window_milliseconds(
   value : @window.Milliseconds,
   site : OperationRequirementSite,
-  occurrence : Int,
+  occurrence : Int32,
   requirements : ProgramOperationRequirements,
   states : Array[OperationResolutionState],
   budget : OperationScalarBudget,
@@ -157,7 +157,7 @@ fn window_milliseconds(
     }
     guard expected.requirement
       is @pipeline.WindowRequirement(
-        @window.BindMilliseconds(candidate, candidate_domain)
+        @window.BindMilliseconds(candidate, candidate_domain),
       ) else {
       continue
     }

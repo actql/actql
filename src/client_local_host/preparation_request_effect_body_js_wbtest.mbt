@@ -2,15 +2,15 @@
 // Original checked Mapping/limits and existing public Resource supplier.
 // Empty physical providers are an explicit component port, not ordinary I/O.
 fn request_effect_fixture(
-  current? : () -> Bool = () => true,
-  limits? : @publication_host.ClientEffectComputationLimits? = None,
-  automatic? : Bool = false,
-  write_input_before_last_step? : Bool = false,
-  debug? : Bool = false,
+  current~ : () -> Bool = () => true,
+  limits~ : @publication_host.ClientEffectComputationLimits? = None,
+  automatic~ : Bool = false,
+  write_input_before_last_step~ : Bool = false,
+  debug~ : Bool = false,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
   @decode.Cursor,
 ) raise {
   let environment = @publication_host.admit_client_check_environment(
@@ -93,10 +93,10 @@ fn request_effect_fixture(
 
 ///|
 fn request_effect_compile_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientEffectComputation,
 ) raise {
   let (parent, child, input, _) = request_effect_fixture(current~)
@@ -137,9 +137,8 @@ test "actual Effect Request keeps original headers Parameters checked Program an
   let registry = child.check_registry.unwrap()
   assert_eq(@syntax.program_preparation_data(program).effect_members, 1)
   assert_true(
-    (Ok(finish_program_check_preparation(child)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase),
+    (Ok(finish_program_check_preparation(child)) catch { issue => Err(issue) })
+    is Err(WrongPhase),
   )
   let candidate = finish_effect_program_check_preparation(child)
   assert_true(
@@ -157,7 +156,8 @@ test "actual Effect Request keeps original headers Parameters checked Program an
   assert_true(
     (Ok(finish_effect_program_check_preparation(child)) catch {
       issue => Err(issue)
-    }) is Err(WrongPhase),
+    })
+    is Err(WrongPhase),
   )
   let prepared = compile_effect_program_check_preparation(child)
   let static_candidate = @publication_host.prepared_client_effect_computation_candidate(
@@ -190,7 +190,8 @@ test "actual Effect Request keeps original headers Parameters checked Program an
   assert_true(
     (Ok(compile_effect_program_check_preparation(child)) catch {
       issue => Err(issue)
-    }) is Err(WrongPhase),
+    })
+    is Err(WrongPhase),
   )
   let old = parent.capacity
   let before = @resources.ledger_usage(parent.ledger)
@@ -612,7 +613,7 @@ fn exercise_installed_effect_debug_map(restored : Bool) -> Unit raise {
         parked,
         attempts,
         continued,
-      )
+      ),
     ) else {
     fail("the real first Compute did not reach the next original Step")
   }
@@ -822,7 +823,8 @@ test "Effect Request retains typed original lowering refusal and its claimed wor
   assert_true(
     (Ok(compile_effect_program_check_preparation(child)) catch {
       issue => Err(issue)
-    }) is Err(EffectCompilation(Stage(Lowering(_)))),
+    })
+    is Err(EffectCompilation(Stage(Lowering(_)))),
   )
   assert_true(
     child.phase == CompilationFailed &&
@@ -861,17 +863,17 @@ test "static Effect Request Plan uses the same checked compiler without body Run
   let compiles = parent._observed_program_compile_calls
   action.val = Some(() => {
     if (Ok(
-      request_prepared_static_plan_view(
-        parent,
-        input,
-        request_program_module_manifests(),
-        65536,
-        8192,
-        64,
-      ),
-    ) catch {
-      issue => Err(issue)
-    })
+        request_prepared_static_plan_view(
+          parent,
+          input,
+          request_program_module_manifests(),
+          65536,
+          8192,
+          64,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(WrongPhase)) {
       reentry.val += 1
     }
@@ -1034,7 +1036,7 @@ test "static Effect Context measures and emits on the original working Request" 
 ///|
 test "static Effect Explanation pairs Facts and Context with one Plan and final current fence" {
   let calls = Ref(0)
-  let refuse_at : Ref[Int?] = Ref(None)
+  let refuse_at : Ref[Int32?] = Ref(None)
   let (parent, input, prepared) = request_effect_compile_fixture(current=() => {
     calls.val += 1
     refuse_at.val != Some(calls.val)
@@ -1228,7 +1230,7 @@ test "first Effect Run Explanation borrows its issued compilation and holds all 
     )
     is Err(Encoding),
   )
-  let original_plan = (bytes : Int) => {
+  let original_plan = (bytes : Int32) => {
     @publication_host.capture_client_static_effect_explanation_original(
       prepared, compiled, bytes, 8192, 64,
     )

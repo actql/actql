@@ -66,11 +66,11 @@ pub fn resolution_construction_inventory(
     g.inherited_work,
     limits.max_work,
   )
-  let v = Int::min(g.candidate_views, remaining).to_int64()
+  let v = Int32::min(g.candidate_views, remaining).to_int64()
   let n = if v == 0L {
     0L
   } else {
-    Int::min(g.candidate_inputs, remaining).to_int64()
+    Int32::min(g.candidate_inputs, remaining).to_int64()
   }
   let ambiguous = v > 1L && g.candidate_inputs > 0
   guard @unicode.nfc_lf_retained_output_units(
@@ -128,14 +128,14 @@ pub fn resolution_construction_inventory(
     Some(zero)
   } else {
     @decode.open_object_construction_extent(
-      Int::min(g.max_view_fields, remaining),
+      Int32::min(g.max_view_fields, remaining),
     )
   }
   let explicit = if g.candidate_inputs == 0 || g.max_declaration_fields == 0 {
     Some(zero)
   } else {
     @decode.open_object_construction_extent(
-      Int::min(g.max_declaration_fields, remaining),
+      Int32::min(g.max_declaration_fields, remaining),
     )
   }
   guard view is Some(view) &&
@@ -148,7 +148,7 @@ pub fn resolution_construction_inventory(
     None
   } else {
     @unicode.nfc_lf_construction_scratch_extent(
-      Int::min(g.max_identity_utf16, remaining),
+      Int32::min(g.max_identity_utf16, remaining),
     )
   }
   let normalization_units : @shape.CollectionConstructionExtent = match
@@ -174,11 +174,11 @@ pub fn resolution_construction_inventory(
     0L
   } else {
     guard @unicode.nfc_lf_retained_output_units(
-        Int::min(g.max_connector_utf16, remaining).to_int64(),
+        Int32::min(g.max_connector_utf16, remaining).to_int64(),
       )
       is Some(connector) &&
       @unicode.nfc_lf_retained_output_units(
-        Int::min(g.max_view_utf16, remaining).to_int64(),
+        Int32::min(g.max_view_utf16, remaining).to_int64(),
       )
       is Some(name) &&
       @counts.checked_nonnegative_add_product(41L, connector, 3L)

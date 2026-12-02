@@ -15,7 +15,7 @@ pub(all) struct PipelinePreparationConstruction {
 /// The quotation call frame and returned original Result/work pair are separate.
 pub fn pipeline_preparation_construction(
   resolved : Resolved,
-  max_work : Int,
+  max_work : Int32,
 ) -> PipelinePreparationConstruction? {
   let early : @shape.CollectionConstructionExtent = {
     record_headers: 2L,

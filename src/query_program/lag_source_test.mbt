@@ -1,7 +1,7 @@
 ///|
 fn lag_source_control(
   body : String,
-  parameters? : Bool = false,
+  parameters~ : Bool = false,
 ) -> @program.Program {
   @program.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.lag_source\"," +

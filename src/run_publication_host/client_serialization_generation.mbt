@@ -56,7 +56,7 @@ pub fn complete_client_serialization_generation(
   content : @values.CheckedValue,
   available : () -> Bool,
   limits : @execution.ValueLimits,
-  max_name_bytes : Int,
+  max_name_bytes : Int32,
 ) -> Result[ClientSerializationGeneration, ClientSerializationGenerationIssue] {
   guard client_compiled_run_serialization(run) is Some(component) else {
     return Err(MissingComponent)

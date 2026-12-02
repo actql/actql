@@ -389,7 +389,7 @@ pub fn client_program_effect_target_run_selection_cid(
 
 ///|
 #export_name("clientProgramEffectTargetOriginalCodecLimits")
-pub fn client_program_effect_target_original_codec_limits() -> Array[Int] {
+pub fn client_program_effect_target_original_codec_limits() -> Array[Int32] {
   @publication_host.client_effect_target_original_codec_limits()
 }
 

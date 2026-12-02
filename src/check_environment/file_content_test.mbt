@@ -50,9 +50,9 @@ fn content_fixture_carriers(
   response? : Json,
   correlation? : Json?,
   capacity? : Json?,
-  acquisition? : String = "fetch",
-  authority? : String = "read_content",
-  extension? : Bool = false,
+  acquisition~ : String = "fetch",
+  authority~ : String = "read_content",
+  extension~ : Bool = false,
 ) -> @check_environment.CarrierSchemas raise {
   // Keep fallible fixture construction in the ordinary function body. The
   // selected Native C backend mis-types early returns from default arguments.
@@ -111,7 +111,10 @@ fn content_fixture_carriers(
     path=["view", "acquisition", "correlation"],
     replacement=correlation,
   )
-  let references = @check_environment.check_catalog_references(contents, reference_caps()).unwrap()
+  let references = @check_environment.check_catalog_references(
+    contents,
+    reference_caps(),
+  ).unwrap()
   let values = @check_environment.check_protocol_value_contracts(
     @check_environment.check_source_data_policies(references, policy_limits()).unwrap(),
     protocol_value_limits(),
@@ -129,7 +132,10 @@ fn content_fixture_carriers(
 ///|
 test "strict content profile is admitted by its exact SourceView and Catalog owners" {
   let carriers = content_fixture_carriers()
-  let requests = @check_environment.check_source_request_contracts(carriers, request_limits()).unwrap()
+  let requests = @check_environment.check_source_request_contracts(
+    carriers,
+    request_limits(),
+  ).unwrap()
   let view = @check_environment.source_request_at(requests, 0).unwrap()
   let profile = @check_environment.source_request_file_content(view).unwrap()
   assert_eq(
@@ -140,22 +146,36 @@ test "strict content profile is admitted by its exact SourceView and Catalog own
     @check_environment.file_content_version_capability_cid(profile),
     "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
   )
-  let path = @decode.cursor_path(@check_environment.file_content_source(profile))
+  let path = @decode.cursor_path(
+    @check_environment.file_content_source(profile),
+  )
   assert_eq(path[path.length() - 1], @source.Key("file_content"))
   assert_true(@check_environment.source_request_file_listing(view) is None)
   let values = @check_environment.source_view_shape_values(
-    @check_environment.read_mode_shapes(@check_environment.carrier_schema_modes(carriers)),
+    @check_environment.read_mode_shapes(
+      @check_environment.carrier_schema_modes(carriers),
+    ),
   )
   let facts = @check_environment.check_lookup_capacities(
-    @check_environment.data_policy_references(@check_environment.value_contract_policies(values)),
+    @check_environment.data_policy_references(
+      @check_environment.value_contract_policies(values),
+    ),
     { max_work: 100000, max_facts: 10, },
   ).unwrap()
-  let envelope = @check_environment.lookup_facts_envelope(@check_environment.lookup_facts_at(facts, 0).unwrap())
-  assert_eq(@check_environment.file_content_facts_cid(profile), @check_environment.contract_identity(envelope).2)
+  let envelope = @check_environment.lookup_facts_envelope(
+    @check_environment.lookup_facts_at(facts, 0).unwrap(),
+  )
+  assert_eq(
+    @check_environment.file_content_facts_cid(profile),
+    @check_environment.contract_identity(envelope).2,
+  )
   let dependencies = @check_environment.check_content_body_dependencies(
     requests, view, facts, envelope,
   ).unwrap()
-  assert_true(@check_environment.catalog_body_admission(dependencies) is ContentFactsBody(_, _))
+  assert_true(
+    @check_environment.catalog_body_admission(dependencies)
+    is ContentFactsBody(_, _),
+  )
   assert_eq(@check_environment.catalog_body_dependency_count(dependencies), 1)
   assert_true(
     @check_environment.check_lookup_body_dependencies(facts, envelope)
@@ -166,7 +186,9 @@ test "strict content profile is admitted by its exact SourceView and Catalog own
     request_limits(),
   ).unwrap()
   assert_true(
-    @check_environment.check_content_body_dependencies(other, view, facts, envelope)
+    @check_environment.check_content_body_dependencies(
+      other, view, facts, envelope,
+    )
     is Err(ForeignEnvironment),
   )
   let (work, roles, _) = @check_environment.source_request_usage(requests)
@@ -373,15 +395,24 @@ test "strict content profile cannot weaken exact cardinality completeness or key
 ///|
 test "unknown facts are not silently admitted with a valid content component" {
   let carriers = content_fixture_carriers(extension=true)
-  let requests = @check_environment.check_source_request_contracts(carriers, request_limits()).unwrap()
+  let requests = @check_environment.check_source_request_contracts(
+    carriers,
+    request_limits(),
+  ).unwrap()
   let values = @check_environment.source_view_shape_values(
-    @check_environment.read_mode_shapes(@check_environment.carrier_schema_modes(carriers)),
+    @check_environment.read_mode_shapes(
+      @check_environment.carrier_schema_modes(carriers),
+    ),
   )
   let facts = @check_environment.check_lookup_capacities(
-    @check_environment.data_policy_references(@check_environment.value_contract_policies(values)),
+    @check_environment.data_policy_references(
+      @check_environment.value_contract_policies(values),
+    ),
     { max_work: 100000, max_facts: 10, },
   ).unwrap()
-  let envelope = @check_environment.lookup_facts_envelope(@check_environment.lookup_facts_at(facts, 0).unwrap())
+  let envelope = @check_environment.lookup_facts_envelope(
+    @check_environment.lookup_facts_at(facts, 0).unwrap(),
+  )
   assert_true(
     @check_environment.check_content_body_dependencies(
       requests,

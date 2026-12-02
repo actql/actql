@@ -22,10 +22,10 @@ pub enum AnalyticFunction {
   DenseRank
   PercentRank
   Ntile(CountValue)
-  Lag(argument~ : Int, offset~ : CountValue, fallback~ : Int?)
-  Lead(argument~ : Int, offset~ : CountValue, fallback~ : Int?)
-  FirstValue(argument~ : Int)
-  LastValue(argument~ : Int)
+  Lag(argument~ : Int32, offset~ : CountValue, fallback~ : Int32?)
+  Lead(argument~ : Int32, offset~ : CountValue, fallback~ : Int32?)
+  FirstValue(argument~ : Int32)
+  LastValue(argument~ : Int32)
   Aggregate(CheckedAggregate)
 }
 
@@ -43,7 +43,7 @@ struct CheckedAnalytic {
   order : Array[OrderTerm]
   frame : RowsFrame?
   calls : Array[AnalyticCall]
-  validation_calls : Map[Int, Int]
+  validation_calls : Map[Int32, Int32]
 }
 
 ///|
@@ -57,19 +57,22 @@ pub fn analytic_partition(value : CheckedAnalytic) -> Array[KeyField] {
 }
 
 ///|
-pub fn analytic_partition_count(value : CheckedAnalytic) -> Int {
+pub fn analytic_partition_count(value : CheckedAnalytic) -> Int32 {
   value.partition.length()
 }
 
 ///|
-pub fn analytic_partition_at(value : CheckedAnalytic, index : Int) -> KeyField? {
+pub fn analytic_partition_at(
+  value : CheckedAnalytic,
+  index : Int32,
+) -> KeyField? {
   value.partition.get(index)
 }
 
 ///|
 pub fn analytic_call_for_validation(
   value : CheckedAnalytic,
-  index : Int,
+  index : Int32,
 ) -> AnalyticCall? {
   value.validation_calls.get(index).bind(i => value.calls.get(i))
 }
@@ -82,12 +85,12 @@ pub fn analytic_order(value : CheckedAnalytic) -> Array[OrderTerm] {
 
 ///|
 /// Indexed authored peer terms, without position-completion identity terms.
-pub fn analytic_term_count(value : CheckedOperation) -> Int {
+pub fn analytic_term_count(value : CheckedOperation) -> Int32 {
   value.analytic.map(a => a.order.length()).unwrap_or(0)
 }
 
 ///|
-pub fn analytic_term_at(value : CheckedOperation, index : Int) -> OrderTerm? {
+pub fn analytic_term_at(value : CheckedOperation, index : Int32) -> OrderTerm? {
   value.analytic.bind(a => a.order.get(index))
 }
 
@@ -102,12 +105,15 @@ pub fn analytic_calls(value : CheckedAnalytic) -> Array[AnalyticCall] {
 }
 
 ///|
-pub fn analytic_call_count(value : CheckedAnalytic) -> Int {
+pub fn analytic_call_count(value : CheckedAnalytic) -> Int32 {
   value.calls.length()
 }
 
 ///|
-pub fn analytic_call_at(value : CheckedAnalytic, index : Int) -> AnalyticCall? {
+pub fn analytic_call_at(
+  value : CheckedAnalytic,
+  index : Int32,
+) -> AnalyticCall? {
   value.calls.get(index)
 }
 
@@ -163,7 +169,7 @@ fn frame_boundary(
 }
 
 ///|
-fn boundary_class(value : FrameBoundary) -> Int {
+fn boundary_class(value : FrameBoundary) -> Int32 {
   match value {
     UnboundedPreceding => 0
     Preceding(_) => 1
@@ -256,7 +262,7 @@ fn check_analytic(
     fields.push((f.name, f.contract))
   }
   let calls : Array[AnalyticCall] = []
-  let validation_calls : Map[Int, Int] = Map([])
+  let validation_calls : Map[Int32, Int32] = Map([])
   let mut has_frame_call = false
   let mut needs_position = false
   for name in names {

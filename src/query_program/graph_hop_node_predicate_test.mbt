@@ -104,7 +104,9 @@ test "fixed Graph hop node predicate preserves local anonymous and quoted receiv
 }
 
 ///|
-fn graph_hop_node_compile(pattern : String) -> Result[@program.Program, @query_program.Issue] {
+fn graph_hop_node_compile(
+  pattern : String,
+) -> Result[@program.Program, @query_program.Issue] {
   @query_program.compile_query_script(
     @query.parse_query_script(graph_hop_node_source(pattern), syntax_limits()).unwrap(),
     graph_hop_node_context(),
@@ -166,7 +168,7 @@ test "Graph hop node constraints do not acquire another node variable scope" {
         "(a:Node WHERE id = 1)-[:R]->(b:Node WHERE " + predicate + ")",
       )
       is Err(
-        Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+        Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
       ),
     )
   }
@@ -202,7 +204,7 @@ test "quantified terminal conditions are not rewritten as every-hop conditions" 
 }
 
 ///|
-fn graph_hop_definition_prefix(extra? : Bool = false) -> String {
+fn graph_hop_definition_prefix(extra~ : Bool = false) -> String {
   let prefix = "WITH n AS (SELECT 1 AS id, 20 AS score), e AS (SELECT 10 AS key, 1 AS src, 1 AS dst), g AS (GRAPH (NODE TABLES (n AS S KEY (id) LABEL Start NO PROPERTIES, n AS T KEY (id) LABEL Target PROPERTIES (score)"
   let nodes = if extra {
     ", n AS U KEY (id) LABEL Other NO PROPERTIES"

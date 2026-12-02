@@ -41,7 +41,7 @@ struct NativeRelationFileTargetIO {
   identity : String
   mutation : NativeRelationFileTargetMutation
   ordered_key : @rows.RelationDocumentPreparedKey?
-  mut before_response : ((Int) -> Bool)?
+  mut before_response : ((Int32) -> Bool)?
   mut phase : NativeRelationTargetIOPhase
   mut advancing : Bool
   mut issue : NativeRelationFileIssue?
@@ -64,7 +64,7 @@ struct NativeRelationFileTargetIO {
   mut observed_row : (String, String)?
   mut received : Int64
   mut submitted : Int64
-  mut offset : Int
+  mut offset : Int32
   mut replacement_attempted : Bool
 }
 
@@ -149,7 +149,7 @@ pub fn NativeRelationFileReplacementAck::generation(
 /// policy ceiling, physical attempt or permission is selected here.
 pub fn native_relation_file_target_io_capacity(
   provider : NativeRelationFilePreparedProvider,
-  writable_fields : Int,
+  writable_fields : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard writable_fields > 0 else { return None }
   native_relation_file_target_io_capacity_original(provider, writable_fields)
@@ -167,7 +167,7 @@ pub fn native_relation_file_delete_target_io_capacity(
 ///|
 fn native_relation_file_target_io_capacity_original(
   provider : NativeRelationFilePreparedProvider,
-  writable_fields : Int,
+  writable_fields : Int32,
 ) -> @execution.ExecutionCapacity? {
   let limits = provider.limits
   let selection = provider.selection
@@ -268,9 +268,9 @@ pub fn prepare_native_relation_file_target_io(
   provider : NativeRelationFilePreparedProvider,
   writable : Array[String],
   identity : String,
-  update? : (String, String, String)? = None,
-  predecessor? : NativeRelationFileReplacementAck? = None,
-  before_response? : ((Int) -> Bool)? = None,
+  update~ : (String, String, String)? = None,
+  predecessor~ : NativeRelationFileReplacementAck? = None,
+  before_response~ : ((Int32) -> Bool)? = None,
 ) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue] {
   prepare_native_relation_file_target_io_original(
     provider,
@@ -290,7 +290,7 @@ pub fn prepare_native_relation_file_target_io(
 pub fn prepare_native_relation_file_delete_target_observation(
   provider : NativeRelationFilePreparedProvider,
   identity : String,
-  before_response : (Int) -> Bool,
+  before_response : (Int32) -> Bool,
 ) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue] {
   prepare_native_relation_file_target_io_original(
     provider,
@@ -314,8 +314,8 @@ pub fn prepare_native_relation_file_target_update_io(
   writable : Array[String],
   identity : String,
   update : (String, String, String),
-  before_response : (Int) -> Bool,
-  predecessor? : NativeRelationFileReplacementAck? = None,
+  before_response : (Int32) -> Bool,
+  predecessor~ : NativeRelationFileReplacementAck? = None,
 ) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue] {
   prepare_native_relation_file_target_io_original(
     provider,
@@ -336,8 +336,8 @@ pub fn prepare_native_relation_file_target_delete_io(
   identity : String,
   expected_version : String,
   staging : String,
-  before_response : (Int) -> Bool,
-  predecessor? : NativeRelationFileReplacementAck? = None,
+  before_response : (Int32) -> Bool,
+  predecessor~ : NativeRelationFileReplacementAck? = None,
 ) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue] {
   prepare_native_relation_file_target_io_original(
     provider,
@@ -359,8 +359,8 @@ pub fn prepare_native_relation_file_target_insert_io(
   identity : String,
   mapped_wire : String,
   staging : String,
-  before_response : (Int) -> Bool,
-  predecessor? : NativeRelationFileReplacementAck? = None,
+  before_response : (Int32) -> Bool,
+  predecessor~ : NativeRelationFileReplacementAck? = None,
 ) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue] {
   prepare_native_relation_file_target_io_original(
     provider,
@@ -401,10 +401,10 @@ fn prepare_native_relation_file_target_io_original(
   writable : Array[String],
   identity : String,
   mutation : NativeRelationFileTargetMutation,
-  predecessor? : NativeRelationFileReplacementAck? = None,
-  before_response? : ((Int) -> Bool)? = None,
-  staged_update? : Bool = false,
-  ordered_key? : @rows.RelationDocumentPreparedKey? = None,
+  predecessor~ : NativeRelationFileReplacementAck? = None,
+  before_response~ : ((Int32) -> Bool)? = None,
+  staged_update~ : Bool = false,
+  ordered_key~ : @rows.RelationDocumentPreparedKey? = None,
 ) -> Result[NativeRelationFileTargetIO, NativeRelationFileIssue] {
   let matching_key = match (provider.ordered_key, ordered_key) {
     (None, None) => true
@@ -1047,9 +1047,9 @@ pub fn NativeRelationFileTargetIO::close(
 /// None keeps its original maximum; zero backs pre-response controls only.
 pub fn native_relation_file_target_read_io_capacity(
   provider : NativeRelationFilePreparedProvider,
-  writable_fields : Int,
-  response_bytes? : Int? = None,
-  ordered_wire_utf16? : Int? = None,
+  writable_fields : Int32,
+  response_bytes~ : Int32? = None,
+  ordered_wire_utf16~ : Int32? = None,
 ) -> @execution.ExecutionCapacity? {
   guard writable_fields > 0 else { return None }
   native_relation_file_target_read_io_capacity_original(
@@ -1061,8 +1061,8 @@ pub fn native_relation_file_target_read_io_capacity(
 /// Quote the same original guard-row observation with zero field intents.
 pub fn native_relation_file_delete_target_read_io_capacity(
   provider : NativeRelationFilePreparedProvider,
-  response_bytes? : Int? = None,
-  ordered_wire_utf16? : Int? = None,
+  response_bytes~ : Int32? = None,
+  ordered_wire_utf16~ : Int32? = None,
 ) -> @execution.ExecutionCapacity? {
   native_relation_file_target_read_io_capacity_original(
     provider, 0, response_bytes, ordered_wire_utf16,
@@ -1072,9 +1072,9 @@ pub fn native_relation_file_delete_target_read_io_capacity(
 ///|
 fn native_relation_file_target_read_io_capacity_original(
   provider : NativeRelationFilePreparedProvider,
-  writable_fields : Int,
-  response_bytes : Int?,
-  ordered_wire_utf16 : Int?,
+  writable_fields : Int32,
+  response_bytes : Int32?,
+  ordered_wire_utf16 : Int32?,
 ) -> @execution.ExecutionCapacity? {
   let limits = provider.limits
   let project_ordered = provider.has_ordered_key() &&
@@ -1199,7 +1199,7 @@ fn native_relation_file_target_read_fixed_capacity(
 // document, typed projection, and observation writer storage before they run.
 pub fn native_ordered_target_capture_initial_capacity(
   provider : NativeRelationFilePreparedProvider,
-  writable_fields : Int,
+  writable_fields : Int32,
 ) -> @execution.ExecutionCapacity? {
   let limits = provider.limits
   let contract = @rows.relation_document_prepared_contract(
@@ -1291,7 +1291,7 @@ pub fn native_ordered_target_capture_selector_valid(
 fn native_ordered_target_measured_projection(
   contract : @contract.Contract,
   limits : @rows.RowPageLimits,
-  response_bytes : Int,
+  response_bytes : Int32,
 ) -> @rows.RowPageLimits? {
   guard !contract.nullable &&
     contract.shape is @contract.Object(fields) &&
@@ -1332,9 +1332,9 @@ fn native_ordered_target_measured_projection(
   Some({
     ..limits,
     max_bytes: Int64::min(limits.max_bytes.to_int64(), Int64::max(1L, total)).to_int(),
-    max_nodes: Int::min(
+    max_nodes: Int32::min(
       limits.max_nodes,
-      Int::max(width, Int::max(1, response_bytes)),
+      Int32::max(width, Int32::max(1, response_bytes)),
     ),
   })
 }
@@ -1347,9 +1347,9 @@ fn native_ordered_target_measured_projection(
 // their own inventories, and the actual writer retains all policy limits.
 fn native_ordered_target_before_wire_bound(
   contract : @contract.Contract,
-  max_bytes : Int,
-  response_bytes : Int,
-) -> Int {
+  max_bytes : Int32,
+  response_bytes : Int32,
+) -> Int32 {
   guard !contract.nullable &&
     contract.shape is @contract.Object(fields) &&
     @canonical.nfc_lf_retained_output_units(response_bytes.to_int64())
@@ -1388,8 +1388,8 @@ fn native_ordered_target_before_wire_bound(
 ///|
 fn native_relation_target_observation_capacity(
   provider : NativeRelationFilePreparedProvider,
-  writable_fields : Int,
-  page? : @rows.RowPageLimits? = None,
+  writable_fields : Int32,
+  page~ : @rows.RowPageLimits? = None,
 ) -> Int64? {
   let limits = {
     ..provider.limits,

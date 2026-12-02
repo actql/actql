@@ -25,10 +25,10 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_dependency_inventory(
   let max_depth = policy.effects.max_admission_depth
   let work = state.first._retained_models[0]._retained_limits.output_work
   let limits : @publication.CapturedEffectDependencyLimits = {
-    max_entries: Int::min(4096, work),
+    max_entries: Int32::min(4096, work),
     max_total_bytes: max_bytes,
     max_depth: 64,
-    max_references: Int::min(65536, work),
+    max_references: Int32::min(65536, work),
   }
   let bodies : Array[@publication.CapturedEffectDependencyBody] = []
   let roots : Array[@publication.CapturedEffectDependencyBody] = []
@@ -426,9 +426,9 @@ fn LocalNativeMockEffectImportConstruction::bind_dependency_inventory_sources(
   self : Self,
   prepared : @publication.PreparedCapturedEffectDependencyInventory,
   sources : Array[@publication.CapturedLocalEffectSourceEvidence],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   workspace : Int64?,
 ) -> Result[
   @publication.PreparedCapturedEffectDependencyInventory,
@@ -448,8 +448,8 @@ fn LocalNativeMockEffectImportConstruction::bind_dependency_inventory_sources(
 
 ///|
 fn mock_effect_dependency_measurement_bytes(
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Int64? {
   @encode.hash_writer_construction_inventory(max_nodes, max_depth).bind(inventory => {
     @execution.preparation_representation_cost({
@@ -470,9 +470,9 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_dependencies(
   run : @local_values.ClientInstalledManagedRun,
   retention : Array[@publication.CapturedEffectDependencyBody],
   store_authority : String,
-  max_bytes : Int,
+  max_bytes : Int32,
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
-  values_installation? : LocalValuesInstallation? = None,
+  values_installation~ : LocalValuesInstallation? = None,
 ) -> Unit raise ClientStop {
   guard state.first._retained_models.is_empty() &&
     state.direct_sources is Some(direct) &&
@@ -795,15 +795,15 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_dependencies(
 fn bind_mock_effect_dependency_source(
   proposals : LocalNativeMockEffectProposals,
   preview : LocalNativeMockEffectPreview,
-  index : Int,
+  index : Int32,
   artifact : @run_host.ClientEffectLocalResultArtifact,
   materials : @run_host.ClientEffectRunMaterials,
   manifest : @run_host.ClientEffectLocalManifest,
   invocation : @run_host.ClientEffectLocalInvocation,
   store_authority : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   report : (LocalNativeMockEffectProposalIssue) -> Unit,
 ) -> Unit raise ClientStop {
   let original_artifact = @run_host.client_effect_local_result_artifact_contract(

@@ -14,7 +14,7 @@ fn native_content_store_fixture(
   label : String,
   capacity : Int64,
   library : @sqlite.Library,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> (Store, String, String) raise {
   // The ordinary Core harness already owns a fresh SQLite namespace. Use it
   // only as this fixture's parent; never activate a global optional Store root

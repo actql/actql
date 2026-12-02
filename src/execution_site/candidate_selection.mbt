@@ -5,7 +5,7 @@
 pub fn select_site_candidate_index(
   durations : ArrayView[Int64],
   selection_keys : ArrayView[String],
-) -> Int {
+) -> Int32 {
   if durations.length() != selection_keys.length() {
     return -2
   }
@@ -134,7 +134,7 @@ pub fn plan_site_candidate(
 /// Stable projection consumed by environment adapters.
 pub fn site_candidate_plan_projection(
   result : SiteCandidatePlanResult,
-) -> (Int, Int64) {
+) -> (Int32, Int64) {
   match result {
     SiteCandidateAccepted(duration) => (0, duration)
     SiteCandidateMissingDuration => (1, 0L)
@@ -166,8 +166,8 @@ pub(all) enum ManagedCandidateFallbackResult {
 /// Codes 1 through 6 are the stable projection of SiteCandidatePlanResult;
 /// code 8 means that a placement was unavailable before a plan was produced.
 pub fn classify_managed_candidate_fallback(
-  retained_input_count : Int,
-  exclusion_codes : Array[Int],
+  retained_input_count : Int32,
+  exclusion_codes : Array[Int32],
 ) -> ManagedCandidateFallbackResult {
   if retained_input_count < 0 {
     return ManagedCandidateFallbackInvalid
@@ -198,7 +198,7 @@ pub fn classify_managed_candidate_fallback(
 /// Stable adapter projection for managed fallback classification.
 pub fn managed_candidate_fallback_projection(
   result : ManagedCandidateFallbackResult,
-) -> Int {
+) -> Int32 {
   match result {
     ManagedCandidateLegacyAllowed => 0
     ManagedCandidateEstimateUnavailable => 1

@@ -50,8 +50,8 @@ pub(all) struct GraphEdgeDefinition {
 pub(all) struct GraphConstructor {
   nodes : Array[GraphNodeDefinition]
   edges : Array[GraphEdgeDefinition]
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 ///|
@@ -235,7 +235,7 @@ fn QueryParser::graph(self : QueryParser) -> GraphConstructor raise QueryAbort {
 pub fn parse_graph(
   text : String,
   limits : QueryLimits,
-  source_path? : String = "<graph>",
+  source_path~ : String = "<graph>",
 ) -> Result[GraphConstructor, Diagnostic] {
   if [limits.max_syntax_nodes, limits.max_cte_count, limits.max_work].any(n => {
       n < 0 || n == 2147483647

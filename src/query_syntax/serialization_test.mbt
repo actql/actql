@@ -41,7 +41,12 @@ test "SERIALIZE requires its own explicit order and closed unique options" {
       "FROM t |> SERIALIZE FORMAT JSONL PRESERVE ORDER OPTIONS (logical_name = 'x')",
       "FROM t |> SERIALIZE FORMAT JSONL PRESERVE ORDER OPTIONS (name = 'x',)",
     ] {
-    match @query_syntax.parse_query(text, query_limits(), source_path="serialize.pipe") {
+    match
+      @query_syntax.parse_query(
+        text,
+        query_limits(),
+        source_path="serialize.pipe",
+      ) {
       Err({ span: Some(span), .. }) =>
         assert_eq(span.source_path, "serialize.pipe")
       _ => fail(text)

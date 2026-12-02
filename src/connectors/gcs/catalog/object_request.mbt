@@ -22,9 +22,9 @@ pub(all) enum ObjectRequestIssue {
 ///|
 pub(all) struct ObjectRequestLimits {
   metadata : ObjectMetadataLimits
-  max_path_bytes : Int
-  max_body_bytes : Int
-  max_identity_bytes : Int
+  max_path_bytes : Int32
+  max_body_bytes : Int32
+  max_identity_bytes : Int32
 }
 
 ///|
@@ -118,7 +118,7 @@ pub fn prepare_object_mutation_binding(
 ///|
 fn mutation_part(
   value : String,
-  maximum : Int,
+  maximum : Int32,
 ) -> Result[String, ObjectRequestIssue] {
   if @scalar.admit_utf8_length(value, maximum) is Err(_) {
     return Err(CapacityExceeded)
@@ -155,7 +155,7 @@ fn mutation_part(
 ///|
 fn mutation_json(
   value : Json,
-  maximum : Int,
+  maximum : Int32,
   limits : ObjectMetadataLimits,
 ) -> Result[String, ObjectRequestIssue] {
   try {
@@ -236,9 +236,7 @@ fn mutation_request(
     "catalog_cid": Json(binding.catalog_cid),
     "installation_cid": Json(binding.installation_cid),
     "contract_cid": Json(binding.contract_cid),
-    "permissions": Json::array(
-      binding.permissions.map(value => Json(value)),
-    ),
+    "permissions": Json::array(binding.permissions.map(value => Json(value))),
   }
   let wire = match
     mutation_json(

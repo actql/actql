@@ -178,7 +178,7 @@ pub fn[E] read_client_saved_run_reference(
     E,
   ],
   custody_lost : E,
-  read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
+  read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   read_client_saved_run_reference_for_original(
     namespace_id,
@@ -218,12 +218,12 @@ pub fn[Original, E] read_client_saved_run_reference_for_original(
     ClientSubmittedIntent,
   ) -> Result[ClientSavedRunInspection[Original, E], E],
   custody_lost : E,
-  read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
-  before_construction? : ((ClientSubmittedJournalConstruction) -> Result[
+  read_task_slots~ : ((String, Int32) -> Result[ClientJournalPhysicalRow?, E])? = None,
+  before_construction~ : ((ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-  fund_task_read? : ((Int64) -> Result[Unit, E])? = None,
+  fund_task_read~ : ((Int64) -> Result[Unit, E])? = None,
 ) -> Result[Original, E] {
   let key = client_saved_run_reference_locator_key(
     namespace_id, authority_scope_cid, definition_cid,

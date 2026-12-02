@@ -236,11 +236,11 @@ test "member case binding refuses folded ambiguity without changing JSON machine
           Program(
             Pipeline(
               _,
-              { kind: Operation(Expression(UnknownField("SCORE"))), .. }
-            )
-          )
-        )
-      )
+              { kind: Operation(Expression(UnknownField("SCORE"))), .. },
+            ),
+          ),
+        ),
+      ),
     ),
   )
 }

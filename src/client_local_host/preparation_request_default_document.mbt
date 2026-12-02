@@ -11,10 +11,10 @@ pub fn[I, T] prepare_request_default_source_computation_check(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   evidence : Array[@context.StageCapacityInput],
-  values_max_rows : Int?,
+  values_max_rows : Int32?,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-  supplied? : T? = None,
-  public_primary? : Bool = true,
+  supplied~ : T? = None,
+  public_primary~ : Bool = true,
 ) -> Unit raise ClientRequestTerminalIssue {
   let original_limits = request_default_program_preparation_limits(owner, input)
   let program_limits = { ..original_limits, values_max_rows, }
@@ -35,7 +35,9 @@ pub fn[I, T] prepare_request_default_source_computation_check(
   // input bounds into reuse validation; resetting to the standard document
   // envelope here would reject already funded input. Query has no such child;
   // YAML retains the explicit bounds that its original parser selected.
-  let program_limits = request_default_lowered_program_limits(owner, program_limits)
+  let program_limits = request_default_lowered_program_limits(
+    owner, program_limits,
+  )
   let effect_limits = {
     ..effect_limits,
     program: {
@@ -61,8 +63,7 @@ fn[I] request_default_lowered_program_limits(
 ) -> @publication_host.ClientProgramPreparationLimits {
   match owner.program_json {
     None =>
-      match
-        (owner.query_syntax, owner.computation_limits, owner.held_program) {
+      match (owner.query_syntax, owner.computation_limits, owner.held_program) {
         (Some(_), Some(selected), Some(program)) => {
           // The SAME lowerer has completed and retained this exact Program.
           // Read its O(1) inventory, not text length, a second parser or an

@@ -21,17 +21,26 @@ test "missing unknown and duplicate precedence agrees across key-check branches"
           allowed.push("unused-" + i.to_string())
         }
       }
-      assert_eq(@decode_shape.check_object_keys(keys, required, allowed), expected)
+      assert_eq(
+        @decode_shape.check_object_keys(keys, required, allowed),
+        expected,
+      )
     }
   }
   assert_eq(
-    @decode_shape.check_object_keys(["a", "a", "a", "a", "a", "a", "a", "a", "a"], [], ["a"]),
+    @decode_shape.check_object_keys(
+      ["a", "a", "a", "a", "a", "a", "a", "a", "a"],
+      [],
+      ["a"],
+    ),
     Err(DuplicateKey("a")),
   )
   assert_eq(
-    @decode_shape.check_object_keys(["a"], ["a", "b", "c", "d", "e", "f", "g", "h", "i"], [
-      "a",
-    ]),
+    @decode_shape.check_object_keys(
+      ["a"],
+      ["a", "b", "c", "d", "e", "f", "g", "h", "i"],
+      ["a"],
+    ),
     Err(MissingKey("b")),
   )
 }
@@ -50,7 +59,10 @@ test "unknown positions are detached and preserve every repeated occurrence" {
     let allowed_before = allowed.copy()
     let positions = @decode_shape.unknown_key_indices(keys, allowed)
     assert_eq(positions, [1, 2, 4])
-    assert_eq(@decode_shape.check_object_keys(keys, required, allowed), Err(UnknownKey("x")))
+    assert_eq(
+      @decode_shape.check_object_keys(keys, required, allowed),
+      Err(UnknownKey("x")),
+    )
     positions[0] = 99
     positions.clear()
     assert_eq(@decode_shape.unknown_key_indices(keys, allowed), [1, 2, 4])

@@ -22,6 +22,9 @@ test "Pipe DISTINCT rejects arguments and modifiers" {
       "FROM rows |> DISTINCT id", "FROM rows |> DISTINCT(id)", "FROM rows |> DISTINCT ALL",
       "FROM rows |> DISTINCT BY id",
     ] {
-    assert_true(@query_syntax.parse_query(source, query_limits()) is Err(_), msg=source)
+    assert_true(
+      @query_syntax.parse_query(source, query_limits()) is Err(_),
+      msg=source,
+    )
   }
 }

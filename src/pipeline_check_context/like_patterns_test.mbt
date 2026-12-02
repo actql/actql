@@ -4,12 +4,18 @@ test "LIKE search follows UTF-16 order for unequal names" {
     "NULL LIKE $count",
     parameters="{\"count\":{\"type\":\"string\",\"default\":\"a%\"},\"n\":{\"type\":\"string\",\"default\":\"b%\"}}",
   )
-  let checked = @pipeline_check_context.check_patterns(context, pattern_limits()).unwrap()
+  let checked = @pipeline_check_context.check_patterns(
+    context,
+    pattern_limits(),
+  ).unwrap()
   let pattern = match @pipeline_check_context.pattern_at(checked, 0).unwrap() {
     Like(value) => value
     _ => fail("expected LIKE")
   }
-  assert_eq(@pipeline_check_context.like_pattern_parameter(pattern).unwrap().name, "count")
+  assert_eq(
+    @pipeline_check_context.like_pattern_parameter(pattern).unwrap().name,
+    "count",
+  )
 }
 
 ///|
@@ -20,8 +26,13 @@ test "LIKE closure resolves literal and bound patterns without a text-time polic
     supplied=Some(cursor("{\"p\":\"é_%\"}")),
     profile=capacity_profile(false),
   )
-  let checked = @pipeline_check_context.check_patterns(context, pattern_limits()).unwrap()
-  assert_true(physical_equal(@pipeline_check_context.pattern_context(checked), context))
+  let checked = @pipeline_check_context.check_patterns(
+    context,
+    pattern_limits(),
+  ).unwrap()
+  assert_true(
+    physical_equal(@pipeline_check_context.pattern_context(checked), context),
+  )
   assert_eq(@pipeline_check_context.pattern_count(checked), 9)
   assert_eq(@pipeline_check_context.expression_validation_count(context), 9)
   for i in 0..<9 {
@@ -30,14 +41,24 @@ test "LIKE closure resolves literal and bound patterns without a text-time polic
       _ => fail("expected LIKE resolution")
     }
     assert_true(
-      physical_equal(@pipeline_check_context.validation_site_context(@pipeline_check_context.like_pattern_site(v)), context),
+      physical_equal(
+        @pipeline_check_context.validation_site_context(
+          @pipeline_check_context.like_pattern_site(v),
+        ),
+        context,
+      ),
     )
-    assert_eq(@pipeline_check_context.like_pattern_source(v), ["a%", "é_%", "\\😀_"][i % 3])
+    assert_eq(
+      @pipeline_check_context.like_pattern_source(v),
+      ["a%", "é_%", "\\😀_"][i % 3],
+    )
     if i % 3 == 1 {
       let parameter = @pipeline_check_context.like_pattern_parameter(v).unwrap()
       assert_eq(parameter.name, "p")
       let bound = @references.bound_values(
-        @pipeline_check_context.validation_site_parameters(@pipeline_check_context.like_pattern_site(v)).bound.unwrap(),
+        @pipeline_check_context.validation_site_parameters(
+          @pipeline_check_context.like_pattern_site(v),
+        ).bound.unwrap(),
       )
       assert_true(
         physical_equal(
@@ -59,7 +80,9 @@ test "LIKE validates escape parity including unused branches and nullable bindin
       supplied=Some(cursor("{\"p\":" + Json(source).stringify() + "}")),
       profile=capacity_profile(false),
     )
-    assert_true(@pipeline_check_context.check_patterns(context, pattern_limits()) is Ok(_))
+    assert_true(
+      @pipeline_check_context.check_patterns(context, pattern_limits()) is Ok(_),
+    )
   }
   for (source, offset) in [("\\", 0), ("a\\", 1), ("\\\\\\", 2), ("😀\\", 2)] {
     let context = regex_fixture(
@@ -84,7 +107,8 @@ test "LIKE validates escape parity including unused branches and nullable bindin
   )
   let context = regex_fixture("NULL LIKE '\\'")
   assert_true(
-    @pipeline_check_context.check_patterns(context, pattern_limits()) is Err(Like(TrailingEscape(0, 0))),
+    @pipeline_check_context.check_patterns(context, pattern_limits())
+    is Err(Like(TrailingEscape(0, 0))),
   )
   // LIKE is not subject to the text-time max_pattern_bytes ceiling of one.
   let context = regex_fixture(
@@ -103,11 +127,12 @@ test "LIKE validates escape parity including unused branches and nullable bindin
   for n in 0..<66 {
     let context = regex_fixture(
       "NULL LIKE $p",
-      supplied=Some(
-        cursor("{\"p\":" + Json("\\".repeat(n)).stringify() + "}"),
-      ),
+      supplied=Some(cursor("{\"p\":" + Json("\\".repeat(n)).stringify() + "}")),
     )
-    assert_eq(@pipeline_check_context.check_patterns(context, pattern_limits()) is Ok(_), n % 2 == 0)
+    assert_eq(
+      @pipeline_check_context.check_patterns(context, pattern_limits()) is Ok(_),
+      n % 2 == 0,
+    )
   }
 }
 
@@ -116,13 +141,25 @@ test "LIKE participates in aggregate budgets and mixed pattern ordering" {
   let context = regex_fixture(
     "[regex_match(NULL, 'a'), NULL LIKE 'é%', parse_timestamp(NULL, 'yyyy-MM-dd') IS NULL]",
   )
-  let checked = @pipeline_check_context.check_patterns(context, pattern_limits()).unwrap()
+  let checked = @pipeline_check_context.check_patterns(
+    context,
+    pattern_limits(),
+  ).unwrap()
   assert_eq(@pipeline_check_context.pattern_count(checked), 9)
   for i in 0..<9 {
     match i % 3 {
-      0 => assert_true(@pipeline_check_context.pattern_at(checked, i) is Some(Regex(_)))
-      1 => assert_true(@pipeline_check_context.pattern_at(checked, i) is Some(Like(_)))
-      _ => assert_true(@pipeline_check_context.pattern_at(checked, i) is Some(Timestamp(_)))
+      0 =>
+        assert_true(
+          @pipeline_check_context.pattern_at(checked, i) is Some(Regex(_)),
+        )
+      1 =>
+        assert_true(
+          @pipeline_check_context.pattern_at(checked, i) is Some(Like(_)),
+        )
+      _ =>
+        assert_true(
+          @pipeline_check_context.pattern_at(checked, i) is Some(Timestamp(_)),
+        )
     }
   }
   let used = @pipeline_check_context.pattern_usage(checked)
@@ -141,14 +178,19 @@ test "LIKE participates in aggregate budgets and mixed pattern ordering" {
       { ..exact, max_ast_bytes: used.ast_bytes - 1, },
       { ..exact, max_ast_nodes: used.ast_nodes - 1, },
     ] {
-    assert_true(@pipeline_check_context.check_patterns(context, short) is Err(BudgetExceeded))
+    assert_true(
+      @pipeline_check_context.check_patterns(context, short)
+      is Err(BudgetExceeded),
+    )
   }
   let like = @pipeline_check_context.check_like_patterns(context, {
     max_work: 1000000,
     max_text_bytes: 1000000,
   }).unwrap()
   assert_eq(@pipeline_check_context.like_pattern_count(like), 3)
-  assert_true(physical_equal(@pipeline_check_context.like_pattern_context(like), context))
+  assert_true(
+    physical_equal(@pipeline_check_context.like_pattern_context(like), context),
+  )
   assert_true(@pipeline_check_context.like_pattern_at(like, -1) is None)
   assert_true(@pipeline_check_context.like_pattern_at(like, 3) is None)
   let u = @pipeline_check_context.like_pattern_usage(like)
@@ -174,7 +216,10 @@ test "LIKE participates in aggregate budgets and mixed pattern ordering" {
     is Err(BudgetExceeded),
   )
   assert_true(
-    @pipeline_check_context.check_like_patterns(context, { max_work: -1, max_text_bytes: 0, })
+    @pipeline_check_context.check_like_patterns(context, {
+      max_work: -1,
+      max_text_bytes: 0,
+    })
     is Err(InvalidLimits),
   )
 }

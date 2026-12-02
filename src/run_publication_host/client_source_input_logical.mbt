@@ -17,7 +17,7 @@ pub fn issue_captured_source_input_logical(
   source : @query.CapturedInputSource,
   identity : @query.CapturedSourceRelationIdentity,
   requirement : @planning.QueryRequirement,
-  task? : Int = 0,
+  task~ : Int32 = 0,
 ) -> Result[@publication.RunEvidenceValue, ClientCapturedSourceLogicalIssue] {
   let program = @checked.source_identity(@strategy.graph_program(graph))
   guard task >= 0 &&
@@ -58,7 +58,7 @@ pub fn issue_captured_whole_source_input_logical(
   source : @query.CapturedInputSource,
   identity : @query.CapturedSourceRelationIdentity,
   acquisition : @acquisition.SourceAcquisition,
-  task? : Int = 0,
+  task~ : Int32 = 0,
 ) -> Result[@publication.RunEvidenceValue, ClientCapturedSourceLogicalIssue] {
   let program = @checked.source_identity(@strategy.graph_program(graph))
   guard task >= 0 &&

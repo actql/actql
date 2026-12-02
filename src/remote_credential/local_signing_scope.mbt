@@ -40,7 +40,7 @@ struct LocalSigningCredentialGrant {
   issuer_authority : String
   scope : LocalSigningCredentialScope
   expires_unix_ms : Int64
-  max_uses : Int
+  max_uses : Int32
   grant_cid : String
 }
 
@@ -153,7 +153,7 @@ pub fn prepare_local_signing_credential_grant(
   issuer_authority : String,
   scope : LocalSigningCredentialScope,
   expires_unix_ms : Int64,
-  max_uses : Int,
+  max_uses : Int32,
 ) -> Result[LocalSigningCredentialGrant, RemoteCredentialIssue] {
   if !bounded_text(issuer_authority, 512) ||
     !valid_local_signing_scope(scope) ||
@@ -216,7 +216,7 @@ pub fn local_signing_credential_grant_scope(
 /// claim an ordinal or establish current signing permission.
 pub fn local_signing_credential_grant_limits(
   grant : LocalSigningCredentialGrant,
-) -> (Int, Int64) {
+) -> (Int32, Int64) {
   (grant.max_uses, grant.expires_unix_ms)
 }
 

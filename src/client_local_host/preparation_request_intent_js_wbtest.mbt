@@ -139,7 +139,14 @@ test "Request native intent refuses one-byte-short before reader construction on
       is Err(WrongPhase),
     )
     assert_true(
-      (Ok(parse_request_query_syntax(parent, input, "SELECT 1 AS n", @frontend.Sql)) catch {
+      (Ok(
+        parse_request_query_syntax(
+          parent,
+          input,
+          "SELECT 1 AS n",
+          @frontend.Sql,
+        ),
+      ) catch {
         issue => Err(issue)
       })
       is Err(Request(WrongPhase)),
@@ -461,7 +468,7 @@ test "retained Program material constructor refuses one-short original capacity 
 ///|
 test "retained Program material constructor fences foreign input and original current reentry" {
   let input = [1]
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let armed = Ref(false)
   let refused = Ref(false)
   let wire = "{}"
@@ -543,7 +550,7 @@ test "retained Request intent refuses reentrant retention at its first current b
     "{\"kind\":\"aql\",\"input\":{\"format\":\"sql\",\"text\":\"SELECT 1\"},\"parameters\":null}",
     1048576, 65536, 64,
   ).unwrap()
-  let retained : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let retained : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let armed = Ref(false)
   let refused = Ref(false)
   let parent = begin_request_preparation(
@@ -703,8 +710,8 @@ test "retained Request intent continues native Effect Parameters Plan and retire
 // generic 1000-row Environment used by other component fixtures is unchanged.
 extern "js" fn request_numeric_local_environment_with_artifact_bytes(
   wire : String,
-  rows : Int,
-  artifact_bytes : Int,
+  rows : Int32,
+  artifact_bytes : Int32,
 ) -> String =
   #|(wire, rows, artifactBytes) => {const value=JSON.parse(wire);delete value.evidence_bundle_cid;
   #| value.host_policy_profile.capacity.max_relation_output_rows=rows;
@@ -714,7 +721,7 @@ extern "js" fn request_numeric_local_environment_with_artifact_bytes(
   #| value.evidence_bundle_cid='sha256:'+process.getBuiltinModule('node:crypto').createHash('sha256').update(canonical(value)).digest('hex');return canonical(value);}
 
 ///|
-fn request_numeric_local_environment(wire : String, rows : Int) -> String {
+fn request_numeric_local_environment(wire : String, rows : Int32) -> String {
   request_numeric_local_environment_with_artifact_bytes(wire, rows, 0)
 }
 
@@ -740,7 +747,7 @@ test "original numeric 100000 enters normalization before its Program borrow" {
 ///|
 fn request_numeric_100000_profile_fixture(
   check_execution : Bool,
-  normalization_only? : Bool = false,
+  normalization_only~ : Bool = false,
 ) -> Unit raise {
   // Match the ordinary installation default: retained-file output is an
   // explicit separate consumer, not required to retain all completed rows.
@@ -1038,10 +1045,10 @@ fn request_numeric_100000_profile_fixture(
         @publication_host.Graph(@publication_host.UnsupportedGraph) =>
           "Graph.UnsupportedGraph"
         @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.InvalidLimits)
+          @publication_host.Fragment(@publication_host.InvalidLimits),
         ) => "Graph.Fragment.InvalidLimits"
         @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.AoA(inner))
+          @publication_host.Fragment(@publication_host.AoA(inner)),
         ) => {
           let reason = match inner {
             @publication_host.Pipeline(@publication_host.MissingTask) =>
@@ -1058,16 +1065,16 @@ fn request_numeric_100000_profile_fixture(
           "Graph.Fragment.AoA." + reason
         }
         @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.MissingCheckedOutput)
+          @publication_host.Fragment(@publication_host.MissingCheckedOutput),
         ) => "Graph.Fragment.MissingCheckedOutput"
         @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.OutputMismatch)
+          @publication_host.Fragment(@publication_host.OutputMismatch),
         ) => "Graph.Fragment.OutputMismatch"
         @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.UnrepresentableOutput)
+          @publication_host.Fragment(@publication_host.UnrepresentableOutput),
         ) => "Graph.Fragment.UnrepresentableOutput"
         @publication_host.Graph(
-          @publication_host.Fragment(@publication_host.Encoding)
+          @publication_host.Fragment(@publication_host.Encoding),
         ) => "Graph.Fragment.Encoding"
         @publication_host.Graph(@publication_host.Root(_)) => "Graph.Root"
         @publication_host.Graph(@publication_host.Encoding) => "Graph.Encoding"

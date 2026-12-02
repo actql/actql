@@ -156,7 +156,7 @@ pub fn prepare_managed_failure_step(
 /// persistent execution state or wire protocol.
 pub fn managed_failure_runtime_action_code(
   action : ManagedFailureRuntimeAction,
-) -> Int {
+) -> Int32 {
   match action {
     FailureCloseAdditional => 0
     FailureCloseOperations => 1

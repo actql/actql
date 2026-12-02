@@ -20,12 +20,30 @@ test "submission epoch uses an independently specified body and half-open interv
     @logical_request_scope.submission_epoch_wire(epoch),
     "{\"authority_scope_cid\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"epoch_nonce\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"expires_at\":1800000001000,\"not_before\":1800000000000,\"version\":\"actql-submission-epoch/0.1\"}",
   )
-  assert_eq(@logical_request_scope.submission_epoch_validity(epoch, 1799999999999.0), Ok(NotYetValid))
-  assert_eq(@logical_request_scope.submission_epoch_validity(epoch, 1800000000000.0), Ok(Admissible))
-  assert_eq(@logical_request_scope.submission_epoch_validity(epoch, 1800000000999.0), Ok(Admissible))
-  assert_eq(@logical_request_scope.submission_epoch_validity(epoch, 1800000001000.0), Ok(Expired))
-  assert_eq(@logical_request_scope.submission_epoch_validity(epoch, 1800000002000.0), Ok(Expired))
-  assert_eq(@logical_request_scope.submission_epoch_validity(epoch, -1.0), Err(InvalidClock))
+  assert_eq(
+    @logical_request_scope.submission_epoch_validity(epoch, 1799999999999.0),
+    Ok(NotYetValid),
+  )
+  assert_eq(
+    @logical_request_scope.submission_epoch_validity(epoch, 1800000000000.0),
+    Ok(Admissible),
+  )
+  assert_eq(
+    @logical_request_scope.submission_epoch_validity(epoch, 1800000000999.0),
+    Ok(Admissible),
+  )
+  assert_eq(
+    @logical_request_scope.submission_epoch_validity(epoch, 1800000001000.0),
+    Ok(Expired),
+  )
+  assert_eq(
+    @logical_request_scope.submission_epoch_validity(epoch, 1800000002000.0),
+    Ok(Expired),
+  )
+  assert_eq(
+    @logical_request_scope.submission_epoch_validity(epoch, -1.0),
+    Err(InvalidClock),
+  )
 }
 
 ///|
@@ -44,7 +62,9 @@ test "submission identity preserves its epoch and validates the common nonce dom
     @logical_request_scope.submission_request_id(epoch, "row\r\n"),
     Err(InvalidSubmissionNonce),
   )
-  assert_true(@logical_request_scope.submission_request_id(epoch, "é") is Ok(_))
+  assert_true(
+    @logical_request_scope.submission_request_id(epoch, "é") is Ok(_),
+  )
   let other = @logical_request_scope.prepare_submission_epoch(
     "sha256:" + "a".repeat(64),
     "c".repeat(64),
@@ -65,15 +85,30 @@ test "submission identity preserves its epoch and validates the common nonce dom
 test "submission epoch rejects malformed authority nonce and intervals" {
   let scope = "sha256:" + "a".repeat(64)
   assert_true(
-    @logical_request_scope.prepare_submission_epoch("wrong", "b".repeat(64), 0.0, 1.0)
+    @logical_request_scope.prepare_submission_epoch(
+      "wrong",
+      "b".repeat(64),
+      0.0,
+      1.0,
+    )
     is Err(InvalidAuthority),
   )
   assert_true(
-    @logical_request_scope.prepare_submission_epoch(scope, "B".repeat(64), 0.0, 1.0)
+    @logical_request_scope.prepare_submission_epoch(
+      scope,
+      "B".repeat(64),
+      0.0,
+      1.0,
+    )
     is Err(InvalidEpochNonce),
   )
   assert_true(
-    @logical_request_scope.prepare_submission_epoch(scope, "b".repeat(63), 0.0, 1.0)
+    @logical_request_scope.prepare_submission_epoch(
+      scope,
+      "b".repeat(63),
+      0.0,
+      1.0,
+    )
     is Err(InvalidEpochNonce),
   )
   for
@@ -85,7 +120,12 @@ test "submission epoch rejects malformed authority nonce and intervals" {
       (0.0, 9007199254740992.0),
     ] {
     assert_true(
-      @logical_request_scope.prepare_submission_epoch(scope, "b".repeat(64), interval.0, interval.1)
+      @logical_request_scope.prepare_submission_epoch(
+        scope,
+        "b".repeat(64),
+        interval.0,
+        interval.1,
+      )
       is Err(InvalidInterval),
     )
   }

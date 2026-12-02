@@ -1,8 +1,8 @@
 ///|
 fn analytic_borrow_capacity_fixture(
-  expression? : String = "{\"literal\":\"x\"}",
-  recursive? : Bool = false,
-  two_calls? : Bool = false,
+  expression~ : String = "{\"literal\":\"x\"}",
+  recursive~ : Bool = false,
+  two_calls~ : Bool = false,
 ) -> GeneratedSequence raise {
   let string_agg = "{\"fn\":\"string_agg\",\"expr\":" +
     expression +

@@ -6,11 +6,11 @@ struct ResultDeliverySerializer {
   format : String
   schema : @json.CanonicalValue
   fields : Array[String]
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  mut state : Int
-  mut rows : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  mut state : Int32
+  mut rows : Int32
 }
 
 ///|
@@ -30,7 +30,7 @@ pub(all) enum DeliverySerializationIssue {
 ///|
 fn delivery_output(
   text : String,
-  max_wire_bytes : Int,
+  max_wire_bytes : Int32,
 ) -> Result[String, DeliverySerializationIssue] {
   if @utf8.encode(text).length() > max_wire_bytes {
     Err(DeliverySerializationOutputLimit)
@@ -93,9 +93,9 @@ fn csv_quote(text : String) -> Result[String, DeliverySerializationIssue] {
 ///|
 fn canonical_delivery_value(
   value : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, DeliverySerializationIssue] {
   if delivery_value_has_nul(value) {
     return Err(DeliverySerializationNul)
@@ -110,9 +110,9 @@ fn csv_delivery_value(
   value : @json.CanonicalValue,
   kind : String,
   nullable : Bool,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, DeliverySerializationIssue] {
   if value is @json.Null {
     if nullable {
@@ -198,9 +198,9 @@ pub fn prepare_result_delivery_serializer(
   format : String,
   schema_wire : String,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ResultDeliverySerializer, DeliverySerializationIssue] {
   prepare_result_delivery_serializer_from_view(
     format,
@@ -217,9 +217,9 @@ pub fn prepare_result_delivery_serializer_from_view(
   format : String,
   schema_wire : String,
   fields : ArrayView[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ResultDeliverySerializer, DeliverySerializationIssue] {
   if !["json", "jsonl", "csv"].contains(format) {
     return Err(DeliverySerializationUnsupportedFormat(format))

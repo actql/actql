@@ -5,10 +5,10 @@ pub fn client_program_prepare_model_provider_originals(
   installation_wire : String,
   contract_wire : String,
   configuration_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
 ) -> Result[
   (String, String, String, String, String, String),
   @check_environment.ModelTaskIssue,
@@ -48,9 +48,9 @@ pub fn client_program_installed_chat_configuration_matches(
 #export_name("clientProgramModelRawOriginalRetainedCapacity")
 pub fn client_program_model_raw_original_retained_capacity(
   body : @publication.CapturedEffectDependencyBody,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
 ) -> Result[@execution.ExecutionCapacity, @publication.PublicationContractIssue] {
   let (tree, controls, text) = match
     @publication.captured_effect_dependency_body_representation_extent(

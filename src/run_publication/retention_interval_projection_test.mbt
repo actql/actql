@@ -37,12 +37,16 @@ test "Local retention preparation admits an available original policy" {
   let retention = interval_projection_retention()
   assert_true(@run_publication.result_retention_intervals_valid(retention))
   assert_eq(
-    @run_publication.result_retention_interval_state(retention, "2026-10-12T08:00:00.000Z"),
+    @run_publication.result_retention_interval_state(
+      retention, "2026-10-12T08:00:00.000Z",
+    ),
     Ok("available"),
   )
   // The old getter still requires a real Manifest and a Result name.
   assert_eq(
-    @run_publication.result_read_retention_policy_cid(retention, "2026-10-12T08:00:00.000Z"),
+    @run_publication.result_read_retention_policy_cid(
+      retention, "2026-10-12T08:00:00.000Z",
+    ),
     Err(DeliveryIssuanceWrongContract("result_manifest")),
   )
 }
@@ -52,23 +56,34 @@ test "Local retention interval projection preserves exact expiry boundaries" {
   let retention = interval_projection_retention()
   let original_wire = @run_publication.publication_contract_json(retention)
   assert_eq(
-    @run_publication.result_retention_interval_state(retention, "2026-10-13T08:00:00.000Z"),
+    @run_publication.result_retention_interval_state(
+      retention, "2026-10-13T08:00:00.000Z",
+    ),
     Ok("available"),
   )
   assert_eq(
-    @run_publication.result_retention_interval_state(retention, "2026-10-13T08:00:00.001Z"),
+    @run_publication.result_retention_interval_state(
+      retention, "2026-10-13T08:00:00.001Z",
+    ),
     Ok("retention_expired"),
   )
   assert_eq(
-    @run_publication.result_retention_interval_state(retention, "2026-10-14T08:00:00.000Z"),
+    @run_publication.result_retention_interval_state(
+      retention, "2026-10-14T08:00:00.000Z",
+    ),
     Ok("delete_due"),
   )
   // Metadata retention does not extend payload availability.
   assert_eq(
-    @run_publication.result_metadata_retention_state(retention, "2026-10-14T08:00:00.000Z"),
+    @run_publication.result_metadata_retention_state(
+      retention, "2026-10-14T08:00:00.000Z",
+    ),
     Ok("retained"),
   )
-  assert_eq(@run_publication.publication_contract_json(retention), original_wire)
+  assert_eq(
+    @run_publication.publication_contract_json(retention),
+    original_wire,
+  )
 }
 
 ///|
@@ -87,11 +102,15 @@ test "Local retention interval projection preserves invalid interval refusal" {
   let invalid = interval_projection_retention_at("2026-10-15T08:00:00.000Z")
   assert_false(@run_publication.result_retention_intervals_valid(invalid))
   assert_eq(
-    @run_publication.result_retention_interval_state(invalid, "2026-10-12T08:00:00.000Z"),
+    @run_publication.result_retention_interval_state(
+      invalid, "2026-10-12T08:00:00.000Z",
+    ),
     Err(DeliveryIssuanceReferenceMismatch("retention_interval")),
   )
   assert_true(
-    @run_publication.admit_publication_contract("result_retention_policy", "", 32768, 256, 16)
+    @run_publication.admit_publication_contract(
+      "result_retention_policy", "", 32768, 256, 16,
+    )
     is Err(_),
   )
 }
@@ -101,11 +120,15 @@ test "Local retention interval projection does not authorize a foreign Result" {
   let retention = interval_projection_retention()
   let (_, manifest, _) = delivery_test_root()
   assert_eq(
-    @run_publication.result_retention_interval_state(manifest, "2026-10-12T08:00:00.000Z"),
+    @run_publication.result_retention_interval_state(
+      manifest, "2026-10-12T08:00:00.000Z",
+    ),
     Err(DeliveryIssuanceReferenceMismatch("retention_interval")),
   )
   assert_eq(
-    @run_publication.result_retention_interval_state(retention, "2026-10-12T08:00:00.000Z"),
+    @run_publication.result_retention_interval_state(
+      retention, "2026-10-12T08:00:00.000Z",
+    ),
     Ok("available"),
   )
   assert_eq(

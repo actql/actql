@@ -1,13 +1,13 @@
 ///|
 /// Codec bounds only; not an Effect admission, capacity or reservation.
 pub(all) struct NotionPropertyWriteLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_properties : Int
-  max_items : Int
-  max_text_units : Int
-  max_work : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_properties : Int32
+  max_items : Int32
+  max_text_units : Int32
+  max_work : Int32
 }
 
 ///|
@@ -49,7 +49,11 @@ fn notion_write_limits_valid(limits : NotionPropertyWriteLimits) -> Bool {
 ///|
 /// Checked Text is well-formed. Count scalars without splitting a surrogate
 /// pair, allocating a second character vector or normalizing original text.
-fn notion_write_text_end(text : String, start : Int, max_scalars : Int) -> Int {
+fn notion_write_text_end(
+  text : String,
+  start : Int32,
+  max_scalars : Int32,
+) -> Int32 {
   let mut end = start
   let mut scalars = 0
   while end < text.length() && scalars < max_scalars {
@@ -65,8 +69,8 @@ fn notion_write_text_end(text : String, start : Int, max_scalars : Int) -> Int {
 /// exact existing label selects its original id; no option is created by name.
 fn notion_write_options(
   property : NotionPropertyMetadata,
-  work : Int,
-) -> Result[(Map[String, String], Int), NotionPropertyWriteIssue] {
+  work : Int32,
+) -> Result[(Map[String, String], Int32), NotionPropertyWriteIssue] {
   guard @decode.open_object(property.definition) is Ok(definition) &&
     @decode.lookup(definition, property.kind) is Some(body) &&
     @decode.open_object(body) is Ok(body) &&
@@ -109,8 +113,8 @@ fn notion_write_options(
 fn notion_write_option(
   property : NotionPropertyMetadata,
   selected : String,
-  work : Int,
-) -> Result[(String, Int), NotionPropertyWriteIssue] {
+  work : Int32,
+) -> Result[(String, Int32), NotionPropertyWriteIssue] {
   let (options, remaining) = match notion_write_options(property, work) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -127,7 +131,7 @@ fn notion_write_option(
 /// approval, overwrite guards, whole-input keys and original Run custody.
 pub fn prepare_notion_property_write(
   source : NotionDataSourceCatalog,
-  property_index : Int,
+  property_index : Int32,
   value : @admitted.CheckedValue,
   limits : NotionPropertyWriteLimits,
 ) -> Result[NotionPropertyWrite, NotionPropertyWriteIssue] {
@@ -369,7 +373,7 @@ pub fn prepare_notion_property_write(
 /// permission, target/current, approval or physical Effect correspondence.
 pub fn prepare_notion_date_range_property_write(
   source : NotionDataSourceCatalog,
-  property_index : Int,
+  property_index : Int32,
   start : @admitted.CheckedValue,
   end : @admitted.CheckedValue,
   limits : NotionPropertyWriteLimits,
@@ -454,7 +458,7 @@ pub fn prepare_notion_date_range_property_write(
 fn notion_property_write_original_matches(
   write : NotionPropertyWrite,
   source : NotionDataSourceCatalog,
-  property_index : Int,
+  property_index : Int32,
 ) -> Bool {
   if !physical_equal(write.source, source) {
     return false
@@ -469,7 +473,7 @@ fn notion_property_write_original_matches(
 pub fn notion_property_write_matches(
   write : NotionPropertyWrite,
   source : NotionDataSourceCatalog,
-  property_index : Int,
+  property_index : Int32,
   value : @admitted.CheckedValue,
 ) -> Bool {
   write.range_end is None &&
@@ -483,7 +487,7 @@ pub fn notion_property_write_matches(
 pub fn notion_date_range_property_write_matches(
   write : NotionPropertyWrite,
   source : NotionDataSourceCatalog,
-  property_index : Int,
+  property_index : Int32,
   start : @admitted.CheckedValue,
   end : @admitted.CheckedValue,
 ) -> Bool {

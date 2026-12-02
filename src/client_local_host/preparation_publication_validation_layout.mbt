@@ -13,7 +13,7 @@ priv struct ProgramRetainedValidationLayout {
 /// Every field charged as both ref and scalar; this is explicit small slack.
 fn program_validation_inventory_layout(
   slots : Int64,
-  arrays : Int,
+  arrays : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if slots < 0L || slots > 2147483647L || (arrays != 2 && arrays != 6) {
     return None
@@ -47,9 +47,9 @@ fn program_validation_inventory_layout(
 /// Result/binding/reference checks borrow canonical bodies; no row parser,
 /// ContextHash, normalization, row-copy or new contract serialization occurs.
 fn program_retained_validation_layout(
-  slots : Int,
-  arrays : Int,
-  metadata_nodes : Int,
+  slots : Int32,
+  arrays : Int32,
+  metadata_nodes : Int32,
 ) -> ProgramRetainedValidationLayout? {
   if metadata_nodes < 1 {
     return None

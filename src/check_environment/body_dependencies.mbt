@@ -54,7 +54,7 @@ pub fn body_dependency_value(
 /// The Command presence form additionally depends on its domain-specific
 /// governing record. Child types retain the existing ValueContract grammar.
 /// ResourceKind/ArtifactType strings remain data, not ContractRefs.
-pub fn body_dependency_count(v : ContractBodyDependencies) -> Int {
+pub fn body_dependency_count(v : ContractBodyDependencies) -> Int32 {
   match v.value.body {
     Value(_) => 1
     CommandInput(_) => 2
@@ -62,7 +62,10 @@ pub fn body_dependency_count(v : ContractBodyDependencies) -> Int {
 }
 
 ///|
-pub fn body_dependency_at(v : ContractBodyDependencies, index : Int) -> String? {
+pub fn body_dependency_at(
+  v : ContractBodyDependencies,
+  index : Int32,
+) -> String? {
   match (v.value.body, index) {
     (Value(_), 0) => Some(protocol_value_grammar_cid())
     (CommandInput(_), 0) => Some(catalog_body_grammar_cid())

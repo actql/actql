@@ -9,11 +9,11 @@ fn retained_effect_dependency_capture(
   inputs : @strategy.CapturedEffectInputs,
   producer : @host.ClientEffectLocalResultArtifact,
   result : @host.ClientEffectLocalResultArtifact,
-  root_index : Int,
-  result_index : Int,
+  root_index : Int32,
+  result_index : Int32,
   result_export : @strategy.CapturedEffectLocalResultExport,
   result_receipt : @execution.CompletedRelationExportReceipt,
-  provider? : Bool = false,
+  provider~ : Bool = false,
 ) -> Array[@host.ClientEffectDependencyCapture] raise {
   let capture = (material, artifact, index, bytes, limits) => {
     consumer.capture_effect_dependency(

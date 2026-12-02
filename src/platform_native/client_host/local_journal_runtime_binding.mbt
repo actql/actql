@@ -220,7 +220,7 @@ pub fn NativeLocalJournalCapture::runtime_submission_assets_in_original_read(
   self : NativeLocalJournalCapture,
   reference : NativeClientSubmissionReference,
   preparation : NativeClientSubmittedPreparation,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[NativeLocalRuntimeSubmission, NativeLocalAdoptionIssue] {
   self.with_runtime_binding_access((host, access, _) => {
     guard host.packaged_runtime is Some(binding) &&

@@ -16,13 +16,13 @@ extern "C" fn project_region_ffi(
 #borrow(projection)
 extern "C" fn projection_status_ffi(
   projection : PhysicalRegionProjection,
-) -> Int = "actql_bootstrap_projection_status"
+) -> Int32 = "actql_bootstrap_projection_status"
 
 ///|
 #borrow(projection)
 extern "C" fn projection_scalar_ffi(
   projection : PhysicalRegionProjection,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> Int64 = "actql_bootstrap_projection_scalar"
 
 ///|
@@ -37,7 +37,7 @@ extern "C" fn map_region_ffi(
   backing : Backing,
   extent : Extent,
   loan : PhysicalRegionLoan,
-  fd : Int,
+  fd : Int32,
   payload_offset : Int64,
   payload_length : Int64,
 ) -> PhysicalRegionView = "actql_bootstrap_map_region"
@@ -54,7 +54,7 @@ extern "C" fn view_region_in_process_ffi(
 
 ///|
 #borrow(view)
-extern "C" fn view_status_ffi(view : PhysicalRegionView) -> Int = "actql_bootstrap_view_status"
+extern "C" fn view_status_ffi(view : PhysicalRegionView) -> Int32 = "actql_bootstrap_view_status"
 
 ///|
 #borrow(backing, extent, loan, view)
@@ -63,7 +63,7 @@ extern "C" fn close_region_view_ffi(
   extent : Extent,
   loan : PhysicalRegionLoan,
   view : PhysicalRegionView,
-) -> Int = "actql_bootstrap_close_region_view"
+) -> Int32 = "actql_bootstrap_close_region_view"
 
 ///|
 /// Immutable transport DATA only, not a nominal child, loan, FD or permission.
@@ -212,7 +212,7 @@ pub fn[T, C] NativeHostBootstrap::map_backed_view(
   original : T,
   loan : NativeBackedExecutionLoan[T, C],
   child : C,
-  fd : Int,
+  fd : Int32,
 ) -> Result[NativeBackedViewAcquisition[T, C], NativeBackedExecutionIssue] {
   if fd < 0 {
     return Err(Bootstrap(Unavailable))
@@ -237,7 +237,7 @@ fn[T, C] NativeHostBootstrap::bind_original_view(
   original : T,
   loan : NativeBackedExecutionLoan[T, C],
   child : C,
-  fd : Int?,
+  fd : Int32?,
 ) -> Result[NativeBackedViewAcquisition[T, C], NativeBackedExecutionIssue] {
   match self.require_region_child(original, loan, child) {
     Err(issue) => return Err(issue)

@@ -4,8 +4,8 @@
 priv struct SteppedRuntimeWire {
   cursor : IdentityWireCursor
   workspace : RowWorkspace
-  handles : Int
-  mut reserved : Int
+  handles : Int32
+  mut reserved : Int32
   mut closed : Bool
 }
 

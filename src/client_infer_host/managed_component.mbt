@@ -6,16 +6,16 @@
 pub fn local_component(
   active : Execution,
   project_issue : (Issue) -> @connector.FixedComputeIssue,
-  retain_completed? : (Execution) -> Bool = _ => true,
-  allow_cleanup? : (Execution) -> Bool = _ => true,
-  host_await_io? : Bool = false,
-  original_step? : (
+  retain_completed~ : (Execution) -> Bool = _ => true,
+  allow_cleanup~ : (Execution) -> Bool = _ => true,
+  host_await_io~ : Bool = false,
+  original_step~ : (
     (Execution) -> Result[Unit, @connector.FixedComputeIssue],
     (Execution, Bool) -> Result[Unit, @connector.FixedComputeIssue],
   )? = None,
-  output_workspace? : @relation.GeneratedSequence? = None,
-  fund_original_phases? : Bool = false,
-  task_workspace? : @strategy.TaskOutputWorkspace? = None,
+  output_workspace~ : @relation.GeneratedSequence? = None,
+  fund_original_phases~ : Bool = false,
+  task_workspace~ : @strategy.TaskOutputWorkspace? = None,
 ) -> Result[@local.ManagedProviderExecution, Issue] {
   if active.reclaimed ||
     active.cancelled ||

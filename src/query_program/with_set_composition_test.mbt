@@ -119,10 +119,10 @@ test "WITH sets reject shape scope nested publication and incompatible types" {
             {
               kind: Append(IncompatibleContracts(@schema.Unqualified("x"), [])),
               ..
-            }
-          )
-        )
-      )
+            },
+          ),
+        ),
+      ),
     ),
   )
   let query = @query.parse_query_script(
@@ -130,10 +130,11 @@ test "WITH sets reject shape scope nested publication and incompatible types" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    @query_program.compile_query_script(query, { ..fixture_context(), inputs: [], }, {
-      ..construction_limits(),
-      max_expression_work: 1,
-    })
+    @query_program.compile_query_script(
+      query,
+      { ..fixture_context(), inputs: [], },
+      { ..construction_limits(), max_expression_work: 1, },
+    )
     is Err(Expression(_)),
   )
 }

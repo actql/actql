@@ -1,11 +1,11 @@
 ///|
 pub(all) struct NumericExecutionLimits {
-  max_work : Int
+  max_work : Int32
   values : @execution.ValueLimits
   physical : @execution.FixedInputGuardMeasureLimits
   roots : @execution.FixedInputGuardMeasureLimits
-  max_entries : Int
-  max_name_bytes : Int
+  max_entries : Int32
+  max_name_bytes : Int32
 }
 
 ///|

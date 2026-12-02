@@ -133,7 +133,7 @@ fn native_effect_request_facility(
 fn native_effect_request_consume(
   parent : @local.ClientRequestPreparation[@host.ClientSubmittedIntent],
   input : @host.ClientSubmittedIntent,
-) -> Int raise {
+) -> Int32 raise {
   let environment = native_client_effect_fixture_environment()
   let publication = @source_publication.prepare_published_query_environment(
     environment,

@@ -2,9 +2,18 @@
 test "name admission canonicalizes identifiers without changing decoded lexemes or STRING values" {
   let source = "`e\\u0301` `line\\rname` 'e\\u0301\\r'"
   let tokens = @query_syntax.tokenize(source, limits()).unwrap()
-  assert_eq(@query_syntax.token_at(tokens, 0).unwrap().value, QuotedName("e\u{301}"))
-  assert_eq(@query_syntax.token_at(tokens, 1).unwrap().value, QuotedName("line\rname"))
-  assert_eq(@query_syntax.token_at(tokens, 2).unwrap().value, Text("e\u{301}\r"))
+  assert_eq(
+    @query_syntax.token_at(tokens, 0).unwrap().value,
+    QuotedName("e\u{301}"),
+  )
+  assert_eq(
+    @query_syntax.token_at(tokens, 1).unwrap().value,
+    QuotedName("line\rname"),
+  )
+  assert_eq(
+    @query_syntax.token_at(tokens, 2).unwrap().value,
+    Text("e\u{301}\r"),
+  )
   let span = @origin.span(@query_syntax.token_origin(tokens, 0).unwrap())
   assert_eq(span.start_column, 1)
   assert_eq(span.end_column, 10)
@@ -18,9 +27,15 @@ test "expression references properties and parameters share admitted identifier 
   ]
   for (source, expected) in cases {
     let expression = @query_syntax.parse_expression(source, expression_limits()).unwrap()
-    assert_eq(kind(expression, @query_syntax.expression_root(expression)), expected)
+    assert_eq(
+      kind(expression, @query_syntax.expression_root(expression)),
+      expected,
+    )
   }
-  let expression = @query_syntax.parse_expression("(payload).`e\\u0301`", expression_limits()).unwrap()
+  let expression = @query_syntax.parse_expression(
+    "(payload).`e\\u0301`",
+    expression_limits(),
+  ).unwrap()
   assert_true(
     kind(expression, @query_syntax.expression_root(expression))
     is Property(_, { value: "é", quoted: true, }),
@@ -42,13 +57,19 @@ test "identifier normalization remains subject to original source work and expan
     Reference([{ value: "\u{308}\u{301}", quoted: true, }]),
   )
   assert_eq(@query_syntax.usage(tokens, LiteralBytes), 4)
-  assert_true(@query_syntax.tokenize(source, { ..limits(), max_literal_bytes: 4, }) is Ok(_))
+  assert_true(
+    @query_syntax.tokenize(source, { ..limits(), max_literal_bytes: 4, })
+    is Ok(_),
+  )
   assert_true(
     @query_syntax.tokenize(source, { ..limits(), max_literal_bytes: 3, })
     is Err({ issue: Limit(LiteralBytes), .. }),
   )
   assert_true(
-    @query_syntax.tokenize(source, { ..limits(), max_work: @query_syntax.usage(tokens, Work) - 1, })
+    @query_syntax.tokenize(source, {
+      ..limits(),
+      max_work: @query_syntax.usage(tokens, Work) - 1,
+    })
     is Err({ issue: Limit(Work), .. }),
   )
 }

@@ -5,8 +5,8 @@
 fn saved_effect_wire_construction(
   geometry : @source.JsonSourceGeometry,
 ) -> (Int64, Int64, Int64)? {
-  let nodes = Int::max(1, geometry.node_upper)
-  let depth = Int::max(1, geometry.depth_upper)
+  let nodes = Int32::max(1, geometry.node_upper)
+  let depth = Int32::max(1, geometry.depth_upper)
   guard geometry.input_bytes > 0 &&
     geometry.input_utf16_units >= 0 &&
     geometry.fields >= 0 &&
@@ -19,7 +19,7 @@ fn saved_effect_wire_construction(
       geometry.objects + geometry.arrays,
       geometry.objects,
       geometry.fields,
-      Int::min(nodes, geometry.quoted_tokens),
+      Int32::min(nodes, geometry.quoted_tokens),
       normalize_keys=false,
     )
     is Some(working) &&

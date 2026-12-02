@@ -5,9 +5,9 @@ struct InstalledEffectResultCapture {
   execution : LocalValuesExecution
   captured : @strategy.CapturedEffectRunDAG
   inputs : @strategy.CapturedEffectInputs
-  index : Int
+  index : Int32
   limits : @publication_host.PublicationOutputExportLimits
-  workspace : Int
+  workspace : Int32
   reserve : (@execution.ExecutionCapacity) -> Bool
   refusal : Ref[ClientInstalledManagedRunIssue?]
   schema_workspace : Int64
@@ -25,13 +25,13 @@ struct InstalledEffectResultCapture {
 ///|
 priv struct InstalledEffectResultImport {
   result : @strategy.CapturedEffectLocalResult
-  operations : @local_driver.LocalManagedDispatchOperations[Int]
-  completed : @execution.ManagedCompletedOutput[Int]
-  bridge : @execution.ManagedPublicationBridge[Int]
+  operations : @local_driver.LocalManagedDispatchOperations[Int32]
+  completed : @execution.ManagedCompletedOutput[Int32]
+  bridge : @execution.ManagedPublicationBridge[Int32]
   geometry : @execution.ManagedPublicationBridgeLimits
   funding : LocalPublicationBridgeCopyFunding
   refusal : Ref[ClientInstalledManagedRunIssue?]
-  mut row : Int
+  mut row : Int32
 }
 
 ///|
@@ -54,7 +54,7 @@ pub fn begin_installed_effect_result_capture(
   execution : LocalValuesExecution,
   captured : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectInputs,
-  index : Int,
+  index : Int32,
 ) -> Result[InstalledEffectResultCapture, InstalledEffectResultCaptureIssue] {
   guard !owner.effect_operation_opening &&
     effect_unit_publication_body(owner, plan, request) is Ok(_) &&
@@ -114,9 +114,9 @@ pub fn begin_installed_effect_result_capture(
     // Its row wrappers do not extend the installed structured decoder limit.
     let row = {
       ..geometry.row,
-      max_depth: Int::min(
+      max_depth: Int32::min(
         geometry.row.max_depth,
-        Int::min(plan.capacity_plan.imports.row.max_depth, 64),
+        Int32::min(plan.capacity_plan.imports.row.max_depth, 64),
       ),
     }
     Some((operations, completed, material, { ..geometry, row, }))
@@ -164,7 +164,7 @@ pub fn begin_installed_effect_result_capture(
   let schema_workspace = Ref(0L)
   let reference = @execution.completed_export_reference_capacity(
     @results.port_schema(port),
-    Int::min(rows, limits.max_rows),
+    Int32::min(rows, limits.max_rows),
     limits.payload_wire.max_nodes,
     limits.values,
     count => {
@@ -242,7 +242,7 @@ pub fn begin_installed_effect_result_capture(
         max_depth: geometry.row.max_depth,
       },
       row: geometry.row,
-      max_batch_bytes: Int::max(1, geometry.row.max_bytes),
+      max_batch_bytes: Int32::max(1, geometry.row.max_bytes),
     }
     guard @local.local_materializing_import_start_capacity(imports)
       is Some(start) &&
@@ -610,7 +610,7 @@ pub fn InstalledEffectResultCapture::original(
 /// The private capture still owns its export and the physical Result pin.
 pub fn InstalledEffectResultCapture::borrow_publication_output(
   self : InstalledEffectResultCapture,
-  result : Int,
+  result : Int32,
 ) -> Result[
   @publication_host.PublicationOutputExport,
   @publication_host.PublicationOutputExportIssue,

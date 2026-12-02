@@ -84,7 +84,7 @@ struct LocalPreparationRawCustody {
 ///|
 fn raw_preparation_terminal(
   holding : String,
-  response_limit : Int,
+  response_limit : Int32,
   bytes : Int64,
 ) -> Bytes {
   @utf8.encode(
@@ -389,7 +389,7 @@ fn LocalPreparationRawCustody::require_original_reservation(
 /// this same custody and the original use; it grants no request retry.
 pub fn LocalPreparationRawCustody::persist(
   self : LocalPreparationRawCustody,
-  status : Int,
+  status : Int32,
   body : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.private_custody.store.with_original_read(false, false, fn() {
@@ -400,7 +400,7 @@ pub fn LocalPreparationRawCustody::persist(
 ///|
 fn LocalPreparationRawCustody::persist_in_scope(
   self : LocalPreparationRawCustody,
-  status : Int,
+  status : Int32,
   body : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   match self.require_original_reservation() {
@@ -678,8 +678,8 @@ fn local_raw_preparation_holding(
 ///|
 fn local_raw_closed_strings(
   wire : String,
-  max_bytes : Int,
-  count : Int,
+  max_bytes : Int32,
+  count : Int32,
 ) -> Result[Array[String], NativePublicationStoreIssue] {
   let source = match
     @source.parse_json_bytes_preserving(@utf8.encode(wire), {

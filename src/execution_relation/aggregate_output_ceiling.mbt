@@ -34,7 +34,7 @@ pub fn nest_attached_bytes_output_unit() -> AggregateOutputUnit {
 /// An invocation-independent constraint on one exact prepared aggregate.
 /// Construction is available only through the owner-validating sequence API.
 priv struct SelectedAggregateOutput {
-  step : Int
+  step : Int32
   aggregate : String
   unit : AggregateOutputUnit
   maximum : Int64
@@ -93,7 +93,7 @@ fn selected_aggregate_output_limit(
 ///|
 fn selected_aggregate_outputs_at(
   selected : Array[SelectedAggregateOutput],
-  step : Int,
+  step : Int32,
 ) -> Array[SelectedAggregateOutput] {
   selected.filter(value => value.step == step)
 }

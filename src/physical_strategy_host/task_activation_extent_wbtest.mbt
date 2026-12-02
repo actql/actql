@@ -19,7 +19,7 @@ test "field-neutral activation carrier does not increase Normal logical represen
   }).unwrap()
   assert_eq(old_none_slot, 8L)
   assert_eq(new_unarmed_slot, old_none_slot)
-  let old_grant : (Int, Int)? = Some((3, 7))
+  let old_grant : (Int32, Int32)? = Some((3, 7))
   let new_grant : CapturedTaskActivation = Granted(3, 7)
   assert_true(old_grant is Some((3, 7)))
   assert_true(new_grant is Granted(3, 7))

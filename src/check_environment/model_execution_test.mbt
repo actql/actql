@@ -8,14 +8,20 @@ fn model_execution_core() -> Json raise {
 ///|
 fn model_execution_fixture_task() -> @check_environment.ModelTaskContract raise {
   let environment = model_wire([sealed_fixture(model_core(), "contract_cid")])
-  @check_environment.model_task_at(@check_environment.check_model_tasks(environment, model_limits()).unwrap(), 0).unwrap()
+  @check_environment.model_task_at(
+    @check_environment.check_model_tasks(environment, model_limits()).unwrap(),
+    0,
+  ).unwrap()
 }
 
 ///|
 fn model_execution_fixture_read(
   task : @check_environment.ModelTaskContract,
   core : Json,
-) -> Result[@check_environment.ModelExecutionContract, @check_environment.ModelTaskIssue] raise {
+) -> Result[
+  @check_environment.ModelExecutionContract,
+  @check_environment.ModelTaskIssue,
+] raise {
   model_mutate(core, ["self_cid"], None)
   let text = sealed_fixture(core, "self_cid")
   let o = @json.parse(text)
@@ -34,17 +40,43 @@ fn model_execution_fixture_read(
 test "Model execution contract binds exact admitted task and all finite ceilings" {
   let task = model_execution_fixture_task()
   let checked = model_execution_fixture_read(task, model_execution_core()).unwrap()
-  assert_true(physical_equal(@check_environment.model_execution_task(checked), task))
-  assert_eq(@check_environment.model_execution_ceiling(checked, AttemptsPerSlot), 2L)
-  assert_eq(@check_environment.model_execution_ceiling(checked, TotalAttempts), 4L)
-  assert_eq(@check_environment.model_execution_ceiling(checked, TotalCostUnits), 0L)
-  assert_eq(@check_environment.model_execution_ceiling(checked, TotalDurationMs), 1000L)
-  assert_eq(@check_environment.model_execution_ceiling(checked, TotalWireBytes), 2048L)
-  assert_eq(@check_environment.model_execution_ceiling(checked, TotalTokenReservation), 128L)
+  assert_true(
+    physical_equal(@check_environment.model_execution_task(checked), task),
+  )
+  assert_eq(
+    @check_environment.model_execution_ceiling(checked, AttemptsPerSlot),
+    2L,
+  )
+  assert_eq(
+    @check_environment.model_execution_ceiling(checked, TotalAttempts),
+    4L,
+  )
+  assert_eq(
+    @check_environment.model_execution_ceiling(checked, TotalCostUnits),
+    0L,
+  )
+  assert_eq(
+    @check_environment.model_execution_ceiling(checked, TotalDurationMs),
+    1000L,
+  )
+  assert_eq(
+    @check_environment.model_execution_ceiling(checked, TotalWireBytes),
+    2048L,
+  )
+  assert_eq(
+    @check_environment.model_execution_ceiling(checked, TotalTokenReservation),
+    128L,
+  )
   assert_eq(@check_environment.model_execution_media_count(checked), 0)
   assert_eq(@check_environment.model_execution_media_at(checked, 0), None)
-  assert_eq(@check_environment.model_execution_retry_cid(checked), "sha256:" + "a".repeat(64))
-  assert_eq(@check_environment.model_execution_backoff_cid(checked), "sha256:" + "a".repeat(64))
+  assert_eq(
+    @check_environment.model_execution_retry_cid(checked),
+    "sha256:" + "a".repeat(64),
+  )
+  assert_eq(
+    @check_environment.model_execution_backoff_cid(checked),
+    "sha256:" + "a".repeat(64),
+  )
   // Independent Node crypto vector; retries/backoff are still dependencies.
   assert_eq(
     @check_environment.model_execution_cid(checked),
@@ -60,7 +92,13 @@ test "Model execution contract binds exact admitted task and all finite ceilings
   let text = sealed_fixture(model_execution_core(), "self_cid")
   let pin = @check_environment.model_execution_cid(checked)
   assert_true(
-    @check_environment.read_model_execution_contract(task, @utf8.encode(text), pin, limits, work)
+    @check_environment.read_model_execution_contract(
+      task,
+      @utf8.encode(text),
+      pin,
+      limits,
+      work,
+    )
     is Ok(_),
   )
   assert_true(

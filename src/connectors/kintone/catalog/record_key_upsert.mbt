@@ -39,7 +39,7 @@ pub fn prepare_record_key_upsert_request(
   intended : RecordWriteValues,
   write_limits : RecordWriteLimits,
   request_limits : RecordMutationLimits,
-  target? : OriginalRecordTarget? = None,
+  target~ : OriginalRecordTarget? = None,
 ) -> Result[RecordKeyUpsertRequest, RecordKeyUpsertIssue] {
   if !write_json_limits_valid(write_limits) ||
     !mutation_limits_valid(request_limits) {

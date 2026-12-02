@@ -42,7 +42,7 @@ fn read_initial_host_signing_subject(
   host : NativeLocalHostConnection,
   control : Bytes,
   fields : NativeLocalInitialSigningFields,
-  signing_original? : NativeLocalInitialSigningOriginal? = None,
+  signing_original~ : NativeLocalInitialSigningOriginal? = None,
 ) -> Result[(String, String, String)?, NativeLocalAdoptionIssue] {
   let header = match local_initial_signing_control_header(control) {
     Ok(value) => value
@@ -64,8 +64,8 @@ fn read_initial_host_signing_subject_after_header(
   host : NativeLocalHostConnection,
   header : Array[String],
   fields : NativeLocalInitialSigningFields,
-  signing_original? : NativeLocalInitialSigningOriginal? = None,
-  reads? : NativeClientJournalReadAccess? = None,
+  signing_original~ : NativeLocalInitialSigningOriginal? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[(String, String, String)?, NativeLocalAdoptionIssue] {
   if header.length() != 4 {
     return Ok(None)

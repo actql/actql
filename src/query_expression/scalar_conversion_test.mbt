@@ -28,16 +28,27 @@ test "public scalar conversions retain namespaces arity budgets and canonical ta
   for name in ["to_string", "to_boolean", "to_timestamp"] {
     for args in ["", "'1', '2'"] {
       assert_true(
-        @query_expression.lower(fixture(name + "(" + args + ")"), _ => None, limits())
+        @query_expression.lower(
+          fixture(name + "(" + args + ")"),
+          _ => None,
+          limits(),
+        )
         is Err({ issue: InvalidArguments, .. }),
       )
     }
     assert_true(
-      @query_expression.lower(fixture("ACTQL." + name + "('1')"), _ => None, limits())
+      @query_expression.lower(
+        fixture("ACTQL." + name + "('1')"),
+        _ => None,
+        limits(),
+      )
       is Err({ issue: UnsupportedFunction, .. }),
     )
     assert_true(
-      @query_expression.lower(fixture(name + "('1')"), _ => None, { ..limits(), max_work: 0, })
+      @query_expression.lower(fixture(name + "('1')"), _ => None, {
+        ..limits(),
+        max_work: 0,
+      })
       is Err({ issue: WorkLimit, .. }),
     )
   }

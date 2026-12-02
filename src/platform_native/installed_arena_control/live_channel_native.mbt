@@ -5,9 +5,9 @@
 pub fn InstalledArenaHost::prepare_live_channel(
   self : InstalledArenaHost,
   record : InstalledArenaDomain,
-  child_pid : Int,
-  read_fd : Int,
-  write_fd : Int,
+  child_pid : Int32,
+  read_fd : Int32,
+  write_fd : Int32,
   nonce : Int64,
 ) -> Result[
   @bootstrap.NativeBackedLiveChannelAcquisition[
@@ -48,8 +48,8 @@ pub fn InstalledArenaHost::prepare_live_channel(
 pub fn InstalledArenaHost::prepare_live_channel_before_spawn(
   self : InstalledArenaHost,
   record : InstalledArenaDomain,
-  read_fd : Int,
-  write_fd : Int,
+  read_fd : Int32,
+  write_fd : Int32,
   nonce : Int64,
 ) -> Result[
   @bootstrap.NativeBackedLiveChannelAcquisition[
@@ -112,7 +112,7 @@ pub fn InstalledArenaHost::bind_live_channel_child(
     InstalledArenaHost,
     InstalledArenaDomain,
   ],
-  child_pid : Int,
+  child_pid : Int32,
 ) -> Result[Unit, @bootstrap.NativeBackedExecutionIssue] {
   match self.original_live_channel(domain, channel) {
     Err(issue) => return Err(issue)

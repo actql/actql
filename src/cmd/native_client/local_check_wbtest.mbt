@@ -420,8 +420,8 @@ fn local_check_for_host(
   configuration_name : String,
   input_root : String,
   child : @argparse.Matches,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
-  configuration? : LocalCommandConfiguration? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
+  configuration~ : LocalCommandConfiguration? = None,
 ) -> String raise ClientStop {
   native_timing_begin(2)
   defer native_timing_end(2)

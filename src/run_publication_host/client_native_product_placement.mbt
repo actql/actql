@@ -144,7 +144,7 @@ pub fn client_native_product_placement_census(
 pub fn client_native_product_placement_parent_count(
   value : ClientNativeProductPlacement,
   part : ClientNativeProductPart,
-) -> Int {
+) -> Int32 {
   let census = match part {
     LauncherProduct => value.launcher_census
     PlatformProduct => value.platform_census
@@ -168,7 +168,7 @@ pub fn client_native_product_placement_parent_count(
 pub fn client_native_product_placement_parent_at(
   value : ClientNativeProductPlacement,
   part : ClientNativeProductPart,
-  index : Int,
+  index : Int32,
 ) -> String? {
   if index < 0 {
     return None

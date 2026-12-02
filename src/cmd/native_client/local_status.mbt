@@ -49,11 +49,11 @@ fn local_saved_run_status(
   crypto : @local_crypto.Library,
   input_root : String,
   child : @argparse.Matches,
-  state_only? : Bool = false,
-  human_display? : ((String) -> String raise ClientStop)? = None,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
-  original_reader? : ((String) -> @local_host.NativeClientSavedRunStateSelection raise ClientStop)? = None,
-  read_model_terminal? : ((@local_host.NativeClientOriginalRunSelection, String) -> @local_host.NativeClientSavedRunState raise ClientStop)? = None,
+  state_only~ : Bool = false,
+  human_display~ : ((String) -> String raise ClientStop)? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
+  original_reader~ : ((String) -> @local_host.NativeClientSavedRunStateSelection raise ClientStop)? = None,
+  read_model_terminal~ : ((@local_host.NativeClientOriginalRunSelection, String) -> @local_host.NativeClientSavedRunState raise ClientStop)? = None,
 ) -> String raise ClientStop {
   let scope = local_host_result(
     match capture {

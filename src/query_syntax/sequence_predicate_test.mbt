@@ -16,11 +16,17 @@ test "sequence owns the original predicate AST spans and charged expression work
   }
   let expression = @query_syntax.sga_predicate_expression(predicate)
   assert_true(
-    @query_syntax.expression_node(expression, @query_syntax.expression_root(expression)).unwrap().kind
+    @query_syntax.expression_node(
+      expression,
+      @query_syntax.expression_root(expression),
+    ).unwrap().kind
     is Binary("=", _, _),
   )
   assert_true(@query_syntax.expression_work(expression) > 0)
-  let origin = @query_syntax.expression_origin(expression, @query_syntax.expression_root(expression)).unwrap()
+  let origin = @query_syntax.expression_origin(
+    expression,
+    @query_syntax.expression_root(expression),
+  ).unwrap()
   assert_eq(@origin.kind(origin), Authored)
   assert_eq(@origin.start(origin).utf16_offset, prefix.length())
   assert_eq(

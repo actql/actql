@@ -29,7 +29,7 @@ fn prepare_fragment_material(
   request : @lower.FragmentRequest,
   demand_limits : @lower.DemandLimits,
   budget : RegistryLimits,
-  ordered? : RegisteredOrderedContract? = None,
+  ordered~ : RegisteredOrderedContract? = None,
 ) -> Result[FragmentMaterial, FragmentMaterialIssue] {
   if budget.max_body_bytes < 0 ||
     budget.max_body_nodes < 1 ||

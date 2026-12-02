@@ -106,7 +106,7 @@ pub fn open_store_with_custody(
   _capacity_bytes : Int64,
   _max_objects : Int64,
   _max_record_bytes : Int64,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if diagnostic_ceiling is Some(value) && value <= 0 {
     return Err(RefusedBeforeAcquisition(Filesystem(@filesystem.InvalidLimit)))
@@ -122,7 +122,7 @@ pub fn open_existing_store_with_custody(
   _capacity_bytes : Int64,
   _max_objects : Int64,
   _max_record_bytes : Int64,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if diagnostic_ceiling is Some(value) && value <= 0 {
     return Err(RefusedBeforeAcquisition(Filesystem(@filesystem.InvalidLimit)))
@@ -207,7 +207,7 @@ pub fn Store::open_payload_reader(
 ///|
 pub fn PayloadReader::next(
   _self : PayloadReader,
-  _max_bytes : Int,
+  _max_bytes : Int32,
 ) -> Result[@filesystem.NativeFileChunk, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
@@ -233,10 +233,10 @@ pub fn Store::open_payload_delivery(
   _format : String,
   _schema_wire : String,
   _fields : Array[String],
-  _input_chunk_bytes : Int,
-  _max_row_bytes : Int,
-  _max_nodes : Int,
-  _max_depth : Int,
+  _input_chunk_bytes : Int32,
+  _max_row_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
   _max_delivery_bytes : Int64,
 ) -> Result[PayloadDelivery, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
@@ -249,10 +249,10 @@ pub fn Store::open_confirmed_payload_delivery(
   _format : String,
   _schema_wire : String,
   _fields : Array[String],
-  _input_chunk_bytes : Int,
-  _max_row_bytes : Int,
-  _max_nodes : Int,
-  _max_depth : Int,
+  _input_chunk_bytes : Int32,
+  _max_row_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
   _max_delivery_bytes : Int64,
 ) -> Result[ConfirmedPayloadDelivery, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
@@ -261,7 +261,7 @@ pub fn Store::open_confirmed_payload_delivery(
 ///|
 pub fn PayloadDelivery::next(
   _self : PayloadDelivery,
-  _max_bytes : Int,
+  _max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
@@ -283,7 +283,7 @@ pub fn PayloadDelivery::close(
 ///|
 pub fn ConfirmedPayloadDelivery::next(
   _self : ConfirmedPayloadDelivery,
-  _max_bytes : Int,
+  _max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
@@ -298,7 +298,7 @@ pub fn ConfirmedPayloadDelivery::confirm_chunk(
 ///|
 pub fn ConfirmedPayloadDelivery::fail_chunk(
   _self : ConfirmedPayloadDelivery,
-  _confirmed_prefix_bytes : Int,
+  _confirmed_prefix_bytes : Int32,
 ) -> Result[Int64, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
@@ -342,12 +342,12 @@ pub fn Store::commit_publication(
   _request : @publication.PublicationContract,
   _attempt : @publication.PublicationContract,
   _index : @publication.PublicationContract,
-  _max_wire_bytes : Int,
-  _max_nodes : Int,
-  _max_depth : Int,
-  capture? : @local.ClientProgramCapture? = None,
-  effectful? : @publication.EffectfulFinalRunEvidence? = None,
-  recover_prepared? : (() -> Bool)? = None,
+  _max_wire_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
+  capture~ : @local.ClientProgramCapture? = None,
+  effectful~ : @publication.EffectfulFinalRunEvidence? = None,
+  recover_prepared~ : (() -> Bool)? = None,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
   ignore(capture)
   ignore(effectful)
@@ -361,9 +361,9 @@ pub fn Store::inspect_committed_publication(
   _namespace_id : String,
   _authority_scope_cid : String,
   _run_definition_cid : String,
-  _max_wire_bytes : Int,
-  _max_nodes : Int,
-  _max_depth : Int,
+  _max_wire_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
 ) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
@@ -372,9 +372,9 @@ pub fn Store::inspect_committed_publication(
 pub fn Store::retain_prepared_file_publication(
   _self : Store,
   _prepared : NativePreparedFilePublication,
-  _max_wire_bytes : Int,
-  _max_nodes : Int,
-  _max_depth : Int,
+  _max_wire_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
@@ -385,9 +385,9 @@ pub fn Store::inspect_prepared_effectful_publication(
   _namespace_id : String,
   _authority_scope_cid : String,
   _run_definition_cid : String,
-  _max_wire_bytes : Int,
-  _max_nodes : Int,
-  _max_depth : Int,
+  _max_wire_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
 ) -> Result[NativePreparedFilePublication?, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
@@ -425,9 +425,9 @@ pub fn Store::resolve_committed_result(
   _authority_scope_cid : String,
   _run_definition_cid : String,
   _result_name : String,
-  _max_wire_bytes : Int,
-  _max_nodes : Int,
-  _max_depth : Int,
+  _max_wire_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
 ) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
@@ -439,10 +439,10 @@ pub fn Store::resolve_stamped_committed_result(
   _authority_scope_cid : String,
   _run_definition_cid : String,
   _result_name : String,
-  _max_wire_bytes : Int,
-  _max_nodes : Int,
-  _max_depth : Int,
-  prior? : NativeCommittedResultFact? = None,
+  _max_wire_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
+  prior~ : NativeCommittedResultFact? = None,
 ) -> Result[
   (NativeCommittedResult?, NativeCommittedResultFact?),
   NativePublicationStoreIssue,
@@ -482,7 +482,7 @@ pub fn Store::prepare_first_delivery_evidence(
   _authorization : String,
   _ceiling : String,
   _egress : String,
-  _maximum_scopes : Int,
+  _maximum_scopes : Int32,
 ) -> Result[NativePublicationFirstDeliveryEvidence, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
@@ -502,13 +502,13 @@ pub fn Store::begin_result_delivery(
   _requested_at : String,
   _schema_wire : String,
   _fields : Array[String],
-  _input_chunk_bytes : Int,
-  _max_row_bytes : Int,
-  _max_wire_bytes : Int,
-  _max_nodes : Int,
-  _max_depth : Int,
+  _input_chunk_bytes : Int32,
+  _max_row_bytes : Int32,
+  _max_wire_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
   _max_delivery_bytes : Int64,
-  evidence? : NativePublicationFirstDeliveryEvidence? = None,
+  evidence~ : NativePublicationFirstDeliveryEvidence? = None,
 ) -> Result[ResultDelivery, NativePublicationStoreIssue] {
   ignore(evidence)
   Err(UnsupportedTarget)
@@ -522,7 +522,7 @@ pub fn ResultDelivery::attempt_cid(_self : ResultDelivery) -> String {
 ///|
 pub fn ResultDelivery::next(
   _self : ResultDelivery,
-  _max_bytes : Int,
+  _max_bytes : Int32,
   _observed_at : String,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
@@ -546,10 +546,10 @@ pub fn ResultDelivery::confirm_sink_finished(
 ///|
 pub fn ResultDelivery::terminate(
   _self : ResultDelivery,
-  _confirmed_prefix_bytes : Int?,
+  _confirmed_prefix_bytes : Int32?,
   _cancellation_observed : Bool,
   _exposure : String,
-  _possible_unconfirmed_max_bytes : Int?,
+  _possible_unconfirmed_max_bytes : Int32?,
   _failure_cid : String?,
   _observed_at : String,
 ) -> Result[NativeResultDeliveryFailure, NativePublicationStoreIssue] {
@@ -644,7 +644,7 @@ pub fn open_local_store_with_custody(
   _capacity_bytes : Int64,
   _max_objects : Int64,
   _max_record_bytes : Int64,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if diagnostic_ceiling is Some(value) && value <= 0 {
     return Err(RefusedBeforeAcquisition(Filesystem(@filesystem.InvalidLimit)))
@@ -660,7 +660,7 @@ pub fn open_existing_local_store_with_custody(
   _capacity_bytes : Int64,
   _max_objects : Int64,
   _max_record_bytes : Int64,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if diagnostic_ceiling is Some(value) && value <= 0 {
     return Err(RefusedBeforeAcquisition(Filesystem(@filesystem.InvalidLimit)))
@@ -677,11 +677,11 @@ pub fn open_original_local_store_with_custody(
   _capacity_bytes : Int64,
   _max_objects : Int64,
   _max_record_bytes : Int64,
-  existing? : Bool = false,
-  diagnostic_ceiling? : Int? = None,
-  root_ownership? : @filesystem.NativeFileOwnership? = None,
-  canonical_storage? : NativePublicationSharedStorage? = None,
-  canonical_identity? : @filesystem.NativeFileOwnership? = None,
+  existing~ : Bool = false,
+  diagnostic_ceiling~ : Int32? = None,
+  root_ownership~ : @filesystem.NativeFileOwnership? = None,
+  canonical_storage~ : NativePublicationSharedStorage? = None,
+  canonical_identity~ : @filesystem.NativeFileOwnership? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   ignore(existing)
   ignore(diagnostic_ceiling)
@@ -729,9 +729,9 @@ pub fn Store::issue_public_index_entry_in_original_read(
   _request : @publication.PublicationContract,
   _attempt : @publication.PublicationContract,
   _committed_at : String,
-  _max_bytes : Int,
-  _max_nodes : Int,
-  _max_depth : Int,
+  _max_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
 ) -> Result[
   Result[
     @publication.PublicationContract,

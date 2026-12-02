@@ -59,7 +59,7 @@ test "original Local PIVOT retains its numeric values and Result schema" {
   let generated = local_group_generated(sequence)
   // The physical graph assigns PIVOT to its own operation task and exports
   // the subsequent projection. Both retain the same bound pipeline.
-  let numeric_tasks : Array[Int] = []
+  let numeric_tasks : Array[Int32] = []
   for candidate in 0..<@strategy.graph_task_count(original.graph) {
     if @strategy.graph_task_numeric_observation_count(original.graph, candidate).unwrap_or(
         0,
@@ -113,8 +113,8 @@ test "original Local PIVOT retains its numeric values and Result schema" {
     @numeric.select(profile, member_cid) is Ok(reduction) else {
     fail("original Local PIVOT numeric reduction")
   }
-  let contributors : Array[(Int, String, Int, Array[Double], Int)] = []
-  let seals : Array[(Int, String, Int)] = []
+  let contributors : Array[(Int32, String, Int32, Array[Double], Int32)] = []
+  let seals : Array[(Int32, String, Int32)] = []
   // Exercise the checked evaluator with the real selected reduction and a
   // finite test observation port. Installed attempt persistence belongs to
   // the consuming wheel test.

@@ -4,9 +4,9 @@
 /// the physical encrypted-body reservation does not fund these heap facts.
 pub fn ResidentEffectCaptureCustody::original_computation_representation_extent(
   self : ResidentEffectCaptureCustody,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
 ) -> Result[
   Array[@publication.PublicationRepresentationExtent],
   ResidentEffectCaptureCustodyIssue,

@@ -52,7 +52,7 @@ test "owned occurrence buffers compose with bounded overlap and survive projecti
 ///|
 fn share_layout_columns(
   columns : Array[LayoutOwnedBuffer[LayoutColumn]],
-  ordinals : Array[Int],
+  ordinals : Array[Int32],
   budget : LayoutAllocation,
 ) -> Result[Array[LayoutOwnedBuffer[LayoutColumn]], LayoutStorageIssue] {
   guard budget.ledger is Some(ledger) else { return Err(Shape) }

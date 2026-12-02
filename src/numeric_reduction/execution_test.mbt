@@ -26,9 +26,16 @@ test "numeric reductions preserve selected operation sequences" {
   assert_eq(@numeric_reduction.outcome_work(pair_sum), 5)
 
   let four = [10000000000000000.0, 1.0, -10000000000000000.0, 1.0]
-  assert_eq(@numeric_reduction.outcome_value(@numeric_reduction.execute(left, Sum, four, 4, 100).unwrap()), Some(1.0))
   assert_eq(
-    @numeric_reduction.outcome_value(@numeric_reduction.execute(pairs, Sum, four, 4, 100).unwrap()),
+    @numeric_reduction.outcome_value(
+      @numeric_reduction.execute(left, Sum, four, 4, 100).unwrap(),
+    ),
+    Some(1.0),
+  )
+  assert_eq(
+    @numeric_reduction.outcome_value(
+      @numeric_reduction.execute(pairs, Sum, four, 4, 100).unwrap(),
+    ),
     Some(0.0),
   )
 }
@@ -63,20 +70,43 @@ test "numeric reductions reject invalid domains and exact one-short work" {
   let pairs = @numeric_reduction.select(
     profile, "sha256:48158d55d2a97e7c1d3ea95c8b7e085469eedc6186f24b57427aa8e610dceeba",
   ).unwrap()
-  assert_true(@numeric_reduction.execute(left, Sum, [1.0], -1, 2) is Err(InvalidLimits))
-  assert_true(@numeric_reduction.execute(left, Sum, [1.0], 0, 2) is Err(ContributorLimit))
-  assert_true(@numeric_reduction.execute(left, Sum, [1.0], 1, 1) is Err(WorkLimit))
-  assert_eq(@numeric_reduction.execute(left, Sum, [1.0], 1, 2).map(@numeric_reduction.outcome_work), Ok(2))
-  assert_true(@numeric_reduction.execute(pairs, Average, [1.0, 2.0, 3.0], 3, 5) is Err(WorkLimit))
+  assert_true(
+    @numeric_reduction.execute(left, Sum, [1.0], -1, 2) is Err(InvalidLimits),
+  )
+  assert_true(
+    @numeric_reduction.execute(left, Sum, [1.0], 0, 2) is Err(ContributorLimit),
+  )
+  assert_true(
+    @numeric_reduction.execute(left, Sum, [1.0], 1, 1) is Err(WorkLimit),
+  )
   assert_eq(
-    @numeric_reduction.execute(pairs, Average, [1.0, 2.0, 3.0], 3, 6).map(@numeric_reduction.outcome_work),
+    @numeric_reduction.execute(left, Sum, [1.0], 1, 2).map(
+      @numeric_reduction.outcome_work,
+    ),
+    Ok(2),
+  )
+  assert_true(
+    @numeric_reduction.execute(pairs, Average, [1.0, 2.0, 3.0], 3, 5)
+    is Err(WorkLimit),
+  )
+  assert_eq(
+    @numeric_reduction.execute(pairs, Average, [1.0, 2.0, 3.0], 3, 6).map(
+      @numeric_reduction.outcome_work,
+    ),
     Ok(6),
   )
   assert_true(
-    @numeric_reduction.execute(left, Sum, [1.0 / 0.0], 1, 10) is Err(NonfiniteContributor(0)),
+    @numeric_reduction.execute(left, Sum, [1.0 / 0.0], 1, 10)
+    is Err(NonfiniteContributor(0)),
   )
   assert_true(
-    @numeric_reduction.execute(left, Sum, [1.7976931348623157e308, 1.7976931348623157e308], 2, 10)
+    @numeric_reduction.execute(
+      left,
+      Sum,
+      [1.7976931348623157e308, 1.7976931348623157e308],
+      2,
+      10,
+    )
     is Err(NonfiniteIntermediate),
   )
 }

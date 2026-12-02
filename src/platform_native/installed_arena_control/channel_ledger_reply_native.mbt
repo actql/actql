@@ -7,7 +7,7 @@ struct InstalledArenaChannelLedgerReply {
     InstalledArenaDomain,
   ]
   frame : @resources.ImportedChildLedger?
-  operation : Int
+  operation : Int32
   issue : @bootstrap.NativeBackedOriginalReadIssue?
   limits : @resources.LedgerLimits?
 }
@@ -69,7 +69,7 @@ pub fn operate_installed_arena_channel_ledger_reply(
     InstalledArenaDomain,
   ],
   frame : @resources.ImportedChildLedger,
-  operation : Int,
+  operation : Int32,
   retained : Int64,
   execution : Int64,
 ) -> InstalledArenaChannelLedgerReply {
@@ -166,14 +166,14 @@ pub fn InstalledArenaChannelLedgerReply::original_frame(
 ///|
 pub fn InstalledArenaChannelLedgerReply::operation_tag(
   self : InstalledArenaChannelLedgerReply,
-) -> Int {
+) -> Int32 {
   self.operation
 }
 
 ///|
 pub fn InstalledArenaChannelLedgerReply::issue_family(
   self : InstalledArenaChannelLedgerReply,
-) -> Int {
+) -> Int32 {
   match self.issue {
     None => 0
     Some(@bootstrap.Domain(@bootstrap.Accounting(_))) => 8
@@ -187,7 +187,7 @@ pub fn InstalledArenaChannelLedgerReply::issue_family(
 ///|
 pub fn InstalledArenaChannelLedgerReply::limit(
   self : InstalledArenaChannelLedgerReply,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> Int64 {
   guard self.limits is Some(limits) else { return -1L }
   match ordinal {

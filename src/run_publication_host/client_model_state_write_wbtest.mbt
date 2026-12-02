@@ -1,6 +1,6 @@
 ///|
 fn client_model_state_test_scope(
-  planning : Int,
+  planning : Int32,
 ) -> (
   ClientCompiledRun,
   @publication.PublicationContract,
@@ -55,7 +55,7 @@ test "checked original state Writer binds exact Run before same consumer handoff
     advance_client_model_read_state(read, compiled, foreign_definition, plan, 1)
     is @resources.StateWriteFailed(
       @resources.Original(@resources.ForeignOrigin),
-      work=0
+      work=0,
     ),
   )
   assert_true(
@@ -64,7 +64,7 @@ test "checked original state Writer binds exact Run before same consumer handoff
     )
     is @resources.StateWriteFailed(
       @resources.Original(@resources.ForeignOrigin),
-      work=0
+      work=0,
     ),
   )
   assert_eq(@encode.writer_progress(writer), (0, 0, 0))

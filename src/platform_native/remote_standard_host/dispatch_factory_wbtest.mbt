@@ -1,7 +1,7 @@
 ///|
 fn occurrence_factory_request(
   binding : @remote.RemoteInputBinding,
-  attempt : Int,
+  attempt : Int32,
   dispatch : String,
 ) -> @remote.DispatchRequest {
   let cid = "sha256:" + "a".repeat(64)

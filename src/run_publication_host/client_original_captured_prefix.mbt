@@ -8,8 +8,8 @@ pub fn borrow_client_original_captured_prefix_ledger(
   definition : @publication.PublicationContract,
   plan : ClientInferPlanGraph,
   prepared : PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   source : @query.CapturedInputSource,
 ) -> Result[@resources.Ledger, ClientModelReadPreparationIssue] {
   if !client_model_origin_matches(scope.origin, compiled, definition, plan) ||

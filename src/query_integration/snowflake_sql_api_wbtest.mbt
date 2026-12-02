@@ -18,7 +18,7 @@ fn[T] snowflake_statement_expect(
 ///|
 fn snowflake_statement(
   read : @snowflake_read.Read,
-  max_requests? : Int = 8,
+  max_requests~ : Int32 = 8,
 ) -> @snowflake_read.StatementRead raise {
   snowflake_statement_expect(
     @snowflake_read.prepare_statement_read(
@@ -29,7 +29,7 @@ fn snowflake_statement(
 }
 
 ///|
-fn snowflake_pending(handle? : String = "query-original") -> Bytes {
+fn snowflake_pending(handle~ : String = "query-original") -> Bytes {
   @utf8.encode(
     Json::object(
       Map([

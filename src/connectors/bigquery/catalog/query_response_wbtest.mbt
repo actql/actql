@@ -34,18 +34,15 @@ fn qrow(values : Array[Json]) -> Json {
 fn qbody(
   fields : Array[Json],
   rows : Array[Json],
-  total? : String = "1",
-  token? : String? = None,
-  project? : String = "acme-project",
-  job? : String = "original_job-1",
-  location? : String? = Some("EU"),
-  complete? : Bool = true,
-  errors? : Array[Json]? = None,
+  total~ : String = "1",
+  token~ : String? = None,
+  project~ : String = "acme-project",
+  job~ : String = "original_job-1",
+  location~ : String? = Some("EU"),
+  complete~ : Bool = true,
+  errors~ : Array[Json]? = None,
 ) -> Bytes {
-  let reference = Map([
-    ("projectId", Json(project)),
-    ("jobId", Json(job)),
-  ])
+  let reference = Map([("projectId", Json(project)), ("jobId", Json(job))])
   if location is Some(location) {
     reference["location"] = Json(location)
   }
@@ -99,21 +96,14 @@ test "query page binds original projection and exact Job without treating a page
 ///|
 test "query decimal38 preserves exact coefficient and original parameterization when result schema omits it" {
   let source = [
-    field(
-      "n",
-      "NUMERIC",
-      precision=Some(Json("38")),
-      scale=Some(Json("9")),
-    ),
+    field("n", "NUMERIC", precision=Some(Json("38")), scale=Some(Json("9"))),
   ]
   let projection = qprojection(source)
   let response = [field("n", "NUMERIC")]
   let page = project_query_page(
     projection,
     qjob(),
-    qbody(response, [
-      qrow([Json("99999999999999999999999999999.123456789")]),
-    ]),
+    qbody(response, [qrow([Json("99999999999999999999999999999.123456789")])]),
     qlimits(),
   ).unwrap()
   let value = query_page_cell(page, 0, 0).unwrap()
@@ -152,12 +142,7 @@ test "query decimal38 preserves exact coefficient and original parameterization 
 ///|
 test "query decimal P equals S uses the actual admitted contract" {
   let fields = [
-    field(
-      "n",
-      "NUMERIC",
-      precision=Some(Json("2")),
-      scale=Some(Json("2")),
-    ),
+    field("n", "NUMERIC", precision=Some(Json("2")), scale=Some(Json("2"))),
   ]
   let page = project_query_page(
     qprojection(fields),
@@ -472,26 +457,14 @@ test "query pending is not completion or failure and diagnostics do not settle a
 ///|
 test "query schema cannot replace names type repeated mode precision or nested fields" {
   let original = [
-    field(
-      "n",
-      "NUMERIC",
-      precision=Some(Json("5")),
-      scale=Some(Json("2")),
-    ),
+    field("n", "NUMERIC", precision=Some(Json("5")), scale=Some(Json("2"))),
   ]
   for
     fields in [
       [field("other", "NUMERIC")],
       [field("n", "STRING")],
       [field("n", "NUMERIC", mode=Some("REPEATED"))],
-      [
-        field(
-          "n",
-          "NUMERIC",
-          precision=Some(Json("6")),
-          scale=Some(Json("2")),
-        ),
-      ],
+      [field("n", "NUMERIC", precision=Some(Json("6")), scale=Some(Json("2")))],
     ] {
     assert_true(
       project_query_page(
@@ -646,12 +619,7 @@ test "query required metadata cannot admit SQL NULL while nullable metadata neve
 test "query explicit default numeric result parameters equal the original effective default" {
   let original = [field("n", "NUMERIC")]
   let response = [
-    field(
-      "n",
-      "NUMERIC",
-      precision=Some(Json("38")),
-      scale=Some(Json("9")),
-    ),
+    field("n", "NUMERIC", precision=Some(Json("38")), scale=Some(Json("9"))),
   ]
   assert_true(
     project_query_page(

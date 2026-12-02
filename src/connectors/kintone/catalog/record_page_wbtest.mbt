@@ -29,12 +29,12 @@ fn record_test_row() -> String {
 
 ///|
 fn record_test_page(
-  row? : String = record_test_row(),
-  names? : Array[String] = [
+  row~ : String = record_test_row(),
+  names~ : Array[String] = [
     "number", "text", "amount", "date", "time", "choices", "owner", "users", "files",
     "table",
   ],
-  limits? : RecordPageLimits = record_test_limits(),
+  limits~ : RecordPageLimits = record_test_limits(),
 ) -> Result[OriginalRecordPage, RecordPageIssue] {
   project_record_page(
     @utf8.encode("{\"records\":[" + row + "],\"totalCount\":null}"),

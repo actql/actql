@@ -1,5 +1,7 @@
 ///|
-fn member_geometry_environment(original_member : String) -> @check_environment.WireEnvironment {
+fn member_geometry_environment(
+  original_member : String,
+) -> @check_environment.WireEnvironment {
   let prefix = "{\"command_contracts\":[],\"connector_capabilities\":[],\"connector_catalogs\":[],\"contract_registry\":[],"
   let suffix = "\"host_policy_profile\":{},\"mapping_contracts\":[" +
     original_member +
@@ -15,10 +17,22 @@ fn member_geometry_environment(original_member : String) -> @check_environment.W
 ///|
 test "member access inventory includes original section index closure and both Some tags" {
   let environment = member_geometry_environment("{\"a\":{}}")
-  let original_member = @check_environment.member_at(environment, MappingContracts, 0).unwrap()
-  assert_true(physical_equal(@check_environment.member_environment(original_member), environment))
+  let original_member = @check_environment.member_at(
+    environment,
+    MappingContracts,
+    0,
+  ).unwrap()
+  assert_true(
+    physical_equal(
+      @check_environment.member_environment(original_member),
+      environment,
+    ),
+  )
   assert_eq(
-    (@check_environment.member_section(original_member), @check_environment.member_index(original_member)),
+    (
+      @check_environment.member_section(original_member),
+      @check_environment.member_index(original_member),
+    ),
     (MappingContracts, 0),
   )
   // The actual member_at closure captures section and index in addition to
@@ -38,11 +52,24 @@ test "member geometry retains actual root relative depth with the same node coun
       ("{\"a\":{\"b\":{}}}", 3),
     ] {
     let environment = member_geometry_environment(body)
-    let original_member = @check_environment.member_at(environment, MappingContracts, 0).unwrap()
+    let original_member = @check_environment.member_at(
+      environment,
+      MappingContracts,
+      0,
+    ).unwrap()
     let expected = (@utf8.encode(body).length(), 3, expected_depth)
-    assert_eq(@check_environment.member_emission_geometry(original_member), expected)
-    assert_eq(@check_environment.member_emission_geometry(original_member), expected)
-    assert_eq(@check_environment.member_usage(original_member), (expected.0, expected.1))
+    assert_eq(
+      @check_environment.member_emission_geometry(original_member),
+      expected,
+    )
+    assert_eq(
+      @check_environment.member_emission_geometry(original_member),
+      expected,
+    )
+    assert_eq(
+      @check_environment.member_usage(original_member),
+      (expected.0, expected.1),
+    )
     assert_eq(
       @check_environment.member_cid(original_member),
       "sha256:" + @sha.hex(@utf8.encode(body)),
@@ -60,7 +87,11 @@ test "member depth captures canonical Unicode and empty objects without sizing a
       ("{\"nested\":[{},{\"value\":\"東京😀\"}]}", 5, 3),
     ] {
     let environment = member_geometry_environment(body)
-    let original_member = @check_environment.member_at(environment, MappingContracts, 0).unwrap()
+    let original_member = @check_environment.member_at(
+      environment,
+      MappingContracts,
+      0,
+    ).unwrap()
     assert_eq(
       @check_environment.member_emission_geometry(original_member),
       (@utf8.encode(body).length(), nodes, depth),

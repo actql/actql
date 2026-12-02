@@ -10,9 +10,17 @@ test "original Source request observer retains first-role prefix and same succes
   )
   let modes = @check_environment.carrier_schema_modes(carriers)
   let refs = @check_environment.data_policy_references(
-    @check_environment.value_contract_policies(@check_environment.source_view_shape_values(@check_environment.read_mode_shapes(modes))),
+    @check_environment.value_contract_policies(
+      @check_environment.source_view_shape_values(
+        @check_environment.read_mode_shapes(modes),
+      ),
+    ),
   )
-  let root = @check_environment.member_body(@check_environment.read_mode_member(@check_environment.read_mode_view_at(modes, 0).unwrap()))
+  let root = @check_environment.member_body(
+    @check_environment.read_mode_member(
+      @check_environment.read_mode_view_at(modes, 0).unwrap(),
+    ),
+  )
   let acquisition = @decode.required(
     @decode.open_object(root).unwrap(),
     "acquisition",
@@ -51,10 +59,10 @@ test "original Source request observer retains first-role prefix and same succes
   let original = result.unwrap()
   assert_eq(@check_environment.source_request_usage(original), (work, roles, 1))
   assert_eq(roles, 6)
-  let (result, work, roles) = @check_environment.observe_source_request_contracts(valid, {
-    max_work: -1,
-    max_roles: 1,
-  })
+  let (result, work, roles) = @check_environment.observe_source_request_contracts(
+    valid,
+    { max_work: -1, max_roles: 1, },
+  )
   assert_true(result is Err(issue) && issue.kind == InvalidLimits)
   assert_eq((work, roles), (0, 0))
 }
@@ -74,9 +82,17 @@ test "original Content request refusal retains its nested lookup work" {
   let invalid = content_fixture_carriers(capacity=Some(capacity))
   let modes = @check_environment.carrier_schema_modes(invalid)
   let refs = @check_environment.data_policy_references(
-    @check_environment.value_contract_policies(@check_environment.source_view_shape_values(@check_environment.read_mode_shapes(modes))),
+    @check_environment.value_contract_policies(
+      @check_environment.source_view_shape_values(
+        @check_environment.read_mode_shapes(modes),
+      ),
+    ),
   )
-  let root = @check_environment.member_body(@check_environment.read_mode_member(@check_environment.read_mode_view_at(modes, 0).unwrap()))
+  let root = @check_environment.member_body(
+    @check_environment.read_mode_member(
+      @check_environment.read_mode_view_at(modes, 0).unwrap(),
+    ),
+  )
   let output = @decode.required(@decode.open_object(root).unwrap(), "output").unwrap()
   let slot = @decode.required(@decode.open_object(output).unwrap(), "facts").unwrap()
   let facts = @check_environment.reference_contract(

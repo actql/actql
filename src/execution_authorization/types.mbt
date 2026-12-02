@@ -5,32 +5,32 @@ pub const ACCOUNT_CONFIG_VERSION : String = "actql-execution-account-config/0.1"
 ///|
 /// Historical wire-byte boundary, retained as compatibility DATA. Selected
 /// wire admission derives its finite bounds from the SAME original bytes.
-pub const MAX_CONFIG_INPUT_BYTES : Int = 1048576
+pub const MAX_CONFIG_INPUT_BYTES : Int32 = 1048576
 
 ///|
 /// Historical entry-count boundary, retained as compatibility DATA. Admission
 /// no longer uses a separate per-configuration entry-count ceiling.
-pub const MAX_ENTRIES : Int = 1024
+pub const MAX_ENTRIES : Int32 = 1024
 
 ///|
 /// Historical exclusion-count boundary, retained as compatibility DATA.
-pub const MAX_EXCLUSIONS_PER_ENTRY : Int = 64
+pub const MAX_EXCLUSIONS_PER_ENTRY : Int32 = 64
 
 ///|
 /// Historical selector-count boundary, retained as compatibility DATA.
-pub const MAX_SELECTOR_VALUES : Int = 256
+pub const MAX_SELECTOR_VALUES : Int32 = 256
 
 ///|
 /// Historical identifier-length boundary, retained as compatibility DATA.
 /// Identifier admission requires nonempty NFC/LF text and exact equality.
-pub const MAX_NAME_LENGTH : Int = 512
+pub const MAX_NAME_LENGTH : Int32 = 512
 
 ///|
 /// Work budget of the exact overlap check for one configuration. Each pair of
 /// differing-outcome entries and each region split step is charged one unit
 /// plus the number of named values its set operations may visit. Exceeding
 /// the budget rejects the configuration; the check never approximates.
-pub const MAX_OVERLAP_WORK : Int = 32000000
+pub const MAX_OVERLAP_WORK : Int32 = 32000000
 
 ///|
 /// One coordinate of the configuration address tuple.
@@ -118,7 +118,7 @@ pub(all) struct AccessTuple {
 #derive(Eq, Debug)
 pub(all) enum SelectorLocation {
   Scope(Dimension)
-  Exclusion(Int, Dimension)
+  Exclusion(Int32, Dimension)
 }
 
 ///|
@@ -178,8 +178,8 @@ pub(all) enum ConfigurationIssue {
   MalformedWire(WireIssue)
   InvalidAccountId
   InvalidBootstrapProfile
-  TooManyEntries(Int)
-  InvalidEntryId(Int)
+  TooManyEntries(Int32)
+  InvalidEntryId(Int32)
   DuplicateEntryId(String)
   TooManyExclusions(String)
   EmptyAnyOf(String, SelectorLocation)
@@ -198,7 +198,7 @@ pub(all) enum ConfigurationIssue {
   NonNormalizedText(String)
   /// Two exclusions of the entry denote the same tuple selection; the index
   /// is that of the later one in canonical order.
-  DuplicateExclusion(String, Int)
+  DuplicateExclusion(String, Int32)
   /// The canonical document exceeds the canonical encoder bounds.
   CanonicalDocumentTooLarge
 }

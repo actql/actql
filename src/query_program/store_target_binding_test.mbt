@@ -73,7 +73,9 @@ fn store_target_alias() -> @query_program.UpdateTargetAlias {
 }
 
 ///|
-fn store_target_publication(kind : String) -> @query_program.StoreTargetPublication {
+fn store_target_publication(
+  kind : String,
+) -> @query_program.StoreTargetPublication {
   let (mappings, catalogs) = store_target_fixture(kind)
   @query_program.bind_store_target_publication(
     mappings,
@@ -112,7 +114,10 @@ test "STORE relation selection retains original environment and installation" {
   )
   assert_true(@query_program.resolved_store_target_command(selected) is None)
   assert_true(
-    physical_equal(@query_program.store_target_publication_catalogs(publication), catalogs),
+    physical_equal(
+      @query_program.store_target_publication_catalogs(publication),
+      catalogs,
+    ),
   )
   assert_true(
     physical_equal(
@@ -201,7 +206,11 @@ test "STORE publication owns alias arrays and refuses duplicate logical targets"
   aliases.clear()
   target_alias.name.clear()
   assert_true(
-    @query_program.resolve_store_target_binding(publication, store_target_alias().name, 100)
+    @query_program.resolve_store_target_binding(
+      publication,
+      store_target_alias().name,
+      100,
+    )
     is Ok(_),
   )
   let target_alias = store_target_alias()
@@ -212,7 +221,11 @@ test "STORE publication owns alias arrays and refuses duplicate logical targets"
     1000,
   ).unwrap()
   assert_eq(
-    @query_program.resolve_store_target_binding(duplicate, target_alias.name, 100).unwrap_err(),
+    @query_program.resolve_store_target_binding(
+      duplicate,
+      target_alias.name,
+      100,
+    ).unwrap_err(),
     AmbiguousTarget,
   )
 }
@@ -232,7 +245,12 @@ test "STORE rejects a copied equal CID environment and malformed publication" {
   )
   let invalid = { ..store_target_alias(), installation_owner_cid: "not-a-cid", }
   assert_eq(
-    @query_program.bind_store_target_publication(mappings, catalogs, [invalid], 1000).unwrap_err(),
+    @query_program.bind_store_target_publication(
+      mappings,
+      catalogs,
+      [invalid],
+      1000,
+    ).unwrap_err(),
     InvalidPublication,
   )
   assert_eq(
@@ -257,15 +275,24 @@ test "STORE publication and resolution charge their complete bounded inventory" 
   // Alias(3), Mapping(1), writable(2), rule(1), fields(2), permission(1), Catalog and Command(2).
   assert_eq(exact, 12)
   assert_true(
-    @query_program.bind_store_target_publication(mappings, catalogs, aliases, exact) is Ok(_),
+    @query_program.bind_store_target_publication(
+      mappings, catalogs, aliases, exact,
+    )
+    is Ok(_),
   )
   assert_eq(
-    @query_program.bind_store_target_publication(mappings, catalogs, aliases, exact - 1).unwrap_err(),
+    @query_program.bind_store_target_publication(
+      mappings,
+      catalogs,
+      aliases,
+      exact - 1,
+    ).unwrap_err(),
     WorkLimit,
   )
   // Two name parts on each side, one comparison, and one candidate.
   assert_true(
-    @query_program.resolve_store_target_binding(publication, aliases[0].name, 6) is Ok(_),
+    @query_program.resolve_store_target_binding(publication, aliases[0].name, 6)
+    is Ok(_),
   )
   assert_eq(
     @query_program.resolve_store_target_binding(publication, aliases[0].name, 5).unwrap_err(),

@@ -1,22 +1,32 @@
 ///|
 test "every Catalog reference role retains its exact source member and target" {
   let contents = reference_fixture()
-  let checked = @check_environment.check_catalog_references(contents, reference_caps()).unwrap()
-  assert_true(physical_equal(@check_environment.reference_contents(checked), contents))
+  let checked = @check_environment.check_catalog_references(
+    contents,
+    reference_caps(),
+  ).unwrap()
+  assert_true(
+    physical_equal(@check_environment.reference_contents(checked), contents),
+  )
   let (work, count) = @check_environment.reference_usage(checked)
   assert_eq(count, 19)
   for i in 0..<count {
     let reference = @check_environment.catalog_reference_at(checked, i).unwrap()
     assert_true(
       physical_equal(
-        @check_environment.catalog_reference_for_cursor(checked, @check_environment.reference_source(reference)).unwrap(),
+        @check_environment.catalog_reference_for_cursor(
+          checked,
+          @check_environment.reference_source(reference),
+        ).unwrap(),
         reference,
       ),
     )
     assert_true(
       @check_environment.catalog_reference_for_cursor(
         checked,
-        @check_environment.member_body(@check_environment.reference_member(reference)),
+        @check_environment.member_body(
+          @check_environment.reference_member(reference),
+        ),
       )
       is None,
     )
@@ -28,14 +38,22 @@ test "every Catalog reference role retains its exact source member and target" {
     )
     let item = @check_environment.reference_member(reference)
     assert_true(
-      @decode.tree_index(@check_environment.member_body(item), @check_environment.reference_source(reference))
+      @decode.tree_index(
+        @check_environment.member_body(item),
+        @check_environment.reference_source(reference),
+      )
       is Some(_),
     )
     let target = @check_environment.reference_contract(reference)
-    assert_eq(@check_environment.contract_identity(target).0, @check_environment.contract_role(target))
+    assert_eq(
+      @check_environment.contract_identity(target).0,
+      @check_environment.contract_role(target),
+    )
     assert_true(
       physical_equal(
-        @check_environment.member_environment(@check_environment.contract_member(target)),
+        @check_environment.member_environment(
+          @check_environment.contract_member(target),
+        ),
         @check_environment.member_environment(item),
       ),
     )
@@ -64,11 +82,17 @@ test "every Catalog reference role retains its exact source member and target" {
     is Err({ kind: ReferenceLimit, .. }),
   )
   assert_true(
-    @check_environment.check_catalog_references(contents, { max_work: -1, max_references: count, })
+    @check_environment.check_catalog_references(contents, {
+      max_work: -1,
+      max_references: count,
+    })
     is Err({ kind: InvalidLimits, .. }),
   )
   assert_true(
-    @check_environment.check_catalog_references(reference_fixture(modes=10), reference_caps())
+    @check_environment.check_catalog_references(
+      reference_fixture(modes=10),
+      reference_caps(),
+    )
     is Ok(v) &&
     @check_environment.reference_usage(v).1 == 46,
   )
@@ -90,7 +114,10 @@ test "every optional Catalog reference container rejects null rather than disapp
       ["command", "cancel"],
     ] {
     assert_true(
-      @check_environment.check_catalog_references(reference_fixture(path~), reference_caps())
+      @check_environment.check_catalog_references(
+        reference_fixture(path~),
+        reference_caps(),
+      )
       is Ok(_),
     )
     assert_true(
@@ -105,8 +132,13 @@ test "every optional Catalog reference container rejects null rather than disapp
 
 ///|
 test "all nineteen reference slots reject wrong kind and preserve diagnostic cursor" {
-  let baseline = @check_environment.check_catalog_references(reference_fixture(), reference_caps()).unwrap()
-  let first = @check_environment.reference_contract(@check_environment.catalog_reference_at(baseline, 0).unwrap())
+  let baseline = @check_environment.check_catalog_references(
+    reference_fixture(),
+    reference_caps(),
+  ).unwrap()
+  let first = @check_environment.reference_contract(
+    @check_environment.catalog_reference_at(baseline, 0).unwrap(),
+  )
   let (id, version, cid) = @check_environment.contract_identity(first)
   let wrong = @json.parse(
     "{\"id\":\"" +
@@ -151,7 +183,9 @@ test "all nineteen reference slots reject wrong kind and preserve diagnostic cur
       actual[actual.length() - 1] is Key(v) && v == path[path.length() - 1],
     )
   }
-  let other = @check_environment.reference_contract(@check_environment.catalog_reference_at(baseline, 1).unwrap())
+  let other = @check_environment.reference_contract(
+    @check_environment.catalog_reference_at(baseline, 1).unwrap(),
+  )
   let (id, version, cid) = @check_environment.contract_identity(other)
   let wrong = @json.parse(
     "{\"id\":\"" +
@@ -185,7 +219,10 @@ test "missing malformed and foreign Catalog references cannot be masked by aggre
       ["command", "input_schema"],
     ] {
     assert_true(
-      @check_environment.check_catalog_references(reference_fixture(path~), reference_caps())
+      @check_environment.check_catalog_references(
+        reference_fixture(path~),
+        reference_caps(),
+      )
       is Err({ kind: InvalidSlot, .. }),
     )
   }

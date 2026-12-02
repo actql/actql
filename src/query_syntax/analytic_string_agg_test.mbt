@@ -29,7 +29,10 @@ test "window STRING_AGG uses OVER order and the ordinary literal decoder" {
 ///|
 test "ordinary STRING_AGG retains its explicit order profile" {
   assert_true(
-    @query_syntax.parse_query("SELECT STRING_AGG(name) AS names FROM records", query_limits())
+    @query_syntax.parse_query(
+      "SELECT STRING_AGG(name) AS names FROM records",
+      query_limits(),
+    )
     is Err({ issue: AggregateOrderRequired, .. }),
   )
 }

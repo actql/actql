@@ -10,7 +10,9 @@ test "bounded Graph paths retain authored and default path modes" {
     let text = "FROM GRAPH g |> MATCH p = " +
       mode +
       " (:Node)-[:R]->{0,2}(:Node) |> SELECT PATH_LENGTH(p) AS depth"
-    let pattern = @query_syntax.graph_query(@query_syntax.parse_query(text, query_limits()).unwrap()).unwrap().pattern.unwrap()
+    let pattern = @query_syntax.graph_query(
+      @query_syntax.parse_query(text, query_limits()).unwrap(),
+    ).unwrap().pattern.unwrap()
     assert_eq(pattern.mode, expected)
     assert_eq(pattern.edges[0].min_hops, 0L)
     assert_eq(pattern.edges[0].max_hops, 2L)
@@ -51,7 +53,9 @@ test "bounded modes retain anonymous edge predicates" {
         " ()-[:R " +
         constraint +
         "]->{0,2}() |> SELECT PATH_LENGTH(p)"
-      let pattern = @query_syntax.graph_query(@query_syntax.parse_query(text, query_limits()).unwrap()).unwrap().pattern.unwrap()
+      let pattern = @query_syntax.graph_query(
+        @query_syntax.parse_query(text, query_limits()).unwrap(),
+      ).unwrap().pattern.unwrap()
       assert_true(pattern.edges[0].constraint is Some(_))
       assert_eq(pattern.edges[0].min_hops, 0L)
       assert_eq(pattern.edges[0].max_hops, 2L)

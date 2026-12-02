@@ -5,12 +5,12 @@
 // or permission to keep additional input keys without that derivation.
 // Private numerical arguments in prepared-row, retained-byte, scratch-byte order.
 // This alias is package-private and carries no authority or public constructor.
-type PreparedModelCapacity = (Int, Int64, Int64)
+type PreparedModelCapacity = (Int32, Int64, Int64)
 
 ///|
 fn reserve_prepared_model_capacity(
   ledger : @resources.Ledger,
-  prepared_rows : Int,
+  prepared_rows : Int32,
   bound : PreparedModelCapacity?,
 ) -> Result[@resources.CapacityReservation?, ModelExecutionIssue] {
   guard bound is Some(bound) else { return Ok(None) }

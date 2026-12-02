@@ -8,9 +8,9 @@ struct TemplateDeclarationPreparation {
   limits : CheckLimits
   catalog_references : @environment.CatalogReferences
   source : @context.SourceViewDeclarationPreparation
-  work : Int
-  bytes : Int
-  nodes : Int
+  work : Int32
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -21,7 +21,7 @@ pub fn prepare_template_declarations(
   program : @syntax.Program,
   environment : CheckEnvironment,
   limits : CheckLimits,
-  source_preparation? : @stages.Source? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> TemplateDeclarationPreparation raise LocalConstructionFailure {
   if !compile_limits_valid(limits.compilation) {
     raise InvalidLimits
@@ -159,6 +159,6 @@ pub fn template_declarations_usage(
 ///|
 pub fn template_declarations_preparation_usage(
   value : TemplateDeclarationPreparation,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.work, value.bytes, value.nodes)
 }

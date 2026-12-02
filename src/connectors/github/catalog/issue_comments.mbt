@@ -51,7 +51,7 @@ pub(all) struct GraphqlIssueCommentPage {
 /// Refetching by opaque node ID never falls back to a repository access name.
 pub fn issue_comments_request(
   subject : IssueCommentSubject,
-  first : Int,
+  first : Int32,
   after : String?,
 ) -> Result[String, GraphqlRequestIssue] {
   if !valid_subject_id(subject.node_id) {
@@ -257,7 +257,7 @@ pub(all) struct GraphqlIssueCommentSubjectsPage {
 pub fn issue_comment_subjects_request(
   repository_id : String,
   native_type : String,
-  first : Int,
+  first : Int32,
   after : String?,
 ) -> Result[String, GraphqlRequestIssue] {
   if !valid_subject_id(repository_id) {
@@ -370,8 +370,8 @@ pub fn project_issue_comment_subjects_response(
 ///|
 // Quantity of the SAME fixed fragments used by both original request builders.
 // No request or response is constructed to obtain this immutable geometry.
-pub fn comment_read_query_units() -> Int {
-  Int::max(
+pub fn comment_read_query_units() -> Int32 {
+  Int32::max(
     comment_read_query_prefix.length() +
     "PullRequest".length() +
     comment_read_query_suffix.length(),

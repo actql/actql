@@ -48,7 +48,7 @@ pub fn prepare_native_remote_standard_transfer_input(
   request : @transfer.RemoteTransferRequest,
   destination_use_id : String,
   destination_receipt_cid : String,
-  max_binding_bytes : Int,
+  max_binding_bytes : Int32,
 ) -> Result[
   NativeRemoteStandardTransferInput,
   NativeRemoteStandardTransferInputIssue,
@@ -63,9 +63,9 @@ pub fn prepare_native_remote_standard_transfer_input(
 ///|
 pub fn admit_native_remote_standard_transfer_input(
   binding : @remote.RemoteInputBinding,
-  max_binding_bytes : Int,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_binding_bytes : Int32,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[
   NativeRemoteStandardTransferInput,

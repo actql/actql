@@ -2,15 +2,15 @@
 // Existing Resource accounting with private physical-port stand-ins. These
 // tests issue no actual Node facility, Model purpose or public permission.
 fn managed_run_bootstrap_fixture(
-  observe_current? : () -> Unit = () => (),
-  purpose? : NodeManagedRunPurpose = SourceCompute,
+  observe_current~ : () -> Unit = () => (),
+  purpose~ : NodeManagedRunPurpose = SourceCompute,
 ) -> (
-  NodeManagedRunAdmission[Ref[Int]],
-  Ref[Int],
+  NodeManagedRunAdmission[Ref[Int32]],
+  Ref[Int32],
   Ledger,
-  Ref[Int],
-  Ref[Int],
-  Ref[Int],
+  Ref[Int32],
+  Ref[Int32],
+  Ref[Int32],
   Array[LedgerUsage],
 ) {
   let current = Ref(0)
@@ -119,7 +119,7 @@ test "managed purpose rejects copied admission and equal other preparation befor
 
 ///|
 test "managed bootstrap current reentry cannot consume another initialization" {
-  let held : Ref[(NodeManagedRunAdmission[Ref[Int]], Ref[Int], Ledger)?] = Ref(
+  let held : Ref[(NodeManagedRunAdmission[Ref[Int32]], Ref[Int32], Ledger)?] = Ref(
     None,
   )
   let nested : Ref[Result[CapacityReservation, ImportedChildLedgerIssue]?] = Ref(

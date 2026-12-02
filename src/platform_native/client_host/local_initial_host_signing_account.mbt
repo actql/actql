@@ -145,7 +145,7 @@ fn local_initial_host_signing_grant_original_locked(
   operation_id : String,
   sampled_at : Int64,
   earlier_valid_until : Int64?,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeLocalGrantOriginal, NativeClientRunJournalIssue] {
   match account.require_signing_scope(scope) {
     Err(issue) => return Err(issue)

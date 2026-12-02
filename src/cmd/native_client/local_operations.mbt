@@ -49,8 +49,8 @@ fn local_original_run_selection(
   child : @argparse.Matches,
   scope : String,
   current : () -> Bool,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
-  selected_settings? : LocalHostSettings? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
+  selected_settings~ : LocalHostSettings? = None,
 ) -> LocalOriginalRunSelection raise ClientStop {
   if !current() {
     stop("LocalOriginalRunAuthorizationDenied")
@@ -204,7 +204,7 @@ priv struct LocalCancellationSelection {
   scope : String
   namespace_id : String
   cancel_id : String
-  revision : Int
+  revision : Int32
 }
 
 ///|
@@ -216,7 +216,7 @@ fn local_cancellation_selection(
   crypto : @local_crypto.Library,
   input_root : String,
   child : @argparse.Matches,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> LocalCancellationSelection raise ClientStop {
   let scope = local_host_result(
     match capture {
@@ -322,7 +322,7 @@ fn local_cancellation_lookup(
   crypto : @local_crypto.Library,
   input_root : String,
   child : @argparse.Matches,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> String raise ClientStop {
   let selected = local_cancellation_selection(
     host,

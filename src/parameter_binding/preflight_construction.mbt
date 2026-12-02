@@ -16,7 +16,7 @@ pub(all) struct DeclarationPreflightConstructionInventory {
 pub fn observe_declaration_preflight_construction(
   root : @decode.Cursor?,
   limits : DeclarationLimits,
-) -> (@decode.SubtreeConstructionGeometry?, Int, Int64) {
+) -> (@decode.SubtreeConstructionGeometry?, Int32, Int64) {
   if declaration_limits_invalid(limits) {
     return (None, 0, 0L)
   }
@@ -33,7 +33,7 @@ pub fn observe_declaration_preflight_construction(
 ///|
 pub fn declaration_preflight_construction_inventory(
   geometry : @decode.SubtreeConstructionGeometry,
-  root_path_depth : Int,
+  root_path_depth : Int32,
   limits : DeclarationLimits,
 ) -> DeclarationPreflightConstructionInventory? {
   parameter_preflight_construction_inventory(
@@ -51,10 +51,10 @@ pub fn declaration_preflight_construction_inventory(
 // scalar DATA from the original reader, never a second limit policy.
 fn parameter_preflight_construction_inventory(
   geometry : @decode.SubtreeConstructionGeometry,
-  root_path_depth : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_bytes : Int,
+  root_path_depth : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_bytes : Int32,
 ) -> DeclarationPreflightConstructionInventory? {
   let g = geometry
   if root_path_depth < 0 ||
@@ -70,7 +70,7 @@ fn parameter_preflight_construction_inventory(
   }
   // Child counts are charged BEFORE constructing indexed children. Actual
   // pending nodes cannot exceed the SAME original semantic node budget.
-  let n = Int::min(g.nodes, Int::max(0, max_nodes)).to_int64()
+  let n = Int32::min(g.nodes, Int32::max(0, max_nodes)).to_int64()
   // Pending (Cursor,depth) pairs plus their detached child Cursors own
   //2H3R2W per actual node. One current scalar ValueView adds1H1R2W.
   // The fixed Budget is in the entering driver packet, including absent input.
@@ -87,7 +87,7 @@ fn parameter_preflight_construction_inventory(
     maps: 0L,
     map_entries: 0L,
   }
-  let declared_depth = Int::max(0, max_depth).to_int64() + 1L
+  let declared_depth = Int32::max(0, max_depth).to_int64() + 1L
   let relative_depth = Int64::min(g.nodes.to_int64(), declared_depth)
   guard @decode.cursor_path_construction_extent(
       root_path_depth.to_int64() + relative_depth,
@@ -114,7 +114,7 @@ fn parameter_preflight_construction_inventory(
     None
   } else {
     guard @canonical.nfc_lf_construction_extent(
-        Int::min(g.max_key_utf16, Int::max(0, max_text_bytes)),
+        Int32::min(g.max_key_utf16, Int32::max(0, max_text_bytes)),
       )
       is Some(value) else {
       return None

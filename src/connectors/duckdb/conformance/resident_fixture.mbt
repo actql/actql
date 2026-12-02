@@ -66,8 +66,8 @@ fn resident_dispatch_fixture(
   cleanup : Int64,
   first_local : Int64,
   remaining_local : Int64,
-  multiple_resources? : Bool = false,
-  retained? : Bool = false,
+  multiple_resources~ : Bool = false,
+  retained~ : Bool = false,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
   let host = fixture_example_dispatch(f)
   if retained {

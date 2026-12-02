@@ -14,17 +14,21 @@ test "normal Source caller keeps its explicit small Program input policy at the 
       },
     },
   }
-  let outcome = (Ok(prepare_request_native_source_computation_check(
-    parent,
-    input,
-    request_document_test_source(document, "sql"),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    selected,
-    @publication_host.client_standard_effect_computation_limits(),
-  )) catch { issue => Err(issue) })
+  let outcome = Ok(
+    prepare_request_native_source_computation_check(
+      parent,
+      input,
+      request_document_test_source(document, "sql"),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      selected,
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   assert_true(outcome is Err(QuerySyntax(Frontend(QuerySyntax(_)))))
   assert_eq(parent._observed_query_parse_calls, 1L)
   assert_eq(parent._observed_query_lower_calls, 0L)
@@ -36,7 +40,7 @@ test "normal Source caller keeps its explicit small Program input policy at the 
 test "default Source caller keeps captured byte selection beyond the old standard wire envelope" {
   let document = "SELECT '" + "x".repeat(70000) + "' AS payload"
   let input = [1]
-  let held : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let held : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let observed = Ref((-1, -1))
   let parent = begin_request_preparation(
     request_parent_fixture(input, current=() => {
@@ -184,11 +188,14 @@ test "large Source keeps explicitly smaller memory refusal before compiler and r
   let original = parent.held_program.unwrap()
   let before = @resources.ledger_usage(ledger)
   assert_true(
-    (Ok(finish_request_checked_computation(
-      parent, input, environment, publication,
-    )) catch {
+    (Ok(
+      finish_request_checked_computation(
+        parent, input, environment, publication,
+      ),
+    ) catch {
       issue => Err(issue)
-    }) is Err(Preparation(ProgramCheck(Capacity(Resource(RetentionLimit))))),
+    })
+    is Err(Preparation(ProgramCheck(Capacity(Resource(RetentionLimit))))),
   )
   let child = parent.program_check.unwrap()
   let (required, _) = child.compilation_quote.unwrap()
@@ -380,9 +387,9 @@ test "selected large Source default sequence uses its same checked expression de
       Sequence(
         KernelFailure(
           1,
-          ExpressionFailure({ kind: ExpressionBudgetExceeded, .. })
-        )
-      )
+          ExpressionFailure({ kind: ExpressionBudgetExceeded, .. }),
+        ),
+      ),
     ),
   )
   assert_eq(
@@ -641,9 +648,9 @@ test "ordinary large literal sequence carries its original checked text demand" 
       Sequence(
         KernelFailure(
           1,
-          ExpressionFailure({ kind: ExpressionBudgetExceeded, .. })
-        )
-      )
+          ExpressionFailure({ kind: ExpressionBudgetExceeded, .. }),
+        ),
+      ),
     )
   let counters = (
     parent._observed_query_parse_calls,
@@ -668,9 +675,9 @@ test "ordinary large literal sequence carries its original checked text demand" 
       Sequence(
         KernelFailure(
           1,
-          ExpressionFailure({ kind: ExpressionBudgetExceeded, .. })
-        )
-      )
+          ExpressionFailure({ kind: ExpressionBudgetExceeded, .. }),
+        ),
+      ),
     ),
   )
   assert_eq(counters, (1L, 1L, 1L))
@@ -729,9 +736,9 @@ test "ordinary literal demand composes cached UTF8 across original bindings" {
       Sequence(
         KernelFailure(
           1,
-          ExpressionFailure({ kind: ExpressionBudgetExceeded, .. })
-        )
-      )
+          ExpressionFailure({ kind: ExpressionBudgetExceeded, .. }),
+        ),
+      ),
     ),
   )
   assert_eq(parent._observed_query_parse_calls, 1L)

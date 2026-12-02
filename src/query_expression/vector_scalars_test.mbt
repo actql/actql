@@ -45,7 +45,12 @@ test "vector scalar arities reject through the existing argument diagnostic" {
       "VECTOR_COSINE_SIMILARITY(a)", "VECTOR_INNER_PRODUCT(a,b,a)", "VECTOR_L2_DISTANCE()",
       "VECTOR_CONCAT(a)",
     ] {
-    match @query_expression.lower(fixture(text), path => Some(path[0].value), limits()) {
+    match
+      @query_expression.lower(
+        fixture(text),
+        path => Some(path[0].value),
+        limits(),
+      ) {
       Err({ issue: InvalidArguments, .. }) => ()
       _ => fail("expected vector scalar argument refusal")
     }

@@ -167,10 +167,7 @@ fn local_file_store_declaration(
   let (mapping, mapping_cid) = seal(
     [
       ("schema", Json("actql.mapping_contract/0.1")),
-      (
-        "mapping_ref",
-        Json(("mapping:" + connection + ".local.files.store.v1")),
-      ),
+      ("mapping_ref", Json("mapping:" + connection + ".local.files.store.v1")),
       ("version", Json("local/0.1")),
       ("target_ref", Json(target_ref)),
       ("connector_manifest_cid", Json(manifest_cid)),
@@ -283,7 +280,7 @@ fn local_file_store_construction_inventory(
 
 ///|
 /// The raw Local metadata export uses the same bound as its Node consumer.
-let local_file_declaration_export_max_bytes : Int = 131072
+let local_file_declaration_export_max_bytes : Int32 = 131072
 
 ///|
 fn local_file_export_string_field(
@@ -330,7 +327,7 @@ fn local_file_evidence_export_bounds(view : RowDeclaredView) -> (Int64, Int64) {
 fn local_file_declaration_export_geometry(
   declaration : RowDeclaration,
   command : String,
-) -> (Int, Int, Int, Int64) {
+) -> (Int32, Int32, Int32, Int64) {
   let mut units = declaration.connector_id.length().to_int64() +
     declaration.connector_registration.length().to_int64() +
     declaration.connector_version.length().to_int64() +

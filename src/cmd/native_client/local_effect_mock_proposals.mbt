@@ -192,7 +192,7 @@ fn LocalNativeMockEffectProposals::uses_measured_model_proposal(
 fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
   self : LocalCommandBusinessPreparation,
   retention : @publication.PublicationContract,
-  max_capture_bytes : Int,
+  max_capture_bytes : Int32,
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
     business.effect_model is Some(state) &&
@@ -560,10 +560,10 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
               lookup,
               retention,
               {
-                max_entries: Int::min(4096, limits.output_work),
+                max_entries: Int32::min(4096, limits.output_work),
                 max_total_bytes: max_capture_bytes,
-                max_depth: Int::min(64, wire.max_depth),
-                max_references: Int::min(65536, limits.output_work),
+                max_depth: Int32::min(64, wire.max_depth),
+                max_references: Int32::min(65536, limits.output_work),
               },
               wire.max_nodes,
               wire.max_depth,
@@ -887,9 +887,9 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
         snapshot_owner.source_snapshot = Some(0L)
         if !snapshot_owner.prepare_snapshot(
             self.original,
-            Int::max(1, bytes),
-            Int::max(1, nodes),
-            Int::max(1, depth),
+            Int32::max(1, bytes),
+            Int32::max(1, nodes),
+            Int32::max(1, depth),
           ) {
           stop("LocalOriginalEffectProposalsUnavailable")
         }
@@ -1139,10 +1139,10 @@ fn LocalNativeMockEffectProposals::close(self : Self) -> Bool {
 fn native_mock_effect_proposal_write_workspace(
   row_decode_workspace : Int64,
   projection_workspace : Int64,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  prior_text_units : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  prior_text_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(writer) else {

@@ -18,12 +18,12 @@ pub fn client_program_kintone_project_record_page(
 ///|
 #export_name("clientProgramKintoneMutationLimits")
 pub fn client_program_kintone_mutation_limits(
-  max_records : Int,
-  max_identity_bytes : Int,
-  max_comparison_work : Int,
-  max_output_bytes : Int,
-  max_output_nodes : Int,
-  max_output_depth : Int,
+  max_records : Int32,
+  max_identity_bytes : Int32,
+  max_comparison_work : Int32,
+  max_output_bytes : Int32,
+  max_output_nodes : Int32,
+  max_output_depth : Int32,
 ) -> @kintone_catalog.RecordMutationLimits {
   {
     max_records,
@@ -39,8 +39,8 @@ pub fn client_program_kintone_mutation_limits(
 #export_name("clientProgramKintoneOriginalRecordTarget")
 pub fn client_program_kintone_original_record_target(
   page : @kintone_catalog.OriginalRecordPage,
-  index : Int,
-  max_identity_bytes : Int,
+  index : Int32,
+  max_identity_bytes : Int32,
 ) -> Result[
   @kintone_catalog.OriginalRecordTarget,
   @kintone_catalog.RecordMutationIssue,
@@ -74,7 +74,7 @@ pub fn client_program_kintone_delete_app(
 #export_name("clientProgramKintoneDeleteCount")
 pub fn client_program_kintone_delete_count(
   request : @kintone_catalog.RecordDeleteRequest,
-) -> Int {
+) -> Int32 {
   @kintone_catalog.record_delete_request_count(request)
 }
 
@@ -90,10 +90,10 @@ pub fn client_program_kintone_delete_body(
 #export_name("clientProgramKintoneDeleteObservationBody")
 pub fn client_program_kintone_delete_observation_body(
   request : @kintone_catalog.RecordDeleteRequest,
-  max_fields : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_fields : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @kintone_catalog.RecordMutationIssue] {
   @kintone_catalog.record_delete_observation_body(
     request, max_fields, max_bytes, max_nodes, max_depth,
@@ -116,8 +116,8 @@ pub fn client_program_kintone_delete_recheck_records(
   request : @kintone_catalog.RecordDeleteRequest,
   bytes : Bytes,
   limits : @kintone_catalog.RecordPageLimits,
-  max_fields : Int,
-  max_comparison_work : Int,
+  max_fields : Int32,
+  max_comparison_work : Int32,
 ) -> Result[Unit, @kintone_catalog.RecordMutationIssue] {
   @kintone_catalog.recheck_record_delete_records(
     request, bytes, limits, max_fields, max_comparison_work,
@@ -128,11 +128,11 @@ pub fn client_program_kintone_delete_recheck_records(
 #export_name("clientProgramKintoneDeleteResponse")
 pub fn client_program_kintone_delete_response(
   request : @kintone_catalog.RecordDeleteRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @kintone_catalog.RecordDeleteAcknowledgement,
   @kintone_catalog.RecordMutationIssue,
@@ -240,12 +240,12 @@ pub fn client_program_kintone_delete_preview_matches(
 ///|
 #export_name("clientProgramKintoneWriteLimits")
 pub fn client_program_kintone_write_limits(
-  max_fields : Int,
-  max_name_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_bytes : Int,
-  max_output_bytes : Int,
+  max_fields : Int32,
+  max_name_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_bytes : Int32,
+  max_output_bytes : Int32,
 ) -> @kintone_catalog.RecordWriteLimits {
   {
     max_fields,
@@ -303,7 +303,7 @@ pub fn client_program_kintone_create_app_id(
 #export_name("clientProgramKintoneCreateCount")
 pub fn client_program_kintone_create_count(
   request : @kintone_catalog.RecordCreateRequest,
-) -> Int {
+) -> Int32 {
   @kintone_catalog.record_create_request_count(request)
 }
 
@@ -311,7 +311,7 @@ pub fn client_program_kintone_create_count(
 #export_name("clientProgramKintoneCreateResponse")
 pub fn client_program_kintone_create_response(
   request : @kintone_catalog.RecordCreateRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   limits : @kintone_catalog.RecordMutationLimits,
 ) -> Result[
@@ -373,7 +373,7 @@ pub fn client_program_kintone_update_app_id(
 #export_name("clientProgramKintoneUpdateCount")
 pub fn client_program_kintone_update_count(
   request : @kintone_catalog.RecordUpdateRequest,
-) -> Int {
+) -> Int32 {
   @kintone_catalog.record_update_request_count(request)
 }
 
@@ -381,7 +381,7 @@ pub fn client_program_kintone_update_count(
 #export_name("clientProgramKintoneUpdateResponse")
 pub fn client_program_kintone_update_response(
   request : @kintone_catalog.RecordUpdateRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   limits : @kintone_catalog.RecordMutationLimits,
 ) -> Result[

@@ -8,9 +8,18 @@ test "Output report ACK is exact, closed and cannot authorize execution" {
     transfer,
   ).unwrap()
   let original = @remote_site_protocol.remote_output_result_json(result).unwrap()
-  let ack = @remote_site_protocol.remote_output_report_reply_json(result, Accepted).unwrap()
-  assert_eq(@remote_site_protocol.admit_remote_output_report_reply_json(ack, result), Ok(Accepted))
-  assert_eq(@remote_site_protocol.remote_output_result_json(result), Ok(original))
+  let ack = @remote_site_protocol.remote_output_report_reply_json(
+    result,
+    Accepted,
+  ).unwrap()
+  assert_eq(
+    @remote_site_protocol.admit_remote_output_report_reply_json(ack, result),
+    Ok(Accepted),
+  )
+  assert_eq(
+    @remote_site_protocol.remote_output_result_json(result),
+    Ok(original),
+  )
   for
     body in [
       "",
@@ -38,7 +47,10 @@ test "Output report ACK is exact, closed and cannot authorize execution" {
     Ok(Refused("report_conflict")),
   )
   assert_eq(
-    @remote_site_protocol.remote_output_report_reply_json(result, Refused("private_secret")),
+    @remote_site_protocol.remote_output_report_reply_json(
+      result,
+      Refused("private_secret"),
+    ),
     Err(InvalidDispatch),
   )
 }
@@ -58,7 +70,9 @@ test "custody preflight bounds the largest admitted Transfer revision" {
   let custody = @remote_site_protocol.prepare_remote_output_report_custody(
     output, payload, request, result,
   ).unwrap()
-  let actual = @utf8.encode(@remote_site_protocol.remote_output_report_custody_json(custody))
+  let actual = @utf8.encode(
+      @remote_site_protocol.remote_output_report_custody_json(custody),
+    )
     .length()
     .to_int64()
   let bound = @remote_site_protocol.remote_output_report_custody_preflight_bytes(

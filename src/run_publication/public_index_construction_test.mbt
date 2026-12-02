@@ -93,7 +93,9 @@ test "public index geometry measures the actual sealed issuer including its iden
     )
     is Err(CommitIssuanceEncoding),
   )
-  let (retained, workspace) = @run_publication.publication_wire_construction_inventory(geometry).unwrap()
+  let (retained, workspace) = @run_publication.publication_wire_construction_inventory(
+    geometry,
+  ).unwrap()
   assert_true(retained.record_headers > 0L && retained.owned_utf16_units > 0L)
   assert_true(workspace.record_headers > retained.record_headers)
   assert_true(workspace.owned_wire_bytes >= geometry.bytes.to_int64())

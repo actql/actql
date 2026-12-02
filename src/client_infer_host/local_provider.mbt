@@ -44,7 +44,7 @@ fn composed_local_capacity(
   sequence : @relation.GeneratedSequence,
   limits : Limits,
   initial_prefix? : @relation.ExecutionCapacity,
-  phase_funded? : Bool = false,
+  phase_funded~ : Bool = false,
 ) -> @relation.ExecutionCapacity? {
   guard (match initial_prefix {
       Some(capacity) => Some(capacity)
@@ -252,12 +252,12 @@ pub fn composed_local_provider(
   limits : Limits,
   open : (Array[@local.ManagedProviderInput]) -> Result[Execution, Issue],
   project_issue : (Issue) -> @connector.FixedComputeIssue,
-  retain_completed? : (Execution) -> Bool = _ => true,
-  allow_cleanup? : (Execution) -> Bool = _ => true,
-  boundary_only? : Bool = false,
-  input_prefix? : @relation.GeneratedSequence? = None,
-  host_await_io? : Bool = false,
-  original_step? : (
+  retain_completed~ : (Execution) -> Bool = _ => true,
+  allow_cleanup~ : (Execution) -> Bool = _ => true,
+  boundary_only~ : Bool = false,
+  input_prefix~ : @relation.GeneratedSequence? = None,
+  host_await_io~ : Bool = false,
+  original_step~ : (
     (Execution) -> Result[Unit, @connector.FixedComputeIssue],
     (Execution, Bool) -> Result[Unit, @connector.FixedComputeIssue],
   )? = None,
@@ -288,13 +288,13 @@ pub fn composed_local_provider_with_workspace(
     @relation.GeneratedSequence?,
   ) -> Result[Execution, Issue],
   project_issue : (Issue) -> @connector.FixedComputeIssue,
-  retain_completed? : (Execution) -> Bool = _ => true,
-  allow_cleanup? : (Execution) -> Bool = _ => true,
-  boundary_only? : Bool = false,
-  input_prefix? : @relation.GeneratedSequence? = None,
-  host_await_io? : Bool = false,
-  portable_vm? : Bool = false,
-  original_step? : (
+  retain_completed~ : (Execution) -> Bool = _ => true,
+  allow_cleanup~ : (Execution) -> Bool = _ => true,
+  boundary_only~ : Bool = false,
+  input_prefix~ : @relation.GeneratedSequence? = None,
+  host_await_io~ : Bool = false,
+  portable_vm~ : Bool = false,
+  original_step~ : (
     (Execution) -> Result[Unit, @connector.FixedComputeIssue],
     (Execution, Bool) -> Result[Unit, @connector.FixedComputeIssue],
   )? = None,

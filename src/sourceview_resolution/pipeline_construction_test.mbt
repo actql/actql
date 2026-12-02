@@ -1,5 +1,7 @@
 ///|
-fn pipeline_construction_fixture(empty? : Bool = false) -> @sourceview_resolution.Resolved {
+fn pipeline_construction_fixture(
+  empty~ : Bool = false,
+) -> @sourceview_resolution.Resolved {
   let input = "{\"connector\":\"crm/main\",\"resource\":\"r\",\"view\":\"v\"}"
   let bodies = if empty {
     "{\"id\":\"a\",\"inputs\":{},\"steps\":[],\"results\":{\"r\":{}}}," +
@@ -28,7 +30,10 @@ test "pipeline constructor quotes actual three Stage groups and repeated occurre
   let resolved = pipeline_construction_fixture()
   assert_eq(@sourceview_resolution.count(resolved), 3)
   let inherited = @sourceview_resolution.work(resolved)
-  let quote = @sourceview_resolution.pipeline_preparation_construction(resolved, inherited + 23).unwrap()
+  let quote = @sourceview_resolution.pipeline_preparation_construction(
+    resolved,
+    inherited + 23,
+  ).unwrap()
   // Three Stage arrays plus the outer Array; three original entry records.
   // Shared Array units expand 4 arrays/6 slots; no row/schema/text maximum.
   assert_eq(quote.returned, {
@@ -46,7 +51,12 @@ test "pipeline constructor quotes actual three Stage groups and repeated occurre
     inherited + 23,
   )
   let registered = result.unwrap()
-  assert_true(physical_equal(@sourceview_resolution.pipeline_resolution(registered), resolved))
+  assert_true(
+    physical_equal(
+      @sourceview_resolution.pipeline_resolution(registered),
+      resolved,
+    ),
+  )
   assert_eq(@sourceview_resolution.pipeline_input_count(registered, 0), Some(2))
   assert_eq(@sourceview_resolution.pipeline_input_count(registered, 1), Some(1))
   assert_eq(@sourceview_resolution.pipeline_input_count(registered, 2), Some(0))
@@ -63,7 +73,9 @@ test "pipeline constructor quotes actual three Stage groups and repeated occurre
 test "pipeline constructor preserves original prefix refusal and partial name backing" {
   let resolved = pipeline_construction_fixture()
   let inherited = @sourceview_resolution.work(resolved)
-  let invalid = @sourceview_resolution.pipeline_preparation_construction(resolved, -1).unwrap()
+  let invalid = @sourceview_resolution.pipeline_preparation_construction(
+    resolved, -1,
+  ).unwrap()
   assert_eq(invalid.returned, {
     record_headers: 2L,
     reference_slots: 1L,
@@ -74,9 +86,15 @@ test "pipeline constructor preserves original prefix refusal and partial name ba
     reference_slots: 0L,
     scalar_words: 0L,
   })
-  assert_true(@sourceview_resolution.prepare_pipeline_inputs(resolved, -1) is Err(InvalidLimits))
+  assert_true(
+    @sourceview_resolution.prepare_pipeline_inputs(resolved, -1)
+    is Err(InvalidLimits),
+  )
   for extra in [-1, 0, 2, 3, 5] {
-    let quote = @sourceview_resolution.pipeline_preparation_construction(resolved, inherited + extra).unwrap()
+    let quote = @sourceview_resolution.pipeline_preparation_construction(
+      resolved,
+      inherited + extra,
+    ).unwrap()
     assert_eq(quote.returned, invalid.returned)
     assert_eq(quote.temporary, {
       record_headers: 3L,
@@ -84,13 +102,23 @@ test "pipeline constructor preserves original prefix refusal and partial name ba
       scalar_words: 23L,
     })
     assert_true(
-      @sourceview_resolution.prepare_pipeline_inputs(resolved, inherited + extra) is Err(WorkLimit),
+      @sourceview_resolution.prepare_pipeline_inputs(
+        resolved,
+        inherited + extra,
+      )
+      is Err(WorkLimit),
     )
   }
   // All Stage groups exist once the shared prefix3+3 fits, even when the
   // very first name cannot fit. One-short keeps its actual partial work.
-  let fit = @sourceview_resolution.pipeline_preparation_construction(resolved, inherited + 6).unwrap()
-  let success = @sourceview_resolution.pipeline_preparation_construction(resolved, inherited + 23).unwrap()
+  let fit = @sourceview_resolution.pipeline_preparation_construction(
+    resolved,
+    inherited + 6,
+  ).unwrap()
+  let success = @sourceview_resolution.pipeline_preparation_construction(
+    resolved,
+    inherited + 23,
+  ).unwrap()
   assert_eq(fit, success)
   let (result, spent) = @sourceview_resolution.observe_prepare_pipeline_inputs(
     resolved,
@@ -104,7 +132,10 @@ test "pipeline constructor preserves original prefix refusal and partial name ba
 test "pipeline constructor keeps empty Stage groups without invented entries" {
   let resolved = pipeline_construction_fixture(empty=true)
   assert_eq(@sourceview_resolution.count(resolved), 0)
-  let quote = @sourceview_resolution.pipeline_preparation_construction(resolved, @sourceview_resolution.work(resolved) + 3).unwrap()
+  let quote = @sourceview_resolution.pipeline_preparation_construction(
+    resolved,
+    @sourceview_resolution.work(resolved) + 3,
+  ).unwrap()
   assert_eq(quote.returned, {
     record_headers: 16L,
     reference_slots: 65L,
@@ -122,16 +153,27 @@ test "pipeline constructor keeps empty Stage groups without invented entries" {
   let registered = result.unwrap()
   assert_eq(spent, 3)
   for i in 0..<3 {
-    assert_eq(@sourceview_resolution.pipeline_input_count(registered, i), Some(0))
+    assert_eq(
+      @sourceview_resolution.pipeline_input_count(registered, i),
+      Some(0),
+    )
   }
-  assert_true(physical_equal(@sourceview_resolution.pipeline_resolution(registered), resolved))
+  assert_true(
+    physical_equal(
+      @sourceview_resolution.pipeline_resolution(registered),
+      resolved,
+    ),
+  )
 }
 
 ///|
 test "pipeline work envelope excludes original inherited work on success and refusal" {
   let resolved = pipeline_construction_fixture()
   let inherited = @sourceview_resolution.work(resolved)
-  assert_eq(@sourceview_resolution.pipeline_preparation_work_bound(resolved, -1), 0)
+  assert_eq(
+    @sourceview_resolution.pipeline_preparation_work_bound(resolved, -1),
+    0,
+  )
   for
     (extra, expected_spent) in [
       (-1, 0),
@@ -144,9 +186,13 @@ test "pipeline work envelope excludes original inherited work on success and ref
       (23, 23),
     ] {
     let maximum = inherited + extra
-    let bound = @sourceview_resolution.pipeline_preparation_work_bound(resolved, maximum)
-    assert_eq(bound, Int::max(0, extra))
-    let (result, spent) = @sourceview_resolution.observe_prepare_pipeline_inputs(resolved, maximum)
+    let bound = @sourceview_resolution.pipeline_preparation_work_bound(
+      resolved, maximum,
+    )
+    assert_eq(bound, Int32::max(0, extra))
+    let (result, spent) = @sourceview_resolution.observe_prepare_pipeline_inputs(
+      resolved, maximum,
+    )
     assert_eq(spent, expected_spent)
     assert_true(spent <= bound)
     if extra == 23 {

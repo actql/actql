@@ -1,7 +1,7 @@
 ///|
 fn scored_body(
   declarations : String,
-  type_? : String = "{\"nullable\":false,\"type\":\"number\"}",
+  type_~ : String = "{\"nullable\":false,\"type\":\"number\"}",
 ) -> String {
   "{\"output_carrier\":\"relation\",\"schema\":{\"additional_properties\":false,\"fields\":{\"score\":" +
   type_ +
@@ -36,7 +36,11 @@ test "input score declaration retains independent identity and bounded indexed o
   assert_false(@encode.finish(writer).contains("score_contracts"))
   let (size, nodes) = @local_relation_snapshot.usage(snapshot)
   assert_true(
-    @local_relation_snapshot.read(bytes, expected, { max_bytes: size, max_nodes: nodes, max_depth: 100, })
+    @local_relation_snapshot.read(bytes, expected, {
+      max_bytes: size,
+      max_nodes: nodes,
+      max_depth: 100,
+    })
     is Ok(_),
   )
   assert_true(
@@ -69,7 +73,8 @@ test "score assertions validate their own fields type and closed semantics" {
     ] {
     let bytes = @utf8.encode(scored_body(declaration))
     assert_true(
-      @local_relation_snapshot.read(bytes, "sha256:" + @sha.hex(bytes), caps()) is Err(InvalidSnapshot),
+      @local_relation_snapshot.read(bytes, "sha256:" + @sha.hex(bytes), caps())
+      is Err(InvalidSnapshot),
     )
   }
   let declaration = "{\"score\":{\"domain\":\"r\",\"higher_is_better\":true,\"normalization\":\"n\",\"range\":[0,1]}}"
@@ -79,14 +84,26 @@ test "score assertions validate their own fields type and closed semantics" {
     ] {
     let bytes = @utf8.encode(scored_body(declaration, type_~))
     assert_true(
-      @local_relation_snapshot.read(bytes, "sha256:" + @sha.hex(bytes), caps()) is Err(InvalidSnapshot),
+      @local_relation_snapshot.read(bytes, "sha256:" + @sha.hex(bytes), caps())
+      is Err(InvalidSnapshot),
     )
   }
   for d in [declaration, "{}"] {
     let body = scored_body(d)
     let bytes = @utf8.encode(body)
-    let snapshot = @local_relation_snapshot.read(bytes, "sha256:" + @sha.hex(bytes), caps()).unwrap()
-    assert_eq(@local_relation_snapshot.score_count(snapshot), if d == "{}" { 0 } else { 1 })
+    let snapshot = @local_relation_snapshot.read(
+      bytes,
+      "sha256:" + @sha.hex(bytes),
+      caps(),
+    ).unwrap()
+    assert_eq(
+      @local_relation_snapshot.score_count(snapshot),
+      if d == "{}" {
+        0
+      } else {
+        1
+      },
+    )
     let writer = @encode.writer(10000, 1000, 100)
     @local_relation_snapshot.emit(snapshot, writer)
     assert_eq(@encode.finish(writer), body)

@@ -78,7 +78,10 @@ test "Graph refuses unsupported mapping syntax without reinterpretation" {
       "GRAPH (NODE TABLES (rows KEY (id) DYNAMIC LABEL (kind)))", "GRAPH (NODE TABLES (rows KEY (id)) EDGE TABLES (edges KEY (id) SOURCE KEY (src) REFERENCES missing.part DESTINATION KEY (dst) REFERENCES rows))",
       "CREATE PROPERTY GRAPH g NODE TABLES (rows KEY (id))", "graph(nodes: {from: rows, id: \"id\"})",
     ] {
-    assert_true(@query_syntax.parse_graph(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_graph(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 

@@ -1,7 +1,7 @@
 ///|
 fn product_placement_fixture(
   platform_root : String,
-  launcher_root? : String = "/consumer/node_modules/actql",
+  launcher_root~ : String = "/consumer/node_modules/actql",
 ) -> Result[ClientNativeProductPlacement, ClientNativeLocalRuntimeIssue] {
   prepare_client_native_product_placement(
     product_inventory_fixture(product_inventory_fixture_0, package_name="actql").unwrap(),

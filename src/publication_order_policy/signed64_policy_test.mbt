@@ -1,6 +1,6 @@
 ///|
 test "publication fallback retains signed64 order without admitting Array values" {
-  let no_lineage : Int? = None
+  let no_lineage : Int32? = None
   for nullable in [false, true] {
     let s = @schema.from_fields(
       [

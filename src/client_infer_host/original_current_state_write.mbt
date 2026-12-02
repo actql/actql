@@ -41,9 +41,9 @@ pub fn prepare_original_model_current_state_writer(
   active : Execution,
   scope : @publication_host.ClientModelReadScope,
   park : @publication_host.ClientModelResourcePark,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[OriginalModelCurrentStateWriter, @resources.OriginalStateWriteIssue] {
   guard original_model_resource_park_current(active, scope, park) is Some(_) else {
     return Err(@resources.Original(@resources.ChangedOriginalState))
@@ -78,7 +78,7 @@ pub fn advance_original_model_current_state_writer(
   scope : @publication_host.ClientModelReadScope,
   park : @publication_host.ClientModelResourcePark,
   value : OriginalModelCurrentStateWriter,
-  quantum : Int,
+  quantum : Int32,
 ) -> @resources.OriginalStateWritePoll {
   guard value.park is Some(original) && physical_equal(original, park) else {
     return @resources.StateWriteFailed(
@@ -151,7 +151,7 @@ pub fn advance_original_model_current_state_write(
   scope : @publication_host.ClientModelReadScope,
   park : @publication_host.ClientModelResourcePark,
   value : @publication_host.ClientModelCurrentStateWrite,
-  quantum : Int,
+  quantum : Int32,
 ) -> @resources.OriginalStateWritePoll {
   guard original_model_resource_park_current(active, scope, park) is Some(_) &&
     active.run_binding is Some(bound) &&

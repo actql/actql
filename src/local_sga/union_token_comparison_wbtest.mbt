@@ -41,7 +41,7 @@ fn union_token_carrier() -> @carrier.Carrier {
 ///|
 fn union_token_input(
   carrier : @carrier.Carrier,
-  conflict? : Bool = false,
+  conflict~ : Bool = false,
 ) -> @storage.Storage {
   let builder = @storage.prepare(
     carrier,
@@ -168,7 +168,7 @@ test "union selected token comparison has independently counted exact and one sh
       active.remaining = ceiling
       let mut total = 0
       while total < ceiling {
-        let budget = Int::min(quantum, ceiling - total)
+        let budget = Int32::min(quantum, ceiling - total)
         assert_true(
           advance_union_fold(active, budget) is UnionFoldContinue(used) &&
           used == budget,

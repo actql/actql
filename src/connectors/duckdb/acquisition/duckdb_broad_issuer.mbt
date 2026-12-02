@@ -48,7 +48,7 @@ pub fn prepare_duckdb_query_issuer(
   contracts : @planning.QueryEvidenceContracts,
   requirement : @planning.QueryRequirement,
   process_nonce : String,
-  max_nonce_chars : Int,
+  max_nonce_chars : Int32,
   transport_matches : (DuckDBBroadAttempt) -> Bool,
 ) -> Result[DuckDBQueryIssuer, DuckDBEvidenceIssue] {
   @planning.register_query_evidence_issuer(
@@ -231,7 +231,7 @@ pub fn verify_duckdb_broad_records(
 ///|
 pub fn duckdb_broad_record_at(
   records : DuckDBBroadRecords,
-  index : Int,
+  index : Int32,
 ) -> (@encode.EncodedDocument, String)? {
   @planning.query_evidence_record_at(records.issued, index)
 }

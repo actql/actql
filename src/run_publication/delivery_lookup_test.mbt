@@ -40,7 +40,9 @@ test "delivery lookup matches each original scope field without a renewed grant"
     attempt_id: "original-read",
   }
   assert_true(
-    @run_publication.delivery_attempt_lookup_matches_scope(attempt, grant, scope).unwrap(),
+    @run_publication.delivery_attempt_lookup_matches_scope(
+      attempt, grant, scope,
+    ).unwrap(),
   )
   for
     changed in [
@@ -53,12 +55,20 @@ test "delivery lookup matches each original scope field without a renewed grant"
       { ..scope, attempt_id: "foreign", },
     ] {
     assert_false(
-      @run_publication.delivery_attempt_lookup_matches_scope(attempt, grant, changed).unwrap(),
+      @run_publication.delivery_attempt_lookup_matches_scope(
+        attempt, grant, changed,
+      ).unwrap(),
     )
   }
-  assert_false(@run_publication.result_read_grant_valid_at(grant, "2026-09-20T00:00:00.000Z"))
+  assert_false(
+    @run_publication.result_read_grant_valid_at(
+      grant, "2026-09-20T00:00:00.000Z",
+    ),
+  )
   assert_true(
-    @run_publication.delivery_attempt_lookup_matches_scope(attempt, grant, scope).unwrap(),
+    @run_publication.delivery_attempt_lookup_matches_scope(
+      attempt, grant, scope,
+    ).unwrap(),
   )
   assert_eq(
     @run_publication.delivery_attempt_read_grant_cid(attempt),
@@ -117,7 +127,9 @@ test "delivery lookup refuses foreign original grant and ungranted serialization
     16,
   ).unwrap()
   assert_true(
-    @run_publication.delivery_attempt_lookup_matches_scope(attempt, foreign, scope)
+    @run_publication.delivery_attempt_lookup_matches_scope(
+      attempt, foreign, scope,
+    )
     is Err(DeliveryIssuanceReferenceMismatch("delivery_attempt_grant")),
   )
   let invalid_format = delivery_test_contract(
@@ -133,7 +145,9 @@ test "delivery lookup refuses foreign original grant and ungranted serialization
     "\",\"serialization_contract_cid\":\"sha256:61035606b44ad7f4dc24127825bcc46636f40ce5e06881cf9c97996dcb3bde84\"}",
   )
   assert_true(
-    @run_publication.delivery_attempt_lookup_matches_scope(invalid_format, grant, scope)
+    @run_publication.delivery_attempt_lookup_matches_scope(
+      invalid_format, grant, scope,
+    )
     is Err(DeliveryIssuanceReferenceMismatch("grant.formats")),
   )
 }

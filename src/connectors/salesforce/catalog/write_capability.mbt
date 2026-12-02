@@ -84,16 +84,16 @@ fn capability_field(
 }
 
 ///|
-let write_capability_nodes : Int = 100000
+let write_capability_nodes : Int32 = 100000
 
 ///|
-let write_capability_depth : Int = 8
+let write_capability_depth : Int32 = 8
 
 ///|
 /// Original writer limits, shared with its constructor inventory. This pure
 /// metadata projects no capability, current authority or caller allowance.
 pub fn write_capability_construction_limits(
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> @source.ParseLimits? {
   if max_bytes < 1 || max_bytes > 1000000 {
     return None
@@ -112,8 +112,8 @@ pub fn write_capability_construction_limits(
 /// The root and either existing binding emit fewer than64 nodes.
 pub fn write_capability_generated_construction_limits(
   original : @source.ParseLimits,
-  fields : Int,
-  references_per_field : Int,
+  fields : Int32,
+  references_per_field : Int32,
 ) -> @source.ParseLimits? {
   if fields < 1 || references_per_field < 0 {
     return None
@@ -133,7 +133,7 @@ pub fn prepare_write_capability_evidence(
   request : SingleWriteRequest,
   runtime_bundle_cid : String,
   route : WriteCapabilityRoute,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[WriteCapabilityEvidence, WriteCapabilityIssue] {
   if max_bytes < 1 ||
     max_bytes > 1000000 ||

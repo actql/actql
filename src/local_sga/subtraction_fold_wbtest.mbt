@@ -23,9 +23,9 @@ fn subtraction_fold_input(
   carrier : @carrier.Carrier,
   nodes : Array[Double],
   edges : Array[Double],
-  conflict? : Bool = false,
-  p? : String = "2",
-  null_node? : Double? = None,
+  conflict~ : Bool = false,
+  p~ : String = "2",
+  null_node~ : Double? = None,
 ) -> @storage.Storage {
   let builder = @storage.prepare(
     carrier,
@@ -68,7 +68,7 @@ fn subtraction_fold_prepare(
   left : @storage.Storage,
   right : @storage.Storage,
   merge : String,
-  work? : Int = 100000,
+  work~ : Int32 = 100000,
 ) -> (UnionFoldPreparation, @storage.Builder) {
   let checked = subtraction_fold_checked(carrier, merge)
   let builder = @storage.prepare(

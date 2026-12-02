@@ -123,8 +123,8 @@ pub fn admit_remote_output_plan_json(
   body : String,
   output : RemotePollOutput,
   subject : RemoteManagedOutputSubject,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[RemoteOutputPlan, DispatchIssue] {
   try {

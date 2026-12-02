@@ -4,7 +4,7 @@
 // as unordered objects; borrowed canonical subtrees use ordered frames.
 pub fn installed_effect_public_receipt_inventory(
   slots : Int64,
-  depth : Int,
+  depth : Int32,
 ) -> Int64? {
   let levels = depth.to_int64()
   guard @shape.collection_construction_extent({
@@ -42,11 +42,11 @@ pub fn installed_effect_public_receipt_inventory(
 
 ///|
 pub fn installed_effect_public_receipt_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  max_bytes : Int,
-  max_nodes : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
   inventory : Int64,
 ) -> @execution.ExecutionCapacity? {
   // The existing run_receipt seal adds one fixed self-CID field. Unlike the

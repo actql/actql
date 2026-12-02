@@ -13,29 +13,29 @@ pub(all) enum Resource {
 
 ///|
 pub(all) struct FrontendLimits {
-  max_tokens : Int
-  max_syntax_nodes : Int
-  max_syntax_depth : Int
-  max_literal_bytes : Int
-  max_symbol_count : Int
-  max_generated_steps : Int
-  max_generated_fields : Int
-  max_lowering_work : Int
+  max_tokens : Int32
+  max_syntax_nodes : Int32
+  max_syntax_depth : Int32
+  max_literal_bytes : Int32
+  max_symbol_count : Int32
+  max_generated_steps : Int32
+  max_generated_fields : Int32
+  max_lowering_work : Int32
 }
 
 ///|
 priv suberror LimitAbort {
-  LimitAbort(Resource, Int)
+  LimitAbort(Resource, Int32)
 }
 
 ///|
 priv struct Budget {
-  caps : Array[Int]
-  used : Array[Int]
+  caps : Array[Int32]
+  used : Array[Int32]
 }
 
 ///|
-fn resource_index(resource : Resource) -> Int {
+fn resource_index(resource : Resource) -> Int32 {
   match resource {
     Tokens => 0
     SyntaxNodes => 1
@@ -70,8 +70,8 @@ fn budget(limits : FrontendLimits) -> Budget? {
 fn Budget::charge(
   self : Budget,
   resource : Resource,
-  amount : Int,
-  at : Int,
+  amount : Int32,
+  at : Int32,
 ) -> Unit raise LimitAbort {
   let index = resource_index(resource)
   if resource == SyntaxDepth {
@@ -88,7 +88,7 @@ fn Budget::charge(
 }
 
 ///|
-fn Budget::left(self : Budget, resource : Resource) -> Int {
+fn Budget::left(self : Budget, resource : Resource) -> Int32 {
   let index = resource_index(resource)
   self.caps[index] - self.used[index]
 }
@@ -96,6 +96,6 @@ fn Budget::left(self : Budget, resource : Resource) -> Int {
 ///|
 /// Observed frontend accounting for an immutable, successfully admitted source.
 /// Depth is a peak; all other values are cumulative across the whole document.
-pub fn usage(parsed : Parsed, resource : Resource) -> Int {
+pub fn usage(parsed : Parsed, resource : Resource) -> Int32 {
   parsed.usage[resource_index(resource)]
 }

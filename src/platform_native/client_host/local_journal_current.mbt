@@ -29,7 +29,7 @@ fn NativeLocalHostConnection::check_binding_sqlite_fence(
 ///|
 fn NativeLocalHostConnection::check_binding_read_original(
   self : NativeLocalHostConnection,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self.observe_binding_read_original(construction~).map(_ => ())
 }
@@ -37,7 +37,7 @@ fn NativeLocalHostConnection::check_binding_read_original(
 ///|
 fn NativeLocalHostConnection::observe_binding_read_original(
   self : NativeLocalHostConnection,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[@filesystem.NativeFileGeneration, NativeLocalAdoptionIssue] {
   match self.session.check_original(construction~) {
     Ok(_) => ()

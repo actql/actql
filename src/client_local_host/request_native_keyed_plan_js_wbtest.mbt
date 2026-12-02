@@ -4,8 +4,8 @@ fn native_keyed_plan_test_parent(
   environment : @checked.CheckEnvironment,
   current : () -> Bool,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientEffectComputation,
 ) raise {
   let (parent, child, _, input) = registration_parent_fixture(
@@ -162,7 +162,7 @@ test "keyed first Plan current loss refuses before constructors and keeps origin
 ///|
 test "keyed original construction survives post-measurement current refusal until the same Request abort" {
   let armed = Ref(false)
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let current = () => {
     match selected.val {
       Some(parent) if armed.val =>

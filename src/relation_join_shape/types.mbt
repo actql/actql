@@ -59,18 +59,18 @@ pub(all) enum Obligation {
 ///|
 #derive(Eq, Debug)
 pub(all) struct Limits {
-  max_work : Int
-  max_text_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_text_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct Usage {
-  work : Int
-  text_bytes : Int
-  nodes : Int
+  work : Int32
+  text_bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -170,12 +170,12 @@ pub fn keys(v : CheckedJoin) -> Array[KeyPair] {
 }
 
 ///|
-pub fn key_count(v : CheckedJoin) -> Int {
+pub fn key_count(v : CheckedJoin) -> Int32 {
   v.keys.length()
 }
 
 ///|
-pub fn key_at(v : CheckedJoin, index : Int) -> KeyPair? {
+pub fn key_at(v : CheckedJoin, index : Int32) -> KeyPair? {
   v.keys.get(index)
 }
 
@@ -186,13 +186,13 @@ pub fn projection(v : CheckedJoin) -> Array[Projection]? {
 
 ///|
 /// O(1); None preserves the original absence of an authored projection.
-pub fn projection_count(v : CheckedJoin) -> Int? {
+pub fn projection_count(v : CheckedJoin) -> Int32? {
   v.projection.map(p => p.length())
 }
 
 ///|
 /// Retains the original projection occurrence without copying its array.
-pub fn projection_at(v : CheckedJoin, index : Int) -> Projection? {
+pub fn projection_at(v : CheckedJoin, index : Int32) -> Projection? {
   match v.projection {
     Some(fields) => fields.get(index)
     None => None
@@ -216,13 +216,13 @@ pub fn pending_validations(v : CheckedJoin) -> Array[Obligation] {
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn pending_validation_count(v : CheckedJoin) -> Int {
+pub fn pending_validation_count(v : CheckedJoin) -> Int32 {
   v.pending.length()
 }
 
 ///|
 /// O(1); invalid indices return None. Retains authored obligation order.
-pub fn pending_validation_at(v : CheckedJoin, index : Int) -> Obligation? {
+pub fn pending_validation_at(v : CheckedJoin, index : Int32) -> Obligation? {
   v.pending.get(index)
 }
 
@@ -239,9 +239,9 @@ pub(all) suberror Stop {
 ///|
 pub(all) struct Budget {
   limits : Limits
-  mut work : Int
-  mut text : Int
-  mut nodes : Int
+  mut work : Int32
+  mut text : Int32
+  mut nodes : Int32
 }
 
 ///|
@@ -269,7 +269,7 @@ pub fn[T] decoded(
 pub fn spend(
   b : Budget,
   source : @decode.Cursor,
-  n? : Int = 1,
+  n~ : Int32 = 1,
 ) -> Unit raise Stop {
   if n < 0 || n > b.work {
     fail(source, BudgetExceeded)
@@ -360,7 +360,7 @@ pub fn contract_preflight(
   b : Budget,
   source : @decode.Cursor,
   root : @contract.Contract,
-  depth? : Int = 0,
+  depth~ : Int32 = 0,
 ) -> Unit raise Stop {
   let work = [(root, depth)]
   while work.pop() is Some((c, depth)) {

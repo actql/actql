@@ -1,10 +1,10 @@
 ///|
 priv enum RegexReplacePhase {
   FindMatch
-  FindFrom(Int)
-  CopyUnmatched(Int)
-  ReplacementPart(Int)
-  CopyReplacement(Int, String, Int, Int)
+  FindFrom(Int32)
+  CopyUnmatched(Int32)
+  ReplacementPart(Int32)
+  CopyReplacement(Int32, String, Int32, Int32)
   CopyTail
 }
 
@@ -17,7 +17,7 @@ priv struct RegexReplaceFrame {
   mut replacements_left : Int64
   mut remaining_bytes : Int64
   mut phase : RegexReplacePhase
-  mut position : Int
+  mut position : Int32
   mut previous_match : Bool
   mut selected : @regex.Match?
 }
@@ -76,9 +76,9 @@ fn start_regex_replace(
 fn append_regex_replacement_scalar(
   state : RegexReplaceFrame,
   text : String,
-  position : Int,
-  end : Int,
-) -> Result[Int, EvalIssue] {
+  position : Int32,
+  end : Int32,
+) -> Result[Int32, EvalIssue] {
   let expression = state.output.expression
   guard text_function_scalar(text, position)
     is Some((scalar, next, width, wire)) &&
@@ -103,7 +103,7 @@ fn append_regex_replacement_scalar(
 ///|
 fn advance_past_empty_regex_match(
   state : RegexReplaceFrame,
-  end : Int,
+  end : Int32,
 ) -> Result[Unit, EvalIssue] {
   let input = state.output.input
   if end == input.length() {
@@ -124,7 +124,7 @@ fn advance_past_empty_regex_match(
 ///|
 fn advance_regex_replacement_part(
   state : RegexReplaceFrame,
-  index : Int,
+  index : Int32,
 ) -> Result[Unit, EvalIssue] {
   let expression = state.output.expression
   let invalid = { kind: Scalar(InvalidOperand), expression, }

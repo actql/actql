@@ -3,10 +3,10 @@
 // No HostJournal/public Run or installed-package acceptance is claimed here.
 fn resource_lifecycle_execute_sql(
   sql : String,
-  format? : String = "sql",
-  memory? : Int64? = None,
-  source_free_max_work? : Int? = None,
-  observe_limits? : Bool = false,
+  format~ : String = "sql",
+  memory~ : Int64? = None,
+  source_free_max_work~ : Int32? = None,
+  observe_limits~ : Bool = false,
 ) -> Array[String] raise {
   let policy = client_local_resource_policy()
   let environment = collection_capacity_selected_environment(
@@ -268,7 +268,7 @@ test "unfiltered and all-pass filtered ten-thousand rows share original resource
 }
 
 ///|
-fn resource_lifecycle_boundary_rows(count : Int) -> Unit raise {
+fn resource_lifecycle_boundary_rows(count : Int32) -> Unit raise {
   let digits = Array::makei(10, n => "SELECT " + n.to_string() + " AS n").join(
     " UNION ALL ",
   )

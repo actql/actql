@@ -4,7 +4,7 @@
 #export_name("coordinatorHolderTerminalReportAdmit")
 pub fn coordinator_holder_terminal_report_admit(
   body : String,
-  maximum : Int,
+  maximum : Int32,
 ) -> Result[@remote.RemoteHolderTerminalReport, @remote.DispatchIssue] {
   @remote.admit_remote_holder_terminal_report_json(body, maximum)
 }

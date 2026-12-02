@@ -3,18 +3,18 @@ pub enum SourceRowsIssue {
   InvalidLimits
   StageCountMismatch
   BudgetExceeded
-  Stage(Int, @sourceviews.KeyedRowsIssue)
-  InvalidVisit(Int, Int)
-  InvalidClaim(Int, Int)
-  Target(Int, Int, @step_bounds.TargetRowsIssue)
-  SourceInput(Int, Int, @step_bounds.SourceInputRowsIssue)
+  Stage(Int32, @sourceviews.KeyedRowsIssue)
+  InvalidVisit(Int32, Int32)
+  InvalidClaim(Int32, Int32)
+  Target(Int32, Int32, @step_bounds.TargetRowsIssue)
+  SourceInput(Int32, Int32, @step_bounds.SourceInputRowsIssue)
 }
 
 ///|
 struct SourceRowContexts {
   requests : SourceRequestContexts
   stages : Array[@sourceviews.KeyedRowBounds]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -22,8 +22,8 @@ struct SourceRowContexts {
 /// successful TargetRows. Request classification determines each left target.
 fn prepare_source_row_bounds(
   requests : SourceRequestContexts,
-  locations : Array[Array[(Int, Int)]],
-  max_work : Int,
+  locations : Array[Array[(Int32, Int32)]],
+  max_work : Int32,
 ) -> Result[SourceRowContexts, SourceRowsIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -107,7 +107,7 @@ fn prepare_source_row_bounds(
 pub fn check_source_row_bounds(
   requests : SourceRequestContexts,
   bounds : Array[Array[@step_bounds.TargetRows]],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[SourceRowContexts, SourceRowsIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -146,14 +146,14 @@ pub fn source_rows_requests(v : SourceRowContexts) -> SourceRequestContexts {
 }
 
 ///|
-pub fn source_rows_work(v : SourceRowContexts) -> Int {
+pub fn source_rows_work(v : SourceRowContexts) -> Int32 {
   v.work
 }
 
 ///|
 pub fn source_rows_stage(
   v : SourceRowContexts,
-  i : Int,
+  i : Int32,
 ) -> @sourceviews.KeyedRowBounds? {
   v.stages.get(i)
 }

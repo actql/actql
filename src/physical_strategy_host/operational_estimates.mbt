@@ -2,13 +2,13 @@
 /// A descriptive observation, never a prediction interval or dispatch grant.
 #derive(Eq, Debug)
 pub(all) struct OperationalTimeReference {
-  position : Int
-  task : Int
+  position : Int32
+  task : Int32
   quantity : String
   median_ms : Double?
   minimum_ms : Double?
   maximum_ms : Double?
-  sample_count : Int
+  sample_count : Int32
   unknown_reason : String?
 }
 

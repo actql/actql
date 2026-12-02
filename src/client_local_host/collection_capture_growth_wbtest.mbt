@@ -1,9 +1,9 @@
 ///|
 fn collection_capture_execution_case(
   refuse : Bool,
-  finalization_quantum? : Int = 64,
-  memory? : Int64 = 1073741824L,
-  retention_refuse? : Bool = false,
+  finalization_quantum~ : Int32 = 64,
+  memory~ : Int64 = 1073741824L,
+  retention_refuse~ : Bool = false,
 ) -> Unit raise {
   let digits : Array[String] = []
   for n in 0..<10 {
@@ -62,7 +62,7 @@ fn collection_capture_execution_case(
   assert_true(demand.name_bytes > 500000)
   assert_eq(plan.execution.rows.output_values.max_text_bytes, demand.name_bytes)
   assert_eq(plan.execution.rows.input_values.max_text_bytes, demand.name_bytes)
-  let mut filter : (Int, Int)? = None
+  let mut filter : (Int32, Int32)? = None
   for task, sequence in original.sequences {
     for index in 0..<@execution.generated_sequence_step_count(sequence) {
       if @execution.generated_sequence_step_at(sequence, index)
@@ -121,7 +121,7 @@ fn collection_capture_execution_case(
     @builtin.configured_host_driver(setup),
   )
   let blocker : Ref[@resources.CapacityReservation?] = Ref(None)
-  let attempts_before_filter : Ref[Int?] = Ref(None)
+  let attempts_before_filter : Ref[Int32?] = Ref(None)
   let current = if refuse || retention_refuse {
     fn() {
       let usage = @resources.ledger_usage(ledger)
@@ -303,7 +303,7 @@ test "collection finalization keeps exact rows at the installed Node quantum" {
 fn collection_cross_text_proof_case(
   sql : String,
   expected : Bool,
-  fallback_text? : Int = 500000,
+  fallback_text~ : Int32 = 500000,
 ) -> Unit raise {
   let prepared = collection_capacity_selected_prepared(sql, 100)
   let assets = @publication_host.client_local_product_assets()
@@ -619,8 +619,8 @@ test "ordinary literal Array entry demand funds the original constructor and pre
             Ok(@execution.ExpressionContinue) => ()
             Ok(
               @execution.ExpressionComplete(
-                @execution.Captured(@admitted.Array(items))
-              )
+                @execution.Captured(@admitted.Array(items)),
+              ),
             ) => {
               assert_true(entries > 10000)
               assert_eq(@admitted.element_count(items), 4000)

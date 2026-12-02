@@ -176,7 +176,7 @@ test "managed view issuer cancellation during verification prevents receipt resu
     100,
     managed_test_measure_limits(),
   ).unwrap()
-  let holder : Ref[ManagedViewOutputPort[Unit, Int]?] = Ref(None)
+  let holder : Ref[ManagedViewOutputPort[Unit, Int32]?] = Ref(None)
   let foreign = managed_retention_test_stream(owner)
   assert_true(
     prepare_managed_view_output_port(plan, foreign, (_ : Unit) => None)

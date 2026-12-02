@@ -15,32 +15,32 @@ fn request_subgraph_original_cause(
               Program(
                 Pipeline(
                   _,
-                  { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. }
-                )
-              )
-            )
+                  { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. },
+                ),
+              ),
+            ),
           )
           | BindingPreparationSource(
             SourceProgram(
               Program(
                 Pipeline(
                   _,
-                  { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. }
-                )
-              )
+                  { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. },
+                ),
+              ),
             ),
-            _
-          )
-        )
-      )
+            _,
+          ),
+        ),
+      ),
     ) => "checked_subgraph_support_gap"
     Publication(
       Frontend(
         QueryLowering(
           BindingPreparation(SourceProgram(Program(Pipeline(_, _))))
-          | BindingPreparationSource(SourceProgram(Program(Pipeline(_, _))), _)
-        )
-      )
+          | BindingPreparationSource(SourceProgram(Program(Pipeline(_, _))), _),
+        ),
+      ),
     ) => "other_original_pipeline_refusal"
     _ => "other_original_request_cause"
   }
@@ -93,14 +93,14 @@ test "Request published Subgraph support gap retains original typed cause and pu
   |> ignore
   client_program_finish_request_submitted_intent(parent, receipt).unwrap()
   let checked = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    request_subgraph_original_fixture_source(captured),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      receipt,
+      request_subgraph_original_fixture_source(captured),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(
@@ -149,14 +149,14 @@ test "Request published malformed Subgraph stays protected and authority remains
     |> ignore
     client_program_finish_request_submitted_intent(parent, receipt).unwrap()
     let checked = client_program_prepare_request_source_computation(
-      parent,
-      receipt,
-      request_subgraph_original_fixture_source(captured),
-      request_diagnostic_test_json("null"),
-      environment,
-      publication,
-      None,
-    ).0
+        parent,
+        receipt,
+        request_subgraph_original_fixture_source(captured),
+        request_diagnostic_test_json("null"),
+        environment,
+        publication,
+        None,
+      ).0
     let result = match checked {
       Ok(_) =>
         client_program_finish_request_computation(
@@ -178,26 +178,26 @@ test "Request published malformed Subgraph stays protected and authority remains
     loader, "subgraph-common-where-selector-gap",
   )
   let foreign = client_program_prepare_request_source_computation(
-    parent,
-    request_diagnostic_test_receipt(),
-    request_subgraph_original_fixture_source(captured),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      request_diagnostic_test_receipt(),
+      request_subgraph_original_fixture_source(captured),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   assert_true(foreign is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(foreign), None)
   @client_local_host.abort_request_preparation_after_cleanup(parent).unwrap()
   let retired = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    request_subgraph_original_fixture_source(captured),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      receipt,
+      request_subgraph_original_fixture_source(captured),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   assert_true(retired is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(retired), None)
 }

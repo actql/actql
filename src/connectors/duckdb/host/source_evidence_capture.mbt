@@ -12,10 +12,10 @@ pub fn capture_native_host_source(
   run : NativeHostRun,
   observation : @duckdb_query.DuckDBNativeObservation,
   retained : Bool,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[NativeHostSourceCapture, @query.CapturedSourceIssue] {
   if !verify_native_host(run, observation) {
     return Err(Unavailable)

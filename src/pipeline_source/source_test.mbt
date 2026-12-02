@@ -56,7 +56,9 @@ fn collected(steps : String) -> @collection.Collected {
 }
 
 ///|
-fn rendered(steps : @pipeline_source.Steps) -> String raise @encode.EncodeFailure {
+fn rendered(
+  steps : @pipeline_source.Steps,
+) -> String raise @encode.EncodeFailure {
   let writer = @encode.writer(1000000, 100000, 1000)
   @pipeline_source.emit(steps, writer)
   @encode.finish(writer)
@@ -86,11 +88,23 @@ test "step source replaces complete expression slots and retains unbound direct 
     max_work=100000,
   ).unwrap()
   assert_eq(rendered(steps), rendered(same))
-  assert_true(!physical_equal(@pipeline_source.collection(steps), @pipeline_source.collection(same)))
+  assert_true(
+    !physical_equal(
+      @pipeline_source.collection(steps),
+      @pipeline_source.collection(same),
+    ),
+  )
   let exact = @pipeline_source.work(steps)
-  assert_eq(rendered(@pipeline_source.prepare(owner, max_work=exact).unwrap()), rendered(steps))
-  assert_true(@pipeline_source.prepare(owner, max_work=exact - 1) is Err(WorkLimit))
-  assert_true(@pipeline_source.prepare(owner, max_work=-1) is Err(InvalidLimits))
+  assert_eq(
+    rendered(@pipeline_source.prepare(owner, max_work=exact).unwrap()),
+    rendered(steps),
+  )
+  assert_true(
+    @pipeline_source.prepare(owner, max_work=exact - 1) is Err(WorkLimit),
+  )
+  assert_true(
+    @pipeline_source.prepare(owner, max_work=-1) is Err(InvalidLimits),
+  )
 }
 
 ///|
@@ -145,7 +159,10 @@ test "ordered derive keeps its array shape and shadowed slots without completion
       #|[{"derive":[{"amount":{"add":[{"field":"amount"},{"literal":1}]}},{"y":{"add":[{"field":"amount"},{"$param":"n"}]}}]},{"select":["y"]},{"derive":{}},{"sort":[]}]
     ),
   )
-  assert_eq(rendered(@pipeline_source.prepare(collected("[]"), max_work=1).unwrap()), "[]")
+  assert_eq(
+    rendered(@pipeline_source.prepare(collected("[]"), max_work=1).unwrap()),
+    "[]",
+  )
 }
 
 ///|

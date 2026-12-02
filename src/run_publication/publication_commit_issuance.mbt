@@ -44,9 +44,9 @@ fn publication_inventory_entries(
 fn finish_publication_body(
   name : String,
   writer : @encode.Writer,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationCommitIssuanceIssue] {
   let body = @encode.finish(writer) catch {
     _ => return Err(CommitIssuanceEncoding)
@@ -70,9 +70,9 @@ pub fn issue_publication_request(
   publication_policy_cid : String,
   publication_target_cid : String,
   requested_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationCommitIssuanceIssue] {
   if run_definition.name != "run_definition" {
     return Err(CommitIssuanceWrongContract)
@@ -130,9 +130,9 @@ pub fn issue_publication_attempt(
   fence_cid : String,
   external_idempotency_key : String?,
   started_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationCommitIssuanceIssue] {
   if request.name != "publication_request" ||
     run_definition.name != "run_definition" {
@@ -289,9 +289,9 @@ pub fn issue_public_index_entry(
   request : PublicationContract,
   attempt : PublicationContract,
   committed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationCommitIssuanceIssue] {
   let inputs = match
     public_index_entry_inputs(
@@ -378,9 +378,9 @@ pub fn publication_index_scope_storage_key(
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, PublicationCommitIssuanceIssue] {
   if namespace_id.is_empty() ||
     !valid_contract_cid(authority_scope_cid) ||
@@ -413,9 +413,9 @@ pub fn publication_index_scope_storage_key(
 ///|
 pub fn publication_index_storage_key(
   index : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, PublicationCommitIssuanceIssue] {
   if index.name != "public_index_entry" {
     return Err(CommitIssuanceWrongContract)
@@ -443,9 +443,9 @@ pub fn issue_publication_record(
   failure_cid : String?,
   cleanup_owner_cids : Array[String],
   uncommitted_confirmed : Bool,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationCommitIssuanceIssue] {
   if attempt.name != "publication_attempt" {
     return Err(CommitIssuanceWrongContract)
@@ -522,8 +522,8 @@ fn emit_public_index_entry_body(
   request_cid : String,
   attempt_cid : String,
   committed_at : String,
-  binding_count : Int,
-  binding_cid : (Int) -> String,
+  binding_count : Int32,
+  binding_cid : (Int32) -> String,
   writer : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)

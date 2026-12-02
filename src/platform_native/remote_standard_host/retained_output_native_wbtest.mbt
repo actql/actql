@@ -49,8 +49,8 @@ fn retained_output_acquired_fixture() -> (
   @publication_host.PublicationOutputExport,
   @remote.DispatchRequest,
   () -> Bool,
-  Ref[Int],
-  Ref[Int],
+  Ref[Int32],
+  Ref[Int32],
 ) {
   let original = retained_transfer_run()
   let (input, dispatch, sequence, program, current, codec) = retained_source_setup(
@@ -66,7 +66,7 @@ fn retained_output_acquired_fixture() -> (
       let row = b"{\"id\":3}"
       let mut offset = 0
       while offset < row.length() {
-        let count = Int::min(max_bytes, row.length() - offset)
+        let count = Int32::min(max_bytes, row.length() - offset)
         match
           emit(
             0,

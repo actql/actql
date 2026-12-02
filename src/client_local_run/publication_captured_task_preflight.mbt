@@ -44,7 +44,7 @@ fn[Store, E] captured_task_preflight_current(
   account : @authorization.AdmittedAccountConfiguration,
   context : String,
   validate_read : () -> Result[Unit, LocalRunPublicationBindingIssue[E]],
-  saved_state_update? : @host.ClientSavedRunStateUpdate? = None,
+  saved_state_update~ : @host.ClientSavedRunStateUpdate? = None,
 ) -> Result[
   (@strategy.CapturedDAG, String),
   LocalCapturedTaskPublicationPreflightIssue[E],
@@ -120,7 +120,7 @@ pub fn[Store, E] prepare_local_captured_task_publication_preflight(
   clock : LocalCapturedTaskPublicationClock,
   limits : LocalPublicationIntentLimits,
   validate_read : () -> Result[Unit, LocalRunPublicationBindingIssue[E]],
-  fund : (Int, LocalPublicationIntentLimits) -> Result[
+  fund : (Int32, LocalPublicationIntentLimits) -> Result[
     Unit,
     LocalRunPublicationBindingIssue[E],
   ],
@@ -296,8 +296,8 @@ pub fn[Store, E] check_local_captured_task_publication_run_state(
   account : @authorization.AdmittedAccountConfiguration,
   context : String,
   validate_read : () -> Result[Unit, LocalRunPublicationBindingIssue[E]],
-  saved_state_update? : @host.ClientSavedRunStateUpdate? = None,
-  read_predecessor? : Bool = false,
+  saved_state_update~ : @host.ClientSavedRunStateUpdate? = None,
+  read_predecessor~ : Bool = false,
 ) -> Result[
   (@host.ClientRequestIdentity, @publication.PublicationContract),
   LocalCapturedTaskPublicationPreflightIssue[E],
@@ -355,7 +355,7 @@ pub fn[Store, E] local_captured_task_publication_preflight_contracts(
 ///|
 pub fn[Store, E] local_captured_task_publication_preflight_result(
   preflight : LocalCapturedTaskPublicationPreflight[Store, E],
-  index : Int,
+  index : Int32,
 ) -> (@publication.PublicationContract, @publication.PublicationContract)? {
   preflight.contracts.definitions
   .get(index)
@@ -365,7 +365,7 @@ pub fn[Store, E] local_captured_task_publication_preflight_result(
 ///|
 pub fn[Store, E] local_captured_task_publication_preflight_count(
   preflight : LocalCapturedTaskPublicationPreflight[Store, E],
-) -> Int {
+) -> Int32 {
   preflight.contracts.definitions.length()
 }
 

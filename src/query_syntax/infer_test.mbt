@@ -46,7 +46,8 @@ test "INFER INPUT and AS remain mandatory and KEEP is reference-only" {
       "FROM t |> INFER score ITEM KEY (id) INPUT () KEEP (* AS all) AS assessment",
       "WITH c AS (SELECT id FROM t |> INFER score ITEM KEY (id) INPUT () AS a) SELECT id FROM c",
     ] {
-    match @query_syntax.parse_query(text, query_limits(), source_path="infer.pipe") {
+    match
+      @query_syntax.parse_query(text, query_limits(), source_path="infer.pipe") {
       Err({ span: Some(span), .. }) => assert_eq(span.source_path, "infer.pipe")
       _ => fail(text)
     }

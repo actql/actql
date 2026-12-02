@@ -8,17 +8,17 @@
 priv struct AggregateNumeric {
   values : Array[Value]
   execution : NumericAggregateExecution
-  step : Int
+  step : Int32
   name : String
-  occurrence : Int
+  occurrence : Int32
   control : ControlBudget
   workspace : RowWorkspace
   contributors : Array[Double]
   pending : PendingUnits
   mut reduction : NumericAggregateStep?
   mut outcome : @numeric.Outcome?
-  mut phase : Int
-  mut index : Int
+  mut phase : Int32
+  mut index : Int32
   mut closed : Bool
 }
 
@@ -26,9 +26,9 @@ priv struct AggregateNumeric {
 fn start_aggregate_numeric(
   values : Array[Value],
   execution : NumericAggregateExecution,
-  step : Int,
+  step : Int32,
   name : String,
-  occurrence : Int,
+  occurrence : Int32,
   control : ControlBudget,
   workspace : RowWorkspace,
 ) -> AggregateNumeric {

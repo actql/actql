@@ -1,12 +1,12 @@
 ///|
 pub(all) struct QueryLimits {
   description : DescriptionLimits
-  max_rows : Int
+  max_rows : Int32
   max_total_rows : Int64
-  max_value_nodes : Int
-  max_value_text_bytes : Int
-  max_job_bytes : Int
-  max_page_token_bytes : Int
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
+  max_job_bytes : Int32
+  max_page_token_bytes : Int32
 }
 
 ///|
@@ -54,9 +54,9 @@ priv struct QueryColumn {
 
 ///|
 priv struct QueryValueBudget {
-  mut nodes : Int
-  mut text_bytes : Int
-  max_depth : Int
+  mut nodes : Int32
+  mut text_bytes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -64,7 +64,7 @@ pub fn query_job(
   project : String,
   job_id : String,
   location : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[QueryJob, QueryIssue] {
   if max_bytes <= 0 {
     return Err(InvalidQueryLimits)
@@ -170,7 +170,7 @@ fn query_column(
   cursor : @decode.Cursor,
   original : ColumnDescription,
   budget : DescriptionBudget,
-  depth : Int,
+  depth : Int32,
   limits : DescriptionLimits,
 ) -> Result[QueryColumn, QueryIssue] {
   if depth > limits.max_depth || budget.fields == 0 {
@@ -303,7 +303,7 @@ fn query_cell_value(
   contract : @contract.Contract,
   repeated : Bool,
   budget : QueryValueBudget,
-  depth : Int,
+  depth : Int32,
   limits : QueryLimits,
 ) -> Result[@admitted.CheckedValue, QueryIssue] {
   let name = column.original.name
@@ -469,12 +469,12 @@ fn query_cell_value(
         }) {
         Ok(value) => value
         Err(
-          JsonLiteralParse({ issue: InputLimit | NodeLimit | DepthLimit, .. })
+          JsonLiteralParse({ issue: InputLimit | NodeLimit | DepthLimit, .. }),
         ) => return Err(QueryLimit)
         Err(
           JsonLiteralAdmission(
-            @admitted.ValueIssue(@admitted.BudgetExceeded, ..)
-          )
+            @admitted.ValueIssue(@admitted.BudgetExceeded, ..),
+          ),
         ) => return Err(QueryLimit)
         Err(_) => return Err(InvalidQueryCell(name))
       }
@@ -671,7 +671,7 @@ pub fn query_page_matches_original(
 }
 
 ///|
-pub fn query_page_row_count(page : QueryPage) -> Int {
+pub fn query_page_row_count(page : QueryPage) -> Int32 {
   page.rows.length()
 }
 
@@ -688,8 +688,8 @@ pub fn query_page_next_token(page : QueryPage) -> String? {
 ///|
 pub fn query_page_cell(
   page : QueryPage,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.CheckedValue? {
   match page.rows.get(row) {
     Some(values) => values.get(column)

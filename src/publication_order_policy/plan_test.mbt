@@ -67,7 +67,7 @@ test "policy planning preserves supplied lineage without certifying its ownershi
   assert_eq(authored.strategy, Authored)
   assert_eq(authored.inherited, Some(7))
   assert_eq(authored.terms[0].direction, Desc)
-  let absent : Int? = None
+  let absent : Int32? = None
   assert_true(
     @publication_order_policy.decide(
       s,
@@ -88,7 +88,7 @@ test "policy planning preserves supplied lineage without certifying its ownershi
 test "policy fallback preserves exact budget boundaries and rejects missing fields" {
   let s = source()
   let schema = schema()
-  let absent : Int? = None
+  let absent : Int32? = None
   let p = @publication_order_policy.decide(
     s,
     schema,
@@ -184,7 +184,7 @@ test "policy fallback preserves exact budget boundaries and rejects missing fiel
 test "partial policy retains authored order debt and exact bounded usage" {
   let source = source()
   let schema = schema()
-  let absent : Int? = None
+  let absent : Int32? = None
   let term : @publication_order_policy.AuthoredTerm = {
     field: "id",
     direction: Desc,

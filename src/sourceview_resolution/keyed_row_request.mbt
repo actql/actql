@@ -5,7 +5,7 @@ pub(all) enum KeyedRowRequestIssue {
   WorkLimit
   PairLimit
   CorrelationArity
-  InvalidCorrelation(Int)
+  InvalidCorrelation(Int32)
   UnboundHostBinding
   Closed
 }
@@ -16,9 +16,9 @@ pub(all) enum KeyedRowRequestIssue {
 struct KeyedRowRequest {
   owner : ParameterizedKeyedRequest
   fields : Array[(String, @value.CheckedValue)]
-  work : Int
-  nodes : Int
-  text : Int
+  work : Int32
+  nodes : Int32
+  text : Int32
 }
 
 ///|
@@ -31,10 +31,10 @@ struct KeyedRowRequestCursor {
   keys : Array[@value.Value]
   fields : Array[(String, @value.CheckedValue)]
   limits : RequestLimits
-  mut work : Int
-  mut nodes : Int
-  mut text : Int
-  mut index : Int
+  mut work : Int32
+  mut nodes : Int32
+  mut text : Int32
+  mut index : Int32
   mut active : @value.RecheckCursor?
   mut finished : Bool
 }
@@ -219,7 +219,9 @@ pub fn keyed_row_request_field(
 }
 
 ///|
-pub fn keyed_row_request_usage(value : KeyedRowRequest) -> (Int, Int, Int) {
+pub fn keyed_row_request_usage(
+  value : KeyedRowRequest,
+) -> (Int32, Int32, Int32) {
   (value.work, value.nodes, value.text)
 }
 
@@ -227,7 +229,7 @@ pub fn keyed_row_request_usage(value : KeyedRowRequest) -> (Int, Int, Int) {
 /// Cumulative logical work remains observable on failure and cancellation. The
 /// acquisition caller debits differences in its existing owner; rereading this
 /// counter is not another debit and request failure never refunds prior work.
-pub fn keyed_row_request_work(cursor : KeyedRowRequestCursor) -> Int {
+pub fn keyed_row_request_work(cursor : KeyedRowRequestCursor) -> Int32 {
   cursor.work
 }
 
@@ -237,9 +239,9 @@ pub fn keyed_row_request_work(cursor : KeyedRowRequestCursor) -> Int {
 /// the retained typed values; it does not grant I/O or renew reference leases.
 pub fn keyed_row_request_wire(
   value : KeyedRowRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RequestWireIssue] {
   let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
     issue => return Err(Encoding(issue))

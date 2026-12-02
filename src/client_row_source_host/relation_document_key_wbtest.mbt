@@ -1,5 +1,5 @@
 ///|
-fn ordered_file_target_fixture(reverse? : Bool = false) -> RowDeclaration {
+fn ordered_file_target_fixture(reverse~ : Bool = false) -> RowDeclaration {
   let fields = if reverse { ["serial", "site"] } else { ["site", "serial"] }
   restore_relation_row_declaration(
     "ordered",
@@ -16,9 +16,7 @@ fn ordered_file_target_fixture(reverse? : Bool = false) -> RowDeclaration {
               "serial": { "type": "int64", "nullable": false },
               "label": { "type": "string", "nullable": true },
             },
-            "facts": {
-              "relation_keys": { "candidate_keys": [Json(fields)] },
-            },
+            "facts": { "relation_keys": { "candidate_keys": [Json(fields)] } },
           },
         ],
       },

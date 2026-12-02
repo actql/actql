@@ -95,30 +95,30 @@ priv struct PipelineCoreBody {
   mut delta_steps : Array[DeltaEvidence]?
   mut phase : PipelineCoreReadPhase
   mut input_step : PipelineCoreInputStep
-  mut input_index : Int
-  mut source_count : Int
-  mut source_index : Int
-  mut key_count : Int
-  mut key_index : Int
-  mut field_count : Int
-  mut field_index : Int
-  mut alias_count : Int
-  mut alias_index : Int
+  mut input_index : Int32
+  mut source_count : Int32
+  mut source_index : Int32
+  mut key_count : Int32
+  mut key_index : Int32
+  mut field_count : Int32
+  mut field_index : Int32
+  mut alias_count : Int32
+  mut alias_index : Int32
   mut carrier_read : CarrierPreflightRead?
   mut parameter_step : PipelineCoreParameterStep
-  mut parameter_index : Int
+  mut parameter_index : Int32
   mut parameter_read : ContractPreflightRead?
   mut imported_step : PipelineCoreImportedStep
-  mut imported_index : Int
+  mut imported_index : Int32
   mut literal_read : @evidence.LiteralDomainsRead?
   mut delta_iterator : Iter[(String, @graph_contract.CheckedContract)]?
   mut delta_field : (String, @graph_contract.CheckedContract)?
   mut delta_pending : DeltaEvidence?
   mut delta_completed_storage : @shape.CollectionConstructionExtent
   mut delta_binding_step : PipelineCoreDeltaBindingStep
-  mut delta_binding_index : Int
-  mut delta_binding_count : Int
-  mut delta_binding_target : Int
+  mut delta_binding_index : Int32
+  mut delta_binding_count : Int32
+  mut delta_binding_target : Int32
   mut delta_binding : (
     String,
     @schema.FieldName,
@@ -467,8 +467,8 @@ fn advance_pipeline_core_read_owned(
 ///|
 fn pipeline_core_read_consumed_work(
   read : PipelineCoreRead,
-  prefix? : Int = 0,
-) -> Int? {
+  prefix~ : Int32 = 0,
+) -> Int32? {
   match read.state {
     Reading(body) => pipeline_core_body_consumed_work(body, prefix)
     Rejected(body, _) =>
@@ -488,8 +488,8 @@ fn pipeline_core_read_consumed_work(
 ///|
 fn pipeline_core_body_consumed_work(
   body : PipelineCoreBody,
-  prefix : Int,
-) -> Int? {
+  prefix : Int32,
+) -> Int32? {
   let consumed = prefix + body.limits.max_work - body.b.work
   if body.phase == ImportedEvidence && body.literal_read is Some(read) {
     guard @evidence.literal_domains_read_consumed_work(read) is Some(nested) else {

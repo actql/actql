@@ -41,7 +41,7 @@ fn nest_sequence_guard(max_items : String) -> GeneratedSequence raise {
 }
 
 ///|
-fn nest_sequence(max_items : Int) -> GeneratedSequence raise {
+fn nest_sequence(max_items : Int32) -> GeneratedSequence raise {
   nest_sequence_guard(",\"max_items\":" + max_items.to_string())
 }
 

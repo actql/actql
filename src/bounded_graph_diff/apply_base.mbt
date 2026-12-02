@@ -9,7 +9,7 @@ struct ApplyBasePreparation {
   contract : @graph_contract.CheckedContract
   limits : Limits
   storage_limits : @storage.Limits
-  workspace : Int
+  workspace : Int32
   mut output_builder : @storage.Builder?
   mut snapshot : @snapshot.Preparation?
 }
@@ -20,7 +20,7 @@ fn fixed_apply_workspace(
   graph : @carrier.Graph,
   limits : Limits,
   storage_limits : @storage.Limits,
-) -> Int? {
+) -> Int32? {
   guard source_workspace(base) is Some(snapshot_slots) &&
     body_workspace_slots(limits) is Some(body_slots) &&
     checked_add(snapshot_slots, body_slots) is Some(with_body) &&
@@ -43,7 +43,7 @@ fn prepare_apply_base_source(
   limits : Limits,
   storage_limits : @storage.Limits,
   output_builder : @storage.Builder?,
-  reserved_workspace_slots : Int,
+  reserved_workspace_slots : Int32,
 ) -> Result[ApplyBasePreparation, Issue] {
   if !valid_limits(limits) || reserved_workspace_slots < 0 {
     return Err(InvalidLimits)
@@ -91,8 +91,8 @@ pub fn prepare_apply_base_view(
   graph : @carrier.Graph,
   limits : Limits,
   storage_limits : @storage.Limits,
-  output_builder? : @storage.Builder? = None,
-  reserved_workspace_slots? : Int = 0,
+  output_builder~ : @storage.Builder? = None,
+  reserved_workspace_slots~ : Int32 = 0,
 ) -> Result[ApplyBasePreparation, Issue] {
   prepare_apply_base_source(
     Viewed(base, graph),
@@ -107,7 +107,7 @@ pub fn prepare_apply_base_view(
 pub fn start_apply_from_prepared_base(
   base : ApplyBasePreparation,
   delta : @decode.Cursor,
-  reference_issuer? : @value.ReferenceIssuer? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
 ) -> Result[ApplyPreparation, Issue] {
   guard base.source is Some(source) && base.snapshot is Some(_) else {
     return Err(Terminal)

@@ -28,9 +28,9 @@ fn NativeLocalHostConnection::resolve_result_policy_original_with_operations(
   request : @host.ClientRequestIdentity,
   store : @publication_store.Store,
   facts : @result_access.NativeResultReadFacts,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
-  committed_result? : @publication_store.NativeCommittedResult? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  committed_result~ : @publication_store.NativeCommittedResult? = None,
 ) -> Result[
   @publication.CapturedEffectDependencyBody,
   NativeClientRunJournalIssue,

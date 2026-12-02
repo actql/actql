@@ -33,18 +33,18 @@ fn fund_native_model_http_configuration(
 
 ///|
 fn native_model_http_configuration_parse(
-  bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  normalize_keys? : Bool = false,
+  bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  normalize_keys~ : Bool = false,
 ) -> @execution.PreparationRepresentationUnits? {
   if bytes <= 0 || bytes > max_bytes || max_nodes < 1 || max_depth < 1 {
     return None
   }
   // Every JSON node consumes at least one byte from the same input.
-  let nodes = Int::min(max_nodes, bytes)
-  let depth = Int::min(max_depth, nodes)
+  let nodes = Int32::min(max_nodes, bytes)
+  let depth = Int32::min(max_depth, nodes)
   guard @decode.preserving_json_admission_construction_inventory(
       bytes, nodes, depth,
     )
@@ -119,7 +119,7 @@ fn native_model_http_profile_construction(
   @execution.PreparationRepresentationUnits,
   @execution.PreparationRepresentationUnits,
 )? {
-  let nodes = Int::min(body.length(), limits.max_nodes)
+  let nodes = Int32::min(body.length(), limits.max_nodes)
   guard native_model_http_configuration_parse(
       body.length(),
       limits.max_bytes,
@@ -169,7 +169,7 @@ fn native_model_http_profile_construction(
 // reuse the parser/hash peak across the four sequential reads.
 fn native_model_http_execution_construction(
   bodies : Array[String],
-  bundle_bytes : Int,
+  bundle_bytes : Int32,
   limits : @environment.Limits,
 ) -> (
   @execution.PreparationRepresentationUnits,
@@ -189,8 +189,8 @@ fn native_model_http_execution_construction(
     guard @scalar.admit_utf8_length(body, limits.max_bytes) is Ok(bytes) else {
       return None
     }
-    let nodes = Int::min(bytes, limits.max_nodes)
-    let depth = Int::min(nodes, limits.max_depth)
+    let nodes = Int32::min(bytes, limits.max_nodes)
+    let depth = Int32::min(nodes, limits.max_depth)
     let fields = nodes - 1
     guard native_model_http_configuration_parse(
         bytes,
@@ -296,8 +296,8 @@ fn native_model_http_capability_construction(
     guard @scalar.admit_utf8_length(wire, max_bytes) is Ok(bytes) else {
       return None
     }
-    let nodes = Int::min(max_nodes, bytes)
-    let depth = Int::min(max_depth, nodes)
+    let nodes = Int32::min(max_nodes, bytes)
+    let depth = Int32::min(max_depth, nodes)
     guard @decode.preserving_json_parser_construction_inventory(
         bytes, nodes, depth,
       )

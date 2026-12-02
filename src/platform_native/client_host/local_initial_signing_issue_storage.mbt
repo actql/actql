@@ -4,11 +4,11 @@
 priv enum NativeLocalInitialSigningStorageResult {
   InitialStorageClaim(
     NativeLocalGrantOriginal,
-    @credential.LocalSigningCredentialUse
+    @credential.LocalSigningCredentialUse,
   )
   InitialStorageHistory(
     NativeLocalGrantOriginal,
-    @credential_resource.NativeLocalSigningHistoryCandidate
+    @credential_resource.NativeLocalSigningHistoryCandidate,
   )
 }
 
@@ -27,8 +27,8 @@ fn local_initial_signing_issue_storage_locked(
   earlier_valid_until : Int64?,
   trusted_sample : () -> Int64,
   current : () -> Result[Unit, NativeClientRunJournalIssue],
-  resolution_proof? : @checkpoint.PreparedResolutionProof? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  resolution_proof~ : @checkpoint.PreparedResolutionProof? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[
   NativeLocalInitialSigningStorageResult,
   NativeLocalInitialSigningStorageIssue,

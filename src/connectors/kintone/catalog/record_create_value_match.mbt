@@ -5,7 +5,7 @@
 pub fn record_create_request_matches_value_wire(
   request : RecordCreateRequest,
   value_wire : String,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : RecordWriteLimits,
   limits : RecordMutationLimits,
 ) -> Result[Bool, RecordCreateJsonIssue] {

@@ -123,8 +123,8 @@ fn run_binary_receiver_input_boundary(
       match (operations.advance)(1) {
         Err(
           @local_driver.Configuration(
-            @connector.Execution(@execution.InputLimit)
-          )
+            @connector.Execution(@execution.InputLimit),
+          ),
         ) => rejected = true
         Ok(observation) => {
           assert_false(observation.complete)

@@ -11,7 +11,7 @@ fn lookup_test_limits() -> RecordLookupLimits {
 }
 
 ///|
-fn lookup_test_request(value? : String = "original-key") -> RecordLookupRequest {
+fn lookup_test_request(value~ : String = "original-key") -> RecordLookupRequest {
   prepare_record_text_key_lookup(
     form_test_catalog(),
     "customer_code",
@@ -23,9 +23,9 @@ fn lookup_test_request(value? : String = "original-key") -> RecordLookupRequest 
 
 ///|
 fn lookup_test_row(
-  value? : String = "original-key",
-  id? : String = "9007199254740993",
-  revision? : String = "9007199254740994",
+  value~ : String = "original-key",
+  id~ : String = "9007199254740993",
+  revision~ : String = "9007199254740994",
 ) -> String {
   "{\"$id\":{\"type\":\"__ID__\",\"value\":\"" +
   id +
@@ -40,7 +40,7 @@ fn lookup_test_row(
 fn lookup_test_response(
   request : RecordLookupRequest,
   rows : Array[String],
-  total? : String = "1",
+  total~ : String = "1",
 ) -> Result[RecordLookupObservation, RecordLookupIssue] {
   project_record_key_lookup(
     request,

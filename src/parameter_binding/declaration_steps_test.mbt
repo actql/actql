@@ -188,7 +188,7 @@ test "staged declarations retain absent empty and original parameter-count heade
   assert_true(
     @parameter_binding.finish_declaration_read(count)
     is Err(
-      @parameter_binding.ParameterIssue(@parameter_binding.ParameterLimit, ..)
+      @parameter_binding.ParameterIssue(@parameter_binding.ParameterLimit, ..),
     ),
   )
   assert_true(@parameter_binding.declaration_read_pending_syntax(count) is None)

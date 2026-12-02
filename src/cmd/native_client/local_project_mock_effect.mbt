@@ -141,8 +141,8 @@ fn[I] LocalProjectMockDeclarations::prepare_request_models(
 // Arrays with their actual checked count. Every later occurrence adds only its
 // own bounds and holder; prior debits survive all failures and parent cleanup.
 fn native_mock_effect_model_selection_storage(
-  vector_count : Int,
-  mock_work? : Bool = true,
+  vector_count : Int32,
+  mock_work~ : Bool = true,
 ) -> @execution.PreparationRepresentationUnits raise ClientStop {
   let holder : @execution.PreparationRepresentationUnits = {
     record_headers: 2L,

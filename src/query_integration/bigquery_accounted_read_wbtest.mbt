@@ -79,7 +79,7 @@ fn bigquery_fields() -> Array[Json] {
 
 ///|
 fn bigquery_read_description(
-  fields? : Array[Json]? = None,
+  fields~ : Array[Json]? = None,
 ) -> @bigquery_catalog.TableDescription {
   let body = Json::object(
     Map([
@@ -115,8 +115,8 @@ fn bigquery_read_description(
 // This component exercises QueryMaterial, not the whole-input reader. Its
 // predicate is authored here; ordinary unfiltered Source coverage stays separate.
 fn bigquery_read_preparation(
-  query_text? : String = "SELECT ACCOUNT_ID, ACTIVE_USERS, TREND FROM bigquery.usage_30d WHERE TRUE",
-  description? : @bigquery_catalog.TableDescription? = None,
+  query_text~ : String = "SELECT ACCOUNT_ID, ACTIVE_USERS, TREND FROM bigquery.usage_30d WHERE TRUE",
+  description~ : @bigquery_catalog.TableDescription? = None,
 ) -> Result[@bigquery_read.PreparedRead, @bigquery_read.ReadIssue] raise {
   let description = description.unwrap_or(bigquery_read_description())
   let declared = @bigquery_catalog.prepare_read_projection(
@@ -283,8 +283,10 @@ fn bigquery_row(account : String, users : String, trend : Json) -> Json {
     Map([
       (
         "f",
-        Json([Json(account), Json(users), trend]
-        .map(v => Json::object(Map([("v", v)])))
+        Json(
+          [Json(account), Json(users), trend].map(v => {
+            Json::object(Map([("v", v)]))
+          }),
         ),
       ),
     ]),
@@ -294,10 +296,10 @@ fn bigquery_row(account : String, users : String, trend : Json) -> Json {
 ///|
 fn bigquery_body(
   rows : Array[Json],
-  schema_fields? : Array[Json]? = None,
-  token? : String? = None,
-  total? : String = "2",
-  job? : String = "original_job-1",
+  schema_fields~ : Array[Json]? = None,
+  token~ : String? = None,
+  total~ : String = "2",
+  job~ : String = "original_job-1",
 ) -> Bytes {
   let fields = Map([
     ("kind", Json("bigquery#getQueryResultsResponse")),
@@ -330,11 +332,7 @@ fn bigquery_body(
 ///|
 fn bigquery_rows() -> Array[Json] {
   [
-    bigquery_row(
-      "a1",
-      "99999999999999999999999999999999999999",
-      Json("down"),
-    ),
+    bigquery_row("a1", "99999999999999999999999999999999999999", Json("down")),
     bigquery_row("a2", "0", Json::null()),
   ]
 }
@@ -360,8 +358,8 @@ fn bigquery_read_ledger(
 fn bigquery_started_read(
   nonce : String,
   transfer : Int64,
-  stopped? : Ref[Bool] = Ref(true),
-  max_pages? : Int = 4,
+  stopped~ : Ref[Bool] = Ref(true),
+  max_pages~ : Int32 = 4,
 ) -> (@bigquery_read.Read, @resources.Ledger) raise {
   let prepared = bigquery_read_preparation().unwrap()
   let ledger = bigquery_read_ledger(prepared, transfer)

@@ -105,7 +105,7 @@ pub fn prepare_client_submitted_name_binding(
 /// actual row, current/open checks, same transaction and confirmed COMMIT.
 pub fn client_submitted_name_authentication_input(
   value : ClientSubmittedNameBinding,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ClientSubmittedNameIssue] {
   let writer = @encode.writer(max_bytes, 8, 2) catch {
     _ => return Err(CapacityExceeded)

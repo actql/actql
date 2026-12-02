@@ -1,11 +1,11 @@
 ///|
 pub(all) struct GmailThreadListLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_id_bytes : Int
-  max_token_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_id_bytes : Int32
+  max_token_bytes : Int32
 }
 
 ///|
@@ -29,7 +29,7 @@ pub struct GmailThreadListPage {
 ///|
 fn gmail_thread_list_text(
   value : @decode.Cursor,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, GmailThreadListIssue] {
   guard @decode.text(value) is Ok(text) else { return Err(InvalidResponse) }
   // The UTF-16 length is a lower bound, not an encoded-byte measurement.
@@ -168,14 +168,14 @@ pub fn project_gmail_thread_list(
 }
 
 ///|
-pub fn gmail_thread_list_count(page : GmailThreadListPage) -> Int {
+pub fn gmail_thread_list_count(page : GmailThreadListPage) -> Int32 {
   page.ids.length()
 }
 
 ///|
 pub fn gmail_thread_list_id_at(
   page : GmailThreadListPage,
-  index : Int,
+  index : Int32,
 ) -> String? {
   if index < 0 || index >= page.ids.length() {
     None

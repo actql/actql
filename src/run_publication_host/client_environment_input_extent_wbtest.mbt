@@ -22,12 +22,12 @@ fn source_extent_members(bodies : Array[String]) -> Array[Json] raise {
 ///|
 fn source_extent_environment(
   malformed : Bool,
-  count? : Int = 65,
+  count~ : Int32 = 65,
 ) -> (String, String) raise {
   let views : Array[Json] = []
   for index in 0..<count {
     views.push({
-      "resource": Json(("records_" + index.to_string())),
+      "resource": Json("records_" + index.to_string()),
       "resource_kind": "record",
       "fields": [{ "name": "id", "type": "number", "nullable": false }],
     })

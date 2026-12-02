@@ -39,7 +39,7 @@ fn[T] runtime_refuse(
 }
 
 ///|
-fn runtime_hex(value : String, length : Int) -> Bool {
+fn runtime_hex(value : String, length : Int32) -> Bool {
   value.length() == length &&
   value.iter().all(c => (c >= 'a' && c <= 'f') || (c >= '0' && c <= '9'))
 }
@@ -88,8 +88,8 @@ fn runtime_text(
 fn runtime_elements(
   object : @decode.ObjectView,
   key : String,
-  min : Int,
-  max : Int,
+  min : Int32,
+  max : Int32,
 ) -> Array[@decode.Cursor] raise ProductRuntimeFailure {
   let value = @decode.lookup(object, key).unwrap_or_else(() => {
     runtime_refuse(InvalidManifest)
@@ -376,15 +376,15 @@ fn assemble_client_native_local_product_originals(
   observed_at : String,
   assets : ClientLocalProductAssets,
   runtime : ClientNativeLocalRuntime,
-  finite_run_profile? : Bool = false,
-  shared_journal? : Bool = false,
-  mock? : @authorization.LocalMockAccountSubjects? = None,
-  mock_preparation? : (
+  finite_run_profile~ : Bool = false,
+  shared_journal~ : Bool = false,
+  mock~ : @authorization.LocalMockAccountSubjects? = None,
+  mock_preparation~ : (
     Array[(String, String)],
     (@authorization.AccountConfigurationConstruction) -> Bool,
   )? = None,
-  host_configuration? : String? = None,
-  query_contracts? : (String, String)? = None,
+  host_configuration~ : String? = None,
+  query_contracts~ : (String, String)? = None,
 ) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue] {
   try {
     // Packaged asset bytes must match this exact original manifest, not merely
@@ -511,7 +511,7 @@ pub fn client_native_local_product_originals(
   observed_at : String,
   assets : ClientLocalProductAssets,
   runtime : ClientNativeLocalRuntime,
-  query_contracts? : (String, String)? = None,
+  query_contracts~ : (String, String)? = None,
 ) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue] {
   assemble_client_native_local_product_originals(
     configuration_root,
@@ -535,14 +535,14 @@ pub fn client_native_local_finite_product_originals(
   observed_at : String,
   assets : ClientLocalProductAssets,
   runtime : ClientNativeLocalRuntime,
-  shared_journal? : Bool = false,
-  mock? : @authorization.LocalMockAccountSubjects? = None,
-  mock_preparation? : (
+  shared_journal~ : Bool = false,
+  mock~ : @authorization.LocalMockAccountSubjects? = None,
+  mock_preparation~ : (
     Array[(String, String)],
     (@authorization.AccountConfigurationConstruction) -> Bool,
   )? = None,
-  host_configuration? : String? = None,
-  query_contracts? : (String, String)? = None,
+  host_configuration~ : String? = None,
+  query_contracts~ : (String, String)? = None,
 ) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue] {
   assemble_client_native_local_product_originals(
     configuration_root,

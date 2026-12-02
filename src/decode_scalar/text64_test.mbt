@@ -13,7 +13,10 @@ test "wide UTF8 admission preserves exact counts without narrowing allowance" {
             Ok(size.to_int64()),
           )
         Err(issue) =>
-          assert_eq(@decode_scalar.admit_utf8_length64(text, limit.to_int64()), Err(issue))
+          assert_eq(
+            @decode_scalar.admit_utf8_length64(text, limit.to_int64()),
+            Err(issue),
+          )
       }
     }
   }

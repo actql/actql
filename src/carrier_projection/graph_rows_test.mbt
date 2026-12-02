@@ -3,7 +3,7 @@ fn graph_row_definition(
   name : String,
   key_column : String,
   property_name : String,
-  label? : String = "Person",
+  label~ : String = "Person",
 ) -> @carrier.GraphNodeDefinition {
   let number = @contract.primitive(NumberType, nullable=false)
   let props = @carrier.rows(
@@ -34,7 +34,7 @@ fn graph_label_definition(
   key_column : String,
   nullable : Bool,
   extra : Bool,
-  string_key? : Bool = false,
+  string_key~ : Bool = false,
 ) -> @carrier.GraphNodeDefinition {
   let number = @contract.primitive(NumberType, nullable=false)
   let p = @contract.primitive(NumberType, nullable~)
@@ -99,7 +99,12 @@ test "label candidates reject incompatible raw key types and role collisions" {
     max_contract_work=1000,
   ).unwrap()
   assert_true(
-    @carrier_projection.check(NodeRows, cursor("{\"label\":\"person\"}"), graph, limits())
+    @carrier_projection.check(
+      NodeRows,
+      cursor("{\"label\":\"person\"}"),
+      graph,
+      limits(),
+    )
     is Err({ kind: OutputTypeConflict(_), .. }),
   )
   for
@@ -112,7 +117,12 @@ test "label candidates reject incompatible raw key types and role collisions" {
       max_contract_work=1000,
     ).unwrap()
     assert_true(
-      @carrier_projection.check(NodeRows, cursor("{\"label\":\"person\"}"), graph, limits())
+      @carrier_projection.check(
+        NodeRows,
+        cursor("{\"label\":\"person\"}"),
+        graph,
+        limits(),
+      )
       is Err({ kind: OutputCollision(_), .. }),
     )
   }
@@ -164,25 +174,39 @@ test "label row schema includes every declared candidate and keeps conditional c
     )
   }
   assert_true(
-    @carrier_projection.check(NodeRows, cursor("{\"label\":\"Unknown\"}"), graph, limits())
+    @carrier_projection.check(
+      NodeRows,
+      cursor("{\"label\":\"Unknown\"}"),
+      graph,
+      limits(),
+    )
     is Err({ kind: UnknownLabel("Unknown"), .. }),
   )
   assert_true(
-    @carrier_projection.check(EdgeRows, cursor("{\"label\":\"Person\"}"), graph, limits())
+    @carrier_projection.check(
+      EdgeRows,
+      cursor("{\"label\":\"Person\"}"),
+      graph,
+      limits(),
+    )
     is Err({ kind: UnknownLabel("Person"), .. }),
   )
   assert_true(
-    @carrier_projection.check(NodeRows, cursor("{\"label\":\"Person\"}"), graph, {
-      ..limits(),
-      max_work: 4,
-    })
+    @carrier_projection.check(
+      NodeRows,
+      cursor("{\"label\":\"Person\"}"),
+      graph,
+      { ..limits(), max_work: 4, },
+    )
     is Err({ kind: BudgetExceeded, .. }),
   )
   assert_true(
-    @carrier_projection.check(NodeRows, cursor("{\"label\":\"Person\"}"), graph, {
-      ..limits(),
-      max_nodes: 5,
-    })
+    @carrier_projection.check(
+      NodeRows,
+      cursor("{\"label\":\"Person\"}"),
+      graph,
+      { ..limits(), max_nodes: 5, },
+    )
     is Err({ kind: BudgetExceeded, .. }),
   )
   let reordered = @carrier.graph(
@@ -202,7 +226,10 @@ test "label row schema includes every declared candidate and keeps conditional c
     reordered,
     limits(),
   ).unwrap()
-  assert_eq(@carrier_projection.selected_label(again), @carrier_projection.selected_label(checked))
+  assert_eq(
+    @carrier_projection.selected_label(again),
+    @carrier_projection.selected_label(checked),
+  )
   let again_schema = @carrier.complete_schema(
     @carrier.relation_rows(@carrier_projection.output(again)).unwrap(),
   ).unwrap()
@@ -229,8 +256,15 @@ test "graph rows finite schema separates roles raw keys presence and nullable" {
     max_definitions=2,
     max_contract_work=1000,
   ).unwrap()
-  let checked = @carrier_projection.check(NodeRows, cursor("true"), graph, limits()).unwrap()
-  guard @carrier_projection.output(checked) is @carrier.Relation(rows) else { fail("Relation") }
+  let checked = @carrier_projection.check(
+    NodeRows,
+    cursor("true"),
+    graph,
+    limits(),
+  ).unwrap()
+  guard @carrier_projection.output(checked) is @carrier.Relation(rows) else {
+    fail("Relation")
+  }
   let schema = @carrier.complete_schema(rows).unwrap()
   assert_eq(@row.field_count(schema), 5)
   assert_eq(
@@ -257,9 +291,16 @@ test "graph rows finite schema separates roles raw keys presence and nullable" {
     max_definitions=2,
     max_contract_work=1000,
   ).unwrap()
-  let again = @carrier_projection.check(NodeRows, cursor("true"), reordered, limits()).unwrap()
+  let again = @carrier_projection.check(
+    NodeRows,
+    cursor("true"),
+    reordered,
+    limits(),
+  ).unwrap()
   assert_eq(
-    @carrier.field_count(@carrier.relation_rows(@carrier_projection.output(again)).unwrap()),
+    @carrier.field_count(
+      @carrier.relation_rows(@carrier_projection.output(again)).unwrap(),
+    ),
     5,
   )
 }
@@ -336,10 +377,18 @@ test "definition row selection derives presence from declarations not data" {
       "{\"definition\":\"Unknown\"}", "{\"definition\":\"Person\",\"label\":\"Person\"}",
       "{}", "false",
     ] {
-    assert_true(@carrier_projection.check(NodeRows, cursor(body), graph, limits()) is Err(_))
+    assert_true(
+      @carrier_projection.check(NodeRows, cursor(body), graph, limits())
+      is Err(_),
+    )
   }
   assert_true(
-    @carrier_projection.check(EdgeRows, cursor("{\"definition\":\"Person\"}"), graph, limits())
+    @carrier_projection.check(
+      EdgeRows,
+      cursor("{\"definition\":\"Person\"}"),
+      graph,
+      limits(),
+    )
     is Err(_),
   )
   let all = @carrier_projection.check(NodeRows, cursor("true"), graph, limits()).unwrap()
@@ -351,17 +400,21 @@ test "definition row selection derives presence from declarations not data" {
     @row.Conditional,
   )
   assert_true(
-    @carrier_projection.check(NodeRows, cursor("{\"definition\":\"Person\"}"), graph, {
-      ..limits(),
-      max_nodes: 3,
-    })
+    @carrier_projection.check(
+      NodeRows,
+      cursor("{\"definition\":\"Person\"}"),
+      graph,
+      { ..limits(), max_nodes: 3, },
+    )
     is Err({ kind: BudgetExceeded, .. }),
   )
   assert_true(
-    @carrier_projection.check(NodeRows, cursor("{\"definition\":\"Person\"}"), graph, {
-      ..limits(),
-      max_work: 2,
-    })
+    @carrier_projection.check(
+      NodeRows,
+      cursor("{\"definition\":\"Person\"}"),
+      graph,
+      { ..limits(), max_work: 2, },
+    )
     is Err({ kind: BudgetExceeded, .. }),
   )
 }

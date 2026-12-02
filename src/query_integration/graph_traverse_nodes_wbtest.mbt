@@ -1,5 +1,5 @@
 ///|
-fn traversal_fixture_node(domain : String, key : Int) -> String {
+fn traversal_fixture_node(domain : String, key : Int32) -> String {
   "{\"definition\":\"N\",\"domain\":\"" +
   domain +
   "\",\"key\":[\"a\"," +

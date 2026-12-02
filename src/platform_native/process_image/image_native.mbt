@@ -14,7 +14,7 @@ extern "C" fn open_reader_ffi(max_bytes : Int64) -> Reader = "actql_native_proce
 
 ///|
 #borrow(reader)
-extern "C" fn reader_next_ffi(reader : Reader, max_bytes : Int) -> Int = "actql_native_process_image_reader_next"
+extern "C" fn reader_next_ffi(reader : Reader, max_bytes : Int32) -> Int32 = "actql_native_process_image_reader_next"
 
 ///|
 #borrow(reader)
@@ -26,7 +26,7 @@ extern "C" fn reader_eof_ffi(reader : Reader) -> Bool = "actql_native_process_im
 
 ///|
 #borrow(reader)
-extern "C" fn reader_close_ffi(reader : Reader) -> Int = "actql_native_process_image_reader_close"
+extern "C" fn reader_close_ffi(reader : Reader) -> Int32 = "actql_native_process_image_reader_close"
 
 ///|
 fn reader_message(reader : Reader) -> String {
@@ -36,7 +36,7 @@ fn reader_message(reader : Reader) -> String {
 ///|
 pub fn current_executable_cid(
   max_bytes : Int64,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
 ) -> Result[String, NativeProcessImageIssue] {
   if max_bytes < 1L || max_chunk_bytes < 1 || max_chunk_bytes > 1048576 {
     return Err(InvalidLimit)

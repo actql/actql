@@ -11,7 +11,7 @@ priv enum PortableModelSettlementStoreState {
 
 ///|
 priv struct PortableModelSettlementStore {
-  output : Int
+  output : Int32
   mut state : PortableModelSettlementStoreState
   mut index : Bytes?
 }
@@ -43,7 +43,7 @@ let model_settlement_index_limit = 4096
 ///|
 fn portable_model_settlement_sealed_dimensions(
   proof : @infer.ModelCallSettlementOriginal,
-) -> (Int, Int)? {
+) -> (Int32, Int32)? {
   let mut input = 0
   let mut output = model_settlement_index_limit
   for leaf in proof.leaves {
@@ -66,9 +66,9 @@ fn portable_model_settlement_sealed_dimensions(
 ///|
 pub fn portable_model_settlement_store_bound(
   nonce : Int64,
-  handle : Int,
-  compute : Int,
-) -> Int {
+  handle : Int32,
+  compute : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     record.compute == compute &&
@@ -82,7 +82,7 @@ pub fn portable_model_settlement_store_bound(
         persistence: None,
         failed: false,
         ..
-      }
+      },
     ) &&
     portable_model_settlement_sealed_dimensions(proof) is Some((_, wire)) else {
     return -32
@@ -93,11 +93,11 @@ pub fn portable_model_settlement_store_bound(
 ///|
 pub fn reserve_portable_model_settlement_store(
   nonce : Int64,
-  handle : Int,
-  compute : Int,
-  physical_ticket : Int,
+  handle : Int32,
+  compute : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   let bound = portable_model_settlement_store_bound(nonce, handle, compute)
   if bound <= 0 {
     return bound
@@ -129,11 +129,11 @@ pub fn reserve_portable_model_settlement_store(
 ///|
 pub fn produce_portable_model_settlement_store(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-  material : Int,
-  input : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+  material : Int32,
+  input : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     portable_model_settlement_original(value, record)
@@ -258,11 +258,11 @@ pub fn produce_portable_model_settlement_store(
 /// the separate authenticated readback reader. No Call is acknowledged here.
 pub fn inspect_portable_model_settlement_store(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-  material : Int,
-  mode : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+  material : Int32,
+  mode : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     portable_model_settlement_original(value, record)
@@ -322,10 +322,10 @@ pub fn inspect_portable_model_settlement_store(
 /// Model advance consumes this passive observation under a fresh Read.
 pub fn finish_portable_model_settlement_store(
   nonce : Int64,
-  handle : Int,
-  material : Int,
-  mode : Int,
-) -> Int {
+  handle : Int32,
+  material : Int32,
+  mode : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     portable_model_task_retained(value, record) is Ok(Some((_, member_, _))) &&

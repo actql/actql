@@ -14,8 +14,8 @@ pub(all) struct KeyReadConstructionInventory {
 /// input's schema. One key name is validated at a time by the existing Object
 /// name owner; no normalization table, new tariff or authority is introduced.
 pub fn primary_key_read_construction_inventory(
-  fields : Int,
-  max_name_utf16_units : Int,
+  fields : Int32,
+  max_name_utf16_units : Int32,
   root_path_depth : Int64,
 ) -> KeyReadConstructionInventory? {
   if fields < 0 ||

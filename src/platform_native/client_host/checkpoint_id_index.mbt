@@ -64,7 +64,7 @@ fn NativeClientRunJournal::save_checkpoint_id_index(
   self : NativeClientRunJournal,
   before : NativeClientRunRecord,
   after : NativeClientRunRecord,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !self.transaction_active {
     return Err(CustodyLost)
@@ -152,7 +152,7 @@ fn NativeClientRunJournal::checkpoint_request_by_id_locked(
   self : NativeClientRunJournal,
   scope : String,
   id : String,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[@host.ClientRequestIdentity?, NativeClientRunJournalIssue] {
   if !self.transaction_active {
     return Err(CustodyLost)

@@ -5,7 +5,8 @@ test "JSON value preservation is shared while the external decoder also preserve
   let bytes = @utf8.encode(body)
   guard @source_value.parse_json_bytes_preserving(bytes, limits()).unwrap().value
     is Object(raw_fields) &&
-    @source_value.parse_json_bytes(bytes, limits()).unwrap().value is Object(source_fields) else {
+    @source_value.parse_json_bytes(bytes, limits()).unwrap().value
+    is Object(source_fields) else {
     fail("expected objects")
   }
   assert_eq(raw_fields[0].key, "e\u0301")
@@ -26,7 +27,10 @@ test "preserving JSON decode retains bounds and duplicate rejection" {
     #|{"value":"ok"}
   let bytes = @utf8.encode(body)
   assert_true(
-    @source_value.parse_json_bytes_preserving(bytes, limits(bytes=bytes.length() - 1))
+    @source_value.parse_json_bytes_preserving(
+      bytes,
+      limits(bytes=bytes.length() - 1),
+    )
     is Err({ issue: InputLimit, .. }),
   )
   assert_true(

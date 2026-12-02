@@ -2,10 +2,10 @@
 // Explicit finite selected-provider component DATA. None of these declarations
 // selects the normal CLI profile, installs a Source, or grants an Account.
 #borrow(path)
-extern "C" fn capture_fixture_open(path : Bytes, flags : Int) -> Int = "open"
+extern "C" fn capture_fixture_open(path : Bytes, flags : Int32) -> Int32 = "open"
 
 ///|
-extern "C" fn capture_fixture_close(fd : Int) -> Int = "close"
+extern "C" fn capture_fixture_close(fd : Int32) -> Int32 = "close"
 
 ///|
 fn capture_fixture_declaration() -> @rows.RowDeclaration {
@@ -321,10 +321,10 @@ fn capture_fixture_prepared(
         ManagedRead(@local.Resource(@resources.ExecutionLimit)) =>
           "same managed read execution refused"
         ManagedRead(
-          @local.Acquisition(@rows.Physical(@resources.RetentionLimit))
+          @local.Acquisition(@rows.Physical(@resources.RetentionLimit)),
         ) => "same managed Row provider retention refused"
         ManagedRead(
-          @local.Acquisition(@rows.Physical(@resources.ExecutionLimit))
+          @local.Acquisition(@rows.Physical(@resources.ExecutionLimit)),
         ) => "same managed Row provider execution refused"
         ManagedRead(@local.ForeignOriginal) =>
           "same managed read correspondence refused"
@@ -1154,12 +1154,12 @@ fn[T] Option::managed_capture_stage(self : T?, stage : String) -> T raise {
 // The finite physical fixture backs the existing Request policy, not a normal
 // Source profile or an Account. Actual input acquisition remains file-bounded.
 fn managed_capture_fixture_facility(
-  input : Array[Int],
+  input : Array[Int32],
 ) -> (
   @arena.InstalledArenaHost,
   @arena.InstalledArenaDomain,
   @arena.InstalledArenaRetainedExecution,
-  @resources.BackedPreparationAdmission[Array[Int]],
+  @resources.BackedPreparationAdmission[Array[Int32]],
 ) raise {
   let policy = @local.client_local_preparation_initial_limits(
     @local.client_local_resource_policy(),
@@ -1261,8 +1261,8 @@ fn managed_capture_fixture_check_cause(
 fn managed_capture_fixture_work(
   arena : @arena.InstalledArenaHost,
   physical : @arena.InstalledArenaRetainedExecution,
-  initial : @resources.BackedPreparationAdmission[Array[Int]],
-  input : Array[Int],
+  initial : @resources.BackedPreparationAdmission[Array[Int32]],
+  input : Array[Int32],
   selection : NativeRelationFileSelection,
   declaration : @rows.RowDeclaration,
   provider : @execution.ExecutionCapacity,
@@ -1272,12 +1272,12 @@ fn managed_capture_fixture_work(
   file_limits : NativeRelationFileLimits,
   expected_transfer : Int64,
   prepared_provider : NativeRelationFilePreparedProvider?,
-  listing? : NativeRelationFileListingProvider? = None,
-  program? : String? = None,
-  clock_refusal? : Int = 0,
-  capture_observer? : ((NativeRelationFileCapture) -> Unit)? = None,
-  query? : Bool = false,
-  aborted_reader_observation? : Ref[Bool]? = None,
+  listing~ : NativeRelationFileListingProvider? = None,
+  program~ : String? = None,
+  clock_refusal~ : Int32 = 0,
+  capture_observer~ : ((NativeRelationFileCapture) -> Unit)? = None,
+  query~ : Bool = false,
+  aborted_reader_observation~ : Ref[Bool]? = None,
 ) -> @local.ClientInstalledManagedRun raise {
   let parent = @local.begin_backed_request_preparation(
     initial,
@@ -1346,13 +1346,11 @@ fn managed_capture_fixture_work(
   let prepared_prelude = Ok(@local.prepare_program_check_prelude(check)) catch {
     issue => Err(issue)
   }
-  prepared_prelude.managed_capture_stage("original stage 127")
-  |> ignore
+  prepared_prelude.managed_capture_stage("original stage 127") |> ignore
   let prepared_registry = Ok(@local.prepare_program_check_registry(check)) catch {
     issue => Err(issue)
   }
-  prepared_registry.managed_capture_stage("original stage 128")
-  |> ignore
+  prepared_registry.managed_capture_stage("original stage 128") |> ignore
   @local.prepare_program_check_contents(check).0.managed_capture_stage(
     "original stage 129",
   )
@@ -1360,33 +1358,27 @@ fn managed_capture_fixture_work(
   let prepared_references = Ok(@local.prepare_program_check_references(check)) catch {
     issue => Err(issue)
   }
-  prepared_references.managed_capture_stage("original stage 130")
-  |> ignore
+  prepared_references.managed_capture_stage("original stage 130") |> ignore
   let prepared_policies = Ok(@local.prepare_program_check_policies(check)) catch {
     issue => Err(issue)
   }
-  prepared_policies.managed_capture_stage("original stage 131")
-  |> ignore
+  prepared_policies.managed_capture_stage("original stage 131") |> ignore
   let prepared_values = Ok(@local.prepare_program_check_values(check)) catch {
     issue => Err(issue)
   }
-  prepared_values.managed_capture_stage("original stage 132")
-  |> ignore
+  prepared_values.managed_capture_stage("original stage 132") |> ignore
   let prepared_views = Ok(@local.prepare_program_check_views(check)) catch {
     issue => Err(issue)
   }
-  prepared_views.managed_capture_stage("original stage 133")
-  |> ignore
+  prepared_views.managed_capture_stage("original stage 133") |> ignore
   let prepared_carriers = Ok(@local.prepare_program_check_carriers(check)) catch {
     issue => Err(issue)
   }
-  prepared_carriers.managed_capture_stage("original stage 134")
-  |> ignore
+  prepared_carriers.managed_capture_stage("original stage 134") |> ignore
   let prepared_requests = Ok(@local.prepare_program_check_requests(check)) catch {
     issue => Err(issue)
   }
-  prepared_requests.managed_capture_stage("original stage 135")
-  |> ignore
+  prepared_requests.managed_capture_stage("original stage 135") |> ignore
   let reconciled_requests = Ok(@local.reconcile_program_check_requests(check)) catch {
     issue => Err(issue)
   }
@@ -1865,7 +1857,9 @@ fn managed_capture_fixture_work(
     )
   }
   let opened = Ok(
-    @local.open_installed_managed_capture_host(owner, prepared, request, [captured]),
+    @local.open_installed_managed_capture_host(owner, prepared, request, [
+      captured,
+    ]),
   ) catch {
     issue => Err(issue)
   }
@@ -1950,9 +1944,9 @@ fn managed_capture_fixture_work(
 fn managed_capture_fixture_case(
   file_limits : NativeRelationFileLimits,
   expected_transfer : Int64,
-  input_name? : String = "row-source-input",
-  query? : Bool = false,
-  aborted_reader? : Bool = false,
+  input_name~ : String = "row-source-input",
+  query~ : Bool = false,
+  aborted_reader~ : Bool = false,
 ) -> Unit raise {
   let aborted_reader_observation = if aborted_reader {
     Some(Ref(false))

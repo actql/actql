@@ -1,8 +1,8 @@
 ///|
 fn coordinator_request(
   dispatch_id : String,
-  task_attempt : Int,
-  coordinator_authority? : String = "coordinator-a",
+  task_attempt : Int32,
+  coordinator_authority~ : String = "coordinator-a",
 ) -> @remote_site_protocol.DispatchRequest {
   @remote_site_protocol.prepare_dispatch_request(
     coordinator_authority, "sha256:0000000000000000000000000000000000000000000000000000000000000000",
@@ -15,10 +15,17 @@ fn coordinator_request(
 
 ///|
 test "Coordinator intent is durable before it authorizes a send" {
-  let journal = @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap()
+  let journal = @remote_site_protocol.create_coordinator_dispatch_journal(
+    "coordinator-a",
+  ).unwrap()
   let request = coordinator_request("dispatch-a", 1)
-  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(journal, request).unwrap()
-  assert_eq(@remote_site_protocol.coordinator_dispatch_intent_kind(admission), NewDispatch)
+  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(
+    journal, request,
+  ).unwrap()
+  assert_eq(
+    @remote_site_protocol.coordinator_dispatch_intent_kind(admission),
+    NewDispatch,
+  )
   assert_eq(
     @remote_site_protocol.coordinator_dispatch_intent_json(admission).unwrap(),
     @remote_site_protocol.dispatch_request_json(request).unwrap(),
@@ -27,10 +34,20 @@ test "Coordinator intent is durable before it authorizes a send" {
     @remote_site_protocol.commit_coordinator_dispatch_intent(admission, false)
     is Err(DurabilityUnconfirmed),
   )
-  let (kind, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(admission, true).unwrap()
+  let (kind, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(
+    admission, true,
+  ).unwrap()
   assert_eq(kind, NewDispatch)
-  assert_true(@remote_site_protocol.coordinator_dispatch_intent_matches_request(record, request))
-  assert_true(@remote_site_protocol.coordinator_exact_retransmission_eligible(record, request))
+  assert_true(
+    @remote_site_protocol.coordinator_dispatch_intent_matches_request(
+      record, request,
+    ),
+  )
+  assert_true(
+    @remote_site_protocol.coordinator_exact_retransmission_eligible(
+      record, request,
+    ),
+  )
   assert_false(
     @remote_site_protocol.coordinator_exact_retransmission_eligible(
       record,
@@ -41,13 +58,26 @@ test "Coordinator intent is durable before it authorizes a send" {
 
 ///|
 test "Coordinator retry reconciles exact intent and rejects reexecution" {
-  let journal = @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap()
+  let journal = @remote_site_protocol.create_coordinator_dispatch_journal(
+    "coordinator-a",
+  ).unwrap()
   let first = coordinator_request("dispatch-a", 1)
-  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(journal, first).unwrap()
-  ignore(@remote_site_protocol.commit_coordinator_dispatch_intent(admission, true).unwrap())
-  let retry = @remote_site_protocol.prepare_coordinator_dispatch_intent(journal, first).unwrap()
-  assert_eq(@remote_site_protocol.coordinator_dispatch_intent_kind(retry), ExistingDispatch)
-  let (kind, _) = @remote_site_protocol.commit_coordinator_dispatch_intent(retry, true).unwrap()
+  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(
+    journal, first,
+  ).unwrap()
+  ignore(
+    @remote_site_protocol.commit_coordinator_dispatch_intent(admission, true).unwrap(),
+  )
+  let retry = @remote_site_protocol.prepare_coordinator_dispatch_intent(
+    journal, first,
+  ).unwrap()
+  assert_eq(
+    @remote_site_protocol.coordinator_dispatch_intent_kind(retry),
+    ExistingDispatch,
+  )
+  let (kind, _) = @remote_site_protocol.commit_coordinator_dispatch_intent(
+    retry, true,
+  ).unwrap()
   assert_eq(kind, ExistingDispatch)
   assert_true(
     @remote_site_protocol.prepare_coordinator_dispatch_intent(
@@ -76,13 +106,17 @@ test "Coordinator restart restores intent without creating a Site fact" {
     @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap(),
     request,
   ).unwrap()
-  assert_true(@remote_site_protocol.coordinator_dispatch_intent_matches_request(restored, request))
+  assert_true(
+    @remote_site_protocol.coordinator_dispatch_intent_matches_request(
+      restored, request,
+    ),
+  )
 }
 
 ///|
 fn managed_output_for_coordinator(
   request : @remote_site_protocol.DispatchRequest,
-  column_bytes? : Int = 2,
+  column_bytes~ : Int32 = 2,
 ) -> (
   @remote_site_protocol.RemoteExecutionEvidence,
   @remote_site_protocol.RemoteManagedOutputSubject,
@@ -92,9 +126,15 @@ fn managed_output_for_coordinator(
     "site-a", 1, "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     4, 4, 1048576L, 1048576L,
   ).unwrap()
-  let site_journal = @remote_site_protocol.create_site_dispatch_journal(site, "actql-remote-site/0.1").unwrap()
-  let site_admission = @remote_site_protocol.prepare_dispatch_acceptance(site_journal, request).unwrap()
-  let (_, site_record) = @remote_site_protocol.commit_dispatch_acceptance(site_admission, true).unwrap()
+  let site_journal = @remote_site_protocol.create_site_dispatch_journal(
+    site, "actql-remote-site/0.1",
+  ).unwrap()
+  let site_admission = @remote_site_protocol.prepare_dispatch_acceptance(
+    site_journal, request,
+  ).unwrap()
+  let (_, site_record) = @remote_site_protocol.commit_dispatch_acceptance(
+    site_admission, true,
+  ).unwrap()
   let capability = @remote_site_protocol.register_remote_execution_capability(
     site, "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "local", "local/1", "strategy/1", "sha256:4444444444444444444444444444444444444444444444444444444444444444",
@@ -115,7 +155,9 @@ fn managed_output_for_coordinator(
     request, "material-generation-a", 8L,
   ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(
-    @remote_site_protocol.prepare_retain_remote_output(site_record, "material-generation-a", holding).unwrap(),
+    @remote_site_protocol.prepare_retain_remote_output(
+      site_record, "material-generation-a", holding,
+    ).unwrap(),
     true,
   ).unwrap()
   let issuer = @remote_site_protocol.register_remote_evidence_issuer(
@@ -153,7 +195,9 @@ fn managed_output_for_coordinator(
     8L,
   ).unwrap()
   (
-    @remote_site_protocol.issue_remote_managed_output_evidence(issuer, site_record, subject).unwrap(),
+    @remote_site_protocol.issue_remote_managed_output_evidence(
+      issuer, site_record, subject,
+    ).unwrap(),
     subject,
     measurement,
   )
@@ -162,9 +206,15 @@ fn managed_output_for_coordinator(
 ///|
 test "Site status alone cannot authorize Coordinator completion" {
   let request = coordinator_request("dispatch-a", 1)
-  let journal = @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap()
-  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(journal, request).unwrap()
-  let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(admission, true).unwrap()
+  let journal = @remote_site_protocol.create_coordinator_dispatch_journal(
+    "coordinator-a",
+  ).unwrap()
+  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(
+    journal, request,
+  ).unwrap()
+  let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(
+    admission, true,
+  ).unwrap()
   let claimed = @remote_site_protocol.prepare_coordinator_site_observation(
     record,
     5,
@@ -176,8 +226,14 @@ test "Site status alone cannot authorize Coordinator completion" {
     None,
   ).unwrap()
   @remote_site_protocol.commit_coordinator_dispatch_transition(claimed, true).unwrap()
-  assert_false(@remote_site_protocol.coordinator_completion_evidence_available(record))
-  assert_false(@remote_site_protocol.coordinator_exact_retransmission_eligible(record, request))
+  assert_false(
+    @remote_site_protocol.coordinator_completion_evidence_available(record),
+  )
+  assert_false(
+    @remote_site_protocol.coordinator_exact_retransmission_eligible(
+      record, request,
+    ),
+  )
   let (evidence, subject, measurement) = managed_output_for_coordinator(request)
   let evidence_only = @remote_site_protocol.prepare_coordinator_site_observation(
     record,
@@ -189,13 +245,19 @@ test "Site status alone cannot authorize Coordinator completion" {
     false,
     Some(evidence),
   ).unwrap()
-  @remote_site_protocol.commit_coordinator_dispatch_transition(evidence_only, true).unwrap()
-  assert_false(@remote_site_protocol.coordinator_completion_evidence_available(record))
+  @remote_site_protocol.commit_coordinator_dispatch_transition(
+    evidence_only, true,
+  ).unwrap()
+  assert_false(
+    @remote_site_protocol.coordinator_completion_evidence_available(record),
+  )
   let admitted = @remote_site_protocol.prepare_coordinator_managed_output_observation(
     record, 5, 3, 2, 0, true, false, evidence, subject, measurement,
   ).unwrap()
   @remote_site_protocol.commit_coordinator_dispatch_transition(admitted, true).unwrap()
-  assert_true(@remote_site_protocol.coordinator_completion_evidence_available(record))
+  assert_true(
+    @remote_site_protocol.coordinator_completion_evidence_available(record),
+  )
   assert_true(
     @remote_site_protocol.coordinator_managed_output_matches(
       record, request, evidence, subject, measurement,
@@ -215,9 +277,15 @@ test "Site status alone cannot authorize Coordinator completion" {
 ///|
 test "Coordinator owns managed observation completeness" {
   let request = coordinator_request("dispatch-completeness", 11)
-  let journal = @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap()
-  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(journal, request).unwrap()
-  let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(admission, true).unwrap()
+  let journal = @remote_site_protocol.create_coordinator_dispatch_journal(
+    "coordinator-a",
+  ).unwrap()
+  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(
+    journal, request,
+  ).unwrap()
+  let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(
+    admission, true,
+  ).unwrap()
   let (evidence, subject, measurement) = managed_output_for_coordinator(request)
   assert_true(
     @remote_site_protocol.prepare_coordinator_observation(
@@ -254,15 +322,39 @@ test "Coordinator owns managed observation completeness" {
 ///|
 test "Coordinator rejects stale or altered Site observations" {
   let request = coordinator_request("dispatch-a", 1)
-  let journal = @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap()
-  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(journal, request).unwrap()
-  let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(admission, true).unwrap()
+  let journal = @remote_site_protocol.create_coordinator_dispatch_journal(
+    "coordinator-a",
+  ).unwrap()
+  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(
+    journal, request,
+  ).unwrap()
+  let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(
+    admission, true,
+  ).unwrap()
   @remote_site_protocol.commit_coordinator_dispatch_transition(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 2, 2, 0, 0, false, false, None).unwrap(),
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      2,
+      2,
+      0,
+      0,
+      false,
+      false,
+      None,
+    ).unwrap(),
     true,
   ).unwrap()
   assert_true(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 1, 2, 0, 0, false, false, None)
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      1,
+      2,
+      0,
+      0,
+      false,
+      false,
+      None,
+    )
     is Err(StateCollision),
   )
   assert_true(
@@ -298,9 +390,15 @@ test "Coordinator rejects stale or altered Site observations" {
 ///|
 test "Coordinator evidence identity is monotonic across reconciliation" {
   let request = coordinator_request("dispatch-a", 1)
-  let journal = @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap()
-  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(journal, request).unwrap()
-  let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(admission, true).unwrap()
+  let journal = @remote_site_protocol.create_coordinator_dispatch_journal(
+    "coordinator-a",
+  ).unwrap()
+  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(
+    journal, request,
+  ).unwrap()
+  let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(
+    admission, true,
+  ).unwrap()
   let (evidence, subject, measurement) = managed_output_for_coordinator(request)
   @remote_site_protocol.commit_coordinator_dispatch_transition(
     @remote_site_protocol.prepare_coordinator_managed_output_observation(
@@ -308,7 +406,9 @@ test "Coordinator evidence identity is monotonic across reconciliation" {
     ).unwrap(),
     true,
   ).unwrap()
-  assert_true(@remote_site_protocol.coordinator_completion_evidence_available(record))
+  assert_true(
+    @remote_site_protocol.coordinator_completion_evidence_available(record),
+  )
   @remote_site_protocol.commit_coordinator_dispatch_transition(
     @remote_site_protocol.prepare_coordinator_site_observation(
       record,
@@ -322,7 +422,9 @@ test "Coordinator evidence identity is monotonic across reconciliation" {
     ).unwrap(),
     true,
   ).unwrap()
-  assert_true(@remote_site_protocol.coordinator_completion_evidence_available(record))
+  assert_true(
+    @remote_site_protocol.coordinator_completion_evidence_available(record),
+  )
   let (conflicting_evidence, conflicting_subject, conflicting_measurement) = managed_output_for_coordinator(
     request,
     column_bytes=3,
@@ -334,34 +436,59 @@ test "Coordinator evidence identity is monotonic across reconciliation" {
     )
     is Err(StateCollision),
   )
-  assert_true(@remote_site_protocol.coordinator_completion_evidence_available(record))
+  assert_true(
+    @remote_site_protocol.coordinator_completion_evidence_available(record),
+  )
 }
 
 ///|
 test "Coordinator unknown state restores without inventing a Site fact" {
   let request = coordinator_request("dispatch-a", 1)
-  let journal = @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap()
-  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(journal, request).unwrap()
-  let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(admission, true).unwrap()
+  let journal = @remote_site_protocol.create_coordinator_dispatch_journal(
+    "coordinator-a",
+  ).unwrap()
+  let admission = @remote_site_protocol.prepare_coordinator_dispatch_intent(
+    journal, request,
+  ).unwrap()
+  let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(
+    admission, true,
+  ).unwrap()
   @remote_site_protocol.commit_coordinator_dispatch_transition(
     @remote_site_protocol.prepare_coordinator_outcome_unknown(record).unwrap(),
     true,
   ).unwrap()
-  let state = @remote_site_protocol.coordinator_dispatch_record_state_codes(record)
-  let restored_journal = @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap()
-  let restored = @remote_site_protocol.restore_coordinator_dispatch_intent(restored_journal, request).unwrap()
+  let state = @remote_site_protocol.coordinator_dispatch_record_state_codes(
+    record,
+  )
+  let restored_journal = @remote_site_protocol.create_coordinator_dispatch_journal(
+    "coordinator-a",
+  ).unwrap()
+  let restored = @remote_site_protocol.restore_coordinator_dispatch_intent(
+    restored_journal, request,
+  ).unwrap()
   @remote_site_protocol.restore_coordinator_dispatch_record(
     restored, 1, 1, -1, -1, -1, -1, false, false, "", "", "",
   ).unwrap()
-  assert_eq(@remote_site_protocol.coordinator_dispatch_record_state_codes(restored), state)
-  assert_false(@remote_site_protocol.coordinator_completion_evidence_available(restored))
-  assert_true(@remote_site_protocol.coordinator_exact_retransmission_eligible(restored, request))
+  assert_eq(
+    @remote_site_protocol.coordinator_dispatch_record_state_codes(restored),
+    state,
+  )
+  assert_false(
+    @remote_site_protocol.coordinator_completion_evidence_available(restored),
+  )
+  assert_true(
+    @remote_site_protocol.coordinator_exact_retransmission_eligible(
+      restored, request,
+    ),
+  )
 }
 
 ///|
 test "Coordinator terminal execution preserves independent cleanup" {
   let request = coordinator_request("terminal-observation", 1)
-  let journal = @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap()
+  let journal = @remote_site_protocol.create_coordinator_dispatch_journal(
+    "coordinator-a",
+  ).unwrap()
   let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(
     @remote_site_protocol.prepare_coordinator_dispatch_intent(journal, request).unwrap(),
     true,
@@ -374,7 +501,16 @@ test "Coordinator terminal execution preserves independent cleanup" {
   assert_false(before.execution_terminal)
   assert_false(before.cleanup_complete)
   @remote_site_protocol.commit_coordinator_dispatch_transition(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 1, 4, 0, 1, false, false, None).unwrap(),
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      1,
+      4,
+      0,
+      1,
+      false,
+      false,
+      None,
+    ).unwrap(),
     true,
   ).unwrap()
   let failed = @remote_site_protocol.coordinator_execution_observation(
@@ -384,7 +520,16 @@ test "Coordinator terminal execution preserves independent cleanup" {
   assert_true(failed.execution_terminal)
   assert_false(failed.cleanup_complete)
   @remote_site_protocol.commit_coordinator_dispatch_transition(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 2, 4, 0, 2, false, false, None).unwrap(),
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      2,
+      4,
+      0,
+      2,
+      false,
+      false,
+      None,
+    ).unwrap(),
     true,
   ).unwrap()
   let released = @remote_site_protocol.coordinator_execution_observation(
@@ -416,13 +561,24 @@ test "Coordinator terminal execution preserves independent cleanup" {
 ///|
 test "Coordinator unknown execution is not a failed or released Run" {
   let request = coordinator_request("unknown-observation", 1)
-  let journal = @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap()
+  let journal = @remote_site_protocol.create_coordinator_dispatch_journal(
+    "coordinator-a",
+  ).unwrap()
   let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(
     @remote_site_protocol.prepare_coordinator_dispatch_intent(journal, request).unwrap(),
     true,
   ).unwrap()
   @remote_site_protocol.commit_coordinator_dispatch_transition(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 1, 6, 0, 3, false, false, None).unwrap(),
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      1,
+      6,
+      0,
+      3,
+      false,
+      false,
+      None,
+    ).unwrap(),
     true,
   ).unwrap()
   let observation = @remote_site_protocol.coordinator_execution_observation(
@@ -456,8 +612,12 @@ test "Coordinator admitted replay is ACK only including historical observations"
       true,
     ).unwrap()
   }
-  let state = @remote_site_protocol.coordinator_dispatch_record_state_codes(record)
-  let history = @remote_site_protocol.coordinator_dispatch_record_history_json(record).unwrap()
+  let state = @remote_site_protocol.coordinator_dispatch_record_state_codes(
+    record,
+  )
+  let history = @remote_site_protocol.coordinator_dispatch_record_history_json(
+    record,
+  ).unwrap()
   assert_eq(
     history, "[[\"1\",\"2\",\"0\",\"0\",\"0\",\"0\",\"\",\"\",\"\"],[\"3\",\"2\",\"0\",\"0\",\"0\",\"0\",\"\",\"\",\"\"]]",
   )
@@ -472,25 +632,54 @@ test "Coordinator admitted replay is ACK only including historical observations"
       false,
       None,
     ).unwrap()
-    assert_true(@remote_site_protocol.coordinator_dispatch_transition_is_replay(replay))
     assert_true(
-      @remote_site_protocol.commit_coordinator_dispatch_transition(replay, false)
+      @remote_site_protocol.coordinator_dispatch_transition_is_replay(replay),
+    )
+    assert_true(
+      @remote_site_protocol.commit_coordinator_dispatch_transition(
+        replay, false,
+      )
       is Err(DurabilityUnconfirmed),
     )
     @remote_site_protocol.commit_coordinator_dispatch_transition(replay, true).unwrap()
-    assert_eq(@remote_site_protocol.coordinator_dispatch_record_state_codes(record), state)
+    assert_eq(
+      @remote_site_protocol.coordinator_dispatch_record_state_codes(record),
+      state,
+    )
     assert_eq(
       @remote_site_protocol.coordinator_dispatch_record_history_json(record).unwrap(),
       history,
     )
-    assert_false(@remote_site_protocol.coordinator_exact_retransmission_eligible(record, request))
+    assert_false(
+      @remote_site_protocol.coordinator_exact_retransmission_eligible(
+        record, request,
+      ),
+    )
   }
   assert_true(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 2, 2, 0, 0, false, false, None)
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      2,
+      2,
+      0,
+      0,
+      false,
+      false,
+      None,
+    )
     is Err(StateCollision),
   )
   assert_true(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 1, 4, 0, 0, false, false, None)
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      1,
+      4,
+      0,
+      0,
+      false,
+      false,
+      None,
+    )
     is Err(StateCollision),
   )
 }
@@ -504,11 +693,29 @@ test "Coordinator historical evidence completion does not restore reclaimed mate
   ).unwrap()
   let (evidence, subject, measurement) = managed_output_for_coordinator(request)
   @remote_site_protocol.commit_coordinator_dispatch_transition(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 5, 3, 2, 0, true, false, None).unwrap(),
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      5,
+      3,
+      2,
+      0,
+      true,
+      false,
+      None,
+    ).unwrap(),
     true,
   ).unwrap()
   @remote_site_protocol.commit_coordinator_dispatch_transition(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 6, 3, 2, 2, false, false, None).unwrap(),
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      6,
+      3,
+      2,
+      2,
+      false,
+      false,
+      None,
+    ).unwrap(),
     true,
   ).unwrap()
   @remote_site_protocol.commit_coordinator_dispatch_transition(
@@ -517,11 +724,15 @@ test "Coordinator historical evidence completion does not restore reclaimed mate
     ).unwrap(),
     true,
   ).unwrap()
-  let state = @remote_site_protocol.coordinator_dispatch_record_state_codes(record)
+  let state = @remote_site_protocol.coordinator_dispatch_record_state_codes(
+    record,
+  )
   assert_eq(state[2], "6")
   assert_eq(state[5], "2")
   assert_eq(state[6], "0")
-  assert_false(@remote_site_protocol.coordinator_completion_evidence_available(record))
+  assert_false(
+    @remote_site_protocol.coordinator_completion_evidence_available(record),
+  )
   let replay = @remote_site_protocol.prepare_coordinator_site_observation(
     record,
     5,
@@ -532,11 +743,25 @@ test "Coordinator historical evidence completion does not restore reclaimed mate
     false,
     None,
   ).unwrap()
-  assert_true(@remote_site_protocol.coordinator_dispatch_transition_is_replay(replay))
-  @remote_site_protocol.commit_coordinator_dispatch_transition(replay, true).unwrap()
-  assert_eq(@remote_site_protocol.coordinator_dispatch_record_state_codes(record), state)
   assert_true(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 7, 3, 2, 2, false, false, None)
+    @remote_site_protocol.coordinator_dispatch_transition_is_replay(replay),
+  )
+  @remote_site_protocol.commit_coordinator_dispatch_transition(replay, true).unwrap()
+  assert_eq(
+    @remote_site_protocol.coordinator_dispatch_record_state_codes(record),
+    state,
+  )
+  assert_true(
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      7,
+      3,
+      2,
+      2,
+      false,
+      false,
+      None,
+    )
     is Err(ObservationAdmissionClosed),
   )
 }
@@ -578,15 +803,42 @@ test "Coordinator ordinary history capacity does not prevent final evidence and 
   )
   let (evidence, subject, measurement) = managed_output_for_coordinator(request)
   @remote_site_protocol.commit_coordinator_dispatch_transition(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 65, 3, 1, 0, true, false, None).unwrap(),
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      65,
+      3,
+      1,
+      0,
+      true,
+      false,
+      None,
+    ).unwrap(),
     true,
   ).unwrap()
   @remote_site_protocol.commit_coordinator_dispatch_transition(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 66, 3, 2, 1, true, false, None).unwrap(),
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      66,
+      3,
+      2,
+      1,
+      true,
+      false,
+      None,
+    ).unwrap(),
     true,
   ).unwrap()
   assert_true(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 67, 3, 2, 3, true, false, None)
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      67,
+      3,
+      2,
+      3,
+      true,
+      false,
+      None,
+    )
     is Err(ObservationHistoryCapacityExceeded),
   )
   @remote_site_protocol.commit_coordinator_dispatch_transition(
@@ -609,7 +861,9 @@ test "Coordinator ordinary history capacity does not prevent final evidence and 
     ).unwrap(),
     true,
   ).unwrap()
-  let state = @remote_site_protocol.coordinator_dispatch_record_state_codes(record)
+  let state = @remote_site_protocol.coordinator_dispatch_record_state_codes(
+    record,
+  )
   let replay = @remote_site_protocol.prepare_coordinator_site_observation(
     record,
     0,
@@ -621,9 +875,19 @@ test "Coordinator ordinary history capacity does not prevent final evidence and 
     None,
   ).unwrap()
   @remote_site_protocol.commit_coordinator_dispatch_transition(replay, true).unwrap()
-  assert_eq(@remote_site_protocol.coordinator_dispatch_record_state_codes(record), state)
-  assert_eq(@remote_site_protocol.coordinator_dispatch_record_revision(record), 68)
-  assert_false(@remote_site_protocol.coordinator_exact_retransmission_eligible(record, request))
+  assert_eq(
+    @remote_site_protocol.coordinator_dispatch_record_state_codes(record),
+    state,
+  )
+  assert_eq(
+    @remote_site_protocol.coordinator_dispatch_record_revision(record),
+    68,
+  )
+  assert_false(
+    @remote_site_protocol.coordinator_exact_retransmission_eligible(
+      record, request,
+    ),
+  )
   assert_true(
     @remote_site_protocol.prepare_coordinator_site_observation(
       record,
@@ -647,7 +911,16 @@ test "Coordinator history restoration preserves exact admissions without inventi
     request,
   ).unwrap()
   @remote_site_protocol.commit_coordinator_dispatch_transition(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 3, 2, 0, 0, false, false, None).unwrap(),
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      3,
+      2,
+      0,
+      0,
+      false,
+      false,
+      None,
+    ).unwrap(),
     true,
   ).unwrap()
   let restored = @remote_site_protocol.restore_coordinator_dispatch_intent(
@@ -671,7 +944,11 @@ test "Coordinator history restoration preserves exact admissions without inventi
     is Err(ObservationHistoryRequired),
   )
   assert_true(
-    @remote_site_protocol.restore_coordinator_dispatch_history_json(restored, "[]", None)
+    @remote_site_protocol.restore_coordinator_dispatch_history_json(
+      restored,
+      "[]",
+      None,
+    )
     is Err(InvalidJournal),
   )
   @remote_site_protocol.restore_coordinator_dispatch_history_json(
@@ -689,7 +966,9 @@ test "Coordinator history restoration preserves exact admissions without inventi
     false,
     None,
   ).unwrap()
-  assert_true(@remote_site_protocol.coordinator_dispatch_transition_is_replay(replay))
+  assert_true(
+    @remote_site_protocol.coordinator_dispatch_transition_is_replay(replay),
+  )
   @remote_site_protocol.commit_coordinator_dispatch_transition(replay, true).unwrap()
   assert_true(
     @remote_site_protocol.prepare_coordinator_site_observation(
@@ -731,7 +1010,11 @@ test "Coordinator evidence-only completion closes by its admitted typed kind" {
     site_record,
     cid("dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"),
   ).unwrap()
-  assert_true(@remote_site_protocol.remote_execution_evidence_matches_dispatch(evidence, request))
+  assert_true(
+    @remote_site_protocol.remote_execution_evidence_matches_dispatch(
+      evidence, request,
+    ),
+  )
   @remote_site_protocol.commit_coordinator_dispatch_transition(
     @remote_site_protocol.prepare_coordinator_site_observation(
       record,
@@ -746,11 +1029,29 @@ test "Coordinator evidence-only completion closes by its admitted typed kind" {
     true,
   ).unwrap()
   @remote_site_protocol.commit_coordinator_dispatch_transition(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 6, 3, 2, 2, false, false, None).unwrap(),
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      6,
+      3,
+      2,
+      2,
+      false,
+      false,
+      None,
+    ).unwrap(),
     true,
   ).unwrap()
   assert_true(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 7, 3, 2, 2, false, false, None)
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      7,
+      3,
+      2,
+      2,
+      false,
+      false,
+      None,
+    )
     is Err(ObservationAdmissionClosed),
   )
   let restored = @remote_site_protocol.restore_coordinator_dispatch_intent(
@@ -814,7 +1115,16 @@ test "Coordinator reverse profile arrival remains bounded after final reclaim" {
     true,
   ).unwrap()
   @remote_site_protocol.commit_coordinator_dispatch_transition(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 6, 3, 2, 2, false, false, None).unwrap(),
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      6,
+      3,
+      2,
+      2,
+      false,
+      false,
+      None,
+    ).unwrap(),
     true,
   ).unwrap()
   for profile in [Some(evidence), None] {
@@ -825,17 +1135,27 @@ test "Coordinator reverse profile arrival remains bounded after final reclaim" {
       true,
     ).unwrap()
   }
-  let state = @remote_site_protocol.coordinator_dispatch_record_state_codes(record)
+  let state = @remote_site_protocol.coordinator_dispatch_record_state_codes(
+    record,
+  )
   assert_eq(state[2], "6")
   assert_eq(state[6], "0")
-  assert_eq(@remote_site_protocol.coordinator_dispatch_record_revision(record), 4)
+  assert_eq(
+    @remote_site_protocol.coordinator_dispatch_record_revision(record),
+    4,
+  )
   for profile in [Some(evidence), None] {
     let replay = @remote_site_protocol.prepare_coordinator_site_observation(
       record, 5, 3, 2, 0, true, false, profile,
     ).unwrap()
-    assert_true(@remote_site_protocol.coordinator_dispatch_transition_is_replay(replay))
+    assert_true(
+      @remote_site_protocol.coordinator_dispatch_transition_is_replay(replay),
+    )
     @remote_site_protocol.commit_coordinator_dispatch_transition(replay, true).unwrap()
-    assert_eq(@remote_site_protocol.coordinator_dispatch_record_state_codes(record), state)
+    assert_eq(
+      @remote_site_protocol.coordinator_dispatch_record_state_codes(record),
+      state,
+    )
   }
   let (different, different_subject, different_measurement) = managed_output_for_coordinator(
     request,
@@ -848,7 +1168,16 @@ test "Coordinator reverse profile arrival remains bounded after final reclaim" {
     is Err(StateCollision),
   )
   assert_true(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 4, 3, 2, 0, true, false, None)
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      4,
+      3,
+      2,
+      0,
+      true,
+      false,
+      None,
+    )
     is Err(ObservationAdmissionClosed),
   )
 }

@@ -7,13 +7,17 @@ fn core_profile_identity(
       @pipeline_check_context.operation_frames_scalars(
         @pipeline_check_context.operation_fills_frames(
           @pipeline_check_context.operation_ranges_fills(
-            @pipeline_check_context.operation_queries_ranges(@pipeline_check_context.operation_cells_queries(cells)),
+            @pipeline_check_context.operation_queries_ranges(
+              @pipeline_check_context.operation_cells_queries(cells),
+            ),
           ),
         ),
       ),
     ),
   )
-  @pipeline_check_context.expression_closure_identity(@pipeline_check_context.operation_requirements_expressions(requirements))
+  @pipeline_check_context.expression_closure_identity(
+    @pipeline_check_context.operation_requirements_expressions(requirements),
+  )
 }
 
 ///|
@@ -37,14 +41,22 @@ test "TextRank contract collection requires the owned resolved data profile" {
     10000000,
     100,
   ).unwrap()
-  let profiles = @pipeline_check_context.check_program_operation_calendar(lexical, None, 10000000, 100).unwrap()
+  let profiles = @pipeline_check_context.check_program_operation_calendar(
+    lexical,
+    None,
+    10000000,
+    100,
+  ).unwrap()
   let inventory = @pipeline_check_context.collect_core_contracts(
     identity,
     limits,
     profile_checks=Some(profiles),
   ).unwrap()
   assert_true(
-    physical_equal(@pipeline_check_context.core_contract_profile_checks(inventory).unwrap(), profiles),
+    physical_equal(
+      @pipeline_check_context.core_contract_profile_checks(inventory).unwrap(),
+      profiles,
+    ),
   )
   let mut occurrences = 0
   for i in 0..<@pipeline_check_context.core_contract_root_count(inventory) {
@@ -54,7 +66,9 @@ test "TextRank contract collection requires the owned resolved data profile" {
       assert_eq(root.body, TextRankProfileData(text_profile_fixture_cid()))
       let mut count_roots = 0
       for j in 0..<@pipeline_check_context.core_contract_root_count(inventory) {
-        let candidate = @pipeline_check_context.core_contract_root_at(inventory, j).unwrap()
+        let candidate = @pipeline_check_context.core_contract_root_at(
+          inventory, j,
+        ).unwrap()
         if candidate.site == OperationRankingCountRules(stage, visit, step) {
           assert_eq(candidate.body, RankingCountRules)
           count_roots += 1
@@ -62,7 +76,9 @@ test "TextRank contract collection requires the owned resolved data profile" {
       }
       assert_eq(count_roots, 1)
       guard @pipeline.step_at(
-          @pipeline_check_context.program_identity_producer_at(identity, stage, visit).unwrap(),
+          @pipeline_check_context.program_identity_producer_at(
+            identity, stage, visit,
+          ).unwrap(),
           step,
         ).unwrap().operation
         is @pipeline.TextRank(checked=op, ..) else {
@@ -93,7 +109,11 @@ test "TextRank contract collection requires the owned resolved data profile" {
     max_edges: @pipeline_check_context.core_contract_usage(inventory).1,
   }
   assert_true(
-    @pipeline_check_context.collect_core_contracts(identity, exact, profile_checks=Some(profiles))
+    @pipeline_check_context.collect_core_contracts(
+      identity,
+      exact,
+      profile_checks=Some(profiles),
+    )
     is Ok(_),
   )
   for
@@ -104,7 +124,11 @@ test "TextRank contract collection requires the owned resolved data profile" {
       { ..exact, max_edges: exact.max_edges - 1, },
     ] {
     assert_true(
-      @pipeline_check_context.collect_core_contracts(identity, l, profile_checks=Some(profiles))
+      @pipeline_check_context.collect_core_contracts(
+        identity,
+        l,
+        profile_checks=Some(profiles),
+      )
       is Err(_),
     )
   }
@@ -114,7 +138,11 @@ test "TextRank contract collection requires the owned resolved data profile" {
     @pipeline_check_context.program_identity_definition_cid(identity),
   )
   assert_true(
-    @pipeline_check_context.collect_core_contracts(other, limits, profile_checks=Some(profiles))
+    @pipeline_check_context.collect_core_contracts(
+      other,
+      limits,
+      profile_checks=Some(profiles),
+    )
     is Err(ForeignProfiles),
   )
 }
@@ -122,7 +150,9 @@ test "TextRank contract collection requires the owned resolved data profile" {
 ///|
 test "Calendar contract roots retain the checked table at each operation" {
   let lexical = calendar_program(program_calendar_host())
-  let identity = core_profile_identity(@pipeline_check_context.operation_lexical_cells(lexical))
+  let identity = core_profile_identity(
+    @pipeline_check_context.operation_lexical_cells(lexical),
+  )
   let profiles = @pipeline_check_context.check_program_operation_calendar(
     lexical,
     Some(program_calendar_artifact(lexical)),
@@ -142,7 +172,9 @@ test "Calendar contract roots retain the checked table at each operation" {
       assert_eq(profile, @pipeline.CalendarProfile)
       let mut count_roots = 0
       for j in 0..<@pipeline_check_context.core_contract_root_count(inventory) {
-        let candidate = @pipeline_check_context.core_contract_root_at(inventory, j).unwrap()
+        let candidate = @pipeline_check_context.core_contract_root_at(
+          inventory, j,
+        ).unwrap()
         if candidate.site == OperationSeriesCountRules(stage, visit, step) {
           assert_eq(candidate.body, SeriesCountRules)
           count_roots += 1
@@ -150,7 +182,9 @@ test "Calendar contract roots retain the checked table at each operation" {
       }
       assert_eq(count_roots, 1)
       guard @pipeline.step_at(
-          @pipeline_check_context.program_identity_producer_at(identity, stage, visit).unwrap(),
+          @pipeline_check_context.program_identity_producer_at(
+            identity, stage, visit,
+          ).unwrap(),
           step,
         ).unwrap().operation
         is @pipeline.Calendar(op) else {
@@ -168,7 +202,8 @@ test "Calendar contract roots retain the checked table at each operation" {
     }
   }
   for i in 0..<@pipeline_check_context.core_contract_body_count(inventory) {
-    if @pipeline_check_context.core_contract_body_at(inventory, i) is Some(CalendarProfileData(_)) {
+    if @pipeline_check_context.core_contract_body_at(inventory, i)
+      is Some(CalendarProfileData(_)) {
       tables += 1
     }
   }

@@ -6,17 +6,17 @@ pub fn hubspot_prepare_record_target(
   catalog : @catalog.PropertyCatalog,
   key : String,
   bytes : Bytes,
-  max_input_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_fields : Int,
-  max_name_bytes : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_comparison_work : Int,
-  max_output_bytes : Int,
-  max_output_nodes : Int,
-  max_output_depth : Int,
+  max_input_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_fields : Int32,
+  max_name_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_comparison_work : Int32,
+  max_output_bytes : Int32,
+  max_output_nodes : Int32,
+  max_output_depth : Int32,
 ) -> Result[@catalog.RecordTarget, @catalog.RecordRequestIssue] {
   @catalog.prepare_record_target(catalog, key, bytes, {
     max_input_bytes,
@@ -56,15 +56,15 @@ pub fn hubspot_targeted_record_write_input(
 #export_name("hubspotPrepareRecordBatch")
 pub fn hubspot_prepare_record_batch(
   catalog : @catalog.PropertyCatalog,
-  kind : Int,
+  kind : Int32,
   key : String,
   inputs : Array[@catalog.RecordWriteInput],
-  max_rows : Int,
-  max_properties : Int,
-  max_trace_bytes : Int,
-  max_body_bytes : Int,
-  max_body_nodes : Int,
-  max_body_depth : Int,
+  max_rows : Int32,
+  max_properties : Int32,
+  max_trace_bytes : Int32,
+  max_body_bytes : Int32,
+  max_body_nodes : Int32,
+  max_body_depth : Int32,
 ) -> Result[@catalog.RecordBatchRequest, @catalog.RecordRequestIssue] {
   let operation = match (kind, key) {
     (0, "") => @catalog.Create
@@ -112,7 +112,9 @@ pub fn hubspot_record_batch_endpoint(
 
 ///|
 #export_name("hubspotRecordBatchCount")
-pub fn hubspot_record_batch_count(request : @catalog.RecordBatchRequest) -> Int {
+pub fn hubspot_record_batch_count(
+  request : @catalog.RecordBatchRequest,
+) -> Int32 {
   @catalog.record_batch_request_count(request)
 }
 
@@ -121,7 +123,7 @@ pub fn hubspot_record_batch_count(request : @catalog.RecordBatchRequest) -> Int 
 pub fn hubspot_recheck_record_batch(
   request : @catalog.RecordBatchRequest,
   current : @catalog.PropertyCatalog,
-  max_properties : Int,
+  max_properties : Int32,
 ) -> Result[Unit, @catalog.PropertyIssue] {
   @catalog.recheck_record_batch_request(request, current, max_properties)
 }

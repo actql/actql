@@ -8,7 +8,7 @@ pub(all) enum NativeRemoteTransferJournalIssue {
   TransactionCommit(@sqlite.NativeSqliteJournalCommitFailure)
   TransactionStop(
     NativeRemoteTransferJournalIssue?,
-    @sqlite.NativeSqliteTransactionStopFailure
+    @sqlite.NativeSqliteTransactionStopFailure,
   )
   Protocol(@transfer.RemoteTransferIssue)
   StateCollision

@@ -35,7 +35,8 @@ test "ROWS numeric boundaries refuse expressions and preserve literal restrictio
       boundary +
       " PRECEDING AND CURRENT ROW) AS first FROM orders"
     assert_true(
-      @query_syntax.parse_query(text, query_limits()) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_query(text, query_limits())
+      is Err({ issue: Syntax(_), .. }),
     )
   }
   for boundary in ["0", "1", "9007199254740991"] {

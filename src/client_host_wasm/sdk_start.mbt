@@ -5,13 +5,13 @@ priv struct StoredSDKStartStep {
   row : @host.ClientJournalPhysicalRow
   body : Bytes
   start : @local_run.LocalRunPhysicalStart?
-  publication_material : Int
+  publication_material : Int32
 }
 
 ///|
 priv struct SDKRunPointObservation {
-  step : Int
-  rows : Int
+  step : Int32
+  rows : Int32
   reader : Int64
   facts : @host.ClientSavedSubmissionPointFacts
 }
@@ -54,7 +54,7 @@ fn sdk_live_run_read_mark(
   data_version : Int64,
   returned : Int64,
   writer : Int64,
-  publication? : Bool = false,
+  publication~ : Bool = false,
 ) -> (@host.ClientJournalOriginalDataStamp, Int64)? {
   fn retain(owner : SDKJournalPointOwner?) -> Unit {
     if publication {
@@ -119,7 +119,7 @@ fn sdk_live_run_read_mark(
 priv enum StoredSDKOriginalRows {
   Submitted(
     @local_run.LocalSubmittedRunRows,
-    @preparation.LocalSubmittedPreparation
+    @preparation.LocalSubmittedPreparation,
   )
   Saved(@host.ClientSavedSubmissionSnapshot)
 }
@@ -127,11 +127,11 @@ priv enum StoredSDKOriginalRows {
 ///|
 fn sdk_saved_original_snapshot(
   value : Instance,
-  run : Int,
+  run : Int32,
   plan : @local_run.LocalRunPlan,
 ) -> Result[
-  (@host.ClientSavedSubmissionSnapshot, StoredSDKOriginalRows, Int),
-  Int,
+  (@host.ClientSavedSubmissionSnapshot, StoredSDKOriginalRows, Int32),
+  Int32,
 ] {
   guard value.runs.get(run) is Some(record) &&
     value.run_configurations.get(record.configuration) is Some(current) &&
@@ -207,16 +207,16 @@ fn sdk_saved_original_snapshot(
 // audit. The snapshot remains local to this call, not retained current proof.
 fn sdk_saved_original_rows(
   value : Instance,
-  run : Int,
+  run : Int32,
   plan : @local_run.LocalRunPlan,
 ) -> Result[
   (
     @host.ClientJournalPhysicalRow,
     @host.ClientJournalPhysicalRow,
     StoredSDKOriginalRows,
-    Int,
+    Int32,
   ),
-  Int,
+  Int32,
 ] {
   let (snapshot, original, handle) = match
     sdk_saved_original_snapshot(value, run, plan) {
@@ -232,7 +232,7 @@ fn sdk_saved_original_rows(
 ///|
 fn sdk_start_original_row(
   value : Instance,
-  run : Int,
+  run : Int32,
   plan : @local_run.LocalRunPlan,
 ) -> Result[
   (
@@ -240,9 +240,9 @@ fn sdk_start_original_row(
     @host.ClientRunJournalEncoding,
     String?,
     String?,
-    Int,
+    Int32,
   ),
-  Int,
+  Int32,
 ] {
   let (row, submission, rows, rows_material) = match
     sdk_saved_original_rows(value, run, plan) {
@@ -314,7 +314,7 @@ fn prepare_sdk_start_step(
   material : StoredMaterial,
   record : StoredRun,
   plan : @local_run.LocalRunPlan,
-) -> Result[StoredSDKStartStep, Int] {
+) -> Result[StoredSDKStartStep, Int32] {
   guard value.run_configurations.get(record.configuration) is Some(current) &&
     current.sdk is Some(_) else {
     return Err(-2)
@@ -419,7 +419,7 @@ fn sdk_start_mutation(
 ///|
 /// Prepare one start CAS inside the original physical Write. The port only
 /// lends its proposal; the successor is admitted through the separate read.
-pub fn stage_sdk_start_material(nonce : Int64, handle : Int) -> Int {
+pub fn stage_sdk_start_material(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.materials.get(handle) is Some(material) &&
     (material.kind == 7 || material.kind == 8) &&
@@ -497,8 +497,8 @@ fn with_sdk_start_transport(
   value : Instance,
   material : StoredMaterial,
   working : Int64,
-  transfer : () -> Result[Unit, Int],
-) -> Result[Unit, Int] {
+  transfer : () -> Result[Unit, Int32],
+) -> Result[Unit, Int32] {
   let capacity = match @resources.reserve_capacity(value.root, 0L, working) {
     Err(_) => return Err(-4)
     Ok(capacity) => capacity
@@ -516,9 +516,9 @@ fn with_sdk_start_transport(
 /// Adopt an observed original physical claim, never the earlier CAS candidate.
 fn confirm_sdk_start_step(
   value : Instance,
-  step_handle : Int,
+  step_handle : Int32,
   plan : @local_run.LocalRunPlan,
-) -> Int {
+) -> Int32 {
   guard value.materials.get(step_handle) is Some(material) &&
     material.produced &&
     (material.kind == 7 || material.kind == 8) &&
@@ -545,7 +545,7 @@ fn confirm_sdk_start_step(
 fn sdk_start_activation_current(
   current : StoredRunConfiguration,
   plan : @local_run.LocalRunPlan,
-) -> Int {
+) -> Int32 {
   let permit = match
     @authorization.bind_dispatch_authorization(
       current.account,
@@ -576,9 +576,9 @@ fn sdk_start_activation_current(
 // this boundary; missing originals never fall through to append or restart.
 fn validate_live_sdk_started_run_current(
   value : Instance,
-  step_handle : Int,
+  step_handle : Int32,
   plan : @local_run.LocalRunPlan,
-) -> Int {
+) -> Int32 {
   guard value.materials.get(step_handle)
     is Some(
       {
@@ -588,7 +588,7 @@ fn validate_live_sdk_started_run_current(
         closing: false,
         sdk_start: Some(step),
         ..
-      }
+      },
     ) &&
     step.start is Some(_) &&
     value.runs.get(run) is Some(record) &&
@@ -612,7 +612,7 @@ fn validate_live_sdk_started_run_current(
         closing: false,
         sdk_publication: Some(binding),
         ..
-      }
+      },
     ) &&
     publication_run == run &&
     binding.original is Some(publication) &&
@@ -625,7 +625,7 @@ fn validate_live_sdk_started_run_current(
         closing: false,
         submission: Some({ rows: Some(rows), task_materials, .. }),
         ..
-      }
+      },
     ) &&
     rows_run == run else {
     return -2
@@ -830,9 +830,9 @@ fn validate_live_sdk_started_run_current(
 ///|
 fn validate_sdk_start_claim(
   value : Instance,
-  step_handle : Int,
+  step_handle : Int32,
   plan : @local_run.LocalRunPlan,
-) -> Int {
+) -> Int32 {
   guard value.materials.get(step_handle)
     is Some({ kind: 8, sdk_start: Some({ start: Some(_), .. }), .. }) else {
     return -2
@@ -841,7 +841,7 @@ fn validate_sdk_start_claim(
 }
 
 ///|
-pub fn confirm_sdk_dispatch_material(nonce : Int64, handle : Int) -> Int {
+pub fn confirm_sdk_dispatch_material(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.materials.get(handle) is Some(material) &&
     material.kind == 7 else {
@@ -864,9 +864,9 @@ pub fn confirm_sdk_dispatch_material(nonce : Int64, handle : Int) -> Int {
 /// This loan is inert until the original start Owner confirms it.
 pub fn reserve_sdk_physical_start(
   nonce : Int64,
-  run : Int,
-  step_handle : Int,
-) -> Int {
+  run : Int32,
+  step_handle : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.runs.get(run) is Some(record) &&
     !record.physical_start_reserved &&
@@ -895,10 +895,10 @@ pub fn reserve_sdk_physical_start(
 ///|
 fn retain_sdk_physical_start(
   value : Instance,
-  run : Int,
+  run : Int32,
   record : StoredRun,
-  step_handle : Int,
-) -> Int {
+  step_handle : Int32,
+) -> Int32 {
   if record.physical_start_reserved {
     return -35
   }

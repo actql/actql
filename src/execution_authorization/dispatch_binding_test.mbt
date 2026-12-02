@@ -11,7 +11,10 @@ test "dispatch binding preserves denial and exact delegated context" {
   assert_eq(
     @execution_authorization.dispatch_authorization_action(allowed),
     @execution_authorization.runtime_action_for(
-      @execution_authorization.evaluate_account(configuration, tuple("customers", "read")),
+      @execution_authorization.evaluate_account(
+        configuration,
+        tuple("customers", "read"),
+      ),
     ).unwrap(),
   )
   assert_true(
@@ -54,7 +57,10 @@ test "dispatch binding preserves denial and exact delegated context" {
     cid("b"),
     delegated_action=Some(permit),
   ).unwrap()
-  assert_eq(@execution_authorization.dispatch_authorization_action(delegated), permit)
+  assert_eq(
+    @execution_authorization.dispatch_authorization_action(delegated),
+    permit,
+  )
   assert_true(
     @execution_authorization.bind_dispatch_authorization(
       configuration,

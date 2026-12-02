@@ -10,7 +10,9 @@ test "initial delivery recovery requires durable unsent intent and current conte
       record, request, "coordinator-a", "site-a", 1, authorized, cancelled, true,
     ).unwrap()
   }
-  let before = @remote_site_protocol.coordinator_dispatch_record_state_codes(record)
+  let before = @remote_site_protocol.coordinator_dispatch_record_state_codes(
+    record,
+  )
   assert_true(eligible(true, false))
   assert_false(
     @remote_site_protocol.coordinator_initial_delivery_eligible(
@@ -50,7 +52,10 @@ test "initial delivery recovery requires durable unsent intent and current conte
     )
     is Err(DispatchIdentityMismatch),
   )
-  assert_eq(@remote_site_protocol.coordinator_dispatch_record_state_codes(record), before)
+  assert_eq(
+    @remote_site_protocol.coordinator_dispatch_record_state_codes(record),
+    before,
+  )
   @remote_site_protocol.commit_coordinator_dispatch_transition(
     @remote_site_protocol.prepare_coordinator_outcome_unknown(record).unwrap(),
     true,
@@ -99,7 +104,10 @@ test "R2 exact delivery is a canonical immutable poll envelope" {
   let request = coordinator_request("r2-envelope", 1)
   let binding = @remote_site_protocol.prepare_remote_input_binding("{}", 2).unwrap()
   let body = @remote_site_protocol.remote_poll_dispatch_json(request, binding).unwrap()
-  assert_eq(@remote_site_protocol.coordinator_delivery_envelope_json(request, body).unwrap(), body)
+  assert_eq(
+    @remote_site_protocol.coordinator_delivery_envelope_json(request, body).unwrap(),
+    body,
+  )
   assert_true(
     @remote_site_protocol.coordinator_delivery_envelope_json(
       coordinator_request("different", 1),
@@ -108,7 +116,10 @@ test "R2 exact delivery is a canonical immutable poll envelope" {
     is Err(DispatchIdentityMismatch),
   )
   assert_true(
-    @remote_site_protocol.coordinator_delivery_envelope_json(request, body + " ")
+    @remote_site_protocol.coordinator_delivery_envelope_json(
+      request,
+      body + " ",
+    )
     is Err(InvalidDispatch),
   )
   assert_true(
@@ -151,15 +162,38 @@ test "R2 owner distinguishes typed not seen Accepted and started observations" {
     is Err(ForeignCoordinator),
   )
   @remote_site_protocol.commit_coordinator_dispatch_transition(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 0, 0, 0, 0, false, false, None).unwrap(),
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      0,
+      0,
+      0,
+      0,
+      false,
+      false,
+      None,
+    ).unwrap(),
     true,
   ).unwrap()
-  let state = @remote_site_protocol.coordinator_dispatch_record_state_codes(record)
+  let state = @remote_site_protocol.coordinator_dispatch_record_state_codes(
+    record,
+  )
   assert_true(eligible("", true, false))
   assert_false(eligible(absent, true, false))
-  assert_eq(@remote_site_protocol.coordinator_dispatch_record_state_codes(record), state)
+  assert_eq(
+    @remote_site_protocol.coordinator_dispatch_record_state_codes(record),
+    state,
+  )
   @remote_site_protocol.commit_coordinator_dispatch_transition(
-    @remote_site_protocol.prepare_coordinator_site_observation(record, 2, 2, 0, 0, false, false, None).unwrap(),
+    @remote_site_protocol.prepare_coordinator_site_observation(
+      record,
+      2,
+      2,
+      0,
+      0,
+      false,
+      false,
+      None,
+    ).unwrap(),
     true,
   ).unwrap()
   assert_false(eligible("", true, false))
@@ -173,7 +207,13 @@ test "R2 owner distinguishes typed not seen Accepted and started observations" {
     false,
     None,
   ).unwrap()
-  assert_true(@remote_site_protocol.coordinator_dispatch_transition_is_replay(accepted_replay))
-  @remote_site_protocol.commit_coordinator_dispatch_transition(accepted_replay, true).unwrap()
+  assert_true(
+    @remote_site_protocol.coordinator_dispatch_transition_is_replay(
+      accepted_replay,
+    ),
+  )
+  @remote_site_protocol.commit_coordinator_dispatch_transition(
+    accepted_replay, true,
+  ).unwrap()
   assert_false(eligible("", true, false))
 }

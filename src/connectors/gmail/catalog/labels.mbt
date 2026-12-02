@@ -1,11 +1,11 @@
 ///|
 pub(all) struct GmailLabelListLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
 }
 
 ///|
@@ -152,7 +152,7 @@ pub fn project_gmail_label_list(
 }
 
 ///|
-pub fn gmail_label_list_row_count(page : GmailLabelListPage) -> Int {
+pub fn gmail_label_list_row_count(page : GmailLabelListPage) -> Int32 {
   page.rows.length()
 }
 
@@ -172,15 +172,15 @@ pub fn gmail_label_list_ids(page : GmailLabelListPage) -> Array[String] {
 pub fn gmail_label_list_rows_wire(
   page : GmailLabelListPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, GmailLabelListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
   let columns = gmail_label_list_columns()
-  let selected : Array[(String, Int)] = []
+  let selected : Array[(String, Int32)] = []
   for name in names {
     if selected.any(entry => entry.0 == name) {
       return Err(InvalidSelection(name))
@@ -219,9 +219,9 @@ pub fn gmail_label_list_rows_wire(
 
 ///|
 pub fn gmail_label_list_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, GmailLabelListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

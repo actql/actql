@@ -12,11 +12,11 @@ pub(all) enum OpenAIChatProjectionIssue {
 pub fn project_openai_chat_request(
   provider : AdmittedModelProvider,
   request : ModelRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_frames : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_frames : Int32,
+  max_work : Int32,
 ) -> Result[
   (String, String, String, String, String, String, String),
   OpenAIChatProjectionIssue,

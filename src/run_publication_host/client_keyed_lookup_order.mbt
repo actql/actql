@@ -1,7 +1,7 @@
 ///|
 // Scalar indices point into the SAME append-only response/request history.
 // Keys, typed Requests and physical children are neither copied nor reordered.
-fn keyed_lookup_order_capacity(count : Int) -> Int64? {
+fn keyed_lookup_order_capacity(count : Int32) -> Int64? {
   if count < 0 {
     return None
   }
@@ -35,7 +35,7 @@ fn keyed_lookup_order_compare(
   state : ClientKeyedLookupInput,
   left : String,
   right : String,
-) -> Result[Int, ClientKeyedRequestIssue] {
+) -> Result[Int32, ClientKeyedRequestIssue] {
   if !charge_keyed_lookup_input_work(state, 1) {
     return Err(LookupLimit("work"))
   }
@@ -59,7 +59,7 @@ fn keyed_lookup_order_compare(
 fn keyed_lookup_order_find(
   state : ClientKeyedLookupInput,
   wire : String,
-) -> Result[(Int, Int), ClientKeyedRequestIssue] {
+) -> Result[(Int32, Int32), ClientKeyedRequestIssue] {
   if state.key_order.length() != state.known.length() {
     return Err(Assembly("key_order_unavailable"))
   }
@@ -92,7 +92,7 @@ fn keyed_lookup_order_find(
 // Insertion shifts the existing suffix; charge every moved slot and append.
 fn keyed_lookup_order_insert_capacity(
   state : ClientKeyedLookupInput,
-  position : Int,
+  position : Int32,
 ) -> Result[Int64, ClientKeyedRequestIssue] {
   let count = state.key_order.length()
   if position < 0 ||

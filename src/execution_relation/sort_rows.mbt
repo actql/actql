@@ -5,7 +5,7 @@ fn evaluate_sort_rows(
   kernel : @lower.PreparedKernel,
   input : Table,
   output_id : String,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -27,11 +27,11 @@ fn evaluate_sort_rows(
 fn[T : RelationRows] evaluate_sort_selection(
   kernel : @lower.PreparedKernel,
   input : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
-) -> Result[Array[Int], RowIssue] {
+) -> Result[Array[Int32], RowIssue] {
   if max_rows < 0 ||
     control.remaining < 0 ||
     control.max_frames < 0 ||
@@ -49,7 +49,7 @@ fn[T : RelationRows] evaluate_sort_selection(
     !reserve_slots(workspace, width) {
     return Err(RowLimit)
   }
-  let ordinals : Map[String, Int] = Map([])
+  let ordinals : Map[String, Int32] = Map([])
   for i = 0; i < width; i = i + 1 {
     if !spend_control(control, 1) || !spend_control_text(control, names[i]) {
       return Err(RowLimit)

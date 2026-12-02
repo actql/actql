@@ -94,8 +94,8 @@ test "SQL grouped subexpressions retain CTE and JOIN input bindings" {
       Err(UnsupportedCte) => fail(source + ": UnsupportedCte")
       Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) =>
         fail(
           source +

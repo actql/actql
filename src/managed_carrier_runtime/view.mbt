@@ -4,17 +4,17 @@
 struct ProducerView {
   read : ProducerReadReference
   kind : @carrier.Kind
-  nodes : Int
-  edges : Int
-  records : Int
-  node_identity : (Int) -> @value.CheckedValue?
-  node_property : (Int, Int) -> @value.CheckedValue?
-  node_index : (@value.CheckedValue) -> Int??
-  edge_endpoints : (Int) -> (Int, Int)?
-  edge_property : (Int, Int) -> @value.CheckedValue?
+  nodes : Int32
+  edges : Int32
+  records : Int32
+  node_identity : (Int32) -> @value.CheckedValue?
+  node_property : (Int32, Int32) -> @value.CheckedValue?
+  node_index : (@value.CheckedValue) -> Int32??
+  edge_endpoints : (Int32) -> (Int32, Int32)?
+  edge_property : (Int32, Int32) -> @value.CheckedValue?
   graph : GraphView?
-  record_fields : (Int) -> Int?
-  record_field : (Int, Int) -> (@schema.FieldName, @value.CheckedValue)?
+  record_fields : (Int32) -> Int32?
+  record_field : (Int32, Int32) -> (@schema.FieldName, @value.CheckedValue)?
 }
 
 ///|
@@ -22,14 +22,14 @@ struct ProducerView {
 /// owner. Definition indices select the exact heterogeneous property schema.
 priv struct GraphView {
   definition : @carrier.GraphDefinition
-  node_definition : (Int) -> Int?
-  edge_definition : (Int) -> Int?
-  edge_identity : (Int) -> @value.CheckedValue?
-  edge_identity_index : (@value.CheckedValue) -> Int??
-  node_key : (Int, Int) -> @value.CheckedValue?
-  edge_key : (Int, Int) -> @value.CheckedValue?
-  node_identity_order_key : (Int) -> String?
-  edge_identity_order_key : (Int) -> String?
+  node_definition : (Int32) -> Int32?
+  edge_definition : (Int32) -> Int32?
+  edge_identity : (Int32) -> @value.CheckedValue?
+  edge_identity_index : (@value.CheckedValue) -> Int32??
+  node_key : (Int32, Int32) -> @value.CheckedValue?
+  edge_key : (Int32, Int32) -> @value.CheckedValue?
+  node_identity_order_key : (Int32) -> String?
+  edge_identity_order_key : (Int32) -> String?
 }
 
 ///|
@@ -57,21 +57,21 @@ fn producer_view_live(value : ProducerView) -> Bool {
 /// The contract comes from the exact bound output, never from callback input.
 pub fn prepare_graph_producer_view(
   read : ProducerReadReference,
-  nodes : Int,
-  edges : Int,
-  node_identity : (Int) -> @value.CheckedValue?,
-  node_property : (Int, Int) -> @value.CheckedValue?,
-  node_index : (@value.CheckedValue) -> Int??,
-  edge_endpoints : (Int) -> (Int, Int)?,
-  edge_property : (Int, Int) -> @value.CheckedValue?,
-  node_definition : (Int) -> Int?,
-  edge_definition : (Int) -> Int?,
-  edge_identity : (Int) -> @value.CheckedValue?,
-  edge_identity_index : (@value.CheckedValue) -> Int??,
-  node_key : (Int, Int) -> @value.CheckedValue?,
-  edge_key : (Int, Int) -> @value.CheckedValue?,
-  node_identity_order_key : (Int) -> String?,
-  edge_identity_order_key : (Int) -> String?,
+  nodes : Int32,
+  edges : Int32,
+  node_identity : (Int32) -> @value.CheckedValue?,
+  node_property : (Int32, Int32) -> @value.CheckedValue?,
+  node_index : (@value.CheckedValue) -> Int32??,
+  edge_endpoints : (Int32) -> (Int32, Int32)?,
+  edge_property : (Int32, Int32) -> @value.CheckedValue?,
+  node_definition : (Int32) -> Int32?,
+  edge_definition : (Int32) -> Int32?,
+  edge_identity : (Int32) -> @value.CheckedValue?,
+  edge_identity_index : (@value.CheckedValue) -> Int32??,
+  node_key : (Int32, Int32) -> @value.CheckedValue?,
+  edge_key : (Int32, Int32) -> @value.CheckedValue?,
+  node_identity_order_key : (Int32) -> String?,
+  edge_identity_order_key : (Int32) -> String?,
 ) -> Result[ProducerView, ViewIssue] {
   guard read.output.binding.carrier is @carrier.GraphValue(graph) else {
     return Err(WrongCarrier)
@@ -113,9 +113,9 @@ pub fn prepare_graph_producer_view(
 ///|
 pub fn prepare_record_producer_view(
   read : ProducerReadReference,
-  records : Int,
-  record_fields : (Int) -> Int?,
-  record_field : (Int, Int) -> (@schema.FieldName, @value.CheckedValue)?,
+  records : Int32,
+  record_fields : (Int32) -> Int32?,
+  record_field : (Int32, Int32) -> (@schema.FieldName, @value.CheckedValue)?,
 ) -> Result[ProducerView, ViewIssue] {
   let kind = producer_reference_kind(read)
   if kind != @carrier.EventsKind && kind != @carrier.VectorsKind {
@@ -165,8 +165,8 @@ pub fn producer_view_graph_definition(
 ///|
 pub fn producer_view_node_definition(
   value : ProducerView,
-  node : Int,
-) -> Result[Int, ViewIssue] {
+  node : Int32,
+) -> Result[Int32, ViewIssue] {
   let definition = match producer_view_graph_definition(value) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -185,8 +185,8 @@ pub fn producer_view_node_definition(
 ///|
 pub fn producer_view_edge_definition(
   value : ProducerView,
-  edge : Int,
-) -> Result[Int, ViewIssue] {
+  edge : Int32,
+) -> Result[Int32, ViewIssue] {
   let definition = match producer_view_graph_definition(value) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -205,7 +205,7 @@ pub fn producer_view_edge_definition(
 ///|
 pub fn producer_view_node_identity_order_key(
   value : ProducerView,
-  node : Int,
+  node : Int32,
 ) -> Result[String, ViewIssue] {
   match producer_view_node_definition(value, node) {
     Err(issue) => return Err(issue)
@@ -220,7 +220,7 @@ pub fn producer_view_node_identity_order_key(
 ///|
 pub fn producer_view_edge_identity_order_key(
   value : ProducerView,
-  edge : Int,
+  edge : Int32,
 ) -> Result[String, ViewIssue] {
   match producer_view_edge_definition(value, edge) {
     Err(issue) => return Err(issue)
@@ -235,7 +235,7 @@ pub fn producer_view_edge_identity_order_key(
 ///|
 pub fn producer_view_edge_identity(
   value : ProducerView,
-  edge : Int,
+  edge : Int32,
 ) -> Result[@value.CheckedValue, ViewIssue] {
   match producer_view_edge_definition(value, edge) {
     Err(issue) => return Err(issue)
@@ -252,8 +252,8 @@ pub fn producer_view_edge_identity(
 /// reload must retain this evidence, not infer it from identity display bytes.
 pub fn producer_view_node_key(
   value : ProducerView,
-  node : Int,
-  component : Int,
+  node : Int32,
+  component : Int32,
 ) -> Result[@value.CheckedValue, ViewIssue] {
   let index = match producer_view_node_definition(value, node) {
     Ok(index) => index
@@ -274,8 +274,8 @@ pub fn producer_view_node_key(
 ///|
 pub fn producer_view_edge_key(
   value : ProducerView,
-  edge : Int,
-  component : Int,
+  edge : Int32,
+  component : Int32,
 ) -> Result[@value.CheckedValue, ViewIssue] {
   let index = match producer_view_edge_definition(value, edge) {
     Ok(index) => index
@@ -299,7 +299,7 @@ pub fn producer_view_edge_key(
 pub fn producer_view_edge_identity_index(
   value : ProducerView,
   identity : @value.CheckedValue,
-) -> Result[Int?, ViewIssue] {
+) -> Result[Int32?, ViewIssue] {
   match producer_view_graph_definition(value) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -331,7 +331,7 @@ pub fn producer_view_read_reference(
 }
 
 ///|
-pub fn producer_view_node_count(value : ProducerView) -> Int? {
+pub fn producer_view_node_count(value : ProducerView) -> Int32? {
   if producer_view_live(value) && value.kind == @carrier.GraphKind {
     Some(value.nodes)
   } else {
@@ -340,7 +340,7 @@ pub fn producer_view_node_count(value : ProducerView) -> Int? {
 }
 
 ///|
-pub fn producer_view_edge_count(value : ProducerView) -> Int? {
+pub fn producer_view_edge_count(value : ProducerView) -> Int32? {
   if producer_view_live(value) && value.kind == @carrier.GraphKind {
     Some(value.edges)
   } else {
@@ -349,7 +349,7 @@ pub fn producer_view_edge_count(value : ProducerView) -> Int? {
 }
 
 ///|
-pub fn producer_view_record_count(value : ProducerView) -> Int? {
+pub fn producer_view_record_count(value : ProducerView) -> Int32? {
   if producer_view_live(value) &&
     (value.kind == @carrier.EventsKind || value.kind == @carrier.VectorsKind) {
     Some(value.records)
@@ -361,7 +361,7 @@ pub fn producer_view_record_count(value : ProducerView) -> Int? {
 ///|
 pub fn producer_view_node_identity(
   value : ProducerView,
-  node : Int,
+  node : Int32,
 ) -> Result[@value.CheckedValue, ViewIssue] {
   if !producer_view_live(value) {
     return Err(Unavailable)
@@ -381,8 +381,8 @@ pub fn producer_view_node_identity(
 ///|
 pub fn producer_view_node_property(
   value : ProducerView,
-  node : Int,
-  property : Int,
+  node : Int32,
+  property : Int32,
 ) -> Result[@value.CheckedValue, ViewIssue] {
   if !producer_view_live(value) {
     return Err(Unavailable)
@@ -418,7 +418,7 @@ pub fn producer_view_node_property(
 pub fn producer_view_node_index(
   value : ProducerView,
   identity : @value.CheckedValue,
-) -> Result[Int?, ViewIssue] {
+) -> Result[Int32?, ViewIssue] {
   if !producer_view_live(value) {
     return Err(Unavailable)
   }
@@ -434,8 +434,8 @@ pub fn producer_view_node_index(
 ///|
 pub fn producer_view_edge_endpoints(
   value : ProducerView,
-  edge : Int,
-) -> Result[(Int, Int), ViewIssue] {
+  edge : Int32,
+) -> Result[(Int32, Int32), ViewIssue] {
   if !producer_view_live(value) {
     return Err(Unavailable)
   }
@@ -454,8 +454,8 @@ pub fn producer_view_edge_endpoints(
 ///|
 pub fn producer_view_edge_property(
   value : ProducerView,
-  edge : Int,
-  property : Int,
+  edge : Int32,
+  property : Int32,
 ) -> Result[@value.CheckedValue, ViewIssue] {
   if !producer_view_live(value) {
     return Err(Unavailable)
@@ -492,8 +492,8 @@ pub fn producer_view_edge_property(
 ///|
 pub fn producer_view_record_field_count(
   value : ProducerView,
-  record : Int,
-) -> Result[Int, ViewIssue] {
+  record : Int32,
+) -> Result[Int32, ViewIssue] {
   if !producer_view_live(value) {
     return Err(Unavailable)
   }
@@ -512,8 +512,8 @@ pub fn producer_view_record_field_count(
 ///|
 pub fn producer_view_record_field(
   value : ProducerView,
-  record : Int,
-  field : Int,
+  record : Int32,
+  field : Int32,
 ) -> Result[(@schema.FieldName, @value.CheckedValue), ViewIssue] {
   let count = match producer_view_record_field_count(value, record) {
     Ok(value) => value

@@ -2,17 +2,17 @@
 priv struct CaptureInventoryInputs {
   context : @json.CanonicalValue
   manifest_results : @json.CanonicalValue
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
 priv enum CaptureInventoryPhase {
   Begin
   Artifacts(EvidenceStreamPreparation)
-  Names(Int)
-  Compare(Int, Int, Int)
+  Names(Int32)
+  Compare(Int32, Int32, Int32)
   Done
 }
 
@@ -21,21 +21,21 @@ priv enum CaptureInventoryPhase {
 /// materializing serialized Artifact arrays. Custody remains with the parent.
 priv struct CaptureInventoryPreparation {
   mut inputs : CaptureInventoryInputs?
-  max_workspace : Int
+  max_workspace : Int32
   mut expected : @json.FrozenArray[(String, @json.CanonicalValue)]?
   mut values : @json.CanonicalValue?
   mut fields : @json.CanonicalValue?
   mut current : @json.FrozenArray[(String, @json.CanonicalValue)]?
   mut phase : CaptureInventoryPhase
-  mut live : Int
-  mut peak : Int
+  mut live : Int32
+  mut peak : Int32
   mut closed : Bool
 }
 
 ///|
 fn start_capture_inventory(
   inputs : CaptureInventoryInputs,
-  max_workspace : Int,
+  max_workspace : Int32,
 ) -> CaptureInventoryPreparation {
   {
     inputs: Some(inputs),
@@ -52,7 +52,7 @@ fn start_capture_inventory(
 }
 
 ///|
-fn capture_inventory_field(section : Int) -> String {
+fn capture_inventory_field(section : Int32) -> String {
   if section == 0 {
     "result_values"
   } else {
@@ -91,7 +91,7 @@ fn CaptureInventoryPreparation::step(
         Err(_) =>
           return Err(EvidenceInventoryMismatch("captured_result_artifacts"))
       }
-      self.peak = Int::max(self.peak, self.live + child.peak)
+      self.peak = Int32::max(self.peak, self.live + child.peak)
       if done {
         if !child.finish().unwrap() {
           return Err(EvidenceInventoryMismatch("captured_result_artifacts"))
@@ -158,8 +158,8 @@ fn CaptureInventoryPreparation::step(
 ///|
 fn CaptureInventoryPreparation::advance(
   self : CaptureInventoryPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), RunEvidenceChainIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), RunEvidenceChainIssue] {
   if self.closed || quantum < 1 {
     return Err(EvidenceEncoding)
   }

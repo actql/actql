@@ -27,8 +27,8 @@ pub(all) enum LocalNativeSourceIssue {
 /// The explicit Native-only configuration creates no physical database I/O.
 pub fn configure_local_native_source(
   plan : LocalRunPlan,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   installed_contracts : @local.ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,

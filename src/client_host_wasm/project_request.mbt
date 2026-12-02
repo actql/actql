@@ -23,19 +23,19 @@ priv struct StoredMockProjectRequest {
   mut frame : @resources.ImportedChildLedger?
   mut initial : @resources.BackedPreparationAdmission[@buffers.BufferSlot]?
   mut parent : @local_host.ClientRequestPreparation[@buffers.BufferSlot]?
-  mut submission : (Int, @host.ClientSavedSubmissionSnapshot)?
+  mut submission : (Int32, @host.ClientSavedSubmissionSnapshot)?
   mut target_check_input : @resources.PreparationBodyBorrow[
     @host.PreparedClientEffectComputation,
   ]?
   mut model_ready : Bool
-  mut model_run_handle : Int?
+  mut model_run_handle : Int32?
   mut model_run : StoredPortableModelRun?
   mut model_input : @resources.PreparationBodyBorrow[
     @host.PreparedClientProgram,
   ]?
   mut portable_execution : StoredPortableExecution?
   mut effect_plan : StoredMockProjectEffectPlan?
-  mut whole_file_sdk_run : Int?
+  mut whole_file_sdk_run : Int32?
   mut whole_file_sdk_phase : WholeFileSDKPhase
   mut whole_file_source : StoredSDKWholeFileSource?
   mut input_returned : Bool
@@ -50,7 +50,7 @@ priv enum WholeFileSDKPhase {
   AwaitingPlan
   PlanReady
   ReservingRows
-  RowsReserved(Int)
+  RowsReserved(Int32)
 }
 
 ///|
@@ -69,7 +69,7 @@ priv struct StoredSDKMockWholeFileSource {
 
 ///|
 // A 4-byte private handle selects the already observed Submission loan.
-const RETAINED_MOCK_REQUEST_KIND : Int = 5
+const RETAINED_MOCK_REQUEST_KIND : Int32 = 5
 
 ///|
 // Select before validation and check the same retained object after the fresh
@@ -78,9 +78,9 @@ const RETAINED_MOCK_REQUEST_KIND : Int = 5
 fn retained_project_request_snapshot(
   value : Instance,
   record : StoredPreparation,
-  configuration_handle : Int,
+  configuration_handle : Int32,
   configuration : StoredRunConfiguration,
-) -> Result[(Int, @host.ClientSavedSubmissionSnapshot), Int] {
+) -> Result[(Int32, @host.ClientSavedSubmissionSnapshot), Int32] {
   guard record.slot.wire_length == 4 &&
     @buffers.filled_payload_input_bytes(value.pool, record.borrow) is Some(wire) &&
     wire.length() == 4 else {
@@ -118,7 +118,7 @@ fn retained_project_request_snapshot(
 ///|
 fn mock_project_request_configuration(
   value : Instance,
-  environment : Int,
+  environment : Int32,
 ) -> (StoredRunConfiguration, StoredMockProjectCheck)? {
   guard value.original_metadata.get(environment) is Some(metadata) &&
     metadata.kind == 7 &&
@@ -138,7 +138,7 @@ fn mock_project_request_configuration(
 ///|
 fn project_request_configuration(
   value : Instance,
-  environment : Int,
+  environment : Int32,
 ) -> (StoredRunConfiguration, StoredMockProjectCheck)? {
   guard value.original_metadata.get(environment) is Some(metadata) else {
     return None
@@ -182,7 +182,7 @@ fn project_request_configuration(
 ///|
 fn mock_project_request_backing_issue(
   issue : @resources.BackedExecutionIssue,
-) -> Int {
+) -> Int32 {
   match issue {
     Resource(RetentionLimit | ExecutionLimit) => -4
     CleanupPending => -9
@@ -194,7 +194,7 @@ fn mock_project_request_backing_issue(
 ///|
 fn mock_project_request_issue(
   issue : @local_host.ClientRequestPreparationIssue,
-) -> Int {
+) -> Int32 {
   match issue {
     Initial(reason) => imported_child_issue_code(reason)
     Capacity(_)
@@ -217,7 +217,7 @@ fn begin_project_request(
     StoredMockProjectRequest,
     @local_host.ClientRequestPreparation[@buffers.BufferSlot],
   ),
-  Int,
+  Int32,
 ] {
   // Region, ticket, read use, live access, initialization and retirement
   // records share the fixed entry prefix. A stack of at most 65 Source levels
@@ -373,7 +373,10 @@ fn begin_project_request(
 }
 
 ///|
-fn prepare_project_request(value : Instance, record : StoredPreparation) -> Int {
+fn prepare_project_request(
+  value : Instance,
+  record : StoredPreparation,
+) -> Int32 {
   if value.closing || value.runtime_closing || record.started {
     return -23
   }
@@ -516,7 +519,7 @@ fn prepare_retained_mock_project_file(
   parent : @local_host.ClientRequestPreparation[@buffers.BufferSlot],
   slot : @buffers.BufferSlot,
   snapshot : @host.ClientSavedSubmissionSnapshot,
-) -> Int {
+) -> Int32 {
   match run_configuration_current(value, configuration) {
     Err(code) => return code
     Ok(_) => ()
@@ -575,7 +578,7 @@ fn prepare_retained_mock_project_file(
   let input_limits = @local_host.installed_row_input_policy(
     page.max_rows,
     bytes,
-    Int::min(page.max_nodes, bytes),
+    Int32::min(page.max_nodes, bytes),
     page.max_depth,
     page.max_rows,
   )
@@ -623,7 +626,7 @@ fn prepare_retained_mock_project_file(
 fn stop_mock_project_request(
   root : @resources.Ledger,
   held : StoredMockProjectRequest,
-) -> Int {
+) -> Int32 {
   guard held.frame is Some(frame) else { return 0 }
   if held.model_run is Some(run) {
     if !quiesce_portable_model_run(root, run) {
@@ -669,7 +672,7 @@ fn stop_mock_project_request(
 }
 
 ///|
-fn report_mock_project_child_stop(held : StoredMockProjectRequest) -> Int {
+fn report_mock_project_child_stop(held : StoredMockProjectRequest) -> Int32 {
   if held.usage_observed {
     return 0
   }
@@ -686,7 +689,7 @@ fn report_mock_project_child_stop(held : StoredMockProjectRequest) -> Int {
 fn retire_mock_project_access(
   held : StoredMockProjectRequest,
   slot : @buffers.BufferSlot,
-) -> Int {
+) -> Int32 {
   guard held.access is Some(access) else { return 0 }
   match
     @resources.retire_backed_execution_live_child_after_owner_ack(access, slot) {
@@ -703,7 +706,7 @@ fn close_mock_project_request(
   value : Instance,
   record : StoredPreparation,
   held : StoredMockProjectRequest,
-) -> Int {
+) -> Int32 {
   held.whole_file_source = None
   let slot = record.slot
   if !held.usage_observed {

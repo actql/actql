@@ -17,9 +17,9 @@ fn submitted_parts_tree_limits() -> @decode.Limits {
 // The previous immediate consumer reconstructed the already issued wire.
 fn previous_submitted_input_parts(
   wire : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   tree : @decode.Limits,
   read : (Bytes, @source.ParseLimits) -> Result[
     @source.Node,

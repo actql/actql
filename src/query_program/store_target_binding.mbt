@@ -24,7 +24,7 @@ struct StoreTargetPublication {
   catalogs : @environment.CatalogContents
   aliases : Array[UpdateTargetAlias]
   candidates : Array[StoreTargetCandidate]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -51,7 +51,7 @@ pub fn store_target_publication_catalogs(
 ///|
 pub fn store_target_publication_work(
   publication : StoreTargetPublication,
-) -> Int {
+) -> Int32 {
   publication.work
 }
 
@@ -95,7 +95,7 @@ pub fn bind_store_target_publication(
   mappings : @environment.MappingContractShapes,
   catalogs : @environment.CatalogContents,
   aliases : Array[UpdateTargetAlias],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[StoreTargetPublication, StoreTargetIssue] {
   let (owned, alias_work) = match
     copy_effect_target_aliases(aliases, max_work) {
@@ -159,7 +159,7 @@ pub fn bind_store_target_publication(
 pub fn resolve_store_target_binding(
   publication : StoreTargetPublication,
   name : Array[@query.NamePart],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ResolvedStoreTarget, StoreTargetIssue] {
   if name.is_empty() || name.length() > 16 || max_work < 0 {
     return Err(UnresolvedTarget)
@@ -210,7 +210,7 @@ pub fn resolve_concrete_store_target_binding(
   publication : StoreTargetPublication,
   target : String,
   mapping_reference : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ResolvedStoreTarget, StoreTargetIssue] {
   if max_work < 0 {
     return Err(WorkLimit)

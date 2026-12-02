@@ -119,7 +119,7 @@ test "portable Result binding requires original EOF evidence and physical identi
   let (run, invocation, retention) = storage_binding_context()
   // Independent SHA256 of the fixed UTF-8 payload [{"id":1},{"id":2}].
   let digest = "7dcee6a0c50483d0fb68d53b37822d55409a37928ffa228c6b9a482e3373e770"
-  let bind = fn(bytes : Int, hash : String, max_bytes : Int) {
+  let bind = fn(bytes : Int32, hash : String, max_bytes : Int32) {
     parent.issue_durable_binding(
       run,
       invocation,
@@ -169,7 +169,7 @@ test "portable Result binding requires original EOF evidence and physical identi
       100,
     )
     is Err(
-      DurableBinding(@publication.DurableBindingWrongContract("run_invocation"))
+      DurableBinding(@publication.DurableBindingWrongContract("run_invocation")),
     ),
   )
   assert_true(bind(19, digest, 1) is Err(DurableBinding(_)))

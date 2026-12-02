@@ -1,17 +1,17 @@
 ///|
 pub(all) struct Limits {
-  max_work : Int
-  max_slots : Int
-  max_references : Int
-  max_pointer_units : Int
-  max_request_text_bytes : Int
+  max_work : Int32
+  max_slots : Int32
+  max_references : Int32
+  max_pointer_units : Int32
+  max_request_text_bytes : Int32
 }
 
 ///|
 pub enum Issue {
   InvalidLimits
   StageCountMismatch
-  ForeignStage(Int)
+  ForeignStage(Int32)
   WorkLimit
   SlotLimit
   ReferenceLimit
@@ -46,16 +46,16 @@ struct Inventory {
   stages : Array[@body.ParameterUses]
   locals : Array[Index]
   program : Index
-  work : Int
+  work : Int32
 }
 
 ///|
 priv struct Budget {
-  mut work : Int
-  mut pointers : Int
-  mut slots : Int
-  mut references : Int
-  mut text : Int
+  mut work : Int32
+  mut pointers : Int32
+  mut slots : Int32
+  mut references : Int32
+  mut text : Int32
 }
 
 ///|
@@ -64,7 +64,7 @@ priv suberror Stop {
 }
 
 ///|
-fn spend(b : Budget, n : Int) -> Unit raise Stop {
+fn spend(b : Budget, n : Int32) -> Unit raise Stop {
   if n > b.work {
     raise Stop(WorkLimit)
   }
@@ -72,7 +72,7 @@ fn spend(b : Budget, n : Int) -> Unit raise Stop {
 }
 
 ///|
-fn retain_pointer(b : Budget, n : Int) -> Unit raise Stop {
+fn retain_pointer(b : Budget, n : Int32) -> Unit raise Stop {
   if n > b.pointers {
     raise Stop(PointerLimit)
   }
@@ -80,7 +80,7 @@ fn retain_pointer(b : Budget, n : Int) -> Unit raise Stop {
 }
 
 ///|
-fn slot(b : Budget, refs : Int) -> Unit raise Stop {
+fn slot(b : Budget, refs : Int32) -> Unit raise Stop {
   if b.slots == 0 {
     raise Stop(SlotLimit)
   }
@@ -134,7 +134,7 @@ fn make_index(
     @parameters.build(root, @stages.declarations(owner), occurrences, {
       max_slots: occurrences.length(),
       max_references: reference_count,
-      max_pointer_units: Int::min(b.pointers, b.work),
+      max_pointer_units: Int32::min(b.pointers, b.work),
     }) {
     Ok(v) => v
     Err(e) => raise Stop(Parameters(e))
@@ -316,12 +316,12 @@ pub fn requests(value : Inventory) -> @requests.Slots {
 }
 
 ///|
-pub fn stage_uses(value : Inventory, i : Int) -> @body.ParameterUses? {
+pub fn stage_uses(value : Inventory, i : Int32) -> @body.ParameterUses? {
   value.stages.get(i)
 }
 
 ///|
-pub fn stage_index(value : Inventory, i : Int) -> Index? {
+pub fn stage_index(value : Inventory, i : Int32) -> Index? {
   value.locals.get(i)
 }
 
@@ -331,7 +331,7 @@ pub fn program_index(value : Inventory) -> Index {
 }
 
 ///|
-pub fn work(value : Inventory) -> Int {
+pub fn work(value : Inventory) -> Int32 {
   value.work
 }
 
@@ -341,12 +341,12 @@ pub fn parameters(value : Index) -> @parameters.Index {
 }
 
 ///|
-pub fn binding_count(value : Index) -> Int {
+pub fn binding_count(value : Index) -> Int32 {
   value.bindings.length()
 }
 
 ///|
-pub fn binding_at(value : Index, i : Int) -> BindingReference? {
+pub fn binding_at(value : Index, i : Int32) -> BindingReference? {
   value.bindings.get(i)
 }
 

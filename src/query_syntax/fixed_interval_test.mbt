@@ -50,7 +50,10 @@ test "fixed interval exact decimal and hexadecimal lexical boundaries retain the
       token +
       " NANOSECOND"
     let expression = @query_syntax.parse_expression(text, expression_limits()).unwrap()
-    let root = @query_syntax.expression_node(expression, @query_syntax.expression_root(expression)).unwrap()
+    let root = @query_syntax.expression_node(
+      expression,
+      @query_syntax.expression_root(expression),
+    ).unwrap()
     guard root.kind is Binary(_, _, right) else { fail("interval receiver") }
     guard @query_syntax.expression_node(expression, right)
       is Some({ kind: Interval(child, _), .. }) else {

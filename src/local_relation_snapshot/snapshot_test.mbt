@@ -24,26 +24,41 @@ test "snapshot integrity is bounded and does not invent materialization" {
   )
   let (size, nodes) = @local_relation_snapshot.usage(value)
   assert_eq(size, bytes.length())
-  let exact : @local_relation_snapshot.Limits = { max_bytes: size, max_nodes: nodes, max_depth: 3, }
+  let exact : @local_relation_snapshot.Limits = {
+    max_bytes: size,
+    max_nodes: nodes,
+    max_depth: 3,
+  }
   assert_true(@local_relation_snapshot.read(bytes, expected, exact) is Ok(_))
   assert_true(
-    @local_relation_snapshot.read(bytes, expected, { ..exact, max_bytes: size - 1, })
+    @local_relation_snapshot.read(bytes, expected, {
+      ..exact,
+      max_bytes: size - 1,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
-    @local_relation_snapshot.read(bytes, expected, { ..exact, max_nodes: nodes - 1, })
+    @local_relation_snapshot.read(bytes, expected, {
+      ..exact,
+      max_nodes: nodes - 1,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
-    @local_relation_snapshot.read(bytes, expected, { ..exact, max_depth: 2, }) is Err(BudgetExceeded),
+    @local_relation_snapshot.read(bytes, expected, { ..exact, max_depth: 2, })
+    is Err(BudgetExceeded),
   )
   assert_true(
-    @local_relation_snapshot.read(bytes, expected, { ..exact, max_bytes: -1, }) is Err(InvalidLimits),
+    @local_relation_snapshot.read(bytes, expected, { ..exact, max_bytes: -1, })
+    is Err(InvalidLimits),
   )
   assert_true(
-    @local_relation_snapshot.read(bytes, "sha256:" + "0".repeat(64), caps()) is Err(IdentityMismatch),
+    @local_relation_snapshot.read(bytes, "sha256:" + "0".repeat(64), caps())
+    is Err(IdentityMismatch),
   )
-  assert_true(@local_relation_snapshot.read(bytes, "bad", caps()) is Err(IdentityMismatch))
+  assert_true(
+    @local_relation_snapshot.read(bytes, "bad", caps()) is Err(IdentityMismatch),
+  )
 }
 
 ///|
@@ -51,7 +66,8 @@ test "rehashing noncanonical wire bytes does not admit repair" {
   for body in [" " + base(), base() + "\n", "\u{FEFF}" + base()] {
     let bytes = @utf8.encode(body)
     assert_true(
-      @local_relation_snapshot.read(bytes, "sha256:" + @sha.hex(bytes), caps()) is Err(NonCanonicalBytes),
+      @local_relation_snapshot.read(bytes, "sha256:" + @sha.hex(bytes), caps())
+      is Err(NonCanonicalBytes),
     )
   }
   let reordered = @utf8.encode(
@@ -60,7 +76,11 @@ test "rehashing noncanonical wire bytes does not admit repair" {
     ),
   )
   assert_true(
-    @local_relation_snapshot.read(reordered, "sha256:" + @sha.hex(reordered), caps())
+    @local_relation_snapshot.read(
+      reordered,
+      "sha256:" + @sha.hex(reordered),
+      caps(),
+    )
     is Err(NonCanonicalBytes),
   )
 }

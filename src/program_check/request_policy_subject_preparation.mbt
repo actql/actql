@@ -6,9 +6,9 @@ priv struct PreparedRequestPolicySubject {
   check : SourceExecution
   request_cid : String
   origins : Array[(String, RequestValuePolicyOrigin)]
-  bytes : Int
-  nodes : Int
-  depth : Int
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
   mut wire : String?
 }
 
@@ -29,15 +29,15 @@ struct RequestPolicySubjectPreparation {
   mut original : CheckedProgram?
   subjects : Array[PreparedRequestPolicySubject]
   budget : IdentityBudget
-  initial_work : Int
-  measurement_work : Int
+  initial_work : Int32
+  measurement_work : Int32
   cumulative_work : Int64?
-  mut construction_work : Int?
+  mut construction_work : Int32?
   mut additional_work : Int64
   mut output_bytes : Int64
   mut output_nodes : Int64
-  mut output_depth : Int
-  mut next : Int
+  mut output_depth : Int32
+  mut next : Int32
   mut phase : RequestPolicySubjectPhase
 }
 
@@ -47,7 +47,7 @@ struct RequestPolicySubjectPreparation {
 pub fn begin_request_policy_subjects(
   original : CheckedProgram,
   limits : CompileLimits,
-  cumulative_work? : Int64? = None,
+  cumulative_work~ : Int64? = None,
 ) -> RequestPolicySubjectPreparation raise UnitBuildFailure {
   if !compile_limits_valid(limits) {
     raise BudgetExceeded
@@ -128,7 +128,7 @@ pub fn measure_request_policy_subjects(
     budget.nodes -= nodes
     prepared.output_bytes += bytes.to_int64()
     prepared.output_nodes += nodes.to_int64()
-    prepared.output_depth = Int::max(prepared.output_depth, depth)
+    prepared.output_depth = Int32::max(prepared.output_depth, depth)
     subjects.push({
       check,
       request_cid,
@@ -150,7 +150,7 @@ pub fn measure_request_policy_subjects(
 // DATA for the same Request grow, never a user-supplied extent or a grant.
 pub fn request_policy_subject_output_extent(
   prepared : RequestPolicySubjectPreparation,
-) -> (Int64, Int64, Int) raise UnitBuildFailure {
+) -> (Int64, Int64, Int32) raise UnitBuildFailure {
   guard prepared.phase != Retired else { raise ForeignOwner }
   (prepared.output_bytes, prepared.output_nodes, prepared.output_depth)
 }
@@ -214,7 +214,7 @@ pub fn construct_request_policy_subjects(
 ///|
 pub fn request_policy_subject_wire(
   prepared : RequestPolicySubjectPreparation,
-  index : Int,
+  index : Int32,
 ) -> String raise UnitBuildFailure {
   guard prepared.phase == Constructed &&
     prepared.subjects.get(index) is Some(subject) &&
@@ -230,7 +230,7 @@ pub fn request_policy_subject_wire(
 // undefined is an explicit decline, never evidence of permission or cleanup.
 pub fn bind_prepared_request_policy_subject(
   prepared : RequestPolicySubjectPreparation,
-  index : Int,
+  index : Int32,
   policy_cid : String?,
 ) -> HostRequestValuePolicyEvidence? raise UnitBuildFailure {
   guard prepared.phase == Constructed &&
@@ -293,7 +293,7 @@ pub fn request_policy_subjects_spent_work(
 ///|
 pub fn request_policy_subject_count(
   prepared : RequestPolicySubjectPreparation,
-) -> Int {
+) -> Int32 {
   prepared.subjects.length()
 }
 
@@ -310,8 +310,8 @@ pub fn request_policy_subject_bindings_complete(
 // across measurement, rendering and every binding, with no per-call refill.
 fn request_policy_subject_call_allowance(
   prepared : RequestPolicySubjectPreparation,
-  allowance : Int,
-) -> Int raise UnitBuildFailure {
+  allowance : Int32,
+) -> Int32 raise UnitBuildFailure {
   guard prepared.cumulative_work is Some(maximum) else { return allowance }
   let spent = request_policy_subjects_spent_work(prepared)
   guard spent >= 0L && spent <= maximum else { raise BudgetExceeded }

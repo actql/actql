@@ -54,11 +54,7 @@ test "ORDER aggregate expression reuses only matching argument meanings" {
       join_order_context(),
       construction_limits(),
     ).unwrap()
-    assert_eq(
-      semantic(program).split("\"fn\":").count() - 1,
-      calls,
-      msg=source,
-    )
+    assert_eq(semantic(program).split("\"fn\":").count() - 1, calls, msg=source)
     match
       @check.check_parsed(
         program,
@@ -163,8 +159,16 @@ test "ORDER aggregate expression does not mutate shared HAVING syntax" {
     "SELECT x FROM t GROUP BY x HAVING COUNT(*) > 0 ORDER BY COUNT(*) + 1, x",
     syntax_limits(),
   ).unwrap()
-  let first = @query_program.compile(query, join_order_context(), construction_limits()).unwrap()
-  let repeated = @query_program.compile(query, join_order_context(), construction_limits()).unwrap()
+  let first = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
+  let repeated = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(semantic(first), semantic(repeated))
   guard @query.operation_at(query, 1) is Some(Having(_, calls)) else {
     fail("expected authored HAVING")

@@ -12,9 +12,9 @@ pub(all) enum ClientEmptyInvocationBindingsIssue {
 /// issuance before it can produce a corresponding identity.
 pub fn issue_prepared_client_empty_invocation_bindings(
   value : PreparedClientProgram,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientEmptyInvocationBindingsIssue] {
   issue_empty_invocation_bindings(
     @syntax.program_binding_names(value.source),
@@ -27,9 +27,9 @@ pub fn issue_prepared_client_empty_invocation_bindings(
 ///|
 fn issue_empty_invocation_bindings(
   declared_names : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientEmptyInvocationBindingsIssue] {
   if !declared_names.is_empty() {
     return Err(BindingsDeclared)

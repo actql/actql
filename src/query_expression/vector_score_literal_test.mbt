@@ -65,7 +65,12 @@ test "canonical vector score refuses nonliteral or inexact metrics at their auth
 ///|
 test "canonical vector score keeps exactly three positional arguments" {
   for text in ["vector_score(a,b)", "vector_score(a,b,'dot',1)"] {
-    match @query_expression.lower(fixture(text), path => Some(path[0].value), limits()) {
+    match
+      @query_expression.lower(
+        fixture(text),
+        path => Some(path[0].value),
+        limits(),
+      ) {
       Err({ issue: InvalidArguments, .. }) => ()
       _ => fail("expected score arity refusal")
     }

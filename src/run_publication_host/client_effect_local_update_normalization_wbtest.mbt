@@ -184,8 +184,8 @@ fn prepared_local_update_normalization_fixture(
 
 ///|
 fn ordered_update_normalization_fixture(
-  unsupported_last? : Bool = false,
-  common? : Bool = false,
+  unsupported_last~ : Bool = false,
+  common~ : Bool = false,
 ) -> PreparedClientEffectComputation raise {
   let (base, environment, limits) = local_update_normalization_fixture()
   let first =

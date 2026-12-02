@@ -11,14 +11,14 @@ priv enum ReferenceRoute {
 
 ///|
 priv enum ReferenceFrame {
-  RefVisit(@decode.Cursor, Int)
-  RefNext(@decode.Cursor, Int, Int, Int)
+  RefVisit(@decode.Cursor, Int32)
+  RefNext(@decode.Cursor, Int32, Int32, Int32)
 }
 
 ///|
 pub(all) struct ReferenceLimits {
-  max_work : Int
-  max_references : Int
+  max_work : Int32
+  max_references : Int32
 }
 
 ///|
@@ -49,18 +49,18 @@ struct CatalogReference {
 struct CatalogReferences {
   contents : CatalogContents
   references : Array[CatalogReference]
-  by_source : Map[Int, CatalogReference]
-  by_member : Map[Int, (Int, Int)]
-  work : Int
+  by_source : Map[Int32, CatalogReference]
+  by_member : Map[Int32, (Int32, Int32)]
+  work : Int32
 }
 
 ///|
 priv struct ReferenceReader {
   limits : ReferenceLimits
-  mut work : Int
+  mut work : Int32
   references : Array[CatalogReference]
-  by_source : Map[Int, CatalogReference]
-  by_member : Map[Int, (Int, Int)]
+  by_source : Map[Int32, CatalogReference]
+  by_member : Map[Int32, (Int32, Int32)]
 }
 
 ///|
@@ -79,7 +79,7 @@ fn[T] ref_fail(
 ///|
 fn ref_charge(
   reader : ReferenceReader,
-  amount : Int,
+  amount : Int32,
   source : @decode.Cursor,
 ) -> Unit raise ReferenceStop {
   if amount > reader.limits.max_work - reader.work {
@@ -165,7 +165,7 @@ fn reference_reader(limits : ReferenceLimits) -> ReferenceReader {
 pub fn observe_catalog_references(
   contents : CatalogContents,
   limits : ReferenceLimits,
-) -> (Result[CatalogReferences, ReferenceIssue], Int) {
+) -> (Result[CatalogReferences, ReferenceIssue], Int32) {
   if limits.max_work < 0 || limits.max_references < 0 {
     return (Err({ kind: InvalidLimits, source: None, }), 0)
   }
@@ -260,14 +260,14 @@ pub fn reference_contents(v : CatalogReferences) -> CatalogContents {
 }
 
 ///|
-pub fn reference_usage(v : CatalogReferences) -> (Int, Int) {
+pub fn reference_usage(v : CatalogReferences) -> (Int32, Int32) {
   (v.work, v.references.length())
 }
 
 ///|
 pub fn catalog_reference_at(
   v : CatalogReferences,
-  i : Int,
+  i : Int32,
 ) -> CatalogReference? {
   v.references.get(i)
 }
@@ -305,7 +305,10 @@ pub fn catalog_reference_for_cursor(
 }
 
 ///|
-fn member_reference_range(v : CatalogReferences, item : Member) -> (Int, Int)? {
+fn member_reference_range(
+  v : CatalogReferences,
+  item : Member,
+) -> (Int32, Int32)? {
   if !physical_equal(v.contents.registry.environment, member_environment(item)) {
     return None
   }
@@ -321,7 +324,7 @@ fn member_reference_range(v : CatalogReferences, item : Member) -> (Int, Int)? {
 pub fn catalog_member_reference_count(
   v : CatalogReferences,
   item : Member,
-) -> Int? {
+) -> Int32? {
   member_reference_range(v, item).map(range => range.1)
 }
 
@@ -330,7 +333,7 @@ pub fn catalog_member_reference_count(
 pub fn catalog_member_reference_at(
   v : CatalogReferences,
   item : Member,
-  index : Int,
+  index : Int32,
 ) -> CatalogReference? {
   guard member_reference_range(v, item) is Some((start, count)) else {
     return None

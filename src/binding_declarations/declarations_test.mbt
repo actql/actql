@@ -24,7 +24,9 @@ fn caps() -> @binding_declarations.Limits {
 }
 
 ///|
-fn rendered(value : @binding_declarations.Declaration) -> String raise @encode.EncodeFailure {
+fn rendered(
+  value : @binding_declarations.Declaration,
+) -> String raise @encode.EncodeFailure {
   let writer = @encode.writer(10000, 100, 10)
   @binding_declarations.emit_declaration(value, writer)
   @encode.finish(writer)
@@ -43,20 +45,35 @@ test "opaque declarations keep the source Program and distinct reference constra
   assert_eq(@binding_declarations.at(ds, 0).unwrap().name, "a")
   assert_eq(@binding_declarations.at(ds, 1).unwrap().name, "b")
   assert_eq(@binding_declarations.at(ds, 2).unwrap().name, "z")
-  assert_eq(@binding_declarations.find(ds, "a").unwrap().constraint, Resource("drive.file"))
-  assert_eq(@binding_declarations.find(ds, "b").unwrap().constraint, Content(Some("application/pdf")))
-  assert_eq(@binding_declarations.find(ds, "z").unwrap().constraint, Content(None))
+  assert_eq(
+    @binding_declarations.find(ds, "a").unwrap().constraint,
+    Resource("drive.file"),
+  )
+  assert_eq(
+    @binding_declarations.find(ds, "b").unwrap().constraint,
+    Content(Some("application/pdf")),
+  )
+  assert_eq(
+    @binding_declarations.find(ds, "z").unwrap().constraint,
+    Content(None),
+  )
   assert_true(@binding_declarations.find(ds, "missing") is None)
   assert_true(@binding_declarations.find(ds, "A") is None)
   assert_true(@binding_declarations.at(ds, -1) is None)
   assert_true(@binding_declarations.at(ds, 3) is None)
-  assert_eq(@decode.cursor_path(@binding_declarations.source(@binding_declarations.find(ds, "a").unwrap())), [
-    Key("bindings"),
-    Key("a"),
-  ])
+  assert_eq(
+    @decode.cursor_path(
+      @binding_declarations.source(@binding_declarations.find(ds, "a").unwrap()),
+    ),
+    [Key("bindings"), Key("a")],
+  )
   assert_true(
     @decode.lookup(
-      @decode.open_object(@binding_declarations.source(@binding_declarations.find(ds, "a").unwrap())).unwrap(),
+      @decode.open_object(
+        @binding_declarations.source(
+          @binding_declarations.find(ds, "a").unwrap(),
+        ),
+      ).unwrap(),
       "meta",
     )
     is Some(_),
@@ -69,12 +86,28 @@ test "opaque declarations keep the source Program and distinct reference constra
     rendered(@binding_declarations.find(ds, "b").unwrap()),
     "{\"media_type\":\"application/pdf\",\"type\":\"content_ref\"}",
   )
-  assert_eq(rendered(@binding_declarations.find(ds, "z").unwrap()), "{\"type\":\"content_ref\"}")
-  assert_true(@binding_declarations.prepare(p, { ..caps(), max_work: @binding_declarations.work(ds), }) is Ok(_))
-  assert_true(
-    @binding_declarations.prepare(p, { ..caps(), max_work: @binding_declarations.work(ds) - 1, }) is Err(WorkLimit),
+  assert_eq(
+    rendered(@binding_declarations.find(ds, "z").unwrap()),
+    "{\"type\":\"content_ref\"}",
   )
-  assert_true(@binding_declarations.prepare(p, { ..caps(), max_bindings: 2, }) is Err(BindingLimit))
+  assert_true(
+    @binding_declarations.prepare(p, {
+      ..caps(),
+      max_work: @binding_declarations.work(ds),
+    })
+    is Ok(_),
+  )
+  assert_true(
+    @binding_declarations.prepare(p, {
+      ..caps(),
+      max_work: @binding_declarations.work(ds) - 1,
+    })
+    is Err(WorkLimit),
+  )
+  assert_true(
+    @binding_declarations.prepare(p, { ..caps(), max_bindings: 2, })
+    is Err(BindingLimit),
+  )
 }
 
 ///|
@@ -88,7 +121,10 @@ test "binding declarations are closed and cannot introduce parameter defaults or
       "null", "[]", "{}",
     ] {
     assert_true(
-      @binding_declarations.prepare(parsed(",\"bindings\":{\"x\":" + declaration + "}"), caps())
+      @binding_declarations.prepare(
+        parsed(",\"bindings\":{\"x\":" + declaration + "}"),
+        caps(),
+      )
       is Err(_),
     )
   }
@@ -108,7 +144,10 @@ test "binding declarations are closed and cannot introduce parameter defaults or
     )
     is Ok(_),
   )
-  let absent = @binding_declarations.prepare(parsed(""), { max_bindings: 0, max_work: 1, }).unwrap()
+  let absent = @binding_declarations.prepare(parsed(""), {
+    max_bindings: 0,
+    max_work: 1,
+  }).unwrap()
   assert_eq(@binding_declarations.count(absent), 0)
   assert_eq(@binding_declarations.work(absent), 1)
   assert_true(
@@ -139,9 +178,16 @@ test "binding annotation admission is bounded without recursive traversal" {
     "}}}",
   )
   let ds = @binding_declarations.prepare(p, caps()).unwrap()
-  assert_eq(rendered(@binding_declarations.at(ds, 0).unwrap()), "{\"type\":\"content_ref\"}")
+  assert_eq(
+    rendered(@binding_declarations.at(ds, 0).unwrap()),
+    "{\"type\":\"content_ref\"}",
+  )
   assert_true(
-    @binding_declarations.prepare(p, { ..caps(), max_work: @binding_declarations.work(ds) - 1, }) is Err(WorkLimit),
+    @binding_declarations.prepare(p, {
+      ..caps(),
+      max_work: @binding_declarations.work(ds) - 1,
+    })
+    is Err(WorkLimit),
   )
 }
 

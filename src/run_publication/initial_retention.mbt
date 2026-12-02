@@ -46,9 +46,9 @@ pub fn initial_result_retention_construction_geometry(
   metadata_retention_policy_cid : String,
   metadata_delete_by : String,
   clock_contract_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@encode.EncodingConstructionGeometry, PublicationContractIssue] {
   let writer = @encode.construction_measuring_writer(
     max_bytes, max_nodes, max_depth,
@@ -82,9 +82,9 @@ pub fn issue_initial_result_retention(
   metadata_retention_policy_cid : String,
   metadata_delete_by : String,
   clock_contract_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationContractIssue] {
   let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
     _ => return Err(InvalidLimits)

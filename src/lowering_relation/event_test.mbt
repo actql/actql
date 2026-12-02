@@ -124,8 +124,8 @@ test "event lowering admits role metadata before emission" {
     is Err(
       @lowering_relation.EventFailure(
         0,
-        @lowering_relation.EventPreparationLimit
-      )
+        @lowering_relation.EventPreparationLimit,
+      ),
     ),
   )
 }

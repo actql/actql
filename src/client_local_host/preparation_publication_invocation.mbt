@@ -8,9 +8,9 @@ pub fn issue_program_publication_invocation(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   ClientClosedValuesPreparationIssue,
@@ -80,7 +80,7 @@ pub fn bind_program_model_publication_invocation(
   invocation : @publication.PublicationContract,
   inputs : Array[String],
   policy_cid : String,
-  whole_sources? : ClientWholeModelPublicationSources? = None,
+  whole_sources~ : ClientWholeModelPublicationSources? = None,
 ) -> Result[Unit, ClientClosedValuesPreparationIssue] {
   guard owner.source_free_captured is Some(original) &&
     physical_equal(original, captured) &&
@@ -180,9 +180,9 @@ pub fn issue_program_captured_publication_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   ClientClosedValuesPreparationIssue,
@@ -224,9 +224,9 @@ pub fn issue_program_terminal_serialization_invocation(
   definition : @publication.PublicationContract,
   generation : @publication_host.ClientSerializationGeneration,
   demand : ClientSerializationOutputDemand,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (
     @publication.RunEvidenceValue,

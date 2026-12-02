@@ -1,8 +1,11 @@
 ///|
 fn prepared_reference_branch(
   operations : @pipeline_check_context.OperationProfileChecks,
-  max_work : Int,
-) -> Result[@pipeline_check_context.ProgramReferences, @pipeline_check_context.PreparedReferencesIssue] {
+  max_work : Int32,
+) -> Result[
+  @pipeline_check_context.ProgramReferences,
+  @pipeline_check_context.PreparedReferencesIssue,
+] {
   let limits = source_preparation_limits()
   @pipeline_check_context.prepare_program_references(
     operations,
@@ -65,7 +68,9 @@ test "owned reference preparation preserves declaration use and shared work" {
       @pipeline_check_context.source_policy_rows(
         @pipeline_check_context.source_capacity_context(
           @pipeline_check_context.source_producer_capacity(
-            @pipeline_check_context.preparation_sources(@pipeline_check_context.operation_profiles_preparation(operations)),
+            @pipeline_check_context.preparation_sources(
+              @pipeline_check_context.operation_profiles_preparation(operations),
+            ),
           ),
         ),
       ),
@@ -80,7 +85,10 @@ test "owned reference preparation preserves declaration use and shared work" {
     ),
     max_work=exact,
   ).unwrap()
-  assert_eq(@pipeline_check_context.program_reference_work(result), @pipeline_check_context.program_reference_work(independent))
+  assert_eq(
+    @pipeline_check_context.program_reference_work(result),
+    @pipeline_check_context.program_reference_work(independent),
+  )
   assert_eq(@pipeline_check_context.program_reference_work(result), exact)
   assert_true(
     physical_equal(
@@ -90,8 +98,12 @@ test "owned reference preparation preserves declaration use and shared work" {
   )
   assert_true(
     physical_equal(
-      @program_refs.parameter_values(@pipeline_check_context.program_reference_values(result)),
-      @program_refs.parameter_values(@pipeline_check_context.program_reference_values(prior)),
+      @program_refs.parameter_values(
+        @pipeline_check_context.program_reference_values(result),
+      ),
+      @program_refs.parameter_values(
+        @pipeline_check_context.program_reference_values(prior),
+      ),
     ),
   )
   let rebound = @pipeline_check_context.bind_program_sources(
@@ -100,7 +112,10 @@ test "owned reference preparation preserves declaration use and shared work" {
     @pipeline_check_context.program_sources_bindings(sources),
     10000000,
   ).unwrap()
-  let rebuilt = @pipeline_check_context.identify_program_sources(rebound, identity_limits()).unwrap()
+  let rebuilt = @pipeline_check_context.identify_program_sources(
+    rebound,
+    identity_limits(),
+  ).unwrap()
   assert_eq(
     @pipeline_check_context.program_identity_definition_cid(rebuilt),
     @pipeline_check_context.program_identity_definition_cid(identity),

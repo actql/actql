@@ -1,10 +1,10 @@
 ///|
 fn request_observation_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
   ClientRequestTerminalIssue,
 ) raise {
   let program = @publication_host.client_standard_program_preparation_limits()
@@ -27,7 +27,7 @@ fn request_observation_fixture(
 
 ///|
 fn request_observation_publication(
-  child : ClientProgramCheckPreparation[Array[Int], Unit],
+  child : ClientProgramCheckPreparation[Array[Int32], Unit],
 ) -> String {
   "{\"environmentCid\":\"" +
   @checked.checking_environment_cid(child.arguments.unwrap().environment) +
@@ -36,8 +36,8 @@ fn request_observation_publication(
 
 ///|
 fn request_observation_project(
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
   terminal : ClientRequestTerminalIssue,
   publication : String,
 ) -> Result[String?, ClientRequestPreparationIssue] {
@@ -90,7 +90,8 @@ test "live Request projection keeps the same refused checker and prevents reentr
     }
     if (Ok(clear_program_check_preparation(child)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase) {
+      })
+      is Err(WrongPhase) {
       flags.val += 8
     }
   })
@@ -228,7 +229,8 @@ test "completed Request check projects original success before compiler and keep
     }
     if (Ok(clear_program_check_preparation(child)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase) {
+      })
+      is Err(WrongPhase) {
       blocked.val += 1
     }
   })

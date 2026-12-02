@@ -3,9 +3,9 @@
 /// Traversal entries and UTF8 name visits are NOT row-operation workspace,
 /// cell-value bytes, or allocated array slots. Retained columns is separate.
 pub struct ProducerReadDemand {
-  entry_visits : Int
-  name_visit_bytes : Int
-  retained_columns : Int
+  entry_visits : Int32
+  name_visit_bytes : Int32
+  retained_columns : Int32
 }
 
 ///|
@@ -18,7 +18,7 @@ pub struct ProducerReadDemand {
 pub fn producer_read_schema_demand(
   receiver : @schema.Schema,
   producer : @schema.Schema,
-  projection_fields : Int,
+  projection_fields : Int32,
 ) -> ProducerReadDemand? {
   if projection_fields < 0 {
     return None
@@ -59,17 +59,17 @@ pub fn producer_read_schema_demand(
 }
 
 ///|
-pub fn producer_read_demand_entries(value : ProducerReadDemand) -> Int {
+pub fn producer_read_demand_entries(value : ProducerReadDemand) -> Int32 {
   value.entry_visits
 }
 
 ///|
-pub fn producer_read_demand_name_bytes(value : ProducerReadDemand) -> Int {
+pub fn producer_read_demand_name_bytes(value : ProducerReadDemand) -> Int32 {
   value.name_visit_bytes
 }
 
 ///|
-pub fn producer_read_demand_columns(value : ProducerReadDemand) -> Int {
+pub fn producer_read_demand_columns(value : ProducerReadDemand) -> Int32 {
   value.retained_columns
 }
 

@@ -8,7 +8,7 @@ fn join_large_output_limits() -> ValueLimits {
 ///|
 fn join_large_output_fixture(
   limits : ValueLimits,
-  max_entries? : Int = 1000,
+  max_entries~ : Int32 = 1000,
 ) -> (@bounded.Control, BoundedJoinExecution, Array[ProducerRead]) raise {
   let row = "[{\"id\":1,\"v\":\"" + "x".repeat(4096) + "\"}]"
   let fixture = bounded_join_fixture(

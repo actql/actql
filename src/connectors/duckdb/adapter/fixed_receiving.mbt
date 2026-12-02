@@ -7,10 +7,10 @@ struct FixedComputeReceiving {
   mut retained : @execution.AdmittedOutput?
   mut stream : @execution.AdmittedOutputStream?
   mut pending : PhysicalBatch?
-  mut pending_row : Int
-  mut pending_text : (String, Int)?
-  stream_chunk_rows : Int
-  stream_batch_bytes : Int
+  mut pending_row : Int32
+  mut pending_text : (String, Int32)?
+  stream_chunk_rows : Int32
+  stream_batch_bytes : Int32
   mut open : Bool
   mut finished : Bool
 }
@@ -38,7 +38,7 @@ pub fn prepare_fixed_compute_receiving(
   fields : Array[(String, PhysicalType)],
   physical : PhysicalResultLimits,
   retention : @execution.ValueLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
 ) -> Result[FixedComputeReceiving, FixedComputeReceivingIssue] {
   prepare_fixed_compute_receiving_impl(
     compute,
@@ -56,8 +56,8 @@ fn prepare_fixed_compute_receiving_impl(
   fields : Array[(String, PhysicalType)],
   physical : PhysicalResultLimits,
   retention : @execution.ValueLimits,
-  max_metadata_work : Int,
-  streaming : (@execution.RowWireLimits, Int, Int)?,
+  max_metadata_work : Int32,
+  streaming : (@execution.RowWireLimits, Int32, Int32)?,
 ) -> Result[FixedComputeReceiving, FixedComputeReceivingIssue] {
   if !fixed_compute_inputs_available(compute) {
     return Err(InputUnavailable)
@@ -157,7 +157,7 @@ pub fn abort_fixed_compute_receiving(value : FixedComputeReceiving) -> Unit {
 ///|
 pub fn receive_fixed_compute_chunk(
   value : FixedComputeReceiving,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, FixedComputeReceivingIssue] {
   if !value.open {
@@ -187,7 +187,7 @@ pub fn receive_fixed_compute_chunk(
 ///|
 fn receive_fixed_compute_physical_chunk(
   value : FixedComputeReceiving,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[PhysicalBatch, FixedComputeReceivingIssue] {
   if !fixed_compute_inputs_available(value.compute) {

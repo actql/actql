@@ -10,7 +10,7 @@ struct ClientNodeLocalJournalInstallation {
 ///|
 fn node_local_journal_identity(
   words : Array[Double],
-  start : Int,
+  start : Int32,
 ) -> (UInt64, UInt64)? {
   client_journal_read_stamp_identity(
     words[start],

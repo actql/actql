@@ -20,13 +20,13 @@ struct Store {
   mut delivery_evidence_retained_bytes : Int64
   capacity_bytes : Int64
   max_objects : Int64
-  max_record_bytes : Int
+  max_record_bytes : Int32
   active_writers : Map[String, Bool]
   pending_writers : Map[String, PendingPayloadCleanup]
   // Exact ownership acquired but not yet confirmed in the durable allocation
   // record. Capacity stays with this Store until persistence and reclaim finish.
   pending_allocations : Map[String, RecordedAllocation]
-  active_readers : Map[String, Int]
+  active_readers : Map[String, Int32]
   mut closed : Bool
   // Existing close responsibility; no new I/O is admitted after retirement starts.
   mut retiring : Bool
@@ -188,18 +188,18 @@ fn NativePublicationStoreOpenFailure::retry_cleanup_in_scope(
 ///|
 fn store_open_failure(
   original_issue : NativePublicationStoreIssue,
-  operation_original? : @sqlite.NativeStoreOperationOriginal? = None,
-  operation_return_pending? : Bool = false,
-  root? : @filesystem.Root? = None,
-  failed_root? : @filesystem.NativeRootOpenFailure? = None,
-  lock? : @filesystem.Lock? = None,
-  failed_lock? : @filesystem.NativeLockOpenFailure? = None,
-  database? : @sqlite.Database? = None,
-  failed_database? : @sqlite.NativeSqliteOpenFailure? = None,
-  inspection? : @journal.CoordinatorInitializationCleanup? = None,
-  initializer? : @filesystem.Writer? = None,
-  failed_initializer? : @filesystem.NativeWriterOpenFailure? = None,
-  cleanup_gap? : Unit? = None,
+  operation_original~ : @sqlite.NativeStoreOperationOriginal? = None,
+  operation_return_pending~ : Bool = false,
+  root~ : @filesystem.Root? = None,
+  failed_root~ : @filesystem.NativeRootOpenFailure? = None,
+  lock~ : @filesystem.Lock? = None,
+  failed_lock~ : @filesystem.NativeLockOpenFailure? = None,
+  database~ : @sqlite.Database? = None,
+  failed_database~ : @sqlite.NativeSqliteOpenFailure? = None,
+  inspection~ : @journal.CoordinatorInitializationCleanup? = None,
+  initializer~ : @filesystem.Writer? = None,
+  failed_initializer~ : @filesystem.NativeWriterOpenFailure? = None,
+  cleanup_gap~ : Unit? = None,
 ) -> NativePublicationStoreOpenFailure {
   {
     original_issue,
@@ -299,7 +299,7 @@ fn[T] Store::with_original_read(
   cleanup_work : Bool,
   final_close : Bool,
   call : () -> Result[T, NativePublicationStoreIssue],
-  physical_cleanup? : Bool = false,
+  physical_cleanup~ : Bool = false,
 ) -> Result[T, NativePublicationStoreIssue] {
   if self.payload_admission_failure is Some(_) &&
     !final_close &&
@@ -338,7 +338,7 @@ fn[T] Store::complete_original_return(
   self : Store,
   original : @sqlite.NativeStoreOperationOriginal,
   result : Result[T, NativePublicationStoreIssue],
-  prior_primary? : NativePublicationStoreIssue? = None,
+  prior_primary~ : NativePublicationStoreIssue? = None,
 ) -> Result[T, NativePublicationStoreIssue] {
   // Register this duty before invoking a callback that can fail or reenter.
   // Physical child close alone does not acknowledge the original return.
@@ -430,11 +430,11 @@ pub fn open_original_local_store_with_custody(
   capacity_bytes : Int64,
   max_objects : Int64,
   max_record_bytes : Int64,
-  existing? : Bool = false,
-  diagnostic_ceiling? : Int? = None,
-  root_ownership? : @filesystem.NativeFileOwnership? = None,
-  canonical_storage? : NativePublicationSharedStorage? = None,
-  canonical_identity? : @filesystem.NativeFileOwnership? = None,
+  existing~ : Bool = false,
+  diagnostic_ceiling~ : Int32? = None,
+  root_ownership~ : @filesystem.NativeFileOwnership? = None,
+  canonical_storage~ : NativePublicationSharedStorage? = None,
+  canonical_identity~ : @filesystem.NativeFileOwnership? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
     max_objects < 1L ||
@@ -586,7 +586,7 @@ extern "C" fn allocation_inode_ffi(root : @filesystem.Root) -> UInt64 = "actql_n
 
 ///|
 #borrow(root)
-extern "C" fn allocation_acquired_ffi(root : @filesystem.Root) -> Int = "actql_native_filesystem_root_result_directory_acquired"
+extern "C" fn allocation_acquired_ffi(root : @filesystem.Root) -> Int32 = "actql_native_filesystem_root_result_directory_acquired"
 
 ///|
 /// The name of the private allocation area a payload is first created in.
@@ -687,7 +687,7 @@ fn record_allocation(
   store : Store,
   key : String,
   allocation : RecordedAllocation,
-  cleanup_owned? : Bool = false,
+  cleanup_owned~ : Bool = false,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let body = allocation_body(allocation)
   let inserted = if cleanup_owned {
@@ -849,15 +849,15 @@ fn reclaim_owned_allocation(
 #borrow(path)
 extern "C" fn store_format_ffi(
   path : Bytes,
-  length : Int,
-  establish : Int,
-) -> Int = "actql_native_publication_store_format"
+  length : Int32,
+  establish : Int32,
+) -> Int32 = "actql_native_publication_store_format"
 
 ///|
 fn admit_store_format(
   root_path : String,
   establish : Bool,
-  existing_only? : Bool = false,
+  existing_only~ : Bool = false,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let path = @utf8.encode(root_path)
   match
@@ -921,14 +921,14 @@ struct PayloadDelivery {
   reader : PayloadReader
   frames : @publication.DurableResultRowFrames
   serializer : @publication.ResultDeliverySerializer
-  input_chunk_bytes : Int
+  input_chunk_bytes : Int32
   expected_rows : Int64
   max_delivery_bytes : Int64
   hash : @sha.Hasher
   mut queued_rows : Array[String]
-  mut queued_index : Int
+  mut queued_index : Int32
   mut pending : Bytes
-  mut pending_offset : Int
+  mut pending_offset : Int32
   mut source_eof : Bool
   mut input_finished : Bool
   mut serializer_finished : Bool
@@ -939,8 +939,8 @@ struct PayloadDelivery {
   mut delivery_digest : String?
   // Private standalone constructor port used by the component controls. An
   // installed Store always uses its nominal operation original instead.
-  mut chunk_construction : ((Int) -> Result[Unit, NativePublicationStoreIssue])?
-  mut funded_chunk_bytes : Int
+  mut chunk_construction : ((Int32) -> Result[Unit, NativePublicationStoreIssue])?
+  mut funded_chunk_bytes : Int32
   mut closed : Bool
 }
 
@@ -963,9 +963,9 @@ struct ResultDelivery {
   attempt : @publication.PublicationContract
   streaming : @publication.PublicationContract
   mut record_revision : Int64
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
   mut source_summary : NativePublicationDeliverySummary?
   mut failure_confirmed : Int64?
   mut terminal_observed_at : String
@@ -1072,7 +1072,7 @@ pub fn open_store_with_custody(
   capacity_bytes : Int64,
   max_objects : Int64,
   max_record_bytes : Int64,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   open_store_owned_with_custody(
     library,
@@ -1094,7 +1094,7 @@ pub fn open_existing_store_with_custody(
   capacity_bytes : Int64,
   max_objects : Int64,
   max_record_bytes : Int64,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   open_store_owned_with_custody(
     library,
@@ -1119,7 +1119,7 @@ pub fn open_local_store_with_custody(
   capacity_bytes : Int64,
   max_objects : Int64,
   max_record_bytes : Int64,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   open_store_owned_with_custody(
     library,
@@ -1142,7 +1142,7 @@ pub fn open_existing_local_store_with_custody(
   capacity_bytes : Int64,
   max_objects : Int64,
   max_record_bytes : Int64,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   open_store_owned_with_custody(
     library,
@@ -1166,12 +1166,12 @@ fn open_store_owned_with_custody(
   max_objects : Int64,
   max_record_bytes : Int64,
   existing_only : Bool,
-  diagnostic_ceiling? : Int? = None,
-  local_facility? : Bool = false,
-  operation_original? : @sqlite.NativeStoreOperationOriginal? = None,
-  root_ownership? : @filesystem.NativeFileOwnership? = None,
-  canonical_storage? : NativePublicationSharedStorage? = None,
-  canonical_identity? : @filesystem.NativeFileOwnership? = None,
+  diagnostic_ceiling~ : Int32? = None,
+  local_facility~ : Bool = false,
+  operation_original~ : @sqlite.NativeStoreOperationOriginal? = None,
+  root_ownership~ : @filesystem.NativeFileOwnership? = None,
+  canonical_storage~ : NativePublicationSharedStorage? = None,
+  canonical_identity~ : @filesystem.NativeFileOwnership? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
     max_objects < 1L ||
@@ -2552,7 +2552,7 @@ fn Store::open_payload_reader_in_scope(
 ///|
 pub fn PayloadReader::next(
   self : PayloadReader,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@filesystem.NativeFileChunk, NativePublicationStoreIssue] {
   self.store.with_original_read(false, false, fn() {
     self.next_in_scope(max_bytes)
@@ -2562,7 +2562,7 @@ pub fn PayloadReader::next(
 ///|
 fn PayloadReader::next_in_scope(
   self : PayloadReader,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@filesystem.NativeFileChunk, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -2765,9 +2765,9 @@ fn put_result_schema(
   store : Store,
   result_schema_cid : String,
   result_schema_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   match
     delivery_issuance(
@@ -2936,12 +2936,12 @@ pub fn Store::commit_publication(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  capture? : @local.ClientProgramCapture? = None,
-  effectful? : @publication.EffectfulFinalRunEvidence? = None,
-  recover_prepared? : (() -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  capture~ : @local.ClientProgramCapture? = None,
+  effectful~ : @publication.EffectfulFinalRunEvidence? = None,
+  recover_prepared~ : (() -> Bool)? = None,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
     self.commit_publication_in_scope(
@@ -2988,12 +2988,12 @@ fn Store::commit_publication_in_scope(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  capture? : @local.ClientProgramCapture? = None,
-  effectful? : @publication.EffectfulFinalRunEvidence? = None,
-  recover_prepared? : (() -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  capture~ : @local.ClientProgramCapture? = None,
+  effectful~ : @publication.EffectfulFinalRunEvidence? = None,
+  recover_prepared~ : (() -> Bool)? = None,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -3099,7 +3099,7 @@ fn Store::commit_publication_in_scope(
         @publication.publication_contract_identity(receipt),
         committed_at,
         material_generations,
-        Int::min(max_wire_bytes, self.max_record_bytes),
+        Int32::min(max_wire_bytes, self.max_record_bytes),
         max_nodes,
       )
       is Ok(wire) else {
@@ -3227,9 +3227,9 @@ pub fn Store::inspect_committed_publication(
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
     self.inspect_committed_publication_in_scope(
@@ -3245,9 +3245,9 @@ fn Store::inspect_committed_publication_in_scope(
   namespace_id : String,
   authority_scope_cid : String,
   run_definition_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract?, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -3361,9 +3361,9 @@ pub fn Store::resolve_committed_result(
   authority_scope_cid : String,
   run_definition_cid : String,
   result_name : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
     let resolve = () => {
@@ -3387,9 +3387,9 @@ fn Store::resolve_committed_result_in_scope(
   authority_scope_cid : String,
   run_definition_cid : String,
   result_name : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()
@@ -3477,9 +3477,9 @@ fn Store::resolve_committed_result_in_scope(
 fn require_committed_publication(
   store : Store,
   index : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   let key = match
     publication_commit_key(
@@ -3513,9 +3513,9 @@ fn claim_result_read_grant_use(
   store : Store,
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   let scope = "result_read_grant_usage"
   let key = @publication.publication_contract_identity(grant)
@@ -3664,10 +3664,10 @@ pub fn Store::open_payload_delivery(
   format : String,
   schema_wire : String,
   fields : Array[String],
-  input_chunk_bytes : Int,
-  max_row_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  input_chunk_bytes : Int32,
+  max_row_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   max_delivery_bytes : Int64,
 ) -> Result[PayloadDelivery, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
@@ -3681,10 +3681,10 @@ pub fn Store::open_payload_delivery(
 ///|
 fn Store::prepare_result_read_workspace_in_scope(
   self : Store,
-  row : Int,
-  frame : Int,
-  schema_units : Int,
-  nodes : Int,
+  row : Int32,
+  frame : Int32,
+  schema_units : Int32,
+  nodes : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Err(issue) => return Err(issue)
@@ -3712,10 +3712,10 @@ fn Store::open_payload_delivery_in_scope(
   format : String,
   schema_wire : String,
   fields : Array[String],
-  input_chunk_bytes : Int,
-  max_row_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  input_chunk_bytes : Int32,
+  max_row_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   max_delivery_bytes : Int64,
 ) -> Result[PayloadDelivery, NativePublicationStoreIssue] {
   match require_store_open(self) {
@@ -3750,7 +3750,7 @@ fn Store::open_payload_delivery_in_scope(
   // constructor. No payload byte read, grant or new Read is manufactured.
   match
     self.prepare_result_read_workspace_in_scope(
-      Int::max(1, Int::min(max_row_bytes, info.generation.size.to_int())),
+      Int32::max(1, Int32::min(max_row_bytes, info.generation.size.to_int())),
       input_chunk_bytes,
       schema_units.to_int(),
       max_nodes,
@@ -3833,10 +3833,10 @@ pub fn Store::open_confirmed_payload_delivery(
   format : String,
   schema_wire : String,
   fields : Array[String],
-  input_chunk_bytes : Int,
-  max_row_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  input_chunk_bytes : Int32,
+  max_row_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   max_delivery_bytes : Int64,
 ) -> Result[ConfirmedPayloadDelivery, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
@@ -3854,10 +3854,10 @@ fn Store::open_confirmed_payload_delivery_in_scope(
   format : String,
   schema_wire : String,
   fields : Array[String],
-  input_chunk_bytes : Int,
-  max_row_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  input_chunk_bytes : Int32,
+  max_row_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   max_delivery_bytes : Int64,
 ) -> Result[ConfirmedPayloadDelivery, NativePublicationStoreIssue] {
   match require_store_open(self) {
@@ -3963,7 +3963,7 @@ fn fill_delivery_pending(
 ///|
 pub fn PayloadDelivery::next(
   self : PayloadDelivery,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   self.reader.store.with_original_read(false, false, fn() {
     self.next_in_scope(max_bytes)
@@ -3974,12 +3974,12 @@ pub fn PayloadDelivery::next(
 #borrow(original)
 extern "C" fn delivery_constructor_ffi(
   original : @sqlite.NativeStoreOperationOriginal,
-) -> Int = "actql_native_sqlite_store_operation_delivery_constructor"
+) -> Int32 = "actql_native_sqlite_store_operation_delivery_constructor"
 
 ///|
 fn PayloadDelivery::next_in_scope(
   self : PayloadDelivery,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -4005,7 +4005,7 @@ fn PayloadDelivery::next_in_scope(
   if !aggregate {
     return self.next_row_in_scope(max_bytes)
   }
-  let target = Int::min(max_bytes, self.input_chunk_bytes)
+  let target = Int32::min(max_bytes, self.input_chunk_bytes)
   if self.terminal && self.pending_offset == self.pending.length() {
     return Ok({ bytes: b"", eof: true, })
   }
@@ -4037,7 +4037,7 @@ fn PayloadDelivery::next_in_scope(
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
-    let count = Int::min(
+    let count = Int32::min(
       target - output.length(),
       self.pending.length() - self.pending_offset,
     )
@@ -4064,7 +4064,7 @@ fn PayloadDelivery::next_in_scope(
 ///|
 fn PayloadDelivery::next_row_in_scope(
   self : PayloadDelivery,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   match fill_delivery_pending(self) {
     Ok(_) => ()
@@ -4073,7 +4073,7 @@ fn PayloadDelivery::next_row_in_scope(
   if self.pending_offset == self.pending.length() {
     return Ok({ bytes: b"", eof: self.terminal, })
   }
-  let end = Int::min(self.pending.length(), self.pending_offset + max_bytes)
+  let end = Int32::min(self.pending.length(), self.pending_offset + max_bytes)
   let bytes = self.pending[self.pending_offset:end].to_owned()
   self.pending_offset = end
   self.emitted_bytes += bytes.length().to_int64()
@@ -4156,7 +4156,7 @@ fn PayloadDelivery::close_in_scope(
 ///|
 pub fn ConfirmedPayloadDelivery::next(
   self : ConfirmedPayloadDelivery,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   self.source.reader.store.with_original_read(false, false, fn() {
     self.next_in_scope(max_bytes)
@@ -4166,7 +4166,7 @@ pub fn ConfirmedPayloadDelivery::next(
 ///|
 fn ConfirmedPayloadDelivery::next_in_scope(
   self : ConfirmedPayloadDelivery,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -4207,7 +4207,7 @@ fn ConfirmedPayloadDelivery::confirm_chunk_in_scope(
 ///|
 pub fn ConfirmedPayloadDelivery::fail_chunk(
   self : ConfirmedPayloadDelivery,
-  confirmed_prefix_bytes : Int,
+  confirmed_prefix_bytes : Int32,
 ) -> Result[Int64, NativePublicationStoreIssue] {
   self.source.reader.store.with_original_read(true, false, fn() {
     self.fail_chunk_in_scope(confirmed_prefix_bytes)
@@ -4217,7 +4217,7 @@ pub fn ConfirmedPayloadDelivery::fail_chunk(
 ///|
 fn ConfirmedPayloadDelivery::fail_chunk_in_scope(
   self : ConfirmedPayloadDelivery,
-  confirmed_prefix_bytes : Int,
+  confirmed_prefix_bytes : Int32,
 ) -> Result[Int64, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -4342,13 +4342,13 @@ pub fn Store::begin_result_delivery(
   requested_at : String,
   schema_wire : String,
   fields : Array[String],
-  input_chunk_bytes : Int,
-  max_row_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  input_chunk_bytes : Int32,
+  max_row_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   max_delivery_bytes : Int64,
-  evidence? : NativePublicationFirstDeliveryEvidence? = None,
+  evidence~ : NativePublicationFirstDeliveryEvidence? = None,
 ) -> Result[ResultDelivery, NativePublicationStoreIssue] {
   self
   .with_original_read(false, false, fn() {
@@ -4402,13 +4402,13 @@ fn Store::begin_result_delivery_in_scope(
   requested_at : String,
   schema_wire : String,
   fields : Array[String],
-  input_chunk_bytes : Int,
-  max_row_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  input_chunk_bytes : Int32,
+  max_row_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   max_delivery_bytes : Int64,
-  evidence? : NativePublicationFirstDeliveryEvidence? = None,
+  evidence~ : NativePublicationFirstDeliveryEvidence? = None,
 ) -> Result[ResultDelivery, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()
@@ -4576,7 +4576,7 @@ pub fn ResultDelivery::attempt_cid(self : ResultDelivery) -> String {
 ///|
 pub fn ResultDelivery::next(
   self : ResultDelivery,
-  max_bytes : Int,
+  max_bytes : Int32,
   observed_at : String,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   self.store.with_original_read(false, false, fn() {
@@ -4587,7 +4587,7 @@ pub fn ResultDelivery::next(
 ///|
 fn ResultDelivery::next_in_scope(
   self : ResultDelivery,
-  max_bytes : Int,
+  max_bytes : Int32,
   observed_at : String,
 ) -> Result[NativePublicationDeliveryChunk, NativePublicationStoreIssue] {
   if self.closed || self.succeeded is Some(_) {
@@ -4776,10 +4776,10 @@ fn ResultDelivery::confirm_sink_finished_in_scope(
 /// this session retryable without reading or sending more payload.
 pub fn ResultDelivery::terminate(
   self : ResultDelivery,
-  confirmed_prefix_bytes : Int?,
+  confirmed_prefix_bytes : Int32?,
   cancellation_observed : Bool,
   exposure : String,
-  possible_unconfirmed_max_bytes : Int?,
+  possible_unconfirmed_max_bytes : Int32?,
   failure_cid : String?,
   observed_at : String,
 ) -> Result[NativeResultDeliveryFailure, NativePublicationStoreIssue] {
@@ -4803,10 +4803,10 @@ pub fn ResultDelivery::terminate(
 ///|
 fn ResultDelivery::terminate_in_scope(
   self : ResultDelivery,
-  confirmed_prefix_bytes : Int?,
+  confirmed_prefix_bytes : Int32?,
   cancellation_observed : Bool,
   exposure : String,
-  possible_unconfirmed_max_bytes : Int?,
+  possible_unconfirmed_max_bytes : Int32?,
   failure_cid : String?,
   observed_at : String,
 ) -> Result[(NativeResultDeliveryFailure, Int64), NativePublicationStoreIssue] {

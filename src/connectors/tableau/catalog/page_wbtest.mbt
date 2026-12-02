@@ -4,14 +4,17 @@ fn catalog_limits() -> CatalogResponseLimits {
 }
 
 ///|
-fn catalog_request(kind : CatalogKind, number? : Int = 1) -> CatalogPageRequest {
+fn catalog_request(
+  kind : CatalogKind,
+  number~ : Int32 = 1,
+) -> CatalogPageRequest {
   prepare_catalog_page_request(
     kind, "3.29", "11111111-1111-1111-1111-111111111111", number, 256,
   ).unwrap()
 }
 
 ///|
-fn catalog_fixture_row(index : Int, extra? : String = "") -> String {
+fn catalog_fixture_row(index : Int32, extra~ : String = "") -> String {
   let decimal = index.to_string()
   let tail = (if index < 10 {
       "00000000000"
@@ -34,10 +37,10 @@ fn catalog_fixture_row(index : Int, extra? : String = "") -> String {
 fn catalog_fixture(
   kind : CatalogKind,
   rows : Array[String],
-  number? : String = "1",
-  total? : String = "1",
-  size? : String = "100",
-  direct? : Bool = false,
+  number~ : String = "1",
+  total~ : String = "1",
+  size~ : String = "100",
+  direct~ : Bool = false,
 ) -> Bytes {
   let (plural, singular) = catalog_names(kind)
   let array = "[" + rows.join(",") + "]"

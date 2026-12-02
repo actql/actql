@@ -1,5 +1,5 @@
 ///|
-fn key_upsert_catalog(extra_required? : Bool = false) -> FormFieldCatalog {
+fn key_upsert_catalog(extra_required~ : Bool = false) -> FormFieldCatalog {
   form_test_catalog(
     body=(
         #|{"revision":"7","properties":{"customer_code":{"type":"SINGLE_LINE_TEXT","code":"customer_code","expression":"","unique":true,"required":true},"memo":{"type":"MULTI_LINE_TEXT","code":"memo","required":false}
@@ -17,7 +17,7 @@ fn key_upsert_catalog(extra_required? : Bool = false) -> FormFieldCatalog {
 fn key_upsert_lookup(
   catalog : FormFieldCatalog,
   present : Bool,
-  key? : String = "original-key",
+  key~ : String = "original-key",
 ) -> RecordLookupObservation {
   let request = prepare_record_text_key_lookup(
     catalog,

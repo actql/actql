@@ -1,6 +1,6 @@
 ///|
 fn single_source_free_capacity_prepared(
-  document? : String = (
+  document~ : String = (
     #|{"version":"actql/0.1","id":"source-free-capacity","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1},{"id":2}]},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"source","result":"rows"}}}}
   ),
 ) -> @publication_host.PreparedClientProgram {

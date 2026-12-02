@@ -17,8 +17,8 @@ fn event_window_cursor(text : String) -> @decode.Cursor {
 
 ///|
 fn event_window_relation(
-  timestamp? : Bool = false,
-  wide? : Bool = false,
+  timestamp~ : Bool = false,
+  wide~ : Bool = false,
 ) -> @carrier.Carrier {
   let fields = [
     (
@@ -80,8 +80,8 @@ fn event_window_bind(
 
 ///|
 fn event_window_producer(
-  timestamp? : Bool = false,
-  wide? : Bool = false,
+  timestamp~ : Bool = false,
+  wide~ : Bool = false,
 ) -> @lower.BoundPrepared {
   event_window_bind(
     @pipeline.check_carriers(
@@ -158,9 +158,9 @@ fn event_window_sequence(
 
 ///|
 fn event_window_limits(
-  max_records? : Int = 20,
-  workspace? : Int = 1000,
-  fields? : Int = 5,
+  max_records~ : Int32 = 20,
+  workspace~ : Int32 = 1000,
+  fields~ : Int32 = 5,
 ) -> @storage.Limits {
   {
     max_input_records: 10,
@@ -200,7 +200,7 @@ fn event_window_source(
   owner : @lower.BoundPrepared,
   times : Array[Double],
   live : Ref[Bool],
-  wide? : Bool = false,
+  wide~ : Bool = false,
 ) -> @records.Completed {
   let output = @records.prepare_output(
     owner,
@@ -235,7 +235,7 @@ fn event_window_source(
 fn event_window_timestamp_source(
   owner : @lower.BoundPrepared,
   live : Ref[Bool],
-  wide? : Bool = false,
+  wide~ : Bool = false,
 ) -> @records.Completed {
   let output = @records.prepare_output(
     owner,
@@ -284,7 +284,7 @@ fn event_window_finish(
 ///|
 fn event_window_field(
   storage : @storage.Storage,
-  record : Int,
+  record : Int32,
   name : String,
 ) -> Double {
   let width = @storage.record_field_count(storage, record).unwrap()

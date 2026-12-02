@@ -11,7 +11,7 @@ fn semantics_limits() -> @program_references.ProgramSemanticsLimits {
 
 ///|
 fn assert_program_semantics(
-  import_mode : Int,
+  import_mode : Int32,
   accepted : Bool,
   expected : String,
   expected_cid : String,
@@ -37,8 +37,13 @@ fn assert_program_semantics(
     limits,
   ).unwrap()
   // Root ID belongs to Program Definition, not Program semantics.
-  assert_eq(@program_references.program_semantics_cid(renamed, 10000, 1000, 100), expected_cid)
-  assert_true(physical_equal(@program_references.program_semantics_usage(v), usage))
+  assert_eq(
+    @program_references.program_semantics_cid(renamed, 10000, 1000, 100),
+    expected_cid,
+  )
+  assert_true(
+    physical_equal(@program_references.program_semantics_usage(v), usage),
+  )
   assert_eq(@program_references.program_semantics_stage_count(v), 2)
   for i in [-1, 2, 2147483647] {
     assert_true(@program_references.program_semantics_stage_cid(v, i) is None)
@@ -47,14 +52,23 @@ fn assert_program_semantics(
   for i in 0..<2 {
     let d = @program_references.stage_definition_at(v, i).unwrap()
     assert_eq(@program_references.stage_definition_hash_usage(d), (0, 0))
-    assert_eq(@program_references.stage_definition_id(d), if i == 0 { "a" } else { "b" })
+    assert_eq(
+      @program_references.stage_definition_id(d),
+      if i == 0 {
+        "a"
+      } else {
+        "b"
+      },
+    )
     assert_eq(
       @program_references.stage_definition_semantics_cid(d),
       @program_references.program_semantics_stage_cid(v, i).unwrap(),
     )
     assert_true(
       physical_equal(
-        @program_references.stage_semantics_usage(@program_references.stage_definition_semantics(d)),
+        @program_references.stage_semantics_usage(
+          @program_references.stage_definition_semantics(d),
+        ),
         usage,
       ),
     )
@@ -85,11 +99,17 @@ fn assert_program_semantics(
   let writer = @encode.writer(10000, 1000, 100)
   @program_references.emit_program_semantics(v, writer)
   assert_eq(@encode.finish(writer), expected)
-  assert_eq(@program_references.program_semantics_cid(v, 10000, 1000, 100), expected_cid)
+  assert_eq(
+    @program_references.program_semantics_cid(v, 10000, 1000, 100),
+    expected_cid,
+  )
   let measure = @encode.measuring_writer(10000, 1000, 100)
   @program_references.emit_program_semantics(v, measure)
   let output_bytes = @encode.finish_measurement(measure)
-  assert_eq(@program_references.program_semantics_cid(v, output_bytes, 1000, 100), expected_cid)
+  assert_eq(
+    @program_references.program_semantics_cid(v, output_bytes, 1000, 100),
+    expected_cid,
+  )
   let (bytes, nodes) = @program_references.program_semantics_hash_usage(v)
   let exact = {
     ..limits,
@@ -97,25 +117,42 @@ fn assert_program_semantics(
     max_hash_bytes: bytes,
     max_hash_nodes: nodes,
   }
-  assert_true(@program_references.prepare_program_semantics(usage, exact) is Ok(_))
   assert_true(
-    @program_references.prepare_program_semantics(usage, { ..exact, max_work: exact.max_work - 1, })
+    @program_references.prepare_program_semantics(usage, exact) is Ok(_),
+  )
+  assert_true(
+    @program_references.prepare_program_semantics(usage, {
+      ..exact,
+      max_work: exact.max_work - 1,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
-    @program_references.prepare_program_semantics(usage, { ..exact, max_stages: 1, })
+    @program_references.prepare_program_semantics(usage, {
+      ..exact,
+      max_stages: 1,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
-    @program_references.prepare_program_semantics(usage, { ..exact, max_hash_bytes: bytes - 1, })
+    @program_references.prepare_program_semantics(usage, {
+      ..exact,
+      max_hash_bytes: bytes - 1,
+    })
     is Err(StageHash(1, _)),
   )
   assert_true(
-    @program_references.prepare_program_semantics(usage, { ..exact, max_hash_nodes: nodes - 1, })
+    @program_references.prepare_program_semantics(usage, {
+      ..exact,
+      max_hash_nodes: nodes - 1,
+    })
     is Err(StageHash(1, _)),
   )
   assert_true(
-    @program_references.prepare_program_semantics(usage, { ..exact, max_depth: 0, })
+    @program_references.prepare_program_semantics(usage, {
+      ..exact,
+      max_depth: 0,
+    })
     is Err(StageHash(0, _)),
   )
   for
@@ -126,7 +163,10 @@ fn assert_program_semantics(
       { ..limits, max_hash_nodes: -1, },
       { ..limits, max_depth: -1, },
     ] {
-    assert_true(@program_references.prepare_program_semantics(usage, bad) is Err(InvalidLimits))
+    assert_true(
+      @program_references.prepare_program_semantics(usage, bad)
+      is Err(InvalidLimits),
+    )
   }
   for
     (b, n, d) in [

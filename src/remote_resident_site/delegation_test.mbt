@@ -21,7 +21,7 @@ fn resident_delegation() -> @remote_resident_site.ResidentSiteDelegation {
 ///|
 fn resident_request(
   coordinator : String,
-  generation : Int,
+  generation : Int32,
   runtime : String,
   connector_revision : String,
   budget : String,

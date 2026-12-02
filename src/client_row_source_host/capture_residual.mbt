@@ -90,7 +90,7 @@ pub fn begin_row_capture(run : RowRun) -> Result[Unit, RowHostIssue] {
 /// closed attempt may only observe its requested stop, never capture success.
 pub fn advance_row_capture(
   run : RowRun,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(Bool, Int64), RowHostIssue] {
   if run.configuration is InputConfiguration(_) {
     return advance_input_row_capture(run, quantum)
@@ -162,7 +162,7 @@ pub fn cleanup_row_capture(run : RowRun) -> Result[Bool, RowHostIssue] {
 /// start here. Keep the same child and reservation while stop remains pending.
 pub fn advance_row_capture_cleanup(
   run : RowRun,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[Bool, RowHostIssue] {
   if !run.closed || quantum <= 0 {
     return Err(InvalidState)

@@ -9,16 +9,16 @@ priv enum RelationChainInputPhase {
 ///|
 priv struct RelationChainInputPreparation {
   sequence : @execution.GeneratedSequence
-  position : Int
+  position : Int32
   inputs : Array[ManagedProviderInput]
   completed : Array[@execution.CompletedOutput?]
   selected : Array[ManagedProviderInput]
   owner : @lower.BoundPrepared
   node : @lower.PreparedNode
-  first_step : Int
-  step : Int
-  mut port : Int
-  mut probe : Int
+  first_step : Int32
+  step : Int32
+  mut port : Int32
+  mut probe : Int32
   mut matched : ManagedProviderInput?
   mut read : @execution.ProducerReadPreparation?
   mut phase : RelationChainInputPhase
@@ -27,7 +27,7 @@ priv struct RelationChainInputPreparation {
 ///|
 fn start_relation_chain_inputs(
   sequence : @execution.GeneratedSequence,
-  position : Int,
+  position : Int32,
   inputs : Array[ManagedProviderInput],
   completed : Array[@execution.CompletedOutput?],
 ) -> Result[RelationChainInputPreparation, @connector.FixedComputeIssue] {

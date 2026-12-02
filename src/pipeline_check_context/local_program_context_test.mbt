@@ -93,7 +93,12 @@ test "parsed Local Program reaches owned identity preparation without caller-cre
   // This single scalar pipeline has no acquired sources or capacity claims.
   // The material is explicit and does not default missing claims for other ops.
   let materials = [
-    [@pipeline_check_context.CapacityMaterial::{ sources: empty_capacity_sources(), consumers: [], }],
+    [
+      @pipeline_check_context.CapacityMaterial::{
+        sources: empty_capacity_sources(),
+        consumers: [],
+      },
+    ],
   ]
   let caps = local_context_limits()
   let source_caps = local_program_context_source_limits()
@@ -106,7 +111,11 @@ test "parsed Local Program reaches owned identity preparation without caller-cre
     caps,
     max_parameters=1,
   ).unwrap()
-  let wiring = @pipeline_check_context.result_wiring(@pipeline_check_context.reconciled_wiring(@pipeline_check_context.policy_context(selected)))
+  let wiring = @pipeline_check_context.result_wiring(
+    @pipeline_check_context.reconciled_wiring(
+      @pipeline_check_context.policy_context(selected),
+    ),
+  )
   assert_true(
     physical_equal(
       @stages.program(@stage_results.wiring_source(wiring)),

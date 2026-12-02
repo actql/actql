@@ -164,7 +164,7 @@ struct ClientLegacyCancellationHeads {
 
 ///|
 pub fn[E] read_client_legacy_cancellation_heads(
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   fund : (Int64, Int64, Int64) -> Result[Unit, E],

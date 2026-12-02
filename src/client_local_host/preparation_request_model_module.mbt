@@ -5,15 +5,15 @@
 // remain trusted installed Host work; no Provider payload or IO allowance is
 // inferred from its count. Node supplies its compiled composition count, RelA0.
 fn request_model_module_container_bytes(
-  tasks : Int,
-  captures : Int,
-  installed_providers : Int,
-  provider_captures? : Int = 0,
-  input_segments? : Int = 0,
-  model_components? : Int = 0,
-  whole_inputs? : Bool = false,
-  portable_invocation? : Bool = false,
-  portable_single_plan? : Bool = false,
+  tasks : Int32,
+  captures : Int32,
+  installed_providers : Int32,
+  provider_captures~ : Int32 = 0,
+  input_segments~ : Int32 = 0,
+  model_components~ : Int32 = 0,
+  whole_inputs~ : Bool = false,
+  portable_invocation~ : Bool = false,
+  portable_single_plan~ : Bool = false,
 ) -> Int64? {
   // A captured Stage can also own the serialized Model continuation. Its
   // Compute tail is then empty, but the module's fixed containers still exist.
@@ -141,12 +141,12 @@ fn[I] begin_request_model_module(
   definition : @publication.PublicationContract,
   compilation : @publication_host.ClientTaskCompilation,
   contracts : ClientInstalledSequenceContracts,
-  captures : Int,
-  installed_providers : Int,
+  captures : Int32,
+  installed_providers : Int32,
   query_time : @publication_host.ClientQueryTimePreparation?,
-  provider_captures? : Int = 0,
-  component_inputs? : Bool = false,
-  whole_inputs? : Bool = false,
+  provider_captures~ : Int32 = 0,
+  component_inputs~ : Bool = false,
+  whole_inputs~ : Bool = false,
 ) -> @publication_host.PreparedClientProgram raise ClientRequestProgramPlanIssue {
   let retained_graphs = match owner.program_domain_compilation_inputs {
     Some(RequestModelCompilation(_, _, original_contracts, original)) => {
@@ -503,18 +503,18 @@ pub fn[I] prepare_request_model_source_free_module(
   compilation : @publication_host.ClientTaskCompilation,
   contracts : ClientInstalledSequenceContracts,
   retained_output : Bool,
-  installed_providers : Int,
+  installed_providers : Int32,
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
-  component_factory? : ((
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  component_factory~ : ((
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider)? = None,
-  components_factory? : ((
-    Int,
+  components_factory~ : ((
+    Int32,
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
@@ -664,24 +664,24 @@ pub fn[I] prepare_request_model_capture_module(
   transport_execution_bytes : Array[Int64],
   contracts : ClientInstalledSequenceContracts,
   retained_output : Bool,
-  installed_providers : Int,
+  installed_providers : Int32,
   provider_factory : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  query_time? : @publication_host.ClientQueryTimePreparation? = None,
-  providers? : Array[@execution.ExecutionCapacity?]? = None,
-  whole_sources? : Array[ClientInstalledWholeSourceCapacity] = [],
-  native_source_ref? : String? = None,
-  native_database_schema? : String? = None,
-  native_table? : String? = None,
-  native_receipt_body? : String? = None,
-  component_factory? : ((
+  query_time~ : @publication_host.ClientQueryTimePreparation? = None,
+  providers~ : Array[@execution.ExecutionCapacity?]? = None,
+  whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
+  native_source_ref~ : String? = None,
+  native_database_schema~ : String? = None,
+  native_table~ : String? = None,
+  native_receipt_body~ : String? = None,
+  component_factory~ : ((
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local.ManagedProvider)? = None,
-  components_factory? : ((
-    Int,
+  components_factory~ : ((
+    Int32,
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
@@ -865,9 +865,7 @@ pub fn[I] prepare_request_model_capture_module(
         }
         complete
       }
-      reserve_request_domain_graph_construction(
-        owner, input, prepared, bytes,
-      ) catch {
+      reserve_request_domain_graph_construction(owner, input, prepared, bytes) catch {
         issue => return Err(issue)
       }
       // Lower the actual Model input once before its provider factory. This
@@ -1207,7 +1205,7 @@ fn[I] request_model_direct_occurrences_owned(
 }
 
 ///|
-fn request_model_provider_count(families : Int, models : Int) -> Int? {
+fn request_model_provider_count(families : Int32, models : Int32) -> Int32? {
   guard families >= 0 &&
     models >= 0 &&
     @execution.checked_preparation_add_product(

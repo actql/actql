@@ -136,7 +136,7 @@ pub struct RecordRead {
   priv borrow : @rows.RowRunResponseBorrow
   priv page_limits : @catalog.RecordPageLimits
   priv value_limits : @catalog.RecordValueLimits
-  priv max_contract_pairs : Int
+  priv max_contract_pairs : Int32
   priv mut cleanup : (() -> Bool)?
   priv mut original : @catalog.OriginalRecordPage?
   priv mut observed_form : @catalog.FormFieldCatalog?
@@ -151,7 +151,7 @@ pub fn borrow_record_read(
   run : @rows.RowRun,
   page_limits : @catalog.RecordPageLimits,
   value_limits : @catalog.RecordValueLimits,
-  max_contract_pairs : Int,
+  max_contract_pairs : Int32,
 ) -> Result[RecordRead, RecordReadIssue] {
   if page_limits.max_bytes <= 0 ||
     page_limits.max_nodes <= 0 ||
@@ -285,7 +285,7 @@ pub fn recheck_record_read_form(
 pub fn accept_record_read_page(
   read : RecordRead,
   bytes : Bytes,
-) -> Result[Int, RecordReadIssue] {
+) -> Result[Int32, RecordReadIssue] {
   if !read.bound || read.failed || read.retired {
     return Err(Closed)
   }

@@ -7,10 +7,10 @@ suberror RetainedImportFailure {
 #export_name("retainedImportBegin")
 pub fn retained_import_begin(
   source : @execution.CompletedOutput,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   wire : @execution.RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> @execution.CompletedOutputImport raise RetainedImportFailure {
   match
     @execution.prepare_completed_output_import(

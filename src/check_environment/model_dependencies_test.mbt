@@ -98,9 +98,18 @@ test "Model media dependencies resolve their original checked role and canonical
   let task = @check_environment.model_execution_task(base)
   for
     (name, value) in [
-      ("model_task_contract_cid", @check_environment.model_task_identity(task).2),
-      ("retry_classification_contract_cid", @check_environment.model_execution_retry_cid(base)),
-      ("backoff_contract_cid", @check_environment.model_execution_backoff_cid(base)),
+      (
+        "model_task_contract_cid",
+        @check_environment.model_task_identity(task).2,
+      ),
+      (
+        "retry_classification_contract_cid",
+        @check_environment.model_execution_retry_cid(base),
+      ),
+      (
+        "backoff_contract_cid",
+        @check_environment.model_execution_backoff_cid(base),
+      ),
     ] {
     model_mutate(core, [name], Some(Json::string(value)))
   }
@@ -137,7 +146,9 @@ test "Model media dependencies resolve their original checked role and canonical
     is Err(Body(ModelMediaInput("document"), { kind: InvalidBody, .. })),
   )
   let admitted = read([("document", @utf8.encode(media_wire))]).unwrap()
-  let media = @check_environment.single_attempt_model_media(admitted, "document").unwrap()
+  let media = @check_environment.single_attempt_model_media(
+    admitted, "document",
+  ).unwrap()
   assert_eq(
     pin, "sha256:ece55a0064625c262ee09ae48b8293377848469876c77b1c19718dab759280fe",
   )
@@ -166,7 +177,10 @@ test "Model media dependencies resolve their original checked role and canonical
     is Err({ kind: WorkLimit, .. }),
   )
   assert_true(@check_environment.model_dependency_payload(media) is Some(_))
-  assert_true(@check_environment.single_attempt_model_media(admitted, "wrong-role") is None)
+  assert_true(
+    @check_environment.single_attempt_model_media(admitted, "wrong-role")
+    is None,
+  )
   assert_true(
     read([("document", prompt)])
     is Err(Body(ModelMediaInput("document"), { kind: InvalidBody, .. })),
@@ -280,9 +294,18 @@ test "Model media roles match declared Content types without inspecting input ro
     let core = model_execution_core()
     for
       (name, value) in [
-        ("model_task_contract_cid", @check_environment.model_task_identity(task).2),
-        ("retry_classification_contract_cid", @check_environment.model_execution_retry_cid(base)),
-        ("backoff_contract_cid", @check_environment.model_execution_backoff_cid(base)),
+        (
+          "model_task_contract_cid",
+          @check_environment.model_task_identity(task).2,
+        ),
+        (
+          "retry_classification_contract_cid",
+          @check_environment.model_execution_retry_cid(base),
+        ),
+        (
+          "backoff_contract_cid",
+          @check_environment.model_execution_backoff_cid(base),
+        ),
       ] {
       model_mutate(core, [name], Some(Json::string(value)))
     }
@@ -308,7 +331,9 @@ test "Model media roles match declared Content types without inspecting input ro
         )
       None => {
         let dependencies = result.unwrap()
-        let original = @check_environment.single_attempt_model_media(dependencies, "document").unwrap()
+        let original = @check_environment.single_attempt_model_media(
+          dependencies, "document",
+        ).unwrap()
         assert_eq(@check_environment.model_dependency_identity(original), pin)
         // Every direct nullable Content role still requires a contract, even
         // when a future call supplies NULL or the input Relation is empty.
@@ -333,12 +358,18 @@ test "Model media roles match declared Content types without inspecting input ro
   let core = model_execution_core()
   for
     (name, value) in [
-      ("model_task_contract_cid", @check_environment.model_task_identity(task).2),
+      (
+        "model_task_contract_cid",
+        @check_environment.model_task_identity(task).2,
+      ),
       (
         "retry_classification_contract_cid",
         @check_environment.model_execution_retry_cid(execution),
       ),
-      ("backoff_contract_cid", @check_environment.model_execution_backoff_cid(execution)),
+      (
+        "backoff_contract_cid",
+        @check_environment.model_execution_backoff_cid(execution),
+      ),
     ] {
     model_mutate(core, [name], Some(Json::string(value)))
   }
@@ -390,9 +421,15 @@ test "Single attempt dependencies resolve only their checked execution reference
     )
   }
   let bundle = read(Some(prompt), Some(retries), Some(delays)).unwrap()
-  assert_true(@check_environment.single_attempt_model_dependencies_match(bundle, execution))
+  assert_true(
+    @check_environment.single_attempt_model_dependencies_match(
+      bundle, execution,
+    ),
+  )
   let (foreign, _, _, _) = dependency_fixture(retry, backoff)
-  assert_false(@check_environment.single_attempt_model_dependencies_match(bundle, foreign))
+  assert_false(
+    @check_environment.single_attempt_model_dependencies_match(bundle, foreign),
+  )
   assert_true(
     read(None, Some(retries), Some(delays)) is Err(Missing(ModelPrompt)),
   )

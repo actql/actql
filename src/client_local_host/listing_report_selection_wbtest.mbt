@@ -175,7 +175,7 @@ test "ordinary accounted listing retains its original settlement and evidence sc
   assert_true(
     listing_selection_evidence(fixture, true)
     is Err(
-      @row_source_host.SourceEvidence(@row_source_host.ObservationUnavailable)
+      @row_source_host.SourceEvidence(@row_source_host.ObservationUnavailable),
     ),
   )
   assert_eq(@resources.ledger_usage(fixture.ledger), captured)
@@ -197,7 +197,7 @@ test "ordinary unaccounted listing evidence cannot be promoted to an empty repor
   assert_true(
     listing_selection_evidence(fixture, true)
     is Err(
-      @row_source_host.SourceEvidence(@row_source_host.ObservationUnavailable)
+      @row_source_host.SourceEvidence(@row_source_host.ObservationUnavailable),
     ),
   )
   assert_eq(@resources.ledger_usage(fixture.ledger), before)

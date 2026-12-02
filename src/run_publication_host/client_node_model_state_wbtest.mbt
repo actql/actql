@@ -1,6 +1,6 @@
 ///|
 fn client_node_state_test_scope(
-  planning : Int,
+  planning : Int32,
 ) -> (
   ClientCompiledRun,
   @publication.PublicationContract,
@@ -34,7 +34,7 @@ fn client_node_state_test_prepare(
   definition : @publication.PublicationContract,
   plan : ClientInferPlanGraph,
   layout : ClientNodeModelPreparationLayout,
-  max_bytes? : Int = 1000,
+  max_bytes~ : Int32 = 1000,
 ) -> Result[ClientNodeModelStateWriter, ClientNodeModelStateIssue] {
   prepare_client_node_model_read_state(
     scope,
@@ -169,7 +169,7 @@ test "Node original state Writer rejects foreign and invalid inputs before issua
     )
     is @resources.StateWriteFailed(
       @resources.Original(@resources.ForeignOrigin),
-      work=0
+      work=0,
     ),
   )
   assert_true(

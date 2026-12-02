@@ -3,7 +3,7 @@
 pub(all) enum PipelineOperationProfilesIssue {
   InvalidLimits
   BudgetExceeded
-  UnsupportedProfile(Int, @pipeline.OperationProfile)
+  UnsupportedProfile(Int32, @pipeline.OperationProfile)
 }
 
 ///|
@@ -12,8 +12,8 @@ struct PipelineOperationProfileChecks {
   declared : PureOperationProfiles
   expressions : ExpressionProfiles
   graph : Bool
-  count : Int
-  work : Int
+  count : Int32
+  work : Int32
 }
 
 ///|
@@ -26,8 +26,8 @@ pub fn check_pipeline_operation_profiles(
   pipeline : @pipeline.CheckedPipeline,
   declared : PureOperationProfiles,
   expressions : ExpressionProfiles,
-  max_work : Int,
-  graph? : Bool = false,
+  max_work : Int32,
+  graph~ : Bool = false,
 ) -> Result[PipelineOperationProfileChecks, PipelineOperationProfilesIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -74,14 +74,14 @@ pub fn pipeline_operation_profiles_pipeline(
 ///|
 pub fn pipeline_operation_profiles_count(
   value : PipelineOperationProfileChecks,
-) -> Int {
+) -> Int32 {
   value.count
 }
 
 ///|
 pub fn pipeline_operation_profiles_work(
   value : PipelineOperationProfileChecks,
-) -> Int {
+) -> Int32 {
   value.work
 }
 

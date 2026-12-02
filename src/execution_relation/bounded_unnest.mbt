@@ -17,7 +17,7 @@ fn unnest_bounded_available(input : BoundedUnnestInput) -> Bool {
 fn unnest_bounded_matches(
   input : BoundedUnnestInput,
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
 ) -> Bool {
   match input {
     CompletedUnnestInput(read) =>
@@ -36,7 +36,7 @@ fn unnest_bounded_schema(input : BoundedUnnestInput) -> @schema.Schema {
 }
 
 ///|
-fn unnest_bounded_count(input : BoundedUnnestInput) -> Int {
+fn unnest_bounded_count(input : BoundedUnnestInput) -> Int32 {
   match input {
     CompletedUnnestInput(read) => producer_read_row_count(read)
     SuppliedUnnestInput(read) => supplied_relation_read_row_count(read)
@@ -46,8 +46,8 @@ fn unnest_bounded_count(input : BoundedUnnestInput) -> Int {
 ///|
 fn unnest_bounded_cell(
   input : BoundedUnnestInput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Value? {
   match input {
     CompletedUnnestInput(read) => producer_read_cell(read, row, column)
@@ -100,28 +100,28 @@ priv struct BoundedUnnestState {
   mut port_preparation : TrustedOutputPreparation?
   mut phase : BoundedUnnestPhase
   mut names : Array[String]
-  ordinals : Map[String, Int]
-  mut output_columns : Array[Int]
-  mut field : Int
-  mut source_column : Int
+  ordinals : Map[String, Int32]
+  mut output_columns : Array[Int32]
+  mut field : Int32
+  mut source_column : Int32
   mut saw_element : Bool
   mut saw_index : Bool
-  mut charge_row : Int
-  mut charge_column : Int
+  mut charge_row : Int32
+  mut charge_column : Int32
   mut charge_open : Bool
   mut charge_measure : SteppedValueMeasure?
-  mut source : Int
+  mut source : Int32
   mut source_ready : Bool
-  mut item : Int
-  mut item_count : Int
+  mut item : Int32
+  mut item_count : Int32
   mut synthetic : Bool
-  mut column : Int
+  mut column : Int32
   mut checked_row : Array[@admitted.Value]
   mut output_recheck : @admitted.RecheckCursor?
   mut output_charge : BoundedOutputRowCharge?
-  mut emitted : Int
+  mut emitted : Int32
   mut reclamation_steps : Int64
-  max_rows : Int
+  max_rows : Int32
 }
 
 ///|
@@ -164,8 +164,8 @@ pub enum BoundedUnnestPoll {
 ///|
 fn fail_bounded_unnest(
   issue : BoundedUnnestIssue,
-  progress : Int,
-  work : Int,
+  progress : Int32,
+  work : Int32,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedUnnestIssue] {
   @bounded.Failed(issue, progress, work)
 }
@@ -215,7 +215,7 @@ fn cleanup_bounded_unnest_state(state : BoundedUnnestState) -> Bool {
 ///|
 fn bounded_unnest_step(
   state : BoundedUnnestState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedUnnestIssue] {
   let mut used = 0
@@ -586,13 +586,13 @@ fn start_bounded_unnest_input(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : BoundedUnnestInput,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedUnnestExecution, BoundedUnnestIssue] {
   if max_rows < 0 ||
     max_work < 0 ||
@@ -722,13 +722,13 @@ pub fn start_bounded_unnest(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedUnnestExecution, BoundedUnnestIssue] {
   start_bounded_unnest_input(
     engine,
@@ -749,13 +749,13 @@ pub fn start_bounded_unnest_supplied(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : SuppliedRelationRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedUnnestExecution, BoundedUnnestIssue] {
   start_bounded_unnest_input(
     engine,
@@ -774,7 +774,7 @@ pub fn start_bounded_unnest_supplied(
 ///|
 pub fn advance_bounded_unnest(
   value : BoundedUnnestExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedUnnestPoll, BoundedUnnestIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

@@ -10,7 +10,7 @@ priv enum ClientDirectAcquisitionProgramOwner {
 struct ClientDirectAcquisitionOccurrences {
   program : ClientDirectAcquisitionProgramOwner
   checks : Array[@checked.SourceExecution]
-  coordinates : Array[(Int, Int, Int)]
+  coordinates : Array[(Int32, Int32, Int32)]
 }
 
 ///|
@@ -26,7 +26,7 @@ pub(all) enum ClientDirectAcquisitionOccurrenceIssue {
 ///|
 pub fn select_client_direct_acquisition_occurrences(
   prepared : PreparedClientProgram,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   ClientDirectAcquisitionOccurrences,
   ClientDirectAcquisitionOccurrenceIssue,
@@ -41,7 +41,7 @@ pub fn select_client_direct_acquisition_occurrences(
 ///|
 pub fn select_client_effect_direct_acquisition_occurrences(
   prepared : PreparedClientEffectComputation,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   ClientDirectAcquisitionOccurrences,
   ClientDirectAcquisitionOccurrenceIssue,
@@ -57,7 +57,7 @@ pub fn select_client_effect_direct_acquisition_occurrences(
 fn select_client_direct_acquisition_occurrences_owned(
   retained : ClientDirectAcquisitionProgramOwner,
   prepared : PreparedClientProgram,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   ClientDirectAcquisitionOccurrences,
   ClientDirectAcquisitionOccurrenceIssue,
@@ -79,7 +79,7 @@ fn select_client_direct_acquisition_occurrences_owned(
   }
   remaining.val -= captures
   let checks : Array[@checked.SourceExecution] = []
-  let coordinates : Array[(Int, Int, Int)] = []
+  let coordinates : Array[(Int32, Int32, Int32)] = []
   let mut whole = false
   for index in 0..<count {
     let check = @checked.source_execution_at(checked, index).unwrap()
@@ -131,8 +131,8 @@ fn select_client_direct_acquisition_occurrences_owned(
 fn client_direct_acquisition_occurrence_coordinate(
   prepared : PreparedClientProgram,
   check : @checked.SourceExecution,
-  remaining : Ref[Int],
-) -> Result[(Int, Int, Int, Bool), ClientDirectAcquisitionOccurrenceIssue] {
+  remaining : Ref[Int32],
+) -> Result[(Int32, Int32, Int32, Bool), ClientDirectAcquisitionOccurrenceIssue] {
   let graph = prepared.graph
   let identity = @checked.source_identity(@strategy.graph_program(graph))
   let captures = @strategy.graph_captured_prefix(graph)
@@ -209,7 +209,7 @@ fn client_direct_acquisition_occurrence_coordinate(
 ///|
 pub fn client_direct_acquisition_occurrence_count(
   value : ClientDirectAcquisitionOccurrences,
-) -> Int {
+) -> Int32 {
   value.checks.length()
 }
 
@@ -217,8 +217,8 @@ pub fn client_direct_acquisition_occurrence_count(
 /// Ordered by original captured task, not by authored Stage or input ordinal.
 pub fn client_direct_acquisition_occurrence_at(
   value : ClientDirectAcquisitionOccurrences,
-  index : Int,
-) -> (Int, Int, Int)? {
+  index : Int32,
+) -> (Int32, Int32, Int32)? {
   value.coordinates.get(index)
 }
 
@@ -249,8 +249,8 @@ pub fn client_direct_acquisition_occurrences_match_effect_program(
 /// and grants no source access; Plan selection still checks every original.
 pub fn client_effect_direct_acquisition_count(
   prepared : PreparedClientEffectComputation,
-  max_work : Int,
-) -> Result[Int, ClientDirectAcquisitionOccurrenceIssue] {
+  max_work : Int32,
+) -> Result[Int32, ClientDirectAcquisitionOccurrenceIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
   }
@@ -279,7 +279,7 @@ pub fn client_effect_direct_acquisition_count(
 /// occurrences. No second census, Source constructor or read is performed.
 pub fn client_direct_acquisition_occurrence_subject(
   value : ClientDirectAcquisitionOccurrences,
-  index : Int,
+  index : Int32,
 ) -> @checked.SourceExecutionSubject? {
   if index < 0 || index >= value.checks.length() {
     return None

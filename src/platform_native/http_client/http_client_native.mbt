@@ -69,28 +69,28 @@ type Client
 #borrow(path)
 extern "C" fn load_library_ffi(
   path : Bytes,
-  length : Int,
-  diagnostic_ceiling : Int,
+  length : Int32,
+  diagnostic_ceiling : Int32,
 ) -> Library = "actql_native_http_load_library"
 
 ///|
 #borrow(path)
 extern "C" fn load_library_with_custody_ffi(
   path : Bytes,
-  length : Int,
-  diagnostic_ceiling : Int,
+  length : Int32,
+  diagnostic_ceiling : Int32,
 ) -> Library = "actql_native_http_load_library_with_custody"
 
 ///|
 #borrow(library)
-extern "C" fn retire_failed_library_ffi(library : Library) -> Int = "actql_native_http_retire_failed_library"
+extern "C" fn retire_failed_library_ffi(library : Library) -> Int32 = "actql_native_http_retire_failed_library"
 
 ///|
 #borrow(library, client)
 extern "C" fn retire_failed_client_ffi(
   library : Library,
   client : Client,
-) -> Int = "actql_native_http_retire_failed_client"
+) -> Int32 = "actql_native_http_retire_failed_client"
 
 ///|
 fn retire_failed_http_library(
@@ -130,14 +130,14 @@ extern "C" fn library_version_ffi(library : Library) -> Bytes = "actql_native_ht
 extern "C" fn create_client_ffi(
   library : Library,
   ca_path : Bytes,
-  ca_path_length : Int,
+  ca_path_length : Int32,
   certificate_path : Bytes,
-  certificate_path_length : Int,
+  certificate_path_length : Int32,
   key_path : Bytes,
-  key_path_length : Int,
+  key_path_length : Int32,
   max_response_bytes : Int64,
-  connect_timeout_ms : Int,
-  operation_timeout_ms : Int,
+  connect_timeout_ms : Int32,
+  operation_timeout_ms : Int32,
 ) -> Client = "actql_native_http_create_client"
 
 ///|
@@ -145,16 +145,16 @@ extern "C" fn create_client_ffi(
 extern "C" fn create_authenticated_client_ffi(
   library : Library,
   ca_path : Bytes,
-  ca_path_length : Int,
+  ca_path_length : Int32,
   certificate_path : Bytes,
-  certificate_path_length : Int,
+  certificate_path_length : Int32,
   key_path : Bytes,
-  key_path_length : Int,
+  key_path_length : Int32,
   bearer_path : Bytes,
-  bearer_path_length : Int,
+  bearer_path_length : Int32,
   max_response_bytes : Int64,
-  connect_timeout_ms : Int,
-  operation_timeout_ms : Int,
+  connect_timeout_ms : Int32,
+  operation_timeout_ms : Int32,
 ) -> Client = "actql_native_http_create_authenticated_client"
 
 ///|
@@ -162,10 +162,10 @@ extern "C" fn create_authenticated_client_ffi(
 extern "C" fn create_projected_bearer_client_ffi(
   library : Library,
   ca_path : Bytes,
-  ca_path_length : Int,
+  ca_path_length : Int32,
   max_response_bytes : Int64,
-  connect_timeout_ms : Int,
-  operation_timeout_ms : Int,
+  connect_timeout_ms : Int32,
+  operation_timeout_ms : Int32,
 ) -> Client = "actql_native_http_create_projected_bearer_client"
 
 ///|
@@ -181,89 +181,89 @@ extern "C" fn client_error_ffi(client : Client) -> Bytes = "actql_native_http_cl
 extern "C" fn client_post_json_ffi(
   client : Client,
   url : Bytes,
-  url_length : Int,
+  url_length : Int32,
   body : Bytes,
-  body_length : Int,
-) -> Int = "actql_native_http_client_post_json"
+  body_length : Int32,
+) -> Int32 = "actql_native_http_client_post_json"
 
 ///|
 #borrow(client, verb, url, headers, body)
 extern "C" fn client_request_ffi(
   client : Client,
   verb : Bytes,
-  verb_length : Int,
+  verb_length : Int32,
   url : Bytes,
-  url_length : Int,
+  url_length : Int32,
   headers : Bytes,
-  headers_length : Int,
+  headers_length : Int32,
   body : Bytes,
-  body_length : Int,
-) -> Int = "actql_native_http_client_request"
+  body_length : Int32,
+) -> Int32 = "actql_native_http_client_request"
 
 ///|
 #borrow(client, verb, url, headers, body, secret_path)
 extern "C" fn client_request_bearer_file_ffi(
   client : Client,
   verb : Bytes,
-  verb_length : Int,
+  verb_length : Int32,
   url : Bytes,
-  url_length : Int,
+  url_length : Int32,
   headers : Bytes,
-  headers_length : Int,
+  headers_length : Int32,
   body : Bytes,
-  body_length : Int,
+  body_length : Int32,
   secret_path : Bytes,
-  secret_path_length : Int,
+  secret_path_length : Int32,
   expires_at_milliseconds : Int64,
-) -> Int = "actql_native_http_client_request_bearer_file"
+) -> Int32 = "actql_native_http_client_request_bearer_file"
 
 ///|
 #borrow(client, verb, url, headers, body, secret_path)
 extern "C" fn client_start_bearer_post_ffi(
   client : Client,
   verb : Bytes,
-  verb_length : Int,
+  verb_length : Int32,
   url : Bytes,
-  url_length : Int,
+  url_length : Int32,
   headers : Bytes,
-  headers_length : Int,
+  headers_length : Int32,
   body : Bytes,
-  body_length : Int,
+  body_length : Int32,
   secret_path : Bytes,
-  secret_path_length : Int,
+  secret_path_length : Int32,
   expires_at_milliseconds : Int64,
-) -> Int = "actql_native_http_client_start_bearer_post"
+) -> Int32 = "actql_native_http_client_start_bearer_post"
 
 ///|
 #borrow(client, url, body, credential)
 extern "C" fn client_start_projected_bearer_post_ffi(
   client : Client,
   url : Bytes,
-  url_length : Int,
+  url_length : Int32,
   body : Bytes,
-  body_length : Int,
+  body_length : Int32,
   credential : @filesystem.PrivateFileProjection,
   expires_at_milliseconds : Int64,
-) -> Int = "actql_native_http_client_start_projected_bearer_post"
+) -> Int32 = "actql_native_http_client_start_projected_bearer_post"
 
 ///|
 #borrow(client)
 extern "C" fn client_poll_bearer_post_ffi(
   client : Client,
-  wait_milliseconds : Int,
-) -> Int = "actql_native_http_client_poll_bearer_post"
+  wait_milliseconds : Int32,
+) -> Int32 = "actql_native_http_client_poll_bearer_post"
 
 ///|
 #borrow(client, sizes)
 extern "C" fn client_poll_measured_bearer_post_ffi(
   client : Client,
-  wait_milliseconds : Int,
+  wait_milliseconds : Int32,
   sizes : FixedArray[Int64],
-) -> Int = "actql_native_http_client_poll_measured_bearer_post"
+) -> Int32 = "actql_native_http_client_poll_measured_bearer_post"
 
 ///|
 #borrow(client)
-extern "C" fn client_status_ffi(client : Client) -> Int = "actql_native_http_client_status"
+extern "C" fn client_status_ffi(client : Client) -> Int32 = "actql_native_http_client_status"
 
 ///|
 /// Compare physical originals before retaining this client in the Runtime.
@@ -327,7 +327,7 @@ fn valid_path(path : String) -> Bool {
 /// Omission preserves legacy behavior; this bound issues no funding/authority.
 pub fn load_library(
   path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Library, NativeHttpIssue] {
   if diagnostic_ceiling is Some(value) && value <= 0 {
     return Err(InvalidConfiguration)
@@ -351,7 +351,7 @@ pub fn load_library(
 ///|
 pub fn load_library_with_custody(
   path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Library, NativeHttpLibraryLoadError] {
   if (diagnostic_ceiling is Some(value) && value <= 0) || !valid_path(path) {
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
@@ -370,7 +370,7 @@ pub fn load_library_with_custody(
 /// caller holds the Runtime's current Read and retains the returned original.
 pub fn load_command_model_library_with_custody(
   component : @filesystem.NativeObservedComponentMember,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Result[Library, NativeHttpLibraryLoadError] {
   if diagnostic_ceiling <= 0 {
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
@@ -384,7 +384,7 @@ pub fn load_command_model_library_with_custody(
 #borrow(component)
 extern "C" fn load_command_model_library_with_custody_ffi(
   component : @filesystem.NativeObservedComponentMember,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Library = "actql_native_http_load_command_model_library_with_custody"
 
 ///|
@@ -448,8 +448,8 @@ pub fn Library::create_client(
   certificate_path : String,
   key_path : String,
   max_response_bytes : Int64,
-  connect_timeout_ms : Int,
-  operation_timeout_ms : Int,
+  connect_timeout_ms : Int32,
+  operation_timeout_ms : Int32,
 ) -> Result[Client, NativeHttpIssue] {
   match
     self.create_client_with_custody(
@@ -474,8 +474,8 @@ pub fn Library::create_client_with_custody(
   certificate_path : String,
   key_path : String,
   max_response_bytes : Int64,
-  connect_timeout_ms : Int,
-  operation_timeout_ms : Int,
+  connect_timeout_ms : Int32,
+  operation_timeout_ms : Int32,
 ) -> Result[Client, NativeHttpClientCreateError] {
   if !valid_path(ca_path) ||
     !valid_path(certificate_path) ||
@@ -516,8 +516,8 @@ pub fn Library::create_authenticated_client(
   ca_path : String,
   authentication : NativeHttpAuthentication,
   max_response_bytes : Int64,
-  connect_timeout_ms : Int,
-  operation_timeout_ms : Int,
+  connect_timeout_ms : Int32,
+  operation_timeout_ms : Int32,
 ) -> Result[Client, NativeHttpIssue] {
   match
     self.create_authenticated_client_with_custody(
@@ -540,8 +540,8 @@ pub fn Library::create_authenticated_client_with_custody(
   ca_path : String,
   authentication : NativeHttpAuthentication,
   max_response_bytes : Int64,
-  connect_timeout_ms : Int,
-  operation_timeout_ms : Int,
+  connect_timeout_ms : Int32,
+  operation_timeout_ms : Int32,
 ) -> Result[Client, NativeHttpClientCreateError] {
   let (certificate_path, key_path, bearer_path, configured) = match
     authentication {
@@ -597,8 +597,8 @@ pub fn Library::create_projected_bearer_client_with_custody(
   self : Library,
   ca_path : String,
   max_response_bytes : Int64,
-  connect_timeout_ms : Int,
-  operation_timeout_ms : Int,
+  connect_timeout_ms : Int32,
+  operation_timeout_ms : Int32,
 ) -> Result[Client, NativeHttpClientCreateError] {
   if !valid_path(ca_path) ||
     max_response_bytes < 0L ||
@@ -816,7 +816,7 @@ pub fn Client::request_bearer_file(
 }
 
 ///|
-fn bearer_request_issue(client : Client, status : Int) -> NativeHttpIssue {
+fn bearer_request_issue(client : Client, status : Int32) -> NativeHttpIssue {
   match status {
     1 => CapacityExceeded
     2 => Cancelled
@@ -911,7 +911,7 @@ pub fn Client::start_projected_bearer_post(
 /// A result is projected once, after the same transfer's actual cleanup.
 pub fn Client::poll_bearer_post(
   self : Client,
-  wait_milliseconds? : Int = 0,
+  wait_milliseconds~ : Int32 = 0,
 ) -> Result[NativeHttpResponse?, NativeHttpIssue] {
   self.project_bearer_poll(client_poll_bearer_post_ffi(self, wait_milliseconds))
 }
@@ -922,7 +922,7 @@ pub fn Client::poll_bearer_post(
 pub fn Client::poll_measured_bearer_post(
   self : Client,
   sizes : FixedArray[Int64],
-  wait_milliseconds? : Int = 0,
+  wait_milliseconds~ : Int32 = 0,
 ) -> Result[NativeHttpResponse?, NativeHttpIssue] {
   guard sizes.length() == 2 else { return Err(InvalidRequest) }
   self.project_bearer_poll(
@@ -933,7 +933,7 @@ pub fn Client::poll_measured_bearer_post(
 ///|
 fn Client::project_bearer_poll(
   self : Client,
-  status : Int,
+  status : Int32,
 ) -> Result[NativeHttpResponse?, NativeHttpIssue] {
   match status {
     0 =>
@@ -957,7 +957,7 @@ pub fn Client::close(self : Client) -> Bool {
 
 ///|
 #borrow(library)
-extern "C" fn close_http_library_ffi(library : Library) -> Int = "actql_native_http_library_close_checked"
+extern "C" fn close_http_library_ffi(library : Library) -> Int32 = "actql_native_http_library_close_checked"
 
 ///|
 /// Complete this original Library's init/loader retirement only after all
@@ -981,7 +981,7 @@ pub fn Library::close_checked(self : Library) -> Result[Unit, NativeHttpIssue] {
 
 ///|
 #borrow(client)
-extern "C" fn stop_http_client_bearer_post_ffi(client : Client) -> Int = "actql_native_http_client_stop_bearer_post"
+extern "C" fn stop_http_client_bearer_post_ffi(client : Client) -> Int32 = "actql_native_http_client_stop_bearer_post"
 
 ///|
 /// Cancel and close this original Client in its owning Read cleanup frame.
@@ -997,7 +997,7 @@ pub fn Client::close_bearer_post_in_original_scope(
 
 ///|
 #borrow(client)
-extern "C" fn close_http_client_checked_ffi(client : Client) -> Int = "actql_native_http_client_close_checked"
+extern "C" fn close_http_client_checked_ffi(client : Client) -> Int32 = "actql_native_http_client_close_checked"
 
 ///|
 /// Checked same-original metadata close. An in-flight request keeps its paths,

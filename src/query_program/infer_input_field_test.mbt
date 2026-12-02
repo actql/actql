@@ -2,7 +2,9 @@
 // The Values seed and expected projection follow the independent INFER fixture.
 // The explicit uniqueness assertion supplies the existing ITEM KEY precondition.
 // This generated Values context is a compiler control, not a public Source.
-fn infer_input_field_context(environment : @check.CheckEnvironment) -> @query_program.Context {
+fn infer_input_field_context(
+  environment : @check.CheckEnvironment,
+) -> @query_program.Context {
   let source = @wire.admit(
     @source.parse_json(
       (

@@ -1,7 +1,9 @@
 ///|
 // Static synthetic Catalog originals only. These fixtures do not install a
 // mailbox/channel, resolve an identifier or issue an execution target/grant.
-fn published_command_fixture(binding : Json?) -> @check_environment.CatalogContents raise {
+fn published_command_fixture(
+  binding : Json?,
+) -> @check_environment.CatalogContents raise {
   let target : Json = { "cardinality": "single", "resource_kind": "mailbox" }
   if binding is Some(value) {
     guard target is Object(fields) else { abort("target fixture") }
@@ -45,12 +47,20 @@ test "published Command installation mode retains exact original Catalog and env
     published_command_limits(),
     1000,
   ).unwrap()
-  assert_eq(@check_environment.published_command_binding_mode(bound), Installation)
-  assert_true(@check_environment.published_command_binding_identifier_type(bound) is None)
+  assert_eq(
+    @check_environment.published_command_binding_mode(bound),
+    Installation,
+  )
+  assert_true(
+    @check_environment.published_command_binding_identifier_type(bound) is None,
+  )
   assert_eq(@check_environment.published_command_binding_usage(bound), (2, 12))
   assert_eq(@check_environment.published_command_binding_work(bound), 16)
   let target = @check_environment.published_command_binding_target(bound)
-  assert_eq(@check_environment.command_target_id(target), "command:mailbox.send.v1")
+  assert_eq(
+    @check_environment.command_target_id(target),
+    "command:mailbox.send.v1",
+  )
   assert_eq(@check_environment.command_target_resource_kind(target), "mailbox")
   assert_true(
     physical_equal(
@@ -60,8 +70,12 @@ test "published Command installation mode retains exact original Catalog and env
   )
   assert_true(
     physical_equal(
-      @check_environment.member_environment(@check_environment.command_target_member(target)),
-      @check_environment.contract_registry_environment(@check_environment.catalog_registry(contents)),
+      @check_environment.member_environment(
+        @check_environment.command_target_member(target),
+      ),
+      @check_environment.contract_registry_environment(
+        @check_environment.catalog_registry(contents),
+      ),
     ),
   )
 }
@@ -75,8 +89,13 @@ test "published Command identifier mode keeps the complete checked original key 
     published_command_limits(),
     1000,
   ).unwrap()
-  assert_eq(@check_environment.published_command_binding_mode(bound), Identifier)
-  let identifier = @check_environment.published_command_binding_identifier_type(bound).unwrap()
+  assert_eq(
+    @check_environment.published_command_binding_mode(bound),
+    Identifier,
+  )
+  let identifier = @check_environment.published_command_binding_identifier_type(
+    bound,
+  ).unwrap()
   assert_true(!identifier.nullable)
   guard identifier.shape is @value_contract.Text(parameters) else {
     abort("original checked string domain")
@@ -89,7 +108,10 @@ test "published Command identifier mode keeps the complete checked original key 
 ///|
 test "absent Command binding keeps legacy field meaning and cannot become an installation default" {
   let old = published_command_fixture(None)
-  assert_true(@check_environment.select_command_target(old, "command:mailbox.send.v1", 2) is Ok(_))
+  assert_true(
+    @check_environment.select_command_target(old, "command:mailbox.send.v1", 2)
+    is Ok(_),
+  )
   assert_true(
     @check_environment.select_published_command_binding(
       old,
@@ -106,7 +128,9 @@ test "absent Command binding keeps legacy field meaning and cannot become an ins
   for binding in bindings {
     let contents = published_command_fixture(Some(binding))
     assert_true(
-      @check_environment.select_command_target(contents, "command:mailbox.send.v1", 1000)
+      @check_environment.select_command_target(
+        contents, "command:mailbox.send.v1", 1000,
+      )
       is Err(InvalidCommand("command:mailbox.send.v1")),
     )
   }
@@ -213,7 +237,7 @@ test "published Command selection budgets original walk, declaration and every c
     )
     is Err(WorkLimit),
   )
-  let cases : Array[(Json, Int, Int, Int)] = [
+  let cases : Array[(Json, Int32, Int32, Int32)] = [
     ({ "kind": "installation" }, 2, 12, 16),
     (published_identifier_fixture(), 3, 16, 21),
   ]
@@ -284,11 +308,18 @@ test "equal Command self CIDs preserve distinct original environments and exact 
   ).unwrap()
   let a = @check_environment.published_command_binding_target(first)
   let b = @check_environment.published_command_binding_target(second)
-  assert_eq(@check_environment.command_target_cid(a), @check_environment.command_target_cid(b))
+  assert_eq(
+    @check_environment.command_target_cid(a),
+    @check_environment.command_target_cid(b),
+  )
   assert_true(
     !physical_equal(
-      @check_environment.member_environment(@check_environment.command_target_member(a)),
-      @check_environment.member_environment(@check_environment.command_target_member(b)),
+      @check_environment.member_environment(
+        @check_environment.command_target_member(a),
+      ),
+      @check_environment.member_environment(
+        @check_environment.command_target_member(b),
+      ),
     ),
   )
   assert_true(
@@ -311,13 +342,23 @@ test "Command target selection keeps legacy ResourceRef and published modes excl
     { max_nodes: 0, max_depth: 0, max_text_bytes: 0, },
     2,
   ).unwrap()
-  assert_true(@check_environment.command_target_selection_published(selected) is None)
+  assert_true(
+    @check_environment.command_target_selection_published(selected) is None,
+  )
   assert_eq(@check_environment.command_target_selection_work(selected), 2)
   assert_eq(@check_environment.command_target_selection_usage(selected), (0, 0))
   let target = @check_environment.command_target_selection_target(selected)
-  let original = @check_environment.select_command_target(legacy, "command:mailbox.send.v1", 2).unwrap()
-  assert_eq(@check_environment.command_target_id(target), @check_environment.command_target_id(original))
-  assert_eq(@check_environment.command_target_cid(target), @check_environment.command_target_cid(original))
+  let original = @check_environment.select_command_target(
+    legacy, "command:mailbox.send.v1", 2,
+  ).unwrap()
+  assert_eq(
+    @check_environment.command_target_id(target),
+    @check_environment.command_target_id(original),
+  )
+  assert_eq(
+    @check_environment.command_target_cid(target),
+    @check_environment.command_target_cid(original),
+  )
   assert_eq(@check_environment.command_target_resource_kind(target), "mailbox")
   assert_true(
     physical_equal(
@@ -354,7 +395,9 @@ test "Command target selection keeps legacy ResourceRef and published modes excl
       published_command_limits(),
       1000,
     ).unwrap()
-    let published = @check_environment.command_target_selection_published(selection).unwrap()
+    let published = @check_environment.command_target_selection_published(
+      selection,
+    ).unwrap()
     assert_true(
       physical_equal(
         @check_environment.command_target_selection_target(selection),
@@ -425,7 +468,7 @@ test "Command target selection charges one original walk and preserves all budge
     )
     is Err(WorkLimit),
   )
-  let cases : Array[(Json?, Int, Int, Int)] = [
+  let cases : Array[(Json?, Int32, Int32, Int32)] = [
     (None, 0, 0, 2),
     (Some({ "kind": "installation" }), 2, 12, 16),
     (Some(published_identifier_fixture()), 3, 16, 21),
@@ -441,7 +484,10 @@ test "Command target selection charges one original walk and preserves all budge
       contents, "command:mailbox.send.v1", limits, work,
     ).unwrap()
     assert_eq(@check_environment.command_target_selection_work(selected), work)
-    assert_eq(@check_environment.command_target_selection_usage(selected), (nodes, text))
+    assert_eq(
+      @check_environment.command_target_selection_usage(selected),
+      (nodes, text),
+    )
     assert_true(
       @check_environment.select_command_target_binding(
         contents,

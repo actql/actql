@@ -44,9 +44,9 @@ pub(all) enum LocalStandardProfileIssue {
 // actual entry inventory before allocating entries or duplicate indexes.
 // Keep the array representation bound, not a separate Source/Task allowance.
 fn local_profile_entry_inventory(
-  sources : Int,
-  tasks : Int,
-  fixed : Int,
+  sources : Int32,
+  tasks : Int32,
+  fixed : Int32,
 ) -> Result[Unit, ConfigurationIssue] {
   let count = sources.to_int64() + tasks.to_int64() + fixed.to_int64()
   if count > 2147483647L {
@@ -150,7 +150,7 @@ pub fn local_standard_file_account_configuration_prepared(
 ///|
 fn local_standard_account_configuration_original(
   subjects : LocalStandardAccountSubjects,
-  file_sources? : Array[(String, String)]? = None,
+  file_sources~ : Array[(String, String)]? = None,
 ) -> Result[String, LocalStandardProfileIssue] {
   if !valid_name(subjects.account_id) ||
     !valid_name(subjects.principal) ||
@@ -345,7 +345,7 @@ fn local_standard_account_configuration_original(
 ///|
 fn local_standard_account_construction(
   subjects : LocalStandardAccountSubjects,
-  file_sources? : Array[(String, String)] = [],
+  file_sources~ : Array[(String, String)] = [],
 ) -> AccountConfigurationConstruction? {
   let entries = subjects.configured_connections.length().to_int64() +
     subjects.model_tasks.length().to_int64() +
@@ -367,9 +367,12 @@ fn local_standard_account_construction(
     return None
   }
   let mut text = initial_text
-  let mut longest = Int::max(
+  let mut longest = Int32::max(
     subjects.account_id.length(),
-    Int::max(subjects.principal.length(), subjects.control_connection.length()),
+    Int32::max(
+      subjects.principal.length(),
+      subjects.control_connection.length(),
+    ),
   )
   for value in subjects.configured_connections {
     guard @counts.checked_nonnegative_add_product(
@@ -381,7 +384,7 @@ fn local_standard_account_construction(
       return None
     }
     text = next
-    longest = Int::max(longest, value.length())
+    longest = Int32::max(longest, value.length())
   }
   for (connection, resource) in file_sources {
     guard @counts.checked_nonnegative_add_product(
@@ -393,9 +396,9 @@ fn local_standard_account_construction(
       return None
     }
     text = next
-    longest = Int::max(
+    longest = Int32::max(
       longest,
-      Int::max(connection.length(), resource.length()),
+      Int32::max(connection.length(), resource.length()),
     )
   }
   for task in subjects.model_tasks {
@@ -408,7 +411,7 @@ fn local_standard_account_construction(
       return None
     }
     text = next
-    longest = Int::max(longest, Int::max(task.0.length(), task.1.length()))
+    longest = Int32::max(longest, Int32::max(task.0.length(), task.1.length()))
   }
   if subjects.request_target is Some(value) {
     guard @counts.checked_nonnegative_add_product(
@@ -420,7 +423,10 @@ fn local_standard_account_construction(
       return None
     }
     text = next
-    longest = Int::max(longest, Int::max(value.0.length(), value.1.length()))
+    longest = Int32::max(
+      longest,
+      Int32::max(value.0.length(), value.1.length()),
+    )
   }
   if subjects.signing_key_resource is Some(value) {
     guard @counts.checked_nonnegative_add_product(
@@ -432,10 +438,10 @@ fn local_standard_account_construction(
       return None
     }
     text = next
-    longest = Int::max(longest, value.length())
+    longest = Int32::max(longest, value.length())
   }
   guard @canonical.nfc_lf_retained_output_units(text) is Some(normalized) &&
-    @canonical.nfc_lf_construction_scratch_extent(Int::max(longest, 128))
+    @canonical.nfc_lf_construction_scratch_extent(Int32::max(longest, 128))
     is Some(nfc) &&
     @shape.collection_construction_extent({
       records: 96L * entries + 64L,

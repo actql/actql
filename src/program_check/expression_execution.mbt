@@ -1,7 +1,7 @@
 ///|
 struct ExpressionExecution {
   owner : @context.ProgramExpressionClosure
-  requirement_index : Int
+  requirement_index : Int32
   bound : @context.TextBoundResolution
 }
 

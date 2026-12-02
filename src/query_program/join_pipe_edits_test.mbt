@@ -71,7 +71,11 @@ fn check_join_pipe_edit(
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("the script JOIN edit uses the normal closed Program")
   }
-  let actual = @query_program.compile(query, join_order_context(), construction_limits()).unwrap()
+  let actual = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(semantic(actual), semantic(expected))
 }
 

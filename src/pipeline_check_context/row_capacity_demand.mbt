@@ -2,11 +2,11 @@
 pub enum RowCapacityIssue {
   BudgetExceeded
   InvalidGraph
-  Bindings(Int, @step_bounds.Issue)
-  Construction(Int, Int, @step_bounds.DeriveBoundIssue)
-  Extension(Int, @wire.ProgramExtensionIssue)
-  GraphInputs(Int, @graph_input.Issue)
-  Dependencies(Int, @wire.ProgramDependencyIssue)
+  Bindings(Int32, @step_bounds.Issue)
+  Construction(Int32, Int32, @step_bounds.DeriveBoundIssue)
+  Extension(Int32, @wire.ProgramExtensionIssue)
+  GraphInputs(Int32, @graph_input.Issue)
+  Dependencies(Int32, @wire.ProgramDependencyIssue)
   InvalidTakeCountBinding(@syntax.Program, String)
 }
 
@@ -33,10 +33,10 @@ priv struct RowCapacityStage {
   known : Map[String, Bool]
   supplied : Map[String, Array[@wire.ProgramProofClaim]]
   added : Array[@wire.ProgramProofClaim]
-  proof_count : Int
+  proof_count : Int32
   mut graph_inputs : @graph_input.GraphInputs?
   dependencies : Array[@host.HostSources]
-  dependency_stages : Map[Int, Bool]
+  dependency_stages : Map[Int32, Bool]
   applications : Map[String, Array[@step_bounds.StepBound]]
 }
 
@@ -49,13 +49,19 @@ priv struct CapacityQuantityStates {
 
 ///|
 priv enum RowCapacityFrame {
-  Visit(Int, @pipeline.Target, @derivation.BoundUnit)
-  Forward(Int, @pipeline.Target, Int, @pipeline.Target, @derivation.BoundUnit)
+  Visit(Int32, @pipeline.Target, @derivation.BoundUnit)
+  Forward(
+    Int32,
+    @pipeline.Target,
+    Int32,
+    @pipeline.Target,
+    @derivation.BoundUnit,
+  )
   Finish(
-    Int,
+    Int32,
     @step_bounds.BoundDerivation,
     Array[@step_bounds.BoundOperand],
-    Bool
+    Bool,
   )
 }
 
@@ -63,12 +69,12 @@ priv enum RowCapacityFrame {
 priv struct RowCapacityResult {
   materials : Array[CapacityMaterial]
   applications : Array[Array[@step_bounds.StepBound]]
-  work : Int
-  text : Int
-  bytes : Int
-  nodes : Int
-  input_work : Int
-  operand_work : Int
+  work : Int32
+  text : Int32
+  bytes : Int32
+  nodes : Int32
+  input_work : Int32
+  operand_work : Int32
 }
 
 ///|
@@ -79,12 +85,12 @@ fn derive_row_capacity(
   prepared : @stage_results.PreparedLocalSource,
   materials : Array[CapacityMaterial],
   seeds : Array[Array[@step_bounds.StepBound?]],
-  max_work : Int,
+  max_work : Int32,
   metadata : @wire.Limits,
-  max_input_work : Int,
-  max_operand_work : Int,
+  max_input_work : Int32,
+  max_operand_work : Int32,
   count_bindings : CapacityCountBindings,
-  max_text_bytes : Int,
+  max_text_bytes : Int32,
   sourceviews : @sourceviews.PipelineInputs?,
   selected_policy : @policy.Policy,
 ) -> Result[RowCapacityResult, RowCapacityIssue] {
@@ -94,15 +100,17 @@ fn derive_row_capacity(
   let mut input_work = 0
   let mut operand_work = 0
   let mut text = 0
-  fn spend(n : Int) -> Unit raise RowCapacityStop {
+  fn spend(n : Int32) -> Unit raise RowCapacityStop {
     if n < 0 || n > remaining {
       raise RowCapacityStop(BudgetExceeded)
     }
     remaining -= n
   }
   let stages : Array[RowCapacityStage] = []
-  let owners : Map[Int, Array[Int]] = Map([])
-  fn owner(pipeline : @pipeline.CheckedPipeline) -> Int raise RowCapacityStop {
+  let owners : Map[Int32, Array[Int32]] = Map([])
+  fn owner(
+    pipeline : @pipeline.CheckedPipeline,
+  ) -> Int32 raise RowCapacityStop {
     spend(1)
     let key = @decode.cursor_span(@pipeline.source(pipeline)).start_byte
     guard owners.get(key) is Some(bucket) else {
@@ -117,7 +125,7 @@ fn derive_row_capacity(
     raise RowCapacityStop(InvalidGraph)
   }
   fn quantity(
-    stage : Int,
+    stage : Int32,
     unit : @derivation.BoundUnit,
   ) -> CapacityQuantityStates raise RowCapacityStop {
     for states in stages[stage].quantities {
@@ -140,7 +148,7 @@ fn derive_row_capacity(
     states
   }
   fn state(
-    stage : Int,
+    stage : Int32,
     target : @pipeline.Target,
     unit : @derivation.BoundUnit,
   ) -> RowBoundState raise RowCapacityStop {
@@ -151,7 +159,7 @@ fn derive_row_capacity(
     }
   }
   fn retain(
-    stage : Int,
+    stage : Int32,
     target : @pipeline.Target,
     unit : @derivation.BoundUnit,
     value : RowBoundState,
@@ -163,7 +171,7 @@ fn derive_row_capacity(
     }
   }
   fn add_closure(
-    stage : Int,
+    stage : Int32,
     bound : @step_bounds.StepBound,
   ) -> Unit raise RowCapacityStop {
     let stack = [bound]
@@ -289,7 +297,7 @@ fn derive_row_capacity(
       // its input count. Its array envelope nevertheless needs input bounds,
       // including when a different target is published. Register one demand
       // per operation, not one copy of the traversal per aggregate call.
-      let selected_join_limits : Map[Int, Bool] = Map([])
+      let selected_join_limits : Map[Int32, Bool] = Map([])
       for consumer in materials[stage].consumers {
         if consumer is @capacity.Join(step~, ..) {
           selected_join_limits[step] = true
@@ -521,7 +529,7 @@ fn derive_row_capacity(
                     Err(
                       @step_bounds.UnsupportedOperation
                       | @step_bounds.UnresolvedCount
-                      | @step_bounds.LawMismatch
+                      | @step_bounds.LawMismatch,
                     ) => None
                     Err(issue) => {
                       if issue is @step_bounds.InvalidBoundCount &&
@@ -673,7 +681,7 @@ fn derive_row_capacity(
                     }
                     Err(
                       @step_bounds.InputWorkLimit
-                      | @step_bounds.OperandWorkLimit
+                      | @step_bounds.OperandWorkLimit,
                     ) => raise RowCapacityStop(BudgetExceeded)
                     Err(_) => ()
                   }

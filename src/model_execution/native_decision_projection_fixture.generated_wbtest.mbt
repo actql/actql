@@ -3,7 +3,7 @@
 ///|
 fn native_decision_projection_fixture(
   state_wire : String,
-) -> (AdmittedModelProvider, ModelRequest, () -> Int) {
+) -> (AdmittedModelProvider, ModelRequest, () -> Int32) {
   let limits : @environment.Limits = {
     max_bytes: 100000,
     max_nodes: 10000,

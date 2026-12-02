@@ -2,14 +2,14 @@
 // Real Check, compilation, Content provider and combined Plan. Model/physical
 // ports do not execute here; this is not ordinary Host or cleanup acceptance.
 fn installed_effect_content_model_fixture(
-  ordinary_initial? : Bool = false,
+  ordinary_initial~ : Bool = false,
 ) -> (
   ClientInstalledEffectContentPreparation,
   ClientInstalledEffectModelDemand,
   @publication_host.ClientRequestIdentity,
   ClientInstalledSequenceContracts,
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @resources.PreparationBodyBorrow[
     @publication_host.PreparedClientEffectComputation,
   ],

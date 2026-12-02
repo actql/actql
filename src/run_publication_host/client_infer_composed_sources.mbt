@@ -40,7 +40,7 @@ pub fn admit_client_infer_composed_sources(
   authority_scope_cid : String,
   started_at : String,
   completed_at : String,
-  keyed? : ClientKeyedLookupObservation? = None,
+  keyed~ : ClientKeyedLookupObservation? = None,
 ) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
   admit_client_infer_composed_sources_owned(
     occurrence,
@@ -69,7 +69,7 @@ pub fn admit_client_infer_composed_whole_sources(
   authority_scope_cid : String,
   started_at : String,
   completed_at : String,
-  keyed? : ClientKeyedLookupObservation? = None,
+  keyed~ : ClientKeyedLookupObservation? = None,
 ) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
   admit_client_infer_composed_sources_owned(
     occurrence,
@@ -96,7 +96,7 @@ fn admit_client_infer_composed_sources_owned(
   authority_scope_cid : String,
   started_at : String,
   completed_at : String,
-  keyed? : ClientKeyedLookupObservation? = None,
+  keyed~ : ClientKeyedLookupObservation? = None,
 ) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
   let owner = occurrence.owner
   let graph = owner.graph
@@ -134,7 +134,7 @@ fn admit_client_infer_composed_sources_owned(
     evidence.length() != count {
     return Err(ForeignInput)
   }
-  let incoming : Array[(Int, Int)] = []
+  let incoming : Array[(Int32, Int32)] = []
   for index in 0..<(if whole { 0 } else { @strategy.graph_data_count(graph) }) {
     guard @strategy.graph_data_at(graph, index) is Some(edge) else {
       return Err(ForeignInput)
@@ -443,7 +443,7 @@ fn client_infer_composed_source_boundary(
   if count < 1 || occurrence.task < count {
     return false
   }
-  let incoming : Array[Int] = []
+  let incoming : Array[Int32] = []
   for index in 0..<@strategy.graph_data_count(graph) {
     guard @strategy.graph_data_at(graph, index) is Some(edge) else {
       return false
@@ -672,7 +672,7 @@ pub fn client_infer_composed_whole_sources_original(
 pub fn client_infer_composed_whole_sources_match_run(
   value : ClientInferComposedSources,
   run : @strategy.CapturedDAG,
-  after_completion? : Bool = false,
+  after_completion~ : Bool = false,
 ) -> Bool {
   let original = value.occurrence.owner.graph
   if !client_infer_composed_whole_sources_original(value, value.occurrence) ||
@@ -775,7 +775,7 @@ fn client_infer_source_tuple_matches(
   source : @query.CapturedInputSource,
   identity : @query.CapturedSourceRelationIdentity,
   original : ClientInferSourceOriginal,
-  slot : Int,
+  slot : Int32,
 ) -> Bool {
   match original {
     Query(requirement) =>

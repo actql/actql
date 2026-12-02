@@ -4,7 +4,7 @@ priv struct ClientRequestQuerySyntax {
   document : String
   format : @frontend.Format
   source_path : String
-  lexical_work : Int?
+  lexical_work : Int32?
   quote : (Int64, Int64)
   // Reuse the existing outcome slot for the original success or failure.
   mut query : Result[@query_syntax.Query, ClientRequestQuerySyntaxIssue]?
@@ -29,7 +29,7 @@ pub(all) suberror ClientRequestQuerySyntaxIssue {
 // measurement. Catalog/Context/lowering and external backing are separate.
 fn request_query_syntax_data_bytes(
   document : String,
-  lexical_work? : Int? = None,
+  lexical_work~ : Int32? = None,
 ) -> Int64? {
   let units = document.length().to_int64() + 1L
   guard @execution.preparation_representation_cost({
@@ -105,8 +105,8 @@ pub fn[I] parse_request_query_syntax(
   input : I,
   document : String,
   format : @frontend.Format,
-  source_path? : String = "<source>",
-  lexical_work? : Int? = None,
+  source_path~ : String = "<source>",
+  lexical_work~ : Int32? = None,
 ) -> @query_syntax.Query raise ClientRequestQuerySyntaxIssue {
   if !request_intent_input_ready(owner) ||
     (owner.phase != Open && owner.phase != QuerySyntaxQuoted) {
@@ -285,7 +285,7 @@ pub fn[I] parse_request_query_syntax(
 ///|
 // Same raw lexical unit as Scanner.advance and first-spelling normalization.
 // No traversal or Resource grant; keep the original signed-Int headroom.
-fn request_source_lexical_work(document : String) -> Int? {
+fn request_source_lexical_work(document : String) -> Int32? {
   let units = document.length().to_int64()
   if units > 1073741823L {
     None

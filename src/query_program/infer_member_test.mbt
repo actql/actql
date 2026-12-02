@@ -31,7 +31,9 @@ fn infer_member_environment() -> @check.CheckEnvironment {
 }
 
 ///|
-fn infer_member_context(environment : @check.CheckEnvironment) -> @query_program.Context {
+fn infer_member_context(
+  environment : @check.CheckEnvironment,
+) -> @query_program.Context {
   @frontend.bind_query_context(
     [],
     @check.checking_environment_cid(environment),

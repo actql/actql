@@ -4,13 +4,17 @@ test "star REPLACE records original expressions targets and unchanged receiver" 
     "SELECT q.* EXCEPT (gone) REPLACE (y AS `X`, x AS y) FROM rows AS q",
     query_limits(),
   ).unwrap()
-  guard @query_syntax.operation_at(parsed, 0) is Some(Select(projections, false)) else {
+  guard @query_syntax.operation_at(parsed, 0)
+    is Some(Select(projections, false)) else {
     fail("expected SELECT")
   }
   assert_eq(projections[0].replacements[0].name, { value: "X", quoted: true, })
   let expression = projections[0].replacements[0].expression.unwrap()
   assert_eq(
-    @query_syntax.expression_node(expression, @query_syntax.expression_root(expression)).unwrap().kind,
+    @query_syntax.expression_node(
+      expression,
+      @query_syntax.expression_root(expression),
+    ).unwrap().kind,
     Reference([{ value: "y", quoted: false, }]),
   )
   assert_eq(projections[0].replacements[1].name, { value: "y", quoted: false, })
@@ -28,7 +32,10 @@ test "star REPLACE keeps explicit AS and normal expression query budgets" {
       "SELECT * REPLACE () FROM t", "SELECT * REPLACE (x y) FROM t", "SELECT * REPLACE (x AS y,) FROM t",
       "SELECT * REPLACE (x AS y FROM t",
     ] {
-    assert_true(@query_syntax.parse_query(source, query_limits()) is Err(_), msg=source)
+    assert_true(
+      @query_syntax.parse_query(source, query_limits()) is Err(_),
+      msg=source,
+    )
   }
   let limits = query_limits()
   assert_true(

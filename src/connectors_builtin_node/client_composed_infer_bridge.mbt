@@ -128,9 +128,9 @@ pub fn client_program_compile_local_infers(
 pub fn client_program_start_complete_infer_observation_issuance(
   executions : Array[@infer_host.Execution],
   ledger : @resources.Ledger,
-  max_slots : Int,
-  max_wire_bytes : Int,
-  max_work : Int,
+  max_slots : Int32,
+  max_wire_bytes : Int32,
+  max_work : Int32,
 ) -> Result[@infer_host.ObservationIssuance, @infer_host.Issue] {
   @infer_host.start_complete_observation_issuance(executions, ledger, {
     max_slots,
@@ -147,9 +147,9 @@ pub fn client_program_start_content_infer_observation_issuance(
   executions : Array[@infer_host.Execution],
   generations : Array[@publication_host.ClientSerializationGeneration],
   ledger : @resources.Ledger,
-  max_slots : Int,
-  max_wire_bytes : Int,
-  max_work : Int,
+  max_slots : Int32,
+  max_wire_bytes : Int32,
+  max_work : Int32,
 ) -> Result[@infer_host.ObservationIssuance, @infer_host.Issue] {
   @infer_host.start_complete_observation_issuance(
     executions,
@@ -317,7 +317,7 @@ pub fn client_program_prepare_effect_infer_segments(
 #export_name("clientProgramInferOccurrenceCoordinates")
 pub fn client_program_infer_occurrence_coordinates(
   occurrence : @publication_host.ClientInferOccurrence,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   @publication_host.client_infer_occurrence_coordinates(occurrence)
 }
 
@@ -407,9 +407,9 @@ pub fn client_program_effect_allowed_infer_run_with_policy_body(
   allowed : @publication_host.ClientEffectAllowedRun,
   policy_cid : String,
   policy_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientCompiledRun,
   @publication_host.ClientCompiledRunIssue,
@@ -429,9 +429,9 @@ pub fn client_program_effect_allowed_infer_run_with_policy_body(
 pub fn client_program_admit_source_free_result_policy_body(
   cid : String,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[(String, String, String), @publication_host.ClientCompiledRunIssue] {
   match
     @publication_host.admit_source_free_result_policy_body(
@@ -622,7 +622,7 @@ pub fn client_program_start_keyed_infer_execution(
 #export_name("clientProgramAdvanceInferRoot")
 pub fn client_program_advance_infer_root(
   active : @infer_host.Execution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@infer_host.Poll, @infer_host.Issue] {
   @infer_host.advance_root(active, quantum)
 }
@@ -692,8 +692,8 @@ fn client_infer_local_provider(
   retain_completed : (@infer_host.Execution) -> Bool,
   allow_cleanup : (@infer_host.Execution) -> Bool,
   boundary_only : Bool,
-  input_prefix? : @execution.GeneratedSequence? = None,
-  host_await_io? : Bool = false,
+  input_prefix~ : @execution.GeneratedSequence? = None,
+  host_await_io~ : Bool = false,
 ) -> @local.ManagedProvider {
   @infer_host.composed_local_provider(
     occurrence,
@@ -843,7 +843,7 @@ pub fn client_program_refresh_acquired_effect_cleanup(
 #export_name("clientProgramBindInferResultArtifactInput")
 pub fn client_program_bind_infer_result_artifact_input(
   active : @infer_host.Execution,
-  import_index : Int,
+  import_index : Int32,
   artifact : @publication_host.ClientEffectLocalResultArtifact,
   manifest : @publication_host.ClientEffectLocalManifest,
 ) -> Result[Unit, @infer_host.Issue] {
@@ -856,7 +856,7 @@ pub fn client_program_bind_infer_result_artifact_input(
 #export_name("clientProgramInferOccurrenceResultImports")
 pub fn client_program_infer_occurrence_result_imports(
   occurrence : @publication_host.ClientInferOccurrence,
-) -> Array[(Int, String)] {
+) -> Array[(Int32, String)] {
   @publication_host.client_infer_occurrence_result_imports(occurrence)
 }
 

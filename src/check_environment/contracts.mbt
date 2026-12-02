@@ -3,8 +3,8 @@
 pub(all) enum ContractIssue {
   InvalidLimits
   BudgetExceeded
-  InvalidEnvelope(Int)
-  IdentityMismatch(Int)
+  InvalidEnvelope(Int32)
+  IdentityMismatch(Int32)
   ConflictingIdentity(String, String)
   UnknownReference(String, String)
   ReferenceMismatch(String, String)
@@ -25,9 +25,9 @@ struct ContractEnvelope {
 struct ContractRegistry {
   environment : WireEnvironment
   entries : Array[ContractEnvelope]
-  names : Map[(String, String), Int]
-  bytes : Int
-  nodes : Int
+  names : Map[(String, String), Int32]
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -41,8 +41,8 @@ priv struct ContractEnvelopeData {
   kind : String
   cid : String
   body : @decode.Cursor
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -73,7 +73,7 @@ fn contract_kind(kind : String) -> Bool {
 fn read_contract_envelope_data(
   root : @decode.Cursor,
   limits : Limits,
-  index : Int,
+  index : Int32,
 ) -> Result[ContractEnvelopeData, ContractIssue] {
   let object = match
     @decode.closed_object(root, [
@@ -148,7 +148,7 @@ pub fn check_contract_registry(
     return Err(BudgetExceeded)
   }
   let entries = []
-  let names : Map[(String, String), Int] = Map([])
+  let names : Map[(String, String), Int32] = Map([])
   let mut bytes = 0
   let mut nodes = 0
   for i in 0..<count {
@@ -181,7 +181,7 @@ pub fn contract_registry_environment(v : ContractRegistry) -> WireEnvironment {
 }
 
 ///|
-pub fn contract_registry_usage(v : ContractRegistry) -> (Int, Int, Int) {
+pub fn contract_registry_usage(v : ContractRegistry) -> (Int32, Int32, Int32) {
   (v.bytes, v.nodes, v.entries.length())
 }
 
@@ -190,13 +190,13 @@ pub fn contract_registry_usage(v : ContractRegistry) -> (Int, Int, Int) {
 /// envelope has one body and only scalar Text siblings, so removing its actual
 /// root-field count leaves exactly the body's nodes. No body walk/hash or
 /// repeated envelope validation is needed; this is immutable DATA only.
-pub fn contract_body_node_count(value : ContractEnvelope) -> Int {
+pub fn contract_body_node_count(value : ContractEnvelope) -> Int32 {
   value.item.entry.nodes -
   @decode.object_length(value.item.entry.cursor).unwrap()
 }
 
 ///|
-pub fn contract_at(v : ContractRegistry, i : Int) -> ContractEnvelope? {
+pub fn contract_at(v : ContractRegistry, i : Int32) -> ContractEnvelope? {
   v.entries.get(i)
 }
 

@@ -4,10 +4,10 @@
 /// separate obligations.
 pub(all) struct ClientEffectComputationLimits {
   program : ClientProgramPreparationLimits
-  max_members : Int
-  max_header_work : Int
+  max_members : Int32
+  max_header_work : Int32
   mapping : @environment.Limits
-  max_mapping_work : Int
+  max_mapping_work : Int32
   effects : @stage_results.EffectStaticCandidateLimits
 }
 
@@ -91,7 +91,7 @@ pub fn prepared_client_effect_sequence_limits(
 /// no Effect permission, request or cleanup outcome.
 pub fn prepared_client_effect_task_sequence_limits(
   value : PreparedClientEffectComputation,
-  task : Int,
+  task : Int32,
 ) -> @lower.SequenceLimits? {
   let graph = @strategy.checked_effect_computation_graph(value.graph)
   guard @strategy.graph_task_owner(graph, task) is Some(owner) else {
@@ -117,11 +117,11 @@ pub fn prepare_client_effect_computation(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : ClientEffectComputationLimits,
-  update_targets? : @update_targets.UpdateTargetPublication? = None,
-  store_targets? : @update_targets.StoreTargetPublication? = None,
-  command_targets? : @update_targets.CommandTargetPublication? = None,
-  source_catalog? : @checked.PreparedSourceCatalog? = None,
-  request_value_policies? : ((@checked.EffectComputationCandidate) -> Result[
+  update_targets~ : @update_targets.UpdateTargetPublication? = None,
+  store_targets~ : @update_targets.StoreTargetPublication? = None,
+  command_targets~ : @update_targets.CommandTargetPublication? = None,
+  source_catalog~ : @checked.PreparedSourceCatalog? = None,
+  request_value_policies~ : ((@checked.EffectComputationCandidate) -> Result[
     Array[@checked.HostRequestValuePolicyEvidence],
     ClientEffectComputationIssue,
   ])? = None,
@@ -155,11 +155,11 @@ pub fn prepare_parsed_client_effect_computation(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : ClientEffectComputationLimits,
-  update_targets? : @update_targets.UpdateTargetPublication? = None,
-  store_targets? : @update_targets.StoreTargetPublication? = None,
-  command_targets? : @update_targets.CommandTargetPublication? = None,
-  source_catalog? : @checked.PreparedSourceCatalog? = None,
-  request_value_policies? : ((@checked.EffectComputationCandidate) -> Result[
+  update_targets~ : @update_targets.UpdateTargetPublication? = None,
+  store_targets~ : @update_targets.StoreTargetPublication? = None,
+  command_targets~ : @update_targets.CommandTargetPublication? = None,
+  source_catalog~ : @checked.PreparedSourceCatalog? = None,
+  request_value_policies~ : ((@checked.EffectComputationCandidate) -> Result[
     Array[@checked.HostRequestValuePolicyEvidence],
     ClientEffectComputationIssue,
   ])? = None,
@@ -218,9 +218,9 @@ pub fn prepare_parsed_client_effect_computation(
 pub fn prepare_checked_client_effect_computation(
   computation : @checked.EffectComputationCandidate,
   limits : ClientEffectComputationLimits,
-  update_targets? : @update_targets.UpdateTargetPublication? = None,
-  store_targets? : @update_targets.StoreTargetPublication? = None,
-  command_targets? : @update_targets.CommandTargetPublication? = None,
+  update_targets~ : @update_targets.UpdateTargetPublication? = None,
+  store_targets~ : @update_targets.StoreTargetPublication? = None,
+  command_targets~ : @update_targets.CommandTargetPublication? = None,
 ) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue] {
   if command_targets is Some(publication) &&
     !physical_equal(
@@ -241,11 +241,11 @@ pub fn prepare_checked_client_effect_computation(
 pub fn observe_prepare_checked_client_effect_computation(
   computation : @checked.EffectComputationCandidate,
   limits : ClientEffectComputationLimits,
-  update_targets? : @update_targets.UpdateTargetPublication? = None,
-  store_targets? : @update_targets.StoreTargetPublication? = None,
-  command_targets? : @update_targets.CommandTargetPublication? = None,
-  submitted_program? : ClientSubmittedIntent? = None,
-  debug_graph_work? : Int? = None,
+  update_targets~ : @update_targets.UpdateTargetPublication? = None,
+  store_targets~ : @update_targets.StoreTargetPublication? = None,
+  command_targets~ : @update_targets.CommandTargetPublication? = None,
+  submitted_program~ : ClientSubmittedIntent? = None,
+  debug_graph_work~ : Int32? = None,
 ) -> (
   Result[PreparedClientEffectComputation, ClientEffectComputationIssue],
   Int64,
@@ -278,9 +278,9 @@ fn prepare_checked_client_effect_computation_owned(
   update_targets : @update_targets.UpdateTargetPublication?,
   store_targets : @update_targets.StoreTargetPublication?,
   command_targets : @update_targets.CommandTargetPublication?,
-  lowering_work_out? : Ref[Int64]? = None,
-  source_intent? : ClientSubmittedIntent? = None,
-  debug_graph_work? : Int? = None,
+  lowering_work_out~ : Ref[Int64]? = None,
+  source_intent~ : ClientSubmittedIntent? = None,
+  debug_graph_work~ : Int32? = None,
 ) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue] {
   let mappings = match
     @checked.check_effect_computation_mappings(
@@ -323,10 +323,10 @@ fn prepare_checked_client_effect_computation_owned(
 pub fn prepare_static_client_effect_computation(
   candidate : @checked.EffectProgramStaticCandidate,
   limits : ClientProgramPreparationLimits,
-  max_mapping_work : Int,
-  update_targets? : @update_targets.UpdateTargetPublication? = None,
-  store_targets? : @update_targets.StoreTargetPublication? = None,
-  command_targets? : @update_targets.CommandTargetPublication? = None,
+  max_mapping_work : Int32,
+  update_targets~ : @update_targets.UpdateTargetPublication? = None,
+  store_targets~ : @update_targets.StoreTargetPublication? = None,
+  command_targets~ : @update_targets.CommandTargetPublication? = None,
 ) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue] {
   let environment = @checked.effect_program_static_environment(candidate)
   if command_targets is Some(publication) &&
@@ -349,13 +349,13 @@ fn compile_static_client_effect_computation(
   candidate : @checked.EffectProgramStaticCandidate,
   environment : @environment.WireEnvironment,
   limits : ClientProgramPreparationLimits,
-  max_mapping_work : Int,
+  max_mapping_work : Int32,
   update_targets : @update_targets.UpdateTargetPublication?,
   store_targets : @update_targets.StoreTargetPublication?,
   command_targets : @update_targets.CommandTargetPublication?,
-  lowering_work_out? : Ref[Int64]? = None,
-  source_intent? : ClientSubmittedIntent? = None,
-  debug_graph_work? : Int? = None,
+  lowering_work_out~ : Ref[Int64]? = None,
+  source_intent~ : ClientSubmittedIntent? = None,
+  debug_graph_work~ : Int32? = None,
 ) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue] {
   let target_selections = match
     prepare_client_effect_target_selections(
@@ -440,8 +440,8 @@ pub fn prepared_client_effect_computation_graph(
 /// lowered owner. Use only under the Request's funded static graph probe.
 pub fn prepare_client_static_effect_debug_graph(
   prepared : PreparedClientEffectComputation,
-  max_tasks : Int,
-  max_work : Int,
+  max_tasks : Int32,
+  max_work : Int32,
 ) -> Result[@strategy.CheckedDAG, @strategy.GraphIssue] {
   let graph = @strategy.checked_effect_computation_graph(prepared.graph)
   let checked = @strategy.graph_program(graph)
@@ -469,7 +469,7 @@ pub fn prepare_client_static_effect_debug_graph(
 /// it does not compile a second Program or grant execution authority.
 pub fn prepared_client_effect_result_count(
   value : PreparedClientEffectComputation,
-) -> Int {
+) -> Int32 {
   @strategy.graph_result_count(
     @strategy.checked_effect_computation_graph(value.graph),
   )
@@ -478,7 +478,7 @@ pub fn prepared_client_effect_result_count(
 ///|
 pub fn prepared_client_effect_result_name(
   value : PreparedClientEffectComputation,
-  index : Int,
+  index : Int32,
 ) -> String? {
   @strategy.graph_result_name(
     @strategy.checked_effect_computation_graph(value.graph),
@@ -681,7 +681,7 @@ pub fn open_prepared_accounted_captured_client_effect_run(
 /// captures; opening Compute must not re-account them on a fresh ledger.
 pub fn open_prepared_multi_captured_client_effect_run(
   value : PreparedClientEffectRun,
-  sources : Array[(Int, @query.CapturedInputSource)],
+  sources : Array[(Int32, @query.CapturedInputSource)],
   ledger : @resources.Ledger,
 ) -> Result[@strategy.CapturedEffectRunDAG, ClientRunOpenIssue] {
   @strategy.open_multi_captured_effect_run_dag(value.checked, sources, ledger).map_err(issue => {
@@ -695,13 +695,13 @@ pub fn open_prepared_multi_captured_client_effect_run(
 /// Effect-free task, without discarding its static Effect owner.
 pub fn prepare_client_effect_task_sequence(
   value : PreparedClientEffectComputation,
-  task : Int,
+  task : Int32,
   contracts : @execution.RegisteredRelationContracts,
   contexts : Array[@execution.FragmentRuntimeContext],
   limits : @lower.SequenceLimits,
-  max_work : Int,
-  max_entries : Int,
-  prepared_sequence? : @lower.PreparedSequence? = None,
+  max_work : Int32,
+  max_entries : Int32,
+  prepared_sequence~ : @lower.PreparedSequence? = None,
 ) -> Result[@execution.GeneratedSequence, ClientTaskSequenceIssue] {
   prepare_client_task_sequence_graph(
     @strategy.checked_effect_computation_graph(value.graph),

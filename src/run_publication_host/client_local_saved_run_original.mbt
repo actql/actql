@@ -35,7 +35,7 @@ pub fn[E] inspect_client_local_saved_run_reference(
     ClientJournalDecodingIssue,
   ],
   custody_lost : E,
-  fund_nested? : ((Int, Int, Int) -> Result[Unit, E])? = None,
+  fund_nested~ : ((Int32, Int32, Int32) -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedRunInspection[ClientLocalSavedRunOriginal, E], E] {
   let (original, run_policy_wire, run_observation_wire) = match
     inspect_client_saved_run_with_wires(
@@ -237,7 +237,7 @@ pub fn ClientLocalSavedRunOriginal::cancellation_run(
 /// the caller. The Run control revision and Submission observation stay distinct.
 pub fn[E] ClientLocalSavedRunOriginal::restore_state(
   self : ClientLocalSavedRunOriginal,
-  model? : (
+  model~ : (
     (String, String) -> Result[@publication.BoundModelHttpFailure, E],
     (String, String) -> Result[Unit, E],
   )? = None,

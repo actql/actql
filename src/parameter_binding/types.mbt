@@ -12,13 +12,13 @@ pub struct Declaration {
 ///|
 struct Declarations {
   entries : Array[Declaration]
-  usage : (Int, Int)
+  usage : (Int32, Int32)
 }
 
 ///|
 /// Source preflight nodes and UTF-8 text bytes (keys, defaults and metadata
 /// included). This is admission accounting, not CPU work or serialized size.
-pub fn declaration_usage(value : Declarations) -> (Int, Int) {
+pub fn declaration_usage(value : Declarations) -> (Int32, Int32) {
   value.usage
 }
 
@@ -28,12 +28,12 @@ pub fn declarations(value : Declarations) -> Array[Declaration] {
 }
 
 ///|
-pub fn declaration_count(value : Declarations) -> Int {
+pub fn declaration_count(value : Declarations) -> Int32 {
   value.entries.length()
 }
 
 ///|
-pub fn declaration_at(value : Declarations, index : Int) -> Declaration? {
+pub fn declaration_at(value : Declarations, index : Int32) -> Declaration? {
   if index < 0 || index >= value.entries.length() {
     None
   } else {
@@ -70,7 +70,7 @@ pub struct BoundParameter {
 struct BoundValues {
   declarations : Declarations
   entries : Array[BoundParameter]
-  usage : (Int, Int)
+  usage : (Int32, Int32)
 }
 
 ///|
@@ -86,12 +86,12 @@ pub fn bound_declarations(value : BoundValues) -> Declarations {
 }
 
 ///|
-pub fn bound_value_count(value : BoundValues) -> Int {
+pub fn bound_value_count(value : BoundValues) -> Int32 {
   value.entries.length()
 }
 
 ///|
-pub fn bound_value_at(value : BoundValues, index : Int) -> BoundParameter? {
+pub fn bound_value_at(value : BoundValues, index : Int32) -> BoundParameter? {
   value.entries.get(index)
 }
 
@@ -110,7 +110,7 @@ pub enum BindingResult {
 struct MissingNames {
   declarations : Declarations
   entries : Array[Declaration]
-  usage : (Int, Int)
+  usage : (Int32, Int32)
 }
 
 ///|
@@ -118,7 +118,7 @@ struct MissingNames {
 /// parameter names. Defaults are charged too; absent values are not. The
 /// supplied outer map is not a value node. NeedsBindings retains spent usage
 /// without exposing a partially ready value set.
-pub fn binding_usage(value : BindingResult) -> (Int, Int) {
+pub fn binding_usage(value : BindingResult) -> (Int32, Int32) {
   match value {
     Ready(values) => values.usage
     NeedsBindings(missing) => missing.usage
@@ -133,12 +133,12 @@ pub fn missing_names(value : MissingNames) -> Array[String] {
 ///|
 /// Read retained missing declarations without copying the inventory or
 /// re-admitting their type contracts. These are not partially bound values.
-pub fn missing_count(value : MissingNames) -> Int {
+pub fn missing_count(value : MissingNames) -> Int32 {
   value.entries.length()
 }
 
 ///|
-pub fn missing_at(value : MissingNames, index : Int) -> Declaration? {
+pub fn missing_at(value : MissingNames, index : Int32) -> Declaration? {
   value.entries.get(index)
 }
 
@@ -150,10 +150,10 @@ pub fn missing_declaration_owner(value : MissingNames) -> Declarations {
 ///|
 #derive(Eq, Debug)
 pub(all) struct DeclarationLimits {
-  max_parameters : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_parameters : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 ///|
@@ -184,7 +184,7 @@ pub(all) enum Issue {
   ParameterIssue(
     IssueKind,
     path~ : Array[@decode.PathSegment],
-    span~ : @span.Span
+    span~ : @span.Span,
   )
   InvalidLimits
 }
@@ -196,7 +196,7 @@ priv suberror Abort {
 
 ///|
 priv struct Budget {
-  mut nodes : Int
-  mut text : Int
-  depth : Int
+  mut nodes : Int32
+  mut text : Int32
+  depth : Int32
 }

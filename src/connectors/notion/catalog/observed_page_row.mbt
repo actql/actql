@@ -5,8 +5,8 @@
 pub fn start_notion_observed_page_read_row(
   binding : NotionDataSourceReadContracts,
   page : OriginalNotionPage,
-  max_properties : Int,
-  max_identity_bytes : Int,
+  max_properties : Int32,
+  max_identity_bytes : Int32,
   limits : NotionReadRowLimits,
 ) -> Result[NotionReadRow, NotionReadRowIssue] {
   if limits.values.max_nodes <= 0 ||
@@ -89,7 +89,7 @@ pub fn notion_read_row_matches_observed_page(
 /// An arbitrary page id, column tuple or matching wire cannot issue a request.
 pub fn start_notion_read_row_property_item_request(
   row : NotionReadRow,
-  column : Int,
+  column : Int32,
   limits : NotionPropertyItemLimits,
 ) -> Result[NotionPropertyItemRequest, NotionPropertyItemIssue] {
   if !read_row_is_original(row) {

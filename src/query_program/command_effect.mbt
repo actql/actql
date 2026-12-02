@@ -6,7 +6,7 @@ fn lower_command_effect(
   clause : @query.CommandEffectClause,
   default_port : String,
   retained : Array[RetainedResult],
-  max_work : Int,
+  max_work : Int32,
 ) -> (String, @builder.Node) raise Abort {
   let results = retained.filter(result => {
     result.update is None &&

@@ -17,9 +17,9 @@ pub(all) enum PlanIssue {
   Decoding(@decode.Issue)
   Output(@execution.CaptureIssue)
   Guard(@execution.FixedInputGuardIssue)
-  RootValueBytes(Int, Int)
-  RootWorkLimit(Int, Int)
-  RootMeasurement(Int, Int, @encode.EncodeFailure)
+  RootValueBytes(Int32, Int32)
+  RootWorkLimit(Int32, Int32)
+  RootMeasurement(Int32, Int32, @encode.EncodeFailure)
   Completion(@execution.TrustedOutputIssue)
   Candidate(@connector.FixedComputeIssue)
   ManagedCandidate(@connector.FixedComputeIssue)
@@ -29,8 +29,8 @@ pub(all) enum PlanIssue {
 ///|
 pub fn prepare_numeric_plan(
   owner : @lower.BoundPrepared,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   expressions : @lower.ExpressionLimits,
 ) -> Result[NumericPlan, PlanIssue] {
   if max_entries < 0 || max_name_bytes < 0 {

@@ -50,10 +50,7 @@ test "same original Request backs the core initializer and its nonzero work with
   assert_eq(owner.source_body_quote, Some(quote))
   assert_true(physical_equal(owner.topology_work.unwrap(), work))
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
-  assert_eq(
-    advance_program_check_source_topology(owner),
-    PipelineCoreInputs,
-  )
+  assert_eq(advance_program_check_source_topology(owner), PipelineCoreInputs)
   assert_eq(owner.topology_observed_work, before + 128L)
   assert_eq(
     @stage_results.local_program_read_owned_work(read),

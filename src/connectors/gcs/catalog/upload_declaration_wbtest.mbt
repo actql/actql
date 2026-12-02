@@ -23,15 +23,21 @@ test "GCS upload declares exact optional presence and independent role preimages
   // Independently hashed authored preimages, not output-derived expectations.
   assert_eq(
     input["cid"],
-    Json("sha256:d15b2d1c7b0555836d28a967fa895f56ced810a056e4045c500e760181fa5fac"),
+    Json(
+      "sha256:d15b2d1c7b0555836d28a967fa895f56ced810a056e4045c500e760181fa5fac",
+    ),
   )
   assert_eq(
     output["cid"],
-    Json("sha256:57da33bdf9e0d3470e4c6436b26c9fb1162cc3200c0e0c331ee28d8ab2afe5ad"),
+    Json(
+      "sha256:57da33bdf9e0d3470e4c6436b26c9fb1162cc3200c0e0c331ee28d8ab2afe5ad",
+    ),
   )
   assert_eq(
     command["contract_cid"],
-    Json("sha256:faa1d52507efc3722752d36a72aef759e84fedfa14ddcd9528ace59d9ba4ace2"),
+    Json(
+      "sha256:faa1d52507efc3722752d36a72aef759e84fedfa14ddcd9528ace59d9ba4ace2",
+    ),
   )
   assert_eq(command["input_schema"], upload_declaration_reference(contracts[0]))
   assert_eq(command["target"], {
@@ -171,7 +177,7 @@ test "GCS upload refuses foreign or malformed original Catalog data without repl
     )
   }
   guard @json.parse(original) is Object(fields) else { abort("fixture") }
-  fields["catalog_cid"] = Json(("sha256:" + "a".repeat(64)))
+  fields["catalog_cid"] = Json("sha256:" + "a".repeat(64))
   assert_true(
     object_upload_catalog_json(
       Json::object(fields).stringify(),
@@ -184,9 +190,9 @@ test "GCS upload refuses foreign or malformed original Catalog data without repl
 
 ///|
 fn upload_mapping_fixture(
-  kind? : String = "file_collection",
-  target? : String = "connector://exports/objects",
-  foreign_catalog? : Bool = false,
+  kind~ : String = "file_collection",
+  target~ : String = "connector://exports/objects",
+  foreign_catalog~ : Bool = false,
 ) -> (ObjectCollectionBinding, String) raise {
   let wire = object_upload_catalog_json(
     upload_empty_catalog_fixture(),
@@ -242,7 +248,9 @@ test "GCS upload Mapping preserves full ContentRef contract and exact original C
   assert_eq(pair["command_ref"], Json("command:exports.gcs.upload.v1"))
   assert_eq(
     pair["command_contract_cid"],
-    Json("sha256:faa1d52507efc3722752d36a72aef759e84fedfa14ddcd9528ace59d9ba4ace2"),
+    Json(
+      "sha256:faa1d52507efc3722752d36a72aef759e84fedfa14ddcd9528ace59d9ba4ace2",
+    ),
   )
   assert_eq(rules.length(), 4)
   for rule in rules {
@@ -268,7 +276,7 @@ test "GCS upload Mapping refuses foreign Catalog kind target and manifest" {
   }
   let (binding, wire) = upload_mapping_fixture()
   guard @json.parse(wire) is Object(declared) else { abort("fixture") }
-  declared["manifest_entry_cid"] = Json(("sha256:" + "a".repeat(64)))
+  declared["manifest_entry_cid"] = Json("sha256:" + "a".repeat(64))
   assert_true(
     object_upload_mapping_json(
       binding,

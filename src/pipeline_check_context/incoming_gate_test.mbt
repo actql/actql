@@ -1,5 +1,7 @@
 ///|
-fn gate_fixture(accepted : Bool) -> @pipeline_check_context.ProgramIncomingLinks {
+fn gate_fixture(
+  accepted : Bool,
+) -> @pipeline_check_context.ProgramIncomingLinks {
   let identity = incoming_fixture(accepted~)
   let resolved = @pipeline_check_context.resolve_program_operations(identity, {
     max_work: 10000000,
@@ -43,15 +45,22 @@ test "owned empty-Effect gates have fixed canonical preimages without observed s
       milestone +
       "\",\"producer_node_id\":\"first\",\"version\":\"actql-graph-success-requirement/0.1\"}"
     assert_eq(@pipeline_check_context.incoming_gate_cid(gate), cid)
-    assert_true(physical_equal(@pipeline_check_context.incoming_gate_owner(gate), owner))
+    assert_true(
+      physical_equal(@pipeline_check_context.incoming_gate_owner(gate), owner),
+    )
     assert_true(
       physical_equal(
         @pipeline_check_context.incoming_gate_check(gate).site,
-        @pipeline_check_context.program_incoming_at(@pipeline_check_context.incoming_links_requirements(owner), 0).unwrap(),
+        @pipeline_check_context.program_incoming_at(
+          @pipeline_check_context.incoming_links_requirements(owner),
+          0,
+        ).unwrap(),
       ),
     )
     assert_eq(
-      @pipeline_check_context.incoming_execution_missing(@pipeline_check_context.incoming_gate_check(gate)),
+      @pipeline_check_context.incoming_execution_missing(
+        @pipeline_check_context.incoming_gate_check(gate),
+      ),
       AwaitPredecessor,
     )
     let (work, bytes, nodes) = @pipeline_check_context.incoming_gate_usage(gate)
@@ -75,7 +84,9 @@ test "owned empty-Effect gates have fixed canonical preimages without observed s
       max_nodes: nodes,
       max_depth: 2,
     }
-    assert_true(@pipeline_check_context.prepare_incoming_gate(owner, 0, exact) is Ok(_))
+    assert_true(
+      @pipeline_check_context.prepare_incoming_gate(owner, 0, exact) is Ok(_),
+    )
     for
       short in [
         { ..exact, max_work: work - 1, },
@@ -83,12 +94,18 @@ test "owned empty-Effect gates have fixed canonical preimages without observed s
         { ..exact, max_nodes: nodes - 1, },
         { ..exact, max_depth: 1, },
       ] {
-      assert_true(@pipeline_check_context.prepare_incoming_gate(owner, 0, short) is Err(_))
+      assert_true(
+        @pipeline_check_context.prepare_incoming_gate(owner, 0, short) is Err(_),
+      )
     }
-    assert_true(@pipeline_check_context.prepare_incoming_gate(owner, 1, exact) is Err(NotSuccessGate))
+    assert_true(
+      @pipeline_check_context.prepare_incoming_gate(owner, 1, exact)
+      is Err(NotSuccessGate),
+    )
     for index in [-2147483648, -1, 2, 2147483647] {
       assert_true(
-        @pipeline_check_context.prepare_incoming_gate(owner, index, exact) is Err(MissingSite),
+        @pipeline_check_context.prepare_incoming_gate(owner, index, exact)
+        is Err(MissingSite),
       )
     }
     for
@@ -99,7 +116,8 @@ test "owned empty-Effect gates have fixed canonical preimages without observed s
         { ..exact, max_depth: -1, },
       ] {
       assert_true(
-        @pipeline_check_context.prepare_incoming_gate(owner, 0, invalid) is Err(InvalidLimits),
+        @pipeline_check_context.prepare_incoming_gate(owner, 0, invalid)
+        is Err(InvalidLimits),
       )
     }
     let foreign = gate_fixture(accepted)
@@ -108,7 +126,9 @@ test "owned empty-Effect gates have fixed canonical preimages without observed s
       max_work: 10000000,
     }).unwrap()
     assert_eq(@pipeline_check_context.incoming_gate_cid(other), cid)
-    assert_false(physical_equal(@pipeline_check_context.incoming_gate_owner(other), owner))
+    assert_false(
+      physical_equal(@pipeline_check_context.incoming_gate_owner(other), owner),
+    )
     assert_false(
       physical_equal(
         @pipeline_check_context.incoming_gate_check(other).site,

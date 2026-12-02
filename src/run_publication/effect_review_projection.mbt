@@ -4,7 +4,7 @@ pub(all) enum EffectReviewProjectionIssue {
   InvalidLimits
   InvalidPolicy
   ForeignPreview
-  InsufficientEvidence(Int, Int)
+  InsufficientEvidence(Int32, Int32)
   Preview(EffectPreviewIdentityIssue)
   Evidence(RunEvidenceValueIssue)
   Encoding
@@ -99,9 +99,9 @@ fn review_row_evidence_sufficient(
 fn admit_effect_display_evidence(
   original : EffectPreviewIdentity,
   preview_wire : String,
-  preview_bytes : Int,
-  preview_nodes : Int,
-  preview_depth : Int,
+  preview_bytes : Int32,
+  preview_nodes : Int32,
+  preview_depth : Int32,
   member_preview_cid? : String,
 ) -> Result[
   (@json.CanonicalValue, Array[@json.CanonicalValue]),
@@ -278,10 +278,10 @@ fn emit_debug_effect_set(
 pub fn project_effect_preview_changes(
   original : EffectPreviewIdentity,
   preview_wire : String,
-  preview_limits : (Int, Int, Int),
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  preview_limits : (Int32, Int32, Int32),
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   unit_id : String,
   member_preview_cid : String,
 ) -> Result[String, EffectReviewProjectionIssue] {
@@ -341,11 +341,11 @@ pub fn project_effect_review_projection(
   authority_scope_cid : String,
   approval_claims : Array[String],
   redaction_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  preview_limits? : (Int, Int, Int)? = None,
-  before_emission? : ((@encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  preview_limits~ : (Int32, Int32, Int32)? = None,
+  before_emission~ : ((@encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[RunEvidenceValue, EffectReviewProjectionIssue] {
   if max_wire_bytes < 1 || max_nodes < 2 || max_depth < 1 {
     return Err(InvalidLimits)
@@ -459,10 +459,10 @@ pub fn admit_effect_review_projection(
   authority_scope_cid : String,
   approval_claims : Array[String],
   redaction_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  preview_limits? : (Int, Int, Int)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  preview_limits~ : (Int32, Int32, Int32)? = None,
 ) -> Result[RunEvidenceValue, EffectReviewProjectionIssue] {
   let expected = match
     project_effect_review_projection(
@@ -500,12 +500,12 @@ pub fn admit_effect_review_projection(
 /// complete identities and exact original semantic CID.
 pub fn effect_review_projection_construction_inventory(
   preview_wire : String,
-  preview_bytes : Int,
-  preview_nodes : Int,
-  preview_depth : Int,
-  review_bytes : Int,
-  review_nodes : Int,
-  review_depth : Int,
+  preview_bytes : Int32,
+  preview_nodes : Int32,
+  preview_depth : Int32,
+  review_bytes : Int32,
+  review_nodes : Int32,
+  review_depth : Int32,
 ) -> (
   EffectPreviewIdentityConstructionInventory,
   EffectPreviewIdentityConstructionInventory,
@@ -528,8 +528,8 @@ pub fn effect_review_projection_construction_inventory(
     is Some((bytes, nodes, depth)) else {
     return None
   }
-  let nodes = Int::min(nodes, preview_nodes)
-  let depth = Int::min(depth, preview_depth)
+  let nodes = Int32::min(nodes, preview_nodes)
+  let depth = Int32::min(depth, preview_depth)
   // Projection emits each selected input subtree once, plus row/member
   // wrappers, effect IDs, policy and fixed envelope fields. Four nodes per
   // input node plus64 bounds those additions even for a one-node refused
@@ -561,10 +561,10 @@ pub fn effect_review_projection_construction_inventory(
 fn review_construction_inventory_parts(
   input : EffectPreviewIdentityConstructionInventory,
   output : EffectPreviewIdentityConstructionInventory,
-  review_bytes : Int,
-  output_nodes : Int,
-  output_depth : Int,
-  geometry? : @encode.EncodingConstructionGeometry? = None,
+  review_bytes : Int32,
+  output_nodes : Int32,
+  output_depth : Int32,
+  geometry~ : @encode.EncodingConstructionGeometry? = None,
 ) -> (
   EffectPreviewIdentityConstructionInventory,
   EffectPreviewIdentityConstructionInventory,

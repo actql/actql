@@ -1,18 +1,18 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct ProgramSemanticsLimits {
-  max_work : Int
-  max_stages : Int
-  max_hash_bytes : Int
-  max_hash_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_stages : Int32
+  max_hash_bytes : Int32
+  max_hash_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
 pub enum ProgramSemanticsIssue {
   InvalidLimits
   BudgetExceeded
-  StageHash(Int, @encode.EncodeFailure)
+  StageHash(Int32, @encode.EncodeFailure)
 }
 
 ///|
@@ -27,9 +27,9 @@ struct ProgramSemantics {
   usage : DeclarationUsage
   descriptors : Array[Descriptor]
   exports : Array[(String, String, String)]
-  work : Int
-  hash_bytes : Int
-  hash_nodes : Int
+  work : Int32
+  hash_bytes : Int32
+  hash_nodes : Int32
 }
 
 ///|
@@ -124,22 +124,22 @@ pub fn program_semantics_usage(v : ProgramSemantics) -> DeclarationUsage {
 }
 
 ///|
-pub fn program_semantics_work(v : ProgramSemantics) -> Int {
+pub fn program_semantics_work(v : ProgramSemantics) -> Int32 {
   v.work
 }
 
 ///|
-pub fn program_semantics_hash_usage(v : ProgramSemantics) -> (Int, Int) {
+pub fn program_semantics_hash_usage(v : ProgramSemantics) -> (Int32, Int32) {
   (v.hash_bytes, v.hash_nodes)
 }
 
 ///|
-pub fn program_semantics_stage_cid(v : ProgramSemantics, i : Int) -> String? {
+pub fn program_semantics_stage_cid(v : ProgramSemantics, i : Int32) -> String? {
   v.descriptors.get(i).map(d => d.cid)
 }
 
 ///|
-pub fn program_semantics_stage_count(v : ProgramSemantics) -> Int {
+pub fn program_semantics_stage_count(v : ProgramSemantics) -> Int32 {
   v.descriptors.length()
 }
 
@@ -235,9 +235,9 @@ pub fn emit_program_semantics(
 ///|
 pub fn program_semantics_cid(
   v : ProgramSemantics,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise @encode.EncodeFailure {
   let writer = @encode.hashing_writer(max_bytes, max_nodes, max_depth)
   emit_program_semantics(v, writer)

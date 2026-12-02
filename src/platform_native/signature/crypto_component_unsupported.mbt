@@ -13,8 +13,8 @@ pub fn OriginalCryptoComponent::owns_library(
 pub fn load_current_crypto_component(
   _path : String,
   _heap_bytes : Int64,
-  _diagnostic_ceiling : Int,
-  command_member? : @filesystem.NativeObservedComponentMember? = None,
+  _diagnostic_ceiling : Int32,
+  command_member~ : @filesystem.NativeObservedComponentMember? = None,
 ) -> Result[NativeCryptoComponentAcquisition, NativeSignatureIssue] {
   ignore(command_member)
   Err(UnsupportedTarget)

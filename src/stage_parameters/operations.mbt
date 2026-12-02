@@ -3,20 +3,20 @@
 pub(all) enum OperationsIssue {
   InvalidLimits
   PipelineCountMismatch
-  ForeignStage(Int)
+  ForeignStage(Int32)
   WorkLimit
-  Stage(Int, Issue)
+  Stage(Int32, Issue)
   References(@references.Issue)
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct OperationsUsage {
-  work : Int
-  slots : Int
-  references : Int
-  pointer_units : Int
-  direct_text_bytes : Int
+  work : Int32
+  slots : Int32
+  references : Int32
+  pointer_units : Int32
+  direct_text_bytes : Int32
 }
 
 ///|
@@ -64,9 +64,12 @@ pub fn collect_prepared_operations(
 ///|
 fn assemble_operations(
   source : Source,
-  count : Int,
+  count : Int32,
   limits : @collection.Limits,
-  prepare : (Int, @collection.Limits) -> Result[CollectedStage, OperationsIssue],
+  prepare : (Int32, @collection.Limits) -> Result[
+    CollectedStage,
+    OperationsIssue,
+  ],
 ) -> Result[CollectedOperations, OperationsIssue] {
   if limits.max_work < 0 ||
     limits.max_slots < 0 ||
@@ -170,7 +173,7 @@ pub fn operations_source(value : CollectedOperations) -> Source {
 ///|
 pub fn operations_stage_at(
   value : CollectedOperations,
-  index : Int,
+  index : Int32,
 ) -> CollectedStage? {
   value.stages.get(index)
 }

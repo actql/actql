@@ -155,7 +155,7 @@ test "funded material projection and inverse retain the complete large original 
     @checked.checking_environment_wire(environment),
   )
   assert_true(geometry.0 > 65536 && geometry.1 > 4096)
-  let emitted : Array[(Int, Int, Int)] = []
+  let emitted : Array[(Int32, Int32, Int32)] = []
   let wire = issue_prepared_client_effect_run_materials(
     allowed,
     definition,

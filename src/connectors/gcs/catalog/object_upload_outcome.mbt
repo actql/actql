@@ -15,7 +15,7 @@ pub(all) enum ObjectUploadOutcome {
 pub fn classify_object_upload_response(
   binding : ObjectUploadBinding,
   request : ObjectUploadRequest,
-  status : Int,
+  status : Int32,
   body : Bytes,
 ) -> Result[ObjectUploadOutcome, ObjectUploadIssue] {
   if !physical_equal(binding, request.binding) {
@@ -57,9 +57,9 @@ pub fn classify_object_upload_response(
 pub fn object_upload_response_projection_json(
   binding : ObjectUploadBinding,
   request : ObjectUploadRequest,
-  status : Int,
+  status : Int32,
   body : Bytes,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ObjectUploadIssue] {
   if max_bytes < 1 {
     return Err(CapacityExceeded)

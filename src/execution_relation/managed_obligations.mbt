@@ -135,7 +135,7 @@ pub fn prepare_managed_obligations(
   identities : Array[ManagedIdentityRequirement],
   publication : ManagedPublicationRequirement,
   consumer : ManagedConsumerRequirement,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[ManagedObligations, ManagedObligationIssue] {
   if max_entries < 0 || identities.length() > max_entries {
     return Err(InvalidLimits)

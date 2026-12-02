@@ -30,9 +30,9 @@ priv struct MeanProperty {
   strategy : @graph_type.MeanStrategy
   output : @contract.Contract
   limits : @value.Limits
-  samples : Int
-  mut received : Int
-  mut remaining : Int
+  samples : Int32
+  mut received : Int32
+  mut remaining : Int32
   mut phase : MeanPropertyPhase
   mut chosen : @value.CheckedValue?
   mut candidate : @value.CheckedValue?
@@ -45,10 +45,10 @@ priv struct MeanProperty {
 
 ///|
 priv enum MeanPropertyPoll {
-  MeanPropertyNeedsSample(Int)
-  MeanPropertyContinue(Int)
-  MeanPropertyComplete(@value.CheckedValue, Int)
-  MeanPropertyFailed(MeanPropertyIssue, Int)
+  MeanPropertyNeedsSample(Int32)
+  MeanPropertyContinue(Int32)
+  MeanPropertyComplete(@value.CheckedValue, Int32)
+  MeanPropertyFailed(MeanPropertyIssue, Int32)
 }
 
 ///|
@@ -56,10 +56,10 @@ fn start_mean_property(
   strategy : @graph_type.MeanStrategy,
   output : @contract.Contract,
   limits : @value.Limits,
-  samples : Int,
-  remaining : Int,
-  max_bits : Int,
-  arithmetic_budget? : MeanArithmeticBudget? = None,
+  samples : Int32,
+  remaining : Int32,
+  max_bits : Int32,
+  arithmetic_budget~ : MeanArithmeticBudget? = None,
 ) -> MeanProperty? {
   if samples < 1 ||
     remaining < 0 ||
@@ -144,7 +144,7 @@ fn cleanup_mean_property(value : MeanProperty) -> Unit {
 fn mean_property_failed(
   value : MeanProperty,
   issue : MeanPropertyIssue,
-  work : Int,
+  work : Int32,
 ) -> MeanPropertyPoll {
   cleanup_mean_property(value)
   MeanPropertyFailed(issue, work)
@@ -164,7 +164,7 @@ fn mean_property_next(value : MeanProperty) -> Unit {
 ///|
 fn advance_mean_property(
   value : MeanProperty,
-  quantum : Int,
+  quantum : Int32,
 ) -> MeanPropertyPoll {
   if quantum < 1 || value.phase == MeanPropertyTerminal {
     return MeanPropertyFailed(InvalidMeanProperty, 0)

@@ -16,12 +16,12 @@ priv struct NativeClientJournalReadAccess {
     Unit,
     @host.ClientJournalDecodingIssue,
   ])?
-  run_definition_schema : () -> Result[Int, @sqlite.NativeSqliteIssue]
+  run_definition_schema : () -> Result[Int32, @sqlite.NativeSqliteIssue]
   run_definition_key : (String) -> Result[String?, @sqlite.NativeSqliteIssue]
-  read_evidence_schema : () -> Result[Int, @sqlite.NativeSqliteIssue]
+  read_evidence_schema : () -> Result[Int32, @sqlite.NativeSqliteIssue]
   fenced : () -> Bool
   fence : () -> Unit
-  schema : () -> Int
+  schema : () -> Int32
   // Retain the original scoped callback for whitebox same-Database routing checks.
   _observed_census : () -> Int64
   transaction : (NativeClientJournalTransactionOperation) -> Result[
@@ -50,7 +50,7 @@ priv struct NativeClientJournalReadAccess {
 fn client_journal_run_definition_schema(
   database : @sqlite.Database,
   reads : NativeClientJournalReadAccess?,
-) -> Result[Int, @sqlite.NativeSqliteIssue] {
+) -> Result[Int32, @sqlite.NativeSqliteIssue] {
   match reads {
     None => database.client_run_definition_schema()
     Some(original) if physical_equal(database, original.database) =>
@@ -125,12 +125,12 @@ pub(all) enum NativeClientJournalStepFailure {
   ForeignDatabase(@sqlite.NativeSqliteTransactionStep)
   SqlStep(
     @sqlite.NativeSqliteTransactionStep,
-    @sqlite.NativeSqliteTransactionObservation
+    @sqlite.NativeSqliteTransactionObservation,
   )
   ScopeStep(
     @sqlite.NativeSqliteTransactionStep,
     NativeLocalAdoptionIssue,
-    @sqlite.NativeSqliteTransactionObservation?
+    @sqlite.NativeSqliteTransactionObservation?,
   )
 }
 
@@ -225,7 +225,7 @@ pub fn NativeClientJournalStepFailure::requires_reconciliation(
 fn read_client_submission_name_schema(
   database : @sqlite.Database,
   reads : NativeClientJournalReadAccess?,
-) -> Int {
+) -> Int32 {
   match reads {
     None => submission_name_schema_ffi(database)
     Some(original) =>
@@ -288,7 +288,7 @@ fn fence_client_journal_transactions(
 fn client_journal_read_evidence_schema(
   database : @sqlite.Database,
   reads : NativeClientJournalReadAccess?,
-) -> Result[Int, @sqlite.NativeSqliteIssue] {
+) -> Result[Int32, @sqlite.NativeSqliteIssue] {
   match reads {
     None => database.client_read_evidence_schema()
     Some(original) if physical_equal(database, original.database) =>

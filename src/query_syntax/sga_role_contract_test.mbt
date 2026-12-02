@@ -106,7 +106,10 @@ test "P2 SGA retired reference strings are rejected without changing literal IDs
       "shortest_path(source: 'A', target: 'B', weight: 'cost')", "match_nodes(where: {field: 'name'}, fields: [name])",
       "match_nodes(bindings: {identity: 'element'}, fields: [element])", "match_nodes(where: {literal: true}, fields: ['name'])",
     ] {
-    assert_true(@query_syntax.parse_sga_call(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_sga_call(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
   assert_eq(
     @query_syntax.parse_sga_call("reach(start: 'id')", query_limits()).unwrap().arguments,
@@ -117,7 +120,10 @@ test "P2 SGA retired reference strings are rejected without changing literal IDs
 ///|
 test "P2 SGA signed literal operands preserve spelling without evaluating expressions" {
   assert_eq(
-    @query_syntax.parse_sga_call("reach(start: 'A', max_depth: +2)", query_limits()).unwrap().arguments[1].1,
+    @query_syntax.parse_sga_call(
+      "reach(start: 'A', max_depth: +2)",
+      query_limits(),
+    ).unwrap().arguments[1].1,
     NumberValue("+2"),
   )
   for
@@ -125,6 +131,9 @@ test "P2 SGA signed literal operands preserve spelling without evaluating expres
       "reach(start: 'A', max_depth: -@p)", "reach(start: 'A', max_depth: -(1))",
       "reach(start: 'A', max_depth: 1-2)",
     ] {
-    assert_true(@query_syntax.parse_sga_call(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_sga_call(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

@@ -2,8 +2,8 @@
 struct StageDefinition {
   semantics : StageSemantics
   cid : String
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -11,7 +11,7 @@ struct StageDefinition {
 /// This performs no new hashing; hash_usage is (0, 0), not the inherited cost.
 pub fn stage_definition_at(
   program : ProgramSemantics,
-  index : Int,
+  index : Int32,
 ) -> StageDefinition? {
   program.descriptors
   .get(index)
@@ -28,9 +28,9 @@ pub fn stage_definition_at(
 /// This source identity is not Unit extraction or executable admission.
 pub fn prepare_stage_definition(
   semantics : StageSemantics,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> StageDefinition raise @encode.EncodeFailure {
   let writer = @encode.hashing_writer(max_bytes, max_nodes, max_depth)
   emit_stage_semantics(semantics, writer)
@@ -55,7 +55,7 @@ pub fn stage_definition_semantics_cid(v : StageDefinition) -> String {
 }
 
 ///|
-pub fn stage_definition_hash_usage(v : StageDefinition) -> (Int, Int) {
+pub fn stage_definition_hash_usage(v : StageDefinition) -> (Int32, Int32) {
   (v.bytes, v.nodes)
 }
 
@@ -77,9 +77,9 @@ pub fn emit_stage_definition(
 ///|
 pub fn stage_definition_cid(
   v : StageDefinition,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise @encode.EncodeFailure {
   let writer = @encode.hashing_writer(max_bytes, max_nodes, max_depth)
   emit_stage_definition(v, writer)

@@ -2,11 +2,14 @@
 test "Carrier inventory observes original occurrences and one sequential reader without reissuing schemas" {
   for kind in ["relation", "events", "vectors"] {
     let modes = carrier_modes(role_body(kind), kind)
-    let observed = @check_environment.observe_protocol_carrier_construction(modes)
+    let observed = @check_environment.observe_protocol_carrier_construction(
+      modes,
+    )
     assert_eq(observed.schemas, 1)
     assert_eq(observed.bindings, 1)
     assert_true(
-      observed.work <= @check_environment.protocol_carrier_construction_inspection_bound(modes),
+      observed.work <=
+      @check_environment.protocol_carrier_construction_inspection_bound(modes),
     )
     let peak = @check_environment.protocol_carrier_construction_extent(observed)
     let held = @check_environment.protocol_carrier_retained_extent(observed)
@@ -18,8 +21,13 @@ test "Carrier inventory observes original occurrences and one sequential reader 
       carrier_limits(),
     )
     let original = result.unwrap()
-    assert_eq(@check_environment.carrier_schema_usage(original), (bytes, nodes, work, entries))
-    assert_true(physical_equal(@check_environment.carrier_schema_modes(original), modes))
+    assert_eq(
+      @check_environment.carrier_schema_usage(original),
+      (bytes, nodes, work, entries),
+    )
+    assert_true(
+      physical_equal(@check_environment.carrier_schema_modes(original), modes),
+    )
   }
 }
 
@@ -38,8 +46,13 @@ test "unused Carrier declarations remain distinct while opaque facts extensions 
   let more = carrier_modes(body, "relation", facts=Some(facts))
   let c = @check_environment.observe_protocol_carrier_construction(more)
   assert_eq(c.scratch.owned_utf16_units, a.scratch.owned_utf16_units)
-  assert_true(c.work <= @check_environment.protocol_carrier_construction_inspection_bound(more))
-  assert_true(@check_environment.check_carrier_schemas(more, carrier_limits()) is Ok(_))
+  assert_true(
+    c.work <=
+    @check_environment.protocol_carrier_construction_inspection_bound(more),
+  )
+  assert_true(
+    @check_environment.check_carrier_schemas(more, carrier_limits()) is Ok(_),
+  )
 }
 
 ///|

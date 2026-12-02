@@ -6,11 +6,11 @@ pub enum SourceRequestIssue {
   BudgetExceeded
   Context(@sourceviews.RequestIssue)
   Parameters(@sourceviews.RequestParameterIssue)
-  Stage(Int, @sourceviews.AcquisitionIssue)
-  Join(Int, @sourceviews.KeyedJoinIssue)
+  Stage(Int32, @sourceviews.AcquisitionIssue)
+  Join(Int32, @sourceviews.KeyedJoinIssue)
   Facts(@environment.LookupCapacityIssue)
   Pushdown(@environment.PushdownIssue)
-  KeyedFacts(Int, @sourceviews.KeyedFactsIssue)
+  KeyedFacts(Int32, @sourceviews.KeyedFactsIssue)
 }
 
 ///|
@@ -24,10 +24,10 @@ struct SourceRequestContexts {
   facts : @environment.LookupCapacities?
   pushdowns : @environment.PushdownContracts?
   keyed_facts : Array[@sourceviews.CheckedKeyedFacts]
-  work : Int
-  pairs : Int
-  nodes : Int
-  text : Int
+  work : Int32
+  pairs : Int32
+  nodes : Int32
+  text : Int32
 }
 
 ///|
@@ -208,7 +208,7 @@ pub fn source_request_pushdowns(
 ///|
 pub fn source_request_keyed_facts(
   v : SourceRequestContexts,
-  i : Int,
+  i : Int32,
 ) -> @sourceviews.CheckedKeyedFacts? {
   v.keyed_facts.get(i)
 }
@@ -216,7 +216,7 @@ pub fn source_request_keyed_facts(
 ///|
 pub fn source_request_joins(
   v : SourceRequestContexts,
-  i : Int,
+  i : Int32,
 ) -> @sourceviews.CheckedKeyedJoins? {
   v.joins.get(i)
 }
@@ -241,12 +241,14 @@ pub fn source_request_parameters(
 ///|
 pub fn source_request_stage(
   v : SourceRequestContexts,
-  i : Int,
+  i : Int32,
 ) -> @sourceviews.PipelineRequests? {
   v.stages.get(i)
 }
 
 ///|
-pub fn source_request_usage(v : SourceRequestContexts) -> (Int, Int, Int, Int) {
+pub fn source_request_usage(
+  v : SourceRequestContexts,
+) -> (Int32, Int32, Int32, Int32) {
   (v.work, v.pairs, v.nodes, v.text)
 }

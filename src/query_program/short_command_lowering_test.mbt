@@ -29,7 +29,7 @@ fn short_command_context() -> @query_program.Context {
 ///|
 fn short_command_lowering_program(
   text : String,
-  mode? : String = "installation",
+  mode~ : String = "installation",
 ) -> @program.Program raise {
   let query = @query.parse_query(text, syntax_limits()).unwrap()
   match
@@ -320,7 +320,10 @@ test "short COMMAND Source lower retains the exact original publication only for
     ),
   )
   assert_eq(@query_program.short_command_selection_stage(selection), 0)
-  assert_eq(@query_program.short_command_selection_effect(selection), "aql_command_effect")
+  assert_eq(
+    @query_program.short_command_selection_effect(selection),
+    "aql_command_effect",
+  )
   assert_true(lowered.update_targets is None)
   assert_true(lowered.store_targets is None)
   let ordinary = @frontend.lower(
@@ -538,7 +541,10 @@ test "short COMMAND legacy selection retains installation occurrence absent from
     )
     assert_true(@query_program.resolved_command_target_binding(target) is None)
     assert_eq(@query_program.short_command_selection_stage(selected), 0)
-    assert_eq(@query_program.short_command_selection_effect(selected), "aql_command_effect")
+    assert_eq(
+      @query_program.short_command_selection_effect(selected),
+      "aql_command_effect",
+    )
   }
 }
 

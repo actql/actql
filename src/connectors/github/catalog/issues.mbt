@@ -2,10 +2,10 @@
 /// Limits on one listing page body.
 #derive(Eq, Debug)
 pub(all) struct PageLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
 }
 
 ///|
@@ -47,8 +47,8 @@ pub(all) enum IssuePageIssue {
 #derive(Eq, Debug)
 pub(all) struct IssuePage {
   rows : Array[IssueRow]
-  excluded_pull_requests : Int
-  provider_items : Int
+  excluded_pull_requests : Int32
+  provider_items : Int32
 }
 
 ///|
@@ -82,7 +82,7 @@ fn required_text(
 fn original_integer(
   body : Bytes,
   cursor : @decode.Cursor,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Int64? {
   guard @decode.view(cursor) is @decode.NumberValue(_) else { return None }
   let span = @decode.cursor_span(cursor)
@@ -108,7 +108,7 @@ fn required_integer(
   object : @decode.ObjectView,
   name : String,
   body : Bytes,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[Int64, IssuePageIssue] {
   match required_field(object, name) {
     Err(issue) => Err(issue)
@@ -214,7 +214,7 @@ fn object_text_array(
 fn issue_row(
   object : @decode.ObjectView,
   original : Bytes,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[IssueRow, IssuePageIssue] {
   let state = match required_text(object, "state") {
     Ok(state) => state

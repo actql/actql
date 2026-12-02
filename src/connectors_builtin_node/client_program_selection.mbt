@@ -18,7 +18,7 @@ fn installed_client_family_providers(
 }
 
 ///|
-fn installed_client_family_provider_count() -> Int {
+fn installed_client_family_provider_count() -> Int32 {
   @installed_families.provider_count()
 }
 

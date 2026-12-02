@@ -13,10 +13,18 @@ test "admission retains exact sizes independently of the original mutable tree" 
   assert_eq(@decode_core.admission_usage(cursor), expected)
   let child = @decode_core.field_at(cursor, 0).unwrap().1
   assert_eq(@decode_core.admission_usage(child), expected)
-  assert_eq(@decode_core.admission_usage(@decode_core.element_at(child, 1).unwrap()), expected)
-  assert_eq(@decode_core.admission_usage(@decode_core.elements(child).unwrap()[0]), expected)
   assert_eq(
-    @decode_core.admission_usage(@decode_core.lookup(@decode_core.open_object(cursor).unwrap(), "é").unwrap()),
+    @decode_core.admission_usage(@decode_core.element_at(child, 1).unwrap()),
+    expected,
+  )
+  assert_eq(
+    @decode_core.admission_usage(@decode_core.elements(child).unwrap()[0]),
+    expected,
+  )
+  assert_eq(
+    @decode_core.admission_usage(
+      @decode_core.lookup(@decode_core.open_object(cursor).unwrap(), "é").unwrap(),
+    ),
     expected,
   )
   guard @decode_core.view(child) is ArrayValue(detached) else { abort("array") }
@@ -40,12 +48,10 @@ test "admission measurements cover field names and scalar depth zero" {
     @source.Object([entry("long-name", node(@source.String("x")))]),
   )
   let caps = budget(nodes=2, depth=1, string_bytes=9, total_bytes=10)
-  assert_eq(@decode_core.admission_usage(@decode_core.admit(root, caps).unwrap()), {
-    nodes: 2,
-    depth: 1,
-    largest_string_bytes: 9,
-    total_string_bytes: 10,
-  })
+  assert_eq(
+    @decode_core.admission_usage(@decode_core.admit(root, caps).unwrap()),
+    { nodes: 2, depth: 1, largest_string_bytes: 9, total_string_bytes: 10, },
+  )
   for
     small in [
       budget(nodes=1),

@@ -56,9 +56,9 @@ pub fn NativeLocalAdoptionSession::open_existing_journal_with_custody(
   library : @sqlite.Library,
   crypto : @crypto.Library,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> Result[NativeLocalHostConnection, NativeLocalJournalOpenFailure] {
   if self.journal_open_failure is Some(original) {
     return Err(original)
@@ -88,7 +88,7 @@ fn NativeLocalAdoptionSession::retain_journal_open_failure_with_resources(
   self : NativeLocalAdoptionSession,
   issue : NativeLocalAdoptionIssue,
   original_resources : NativeLocalJournalOriginalResources?,
-  physical_open_failure? : @sqlite.NativeSqliteOpenFailure? = None,
+  physical_open_failure~ : @sqlite.NativeSqliteOpenFailure? = None,
 ) -> NativeLocalJournalOpenFailure {
   let (database, inner) = match issue {
     DatabasePending(database, original) => (Some(database), original)
@@ -202,7 +202,7 @@ fn original_local_journal_inspection_cleanup(
   match issue {
     InspectionPending(_, _, original) => Some(original)
     Inspection(
-      Inspection(@journal.InitializationCleanupPending(_, _, original), _)
+      Inspection(@journal.InitializationCleanupPending(_, _, original), _),
     ) => Some(original)
     DatabasePending(_, original) =>
       original_local_journal_inspection_cleanup(original)

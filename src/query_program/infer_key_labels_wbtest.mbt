@@ -1,7 +1,7 @@
 ///|
 fn infer_key_labels_test_construction(
-  work : Int,
-  infer_labels? : Bool = true,
+  work : Int32,
+  infer_labels~ : Bool = true,
 ) -> (Construction, @origin.Origin) {
   let document = @origin.document("id😀", 6).unwrap()
   let builder = @builder.create(document, mapping_limits().source).unwrap()

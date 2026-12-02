@@ -194,8 +194,8 @@ test "Calendar missing profile remains an explicit common refusal" {
     )
     is Err(
       BindingPreparation(
-        LocalProgram(Pipeline(_, { kind: Calendar(MissingProfile), .. }))
-      )
+        LocalProgram(Pipeline(_, { kind: Calendar(MissingProfile), .. })),
+      ),
     ) else {
     fail("Calendar source must not choose an ambient or default profile")
   }
@@ -387,7 +387,7 @@ test "Calendar literal-only selectors and timestamp domains keep common refusals
     assert_true(
       result
       is Err(
-        BindingPreparation(LocalProgram(Pipeline(_, { kind: Calendar(_), .. })))
+        BindingPreparation(LocalProgram(Pipeline(_, { kind: Calendar(_), .. }))),
       ),
     )
   }
@@ -401,7 +401,7 @@ test "Calendar literal-only selectors and timestamp domains keep common refusals
   assert_true(
     numeric
     is Err(
-      BindingPreparation(LocalProgram(Pipeline(_, { kind: Calendar(_), .. })))
+      BindingPreparation(LocalProgram(Pipeline(_, { kind: Calendar(_), .. }))),
     ),
   )
 }

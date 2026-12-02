@@ -1,5 +1,7 @@
 ///|
-fn evidence_backing_view(name : String) -> @check_environment.SourceViewCarrier raise {
+fn evidence_backing_view(
+  name : String,
+) -> @check_environment.SourceViewCarrier raise {
   let body = record_body()
   guard body is Object(record) && record["fields"] is Object(fields) else {
     abort("original Relation fixture expected")
@@ -23,19 +25,27 @@ fn evidence_backing_view(name : String) -> @check_environment.SourceViewCarrier 
     ),
   }
   let modes = carrier_modes(body, "relation", facts=Some(facts))
-  let schemas = @check_environment.check_carrier_schemas(modes, carrier_limits()).unwrap()
+  let schemas = @check_environment.check_carrier_schemas(
+    modes,
+    carrier_limits(),
+  ).unwrap()
   let environment = @check_environment.contract_registry_environment(
     @check_environment.catalog_registry(
       @check_environment.reference_contents(
         @check_environment.data_policy_references(
           @check_environment.value_contract_policies(
-            @check_environment.source_view_shape_values(@check_environment.read_mode_shapes(modes)),
+            @check_environment.source_view_shape_values(
+              @check_environment.read_mode_shapes(modes),
+            ),
           ),
         ),
       ),
     ),
   )
-  @check_environment.source_view_carrier(schemas, @check_environment.member_at(environment, SourceViews, 0).unwrap()).unwrap()
+  @check_environment.source_view_carrier(
+    schemas,
+    @check_environment.member_at(environment, SourceViews, 0).unwrap(),
+  ).unwrap()
 }
 
 ///|
@@ -47,7 +57,10 @@ test "original Source key and ranking constructors fit their actual selected inv
     @check_environment.source_relation_key_construction_geometry(original, 0),
     Some((1, 128)),
   )
-  assert_true(@check_environment.source_relation_key_construction_geometry(original, -1) is None)
+  assert_true(
+    @check_environment.source_relation_key_construction_geometry(original, -1)
+    is None,
+  )
   let q = @evidence.source_view_key_construction_inventory(view).unwrap()
   assert_eq(q.inspection_work, 4L)
   let value = @evidence.source_view_keys(view, {

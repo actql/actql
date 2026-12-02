@@ -18,7 +18,7 @@ pub(all) enum LinkIssue {
 pub(all) struct NextPage {
   path : String
   query : Array[(String, String)]
-  page : Int
+  page : Int32
 }
 
 ///|
@@ -27,7 +27,7 @@ fn split_on(text : String, separator : Char) -> Array[String] {
   let mut start = 0
   for index = 0; index < text.length(); index = index + 1 {
     if text[index] == separator.to_int().to_uint16() {
-      parts.push(text.unsafe_view(start=start, end=index).to_owned())
+      parts.push(text.unsafe_view(start~, end=index).to_owned())
       start = index + 1
     }
   }
@@ -36,13 +36,13 @@ fn split_on(text : String, separator : Char) -> Array[String] {
 }
 
 ///|
-fn is_ows(unit : Int) -> Bool {
+fn is_ows(unit : Int32) -> Bool {
   unit == 32 || unit == 9
 }
 
 ///|
 /// RFC 9110 `tchar`.
-fn is_tchar(unit : Int) -> Bool {
+fn is_tchar(unit : Int32) -> Bool {
   (unit >= 48 && unit <= 57) ||
   (unit >= 65 && unit <= 90) ||
   (unit >= 97 && unit <= 122) ||
@@ -50,7 +50,7 @@ fn is_tchar(unit : Int) -> Bool {
 }
 
 ///|
-fn skip_ows(text : String, start : Int) -> Int {
+fn skip_ows(text : String, start : Int32) -> Int32 {
   let mut index = start
   while index < text.length() && is_ows(text[index].to_int()) {
     index = index + 1
@@ -73,7 +73,7 @@ fn lowercase_ascii(text : String) -> String {
   for index = 0; index < text.length(); index = index + 1 {
     let unit = text[index].to_int()
     out.write_char(
-      Int::unsafe_to_char(
+      Int32::unsafe_to_char(
         if unit >= 65 && unit <= 90 {
           unit + 32
         } else {
@@ -118,9 +118,7 @@ fn parse_link_values(text : String) -> Result[Array[LinkValue], LinkIssue] {
     if index >= length || index == target_start {
       return Err(MalformedLink)
     }
-    let target = text
-      .unsafe_view(start=target_start, end=index)
-      .to_owned()
+    let target = text.unsafe_view(start=target_start, end=index).to_owned()
     index = index + 1
     let mut relations : Array[String]? = None
     while true {
@@ -167,7 +165,7 @@ fn parse_link_values(text : String) -> Result[Array[LinkValue], LinkIssue] {
             if (escaped < 32 && escaped != 9) || escaped == 127 {
               return Err(MalformedLink)
             }
-            quoted.write_char(Int::unsafe_to_char(escaped))
+            quoted.write_char(Int32::unsafe_to_char(escaped))
             index = index + 1
           }
           if !closed {
@@ -196,7 +194,7 @@ fn parse_link_values(text : String) -> Result[Array[LinkValue], LinkIssue] {
             if position > start {
               parsed.push(
                 lowercase_ascii(
-                  types.unsafe_view(start=start, end=position).to_owned(),
+                  types.unsafe_view(start~, end=position).to_owned(),
                 ),
               )
             }
@@ -238,7 +236,7 @@ fn next_target(link : String) -> Result[String?, LinkIssue] {
 }
 
 ///|
-fn hex_value(unit : Int) -> Int? {
+fn hex_value(unit : Int32) -> Int32? {
   if unit >= 48 && unit <= 57 {
     Some(unit - 48)
   } else if unit >= 65 && unit <= 70 {
@@ -252,7 +250,7 @@ fn hex_value(unit : Int) -> Int? {
 
 ///|
 /// The decoded bytes of one query component may not exceed this bound.
-let max_component_bytes : Int = 1024
+let max_component_bytes : Int32 = 1024
 
 ///|
 /// Decode one query component of a provider locator. Unreserved characters
@@ -340,8 +338,8 @@ pub fn next_page(
   link : String?,
   origin : String,
   path : String,
-  page : Int,
-  max_locator_units : Int,
+  page : Int32,
+  max_locator_units : Int32,
 ) -> Result[NextPage?, LinkIssue] {
   guard link is Some(value) else { return Ok(None) }
   let target = match next_target(value) {

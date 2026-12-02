@@ -96,12 +96,12 @@ pub(all) enum ExchangeFailure {
   Gone
   Unprocessable
   ProviderUnavailable
-  Unexpected(Int)
+  Unexpected(Int32)
 }
 
 ///|
 pub fn classify_failure(
-  status : Int,
+  status : Int32,
   headers : HeaderObservation,
 ) -> ExchangeFailure {
   let basis = rate_limit_basis(headers)

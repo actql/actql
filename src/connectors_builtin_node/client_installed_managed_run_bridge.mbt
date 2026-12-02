@@ -80,7 +80,7 @@ pub fn client_program_installed_managed_run_check(
 #export_name("clientProgramInstalledManagedRunSourceRead")
 pub fn client_program_installed_managed_run_source_read(
   value : @client_local_host.ClientInstalledManagedRun,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   @client_local_host.ClientInstalledSourceRead,
   @client_local_host.ClientInstalledManagedRunIssue,
@@ -384,9 +384,9 @@ pub fn client_program_installed_managed_model_keyed_source_read(
   keyed : @publication_host.ClientKeyedAcquisition,
   request : @publication_host.ClientKeyedRequest,
   declaration : @client_row_source_host.RowDeclaration,
-  max_page_bytes : Int,
-  max_text_bytes : Int,
-  max_work : Int,
+  max_page_bytes : Int32,
+  max_text_bytes : Int32,
+  max_work : Int32,
 ) -> Result[
   @client_local_host.ClientInstalledKeyedSourceRead,
   @client_local_host.ClientInstalledSourceReadIssue,

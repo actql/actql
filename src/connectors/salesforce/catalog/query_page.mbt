@@ -1,10 +1,10 @@
 ///|
 pub(all) struct QueryPageLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_locator_units : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_locator_units : Int32
 }
 
 ///|
@@ -38,9 +38,9 @@ pub struct QueryPage {
 
 ///|
 priv struct QueryValueBudget {
-  mut nodes : Int
-  mut text_bytes : Int
-  max_depth : Int
+  mut nodes : Int32
+  mut text_bytes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -541,15 +541,15 @@ pub fn query_page_matches_projection(
 }
 
 ///|
-pub fn query_page_row_count(page : QueryPage) -> Int {
+pub fn query_page_row_count(page : QueryPage) -> Int32 {
   page.rows.length()
 }
 
 ///|
 pub fn query_page_cell(
   page : QueryPage,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.CheckedValue? {
   match page.rows.get(row) {
     Some(values) => values.get(column)

@@ -14,7 +14,9 @@ test "values count bodies retain occurrence ownership and share only body storag
     max_bodies: 100,
     max_edges: 100,
   }
-  let inventory = @pipeline_check_context.collect_core_contracts(identity, limits).unwrap()
+  let inventory = @pipeline_check_context.collect_core_contracts(
+    identity, limits,
+  ).unwrap()
   let mut occurrences = 0
   for i in 0..<@pipeline_check_context.core_contract_root_count(inventory) {
     let root = @pipeline_check_context.core_contract_root_at(inventory, i).unwrap()
@@ -22,7 +24,9 @@ test "values count bodies retain occurrence ownership and share only body storag
       assert_eq(root.body, ValuesCountLaw)
       assert_true(
         @pipeline.step_at(
-          @pipeline_check_context.program_identity_producer_at(identity, stage, visit).unwrap(),
+          @pipeline_check_context.program_identity_producer_at(
+            identity, stage, visit,
+          ).unwrap(),
           step,
         ).unwrap().operation
         is @pipeline.Values(_),
@@ -31,7 +35,9 @@ test "values count bodies retain occurrence ownership and share only body storag
       let mut wire_roots = 0
       let mut execution_roots = 0
       for j in 0..<@pipeline_check_context.core_contract_root_count(inventory) {
-        let sibling = @pipeline_check_context.core_contract_root_at(inventory, j).unwrap()
+        let sibling = @pipeline_check_context.core_contract_root_at(
+          inventory, j,
+        ).unwrap()
         if sibling.site == OperationValuesWireLaw(stage, visit, step) {
           assert_eq(sibling.body, ValuesWireLaw)
           wire_roots += 1
@@ -48,7 +54,8 @@ test "values count bodies retain occurrence ownership and share only body storag
   assert_true(occurrences > 1)
   let mut bodies = 0
   for i in 0..<@pipeline_check_context.core_contract_body_count(inventory) {
-    if @pipeline_check_context.core_contract_body_at(inventory, i) == Some(ValuesCountLaw) {
+    if @pipeline_check_context.core_contract_body_at(inventory, i) ==
+      Some(ValuesCountLaw) {
       bodies += 1
     }
   }
@@ -85,9 +92,14 @@ test "values count bodies retain occurrence ownership and share only body storag
     max_bodies: @pipeline_check_context.core_contract_body_count(inventory),
     max_edges: @pipeline_check_context.core_contract_usage(inventory).1,
   }
-  assert_true(@pipeline_check_context.collect_core_contracts(identity, exact) is Ok(_))
   assert_true(
-    @pipeline_check_context.collect_core_contracts(identity, { ..exact, max_work: exact.max_work - 1, })
+    @pipeline_check_context.collect_core_contracts(identity, exact) is Ok(_),
+  )
+  assert_true(
+    @pipeline_check_context.collect_core_contracts(identity, {
+      ..exact,
+      max_work: exact.max_work - 1,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(

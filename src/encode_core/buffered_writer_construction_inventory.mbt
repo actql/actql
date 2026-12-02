@@ -12,10 +12,10 @@ pub(all) struct BufferedWriterConstructionInventory {
 
 ///|
 fn buffered_writer_construction_inventory(
-  bytes : Int,
-  retained_fragment_utf16 : Int,
-  keys : Int,
-  depth : Int,
+  bytes : Int32,
+  retained_fragment_utf16 : Int32,
+  keys : Int32,
+  depth : Int32,
 ) -> BufferedWriterConstructionInventory? {
   if bytes < 0 || retained_fragment_utf16 < 0 || keys < 0 || depth < 0 {
     return None
@@ -29,12 +29,12 @@ fn buffered_writer_construction_inventory(
   // fresh one-slot backing. No reset proportional to historical capacity.
   // A caller may conservatively retain its already-observed fragment peak;
   // that is original history, not a configured policy-sized allocation.
-  let peak = Int::max(bytes, retained_fragment_utf16).to_int64()
+  let peak = Int32::max(bytes, retained_fragment_utf16).to_int64()
   Some({
     record_headers: frames.record_headers + 20L,
     reference_slots: frames.reference_slots + 11L,
     scalar_words: frames.scalar_words + 16L,
-    owned_utf16_units: 3L * peak + 2L + Int::min(bytes, 257).to_int64() + 29L,
+    owned_utf16_units: 3L * peak + 2L + Int32::min(bytes, 257).to_int64() + 29L,
   })
 }
 
@@ -50,8 +50,8 @@ pub fn buffered_writer_start_construction_inventory() -> BufferedWriterConstruct
 /// controls without allocating the complete configured node/depth ceiling.
 pub fn buffered_writer_next_construction_inventory(
   writer : Writer,
-  fragment_bytes : Int,
-  retained_fragment_utf16 : Int,
+  fragment_bytes : Int32,
+  retained_fragment_utf16 : Int32,
 ) -> BufferedWriterConstructionInventory? {
   guard !writer.closed &&
     writer.output is BufferedTextOutput(buffer) &&
@@ -71,7 +71,7 @@ pub fn buffered_writer_next_construction_inventory(
   }
   // Native pop retains backing. Completed payloads are explicitly retired,
   // but the original maximum open depth still funds that backing.
-  let depth = Int::max(writer.peak_depth, next_depth)
+  let depth = Int32::max(writer.peak_depth, next_depth)
   buffered_writer_construction_inventory(
     fragment_bytes, retained_fragment_utf16, keys, depth,
   )
@@ -87,10 +87,10 @@ pub fn buffered_hash_writer_start_construction_inventory() -> HashWriterConstruc
 
 ///|
 fn buffered_hash_writer_inventory(
-  bytes : Int,
-  peak : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  peak : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> HashWriterConstructionInventory? {
   guard buffered_writer_construction_inventory(bytes, peak, nodes, depth)
     is Some(text) &&
@@ -114,10 +114,10 @@ fn buffered_hash_writer_inventory(
 ///|
 pub fn buffered_hash_writer_next_construction_inventory(
   writer : Writer,
-  fragment_bytes : Int,
-  retained_fragment_utf16 : Int,
-  additional_nodes : Int,
-  additional_depth : Int,
+  fragment_bytes : Int32,
+  retained_fragment_utf16 : Int32,
+  additional_nodes : Int32,
+  additional_depth : Int32,
 ) -> HashWriterConstructionInventory? {
   guard !writer.closed &&
     writer.output is BufferedHashOutput(buffer) &&
@@ -127,17 +127,17 @@ pub fn buffered_hash_writer_next_construction_inventory(
     additional_depth >= 0 else {
     return None
   }
-  let fragment = Int::min(
+  let fragment = Int32::min(
     fragment_bytes,
-    Int::min(writer.remaining_bytes, buffer.limit - buffer.bytes),
+    Int32::min(writer.remaining_bytes, buffer.limit - buffer.bytes),
   )
   guard writer_next_live_keys(writer, additional_nodes) is Some(nodes) else {
     return None
   }
-  let depth = Int::max(
+  let depth = Int32::max(
     writer.peak_depth,
     writer.frames.length() +
-    Int::min(additional_depth, writer.max_depth - writer.frames.length()),
+    Int32::min(additional_depth, writer.max_depth - writer.frames.length()),
   )
   buffered_hash_writer_inventory(
     buffer.bytes + fragment,

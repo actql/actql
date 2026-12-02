@@ -1,6 +1,6 @@
 ///|
 priv enum JsonValuePart {
-  JsonMember(start~ : Int, end~ : Int, quoted~ : Bool)
+  JsonMember(start~ : Int32, end~ : Int32, quoted~ : Bool)
   JsonIndex(Int64)
 }
 
@@ -8,8 +8,8 @@ priv enum JsonValuePart {
 priv enum JsonValuePathPhase {
   JsonPathRoot
   JsonPathSeparator
-  JsonPathKey(Int)
-  JsonPathQuotedKey(Int)
+  JsonPathKey(Int32)
+  JsonPathQuotedKey(Int32)
   JsonPathIndexStart
   JsonPathIndexToken(Int64, Bool, Bool)
   JsonPathIndexTail(Int64)
@@ -19,20 +19,20 @@ priv enum JsonValuePathPhase {
 priv struct JsonValuePath {
   text : String
   parts : Array[JsonValuePart]
-  mut position : Int
+  mut position : Int32
   mut phase : JsonValuePathPhase
 }
 
 ///|
-const JSON_VALUE_PART_SLOTS : Int = 6
+const JSON_VALUE_PART_SLOTS : Int32 = 6
 
 ///|
-fn json_value_digit(unit : Int) -> Bool {
+fn json_value_digit(unit : Int32) -> Bool {
   unit >= 48 && unit <= 57
 }
 
 ///|
-fn json_value_hex(text : String, start : Int) -> Int? {
+fn json_value_hex(text : String, start : Int32) -> Int32? {
   if text.length() - start < 4 {
     return None
   }
@@ -56,7 +56,7 @@ fn json_value_hex(text : String, start : Int) -> Int? {
 ///|
 // Decode the next original scalar in JSON quoted data without constructing a
 // substring. The caller handles quote boundaries and reports invalid escapes.
-fn json_value_quoted_scalar(text : String, position : Int) -> (Char, Int)? {
+fn json_value_quoted_scalar(text : String, position : Int32) -> (Char, Int32)? {
   guard position < text.length() else { return None }
   let head = text[position].to_int()
   if head == 34 || head < 32 {
@@ -105,12 +105,12 @@ fn json_value_quoted_scalar(text : String, position : Int) -> (Char, Int)? {
 }
 
 ///|
-fn json_value_path_space(unit : Int) -> Bool {
+fn json_value_path_space(unit : Int32) -> Bool {
   unit == 32 || unit == 9 || unit == 10 || unit == 12 || unit == 13
 }
 
 ///|
-fn json_value_path_key_unit(unit : Int) -> Bool {
+fn json_value_path_key_unit(unit : Int32) -> Bool {
   json_value_digit(unit) ||
   (unit >= 65 && unit <= 90) ||
   (unit >= 97 && unit <= 122) ||
@@ -122,7 +122,11 @@ fn json_value_path_key_unit(unit : Int) -> Bool {
 }
 
 ///|
-fn json_value_index_other(text : String, offset : Int, unit : Int) -> Int? {
+fn json_value_index_other(
+  text : String,
+  offset : Int32,
+  unit : Int32,
+) -> Int32? {
   if unit == 45 || unit == 95 {
     return Some(offset + 1)
   }
@@ -275,9 +279,9 @@ fn advance_json_value_path(
 ///|
 fn json_value_key_scalar(
   path : JsonValuePath,
-  level : Int,
-  offset : Int,
-) -> (Char, Int)? {
+  level : Int32,
+  offset : Int32,
+) -> (Char, Int32)? {
   guard path.parts.get(level) is Some(JsonMember(end~, quoted~, ..)) &&
     offset >= 0 &&
     offset < end else {

@@ -5,7 +5,10 @@ test "INNER set prefix stays distinct from JOIN and positional set syntax" {
       "SELECT id FROM orders INNER UNION ALL SELECT id FROM orders", "FROM orders |> INNER UNION ALL (FROM orders |> SELECT id)",
       "SELECT id FROM orders INNER UNION ALL BY NAME SELECT id FROM orders UNION ALL BY NAME SELECT id FROM orders",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
   let query = @query_syntax.parse_query(
     "SELECT l.id FROM orders l INNER JOIN orders r ON l.id = r.id",

@@ -9,14 +9,14 @@ pub(all) enum NativeDecisionProjectionIssue {
 ///|
 priv enum NativeStateFrame {
   Read(@admitted.Value)
-  ArrayNext(@admitted.FrozenArray[@admitted.Value], Int)
-  ObjectNext(@admitted.FrozenArray[(String, @admitted.Value)], Int)
+  ArrayNext(@admitted.FrozenArray[@admitted.Value], Int32)
+  ObjectNext(@admitted.FrozenArray[(String, @admitted.Value)], Int32)
 }
 
 ///|
 priv enum NativeQuestionFrame {
-  Question(Int)
-  Criteria(@decode.Cursor, Int, Bool)
+  Question(Int32)
+  Criteria(@decode.Cursor, Int32, Bool)
   KeyStart(String)
   Key(@encode.OrderedKeyEmitCursor)
   TextStart(String)
@@ -29,7 +29,7 @@ priv enum NativeQuestionFrame {
 
 ///|
 priv enum NativeDecisionProjectionPhase {
-  FindState(Int, Int)
+  FindState(Int32, Int32)
   CheckState(@admitted.Value)
   StateWire(@encode.Writer, @admitted.WireEmitCursor)
   Questions(String, @encode.Writer)
@@ -47,13 +47,13 @@ struct NativeDecisionProjection {
   mut request : ModelRequest?
   mut decision : @environment.DecisionContract?
   mut questions : @decode.Cursor?
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_frames : Int
-  max_work : Int
-  mut work : Int
-  mut state_nodes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_frames : Int32
+  max_work : Int32
+  mut work : Int32
+  mut state_nodes : Int32
   state_frames : Array[NativeStateFrame]
   question_frames : Array[NativeQuestionFrame]
   mut phase : NativeDecisionProjectionPhase
@@ -97,7 +97,7 @@ fn native_decision_text(value : @decode.Cursor, name : String) -> String? {
 ///|
 // SDK keys are data aliases of original ordered positions, never row/Slot IDs
 // or new authority. Fixed-width nonnegative Int keys preserve lexical order.
-fn native_decision_wire_key(prefix : String, index : Int) -> String {
+fn native_decision_wire_key(prefix : String, index : Int32) -> String {
   let digits = index.to_string()
   prefix + "0".repeat(10 - digits.length()) + digits
 }
@@ -106,11 +106,11 @@ fn native_decision_wire_key(prefix : String, index : Int) -> String {
 pub fn start_native_decision_projection(
   provider : AdmittedModelProvider,
   request : ModelRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_frames : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_frames : Int32,
+  max_work : Int32,
 ) -> Result[NativeDecisionProjection, NativeDecisionProjectionIssue] {
   let task = @environment.model_execution_task(provider.execution)
   let prompt = @environment.single_attempt_model_prompt(provider.dependencies)
@@ -245,7 +245,7 @@ pub fn native_decision_request_binding(
 ///|
 pub fn native_decision_question_id(
   value : NativeDecisionRequest,
-  index : Int,
+  index : Int32,
 ) -> String? {
   match value.questions {
     Some(questions) =>
@@ -260,8 +260,8 @@ pub fn native_decision_question_id(
 ///|
 pub fn native_decision_option_id(
   value : NativeDecisionRequest,
-  question : Int,
-  option : Int,
+  question : Int32,
+  option : Int32,
 ) -> String? {
   guard value.questions is Some(questions) &&
     @decode.element_at(questions, question) is Some(q) &&
@@ -275,7 +275,7 @@ pub fn native_decision_option_id(
 ///|
 pub fn native_decision_projection_work(
   cursor : NativeDecisionProjection,
-) -> Int {
+) -> Int32 {
   cursor.work
 }
 

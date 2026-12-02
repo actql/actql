@@ -185,8 +185,8 @@ fn join_count(
   left : RowCount?,
   right : RowCount?,
   kind : @join.Kind,
-  left_unique? : Bool = false,
-  right_unique? : Bool = false,
+  left_unique~ : Bool = false,
+  right_unique~ : Bool = false,
 ) -> RowCount? raise Stop {
   if kind is Right {
     return join_count(

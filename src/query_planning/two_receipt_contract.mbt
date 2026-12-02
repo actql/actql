@@ -4,8 +4,8 @@
 struct QueryTwoReceiptContract {
   _dependencies : QueryEvidenceContracts
   _body : @identity.CanonicalValue
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -56,6 +56,6 @@ pub fn admit_query_two_receipt_contract(
 ///|
 pub fn query_two_receipt_contract_usage(
   value : QueryTwoReceiptContract,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (value.bytes, value.nodes)
 }

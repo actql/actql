@@ -11,7 +11,7 @@ pub(all) enum AccountIdentityIssue {
 /// A projection of the account-details response, not a credential, Account
 /// authorization, policy classification, or admitted installed Catalog.
 pub struct AccountIdentity {
-  portal_id : Int
+  portal_id : Int32
   response_sha256 : String
 }
 

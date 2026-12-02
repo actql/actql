@@ -13,8 +13,8 @@ pub(all) enum PublicationPreparedReleaseAction {
 
 ///|
 pub fn prepare_publication_prepared_release_step(
-  current_index : Int,
-  owner_count : Int,
+  current_index : Int32,
+  owner_count : Int32,
   status_checked : Bool,
   pending : Bool,
   release_attempted : Bool,
@@ -40,7 +40,7 @@ pub fn prepare_publication_prepared_release_step(
 ///|
 pub fn publication_prepared_release_action_code(
   action : PublicationPreparedReleaseAction,
-) -> Int {
+) -> Int32 {
   match action {
     PublicationInspectPreparedRelease => 0
     PublicationReleasePrepared => 1
@@ -64,8 +64,8 @@ pub(all) enum PublicationCleanupOwnerAction {
 
 ///|
 pub fn prepare_publication_cleanup_owner_step(
-  current_index : Int,
-  owner_count : Int,
+  current_index : Int32,
+  owner_count : Int32,
   status_checked : Bool,
   pending : Bool,
   retry_available : Bool,
@@ -92,7 +92,7 @@ pub fn prepare_publication_cleanup_owner_step(
 ///|
 pub fn publication_cleanup_owner_action_code(
   action : PublicationCleanupOwnerAction,
-) -> Int {
+) -> Int32 {
   match action {
     PublicationInspectCleanupOwner => 0
     PublicationRetryCleanupOwner => 1
@@ -146,7 +146,7 @@ pub fn prepare_durable_payload_failure_step(
 ///|
 pub fn durable_payload_failure_action_code(
   action : DurablePayloadFailureAction,
-) -> Int {
+) -> Int32 {
   match action {
     DurablePayloadCancelWriter => 0
     DurablePayloadReleasePrepared => 1

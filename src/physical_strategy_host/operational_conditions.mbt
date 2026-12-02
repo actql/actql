@@ -10,14 +10,14 @@ pub(all) struct OperationalEstimateConditions {
   binary_digest : String
   input_digest : String
   program_digest : String
-  input_rows : Int
+  input_rows : Int32
   schema_layout : String
   limits_digest : String
   instrumentation_revision : String
   measurement_scope_revision : String
   environment_digest : String
   control_digest : String
-  concurrency : Int
+  concurrency : Int32
   process_state : String
   os_cache : String
   authorized_scope : String

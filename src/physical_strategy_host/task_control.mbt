@@ -5,8 +5,8 @@
 pub(all) enum CapturedTaskControlPhase {
   Paused
   Running
-  Stepping(Int)
-  RunningToBreakpoint(Int)
+  Stepping(Int32)
+  RunningToBreakpoint(Int32)
   PausePending
   Completed
   Retired
@@ -17,7 +17,7 @@ pub(all) enum CapturedTaskControlPhase {
 pub(all) enum CapturedTaskControlCommand {
   Pause
   ResumeStep
-  ResumeBefore(Int, Int)
+  ResumeBefore(Int32, Int32)
   ResumeTerminal
 }
 
@@ -27,7 +27,7 @@ pub(all) enum CapturedTaskControlIssue {
   NotPrepared
   ForeignOwner
   AuthorizationMismatch
-  BoundaryUnavailable(Int)
+  BoundaryUnavailable(Int32)
   AlreadyStarted
   Stopped
   InProgress
@@ -47,13 +47,13 @@ priv struct CapturedTaskControl {
   ledger : @resources.Ledger
   reservation : @resources.CapacityReservation
   mut binding : CapturedTaskControlBinding?
-  mut revision : Int
+  mut revision : Int32
   mut phase : CapturedTaskControlPhase
-  mut remaining : Int
-  entry_task : Int
+  mut remaining : Int32
+  entry_task : Int32
   // Two scalar words per original task: generation, then consumed attempt.
-  mut sample_commits : FixedArray[Int]?
-  mut physical_start_revision : Int
+  mut sample_commits : FixedArray[Int32]?
+  mut physical_start_revision : Int32
   mut changing : Bool
   mut cleanup_issue : @resources.LedgerIssue?
 }
@@ -86,7 +86,7 @@ let captured_task_control_bytes : Int64 = @execution.preparation_representation_
 ).unwrap()
 
 ///|
-pub fn captured_task_control_construction_bytes(tasks : Int) -> Int64 {
+pub fn captured_task_control_construction_bytes(tasks : Int32) -> Int64 {
   // Fixed array header and length, its Some, and the two scalars per task.
   captured_task_control_bytes +
   @execution.preparation_representation_cost({
@@ -136,10 +136,10 @@ fn captured_control_authorized(
 // not acquire a manufactured logical boundary by installing a controller.
 fn independent_control_operation(
   graph : CheckedDAG,
-  stage : Int,
-  task : Int,
-  entry? : Bool = false,
-) -> Int? {
+  stage : Int32,
+  task : Int32,
+  entry~ : Bool = false,
+) -> Int32? {
   guard @checked.unit_pipeline(graph_program(graph), stage) is Some(pipeline) else {
     return None
   }
@@ -165,9 +165,9 @@ fn independent_control_operation(
 ///|
 fn checked_control_boundary_available(
   graph : CheckedDAG,
-  stage : Int,
-  task : Int,
-  entry? : Bool = false,
+  stage : Int32,
+  task : Int32,
+  entry~ : Bool = false,
 ) -> Bool {
   independent_control_operation(graph, stage, task, entry~) is Some(operation) &&
   graph_stage_operation_task(graph, stage, operation) == Some(task)
@@ -178,9 +178,9 @@ fn checked_control_boundary_available(
 /// coordinate. A fused stage, raw input, or serialization has no such stop.
 pub fn checked_task_control_operation_task(
   graph : CheckedDAG,
-  stage : Int,
-  operation : Int,
-) -> Int? {
+  stage : Int32,
+  operation : Int32,
+) -> Int32? {
   let task = graph_stage_operation_task(graph, stage, operation)
   guard task is Some(index) &&
     index >= graph_captured_prefix(graph) &&
@@ -203,7 +203,10 @@ pub fn checked_source_free_effect_control_has_entry(graph : CheckedDAG) -> Bool 
 
 ///|
 /// A single captured port does not own a bulk traversal.
-fn captured_control_boundary_available(graph : CheckedDAG, task : Int) -> Bool {
+fn captured_control_boundary_available(
+  graph : CheckedDAG,
+  task : Int32,
+) -> Bool {
   guard graph_task_unit_index(graph, task) is Some(stage) else { return false }
   checked_control_boundary_available(graph, stage, task)
 }
@@ -212,7 +215,7 @@ fn captured_control_boundary_available(graph : CheckedDAG, task : Int) -> Bool {
 /// Find the first unavailable entry boundary on the original checked graph.
 /// The caller must fund at most one stage and one operation visit per task.
 /// This changes no Run state and confers neither current authority nor capacity.
-pub fn checked_task_control_entry_boundary_issue(graph : CheckedDAG) -> Int? {
+pub fn checked_task_control_entry_boundary_issue(graph : CheckedDAG) -> Int32? {
   if graph_program_has_effects(graph) {
     return Some(0)
   }
@@ -220,7 +223,7 @@ pub fn checked_task_control_entry_boundary_issue(graph : CheckedDAG) -> Int? {
 }
 
 ///|
-fn checked_task_control_entry_boundaries(graph : CheckedDAG) -> Int? {
+fn checked_task_control_entry_boundaries(graph : CheckedDAG) -> Int32? {
   let tasks = @graph.graph_task_count(graph)
   let stages = graph.stage_tasks_count()
   if tasks == 0 || stages > tasks || @graph.graph_captured_prefix(graph) != 0 {
@@ -418,7 +421,7 @@ fn prepare_captured_task_control_original(
 pub fn captured_task_control_state(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
-) -> Result[(Int, CapturedTaskControlPhase), CapturedTaskControlIssue] {
+) -> Result[(Int32, CapturedTaskControlPhase), CapturedTaskControlIssue] {
   if run.stopped || hooks.closing {
     return Err(Stopped)
   }
@@ -440,7 +443,7 @@ pub fn captured_task_control_state(
 pub fn captured_task_control_entry_task(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
-) -> Int? {
+) -> Int32? {
   guard captured_task_control_state(run, hooks) is Ok((0, Paused)) &&
     hooks.control is Some(control) &&
     control.physical_start_revision == 0 &&
@@ -458,7 +461,7 @@ pub fn captured_task_control_entry_task(
 pub fn captured_effect_task_control_started(
   effect : CapturedEffectRunDAG,
   hooks : CapturedTaskBoundaryHooks,
-  revision : Int,
+  revision : Int32,
 ) -> Bool {
   revision > 0 &&
   captured_task_control_state(effect.captured, hooks) is Ok(_) &&
@@ -471,7 +474,7 @@ pub fn captured_effect_task_control_started(
 fn captured_control_pause_original(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
-) -> Result[(Int, CapturedBoundaryRecord), CapturedTaskControlIssue] {
+) -> Result[(Int32, CapturedBoundaryRecord), CapturedTaskControlIssue] {
   match captured_task_control_state(run, hooks) {
     Err(issue) => Err(issue)
     Ok((revision, Paused)) => {
@@ -495,7 +498,7 @@ fn captured_control_pause_original(
 pub fn captured_task_control_paused_task(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
-) -> Result[(Int, Int, Int?, Int), CapturedTaskControlIssue] {
+) -> Result[(Int32, Int32, Int32?, Int32), CapturedTaskControlIssue] {
   captured_control_pause_original(run, hooks).map(pair => {
     let (revision, original) = pair
     (
@@ -513,7 +516,7 @@ pub fn captured_task_control_paused_task(
 pub fn command_captured_task_control(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
-  expected_revision : Int,
+  expected_revision : Int32,
   command : CapturedTaskControlCommand,
   authorization : @authorization.DispatchAuthorization,
   current : @authorization.AdmittedAccountConfiguration,
@@ -546,8 +549,8 @@ pub fn command_captured_task_control(
 pub fn command_captured_effect_task_control(
   effect : CapturedEffectRunDAG,
   hooks : CapturedTaskBoundaryHooks,
-  start_revision : Int,
-  expected_revision : Int,
+  start_revision : Int32,
+  expected_revision : Int32,
   command : CapturedTaskControlCommand,
   authorization : @authorization.DispatchAuthorization,
   current : @authorization.AdmittedAccountConfiguration,
@@ -582,7 +585,7 @@ pub fn command_captured_effect_task_control(
 fn check_captured_breakpoint_order(
   run : CapturedDAG,
   control : CapturedTaskControl,
-  target : Int,
+  target : Int32,
 ) -> Result[Unit, CapturedTaskControlIssue] {
   let graph = run.graph
   let tasks = run.done.length()
@@ -614,7 +617,7 @@ fn check_captured_breakpoint_order(
 }
 
 ///|
-fn captured_breakpoint_prefix_matches(run : CapturedDAG, first : Int) -> Bool {
+fn captured_breakpoint_prefix_matches(run : CapturedDAG, first : Int32) -> Bool {
   for task in 0..<run.done.length() {
     if run.done[task] != (task < first) {
       return false
@@ -640,10 +643,10 @@ fn captured_breakpoint_prefix_matches(run : CapturedDAG, first : Int) -> Bool {
 pub fn visit_captured_task_breakpoint_targets(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
-  expected_revision : Int,
-  generation : Int,
-  max_work : Int,
-  visit : (Int, Int) -> Bool,
+  expected_revision : Int32,
+  generation : Int32,
+  max_work : Int32,
+  visit : (Int32, Int32) -> Bool,
 ) -> Result[Unit, CapturedTaskControlIssue] {
   let (revision, original) = match captured_control_pause_original(run, hooks) {
     Ok(pair) => pair
@@ -695,14 +698,14 @@ pub fn visit_captured_task_breakpoint_targets(
 fn command_captured_task_control_original(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
-  expected_revision : Int,
+  expected_revision : Int32,
   command : CapturedTaskControlCommand,
   authorization : @authorization.DispatchAuthorization,
   current : @authorization.AdmittedAccountConfiguration,
   tuple : @authorization.AccessTuple,
   subject_cid : String,
   context_cid : String,
-  effect_start_revision : Int,
+  effect_start_revision : Int32,
   acknowledge_breakpoint? : () -> Bool,
 ) -> Result[Unit, CapturedTaskControlIssue] {
   if (command is ResumeBefore(_, _)) != (acknowledge_breakpoint is Some(_)) {
@@ -858,7 +861,7 @@ fn captured_task_start_available(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
   control : CapturedTaskControl,
-  generation : Int,
+  generation : Int32,
 ) -> Bool {
   control.physical_start_revision == 0 &&
   control.revision == 0 &&
@@ -895,7 +898,7 @@ fn captured_task_control_allows_activation(run : CapturedDAG) -> Bool {
 fn commit_captured_task_control(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
-  task : Int,
+  task : Int32,
   reservation : @resources.Reservation,
 ) -> Unit {
   guard hooks.control is Some(control) else { return }

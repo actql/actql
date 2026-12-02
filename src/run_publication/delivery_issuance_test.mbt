@@ -4,7 +4,10 @@ fn delivery_test_cid(character : String) -> String {
 }
 
 ///|
-fn delivery_test_contract(name : String, body : String) -> @run_publication.PublicationContract {
+fn delivery_test_contract(
+  name : String,
+  body : String,
+) -> @run_publication.PublicationContract {
   @run_publication.seal_publication_contract(name, body, 32768, 256, 16).unwrap()
 }
 
@@ -201,9 +204,12 @@ test "committed Result projection selects the exact indexed binding" {
   assert_eq(index_read.durable_result_binding_cids, [
     @run_publication.publication_contract_identity(binding),
   ])
-  let resolved = @run_publication.project_committed_result_read(index, manifest, "answer", [
-    binding,
-  ]).unwrap()
+  let resolved = @run_publication.project_committed_result_read(
+    index,
+    manifest,
+    "answer",
+    [binding],
+  ).unwrap()
   assert_eq(
     resolved.result_artifact_cid,
     @run_publication.publication_contract_identity(artifact),
@@ -235,11 +241,10 @@ test "committed Result projection selects the exact indexed binding" {
       new="\"effective_data_policy_cid\":\"" + delivery_test_cid("f") + "\"",
     ),
   )
-  let source = @source.parse_json(@run_publication.publication_contract_json(manifest), {
-    max_input_bytes: 32768,
-    max_nodes: 256,
-    max_depth: 16,
-  }).unwrap()
+  let source = @source.parse_json(
+    @run_publication.publication_contract_json(manifest),
+    { max_input_bytes: 32768, max_nodes: 256, max_depth: 16, },
+  ).unwrap()
   let value = @json.from_source(source, 256, 16, 32768)
   let changed_body = @json.stringify_value(
     @json.object_without_field(value, "result_manifest_cid").unwrap(),
@@ -255,11 +260,18 @@ test "committed Result projection selects the exact indexed binding" {
     ),
   )
   assert_true(
-    @run_publication.project_committed_result_read(index, changed_manifest, "answer", [binding])
+    @run_publication.project_committed_result_read(
+      index,
+      changed_manifest,
+      "answer",
+      [binding],
+    )
     is Err(DeliveryIssuanceReferenceMismatch("result_manifest_cid")),
   )
   assert_true(
-    @run_publication.project_committed_result_read(index, manifest, "missing", [binding])
+    @run_publication.project_committed_result_read(index, manifest, "missing", [
+      binding,
+    ])
     is Err(DeliveryIssuanceUnknownResult("missing")),
   )
   assert_true(
@@ -320,19 +332,29 @@ test "read grant and attempt bind an exact committed Result" {
   let egress = delivery_test_cid("c")
   let foreign = delivery_test_cid("d")
   assert_true(
-    @run_publication.result_read_grant_matches_evidence(grant, authorization, ceiling, egress),
+    @run_publication.result_read_grant_matches_evidence(
+      grant, authorization, ceiling, egress,
+    ),
   )
   assert_false(
-    @run_publication.result_read_grant_matches_evidence(grant, foreign, ceiling, egress),
+    @run_publication.result_read_grant_matches_evidence(
+      grant, foreign, ceiling, egress,
+    ),
   )
   assert_false(
-    @run_publication.result_read_grant_matches_evidence(grant, authorization, foreign, egress),
+    @run_publication.result_read_grant_matches_evidence(
+      grant, authorization, foreign, egress,
+    ),
   )
   assert_false(
-    @run_publication.result_read_grant_matches_evidence(grant, authorization, ceiling, foreign),
+    @run_publication.result_read_grant_matches_evidence(
+      grant, authorization, ceiling, foreign,
+    ),
   )
   assert_false(
-    @run_publication.result_read_grant_matches_evidence(manifest, authorization, ceiling, egress),
+    @run_publication.result_read_grant_matches_evidence(
+      manifest, authorization, ceiling, egress,
+    ),
   )
   let grant_wire = @run_publication.publication_contract_json(grant)
   assert_true(grant_wire.contains("\"formats\":[\"json\",\"csv\"]"))
@@ -353,8 +375,16 @@ test "read grant and attempt bind an exact committed Result" {
   )
   assert_true(@run_publication.result_read_grant_allows_bytes(grant, 4096))
   assert_false(@run_publication.result_read_grant_allows_bytes(grant, 4097))
-  assert_true(@run_publication.result_read_grant_valid_at(grant, "2026-09-19T00:00:00.000Z"))
-  assert_false(@run_publication.result_read_grant_valid_at(grant, "2026-09-19T00:00:00.001Z"))
+  assert_true(
+    @run_publication.result_read_grant_valid_at(
+      grant, "2026-09-19T00:00:00.000Z",
+    ),
+  )
+  assert_false(
+    @run_publication.result_read_grant_valid_at(
+      grant, "2026-09-19T00:00:00.001Z",
+    ),
+  )
   assert_true(
     @run_publication.publication_contract_json(attempt).contains(
       "\"serialization_contract_cid\":\"" +
@@ -674,18 +704,24 @@ test "Result availability separates guarantee expiry and deletion deadline" {
     Ok("delete_due"),
   )
   assert_eq(
-    @run_publication.result_metadata_retention_state(retention, "2026-09-18T04:59:59.999Z"),
+    @run_publication.result_metadata_retention_state(
+      retention, "2026-09-18T04:59:59.999Z",
+    ),
     Ok("retained"),
   )
   assert_eq(
-    @run_publication.result_metadata_retention_state(retention, "2026-09-18T05:00:00.000Z"),
+    @run_publication.result_metadata_retention_state(
+      retention, "2026-09-18T05:00:00.000Z",
+    ),
     Ok("delete_due"),
   )
   assert_eq(
     @run_publication.result_retention_clock_contract_cid(retention),
     Ok(delivery_test_cid("d")),
   )
-  assert_true(@run_publication.trusted_clock_not_before(None, "2026-09-18T03:00:00.000Z"))
+  assert_true(
+    @run_publication.trusted_clock_not_before(None, "2026-09-18T03:00:00.000Z"),
+  )
   assert_true(
     @run_publication.trusted_clock_not_before(
       Some("2026-09-18T03:00:00.000Z"),
@@ -913,8 +949,16 @@ test "foreign index and manifest cannot issue read authority" {
   guard grant is Ok(grant) else { fail("expected Manifest grant") }
   assert_true(@run_publication.manifest_read_grant_allows_bytes(grant, 4096))
   assert_false(@run_publication.manifest_read_grant_allows_bytes(grant, 4097))
-  assert_true(@run_publication.manifest_read_grant_valid_at(grant, "2026-09-19T00:00:00.000Z"))
-  assert_false(@run_publication.manifest_read_grant_valid_at(grant, "2026-09-19T00:00:00.001Z"))
+  assert_true(
+    @run_publication.manifest_read_grant_valid_at(
+      grant, "2026-09-19T00:00:00.000Z",
+    ),
+  )
+  assert_false(
+    @run_publication.manifest_read_grant_valid_at(
+      grant, "2026-09-19T00:00:00.001Z",
+    ),
+  )
   let foreign = delivery_test_contract(
     "result_manifest",
     "{\"version\":\"actql-result-manifest/0.1\"," +

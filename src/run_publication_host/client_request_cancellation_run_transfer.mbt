@@ -3,7 +3,7 @@ const CLIENT_REQUEST_CANCELLATION_TRANSFER_VERSION : String = "actql-local-reque
 
 ///|
 // Version, two CIDs, one raw SHA-256, four separators, and a bounded revision.
-const CLIENT_REQUEST_CANCELLATION_TRANSFER_BODY_BYTES : Int = 265
+const CLIENT_REQUEST_CANCELLATION_TRANSFER_BODY_BYTES : Int32 = 265
 
 ///|
 /// Bounded original data to install in the same Write as the exact Run CAS.
@@ -72,7 +72,10 @@ pub fn[E] prepare_client_request_cancellation_run_transfer(
     Unit,
     ClientJournalDecodingIssue,
   ],
-  fund_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+  fund_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
   current : () -> Bool,
 ) -> Result[
   (ClientRunCancellationAction, ClientRequestCancellationRunTransfer?),
@@ -363,8 +366,8 @@ pub fn client_request_cancellation_inventory_row_bound(
 /// Each counted transfer points back to one exact current Run head. The
 /// same borrowed transfer row is reused when verifying its immutable body.
 fn[E] inspect_client_request_cancellation_run_inventory(
-  max_records : Int,
-  max_transfers : Int,
+  max_records : Int32,
+  max_transfers : Int32,
   scan : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   validate_run : (
@@ -372,7 +375,7 @@ fn[E] inspect_client_request_cancellation_run_inventory(
     (ClientRequestIdentity, @publication.PublicationContract)?,
   ) -> Result[ClientCancellationRunJournalInspection, E],
   custody_lost : E,
-) -> Result[Int, E] {
+) -> Result[Int32, E] {
   let mut cursor = ""
   let mut requests = 0
   let mut transfers = 0

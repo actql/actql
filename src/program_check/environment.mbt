@@ -28,11 +28,11 @@ fn environment_begin(b : IdentityBudget) -> Unit raise EnvironmentFailure {
 // allowing any one reader to exceed the remaining aggregate allowance.
 fn environment_body_usage(
   b : IdentityBudget,
-  bytes : Int,
-  nodes : Int,
-  entries : Int,
+  bytes : Int32,
+  nodes : Int32,
+  entries : Int32,
 ) -> Unit raise EnvironmentFailure {
-  let peak = Int::max(bytes, Int::max(nodes, entries))
+  let peak = Int32::max(bytes, Int32::max(nodes, entries))
   if peak > b.work / 3 || bytes > b.bytes || nodes > b.nodes {
     raise BudgetExceeded
   }
@@ -44,8 +44,8 @@ fn environment_body_usage(
 ///|
 fn environment_body_caps(b : IdentityBudget) -> @environment.Limits {
   {
-    max_bytes: Int::min(b.bytes, b.work / 3),
-    max_nodes: Int::min(b.nodes, b.work / 3),
+    max_bytes: Int32::min(b.bytes, b.work / 3),
+    max_nodes: Int32::min(b.nodes, b.work / 3),
     max_depth: b.depth,
     max_members: b.work / 3,
   }
@@ -61,10 +61,10 @@ fn environment_contents_caps(
     None => caps
     Some(limits) =>
       {
-        max_bytes: Int::min(caps.max_bytes, limits.max_bytes),
-        max_nodes: Int::min(caps.max_nodes, limits.max_nodes),
-        max_depth: Int::min(caps.max_depth, limits.max_depth),
-        max_members: Int::min(caps.max_members, limits.max_members),
+        max_bytes: Int32::min(caps.max_bytes, limits.max_bytes),
+        max_nodes: Int32::min(caps.max_nodes, limits.max_nodes),
+        max_depth: Int32::min(caps.max_depth, limits.max_depth),
+        max_members: Int32::min(caps.max_members, limits.max_members),
       }
   }
 }
@@ -72,7 +72,7 @@ fn environment_contents_caps(
 ///|
 fn environment_work(
   b : IdentityBudget,
-  work : Int,
+  work : Int32,
 ) -> Unit raise EnvironmentFailure {
   if work < 0 || work > b.work {
     raise BudgetExceeded
@@ -300,17 +300,17 @@ fn prepare_environment_carriers(
     modes,
     {
       max_work: b.work / 2,
-      max_schemas: Int::min(caps.max_members, b.work / 6),
+      max_schemas: Int32::min(caps.max_members, b.work / 6),
       bodies: {
-        max_bytes: Int::min(caps.max_bytes, b.work / 6),
-        max_nodes: Int::min(caps.max_nodes, b.work / 6),
+        max_bytes: Int32::min(caps.max_bytes, b.work / 6),
+        max_nodes: Int32::min(caps.max_nodes, b.work / 6),
         max_depth: caps.max_depth,
       },
     },
   )
   // Work and body admission have independent underlying caps. Bill the same
   // conservative allowance to each side so replay fits both caps exactly.
-  let peak = Int::max(work, 3 * Int::max(bytes, Int::max(nodes, entries)))
+  let peak = Int32::max(work, 3 * Int32::max(bytes, Int32::max(nodes, entries)))
   if peak > b.work / 2 {
     raise BudgetExceeded
   }

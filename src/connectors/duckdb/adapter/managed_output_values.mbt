@@ -20,7 +20,7 @@ pub fn prepare_managed_physical_output(
   values : @execution.ManagedOutputValues,
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
 ) -> Result[ManagedPhysicalOutput, ManagedPhysicalOutputIssue] {
   prepare_physical_result(
     @execution.managed_output_values_schema(values),
@@ -40,7 +40,7 @@ pub fn prepare_managed_physical_output_named(
   expected_names : Array[String],
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
 ) -> Result[ManagedPhysicalOutput, ManagedPhysicalOutputIssue] {
   prepare_physical_result_named(
     @execution.managed_output_values_schema(values),
@@ -60,8 +60,8 @@ pub fn prepare_managed_output_storage_order(
   values : @execution.ManagedOutputValues,
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
-  max_metadata_work : Int,
-) -> Result[Array[Int], ManagedPhysicalOutputIssue] {
+  max_metadata_work : Int32,
+) -> Result[Array[Int32], ManagedPhysicalOutputIssue] {
   prepare_physical_result(
     @execution.managed_output_values_schema(values),
     fields,
@@ -79,8 +79,8 @@ pub fn prepare_managed_output_storage_order_named(
   expected_names : Array[String],
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
-  max_metadata_work : Int,
-) -> Result[Array[Int], ManagedPhysicalOutputIssue] {
+  max_metadata_work : Int32,
+) -> Result[Array[Int32], ManagedPhysicalOutputIssue] {
   prepare_physical_result_named(
     @execution.managed_output_values_schema(values),
     expected_names,
@@ -95,7 +95,7 @@ pub fn prepare_managed_output_storage_order_named(
 ///|
 pub fn managed_physical_output_storage_order(
   output : ManagedPhysicalOutput,
-) -> Array[Int] {
+) -> Array[Int32] {
   physical_result_source_columns(output.physical)
 }
 
@@ -113,7 +113,7 @@ pub fn cancel_managed_physical_output(output : ManagedPhysicalOutput) -> Bool {
 ///|
 pub fn append_managed_physical_output(
   output : ManagedPhysicalOutput,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, ManagedPhysicalOutputIssue] {
   if !output.open || output.finishing {
@@ -162,7 +162,7 @@ pub fn finish_managed_physical_output(
 /// retains partial copies; this adapter never reconstructs or authorizes them.
 pub fn advance_managed_physical_output_finish(
   output : ManagedPhysicalOutput,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@execution.ManagedOutputFinishAdvance, ManagedPhysicalOutputIssue] {
   if !output.open || quantum <= 0 {
     return Err(Closed)

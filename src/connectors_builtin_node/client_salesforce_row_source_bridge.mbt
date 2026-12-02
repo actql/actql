@@ -20,7 +20,7 @@ pub fn client_program_recheck_salesforce_input_projection(
   declaration : @salesforce_host.InstalledSalesforceDeclaration,
   acquisition : @client_row_source_host.RowInputAcquisition,
   current : @salesforce_catalog.CatalogObservation,
-  max_soql_bytes : Int,
+  max_soql_bytes : Int32,
 ) -> Result[
   @salesforce_catalog.ReadProjection,
   @salesforce_host.InstalledSalesforceIssue,

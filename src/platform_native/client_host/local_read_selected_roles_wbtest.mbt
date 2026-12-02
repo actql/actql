@@ -3,8 +3,8 @@
 // Compiler-only validation does not establish Native execution or public read.
 fn selected_read_roles_fixture(
   name : String,
-  existing? : Bool = false,
-  accepted_policy? : Bool = false,
+  existing~ : Bool = false,
+  accepted_policy~ : Bool = false,
 ) -> NativeLocalHostConnection raise {
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let names = [

@@ -3,16 +3,16 @@
 /// import material, not a completed input or permission to execute a consumer.
 struct RetainedProducerScan {
   input : ProducerRead
-  wire_columns : Array[Int]
+  wire_columns : Array[Int32]
   stream : AdmittedOutputStream
   wire : RowWireLimits
   mut reuse : RetainedScanReuse?
   mut open : Bool
   mut measurement : FixedProducerMeasurement?
-  mut measurement_start : (Int, Int, Int)?
+  mut measurement_start : (Int32, Int32, Int32)?
   mut measurement_reuse : RetainedValueMeasurement?
-  mut column_measurements : Array[(Int, Int)]
-  mut column_nulls : Array[Int]
+  mut column_measurements : Array[(Int32, Int32)]
+  mut column_nulls : Array[Int32]
   mut guard_issue : FixedInputGuardIssue?
   mut join_validation : FixedJoinStream?
 }
@@ -35,10 +35,10 @@ pub fn retained_producer_scan_schema(
 ///|
 pub fn prepare_retained_producer_scan(
   input : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[RetainedProducerScan, CompletedImportIssue] {
   if !producer_read_available(input) {
     return Err(Unavailable)

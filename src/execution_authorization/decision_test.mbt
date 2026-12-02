@@ -65,20 +65,31 @@ fn delegating() -> @execution_authorization.AdmittedAccountConfiguration {
 }
 
 ///|
-fn tuple(resource : String, operation : String) -> @execution_authorization.AccessTuple {
+fn tuple(
+  resource : String,
+  operation : String,
+) -> @execution_authorization.AccessTuple {
   { principal: "svc", connection: "crm", resource, operation, }
 }
 
 ///|
-fn delegated_match(resource : String) -> @execution_authorization.DelegatedMatch {
-  match @execution_authorization.evaluate_account(delegating(), tuple(resource, "write")) {
+fn delegated_match(
+  resource : String,
+) -> @execution_authorization.DelegatedMatch {
+  match
+    @execution_authorization.evaluate_account(
+      delegating(),
+      tuple(resource, "write"),
+    ) {
     Delegate(value) => value
     _ => abort("expected delegate")
   }
 }
 
 ///|
-fn make_request(required_claims? : Array[String] = []) -> @execution_authorization.DecisionRequest {
+fn make_request(
+  required_claims~ : Array[String] = [],
+) -> @execution_authorization.DecisionRequest {
   match
     @execution_authorization.prepare_decision_request(
       delegated_match("accounts"),
@@ -95,35 +106,55 @@ fn make_request(required_claims? : Array[String] = []) -> @execution_authorizati
 }
 
 ///|
-fn binding(request : @execution_authorization.DecisionRequest, authority : String) -> @execution_authorization.AnswerBinding {
+fn binding(
+  request : @execution_authorization.DecisionRequest,
+  authority : String,
+) -> @execution_authorization.AnswerBinding {
   { subject: request.subject(), authority, }
 }
 
 ///|
 test "design 1 and 8: allow dispatches directly without callback or claims" {
-  let outcome = @execution_authorization.evaluate_account(delegating(), tuple("accounts", "read"))
+  let outcome = @execution_authorization.evaluate_account(
+    delegating(),
+    tuple("accounts", "read"),
+  )
   assert_true(outcome is Allow("allow-reads"))
-  guard @execution_authorization.runtime_action_for(outcome) is Some(action) else { abort("action") }
+  guard @execution_authorization.runtime_action_for(outcome) is Some(action) else {
+    abort("action")
+  }
   assert_true(action is AuthorizedForDispatch(AccountAllow("allow-reads")))
 }
 
 ///|
 test "design 2: deny never yields a decision request" {
-  let outcome = @execution_authorization.evaluate_account(delegating(), tuple("payroll", "write"))
+  let outcome = @execution_authorization.evaluate_account(
+    delegating(),
+    tuple("payroll", "write"),
+  )
   assert_true(outcome is Deny(Explicit("deny-payroll")))
-  guard @execution_authorization.runtime_action_for(outcome) is Some(action) else { abort("action") }
+  guard @execution_authorization.runtime_action_for(outcome) is Some(action) else {
+    abort("action")
+  }
   assert_true(action is Deny(Account(Explicit("deny-payroll"))))
   // No DelegatedMatch exists for a deny outcome, so no request (and hence no
   // Host answer) can be formed for it.
-  let unmatched = @execution_authorization.evaluate_account(delegating(), tuple("accounts", "delete"))
-  guard @execution_authorization.runtime_action_for(unmatched) is Some(Deny(Account(NoMatch))) else {
+  let unmatched = @execution_authorization.evaluate_account(
+    delegating(),
+    tuple("accounts", "delete"),
+  )
+  guard @execution_authorization.runtime_action_for(unmatched)
+    is Some(Deny(Account(NoMatch))) else {
     abort("no match")
   }
 }
 
 ///|
 test "delegate has no direct runtime action" {
-  let outcome = @execution_authorization.evaluate_account(delegating(), tuple("accounts", "write"))
+  let outcome = @execution_authorization.evaluate_account(
+    delegating(),
+    tuple("accounts", "write"),
+  )
   assert_true(@execution_authorization.runtime_action_for(outcome) is None)
 }
 
@@ -143,7 +174,10 @@ test "request binds the exact subject" {
 ///|
 test "design 3: immediate permit dispatches without a checkpoint" {
   let request = make_request()
-  guard @execution_authorization.admit_host_answer(request, Permit(binding(request, "approver-a"), []))
+  guard @execution_authorization.admit_host_answer(
+      request,
+      Permit(binding(request, "approver-a"), []),
+    )
     is Ok(AuthorizedForDispatch(HostPermit(subject, "approver-a", []))) else {
     abort("permit")
   }
@@ -153,7 +187,10 @@ test "design 3: immediate permit dispatches without a checkpoint" {
 ///|
 test "design 4: immediate reject denies as rejected by host" {
   let request = make_request()
-  guard @execution_authorization.admit_host_answer(request, Reject(binding(request, "approver-b")))
+  guard @execution_authorization.admit_host_answer(
+      request,
+      Reject(binding(request, "approver-b")),
+    )
     is Ok(Deny(RejectedByHost(subject, "approver-b"))) else {
     abort("reject")
   }
@@ -163,14 +200,19 @@ test "design 4: immediate reject denies as rejected by host" {
 ///|
 test "design 5: defer requires a checkpoint of the same request" {
   let request = make_request()
-  guard @execution_authorization.admit_host_answer(request, Defer(request.subject()))
+  guard @execution_authorization.admit_host_answer(
+      request,
+      Defer(request.subject()),
+    )
     is Ok(Checkpoint(held)) else {
     abort("defer")
   }
   assert_eq(held, request)
   let other = { ..request.subject(), subject_cid: cid("4"), }
   assert_eq(
-    @execution_authorization.admit_host_answer(request, Defer(other)).map(_ => ()),
+    @execution_authorization.admit_host_answer(request, Defer(other)).map(_ => {
+      ()
+    }),
     Err(SubjectMismatch),
   )
 }
@@ -223,13 +265,17 @@ test "design 10: changed subject or wrong authority is not admitted" {
     )
   }
   assert_eq(
-    @execution_authorization.admit_host_answer(request, Permit(binding(request, "intruder"), [])).map(_ => {
-      ()
-    }),
+    @execution_authorization.admit_host_answer(
+      request,
+      Permit(binding(request, "intruder"), []),
+    ).map(_ => ()),
     Err(UnauthorizedAuthority("intruder")),
   )
   assert_eq(
-    @execution_authorization.admit_host_answer(request, Reject(binding(request, "intruder"))).map(_ => ()),
+    @execution_authorization.admit_host_answer(
+      request,
+      Reject(binding(request, "intruder")),
+    ).map(_ => ()),
     Err(UnauthorizedAuthority("intruder")),
   )
 }
@@ -238,9 +284,10 @@ test "design 10: changed subject or wrong authority is not admitted" {
 test "design 9: a host-required claim must be satisfied by the permit" {
   let request = make_request(required_claims=["partial_application_accepted"])
   assert_eq(
-    @execution_authorization.admit_host_answer(request, Permit(binding(request, "approver-a"), [])).map(_ => {
-      ()
-    }),
+    @execution_authorization.admit_host_answer(
+      request,
+      Permit(binding(request, "approver-a"), []),
+    ).map(_ => ()),
     Err(MissingRequiredClaim("partial_application_accepted")),
   )
   assert_eq(
@@ -271,7 +318,10 @@ test "design 9: a host-required claim must be satisfied by the permit" {
   assert_eq(claims, ["partial_application_accepted"])
   // A reject needs no claims.
   assert_true(
-    @execution_authorization.admit_host_answer(request, Reject(binding(request, "approver-a")))
+    @execution_authorization.admit_host_answer(
+      request,
+      Reject(binding(request, "approver-a")),
+    )
     is Ok(Deny(RejectedByHost(_, _))),
   )
   // Without a Host requirement, claims are not requested.
@@ -289,11 +339,17 @@ test "design 9: a host-required claim must be satisfied by the permit" {
 test "design 6: a shared account can receive different authority answers" {
   let request = make_request()
   assert_true(
-    @execution_authorization.admit_host_answer(request, Permit(binding(request, "approver-a"), []))
+    @execution_authorization.admit_host_answer(
+      request,
+      Permit(binding(request, "approver-a"), []),
+    )
     is Ok(AuthorizedForDispatch(_)),
   )
   assert_true(
-    @execution_authorization.admit_host_answer(request, Reject(binding(request, "approver-b")))
+    @execution_authorization.admit_host_answer(
+      request,
+      Reject(binding(request, "approver-b")),
+    )
     is Ok(Deny(_)),
   )
 }

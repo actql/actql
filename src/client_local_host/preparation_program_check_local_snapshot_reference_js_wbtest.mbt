@@ -27,7 +27,9 @@ test "same parent funds first original Member Reference observation before eithe
         cap.execution_bytes - before.1 - 2360L + 1L
       },
     ).unwrap()
-    let refused = Ok(inspect_program_check_source_local_snapshot_reference(owner)) catch {
+    let refused = Ok(
+      inspect_program_check_source_local_snapshot_reference(owner),
+    ) catch {
       issue => Err(issue)
     }
     assert_true(
@@ -135,8 +137,8 @@ test "Reference observation checks original current once and blocks reentry befo
       reentry.val += 1
     }
     if (Ok(inspect_program_check_source_local_snapshot_reference(owner)) catch {
-      issue => Err(issue)
-    })
+        issue => Err(issue)
+      })
       is Err(WrongPhase) {
       reentry.val += 2
     }

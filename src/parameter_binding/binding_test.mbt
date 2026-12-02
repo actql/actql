@@ -15,10 +15,10 @@ fn cursor(text : String) -> @decode.Cursor {
 
 ///|
 fn limits(
-  nodes? : Int = 100000,
-  depth? : Int = 20000,
-  text? : Int = 8000000,
-  parameters? : Int = 10000,
+  nodes~ : Int32 = 100000,
+  depth~ : Int32 = 20000,
+  text~ : Int32 = 8000000,
+  parameters~ : Int32 = 10000,
 ) -> @parameter_binding.DeclarationLimits {
   {
     max_parameters: parameters,
@@ -30,9 +30,9 @@ fn limits(
 
 ///|
 fn values_limit(
-  nodes? : Int = 100000,
-  depth? : Int = 20000,
-  text? : Int = 8000000,
+  nodes~ : Int32 = 100000,
+  depth~ : Int32 = 20000,
+  text~ : Int32 = 8000000,
 ) -> @value.Limits {
   { max_nodes: nodes, max_depth: depth, max_text_bytes: text, }
 }
@@ -90,8 +90,8 @@ fn outcome(
       decode_outcome(e.kind)
     Err(
       @parameter_binding.Contract(
-        @contract.ContractIssue(@contract.UnknownType(_), ..)
-      )
+        @contract.ContractIssue(@contract.UnknownType(_), ..),
+      ),
     ) => "UnknownType"
     Err(@parameter_binding.Value(@value.Decode(e))) => decode_outcome(e.kind)
     Err(@parameter_binding.Value(@value.ValueIssue(@value.UnexpectedNull, ..))) =>
@@ -104,22 +104,22 @@ fn outcome(
       @parameter_binding.ParameterIssue(
         @parameter_binding.NumericConstraint,
         ..
-      )
+      ),
     ) => "NumericConstraint"
     Err(
       @parameter_binding.ParameterIssue(
         @parameter_binding.DurationConstraint,
         ..
-      )
+      ),
     ) => "DurationConstraint"
     Err(
-      @parameter_binding.ParameterIssue(@parameter_binding.LengthConstraint, ..)
+      @parameter_binding.ParameterIssue(@parameter_binding.LengthConstraint, ..),
     ) => "LengthConstraint"
     Err(
       @parameter_binding.ParameterIssue(
         @parameter_binding.ReservedMetadataKey,
         ..
-      )
+      ),
     ) => "ReservedMetadataKey"
     Err(_) => "OtherError"
   }
@@ -191,7 +191,7 @@ test "all missing names are reported without exposing a partially ready set" {
   assert_true(
     @parameter_binding.bind(d, Some(cursor("{\"extra\":1}")), values_limit())
     is Err(
-      @parameter_binding.BindingInput(Supplied, @parameter_binding.Decode(_))
+      @parameter_binding.BindingInput(Supplied, @parameter_binding.Decode(_)),
     ),
   )
 }
@@ -244,8 +244,8 @@ test "integer and bounds impose no unintended safe integer ceiling" {
           @parameter_binding.ParameterIssue(
             @parameter_binding.NumericConstraint,
             ..
-          )
-        )
+          ),
+        ),
       ),
     )
   }
@@ -292,8 +292,8 @@ test "duration constraints follow ASCII token and positive safe millisecond rule
           @parameter_binding.ParameterIssue(
             @parameter_binding.DurationConstraint,
             ..
-          )
-        )
+          ),
+        ),
       ),
     )
   }
@@ -389,7 +389,7 @@ test "empty declarations and unsupported parameter domains fail closed" {
         limits(),
       )
       is Err(
-        @parameter_binding.ParameterIssue(@parameter_binding.InvalidName, ..)
+        @parameter_binding.ParameterIssue(@parameter_binding.InvalidName, ..),
       ),
     )
   }
@@ -482,9 +482,9 @@ test "diagnostics preserve original paths and values do not depend on mutable vi
         @parameter_binding.ParameterIssue(
           @parameter_binding.NumericConstraint,
           path~,
-          span~
-        )
-      )
+          span~,
+        ),
+      ),
     ) => {
       assert_eq(path, [@source.Key("p"), @source.Key("x")])
       assert_eq(span.start_byte, 10)
@@ -531,7 +531,7 @@ test "default failures point into declarations and literal business JSON is opaq
         @parameter_binding.NumericConstraint,
         path~,
         ..
-      )
+      ),
     ) =>
       assert_eq(path, [
         @source.Key("p"),
@@ -585,7 +585,7 @@ test "declaration preflight includes metadata defaults and raw normalization" {
   assert_true(
     @parameter_binding.read_declarations(Some(source), limits(nodes=5))
     is Err(
-      @parameter_binding.ParameterIssue(@parameter_binding.BudgetExceeded, ..)
+      @parameter_binding.ParameterIssue(@parameter_binding.BudgetExceeded, ..),
     ),
   )
   assert_true(
@@ -620,7 +620,7 @@ test "declaration preflight includes metadata defaults and raw normalization" {
   assert_true(
     @parameter_binding.read_declarations(Some(raw), limits())
     is Err(
-      @parameter_binding.ParameterIssue(@parameter_binding.InvalidNumber, ..)
+      @parameter_binding.ParameterIssue(@parameter_binding.InvalidNumber, ..),
     ),
   )
 }

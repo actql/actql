@@ -1,6 +1,6 @@
 ///|
 fn serialized_infer_fixture_program(
-  trailing_projection? : Bool = false,
+  trailing_projection~ : Bool = false,
 ) -> @publication_host.PreparedClientProgram {
   // Independently sealed Node crypto vector, not a product-derived oracle.
   let task =
@@ -181,7 +181,7 @@ test "generated Content and Infer share checked Plan components without syntheti
   )
   // Independent encoding of the component inventory: each real pure node
   // contributes once; neither barrier CID stands in for the entire AoA work.
-  let component_cid = (index : Int) => {
+  let component_cid = (index : Int32) => {
     match
       @canonical.object_field(
         @canonical.array_values(nodes)[index],
@@ -627,7 +627,8 @@ test "generated Content and Infer share checked Plan components without syntheti
   let terminal = fixture_finish(consumer)
   guard terminal is Complete(_, ..) else {
     let reason = match terminal {
-      Failed(Model(issue), ..) => "mixed Model: " + @debug.Debug::to_repr(issue).to_string()
+      Failed(Model(issue), ..) =>
+        "mixed Model: " + @debug.Debug::to_repr(issue).to_string()
       Failed(CallScope(ForeignInput), ..) => "mixed CallScope ForeignInput"
       Failed(CallScope(ForeignOwner), ..) => "mixed CallScope ForeignOwner"
       Failed(CallScope(UnsupportedBindings), ..) =>
@@ -879,8 +880,8 @@ fn serialized_infer_fixture_output(
 ///|
 fn serialized_infer_fixture_material(
   prepared : @publication_host.PreparedClientProgram,
-  run? : @publication_host.ClientCompiledRun? = None,
-  definition? : @publication.PublicationContract? = None,
+  run~ : @publication_host.ClientCompiledRun? = None,
+  definition~ : @publication.PublicationContract? = None,
 ) -> (
   @relation.CompletedOutput,
   @publication.GeneratedContentReference,

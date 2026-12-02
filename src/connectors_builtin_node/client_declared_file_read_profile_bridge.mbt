@@ -36,7 +36,7 @@ pub fn client_program_row_source_file_read_profile_construction_capacity(
   path : String?,
   items_path : Array[String],
   key_path : Array[String],
-  prior_profiles : Int,
+  prior_profiles : Int32,
 ) -> @execution.ExecutionCapacity? {
   let fields = declared_file_read_fields(
     identity, name, version, media_type, content_utf8, path, items_path, key_path,

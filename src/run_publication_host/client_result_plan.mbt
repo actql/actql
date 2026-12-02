@@ -5,11 +5,11 @@ pub struct ClientResultPlanIdentity {
   result_name : String
   unit_definition_cid : String
   unit_result_name : String
-  unit_result_ordinal : Int
+  unit_result_ordinal : Int32
   row_contract_cid : String
   priv owner : PreparedClientProgram
-  priv result : Int
-  priv codec_limits : (Int, Int, Int)
+  priv result : Int32
+  priv codec_limits : (Int32, Int32, Int32)
 }
 
 ///|
@@ -63,7 +63,7 @@ fn[C] emit_client_result_plan(
   result_name : String,
   unit_definition_cid : C,
   unit_result_name : String,
-  unit_result_ordinal : Int,
+  unit_result_ordinal : Int32,
   projection : Array[ClientResultProjectionField[C]],
   order : @results.PublicationOrder,
   row_contract_cid : C,
@@ -157,10 +157,10 @@ fn[C] emit_client_result_plan(
 /// occurrence. A graph root and physical placement remain Plan-level bindings.
 pub fn issue_prepared_client_result_plan(
   value : PreparedClientProgram,
-  result : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  result : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientResultPlanIdentity, ClientResultPlanIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
@@ -261,11 +261,11 @@ pub fn issue_prepared_client_result_plan(
 /// Lookup never reopens a physical Compute or delivery attempt.
 pub fn admit_prepared_client_result_plan(
   value : PreparedClientProgram,
-  result : Int,
+  result : Int32,
   saved_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientResultPlanIdentity, ClientResultPlanAdmissionIssue] {
   let issued = match
     issue_prepared_client_result_plan(
@@ -285,9 +285,9 @@ pub fn admit_prepared_client_result_plan(
 // helper issues no Plan, schema, CID, Resource or execution authority.
 fn client_result_plan_originals(
   value : PreparedClientProgram,
-  result : Int,
+  result : Int32,
 ) -> Result[
-  (Int, @results.ResultPort, String, String, Int, String),
+  (Int32, @results.ResultPort, String, String, Int32, String),
   ClientResultPlanIssue,
 ] {
   let graph = value.graph
@@ -353,11 +353,11 @@ fn[C] client_result_plan_projection(
 /// The same checked port/order/field association feeds the actual issuer.
 pub fn measure_prepared_client_result_plan(
   value : PreparedClientProgram,
-  result : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(Int, Int, Int), ClientResultPlanIssue] {
+  result : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int32, Int32, Int32), ClientResultPlanIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }

@@ -23,7 +23,7 @@ pub fn prepare_installed_arena_sqlite_reply(
   domain : InstalledArenaDomain,
   path : String,
   heap_bytes : Int64,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> InstalledArenaSqliteReply {
   let (original, issue) = match
     host.prepare_sqlite_library(domain, path, heap_bytes, diagnostic_ceiling) {
@@ -94,7 +94,7 @@ pub fn InstalledArenaSqliteReply::original_library(
 ///|
 pub fn InstalledArenaSqliteReply::operation_tag(
   self : InstalledArenaSqliteReply,
-) -> Int {
+) -> Int32 {
   match self.operation {
     PrepareSqlite => 1
     ObserveSqlite => 2
@@ -107,12 +107,12 @@ pub fn InstalledArenaSqliteReply::operation_tag(
 /// description is explanation only; it is never parsed for an outcome/ACK.
 pub fn InstalledArenaSqliteReply::issue_family(
   self : InstalledArenaSqliteReply,
-) -> Int {
+) -> Int32 {
   sqlite_reply_issue_family(self.issue)
 }
 
 ///|
-fn sqlite_reply_issue_family(issue : InstalledArenaSqliteIssue?) -> Int {
+fn sqlite_reply_issue_family(issue : InstalledArenaSqliteIssue?) -> Int32 {
   match issue {
     None => 0
     Some(Domain(@bootstrap.Bootstrap(issue))) =>

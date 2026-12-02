@@ -18,13 +18,13 @@ pub struct PublicationTerm {
 ///|
 struct PublicationOrder {
   results : CheckedResults
-  index : Int
+  index : Int32
   strategy : OrderStrategy
   terms : Array[PublicationTerm]
   inherited : @pipeline.LogicalOrder?
   key : @evidence.KeyedRelation?
-  work : Int
-  text_bytes : Int
+  work : Int32
+  text_bytes : Int32
 }
 
 ///|
@@ -33,12 +33,12 @@ pub fn publication_strategy(p : PublicationOrder) -> OrderStrategy {
 }
 
 ///|
-pub fn publication_term_count(p : PublicationOrder) -> Int {
+pub fn publication_term_count(p : PublicationOrder) -> Int32 {
   p.terms.length()
 }
 
 ///|
-pub fn publication_term_at(p : PublicationOrder, i : Int) -> PublicationTerm? {
+pub fn publication_term_at(p : PublicationOrder, i : Int32) -> PublicationTerm? {
   p.terms.get(i)
 }
 
@@ -80,12 +80,12 @@ pub fn publication_results(p : PublicationOrder) -> CheckedResults {
 }
 
 ///|
-pub fn publication_result_index(p : PublicationOrder) -> Int {
+pub fn publication_result_index(p : PublicationOrder) -> Int32 {
   p.index
 }
 
 ///|
-pub fn publication_order_usage(p : PublicationOrder) -> (Int, Int) {
+pub fn publication_order_usage(p : PublicationOrder) -> (Int32, Int32) {
   (p.work, p.text_bytes)
 }
 
@@ -94,9 +94,9 @@ pub fn publication_order_usage(p : PublicationOrder) -> (Int, Int) {
 /// and key validation obligations. Does not emit a Plan or execute a sort.
 pub fn resolve_publication_order(
   results : CheckedResults,
-  index : Int,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  index : Int32,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[PublicationOrder, Issue] {
   try {
     if max_work < 0 || max_text_bytes < 0 {

@@ -1,10 +1,12 @@
 ///|
 test "one original Array push quotes only additional backing and keeps existing capacity separate" {
-  let values : Array[Int] = []
+  let values : Array[Int32] = []
   for i in 0..<33 {
     let length = values.length()
     let capacity = values.capacity()
-    let q = @decode_shape.reference_array_push_construction_extent(length, capacity).unwrap()
+    let q = @decode_shape.reference_array_push_construction_extent(
+      length, capacity,
+    ).unwrap()
     if length < capacity {
       assert_eq(q.record_headers, 0L)
       assert_eq(q.reference_slots, 0L)
@@ -21,6 +23,10 @@ test "one original Array push quotes only additional backing and keeps existing 
     @decode_shape.reference_array_push_construction_extent(0, 1024).unwrap().reference_slots,
     0L,
   )
-  assert_true(@decode_shape.reference_array_push_construction_extent(2, 1) is None)
-  assert_true(@decode_shape.reference_array_push_construction_extent(-1, 0) is None)
+  assert_true(
+    @decode_shape.reference_array_push_construction_extent(2, 1) is None,
+  )
+  assert_true(
+    @decode_shape.reference_array_push_construction_extent(-1, 0) is None,
+  )
 }

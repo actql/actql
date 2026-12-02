@@ -72,7 +72,8 @@ test "normal Request terminal selects the original Pure inventory and consumes c
   assert_true(
     (Ok(finish_request_computation_preparation(parent, input)) catch {
       issue => Err(issue)
-    }) is Err(Preparation(WrongPhase)),
+    })
+    is Err(Preparation(WrongPhase)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), usage)
   // Prepared remains private to this same working parent until funded Plan/borrow.
@@ -118,7 +119,8 @@ test "normal Request terminal selects the original Effect inventory Parameters a
   assert_true(
     (Ok(finish_request_computation_preparation(parent, input)) catch {
       issue => Err(issue)
-    }) is Err(Preparation(WrongPhase)),
+    })
+    is Err(Preparation(WrongPhase)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), usage)
   abort_request_preparation_after_cleanup(parent).unwrap()

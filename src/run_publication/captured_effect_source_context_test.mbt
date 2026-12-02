@@ -2,7 +2,7 @@
 // Real publication fixtures exercise the public projection and refusal paths.
 // No Store custody, current authorization or physical completion is supplied.
 fn source_context_fixture(
-  prepared? : Bool = false,
+  prepared~ : Bool = false,
 ) -> (
   CapturedRunTestChain,
   @run_publication.PublicationContract,
@@ -92,7 +92,10 @@ test "Source context producers preserve the public unbound Result projection and
       captured,
       ordering_test_cid("d"),
     ).unwrap()
-    assert_eq(@run_publication.publication_contract_name(result), "result_artifact")
+    assert_eq(
+      @run_publication.publication_contract_name(result),
+      "result_artifact",
+    )
     assert_eq(
       @run_publication.publication_contract_json(result),
       @run_publication.publication_contract_json(legacy_result),
@@ -108,7 +111,9 @@ test "Source context producers preserve the public unbound Result projection and
 ///|
 test "separately admitted equal capture Preview and invocation retain full projection semantics" {
   let (chain, captured, preview, source) = source_context_fixture()
-  let (bytes, nodes, depth) = @run_publication.publication_contract_wire_usage(captured).unwrap()
+  let (bytes, nodes, depth) = @run_publication.publication_contract_wire_usage(
+    captured,
+  ).unwrap()
   let other_captured = @run_publication.admit_publication_contract(
     "captured_run",
     @run_publication.publication_contract_json(captured),
@@ -151,7 +156,9 @@ test "separately admitted equal capture Preview and invocation retain full proje
 ///|
 test "Source context reuse preserves explicit small limits and foreign member Store artifact and context refusal" {
   let (chain, captured, preview, source) = source_context_fixture()
-  let (bytes, nodes, depth) = @run_publication.publication_contract_wire_usage(captured).unwrap()
+  let (bytes, nodes, depth) = @run_publication.publication_contract_wire_usage(
+    captured,
+  ).unwrap()
   assert_true(bytes > 1024 && nodes > 1 && depth > 1)
   for
     (small_bytes, small_nodes, small_depth) in [

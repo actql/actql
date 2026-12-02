@@ -1,9 +1,9 @@
 ///|
 pub(all) struct ExpressionLimits {
   lexical : LexicalLimits
-  max_nodes : Int
-  max_depth : Int
-  max_work : Int
+  max_nodes : Int32
+  max_depth : Int32
+  max_work : Int32
 }
 
 ///|
@@ -26,7 +26,7 @@ pub(all) enum ExpressionKind {
   // A checked syntax-only parallel view of the SAME producer row. Neither
   // node is parsed from an authored function/identifier spelling.
   ContextualIntegerReference(Array[NamePart], NamePart)
-  ContextualIntegerCompanion(Int, NamePart?)
+  ContextualIntegerCompanion(Int32, NamePart?)
   StringLiteral(String)
   JsonLiteral(String)
   DateLiteral(String)
@@ -34,19 +34,19 @@ pub(all) enum ExpressionKind {
   TimestampLiteral(String)
   Reference(Array[NamePart])
   ParameterReference(String)
-  Property(Int, NamePart)
-  ArrayOffset(Int, Int, Bool)
-  Unary(String, Int)
-  Binary(String, Int, Int)
-  Call(Array[NamePart], Array[Int])
-  ArrayConstructor(Array[Int], ArrayElementType?)
-  StructConstructor(Array[(NamePart, Int)])
-  Parenthesized(Int)
-  Predicate(String, Array[Int])
-  SearchedCase(Array[(Int, Int)], Int)
-  SimpleCase(Int, Array[(Int, Int)], Int)
-  Cast(Int, CastType)
-  Interval(Int, String)
+  Property(Int32, NamePart)
+  ArrayOffset(Int32, Int32, Bool)
+  Unary(String, Int32)
+  Binary(String, Int32, Int32)
+  Call(Array[NamePart], Array[Int32])
+  ArrayConstructor(Array[Int32], ArrayElementType?)
+  StructConstructor(Array[(NamePart, Int32)])
+  Parenthesized(Int32)
+  Predicate(String, Array[Int32])
+  SearchedCase(Array[(Int32, Int32)], Int32)
+  SimpleCase(Int32, Array[(Int32, Int32)], Int32)
+  Cast(Int32, CastType)
+  Interval(Int32, String)
 }
 
 ///|
@@ -68,42 +68,45 @@ pub(all) enum CastType {
   Number
   Signed64
   Timestamp
-  Decimal(Int, Int)
+  Decimal(Int32, Int32)
   Array(ArrayElementType)
 }
 
 ///|
 pub struct ExpressionNode {
   kind : ExpressionKind
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 ///|
 struct Expression {
   source : Tokens
   nodes : Array[ExpressionNode]
-  root : Int
-  work : Int
+  root : Int32
+  work : Int32
 }
 
 ///|
-pub fn expression_root(expression : Expression) -> Int {
+pub fn expression_root(expression : Expression) -> Int32 {
   expression.root
 }
 
 ///|
-pub fn expression_node_count(expression : Expression) -> Int {
+pub fn expression_node_count(expression : Expression) -> Int32 {
   expression.nodes.length()
 }
 
 ///|
-pub fn expression_work(expression : Expression) -> Int {
+pub fn expression_work(expression : Expression) -> Int32 {
   expression.work
 }
 
 ///|
-pub fn expression_node(expression : Expression, index : Int) -> ExpressionNode? {
+pub fn expression_node(
+  expression : Expression,
+  index : Int32,
+) -> ExpressionNode? {
   if index < 0 || index >= expression.nodes.length() {
     return None
   }
@@ -128,7 +131,7 @@ pub fn expression_node(expression : Expression, index : Int) -> ExpressionNode? 
 
 ///|
 // A child retains the parsed owner and source spans; it is never reparsed.
-pub fn expression_child(expression : Expression, index : Int) -> Expression? {
+pub fn expression_child(expression : Expression, index : Int32) -> Expression? {
   expression_subtree(expression, index, [])
 }
 
@@ -137,7 +140,7 @@ pub fn expression_child(expression : Expression, index : Int) -> Expression? {
 // This preserves source spans and work evidence; it does not evaluate an AST.
 pub fn expression_with_field_bindings(
   expression : Expression,
-  bindings : Array[(Int, NamePart)],
+  bindings : Array[(Int32, NamePart)],
 ) -> Expression? {
   expression_subtree(expression, expression.root, bindings)
 }
@@ -145,8 +148,8 @@ pub fn expression_with_field_bindings(
 ///|
 fn expression_subtree(
   expression : Expression,
-  index : Int,
-  bindings : Array[(Int, NamePart)],
+  index : Int32,
+  bindings : Array[(Int32, NamePart)],
 ) -> Expression? {
   if index < 0 || index >= expression.nodes.length() {
     return None
@@ -264,7 +267,7 @@ fn expression_subtree(
 ///|
 pub fn expression_origin(
   expression : Expression,
-  index : Int,
+  index : Int32,
 ) -> @origin.Origin? {
   if index < 0 || index >= expression.nodes.length() {
     return None
@@ -275,34 +278,34 @@ pub fn expression_origin(
 
 ///|
 priv enum ExpressionFrame {
-  Enter(Int, Int)
-  Tail(Int, Int, Int)
-  Prefix(String, Int)
-  BinaryRight(String, Int, Int, Int)
-  CloseGroup(Int)
-  Argument(Array[NamePart], Array[Int], Int, Int)
-  ArrayItem(Array[Int], ArrayElementType?, Int, Int)
-  StructItem(Array[(NamePart, Int)], Int, Int)
-  OffsetIndex(Int, Bool, Bool, Int, Int)
-  BetweenLower(Int, Bool, Int, Int)
-  BetweenUpper(Int, Int, Bool, Int, Int)
-  InItem(Int, Bool, Array[Int], Int, Int)
-  InUnnest(Int, Bool, Int, Int)
-  IsDistinct(Int, Bool, Int, Int)
-  CaseOperand(Int, Int)
-  CaseCondition(Int, Array[(Int, Int)], Int, Int)
-  CaseValue(Int, Array[(Int, Int)], Int, Int, Int)
-  CaseElse(Int, Array[(Int, Int)], Int)
-  CastTarget(Int)
-  ExtractValue(Array[NamePart], Int, Int)
-  IntervalUnit(Int)
+  Enter(Int32, Int32)
+  Tail(Int32, Int32, Int32)
+  Prefix(String, Int32)
+  BinaryRight(String, Int32, Int32, Int32)
+  CloseGroup(Int32)
+  Argument(Array[NamePart], Array[Int32], Int32, Int32)
+  ArrayItem(Array[Int32], ArrayElementType?, Int32, Int32)
+  StructItem(Array[(NamePart, Int32)], Int32, Int32)
+  OffsetIndex(Int32, Bool, Bool, Int32, Int32)
+  BetweenLower(Int32, Bool, Int32, Int32)
+  BetweenUpper(Int32, Int32, Bool, Int32, Int32)
+  InItem(Int32, Bool, Array[Int32], Int32, Int32)
+  InUnnest(Int32, Bool, Int32, Int32)
+  IsDistinct(Int32, Bool, Int32, Int32)
+  CaseOperand(Int32, Int32)
+  CaseCondition(Int32, Array[(Int32, Int32)], Int32, Int32)
+  CaseValue(Int32, Array[(Int32, Int32)], Int32, Int32, Int32)
+  CaseElse(Int32, Array[(Int32, Int32)], Int32)
+  CastTarget(Int32)
+  ExtractValue(Array[NamePart], Int32, Int32)
+  IntervalUnit(Int32)
 }
 
 ///|
 fn case_expression(
-  operand : Int,
-  branches : Array[(Int, Int)],
-  otherwise : Int,
+  operand : Int32,
+  branches : Array[(Int32, Int32)],
+  otherwise : Int32,
 ) -> ExpressionKind {
   if operand < 0 {
     SearchedCase(branches, otherwise)
@@ -313,7 +316,7 @@ fn case_expression(
 
 ///|
 priv suberror ExpressionAbort {
-  ExpressionAbort(String, Int)
+  ExpressionAbort(String, Int32)
   ExpressionDiagnostic(Diagnostic)
 }
 
@@ -322,14 +325,14 @@ priv struct ExpressionParser {
   source : Tokens
   limits : ExpressionLimits
   nodes : Array[ExpressionNode]
-  depths : Array[Int]
-  mut offset : Int
-  mut work : Int
-  mut embedded_nodes : Int
+  depths : Array[Int32]
+  mut offset : Int32
+  mut work : Int32
+  mut embedded_nodes : Int32
   stop_before_star : Bool
   stop_before_membership_subquery : Bool
-  primary : ((Int, ExpressionLimits) -> Result[
-    (NamePart, Int, Int, Int)?,
+  primary : ((Int32, ExpressionLimits) -> Result[
+    (NamePart, Int32, Int32, Int32)?,
     Diagnostic,
   ])?
 }
@@ -361,7 +364,7 @@ fn fixed_interval_unit(name : String) -> String? {
 }
 
 ///|
-fn timestamp_unit_call(path : Array[NamePart], arguments : Int) -> String? {
+fn timestamp_unit_call(path : Array[NamePart], arguments : Int32) -> String? {
   guard path is [{ value: name, .. }] else { return None }
   if arguments == 1 &&
     name.length() == 15 &&
@@ -379,7 +382,7 @@ fn timestamp_unit_call(path : Array[NamePart], arguments : Int) -> String? {
 ///|
 fn date_part_operand(
   path : Array[NamePart],
-  arguments : Int,
+  arguments : Int32,
   token : Token,
 ) -> String? {
   guard path is [{ value: name, .. }] && token.value is Word(part) else {
@@ -433,9 +436,9 @@ fn ExpressionParser::spend(
 fn ExpressionParser::add(
   self : ExpressionParser,
   kind : ExpressionKind,
-  start : Int,
-  end : Int,
-) -> Int raise ExpressionAbort {
+  start : Int32,
+  end : Int32,
+) -> Int32 raise ExpressionAbort {
   if self.nodes.length() + self.embedded_nodes >= self.limits.max_nodes {
     raise ExpressionAbort("Expression node limit", start)
   }
@@ -498,7 +501,7 @@ fn ExpressionParser::add(
 }
 
 ///|
-fn infix(token : Token) -> (String, Int)? {
+fn infix(token : Token) -> (String, Int32)? {
   match token.value {
     Word(name) =>
       match upper_ascii(name) {
@@ -586,7 +589,7 @@ fn ExpressionParser::array_element_type(
 ///|
 fn ExpressionParser::small_integer(
   self : ExpressionParser,
-) -> Int raise ExpressionAbort {
+) -> Int32 raise ExpressionAbort {
   let token = self.advance()
   match token.value {
     Numeric(text) => {
@@ -639,7 +642,7 @@ fn ExpressionParser::path(
 fn ExpressionParser::string_chunks(
   self : ExpressionParser,
   first : Token,
-) -> (String, Int) raise ExpressionAbort {
+) -> (String, Int32) raise ExpressionAbort {
   guard first.value is Text(value) else {
     raise ExpressionAbort("Expected String literal", first.start)
   }
@@ -692,7 +695,7 @@ fn canonical_sql_date(text : String) -> String? {
 // Explicit Pratt continuations bound heap work without recursive native calls.
 fn ExpressionParser::expression(
   self : ExpressionParser,
-) -> Int raise ExpressionAbort {
+) -> Int32 raise ExpressionAbort {
   let frames : Array[ExpressionFrame] = [Enter(1, 1)]
   let mut result = -1
   while frames.pop() is Some(frame) {
@@ -1443,7 +1446,7 @@ fn ExpressionParser::expression(
 pub fn parse_expression(
   text : String,
   limits : ExpressionLimits,
-  source_path? : String = "<query>",
+  source_path~ : String = "<query>",
 ) -> Result[Expression, Diagnostic] {
   if [limits.max_nodes, limits.max_depth, limits.max_work].any(n => {
       n < 0 || n == 2147483647
@@ -1481,11 +1484,11 @@ pub fn parse_expression(
 // stream. No expression is serialized back to text for another parse pass.
 fn parse_fragment(
   source : Tokens,
-  offset : Int,
+  offset : Int32,
   limits : ExpressionLimits,
-  stop_before_star? : Bool = false,
-  stop_before_membership_subquery? : Bool = false,
-) -> Result[(Expression, Int), Diagnostic] {
+  stop_before_star~ : Bool = false,
+  stop_before_membership_subquery~ : Bool = false,
+) -> Result[(Expression, Int32), Diagnostic] {
   match
     parse_fragment_resolved(
       source,
@@ -1503,15 +1506,15 @@ fn parse_fragment(
 ///|
 fn parse_fragment_resolved(
   source : Tokens,
-  offset : Int,
+  offset : Int32,
   limits : ExpressionLimits,
-  primary : ((Int, ExpressionLimits) -> Result[
-    (NamePart, Int, Int, Int)?,
+  primary : ((Int32, ExpressionLimits) -> Result[
+    (NamePart, Int32, Int32, Int32)?,
     Diagnostic,
   ])?,
-  stop_before_star? : Bool = false,
-  stop_before_membership_subquery? : Bool = false,
-) -> Result[(Expression, Int, Int), Diagnostic] {
+  stop_before_star~ : Bool = false,
+  stop_before_membership_subquery~ : Bool = false,
+) -> Result[(Expression, Int32, Int32), Diagnostic] {
   let parser : ExpressionParser = {
     source,
     limits,

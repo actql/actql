@@ -7,7 +7,7 @@ test "Effect source issuer binds checked export facts without public name" {
   let logical = final_test_receipt_field(public_value, "logical_result_cid")
   let schema = final_test_receipt_field(public_value, "result_schema_cid")
   let retention = manifest_test_retention(ordering_test_cid("e"))
-  let issue = fn(name : String, binding : String, rows : Int) {
+  let issue = fn(name : String, binding : String, rows : Int32) {
     @run_publication.issue_effect_source_artifact(
       chain.invocation,
       retention,
@@ -30,7 +30,10 @@ test "Effect source issuer binds checked export facts without public name" {
       "rows",
       ordering_test_cid("d"),
     ).unwrap(),
-    (@run_publication.publication_contract_identity(artifact), ordering_test_cid("a")),
+    (
+      @run_publication.publication_contract_identity(artifact),
+      ordering_test_cid("a"),
+    ),
   )
   assert_true(
     @run_publication.effect_source_artifact_preview_binding(
@@ -68,10 +71,15 @@ test "Effect source issuer binds checked export facts without public name" {
     )
     is Err(EffectSourceWrongContract),
   )
-  assert_true(@run_publication.publication_contract_name(artifact) == "effect_source_artifact")
+  assert_true(
+    @run_publication.publication_contract_name(artifact) ==
+    "effect_source_artifact",
+  )
   assert_true(
     @run_publication.publication_contract_identity(artifact) ==
-    @run_publication.publication_contract_identity(final_test_source_artifact(chain)),
+    @run_publication.publication_contract_identity(
+      final_test_source_artifact(chain),
+    ),
   )
   assert_true(
     @run_publication.publication_contract_identity(
@@ -103,7 +111,11 @@ test "captured Effect source matches only the same completed Result facts" {
   let chain = captured_run_test_chain()
   let source = final_test_source(chain, final_test_preview(chain))
   assert_true(
-    @run_publication.captured_effect_source_matches_result_facts(source, chain.artifact, "rows"),
+    @run_publication.captured_effect_source_matches_result_facts(
+      source,
+      chain.artifact,
+      "rows",
+    ),
   )
   assert_false(
     @run_publication.captured_effect_source_matches_result_facts(
@@ -120,7 +132,9 @@ test "captured Effect source matches only the same completed Result facts" {
     ),
   )
   let body = @json.object_without_field(
-    captured_test_value(@run_publication.publication_contract_json(chain.artifact)),
+    captured_test_value(
+      @run_publication.publication_contract_json(chain.artifact),
+    ),
     "result_artifact_cid",
   ).unwrap()
   let changed = @run_publication.seal_publication_contract(
@@ -134,7 +148,9 @@ test "captured Effect source matches only the same completed Result facts" {
     32,
   ).unwrap()
   assert_false(
-    @run_publication.captured_effect_source_matches_result_facts(source, changed, "rows"),
+    @run_publication.captured_effect_source_matches_result_facts(
+      source, changed, "rows",
+    ),
   )
 }
 
@@ -148,7 +164,7 @@ test "Effect Table source Artifact is exclusive and preserves Result bytes" {
   )
   let logical = final_test_receipt_field(artifact_value, "logical_result_cid")
   let schema = final_test_receipt_field(artifact_value, "result_schema_cid")
-  let issue = (name : String, count : Int) => {
+  let issue = (name : String, count : Int32) => {
     @run_publication.issue_effect_table_input_artifact(
       chain.invocation,
       retention,
@@ -166,7 +182,9 @@ test "Effect Table source Artifact is exclusive and preserves Result bytes" {
   let table = issue("rows", 1).unwrap()
   let table_cid = @run_publication.publication_contract_identity(table)
   let ordinary_cid = @run_publication.publication_contract_identity(ordinary)
-  let invocation_cid = @run_publication.publication_contract_identity(chain.invocation)
+  let invocation_cid = @run_publication.publication_contract_identity(
+    chain.invocation,
+  )
   assert_true(table_cid != ordinary_cid)
   assert_eq(
     @run_publication.publication_contract_json(table),
@@ -254,7 +272,9 @@ test "Effect Table source admission matches typed Preview and exact export facts
       placeholder,
       placeholder,
       plan=false,
-      artifact_cid=Some(@run_publication.publication_contract_identity(chain.artifact)),
+      artifact_cid=Some(
+        @run_publication.publication_contract_identity(chain.artifact),
+      ),
     )
     .replace(old="\"source_result\":", new="\"source_table_input\":")
     .replace(old="\"effect_kind\":\"update\"", new="\"effect_kind\":\"store\"")
@@ -303,7 +323,11 @@ test "Effect Table source admission matches typed Preview and exact export facts
     ),
   )
   assert_false(
-    @run_publication.captured_effect_source_matches_result_facts(source, chain.artifact, "rows"),
+    @run_publication.captured_effect_source_matches_result_facts(
+      source,
+      chain.artifact,
+      "rows",
+    ),
   )
   assert_true(admit(final_test_source_artifact(chain)) is Err(_))
   assert_true(
@@ -333,7 +357,13 @@ test "Effect Table source admission matches typed Preview and exact export facts
       [chain.artifact],
     ),
   )
-  assert_false(@run_publication.captured_effect_source_recovery_inventory_valid(preview, [], []))
+  assert_false(
+    @run_publication.captured_effect_source_recovery_inventory_valid(
+      preview,
+      [],
+      [],
+    ),
+  )
   assert_false(
     @run_publication.captured_effect_source_inventory_from_artifacts_valid(
       preview,

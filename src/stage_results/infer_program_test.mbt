@@ -29,7 +29,7 @@ fn infer_program_tasks() -> @environment.ModelTasks {
 ///|
 fn infer_program_source(
   keep : Bool,
-  structured_join? : Bool = false,
+  structured_join~ : Bool = false,
 ) -> @parameters.Source {
   let tail = if keep {
     (
@@ -54,10 +54,14 @@ fn infer_program_source(
 }
 
 ///|
-fn infer_program_pipeline(wiring : @stage_results.ResultWiring) -> @pipeline.CheckedPipeline {
+fn infer_program_pipeline(
+  wiring : @stage_results.ResultWiring,
+) -> @pipeline.CheckedPipeline {
   @collection.pipeline(
     @parameters.collection(
-      @stage_results.stage_port_source(@stage_results.wiring_stage_at(wiring, 0).unwrap()),
+      @stage_results.stage_port_source(
+        @stage_results.wiring_stage_at(wiring, 0).unwrap(),
+      ),
     ),
   )
 }

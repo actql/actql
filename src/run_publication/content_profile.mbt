@@ -15,8 +15,8 @@ pub(all) enum ContentSerializationIssue {
   ContentInvalidOption(String)
   ContentInvalidFields
   ContentConditionalCsv(String)
-  ContentMissingRequired(Int)
-  ContentForeignValue(Int)
+  ContentMissingRequired(Int32)
+  ContentForeignValue(Int32)
   ContentReferenceUnavailable
   ContentInputUnavailableIssue
   ContentIncompleteInput
@@ -34,23 +34,23 @@ struct ContentSerializationProfile {
   format : ContentFormat
   name : String
   fields : Array[@schema.Field]
-  columns : Array[Int]
+  columns : Array[Int32]
   header : Bool
   delimiter : String
   null_marker : String
   bom : Bool
   line_ending : String
-  work : Int
+  work : Int32
 }
 
 ///|
 pub(all) struct ContentProfileLimits {
-  max_fields : Int
-  max_name_bytes : Int
-  max_work : Int
-  max_options_bytes : Int
-  max_options_nodes : Int
-  max_options_depth : Int
+  max_fields : Int32
+  max_name_bytes : Int32
+  max_work : Int32
+  max_options_bytes : Int32
+  max_options_nodes : Int32
+  max_options_depth : Int32
 }
 
 ///|
@@ -163,7 +163,7 @@ pub fn prepare_content_serialization_profile(
   }
   let checked_fields = []
   let columns = []
-  let seen : Map[Int, Unit] = Map([])
+  let seen : Map[Int32, Unit] = Map([])
   for name in fields {
     if name.length() > limits.max_name_bytes ||
       @scalar.admit_utf8_length(name, limits.max_name_bytes) is Err(_) {
@@ -171,7 +171,7 @@ pub fn prepare_content_serialization_profile(
     }
     // The schema's ordinary reference-name rules decide resolution. Presence
     // comes from the declaration, never from a sampled row or nullable flag.
-    let mut found : Int? = None
+    let mut found : Int32? = None
     for column in 0..<@schema.field_count(schema) {
       if work >= limits.max_work {
         return Err(ContentInvalidLimits)
@@ -215,7 +215,7 @@ pub fn prepare_content_serialization_profile(
 /// Bounded profile preparation work, charged by the consuming checker.
 pub fn content_serialization_profile_work(
   profile : ContentSerializationProfile,
-) -> Int {
+) -> Int32 {
   profile.work
 }
 

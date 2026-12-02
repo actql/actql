@@ -17,7 +17,11 @@ fn bound_fixture(
   match
     @parameter.bind(
       @parameters.declarations(
-        @program_references.parameters(@program_references.program_index(@program_references.usage_inventory(usage))),
+        @program_references.parameters(
+          @program_references.program_index(
+            @program_references.usage_inventory(usage),
+          ),
+        ),
       ),
       Some(cursor),
       { max_nodes: 1000, max_depth: 100, max_text_bytes: 10000, },
@@ -28,7 +32,7 @@ fn bound_fixture(
 }
 
 ///|
-fn value_usage(empty? : Bool = false) -> @program_references.DeclarationUsage {
+fn value_usage(empty~ : Bool = false) -> @program_references.DeclarationUsage {
   let (requests, stages) = fixture(used_bindings=true, empty~)
   @program_references.check_declaration_usage(
     @program_references.prepare(requests, stages, caps()).unwrap(),
@@ -47,9 +51,15 @@ fn value_text(value : @parameters.BoundIndex) -> String raise {
 test "all stage value projections share one exact admitted binding set" {
   let usage = value_usage()
   let values = bound_fixture(usage, "{\"m\":2,\"n\":7}")
-  let bound = @program_references.bind_parameter_values(usage, values, max_work=9000000).unwrap()
+  let bound = @program_references.bind_parameter_values(
+    usage,
+    values,
+    max_work=9000000,
+  ).unwrap()
   assert_true(physical_equal(@program_references.parameter_usage(bound), usage))
-  assert_true(physical_equal(@program_references.parameter_values(bound), values))
+  assert_true(
+    physical_equal(@program_references.parameter_values(bound), values),
+  )
   let program = @program_references.program_parameter_values(bound)
   let a = @program_references.stage_parameter_values(bound, 0).unwrap()
   let b = @program_references.stage_parameter_values(bound, 1).unwrap()
@@ -59,7 +69,12 @@ test "all stage value projections share one exact admitted binding set" {
   assert_true(
     physical_equal(
       @parameters.bound_index(a),
-      @program_references.parameters(@program_references.stage_index(@program_references.usage_inventory(usage), 0).unwrap()),
+      @program_references.parameters(
+        @program_references.stage_index(
+          @program_references.usage_inventory(usage),
+          0,
+        ).unwrap(),
+      ),
     ),
   )
   assert_eq(
@@ -74,14 +89,18 @@ test "all stage value projections share one exact admitted binding set" {
   assert_true(@program_references.stage_parameter_values(bound, -1) is None)
   assert_true(@program_references.stage_parameter_values(bound, 2) is None)
   // One shared two-value preparation, five selected entries, two stage visits.
-  assert_eq(@program_references.parameter_work(bound), @program_references.usage_work(usage) + 9)
+  assert_eq(
+    @program_references.parameter_work(bound),
+    @program_references.usage_work(usage) + 9,
+  )
   let changed = @program_references.bind_parameter_values(
     usage,
     bound_fixture(usage, "{\"m\":2,\"n\":8}"),
     max_work=9000000,
   ).unwrap()
   assert_true(
-    value_text(@program_references.program_parameter_values(changed)) != value_text(program),
+    value_text(@program_references.program_parameter_values(changed)) !=
+    value_text(program),
   )
   assert_eq(
     value_text(@program_references.stage_parameter_values(changed, 1).unwrap()),
@@ -101,10 +120,12 @@ test "Program value binding rejects foreign owners and late work exhaustion" {
     exact,
   )
   assert_true(
-    @program_references.bind_parameter_values(usage, values, max_work=exact - 1) is Err(WorkLimit),
+    @program_references.bind_parameter_values(usage, values, max_work=exact - 1)
+    is Err(WorkLimit),
   )
   assert_true(
-    @program_references.bind_parameter_values(usage, values, max_work=-1) is Err(InvalidLimits),
+    @program_references.bind_parameter_values(usage, values, max_work=-1)
+    is Err(InvalidLimits),
   )
   let foreign = bound_fixture(value_usage(), "{\"m\":2,\"n\":7}")
   assert_true(

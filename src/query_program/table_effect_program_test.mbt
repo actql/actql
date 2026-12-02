@@ -53,14 +53,18 @@ test "Table lowering rejects missing ambiguous and incompatible bindings" {
     is Err(TableWriteBinding(UnknownTable)),
   )
   assert_true(
-    @query_program.compile(query, context, construction_limits(), table_writes=[create, create])
+    @query_program.compile(query, context, construction_limits(), table_writes=[
+      create, create,
+    ])
     is Err(TableWriteBinding(AmbiguousTable)),
   )
   let replace = table_write_fixture(
     Replace("12345678-1234-1234-1234-123456789abc", "sha256:" + "d".repeat(64)),
   )
   assert_true(
-    @query_program.compile(query, context, construction_limits(), table_writes=[replace])
+    @query_program.compile(query, context, construction_limits(), table_writes=[
+      replace,
+    ])
     is Err(TableWriteBinding(ActionMismatch)),
   )
 }

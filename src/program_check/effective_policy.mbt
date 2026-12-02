@@ -157,14 +157,14 @@ pub fn effective_policy_classification(
 }
 
 ///|
-pub fn effective_policy_occurrence_count(value : EffectivePolicy) -> Int {
+pub fn effective_policy_occurrence_count(value : EffectivePolicy) -> Int32 {
   value.occurrences.length()
 }
 
 ///|
 pub fn effective_policy_occurrence_at(
   value : EffectivePolicy,
-  index : Int,
+  index : Int32,
 ) -> SourcePolicyOccurrence? {
   value.occurrences.get(index)
 }
@@ -191,10 +191,10 @@ pub fn emit_effective_policy(
 fn emit_effective_policy_parts(
   classification : @environment.DataClassification,
   unknown : Bool,
-  sources : Int,
-  source_at : (Int) -> String,
-  responses : Int,
-  response_at : (Int) -> String,
+  sources : Int32,
+  source_at : (Int32) -> String,
+  responses : Int32,
+  response_at : (Int32) -> String,
   writer : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
@@ -231,14 +231,14 @@ fn emit_effective_policy_parts(
 ///|
 /// Borrow the exact deduplicated policy references without a wire parse or copy.
 /// Occurrence correspondence remains in this same original effective policy.
-pub fn effective_policy_source_count(value : EffectivePolicy) -> Int {
+pub fn effective_policy_source_count(value : EffectivePolicy) -> Int32 {
   value.sources.length()
 }
 
 ///|
 pub fn effective_policy_source_at(
   value : EffectivePolicy,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.sources.get(index)
 }

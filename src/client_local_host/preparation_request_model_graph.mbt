@@ -65,10 +65,10 @@ pub fn[I] prepare_request_model_graph(
   contracts : ClientInstalledSequenceContracts,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
-  serialization? : @publication_host.ClientSerializationPlanGraph? = None,
-  caller_material? : @execution.PreparationRepresentationUnits? = None,
-  keyed_native_profile? : @publication.PublicationContract? = None,
-  keyed_file_declarations? : Array[@row_source_host.RowDeclaration]? = None,
+  serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
+  caller_material~ : @execution.PreparationRepresentationUnits? = None,
+  keyed_native_profile~ : @publication.PublicationContract? = None,
+  keyed_file_declarations~ : Array[@row_source_host.RowDeclaration]? = None,
 ) -> @publication_host.ClientInferPlanGraph raise ClientRequestProgramPlanIssue {
   let prepared : ClientLocalSequenceOwner = match owner.phase {
     ModelPlanReserved => {
@@ -192,7 +192,7 @@ pub fn[I] prepare_request_model_graph(
     (
       None,
       Some(
-        RequestModelGraph(old_manifests, old_limits, old_contracts, original)
+        RequestModelGraph(old_manifests, old_limits, old_contracts, original),
       ),
     ) => {
       guard multi is Some(occurrences) &&
@@ -210,7 +210,7 @@ pub fn[I] prepare_request_model_graph(
     (
       None,
       Some(
-        RequestModelGraphs(old_manifests, old_limits, old_contracts, originals)
+        RequestModelGraphs(old_manifests, old_limits, old_contracts, originals),
       ),
     ) => {
       guard multi is Some(occurrences) &&
@@ -228,8 +228,8 @@ pub fn[I] prepare_request_model_graph(
           old_manifests,
           old_limits,
           old_contracts,
-          original_component
-        )
+          original_component,
+        ),
       ),
     ) => {
       guard physical_equal(old_manifests, manifests) &&
@@ -350,9 +350,7 @@ pub fn[I] prepare_request_model_graph(
           model_keyed_policy_construction_cost(policy) is Some(bytes) else {
           return Err(Preparation(Policy))
         }
-        reserve_request_model_graph_construction(
-          owner, input, prepared, bytes,
-        ) catch {
+        reserve_request_model_graph_construction(owner, input, prepared, bytes) catch {
           issue => return Err(issue)
         }
       }
@@ -405,8 +403,8 @@ pub fn[I] prepare_request_model_graph(
             original_manifests,
             original_limits,
             original_contracts,
-            original
-          )
+            original,
+          ),
         ) &&
         physical_equal(original_manifests, manifests) &&
         original_limits == compilation_limits &&

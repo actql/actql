@@ -250,7 +250,7 @@ fn serialization_acquired_policy_body_cost(
         scalar_words: 0L,
         owned_utf16_units: strings + 71L,
         // One emitted body's original UTF-8 hash input can coexist with all texts.
-        owned_wire_bytes: Int::max(
+        owned_wire_bytes: Int32::max(
           effective.0,
           match value.response_max {
             None => 0

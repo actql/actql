@@ -24,10 +24,10 @@ pub fn retained_client_run_explanation_view(
   namespace_id : String,
   authority_scope_cid : String,
   definition_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_binding? : ((
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_binding~ : ((
     @publication.RunEvidenceValue,
     @publication.PublicationContract,
   ) -> Bool)? = None,
@@ -113,9 +113,9 @@ pub fn retained_client_run_explanation_view(
 fn parse_retained_explanation_shape(
   name : String,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@canonical.CanonicalValue, @publication.PublicationContractIssue] {
   guard @scalar.admit_utf8_length(wire, max_bytes) is Ok(bytes) else {
     return Err(InvalidWire)
@@ -124,7 +124,7 @@ fn parse_retained_explanation_shape(
     name,
     wire,
     bytes,
-    Int::min(max_nodes, bytes),
+    Int32::min(max_nodes, bytes),
     max_depth,
   )
 }
@@ -137,9 +137,9 @@ fn read_retained_explanation_original(
   parameters_cid : String,
   plan_view_wire : String?,
   facts_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   before_binding : ((
     @publication.RunEvidenceValue,
     @publication.PublicationContract,
@@ -235,10 +235,10 @@ pub fn retained_client_run_explanation_context(
   invocation_template_wire : String?,
   namespace_id : String,
   definition_cid : String,
-  stored_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  stored_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   before_binding : (
     @publication.RunEvidenceValue,
     @publication.PublicationContract,

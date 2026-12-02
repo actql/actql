@@ -1,11 +1,11 @@
 ///|
 /// Deterministic xorshift32 so every target sees the same cases.
 struct Rng {
-  mut state : UInt
+  mut state : UInt32
 }
 
 ///|
-fn Rng::next(self : Rng, bound : Int) -> Int {
+fn Rng::next(self : Rng, bound : Int32) -> Int32 {
   let mut x = self.state
   x = x ^ (x << 13)
   x = x ^ (x >> 17)
@@ -50,8 +50,14 @@ fn random_box(rng : Rng) -> @execution_authorization.SelectorBox {
 }
 
 ///|
-fn random_configuration(rng : Rng) -> @execution_authorization.RawAccountConfiguration {
-  let outcomes : Array[@execution_authorization.ConfiguredOutcome] = [Allow, Deny, Delegate]
+fn random_configuration(
+  rng : Rng,
+) -> @execution_authorization.RawAccountConfiguration {
+  let outcomes : Array[@execution_authorization.ConfiguredOutcome] = [
+    Allow,
+    Deny,
+    Delegate,
+  ]
   let entries = []
   let count = 1 + rng.next(4)
   for index in 0..<count {
@@ -74,7 +80,10 @@ fn random_configuration(rng : Rng) -> @execution_authorization.RawAccountConfigu
 }
 
 ///|
-fn brute_selector(selector : @execution_authorization.Selector, value : String) -> Bool {
+fn brute_selector(
+  selector : @execution_authorization.Selector,
+  value : String,
+) -> Bool {
   match selector {
     All => true
     AnyOf(values) => values.contains(value)
@@ -82,7 +91,10 @@ fn brute_selector(selector : @execution_authorization.Selector, value : String) 
 }
 
 ///|
-fn brute_box(box : @execution_authorization.SelectorBox, tuple : @execution_authorization.AccessTuple) -> Bool {
+fn brute_box(
+  box : @execution_authorization.SelectorBox,
+  tuple : @execution_authorization.AccessTuple,
+) -> Bool {
   brute_selector(box.principal, tuple.principal) &&
   brute_selector(box.connection, tuple.connection) &&
   brute_selector(box.resource, tuple.resource) &&
@@ -90,7 +102,10 @@ fn brute_box(box : @execution_authorization.SelectorBox, tuple : @execution_auth
 }
 
 ///|
-fn brute_entry(entry : @execution_authorization.RawAccountEntry, tuple : @execution_authorization.AccessTuple) -> Bool {
+fn brute_entry(
+  entry : @execution_authorization.RawAccountEntry,
+  tuple : @execution_authorization.AccessTuple,
+) -> Bool {
   brute_box(entry.scope, tuple) &&
   !entry.exclusions.iter().any(box => brute_box(box, tuple))
 }
@@ -150,7 +165,10 @@ fn brute_conflict(
 }
 
 ///|
-fn find_entry(raw : @execution_authorization.RawAccountConfiguration, id : String) -> @execution_authorization.RawAccountEntry {
+fn find_entry(
+  raw : @execution_authorization.RawAccountConfiguration,
+  id : String,
+) -> @execution_authorization.RawAccountEntry {
   for entry in raw.entries {
     if entry.entry_id == id {
       return entry
@@ -200,7 +218,9 @@ test "symbolic overlap agrees with brute force over a finite universe with fresh
               }
             }
           }
-          let outcome = @execution_authorization.evaluate_account(admitted, tuple)
+          let outcome = @execution_authorization.evaluate_account(
+            admitted, tuple,
+          )
           match (least, outcome) {
             (None, Deny(NoMatch)) => ()
             (Some({ outcome: Allow, entry_id, .. }), Allow(found)) =>

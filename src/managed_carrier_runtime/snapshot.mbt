@@ -24,7 +24,7 @@ pub(all) struct SnapshotAdvance {
 ///|
 pub(all) struct SnapshotContent {
   cid : String
-  bytes : Int
+  bytes : Int32
 }
 
 ///|
@@ -35,15 +35,15 @@ pub(all) struct SnapshotContent {
 /// false and errors preserve the same handle for retry.
 pub struct SnapshotIO {
   source_reference : CompletionReference
-  maximum_bytes : Int
-  maximum_frame_bytes : Int
+  maximum_bytes : Int32
+  maximum_frame_bytes : Int32
   workspace_bytes : Int64
-  advance_save : (Int) -> Result[SnapshotAdvance, SnapshotIssue]
+  advance_save : (Int32) -> Result[SnapshotAdvance, SnapshotIssue]
   take_output : () -> Result[String, SnapshotIssue]
   content : () -> Result[SnapshotContent, SnapshotIssue]
   release_source : (String) -> Result[Unit, SnapshotIssue]
   begin_reload : (String, () -> Bool) -> Result[Unit, SnapshotIssue]
-  advance_reload : (Int) -> Result[SnapshotAdvance, SnapshotIssue]
+  advance_reload : (Int32) -> Result[SnapshotAdvance, SnapshotIssue]
   take_material : () -> Result[Material, SnapshotIssue]
   cleanup : () -> Result[Bool, SnapshotIssue]
 }
@@ -72,15 +72,15 @@ pub fn prepare_snapshot_factory(
 /// material generation when this operation is claimed; equal CIDs do not match.
 pub fn prepare_snapshot_io(
   source_reference : CompletionReference,
-  maximum_bytes : Int,
-  maximum_frame_bytes : Int,
+  maximum_bytes : Int32,
+  maximum_frame_bytes : Int32,
   workspace_bytes : Int64,
-  advance_save : (Int) -> Result[SnapshotAdvance, SnapshotIssue],
+  advance_save : (Int32) -> Result[SnapshotAdvance, SnapshotIssue],
   take_output : () -> Result[String, SnapshotIssue],
   content : () -> Result[SnapshotContent, SnapshotIssue],
   release_source : (String) -> Result[Unit, SnapshotIssue],
   begin_reload : (String, () -> Bool) -> Result[Unit, SnapshotIssue],
-  advance_reload : (Int) -> Result[SnapshotAdvance, SnapshotIssue],
+  advance_reload : (Int32) -> Result[SnapshotAdvance, SnapshotIssue],
   take_material : () -> Result[Material, SnapshotIssue],
   cleanup : () -> Result[Bool, SnapshotIssue],
 ) -> Result[SnapshotIO, SnapshotIssue] {

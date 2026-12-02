@@ -1,18 +1,18 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct Limits {
-  max_work : Int
-  max_text_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_text_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct Usage {
-  work : Int
-  text_bytes : Int
-  nodes : Int
+  work : Int32
+  text_bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -54,8 +54,8 @@ pub(all) enum Obligation {
 /// Local schema positions, not physical row offsets or semantic identities.
 pub struct Alignment {
   field : @schema.FieldName
-  left_index : Int
-  right_index : Int
+  left_index : Int32
+  right_index : Int32
 }
 
 ///|
@@ -103,8 +103,8 @@ pub fn alignment(v : CheckedAppend) -> Array[Alignment] {
 /// the authority; callers cannot mutate or reconstruct its alignment table.
 pub fn alignment_at(
   v : CheckedAppend,
-  index : Int,
-) -> (@schema.FieldName, Int, Int)? {
+  index : Int32,
+) -> (@schema.FieldName, Int32, Int32)? {
   v.alignment
   .get(index)
   .map(value => (value.field, value.left_index, value.right_index))
@@ -126,13 +126,13 @@ pub fn pending_validations(_v : CheckedAppend) -> Array[Obligation] {
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn pending_validation_count(_v : CheckedAppend) -> Int {
+pub fn pending_validation_count(_v : CheckedAppend) -> Int32 {
   4
 }
 
 ///|
 /// O(1); invalid indices return None. Retains authored obligation order.
-pub fn pending_validation_at(_v : CheckedAppend, index : Int) -> Obligation? {
+pub fn pending_validation_at(_v : CheckedAppend, index : Int32) -> Obligation? {
   match index {
     0 => Some(ValidateInputRows)
     1 => Some(PreserveLeftThenRightOrder)
@@ -145,9 +145,9 @@ pub fn pending_validation_at(_v : CheckedAppend, index : Int) -> Obligation? {
 ///|
 priv struct Budget {
   limits : Limits
-  mut work : Int
-  mut text : Int
-  mut nodes : Int
+  mut work : Int32
+  mut text : Int32
+  mut nodes : Int32
 }
 
 ///|
@@ -166,7 +166,7 @@ fn[T] fail(s : @decode.Cursor, kind : IssueKind) -> T raise Stop {
 }
 
 ///|
-fn spend(b : Budget, s : @decode.Cursor, n? : Int = 1) -> Unit raise Stop {
+fn spend(b : Budget, s : @decode.Cursor, n~ : Int32 = 1) -> Unit raise Stop {
   if n < 0 || n > b.work {
     fail(s, BudgetExceeded)
   }

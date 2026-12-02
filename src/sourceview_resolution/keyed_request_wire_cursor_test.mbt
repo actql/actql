@@ -7,8 +7,15 @@ fn check_keyed_request_wire_cursor(
 ) -> Unit raise {
   let initial = @sourceview_resolution.keyed_request_wire_start_inventory()
   assert_true(initial.record_headers > 0L)
-  let cursor = @sourceview_resolution.start_keyed_request_wire(request, 10000, 1000, 30).unwrap()
-  assert_true(physical_equal(@sourceview_resolution.keyed_request_wire_owner(cursor), request))
+  let cursor = @sourceview_resolution.start_keyed_request_wire(
+    request, 10000, 1000, 30,
+  ).unwrap()
+  assert_true(
+    physical_equal(
+      @sourceview_resolution.keyed_request_wire_owner(cursor),
+      request,
+    ),
+  )
   let pieces = []
   let mut turns = 0
   while true {
@@ -34,15 +41,33 @@ fn check_keyed_request_wire_cursor(
       fail("request wire cursor failed to progress")
     }
   }
-  assert_true(@sourceview_resolution.keyed_request_wire_next_inventory(cursor) is None)
-  assert_true(@sourceview_resolution.advance_keyed_request_wire(cursor) is WireFailed(_))
-  let cancelled = @sourceview_resolution.start_keyed_request_wire(request, 10000, 1000, 30).unwrap()
-  let prepared = @sourceview_resolution.keyed_request_wire_next_inventory(cancelled).unwrap()
+  assert_true(
+    @sourceview_resolution.keyed_request_wire_next_inventory(cursor) is None,
+  )
+  assert_true(
+    @sourceview_resolution.advance_keyed_request_wire(cursor) is WireFailed(_),
+  )
+  let cancelled = @sourceview_resolution.start_keyed_request_wire(
+    request, 10000, 1000, 30,
+  ).unwrap()
+  let prepared = @sourceview_resolution.keyed_request_wire_next_inventory(
+    cancelled,
+  ).unwrap()
   @sourceview_resolution.cancel_keyed_request_wire(cancelled)
-  assert_true(@sourceview_resolution.keyed_request_wire_progress(cancelled).0 != prepared.generation)
-  assert_true(@sourceview_resolution.keyed_request_wire_next_inventory(cancelled) is None)
-  assert_true(@sourceview_resolution.advance_keyed_request_wire(cancelled) is WireFailed(_))
-  let short = @sourceview_resolution.start_keyed_request_wire(request, 1, 1000, 30).unwrap()
+  assert_true(
+    @sourceview_resolution.keyed_request_wire_progress(cancelled).0 !=
+    prepared.generation,
+  )
+  assert_true(
+    @sourceview_resolution.keyed_request_wire_next_inventory(cancelled) is None,
+  )
+  assert_true(
+    @sourceview_resolution.advance_keyed_request_wire(cancelled)
+    is WireFailed(_),
+  )
+  let short = @sourceview_resolution.start_keyed_request_wire(
+    request, 1, 1000, 30,
+  ).unwrap()
   let mut failed = false
   for _ in 0..<20 {
     if @sourceview_resolution.advance_keyed_request_wire(short) is WireFailed(_) {
@@ -51,8 +76,13 @@ fn check_keyed_request_wire_cursor(
     }
   }
   assert_true(failed)
-  assert_true(@sourceview_resolution.keyed_request_wire_next_inventory(short) is None)
-  assert_eq(@sourceview_resolution.keyed_row_request_wire(request, 10000, 1000, 30).unwrap(), expected)
+  assert_true(
+    @sourceview_resolution.keyed_request_wire_next_inventory(short) is None,
+  )
+  assert_eq(
+    @sourceview_resolution.keyed_row_request_wire(request, 10000, 1000, 30).unwrap(),
+    expected,
+  )
 }
 
 ///|
@@ -74,8 +104,16 @@ test "keyed request fragments include large authored and parameter values from o
         ""
       },
     )
-    let resolved = @sourceview_resolution.resolve(inputs, source_acquisition_catalog(), caps()).unwrap()
-    let context = @sourceview_resolution.prepare_requests(resolved, request_slots(inputs), 1000000).unwrap()
+    let resolved = @sourceview_resolution.resolve(
+      inputs,
+      source_acquisition_catalog(),
+      caps(),
+    ).unwrap()
+    let context = @sourceview_resolution.prepare_requests(
+      resolved,
+      request_slots(inputs),
+      1000000,
+    ).unwrap()
     let request = @sourceview_resolution.check_keyed_request(
       context,
       @sourceview_resolution.at(resolved, 0).unwrap(),
@@ -93,7 +131,9 @@ test "keyed request fragments include large authored and parameter values from o
       ),
       1000000,
     ).unwrap()
-    let selected = @sourceview_resolution.bind_keyed_request_parameters(parameters, request, 1000000).unwrap()
+    let selected = @sourceview_resolution.bind_keyed_request_parameters(
+      parameters, request, 1000000,
+    ).unwrap()
     let preparation = @sourceview_resolution.start_keyed_row_request(
       selected,
       [@value.number_value(7.0).unwrap()],
@@ -112,11 +152,15 @@ test "keyed request fragments include large authored and parameter values from o
     }
     let request = completed.unwrap()
     assert_eq(
-      @sourceview_resolution.parameterized_keyed_static_request_wire(selected, 10000, 1000, 30).unwrap(),
+      @sourceview_resolution.parameterized_keyed_static_request_wire(
+        selected, 10000, 1000, 30,
+      ).unwrap(),
       "{\"tenant\":\"" + payload + "\"}",
     )
     let expected = "{\"tenant\":\"" + payload + "\",\"id\":7}"
-    let retained = @sourceview_resolution.keyed_row_request_retained_inventory(request).unwrap()
+    let retained = @sourceview_resolution.keyed_row_request_retained_inventory(
+      request,
+    ).unwrap()
     // Two actual field pairs, one correlated CheckedValue, original Request
     // and one fields Array. The large Text itself is borrowed, never copied.
     assert_eq(retained.record_headers, 7L)

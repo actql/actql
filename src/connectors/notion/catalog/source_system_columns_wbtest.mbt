@@ -1,10 +1,10 @@
 ///|
 fn system_test_row(
-  id? : String = "page",
-  created? : String = "\"2026-10-18T10:20:30+09:00\"",
-  edited? : String = "\"2026-10-18T01:21:30.000Z\"",
-  created_by? : String = "{\"object\":\"user\",\"id\":\"maker\"}",
-  url? : String = "\"https://notion.test/page\"",
+  id~ : String = "page",
+  created~ : String = "\"2026-10-18T10:20:30+09:00\"",
+  edited~ : String = "\"2026-10-18T01:21:30.000Z\"",
+  created_by~ : String = "{\"object\":\"user\",\"id\":\"maker\"}",
+  url~ : String = "\"https://notion.test/page\"",
 ) -> String {
   let base = query_test_row(id)
   base[:base.length() - 1].to_owned() +

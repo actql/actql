@@ -26,7 +26,7 @@ fn concat_reuse_context() -> @query_program.Context {
 ///|
 fn concat_reuse_expected(
   tail : String,
-  fields? : String = "[\"value\",\"n\"]",
+  fields~ : String = "[\"value\",\"n\"]",
 ) -> @program.Program {
   @program.parse(
     (

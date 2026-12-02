@@ -2,16 +2,16 @@
 // Explicit fixture Account and synthetic original byte grants exercise the
 // complete portable caller. They are not an adopted installed Account/profile.
 fn original_mock_fixture(
-  calls : Ref[Int],
-  document? : String = infer_fixture_program,
-  entry_unknown? : Bool = false,
-  shared_parent? : @resources.LedgerLimits? = None,
-  shared_sibling? : Ref[@resources.CapacityReservation?]? = None,
-  purpose_ledger? : @resources.LedgerLimits? = None,
-  expected_purpose_issue? : @resources.LedgerIssue? = None,
-  restored_input? : Bool = false,
-  deferred_answers? : Bool = false,
-  restored_custody? : () -> Bool = () => true,
+  calls : Ref[Int32],
+  document~ : String = infer_fixture_program,
+  entry_unknown~ : Bool = false,
+  shared_parent~ : @resources.LedgerLimits? = None,
+  shared_sibling~ : Ref[@resources.CapacityReservation?]? = None,
+  purpose_ledger~ : @resources.LedgerLimits? = None,
+  expected_purpose_issue~ : @resources.LedgerIssue? = None,
+  restored_input~ : Bool = false,
+  deferred_answers~ : Bool = false,
+  restored_custody~ : () -> Bool = () => true,
 ) -> (
   Execution,
   @model.ModelMockInstallation,

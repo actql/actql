@@ -129,7 +129,8 @@ test "unnamed derived table preserves ranges across transparent parentheses" {
     "SELECT r.x AS original FROM ((FROM t |> AS r)) ORDER BY original",
     syntax_limits(),
   ).unwrap()
-  let p = match @query_program.compile(q, join_order_context(), construction_limits()) {
+  let p = match
+    @query_program.compile(q, join_order_context(), construction_limits()) {
     Ok(p) => p
     Err(_) => fail("transparent parentheses lost the range")
   }

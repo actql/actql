@@ -71,7 +71,7 @@ test "Sheets clear and update original roles coexist in the same checked registr
     guard clear_roles[index] is Object(role) else { abort("clear role") }
     assert_eq(
       role.get("id"),
-      Some(Json(("sheets-book.sheets.clear_range." + kind))),
+      Some(Json("sheets-book.sheets.clear_range." + kind)),
     )
   }
 }

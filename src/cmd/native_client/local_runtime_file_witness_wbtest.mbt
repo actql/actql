@@ -3,8 +3,8 @@
 extern "C" fn runtime_file_witness_mutate(
   root : @local_filesystem.Root,
   name : Bytes,
-  length : Int,
-  kind : Int,
+  length : Int32,
+  kind : Int32,
 ) -> Bool = "actql_native_filesystem_test_observation_mutation"
 
 ///|
@@ -14,7 +14,7 @@ fn runtime_file_witness_refuses_mutation(
   fixture : String,
   directory : String,
   filename : String,
-  kind : Int,
+  kind : Int32,
 ) -> Unit raise {
   let runtime = runtime_namespace_open(fixture)
   let root = @local_filesystem.open_root(

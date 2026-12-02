@@ -26,9 +26,9 @@ fn preview_footprint_text(
 /// or target list. This remains one preflight obligation, not an apply permit.
 pub fn check_admitted_effect_preview_footprint_conflicts(
   preview : @publication.EffectPreviewIdentity,
-  max_members : Int,
-  max_targets : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_targets : Int32,
+  max_work : Int32,
 ) -> Result[Unit, EffectFootprintIssue] {
   let count = @publication.effect_preview_member_count(preview)
   if max_members < 1 ||
@@ -117,14 +117,14 @@ pub fn check_admitted_effect_preview_footprint_conflicts(
 pub fn check_effect_preview_footprint_conflicts(
   preview_wire : String,
   declared_effect_ids : Array[String],
-  declared_failure_policies : Array[Int],
+  declared_failure_policies : Array[Int32],
   declared_effect_identity_cids : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
-  max_targets : Int,
-  max_work : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
+  max_targets : Int32,
+  max_work : Int32,
 ) -> Result[Unit, EffectPreviewFootprintIssue] {
   let preview = match
     @publication.parse_effect_preview_shape(

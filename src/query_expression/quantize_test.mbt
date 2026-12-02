@@ -24,25 +24,38 @@ test "explicit QUANTIZE keeps target mode roles and original refusal bounds" {
       "QUANTIZE(amount,4,-1,'floor')",
     ] {
     assert_true(
-      @query_expression.lower(fixture(text), path => Some(path[0].value), limits())
+      @query_expression.lower(
+        fixture(text),
+        path => Some(path[0].value),
+        limits(),
+      )
       is Err({ issue: InvalidArguments, .. }),
     )
   }
   for text in ["ACTQL.QUANTIZE(amount,4,2,'floor')"] {
     assert_true(
-      @query_expression.lower(fixture(text), path => Some(path[0].value), limits())
+      @query_expression.lower(
+        fixture(text),
+        path => Some(path[0].value),
+        limits(),
+      )
       is Err({ issue: UnsupportedFunction, .. }),
     )
   }
   assert_true(
-    @query_expression.lower(fixture("QUANTIZE(amount,4,2,'floor')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("QUANTIZE(amount,4,2,'floor')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnknownReference, .. }),
   )
   assert_true(
-    @query_expression.lower(fixture("QUANTIZE(amount,4,2,'floor')"), _ => None, {
-      ..limits(),
-      max_work: 0,
-    })
+    @query_expression.lower(
+      fixture("QUANTIZE(amount,4,2,'floor')"),
+      _ => None,
+      { ..limits(), max_work: 0, },
+    )
     is Err({ issue: WorkLimit, .. }),
   )
 }
@@ -71,7 +84,11 @@ test "public QUANTIZE shorthand preserves the operand and complete static defaul
       "QUANTIZE(amount,1+1)", "QUANTIZE(amount,'2')", "QUANTIZE(amount,38,2)",
     ] {
     assert_true(
-      @query_expression.lower(fixture(text), path => Some(path[0].value), limits())
+      @query_expression.lower(
+        fixture(text),
+        path => Some(path[0].value),
+        limits(),
+      )
       is Err({ issue: InvalidArguments, .. }),
     )
   }

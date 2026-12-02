@@ -59,7 +59,7 @@ fn record_id_after(value : String, prior : String) -> Bool {
 /// The physical caller pins the endpoint/header and obtains its own read use.
 pub fn record_form_request_body(
   prepared : PreparedRecordRead,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, RecordReadIssue] {
   record_form_body(prepared.original.catalog.app_id, max_bytes)
 }
@@ -67,7 +67,7 @@ pub fn record_form_request_body(
 ///|
 fn record_form_body(
   app : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, RecordReadIssue] {
   if max_bytes <= 0 {
     return Err(InvalidLimits)
@@ -97,8 +97,8 @@ fn record_form_body(
 pub fn record_page_request_body(
   prepared : PreparedRecordRead,
   cursor : String?,
-  per_page : Int,
-  max_bytes : Int,
+  per_page : Int32,
+  max_bytes : Int32,
 ) -> Result[String, RecordReadIssue] {
   record_page_body(
     prepared.original.catalog.app_id,
@@ -114,8 +114,8 @@ fn record_page_body(
   app : String,
   names : Array[String],
   cursor : String?,
-  per_page : Int,
-  max_bytes : Int,
+  per_page : Int32,
+  max_bytes : Int32,
 ) -> Result[String, RecordReadIssue] {
   if max_bytes <= 0 {
     return Err(InvalidLimits)
@@ -166,7 +166,7 @@ fn record_page_body(
 pub fn record_page_next_cursor(
   read : RecordRead,
   prior : String?,
-  per_page : Int,
+  per_page : Int32,
 ) -> Result[String?, RecordReadIssue] {
   if per_page <= 0 || per_page > 500 {
     return Err(InvalidRequest)

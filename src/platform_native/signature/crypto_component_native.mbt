@@ -10,18 +10,18 @@ extern "C" fn crypto_scope_available_ffi() -> Bool = "actql_native_crypto_compon
 #borrow(path)
 extern "C" fn crypto_component_load_ffi(
   path : Bytes,
-  length : Int,
+  length : Int32,
   heap_bytes : Int64,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> OriginalCryptoComponent = "actql_native_crypto_component_load"
 
 ///|
 #borrow(path, component)
 extern "C" fn crypto_command_component_load_ffi(
   path : Bytes,
-  length : Int,
+  length : Int32,
   heap_bytes : Int64,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
   component : @filesystem.NativeObservedComponentMember,
 ) -> OriginalCryptoComponent = "actql_native_crypto_component_load_command"
 
@@ -35,7 +35,7 @@ extern "C" fn crypto_component_ready_ffi(
 #borrow(component)
 extern "C" fn crypto_component_close_ffi(
   component : OriginalCryptoComponent,
-) -> Int = "actql_native_crypto_component_close"
+) -> Int32 = "actql_native_crypto_component_close"
 
 ///|
 #borrow(component)
@@ -66,8 +66,8 @@ pub fn OriginalCryptoComponent::owns_library(
 pub fn load_current_crypto_component(
   path : String,
   heap_bytes : Int64,
-  diagnostic_ceiling : Int,
-  command_member? : @filesystem.NativeObservedComponentMember? = None,
+  diagnostic_ceiling : Int32,
+  command_member~ : @filesystem.NativeObservedComponentMember? = None,
 ) -> Result[NativeCryptoComponentAcquisition, NativeSignatureIssue] {
   let encoded = @utf8.encode(path)
   if encoded.length() == 0 ||

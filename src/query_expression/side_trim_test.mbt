@@ -35,12 +35,20 @@ test "side trimming rejects unsupported arities and namespace changes" {
   for name in ["LTRIM", "RTRIM"] {
     for arguments in ["", "'x', ' ', 'y'"] {
       assert_true(
-        @query_expression.lower(fixture(name + "(" + arguments + ")"), _ => None, limits())
+        @query_expression.lower(
+          fixture(name + "(" + arguments + ")"),
+          _ => None,
+          limits(),
+        )
         is Err({ issue: InvalidArguments, .. }),
       )
     }
     assert_true(
-      @query_expression.lower(fixture("ACTQL." + name + "('x')"), _ => None, limits())
+      @query_expression.lower(
+        fixture("ACTQL." + name + "('x')"),
+        _ => None,
+        limits(),
+      )
       is Err({ issue: UnsupportedFunction, .. }),
     )
   }

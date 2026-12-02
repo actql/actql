@@ -46,14 +46,14 @@ priv struct SessionState {
   mut output : @records.OutputBuilder?
   limits : @storage.Limits
   prepared : @lower.PreparedEvent
-  records : Int
+  records : Int32
   output_record_limit : Int64?
-  cell_count : Int
-  keys : Int
-  terms : Int
+  cell_count : Int32
+  keys : Int32
+  terms : Int32
   gap : Int64
-  scratch : Int
-  append_identities : Int
+  scratch : Int32
+  append_identities : Int32
   start_name : @schema.FieldName
   end_name : @schema.FieldName
   id_name : @schema.FieldName
@@ -61,47 +61,47 @@ priv struct SessionState {
   end_contract : @contract.Contract
   id_contract : @contract.Contract
   mut phase : SessionPhase
-  mut record : Int
-  mut field : Int
-  mut term : Int
-  mut name_offset : Int
+  mut record : Int32
+  mut field : Int32
+  mut term : Int32
+  mut name_offset : Int32
   mut current : (@schema.FieldName, @value.CheckedValue)?
   mut cells : Array[@value.CheckedValue?]
   mut times : Array[Int64]
-  mut source_order : Array[Int]
-  mut target_order : Array[Int]
+  mut source_order : Array[Int32]
+  mut target_order : Array[Int32]
   preserve_order : Bool
   mut label_starts : Array[Int64]
   mut label_ends : Array[Int64]
-  initialized_cells : Ref[Int]
-  initialized_records : Ref[Int]
+  initialized_cells : Ref[Int32]
+  initialized_records : Ref[Int32]
   mut sort_identity : Bool
-  mut identity_scan : Int
-  mut width : Int
-  mut run_start : Int
-  mut middle : Int
-  mut run_end : Int
-  mut left : Int
-  mut right : Int
-  mut write : Int
-  mut compare_left : Int
-  mut compare_right : Int
+  mut identity_scan : Int32
+  mut width : Int32
+  mut run_start : Int32
+  mut middle : Int32
+  mut run_end : Int32
+  mut left : Int32
+  mut right : Int32
+  mut write : Int32
+  mut compare_left : Int32
+  mut compare_right : Int32
   mut choose_left : Bool
-  mut group_start : Int
-  mut group_scan : Int
+  mut group_start : Int32
+  mut group_scan : Int32
   mut previous_time : Int64
   mut session_start : Int64
   mut session_end : Int64
   mut session_id : String
-  mut identity_first : Int
-  mut identity_term : Int
-  mut identity_bytes : Int
+  mut identity_first : Int32
+  mut identity_term : Int32
+  mut identity_bytes : Int32
   mut identity_parts : Array[String]
-  mut emit : Int
-  mut emit_field : Int
+  mut emit : Int32
+  mut emit_field : Int32
   mut emit_fields : Array[(@schema.FieldName, @value.CheckedValue)]
   mut append : @records.RecordAppend?
-  mut control_work_remaining : Int
+  mut control_work_remaining : Int32
 }
 
 ///|
@@ -114,7 +114,7 @@ fn session_source_available(source : SessionSource) -> Bool {
 }
 
 ///|
-fn session_source_field_count(source : SessionSource, record : Int) -> Int? {
+fn session_source_field_count(source : SessionSource, record : Int32) -> Int32? {
   match source {
     Stored(_, storage) => @storage.record_field_count(storage, record)
     Viewed(view) =>
@@ -134,8 +134,8 @@ fn session_source_field_count(source : SessionSource, record : Int) -> Int? {
 ///|
 fn session_source_field(
   source : SessionSource,
-  record : Int,
-  field : Int,
+  record : Int32,
+  field : Int32,
 ) -> (@schema.FieldName, @value.CheckedValue)? {
   match source {
     Stored(_, storage) => @storage.record_field_at(storage, record, field)
@@ -163,9 +163,9 @@ struct SessionExecution {
   state : SessionState
   session : @bounded.Session[SessionState, @records.Completed, SessionIssue]
   mut token : @bounded.Token?
-  max_noninterruptible_value_bytes : Int
-  initialized_cells : Ref[Int]
-  initialized_records : Ref[Int]
+  max_noninterruptible_value_bytes : Int32
+  initialized_cells : Ref[Int32]
+  initialized_records : Ref[Int32]
 }
 
 ///|
@@ -183,10 +183,10 @@ pub(all) enum SessionIssue {
   InvalidSessionLimits
   SessionInputUnavailable
   EmptySessionInput
-  InvalidSessionRecord(Int)
-  InvalidSessionValue(Int, Int)
-  DuplicateSessionIdentity(Int)
-  SessionArithmetic(Int)
+  InvalidSessionRecord(Int32)
+  InvalidSessionValue(Int32, Int32)
+  DuplicateSessionIdentity(Int32)
+  SessionArithmetic(Int32)
   SessionIdentityLimit
   SessionControlWorkLimit
   SessionWorkspaceLimit
@@ -196,7 +196,7 @@ pub(all) enum SessionIssue {
 }
 
 ///|
-fn session_checked_add(left : Int, right : Int) -> Int? {
+fn session_checked_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -205,7 +205,7 @@ fn session_checked_add(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn session_checked_multiply(left : Int, right : Int) -> Int? {
+fn session_checked_multiply(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || (left != 0 && right > 2147483647 / left) {
     None
   } else {
@@ -241,7 +241,7 @@ fn session_initialize_step(state : SessionState) -> Unit {
 }
 
 ///|
-fn session_scratch(records : Int, terms : Int) -> Int? {
+fn session_scratch(records : Int32, terms : Int32) -> Int32? {
   guard session_checked_multiply(records, terms) is Some(cells) &&
     session_checked_multiply(records, 3) is Some(indices) &&
     session_checked_add(cells, indices) is Some(fixed) &&
@@ -253,7 +253,7 @@ fn session_scratch(records : Int, terms : Int) -> Int? {
 }
 
 ///|
-fn session_term_name(state : SessionState, term : Int) -> @schema.FieldName? {
+fn session_term_name(state : SessionState, term : Int32) -> @schema.FieldName? {
   if term < state.keys {
     match @lower.event_session_keys(state.prepared) {
       Some(keys) => keys.get(term)
@@ -271,8 +271,8 @@ fn session_term_name(state : SessionState, term : Int) -> @schema.FieldName? {
 ///|
 fn session_cell(
   state : SessionState,
-  record : Int,
-  term : Int,
+  record : Int32,
+  term : Int32,
 ) -> @value.CheckedValue? {
   match state.cells.get(record * state.terms + term) {
     Some(value) => value
@@ -284,7 +284,7 @@ fn session_cell(
 fn session_compare_values(
   left : @value.CheckedValue,
   right : @value.CheckedValue,
-) -> Int? {
+) -> Int32? {
   match (left.value, right.value) {
     (@value.Null, @value.Null) => Some(0)
     (@value.Null, _) => Some(-1)
@@ -296,10 +296,10 @@ fn session_compare_values(
 ///|
 fn session_compare_term(
   state : SessionState,
-  left_record : Int,
-  right_record : Int,
-  term : Int,
-) -> Int? {
+  left_record : Int32,
+  right_record : Int32,
+  term : Int32,
+) -> Int32? {
   if term == state.keys {
     let left = state.times[left_record]
     let right = state.times[right_record]
@@ -446,9 +446,9 @@ fn session_sort_step(state : SessionState) -> Result[Unit, SessionIssue] {
         return Ok(())
       }
       state.middle = state.run_start +
-        Int::min(state.width, state.records - state.run_start)
+        Int32::min(state.width, state.records - state.run_start)
       state.run_end = state.middle +
-        Int::min(state.width, state.records - state.middle)
+        Int32::min(state.width, state.records - state.middle)
       state.left = state.run_start
       state.right = state.middle
       state.write = state.run_start
@@ -545,7 +545,7 @@ fn session_sort_step(state : SessionState) -> Result[Unit, SessionIssue] {
 ///|
 fn session_scalar_identity(
   value : @value.CheckedValue,
-  max_part_bytes : Int,
+  max_part_bytes : Int32,
 ) -> Result[String, SessionIdentityScalarIssue] {
   if max_part_bytes < 0 {
     return Err(IdentityScalarLimit)
@@ -940,7 +940,7 @@ fn session_emit_step(state : SessionState) -> Result[Bool, SessionIssue] {
 ///|
 fn session_step(
   state : SessionState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@records.Completed, SessionIssue] {
   let mut used = 0
@@ -1045,17 +1045,17 @@ fn session_output_contract(
 fn start_session_with_source(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   event : @lower.PreparedEvent,
   keys : Array[@schema.FieldName],
   gap : Int64,
   source : SessionSource,
-  records : Int,
+  records : Int32,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit : Int,
-  output_record_limit? : Int64? = None,
+  control_work_limit : Int32,
+  output_record_limit~ : Int64? = None,
 ) -> Result[SessionExecution, SessionIssue] {
   if control_work_limit < 0 ||
     (output_record_limit is Some(limit) && limit < 0L) {
@@ -1191,7 +1191,9 @@ fn start_session_with_source(
 
 ///|
 /// Diagnostic counts for scratch entries built by bounded resume steps.
-pub fn session_initialization_progress(value : SessionExecution) -> (Int, Int) {
+pub fn session_initialization_progress(
+  value : SessionExecution,
+) -> (Int32, Int32) {
   (value.initialized_cells.val, value.initialized_records.val)
 }
 
@@ -1199,12 +1201,12 @@ pub fn session_initialization_progress(value : SessionExecution) -> (Int, Int) {
 pub fn start_session(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @records.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[SessionExecution, SessionIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.sequence_step(sequence, step) is Some(@lower.EventStep(event)) &&
@@ -1240,13 +1242,13 @@ pub fn start_session(
 pub fn start_session_relation(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @execution.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
-  output_record_limit? : Int64? = None,
+  control_work_limit~ : Int32? = None,
+  output_record_limit~ : Int64? = None,
 ) -> Result[SessionExecution, SessionIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.sequence_step(sequence, step) is Some(@lower.EventStep(event)) &&
@@ -1286,12 +1288,12 @@ pub fn start_session_relation(
 pub fn start_session_view(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @lifecycle.ProducerView,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[SessionExecution, SessionIssue] {
   let owner = @lower.sequence_owner(sequence)
   let reference = @lifecycle.producer_view_read_reference(input)
@@ -1327,14 +1329,14 @@ pub fn start_session_view(
 ///|
 pub fn session_max_noninterruptible_value_bytes(
   value : SessionExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_bytes
 }
 
 ///|
 pub fn advance_session(
   value : SessionExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[SessionPoll, SessionIssue] {
   guard value.token is Some(token) else {
     return Err(SessionExecutionIssue(@bounded.Terminal))

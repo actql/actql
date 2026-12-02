@@ -67,10 +67,14 @@ test "original captured preparation completes full issued chain beyond prior sna
     ).unwrap()
     @run_publication.cancel_capture_construction_plan(cancelled)
     @run_publication.cancel_capture_construction_plan(cancelled)
-    assert_true(@run_publication.capture_construction_layout_facts(cancelled) is None)
+    assert_true(
+      @run_publication.capture_construction_layout_facts(cancelled) is None,
+    )
     assert_true(@run_publication.start_planned_captured_run(cancelled) is None)
     let owner = @run_publication.start_planned_captured_run(plan).unwrap()
-    assert_true(@run_publication.capture_construction_layout_facts(plan) is None)
+    assert_true(
+      @run_publication.capture_construction_layout_facts(plan) is None,
+    )
     assert_true(@run_publication.start_planned_captured_run(plan) is None)
     let extent = @run_publication.captured_run_preparation_limits(owner).unwrap()
     assert_true(extent.0 > wire.length() && extent.1 > 1 + 2 * count)
@@ -88,10 +92,18 @@ test "original captured preparation completes full issued chain beyond prior sna
     assert_true(done)
     let captured = owner.finish_retained().unwrap()
     assert_true(
-      @run_publication.publication_contract_check_limits(captured, extent.0, extent.1, extent.2)
+      @run_publication.publication_contract_check_limits(
+        captured,
+        extent.0,
+        extent.1,
+        extent.2,
+      )
       is Ok(_),
     )
-    assert_eq(@run_publication.captured_run_preparation_limits(owner), Some(extent))
+    assert_eq(
+      @run_publication.captured_run_preparation_limits(owner),
+      Some(extent),
+    )
     let validation = @run_publication.prepare_original_effect_free_chain_validation(
       chain.run,
       chain.invocation,
@@ -136,11 +148,16 @@ test "original captured preparation completes full issued chain beyond prior sna
       restored,
       retained=Some(owner),
     ).unwrap()
-    assert_eq(@run_publication.publication_validation_plan_reuses_capture(foreign), Some(false))
+    assert_eq(
+      @run_publication.publication_validation_plan_reuses_capture(foreign),
+      Some(false),
+    )
     @run_publication.cancel_publication_validation_plan(foreign)
     owner.cancel()
     assert_true(@run_publication.captured_run_preparation_limits(owner) is None)
-    assert_true(@run_publication.publication_validation_plan_reuses_capture(stale) is None)
+    assert_true(
+      @run_publication.publication_validation_plan_reuses_capture(stale) is None,
+    )
     assert_true(@run_publication.start_planned_chain_validation(stale) is None)
     @run_publication.cancel_publication_validation_plan(stale)
     // Current-version read/admission creates a distinct original. The same

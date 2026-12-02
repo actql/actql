@@ -15,11 +15,19 @@ test "Effect current query rejects stale challenge and substituted original scop
   )
   assert_eq(
     @remote_site_protocol.remote_effect_current_query_json(
-      @remote_site_protocol.admit_remote_effect_current_query_json(wire, report, limits).unwrap(),
+      @remote_site_protocol.admit_remote_effect_current_query_json(
+        wire, report, limits,
+      ).unwrap(),
     ),
     wire,
   )
-  let reply = @remote_site_protocol.prepare_remote_effect_current_reply(query, None, 0, false, limits).unwrap()
+  let reply = @remote_site_protocol.prepare_remote_effect_current_reply(
+    query,
+    None,
+    0,
+    false,
+    limits,
+  ).unwrap()
   let body = @remote_site_protocol.remote_effect_current_reply_json(reply)
   assert_eq(
     @remote_site_protocol.remote_effect_current_reply_identity(reply),
@@ -30,7 +38,9 @@ test "Effect current query rejects stale challenge and substituted original scop
   )
   assert_eq(
     @remote_site_protocol.remote_effect_current_reply_facts(
-      @remote_site_protocol.admit_remote_effect_current_reply_json(query, body, limits).unwrap(),
+      @remote_site_protocol.admit_remote_effect_current_reply_json(
+        query, body, limits,
+      ).unwrap(),
     ),
     (None, 0, false),
   )
@@ -38,7 +48,9 @@ test "Effect current query rejects stale challenge and substituted original scop
     report, "write-1", "query-fresh", limits,
   ).unwrap()
   assert_true(
-    @remote_site_protocol.admit_remote_effect_current_reply_json(fresh, body, limits)
+    @remote_site_protocol.admit_remote_effect_current_reply_json(
+      fresh, body, limits,
+    )
     is Err(InvalidDispatch),
   )
   for
@@ -59,11 +71,19 @@ test "Effect current query rejects stale challenge and substituted original scop
     )
   }
   assert_true(
-    @remote_site_protocol.admit_remote_effect_current_query_json(wire + " ", report, limits)
+    @remote_site_protocol.admit_remote_effect_current_query_json(
+      wire + " ",
+      report,
+      limits,
+    )
     is Err(InvalidDispatch),
   )
   assert_true(
-    @remote_site_protocol.admit_remote_effect_current_reply_json(query, body + " ", limits)
+    @remote_site_protocol.admit_remote_effect_current_reply_json(
+      query,
+      body + " ",
+      limits,
+    )
     is Err(InvalidDispatch),
   )
 }
@@ -94,24 +114,38 @@ test "Effect current framing retains pending response and rejects impossible cus
   }
   for action in [2, 8, 9] {
     assert_true(
-      @remote_site_protocol.prepare_remote_effect_current_reply(query, head, action, false, limits)
+      @remote_site_protocol.prepare_remote_effect_current_reply(
+        query, head, action, false, limits,
+      )
       is Err(InvalidDispatch),
     )
   }
   assert_true(
-    @remote_site_protocol.prepare_remote_effect_current_reply(query, None, 3, true, limits)
+    @remote_site_protocol.prepare_remote_effect_current_reply(
+      query,
+      None,
+      3,
+      true,
+      limits,
+    )
     is Err(InvalidDispatch),
   )
   assert_true(
-    @remote_site_protocol.prepare_remote_effect_current_reply(query, head, 0, false, limits)
+    @remote_site_protocol.prepare_remote_effect_current_reply(
+      query, head, 0, false, limits,
+    )
     is Err(InvalidDispatch),
   )
   assert_true(
-    @remote_site_protocol.prepare_remote_effect_current_reply(query, head, 1, true, limits)
+    @remote_site_protocol.prepare_remote_effect_current_reply(
+      query, head, 1, true, limits,
+    )
     is Err(InvalidDispatch),
   )
   assert_true(
-    @remote_site_protocol.prepare_remote_effect_current_query(report, "write-1", "", limits)
+    @remote_site_protocol.prepare_remote_effect_current_query(
+      report, "write-1", "", limits,
+    )
     is Err(InvalidDispatch),
   )
   assert_true(
@@ -137,7 +171,9 @@ test "Effect current framing retains pending response and rejects impossible cus
       is Err(InvalidDispatch),
     )
     assert_true(
-      @remote_site_protocol.prepare_remote_effect_current_reply(query, head, 3, true, bound)
+      @remote_site_protocol.prepare_remote_effect_current_reply(
+        query, head, 3, true, bound,
+      )
       is Err(InvalidDispatch),
     )
     assert_true(

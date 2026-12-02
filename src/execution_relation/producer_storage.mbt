@@ -4,14 +4,14 @@
 struct ProducerStorage {
   output : CompletedOutput
   schema : @schema.Schema
-  columns : Array[Int]
+  columns : Array[Int32]
 }
 
 ///|
 pub fn prepare_producer_storage(
   output : CompletedOutput,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[ProducerStorage, ProducerReadIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidLimits)
@@ -59,15 +59,15 @@ pub fn producer_storage_schema(storage : ProducerStorage) -> @schema.Schema {
 }
 
 ///|
-pub fn producer_storage_row_count(storage : ProducerStorage) -> Int {
+pub fn producer_storage_row_count(storage : ProducerStorage) -> Int32 {
   completed_row_count(storage.output)
 }
 
 ///|
 pub fn producer_storage_cell(
   storage : ProducerStorage,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Value? {
   storage.columns
   .get(column)
@@ -122,8 +122,8 @@ fn same_completed_storage(
 pub fn producer_storage_projection(
   storage : ProducerStorage,
   receiver : ProducerRead,
-  max_entries : Int,
-) -> Result[Array[Int], ProducerReadIssue] {
+  max_entries : Int32,
+) -> Result[Array[Int32], ProducerReadIssue] {
   if max_entries < 0 {
     return Err(InvalidLimits)
   }

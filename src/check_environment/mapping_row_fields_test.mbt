@@ -1,5 +1,7 @@
 ///|
-fn mapping_row_fields_fixture(preimage : String) -> @check_environment.MappingContractShape {
+fn mapping_row_fields_fixture(
+  preimage : String,
+) -> @check_environment.MappingContractShape {
   let shapes = @check_environment.check_mapping_contract_shapes(
     mapping_shape_fixture(mapping_shape_seal(preimage)),
     mapping_shape_limits(),
@@ -12,16 +14,29 @@ fn mapping_row_fields_fixture(preimage : String) -> @check_environment.MappingCo
 test "result-backed Mapping retains explicit target fields" {
   let shape = mapping_row_fields_fixture(mapping_shape_preimage())
   let rows = @check_environment.check_mapping_row_fields(shape, 2).unwrap()
-  assert_true(physical_equal(@check_environment.mapping_row_fields_shape(rows), shape))
+  assert_true(
+    physical_equal(@check_environment.mapping_row_fields_shape(rows), shape),
+  )
   assert_eq(@check_environment.mapping_row_fields_names(rows), ["Name"])
-  assert_eq(@check_environment.mapping_row_fields_source_at(rows, 0), Some(("Name", Some("name"))))
+  assert_eq(
+    @check_environment.mapping_row_fields_source_at(rows, 0),
+    Some(("Name", Some("name"))),
+  )
   assert_true(@check_environment.mapping_row_fields_literal_at(rows, 0) is None)
-  assert_eq(@check_environment.mapping_row_fields_null_behavior_at(rows, 0), Some("reject"))
+  assert_eq(
+    @check_environment.mapping_row_fields_null_behavior_at(rows, 0),
+    Some("reject"),
+  )
   assert_true(@check_environment.mapping_row_fields_source_at(rows, 1) is None)
   assert_true(@check_environment.mapping_row_fields_literal_at(rows, 1) is None)
-  assert_true(@check_environment.mapping_row_fields_null_behavior_at(rows, 1) is None)
+  assert_true(
+    @check_environment.mapping_row_fields_null_behavior_at(rows, 1) is None,
+  )
   assert_eq(@check_environment.mapping_row_fields_work(rows), 2)
-  assert_eq(@check_environment.check_mapping_row_fields(shape, 1).unwrap_err(), WorkLimit)
+  assert_eq(
+    @check_environment.check_mapping_row_fields(shape, 1).unwrap_err(),
+    WorkLimit,
+  )
 }
 
 ///|
@@ -30,10 +45,23 @@ test "Mapping row fields retain literal and null behavior without coercion" {
     old="\"row_mapping\":{\"Name\":{\"field\":\"name\",\"null_behavior\":\"reject\"}}",
     new="\"row_mapping\":{\"Name\":{\"literal\":null,\"null_behavior\":\"omit\"}}",
   )
-  let rows = @check_environment.check_mapping_row_fields(mapping_row_fields_fixture(source), 2).unwrap()
-  assert_eq(@check_environment.mapping_row_fields_source_at(rows, 0), Some(("Name", None)))
-  assert_true(@decode.is_null(@check_environment.mapping_row_fields_literal_at(rows, 0).unwrap()))
-  assert_eq(@check_environment.mapping_row_fields_null_behavior_at(rows, 0), Some("omit"))
+  let rows = @check_environment.check_mapping_row_fields(
+    mapping_row_fields_fixture(source),
+    2,
+  ).unwrap()
+  assert_eq(
+    @check_environment.mapping_row_fields_source_at(rows, 0),
+    Some(("Name", None)),
+  )
+  assert_true(
+    @decode.is_null(
+      @check_environment.mapping_row_fields_literal_at(rows, 0).unwrap(),
+    ),
+  )
+  assert_eq(
+    @check_environment.mapping_row_fields_null_behavior_at(rows, 0),
+    Some("omit"),
+  )
 }
 
 ///|
@@ -44,7 +72,9 @@ test "Mapping row fields require writable complete targets" {
   )
   let shape = mapping_row_fields_fixture(required)
   assert_eq(
-    @check_environment.mapping_row_fields_names(@check_environment.check_mapping_row_fields(shape, 3).unwrap()),
+    @check_environment.mapping_row_fields_names(
+      @check_environment.check_mapping_row_fields(shape, 3).unwrap(),
+    ),
     ["Name"],
   )
   let absent = required.replace(

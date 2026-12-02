@@ -12,7 +12,7 @@ test "Sheets append preimage remains exact and target independent of update doma
       { name: "number", cell_type: Number, nullable: true, },
       { name: "flag", cell_type: Boolean, nullable: true, },
     ],
-    [Json("=é\r\n"), Json((-2.5)), Json(false)],
+    [Json("=é\r\n"), Json(-2.5), Json(false)],
     owned_limits(),
   ).unwrap()
   let origin = "https://sheets.example.test"
@@ -55,7 +55,7 @@ fn owned_target(binding_cid : String) -> String {
 
 ///|
 fn owned_binding(
-  binding_cid? : String = "sha256:" + "b".repeat(64),
+  binding_cid~ : String = "sha256:" + "b".repeat(64),
 ) -> RangeBinding {
   admit_range_binding(
     owned_configuration(),
@@ -74,7 +74,7 @@ fn owned_value() -> String {
 ///|
 fn owned_effect(
   binding : RangeBinding,
-  effect_id? : String = "replace",
+  effect_id~ : String = "replace",
 ) -> String raise {
   let value = @json.parse(owned_value()) catch { _ => fail("fixed value") }
   let target = @json.parse(binding.target_wire) catch {
@@ -101,7 +101,7 @@ fn owned_recovery(binding : RangeBinding) -> String raise {
   let entry = range_recovery_entry(binding, "replace").unwrap()
   let value = @json.parse(entry) catch { _ => fail("fixed entry") }
   guard value is Object(fields) else { fail("entry object") }
-  fields["memberIndex"] = Json((0))
+  fields["memberIndex"] = Json(0)
   Json::array([Json::object(fields)]).stringify()
 }
 

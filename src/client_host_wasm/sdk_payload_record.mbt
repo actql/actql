@@ -5,15 +5,15 @@ fn sdk_payload_record_binding_current(
   value : Instance,
   first : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
-  payload_record : Int,
-  result : Int,
-  binding_index : Int,
-  current_configuration : Int,
-  read_sealed? : ((String, String) -> Result[
+  payload_record : Int32,
+  result : Int32,
+  binding_index : Int32,
+  current_configuration : Int32,
+  read_sealed~ : ((String, String) -> Result[
     @host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ])? = None,
-) -> Int {
+) -> Int32 {
   if value.payload_records.get(payload_record) is Some(payload) {
     if payload.source is SavedResult(parent, saved) {
       guard saved_result_export_parent(value, first.publication)
@@ -92,13 +92,13 @@ fn sdk_saved_payload_selected_binding(
   value : Instance,
   payload : StoredPayloadRecord,
   context : OriginalSDKReadContext,
-  current_configuration : Int,
-  binding_index : Int,
-  read_sealed? : ((String, String) -> Result[
+  current_configuration : Int32,
+  binding_index : Int32,
+  read_sealed~ : ((String, String) -> Result[
     @host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ])? = None,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   // The caller has matched this record to the same nominal Saved source.
   // The context reuses its exact synchronous Reader or reobserves the source
   // when effects have retired that phase. Sealed rows are still compared below.
@@ -132,7 +132,7 @@ fn sdk_saved_payload_selected_binding(
 ///|
 fn sdk_saved_payload_rows(
   payload : StoredPayloadRecord,
-) -> Array[(String, String, Int)] {
+) -> Array[(String, String, Int32)] {
   guard payload.source is SavedResult(_, _) &&
     payload.record is Some(record) &&
     payload.saved_row is Some((_, body)) &&
@@ -155,9 +155,9 @@ fn admit_sdk_saved_first_payload(
   value : Instance,
   first : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
-  current_configuration : Int,
-  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
-) -> Result[Unit, Int] {
+  current_configuration : Int32,
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
+) -> Result[Unit, Int32] {
   guard saved_result_export_parent(value, first.publication)
     is Some((parent, saved)) &&
     saved.reader_payload is Some(handle) &&
@@ -194,12 +194,12 @@ fn sdk_payload_record_current(
   value : Instance,
   first : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
-  current_configuration : Int,
-  read_sealed? : ((String, String) -> Result[
+  current_configuration : Int32,
+  read_sealed~ : ((String, String) -> Result[
     @host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ])? = None,
-) -> Int {
+) -> Int32 {
   guard first.sdk_payload_record is Some((record, result, binding)) else {
     return -33
   }
@@ -220,8 +220,8 @@ fn sdk_payload_finish_current(
   value : Instance,
   first : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
-  current_configuration : Int,
-) -> Int {
+  current_configuration : Int32,
+) -> Int32 {
   if !context.retained_saved_delivery {
     match (context.check_current)() {
       Err(code) => return code
@@ -237,12 +237,12 @@ fn sdk_payload_finish_current(
 /// Binding is not a new read grant or acknowledgement of any Store write.
 pub fn bind_publication_sdk_payload_record(
   nonce : Int64,
-  first_handle : Int,
-  payload_record : Int,
-  current_configuration : Int,
-  result : Int,
-  binding_index : Int,
-) -> Int {
+  first_handle : Int32,
+  payload_record : Int32,
+  current_configuration : Int32,
+  result : Int32,
+  binding_index : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(first_handle) is Some(first) &&
     sdk_delivery_encoding(first) is Some(_) &&
@@ -284,10 +284,10 @@ pub fn bind_publication_sdk_payload_record(
 fn retain_sdk_live_return(
   value : Instance,
   first : StoredPublicationCommitExport,
-  run : Int,
-  current_configuration : Int,
+  run : Int32,
+  current_configuration : Int32,
   policy : @host.ClientLocalRunPolicyOriginal,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   guard first.sdk_live_return is None && first.sdk_transport_capacity is None else {
     return Err(-33)
   }
@@ -331,9 +331,9 @@ fn retain_sdk_live_return(
 /// observation in the same original synchronous read.
 pub fn validate_publication_sdk_live_return(
   nonce : Int64,
-  first_handle : Int,
-  current_configuration : Int,
-) -> Int {
+  first_handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(first_handle) is Some(first) &&
     first.sdk_live_return is Some((control, original_configuration, _)) &&

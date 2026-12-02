@@ -2,14 +2,14 @@
 #export_name("slackPrepareMessageHistory")
 pub fn slack_prepare_message_history(
   channel : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_cursor_bytes : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_pages : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_cursor_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_pages : Int32,
 ) -> Result[@catalog.SlackMessageHistory, @catalog.SlackMessagePageIssue] {
   @catalog.prepare_slack_message_history(
     channel,
@@ -32,14 +32,14 @@ pub fn slack_prepare_message_history_window(
   channel : String,
   oldest : String?,
   latest : String?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_cursor_bytes : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_pages : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_cursor_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_pages : Int32,
 ) -> Result[@catalog.SlackMessageHistory, @catalog.SlackMessagePageIssue] {
   @catalog.prepare_slack_message_history_window(
     channel,
@@ -158,7 +158,7 @@ pub fn slack_close_message_history(
 
 ///|
 #export_name("slackMessagePageRowCount")
-pub fn slack_message_page_row_count(page : @catalog.SlackMessagePage) -> Int {
+pub fn slack_message_page_row_count(page : @catalog.SlackMessagePage) -> Int32 {
   @catalog.slack_message_page_row_count(page)
 }
 
@@ -167,9 +167,9 @@ pub fn slack_message_page_row_count(page : @catalog.SlackMessagePage) -> Int {
 pub fn slack_message_page_rows_wire(
   page : @catalog.SlackMessagePage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.SlackMessagePageIssue] {
   @catalog.slack_message_page_rows_wire(
     page, names, max_bytes, max_nodes, max_depth,
@@ -191,9 +191,9 @@ pub fn slack_message_relation_facts_wire() -> String {
 ///|
 #export_name("slackMessageSchemaWire")
 pub fn slack_message_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.SlackMessagePageIssue] {
   @catalog.slack_message_schema_wire(max_bytes, max_nodes, max_depth)
 }
@@ -202,15 +202,15 @@ pub fn slack_message_schema_wire(
 #export_name("slackPrepareMessageHistoryFromChannel")
 pub fn slack_prepare_message_history_from_channel(
   page : @catalog.SlackChannelListPage,
-  index : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_cursor_bytes : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_pages : Int,
+  index : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_cursor_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_pages : Int32,
 ) -> Result[@catalog.SlackMessageHistory, @catalog.SlackMessagePageIssue] {
   @catalog.prepare_slack_message_history_from_channel(
     page,
@@ -233,7 +233,7 @@ pub fn slack_prepare_message_history_from_channel(
 pub fn slack_message_history_matches_channel(
   history : @catalog.SlackMessageHistory,
   page : @catalog.SlackChannelListPage,
-  index : Int,
+  index : Int32,
 ) -> Bool {
   @catalog.slack_message_history_matches_channel(history, page, index)
 }

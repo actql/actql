@@ -4,10 +4,10 @@ pub(all) enum KeyedJoinIssueKind {
   InvalidLimits
   WorkLimit
   InconsistentConsumer
-  FullJoin(Int)
-  RightJoin(Int)
-  UnknownResponseField(Int, String)
-  MissingResponseField(Int, String)
+  FullJoin(Int32)
+  RightJoin(Int32)
+  UnknownResponseField(Int32, String)
+  MissingResponseField(Int32, String)
 }
 
 ///|
@@ -18,21 +18,21 @@ pub struct KeyedJoinIssue {
 
 ///|
 struct KeyedJoin {
-  input_index : Int
-  step_index : Int
+  input_index : Int32
+  step_index : Int32
   operation : @join.CheckedJoin
   left : @pipeline.Target
   request : ParameterizedKeyedRequest
   roles : @environment.SourceCorrelation
-  pair_roles : Array[Int]
-  first : Array[Int]
+  pair_roles : Array[Int32]
+  first : Array[Int32]
 }
 
 ///|
 struct CheckedKeyedJoins {
   requests : PipelineRequests
   joins : Array[KeyedJoin]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -43,7 +43,7 @@ priv suberror KeyedJoinStop {
 ///|
 fn keyed_join_charge(
   b : Budget,
-  n : Int,
+  n : Int32,
   source : @decode.Cursor?,
 ) -> Unit raise KeyedJoinStop {
   if n > b.work {
@@ -57,7 +57,7 @@ fn keyed_join_charge(
 /// validity, completeness, left capacity, response limits or execution support.
 pub fn check_keyed_joins(
   requests : PipelineRequests,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[CheckedKeyedJoins, KeyedJoinIssue] {
   if max_work < 0 {
     return Err({ kind: InvalidLimits, source: None, })
@@ -74,7 +74,7 @@ pub fn check_keyed_joins(
       if requests.entries[i] is Keyed(_, request) {
         let roles = keyed_request_correlation(request.request)
         let role_count = @environment.source_correlation_pair_count(roles)
-        let by_name : Map[String, Int] = Map([])
+        let by_name : Map[String, Int32] = Map([])
         for j in 0..<role_count {
           let role = @environment.source_correlation_pair_at(roles, j).unwrap().response
           keyed_join_charge(b, 1, Some(role.source))
@@ -161,27 +161,27 @@ pub fn keyed_joins_requests(v : CheckedKeyedJoins) -> PipelineRequests {
 }
 
 ///|
-pub fn keyed_joins_work(v : CheckedKeyedJoins) -> Int {
+pub fn keyed_joins_work(v : CheckedKeyedJoins) -> Int32 {
   v.work
 }
 
 ///|
-pub fn keyed_join_count(v : CheckedKeyedJoins) -> Int {
+pub fn keyed_join_count(v : CheckedKeyedJoins) -> Int32 {
   v.joins.length()
 }
 
 ///|
-pub fn keyed_join_at(v : CheckedKeyedJoins, i : Int) -> KeyedJoin? {
+pub fn keyed_join_at(v : CheckedKeyedJoins, i : Int32) -> KeyedJoin? {
   v.joins.get(i)
 }
 
 ///|
-pub fn keyed_join_input(v : KeyedJoin) -> Int {
+pub fn keyed_join_input(v : KeyedJoin) -> Int32 {
   v.input_index
 }
 
 ///|
-pub fn keyed_join_step(v : KeyedJoin) -> Int {
+pub fn keyed_join_step(v : KeyedJoin) -> Int32 {
   v.step_index
 }
 
@@ -203,7 +203,7 @@ pub fn keyed_join_request(v : KeyedJoin) -> ParameterizedKeyedRequest {
 ///|
 pub fn keyed_join_role_at(
   v : KeyedJoin,
-  i : Int,
+  i : Int32,
 ) -> (@environment.CorrelationPair, @join.KeyPair)? {
   v.first
   .get(i)
@@ -216,6 +216,6 @@ pub fn keyed_join_role_at(
 }
 
 ///|
-pub fn keyed_join_pair_role(v : KeyedJoin, i : Int) -> Int? {
+pub fn keyed_join_pair_role(v : KeyedJoin, i : Int32) -> Int32? {
   v.pair_roles.get(i)
 }

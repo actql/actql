@@ -160,11 +160,7 @@ test "F01 F02 declared public inputs reach the normal SQL AQL-text and machine c
     let wire = semantic(program)
     if name.contains("events") {
       for operation in ["node_rows", "to_events", "events"] {
-        assert_eq(
-          wire.split("\"" + operation + "\":").count() - 1,
-          1,
-          msg=name,
-        )
+        assert_eq(wire.split("\"" + operation + "\":").count() - 1, 1, msg=name)
       }
     }
     if name.contains("source-events") {

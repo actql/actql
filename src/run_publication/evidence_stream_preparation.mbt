@@ -2,7 +2,7 @@
 /// Implicit private workspace for publication evidence convenience callers.
 /// Fixed bounded stream buffers are independent of canonical node limits.
 /// Explicit preparation budgets remain caller-owned and are not enlarged.
-pub fn publication_evidence_workspace(max_nodes : Int) -> Int {
+pub fn publication_evidence_workspace(max_nodes : Int32) -> Int32 {
   if max_nodes < 1 {
     0
   } else if max_nodes > (2147483647 - 4096) / 8 {
@@ -33,24 +33,24 @@ priv enum EvidenceStreamPhase {
 priv struct EvidenceStreamPreparation {
   mut value : @json.CanonicalValue?
   mut target : EvidenceStreamTarget?
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_workspace : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_workspace : Int32
   mut left : @json.CanonicalEmit?
   mut right : @json.CanonicalEmit?
   mut left_writer : @encode.Writer?
   mut right_writer : @encode.Writer?
   mut left_text : String
   mut right_text : String
-  mut left_offset : Int
-  mut right_offset : Int
+  mut left_offset : Int32
+  mut right_offset : Int32
   mut left_done : Bool
   mut right_done : Bool
   mut equal : Bool
   mut phase : EvidenceStreamPhase
-  mut live : Int
-  mut peak : Int
+  mut live : Int32
+  mut peak : Int32
   mut closed : Bool
 }
 
@@ -58,10 +58,10 @@ priv struct EvidenceStreamPreparation {
 fn start_evidence_stream(
   value : @json.CanonicalValue,
   target : EvidenceStreamTarget,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> EvidenceStreamPreparation {
   {
     value: Some(value),
@@ -91,13 +91,13 @@ fn start_evidence_stream(
 ///|
 fn EvidenceStreamPreparation::reserve(
   self : EvidenceStreamPreparation,
-  slots : Int,
+  slots : Int32,
 ) -> Unit raise @encode.EncodeFailure {
   if slots < 0 || slots > self.max_workspace - self.live {
     raise @encode.OutputLimit
   }
   self.live += slots
-  self.peak = Int::max(self.peak, self.live)
+  self.peak = Int32::max(self.peak, self.live)
 }
 
 ///|
@@ -207,7 +207,7 @@ fn EvidenceStreamPreparation::step(
               self.equal && self.right_offset == expected.length(),
             )
           } else {
-            let count = Int::min(64, remaining)
+            let count = Int32::min(64, remaining)
             for index in 0..<count {
               if self.right_offset + index >= expected.length() ||
                 self.left_text[self.left_offset + index] !=
@@ -231,7 +231,7 @@ fn EvidenceStreamPreparation::step(
             self.equal = false
             self.left_offset = self.left_text.length()
           } else {
-            let count = Int::min(64, Int::min(a, b))
+            let count = Int32::min(64, Int32::min(a, b))
             for index in 0..<count {
               if self.left_text[self.left_offset + index] !=
                 self.right_text[self.right_offset + index] {
@@ -251,8 +251,8 @@ fn EvidenceStreamPreparation::step(
 ///|
 fn EvidenceStreamPreparation::advance(
   self : EvidenceStreamPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), RunEvidenceChainIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), RunEvidenceChainIssue] {
   if self.closed || quantum < 1 {
     return Err(EvidenceEncoding)
   }

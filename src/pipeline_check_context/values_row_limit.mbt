@@ -43,7 +43,7 @@ fn resolve_values_row_limit_metered(
   wire : ValuesWireLimit,
   limits : @wire.LimitLimits,
   meter : ValuesMetadataBudget?,
-  retained? : @step_bounds.StepBound? = None,
+  retained~ : @step_bounds.StepBound? = None,
 ) -> Result[ValuesRowLimit, ValuesRowLimitIssue] {
   if limits.max_bytes < 0 ||
     limits.max_nodes < 0 ||

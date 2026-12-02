@@ -96,11 +96,11 @@ test "missing member of an ordinary row is refused by the existing property chec
           Program(
             Pipeline(
               _,
-              { kind: Operation(Expression(UnknownField("missing"))), .. }
-            )
-          )
-        )
-      )
+              { kind: Operation(Expression(UnknownField("missing"))), .. },
+            ),
+          ),
+        ),
+      ),
     ),
   )
 }

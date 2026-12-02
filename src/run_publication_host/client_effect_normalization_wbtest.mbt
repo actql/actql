@@ -1,6 +1,6 @@
 ///|
 fn normalization_fixture(
-  document? : String = "",
+  document~ : String = "",
 ) -> PreparedClientEffectComputation {
   let (base, environment, limits) = client_composed_effect_base_fixture()
   prepare_client_effect_computation(

@@ -2,10 +2,18 @@
 fn resolution_profiles(
   requirements : @pipeline_check_context.ProgramOperationRequirements,
 ) -> @pipeline_check_context.ProgramOperationProfileLinks {
-  let orders = @pipeline_check_context.link_program_operation_orders(requirements, 10000000, 100).unwrap()
-  let scalars = @pipeline_check_context.check_program_operation_scalars(orders, 10000000, 100).unwrap()
-  let frames = @pipeline_check_context.check_program_operation_frames(scalars, 10000000, 100).unwrap()
-  let fills = @pipeline_check_context.check_program_operation_fills(frames, 10000000, 100).unwrap()
+  let orders = @pipeline_check_context.link_program_operation_orders(
+    requirements, 10000000, 100,
+  ).unwrap()
+  let scalars = @pipeline_check_context.check_program_operation_scalars(
+    orders, 10000000, 100,
+  ).unwrap()
+  let frames = @pipeline_check_context.check_program_operation_frames(
+    scalars, 10000000, 100,
+  ).unwrap()
+  let fills = @pipeline_check_context.check_program_operation_fills(
+    frames, 10000000, 100,
+  ).unwrap()
   profiles_from_ranges(
     @pipeline_check_context.check_program_operation_ranges(fills, 10000000, 100).unwrap(),
   )
@@ -16,9 +24,18 @@ fn check_resolution_index(
   profiles : @pipeline_check_context.ProgramOperationProfileLinks,
   seen : Array[Bool],
 ) -> Unit raise {
-  let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
-  assert_true(physical_equal(@pipeline_check_context.operation_resolution_profiles(index), profiles))
-  let requirements = @pipeline_check_context.operation_resolution_requirements(index)
+  let index = @pipeline_check_context.index_program_operation_resolutions(
+    profiles, 10000000, 1000,
+  ).unwrap()
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.operation_resolution_profiles(index),
+      profiles,
+    ),
+  )
+  let requirements = @pipeline_check_context.operation_resolution_requirements(
+    index,
+  )
   let count = @pipeline_check_context.operation_requirements_count(requirements)
   check_operation_closure(index)
   assert_eq(@pipeline_check_context.operation_resolution_count(index), count)
@@ -29,7 +46,9 @@ fn check_resolution_index(
   )
   for i in 0..<count {
     let state = @pipeline_check_context.operation_resolution_at(index, i).unwrap()
-    let site = @pipeline_check_context.operation_requirements_at(requirements, i).unwrap()
+    let site = @pipeline_check_context.operation_requirements_at(
+      requirements, i,
+    ).unwrap()
     match state {
       Execution(SequenceMatch(check)) => {
         execution += 1
@@ -287,7 +306,9 @@ fn check_resolution_index(
     count - resolved - execution,
   )
   let cells = @pipeline_check_context.operation_lexical_cells(
-    @pipeline_check_context.operation_calendar_lexical(@pipeline_check_context.operation_profile_links_calendar(profiles)),
+    @pipeline_check_context.operation_calendar_lexical(
+      @pipeline_check_context.operation_profile_links_calendar(profiles),
+    ),
   )
   let queries = @pipeline_check_context.operation_cells_queries(cells)
   let ranges = @pipeline_check_context.operation_queries_ranges(queries)
@@ -304,7 +325,9 @@ fn check_resolution_index(
     @pipeline_check_context.operation_cells_count(cells) +
     @pipeline_check_context.operation_profile_links_count(profiles)
   assert_eq(resolved, expected)
-  let calendar = @pipeline_check_context.operation_profile_links_calendar(profiles)
+  let calendar = @pipeline_check_context.operation_profile_links_calendar(
+    profiles,
+  )
   let lexical = @pipeline_check_context.operation_calendar_lexical(calendar)
   let identity = @pipeline_check_context.expression_closure_identity(
     @pipeline_check_context.operation_requirements_expressions(requirements),
@@ -312,7 +335,9 @@ fn check_resolution_index(
   let limits : @pipeline_check_context.OperationResolutionLimits = {
     max_work: @pipeline_check_context.operation_resolution_work(index),
     max_requirements: count +
-    @pipeline_check_context.expression_closure_count(@pipeline_check_context.operation_requirements_expressions(requirements)),
+    @pipeline_check_context.expression_closure_count(
+      @pipeline_check_context.operation_requirements_expressions(requirements),
+    ),
     max_resolutions: expected +
     @pipeline_check_context.operation_calendar_count(calendar) +
     @pipeline_check_context.operation_lexical_count(lexical),
@@ -363,7 +388,9 @@ fn check_resolution_index(
       }
     }
     assert_eq(
-      kind(@pipeline_check_context.operation_resolution_at(combined, i).unwrap()),
+      kind(
+        @pipeline_check_context.operation_resolution_at(combined, i).unwrap(),
+      ),
       kind(@pipeline_check_context.operation_resolution_at(index, i).unwrap()),
     )
   }
@@ -396,28 +423,45 @@ fn check_resolution_index(
     @pipeline_check_context.operation_lexical_count(lexical),
   )
   assert_true(
-    @pipeline_check_context.index_program_operation_resolutions(profiles, work, count) is Ok(_),
+    @pipeline_check_context.index_program_operation_resolutions(
+      profiles, work, count,
+    )
+    is Ok(_),
   )
   assert_true(
-    @pipeline_check_context.index_program_operation_resolutions(profiles, work - 1, count)
+    @pipeline_check_context.index_program_operation_resolutions(
+      profiles,
+      work - 1,
+      count,
+    )
     is Err(BudgetExceeded),
   )
   if count > 0 {
     assert_true(
-      @pipeline_check_context.index_program_operation_resolutions(profiles, work, count - 1)
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles,
+        work,
+        count - 1,
+      )
       is Err(BudgetExceeded),
     )
   }
   assert_true(
-    @pipeline_check_context.index_program_operation_resolutions(profiles, -1, count)
+    @pipeline_check_context.index_program_operation_resolutions(
+      profiles, -1, count,
+    )
     is Err(InvalidLimits),
   )
   assert_true(
-    @pipeline_check_context.index_program_operation_resolutions(profiles, work, -1)
+    @pipeline_check_context.index_program_operation_resolutions(
+      profiles, work, -1,
+    )
     is Err(InvalidLimits),
   )
   for i in [-2147483648, -1, count, 2147483647] {
-    assert_true(@pipeline_check_context.operation_resolution_at(index, i) is None)
+    assert_true(
+      @pipeline_check_context.operation_resolution_at(index, i) is None,
+    )
   }
 }
 
@@ -426,10 +470,13 @@ fn check_operation_closure(
   index : @pipeline_check_context.ProgramOperationResolutionIndex,
 ) -> Unit raise {
   let count = @pipeline_check_context.operation_resolution_count(index)
-  let work = @pipeline_check_context.operation_resolution_work(index) + count + 1
+  let work = @pipeline_check_context.operation_resolution_work(index) +
+    count +
+    1
   let mut first_unresolved = None
   for i in 0..<count {
-    if @pipeline_check_context.operation_resolution_at(index, i) is Some(Unresolved) &&
+    if @pipeline_check_context.operation_resolution_at(index, i)
+      is Some(Unresolved) &&
       first_unresolved is None {
       first_unresolved = Some(i)
     }
@@ -441,8 +488,15 @@ fn check_operation_closure(
     }
     assert_eq(actual, position)
   } else {
-    let closed = @pipeline_check_context.close_program_operations(index, work, count).unwrap()
-    assert_true(physical_equal(@pipeline_check_context.operation_closure_index(closed), index))
+    let closed = @pipeline_check_context.close_program_operations(
+      index, work, count,
+    ).unwrap()
+    assert_true(
+      physical_equal(
+        @pipeline_check_context.operation_closure_index(closed),
+        index,
+      ),
+    )
     assert_eq(@pipeline_check_context.operation_closure_count(closed), count)
     assert_eq(@pipeline_check_context.operation_closure_work(closed), work)
     for i in 0..<count {
@@ -456,11 +510,15 @@ fn check_operation_closure(
         (Execution(DedupeTopTie(before)), ExecutionCheck(DedupeTopTie(after))) => {
           assert_true(physical_equal(before, after))
           assert_eq(
-            @pipeline_check_context.operation_execution_phase(DedupeTopTie(after)),
+            @pipeline_check_context.operation_execution_phase(
+              DedupeTopTie(after),
+            ),
             BeforeOperationOutput,
           )
           assert_eq(
-            @pipeline_check_context.operation_execution_failure(DedupeTopTie(after)),
+            @pipeline_check_context.operation_execution_failure(
+              DedupeTopTie(after),
+            ),
             RejectOperationOutput,
           )
         }
@@ -470,19 +528,29 @@ fn check_operation_closure(
       }
     }
     for invalid in [-2147483648, -1, count, 2147483647] {
-      assert_true(@pipeline_check_context.operation_closure_at(closed, invalid) is None)
+      assert_true(
+        @pipeline_check_context.operation_closure_at(closed, invalid) is None,
+      )
     }
   }
   assert_true(
-    @pipeline_check_context.close_program_operations(index, work - 1, count) is Err(BudgetExceeded),
+    @pipeline_check_context.close_program_operations(index, work - 1, count)
+    is Err(BudgetExceeded),
   )
   if count > 0 {
     assert_true(
-      @pipeline_check_context.close_program_operations(index, work, count - 1) is Err(BudgetExceeded),
+      @pipeline_check_context.close_program_operations(index, work, count - 1)
+      is Err(BudgetExceeded),
     )
   }
-  assert_true(@pipeline_check_context.close_program_operations(index, -1, count) is Err(InvalidLimits))
-  assert_true(@pipeline_check_context.close_program_operations(index, work, -1) is Err(InvalidLimits))
+  assert_true(
+    @pipeline_check_context.close_program_operations(index, -1, count)
+    is Err(InvalidLimits),
+  )
+  assert_true(
+    @pipeline_check_context.close_program_operations(index, work, -1)
+    is Err(InvalidLimits),
+  )
 }
 
 ///|
@@ -495,14 +563,22 @@ test "profile preparation retains the exact original requirement inventory" {
   assert_true(!physical_equal(first, second))
   for original in [first, second] {
     let profiles = resolution_profiles(original)
-    let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
+    let index = @pipeline_check_context.index_program_operation_resolutions(
+      profiles, 10000000, 1000,
+    ).unwrap()
     assert_true(
-      physical_equal(@pipeline_check_context.operation_resolution_requirements(index), original),
+      physical_equal(
+        @pipeline_check_context.operation_resolution_requirements(index),
+        original,
+      ),
     )
     for i in 0..<@pipeline_check_context.operation_requirements_count(original) {
       assert_true(
         physical_equal(
-          @pipeline_check_context.operation_requirements_at(@pipeline_check_context.operation_resolution_requirements(index), i).unwrap(),
+          @pipeline_check_context.operation_requirements_at(
+            @pipeline_check_context.operation_resolution_requirements(index),
+            i,
+          ).unwrap(),
           @pipeline_check_context.operation_requirements_at(original, i).unwrap(),
         ),
       )
@@ -530,10 +606,14 @@ test "resolution index covers all static result families with exact occurrence o
     10000000,
     100,
   ).unwrap()
-  let fills = @pipeline_check_context.check_program_operation_fills(frames, 10000000, 100).unwrap()
+  let fills = @pipeline_check_context.check_program_operation_fills(
+    frames, 10000000, 100,
+  ).unwrap()
   check_resolution_index(
     profiles_from_ranges(
-      @pipeline_check_context.check_program_operation_ranges(fills, 10000000, 100).unwrap(),
+      @pipeline_check_context.check_program_operation_ranges(
+        fills, 10000000, 100,
+      ).unwrap(),
     ),
     seen,
   )
@@ -547,7 +627,9 @@ test "resolution index covers all static result families with exact occurrence o
   ).unwrap()
   check_resolution_index(
     profiles_from_ranges(
-      @pipeline_check_context.check_program_operation_ranges(fills, 10000000, 100).unwrap(),
+      @pipeline_check_context.check_program_operation_ranges(
+        fills, 10000000, 100,
+      ).unwrap(),
     ),
     seen,
   )
@@ -571,10 +653,22 @@ test "resolution index covers all static result families with exact occurrence o
     10000000,
     100,
   ).unwrap()
-  let lexical = @pipeline_check_context.check_program_operation_lexical(cells, None, 10000000, 100).unwrap()
-  let calendar = @pipeline_check_context.check_program_operation_calendar(lexical, None, 10000000, 100).unwrap()
+  let lexical = @pipeline_check_context.check_program_operation_lexical(
+    cells,
+    None,
+    10000000,
+    100,
+  ).unwrap()
+  let calendar = @pipeline_check_context.check_program_operation_calendar(
+    lexical,
+    None,
+    10000000,
+    100,
+  ).unwrap()
   check_resolution_index(
-    @pipeline_check_context.link_program_operation_profiles(calendar, 10000000, 100).unwrap(),
+    @pipeline_check_context.link_program_operation_profiles(
+      calendar, 10000000, 100,
+    ).unwrap(),
     seen,
   )
   assert_true(seen.all(v => v))
@@ -587,9 +681,14 @@ test "dedupe execution checks retain their exact occurrences without claiming ex
       "[{\"derive\":{\"x\":\"concat($p, to_string($n))\"}},{\"dedupe_rows\":{\"by\":[\"id\",\"id\"],\"order_by\":[{\"id\":\"asc\"}]}}]",
     ),
   )
-  let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 3).unwrap()
+  let index = @pipeline_check_context.index_program_operation_resolutions(
+    profiles, 10000000, 3,
+  ).unwrap()
   assert_eq(@pipeline_check_context.operation_resolution_count(index), 3)
-  assert_eq(@pipeline_check_context.operation_resolution_unresolved_count(index), 0)
+  assert_eq(
+    @pipeline_check_context.operation_resolution_unresolved_count(index),
+    0,
+  )
   check_operation_closure(index)
   for i in 0..<3 {
     let site = @pipeline_check_context.operation_requirements_at(
@@ -600,7 +699,8 @@ test "dedupe execution checks retain their exact occurrences without claiming ex
       abort("relation")
     }
     assert_eq(p.kind, FailOnTopTie)
-    guard @pipeline_check_context.operation_resolution_at(index, i) is Some(Execution(check)) else {
+    guard @pipeline_check_context.operation_resolution_at(index, i)
+      is Some(Execution(check)) else {
       abort("execution")
     }
     guard check is DedupeTopTie(tie) else { abort("dedupe execution") }
@@ -614,12 +714,23 @@ test "dedupe execution checks retain their exact occurrences without claiming ex
     assert_eq(tie.step.input, Some(tie.input))
     assert_eq(@relation.dedupe_key_count(tie.operation), 2)
     assert_eq(@relation.dedupe_order_count(tie.operation), 1)
-    assert_eq(@pipeline_check_context.dedupe_top_tie_law(tie), "aoa.rela.REL.dedupeRows.v0.1")
-    assert_eq(@pipeline_check_context.operation_execution_phase(check), BeforeOperationOutput)
-    assert_eq(@pipeline_check_context.operation_execution_failure(check), RejectOperationOutput)
+    assert_eq(
+      @pipeline_check_context.dedupe_top_tie_law(tie),
+      "aoa.rela.REL.dedupeRows.v0.1",
+    )
+    assert_eq(
+      @pipeline_check_context.operation_execution_phase(check),
+      BeforeOperationOutput,
+    )
+    assert_eq(
+      @pipeline_check_context.operation_execution_failure(check),
+      RejectOperationOutput,
+    )
   }
   let (identity, _, _) = prepared_identity_fixture()
-  let expressions = @pipeline_check_context.close_program_expressions(identity, 10000000, 0).unwrap()
+  let expressions = @pipeline_check_context.close_program_expressions(
+    identity, 10000000, 0,
+  ).unwrap()
   let requirements = @pipeline_check_context.collect_program_operation_requirements(
     expressions, 10000000, 0,
   ).unwrap()
@@ -627,7 +738,9 @@ test "dedupe execution checks retain their exact occurrences without claiming ex
   check_resolution_index(empty, Array::make(8, false))
   assert_eq(
     @pipeline_check_context.operation_resolution_count(
-      @pipeline_check_context.index_program_operation_resolutions(empty, 10000000, 0).unwrap(),
+      @pipeline_check_context.index_program_operation_resolutions(
+        empty, 10000000, 0,
+      ).unwrap(),
     ),
     0,
   )
@@ -641,7 +754,10 @@ test "vector resource bindings retain the selected policy and exact operation" {
     100,
   ).unwrap()
   // Values resource preparation is separate from these vector bindings.
-  assert_eq(@pipeline_check_context.operation_resolution_unresolved_count(index), 3)
+  assert_eq(
+    @pipeline_check_context.operation_resolution_unresolved_count(index),
+    3,
+  )
   check_operation_closure(index)
   let mut resources = 0
   for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
@@ -686,7 +802,9 @@ test "global dedupe keeps its empty authored partition and nonempty order in exe
       "[{\"derive\":{\"x\":\"concat($p, to_string($n))\"}},{\"dedupe_rows\":{\"by\":[],\"order_by\":[{\"id\":\"desc\"}]}}]",
     ),
   )
-  let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 3).unwrap()
+  let index = @pipeline_check_context.index_program_operation_resolutions(
+    profiles, 10000000, 3,
+  ).unwrap()
   assert_eq(@pipeline_check_context.operation_resolution_count(index), 3)
   for i in 0..<3 {
     guard @pipeline_check_context.operation_resolution_at(index, i)

@@ -3,7 +3,7 @@
 pub(all) enum MappingConversionIssue {
   InvalidLimits
   WorkLimit
-  InvalidConversion(Int)
+  InvalidConversion(Int32)
   UnknownTargetField(String)
   DuplicateConversion(String, String)
 }
@@ -34,8 +34,8 @@ pub fn mapping_conversion_law_cid(value : MappingConversion) -> String {
 pub struct MappingConversions {
   shape : MappingContractShape
   entries : Array[MappingConversion]
-  by_input : Map[String, Int]
-  work : Int
+  by_input : Map[String, Int32]
+  work : Int32
 }
 
 ///|
@@ -46,14 +46,14 @@ pub fn mapping_conversions_shape(
 }
 
 ///|
-pub fn mapping_conversion_count(value : MappingConversions) -> Int {
+pub fn mapping_conversion_count(value : MappingConversions) -> Int32 {
   value.entries.length()
 }
 
 ///|
 pub fn mapping_conversion_at(
   value : MappingConversions,
-  index : Int,
+  index : Int32,
 ) -> MappingConversion? {
   value.entries.get(index)
 }
@@ -71,7 +71,7 @@ pub fn mapping_conversion_for(
 }
 
 ///|
-pub fn mapping_conversions_work(value : MappingConversions) -> Int {
+pub fn mapping_conversions_work(value : MappingConversions) -> Int32 {
   value.work
 }
 
@@ -96,7 +96,7 @@ fn mapping_conversion_text(
 /// type-correct, or available at the selected Site.
 pub fn check_mapping_conversions(
   shape : MappingContractShape,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[MappingConversions, MappingConversionIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -119,7 +119,7 @@ pub fn check_mapping_conversions(
     writable[field] = true
   }
   let entries : Array[MappingConversion] = []
-  let by_input : Map[String, Int] = Map([])
+  let by_input : Map[String, Int32] = Map([])
   for index in 0..<count {
     let source = @decode.element_at(conversions, index).unwrap()
     let item = match

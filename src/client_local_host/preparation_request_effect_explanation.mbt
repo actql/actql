@@ -7,8 +7,8 @@ priv struct ClientRequestEffectRunExplanationData[I] {
   input : I
   prepared : @publication_host.PreparedClientEffectComputation
   definition : @publication.PublicationContract
-  limits : (Int, Int, Int)
-  max_work : Int
+  limits : (Int32, Int32, Int32)
+  max_work : Int32
   mut facets : ClientRequestEffectRunExplanationFacets?
   mut debug_map : (@publication.RunEvidenceValue, String)?
 }
@@ -50,11 +50,11 @@ pub fn[I] capture_request_effect_run_explanation(
   input : I,
   allowed : @publication_host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
-  journal_bytes? : Int = 0,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+  journal_bytes~ : Int32 = 0,
 ) -> Result[
   ClientRequestEffectRunExplanation[I],
   ClientRequestStaticContextIssue,
@@ -206,10 +206,10 @@ pub fn[I] try_capture_request_effect_run_explanation(
   input : I,
   allowed : @publication_host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
-  journal_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  journal_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
 ) -> Result[
   ClientRequestEffectRunExplanation[I]?,
   ClientRequestStaticContextIssue,
@@ -275,8 +275,8 @@ pub fn[I] try_capture_request_effect_run_explanation(
     Err(Preparation(Capacity(Resource(RetentionLimit | ExecutionLimit))))
     | Err(
       Context(
-        Plan(Computation(ConstructionRefused | UnsupportedCarrierContract))
-      )
+        Plan(Computation(ConstructionRefused | UnsupportedCarrierContract)),
+      ),
     )
     | Err(Context(WorkLimit | Encoding(@encode.OutputLimit)))
     | Err(Facts(Encoding(@encode.OutputLimit)))
@@ -397,7 +397,7 @@ pub fn[I] retain_installed_effect_debug_map(
   request : @publication_host.ClientRequestIdentity,
   submitted : @publication_host.ClientSubmittedIntent,
   explanation : ClientRequestEffectRunExplanation[I],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   if run.effect_debug_map is Some(_) || run.source_free_opening {
     return Err(AlreadyBound)
@@ -453,7 +453,7 @@ pub fn restore_installed_effect_debug_map(
   definition_cid : String,
   map_cid : String,
   entry_step : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   if @publication.publication_contract_identity(
       installed_effect_debug_definition(bound),
@@ -481,7 +481,7 @@ fn install_effect_debug_map_on_body(
   map : @publication.RunEvidenceValue,
   map_cid : String,
   expected_entry : String?,
-  max_work : Int,
+  max_work : Int32,
   original_current : () -> Bool,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
   if run.effect_debug_map is Some(_) || run.source_free_opening {
@@ -580,7 +580,7 @@ pub fn installed_effect_debug_entry(
 pub fn[I] discard_original_effect_run_explanation(
   original : ClientRequestEffectRunExplanation[I],
   definition : @publication.PublicationContract,
-  reclaim? : Bool = false,
+  reclaim~ : Bool = false,
 ) -> Result[Unit, ClientRequestStaticContextIssue] {
   guard original.original is Some(selected) else {
     return Err(Preparation(WrongPhase))

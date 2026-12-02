@@ -92,7 +92,7 @@ fn prepare_relation_row_write_mapping_original(
   spec : RowRelationWriteSpec,
   sources : Array[RowMappingSource],
   limits : RowDeclarationLimits,
-  tuple? : (FileMappingKind, Array[String])? = None,
+  tuple~ : (FileMappingKind, Array[String])? = None,
 ) -> Result[RowMapping, RowMappingIssue] {
   let ordered = tuple.map(value => value.1)
   let delete = tuple is Some((FileDelete, _))
@@ -379,10 +379,7 @@ fn prepare_relation_row_write_mapping_original(
               (
                 "permissions",
                 if spec.kind is RelationKeyUpsert(update_permission~, ..) {
-                  Json::array([
-                    Json(permission),
-                    Json(update_permission),
-                  ])
+                  Json::array([Json(permission), Json(update_permission)])
                 } else {
                   Json::array([Json(permission)])
                 },

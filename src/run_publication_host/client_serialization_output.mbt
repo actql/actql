@@ -22,7 +22,7 @@ pub fn complete_client_serialization_output(
   content : @values.CheckedValue,
   available : () -> Bool,
   limits : @execution.ValueLimits,
-  max_name_bytes : Int,
+  max_name_bytes : Int32,
 ) -> Result[@execution.CompletedOutput, ClientSerializationOutputIssue] {
   if limits.max_nodes <= 0 ||
     limits.max_text_bytes < 0 ||

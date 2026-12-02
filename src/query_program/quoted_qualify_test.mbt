@@ -31,7 +31,11 @@ test "quoted QUALIFY window calls match an independent hidden-analytic Program" 
         fail(source + ": " + message)
       Err(_) => fail("unexpected lexical/expression limit: " + source)
     }
-    let actual = @query_program.compile(parsed, join_order_context(), construction_limits()).unwrap()
+    let actual = @query_program.compile(
+      parsed,
+      join_order_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(semantic(actual), semantic(expected))
     match
       @check.check_parsed(actual, check_environment(), None, check_limits()) {
@@ -61,8 +65,8 @@ test "ranking analytic arguments retain the invalid-input cause and authored ran
         )
         is Err(
           Expression(
-            { issue: @expression.InvalidArguments, origin: Some(origin), }
-          )
+            { issue: @expression.InvalidArguments, origin: Some(origin), },
+          ),
         ) else {
         fail("known ranking arity must retain its input violation: " + source)
       }

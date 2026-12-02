@@ -4,18 +4,18 @@
 /// grant or a checked Program. Escaped spelling stays raw in these counts.
 #derive(Eq, Debug)
 pub(all) struct JsonSourceGeometry {
-  input_bytes : Int
-  input_utf16_units : Int
-  objects : Int
-  arrays : Int
-  fields : Int
-  quoted_tokens : Int
-  quoted_raw_utf16_units : Int
-  longest_quoted_raw_utf16 : Int
-  atoms : Int
-  longest_atom_utf16 : Int
-  depth_upper : Int
-  node_upper : Int
+  input_bytes : Int32
+  input_utf16_units : Int32
+  objects : Int32
+  arrays : Int32
+  fields : Int32
+  quoted_tokens : Int32
+  quoted_raw_utf16_units : Int32
+  longest_quoted_raw_utf16 : Int32
+  atoms : Int32
+  longest_atom_utf16 : Int32
+  depth_upper : Int32
+  node_upper : Int32
 }
 
 ///|
@@ -23,20 +23,20 @@ priv struct JsonGeometryState {
   mut in_string : Bool
   mut escaped : Bool
   mut atom_open : Bool
-  mut current_quoted : Int
-  mut current_atom : Int
-  mut depth : Int
-  mut deepest : Int
-  mut node_prefix : Int
-  mut node_upper : Int
-  mut objects : Int
-  mut arrays : Int
-  mut fields : Int
-  mut quotes : Int
-  mut quoted_units : Int
-  mut longest_quote : Int
-  mut atoms : Int
-  mut longest_atom : Int
+  mut current_quoted : Int32
+  mut current_atom : Int32
+  mut depth : Int32
+  mut deepest : Int32
+  mut node_prefix : Int32
+  mut node_upper : Int32
+  mut objects : Int32
+  mut arrays : Int32
+  mut fields : Int32
+  mut quotes : Int32
+  mut quoted_units : Int32
+  mut longest_quote : Int32
+  mut atoms : Int32
+  mut longest_atom : Int32
 }
 
 ///|
@@ -59,9 +59,9 @@ pub(all) enum JsonSourcePreflightIssue {
 
 ///|
 pub enum JsonSourcePreflightPoll {
-  JsonSourceContinue(work~ : Int)
-  JsonSourceReady(JsonSourceGeometry, work~ : Int)
-  JsonSourceFailed(ParseError, work~ : Int)
+  JsonSourceContinue(work~ : Int32)
+  JsonSourceReady(JsonSourceGeometry, work~ : Int32)
+  JsonSourceFailed(ParseError, work~ : Int32)
 }
 
 ///|
@@ -95,8 +95,8 @@ fn make_json_source_preflight(cursor : JsonParse) -> JsonSourcePreflight {
 pub fn start_json_source_preflight(
   source : String,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
-  data_keys? : Bool = false,
+  source_path~ : String = "<memory>",
+  data_keys~ : Bool = false,
 ) -> Result[JsonSourcePreflight, ParseError] {
   start_json_parse(source, limits, source_path~, data_keys~).map(
     make_json_source_preflight,
@@ -109,7 +109,7 @@ pub fn start_json_source_preflight(
 pub fn start_program_json_source_preflight(
   source : String,
   limits : ParseLimits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[JsonSourcePreflight, ParseError] {
   if !valid_limits(limits) {
     return Err(input_error(InvalidLimits, source_path, Unavailable))
@@ -130,7 +130,7 @@ pub fn start_program_json_source_preflight(
 ///|
 fn geometry_node(state : JsonGeometryState) -> Unit {
   state.node_prefix += 1
-  state.node_upper = Int::max(state.node_upper, state.node_prefix)
+  state.node_upper = Int32::max(state.node_upper, state.node_prefix)
 }
 
 ///|
@@ -140,9 +140,9 @@ fn geometry_node(state : JsonGeometryState) -> Unit {
 /// No stack, StringBuilder, decoded String, Node or key Map is constructed.
 fn observe_json_wire_scalar(
   state : JsonGeometryState,
-  unit : Int,
-  units : Int,
-  offset : Int,
+  unit : Int32,
+  units : Int32,
+  offset : Int32,
 ) -> Unit {
   if offset == 0 && unit == 0xfeff {
     return
@@ -154,7 +154,7 @@ fn observe_json_wire_scalar(
     }
     state.current_quoted += units
     state.quoted_units += units
-    state.longest_quote = Int::max(state.longest_quote, state.current_quoted)
+    state.longest_quote = Int32::max(state.longest_quote, state.current_quoted)
     if state.escaped {
       state.escaped = false
     } else if unit == 0x5c {
@@ -178,12 +178,12 @@ fn observe_json_wire_scalar(
       state.arrays += 1
     }
     state.depth += 1
-    state.deepest = Int::max(state.deepest, state.depth)
+    state.deepest = Int32::max(state.deepest, state.depth)
     geometry_node(state)
   } else if unit == 0x7d || unit == 0x5d {
     state.atom_open = false
     state.current_atom = 0
-    state.depth = Int::max(0, state.depth - 1)
+    state.depth = Int32::max(0, state.depth - 1)
   } else if unit == 0x3a {
     state.atom_open = false
     state.current_atom = 0
@@ -203,7 +203,7 @@ fn observe_json_wire_scalar(
       geometry_node(state)
     }
     state.current_atom += units
-    state.longest_atom = Int::max(state.longest_atom, state.current_atom)
+    state.longest_atom = Int32::max(state.longest_atom, state.current_atom)
   }
 }
 
@@ -235,7 +235,7 @@ fn json_source_geometry(
 /// precedence/coordinates. No successful preflight is repeated after transfer.
 pub fn advance_json_source_preflight(
   value : JsonSourcePreflight,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[JsonSourcePreflightPoll, JsonSourcePreflightIssue] {
   if quantum < 1 {
     return Err(InvalidQuantum)

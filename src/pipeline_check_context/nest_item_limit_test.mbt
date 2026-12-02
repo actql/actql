@@ -15,7 +15,9 @@ test "nest item selection includes sparse child proof slots without changing gua
       guard site.requirement is @pipeline.NestRequirement(ResolveItemLimit) else {
         continue
       }
-      let limit = @pipeline_check_context.select_nest_item_limit(owner, i, 10000000, 3).unwrap()
+      let limit = @pipeline_check_context.select_nest_item_limit(
+        owner, i, 10000000, 3,
+      ).unwrap()
       assert_eq(limit.maximum, 1L)
       assert_eq(limit.guard_value, Some(3L))
       assert_eq(@policy.ceiling_value(limit.host), 5L)
@@ -25,13 +27,22 @@ test "nest item selection includes sparse child proof slots without changing gua
         @capacity.target_membership_coordinates(candidate).unwrap(),
         (0, if host_first { 1 } else { 0 }, 0),
       )
-      assert_true(@pipeline_check_context.select_nest_item_limit(owner, i, limit.work, 3) is Ok(_))
       assert_true(
-        @pipeline_check_context.select_nest_item_limit(owner, i, limit.work - 1, 3)
+        @pipeline_check_context.select_nest_item_limit(owner, i, limit.work, 3)
+        is Ok(_),
+      )
+      assert_true(
+        @pipeline_check_context.select_nest_item_limit(
+          owner,
+          i,
+          limit.work - 1,
+          3,
+        )
         is Err(BudgetExceeded),
       )
       assert_true(
-        @pipeline_check_context.select_nest_item_limit(owner, i, limit.work, 2) is Err(BudgetExceeded),
+        @pipeline_check_context.select_nest_item_limit(owner, i, limit.work, 2)
+        is Err(BudgetExceeded),
       )
       found += 1
     }
@@ -63,7 +74,9 @@ test "nest item selection retains Host and bound guards at each producer visit" 
       guard site.requirement is @pipeline.NestRequirement(ResolveItemLimit) else {
         continue
       }
-      let value = @pipeline_check_context.select_nest_item_limit(owner, i, 10000000, 100).unwrap()
+      let value = @pipeline_check_context.select_nest_item_limit(
+        owner, i, 10000000, 100,
+      ).unwrap()
       assert_true(physical_equal(value.owner, owner))
       assert_true(physical_equal(value.site, site))
       assert_eq(value.requirement, i)
@@ -82,8 +95,12 @@ test "nest item selection retains Host and bound guards at each producer visit" 
         expected_guard.map(n => Int64::min(n, host)).unwrap_or(host),
       )
       assert_eq(@pipeline_check_context.nest_item_candidate_count(value), 0)
-      assert_true(@pipeline_check_context.nest_item_candidate_at(value, -1) is None)
-      assert_true(@pipeline_check_context.nest_item_candidate_at(value, 0) is None)
+      assert_true(
+        @pipeline_check_context.nest_item_candidate_at(value, -1) is None,
+      )
+      assert_true(
+        @pipeline_check_context.nest_item_candidate_at(value, 0) is None,
+      )
       if guard_text.contains("$param") {
         let scalar = value.guard_resolution.unwrap()
         assert_eq(scalar.site.stage, site.stage)
@@ -94,24 +111,49 @@ test "nest item selection retains Host and bound guards at each producer visit" 
         assert_true(value.guard_resolution is None)
       }
       let count = if expected_guard is Some(_) { 2 } else { 1 }
-      assert_true(@pipeline_check_context.select_nest_item_limit(owner, i, value.work, count) is Ok(_))
       assert_true(
-        @pipeline_check_context.select_nest_item_limit(owner, i, value.work - 1, count)
+        @pipeline_check_context.select_nest_item_limit(
+          owner,
+          i,
+          value.work,
+          count,
+        )
+        is Ok(_),
+      )
+      assert_true(
+        @pipeline_check_context.select_nest_item_limit(
+          owner,
+          i,
+          value.work - 1,
+          count,
+        )
         is Err(BudgetExceeded),
       )
       if count == 2 {
         assert_true(
-          @pipeline_check_context.select_nest_item_limit(owner, i, value.work, 1) is Err(BudgetExceeded),
+          @pipeline_check_context.select_nest_item_limit(
+            owner,
+            i,
+            value.work,
+            1,
+          )
+          is Err(BudgetExceeded),
         )
       }
-      assert_true(@pipeline_check_context.operation_resolution_at(owner, i) is Some(Unresolved))
+      assert_true(
+        @pipeline_check_context.operation_resolution_at(owner, i)
+        is Some(Unresolved),
+      )
       found += 1
     }
     assert_eq(found, 3)
-    let linked = @pipeline_check_context.link_program_nest_item_limits(owner, 10000000, 3, 100).unwrap()
+    let linked = @pipeline_check_context.link_program_nest_item_limits(
+      owner, 10000000, 3, 100,
+    ).unwrap()
     let mut links = 0
     for i in 0..<@pipeline_check_context.operation_resolution_count(linked) {
-      if @pipeline_check_context.operation_resolution_at(linked, i) is Some(Execution(NestItems(limit))) {
+      if @pipeline_check_context.operation_resolution_at(linked, i)
+        is Some(Execution(NestItems(limit))) {
         links += 1
         assert_eq(limit.requirement, i)
         assert_true(physical_equal(limit.owner, owner))
@@ -127,11 +169,15 @@ test "nest item selection retains Host and bound guards at each producer visit" 
     }
     assert_eq(links, 3)
     assert_true(
-      @pipeline_check_context.link_program_nest_item_limits(owner, 10000000, 2, 100)
+      @pipeline_check_context.link_program_nest_item_limits(
+        owner, 10000000, 2, 100,
+      )
       is Err(BudgetExceeded),
     )
     assert_true(
-      @pipeline_check_context.link_program_nest_item_limits(linked, 10000000, 3, 100)
+      @pipeline_check_context.link_program_nest_item_limits(
+        linked, 10000000, 3, 100,
+      )
       is Err(ForeignEvidence),
     )
     assert_true(

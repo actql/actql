@@ -67,12 +67,17 @@ test "SQL and Pipe query pair preserves ordered operations" {
     query_limits(),
   ).unwrap()
   for query in [sql, pipe] {
-    assert_eq(@query_syntax.relation(query), [{ value: "orders", quoted: false, }])
+    assert_eq(@query_syntax.relation(query), [
+      { value: "orders", quoted: false, },
+    ])
     assert_eq(@query_syntax.operation_count(query), 3)
     match @query_syntax.operation_at(query, 0) {
       Some(Where(predicate)) =>
         assert_true(
-          @query_syntax.expression_node(predicate, @query_syntax.expression_root(predicate)).unwrap().kind
+          @query_syntax.expression_node(
+            predicate,
+            @query_syntax.expression_root(predicate),
+          ).unwrap().kind
           is Binary("=", _, _),
         )
       _ => fail("expected source filter")
@@ -85,7 +90,10 @@ test "SQL and Pipe query pair preserves ordered operations" {
           match columns[index].expression {
             Some(expression) =>
               assert_eq(
-                @query_syntax.expression_node(expression, @query_syntax.expression_root(expression)).unwrap().kind,
+                @query_syntax.expression_node(
+                  expression,
+                  @query_syntax.expression_root(expression),
+                ).unwrap().kind,
                 Reference([{ value: names[index], quoted: false, }]),
               )
             None => fail("expected explicit projected column")
@@ -115,7 +123,10 @@ test "query source clauses reject partial and unsupported input" {
       "SELECT a FROM t LIMIT 1.5", "SELECT a FROM t ORDER BY a; SELECT b FROM t",
       "FROM t |> DELETE a", "SELECT 1 AS x JOIN t ON TRUE",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -125,7 +136,12 @@ test "incomplete NEAREST and standalone KEEP reject with original spans" {
     source in [
       "FROM records |> NEAREST records KEEP (id) AS neighbor", "FROM records |> KEEP (id)",
     ] {
-    match @query_syntax.parse_query(source, query_limits(), source_path="scope.pipe") {
+    match
+      @query_syntax.parse_query(
+        source,
+        query_limits(),
+        source_path="scope.pipe",
+      ) {
       Err({ issue: Syntax(message), span: Some(span), }) => {
         assert_true(message != "")
         assert_eq(span.source_path, "scope.pipe")
@@ -137,7 +153,10 @@ test "incomplete NEAREST and standalone KEEP reject with original spans" {
   }
   // These words are not newly reserved identifiers outside operator position.
   assert_true(
-    @query_syntax.parse_query("SELECT infer, nearest, keep FROM records", query_limits())
+    @query_syntax.parse_query(
+      "SELECT infer, nearest, keep FROM records",
+      query_limits(),
+    )
     is Ok(_),
   )
 }
@@ -145,22 +164,31 @@ test "incomplete NEAREST and standalone KEEP reject with original spans" {
 ///|
 test "query construction charges syntax nodes and work at exact limits" {
   let text = "SELECT id FROM rows ORDER BY id"
-  let admitted = @query_syntax.parse_query(text, { ..query_limits(), max_syntax_nodes: 2, }).unwrap()
+  let admitted = @query_syntax.parse_query(text, {
+    ..query_limits(),
+    max_syntax_nodes: 2,
+  }).unwrap()
   assert_true(
-    @query_syntax.parse_query(text, { ..query_limits(), max_syntax_nodes: 1, }) is Err(_),
+    @query_syntax.parse_query(text, { ..query_limits(), max_syntax_nodes: 1, })
+    is Err(_),
   )
   let work = @query_syntax.query_work(admitted)
   assert_true(work > 0)
-  assert_true(@query_syntax.parse_query(text, { ..query_limits(), max_work: work, }) is Ok(_))
   assert_true(
-    @query_syntax.parse_query(text, { ..query_limits(), max_work: work - 1, }) is Err(_),
+    @query_syntax.parse_query(text, { ..query_limits(), max_work: work, })
+    is Ok(_),
+  )
+  assert_true(
+    @query_syntax.parse_query(text, { ..query_limits(), max_work: work - 1, })
+    is Err(_),
   )
 }
 
 ///|
 test "query diagnostics point into the original Unicode source" {
   let text = "--😀\r\nSELECT id FROM rows LIMIT 0"
-  match @query_syntax.parse_query(text, query_limits(), source_path="query.sql") {
+  match
+    @query_syntax.parse_query(text, query_limits(), source_path="query.sql") {
     Err({ issue: Syntax(_), span: Some(span), }) => {
       assert_eq(span.source_path, "query.sql")
       assert_eq(span.start_line, 2)
@@ -177,30 +205,49 @@ test "noncorrelated FROM subqueries keep bounded dataflow and source alias" {
     query_limits(),
   ).unwrap()
   assert_eq(@query_syntax.query_binding_count(sql), 1)
-  assert_eq(@query_syntax.relation(sql), [@query_syntax.query_binding_at(sql, 0).unwrap().name])
-  assert_eq(@query_syntax.relation_alias(sql), Some({ value: "s", quoted: false, }))
-  assert_eq(@query_syntax.relation(@query_syntax.query_binding_at(sql, 0).unwrap().query), [
-    { value: "orders", quoted: false, },
+  assert_eq(@query_syntax.relation(sql), [
+    @query_syntax.query_binding_at(sql, 0).unwrap().name,
   ])
+  assert_eq(
+    @query_syntax.relation_alias(sql),
+    Some({ value: "s", quoted: false, }),
+  )
+  assert_eq(
+    @query_syntax.relation(
+      @query_syntax.query_binding_at(sql, 0).unwrap().query,
+    ),
+    [{ value: "orders", quoted: false, }],
+  )
   let ordered = @query_syntax.parse_query(
     "SELECT s.id FROM (SELECT id FROM orders ORDER BY id LIMIT 2) AS s",
     query_limits(),
   ).unwrap()
-  assert_eq(@query_syntax.operation_count(@query_syntax.query_binding_at(ordered, 0).unwrap().query), 3)
+  assert_eq(
+    @query_syntax.operation_count(
+      @query_syntax.query_binding_at(ordered, 0).unwrap().query,
+    ),
+    3,
+  )
   let pipe = @query_syntax.parse_query(
     "FROM (SELECT id FROM orders WHERE id > 1) AS s |> SELECT s.id",
     query_limits(),
   ).unwrap()
   assert_eq(@query_syntax.query_binding_count(pipe), 1)
-  assert_eq(@query_syntax.relation_alias(pipe), @query_syntax.relation_alias(sql))
+  assert_eq(
+    @query_syntax.relation_alias(pipe),
+    @query_syntax.relation_alias(sql),
+  )
   let nested = @query_syntax.parse_query(
     "SELECT outer_rows.id FROM (SELECT inner_rows.id FROM (SELECT id FROM orders) AS inner_rows) AS outer_rows",
     query_limits(),
   ).unwrap()
   assert_eq(@query_syntax.query_binding_count(nested), 2)
-  assert_eq(@query_syntax.relation(@query_syntax.query_binding_at(nested, 1).unwrap().query), [
-    @query_syntax.query_binding_at(nested, 0).unwrap().name,
-  ])
+  assert_eq(
+    @query_syntax.relation(
+      @query_syntax.query_binding_at(nested, 1).unwrap().query,
+    ),
+    [@query_syntax.query_binding_at(nested, 0).unwrap().name],
+  )
   assert_true(
     @query_syntax.parse_query(
       "SELECT outer_rows.id FROM (SELECT inner_rows.id FROM (SELECT id FROM orders) AS inner_rows) AS outer_rows",
@@ -214,10 +261,15 @@ test "noncorrelated FROM subqueries keep bounded dataflow and source alias" {
   ).unwrap()
   assert_eq(@query_syntax.query_binding_count(unaliased), 1)
   assert_eq(@query_syntax.relation_alias(unaliased), None)
-  assert_eq(@query_syntax.relation(unaliased), [@query_syntax.query_binding_at(unaliased, 0).unwrap().name])
-  assert_eq(@query_syntax.relation(@query_syntax.query_binding_at(unaliased, 0).unwrap().query), [
-    { value: "orders", quoted: false, },
+  assert_eq(@query_syntax.relation(unaliased), [
+    @query_syntax.query_binding_at(unaliased, 0).unwrap().name,
   ])
+  assert_eq(
+    @query_syntax.relation(
+      @query_syntax.query_binding_at(unaliased, 0).unwrap().query,
+    ),
+    [{ value: "orders", quoted: false, }],
+  )
   let reserved = @query_syntax.parse_query(
     "WITH aql_query_source_0 AS (SELECT id FROM orders) SELECT s.id FROM (SELECT id FROM aql_query_source_0) AS s",
     query_limits(),
@@ -239,7 +291,8 @@ test "LIMIT and OFFSET admit only exact safe integers" {
     "SELECT id FROM orders LIMIT 9007199254740991 OFFSET 9007199254740991",
     query_limits(),
   ).unwrap()
-  match @query_syntax.operation_at(query, @query_syntax.operation_count(query) - 1) {
+  match
+    @query_syntax.operation_at(query, @query_syntax.operation_count(query) - 1) {
     Some(Limit(count, offset)) => {
       assert_true(count is Integer(9007199254740991L))
       assert_true(offset is Integer(9007199254740991L))
@@ -251,7 +304,10 @@ test "LIMIT and OFFSET admit only exact safe integers" {
       "SELECT id FROM orders LIMIT 0", "SELECT id FROM orders LIMIT 9007199254740992",
       "SELECT id FROM orders LIMIT 1 OFFSET 9007199254740992", "SELECT id FROM orders LIMIT 1.5",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -264,11 +320,14 @@ test "SQL set operators keep explicit multiplicity and final ordering" {
   assert_eq(@query_syntax.set_part_count(parsed), 1)
   let part = @query_syntax.set_part_at(parsed, 0).unwrap()
   assert_eq((part.kind, part.duplicates, part.by_name), ("union", "all", false))
-  assert_eq(@query_syntax.relation(part.right), [{ value: "right_rows", quoted: false, }])
+  assert_eq(@query_syntax.relation(part.right), [
+    { value: "right_rows", quoted: false, },
+  ])
   assert_eq(@query_syntax.final_operation_count(parsed), 2)
   assert_true(@query_syntax.final_operation_at(parsed, 0) is Some(Order(_)))
   assert_true(
-    @query_syntax.final_operation_at(parsed, 1) is Some(Limit(Integer(4L), Integer(0L))),
+    @query_syntax.final_operation_at(parsed, 1)
+    is Some(Limit(Integer(4L), Integer(0L))),
   )
   let named = @query_syntax.parse_query(
     "SELECT a, b FROM left_rows INTERSECT DISTINCT BY NAME SELECT b, a FROM left_rows",
@@ -280,7 +339,10 @@ test "SQL set operators keep explicit multiplicity and final ordering" {
       "SELECT a FROM left_rows INTERSECT ALL SELECT a FROM left_rows", "SELECT a FROM left_rows UNION SELECT a FROM left_rows",
       "SELECT a FROM left_rows UNION ALL SELECT a FROM left_rows EXCEPT DISTINCT SELECT a FROM left_rows",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -292,7 +354,10 @@ test "OVER syntax rejects unknown windows and unsupported frame kinds" {
       "SELECT ROW_NUMBER() OVER (ORDER BY id GROUPS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS pos FROM rows",
       "SELECT ROW_NUMBER() OVER (ORDER BY id ROWS BETWEEN CURRENT ROW AND CURRENT ROW EXCLUDE CURRENT ROW) AS pos FROM rows",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -331,7 +396,10 @@ test "Pipe set inputs are parenthesized and retain final ordering" {
   assert_eq((part.kind, part.duplicates, part.by_name), ("union", "all", false))
   assert_eq(@query_syntax.final_operation_count(parsed), 2)
   for text in ["FROM left_rows |> UNION ALL SELECT c, d FROM right_rows"] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -351,7 +419,10 @@ test "SQL JOIN retains qualifier and equality condition" {
     "SELECT l.a AS a, r.d AS d FROM left_rows l JOIN right_rows r ON l.a = r.c",
     query_limits(),
   ).unwrap()
-  assert_eq(@query_syntax.join_part_at(implicit_alias, 0).unwrap().kind, "inner")
+  assert_eq(
+    @query_syntax.join_part_at(implicit_alias, 0).unwrap().kind,
+    "inner",
+  )
   assert_eq(
     @query_syntax.relation_alias(implicit_alias),
     Some({ value: "l", quoted: false, }),
@@ -382,15 +453,21 @@ test "SQL RIGHT JOIN retains its source order aliases and equality condition" {
       "SELECT l.a FROM left_rows AS l RIGHT JOIN right_rows AS r ON l.a = r.c", "SELECT l.a FROM left_rows AS l RIGHT OUTER JOIN right_rows AS r ON l.a = r.c",
     ] {
     let query = @query_syntax.parse_query(text, query_limits()).unwrap()
-    assert_eq(@query_syntax.relation(query), [{ value: "left_rows", quoted: false, }])
-    assert_eq(@query_syntax.relation_alias(query), Some({ value: "l", quoted: false, }))
+    assert_eq(@query_syntax.relation(query), [
+      { value: "left_rows", quoted: false, },
+    ])
+    assert_eq(
+      @query_syntax.relation_alias(query),
+      Some({ value: "l", quoted: false, }),
+    )
     assert_eq(@query_syntax.join_part_count(query), 1)
     let part = @query_syntax.join_part_at(query, 0).unwrap()
     assert_eq(part.kind, "right")
     assert_eq(part.relation, [{ value: "right_rows", quoted: false, }])
     assert_eq(part.source_alias, Some({ value: "r", quoted: false, }))
     let on = part.on.unwrap()
-    match @query_syntax.expression_node(on, @query_syntax.expression_root(on)).unwrap().kind {
+    match
+      @query_syntax.expression_node(on, @query_syntax.expression_root(on)).unwrap().kind {
       Binary("=", left, right) => {
         assert_eq(
           @query_syntax.expression_node(on, left).unwrap().kind,
@@ -419,7 +496,9 @@ test "Pipe WHERE before JOIN remains a pre-join predicate" {
     query_limits(),
   ).unwrap()
   assert_eq(@query_syntax.join_part_count(query), 1)
-  assert_true(@query_syntax.join_part_at(query, 0).unwrap().pre_join_filter is Some(_))
+  assert_true(
+    @query_syntax.join_part_at(query, 0).unwrap().pre_join_filter is Some(_),
+  )
   assert_eq(@query_syntax.operation_count(query), 1)
   // A completed SET prefix is an existing left producer, not a JOIN refusal.
   let rebound = @query_syntax.parse_query(
@@ -428,7 +507,9 @@ test "Pipe WHERE before JOIN remains a pre-join predicate" {
   ).unwrap()
   assert_eq(@query_syntax.query_binding_count(rebound), 1)
   let input = @query_syntax.query_binding_at(rebound, 0).unwrap().query
-  assert_eq(@query_syntax.relation(input), [{ value: "left_rows", quoted: false, }])
+  assert_eq(@query_syntax.relation(input), [
+    { value: "left_rows", quoted: false, },
+  ])
   assert_true(@query_syntax.operation_at(input, 0) is Some(Set(_)))
   assert_eq(@query_syntax.join_part_count(rebound), 1)
   assert_eq(@query_syntax.operation_count(rebound), 1)
@@ -441,7 +522,12 @@ test "JOIN subquery is a named source with one synthetic CTE" {
     query_limits(),
   ).unwrap()
   assert_eq(@query_syntax.query_binding_count(sql), 2)
-  assert_eq(@query_syntax.relation(@query_syntax.query_binding_at(sql, 1).unwrap().query)[0].value, "base")
+  assert_eq(
+    @query_syntax.relation(
+      @query_syntax.query_binding_at(sql, 1).unwrap().query,
+    )[0].value,
+    "base",
+  )
   assert_eq(@query_syntax.join_part_at(sql, 0).unwrap().relation, [
     @query_syntax.query_binding_at(sql, 1).unwrap().name,
   ])
@@ -462,14 +548,23 @@ test "JOIN subquery is a named source with one synthetic CTE" {
     query_limits(),
   ).unwrap()
   assert_eq(@query_syntax.query_binding_count(unaliased), 1)
-  assert_eq(@query_syntax.relation_alias(unaliased), Some({ value: "l", quoted: false, }))
-  assert_eq(@query_syntax.join_part_at(unaliased, 0).unwrap().source_alias, None)
+  assert_eq(
+    @query_syntax.relation_alias(unaliased),
+    Some({ value: "l", quoted: false, }),
+  )
+  assert_eq(
+    @query_syntax.join_part_at(unaliased, 0).unwrap().source_alias,
+    None,
+  )
   assert_eq(@query_syntax.join_part_at(unaliased, 0).unwrap().relation, [
     @query_syntax.query_binding_at(unaliased, 0).unwrap().name,
   ])
-  assert_eq(@query_syntax.relation(@query_syntax.query_binding_at(unaliased, 0).unwrap().query), [
-    { value: "base", quoted: false, },
-  ])
+  assert_eq(
+    @query_syntax.relation(
+      @query_syntax.query_binding_at(unaliased, 0).unwrap().query,
+    ),
+    [{ value: "base", quoted: false, }],
+  )
   let one_cte = { ..query_limits(), max_cte_count: 1, }
   assert_true(
     @query_syntax.parse_query(
@@ -487,24 +582,32 @@ test "nonrecursive CTE names retain declaration order and bounds" {
     query_limits(),
   ).unwrap()
   assert_eq(@query_syntax.query_binding_count(query), 2)
-  assert_eq(@query_syntax.query_binding_at(query, 0).unwrap().name.value, "first")
   assert_eq(
-    @query_syntax.relation(@query_syntax.query_binding_at(query, 1).unwrap().query)[0].value,
+    @query_syntax.query_binding_at(query, 0).unwrap().name.value,
+    "first",
+  )
+  assert_eq(
+    @query_syntax.relation(
+      @query_syntax.query_binding_at(query, 1).unwrap().query,
+    )[0].value,
     "first",
   )
   assert_eq(@query_syntax.relation(query)[0].value, "second")
   assert_true(
-    @query_syntax.parse_query("WITH first AS (SELECT a FROM left_rows) SELECT a FROM first", {
-      ..query_limits(),
-      max_cte_count: 0,
-    })
+    @query_syntax.parse_query(
+      "WITH first AS (SELECT a FROM left_rows) SELECT a FROM first",
+      { ..query_limits(), max_cte_count: 0, },
+    )
     is Err(_),
   )
   for
     text in [
       "WITH RECURSIVE c AS (SELECT a FROM c) SELECT a FROM c", "WITH c AS (SELECT a FROM left_rows), c AS (SELECT a FROM left_rows) SELECT a FROM c",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 

@@ -5,11 +5,11 @@ struct DispatchRequest {
   coordinator_authority : String
   run_definition_cid : String
   task_key : String
-  task_attempt : Int
+  task_attempt : Int32
   dispatch_id : String
   dispatch_request_cid : String
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   runtime_bundle_cid : String
   connector_registration : String
   connector_revision : String
@@ -36,7 +36,7 @@ struct RemoteDispatchBudget {
 /// not authorize every assertion the Site could make.
 struct RemoteEvidenceIssuer {
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   runtime_bundle_cid : String
   connector_registration : String
   connector_revision : String
@@ -50,7 +50,7 @@ struct RemoteEvidenceIssuer {
 /// It is installed by the Host for one exact runtime implementation scope.
 struct RemoteExecutionCapability {
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   runtime_bundle_cid : String
   connector_registration : String
   connector_revision : String
@@ -65,7 +65,7 @@ struct RemoteExecutionCapability {
 struct RemoteExecutionEvidence {
   dispatch_request_cid : String
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   runtime_bundle_cid : String
   connector_registration : String
   connector_revision : String
@@ -95,7 +95,7 @@ struct RemoteManagedOutputSubject {
   representation_codec_cid : String
   physical_manifest_cid : String
   measurement_evidence_cid : String
-  row_count : Int
+  row_count : Int32
   retained_bytes : Int64
   subject_cid : String
 }
@@ -106,16 +106,16 @@ struct RemoteManagedOutputSubject {
 /// logical identity. It has authority only when referenced by typed execution
 /// evidence from a Host-registered implementation.
 struct RemoteManagedOutputMeasurement {
-  row_count : Int
-  admission_nodes : Int
-  admission_text_bytes : Int
-  admission_work : Int
-  column_rows : Array[Int]
-  column_bytes : Array[Int]
-  column_nodes : Array[Int]
-  column_max_value_bytes : Array[Int]
-  column_null_rows : Array[Int]
-  column_admitted_depths : Array[Int]
+  row_count : Int32
+  admission_nodes : Int32
+  admission_text_bytes : Int32
+  admission_work : Int32
+  column_rows : Array[Int32]
+  column_bytes : Array[Int32]
+  column_nodes : Array[Int32]
+  column_max_value_bytes : Array[Int32]
+  column_null_rows : Array[Int32]
+  column_admitted_depths : Array[Int32]
   measurement_cid : String
 }
 
@@ -187,7 +187,7 @@ pub(all) enum DispatchIssue {
 /// A journal record keeps historical facts while current availability changes.
 struct DispatchRecord {
   request : DispatchRequest
-  mut revision : Int
+  mut revision : Int32
   mut execution : RemoteExecutionState
   mut evidence : RemoteEvidenceState
   mut cleanup : RemoteCleanupState
@@ -200,7 +200,7 @@ struct DispatchRecord {
 /// is durably installed by the physical journal.
 struct DispatchTransition {
   record : DispatchRecord
-  expected_revision : Int
+  expected_revision : Int32
   expected_execution : RemoteExecutionState
   expected_evidence : RemoteEvidenceState
   expected_cleanup : RemoteCleanupState
@@ -228,7 +228,7 @@ struct ForceLossTransition {
 struct SiteRestartTransition {
   journal : SiteDispatchJournal
   replacement : @site.ExecutionSite
-  expected_generation : Int
+  expected_generation : Int32
   transitions : Array[DispatchTransition]
   mut consumed : Bool
 }
@@ -726,16 +726,16 @@ fn remote_managed_output_measurement_identity(
 
 ///|
 pub fn prepare_remote_managed_output_measurement(
-  row_count : Int,
-  admission_nodes : Int,
-  admission_text_bytes : Int,
-  admission_work : Int,
-  column_rows : Array[Int],
-  column_bytes : Array[Int],
-  column_nodes : Array[Int],
-  column_max_value_bytes : Array[Int],
-  column_null_rows : Array[Int],
-  column_admitted_depths : Array[Int],
+  row_count : Int32,
+  admission_nodes : Int32,
+  admission_text_bytes : Int32,
+  admission_work : Int32,
+  column_rows : Array[Int32],
+  column_bytes : Array[Int32],
+  column_nodes : Array[Int32],
+  column_max_value_bytes : Array[Int32],
+  column_null_rows : Array[Int32],
+  column_admitted_depths : Array[Int32],
 ) -> Result[RemoteManagedOutputMeasurement, DispatchIssue] {
   let pending : RemoteManagedOutputMeasurement = {
     row_count,
@@ -762,16 +762,16 @@ pub fn prepare_remote_managed_output_measurement(
 
 ///|
 pub fn admit_remote_managed_output_measurement(
-  row_count : Int,
-  admission_nodes : Int,
-  admission_text_bytes : Int,
-  admission_work : Int,
-  column_rows : Array[Int],
-  column_bytes : Array[Int],
-  column_nodes : Array[Int],
-  column_max_value_bytes : Array[Int],
-  column_null_rows : Array[Int],
-  column_admitted_depths : Array[Int],
+  row_count : Int32,
+  admission_nodes : Int32,
+  admission_text_bytes : Int32,
+  admission_work : Int32,
+  column_rows : Array[Int32],
+  column_bytes : Array[Int32],
+  column_nodes : Array[Int32],
+  column_max_value_bytes : Array[Int32],
+  column_null_rows : Array[Int32],
+  column_admitted_depths : Array[Int32],
   claimed_measurement_cid : String,
 ) -> Result[RemoteManagedOutputMeasurement, DispatchIssue] {
   let measurement = match
@@ -811,7 +811,7 @@ pub fn remote_managed_output_measurement_json(
 ///|
 pub fn remote_managed_output_measurement_projection(
   measurement : RemoteManagedOutputMeasurement,
-) -> Array[Array[Int]] {
+) -> Array[Array[Int32]] {
   [
     [
       measurement.row_count,
@@ -953,7 +953,7 @@ pub fn prepare_remote_managed_output_subject(
   representation_codec_cid : String,
   physical_manifest_cid : String,
   measurement_evidence_cid : String,
-  row_count : Int,
+  row_count : Int32,
   retained_bytes : Int64,
 ) -> Result[RemoteManagedOutputSubject, DispatchIssue] {
   let pending : RemoteManagedOutputSubject = {
@@ -991,7 +991,7 @@ pub fn admit_remote_managed_output_subject(
   representation_codec_cid : String,
   physical_manifest_cid : String,
   measurement_evidence_cid : String,
-  row_count : Int,
+  row_count : Int32,
   retained_bytes : Int64,
   claimed_subject_cid : String,
 ) -> Result[RemoteManagedOutputSubject, DispatchIssue] {
@@ -1189,7 +1189,7 @@ pub fn admit_remote_execution_evidence(
   material_generation : String,
   obligations_cid : String,
   runtime_bundle_cid : String,
-  site_generation : Int,
+  site_generation : Int32,
   site_key : String,
   strategy_revision : String,
   claimed_evidence_cid : String,
@@ -1406,10 +1406,10 @@ pub fn prepare_dispatch_request(
   coordinator_authority : String,
   run_definition_cid : String,
   task_key : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
@@ -1455,11 +1455,11 @@ pub fn admit_dispatch_request(
   coordinator_authority : String,
   run_definition_cid : String,
   task_key : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_id : String,
   claimed_request_cid : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
@@ -2210,7 +2210,7 @@ pub fn prepare_site_generation_restart(
 pub fn commit_site_generation_restart(
   restart : SiteRestartTransition,
   durable : Bool,
-) -> Result[Int, DispatchIssue] {
+) -> Result[Int32, DispatchIssue] {
   if restart.consumed {
     return Err(InvalidTransition)
   }
@@ -2272,7 +2272,7 @@ pub fn dispatch_record_state(
 }
 
 ///|
-fn execution_state_code(state : RemoteExecutionState) -> Int {
+fn execution_state_code(state : RemoteExecutionState) -> Int32 {
   match state {
     Accepted => 0
     Provisioning => 1
@@ -2285,7 +2285,7 @@ fn execution_state_code(state : RemoteExecutionState) -> Int {
 }
 
 ///|
-fn evidence_state_code(state : RemoteEvidenceState) -> Int {
+fn evidence_state_code(state : RemoteEvidenceState) -> Int32 {
   match state {
     NoEvidence => 0
     OutputRetained(_, _) => 1
@@ -2295,7 +2295,7 @@ fn evidence_state_code(state : RemoteEvidenceState) -> Int {
 }
 
 ///|
-fn cleanup_state_code(state : RemoteCleanupState) -> Int {
+fn cleanup_state_code(state : RemoteCleanupState) -> Int32 {
   match state {
     CleanupActive => 0
     CleanupReleasing => 1
@@ -2327,7 +2327,7 @@ fn bool_code(value : Bool) -> String {
 
 ///|
 fn execution_state_from_code(
-  code : Int,
+  code : Int32,
 ) -> Result[RemoteExecutionState, DispatchIssue] {
   match code {
     0 => Ok(Accepted)
@@ -2343,7 +2343,7 @@ fn execution_state_from_code(
 
 ///|
 fn evidence_state_from_fields(
-  code : Int,
+  code : Int32,
   material : String,
   holding : String,
   evidence : String,
@@ -2363,7 +2363,7 @@ fn evidence_state_from_fields(
 
 ///|
 fn cleanup_state_from_code(
-  code : Int,
+  code : Int32,
 ) -> Result[RemoteCleanupState, DispatchIssue] {
   match code {
     0 => Ok(CleanupActive)
@@ -2378,7 +2378,7 @@ fn cleanup_state_from_code(
 
 ///|
 /// Stable adapter projection. Codes are local API values, not wire identity.
-pub fn dispatch_record_state_codes(record : DispatchRecord) -> Array[Int] {
+pub fn dispatch_record_state_codes(record : DispatchRecord) -> Array[Int32] {
   [
     execution_state_code(record.execution),
     evidence_state_code(record.evidence),
@@ -2397,7 +2397,7 @@ pub fn dispatch_record_state_codes(record : DispatchRecord) -> Array[Int] {
 }
 
 ///|
-pub fn dispatch_record_revision(record : DispatchRecord) -> Int {
+pub fn dispatch_record_revision(record : DispatchRecord) -> Int32 {
   record.revision
 }
 
@@ -2406,10 +2406,10 @@ pub fn dispatch_record_revision(record : DispatchRecord) -> Int {
 /// reconciliation, not permission to advance or revive physical authority.
 pub fn restore_dispatch_record(
   record : DispatchRecord,
-  revision : Int,
-  execution_code : Int,
-  evidence_code : Int,
-  cleanup_code : Int,
+  revision : Int32,
+  execution_code : Int32,
+  evidence_code : Int32,
+  cleanup_code : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
   material_generation : String,
@@ -2534,14 +2534,14 @@ pub fn force_loss_transition(force : ForceLossTransition) -> DispatchTransition 
 }
 
 ///|
-pub fn site_restart_transition_count(restart : SiteRestartTransition) -> Int {
+pub fn site_restart_transition_count(restart : SiteRestartTransition) -> Int32 {
   restart.transitions.length()
 }
 
 ///|
 pub fn site_restart_transition_at(
   restart : SiteRestartTransition,
-  index : Int,
+  index : Int32,
 ) -> DispatchTransition? {
   restart.transitions.get(index)
 }
@@ -2557,7 +2557,7 @@ pub fn site_restart_metadata(restart : SiteRestartTransition) -> Array[String] {
 }
 
 ///|
-pub fn site_dispatch_generation(journal : SiteDispatchJournal) -> Int {
+pub fn site_dispatch_generation(journal : SiteDispatchJournal) -> Int32 {
   @site.site_generation(journal.site)
 }
 

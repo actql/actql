@@ -10,7 +10,7 @@ struct StoreCommandReference {
 ///|
 fn read_mapping_store_command(
   mapping : @decode.ObjectView,
-  index : Int,
+  index : Int32,
 ) -> StoreCommandReference? raise MappingShapeStop {
   guard @decode.lookup(mapping, "store_command") is Some(value) else {
     return None
@@ -56,7 +56,7 @@ pub struct StoreCommandBinding {
   mapping : MappingContractShape
   command : CommandTarget
   mapping_operation : String
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -81,7 +81,7 @@ pub fn store_command_mapping_operation(
 }
 
 ///|
-pub fn store_command_work(binding : StoreCommandBinding) -> Int {
+pub fn store_command_work(binding : StoreCommandBinding) -> Int32 {
   binding.work
 }
 
@@ -91,7 +91,7 @@ pub fn store_command_work(binding : StoreCommandBinding) -> Int {
 pub fn bind_store_command(
   mapping : MappingContractShape,
   catalogs : CatalogContents,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[StoreCommandBinding, StoreCommandIssue] {
   if max_work < 0 {
     return Err(InvalidLimit)

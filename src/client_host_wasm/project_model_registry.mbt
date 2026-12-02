@@ -1,6 +1,6 @@
 ///|
 priv struct StoredProjectModelRegistry {
-  mut parent : Int
+  mut parent : Int32
   capacity : @resources.CapacityReservation
   mut charged : Int64
   mut document : @buffers.BufferBorrow?
@@ -13,9 +13,9 @@ priv struct StoredProjectModelRegistry {
 fn prepare_original_project_model_registry(
   value : Instance,
   record : StoredOriginalMetadata,
-  handle : Int,
+  handle : Int32,
   slot : @buffers.BufferSlot,
-) -> Int {
+) -> Int32 {
   // The existing Project descriptor quote covers this smaller two-field
   // descriptor and its registry holder and callbacks.
   guard @buffers.buffer_length(value.pool, slot) is Some(bytes) &&
@@ -118,7 +118,7 @@ fn prepare_original_project_model_registry(
 fn close_original_project_model_registry(
   value : Instance,
   original : StoredProjectModelRegistry,
-) -> Int {
+) -> Int32 {
   original.registry = None
   if original.document is Some(document) {
     let closed = status(@buffers.return_buffer_borrow(value.pool, document))
@@ -135,8 +135,8 @@ fn close_original_project_model_registry(
 
 ///|
 priv struct StoredProjectModelTaskInput {
-  mut parent : Int
-  mut index : Int
+  mut parent : Int32
+  mut index : Int32
   capacity : @resources.CapacityReservation
   mut document : @buffers.BufferBorrow?
   mut _task : (
@@ -149,9 +149,9 @@ priv struct StoredProjectModelTaskInput {
 fn prepare_original_project_model_task(
   value : Instance,
   record : StoredOriginalMetadata,
-  handle : Int,
+  handle : Int32,
   slot : @buffers.BufferSlot,
-) -> Int {
+) -> Int32 {
   // The same Project descriptor quote covers this three-field input and its
   // holder. The original physical Task bytes are funded by their own loan.
   guard @buffers.buffer_length(value.pool, slot) is Some(bytes) &&
@@ -232,7 +232,7 @@ fn prepare_original_project_model_task(
 fn close_original_project_model_task(
   value : Instance,
   original : StoredProjectModelTaskInput,
-) -> Int {
+) -> Int32 {
   original._task = None
   if original.document is Some(document) {
     let closed = status(@buffers.return_buffer_borrow(value.pool, document))
@@ -289,7 +289,7 @@ fn read_funded_project_model_task(
     @host.ClientProjectModelTaskSelection,
     Int64,
   ),
-  Int,
+  Int32,
 ] {
   // The input loan covers the mutable/immutable byte overlap. Pay for the
   // UTF-16 decoder's temporary array and returned String separately.
@@ -355,7 +355,7 @@ fn project_model_task_locators(
   charged : Int64,
   registry : @host.ClientProjectModelRegistry,
   slot : @buffers.BufferSlot,
-) -> Int {
+) -> Int32 {
   // The slot funds the returned Bytes. The text writer and UTF-8 conversion
   // have their own synchronous overlap before those bytes transfer to it.
   guard @encode.text_writer_live_key_inventory(65536, 0, 2) is Some(writer) &&

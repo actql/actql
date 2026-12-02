@@ -88,7 +88,8 @@ pub fn configure_local_whole_source_model_compute(
     plan.definition,
     source,
   ) catch {
-    @local.ClientInstalledCaptureHostIssue::Run(issue) => return Err(Task(issue))
+    @local.ClientInstalledCaptureHostIssue::Run(issue) =>
+      return Err(Task(issue))
     _ => return Err(Configuration)
   }
   @strategy.require_captured_task_activation(run)

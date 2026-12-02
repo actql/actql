@@ -1,9 +1,9 @@
 ///|
 pub(all) struct ClientCapturedEffectPreviewLimits {
-  max_work : Int
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
   plan : @stage_results.EffectPlanIdentityLimits
 }
 
@@ -26,7 +26,7 @@ pub fn bind_captured_client_effect_preview(
   run : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectInputs,
   invocation : @publication.PublicationContract,
-  stage : Int,
+  stage : Int32,
   preview_wire : String,
   authoring_context_cid : String,
   identities : Array[ClientEffectLocalIdentity],
@@ -77,11 +77,11 @@ pub fn bind_admitted_captured_client_effect_preview(
   run : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectInputs,
   invocation : @publication.PublicationContract,
-  stage : Int,
+  stage : Int32,
   preview : @publication.EffectPreviewIdentity,
   authoring_context_cid : String,
   identities : Array[ClientEffectLocalIdentity],
-  max_work : Int,
+  max_work : Int32,
   plan_limits : @stage_results.EffectPlanIdentityLimits,
 ) -> Result[
   @strategy.CapturedEffectPreviewInputs,
@@ -135,9 +135,9 @@ fn bind_checked_captured_client_effect_preview(
   run : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectInputs,
   invocation : @publication.PublicationContract,
-  stage : Int,
+  stage : Int32,
   preview : @publication.EffectPreviewIdentity,
-  max_work : Int,
+  max_work : Int32,
   plan_limits : @stage_results.EffectPlanIdentityLimits,
 ) -> Result[
   @strategy.CapturedEffectPreviewInputs,

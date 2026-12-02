@@ -17,7 +17,7 @@ pub(all) enum RetentionLimit {
 pub(all) struct ProgramUsage {
   source : @source.ParseUsage
   tree : @wire.AdmissionUsage
-  stages : Int
+  stages : Int32
 }
 
 ///|

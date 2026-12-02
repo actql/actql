@@ -2,10 +2,10 @@
 // The real Effect compiler/borrower precedes Model Graph construction. No
 // Graph, Model Plan or Scope is constructed to manufacture these inputs.
 fn request_effect_model_graph_inputs(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientEffectComputation,
   @resources.PreparationBodyBorrow[
     @publication_host.PreparedClientEffectComputation,
@@ -258,7 +258,7 @@ test "Effect Model Graph transfers its same component to Scope and clears only t
 // a Graph before the Request's new construction reservation.
 fn request_model_graph_inputs(
   prepared : @publication_host.PreparedClientProgram,
-  selected? : @publication_host.ClientInferOccurrence? = None,
+  selected~ : @publication_host.ClientInferOccurrence? = None,
 ) -> (
   @publication_host.ClientInferOccurrence,
   @environment.ModelExecutionContract,
@@ -401,7 +401,7 @@ test "Model Graph original-current refusal leaves no component and retains same 
 ///|
 test "Model Graph retains its already backed original preparation through refused issuer reservation on the same Request" {
   let armed = Ref(false)
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let (parent, input, prepared) = request_model_input_fixture(current=() => {
     if armed.val &&
       selected.val is Some(owner) &&
@@ -527,7 +527,7 @@ test "same Request retains Content component before the original serialized Mode
 ///|
 test "same Request serialized Model Graph current refusal retains its original Content construction for abort" {
   let armed = Ref(false)
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let (parent, input, prepared) = request_model_input_fixture(
     with_serialization=true,
     current=() => {
@@ -591,8 +591,8 @@ test "same Request serialized Model Graph current refusal retains its original C
 // Real Request/Graph/compiler/Scope/prefix owners. Resource admission and the
 // module factory remain explicit component ports, not a physical Model call.
 priv struct RequestSerializedModelFixture {
-  parent : ClientRequestPreparation[Array[Int]]
-  input : Array[Int]
+  parent : ClientRequestPreparation[Array[Int32]]
+  input : Array[Int32]
   prepared : @publication_host.PreparedClientProgram
   holder : @resources.PreparationBodyBorrow[
     @publication_host.PreparedClientProgram,
@@ -609,13 +609,13 @@ priv struct RequestSerializedModelFixture {
 
 ///|
 fn request_serialized_model_fixture(
-  current? : () -> Bool = () => true,
-  single_capture? : Bool = false,
-  two_captures? : Bool = false,
-  serialized? : Bool = true,
-  nonterminal? : Bool = false,
-  authored? : String? = None,
-  source_declaration? : @row_source_host.RowDeclaration? = None,
+  current~ : () -> Bool = () => true,
+  single_capture~ : Bool = false,
+  two_captures~ : Bool = false,
+  serialized~ : Bool = true,
+  nonterminal~ : Bool = false,
+  authored~ : String? = None,
+  source_declaration~ : @row_source_host.RowDeclaration? = None,
 ) -> RequestSerializedModelFixture raise {
   let declaration = if single_capture || two_captures {
     Some(
@@ -1037,9 +1037,9 @@ priv struct RequestAcquiredModelCaptureFixture {
 
 ///|
 fn request_acquired_model_capture_fixture(
-  current? : () -> Bool = () => true,
-  provider? : @execution.ExecutionCapacity? = None,
-  provider_stopped? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
+  provider~ : @execution.ExecutionCapacity? = None,
+  provider_stopped~ : () -> Bool = () => true,
 ) -> RequestAcquiredModelCaptureFixture raise {
   let f = request_serialized_model_fixture(single_capture=true, current~)
   let (_, execution, measurement) = client_local_execution_limits(max_rows=1)
@@ -1995,8 +1995,8 @@ test "Request acquired Node Model binds original provider and physical Plan on t
 // Scope. Resource admission/physical transport are explicit component ports;
 // no normal Account, Model send, Store operation or ACK is issued here.
 fn request_plain_captured_model_case(
-  authored? : String? = None,
-  consume_input? : Bool = false,
+  authored~ : String? = None,
+  consume_input~ : Bool = false,
 ) -> Unit raise {
   let f = request_serialized_model_fixture(
     single_capture=true,
@@ -2445,7 +2445,7 @@ test "plain Model module retains its original input segments without getters pre
 ///|
 test "plain Model refused input construction keeps the same parent and enters no provider factory" {
   let armed = Ref(false)
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let threshold = Ref(0L)
   let observed = Ref(false)
   let f = request_serialized_model_fixture(
@@ -2693,9 +2693,13 @@ test "two Source singleton Model component refuses original current loss before 
         _ => [],
         component_factory=Some((capacity, _, _) => {
           calls.val += 1
-          @local.managed_provider(_ => false, _ => Some(capacity), (_, _, _, _, _) => {
-            Err(@connector.ComputeUnsupported)
-          })
+          @local.managed_provider(_ => false, _ => Some(capacity), (
+            _,
+            _,
+            _,
+            _,
+            _,
+          ) => Err(@connector.ComputeUnsupported))
         }),
       ),
     ) catch {
@@ -2860,7 +2864,7 @@ test "multiple Model graphs retain complete original order on one Request compil
     "sha256:" + "a".repeat(64),
     "two-model-original-module",
   ).unwrap()
-  let entries : Array[Int] = []
+  let entries : Array[Int32] = []
   let backed = Ref(true)
   let before_module = @resources.preparation_capacity_working_extents(
     capacity, input,
@@ -2906,8 +2910,8 @@ test "multiple Model graphs retain complete original order on one Request compil
 
 ///|
 priv struct RequestTwoModelPlanFixture {
-  parent : ClientRequestPreparation[Array[Int]]
-  input : Array[Int]
+  parent : ClientRequestPreparation[Array[Int32]]
+  input : Array[Int32]
   prepared : @publication_host.PreparedClientProgram
   holder : @resources.PreparationBodyBorrow[
     @publication_host.PreparedClientProgram,
@@ -2918,12 +2922,12 @@ priv struct RequestTwoModelPlanFixture {
   definition : @publication.PublicationContract
   request : @publication_host.ClientRequestIdentity
   selected_module : ClientInstalledManagedSourceFreePreparation
-  module_entries : Array[Int]
+  module_entries : Array[Int32]
 }
 
 ///|
 fn request_two_model_plan_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> RequestTwoModelPlanFixture raise {
   let (parent, input, prepared) = request_model_input_fixture(
     authored=Some(request_two_model_document()),
@@ -2978,7 +2982,7 @@ fn request_two_model_plan_fixture(
     "sha256:" + "a".repeat(64),
     "two-model-aggregate",
   ).unwrap()
-  let module_entries : Array[Int] = []
+  let module_entries : Array[Int32] = []
   let selected_module = prepare_request_model_source_free_module(
     parent,
     input,
@@ -3291,10 +3295,10 @@ test "two Model Plan current mutation refuses changed original read partition an
 // are explicit pure component ports; no physical read or normal ABI is claimed.
 fn request_captured_models_original_case(
   native : Bool,
-  whole? : Bool = false,
-  swapped? : Bool = false,
-  duplicate? : Bool = false,
-  read_headroom? : (Bool, Int64)? = None,
+  whole~ : Bool = false,
+  swapped~ : Bool = false,
+  duplicate~ : Bool = false,
+  read_headroom~ : (Bool, Int64)? = None,
 ) -> Unit raise {
   let row_document =
     #|{"version":"actql/0.1","id":"request-two-captured-models","stages":[{"id":"left","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","amount"]}}},{"id":"right","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","amount"]}}},{"id":"classify","inputs":{"left":{"result":{"stage":"left","result":"rows"}},"right":{"result":{"stage":"right","result":"rows"}}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}},{"derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}},{"id":"classify-second","inputs":{"left":{"result":{"stage":"left","result":"rows"}},"right":{"result":{"stage":"right","result":"rows"}}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}},{"derive":{"text":{"literal":"hello"}}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"first":{"from":{"stage":"classify","result":"rows"}},"second":{"from":{"stage":"classify-second","result":"rows"}}}}
@@ -3367,9 +3371,12 @@ fn request_captured_models_original_case(
     (request_model_direct_occurrences(parent, input).unwrap(), [])
   } else {
     assert_true(
-      (Ok(reserve_request_model_file_source_inputs(parent, input.copy(), request)) catch {
+      (Ok(
+        reserve_request_model_file_source_inputs(parent, input.copy(), request),
+      ) catch {
         issue => Err(issue)
-      }) is Err(Preparation(ForeignOriginal)),
+      })
+      is Err(Preparation(ForeignOriginal)),
     )
     reserve_request_model_file_source_inputs(parent, input, request)
   }
@@ -3433,7 +3440,7 @@ fn request_captured_models_original_case(
     whole_sources[1] = whole_sources[0]
   }
   let loader = publication_test_loader(publication_test_url())
-  let entries : Array[Int] = []
+  let entries : Array[Int32] = []
   let declared_provider = if !native && !whole {
     Some(
       installed_json_source_reader_capacity(
@@ -3500,7 +3507,9 @@ fn request_captured_models_original_case(
       } else {
         None
       },
-      providers=declared_provider.map(provider => [Some(provider), Some(provider)]),
+      providers=declared_provider.map(provider => {
+        [Some(provider), Some(provider)]
+      }),
       whole_sources~,
       components_factory=Some((index, extent, _, _) => {
         entries.push(index)
@@ -3942,7 +3951,7 @@ test "captured reusable inputs retain one owner and fund only missing import cop
   let installed = @builtin.configured_local_module(
     @builtin.configured_host_modules(host),
   ).unwrap()
-  let setup : @local_driver.LocalManagedDispatchConfiguration[Int] = @local_driver.prepare_local_managed_dispatch_with_outputs(
+  let setup : @local_driver.LocalManagedDispatchConfiguration[Int32] = @local_driver.prepare_local_managed_dispatch_with_outputs(
       installed,
       [
         @local_driver.local_managed_captured_relation_input(),
@@ -3980,7 +3989,7 @@ test "captured reusable inputs retain one owner and fund only missing import cop
   assert_true(
     @local_driver.start_local_managed_dispatch_node(setup)
     is Err(
-      @local_driver.Execution(@strategy.Physical(@resources.ExecutionLimit))
+      @local_driver.Execution(@strategy.Physical(@resources.ExecutionLimit)),
     ),
   )
   assert_eq(starts.val, 0)
@@ -4096,7 +4105,9 @@ test "captured unavailable originals receive no missing-copy credit or provider 
   retire_installed_source_read(reads[0]).unwrap()
   assert_false(@query.captured_source_available(sources[0]))
   assert_true(
-    (Ok(open_installed_managed_capture_host(run, f.prepared, f.request, sources)) catch {
+    (Ok(
+      open_installed_managed_capture_host(run, f.prepared, f.request, sources),
+    ) catch {
       issue => Err(issue)
     })
     is Err(_),

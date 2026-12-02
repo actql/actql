@@ -2,12 +2,12 @@
 // Complete only the real Effect checker/compiler and retain its same Plan
 // input. No Model execution/dependency reader, Graph, binding or Scope enters.
 fn request_effect_model_material_fixture(
-  current? : () -> Bool = () => true,
-  plural? : Bool = false,
-  parameter? : String? = None,
+  current~ : () -> Bool = () => true,
+  plural~ : Bool = false,
+  parameter~ : String? = None,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @resources.PreparationBodyBorrow[
     @publication_host.PreparedClientEffectComputation,
   ],
@@ -90,7 +90,9 @@ test "Effect Model material reserves original containers before its only body ca
         parent.phase == Selecting &&
         during.0 > before.0 &&
         during.1 > before.1 &&
-        (Ok(prepare_request_model_contract_materials(parent, input, 0, _ => "", 0)) catch {
+        (Ok(
+          prepare_request_model_contract_materials(parent, input, 0, _ => "", 0),
+        ) catch {
           issue => Err(issue)
         })
         is Err(Preparation(ForeignOriginal))
@@ -237,7 +239,9 @@ test "Model material callback is fenced and backed before entry on the same Requ
       ).unwrap()
       observed.val = observed.val && during.0 > before.0 && during.1 > before.1
       observed.val = observed.val &&
-        (Ok(prepare_request_model_contract_materials(parent, input, 0, _ => "", 0)) catch {
+        (Ok(
+          prepare_request_model_contract_materials(parent, input, 0, _ => "", 0),
+        ) catch {
           issue => Err(issue)
         })
         is Err(Preparation(ForeignOriginal))
@@ -578,7 +582,7 @@ test "plural Effect Model materials refuse foreign input and current loss withou
   )
   let before = request_preparation_accounting(parent)
   let reads = Ref(0)
-  let reader = (_ : Int) => {
+  let reader = (_ : Int32) => {
     reads.val += 1
     "{}"
   }

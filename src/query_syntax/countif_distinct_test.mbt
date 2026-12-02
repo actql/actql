@@ -23,7 +23,8 @@ test "COUNTIF DISTINCT still requires exactly one authored argument" {
       "SELECT COUNTIF(DISTINCT amount > 0, id) FROM orders",
     ] {
     assert_true(
-      @query_syntax.parse_query(text, query_limits()) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_query(text, query_limits())
+      is Err({ issue: Syntax(_), .. }),
       msg=text,
     )
   }

@@ -15,8 +15,18 @@ test "Effect-only computation Receipt retains an exact empty public Manifest" {
     32,
   ).unwrap()
   let observation = receipt_test_observation(template)
-  let invocation = @run_publication.issue_run_invocation(template, observation, 65536, 4096, 32).unwrap()
-  let manifest = @run_publication.issue_result_manifest(run, invocation, [], [], 65536, 4096, 32).unwrap()
+  let invocation = @run_publication.issue_run_invocation(
+    template, observation, 65536, 4096, 32,
+  ).unwrap()
+  let manifest = @run_publication.issue_result_manifest(
+    run,
+    invocation,
+    [],
+    [],
+    65536,
+    4096,
+    32,
+  ).unwrap()
   let outcome = @run_publication.issue_effect_free_run_receipt(
     admission,
     run,
@@ -43,7 +53,9 @@ test "Effect-only computation Receipt retains an exact empty public Manifest" {
     }
   }
   assert_true(
-    @run_publication.publication_contract_json(receipt).contains("\"result_artifacts\":{}"),
+    @run_publication.publication_contract_json(receipt).contains(
+      "\"result_artifacts\":{}",
+    ),
   )
 }
 
@@ -109,11 +121,15 @@ fn receipt_test_admission(
     1024,
     12,
   ).unwrap()
-  @run_publication.admit_run_publication(template, prepared, authorization, plan).unwrap()
+  @run_publication.admit_run_publication(
+    template, prepared, authorization, plan,
+  ).unwrap()
 }
 
 ///|
-fn receipt_test_observation(template : @run_publication.RunEvidenceValue) -> @run_publication.RunEvidenceValue {
+fn receipt_test_observation(
+  template : @run_publication.RunEvidenceValue,
+) -> @run_publication.RunEvidenceValue {
   @run_publication.seal_run_evidence_value(
     "observation_set",
     "{\"version\":\"actql-observation-set/0.1\"," +
@@ -199,7 +215,9 @@ test "Run Receipt issuer embeds exact admitted evidence and Result inventory" {
     12,
   ).unwrap()
   let observation = receipt_test_observation(template)
-  let invocation = @run_publication.issue_run_invocation(template, observation, 65536, 1024, 12).unwrap()
+  let invocation = @run_publication.issue_run_invocation(
+    template, observation, 65536, 1024, 12,
+  ).unwrap()
   let policy = ordering_test_cid("e")
   let retention = manifest_test_retention(policy)
   let (definition, evidence, artifact) = manifest_test_result(
@@ -237,9 +255,9 @@ test "Run Receipt issuer embeds exact admitted evidence and Result inventory" {
     12,
   ).unwrap()
   for refusal in [0, 1, 2] {
-    let called : Array[Int] = []
+    let called : Array[Int32] = []
     let mut slots = -1L
-    let mut geometry : (Int, Int, Int)? = None
+    let mut geometry : (Int32, Int32, Int32)? = None
     let sources : Array[@run_publication.RunEvidenceValue] = []
     let unrelated = receipt_test_journal()
     let funded = @run_publication.issue_effect_free_run_receipt(
@@ -344,7 +362,9 @@ test "Run Receipt final Effect references are all present or all absent" {
       new="{" + prefix + "\"aoa_ir_version\":",
     )
     assert_true(
-      @run_publication.seal_publication_contract("run_receipt", incomplete, 65536, 4096, 32)
+      @run_publication.seal_publication_contract(
+        "run_receipt", incomplete, 65536, 4096, 32,
+      )
       is Err(_),
     )
   }
@@ -360,7 +380,9 @@ test "Run Receipt final Effect references are all present or all absent" {
     @run_publication.publication_contract_identity(chain.receipt),
   )
   assert_true(
-    @run_publication.publication_contract_json(final_receipt).contains(ordering_test_cid("3")),
+    @run_publication.publication_contract_json(final_receipt).contains(
+      ordering_test_cid("3"),
+    ),
   )
 }
 
@@ -381,7 +403,9 @@ test "Run Receipt issuer rejects a foreign captured ObservationSet" {
     12,
   ).unwrap()
   let observation = receipt_test_observation(template)
-  let invocation = @run_publication.issue_run_invocation(template, observation, 65536, 1024, 12).unwrap()
+  let invocation = @run_publication.issue_run_invocation(
+    template, observation, 65536, 1024, 12,
+  ).unwrap()
   let retention = manifest_test_retention(ordering_test_cid("e"))
   let (definition, _, artifact) = manifest_test_result(
     "answer",

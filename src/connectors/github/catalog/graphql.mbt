@@ -82,7 +82,7 @@ pub(all) enum GraphqlRequestIssue {
 /// variables only.
 pub fn issues_request(
   node_id : String,
-  first : Int,
+  first : Int32,
   after : String?,
   filters : IssueFilters,
 ) -> Result[String, GraphqlRequestIssue] {
@@ -177,7 +177,7 @@ pub(all) struct GraphqlIssuePage {
 ///|
 #derive(Eq, Debug)
 pub(all) struct IssueFieldContinuation {
-  row_index : Int
+  row_index : Int32
   field : String
   after : String
   total_count : Int64
@@ -189,7 +189,7 @@ fn graphql_text_connection(
   name : String,
   item_name : String,
   body : Bytes,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[(Array[String], String?, Int64), IssuePageIssue] {
   let cursor = match required_field(object, name) {
     Ok(value) => value
@@ -390,8 +390,8 @@ fn graphql_timestamp(
 fn graphql_issue_row(
   object : @decode.ObjectView,
   body_bytes : Bytes,
-  max_bytes : Int,
-  pull_request? : Bool = false,
+  max_bytes : Int32,
+  pull_request~ : Bool = false,
 ) -> Result[(IssueRow, Array[(String, String, Int64)]), IssuePageIssue] {
   let number = match @decode.field(object, "number") {
     Present(value) =>

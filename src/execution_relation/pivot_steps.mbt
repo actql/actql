@@ -9,63 +9,63 @@
 priv struct PivotEvaluation[T] {
   pivot : @lower.PreparedPivot
   input : T
-  max_rows : Int
+  max_rows : Int32
   control : ControlBudget
   output : ValueBudget
   workspace : RowWorkspace
   numeric : NumericAggregateExecution?
-  step : Int
-  accept_row : (Array[Value], Int) -> Result[Unit, RowIssue]
+  step : Int32
+  accept_row : (Array[Value], Int32) -> Result[Unit, RowIssue]
   function : @relation.AggregateFunction
-  decimal_sum_scale : Int?
+  decimal_sum_scale : Int32?
   numeric_required : Bool
   fill : Value
   names : Array[String]
-  ordinals : Map[String, Int]
+  ordinals : Map[String, Int32]
   order : Array[ColumnOrder]
-  index_by_name : Map[String, Int]
-  axis_by_name : Map[String, Int]
+  index_by_name : Map[String, Int32]
+  axis_by_name : Map[String, Int32]
   output_names : Array[String]
   // false selects an index column; true selects one authored pivot bucket.
-  projection : Array[(Bool, Int)]
+  projection : Array[(Bool, Int32)]
   pending : PendingUnits
-  mut pivot_column : Int
-  mut value_column : Int
+  mut pivot_column : Int32
+  mut value_column : Int32
   mut charging : Bool
-  mut phase : Int
-  mut index : Int
-  mut indices : Array[Int]
+  mut phase : Int32
+  mut index : Int32
+  mut indices : Array[Int32]
   mut sorter : StableOrderExecution[T]?
   mut ranges : AggregateGroupRangeExecution[T]?
   mut groups : Array[AggregateGroupRange]
   // First-occurrence group order.
-  mut source : Array[Int]
-  mut target : Array[Int]
-  mut width : Int
-  mut start : Int
-  mut middle : Int
-  mut end : Int
-  mut left : Int
-  mut right : Int
-  mut group_order : Array[Int]?
-  mut group_position : Int
+  mut source : Array[Int32]
+  mut target : Array[Int32]
+  mut width : Int32
+  mut start : Int32
+  mut middle : Int32
+  mut end : Int32
+  mut left : Int32
+  mut right : Int32
+  mut group_order : Array[Int32]?
+  mut group_position : Int32
   // The current group row.
-  mut position : Int
-  mut counts : Array[Int]
+  mut position : Int32
+  mut counts : Array[Int32]
   mut selected : Array[Value?]
   mut sums : Array[String?]
   mut numeric_values : Array[Array[Double]]
-  mut member_axis : Int
+  mut member_axis : Int32
   mut member_value : Value
-  mut member_phase : Int
-  mut compare_offset : Int
+  mut member_phase : Int32
+  mut compare_offset : Int32
   mut contributor : String
   mut row : Array[Value]
   mut row_retention : SteppedRowRetention?
   mut row_retained : Bool
   mut reduction : NumericAggregateStep?
   mut outcome : @numeric.Outcome?
-  mut emitted : Int
+  mut emitted : Int32
   mut closed : Bool
 }
 
@@ -73,13 +73,13 @@ priv struct PivotEvaluation[T] {
 fn[T : RelationRows] start_pivot_evaluation(
   kernel : @lower.PreparedKernel,
   input : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
   numeric : NumericAggregateExecution?,
-  step : Int,
-  accept_row : (Array[Value], Int) -> Result[Unit, RowIssue],
+  step : Int32,
+  accept_row : (Array[Value], Int32) -> Result[Unit, RowIssue],
 ) -> Result[PivotEvaluation[T], RowIssue] {
   guard @lower.kernel_pivot(kernel) is Some(pivot) else {
     return Err(InvalidRows)
@@ -237,7 +237,10 @@ fn[T] pivot_charge_name(
 
 ///|
 /// Pay previously decided units, one per advance. Returns true when paid.
-fn[T] pivot_pay(s : PivotEvaluation[T], units : Int) -> Result[Bool, RowIssue] {
+fn[T] pivot_pay(
+  s : PivotEvaluation[T],
+  units : Int32,
+) -> Result[Bool, RowIssue] {
   if !s.charging {
     s.pending.remaining = units
     s.charging = true
@@ -254,7 +257,7 @@ fn[T] pivot_pay(s : PivotEvaluation[T], units : Int) -> Result[Bool, RowIssue] {
 
 ///|
 /// The UTF-8 units `charge_comparison_operand` charges for one operand.
-fn pivot_comparison_units(value : Value) -> Result[Int, RowIssue] {
+fn pivot_comparison_units(value : Value) -> Result[Int32, RowIssue] {
   match value {
     Text(s) | Captured(@admitted.Date(s)) | Captured(@admitted.Timestamp(s)) =>
       utf8_units(s)
@@ -273,7 +276,7 @@ fn pivot_comparison_units(value : Value) -> Result[Int, RowIssue] {
 fn[T] pivot_resolve(
   s : PivotEvaluation[T],
   field : @schema.FieldName,
-) -> Result[Int?, RowIssue] {
+) -> Result[Int32?, RowIssue] {
   let name = @schema.reference_name(field)
   match pivot_charge_name(s, name, true) {
     Err(issue) => Err(issue)
@@ -559,8 +562,8 @@ fn[T : RelationRows] advance_pivot_evaluation_impl(
           s.start = 0
           return Ok(None)
         }
-        s.middle = s.start + Int::min(s.width, count - s.start)
-        s.end = s.middle + Int::min(s.width, count - s.middle)
+        s.middle = s.start + Int32::min(s.width, count - s.start)
+        s.end = s.middle + Int32::min(s.width, count - s.middle)
         s.left = s.start
         s.right = s.middle
         return Ok(None)
@@ -702,7 +705,7 @@ fn[T : RelationRows] advance_pivot_evaluation_impl(
 }
 
 ///|
-fn[T] pivot_group_at(s : PivotEvaluation[T]) -> Int {
+fn[T] pivot_group_at(s : PivotEvaluation[T]) -> Int32 {
   match s.group_order {
     Some(order) => order[s.group_position]
     None => s.group_position
@@ -831,7 +834,7 @@ fn[T : RelationRows] pivot_advance_member(
               1
             }
           } else {
-            Int::compare(a.length(), b.length())
+            Int32::compare(a.length(), b.length())
           }
         }
         _ =>
@@ -942,7 +945,7 @@ fn[T : RelationRows] pivot_advance_output(
 /// one unit per advance.
 fn[T] pivot_advance_numeric(
   s : PivotEvaluation[T],
-  index : Int,
+  index : Int32,
 ) -> Result[Value?, RowIssue] {
   guard s.numeric is Some(execution) else { return Err(InvalidRows) }
   if s.outcome is Some(outcome) {

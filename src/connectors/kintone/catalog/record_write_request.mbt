@@ -278,7 +278,7 @@ pub struct RecordUpdateAcknowledgement {
 
 ///|
 fn write_response_cursor(
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   limits : RecordMutationLimits,
 ) -> Result[@decode.Cursor, RecordMutationIssue] {
@@ -330,7 +330,7 @@ fn write_response_cursor(
 fn write_response_identities(
   records : Array[(String, String)],
   limits : RecordMutationLimits,
-) -> Result[Int, RecordMutationIssue] {
+) -> Result[Int32, RecordMutationIssue] {
   let mut identity = limits.max_identity_bytes
   let mut work = limits.max_comparison_work
   for index, (id, revision) in records {
@@ -362,7 +362,7 @@ fn write_response_identities(
 ///|
 pub fn project_record_create_acknowledgement(
   request : RecordCreateRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   limits : RecordMutationLimits,
 ) -> Result[RecordCreateAcknowledgement, RecordMutationIssue] {
@@ -407,7 +407,7 @@ pub fn project_record_create_acknowledgement(
 ///|
 pub fn project_record_update_acknowledgement(
   request : RecordUpdateRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   limits : RecordMutationLimits,
 ) -> Result[RecordUpdateAcknowledgement, RecordMutationIssue] {
@@ -501,7 +501,7 @@ pub fn record_create_request_app_id(request : RecordCreateRequest) -> String {
 }
 
 ///|
-pub fn record_create_request_count(request : RecordCreateRequest) -> Int {
+pub fn record_create_request_count(request : RecordCreateRequest) -> Int32 {
   request.records.length()
 }
 
@@ -511,7 +511,7 @@ pub fn record_update_request_app_id(request : RecordUpdateRequest) -> String {
 }
 
 ///|
-pub fn record_update_request_count(request : RecordUpdateRequest) -> Int {
+pub fn record_update_request_count(request : RecordUpdateRequest) -> Int32 {
   request.records.length()
 }
 

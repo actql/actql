@@ -62,8 +62,8 @@ test "actual native response grows the original Row reservation before decode an
 ///|
 fn provider_capacity_ledger(
   acquisition : @row_host.RowAcquisition,
-  retained_short? : Int64 = 0L,
-  execution_short? : Int64 = 0L,
+  retained_short~ : Int64 = 0L,
+  execution_short~ : Int64 = 0L,
 ) -> @resources.Ledger {
   @resources.create_ledger({
     planning_work: 100,

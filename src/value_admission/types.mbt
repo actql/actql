@@ -26,8 +26,8 @@ pub enum Value {
 ///|
 pub struct DecimalValue {
   coefficient : String
-  precision : Int
-  scale : Int
+  precision : Int32
+  scale : Int32
 }
 
 ///|
@@ -40,7 +40,7 @@ struct FrozenArray[T] {
 /// without requiring a second whole-array copy at completion.
 struct ArrayBuilder {
   values : Array[Value]
-  expected : Int
+  expected : Int32
   mut open : Bool
 }
 
@@ -49,7 +49,7 @@ struct ArrayBuilder {
 /// appended in strict UTF-16 name order, so finishing never sorts or copies.
 struct ObjectBuilder {
   values : Array[(String, Value)]
-  expected : Int
+  expected : Int32
   mut previous : String?
   mut open : Bool
   data_keys : Bool
@@ -61,7 +61,7 @@ struct ObjectBuilder {
 /// exposed without requiring a second whole-vector copy.
 struct VectorBuilder {
   values : Array[Double]
-  expected : Int
+  expected : Int32
   mut open : Bool
 }
 
@@ -73,7 +73,7 @@ pub fn array_value(values : Array[Value]) -> Value {
 }
 
 ///|
-pub fn prepare_array_value(length : Int) -> ArrayBuilder? {
+pub fn prepare_array_value(length : Int32) -> ArrayBuilder? {
   if length < 0 {
     None
   } else {
@@ -125,8 +125,8 @@ pub fn cancel_array_value(builder : ArrayBuilder) -> Bool {
 
 ///|
 pub fn prepare_object_value(
-  length : Int,
-  data_keys? : Bool = false,
+  length : Int32,
+  data_keys~ : Bool = false,
 ) -> ObjectBuilder? {
   if length < 0 {
     None
@@ -194,7 +194,7 @@ pub fn prepare_contract_object_value(
 /// from this exact admitted contract without copying, hashing or revalidating it.
 pub fn append_contract_object_field(
   builder : ObjectBuilder,
-  index : Int,
+  index : Int32,
   value : Value,
 ) -> Bool {
   guard builder.open &&
@@ -277,7 +277,7 @@ pub fn signed64_value(value : Int64) -> Value {
 }
 
 ///|
-pub fn prepare_vector_value(dimensions : Int) -> VectorBuilder? {
+pub fn prepare_vector_value(dimensions : Int32) -> VectorBuilder? {
   if dimensions < 1 {
     None
   } else {
@@ -340,7 +340,7 @@ pub fn cancel_vector_value(builder : VectorBuilder) -> Bool {
 
 ///|
 /// Recheck Unicode and exact value-byte bounds without normalizing data.
-pub fn text_value(value : String, max_utf8_bytes : Int) -> Value? {
+pub fn text_value(value : String, max_utf8_bytes : Int32) -> Value? {
   if max_utf8_bytes < 0 ||
     @scalar.admit_utf8_length(value, max_utf8_bytes) is Err(_) {
     return None
@@ -355,21 +355,21 @@ pub fn[T] elements(value : FrozenArray[T]) -> Array[T] {
 
 ///|
 /// Read-only indexed access without allocating a detached array.
-pub fn[T] element_at(value : FrozenArray[T], index : Int) -> T? {
+pub fn[T] element_at(value : FrozenArray[T], index : Int32) -> T? {
   value.values.get(index)
 }
 
 ///|
-pub fn[T] element_count(value : FrozenArray[T]) -> Int {
+pub fn[T] element_count(value : FrozenArray[T]) -> Int32 {
   value.values.length()
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct Limits {
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 ///|

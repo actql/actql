@@ -19,14 +19,14 @@ pub(all) enum SubtractionObligation {
 }
 
 ///|
-pub fn subtraction_pending_count(_ : CheckedSubtraction) -> Int {
+pub fn subtraction_pending_count(_ : CheckedSubtraction) -> Int32 {
   7
 }
 
 ///|
 pub fn subtraction_pending_at(
   _ : CheckedSubtraction,
-  index : Int,
+  index : Int32,
 ) -> SubtractionObligation? {
   match index {
     0 => Some(AdmitSubtractionInputs)

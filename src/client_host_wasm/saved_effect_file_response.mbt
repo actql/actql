@@ -1,23 +1,23 @@
 ///|
-const SAVED_EFFECT_FILE_RESPONSE_KIND : Int = 26
+const SAVED_EFFECT_FILE_RESPONSE_KIND : Int32 = 26
 
 ///|
-const SAVED_EFFECT_FILE_RESPONSE_FIELD_KIND : Int = 27
+const SAVED_EFFECT_FILE_RESPONSE_FIELD_KIND : Int32 = 27
 
 ///|
-const SAVED_EFFECT_FILE_RESPONSE_HEADER : Int = 403
+const SAVED_EFFECT_FILE_RESPONSE_HEADER : Int32 = 403
 
 ///|
 priv struct StoredSavedEffectFileResponse {
-  parent : Int
-  dispatch : Int
+  parent : Int32
+  dispatch : Int32
   capacity : @resources.CapacityReservation
   original : @host.ClientEffectSavedFileResponse
   mut terminal_attempted : Bool
 }
 
 ///|
-fn saved_effect_file_response_kind(kind : Int) -> Bool {
+fn saved_effect_file_response_kind(kind : Int32) -> Bool {
   kind == SAVED_EFFECT_FILE_PUBLISHED_KIND ||
   kind == SAVED_EFFECT_FILE_COMPLETION_KIND ||
   kind == SAVED_EFFECT_FILE_TERMINAL_KIND ||
@@ -27,10 +27,10 @@ fn saved_effect_file_response_kind(kind : Int) -> Bool {
 
 ///|
 fn saved_file_journal_coordinate(
-  physical : Int,
-  current : () -> Result[Unit, Int],
+  physical : Int32,
+  current : () -> Result[Unit, Int32],
   write : @host.ClientEffectFileJournalWrite,
-) -> Result[Bool, Int] {
+) -> Result[Bool, Int32] {
   let (generation, extent) = match write.before {
     Some(row) => (row.revision, row.body.length())
     None => (-1L, 0)
@@ -69,7 +69,7 @@ fn observe_saved_effect_file_response(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Result[Bool, Int] {
+) -> Result[Bool, Int32] {
   guard record.append_plan is EffectFileResponse(response) &&
     configuration.host_current is Some(current_handle) &&
     value.host_currents.get(current_handle) is Some(current) else {
@@ -85,10 +85,10 @@ fn observe_saved_effect_file_response(
 
 ///|
 fn observe_saved_file_journal_rows(
-  physical : Int,
-  check : () -> Result[Unit, Int],
+  physical : Int32,
+  check : () -> Result[Unit, Int32],
   rows : Array[@host.ClientEffectFileJournalWrite],
-) -> Result[Bool, Int] {
+) -> Result[Bool, Int32] {
   let mut found : Bool? = None
   for write in rows {
     match saved_file_journal_coordinate(physical, check, write) {
@@ -128,7 +128,7 @@ fn saved_file_journal_packet(
 }
 
 ///|
-fn saved_physical_generation(bytes : Bytes, offset : Int) -> Int64 {
+fn saved_physical_generation(bytes : Bytes, offset : Int32) -> Int64 {
   let mut value = 0L
   for index in 0..<8 {
     value = value | (bytes[offset + index].to_int().to_int64() << (index * 8))
@@ -141,7 +141,7 @@ fn produce_saved_effect_file_response(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   guard saved_effect_decision_parent(
@@ -176,7 +176,7 @@ fn produce_saved_effect_file_response(
   let peak = Ref(initial)
   let held = Ref(initial)
   let refused = Ref(false)
-  let fund = (bytes : Int, nodes : Int, _) => {
+  let fund = (bytes : Int32, nodes : Int32, _) => {
     guard @host.client_protocol_metadata_construction_bytes(
         bytes,
         nodes.to_int64(),
@@ -247,7 +247,7 @@ fn produce_saved_effect_file_response_field(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   let borrow = match record.borrow {
@@ -310,7 +310,7 @@ fn observe_saved_effect_file_journal(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Result[Bool, Int] {
+) -> Result[Bool, Int32] {
   match record.append_plan {
     EffectFileResponse(_) =>
       observe_saved_effect_file_response(value, record, configuration)
@@ -327,7 +327,7 @@ fn validate_saved_effect_file_field_parent(
   value : Instance,
   holder : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if holder.append_plan is EffectFileReplacement(_) {
     return validate_saved_effect_file_operation(value, holder, configuration)
   }

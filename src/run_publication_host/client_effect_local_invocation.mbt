@@ -16,7 +16,7 @@ pub(all) enum ClientEffectLocalInvocationIssue {
 /// attest execution, capture, retention, or permission to apply an Effect.
 struct ClientLocalUnitInvocation[Owner] {
   owner : Owner
-  unit : Int
+  unit : Int32
   unit_definition_cid : String
   cid : String
   wire : String
@@ -68,10 +68,10 @@ fn emit_client_effect_local_invocation(
 /// use this source-free issuance path.
 pub fn issue_source_free_client_effect_local_invocation(
   owner : PreparedClientEffectComputation,
-  unit : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  unit : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   let program = @checked.effect_program_static_checked_computation(
     owner.candidate,
@@ -106,16 +106,16 @@ pub fn issue_source_free_client_effect_local_invocation(
 ///|
 fn[Owner] issue_client_local_unit_invocation(
   owner : Owner,
-  unit : Int,
+  unit : Int32,
   unit_definition_cid : String,
   used_values_cid : String,
   local_contracts_cid : String,
   policy_cid : String,
   observations : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[ClientLocalUnitInvocation[Owner], ClientEffectLocalInvocationIssue] {
   if before_body is Some(back) {
     let measure = @encode.construction_measuring_writer(
@@ -191,10 +191,10 @@ pub fn issue_acquired_client_effect_local_invocation(
   observation : @publication.RunEvidenceValue,
   authority_scope_cid : String,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  unit? : Int = 0,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  unit~ : Int32 = 0,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   let program = @checked.effect_program_static_checked_computation(
     owner.candidate,
@@ -271,10 +271,10 @@ pub fn issue_acquired_client_effect_local_invocation(
 pub fn issue_source_free_captured_client_effect_local_invocation(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  member_index : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   if !@strategy.captured_effect_inputs_match_computation(inputs, owner.graph) {
     return Err(ForeignCapturedInput)
@@ -314,7 +314,7 @@ pub fn client_effect_local_invocation_json(
 pub fn client_effect_local_invocation_matches(
   value : ClientEffectLocalInvocation,
   owner : PreparedClientEffectComputation,
-  unit : Int,
+  unit : Int32,
 ) -> Bool {
   if !physical_equal(value.owner, owner) || value.unit != unit {
     return false

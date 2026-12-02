@@ -16,7 +16,7 @@ fn selected_binding_cursor(text : String) -> @decode.Cursor {
 }
 
 ///|
-fn selected_binding_source(defaulted? : Bool = true) -> @parameters.Source {
+fn selected_binding_source(defaulted~ : Bool = true) -> @parameters.Source {
   local_program_parse(
     "{\"version\":\"actql/0.1\",\"id\":\"binding\",\"params\":{\"n\":{\"type\":\"number\"" +
     (if defaulted { ",\"default\":2" } else { "" }) +
@@ -30,7 +30,9 @@ test "original topology selected binding completes without replacing Source wiri
   let limits = local_program_limits()
   let (wiring, used) = @stage_results.prepare_local_program(source, limits).unwrap()
   for supplied in [None, Some(selected_binding_cursor("{\"n\":7}"))] {
-    let original = @stage_results.prepare_local_program_binding_input(wiring, supplied, limits).unwrap()
+    let original = @stage_results.prepare_local_program_binding_input(
+      wiring, supplied, limits,
+    ).unwrap()
     let (same_source, same_supplied, selected) = @stage_results.local_program_binding_input_facts(
       original,
     ).unwrap()
@@ -52,17 +54,27 @@ test "original topology selected binding completes without replacing Source wiri
     guard @binding.finish_binding_read(read) is Ok(Ready(values)) else {
       fail("expected original completed binding")
     }
-    let completed = @stage_results.bind_prepared_program_from_binding(original, read).unwrap()
-    assert_true(physical_equal(@stage_results.local_source_source(completed), source))
-    assert_true(physical_equal(@stage_results.local_source_wiring(completed), wiring))
-    assert_true(physical_equal(@stage_results.local_source_values(completed), values))
+    let completed = @stage_results.bind_prepared_program_from_binding(
+      original, read,
+    ).unwrap()
+    assert_true(
+      physical_equal(@stage_results.local_source_source(completed), source),
+    )
+    assert_true(
+      physical_equal(@stage_results.local_source_wiring(completed), wiring),
+    )
+    assert_true(
+      physical_equal(@stage_results.local_source_values(completed), values),
+    )
     assert_eq(
       @stage_results.local_source_usage(completed),
       @stage_results.local_source_usage(
         @stage_results.bind_prepared_program(wiring, supplied, limits).unwrap(),
       ),
     )
-    assert_true(@stage_results.local_program_binding_input_facts(original) is None)
+    assert_true(
+      @stage_results.local_program_binding_input_facts(original) is None,
+    )
     assert_true(
       @stage_results.bind_prepared_program_from_binding(original, read)
       is Err(MissingPreparation),
@@ -76,8 +88,12 @@ test "original topology binding never advances foreign pending changed or incomp
   let supplied = Some(selected_binding_cursor("{\"n\":7}"))
   let limits = local_program_limits()
   let (wiring, _) = @stage_results.prepare_local_program(source, limits).unwrap()
-  let original = @stage_results.prepare_local_program_binding_input(wiring, supplied, limits).unwrap()
-  let (_, _, selected) = @stage_results.local_program_binding_input_facts(original).unwrap()
+  let original = @stage_results.prepare_local_program_binding_input(
+    wiring, supplied, limits,
+  ).unwrap()
+  let (_, _, selected) = @stage_results.local_program_binding_input_facts(
+    original,
+  ).unwrap()
   let declarations = @parameters.declarations(source)
   let pending = @binding.prepare_binding_read(declarations, supplied, selected).unwrap()
   assert_true(
@@ -109,7 +125,9 @@ test "original topology binding never advances foreign pending changed or incomp
   }
   assert_true(@binding.finish_binding_read(pending) is Ok(Ready(_)))
   @stage_results.retire_local_program_binding_input(original)
-  assert_true(@stage_results.local_program_binding_input_facts(original) is None)
+  assert_true(
+    @stage_results.local_program_binding_input_facts(original) is None,
+  )
   assert_true(
     @stage_results.bind_prepared_program_from_binding(original, pending)
     is Err(MissingPreparation),
@@ -122,8 +140,12 @@ test "original topology binding preserves missing null and typed failure before 
   let limits = local_program_limits()
   let (wiring, _) = @stage_results.prepare_local_program(source, limits).unwrap()
   for supplied in [None, Some(selected_binding_cursor("{\"n\":null}"))] {
-    let original = @stage_results.prepare_local_program_binding_input(wiring, supplied, limits).unwrap()
-    let (_, _, selected) = @stage_results.local_program_binding_input_facts(original).unwrap()
+    let original = @stage_results.prepare_local_program_binding_input(
+      wiring, supplied, limits,
+    ).unwrap()
+    let (_, _, selected) = @stage_results.local_program_binding_input_facts(
+      original,
+    ).unwrap()
     let read = @binding.prepare_binding_read(
       @parameters.declarations(source),
       supplied,
@@ -139,9 +161,12 @@ test "original topology binding preserves missing null and typed failure before 
     } else {
       assert_true(completed is Err(_))
       assert_true(
-        @stage_results.bind_prepared_program_from_binding(original, read) is Err(Binding(_)),
+        @stage_results.bind_prepared_program_from_binding(original, read)
+        is Err(Binding(_)),
       )
     }
-    assert_true(@stage_results.local_program_binding_input_facts(original) is None)
+    assert_true(
+      @stage_results.local_program_binding_input_facts(original) is None,
+    )
   }
 }

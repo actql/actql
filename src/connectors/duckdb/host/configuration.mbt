@@ -3,13 +3,13 @@
 /// acquisition guards. Configuration carries no transport verifier or callback.
 pub(all) struct NativeHostLimits {
   physical : @duckdb.PhysicalResultLimits
-  metadata_work : Int
+  metadata_work : Int32
   measurement : @execution.FixedInputGuardMeasureLimits
   completion : @duckdb_query.DuckDBNativeCompletionLimits
   retention : @execution.ValueLimits
-  output_rows : Int
-  output_entries : Int
-  output_name_bytes : Int
+  output_rows : Int32
+  output_entries : Int32
+  output_name_bytes : Int32
   transport : @duckdb.TransportColumnLimits
 }
 

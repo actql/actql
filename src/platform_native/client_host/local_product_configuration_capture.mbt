@@ -81,7 +81,7 @@ fn local_product_open_parent(
 pub fn prepare_native_local_product_configuration_capture_in_current_read_context(
   parent_path : String,
   directory_name : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Result[NativeLocalProductConfigurationCapture, NativeLocalAdoptionIssue] {
   if !local_adoption_name(directory_name) ||
     parent_path.length() > 4096 ||

@@ -335,7 +335,7 @@ test "short COMMAND CTE and set inputs use only their actual completed exported 
       command_targets=Some(command_publication_bind("installation")),
     )
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(origin), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(origin), }),
     ) else {
     fail("missing Command ID must retain the original reference diagnostic")
   }

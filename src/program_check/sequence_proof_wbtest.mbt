@@ -2,11 +2,11 @@
 // Admitted fixture input, not expected conversion output.
 fn sequence_fixture_proof(
   law : String,
-  step : Int,
-  value : Int,
+  step : Int32,
+  value : Int32,
   inputs : Array[String],
   derivation : String,
-  unit? : String = "rows",
+  unit~ : String = "rows",
 ) -> @wire.ProgramProofClaim {
   let inputs = inputs.copy()
   inputs.sort()

@@ -13,13 +13,13 @@ struct CalendarSelection {
   pin_source : @decode.Cursor
   table_bytes_cid : String
   tzdb_version : String
-  work : Int
+  work : Int32
 }
 
 ///|
 pub fn read_calendar_selection(
   environment : WireEnvironment,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[CalendarSelection, CalendarSelectionIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -133,7 +133,7 @@ pub fn calendar_selection_release(v : CalendarSelection) -> String {
 }
 
 ///|
-pub fn calendar_selection_work(v : CalendarSelection) -> Int {
+pub fn calendar_selection_work(v : CalendarSelection) -> Int32 {
   v.work
 }
 

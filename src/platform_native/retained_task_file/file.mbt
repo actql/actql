@@ -11,7 +11,7 @@ struct NativeRetainedTaskFile {
   mut cid : String?
   mut released : Bool
   usable : Ref[Bool]
-  readers : Ref[Int]
+  readers : Ref[Int32]
   opened_readers : Array[NativeRetainedTaskReader]
 }
 
@@ -23,7 +23,7 @@ struct NativeRetainedTaskReader {
   mut eof : Bool
   mut closed : Bool
   usable : Ref[Bool]
-  readers : Ref[Int]
+  readers : Ref[Int32]
 }
 
 ///|
@@ -175,7 +175,7 @@ pub fn NativeRetainedTaskFile::append(
 pub fn NativeRetainedTaskFile::seal(
   self : NativeRetainedTaskFile,
   cid : String,
-  bytes : Int,
+  bytes : Int32,
 ) -> Result[Unit, NativeRetainedTaskFileIssue] {
   if self.released || self.generation is Some(_) || !self.usable.val {
     return Err(InvalidState)
@@ -349,7 +349,7 @@ pub fn NativeRetainedTaskFile::reclaim_readers(
 /// Returned chunks remain provisional until finish confirms complete content.
 pub fn NativeRetainedTaskReader::next(
   self : NativeRetainedTaskReader,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@filesystem.NativeFileChunk, NativeRetainedTaskFileIssue] {
   if self.closed || self.eof || !self.usable.val {
     return Err(InvalidState)

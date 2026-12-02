@@ -45,7 +45,10 @@ test "separated query chunks concatenate values without extending raw mode" {
     "r'日' /*c*/ \"😀\"",
     expression_limits(),
   ).unwrap()
-  let node = @query_syntax.expression_node(expression, @query_syntax.expression_root(expression)).unwrap()
+  let node = @query_syntax.expression_node(
+    expression,
+    @query_syntax.expression_root(expression),
+  ).unwrap()
   assert_eq(node.start, 0)
   assert_eq(node.end, 19)
 }
@@ -72,11 +75,18 @@ test "literal chunk decoding remains bounded for raw and triple strings" {
     let bytes = @query_syntax.usage(tokens, LiteralBytes)
     let work = @query_syntax.usage(tokens, Work)
     assert_true(
-      @query_syntax.tokenize(source, { ..limits(), max_literal_bytes: bytes, max_work: work, })
+      @query_syntax.tokenize(source, {
+        ..limits(),
+        max_literal_bytes: bytes,
+        max_work: work,
+      })
       is Ok(_),
     )
     assert_true(
-      @query_syntax.tokenize(source, { ..limits(), max_literal_bytes: bytes - 1, })
+      @query_syntax.tokenize(source, {
+        ..limits(),
+        max_literal_bytes: bytes - 1,
+      })
       is Err({ issue: Limit(LiteralBytes), .. }),
     )
     assert_true(

@@ -118,7 +118,7 @@ test "formal checking of two keyed joins retains their own response occurrences"
     depth: 0,
   })
   assert_eq(unit.publications.length(), 2)
-  let joins : Array[Int] = []
+  let joins : Array[Int32] = []
   for publication in unit.publications {
     let policy = publication_source_policy(publication).unwrap()
     assert_eq(publication_policy_source_count(policy), 1)

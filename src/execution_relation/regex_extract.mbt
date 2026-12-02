@@ -1,8 +1,8 @@
 ///|
 priv struct RegexCaptureText {
-  start : Int
-  end : Int
-  mut position : Int
+  start : Int32
+  end : Int32
+  mut position : Int32
   mut remaining_bytes : Int64
 }
 
@@ -59,7 +59,7 @@ fn advance_regex_extract(
   frame : ExpressionFrame,
   state : TextFunctionState,
   search : RegexMatchFrame,
-  capture : Int,
+  capture : Int32,
   max_bytes : Int64,
 ) -> Result[Unit, EvalIssue] {
   match advance_regex_search(search) {

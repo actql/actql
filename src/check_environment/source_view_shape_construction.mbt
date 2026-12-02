@@ -51,10 +51,10 @@ fn source_view_shape_frame_construction(
 /// their subrule. Its generated constructor inventory stays the single source.
 /// Borrowed cursor backing and literal Strings are excluded; no shape is checked.
 pub fn source_view_shape_validation_construction_extent(
-  nodes : Int,
-  max_fields : Int,
-  max_items : Int,
-  outer_depth : Int,
+  nodes : Int32,
+  max_fields : Int32,
+  max_items : Int32,
+  outer_depth : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if nodes < 1 ||
     max_fields < 0 ||

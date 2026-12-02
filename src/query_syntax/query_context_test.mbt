@@ -5,7 +5,10 @@ test "CTAS whole wrapper preserves Compute Result before filtered write" {
     query_limits(),
     source_path="with-context.sql",
   ).unwrap()
-  assert_eq(@query_syntax.terminal_table_effect(query).unwrap().target[0].value, "output")
+  assert_eq(
+    @query_syntax.terminal_table_effect(query).unwrap().target[0].value,
+    "output",
+  )
   match @query_syntax.operation_at(query, 1) {
     Some(RetainResult(name)) => assert_eq(name.value, "before_write")
     _ => fail("the earlier Result is still a real publication obligation")
@@ -25,7 +28,8 @@ test "CTAS nonwrapper keeps set ORDER LIMIT and Pipe continuations" {
   assert_eq(right.duplicates, "all")
   assert_true(@query_syntax.final_operation_at(set, 0) is Some(Order(_)))
   assert_true(
-    @query_syntax.final_operation_at(set, 1) is Some(Limit(Integer(1L), Integer(0L))),
+    @query_syntax.final_operation_at(set, 1)
+    is Some(Limit(Integer(1L), Integer(0L))),
   )
   let filtered = @query_syntax.parse_query(
     "CREATE TABLE output AS (SELECT 1 AS id /* ) */) |> WHERE id = 2;",
@@ -39,7 +43,10 @@ test "CTAS nonwrapper keeps set ORDER LIMIT and Pipe continuations" {
   assert_true(@query_syntax.operation_at(result, 0) is Some(RetainResult(_)))
   // A ')' in a string is not the wrapper's closing token.
   ignore(
-    @query_syntax.parse_query("CREATE TABLE output AS (SELECT ')' AS value);", query_limits()).unwrap(),
+    @query_syntax.parse_query(
+      "CREATE TABLE output AS (SELECT ')' AS value);",
+      query_limits(),
+    ).unwrap(),
   )
 }
 
@@ -55,7 +62,12 @@ test "Pure producer placement refuses Result at the original source token" {
       ("CREATE TABLE output AS ((SELECT 1 AS id |> RESULT forbidden))", 43),
       ("SELECT 1 AS id |> UNION ALL (SELECT 2 AS id |> RESULT forbidden)", 47),
     ] {
-    match @query_syntax.parse_query(text, query_limits(), source_path="placement.sql") {
+    match
+      @query_syntax.parse_query(
+        text,
+        query_limits(),
+        source_path="placement.sql",
+      ) {
       Err({ issue: Syntax(message), span: Some(span), }) => {
         assert_eq(message, "RESULT is not allowed in a producer body")
         assert_eq(span.source_path, "placement.sql")

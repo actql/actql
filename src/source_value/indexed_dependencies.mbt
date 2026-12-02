@@ -19,9 +19,9 @@ pub(all) struct IndexedSourceDependencyExtent {
 /// No parser tree, normalization workspace or independent source-path backing
 /// escapes through this projection. Nonnegative Int counts fit these products.
 pub fn indexed_source_dependency_extent(
-  nodes : Int,
-  fields : Int,
-  strings : Int,
+  nodes : Int32,
+  fields : Int32,
+  strings : Int32,
   text_utf16_bound : Int64,
 ) -> IndexedSourceDependencyExtent? {
   if nodes < 0 || fields < 0 || strings < 0 || text_utf16_bound < 0L {

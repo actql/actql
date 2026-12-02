@@ -17,10 +17,10 @@ pub fn coordinator_prepare_dispatch(
   coordinator_authority : String,
   run_definition_cid : String,
   task_key : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
@@ -79,7 +79,7 @@ pub fn coordinator_dispatch_route(
 pub fn coordinator_poll_dispatch_json(
   request : @remote.DispatchRequest,
   input_binding_body : String,
-  max_binding_bytes : Int,
+  max_binding_bytes : Int32,
 ) -> Result[String, @remote.DispatchIssue] {
   let binding = match
     @remote.prepare_remote_input_binding(input_binding_body, max_binding_bytes) {
@@ -96,7 +96,7 @@ pub fn coordinator_poll_dispatch_json(
 pub fn coordinator_poll_dispatch_materials_json(
   request : @remote.DispatchRequest,
   input_binding_body : String,
-  max_binding_bytes : Int,
+  max_binding_bytes : Int32,
   run_materials : String,
 ) -> Result[String, @remote.DispatchIssue] {
   let binding = match
@@ -154,7 +154,7 @@ pub fn coordinator_redelivery_eligible(
   not_seen_body : String,
   expected_authority : String,
   expected_site : String,
-  expected_generation : Int,
+  expected_generation : Int32,
   authorization_current : Bool,
   cancellation_requested : Bool,
 ) -> Result[Bool, @remote.DispatchIssue] {
@@ -171,7 +171,7 @@ pub fn coordinator_initial_delivery_eligible(
   request : @remote.DispatchRequest,
   expected_authority : String,
   expected_site : String,
-  expected_generation : Int,
+  expected_generation : Int32,
   authorization_current : Bool,
   cancellation_requested : Bool,
   outcome_persisted_before_every_send : Bool,
@@ -241,7 +241,7 @@ pub fn coordinator_restore_durable(
 #export_name("coordinatorDurableRevision")
 pub fn coordinator_durable_revision(
   durable : @remote.DurableCoordinatorDispatchRecord,
-) -> Int {
+) -> Int32 {
   @remote.durable_coordinator_dispatch_record_revision(durable)
 }
 
@@ -354,7 +354,7 @@ pub fn coordinator_prepare_response_observation(
 #export_name("coordinatorTransitionExpectedRevision")
 pub fn coordinator_transition_expected_revision(
   transition : @remote.CoordinatorDispatchTransition,
-) -> Int {
+) -> Int32 {
   @remote.coordinator_dispatch_transition_expected_revision(transition)
 }
 

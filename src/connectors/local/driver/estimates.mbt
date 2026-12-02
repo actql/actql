@@ -2,7 +2,7 @@
 pub(all) struct LocalEstimateSettings {
   schedules : Array[@cost.RateSchedule]
   eligible : Array[Bool]
-  max_work : Int
+  max_work : Int32
 }
 
 ///|
@@ -28,7 +28,7 @@ struct LocalEstimateModule {
 priv struct LocalEstimateConfiguration {
   schedules : Array[@cost.RateSchedule]
   eligible : Array[Bool]
-  max_work : Int
+  max_work : Int32
 }
 
 ///|
@@ -42,8 +42,8 @@ pub(all) enum LocalEstimateIssue {
 pub fn prepare_local_estimate_module(
   installed : LocalDispatchModule,
   schedules : Array[@cost.RateSchedule],
-  max_work : Int,
-  eligible? : Array[Bool] = [],
+  max_work : Int32,
+  eligible~ : Array[Bool] = [],
 ) -> Result[LocalEstimateModule, LocalEstimateIssue] {
   if max_work < 0 ||
     schedules.length() > max_work ||
@@ -67,7 +67,7 @@ pub fn prepare_local_estimate_module(
 ///|
 pub fn estimate_local_module_offers(
   policy : LocalEstimateModule,
-  task : Int,
+  task : Int32,
   quantities : @host.TaskEstimateQuantities,
 ) -> Result[Array[@strategy.TaskOffer], LocalEstimateIssue] {
   estimate_local_configuration(
@@ -82,7 +82,7 @@ pub fn estimate_local_module_offers(
 fn estimate_local_configuration(
   installed : LocalDispatchModule,
   configuration : LocalEstimateConfiguration,
-  task : Int,
+  task : Int32,
   quantities : @host.TaskEstimateQuantities,
 ) -> Result[Array[@strategy.TaskOffer], LocalEstimateIssue] {
   guard task >= @strategy.captured_compute_first_task(installed.run) &&
@@ -128,7 +128,7 @@ pub fn install_local_dispatch_estimates(
 ///|
 pub fn estimate_local_installed_offers(
   installed : LocalDispatchModule,
-  task : Int,
+  task : Int32,
   quantities : @host.TaskEstimateQuantities,
 ) -> Result[Array[@strategy.TaskOffer], LocalEstimateIssue] {
   guard installed.estimate_configuration is Some(configuration) else {
@@ -144,8 +144,8 @@ pub fn estimate_local_installed_offers(
 /// representation use right or reserving execution resources.
 fn local_managed_estimate_lines(
   installed : LocalDispatchModule,
-  task : Int,
-  row_counts : Array[Int],
+  task : Int32,
+  row_counts : Array[Int32],
 ) -> Result[Array[@cost.SerialEstimateLine], LocalEstimateIssue] {
   guard task >= @strategy.captured_compute_first_task(installed.run) else {
     return Err(InvalidConfiguration)

@@ -22,7 +22,7 @@ fn retained_effect_preview_store(
   computation : @resident.ResidentEffectCaptureCustody,
   baseline : Int64,
   computation_bytes : Int64,
-  checkpoint_custody? : Bool = false,
+  checkpoint_custody~ : Bool = false,
 ) -> @store.Store raise {
   let identity = @strategy.captured_effect_preview_ledger_identity(preview)
   let holding = @publication.effect_preview_private_holding_cid(

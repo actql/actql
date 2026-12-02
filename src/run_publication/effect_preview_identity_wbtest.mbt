@@ -215,7 +215,7 @@ fn preview_identity_test_wire(
   target : String,
   member_cid : String,
   preview_cid : String,
-  empty? : Bool = false,
+  empty~ : Bool = false,
 ) -> String {
   let a = preview_identity_test_cid("a")
   let row = preview_identity_test_cid("3")
@@ -897,9 +897,9 @@ test "Effect Preview 0.1 semantic and member CID exclude only derived bindings" 
     is Err(Preview(RunBindingMismatch)),
   )
   fn write_display(
-    byte_limit : Int,
-    node_limit : Int,
-    depth_limit : Int,
+    byte_limit : Int32,
+    node_limit : Int32,
+    depth_limit : Int32,
   ) -> Result[String, EffectReviewProjectionIssue] {
     project_effect_preview_changes(
       admitted,

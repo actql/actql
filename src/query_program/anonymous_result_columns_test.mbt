@@ -85,8 +85,8 @@ test "anonymous display labels never enter SQL expression or BY NAME scope" {
       Err(UnknownColumn) | Err(UnsupportedProjection) => ()
       Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) =>
         assert_true(@origin.belongs_to(@query.script_document(script), origin))
       Err(Expression(diagnostic)) =>

@@ -70,11 +70,11 @@ pub fn[Store, E] prepare_local_captured_task_start_step(
     Unit,
     @host.ClientJournalDecodingIssue,
   ],
-  fund_encode : (Int, Int, Int) -> Result[
+  fund_encode : (Int32, Int32, Int32) -> Result[
     Unit,
     @host.ClientJournalEncodingIssue,
   ],
-  dispatch? : LocalCapturedTaskStartObservation[Store, E]? = None,
+  dispatch~ : LocalCapturedTaskStartObservation[Store, E]? = None,
 ) -> Result[
   LocalCapturedTaskStartStep[Store, E],
   LocalRunPublicationBindingIssue[E],

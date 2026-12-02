@@ -7,7 +7,7 @@ priv struct ExtSortedRows {
 }
 
 ///|
-fn ext_consumer_budget(work : Int64, live? : Int64 = 10000L) -> LogicalBudget {
+fn ext_consumer_budget(work : Int64, live~ : Int64 = 10000L) -> LogicalBudget {
   logical_budget(
     {
       max_input_rows: 15L,
@@ -167,7 +167,7 @@ test "typed inlet through completed chunk sort feeds checked column consumer" {
     )
     let mut at = 0
     while at < 15 {
-      let n = Int::min(width, 15 - at)
+      let n = Int32::min(width, 15 - at)
       let chunk = select_layout_rows(
         input.storage,
         Array::makei(n, i => at + i),

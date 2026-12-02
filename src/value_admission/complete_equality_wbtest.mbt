@@ -37,9 +37,9 @@ fn equality_value(contract : @contract.Contract, text : String) -> CheckedValue 
 fn values_equal(
   left : CheckedValue,
   right : CheckedValue,
-  limits? : Limits = { max_nodes: 1000, max_depth: 20, max_text_bytes: 10000, },
-  quantum? : Int = 1,
-) -> Result[(Bool, Int), CompleteEqualityIssue] {
+  limits~ : Limits = { max_nodes: 1000, max_depth: 20, max_text_bytes: 10000, },
+  quantum~ : Int32 = 1,
+) -> Result[(Bool, Int32), CompleteEqualityIssue] {
   let state = start_complete_equality(left, right, limits).unwrap()
   let mut work = 0
   while true {

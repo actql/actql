@@ -159,7 +159,7 @@ fn yaml_error(source : String) -> @source_value.ParseError raise {
 fn same_values(
   actual : @source_value.Node,
   expected : @source_value.Node,
-  spans? : Bool = false,
+  spans~ : Bool = false,
 ) -> Unit raise {
   let pending = [(actual, expected)]
   while pending.length() > 0 {
@@ -243,8 +243,14 @@ test "YAML bytes and text share spans across line endings and scalar styles" {
       @source_value.parse_yaml_bytes(bytes, limits()).unwrap(),
       spans=true,
     )
-    assert_true(@source_value.parse_yaml_bytes(bytes, limits(bytes=bytes.length())) is Ok(_))
-    guard @source_value.parse_yaml_bytes(bytes, limits(bytes=bytes.length() - 1))
+    assert_true(
+      @source_value.parse_yaml_bytes(bytes, limits(bytes=bytes.length()))
+      is Ok(_),
+    )
+    guard @source_value.parse_yaml_bytes(
+        bytes,
+        limits(bytes=bytes.length() - 1),
+      )
       is Err(error) else {
       fail("expected input limit")
     }
@@ -263,7 +269,10 @@ test "YAML indented blocks and wide mappings respect budgets and preserve owners
   input.write_string(" ".repeat(depth))
   input.write_string("true")
   let source = input.to_string()
-  let mut root = @source_value.parse_yaml(source, limits(nodes=depth + 1, depth~)).unwrap()
+  let mut root = @source_value.parse_yaml(
+    source,
+    limits(nodes=depth + 1, depth~),
+  ).unwrap()
   for i = 0; i < depth; i = i + 1 {
     guard root.value is Object(fields) else { fail("expected object") }
     root = fields[0].value
@@ -277,8 +286,11 @@ test "YAML indented blocks and wide mappings respect budgets and preserve owners
   for i = 0; i < 10000; i = i + 1 {
     wide.write_string("field" + i.to_string() + ": true\n")
   }
-  assert_true(@source_value.parse_yaml(wide.to_string(), limits(nodes=10001)) is Ok(_))
-  guard @source_value.parse_yaml(wide.to_string(), limits(nodes=10000)) is Err(error) else {
+  assert_true(
+    @source_value.parse_yaml(wide.to_string(), limits(nodes=10001)) is Ok(_),
+  )
+  guard @source_value.parse_yaml(wide.to_string(), limits(nodes=10000))
+    is Err(error) else {
     fail("expected node limit")
   }
   assert_eq(error.issue, NodeLimit)
@@ -414,7 +426,11 @@ test "YAML rejects graph features non-string keys collisions and extra documents
 test "YAML shares strict input checks and exact node and depth limits" {
   let source = "a: [1, {b: true}]"
   assert_true(
-    @source_value.parse_yaml(source, limits(bytes=source.length(), nodes=5, depth=3)) is Ok(_),
+    @source_value.parse_yaml(
+      source,
+      limits(bytes=source.length(), nodes=5, depth=3),
+    )
+    is Ok(_),
   )
   let cases : Array[(@source_value.ParseLimits, @source_value.ParseIssue)] = [
     (limits(bytes=source.length() - 1), InputLimit),
@@ -429,8 +445,12 @@ test "YAML shares strict input checks and exact node and depth limits" {
     }
     assert_eq(error.issue, expected)
   }
-  assert_true(@source_value.parse_yaml("true", limits(depth=0, nodes=1)) is Ok(_))
-  assert_true(@source_value.parse_yaml_bytes(b"\xef\xbb\xbfa: true", limits()) is Ok(_))
+  assert_true(
+    @source_value.parse_yaml("true", limits(depth=0, nodes=1)) is Ok(_),
+  )
+  assert_true(
+    @source_value.parse_yaml_bytes(b"\xef\xbb\xbfa: true", limits()) is Ok(_),
+  )
   guard @source_value.parse_yaml_bytes(b"\xff", limits()) is Err(utf8) else {
     fail("expected UTF8 rejection")
   }
@@ -476,14 +496,18 @@ test "YAML flow and compact block nesting use explicit frames" {
   let flow = "[".repeat(depth) + "true" + "]".repeat(depth)
   let block = "- ".repeat(depth) + "true"
   for source in [flow, block] {
-    let mut value = @source_value.parse_yaml(source, limits(nodes=depth + 1, depth~)).unwrap()
+    let mut value = @source_value.parse_yaml(
+      source,
+      limits(nodes=depth + 1, depth~),
+    ).unwrap()
     for i = 0; i < depth; i = i + 1 {
       guard value.value is Array(items) else { fail("expected array") }
       assert_eq(items.length(), 1)
       value = items[0]
     }
     assert_true(value.value is Bool(true))
-    guard @source_value.parse_yaml(source, limits(depth=depth - 1)) is Err(error) else {
+    guard @source_value.parse_yaml(source, limits(depth=depth - 1))
+      is Err(error) else {
       fail("expected depth failure")
     }
     assert_eq(error.issue, DepthLimit)

@@ -1,7 +1,7 @@
 ///|
 /// Indexed read of the compiler-selected order, never an independent completion
 /// rule. An empty authored sort has no resolution and has zero terms.
-pub fn kernel_sort_term_count(kernel : PreparedKernel) -> Int {
+pub fn kernel_sort_term_count(kernel : PreparedKernel) -> Int32 {
   if kernel.body is Limit(_, _, _) {
     return take_completion(kernel.owner.prepared.owner, kernel.step_index)
       .map(@evidence.key_field_count)
@@ -34,8 +34,8 @@ pub fn kernel_sort_term_count(kernel : PreparedKernel) -> Int {
 /// An authored object sort never obtains this producer-bound capability.
 pub fn kernel_sort_term_positional_count(
   kernel : PreparedKernel,
-  index : Int,
-) -> Int {
+  index : Int32,
+) -> Int32 {
   if index < 0 {
     return 0
   }
@@ -76,7 +76,7 @@ pub fn kernel_sort_term_positional_count(
 /// (checked field, descending, nulls first). No complete order array is copied.
 pub fn kernel_sort_term_at(
   kernel : PreparedKernel,
-  index : Int,
+  index : Int32,
 ) -> (@schema.FieldName, Bool, Bool)? {
   if kernel.body is Limit(_, _, _) {
     return take_completion(kernel.owner.prepared.owner, kernel.step_index).bind(key => {
@@ -136,7 +136,7 @@ pub fn kernel_sort_term_at(
 
 ///|
 /// Authored partition occurrences are retained exactly, including repetition.
-pub fn kernel_lag_partition_count(kernel : PreparedKernel) -> Int {
+pub fn kernel_lag_partition_count(kernel : PreparedKernel) -> Int32 {
   if kernel.body is Lag(_, _) {
     @relation.lag_partition_count(kernel.checked)
   } else {
@@ -147,7 +147,7 @@ pub fn kernel_lag_partition_count(kernel : PreparedKernel) -> Int {
 ///|
 pub fn kernel_lag_partition_at(
   kernel : PreparedKernel,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   if kernel.body is Lag(_, _) {
     @relation.lag_partition_at(kernel.checked, index).map(key => key.field)
@@ -166,7 +166,7 @@ fn top_k_order(kernel : PreparedKernel) -> @pipeline.LogicalOrder? {
 
 ///|
 /// Authored partition occurrences are retained exactly, including repetition.
-pub fn kernel_top_k_partition_count(kernel : PreparedKernel) -> Int {
+pub fn kernel_top_k_partition_count(kernel : PreparedKernel) -> Int32 {
   if kernel.body is PartitionedTopK(_, _) {
     @relation.top_k_partition_count(kernel.checked)
   } else {
@@ -177,7 +177,7 @@ pub fn kernel_top_k_partition_count(kernel : PreparedKernel) -> Int {
 ///|
 pub fn kernel_top_k_partition_at(
   kernel : PreparedKernel,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   if kernel.body is PartitionedTopK(_, _) {
     @relation.top_k_partition_at(kernel.checked, index).map(field => field.field)

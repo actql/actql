@@ -8,7 +8,7 @@ fn native_model_settlement_body(
   authority : String,
   binding : String,
   entry_digest : String,
-  maximum : Int,
+  maximum : Int32,
 ) -> Result[Bytes, NativeClientRunJournalIssue] {
   try {
     let writer = @encode.writer(maximum, 48, 4)

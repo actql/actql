@@ -6,7 +6,7 @@
 struct RemoteSourceObservation {
   request_cid : String
   run_definition_cid : String
-  task : Int
+  task : Int32
   source : @publication.RunEvidenceValue
   input : @publication.RunEvidenceValue
   started_at : String
@@ -17,7 +17,7 @@ struct RemoteSourceObservation {
 ///|
 pub fn prepare_remote_source_observation(
   request : DispatchRequest,
-  task : Int,
+  task : Int32,
   source : @publication.RunEvidenceValue,
   input : @publication.RunEvidenceValue,
   started_at : String,
@@ -161,7 +161,7 @@ pub fn remote_source_observation_json(
 /// The exact original wires and interval, never replacement Run materials.
 pub fn remote_source_observation_projection(
   value : RemoteSourceObservation,
-) -> (Int, String, String, String, String) {
+) -> (Int32, String, String, String, String) {
   (
     value.task,
     @publication.run_evidence_value_json(value.source),

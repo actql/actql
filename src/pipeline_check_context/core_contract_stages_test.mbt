@@ -1,11 +1,15 @@
 ///|
 fn stage_has_contract(
   inventory : @pipeline_check_context.CoreContractInventory,
-  stage : Int,
+  stage : Int32,
   expected : @pipeline_check_context.CoreContractBody,
 ) -> Bool {
-  for i in 0..<@pipeline_check_context.core_contract_stage_body_count(inventory, stage).unwrap() {
-    if @pipeline_check_context.core_contract_stage_body_at(inventory, stage, i) == Some(expected) {
+  for
+    i in 0..<@pipeline_check_context.core_contract_stage_body_count(
+      inventory, stage,
+    ).unwrap() {
+    if @pipeline_check_context.core_contract_stage_body_at(inventory, stage, i) ==
+      Some(expected) {
       return true
     }
   }
@@ -47,8 +51,14 @@ test "Stage contract selections retain transitive dependencies without borrowing
     max_edges: 100,
   }).unwrap()
   assert_eq(@pipeline_check_context.core_contract_stage_count(v), 2)
-  assert_eq(@pipeline_check_context.core_contract_stage_body_count(v, 0), Some(33))
-  assert_eq(@pipeline_check_context.core_contract_stage_body_count(v, 1), Some(32))
+  assert_eq(
+    @pipeline_check_context.core_contract_stage_body_count(v, 0),
+    Some(33),
+  )
+  assert_eq(
+    @pipeline_check_context.core_contract_stage_body_count(v, 1),
+    Some(32),
+  )
   assert_true(stage_has_contract(v, 0, LocalSnapshotRules))
   assert_eq(
     @pipeline_check_context.core_contract_cid(LocalSnapshotRules),
@@ -93,7 +103,10 @@ test "Stage contract selections retain transitive dependencies without borrowing
         ),
       ] {
       assert_true(stage_has_contract(v, stage, StageSemantics(body)))
-      assert_eq(@pipeline_check_context.core_contract_cid(StageSemantics(body)), cid)
+      assert_eq(
+        @pipeline_check_context.core_contract_cid(StageSemantics(body)),
+        cid,
+      )
     }
     assert_true(
       stage_has_contract(v, stage, ExpressionBody(Inherited(UnicodeData))),
@@ -106,24 +119,40 @@ test "Stage contract selections retain transitive dependencies without borrowing
       ),
     )
     let seen : Array[String] = []
-    for i in 0..<@pipeline_check_context.core_contract_stage_body_count(v, stage).unwrap() {
+    for
+      i in 0..<@pipeline_check_context.core_contract_stage_body_count(v, stage).unwrap() {
       let cid = @pipeline_check_context.core_contract_cid(
         @pipeline_check_context.core_contract_stage_body_at(v, stage, i).unwrap(),
       )
       assert_false(seen.contains(cid))
       seen.push(cid)
     }
-    assert_true(@pipeline_check_context.core_contract_stage_body_at(v, stage, seen.length()) is None)
+    assert_true(
+      @pipeline_check_context.core_contract_stage_body_at(
+        v,
+        stage,
+        seen.length(),
+      )
+      is None,
+    )
   }
   assert_eq(
-    @pipeline_check_context.core_contract_cid(StageSemantics(@environment.GateRequirement)),
+    @pipeline_check_context.core_contract_cid(
+      StageSemantics(@environment.GateRequirement),
+    ),
     "sha256:7556fa58d35f66d498511ef31800cddda05bacdb1f4eba7d654010ee9994351d",
   )
   for invalid in [-2147483648, -1, 2, 2147483647] {
-    assert_true(@pipeline_check_context.core_contract_stage_body_count(v, invalid) is None)
-    assert_true(@pipeline_check_context.core_contract_stage_body_at(v, invalid, 0) is None)
+    assert_true(
+      @pipeline_check_context.core_contract_stage_body_count(v, invalid) is None,
+    )
+    assert_true(
+      @pipeline_check_context.core_contract_stage_body_at(v, invalid, 0) is None,
+    )
   }
   for invalid in [-2147483648, -1, 2147483647] {
-    assert_true(@pipeline_check_context.core_contract_stage_body_at(v, 0, invalid) is None)
+    assert_true(
+      @pipeline_check_context.core_contract_stage_body_at(v, 0, invalid) is None,
+    )
   }
 }

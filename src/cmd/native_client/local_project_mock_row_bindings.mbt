@@ -14,7 +14,7 @@ fn local_project_mock_row_bindings(
   declaration : @row_host.RowDeclaration,
   files : Array[LocalProjectMockFileBinding],
   data_file : String,
-  fund_ordered? : ((@execution.ExecutionCapacity) -> Bool)? = None,
+  fund_ordered~ : ((@execution.ExecutionCapacity) -> Bool)? = None,
 ) -> Result[Array[LocalProjectMockRowBinding], @row_host.RowHostIssue] {
   guard entry is Object(body) else { return Err(InvalidSpecification) }
   let data = match body.get("data") {

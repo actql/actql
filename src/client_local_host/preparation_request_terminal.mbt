@@ -10,8 +10,8 @@ pub fn[I] prepare_request_computation_check_preparation(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-  source_catalog? : @checked.PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
+  source_catalog~ : @checked.PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> Result[
   ClientProgramCheckPreparation[I, Unit],
   ClientRequestPreparationIssue,
@@ -99,9 +99,9 @@ pub fn[I] finish_request_computation_check(
 pub fn[I] finish_request_computation_preparation(
   owner : ClientRequestPreparation[I],
   input : I,
-  update_targets? : @update_targets.UpdateTargetPublication? = None,
-  store_targets? : @update_targets.StoreTargetPublication? = None,
-  command_targets? : @update_targets.CommandTargetPublication? = None,
+  update_targets~ : @update_targets.UpdateTargetPublication? = None,
+  store_targets~ : @update_targets.StoreTargetPublication? = None,
+  command_targets~ : @update_targets.CommandTargetPublication? = None,
 ) -> Unit raise ClientRequestTerminalIssue {
   finish_request_computation_check(owner, input)
   let child = owner.program_check.unwrap()
@@ -138,7 +138,9 @@ pub fn[I] finish_request_computation_preparation(
     }
   } else {
     if child.phase != CompilationComplete {
-      ignore(compile_program_check_preparation(child, limits, execution_profile~)) catch {
+      ignore(
+        compile_program_check_preparation(child, limits, execution_profile~),
+      ) catch {
         issue => raise Preparation(ProgramCheck(issue))
       }
     }

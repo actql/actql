@@ -6,29 +6,33 @@ priv type PhysicalProcessRegion
 extern "C" fn capture_process_region_ffi(
   view : PhysicalRegionView,
   domain : PhysicalExtentDomain,
-  descriptor : Int,
+  descriptor : Int32,
 ) -> PhysicalProcessRegion = "actql_bootstrap_capture_process_region"
 
 ///|
 #borrow(record)
-extern "C" fn process_region_status_ffi(record : PhysicalProcessRegion) -> Int = "actql_bootstrap_process_region_status"
+extern "C" fn process_region_status_ffi(
+  record : PhysicalProcessRegion,
+) -> Int32 = "actql_bootstrap_process_region_status"
 
 ///|
 #borrow(record)
 extern "C" fn prepared_process_region_descriptor_ffi(
   record : PhysicalProcessRegion,
-) -> Int = "actql_bootstrap_prepared_process_region_descriptor"
+) -> Int32 = "actql_bootstrap_prepared_process_region_descriptor"
 
 ///|
 #borrow(record)
-extern "C" fn abandon_process_region_ffi(record : PhysicalProcessRegion) -> Int = "actql_bootstrap_abandon_prepared_process_region"
+extern "C" fn abandon_process_region_ffi(
+  record : PhysicalProcessRegion,
+) -> Int32 = "actql_bootstrap_abandon_prepared_process_region"
 
 ///|
 #borrow(record)
 extern "C" fn retire_process_region_ffi(
   record : PhysicalProcessRegion,
-  child : Int,
-) -> Int = "actql_bootstrap_retire_stopped_process_region"
+  child : Int32,
+) -> Int32 = "actql_bootstrap_retire_stopped_process_region"
 
 ///|
 /// Same Host/domain/child, bound to the original process holder before spawn.
@@ -60,7 +64,7 @@ pub(all) enum NativeBackedProcessRegionAcquisition[T, C] {
   ProcessRegionReady(NativeBackedProcessRegion[T, C])
   ProcessRegionPending(
     NativeBackedProcessRegion[T, C],
-    NativeBackedProcessRegionIssue
+    NativeBackedProcessRegionIssue,
   )
 }
 
@@ -75,7 +79,7 @@ pub fn[T, C] NativeHostBootstrap::bind_prepared_process_region(
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
   holder : @executor.NativeScopedExecutorHolder,
-  descriptor : Int,
+  descriptor : Int32,
 ) -> Result[
   NativeBackedProcessRegionAcquisition[T, C],
   NativeBackedProcessRegionIssue,
@@ -109,7 +113,7 @@ fn[T, C] NativeHostBootstrap::capture_original_process_region(
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
   holder : @executor.NativeScopedExecutorHolder,
-  descriptor : Int,
+  descriptor : Int32,
   channel : NativeBackedLiveChannel[T, C]?,
   transport : @executor.NativeScopedDuplexBorrow?,
 ) -> Result[
@@ -154,7 +158,7 @@ pub fn[T, C] NativeHostBootstrap::bind_prepared_process_channel_region(
   channel : NativeBackedLiveChannel[T, C],
   holder : @executor.NativeScopedExecutorHolder,
   transport : @executor.NativeScopedDuplexBorrow,
-  descriptor : Int,
+  descriptor : Int32,
 ) -> Result[
   NativeBackedProcessRegionAcquisition[T, C],
   NativeBackedProcessRegionIssue,
@@ -384,7 +388,7 @@ pub fn[T, C] NativeHostBootstrap::prepared_process_region_descriptor(
   self : NativeHostBootstrap[T],
   original : T,
   record : NativeBackedProcessRegion[T, C],
-) -> Result[Int, NativeBackedProcessRegionIssue] {
+) -> Result[Int32, NativeBackedProcessRegionIssue] {
   match self.original_process_region(original, record) {
     Err(issue) => return Err(issue)
     Ok(_) => ()

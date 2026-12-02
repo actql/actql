@@ -54,7 +54,9 @@ test "local declaration geometry does not repair invalid carrier key or missing 
     ] {
     let original = declaration_quantity_cursor(wire)
     assert_true(
-      @local_relation_input.read_construction_inventory(@local_relation_input.observe_read_construction_geometry(original))
+      @local_relation_input.read_construction_inventory(
+        @local_relation_input.observe_read_construction_geometry(original),
+      )
       is Some(_),
     )
     assert_true(@local_relation_input.read(original, limits) is Err(_))

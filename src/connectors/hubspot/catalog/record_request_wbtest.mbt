@@ -22,7 +22,7 @@ fn request_catalog() -> PropertyCatalog {
 ///|
 fn request_body(
   catalog : PropertyCatalog,
-  name? : String = "original",
+  name~ : String = "original",
 ) -> WriteBody {
   // The fixture's value is JSON-escaped by the same public string encoder.
   let wire = ({ "name": Json(name) } : Json).stringify()

@@ -35,7 +35,9 @@ fn nearest_context() -> @query_program.Context {
 }
 
 ///|
-fn nearest_program(suffix : String) -> Result[@program.Program, @query_program.Issue] {
+fn nearest_program(
+  suffix : String,
+) -> Result[@program.Program, @query_program.Issue] {
   @query_program.compile(
     @query.parse_query(
       "FROM queries AS q |> NEAREST candidates AS c QUERY KEY (q.request_id) VECTOR q.embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding METRIC dot K 2 " +
@@ -127,7 +129,8 @@ test "NEAREST key roles cannot repeat a slot or refer to the opposite input" {
       syntax_limits(),
     ).unwrap()
     assert_true(
-      @query_program.compile(query, nearest_context(), construction_limits()) is Err(_),
+      @query_program.compile(query, nearest_context(), construction_limits())
+      is Err(_),
     )
   }
   let collision = @query.parse_query(
@@ -175,7 +178,11 @@ test "NEAREST checker retains column order and nullable KEEP on an empty query" 
     "FROM queries AS q |> NEAREST candidates AS c QUERY KEY (q.request_id) VECTOR q.embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding METRIC dot K 2 KEEP (q.note, c.label) AS neighbor",
     syntax_limits(),
   ).unwrap()
-  let program = @query_program.compile(query, { ..base, inputs, }, construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    { ..base, inputs, },
+    construction_limits(),
+  ).unwrap()
   let checked = match
     @check.check_parsed(
       program,
@@ -242,7 +249,11 @@ test "NEAREST explicit composite query keys retain the original singleton candid
     "FROM queries AS q |> NEAREST candidates AS c QUERY KEY (q.tenant, q.request_id) VECTOR q.embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding METRIC dot K 2 KEEP (q.note, c.label) AS neighbor",
     syntax_limits(),
   ).unwrap()
-  let program = @query_program.compile(query, { ..base, inputs, }, construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    { ..base, inputs, },
+    construction_limits(),
+  ).unwrap()
   assert_true(semantic(program).contains("\"id\":[\"tenant\",\"request_id\"]"))
   assert_true(semantic(program).contains("\"id\":\"item_id\""))
   match
@@ -321,6 +332,7 @@ test "NEAREST resolves quoted names and enforces construction limits" {
   )
   let missing = { ..context, inputs: [context.inputs[0]], }
   assert_true(
-    @query_program.compile(query, missing, construction_limits()) is Err(UnknownRelation),
+    @query_program.compile(query, missing, construction_limits())
+    is Err(UnknownRelation),
   )
 }

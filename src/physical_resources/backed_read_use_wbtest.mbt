@@ -2,11 +2,11 @@
 // Portable Resource-owner counters only. The physical ACK calls are stand-ins;
 // these tests do not execute a Root/Reader, fund a VM or admit a public profile.
 fn backed_read_test_ticket(
-  region : BackedExecutionRegion[Ref[Int], Ref[Int]],
-  provider : Ref[Int],
-  child : Ref[Int],
-  access? : BackedExecutionAccess = ExclusiveWrite,
-) -> BackedExecutionDelegation[Ref[Int], Ref[Int]] {
+  region : BackedExecutionRegion[Ref[Int32], Ref[Int32]],
+  provider : Ref[Int32],
+  child : Ref[Int32],
+  access~ : BackedExecutionAccess = ExclusiveWrite,
+) -> BackedExecutionDelegation[Ref[Int32], Ref[Int32]] {
   reserve_backed_execution_delegation(
     region,
     provider,

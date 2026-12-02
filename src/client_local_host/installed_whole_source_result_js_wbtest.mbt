@@ -3,16 +3,16 @@
 // Physical Account/transport/stop are explicit ports, not normal acceptance.
 fn whole_source_result_publication_fixture(
   retained_output : Bool,
-  selected_result? : Bool = false,
-  filtered_root? : Bool = false,
-  filtered_rows? : Bool = false,
-  native_geometry? : Bool = false,
-  native_execution? : Bool = false,
-  numeric_case? : Bool = false,
-  source_free_refusal? : Bool = false,
-  native_identity? : Bool = false,
-  native_retention? : Bool = false,
-  producer_result? : Bool = false,
+  selected_result~ : Bool = false,
+  filtered_root~ : Bool = false,
+  filtered_rows~ : Bool = false,
+  native_geometry~ : Bool = false,
+  native_execution~ : Bool = false,
+  numeric_case~ : Bool = false,
+  source_free_refusal~ : Bool = false,
+  native_identity~ : Bool = false,
+  native_retention~ : Bool = false,
+  producer_result~ : Bool = false,
 ) -> Unit raise {
   let declaration = if numeric_case {
     installed_usage_table_declaration()
@@ -113,8 +113,7 @@ fn whole_source_result_publication_fixture(
       environment=Some(pure_provider_environment(declaration)),
       original_parent=backed.map(value => (value.3, value.4)),
     )
-    guard finish_program_check_preparation(child)
-      is @checked.Checked(_) else {
+    guard finish_program_check_preparation(child) is @checked.Checked(_) else {
       fail("unfiltered whole Source must check")
     }
     let prepared = compile_program_check_preparation(
@@ -248,7 +247,7 @@ fn whole_source_result_publication_fixture(
       | ContentQuery(_)
       | ContentSource(_)
       | EffectMaterials(_)
-      | InferMaterials(_)
+      | InferMaterials(_),
     ) => fail("whole module: unexpected domain constructor")
     Err(Installed(_)) => fail("whole module: Installed")
     Err(Construction(issue)) => {
@@ -991,7 +990,7 @@ fn whole_source_result_publication_fixture(
       ) {
       Ok(value) => value
       Err(
-        @publication_host.CapturedClientResultTransformationIssue::ForeignSelection
+        @publication_host.CapturedClientResultTransformationIssue::ForeignSelection,
       ) =>
         fail(
           "same original Source Result selection refused as ForeignSelection",
@@ -1092,7 +1091,7 @@ fn whole_source_result_publication_fixture(
     assert_true(
       stream.issue_artifact(invocation, original, 65536, 8192, 64)
       is Err(
-        @publication_host.Artifact(@publication.ArtifactIssuancePolicyMismatch)
+        @publication_host.Artifact(@publication.ArtifactIssuancePolicyMismatch),
       ),
     )
     let selected = @publication.issue_result_retention_for_data_policy(

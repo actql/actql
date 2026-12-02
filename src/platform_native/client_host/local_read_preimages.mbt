@@ -95,9 +95,9 @@ priv struct NativeLocalReadAdmissionOriginals {
 fn local_read_preimage(
   crypto : @crypto.Library,
   fields : Array[(String, @host.ClientLocalReadEvidenceValue)],
-  material? : NativeLocalReadMaterialOriginal? = None,
-  file? : NativeLocalReadFileOriginal? = None,
-  capture? : NativeLocalJournalCapture? = None,
+  material~ : NativeLocalReadMaterialOriginal? = None,
+  file~ : NativeLocalReadFileOriginal? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeLocalReadPreimage, NativeClientRunJournalIssue] {
   if material is Some(original) {
     fields.push(("material_receiver_cid", Text(original.receiver_cid)))

@@ -1,14 +1,14 @@
 ///|
 priv struct TraversalPath {
-  nodes : Array[Int]
-  edges : Array[Int]
+  nodes : Array[Int32]
+  edges : Array[Int32]
   cost : ShortestCost?
 }
 
 ///|
 priv enum TraversePathStarts {
   LiteralPathStarts
-  RelationPathStarts(@execution.ProducerRead, Int)
+  RelationPathStarts(@execution.ProducerRead, Int32)
   PredicatePathStarts
 }
 
@@ -84,17 +84,17 @@ priv struct TraversePathsState {
   target_selected : Array[Bool]
   shortest : @graph_type.CheckedShortest?
   winners : Array[ShortestCandidate]
-  mut winner_index : Int
+  mut winner_index : Int32
   mut shortest_comparison : ShortestComparison?
   mut shortest_publishing : Bool
   direction : @graph_type.Direction
-  minimum_depth : Int
-  maximum_depth : Int
-  max_rows : Int
-  max_paths : Int
-  mut searched_paths : Int
+  minimum_depth : Int32
+  maximum_depth : Int32
+  max_rows : Int32
+  max_paths : Int32
+  mut searched_paths : Int32
   emit_nodes : Bool
-  max_workspace_slots : Int
+  max_workspace_slots : Int32
   value_limits : @value.Limits
   mut output : @execution.AdmittedOutput?
   rows : Ref[@execution.AdmittedOutputRows?]
@@ -102,62 +102,62 @@ priv struct TraversePathsState {
   accepted : Ref[Bool]
   port : @execution.TrustedOutputPort[Unit]
   mut phase : TraversePathsPhase
-  mut start_scan : Int
+  mut start_scan : Int32
   mut start_recheck : @value.RecheckCursor?
   mut start_input_rechecking : Bool
   mut start_identity : @value.CheckedValue?
   mut start_equality : @value.CompleteEquality?
-  mut start_membership_node : Int
-  mut start_identity_slots : Int
+  mut start_membership_node : Int32
+  mut start_identity_slots : Int32
   mut start_selected : Array[Bool]
-  start_nodes : Array[Int]
-  mut sort_index : Int
-  mut sort_cursor : Int
-  mut compare_index : Int
-  mut comparison_unit : Int
-  mut member_index : Int
-  mut copy_index : Int
+  start_nodes : Array[Int32]
+  mut sort_index : Int32
+  mut sort_cursor : Int32
+  mut compare_index : Int32
+  mut comparison_unit : Int32
+  mut member_index : Int32
+  mut copy_index : Int32
   mut frontier : Array[TraversalPath]
   mut next_frontier : Array[TraversalPath]
-  mut frontier_slots : Int
-  mut next_frontier_slots : Int
-  mut pending_nodes : Array[Int]
-  mut pending_edges : Array[Int]
-  mut pending_slots : Int
-  mut depth : Int
-  mut path_index : Int
-  mut edge_occurrence : Int
-  mut candidate_node : Int
-  mut candidate_edge : Int
-  mut edge_type_index : Int
+  mut frontier_slots : Int32
+  mut next_frontier_slots : Int32
+  mut pending_nodes : Array[Int32]
+  mut pending_edges : Array[Int32]
+  mut pending_slots : Int32
+  mut depth : Int32
+  mut path_index : Int32
+  mut edge_occurrence : Int32
+  mut candidate_node : Int32
+  mut candidate_edge : Int32
+  mut edge_type_index : Int32
   mut predicate_kind : TraversePredicateKind
-  mut predicate_field : Int
-  mut predicate_slots : Int
+  mut predicate_field : Int32
+  mut predicate_slots : Int32
   predicate_input : Map[String, @execution.Value]
   mut predicate_recheck : @value.RecheckCursor?
   mut predicate_binding_name : String?
-  mut predicate_recheck_slots : Int
+  mut predicate_recheck_slots : Int32
   mut predicate_execution : @execution.PredicateExpressionExecution?
-  mut predicate_work_remaining : Int
-  mut emit_index : Int
-  mut column : Int
+  mut predicate_work_remaining : Int32
+  mut emit_index : Int32
+  mut column : Int32
   mut values : Array[@value.CheckedValue]
   mut row_values : Array[@value.Value]
   mut output_row : @execution.AdmittedOutputRowCursor?
   mut value_items : @value.ArrayBuilder?
-  mut value_item : Int
-  mut value_nodes_remaining : Int
-  mut row_value_slots : Int
-  value_item_attempts : Ref[Int]
-  predicate_starts : Ref[Int]
-  mut emitted : Int
-  node_depths : Array[Int]
-  node_order : Array[Int]
-  mut workspace_slots : Int
-  mut workspace_peak : Int
-  mut control_work_remaining : Int
-  control_work_limit : Int
-  mut charged_control_work : Int
+  mut value_item : Int32
+  mut value_nodes_remaining : Int32
+  mut row_value_slots : Int32
+  value_item_attempts : Ref[Int32]
+  predicate_starts : Ref[Int32]
+  mut emitted : Int32
+  node_depths : Array[Int32]
+  node_order : Array[Int32]
+  mut workspace_slots : Int32
+  mut workspace_peak : Int32
+  mut control_work_remaining : Int32
+  control_work_limit : Int32
+  mut charged_control_work : Int32
 }
 
 ///|
@@ -169,11 +169,11 @@ priv struct TraversePathsExecution {
   ]
   mut token : @bounded.Token?
   accepted : Ref[Bool]
-  private_entries : () -> Int
-  workspace_usage : () -> (Int, Int)
-  value_item_attempts : Ref[Int]
-  predicate_starts : Ref[Int]
-  shortest_winners : () -> Int
+  private_entries : () -> Int32
+  workspace_usage : () -> (Int32, Int32)
+  value_item_attempts : Ref[Int32]
+  predicate_starts : Ref[Int32]
+  shortest_winners : () -> Int32
 }
 
 ///|
@@ -182,7 +182,7 @@ priv enum TraversePathsPoll {
   TraversePathsComplete(
     @execution.CompletedOutput,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   TraversePathsFailed(TraversePathsIssue, progress~ : Int64, work~ : Int64)
   TraversePathsStopped(@bounded.StopReason, progress~ : Int64, work~ : Int64)
@@ -207,7 +207,7 @@ pub(all) enum TraversePathsIssue {
 }
 
 ///|
-fn traverse_path_start_count(state : TraversePathsState) -> Int {
+fn traverse_path_start_count(state : TraversePathsState) -> Int32 {
   match
     (if state.selecting_target { state.targets.unwrap() } else { state.starts }) {
     LiteralPathStarts =>
@@ -226,7 +226,7 @@ fn traverse_path_start_count(state : TraversePathsState) -> Int {
 ///|
 fn traverse_path_start_recheck(
   state : TraversePathsState,
-  index : Int,
+  index : Int32,
 ) -> @value.RecheckCursor? {
   let contract = @carrier.graph_identity(state.graph)
   let start = fn(value : @value.Value) {
@@ -263,7 +263,7 @@ fn traverse_path_start_recheck(
 /// Graph and Relation payloads stay borrowed from their existing input owners.
 fn reserve_traverse_start_identity(
   state : TraversePathsState,
-  slots : Int,
+  slots : Int32,
 ) -> Bool {
   let other = state.workspace_slots - state.start_identity_slots
   if slots < 0 || slots > state.max_workspace_slots - other {
@@ -271,7 +271,7 @@ fn reserve_traverse_start_identity(
   }
   state.workspace_slots = other + slots
   state.start_identity_slots = slots
-  state.workspace_peak = Int::max(state.workspace_peak, state.workspace_slots)
+  state.workspace_peak = Int32::max(state.workspace_peak, state.workspace_slots)
   true
 }
 
@@ -302,7 +302,7 @@ fn traverse_path_starts_available(state : TraversePathsState) -> Bool {
 }
 
 ///|
-fn traversal_path_slots(value : TraversalPath) -> Int? {
+fn traversal_path_slots(value : TraversalPath) -> Int32? {
   let nodes = value.nodes.length()
   let edges = value.edges.length()
   let extra = if value.cost is Some(_) { 2 } else { 1 }
@@ -325,14 +325,14 @@ fn traverse_output_path(state : TraversePathsState) -> TraversalPath? {
 ///|
 fn traverse_paths_state_workspace_usage(
   state : TraversePathsState,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   let extra = match state.output_row {
     Some(row) => @execution.admitted_output_row_workspace_usage(row)
     None => (0, 0)
   }
   (
     state.workspace_slots + extra.0,
-    Int::max(state.workspace_peak, state.workspace_slots + extra.1),
+    Int32::max(state.workspace_peak, state.workspace_slots + extra.1),
   )
 }
 
@@ -345,7 +345,7 @@ fn retain_shortest_candidate(state : TraversePathsState) -> Bool {
   }
   state.pending_slots = slots
   state.workspace_slots += slots
-  state.workspace_peak = Int::max(state.workspace_peak, state.workspace_slots)
+  state.workspace_peak = Int32::max(state.workspace_peak, state.workspace_slots)
   state.pending_nodes = []
   state.pending_edges = []
   state.copy_index = 0
@@ -356,7 +356,7 @@ fn retain_shortest_candidate(state : TraversePathsState) -> Bool {
 ///|
 fn path_edge_identity_value(
   source : GraphReadSource,
-  edge : Int,
+  edge : Int32,
 ) -> @value.Value? {
   graph_read_edge_identity(source, edge).map(identity => identity.value)
 }
@@ -364,9 +364,9 @@ fn path_edge_identity_value(
 ///|
 fn compare_traversal_edges(
   state : TraversePathsState,
-  left : Int,
-  right : Int,
-) -> Result[Int?, TraversePathsIssue] {
+  left : Int32,
+  right : Int32,
+) -> Result[Int32?, TraversePathsIssue] {
   guard graph_read_edge_identity_order_key(state.source, left) is Some(left) &&
     graph_read_edge_identity_order_key(state.source, right) is Some(right) else {
     return Err(TraversePathsInputUnavailable)
@@ -385,9 +385,9 @@ fn compare_traversal_node_ids(
   state : TraversePathsState,
   _left : @value.CheckedValue,
   _right : @value.CheckedValue,
-  left_index : Int,
-  right_index : Int,
-) -> Result[Int?, @value.KeyOrderIssue] {
+  left_index : Int32,
+  right_index : Int32,
+) -> Result[Int32?, @value.KeyOrderIssue] {
   guard graph_read_node_identity_order_key(state.source, left_index)
     is Some(left) &&
     graph_read_node_identity_order_key(state.source, right_index) is Some(right) else {
@@ -405,7 +405,7 @@ fn compare_traversal_node_ids(
 ///|
 fn finish_traverse_path_comparison(
   state : TraversePathsState,
-  order : Int,
+  order : Int32,
 ) -> Unit {
   if order > 0 {
     let swap = state.next_frontier[state.sort_cursor - 1]
@@ -424,7 +424,7 @@ fn finish_traverse_path_comparison(
 fn traverse_path_value_minimum_nodes(
   path : TraversalPath,
   field : @schema.Field,
-) -> Int? {
+) -> Int32? {
   match field.name {
     @schema.Unqualified("node_ids") =>
       if path.nodes.length() > 2147483646 {
@@ -446,7 +446,7 @@ fn traverse_path_value_minimum_nodes(
 fn traverse_path_row_minimum_nodes(
   state : TraversePathsState,
   path : TraversalPath,
-) -> Int? {
+) -> Int32? {
   let mut total = 1
   for column in 0..<@schema.field_count(state.schema) {
     let field = @schema.field_at(state.schema, column).unwrap()
@@ -462,7 +462,7 @@ fn traverse_path_row_minimum_nodes(
 ///|
 fn reserve_traverse_path_value_nodes(
   state : TraversePathsState,
-  nodes : Int,
+  nodes : Int32,
 ) -> Bool {
   if nodes < 0 || nodes > state.value_nodes_remaining {
     false
@@ -476,8 +476,8 @@ fn reserve_traverse_path_value_nodes(
 fn traversal_neighbor(
   state : TraversePathsState,
   path : TraversalPath,
-  occurrence : Int,
-) -> (Int, Int)? {
+  occurrence : Int32,
+) -> (Int32, Int32)? {
   guard traverse_path_direction(state) is Some(direction) else { return None }
   let edge_count = graph_read_edge_count(state.source).unwrap_or(-1)
   let edge = if occurrence < edge_count {
@@ -516,7 +516,7 @@ fn traversal_neighbor(
 }
 
 ///|
-fn traverse_path_hop(state : TraversePathsState) -> Int {
+fn traverse_path_hop(state : TraversePathsState) -> Int32 {
   if @lower.graph_traverse_patterned(state.prepared) {
     state.depth
   } else {
@@ -539,15 +539,15 @@ fn traverse_path_direction(
 }
 
 ///|
-fn traverse_path_edge_type_count(state : TraversePathsState) -> Int? {
+fn traverse_path_edge_type_count(state : TraversePathsState) -> Int32? {
   @lower.graph_traverse_hop_type_count(state.prepared, traverse_path_hop(state))
 }
 
 ///|
 fn traverse_path_edge_type_matches(
   state : TraversePathsState,
-  edge : Int,
-  index : Int,
+  edge : Int32,
+  index : Int32,
 ) -> Bool {
   let definition = @carrier.graph_definition(state.graph)
   guard @lower.graph_traverse_hop_type_at(
@@ -569,8 +569,8 @@ fn traverse_path_edge_type_matches(
 ///|
 fn prepare_traverse_path_candidate(
   state : TraversePathsState,
-  edge : Int,
-  node : Int,
+  edge : Int32,
+  node : Int32,
 ) -> Unit {
   state.candidate_edge = edge
   state.candidate_node = node
@@ -763,7 +763,10 @@ fn append_traverse_row_value(
     }
     state.workspace_slots += 1
     state.row_value_slots += 1
-    state.workspace_peak = Int::max(state.workspace_peak, state.workspace_slots)
+    state.workspace_peak = Int32::max(
+      state.workspace_peak,
+      state.workspace_slots,
+    )
   }
   state.row_values.push(value)
   true
@@ -779,7 +782,7 @@ fn traverse_uses_output_cursor(state : TraversePathsState) -> Bool {
 ///|
 fn charge_traverse_control_work(
   state : TraversePathsState,
-  current : Int,
+  current : Int32,
 ) -> Bool {
   if !traverse_uses_output_cursor(state) {
     return true
@@ -799,7 +802,7 @@ fn charge_traverse_control_work(
 ///|
 fn traverse_paths_step(
   state : TraversePathsState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@execution.CompletedOutput, TraversePathsIssue] {
   let mut used = 0
@@ -1056,7 +1059,7 @@ fn traverse_paths_step(
               )
             }
             state.workspace_slots += 1
-            state.workspace_peak = Int::max(
+            state.workspace_peak = Int32::max(
               state.workspace_peak,
               state.workspace_slots,
             )
@@ -1147,7 +1150,7 @@ fn traverse_paths_step(
           }
           state.node_depths.push(-1)
           state.workspace_slots += 1
-          state.workspace_peak = Int::max(
+          state.workspace_peak = Int32::max(
             state.workspace_peak,
             state.workspace_slots,
           )
@@ -1174,7 +1177,7 @@ fn traverse_paths_step(
           return @bounded.Failed(TraversePathsOutputLimit, progress, used)
         }
         state.workspace_slots += slots
-        state.workspace_peak = Int::max(
+        state.workspace_peak = Int32::max(
           state.workspace_peak,
           state.workspace_slots,
         )
@@ -1362,7 +1365,7 @@ fn traverse_paths_step(
           state.predicate_recheck = Some(cursor)
           state.predicate_recheck_slots = 3
           state.workspace_slots += 3
-          state.workspace_peak = Int::max(
+          state.workspace_peak = Int32::max(
             state.workspace_peak,
             state.workspace_slots,
           )
@@ -1421,7 +1424,7 @@ fn traverse_paths_step(
         let added = slots - state.predicate_recheck_slots
         state.workspace_slots += added
         state.predicate_recheck_slots = slots
-        state.workspace_peak = Int::max(
+        state.workspace_peak = Int32::max(
           state.workspace_peak,
           state.workspace_slots,
         )
@@ -1518,7 +1521,7 @@ fn traverse_paths_step(
           return @bounded.Failed(TraversePathsOutputLimit, progress, used)
         }
         state.workspace_slots += next_slots
-        state.workspace_peak = Int::max(
+        state.workspace_peak = Int32::max(
           state.workspace_peak,
           state.workspace_slots,
         )
@@ -1734,7 +1737,7 @@ fn traverse_paths_step(
             }
             state.node_order.push(node)
             state.workspace_slots += 1
-            state.workspace_peak = Int::max(
+            state.workspace_peak = Int32::max(
               state.workspace_peak,
               state.workspace_slots,
             )
@@ -1855,7 +1858,7 @@ fn traverse_paths_step(
                 return @bounded.Failed(TraversePathsOutputLimit, progress, used)
               }
               state.workspace_slots += nodes
-              state.workspace_peak = Int::max(
+              state.workspace_peak = Int32::max(
                 state.workspace_peak,
                 state.workspace_slots,
               )
@@ -1893,7 +1896,7 @@ fn traverse_paths_step(
                 return @bounded.Failed(TraversePathsOutputLimit, progress, used)
               }
               state.workspace_slots += nodes
-              state.workspace_peak = Int::max(
+              state.workspace_peak = Int32::max(
                 state.workspace_peak,
                 state.workspace_slots,
               )
@@ -2188,7 +2191,7 @@ fn traverse_paths_step(
               )
             }
             state.workspace_slots += 8
-            state.workspace_peak = Int::max(
+            state.workspace_peak = Int32::max(
               state.workspace_peak,
               state.workspace_slots,
             )
@@ -2423,7 +2426,7 @@ fn cleanup_traverse_paths_state(state : TraversePathsState) -> Bool {
 }
 
 ///|
-fn traverse_paths_private_entries(state : TraversePathsState) -> Int {
+fn traverse_paths_private_entries(state : TraversePathsState) -> Int32 {
   let mut count = state.start_selected.length() +
     state.target_selected.length() +
     state.start_nodes.length() +
@@ -2461,15 +2464,15 @@ fn start_traverse_paths_read(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   source : GraphReadSource,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  max_paths? : Int = max_workspace_slots,
+  max_paths~ : Int32 = max_workspace_slots,
 ) -> Result[TraversePathsExecution, TraversePathsIssue] {
   let owner = @lower.sequence_owner(sequence)
   if limits.max_work < 0 {
@@ -2828,15 +2831,15 @@ fn start_traverse_paths(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @graph.ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  max_paths? : Int = max_workspace_slots,
+  max_paths~ : Int32 = max_workspace_slots,
 ) -> Result[TraversePathsExecution, TraversePathsIssue] {
   start_traverse_paths_read(
     control,
@@ -2857,7 +2860,7 @@ fn start_traverse_paths(
 ///|
 fn advance_traverse_paths(
   value : TraversePathsExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[TraversePathsPoll, TraversePathsIssue] {
   guard value.token is Some(token) else {
     return Err(TraversePathsExecutionIssue(@bounded.Terminal))
@@ -2895,27 +2898,31 @@ fn traverse_paths_cleanup_pending(value : TraversePathsExecution) -> Bool {
 }
 
 ///|
-fn traverse_paths_private_entry_count(value : TraversePathsExecution) -> Int {
+fn traverse_paths_private_entry_count(value : TraversePathsExecution) -> Int32 {
   (value.private_entries)()
 }
 
 ///|
-fn traverse_paths_workspace_usage(value : TraversePathsExecution) -> (Int, Int) {
+fn traverse_paths_workspace_usage(
+  value : TraversePathsExecution,
+) -> (Int32, Int32) {
   (value.workspace_usage)()
 }
 
 ///|
-fn traverse_paths_value_item_attempts(value : TraversePathsExecution) -> Int {
+fn traverse_paths_value_item_attempts(value : TraversePathsExecution) -> Int32 {
   value.value_item_attempts.val
 }
 
 ///|
-fn traverse_paths_predicate_starts(value : TraversePathsExecution) -> Int {
+fn traverse_paths_predicate_starts(value : TraversePathsExecution) -> Int32 {
   value.predicate_starts.val
 }
 
 ///|
-fn traverse_paths_shortest_winner_count(value : TraversePathsExecution) -> Int {
+fn traverse_paths_shortest_winner_count(
+  value : TraversePathsExecution,
+) -> Int32 {
   (value.shortest_winners)()
 }
 

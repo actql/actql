@@ -38,7 +38,7 @@ fn request_query_lowering_data_bytes(
   query : ClientRequestQuerySyntax,
   declarations : String?,
   catalog : @checked.PreparedSourceCatalog,
-  request_copy : (Int, Int64),
+  request_copy : (Int32, Int64),
   publication : @source_publication.PreparedPublishedQueryEnvironment,
 ) -> Int64? {
   let usage = @checked.source_catalog_usage(catalog)
@@ -195,8 +195,8 @@ pub fn[I] lower_request_published_query(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   environment : @checked.CheckEnvironment,
   declarations : String?,
-  public_primary? : Bool = false,
-  binding_limits? : @admitted.Limits? = None,
+  public_primary~ : Bool = false,
+  binding_limits~ : @admitted.Limits? = None,
 ) -> (
   @frontend.Lowered,
   @checked.PreparedSourceCatalog,
@@ -370,9 +370,7 @@ pub fn[I] lower_request_published_query(
       }
     }
     Ok(output) => {
-      guard output.0.program is Some(program) else {
-        raise Request(WrongPhase)
-      }
+      guard output.0.program is Some(program) else { raise Request(WrongPhase) }
       owner.held_program = Some(program)
       // The parser consumed the original SQL/Pipe wire envelope. The checker
       // reuses this generated Program, admitted by the SAME lowerer envelope;
@@ -414,8 +412,8 @@ pub fn[I] prepared_request_query_lowering(
 // New literal DATA is a separate constructor family. Do not spend the old
 // Catalog-derived tariff or unused capacity on imported request trees.
 fn request_query_literal_copy_bytes(
-  geometry : (Int, Int64),
-  occurrences : Int,
+  geometry : (Int32, Int64),
+  occurrences : Int32,
 ) -> Int64? {
   let (nodes, text) = geometry
   if nodes < 0 ||

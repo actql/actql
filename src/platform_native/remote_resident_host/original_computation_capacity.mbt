@@ -7,7 +7,7 @@ pub(all) struct ResidentEffectComputationCapacity {
   contract_bytes : Int64
   control_bytes : Int64
   workspace_bytes : Int64
-  max_utf16_units : Int
+  max_utf16_units : Int32
   layout : ResidentEffectComputationLayout
 }
 
@@ -57,8 +57,8 @@ priv struct FundedResidentEffectComputation {
 fn original_computation_contract_extent(
   contract : @publication.PublicationContract,
   capacity : ResidentEffectComputationCapacity,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationRepresentationExtent,
   @publication.PublicationContractIssue,

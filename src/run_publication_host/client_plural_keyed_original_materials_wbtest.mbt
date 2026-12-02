@@ -3,7 +3,7 @@
 // original has a real keyed file/Content profile; the second consumes its
 // completed rows. No Source IO, Provider, Run/state/key or authority double.
 fn plural_keyed_original_materials_fixture(
-  declared? : Bool = false,
+  declared~ : Bool = false,
 ) -> (
   PreparedClientProgram,
   Array[ClientInferOccurrence],
@@ -59,7 +59,7 @@ test "plural original materials retain the actual first native-read compiler pro
 ///|
 fn plural_keyed_inventory_profile(
   wire : String,
-  index : Int,
+  index : Int32,
   profile : Json?,
 ) -> String raise {
   guard @json.parse(wire) is Array(entries) && entries[index] is Object(fields) else {
@@ -299,7 +299,7 @@ test "plural file profile kind is closed paired and never a Native fallback for 
 
 ///|
 fn single_keyed_effect_original_fixture(
-  declared? : Bool = false,
+  declared~ : Bool = false,
 ) -> ClientEffectCompilation raise {
   let (first, _, profile) = client_keyed_plan_test_inputs(
     plural=true,

@@ -2,7 +2,7 @@
 /// A separate audit result retained by the original checked Program. Absence,
 /// unsupported paths and observed completions never mean an empty inventory.
 priv enum CompletionFreeAudit {
-  Complete(Int)
+  Complete(Int32)
   ProfileNotInstalled
   CompletionObserved
 }
@@ -20,7 +20,7 @@ pub(all) enum CompletionFreeInventoryIssue {
 /// supplied counters, source shape or a reconstructed Program.
 struct CompletionFreeInventory {
   owner : CheckedProgram
-  audited_work : Int
+  audited_work : Int32
 }
 
 ///|
@@ -33,7 +33,7 @@ fn audit_completion_free_units(units : Array[BuiltUnit]) -> CompletionFreeAudit 
     return ProfileNotInstalled
   }
   let mut remaining = 10000
-  let sources : Array[(Int, Int)] = []
+  let sources : Array[(Int32, Int32)] = []
   let mut roots = 0
   for unit in units {
     remaining -= 1
@@ -156,6 +156,6 @@ pub fn completion_free_inventory_matches(
 ///|
 pub fn completion_free_inventory_work(
   inventory : CompletionFreeInventory,
-) -> Int {
+) -> Int32 {
   inventory.audited_work
 }

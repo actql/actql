@@ -93,7 +93,7 @@ pub fn client_program_complete_original_composed_keyed_prefix(
 #export_name("clientProgramOriginalComposedKeyedPrefixAdvance")
 pub fn client_program_original_composed_keyed_prefix_advance(
   value : @client_local_host.ClientOriginalComposedKeyedPrefix,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[
   (Bool, Bool, @connector.FixedComputeIssue?),
   @connector.FixedComputeIssue,

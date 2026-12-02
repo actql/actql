@@ -11,7 +11,10 @@ struct OriginalLedgerDescriptor[T] {
   reservations : Array[(Reservation, OriginalReservationSnapshot)]
   holdings : Array[(Holding, Bool)]
   delegations : Array[
-    (ExecutionDelegation, (Int, Int, Int, Int64, Int64, Int, Int, Int)),
+    (
+      ExecutionDelegation,
+      (Int32, Int32, Int32, Int64, Int64, Int32, Int32, Int32),
+    ),
   ]
   mut claimed : Bool
 }
@@ -21,18 +24,18 @@ struct OriginalLedgerDescriptor[T] {
 priv struct OriginalLedgerSnapshot {
   limits : LedgerLimits
   usage : LedgerUsage
-  delegated : (Int, Int, Int)
+  delegated : (Int32, Int32, Int32)
   quantity_limits : QuantityAmounts?
   quantities : QuantityUsage
-  next_capacity_serial : Int?
-  next_attempt_serial : Int?
-  next_holding_serial : Int?
+  next_capacity_serial : Int32?
+  next_attempt_serial : Int32?
+  next_holding_serial : Int32?
 }
 
 ///|
 #derive(Eq)
 priv struct OriginalReservationSnapshot {
-  serial : Int
+  serial : Int32
   transfer : Int64
   retention : Int64
   execution : Int64
@@ -43,7 +46,7 @@ priv struct OriginalReservationSnapshot {
   quantities : QuantityAmounts?
   uncertain_quantities : QuantityAmounts?
   observed_quantities : (Bool, Bool, Bool)
-  completed_output : (Int?, Int64, Int64)?
+  completed_output : (Int32?, Int64, Int64)?
 }
 
 ///|
@@ -135,7 +138,7 @@ fn original_reservation_snapshot(
 ///|
 fn original_delegation_snapshot(
   value : ExecutionDelegation,
-) -> (Int, Int, Int, Int64, Int64, Int, Int, Int) {
+) -> (Int32, Int32, Int32, Int64, Int64, Int32, Int32, Int32) {
   (
     value.planning,
     value.attempts,
@@ -167,7 +170,7 @@ fn[T] issue_original_ledger_descriptor_from_slots(
   reservations : OriginalTokenSlots[Reservation],
   holdings : OriginalTokenSlots[Holding],
   delegations : OriginalTokenSlots[ExecutionDelegation],
-  max_items : Int,
+  max_items : Int32,
 ) -> Result[OriginalLedgerDescriptor[T], OriginalReadIssue] {
   if !physical_equal(ledger, bootstrap.reservation.owner) {
     return Err(Resource(ForeignOwner))
@@ -327,9 +330,9 @@ fn[T] issue_original_ledger_descriptor_from_slots(
 ///|
 fn[T] original_tokens_match(
   value : OriginalLedgerDescriptor[T],
-  completed_outputs? : Bool = false,
-  bootstrap_growth? : Bool = false,
-  output_workspace? : StartedTaskWorkspace? = None,
+  completed_outputs~ : Bool = false,
+  bootstrap_growth~ : Bool = false,
+  output_workspace~ : StartedTaskWorkspace? = None,
 ) -> Bool {
   let mut workspace_seen = output_workspace is None
   value.ledger.original_inventory is Some(inventory) &&
@@ -406,7 +409,7 @@ fn original_capacity_growth_matches(
   ledger : Ledger,
   token : Reservation,
   before : OriginalReservationSnapshot,
-  original_bootstrap? : Bool = false,
+  original_bootstrap~ : Bool = false,
 ) -> Bool {
   guard before.serial < 0 &&
     token.serial == before.serial &&
@@ -683,7 +686,7 @@ pub fn[T] funded_read_preparation_available(
   claim : FundedReadClaim[T],
   origin : T,
   execution_bytes : Int64,
-  retained_bytes? : Int64 = 0L,
+  retained_bytes~ : Int64 = 0L,
 ) -> Bool {
   retained_bytes >= 0L &&
   execution_bytes >= 0L &&

@@ -4,8 +4,8 @@
 /// Preserve the captured-input allowance and quote the same installed IO policy;
 /// neither the global fixture policy nor any product limit is widened.
 fn native_publication_retained_local_plan(
-  retained_bytes? : Int64? = None,
-  pressure? : Ref[@resources.CapacityReservation?]? = None,
+  retained_bytes~ : Int64? = None,
+  pressure~ : Ref[@resources.CapacityReservation?]? = None,
 ) -> (
   @strategy.CapturedDAG,
   @dbhost.StrategyHostDispatch,
@@ -137,7 +137,7 @@ fn close_retained_publication_plan(
   run : @strategy.CapturedDAG,
   dispatch : @dbhost.StrategyHostDispatch,
   issuer : @mock.MockQueryIssuer,
-  pressure? : @resources.CapacityReservation? = None,
+  pressure~ : @resources.CapacityReservation? = None,
 ) -> Unit raise {
   @dbhost.stop_strategy_dispatch(dispatch)
   for task in 0..<@strategy.graph_task_count(@strategy.captured_dag_graph(run)) {

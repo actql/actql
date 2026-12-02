@@ -24,7 +24,10 @@ test "optional output AS retains names in SQL Pipe and aggregate projections" {
     }
     assert_true(found, msg=text)
   }
-  let query = @query_syntax.parse_query("SELECT 1 `FROM`, 'hello' `GROUP`", query_limits()).unwrap()
+  let query = @query_syntax.parse_query(
+    "SELECT 1 `FROM`, 'hello' `GROUP`",
+    query_limits(),
+  ).unwrap()
   match @query_syntax.operation_at(query, 0) {
     Some(Select(projections, _)) => {
       assert_eq(projections[0].name, Some({ value: "FROM", quoted: true, }))
@@ -42,7 +45,10 @@ test "optional AS does not swallow clause starters or incomplete syntax" {
       "SELECT id, COUNT(*) n FROM records GROUP BY id HAVING n > 0 ORDER BY id",
       "SELECT 1 id WHERE TRUE", "SELECT 1 id;",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Ok(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Ok(_),
+      msg=text,
+    )
   }
   for
     text in [
@@ -50,7 +56,8 @@ test "optional AS does not swallow clause starters or incomplete syntax" {
       "SELECT COUNT(*) AS", "SELECT * alias FROM records",
     ] {
     assert_true(
-      @query_syntax.parse_query(text, query_limits()) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_query(text, query_limits())
+      is Err({ issue: Syntax(_), .. }),
       msg=text,
     )
   }
@@ -58,7 +65,10 @@ test "optional AS does not swallow clause starters or incomplete syntax" {
 
 ///|
 test "an unnamed whole SQL aggregate retains no authored output alias" {
-  let query = @query_syntax.parse_query("SELECT COUNT(*) FROM records", query_limits()).unwrap()
+  let query = @query_syntax.parse_query(
+    "SELECT COUNT(*) FROM records",
+    query_limits(),
+  ).unwrap()
   match @query_syntax.operation_at(query, 1) {
     Some(Select(projections, _)) => {
       assert_eq(projections.length(), 1)
@@ -78,7 +88,8 @@ test "an unnamed whole window retains no authored output alias" {
     let query = @query_syntax.parse_query(source, query_limits()).unwrap()
     let mut count = 0
     for index in 0..<@query_syntax.operation_count(query) {
-      if @query_syntax.operation_at(query, index) is Some(Select(projections, _)) {
+      if @query_syntax.operation_at(query, index)
+        is Some(Select(projections, _)) {
         assert_eq(projections.length(), 1)
         assert_eq(projections[0].name, None)
         assert_true(projections[0].analytic is Some(_))

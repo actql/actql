@@ -14,19 +14,33 @@ test "lexical selection retains environment and independent byte pin under exact
   )
   let selected = @check_environment.read_text_rank_selection(environment, 1000).unwrap()
   assert_true(
-    physical_equal(@check_environment.text_rank_selection_environment(selected), environment),
+    physical_equal(
+      @check_environment.text_rank_selection_environment(selected),
+      environment,
+    ),
   )
   assert_eq(@check_environment.text_rank_selection_cid(selected), pin)
   let pin_source = @check_environment.text_rank_selection_source(selected)
   assert_eq(@decode.text(pin_source), Ok(pin))
-  assert_true(physical_equal(pin_source, @check_environment.text_rank_selection_source(selected)))
+  assert_true(
+    physical_equal(
+      pin_source,
+      @check_environment.text_rank_selection_source(selected),
+    ),
+  )
   assert_true(pin != cid)
   let used = @check_environment.text_rank_selection_work(selected)
-  assert_true(@check_environment.read_text_rank_selection(environment, used) is Ok(_))
   assert_true(
-    @check_environment.read_text_rank_selection(environment, used - 1) is Err(BudgetExceeded),
+    @check_environment.read_text_rank_selection(environment, used) is Ok(_),
   )
-  assert_true(@check_environment.read_text_rank_selection(environment, -1) is Err(InvalidLimits))
+  assert_true(
+    @check_environment.read_text_rank_selection(environment, used - 1)
+    is Err(BudgetExceeded),
+  )
+  assert_true(
+    @check_environment.read_text_rank_selection(environment, -1)
+    is Err(InvalidLimits),
+  )
   let (empty, id) = wire("{}", "[]")
   assert_true(
     @check_environment.read_text_rank_selection(
@@ -62,7 +76,8 @@ test "lexical selection rejects malformed supplied components even without consu
     let (body, id) = wire("{\"text_rank\":" + value + "}", "[]")
     let environment = @check_environment.read(@utf8.encode(body), id, caps()).unwrap()
     assert_true(
-      @check_environment.read_text_rank_selection(environment, 1000) is Err(InvalidComponent),
+      @check_environment.read_text_rank_selection(environment, 1000)
+      is Err(InvalidComponent),
     )
   }
 }
@@ -75,7 +90,10 @@ fn lexical_selection(pin : String) -> @check_environment.TextRankSelection {
     "\",\"version\":\"actql-text-rank-selection/0.1\"}}",
     "[]",
   )
-  @check_environment.read_text_rank_selection(@check_environment.read(@utf8.encode(body), id, caps()).unwrap(), 1000).unwrap()
+  @check_environment.read_text_rank_selection(
+    @check_environment.read(@utf8.encode(body), id, caps()).unwrap(),
+    1000,
+  ).unwrap()
 }
 
 ///|
@@ -89,15 +107,25 @@ test "profile admission uses selected original bytes and retains exact environme
     max_nodes: 1000,
     max_depth: 20,
   }
-  let admitted = @check_environment.admit_text_rank_profile(selection, bytes, dependencies, limits).unwrap()
-  assert_true(physical_equal(@check_environment.selected_text_rank_selection(admitted), selection))
+  let admitted = @check_environment.admit_text_rank_profile(
+    selection, bytes, dependencies, limits,
+  ).unwrap()
+  assert_true(
+    physical_equal(
+      @check_environment.selected_text_rank_selection(admitted),
+      selection,
+    ),
+  )
   assert_eq(
     @lexical.cid(@check_environment.selected_text_rank_profile(admitted)),
     @check_environment.text_rank_selection_cid(selection),
   )
   dependencies.clear()
   assert_eq(
-    @lexical.dependency_bytes(@check_environment.selected_text_rank_profile(admitted), UnicodeData),
+    @lexical.dependency_bytes(
+      @check_environment.selected_text_rank_profile(admitted),
+      UnicodeData,
+    ),
     @utf8.encode("UnicodeData"),
   )
   let reissued = lexical_selection(text_profile_fixture_cid())
@@ -109,8 +137,12 @@ test "profile admission uses selected original bytes and retains exact environme
   ).unwrap()
   assert_true(
     !physical_equal(
-      @check_environment.text_rank_selection_environment(@check_environment.selected_text_rank_selection(admitted)),
-      @check_environment.text_rank_selection_environment(@check_environment.selected_text_rank_selection(other)),
+      @check_environment.text_rank_selection_environment(
+        @check_environment.selected_text_rank_selection(admitted),
+      ),
+      @check_environment.text_rank_selection_environment(
+        @check_environment.selected_text_rank_selection(other),
+      ),
     ),
   )
   assert_true(
@@ -122,11 +154,16 @@ test "profile admission uses selected original bytes and retains exact environme
     )
     is Err(IdentityMismatch),
   )
-  assert_true(@check_environment.admit_text_rank_profile(selection, bytes, [], limits) is Err(_))
+  assert_true(
+    @check_environment.admit_text_rank_profile(selection, bytes, [], limits)
+    is Err(_),
+  )
   let changed = text_profile_blobs()
   changed[0] = (@lexical.UnicodeData, @utf8.encode("different"))
   assert_true(
-    @check_environment.admit_text_rank_profile(selection, bytes, changed, limits)
+    @check_environment.admit_text_rank_profile(
+      selection, bytes, changed, limits,
+    )
     is Err(DependencyMismatch(UnicodeData)),
   )
   assert_true(
@@ -139,17 +176,21 @@ test "profile admission uses selected original bytes and retains exact environme
     is Err(_),
   )
   assert_true(
-    @check_environment.admit_text_rank_profile(selection, bytes, text_profile_blobs(), {
-      ..limits,
-      max_profile_bytes: bytes.length() - 1,
-    })
+    @check_environment.admit_text_rank_profile(
+      selection,
+      bytes,
+      text_profile_blobs(),
+      { ..limits, max_profile_bytes: bytes.length() - 1, },
+    )
     is Err(BudgetExceeded),
   )
   assert_true(
-    @check_environment.admit_text_rank_profile(selection, bytes, text_profile_blobs(), {
-      ..limits,
-      max_dependency_bytes: 0,
-    })
+    @check_environment.admit_text_rank_profile(
+      selection,
+      bytes,
+      text_profile_blobs(),
+      { ..limits, max_dependency_bytes: 0, },
+    )
     is Err(BudgetExceeded),
   )
 }

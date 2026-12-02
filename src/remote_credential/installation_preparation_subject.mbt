@@ -16,7 +16,7 @@ pub(all) struct InstallationPreparationSubjectFields {
   installation_request_id : String
   principal : String
   runtime_bundle_cid : String
-  site_generation : Int
+  site_generation : Int32
   site_key : String
 }
 
@@ -29,7 +29,7 @@ struct InstallationPreparationSubject {
 }
 
 ///|
-fn installation_preparation_text(value : String, bound : Int) -> Bool {
+fn installation_preparation_text(value : String, bound : Int32) -> Bool {
   bounded_text(value, bound) && !value.contains("\u{0}")
 }
 

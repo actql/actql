@@ -28,9 +28,14 @@ test "regex ownership, source validation and exact budgets" {
       { ..exact, max_nodes: 0, },
       { ..exact, max_depth: 0, },
     ] {
-    assert_true(@regex_pattern.parse("(ab|[x-z]){2,3}", reduced) is Err(BudgetExceeded))
+    assert_true(
+      @regex_pattern.parse("(ab|[x-z]){2,3}", reduced) is Err(BudgetExceeded),
+    )
   }
-  assert_true(@regex_pattern.parse("a", { ..limits(), max_nodes: -1, }) is Err(InvalidLimits))
+  assert_true(
+    @regex_pattern.parse("a", { ..limits(), max_nodes: -1, })
+    is Err(InvalidLimits),
+  )
   assert_eq(@regex_pattern.node_at(p, -1), None)
   assert_eq(@regex_pattern.node_at(p, @regex_pattern.node_count(p)), None)
   for i in 0..<@regex_pattern.node_count(p) {
@@ -43,7 +48,9 @@ test "regex ownership, source validation and exact budgets" {
     assert_eq(@regex_pattern.node_at(p, i), before)
   }
   let malformed = String::from_array(['a', (0xD800).unsafe_to_char()])
-  assert_true(@regex_pattern.parse(malformed, limits()) is Err(InvalidUnicode(1)))
+  assert_true(
+    @regex_pattern.parse(malformed, limits()) is Err(InvalidUnicode(1)),
+  )
   assert_true(@regex_pattern.parse("a{9007199254740994}", limits()) is Ok(_))
   assert_true(
     @regex_pattern.parse("a{" + "9".repeat(310) + "}", limits())
@@ -64,11 +71,16 @@ test "regex depth and width use iterative parsing and emission" {
   let p = @regex_pattern.parse(text, lim).unwrap()
   assert_eq(@regex_pattern.capture_count(p), 10000)
   assert_eq(@regex_pattern.node_count(p), 10001)
-  assert_true(@regex_pattern.parse(text, { ..lim, max_depth: 10000, }) is Err(BudgetExceeded))
+  assert_true(
+    @regex_pattern.parse(text, { ..lim, max_depth: 10000, })
+    is Err(BudgetExceeded),
+  )
   let text = "a".repeat(10000)
   let p = @regex_pattern.parse(text, { ..lim, max_depth: 2, }).unwrap()
   assert_eq(@regex_pattern.node_count(p), 10001)
-  assert_true(@regex_pattern.parse(text, { ..lim, max_depth: 1, }) is Err(BudgetExceeded))
+  assert_true(
+    @regex_pattern.parse(text, { ..lim, max_depth: 1, }) is Err(BudgetExceeded),
+  )
   let p = @regex_pattern.parse("[" + text + "]", { ..lim, max_depth: 2, }).unwrap()
   assert_eq(@regex_pattern.node_count(p), 1)
 }

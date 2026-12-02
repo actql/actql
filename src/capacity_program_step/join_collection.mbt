@@ -5,14 +5,14 @@ pub(all) enum JoinCollectionIssue {
   WorkLimit
   ForeignClaims
   MissingMixedClosure
-  ForeignPipeline(Int)
-  ForeignSources(Int)
-  ForeignProgram(Int)
-  ForeignPolicy(Int)
-  DuplicateApplication(Int)
-  DuplicateConsumption(Int)
-  MissingApplication(Int)
-  UnconsumedLimits(Int)
+  ForeignPipeline(Int32)
+  ForeignSources(Int32)
+  ForeignProgram(Int32)
+  ForeignPolicy(Int32)
+  DuplicateApplication(Int32)
+  DuplicateConsumption(Int32)
+  MissingApplication(Int32)
+  UnconsumedLimits(Int32)
 }
 
 ///|
@@ -23,8 +23,8 @@ struct JoinApplications {
   policy : @policy.Policy
   entries : Array[JoinLimit?]
   consumed : Array[Bool]
-  remaining : Int
-  work : Int
+  remaining : Int32
+  work : Int32
 }
 
 ///|
@@ -36,7 +36,7 @@ pub fn check_join_applications(
   program : Applications,
   policy : @policy.Policy,
   applications : Array[JoinLimit],
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[JoinApplications, JoinCollectionIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -111,7 +111,7 @@ pub fn check_join_complete(
   program : Applications,
   policy : @policy.Policy,
   applications : Array[JoinLimit],
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[JoinApplications, JoinCollectionIssue] {
   match
     check_join_applications(
@@ -133,7 +133,7 @@ pub fn check_join_complete(
 }
 
 ///|
-pub fn join_application_at(v : JoinApplications, step : Int) -> JoinLimit? {
+pub fn join_application_at(v : JoinApplications, step : Int32) -> JoinLimit? {
   v.entries.get(step).bind(x => x)
 }
 
@@ -160,16 +160,16 @@ pub fn join_application_policy(v : JoinApplications) -> @policy.Policy {
 }
 
 ///|
-pub fn join_consumes_limit(v : JoinApplications, index : Int) -> Bool {
+pub fn join_consumes_limit(v : JoinApplications, index : Int32) -> Bool {
   v.consumed.get(index).unwrap_or(false)
 }
 
 ///|
-pub fn join_unconsumed_limit_count(v : JoinApplications) -> Int {
+pub fn join_unconsumed_limit_count(v : JoinApplications) -> Int32 {
   v.remaining
 }
 
 ///|
-pub fn join_application_work(v : JoinApplications) -> Int {
+pub fn join_application_work(v : JoinApplications) -> Int32 {
   v.work
 }

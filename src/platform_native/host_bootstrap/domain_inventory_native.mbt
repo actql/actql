@@ -16,8 +16,8 @@ pub(all) struct NativeDomainInventory {
 extern "C" fn domain_inventory_ffi(
   domain : PhysicalExtentDomain,
   output : FixedArray[Int64],
-  count : Int,
-) -> Int = "actql_bootstrap_domain_inventory"
+  count : Int32,
+) -> Int32 = "actql_bootstrap_domain_inventory"
 
 ///|
 /// Observe this original without entering or replacing its physical scope.

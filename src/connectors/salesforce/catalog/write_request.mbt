@@ -4,14 +4,14 @@ pub(all) enum WriteTargetValue {
   NoWriteTarget
   RecordId(String)
   ExternalText(String)
-  ExternalInt(Int)
+  ExternalInt(Int32)
 }
 
 ///|
 pub(all) struct WriteRequestLimits {
-  max_path_bytes : Int
-  max_target_bytes : Int
-  max_body_bytes : Int
+  max_path_bytes : Int32
+  max_target_bytes : Int32
+  max_body_bytes : Int32
 }
 
 ///|
@@ -47,7 +47,7 @@ pub struct SingleWriteRequest {
   kind : WriteSingleKind
   projection : WriteProjection
   target : WriteTargetValue
-  max_target_bytes : Int
+  max_target_bytes : Int32
 }
 
 ///|
@@ -84,7 +84,7 @@ pub fn single_write_request_resource(value : SingleWriteRequest) -> String {
 ///|
 pub fn single_write_request_boundary_cid(
   value : SingleWriteRequest,
-  max_identity_bytes : Int,
+  max_identity_bytes : Int32,
 ) -> Result[String, WriteCollectionRequestIssue] {
   write_projection_boundary_cid(value.projection, max_identity_bytes)
 }
@@ -94,7 +94,7 @@ pub fn single_write_request_boundary_cid(
 /// never from a separately supplied target. Create has no existing target.
 pub fn single_write_request_target_identity(
   value : SingleWriteRequest,
-  max_identity_bytes : Int,
+  max_identity_bytes : Int32,
 ) -> Result[WriteTargetIdentity?, WriteCollectionRequestIssue] {
   match value.target {
     NoWriteTarget => Ok(None)
@@ -116,7 +116,7 @@ pub fn single_write_request_target_identity(
 pub fn single_write_request_matches_preview_row_target(
   value : SingleWriteRequest,
   correlation_wire : String,
-  max_identity_bytes : Int,
+  max_identity_bytes : Int32,
 ) -> Result[Bool, WriteCollectionRequestIssue] {
   match value.target {
     NoWriteTarget => Ok(false)
@@ -177,7 +177,7 @@ pub fn single_write_request_matches_site_scope(
   principal : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -206,7 +206,7 @@ fn write_binding_matches_site_scope(
   principal : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -232,7 +232,7 @@ fn write_binding_matches_site_scope(
 pub fn single_write_request_cid(
   value : SingleWriteRequest,
   resource_origin : String,
-  max_wire_bytes : Int,
+  max_wire_bytes : Int32,
 ) -> Result[String, WriteRequestIssue] {
   if max_wire_bytes < 1 || max_wire_bytes > 1000000 {
     return Err(InvalidLimits)
@@ -300,7 +300,7 @@ fn write_record_id_valid(id : String) -> Bool {
 }
 
 ///|
-fn write_api_major(api_version : String) -> Int? {
+fn write_api_major(api_version : String) -> Int32? {
   if api_version.length() > 10 || !query_api_version_valid(api_version) {
     return None
   }
@@ -318,7 +318,7 @@ fn write_api_major(api_version : String) -> Int? {
 ///|
 fn percent_encoded_target(
   value : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, WriteRequestIssue] {
   if value.is_empty() || value.length() > max_bytes {
     return Err(InvalidTarget)

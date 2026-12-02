@@ -33,6 +33,9 @@ test "P2 window roles reject field Strings and bare enum reinterpretation" {
       "row_window(time: 'occurred_ms', kind: 'fixed', size: 10)", "row_window(time: occurred_ms, kind: fixed, size: 10)",
       "window_events(kind: 'fixed', size: 10ms)", "watermark_events(watermark_ms: 0, policy: mark)",
     ] {
-    assert_true(@query_syntax.parse_sga_call(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_sga_call(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

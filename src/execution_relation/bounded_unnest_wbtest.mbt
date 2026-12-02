@@ -1,14 +1,14 @@
 ///|
 fn bounded_unnest_fixture(
   rows : String,
-  large_items? : Bool = false,
-  input_values? : ValueLimits = run_limits().input_values,
-  max_rows? : Int = 10,
-  max_work? : Int = 10000,
-  max_entries? : Int = 100,
-  name_bytes? : Int = 10000,
-  selected_ceiling? : Int64? = None,
-  growth? : WorkspaceGrowth? = None,
+  large_items~ : Bool = false,
+  input_values~ : ValueLimits = run_limits().input_values,
+  max_rows~ : Int32 = 10,
+  max_work~ : Int32 = 10000,
+  max_entries~ : Int32 = 100,
+  name_bytes~ : Int32 = 10000,
+  selected_ceiling~ : Int64? = None,
+  growth~ : WorkspaceGrowth? = None,
 ) -> (@bounded.Control, BoundedUnnestExecution, CompletedOutput) raise {
   let item_limit = if large_items { "256" } else { "2" }
   let source_owner = bound_pipeline(
@@ -100,7 +100,7 @@ fn bounded_unnest_fixture(
 ///|
 /// Three unnest_0 scans, three transitions, id/item/items/position,
 /// four name pushes and one finish. Logical resource limits are unchanged.
-let unnest_completion_poll_steps : Int = 3 * 8 + 3 + 2 + 4 + 5 + 8 + 4 + 1
+let unnest_completion_poll_steps : Int32 = 3 * 8 + 3 + 2 + 4 + 5 + 8 + 4 + 1
 
 ///|
 test "bounded unnest enforces the checked expansion ceiling per step" {
@@ -134,7 +134,7 @@ test "bounded unnest enforces the checked expansion ceiling per step" {
 }
 
 ///|
-fn long_unnest_items_rows(count : Int) -> String {
+fn long_unnest_items_rows(count : Int32) -> String {
   "[{\"id\":1,\"items\":[" + Array::make(count, "1").join(",") + "]}]"
 }
 

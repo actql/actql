@@ -25,11 +25,11 @@ pub(all) enum ClientStaticExplanationSourceIssue {
 pub fn capture_client_static_effect_explanation_original(
   prepared : PreparedClientEffectComputation,
   compiled : ClientEffectCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  computation_wire? : Ref[String?]? = None,
-  debug_entry? : Bool = false,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  computation_wire~ : Ref[String?]? = None,
+  debug_entry~ : Bool = false,
 ) -> Result[
   (ClientStaticEffectExplanationOriginal, String),
   ClientStaticExplanationSourceIssue,
@@ -66,9 +66,9 @@ pub fn measure_client_static_effect_explanation_facts(
   original : ClientStaticEffectExplanationOriginal,
   prepared : PreparedClientEffectComputation,
   compiled : ClientEffectCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientExplanationFactsConstruction, ClientExplanationFactsIssue] {
   guard client_static_effect_explanation_matches(original, prepared, compiled) &&
     @publication.interactive_logical_map_original(original.map) is Some(map) else {
@@ -92,9 +92,9 @@ pub fn seal_client_static_effect_explanation_facts(
   original : ClientStaticEffectExplanationOriginal,
   prepared : PreparedClientEffectComputation,
   compiled : ClientEffectCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientExplanationFactsIssue] {
   guard client_static_effect_explanation_matches(original, prepared, compiled) &&
     @publication.interactive_logical_map_original(original.map) is Some(map) else {
@@ -143,8 +143,8 @@ priv suberror ClientStaticExplanationAbort {
 
 ///|
 fn spend_static_explanation_work(
-  remaining : Ref[Int],
-  count? : Int = 1,
+  remaining : Ref[Int32],
+  count~ : Int32 = 1,
 ) -> Unit raise {
   if count < 0 || count > remaining.val {
     raise StaticExplanationWorkLimited
@@ -158,9 +158,9 @@ fn spend_static_explanation_work(
 fn write_static_explanation_consumers(
   writer : @encode.Writer,
   steps : @canonical.FrozenArray[@canonical.CanonicalValue],
-  stage : Int,
-  input : Int,
-  remaining : Ref[Int],
+  stage : Int32,
+  input : Int32,
+  remaining : Ref[Int32],
 ) -> Bool raise {
   let mut found = false
   @encode.begin_array(writer)
@@ -206,10 +206,10 @@ pub fn measure_client_static_effect_explanation_context(
   original : ClientStaticEffectExplanationOriginal,
   prepared : PreparedClientEffectComputation,
   compiled : ClientEffectCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
 ) -> Result[
   @encode.EncodingConstructionGeometry,
   ClientStaticExplanationSourceIssue,
@@ -247,7 +247,7 @@ pub fn write_client_static_effect_explanation_context(
   prepared : PreparedClientEffectComputation,
   compiled : ClientEffectCompilation,
   writer : @encode.Writer,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Unit, ClientStaticExplanationSourceIssue] {
   guard client_static_effect_explanation_matches(original, prepared, compiled) &&
     @publication.interactive_logical_map_original(original.map) is Some(map) else {
@@ -272,7 +272,7 @@ fn write_client_static_explanation_context(
   infers : Array[ClientInferPlanGraph]?,
   effect : ClientStaticEffectExplanationOriginal?,
   writer : @encode.Writer,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Unit, ClientStaticExplanationSourceIssue] {
   if max_work <= 0 {
     return Err(WorkLimit)
@@ -355,7 +355,7 @@ fn write_static_explanation_source(
   checked : @checked.CheckedProgram,
   steps : @canonical.FrozenArray[@canonical.CanonicalValue],
   subject : @checked.SourceExecutionSubject,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
 ) -> Unit raise {
   let source = subject.source
   let (mode, input) = match subject.request {

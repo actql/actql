@@ -14,7 +14,7 @@ pub fn strategy_credential_authentication_request(
   path : String,
   media_type : String,
   body : Bytes,
-  max_body_bytes : Int,
+  max_body_bytes : Int32,
   deadline_unix_ms : Int64,
 ) -> @credential.CredentialAuthenticationRequest[
   OriginalCredentialAuthenticationMaterial,

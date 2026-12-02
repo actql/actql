@@ -1,14 +1,14 @@
 ///|
 // One borrowed array, delimiter, replacement and selected part, plus cursor
 // state. All original operand roots remain held by the common Text frame.
-const ARRAY_TEXT_JOIN_SLOTS : Int = 9
+const ARRAY_TEXT_JOIN_SLOTS : Int32 = 9
 
 ///|
 priv struct ArrayTextJoin {
   items : @admitted.FrozenArray[@admitted.Value]
   delimiter : String
   null_text : String?
-  mut index : Int
+  mut index : Int32
   mut part : String?
   mut separator : Bool
   mut seen : Bool

@@ -5,7 +5,7 @@
 /// Each Value retains <=6 member pairs/variants; field and enum iteration keep
 /// one sibling frame rather than copying their remaining children.
 pub fn checked_emission_construction_extent(
-  max_contract_nodes : Int,
+  max_contract_nodes : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if max_contract_nodes < 1 {
     return None
@@ -39,7 +39,7 @@ pub fn checked_emission_next_construction_extent(
     None
   } else {
     checked_emission_construction_extent(
-      Int::max(1, cursor.pending.capacity() + 1),
+      Int32::max(1, cursor.pending.capacity() + 1),
     )
   }
 }
@@ -48,7 +48,7 @@ pub fn checked_emission_next_construction_extent(
 /// The JSON Schema cursor retains bounded frames and at most one scalar
 /// cursor. Fields and enumeration bodies stay borrowed from its Contract.
 pub fn json_schema_emission_bounded_construction_extent(
-  max_frames : Int,
+  max_frames : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if max_frames < 1 {
     return None

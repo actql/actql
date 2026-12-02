@@ -71,8 +71,8 @@ pub(all) enum TrustedOutputIssue {
 pub fn[P] prepare_trusted_output_port(
   generated : CompletionPreparation,
   target : @pipeline.Target,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   verify : (P) -> AdmittedOutputRows?,
   inputs? : Array[ProducerRead],
 ) -> Result[TrustedOutputPort[P], TrustedOutputIssue] {
@@ -92,8 +92,8 @@ pub fn[P] prepare_trusted_output_port(
 pub fn[P] prepare_trusted_output_port_with_inputs(
   generated : CompletionPreparation,
   target : @pipeline.Target,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   verify : (P) -> AdmittedOutputRows?,
   inputs? : Array[TrustedOutputInput],
 ) -> Result[TrustedOutputPort[P], TrustedOutputIssue] {
@@ -111,10 +111,10 @@ pub fn[P] prepare_trusted_output_port_with_inputs(
 fn validate_trusted_output_contract(
   generated : CompletionPreparation,
   target : @pipeline.Target,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[ProducerRead]?,
-  verified_managed_inputs? : Bool = false,
+  verified_managed_inputs~ : Bool = false,
 ) -> Result[
   (String, Array[String], Array[ProducerBindingIdentity]),
   TrustedOutputIssue,
@@ -133,10 +133,10 @@ fn validate_trusted_output_contract(
 fn validate_trusted_output_contract_with_inputs(
   generated : CompletionPreparation,
   target : @pipeline.Target,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[TrustedOutputInput]?,
-  verified_managed_inputs? : Bool = false,
+  verified_managed_inputs~ : Bool = false,
 ) -> Result[
   (String, Array[String], Array[ProducerBindingIdentity]),
   TrustedOutputIssue,
@@ -176,11 +176,11 @@ priv struct TrustedOutputPreparation {
   id : String
   input_bindings : Array[ProducerBindingIdentity]
   names : Array[String]
-  max_entries : Int
-  mut bytes : Int
-  mut phase : Int
-  mut column : Int
-  mut offset : Int
+  max_entries : Int32
+  mut bytes : Int32
+  mut phase : Int32
+  mut column : Int32
+  mut offset : Int32
   mut closed : Bool
 }
 
@@ -188,10 +188,10 @@ priv struct TrustedOutputPreparation {
 fn start_trusted_output_preparation(
   generated : CompletionPreparation,
   target : @pipeline.Target,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[TrustedOutputInput]?,
-  verified_managed_inputs? : Bool = false,
+  verified_managed_inputs~ : Bool = false,
 ) -> Result[TrustedOutputPreparation, TrustedOutputIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidLimits)

@@ -16,7 +16,11 @@ test "unnamed Pipe grouping keys use final visible positions and reserve real na
       ),
     ] {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
-    let program = @query_program.compile(query, pair_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      pair_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(anonymous_result_fields(program), fields, msg=source)
     match
       @check.check_parsed(

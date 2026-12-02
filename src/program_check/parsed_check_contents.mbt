@@ -2,7 +2,7 @@
 pub struct ParsedContentsInput {
   priv owner : ParsedCheckRegistry
   priv geometry : @environment.CatalogConstructionGeometry?
-  priv initial_work : Int
+  priv initial_work : Int32
   priv inspection_work : Int64
 }
 
@@ -52,7 +52,7 @@ pub fn parsed_contents_inspection_work(input : ParsedContentsInput) -> Int64 {
 }
 
 ///|
-pub fn parsed_contents_semantic_work(input : ParsedContentsInput) -> Int {
+pub fn parsed_contents_semantic_work(input : ParsedContentsInput) -> Int32 {
   input.initial_work
 }
 
@@ -86,7 +86,7 @@ pub fn parsed_contents_construction_extent(
 /// state stays retained but cannot execute; no body replay or fake permission.
 pub fn observe_parsed_check_contents(
   input : ParsedContentsInput,
-) -> (Result[Unit, ParsedCatalogPreparationIssue], Int) {
+) -> (Result[Unit, ParsedCatalogPreparationIssue], Int32) {
   let owner = input.owner
   if !owner.available {
     return (Err(Prelude(AlreadyConsumed)), 0)

@@ -45,13 +45,13 @@ fn record_write_value_construction_extents(
     write.max_text_bytes < 1 {
     return None
   }
-  let fields = Int::min(write.max_fields, write.max_nodes)
+  let fields = Int32::min(write.max_fields, write.max_nodes)
   let n = write.max_nodes.to_int64()
   // All cells share the native max_nodes/max_text_bytes counters. A synthetic
   // envelope ROOT describes their forest; it is quantity DATA only and is
   // never materialized/admitted as a Value or Parameter. At most F native
   // arrays plus that root coexist; the remaining nodes may all be text leaves.
-  let arrays = Int::min(fields, write.max_nodes)
+  let arrays = Int32::min(fields, write.max_nodes)
   let geometry : @decode.SubtreeConstructionGeometry = {
     nodes: write.max_nodes + 1,
     arrays: arrays + 1,
@@ -109,7 +109,7 @@ fn record_write_value_construction_extents(
 /// runs here and no unsupported field can select a default inventory.
 pub fn record_create_mapped_request_construction_inventory(
   mapping : RecordCreateMapping,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write : @catalog.RecordWriteLimits,
   request : @catalog.RecordMutationLimits,
 ) -> RecordCreateRequestConstructionInventory? {
@@ -132,8 +132,8 @@ pub fn record_create_mapped_request_construction_inventory(
 // UPDATE prices its own returned proposal separately, without retaining it.
 fn record_write_admission_construction_inventory(
   original : RecordDeclaration,
-  written_fields : Int,
-  max_input_bytes : Int,
+  written_fields : Int32,
+  max_input_bytes : Int32,
   write : @catalog.RecordWriteLimits,
   request : @catalog.RecordMutationLimits,
 ) -> RecordCreateRequestConstructionInventory? {
@@ -158,7 +158,7 @@ fn record_write_admission_construction_inventory(
   }
   // Native admission can construct an unmapped but otherwise writable field
   // before final Mapping correspondence refuses it. Cover that failed prefix.
-  let fields = Int::min(write.max_fields, write.max_nodes)
+  let fields = Int32::min(write.max_fields, write.max_nodes)
   let f = fields.to_int64()
   let n = write.max_nodes.to_int64()
   guard record_write_value_construction_extents(original, write)
@@ -286,7 +286,7 @@ fn record_write_admission_construction_inventory(
 /// does not infer an early release from constructor return or GC.
 pub fn record_create_mapped_request_construction_capacity(
   mapping : RecordCreateMapping,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write : @catalog.RecordWriteLimits,
   request : @catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -326,7 +326,7 @@ pub fn record_create_mapped_request_construction_capacity(
 /// caller component, as do Host/physical/secret and failed-child overlap.
 pub fn record_create_mapped_proposal_construction_inventory(
   mapping : RecordCreateMapping,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write : @catalog.RecordWriteLimits,
   request : @catalog.RecordMutationLimits,
 ) -> RecordCreateRequestConstructionInventory? {
@@ -389,7 +389,7 @@ pub fn record_create_mapped_proposal_construction_inventory(
 /// constructor, grant, clock, new lifetime or physical operation is issued.
 pub fn record_create_mapped_proposal_construction_capacity(
   mapping : RecordCreateMapping,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write : @catalog.RecordWriteLimits,
   request : @catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {

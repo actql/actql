@@ -82,9 +82,12 @@ test "retired structural envelopes reject without context or a fallback" {
     ] {
     let formats : Array[@source_frontend.Format] = [Text, Sql]
     for format in formats {
-      assert_true(@source_frontend.lower(document, format, None) is Err(WrongQueryForm))
       assert_true(
-        @source_frontend.lower(document, format, Some(test_context())) is Err(WrongQueryForm),
+        @source_frontend.lower(document, format, None) is Err(WrongQueryForm),
+      )
+      assert_true(
+        @source_frontend.lower(document, format, Some(test_context()))
+        is Err(WrongQueryForm),
       )
     }
   }
@@ -93,7 +96,11 @@ test "retired structural envelopes reject without context or a fallback" {
 ///|
 test "query and machine input routes retain explicit formats and declarations" {
   let context = test_context()
-  let sql = @source_frontend.lower("SELECT id FROM records WHERE id > 1", Sql, Some(context)).unwrap()
+  let sql = @source_frontend.lower(
+    "SELECT id FROM records WHERE id > 1",
+    Sql,
+    Some(context),
+  ).unwrap()
   let pipe = @source_frontend.lower(
     "FROM records |> WHERE id > 1 |> SELECT id",
     Text,
@@ -101,10 +108,12 @@ test "query and machine input routes retain explicit formats and declarations" {
   ).unwrap()
   assert_eq(sql.document, pipe.document)
   assert_true(
-    @source_frontend.lower("SELECT id FROM", Sql, Some(context)) is Err(QuerySyntax(_)),
+    @source_frontend.lower("SELECT id FROM", Sql, Some(context))
+    is Err(QuerySyntax(_)),
   )
   assert_true(
-    @source_frontend.lower("SELECT id FROM records", Sql, None) is Err(MissingQueryContext),
+    @source_frontend.lower("SELECT id FROM records", Sql, None)
+    is Err(MissingQueryContext),
   )
   assert_true(
     @source_frontend.lower("FROM records |> SELECT id", Sql, Some(context))
@@ -123,8 +132,13 @@ test "query and machine input routes retain explicit formats and declarations" {
     program.document.contains("\"params\":{\"p\":{\"type\":\"number\"}}"),
   )
   let machine = "{\"version\":\"actql/0.1\",\"id\":\"retained\"}"
-  assert_eq(@source_frontend.lower(machine, Json, None).unwrap().document, machine)
-  assert_true(@source_frontend.lower(machine, Json, None).unwrap().program is None)
+  assert_eq(
+    @source_frontend.lower(machine, Json, None).unwrap().document,
+    machine,
+  )
+  assert_true(
+    @source_frontend.lower(machine, Json, None).unwrap().program is None,
+  )
   let yaml = "version: actql/0.1\nid: retained\n"
   assert_eq(@source_frontend.lower(yaml, Yaml, None).unwrap().document, yaml)
   assert_true(@source_frontend.lower(yaml, Yaml, None).unwrap().program is None)
@@ -146,7 +160,12 @@ test "unresolved column projection exposes only retained authored identifier ori
     ] {
     for format in [@source_frontend.Format::Sql, @source_frontend.Format::Text] {
       let issue = match
-        @source_frontend.lower(text, format, Some(test_context()), source_path="submitted.sql") {
+        @source_frontend.lower(
+          text,
+          format,
+          Some(test_context()),
+          source_path="submitted.sql",
+        ) {
         Err(issue) => issue
         Ok(_) => fail("the existing lowerer must reject an unknown column")
       }
@@ -163,7 +182,11 @@ test "unresolved column projection exposes only retained authored identifier ori
   }
   for format in [@source_frontend.Format::Sql, @source_frontend.Format::Text] {
     let issue = match
-      @source_frontend.lower("SELECT missing AS n FROM protected", format, Some(test_context())) {
+      @source_frontend.lower(
+        "SELECT missing AS n FROM protected",
+        format,
+        Some(test_context()),
+      ) {
       Err(issue) => issue
       Ok(_) => fail("an unpublished Source must remain unresolved")
     }
@@ -171,17 +194,22 @@ test "unresolved column projection exposes only retained authored identifier ori
     assert_true(@source_frontend.unknown_column_origin(issue) is None)
   }
   // The fast column-projection path retains its actual authored occurrence.
-  let unaliased = match @source_frontend.lower("SELECT missing", Sql, Some(test_context())) {
+  let unaliased = match
+    @source_frontend.lower("SELECT missing", Sql, Some(test_context())) {
     Err(issue) => issue
     Ok(_) => fail("the existing lowerer must reject an unknown column")
   }
   assert_true(
     unaliased is QueryLowering(Expression({ issue: UnknownReference, .. })),
   )
-  let span = @origin.span(@source_frontend.unknown_column_origin(unaliased).unwrap())
+  let span = @origin.span(
+    @source_frontend.unknown_column_origin(unaliased).unwrap(),
+  )
   assert_eq(span.start_byte, 7)
   assert_eq(span.end_byte, 14)
-  assert_true(@source_frontend.unknown_column_origin(QueryLowering(UnknownColumn)) is None)
+  assert_true(
+    @source_frontend.unknown_column_origin(QueryLowering(UnknownColumn)) is None,
+  )
   assert_true(
     @source_frontend.unknown_column_origin(
       QueryLowering(Expression({ issue: UnknownReference, origin: None, })),
@@ -275,15 +303,22 @@ test "published query names bind one environment generation" {
     environment_cid: "sha256:1111111111111111111111111111111111111111111111111111111111111111",
     input: Relation(input),
   }
-  let accepted = @source_frontend.bind_query_context([entry], entry.environment_cid).unwrap()
+  let accepted = @source_frontend.bind_query_context(
+    [entry],
+    entry.environment_cid,
+  ).unwrap()
   assert_eq(accepted.program_id, "adhoc.query")
   assert_eq(accepted.inputs.length(), 1)
   assert_true(
-    @source_frontend.bind_query_context([entry], "sha256:other") is Err(EnvironmentMismatch),
+    @source_frontend.bind_query_context([entry], "sha256:other")
+    is Err(EnvironmentMismatch),
   )
   let conflicting = { ..entry, name: [{ value: "RECORDS", quoted: false, }], }
   assert_true(
-    @source_frontend.bind_query_context([entry, conflicting], entry.environment_cid)
+    @source_frontend.bind_query_context(
+      [entry, conflicting],
+      entry.environment_cid,
+    )
     is Err(ConflictingName),
   )
   let wrong_input = { ..entry, name: [{ value: "other", quoted: false, }], }
@@ -300,7 +335,8 @@ test "published query names bind one environment generation" {
     }),
   }
   assert_true(
-    @source_frontend.bind_query_context([entry, quoted], entry.environment_cid) is Ok(_),
+    @source_frontend.bind_query_context([entry, quoted], entry.environment_cid)
+    is Ok(_),
   )
 }
 
@@ -311,7 +347,8 @@ test "public Graph input distinguishes missing producer from retired annotation"
     document in [
       "FROM GRAPH g |> MATCH WALK (a)-[]->(b) |> SELECT *", "FROM GRAPH g |> MATCH WALK (a) |> SELECT a.id",
     ] {
-    guard @source_frontend.lower(document, Text, Some(context)) is Err(QueryLowering(issue)) &&
+    guard @source_frontend.lower(document, Text, Some(context))
+      is Err(QueryLowering(issue)) &&
       issue is @query.UnresolvedRelation(_) else {
       fail("missing Graph producer must retain its unresolved-input witness")
     }
@@ -321,7 +358,13 @@ test "public Graph input distinguishes missing producer from retired annotation"
     )
   }
   let retired = "FROM GRAPH g LABELS {\"node\":{\"field\":\"name\"}} |> MATCH WALK (a:Person) |> SELECT a.id"
-  match @source_frontend.lower(retired, Text, Some(context), source_path="graph.sql") {
+  match
+    @source_frontend.lower(
+      retired,
+      Text,
+      Some(context),
+      source_path="graph.sql",
+    ) {
     Err(QuerySyntax({ issue: Syntax(message), span: Some(span), })) => {
       assert_eq(message, "Graph LABELS annotation is retired")
       assert_eq(span.start_byte, 13)
@@ -335,17 +378,27 @@ test "public Graph input distinguishes missing producer from retired annotation"
 test "query syntax admission is bounded and independent of semantic context" {
   for format in [@source_frontend.Format::Sql, @source_frontend.Format::Text] {
     assert_true(@source_frontend.parse_query("SELECT @p AS n", format) is Ok(_))
-    assert_true(@source_frontend.parse_query("SELECT missing FROM protected", format) is Ok(_))
-    assert_true(@source_frontend.parse_query("SELECT FROM WHERE", format) is Err(QuerySyntax(_)))
+    assert_true(
+      @source_frontend.parse_query("SELECT missing FROM protected", format)
+      is Ok(_),
+    )
+    assert_true(
+      @source_frontend.parse_query("SELECT FROM WHERE", format)
+      is Err(QuerySyntax(_)),
+    )
     let many = "SELECT " + Array::make(4200, "1").join(",")
     assert_true(
-      @source_frontend.parse_query(many, format) is Err(QuerySyntax({ issue: Limit(_), .. })),
+      @source_frontend.parse_query(many, format)
+      is Err(QuerySyntax({ issue: Limit(_), .. })),
     )
   }
   assert_true(
-    @source_frontend.parse_query("FROM records |> SELECT id", Sql) is Err(WrongQueryForm),
+    @source_frontend.parse_query("FROM records |> SELECT id", Sql)
+    is Err(WrongQueryForm),
   )
-  assert_true(@source_frontend.parse_query("FROM records |> SELECT id", Text) is Ok(_))
+  assert_true(
+    @source_frontend.parse_query("FROM records |> SELECT id", Text) is Ok(_),
+  )
   assert_true(@source_frontend.parse_query("{}", Json) is Err(InvalidFormat))
 }
 
@@ -353,12 +406,24 @@ test "query syntax admission is bounded and independent of semantic context" {
 test "public SQL lowers the original bare GENERATE_ARRAY value table" {
   let source = "FROM UNNEST(GENERATE_ARRAY(1, 3)) AS x"
   assert_true(
-    @source_frontend.lower(source, Sql, Some(test_context()), public_primary=true) is Ok(_),
+    @source_frontend.lower(
+      source,
+      Sql,
+      Some(test_context()),
+      public_primary=true,
+    )
+    is Ok(_),
   )
-  assert_true(@source_frontend.parse_query(source + " |> SELECT x", Sql) is Err(WrongQueryForm))
-  assert_true(@source_frontend.parse_query(source + " |> SELECT x", Text) is Ok(_))
   assert_true(
-    @source_frontend.parse_query("FROM UNNEST(GENERATE_ARRAY(1, 3))", Sql) is Err(QuerySyntax(_)),
+    @source_frontend.parse_query(source + " |> SELECT x", Sql)
+    is Err(WrongQueryForm),
+  )
+  assert_true(
+    @source_frontend.parse_query(source + " |> SELECT x", Text) is Ok(_),
+  )
+  assert_true(
+    @source_frontend.parse_query("FROM UNNEST(GENERATE_ARRAY(1, 3))", Sql)
+    is Err(QuerySyntax(_)),
   )
 }
 
@@ -379,9 +444,11 @@ test "published receiver schemas retain generation binding and input ownership" 
       max_name_bytes=2,
     ).unwrap(),
   ).unwrap()
-  let context = @source_frontend.bind_query_context([entry], entry.environment_cid, input_schemas=[
-    (input.name, schema),
-  ]).unwrap()
+  let context = @source_frontend.bind_query_context(
+    [entry],
+    entry.environment_cid,
+    input_schemas=[(input.name, schema)],
+  ).unwrap()
   assert_eq(context.input_schemas.length(), 1)
   for
     supplied in [
@@ -389,7 +456,11 @@ test "published receiver schemas retain generation binding and input ownership" 
       [(input.name, schema), (input.name, schema)],
     ] {
     assert_true(
-      @source_frontend.bind_query_context([entry], entry.environment_cid, input_schemas=supplied)
+      @source_frontend.bind_query_context(
+        [entry],
+        entry.environment_cid,
+        input_schemas=supplied,
+      )
       is Err(InvalidInputSchema),
     )
   }

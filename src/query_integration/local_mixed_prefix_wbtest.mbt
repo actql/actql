@@ -1,7 +1,7 @@
 ///|
 fn run_standard_host_selected_events_prefix(
   variant : String,
-  expected_rows : Int,
+  expected_rows : Int32,
   expected_cid : String,
 ) -> Unit raise {
   let (run, issuer) = captured_graph_fixture(

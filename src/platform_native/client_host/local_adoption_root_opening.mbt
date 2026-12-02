@@ -4,7 +4,7 @@
 // acquired Root and its children retain the actual entered context themselves.
 priv enum NativeLocalAdoptionRootOpening {
   LegacyPrivateRoots
-  CurrentOriginalReadRoots(Int)
+  CurrentOriginalReadRoots(Int32)
 }
 
 ///|
@@ -17,8 +17,8 @@ pub fn begin_existing_native_local_host_adoption_with_custody(
   source_name : String,
   account_id : String,
   crypto : @crypto.Library,
-  configuration_files? : Array[String] = [],
-  managed_root_path? : String? = None,
+  configuration_files~ : Array[String] = [],
+  managed_root_path~ : String? = None,
 ) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionOpenFailure] {
   begin_native_local_host_adoption_with_original_root_custody(
     parent_path,
@@ -50,9 +50,9 @@ pub fn begin_existing_native_local_host_adoption_in_current_read_context_with_cu
   source_name : String,
   account_id : String,
   crypto : @crypto.Library,
-  diagnostic_ceiling : Int,
-  configuration_files? : Array[String] = [],
-  managed_root_path? : String? = None,
+  diagnostic_ceiling : Int32,
+  configuration_files~ : Array[String] = [],
+  managed_root_path~ : String? = None,
 ) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionOpenFailure] {
   begin_native_local_host_adoption_with_original_root_custody(
     parent_path,
@@ -79,10 +79,10 @@ pub fn begin_native_local_host_adoption_in_current_read_context_with_custody(
   source_name : String,
   account_id : String,
   crypto : @crypto.Library,
-  diagnostic_ceiling : Int,
-  configuration_files? : Array[String] = [],
-  managed_root_path? : String? = None,
-  existing_only? : Bool = false,
+  diagnostic_ceiling : Int32,
+  configuration_files~ : Array[String] = [],
+  managed_root_path~ : String? = None,
+  existing_only~ : Bool = false,
 ) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionOpenFailure] {
   begin_native_local_host_adoption_with_original_root_custody(
     parent_path,

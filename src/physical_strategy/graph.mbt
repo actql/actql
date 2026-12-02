@@ -1,18 +1,18 @@
 ///|
 /// Derived from owned checked ports, never supplied as an alternative Plan.
 pub struct DataEdge {
-  producer : Int
+  producer : Int32
   target : @pipeline.Target
-  consumer : Int
-  input : Int
-  source_input : Int?
-  operation_input : (Int, Int)?
+  consumer : Int32
+  input : Int32
+  source_input : Int32?
+  operation_input : (Int32, Int32)?
 }
 
 ///|
 pub struct ControlEdge {
-  predecessor : Int
-  consumer : Int
+  predecessor : Int32
+  consumer : Int32
   gate : @context.PreparedIncomingGate
 }
 
@@ -20,25 +20,25 @@ pub struct ControlEdge {
 /// One checked Local input position. It has no producer task and must be
 /// supplied by the Host under the exact bound preparation before execution.
 pub struct LocalInputSlot {
-  consumer : Int
-  input : Int
-  source_input : Int
-  operation_input : (Int, Int)?
+  consumer : Int32
+  input : Int32
+  source_input : Int32
+  operation_input : (Int32, Int32)?
 }
 
 ///|
 struct CheckedDAG {
   program : @checked.CheckedProgram
   source_free_root : Bool
-  captured_prefix : Int
-  original_tasks : Array[Int]
-  original_task_count : Int
+  captured_prefix : Int32
+  original_tasks : Array[Int32]
+  original_task_count : Int32
   owners : Array[@lower.BoundPrepared]
-  stage_tasks : Array[Array[Int]]
+  stage_tasks : Array[Array[Int32]]
   targets : Array[@pipeline.Target?]
-  input_counts : Array[Int]
-  selected_steps : Array[Int?]
-  prefix_ends : Array[Int?]
+  input_counts : Array[Int32]
+  selected_steps : Array[Int32?]
+  prefix_ends : Array[Int32?]
   data : Array[DataEdge]
   supplied_slots : Array[LocalInputSlot]
   control : Array[ControlEdge]
@@ -62,9 +62,9 @@ struct CheckedEffectComputationDAG {
 /// One authored Effect source bound to its exact checked Stage Result port.
 /// This is static provenance, not a retained output or permission to read it.
 pub struct CheckedEffectSourcePort {
-  member_index : Int
-  stage : Int
-  task : Int
+  member_index : Int32
+  stage : Int32
+  task : Int32
   occurrence : @execution.ManagedResultOccurrence
 }
 
@@ -80,11 +80,11 @@ pub struct CheckedEffectRunDAG {
 pub fn prepare_checked_effect_computation_dag(
   candidate : @checked.EffectProgramStaticCandidate,
   owners : Array[@lower.BoundPrepared],
-  max_tasks : Int,
-  max_work : Int,
-  source_free_root? : Bool = false,
-  captured_prefix? : Int = 1,
-  split_debug_operations? : Bool = false,
+  max_tasks : Int32,
+  max_work : Int32,
+  source_free_root~ : Bool = false,
+  captured_prefix~ : Int32 = 1,
+  split_debug_operations~ : Bool = false,
 ) -> Result[CheckedEffectComputationDAG, GraphIssue] {
   let bindings = @results.effect_static_candidate_results(
     @checked.effect_program_static_effects(candidate),
@@ -270,25 +270,27 @@ fn bind_checked_effect_source_ports(
 }
 
 ///|
-pub fn checked_effect_source_count(value : CheckedEffectComputationDAG) -> Int {
+pub fn checked_effect_source_count(
+  value : CheckedEffectComputationDAG,
+) -> Int32 {
   value.sources.length()
 }
 
 ///|
 pub fn checked_effect_source_at(
   value : CheckedEffectComputationDAG,
-  index : Int,
+  index : Int32,
 ) -> CheckedEffectSourcePort? {
   value.sources.get(index).bind(source => source)
 }
 
 ///|
-pub fn checked_effect_source_member(value : CheckedEffectSourcePort) -> Int {
+pub fn checked_effect_source_member(value : CheckedEffectSourcePort) -> Int32 {
   value.member_index
 }
 
 ///|
-pub fn checked_effect_source_stage(value : CheckedEffectSourcePort) -> Int {
+pub fn checked_effect_source_stage(value : CheckedEffectSourcePort) -> Int32 {
   value.stage
 }
 
@@ -342,14 +344,14 @@ pub fn checked_effect_run_owner(
 }
 
 ///|
-pub fn checked_effect_run_source_count(value : CheckedEffectRunDAG) -> Int {
+pub fn checked_effect_run_source_count(value : CheckedEffectRunDAG) -> Int32 {
   value.computation.sources.length()
 }
 
 ///|
 pub fn checked_effect_run_source_at(
   value : CheckedEffectRunDAG,
-  index : Int,
+  index : Int32,
 ) -> CheckedEffectSourcePort? {
   value.computation.sources.get(index).bind(source => source)
 }
@@ -363,7 +365,7 @@ pub fn graph_program_has_effects(graph : CheckedDAG) -> Bool {
 /// Exact checked root export. An authored alias and its ResultPort form one
 /// publication occurrence; graph terminality is not publication evidence.
 pub struct CheckedResultOccurrence {
-  task : Int
+  task : Int32
   occurrence : @execution.ManagedResultOccurrence
 }
 
@@ -395,7 +397,7 @@ priv enum NumericObservationOwner {
 /// Producer-owned static slot projected into the execution DAG. This is not a
 /// selected reduction member, an attempt binding, or captured observation.
 struct TaskNumericObservation {
-  step : Int
+  step : Int32
   name : String
   slot_cid : String
   profile : @numeric.Profile
@@ -409,21 +411,21 @@ struct TaskNumericObservation {
 pub(all) enum GraphIssue {
   InvalidLimits
   EffectGraphOwnerRequired
-  ForeignEffectSource(Int)
-  UnsupportedEffectSource(Int)
+  ForeignEffectSource(Int32)
+  UnsupportedEffectSource(Int32)
   DebugEffectTopologyUnavailable
-  DebugEffectBoundaryUnavailable(Int, Int)
-  DebugEffectInputBoundaryUnavailable(Int, Int)
+  DebugEffectBoundaryUnavailable(Int32, Int32)
+  DebugEffectInputBoundaryUnavailable(Int32, Int32)
   TaskLimit
   WorkLimit
-  ForeignPipeline(Int)
-  ForeignParameters(Int)
-  ForeignControl(Int)
-  MissingProducer(Int, Int)
-  ForeignPort(Int, Int)
-  UnsupportedIncoming(Int)
-  NonDAG(Int)
-  ForeignRequirement(Int)
+  ForeignPipeline(Int32)
+  ForeignParameters(Int32)
+  ForeignControl(Int32)
+  MissingProducer(Int32, Int32)
+  ForeignPort(Int32, Int32)
+  UnsupportedIncoming(Int32)
+  NonDAG(Int32)
+  ForeignRequirement(Int32)
 }
 
 ///|
@@ -434,10 +436,10 @@ pub(all) enum GraphIssue {
 pub fn prepare_checked_dag(
   program : @checked.CheckedProgram,
   owners : Array[@lower.BoundPrepared],
-  max_tasks : Int,
-  max_work : Int,
-  source_free_root? : Bool = false,
-  captured_prefix? : Int = 1,
+  max_tasks : Int32,
+  max_work : Int32,
+  source_free_root~ : Bool = false,
+  captured_prefix~ : Int32 = 1,
 ) -> Result[CheckedDAG, GraphIssue] {
   if @checked.checked_program_has_effects(program) {
     return Err(EffectGraphOwnerRequired)
@@ -458,10 +460,10 @@ pub fn prepare_checked_dag(
 fn prepare_checked_dag_owned(
   program : @checked.CheckedProgram,
   owners : Array[@lower.BoundPrepared],
-  max_tasks : Int,
-  max_work : Int,
-  source_free_root? : Bool = false,
-  captured_prefix? : Int = 1,
+  max_tasks : Int32,
+  max_work : Int32,
+  source_free_root~ : Bool = false,
+  captured_prefix~ : Int32 = 1,
 ) -> Result[CheckedDAG, GraphIssue] {
   let (logical, work) = match
     prepare_checked_logical_dag_owned(
@@ -484,11 +486,11 @@ fn prepare_checked_dag_owned(
 fn prepare_checked_logical_dag_owned(
   program : @checked.CheckedProgram,
   owners : Array[@lower.BoundPrepared],
-  max_tasks : Int,
-  max_work : Int,
-  source_free_root? : Bool = false,
-  captured_prefix? : Int = 1,
-) -> Result[(CheckedDAG, Int), GraphIssue] {
+  max_tasks : Int32,
+  max_work : Int32,
+  source_free_root~ : Bool = false,
+  captured_prefix~ : Int32 = 1,
+) -> Result[(CheckedDAG, Int32), GraphIssue] {
   if max_tasks < 0 || max_work < 0 {
     return Err(InvalidLimits)
   }
@@ -940,7 +942,7 @@ fn prepare_checked_logical_dag_owned(
 }
 
 ///|
-pub fn graph_task_operation_count(graph : CheckedDAG, task : Int) -> Int? {
+pub fn graph_task_operation_count(graph : CheckedDAG, task : Int32) -> Int32? {
   graph.operations.get(task).map(items => items.length())
 }
 
@@ -948,8 +950,8 @@ pub fn graph_task_operation_count(graph : CheckedDAG, task : Int) -> Int? {
 /// Only the Unit's local occurrences, retaining the exact frontend owners.
 pub fn graph_task_operation_at(
   graph : CheckedDAG,
-  task : Int,
-  index : Int,
+  task : Int32,
+  index : Int32,
 ) -> TaskOperationRequirement? {
   graph.operations.get(task).bind(items => items.get(index))
 }
@@ -957,22 +959,22 @@ pub fn graph_task_operation_at(
 ///|
 pub fn graph_task_numeric_observation_count(
   graph : CheckedDAG,
-  task : Int,
-) -> Int? {
+  task : Int32,
+) -> Int32? {
   graph.numeric.get(task).map(items => items.length())
 }
 
 ///|
 pub fn graph_task_numeric_observation_at(
   graph : CheckedDAG,
-  task : Int,
-  index : Int,
+  task : Int32,
+  index : Int32,
 ) -> TaskNumericObservation? {
   graph.numeric.get(task).bind(items => items.get(index))
 }
 
 ///|
-pub fn task_numeric_observation_step(value : TaskNumericObservation) -> Int {
+pub fn task_numeric_observation_step(value : TaskNumericObservation) -> Int32 {
   value.step
 }
 
@@ -1038,17 +1040,17 @@ pub fn graph_program_definition_cid(graph : CheckedDAG) -> String {
 
 ///|
 /// Complete checked root Result inventory, including distinct authored aliases.
-pub fn graph_result_count(graph : CheckedDAG) -> Int {
+pub fn graph_result_count(graph : CheckedDAG) -> Int32 {
   graph.results.length()
 }
 
 ///|
-pub fn graph_result_task(graph : CheckedDAG, index : Int) -> Int? {
+pub fn graph_result_task(graph : CheckedDAG, index : Int32) -> Int32? {
   graph.results.get(index).map(result => result.task)
 }
 
 ///|
-pub fn graph_result_name(graph : CheckedDAG, index : Int) -> String? {
+pub fn graph_result_name(graph : CheckedDAG, index : Int32) -> String? {
   graph.results
   .get(index)
   .map(result => @execution.managed_result_occurrence_name(result.occurrence))
@@ -1059,26 +1061,26 @@ pub fn graph_result_name(graph : CheckedDAG, index : Int) -> String? {
 /// binding includes its Program owner and ResultPort; a name is insufficient.
 pub fn graph_result_occurrence(
   graph : CheckedDAG,
-  index : Int,
+  index : Int32,
 ) -> @execution.ManagedResultOccurrence? {
   graph.results.get(index).map(result => result.occurrence)
 }
 
 ///|
-pub fn graph_task_count(graph : CheckedDAG) -> Int {
+pub fn graph_task_count(graph : CheckedDAG) -> Int32 {
   graph.owners.length()
 }
 
 ///|
 /// Original checked physical coordinate retained by an execution view.
-pub fn graph_task_original_index(graph : CheckedDAG, task : Int) -> Int? {
+pub fn graph_task_original_index(graph : CheckedDAG, task : Int32) -> Int32? {
   graph.original_tasks.get(task)
 }
 
 ///|
 /// Checked Unit indices follow authored Stages; physical tasks may split a
 /// Unit into several bounded operations and therefore have different indices.
-pub fn graph_task_unit_index(graph : CheckedDAG, task : Int) -> Int? {
+pub fn graph_task_unit_index(graph : CheckedDAG, task : Int32) -> Int32? {
   if task < 0 || task >= graph.owners.length() {
     return None
   }
@@ -1094,7 +1096,7 @@ pub fn graph_task_unit_index(graph : CheckedDAG, task : Int) -> Int? {
 /// Visit original physical tasks together with their checked Units once.
 pub fn visit_graph_task_units(
   graph : CheckedDAG,
-  visit : (Int, Int) -> Unit,
+  visit : (Int32, Int32) -> Unit,
 ) -> Unit {
   for unit, tasks in graph.stage_tasks {
     for task in tasks {
@@ -1106,61 +1108,64 @@ pub fn visit_graph_task_units(
 ///|
 pub fn graph_task_owner(
   graph : CheckedDAG,
-  index : Int,
+  index : Int32,
 ) -> @lower.BoundPrepared? {
   graph.owners.get(index)
 }
 
 ///|
-pub fn graph_task_target(graph : CheckedDAG, index : Int) -> @pipeline.Target? {
+pub fn graph_task_target(
+  graph : CheckedDAG,
+  index : Int32,
+) -> @pipeline.Target? {
   graph.targets.get(index).bind(value => value)
 }
 
 ///|
-pub fn graph_task_input_count(graph : CheckedDAG, index : Int) -> Int? {
+pub fn graph_task_input_count(graph : CheckedDAG, index : Int32) -> Int32? {
   graph.input_counts.get(index)
 }
 
 ///|
-pub fn graph_task_selected_step(graph : CheckedDAG, index : Int) -> Int? {
+pub fn graph_task_selected_step(graph : CheckedDAG, index : Int32) -> Int32? {
   graph.selected_steps.get(index).bind(value => value)
 }
 
 ///|
 /// Terminal checked step of a fused prefix retained as one physical task.
-pub fn graph_task_prefix_end(graph : CheckedDAG, index : Int) -> Int? {
+pub fn graph_task_prefix_end(graph : CheckedDAG, index : Int32) -> Int32? {
   graph.prefix_ends.get(index).bind(value => value)
 }
 
 ///|
-pub fn graph_data_count(graph : CheckedDAG) -> Int {
+pub fn graph_data_count(graph : CheckedDAG) -> Int32 {
   graph.data.length()
 }
 
 ///|
-pub fn graph_data_at(graph : CheckedDAG, index : Int) -> DataEdge? {
+pub fn graph_data_at(graph : CheckedDAG, index : Int32) -> DataEdge? {
   graph.data.get(index)
 }
 
 ///|
 /// Original checked operation coordinate for an internal physical edge.
 /// Author-visible pipeline inputs return none.
-pub fn data_edge_operation_input(value : DataEdge) -> (Int, Int)? {
+pub fn data_edge_operation_input(value : DataEdge) -> (Int32, Int32)? {
   value.operation_input
 }
 
 ///|
-pub fn data_edge_producer(value : DataEdge) -> Int {
+pub fn data_edge_producer(value : DataEdge) -> Int32 {
   value.producer
 }
 
 ///|
-pub fn data_edge_consumer(value : DataEdge) -> Int {
+pub fn data_edge_consumer(value : DataEdge) -> Int32 {
   value.consumer
 }
 
 ///|
-pub fn data_edge_input(value : DataEdge) -> Int {
+pub fn data_edge_input(value : DataEdge) -> Int32 {
   value.input
 }
 
@@ -1170,29 +1175,29 @@ pub fn data_edge_target(value : DataEdge) -> @pipeline.Target {
 }
 
 ///|
-pub fn control_edge_predecessor(value : ControlEdge) -> Int {
+pub fn control_edge_predecessor(value : ControlEdge) -> Int32 {
   value.predecessor
 }
 
 ///|
-pub fn control_edge_consumer(value : ControlEdge) -> Int {
+pub fn control_edge_consumer(value : ControlEdge) -> Int32 {
   value.consumer
 }
 
 ///|
-pub fn graph_control_count(graph : CheckedDAG) -> Int {
+pub fn graph_control_count(graph : CheckedDAG) -> Int32 {
   graph.control.length()
 }
 
 ///|
-pub fn graph_control_at(graph : CheckedDAG, index : Int) -> ControlEdge? {
+pub fn graph_control_at(graph : CheckedDAG, index : Int32) -> ControlEdge? {
   graph.control.get(index)
 }
 
 ///|
 /// The physical producer task may differ from the authored Stage when a
 /// mixed Carrier sequence has been split into independently owned tasks.
-pub fn checked_effect_source_task(value : CheckedEffectSourcePort) -> Int {
+pub fn checked_effect_source_task(value : CheckedEffectSourcePort) -> Int32 {
   value.task
 }
 
@@ -1203,9 +1208,9 @@ pub fn checked_effect_source_task(value : CheckedEffectSourcePort) -> Int {
 /// before they can borrow the output.
 pub fn graph_stage_target_task(
   graph : CheckedDAG,
-  stage : Int,
+  stage : Int32,
   target : @pipeline.Target,
-) -> Int? {
+) -> Int32? {
   guard mapped_stage_target(graph.stage_tasks, stage, target) is Some(task) &&
     graph.targets.get(task).bind(value => value) == Some(target) else {
     return None
@@ -1219,9 +1224,9 @@ pub fn graph_stage_target_task(
 /// before its terminal output. This does not authorize borrowing that output.
 pub fn graph_stage_operation_task(
   graph : CheckedDAG,
-  stage : Int,
-  step : Int,
-) -> Int? {
+  stage : Int32,
+  step : Int32,
+) -> Int32? {
   guard @checked.unit_pipeline(graph.program, stage) is Some(pipeline) &&
     step >= 0 &&
     step < @pipeline.step_count(pipeline) &&
@@ -1244,7 +1249,7 @@ pub fn graph_stage_operation_task(
 ///|
 /// Number of checked acquisition tasks preceding all Compute tasks.
 /// The two-source profile never expands or interleaves its acquisition Stages.
-pub fn graph_captured_prefix(graph : CheckedDAG) -> Int {
+pub fn graph_captured_prefix(graph : CheckedDAG) -> Int32 {
   graph.captured_prefix
 }
 

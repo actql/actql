@@ -17,8 +17,12 @@ test "original Local entry observes only charged initial work and keeps all earl
     @stage_local_inputs.local_environment_preparation_phase(read),
     @stage_local_inputs.LocalEnvironmentPhase::LocalEnvironmentIndex,
   )
-  assert_true(@stage_local_inputs.local_environment_preparation_index_usage(read) is None)
-  assert_true(@stage_local_inputs.local_environment_preparation_usage(read) is None)
+  assert_true(
+    @stage_local_inputs.local_environment_preparation_index_usage(read) is None,
+  )
+  assert_true(
+    @stage_local_inputs.local_environment_preparation_usage(read) is None,
+  )
   @stage_local_inputs.clear_local_environment_preparation(read)
   let (short, spent) = @stage_local_inputs.observe_begin_local_environment_preparation(
     source,

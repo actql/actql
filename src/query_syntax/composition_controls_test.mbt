@@ -13,6 +13,8 @@ test "Effect is terminal and declaration bodies cannot publish it" {
       "FROM t |> ASSERT UNIQUE BY ()", "FROM l JOIN r ON l.id = r.id MAX_OUTPUT_ROWS 0 |> SELECT l.id",
       "FROM l JOIN r ON l.id = r.id MAX_OUTPUT_ROWS 9007199254740992 |> SELECT l.id",
     ] {
-    assert_true(@query_syntax.parse_query_script(text, query_limits()) is Err(_))
+    assert_true(
+      @query_syntax.parse_query_script(text, query_limits()) is Err(_),
+    )
   }
 }

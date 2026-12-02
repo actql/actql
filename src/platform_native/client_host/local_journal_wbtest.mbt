@@ -310,7 +310,7 @@ test "Native Local configuration loss after journal adoption never restores remo
 #borrow(database)
 extern "C" fn local_test_fail_close(
   database : @sqlite.Database,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
 
 ///|

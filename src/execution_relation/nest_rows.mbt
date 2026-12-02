@@ -68,7 +68,7 @@ fn measure_nest_value(
 ///|
 fn[T] construct_reserved_nest_metadata(
   workspace : RowWorkspace,
-  width : Int,
+  width : Int32,
   construct : () -> Result[T, RowIssue],
 ) -> Result[T, RowIssue] {
   if width < 0 || width > (workspace.limit - workspace.live) / 3 {
@@ -87,13 +87,13 @@ fn[P : RelationRows, C : RelationRows] evaluate_nest_rows(
   kernel : @lower.PreparedNestKernel,
   parent : P,
   child : C,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
-  selected_item_limit? : Int64? = None,
-  grouped_byte_limit? : Int64? = None,
-  attached_byte_limit? : Int64? = None,
+  selected_item_limit~ : Int64? = None,
+  grouped_byte_limit~ : Int64? = None,
+  attached_byte_limit~ : Int64? = None,
 ) -> Result[Table, RowIssue] {
   let owner = @lower.nest_kernel_owner(kernel)
   if !physical_equal(parent.checked_owner(), owner) ||
@@ -133,7 +133,7 @@ fn[P : RelationRows, C : RelationRows] evaluate_nest_rows(
   let run = fn() -> Result[Table, RowIssue] {
     let parent_names = parent.field_names()
     let child_names = child.field_names()
-    let keys : Array[(Int, Int)] = []
+    let keys : Array[(Int32, Int32)] = []
     for index in 0..<@lower.nest_kernel_key_count(kernel) {
       if !reserve_slots(workspace, 2) || !spend_control(control, 1) {
         return Err(RowLimit)
@@ -165,7 +165,7 @@ fn[P : RelationRows, C : RelationRows] evaluate_nest_rows(
         nulls_first: term.nulls_first,
       })
     }
-    let maximum_pairs = Int::max(0, workspace.limit / 2)
+    let maximum_pairs = Int32::max(0, workspace.limit / 2)
     let pairs = match
       inner_join_indices(
         parent,
@@ -180,7 +180,7 @@ fn[P : RelationRows, C : RelationRows] evaluate_nest_rows(
       Ok(value) => value
       Err(issue) => return Err(nest_index_issue(issue))
     }
-    let projection : Array[(String, Int)] = []
+    let projection : Array[(String, Int32)] = []
     for index in 0..<@lower.nest_kernel_field_count(kernel) {
       if !reserve_slots(workspace, 2) || !spend_control(control, 1) {
         return Err(RowLimit)
@@ -197,8 +197,8 @@ fn[P : RelationRows, C : RelationRows] evaluate_nest_rows(
     let into = @lower.nest_kernel_into(kernel)
     let metadata = construct_reserved_nest_metadata(workspace, output_width, fn() {
       let names : Array[String] = []
-      let output_columns : Array[Int?] = []
-      let attachment_columns : Array[Int] = []
+      let output_columns : Array[Int32?] = []
+      let attachment_columns : Array[Int32] = []
       for index in 0..<output_width {
         let output = @schema.field_at(output_schema, index).unwrap()
         let field = output.name

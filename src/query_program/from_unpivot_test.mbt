@@ -33,7 +33,11 @@ test "SQL FROM UNPIVOT reaches the existing checked operation" {
       fail("FROM UNPIVOT syntax refusal: " + reason)
     Err(_) => fail("unexpected FROM UNPIVOT parse refusal")
   }
-  let actual = @query_program.compile(query, join_order_context(), construction_limits()).unwrap()
+  let actual = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
   match
     @check.check_parsed(
       actual,

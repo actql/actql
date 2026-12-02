@@ -8,30 +8,30 @@ priv enum BoundedIndexSortPhase {
 
 ///|
 priv struct BoundedIndexSortState {
-  count : Int
-  compare : (Int, Int) -> Result[Int?, RowIssue]
+  count : Int32
+  compare : (Int32, Int32) -> Result[Int32?, RowIssue]
   mut phase : BoundedIndexSortPhase
-  mut source : Array[Int]
-  mut target : Array[Int]
-  mut width : Int
-  mut start : Int
-  mut middle : Int
-  mut end : Int
-  mut left : Int
-  mut right : Int
-  mut output : Int
+  mut source : Array[Int32]
+  mut target : Array[Int32]
+  mut width : Int32
+  mut start : Int32
+  mut middle : Int32
+  mut end : Int32
+  mut left : Int32
+  mut right : Int32
+  mut output : Int32
 }
 
 ///|
 priv struct BoundedIndexSort {
-  session : @bounded.Session[BoundedIndexSortState, Array[Int], RowIssue]
+  session : @bounded.Session[BoundedIndexSortState, Array[Int32], RowIssue]
   mut token : @bounded.Token?
 }
 
 ///|
 priv enum BoundedIndexSortPoll {
   BoundedIndexSortContinue
-  BoundedIndexSortComplete(Array[Int])
+  BoundedIndexSortComplete(Array[Int32])
   BoundedIndexSortFailed(RowIssue)
   BoundedIndexSortStopped(@bounded.StopReason)
 }
@@ -39,9 +39,9 @@ priv enum BoundedIndexSortPoll {
 ///|
 fn bounded_index_sort_step(
   state : BoundedIndexSortState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
-) -> @bounded.KernelStep[Array[Int], RowIssue] {
+) -> @bounded.KernelStep[Array[Int32], RowIssue] {
   let mut used = 0
   let mut progress = 0
   while used < quantum {
@@ -83,9 +83,9 @@ fn bounded_index_sort_step(
           continue
         }
         state.middle = state.start +
-          Int::min(state.width, state.count - state.start)
+          Int32::min(state.width, state.count - state.start)
         state.end = state.middle +
-          Int::min(state.width, state.count - state.middle)
+          Int32::min(state.width, state.count - state.middle)
         state.left = state.start
         state.right = state.middle
         state.output = state.start
@@ -136,8 +136,8 @@ fn bounded_index_sort_step(
 /// The next advance retries that same pair; the callback owns its cursor.
 fn start_bounded_index_sort_stepped(
   control : @bounded.Control,
-  count : Int,
-  compare : (Int, Int) -> Result[Int?, RowIssue],
+  count : Int32,
+  compare : (Int32, Int32) -> Result[Int32?, RowIssue],
 ) -> BoundedIndexSort? {
   if count < 0 {
     return None
@@ -173,7 +173,7 @@ fn start_bounded_index_sort_stepped(
 ///|
 fn advance_bounded_index_sort(
   value : BoundedIndexSort,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedIndexSortPoll, RowIssue] {
   guard value.token is Some(token) else { return Err(InvalidRows) }
   match @bounded.advance(value.session, token, quantum) {

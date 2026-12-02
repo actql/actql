@@ -19,11 +19,11 @@ pub(all) enum ClientEffectLocalResultArtifactIssue {
 enum ClientEffectLocalRelationSource {
   ResultSource(
     @strategy.CapturedAnyResultBorrow,
-    ClientEffectLocalResultDefinition
+    ClientEffectLocalResultDefinition,
   )
   TableSource(
     @strategy.CapturedTableInputBorrow,
-    ClientEffectLocalTableDefinition
+    ClientEffectLocalTableDefinition,
   )
 }
 
@@ -101,7 +101,7 @@ struct ClientLocalResultArtifact[Owner, Source, Custody] {
   retention : @publication.PublicationContract
   scope : @publication.PublicationContract?
   physical_cid : String
-  physical_bytes : Int
+  physical_bytes : Int32
   export_receipt : @execution.CompletedRelationExportReceipt
   mut content_references : @execution.CompletedContentReferences?
 }
@@ -130,10 +130,10 @@ pub fn client_effect_local_relation_export_receipt(
 pub fn issue_source_free_client_effect_local_result_artifact(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   importing_input : @strategy.CapturedEffectInput,
-  importing_output : @execution.ManagedCompletedOutput[Int],
-  importing_bridge : @execution.ManagedPublicationBridge[Int],
+  importing_output : @execution.ManagedCompletedOutput[Int32],
+  importing_bridge : @execution.ManagedPublicationBridge[Int32],
   preparation : @execution.CompletedResultRelationExportPreparation,
   definition : ClientEffectLocalResultDefinition,
   invocation : ClientEffectLocalInvocation,
@@ -143,9 +143,9 @@ pub fn issue_source_free_client_effect_local_result_artifact(
   run_definition : @publication.PublicationContract,
   run_invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientEffectLocalResultArtifact,
   ClientEffectLocalResultArtifactIssue,
@@ -248,9 +248,9 @@ pub fn issue_source_free_exported_client_effect_local_result_artifact(
   run_definition : @publication.PublicationContract,
   run_invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientEffectLocalResultArtifact,
   ClientEffectLocalResultArtifactIssue,
@@ -342,10 +342,10 @@ fn build_client_effect_local_result_artifact(
   effective_data_policy_cid : String,
   authority_scope_cid : String,
   input_relations : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  scope? : @publication.PublicationContract? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  scope~ : @publication.PublicationContract? = None,
 ) -> Result[
   ClientEffectLocalResultArtifact,
   ClientEffectLocalResultArtifactIssue,
@@ -390,10 +390,10 @@ fn[Owner, Source, Custody] build_client_local_result_artifact(
   effective_data_policy_cid : String,
   authority_scope_cid : String,
   input_relations : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  scope? : @publication.PublicationContract? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  scope~ : @publication.PublicationContract? = None,
 ) -> Result[
   ClientLocalResultArtifact[Owner, Source, Custody],
   ClientEffectLocalResultArtifactIssue,
@@ -462,7 +462,7 @@ fn[Owner, Source, Custody] build_client_local_result_artifact(
 pub fn client_effect_local_result_payload_binding(
   value : ClientEffectLocalResultArtifact,
   run_definition : @publication.PublicationContract,
-) -> Result[(String, Int), ClientEffectLocalResultArtifactIssue] {
+) -> Result[(String, Int32), ClientEffectLocalResultArtifactIssue] {
   if @publication.publication_contract_name(run_definition) != "run_definition" ||
     client_effect_local_artifact_run_definition_cid(value) !=
     Some(@publication.publication_contract_identity(run_definition)) {
@@ -503,8 +503,8 @@ pub fn client_effect_local_result_artifact_contract(
 /// Caller funds the depth-bounded extent walk before entering this function.
 pub fn client_effect_local_result_artifact_retained_bytes(
   value : ClientEffectLocalResultArtifact,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Int64? {
   guard value.content_references is None else { return None }
   // Artifact, custody/source variants, optional contract borrows, and
@@ -538,8 +538,8 @@ pub fn client_effect_local_result_artifact_retained_bytes(
 ///|
 fn local_effect_contract_retained_bytes(
   contract : @publication.PublicationContract,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Int64? {
   guard @publication.publication_contract_representation_extent(
       contract, max_nodes, max_depth, 2147483647,
@@ -609,7 +609,7 @@ pub fn client_effect_local_result_ordering_json(
 pub fn client_effect_local_source_matches(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   manifest : ClientEffectLocalManifest,
   invocation : ClientEffectLocalInvocation,
   artifact : ClientEffectLocalResultArtifact,
@@ -677,7 +677,7 @@ pub fn client_effect_local_source_matches(
 fn client_effect_local_artifact_matches_member(
   artifact : ClientEffectLocalResultArtifact,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
 ) -> Bool {
   if !client_effect_local_artifact_matches_inputs(artifact, inputs) {
     return false
@@ -712,14 +712,14 @@ fn client_effect_local_artifact_matches_member(
 pub fn admit_client_effect_local_source_evidence(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   manifest : ClientEffectLocalManifest,
   invocation : ClientEffectLocalInvocation,
   artifact : ClientEffectLocalResultArtifact,
   source : @publication.CapturedEffectSourceArtifact,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.CapturedLocalEffectSourceEvidence,
   @publication.CapturedLocalEffectSourceIssue,
@@ -752,7 +752,7 @@ pub fn admit_client_effect_local_source_evidence(
 fn effect_local_result_definition_matches_public_result(
   owner : PreparedClientEffectComputation,
   definition : ClientEffectLocalResultDefinition,
-  result : Int,
+  result : Int32,
 ) -> Bool {
   let graph = @strategy.checked_effect_computation_graph(owner.graph)
   guard @strategy.graph_result_task(graph, result) is Some(task) &&
@@ -780,7 +780,7 @@ pub fn client_effect_local_result_artifact_matches_public_result(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
   artifact : ClientEffectLocalResultArtifact,
-  result : Int,
+  result : Int32,
 ) -> Bool {
   if !client_effect_local_artifact_matches_computation(artifact, owner) ||
     !client_effect_local_artifact_matches_inputs(artifact, inputs) {
@@ -971,10 +971,10 @@ pub fn client_effect_dependency_result_definition(
 pub fn client_effect_local_source_evidence_geometry(
   manifest : ClientEffectLocalManifest,
   artifact : ClientEffectLocalResultArtifact,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> (Int, Int, Int)? {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> (Int32, Int32, Int32)? {
   let definition = match artifact.source {
     ResultSource(_, definition) => definition.wire
     TableSource(_, definition) => definition.wire
@@ -1007,7 +1007,7 @@ pub fn client_effect_local_source_evidence_geometry(
     guard observed is Ok(JsonSourceReady(shape, ..)) else { return None }
     bytes += shape.input_bytes.to_int64()
     nodes += shape.node_upper.to_int64()
-    depth = Int::max(depth, shape.depth_upper)
+    depth = Int32::max(depth, shape.depth_upper)
   }
   for
     contract in [
@@ -1022,7 +1022,7 @@ pub fn client_effect_local_source_evidence_geometry(
     }
     bytes += b.to_int64()
     nodes += n.to_int64()
-    depth = Int::max(depth, d)
+    depth = Int32::max(depth, d)
   }
   Some(
     (

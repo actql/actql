@@ -58,7 +58,11 @@ test "NEAREST rejects malformed clauses and preserves source diagnostics and bou
       roles + "METRIC dot K 1",
     ] {
     match
-      @query_syntax.parse_query(prefix + suffix, query_limits(), source_path="nearest.pipe") {
+      @query_syntax.parse_query(
+        prefix + suffix,
+        query_limits(),
+        source_path="nearest.pipe",
+      ) {
       Err({ span: Some(span), .. }) =>
         assert_eq(span.source_path, "nearest.pipe")
       _ => fail(suffix)
@@ -67,7 +71,11 @@ test "NEAREST rejects malformed clauses and preserves source diagnostics and bou
   let source = prefix + roles + "METRIC dot K 1 AS n"
   let before_metric = prefix + roles + "METRIC "
   for metric in ["approximate", "`dot`"] {
-    match @query_syntax.parse_query(before_metric + metric + " K 1 AS n", query_limits()) {
+    match
+      @query_syntax.parse_query(
+        before_metric + metric + " K 1 AS n",
+        query_limits(),
+      ) {
       Err({ span: Some(span), .. }) => {
         assert_eq(span.start_line, 1)
         assert_eq(span.start_column, before_metric.length() + 1)
@@ -76,12 +84,18 @@ test "NEAREST rejects malformed clauses and preserves source diagnostics and bou
     }
   }
   assert_true(
-    @query_syntax.parse_query(source, { ..query_limits(), max_syntax_nodes: 1, }) is Err(_),
+    @query_syntax.parse_query(source, { ..query_limits(), max_syntax_nodes: 1, })
+    is Err(_),
   )
   assert_true(
-    @query_syntax.parse_query(source, { ..query_limits(), max_work: 20, }) is Err(_),
+    @query_syntax.parse_query(source, { ..query_limits(), max_work: 20, })
+    is Err(_),
   )
   assert_true(
-    @query_syntax.parse_query("SELECT nearest, keep, infer FROM q", query_limits()) is Ok(_),
+    @query_syntax.parse_query(
+      "SELECT nearest, keep, infer FROM q",
+      query_limits(),
+    )
+    is Ok(_),
   )
 }

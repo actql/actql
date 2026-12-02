@@ -1,7 +1,7 @@
 ///|
 pub(all) struct Limits {
-  max_work : Int
-  max_order_keys : Int
+  max_work : Int32
+  max_order_keys : Int32
 }
 
 ///|
@@ -24,7 +24,7 @@ pub(all) enum ScanMode {
 
 ///|
 pub struct Declaration {
-  stage_index : Int
+  stage_index : Int32
   input_name : String
   source : @decode.Cursor
   connector : String
@@ -40,14 +40,14 @@ pub struct Declaration {
 struct Inputs {
   source : @stages.Source
   entries : Array[Declaration]
-  by_name : Map[(Int, String), Declaration]
-  work : Int
+  by_name : Map[(Int32, String), Declaration]
+  work : Int32
 }
 
 ///|
 priv struct Budget {
-  mut work : Int
-  mut orders : Int
+  mut work : Int32
+  mut orders : Int32
 }
 
 ///|
@@ -56,7 +56,7 @@ priv suberror Stop {
 }
 
 ///|
-fn spend(b : Budget, n : Int) -> Unit raise Stop {
+fn spend(b : Budget, n : Int32) -> Unit raise Stop {
   if n > b.work {
     raise Stop(WorkLimit)
   }
@@ -111,7 +111,7 @@ fn preflight(at : @decode.Cursor, b : Budget) -> Unit raise Stop {
 ///|
 fn read_input(
   at : @decode.Cursor,
-  stage_index : Int,
+  stage_index : Int32,
   input_name : String,
   b : Budget,
 ) -> Declaration raise Stop {
@@ -237,7 +237,7 @@ pub fn collect(
 pub fn observe_collect(
   source : @stages.Source,
   limits : Limits,
-) -> (Result[Inputs, Issue], Int) {
+) -> (Result[Inputs, Issue], Int32) {
   let spent = Ref(0)
   let result = collect_owned(source, limits, work_out=Some(spent))
   (result, spent.val)
@@ -247,7 +247,7 @@ pub fn observe_collect(
 fn collect_owned(
   source : @stages.Source,
   limits : Limits,
-  work_out? : Ref[Int]? = None,
+  work_out~ : Ref[Int32]? = None,
 ) -> Result[Inputs, Issue] {
   if collection_limits_invalid(limits) {
     return Err(InvalidLimits)
@@ -255,7 +255,7 @@ fn collect_owned(
   let b : Budget = { work: limits.max_work, orders: limits.max_order_keys, }
   let result = try {
     let entries = []
-    let by_name : Map[(Int, String), Declaration] = Map([])
+    let by_name : Map[(Int32, String), Declaration] = Map([])
     spend(b, @stages.stage_count(source))
     for s in 0..<@stages.stage_count(source) {
       let stage = @stages.stage_at(source, s).unwrap()
@@ -294,23 +294,27 @@ pub fn source(v : Inputs) -> @stages.Source {
 }
 
 ///|
-pub fn count(v : Inputs) -> Int {
+pub fn count(v : Inputs) -> Int32 {
   v.entries.length()
 }
 
 ///|
-pub fn at(v : Inputs, i : Int) -> Declaration? {
+pub fn at(v : Inputs, i : Int32) -> Declaration? {
   v.entries.get(i)
 }
 
 ///|
 /// Indexed source-owned lookup; equal names in other stages are distinct slots.
-pub fn input_for(v : Inputs, stage_index : Int, name : String) -> Declaration? {
+pub fn input_for(
+  v : Inputs,
+  stage_index : Int32,
+  name : String,
+) -> Declaration? {
   v.by_name.get((stage_index, name))
 }
 
 ///|
-pub fn work(v : Inputs) -> Int {
+pub fn work(v : Inputs) -> Int32 {
   v.work
 }
 

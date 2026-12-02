@@ -6,7 +6,7 @@ fn model_usage_projection_current(
   execution : ModelExecution,
   capacity : OriginalModelPublicationCapacity,
   capture : VerifiedModelCapture,
-  slot : Int,
+  slot : Int32,
 ) -> Bool {
   guard physical_equal(capture.owner, execution) &&
     verified_model_capture_call_at(capture, slot) is Some(_) &&
@@ -24,7 +24,7 @@ fn model_usage_projection_current(
 fn emit_model_usage_projection(
   writer : @encode.Writer,
   capture : VerifiedModelCapture,
-  slot : Int,
+  slot : Int32,
 ) -> Unit raise @encode.EncodeFailure {
   let state = capture.owner.state
   let call = verified_model_capture_call_at(capture, slot).unwrap()
@@ -62,7 +62,7 @@ fn emit_model_usage_projection(
 }
 
 ///|
-fn model_usage_measure_capacity(calls : Int) -> @relation.ExecutionCapacity? {
+fn model_usage_measure_capacity(calls : Int32) -> @relation.ExecutionCapacity? {
   guard @encode.measuring_writer_construction_extent(7, 1) is Some(writer) &&
     model_usage_host_extent(calls) is Some(host) else {
     return None
@@ -93,7 +93,9 @@ fn model_usage_measure_capacity(calls : Int) -> @relation.ExecutionCapacity? {
 }
 
 ///|
-fn model_usage_host_extent(calls : Int) -> @shape.CollectionConstructionExtent? {
+fn model_usage_host_extent(
+  calls : Int32,
+) -> @shape.CollectionConstructionExtent? {
   guard @shape.collection_construction_extent({
       // Fixed window: inventory, subject, child, binding, original, wires,
       // capture argument, manifest and record argument (9); async input (1),
@@ -143,10 +145,10 @@ fn model_usage_host_extent(calls : Int) -> @shape.CollectionConstructionExtent? 
 
 ///|
 fn model_usage_copy_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  calls : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  calls : Int32,
 ) -> @relation.ExecutionCapacity? {
   if bytes < 1 || calls < 1 {
     return None
@@ -213,9 +215,9 @@ fn grow_model_usage_phase(
 ///|
 fn measure_model_usage_projection(
   capture : VerifiedModelCapture,
-  slot : Int,
-  max_bytes : Int,
-) -> (Int, Int, Int) raise @encode.EncodeFailure {
+  slot : Int32,
+  max_bytes : Int32,
+) -> (Int32, Int32, Int32) raise @encode.EncodeFailure {
   let writer = @encode.measuring_writer(max_bytes, 16, 1)
   emit_model_usage_projection(writer, capture, slot)
   @encode.finish_measurement_usage(writer)
@@ -230,10 +232,10 @@ pub fn project_original_model_capture_usage(
   execution : ModelExecution,
   capacity : OriginalModelPublicationCapacity,
   capture : VerifiedModelCapture,
-  slot : Int,
+  slot : Int32,
   retained_prefix : Int64,
   execution_prefix : Int64,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[(String, Int64, Int64), ModelExecutionIssue] {
   if retained_prefix < 0L ||
     execution_prefix < 0L ||

@@ -73,7 +73,7 @@ pub fn NativeLocalJournalCapture::lookup_cancellation_in_original_read(
   request : @host.ClientRequestIdentity,
   namespace_id : String,
   cancel_id : String,
-  expected_revision : Int,
+  expected_revision : Int32,
 ) -> Result[NativeClientCancellationLookup, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
@@ -125,7 +125,7 @@ pub fn NativeLocalJournalCapture::cancel_operation_in_original_read(
   request : @host.ClientRequestIdentity,
   namespace_id : String,
   cancel_id : String,
-  expected_revision : Int,
+  expected_revision : Int32,
   publication : NativeClientCancellationPublication,
 ) -> Result[NativeClientCancellationRecord, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((

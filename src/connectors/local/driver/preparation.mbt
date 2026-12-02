@@ -17,7 +17,7 @@ struct LocalDispatchPreparation {
   registration : @connector.CapabilityRegistration
   implementation : @local.LocalComputeModule
   capacities : Array[@execution.ExecutionCapacity?]
-  input_counts : Array[Int]
+  input_counts : Array[Int32]
   import_policy : (@local.LocalImportLimits, Int64?)?
   import_metadata : LocalManagedMetadataLimits?
   output_policy : (@local.LocalExportLimits, Int64?)?
@@ -69,8 +69,8 @@ pub fn local_dispatch_preparation_work_policy(
 /// input. This pure extent grants no read and constructs no producer array.
 pub fn local_dispatch_preparation_input_scan_work(
   original : LocalDispatchPreparation,
-  task : Int,
-) -> Int? {
+  task : Int32,
+) -> Int32? {
   let slot = task - @strategy.graph_captured_prefix(original.graph)
   guard original.input_counts.get(slot) is Some(inputs) && inputs >= 0 else {
     return None
@@ -97,13 +97,13 @@ pub fn prepare_local_dispatch_plan(
   sequences : Array[@execution.GeneratedSequence],
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  max_work : Int,
+  max_work : Int32,
   managed_capacity? : @connector.FixedComputeCapacity,
-  managed_providers? : Array[@local.ManagedProvider] = [],
-  inputs? : (@local.LocalImportLimits, Int64?)? = None,
-  metadata? : LocalManagedMetadataLimits? = None,
-  output? : (@local.LocalExportLimits, Int64?)? = None,
-  work_policy? : LocalWorkPolicy = Unspecified,
+  managed_providers~ : Array[@local.ManagedProvider] = [],
+  inputs~ : (@local.LocalImportLimits, Int64?)? = None,
+  metadata~ : LocalManagedMetadataLimits? = None,
+  output~ : (@local.LocalExportLimits, Int64?)? = None,
+  work_policy~ : LocalWorkPolicy = Unspecified,
 ) -> Result[LocalDispatchPreparation, LocalDispatchIssue] {
   let selected_metadata = match inputs {
     Some((limits, milliseconds)) =>
@@ -228,7 +228,7 @@ fn local_dispatch_copy_capacity(
   imported : Int64,
   exported : Int64,
   wire_bytes : Int64,
-  copies : Int,
+  copies : Int32,
   alongside : Bool,
 ) -> @strategy.PhysicalEnvelope? {
   if copies < 0 ||
@@ -378,7 +378,7 @@ fn local_dispatch_preparation_policies(
 pub fn local_dispatch_preparation_selected_sequence(
   original : LocalDispatchPreparation,
   graph : @strategy.CheckedDAG,
-  task : Int,
+  task : Int32,
 ) -> @execution.GeneratedSequence? {
   let first = @strategy.graph_captured_prefix(graph)
   guard physical_equal(graph, original.graph) && task >= first else {
@@ -392,7 +392,7 @@ pub fn local_dispatch_preparation_selected_sequence(
 /// its provider or recalculating a sequence from raw configuration.
 pub fn local_dispatch_preparation_task_capacity(
   original : LocalDispatchPreparation,
-  task : Int,
+  task : Int32,
 ) -> @strategy.PhysicalEnvelope? {
   let first = @strategy.graph_captured_prefix(original.graph)
   if task < first || task >= @strategy.graph_task_count(original.graph) {
@@ -412,7 +412,7 @@ pub fn local_dispatch_preparation_task_capacity(
 /// issues neither a reservation nor permission to select a provider.
 pub fn local_dispatch_preparation_managed_task_capacity(
   original : LocalDispatchPreparation,
-  task : Int,
+  task : Int32,
 ) -> @strategy.PhysicalEnvelope? {
   local_dispatch_preparation_task_capacity(original, task).bind(
     local_managed_task_capacity,
@@ -482,7 +482,7 @@ fn bind_local_dispatch_original(
   driver : @host.DispatchDriver,
   original : LocalDispatchPreparation,
   freeze_policy : Bool,
-  captured_effect? : @strategy.CapturedEffectRunDAG? = None,
+  captured_effect~ : @strategy.CapturedEffectRunDAG? = None,
 ) -> Result[LocalDispatchModule, LocalDispatchIssue] {
   let run = @host.dispatch_driver_run(driver)
   let same = match captured_effect {

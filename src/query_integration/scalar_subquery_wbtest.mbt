@@ -130,7 +130,7 @@ test "scalar subquery retains zero and one child rows through the Common factory
       Err(failure) =>
         match @client_local_host.local_values_execution_failure_issue(failure) {
           Driver(
-            ExecutionCapacityRefusal(ExecutionLimit, needed, available, policy)
+            ExecutionCapacityRefusal(ExecutionLimit, needed, available, policy),
           ) =>
             fail(
               text +
@@ -328,7 +328,7 @@ test "WHERE EXISTS retains original row presence in uncorrelated and qualified e
         let reason = match
           @client_local_host.local_values_execution_failure_issue(failure) {
           Driver(
-            ExecutionCapacityRefusal(ExecutionLimit, needed, available, policy)
+            ExecutionCapacityRefusal(ExecutionLimit, needed, available, policy),
           ) =>
             "execution reservation needed \{needed}, available \{available}, policy \{policy}"
           Driver(Execution(Physical(ExecutionLimit))) =>

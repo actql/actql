@@ -1,7 +1,7 @@
 ///|
 fn capacity_materials_fixture(
   prepared : @stage_results.PreparedLocalSource,
-) -> (Array[Array[@pipeline_check_context.CapacityMaterial]], Int) {
+) -> (Array[Array[@pipeline_check_context.CapacityMaterial]], Int32) {
   let count = @stages.stage_count(@stage_results.local_source_source(prepared))
   let mut names = 0
   let materials : Array[Array[@pipeline_check_context.CapacityMaterial]] = []
@@ -65,34 +65,48 @@ test "capacity Stage preparation shares budgets and retains source owners" {
     max_text_bytes: @pipeline_check_context.stage_usage(checked).1,
   }
   assert_true(
-    @pipeline_check_context.prepare_local_stage_contexts(prepared, materials, policy(), exact) is Ok(_),
+    @pipeline_check_context.prepare_local_stage_contexts(
+      prepared,
+      materials,
+      policy(),
+      exact,
+    )
+    is Ok(_),
   )
   assert_true(
-    @pipeline_check_context.prepare_local_stage_contexts(prepared, materials, policy(), {
-      ..exact,
-      max_work: exact.max_work - 1,
-    })
+    @pipeline_check_context.prepare_local_stage_contexts(
+      prepared,
+      materials,
+      policy(),
+      { ..exact, max_work: exact.max_work - 1, },
+    )
     is Err(_),
   )
   assert_true(
-    @pipeline_check_context.prepare_local_stage_contexts(prepared, materials, policy(), {
-      ..exact,
-      max_text_bytes: exact.max_text_bytes - 1,
-    })
+    @pipeline_check_context.prepare_local_stage_contexts(
+      prepared,
+      materials,
+      policy(),
+      { ..exact, max_text_bytes: exact.max_text_bytes - 1, },
+    )
     is Err(_),
   )
   assert_true(
-    @pipeline_check_context.prepare_local_stage_contexts(prepared, materials, policy(), {
-      ..exact,
-      max_name_bytes: names - 1,
-    })
+    @pipeline_check_context.prepare_local_stage_contexts(
+      prepared,
+      materials,
+      policy(),
+      { ..exact, max_name_bytes: names - 1, },
+    )
     is Err(Capacity(_, _, Graph(BudgetExceeded))),
   )
   assert_true(
-    @pipeline_check_context.prepare_local_stage_contexts(prepared, materials, policy(), {
-      ..exact,
-      max_input_work: -1,
-    })
+    @pipeline_check_context.prepare_local_stage_contexts(
+      prepared,
+      materials,
+      policy(),
+      { ..exact, max_input_work: -1, },
+    )
     is Err(InvalidLimits),
   )
   assert_true(
@@ -121,11 +135,21 @@ test "capacity Stage preparation rejects missing visits and invalid later consum
     max_operand_work: 1000000,
   }
   assert_true(
-    @pipeline_check_context.prepare_local_stage_contexts(prepared, [materials[0]], policy(), caps)
+    @pipeline_check_context.prepare_local_stage_contexts(
+      prepared,
+      [materials[0]],
+      policy(),
+      caps,
+    )
     is Err(StageCount),
   )
   assert_true(
-    @pipeline_check_context.prepare_local_stage_contexts(prepared, [materials[0], []], policy(), caps)
+    @pipeline_check_context.prepare_local_stage_contexts(
+      prepared,
+      [materials[0], []],
+      policy(),
+      caps,
+    )
     is Err(VisitCount(1)),
   )
   let original = materials[1][0]
@@ -134,11 +158,22 @@ test "capacity Stage preparation rejects missing visits and invalid later consum
     consumers: [@capacity.Join(step=0, output=0)],
   }
   assert_true(
-    @pipeline_check_context.prepare_local_stage_contexts(prepared, materials, policy(), caps)
+    @pipeline_check_context.prepare_local_stage_contexts(
+      prepared,
+      materials,
+      policy(),
+      caps,
+    )
     is Err(Capacity(1, 0, Join(0, WrongOperation))),
   )
   materials[1][0] = original
   assert_true(
-    @pipeline_check_context.prepare_local_stage_contexts(prepared, materials, policy(), caps) is Ok(_),
+    @pipeline_check_context.prepare_local_stage_contexts(
+      prepared,
+      materials,
+      policy(),
+      caps,
+    )
+    is Ok(_),
   )
 }

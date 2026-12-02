@@ -9,7 +9,7 @@ pub(all) struct RelationConstructionInventory {
 
 ///|
 pub fn relation_construction_inventory(
-  source_nodes : Int,
+  source_nodes : Int32,
 ) -> RelationConstructionInventory? {
   if source_nodes < 0 {
     return None

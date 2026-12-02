@@ -1,6 +1,6 @@
 ///|
 test "publication diagnostics preserve original export failure and cleanup wrapper" {
-  let fields : Map[Int, Int64] = Map([])
+  let fields : Map[Int32, Int64] = Map([])
   let emit = (tag, value) => fields[tag] = fields.get(tag).unwrap_or(0L) + value
   local_publication_failure_tags(
     @local_host.Publication(Prepare(Export(UnknownResult))),
@@ -21,7 +21,7 @@ test "publication diagnostics preserve original export failure and cleanup wrapp
 
 ///|
 test "publication diagnostics retain Work export and exact SQL cause without payload" {
-  let fields : Map[Int, Int64] = Map([])
+  let fields : Map[Int32, Int64] = Map([])
   let emit = (tag, value) => fields[tag] = fields.get(tag).unwrap_or(0L) + value
   local_publication_failure_tags(@local_host.Work(Export(UnknownResult)), emit)
   assert_eq(fields.get(10), Some(10L))

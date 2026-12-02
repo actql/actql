@@ -1,11 +1,11 @@
 ///|
 pub(all) struct RecordReadLimits {
-  max_rows : Int
-  max_properties : Int
-  max_columns : Int
-  max_request_bytes : Int
-  max_request_nodes : Int
-  max_request_depth : Int
+  max_rows : Int32
+  max_properties : Int32
+  max_columns : Int32
+  max_request_bytes : Int32
+  max_request_nodes : Int32
+  max_request_depth : Int32
 }
 
 ///|
@@ -159,7 +159,7 @@ pub fn record_read_request_object_type(request : RecordReadRequest) -> String {
 pub fn recheck_record_read_request(
   request : RecordReadRequest,
   current : PropertyCatalog,
-  max_properties : Int,
+  max_properties : Int32,
 ) -> Result[Unit, PropertyIssue] {
   recheck_property_catalog(request.catalog, current, max_properties)
 }
@@ -167,9 +167,9 @@ pub fn recheck_record_read_request(
 ///|
 fn record_read_value_wire(
   value : @admitted.CheckedValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String? {
   let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
     _ => return None
@@ -190,9 +190,9 @@ pub fn project_record_read_observation(
   request : RecordReadRequest,
   bytes : Bytes,
   limits : ObjectPageLimits,
-  max_output_bytes : Int,
-  max_output_nodes : Int,
-  max_output_depth : Int,
+  max_output_bytes : Int32,
+  max_output_nodes : Int32,
+  max_output_depth : Int32,
 ) -> Result[RecordReadObservation, RecordReadIssue] {
   if !object_page_limits_valid(limits) ||
     max_output_bytes <= 0 ||
@@ -240,7 +240,7 @@ pub fn project_record_read_observation(
     _ => return Err(IncompleteResponse)
   }
   let results = @decode.lookup(root, "results").unwrap()
-  let selectors : Map[String, Int] = Map([])
+  let selectors : Map[String, Int32] = Map([])
   let updated = []
   let key = request.targets[0].key
   let mut key_index = -1
@@ -343,8 +343,8 @@ pub fn record_read_observation_wire(
 pub fn recheck_record_read_observation(
   original : RecordReadObservation,
   current : RecordReadObservation,
-  max_properties : Int,
-  max_comparison_work : Int,
+  max_properties : Int32,
+  max_comparison_work : Int32,
 ) -> Result[Unit, RecordReadIssue] {
   if max_properties <= 0 || max_comparison_work <= 0 {
     return Err(InvalidLimits)

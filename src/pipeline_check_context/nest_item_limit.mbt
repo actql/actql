@@ -3,9 +3,9 @@
 /// it never truncates children or substitutes for recursive output admission.
 pub fn link_program_nest_item_limits(
   index : ProgramOperationResolutionIndex,
-  max_work : Int,
-  max_links : Int,
-  max_candidates : Int,
+  max_work : Int32,
+  max_links : Int32,
+  max_candidates : Int32,
 ) -> Result[ProgramOperationResolutionIndex, GroupArrayLimitIssue] {
   if max_work < 0 || max_links < 0 || max_candidates < 0 {
     return Err(InvalidLimits)
@@ -53,7 +53,7 @@ pub fn link_program_nest_item_limits(
 /// proving parent-key uniqueness; it does not bound total repeated payload size.
 pub struct NestItemLimit {
   owner : ProgramOperationResolutionIndex
-  requirement : Int
+  requirement : Int32
   site : OperationRequirementSite
   operation : @nest.CheckedNest
   parent : @pipeline.Target
@@ -63,18 +63,18 @@ pub struct NestItemLimit {
   guard_resolution : OperationScalarResolution?
   maximum : Int64
   priv candidates : Array[@capacity.TargetMembership]
-  work : Int
+  work : Int32
 }
 
 ///|
-pub fn nest_item_candidate_count(value : NestItemLimit) -> Int {
+pub fn nest_item_candidate_count(value : NestItemLimit) -> Int32 {
   value.candidates.length()
 }
 
 ///|
 pub fn nest_item_candidate_at(
   value : NestItemLimit,
-  index : Int,
+  index : Int32,
 ) -> @capacity.TargetMembership? {
   value.candidates.get(index)
 }
@@ -94,9 +94,9 @@ pub fn nest_item_limit_maximum(value : NestItemLimit) -> Int64 {
 ///|
 pub fn select_nest_item_limit(
   owner : ProgramOperationResolutionIndex,
-  requirement : Int,
-  max_work : Int,
-  max_candidates : Int,
+  requirement : Int32,
+  max_work : Int32,
+  max_candidates : Int32,
 ) -> Result[NestItemLimit, GroupArrayLimitIssue] {
   if max_work < 0 || max_candidates < 1 {
     return Err(InvalidLimits)
@@ -170,7 +170,7 @@ pub fn select_nest_item_limit(
           !physical_equal(other.pipeline, site.pipeline) {
           return Err(ForeignEvidence)
         }
-        let cost = Int::min(name.length(), bound_name.length()) + 1
+        let cost = Int32::min(name.length(), bound_name.length()) + 1
         if cost > max_work - work {
           return Err(BudgetExceeded)
         }

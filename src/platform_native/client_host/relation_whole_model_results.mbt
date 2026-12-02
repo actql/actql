@@ -18,14 +18,14 @@ priv enum NativeWholeModelBindingStage {
 
 ///|
 extern "C" fn native_model_dependency_failure(
-  stage : Int,
-  reason : Int,
+  stage : Int32,
+  reason : Int32,
 ) -> Unit = "actql_native_model_dependency_failure"
 
 ///|
 fn native_whole_model_binding_issue(
   stage : NativeWholeModelBindingStage,
-  reason? : Int = 0,
+  reason~ : Int32 = 0,
 ) -> NativeClientSourceWorkIssue {
   let number = match stage {
     ProducerOutput => 1
@@ -48,7 +48,7 @@ fn native_whole_model_binding_issue(
 ///|
 fn native_whole_model_invocation_reason(
   issue : @host.ClientEffectLocalInvocationIssue,
-) -> Int {
+) -> Int32 {
   match issue {
     MissingUnit => 1
     NotSourceFree => 2
@@ -66,11 +66,11 @@ fn native_whole_model_invocation_reason(
 /// exact selected Model Reads and completed outputs. Each receiver accepts only its
 /// own view of the already issued producer Result.
 pub(all) struct NativeWholeModelResults {
-  scope : (Int) -> @host.ClientModelReadScope?
-  completed : (Int) -> @infer.OutputUse?
+  scope : (Int32) -> @host.ClientModelReadScope?
+  completed : (Int32) -> @infer.OutputUse?
   retention : @publication.PublicationContract
   retain : (
-    Int,
+    Int32,
     NativeWholeModelResultInputs,
     (@execution.ExecutionCapacity) -> Bool,
   ) -> Bool
@@ -79,10 +79,10 @@ pub(all) struct NativeWholeModelResults {
 ///|
 pub type NativeWholeModelResultInputs = Array[
   (
-    Int,
+    Int32,
     @host.ClientWholeLocalResultArtifact,
     @host.ClientWholeLocalResultManifest,
-    Int,
+    Int32,
     @execution.ProducerRead,
   ),
 ]
@@ -256,9 +256,9 @@ fn NativeClientRelationFileWork::whole_model_producer_funding(
 
 ///|
 fn native_whole_result_controls(
-  tasks : Int,
-  sources : Int,
-  units : Int,
+  tasks : Int32,
+  sources : Int32,
+  units : Int32,
   imports : Int64,
 ) -> @execution.ExecutionCapacity? {
   let tasks = tasks.to_int64()
@@ -303,7 +303,9 @@ fn native_whole_result_controls(
 }
 
 ///|
-fn native_whole_producer_controls(count : Int) -> @execution.ExecutionCapacity? {
+fn native_whole_producer_controls(
+  count : Int32,
+) -> @execution.ExecutionCapacity? {
   let count = count.to_int64()
   @execution.preparation_representation_cost({
     record_headers: 2L + 16L * count,
@@ -320,8 +322,8 @@ fn NativeClientRelationFileWork::whole_model_outcome(
   producer : NativeWholeModelProducer,
   held : @infer.OutputUse,
   plan : @host.ClientInferPlanGraph,
-  quantum : Int,
-  max_rounds : Int,
+  quantum : Int32,
+  max_rounds : Int32,
   funding : NativeWholeModelProducerFunding,
 ) -> Result[
   @execution.CompletedRelationExportReceipt,
@@ -399,10 +401,10 @@ fn NativeClientRelationFileWork::materialize_whole_model_invocation(
   held : @infer.OutputUse,
   plan : @host.ClientInferPlanGraph,
   scope : @host.ClientModelReadScope,
-  quantum : Int,
-  max_rounds : Int,
+  quantum : Int32,
+  max_rounds : Int32,
   funding : NativeWholeModelProducerFunding,
-  fund_original : (Int) -> Bool,
+  fund_original : (Int32) -> Bool,
   fund_body : (String, @encode.EncodingConstructionGeometry) -> Bool,
 ) -> Result[@host.ClientWholeLocalUnitInvocation, NativeClientSourceWorkIssue] {
   guard @infer.borrow_original_live_host_output(
@@ -474,12 +476,12 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
   configuration : NativeWholeModelResults,
   plans : Array[@host.ClientInferPlanGraph],
   sources : @host.ClientInferComposedSources,
-  receiver : Int,
-  unit : Int,
-  count : Int,
+  receiver : Int32,
+  unit : Int32,
+  count : Int32,
   cached : FixedArray[NativeWholeModelProducer?],
-  quantum : Int,
-  max_rounds : Int,
+  quantum : Int32,
+  max_rounds : Int32,
   funding : NativeWholeModelProducerFunding,
 ) -> Result[NativeWholeModelProducer, NativeClientSourceWorkIssue] {
   let mut modeled = None
@@ -538,7 +540,7 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
     .map(funding.retain)
     .unwrap_or(false)
   }
-  let fund_sources = (length : Int) => {
+  let fund_sources = (length : Int32) => {
     if length <= 0 || self.require_current() is Err(_) {
       return false
     }
@@ -671,15 +673,15 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
 fn NativeClientRelationFileWork::stage_whole_model_results(
   self : Self,
   managed : @local.ClientInstalledManagedRun,
-  task : Int,
+  task : Int32,
   selected : @local.LocalWholeTaskPreparation,
   plans : Array[@host.ClientInferPlanGraph],
   sources : Array[@host.ClientInferComposedSources],
   configuration : NativeWholeModelResults,
   cached : FixedArray[NativeWholeModelProducer?],
-  quantum : Int,
-  max_rounds : Int,
-  max_entries : Int,
+  quantum : Int32,
+  max_rounds : Int32,
+  max_entries : Int32,
   funding : NativeWholeModelProducerFunding,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   guard @local.local_whole_task_preparation_matches(selected, self.run, task) &&

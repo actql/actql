@@ -11,13 +11,21 @@ test "GoogleSQL Unicode scalar spellings and quoted octet alias share unary iden
       assert_eq(emit(spelling + "(@p)"), "{\"" + tag + "\":{\"$param\":\"p\"}}")
       for args in ["", "1,2"] {
         assert_true(
-          @query_expression.lower(fixture(spelling + "(" + args + ")"), _ => None, limits())
+          @query_expression.lower(
+            fixture(spelling + "(" + args + ")"),
+            _ => None,
+            limits(),
+          )
           is Err({ issue: InvalidArguments, .. }),
         )
       }
     }
     assert_true(
-      @query_expression.lower(fixture("ACTQL." + name + "(1)"), _ => None, limits())
+      @query_expression.lower(
+        fixture("ACTQL." + name + "(1)"),
+        _ => None,
+        limits(),
+      )
       is Err({ issue: UnsupportedFunction, .. }),
     )
   }

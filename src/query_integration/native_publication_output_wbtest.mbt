@@ -86,7 +86,7 @@ fn prepare_native_publication_local_run() -> (
 ///|
 fn prepare_native_publication_retained_local_run(
   retained_root : String,
-  max_file_bytes? : Int64 = 100000L,
+  max_file_bytes~ : Int64 = 100000L,
 ) -> (
   @strategy.CapturedDAG,
   @native_host.NativeStandardStrategyRun,
@@ -115,7 +115,7 @@ fn prepare_native_publication_retained_local_run(
 fn prepare_native_publication_duckdb_run(
   library_path : String,
   retained_root? : String,
-  max_file_bytes? : Int64 = 100000L,
+  max_file_bytes~ : Int64 = 100000L,
 ) -> (
   @strategy.CapturedDAG,
   @native_host.NativeStandardStrategyRun,
@@ -198,7 +198,7 @@ fn prepare_native_publication_duckdb_run(
 ///|
 fn native_publication_retention(
   token : String,
-  index : Int,
+  index : Int32,
 ) -> @publication.PublicationContract {
   let suffix = index.to_string()
   native_publication_contract(
@@ -455,7 +455,7 @@ fn verify_native_publication_run(
   root : String,
   strategy_runtime_owner : @native_host.NativeStandardStrategyRun,
   query_issuer : @mock.MockQueryIssuer,
-  expected_runtime_tasks : Int,
+  expected_runtime_tasks : Int32,
 ) -> Unit raise {
   let graph = @strategy.captured_dag_graph(run)
   let (run_context, retentions, intent, occurrence) = native_publication_run_context(
@@ -520,8 +520,8 @@ fn verify_native_publication_run(
       abort("native standard no strategy")
     Err(
       @native_host.Strategy(
-        @native_host.Dispatch(@dbhost.Run(@strategy.Physical(issue)))
-      )
+        @native_host.Dispatch(@dbhost.Run(@strategy.Physical(issue))),
+      ),
     ) =>
       match issue {
         @resources.TransferLimit => abort("native Local transfer limit")
@@ -1366,8 +1366,8 @@ test "native Remote Site executes registered Local and DuckDB tasks" {
     is Err(
       @native_remote_agent.RuntimeObserved(
         @native_remote_runtime.Physical("foreign-input-binding"),
-        _
-      )
+        _,
+      ),
     ) else {
     fail("foreign input binding did not fail through the Agent")
   }
@@ -1403,8 +1403,8 @@ test "native Remote Site executes registered Local and DuckDB tasks" {
     is Err(
       @native_remote_agent.RuntimeObserved(
         @native_remote_runtime.Physical("standard-input-pending"),
-        _
-      )
+        _,
+      ),
     ) else {
     fail("pending input cleanup did not fail through the Agent")
   }
@@ -1441,8 +1441,8 @@ test "native Remote Site executes registered Local and DuckDB tasks" {
     is Err(
       @native_remote_agent.RuntimeObserved(
         @native_remote_runtime.Physical("foreign-input-binding"),
-        _
-      )
+        _,
+      ),
     ) else {
     fail("Source binding substitution did not fail before acquisition")
   }

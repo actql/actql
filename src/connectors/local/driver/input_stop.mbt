@@ -10,7 +10,7 @@ priv enum LocalManagedInputStopPhase {
 /// Progress over existing input owners; revocation does not release their roots.
 priv struct LocalManagedInputStop {
   mut phase : LocalManagedInputStopPhase
-  mut index : Int
+  mut index : Int32
   mut advancing : Bool
 }
 

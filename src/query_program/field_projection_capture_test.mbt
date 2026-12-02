@@ -207,8 +207,8 @@ test "captured original Salesforce UPDATE text retains its scalar Result and Par
     match result {
       Err(
         Computation(
-          Source(SourceView(Program(Program(Order(stage, ResultOrder(order))))))
-        )
+          Source(SourceView(Program(Program(Order(stage, ResultOrder(order)))))),
+        ),
       ) =>
         fail(
           "original UPDATE capture stage " +

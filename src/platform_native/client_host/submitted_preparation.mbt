@@ -55,8 +55,8 @@ pub fn prepare_native_client_submitted_program(
   context : @query.Context?,
   evidence : Array[@context.StageCapacityInput],
   limits : @host.ClientEffectComputationLimits,
-  source_path? : String = "<source>",
-  table_writes? : Array[@query.TableWriteBinding] = [],
+  source_path~ : String = "<source>",
+  table_writes~ : Array[@query.TableWriteBinding] = [],
 ) -> Result[
   NativeClientSubmittedPreparation,
   NativeClientSubmittedPreparationIssue,

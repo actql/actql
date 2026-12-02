@@ -11,16 +11,16 @@ fn complete_tree_json_literal(text : String) -> @admitted.Value {
 fn assert_complete_tree_json_order(
   left : @admitted.Value,
   right : @admitted.Value,
-  expected : Int,
-  work : Int,
-  slots : Int,
-  frames : Int,
-  quantum : Int,
+  expected : Int32,
+  work : Int32,
+  slots : Int32,
+  frames : Int32,
+  quantum : Int32,
 ) -> Unit raise {
   let control : ControlBudget = { remaining: work, max_frames: frames, }
   let workspace = row_workspace(slots)
   let cursor = start_complete_tree_comparison(left, right, control, workspace).unwrap()
-  let mut result : Result[Int?, OrderingIssue] = Ok(None)
+  let mut result : Result[Int32?, OrderingIssue] = Ok(None)
   for _ in 0..<1000 {
     for _ in 0..<quantum {
       let remaining = control.remaining
@@ -172,7 +172,7 @@ test "JSON complete tree comparison keeps exact limits and releases its frames" 
     let control : ControlBudget = { remaining: work, max_frames: 1, }
     let workspace = row_workspace(2)
     let cursor = start_complete_tree_comparison(left, right, control, workspace).unwrap()
-    let mut result : Result[Int?, OrderingIssue] = Ok(None)
+    let mut result : Result[Int32?, OrderingIssue] = Ok(None)
     for _ in 0..<10 {
       result = advance_complete_tree_comparison(cursor, control)
       if !(result is Ok(None)) {

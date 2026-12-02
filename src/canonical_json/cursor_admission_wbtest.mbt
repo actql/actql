@@ -18,12 +18,11 @@ fn canonical_cursor(text : String) -> @decode.Cursor {
 ///|
 fn complete_cursor(
   admission : CursorAdmission,
-) -> (CanonicalValue, Int, Int) raise CanonicalFailure {
+) -> (CanonicalValue, Int32, Int32) raise CanonicalFailure {
   for _ in 0..<10000 {
     match advance_cursor_admission(admission) {
       CursorAdmissionContinue => ()
-      CursorAdmissionComplete(value, nodes, text) =>
-        return (value, nodes, text)
+      CursorAdmissionComplete(value, nodes, text) => return (value, nodes, text)
       CursorAdmissionFailed(issue) => raise issue
       CursorAdmissionTerminal => abort("premature canonical admission terminal")
     }

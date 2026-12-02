@@ -240,9 +240,9 @@ pub fn mark_quantities_uncertain(
 pub fn observe_quantities(
   ledger : Ledger,
   reservation : Reservation,
-  tokens? : Int64? = None,
-  cost_units? : Int64? = None,
-  duration_ms? : Int64? = None,
+  tokens~ : Int64? = None,
+  cost_units~ : Int64? = None,
+  duration_ms~ : Int64? = None,
 ) -> Result[Unit, LedgerIssue] {
   match reservation_check(ledger, reservation) {
     Err(issue) => return Err(issue)

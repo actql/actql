@@ -4,13 +4,13 @@
 #export_name("managedTakeCompileFixture")
 pub fn managed_take_compile_fixture(
   source : OwnedFixedFixture,
-  output : @execution.ManagedCompletedOutput[Int],
+  output : @execution.ManagedCompletedOutput[Int32],
   count : Int64,
   offset : Int64,
   table : String,
   ordinal : String,
   occurrence_alias : String,
-  sql_bytes : Int,
+  sql_bytes : Int32,
   rename_ordinal : Bool,
 ) -> Array[String] raise {
   let steps = "[{\"take\":{\"count\":" +
@@ -31,7 +31,7 @@ pub fn managed_take_compile_fixture(
 #export_name("managedTakeChainCompileFixture")
 pub fn managed_take_chain_compile_fixture(
   source : OwnedFixedFixture,
-  output : @execution.ManagedCompletedOutput[Int],
+  output : @execution.ManagedCompletedOutput[Int32],
   steps : String,
 ) -> Array[String] raise {
   managed_take_compile_steps(
@@ -42,12 +42,12 @@ pub fn managed_take_chain_compile_fixture(
 ///|
 fn managed_take_compile_steps(
   source : OwnedFixedFixture,
-  output : @execution.ManagedCompletedOutput[Int],
+  output : @execution.ManagedCompletedOutput[Int32],
   steps : String,
   table : String,
   ordinal : String,
   occurrence_alias : String,
-  sql_bytes : Int,
+  sql_bytes : Int32,
 ) -> Array[String] raise {
   let producer = @duckdb.fixed_query_owner(
     @duckdb.fixed_compute_query(source.compute),

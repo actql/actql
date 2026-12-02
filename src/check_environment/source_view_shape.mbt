@@ -1,16 +1,16 @@
 ///|
 priv enum SourceViewRule {
   SVObject(Array[(String, Bool, SourceViewRule)])
-  SVArray(Int, Bool, SourceViewRule)
-  SVText(Int, Array[String], Bool)
+  SVArray(Int32, Bool, SourceViewRule)
+  SVText(Int32, Array[String], Bool)
   SVBoolean(Bool?)
   SVPositiveInteger
 }
 
 ///|
 pub(all) struct SourceViewShapeLimits {
-  max_work : Int
-  max_views : Int
+  max_work : Int32
+  max_views : Int32
 }
 
 ///|
@@ -35,7 +35,7 @@ pub(all) struct SourceViewShapeIssue {
 struct SourceViewShapes {
   values : ProtocolValueContracts
   views : Array[Member]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -45,7 +45,7 @@ priv suberror ViewShapeStop {
 
 ///|
 priv struct ViewShapeBudget {
-  mut left : Int
+  mut left : Int32
 }
 
 ///|
@@ -59,7 +59,7 @@ fn[T] sv_fail(
 ///|
 fn sv_charge(
   b : ViewShapeBudget,
-  n : Int,
+  n : Int32,
   c : @decode.Cursor,
 ) -> Unit raise ViewShapeStop {
   if n > b.left {
@@ -71,7 +71,7 @@ fn sv_charge(
 ///|
 priv enum ViewShapeFrame {
   SVVisit(@decode.Cursor, SourceViewRule)
-  SVNext(@decode.Cursor, Int, Int, SourceViewRule, Map[String, Bool]?)
+  SVNext(@decode.Cursor, Int32, Int32, SourceViewRule, Map[String, Bool]?)
 }
 
 ///|
@@ -200,8 +200,8 @@ fn validate_view_shape(
 /// output Carrier compatibility and publisher authority remain separate.
 pub fn check_source_view_acquisition_shape(
   source : @decode.Cursor,
-  max_work : Int,
-) -> Result[Int, SourceViewShapeIssue] {
+  max_work : Int32,
+) -> Result[Int32, SourceViewShapeIssue] {
   if max_work < 0 {
     return Err({ kind: InvalidLimits, source: None, })
   }
@@ -229,8 +229,8 @@ pub fn check_source_view_acquisition_shape(
 /// Schema field association and current reference authority remain separate.
 pub fn check_source_view_resource_identity_shape(
   source : @decode.Cursor,
-  max_work : Int,
-) -> Result[Int, SourceViewShapeIssue] {
+  max_work : Int32,
+) -> Result[Int32, SourceViewShapeIssue] {
   if max_work < 0 {
     return Err({ kind: InvalidLimits, source: None, })
   }
@@ -269,7 +269,7 @@ pub fn check_source_view_shapes(
 pub fn observe_source_view_shapes(
   values : ProtocolValueContracts,
   limits : SourceViewShapeLimits,
-) -> (Result[SourceViewShapes, SourceViewShapeIssue], Int) {
+) -> (Result[SourceViewShapes, SourceViewShapeIssue], Int32) {
   if limits.max_work < 0 || limits.max_views < 0 {
     return (Err({ kind: InvalidLimits, source: None, }), 0)
   }
@@ -309,11 +309,11 @@ pub fn source_view_shape_values(v : SourceViewShapes) -> ProtocolValueContracts 
 }
 
 ///|
-pub fn source_view_shape_at(v : SourceViewShapes, i : Int) -> Member? {
+pub fn source_view_shape_at(v : SourceViewShapes, i : Int32) -> Member? {
   v.views.get(i)
 }
 
 ///|
-pub fn source_view_shape_usage(v : SourceViewShapes) -> (Int, Int) {
+pub fn source_view_shape_usage(v : SourceViewShapes) -> (Int32, Int32) {
   (v.work, v.views.length())
 }

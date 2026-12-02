@@ -44,9 +44,9 @@ pub fn local_csv_page_issue_code(issue : LocalCsvPageIssue) -> String {
 ///|
 priv struct LocalCsvCursor {
   bytes : Bytes
-  mut offset : Int
-  width : Int
-  max_field_bytes : Int
+  mut offset : Int32
+  width : Int32
+  max_field_bytes : Int32
 }
 
 ///|
@@ -144,10 +144,10 @@ pub fn encode_local_csv_page(
   column_names : Array[String],
   integer_columns : Array[Bool],
   keys : Array[String],
-  max_bytes : Int,
-  max_field_bytes : Int,
-  max_rows : Int,
-  max_page_bytes : Int,
+  max_bytes : Int32,
+  max_field_bytes : Int32,
+  max_rows : Int32,
+  max_page_bytes : Int32,
 ) -> Result[String, LocalCsvPageIssue] {
   if max_bytes <= 0 || max_field_bytes <= 0 || max_rows <= 0 {
     return Err(InvalidLocalCsvLimits)
@@ -183,7 +183,7 @@ pub fn encode_local_csv_page(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let header_positions : Map[String, Int] = Map([])
+  let header_positions : Map[String, Int32] = Map([])
   let exact_integers : Array[Bool] = []
   for index in 0..<width {
     let name = header[index]
@@ -194,7 +194,7 @@ pub fn encode_local_csv_page(
     header_positions[name] = index
     exact_integers.push(integer)
   }
-  let key_fields : Array[Int] = []
+  let key_fields : Array[Int32] = []
   for key in keys {
     guard header_positions.get(key) is Some(index) &&
       !key_fields.contains(index) else {

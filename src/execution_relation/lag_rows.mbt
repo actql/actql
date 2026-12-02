@@ -5,7 +5,7 @@ fn[T : RelationRows] evaluate_lag_rows(
   kernel : @lower.PreparedKernel,
   input : T,
   output_id : String,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -30,7 +30,7 @@ fn[T : RelationRows] evaluate_lag_rows(
     !reserve_slots(workspace, count) {
     return Err(RowLimit)
   }
-  let ordinals : Map[String, Int] = Map([])
+  let ordinals : Map[String, Int32] = Map([])
   for index in 0..<width {
     if !spend_control(control, 1) || !spend_control_text(control, names[index]) {
       return Err(RowLimit)

@@ -22,8 +22,8 @@ pub fn[I] begin_request_result_read_wire(
   owner : ClientRequestPreparation[I],
   input : I,
   payload_bytes : Int64,
-  row_count : Int,
-  preserve_window? : Bool = false,
+  row_count : Int32,
+  preserve_window~ : Bool = false,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard owner.phase == ResultRead &&
     owner.result_read is Some(read) &&
@@ -88,8 +88,8 @@ pub fn[I] begin_request_result_read_wire(
 pub fn[I] grow_request_result_read_frame(
   owner : ClientRequestPreparation[I],
   input : I,
-  units : Int,
-) -> Result[(Int, Int), ClientRequestPreparationIssue] {
+  units : Int32,
+) -> Result[(Int32, Int32), ClientRequestPreparationIssue] {
   guard owner.phase == ResultRead &&
     owner.result_read is Some(read) &&
     read.wire_work is Some(_) &&
@@ -106,14 +106,14 @@ pub fn[I] grow_request_result_read_frame(
   if units <= read.row_units {
     return Ok((read.row_units, read.window))
   }
-  let high = Int::min(
+  let high = Int32::min(
     read.max_row,
-    Int::max(
+    Int32::max(
       units,
       if read.row_units > read.max_row / 2 {
         read.max_row
       } else {
-        Int::max(32, read.row_units * 2)
+        Int32::max(32, read.row_units * 2)
       },
     ),
   )
@@ -196,8 +196,8 @@ pub fn[I] begin_request_result_read_wire_row(
 pub fn[I] advance_request_result_read_wire_row(
   owner : ClientRequestPreparation[I],
   input : I,
-  quantum : Int,
-) -> Result[(Bool, Int, Int), ClientRequestPreparationIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32, Int32), ClientRequestPreparationIssue] {
   guard owner.phase == ResultRead &&
     owner.result_read is Some(read) &&
     read.wire_work is Some(work) &&
@@ -226,8 +226,8 @@ pub fn[I] advance_request_result_read_wire_row(
     Ok(_) => ()
   }
   owner.phase = Selecting
-  let result : Result[Int?, ClientRequestPreparationIssue] = (fn() -> Result[
-    Int?,
+  let result : Result[Int32?, ClientRequestPreparationIssue] = (fn() -> Result[
+    Int32?,
     ClientRequestPreparationIssue,
   ] {
     let poll = match @source.advance_json_source_preflight(cursor, quantum) {

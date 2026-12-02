@@ -28,11 +28,11 @@ pub fn json_pick_output(value : PreparedJsonPick) -> String {
 }
 
 ///|
-pub fn json_pick_path_count(value : PreparedJsonPick) -> Int {
+pub fn json_pick_path_count(value : PreparedJsonPick) -> Int32 {
   value.path.length()
 }
 
 ///|
-pub fn json_pick_path_at(value : PreparedJsonPick, index : Int) -> String? {
+pub fn json_pick_path_at(value : PreparedJsonPick, index : Int32) -> String? {
   value.path.get(index)
 }

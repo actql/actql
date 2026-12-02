@@ -1,7 +1,7 @@
 ///|
 fn native_projection_run(
   cursor : NativeDecisionProjection,
-  quantum : Int,
+  quantum : Int32,
 ) -> NativeDecisionRequest raise {
   for _ in 0..<2000 {
     for _ in 0..<quantum {

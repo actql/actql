@@ -2,8 +2,8 @@
 fn normalization_materials_admit(
   wire : String,
   run : String,
-  original? : ClientEffectIssuedNormalizationMaterials? = None,
-  expected_request? : ClientRequestIdentity? = None,
+  original~ : ClientEffectIssuedNormalizationMaterials? = None,
+  expected_request~ : ClientRequestIdentity? = None,
 ) -> ClientEffectRunMaterials {
   let (_, _, limits) = client_composed_effect_base_fixture()
   admit_client_effect_run_materials(
@@ -231,8 +231,8 @@ test "ordinary material admission cannot silently discard Effect normalization c
 fn normalization_materials_untrusted_admission(
   wire : String,
   run : String,
-  original? : ClientEffectIssuedNormalizationMaterials? = None,
-  expected_request? : ClientRequestIdentity? = None,
+  original~ : ClientEffectIssuedNormalizationMaterials? = None,
+  expected_request~ : ClientRequestIdentity? = None,
 ) -> Result[ClientEffectRunMaterials, ClientEffectRunMaterialsIssue] {
   let (_, _, limits) = client_composed_effect_base_fixture()
   admit_client_effect_run_materials(

@@ -17,9 +17,9 @@ pub(all) enum DecimalTextIssue {
 /// calling; this additional input ceiling is not funding or read authority.
 pub fn normalize_decimal_text(
   lexeme : String,
-  precision : Int,
-  scale : Int,
-  max_input_units : Int,
+  precision : Int32,
+  scale : Int32,
+  max_input_units : Int32,
 ) -> Result[String, DecimalTextIssue] {
   if precision < 1 ||
     precision > 38 ||
@@ -136,7 +136,7 @@ pub fn normalize_decimal_text(
 fn decimal_fixed_scale_text(
   coefficient : String,
   negative : Bool,
-  scale : Int,
+  scale : Int32,
 ) -> String {
   let padded = if coefficient.length() <= scale {
     "0".repeat(scale + 1 - coefficient.length()) + coefficient

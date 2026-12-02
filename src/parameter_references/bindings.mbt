@@ -12,21 +12,21 @@ struct BoundIndex {
   index : Index
   values : @parameter.BoundValues
   selected : Array[@parameter.BoundParameter]
-  work : Int
+  work : Int32
 }
 
 ///|
 struct PreparedValues {
   values : @parameter.BoundValues
   names : Map[String, @parameter.BoundParameter]
-  work : Int
+  work : Int32
 }
 
 ///|
 /// Build one reusable name index for an immutable admitted binding set.
 pub fn prepare_values(
   values : @parameter.BoundValues,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[PreparedValues, BindingIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -44,7 +44,7 @@ pub fn prepare_values(
 }
 
 ///|
-pub fn prepared_work(value : PreparedValues) -> Int {
+pub fn prepared_work(value : PreparedValues) -> Int32 {
   value.work
 }
 
@@ -71,7 +71,7 @@ pub fn prepared_value_for(
 pub fn bind_prepared(
   index : Index,
   prepared : PreparedValues,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[BoundIndex, BindingIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -101,7 +101,7 @@ pub fn bind_prepared(
 pub fn bind_values(
   index : Index,
   values : @parameter.BoundValues,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[BoundIndex, BindingIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -131,17 +131,20 @@ pub fn bound_values(v : BoundIndex) -> @parameter.BoundValues {
 }
 
 ///|
-pub fn binding_work(v : BoundIndex) -> Int {
+pub fn binding_work(v : BoundIndex) -> Int32 {
   v.work
 }
 
 ///|
-pub fn used_value_count(v : BoundIndex) -> Int {
+pub fn used_value_count(v : BoundIndex) -> Int32 {
   v.selected.length()
 }
 
 ///|
-pub fn used_value_at(v : BoundIndex, index : Int) -> @parameter.BoundParameter? {
+pub fn used_value_at(
+  v : BoundIndex,
+  index : Int32,
+) -> @parameter.BoundParameter? {
   v.selected.get(index)
 }
 

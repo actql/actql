@@ -3,8 +3,8 @@
 // Content compiler/adoption. Resource and installation are explicit fixtures;
 // no Account/Source IO/Store/ordinary Host acceptance follows from this case.
 struct RequestKeyedConstructorFixture {
-  parent : ClientRequestPreparation[Array[Int]]
-  input : Array[Int]
+  parent : ClientRequestPreparation[Array[Int32]]
+  input : Array[Int32]
   prepared : @publication_host.PreparedClientProgram
   original : (
     SplitKeyedContentLimitsFixture,
@@ -27,7 +27,7 @@ struct RequestKeyedConstructorFixture {
 
 ///|
 fn request_keyed_constructor_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> RequestKeyedConstructorFixture raise {
   let (parent, input, prepared, original) = request_content_compile_fixture(
     current~,
@@ -85,7 +85,7 @@ fn request_keyed_constructor_fixture(
 ///|
 fn request_keyed_constructor(
   fixture : RequestKeyedConstructorFixture,
-  protocol? : String = original_row_query_contract_fixture,
+  protocol~ : String = original_row_query_contract_fixture,
 ) -> ClientInstalledManagedKeyedPreparation raise ClientRequestProgramPlanIssue {
   prepare_request_keyed_content_plan(
     fixture.parent,
@@ -152,9 +152,8 @@ test "keyed Content constructs one Query and retains its actual prefix on the sa
     @execution.execution_capacity_execution_bytes(prefix.capacity),
   )
   assert_true(
-    (Ok(request_keyed_constructor(fixture)) catch {
-      issue => Err(issue)
-    }) is Err(Preparation(ForeignOriginal)),
+    (Ok(request_keyed_constructor(fixture)) catch { issue => Err(issue) })
+    is Err(Preparation(ForeignOriginal)),
   )
   let compilation = prepare_request_keyed_serialization_compilation(
     parent,
@@ -258,9 +257,8 @@ test "keyed Content current refusal precedes original Query and prefix construct
   let before = request_preparation_accounting(fixture.parent)
   armed.val = true
   assert_true(
-    (Ok(request_keyed_constructor(fixture)) catch {
-      issue => Err(issue)
-    }) is Err(Preparation(Capacity(_))),
+    (Ok(request_keyed_constructor(fixture)) catch { issue => Err(issue) })
+    is Err(Preparation(Capacity(_))),
   )
   armed.val = false
   assert_true(calls.val > 0)
@@ -284,7 +282,8 @@ test "keyed Content protocol failure keeps its grown constructor debit and never
   assert_true(
     (Ok(request_keyed_constructor(fixture, protocol="{}")) catch {
       issue => Err(issue)
-    }) is Err(ContentSource(_)),
+    })
+    is Err(ContentSource(_)),
   )
   let after = request_preparation_accounting(fixture.parent)
   assert_true(after.4 > before.4 && after.5 > before.5)
@@ -293,9 +292,8 @@ test "keyed Content protocol failure keeps its grown constructor debit and never
     fixture.parent.program_content is NoContent,
   )
   assert_true(
-    (Ok(request_keyed_constructor(fixture)) catch {
-      issue => Err(issue)
-    }) is Err(Preparation(ForeignOriginal)),
+    (Ok(request_keyed_constructor(fixture)) catch { issue => Err(issue) })
+    is Err(Preparation(ForeignOriginal)),
   )
   assert_false(
     @resources.return_preparation_body_borrow(fixture.holder).unwrap(),

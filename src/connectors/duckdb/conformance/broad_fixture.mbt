@@ -1,7 +1,7 @@
 ///|
 struct BroadFixture {
   scan : @duckdb.BroadScan
-  retention_nodes : Int
+  retention_nodes : Int32
   mut table : @duckdb.BroadTable?
   mut receiver : @duckdb.BroadReceiving?
   mut captured : @execution.CapturedRows?
@@ -9,7 +9,7 @@ struct BroadFixture {
 
 ///|
 #export_name("broadCreate")
-pub fn broad_create(retention_nodes : Int) -> BroadFixture {
+pub fn broad_create(retention_nodes : Int32) -> BroadFixture {
   // Reuse this fixture's public checked owner, not a native execution result.
   let owner = @duckdb.native_query_owner(
     @duckdb.native_scan_query(@duckdb.native_receiving_scan(create())),
@@ -30,7 +30,7 @@ pub fn broad_sql(value : BroadFixture, metadata : Bool) -> String {
 
 ///|
 #export_name("broadParameter")
-pub fn broad_parameter(value : BroadFixture, index : Int) -> String {
+pub fn broad_parameter(value : BroadFixture, index : Int32) -> String {
   try {
     let writer = @encode.writer(1000, 100, 10)
     @duckdb.emit_physical_parameter(
@@ -47,7 +47,7 @@ pub fn broad_parameter(value : BroadFixture, index : Int) -> String {
 #export_name("broadMetadata")
 pub fn broad_metadata(
   value : BroadFixture,
-  rows : Int,
+  rows : Int32,
   names : String,
   data : String,
 ) -> Bool {
@@ -87,7 +87,7 @@ pub fn broad_begin(value : BroadFixture, names : String) -> Bool {
 
 ///|
 #export_name("broadAccept")
-pub fn broad_accept(value : BroadFixture, rows : Int, data : String) -> Bool {
+pub fn broad_accept(value : BroadFixture, rows : Int32, data : String) -> Bool {
   @duckdb.accept_broad_chunk(value.receiver.unwrap(), rows, columns(data))
   is Ok(_)
 }

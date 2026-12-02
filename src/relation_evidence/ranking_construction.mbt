@@ -13,9 +13,9 @@ pub(all) struct RankingReadConstructionInventory {
 ///|
 pub fn ranking_scores_construction_inventory(
   geometry : @decode.SubtreeGeometry,
-  scores : Int,
+  scores : Int32,
   total_field_name_utf16_units : Int64,
-  max_field_name_utf16_units : Int,
+  max_field_name_utf16_units : Int32,
 ) -> RankingReadConstructionInventory? {
   let g = geometry
   if scores < 0 ||

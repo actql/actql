@@ -12,7 +12,18 @@ test "publication preflight checks cumulative occupancy and each cap" {
 ///|
 test "publication preflight cannot overflow or accept negative occupancy" {
   let maximum = 9223372036854775807L
-  let exact : FixedArray[Int64] = [maximum - 1L, 0L, 1L, 0L, 0L, 0L, maximum, 0L, 0L, 0L]
+  let exact : FixedArray[Int64] = [
+    maximum - 1L,
+    0L,
+    1L,
+    0L,
+    0L,
+    0L,
+    maximum,
+    0L,
+    0L,
+    0L,
+  ]
   assert_true(publication_capacity_preflight_fits(exact))
   exact[4] = 1L
   assert_false(publication_capacity_preflight_fits(exact))

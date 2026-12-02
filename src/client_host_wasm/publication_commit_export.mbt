@@ -2,15 +2,15 @@
 #derive(Eq)
 priv enum PublicationCommitExportProjection {
   Candidate
-  StorageWindow(Int)
+  StorageWindow(Int32)
   IndexKey
-  ObservedIndex(Int)
-  ObservedRunState(Int)
-  SDKMeasuredRunState(Int, Int, Int, Bool)
-  SDKReadDeliveryStorage(Int, Int)
-  SDKReadDeliveryLookup(Int, Int)
-  SDKPayloadChunk(Int, Int, Int)
-  SDKTerminalStorage(Int, Bool)
+  ObservedIndex(Int32)
+  ObservedRunState(Int32)
+  SDKMeasuredRunState(Int32, Int32, Int32, Bool)
+  SDKReadDeliveryStorage(Int32, Int32)
+  SDKReadDeliveryLookup(Int32, Int32)
+  SDKPayloadChunk(Int32, Int32, Int32)
+  SDKTerminalStorage(Int32, Bool)
   InspectedDependencies
 }
 
@@ -18,7 +18,7 @@ priv enum PublicationCommitExportProjection {
 /// Borrow the original validator's accepted candidate, never Store authority.
 /// The parent retains the original commit input and completed Result custody.
 priv struct StoredPublicationCommitExport {
-  publication : Int
+  publication : Int32
   slot : @buffers.BufferSlot
   mut projection : PublicationCommitExportProjection?
   mut invoked : Bool
@@ -32,17 +32,17 @@ priv struct StoredPublicationCommitExport {
   mut sdk_first_delivery_workspace : @resources.SharedCapacity?
   mut sdk_saved_driver : @local_run.LocalSavedReadPlan?
   mut sdk_delivery_first : @local_run.LocalSDKReadDeliveryPreparation?
-  mut sdk_delivery_write : (Int64, (Int, Int64)?)
-  mut sdk_payload_outcome : Result[@local_run.LocalSDKPayloadEncoding, Int]?
+  mut sdk_delivery_write : (Int64, (Int32, Int64)?)
+  mut sdk_payload_outcome : Result[@local_run.LocalSDKPayloadEncoding, Int32]?
   mut sdk_payload_invoked : Bool
   mut sdk_live_return : (
     @host.ClientLocalSDKLiveReturn,
-    Int,
+    Int32,
     @resources.CapacityReservation,
   )?
-  mut sdk_payload_parent : Int?
+  mut sdk_payload_parent : Int32?
   mut sdk_payload_confirmed : Int64?
-  mut sdk_payload_record : (Int, Int, Int)?
+  mut sdk_payload_record : (Int32, Int32, Int32)?
   mut sdk_payload_terminal : @local_run.LocalSDKDeliveryTerminal?
   mut sdk_run_state_update : @host.ClientSavedRunStateUpdate?
   mut sdk_run_state_update_capacity : @resources.CapacityReservation?
@@ -52,10 +52,10 @@ priv struct StoredPublicationCommitExport {
 ///|
 pub fn reserve_publication_commit_export(
   nonce : Int64,
-  publication : Int,
-  physical_ticket : Int,
+  publication : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   reserve_bounded_publication_commit_export(
     nonce, publication, physical_ticket, 1048576, physical_copy_bytes,
   )
@@ -67,11 +67,11 @@ pub fn reserve_publication_commit_export(
 /// original view/current and refuses a wire larger than this reserved buffer.
 pub fn reserve_bounded_publication_commit_export(
   nonce : Int64,
-  publication : Int,
-  physical_ticket : Int,
-  max_wire_bytes : Int,
+  publication : Int32,
+  physical_ticket : Int32,
+  max_wire_bytes : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   if max_wire_bytes < 1 ||
     max_wire_bytes > @publication.PUBLICATION_STORE_MAX_WINDOW_BYTES {
     return -3
@@ -86,7 +86,7 @@ pub fn reserve_bounded_publication_commit_export(
         commit_view: Some(_),
         commit_index: Some(_),
         ..
-      }
+      },
     )
   if !live && saved_result_export_parent(value, publication) is None {
     return -2
@@ -112,7 +112,7 @@ pub fn reserve_bounded_publication_commit_export(
       max_wire_bytes,
       physical_copy_bytes,
       () => physical_input_cleanup(physical_ticket) == 0,
-      framing_bytes=Int::max(0, max_wire_bytes - 1048576),
+      framing_bytes=Int32::max(0, max_wire_bytes - 1048576),
     ) {
     Ok(slot) => slot
     Err(issue) => return issue_code(issue)
@@ -162,7 +162,7 @@ fn publication_commit_export_view(
     @publication.PublicationCommitPreparation,
     @publication.PublicationCommitReadView,
   ),
-  Int,
+  Int32,
 ] {
   checked_publication_commit_view(value, parent, () => {
     if parent.file is Some(file) {
@@ -195,13 +195,13 @@ fn publication_commit_export_view(
 fn checked_publication_commit_view(
   value : Instance,
   parent : StoredPublication,
-  current : () -> Result[Unit, Int],
+  current : () -> Result[Unit, Int32],
 ) -> Result[
   (
     @publication.PublicationCommitPreparation,
     @publication.PublicationCommitReadView,
   ),
-  Int,
+  Int32,
 ] {
   if value.closing || value.runtime_closing || parent.closing {
     return Err(-5)
@@ -228,9 +228,9 @@ fn checked_publication_commit_view(
 /// Count original references, without copying contracts or observing a Store.
 pub fn publication_commit_export_count(
   nonce : Int64,
-  publication : Int,
-  current_configuration : Int,
-) -> Int {
+  publication : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(publication) is Some(parent) &&
     value.run_configurations.get(current_configuration) is Some(current) else {
@@ -252,9 +252,9 @@ pub fn publication_commit_export_count(
 /// view/current-account check. This is not a durable Store or admitted Run count.
 pub fn publication_commit_export_result_count(
   nonce : Int64,
-  publication : Int,
-  current_configuration : Int,
-) -> Int {
+  publication : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(publication) is Some(parent) &&
     value.run_configurations.get(current_configuration) is Some(current) else {
@@ -270,7 +270,7 @@ pub fn publication_commit_export_result_count(
 fn publication_storage_extent(
   identity : String,
   wire : String,
-) -> Result[String, Int] {
+) -> Result[String, Int32] {
   guard @scalar.utf8_length_within(wire, 1048576) is Some(bytes) && bytes > 0 else {
     return Err(-4)
   }
@@ -283,10 +283,10 @@ fn publication_storage_extent(
 /// Field 4 describes the same admitted original used by the wire field.
 pub fn produce_publication_observed_index(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-  field : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+  field : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(record) &&
     value.publications.get(record.publication) is Some(parent) &&
@@ -362,9 +362,9 @@ pub fn produce_publication_observed_index(
 /// two original dependency addresses and exact-copy mode share one output.
 pub fn produce_publication_lookup_dependencies(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(record) &&
     value.publications.get(record.publication) is Some(parent) &&
@@ -442,9 +442,9 @@ pub fn produce_publication_lookup_dependencies(
 /// This is a physical address, not publisher permission or a durable ACK.
 pub fn produce_publication_commit_index_key(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(record) &&
     value.publications.get(record.publication) is Some(parent) &&
@@ -495,9 +495,9 @@ fn publication_storage_schema_field(
   value : Instance,
   parent : StoredPublication,
   current : StoredRunConfiguration,
-  result : Int,
+  result : Int32,
   selected : @local_run.LocalResultSchemaField,
-) -> Result[String, Int] {
+) -> Result[String, Int32] {
   guard result >= 0 &&
     result < publication_result_count(parent) &&
     value.publication_preflights.get(parent.preflight)
@@ -537,10 +537,10 @@ fn publication_storage_schema_field(
 
 ///|
 fn pack_publication_storage_window(
-  ordinal : Int,
+  ordinal : Int32,
   rows : Array[@publication.PublicationStoreWindowRow],
-  extent : Int,
-) -> Result[Bytes, Int] {
+  extent : Int32,
+) -> Result[Bytes, Int32] {
   let payload : FixedArray[Byte] = FixedArray::make(extent, 0)
   bundle_put_u32(payload, 0, ordinal)
   bundle_put_u32(payload, 4, rows.length())
@@ -577,8 +577,8 @@ fn select_publication_storage_window(
   value : Instance,
   parent : StoredPublication,
   current : StoredRunConfiguration,
-  ordinal : Int,
-) -> Result[(Array[@publication.PublicationStoreWindowRow], Int), Int] {
+  ordinal : Int32,
+) -> Result[(Array[@publication.PublicationStoreWindowRow], Int32), Int32] {
   publication_commit_export_view(value, parent, current.account).bind(original => {
     let (commit, view) = original
     let count = match commit.view_count(view) {
@@ -649,11 +649,11 @@ fn select_publication_storage_window(
 /// The producer reserves the exact extent before copying a single byte.
 pub fn produce_publication_commit_storage_window(
   nonce : Int64,
-  publication : Int,
-  handle : Int,
-  current_configuration : Int,
-  ordinal : Int,
-) -> Int {
+  publication : Int32,
+  handle : Int32,
+  current_configuration : Int32,
+  ordinal : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(publication) is Some(parent) &&
     value.run_configurations.get(current_configuration) is Some(current) else {
@@ -724,9 +724,9 @@ pub fn produce_publication_commit_storage_window(
 /// and actual physical Store acceptance before reporting a durable commit.
 pub fn produce_publication_commit_export(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(record) &&
     value.publications.get(record.publication) is Some(parent) &&
@@ -816,7 +816,7 @@ pub fn produce_publication_commit_export(
 }
 
 ///|
-pub fn publication_commit_export_length(nonce : Int64, handle : Int) -> Int {
+pub fn publication_commit_export_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(record) else {
     return -2
@@ -833,8 +833,8 @@ pub fn publication_commit_export_length(nonce : Int64, handle : Int) -> Int {
 ///|
 pub fn retire_publication_sdk_delivery_output(
   nonce : Int64,
-  handle : Int,
-) -> Int {
+  handle : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(record) else {
     return -2
@@ -865,9 +865,9 @@ pub fn retire_publication_sdk_delivery_output(
 /// close and reservation settlement.
 pub fn begin_publication_sdk_delivery_preparation_cleanup(
   nonce : Int64,
-  publication : Int,
-  first_handle : Int,
-) -> Int {
+  publication : Int32,
+  first_handle : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.publications.contains(publication) else {
     return -2
@@ -878,9 +878,9 @@ pub fn begin_publication_sdk_delivery_preparation_cleanup(
 ///|
 fn retire_interrupted_sdk_delivery_preparation(
   value : Instance,
-  publication : Int,
-  first_handle : Int,
-) -> Int {
+  publication : Int32,
+  first_handle : Int32,
+) -> Int32 {
   guard value.commit_exports.get(first_handle) is Some(first) &&
     first.publication == publication else {
     return -2
@@ -902,7 +902,7 @@ fn retire_interrupted_sdk_delivery_preparation(
 }
 
 ///|
-pub fn close_publication_commit_export(nonce : Int64, handle : Int) -> Int {
+pub fn close_publication_commit_export(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(record) else {
     return -2
@@ -988,8 +988,8 @@ fn[T] with_sdk_export_transport_capacity(
   value : Instance,
   output : StoredPublicationCommitExport,
   working : Int64,
-  encode : () -> Result[T, Int],
-) -> Result[T, Int] {
+  encode : () -> Result[T, Int32],
+) -> Result[T, Int32] {
   guard output.sdk_transport_capacity is None else { return Err(-4) }
   let capacity = match @resources.reserve_capacity(value.root, 0L, working) {
     Ok(capacity) => capacity

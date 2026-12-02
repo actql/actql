@@ -14,12 +14,20 @@ test "SQL REGEXP_CONTAINS preserves value and pattern identities" {
 test "SQL REGEXP_CONTAINS keeps original arity and namespace refusals" {
   for args in ["", "'a'", "'a','a','m'"] {
     assert_true(
-      @query_expression.lower(fixture("REGEXP_CONTAINS(" + args + ")"), _ => None, limits())
+      @query_expression.lower(
+        fixture("REGEXP_CONTAINS(" + args + ")"),
+        _ => None,
+        limits(),
+      )
       is Err({ issue: InvalidArguments, .. }),
     )
   }
   assert_true(
-    @query_expression.lower(fixture("ACTQL.REGEXP_CONTAINS('a','a')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("ACTQL.REGEXP_CONTAINS('a','a')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnsupportedFunction, .. }),
   )
 }

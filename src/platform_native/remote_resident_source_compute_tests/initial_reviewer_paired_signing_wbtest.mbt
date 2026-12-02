@@ -14,8 +14,8 @@ priv struct PairedInitialReviewerFixture {
   probe_resume : Bool
   probe_dispatch : Bool
   probe_scope_once : Bool
-  current_reads : Ref[Int]
-  mut deny_clock_at : Int?
+  current_reads : Ref[Int32]
+  mut deny_clock_at : Int32?
   mut denied_clock : Bool
   mut on_clock : (() -> Unit)?
   mut signer_closed_in_callback : Bool
@@ -25,11 +25,11 @@ priv struct PairedInitialReviewerFixture {
 
 ///|
 fn paired_initial_reviewer_fixture(
-  attest_host? : Bool = false,
-  probe_approval? : Bool = false,
-  probe_resume? : Bool = false,
-  probe_dispatch? : Bool = false,
-  probe_scope_once? : Bool = false,
+  attest_host~ : Bool = false,
+  probe_approval~ : Bool = false,
+  probe_resume~ : Bool = false,
+  probe_dispatch~ : Bool = false,
+  probe_scope_once~ : Bool = false,
 ) -> PairedInitialReviewerFixture raise {
   let top = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let name = "paired-initial-reviewer-" + @env.now().to_string()

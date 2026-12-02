@@ -14,10 +14,10 @@ fn[T, E] Result::relation_original_value(
 
 ///|
 #borrow(path)
-extern "C" fn relation_original_open(path : Bytes, flags : Int) -> Int = "open"
+extern "C" fn relation_original_open(path : Bytes, flags : Int32) -> Int32 = "open"
 
 ///|
-extern "C" fn relation_original_close(fd : Int) -> Int = "close"
+extern "C" fn relation_original_close(fd : Int32) -> Int32 = "close"
 
 ///|
 let relation_original_document : String =
@@ -191,9 +191,9 @@ fn relation_original_selection(
 // accumulator or copied chunk. The result is only a scalar cursor or refusal.
 fn relation_original_match_chunk(
   expected : String,
-  offset : Int,
+  offset : Int32,
   chunk : String,
-) -> Int {
+) -> Int32 {
   if offset < 0 ||
     offset > expected.length() ||
     chunk.length() > expected.length() - offset {
@@ -455,7 +455,7 @@ fn relation_original_run(
   pair : @arena.InstalledArenaLocalHostResources,
   read : @arena.InstalledArenaOriginalRead,
   runtime : @client.NativeLocalPackagedRuntime,
-  descriptor : Int,
+  descriptor : Int32,
   business_domain : Ref[@arena.InstalledArenaDomain?],
   business_execution : Ref[@arena.InstalledArenaRetainedExecution?],
   fixture : String,

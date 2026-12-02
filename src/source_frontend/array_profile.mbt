@@ -3,8 +3,8 @@ pub(all) enum ArrayProfileIssue {
   InvalidLimits
   BudgetExceeded
   InvalidCheckedProgram
-  UnsupportedNestedArray(Int, Int, @expression.Location)
-  UnsupportedNestedArrayColumn(Int, @pipeline.Target, String)
+  UnsupportedNestedArray(Int32, Int32, @expression.Location)
+  UnsupportedNestedArrayColumn(Int32, @pipeline.Target, String)
 }
 
 ///|
@@ -13,8 +13,8 @@ pub(all) enum ArrayProfileIssue {
 // children before the caller's budget is checked.
 fn array_nested_contract(
   contract : @contract.Contract,
-  max_work : Int,
-) -> Result[(Bool, Int), ArrayProfileIssue] {
+  max_work : Int32,
+) -> Result[(Bool, Int32), ArrayProfileIssue] {
   let pending = [contract]
   let mut used = 0
   while pending.pop() is Some(current) {
@@ -52,8 +52,8 @@ fn array_nested_contract(
 // A STRUCT between arrays is allowed. Opaque JSON contents are not SQL arrays.
 fn array_nested_source(
   expression : @typing.TypedExpression,
-  max_work : Int,
-) -> Result[(@expression.Location?, Int), ArrayProfileIssue] {
+  max_work : Int32,
+) -> Result[(@expression.Location?, Int32), ArrayProfileIssue] {
   let count = @typing.node_count(expression)
   if count > max_work {
     return Err(BudgetExceeded)
@@ -89,8 +89,8 @@ fn array_nested_source(
 // root. Check the ordinary Relation contracts at producer boundaries as well.
 fn array_pipeline_profile(
   pipeline : @pipeline.CheckedPipeline,
-  max_work : Int,
-) -> Result[((@pipeline.Target, String)?, Int), ArrayProfileIssue] {
+  max_work : Int32,
+) -> Result[((@pipeline.Target, String)?, Int32), ArrayProfileIssue] {
   let mut used = 0
   let inputs = @pipeline.input_count(pipeline)
   let steps = @pipeline.step_count(pipeline)
@@ -139,8 +139,8 @@ fn array_pipeline_profile(
 /// contract. This check neither evaluates expressions nor creates an Owner.
 pub fn check_array_profile(
   program : @check.CheckedProgram,
-  max_work~ : Int,
-  max_slots~ : Int,
+  max_work~ : Int32,
+  max_slots~ : Int32,
 ) -> Result[Unit, ArrayProfileIssue] {
   if max_work < 0 || max_slots < 0 {
     return Err(InvalidLimits)

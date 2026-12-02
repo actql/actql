@@ -3,9 +3,9 @@
 pub(all) enum EffectPreviewApplyIdentityIssue {
   Preview(@publication.EffectPreviewIdentityIssue)
   KeyInventoryMismatch
-  ForeignKeyScope(Int, Int)
-  ForeignKeyPreview(Int, Int)
-  RowKeyMismatch(Int, Int)
+  ForeignKeyScope(Int32, Int32)
+  ForeignKeyPreview(Int32, Int32)
+  RowKeyMismatch(Int32, Int32)
 }
 
 ///|
@@ -18,9 +18,9 @@ pub fn admit_effect_preview_apply_identity(
   expected_authoring_context_cid : String,
   scope : LogicalRequestScope,
   expected_keys : Array[Array[EffectDispatchKey]],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.EffectPreviewIdentity, EffectPreviewApplyIdentityIssue] {
   let identity = match
     @publication.admit_effect_preview_identity(
@@ -85,11 +85,11 @@ pub fn check_admitted_effect_preview_apply_keys(
 pub fn prepare_effect_preview_row_dispatch_key(
   preview : @publication.EffectPreviewIdentity,
   scope : LogicalRequestScope,
-  member_index : Int,
-  row_index : Int,
-  max_key_bytes : Int,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  member_index : Int32,
+  row_index : Int32,
+  max_key_bytes : Int32,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> Result[EffectDispatchKey, EffectIdentityIssue] {
   guard @publication.effect_preview_row_identity(
       preview, member_index, row_index,
@@ -123,9 +123,9 @@ fn prepare_effect_verified_row_dispatch_key(
   row : String,
   original_correlation : String?,
   multirow_command : Bool,
-  max_key_bytes : Int,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  max_key_bytes : Int32,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> Result[EffectDispatchKey, EffectIdentityIssue] {
   let correlation = if multirow_command {
     // Reject before allocating the owned 73-unit canonical String. The
@@ -150,8 +150,8 @@ fn prepare_effect_verified_row_dispatch_key(
 // avoids allocating another encoded row-CID String for every apply/recovery.
 fn effect_preview_dispatch_correlation_matches(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   wire : String,
 ) -> Bool {
   if @publication.effect_preview_member_kind(preview, member_index) ==
@@ -199,8 +199,8 @@ pub fn effect_command_dispatch_correlation_workspace_units() -> Int64 {
 pub(all) enum EffectPreviewRecoveryKeysIssue {
   InvalidLimits
   CapacityExceeded
-  MissingRow(Int, Int)
-  Dispatch(Int, Int, EffectIdentityIssue)
+  MissingRow(Int32, Int32)
+  Dispatch(Int32, Int32, EffectIdentityIssue)
   Mismatch(EffectPreviewApplyIdentityIssue)
 }
 
@@ -210,12 +210,12 @@ pub(all) enum EffectPreviewRecoveryKeysIssue {
 pub fn recover_effect_preview_apply_keys(
   preview : @publication.EffectPreviewIdentity,
   scope : LogicalRequestScope,
-  max_members : Int,
-  max_rows : Int,
-  max_work : Int,
-  max_key_bytes : Int,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
+  max_key_bytes : Int32,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> Result[Array[Array[EffectDispatchKey]], EffectPreviewRecoveryKeysIssue] {
   if max_members < 1 || max_members > 1000 || max_rows < 1 || max_work < 1 {
     return Err(InvalidLimits)
@@ -267,9 +267,9 @@ pub(all) enum EffectCollectionBatchIssue {
   ForeignPolicy
   InvalidSlice
   CapacityExceeded
-  ForeignRow(Int)
-  ForeignKey(Int)
-  ForeignLocator(Int)
+  ForeignRow(Int32)
+  ForeignKey(Int32)
+  ForeignLocator(Int32)
 }
 
 ///|
@@ -277,16 +277,16 @@ pub(all) enum EffectCollectionBatchIssue {
 /// derived keys. This does not replace whole-set preflight or authorization.
 fn admit_effect_member_slice(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  first_row : Int,
+  member_index : Int32,
+  first_row : Int32,
   effect_kind : String,
   collection : Bool,
   scope : LogicalRequestScope,
   row_cids : Array[String],
   locators : Array[LogicalItemLocator],
   keys : Array[EffectDispatchKey],
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[Unit, EffectCollectionBatchIssue] {
   if max_rows < 1 || max_rows > 200 || max_work < 1 {
     return Err(InvalidLimits)
@@ -368,15 +368,15 @@ fn admit_effect_member_slice(
 /// Collections may batch only rows from one `continue` member.
 pub fn admit_effect_collection_batch(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  first_row : Int,
+  member_index : Int32,
+  first_row : Int32,
   effect_kind : String,
   scope : LogicalRequestScope,
   row_cids : Array[String],
   locators : Array[LogicalItemLocator],
   keys : Array[EffectDispatchKey],
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[Unit, EffectCollectionBatchIssue] {
   admit_effect_member_slice(
     preview, member_index, first_row, effect_kind, true, scope, row_cids, locators,
@@ -388,8 +388,8 @@ pub fn admit_effect_collection_batch(
 /// Ordered halt and continue both use one-row REST dispatch when admitted.
 pub fn admit_effect_single_row(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   effect_kind : String,
   scope : LogicalRequestScope,
   row_cid : String,

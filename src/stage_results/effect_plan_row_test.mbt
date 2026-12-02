@@ -21,7 +21,9 @@ test "checked Effect plan projects one source row with bounded work" {
     .unwrap()
   let row = effect_plan_test_row("{\"amount\":7,\"unused\":null}")
   let projected = @stage_results.project_effect_plan_row(terminal, row, 3, 1, 6).unwrap()
-  assert_true(physical_equal(@stage_results.effect_plan_row_terminal(projected), terminal))
+  assert_true(
+    physical_equal(@stage_results.effect_plan_row_terminal(projected), terminal),
+  )
   assert_eq(@stage_results.effect_plan_row_source_index(projected), 3)
   let writer = @encode.writer(32, 4, 2)
   @stage_results.emit_effect_plan_row_selector(projected, writer)
@@ -65,7 +67,13 @@ test "Effect plan never invents missing selector or mapped source values" {
     MissingSelector,
   )
   assert_eq(
-    @stage_results.project_effect_plan_row(terminal, effect_plan_test_row("[7]"), 0, 1, 4).unwrap_err(),
+    @stage_results.project_effect_plan_row(
+      terminal,
+      effect_plan_test_row("[7]"),
+      0,
+      1,
+      4,
+    ).unwrap_err(),
     InvalidRow,
   )
   let null_row = @stage_results.project_effect_plan_row(
@@ -283,7 +291,9 @@ test "checked delete Plan has no invented intended payload" {
     2,
   ).unwrap()
   assert_eq(
-    @stage_results.effect_plan_row_intended_changes_wire(row, admitted, 0, 2, 26, 2, 1),
+    @stage_results.effect_plan_row_intended_changes_wire(
+      row, admitted, 0, 2, 26, 2, 1,
+    ),
     Ok("{\"state\":\"not_applicable\"}"),
   )
 }

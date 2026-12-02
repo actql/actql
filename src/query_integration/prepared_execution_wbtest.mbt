@@ -179,9 +179,9 @@ test "prepared execution rejects foreign task and revoked input without preparat
   let (_, foreign_choice, _) = synchronous_test_choice(other)
   let calls = Ref(0)
   let prepare = fn(
-    _payload : Int,
+    _payload : Int32,
   ) -> Result[
-    (Int, @connector.ExecutionLifecycleOperations[@strategy.RunIssue]),
+    (Int32, @connector.ExecutionLifecycleOperations[@strategy.RunIssue]),
     @strategy.RunIssue,
   ] {
     calls.val += 1

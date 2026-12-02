@@ -30,7 +30,9 @@ test "local input retains every admitted classification floor without inferring 
     )
   }
   assert_true(
-    @local_relation_input.minimum_classification(@local_relation_input.read(cursor("\"relation\""), caps()).unwrap())
+    @local_relation_input.minimum_classification(
+      @local_relation_input.read(cursor("\"relation\""), caps()).unwrap(),
+    )
     is None,
   )
   assert_true(

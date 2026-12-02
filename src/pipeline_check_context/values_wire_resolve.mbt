@@ -10,10 +10,10 @@ pub(all) enum ValuesWireResolutionIssue {
 ///|
 fn emit_values_measurement_proof(
   subject : String,
-  bytes : Int,
+  bytes : Int32,
   out : @encode.Writer,
-  law? : String = "actql.bound.values-wire",
-  unit? : String = "bytes",
+  law~ : String = "actql.bound.values-wire",
+  unit~ : String = "bytes",
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(out)
   @encode.key(out, "inputs")
@@ -35,12 +35,12 @@ fn emit_values_measurement_proof(
 ///|
 fn emit_values_measurement_witness(
   subject : String,
-  bytes : Int,
+  bytes : Int32,
   proof_cid : String,
   witness_cid : String?,
   out : @encode.Writer,
-  law? : String = "actql.bound.values-wire",
-  unit? : String = "bytes",
+  law~ : String = "actql.bound.values-wire",
+  unit~ : String = "bytes",
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(out)
   @encode.key(out, "dependencies")
@@ -86,7 +86,7 @@ fn emit_values_measurement_witness(
 /// Other publication resources remain independent requirements.
 pub fn resolve_values_wire_limit(
   cells : ProgramOperationCells,
-  requirement_index : Int,
+  requirement_index : Int32,
   payload : @wire.Limits,
   metadata : @wire.LimitLimits,
 ) -> Result[ValuesWireLimit, ValuesWireResolutionIssue] {
@@ -102,7 +102,7 @@ pub fn resolve_values_wire_limit(
 ///|
 fn resolve_values_wire_limit_metered(
   cells : ProgramOperationCells,
-  requirement_index : Int,
+  requirement_index : Int32,
   payload : @wire.Limits,
   metadata : @wire.LimitLimits,
   meter : ValuesMetadataBudget?,
@@ -169,7 +169,7 @@ fn resolve_values_resource_wire_limit(
 // placeholders, then hash each original preimage once without a JSON round trip.
 fn prepare_values_measurement_proof(
   subject : String,
-  bytes : Int,
+  bytes : Int32,
   metadata : @wire.LimitLimits,
   meter : ValuesMetadataBudget?,
 ) -> Result[@wire.ProgramProofClaim, ValuesWireResolutionIssue] {

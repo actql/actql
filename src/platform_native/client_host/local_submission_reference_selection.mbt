@@ -39,8 +39,8 @@ fn NativeLocalHostConnection::lookup_submission_reference_by_request_id_with_ope
   connection : String,
   request_id : String,
   now : Double,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeClientSubmissionReference?, NativeClientRunJournalIssue] {
   self
   .lookup_submitted_record_by_request_id_with_operations(
@@ -64,8 +64,8 @@ fn NativeLocalHostConnection::lookup_submitted_record_by_request_id_with_operati
   connection : String,
   request_id : String,
   now : Double,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeClientSubmittedIntentRecord?, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   if !submission_reference_request_id(request_id) {

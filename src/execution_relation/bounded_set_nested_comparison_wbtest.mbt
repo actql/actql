@@ -1,8 +1,8 @@
 ///|
 fn bounded_nested_set_fixture(
-  operation? : String = "except",
-  duplicates? : String = "all",
-  max_entries? : Int = 1000,
+  operation~ : String = "except",
+  duplicates~ : String = "all",
+  max_entries~ : Int32 = 1000,
 ) -> (@bounded.Control, BoundedSetExecution, Array[ProducerRead]) raise {
   let schema = "{\"id\":{\"type\":\"object\",\"nullable\":false," +
     "\"fields\":{\"p\":{\"type\":\"array\",\"nullable\":false," +
@@ -29,7 +29,7 @@ test "public Set fixture has a live Text scan at its cancellation work barrier" 
   let schema = "{\"items\":{\"type\":\"array\",\"nullable\":false," +
     "\"max_items\":2,\"items\":{\"type\":\"string\",\"nullable\":true}}," +
     "\"marker\":{\"type\":\"number\",\"nullable\":false}}"
-  let row = fn(suffix : String, marker : Int) {
+  let row = fn(suffix : String, marker : Int32) {
     "{\"items\":[\"" +
     String::make(256, 'g') +
     suffix +
@@ -130,7 +130,7 @@ test "nested set preserves all variants and logical work across quanta" {
       ("intersect", "all", ["a"]),
       ("intersect", "distinct", ["a"]),
     ] {
-    let mut prior : Int? = None
+    let mut prior : Int32? = None
     for quantum in [1, 7] {
       let (_, execution, inputs) = bounded_nested_set_fixture(
         operation~,
@@ -189,7 +189,7 @@ test "nested comparison preserves independently calculated work and frame limits
     let control : ControlBudget = { remaining: work, max_frames: frames, }
     let workspace = row_workspace(slots)
     let cursor = start_complete_tree_comparison(a, b, control, workspace).unwrap()
-    let mut result : Result[Int?, OrderingIssue] = Ok(None)
+    let mut result : Result[Int32?, OrderingIssue] = Ok(None)
     for _ in 0..<2000 {
       let before = control.remaining
       result = advance_complete_tree_comparison(cursor, control)
@@ -267,7 +267,7 @@ test "complete tree cursor preserves admitted domains and canonical UTF-16 order
     let control : ControlBudget = { remaining: work, max_frames: 10, }
     let workspace = row_workspace(10)
     let cursor = start_complete_tree_comparison(a, b, control, workspace).unwrap()
-    let mut actual : Int? = None
+    let mut actual : Int32? = None
     for _ in 0..<2000 {
       let before = control.remaining
       match advance_complete_tree_comparison(cursor, control) {
@@ -302,7 +302,7 @@ test "complete tree vector charges all dimensions before comparing one" {
     let control : ControlBudget = { remaining: work, max_frames: 1, }
     let workspace = row_workspace(2)
     let cursor = start_complete_tree_comparison(a, b, control, workspace).unwrap()
-    let mut result : Result[Int?, OrderingIssue] = Ok(None)
+    let mut result : Result[Int32?, OrderingIssue] = Ok(None)
     for _ in 0..<20 {
       let before = control.remaining
       result = advance_complete_tree_comparison(cursor, control)

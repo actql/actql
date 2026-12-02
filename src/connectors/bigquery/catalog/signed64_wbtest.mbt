@@ -66,13 +66,7 @@ test "INT64 cells delegate canonical spelling overflow and node kind to Common" 
       is Err(QueryValueAdmission("n", _)),
     )
   }
-  for
-    cell in [
-      Json(1.0),
-      Json(true),
-      Json::array([]),
-      Json::object(Map([])),
-    ] {
+  for cell in [Json(1.0), Json(true), Json::array([]), Json::object(Map([]))] {
     assert_true(
       project_query_page(
         projection,
@@ -173,11 +167,7 @@ test "INT64 text and node budgets account for exact digits before admission" {
     })
     is Err(QueryLimit),
   )
-  let two = qbody(
-    fields,
-    [qrow([Json("1")]), qrow([Json("2")])],
-    total="2",
-  )
+  let two = qbody(fields, [qrow([Json("1")]), qrow([Json("2")])], total="2")
   assert_true(
     project_query_page(projection, qjob(), two, exact) is Err(QueryLimit),
   )

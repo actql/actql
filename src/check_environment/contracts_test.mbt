@@ -35,7 +35,12 @@ fn null_contract_cid() -> String {
 test "contract envelopes preserve null body external version and exact environment" {
   let wire = registry_wire([envelope("null", null_contract_cid())])
   let registry = @check_environment.check_contract_registry(wire, caps()).unwrap()
-  assert_true(physical_equal(@check_environment.contract_registry_environment(registry), wire))
+  assert_true(
+    physical_equal(
+      @check_environment.contract_registry_environment(registry),
+      wire,
+    ),
+  )
   let found = @check_environment.resolve_contract(
     registry,
     "example",
@@ -49,7 +54,14 @@ test "contract envelopes preserve null body external version and exact environme
     ("example", "external-7", null_contract_cid()),
   )
   assert_eq(@check_environment.contract_role(found), "request_schema")
-  assert_true(physical_equal(@check_environment.member_environment(@check_environment.contract_member(found)), wire))
+  assert_true(
+    physical_equal(
+      @check_environment.member_environment(
+        @check_environment.contract_member(found),
+      ),
+      wire,
+    ),
+  )
   assert_true(@check_environment.contract_at(registry, -1) is None)
   assert_true(@check_environment.contract_at(registry, 1) is None)
   assert_true(
@@ -82,7 +94,9 @@ test "contract envelopes preserve null body external version and exact environme
     )
     is Err(WrongKind(_, _)),
   )
-  let (bytes, nodes, count) = @check_environment.contract_registry_usage(registry)
+  let (bytes, nodes, count) = @check_environment.contract_registry_usage(
+    registry,
+  )
   let exact = {
     ..caps(),
     max_bytes: bytes,
@@ -91,15 +105,24 @@ test "contract envelopes preserve null body external version and exact environme
   }
   assert_true(@check_environment.check_contract_registry(wire, exact) is Ok(_))
   assert_true(
-    @check_environment.check_contract_registry(wire, { ..exact, max_bytes: bytes - 1, })
+    @check_environment.check_contract_registry(wire, {
+      ..exact,
+      max_bytes: bytes - 1,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
-    @check_environment.check_contract_registry(wire, { ..exact, max_nodes: nodes - 1, })
+    @check_environment.check_contract_registry(wire, {
+      ..exact,
+      max_nodes: nodes - 1,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
-    @check_environment.check_contract_registry(wire, { ..exact, max_members: 0, })
+    @check_environment.check_contract_registry(wire, {
+      ..exact,
+      max_members: 0,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
@@ -120,10 +143,18 @@ test "nested cid and parameter-looking business data remain in envelope preimage
     registry_wire([envelope(body, id)]),
     caps(),
   ).unwrap()
-  assert_eq(@check_environment.contract_identity(@check_environment.contract_at(registry, 0).unwrap()).2, id)
+  assert_eq(
+    @check_environment.contract_identity(
+      @check_environment.contract_at(registry, 0).unwrap(),
+    ).2,
+    id,
+  )
   // Recomputing the aggregate environment cannot repair a stale inner CID.
   assert_true(
-    @check_environment.check_contract_registry(registry_wire([envelope("{}", id)]), caps())
+    @check_environment.check_contract_registry(
+      registry_wire([envelope("{}", id)]),
+      caps(),
+    )
     is Err(IdentityMismatch(0)),
   )
   assert_true(
@@ -155,9 +186,15 @@ test "contract envelope closed shape and kind are mandatory even for unused entr
       valid.replace(old="actql.contract/0.1", new="actql.contract/1.0"),
     ] {
     assert_true(
-      @check_environment.check_contract_registry(registry_wire([changed]), caps())
+      @check_environment.check_contract_registry(
+        registry_wire([changed]),
+        caps(),
+      )
       is Err(InvalidEnvelope(0)),
     )
   }
-  assert_true(@check_environment.check_contract_registry(registry_wire([]), caps()) is Ok(_))
+  assert_true(
+    @check_environment.check_contract_registry(registry_wire([]), caps())
+    is Ok(_),
+  )
 }

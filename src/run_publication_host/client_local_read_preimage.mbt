@@ -3,7 +3,7 @@
 /// their canonical bytes are metadata, never an Account decision or a grant.
 pub(all) enum ClientLocalReadEvidenceValue {
   Text(String)
-  Quantity(Int)
+  Quantity(Int32)
   Texts(Array[String])
   AllowedReads(String)
   AllowedReadResource(String)

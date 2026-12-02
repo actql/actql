@@ -4,15 +4,15 @@
 /// UTF16 quantities include original field names and scalar Text only.
 #derive(Eq, Debug)
 pub(all) struct SubtreeConstructionGeometry {
-  nodes : Int
-  arrays : Int
-  array_items : Int
-  objects : Int
-  fields : Int
-  texts : Int
-  max_object_fields : Int
-  max_key_utf16 : Int
-  max_text_utf16 : Int
+  nodes : Int32
+  arrays : Int32
+  array_items : Int32
+  objects : Int32
+  fields : Int32
+  texts : Int32
+  max_object_fields : Int32
+  max_key_utf16 : Int32
+  max_text_utf16 : Int32
   total_utf16 : Int64
   work : Int64
 }
@@ -46,17 +46,17 @@ pub fn observe_subtree_construction_geometry(
       ObjectValue(children) => {
         objects += 1
         fields += children.length()
-        max_fields = Int::max(max_fields, children.length())
+        max_fields = Int32::max(max_fields, children.length())
         for child in children {
           work += 1L
           let size = child.key.length()
-          max_key = Int::max(max_key, size)
+          max_key = Int32::max(max_key, size)
           utf16 += size.to_int64()
         }
       }
       Text(value) => {
         texts += 1
-        max_text = Int::max(max_text, value.length())
+        max_text = Int32::max(max_text, value.length())
         utf16 += value.length().to_int64()
       }
       _ => ()

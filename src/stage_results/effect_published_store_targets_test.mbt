@@ -65,9 +65,9 @@ fn published_store_parts(
 
 ///|
 fn published_store_result_bindings(
-  target? : String = "connector://storage/archive",
-  mapping? : String = "mapping:fixture.archive.v1",
-  contract? : String = "command:fixture.upload.v1",
+  target~ : String = "connector://storage/archive",
+  mapping~ : String = "mapping:fixture.archive.v1",
+  contract~ : String = "command:fixture.upload.v1",
 ) -> @stage_results.EffectResultBindings {
   let effects = "{\"upload\":{\"command\":{\"from\":{\"result\":\"r\"},\"target\":{\"published_store\":{\"target_ref\":\"" +
     target +
@@ -96,7 +96,12 @@ test "published STORE target keeps original collection pair and Effect occurrenc
   for index in 0..<2 {
     let binding = @stage_results.effect_command_target_at(targets, index).unwrap()
     let effect = @stage_results.effect_result_binding_at(effects, index).unwrap()
-    assert_true(physical_equal(@stage_results.effect_command_target_effect(binding), effect))
+    assert_true(
+      physical_equal(
+        @stage_results.effect_command_target_effect(binding),
+        effect,
+      ),
+    )
     assert_eq(@stage_results.effect_result_field_binding_count(effect), 0)
     let pair = @stage_results.effect_command_target_store_binding(binding).unwrap()
     assert_true(
@@ -116,11 +121,15 @@ test "published STORE target keeps original collection pair and Effect occurrenc
       ("create", "none"),
     )
     assert_eq(
-      @environment.command_target_cid(@stage_results.effect_command_target_contract(binding)),
+      @environment.command_target_cid(
+        @stage_results.effect_command_target_contract(binding),
+      ),
       "sha256:cc127c70d073273d011fbb36068fb8b45e77cab31fa5d0737553bccb9978b0f2",
     )
     assert_eq(
-      @syntax.effect_header_stage(@stage_results.effect_result_binding_header(effect)),
+      @syntax.effect_header_stage(
+        @stage_results.effect_result_binding_header(effect),
+      ),
       index,
     )
   }
@@ -198,7 +207,10 @@ test "published STORE selection refuses missing copied and unrelated original me
     ).unwrap_err()
     assert_eq(@stage_results.effect_command_target_issue_kind(issue), expected)
     assert_eq(@stage_results.effect_command_target_issue_stage(issue), 0)
-    assert_eq(@stage_results.effect_command_target_issue_effect(issue), "upload")
+    assert_eq(
+      @stage_results.effect_command_target_issue_effect(issue),
+      "upload",
+    )
   }
 }
 
@@ -224,7 +236,10 @@ test "published STORE refuses missing relationship and foreign Catalog instead o
       100,
       mappings=Some(mappings),
     ).unwrap_err()
-    assert_eq(@stage_results.effect_command_target_issue_kind(issue), StoreBinding(expected))
+    assert_eq(
+      @stage_results.effect_command_target_issue_kind(issue),
+      StoreBinding(expected),
+    )
   }
 }
 
@@ -249,7 +264,9 @@ test "static candidate passes its same admitted Mapping owner into published STO
     2,
   )
   assert_eq(
-    @stage_results.effect_mapping_rule_count(@stage_results.effect_static_candidate_mapping_rules(candidate)),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.effect_static_candidate_mapping_rules(candidate),
+    ),
     0,
   )
   // Structural selection cannot act as an installed ReferenceIssuer. The old
@@ -270,7 +287,9 @@ test "static candidate passes its same admitted Mapping owner into published STO
     ).unwrap_err(),
     @stage_results.EffectCommandRowIssue::MissingTarget,
   )
-  let targets = @stage_results.effect_static_candidate_command_targets(candidate)
+  let targets = @stage_results.effect_static_candidate_command_targets(
+    candidate,
+  )
   assert_true(
     @stage_results.effect_command_target_store_binding(
       @stage_results.effect_command_target_at(targets, 0).unwrap(),

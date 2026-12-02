@@ -3,10 +3,10 @@
 /// Nodes include visited nodes and temporary allocations inside text parsing.
 #derive(Eq, Debug)
 pub(all) struct Limits {
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-  max_tokens : Int
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+  max_tokens : Int32
   tree : @decode.Limits
 }
 
@@ -72,7 +72,7 @@ struct Expression {
   cursor : @decode.Cursor
   origins : @map.Map[Location]
   references : Array[ParameterReference]
-  field_indices : Array[Int]
+  field_indices : Array[Int32]
   relation_references : Array[FieldReference]
   usage : Usage
 }
@@ -80,9 +80,9 @@ struct Expression {
 ///|
 #derive(Eq, Debug)
 pub(all) struct Usage {
-  nodes : Int
-  text_bytes : Int
-  tokens : Int
+  nodes : Int32
+  text_bytes : Int32
+  tokens : Int32
 }
 
 ///|
@@ -97,7 +97,7 @@ pub fn origin(expression : Expression, cursor : @decode.Cursor) -> Location? {
 }
 
 ///|
-pub fn origin_count(expression : Expression) -> Int {
+pub fn origin_count(expression : Expression) -> Int32 {
   @map.node_count(expression.origins)
 }
 
@@ -112,14 +112,14 @@ pub fn relation_references(expression : Expression) -> Array[FieldReference] {
 }
 
 ///|
-pub fn relation_reference_count(expression : Expression) -> Int {
+pub fn relation_reference_count(expression : Expression) -> Int32 {
   expression.relation_references.length()
 }
 
 ///|
 pub fn relation_reference_at(
   expression : Expression,
-  index : Int,
+  index : Int32,
 ) -> FieldReference? {
   if index < 0 || index >= expression.relation_references.length() {
     None
@@ -171,19 +171,19 @@ priv enum Role {
 
 ///|
 priv struct Budget {
-  mut nodes : Int
-  mut scheduled : Int
-  mut bytes : Int
-  mut tokens : Int
+  mut nodes : Int32
+  mut scheduled : Int32
+  mut bytes : Int32
+  mut tokens : Int32
   references : Array[ParameterReference]
-  field_indices : Array[Int]
+  field_indices : Array[Int32]
   relation_references : Array[FieldReference]
 }
 
 ///|
 priv enum Work {
-  Visit(@decode.Cursor, Role, Origin, Int)
-  Finish(@decode.Cursor, Role, Origin, Int, Array[String]?)
+  Visit(@decode.Cursor, Role, Origin, Int32)
+  Finish(@decode.Cursor, Role, Origin, Int32, Array[String]?)
 }
 
 ///|

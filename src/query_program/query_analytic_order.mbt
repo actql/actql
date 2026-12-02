@@ -10,7 +10,7 @@ fn analytic_order_field(
   reserved : Array[String],
   evaluated : Array[(@query.Expression, String)],
   derives : Array[(String, @builder.Node)],
-  max_work : Int,
+  max_work : Int32,
 ) -> String raise Abort {
   let mut root = @query.expression_node(
     expression,
@@ -89,7 +89,7 @@ fn analytic_partition_field(
   reserved : Array[String],
   evaluated : Array[(@query.Expression, String)],
   derives : Array[(String, @builder.Node)],
-  max_work : Int,
+  max_work : Int32,
 ) -> String raise Abort {
   let mut has_input = false
   for index in 0..<@query.expression_node_count(expression) {

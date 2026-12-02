@@ -2,13 +2,13 @@
 // Rest frames retain owned values, not a second projected tree. Each frame
 // schedules one child at a time; traversal space does not grow with array width.
 priv enum IdentityFrame {
-  ArrayRest(@value.FrozenArray[@value.Value], @contract.ParameterType, Int)
+  ArrayRest(@value.FrozenArray[@value.Value], @contract.ParameterType, Int32)
   ObjectRest(
     @value.FrozenArray[(String, @value.Value)],
     @contract.ParameterFields,
-    Int,
+    Int32,
     Bool,
-    Bool
+    Bool,
   )
 }
 
@@ -195,9 +195,9 @@ pub fn emit_value_identity(
 ///|
 pub fn stringify_values(
   values : BoundValues,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise @encode.EncodeFailure {
   let output = @encode.writer(max_bytes, max_nodes, max_depth)
   emit_values(values, output)
@@ -207,10 +207,10 @@ pub fn stringify_values(
 ///|
 pub fn measure_values(
   values : BoundValues,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Int raise @encode.EncodeFailure {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Int32 raise @encode.EncodeFailure {
   let output = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
   emit_values(values, output)
   @encode.finish_measurement(output)
@@ -220,9 +220,9 @@ pub fn measure_values(
 /// Hash canonical UTF-8 directly, without a projected tree, String or byte array.
 pub fn parameter_values_cid(
   values : BoundValues,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise @encode.EncodeFailure {
   let output = @encode.hashing_writer(max_bytes, max_nodes, max_depth)
   emit_values(values, output)

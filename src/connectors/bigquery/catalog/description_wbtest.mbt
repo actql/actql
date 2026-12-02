@@ -19,11 +19,11 @@ fn target() -> TableTarget {
 fn field(
   name : String,
   kind : String,
-  mode? : String? = None,
-  precision? : Json? = None,
-  scale? : Json? = None,
-  max_length? : Json? = None,
-  children? : Array[Json]? = None,
+  mode~ : String? = None,
+  precision~ : Json? = None,
+  scale~ : Json? = None,
+  max_length~ : Json? = None,
+  children~ : Array[Json]? = None,
 ) -> Json {
   let values = Map([("name", Json(name)), ("type", Json(kind))])
   if mode is Some(value) {
@@ -47,10 +47,10 @@ fn field(
 ///|
 fn body(
   fields : Array[Json],
-  project? : String = "acme-project",
-  dataset? : String = "product",
-  table? : String = "usage",
-  key? : Array[String]? = None,
+  project~ : String = "acme-project",
+  dataset~ : String = "product",
+  table~ : String = "usage",
+  key~ : Array[String]? = None,
 ) -> Bytes {
   let value = Map([
     ("kind", Json("bigquery#table")),
@@ -250,18 +250,8 @@ test "invalid decimal metadata is refused before contract issuance" {
     field("bad", "NUMERIC", scale=Some(Json("1"))),
     field("bad", "NUMERIC", precision=Some(Json("0"))),
     field("bad", "NUMERIC", precision=Some(Json("30"))),
-    field(
-      "bad",
-      "NUMERIC",
-      precision=Some(Json("39")),
-      scale=Some(Json("10")),
-    ),
-    field(
-      "bad",
-      "NUMERIC",
-      precision=Some(Json("8")),
-      scale=Some(Json("9")),
-    ),
+    field("bad", "NUMERIC", precision=Some(Json("39")), scale=Some(Json("10"))),
+    field("bad", "NUMERIC", precision=Some(Json("8")), scale=Some(Json("9"))),
     field(
       "bad",
       "BIGNUMERIC",
@@ -359,9 +349,7 @@ test "nested unsupported fields cannot issue a partial record schema" {
 
 ///|
 test "provider maxLength is retained without inventing a length unit or write proof" {
-  let value = describe([
-    field("text", "STRING", max_length=Some(Json("20"))),
-  ])
+  let value = describe([field("text", "STRING", max_length=Some(Json("20")))])
   assert_eq(
     column_constraints(description_column(value, 0).unwrap()),
     (None, None, Some(20L), None),

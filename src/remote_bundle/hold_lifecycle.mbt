@@ -62,7 +62,7 @@ pub fn prepare_bundle_hold_retain(
   active_bundle_cid : String?,
   record : RemoteBundleRecord,
   binding : RemoteBundleHoldBinding,
-  max_owners : Int,
+  max_owners : Int32,
 ) -> Result[RemoteBundleTransition, RemoteBundleIssue] {
   if observe_bundle_hold(catalog_incarnation, Some(record), binding, false) !=
     BundleHoldUnresolved {

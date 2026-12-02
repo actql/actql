@@ -28,10 +28,10 @@ struct LocalPublicationPreflight {
 
 ///|
 pub(all) struct LocalPublicationIntentLimits {
-  max_results : Int
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_results : Int32
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -113,7 +113,7 @@ fn prepare_local_publication_contracts(
     return Err(InventoryLimit)
   }
   let names : Array[String] = []
-  let tasks : Array[Int] = []
+  let tasks : Array[Int32] = []
   for index in 0..<count {
     guard @strategy.graph_result_name(graph, index) is Some(name) &&
       @strategy.graph_result_task(graph, index) is Some(task) else {
@@ -341,12 +341,12 @@ fn local_publication_intent_current(
 /// a caller cannot substitute another definition, invocation or policy here.
 pub fn issue_local_preflight_result_publication(
   preflight : LocalPublicationPreflight,
-  result : Int,
+  result : Int32,
   output : @host.PublicationOutputExport,
   account : @authorization.AdmittedAccountConfiguration,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[LocalResultPublication, LocalPublicationIntentIssue] {
   match validate_local_preflight_result(preflight, result, output, account) {
     Err(issue) => return Err(issue)
@@ -367,7 +367,7 @@ pub fn issue_local_preflight_result_publication(
 ///|
 fn validate_local_preflight_result(
   preflight : LocalPublicationPreflight,
-  result : Int,
+  result : Int32,
   output : @host.PublicationOutputExport,
   account : @authorization.AdmittedAccountConfiguration,
 ) -> Result[Unit, LocalPublicationIntentIssue] {
@@ -395,7 +395,7 @@ fn validate_local_preflight_result(
 /// retained preflight must not reissue its Receipt or replace its artifact.
 pub fn reuse_local_preflight_result_publication(
   preflight : LocalPublicationPreflight,
-  result : Int,
+  result : Int32,
   original : LocalResultPublication,
   output : @host.PublicationOutputExport,
   account : @authorization.AdmittedAccountConfiguration,
@@ -417,7 +417,7 @@ pub fn reuse_local_preflight_result_publication(
 ///|
 pub fn local_publication_preflight_count(
   preflight : LocalPublicationPreflight,
-) -> Int {
+) -> Int32 {
   preflight.intent.definitions.length()
 }
 
@@ -443,7 +443,7 @@ pub fn prepare_local_preflight_commit_candidate(
   committed_at : String,
   account : @authorization.AdmittedAccountConfiguration,
   limits : LocalPublicationIntentLimits,
-  max_workspace_slots : Int,
+  max_workspace_slots : Int32,
 ) -> Result[
   (@publication.PublicationContract, @publication.PublicationCommitPreparation),
   LocalPublicationIntentIssue,

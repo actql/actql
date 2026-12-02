@@ -7,8 +7,17 @@ test "shared topology retains source order and does not canonicalize names" {
     @decode_shape.check_object_keys(keys, ["missing"], allowed),
     Err(MissingKey("missing")),
   )
-  assert_eq(@decode_shape.check_object_keys(keys, [], allowed), Err(UnknownKey("rogue")))
-  assert_eq(@decode_shape.check_object_keys(["é", "e\u0301"], [], allowed), Ok(()))
-  assert_eq(@decode_shape.check_object_keys(["a", "a"], [], allowed), Err(DuplicateKey("a")))
+  assert_eq(
+    @decode_shape.check_object_keys(keys, [], allowed),
+    Err(UnknownKey("rogue")),
+  )
+  assert_eq(
+    @decode_shape.check_object_keys(["é", "e\u0301"], [], allowed),
+    Ok(()),
+  )
+  assert_eq(
+    @decode_shape.check_object_keys(["a", "a"], [], allowed),
+    Err(DuplicateKey("a")),
+  )
   assert_eq(keys, ["a", "rogue", "a", "other", "é", "e\u0301"])
 }

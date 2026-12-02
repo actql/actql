@@ -7,7 +7,7 @@ pub fn key_join_producer(key : KeyedRelation) -> @join.CheckedJoin? {
 }
 
 ///|
-pub fn key_join_dependency_count(key : KeyedRelation) -> Int {
+pub fn key_join_dependency_count(key : KeyedRelation) -> Int32 {
   match key.producer {
     Some(JoinProducer(_, parents)) => parents.length()
     _ => 0
@@ -17,7 +17,7 @@ pub fn key_join_dependency_count(key : KeyedRelation) -> Int {
 ///|
 pub fn key_join_dependency_at(
   key : KeyedRelation,
-  index : Int,
+  index : Int32,
 ) -> KeyedRelation? {
   match key.producer {
     Some(JoinProducer(_, parents)) => parents.get(index).map(p => p.1)
@@ -26,7 +26,10 @@ pub fn key_join_dependency_at(
 }
 
 ///|
-pub fn key_join_dependency_side(key : KeyedRelation, index : Int) -> @row.Side? {
+pub fn key_join_dependency_side(
+  key : KeyedRelation,
+  index : Int32,
+) -> @row.Side? {
   match key.producer {
     Some(JoinProducer(_, parents)) => parents.get(index).map(p => p.0)
     _ => None
@@ -151,7 +154,7 @@ fn join_witness(
   op : MatchedJoin,
   mapped : KeyedRelation,
   parents : Array[(@row.Side, KeyedRelation)],
-  name_bytes : Int,
+  name_bytes : Int32,
 ) -> KeyedRelation {
   {
     ..mapped,

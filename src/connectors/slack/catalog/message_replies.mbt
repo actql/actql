@@ -2,10 +2,10 @@
 pub(all) struct SlackMessageRepliesLimits {
   page : SlackMessagePageLimits
   comparison : @admitted.Limits
-  max_pages : Int
-  max_total_rows : Int
-  max_total_bytes : Int
-  max_work : Int
+  max_pages : Int32
+  max_total_rows : Int32
+  max_total_bytes : Int32
+  max_work : Int32
 }
 
 ///|
@@ -13,7 +13,7 @@ pub(all) struct SlackMessageRepliesLimits {
 // is not a Site original, operation grant, complete Source or physical ACK.
 pub struct SlackMessageReplies {
   priv source_page : SlackMessagePage
-  priv source_index : Int
+  priv source_index : Int32
   priv source_ts : String
   priv channel : String
   priv target_ts : String
@@ -27,14 +27,14 @@ pub struct SlackMessageReplies {
   priv mut root_ts : String?
   priv mut source_seen : Bool
   priv mut parent_seen : Bool
-  priv mut bytes : Int
-  priv mut work : Int
+  priv mut bytes : Int32
+  priv mut work : Int32
 }
 
 ///|
 pub struct SlackMessageRepliesRequest {
   priv replies : SlackMessageReplies
-  priv ordinal : Int
+  priv ordinal : Int32
   priv cursor : String?
   priv oldest : String?
 }
@@ -49,7 +49,7 @@ pub struct SlackMessageRepliesPage {
 ///|
 pub fn prepare_slack_message_replies(
   source_page : SlackMessagePage,
-  source_index : Int,
+  source_index : Int32,
   limits : SlackMessageRepliesLimits,
 ) -> Result[SlackMessageReplies, SlackMessagePageIssue] {
   let page = limits.page
@@ -111,7 +111,7 @@ pub fn prepare_slack_message_replies(
 pub fn slack_message_replies_matches_original(
   replies : SlackMessageReplies,
   source_page : SlackMessagePage,
-  source_index : Int,
+  source_index : Int32,
 ) -> Bool {
   physical_equal(replies.source_page, source_page) &&
   replies.source_index == source_index
@@ -147,7 +147,7 @@ pub fn slack_message_replies_request_ts(
 ///|
 pub fn slack_message_replies_request_ordinal(
   request : SlackMessageRepliesRequest,
-) -> Int {
+) -> Int32 {
   request.ordinal
 }
 
@@ -180,7 +180,7 @@ pub fn slack_message_replies_request_matches(
 }
 
 ///|
-fn replies_spend(replies : SlackMessageReplies, work : Int) -> Bool {
+fn replies_spend(replies : SlackMessageReplies, work : Int32) -> Bool {
   if work < 0 || work > replies.work {
     return false
   }
@@ -393,7 +393,7 @@ pub fn next_slack_message_replies_request(
 ///|
 pub fn slack_message_replies_page_row_count(
   page : SlackMessageRepliesPage,
-) -> Int {
+) -> Int32 {
   page.rows.length()
 }
 
@@ -408,9 +408,9 @@ pub fn slack_message_replies_page_has_next(
 pub fn slack_message_replies_page_rows_wire(
   page : SlackMessageRepliesPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, SlackMessagePageIssue] {
   message_rows_wire(page.rows, names, max_bytes, max_nodes, max_depth)
 }
@@ -425,7 +425,7 @@ pub fn slack_message_replies_page_response_sha256(
 ///|
 pub fn slack_message_replies_retained_page_count(
   replies : SlackMessageReplies,
-) -> Int {
+) -> Int32 {
   replies.pages.length()
 }
 

@@ -27,7 +27,7 @@ fn drain_extremum(
   values : Array[Value],
   minimum : Bool,
   control : ControlBudget,
-) -> (Result[Value, RowIssue], Int) raise {
+) -> (Result[Value, RowIssue], Int32) raise {
   let state = start_aggregate_extremum(values, minimum, control)
   let mut advances = 0
   while true {

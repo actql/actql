@@ -6,7 +6,7 @@ pub struct ClientRemoteTaskRunProjection {
   state_wire : String
   execution : String
   work : Array[String]
-  next_task : Int?
+  next_task : Int32?
   publication_ready : Bool
   cleanup_complete : Bool
 }

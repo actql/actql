@@ -36,6 +36,9 @@ test "Table writes are terminal and forbidden in declaration bodies" {
       "WITH t AS (SELECT 1 AS id |> CREATE TABLE analytics.report) SELECT id FROM t",
       "SELECT 1 AS id |> EFFECT", "CREATE TABLE analytics.report SELECT 1 AS id",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

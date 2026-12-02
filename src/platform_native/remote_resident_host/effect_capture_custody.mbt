@@ -57,10 +57,10 @@ pub fn ResidentSourceCompute::persist_effect_capture(
   store_authority : String,
   crypto : @signature.Library,
   key : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  computation_capacity? : ResidentEffectComputationCapacity? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  computation_capacity~ : ResidentEffectComputationCapacity? = None,
 ) -> Result[ResidentEffectCaptureCustody, ResidentEffectCaptureCustodyFailure] {
   if !self.resident_effect_inputs_current(inputs) {
     return Err({ issue: Unavailable, custody: None, })

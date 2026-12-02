@@ -15,7 +15,11 @@ test "type projection retains the source slot but excludes observation evidence"
     ] {
     let body = "{" + prefix + base()[1:].to_owned()
     let bytes = @utf8.encode(body)
-    let snapshot = @local_relation_snapshot.read(bytes, "sha256:" + @sha.hex(bytes), caps()).unwrap()
+    let snapshot = @local_relation_snapshot.read(
+      bytes,
+      "sha256:" + @sha.hex(bytes),
+      caps(),
+    ).unwrap()
     let writer = @encode.writer(10000, 1000, 100)
     @local_relation_snapshot.emit_type_projection(snapshot, writer)
     assert_eq(@encode.finish(writer), base())
@@ -34,7 +38,11 @@ test "type projection retains the source slot but excludes observation evidence"
 ///|
 test "type projection enforces output limits and cannot expose a failed prefix" {
   let bytes = @utf8.encode(base())
-  let snapshot = @local_relation_snapshot.read(bytes, "sha256:" + @sha.hex(bytes), caps()).unwrap()
+  let snapshot = @local_relation_snapshot.read(
+    bytes,
+    "sha256:" + @sha.hex(bytes),
+    caps(),
+  ).unwrap()
   let writer = @encode.hashing_writer(10000, 1000, 100)
   @local_relation_snapshot.emit_type_projection(snapshot, writer)
   let (_, size, nodes) = @encode.finish_hash_usage(writer)
@@ -75,7 +83,11 @@ test "type projection distinguishes source slots and actual row contracts" {
         "sha256:6346ac92176db3295166e9eaa39913ea535173ee5a5f79f761bb3006db05a005",
       ),
     ] {
-    let snapshot = @local_relation_snapshot.read(@utf8.encode(body), cid, caps()).unwrap()
+    let snapshot = @local_relation_snapshot.read(
+      @utf8.encode(body),
+      cid,
+      caps(),
+    ).unwrap()
     let writer = @encode.writer(10000, 1000, 100)
     @local_relation_snapshot.emit_type_projection(snapshot, writer)
     assert_eq(@encode.finish(writer), body)

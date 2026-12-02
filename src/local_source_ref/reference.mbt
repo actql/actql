@@ -42,7 +42,7 @@ fn token(name : String) -> String {
 pub fn create(
   stage : String,
   input : String,
-  max_bytes~ : Int,
+  max_bytes~ : Int32,
 ) -> Result[Reference, Issue] {
   if max_bytes < 0 {
     return Err(InvalidLimit)
@@ -91,7 +91,7 @@ fn untoken(text : String) -> String? {
 }
 
 ///|
-let reference_component_count : Int = 3
+let reference_component_count : Int32 = 3
 
 ///|
 fn split_reference_parts(text : String) -> Array[StringView] {
@@ -101,7 +101,7 @@ fn split_reference_parts(text : String) -> Array[StringView] {
 }
 
 ///|
-pub fn read(text : String, max_bytes~ : Int) -> Result[Reference, Issue] {
+pub fn read(text : String, max_bytes~ : Int32) -> Result[Reference, Issue] {
   if max_bytes < 0 {
     return Err(InvalidLimit)
   }

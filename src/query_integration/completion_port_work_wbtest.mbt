@@ -7,7 +7,7 @@
 fn expected_ascii_completion_port_work(
   id : String,
   names : Array[String],
-) -> Int {
+) -> Int32 {
   let mut characters = 0
   for name in names {
     characters += name.length()
@@ -20,7 +20,7 @@ fn expected_ascii_completion_port_work(
 /// Expected phase counts are supplied by the fixture, never by this observer.
 fn assert_source_free_child_work(
   generated : @execution.GeneratedSequence,
-  expected : Array[Int],
+  expected : Array[Int32],
 ) -> Unit raise {
   let owner = @execution.generated_sequence_owner(generated)
   let defaults = dispatch_test_limits()

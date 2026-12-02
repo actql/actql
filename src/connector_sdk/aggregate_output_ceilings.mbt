@@ -33,7 +33,7 @@ pub fn nest_attached_bytes_output_unit() -> AggregateOutputUnit {
 /// A Connector declaration for one exact aggregate occurrence. The common
 /// Host still compares this declaration with the owned checked requirement.
 pub struct AggregateOutputCeiling {
-  step : Int
+  step : Int32
   aggregate : String
   unit : AggregateOutputUnit
   maximum : Int64
@@ -42,7 +42,7 @@ pub struct AggregateOutputCeiling {
 ///|
 /// Construct a finite declaration without granting permission to discharge it.
 pub fn aggregate_output_ceiling(
-  step : Int,
+  step : Int32,
   aggregate : String,
   unit : AggregateOutputUnit,
   maximum : Int64,
@@ -54,7 +54,7 @@ pub fn aggregate_output_ceiling(
 }
 
 ///|
-pub fn aggregate_output_ceiling_step(value : AggregateOutputCeiling) -> Int {
+pub fn aggregate_output_ceiling_step(value : AggregateOutputCeiling) -> Int32 {
   value.step
 }
 
@@ -92,7 +92,7 @@ pub fn aggregate_output_ceiling_maximum(
 /// ambiguous even when their numeric values happen to agree.
 fn snapshot_aggregate_output_ceilings(
   supplied : Array[AggregateOutputCeiling],
-  step_count : Int,
+  step_count : Int32,
 ) -> Array[AggregateOutputCeiling]? {
   if step_count < 0 {
     return None
@@ -117,7 +117,7 @@ fn snapshot_aggregate_output_ceilings(
 ///|
 fn find_aggregate_output_ceiling(
   ceilings : Array[AggregateOutputCeiling],
-  step : Int,
+  step : Int32,
   aggregate : String,
   unit : AggregateOutputUnit,
 ) -> Int64? {

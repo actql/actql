@@ -18,7 +18,12 @@ test "literal construction bound covers original Unicode escaped and duplicate S
       "[[[[[0]]]]]",
     ] {
     let parsed = @source_value.parse_json_literal(wire, limits).unwrap()
-    let actual = @source_value.representation_extent(parsed.node, 128, 8, 100000).unwrap()
+    let actual = @source_value.representation_extent(
+      parsed.node,
+      128,
+      8,
+      100000,
+    ).unwrap()
     // Actual returned tree is a lower bound on construction. The fixed
     // source-path String is borrowed; its repeated span references are not.
     assert_true(

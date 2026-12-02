@@ -27,7 +27,7 @@ pub struct GraphSelectorCheck {
 }
 
 ///|
-pub fn graph_selector_resource_count(check : GraphSelectorCheck) -> Int {
+pub fn graph_selector_resource_count(check : GraphSelectorCheck) -> Int32 {
   if check.rule == RequireSelectorResources {
     2
   } else {
@@ -38,7 +38,7 @@ pub fn graph_selector_resource_count(check : GraphSelectorCheck) -> Int {
 ///|
 pub fn graph_selector_resource_at(
   check : GraphSelectorCheck,
-  index : Int,
+  index : Int32,
 ) -> GraphSelectionResource? {
   if check.rule != RequireSelectorResources {
     return None

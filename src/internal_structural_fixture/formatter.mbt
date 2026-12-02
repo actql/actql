@@ -1,8 +1,8 @@
 ///|
 priv enum EmitWork {
   Emit(@decode.Cursor)
-  ArrayNext(@decode.Cursor, Int)
-  ObjectNext(@decode.Cursor, Int)
+  ArrayNext(@decode.Cursor, Int32)
+  ObjectNext(@decode.Cursor, Int32)
 }
 
 ///|
@@ -54,7 +54,7 @@ fn emit_body(
 ///|
 priv struct Printer {
   output : StringBuilder
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
@@ -153,7 +153,7 @@ fn Printer::named(
 /// The bound covers the complete UTF-8 output, including punctuation/trivia.
 pub fn format_fixture(
   program : @syntax.Program,
-  max_output_bytes : Int,
+  max_output_bytes : Int32,
 ) -> String raise @encode.EncodeFailure {
   if max_output_bytes < 0 || max_output_bytes == 2147483647 {
     raise @encode.OutputLimit

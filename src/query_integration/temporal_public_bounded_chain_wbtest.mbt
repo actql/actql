@@ -86,7 +86,7 @@ test "original interval JSON and SQL use the installed bounded Relation chain" {
                 @connector.Execution(@execution.InputLimit) =>
                   "execution.input_limit"
                 @connector.Execution(
-                  @execution.Rows(step, @execution.InputMismatch)
+                  @execution.Rows(step, @execution.InputMismatch),
                 ) => "rows.input_mismatch:" + step.to_string()
                 @connector.Execution(@execution.Rows(step, @execution.RowLimit)) =>
                   "rows.row_limit:" + step.to_string()

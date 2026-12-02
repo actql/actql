@@ -32,12 +32,20 @@ test "rounding rejects unsupported arity and rounding mode before execution" {
   for name in ["ROUND", "TRUNC"] {
     for arguments in ["", "2.5, 0, 'ROUND_HALF_EVEN'"] {
       assert_true(
-        @query_expression.lower(fixture(name + "(" + arguments + ")"), _ => None, limits())
+        @query_expression.lower(
+          fixture(name + "(" + arguments + ")"),
+          _ => None,
+          limits(),
+        )
         is Err({ issue: InvalidArguments, .. }),
       )
     }
     assert_true(
-      @query_expression.lower(fixture("ACTQL." + name + "(2.5)"), _ => None, limits())
+      @query_expression.lower(
+        fixture("ACTQL." + name + "(2.5)"),
+        _ => None,
+        limits(),
+      )
       is Err({ issue: UnsupportedFunction, .. }),
     )
   }

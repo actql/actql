@@ -2,13 +2,13 @@
 priv enum ProfiledLayoutWorkload {
   SuppliedWorkload(NumericLayoutWorkload)
   ProducerWorkload
-  LegacyWorkload(Int, Bool)
+  LegacyWorkload(Int32, Bool)
 }
 
 ///|
 fn additional_layout_case(
-  index : Int,
-) -> (String, ProfiledLayoutWorkload, Int, Int) raise {
+  index : Int32,
+) -> (String, ProfiledLayoutWorkload, Int32, Int32) raise {
   match index {
     0 => ("numeric-project-1000", SuppliedWorkload(NarrowProjection), 1000, 64)
     1 =>
@@ -36,10 +36,10 @@ fn additional_layout_case(
 // clearing the output store and disposing of fixture, input and lease owners.
 fn measure_additional_layout(
   workload : ProfiledLayoutWorkload,
-  count : Int,
+  count : Int32,
   candidate : LayoutCandidate,
-  traffic? : LayoutTraffic? = None,
-) -> (Array[Double], Array[Int]) raise {
+  traffic~ : LayoutTraffic? = None,
+) -> (Array[Double], Array[Int32]) raise {
   let phases = []
   let (generated, supplied, produced) = match workload {
     LegacyWorkload(width, same) => {
@@ -188,7 +188,7 @@ fn measure_additional_layout(
 fn[T : RelationRows] observe_additional_layout(
   store : TableStore[T],
   workload : ProfiledLayoutWorkload,
-  count : Int,
+  count : Int32,
 ) -> Unit raise {
   match workload {
     LegacyWorkload(width, same) =>
@@ -210,9 +210,9 @@ fn[T : RelationRows] observe_additional_layout(
 
 ///|
 fn profile_additional_layout(
-  index : Int,
+  index : Int32,
   candidate : LayoutCandidate,
-  emit? : Bool = false,
+  emit~ : Bool = false,
 ) -> Unit raise {
   let (id, workload, count, width) = additional_layout_case(index)
   let clock = @bench.monotonic_clock_start()

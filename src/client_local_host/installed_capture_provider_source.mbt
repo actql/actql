@@ -7,7 +7,7 @@ pub fn begin_installed_managed_capture_source_read(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   declaration : @row_source_host.RowDeclaration,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     ClientInstalledSourceRead,
@@ -81,7 +81,7 @@ pub fn installed_managed_duckdb_capture(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (@planning.QueryRequirement, ClientInstalledCaptureCapacity),
   ClientInstalledManagedRunIssue,
@@ -118,7 +118,7 @@ fn begin_installed_content_original_source_read(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   declaration : @row_source_host.RowDeclaration,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     ClientInstalledSourceRead,

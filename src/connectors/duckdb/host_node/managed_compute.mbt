@@ -3,11 +3,11 @@
 /// slot is private transport evidence: only this task's actual output finisher
 /// can populate it.
 struct ManagedComputeNodeRun {
-  task : @duckdb_driver.CapturedManagedDuckDBTask[Int]
+  task : @duckdb_driver.CapturedManagedDuckDBTask[Int32]
   transport : @duckdb.TransportColumnLimits
   limits : @duckdb_compute.DuckDBComputeLimits
   output_file_bytes : Int64
-  max_index_cells : Int
+  max_index_cells : Int32
   receipt : Ref[@execution.ManagedOutputValueReceipt?]
   mut closed : Bool
 }
@@ -15,7 +15,7 @@ struct ManagedComputeNodeRun {
 ///|
 #export_name("managedStrategyRetentionCapacity")
 pub fn managed_strategy_retention_capacity(
-  setup : @duckdb_driver.ManagedStrategyComputeHostConfiguration[Int],
+  setup : @duckdb_driver.ManagedStrategyComputeHostConfiguration[Int32],
 ) -> Int64 raise NodeHostFailure {
   match @duckdb_driver.configured_managed_strategy_retention_capacity(setup) {
     Some(value) => value
@@ -26,7 +26,7 @@ pub fn managed_strategy_retention_capacity(
 ///|
 #export_name("managedStrategyScratchCapacity")
 pub fn managed_strategy_scratch_capacity(
-  setup : @duckdb_driver.ManagedStrategyComputeHostConfiguration[Int],
+  setup : @duckdb_driver.ManagedStrategyComputeHostConfiguration[Int32],
 ) -> Int64 raise NodeHostFailure {
   match @duckdb_driver.configured_managed_strategy_scratch_capacity(setup) {
     Some(value) => value
@@ -39,7 +39,7 @@ pub fn managed_strategy_scratch_capacity(
 /// returns, so preparation failure has no external cleanup ambiguity.
 #export_name("managedStrategyHostOpen")
 pub fn managed_strategy_host_open(
-  setup : @duckdb_driver.ManagedStrategyComputeHostConfiguration[Int],
+  setup : @duckdb_driver.ManagedStrategyComputeHostConfiguration[Int32],
   transfer_bytes : Int64,
   execution_bytes : Int64,
   authorize : () -> Bool,
@@ -79,7 +79,7 @@ pub fn managed_strategy_host_open(
 #export_name("managedStrategyInput")
 pub fn managed_strategy_input(
   run : ManagedComputeNodeRun,
-) -> @execution.ManagedProducerRead[Int] raise NodeHostFailure {
+) -> @execution.ManagedProducerRead[Int32] raise NodeHostFailure {
   if run.closed {
     raise InvalidCommand
   }
@@ -88,7 +88,7 @@ pub fn managed_strategy_input(
 
 ///|
 #export_name("managedStrategyInputCount")
-pub fn managed_strategy_input_count(run : ManagedComputeNodeRun) -> Int {
+pub fn managed_strategy_input_count(run : ManagedComputeNodeRun) -> Int32 {
   if run.closed {
     0
   } else {
@@ -100,8 +100,8 @@ pub fn managed_strategy_input_count(run : ManagedComputeNodeRun) -> Int {
 #export_name("managedStrategyInputAt")
 pub fn managed_strategy_input_at(
   run : ManagedComputeNodeRun,
-  index : Int,
-) -> @execution.ManagedProducerRead[Int] raise NodeHostFailure {
+  index : Int32,
+) -> @execution.ManagedProducerRead[Int32] raise NodeHostFailure {
   if run.closed {
     raise InvalidCommand
   }
@@ -132,7 +132,7 @@ pub fn managed_strategy_sql(
 #export_name("managedStrategyCreateSql")
 pub fn managed_strategy_create_sql(
   run : ManagedComputeNodeRun,
-  index : Int,
+  index : Int32,
 ) -> String raise NodeHostFailure {
   if run.closed {
     raise InvalidCommand
@@ -164,8 +164,8 @@ pub fn managed_strategy_occurrence_sql(run : ManagedComputeNodeRun) -> String? {
 #export_name("managedStrategySelection")
 pub fn managed_strategy_selection(
   run : ManagedComputeNodeRun,
-  rows : Array[Int],
-) -> @execution.ManagedViewSelection[Int] raise NodeHostFailure {
+  rows : Array[Int32],
+) -> @execution.ManagedViewSelection[Int32] raise NodeHostFailure {
   if run.closed {
     raise InvalidCommand
   }
@@ -190,7 +190,7 @@ pub fn managed_strategy_selection(
 pub fn managed_strategy_storage_order(
   run : ManagedComputeNodeRun,
   fields : String,
-) -> Array[Int] raise NodeHostFailure {
+) -> Array[Int32] raise NodeHostFailure {
   if run.closed {
     raise InvalidCommand
   }
@@ -231,7 +231,7 @@ pub fn managed_strategy_storage_order(
 #export_name("managedStrategySelectedOutputBegin")
 pub fn managed_strategy_selected_output_begin(
   run : ManagedComputeNodeRun,
-  selection : @execution.ManagedViewSelection[Int],
+  selection : @execution.ManagedViewSelection[Int32],
 ) -> ManagedNodeOutput raise NodeHostFailure {
   if run.closed ||
     !@duckdb_driver.captured_managed_duckdb_native_verified(run.task) {
@@ -275,7 +275,7 @@ pub fn managed_strategy_selected_output_begin(
 #export_name("managedStrategyInputFileSql")
 pub fn managed_strategy_input_file_sql(
   run : ManagedComputeNodeRun,
-  max_sql_bytes : Int,
+  max_sql_bytes : Int32,
 ) -> String? {
   if run.closed {
     return None
@@ -290,8 +290,8 @@ pub fn managed_strategy_input_file_sql(
 #export_name("managedStrategyInputFileSqlAt")
 pub fn managed_strategy_input_file_sql_at(
   run : ManagedComputeNodeRun,
-  input_index : Int,
-  max_sql_bytes : Int,
+  input_index : Int32,
+  max_sql_bytes : Int32,
 ) -> String? {
   if run.closed {
     return None
@@ -307,8 +307,8 @@ pub fn managed_strategy_input_file_sql_at(
 #export_name("managedStrategyInputFileViewSqlAt")
 pub fn managed_strategy_input_file_view_sql_at(
   run : ManagedComputeNodeRun,
-  input_index : Int,
-  max_sql_bytes : Int,
+  input_index : Int32,
+  max_sql_bytes : Int32,
 ) -> String? {
   if run.closed {
     return None
@@ -324,7 +324,7 @@ pub fn managed_strategy_input_file_view_sql_at(
 #export_name("managedStrategyInputParquetSql")
 pub fn managed_strategy_input_parquet_sql(
   run : ManagedComputeNodeRun,
-  max_sql_bytes : Int,
+  max_sql_bytes : Int32,
 ) -> String? {
   if run.closed {
     return None
@@ -339,8 +339,8 @@ pub fn managed_strategy_input_parquet_sql(
 #export_name("managedStrategyInputParquetSqlAt")
 pub fn managed_strategy_input_parquet_sql_at(
   run : ManagedComputeNodeRun,
-  input_index : Int,
-  max_sql_bytes : Int,
+  input_index : Int32,
+  max_sql_bytes : Int32,
 ) -> String? {
   if run.closed {
     return None
@@ -356,8 +356,8 @@ pub fn managed_strategy_input_parquet_sql_at(
 #export_name("managedStrategyInputParquetViewSqlAt")
 pub fn managed_strategy_input_parquet_view_sql_at(
   run : ManagedComputeNodeRun,
-  input_index : Int,
-  max_sql_bytes : Int,
+  input_index : Int32,
+  max_sql_bytes : Int32,
 ) -> String? {
   if run.closed {
     return None
@@ -371,7 +371,7 @@ pub fn managed_strategy_input_parquet_view_sql_at(
 
 ///|
 #export_name("managedStrategyParameterCount")
-pub fn managed_strategy_parameter_count(run : ManagedComputeNodeRun) -> Int {
+pub fn managed_strategy_parameter_count(run : ManagedComputeNodeRun) -> Int32 {
   if run.closed {
     return 0
   }
@@ -384,7 +384,7 @@ pub fn managed_strategy_parameter_count(run : ManagedComputeNodeRun) -> Int {
 #export_name("managedStrategyParameter")
 pub fn managed_strategy_parameter(
   run : ManagedComputeNodeRun,
-  index : Int,
+  index : Int32,
 ) -> String raise NodeHostFailure {
   if run.closed {
     raise InvalidCommand
@@ -534,8 +534,8 @@ fn require_managed_strategy_output_binding(
 pub fn managed_strategy_output_advance_finish(
   run : ManagedComputeNodeRun,
   output : ManagedNodeOutput,
-  quantum : Int,
-) -> (Bool, Int) raise NodeHostFailure {
+  quantum : Int32,
+) -> (Bool, Int32) raise NodeHostFailure {
   require_managed_strategy_output_binding(run, output)
   let poll = managed_output_advance_finish(output, quantum)
   if poll.0 {
@@ -566,7 +566,7 @@ pub fn managed_strategy_settle(
 pub fn managed_strategy_complete(
   run : ManagedComputeNodeRun,
   output : ManagedNodeOutput,
-) -> @execution.ManagedCompletedOutput[Int] raise NodeHostFailure {
+) -> @execution.ManagedCompletedOutput[Int32] raise NodeHostFailure {
   guard !run.closed &&
     output.receipt is Some(receipt) &&
     run.receipt.val is Some(expected) &&
@@ -740,7 +740,7 @@ pub fn managed_strategy_failure_record_execution_cleanup_confirmed(
 #export_name("managedStrategyFailureAction")
 pub fn managed_strategy_failure_action(
   progress : @duckdb_driver.ManagedDuckDBFailureProgress,
-) -> Int {
+) -> Int32 {
   @duckdb_driver.managed_duckdb_failure_progress_action_code(progress)
 }
 
@@ -772,7 +772,7 @@ pub fn managed_strategy_failure_retry_action(
   progress : @duckdb_driver.ManagedDuckDBFailureRetryProgress,
   native_pending : Bool,
   output_pending : Bool,
-) -> Int {
+) -> Int32 {
   @duckdb_driver.managed_duckdb_failure_retry_progress_action_code(
     progress, native_pending, output_pending,
   )

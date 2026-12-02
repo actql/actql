@@ -25,11 +25,11 @@ struct PublicationExecution {
 ///|
 fn prepare_publication_execution(
   unit : BuiltUnit,
-  index : Int,
+  index : Int32,
   budget : IdentityBudget,
-  units? : Array[BuiltUnit]? = None,
-  producers? : Array[BuiltUnit]? = None,
-  conversion? : ProofConversion? = None,
+  units~ : Array[BuiltUnit]? = None,
+  producers~ : Array[BuiltUnit]? = None,
+  conversion~ : ProofConversion? = None,
 ) -> PublicationExecution raise UnitBuildFailure {
   guard unit.publication_rows.get(index) is Some(selection) else {
     raise ForeignOwner

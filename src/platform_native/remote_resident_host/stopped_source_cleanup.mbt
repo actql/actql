@@ -30,7 +30,7 @@ pub fn reclaim_stopped_resident_source_output(
   producer_root : String,
   limits : @output.NativeRemoteStandardTransferBindingLimits,
   exclusive_current : () -> Bool,
-  recorded? : @publication.RecordedRunPublication? = None,
+  recorded~ : @publication.RecordedRunPublication? = None,
 ) -> Result[
   @host.ClientRetainedSourceCleanup,
   ResidentStoppedSourceCleanupIssue,

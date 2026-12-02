@@ -2,13 +2,16 @@
 // Real same Request/Plan/Run numeric ownership with explicit component Source
 // and typed authorization ports. No ordinary Account/physical ACK claim.
 struct EffectPublicationSourceOriginal {
-  parent : ClientRequestPreparation[Array[Int]]
+  parent : ClientRequestPreparation[Array[Int32]]
   plan : ClientInstalledEffectManagedPlan
   run : ClientInstalledManagedRun
 }
 
 ///|
-fn effect_publication_source_document(document : String, count : Int) -> String {
+fn effect_publication_source_document(
+  document : String,
+  count : Int32,
+) -> String {
   let inputs = StringBuilder()
   for index in 0..<count {
     if index > 0 {
@@ -32,8 +35,8 @@ fn effect_publication_source_document(document : String, count : Int) -> String 
 fn effect_publication_source_check(
   document : String,
   environment : @checked.CheckEnvironment,
-  graph_work : Int,
-) -> (ClientRequestPreparation[Array[Int]], Array[Int]) {
+  graph_work : Int32,
+) -> (ClientRequestPreparation[Array[Int32]], Array[Int32]) {
   let limits = client_local_preparation_initial_limits(
     client_local_resource_policy(),
     retained_bytes=Some(536870912L),
@@ -75,8 +78,8 @@ fn effect_publication_source_check(
 
 ///|
 fn effect_publication_source_original() -> EffectPublicationSourceOriginal raise {
-  let parent : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
-  let input : Ref[Array[Int]?] = Ref(None)
+  let parent : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
+  let input : Ref[Array[Int32]?] = Ref(None)
   let plan = effect_operation_source_plan_fixture(
     runtime_admission=true,
     document_for=Some(document => {
@@ -203,7 +206,7 @@ fn effect_publication_binding_materials(
 
 ///|
 struct EffectPublicationValuesOriginal {
-  parent : ClientRequestPreparation[Array[Int]]
+  parent : ClientRequestPreparation[Array[Int32]]
   prepared : @publication_host.PreparedClientEffectComputation
   request : @publication_host.ClientRequestIdentity
   plan : ClientInstalledEffectManagedPlan
@@ -218,7 +221,7 @@ struct EffectPublicationValuesOriginal {
 
 ///|
 fn effect_publication_values_original(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> EffectPublicationValuesOriginal raise {
   let (parent, input, prepared) = request_effect_compile_fixture(current~)
   reserve_request_effect_plan(parent, input).unwrap()

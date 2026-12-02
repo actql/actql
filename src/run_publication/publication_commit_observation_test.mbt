@@ -1,5 +1,7 @@
 ///|
-fn observed_commit_test_body(contract : @run_publication.PublicationContract) -> String {
+fn observed_commit_test_body(
+  contract : @run_publication.PublicationContract,
+) -> String {
   // Remove only the self-CID before constructing an admitted negative fixture.
   // Expected rejection and original chain facts remain independently specified.
   let body = @json.object_without_field(
@@ -12,7 +14,10 @@ fn observed_commit_test_body(contract : @run_publication.PublicationContract) ->
 ///|
 fn observed_commit_test_pair(
   fixture : CommitReadFixture,
-) -> (@run_publication.PublicationContract, @run_publication.PublicationContract) {
+) -> (
+  @run_publication.PublicationContract,
+  @run_publication.PublicationContract,
+) {
   let original = fixture.originals
   let attempt = @run_publication.issue_publication_attempt(
     original[5],
@@ -46,8 +51,8 @@ fn observed_commit_test_pair(
 fn observed_commit_test_complete(
   owner : @run_publication.PublicationCommitPreparation,
   view : @run_publication.PublicationCommitReadView,
-  quantum : Int,
-) -> Int raise {
+  quantum : Int32,
+) -> Int32 raise {
   let mut work = 0
   for _ in 0..<500000 {
     let (done, used) = owner.advance_observed_commit(view, quantum).unwrap()
@@ -71,7 +76,9 @@ test "stored commit validates full original chain and returns actual earlier ind
     let view = owner.finish_view().unwrap()
     let (attempt, stored) = observed_commit_test_pair(fixture)
     let candidate = fixture.originals[7]
-    assert_true(@run_publication.public_index_same_committed_content(stored, candidate))
+    assert_true(
+      @run_publication.public_index_same_committed_content(stored, candidate),
+    )
     assert_true(
       @run_publication.publication_contract_identity(stored) !=
       @run_publication.publication_contract_identity(candidate),
@@ -130,7 +137,12 @@ test "same committed content cannot bypass wrong saved attempt full chain" {
     4096,
     32,
   ).unwrap()
-  assert_true(@run_publication.public_index_same_committed_content(wrong, fixture.originals[7]))
+  assert_true(
+    @run_publication.public_index_same_committed_content(
+      wrong,
+      fixture.originals[7],
+    ),
+  )
   owner
   .begin_observed_commit(view, fixture.originals[5], attempt, wrong)
   .unwrap()
@@ -195,7 +207,12 @@ test "stored index altered binding cannot borrow original schema evidence" {
     4096,
     32,
   ).unwrap()
-  assert_true(!@run_publication.public_index_same_committed_content(wrong, fixture.originals[7]))
+  assert_true(
+    !@run_publication.public_index_same_committed_content(
+      wrong,
+      fixture.originals[7],
+    ),
+  )
   owner
   .begin_observed_commit(view, fixture.originals[5], attempt, wrong)
   .unwrap()

@@ -362,10 +362,10 @@ pub fn issue_run_definition(
   input_artifact_set_cid : String,
   created_at : String,
   valid_until : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  body_work? : ((Int) -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  body_work~ : ((Int32) -> Bool)? = None,
 ) -> Result[PublicationContract, RunPublicationAdmissionIssue] {
   if created_at >= valid_until || valid_until > admission.expires_at {
     return Err(RunAdmissionInvalidLifetime)
@@ -457,9 +457,9 @@ pub fn measure_run_definition_body(
   input_artifact_set_cid : String,
   created_at : String,
   valid_until : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@encode.EncodingConstructionGeometry, RunPublicationAdmissionIssue] {
   if created_at >= valid_until || valid_until > admission.expires_at {
     return Err(RunAdmissionInvalidLifetime)
@@ -492,7 +492,7 @@ pub fn measure_fresh_source_free_run_definition_body(
   run_id : String,
   created_at : String,
   valid_until : String,
-  body_work? : ((Int) -> Bool)? = None,
+  body_work~ : ((Int32) -> Bool)? = None,
 ) -> Result[@encode.EncodingConstructionGeometry, RunPublicationAdmissionIssue] {
   if template.name != "bound_invocation_template" ||
     plan.name != "compiled_plan" ||
@@ -534,10 +534,10 @@ fn measure_run_definition_body_inputs(
   input_artifact_set_cid : String,
   created_at : String,
   valid_until : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  body_work? : ((Int) -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  body_work~ : ((Int32) -> Bool)? = None,
 ) -> Result[@encode.EncodingConstructionGeometry, RunPublicationAdmissionIssue] {
   let writer = try {
     match body_work {

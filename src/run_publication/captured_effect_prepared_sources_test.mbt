@@ -4,14 +4,17 @@ fn prepared_source_test_project(
   captured : @run_publication.PublicationContract,
   prepared : @run_publication.PreparedCapturedEffectRun,
   preview : @run_publication.EffectPreviewIdentity,
-  indices : Array[Int],
+  indices : Array[Int32],
   artifacts : Array[@run_publication.PublicationContract],
   store : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  invocation? : @run_publication.PublicationContract? = None,
-) -> Result[Array[@run_publication.CapturedEffectSourceArtifact], @run_publication.RunEvidenceChainIssue] {
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  invocation~ : @run_publication.PublicationContract? = None,
+) -> Result[
+  Array[@run_publication.CapturedEffectSourceArtifact],
+  @run_publication.RunEvidenceChainIssue,
+] {
   @run_publication.prepared_captured_effect_run_sources(
     chain.run,
     invocation.unwrap_or(chain.invocation),
@@ -269,8 +272,12 @@ test "prepared Source combined call rejects foreign capture changed chain body S
 // members. No provider, send, authorisation or physical holding is executed.
 fn prepared_source_test_members(
   chain : CapturedRunTestChain,
-  n : Int,
-) -> (@run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, Array[@run_publication.PublicationContract]) {
+  n : Int32,
+) -> (
+  @run_publication.PublicationContract,
+  @run_publication.EffectPreviewIdentity,
+  Array[@run_publication.PublicationContract],
+) {
   let placeholder = ordering_test_cid("a")
   let raw = final_test_preview_wire(chain, placeholder, placeholder)
   let value = captured_test_value(raw)

@@ -1,8 +1,8 @@
 ///|
 fn funded_large_row_fixture(
-  cap : Int,
-  available? : Ref[Bool] = Ref(true),
-  name? : String = "s",
+  cap : Int32,
+  available~ : Ref[Bool] = Ref(true),
+  name~ : String = "s",
 ) -> (CompletedOutput, CompletedOutputExport, String) raise {
   // JSON escapes and multibyte UTF-8 cross bounded Text cursor transitions.
   let text_wire = String::make(2048, 'a') + "é😀\\n\\\\\\\""

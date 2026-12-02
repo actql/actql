@@ -26,7 +26,7 @@ priv enum BoundedSetPhase {
 ///|
 /// One complete-row comparison, one column step per advance.
 priv struct BoundedSetRowComparison {
-  mut column : Int
+  mut column : Int32
   value : BoundedCompleteValueComparison
   mut tree : BoundedCompleteTreeComparison?
 }
@@ -37,7 +37,7 @@ priv struct BoundedSetState {
   right : ProducerRead
   kernel : @lower.PreparedSetKernel
   output_schema : @schema.Schema
-  max_rows : Int
+  max_rows : Int32
   control : ControlBudget
   workspace : RowWorkspace
   input_scan : BoundedBinaryInputScan
@@ -49,31 +49,31 @@ priv struct BoundedSetState {
   mut port : TrustedOutputPort[Unit]?
   mut port_preparation : TrustedOutputPreparation?
   names : Array[String]
-  left_columns : Array[Int]
-  right_columns : Array[Int]
+  left_columns : Array[Int32]
+  right_columns : Array[Int32]
   comparison : BoundedSetRowComparison
   mut phase : BoundedSetPhase
-  mut field : Int
+  mut field : Int32
   name_charge : BoundedTextCharge
-  mut sorter : AggregateMergeSort[Int]?
-  mut seed : Array[Int]
+  mut sorter : AggregateMergeSort[Int32]?
+  mut seed : Array[Int32]
   mut seed_left : Bool
-  mut left_order : Array[Int]
-  mut right_order : Array[Int]
+  mut left_order : Array[Int32]
+  mut right_order : Array[Int32]
   keep : Array[Bool]
   // Sort-merge coordinates.
-  mut merge_phase : Int
-  mut left_position : Int
-  mut left_end : Int
-  mut right_position : Int
-  mut right_next : Int
-  mut right_count : Int
-  mut marked : Int
-  mut selected : Int
+  mut merge_phase : Int32
+  mut left_position : Int32
+  mut left_end : Int32
+  mut right_position : Int32
+  mut right_next : Int32
+  mut right_count : Int32
+  mut marked : Int32
+  mut selected : Int32
   // Output.
-  mut output_row : Int
-  mut emitted : Int
-  mut column : Int
+  mut output_row : Int32
+  mut emitted : Int32
+  mut column : Int32
   mut checked_row : Array[@admitted.Value]
   mut output_recheck : @admitted.RecheckCursor?
   mut output_charge : BoundedOutputRowCharge?
@@ -108,8 +108,8 @@ pub enum BoundedSetPoll {
 ///|
 fn bounded_set_failure(
   issue : BoundedSetIssue,
-  progress : Int,
-  work : Int,
+  progress : Int32,
+  work : Int32,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedSetIssue] {
   @bounded.Failed(issue, progress, work)
 }
@@ -160,12 +160,12 @@ fn cleanup_bounded_set_state(state : BoundedSetState) -> Bool {
 fn bounded_set_compare_step(
   state : BoundedSetState,
   left : ProducerRead,
-  left_row : Int,
-  left_columns : Array[Int],
+  left_row : Int32,
+  left_columns : Array[Int32],
   right : ProducerRead,
-  right_row : Int,
-  right_columns : Array[Int],
-) -> Result[Int?, RowIssue] {
+  right_row : Int32,
+  right_columns : Array[Int32],
+) -> Result[Int32?, RowIssue] {
   let cursor = state.comparison
   if cursor.column >= left_columns.length() {
     cursor.column = 0
@@ -400,8 +400,8 @@ fn bounded_set_merge_step(state : BoundedSetState) -> Result[Bool, RowIssue] {
           @lower.set_kernel_operation(state.kernel),
           @lower.set_kernel_duplicates(state.kernel),
         ) {
-        (@set.Except, @set.All) => Int::max(group - state.right_count, 0)
-        (@set.Intersect, @set.All) => Int::min(group, state.right_count)
+        (@set.Except, @set.All) => Int32::max(group - state.right_count, 0)
+        (@set.Intersect, @set.All) => Int32::min(group, state.right_count)
         (@set.Except, @set.Distinct) =>
           if state.right_count == 0 {
             1
@@ -436,7 +436,7 @@ fn bounded_set_merge_step(state : BoundedSetState) -> Result[Bool, RowIssue] {
 ///|
 fn bounded_set_step(
   state : BoundedSetState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedSetIssue] {
   let mut used = 0
@@ -764,13 +764,13 @@ pub fn start_bounded_set(
   generated : GeneratedSequence,
   left : ProducerRead,
   right : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedSetExecution, BoundedSetIssue] {
   if max_rows < 0 ||
     max_work < 0 ||
@@ -909,7 +909,7 @@ pub fn start_bounded_set(
 ///|
 pub fn advance_bounded_set(
   value : BoundedSetExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedSetPoll, BoundedSetIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

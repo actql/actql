@@ -22,7 +22,7 @@ fn[P, C, R] backed_original_child_ready(
 pub fn[P, C, R] prepare_backed_original_child_ledger(
   projection : BackedExecutionLiveProjection[P, C, R],
   runtime : R,
-  acquire_window? : ((Int64, Int64) -> Result[Unit, LedgerIssue])? = None,
+  acquire_window~ : ((Int64, Int64) -> Result[Unit, LedgerIssue])? = None,
 ) -> Result[ImportedChildLedger, ImportedChildLedgerIssue] {
   let access = match backed_live_projection_original(projection, runtime) {
     Err(_) => return Err(ForeignOriginal)
@@ -122,16 +122,16 @@ fn retire_backed_original_child_origin(
 }
 
 ///|
-fn retired_backed_original_child_status(_ : Int64) -> Int {
+fn retired_backed_original_child_status(_ : Int64) -> Int32 {
   -42
 }
 
 ///|
-fn retired_backed_original_child_limit(_ : Int64, _ : Int) -> Int64 {
+fn retired_backed_original_child_limit(_ : Int64, _ : Int32) -> Int64 {
   -42L
 }
 
 ///|
-fn retired_backed_original_child_report(_ : Int64, _ : LedgerUsage) -> Int {
+fn retired_backed_original_child_report(_ : Int64, _ : LedgerUsage) -> Int32 {
   -42
 }

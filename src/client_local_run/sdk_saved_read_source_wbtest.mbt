@@ -4,7 +4,7 @@
 // and Store port are metadata fixtures, not physical Host/funding evidence.
 fn sdk_saved_source_snapshot(
   fixture : SDKReadFixture,
-  observations? : Bool = true,
+  observations~ : Bool = true,
 ) -> @host.ClientSavedSubmissionSnapshot raise {
   let plan = fixture.preflight.intent.plan
   let reference = @host.admit_client_submission_reference_record(
@@ -90,8 +90,8 @@ fn sdk_saved_source_snapshot(
 ///|
 fn sdk_saved_source(
   fixture : SDKReadFixture,
-  observations? : Bool = true,
-  adoption? : String = "sha256:" + "a".repeat(64),
+  observations~ : Bool = true,
+  adoption~ : String = "sha256:" + "a".repeat(64),
 ) -> Result[LocalSDKReadSource, LocalSDKReadOriginalsIssue] raise {
   let (principal, connection, _, _, _, _, _) = @publication.local_sdk_result_read_selection_parameters(
     fixture.selection,

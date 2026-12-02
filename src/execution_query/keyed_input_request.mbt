@@ -8,8 +8,8 @@ pub(all) enum KeyedInputRequestIssue {
   ForeignInput
   UnsupportedInput
   InvalidRow
-  MissingColumn(Int)
-  InvalidValue(Int)
+  MissingColumn(Int32)
+  InvalidValue(Int32)
   Request(@acquisition.KeyedRowRequestIssue)
 }
 
@@ -59,7 +59,7 @@ pub fn keyed_response_port_schema(
 pub fn keyed_response_input_index(
   owner : @lower.BoundPrepared,
   join : @acquisition.KeyedJoin,
-) -> Result[Int, KeyedInputRequestIssue] {
+) -> Result[Int32, KeyedInputRequestIssue] {
   let pipeline = @lower.pipeline(@lower.bound_preparation(owner))
   guard @pipeline.step_at(pipeline, @acquisition.keyed_join_step(join))
     is Some(step) &&
@@ -106,9 +106,9 @@ pub fn start_captured_keyed_request(
   owner : @lower.BoundPrepared,
   join : @acquisition.KeyedJoin,
   left : @execution.CapturedRows,
-  row : Int,
+  row : Int32,
   limits : @acquisition.RequestLimits,
-) -> Result[(@acquisition.KeyedRowRequestCursor, Int), KeyedInputRequestIssue] {
+) -> Result[(@acquisition.KeyedRowRequestCursor, Int32), KeyedInputRequestIssue] {
   let valid = match @acquisition.keyed_join_left(join) {
     @pipeline.Input(input) =>
       physical_equal(@execution.captured_owner(left), owner) &&
@@ -138,9 +138,9 @@ pub fn start_produced_keyed_request(
   owner : @lower.BoundPrepared,
   join : @acquisition.KeyedJoin,
   left : @execution.ProducerRead,
-  row : Int,
+  row : Int32,
   limits : @acquisition.RequestLimits,
-) -> Result[(@acquisition.KeyedRowRequestCursor, Int), KeyedInputRequestIssue] {
+) -> Result[(@acquisition.KeyedRowRequestCursor, Int32), KeyedInputRequestIssue] {
   let valid = @execution.producer_read_matches_operation_input(
     left,
     owner,
@@ -170,11 +170,11 @@ fn start_left_keyed_request(
   join : @acquisition.KeyedJoin,
   valid_input : Bool,
   schema : @schema.Schema,
-  rows : Int,
-  row : Int,
-  cell_at : (Int) -> @execution.Value?,
+  rows : Int32,
+  row : Int32,
+  cell_at : (Int32) -> @execution.Value?,
   limits : @acquisition.RequestLimits,
-) -> Result[(@acquisition.KeyedRowRequestCursor, Int), KeyedInputRequestIssue] {
+) -> Result[(@acquisition.KeyedRowRequestCursor, Int32), KeyedInputRequestIssue] {
   if limits.max_work < 0 ||
     limits.max_pairs < 0 ||
     limits.values.max_nodes < 0 ||

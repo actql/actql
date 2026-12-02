@@ -44,7 +44,7 @@ pub(all) enum ResidentDispatchRefusal {
 pub fn check_resident_dispatch_delegation(
   delegation : ResidentSiteDelegation,
   request : @remote.DispatchRequest,
-  site_generation : Int,
+  site_generation : Int32,
 ) -> Result[Unit, ResidentDispatchRefusal] {
   let route = @remote.dispatch_request_journal_key(request)
   let scope = @remote.dispatch_request_execution_scope(request)
@@ -118,12 +118,12 @@ pub fn check_resident_materials_current(
 /// Accepted dispatches waiting for the executor slot, bounded so that
 /// acceptance never promises more than the Site holds room for.
 struct ResidentAcceptedQueue {
-  capacity : Int
+  capacity : Int32
   waiting : Array[String]
 }
 
 ///|
-pub fn ResidentAcceptedQueue::new(capacity : Int) -> ResidentAcceptedQueue? {
+pub fn ResidentAcceptedQueue::new(capacity : Int32) -> ResidentAcceptedQueue? {
   if capacity < 1 {
     return None
   }
@@ -177,12 +177,12 @@ pub fn ResidentAcceptedQueue::remove(
 }
 
 ///|
-pub fn ResidentAcceptedQueue::length(self : ResidentAcceptedQueue) -> Int {
+pub fn ResidentAcceptedQueue::length(self : ResidentAcceptedQueue) -> Int32 {
   self.waiting.length()
 }
 
 ///|
-fn two_digits(value : Int) -> String {
+fn two_digits(value : Int32) -> String {
   if value < 10 {
     "0" + value.to_string()
   } else {

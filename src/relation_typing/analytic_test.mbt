@@ -1,5 +1,5 @@
 ///|
-fn analytic_body(functions : String, frame? : String? = None) -> String {
+fn analytic_body(functions : String, frame~ : String? = None) -> String {
   let suffix = match frame {
     Some(f) => ",\"frame\":" + f
     None => ""

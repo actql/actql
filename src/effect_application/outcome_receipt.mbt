@@ -13,8 +13,8 @@ pub(all) enum EffectRowReceiptCommitIssue {
 /// durable head. Exact replay returns the same already-terminal entry.
 pub fn issue_effect_row_receipt_terminal_entry(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   scope : LogicalRequestScope,
   locator : LogicalItemLocator,
   key : EffectDispatchKey,
@@ -24,12 +24,12 @@ pub fn issue_effect_row_receipt_terminal_entry(
   dispatch_entry_cid : String,
   credential_use_cid : String,
   response_bytes : Bytes,
-  http_status_code : Int,
+  http_status_code : Int32,
   receipt_wire : String,
-  max_response_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_response_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue] {
   let receipt = match
     @publication.admit_effect_row_outcome_receipt(
@@ -51,8 +51,8 @@ pub fn issue_effect_row_receipt_terminal_entry(
 /// this invocation. No response bytes are rescanned for each row.
 pub fn issue_effect_row_receipt_terminal_entry_from_response(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   scope : LogicalRequestScope,
   locator : LogicalItemLocator,
   key : EffectDispatchKey,
@@ -62,9 +62,9 @@ pub fn issue_effect_row_receipt_terminal_entry_from_response(
   dispatch_entry_cid : String,
   response : @publication.EffectSavedResponseEvidence,
   receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue] {
   let receipt = match
     @publication.admit_effect_row_outcome_receipt_from_response(
@@ -83,8 +83,8 @@ pub fn issue_effect_row_receipt_terminal_entry_from_response(
 ///|
 fn issue_effect_row_receipt_terminal_entry_admitted(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   scope : LogicalRequestScope,
   locator : LogicalItemLocator,
   key : EffectDispatchKey,
@@ -93,9 +93,9 @@ fn issue_effect_row_receipt_terminal_entry_admitted(
   history : Array[EffectLedgerEntry],
   dispatch_entry_cid : String,
   receipt : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue] {
   guard @publication.effect_preview_member_kind(preview, member_index)
     is Some(effect_kind) &&
@@ -180,8 +180,8 @@ fn issue_effect_row_receipt_terminal_entry_admitted(
 /// custody; neither this projection nor a current target value proves COMMIT.
 pub fn issue_effect_row_receipt_terminal_entry_from_local(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   scope : LogicalRequestScope,
   locator : LogicalItemLocator,
   key : EffectDispatchKey,
@@ -191,9 +191,9 @@ pub fn issue_effect_row_receipt_terminal_entry_from_local(
   dispatch_entry_cid : String,
   response : @publication.EffectLocalOperationReceipt,
   receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue] {
   if response.operation.canonical_request_cid != canonical_request_cid {
     return Err(ForeignReceipt)
@@ -216,8 +216,8 @@ pub fn issue_effect_row_receipt_terminal_entry_from_local(
 /// File replacement evidence uses the same terminal Ledger reducer.
 pub fn issue_effect_row_receipt_terminal_entry_from_file(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   scope : LogicalRequestScope,
   locator : LogicalItemLocator,
   key : EffectDispatchKey,
@@ -227,9 +227,9 @@ pub fn issue_effect_row_receipt_terminal_entry_from_file(
   dispatch_entry_cid : String,
   response : @publication.EffectFileOperationReceipt,
   receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectLedgerEntry, EffectRowReceiptCommitIssue] {
   if response.operation.canonical_request_cid != canonical_request_cid {
     return Err(ForeignReceipt)

@@ -1,9 +1,9 @@
 ///|
 pub(all) struct BindingLimits {
-  max_entries : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_entries : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -12,8 +12,8 @@ pub(all) enum BindingIssue {
   InvalidBindingLimits
   BindingBudgetExceeded
   DuplicatePolicy(String)
-  MissingPolicy(Int, String)
-  InvalidHostSource(Int, Issue)
+  MissingPolicy(Int32, String)
+  InvalidHostSource(Int32, Issue)
 }
 
 ///|
@@ -22,13 +22,13 @@ pub(all) enum BindingIssue {
 struct HostSources {
   claims : @wire.ProgramClaims
   sources : Array[Witness?]
-  count : Int
-  bytes : Int
-  nodes : Int
+  count : Int32
+  bytes : Int32
+  nodes : Int32
   origin : SourceOrigin
   dependencies : Array[HostSources]
-  local_claims : Int
-  local_limits : Int
+  local_claims : Int32
+  local_limits : Int32
 }
 
 ///|
@@ -122,24 +122,24 @@ pub fn bind_claim_sources(
 }
 
 ///|
-pub fn source_dependency_count(v : HostSources) -> Int {
+pub fn source_dependency_count(v : HostSources) -> Int32 {
   v.dependencies.length()
 }
 
 ///|
-pub fn source_dependency_at(v : HostSources, index : Int) -> HostSources? {
+pub fn source_dependency_at(v : HostSources, index : Int32) -> HostSources? {
   v.dependencies.get(index)
 }
 
 ///|
 /// Whether an enforced witness lies in the original local source prefix.
 /// Ordinary generated proofs have separate operation application ownership.
-pub fn source_enforcement_is_local(v : HostSources, index : Int) -> Bool {
+pub fn source_enforcement_is_local(v : HostSources, index : Int32) -> Bool {
   index >= 0 && index < v.local_claims
 }
 
 ///|
-pub fn source_local_limit_count(v : HostSources) -> Int {
+pub fn source_local_limit_count(v : HostSources) -> Int32 {
   v.local_limits
 }
 
@@ -162,12 +162,12 @@ pub fn source_claims(v : HostSources) -> @wire.ProgramClaims {
 }
 
 ///|
-pub fn source_count(v : HostSources) -> Int {
+pub fn source_count(v : HostSources) -> Int32 {
   v.count
 }
 
 ///|
-pub fn source_at(v : HostSources, witness_index : Int) -> Witness? {
+pub fn source_at(v : HostSources, witness_index : Int32) -> Witness? {
   match v.sources.get(witness_index) {
     Some(v) => v
     None => None
@@ -175,6 +175,6 @@ pub fn source_at(v : HostSources, witness_index : Int) -> Witness? {
 }
 
 ///|
-pub fn source_usage(v : HostSources) -> (Int, Int) {
+pub fn source_usage(v : HostSources) -> (Int32, Int32) {
   (v.bytes, v.nodes)
 }

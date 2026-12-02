@@ -7,9 +7,9 @@ struct RegisteredRelationContracts {
 
 ///|
 pub(all) struct RegistryLimits {
-  max_body_bytes : Int
-  max_body_nodes : Int
-  max_body_depth : Int
+  max_body_bytes : Int32
+  max_body_nodes : Int32
+  max_body_depth : Int32
 }
 
 ///|

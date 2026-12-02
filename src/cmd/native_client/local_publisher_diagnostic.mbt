@@ -4,7 +4,7 @@
 // branch has four levels; both the primary and the return issue keep a slot.
 fn local_publisher_binding_issue_code(
   issue : @local_host.NativeLocalPublisherBindingIssue,
-  depth : Int,
+  depth : Int32,
 ) -> String {
   if depth >= 4 {
     return "Bounded"
@@ -35,7 +35,7 @@ fn local_publisher_binding_issue_code(
 ///|
 fn local_publisher_operation_issue_code(
   issue : @local_host.NativeLocalStoreOperationIssue,
-  depth : Int,
+  depth : Int32,
 ) -> String {
   if depth >= 4 {
     return "Bounded"
@@ -62,7 +62,7 @@ fn local_publisher_operation_issue_code(
 ///|
 fn local_publisher_adoption_issue_code(
   issue : @local_host.NativeLocalAdoptionIssue,
-  depth : Int,
+  depth : Int32,
 ) -> String {
   if depth >= 4 {
     return "Bounded"
@@ -145,7 +145,7 @@ fn local_publisher_adoption_issue_code(
 ///|
 fn local_publisher_journal_issue_code(
   issue : @local_host.NativeClientRunJournalIssue,
-  depth : Int,
+  depth : Int32,
 ) -> String {
   if depth >= 4 {
     return "Bounded"
@@ -187,7 +187,7 @@ fn local_publisher_journal_issue_code(
 ///|
 fn local_publisher_sqlite_issue_code(
   issue : @local_sqlite.NativeSqliteIssue,
-  depth : Int,
+  depth : Int32,
 ) -> String {
   if depth >= 4 {
     return "Bounded"
@@ -221,7 +221,7 @@ fn local_publisher_sqlite_issue_code(
 ///|
 fn local_publisher_resources_issue_code(
   issue : @initial_arena.InstalledArenaLocalHostResourcesIssue,
-  depth : Int,
+  depth : Int32,
 ) -> String {
   if depth >= 4 {
     return "Bounded"

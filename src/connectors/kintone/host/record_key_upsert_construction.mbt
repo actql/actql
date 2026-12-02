@@ -3,7 +3,7 @@
 /// physical caller separately adds ingress, Form/target replies and transport.
 pub fn record_key_upsert_proposal_construction_capacity(
   mapping : RecordKeyUpsertMapping,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write : @catalog.RecordWriteLimits,
   request : @catalog.RecordMutationLimits,
   lookup : @catalog.RecordLookupLimits,
@@ -80,7 +80,7 @@ pub fn record_key_upsert_proposal_construction_capacity(
     @encode.text_writer_live_key_inventory(
       wire,
       4,
-      Int::min(lookup.max_request_depth, 2),
+      Int32::min(lookup.max_request_depth, 2),
     )
     is Some(writer) else {
     return None
@@ -120,7 +120,7 @@ pub fn record_key_upsert_proposal_construction_capacity(
 /// Both Form path copies and the observed Form retire with the recheck.
 pub fn record_key_upsert_form_construction_capacity(
   mapping : RecordKeyUpsertMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @catalog.FormFieldLimits,
 ) -> @execution.ExecutionCapacity? {
   guard record_key_upsert_mapping_matches_declaration(mapping, mapping.original) &&
@@ -138,7 +138,7 @@ pub fn record_key_upsert_form_construction_capacity(
 /// Outcome capacity covers the one original CREATE or revision-checked UPDATE.
 pub fn record_key_upsert_response_construction_capacity(
   mapping : RecordKeyUpsertMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @catalog.RecordMutationLimits,
 ) -> @execution.ExecutionCapacity? {
   guard record_key_upsert_mapping_matches_declaration(mapping, mapping.original) &&
@@ -159,7 +159,7 @@ pub fn record_key_upsert_response_construction_capacity(
 /// state. The lookup request and mapped values remain with the proposal owner.
 pub fn record_key_upsert_before_construction_capacity(
   mapping : RecordKeyUpsertMapping,
-  body_bytes : Int,
+  body_bytes : Int32,
   pages : @catalog.RecordPageLimits,
   values : @catalog.RecordValueLimits,
   limits : @catalog.RecordMutationLimits,
@@ -223,7 +223,7 @@ pub fn record_key_upsert_before_construction_capacity(
 
 ///|
 fn record_key_upsert_request_checks(
-  count : Int,
+  count : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   let fields = count.to_int64()
   let utf8 = @scalar.utf8_length_admission_construction_units()
@@ -331,10 +331,10 @@ fn record_key_upsert_create_request_capacity(
   let cells = selected.to_int64() + 1L
   let count = Int64::min(
     cells,
-    Int::min(write.max_fields, write.max_nodes).to_int64(),
+    Int32::min(write.max_fields, write.max_nodes).to_int64(),
   ).to_int()
   let fields = count.to_int64()
-  let required = Int::min(form_fields, write.max_fields).to_int64()
+  let required = Int32::min(form_fields, write.max_fields).to_int64()
   let copied = @catalog.record_create_copied_target_bound(
     catalog,
     write.max_fields,
@@ -434,8 +434,8 @@ pub fn record_key_upsert_finalization_construction_capacity(
 /// digests and transport have their own caller-side allowances.
 pub fn record_key_upsert_recovery_construction_capacity(
   mapping : RecordKeyUpsertMapping,
-  target_bytes : Int,
-  max_input_bytes : Int,
+  target_bytes : Int32,
+  max_input_bytes : Int32,
   lookup : @catalog.RecordLookupLimits,
   pages : @catalog.RecordPageLimits,
   values : @catalog.RecordValueLimits,

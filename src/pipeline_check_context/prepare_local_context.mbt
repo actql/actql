@@ -2,10 +2,10 @@
 #derive(Eq, Debug)
 pub(all) struct LocalContextLimits {
   stages : CapacityStageLimits
-  max_policy_bytes : Int
-  max_policy_nodes : Int
-  max_policy_depth : Int
-  max_local_input_nodes : Int
+  max_policy_bytes : Int32
+  max_policy_nodes : Int32
+  max_policy_depth : Int32
+  max_local_input_nodes : Int32
 }
 
 ///|
@@ -38,9 +38,9 @@ pub fn prepare_local_program_context(
   materials : Array[Array[CapacityMaterial]],
   source_limits : @stage_results.LocalProgramLimits,
   limits : LocalContextLimits,
-  max_parameters~ : Int,
-  proof_owners? : Array[Array[(Int, Int, Int)]]? = None,
-  input_owners? : Array[Array[(Int, Int, Int, Int)]]? = None,
+  max_parameters~ : Int32,
+  proof_owners~ : Array[Array[(Int32, Int32, Int32)]]? = None,
+  input_owners~ : Array[Array[(Int32, Int32, Int32, Int32)]]? = None,
 ) -> Result[SelectedPolicyContext, LocalProgramContextIssue] {
   if !local_context_limits_valid(limits) {
     return Err(InvalidLimits)
@@ -52,8 +52,8 @@ pub fn prepare_local_program_context(
       max_parameters~,
       {
         ..source_limits,
-        max_work: Int::min(source_limits.max_work, limits.stages.max_work),
-        max_text_bytes: Int::min(
+        max_work: Int32::min(source_limits.max_work, limits.stages.max_work),
+        max_text_bytes: Int32::min(
           source_limits.max_text_bytes,
           limits.stages.max_text_bytes,
         ),
@@ -99,11 +99,11 @@ pub fn prepare_local_context(
   prepared : @stage_results.PreparedLocalSource,
   materials : Array[Array[CapacityMaterial]],
   limits : LocalContextLimits,
-  sourceviews? : @sourceviews.PipelineInputs? = None,
-  proof_owners? : Array[Array[(Int, Int, Int)]]? = None,
-  input_owners? : Array[Array[(Int, Int, Int, Int)]]? = None,
-  capacity_inputs? : ProgramCapacityInputs? = None,
-  derived_capacity_limits? : @wire.Limits? = None,
+  sourceviews~ : @sourceviews.PipelineInputs? = None,
+  proof_owners~ : Array[Array[(Int32, Int32, Int32)]]? = None,
+  input_owners~ : Array[Array[(Int32, Int32, Int32, Int32)]]? = None,
+  capacity_inputs~ : ProgramCapacityInputs? = None,
+  derived_capacity_limits~ : @wire.Limits? = None,
 ) -> Result[SelectedPolicyContext, LocalContextIssue] {
   let caps = limits.stages
   if !local_context_limits_valid(limits) {
@@ -140,8 +140,8 @@ pub fn prepare_local_context(
   }
   let capacity = match
     @environment.read_capacity(@local_inputs.program_environment(inputs), {
-      max_bytes: Int::min(limits.max_policy_bytes, caps.max_text_bytes),
-      max_nodes: Int::min(limits.max_policy_nodes, caps.max_work),
+      max_bytes: Int32::min(limits.max_policy_bytes, caps.max_text_bytes),
+      max_nodes: Int32::min(limits.max_policy_nodes, caps.max_work),
       max_depth: limits.max_policy_depth,
     }) {
     Ok(v) => v

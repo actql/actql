@@ -2,9 +2,9 @@
 /// One exact non-Relation edge inside a checked sequence. Positions are
 /// operation-local input positions; repeated uses remain distinct entries.
 struct CarrierHandoff {
-  producer_step : Int
-  consumer_step : Int
-  input : Int
+  producer_step : Int32
+  consumer_step : Int32
+  input : Int32
   carrier : @carrier.Carrier
 }
 
@@ -22,14 +22,14 @@ pub(all) enum CarrierHandoffIssue {
   InvalidCarrierHandoffLimits
   CarrierHandoffWorkLimit
   CarrierHandoffEdgeLimit
-  InvalidCarrierHandoff(Int, Int)
+  InvalidCarrierHandoff(Int32, Int32)
 }
 
 ///|
 pub fn prepare_carrier_handoffs(
   sequence : PreparedSequence,
-  max_edges : Int,
-  max_work : Int,
+  max_edges : Int32,
+  max_work : Int32,
 ) -> Result[CarrierHandoffIndex, CarrierHandoffIssue] {
   if max_edges < 0 || max_work < 0 {
     return Err(InvalidCarrierHandoffLimits)
@@ -86,30 +86,30 @@ pub fn carrier_handoff_sequence(
 }
 
 ///|
-pub fn carrier_handoff_count(index : CarrierHandoffIndex) -> Int {
+pub fn carrier_handoff_count(index : CarrierHandoffIndex) -> Int32 {
   index.entries.length()
 }
 
 ///|
 pub fn carrier_handoff_at(
   index : CarrierHandoffIndex,
-  position : Int,
+  position : Int32,
 ) -> CarrierHandoff? {
   index.entries.get(position)
 }
 
 ///|
-pub fn carrier_handoff_producer(value : CarrierHandoff) -> Int {
+pub fn carrier_handoff_producer(value : CarrierHandoff) -> Int32 {
   value.producer_step
 }
 
 ///|
-pub fn carrier_handoff_consumer(value : CarrierHandoff) -> Int {
+pub fn carrier_handoff_consumer(value : CarrierHandoff) -> Int32 {
   value.consumer_step
 }
 
 ///|
-pub fn carrier_handoff_input(value : CarrierHandoff) -> Int {
+pub fn carrier_handoff_input(value : CarrierHandoff) -> Int32 {
   value.input
 }
 

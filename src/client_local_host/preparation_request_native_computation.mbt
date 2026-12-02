@@ -55,7 +55,7 @@ pub fn[I, T] prepare_request_native_computation(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-  supplied? : T? = None,
+  supplied~ : T? = None,
 ) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
   prepare_request_native_computation_input(
     owner,
@@ -83,7 +83,7 @@ pub fn[I, T] prepare_request_native_computation_check(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-  supplied? : T? = None,
+  supplied~ : T? = None,
 ) -> Unit raise ClientRequestTerminalIssue {
   prepare_request_native_computation_input(
     owner,
@@ -105,7 +105,7 @@ fn[I, T] prepare_request_native_computation_input(
   captured : T,
   reader : @source.JsonDataReader[T],
   limits : @syntax.Limits,
-  supplied? : T? = None,
+  supplied~ : T? = None,
 ) -> Unit raise ClientRequestTerminalIssue {
   let source = match
     prepare_request_native_program_input(
@@ -250,7 +250,7 @@ fn[I] finish_request_checked_computation_owned(
   input : I,
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-  debug_plan_read? : Bool = false,
+  debug_plan_read~ : Bool = false,
 ) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
   guard owner.input is Some(original) &&
     physical_equal(original, input) &&

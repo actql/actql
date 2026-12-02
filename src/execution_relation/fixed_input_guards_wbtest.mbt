@@ -188,10 +188,10 @@ test "fixed input root ceiling does not mutate prepared contexts or re-evaluate 
           Evaluation(
             1,
             0,
-            { kind: LogicalValue(ValueMeasure(WireMeasureFailure)), .. }
-          )
-        )
-      )
+            { kind: LogicalValue(ValueMeasure(WireMeasureFailure)), .. },
+          ),
+        ),
+      ),
     ),
   )
   assert_true(

@@ -12,7 +12,7 @@ fn advance_original_mock_effect_public_receipt(
   materials : @host.ClientEffectRunMaterials,
   manifest : StoredMockEffectPublicManifest,
   publication : @host.ClientEffectDirectSourcesPublication,
-) -> Int {
+) -> Int32 {
   guard targets.public_receipt is None else { return -32 }
   let limits = @host.client_standard_effect_computation_limits().effects
   let max_bytes = limits.max_admission_text_bytes

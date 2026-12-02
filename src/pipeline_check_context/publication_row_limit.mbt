@@ -14,12 +14,12 @@ pub(all) enum PublicationRowLimitIssue {
 /// are separate; this value is not a runnable Plan or an execution receipt.
 struct PublicationRowLimit {
   owner : ProgramPublicationClosure
-  result : Int
+  result : Int32
   host : @policy.Ceiling
   maximum : Int64
-  first : Int
-  count : Int
-  work : Int
+  first : Int32
+  count : Int32
+  work : Int32
 }
 
 ///|
@@ -28,9 +28,9 @@ struct PublicationRowLimit {
 /// No caller-supplied policy, bound, or numeric override is accepted.
 pub fn select_publication_row_limit(
   owner : ProgramPublicationClosure,
-  result : Int,
-  max_work : Int,
-  max_candidates : Int,
+  result : Int32,
+  max_work : Int32,
+  max_candidates : Int32,
 ) -> Result[PublicationRowLimit, PublicationRowLimitIssue] {
   if max_work < 0 || max_candidates < 0 {
     return Err(InvalidLimits)
@@ -70,8 +70,8 @@ pub fn select_publication_row_limit(
 // minimum. Indexed access retains all candidates without copying their arrays.
 fn publication_row_candidate_minimum(
   host : @policy.Ceiling,
-  count : Int,
-  candidate_at : (Int) -> @capacity.TargetMembership,
+  count : Int32,
+  candidate_at : (Int32) -> @capacity.TargetMembership,
 ) -> Int64 {
   let mut maximum = @policy.ceiling_value(host)
   for index in 0..<count {
@@ -106,14 +106,14 @@ pub fn publication_row_limit_maximum(v : PublicationRowLimit) -> Int64 {
 }
 
 ///|
-pub fn publication_row_limit_program_count(v : PublicationRowLimit) -> Int {
+pub fn publication_row_limit_program_count(v : PublicationRowLimit) -> Int32 {
   v.count
 }
 
 ///|
 pub fn publication_row_limit_program_at(
   v : PublicationRowLimit,
-  index : Int,
+  index : Int32,
 ) -> PublicationRowCandidate? {
   if index < 0 || index >= v.count {
     None
@@ -123,6 +123,6 @@ pub fn publication_row_limit_program_at(
 }
 
 ///|
-pub fn publication_row_limit_work(v : PublicationRowLimit) -> Int {
+pub fn publication_row_limit_work(v : PublicationRowLimit) -> Int32 {
   v.work
 }

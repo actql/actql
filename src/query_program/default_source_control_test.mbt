@@ -35,8 +35,8 @@ test "valid defaults remain bound through query compilation and common checking"
   guard @check.diagnostic_cause(diagnostic)
     is @check.LocalConstructionFailure::Source(
       @check.SourceFailure::Identity(
-        References(Usage(UnusedParameter(declaration)))
-      )
+        References(Usage(UnusedParameter(declaration))),
+      ),
     ) else {
     raise @check.diagnostic_cause(diagnostic)
   }

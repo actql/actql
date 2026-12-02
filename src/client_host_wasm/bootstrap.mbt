@@ -2,7 +2,7 @@
 /// Original first-adoption metadata and its input/output loans only.
 /// This record does not adopt a Host, issue authority or represent durable state.
 priv struct StoredBootstrap {
-  input : Int
+  input : Int32
   borrow : Result[@buffers.BufferBorrow, @buffers.BufferIssue]
   slot : @buffers.BufferSlot
   mut invoked : Bool
@@ -16,9 +16,9 @@ priv struct StoredBootstrap {
 
 ///|
 priv enum BootstrapProject {
-  MockBootstrapProject(Int, Int?)
-  FileBootstrapProject(Int)
-  ProtectedAccountBootstrap(Int)
+  MockBootstrapProject(Int32, Int32?)
+  FileBootstrapProject(Int32)
+  ProtectedAccountBootstrap(Int32)
 }
 
 ///|
@@ -31,10 +31,10 @@ priv struct ProjectBootstrapFunding {
 ///|
 pub fn reserve_bootstrap(
   nonce : Int64,
-  input : Int,
-  physical_ticket : Int,
+  input : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.copies.get(input) is Some((input_slot, physical)) else {
     return -2
@@ -83,12 +83,12 @@ pub fn reserve_bootstrap(
 }
 
 ///|
-pub fn produce_bootstrap(nonce : Int64, handle : Int) -> Int {
+pub fn produce_bootstrap(nonce : Int64, handle : Int32) -> Int32 {
   produce_bootstrap_profile(nonce, handle, false)
 }
 
 ///|
-pub fn produce_sdk_bootstrap(nonce : Int64, handle : Int) -> Int {
+pub fn produce_sdk_bootstrap(nonce : Int64, handle : Int32) -> Int32 {
   produce_bootstrap_profile(nonce, handle, true)
 }
 
@@ -136,7 +136,7 @@ fn reserve_project_bootstrap_funding(
   value : Instance,
   record : StoredBootstrap,
   project : BootstrapProject,
-) -> Result[ProjectBootstrapFunding, Int] {
+) -> Result[ProjectBootstrapFunding, Int32] {
   let capacity = match @resources.reserve_capacity(value.root, 0L, 0L) {
     Ok(capacity) => capacity
     Err(_) => return Err(-4)
@@ -153,12 +153,12 @@ fn reserve_project_bootstrap_funding(
 fn produce_project_mock_bootstrap(
   value : Instance,
   record : StoredBootstrap,
-  handle : Int,
-  bootstrap_handle : Int,
+  handle : Int32,
+  bootstrap_handle : Int32,
   root : String,
   at : String,
-  attestation : Int?,
-) -> Result[@host.ClientLocalProductSDKBootstrapOriginals, Int] {
+  attestation : Int32?,
+) -> Result[@host.ClientLocalProductSDKBootstrapOriginals, Int32] {
   guard value.original_metadata.get(handle) is Some(project) &&
     project.kind == 6 &&
     project.produced &&
@@ -293,10 +293,10 @@ fn produce_project_mock_bootstrap(
 fn produce_project_file_bootstrap(
   value : Instance,
   record : StoredBootstrap,
-  handle : Int,
+  handle : Int32,
   root : String,
   at : String,
-) -> Result[@host.ClientLocalProductSDKBootstrapOriginals, Int] {
+) -> Result[@host.ClientLocalProductSDKBootstrapOriginals, Int32] {
   guard original_local_project_inputs(value, handle) is Some(original) else {
     return Err(-31)
   }
@@ -340,11 +340,11 @@ fn produce_project_file_bootstrap(
 fn produce_selected_account_bootstrap(
   value : Instance,
   record : StoredBootstrap,
-  handle : Int,
-  input : Int,
+  handle : Int32,
+  input : Int32,
   root : String,
   at : String,
-) -> Result[@host.ClientLocalProductSDKBootstrapOriginals, Int] {
+) -> Result[@host.ClientLocalProductSDKBootstrapOriginals, Int32] {
   guard input != record.input &&
     value.copies.get(input) is Some((slot, ticket)) &&
     slot.wire_length > 0 &&
@@ -396,7 +396,11 @@ fn produce_selected_account_bootstrap(
 }
 
 ///|
-fn produce_bootstrap_profile(nonce : Int64, handle : Int, sdk : Bool) -> Int {
+fn produce_bootstrap_profile(
+  nonce : Int64,
+  handle : Int32,
+  sdk : Bool,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.bootstraps.get(handle) is Some(record) else {
     return -2
@@ -540,7 +544,7 @@ fn produce_bootstrap_profile(nonce : Int64, handle : Int, sdk : Bool) -> Int {
 }
 
 ///|
-pub fn bootstrap_length(nonce : Int64, handle : Int) -> Int {
+pub fn bootstrap_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.bootstraps.get(handle) is Some(record) &&
     record.produced &&
@@ -554,7 +558,7 @@ pub fn bootstrap_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_bootstrap(nonce : Int64, handle : Int) -> Int {
+pub fn close_bootstrap(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.bootstraps.get(handle) is Some(record) else {
     return -2

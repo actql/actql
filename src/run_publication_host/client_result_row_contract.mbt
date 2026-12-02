@@ -50,11 +50,11 @@ pub fn client_result_row_contract_cid(
 /// It does not claim a complete AoA port, Result Plan or Executable Plan.
 pub fn issue_prepared_client_result_row_contract(
   value : PreparedClientProgram,
-  unit : Int,
-  index : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  unit : Int32,
+  index : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientResultRowContractIdentity, ClientResultRowContractIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

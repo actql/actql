@@ -1,7 +1,7 @@
 ///|
 fn events_rows_test(
   items : String,
-  limits? : CalendarEventsLimits = events_test_limits(),
+  limits~ : CalendarEventsLimits = events_test_limits(),
 ) -> Result[CalendarEventsPage, CalendarEventsIssue] {
   project_calendar_events(
     @utf8.encode(

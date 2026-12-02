@@ -11,7 +11,9 @@ fn review_checkpoint(
       subject: @checkpoint.RunUnit(
         run_id="run-1",
         unit_id="compute",
-        run_definition_cid=@remote_site_protocol.dispatch_request_task_scope(dispatch).0,
+        run_definition_cid=@remote_site_protocol.dispatch_request_task_scope(
+            dispatch,
+          ).0,
       ),
       phase: @checkpoint.Commit,
       kind: @checkpoint.EffectSet,
@@ -68,8 +70,14 @@ test "Effect review report and ACK preserve exact original dispatch and Checkpoi
     @remote_site_protocol.remote_effect_checkpoint_report_identity(admitted),
     @remote_site_protocol.remote_effect_checkpoint_report_identity(report),
   )
-  assert_eq(@remote_site_protocol.remote_effect_checkpoint_report_checkpoint(admitted), checkpoint)
-  assert_eq(@remote_site_protocol.remote_effect_checkpoint_report_json(admitted), body)
+  assert_eq(
+    @remote_site_protocol.remote_effect_checkpoint_report_checkpoint(admitted),
+    checkpoint,
+  )
+  assert_eq(
+    @remote_site_protocol.remote_effect_checkpoint_report_json(admitted),
+    body,
+  )
   for
     dispatch in [
       request(
@@ -117,9 +125,14 @@ test "Effect review report and ACK preserve exact original dispatch and Checkpoi
       is Err(InvalidDispatch),
     )
   }
-  let reply = @remote_site_protocol.remote_effect_checkpoint_reply_json(report, Accepted).unwrap()
+  let reply = @remote_site_protocol.remote_effect_checkpoint_reply_json(
+    report,
+    Accepted,
+  ).unwrap()
   assert_eq(
-    @remote_site_protocol.admit_remote_effect_checkpoint_reply_json(reply, admitted),
+    @remote_site_protocol.admit_remote_effect_checkpoint_reply_json(
+      reply, admitted,
+    ),
     Ok(Accepted),
   )
   let other = @remote_site_protocol.prepare_remote_effect_checkpoint_report(
@@ -133,15 +146,23 @@ test "Effect review report and ACK preserve exact original dispatch and Checkpoi
     review_limits(),
   ).unwrap()
   assert_eq(
-    @remote_site_protocol.admit_remote_effect_checkpoint_reply_json(reply, other),
+    @remote_site_protocol.admit_remote_effect_checkpoint_reply_json(
+      reply, other,
+    ),
     Err(InvalidDispatch),
   )
   assert_eq(
-    @remote_site_protocol.admit_remote_effect_checkpoint_reply_json(reply + "\n", report),
+    @remote_site_protocol.admit_remote_effect_checkpoint_reply_json(
+      reply + "\n",
+      report,
+    ),
     Err(InvalidDispatch),
   )
   assert_eq(
-    @remote_site_protocol.remote_effect_checkpoint_reply_json(report, Refused("private-error")),
+    @remote_site_protocol.remote_effect_checkpoint_reply_json(
+      report,
+      Refused("private-error"),
+    ),
     Err(InvalidDispatch),
   )
   let refusal = @remote_site_protocol.remote_effect_checkpoint_reply_json(
@@ -149,7 +170,9 @@ test "Effect review report and ACK preserve exact original dispatch and Checkpoi
     Refused("report_conflict"),
   ).unwrap()
   assert_eq(
-    @remote_site_protocol.admit_remote_effect_checkpoint_reply_json(refusal, report),
+    @remote_site_protocol.admit_remote_effect_checkpoint_reply_json(
+      refusal, report,
+    ),
     Ok(Refused("report_conflict")),
   )
 }

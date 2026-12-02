@@ -4,7 +4,7 @@
 struct InstalledRestoredTaskRelation {
   owner : ClientInstalledManagedRun
   captured : @strategy.CapturedDAG
-  task : Int
+  task : Int32
   occurrence : InstalledRestoredTaskOccurrence
   prepared : @execution.CompletionPreparation
   target : @pipeline.Target
@@ -13,7 +13,7 @@ struct InstalledRestoredTaskRelation {
   backing : @resources.CapacityReservation
   kept : Int64
   total : Int64
-  decode_work : Int
+  decode_work : Int32
   retained : Ref[@execution.AdmittedOutputRows?]
   mut receiving : Bool
   mut attempted : Bool
@@ -36,10 +36,10 @@ pub(all) enum InstalledTaskContinuationReadIssue {
 ///|
 #derive(Eq)
 pub(all) struct InstalledRestoredTaskOccurrence {
-  start_revision : Int
-  control_revision : Int
-  generation : Int
-  attempt : Int
+  start_revision : Int32
+  control_revision : Int32
+  generation : Int32
+  attempt : Int32
 }
 
 ///|
@@ -49,12 +49,12 @@ pub(all) struct InstalledRestoredTaskOccurrence {
 /// slots and Store lifetime. Quoting does not inspect the Relation text.
 pub fn installed_task_continuation_relation_backing(
   expected : @execution.RetainedLogicalRelationIdentity,
-  width : Int,
+  width : Int32,
   limits : @strategy.CapturedContinuationRelationLimits,
-) -> (Int64, Int64, Int)? {
+) -> (Int64, Int64, Int32)? {
   let bytes = expected.relation_bytes
-  let nodes = Int::min(bytes, limits.wire.max_nodes)
-  let depth = Int::min(nodes, limits.wire.max_depth)
+  let nodes = Int32::min(bytes, limits.wire.max_nodes)
+  let depth = Int32::min(nodes, limits.wire.max_depth)
   if bytes <= 0 ||
     bytes >= 2147483647 ||
     bytes > limits.wire.max_bytes ||
@@ -73,8 +73,8 @@ pub fn installed_task_continuation_relation_backing(
     limits.workspace_bytes <= 0L {
     return None
   }
-  let schema_nodes = Int::min(expected.schema_bytes, limits.schema.max_nodes)
-  let schema_depth = Int::min(schema_nodes, limits.schema.max_depth)
+  let schema_nodes = Int32::min(expected.schema_bytes, limits.schema.max_nodes)
+  let schema_depth = Int32::min(schema_nodes, limits.schema.max_depth)
   guard @decode.preserving_json_admission_construction_inventory(
       bytes, nodes, depth,
     )
@@ -162,8 +162,8 @@ fn read_installed_restored_relation_rows(
   current : () -> Bool,
 ) -> @execution.AdmittedOutputRows? {
   let bytes = expected.relation_bytes
-  let nodes = Int::min(bytes, limits.wire.max_nodes)
-  let depth = Int::min(nodes, limits.wire.max_depth)
+  let nodes = Int32::min(bytes, limits.wire.max_nodes)
+  let depth = Int32::min(nodes, limits.wire.max_depth)
   guard @scalar.admit_utf8_length(relation, bytes) == Ok(bytes) &&
     @source.parse_json_bytes_preserving(
       @utf8.encode(relation),
@@ -205,7 +205,7 @@ pub fn reserve_installed_task_continuation_relation(
   owner : ClientInstalledManagedRun,
   profile : ClientCheckedRelationSampleProfile,
   captured : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   port : (String, String, String),
   occurrence : InstalledRestoredTaskOccurrence,
   expected : @execution.RetainedLogicalRelationIdentity,
@@ -420,7 +420,7 @@ fn read_installed_task_continuation_relation(
   retained.val = Some(rows)
   let mut remaining = value.limits.work - value.decode_work
   let issue : Ref[@resources.LedgerIssue?] = Ref(None)
-  let spend = fn(units : Int) {
+  let spend = fn(units : Int32) {
     if units < 0 || units > remaining || !current() {
       return false
     }
@@ -479,7 +479,7 @@ fn read_installed_task_continuation_relation(
 fn installed_restored_task_relation_output(
   value : InstalledRestoredTaskRelation,
   captured : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> @execution.CompletedOutput? {
   guard physical_equal(value.captured, captured) &&
     value.task == task &&
@@ -537,7 +537,7 @@ pub fn reserve_installed_restored_task_cut(
   owner : ClientInstalledManagedRun,
   profile : ClientCheckedRelationSampleProfile,
   captured : @strategy.CapturedDAG,
-  maximum_work : Int,
+  maximum_work : Int32,
 ) -> Result[InstalledRestoredTaskCut, InstalledTaskContinuationReadIssue] {
   let ledger = @strategy.captured_dag_ledger(captured)
   guard maximum_work > 0 &&
@@ -579,9 +579,9 @@ pub fn reserve_installed_restored_task_cut(
 /// One original task entry from the retained Journal cut. A materialized row
 /// body must already hold its Store-verified occurrence on the same setup.
 pub(all) struct InstalledRestoredTaskCutEntry {
-  task : Int
-  generation : Int
-  attempt : Int
+  task : Int32
+  generation : Int32
+  attempt : Int32
   relation : InstalledRestoredTaskRelation?
 }
 
@@ -590,9 +590,9 @@ pub(all) struct InstalledRestoredTaskCutEntry {
 /// The existing Debug command boundary will later decide when this DAG can run.
 pub fn install_restored_task_cut(
   cut : InstalledRestoredTaskCut,
-  start_revision : Int,
-  control_revision : Int,
-  generation : Int,
+  start_revision : Int32,
+  control_revision : Int32,
+  generation : Int32,
   step_id : String,
   next_step_id : String,
   original : ReadOnlyArray[InstalledRestoredTaskCutEntry],

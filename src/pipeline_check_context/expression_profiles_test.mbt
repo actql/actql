@@ -4,8 +4,13 @@ test "expression profiles inspect unselected and repeated owned occurrences" {
     validation_fixture(validation_profile(valid_text_policy()), true),
     validation_limits(),
   ).unwrap()
-  let neither : @pipeline_check_context.ExpressionProfiles = { text_time: false, veca: false, }
-  let failure = @pipeline_check_context.check_expression_profiles(context, neither, 1000000)
+  let neither : @pipeline_check_context.ExpressionProfiles = {
+    text_time: false,
+    veca: false,
+  }
+  let failure = @pipeline_check_context.check_expression_profiles(
+    context, neither, 1000000,
+  )
   match failure {
     Err(UnsupportedProfile(i, profile)) => {
       assert_eq(profile, "actql-text-time/0.1")
@@ -15,7 +20,9 @@ test "expression profiles inspect unselected and repeated owned occurrences" {
         is @typing.ProfileAdmission(_),
       )
       assert_eq(
-        @pipeline_check_context.expression_profiles_diagnostic(UnsupportedProfile(i, profile)),
+        @pipeline_check_context.expression_profiles_diagnostic(
+          UnsupportedProfile(i, profile),
+        ),
         Some("ACTQL_E_PROFILE_UNSUPPORTED"),
       )
     }
@@ -30,23 +37,50 @@ test "expression profiles inspect unselected and repeated owned occurrences" {
     )
     is Err(UnsupportedProfile(_, _)),
   )
-  let declared : @pipeline_check_context.ExpressionProfiles = { text_time: true, veca: false, }
-  let checked = @pipeline_check_context.check_expression_profiles(context, declared, 1000000).unwrap()
-  assert_true(physical_equal(@pipeline_check_context.expression_profiles_context(checked), context))
-  assert_eq(@pipeline_check_context.expression_profiles_declared(checked), declared)
+  let declared : @pipeline_check_context.ExpressionProfiles = {
+    text_time: true,
+    veca: false,
+  }
+  let checked = @pipeline_check_context.check_expression_profiles(
+    context, declared, 1000000,
+  ).unwrap()
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.expression_profiles_context(checked),
+      context,
+    ),
+  )
+  assert_eq(
+    @pipeline_check_context.expression_profiles_declared(checked),
+    declared,
+  )
   assert_eq(@pipeline_check_context.expression_profiles_count(checked), 3)
   assert_eq(@pipeline_check_context.expression_validation_count(context), 9)
   let work = @pipeline_check_context.expression_profiles_work(checked)
-  assert_eq(work, @pipeline_check_context.expression_validation_usage(context).work + 10)
-  assert_true(@pipeline_check_context.check_expression_profiles(context, declared, work) is Ok(_))
+  assert_eq(
+    work,
+    @pipeline_check_context.expression_validation_usage(context).work + 10,
+  )
   assert_true(
-    @pipeline_check_context.check_expression_profiles(context, declared, work - 1)
+    @pipeline_check_context.check_expression_profiles(context, declared, work)
+    is Ok(_),
+  )
+  assert_true(
+    @pipeline_check_context.check_expression_profiles(
+      context,
+      declared,
+      work - 1,
+    )
     is Err(BudgetExceeded),
   )
   assert_true(
-    @pipeline_check_context.check_expression_profiles(context, declared, -1) is Err(InvalidLimits),
+    @pipeline_check_context.check_expression_profiles(context, declared, -1)
+    is Err(InvalidLimits),
   )
-  assert_eq(@pipeline_check_context.expression_profiles_diagnostic(BudgetExceeded), None)
+  assert_eq(
+    @pipeline_check_context.expression_profiles_diagnostic(BudgetExceeded),
+    None,
+  )
 }
 
 ///|
@@ -61,7 +95,9 @@ test "unused expression profiles do not require claims or fabricate policy" {
     1000000,
   ).unwrap()
   assert_eq(@pipeline_check_context.expression_profiles_count(checked), 0)
-  assert_true(@pipeline_check_context.expression_validation_text_time(context) is None)
+  assert_true(
+    @pipeline_check_context.expression_validation_text_time(context) is None,
+  )
 }
 
 ///|
@@ -81,7 +117,10 @@ test "VecA expression claims are independent of text-time and Host policy" {
     max_text_bytes=1000000,
     max_policy_nodes=100,
   ).unwrap()
-  let context = @pipeline_check_context.prepare_expression_validation(selected, validation_limits()).unwrap()
+  let context = @pipeline_check_context.prepare_expression_validation(
+    selected,
+    validation_limits(),
+  ).unwrap()
   assert_true(
     @pipeline_check_context.check_expression_profiles(
       context,
@@ -96,5 +135,7 @@ test "VecA expression claims are independent of text-time and Host policy" {
     1000000,
   ).unwrap()
   assert_eq(@pipeline_check_context.expression_profiles_count(checked), 3)
-  assert_true(@pipeline_check_context.expression_validation_text_time(context) is None)
+  assert_true(
+    @pipeline_check_context.expression_validation_text_time(context) is None,
+  )
 }

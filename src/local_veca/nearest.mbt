@@ -2,10 +2,10 @@
 priv struct NearestInputView {
   source : NearestProducerInputValue
   vectors : @carrier.Vectors
-  records : Int
-  identity_count : Int
+  records : Int32
+  identity_count : Int32
   component_name : @schema.FieldName
-  dimensions : Int
+  dimensions : Int32
 }
 
 ///|
@@ -54,7 +54,7 @@ priv struct NearestRecord {
 
 ///|
 priv struct NearestScore {
-  candidate : Int
+  candidate : Int32
   score : Double
 }
 
@@ -109,16 +109,16 @@ priv struct NearestState {
   accepted : Ref[Bool]
   port : @execution.TrustedOutputPort[Unit]
   metric : @numeric.Metric
-  k : Int
+  k : Int32
   value_limits : @value.Limits
   mut input_recheck : (@schema.FieldName, @value.RecheckCursor)?
   mut phase : NearestPhase
   mut reading_queries : Bool
-  mut record : Int
-  mut field : Int
-  mut identity_probe : Int
+  mut record : Int32
+  mut field : Int32
+  mut identity_probe : Int32
   mut current_field : (@schema.FieldName, @value.CheckedValue)?
-  mut name_offset : Int
+  mut name_offset : Int32
   mut identity_values : Array[@value.CheckedValue?]
   mut validated_identities : Array[@value.CheckedValue]
   mut key_comparison : @value.BoundedKeyComparison?
@@ -128,29 +128,29 @@ priv struct NearestState {
   mut sort_target : NearestSortTarget
   mut sorting : Array[NearestRecord]
   mut record_scratch : Array[NearestRecord?]
-  mut width : Int
-  mut run_start : Int
-  mut left_index : Int
-  mut middle : Int
-  mut right_index : Int
-  mut run_end : Int
-  mut merge_index : Int
-  mut tie_index : Int
-  mut copy_index : Int
-  mut unique_index : Int
-  mut query_index : Int
-  mut candidate_index : Int
-  mut component : Int
+  mut width : Int32
+  mut run_start : Int32
+  mut left_index : Int32
+  mut middle : Int32
+  mut right_index : Int32
+  mut run_end : Int32
+  mut merge_index : Int32
+  mut tie_index : Int32
+  mut copy_index : Int32
+  mut unique_index : Int32
+  mut query_index : Int32
+  mut candidate_index : Int32
+  mut component : Int32
   mut fold : @numeric.ScoreFold?
   mut scores : Array[NearestScore]
   mut score_scratch : Array[NearestScore?]
-  mut emit_index : Int
+  mut emit_index : Int32
   mut query_output_identity : @value.Value?
   mut candidate_output_identity : @value.Value?
   mut identity_builder : @value.ObjectBuilder?
-  mut output_identity_index : Int
+  mut output_identity_index : Int32
   mut output_row : @execution.AdmittedOutputRowCursor?
-  mut control_work_remaining : Int
+  mut control_work_remaining : Int32
 }
 
 ///|
@@ -165,8 +165,8 @@ struct NearestExecution {
   ]
   mut token : @bounded.Token?
   accepted : Ref[Bool]
-  max_noninterruptible_value_nodes : Int
-  max_noninterruptible_value_bytes : Int
+  max_noninterruptible_value_nodes : Int32
+  max_noninterruptible_value_bytes : Int32
 }
 
 ///|
@@ -183,8 +183,8 @@ pub(all) enum NearestIssue {
   InvalidNearestKernel
   InvalidNearestLimits
   NearestInputUnavailable
-  InvalidNearestRecord(Bool, Int)
-  DuplicateNearestIdentity(Bool, Int)
+  InvalidNearestRecord(Bool, Int32)
+  DuplicateNearestIdentity(Bool, Int32)
   NearestWorkspaceLimit
   NearestWorkLimit
   NearestOutputLimit
@@ -196,7 +196,7 @@ pub(all) enum NearestIssue {
 }
 
 ///|
-fn nearest_checked_add(left : Int, right : Int) -> Int? {
+fn nearest_checked_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -205,7 +205,7 @@ fn nearest_checked_add(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn nearest_checked_multiply(left : Int, right : Int) -> Int? {
+fn nearest_checked_multiply(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || (left != 0 && right > 2147483647 / left) {
     None
   } else {
@@ -215,12 +215,12 @@ fn nearest_checked_multiply(left : Int, right : Int) -> Int? {
 
 ///|
 fn nearest_workspace(
-  candidates : Int,
-  queries : Int,
-  candidate_ids : Int,
-  query_ids : Int,
-  recheck_slots? : Int = 0,
-) -> Int? {
+  candidates : Int32,
+  queries : Int32,
+  candidate_ids : Int32,
+  query_ids : Int32,
+  recheck_slots~ : Int32 = 0,
+) -> Int32? {
   // Identity scratch is used while reading inputs, then reused for the two
   // provisional composite output identities. Those phases never overlap.
   // Eight additional fixed slots cover the four-field row and its traversal
@@ -232,8 +232,8 @@ fn nearest_workspace(
     nearest_checked_multiply(queries, query_width) is Some(query_records) &&
     nearest_checked_multiply(candidates, 4) is Some(scores) &&
     nearest_checked_multiply(
-      Int::max(candidates, queries),
-      Int::max(candidate_width, query_width),
+      Int32::max(candidates, queries),
+      Int32::max(candidate_width, query_width),
     )
     is Some(record_scratch) &&
     nearest_checked_add(candidate_records, query_records) is Some(first) &&
@@ -259,7 +259,10 @@ fn nearest_input_available(input : NearestInputView) -> Bool {
 }
 
 ///|
-fn nearest_input_field_count(input : NearestInputView, record : Int) -> Int? {
+fn nearest_input_field_count(
+  input : NearestInputView,
+  record : Int32,
+) -> Int32? {
   match input.source {
     RelationProducer(read) =>
       if record >= 0 && record < input.records {
@@ -278,8 +281,8 @@ fn nearest_input_field_count(input : NearestInputView, record : Int) -> Int? {
 ///|
 fn nearest_input_field(
   input : NearestInputView,
-  record : Int,
-  field : Int,
+  record : Int32,
+  field : Int32,
 ) -> (@schema.FieldName, @value.CheckedValue)? {
   match input.source {
     // Relation input is authorized only by the completed common recheck.
@@ -489,7 +492,7 @@ fn validate_nearest_input_component(
 }
 
 ///|
-fn capped_nearest_run_end(start : Int, width : Int, count : Int) -> Int {
+fn capped_nearest_run_end(start : Int32, width : Int32, count : Int32) -> Int32 {
   if width >= count - start {
     count
   } else {
@@ -556,7 +559,7 @@ fn compare_nearest_values(
   state : NearestState,
   left : @value.CheckedValue,
   right : @value.CheckedValue,
-) -> Result[Int?, NearestIssue] {
+) -> Result[Int32?, NearestIssue] {
   let active = match state.key_comparison {
     Some(value) => value
     None => {
@@ -848,7 +851,7 @@ fn build_nearest_output_identity(
 }
 
 ///|
-fn nearest_output_cell(state : NearestState, column : Int) -> @value.Value? {
+fn nearest_output_cell(state : NearestState, column : Int32) -> @value.Value? {
   guard @schema.field_at(state.output_schema, column) is Some(field) else {
     return None
   }
@@ -884,7 +887,7 @@ fn nearest_output_row_issue(
 ///|
 fn nearest_step(
   state : NearestState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@execution.CompletedOutput, NearestIssue] {
   let mut used = 0
@@ -1151,7 +1154,7 @@ fn nearest_step(
           state.phase = PrepareScoreSort
         }
       BeginEmit =>
-        if state.emit_index < Int::min(state.k, state.scores.length()) {
+        if state.emit_index < Int32::min(state.k, state.scores.length()) {
           state.query_output_identity = None
           state.candidate_output_identity = None
           state.output_identity_index = 0
@@ -1287,8 +1290,8 @@ fn nearest_producer_view(
   side : @vector.NearestSide,
   input : NearestProducerInput,
   owner : @lower.BoundPrepared,
-  step : Int,
-  edge : Int,
+  step : Int32,
+  edge : Int32,
 ) -> NearestInputView? {
   guard @lower.vector_nearest_input_vectors(prepared, side) is Some(vectors) else {
     return None
@@ -1337,15 +1340,15 @@ fn start_nearest_producers(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   candidates : NearestProducerInput,
   queries : NearestProducerInput,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  control_work_limit : Int,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  control_work_limit : Int32,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.TrustedOutputInput],
 ) -> Result[NearestExecution, NearestIssue] {
   if max_rows < 0 ||
@@ -1408,7 +1411,7 @@ fn start_nearest_producers(
   let k = k64.to_int()
   let candidate_count = candidate_input.records
   let query_count = query_input.records
-  let selected = Int::min(k, candidate_count)
+  let selected = Int32::min(k, candidate_count)
   guard nearest_checked_multiply(query_count, selected) is Some(output_rows) &&
     output_rows <= max_rows else {
     return Err(NearestOutputLimit)
@@ -1548,7 +1551,7 @@ fn start_nearest_producers(
 
 ///|
 /// Fixture observation only; does not grant dispatch or completion authority.
-pub fn nearest_name_offset(value : NearestExecution) -> Int {
+pub fn nearest_name_offset(value : NearestExecution) -> Int32 {
   value.state.name_offset
 }
 
@@ -1572,14 +1575,14 @@ pub fn start_nearest_inputs(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   candidates : NearestProducerInput,
   queries : NearestProducerInput,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[NearestExecution, NearestIssue] {
   start_nearest_inputs_with_control_work_limit(
     control,
@@ -1603,15 +1606,15 @@ pub fn start_nearest_inputs_with_control_work_limit(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   candidates : NearestProducerInput,
   queries : NearestProducerInput,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
-  control_work_limit : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  control_work_limit : Int32,
 ) -> Result[NearestExecution, NearestIssue] {
   start_nearest_producers(
     control,
@@ -1637,14 +1640,14 @@ pub fn start_nearest_inputs_with_relations(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   candidates : NearestProducerInput,
   queries : NearestProducerInput,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
 ) -> Result[NearestExecution, NearestIssue] {
   start_nearest_inputs_with_relations_control_work_limit(
@@ -1670,16 +1673,16 @@ pub fn start_nearest_inputs_with_relations_control_work_limit(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   candidates : NearestProducerInput,
   queries : NearestProducerInput,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit : Int,
+  control_work_limit : Int32,
 ) -> Result[NearestExecution, NearestIssue] {
   start_nearest_producers(
     control,
@@ -1701,21 +1704,21 @@ pub fn start_nearest_inputs_with_relations_control_work_limit(
 ///|
 pub fn nearest_max_noninterruptible_value_nodes(
   value : NearestExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_nodes
 }
 
 ///|
 pub fn nearest_max_noninterruptible_value_bytes(
   value : NearestExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_bytes
 }
 
 ///|
 pub fn advance_nearest(
   value : NearestExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[NearestPoll, NearestIssue] {
   guard value.token is Some(token) else {
     return Err(NearestExecutionIssue(@bounded.Terminal))

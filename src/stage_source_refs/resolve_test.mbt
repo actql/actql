@@ -47,7 +47,9 @@ test "local selectors resolve exact stage slots without conflating escaped names
   let resolved = @stage_source_refs.resolve(index, refs, caps()).unwrap()
   refs.clear()
   assert_eq(@stage_source_refs.count(resolved), 4)
-  assert_true(physical_equal(@stage_source_refs.resolved_index(resolved), index))
+  assert_true(
+    physical_equal(@stage_source_refs.resolved_index(resolved), index),
+  )
   assert_true(physical_equal(@stage_source_refs.source(index), source))
   for
     (i, expected_stage, expected_input) in [
@@ -58,7 +60,10 @@ test "local selectors resolve exact stage slots without conflating escaped names
     ] {
     let input = @stage_source_refs.entry_at(resolved, i).unwrap()
     assert_eq(@stage_source_refs.stage_index(input), expected_stage)
-    assert_eq(@reference.input_name(@stage_source_refs.input_reference(input)), expected_input)
+    assert_eq(
+      @reference.input_name(@stage_source_refs.input_reference(input)),
+      expected_input,
+    )
     assert_true(physical_equal(@stage_source_refs.input_index(input), index))
     let body = @decode.open_object(
       @syntax.stage_body(@stages.stage_at(source, expected_stage).unwrap()),
@@ -77,9 +82,18 @@ test "local selectors resolve exact stage slots without conflating escaped names
   assert_true(@stage_source_refs.entry_at(resolved, -1) is None)
   assert_true(@stage_source_refs.entry_at(resolved, 4) is None)
   let other = @stage_source_refs.prepare(parsed_source(), caps()).unwrap()
-  let foreign = @stage_source_refs.resolve(other, [selector("a/b", "rows")], caps()).unwrap()
+  let foreign = @stage_source_refs.resolve(
+    other,
+    [selector("a/b", "rows")],
+    caps(),
+  ).unwrap()
   assert_false(
-    physical_equal(@stage_source_refs.input_index(@stage_source_refs.entry_at(foreign, 0).unwrap()), index),
+    physical_equal(
+      @stage_source_refs.input_index(
+        @stage_source_refs.entry_at(foreign, 0).unwrap(),
+      ),
+      index,
+    ),
   )
   assert_false(physical_equal(@stage_source_refs.source(other), source))
 }
@@ -114,10 +128,19 @@ test "local resolution rejects imports connectors unknown names and repeated sel
     is Err(DuplicateReference("source:local/a~1b/rows")),
   )
   assert_true(
-    @stage_source_refs.resolve(index, [duplicate, selector("a~1b", "receipt")], caps())
+    @stage_source_refs.resolve(
+      index,
+      [duplicate, selector("a~1b", "receipt")],
+      caps(),
+    )
     is Err(NonLocalInput("a~1b", "receipt")),
   )
-  assert_eq(@stage_source_refs.count(@stage_source_refs.resolve(index, [], caps()).unwrap()), 0)
+  assert_eq(
+    @stage_source_refs.count(
+      @stage_source_refs.resolve(index, [], caps()).unwrap(),
+    ),
+    0,
+  )
 }
 
 ///|
@@ -125,18 +148,26 @@ test "indexing and batch lookup account for shared work and text boundaries" {
   let source = parsed_source()
   let index = @stage_source_refs.prepare(source, caps()).unwrap()
   let used = @stage_source_refs.index_usage(index)
-  let exact : @stage_source_refs.Limits = { max_work: used.work, max_text_bytes: used.text_bytes, }
+  let exact : @stage_source_refs.Limits = {
+    max_work: used.work,
+    max_text_bytes: used.text_bytes,
+  }
   assert_true(@stage_source_refs.prepare(source, exact) is Ok(_))
   assert_true(
     @stage_source_refs.prepare(source, { ..exact, max_work: used.work - 1, })
     is Err(BudgetExceeded),
   )
   assert_true(
-    @stage_source_refs.prepare(source, { ..exact, max_text_bytes: used.text_bytes - 1, })
+    @stage_source_refs.prepare(source, {
+      ..exact,
+      max_text_bytes: used.text_bytes - 1,
+    })
     is Err(BudgetExceeded),
   )
   let refs = [selector("a/b", "rows"), selector("a~1b", "rows")]
-  let total = @stage_source_refs.resolved_usage(@stage_source_refs.resolve(index, refs, caps()).unwrap())
+  let total = @stage_source_refs.resolved_usage(
+    @stage_source_refs.resolve(index, refs, caps()).unwrap(),
+  )
   assert_eq(total.work, used.work + 2)
   let final_limits : @stage_source_refs.Limits = {
     max_work: total.work,
@@ -144,7 +175,10 @@ test "indexing and batch lookup account for shared work and text boundaries" {
   }
   assert_true(@stage_source_refs.resolve(index, refs, final_limits) is Ok(_))
   assert_true(
-    @stage_source_refs.resolve(index, refs, { ..final_limits, max_work: total.work - 1, })
+    @stage_source_refs.resolve(index, refs, {
+      ..final_limits,
+      max_work: total.work - 1,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
@@ -155,7 +189,8 @@ test "indexing and batch lookup account for shared work and text boundaries" {
     is Err(BudgetExceeded),
   )
   assert_true(
-    @stage_source_refs.prepare(source, { ..caps(), max_work: -1, }) is Err(InvalidLimits),
+    @stage_source_refs.prepare(source, { ..caps(), max_work: -1, })
+    is Err(InvalidLimits),
   )
   assert_true(
     @stage_source_refs.resolve(index, refs, { ..caps(), max_text_bytes: -1, })

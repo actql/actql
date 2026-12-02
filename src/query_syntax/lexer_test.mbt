@@ -11,7 +11,9 @@ fn limits() -> @query_syntax.LexicalLimits {
 ///|
 fn values(text : String) -> Array[@query_syntax.Lexeme] {
   let tokens = @query_syntax.tokenize(text, limits()).unwrap()
-  Array::makei(@query_syntax.token_count(tokens), i => @query_syntax.token_at(tokens, i).unwrap().value)
+  Array::makei(@query_syntax.token_count(tokens), i => {
+    @query_syntax.token_at(tokens, i).unwrap().value
+  })
 }
 
 ///|
@@ -115,9 +117,14 @@ test "query Unicode spans refer to original bytes and CRLF" {
   let span = @origin.span(@query_syntax.token_origin(tokens, 0).unwrap())
   assert_eq(span.start_line, 2)
   assert_eq(span.start_column, 1)
-  assert_eq(@origin.end(@query_syntax.token_origin(tokens, 0).unwrap()).utf16_column, 7)
+  assert_eq(
+    @origin.end(@query_syntax.token_origin(tokens, 0).unwrap()).utf16_column,
+    7,
+  )
   assert_true(@query_syntax.token_at(tokens, -1) is None)
-  assert_true(@query_syntax.token_at(tokens, @query_syntax.token_count(tokens)) is None)
+  assert_true(
+    @query_syntax.token_at(tokens, @query_syntax.token_count(tokens)) is None,
+  )
 }
 
 ///|
@@ -165,13 +172,23 @@ test "query accounting fails before token or decoded storage growth" {
     ] {
     assert_true(@query_syntax.tokenize(source, budget) is Err(_))
   }
-  assert_true(@query_syntax.tokenize("", { ..limits(), max_tokens: 0, }) is Err(_))
+  assert_true(
+    @query_syntax.tokenize("", { ..limits(), max_tokens: 0, }) is Err(_),
+  )
 }
 
 ///|
 test "query input owner rejects invalid UTF8 and invalid limits" {
   assert_true(@query_syntax.tokenize_bytes(b"\xFF", limits()) is Err(_))
-  assert_true(@query_syntax.tokenize("x", { ..limits(), max_tokens: -1, }) is Err(_))
-  assert_true(@query_syntax.tokenize("😀", { ..limits(), max_source_bytes: 3, }) is Err(_))
-  assert_true(@query_syntax.tokenize("'😀'", { ..limits(), max_source_bytes: 6, }) is Ok(_))
+  assert_true(
+    @query_syntax.tokenize("x", { ..limits(), max_tokens: -1, }) is Err(_),
+  )
+  assert_true(
+    @query_syntax.tokenize("😀", { ..limits(), max_source_bytes: 3, })
+    is Err(_),
+  )
+  assert_true(
+    @query_syntax.tokenize("'😀'", { ..limits(), max_source_bytes: 6, })
+    is Ok(_),
+  )
 }

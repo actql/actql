@@ -60,7 +60,7 @@ fn graph_relation_join_control(
   operation : String,
   arguments : String,
   field : String,
-  ordered? : Bool = false,
+  ordered~ : Bool = false,
 ) -> @program.Program {
   let source =
     #|{"version":"actql/0.1","id":"fixture.graph_relation_join","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"node_key":{"type":"number","nullable":false},"p":{"type":"number","nullable":false}},"rows":[{"node_key":1,"p":7}]},"as":"n"},{"values":{"schema":{"tag":{"type":"number","nullable":false}},"rows":[{"tag":10}]},"as":"r"},{"graph":{"version":"actql-graph-constructor/0.1","nodes":[{"name":"N","from":"n","key":["node_key"],"labels":[{"name":"Node","properties":{"mode":"columns","columns":[{"from":"p","to":"p"}]}}]}],"edges":[{"name":"E","from":"n","key":["node_key"],"source":{"definition":"N","key":["node_key"]},"target":{"definition":"N","key":["node_key"]},"labels":[{"name":"R","properties":{"mode":"columns","columns":[{"from":"p","to":"p"}]}}]}]},"as":"g"},{"from":"g","__operation__":__arguments__,"as":"stats"},{"from":"stats","cross_join":{"with":"r","max_output_rows":10,"select":{"value":"left.__field__","tag":"right.tag"}},"as":"joined"}__sort__],"results":{"rows":{"from":"__result__","fields":["value","tag"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}

@@ -82,9 +82,9 @@ fn emit_table_storage_mapping(
 /// Actual rows, including an empty export, never narrow the declared schema.
 pub fn issue_table_storage_mapping(
   receipt : @execution.CompletedRelationExportReceipt,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[IcebergStorageMapping, IcebergStorageMappingIssue] {
   if max_bytes < 1 ||
     max_bytes > 65536 ||
@@ -110,9 +110,9 @@ pub fn issue_table_storage_mapping(
 fn issue_table_storage_mapping_schema(
   schema : @schema.Schema,
   identity : @execution.RelationSchemaIdentity,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[IcebergStorageMapping, IcebergStorageMappingIssue] {
   let count = @schema.field_count(schema)
   if count < 1 || count > 1024 {
@@ -175,9 +175,9 @@ pub fn table_storage_mapping_json(value : IcebergStorageMapping) -> String {
 /// source availability, approval or Catalog authority.
 pub fn admit_table_storage_mapping(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[IcebergStorageMapping, IcebergStorageMappingIssue] {
   let reference = match
     @effect.admit_storage_mapping_reference(
@@ -262,9 +262,9 @@ pub fn admit_table_storage_mapping(
 /// Only a fully admitted Local Iceberg mapping reaches the shared input Owner.
 pub fn storage_mapping_reference(
   value : IcebergStorageMapping,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@effect.StorageMappingReference, @effect.TableContractIssue] {
   @effect.admit_storage_mapping_reference(
     @carrier.RelationKind,

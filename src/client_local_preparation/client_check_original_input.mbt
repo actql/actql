@@ -18,14 +18,14 @@ pub fn client_program_project_original_input_issue(
   format : @syntax.Format,
   context_ref : String,
   input_revision : String,
-  input_bytes : Int,
+  input_bytes : Int32,
   declarations_revision : String?,
-  declarations_bytes : Int,
+  declarations_bytes : Int32,
   parameters_revision : String?,
-  parameters_bytes : Int,
+  parameters_bytes : Int32,
   correlation_ref : String,
-  structured_program? : Bool = true,
-  original_body? : @decode.Cursor? = None,
+  structured_program~ : Bool = true,
+  original_body~ : @decode.Cursor? = None,
 ) -> String {
   let findings : Array[CheckFinding] = []
   let mut pointer = None

@@ -70,12 +70,18 @@ test "analytic envelope binds distinct policy scopes through imported producer v
         host_profile=profile,
       ),
     )
-    let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
-    let requirements = @pipeline_check_context.operation_resolution_requirements(index)
+    let index = @pipeline_check_context.index_program_operation_resolutions(
+      profiles, 10000000, 1000,
+    ).unwrap()
+    let requirements = @pipeline_check_context.operation_resolution_requirements(
+      index,
+    )
     let mut envelopes = 0
     let mut demands = 0
     for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
-      let site = @pipeline_check_context.operation_requirements_at(requirements, i).unwrap()
+      let site = @pipeline_check_context.operation_requirements_at(
+        requirements, i,
+      ).unwrap()
       guard site.requirement is @pipeline.RelationRequirement(pending) else {
         continue
       }
@@ -90,7 +96,10 @@ test "analytic envelope binds distinct policy scopes through imported producer v
       guard pending.kind is @relation.AnalyticEnvelope else { continue }
       envelopes += 1
       if omit != "" {
-        assert_true(@pipeline_check_context.operation_resolution_at(index, i) is Some(Unresolved))
+        assert_true(
+          @pipeline_check_context.operation_resolution_at(index, i)
+          is Some(Unresolved),
+        )
         continue
       }
       guard @pipeline_check_context.operation_resolution_at(index, i)
@@ -114,12 +123,30 @@ test "analytic envelope binds distinct policy scopes through imported producer v
       )
       assert_eq(@relation.analytic_partition_count(check.analytic), 2)
       assert_eq(@relation.analytic_call_count(check.analytic), 1)
-      assert_eq(@pipeline_check_context.analytic_envelope_step(check), site.step)
-      assert_eq(@pipeline_check_context.analytic_envelope_frame_memberships(check), 2L)
-      assert_eq(@pipeline_check_context.analytic_envelope_input_wire_bytes(check), 3L)
-      assert_eq(@pipeline_check_context.analytic_envelope_output_wire_bytes(check), 4L)
-      assert_eq(@pipeline_check_context.analytic_envelope_partition_wire_bytes(check), 5L)
-      assert_eq(@pipeline_check_context.analytic_envelope_output_rows(check), 1L)
+      assert_eq(
+        @pipeline_check_context.analytic_envelope_step(check),
+        site.step,
+      )
+      assert_eq(
+        @pipeline_check_context.analytic_envelope_frame_memberships(check),
+        2L,
+      )
+      assert_eq(
+        @pipeline_check_context.analytic_envelope_input_wire_bytes(check),
+        3L,
+      )
+      assert_eq(
+        @pipeline_check_context.analytic_envelope_output_wire_bytes(check),
+        4L,
+      )
+      assert_eq(
+        @pipeline_check_context.analytic_envelope_partition_wire_bytes(check),
+        5L,
+      )
+      assert_eq(
+        @pipeline_check_context.analytic_envelope_output_rows(check),
+        1L,
+      )
       for
         (ceiling, name, value) in [
           (check.frame_memberships, "max_analytic_frame_memberships", 2L),
@@ -133,11 +160,15 @@ test "analytic envelope binds distinct policy scopes through imported producer v
         assert_true(physical_equal(@policy.ceiling_policy(ceiling), selected))
       }
       assert_eq(
-        @pipeline_check_context.operation_execution_phase(AnalyticEnvelope(check)),
+        @pipeline_check_context.operation_execution_phase(
+          AnalyticEnvelope(check),
+        ),
         BeforeOperationOutput,
       )
       assert_eq(
-        @pipeline_check_context.operation_execution_failure(AnalyticEnvelope(check)),
+        @pipeline_check_context.operation_execution_failure(
+          AnalyticEnvelope(check),
+        ),
         RejectOperationOutput,
       )
     }
@@ -150,14 +181,25 @@ test "analytic envelope binds distinct policy scopes through imported producer v
     let work = @pipeline_check_context.operation_resolution_work(index)
     let count = @pipeline_check_context.operation_resolution_count(index)
     assert_true(
-      @pipeline_check_context.index_program_operation_resolutions(profiles, work, count) is Ok(_),
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles, work, count,
+      )
+      is Ok(_),
     )
     assert_true(
-      @pipeline_check_context.index_program_operation_resolutions(profiles, work - 1, count)
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles,
+        work - 1,
+        count,
+      )
       is Err(BudgetExceeded),
     )
     assert_true(
-      @pipeline_check_context.index_program_operation_resolutions(profiles, work, count - 1)
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles,
+        work,
+        count - 1,
+      )
       is Err(BudgetExceeded),
     )
   }

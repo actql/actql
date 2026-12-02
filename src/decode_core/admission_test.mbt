@@ -1,9 +1,9 @@
 ///|
 fn budget(
-  nodes? : Int = 100000,
-  depth? : Int = 20000,
-  string_bytes? : Int = 100000,
-  total_bytes? : Int = 1000000,
+  nodes~ : Int32 = 100000,
+  depth~ : Int32 = 20000,
+  string_bytes~ : Int32 = 100000,
+  total_bytes~ : Int32 = 1000000,
 ) -> @decode_core.Limits {
   {
     max_nodes: nodes,
@@ -14,7 +14,7 @@ fn budget(
 }
 
 ///|
-fn mark(start : Int) -> @span.Span {
+fn mark(start : Int32) -> @span.Span {
   {
     start_byte: start,
     end_byte: start + 1,
@@ -27,17 +27,23 @@ fn mark(start : Int) -> @span.Span {
 }
 
 ///|
-fn node(value : @source.Value, start? : Int = 0) -> @source.Node {
+fn node(value : @source.Value, start~ : Int32 = 0) -> @source.Node {
   { value, span: mark(start), }
 }
 
 ///|
-fn entry(key : String, value : @source.Node, start? : Int = 1) -> @source.Field {
+fn entry(
+  key : String,
+  value : @source.Node,
+  start~ : Int32 = 1,
+) -> @source.Field {
   { key, value, key_span: mark(start), }
 }
 
 ///|
-fn[T] rejection(result : Result[T, @decode_core.Issue]) -> @decode_core.Issue raise {
+fn[T] rejection(
+  result : Result[T, @decode_core.Issue],
+) -> @decode_core.Issue raise {
   match result {
     Err(error) => error
     Ok(_) => fail("expected rejection")
@@ -69,7 +75,12 @@ test "admission validates all limits including directly constructed records" {
   )
   let zero_text = budget(nodes=1, depth=0, string_bytes=0, total_bytes=0)
   assert_true(@decode_core.admit(node(@source.Null), zero_text) is Ok(_))
-  assert_eq(@decode_core.text(@decode_core.admit(node(@source.String("")), zero_text).unwrap()), Ok(""))
+  assert_eq(
+    @decode_core.text(
+      @decode_core.admit(node(@source.String("")), zero_text).unwrap(),
+    ),
+    Ok(""),
+  )
   assert_eq(
     rejection(@decode_core.admit(node(@source.String("a")), zero_text)).kind,
     BudgetExceeded,
@@ -85,10 +96,17 @@ test "node counts and container depth have inclusive independent boundaries" {
     ]),
   )
   assert_true(@decode_core.admit(root, budget(nodes=4, depth=2)) is Ok(_))
-  assert_eq(rejection(@decode_core.admit(root, budget(nodes=3))).kind, BudgetExceeded)
-  assert_eq(rejection(@decode_core.admit(root, budget(depth=1))).path, [@source.Index(0)])
+  assert_eq(
+    rejection(@decode_core.admit(root, budget(nodes=3))).kind,
+    BudgetExceeded,
+  )
+  assert_eq(rejection(@decode_core.admit(root, budget(depth=1))).path, [
+    @source.Index(0),
+  ])
   for value in [@source.Array([]), @source.Object([])] {
-    assert_true(@decode_core.admit(node(value), budget(nodes=1, depth=1)) is Ok(_))
+    assert_true(
+      @decode_core.admit(node(value), budget(nodes=1, depth=1)) is Ok(_),
+    )
     assert_eq(
       rejection(@decode_core.admit(node(value), budget(depth=0))).kind,
       BudgetExceeded,
@@ -99,7 +117,10 @@ test "node counts and container depth have inclusive independent boundaries" {
     @source.Array(Array::make(10000, node(@source.Null))),
     start=7,
   )
-  assert_eq(rejection(@decode_core.admit(wide, budget(nodes=10000))).span, mark(7))
+  assert_eq(
+    rejection(@decode_core.admit(wide, budget(nodes=10000))).span,
+    mark(7),
+  )
   assert_true(@decode_core.admit(wide, budget(nodes=10001)) is Ok(_))
 }
 
@@ -112,7 +133,9 @@ test "keys and values charge raw UTF8 bytes per occurrence without normalization
     ]),
   )
   // Key/value charges: 2 + 4 + 1 + 5 = 12 bytes.
-  assert_true(@decode_core.admit(root, budget(string_bytes=5, total_bytes=12)) is Ok(_))
+  assert_true(
+    @decode_core.admit(root, budget(string_bytes=5, total_bytes=12)) is Ok(_),
+  )
   let per_string = rejection(@decode_core.admit(root, budget(string_bytes=4)))
   assert_eq(per_string.kind, BudgetExceeded)
   assert_eq(per_string.span, mark(20))
@@ -122,11 +145,19 @@ test "keys and values charge raw UTF8 bytes per occurrence without normalization
   let key_limit = rejection(@decode_core.admit(root, budget(total_bytes=1)))
   assert_eq(key_limit.span, mark(2))
   assert_eq(key_limit.path, [@source.Key("é")])
-  let object = @decode_core.open_object(@decode_core.admit(root, budget()).unwrap()).unwrap()
-  assert_eq(@decode_core.text(@decode_core.required(object, "x").unwrap()), Ok("e\u0301\r\n"))
+  let object = @decode_core.open_object(
+    @decode_core.admit(root, budget()).unwrap(),
+  ).unwrap()
+  assert_eq(
+    @decode_core.text(@decode_core.required(object, "x").unwrap()),
+    Ok("e\u0301\r\n"),
+  )
   // U+0344 has two raw bytes; NFC would expand it to four.
   assert_true(
-    @decode_core.admit(node(@source.String("\u0344")), budget(string_bytes=2, total_bytes=2))
+    @decode_core.admit(
+      node(@source.String("\u0344")),
+      budget(string_bytes=2, total_bytes=2),
+    )
     is Ok(_),
   )
 }
@@ -175,7 +206,12 @@ test "invalid Unicode and duplicate keys use key spans before their values" {
   assert_eq(rejection(@decode_core.admit(prior, budget())).span, mark(8))
   // Budget admission uses a lower bound before full Unicode validation.
   assert_eq(
-    rejection(@decode_core.admit(node(@source.String(malformed)), budget(string_bytes=0))).kind,
+    rejection(
+      @decode_core.admit(
+        node(@source.String(malformed)),
+        budget(string_bytes=0),
+      ),
+    ).kind,
     BudgetExceeded,
   )
 }
@@ -190,7 +226,10 @@ test "exact keys remain distinct even when canonical normalization would collide
       entry("x\n", node(@source.Null)),
     ]),
   )
-  assert_eq(@decode_core.object_field_names(root), Ok(["e\u0301", "é", "x\r\n", "x\n"]))
+  assert_eq(
+    @decode_core.object_field_names(root),
+    Ok(["e\u0301", "é", "x\r\n", "x\n"]),
+  )
 }
 
 ///|
@@ -215,15 +254,26 @@ test "owned cursors are independent of input and returned collections" {
   path[0] = @source.Key("changed")
   assert_eq(@decode_core.text(child), Ok("original"))
   assert_eq(@decode_core.cursor_span(child), mark(11))
-  assert_eq(@decode_core.cursor_path(child), [@source.Key("a"), @source.Index(0)])
+  assert_eq(@decode_core.cursor_path(child), [
+    @source.Key("a"),
+    @source.Index(0),
+  ])
   assert_eq(@decode_core.object_field_names(root), Ok(["a"]))
   assert_eq(@decode_core.elements(array).unwrap().length(), 1)
-  guard @decode_core.view(array) is ArrayValue(shallow) else { fail("expected array view") }
+  guard @decode_core.view(array) is ArrayValue(shallow) else {
+    fail("expected array view")
+  }
   shallow[0] = root
-  assert_eq(@decode_core.text(@decode_core.elements(array).unwrap()[0]), Ok("original"))
+  assert_eq(
+    @decode_core.text(@decode_core.elements(array).unwrap()[0]),
+    Ok("original"),
+  )
   let error = rejection(@decode_core.boolean(child))
   error.path[0] = @source.Key("changed")
-  assert_eq(rejection(@decode_core.boolean(child)).path, [@source.Key("a"), @source.Index(0)])
+  assert_eq(rejection(@decode_core.boolean(child)).path, [
+    @source.Key("a"),
+    @source.Index(0),
+  ])
 }
 
 ///|
@@ -231,20 +281,23 @@ test "shared subtrees are copied and budgeted by occurrence" {
   let shared = node(@source.Array([node(@source.String("ab"))]))
   let root = node(@source.Array([shared, shared]))
   let cursor = @decode_core.admit(root, budget(nodes=5, depth=2, total_bytes=4)).unwrap()
-  assert_eq(rejection(@decode_core.admit(root, budget(nodes=4))).kind, BudgetExceeded)
+  assert_eq(
+    rejection(@decode_core.admit(root, budget(nodes=4))).kind,
+    BudgetExceeded,
+  )
   assert_eq(rejection(@decode_core.admit(root, budget(total_bytes=3))).path, [
     @source.Index(1),
     @source.Index(0),
   ])
   let branches = @decode_core.elements(cursor).unwrap()
-  assert_eq(@decode_core.cursor_path(@decode_core.elements(branches[0]).unwrap()[0]), [
-    @source.Index(0),
-    @source.Index(0),
-  ])
-  assert_eq(@decode_core.cursor_path(@decode_core.elements(branches[1]).unwrap()[0]), [
-    @source.Index(1),
-    @source.Index(0),
-  ])
+  assert_eq(
+    @decode_core.cursor_path(@decode_core.elements(branches[0]).unwrap()[0]),
+    [@source.Index(0), @source.Index(0)],
+  )
+  assert_eq(
+    @decode_core.cursor_path(@decode_core.elements(branches[1]).unwrap()[0]),
+    [@source.Index(1), @source.Index(0)],
+  )
 }
 
 ///|
@@ -276,5 +329,8 @@ test "deep admission navigation and issue paths are iterative" {
   assert_eq(error.path.length(), 10000)
   assert_true(error.path.iter().all(segment => segment == @source.Index(0)))
   assert_eq(error.span, mark(17))
-  assert_eq(rejection(@decode_core.admit(root, budget(depth=9999))).path.length(), 9999)
+  assert_eq(
+    rejection(@decode_core.admit(root, budget(depth=9999))).path.length(),
+    9999,
+  )
 }

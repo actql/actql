@@ -1,18 +1,18 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct ValueLimits {
-  max_nodes : Int
-  max_text_bytes : Int
-  max_depth : Int
-  max_work : Int
+  max_nodes : Int32
+  max_text_bytes : Int32
+  max_depth : Int32
+  max_work : Int32
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct ValueUsage {
-  nodes : Int
-  text_bytes : Int
-  work : Int
+  nodes : Int32
+  text_bytes : Int32
+  work : Int32
 }
 
 ///|
@@ -27,35 +27,35 @@ pub(all) enum CaptureIssue {
   NotRelationOutput
   ScopedInputNotImplemented
   ConditionalInputRequiresPresence
-  InputValue(Int, @admitted.Issue)
+  InputValue(Int32, @admitted.Issue)
   ClosedCapture
-  ForeignCheckedValue(Int, Int)
+  ForeignCheckedValue(Int32, Int32)
   // Only a typed scalar length refusal whose strictly smaller bound is work.
-  CaptureWorkLimit(Int)
+  CaptureWorkLimit(Int32)
   // The bounded UTF8 probe proves only that demand exceeds this remaining
   // allowance. It does not scan again to invent a complete required length.
-  CaptureWorkRefusal(Int, Int)
+  CaptureWorkRefusal(Int32, Int32)
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) enum CaptureOrigin {
-  ValuesNode(Int)
-  SuppliedInput(Int)
+  ValuesNode(Int32)
+  SuppliedInput(Int32)
 }
 
 ///|
 priv struct ValueBudget {
   limits : ValueLimits
-  mut nodes : Int
-  mut text : Int
-  mut work : Int
-  mut external_work : Int
+  mut nodes : Int32
+  mut text : Int32
+  mut work : Int32
+  mut external_work : Int32
   mut retention : WorkspaceGrowth?
   mut retention_funded : Int64
   // Only a schema-proved reference-free managed receipt discards each payload
   // row. Semantic counters remain cumulative; this marks its physical scratch.
-  mut row_scratch_start : (Int, Int)?
+  mut row_scratch_start : (Int32, Int32)?
   mut row_scratch_peak : Int64
 }
 
@@ -82,12 +82,12 @@ fn value_budget(limits : ValueLimits) -> Result[ValueBudget, CaptureIssue] {
 }
 
 ///|
-fn remaining_value_work(b : ValueBudget) -> Int {
+fn remaining_value_work(b : ValueBudget) -> Int32 {
   b.limits.max_work - b.work - b.external_work
 }
 
 ///|
-fn charge_external_value_work(b : ValueBudget, units : Int) -> Bool {
+fn charge_external_value_work(b : ValueBudget, units : Int32) -> Bool {
   if units < 0 || units > remaining_value_work(b) {
     return false
   }
@@ -96,7 +96,7 @@ fn charge_external_value_work(b : ValueBudget, units : Int) -> Bool {
 }
 
 ///|
-fn charge_node(b : ValueBudget, depth : Int) -> Bool {
+fn charge_node(b : ValueBudget, depth : Int32) -> Bool {
   if depth > b.limits.max_depth ||
     b.nodes >= b.limits.max_nodes ||
     remaining_value_work(b) < 1 {
@@ -119,7 +119,7 @@ fn charge_text(b : ValueBudget, text : String) -> Bool {
 fn charge_text_issue(b : ValueBudget, text : String) -> CaptureIssue? {
   let text_remaining = b.limits.max_text_bytes - b.text
   let work_remaining = remaining_value_work(b)
-  let available = Int::min(text_remaining, work_remaining)
+  let available = Int32::min(text_remaining, work_remaining)
   match @scalar.admit_utf8_length(text, available) {
     Ok(size) => {
       b.text += size
@@ -134,15 +134,15 @@ fn charge_text_issue(b : ValueBudget, text : String) -> CaptureIssue? {
 
 ///|
 priv enum MeasureFrame {
-  Read(@admitted.Value, Int)
-  ArrayNext(@admitted.FrozenArray[@admitted.Value], Int, Int)
-  ObjectNext(@admitted.FrozenArray[(String, @admitted.Value)], Int, Int)
+  Read(@admitted.Value, Int32)
+  ArrayNext(@admitted.FrozenArray[@admitted.Value], Int32, Int32)
+  ObjectNext(@admitted.FrozenArray[(String, @admitted.Value)], Int32, Int32)
 }
 
 ///|
 /// O(depth) traversal space, no elements() copies or UTF-8 output allocation.
 /// Counts logical occurrences even when immutable backing values are shared.
-fn measure(value : @admitted.Value, depth : Int, b : ValueBudget) -> Bool {
+fn measure(value : @admitted.Value, depth : Int32, b : ValueBudget) -> Bool {
   let stack = [Read(value, depth)]
   while stack.pop() is Some(frame) {
     match frame {
@@ -231,12 +231,16 @@ fn measure(value : @admitted.Value, depth : Int, b : ValueBudget) -> Bool {
 
 ///|
 priv enum SteppedMeasureFrame {
-  SteppedRead(@admitted.Value, Int)
+  SteppedRead(@admitted.Value, Int32)
   SteppedScalar
   SteppedText(String)
-  SteppedTextNext(String, Int)
-  SteppedArrayNext(@admitted.FrozenArray[@admitted.Value], Int, Int)
-  SteppedObjectNext(@admitted.FrozenArray[(String, @admitted.Value)], Int, Int)
+  SteppedTextNext(String, Int32)
+  SteppedArrayNext(@admitted.FrozenArray[@admitted.Value], Int32, Int32)
+  SteppedObjectNext(
+    @admitted.FrozenArray[(String, @admitted.Value)],
+    Int32,
+    Int32,
+  )
 }
 
 ///|
@@ -317,11 +321,11 @@ fn clear_stepped_measure(cursor : SteppedValueMeasure) -> Unit {
 // Share the finite UTF-16 walk; each owner keeps its own existing charges.
 fn step_bounded_text_measure(
   text : String,
-  position : Int,
-  charge : (Int) -> Bool,
-) -> Int? {
+  position : Int32,
+  charge : (Int32) -> Bool,
+) -> Int32? {
   let mut index = position
-  let end = position + Int::min(64, text.length() - position)
+  let end = position + Int32::min(64, text.length() - position)
   while index < end {
     let unit = text[index].to_int()
     let mut units = 1
@@ -356,7 +360,7 @@ fn step_bounded_text_measure(
 fn step_stepped_measure_text(
   cursor : SteppedValueMeasure,
   text : String,
-  position : Int,
+  position : Int32,
   budget : ValueBudget,
 ) -> Bool {
   guard step_bounded_text_measure(text, position, width => {
@@ -382,7 +386,7 @@ fn step_stepped_measure_text_start(
   text : String,
   budget : ValueBudget,
 ) -> Bool {
-  let available = Int::min(
+  let available = Int32::min(
     budget.limits.max_text_bytes - budget.text,
     remaining_value_work(budget),
   )

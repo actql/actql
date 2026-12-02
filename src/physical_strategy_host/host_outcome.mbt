@@ -22,7 +22,7 @@ pub fn prepare_host_task_run_outcome(
 }
 
 ///|
-pub fn host_task_run_outcome_code(outcome : HostTaskRunOutcome) -> Int {
+pub fn host_task_run_outcome_code(outcome : HostTaskRunOutcome) -> Int32 {
   match outcome {
     HostTasksCompleted => 0
     HostTasksFailed => 1

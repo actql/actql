@@ -22,7 +22,7 @@ pub fn ResidentSourceCompute::retain_effect_source_custody(
   store : @publication_store.Store,
   materials : @host.ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : @host.ClientEffectLocalResultArtifact,
   source : @publication.CapturedEffectSourceArtifact,
   request : @payload.PublicationPayloadRequest,

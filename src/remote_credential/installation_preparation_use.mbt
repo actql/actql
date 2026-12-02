@@ -2,7 +2,7 @@
 struct InstallationPreparationCredentialUse {
   grant : InstallationPreparationCredentialGrant
   use_id : String
-  ordinal : Int
+  ordinal : Int32
   identity : String
 }
 
@@ -26,7 +26,7 @@ pub fn prepare_installation_preparation_credential_use(
   grant : InstallationPreparationCredentialGrant,
   use_id : String,
   trusted_now_ms : Int64,
-  used_count : Int,
+  used_count : Int32,
   revoked : Bool,
   actual : InstallationPreparationCredentialScope,
 ) -> Result[InstallationPreparationCredentialUse, RemoteCredentialIssue] {
@@ -71,7 +71,7 @@ pub fn InstallationPreparationCredentialUse::original_wire(
 ///|
 pub fn InstallationPreparationCredentialUse::projection(
   self : InstallationPreparationCredentialUse,
-) -> (String, String, String, Int) {
+) -> (String, String, String, Int32) {
   (self.identity, self.grant.identity, self.use_id, self.ordinal)
 }
 

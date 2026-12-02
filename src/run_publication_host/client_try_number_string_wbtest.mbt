@@ -1,7 +1,7 @@
 ///|
 fn string_try_number_test_environment(
-  max_input_bytes? : Int = 256,
-  max_pattern_bytes? : Int = 1,
+  max_input_bytes~ : Int32 = 256,
+  max_pattern_bytes~ : Int32 = 1,
 ) -> @checked.CheckEnvironment {
   // An explicit admitted test profile, not operational Host/Account capacity.
   let default_policy =
@@ -61,7 +61,7 @@ test "TRY_NUMBER original String task retains the admitted expression envelope t
           "capacity_inputs"
         @checked.LocalConstructionFailure::Environment(_) => "environment"
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::Checks(@context.TextBounds(bound_issue))
+          @checked.SourceFailure::Checks(@context.TextBounds(bound_issue)),
         ) => {
           debug_inspect(
             bound_issue,
@@ -70,27 +70,27 @@ test "TRY_NUMBER original String task retains the admitted expression envelope t
           "source/text_bounds"
         }
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::Checks(_)
+          @checked.SourceFailure::Checks(_),
         ) => "source/checks"
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::Identity(_)
+          @checked.SourceFailure::Identity(_),
         ) => "source/identity"
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::Requests(_)
+          @checked.SourceFailure::Requests(_),
         ) => "source/requests"
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::RequestForm(_)
+          @checked.SourceFailure::RequestForm(_),
         ) => "source/request_form"
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::Registration(_)
+          @checked.SourceFailure::Registration(_),
         ) => "source/registration"
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::Declarations(_)
+          @checked.SourceFailure::Declarations(_),
         ) => "source/declarations"
         @checked.LocalConstructionFailure::Source(
           @checked.SourceFailure::SourceView(
-            Program(Program(Pipeline(_, nested)))
-          )
+            Program(Program(Pipeline(_, nested))),
+          ),
         ) => {
           debug_inspect(
             nested.kind,
@@ -99,7 +99,7 @@ test "TRY_NUMBER original String task retains the admitted expression envelope t
           "source/source_view/pipeline"
         }
         @checked.LocalConstructionFailure::Source(
-          @checked.SourceFailure::SourceView(_)
+          @checked.SourceFailure::SourceView(_),
         ) => "source/source_view"
         @checked.LocalConstructionFailure::Source(_) => "source/other"
         @checked.LocalConstructionFailure::Closure(_) => "closure"
@@ -256,7 +256,7 @@ test "TRY_NUMBER original String closure binds only the same pipeline and Parame
 ///|
 fn string_try_number_sequence(
   document : String,
-  max_input_bytes? : Int = 256,
+  max_input_bytes~ : Int32 = 256,
 ) -> @lower.PreparedSequence {
   let limits = run_materials_limits()
   let prepared = prepare_effect_free_client_program(

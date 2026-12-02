@@ -5,9 +5,9 @@ let native_driver_program : String =
 ///|
 fn native_driver_parent(
   text : String,
-  initial_limits? : @resources.LedgerLimits? = None,
-  observed? : Array[@resources.LedgerUsage]? = None,
-) -> (ClientRequestPreparation[Array[Int]], Array[Int]) {
+  initial_limits~ : @resources.LedgerLimits? = None,
+  observed~ : Array[@resources.LedgerUsage]? = None,
+) -> (ClientRequestPreparation[Array[Int32]], Array[Int32]) {
   let input = [1]
   let parent = begin_request_preparation(
     request_parent_fixture(input, initial_limits~),
@@ -283,20 +283,24 @@ test "normal Query driver retains native SQL AQL originals through one compiler 
     let before_reads = reads.val
     let before = @resources.ledger_usage(parent.ledger)
     assert_true(
-      (Ok(prepare_request_native_query_computation(
-        parent,
-        input,
-        document,
-        format,
-        reader,
-        environment,
-        publication,
-        [],
-        @publication_host.client_standard_program_preparation_limits(),
-        @publication_host.client_standard_effect_computation_limits(),
-        supplied=Some(supplied),
-        declarations=Some(declarations),
-      )) catch { issue => Err(issue) })
+      (Ok(
+        prepare_request_native_query_computation(
+          parent,
+          input,
+          document,
+          format,
+          reader,
+          environment,
+          publication,
+          [],
+          @publication_host.client_standard_program_preparation_limits(),
+          @publication_host.client_standard_effect_computation_limits(),
+          supplied=Some(supplied),
+          declarations=Some(declarations),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(WrongPhase)),
     )
     assert_eq(reads.val, before_reads)
@@ -410,13 +414,17 @@ test "Query input controls preserve supplied refusal before declarations and que
     },
   }
   assert_true(
-    (Ok(prepare_request_native_query_input(
-      parent,
-      input,
-      reader,
-      Some(request_native_test_value("{\"é\":1,\"é\":2}")),
-      Some(declarations),
-    )) catch { issue => Err(issue) })
+    (Ok(
+      prepare_request_native_query_input(
+        parent,
+        input,
+        reader,
+        Some(request_native_test_value("{\"é\":1,\"é\":2}")),
+        Some(declarations),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(Parameters(_))),
   )
   assert_eq(visits.val, 0)
@@ -429,13 +437,17 @@ test "Query input controls preserve supplied refusal before declarations and que
 test "Query input controls retain nominal NULL declaration refusal and clear original cursor" {
   let (parent, input) = native_driver_parent("supplied and NULL declaration")
   assert_true(
-    (Ok(prepare_request_native_query_input(
-      parent,
-      input,
-      native_json_reader,
-      Some(request_native_test_value("{\"text\":\"日本語😀\"}")),
-      Some(request_native_test_value("null")),
-    )) catch { issue => Err(issue) })
+    (Ok(
+      prepare_request_native_query_input(
+        parent,
+        input,
+        native_json_reader,
+        Some(request_native_test_value("{\"text\":\"日本語😀\"}")),
+        Some(request_native_test_value("null")),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Publication(Publication(@source_publication.Declarations))),
   )
   assert_true(
@@ -496,13 +508,17 @@ test "Query input controls one short grow refuses before either original native 
       },
     }
     assert_true(
-      (Ok(prepare_request_native_query_input(
-        parent,
-        input,
-        reader,
-        Some(supplied),
-        Some(declarations),
-      )) catch { issue => Err(issue) })
+      (Ok(
+        prepare_request_native_query_input(
+          parent,
+          input,
+          reader,
+          Some(supplied),
+          Some(declarations),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Preparation(Capacity(_))),
     )
     assert_eq(reads.val, 0)
@@ -591,13 +607,17 @@ test "Query input controls fence same parent cleanup and replacement during nati
       if abort_request_preparation_after_cleanup(parent) is Err(WrongPhase) {
         flags.val = flags.val | 1
       }
-      if (Ok(prepare_request_native_query_input(
-          parent,
-          input,
-          native_json_reader,
-          None,
-          None,
-        )) catch { issue => Err(issue) })
+      if (Ok(
+          prepare_request_native_query_input(
+            parent,
+            input,
+            native_json_reader,
+            None,
+            None,
+          ),
+        ) catch {
+          issue => Err(issue)
+        })
         is Err(Preparation(WrongPhase)) {
         flags.val = flags.val | 2
       }
@@ -852,13 +872,16 @@ test "native Query terminal enforces same checked ARRAY profile without a submit
     let original = parent.held_program.unwrap()
     assert_true(parent.source_input is None && parent.query_syntax is Some(_))
     let finished = Ok(
-      finish_request_checked_computation(parent, input, environment, publication),
+      finish_request_checked_computation(
+        parent, input, environment, publication,
+      ),
     ) catch {
       issue => Err(issue)
     }
     assert_true(
-      finished is Err(
-        Preparation(SourceInput(Source(@publication_host.ArrayProfile(_))))
+      finished
+      is Err(
+        Preparation(SourceInput(Source(@publication_host.ArrayProfile(_)))),
       ),
     )
     assert_true(
@@ -935,7 +958,11 @@ test "static Debug Plan uses the checked Request without admitting execution" {
     @publication_host.client_standard_effect_computation_limits(),
   )
   assert_true(
-    (Ok(finish_request_checked_debug_plan(parent, [1], environment, publication)) catch { issue => Err(issue) })
+    (Ok(
+      finish_request_checked_debug_plan(parent, [1], environment, publication),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(Preparation(ForeignOriginal)),
   )
   assert_false(parent.debug_plan_read)

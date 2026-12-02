@@ -15,7 +15,7 @@ fn derive_window_roles(
   op : @relation.CheckedOperation,
   roles : WindowEvidence,
 ) -> WindowEvidence? raise Stop {
-  let original : Map[String, Int] = Map([])
+  let original : Map[String, Int32] = Map([])
   for (fields, role) in [(roles.starts, 1), (roles.ends, 2)] {
     spend(b, source, fields.length())
     for field in fields {
@@ -26,8 +26,8 @@ fn derive_window_roles(
   }
   let count = @relation.binding_count(op)
   spend(b, source, count)
-  let slots : Array[Int] = []
-  let outputs : Map[String, Int] = Map([])
+  let slots : Array[Int32] = []
+  let outputs : Map[String, Int32] = Map([])
   for i in 0..<count {
     let binding = @relation.binding_copy_at(op, i).unwrap()
     let role = match binding.input {

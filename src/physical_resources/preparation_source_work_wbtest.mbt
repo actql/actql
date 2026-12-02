@@ -9,7 +9,7 @@ test "Source collection phases preserve consumed history through the original ty
     execution_bytes: 100L,
   }).unwrap()
   let input = [1]
-  let prefix : PreparationCapacity[Array[Int], Unit] = reserve_preparation_capacity(
+  let prefix : PreparationCapacity[Array[Int32], Unit] = reserve_preparation_capacity(
     ledger,
     input,
     40L,
@@ -44,7 +44,7 @@ test "Source collection phases preserve consumed history through the original ty
       is Err(AlreadyClaimed),
     )
   }
-  let next : PreparationCapacity[Array[Int], Array[Int]] = continue_preparation_capacity(
+  let next : PreparationCapacity[Array[Int32], Array[Int32]] = continue_preparation_capacity(
     prefix, input,
   ).unwrap()
   assert_true(physical_equal(prefix.reservation, next.reservation))

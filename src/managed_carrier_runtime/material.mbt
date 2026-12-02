@@ -4,8 +4,8 @@
 /// it cannot expose, serialize, or relabel the family payload.
 struct Material {
   reference : CompletionReference
-  prepare_input : (@lower.BoundPrepared, Int, @lower.BoundPrepared) -> ProducerView?
-  prepare_operation : (@lower.BoundPrepared, Int, Int, @lower.BoundPrepared) -> ProducerView?
+  prepare_input : (@lower.BoundPrepared, Int32, @lower.BoundPrepared) -> ProducerView?
+  prepare_operation : (@lower.BoundPrepared, Int32, Int32, @lower.BoundPrepared) -> ProducerView?
   reclaim : () -> Bool
   snapshot_factory : SnapshotFactory?
   snapshot_claimed : Ref[Bool]
@@ -16,10 +16,10 @@ struct Material {
 ///|
 pub fn prepare_material(
   reference : CompletionReference,
-  prepare_input : (@lower.BoundPrepared, Int, @lower.BoundPrepared) -> ProducerView?,
-  prepare_operation : (@lower.BoundPrepared, Int, Int, @lower.BoundPrepared) -> ProducerView?,
+  prepare_input : (@lower.BoundPrepared, Int32, @lower.BoundPrepared) -> ProducerView?,
+  prepare_operation : (@lower.BoundPrepared, Int32, Int32, @lower.BoundPrepared) -> ProducerView?,
   reclaim : () -> Bool,
-  snapshot_factory? : SnapshotFactory? = None,
+  snapshot_factory~ : SnapshotFactory? = None,
 ) -> Result[Material, Issue] {
   if !completion_reference_available(reference) {
     return Err(Unavailable)
@@ -62,7 +62,7 @@ pub fn material_reference(value : Material) -> CompletionReference {
 pub fn material_prepare_view(
   value : Material,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
 ) -> Result[ProducerView, Issue] {
   if !material_available(value) {
@@ -88,8 +88,8 @@ pub fn material_prepare_view(
 pub fn material_prepare_operation_view(
   value : Material,
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  input_index : Int,
+  consumer_step : Int32,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
 ) -> Result[ProducerView, Issue] {
   if !material_available(value) {

@@ -30,7 +30,9 @@ test "original succeeded state reader binds canonical original Run and Manifest 
     .wire(0L)
     .unwrap()
   assert_eq(
-    @run_publication.validate_original_succeeded_run_state(run, manifest, wire, 65536, 4096, 32),
+    @run_publication.validate_original_succeeded_run_state(
+      run, manifest, wire, 65536, 4096, 32,
+    ),
     Ok(()),
   )
   assert_true(!wire.contains("control"))
@@ -57,7 +59,9 @@ test "original succeeded state reader binds canonical original Run and Manifest 
     )
   }
   assert_true(
-    @run_publication.validate_original_succeeded_run_state(run, manifest, wire, 1, 4096, 32)
+    @run_publication.validate_original_succeeded_run_state(
+      run, manifest, wire, 1, 4096, 32,
+    )
     is Err(_),
   )
 }
@@ -91,7 +95,9 @@ test "original succeeded state reader refuses foreign declared names and origina
     .wire(0L)
     .unwrap()
   assert_true(
-    @run_publication.validate_original_succeeded_run_state(run, manifest, wire, 65536, 4096, 32)
+    @run_publication.validate_original_succeeded_run_state(
+      run, manifest, wire, 65536, 4096, 32,
+    )
     is Err(_),
   )
   let other = fixture.originals[1]

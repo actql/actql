@@ -1,7 +1,7 @@
 ///|
 // The borrowed operand array and one argument's progress. The existing text
 // frame owns the operand roots and measures the complete output before writing.
-const FORMAT_STRINGS_SLOTS : Int = 12
+const FORMAT_STRINGS_SLOTS : Int32 = 12
 
 ///|
 priv enum FormatStringsPhase {
@@ -19,17 +19,17 @@ priv enum FormatStringsPhase {
 ///|
 priv struct FormatStrings {
   values : Array[Value]
-  mut template_position : Int
-  mut argument : Int
+  mut template_position : Int32
+  mut argument : Int32
   mut phase : FormatStringsPhase
   mut left : Bool
-  mut width : Int
+  mut width : Int32
   // -1 means the template supplied no precision.
-  mut precision : Int
-  mut argument_position : Int
-  mut argument_end : Int
-  mut scalar_count : Int
-  mut padding : Int
+  mut precision : Int32
+  mut argument_position : Int32
+  mut argument_end : Int32
+  mut scalar_count : Int32
+  mut padding : Int32
 }
 
 ///|
@@ -160,7 +160,7 @@ fn advance_format_strings(
         format.argument_end = next
         format.scalar_count += 1
       } else {
-        format.padding = Int::max(0, format.width - format.scalar_count)
+        format.padding = Int32::max(0, format.width - format.scalar_count)
         format.phase = if format.left {
           FormatEmitArgument
         } else {

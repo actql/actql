@@ -2,10 +2,11 @@
 test "integer context work refusal retains the same authored Query document" {
   for text in ["WITH t AS (SELECT 5 AS v) SELECT MOD(v,2) AS value FROM t"] {
     let original = @query.parse_query(text, syntax_limits()).unwrap()
-    guard @query_program.compile(original, { ..fixture_context(), inputs: [], }, {
-        ..construction_limits(),
-        max_expression_work: 1,
-      })
+    guard @query_program.compile(
+        original,
+        { ..fixture_context(), inputs: [], },
+        { ..construction_limits(), max_expression_work: 1, },
+      )
       is Err(Expression({ issue: WorkLimit, origin: Some(origin), })) else {
       fail("context inventory must retain its original bounded-work refusal")
     }
@@ -56,7 +57,8 @@ test "BY NAME ON SQL and Pipe sets retain explicit output spelling" {
       "WITH chosen AS (SELECT id, amount FROM orders UNION ALL BY NAME ON (amount, id) SELECT amount, id FROM orders) SELECT amount, id FROM chosen ORDER BY amount, id",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let actual = match @query_program.compile(query, values_context(), construction_limits()) {
+    let actual = match
+      @query_program.compile(query, values_context(), construction_limits()) {
       Ok(program) => program
       Err(_) => fail(text)
     }

@@ -15,10 +15,10 @@ pub struct BufferPool {
   total_bytes : Int64
   mut allocated_bytes : Int64
   mut copy_reserved_bytes : Int64
-  max_slots : Int
-  max_wire_bytes : Int
-  mut next_serial : Int
-  mut live_borrows : Int
+  max_slots : Int32
+  max_wire_bytes : Int32
+  mut next_serial : Int32
+  mut live_borrows : Int32
   mut slots : Array[BufferSlot]
   mut closing : Bool
   mut settled : Bool
@@ -27,17 +27,17 @@ pub struct BufferPool {
 ///|
 pub struct BufferSlot {
   owner : BufferPool
-  serial : Int
+  serial : Int32
   mut allocation : @resources.SharedAllocation?
   mut copy_capacity : @resources.SharedCapacity?
   mut accounted_bytes : Int64
   mut published : Bool
-  mut wire_length : Int
+  mut wire_length : Int32
   cleanup : () -> Bool
   mut output_only : Bool
   mut bytes : Array[Byte]
   mut wire : Bytes?
-  mut written : Int
+  mut written : Int32
   mut source : @source.Node?
   mut input_complete : Bool
   mut retired : Bool
@@ -76,8 +76,8 @@ pub(all) enum BufferIssue {
 /// concurrent transfers, including physical copies outside linear memory.
 pub fn open_pool(
   total_bytes : Int64,
-  max_slots : Int,
-  max_wire_bytes : Int,
+  max_slots : Int32,
+  max_wire_bytes : Int32,
 ) -> Result[BufferPool, BufferIssue] {
   if total_bytes <= 0L ||
     max_slots < 1 ||
@@ -106,8 +106,8 @@ pub fn open_pool(
 pub fn open_pool_on_ledger(
   ledger : @resources.Ledger,
   total_bytes : Int64,
-  max_slots : Int,
-  max_wire_bytes : Int,
+  max_slots : Int32,
+  max_wire_bytes : Int32,
 ) -> Result[BufferPool, BufferIssue] {
   if total_bytes <= 0L ||
     max_slots < 1 ||
@@ -144,9 +144,9 @@ fn open_pool_on_vm_capacity(
   ledger : @resources.Ledger,
   capacity : @resources.SharedCapacity,
   total_bytes : Int64,
-  max_slots : Int,
-  max_wire_bytes : Int,
-  platform_vm? : @resources.PlatformVMCapacity? = None,
+  max_slots : Int32,
+  max_wire_bytes : Int32,
+  platform_vm~ : @resources.PlatformVMCapacity? = None,
 ) -> Result[BufferPool, BufferIssue] {
   if total_bytes <= 0L ||
     max_slots < 1 ||
@@ -185,8 +185,8 @@ pub fn open_pool_on_imported_vm_capacity(
   ledger : @resources.Ledger,
   capacity : @resources.SharedCapacity,
   total_bytes : Int64,
-  max_slots : Int,
-  max_wire_bytes : Int,
+  max_slots : Int32,
+  max_wire_bytes : Int32,
 ) -> Result[BufferPool, BufferIssue] {
   match
     @resources.require_imported_child_vm_capacity(original, ledger, capacity) {
@@ -208,8 +208,8 @@ pub fn open_pool_on_platform_vm_capacity(
   ledger : @resources.Ledger,
   capacity : @resources.SharedCapacity,
   total_bytes : Int64,
-  max_slots : Int,
-  max_wire_bytes : Int,
+  max_slots : Int32,
+  max_wire_bytes : Int32,
 ) -> Result[BufferPool, BufferIssue] {
   match @resources.require_platform_vm_capacity(original, ledger, capacity) {
     Ok(_) => ()
@@ -242,7 +242,7 @@ fn pool_uses_vm_capacity(pool : BufferPool) -> Bool {
 /// bytes as one allocation. The immutable cleanup callback owns that copy.
 pub fn reserve_buffer(
   pool : BufferPool,
-  wire_bytes : Int,
+  wire_bytes : Int32,
   physical_copy_bytes : Int64,
   cleanup : () -> Bool,
 ) -> Result[BufferSlot, BufferIssue] {
@@ -252,10 +252,10 @@ pub fn reserve_buffer(
 ///|
 fn reserve_buffer_with_framing(
   pool : BufferPool,
-  wire_bytes : Int,
+  wire_bytes : Int32,
   physical_copy_bytes : Int64,
   cleanup : () -> Bool,
-  framing_bytes : Int,
+  framing_bytes : Int32,
 ) -> Result[BufferSlot, BufferIssue] {
   if pool.closing {
     return Err(Closed)
@@ -349,7 +349,7 @@ fn reserve_buffer_with_framing(
 }
 
 ///|
-pub fn buffer_serial(slot : BufferSlot) -> Int {
+pub fn buffer_serial(slot : BufferSlot) -> Int32 {
   slot.serial
 }
 
@@ -359,10 +359,10 @@ pub fn buffer_serial(slot : BufferSlot) -> Int {
 /// retained wire and transfer overlap, not the producer's entire Core heap.
 pub fn reserve_output_buffer(
   pool : BufferPool,
-  max_wire_bytes : Int,
+  max_wire_bytes : Int32,
   physical_copy_bytes : Int64,
   cleanup : () -> Bool,
-  framing_bytes? : Int = 0,
+  framing_bytes~ : Int32 = 0,
 ) -> Result[BufferSlot, BufferIssue] {
   match
     reserve_buffer_with_framing(
@@ -383,7 +383,7 @@ pub fn supply_buffer_output(
   pool : BufferPool,
   slot : BufferSlot,
   wire : Bytes,
-  exact_vm_transfer? : Bool = false,
+  exact_vm_transfer~ : Bool = false,
 ) -> Result[Unit, BufferIssue] {
   if !physical_equal(pool, slot.owner) {
     return Err(ForeignOwner)
@@ -429,12 +429,12 @@ pub fn supply_buffer_output(
 }
 
 ///|
-pub fn buffer_length(pool : BufferPool, slot : BufferSlot) -> Int? {
+pub fn buffer_length(pool : BufferPool, slot : BufferSlot) -> Int32? {
   buffer_wire(pool, slot).map(wire => wire.length())
 }
 
 ///|
-pub fn buffer_output_limit(pool : BufferPool, slot : BufferSlot) -> Int? {
+pub fn buffer_output_limit(pool : BufferPool, slot : BufferSlot) -> Int32? {
   if !physical_equal(pool, slot.owner) ||
     !slot.published ||
     pool.closing ||
@@ -449,7 +449,7 @@ pub fn buffer_output_limit(pool : BufferPool, slot : BufferSlot) -> Int? {
 }
 
 ///|
-pub fn lookup_buffer(pool : BufferPool, serial : Int) -> BufferSlot? {
+pub fn lookup_buffer(pool : BufferPool, serial : Int32) -> BufferSlot? {
   pool.slots
   .iter()
   .find_first(slot => slot.serial == serial && slot.published && !slot.cleaned)
@@ -461,9 +461,9 @@ pub fn lookup_buffer(pool : BufferPool, serial : Int) -> BufferSlot? {
 pub fn fill_buffer(
   pool : BufferPool,
   slot : BufferSlot,
-  start : Int,
-  count : Int,
-  read_byte : (Int) -> Byte?,
+  start : Int32,
+  count : Int32,
+  read_byte : (Int32) -> Byte?,
 ) -> Result[Unit, BufferIssue] {
   if !physical_equal(pool, slot.owner) {
     return Err(ForeignOwner)
@@ -499,8 +499,8 @@ pub fn fill_buffer(
 pub fn seal_buffer(
   pool : BufferPool,
   slot : BufferSlot,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, BufferIssue] {
   if !physical_equal(pool, slot.owner) {
     return Err(ForeignOwner)
@@ -570,7 +570,11 @@ pub fn buffer_wire(pool : BufferPool, slot : BufferSlot) -> Bytes? {
 }
 
 ///|
-pub fn buffer_byte(pool : BufferPool, slot : BufferSlot, index : Int) -> Byte? {
+pub fn buffer_byte(
+  pool : BufferPool,
+  slot : BufferSlot,
+  index : Int32,
+) -> Byte? {
   if !physical_equal(pool, slot.owner) ||
     !slot.published ||
     slot.retired ||
@@ -611,7 +615,7 @@ pub fn borrow_buffer(
 pub fn filled_raw_input_available(
   pool : BufferPool,
   slot : BufferSlot,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Bool {
   physical_equal(pool, slot.owner) &&
   slot.published &&
@@ -635,7 +639,7 @@ pub fn filled_raw_input_available(
 pub fn snapshot_filled_raw_input(
   pool : BufferPool,
   slot : BufferSlot,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Bytes? {
   if filled_raw_input_available(pool, slot, max_bytes) {
     Some(Bytes::from_array(slot.bytes))

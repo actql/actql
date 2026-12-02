@@ -19,8 +19,8 @@ fn original_parameter_declarations() -> @parameter.Declarations {
 ///|
 fn original_parameter_core(
   from : @decode.Cursor,
-  depth? : Int = 100,
-  text? : Int = 10000,
+  depth~ : Int32 = 100,
+  text~ : Int32 = 10000,
 ) -> PipelineCoreRead {
   let carrier = evidence_read_carrier()
   begin_pipeline_core_read(

@@ -1,7 +1,7 @@
 ///|
 fn table_input_program_source(
-  store? : Bool = false,
-  store_source? : String = "material",
+  store~ : Bool = false,
+  store_source~ : String = "material",
 ) -> @parameters.Source {
   // Both definitions guarantee the same original key column. Only N declares
   // p; the data deliberately contain a value, explicit NULL and absence.
@@ -67,7 +67,9 @@ test "private Table sources bind their exact declaration instead of a source-fre
     first_source_name="material",
   )
   assert_eq(
-    @stage_results.check_effect_preview_checked_inventory(bindings, 0, preview, 100).unwrap_err(),
+    @stage_results.check_effect_preview_checked_inventory(
+      bindings, 0, preview, 100,
+    ).unwrap_err(),
     SourceMismatch("save"),
   )
 }
@@ -91,7 +93,10 @@ test "private Table source admission rejects unknown names without a same-name p
 ///|
 test "Table declarations remain source-owned and separate from public Result ports" {
   let source = table_input_program_source()
-  let (wired, _) = @stage_results.prepare_local_program(source, local_program_limits()).unwrap()
+  let (wired, _) = @stage_results.prepare_local_program(
+    source,
+    local_program_limits(),
+  ).unwrap()
   let owner = @stage_results.wiring_stage_at(wired, 0).unwrap()
   let inputs = @stage_results.stage_port_table_inputs(owner).unwrap()
   let input = @results.lookup_table_input(inputs, "material").unwrap()
@@ -115,15 +120,28 @@ test "Table declarations remain source-owned and separate from public Result por
     Required,
   )
   assert_true(
-    @results.lookup_port(@stage_results.stage_port_publications(owner), "material") is None,
+    @results.lookup_port(
+      @stage_results.stage_port_publications(owner),
+      "material",
+    )
+    is None,
   )
   assert_eq(@stage_results.export_count(wired), 1)
   let stage = @stage_results.stage_port_source(owner)
   let ports = @stage_results.stage_port_publications(owner)
-  assert_true(@stage_results.bind_ports(stage, ports) is Err(ForeignTableInputs))
-  assert_true(@stage_results.bind_ports(stage, ports, table_inputs=Some(inputs)) is Ok(_))
-  let (other, _) = @stage_results.prepare_local_program(source, local_program_limits()).unwrap()
-  let foreign = @stage_results.stage_port_table_inputs(@stage_results.wiring_stage_at(other, 0).unwrap()).unwrap()
+  assert_true(
+    @stage_results.bind_ports(stage, ports) is Err(ForeignTableInputs),
+  )
+  assert_true(
+    @stage_results.bind_ports(stage, ports, table_inputs=Some(inputs)) is Ok(_),
+  )
+  let (other, _) = @stage_results.prepare_local_program(
+    source,
+    local_program_limits(),
+  ).unwrap()
+  let foreign = @stage_results.stage_port_table_inputs(
+    @stage_results.wiring_stage_at(other, 0).unwrap(),
+  ).unwrap()
   assert_true(
     @stage_results.bind_ports(stage, ports, table_inputs=Some(foreign))
     is Err(ForeignTableInputs),
@@ -133,7 +151,10 @@ test "Table declarations remain source-owned and separate from public Result por
 ///|
 test "Table declarations use the shared Program admission budget exactly once" {
   let source = table_input_program_source()
-  let (_, used) = @stage_results.prepare_local_program(source, local_program_limits()).unwrap()
+  let (_, used) = @stage_results.prepare_local_program(
+    source,
+    local_program_limits(),
+  ).unwrap()
   // One public Result and one private input consume the same declaration cap.
   assert_eq(used.results, 2)
   let exact = {
@@ -161,7 +182,10 @@ test "Table declarations use the shared Program admission budget exactly once" {
 ///|
 test "whole Program collection retains exact private input owners and bills their prefix" {
   let source = table_input_program_source()
-  let (wired, _) = @stage_results.prepare_local_program(source, local_program_limits()).unwrap()
+  let (wired, _) = @stage_results.prepare_local_program(
+    source,
+    local_program_limits(),
+  ).unwrap()
   let port = @stage_results.wiring_stage_at(wired, 0).unwrap()
   let operations = @parameters.collect_prepared_operations(
     source,
@@ -191,7 +215,10 @@ test "whole Program collection retains exact private input owners and bills thei
     table_inputs=Some([Some(inputs)]),
   ).unwrap()
   assert_true(
-    physical_equal(@stage_results.stage_table_inputs_at(retained, 0).unwrap(), inputs),
+    physical_equal(
+      @stage_results.stage_table_inputs_at(retained, 0).unwrap(),
+      inputs,
+    ),
   )
   assert_eq(@stage_results.usage(retained), used)
   assert_true(
@@ -222,7 +249,10 @@ test "whole Program collection retains exact private input owners and bills thei
     local_program_limits(),
   ).unwrap()
   let checked = @stage_results.local_source_results(prepared)
-  let stage = @stage_results.wiring_stage_at(@stage_results.local_source_wiring(prepared), 0).unwrap()
+  let stage = @stage_results.wiring_stage_at(
+    @stage_results.local_source_wiring(prepared),
+    0,
+  ).unwrap()
   assert_true(
     physical_equal(
       @stage_results.stage_table_inputs_at(checked, 0).unwrap(),
@@ -247,10 +277,12 @@ test "whole Program collection retains exact private input owners and bills thei
   ).unwrap()
   assert_eq(@stage_results.local_source_usage(repeated), usage)
   assert_true(
-    @stage_results.prepare_local_source(@parameters.program(source), None, max_parameters=0, {
-      ..exact_source,
-      max_work: usage.work - 1,
-    })
+    @stage_results.prepare_local_source(
+      @parameters.program(source),
+      None,
+      max_parameters=0,
+      { ..exact_source, max_work: usage.work - 1, },
+    )
     is Err(_),
   )
 }

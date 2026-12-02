@@ -209,7 +209,7 @@ fn selected_binding_outputs_borrowed(kernel : @lower.PreparedKernel) -> Bool {
 ///|
 fn selected_binding_rows_issue(
   issue : @execution.BoundedBindingRowsIssue,
-  step : Int,
+  step : Int32,
 ) -> @connector.FixedComputeIssue {
   match issue {
     @execution.InputLimit => @connector.Execution(@execution.InputLimit)
@@ -228,8 +228,8 @@ fn selected_binding_rows_execution(
   sequence : @execution.GeneratedSequence,
   input : ManagedProviderInput,
   execution : @execution.SequenceExecutionLimits,
-  max_value_bytes : Int,
-  step : Int,
+  max_value_bytes : Int32,
+  step : Int32,
 ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue] {
   let control = @bounded.control()
   let started = match input {
@@ -367,7 +367,7 @@ fn bounded_relation_step_provider(
   selected : @execution.GeneratedSequence,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  family? : Array[ManagedProvider] = [],
+  family~ : Array[ManagedProvider] = [],
 ) -> ManagedProvider? {
   // Only these Relation-valued family operations use this row-chain owner.
   // A Carrier constructor is not a private Relation output.
@@ -433,8 +433,8 @@ fn start_bounded_relation_step(
   inputs : Array[ManagedProviderInput],
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  max_value_bytes : Int,
-  remaining_work : Int,
+  max_value_bytes : Int32,
+  remaining_work : Int32,
   numeric : @execution.NumericAggregateExecution?,
   family : Array[ManagedProvider],
 ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue] {
@@ -465,7 +465,7 @@ fn start_bounded_relation_step(
 /// separate input occurrences; the child provider checks their exact binding.
 fn relation_chain_step_inputs(
   sequence : @execution.GeneratedSequence,
-  position : Int,
+  position : Int32,
   inputs : Array[ManagedProviderInput],
   completed : Array[@execution.CompletedOutput?],
 ) -> Result[Array[ManagedProviderInput], @connector.FixedComputeIssue] {
@@ -504,7 +504,7 @@ fn relation_chain_reclaimed_prefix(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   family : Array[ManagedProvider],
-) -> Int {
+) -> Int32 {
   for index in 0..<@execution.generated_sequence_step_count(sequence) {
     match @execution.generated_sequence_step_at(sequence, index) {
       Some(@lower.JoinStep(_)) | Some(@lower.CrossJoinStep(_)) => ()
@@ -739,7 +739,10 @@ pub fn literal_unique_relation_chain_capacity(
           nodes,
           limits.rows.output_values.max_nodes.to_int64(),
         ).to_int(),
-        max_text_bytes: Int::min(text, limits.rows.output_values.max_text_bytes),
+        max_text_bytes: Int32::min(
+          text,
+          limits.rows.output_values.max_text_bytes,
+        ),
       },
     },
   }
@@ -810,7 +813,7 @@ fn bounded_relation_chain_execution(
   inputs : Array[ManagedProviderInput],
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
   numeric : @execution.NumericAggregateExecution?,
   family : Array[ManagedProvider],
 ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue] {
@@ -824,7 +827,7 @@ priv struct RelationChainExecutionState {
   mut children : Array[ManagedProviderExecution]
   mut current : ManagedProviderExecution?
   mut completed : Array[@execution.CompletedOutput?]
-  mut position : Int
+  mut position : Int32
   mut pending : Bool
   mut reclaiming : Bool
   mut input_preparation : RelationChainInputPreparation?
@@ -860,7 +863,7 @@ fn bounded_relation_chain_execution_state(
   inputs : Array[ManagedProviderInput],
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
   numeric : @execution.NumericAggregateExecution?,
   family : Array[ManagedProvider],
 ) -> Result[
@@ -1123,7 +1126,7 @@ fn bounded_relation_chain_execution_state(
           )
         }
         let remaining = execution.max_work.to_int64() - used.val
-        let child_quantum = Int::min(quantum, remaining.to_int())
+        let child_quantum = Int32::min(quantum, remaining.to_int())
         let poll = match advance_managed_provider(active, child_quantum) {
           Ok(value) => value
           Err(issue) => {
@@ -1327,7 +1330,7 @@ fn bounded_relation_chain_execution_state(
 fn selected_relation_provider(
   limits : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  family? : Array[ManagedProvider] = [],
+  family~ : Array[ManagedProvider] = [],
 ) -> ManagedProvider {
   managed_provider_with_numeric(
     sequence => {

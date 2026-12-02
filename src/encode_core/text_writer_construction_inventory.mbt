@@ -22,9 +22,9 @@ pub(all) struct TextWriterConstructionInventory {
 /// externally retained resumable cursors require their own caller inventory.
 /// A zero byte bound still covers initial builder storage and refusal controls.
 pub fn text_writer_construction_inventory(
-  output_bytes : Int,
-  nodes : Int,
-  depth : Int,
+  output_bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> TextWriterConstructionInventory? {
   if output_bytes < 0 || nodes < 1 || depth < 0 {
     return None
@@ -37,9 +37,9 @@ pub fn text_writer_construction_inventory(
 /// Ordered CanonicalValue objects need no seen-key map entries. This changes
 /// no output/node/depth policy; unknown callers keep the full-node entrance.
 pub fn text_writer_live_key_inventory(
-  output_bytes : Int,
-  max_live_keys : Int,
-  depth : Int,
+  output_bytes : Int32,
+  max_live_keys : Int32,
+  depth : Int32,
 ) -> TextWriterConstructionInventory? {
   if output_bytes < 0 || max_live_keys < 0 || depth < 0 {
     return None
@@ -61,7 +61,7 @@ pub fn text_writer_live_key_inventory(
     scalar_words: frames.scalar_words + 13L,
     owned_utf16_units: 3L * b +
     1L +
-    Int::min(output_bytes, 257).to_int64() +
+    Int32::min(output_bytes, 257).to_int64() +
     29L,
   })
 }
@@ -73,9 +73,9 @@ pub fn text_writer_live_key_inventory(
 /// not the output policy maxima. Writer admission still owns all refusals.
 pub fn text_writer_next_construction_inventory(
   writer : Writer,
-  fragment_bytes : Int,
-  additional_nodes : Int,
-  additional_depth : Int,
+  fragment_bytes : Int32,
+  additional_nodes : Int32,
+  additional_depth : Int32,
 ) -> TextWriterConstructionInventory? {
   guard !writer.closed &&
     writer.output is TextOutput(_) &&
@@ -86,14 +86,14 @@ pub fn text_writer_next_construction_inventory(
   }
   let bytes = writer.max_bytes -
     writer.remaining_bytes +
-    Int::min(fragment_bytes, writer.remaining_bytes)
+    Int32::min(fragment_bytes, writer.remaining_bytes)
   guard writer_next_live_keys(writer, additional_nodes) is Some(nodes) else {
     return None
   }
-  let depth = Int::max(
+  let depth = Int32::max(
     writer.peak_depth,
     writer.frames.length() +
-    Int::min(additional_depth, writer.max_depth - writer.frames.length()),
+    Int32::min(additional_depth, writer.max_depth - writer.frames.length()),
   )
-  text_writer_construction_inventory(bytes, Int::max(1, nodes), depth)
+  text_writer_construction_inventory(bytes, Int32::max(1, nodes), depth)
 }

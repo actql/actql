@@ -13,7 +13,7 @@ test "backed Request preparation transfers same child and two holders without No
     backed_preparation_limits(initial, input).unwrap(),
     backed_test_limits(),
   )
-  let capacity : PreparationCapacity[Ref[Int], Ref[Int]] = reserve_preparation_capacity_inventory(
+  let capacity : PreparationCapacity[Ref[Int32], Ref[Int32]] = reserve_preparation_capacity_inventory(
     ledger,
     input,
     6L,
@@ -76,7 +76,7 @@ test "backed Request preparation rejects copied foreign and stopped originals be
   assert_true(
     start_backed_preparation_admission(initial, input) is Err(AlreadyConsumed),
   )
-  let capacity : PreparationCapacity[Ref[Int], Ref[Int]] = reserve_preparation_capacity_inventory(
+  let capacity : PreparationCapacity[Ref[Int32], Ref[Int32]] = reserve_preparation_capacity_inventory(
     ledger,
     input,
     6L,
@@ -115,7 +115,7 @@ test "backed Request failed constructor retains same input capacity and physical
   let initial = prepare_backed_preparation_admission(projection, input).unwrap()
   let frame = backed_preparation_original_frame(initial, input).unwrap()
   let ledger = start_backed_preparation_admission(initial, input).unwrap()
-  let capacity : PreparationCapacity[Ref[Int], Unit] = reserve_preparation_capacity_inventory(
+  let capacity : PreparationCapacity[Ref[Int32], Unit] = reserve_preparation_capacity_inventory(
     ledger,
     input,
     6L,
@@ -147,20 +147,20 @@ test "backed Request failed constructor retains same input capacity and physical
 
 ///|
 fn backed_prepared_operation_fixture() -> (
-  BackedExecutionLiveAccess[Ref[Int], Ref[Int], Ref[Int]],
-  Ref[Int],
-  PreparedRunAdmission[Ref[Int]],
-  Ref[Int],
+  BackedExecutionLiveAccess[Ref[Int32], Ref[Int32], Ref[Int32]],
+  Ref[Int32],
+  PreparedRunAdmission[Ref[Int32]],
+  Ref[Int32],
   Ledger,
   ImportedChildLedger,
   PreparationRetirement,
-  PreparationBodyBorrow[Ref[Int]],
+  PreparationBodyBorrow[Ref[Int32]],
 ) {
   let (_, access, projection, input) = backed_original_child_fixture()
   let initial = prepare_backed_preparation_admission(projection, input).unwrap()
   let frame = backed_preparation_original_frame(initial, input).unwrap()
   let ledger = start_backed_preparation_admission(initial, input).unwrap()
-  let capacity : PreparationCapacity[Ref[Int], Ref[Int]] = reserve_preparation_capacity_inventory(
+  let capacity : PreparationCapacity[Ref[Int32], Ref[Int32]] = reserve_preparation_capacity_inventory(
     ledger,
     input,
     6L,
@@ -689,7 +689,7 @@ test "initialized Native Request preserves the original started frame and one Ho
   assert_true(
     start_backed_preparation_admission(request, input) is Err(AlreadyConsumed),
   )
-  let body : PreparationCapacity[Ref[Int], Unit] = reserve_preparation_capacity_inventory(
+  let body : PreparationCapacity[Ref[Int32], Unit] = reserve_preparation_capacity_inventory(
     original,
     input,
     3L,

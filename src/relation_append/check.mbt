@@ -7,7 +7,7 @@ fn preflight(
   spend(b, s)
   let count = @schema.field_count(schema)
   spend(b, s, n=count)
-  let work : Array[(@contract.Contract, Int)] = []
+  let work : Array[(@contract.Contract, Int32)] = []
   for i in 0..<count {
     let f = @schema.field_at(schema, i).unwrap()
     charge(b, s, @schema.reference_name(f.name))
@@ -197,7 +197,7 @@ fn align(
   let count = @schema.field_count(left)
   let right_count = @schema.field_count(right)
   // Typed keys prevent a spelling match from discarding provenance.
-  let right_fields : Map[String, Int] = Map([])
+  let right_fields : Map[String, Int32] = Map([])
   spend(b, source, n=right_count)
   for i in 0..<right_count {
     right_fields[typed_key(@schema.field_at(right, i).unwrap().name)] = i

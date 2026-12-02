@@ -24,7 +24,7 @@ fn coalesce_reuse_expected(grouped : Bool) -> @program.Program {
 fn coalesce_reuse_program(
   tail : String,
   fields : String,
-  parameters? : Bool = false,
+  parameters~ : Bool = false,
 ) -> @program.Program {
   let declarations = if parameters {
     ",\"params\":{\"p\":{\"type\":\"number\",\"nullable\":true}}"

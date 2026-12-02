@@ -148,11 +148,11 @@ pub fn issue_effect_free_run_receipt(
   source_evidence : Array[RunEvidenceValue],
   model_evidence : Array[RunEvidenceValue],
   barrier_attempt_receipt_cids : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  content_generations? : Array[BoundContentGeneration] = [],
-  funding? : ((Int64) -> Bool, (Int, Int, Int) -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  content_generations~ : Array[BoundContentGeneration] = [],
+  funding~ : ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[PublicationContract, RunReceiptIssuanceIssue] {
   if run_definition.name != "run_definition" ||
     invocation.name != "run_invocation" ||
@@ -382,8 +382,8 @@ fn emit_receipt_optional_value(
 fn emit_effect_free_run_receipt_body(
   aoa_ir_version : String,
   aoa_logical_cid : String,
-  derivation_count : Int,
-  derivation_at : (Int) -> String,
+  derivation_count : Int32,
+  derivation_at : (Int32) -> String,
   barriers : Array[String],
   bindings : Array[ReceiptBinding],
   check_environment_cid : String,

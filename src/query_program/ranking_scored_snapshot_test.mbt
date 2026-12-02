@@ -108,9 +108,9 @@ fn check_scored_snapshot_text(max~ : Bool) -> Unit raise {
         QueryLowering(
           BindingPreparation(
             SourceProgram(Program(Pipeline(index, issue)))
-            | LocalProgram(Pipeline(index, issue))
-          )
-        )
+            | LocalProgram(Pipeline(index, issue)),
+          ),
+        ),
       ) =>
         fail(
           "scored text pipeline " +
@@ -123,18 +123,18 @@ fn check_scored_snapshot_text(max~ : Bool) -> Unit raise {
           BindingPreparation(
             SourceRegistration(
               LocalInputs(
-                Environment(_, Snapshots(Resolution(UnknownInput(stage, name))))
-              )
-            )
-          )
-        )
+                Environment(_, Snapshots(Resolution(UnknownInput(stage, name)))),
+              ),
+            ),
+          ),
+        ),
       ) => fail("snapshot refers to absent prefix input " + stage + "/" + name)
       Err(
         QueryLowering(
           BindingPreparation(
-            SourceRegistration(LocalInputs(UnknownStage(_, stage)))
-          )
-        )
+            SourceRegistration(LocalInputs(UnknownStage(_, stage))),
+          ),
+        ),
       ) => fail("snapshot refers to absent prefix stage " + stage)
       Err(QueryLowering(BindingPreparation(SourceRegistration(_)))) =>
         fail("scored text: source registration")

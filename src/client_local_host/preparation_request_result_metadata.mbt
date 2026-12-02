@@ -13,7 +13,7 @@ priv struct ClientRequestResultMetadataBudget {
   mut peak : Int64
   mut run_decode_peak : Int64?
   mut capture_scratch : Int64
-  mut submitted_decode_peak : (Int64, (Int, Int64, Int, Int)?)?
+  mut submitted_decode_peak : (Int64, (Int32, Int64, Int32, Int32)?)?
 }
 
 ///|
@@ -46,7 +46,7 @@ fn result_read_metadata_held(
 pub fn[I] reserve_request_result_read_metadata(
   owner : ClientRequestPreparation[I],
   input : I,
-  bytes : Int,
+  bytes : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard owner.phase == Open || owner.phase == ResultRead else {
     return Err(WrongPhase)
@@ -77,7 +77,7 @@ pub fn[I] reserve_request_result_read_metadata(
 pub fn[I] reserve_request_result_read_construction(
   owner : ClientRequestPreparation[I],
   input : I,
-  peak : Int,
+  peak : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   if peak <= 0 {
     return Err(Policy)
@@ -91,9 +91,9 @@ pub fn[I] reserve_request_result_read_construction(
 pub fn[I] reserve_request_journal_row_construction(
   owner : ClientRequestPreparation[I],
   input : I,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(writer) &&
@@ -129,7 +129,7 @@ fn[I] reserve_request_result_read_metadata_peak(
   owner : ClientRequestPreparation[I],
   input : I,
   peak : Int64,
-  capture? : Bool = false,
+  capture~ : Bool = false,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   match check_request_result_metadata_owner(owner, input) {
     Ok(_) => ()
@@ -193,7 +193,7 @@ fn[I] reserve_request_result_read_metadata_peak(
 pub fn[I] with_request_result_capture_scratch(
   owner : ClientRequestPreparation[I],
   input : I,
-  read : ((Int) -> Bool) -> Bool,
+  read : ((Int32) -> Bool) -> Bool,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   match check_request_result_metadata_owner(owner, input) {
     Ok(_) => ()
@@ -395,7 +395,7 @@ fn[I] reconcile_request_journal_decode_scratch(
 fn[I] set_request_result_metadata_slot(
   owner : ClientRequestPreparation[I],
   input : I,
-  slot : Int,
+  slot : Int32,
   cost : Int64,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard (owner.phase == Open || owner.phase == ResultRead) &&
@@ -450,9 +450,9 @@ fn[I] set_request_result_metadata_slot(
 pub fn[I] retain_request_result_metadata_contract(
   owner : ClientRequestPreparation[I],
   input : I,
-  slot : Int,
+  slot : Int32,
   contract : @publication.PublicationContract,
-  mode : Int,
+  mode : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   if mode < 0 || mode > 2 {
     return Err(Policy)
@@ -519,9 +519,9 @@ pub fn[I] retain_request_result_metadata_contract(
 pub fn[I] retain_request_result_metadata_data(
   owner : ClientRequestPreparation[I],
   input : I,
-  slot : Int,
-  nodes : Int,
-  text_units : Int,
+  slot : Int32,
+  nodes : Int32,
+  text_units : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   if nodes < 0 || text_units < 0 {
     return Err(Policy)
@@ -538,7 +538,7 @@ pub fn[I] retain_request_result_metadata_data(
 pub fn[I] release_request_result_metadata(
   owner : ClientRequestPreparation[I],
   input : I,
-  slot : Int,
+  slot : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   set_request_result_metadata_slot(owner, input, slot, 0L)
 }
@@ -549,7 +549,7 @@ pub fn[I] release_request_result_metadata(
 pub fn[I] finish_request_result_metadata(
   owner : ClientRequestPreparation[I],
   input : I,
-  retain? : Bool = false,
+  retain~ : Bool = false,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard (owner.phase == Open || owner.phase == ResultRead) &&
     owner.result_read_metadata is Some(value) &&

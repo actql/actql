@@ -36,9 +36,9 @@ test "fragment output contract emits checked fields once for text and hash" {
 ///|
 fn fragment_output_previous_emission(
   row : @contract.Contract,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> (String, String) raise @encode.EncodeFailure {
   let hash = @encode.hashing_writer(bytes, nodes, depth)
   let text = @encode.writer(bytes, nodes, depth)

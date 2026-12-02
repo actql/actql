@@ -4,8 +4,8 @@ fn original_workspace_pair_fixture(
   cleaned : Ref[Bool],
 ) -> (
   @resources.Ledger,
-  Ref[Int],
-  @resources.FundedReadClaim[Ref[Int]],
+  Ref[Int32],
+  @resources.FundedReadClaim[Ref[Int32]],
   WorkspaceLoan,
 ) {
   let ledger = @resources.create_ledger({
@@ -34,16 +34,16 @@ fn original_workspace_pair_fixture(
 // its phase transition. The amounts are abstract Ledger test charges, not
 // physical prices or a numerical Host installation profile.
 priv struct OriginalWorkspacePreparationFixture {
-  pair : OriginalWorkspaceRead[Ref[Int]]
+  pair : OriginalWorkspaceRead[Ref[Int32]]
   loan : WorkspaceLoan
-  origin : Ref[Int]
-  consumer : @resources.FundedReadConsumer[Ref[Int]]
+  origin : Ref[Int32]
+  consumer : @resources.FundedReadConsumer[Ref[Int32]]
 }
 
 ///|
 fn original_workspace_preparation_fixture(
-  pair : OriginalWorkspaceRead[Ref[Int]],
-  origin : Ref[Int],
+  pair : OriginalWorkspaceRead[Ref[Int32]],
+  origin : Ref[Int32],
   loan : WorkspaceLoan,
 ) -> OriginalWorkspacePreparationFixture? {
   guard borrow_workspace_original_read(pair, origin, loan) is Some(claim) else {

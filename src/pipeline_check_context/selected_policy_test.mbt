@@ -22,14 +22,14 @@ fn capacity_profile(changed : Bool) -> String {
 ///|
 fn selected_fixture(
   changed : Bool,
-  capacity_policy? : @policy.Policy = policy(),
-  profile? : String = capacity_profile(changed),
-  expression? : String = "$n",
-  steps? : String? = None,
-  second_steps? : String? = None,
-  accepted? : Bool = false,
-  parameters? : String = "{\"n\":{\"type\":\"number\",\"default\":1}}",
-  supplied? : @decode.Cursor? = None,
+  capacity_policy~ : @policy.Policy = policy(),
+  profile~ : String = capacity_profile(changed),
+  expression~ : String = "$n",
+  steps~ : String? = None,
+  second_steps~ : String? = None,
+  accepted~ : Bool = false,
+  parameters~ : String = "{\"n\":{\"type\":\"number\",\"default\":1}}",
+  supplied~ : @decode.Cursor? = None,
 ) -> (@pipeline_check_context.ReconciledContexts, @environment.Capacity) {
   let (stages, wiring, _, _, locals, evidence) = wired_inputs_fixture(
     true,
@@ -74,9 +74,17 @@ test "selected capacity policy binds exact environment and already admitted poli
     max_text_bytes=1000000,
     max_policy_nodes=100,
   ).unwrap()
-  assert_true(physical_equal(@pipeline_check_context.policy_context(result), context))
-  assert_true(physical_equal(@pipeline_check_context.selected_capacity(result), capacity))
-  let selected = @pipeline_check_context.stage_policy(@pipeline_check_context.wired_stage_contexts(@pipeline_check_context.reconciled_wiring(context)))
+  assert_true(
+    physical_equal(@pipeline_check_context.policy_context(result), context),
+  )
+  assert_true(
+    physical_equal(@pipeline_check_context.selected_capacity(result), capacity),
+  )
+  let selected = @pipeline_check_context.stage_policy(
+    @pipeline_check_context.wired_stage_contexts(
+      @pipeline_check_context.reconciled_wiring(context),
+    ),
+  )
   assert_false(physical_equal(selected, @environment.capacity_policy(capacity)))
   assert_eq(
     @policy.cid(selected),

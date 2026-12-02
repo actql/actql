@@ -1,8 +1,8 @@
 ///|
 pub fn dispatch_resident_inputs(
   host : StrategyHostDispatch,
-  task : Int,
-) -> Array[(Int, Int64, Int, Int)]? {
+  task : Int32,
+) -> Array[(Int32, Int64, Int32, Int32)]? {
   @host_driver.compute_host_resident_inputs(host.runtime, task)
 }
 

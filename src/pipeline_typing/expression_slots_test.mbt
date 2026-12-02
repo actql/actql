@@ -22,8 +22,14 @@ test "expression slots retain unused branches and feed source-correspondent para
     None,
     limits(),
   ).unwrap()
-  let slots = @pipeline_typing.collect_expression_slots(p, max_work=6, max_slots=3).unwrap()
-  assert_true(physical_equal(@pipeline_typing.expression_slots_pipeline(slots), p))
+  let slots = @pipeline_typing.collect_expression_slots(
+    p,
+    max_work=6,
+    max_slots=3,
+  ).unwrap()
+  assert_true(
+    physical_equal(@pipeline_typing.expression_slots_pipeline(slots), p),
+  )
   assert_eq(@pipeline_typing.expression_slot_count(slots), 3)
   assert_eq(@pipeline_typing.expression_slots_work(slots), 6)
   let occurrences = []
@@ -52,13 +58,16 @@ test "expression slots retain unused branches and feed source-correspondent para
     "/steps/2/derive/b/add/1",
   )
   assert_true(
-    @pipeline_typing.collect_expression_slots(p, max_work=5, max_slots=3) is Err(WorkLimit),
+    @pipeline_typing.collect_expression_slots(p, max_work=5, max_slots=3)
+    is Err(WorkLimit),
   )
   assert_true(
-    @pipeline_typing.collect_expression_slots(p, max_work=6, max_slots=2) is Err(SlotLimit),
+    @pipeline_typing.collect_expression_slots(p, max_work=6, max_slots=2)
+    is Err(SlotLimit),
   )
   assert_true(
-    @pipeline_typing.collect_expression_slots(p, max_work=-1, max_slots=3) is Err(InvalidLimits),
+    @pipeline_typing.collect_expression_slots(p, max_work=-1, max_slots=3)
+    is Err(InvalidLimits),
   )
   assert_true(@pipeline_typing.expression_slot_at(slots, -1) is None)
   assert_true(@pipeline_typing.expression_slot_at(slots, 3) is None)
@@ -91,7 +100,11 @@ test "aggregate and analytic expressions are enumerated without field shorthand 
       ),
     ] {
     let p = join_pipeline(steps).unwrap()
-    let slots = @pipeline_typing.collect_expression_slots(p, max_work=work, max_slots=expected).unwrap()
+    let slots = @pipeline_typing.collect_expression_slots(
+      p,
+      max_work=work,
+      max_slots=expected,
+    ).unwrap()
     assert_eq(@pipeline_typing.expression_slot_count(slots), expected)
     assert_eq(@pipeline_typing.expression_slots_work(slots), work)
   }
@@ -102,7 +115,11 @@ test "aggregate and analytic expressions are enumerated without field shorthand 
     None,
     limits(),
   ).unwrap()
-  let slots = @pipeline_typing.collect_expression_slots(p, max_work=0, max_slots=0).unwrap()
+  let slots = @pipeline_typing.collect_expression_slots(
+    p,
+    max_work=0,
+    max_slots=0,
+  ).unwrap()
   assert_eq(@pipeline_typing.expression_slot_count(slots), 0)
   assert_eq(@pipeline_typing.expression_slots_work(slots), 0)
 }
@@ -120,7 +137,11 @@ test "sequence expression slots retain all pattern predicates" {
     None,
     limits(),
   ).unwrap()
-  let slots = @pipeline_typing.collect_expression_slots(p, max_work=4, max_slots=2).unwrap()
+  let slots = @pipeline_typing.collect_expression_slots(
+    p,
+    max_work=4,
+    max_slots=2,
+  ).unwrap()
   assert_eq(@pipeline_typing.expression_slot_count(slots), 2)
   for i in 0..<2 {
     let slot = @pipeline_typing.expression_slot_at(slots, i).unwrap()
@@ -165,8 +186,14 @@ test "Graph expression slots retain scoped MATCH and literal TRAIL without fabri
       None,
       limits(),
     ).unwrap()
-    let slots = @pipeline_typing.collect_expression_slots(p, max_work=work, max_slots=count).unwrap()
-    assert_true(physical_equal(@pipeline_typing.expression_slots_pipeline(slots), p))
+    let slots = @pipeline_typing.collect_expression_slots(
+      p,
+      max_work=work,
+      max_slots=count,
+    ).unwrap()
+    assert_true(
+      physical_equal(@pipeline_typing.expression_slots_pipeline(slots), p),
+    )
     assert_eq(@pipeline_typing.expression_slot_count(slots), count)
     assert_eq(@pipeline_typing.expression_slots_work(slots), work)
     for i in 0..<count {
@@ -180,12 +207,20 @@ test "Graph expression slots retain scoped MATCH and literal TRAIL without fabri
       )
     }
     assert_true(
-      @pipeline_typing.collect_expression_slots(p, max_work=work - 1, max_slots=count)
+      @pipeline_typing.collect_expression_slots(
+        p,
+        max_work=work - 1,
+        max_slots=count,
+      )
       is Err(WorkLimit),
     )
     if count > 0 {
       assert_true(
-        @pipeline_typing.collect_expression_slots(p, max_work=work, max_slots=count - 1)
+        @pipeline_typing.collect_expression_slots(
+          p,
+          max_work=work,
+          max_slots=count - 1,
+        )
         is Err(SlotLimit),
       )
     }

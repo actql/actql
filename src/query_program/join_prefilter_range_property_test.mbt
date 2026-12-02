@@ -4,7 +4,11 @@ test "CTE JOIN prefilter retains ordinary dotted property control" {
   let query = @query.parse_query(text, syntax_limits()).unwrap()
   for
     program in [
-      @query_program.compile(query, join_property_context(), construction_limits()).unwrap(),
+      @query_program.compile(
+        query,
+        join_property_context(),
+        construction_limits(),
+      ).unwrap(),
       @query_program.compile_query_script(
         @query.single_query_script(query),
         join_property_context(),
@@ -23,7 +27,11 @@ test "CTE JOIN prefilter connects parenthesized range properties" {
   let query = @query.parse_query(text, syntax_limits()).unwrap()
   for
     program in [
-      @query_program.compile(query, join_property_context(), construction_limits()).unwrap(),
+      @query_program.compile(
+        query,
+        join_property_context(),
+        construction_limits(),
+      ).unwrap(),
       @query_program.compile_query_script(
         @query.single_query_script(query),
         join_property_context(),
@@ -100,7 +108,11 @@ test "prefilter value receiver wins its same-named range without inventing a pee
     syntax_limits(),
   ).unwrap()
   assert_true(
-    @query_program.compile(future, join_property_context(), construction_limits())
+    @query_program.compile(
+      future,
+      join_property_context(),
+      construction_limits(),
+    )
     is Err(Expression({ issue: UnknownReference, origin: Some(_), })),
   )
 }

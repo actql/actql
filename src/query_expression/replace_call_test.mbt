@@ -20,7 +20,11 @@ test "REPLACE checks arity and does not invent a qualified function alias" {
     )
   }
   assert_true(
-    @query_expression.lower(fixture("ACTQL.REPLACE('a', 'b', 'c')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("ACTQL.REPLACE('a', 'b', 'c')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnsupportedFunction, .. }),
   )
 }

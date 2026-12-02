@@ -9,8 +9,8 @@ let request_serialization_document : String =
 // admission. This is not a standard Host, Store or public Content fixture.
 // Private component fixture, never a Host ABI or a physical admission.
 struct RequestSerializationPlanFixture {
-  parent : ClientRequestPreparation[Array[Int]]
-  input : Array[Int]
+  parent : ClientRequestPreparation[Array[Int32]]
+  input : Array[Int32]
   prepared : @publication_host.PreparedClientProgram
   holder : @resources.PreparationBodyBorrow[
     @publication_host.PreparedClientProgram,
@@ -24,10 +24,10 @@ struct RequestSerializationPlanFixture {
 
 ///|
 fn request_serialization_plan_fixture(
-  current? : () -> Bool = () => true,
-  text? : String = request_serialization_document,
-  max_bytes? : Int = 128,
-  max_rows? : Int = 2,
+  current~ : () -> Bool = () => true,
+  text~ : String = request_serialization_document,
+  max_bytes~ : Int32 = 128,
+  max_rows~ : Int32 = 2,
 ) -> RequestSerializationPlanFixture raise {
   let (parent, child, _, input) = registration_parent_fixture(text~, current~)
   guard finish_program_check_preparation(child) is @checked.Checked(_) else {
@@ -107,12 +107,12 @@ fn request_serialization_plan_fixture(
 
 ///|
 fn request_serialization_preparation_fixture(
-  current? : () -> Bool = () => true,
-  before_plan? : (ClientRequestPreparation[Array[Int]], Array[Int]) -> Unit = (
+  current~ : () -> Bool = () => true,
+  before_plan~ : (ClientRequestPreparation[Array[Int32]], Array[Int32]) -> Unit = (
     _,
     _,
   ) => (),
-  construct_plan? : (
+  construct_plan~ : (
     () -> Result[
       ClientInstalledManagedSerializationPreparation,
       ClientInstalledManagedRunIssue,
@@ -121,8 +121,8 @@ fn request_serialization_preparation_fixture(
     construct().unwrap()
   },
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
   ClientInstalledManagedSerializationPreparation,
   @publication_host.ClientRequestIdentity,
@@ -163,8 +163,8 @@ test "Content Plan retains its own record and limits only after both same-parent
   // words. Both records have one header; the domain links are already funded.
   let added = 2L * 16L + 11L * 8L + 6L * 8L
   for retention in [true, false] {
-    let owner : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
-    let original_input : Ref[Array[Int]?] = Ref(None)
+    let owner : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
+    let original_input : Ref[Array[Int32]?] = Ref(None)
     let blocker : Ref[@resources.CapacityReservation?] = Ref(None)
     let before : Ref[(Int64, Int64)] = Ref((0L, 0L))
     let spent = Ref(0L)
@@ -245,7 +245,7 @@ test "Content Plan growth fences original-current reentry and retains its failed
   let armed = Ref(false)
   let entered = Ref(false)
   let fenced = Ref(false)
-  let owner : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let owner : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let reenter : Ref[
     (() -> Result[
       ClientInstalledManagedSerializationPreparation,

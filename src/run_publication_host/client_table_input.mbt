@@ -30,7 +30,7 @@ struct ClientTableInput {
 struct ClientTablePreview {
   input : ClientTableInput
   preview : @strategy.CapturedEffectPreviewInputs
-  member_index : Int
+  member_index : Int32
 }
 
 ///|
@@ -40,15 +40,15 @@ struct ClientTablePreview {
 pub fn bind_client_table_input(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : ClientEffectLocalResultArtifact,
   identity : ClientEffectLocalIdentity,
   scope : @request_scope.LogicalRequestScope,
   operation_wire : String,
   mapping : @effect.StorageMappingReference,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTableInput, ClientTableInputIssue] {
   if !@strategy.captured_effect_inputs_match_computation(inputs, owner.graph) ||
     !client_effect_local_artifact_matches_member(artifact, inputs, member_index) {
@@ -155,7 +155,7 @@ pub fn client_table_input_matches_source(
 pub fn bind_client_table_preview(
   input : ClientTableInput,
   preview : @strategy.CapturedEffectPreviewInputs,
-  member_index : Int,
+  member_index : Int32,
 ) -> Result[ClientTablePreview, ClientTableInputIssue] {
   guard client_effect_local_artifact_inputs(input.artifact) is Some(inputs) else {
     return Err(ForeignOwner)
@@ -227,7 +227,7 @@ pub fn client_table_preview_ledger_identity(
 }
 
 ///|
-pub fn client_table_preview_member_index(value : ClientTablePreview) -> Int {
+pub fn client_table_preview_member_index(value : ClientTablePreview) -> Int32 {
   value.member_index
 }
 
@@ -257,10 +257,10 @@ pub fn client_table_preview_input_available(value : ClientTablePreview) -> Bool 
 pub fn client_table_preview_commit_outcome(
   value : ClientTablePreview,
   response_wire : String,
-  status_code : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  status_code : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientTableInputIssue] {
   @effect.project_table_commit_outcome(
     value.input.operation,

@@ -24,13 +24,13 @@ priv struct GroupWorkspaceCase {
   rows : String
   operation : String
   retained : String
-  peak : Int
+  peak : Int32
 }
 
 ///|
 fn run_group_workspace(
   case : GroupWorkspaceCase,
-  entries : Int,
+  entries : Int32,
 ) -> Array[String]? raise {
   let (_, started, source) = bounded_relation_start(
     case.schema,
@@ -98,7 +98,10 @@ test "bounded group-family executions admit their exact workspace peak" {
 }
 
 ///|
-fn run_set_workspace(operation : String, entries : Int) -> Array[String]? raise {
+fn run_set_workspace(
+  operation : String,
+  entries : Int32,
+) -> Array[String]? raise {
   let (_, started, reads) = bounded_set_fixture(
     operation~,
     left_rows="[{\"id\":1},{\"id\":2},{\"id\":1}]",
@@ -188,7 +191,7 @@ test "bounded intersect stops after positive work without publishing" {
 }
 
 ///|
-fn run_nest_workspace(entries : Int) -> Array[Int]? raise {
+fn run_nest_workspace(entries : Int32) -> Array[Int32]? raise {
   let (_, started, reads) = bounded_nest_fixture(
     left_rows="[{\"id\":1,\"key\":1},{\"id\":2,\"key\":1}]",
     right_rows="[{\"key\":1,\"value\":5},{\"key\":1,\"value\":6}]",

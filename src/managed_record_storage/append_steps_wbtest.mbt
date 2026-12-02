@@ -2,7 +2,7 @@
 // kernel scratch. Explicit caller-scratch cases retain their separate charge.
 
 ///|
-fn append_step_limits(slots : Int, work : Int, bytes : Int) -> Limits {
+fn append_step_limits(slots : Int32, work : Int32, bytes : Int32) -> Limits {
   {
     ..limits(),
     max_workspace_slots: slots,

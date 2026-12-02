@@ -83,7 +83,7 @@ pub fn local_parameter_input_limits() -> (@source.ParseLimits, @decode.Limits) {
 pub fn[T] admit_captured_local_parameters(
   input : T,
   reader : @source.JsonDataReader[T],
-  limits? : (@source.ParseLimits, @decode.Limits)? = None,
+  limits~ : (@source.ParseLimits, @decode.Limits)? = None,
 ) -> Result[@decode.Cursor, LocalProgramInputIssue] {
   let (source_limits, tree_limits) = match limits {
     Some(selected) => selected

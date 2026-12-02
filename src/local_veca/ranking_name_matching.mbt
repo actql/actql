@@ -12,8 +12,8 @@ fn ranking_name_equal_budget(
   state : RankingState,
   left : @schema.FieldName,
   right : @schema.FieldName,
-  allowance : Int,
-) -> (Bool?, Int) {
+  allowance : Int32,
+) -> (Bool?, Int32) {
   if ranking_name_length(left) != ranking_name_length(right) {
     state.name_offset.val = 0
     return (Some(false), 0)

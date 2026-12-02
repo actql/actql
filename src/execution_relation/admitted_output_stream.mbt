@@ -9,17 +9,17 @@ struct AdmittedOutputStream {
   order : RowWireOrder
   writer : @encode.Writer
   retain_text : Bool
-  max_rows : Int
-  mut rows : Int
+  max_rows : Int32
+  mut rows : Int32
   mut open : Bool
   mut reading : Bool
   mut measurement : FixedProducerMeasurement?
-  encoded_cell_usage : Array[(Int, Int)]
+  encoded_cell_usage : Array[(Int32, Int32)]
   capture_value_measurement : Bool
-  encoded_column_usage : Array[(Int, Int)]
-  encoded_column_nulls : Array[Int]
-  mut encoded_max_value_bytes : Int
-  mut encoded_value_depth : Int
+  encoded_column_usage : Array[(Int32, Int32)]
+  encoded_column_nulls : Array[Int32]
+  mut encoded_max_value_bytes : Int32
+  mut encoded_value_depth : Int32
 }
 
 ///|
@@ -29,11 +29,11 @@ struct AdmittedOutputStreamReceipt {
   owner : @lower.BoundPrepared
   target : @pipeline.Target
   schema : @schema.Schema
-  rows : Int
+  rows : Int32
   cid : String
-  bytes : Int
-  nodes : Int
-  depth : Int
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
   usage : ValueUsage
   measurement_identity : Ref[Bool]?
   value_measurement : RetainedValueMeasurement?
@@ -50,11 +50,11 @@ pub(all) enum OutputStreamIssue {
 pub fn prepare_admitted_output_stream(
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
-  max_batch_bytes : Int,
-  capture_value_measurement? : Bool = false,
+  max_batch_bytes : Int32,
+  capture_value_measurement~ : Bool = false,
 ) -> Result[AdmittedOutputStream, OutputStreamIssue] {
   prepare_admitted_stream(
     owner,
@@ -74,12 +74,12 @@ pub fn prepare_admitted_output_stream(
 fn prepare_admitted_stream(
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
   retain_text : Bool,
-  capture_value_measurement? : Bool = false,
+  capture_value_measurement~ : Bool = false,
 ) -> Result[AdmittedOutputStream, OutputStreamIssue] {
   if !row_wire_valid_limits(wire) || max_batch_bytes < 0 {
     return Err(Wire(InvalidLimits))
@@ -154,7 +154,7 @@ pub fn cancel_admitted_output_stream(stream : AdmittedOutputStream) -> Bool {
 /// not a receipt or permission to retain the provisional output.
 pub fn admitted_output_stream_progress(
   stream : AdmittedOutputStream,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   if !stream.open || stream.reading {
     return None
   }
@@ -169,8 +169,8 @@ pub fn admitted_output_stream_progress(
 /// Physical batch limits do not reset value, row or canonical encoding budgets.
 pub fn append_admitted_output_stream(
   stream : AdmittedOutputStream,
-  width : Int,
-  read : (Int) -> @admitted.CheckedValue?,
+  width : Int32,
+  read : (Int32) -> @admitted.CheckedValue?,
 ) -> Result[String, OutputStreamIssue] {
   append_admitted_output_stream_row(stream, width, read, true)
 }
@@ -182,9 +182,9 @@ pub fn append_admitted_output_stream(
 /// exposing partial text. Logical value and measurement work remain per row.
 pub fn append_admitted_output_stream_batch(
   stream : AdmittedOutputStream,
-  rows : Int,
-  width : Int,
-  read : (Int, Int) -> @admitted.CheckedValue?,
+  rows : Int32,
+  width : Int32,
+  read : (Int32, Int32) -> @admitted.CheckedValue?,
 ) -> Result[String, OutputStreamIssue] {
   if rows <= 0 || !stream.open || stream.reading || !stream.retain_text {
     return Err(Closed)
@@ -212,8 +212,8 @@ pub fn append_admitted_output_stream_batch(
 ///|
 fn append_admitted_output_stream_row(
   stream : AdmittedOutputStream,
-  width : Int,
-  read : (Int) -> @admitted.CheckedValue?,
+  width : Int32,
+  read : (Int32) -> @admitted.CheckedValue?,
   drain : Bool,
 ) -> Result[String, OutputStreamIssue] {
   if !stream.open || stream.reading {
@@ -242,8 +242,8 @@ fn append_admitted_output_stream_row(
 ///|
 fn append_output_stream_row(
   stream : AdmittedOutputStream,
-  width : Int,
-  read : (Int) -> @admitted.CheckedValue?,
+  width : Int32,
+  read : (Int32) -> @admitted.CheckedValue?,
   drain : Bool,
 ) -> Result[String, OutputStreamIssue] {
   match append_admitted_buffer_cells(stream.buffer, width, read) {
@@ -262,7 +262,7 @@ fn append_output_stream_row(
 ///|
 fn emit_output_stream_row(
   stream : AdmittedOutputStream,
-  read : (Int) -> @admitted.Value?,
+  read : (Int32) -> @admitted.Value?,
   dense_row : Array[@admitted.Value]?,
   drain : Bool,
 ) -> Result[String, OutputStreamIssue] {
@@ -293,7 +293,7 @@ fn emit_output_stream_row(
             prior_bytes + value_bytes,
             prior_nodes + value_nodes,
           )
-          stream.encoded_max_value_bytes = Int::max(
+          stream.encoded_max_value_bytes = Int32::max(
             stream.encoded_max_value_bytes,
             value_bytes,
           )
@@ -306,7 +306,7 @@ fn emit_output_stream_row(
     @encode.end_object(stream.writer)
     if stream.capture_value_measurement {
       let (_, _, peak) = @encode.writer_progress(stream.writer)
-      stream.encoded_value_depth = Int::max(
+      stream.encoded_value_depth = Int32::max(
         stream.encoded_value_depth,
         peak - 2,
       )
@@ -467,7 +467,7 @@ pub fn output_stream_schema(
 ///|
 pub fn output_stream_identity(
   value : AdmittedOutputStreamReceipt,
-) -> (String, Int, Int, Int) {
+) -> (String, Int32, Int32, Int32) {
   (value.cid, value.bytes, value.nodes, value.rows)
 }
 

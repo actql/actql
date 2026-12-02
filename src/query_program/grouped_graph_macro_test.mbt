@@ -61,8 +61,8 @@ test "grouped Graph arguments retain typed kind arity and scope refusals" {
         actual
         is Err(
           Expression(
-            { issue: @expression.UnsupportedFunction, origin: Some(_), }
-          )
+            { issue: @expression.UnsupportedFunction, origin: Some(_), },
+          ),
         ),
         msg=tail,
       )
@@ -70,7 +70,7 @@ test "grouped Graph arguments retain typed kind arity and scope refusals" {
       assert_true(
         actual
         is Err(
-          Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+          Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
         ),
         msg=tail,
       )

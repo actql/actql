@@ -75,7 +75,11 @@ test "partition expressions reject constants instead of treating them as ordinal
       syntax_limits(),
     ).unwrap()
     assert_true(
-      @query_program.compile(query, partition_property_context(), construction_limits())
+      @query_program.compile(
+        query,
+        partition_property_context(),
+        construction_limits(),
+      )
       is Err(UnsupportedAnalytic),
       msg=key,
     )
@@ -92,7 +96,11 @@ test "partition expressions retain ordinary reference errors and checker key typ
       syntax_limits(),
     ).unwrap()
     assert_true(
-      @query_program.compile(query, partition_property_context(), construction_limits())
+      @query_program.compile(
+        query,
+        partition_property_context(),
+        construction_limits(),
+      )
       is Err(Expression({ issue: @expression.UnknownReference, .. })),
       msg=key,
     )

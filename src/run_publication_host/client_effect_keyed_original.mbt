@@ -89,12 +89,12 @@ fn client_effect_keyed_original_available(
 pub fn start_client_effect_keyed_capture_lookup_input(
   original : ClientEffectKeyedOriginal,
   rows : Array[@row_host.RowCapturedInput],
-  max_entries : Int,
-  max_name_bytes : Int,
-  max_bytes : Int,
-  max_work : Int,
-  source_sequence? : @execution.GeneratedSequence? = None,
-  max_nodes? : Int = max_work,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  max_bytes : Int32,
+  max_work : Int32,
+  source_sequence~ : @execution.GeneratedSequence? = None,
+  max_nodes~ : Int32 = max_work,
 ) -> Result[ClientKeyedLookupInput, ClientKeyedRequestIssue] {
   guard client_effect_keyed_original_available(original) && !original.started else {
     return Err(ForeignLeft)
@@ -276,7 +276,7 @@ pub fn client_effect_keyed_request_rows(
   request : ClientKeyedRequest,
   parent : ClientEffectKeyedOriginal,
   ledger : @resources.Ledger,
-) -> Int? {
+) -> Int32? {
   guard client_effect_keyed_request_retained_parent(request, parent, ledger) else {
     return None
   }

@@ -3,20 +3,20 @@
 // physical frames here are explicit component ports, not C's normal supplier
 // recipe, Source/Model IO or a public acceptance/performance claim.
 fn request_model_input_fixture(
-  captured? : Bool = false,
-  single_capture? : Bool = false,
-  with_query_time? : Bool = false,
-  with_serialization? : Bool = false,
-  nonterminal? : Bool = false,
-  authored? : String? = None,
-  model_copies? : Int = 1,
-  current? : () -> Bool = () => true,
-  declaration? : @row_source_host.RowDeclaration? = None,
-  catalog_registry_count? : Int = 0,
-  normalization_profile? : @publication_host.ClientProgramPreparationLimits? = None,
+  captured~ : Bool = false,
+  single_capture~ : Bool = false,
+  with_query_time~ : Bool = false,
+  with_serialization~ : Bool = false,
+  nonterminal~ : Bool = false,
+  authored~ : String? = None,
+  model_copies~ : Int32 = 1,
+  current~ : () -> Bool = () => true,
+  declaration~ : @row_source_host.RowDeclaration? = None,
+  catalog_registry_count~ : Int32 = 0,
+  normalization_profile~ : @publication_host.ClientProgramPreparationLimits? = None,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
 ) raise {
   let (environment, _) = effect_model_plan_source(
@@ -160,19 +160,19 @@ fn request_model_graph_fixture(
 
 ///|
 fn request_model_fixture(
-  captured? : Bool = false,
-  model_input? : Bool = true,
-  model_copies? : Int = 1,
-  model_limits? : @resources.LedgerLimits = effect_model_plan_limits,
-  current? : () -> Bool = () => true,
-  quantities? : @resources.QuantityAmounts? = Some({
+  captured~ : Bool = false,
+  model_input~ : Bool = true,
+  model_copies~ : Int32 = 1,
+  model_limits~ : @resources.LedgerLimits = effect_model_plan_limits,
+  current~ : () -> Bool = () => true,
+  quantities~ : @resources.QuantityAmounts? = Some({
     tokens: 128L,
     cost_units: 0L,
     duration_ms: 1000L,
   }),
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   ClientInstalledManagedModelPlan,
   @resources.PreparationBodyBorrow[@publication_host.PreparedClientProgram],
 ) raise {
@@ -753,9 +753,9 @@ test "Model Scope closing in adoption current keeps the original Request cleanup
     is Err(
       Resource(
         @resources.ImportedChildLedgerIssue::Resource(
-          @resources.ClosedReservation
-        )
-      )
+          @resources.ClosedReservation,
+        ),
+      ),
     ),
   )
   assert_true(closed.val)
@@ -1024,14 +1024,14 @@ test "Model compiler measurement and artifact one-short growth retain the same o
 
 ///|
 test "Model compiler original input and current reentry cannot switch a selected constructor" {
-  let active : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let active : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let reentered = Ref(0)
   let (parent, input, prepared) = request_model_input_fixture(current=() => {
     if active.val is Some(parent) &&
       parent.phase == Selecting &&
       parent.program_domain_compilation_inputs
       is Some(
-        RequestModelCompilation(manifests, compilation_limits, contracts, graph)
+        RequestModelCompilation(manifests, compilation_limits, contracts, graph),
       ) {
       assert_true(
         (Ok(

@@ -78,7 +78,10 @@ test "SGA rejects string producer references duplicate arguments and malformed c
       "OP reach {}", "normalize_graph() trailing", "mean_graphs(with: [first,])",
       "components(kind: 'weak',)", "reach(start: {from: seeds,})",
     ] {
-    assert_true(@query_syntax.parse_sga_call(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_sga_call(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -131,10 +134,15 @@ test "SGA parser shares work node depth and original source position limits" {
   assert_eq(call.start, 8)
   assert_eq(call.end, text.length() + 2)
   assert_true(
-    @query_syntax.parse_sga_call(text, { ..query_limits(), max_syntax_nodes: 1, }) is Err(_),
+    @query_syntax.parse_sga_call(text, {
+      ..query_limits(),
+      max_syntax_nodes: 1,
+    })
+    is Err(_),
   )
   assert_true(
-    @query_syntax.parse_sga_call(text, { ..query_limits(), max_work: 1, }) is Err(_),
+    @query_syntax.parse_sga_call(text, { ..query_limits(), max_work: 1, })
+    is Err(_),
   )
   assert_true(
     @query_syntax.parse_sga_call(text, {
@@ -186,18 +194,30 @@ test "SGA query and WITH composition share their original token stream" {
     query_limits(),
   ).unwrap()
   assert_true(
-    @query_syntax.producer_primary(@query_syntax.query_binding_at(@query_syntax.script_query(script), 0).unwrap().query)
+    @query_syntax.producer_primary(
+      @query_syntax.query_binding_at(@query_syntax.script_query(script), 0).unwrap().query,
+    )
     is Some(GraphGenerator(_)),
   )
-  let body = @query_syntax.query_binding_at(@query_syntax.script_query(script), 1).unwrap().query
+  let body = @query_syntax.query_binding_at(
+      @query_syntax.script_query(script),
+      1,
+    ).unwrap().query
   assert_true(@query_syntax.operation_at(body, 0) is Some(GraphCall(_)))
-  assert_eq(@query_syntax.operation_count(@query_syntax.after_graph_calls(body)), 0)
+  assert_eq(
+    @query_syntax.operation_count(@query_syntax.after_graph_calls(body)),
+    0,
+  )
   let terminal = @query_syntax.script_query(script)
   assert_true(@query_syntax.operation_at(terminal, 0) is Some(GraphCall(_)))
   assert_true(
-    @query_syntax.operation_at(@query_syntax.after_graph_calls(terminal), 0) is Some(Select(_, _)),
+    @query_syntax.operation_at(@query_syntax.after_graph_calls(terminal), 0)
+    is Some(Select(_, _)),
   )
-  assert_true(@query_syntax.graph_query(@query_syntax.after_graph_calls(terminal)) is Some(_))
+  assert_true(
+    @query_syntax.graph_query(@query_syntax.after_graph_calls(terminal))
+    is Some(_),
+  )
 }
 
 ///|
@@ -235,14 +255,21 @@ test "a consumed Graph row prefix leaves adjacent Carrier calls untouched" {
   let tail = @query_syntax.after_graph_row_calls(query, 2).unwrap()
   assert_eq(@query_syntax.operation_count(tail), 3)
   assert_true(
-    @query_syntax.operation_at(tail, 0) is Some(GraphCall({ operation: "to_events", .. })),
+    @query_syntax.operation_at(tail, 0)
+    is Some(GraphCall({ operation: "to_events", .. })),
   )
   assert_true(
-    @query_syntax.operation_at(tail, 1) is Some(GraphCall({ operation: "events", .. })),
+    @query_syntax.operation_at(tail, 1)
+    is Some(GraphCall({ operation: "events", .. })),
   )
   assert_true(@query_syntax.operation_at(tail, 2) is Some(Select(_, _)))
   assert_true(@query_syntax.graph_query(tail) is None)
-  assert_true(physical_equal(@query_syntax.query_document(query), @query_syntax.query_document(tail)))
+  assert_true(
+    physical_equal(
+      @query_syntax.query_document(query),
+      @query_syntax.query_document(tail),
+    ),
+  )
   assert_true(@query_syntax.after_graph_row_calls(query, 0) is None)
   assert_true(@query_syntax.after_graph_row_calls(query, 6) is None)
   assert_true(@query_syntax.after_graph_row_calls(query, 5) is None)

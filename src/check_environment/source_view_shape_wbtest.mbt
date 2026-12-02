@@ -43,8 +43,8 @@ test "complete SourceView rule accepts a minimal body and rejects nested shape m
 fn sv_probe(
   text : String,
   rule : SourceViewRule,
-  cap? : Int = 10000,
-) -> Result[Int, SourceViewShapeIssue] {
+  cap~ : Int32 = 10000,
+) -> Result[Int32, SourceViewShapeIssue] {
   let budget = { left: cap, }
   try {
     validate_view_shape(sv_cursor(text), rule, budget)

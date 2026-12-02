@@ -59,7 +59,7 @@ pub fn prepare_local_saved_sdk_read_source(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   selection~ : @publication.LocalSDKResultReadSelection,
-  fund_accepted_policy? : ((@host.ClientTaskPolicyConstructionStage) -> Bool)? = None,
+  fund_accepted_policy~ : ((@host.ClientTaskPolicyConstructionStage) -> Bool)? = None,
 ) -> Result[LocalSDKReadSource, LocalSDKReadOriginalsIssue] {
   guard @host.client_saved_submission_run_row(snapshot) is Some(row) &&
     @host.decode_client_run_journal_row_with_observation_originals(row.body)

@@ -1,7 +1,7 @@
 ///|
 fn original_core_fixture(
   source : @decode.Cursor,
-  from? : @decode.Cursor? = None,
+  from~ : @decode.Cursor? = None,
 ) -> PipelineCoreRead {
   let carrier = evidence_read_carrier()
   begin_pipeline_core_read(

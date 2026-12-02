@@ -5,7 +5,11 @@ test "parsed frontend continuation retains the admitted Program and explicit pub
     ("SELECT 1 AS id |> RESULT saved", Text, "saved"),
   ]
   for (text, format, expected) in cases {
-    let parsed = @source_frontend.parse_query(text, format, source_path="original-query.aql").unwrap()
+    let parsed = @source_frontend.parse_query(
+      text,
+      format,
+      source_path="original-query.aql",
+    ).unwrap()
     let (lowered, source) = @source_frontend.lower_parsed_with_source(
       parsed,
       Some(test_context()),
@@ -27,7 +31,8 @@ test "parsed frontend continuation preserves original authored error spans witho
     Sql,
     source_path="original.sql",
   ).unwrap()
-  guard @source_frontend.lower_parsed_with_source(parsed, Some(test_context())) is Err(issue) else {
+  guard @source_frontend.lower_parsed_with_source(parsed, Some(test_context()))
+    is Err(issue) else {
     fail("the original unresolved field must remain invalid")
   }
   let origin = @source_frontend.unknown_column_origin(issue).unwrap()

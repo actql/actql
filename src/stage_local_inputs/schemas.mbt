@@ -42,7 +42,7 @@ pub fn reconcile_schemas(
   }
   let mut nodes = limits.max_nodes - prepared.usage.nodes
   let mut text = limits.max_text_bytes - prepared.usage.text_bytes
-  let names : Map[String, Int] = Map([])
+  let names : Map[String, Int32] = Map([])
   for i in 0..<prepared.entries.length() {
     names[prepared.entries[i].0] = i
   }
@@ -101,7 +101,7 @@ pub fn schema_inputs(v : SchemaAssertions) -> Prepared {
 ///|
 pub fn schema_agreement_at(
   v : SchemaAssertions,
-  index : Int,
+  index : Int32,
 ) -> @local_input.SchemaAgreement? {
   v.agreements.get(index).bind(x => x)
 }

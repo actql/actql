@@ -13,11 +13,11 @@ fn resolved_group_key(
   projections : Array[@query.Projection],
   input_visible : Array[(String, String)],
   sql : Bool,
-  ranges? : Array[(@query.NamePart, Array[(String, String)])] = [],
-  column_profiles? : Array[ResultColumn]? = None,
-  expansions? : Array[ExpandedStarColumn]? = None,
-  object_expansions? : Array[ExpandedObjectColumn]? = None,
-  max_work? : Int = 2147483646,
+  ranges~ : Array[(@query.NamePart, Array[(String, String)])] = [],
+  column_profiles~ : Array[ResultColumn]? = None,
+  expansions~ : Array[ExpandedStarColumn]? = None,
+  object_expansions~ : Array[ExpandedObjectColumn]? = None,
+  max_work~ : Int32 = 2147483646,
 ) -> GroupKeyReference raise Abort {
   let mut root = @query.expression_node(key, @query.expression_root(key)).unwrap()
   while true {

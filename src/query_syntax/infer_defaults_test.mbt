@@ -10,7 +10,9 @@ test "INFER preserves key omission and normalizes default KEEP to the current ro
         " AS assessment",
         query_limits(),
       ).unwrap()
-      guard @query_syntax.operation_at(query, 0) is Some(Infer(clause)) else { fail("INFER") }
+      guard @query_syntax.operation_at(query, 0) is Some(Infer(clause)) else {
+        fail("INFER")
+      }
       if key == "" {
         assert_true(clause.keys is None)
       } else {
@@ -41,7 +43,10 @@ test "omitting ITEM KEY does not loosen mandatory INPUT AS or explicit key synta
       "FROM t |> INFER task INPUT () ITEM KEY (id) AS assessment", "FROM t |> INFER task INPUT () KEEP () AS assessment",
       "SELECT NULL AS assessment |> UNION ALL (FROM t |> INFER task INPUT () AS assessment)",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 

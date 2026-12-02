@@ -1,6 +1,6 @@
 ///|
 fn original_captured_inputs_fixture(
-  settled? : Bool = true,
+  settled~ : Bool = true,
 ) -> (Ledger, OriginalLedgerIdentity, Array[(Reservation, Holding)]) {
   // Independent lifetime amounts only, not a physical Model tariff.
   let ledger = create_ledger({

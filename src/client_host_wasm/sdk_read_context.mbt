@@ -19,7 +19,7 @@ priv struct OriginalSDKReadContext {
   format : String
   retained_saved_delivery : Bool
   closed_saved_read : Bool
-  check_current : () -> Result[Unit, Int]
+  check_current : () -> Result[Unit, Int32]
 }
 
 ///|
@@ -31,7 +31,7 @@ priv struct SDKReadRequest {
 }
 
 ///|
-const SDK_READ_REQUEST_LIMIT : Int = 1048576
+const SDK_READ_REQUEST_LIMIT : Int32 = 1048576
 
 ///|
 fn decode_sdk_read_request(wire : Bytes) -> SDKReadRequest? {
@@ -70,7 +70,7 @@ fn admit_sdk_read_request(
   value : Instance,
   record : StoredPublicationCommitExport,
   slot : @buffers.BufferSlot,
-) -> Result[SDKReadRequest, Int] {
+) -> Result[SDKReadRequest, Int32] {
   guard @buffers.filled_raw_input_available(
     value.pool,
     slot,
@@ -201,12 +201,12 @@ fn sdk_delivery_terminal(
 fn original_sdk_read_context(
   value : Instance,
   record : StoredPublicationCommitExport,
-  run : Int,
-  current_configuration : Int,
-  request_input? : @buffers.BufferSlot? = None,
-  saved_use? : SavedReadUse = ContinueDelivery,
-  closed_read_phase? : Bool = false,
-) -> Result[OriginalSDKReadContext, Int] {
+  run : Int32,
+  current_configuration : Int32,
+  request_input~ : @buffers.BufferSlot? = None,
+  saved_use~ : SavedReadUse = ContinueDelivery,
+  closed_read_phase~ : Bool = false,
+) -> Result[OriginalSDKReadContext, Int32] {
   if value.publications.get(record.publication) is None {
     return saved_sdk_read_context(
       value,
@@ -260,7 +260,7 @@ fn original_sdk_read_context(
         closing: false,
         origin: ComputePublicationPreflight({ prepared: Some(preflight), .. }),
         ..
-      }
+      },
     ) &&
     parent.observation_checked &&
     !parent.observation_failed &&

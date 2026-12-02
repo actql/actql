@@ -1,11 +1,11 @@
 ///|
 /// One bounded transport frame, not admission or a cumulative execution budget.
 pub(all) struct TransportColumnLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_columns : Int
-  max_rows : Int
-  max_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_columns : Int32
+  max_rows : Int32
+  max_text_bytes : Int32
 }
 
 ///|
@@ -26,7 +26,7 @@ pub(all) enum TransportColumnIssue {
 ///|
 /// Fixed depth of this private native frame: columns containing scalar values.
 /// Both preflight and downstream Source page policy use this codec owner.
-pub fn transport_column_frame_depth() -> Int {
+pub fn transport_column_frame_depth() -> Int32 {
   2
 }
 
@@ -96,7 +96,7 @@ pub fn decode_transport_columns(
 fn preflight_transport_columns(
   text : String,
   limits : TransportColumnLimits,
-) -> Result[(Int, Int), TransportColumnIssue] {
+) -> Result[(Int32, Int32), TransportColumnIssue] {
   let mut depth = 0
   let mut quoted = false
   let mut escaped = false

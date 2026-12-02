@@ -33,7 +33,7 @@ fn wide_search_registry() -> @connector.CapabilityRegistry {
 fn search_offers(
   run : @strategy.CapturedDAG,
   registry : @connector.CapabilityRegistry,
-  tasks : Array[Int],
+  tasks : Array[Int32],
   transfer_ms : Int64?,
 ) -> Array[@strategy.TaskOffer] {
   let result = []
@@ -151,8 +151,9 @@ test "bounded placement frontier keeps a late assignment without claiming optimu
     )
   }
   assert_true(
-    @strategy.explain_captured_strategy(run, 100000, 10000)
-    .contains("\"bounded_frontier\""),
+    @strategy.explain_captured_strategy(run, 100000, 10000).contains(
+      "\"bounded_frontier\"",
+    ),
   )
 }
 
@@ -194,8 +195,9 @@ test "bounded placement reports incomplete when sampled assignments all fail" {
     @strategy.commit_strategy_choice(choices, None).unwrap() is Deferred,
   )
   assert_true(
-    @strategy.explain_captured_strategy(run, 100000, 10000)
-    .contains("\"assessment_complete\":false"),
+    @strategy.explain_captured_strategy(run, 100000, 10000).contains(
+      "\"assessment_complete\":false",
+    ),
   )
 }
 
@@ -277,8 +279,9 @@ test "bounded placement retains a feasible fifth-offer endpoint" {
     )
   }
   assert_true(
-    @strategy.explain_captured_strategy(run, 100000, 10000)
-    .contains("\"assessment_complete\":false"),
+    @strategy.explain_captured_strategy(run, 100000, 10000).contains(
+      "\"assessment_complete\":false",
+    ),
   )
 }
 
@@ -331,8 +334,9 @@ test "bounded placement scales across a segmented seven-task carrier graph" {
   assert_eq(diagnostics.peak_frontier_states, 384)
   assert_eq(diagnostics.peak_index_cells, 2624)
   assert_true(
-    @strategy.explain_captured_strategy(run, 100000, 10000)
-    .contains("\"assessment_complete\":false"),
+    @strategy.explain_captured_strategy(run, 100000, 10000).contains(
+      "\"assessment_complete\":false",
+    ),
   )
 }
 

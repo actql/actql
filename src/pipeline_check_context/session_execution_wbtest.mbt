@@ -33,7 +33,7 @@ test "session gap linkage rejects missing and foreign resolutions without partia
   let obligations = @pipeline.operation_obligation_group_at(step.operation, 0).unwrap()
   let entries : Array[OperationRequirementSite] = []
   let mut scalar_index = -1
-  let checks : Array[Int] = []
+  let checks : Array[Int32] = []
   for index in 0..<@pipeline.operation_obligations_count(obligations) {
     let requirement = @pipeline.operation_obligations_at(obligations, index).unwrap()
     entries.push({

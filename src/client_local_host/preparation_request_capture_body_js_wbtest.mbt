@@ -3,14 +3,14 @@
 // and shared Compute Plan run on one Request. Empty providers are an explicit
 // component port, not a Host/Account/physical Source acceptance claim.
 fn request_capture_fixture(
-  document? : String = source_query_original_document,
-  environment_wire? : String = source_query_original_environment,
-  environment_cid? : String = "sha256:40c45acbf81bdf192d79b7e8f65a5731ba6065b1d4b8cc7b4cab89ab4ac85c60",
-  current? : () -> Bool = () => true,
-  events? : Bool = false,
+  document~ : String = source_query_original_document,
+  environment_wire~ : String = source_query_original_environment,
+  environment_cid~ : String = "sha256:40c45acbf81bdf192d79b7e8f65a5731ba6065b1d4b8cc7b4cab89ab4ac85c60",
+  current~ : () -> Bool = () => true,
+  events~ : Bool = false,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
 ) raise {
   let environment = @publication_host.admit_client_check_environment(
@@ -44,11 +44,11 @@ fn request_capture_fixture(
 ///|
 fn request_capture_plan_fixture(
   prepared : @publication_host.PreparedClientProgram,
-  original_contracts? : ClientInstalledSequenceContracts? = None,
-  factory? : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider] = _ => {
+  original_contracts~ : ClientInstalledSequenceContracts? = None,
+  factory~ : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider] = _ => {
     []
   },
-  runtime_admission? : Bool = false,
+  runtime_admission~ : Bool = false,
 ) -> (
   ClientInstalledManagedCapturePlan,
   @publication_host.ClientRequestIdentity,
@@ -718,7 +718,7 @@ test "captured Source publication retains original evidence Plan and one invocat
     Err(@row_source_host.SourceEvidence(@row_source_host.LogicalInput(_))) =>
       fail("fixture SourceEvidence.LogicalInput")
     Err(
-      @row_source_host.SourceEvidence(@row_source_host.ObservationUnavailable)
+      @row_source_host.SourceEvidence(@row_source_host.ObservationUnavailable),
     ) => fail("fixture SourceEvidence.ObservationUnavailable")
     Err(@row_source_host.SourceEvidence(@row_source_host.ObservationMismatch)) =>
       fail("fixture SourceEvidence.ObservationMismatch")

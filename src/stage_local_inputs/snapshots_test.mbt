@@ -8,7 +8,7 @@ fn snapshot_in_stage(
   stage : String,
   name : String,
   fields : String,
-  scores? : String? = None,
+  scores~ : String? = None,
 ) -> @snapshot.Snapshot {
   // Linkage tests use the already independently tested snapshot reader, not an
   // independent hash oracle. Body bytes here are explicitly canonical.
@@ -46,16 +46,30 @@ test "snapshot references and stronger schemas bind exact source declarations" {
   let b = snapshot_for("b", schema_fields())
   let a = snapshot_for("a", schema_fields())
   let supplied = [b, a]
-  let checked = @stage_local_inputs.reconcile_snapshots(prepared, index, supplied, caps()).unwrap()
+  let checked = @stage_local_inputs.reconcile_snapshots(
+    prepared,
+    index,
+    supplied,
+    caps(),
+  ).unwrap()
   supplied.clear()
   assert_eq(@stage_local_inputs.snapshot_count(checked), 2)
-  assert_true(physical_equal(@stage_local_inputs.snapshot_inputs(checked), prepared))
   assert_true(
-    physical_equal(@stage_local_inputs.schema_inputs(@stage_local_inputs.snapshot_assertions(checked)), prepared),
+    physical_equal(@stage_local_inputs.snapshot_inputs(checked), prepared),
+  )
+  assert_true(
+    physical_equal(
+      @stage_local_inputs.schema_inputs(
+        @stage_local_inputs.snapshot_assertions(checked),
+      ),
+      prepared,
+    ),
   )
   for (i, position, expected) in [(0, 1, b), (1, 0, a)] {
     let binding = @stage_local_inputs.snapshot_binding_at(checked, i).unwrap()
-    assert_true(physical_equal(@stage_local_inputs.bound_snapshot(binding), expected))
+    assert_true(
+      physical_equal(@stage_local_inputs.bound_snapshot(binding), expected),
+    )
     let input = @stage_local_inputs.bound_input(binding)
     let agreement = @stage_local_inputs.bound_schema(binding)
     assert_true(physical_equal(@refs.input_index(input), index))
@@ -79,10 +93,23 @@ test "snapshot references and stronger schemas bind exact source declarations" {
   }
   assert_true(@stage_local_inputs.snapshot_binding_at(checked, -1) is None)
   assert_true(@stage_local_inputs.snapshot_binding_at(checked, 2) is None)
-  let partial = @stage_local_inputs.reconcile_snapshots(prepared, index, [b], caps()).unwrap()
-  assert_true(@stage_local_inputs.schema_agreement_at(@stage_local_inputs.snapshot_assertions(partial), 0) is None)
+  let partial = @stage_local_inputs.reconcile_snapshots(
+    prepared,
+    index,
+    [b],
+    caps(),
+  ).unwrap()
+  assert_true(
+    @stage_local_inputs.schema_agreement_at(
+      @stage_local_inputs.snapshot_assertions(partial),
+      0,
+    )
+    is None,
+  )
   assert_eq(
-    @stage_local_inputs.snapshot_count(@stage_local_inputs.reconcile_snapshots(prepared, index, [], caps()).unwrap()),
+    @stage_local_inputs.snapshot_count(
+      @stage_local_inputs.reconcile_snapshots(prepared, index, [], caps()).unwrap(),
+    ),
     0,
   )
 }
@@ -98,7 +125,8 @@ test "snapshot binding rejects foreign source duplicate references and incompati
     max_text_bytes: 10000,
   }).unwrap()
   assert_true(
-    @stage_local_inputs.reconcile_snapshots(prepared, other, [a], caps()) is Err(ForeignProgram),
+    @stage_local_inputs.reconcile_snapshots(prepared, other, [a], caps())
+    is Err(ForeignProgram),
   )
   assert_true(
     @stage_local_inputs.reconcile_snapshots(prepared, index, [a, a], caps())
@@ -142,7 +170,10 @@ test "snapshot reconciliation uses cumulative exact budgets" {
     max_nodes: used.nodes,
     max_text_bytes: used.text_bytes,
   }
-  assert_true(@stage_local_inputs.reconcile_snapshots(prepared, index, supplied, exact) is Ok(_))
+  assert_true(
+    @stage_local_inputs.reconcile_snapshots(prepared, index, supplied, exact)
+    is Ok(_),
+  )
   for
     limit in [
       { ..exact, max_work: used.work - 1, },
@@ -156,7 +187,10 @@ test "snapshot reconciliation uses cumulative exact budgets" {
     )
   }
   assert_true(
-    @stage_local_inputs.reconcile_snapshots(prepared, index, supplied, { ..exact, max_work: -1, })
+    @stage_local_inputs.reconcile_snapshots(prepared, index, supplied, {
+      ..exact,
+      max_work: -1,
+    })
     is Err(InvalidLimits),
   )
 }

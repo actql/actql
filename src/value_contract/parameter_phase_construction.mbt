@@ -7,7 +7,7 @@ pub(all) struct ParameterReadPhaseConstructionInventory {
   returned : @shape.CollectionConstructionExtent
   temporary : @shape.CollectionConstructionExtent
   normalization : @canonical.NormalizationConstructionExtent?
-  sort_fields : Int
+  sort_fields : Int32
 }
 
 ///|
@@ -48,7 +48,7 @@ pub fn parameter_read_phase_construction_inventory(
   guard @shape.object_key_construction_counts(
       g.max_view_fields,
       0,
-      Int::max(g.max_view_fields, 7),
+      Int32::max(g.max_view_fields, 7),
     )
     is Some(keys) else {
     return None
@@ -102,7 +102,7 @@ pub fn parameter_read_phase_construction_inventory(
     None
   } else {
     @canonical.nfc_lf_construction_extent(
-      Int::min(g.max_identifier_units, limits.max_text_bytes),
+      Int32::min(g.max_identifier_units, limits.max_text_bytes),
     )
   }
   if g.max_identifier_units > 0 && normalization is None {

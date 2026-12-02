@@ -79,7 +79,8 @@ test "invalid escape span points to the consumed escape character" {
     assert_eq(span.start_line, line)
     assert_eq(span.start_column, column)
     assert_eq(span.end_column, column + 1)
-    guard @source_value.parse_json_bytes(@utf8.encode(source), limits()) is Err(from_bytes) else {
+    guard @source_value.parse_json_bytes(@utf8.encode(source), limits())
+      is Err(from_bytes) else {
       fail("expected invalid escape from bytes")
     }
     assert_eq(from_bytes, error)
@@ -96,7 +97,8 @@ test "invalid Unicode escape digits have a distinct issue and original position"
     }
     assert_eq(span.start_byte, offset)
     assert_eq(span.end_byte, offset)
-    guard @source_value.parse_json_bytes(@utf8.encode(source), limits()) is Err(from_bytes) else {
+    guard @source_value.parse_json_bytes(@utf8.encode(source), limits())
+      is Err(from_bytes) else {
       fail("expected Unicode escape rejection from bytes")
     }
     assert_eq(from_bytes, error)

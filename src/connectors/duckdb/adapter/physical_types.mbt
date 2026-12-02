@@ -4,10 +4,10 @@
 pub(all) enum PhysicalType {
   Boolean
   Varchar
-  Integer(bits~ : Int, signed~ : Bool)
+  Integer(bits~ : Int32, signed~ : Bool)
   Float32
   Float64
-  Decimal(precision~ : Int, scale~ : Int)
+  Decimal(precision~ : Int32, scale~ : Int32)
   Date
   TimestampTZ
   NaiveTimestamp

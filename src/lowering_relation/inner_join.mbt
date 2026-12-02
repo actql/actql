@@ -5,7 +5,7 @@ struct PreparedInnerJoin {
   checked : @join.CheckedJoin
   keys : Array[(@schema.FieldName, @schema.FieldName)]
   projection : Array[InnerJoinField]
-  name_bytes : Int
+  name_bytes : Int32
 }
 
 ///|
@@ -27,8 +27,8 @@ pub(all) enum InnerJoinIssue {
 ///|
 pub fn prepare_inner_join(
   checked : @join.CheckedJoin,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[PreparedInnerJoin, InnerJoinIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidLimits)
@@ -94,7 +94,7 @@ pub fn inner_join_kind(join : PreparedInnerJoin) -> @join.Kind {
 }
 
 ///|
-pub fn inner_join_key_count(join : PreparedInnerJoin) -> Int {
+pub fn inner_join_key_count(join : PreparedInnerJoin) -> Int32 {
   join.keys.length()
 }
 
@@ -138,20 +138,20 @@ pub fn inner_join_matches_node(
 ///|
 pub fn inner_join_key_at(
   join : PreparedInnerJoin,
-  index : Int,
+  index : Int32,
 ) -> (@schema.FieldName, @schema.FieldName)? {
   join.keys.get(index)
 }
 
 ///|
-pub fn inner_join_field_count(join : PreparedInnerJoin) -> Int {
+pub fn inner_join_field_count(join : PreparedInnerJoin) -> Int32 {
   join.projection.length()
 }
 
 ///|
 pub fn inner_join_field_at(
   join : PreparedInnerJoin,
-  index : Int,
+  index : Int32,
 ) -> InnerJoinField? {
   join.projection.get(index)
 }

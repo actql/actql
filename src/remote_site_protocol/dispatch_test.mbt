@@ -6,8 +6,8 @@ fn cid(fill : String) -> String {
 ///|
 fn request(
   dispatch_id : String,
-  attempt : Int,
-  generation : Int,
+  attempt : Int32,
+  generation : Int32,
   bundle : String,
 ) -> @remote_site_protocol.DispatchRequest {
   @remote_site_protocol.prepare_dispatch_request(
@@ -41,11 +41,15 @@ fn journal() -> @remote_site_protocol.SiteDispatchJournal {
     1048576L,
     1048576L,
   ).unwrap()
-  @remote_site_protocol.create_site_dispatch_journal(site, "actql-remote-site/0.1").unwrap()
+  @remote_site_protocol.create_site_dispatch_journal(
+    site, "actql-remote-site/0.1",
+  ).unwrap()
 }
 
 ///|
-fn issuer(state : @remote_site_protocol.SiteDispatchJournal) -> @remote_site_protocol.RemoteEvidenceIssuer {
+fn issuer(
+  state : @remote_site_protocol.SiteDispatchJournal,
+) -> @remote_site_protocol.RemoteEvidenceIssuer {
   ignore(state)
   let site = @site.create_site(
     "site-a",
@@ -140,11 +144,15 @@ fn execution_capability() -> @remote_site_protocol.RemoteExecutionCapability {
 ///|
 test "managed output measurement is canonical bounded and independently admitted" {
   let measurement = managed_output_measurement()
-  let body = @remote_site_protocol.remote_managed_output_measurement_json(measurement).unwrap()
+  let body = @remote_site_protocol.remote_managed_output_measurement_json(
+    measurement,
+  ).unwrap()
   assert_eq(
     body, "{\"admission_nodes\":0,\"admission_text_bytes\":0,\"admission_work\":0,\"columns\":[{\"admitted_depth\":10,\"bytes\":2,\"max_value_bytes\":1,\"nodes\":2,\"null_rows\":0,\"rows\":2}],\"row_count\":2,\"version\":\"actql-remote-managed-output-measurement/0.1\"}",
   )
-  let projection = @remote_site_protocol.remote_managed_output_measurement_projection(measurement)
+  let projection = @remote_site_protocol.remote_managed_output_measurement_projection(
+    measurement,
+  )
   assert_eq(projection, [[2, 0, 0, 0], [2], [2], [2], [1], [0], [10]])
   assert_true(
     @remote_site_protocol.admit_remote_managed_output_measurement(
@@ -180,7 +188,7 @@ test "managed output measurement is canonical bounded and independently admitted
 }
 
 ///|
-fn replacement_site(generation : Int, bundle : String) -> @site.ExecutionSite {
+fn replacement_site(generation : Int32, bundle : String) -> @site.ExecutionSite {
   @site.create_site("site-a", generation, bundle, 4, 4, 1048576L, 1048576L).unwrap()
 }
 
@@ -188,15 +196,23 @@ fn replacement_site(generation : Int, bundle : String) -> @site.ExecutionSite {
 fn accept(
   state : @remote_site_protocol.SiteDispatchJournal,
   dispatch : @remote_site_protocol.DispatchRequest,
-) -> (@remote_site_protocol.DispatchAcceptance, @remote_site_protocol.DispatchRecord) {
-  let admission = @remote_site_protocol.prepare_dispatch_acceptance(state, dispatch).unwrap()
+) -> (
+  @remote_site_protocol.DispatchAcceptance,
+  @remote_site_protocol.DispatchRecord,
+) {
+  let admission = @remote_site_protocol.prepare_dispatch_acceptance(
+    state, dispatch,
+  ).unwrap()
   @remote_site_protocol.commit_dispatch_acceptance(admission, true).unwrap()
 }
 
 ///|
 fn provision(record : @remote_site_protocol.DispatchRecord) -> Unit {
   @remote_site_protocol.commit_dispatch_transition(
-    @remote_site_protocol.prepare_begin_provisioning(record, execution_capability()).unwrap(),
+    @remote_site_protocol.prepare_begin_provisioning(
+      record,
+      execution_capability(),
+    ).unwrap(),
     true,
   ).unwrap()
 }
@@ -221,7 +237,7 @@ fn settle(record : @remote_site_protocol.DispatchRecord) -> Unit {
 fn restart(
   state : @remote_site_protocol.SiteDispatchJournal,
   replacement : @site.ExecutionSite,
-) -> Int {
+) -> Int32 {
   @remote_site_protocol.commit_site_generation_restart(
     @remote_site_protocol.prepare_site_generation_restart(state, replacement).unwrap(),
     true,
@@ -239,10 +255,20 @@ test "dispatch budget has exact portable capacity identity" {
     @remote_site_protocol.remote_dispatch_budget_json(budget).unwrap(),
     "{\"execution_bytes\":\"3\",\"retained_bytes\":\"7\",\"version\":\"actql-remote-dispatch-budget/0.1\"}",
   )
-  assert_eq(@remote_site_protocol.remote_dispatch_budget_capacity(budget), (7L, 3L))
-  assert_true(@remote_site_protocol.prepare_remote_dispatch_budget(-1L, 0L) is Err(InvalidDispatch))
+  assert_eq(
+    @remote_site_protocol.remote_dispatch_budget_capacity(budget),
+    (7L, 3L),
+  )
   assert_true(
-    @remote_site_protocol.admit_remote_dispatch_budget(7L, 4L, @remote_site_protocol.remote_dispatch_budget_cid(budget))
+    @remote_site_protocol.prepare_remote_dispatch_budget(-1L, 0L)
+    is Err(InvalidDispatch),
+  )
+  assert_true(
+    @remote_site_protocol.admit_remote_dispatch_budget(
+      7L,
+      4L,
+      @remote_site_protocol.remote_dispatch_budget_cid(budget),
+    )
     is Err(DispatchIdentityMismatch),
   )
 }
@@ -258,19 +284,29 @@ test "dispatch retransmission reconciles without admitting another attempt" {
     @remote_site_protocol.dispatch_request_identity(first),
     "sha256:3dd78060f4a610d0b1dbb10afaa65b653ca3f8b964e503cc6a2eb6e4783c21b1",
   )
-  let admission = @remote_site_protocol.prepare_dispatch_acceptance(state, first).unwrap()
-  assert_eq(@remote_site_protocol.dispatch_admission_kind(admission), NewDispatch)
-  assert_true(
-    @remote_site_protocol.commit_dispatch_acceptance(admission, false) is Err(DurabilityUnconfirmed),
+  let admission = @remote_site_protocol.prepare_dispatch_acceptance(
+    state, first,
+  ).unwrap()
+  assert_eq(
+    @remote_site_protocol.dispatch_admission_kind(admission),
+    NewDispatch,
   )
-  let (accepted, record) = @remote_site_protocol.commit_dispatch_acceptance(admission, true).unwrap()
+  assert_true(
+    @remote_site_protocol.commit_dispatch_acceptance(admission, false)
+    is Err(DurabilityUnconfirmed),
+  )
+  let (accepted, record) = @remote_site_protocol.commit_dispatch_acceptance(
+    admission, true,
+  ).unwrap()
   assert_eq(accepted, NewDispatch)
   let retry = @remote_site_protocol.prepare_dispatch_acceptance(state, first).unwrap()
   assert_eq(
     @remote_site_protocol.dispatch_admission_request_json(retry).unwrap(),
     @remote_site_protocol.dispatch_request_json(first).unwrap(),
   )
-  let (reconciled, same) = @remote_site_protocol.commit_dispatch_acceptance(retry, true).unwrap()
+  let (reconciled, same) = @remote_site_protocol.commit_dispatch_acceptance(
+    retry, true,
+  ).unwrap()
   assert_eq(reconciled, ExistingDispatch)
   assert_true(physical_equal(record, same))
   let collision = @remote_site_protocol.admit_dispatch_request(
@@ -312,7 +348,8 @@ test "dispatch retransmission reconciles without admitting another attempt" {
     cid("4444444444444444444444444444444444444444444444444444444444444444"),
   ).unwrap()
   assert_true(
-    @remote_site_protocol.prepare_dispatch_acceptance(state, different) is Err(DispatchCollision),
+    @remote_site_protocol.prepare_dispatch_acceptance(state, different)
+    is Err(DispatchCollision),
   )
   let duplicate_attempt = request("dispatch-b", 1, 1, bundle)
   assert_true(
@@ -331,7 +368,9 @@ test "execution evidence and cleanup advance independently" {
   provision(record)
   execute(record)
   settle(record)
-  assert_false(@remote_site_protocol.remote_completion_evidence_available(record))
+  assert_false(
+    @remote_site_protocol.remote_completion_evidence_available(record),
+  )
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.prepare_retain_remote_output(
       record,
@@ -340,7 +379,9 @@ test "execution evidence and cleanup advance independently" {
     ).unwrap(),
     true,
   ).unwrap()
-  assert_false(@remote_site_protocol.remote_completion_evidence_available(record))
+  assert_false(
+    @remote_site_protocol.remote_completion_evidence_available(record),
+  )
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.prepare_durable_execution_evidence(
       record,
@@ -352,17 +393,23 @@ test "execution evidence and cleanup advance independently" {
     ).unwrap(),
     true,
   ).unwrap()
-  assert_true(@remote_site_protocol.remote_completion_evidence_available(record))
+  assert_true(
+    @remote_site_protocol.remote_completion_evidence_available(record),
+  )
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.prepare_begin_remote_release(record).unwrap(),
     true,
   ).unwrap()
-  assert_true(@remote_site_protocol.remote_completion_evidence_available(record))
+  assert_true(
+    @remote_site_protocol.remote_completion_evidence_available(record),
+  )
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.prepare_confirm_remote_release(record).unwrap(),
     true,
   ).unwrap()
-  assert_false(@remote_site_protocol.remote_completion_evidence_available(record))
+  assert_false(
+    @remote_site_protocol.remote_completion_evidence_available(record),
+  )
 }
 
 ///|
@@ -375,16 +422,22 @@ test "unknown execution is reconciled only after cleanup confirmation" {
   provision(failed)
   execute(failed)
   assert_true(
-    @remote_site_protocol.prepare_reconcile_failed_execution(failed) is Err(InvalidTransition),
+    @remote_site_protocol.prepare_reconcile_failed_execution(failed)
+    is Err(InvalidTransition),
   )
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.prepare_mark_execution_unknown(failed).unwrap(),
     true,
   ).unwrap()
-  assert_true(@remote_site_protocol.prepare_begin_remote_release(failed) is Err(InvalidTransition))
+  assert_true(
+    @remote_site_protocol.prepare_begin_remote_release(failed)
+    is Err(InvalidTransition),
+  )
   assert_eq(
     @remote_site_protocol.remote_runtime_step_action_code(
-      @remote_site_protocol.prepare_remote_runtime_cleanup(failed, false, false, false).unwrap(),
+      @remote_site_protocol.prepare_remote_runtime_cleanup(
+        failed, false, false, false,
+      ).unwrap(),
     ),
     0,
   )
@@ -394,7 +447,9 @@ test "unknown execution is reconciled only after cleanup confirmation" {
   ).unwrap()
   assert_eq(
     @remote_site_protocol.remote_runtime_step_action_code(
-      @remote_site_protocol.prepare_remote_runtime_cleanup(failed, false, false, false).unwrap(),
+      @remote_site_protocol.prepare_remote_runtime_cleanup(
+        failed, false, false, false,
+      ).unwrap(),
     ),
     0,
   )
@@ -520,7 +575,11 @@ test "managed output subject has an independent canonical identity" {
     @remote_site_protocol.remote_managed_output_subject_cid(subject),
     "sha256:2831143cda2a560c07ede897807dcd160716d096f5a7a586410c6c8b705fe287",
   )
-  assert_true(@remote_site_protocol.remote_managed_output_subject_matches_dispatch(subject, dispatch))
+  assert_true(
+    @remote_site_protocol.remote_managed_output_subject_matches_dispatch(
+      subject, dispatch,
+    ),
+  )
   let unbound = @remote_site_protocol.prepare_remote_managed_output_subject(
     @remote_site_protocol.dispatch_request_identity(dispatch),
     "material-generation-a",
@@ -535,7 +594,9 @@ test "managed output subject has an independent canonical identity" {
     8L,
   ).unwrap()
   assert_false(
-    @remote_site_protocol.remote_managed_output_subject_matches_dispatch(unbound, dispatch),
+    @remote_site_protocol.remote_managed_output_subject_matches_dispatch(
+      unbound, dispatch,
+    ),
   )
   let smaller_holding = @remote_site_protocol.remote_output_holding_evidence_cid(
     dispatch, "material-generation-a", 7L,
@@ -575,7 +636,9 @@ test "managed output evidence accepts only its typed retained subject" {
   settle(record)
   let holding = managed_holding(dispatch, "material-generation-a", 8L)
   @remote_site_protocol.commit_dispatch_transition(
-    @remote_site_protocol.prepare_retain_remote_output(record, "material-generation-a", holding).unwrap(),
+    @remote_site_protocol.prepare_retain_remote_output(
+      record, "material-generation-a", holding,
+    ).unwrap(),
     true,
   ).unwrap()
   let measurement = managed_output_measurement()
@@ -602,10 +665,14 @@ test "managed output evidence accepts only its typed retained subject" {
     "sha256:51d34fd90fd4828a8a9eb8128aadd3284c862de11ff6d77f1ba78fc567d903ef",
   )
   assert_true(
-    @remote_site_protocol.remote_managed_output_subject_matches_evidence(subject, evidence, dispatch),
+    @remote_site_protocol.remote_managed_output_subject_matches_evidence(
+      subject, evidence, dispatch,
+    ),
   )
   assert_true(
-    @remote_site_protocol.remote_managed_output_subject_matches_measurement(subject, measurement),
+    @remote_site_protocol.remote_managed_output_subject_matches_measurement(
+      subject, measurement,
+    ),
   )
   let foreign = @remote_site_protocol.prepare_remote_managed_output_subject(
     @remote_site_protocol.dispatch_request_identity(dispatch),
@@ -621,7 +688,9 @@ test "managed output evidence accepts only its typed retained subject" {
     8L,
   ).unwrap()
   assert_false(
-    @remote_site_protocol.remote_managed_output_subject_matches_evidence(foreign, evidence, dispatch),
+    @remote_site_protocol.remote_managed_output_subject_matches_evidence(
+      foreign, evidence, dispatch,
+    ),
   )
   assert_true(
     @remote_site_protocol.issue_remote_managed_output_evidence(
@@ -640,7 +709,10 @@ test "execution transition requires durable exact CAS" {
     "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   )
   let (_, record) = accept(state, request("dispatch-a", 1, 1, bundle))
-  let first = @remote_site_protocol.prepare_begin_provisioning(record, execution_capability()).unwrap()
+  let first = @remote_site_protocol.prepare_begin_provisioning(
+    record,
+    execution_capability(),
+  ).unwrap()
   assert_eq(@remote_site_protocol.dispatch_record_revision(record), 0)
   assert_eq(@remote_site_protocol.dispatch_transition_projection(first), [
     "0", "0", "0", "0", "0", "0", "", "", "", "1", "1", "0", "0", "0", "0", "", "",
@@ -650,10 +722,16 @@ test "execution transition requires durable exact CAS" {
     @remote_site_protocol.commit_dispatch_transition(first, false),
     Err(DurabilityUnconfirmed),
   )
-  let competing = @remote_site_protocol.prepare_begin_provisioning(record, execution_capability()).unwrap()
+  let competing = @remote_site_protocol.prepare_begin_provisioning(
+    record,
+    execution_capability(),
+  ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(first, true).unwrap()
   assert_eq(@remote_site_protocol.dispatch_record_revision(record), 1)
-  assert_eq(@remote_site_protocol.commit_dispatch_transition(competing, true), Err(StateCollision))
+  assert_eq(
+    @remote_site_protocol.commit_dispatch_transition(competing, true),
+    Err(StateCollision),
+  )
 }
 
 ///|
@@ -675,7 +753,9 @@ test "restart changes generation without reviving old authority" {
     ),
     1,
   )
-  let (execution, _, cleanup, available, _) = @remote_site_protocol.dispatch_record_state(record)
+  let (execution, _, cleanup, available, _) = @remote_site_protocol.dispatch_record_state(
+    record,
+  )
   assert_eq(execution, ExecutionUnknown)
   assert_eq(cleanup, CleanupUnknown)
   assert_false(available)
@@ -733,7 +813,9 @@ test "restart preserves settled history but requires current availability" {
   assert_true(evidence is EvidenceDurable(_, _, _))
   assert_eq(cleanup, CleanupUnknown)
   assert_false(available)
-  assert_false(@remote_site_protocol.remote_completion_evidence_available(record))
+  assert_false(
+    @remote_site_protocol.remote_completion_evidence_available(record),
+  )
 }
 
 ///|
@@ -762,7 +844,8 @@ test "dispatch admission validates every bound identity" {
   assert_true(invalid is Err(InvalidDispatch))
   let site = replacement_site(1, bundle)
   assert_true(
-    @remote_site_protocol.create_site_dispatch_journal(site, "remote-site/1") is Err(InvalidJournal),
+    @remote_site_protocol.create_site_dispatch_journal(site, "remote-site/1")
+    is Err(InvalidJournal),
   )
 }
 
@@ -774,9 +857,13 @@ test "force loss quarantines capacity until exact late cleanup" {
   )
   let (_, record) = accept(state, request("dispatch-a", 1, 1, bundle))
   assert_true(
-    @remote_site_protocol.prepare_force_loss(state, record, false) is Err(UnauthorizedForceLoss),
+    @remote_site_protocol.prepare_force_loss(state, record, false)
+    is Err(UnauthorizedForceLoss),
   )
-  @remote_site_protocol.commit_force_loss(@remote_site_protocol.prepare_force_loss(state, record, true).unwrap(), true).unwrap()
+  @remote_site_protocol.commit_force_loss(
+    @remote_site_protocol.prepare_force_loss(state, record, true).unwrap(),
+    true,
+  ).unwrap()
   let (execution, _, cleanup, available, quarantined) = @remote_site_protocol.dispatch_record_state(
     record,
   )
@@ -804,7 +891,9 @@ test "force loss quarantines capacity until exact late cleanup" {
   assert_eq(reconciled, CleanupRecoveredAfterLoss)
   assert_false(restored)
   assert_false(still_quarantined)
-  assert_false(@remote_site_protocol.remote_completion_evidence_available(record))
+  assert_false(
+    @remote_site_protocol.remote_completion_evidence_available(record),
+  )
   assert_true(
     @remote_site_protocol.prepare_site_generation_restart(
       state,
@@ -826,7 +915,9 @@ test "runtime failure planning owns settlement ordering" {
   let (_, record) = accept(state, request("dispatch-runtime-a", 20, 1, bundle))
   provision(record)
   execute(record)
-  let failed = @remote_site_protocol.prepare_remote_runtime_failure(record, false, true).unwrap()
+  let failed = @remote_site_protocol.prepare_remote_runtime_failure(
+    record, false, true,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(failed), 2)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(failed).unwrap(),
@@ -868,7 +959,12 @@ test "runtime admission owns start and active resend precedence" {
     ),
     RuntimeAdmissionRecordMismatch,
   )
-  assert_eq(@remote_site_protocol.remote_runtime_admission_code(RuntimeAdmissionAlreadyStarted), 8)
+  assert_eq(
+    @remote_site_protocol.remote_runtime_admission_code(
+      RuntimeAdmissionAlreadyStarted,
+    ),
+    8,
+  )
 }
 
 ///|
@@ -881,14 +977,22 @@ test "durable start boundary distinguishes pre-start and unknown work" {
   let (_, accepted) = accept(state, dispatch)
   assert_true(@remote_site_protocol.remote_runtime_record_startable(accepted))
   assert_eq(
-    @remote_site_protocol.prepare_remote_runtime_success(accepted, @remote_site_protocol.create_remote_runtime_custody()).unwrap(),
+    @remote_site_protocol.prepare_remote_runtime_success(
+      accepted,
+      @remote_site_protocol.create_remote_runtime_custody(),
+    ).unwrap(),
     RuntimeAcquireBundle,
   )
 
   // A failure before any start ownership is a durable release, not a
   // fabricated native failure or an implicit retry permission.
-  let before_start = @remote_site_protocol.prepare_remote_runtime_failure(accepted, false, false).unwrap()
-  assert_eq(@remote_site_protocol.remote_runtime_step_action_code(before_start), 1)
+  let before_start = @remote_site_protocol.prepare_remote_runtime_failure(
+    accepted, false, false,
+  ).unwrap()
+  assert_eq(
+    @remote_site_protocol.remote_runtime_step_action_code(before_start),
+    1,
+  )
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(before_start).unwrap(),
     true,
@@ -899,12 +1003,16 @@ test "durable start boundary distinguishes pre-start and unknown work" {
   let (_, started) = accept(state, second)
   provision(started)
   execute(started)
-  let unknown = @remote_site_protocol.prepare_remote_runtime_failure(started, false, false).unwrap()
+  let unknown = @remote_site_protocol.prepare_remote_runtime_failure(
+    started, false, false,
+  ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(unknown).unwrap(),
     true,
   ).unwrap()
-  let (execution, _, cleanup, _, _) = @remote_site_protocol.dispatch_record_state(started)
+  let (execution, _, cleanup, _, _) = @remote_site_protocol.dispatch_record_state(
+    started,
+  )
   assert_eq(execution, ExecutionUnknown)
   assert_eq(cleanup, CleanupUnknown)
   assert_false(@remote_site_protocol.remote_runtime_record_startable(started))
@@ -919,68 +1027,134 @@ test "runtime cleanup waits for stop then advances one durable fact at a time" {
   let (_, record) = accept(state, request("dispatch-runtime-b", 21, 1, bundle))
   provision(record)
   execute(record)
-  let uncertain = @remote_site_protocol.prepare_remote_runtime_failure(record, false, false).unwrap()
+  let uncertain = @remote_site_protocol.prepare_remote_runtime_failure(
+    record, false, false,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(uncertain), 1)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(uncertain).unwrap(),
     true,
   ).unwrap()
-  let waiting = @remote_site_protocol.prepare_remote_runtime_cleanup(record, false, false, false).unwrap()
+  let waiting = @remote_site_protocol.prepare_remote_runtime_cleanup(
+    record, false, false, false,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(waiting), 0)
-  assert_true(@remote_site_protocol.remote_runtime_step_transition(waiting) is Err(InvalidTransition))
-  let stopped = @remote_site_protocol.prepare_remote_runtime_cleanup(record, false, true, false).unwrap()
+  assert_true(
+    @remote_site_protocol.remote_runtime_step_transition(waiting)
+    is Err(InvalidTransition),
+  )
+  let stopped = @remote_site_protocol.prepare_remote_runtime_cleanup(
+    record, false, true, false,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(stopped), 2)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(stopped).unwrap(),
     true,
   ).unwrap()
-  let releasing = @remote_site_protocol.prepare_remote_runtime_cleanup(record, false, true, false).unwrap()
+  let releasing = @remote_site_protocol.prepare_remote_runtime_cleanup(
+    record, false, true, false,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(releasing), 1)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(releasing).unwrap(),
     true,
   ).unwrap()
-  let reclaim = @remote_site_protocol.prepare_remote_runtime_cleanup(record, false, true, false).unwrap()
+  let reclaim = @remote_site_protocol.prepare_remote_runtime_cleanup(
+    record, false, true, false,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(reclaim), 3)
-  let reclaimed = @remote_site_protocol.prepare_remote_runtime_cleanup(record, false, true, true).unwrap()
+  let reclaimed = @remote_site_protocol.prepare_remote_runtime_cleanup(
+    record, false, true, true,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(reclaimed), 1)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(reclaimed).unwrap(),
     true,
   ).unwrap()
-  let finished = @remote_site_protocol.prepare_remote_runtime_cleanup(record, false, true, true).unwrap()
+  let finished = @remote_site_protocol.prepare_remote_runtime_cleanup(
+    record, false, true, true,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(finished), 4)
   assert_true(
-    @remote_site_protocol.remote_runtime_step_transition(finished) is Err(InvalidTransition),
+    @remote_site_protocol.remote_runtime_step_transition(finished)
+    is Err(InvalidTransition),
   )
 }
 
 ///|
 test "runtime custody owns stop and independent resource release facts" {
   let custody = @remote_site_protocol.create_remote_runtime_custody()
-  assert_true(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_operation(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_acquire_operation(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_output(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_holding(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_bundle(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_record_failure(custody, true, true, false))
-  assert_true(@remote_site_protocol.remote_runtime_custody_stop_pending(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_confirm_stop(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_stop_pending(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_settle_operation(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_operation_settled(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_output(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_output_released(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_holding(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_holding_released(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_bundle(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_bundle_released(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_release_bundle(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_operation(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_acquire_operation(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_output(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_holding(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_bundle(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_record_failure(
+      custody, true, true, false,
+    ),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_stop_pending(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_confirm_stop(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_stop_pending(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_settle_operation(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_operation_settled(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_output(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_output_released(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_holding(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_holding_released(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_bundle(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_bundle_released(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_release_bundle(custody),
+  )
 }
 
 ///|
@@ -996,7 +1170,9 @@ test "runtime success progression owns every physical and durable step" {
     @remote_site_protocol.prepare_remote_runtime_success(record, custody).unwrap(),
     RuntimeAcquireBundle,
   )
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_bundle(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_bundle(custody),
+  )
   assert_eq(
     @remote_site_protocol.prepare_remote_runtime_success(record, custody).unwrap(),
     RuntimePersistProvisioning,
@@ -1006,7 +1182,9 @@ test "runtime success progression owns every physical and durable step" {
     @remote_site_protocol.prepare_remote_runtime_success(record, custody).unwrap(),
     RuntimeAcquireOperation,
   )
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_operation(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_operation(custody),
+  )
   assert_eq(
     @remote_site_protocol.prepare_remote_runtime_success(record, custody).unwrap(),
     RuntimePersistRunning,
@@ -1016,17 +1194,23 @@ test "runtime success progression owns every physical and durable step" {
     @remote_site_protocol.prepare_remote_runtime_success(record, custody).unwrap(),
     RuntimeExecutePhysical,
   )
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_output(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_output(custody),
+  )
   assert_eq(
     @remote_site_protocol.prepare_remote_runtime_success(record, custody).unwrap(),
     RuntimeAcquireHolding,
   )
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_holding(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_holding(custody),
+  )
   assert_eq(
     @remote_site_protocol.prepare_remote_runtime_success(record, custody).unwrap(),
     RuntimeSettleOperation,
   )
-  assert_true(@remote_site_protocol.remote_runtime_custody_settle_operation(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_settle_operation(custody),
+  )
   assert_eq(
     @remote_site_protocol.prepare_remote_runtime_success(record, custody).unwrap(),
     RuntimePersistSettled,
@@ -1057,9 +1241,14 @@ test "runtime success progression owns every physical and durable step" {
     @remote_site_protocol.prepare_durable_execution_evidence(record, evidence).unwrap(),
     true,
   ).unwrap()
-  let finished = @remote_site_protocol.prepare_remote_runtime_success(record, custody).unwrap()
+  let finished = @remote_site_protocol.prepare_remote_runtime_success(
+    record, custody,
+  ).unwrap()
   assert_eq(finished, RuntimeSuccessFinished)
-  assert_eq(@remote_site_protocol.remote_runtime_success_action_code(finished), 10)
+  assert_eq(
+    @remote_site_protocol.remote_runtime_success_action_code(finished),
+    10,
+  )
 }
 
 ///|
@@ -1075,14 +1264,26 @@ test "owned runtime cleanup cannot release while any custody remains" {
   provision(record)
   execute(record)
   let custody = @remote_site_protocol.create_remote_runtime_custody()
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_operation(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_output(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_holding(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_bundle(custody))
   assert_true(
-    @remote_site_protocol.remote_runtime_custody_record_failure(custody, false, true, false),
+    @remote_site_protocol.remote_runtime_custody_acquire_operation(custody),
   )
-  let uncertain = @remote_site_protocol.prepare_owned_remote_runtime_failure(record, custody).unwrap()
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_output(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_holding(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_bundle(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_record_failure(
+      custody, false, true, false,
+    ),
+  )
+  let uncertain = @remote_site_protocol.prepare_owned_remote_runtime_failure(
+    record, custody,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(uncertain), 1)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(uncertain).unwrap(),
@@ -1090,39 +1291,61 @@ test "owned runtime cleanup cannot release while any custody remains" {
   ).unwrap()
   assert_eq(
     @remote_site_protocol.remote_runtime_step_action_code(
-      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap(),
+      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+        record, custody,
+      ).unwrap(),
     ),
     0,
   )
-  assert_true(@remote_site_protocol.remote_runtime_custody_confirm_stop(custody))
-  let settled = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap()
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_confirm_stop(custody),
+  )
+  let settled = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+    record, custody,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(settled), 2)
-  assert_true(@remote_site_protocol.remote_runtime_custody_settle_operation(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_settle_operation(custody),
+  )
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(settled).unwrap(),
     true,
   ).unwrap()
-  let releasing = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap()
+  let releasing = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+    record, custody,
+  ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(releasing).unwrap(),
     true,
   ).unwrap()
   assert_eq(
     @remote_site_protocol.remote_runtime_step_action_code(
-      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap(),
+      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+        record, custody,
+      ).unwrap(),
     ),
     3,
   )
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_output(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_holding(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_output(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_holding(custody),
+  )
   assert_eq(
     @remote_site_protocol.remote_runtime_step_action_code(
-      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap(),
+      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+        record, custody,
+      ).unwrap(),
     ),
     3,
   )
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_bundle(custody))
-  let released = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap()
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_bundle(custody),
+  )
+  let released = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+    record, custody,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(released), 1)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(released).unwrap(),
@@ -1130,7 +1353,9 @@ test "owned runtime cleanup cannot release while any custody remains" {
   ).unwrap()
   assert_eq(
     @remote_site_protocol.remote_runtime_step_action_code(
-      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap(),
+      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+        record, custody,
+      ).unwrap(),
     ),
     4,
   )
@@ -1147,7 +1372,9 @@ test "runtime cancellation and evidence rejection use common progress" {
     request("dispatch-runtime-c", 22, 1, bundle),
   )
   assert_true(@remote_site_protocol.remote_runtime_record_startable(cancelled))
-  let cancel = @remote_site_protocol.prepare_remote_runtime_failure(cancelled, true, false).unwrap()
+  let cancel = @remote_site_protocol.prepare_remote_runtime_failure(
+    cancelled, true, false,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(cancel), 1)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(cancel).unwrap(),
@@ -1161,13 +1388,17 @@ test "runtime cancellation and evidence rejection use common progress" {
   provision(rejected)
   execute(rejected)
   settle(rejected)
-  let reject = @remote_site_protocol.prepare_remote_runtime_failure(rejected, false, true).unwrap()
+  let reject = @remote_site_protocol.prepare_remote_runtime_failure(
+    rejected, false, true,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(reject), 1)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(reject).unwrap(),
     true,
   ).unwrap()
-  let (_, evidence, _, available, _) = @remote_site_protocol.dispatch_record_state(rejected)
+  let (_, evidence, _, available, _) = @remote_site_protocol.dispatch_record_state(
+    rejected,
+  )
   assert_eq(evidence, EvidenceRejected)
   assert_false(available)
 }
@@ -1186,13 +1417,17 @@ test "runtime reclaim failure remains retryable without releasing responsibility
     @remote_site_protocol.prepare_begin_remote_release(record).unwrap(),
     true,
   ).unwrap()
-  let uncertain = @remote_site_protocol.prepare_remote_runtime_reclaim_unknown(record).unwrap()
+  let uncertain = @remote_site_protocol.prepare_remote_runtime_reclaim_unknown(
+    record,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(uncertain), 1)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(uncertain).unwrap(),
     true,
   ).unwrap()
-  let retry = @remote_site_protocol.prepare_remote_runtime_cleanup(record, false, true, false).unwrap()
+  let retry = @remote_site_protocol.prepare_remote_runtime_cleanup(
+    record, false, true, false,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(retry), 1)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(retry).unwrap(),
@@ -1200,7 +1435,9 @@ test "runtime reclaim failure remains retryable without releasing responsibility
   ).unwrap()
   assert_eq(
     @remote_site_protocol.remote_runtime_step_action_code(
-      @remote_site_protocol.prepare_remote_runtime_cleanup(record, false, true, false).unwrap(),
+      @remote_site_protocol.prepare_remote_runtime_cleanup(
+        record, false, true, false,
+      ).unwrap(),
     ),
     3,
   )

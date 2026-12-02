@@ -4,8 +4,8 @@
 // assert checked Provider authorization, approval or a public grant issuance.
 fn local_grant_storage_fixture(
   name : String,
-  account_body? : Bytes = local_issuer_fixture_account,
-  state_parent? : String? = None,
+  account_body~ : Bytes = local_issuer_fixture_account,
+  state_parent~ : String? = None,
 ) -> (
   NativeLocalHostConnection,
   NativeLocalCredentialIssuerBinding,

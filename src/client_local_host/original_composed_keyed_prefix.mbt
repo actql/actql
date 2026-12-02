@@ -11,7 +11,7 @@ struct ClientOriginalComposedKeyedPrefix {
   sources : Array[@query.CapturedInputSource]
   mut captures : @row_source_host.RowCapturedInputs?
   sequence : @execution.GeneratedSequence
-  mut inputs : Array[(Int, Int, @execution.ProducerRead)]
+  mut inputs : Array[(Int32, Int32, @execution.ProducerRead)]
   mut output : @execution.CompletedOutput?
   mut left : @publication_host.ClientKeyedLeftRead?
   roots : Array[ClientComposedRootExecution]
@@ -19,7 +19,7 @@ struct ClientOriginalComposedKeyedPrefix {
   capacity : @execution.ExecutionCapacity
   execution : @execution.SequenceExecutionLimits
   measurement : @execution.FixedInputGuardMeasureLimits
-  mut root_index : Int
+  mut root_index : Int32
   mut started : Bool
   control_bytes : Int64
   mut host : @strategy.CapturedEffectRunDAG?
@@ -33,8 +33,8 @@ struct ClientOriginalComposedKeyedPrefix {
 // No byte coefficient is an admission policy, transport cap or row prediction.
 fn composed_keyed_root_control_bytes(
   sequences : Array[@execution.GeneratedSequence],
-  producer_sources? : Int = 0,
-  producer_tasks? : Int = 0,
+  producer_sources~ : Int32 = 0,
+  producer_tasks~ : Int32 = 0,
 ) -> Int64? {
   let mut ports = 0L
   let mut columns = 0L
@@ -146,9 +146,9 @@ pub fn client_composed_source_root_control_bytes(
 // Controller state only: every execution remains the existing provider child
 // retained by the same prefix cleanup tree, never another Run or Ledger.
 priv struct ClientComposedRootExecution {
-  slot : Int
+  slot : Int32
   sequence : @execution.GeneratedSequence
-  mut inputs : Array[(Int, Int, @execution.ProducerRead)]
+  mut inputs : Array[(Int32, Int32, @execution.ProducerRead)]
   mut prefix : ClientSerializationPrefix?
   mut completed : @publication_host.ClientComposedKeyedProducer?
   mut capacity : @execution.ExecutionCapacity?
@@ -248,8 +248,8 @@ fn start_client_original_composed_keyed_prefix_owned(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   installed : ClientInstalledManagedRun?,
-  borrowed_inputs? : Bool = false,
-  root_sequences? : Array[@execution.GeneratedSequence]? = None,
+  borrowed_inputs~ : Bool = false,
+  root_sequences~ : Array[@execution.GeneratedSequence]? = None,
 ) -> Result[ClientOriginalComposedKeyedPrefix, ClientSerializationPrefixIssue] {
   let selected = @publication_host.borrow_client_original_composed_keyed_input_captures(
     scope,
@@ -497,7 +497,7 @@ pub fn client_original_composed_keyed_prefix_execution(
 ///|
 pub fn advance_client_original_composed_keyed_prefix(
   value : ClientOriginalComposedKeyedPrefix,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   if value.prefix.parent_busy ||
     value.prefix.cleanup_busy ||
@@ -514,7 +514,7 @@ pub fn advance_client_original_composed_keyed_prefix(
 ///|
 fn advance_client_original_composed_keyed_prefix_owned(
   value : ClientOriginalComposedKeyedPrefix,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   if !value.started {
     if value.root_index < value.roots.length() {
@@ -714,8 +714,8 @@ fn advance_client_original_composed_keyed_prefix_owned(
 ///|
 pub fn complete_client_original_composed_keyed_prefix(
   value : ClientOriginalComposedKeyedPrefix,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[
   @publication_host.ClientKeyedLeftRead,
   @publication_host.ClientKeyedRequestIssue,
@@ -884,7 +884,7 @@ pub fn start_installed_original_composed_keyed_host_prefix(
       let prefix = serialization_prefix_reservation(ledger, reservation)
       prefix.pending_start = true
       owner.serialization_prefix = Some(prefix)
-      let inputs : Array[(Int, Int, @execution.ProducerRead)] = []
+      let inputs : Array[(Int32, Int32, @execution.ProducerRead)] = []
       for position in 0..<@execution.generated_sequence_step_count(sequence) {
         let step = @execution.generated_sequence_step_index_at(
           sequence, position,
@@ -978,8 +978,8 @@ pub fn prepare_installed_original_composed_keyed_host_input_left(
   keyed : @publication_host.ClientKeyedAcquisition,
   rows : Array[@row_source_host.RowCapturedInput],
   host : @strategy.CapturedEffectRunDAG,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[
   @publication_host.ClientKeyedLeftRead?,
   @publication_host.ClientKeyedRequestIssue,

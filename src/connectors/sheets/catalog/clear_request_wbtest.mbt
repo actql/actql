@@ -1,7 +1,7 @@
 ///|
 fn clear_owned_binding(
-  binding_cid? : String = "sha256:" + "b".repeat(64),
-  command_cid? : String = "sha256:" + "c".repeat(64),
+  binding_cid~ : String = "sha256:" + "b".repeat(64),
+  command_cid~ : String = "sha256:" + "c".repeat(64),
 ) -> ClearRangeBinding {
   // Provider-only handles are not Common References or approval capabilities.
   admit_clear_range_binding(

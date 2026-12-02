@@ -1,7 +1,7 @@
 ///|
 fn bounded_append_source(
   rows : String,
-  schema? : String = "{\"id\":{\"type\":\"number\",\"nullable\":false}}",
+  schema~ : String = "{\"id\":{\"type\":\"number\",\"nullable\":false}}",
 ) -> (@lower.BoundPrepared, CompletedOutput) raise {
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":" +
@@ -28,19 +28,19 @@ fn bounded_append_source(
 
 ///|
 fn bounded_append_fixture(
-  max_work? : Int = 1000,
-  max_entries? : Int = 100,
-  left_schema? : String = "{\"id\":{\"type\":\"number\",\"nullable\":false}}",
-  right_schema? : String = "{\"id\":{\"type\":\"number\",\"nullable\":false}}",
-  left_rows? : String = "[{\"id\":1},{\"id\":2}]",
-  right_rows? : String = "[{\"id\":3}]",
-  input_nodes? : Int = 1000,
-  name_bytes? : Int = 1000,
-  output_values? : ValueLimits = run_limits().output_values,
-  selected? : Bool = false,
-  left_live? : Ref[Bool]? = None,
-  reserve? : ((Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
-  ceiling? : Int64? = None,
+  max_work~ : Int32 = 1000,
+  max_entries~ : Int32 = 100,
+  left_schema~ : String = "{\"id\":{\"type\":\"number\",\"nullable\":false}}",
+  right_schema~ : String = "{\"id\":{\"type\":\"number\",\"nullable\":false}}",
+  left_rows~ : String = "[{\"id\":1},{\"id\":2}]",
+  right_rows~ : String = "[{\"id\":3}]",
+  input_nodes~ : Int32 = 1000,
+  name_bytes~ : Int32 = 1000,
+  output_values~ : ValueLimits = run_limits().output_values,
+  selected~ : Bool = false,
+  left_live~ : Ref[Bool]? = None,
+  reserve~ : ((Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
+  ceiling~ : Int64? = None,
 ) -> (
   @bounded.Control,
   Result[BoundedAppendExecution, BoundedAppendIssue],

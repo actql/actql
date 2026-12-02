@@ -12,5 +12,7 @@ test "flat Schema constructor retained quantity includes its original Representa
     max_name_bytes=0,
   ).unwrap()
   let schema = @relation_schema.from_object(original).unwrap()
-  assert_true(physical_equal(@relation_schema.as_object(schema).unwrap(), original))
+  assert_true(
+    physical_equal(@relation_schema.as_object(schema).unwrap(), original),
+  )
 }

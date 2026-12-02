@@ -23,9 +23,9 @@ pub fn gcs_collection_binding(
   resource_kind : String,
   catalog_cid : String,
   installation_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@catalog.ObjectCollectionBinding, @catalog.ObjectCollectionIssue] {
   @catalog.prepare_object_collection_binding(
     project,

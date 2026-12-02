@@ -46,7 +46,7 @@ fn context_authority_fixture() -> (
 ///|
 fn context_authority_index(
   context : @publication.PublicationRequestContext,
-  request_cid? : String = context.publication_request_cid,
+  request_cid~ : String = context.publication_request_cid,
 ) -> @publication.PublicationContract {
   let cid = publication_test_cid("stored-reference")
   publication_test_contract(

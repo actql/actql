@@ -3,7 +3,7 @@
 /// no source permission, acquisition evidence or successful Compute claim.
 struct PhysicalParameter {
   id : String
-  decimal : (Int, Int)?
+  decimal : (Int32, Int32)?
   value : ParameterValue
 }
 
@@ -26,8 +26,8 @@ pub(all) enum PhysicalParameterBinding {
   BindBoolean(Bool)
   BindDouble(Double)
   BindText(String)
-  BindDecimal(String, Int, Int)
-  BindDate(Int)
+  BindDecimal(String, Int32, Int32)
+  BindDate(Int32)
   BindTimestamp(Int64)
 }
 
@@ -40,7 +40,7 @@ pub fn physical_parameter_type_id(parameter : PhysicalParameter) -> String {
 ///|
 fn parameter_type(
   contract : @contract.Contract,
-) -> Result[(String, (Int, Int)?), ValueIssue] {
+) -> Result[(String, (Int32, Int32)?), ValueIssue] {
   match contract.shape {
     @contract.Boolean => Ok(("BOOLEAN", None))
     @contract.Text(_) => Ok(("VARCHAR", None))
@@ -68,7 +68,7 @@ pub fn prepare_physical_parameter(
 /// Physical row ordinal owned by the fixed import. It is not an ActQL value
 /// and cannot be selected by an authored field reference.
 pub fn prepare_physical_ordinal(
-  row : Int,
+  row : Int32,
 ) -> Result[PhysicalParameter, ValueIssue] {
   if row < 0 {
     return Err(OutOfRange)
@@ -82,8 +82,8 @@ pub fn prepare_physical_ordinal(
 /// account for import and transport independently of the producer's completion.
 pub fn prepare_producer_parameter(
   input : @execution.ProducerRead,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Result[PhysicalParameter, ValueIssue] {
   if !@execution.producer_read_available(input) {
     return Err(InputUnavailable)
@@ -118,7 +118,7 @@ fn parameter_from_cell(
 }
 
 ///|
-fn fixed_digits(text : String, start : Int, end : Int) -> Int {
+fn fixed_digits(text : String, start : Int32, end : Int32) -> Int32 {
   let mut value = 0
   for i in start..<end {
     value = value * 10 + text[i].to_int() - 48
@@ -128,7 +128,7 @@ fn fixed_digits(text : String, start : Int, end : Int) -> Int {
 
 ///|
 // Only called for the immutable Gregorian text admitted by value_admission.
-fn admitted_date_days(text : String) -> Int {
+fn admitted_date_days(text : String) -> Int32 {
   let year = fixed_digits(text, 0, 4)
   let month = fixed_digits(text, 5, 7)
   let day = fixed_digits(text, 8, 10)

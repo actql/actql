@@ -1,10 +1,10 @@
 ///|
 fn values_wire_claim(
-  count : Int,
-  law? : String = "actql.bound.values-wire",
-  unit? : String = "bytes",
-  step? : Int = 0,
-  input? : String? = None,
+  count : Int32,
+  law~ : String = "actql.bound.values-wire",
+  unit~ : String = "bytes",
+  step~ : Int32 = 0,
+  input~ : String? = None,
 ) -> @wire.ProgramProofClaim {
   let subject = "checked-step:" + step.to_string()
   let inputs = match input {
@@ -69,7 +69,7 @@ fn values_wire_claim(
 
 ///|
 fn wire_bound_cells(
-  supplied? : @decode.Cursor? = None,
+  supplied~ : @decode.Cursor? = None,
 ) -> @pipeline_check_context.ProgramOperationCells {
   @pipeline_check_context.check_program_operation_cells(
     cells_fixture(
@@ -91,8 +91,15 @@ test "values wire application recomputes the fixed proof under its exact owner" 
     @wire.cid(@wire.program_proof_witness(proof)),
     "sha256:15622500b68d7891fc269aca0d7cb37561307a912578cd88f3d2dadcc54fb56e",
   )
-  let applied = @pipeline_check_context.check_values_wire_bound(cells, 0, proof, 25, 7, 2).unwrap()
-  assert_true(physical_equal(@pipeline_check_context.values_wire_bound_cells(applied).unwrap(), cells))
+  let applied = @pipeline_check_context.check_values_wire_bound(
+    cells, 0, proof, 25, 7, 2,
+  ).unwrap()
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.values_wire_bound_cells(applied).unwrap(),
+      cells,
+    ),
+  )
   assert_true(physical_equal(applied.proof, proof))
   assert_eq((applied.bytes, applied.nodes, applied.depth), (25, 7, 2))
   assert_eq(
@@ -101,11 +108,15 @@ test "values wire application recomputes the fixed proof under its exact owner" 
   )
   let changed = wire_bound_cells(supplied=Some(cursor("{\"n\":100}")))
   assert_true(
-    @pipeline_check_context.check_values_wire_bound(changed, 0, proof, 100, 100, 10)
+    @pipeline_check_context.check_values_wire_bound(
+      changed, 0, proof, 100, 100, 10,
+    )
     is Err(ValueMismatch),
   )
   let other = wire_bound_cells(supplied=Some(cursor("{\"n\":9}")))
-  let other_bound = @pipeline_check_context.check_values_wire_bound(other, 0, proof, 25, 7, 2).unwrap()
+  let other_bound = @pipeline_check_context.check_values_wire_bound(
+    other, 0, proof, 25, 7, 2,
+  ).unwrap()
   // Equal measurements may both validate a claim; their applied owners remain
   // distinct and cannot be substituted by comparing the proof CID alone.
   assert_false(
@@ -159,7 +170,14 @@ test "values wire application rejects wrong law unit subject value and budget" {
     is Err(SubjectMismatch),
   )
   assert_true(
-    @pipeline_check_context.check_values_wire_bound(cells, 0, values_wire_claim(24), 100, 100, 10)
+    @pipeline_check_context.check_values_wire_bound(
+      cells,
+      0,
+      values_wire_claim(24),
+      100,
+      100,
+      10,
+    )
     is Err(ValueMismatch),
   )
   assert_true(
@@ -176,13 +194,17 @@ test "values wire application rejects wrong law unit subject value and budget" {
   let proof = values_wire_claim(25)
   for (bytes, nodes, depth) in [(24, 7, 2), (25, 6, 2), (25, 7, 1)] {
     assert_true(
-      @pipeline_check_context.check_values_wire_bound(cells, 0, proof, bytes, nodes, depth)
+      @pipeline_check_context.check_values_wire_bound(
+        cells, 0, proof, bytes, nodes, depth,
+      )
       is Err(Measurement(Encoding(@encode.OutputLimit))),
     )
   }
   for index in [-1, 1, 10000] {
     assert_true(
-      @pipeline_check_context.check_values_wire_bound(cells, index, proof, 25, 7, 2)
+      @pipeline_check_context.check_values_wire_bound(
+        cells, index, proof, 25, 7, 2,
+      )
       is Err(Measurement(InvalidRequirement)),
     )
   }
@@ -198,10 +220,24 @@ test "empty values have a two-byte wire proof rather than the zero-row proof" {
     10000000,
     0,
   ).unwrap()
-  let bound = @pipeline_check_context.check_values_wire_bound(cells, 0, values_wire_claim(2), 2, 1, 1).unwrap()
+  let bound = @pipeline_check_context.check_values_wire_bound(
+    cells,
+    0,
+    values_wire_claim(2),
+    2,
+    1,
+    1,
+  ).unwrap()
   assert_eq((bound.bytes, bound.nodes, bound.depth), (2, 1, 1))
   assert_true(
-    @pipeline_check_context.check_values_wire_bound(cells, 0, values_wire_claim(0), 2, 1, 1)
+    @pipeline_check_context.check_values_wire_bound(
+      cells,
+      0,
+      values_wire_claim(0),
+      2,
+      1,
+      1,
+    )
     is Err(ValueMismatch),
   )
 }

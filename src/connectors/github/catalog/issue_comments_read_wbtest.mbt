@@ -1,8 +1,8 @@
 ///|
 fn comment_sequence(
-  max_pages? : Int = 20,
-  max_subjects? : Int = 10,
-  max_rows? : Int = 10,
+  max_pages~ : Int32 = 20,
+  max_subjects~ : Int32 = 10,
+  max_rows~ : Int32 = 10,
 ) -> IssueCommentsRead {
   begin_issue_comments_read(
     comment_read_subject().repository,

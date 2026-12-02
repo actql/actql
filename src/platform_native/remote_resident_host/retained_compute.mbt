@@ -144,7 +144,7 @@ fn open_resident_retained_compute_owned(
   input_limits : @output.NativeRemoteStandardTransferSourceLimits,
   current : @output.NativeRemoteRetainedInputCurrent,
   observe : ((ResidentSourceComputeEvent) -> Bool)?,
-  effect_materials? : (
+  effect_materials~ : (
     @host.ClientEffectRunMaterials,
     @host.PreparedClientEffectRun,
   )? = None,

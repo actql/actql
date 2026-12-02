@@ -109,7 +109,8 @@ test "Request check boundary rejects foreign input and closes without a compiler
   assert_true(
     (Ok(finish_request_computation_check(parent, [1])) catch {
       issue => Err(issue)
-    }) is Err(Preparation(WrongPhase)),
+    })
+    is Err(Preparation(WrongPhase)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
   finish_request_computation_check(parent, input)
@@ -122,7 +123,8 @@ test "Request check boundary rejects foreign input and closes without a compiler
   assert_true(
     (Ok(finish_request_computation_preparation(parent, input)) catch {
       issue => Err(issue)
-    }) is Err(Preparation(WrongPhase)),
+    })
+    is Err(Preparation(WrongPhase)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }

@@ -7,7 +7,11 @@ test "initial FROM JOIN and explicit Pipe JOIN share one captured Source" {
     ("FROM records AS l |> " + join + " |> SELECT l.id AS id", Text),
   ]
   for (source, format) in forms {
-    let actual = @source_frontend.lower(source, format, Some(registered_test_context())).unwrap()
+    let actual = @source_frontend.lower(
+      source,
+      format,
+      Some(registered_test_context()),
+    ).unwrap()
     assert_true(actual.program is Some(_))
     assert_eq(actual.document.split("\"connector\":").count() - 1, 1)
     assert_eq(actual.document.split("\"join\":").count() - 1, 1)

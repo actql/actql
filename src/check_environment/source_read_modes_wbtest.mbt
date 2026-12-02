@@ -1,8 +1,8 @@
 ///|
 fn mode_probe(
   body : String,
-  cap? : Int = 10000,
-) -> Result[(Array[SourceReadMode], SourceReadMode, Int), SourceReadModeIssue] {
+  cap~ : Int32 = 10000,
+) -> Result[(Array[SourceReadMode], SourceReadMode, Int32), SourceReadModeIssue] {
   let budget = { remaining: cap, }
   try {
     let (modes, selected) = check_read_mode_body(sv_cursor(body), budget)

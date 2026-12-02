@@ -115,10 +115,9 @@ test "relation Resource identity validates its complete bounded wire without eva
     )
   }
   guard contract is Object(entries) else { fail("identity object") }
-  entries["provider_namespace"] = Json(String::make(
-    declaration_limits.max_bytes + 1,
-    'a',
-  ))
+  entries["provider_namespace"] = Json(
+    String::make(declaration_limits.max_bytes + 1, 'a'),
+  )
   assert_true(
     restore_relation_row_declaration(
       "drive",

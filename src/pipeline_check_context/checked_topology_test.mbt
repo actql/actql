@@ -1,7 +1,7 @@
 ///|
 fn static_topology_source(
   imported : Bool,
-  bad_type? : Bool = false,
+  bad_type~ : Bool = false,
 ) -> @stages.Source {
   let capture =
     #|{"id":"capture","inputs":{"objects":{"connector":"crm/main","resource":"r","view":"v"}},"steps":[{"from":"objects","filter":{"literal":true}},{"select":["id","payload"],"as":"captured"}],"results":{"source":{"from":"captured","fields":["id","payload"]}}}
@@ -78,7 +78,12 @@ test "Catalog-backed check-only topology retains exact Source and pending captur
     assert_true(
       physical_equal(@stage_results.topology_source(topology), source),
     )
-    assert_true(physical_equal(@pipeline_check_context.topology_sourceviews(checked), views))
+    assert_true(
+      physical_equal(
+        @pipeline_check_context.topology_sourceviews(checked),
+        views,
+      ),
+    )
     assert_true(
       physical_equal(
         @stage_results.topology_local_environment(topology).unwrap(),
@@ -89,7 +94,9 @@ test "Catalog-backed check-only topology retains exact Source and pending captur
       @stage_results.topology_reconciled_input_at(topology, 0) is Some(_),
     )
     let stage = @stage_results.topology_stage_at(topology, 0).unwrap()
-    let attachment = @pipeline_check_context.topology_sourceview_attachment_at(checked, 0).unwrap()
+    let attachment = @pipeline_check_context.topology_sourceview_attachment_at(
+      checked, 0,
+    ).unwrap()
     assert_true(
       physical_equal(@sourceviews.attached_pipeline_inputs(attachment), views),
     )

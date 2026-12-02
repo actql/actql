@@ -4,7 +4,9 @@ test "original Member text inventory uses saved emission geometry and exact seri
   let environment = member_geometry_environment(body)
   let original = @check_environment.member_at(environment, MappingContracts, 0).unwrap()
   assert_eq(@check_environment.member_emission_geometry(original), (21, 4, 2))
-  let quantity = @check_environment.member_text_emission_construction_extent(original)
+  let quantity = @check_environment.member_text_emission_construction_extent(
+    original,
+  )
   // Four nodes, two open containers; pending Object/Array/Visit peak is3.
   // Shared traversal25H50R24W plus text writer56H114R122W; no CID or wire.
   assert_eq(quantity, {
@@ -29,9 +31,18 @@ test "original Member text inventory uses saved emission geometry and exact seri
       assert_true(result is None)
     }
   }
-  assert_eq(@check_environment.member_text_emission_construction_extent(original), quantity)
-  assert_true(physical_equal(@check_environment.member_environment(original), environment))
-  assert_true(@check_environment.wire_text_construction_extent(-1, 1, 0) is None)
+  assert_eq(
+    @check_environment.member_text_emission_construction_extent(original),
+    quantity,
+  )
+  assert_true(
+    physical_equal(@check_environment.member_environment(original), environment),
+  )
+  assert_true(
+    @check_environment.wire_text_construction_extent(-1, 1, 0) is None,
+  )
   assert_true(@check_environment.wire_text_construction_extent(1, 0, 0) is None)
-  assert_true(@check_environment.wire_text_construction_extent(1, 1, -1) is None)
+  assert_true(
+    @check_environment.wire_text_construction_extent(1, 1, -1) is None,
+  )
 }

@@ -102,7 +102,7 @@ fn read_local_preparation_target_record(
   host : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
   row : @sqlite.NativeJournalEntry,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeLocalPreparationOriginalTarget, NativeClientRunJournalIssue] {
   if row.revision != 0L {
     return Err(CustodyLost)
@@ -157,8 +157,8 @@ fn NativeLocalHostConnection::lookup_preparation_target_original_locked(
   self : NativeLocalHostConnection,
   crypto : @crypto.Library,
   original : NativeLocalGrantOriginal,
-  capture? : NativeLocalJournalCapture? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeLocalPreparationOriginalTarget?, NativeClientRunJournalIssue] {
   match
     self.lookup_local_grant_original_locked(

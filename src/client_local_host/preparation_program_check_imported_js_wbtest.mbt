@@ -1,8 +1,8 @@
 ///|
 fn funded_original_imported_parent() -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
   @stage_results.LocalProgramRead,
 ) raise {
   let (parent, owner, input) = context_entry_parent(2)

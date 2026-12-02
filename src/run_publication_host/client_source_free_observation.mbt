@@ -4,9 +4,9 @@
 fn issue_client_source_free_invocation(
   template : @publication.RunEvidenceValue,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -73,9 +73,9 @@ fn issue_client_source_free_invocation(
 pub fn issue_client_values_source_free_invocation(
   compilation : ClientValuesCompilation,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -95,9 +95,9 @@ pub fn issue_client_values_source_free_invocation(
 pub fn issue_client_task_source_free_invocation(
   compilation : ClientTaskCompilation,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -130,9 +130,9 @@ pub fn issue_client_task_source_free_invocation(
 pub fn issue_client_effect_source_free_invocation(
   compilation : ClientEffectCompilation,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -178,9 +178,9 @@ pub fn client_compiled_local_execution_owner(
 pub fn issue_client_compiled_local_values_invocation(
   value : ClientCompiledRun,
   definition : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,

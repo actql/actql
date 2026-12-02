@@ -66,16 +66,36 @@ test "mixed closure binds forward preflight limits and retains original claims" 
     })
     is Err(UnresolvedEnforcement(_, _)),
   )
-  let result = @capacity_witness.check_mixed_claims(witnesses, artifacts, mixed_caps()).unwrap()
-  assert_eq(@capacity_witness.claim_count(@capacity_witness.mixed_arithmetic(result)), 5)
+  let result = @capacity_witness.check_mixed_claims(
+    witnesses,
+    artifacts,
+    mixed_caps(),
+  ).unwrap()
+  assert_eq(
+    @capacity_witness.claim_count(@capacity_witness.mixed_arithmetic(result)),
+    5,
+  )
   assert_eq(@capacity_witness.mixed_limit_count(result), 2)
-  assert_eq(@capacity_witness.limit_cid(@capacity_witness.mixed_enforced_limit(result, 0).unwrap()), artifacts[0].1)
-  assert_eq(@capacity_witness.limit_cid(@capacity_witness.mixed_enforced_limit(result, 4).unwrap()), artifacts[1].1)
+  assert_eq(
+    @capacity_witness.limit_cid(
+      @capacity_witness.mixed_enforced_limit(result, 0).unwrap(),
+    ),
+    artifacts[0].1,
+  )
+  assert_eq(
+    @capacity_witness.limit_cid(
+      @capacity_witness.mixed_enforced_limit(result, 4).unwrap(),
+    ),
+    artifacts[1].1,
+  )
   assert_true(@capacity_witness.mixed_enforced_limit(result, 1) is None)
   assert_true(@capacity_witness.mixed_enforced_limit(result, -1) is None)
   assert_true(@capacity_witness.mixed_enforced_limit(result, 5) is None)
   assert_true(
-    physical_equal(@capacity_witness.claim_at(@capacity_witness.mixed_arithmetic(result), 0).unwrap(), witnesses[0]),
+    physical_equal(
+      @capacity_witness.claim_at(@capacity_witness.mixed_arithmetic(result), 0).unwrap(),
+      witnesses[0],
+    ),
   )
   let (references, bytes, nodes) = @capacity_witness.mixed_usage(result)
   let exact = {
@@ -85,7 +105,9 @@ test "mixed closure binds forward preflight limits and retains original claims" 
     max_bytes: bytes,
     max_nodes: nodes,
   }
-  assert_true(@capacity_witness.check_mixed_claims(witnesses, artifacts, exact) is Ok(_))
+  assert_true(
+    @capacity_witness.check_mixed_claims(witnesses, artifacts, exact) is Ok(_),
+  )
   let low : Array[@capacity_witness.MixedLimits] = [
     { ..exact, max_entities: 6, },
     { ..exact, max_references: references - 1, },
@@ -93,11 +115,16 @@ test "mixed closure binds forward preflight limits and retains original claims" 
     { ..exact, max_nodes: nodes - 1, },
   ]
   for cap in low {
-    assert_true(@capacity_witness.check_mixed_claims(witnesses, artifacts, cap) is Err(_))
+    assert_true(
+      @capacity_witness.check_mixed_claims(witnesses, artifacts, cap) is Err(_),
+    )
   }
   witnesses.clear()
   artifacts.clear()
-  assert_eq(@capacity_witness.claim_count(@capacity_witness.mixed_arithmetic(result)), 5)
+  assert_eq(
+    @capacity_witness.claim_count(@capacity_witness.mixed_arithmetic(result)),
+    5,
+  )
   assert_eq(@capacity_witness.mixed_limit_count(result), 2)
 }
 
@@ -106,7 +133,8 @@ test "mixed closure rejects missing duplicate and mismatched enforcement claims"
   let w = mixed_witnesses()
   let a = mixed_artifacts()
   assert_true(
-    @capacity_witness.check_mixed_claims(w, [], mixed_caps()) is Err(MissingLimit(_, _)),
+    @capacity_witness.check_mixed_claims(w, [], mixed_caps())
+    is Err(MissingLimit(_, _)),
   )
   assert_true(
     @capacity_witness.check_mixed_claims(w, [a[0], a[1], a[0]], mixed_caps())
@@ -148,14 +176,22 @@ test "mixed closure rejects missing duplicate and mismatched enforcement claims"
     "sha256:40c4dad2b5d1a11d7bc7db626137c1467dc01543c5eaf3c255402436d9dd59d0",
   )
   assert_true(
-    @capacity_witness.check_mixed_claims([w[3], static_witness], [static_limit], mixed_caps())
+    @capacity_witness.check_mixed_claims(
+      [w[3], static_witness],
+      [static_limit],
+      mixed_caps(),
+    )
     is Err(InvalidEnforcedClaim(1)),
   )
   assert_true(
-    @capacity_witness.check_mixed_claims(w, [a[1]], mixed_caps()) is Err(MissingLimit(_, _)),
+    @capacity_witness.check_mixed_claims(w, [a[1]], mixed_caps())
+    is Err(MissingLimit(_, _)),
   )
   assert_true(
-    @capacity_witness.check_mixed_claims(w, a, { ..mixed_caps(), max_depth: -1, })
+    @capacity_witness.check_mixed_claims(w, a, {
+      ..mixed_caps(),
+      max_depth: -1,
+    })
     is Err(InvalidMixedLimits),
   )
 }

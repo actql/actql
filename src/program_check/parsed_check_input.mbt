@@ -28,8 +28,8 @@ pub fn prepare_parsed_check_input(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : CheckLimits,
-  source_catalog? : PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
+  source_catalog~ : PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> ParsedCheckInput raise LocalConstructionFailure {
   prepare_parsed_check_input_owned(
     program,
@@ -56,7 +56,7 @@ pub fn finish_parsed_check_input(original : ParsedCheckInput) -> CheckOutcome {
 ///|
 /// Original binder work only. Later compiler work and Ledger dispatch/attempts
 /// remain their separate meters. This observes DATA, not a policy or grant.
-pub fn parsed_check_input_binding_work(original : ParsedCheckInput) -> Int {
+pub fn parsed_check_input_binding_work(original : ParsedCheckInput) -> Int32 {
   @context.capacity_inputs_work(original.inputs)
 }
 
@@ -94,9 +94,9 @@ pub fn observe_parsed_check_input_preparation(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : CheckLimits,
-  source_catalog? : PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
-) -> (Result[ParsedCheckInput, LocalConstructionFailure], Int) {
+  source_catalog~ : PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
+) -> (Result[ParsedCheckInput, LocalConstructionFailure], Int32) {
   let work = Ref(0)
   let result = Ok(
     prepare_parsed_check_input_owned(

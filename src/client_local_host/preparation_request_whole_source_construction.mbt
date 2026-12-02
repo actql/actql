@@ -36,7 +36,7 @@ fn[I] reserve_request_selected_whole_source_inputs(
   owner : ClientRequestPreparation[I],
   input : I,
   sources : Array[@sourceviews.SourceAcquisition],
-  phase? : ClientRequestPreparationPhase = ProgramPlanReserved,
+  phase~ : ClientRequestPreparationPhase = ProgramPlanReserved,
 ) -> Unit raise ClientRequestProgramPlanIssue {
   guard owner.phase == Selecting && owner.compiled_program is Some(prepared) else {
     raise Preparation(ForeignOriginal)
@@ -65,11 +65,11 @@ pub enum ClientRequestFileSourceInputs[I] {
   SingleWholeFileInput(ClientRequestWholeFileInput[I])
   WholeSourceInputs(
     @publication_host.ClientDirectAcquisitionOccurrences,
-    Array[@sourceviews.SourceAcquisition]
+    Array[@sourceviews.SourceAcquisition],
   )
   QuerySourceInputs(
     @planning.QueryEvidenceContracts,
-    @publication_host.ClientDirectAcquisitionOccurrences
+    @publication_host.ClientDirectAcquisitionOccurrences,
   )
   MissingQueryContracts
 }
@@ -141,7 +141,9 @@ pub fn[I] prepare_request_file_source_inputs(
       ) catch {
         issue => return Err(FileQueryContracts(issue))
       }
-      Ok(ClientRequestFileSourceInputs::QuerySourceInputs(contracts, occurrences))
+      Ok(
+        ClientRequestFileSourceInputs::QuerySourceInputs(contracts, occurrences),
+      )
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
@@ -276,7 +278,7 @@ pub fn[I] issue_request_whole_file_run_materials(
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  fund : (String, Int, Int, Int) -> Bool,
+  fund : (String, Int32, Int32, Int32) -> Bool,
 ) -> Result[
   @publication_host.ClientCapturedTaskRunMaterials,
   @publication_host.ClientTaskRunMaterialsIssue,
@@ -324,7 +326,7 @@ pub fn[I, E] prepare_request_whole_file_first_journal_rows(
   materials : @publication_host.ClientCapturedTaskRunMaterials,
   policy : @publication_host.ClientLocalRunPolicyOriginal,
   now : Double,
-  max_records : Int,
+  max_records : Int32,
   scan : (String, String) -> Result[
     @publication_host.ClientJournalPhysicalRow?,
     E,
@@ -349,10 +351,10 @@ pub fn[I, E] prepare_request_whole_file_first_journal_rows(
   fund_task_indexes : (Int64) -> Result[Unit, E],
   fund_task_read : (Int64) -> Result[Unit, E],
   fund_rows : (Int64, Int64) -> Result[Unit, E],
-  stage_wire? : ((Int64) -> Result[Unit, E], (String) -> Result[Unit, E])? = None,
-  definition_presence? : ((String) -> Result[Bool?, E])? = None,
-  task_material_count? : ((Int) -> Result[Bool?, E])? = None,
-  indexed_store? : Bool = false,
+  stage_wire~ : ((Int64) -> Result[Unit, E], (String) -> Result[Unit, E])? = None,
+  definition_presence~ : ((String) -> Result[Bool?, E])? = None,
+  task_material_count~ : ((Int32) -> Result[Bool?, E])? = None,
+  indexed_store~ : Bool = false,
 ) -> Result[
   @publication_host.ClientCapturedTaskFirstRunRows,
   @publication_host.ClientRunJournalAppendIssue[E],
@@ -624,10 +626,16 @@ pub fn[I] reserve_request_portable_model_whole_file(
     owner.program_model is None else {
     raise Preparation(ForeignOriginal)
   }
-  let result : Result[ClientRequestWholeFileInput[I], ClientRequestProgramPlanIssue] = preparation_module_call(
+  let result : Result[
+    ClientRequestWholeFileInput[I],
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       let (_, sources) = reserve_request_whole_source_routes(
-        owner, input, request, phase~,
+        owner,
+        input,
+        request,
+        phase~,
       ) catch {
         issue => return Err(issue)
       }
@@ -830,9 +838,7 @@ pub fn[I] prepare_request_whole_file_module(
     Err(issue) => return Err(WholeFilePlan(issue))
     Ok(value) => value
   }
-  let compilation_limits = request_program_compilation_limits(
-    owner, input,
-  ) catch {
+  let compilation_limits = request_program_compilation_limits(owner, input) catch {
     issue => return Err(WholeFileCompilerLimits(issue))
   }
   prepare_request_capture_module_body(
@@ -854,11 +860,11 @@ pub fn[I] prepare_request_whole_file_module(
 pub enum ClientRequestNativeFileSourceInputs {
   WholeSourceInputs(
     @publication_host.ClientDirectAcquisitionOccurrences,
-    Array[@sourceviews.SourceAcquisition]
+    Array[@sourceviews.SourceAcquisition],
   )
   QuerySourceInputs(
     @planning.QueryEvidenceContracts,
-    @publication_host.ClientDirectAcquisitionOccurrences
+    @publication_host.ClientDirectAcquisitionOccurrences,
   )
   MissingQueryContracts
 }
@@ -979,7 +985,9 @@ pub fn[I] prepare_request_native_file_source_inputs(
           issue => return Err(NativeFileWholeConstruction(issue))
         }
         return Ok(
-          ClientRequestNativeFileSourceInputs::WholeSourceInputs(direct, sources),
+          ClientRequestNativeFileSourceInputs::WholeSourceInputs(
+            direct, sources,
+          ),
         )
       }
       // The selector requires at least one original and refuses mixed routes.
@@ -997,7 +1005,11 @@ pub fn[I] prepare_request_native_file_source_inputs(
       ) catch {
         issue => return Err(NativeFileQueryContracts(issue))
       }
-      Ok(ClientRequestNativeFileSourceInputs::QuerySourceInputs(contracts, occurrences))
+      Ok(
+        ClientRequestNativeFileSourceInputs::QuerySourceInputs(
+          contracts, occurrences,
+        ),
+      )
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )

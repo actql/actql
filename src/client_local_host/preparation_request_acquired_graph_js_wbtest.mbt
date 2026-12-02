@@ -92,7 +92,8 @@ test "acquired Graph original-current refusal enters no policy issuer and leaves
       ),
     ) catch {
       issue => Err(issue)
-    }) is Err(Preparation(Capacity(_))),
+    })
+    is Err(Preparation(Capacity(_))),
   )
   armed.val = false
   assert_true(

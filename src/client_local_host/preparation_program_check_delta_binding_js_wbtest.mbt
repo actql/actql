@@ -1,8 +1,8 @@
 ///|
 fn funded_original_delta_binding_parent() -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
   @stage_results.LocalProgramRead,
 ) raise {
   let (parent, owner, input, read) = funded_original_imported_parent()
@@ -41,9 +41,12 @@ test "same Request advances original empty explicit-binding table into operation
   }
   assert_eq(steps, 1)
   assert_eq(@stage_results.local_program_read_phase(read), PipelineCoreSteps)
-  assert_true((Ok(advance_program_check_source_topology(owner)) catch {
-    issue => Err(issue)
-  }) is Err(WrongPhase))
+  assert_true(
+    (Ok(advance_program_check_source_topology(owner)) catch {
+      issue => Err(issue)
+    })
+    is Err(WrongPhase),
+  )
   clear_program_check_preparation(owner)
   assert_eq(@stage_results.local_program_read_phase(read), Cleared)
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -94,10 +97,7 @@ test "explicit-binding one-short metadata admission preserves original phase and
     )
     assert_eq(owner.topology_observed_work, work)
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    assert_eq(
-      advance_program_check_source_topology(owner),
-      PipelineCoreSteps,
-    )
+    assert_eq(advance_program_check_source_topology(owner), PipelineCoreSteps)
     assert_eq(owner.topology_observed_work, work)
     clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()

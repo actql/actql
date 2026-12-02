@@ -93,9 +93,9 @@ test "original few long Values retain their complete text working demand" {
   assert_true(plan.imports.row.max_bytes >= actual_row_wire_bytes)
   assert_true(plan.imports.row.max_bytes <= plan.imports.wire.max_bytes)
   assert_true(plan.imports.row.max_text_bytes >= text)
-  assert_true(plan.imports.max_batch_bytes >= Int::min(wire, 16777216))
+  assert_true(plan.imports.max_batch_bytes >= Int32::min(wire, 16777216))
   assert_true(plan.exports.wire.max_bytes >= wire)
-  assert_true(plan.exports.max_batch_bytes >= Int::min(wire, 16777216))
+  assert_true(plan.exports.max_batch_bytes >= Int32::min(wire, 16777216))
   assert_true(plan.exports.max_batch_bytes <= 16777216)
   assert_true(plan.max_value_bytes >= actual_row_wire_bytes)
   assert_true(plan.max_value_bytes <= plan.imports.row.max_bytes)
@@ -263,7 +263,7 @@ test "original few long Values retain their complete text working demand" {
 ///|
 // Same normal Request source/check/module/Run chain, with a supplied Parameter
 // or an evaluated Text expression. No installed package or Native FFI is used.
-fn original_bound_text_working_case(mode : Int) -> Unit raise {
+fn original_bound_text_working_case(mode : Int32) -> Unit raise {
   let parameter = mode == 0 || mode == 7
   let (environment, publication) = request_query_publication_fixture()
   let document = if parameter {
@@ -585,8 +585,8 @@ fn original_bound_text_working_case(mode : Int) -> Unit raise {
               @resources.ExecutionLimit,
               needed,
               available,
-              policy
-            )
+              policy,
+            ),
           ) else {
           fail("expected original typed ExecutionLimit reservation refusal")
         }
@@ -644,7 +644,7 @@ fn original_bound_text_working_case(mode : Int) -> Unit raise {
           Driver(Configuration(Execution(Rows(step, @execution.RowLimit)))) =>
             "BoundTextRowLimit:" + step.to_string()
           Driver(
-            Configuration(Execution(Rows(_, @execution.LogicalRows(cause))))
+            Configuration(Execution(Rows(_, @execution.LogicalRows(cause)))),
           ) => "BoundTextLogical:" + @debug.to_string(cause)
           Driver(Configuration(Execution(_))) => "BoundTextSequence"
           Driver(Configuration(_)) => "BoundTextConfiguration"

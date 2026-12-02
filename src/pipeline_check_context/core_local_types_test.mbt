@@ -22,7 +22,10 @@ test "effective Local type roots are independent of equivalent snapshot evidence
     caps,
     hash_limits=Some(exact),
   ).unwrap()
-  assert_eq(@pipeline_check_context.core_contract_hash_usage(declared), (234, 12))
+  assert_eq(
+    @pipeline_check_context.core_contract_hash_usage(declared),
+    (234, 12),
+  )
   for
     prefix in [
       "",
@@ -41,16 +44,31 @@ test "effective Local type roots are independent of equivalent snapshot evidence
       )
       is Err(BudgetExceeded),
     )
-    let v = @pipeline_check_context.collect_core_contracts(identity, caps, hash_limits=Some(exact)).unwrap()
-    assert_eq(@pipeline_check_context.core_contract_root_count(v), @pipeline_check_context.core_contract_root_count(declared))
-    assert_eq(@pipeline_check_context.core_contract_body_count(v), @pipeline_check_context.core_contract_body_count(declared))
+    let v = @pipeline_check_context.collect_core_contracts(
+      identity,
+      caps,
+      hash_limits=Some(exact),
+    ).unwrap()
+    assert_eq(
+      @pipeline_check_context.core_contract_root_count(v),
+      @pipeline_check_context.core_contract_root_count(declared),
+    )
+    assert_eq(
+      @pipeline_check_context.core_contract_body_count(v),
+      @pipeline_check_context.core_contract_body_count(declared),
+    )
     for i in 0..<@pipeline_check_context.core_contract_root_count(v) {
       let actual = @pipeline_check_context.core_contract_root_at(v, i).unwrap()
       let expected = @pipeline_check_context.core_contract_root_at(declared, i).unwrap()
       assert_eq(actual.site, expected.site)
       assert_eq(actual.body, expected.body)
     }
-    assert_true(physical_equal(@pipeline_check_context.core_contract_identity(v), identity))
+    assert_true(
+      physical_equal(
+        @pipeline_check_context.core_contract_identity(v),
+        identity,
+      ),
+    )
     assert_eq(@pipeline_check_context.core_contract_hash_usage(v), (234, 12))
     assert_true(stage_has_contract(v, 0, expected))
     assert_false(stage_has_contract(v, 1, expected))
@@ -71,7 +89,11 @@ test "effective Local type roots are independent of equivalent snapshot evidence
         { ..exact, max_depth: 3, },
       ] {
       assert_true(
-        @pipeline_check_context.collect_core_contracts(identity, caps, hash_limits=Some(short))
+        @pipeline_check_context.collect_core_contracts(
+          identity,
+          caps,
+          hash_limits=Some(short),
+        )
         is Err(BudgetExceeded),
       )
     }
@@ -146,7 +168,11 @@ test "a supplied complete schema refines an unused columns-only input under its 
     max_nodes: 24,
     max_depth: 4,
   }
-  let v = @pipeline_check_context.collect_core_contracts(identity, caps, hash_limits=Some(exact)).unwrap()
+  let v = @pipeline_check_context.collect_core_contracts(
+    identity,
+    caps,
+    hash_limits=Some(exact),
+  ).unwrap()
   let expected : @pipeline_check_context.CoreContractBody = LocalInputType(
     "sha256:2169ba2009575b4b9144a119c2546939aaf9a179e9b63019b7e2b325110edeea",
   )
@@ -155,7 +181,11 @@ test "a supplied complete schema refines an unused columns-only input under its 
   assert_eq(@pipeline_check_context.core_contract_hash_usage(v), (470, 24))
   for short in [{ ..exact, max_bytes: 469, }, { ..exact, max_nodes: 23, }] {
     assert_true(
-      @pipeline_check_context.collect_core_contracts(identity, caps, hash_limits=Some(short))
+      @pipeline_check_context.collect_core_contracts(
+        identity,
+        caps,
+        hash_limits=Some(short),
+      )
       is Err(BudgetExceeded),
     )
   }

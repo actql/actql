@@ -124,8 +124,8 @@ test "prefix watermark requires checked input order" {
     is Err(
       @lowering_relation.KernelFailure(
         0,
-        @lowering_relation.PendingWatermarkOrder
-      )
+        @lowering_relation.PendingWatermarkOrder,
+      ),
     ),
   )
 }
@@ -154,8 +154,8 @@ test "watermark lowering charges its field and threshold atomically" {
       is Err(
         @lowering_relation.KernelFailure(
           1,
-          @lowering_relation.KernelBudgetExceeded
-        )
+          @lowering_relation.KernelBudgetExceeded,
+        ),
       ),
     )
   }

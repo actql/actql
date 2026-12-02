@@ -1,7 +1,7 @@
 ///|
 fn capacity_values_pipeline(
   rows : String,
-  twice? : Bool = false,
+  twice~ : Bool = false,
 ) -> @pipeline.CheckedPipeline {
   let item = "{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false}},\"rows\":" +
     rows +

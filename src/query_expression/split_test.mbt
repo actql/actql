@@ -12,7 +12,11 @@ test "GoogleSQL SPLIT preserves ordinary optional delimiter expressions" {
     )
     for args in ["", "'a',',','x'"] {
       assert_true(
-        @query_expression.lower(fixture(spelling + "(" + args + ")"), _ => None, limits())
+        @query_expression.lower(
+          fixture(spelling + "(" + args + ")"),
+          _ => None,
+          limits(),
+        )
         is Err({ issue: InvalidArguments, .. }),
       )
     }

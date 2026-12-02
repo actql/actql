@@ -37,7 +37,7 @@ pub fn prepare_existing_delivery_attempt(
 ///|
 pub fn existing_delivery_attempt_action_code(
   action : ExistingDeliveryAttemptAction,
-) -> Int {
+) -> Int32 {
   match action {
     DeliveryConfirmSucceededRecord => 0
     DeliveryRejectUnresolvedAttempt => 1
@@ -101,7 +101,7 @@ pub fn prepare_delivery_failure_terminal(
 ///|
 pub fn delivery_failure_terminal_action_code(
   action : DeliveryFailureTerminalAction,
-) -> Int {
+) -> Int32 {
   match action {
     DeliveryAppendFailed => 0
     DeliveryAppendCancelled => 1
@@ -130,8 +130,8 @@ pub(all) enum DeliveryRecordRetryAction {
 
 ///|
 pub fn prepare_delivery_record_retry_step(
-  next_record : Int,
-  record_count : Int,
+  next_record : Int32,
+  record_count : Int32,
 ) -> DeliveryRecordRetryAction {
   if next_record < 0 || record_count < 0 || next_record > record_count {
     return DeliveryRecordRetryInvalid
@@ -146,7 +146,7 @@ pub fn prepare_delivery_record_retry_step(
 ///|
 pub fn delivery_record_retry_action_code(
   action : DeliveryRecordRetryAction,
-) -> Int {
+) -> Int32 {
   match action {
     DeliveryAppendNextRecord => 0
     DeliveryRecordRetryFinished => 1

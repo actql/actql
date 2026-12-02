@@ -103,7 +103,7 @@ test "public Catalog reuse refuses a foreign configured owner and retains curren
     )
   catch {
     @program_check.LocalConstructionFailure::Program(
-      RetentionLimit(InputBytes, source_path="fixture.actql")
+      RetentionLimit(InputBytes, source_path="fixture.actql"),
     ) => ()
     other => raise other
   } noraise {

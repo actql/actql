@@ -1,7 +1,7 @@
 ///|
 fn original_regex_extract_expression(
   source : String,
-  structured? : Bool = false,
+  structured~ : Bool = false,
 ) -> @lower.Expression {
   // An unconstrained input field has the Host's 256-byte input extent.
   // Extraction may return the whole input, so Check needs that output ceiling.
@@ -91,8 +91,8 @@ test "checked regex extract seals the checked pattern and authored capture argum
     @identity.object_field(envelope, "arguments_cid")
     is Some(
       @identity.String(
-        "sha256:266ae22a72aed8cdcb7b566ce651a13fb349cef9428664f27d3ae56d9cc85add"
-      )
+        "sha256:266ae22a72aed8cdcb7b566ce651a13fb349cef9428664f27d3ae56d9cc85add",
+      ),
     ),
   )
   let sealed_pattern = @identity.object_field(envelope, "pattern").unwrap()

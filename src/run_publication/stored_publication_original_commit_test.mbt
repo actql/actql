@@ -23,7 +23,9 @@ test "stored original commit consumes completed private inventory once" {
     .unwrap()
   assert_eq(
     @run_publication.publication_contract_json(selected.artifact),
-    rows.get(@run_publication.publication_contract_identity(selected.artifact)).unwrap(),
+    rows
+    .get(@run_publication.publication_contract_identity(selected.artifact))
+    .unwrap(),
   )
   assert_true(owner.release_view(view) is Err(CommitEncoding))
   owner.release_observed_commit(view).unwrap()
@@ -78,7 +80,9 @@ test "stored original commit copied contract retains complete validation" {
     let work = observed_commit_test_complete(owner, view, 64)
     assert_true(work > 1)
     assert_eq(
-      @run_publication.publication_contract_json(owner.finish_observed_commit(view).unwrap()),
+      @run_publication.publication_contract_json(
+        owner.finish_observed_commit(view).unwrap(),
+      ),
       @run_publication.publication_contract_json(originals[2]),
     )
     owner.release_observed_commit(view).unwrap()

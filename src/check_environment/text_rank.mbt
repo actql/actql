@@ -12,14 +12,14 @@ struct TextRankSelection {
   environment : WireEnvironment
   pin_source : @decode.Cursor
   profile_bytes_cid : String
-  work : Int
+  work : Int32
 }
 
 ///|
 /// Admit the selected pin, not the profile artifact or its dependency bytes.
 pub fn read_text_rank_selection(
   environment : WireEnvironment,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[TextRankSelection, TextRankSelectionIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -94,7 +94,7 @@ pub fn text_rank_selection_cid(v : TextRankSelection) -> String {
 }
 
 ///|
-pub fn text_rank_selection_work(v : TextRankSelection) -> Int {
+pub fn text_rank_selection_work(v : TextRankSelection) -> Int32 {
   v.work
 }
 

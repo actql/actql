@@ -21,9 +21,9 @@ pub fn client_calendar_events_profile_from_environment(
 #export_name("calendarEventsQueryWire")
 pub fn client_calendar_events_query_wire(
   query : @calendar_catalog.CalendarEventsQuery,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @calendar_catalog.CalendarEventsIssue] {
   @calendar_catalog.calendar_events_query_wire(
     query, max_bytes, max_nodes, max_depth,
@@ -35,16 +35,16 @@ pub fn client_calendar_events_query_wire(
 pub fn client_calendar_events_query_from_request_wire(
   wire : String,
   profile : @calendar_profile.Profile,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_identity_bytes : Int,
-  max_cursor_bytes : Int,
-  max_attendees : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_resolution_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_identity_bytes : Int32,
+  max_cursor_bytes : Int32,
+  max_attendees : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_resolution_work : Int32,
 ) -> Result[
   @calendar_catalog.CalendarEventsQuery,
   @calendar_catalog.CalendarEventsIssue,
@@ -66,9 +66,9 @@ pub fn client_calendar_events_query_from_request_wire(
 ///|
 #export_name("calendarEventsRequestSchemaWire")
 pub fn client_calendar_events_request_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @calendar_catalog.CalendarEventsIssue] {
   @calendar_catalog.calendar_events_request_schema_wire(
     max_bytes, max_nodes, max_depth,
@@ -80,16 +80,16 @@ pub fn client_calendar_events_request_schema_wire(
 pub fn client_calendar_project_events(
   bytes : Bytes,
   query : @calendar_catalog.CalendarEventsQuery,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_identity_bytes : Int,
-  max_cursor_bytes : Int,
-  max_attendees : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_resolution_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_identity_bytes : Int32,
+  max_cursor_bytes : Int32,
+  max_attendees : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_resolution_work : Int32,
 ) -> Result[
   @calendar_catalog.CalendarEventsPage,
   @calendar_catalog.CalendarEventsIssue,
@@ -128,9 +128,9 @@ pub fn client_calendar_events_column_names() -> Array[String] {
 pub fn client_calendar_events_rows_wire(
   page : @calendar_catalog.CalendarEventsPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @calendar_catalog.CalendarEventsIssue] {
   @calendar_catalog.calendar_events_rows_wire(
     page, names, max_bytes, max_nodes, max_depth,
@@ -141,9 +141,9 @@ pub fn client_calendar_events_rows_wire(
 #export_name("calendarEventsMetadataWire")
 pub fn client_calendar_events_metadata_wire(
   page : @calendar_catalog.CalendarEventsPage,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @calendar_catalog.CalendarEventsIssue] {
   @calendar_catalog.calendar_events_metadata_wire(
     page, max_bytes, max_nodes, max_depth,
@@ -153,9 +153,9 @@ pub fn client_calendar_events_metadata_wire(
 ///|
 #export_name("calendarEventsSchemaWire")
 pub fn client_calendar_events_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @calendar_catalog.CalendarEventsIssue] {
   @calendar_catalog.calendar_events_schema_wire(max_bytes, max_nodes, max_depth)
 }

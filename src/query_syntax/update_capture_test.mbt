@@ -24,7 +24,10 @@ test "UPDATE private input does not relax declaration or target syntax" {
       "FROM ID id SET (Name = value)", "FROM RESULT ID id SET (Name = value)", "ID id SET ()",
       "ID id SET (Name = value) |> SELECT id",
     ] {
-    assert_true(@query_syntax.parse_query(prefix + tail, query_limits()) is Err(_), msg=tail)
+    assert_true(
+      @query_syntax.parse_query(prefix + tail, query_limits()) is Err(_),
+      msg=tail,
+    )
   }
   assert_true(
     @query_syntax.parse_query(

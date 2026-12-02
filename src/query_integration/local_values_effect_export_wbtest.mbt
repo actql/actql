@@ -2,7 +2,7 @@
 // Original installed Local Values dispatcher and an explicit Core test Ledger.
 // This supplies no normal Native backing, authorization or Provider resource.
 fn values_effect_export_fixture(
-  empty? : Bool = false,
+  empty~ : Bool = false,
 ) -> (
   @strategy.CapturedEffectRunDAG,
   @strategy.CapturedEffectInputs,
@@ -68,7 +68,7 @@ fn values_effect_export_test_limits() -> (
 fn values_effect_export_test_index(
   inputs : @strategy.CapturedEffectInputs,
   name : String,
-) -> Int raise {
+) -> Int32 raise {
   for index in 0..<@strategy.captured_effect_local_result_count(inputs) {
     let result = @strategy.captured_effect_local_result_at(inputs, index).unwrap()
     let occurrence = @strategy.captured_any_result_borrow_occurrence(
@@ -419,8 +419,8 @@ test "Result exporter selection keeps Resident bridge ownership and revoked pins
     )
     is Err(
       @strategy.CapturedEffectLocalResultExportIssue::Export(
-        NotCellRepresentation
-      )
+        NotCellRepresentation,
+      ),
     ),
   )
   let managed = execution

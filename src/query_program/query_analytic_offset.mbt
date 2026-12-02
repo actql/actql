@@ -4,8 +4,8 @@
 fn lower_analytic_count(
   construction : Construction,
   expression : @query.Expression,
-  index : Int,
-  max_work : Int,
+  index : Int32,
+  max_work : Int32,
 ) -> @builder.Node raise Abort {
   let mut index = index
   let mut work = 0

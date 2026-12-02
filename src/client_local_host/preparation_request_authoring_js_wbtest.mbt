@@ -1,8 +1,8 @@
 ///|
 fn authoring_request_fixture(
   note : String,
-  current? : () -> Bool = () => true,
-) -> (ClientRequestPreparation[Array[Int]], Array[Int]) raise {
+  current~ : () -> Bool = () => true,
+) -> (ClientRequestPreparation[Array[Int32]], Array[Int32]) raise {
   let document = request_default_document_fixture(1, 0).replace(
     old="\"id\":\"default-document\"",
     new="\"id\":\"default-document\",\"meta\":{\"note\":\"" + note + "\"}",
@@ -96,8 +96,8 @@ test "authoring grow and cached result fence current reentry before constructor"
   action.val = Some(() => {
     action.val = None
     reentry.val = (Ok(prepare_request_program_authoring_context(parent, input)) catch {
-      issue => Err(issue)
-    })
+        issue => Err(issue)
+      })
       is Err(Preparation(WrongPhase)) &&
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase)
   })
@@ -310,7 +310,9 @@ test "Request original normalization and authoring project actual same-parent ca
         },
       ).unwrap()
       let code = if authoring {
-        let result = Ok(prepare_request_program_authoring_context(parent, input)) catch {
+        let result = Ok(
+          prepare_request_program_authoring_context(parent, input),
+        ) catch {
           issue => Err(issue)
         }
         assert_true(result is Err(Preparation(Capacity(Resource(_)))))

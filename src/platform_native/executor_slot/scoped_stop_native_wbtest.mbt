@@ -66,7 +66,7 @@ let scoped_test_pending : Array[NativeScopedExecutorHolder] = []
 #borrow(anchor)
 extern "C" fn scoped_test_foreign_thread(
   anchor : NativeExecutorSlotAnchor,
-) -> Int = "actql_executor_slot_test_anchor_foreign_thread"
+) -> Int32 = "actql_executor_slot_test_anchor_foreign_thread"
 
 ///|
 test "scoped anchor rejects a foreign thread without changing original preparation" {
@@ -204,7 +204,7 @@ test "scoped stop rejects another holder even after both actual children exit" {
 
 ///|
 #borrow(path)
-extern "C" fn scoped_test_replace_slot(path : Bytes, length : Int) -> Int = "actql_executor_slot_test_replace_scoped_slot"
+extern "C" fn scoped_test_replace_slot(path : Bytes, length : Int32) -> Int32 = "actql_executor_slot_test_replace_scoped_slot"
 
 ///|
 test "scoped stop refuses a replaced slot pathname without rebinding the original" {
@@ -251,7 +251,7 @@ test "scoped stop preserves the original Channel close Unknown" {
 #borrow(anchor)
 extern "C" fn scoped_test_anchor_descriptor(
   anchor : NativeExecutorSlotAnchor,
-) -> Int = "actql_executor_slot_test_anchor_descriptor"
+) -> Int32 = "actql_executor_slot_test_anchor_descriptor"
 
 ///|
 test "scoped stop close Unknown cannot close an independent reused descriptor" {

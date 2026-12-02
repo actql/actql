@@ -1,5 +1,5 @@
 ///|
-fn comment_read_subject(kind? : String = "Issue") -> IssueCommentSubject {
+fn comment_read_subject(kind~ : String = "Issue") -> IssueCommentSubject {
   {
     node_id: "S_original",
     number: 7L,
@@ -15,8 +15,8 @@ fn comment_read_subject(kind? : String = "Issue") -> IssueCommentSubject {
 
 ///|
 fn comment_read_body(
-  kind? : String = "Issue",
-  key? : String = "9007199254740993",
+  kind~ : String = "Issue",
+  key~ : String = "9007199254740993",
 ) -> String {
   let repository = "{\"__typename\":\"Repository\",\"id\":\"R_original\",\"databaseId\":13,\"nameWithOwner\":\"o/r\"}"
   "{\"data\":{\"node\":{\"__typename\":\"" +
@@ -33,7 +33,7 @@ fn comment_read_body(
 ///|
 fn read_comment_page(
   body : String,
-  subject? : IssueCommentSubject = comment_read_subject(),
+  subject~ : IssueCommentSubject = comment_read_subject(),
 ) -> Result[GraphqlIssueCommentPage, GraphqlResponseIssue] {
   project_issue_comments_response(
     @utf8.encode(body),

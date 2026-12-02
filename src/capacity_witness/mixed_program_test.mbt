@@ -1,7 +1,9 @@
 // Independent Node proof and witness CIDs, not semantic source attestations.
 
 ///|
-fn mixed_program_fixture(kind : Int) -> (@capacity_witness.WireWitness, @capacity_witness.ProgramProofClaim) {
+fn mixed_program_fixture(
+  kind : Int32,
+) -> (@capacity_witness.WireWitness, @capacity_witness.ProgramProofClaim) {
   let (body, id, proof) = match kind {
     0 =>
       (
@@ -30,11 +32,11 @@ fn mixed_program_fixture(kind : Int) -> (@capacity_witness.WireWitness, @capacit
     _ => abort("unknown fixture")
   }
   let witness = claim_fixture(body, id)
-  let proof = @capacity_witness.bind_program_proof(@utf8.encode(proof), witness, {
-    max_bytes: 4096,
-    max_nodes: 100,
-    max_depth: 5,
-  }).unwrap()
+  let proof = @capacity_witness.bind_program_proof(
+    @utf8.encode(proof),
+    witness,
+    { max_bytes: 4096, max_nodes: 100, max_depth: 5, },
+  ).unwrap()
   (witness, proof)
 }
 
@@ -45,27 +47,52 @@ test "combined closure retains mixed limits and all Program input occurrences" {
   let (source, p2) = mixed_program_fixture(1)
   w[1] = preserved
   w.push(source)
-  let mixed = @capacity_witness.check_mixed_claims(w, mixed_artifacts(), mixed_caps()).unwrap()
+  let mixed = @capacity_witness.check_mixed_claims(
+    w,
+    mixed_artifacts(),
+    mixed_caps(),
+  ).unwrap()
   let result = @capacity_witness.check_mixed_program_claims(mixed, [p2, p1], {
     max_witnesses: 10,
     max_references: 100,
   }).unwrap()
-  assert_true(physical_equal(@capacity_witness.program_claim_mixed(result).unwrap(), mixed))
   assert_true(
-    physical_equal(@capacity_witness.program_claim_arithmetic(result), @capacity_witness.mixed_arithmetic(mixed)),
+    physical_equal(
+      @capacity_witness.program_claim_mixed(result).unwrap(),
+      mixed,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @capacity_witness.program_claim_arithmetic(result),
+      @capacity_witness.mixed_arithmetic(mixed),
+    ),
   )
   assert_eq(
-    @capacity_witness.check_program_claims(@capacity_witness.mixed_arithmetic(mixed), [p1, p2], {
-      max_witnesses: 10,
-      max_references: 100,
-    }).unwrap_err(),
+    @capacity_witness.check_program_claims(
+      @capacity_witness.mixed_arithmetic(mixed),
+      [p1, p2],
+      { max_witnesses: 10, max_references: 100, },
+    ).unwrap_err(),
     MissingProgramProof(0),
   )
-  assert_true(physical_equal(@capacity_witness.program_claim_proof_at(result, 1).unwrap(), p1))
-  assert_true(physical_equal(@capacity_witness.program_claim_proof_at(result, 5).unwrap(), p2))
+  assert_true(
+    physical_equal(
+      @capacity_witness.program_claim_proof_at(result, 1).unwrap(),
+      p1,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @capacity_witness.program_claim_proof_at(result, 5).unwrap(),
+      p2,
+    ),
+  )
   assert_true(@capacity_witness.program_claim_proof_at(result, 0) is None)
   assert_eq(
-    @capacity_witness.program_proof_input_count(@capacity_witness.program_claim_proof_at(result, 5).unwrap()),
+    @capacity_witness.program_proof_input_count(
+      @capacity_witness.program_claim_proof_at(result, 5).unwrap(),
+    ),
     2,
   )
   let references = @capacity_witness.mixed_usage(mixed).0 + 3
@@ -113,7 +140,10 @@ test "combined closure rejects hidden Program input and operand mismatches" {
     (kind, expected) in [
       (
         2,
-        @capacity_witness.ProgramClosureIssue::MissingProgramInput(5, "sha256:" + "f".repeat(64)),
+        @capacity_witness.ProgramClosureIssue::MissingProgramInput(
+          5,
+          "sha256:" + "f".repeat(64),
+        ),
       ),
       (3, @capacity_witness.ProgramClosureIssue::ProgramOperandMismatch(1)),
     ] {
@@ -128,7 +158,11 @@ test "combined closure rejects hidden Program input and operand mismatches" {
       w[1] = bad
       [proof]
     }
-    let mixed = @capacity_witness.check_mixed_claims(w, mixed_artifacts(), mixed_caps()).unwrap()
+    let mixed = @capacity_witness.check_mixed_claims(
+      w,
+      mixed_artifacts(),
+      mixed_caps(),
+    ).unwrap()
     assert_eq(
       @capacity_witness.check_mixed_program_claims(mixed, proofs, {
         max_witnesses: 20,
@@ -137,12 +171,17 @@ test "combined closure rejects hidden Program input and operand mismatches" {
       expected,
     )
   }
-  let mixed = @capacity_witness.check_mixed_claims([mixed_witnesses()[3]], [], mixed_caps()).unwrap()
+  let mixed = @capacity_witness.check_mixed_claims(
+    [mixed_witnesses()[3]],
+    [],
+    mixed_caps(),
+  ).unwrap()
   assert_eq(
-    @capacity_witness.check_mixed_program_claims(mixed, [mixed_program_fixture(0).1], {
-      max_witnesses: 20,
-      max_references: 100,
-    }).unwrap_err(),
+    @capacity_witness.check_mixed_program_claims(
+      mixed,
+      [mixed_program_fixture(0).1],
+      { max_witnesses: 20, max_references: 100, },
+    ).unwrap_err(),
     ForeignProgramProof(0),
   )
 }

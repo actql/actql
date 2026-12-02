@@ -114,10 +114,12 @@ pub fn clear_range_request_json(
   range_canonical(
     {
       "origin": Json(original.origin),
-      "path": Json(("/v4/spreadsheets/" + original.spreadsheet_id + ":batchUpdate")),
+      "path": Json(
+        "/v4/spreadsheets/" + original.spreadsheet_id + ":batchUpdate",
+      ),
       "spreadsheetId": Json(original.spreadsheet_id),
       "sheetId": Json(original.range.sheet_id),
-      "clearedRows": Json((original.range.end_row - original.range.start_row)),
+      "clearedRows": Json(original.range.end_row - original.range.start_row),
       "value": {},
       "target": original.target,
       "marker": Json(request.marker),
@@ -131,7 +133,7 @@ pub fn clear_range_request_json(
 pub fn clear_range_request_outcome(
   binding : ClearRangeBinding,
   request : ClearRangeRequest,
-  status : Int,
+  status : Int32,
   body : Bytes,
 ) -> Result[AppendOutcome, RangeFailure] {
   admit_clear_range_request(binding, request).map(_ => {
@@ -240,7 +242,7 @@ pub fn recover_clear_range_requests(
     effects.length() <= limits.max_cells else {
     return Err(range_failure("SheetsClearRecoveryMismatch"))
   }
-  let by_index : Map[Int, Map[String, Json]] = Map([])
+  let by_index : Map[Int32, Map[String, Json]] = Map([])
   for value in saved {
     guard value is Object(entry) &&
       range_integer(entry.get("memberIndex")) is Some(index) &&

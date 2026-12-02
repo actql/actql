@@ -16,7 +16,7 @@ fn corpus_accepted(
   input : String,
   names : Array[String],
   nullable : Array[Bool],
-  key_count : Int,
+  key_count : Int32,
 ) -> Unit raise {
   let input = corpus_schema(input)
   let j = @relation_join.check(cursor(body), input, input, None, limits()).unwrap()

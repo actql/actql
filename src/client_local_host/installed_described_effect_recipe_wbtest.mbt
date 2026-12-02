@@ -2,9 +2,9 @@
 fn described_recipe_fixture(
   metadata : @execution.ExecutionCapacity,
   target_reads : Bool,
-  request_original? : @execution.ExecutionCapacity? = None,
-  request_output? : @source.ParseLimits? = None,
-  host_input_bytes? : Int? = None,
+  request_original~ : @execution.ExecutionCapacity? = None,
+  request_output~ : @source.ParseLimits? = None,
+  host_input_bytes~ : Int32? = None,
 ) -> Array[@execution.ExecutionCapacity] {
   let zero = @execution.execution_capacity(0L, 0L).unwrap()
   installed_described_effect_recipe_capacities(
@@ -41,12 +41,12 @@ fn described_recipe_fixture(
 
 ///|
 fn described_multiread_fixture(
-  metadata_occurrences : Int,
-  target_occurrences : Int,
+  metadata_occurrences : Int32,
+  target_occurrences : Int32,
   target_on_child : Bool,
   target : @execution.ExecutionCapacity,
-  target_reads? : Bool = true,
-  metadata_on_child? : Bool = false,
+  target_reads~ : Bool = true,
+  metadata_on_child~ : Bool = false,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   let zero = @execution.execution_capacity(0L, 0L).unwrap()
   installed_described_effect_recipe_capacities(

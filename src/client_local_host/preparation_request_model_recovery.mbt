@@ -5,7 +5,7 @@
 // These are existing managed execution units, not an RSS/GC guarantee.
 pub fn request_model_recovery_capacity(
   units : Int64,
-  containers : Int,
+  containers : Int32,
 ) -> @execution.ExecutionCapacity? {
   if units < 0L || units > 2147483647L || containers < 0 {
     return None
@@ -37,9 +37,9 @@ pub fn[I] reserve_request_model_recovery_materials(
   input : I,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
-  count : Int,
-  wire_at : (Int) -> String,
-  containers : Int,
+  count : Int32,
+  wire_at : (Int32) -> String,
+  containers : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard (owner.phase == Open || owner.phase == ModelRecovery) &&
     owner.input is Some(original) &&
@@ -189,10 +189,10 @@ pub fn[I] prepare_request_model_recovery_read_scopes(
   model_limits : @resources.LedgerLimits,
   read_retained_bytes : Array[Int64],
   read_execution_bytes : Array[Int64],
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  quantity_limits? : @resources.QuantityAmounts? = None,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  quantity_limits~ : @resources.QuantityAmounts? = None,
 ) -> Result[
   Array[@publication_host.ClientModelReadScope],
   ClientInstalledManagedRunIssue,
@@ -304,7 +304,7 @@ pub fn[I] prepare_request_model_recovery_read_scopes(
           input,
           r,
           e,
-          Int::max(request_preparation_borrow_limit, max_reservations),
+          Int32::max(request_preparation_borrow_limit, max_reservations),
           max_holdings,
           max_delegations,
         ) {
@@ -442,8 +442,8 @@ pub fn request_model_recovery_effect_compiler_capacity(
 pub fn request_model_recovery_material_capacity(
   wire : String,
   geometry : @decode.SubtreeConstructionGeometry,
-  depth : Int,
-  containers : Int,
+  depth : Int32,
+  containers : Int32,
 ) -> @execution.ExecutionCapacity? {
   if depth < 0 ||
     geometry.nodes < 1 ||
@@ -492,7 +492,7 @@ pub fn request_model_recovery_material_capacity(
 /// Index ownership, observation work and later compiler roles remain separate.
 pub fn request_model_recovery_program_capacity(
   inventory : @syntax.ProgramConstructorInventory,
-  source_depth : Int,
+  source_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard program_structure_generic_inventories(inventory, source_depth)
     is Some(value) &&
@@ -545,7 +545,11 @@ pub fn[I] prepare_request_model_recovery_authoring_context(
     raise Preparation(ForeignOriginal)
   }
   prepare_request_authoring_in_capacity(
-    owner, input, prepared, compiler, owner.capacity,
+    owner,
+    input,
+    prepared,
+    compiler,
+    owner.capacity,
   )
 }
 
@@ -577,7 +581,9 @@ pub fn[I] prepare_request_model_recovery_normalization(
     @publication_host.prepared_client_identity(prepared).parameter_values_cid else {
     raise Preparation(ForeignOriginal)
   }
-  prepare_request_model_recovery_normalization_owned(owner, input, prepared, wire, compiler)
+  prepare_request_model_recovery_normalization_owned(
+    owner, input, prepared, wire, compiler,
+  )
 }
 
 ///|
@@ -835,8 +841,8 @@ fn[I, A] construct_request_model_run_materials_on_request(
   compiled : @publication_host.ClientCompiledRun,
   retained_aliases~ : Int64,
   extra_control_bytes~ : Int64,
-  extra_scratch_bytes? : Int64 = 0L,
-  construct : ((String, Int, Int, Int) -> Bool) -> Result[
+  extra_scratch_bytes~ : Int64 = 0L,
+  construct : ((String, Int32, Int32, Int32) -> Bool) -> Result[
     A,
     ClientRequestProgramPlanIssue,
   ],

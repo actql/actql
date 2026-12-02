@@ -34,12 +34,12 @@ priv struct StoredPortableModelFile {
 fn prepare_portable_model_file_request(
   value : Instance,
   held : StoredMockProjectRequest,
-  environment : Int,
+  environment : Int32,
   configuration : StoredRunConfiguration,
   parent : @local_host.ClientRequestPreparation[@buffers.BufferSlot],
   slot : @buffers.BufferSlot,
   request : @host.ClientRequestIdentity,
-) -> Int {
+) -> Int32 {
   guard held.portable_execution is Some(binding) &&
     binding.request is Some(original) &&
     physical_equal(original, request) &&
@@ -177,7 +177,7 @@ fn prepare_portable_model_file_request(
 
 ///|
 fn portable_model_compute_storage(
-  count : Int,
+  count : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   let bounds = @infer.prepared_composed_bounds_construction()
   if count == 0 {
@@ -276,7 +276,7 @@ fn prepare_portable_submission_execution(
   held : StoredMockProjectRequest,
   configuration : StoredRunConfiguration,
   prepared : @host.PreparedClientProgram,
-) -> Int {
+) -> Int32 {
   guard configuration.sdk is Some({ portable_model: Some(handle), .. }) &&
     configuration.host_current is Some(current) &&
     installed_portable_model_task(value, handle, current) is Some(original) &&
@@ -461,7 +461,7 @@ fn prepare_retained_portable_model(
   held : StoredMockProjectRequest,
   parent : @local_host.ClientRequestPreparation[@buffers.BufferSlot],
   slot : @buffers.BufferSlot,
-) -> Int {
+) -> Int32 {
   match run_configuration_current(value, configuration) {
     Err(code) => return code
     Ok(_) => ()
@@ -544,9 +544,9 @@ fn prepare_retained_portable_model(
 fn retained_sdk_portable_request(
   value : Instance,
   preparation : StoredPreparation,
-  configuration_handle : Int,
+  configuration_handle : Int32,
   configuration : StoredRunConfiguration,
-  submission : Int,
+  submission : Int32,
 ) -> StoredMockProjectRequest? {
   guard preparation.kind == RETAINED_MOCK_REQUEST_KIND &&
     preparation.restoration is None &&
@@ -593,7 +593,7 @@ fn prepare_retained_portable_identity(
   prepared : @host.PreparedClientProgram,
   configuration : StoredRunConfiguration,
   saved : @host.ClientSubmittedJournalEncoding,
-) -> Result[@host.ClientRequestIdentity, Int] {
+) -> Result[@host.ClientRequestIdentity, Int32] {
   guard original.portable_execution is Some(held) else { return Err(-35) }
   if held.request is Some(request) {
     return if @host.client_submission_reference_matches_request(
@@ -650,7 +650,7 @@ fn portable_model_http_wire_bound(
   run : StoredPortableModelRun,
   prepared : @model.ModelPreparedCallSet,
   entry : @model.ModelCallEntry,
-) -> (Int, Int)? {
+) -> (Int32, Int32)? {
   let endpoint = run.profile.endpoint
   let limit = @environment.model_response_profile_limits(run.response_profile)
   guard !endpoint.contains("\n") &&
@@ -674,9 +674,9 @@ fn portable_model_http_wire_bound(
 ///|
 fn portable_model_http_output_original(
   value : Instance,
-  handle : Int,
-  compute : Int,
-) -> (StoredPortableModelRun, StoredPortableModelMember, Int, Int)? {
+  handle : Int32,
+  compute : Int32,
+) -> (StoredPortableModelRun, StoredPortableModelMember, Int32, Int32)? {
   guard value.tasks.get(handle) is Some(record) &&
     record.compute == compute &&
     portable_entry_original(value, record)
@@ -697,9 +697,9 @@ fn portable_model_http_output_original(
 /// until the exact output loan exists and the fresh clock has been checked.
 pub fn portable_model_request_bound(
   nonce : Int64,
-  handle : Int,
-  compute : Int,
-) -> Int {
+  handle : Int32,
+  compute : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     portable_model_http_output_original(value, handle, compute)
     is Some((_, _, bytes, _)) else {
@@ -711,11 +711,11 @@ pub fn portable_model_request_bound(
 ///|
 pub fn reserve_portable_model_request(
   nonce : Int64,
-  handle : Int,
-  compute : Int,
-  physical_ticket : Int,
+  handle : Int32,
+  compute : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.computes.get(compute)
     is Some({ origin: SourceFree(run_handle, _), .. }) &&
@@ -771,10 +771,10 @@ fn portable_model_http_request_wire(
 /// copy only its funded request into the already owned output material.
 pub fn produce_portable_model_request(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-  material : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+  material : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     value.materials.get(material)
@@ -831,10 +831,10 @@ pub fn produce_portable_model_request(
 /// read must use its own fresh instance of this observation.
 pub fn check_portable_model_request(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-  material : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+  material : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     !record.closing &&
@@ -872,10 +872,10 @@ pub fn check_portable_model_request(
 /// Grant exactly one physical worker the entered and durably confirmed request.
 pub fn claim_portable_model_request(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-  material : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+  material : Int32,
+) -> Int32 {
   let code = check_portable_model_request(nonce, handle, clock_input, material)
   if code != 0 {
     return code
@@ -898,11 +898,11 @@ pub fn claim_portable_model_request(
 /// can observe a response. A lost body remains physically uncertain.
 pub fn finish_portable_model_request(
   nonce : Int64,
-  handle : Int,
-  material : Int,
-  input : Int,
-  http_status : Int,
-) -> Int {
+  handle : Int32,
+  material : Int32,
+  input : Int32,
+  http_status : Int32,
+) -> Int32 {
   guard (
       (input == 0 && http_status == 0) ||
       (input > 0 && http_status >= 200 && http_status <= 599)
@@ -936,8 +936,8 @@ pub fn finish_portable_model_request(
 ///|
 fn portable_model_request_worker_active(
   value : Instance,
-  run : Int,
-  material : Int,
+  run : Int32,
+  material : Int32,
 ) -> Bool {
   guard value.runs.get(run) is Some(original) &&
     value.preparations.get(original.preparation)

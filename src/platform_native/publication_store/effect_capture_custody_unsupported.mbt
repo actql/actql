@@ -93,9 +93,9 @@ pub fn Store::prepare_effect_preview_custody(
   _store_authority : String,
   _crypto : @signature.Library,
   _key : Bytes,
-  _max_bytes : Int,
-  _max_nodes : Int,
-  _max_depth : Int,
+  _max_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
 ) -> Result[EffectPreviewCustody, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
@@ -109,9 +109,9 @@ pub fn Store::restore_effect_preview_custody(
   _store_authority : String,
   _crypto : @signature.Library,
   _key : Bytes,
-  _max_bytes : Int,
-  _max_nodes : Int,
-  _max_depth : Int,
+  _max_bytes : Int32,
+  _max_nodes : Int32,
+  _max_depth : Int32,
 ) -> Result[EffectPreviewCustody, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
@@ -189,7 +189,7 @@ pub fn Store::restore_confirmed_effect_checkpoint_custody(
   _store_authority : String,
   _crypto : @signature.Library,
   _key : Bytes,
-  continuation_extent? : @sqlite.NativeJournalHeader? = None,
+  continuation_extent~ : @sqlite.NativeJournalHeader? = None,
 ) -> Result[EffectCheckpointCustody, NativePublicationStoreIssue] {
   ignore(continuation_extent)
   Err(UnsupportedTarget)

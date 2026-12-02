@@ -12,8 +12,8 @@ pub(all) enum TextTimeIssue {
 struct TextTime {
   environment : WireEnvironment
   policy : @text_policy.Policy
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -72,6 +72,6 @@ pub fn text_time_policy(value : TextTime) -> @text_policy.Policy {
 
 ///|
 /// Canonical component bytes and nodes, not retained heap size.
-pub fn text_time_usage(value : TextTime) -> (Int, Int) {
+pub fn text_time_usage(value : TextTime) -> (Int32, Int32) {
   (value.bytes, value.nodes)
 }

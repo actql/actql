@@ -57,7 +57,8 @@ test "same parent backs original Local child before entry across both one-byte-s
     assert_true(
       (Ok(prepare_program_check_source_local_entry(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase),
+      })
+      is Err(WrongPhase),
     )
     assert_true(
       @resources.begin_preparation_phase_work64(
@@ -119,8 +120,9 @@ test "Local entrance current callback cannot reenter or construct a child after 
       flags.val += 1
     }
     if (Ok(prepare_program_check_source_local_entry(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase) {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 2
     }
     if (Ok(take_program_check_source_registration(owner)) catch {

@@ -31,9 +31,9 @@ pub(all) struct Field {
 ///|
 #derive(Eq, Debug)
 pub(all) struct ParseLimits {
-  max_input_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_input_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -41,9 +41,9 @@ pub(all) struct ParseLimits {
 /// Input bytes include BOM, whitespace and comments; depth counts containers.
 #derive(Eq, Debug)
 pub(all) struct ParseUsage {
-  input_bytes : Int
-  nodes : Int
-  depth : Int
+  input_bytes : Int32
+  nodes : Int32
+  depth : Int32
 }
 
 ///|
@@ -58,7 +58,7 @@ pub(all) struct ParsedSource {
 #derive(Eq, Debug)
 pub(all) enum PathSegment {
   Key(String)
-  Index(Int)
+  Index(Int32)
 }
 
 ///|
@@ -97,8 +97,8 @@ pub(all) enum ParseIssue {
 #derive(Eq, Debug)
 pub(all) enum ParseLocation {
   Source(Span)
-  ByteOffset(Int)
-  Utf16Offset(Int)
+  ByteOffset(Int32)
+  Utf16Offset(Int32)
   Unavailable
 }
 

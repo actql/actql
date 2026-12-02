@@ -13,7 +13,7 @@ priv struct StoredSDKFileManaged {
 fn sdk_file_physical_claim(
   value : Instance,
   custody : StoredPhysicalStart,
-) -> (Int, StoredSDKFileStart)? {
+) -> (Int32, StoredSDKFileStart)? {
   guard custody.sdk_step is Some(handle) &&
     value.materials.get(handle) is Some(material) &&
     !material.closing &&
@@ -29,11 +29,11 @@ fn sdk_file_physical_claim(
 ///|
 fn check_sdk_file_physical_start(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   custody : StoredPhysicalStart,
-  step : Int,
+  step : Int32,
   claim : StoredSDKFileStart,
-) -> Int {
+) -> Int32 {
   guard custody.invoked &&
     claim.observed is Some(_) &&
     custody.file_managed is Some(managed) &&
@@ -51,11 +51,11 @@ fn check_sdk_file_physical_start(
 ///|
 fn adopt_sdk_file_physical_start(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   custody : StoredPhysicalStart,
-  step : Int,
+  step : Int32,
   claim : StoredSDKFileStart,
-) -> Int {
+) -> Int32 {
   if custody.invoked {
     return check_sdk_file_physical_start(value, handle, custody, step, claim)
   }
@@ -118,7 +118,7 @@ fn adopt_sdk_file_physical_start(
 fn retire_sdk_file_physical_start(
   value : Instance,
   custody : StoredPhysicalStart,
-) -> Int {
+) -> Int32 {
   guard custody.file_managed is Some(managed) else { return 0 }
   if managed.capture_work is Some(_) || managed.source.csv_read is Some(_) {
     return -9

@@ -11,7 +11,10 @@ test "aggregate WHERE owns a separate parsed predicate" {
       Some(Group(_, projections, _)) => {
         let filter = projections[0].aggregate.unwrap().filter.unwrap()
         assert_true(
-          @query_syntax.expression_node(filter, @query_syntax.expression_root(filter)).unwrap().kind
+          @query_syntax.expression_node(
+            filter,
+            @query_syntax.expression_root(filter),
+          ).unwrap().kind
           is Binary(">", _, _),
         )
       }
@@ -32,7 +35,8 @@ test "aggregate WHERE rejects missing and duplicated predicates with syntax reas
       "SELECT ARRAY_AGG(1 WHERE TRUE IGNORE NULLS ORDER BY 1) AS ids",
     ] {
     assert_true(
-      @query_syntax.parse_query(source, query_limits()) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_query(source, query_limits())
+      is Err({ issue: Syntax(_), .. }),
       msg=source,
     )
   }

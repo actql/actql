@@ -3,14 +3,14 @@
 // Provider and Scope byte frames are explicit logical component ports, not a
 // complete physical Model/Host recipe, permission or normal runtime acceptance.
 fn expected_request_model_scope_controls(
-  reservations : Int,
-  holdings : Int,
-  delegations : Int,
+  reservations : Int32,
+  holdings : Int32,
+  delegations : Int32,
 ) -> Int64 {
   // Same independently counted eight-role ordinary census before Model growth.
   let initial = @resources.preparation_inventory_initial_control_slots(8, 0, 0).unwrap()
   let selected = @resources.preparation_inventory_initial_control_slots(
-    Int::max(8, reservations),
+    Int32::max(8, reservations),
     holdings,
     delegations,
   ).unwrap()
@@ -31,14 +31,14 @@ fn expected_request_model_scope_controls(
 
 ///|
 fn request_effect_model_plan_fixture(
-  current? : () -> Bool = () => true,
-  model_initial? : Bool = true,
-  configure_quantities? : Bool = true,
-  catalog_registry_count? : Int = 0,
-  selected_planning_work? : Int? = None,
+  current~ : () -> Bool = () => true,
+  model_initial~ : Bool = true,
+  configure_quantities~ : Bool = true,
+  catalog_registry_count~ : Int32 = 0,
+  selected_planning_work~ : Int32? = None,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   ClientInstalledEffectManagedPlan,
   @publication_host.ClientRequestIdentity,
   @resources.PreparationBodyBorrow[
@@ -429,7 +429,7 @@ test "same Request Model Scope refuses a replacement Plan equal Request and fore
   @resources.return_preparation_body_borrow(construction).unwrap() |> ignore
   let foreign_input = [1]
   let foreign_ledger = @resources.create_ledger(selected.limits).unwrap()
-  let foreign : @resources.PreparationCapacity[Array[Int], Unit] = @resources.reserve_preparation_capacity_inventory(
+  let foreign : @resources.PreparationCapacity[Array[Int32], Unit] = @resources.reserve_preparation_capacity_inventory(
     foreign_ledger,
     foreign_input,
     3L,
@@ -525,9 +525,9 @@ test "Model Scope closing inside original adoption current leaves the same Reque
     is Err(
       Resource(
         @resources.ImportedChildLedgerIssue::Resource(
-          @resources.ClosedReservation
-        )
-      )
+          @resources.ClosedReservation,
+        ),
+      ),
     ),
   )
   assert_true(acknowledged.val)

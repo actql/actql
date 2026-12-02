@@ -1,5 +1,5 @@
 ///|
-fn content_test_wire(extra? : String = "") -> String {
+fn content_test_wire(extra~ : String = "") -> String {
   "{\"bucket\":\"bucket\",\"name\":\"in/é%2F.csv\",\"generation\":\"9007199254740993\",\"metageneration\":\"9007199254740995\",\"size\":\"9\",\"contentType\":\"text/csv\",\"crc32c\":\"4waSgw==\"" +
   extra +
   "}"
@@ -8,7 +8,7 @@ fn content_test_wire(extra? : String = "") -> String {
 ///|
 fn content_test_read(
   wire : String,
-  maximum? : Int64 = 9L,
+  maximum~ : Int64 = 9L,
 ) -> Result[String, ContentMetadataIssue] {
   content_metadata_json(
     @utf8.encode(wire),

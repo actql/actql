@@ -6,7 +6,7 @@ fn retained_holder_review_policy(
   journal : @dispatch_journal.Journal,
   inputs : @strategy.CapturedEffectInputs,
   invocation : @publication.PublicationContract,
-  mapped_create? : Bool = false,
+  mapped_create~ : Bool = false,
 ) -> @effect_provider.NativeResidentEffectReviewPolicy raise {
   let dispatch = @resident.resident_retained_consumer_request(holder)
   let mut result_index = -1
@@ -130,7 +130,7 @@ fn retained_holder_provider_review(
   producer : @resident.ResidentEffectProducerCapture,
   receiver : @host.ClientEffectLocalResultArtifact,
   imported : @host.ClientEffectImportedEvidence,
-  root_index : Int,
+  root_index : Int32,
   root_path : String,
   name : String,
   owned_context : @resident.ResidentEffectReviewInputContext,

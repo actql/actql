@@ -17,7 +17,7 @@ fn global_count_input_available(input : BoundedGlobalCountInput) -> Bool {
 fn global_count_input_matches(
   input : BoundedGlobalCountInput,
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
 ) -> Bool {
   match input {
     CompletedGlobalCountInput(read) =>
@@ -36,7 +36,7 @@ fn global_count_input_schema(input : BoundedGlobalCountInput) -> @schema.Schema 
 }
 
 ///|
-fn global_count_input_count(input : BoundedGlobalCountInput) -> Int {
+fn global_count_input_count(input : BoundedGlobalCountInput) -> Int32 {
   match input {
     CompletedGlobalCountInput(read) => producer_read_row_count(read)
     SuppliedGlobalCountInput(read) => supplied_relation_read_row_count(read)
@@ -46,8 +46,8 @@ fn global_count_input_count(input : BoundedGlobalCountInput) -> Int {
 ///|
 fn global_count_input_cell(
   input : BoundedGlobalCountInput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Value? {
   match input {
     CompletedGlobalCountInput(read) => producer_read_cell(read, row, column)
@@ -61,8 +61,8 @@ fn global_count_input_cell(
 // error, absence is presence metadata, and neither becomes a NULL value.
 fn global_count_input_charge_cell(
   input : BoundedGlobalCountInput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Result[Value?, BoundedBindingRowsIssue] {
   bounded_binding_input_charge_cell(
     match input {
@@ -77,8 +77,8 @@ fn global_count_input_charge_cell(
 ///|
 fn global_count_input_admitted_cell(
   input : BoundedGlobalCountInput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.Value? {
   match input {
     CompletedGlobalCountInput(read) =>
@@ -135,34 +135,34 @@ priv struct BoundedGlobalCountState {
   mut port : TrustedOutputPort[Unit]?
   mut port_preparation : TrustedOutputPreparation?
   mut phase : BoundedGlobalCountPhase
-  mut ordinals : Array[Int]
+  mut ordinals : Array[Int32]
   mut input_names : Array[String]
   mut key_names : Array[@schema.FieldName]
   mut key_orders : Array[ColumnOrder]
   comparison : BoundedRowComparison
   engine : @bounded.Control
   mut sort_execution : BoundedIndexSort?
-  mut sorted_indices : Array[Int]?
+  mut sorted_indices : Array[Int32]?
   mut aggregate_names : Array[String]
-  mut aggregate_columns : Array[Int?]
-  mut counts : Array[Int]
-  mut output_columns : Array[(Bool, Int)]
-  mut field : Int
+  mut aggregate_columns : Array[Int32?]
+  mut counts : Array[Int32]
+  mut output_columns : Array[(Bool, Int32)]
+  mut field : Int32
   mut metadata_lookup : RowMetadataLookup?
   mut name_charge : RowNameCharge?
-  mut metadata_column : Int?
-  mut metadata_part : Int
-  mut output_scan : Int
-  mut output_offset : Int
-  mut charge_row : Int
-  mut charge_column : Int
+  mut metadata_column : Int32?
+  mut metadata_part : Int32
+  mut output_scan : Int32
+  mut output_offset : Int32
+  mut charge_row : Int32
+  mut charge_column : Int32
   mut charge_open : Bool
   mut charge_measure : SteppedValueMeasure?
-  mut row : Int
-  mut group_start : Int
-  mut representative : Int
+  mut row : Int32
+  mut group_start : Int32
+  mut representative : Int32
   mut boundary_checked : Bool
-  mut aggregate : Int
+  mut aggregate : Int32
   mut row_open : Bool
   mut output_row_open : Bool
   mut output_field_started : Bool
@@ -220,20 +220,20 @@ pub enum BoundedGlobalCountPoll {
   BoundedGlobalCountFailed(
     BoundedGlobalCountIssue,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   BoundedGlobalCountStopped(
     @bounded.StopReason,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
 }
 
 ///|
 fn global_count_failure(
   issue : BoundedGlobalCountIssue,
-  progress : Int,
-  used : Int,
+  progress : Int32,
+  used : Int32,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedGlobalCountIssue] {
   @bounded.Failed(issue, progress, used)
 }
@@ -312,7 +312,7 @@ fn cleanup_bounded_global_count_state(state : BoundedGlobalCountState) -> Bool {
 fn global_count_metadata_column(
   state : BoundedGlobalCountState,
   field : @schema.FieldName,
-) -> Result[Int?, RowIssue] {
+) -> Result[Int32?, RowIssue] {
   if state.metadata_column is Some(column) {
     return Ok(Some(column))
   }
@@ -346,7 +346,7 @@ fn global_count_metadata_column(
 fn global_count_metadata_name(
   state : BoundedGlobalCountState,
   name : String,
-  entry : Int,
+  entry : Int32,
 ) -> Result[Bool, RowIssue] {
   if state.name_charge is None {
     guard start_row_name_charge(name, state.workspace) is Some(cursor) else {
@@ -405,7 +405,7 @@ fn global_count_name_value(
 ///|
 fn bounded_global_count_step(
   state : BoundedGlobalCountState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedGlobalCountIssue] {
   let mut used = 0
@@ -1167,13 +1167,13 @@ fn start_bounded_global_count_with_input(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : BoundedGlobalCountInput,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue] {
   if max_rows < 1 ||
     max_work < 0 ||
@@ -1314,13 +1314,13 @@ pub fn start_bounded_global_count(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue] {
   start_bounded_global_count_with_input(
     engine,
@@ -1341,13 +1341,13 @@ pub fn start_bounded_global_count_supplied(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : SuppliedRelationRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedGlobalCountExecution, BoundedGlobalCountIssue] {
   start_bounded_global_count_with_input(
     engine,
@@ -1366,7 +1366,7 @@ pub fn start_bounded_global_count_supplied(
 ///|
 pub fn advance_bounded_global_count(
   value : BoundedGlobalCountExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedGlobalCountPoll, BoundedGlobalCountIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

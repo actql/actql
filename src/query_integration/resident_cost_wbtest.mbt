@@ -307,7 +307,7 @@ test "resident comparison releases last-use tables only after reserving output" 
 ///|
 fn verify_resident_cost(
   database_bytes : Int64,
-  resident_selected? : Bool = true,
+  resident_selected~ : Bool = true,
 ) -> Unit raise {
   let (run, _issuer) = captured_graph_fixture()
   let registry = search_registry()

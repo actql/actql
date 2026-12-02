@@ -21,14 +21,14 @@ test "normal actual intent finish retains the original SQL compiler continuation
   |> ignore
   client_program_finish_request_submitted_intent(parent, receipt).unwrap()
   let checked = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    source,
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      receipt,
+      source,
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(
@@ -82,14 +82,14 @@ test "normal native Program after original intent keeps typed preparation and or
   client_program_finish_request_submitted_intent(parent, receipt).unwrap()
   let intent = client_program_request_submitted_intent_original(parent, receipt).unwrap()
   let checked = client_program_prepare_request_native_computation(
-    parent,
-    receipt,
-    request_diagnostic_test_json(document),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      receipt,
+      request_diagnostic_test_json(document),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(

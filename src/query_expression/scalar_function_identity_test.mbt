@@ -1,7 +1,7 @@
 ///|
 fn scalar_identity_name(
   value : String,
-  quoted? : Bool = false,
+  quoted~ : Bool = false,
 ) -> Array[@query.NamePart] {
   [{ value, quoted, }]
 }

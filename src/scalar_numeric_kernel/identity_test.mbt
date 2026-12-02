@@ -11,7 +11,10 @@ test "portable numeric identity counterexample 0: exp" {
 
 ///|
 test "portable numeric identity counterexample 1: ln" {
-  assert_eq(@scalar_numeric_kernel.ln(8.955102088495668).reinterpret_as_uint64(), 0x400189ac70cbeb70UL)
+  assert_eq(
+    @scalar_numeric_kernel.ln(8.955102088495668).reinterpret_as_uint64(),
+    0x400189ac70cbeb70UL,
+  )
 }
 
 ///|
@@ -24,22 +27,34 @@ test "portable numeric identity counterexample 2: ln" {
 
 ///|
 test "portable numeric identity counterexample 3: ln" {
-  assert_eq(@scalar_numeric_kernel.ln(43.64301119989392).reinterpret_as_uint64(), 0x400e35561db2a5acUL)
+  assert_eq(
+    @scalar_numeric_kernel.ln(43.64301119989392).reinterpret_as_uint64(),
+    0x400e35561db2a5acUL,
+  )
 }
 
 ///|
 test "portable numeric identity counterexample 4: ln" {
-  assert_eq(@scalar_numeric_kernel.ln(93.3951804061785).reinterpret_as_uint64(), 0x401225b95140bd10UL)
+  assert_eq(
+    @scalar_numeric_kernel.ln(93.3951804061785).reinterpret_as_uint64(),
+    0x401225b95140bd10UL,
+  )
 }
 
 ///|
 test "portable numeric identity counterexample 5: ln" {
-  assert_eq(@scalar_numeric_kernel.ln(20.90108389454774).reinterpret_as_uint64(), 0x40085183324a30f2UL)
+  assert_eq(
+    @scalar_numeric_kernel.ln(20.90108389454774).reinterpret_as_uint64(),
+    0x40085183324a30f2UL,
+  )
 }
 
 ///|
 test "portable numeric identity counterexample 6: ln" {
-  assert_eq(@scalar_numeric_kernel.ln(43.83775473204472).reinterpret_as_uint64(), 0x400e3e7462d43664UL)
+  assert_eq(
+    @scalar_numeric_kernel.ln(43.83775473204472).reinterpret_as_uint64(),
+    0x400e3e7462d43664UL,
+  )
 }
 
 ///|

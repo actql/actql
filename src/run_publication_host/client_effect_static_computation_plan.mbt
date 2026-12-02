@@ -7,9 +7,9 @@
 pub fn client_effect_static_computation_plan_view(
   prepared : PreparedClientEffectComputation,
   compiled : ClientEffectCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientInteractivePlanIssue] {
   if !physical_equal(compiled.owner, prepared) {
     return Err(ClientInteractivePlanIssue::ForeignCompilation)
@@ -33,8 +33,8 @@ pub fn preflight_client_effect_compute_steps(
   ledger : @resources.Ledger,
   map : @publication.RunEvidenceValue,
   map_cid : String,
-  max_work : Int,
-  observe_step? : ((Int, String) -> Unit)? = None,
+  max_work : Int32,
+  observe_step~ : ((Int32, String) -> Unit)? = None,
 ) -> Result[String?, @strategy.CapturedTaskControlIssue] {
   let checked = prepared_client_effect_run_graph(bound)
   let graph = @strategy.checked_effect_run_graph(checked)
@@ -85,9 +85,9 @@ pub fn preflight_client_effect_compute_steps(
 ///|
 fn scan_effect_compute_entry(
   steps : @canonical.FrozenArray[@canonical.CanonicalValue],
-  task_count : Int,
-  find_task : (Int, Int) -> Int?,
-  observe_step? : ((Int, String) -> Unit)? = None,
+  task_count : Int32,
+  find_task : (Int32, Int32) -> Int32?,
+  observe_step~ : ((Int32, String) -> Unit)? = None,
 ) -> Result[String?, @strategy.CapturedTaskControlIssue] {
   let mut entry_step = None
   let mut matched = 0

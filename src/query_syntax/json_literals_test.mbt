@@ -15,11 +15,17 @@ test "JSON literal preserves decoded text without guessing a scalar value" {
       JsonLiteral(expected),
     )
     assert_eq(
-      @query_syntax.expression_node(expression, @query_syntax.expression_root(expression)).unwrap().start,
+      @query_syntax.expression_node(
+        expression,
+        @query_syntax.expression_root(expression),
+      ).unwrap().start,
       0,
     )
     assert_eq(
-      @query_syntax.expression_node(expression, @query_syntax.expression_root(expression)).unwrap().end,
+      @query_syntax.expression_node(
+        expression,
+        @query_syntax.expression_root(expression),
+      ).unwrap().end,
       text.length(),
     )
   }
@@ -40,9 +46,13 @@ test "JSON literal type prefix does not turn identifiers or parameters into JSON
   for text in ["JSON '{' '\"a\":1}' 'extra'", "JSON '{}' '{}'"] {
     // Syntax owns the typed string. JSON admission owns trailing JSON data.
     let expression = @query_syntax.parse_expression(text, expression_limits()).unwrap()
-    assert_true(kind(expression, @query_syntax.expression_root(expression)) is JsonLiteral(_))
+    assert_true(
+      kind(expression, @query_syntax.expression_root(expression))
+      is JsonLiteral(_),
+    )
   }
   assert_true(
-    @query_syntax.parse_expression("JSON '{}'\"{}\"", expression_limits()) is Err(_),
+    @query_syntax.parse_expression("JSON '{}'\"{}\"", expression_limits())
+    is Err(_),
   )
 }

@@ -22,9 +22,9 @@ struct CompletedRelationSnapshotPreparation {
   logical_body : Bool
   workspace : RowWorkspace
   mut phase : CompletedSnapshotPhase
-  mut row : Int
-  mut column : Int
-  mut field : Int
+  mut row : Int32
+  mut column : Int32
+  mut field : Int32
   mut fields : Array[String]
   mut wire : String?
   mut closed : Bool
@@ -37,11 +37,11 @@ struct CompletedRelationSnapshotPreparation {
 pub fn start_completed_relation_export_snapshot(
   stream : CompletedOutputExport,
   receipt : CompletedRelationExportReceipt,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace_slots : Int,
-  logical_body? : Bool = false,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace_slots : Int32,
+  logical_body~ : Bool = false,
 ) -> Result[CompletedRelationSnapshotPreparation, CompletedExportIssue] {
   guard receipt.rows.source is Some(source) else { return Err(Closed) }
   if !physical_equal(stream.export_identity, receipt.rows.export_identity) {
@@ -221,8 +221,8 @@ fn CompletedRelationSnapshotPreparation::step(
 ///|
 pub fn CompletedRelationSnapshotPreparation::advance(
   self : CompletedRelationSnapshotPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), CompletedExportIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), CompletedExportIssue] {
   if quantum < 1 || self.advancing {
     return Err(Closed)
   }
@@ -231,7 +231,7 @@ pub fn CompletedRelationSnapshotPreparation::advance(
     return Err(issue)
   }
   self.advancing = true
-  let result = (fn() -> Result[(Bool, Int), CompletedExportIssue] {
+  let result = (fn() -> Result[(Bool, Int32), CompletedExportIssue] {
     let mut used = 0
     while used < quantum && !(self.phase is Done) {
       if completed_snapshot_available(self) is Err(issue) {

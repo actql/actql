@@ -1,11 +1,11 @@
 ///|
 pub(all) struct DescriptionLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_fields : Int
-  max_name_bytes : Int
-  max_schema_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_fields : Int32
+  max_name_bytes : Int32
+  max_schema_bytes : Int32
 }
 
 ///|
@@ -60,8 +60,8 @@ pub struct TableDescription {
 
 ///|
 priv struct DescriptionBudget {
-  mut fields : Int
-  mut names : Int
+  mut fields : Int32
+  mut names : Int32
 }
 
 ///|
@@ -75,7 +75,7 @@ fn valid_limits(limits : DescriptionLimits) -> Bool {
 }
 
 ///|
-fn name_size(value : String, maximum : Int) -> Int? {
+fn name_size(value : String, maximum : Int32) -> Int32? {
   if value.is_empty() || value.contains("\u0000") {
     return None
   }
@@ -90,7 +90,7 @@ pub fn table_target(
   project : String,
   dataset : String,
   table : String,
-  max_name_bytes : Int,
+  max_name_bytes : Int32,
 ) -> Result[TableTarget, DescriptionIssue] {
   if max_name_bytes <= 0 {
     return Err(InvalidLimits)
@@ -174,7 +174,7 @@ fn describe_fields(
   cursor : @decode.Cursor,
   budget : DescriptionBudget,
   limits : DescriptionLimits,
-  depth : Int,
+  depth : Int32,
 ) -> Result[Array[ColumnDescription], DescriptionIssue] {
   guard @decode.array_length(cursor) is Some(count) else {
     return Err(InvalidResponse)
@@ -202,7 +202,7 @@ fn describe_column(
   cursor : @decode.Cursor,
   budget : DescriptionBudget,
   limits : DescriptionLimits,
-  depth : Int,
+  depth : Int32,
 ) -> Result[ColumnDescription, DescriptionIssue] {
   if budget.fields == 0 {
     return Err(DescriptionLimit)
@@ -470,14 +470,14 @@ pub fn description_matches_target(
 }
 
 ///|
-pub fn description_column_count(value : TableDescription) -> Int {
+pub fn description_column_count(value : TableDescription) -> Int32 {
   value.columns.length()
 }
 
 ///|
 pub fn description_column(
   value : TableDescription,
-  index : Int,
+  index : Int32,
 ) -> ColumnDescription? {
   value.columns.get(index)
 }

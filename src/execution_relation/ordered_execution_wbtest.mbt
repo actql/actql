@@ -2,7 +2,7 @@
 fn execution_for(
   sequence : @lower.PreparedSequence,
   work : Int64,
-  limits? : LogicalLimits? = None,
+  limits~ : LogicalLimits? = None,
 ) -> OrderedExecution raise {
   guard @lower.sequence_step(sequence, 1) is Some(@lower.RowStep(kernel)) else {
     fail("kernel")

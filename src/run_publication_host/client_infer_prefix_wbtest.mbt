@@ -1,6 +1,6 @@
 ///|
 fn client_infer_prefix_test_environment(
-  host_items? : Int = 1000,
+  host_items~ : Int32 = 1000,
 ) -> (String, @checked.CheckEnvironment) {
   // Reuse the independently hashed ModelTask typing vector. These dependency
   // CIDs prove installation identity, not provider or egress authority.
@@ -35,13 +35,13 @@ fn client_infer_prefix_test_environment(
 
 ///|
 fn client_infer_prefix_test_program(
-  result_fields? : String = "[\"id\",\"outcome\",\"value\"]",
-  strict? : Bool = false,
-  host_items? : Int = 1000,
-  item_guard? : String = "",
-  input_rows? : String = "[{\"id\":\"a\",\"text\":\"hello\"}]",
-  parameters? : String = "",
-  supplied? : @decode.Cursor? = None,
+  result_fields~ : String = "[\"id\",\"outcome\",\"value\"]",
+  strict~ : Bool = false,
+  host_items~ : Int32 = 1000,
+  item_guard~ : String = "",
+  input_rows~ : String = "[{\"id\":\"a\",\"text\":\"hello\"}]",
+  parameters~ : String = "",
+  supplied~ : @decode.Cursor? = None,
 ) -> PreparedClientProgram {
   let (_, environment) = client_infer_prefix_test_environment(host_items~)
   let source =
@@ -183,15 +183,15 @@ test "Infer prefix compilation preserves the checked owner and pure limits" {
   assert_true(
     issue_prepared_client_task_fragment(prepared, 0, limits, 100000, 10000, 100)
     is Err(
-      Pipeline(Sequence(@lower.KernelFailure(2, @lower.MissingKernelNode)))
+      Pipeline(Sequence(@lower.KernelFailure(2, @lower.MissingKernelNode))),
     ),
   )
   assert_true(
     issue_prepared_client_task_plan_graph(prepared, limits, 100000, 10000, 100)
     is Err(
       Fragment(
-        Pipeline(Sequence(@lower.KernelFailure(2, @lower.MissingKernelNode)))
-      )
+        Pipeline(Sequence(@lower.KernelFailure(2, @lower.MissingKernelNode))),
+      ),
     ),
   )
 }

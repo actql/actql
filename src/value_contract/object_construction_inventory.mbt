@@ -10,8 +10,8 @@ pub(all) struct ObjectConstructionInventory {
 
 ///|
 pub fn object_construction_inventory(
-  fields : Int,
-  max_name_utf16_units : Int,
+  fields : Int32,
+  max_name_utf16_units : Int32,
 ) -> ObjectConstructionInventory? {
   if fields < 0 || max_name_utf16_units < 0 {
     return None
@@ -46,8 +46,8 @@ pub fn object_construction_inventory(
 
 ///|
 pub fn object_retained_construction_extent(
-  fields : Int,
-  instances : Int,
+  fields : Int32,
+  instances : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if fields < 0 || instances < 0 {
     return None

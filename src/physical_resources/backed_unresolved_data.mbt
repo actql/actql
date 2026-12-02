@@ -3,8 +3,8 @@
 /// borrow, launch/stop/settle permission or journal lookup key is exported.
 #derive(Eq, Debug)
 pub(all) struct BackedExecutionCumulativeData {
-  planning_work : Int
-  attempts : Int
+  planning_work : Int32
+  attempts : Int32
   transferred_bytes : Int64
   uncertain_transfer_bytes : Int64
 }
@@ -14,10 +14,10 @@ pub(all) struct BackedExecutionCumulativeData {
 /// actual retirement; none is spent work or a transferable allowance.
 #derive(Eq, Debug)
 pub(all) struct BackedExecutionOccupationData {
-  holdings : Int
-  reserved_attempts : Int
-  live_reservations : Int
-  live_delegations : Int
+  holdings : Int32
+  reserved_attempts : Int32
+  live_reservations : Int32
+  live_delegations : Int32
 }
 
 ///|

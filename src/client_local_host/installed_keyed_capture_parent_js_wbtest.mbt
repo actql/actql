@@ -2,9 +2,9 @@
 // Actual Request check/compiler/adoption and unknown-row Source declaration.
 // Currentness and physical installation are component ports, not public ACKs.
 fn keyed_capture_parent_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
+  ClientRequestPreparation[Array[Int32]],
   ClientInstalledManagedRun,
   ClientInstalledManagedCapturePlan,
   @row_source_host.RowDeclaration,

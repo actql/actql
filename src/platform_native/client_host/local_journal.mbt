@@ -64,7 +64,7 @@ fn NativeLocalAdoptionSession::journal_filename(
 fn NativeLocalAdoptionSession::prepare_journal_file_original(
   self : NativeLocalAdoptionSession,
   crypto : @crypto.Library,
-  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  construction~ : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[NativeLocalJournalFileOriginal, NativeLocalAdoptionIssue] {
   match self.stage_configuration(construction~) {
     Ok(_) => ()
@@ -153,9 +153,9 @@ pub fn NativeLocalAdoptionSession::open_journal(
   library : @sqlite.Library,
   crypto : @crypto.Library,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue] {
   self.open_journal_selected(
     library,
@@ -177,12 +177,12 @@ fn NativeLocalAdoptionSession::open_journal_selected(
   library : @sqlite.Library,
   crypto : @crypto.Library,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
   signing : Array[NativeLocalSigningInstallationSelection],
-  initial_signing? : NativeLocalInitialSigningMaterial? = None,
-  initial_policy? : @host.ClientLocalSigningBootstrapPolicy? = None,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  initial_signing~ : NativeLocalInitialSigningMaterial? = None,
+  initial_policy~ : @host.ClientLocalSigningBootstrapPolicy? = None,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue] {
   if !valid_local_journal_options(
       ttl_ms,
@@ -256,11 +256,11 @@ fn NativeLocalAdoptionSession::bind_journal(
   ownership : @filesystem.NativeFileOwnership,
   selection : @host.ClientLocalJournalAdoptionSelection,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   signing : Array[NativeLocalSigningInstallationSelection],
   initial_signing : NativeLocalInitialSigningMaterial?,
   initial_policy : @host.ClientLocalSigningBootstrapPolicy?,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue] {
   let adoption_body = native_journal_adoption_row(selection).row.body
   let first = selection is @host.InitializeOriginal(_)
@@ -349,7 +349,7 @@ fn NativeLocalAdoptionSession::bind_journal(
 fn local_adoption_row(
   database : @sqlite.Database,
   body : Bytes,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   local_adoption_original_row(database, body, reads~).map(_ => ())
 }
@@ -360,7 +360,7 @@ fn local_adoption_row(
 fn local_adoption_original_row(
   database : @sqlite.Database,
   body : Bytes,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[@sqlite.NativeJournalEntry, NativeLocalAdoptionIssue] {
   guard scan_client_journal_value(database, "client_local_adoption", "", reads)
     is Ok(first) &&
@@ -490,9 +490,9 @@ fn NativeLocalHostConnection::close_journal_session(
 ///|
 fn valid_local_journal_options(
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> Bool {
   !(!valid_epoch_clock(ttl_ms) ||
   ttl_ms < 1.0 ||
@@ -509,8 +509,8 @@ fn valid_local_journal_options(
 fn local_journal_related_issuance_count(
   body : Bytes,
   revision : Int64,
-  max_records : Int,
-) -> Result[Int, NativeClientRunJournalIssue] {
+  max_records : Int32,
+) -> Result[Int32, NativeClientRunJournalIssue] {
   if max_records < 1 {
     return Err(CustodyLost)
   }
@@ -529,8 +529,8 @@ fn local_journal_related_issuance_count(
 // Refuse an actual exhausted Int counter BEFORE insertion or issued CAS.
 // A larger future policy product alone is not a reason to reject the policy.
 fn local_journal_related_append_available(
-  count : Int,
-  max_records : Int,
+  count : Int32,
+  max_records : Int32,
 ) -> Bool {
   max_records > 0 &&
   count >= 0 &&

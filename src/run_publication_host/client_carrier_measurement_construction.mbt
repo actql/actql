@@ -6,28 +6,28 @@
 /// controls must be composed independently, as indicated by the named fields.
 #derive(Eq, Debug)
 pub(all) struct ClientCarrierMeasurementConstruction {
-  value_nodes : Int
-  depth : Int
-  max_contract_nodes : Int
-  graph_nodes : Int
+  value_nodes : Int32
+  depth : Int32
+  max_contract_nodes : Int32
+  graph_nodes : Int32
   graph_branch : Bool
-  graph_edges : Int
-  max_graph_keys : Int
-  max_graph_labels : Int
+  graph_edges : Int32
+  max_graph_keys : Int32
+  max_graph_labels : Int32
   reference_name_headers : Int64
   reference_name_utf16 : Int64
   max_reference_name_utf16 : Int64
-  presence_fields : Int?
+  presence_fields : Int32?
 }
 
 ///|
 priv struct CarrierMeasurementScan {
-  max_depth : Int
+  max_depth : Int32
   mut nodes : Int64
-  mut depth : Int
-  mut contracts : Int
-  mut keys : Int
-  mut labels : Int
+  mut depth : Int32
+  mut contracts : Int32
+  mut keys : Int32
+  mut labels : Int32
   mut name_headers : Int64
   mut name_units : Int64
   mut max_name : Int64
@@ -37,7 +37,7 @@ priv struct CarrierMeasurementScan {
 fn carrier_measurement_contract(
   scan : CarrierMeasurementScan,
   contract : @contract.Contract,
-  enclosing : Int,
+  enclosing : Int32,
 ) -> Bool {
   guard @contract.checked_emission_geometry(
       contract,
@@ -48,8 +48,8 @@ fn carrier_measurement_contract(
     return false
   }
   scan.nodes += g.value_nodes.to_int64()
-  scan.depth = Int::max(scan.depth, g.depth + enclosing)
-  scan.contracts = Int::max(scan.contracts, g.contract_nodes)
+  scan.depth = Int32::max(scan.depth, g.depth + enclosing)
+  scan.contracts = Int32::max(scan.contracts, g.contract_nodes)
   scan.nodes <= 2147483647L
 }
 
@@ -77,8 +77,8 @@ fn carrier_measurement_graph_definition(
 ) -> Bool {
   let keys = @carrier.graph_element_definition_key_count(definition)
   let labels = @carrier.graph_element_definition_label_count(definition)
-  scan.keys = Int::max(scan.keys, keys)
-  scan.labels = Int::max(scan.labels, labels)
+  scan.keys = Int32::max(scan.keys, keys)
+  scan.labels = Int32::max(scan.labels, labels)
   // object, columns, keys, labels, name, properties; edge endpoint scalars.
   scan.nodes += 6L + keys.to_int64() + (if edge { 2L } else { 0L })
   for index in 0..<keys {
@@ -115,7 +115,7 @@ fn carrier_measurement_graph_definition(
 ///|
 pub fn client_carrier_measurement_construction(
   carrier : @carrier.Carrier,
-  max_depth? : Int = 2147483647,
+  max_depth~ : Int32 = 2147483647,
 ) -> ClientCarrierMeasurementConstruction? {
   guard client_task_contract_source(carrier) is Some(source) else {
     return None
@@ -238,11 +238,11 @@ pub(all) struct ClientCarrierMeasurementVariableLayout {
   owned_utf16_units : Int64
   string_utf16_units : Int64
   reference_array_items : Int64
-  writer_live_keys : Int
-  writer_depth : Int
-  graph_node_sort_items : Int
-  graph_edge_sort_items : Int
-  presence_fields : Int?
+  writer_live_keys : Int32
+  writer_depth : Int32
+  graph_node_sort_items : Int32
+  graph_edge_sort_items : Int32
+  presence_fields : Int32?
 }
 
 ///|

@@ -26,11 +26,11 @@ pub(all) struct AdmissionConstructionInventory {
 /// disjointness or ASCII/Values eligibility is required. Zero admits no node
 /// but still covers the existing typed refusal and its control frame.
 pub fn admission_construction_inventory(
-  nodes : Int,
-  fields : Int,
-  objects : Int,
-  arrays : Int,
-  max_depth : Int,
+  nodes : Int32,
+  fields : Int32,
+  objects : Int32,
+  arrays : Int32,
+  max_depth : Int32,
 ) -> AdmissionConstructionInventory? {
   if nodes < 0 || fields < 0 || objects < 0 || arrays < 0 || max_depth < 0 {
     return None
@@ -39,7 +39,7 @@ pub fn admission_construction_inventory(
   // drops the Map; OwnedNode/ObjectValue retain only fields and borrowed keys.
   // Sibling objects therefore reuse the active-ancestry map envelope. Entry
   // storage remains bounded by ALL fields, including the duplicate refusal.
-  let live_objects = Int::min(objects, max_depth)
+  let live_objects = Int32::min(objects, max_depth)
   guard @shape.key_admission_construction_extent(live_objects, fields)
     is Some(keys) else {
     return None
@@ -91,9 +91,9 @@ pub fn admission_construction_inventory(
 /// and its owned decoded input String. The supplied Bytes remain borrowed.
 /// The Source/UTF8/Map constructors keep their own inventory and tariff.
 pub fn preserving_json_parser_construction_inventory(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @source.JsonLiteralConstructionExtent? {
   guard @source.json_literal_construction_extent(bytes, nodes, depth)
     is Some(literal) else {
@@ -115,9 +115,9 @@ pub fn preserving_json_parser_construction_inventory(
 /// refusal. Parser and decoder maps are sequential, not two live peaks.
 /// No tariff, resource allowance or physical-backend proof is supplied here.
 pub fn preserving_json_admission_construction_inventory(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @source.JsonLiteralConstructionExtent? {
   guard preserving_json_parser_construction_inventory(bytes, nodes, depth)
     is Some(parser) &&
@@ -126,7 +126,7 @@ pub fn preserving_json_admission_construction_inventory(
       nodes,
       nodes,
       0,
-      Int::min(nodes, depth),
+      Int32::min(nodes, depth),
     )
     is Some(objects) &&
     admission_construction_inventory(
@@ -134,7 +134,7 @@ pub fn preserving_json_admission_construction_inventory(
       nodes,
       0,
       nodes,
-      Int::min(nodes, depth),
+      Int32::min(nodes, depth),
     )
     is Some(arrays) else {
     return None

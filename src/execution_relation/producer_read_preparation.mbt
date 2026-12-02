@@ -15,16 +15,16 @@ priv enum ProducerReadPreparationPhase {
 struct ProducerReadPreparation {
   bound : BoundProducerInput
   schema : @schema.Schema
-  columns : Array[Int]
-  max_entries : Int
-  max_name_bytes : Int
-  projection_count : Int
-  mut entries : Int
-  mut bytes : Int
-  mut field : Int
-  mut projection : Int
-  mut column : Int
-  mut offset : Int
+  columns : Array[Int32]
+  max_entries : Int32
+  max_name_bytes : Int32
+  projection_count : Int32
+  mut entries : Int32
+  mut bytes : Int32
+  mut field : Int32
+  mut projection : Int32
+  mut column : Int32
+  mut offset : Int32
   mut name : @schema.FieldName
   mut actual : String
   mut phase : ProducerReadPreparationPhase
@@ -35,8 +35,8 @@ struct ProducerReadPreparation {
 pub fn start_prepare_producer_read(
   receiver : @lower.BoundPrepared,
   bound : BoundProducerInput,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[ProducerReadPreparation, ProducerReadIssue] {
   if !completed_output_available(bound.output) {
     return Err(ProducerUnavailable)
@@ -115,7 +115,11 @@ fn producer_reference_parts(name : @schema.FieldName) -> (String, String) {
 }
 
 ///|
-fn producer_reference_unit(prefix : String, text : String, index : Int) -> Int {
+fn producer_reference_unit(
+  prefix : String,
+  text : String,
+  index : Int32,
+) -> Int32 {
   (if index < prefix.length() {
     prefix[index]
   } else {

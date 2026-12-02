@@ -24,7 +24,7 @@ fn keyed_profile() -> @carrier.Carrier {
 }
 
 ///|
-fn keyed_path_body(mode : String, emit? : String = "paths") -> String {
+fn keyed_path_body(mode : String, emit~ : String = "paths") -> String {
   let identity = "{\"definition\":\"N\",\"domain\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"key\":[1],\"key_types\":[{\"kind\":\"number\"}]}"
   "{\"start\":{\"ids\":[" +
   identity +
@@ -175,7 +175,7 @@ test "path profile boundaries reject omission reinterpretation and unsupported m
       predicate_limits(),
     )
     is Err(
-      @graph_typing.MatchStructure({ kind: @graph_typing.IncompleteGraph, .. })
+      @graph_typing.MatchStructure({ kind: @graph_typing.IncompleteGraph, .. }),
     ),
   )
 }

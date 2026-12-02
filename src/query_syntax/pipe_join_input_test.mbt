@@ -5,12 +5,20 @@ test "Pipe JOIN consumes the projected left producer and its current alias" {
     query_limits(),
   ).unwrap()
   assert_eq(@query_syntax.query_binding_count(query), 1)
-  assert_eq(@query_syntax.relation_alias(query), Some({ value: "l", quoted: false, }))
+  assert_eq(
+    @query_syntax.relation_alias(query),
+    Some({ value: "l", quoted: false, }),
+  )
   let input = @query_syntax.query_binding_at(query, 0).unwrap().query
-  assert_eq(@query_syntax.relation(input), [{ value: "left_rows", quoted: false, }])
+  assert_eq(@query_syntax.relation(input), [
+    { value: "left_rows", quoted: false, },
+  ])
   assert_eq(@query_syntax.operation_count(input), 5)
   assert_eq(@query_syntax.join_part_count(query), 1)
-  assert_eq(@query_syntax.join_part_at(query, 0).unwrap().max_output_rows, Some(10L))
+  assert_eq(
+    @query_syntax.join_part_at(query, 0).unwrap().max_output_rows,
+    Some(10L),
+  )
   assert_eq(@query_syntax.operation_count(query), 1)
 }
 
@@ -22,7 +30,9 @@ test "Pipe JOIN preserves a pre-join WHERE between fused joins" {
   ).unwrap()
   assert_eq(@query_syntax.query_binding_count(query), 0)
   assert_eq(@query_syntax.join_part_count(query), 2)
-  assert_true(@query_syntax.join_part_at(query, 1).unwrap().pre_join_filter is Some(_))
+  assert_true(
+    @query_syntax.join_part_at(query, 1).unwrap().pre_join_filter is Some(_),
+  )
 }
 
 ///|

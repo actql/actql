@@ -7,8 +7,8 @@ pub(all) struct MeasurementOperationConstruction {
   collections : @shape.CollectionConstructionExtent
   owned_utf16_units : Int64
   max_string_utf16_units : Int64
-  max_record_references : Int
-  max_record_words : Int
+  max_record_references : Int32
+  max_record_words : Int32
 }
 
 ///|

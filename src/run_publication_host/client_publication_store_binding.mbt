@@ -36,7 +36,7 @@ pub(all) enum ClientLocalPrivateEvidenceKeyPurpose {
 
 ///|
 /// Shared by the existing Host reservation and this preimage encoder.
-pub fn client_local_private_evidence_key_codec_limits() -> (Int, Int, Int) {
+pub fn client_local_private_evidence_key_codec_limits() -> (Int32, Int32, Int32) {
   (8192, 64, 4)
 }
 

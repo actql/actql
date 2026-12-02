@@ -5,10 +5,7 @@ test "same Request pipeline entry one-short preserves original reader receipt an
     prepare_program_check_source_context_input(owner)
     prepare_program_check_source_topology_entry(owner)
     assert_eq(advance_program_check_source_topology(owner), Imports)
-    assert_eq(
-      advance_program_check_source_topology(owner),
-      InputRegistration,
-    )
+    assert_eq(advance_program_check_source_topology(owner), InputRegistration)
     assert_eq(advance_program_check_source_topology(owner), Pipeline)
     reconcile_program_check_source_topology(owner)
     let original = @checked.parsed_source_context_input(
@@ -55,10 +52,7 @@ test "same Request pipeline entry one-short preserves original reader receipt an
     assert_true(physical_equal(owner.topology_work.unwrap(), work))
     assert_eq(owner.topology_observed_work, 4L)
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    assert_eq(
-      advance_program_check_source_topology(owner),
-      PipelineCarriers,
-    )
+    assert_eq(advance_program_check_source_topology(owner), PipelineCarriers)
     let entry_held = owner.source_body_quote.unwrap().1
     assert_true(entry_held > 0L)
     reconcile_program_check_source_topology(owner)
@@ -66,10 +60,7 @@ test "same Request pipeline entry one-short preserves original reader receipt an
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + entry_held, before.1 + entry_held)),
     )
-    assert_eq(
-      advance_program_check_source_topology(owner),
-      PipelineKeys,
-    )
+    assert_eq(advance_program_check_source_topology(owner), PipelineKeys)
     let carrier_held = owner.source_body_quote.unwrap().1
     assert_true(carrier_held > 0L)
     reconcile_program_check_source_topology(owner)

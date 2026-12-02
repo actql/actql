@@ -10,10 +10,10 @@ pub(all) enum SlackCommandKind {
 ///|
 /// Codec bounds, not an installation, Effect, transport or capacity admission.
 pub(all) struct SlackCommandRequestLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_value_text_bytes : Int32
 }
 
 ///|
@@ -51,7 +51,7 @@ fn command_expected_fields(kind : SlackCommandKind) -> Array[String] {
 }
 
 ///|
-fn command_bounded_text(text : String, bound : Int) -> Bool {
+fn command_bounded_text(text : String, bound : Int32) -> Bool {
   !text.is_empty() && @scalar.admit_utf8_length(text, bound) is Ok(_)
 }
 

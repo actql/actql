@@ -19,12 +19,15 @@ pub fn prepare_client_effect_first_start_step(
   original : ClientEffectRunJournalAppend,
   locator : ClientJournalPhysicalRow,
   current_authorization : Bool,
-  dispatch? : ClientEffectFirstStartStep? = None,
-  before_decode? : ((ClientRunJournalConstruction) -> Result[
+  dispatch~ : ClientEffectFirstStartStep? = None,
+  before_decode~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-  before_encode? : ((Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue])? = None,
+  before_encode~ : ((Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])? = None,
 ) -> Result[
   ClientEffectFirstStartStep,
   ClientRunJournalAppendIssue[ClientRunStartIssue],

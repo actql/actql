@@ -52,9 +52,9 @@ pub fn ResidentEffectProducerExecuted::acquired_evidence_for_capture(
   journal : @journal.Journal,
   retention : @publication.PublicationContract,
   limits : @host.PublicationOutputExportLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@host.ClientEffectAcquiredEvidence, (String, String)),
   ResidentEffectSourceEvidenceIssue,
@@ -137,7 +137,7 @@ pub fn ResidentEffectProducerExecuted::source_for_capture(
 ///|
 fn effect_producer_failed(
   issue : ResidentEffectProducerExecutionIssue,
-  runtime? : @runtime.NativeRemoteRuntime? = None,
+  runtime~ : @runtime.NativeRemoteRuntime? = None,
 ) -> Result[
   ResidentEffectProducerExecuted,
   ResidentEffectProducerExecutionFailure,

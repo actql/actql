@@ -13,17 +13,17 @@ priv struct DurableBindingInputs {
 ///|
 priv enum DurableBindingPhase {
   Begin
-  Binding(Int)
-  DuplicateIdentity(Int)
-  DuplicateDefinition(String, Int)
-  Definition(String, Int)
-  Artifact(String, Int, Int, Int)
-  Ordering(String, Int)
-  Retention(String, Int)
-  Fields(Int)
+  Binding(Int32)
+  DuplicateIdentity(Int32)
+  DuplicateDefinition(String, Int32)
+  Definition(String, Int32)
+  Artifact(String, Int32, Int32, Int32)
+  Ordering(String, Int32)
+  Retention(String, Int32)
+  Fields(Int32)
   Index
-  IndexStrings(@json.FrozenArray[@json.CanonicalValue], Int)
-  IndexMatches(@json.FrozenArray[@json.CanonicalValue], Int, Int, Int)
+  IndexStrings(@json.FrozenArray[@json.CanonicalValue], Int32)
+  IndexMatches(@json.FrozenArray[@json.CanonicalValue], Int32, Int32, Int32)
   Done
 }
 
@@ -32,19 +32,19 @@ priv enum DurableBindingPhase {
 /// is needed: uniqueness and exact index membership are checked by cursors.
 priv struct DurableBindingPreparation {
   mut inputs : DurableBindingInputs?
-  max_workspace : Int?
-  mut binding : Int
-  mut artifact : Int
+  max_workspace : Int32?
+  mut binding : Int32
+  mut artifact : Int32
   mut phase : DurableBindingPhase
-  mut live : Int
-  peak : Int
+  mut live : Int32
+  peak : Int32
   mut closed : Bool
 }
 
 ///|
 fn start_durable_binding_preparation(
   inputs : DurableBindingInputs,
-  max_workspace : Int?,
+  max_workspace : Int32?,
 ) -> DurableBindingPreparation {
   {
     inputs: Some(inputs),
@@ -274,8 +274,8 @@ fn DurableBindingPreparation::step(
 ///|
 fn DurableBindingPreparation::advance(
   self : DurableBindingPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), PublicationCommitIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), PublicationCommitIssue] {
   if self.closed || quantum < 1 {
     return Err(CommitEncoding)
   }

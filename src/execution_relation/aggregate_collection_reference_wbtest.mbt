@@ -73,9 +73,9 @@ fn atomic_distinct_aggregate_values(
 /// Reference: the atomic form before the step state.
 fn[T : IndexedRows] atomic_ordered_aggregate_values(
   input : T,
-  indices : Array[Int],
+  indices : Array[Int32],
   range : AggregateGroupRange,
-  column : Int,
+  column : Int32,
   order : Array[ColumnOrder],
   control : ControlBudget,
   workspace : RowWorkspace,

@@ -53,8 +53,8 @@ fn snowflake_description_limits() -> @snowflake_description.DescriptionLimits {
 
 ///|
 fn snowflake_read_description(
-  precision? : Int = 38,
-  temporal? : Bool = false,
+  precision~ : Int32 = 38,
+  temporal~ : Bool = false,
 ) -> @snowflake_description.TableDescription {
   let headers = [
     "TABLE_CATALOG", "TABLE_SCHEMA", "TABLE_NAME", "COLUMN_NAME", "ORDINAL_POSITION",
@@ -140,10 +140,10 @@ fn snowflake_read_description(
 // This component exercises QueryMaterial, not the whole-input reader. Its
 // predicate is authored here; ordinary unfiltered Source coverage stays separate.
 fn snowflake_read_preparation(
-  fresh_precision? : Int = 38,
-  query_text? : String = "SELECT ACCOUNT_ID, ACTIVE_USERS, TREND FROM snowflake.usage_30d WHERE TRUE",
-  temporal? : Bool = false,
-  selected_fields? : Array[String] = ["ACCOUNT_ID", "ACTIVE_USERS", "TREND"],
+  fresh_precision~ : Int32 = 38,
+  query_text~ : String = "SELECT ACCOUNT_ID, ACTIVE_USERS, TREND FROM snowflake.usage_30d WHERE TRUE",
+  temporal~ : Bool = false,
+  selected_fields~ : Array[String] = ["ACCOUNT_ID", "ACTIVE_USERS", "TREND"],
 ) -> Result[@snowflake_read.PreparedRead, @snowflake_read.ReadIssue] raise {
   let declared = @snowflake_description.prepare_read_projection(
     snowflake_read_description(temporal~),
@@ -301,11 +301,11 @@ fn snowflake_read_preparation(
 ///|
 fn snowflake_result_body(
   first : Array[Json],
-  total? : Int = 2,
-  parts? : Array[Int] = [2],
-  precision? : Int = 38,
-  trend_nullable? : Bool = true,
-  first_name? : String = "ACCOUNT_ID",
+  total~ : Int32 = 2,
+  parts~ : Array[Int32] = [2],
+  precision~ : Int32 = 38,
+  trend_nullable~ : Bool = true,
+  first_name~ : String = "ACCOUNT_ID",
 ) -> Bytes {
   let columns = [
     Json::object(
@@ -380,7 +380,7 @@ fn snowflake_two_rows() -> Array[Json] {
 fn snowflake_read_ledger(
   prepared : @snowflake_read.PreparedRead,
   transfer : Int64,
-  scratch? : Int64 = 4096L,
+  scratch~ : Int64 = 4096L,
 ) -> @resources.Ledger {
   let acquisition = @snowflake_read.prepared_read_acquisition(prepared)
   @resources.create_ledger({
@@ -398,8 +398,8 @@ fn snowflake_read_ledger(
 fn snowflake_started_read(
   nonce : String,
   transfer : Int64,
-  stopped? : Ref[Bool] = Ref(true),
-  checks? : Ref[Int] = Ref(0),
+  stopped~ : Ref[Bool] = Ref(true),
+  checks~ : Ref[Int32] = Ref(0),
 ) -> (@snowflake_read.Read, @resources.Ledger) raise {
   let prepared = match snowflake_read_preparation() {
     Ok(value) => value
@@ -756,8 +756,8 @@ test "Snowflake overflow is a charged value refusal rather than a schema coercio
     @snowflake_read.accept_first_result(read, body)
     is Err(
       @snowflake_read.Response(
-        @snowflake_response.ValueOutOfRange("ACTIVE_USERS")
-      )
+        @snowflake_response.ValueOutOfRange("ACTIVE_USERS"),
+      ),
     ),
   )
   assert_eq(

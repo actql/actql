@@ -341,7 +341,7 @@ pub fn check_model_original_run_binding(
 ///|
 pub fn model_invocation_scope_slot(
   value : BoundModelInvocationScope,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> (String, String, String)? {
   value.slots
   .get(ordinal)
@@ -362,7 +362,7 @@ pub fn model_invocation_scope_slot(
 /// Historical checks remain valid after cancellation or authority expiry.
 pub fn check_model_invocation_attempt(
   scope : BoundModelInvocationScope,
-  ordinal : Int,
+  ordinal : Int32,
   attempt : RunEvidenceValue,
   authority : RunEvidenceValue,
   attempt_index : Int64,
@@ -460,7 +460,7 @@ fn check_model_attempt_authority_basis(
 /// exact fixed slot. Current dispatch permission is deliberately separate.
 pub fn bind_model_invocation_saved_call(
   value : BoundModelInvocationScope,
-  ordinal : Int,
+  ordinal : Int32,
   capture : RunEvidenceValue,
   attempt : RunEvidenceValue,
   accounting : RunEvidenceValue,

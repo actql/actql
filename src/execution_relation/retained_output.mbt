@@ -175,8 +175,8 @@ pub fn retained_completed_material_matches(
 pub fn[T] retained_producer_columns(
   handle : RetainedOutputHandle[T],
   input : ProducerRead,
-  max_entries : Int,
-) -> Array[Int]? {
+  max_entries : Int32,
+) -> Array[Int32]? {
   if max_entries < 0 ||
     input.columns.length() > max_entries ||
     retained_producer_payload(handle, input) is None {
@@ -201,8 +201,8 @@ struct TrustedRetainedOutputPort[P] {
 pub fn[P] prepare_trusted_retained_output_port(
   generated : CompletionPreparation,
   target : @pipeline.Target,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   verify : (P) -> RetainedOutputMaterial?,
   inputs? : Array[ProducerRead],
 ) -> Result[TrustedRetainedOutputPort[P], TrustedOutputIssue] {

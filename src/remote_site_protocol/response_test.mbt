@@ -9,16 +9,28 @@ test "remote dispatch response admits exact state and request binding" {
     request,
     DispatchReply,
   ).unwrap()
-  assert_eq(@remote_site_protocol.remote_dispatch_response_kind(response), DispatchReply)
-  assert_eq(@remote_site_protocol.remote_dispatch_response_revision(response), 2)
-  let journal = @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap()
+  assert_eq(
+    @remote_site_protocol.remote_dispatch_response_kind(response),
+    DispatchReply,
+  )
+  assert_eq(
+    @remote_site_protocol.remote_dispatch_response_revision(response),
+    2,
+  )
+  let journal = @remote_site_protocol.create_coordinator_dispatch_journal(
+    "coordinator-a",
+  ).unwrap()
   let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(
     @remote_site_protocol.prepare_coordinator_dispatch_intent(journal, request).unwrap(),
     true,
   ).unwrap()
-  let transition = @remote_site_protocol.prepare_coordinator_response_observation(record, response).unwrap()
+  let transition = @remote_site_protocol.prepare_coordinator_response_observation(
+    record, response,
+  ).unwrap()
   @remote_site_protocol.commit_coordinator_dispatch_transition(transition, true).unwrap()
-  assert_true(!@remote_site_protocol.coordinator_completion_evidence_available(record))
+  assert_true(
+    !@remote_site_protocol.coordinator_completion_evidence_available(record),
+  )
 }
 
 ///|
@@ -33,29 +45,52 @@ test "remote dispatch status encoder round trips an evidence-free record" {
     1048576L,
     1048576L,
   ).unwrap()
-  let journal = @remote_site_protocol.create_site_dispatch_journal(site, "actql-remote-site/0.1").unwrap()
+  let journal = @remote_site_protocol.create_site_dispatch_journal(
+    site, "actql-remote-site/0.1",
+  ).unwrap()
   let (_, record) = @remote_site_protocol.commit_dispatch_acceptance(
     @remote_site_protocol.prepare_dispatch_acceptance(journal, request).unwrap(),
     true,
   ).unwrap()
-  let body = @remote_site_protocol.remote_dispatch_status_json(record, None, None, None).unwrap()
-  let response = @remote_site_protocol.admit_remote_dispatch_response_json(body, request, StatusReply).unwrap()
-  assert_eq(@remote_site_protocol.remote_dispatch_response_revision(response), 0)
+  let body = @remote_site_protocol.remote_dispatch_status_json(
+    record,
+    None,
+    None,
+    None,
+  ).unwrap()
+  let response = @remote_site_protocol.admit_remote_dispatch_response_json(
+    body,
+    request,
+    StatusReply,
+  ).unwrap()
+  assert_eq(
+    @remote_site_protocol.remote_dispatch_response_revision(response),
+    0,
+  )
 }
 
 ///|
 test "remote status response admits the complete managed evidence tuple" {
   let request = coordinator_request("dispatch-status", 22)
   let (evidence, subject, measurement) = managed_output_for_coordinator(request)
-  let evidence_wire = @remote_site_protocol.remote_execution_evidence_json(evidence).unwrap()
-  let subject_wire = @remote_site_protocol.remote_managed_output_subject_json(subject).unwrap()
-  let measurement_wire = @remote_site_protocol.remote_managed_output_measurement_json(measurement).unwrap()
+  let evidence_wire = @remote_site_protocol.remote_execution_evidence_json(
+    evidence,
+  ).unwrap()
+  let subject_wire = @remote_site_protocol.remote_managed_output_subject_json(
+    subject,
+  ).unwrap()
+  let measurement_wire = @remote_site_protocol.remote_managed_output_measurement_json(
+    measurement,
+  ).unwrap()
   let writer = @encode.writer(524288, 64, 3)
   @encode.begin_object(writer)
   @encode.key(writer, "version")
   @encode.string_value(writer, "actql-remote-dispatch-status/0.1")
   @encode.key(writer, "dispatch_request_cid")
-  @encode.string_value(writer, @remote_site_protocol.dispatch_request_identity(request))
+  @encode.string_value(
+    writer,
+    @remote_site_protocol.dispatch_request_identity(request),
+  )
   @encode.key(writer, "revision")
   @encode.number_value(writer, 5.0)
   @encode.key(writer, "state")
@@ -67,14 +102,20 @@ test "remote status response admits the complete managed evidence tuple" {
   @encode.key(writer, "evidence")
   @encode.begin_object(writer)
   @encode.key(writer, "cid")
-  @encode.string_value(writer, @remote_site_protocol.remote_execution_evidence_cid(evidence))
+  @encode.string_value(
+    writer,
+    @remote_site_protocol.remote_execution_evidence_cid(evidence),
+  )
   @encode.key(writer, "wire")
   @encode.string_value(writer, evidence_wire)
   @encode.end_object(writer)
   @encode.key(writer, "subject")
   @encode.begin_object(writer)
   @encode.key(writer, "cid")
-  @encode.string_value(writer, @remote_site_protocol.remote_managed_output_subject_cid(subject))
+  @encode.string_value(
+    writer,
+    @remote_site_protocol.remote_managed_output_subject_cid(subject),
+  )
   @encode.key(writer, "wire")
   @encode.string_value(writer, subject_wire)
   @encode.end_object(writer)
@@ -94,14 +135,20 @@ test "remote status response admits the complete managed evidence tuple" {
     request,
     StatusReply,
   ).unwrap()
-  let journal = @remote_site_protocol.create_coordinator_dispatch_journal("coordinator-a").unwrap()
+  let journal = @remote_site_protocol.create_coordinator_dispatch_journal(
+    "coordinator-a",
+  ).unwrap()
   let (_, record) = @remote_site_protocol.commit_coordinator_dispatch_intent(
     @remote_site_protocol.prepare_coordinator_dispatch_intent(journal, request).unwrap(),
     true,
   ).unwrap()
-  let transition = @remote_site_protocol.prepare_coordinator_response_observation(record, response).unwrap()
+  let transition = @remote_site_protocol.prepare_coordinator_response_observation(
+    record, response,
+  ).unwrap()
   @remote_site_protocol.commit_coordinator_dispatch_transition(transition, true).unwrap()
-  assert_true(@remote_site_protocol.coordinator_completion_evidence_available(record))
+  assert_true(
+    @remote_site_protocol.coordinator_completion_evidence_available(record),
+  )
 }
 
 ///|
@@ -112,14 +159,22 @@ test "remote response rejects foreign identity and partial evidence" {
     @remote_site_protocol.dispatch_request_identity(foreign) +
     "\",\"revision\":0,\"state\":[0,0,0,0,0]}"
   assert_true(
-    @remote_site_protocol.admit_remote_dispatch_response_json(response, request, DispatchReply)
+    @remote_site_protocol.admit_remote_dispatch_response_json(
+      response,
+      request,
+      DispatchReply,
+    )
     is Err(InvalidDispatch),
   )
   let partial = "{\"version\":\"actql-remote-dispatch-status/0.1\",\"dispatch_request_cid\":\"" +
     @remote_site_protocol.dispatch_request_identity(request) +
     "\",\"revision\":0,\"state\":[0,0,0,0,0],\"evidence\":null,\"subject\":null}"
   assert_true(
-    @remote_site_protocol.admit_remote_dispatch_response_json(partial, request, StatusReply)
+    @remote_site_protocol.admit_remote_dispatch_response_json(
+      partial,
+      request,
+      StatusReply,
+    )
     is Err(InvalidDispatch),
   )
 }

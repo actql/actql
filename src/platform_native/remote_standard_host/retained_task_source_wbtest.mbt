@@ -58,7 +58,7 @@ fn retained_source_limits() -> NativeRemoteStandardTransferSourceLimits {
 
 ///|
 fn retained_source_setup(
-  run? : (
+  run~ : (
     @publication_host.PreparedClientProgram,
     @publication_host.ClientTaskCompilation,
     @publication_host.ClientCompiledRun,
@@ -136,8 +136,8 @@ fn retained_source_setup(
 ///|
 test "checked retained physical input returns its borrow without reclaiming either holding" {
   let (input, dispatch, sequence, program, current, codec) = retained_source_setup()
-  let streams : Ref[Int] = { val: 0, }
-  let releases : Ref[Int] = { val: 0, }
+  let streams : Ref[Int32] = { val: 0, }
+  let releases : Ref[Int32] = { val: 0, }
   let live : Ref[Bool] = { val: true, }
   let physical = register_native_remote_standard_physical_source(
     input.physical,
@@ -147,7 +147,7 @@ test "checked retained physical input returns its borrow without reclaiming eith
       let row = b"{\"id\":3}"
       let mut offset = 0
       while offset < row.length() {
-        let count = Int::min(max_bytes, row.length() - offset)
+        let count = Int32::min(max_bytes, row.length() - offset)
         match
           emit(0, Bytes::from_array(Array::makei(count, i => row[offset + i]))) {
           Ok(_) => ()
@@ -205,8 +205,8 @@ test "equal-content foreign capture preparation is rejected before a physical re
   let (input, dispatch, _, _, current, codec) = retained_source_setup()
   let (foreign_prepared, _, _, _) = retained_transfer_run()
   let (sequence, program) = retained_source_sequence(foreign_prepared)
-  let streams : Ref[Int] = { val: 0, }
-  let releases : Ref[Int] = { val: 0, }
+  let streams : Ref[Int32] = { val: 0, }
+  let releases : Ref[Int32] = { val: 0, }
   let physical = register_native_remote_standard_physical_source(
     input.physical,
     () => true,
@@ -240,7 +240,7 @@ test "equal-content foreign capture preparation is rejected before a physical re
 test "retained input stream failure keeps borrow cleanup retryable" {
   let (input, dispatch, sequence, program, current, codec) = retained_source_setup()
   let cleanup_ready : Ref[Bool] = { val: false, }
-  let releases : Ref[Int] = { val: 0, }
+  let releases : Ref[Int32] = { val: 0, }
   let physical = register_native_remote_standard_physical_source(
     input.physical,
     () => true,
@@ -280,8 +280,8 @@ test "retained input stream failure keeps borrow cleanup retryable" {
 ///|
 test "a producer dispatch cannot enter the retained consumer physical reader" {
   let (input, _, sequence, program, current, codec) = retained_source_setup()
-  let reads : Ref[Int] = { val: 0, }
-  let releases : Ref[Int] = { val: 0, }
+  let reads : Ref[Int32] = { val: 0, }
+  let releases : Ref[Int32] = { val: 0, }
   let physical = register_native_remote_standard_physical_source(
     input.physical,
     () => true,
@@ -318,7 +318,7 @@ test "a producer dispatch cannot enter the retained consumer physical reader" {
 test "authorization loss during a retained stream prevents captured completion" {
   let (input, dispatch, sequence, program, _, codec) = retained_source_setup()
   let authorized : Ref[Bool] = { val: true, }
-  let releases : Ref[Int] = { val: 0, }
+  let releases : Ref[Int32] = { val: 0, }
   let current = install_native_remote_retained_input_current(
     () => {
       @site.create_site(

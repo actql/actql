@@ -13,7 +13,11 @@ test "qualified range star matches an independently authored checked projection"
       "SELECT `O`.* EXCEPT (customer_id, status) FROM orders AS o ORDER BY id",
     ] {
     let parsed = @query.parse_query(text, syntax_limits()).unwrap()
-    let actual = @query_program.compile(parsed, values_context(), construction_limits()).unwrap()
+    let actual = @query_program.compile(
+      parsed,
+      values_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(semantic(actual), semantic(expected))
     match
       @check.check_parsed(actual, check_environment(), None, check_limits()) {

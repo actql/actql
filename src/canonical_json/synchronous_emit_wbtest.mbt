@@ -1,11 +1,11 @@
 ///|
 fn synchronous_emit_outcome(
   value : CanonicalValue,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   incremental : Bool,
-  sink : Int,
+  sink : Int32,
 ) -> String {
   try {
     let writer = match sink {

@@ -20,7 +20,7 @@ fn whole_run_assignments(
 ///|
 fn whole_run_selected_trajectory(
   dispatch : @standard_host.StrategyHostDispatch,
-  position : Int,
+  position : Int32,
 ) -> Array[Json] {
   for assignment in whole_run_assignments(dispatch) {
     guard assignment is Array(fields) && fields.length() == 6 else {
@@ -55,9 +55,9 @@ fn whole_run_realization(offer : Json) -> String {
 fn whole_run_residual_position(
   dispatch : @standard_host.StrategyHostDispatch,
   trajectory : Array[Json],
-  task : Int,
-) -> Int? {
-  let mut best : Int? = None
+  task : Int32,
+) -> Int32? {
+  let mut best : Int32? = None
   for assignment in whole_run_assignments(dispatch) {
     guard assignment is Array(fields) &&
       fields.length() == 6 &&

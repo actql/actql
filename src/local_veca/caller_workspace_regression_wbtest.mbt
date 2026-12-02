@@ -1,6 +1,6 @@
 ///|
 fn deep_nullable_vector_source(
-  depth : Int,
+  depth : Int32,
 ) -> (@lower.BoundPrepared, @records.Completed) {
   let number_contract = @contract.primitive(
     @contract.NumberType,

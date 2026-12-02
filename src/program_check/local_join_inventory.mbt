@@ -5,11 +5,11 @@
 fn audit_local_completion_free_join(
   operation : @pipeline.CheckedOperation,
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
   parameters : @parameters.BoundValues?,
   closure : @context.ProgramOperationClosure,
-  available : Int,
-) -> Int? {
+  available : Int32,
+) -> Int32? {
   guard available >= 4 &&
     @pipeline.step_at(pipeline, index) is Some(step) &&
     step.input is Some(left_target) else {
@@ -211,7 +211,7 @@ fn audit_local_completion_free_join(
 ///|
 fn local_join_expected_obligation(
   checked : @join.CheckedJoin,
-  index : Int,
+  index : Int32,
 ) -> @join.Obligation? {
   match index {
     0 => return Some(ResolveCardinality)

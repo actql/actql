@@ -8,10 +8,10 @@ pub(all) enum Resource {
 
 ///|
 pub(all) struct LexicalLimits {
-  max_source_bytes : Int
-  max_tokens : Int
-  max_literal_bytes : Int
-  max_work : Int
+  max_source_bytes : Int32
+  max_tokens : Int32
+  max_literal_bytes : Int32
+  max_work : Int32
 }
 
 ///|
@@ -34,17 +34,17 @@ pub(all) struct Diagnostic {
 
 ///|
 priv suberror LimitAbort {
-  LimitAbort(Resource, Int)
+  LimitAbort(Resource, Int32)
 }
 
 ///|
 priv struct Budget {
-  caps : Array[Int]
-  used : Array[Int]
+  caps : Array[Int32]
+  used : Array[Int32]
 }
 
 ///|
-fn resource_index(resource : Resource) -> Int {
+fn resource_index(resource : Resource) -> Int32 {
   match resource {
     Tokens => 0
     LiteralBytes => 1
@@ -56,8 +56,8 @@ fn resource_index(resource : Resource) -> Int {
 fn Budget::charge(
   self : Budget,
   resource : Resource,
-  amount : Int,
-  at : Int,
+  amount : Int32,
+  at : Int32,
 ) -> Unit raise LimitAbort {
   let i = resource_index(resource)
   if amount < 0 || amount > self.caps[i] - self.used[i] {
@@ -70,26 +70,26 @@ fn Budget::charge(
 struct Tokens {
   document : @origin.Document
   tokens : Array[Token]
-  usage : Array[Int]
+  usage : Array[Int32]
   identifiers : Map[String, String]
   // Set only while constructing actual scalar Call nodes from this source.
   // Shared CTE/set expressions retain this same parser-owned token original.
   mut integer_context_required : Bool
   // Count original unnamed outputs during their bounded construction.
-  mut anonymous_output_demands : Int
+  mut anonymous_output_demands : Int32
   // Saturation31 already exceeds every positive Int-sized builder node bound.
   // This is construction DATA, never a cardinality or language policy limit.
-  mut anonymous_star_growth : Int
+  mut anonymous_star_growth : Int32
   // Original constructor geometry. These are bounded DATA counters, not limits.
-  mut namespace_events : Int
-  mut namespace_seed_fields : Int
-  mut namespace_field_factor : Int
-  mut namespace_added_fields : Int
-  mut namespace_references : Int
+  mut namespace_events : Int32
+  mut namespace_seed_fields : Int32
+  mut namespace_field_factor : Int32
+  mut namespace_added_fields : Int32
+  mut namespace_references : Int32
   // Set only at parser-owned source/peer selection, never from a caller hint.
   mut published_namespace_possible : Bool
-  mut rollup_items : Int
-  mut scalar_projections : Int
+  mut rollup_items : Int32
+  mut scalar_projections : Int32
 }
 
 ///|
@@ -100,7 +100,7 @@ fn Tokens::identifier(self : Tokens, decoded : String) -> String {
 }
 
 ///|
-pub fn usage(tokens : Tokens, resource : Resource) -> Int {
+pub fn usage(tokens : Tokens, resource : Resource) -> Int32 {
   tokens.usage[resource_index(resource)]
 }
 
@@ -108,7 +108,7 @@ pub fn usage(tokens : Tokens, resource : Resource) -> Int {
 pub fn tokenize(
   text : String,
   limits : LexicalLimits,
-  source_path? : String = "<query>",
+  source_path~ : String = "<query>",
 ) -> Result[Tokens, Diagnostic] {
   scan_tokens(text, limits, source_path, false)
 }
@@ -121,14 +121,14 @@ fn scan_tokens(
   limits : LexicalLimits,
   source_path : String,
   first_only : Bool,
-  query_route? : Bool? = None,
-  read_document? : (String, Int, String) -> Result[
+  query_route~ : Bool? = None,
+  read_document~ : (String, Int32, String) -> Result[
     @origin.Document,
     @origin.Issue,
   ] = (text, max_bytes, path) => {
     @origin.document(text, max_bytes, source_path=path)
   },
-  observe_work? : ((Int) -> Unit)? = None,
+  observe_work~ : ((Int32) -> Unit)? = None,
 ) -> Result[Tokens, Diagnostic] {
   let caps = [limits.max_tokens, limits.max_literal_bytes, limits.max_work]
   if limits.max_source_bytes < 0 || caps.any(n => n < 0 || n == 2147483647) {
@@ -232,7 +232,7 @@ fn scan_tokens(
 pub fn tokenize_bytes(
   bytes : Bytes,
   limits : LexicalLimits,
-  source_path? : String = "<query>",
+  source_path~ : String = "<query>",
 ) -> Result[Tokens, Diagnostic] {
   if bytes.length() > limits.max_source_bytes {
     return Err({ issue: Source(@origin.InputLimit), span: None, })
@@ -244,12 +244,12 @@ pub fn tokenize_bytes(
 }
 
 ///|
-pub fn token_count(tokens : Tokens) -> Int {
+pub fn token_count(tokens : Tokens) -> Int32 {
   tokens.tokens.length()
 }
 
 ///|
-pub fn token_at(tokens : Tokens, index : Int) -> Token? {
+pub fn token_at(tokens : Tokens, index : Int32) -> Token? {
   if index < 0 || index >= tokens.tokens.length() {
     None
   } else {
@@ -258,7 +258,7 @@ pub fn token_at(tokens : Tokens, index : Int) -> Token? {
 }
 
 ///|
-pub fn token_origin(tokens : Tokens, index : Int) -> @origin.Origin? {
+pub fn token_origin(tokens : Tokens, index : Int32) -> @origin.Origin? {
   match token_at(tokens, index) {
     Some(t) => Some(@origin.range(tokens.document, t.start, t.end).unwrap())
     None => None
@@ -268,6 +268,6 @@ pub fn token_origin(tokens : Tokens, index : Int) -> @origin.Origin? {
 ///|
 // Every represented field/array count is Int-indexed. Saturation retains a
 // conservative construction ceiling; it never rejects syntax or grants space.
-fn namespace_count_add(left : Int, right : Int) -> Int {
+fn namespace_count_add(left : Int32, right : Int32) -> Int32 {
   (left.to_int64() + right.to_int64()).min(2147483647L).to_int()
 }

@@ -21,8 +21,8 @@ pub fn local_import_next_retention_extent(
   nodes : Int64,
   text : Int64,
   wire_bytes : Int64,
-  pending_value_nodes? : Int64? = None,
-  pending_value_text? : Int64? = None,
+  pending_value_nodes~ : Int64? = None,
+  pending_value_text~ : Int64? = None,
 ) -> (Int64, Int64, Int64, Int64)? {
   let max_rows = limits.max_rows.to_int64()
   let max_nodes = limits.values.max_nodes.to_int64()
@@ -92,8 +92,8 @@ pub fn local_import_next_copy_extent(
   nodes : Int64,
   text : Int64,
   wire_bytes : Int64,
-  pending_value_nodes? : Int64? = None,
-  pending_value_text? : Int64? = None,
+  pending_value_nodes~ : Int64? = None,
+  pending_value_text~ : Int64? = None,
 ) -> (Int64, Int64, Int64, Int64, Int64)? {
   guard local_import_next_retention_extent(
       limits,

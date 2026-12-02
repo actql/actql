@@ -1,7 +1,7 @@
 ///|
 fn mutation_mapping_fixture(
   kind : ObjectMutationKind,
-  permissions? : Array[String] = [
+  permissions~ : Array[String] = [
     "storage.objects.get", "storage.objects.update", "storage.objects.delete",
   ],
 ) -> (ObjectMutationBinding, String) raise {
@@ -33,9 +33,7 @@ fn mutation_mapping_fixture(
     @json.parse(upload_empty_catalog_fixture()) is Object(declared) else {
     abort("fixture DATA")
   }
-  declared["catalog"] = Json(upload_declaration_json(catalog, limits)
-    .unwrap()
-    )
+  declared["catalog"] = Json(upload_declaration_json(catalog, limits).unwrap())
   declared["catalog_cid"] = Json(catalog_cid)
   declared["views"] = Json::array([
     {
@@ -71,11 +69,15 @@ test "GCS mutation Mapping preserves nullable fields and independent identity pr
   }
   assert_eq(
     mapping["target_schema_identity"],
-    Json("sha256:db60ce045432c3ae0123cb24519334355b498f29e13a72a3c9a40046f7df808a"),
+    Json(
+      "sha256:db60ce045432c3ae0123cb24519334355b498f29e13a72a3c9a40046f7df808a",
+    ),
   )
   assert_eq(
     mapping["resource_identity_cid"],
-    Json("sha256:4295fd4519054f4972c3d274ad328c567cb768688d0cb969f4b3d54a910c3d7d"),
+    Json(
+      "sha256:4295fd4519054f4972c3d274ad328c567cb768688d0cb969f4b3d54a910c3d7d",
+    ),
   )
   let expected =
     #|{"additional_properties":false,"fields":{"content_type":{"nullable":true,"type":"string"},"metadata":{"nullable":true,"type":"json"},"name":{"nullable":false,"type":"string"}},"nullable":false,"type":"object"}
@@ -116,9 +118,7 @@ test "GCS DELETE Mapping derives its own purpose and never accepts UPDATE permis
       "effect_kind": "delete",
       "selector_class": "id",
       "write_fields": [],
-      "permissions": Json::array(
-        binding.permissions.map(value => Json(value)),
-      ),
+      "permissions": Json::array(binding.permissions.map(value => Json(value))),
     },
   ])
   let (foreign, wire) = mutation_mapping_fixture(DeleteObject, permissions=[
@@ -146,7 +146,7 @@ test "GCS mutation Mapping refuses detached Catalog manifest registry and view s
   )
   for key in ["catalog_cid", "manifest_entry_cid"] {
     guard @json.parse(original) is Object(fields) else { abort("fixture") }
-    fields[key] = Json(("sha256:" + "f".repeat(64)))
+    fields[key] = Json("sha256:" + "f".repeat(64))
     assert_true(
       object_mutation_mapping_json(
         binding,

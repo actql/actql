@@ -2,8 +2,8 @@
 pub enum PreparationIssue {
   InvalidLimits
   BudgetExceeded
-  Body(Int, @body.Issue)
-  Uses(Int, @body.ParameterIssue)
+  Body(Int32, @body.Issue)
+  Uses(Int32, @body.ParameterIssue)
   Inventory(Issue)
   Usage(UsageIssue)
 }
@@ -19,7 +19,7 @@ pub fn prepare_declaration_usage(
   body_limits : @body.Limits,
   use_limits : @collection.Limits,
   reference_limits : Limits,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[DeclarationUsage, PreparationIssue] {
   if max_work < 0 ||
     body_limits.max_work < 0 ||
@@ -47,7 +47,7 @@ pub fn prepare_declaration_usage(
     let body = match
       @body.prepare(stage, {
         ..body_limits,
-        max_work: Int::min(body_limits.max_work, remaining),
+        max_work: Int32::min(body_limits.max_work, remaining),
       }) {
       Ok(v) => v
       Err(e) => return Err(Body(i, e))
@@ -55,7 +55,7 @@ pub fn prepare_declaration_usage(
     let value = match
       @body.collect_parameter_uses(body, {
         ..use_limits,
-        max_work: Int::min(use_limits.max_work, remaining),
+        max_work: Int32::min(use_limits.max_work, remaining),
       }) {
       Ok(v) => v
       Err(e) => return Err(Uses(i, e))
@@ -66,7 +66,7 @@ pub fn prepare_declaration_usage(
   let inventory = match
     prepare(requests, uses, {
       ..reference_limits,
-      max_work: Int::min(reference_limits.max_work, max_work),
+      max_work: Int32::min(reference_limits.max_work, max_work),
     }) {
     Ok(v) => v
     Err(e) => return Err(Inventory(e))

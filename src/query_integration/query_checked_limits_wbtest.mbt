@@ -1,7 +1,7 @@
 ///|
 fn query_checked_limits(
-  stage_count : Int,
-  parameter_count? : Int = 1,
+  stage_count : Int32,
+  parameter_count~ : Int32 = 1,
 ) -> @program_check.CompileLimits {
   {
     work: 100000000,

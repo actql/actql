@@ -12,7 +12,7 @@ fn emit_ordered_fragment_step(
   params : OrderedParams,
   source : Bool,
   out : @encode.Writer,
-  local_input? : Bool = true,
+  local_input~ : Bool = true,
 ) -> Unit raise @encode.EncodeFailure {
   let kernel = ordered_params_kernel(params)
   let prepared = @lower.bound_preparation(@lower.kernel_owner(kernel))

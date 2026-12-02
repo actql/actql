@@ -50,7 +50,7 @@ pub fn source_registration_collection_inspection_work(
 /// Only the original collector reports how much of this envelope it consumed.
 pub fn source_registration_collection_work_bound(
   read : SourceRegistrationRead,
-) -> Int? {
+) -> Int32? {
   guard read.state is ReadDeclarations && read.arguments is Some(original) else {
     return None
   }

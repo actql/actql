@@ -102,7 +102,7 @@ pub fn prepare_decision_request(
   subject_cid~ : String,
   context_cid~ : String,
   answering_authorities~ : Array[String],
-  required_claims? : Array[String] = [],
+  required_claims~ : Array[String] = [],
 ) -> Result[DecisionRequest, RequestIssue] {
   if !valid_cid(configuration_cid) {
     return Err(InvalidConfigurationCid)

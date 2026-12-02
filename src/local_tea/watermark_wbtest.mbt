@@ -177,8 +177,8 @@ fn sequence(owner : @lower.BoundPrepared) -> @lower.PreparedSequence {
 
 ///|
 fn limits(
-  workspace? : Int = 1000,
-  max_input_records? : Int = 10,
+  workspace~ : Int32 = 1000,
+  max_input_records~ : Int32 = 10,
 ) -> @storage.Limits {
   {
     max_input_records,
@@ -227,7 +227,7 @@ fn source_events(
   owner : @lower.BoundPrepared,
   live : Ref[Bool],
   timestamp_clock : Bool,
-  empty? : Bool = false,
+  empty~ : Bool = false,
 ) -> @records.Completed {
   let output = @records.prepare_output(
     owner,
@@ -273,7 +273,7 @@ fn finish(execution : WatermarkExecution) -> @records.Completed {
 ///|
 fn field(
   storage : @storage.Storage,
-  record : Int,
+  record : Int32,
   expected : String,
 ) -> @value.CheckedValue {
   let count = @storage.record_field_count(storage, record).unwrap()

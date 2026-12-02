@@ -23,8 +23,15 @@ test "original incremental admission retains field and UTF16 dimensions once acr
   let root = original.unwrap()
   let cached = @decode_core.admission_preparation_data(root)
   assert_eq(cached, { fields: 2, texts: 2, max_key_utf16: 4, total_utf16: 86L, })
-  let child = @decode_core.required(@decode_core.open_object(root).unwrap(), "rows").unwrap()
-  assert_true(physical_equal(cached, @decode_core.admission_preparation_data(child)))
-  assert_true(physical_equal(cached, @decode_core.admission_preparation_data(root)))
+  let child = @decode_core.required(
+    @decode_core.open_object(root).unwrap(),
+    "rows",
+  ).unwrap()
+  assert_true(
+    physical_equal(cached, @decode_core.admission_preparation_data(child)),
+  )
+  assert_true(
+    physical_equal(cached, @decode_core.admission_preparation_data(root)),
+  )
   assert_eq(@decode_core.admission_usage(root).nodes, 5)
 }

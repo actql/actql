@@ -14,7 +14,7 @@ pub(all) enum ClientEffectLocalResultDefinitionIssue {
 /// the Run-bound Program Result Definition used by publication.
 struct ClientLocalUnitResultDefinition[Owner] {
   owner : Owner
-  unit : Int
+  unit : Int32
   result_name : String
   unit_definition_cid : String
   cid : String
@@ -50,7 +50,7 @@ fn emit_client_effect_local_result_definition(
 ///|
 fn client_effect_local_result_definition_origin(
   owner : PreparedClientEffectComputation,
-  unit : Int,
+  unit : Int32,
   result_name : String,
 ) -> Result[String, ClientEffectLocalResultDefinitionIssue] {
   let program = @checked.effect_program_static_checked_computation(
@@ -76,11 +76,11 @@ fn client_effect_local_result_definition_origin(
 /// proves that this Result is declared by this exact local Unit.
 pub fn issue_client_effect_local_result_definition(
   owner : PreparedClientEffectComputation,
-  unit : Int,
+  unit : Int32,
   result_name : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientEffectLocalResultDefinition,
   ClientEffectLocalResultDefinitionIssue,
@@ -98,12 +98,12 @@ pub fn issue_client_effect_local_result_definition(
 ///|
 fn[Owner] issue_client_local_unit_result_definition(
   owner : Owner,
-  unit : Int,
+  unit : Int32,
   unit_definition_cid : String,
   result_name : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientLocalUnitResultDefinition[Owner],
   ClientEffectLocalResultDefinitionIssue,
@@ -142,10 +142,10 @@ fn[Owner] issue_client_local_unit_result_definition(
 pub fn issue_captured_client_effect_local_result_definition(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  member_index : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientEffectLocalResultDefinition,
   ClientEffectLocalResultDefinitionIssue,
@@ -186,7 +186,7 @@ pub fn client_effect_local_result_definition_json(
 pub fn client_effect_local_result_definition_matches(
   value : ClientEffectLocalResultDefinition,
   owner : PreparedClientEffectComputation,
-  unit : Int,
+  unit : Int32,
   result_name : String,
 ) -> Bool {
   if !physical_equal(value.owner, owner) ||
@@ -205,11 +205,11 @@ pub fn client_effect_local_result_definition_matches(
 /// Only the future self-CID's fixed checked width is needed by this sink.
 pub fn client_effect_local_result_definition_construction_geometry(
   owner : PreparedClientEffectComputation,
-  unit : Int,
+  unit : Int32,
   result_name : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @encode.EncodingConstructionGeometry,
   ClientEffectLocalResultDefinitionIssue,

@@ -47,15 +47,18 @@ fn occurrences(slot : @decode.Cursor) -> @expression.ParameterOccurrences {
 
 ///|
 fn limits(
-  slots? : Int = 100,
-  refs? : Int = 100,
-  units? : Int = 100000,
+  slots~ : Int32 = 100,
+  refs~ : Int32 = 100,
+  units~ : Int32 = 100000,
 ) -> @parameter_references.Limits {
   { max_slots: slots, max_references: refs, max_pointer_units: units, }
 }
 
 ///|
-fn rendered(index : @parameter_references.Index, used? : Bool = false) -> String raise {
+fn rendered(
+  index : @parameter_references.Index,
+  used~ : Bool = false,
+) -> String raise {
   let out = @encode.writer(1000000, 100000, 20000)
   if used {
     @parameter_references.emit_used_declarations(index, out)
@@ -96,11 +99,21 @@ test "reference index binds normalized source paths and annotation-free declarat
   )
   let first = @parameter_references.slot_at(index, 0).unwrap()
   slots[0] = slots[1]
-  assert_true(physical_equal(@parameter_references.slot_at(index, 0).unwrap(), first))
+  assert_true(
+    physical_equal(@parameter_references.slot_at(index, 0).unwrap(), first),
+  )
   assert_true(@parameter_references.reference_at(index, -1) is None)
   assert_true(@parameter_references.reference_at(index, 3) is None)
-  let global = @parameter_references.build(root, declarations, [first], limits()).unwrap()
-  assert_eq(@parameter_references.reference_at(global, 0).unwrap().path, "/body/z")
+  let global = @parameter_references.build(
+    root,
+    declarations,
+    [first],
+    limits(),
+  ).unwrap()
+  assert_eq(
+    @parameter_references.reference_at(global, 0).unwrap().path,
+    "/body/z",
+  )
   assert_eq(@parameter_references.pointer_units(index), 26)
   let exact_slots = [
     @parameter_references.slot_at(index, 0).unwrap(),
@@ -108,22 +121,43 @@ test "reference index binds normalized source paths and annotation-free declarat
     @parameter_references.slot_at(index, 2).unwrap(),
   ]
   assert_true(
-    @parameter_references.build(body, declarations, exact_slots, limits(slots=3, refs=3, units=26))
+    @parameter_references.build(
+      body,
+      declarations,
+      exact_slots,
+      limits(slots=3, refs=3, units=26),
+    )
     is Ok(_),
   )
   assert_true(
-    @parameter_references.build(body, declarations, exact_slots, limits(slots=2)) is Err(SlotLimit),
+    @parameter_references.build(
+      body,
+      declarations,
+      exact_slots,
+      limits(slots=2),
+    )
+    is Err(SlotLimit),
   )
   assert_true(
     @parameter_references.build(body, declarations, exact_slots, limits(refs=2))
     is Err(ReferenceLimit),
   )
   assert_true(
-    @parameter_references.build(body, declarations, exact_slots, limits(units=25))
+    @parameter_references.build(
+      body,
+      declarations,
+      exact_slots,
+      limits(units=25),
+    )
     is Err(PointerLimit),
   )
   assert_true(
-    @parameter_references.build(body, declarations, exact_slots, limits(units=-1))
+    @parameter_references.build(
+      body,
+      declarations,
+      exact_slots,
+      limits(units=-1),
+    )
     is Err(InvalidLimits),
   )
 }
@@ -136,25 +170,49 @@ test "reference index rejects foreign source owners and duplicate locations" {
   let d = declarations_for(root)
   let a = field(root, "a")
   let ar = occurrences(field(a, "x"))
-  assert_true(@parameter_references.build(a, d, [ar, ar], limits()) is Err(DuplicateLocation("/x")))
   assert_true(
-    @parameter_references.build(a, d, [occurrences(field(field(root, "b"), "x"))], limits())
+    @parameter_references.build(a, d, [ar, ar], limits())
+    is Err(DuplicateLocation("/x")),
+  )
+  assert_true(
+    @parameter_references.build(
+      a,
+      d,
+      [occurrences(field(field(root, "b"), "x"))],
+      limits(),
+    )
     is Err(ForeignExpression(0)),
   )
   assert_true(
-    @parameter_references.build(root, d, [occurrences(field(field(cursor(raw), "a"), "x"))], limits())
+    @parameter_references.build(
+      root,
+      d,
+      [occurrences(field(field(cursor(raw), "a"), "x"))],
+      limits(),
+    )
     is Err(ForeignExpression(0)),
   )
   assert_true(
-    @parameter_references.build(root, d, [occurrences(field(root, "unknown"))], limits())
+    @parameter_references.build(
+      root,
+      d,
+      [occurrences(field(root, "unknown"))],
+      limits(),
+    )
     is Err(UnknownParameter("missing", "/unknown")),
   )
-  let empty = @parameter_references.build(root, d, [], limits(slots=0, refs=0, units=0)).unwrap()
+  let empty = @parameter_references.build(
+    root,
+    d,
+    [],
+    limits(slots=0, refs=0, units=0),
+  ).unwrap()
   assert_eq(rendered(empty), "[]")
   assert_eq(rendered(empty, used=true), "{}")
   let scalar = cursor("\"$p\"")
   assert_true(
-    @parameter_references.build(scalar, d, [occurrences(scalar)], limits()) is Err(EmptyLocation),
+    @parameter_references.build(scalar, d, [occurrences(scalar)], limits())
+    is Err(EmptyLocation),
   )
 }
 
@@ -226,6 +284,12 @@ test "reference pointers remain bounded for deeply normalized expressions" {
   let d = declarations_for(root)
   let index = @parameter_references.build(root, d, slots, limits(units=8005)).unwrap()
   assert_eq(@parameter_references.pointer_units(index), 8005)
-  assert_eq(@parameter_references.reference_at(index, 0).unwrap().path, "/expr" + "/not".repeat(2000))
-  assert_true(@parameter_references.build(root, d, slots, limits(units=8004)) is Err(PointerLimit))
+  assert_eq(
+    @parameter_references.reference_at(index, 0).unwrap().path,
+    "/expr" + "/not".repeat(2000),
+  )
+  assert_true(
+    @parameter_references.build(root, d, slots, limits(units=8004))
+    is Err(PointerLimit),
+  )
 }

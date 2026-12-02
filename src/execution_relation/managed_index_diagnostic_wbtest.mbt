@@ -1,7 +1,7 @@
 ///|
 fn indexed_guard_signature(
   result : Result[ManagedOutputValueReceipt, ManagedOutputValueIssue],
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   match result {
     Ok(_) => (0, -1, -1)
     Err(Guard(MeasurementWork)) => (1, -1, -1)

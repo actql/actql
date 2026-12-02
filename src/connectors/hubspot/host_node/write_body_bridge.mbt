@@ -6,17 +6,17 @@ pub fn hubspot_prepare_write_body(
   catalog : @catalog.PropertyCatalog,
   names : Array[String],
   bytes : Bytes,
-  max_input_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_fields : Int,
-  max_name_bytes : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_comparison_work : Int,
-  max_output_bytes : Int,
-  max_output_nodes : Int,
-  max_output_depth : Int,
+  max_input_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_fields : Int32,
+  max_name_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_comparison_work : Int32,
+  max_output_bytes : Int32,
+  max_output_nodes : Int32,
+  max_output_depth : Int32,
 ) -> Result[@catalog.WriteBody, @catalog.WriteBodyIssue] {
   @catalog.prepare_write_body(catalog, names, bytes, {
     max_input_bytes,
@@ -58,7 +58,7 @@ pub fn hubspot_write_body_property_names(
 pub fn hubspot_recheck_write_body(
   body : @catalog.WriteBody,
   current : @catalog.PropertyCatalog,
-  max_properties : Int,
+  max_properties : Int32,
 ) -> Result[Unit, @catalog.PropertyIssue] {
   @catalog.recheck_write_body(body, current, max_properties)
 }

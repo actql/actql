@@ -6,7 +6,7 @@ fn evaluate_take_rows(
   output_id : String,
   count : Int64,
   offset : Int64,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -31,11 +31,11 @@ fn[T : RelationRows] evaluate_take_selection(
   input : T,
   count : Int64,
   offset : Int64,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
-) -> Result[(Int, Int), RowIssue] {
+) -> Result[(Int32, Int32), RowIssue] {
   if count < 1L ||
     offset < 0L ||
     max_rows < 0 ||

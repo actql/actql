@@ -3,7 +3,7 @@ pub enum PreparedStagesIssue {
   InvalidLimits
   StageCount
   BudgetExceeded
-  Stage(Int, PreparedStageIssue)
+  Stage(Int32, PreparedStageIssue)
   Assembly(StageIssue)
 }
 
@@ -15,10 +15,10 @@ pub fn check_prepared_local_stages(
   prepared : @stage_results.PreparedLocalSource,
   applications : Array[Array[@capacity.ApplicationCoverage]],
   selected_policy : @policy.Policy,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
-  proof_owners? : Array[Array[(Int, Int, Int)]]? = None,
-  input_owners? : Array[Array[(Int, Int, Int, Int)]]? = None,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
+  proof_owners~ : Array[Array[(Int32, Int32, Int32)]]? = None,
+  input_owners~ : Array[Array[(Int32, Int32, Int32, Int32)]]? = None,
 ) -> Result[StageContexts, PreparedStagesIssue] {
   if max_work < 0 || max_text_bytes < 0 {
     return Err(InvalidLimits)

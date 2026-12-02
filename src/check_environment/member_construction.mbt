@@ -49,7 +49,7 @@ let member_depth_capture_units : @shape.CollectionConstructionExtent = {
 /// existing Entry/Cursor/CID/Environment ownership is not replaced or funded
 /// by this delta. Caller supplies actual member count, not max_members.
 pub fn member_depth_retention_extent(
-  members : Int,
+  members : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if members < 0 {
     return None

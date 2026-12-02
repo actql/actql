@@ -32,8 +32,8 @@ fn receipt_original_capture(
 fn receipt_original_check_work(
   chain : CapturedRunTestChain,
   captured : @run_publication.PublicationContract,
-  quantum : Int,
-) -> Int raise {
+  quantum : Int32,
+) -> Int32 raise {
   let check = captured_validation_test_start(chain, captured)
   let mut work = 0
   for _ in 0..<100000 {
@@ -51,7 +51,7 @@ fn receipt_original_check_work(
 
 ///|
 test "Captured Receipt original reduces full validation work with cold controls" {
-  let differences : Array[Int] = []
+  let differences : Array[Int32] = []
   for with_model in [false, true] {
     let chain = captured_run_test_chain(with_model~)
     let captured = receipt_original_capture(chain)

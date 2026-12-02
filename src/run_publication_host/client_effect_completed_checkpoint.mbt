@@ -6,7 +6,7 @@ fn[E] confirm_client_completed_file_effect(
   run : ClientRunJournalEncoding,
   checkpoint : ClientCheckpointJournalRecord,
   read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  fund : (Int, Int, Int) -> Result[Unit, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
   invalid : E,
 ) -> Result[Unit, E] {
   let entries = checkpoint.effect_ledger
@@ -128,7 +128,7 @@ fn[E] observe_client_effect_completion_index(
   checkpoint : ClientCheckpointJournalRecord,
   read_journal : (String, String) -> Result[ClientJournalPhysicalRow?, E],
   read_publication : (String, String) -> Result[ClientJournalPhysicalRow?, E],
-  fund : (Int, Int, Int) -> Result[Unit, E],
+  fund : (Int32, Int32, Int32) -> Result[Unit, E],
   invalid : E,
 ) -> Result[Unit, E] {
   guard @publication.publication_index_scope_storage_key(
@@ -156,7 +156,7 @@ fn[E] observe_client_effect_completion_index(
         cell.body.length() <= 65536 => cell
       _ => return Err(invalid)
     }
-    match fund(cell.body.length(), Int::min(4096, cell.body.length()), 64) {
+    match fund(cell.body.length(), Int32::min(4096, cell.body.length()), 64) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }

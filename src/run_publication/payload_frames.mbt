@@ -2,18 +2,18 @@
 /// Portable framing for the canonical ordered-row payload. This parser owns
 /// structure and limit decisions; adapters only supply bounded byte chunks.
 struct DurableResultRowFrames {
-  max_bytes : Int
-  max_rows : Int
-  max_row_bytes : Int
-  max_depth : Int
-  max_frame_bytes : Int
+  max_bytes : Int32
+  max_rows : Int32
+  max_row_bytes : Int32
+  max_depth : Int32
+  max_frame_bytes : Int32
   mut row : Array[Byte]
   stack : Array[Byte]
-  mut state : Int
-  mut bytes : Int
-  mut rows : Int
-  mut size : Int
-  mut depth : Int
+  mut state : Int32
+  mut bytes : Int32
+  mut rows : Int32
+  mut size : Int32
+  mut depth : Int32
   mut quoted : Bool
   mut escaped : Bool
   mut closed : Bool
@@ -40,17 +40,17 @@ pub(all) enum DurableResultRowFrameIssue {
 ///|
 #derive(Eq, Debug)
 pub(all) struct DurableResultRowFrameSummary {
-  bytes : Int
-  rows : Int
+  bytes : Int32
+  rows : Int32
 }
 
 ///|
 pub fn prepare_durable_result_row_frames(
-  max_bytes : Int,
-  max_rows : Int,
-  max_row_bytes : Int,
-  max_depth : Int,
-  max_frame_bytes : Int,
+  max_bytes : Int32,
+  max_rows : Int32,
+  max_row_bytes : Int32,
+  max_depth : Int32,
+  max_frame_bytes : Int32,
 ) -> Result[DurableResultRowFrames, DurableResultRowFrameIssue] {
   if max_bytes < 0 ||
     max_rows < 0 ||
@@ -70,7 +70,7 @@ pub fn prepare_durable_result_row_frames(
     // original row limit; only unused private backing is reduced here. The
     // caller funds this same total-bounded backing before this constructor.
     // Physical chunk limits remain independent of the logical row bound.
-    row: Array::make(Int::min(max_row_bytes, max_bytes), 0x00),
+    row: Array::make(Int32::min(max_row_bytes, max_bytes), 0x00),
     stack: Array::make(max_depth, 0x00),
     state: 0,
     bytes: 0,
@@ -87,17 +87,17 @@ pub fn prepare_durable_result_row_frames(
 /// The installed READ owner reserves only this initial backing. Its original
 /// Resource grow must complete before grow_durable_result_row_frame_buffer.
 pub fn prepare_growing_durable_result_row_frames(
-  max_bytes : Int,
-  max_rows : Int,
-  max_row_bytes : Int,
-  max_depth : Int,
-  max_frame_bytes : Int,
+  max_bytes : Int32,
+  max_rows : Int32,
+  max_row_bytes : Int32,
+  max_depth : Int32,
+  max_frame_bytes : Int32,
 ) -> Result[DurableResultRowFrames, DurableResultRowFrameIssue] {
   let frames = match
     prepare_durable_result_row_frames(
-      Int::min(max_bytes, 32),
+      Int32::min(max_bytes, 32),
       max_rows,
-      Int::min(max_row_bytes, 32),
+      Int32::min(max_row_bytes, 32),
       max_depth,
       max_frame_bytes,
     ) {
@@ -112,8 +112,8 @@ pub fn prepare_growing_durable_result_row_frames(
 /// no second wire scan, row parsing, allocation or capacity issuance.
 pub fn durable_result_row_frame_growth(
   frames : DurableResultRowFrames,
-  chunk_bytes : Int,
-) -> Result[Int, DurableResultRowFrameIssue] {
+  chunk_bytes : Int32,
+) -> Result[Int32, DurableResultRowFrameIssue] {
   if frames.closed {
     return Err(DurableRowFrameClosed)
   }
@@ -122,7 +122,7 @@ pub fn durable_result_row_frame_growth(
     chunk_bytes > frames.max_bytes - frames.bytes {
     return Err(DurableRowFrameByteLimit)
   }
-  let maximum = Int::min(frames.max_row_bytes, frames.max_bytes)
+  let maximum = Int32::min(frames.max_row_bytes, frames.max_bytes)
   let needed = if chunk_bytes > maximum - frames.size {
     maximum
   } else {
@@ -134,9 +134,9 @@ pub fn durable_result_row_frame_growth(
   let doubled = if frames.row.length() > maximum / 2 {
     maximum
   } else {
-    Int::min(maximum, Int::max(32, frames.row.length() * 2))
+    Int32::min(maximum, Int32::max(32, frames.row.length() * 2))
   }
-  Ok(Int::max(needed, doubled))
+  Ok(Int32::max(needed, doubled))
 }
 
 ///|
@@ -144,7 +144,7 @@ pub fn durable_result_row_frame_growth(
 /// before this constructor; this typed framing operation grants no resources.
 pub fn grow_durable_result_row_frame_buffer(
   frames : DurableResultRowFrames,
-  bytes : Int,
+  bytes : Int32,
 ) -> Result[Unit, DurableResultRowFrameIssue] {
   if frames.closed {
     return Err(DurableRowFrameClosed)
@@ -198,9 +198,9 @@ pub fn feed_durable_result_row_frames(
   frames : DurableResultRowFrames,
   chunk : Bytes,
 ) -> Result[Array[String], DurableResultRowFrameIssue] {
-  feed_durable_result_row_frames_into(
-    frames, chunk, () => [], (rows, row) => rows.push(row),
-  )
+  feed_durable_result_row_frames_into(frames, chunk, () => [], (rows, row) => {
+    rows.push(row)
+  })
 }
 
 ///|

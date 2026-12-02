@@ -36,9 +36,9 @@ fn shortest_comparison_fixture(
   source : GraphReadSource,
   left : ShortestCandidate,
   right : ShortestCandidate,
-  quantum : Int,
-  max_work : Int,
-) -> (Int, Int) raise {
+  quantum : Int32,
+  max_work : Int32,
+) -> (Int32, Int32) raise {
   let cursor = prepare_shortest_comparison(source, left, right, max_work).unwrap()
   let mut total = 0
   for _ in 0..<10000 {

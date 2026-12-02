@@ -33,7 +33,7 @@ pub(all) enum InstalledArenaSqliteDatabaseCall[T] {
   RefusedDatabaseCall(InstalledArenaSqliteIssue)
   ObservedDatabaseCall(
     Result[T, @sqlite.NativeSqliteIssue],
-    InstalledArenaSqliteIssue?
+    InstalledArenaSqliteIssue?,
   )
 }
 

@@ -1,9 +1,9 @@
 ///|
 fn command_target_catalog(
   kind : String,
-  input_fields? : String = "{}",
-  required_fields? : String? = None,
-  input_role_body? : String = "{}",
+  input_fields~ : String = "{}",
+  required_fields~ : String? = None,
+  input_role_body~ : String = "{}",
 ) -> @environment.CatalogReferences {
   let input_preimage = "{\"body\":" +
     input_role_body +
@@ -113,14 +113,22 @@ test "Command target kind binds checked Result to exact Catalog command" {
   )
   let bindings = @stage_results.bind_effect_results(headers, checked, 4).unwrap()
   let references = command_target_catalog("crm/account")
-  let selected = @stage_results.bind_effect_command_targets(bindings, references, 6).unwrap()
+  let selected = @stage_results.bind_effect_command_targets(
+    bindings, references, 6,
+  ).unwrap()
   assert_eq(@stage_results.effect_command_target_count(selected), 2)
   assert_eq(@stage_results.effect_command_targets_work(selected), 6)
   assert_true(
-    physical_equal(@stage_results.effect_command_targets_effects(selected), bindings),
+    physical_equal(
+      @stage_results.effect_command_targets_effects(selected),
+      bindings,
+    ),
   )
   assert_true(
-    physical_equal(@stage_results.effect_command_targets_references(selected), references),
+    physical_equal(
+      @stage_results.effect_command_targets_references(selected),
+      references,
+    ),
   )
   assert_true(
     physical_equal(
@@ -164,7 +172,10 @@ test "Command target kind mismatch and absent contract remain typed failures" {
     command_target_catalog("crm/contact"),
     6,
   ).unwrap_err()
-  assert_eq(@stage_results.effect_command_target_issue_kind(issue), TargetKindMismatch)
+  assert_eq(
+    @stage_results.effect_command_target_issue_kind(issue),
+    TargetKindMismatch,
+  )
   assert_eq(@stage_results.effect_command_target_issue_stage(issue), 0)
   assert_eq(@stage_results.effect_command_target_issue_effect(issue), "command")
   let other = effects.replace(

@@ -3,7 +3,7 @@
 
 ///|
 fn effect_static_computation_fixture(
-  document? : String? = None,
+  document~ : String? = None,
 ) -> (PreparedClientEffectComputation, ClientEffectCompilation) {
   let (base, environment, limits) = local_update_normalization_fixture()
   let limits = if document is Some(_) {
@@ -220,7 +220,7 @@ test "Effect preflight visits each original Stage once with a forward lookup" {
   let work = 39
   let coordinates = [(0, 0), (1, 0), (2, 0)]
   assert_eq(@canonical.array_count(steps), coordinates.length())
-  let visited : Array[(Int, Int)] = []
+  let visited : Array[(Int32, Int32)] = []
   let find_task = (stage, ordinal) => {
     visited.push((stage, ordinal))
     @strategy.checked_task_control_operation_task(graph, stage, ordinal)

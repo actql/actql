@@ -11,9 +11,9 @@ struct PublicModelTaskDeclaration {
   output : PublicModelTaskContract
   max_items : Int64?
   max_output_tokens : Int64?
-  work : Int
-  contract_nodes : Int
-  contract_text : Int
+  work : Int32
+  contract_nodes : Int32
+  contract_text : Int32
 }
 
 ///|
@@ -201,7 +201,7 @@ pub fn public_model_task_declaration_limits(
 ///|
 pub fn public_model_task_declaration_usage(
   value : PublicModelTaskDeclaration,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.work, value.contract_nodes, value.contract_text)
 }
 

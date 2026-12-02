@@ -51,7 +51,11 @@ test "computed object star source matches an independent evaluated receiver Prog
     "SELECT id, (CASE WHEN id = 2 THEN other ELSE payload END).* FROM objects",
     syntax_limits(),
   ).unwrap()
-  let actual = @query_program.compile(query, computed_star_context(), construction_limits()).unwrap()
+  let actual = @query_program.compile(
+    query,
+    computed_star_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(semantic(actual), semantic(computed_star_control()))
 }
 

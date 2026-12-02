@@ -1,9 +1,9 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct Limits {
-  max_slots : Int
-  max_references : Int
-  max_pointer_units : Int
+  max_slots : Int32
+  max_references : Int32
+  max_pointer_units : Int32
 }
 
 ///|
@@ -13,7 +13,7 @@ pub(all) enum Issue {
   SlotLimit
   ReferenceLimit
   PointerLimit
-  ForeignExpression(Int)
+  ForeignExpression(Int32)
   EmptyLocation
   UnknownParameter(String, String)
   DuplicateLocation(String)
@@ -32,13 +32,13 @@ struct Index {
   declarations : @parameter.Declarations
   slots : Array[@expression.ParameterOccurrences]
   entries : Array[Reference]
-  used : Array[Int]
-  pointer_units : Int
+  used : Array[Int32]
+  pointer_units : Int32
 }
 
 ///|
 priv struct PointerBudget {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
@@ -63,7 +63,7 @@ fn write_piece(
 fn write_segments(
   out : StringBuilder,
   path : Array[@decode.PathSegment],
-  start : Int,
+  start : Int32,
   budget : PointerBudget,
 ) -> Unit raise Stop {
   for i in start..<path.length() {
@@ -90,7 +90,7 @@ fn write_segments(
 fn find_declaration(
   declarations : @parameter.Declarations,
   name : String,
-) -> Int? {
+) -> Int32? {
   let mut low = 0
   let mut high = @parameter.declaration_count(declarations)
   while low < high {
@@ -130,7 +130,7 @@ pub fn build(
     let root_path = @decode.cursor_path(source)
     let budget = { remaining: limits.max_pointer_units, }
     let entries : Array[Reference] = []
-    let used : Map[Int, Unit] = Map([])
+    let used : Map[Int32, Unit] = Map([])
     for slot in 0..<slots.length() {
       let occurrences = slots[slot]
       let expression = @expression.parameter_occurrence_expression(occurrences)
@@ -205,12 +205,12 @@ pub fn build(
 }
 
 ///|
-pub fn reference_count(index : Index) -> Int {
+pub fn reference_count(index : Index) -> Int32 {
   index.entries.length()
 }
 
 ///|
-pub fn reference_at(index : Index, position : Int) -> Reference? {
+pub fn reference_at(index : Index, position : Int32) -> Reference? {
   index.entries.get(position)
 }
 
@@ -227,13 +227,13 @@ pub fn declarations(index : Index) -> @parameter.Declarations {
 ///|
 pub fn slot_at(
   index : Index,
-  position : Int,
+  position : Int32,
 ) -> @expression.ParameterOccurrences? {
   index.slots.get(position)
 }
 
 ///|
-pub fn pointer_units(index : Index) -> Int {
+pub fn pointer_units(index : Index) -> Int32 {
   index.pointer_units
 }
 

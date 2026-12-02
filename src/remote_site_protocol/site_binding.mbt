@@ -1,7 +1,7 @@
 ///|
 fn emit_site_journal_binding(
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_revision : String,
   protocol_version : String,
 ) -> Result[String, DispatchIssue] {

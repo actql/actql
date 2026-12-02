@@ -68,7 +68,7 @@ extern "C" fn journal_database_matches_store_receiver_ffi(
 fn[T] NativeLocalJournalReadQueries::query(
   self : NativeLocalJournalReadQueries,
   query : () -> T,
-  rollback? : Bool = false,
+  rollback~ : Bool = false,
 ) -> Result[T, @sqlite.NativeSqliteIssue] {
   if self.failure is Some(_) && !rollback {
     return Err(@sqlite.Busy)
@@ -424,7 +424,7 @@ fn[T] NativeLocalJournalOriginalResources::audit_read_stage(
   database : @sqlite.Database,
   crypto : @crypto.Library,
   audit : (NativeLocalJournalReadQueries) -> Result[T, NativeLocalAdoptionIssue],
-  stamp_original? : (
+  stamp_original~ : (
     NativeLocalHostConnection,
     @filesystem.NativeFileGeneration,
   )? = None,
@@ -446,7 +446,7 @@ fn[T] NativeLocalJournalOriginalResources::audit_read_stage(
         _,
         Err(
           JournalStepFailed(_, _)
-          | Journal(JournalStepFailed(_, _) | Epoch(JournalStepFailed(_, _)))
+          | Journal(JournalStepFailed(_, _) | Epoch(JournalStepFailed(_, _))),
         ),
       ) => result
       (Some(original), _) => Err(original)
@@ -462,7 +462,7 @@ fn[T] NativeLocalJournalOriginalResources::audit_read_stage(
 // key limit. No new material survives the scoped comparison.
 fn NativeLocalJournalReadQueries::fund_configuration_guards(
   self : NativeLocalJournalReadQueries,
-  positions : Int,
+  positions : Int32,
 ) -> Result[Unit, NativeLocalJournalPhysicalIssue] {
   let count = positions.to_int64()
   let (header, _, _, _, _) = @bootstrap.native_managed_value_layout()
@@ -581,7 +581,7 @@ fn[T] NativeLocalJournalOriginalResources::bootstrap_read_stage(
         _,
         Err(
           JournalStepFailed(_, _)
-          | Journal(JournalStepFailed(_, _) | Epoch(JournalStepFailed(_, _)))
+          | Journal(JournalStepFailed(_, _) | Epoch(JournalStepFailed(_, _))),
         ),
       ) => result
       (Some(original), _) => Err(original)

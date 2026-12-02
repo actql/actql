@@ -3,12 +3,12 @@
 /// The caller retains the input arrays; successful output transfers its slots.
 priv struct AggregatePermutationExecution {
   values : Array[Value]
-  order : Array[Int]
+  order : Array[Int32]
   control : ControlBudget
   workspace : RowWorkspace
-  baseline : Int
+  baseline : Int32
   output : Array[Value]
-  indices : Array[Int]
+  indices : Array[Int32]
   mut admitted : Bool
   mut closed : Bool
 }
@@ -16,7 +16,7 @@ priv struct AggregatePermutationExecution {
 ///|
 fn start_aggregate_permutation(
   values : Array[Value],
-  order : Array[Int],
+  order : Array[Int32],
   control : ControlBudget,
   workspace : RowWorkspace,
 ) -> AggregatePermutationExecution {
@@ -47,7 +47,7 @@ fn close_aggregate_permutation(state : AggregatePermutationExecution) -> Unit {
 ///|
 fn advance_aggregate_permutation(
   state : AggregatePermutationExecution,
-) -> Result[(Array[Value], Array[Int])?, RowIssue] {
+) -> Result[(Array[Value], Array[Int32])?, RowIssue] {
   if state.closed {
     return Err(InvalidRows)
   }
@@ -61,7 +61,7 @@ fn advance_aggregate_permutation(
 ///|
 fn advance_aggregate_permutation_impl(
   state : AggregatePermutationExecution,
-) -> Result[(Array[Value], Array[Int])?, RowIssue] {
+) -> Result[(Array[Value], Array[Int32])?, RowIssue] {
   let count = state.values.length()
   if !state.admitted {
     if state.order.length() != count {

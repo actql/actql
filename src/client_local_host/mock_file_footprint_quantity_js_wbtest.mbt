@@ -2,8 +2,8 @@
 // These FFI values are only primitive geometry DATA and a JSON footprint.
 // No opaque Core value, capacity, Resource, permission or tuple is fabricated.
 extern "js" fn mock_file_footprint_geometry(
-  rows : Int,
-  bytes : Int,
+  rows : Int32,
+  bytes : Int32,
 ) -> FixedArray[Int64] =
   #|(rows,bytes) => {
   #|  const load=process.getBuiltinModule('node:module').createRequire(process.cwd()+'/package.json');
@@ -13,7 +13,10 @@ extern "js" fn mock_file_footprint_geometry(
   #|}
 
 ///|
-extern "js" fn mock_file_footprint_produce(rows : Int, bytes : Int) -> String =
+extern "js" fn mock_file_footprint_produce(
+  rows : Int32,
+  bytes : Int32,
+) -> String =
   #|(rows,bytes) => {
   #|  const load=process.getBuiltinModule('node:module').createRequire(process.cwd()+'/package.json');
   #|  const {mockFileRowFootprint:produce}=load('./adapters/local-node/installed-mock-row-effect.mjs');

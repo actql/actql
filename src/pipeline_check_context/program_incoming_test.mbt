@@ -1,8 +1,12 @@
 ///|
-fn incoming_fixture(accepted? : Bool = false) -> @pipeline_check_context.ProgramSourceIdentity {
+fn incoming_fixture(
+  accepted~ : Bool = false,
+) -> @pipeline_check_context.ProgramSourceIdentity {
   let (operations, references, bindings) = program_sources_fixture(accepted~)
   @pipeline_check_context.identify_program_sources(
-    @pipeline_check_context.bind_program_sources(operations, references, bindings, 10000000).unwrap(),
+    @pipeline_check_context.bind_program_sources(
+      operations, references, bindings, 10000000,
+    ).unwrap(),
     identity_limits(),
   ).unwrap()
 }
@@ -36,13 +40,28 @@ test "incoming requirements join exact local identities and checked Result ports
       max_requirements: 10,
     }
     let v = @pipeline_check_context.collect_program_incoming(identity, limits).unwrap()
-    assert_true(physical_equal(@pipeline_check_context.program_incoming_identity(v), identity))
-    assert_eq(@pipeline_check_context.program_incoming_namespace(v, 0), Some(("p", "first")))
-    assert_eq(@pipeline_check_context.program_incoming_namespace(v, 1), Some(("p", "second")))
+    assert_true(
+      physical_equal(
+        @pipeline_check_context.program_incoming_identity(v),
+        identity,
+      ),
+    )
+    assert_eq(
+      @pipeline_check_context.program_incoming_namespace(v, 0),
+      Some(("p", "first")),
+    )
+    assert_eq(
+      @pipeline_check_context.program_incoming_namespace(v, 1),
+      Some(("p", "second")),
+    )
     assert_eq(@pipeline_check_context.program_incoming_count(v), 2)
     for invalid in [-2147483648, -1, 2, 2147483647] {
-      assert_true(@pipeline_check_context.program_incoming_at(v, invalid) is None)
-      assert_true(@pipeline_check_context.program_incoming_namespace(v, invalid) is None)
+      assert_true(
+        @pipeline_check_context.program_incoming_at(v, invalid) is None,
+      )
+      assert_true(
+        @pipeline_check_context.program_incoming_namespace(v, invalid) is None,
+      )
     }
     let gate = @pipeline_check_context.program_incoming_at(v, 0).unwrap()
     assert_eq(gate.stage, 1)
@@ -103,7 +122,9 @@ test "incoming requirements join exact local identities and checked Result ports
       max_name_units: names,
       max_requirements: 2,
     }
-    assert_true(@pipeline_check_context.collect_program_incoming(identity, exact) is Ok(_))
+    assert_true(
+      @pipeline_check_context.collect_program_incoming(identity, exact) is Ok(_),
+    )
     for
       short in [
         { ..exact, max_work: work - 1, },
@@ -112,7 +133,8 @@ test "incoming requirements join exact local identities and checked Result ports
         { ..exact, max_work: 0, },
       ] {
       assert_true(
-        @pipeline_check_context.collect_program_incoming(identity, short) is Err(BudgetExceeded),
+        @pipeline_check_context.collect_program_incoming(identity, short)
+        is Err(BudgetExceeded),
       )
     }
     for
@@ -122,11 +144,14 @@ test "incoming requirements join exact local identities and checked Result ports
         { ..exact, max_requirements: -1, },
       ] {
       assert_true(
-        @pipeline_check_context.collect_program_incoming(identity, invalid) is Err(InvalidLimits),
+        @pipeline_check_context.collect_program_incoming(identity, invalid)
+        is Err(InvalidLimits),
       )
     }
     let foreign = incoming_fixture(accepted~)
-    let other = @pipeline_check_context.collect_program_incoming(foreign, limits).unwrap()
+    let other = @pipeline_check_context.collect_program_incoming(
+      foreign, limits,
+    ).unwrap()
     // Equal public identities are not interchangeable admission owners.
     assert_eq(
       @pipeline_check_context.program_identity_definition_cid(foreign),
@@ -138,6 +163,11 @@ test "incoming requirements join exact local identities and checked Result ports
         gate.consumer,
       ),
     )
-    assert_false(physical_equal(@pipeline_check_context.program_incoming_wiring(other), wiring))
+    assert_false(
+      physical_equal(
+        @pipeline_check_context.program_incoming_wiring(other),
+        wiring,
+      ),
+    )
   }
 }

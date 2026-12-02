@@ -18,7 +18,7 @@ extern "js" fn usage_boundary_observe(
   loader : UsageBoundaryLoader,
   values : FixedArray[Int64],
   pending : Bool,
-  phase : Int,
+  phase : Int32,
 ) -> Bool =
   #|(loader,values,pending,phase) => {
   #|  const assert=loader('node:assert/strict');
@@ -46,7 +46,7 @@ extern "js" fn usage_boundary_observe(
 fn usage_boundary_check(
   loader : UsageBoundaryLoader,
   ledger : Ledger,
-  phase : Int,
+  phase : Int32,
 ) -> Unit raise {
   let usage = ledger_usage(ledger)
   assert_true(

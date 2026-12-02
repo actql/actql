@@ -5,7 +5,7 @@
 /// This is neither a new captured Result nor an Effect dispatch permit.
 struct CompletedOutputExportOriginalRow {
   mut stream : CompletedOutputExport?
-  index : Int
+  index : Int32
   mut canonical : @identity.CanonicalValue?
 }
 
@@ -57,9 +57,9 @@ pub fn completed_output_export_original_row_available(
 /// can issue the private row token; caller-supplied JSON cannot issue one.
 pub fn next_completed_output_export_original_row(
   stream : CompletedOutputExport,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
 ) -> Result[(String, CompletedOutputExportOriginalRow)?, CompletedExportIssue] {
   match
     next_completed_output_export_canonical_row(
@@ -85,8 +85,8 @@ pub fn next_completed_output_export_original_row(
 /// emitted JSON or retain a second canonical row.
 pub fn advance_completed_output_export_original_row_measured(
   stream : CompletedOutputExport,
-  quantum : Int,
-  workspace : Int,
+  quantum : Int32,
+  workspace : Int32,
   fund : (ExecutionCapacity) -> Bool,
 ) -> Result[(Bool, CompletedOutputExportOriginalRow?), CompletedExportIssue] {
   let index = stream.row
@@ -108,7 +108,7 @@ pub fn advance_completed_output_export_original_row_measured(
 ///|
 pub fn completed_output_export_original_row_index(
   row : CompletedOutputExportOriginalRow,
-) -> Int {
+) -> Int32 {
   row.index
 }
 
@@ -156,11 +156,11 @@ pub fn completed_result_export_preparation_retains_original_row(
 pub fn completed_output_export_original_row_checked_field_usage(
   row : CompletedOutputExportOriginalRow,
   name : String,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
   limits : @admitted.Limits,
 ) -> Result[
-  (@admitted.CheckedValue, Int, Int, Int),
+  (@admitted.CheckedValue, Int32, Int32, Int32),
   CompletedExportOriginalRowIssue,
 ] {
   if max_fields < 0 ||
@@ -185,7 +185,7 @@ pub fn completed_output_export_original_row_checked_field_usage(
     return Err(WorkLimit)
   }
   let mut remaining = max_work - width - width
-  let mut column : Int? = None
+  let mut column : Int32? = None
   for index, candidate in rows.names {
     if candidate.length() > remaining {
       return Err(WorkLimit)
@@ -234,7 +234,10 @@ pub fn completed_output_export_original_row_checked_field_usage(
     Number(number) => @admitted.number_value(number)
     Boolean(boolean) => Some(@admitted.boolean_value(boolean))
     Text(text) =>
-      @admitted.text_value(text, Int::min(limits.max_text_bytes, remaining - 1))
+      @admitted.text_value(
+        text,
+        Int32::min(limits.max_text_bytes, remaining - 1),
+      )
     Captured(value) => Some(value)
   }
   guard value is Some(value) else { return Err(InvalidValue) }
@@ -259,8 +262,8 @@ pub fn completed_output_export_original_row_checked_field_usage(
 pub fn completed_output_export_original_row_checked_field(
   row : CompletedOutputExportOriginalRow,
   name : String,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
   limits : @admitted.Limits,
 ) -> Result[@admitted.CheckedValue, CompletedExportOriginalRowIssue] {
   completed_output_export_original_row_checked_field_usage(

@@ -3,15 +3,15 @@
 pub(all) enum SourceModeClosureIssue {
   InvalidLimits
   BudgetExceeded
-  Unresolved(Int, Int, @sourceviews.ModeObligation)
+  Unresolved(Int32, Int32, @sourceviews.ModeObligation)
 }
 
 ///|
 /// Runtime support must be rechecked before acquisition; failure prevents the
 /// request and any output. This does not authorize the request or admit rows.
 pub struct SourceModeExecutionCheck {
-  stage : Int
-  input : Int
+  stage : Int32
+  input : Int32
   request : @sourceviews.AcquisitionRequest
 }
 
@@ -19,13 +19,13 @@ pub struct SourceModeExecutionCheck {
 struct ProgramSourceModeClosure {
   owner : ProgramIncomingLinks
   checks : Array[SourceModeExecutionCheck]
-  work : Int
+  work : Int32
 }
 
 ///|
 fn check_source_mode_obligation(
-  stage : Int,
-  input : Int,
+  stage : Int32,
+  input : Int32,
   obligation : @sourceviews.ModeObligation,
 ) -> Result[Unit, SourceModeClosureIssue] {
   match obligation {
@@ -40,8 +40,8 @@ fn check_source_mode_obligation(
 /// material and must not be converted into an unspecified future runtime check.
 pub fn close_program_source_modes(
   owner : ProgramIncomingLinks,
-  max_work : Int,
-  max_checks : Int,
+  max_work : Int32,
+  max_checks : Int32,
 ) -> Result[ProgramSourceModeClosure, SourceModeClosureIssue] {
   if max_work < 0 || max_checks < 0 {
     return Err(InvalidLimits)
@@ -96,19 +96,19 @@ pub fn source_mode_closure_owner(
 }
 
 ///|
-pub fn source_mode_closure_count(v : ProgramSourceModeClosure) -> Int {
+pub fn source_mode_closure_count(v : ProgramSourceModeClosure) -> Int32 {
   v.checks.length()
 }
 
 ///|
 pub fn source_mode_closure_at(
   v : ProgramSourceModeClosure,
-  index : Int,
+  index : Int32,
 ) -> SourceModeExecutionCheck? {
   v.checks.get(index)
 }
 
 ///|
-pub fn source_mode_closure_work(v : ProgramSourceModeClosure) -> Int {
+pub fn source_mode_closure_work(v : ProgramSourceModeClosure) -> Int32 {
   v.work
 }

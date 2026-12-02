@@ -94,8 +94,8 @@ pub(all) struct NativePublicationPayloadInfo {
 
 ///|
 pub(all) struct NativePublicationRecovery {
-  retained : Int
-  reclaimed : Int
+  retained : Int32
+  reclaimed : Int32
 }
 
 ///|

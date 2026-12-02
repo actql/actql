@@ -1,8 +1,8 @@
 ///|
 fn timestamp_sql_original(
   sql : String,
-  declarations? : String = "{}",
-  supplied? : String? = None,
+  declarations~ : String = "{}",
+  supplied~ : String? = None,
 ) -> PreparedClientProgram raise {
   let environment = string_try_number_test_environment(max_pattern_bytes=100)
   let has_parameters = declarations != "{}"
@@ -40,7 +40,7 @@ fn timestamp_sql_original(
     Err(Check(issue)) =>
       match @checked.diagnostic_cause(issue) {
         @checked.LocalConstructionFailure::Closure(
-          @checked.ConstructionFailure::Contracts(cause)
+          @checked.ConstructionFailure::Contracts(cause),
         ) => {
           debug_inspect(
             cause,

@@ -101,7 +101,7 @@ pub fn prepare_host_cleanup_step(
 ///|
 pub fn host_cleanup_runtime_action_code(
   action : HostCleanupRuntimeAction,
-) -> Int {
+) -> Int32 {
   match action {
     HostCleanupRetryKnown => 0
     HostCleanupAwaitCloses => 1

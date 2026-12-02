@@ -44,7 +44,9 @@ test "output plan carries exact requests without executing output" {
     @payload.publication_payload_request_identity(payload_request),
   )
   assert_eq(
-    @transfer.request_cid(@remote_site_protocol.remote_output_plan_transfer_request(admitted)),
+    @transfer.request_cid(
+      @remote_site_protocol.remote_output_plan_transfer_request(admitted),
+    ),
     @transfer.request_cid(transfer_request),
   )
 }
@@ -69,7 +71,9 @@ test "output plan rejects manifest substitution and foreign subjects" {
     is Err(InvalidDispatch),
   )
   let foreign = @remote_site_protocol.prepare_remote_managed_output_subject(
-    @remote_site_protocol.dispatch_request_identity(@remote_site_protocol.remote_poll_output_request(output)),
+    @remote_site_protocol.dispatch_request_identity(
+      @remote_site_protocol.remote_poll_output_request(output),
+    ),
     @payload.publication_payload_material_identity(payload_request),
     @remote_site_protocol.remote_output_holding_evidence_cid(
       @remote_site_protocol.remote_poll_output_request(output),
@@ -86,7 +90,9 @@ test "output plan rejects manifest substitution and foreign subjects" {
     12L,
   ).unwrap()
   assert_true(
-    @remote_site_protocol.admit_remote_output_plan_json(body, output, foreign, 8, 4096, 1048576L)
+    @remote_site_protocol.admit_remote_output_plan_json(
+      body, output, foreign, 8, 4096, 1048576L,
+    )
     is Err(InvalidDispatch),
   )
 }

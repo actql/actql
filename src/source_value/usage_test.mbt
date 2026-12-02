@@ -47,14 +47,12 @@ test "measured parsing includes all source bytes and container depth" {
       )
     }
   }
-  assert_eq(@source_value.parse_json_measured("null", limits()).unwrap().usage, {
-    input_bytes: 4,
-    nodes: 1,
-    depth: 0,
-  })
-  assert_eq(@source_value.parse_yaml_measured("{missing:}", limits()).unwrap().usage, {
-    input_bytes: 10,
-    nodes: 2,
-    depth: 1,
-  })
+  assert_eq(
+    @source_value.parse_json_measured("null", limits()).unwrap().usage,
+    { input_bytes: 4, nodes: 1, depth: 0, },
+  )
+  assert_eq(
+    @source_value.parse_yaml_measured("{missing:}", limits()).unwrap().usage,
+    { input_bytes: 10, nodes: 2, depth: 1, },
+  )
 }

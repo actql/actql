@@ -1,6 +1,6 @@
 ///|
 fn public_run_arguments(
-  extra? : ArrayView[String] = [],
+  extra~ : ArrayView[String] = [],
 ) -> @argparse.Matches raise {
   let args = ["--mode", "local", "run", "literal.sql", "--format", "sql"]
   for value in extra {

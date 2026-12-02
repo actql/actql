@@ -2,8 +2,8 @@
 struct BoundGuardClosure {
   closure : ContextualClosure
   entries : Array[BoundAuthorGuards]
-  work : Int
-  text : Int
+  work : Int32
+  text : Int32
 }
 
 ///|
@@ -12,8 +12,8 @@ struct BoundGuardClosure {
 pub fn bind_contextual_guards(
   closure : ContextualClosure,
   bindings : Array[@parameter.BoundValues?],
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[BoundGuardClosure, ProducerOrderIssue] {
   let mut current = closure.entries[0].pipeline
   try {
@@ -62,13 +62,13 @@ pub fn bound_guard_closure_source(v : BoundGuardClosure) -> ContextualClosure {
 ///|
 pub fn bound_guard_closure_at(
   v : BoundGuardClosure,
-  index : Int,
+  index : Int32,
 ) -> BoundAuthorGuards? {
   v.entries.get(index)
 }
 
 ///|
 /// Additional binding cost; does not include the retained closure's usage.
-pub fn bound_guard_closure_usage(v : BoundGuardClosure) -> (Int, Int) {
+pub fn bound_guard_closure_usage(v : BoundGuardClosure) -> (Int32, Int32) {
   (v.work, v.text)
 }

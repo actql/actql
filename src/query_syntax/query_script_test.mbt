@@ -1,7 +1,11 @@
 ///|
 test "WITH script shares original query and constructor source positions" {
   let text = "--😀\r\nWITH `nodes input` AS (SELECT 1 AS id),\ng AS (GRAPH (NODE TABLES (`nodes input` AS N KEY (id) LABEL Node NO PROPERTIES)))\nFROM GRAPH g |> MATCH WALK (a:Node) |> SELECT a.id"
-  let script = @query_syntax.parse_query_script(text, query_limits(), source_path="graph.aql").unwrap()
+  let script = @query_syntax.parse_query_script(
+    text,
+    query_limits(),
+    source_path="graph.aql",
+  ).unwrap()
   let query = @query_syntax.script_query(script)
   assert_eq(@query_syntax.query_binding_count(query), 2)
   let nodes = @query_syntax.query_binding_at(query, 0).unwrap()
@@ -13,7 +17,11 @@ test "WITH script shares original query and constructor source positions" {
   }
   assert_eq(mapping.nodes[0].producer, [nodes.name])
   let span = @origin.span(
-    @origin.range(@query_syntax.script_document(script), mapping.start, mapping.end).unwrap(),
+    @origin.range(
+      @query_syntax.script_document(script),
+      mapping.start,
+      mapping.end,
+    ).unwrap(),
   )
   assert_eq(span.source_path, "graph.aql")
   assert_eq(span.start_line, 3)
@@ -34,10 +42,15 @@ test "WITH bodies reuse SQL Pipe CTE and set expression grammar" {
       query_limits(),
     ).unwrap()
     let query = @query_syntax.script_query(script)
-    let last = @query_syntax.query_binding_at(query, @query_syntax.query_binding_count(query) - 1).unwrap()
+    let last = @query_syntax.query_binding_at(
+      query,
+      @query_syntax.query_binding_count(query) - 1,
+    ).unwrap()
     assert_eq(last.name, { value: "nodes", quoted: false, })
     assert_true(@query_syntax.producer_primary(last.query) is None)
-    assert_eq(@query_syntax.relation(query), [{ value: "nodes", quoted: false, }])
+    assert_eq(@query_syntax.relation(query), [
+      { value: "nodes", quoted: false, },
+    ])
   }
 }
 
@@ -50,7 +63,10 @@ test "WITH rejects duplicate names malformed and retired entry points" {
       "PROGRAM p { STAGE s { STEP n OP values {} } }", "DATA n = SELECT 1 AS id; FROM n |> SELECT id",
       "WITH n AS (SELECT 1 AS id) SELECT 2 AS id; SELECT 3 AS id",
     ] {
-    assert_true(@query_syntax.parse_query_script(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query_script(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
   assert_true(
     @query_syntax.starts_query(
@@ -67,17 +83,28 @@ test "WITH applies one shared syntax lexical and work budget" {
   let baseline = @query_syntax.parse_query_script(text, query_limits()).unwrap()
   let work = @query_syntax.script_work(baseline)
   assert_true(
-    @query_syntax.parse_query_script(text, { ..query_limits(), max_work: work, }) is Ok(_),
+    @query_syntax.parse_query_script(text, { ..query_limits(), max_work: work, })
+    is Ok(_),
   )
   assert_true(
-    @query_syntax.parse_query_script(text, { ..query_limits(), max_work: work - 1, })
+    @query_syntax.parse_query_script(text, {
+      ..query_limits(),
+      max_work: work - 1,
+    })
     is Err(_),
   )
   assert_true(
-    @query_syntax.parse_query_script(text, { ..query_limits(), max_cte_count: 1, }) is Err(_),
+    @query_syntax.parse_query_script(text, {
+      ..query_limits(),
+      max_cte_count: 1,
+    })
+    is Err(_),
   )
   assert_true(
-    @query_syntax.parse_query_script(text, { ..query_limits(), max_syntax_nodes: 1, })
+    @query_syntax.parse_query_script(text, {
+      ..query_limits(),
+      max_syntax_nodes: 1,
+    })
     is Err(_),
   )
   let issue = @query_syntax.parse_query_script(

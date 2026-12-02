@@ -3,7 +3,7 @@
 pub fn append_snapshot_node(
   output : OutputBuilder,
   record : @decode.Cursor,
-  reference_issuer? : @value.ReferenceIssuer? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
 ) -> Result[Unit, Issue] {
   if !output.open {
     return Err(Closed)
@@ -20,7 +20,7 @@ pub fn append_snapshot_node(
 pub fn append_snapshot_edge(
   output : OutputBuilder,
   record : @decode.Cursor,
-  reference_issuer? : @value.ReferenceIssuer? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
 ) -> Result[Unit, Issue] {
   if !output.open {
     return Err(Closed)

@@ -12,12 +12,12 @@ priv enum ClientLocalMetadataQuote {
 /// shared by the pre-admission quote and the configured Local task consumers.
 priv struct ClientLocalCapacityPlan {
   sequences : Array[@execution.GeneratedSequence]
-  admitted_rows : Int
+  admitted_rows : Int32
   resource_policy : ClientLocalResourcePolicy
-  dispatch_entries : Int
-  dispatch_name_bytes : Int
+  dispatch_entries : Int32
+  dispatch_name_bytes : Int32
   graph : @strategy.CheckedDAG?
-  graph_offset : Int
+  graph_offset : Int32
   _retained_result_envelope : ClientLocalResultEnvelope?
   publication : ClientLocalResultPublicationPlan?
   schema_inventory : ClientLocalSchemaProofInventory?
@@ -27,7 +27,7 @@ priv struct ClientLocalCapacityPlan {
   values : @execution.ValueLimits
   execution : @execution.SequenceExecutionLimits
   measurement : @execution.FixedInputGuardMeasureLimits
-  max_value_bytes : Int
+  max_value_bytes : Int32
   imports : @local.LocalImportLimits
   exports : @local.LocalExportLimits
   metadata : @local_driver.LocalManagedMetadataLimits
@@ -38,12 +38,12 @@ priv struct ClientLocalCapacityPlan {
 ///|
 fn client_local_capacity_plan(
   sequences : Array[@execution.GeneratedSequence],
-  max_rows : Int,
-  scalar_values? : Bool = false,
-  graph? : @strategy.CheckedDAG? = None,
-  graph_offset? : Int = 0,
-  content? : ClientInstalledEffectContentPreparation? = None,
-  source_free_max_work? : Int? = None,
+  max_rows : Int32,
+  scalar_values~ : Bool = false,
+  graph~ : @strategy.CheckedDAG? = None,
+  graph_offset~ : Int32 = 0,
+  content~ : ClientInstalledEffectContentPreparation? = None,
+  source_free_max_work~ : Int32? = None,
 ) -> ClientLocalCapacityPlan {
   let ordinary_inventory = if scalar_values {
     client_local_schema_proof_inventory(sequences, graph~, graph_offset~)
@@ -110,7 +110,7 @@ fn client_local_capacity_plan(
   let admitted_rows = max_rows
   let max_rows = match dispatch_inventory {
     Some({ closed_rows: Some(bound), .. }) =>
-      Int::min(max_rows, Int::max(1, bound))
+      Int32::min(max_rows, Int32::max(1, bound))
     _ => max_rows
   }
   let scalar_demand = match inventory {
@@ -215,7 +215,7 @@ fn client_local_capacity_plan(
     demand.nodes <= 1073741823 {
     {
       ..measurement,
-      max_nodes: Int::min(measurement.max_nodes, 2 * demand.nodes),
+      max_nodes: Int32::min(measurement.max_nodes, 2 * demand.nodes),
     }
   } else {
     measurement
@@ -253,7 +253,7 @@ fn client_local_capacity_plan(
   }
   let measurement = match leaf_text_wire {
     Some((_, wire, _)) =>
-      { ..measurement, max_bytes: Int::max(measurement.max_bytes, wire), }
+      { ..measurement, max_bytes: Int32::max(measurement.max_bytes, wire), }
     None => measurement
   }
   let original_imports = client_local_import_limits_for_rows(max_rows, values)
@@ -270,7 +270,7 @@ fn client_local_capacity_plan(
       ..original_imports.row,
       max_nodes: match value_node_demand {
         Some(demand) if demand.original.max_node_width <= 2147483644L =>
-          Int::max(
+          Int32::max(
             original_imports.row.max_nodes,
             (demand.original.max_node_width + 3L).to_int(),
           )
@@ -325,21 +325,21 @@ fn client_local_capacity_plan(
         ..imports,
         wire: {
           ..imports.wire,
-          max_bytes: Int::max(imports.wire.max_bytes, wire),
+          max_bytes: Int32::max(imports.wire.max_bytes, wire),
         },
         row: {
           ..imports.row,
           // SAME finite checked row-wire proof; importer/framer constructors
           // remain funded on their original task before allocating this bound.
-          max_bytes: Int::max(imports.row.max_bytes, row_wire),
-          max_text_bytes: Int::max(
+          max_bytes: Int32::max(imports.row.max_bytes, row_wire),
+          max_text_bytes: Int32::max(
             imports.row.max_text_bytes,
-            Int::min(text, row_wire),
+            Int32::min(text, row_wire),
           ),
         },
-        max_batch_bytes: Int::max(
+        max_batch_bytes: Int32::max(
           imports.max_batch_bytes,
-          Int::min(row_wire, 16777216),
+          Int32::min(row_wire, 16777216),
         ),
       }
     None => imports
@@ -350,13 +350,13 @@ fn client_local_capacity_plan(
         ..exports,
         wire: {
           ..exports.wire,
-          max_bytes: Int::max(exports.wire.max_bytes, wire),
+          max_bytes: Int32::max(exports.wire.max_bytes, wire),
         },
         // Keep the existing export constructor's 16MiB batch ceiling. Total
         // wire demand is distinct; oversized actual rows still refuse there.
-        max_batch_bytes: Int::max(
+        max_batch_bytes: Int32::max(
           exports.max_batch_bytes,
-          Int::min(row_wire, 16777216),
+          Int32::min(row_wire, 16777216),
         ),
       }
     None => exports
@@ -377,7 +377,7 @@ fn client_local_capacity_plan(
         ..imports,
         wire: {
           ..imports.wire,
-          max_bytes: Int::min(imports.wire.max_bytes, bytes),
+          max_bytes: Int32::min(imports.wire.max_bytes, bytes),
         },
       }
     None => imports
@@ -388,7 +388,7 @@ fn client_local_capacity_plan(
         ..exports,
         wire: {
           ..exports.wire,
-          max_bytes: Int::min(exports.wire.max_bytes, bytes),
+          max_bytes: Int32::min(exports.wire.max_bytes, bytes),
         },
       }
     None => exports
@@ -399,9 +399,9 @@ fn client_local_capacity_plan(
   let max_value_bytes = if scalar_demand is Some(_) {
     10000
   } else {
-    Int::max(
+    Int32::max(
       10000,
-      Int::min(
+      Int32::min(
         // The actual provider measures one COMPLETE row, not one cell or
         // physical chunk. Keep this same row/measurement bound; it grants no
         // storage and does not enlarge the independent bounded batch window.
@@ -409,7 +409,7 @@ fn client_local_capacity_plan(
           // The SAME closed proof already separated per-row spelling from
           // cumulative output. Total bytes cannot stand in for one row here.
           Some(_) => imports.row.max_bytes
-          None => Int::max(imports.row.max_bytes, imports.wire.max_bytes)
+          None => Int32::max(imports.row.max_bytes, imports.wire.max_bytes)
         },
         measurement.max_bytes,
       ),
@@ -550,7 +550,7 @@ fn client_local_capacity_plan(
 fn client_local_capacity_plan_matches(
   plan : ClientLocalCapacityPlan,
   sequences : Array[@execution.GeneratedSequence],
-  max_rows : Int,
+  max_rows : Int32,
 ) -> Bool {
   match plan.metadata_quote {
     MetadataUnavailable => return false
@@ -641,7 +641,7 @@ fn client_local_capacity_plan_matches(
     return false
   }
   if plan.demand_inventory is Some({ closed_rows: Some(bound), .. }) &&
-    plan.execution.rows.max_rows != Int::min(max_rows, Int::max(1, bound)) {
+    plan.execution.rows.max_rows != Int32::min(max_rows, Int32::max(1, bound)) {
     return false
   }
   for index, sequence in sequences {
@@ -657,7 +657,7 @@ fn client_local_result_metadata_quote(
   graph : @strategy.CheckedDAG?,
   scalar_values : Bool,
   publication : ClientLocalResultPublicationPlan?,
-  rows : Int,
+  rows : Int32,
 ) -> ClientLocalMetadataQuote {
   guard graph is Some(original) else { return MetadataNotApplicable }
   if !scalar_values || @strategy.graph_result_count(original) == 0 {

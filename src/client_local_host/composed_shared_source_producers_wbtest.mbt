@@ -16,8 +16,8 @@ test "restored Source custody binds the same completed producer without reopenin
 ///|
 #cfg(target="js")
 fn composed_shared_source_custody(
-  restored? : Bool = false,
-  initial_identity_policy? : Bool = false,
+  restored~ : Bool = false,
+  initial_identity_policy~ : Bool = false,
 ) -> Unit raise {
   original_composed_keyed_consumer(
     whole=true,

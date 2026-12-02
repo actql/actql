@@ -24,10 +24,10 @@ fn prepare_client_effect_generic_keyed_source_unit(
   state : ClientEffectKeyedGenericState,
   host : @strategy.CapturedEffectRunDAG,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[ClientEffectKeyedSourceUnit, ClientEffectAcquiredEvidenceIssue] {
   guard client_effect_keyed_source_host_matches(parent, lookup, host) &&
     state.completed is Some(completed) &&

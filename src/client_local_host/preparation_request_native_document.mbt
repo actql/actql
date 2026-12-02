@@ -11,14 +11,14 @@ fn request_native_document_limits(
   if bound >= 2147483519L {
     return None
   }
-  let bytes = Int::max(limits.source.max_input_bytes, bound.to_int())
+  let bytes = Int32::max(limits.source.max_input_bytes, bound.to_int())
   Some({
     ..limits,
     source: { ..limits.source, max_input_bytes: bytes, },
     tree: {
       ..limits.tree,
-      max_string_bytes: Int::max(limits.tree.max_string_bytes, bytes),
-      max_total_string_bytes: Int::max(
+      max_string_bytes: Int32::max(limits.tree.max_string_bytes, bytes),
+      max_total_string_bytes: Int32::max(
         limits.tree.max_total_string_bytes,
         bytes,
       ),
@@ -69,7 +69,7 @@ pub fn[I] prepare_request_native_document_check(
   declarations : String?,
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-  static_check? : Bool = true,
+  static_check~ : Bool = true,
 ) -> Unit raise ClientRequestTerminalIssue {
   guard owner.phase == Open &&
     !owner.native_parameters_ready &&
@@ -194,7 +194,9 @@ pub fn[I] prepare_request_native_document_check(
     Err(issue) => raise Publication(issue)
     Ok(value) => value
   }
-  let program_limits = request_default_lowered_program_limits(owner, program_limits)
+  let program_limits = request_default_lowered_program_limits(
+    owner, program_limits,
+  )
   let (program_limits, effect_limits) = request_original_query_check_limits(
     owner,
     program_limits,
@@ -302,7 +304,13 @@ fn[I] prepare_request_static_effect_check(
   let result : Result[Unit, ClientRequestTerminalIssue] = preparation_module_call(
     () => {
       let checked = @checked.effect_computation_checked_program(candidate)
-      reserve_program_compilation_quote(child, input, checked, data, limits.program) catch {
+      reserve_program_compilation_quote(
+        child,
+        input,
+        checked,
+        data,
+        limits.program,
+      ) catch {
         issue => return Err(Preparation(ProgramCheck(issue)))
       }
       guard owner.phase == Selecting &&
@@ -433,19 +441,19 @@ pub fn[I] request_prepared_static_plan_view(
   owner : ClientRequestPreparation[I],
   input : I,
   manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  infers? : Array[@publication_host.ClientInferPlanGraph] = [],
-  inspect_installed? : Bool = false,
-  effect_debug_entry_installed? : Bool = false,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
+  inspect_installed~ : Bool = false,
+  effect_debug_entry_installed~ : Bool = false,
 ) -> String raise ClientRequestTerminalIssue {
   if max_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     raise Preparation(Policy)
   }
-  let bytes = Int::min(max_bytes, 65536)
-  let nodes = Int::min(max_nodes, 8192)
-  let depth = Int::min(max_depth, 64)
+  let bytes = Int32::min(max_bytes, 65536)
+  let nodes = Int32::min(max_nodes, 8192)
+  let depth = Int32::min(max_depth, 64)
   let kind : ClientRequestComputationKind = if owner.phase == EffectPlanReserved &&
     owner.compiled_effect is Some(_) &&
     owner.effect_plan is None {
@@ -592,9 +600,9 @@ fn[I, P] reserve_native_static_plan_capacity(
   input : I,
   data : @checked.ParsedCheckDataEstimate,
   graph : @strategy.CheckedDAG,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard installed_text_bound_views_layout(graph) is Some(text_bound_views) else {
     return Err(Policy)
@@ -637,7 +645,7 @@ fn[I, P] reserve_native_static_plan_capacity(
 fn issue_request_static_effect_plan_compilation(
   prepared : @publication_host.PreparedClientEffectComputation,
   manifests : @publication_host.ClientCompilationManifests,
-  limits : (Int, Int, Int),
+  limits : (Int32, Int32, Int32),
   infers : Array[@publication_host.ClientInferPlanGraph],
 ) -> Result[
   @publication_host.ClientEffectCompilation,

@@ -63,8 +63,8 @@ pub fn prepare_client_run_physical_start(
   dispatch_reserved : Bool,
   physically_unstarted : Bool,
   current_authorization : Bool,
-  cancellation_requested? : Bool = false,
-  pre_start_failure_confirmed? : Bool = false,
+  cancellation_requested~ : Bool = false,
+  pre_start_failure_confirmed~ : Bool = false,
 ) -> Result[Bool, ClientRunStartIssue] {
   match
     prepare_client_run_start(

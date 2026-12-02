@@ -160,7 +160,7 @@ fn public_signed64_task_environment() -> @check.CheckEnvironment raise {
 ///|
 fn public_signed64_hero_context(
   environment : @check.CheckEnvironment,
-  kind? : String = "int64",
+  kind~ : String = "int64",
 ) -> @query_program.Context {
   let scalar = if kind == "decimal" {
     "{\"nullable\":false,\"precision\":19,\"scale\":0,\"type\":\"decimal\"}"

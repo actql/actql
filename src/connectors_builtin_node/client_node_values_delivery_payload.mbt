@@ -10,12 +10,12 @@ pub fn client_prepare_node_values_sdk_payload(
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
-  max_row_bytes : Int,
-  input_chunk_bytes : Int,
+  max_results : Int32,
+  max_row_bytes : Int32,
+  input_chunk_bytes : Int32,
   read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
-  reserve : ((Int, Int, String, Array[String]) -> Int?)?,
+  reserve : ((Int32, Int32, String, Array[String]) -> Int32?)?,
   retain_serializer : ((@publication.ResultDeliverySerializer) -> Bool)?,
 ) -> Result[
   (
@@ -27,7 +27,7 @@ pub fn client_prepare_node_values_sdk_payload(
     String,
     Array[Double],
   ),
-  @client_local_run.LocalSDKPayloadPreparationIssue[Int],
+  @client_local_run.LocalSDKPayloadPreparationIssue[Int32],
 ] {
   @client_local_run.prepare_local_node_values_sdk_payload_encoding(
     delivery,
@@ -82,10 +82,10 @@ pub fn client_observe_node_values_sdk_payload_current(
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
-) -> Result[Unit, @client_local_run.LocalSDKReadPayloadCodecIssue[Int]] {
+) -> Result[Unit, @client_local_run.LocalSDKReadPayloadCodecIssue[Int32]] {
   @client_local_run.validate_local_node_values_sdk_payload_current(
     delivery,
     payload,

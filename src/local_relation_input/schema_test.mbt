@@ -27,8 +27,15 @@ test "schema agreement retains stronger recursive types without rewriting source
     ),
   )
   let checked = @local_relation_input.check_schema(declaration, actual, caps()).unwrap()
-  assert_true(physical_equal(@local_relation_input.schema_declaration(checked), declaration))
-  assert_true(physical_equal(@local_relation_input.supplied_schema(checked), actual))
+  assert_true(
+    physical_equal(
+      @local_relation_input.schema_declaration(checked),
+      declaration,
+    ),
+  )
+  assert_true(
+    physical_equal(@local_relation_input.supplied_schema(checked), actual),
+  )
   let result = @carrier.complete_schema(
     @carrier.relation_rows(@local_relation_input.schema_carrier(checked)).unwrap(),
   ).unwrap()
@@ -44,7 +51,10 @@ test "schema agreement retains stronger recursive types without rewriting source
   assert_true(@schema.lookup(original, Unqualified("text")).unwrap().nullable)
   assert_true(
     @local_relation_input.check_schema(
-      @local_relation_input.read(cursor("{\"carrier\":\"relation\",\"schema\":{}}"), caps()).unwrap(),
+      @local_relation_input.read(
+        cursor("{\"carrier\":\"relation\",\"schema\":{}}"),
+        caps(),
+      ).unwrap(),
       actual,
       caps(),
     )
@@ -55,7 +65,10 @@ test "schema agreement retains stronger recursive types without rewriting source
       #|{"text":{"type":"string","nullable":true},"xs":{"type":"array","nullable":true,"items":{"type":"number","nullable":true}}}
     ),
   )
-  assert_true(@local_relation_input.check_schema(declaration, weak, caps()) is Err(TypeMismatch))
+  assert_true(
+    @local_relation_input.check_schema(declaration, weak, caps())
+    is Err(TypeMismatch),
+  )
 }
 
 ///|
@@ -89,7 +102,8 @@ test "closed supplied schemas must satisfy open column and key assertions" {
       "{\"name\":{\"type\":\"string\",\"nullable\":true},\"id\":{\"type\":\"json\",\"nullable\":false}}",
     ] {
     assert_true(
-      @local_relation_input.check_schema(declaration, rows(fields), caps()) is Err(PrimaryKey(_)),
+      @local_relation_input.check_schema(declaration, rows(fields), caps())
+      is Err(PrimaryKey(_)),
     )
   }
 }
@@ -106,7 +120,12 @@ test "new schema information checks duplicate order field domains but not totali
     "{\"id\":{\"type\":\"number\",\"nullable\":false},\"time\":{\"type\":\"timestamp\",\"nullable\":false}}",
   )
   let checked = @local_relation_input.check_schema(declaration, actual, caps()).unwrap()
-  assert_true(@local_relation_input.first_by_order(@local_relation_input.schema_declaration(checked)) is Some(_))
+  assert_true(
+    @local_relation_input.first_by_order(
+      @local_relation_input.schema_declaration(checked),
+    )
+    is Some(_),
+  )
   for
     fields in [
       "{\"id\":{\"type\":\"number\",\"nullable\":false}}", "{\"id\":{\"type\":\"number\",\"nullable\":false},\"time\":{\"type\":\"json\",\"nullable\":false}}",
@@ -134,7 +153,9 @@ test "schema comparison rejects qualified evidence and observes aggregate limits
     max_depth: 1,
     max_text_bytes: used.text_bytes,
   }
-  assert_true(@local_relation_input.check_schema(declaration, actual, exact) is Ok(_))
+  assert_true(
+    @local_relation_input.check_schema(declaration, actual, exact) is Ok(_),
+  )
   for
     limits in [
       { ..exact, max_nodes: used.nodes - 1, },
@@ -142,7 +163,9 @@ test "schema comparison rejects qualified evidence and observes aggregate limits
       { ..exact, max_depth: 0, },
       { ..exact, max_nodes: -1, },
     ] {
-    assert_true(@local_relation_input.check_schema(declaration, actual, limits) is Err(_))
+    assert_true(
+      @local_relation_input.check_schema(declaration, actual, limits) is Err(_),
+    )
   }
   let qualified = @schema.from_fields(
     [
@@ -155,7 +178,8 @@ test "schema comparison rejects qualified evidence and observes aggregate limits
     max_name_bytes=20,
   ).unwrap()
   assert_true(
-    @local_relation_input.check_schema(declaration, qualified, caps()) is Err(NonFlatSchema),
+    @local_relation_input.check_schema(declaration, qualified, caps())
+    is Err(NonFlatSchema),
   )
   let mut c = @contract.primitive(NumberType, nullable=false)
   for _ in 0..<3000 {

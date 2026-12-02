@@ -13,14 +13,19 @@ test "lookup component admission does not silently interpret fact extensions" {
       let contents = reference_fixture(
         bodies=Map([("carrier_facts", @json.parse(text))]),
       )
-      let refs = @check_environment.check_catalog_references(contents, reference_caps()).unwrap()
+      let refs = @check_environment.check_catalog_references(
+        contents,
+        reference_caps(),
+      ).unwrap()
       let admitted = @check_environment.check_lookup_capacities(refs, {
         max_work: 100000,
         max_facts: 10,
       }).unwrap()
       let facts = @check_environment.lookup_facts_at(admitted, 0).unwrap()
       let envelope = @check_environment.lookup_facts_envelope(facts)
-      let result = @check_environment.check_lookup_body_dependencies(admitted, envelope)
+      let result = @check_environment.check_lookup_body_dependencies(
+        admitted, envelope,
+      )
       if extension {
         // Valid extensible facts are not a malformed lookup component. Their
         // remaining semantics simply have not been admitted by this interpreter.
@@ -28,21 +33,33 @@ test "lookup component admission does not silently interpret fact extensions" {
       } else {
         let dependencies = result.unwrap()
         assert_true(
-          physical_equal(@check_environment.catalog_body_contract(dependencies), envelope),
+          physical_equal(
+            @check_environment.catalog_body_contract(dependencies),
+            envelope,
+          ),
         )
-        guard @check_environment.catalog_body_admission(dependencies) is LookupFactsBody(retained) else {
+        guard @check_environment.catalog_body_admission(dependencies)
+          is LookupFactsBody(retained) else {
           abort("retained lookup facts")
         }
         assert_true(physical_equal(retained, facts))
-        assert_eq(@check_environment.catalog_body_dependency_count(dependencies), 1)
-        let dependency = @check_environment.catalog_body_dependency_at(dependencies, 0).unwrap()
+        assert_eq(
+          @check_environment.catalog_body_dependency_count(dependencies),
+          1,
+        )
+        let dependency = @check_environment.catalog_body_dependency_at(
+          dependencies, 0,
+        ).unwrap()
         assert_eq(dependency.role, GoverningGrammar)
         assert_eq(
           dependency.cid,
           "sha256:5be3f143890cfe9cc4f2b387ce09da5113e05518334886c06df7b3d406fe0076",
         )
         for index in [-2147483648, -1, 1, 2147483647] {
-          assert_true(@check_environment.catalog_body_dependency_at(dependencies, index) is None)
+          assert_true(
+            @check_environment.catalog_body_dependency_at(dependencies, index)
+            is None,
+          )
         }
       }
       let foreign_refs = @check_environment.check_catalog_references(
@@ -57,14 +74,22 @@ test "lookup component admission does not silently interpret fact extensions" {
         @check_environment.check_lookup_body_dependencies(foreign, envelope)
         is Err(ForeignEnvironment),
       )
-      let registry = @check_environment.catalog_registry(@check_environment.reference_contents(refs))
+      let registry = @check_environment.catalog_registry(
+        @check_environment.reference_contents(refs),
+      )
       for i in 0..<@check_environment.contract_registry_usage(registry).2 {
         let other = @check_environment.contract_at(registry, i).unwrap()
         if @check_environment.contract_role(other) != "carrier_facts" {
-          guard @check_environment.check_lookup_body_dependencies(admitted, other) is Err(issue) else {
+          guard @check_environment.check_lookup_body_dependencies(
+              admitted, other,
+            )
+            is Err(issue) else {
             fail("wrong body kind admitted")
           }
-          assert_eq(issue, UnsupportedBodyGrammar(@check_environment.contract_role(other)))
+          assert_eq(
+            issue,
+            UnsupportedBodyGrammar(@check_environment.contract_role(other)),
+          )
           assert_true(
             @check_environment.check_lookup_body_dependencies(foreign, other)
             is Err(ForeignEnvironment),

@@ -30,7 +30,9 @@ fn infer_shorthand_environment() -> @check.CheckEnvironment {
 }
 
 ///|
-fn infer_shorthand_context(environment : @check.CheckEnvironment) -> @query_program.Context {
+fn infer_shorthand_context(
+  environment : @check.CheckEnvironment,
+) -> @query_program.Context {
   let source = @wire.admit(
     @source.parse_json(
       (
@@ -190,7 +192,7 @@ test "unknown shorthand references retain original UTF-8 diagnostic ranges" {
       construction_limits(),
     )
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(origin), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(origin), }),
     ) else {
     fail("unknown reference")
   }

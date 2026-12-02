@@ -1,11 +1,11 @@
 ///|
 pub(all) struct CapturedContinuationRelationLimits {
-  rows : Int
+  rows : Int32
   wire : @execution.RowWireLimits
   values : @execution.ValueLimits
   schema : @execution.RelationSchemaIdentityLimits
-  work : Int
-  workspace_slots : Int
+  work : Int32
+  workspace_slots : Int32
   workspace_bytes : Int64
 }
 
@@ -14,31 +14,31 @@ pub(all) struct CapturedContinuationRelationLimits {
 /// The receiver must bind these to the original Run, Plan and port, and
 /// acquire its own storage before keeping bytes beyond the call.
 pub(all) struct CapturedContinuationRelation {
-  start_revision : Int
-  pause_revision : Int
-  task : Int
-  committed_generation : Int
-  attempt : Int
+  start_revision : Int32
+  pause_revision : Int32
+  task : Int32
+  committed_generation : Int32
+  attempt : Int32
   relation_cid : String
   relation_wire : String
-  relation_bytes : Int
+  relation_bytes : Int32
   schema_cid : String
   schema_wire : String
-  schema_bytes : Int
-  rows : Int
+  schema_bytes : Int32
+  rows : Int32
 }
 
 ///|
 pub fn[T] with_captured_task_continuation_relation(
   run : CapturedDAG,
   cut : CapturedTaskContinuation,
-  task : Int,
+  task : Int32,
   completed : @execution.ManagedCompletedOutput[T],
   original : @execution.CompletedOutput,
   authorize : () -> Bool,
   limits : CapturedContinuationRelationLimits,
   visit : (CapturedContinuationRelation, () -> Bool) -> Bool,
-  handoff_bytes? : Int64 = 0L,
+  handoff_bytes~ : Int64 = 0L,
 ) -> Result[Unit, CapturedTaskContinuationIssue] {
   with_task_continuation_relation_read(
     run,
@@ -69,11 +69,11 @@ pub fn[T] with_captured_task_continuation_relation(
 pub fn with_captured_task_continuation_materialized_relation(
   run : CapturedDAG,
   cut : CapturedTaskContinuation,
-  task : Int,
+  task : Int32,
   authorize : () -> Bool,
   limits : CapturedContinuationRelationLimits,
   visit : (CapturedContinuationRelation, () -> Bool) -> Bool,
-  handoff_bytes? : Int64 = 0L,
+  handoff_bytes~ : Int64 = 0L,
 ) -> Result[Unit, CapturedTaskContinuationIssue] {
   with_task_continuation_relation_read(
     run,
@@ -94,7 +94,7 @@ pub fn with_captured_task_continuation_materialized_relation(
 fn with_task_continuation_relation_read(
   run : CapturedDAG,
   cut : CapturedTaskContinuation,
-  task : Int,
+  task : Int32,
   limits : CapturedContinuationRelationLimits,
   visit : (CapturedContinuationRelation, () -> Bool) -> Bool,
   handoff_bytes : Int64,
@@ -169,7 +169,7 @@ fn with_task_continuation_relation_read(
 fn scan_task_continuation_relation(
   run : CapturedDAG,
   cut : CapturedTaskContinuation,
-  task : Int,
+  task : Int32,
   original : @execution.CompletedOutput,
   current : () -> Bool,
   limits : CapturedContinuationRelationLimits,

@@ -16,9 +16,9 @@ pub(all) enum TableCommitIssue {
 fn table_noncommit_reason(
   operation : TableOperation,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, TableContractIssue] {
   let (value, _) = match
     table_sealed_value(wire, "receipt_cid", max_bytes, max_nodes, max_depth) {
@@ -56,11 +56,11 @@ fn table_noncommit_reason(
 pub fn project_table_commit_outcome(
   operation : TableOperation,
   response_wire : String,
-  status_code : Int,
+  status_code : Int32,
   expected_row_count : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, TableCommitIssue] {
   if max_bytes < 1 ||
     max_bytes > 65536 ||

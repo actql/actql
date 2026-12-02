@@ -2,8 +2,8 @@
 /// Independent checked linear fixture. Extending the suffix changes local
 /// semantic obligations, not the common lifecycle oracle.
 fn chain_evidence_sequence(
-  count : Int,
-  select_last? : Bool = false,
+  count : Int32,
+  select_last~ : Bool = false,
 ) -> @execution.GeneratedSequence raise {
   let steps = [
     "{\"time_series\":{\"start\":\"1969-12-31T23:59:59.999Z\",\"end\":\"1970-01-01T00:00:00.004Z\",\"step\":2},\"as\":\"s0\"}",
@@ -54,16 +54,16 @@ fn chain_evidence_sequence(
 
 ///|
 struct ChainEvidenceProbe {
-  mut starts : Int
-  mut advances : Int
-  mut cleanup_calls : Int
+  mut starts : Int32
+  mut advances : Int32
+  mut cleanup_calls : Int32
   mut work : Int64
   mut output : @execution.CompletedOutput?
   delay_cleanup : Bool
 }
 
 ///|
-fn chain_evidence_probe(delay_cleanup? : Bool = false) -> ChainEvidenceProbe {
+fn chain_evidence_probe(delay_cleanup~ : Bool = false) -> ChainEvidenceProbe {
   {
     starts: 0,
     advances: 0,
@@ -150,7 +150,7 @@ fn chain_evidence_provider(
 ///|
 fn chain_evidence_inputs(
   sequence : @execution.GeneratedSequence,
-  index : Int,
+  index : Int32,
   previous : @execution.CompletedOutput?,
 ) -> Array[@execution.ProducerRead] {
   if index == 0 {
@@ -173,8 +173,8 @@ fn chain_evidence_inputs(
 /// sum plus one handoff per edge is the independent completed-chain oracle.
 fn chain_evidence_reference(
   sequence : @execution.GeneratedSequence,
-  stop_at? : Int? = None,
-  prework? : Bool = false,
+  stop_at~ : Int32? = None,
+  prework~ : Bool = false,
 ) -> Int64 raise {
   let probe = chain_evidence_probe()
   let family = chain_evidence_family(sequence, probe)
@@ -243,8 +243,8 @@ fn chain_evidence_reference(
 /// owner's state fields or advance/cleanup implementation.
 fn chain_evidence_limited_reference(
   sequence : @execution.GeneratedSequence,
-  budget : Int,
-  quantum : Int,
+  budget : Int32,
+  quantum : Int32,
 ) -> (Bool, Int64) raise {
   let probe = chain_evidence_probe()
   let family = chain_evidence_family(sequence, probe)
@@ -296,7 +296,7 @@ fn chain_evidence_limited_reference(
         )
         terminal = true
       } else {
-        let q = Int::min(quantum, (budget.to_int64() - charged).to_int())
+        let q = Int32::min(quantum, (budget.to_int64() - charged).to_int())
         match @local_connector.advance_managed_provider(active, q).unwrap() {
           @local_connector.Continue(work~, ..) => charged += work
           @local_connector.Complete(output, work~, ..) => {

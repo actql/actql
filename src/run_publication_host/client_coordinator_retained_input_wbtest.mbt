@@ -11,7 +11,7 @@ struct RetainedCoordinatorFixture {
 ///|
 fn retained_coordinator_fixture(
   edge : ClientRetainedInputEdge,
-  attempt? : Int = 1,
+  attempt~ : Int32 = 1,
 ) -> RetainedCoordinatorFixture {
   let measurement = @remote.prepare_remote_managed_output_measurement(
     1,

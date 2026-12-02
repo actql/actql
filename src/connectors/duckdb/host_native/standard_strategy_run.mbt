@@ -30,13 +30,13 @@ struct NativeStandardStrategyRun {
 /// caller may supply a clock; the ordinary Host installs no observer.
 #derive(Eq)
 pub(all) enum NativeStandardStrategyPhase {
-  SelectedTaskExecution(Int)
-  ResidentEnvironment(Int)
-  ResidentInputImport(Int, Int)
-  ResidentTask(Int)
-  TaskRelease(Int)
-  ResidentDatabaseClose(Int)
-  ResidentEnvironmentRelease(Int)
+  SelectedTaskExecution(Int32)
+  ResidentEnvironment(Int32)
+  ResidentInputImport(Int32, Int32)
+  ResidentTask(Int32)
+  TaskRelease(Int32)
+  ResidentDatabaseClose(Int32)
+  ResidentEnvironmentRelease(Int32)
 }
 
 ///|
@@ -61,13 +61,13 @@ fn NativeStandardStrategyRun::observe_phase_event(
 /// still-open environment database between tasks (-1 when unavailable).
 #derive(Eq, Debug)
 pub(all) struct NativeStandardResidentObservation {
-  environments : Int
-  imports : Int
-  imported_rows : Int
-  borrowed_inputs : Int
+  environments : Int32
+  imports : Int32
+  imported_rows : Int32
+  borrowed_inputs : Int32
   /// Environments excluded from reuse because a transaction end was not
   /// confirmed; they are released only by destruction at Run release.
-  unconfirmed_environments : Int
+  unconfirmed_environments : Int32
   /// Native allowance of each environment's most recent import attempt (the
   /// largest across environments), as presented to `begin_resident_transfer`.
   import_scratch_bytes : Int64
@@ -94,7 +94,7 @@ pub(all) enum NativeStandardStrategyRunIssue {
 /// Connector remains private to the Host; remote and publication adapters
 /// receive only the checked task index and its admitted output.
 pub(all) struct NativeStandardStrategyTaskCompletion {
-  task : Int
+  task : Int32
   output : @execution.CompletedOutput
   usage : NativeStandardStrategyTaskUsage?
   holding : NativeStandardStrategyTaskHolding?
@@ -103,7 +103,7 @@ pub(all) struct NativeStandardStrategyTaskCompletion {
 ///|
 /// The sealed independent representation of this exact completed output.
 pub(all) struct NativeStandardStrategyTaskHolding {
-  rows : Int
+  rows : Int32
   rows_cid : String
   bytes : Int64
 }
@@ -123,17 +123,17 @@ pub(all) enum NativeStandardStrategyMeasurementScope {
 /// Logical obligations and ledger capacity remain separate accounting axes.
 pub(all) struct NativeStandardStrategyTaskUsage {
   measurement_scope : NativeStandardStrategyMeasurementScope
-  measurement_work : Int
-  measurement_bytes : Int
-  measurement_nodes : Int
-  comparison_work : Int
-  comparison_bytes : Int
-  comparison_nodes : Int
+  measurement_work : Int32
+  measurement_bytes : Int32
+  measurement_nodes : Int32
+  comparison_work : Int32
+  comparison_bytes : Int32
+  comparison_nodes : Int32
 }
 
 ///|
 fn native_standard_task_usage(
-  measured : (Int, Int, Int, Int, Int, Int),
+  measured : (Int32, Int32, Int32, Int32, Int32, Int32),
 ) -> NativeStandardStrategyTaskUsage {
   {
     measurement_scope: InputOutputValues,
@@ -164,11 +164,11 @@ fn native_standard_task_holding(
 /// cancel without re-executing the Program.
 pub(all) enum NativeStandardRunPublicationIssue {
   Strategy(NativeStandardStrategyRunIssue)
-  RetainedConversion(Int, NativeComputeExecutionIssue)
+  RetainedConversion(Int32, NativeComputeExecutionIssue)
   Preparation(@native_publication.NativeCapturedRunPublicationPreparationIssue)
   Publication(
     @native_publication.NativePreparedCapturedRunPublication,
-    @native_publication.NativeRunPublicationIssue
+    @native_publication.NativeRunPublicationIssue,
   )
 }
 
@@ -178,8 +178,8 @@ pub fn open_native_standard_strategy_run(
   import_limits : NativeComputeImportLimits,
   transfer_bytes : Int64,
   execution_bytes : Int64,
-  library? : @native_duckdb.Library? = None,
-  database_path? : String = "",
+  library~ : @native_duckdb.Library? = None,
+  database_path~ : String = "",
   retained_profile? : NativeStrategyRetainedOutputProfile,
   observe_phase? : (NativeStandardStrategyPhaseEvent) -> Unit,
   performance? : NativePerformanceConfiguration,
@@ -297,7 +297,7 @@ fn execute_selected_native_standard_strategy_task(
   run : NativeStandardStrategyRun,
   task : @duckdb_standard_host.TaskDispatch,
   selected : @connector.CapabilityRegistration,
-  task_index : Int,
+  task_index : Int32,
 ) -> Result[
   NativeStandardStrategyTaskCompletion?,
   NativeStandardStrategyRunIssue,
@@ -601,11 +601,11 @@ fn native_standard_retained_result(
 /// a caller-provided path or a matching CID from another occurrence.
 pub fn read_native_standard_task_output(
   run : NativeStandardStrategyRun,
-  task : Int,
-  max_rows : Int,
+  task : Int32,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   wire : @execution.RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[@execution.CompletedOutput, NativeStandardRunPublicationIssue] {
   let captured = @duckdb_standard_host.dispatch_run(run.dispatch)
   guard @strategy.captured_task_target(captured, task) is Some(target) &&
@@ -704,7 +704,7 @@ pub fn native_standard_strategy_run_complete(
 ///|
 pub fn native_standard_strategy_run_task_count(
   run : NativeStandardStrategyRun,
-) -> Int {
+) -> Int32 {
   native_strategy_compute_run_task_count(run.runtimes) +
   run.local_owners.length() +
   run.unfiled_local_owners.length()
@@ -825,7 +825,7 @@ pub fn close_native_standard_strategy_run(
 /// makes it usable. A failed provision keeps its release owner in the Run.
 fn prepare_native_resident_environment(
   run : NativeStandardStrategyRun,
-  task : Int,
+  task : Int32,
   binding : @connector.ResourceBinding,
 ) -> Result[NativeResidentEnvironment, NativeStandardStrategyRunIssue] {
   for env in run.resident_environments {
@@ -849,7 +849,7 @@ fn prepare_native_resident_environment(
 ///|
 fn create_native_resident_environment(
   run : NativeStandardStrategyRun,
-  task : Int,
+  task : Int32,
 ) -> Result[NativeResidentEnvironment, NativeStandardStrategyRunIssue] {
   let graph = @duckdb_standard_host.dispatch_run(run.dispatch)
   guard run.library is Some(library) else { return Err(DuckDBUnavailable) }
@@ -906,7 +906,7 @@ fn create_native_resident_environment(
 fn import_native_resident_inputs(
   run : NativeStandardStrategyRun,
   env : NativeResidentEnvironment,
-  task : Int,
+  task : Int32,
 ) -> Result[Unit, NativeStandardStrategyRunIssue] {
   let graph = @duckdb_standard_host.dispatch_run(run.dispatch)
   guard @duckdb_standard_host.dispatch_resident_inputs(run.dispatch, task)
@@ -952,7 +952,7 @@ fn borrow_native_resident_inputs(
   run : NativeStandardStrategyRun,
   env : NativeResidentEnvironment,
   setup : @duckdb_driver.StrategyComputeHostConfiguration,
-  task : Int,
+  task : Int32,
 ) -> Result[NativeResidentTaskBinding, NativeStandardStrategyRunIssue] {
   let graph = @duckdb_standard_host.dispatch_run(run.dispatch)
   guard @duckdb_standard_host.dispatch_resident_inputs(run.dispatch, task)
@@ -997,7 +997,7 @@ fn borrow_native_resident_inputs(
 ///|
 /// Frame bound of any retained holding a resident task may re-read. The task
 /// enforces it at use because its reservation is sized from it.
-fn native_resident_row_bytes(run : NativeStandardStrategyRun) -> Int {
+fn native_resident_row_bytes(run : NativeStandardStrategyRun) -> Int32 {
   match run.retained_profile {
     Some(profile) => profile.max_batch_bytes
     None => 1
@@ -1012,7 +1012,7 @@ fn native_resident_row_bytes(run : NativeStandardStrategyRun) -> Int {
 fn native_resident_task_allowance(
   run : NativeStandardStrategyRun,
   setup : @duckdb_driver.StrategyComputeHostConfiguration,
-  task : Int,
+  task : Int32,
 ) -> Result[Int64, NativeStandardStrategyRunIssue] {
   let graph = @duckdb_standard_host.dispatch_run(run.dispatch)
   guard @duckdb_standard_host.dispatch_resident_inputs(run.dispatch, task)
@@ -1055,7 +1055,7 @@ fn native_resident_task_allowance(
 /// content identity or path.
 fn native_standard_retained_storage(
   run : NativeStandardStrategyRun,
-  producer : Int,
+  producer : Int32,
   storage : @execution.ProducerStorage,
 ) -> NativeComputeRetainedInput? {
   let graph = @duckdb_standard_host.dispatch_run(run.dispatch)
@@ -1123,8 +1123,8 @@ pub fn native_standard_strategy_run_resident_observation(
 /// The caller cannot supply or replace this mapping.
 pub fn native_standard_strategy_original_task(
   run : NativeStandardStrategyRun,
-  task : Int,
-) -> Int? {
+  task : Int32,
+) -> Int32? {
   @strategy.graph_task_original_index(
     @strategy.captured_dag_graph(
       @duckdb_standard_host.dispatch_run(run.dispatch),

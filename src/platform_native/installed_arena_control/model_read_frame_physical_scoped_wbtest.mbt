@@ -107,14 +107,14 @@ fn model_frame_test_request(
 ) -> (
   InstalledArenaHost,
   InstalledArenaDomain,
-  Int,
-  Ref[Int],
+  Int32,
+  Ref[Int32],
   @bootstrap.NativeBackedLiveChild[
     InstalledArenaHost,
     InstalledArenaDomain,
-    Ref[Int],
+    Ref[Int32],
   ],
-  @resources.BackedPreparationAdmission[Ref[Int]],
+  @resources.BackedPreparationAdmission[Ref[Int32]],
   @resources.ImportedChildLedger,
   @resources.Ledger,
 ) raise {

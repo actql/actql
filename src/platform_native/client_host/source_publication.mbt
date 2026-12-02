@@ -8,7 +8,7 @@ pub(all) enum NativeClientSourcePublicationIssue {
   OriginalNormalizationMissing
   Normalization(@host.ClientLocalNormalizationIssue)
   CapturedPublication(
-    @native_publication.NativeCapturedRunPublicationPreparationIssue
+    @native_publication.NativeCapturedRunPublicationPreparationIssue,
   )
   Policy(NativeClientRunJournalIssue)
 }
@@ -26,9 +26,9 @@ pub fn NativeClientSourceWork::prepare_local_publication(
   intent : @native_publication.NativeRunPublicationIntent,
   occurrence : @native_publication.NativeRunPublicationOccurrence,
   limits : @host.PublicationOutputExportLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @native_publication.NativePreparedCapturedRunPublication,
   NativeClientSourcePublicationIssue,
@@ -64,10 +64,10 @@ pub fn NativeClientSourceWork::install_publication_service(
   store : @publication_store.Store,
   namespace_id : String,
   authorize : (@native_publication.NativeRunPublicationAuthorization) -> Bool,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  request_authorize? : ((
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  request_authorize~ : ((
     @publication.PublicationRequestContext,
     @native_publication.NativeRunPublicationAuthorization,
   ) -> Bool)? = None,
@@ -113,9 +113,9 @@ pub fn NativeClientSourceWork::prepare_publication(
   intent : @native_publication.NativeRunPublicationIntent,
   occurrence : @native_publication.NativeRunPublicationOccurrence,
   limits : @host.PublicationOutputExportLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @native_publication.NativePreparedCapturedRunPublication,
   NativeClientSourcePublicationIssue,
@@ -190,9 +190,9 @@ pub fn NativeClientSourceWork::prepare_publication(
 fn source_publication_text(
   value : @publication.RunEvidenceValue,
   field : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String? {
   let source = @source.parse_json_bytes_preserving(
     @utf8.encode(@publication.run_evidence_value_json(value)),
@@ -253,7 +253,7 @@ fn NativeClientRunJournal::fence_publication_outcome(
     @native_publication.NativeRunPublicationResult,
     @native_publication.NativeRunPublicationIssue,
   ],
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[
   Result[
     @native_publication.NativeRunPublicationResult,
@@ -295,7 +295,7 @@ fn NativeClientRunJournal::bind_publication(
   request : @host.ClientRequestIdentity,
   binding : String,
   current : () -> Bool,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !current() {
     return Err(AuthorizationDenied)
@@ -350,7 +350,7 @@ fn NativeClientRunJournal::bind_installed_publication_with_operations(
   request : @host.ClientRequestIdentity,
   publication : NativeClientCancellationPublication,
   current : () -> Bool,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if !current() {
     return Err(AuthorizationDenied)

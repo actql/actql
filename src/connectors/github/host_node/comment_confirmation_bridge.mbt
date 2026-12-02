@@ -12,9 +12,9 @@ pub fn github_comment_confirmation_request_json(node_id : String) -> String {
 #export_name("githubOriginalMarkedCommentRequestJson")
 pub fn github_original_marked_comment_request_json(
   body : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   subject_id : String,
   logical_body : String,
   request_tag : String,
@@ -41,9 +41,9 @@ pub fn github_original_marked_comment_request_json(
 #export_name("githubCommentConfirmationJson")
 pub fn github_comment_confirmation_json(
   body : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   comment_id : Double,
   comment_node_id : String,
   subject_id : String,

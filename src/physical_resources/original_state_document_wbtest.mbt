@@ -90,8 +90,8 @@ fn original_document_test_cursor(wire : String) -> @decode.Cursor {
 ///|
 fn finish_document_test_read(
   read : OriginalStateDocumentRead,
-  quantum : Int,
-) -> (OriginalStateDocument, Int) {
+  quantum : Int32,
+) -> (OriginalStateDocument, Int32) {
   for work = 0 {
     match advance_original_state_document_read(read, quantum) {
       DocumentContinue(work=n) => continue work + n

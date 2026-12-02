@@ -5,9 +5,9 @@
 struct LocalEffectTaskExecution {
   run : @strategy.CapturedDAG
   installed : @local_driver.LocalDispatchModule
-  max_entries : Int
-  first : Int
-  primary : Int
+  max_entries : Int32
+  first : Int32
+  primary : Int32
   tasks : Array[LocalValuesTaskExecution?]
   live : Ref[Bool]
   mut cursor : LocalEffectTaskCursor?
@@ -15,10 +15,10 @@ struct LocalEffectTaskExecution {
 
 ///|
 priv struct LocalEffectTaskCursor {
-  index : Int
-  producers : Array[Int]
-  mut input : Int
-  mut row : Int
+  index : Int32
+  producers : Array[Int32]
+  mut input : Int32
+  mut row : Int32
   mut phase : LocalEffectTaskPhase
 }
 
@@ -142,9 +142,9 @@ pub fn begin_stepped_whole_source_local_tasks(
 fn begin_stepped_local_tasks(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   run : @strategy.CapturedDAG,
-  count : Int,
-  first : Int,
-  primary : Int,
+  count : Int32,
+  first : Int32,
+  primary : Int32,
 ) -> Result[LocalEffectTaskExecution, LocalValuesExecutionIssue] {
   guard @builtin.configured_local_module(
       @builtin.configured_host_modules(setup),
@@ -283,7 +283,7 @@ fn LocalEffectTaskExecution::transfer_input(
 /// reobserves the current Run and physical inputs around each call.
 pub fn LocalEffectTaskExecution::advance(
   self : LocalEffectTaskExecution,
-  quantum : Int,
+  quantum : Int32,
   current : () -> Bool,
 ) -> Result[Bool, LocalValuesExecutionIssue] {
   let result = if quantum <= 0 {
@@ -310,7 +310,7 @@ pub fn LocalEffectTaskExecution::advance(
 ///|
 fn LocalEffectTaskExecution::advance_step(
   self : LocalEffectTaskExecution,
-  quantum : Int,
+  quantum : Int32,
   current : () -> Bool,
 ) -> Result[Bool, LocalValuesExecutionIssue] {
   guard self.cursor is Some(cursor) else { return self.start_next(current) }
@@ -394,7 +394,7 @@ pub fn LocalEffectTaskExecution::result(
     primary.completed is Some(completed) else {
     return None
   }
-  let lookup = fn(task : Int) {
+  let lookup = fn(task : Int32) {
     guard self.tasks.get(task) is Some(Some(original)) &&
       original.completed is Some(output) else {
       return None

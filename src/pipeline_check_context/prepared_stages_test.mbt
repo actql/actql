@@ -54,7 +54,9 @@ test "Local Stage integration shares exact budgets and retains preparation owner
     )
     is Err(_),
   )
-  let contexts = Array::makei(2, i => @pipeline_check_context.stage_context_at(checked, i).unwrap())
+  let contexts = Array::makei(2, i => {
+    @pipeline_check_context.stage_context_at(checked, i).unwrap()
+  })
   let manual = @pipeline_check_context.attach_stage_contexts(
     @pipeline_check_context.stage_operations(checked),
     @pipeline_check_context.stage_results(checked),

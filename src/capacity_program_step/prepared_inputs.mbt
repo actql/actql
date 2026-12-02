@@ -1,8 +1,8 @@
 ///|
 priv struct PreparedInputs {
   inputs : Array[BoundInput]
-  work : Int
-  input_work : Int
+  work : Int32
+  input_work : Int32
 }
 
 ///|
@@ -11,13 +11,13 @@ priv struct PreparedInputs {
 // Augmenting paths avoid both factorial enumeration and greedy alias loss.
 fn select_prepared_inputs(
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
   proof : @wire.ProgramProofClaim,
   candidates : Array[Array[BoundInput]],
   bindings : CountBindings?,
-  max_work : Int,
-  max_input_work : Int,
-) -> Result[PreparedInputs, (Issue, Int, Int)] {
+  max_work : Int32,
+  max_input_work : Int32,
+) -> Result[PreparedInputs, (Issue, Int32, Int32)] {
   let mut work = 0
   let mut input_work = 0
   guard @pipeline.step_at(pipeline, index) is Some(step) else {

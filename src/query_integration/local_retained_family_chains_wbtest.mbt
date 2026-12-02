@@ -104,7 +104,7 @@ test "physical DAG retains linear Relation family chains in one task" {
 }
 
 ///|
-fn run_relation_family_chain(cancel_after? : Int? = None) -> Unit raise {
+fn run_relation_family_chain(cancel_after~ : Int32? = None) -> Unit raise {
   let (run, issuer) = captured_graph_fixture(
     local_time_series_chain=true,
     local_relation_family_suffix=true,

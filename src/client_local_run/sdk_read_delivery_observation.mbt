@@ -25,7 +25,7 @@ fn[E] sdk_delivery_stored_contract(
   kind : String,
   key : String,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
-  require_original? : Bool = false,
+  require_original~ : Bool = false,
 ) -> Result[
   @publication.PublicationContract,
   LocalSDKReadDeliveryObservationIssue[E],
@@ -74,7 +74,7 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
   result_name : String,
   format : String,
   attempt_id : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[
@@ -219,8 +219,8 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
 fn[E] observe_sdk_delivery_continuation(
   attempt : @publication.PublicationContract,
   grant : @publication.PublicationContract,
-  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
-  require_streaming_original? : Bool = false,
+  read : (String, String, Int32) -> Result[@host.ClientJournalPhysicalRow?, E],
+  require_streaming_original~ : Bool = false,
 ) -> Result[
   (
     @publication.PublicationContract?,
@@ -304,7 +304,7 @@ pub fn local_sdk_read_delivery_observation_action(
 ///|
 pub fn local_sdk_read_delivery_observation_original(
   original : LocalSDKReadDeliveryObservation,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> Result[(String, String)?, LocalSDKReadOriginalsIssue] {
   let contract = match ordinal {
     0 => Some(original.grant)
@@ -339,7 +339,7 @@ pub fn[E] local_sdk_read_delivery_lookup_wire_for_source(
   result_name : String,
   format : String,
   attempt_id : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[String, LocalSDKReadDeliveryObservationIssue[E]] {
@@ -394,7 +394,7 @@ pub fn[E] observe_local_sdk_read_delivery_from_store(
   result_name : String,
   format : String,
   attempt_id : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[
@@ -431,7 +431,7 @@ pub fn[E] local_sdk_read_delivery_lookup_wire(
   result_name : String,
   format : String,
   attempt_id : String,
-  max_results : Int,
+  max_results : Int32,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[String, LocalSDKReadDeliveryObservationIssue[E]] {

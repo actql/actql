@@ -2,7 +2,7 @@
 // Actual Catalog/check/compiler/RowInput originals. Provider transport,
 // Account and physical cleanup remain outside these typed component cases.
 fn salesforce_whole_observation(
-  connection_revision? : String = "connection-a",
+  connection_revision~ : String = "connection-a",
 ) -> (
   @salesforce_catalog.CatalogObservation,
   @salesforce_catalog.CatalogObservationBinding,
@@ -62,7 +62,9 @@ fn salesforce_whole_observation(
     ) {
     Ok(value) => value
     Err(issue) =>
-      fail("original Describe fixture: " + @debug.Debug::to_repr(issue).to_string())
+      fail(
+        "original Describe fixture: " + @debug.Debug::to_repr(issue).to_string(),
+      )
   }
   (observation, binding)
 }
@@ -71,7 +73,7 @@ fn salesforce_whole_observation(
 fn salesforce_whole_declaration(
   observation : @salesforce_catalog.CatalogObservation,
   binding : @salesforce_catalog.CatalogObservationBinding,
-  connector_id? : String = "crm-main",
+  connector_id~ : String = "crm-main",
 ) -> @salesforce_host.InstalledSalesforceDeclaration {
   let limits : @salesforce_catalog.DeclarationLimits = {
     max_bytes: 200000,
@@ -178,7 +180,10 @@ fn salesforce_whole_environment(
     }) {
     Ok(_) => ()
     Err(issue) =>
-      fail("original Environment fixture: " + @debug.Debug::to_repr(issue).to_string())
+      fail(
+        "original Environment fixture: " +
+        @debug.Debug::to_repr(issue).to_string(),
+      )
   }
   client_program_check_environment(
     wire, evidence, false, false, true, false, false, false, false,

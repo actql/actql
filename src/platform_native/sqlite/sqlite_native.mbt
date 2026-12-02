@@ -6,31 +6,31 @@ type Database
 
 ///|
 #borrow(database)
-extern "C" fn client_read_evidence_schema_ffi(database : Database) -> Int = "actql_native_client_read_evidence_schema"
+extern "C" fn client_read_evidence_schema_ffi(database : Database) -> Int32 = "actql_native_client_read_evidence_schema"
 
 ///|
 #borrow(database)
 extern "C" fn client_read_evidence_install_ffi(
   database : Database,
   max_inspect_rows : Int64,
-) -> Int = "actql_native_client_read_evidence_install"
+) -> Int32 = "actql_native_client_read_evidence_install"
 
 ///|
 #borrow(database, request)
 extern "C" fn client_read_evidence_usage_ffi(
   database : Database,
   request : Bytes,
-  request_length : Int,
+  request_length : Int32,
   max_entries : Int64,
   max_body_bytes : Int64,
-) -> Int = "actql_native_client_read_evidence_usage"
+) -> Int32 = "actql_native_client_read_evidence_usage"
 
 ///|
 /// Zero is absent and one is the exact supported physical index. Neither is
 /// request admission, authority, available capacity or a transaction ACK.
 pub fn Database::client_read_evidence_schema(
   self : Database,
-) -> Result[Int, NativeSqliteIssue] {
+) -> Result[Int32, NativeSqliteIssue] {
   self.with_original_store_sql(false, fn() {
     match client_read_evidence_schema_ffi(self) {
       0 => Ok(0)
@@ -108,10 +108,10 @@ pub fn Database::client_read_evidence_usage(
 extern "C" fn publication_read_evidence_scope_usage_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   max_entries : Int64,
   max_body_bytes : Int64,
-) -> Int = "actql_native_publication_read_evidence_scope_usage"
+) -> Int32 = "actql_native_publication_read_evidence_scope_usage"
 
 ///|
 /// Count only extent metadata for the original logical Request scope inside
@@ -153,14 +153,14 @@ pub fn Database::publication_read_evidence_scope_usage(
 
 ///|
 #borrow(database)
-extern "C" fn client_run_definition_schema_ffi(database : Database) -> Int = "actql_native_client_run_definition_schema"
+extern "C" fn client_run_definition_schema_ffi(database : Database) -> Int32 = "actql_native_client_run_definition_schema"
 
 ///|
 #borrow(database)
 extern "C" fn client_run_definition_install_ffi(
   database : Database,
   max_inspect_rows : Int64,
-) -> Int = "actql_native_client_run_definition_install"
+) -> Int32 = "actql_native_client_run_definition_install"
 
 ///|
 /// Inspect the physical Run-definition uniqueness format on this Database.
@@ -168,7 +168,7 @@ extern "C" fn client_run_definition_install_ffi(
 /// authority, validates a Run body or acknowledges a transaction.
 pub fn Database::client_run_definition_schema(
   self : Database,
-) -> Result[Int, NativeSqliteIssue] {
+) -> Result[Int32, NativeSqliteIssue] {
   self.with_original_store_sql(false, fn() {
     match client_run_definition_schema_ffi(self) {
       0 => Ok(0)
@@ -202,8 +202,8 @@ pub fn Database::install_client_run_definition_schema(
 extern "C" fn client_run_definition_key_ffi(
   database : Database,
   definition : Bytes,
-  length : Int,
-) -> Int = "actql_native_client_run_definition_key"
+  length : Int32,
+) -> Int32 = "actql_native_client_run_definition_key"
 
 ///|
 /// Bounded locator in this caller's existing transaction and already admitted
@@ -256,8 +256,8 @@ pub fn command_domain_necessary_bytes(
 #borrow(path)
 extern "C" fn load_library_ffi(
   path : Bytes,
-  length : Int,
-  diagnostic_ceiling : Int,
+  length : Int32,
+  diagnostic_ceiling : Int32,
 ) -> Library = "actql_native_sqlite_load_library"
 
 ///|
@@ -267,8 +267,8 @@ extern "C" fn selected_current_scope_ffi() -> Bool = "actql_native_sqlite_select
 #borrow(path)
 extern "C" fn load_current_component_ffi(
   path : Bytes,
-  length : Int,
-  diagnostic_ceiling : Int,
+  length : Int32,
+  diagnostic_ceiling : Int32,
   heap_bytes : Int64,
 ) -> Library = "actql_native_sqlite_load_current_component"
 
@@ -276,8 +276,8 @@ extern "C" fn load_current_component_ffi(
 #borrow(path, component)
 extern "C" fn load_command_component_ffi(
   path : Bytes,
-  length : Int,
-  diagnostic_ceiling : Int,
+  length : Int32,
+  diagnostic_ceiling : Int32,
   heap_bytes : Int64,
   component : @filesystem.NativeObservedComponentMember,
 ) -> Library = "actql_native_sqlite_load_command_component"
@@ -304,11 +304,11 @@ extern "C" fn library_version_ffi(library : Library) -> Bytes = "actql_native_sq
 
 ///|
 #borrow(library)
-extern "C" fn library_diagnostic_ceiling_ffi(library : Library) -> Int = "actql_native_sqlite_library_diagnostic_ceiling"
+extern "C" fn library_diagnostic_ceiling_ffi(library : Library) -> Int32 = "actql_native_sqlite_library_diagnostic_ceiling"
 
 ///|
 #borrow(database)
-extern "C" fn database_diagnostic_ceiling_ffi(database : Database) -> Int = "actql_native_sqlite_database_diagnostic_ceiling"
+extern "C" fn database_diagnostic_ceiling_ffi(database : Database) -> Int32 = "actql_native_sqlite_database_diagnostic_ceiling"
 
 ///|
 #borrow(database)
@@ -322,7 +322,7 @@ extern "C" fn database_current_component_matches_heap_ffi(
 extern "C" fn open_database_ffi(
   library : Library,
   path : Bytes,
-  length : Int,
+  length : Int32,
   max_body_bytes : Int64,
 ) -> Database = "actql_native_sqlite_open_database"
 
@@ -331,7 +331,7 @@ extern "C" fn open_database_ffi(
 extern "C" fn open_existing_database_ffi(
   library : Library,
   path : Bytes,
-  length : Int,
+  length : Int32,
   max_body_bytes : Int64,
 ) -> Database = "actql_native_sqlite_open_existing_database"
 
@@ -340,7 +340,7 @@ extern "C" fn open_existing_database_ffi(
 extern "C" fn initialize_owned_database_ffi(
   library : Library,
   path : Bytes,
-  length : Int,
+  length : Int32,
   device : UInt64,
   inode : UInt64,
   max_body_bytes : Int64,
@@ -351,7 +351,7 @@ extern "C" fn initialize_owned_database_ffi(
 extern "C" fn open_local_store_database_ffi(
   library : Library,
   path : Bytes,
-  length : Int,
+  length : Int32,
   max_body_bytes : Int64,
 ) -> Database = "actql_native_sqlite_open_local_store_database"
 
@@ -360,7 +360,7 @@ extern "C" fn open_local_store_database_ffi(
 extern "C" fn open_existing_local_store_database_ffi(
   library : Library,
   path : Bytes,
-  length : Int,
+  length : Int32,
   max_body_bytes : Int64,
 ) -> Database = "actql_native_sqlite_open_existing_local_store_database"
 
@@ -369,7 +369,7 @@ extern "C" fn open_existing_local_store_database_ffi(
 extern "C" fn open_existing_journal_database_ffi(
   library : Library,
   path : Bytes,
-  length : Int,
+  length : Int32,
   max_body_bytes : Int64,
 ) -> Database = "actql_native_sqlite_open_existing_journal_database"
 
@@ -378,7 +378,7 @@ extern "C" fn open_existing_journal_database_ffi(
 extern "C" fn initialize_owned_journal_database_ffi(
   library : Library,
   path : Bytes,
-  length : Int,
+  length : Int32,
   device : UInt64,
   inode : UInt64,
   max_body_bytes : Int64,
@@ -389,12 +389,12 @@ extern "C" fn initialize_owned_journal_database_ffi(
 extern "C" fn open_owned_shared_journal_ffi(
   library : Library,
   path : Bytes,
-  length : Int,
+  length : Int32,
   device : UInt64,
   inode : UInt64,
   max_body_bytes : Int64,
   shared_wal_bytes : Int64,
-  existing : Int,
+  existing : Int32,
 ) -> Database = "actql_native_sqlite_open_owned_shared_journal"
 
 ///|
@@ -402,7 +402,7 @@ extern "C" fn open_owned_shared_journal_ffi(
 extern "C" fn open_owned_publication_bootstrap_ffi(
   library : Library,
   path : Bytes,
-  length : Int,
+  length : Int32,
   device : UInt64,
   inode : UInt64,
   max_body_bytes : Int64,
@@ -411,45 +411,49 @@ extern "C" fn open_owned_publication_bootstrap_ffi(
 
 ///|
 #borrow(database)
-extern "C" fn initialize_local_journal_catalog_ffi(database : Database) -> Int = "actql_native_sqlite_initialize_local_journal_catalog"
+extern "C" fn initialize_local_journal_catalog_ffi(
+  database : Database,
+) -> Int32 = "actql_native_sqlite_initialize_local_journal_catalog"
 
 ///|
 #borrow(database)
-extern "C" fn read_local_journal_catalog_ffi(database : Database) -> Int = "actql_native_sqlite_read_local_journal_catalog"
+extern "C" fn read_local_journal_catalog_ffi(database : Database) -> Int32 = "actql_native_sqlite_read_local_journal_catalog"
 
 ///|
 #borrow(database)
 extern "C" fn initialize_local_publication_catalog_ffi(
   database : Database,
-) -> Int = "actql_native_sqlite_initialize_local_publication_catalog"
+) -> Int32 = "actql_native_sqlite_initialize_local_publication_catalog"
 
 ///|
 #borrow(database)
-extern "C" fn read_local_publication_catalog_ffi(database : Database) -> Int = "actql_native_sqlite_read_local_publication_catalog"
+extern "C" fn read_local_publication_catalog_ffi(database : Database) -> Int32 = "actql_native_sqlite_read_local_publication_catalog"
 
 ///|
 #borrow(database)
-extern "C" fn inspect_local_publication_catalog_ffi(database : Database) -> Int = "actql_native_sqlite_inspect_local_publication_catalog"
+extern "C" fn inspect_local_publication_catalog_ffi(
+  database : Database,
+) -> Int32 = "actql_native_sqlite_inspect_local_publication_catalog"
 
 ///|
 #borrow(database, namespace_name, key, body)
 extern "C" fn match_local_journal_singleton_ffi(
   database : Database,
   namespace_name : Bytes,
-  namespace_bytes : Int,
+  namespace_bytes : Int32,
   key : Bytes,
-  key_bytes : Int,
+  key_bytes : Int32,
   revision : Int64,
   body : Bytes,
-  body_bytes : Int,
-) -> Int = "actql_native_sqlite_match_local_journal_singleton"
+  body_bytes : Int32,
+) -> Int32 = "actql_native_sqlite_match_local_journal_singleton"
 
 ///|
 #borrow(library, path)
 extern "C" fn open_inspection_database_ffi(
   library : Library,
   path : Bytes,
-  length : Int,
+  length : Int32,
   max_body_bytes : Int64,
 ) -> Database = "actql_native_sqlite_open_inspection_database"
 
@@ -458,7 +462,7 @@ extern "C" fn open_inspection_database_ffi(
 extern "C" fn open_journal_inspection_database_ffi(
   library : Library,
   path : Bytes,
-  length : Int,
+  length : Int32,
   max_body_bytes : Int64,
 ) -> Database = "actql_native_sqlite_open_journal_inspection_database"
 
@@ -483,20 +487,20 @@ extern "C" fn database_error_ffi(database : Database) -> Bytes = "actql_native_s
 extern "C" fn database_read_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
-) -> Int = "actql_native_sqlite_database_read"
+  key_length : Int32,
+) -> Int32 = "actql_native_sqlite_database_read"
 
 ///|
 #borrow(database, scope, key)
 extern "C" fn database_read_header_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
-) -> Int = "actql_native_sqlite_database_read_header"
+  key_length : Int32,
+) -> Int32 = "actql_native_sqlite_database_read_header"
 
 ///|
 #borrow(database)
@@ -509,90 +513,90 @@ extern "C" fn database_result_header_body_bytes_ffi(
 extern "C" fn database_read_with_body_limit_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   max_body_bytes : Int64,
-) -> Int = "actql_native_sqlite_database_read_with_body_limit"
+) -> Int32 = "actql_native_sqlite_database_read_with_body_limit"
 
 ///|
 #borrow(database, scope, after_key)
 extern "C" fn database_scan_after_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   after_key : Bytes,
-  after_key_length : Int,
-) -> Int = "actql_native_sqlite_database_scan_after"
+  after_key_length : Int32,
+) -> Int32 = "actql_native_sqlite_database_scan_after"
 
 ///|
 #borrow(database, scope, after_key)
 extern "C" fn database_scan_after_with_body_limit_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   after_key : Bytes,
-  after_key_length : Int,
+  after_key_length : Int32,
   max_body_bytes : Int64,
-) -> Int = "actql_native_sqlite_database_scan_after_with_body_limit"
+) -> Int32 = "actql_native_sqlite_database_scan_after_with_body_limit"
 
 ///|
 #borrow(database, scope, key, body)
 extern "C" fn database_insert_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   body : Bytes,
-  body_length : Int,
-) -> Int = "actql_native_sqlite_database_insert"
+  body_length : Int32,
+) -> Int32 = "actql_native_sqlite_database_insert"
 
 ///|
 #borrow(database, scope, key, body)
 extern "C" fn database_compare_exchange_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   expected_revision : Int64,
   body : Bytes,
-  body_length : Int,
-) -> Int = "actql_native_sqlite_database_compare_exchange"
+  body_length : Int32,
+) -> Int32 = "actql_native_sqlite_database_compare_exchange"
 
 ///|
 #borrow(database, scope, key, body)
 extern "C" fn database_remove_exact_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   expected_revision : Int64,
   body : Bytes,
-  body_length : Int,
-) -> Int = "actql_native_sqlite_database_remove_exact"
+  body_length : Int32,
+) -> Int32 = "actql_native_sqlite_database_remove_exact"
 
 ///|
 #borrow(database)
-extern "C" fn database_begin_deferred_ffi(database : Database) -> Int = "actql_native_sqlite_database_begin_deferred"
+extern "C" fn database_begin_deferred_ffi(database : Database) -> Int32 = "actql_native_sqlite_database_begin_deferred"
 
 ///|
 #borrow(database)
-extern "C" fn database_begin_immediate_ffi(database : Database) -> Int = "actql_native_sqlite_database_begin_immediate"
+extern "C" fn database_begin_immediate_ffi(database : Database) -> Int32 = "actql_native_sqlite_database_begin_immediate"
 
 ///|
 #borrow(database)
-extern "C" fn database_transaction_state_ffi(database : Database) -> Int = "actql_native_sqlite_database_transaction_state"
+extern "C" fn database_transaction_state_ffi(database : Database) -> Int32 = "actql_native_sqlite_database_transaction_state"
 
 ///|
 #borrow(database)
-extern "C" fn database_commit_ffi(database : Database) -> Int = "actql_native_sqlite_database_commit"
+extern "C" fn database_commit_ffi(database : Database) -> Int32 = "actql_native_sqlite_database_commit"
 
 ///|
 #borrow(database)
-extern "C" fn database_rollback_ffi(database : Database) -> Int = "actql_native_sqlite_database_rollback"
+extern "C" fn database_rollback_ffi(database : Database) -> Int32 = "actql_native_sqlite_database_rollback"
 
 ///|
 #borrow(database)
@@ -607,93 +611,93 @@ extern "C" fn database_transaction_fenced_ffi(database : Database) -> Bool = "ac
 extern "C" fn capacity_insert_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   bytes : Int64,
   objects : Int64,
-) -> Int = "actql_native_sqlite_capacity_insert"
+) -> Int32 = "actql_native_sqlite_capacity_insert"
 
 ///|
 #borrow(database, scope, key)
 extern "C" fn capacity_write_key_growth_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   previous_bytes : Int64,
   previous_objects : Int64,
   next_bytes : Int64,
   next_objects : Int64,
   insert_initial : Bool,
-) -> Int = "actql_native_sqlite_capacity_write_key_growth"
+) -> Int32 = "actql_native_sqlite_capacity_write_key_growth"
 
 ///|
 #borrow(database, scope, key)
 extern "C" fn capacity_delete_exact_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   bytes : Int64,
   objects : Int64,
-) -> Int = "actql_native_sqlite_capacity_delete_exact"
+) -> Int32 = "actql_native_sqlite_capacity_delete_exact"
 
 ///|
 #borrow(database, scope)
 extern "C" fn claim_tail_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
-) -> Int = "actql_native_sqlite_claim_tail"
+  scope_length : Int32,
+) -> Int32 = "actql_native_sqlite_claim_tail"
 
 ///|
 #borrow(database, scope, key)
 extern "C" fn claim_insert_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   ordinal : Int64,
-) -> Int = "actql_native_sqlite_claim_insert"
+) -> Int32 = "actql_native_sqlite_claim_insert"
 
 ///|
 #borrow(database)
 extern "C" fn capacity_ready_ffi(
   database : Database,
   caller_claim : Bool,
-) -> Int = "actql_native_sqlite_capacity_ready"
+) -> Int32 = "actql_native_sqlite_capacity_ready"
 
 ///|
 #borrow(database)
-extern "C" fn capacity_prepare_commit_ffi(database : Database) -> Int = "actql_native_sqlite_capacity_prepare_commit"
+extern "C" fn capacity_prepare_commit_ffi(database : Database) -> Int32 = "actql_native_sqlite_capacity_prepare_commit"
 
 ///|
 #borrow(database)
-extern "C" fn capacity_commit_ffi(database : Database) -> Int = "actql_native_sqlite_capacity_commit"
+extern "C" fn capacity_commit_ffi(database : Database) -> Int32 = "actql_native_sqlite_capacity_commit"
 
 ///|
 #borrow(database)
-extern "C" fn capacity_rollback_ffi(database : Database) -> Int = "actql_native_sqlite_capacity_rollback"
+extern "C" fn capacity_rollback_ffi(database : Database) -> Int32 = "actql_native_sqlite_capacity_rollback"
 
 ///|
 #borrow(database)
 extern "C" fn capacity_fence_ffi(
   database : Database,
   committing : Bool,
-  primary : Int,
-  rollback : Int,
-  state : Int,
+  primary : Int32,
+  rollback : Int32,
+  state : Int32,
 ) -> Unit = "actql_native_sqlite_capacity_fence"
 
 ///|
 #borrow(database)
 extern "C" fn mutation_require_caller_transaction_ffi(
   database : Database,
-  kind : Int,
+  kind : Int32,
 ) -> Bool = "actql_native_sqlite_mutation_require_caller_transaction"
 
 ///|
@@ -701,24 +705,24 @@ extern "C" fn mutation_require_caller_transaction_ffi(
 extern "C" fn database_lookup_claim_ordinal_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
-) -> Int = "actql_native_sqlite_database_lookup_claim_ordinal"
+  key_length : Int32,
+) -> Int32 = "actql_native_sqlite_database_lookup_claim_ordinal"
 
 ///|
 #borrow(database, scope, key)
 extern "C" fn database_read_capacity_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
+  scope_length : Int32,
   key : Bytes,
-  key_length : Int,
-) -> Int = "actql_native_sqlite_database_read_capacity"
+  key_length : Int32,
+) -> Int32 = "actql_native_sqlite_database_read_capacity"
 
 ///|
 #borrow(database)
-extern "C" fn database_usage_ffi(database : Database) -> Int = "actql_native_sqlite_database_usage"
+extern "C" fn database_usage_ffi(database : Database) -> Int32 = "actql_native_sqlite_database_usage"
 
 ///|
 #borrow(database)
@@ -741,8 +745,8 @@ extern "C" fn database_result_reservation_count_ffi(
 extern "C" fn database_capacity_usage_ffi(
   database : Database,
   scope : Bytes,
-  scope_length : Int,
-) -> Int = "actql_native_sqlite_database_capacity_usage"
+  scope_length : Int32,
+) -> Int32 = "actql_native_sqlite_database_capacity_usage"
 
 ///|
 #borrow(database)
@@ -790,7 +794,7 @@ fn valid_name(bytes : Bytes) -> Bool {
 }
 
 ///|
-fn operation_issue(database : Database, code : Int) -> NativeSqliteIssue {
+fn operation_issue(database : Database, code : Int32) -> NativeSqliteIssue {
   match code {
     1 => NotFound
     2 => Collision
@@ -808,7 +812,7 @@ fn operation_issue(database : Database, code : Int) -> NativeSqliteIssue {
 /// Omission preserves legacy behavior and does not establish a funded profile.
 pub fn load_library(
   path : String,
-  diagnostic_ceiling? : Int? = None,
+  diagnostic_ceiling~ : Int32? = None,
 ) -> Result[Library, NativeSqliteIssue] {
   if diagnostic_ceiling is Some(value) && value <= 0 {
     return Err(InvalidLimit)
@@ -835,8 +839,8 @@ pub fn load_library(
 pub fn load_current_component_with_custody(
   path : String,
   heap_bytes : Int64,
-  diagnostic_ceiling : Int,
-  command_member? : @filesystem.NativeObservedComponentMember? = None,
+  diagnostic_ceiling : Int32,
+  command_member~ : @filesystem.NativeObservedComponentMember? = None,
 ) -> Result[Library, NativeSqliteLibraryLoadError] {
   if heap_bytes < 4096L || heap_bytes > 2147483647L || diagnostic_ceiling <= 0 {
     return Err(RefusedBeforeAcquisition(InvalidLimit))
@@ -919,7 +923,7 @@ pub fn Library::version(self : Library) -> String {
 /// reservation or read grant. None preserves legacy unbounded/unavailable
 /// diagnostics; it must not be converted to a zero-byte funded bound. Closing
 /// does not reissue or change the original selection.
-pub fn Library::diagnostic_ceiling(self : Library) -> Int? {
+pub fn Library::diagnostic_ceiling(self : Library) -> Int32? {
   let original = library_diagnostic_ceiling_ffi(self)
   if original > 0 {
     Some(original)
@@ -932,7 +936,7 @@ pub fn Library::diagnostic_ceiling(self : Library) -> Int? {
 /// This Database retained its own original Library selection at creation.
 /// Projection performs no SQL, reconfiguration or current check; it issues no
 /// capacity. Callers still require the existing current and scoped read Owners.
-pub fn Database::diagnostic_ceiling(self : Database) -> Int? {
+pub fn Database::diagnostic_ceiling(self : Database) -> Int32? {
   let original = database_diagnostic_ceiling_ffi(self)
   if original > 0 {
     Some(original)
@@ -959,7 +963,7 @@ pub fn Database::current_component_matches_heap(
 
 ///|
 #borrow(database)
-extern "C" fn database_retained_data_current_ffi(database : Database) -> Int = "actql_native_sqlite_database_retained_data_current"
+extern "C" fn database_retained_data_current_ffi(database : Database) -> Int32 = "actql_native_sqlite_database_retained_data_current"
 
 ///|
 /// Cheap original Database/Library and idle-route lifetime only. The caller
@@ -1743,7 +1747,7 @@ pub fn Database::remove_exact(
 fn Database::transaction_step_code(
   self : Database,
   step : NativeSqliteTransactionStep,
-) -> Int {
+) -> Int32 {
   match step {
     BeginDeferred => database_begin_deferred_ffi(self)
     BeginImmediate => database_begin_immediate_ffi(self)
@@ -1755,7 +1759,7 @@ fn Database::transaction_step_code(
 ///|
 fn Database::transaction_step_result(
   self : Database,
-  code : Int,
+  code : Int32,
 ) -> Result[Unit, NativeSqliteIssue] {
   match code {
     0 => Ok(())
@@ -1881,7 +1885,7 @@ pub fn Database::transaction_state(
 
 ///|
 #borrow(database)
-extern "C" fn database_read_data_version_ffi(database : Database) -> Int = "actql_native_sqlite_database_read_data_version"
+extern "C" fn database_read_data_version_ffi(database : Database) -> Int32 = "actql_native_sqlite_database_read_data_version"
 
 ///|
 #borrow(database)
@@ -2428,7 +2432,7 @@ fn Database::capacity_mutation_original(
   self : Database,
   scope : Bytes,
   key : Bytes,
-) -> Result[(Int64, Int64)?, Int] {
+) -> Result[(Int64, Int64)?, Int32] {
   match
     database_read_capacity_ffi(self, scope, scope.length(), key, key.length()) {
     0 => Ok(Some(self.capacity_result()))
@@ -2438,7 +2442,7 @@ fn Database::capacity_mutation_original(
 }
 
 ///|
-fn sqlite_capacity_reply_code(code : Int) -> Int {
+fn sqlite_capacity_reply_code(code : Int32) -> Int32 {
   match code & 0xFF {
     5 | 6 => 3 // SQLITE_BUSY / SQLITE_LOCKED
     _ => -1
@@ -2449,8 +2453,8 @@ fn sqlite_capacity_reply_code(code : Int) -> Int {
 fn[T] Database::with_capacity_mutation(
   self : Database,
   caller_transaction : Bool,
-  kind : Int,
-  body : () -> Result[T, Int],
+  kind : Int32,
+  body : () -> Result[T, Int32],
 ) -> Result[T, NativeSqliteIssue] {
   if caller_transaction {
     if !mutation_require_caller_transaction_ffi(self, kind) {
@@ -2494,8 +2498,8 @@ fn[T] Database::with_capacity_mutation(
 fn Database::finish_capacity_failure(
   self : Database,
   committing : Bool,
-  operation : Int,
-  primary : Int,
+  operation : Int32,
+  primary : Int32,
 ) -> NativeSqliteIssue {
   let initial = database_transaction_state_ffi(self)
   let (rollback, state) = if initial == 1 {

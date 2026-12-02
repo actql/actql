@@ -36,7 +36,9 @@ test "original SourceView Context entrance retains the same source and continues
   let (views, locals, old_wiring) = original_context_input_fixture()
   let source_limits = local_program_context_source_limits()
   let limits = local_context_limits()
-  let (wiring, _) = @pipeline_check_context.prepare_sourceview_program(views, locals, source_limits).unwrap()
+  let (wiring, _) = @pipeline_check_context.prepare_sourceview_program(
+    views, locals, source_limits,
+  ).unwrap()
   let bound = @stage_results.bind_prepared_program(wiring, None, source_limits).unwrap()
   let materials = capacity_materials_fixture(bound).0
   let original = @pipeline_check_context.prepare_sourceview_context_input(
@@ -48,7 +50,9 @@ test "original SourceView Context entrance retains the same source and continues
       @stage_results.wiring_source(old_wiring),
     ),
   )
-  let entry_work = @pipeline_check_context.sourceview_context_input_work(original)
+  let entry_work = @pipeline_check_context.sourceview_context_input_work(
+    original,
+  )
   assert_true(entry_work > 0)
   let selected = @pipeline_check_context.prepare_sourceview_context_from_input(
     original,
@@ -56,10 +60,17 @@ test "original SourceView Context entrance retains the same source and continues
     materials,
   ).unwrap()
   assert_true(
-    @pipeline_check_context.prepare_sourceview_context_from_input(original, None, materials)
+    @pipeline_check_context.prepare_sourceview_context_from_input(
+      original,
+      None,
+      materials,
+    )
     is Err(Program(Unavailable)),
   )
-  assert_eq(@pipeline_check_context.sourceview_context_input_work(original), entry_work)
+  assert_eq(
+    @pipeline_check_context.sourceview_context_input_work(original),
+    entry_work,
+  )
   let ordinary = @pipeline_check_context.prepare_sourceview_context(
     views,
     locals,
@@ -68,10 +79,17 @@ test "original SourceView Context entrance retains the same source and continues
     source_limits,
     limits,
   ).unwrap()
-  assert_eq(@pipeline_check_context.selected_policy_usage(selected), @pipeline_check_context.selected_policy_usage(ordinary))
   assert_eq(
-    @pipeline_check_context.program_identity_definition_cid(prepared_selected_identity(selected)),
-    @pipeline_check_context.program_identity_definition_cid(prepared_selected_identity(ordinary)),
+    @pipeline_check_context.selected_policy_usage(selected),
+    @pipeline_check_context.selected_policy_usage(ordinary),
+  )
+  assert_eq(
+    @pipeline_check_context.program_identity_definition_cid(
+      prepared_selected_identity(selected),
+    ),
+    @pipeline_check_context.program_identity_definition_cid(
+      prepared_selected_identity(ordinary),
+    ),
   )
 }
 
@@ -81,10 +99,12 @@ test "original Context input keeps invalid limit and foreign partition refusals 
   let source_limits = local_program_context_source_limits()
   let limits = local_context_limits()
   assert_true(
-    @pipeline_check_context.prepare_sourceview_context_input(views, locals, source_limits, {
-      ..limits,
-      stages: { ..limits.stages, max_work: -1, },
-    })
+    @pipeline_check_context.prepare_sourceview_context_input(
+      views,
+      locals,
+      source_limits,
+      { ..limits, stages: { ..limits.stages, max_work: -1, }, },
+    )
     is Err(InvalidLimits),
   )
   assert_true(

@@ -19,13 +19,16 @@ test "shared count guards use the existing literal rule with exact work admissio
     @relation_typing.check_count_value(at, 1L, None, { ..exact, max_work: 0, })
     is Err({ kind: BudgetExceeded, .. }),
   )
-  assert_true(@relation_typing.check_count_value(cursor("0"), 0L, None, exact) is Ok(_))
+  assert_true(
+    @relation_typing.check_count_value(cursor("0"), 0L, None, exact) is Ok(_),
+  )
   assert_true(
     @relation_typing.check_count_value(cursor("0"), 1L, None, exact)
     is Err({ kind: InvalidCount, .. }),
   )
   assert_true(
-    @relation_typing.check_count_value(at, -1L, None, exact) is Err({ kind: InvalidLimits, .. }),
+    @relation_typing.check_count_value(at, -1L, None, exact)
+    is Err({ kind: InvalidLimits, .. }),
   )
   assert_true(
     @relation_typing.check_count_value(at, 9007199254740992L, None, exact)
@@ -33,7 +36,10 @@ test "shared count guards use the existing literal rule with exact work admissio
   )
   for text in ["-1", "1.5", "9007199254740992", "null", "\"2\""] {
     assert_true(
-      @relation_typing.check_count_value(cursor(text), 1L, None, { ..exact, max_work: 10, })
+      @relation_typing.check_count_value(cursor(text), 1L, None, {
+        ..exact,
+        max_work: 10,
+      })
       is Err({ kind: InvalidCount | InvalidBody, .. }),
     )
   }

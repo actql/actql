@@ -9,9 +9,9 @@ priv struct OrderedBindingsExecution {
   control : ControlBudget
   workspace : RowWorkspace
   scope : ExpressionRoots
-  row : Int
+  row : Int32
   ordered : Bool
-  mut slot : Int
+  mut slot : Int32
   mut active : ExpressionFrame?
   mut values : Array[Value]
   mut roots : Array[ExpressionRootLease]
@@ -25,7 +25,7 @@ priv enum BindingExpressions {
 }
 
 ///|
-fn binding_expression_count(bindings : BindingExpressions) -> Int {
+fn binding_expression_count(bindings : BindingExpressions) -> Int32 {
   match bindings {
     ArrayBindings(values) => values.length()
     BorrowedBindings(view) => @lower.bindings_count(view)
@@ -35,7 +35,7 @@ fn binding_expression_count(bindings : BindingExpressions) -> Int {
 ///|
 fn binding_expression_at(
   bindings : BindingExpressions,
-  index : Int,
+  index : Int32,
 ) -> @lower.Expression? {
   match bindings {
     ArrayBindings(values) => values.get(index).map(value => value.1)
@@ -57,7 +57,7 @@ fn start_bindings_execution(
   control : ControlBudget,
   workspace : RowWorkspace,
   scope : ExpressionRoots,
-  row : Int,
+  row : Int32,
   ordered : Bool,
 ) -> OrderedBindingsExecution {
   start_bindings_with_input(
@@ -78,7 +78,7 @@ fn start_prepared_bindings_with_input(
   control : ControlBudget,
   workspace : RowWorkspace,
   scope : ExpressionRoots,
-  row : Int,
+  row : Int32,
 ) -> OrderedBindingsExecution {
   start_binding_expressions_with_input(
     BorrowedBindings(bindings),
@@ -98,7 +98,7 @@ fn start_bindings_with_input(
   control : ControlBudget,
   workspace : RowWorkspace,
   scope : ExpressionRoots,
-  row : Int,
+  row : Int32,
   ordered : Bool,
 ) -> OrderedBindingsExecution {
   start_binding_expressions_with_input(
@@ -119,7 +119,7 @@ fn start_binding_expressions_with_input(
   control : ControlBudget,
   workspace : RowWorkspace,
   scope : ExpressionRoots,
-  row : Int,
+  row : Int32,
   ordered : Bool,
 ) -> OrderedBindingsExecution {
   {
@@ -145,7 +145,7 @@ fn start_ordered_bindings_execution(
   control : ControlBudget,
   workspace : RowWorkspace,
   scope : ExpressionRoots,
-  row : Int,
+  row : Int32,
 ) -> OrderedBindingsExecution {
   start_bindings_execution(
     bindings, snapshot, control, workspace, scope, row, true,

@@ -12,13 +12,18 @@ test "session checks retain the selected gap and its exact bound occurrence" {
         parameters="{\"p\":{\"type\":\"string\",\"format\":\"duration\",\"default\":\"01S\"},\"n\":{\"type\":\"number\",\"default\":1000}}",
       ),
     )
-    let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
-    let requirements = @pipeline_check_context.operation_resolution_requirements(index)
+    let index = @pipeline_check_context.index_program_operation_resolutions(
+      profiles, 10000000, 1000,
+    ).unwrap()
+    let requirements = @pipeline_check_context.operation_resolution_requirements(
+      index,
+    )
     let mut arithmetic = 0
     let mut identities = 0
     let mut resources = 0
     for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
-      if @pipeline_check_context.operation_resolution_at(index, i) is Some(Execution(EventEnvelope(_))) &&
+      if @pipeline_check_context.operation_resolution_at(index, i)
+        is Some(Execution(EventEnvelope(_))) &&
         @pipeline_check_context.operation_requirements_at(requirements, i).unwrap().requirement
         is @pipeline.EventRequirement(ResolveEventResources) {
         resources += 1
@@ -47,7 +52,10 @@ test "session checks retain the selected gap and its exact bound occurrence" {
       }
       assert_eq(@event.session_keys(spec).length(), 2)
       if check.gap_resolution is Some(scalar) {
-        guard @pipeline_check_context.operation_resolution_at(index, scalar.requirement_index)
+        guard @pipeline_check_context.operation_resolution_at(
+            index,
+            scalar.requirement_index,
+          )
           is Some(Resolved(Scalar(original))) else {
           fail("gap resolution")
         }
@@ -61,11 +69,15 @@ test "session checks retain the selected gap and its exact bound occurrence" {
         DeriveSessionIdentity => identities += 1
       }
       assert_eq(
-        @pipeline_check_context.operation_execution_phase(SessionExecution(check)),
+        @pipeline_check_context.operation_execution_phase(
+          SessionExecution(check),
+        ),
         BeforeOperationOutput,
       )
       assert_eq(
-        @pipeline_check_context.operation_execution_failure(SessionExecution(check)),
+        @pipeline_check_context.operation_execution_failure(
+          SessionExecution(check),
+        ),
         RejectOperationOutput,
       )
     }
@@ -74,10 +86,17 @@ test "session checks retain the selected gap and its exact bound occurrence" {
     assert_eq(resources, 3)
     let work = @pipeline_check_context.operation_resolution_work(index)
     assert_true(
-      @pipeline_check_context.index_program_operation_resolutions(profiles, work, 1000) is Ok(_),
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles, work, 1000,
+      )
+      is Ok(_),
     )
     assert_true(
-      @pipeline_check_context.index_program_operation_resolutions(profiles, work - 1, 1000)
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles,
+        work - 1,
+        1000,
+      )
       is Err(BudgetExceeded),
     )
   }

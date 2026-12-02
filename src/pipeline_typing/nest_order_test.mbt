@@ -1,7 +1,7 @@
 ///|
 fn nest_resolve(
   p : @pipeline_typing.CheckedPipeline,
-  i : Int,
+  i : Int32,
 ) -> @pipeline_typing.NestOrder {
   @pipeline_typing.resolve_nest_order(
     p,

@@ -7,7 +7,7 @@ struct ClientCancellationIdentity {
   authority_scope_cid : String
   cancel_id : String
   run_definition_cid : String
-  expected_revision : Int
+  expected_revision : Int32
 }
 
 ///|
@@ -91,7 +91,7 @@ pub fn prepare_client_cancellation_identity(
   authority_scope_cid : String,
   cancel_id : String,
   run_definition : @publication.PublicationContract,
-  expected_revision : Int,
+  expected_revision : Int32,
 ) -> Result[ClientCancellationIdentity, ClientCancellationIdentityIssue] {
   if !valid_client_cancellation_text(namespace_id) ||
     !valid_client_request_cid(authority_scope_cid) {
@@ -160,7 +160,7 @@ pub fn prepare_client_cancellation_operation(
   requested : ClientCancellationIdentity,
   retained : ClientCancellationIdentity?,
   run_definition : @publication.PublicationContract,
-  current_revision : Int,
+  current_revision : Int32,
   current_authorization : Bool,
   terminal_observed : Bool,
   cancellation_requested : Bool,

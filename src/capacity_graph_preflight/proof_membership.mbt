@@ -1,7 +1,7 @@
 ///|
 priv struct ProofMembership {
-  owners : Map[(Int, Int), Int]
-  work : Int
+  owners : Map[(Int32, Int32), Int32]
+  work : Int32
 }
 
 ///|
@@ -11,14 +11,14 @@ fn check_proof_membership(
   orders : @pipeline.ContextualClosure,
   applications : Array[ApplicationCoverage],
   guards : @pipeline.BoundGuardClosure,
-  registrations : Array[(Int, Int, Int)],
-  max_work : Int,
+  registrations : Array[(Int32, Int32, Int32)],
+  max_work : Int32,
 ) -> Result[ProofMembership, ApplicationClosureIssue] {
   if registrations.length() > max_work {
     return Err(ProofWorkLimit)
   }
   let mut work = registrations.length()
-  let owners : Map[(Int, Int), Int] = Map([])
+  let owners : Map[(Int32, Int32), Int32] = Map([])
   for (visit, claim, producer) in registrations {
     guard applications.get(visit) is Some(entry) &&
       @program.application_at(entry.sources.program, claim) is Some(proof) &&

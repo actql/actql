@@ -1,12 +1,12 @@
 ///|
 fn collected(
   effects : String,
-  input? : String = "{\"carrier\":\"relation\"}",
-  result? : String = "{\"from\":\"rows\",\"fields\":[\"amount\"]}",
-  step_text? : String = "[]",
-  initial? : String = "",
-  source_text? : String? = None,
-  stage_index? : Int = 0,
+  input~ : String = "{\"carrier\":\"relation\"}",
+  result~ : String = "{\"from\":\"rows\",\"fields\":[\"amount\"]}",
+  step_text~ : String = "[]",
+  initial~ : String = "",
+  source_text~ : String? = None,
+  stage_index~ : Int32 = 0,
 ) -> @stages.CollectedStage {
   let text = "{\"version\":\"actql/0.1\",\"id\":\"p\",\"params\":{\"n\":{\"type\":\"number\"}},\"stages\":[{\"id\":\"a\",\"meta\":{\"note\":\"stage\"},\"inputs\":{\"rows\":" +
     input +
@@ -114,7 +114,10 @@ test "local stage body omits annotations only at their owned declaration slots" 
   let body = @stage_source.prepare(owner, caps()).unwrap()
   assert_true(physical_equal(@stage_source.stage(body), owner))
   assert_true(
-    physical_equal(@steps.collection(@stage_source.steps(body)), @stages.collection(owner)),
+    physical_equal(
+      @steps.collection(@stage_source.steps(body)),
+      @stages.collection(owner),
+    ),
   )
   assert_eq(
     rendered(body),
@@ -125,14 +128,24 @@ test "local stage body omits annotations only at their owned declaration slots" 
   assert_eq(@stage_source.selector_count(body), 0)
   assert_true(@stage_source.selector_at(body, -1) is None)
   let exact = @stage_source.work(body)
-  assert_true(@stage_source.prepare(owner, { ..caps(), max_work: exact, }) is Ok(_))
-  assert_true(@stage_source.prepare(owner, { ..caps(), max_work: exact - 1, }) is Err(_))
-  assert_true(@stage_source.prepare(owner, { ..caps(), max_work: -1, }) is Err(InvalidLimits))
+  assert_true(
+    @stage_source.prepare(owner, { ..caps(), max_work: exact, }) is Ok(_),
+  )
+  assert_true(
+    @stage_source.prepare(owner, { ..caps(), max_work: exact - 1, }) is Err(_),
+  )
+  assert_true(
+    @stage_source.prepare(owner, { ..caps(), max_work: -1, })
+    is Err(InvalidLimits),
+  )
 }
 
 ///|
 test "omitted effects becomes an empty map without synthesizing from or Input defaults" {
-  let absent = @stage_source.prepare(collected("", input="\"relation\""), caps()).unwrap()
+  let absent = @stage_source.prepare(
+    collected("", input="\"relation\""),
+    caps(),
+  ).unwrap()
   let explicit = @stage_source.prepare(
     collected(",\"effects\":{}", input="\"relation\""),
     caps(),
@@ -256,7 +269,10 @@ test "invalid annotations and ambiguous selector envelopes cannot disappear duri
       "{\"delete\":{\"where\":null}}",
     ] {
     assert_true(
-      @stage_source.prepare(collected(",\"effects\":{\"e\":" + effect + "}"), caps())
+      @stage_source.prepare(
+        collected(",\"effects\":{\"e\":" + effect + "}"),
+        caps(),
+      )
       is Err(InvalidEffect(_)),
     )
   }
@@ -344,5 +360,7 @@ test "import source references survive without Stage identity or predecessor fie
     caps(),
   ).unwrap()
   assert_eq(rendered(body), rendered(other))
-  assert_true(!physical_equal(@stage_source.stage(body), @stage_source.stage(other)))
+  assert_true(
+    !physical_equal(@stage_source.stage(body), @stage_source.stage(other)),
+  )
 }

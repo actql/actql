@@ -1,5 +1,5 @@
 ///|
-fn catalog_prefix_source(unknown? : Bool = false) -> @stages.Source {
+fn catalog_prefix_source(unknown~ : Bool = false) -> @stages.Source {
   let text =
     #|{"version":"actql/0.1","id":"prefix","stages":[{"id":"capture","inputs":{"objects":{"connector":"crm/main","resource":"r","view":"v"}},"steps":[{"from":"objects","filter":{"literal":true}},{"select":["id","payload"],"as":"saved"}],"results":{"out":{"from":"saved","fields":["id","payload"]}}},{"id":"open","inputs":{"r":{"result":{"stage":"capture","result":"out"}}},"from":"r","steps":[{"derive":{"n":{"literal":1}},"as":"prefix"}],"results":{}}],"results":{}}
   let text = if unknown {
@@ -80,8 +80,12 @@ test "prefix reuses actual Catalog registration local owner and source attachmen
     max_text_bytes: 1000000,
     max_depth: 100,
   }
-  let (checked, _) = @pipeline_check_context.check_sourceview_program(views, locals, caps).unwrap()
-  assert_true(physical_equal(@pipeline_check_context.topology_sourceviews(checked), views))
+  let (checked, _) = @pipeline_check_context.check_sourceview_program(
+    views, locals, caps,
+  ).unwrap()
+  assert_true(
+    physical_equal(@pipeline_check_context.topology_sourceviews(checked), views),
+  )
   let topology = @pipeline_check_context.sourceview_checked_topology(checked)
   assert_true(physical_equal(@stage_results.topology_source(topology), source))
   assert_true(
@@ -90,7 +94,10 @@ test "prefix reuses actual Catalog registration local owner and source attachmen
       locals,
     ),
   )
-  assert_true(@pipeline_check_context.topology_sourceview_attachment_at(checked, 0) is Some(_))
+  assert_true(
+    @pipeline_check_context.topology_sourceview_attachment_at(checked, 0)
+    is Some(_),
+  )
   let captured = @stage_results.topology_stage_at(topology, 0).unwrap()
   let definition = @results.result_at(
     @results.checked_inputs_results(

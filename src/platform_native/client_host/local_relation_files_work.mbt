@@ -26,15 +26,15 @@ pub fn NativeLocalHostConnection::open_original_managed_relation_files_source_wo
   operation : NativeLocalStoreOperation,
   entry : NativeClientRelationFileWorkEntry,
   occurrence : String,
-  quantum : Int,
-  max_rounds : Int,
+  quantum : Int32,
+  max_rounds : Int32,
   current_time : () -> String,
-  drive_task? : ((Int, @local_driver.LocalManagedDispatchOperations[Int]) -> Result[
+  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     @local.LocalValuesExecutionIssue,
   ])? = None,
-  retain_model_sources? : ((Array[@host.ClientInferComposedSources]) -> Bool)? = None,
-  model_results? : NativeWholeModelResults? = None,
+  retain_model_sources~ : ((Array[@host.ClientInferComposedSources]) -> Bool)? = None,
+  model_results~ : NativeWholeModelResults? = None,
 ) -> Result[NativeClientRelationFileWork, NativeClientRelationFileWorkFailure] {
   guard entry.access is Some(access) &&
     entry.payload is Some((prepared, compiled, definition)) else {

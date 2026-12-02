@@ -2,9 +2,9 @@
 /// Bounds applied to every canonical artifact this package parses or emits.
 #derive(Eq, Debug)
 pub(all) struct WireLimits {
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|

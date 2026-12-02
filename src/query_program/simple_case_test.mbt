@@ -6,7 +6,11 @@ test "simple CASE admits the original SQL form through Common" {
     Err(_) => fail("the original simple CASE grammar refused")
   }
   let program = match
-    @query_program.compile(query, { ..fixture_context(), inputs: [], }, construction_limits()) {
+    @query_program.compile(
+      query,
+      { ..fixture_context(), inputs: [], },
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(_) => fail("the original simple CASE did not lower to Common")
   }

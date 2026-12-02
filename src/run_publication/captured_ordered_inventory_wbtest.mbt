@@ -80,7 +80,7 @@ fn ordered_inventory_model_fixture() -> CapturedOrderedInventoryInput {
 ///|
 fn ordered_inventory_test_refusal(
   input : CapturedOrderedInventoryInput,
-  budget : Int,
+  budget : Int32,
 ) -> CapturedRunIssuanceIssue raise {
   let check = start_captured_ordered_inventory(input, budget)
   for _ in 0..<1000 {

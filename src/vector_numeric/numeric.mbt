@@ -36,7 +36,7 @@ pub(all) enum PoolMethod {
 struct PoolFold {
   reduction : PoolMethod
   mut value : Double
-  mut count : Int
+  mut count : Int32
 }
 
 ///|

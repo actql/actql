@@ -13,7 +13,7 @@ pub(all) enum JobIssue {
   InvalidResponse
   UnrepresentableJob
   ProviderFailed
-  HttpRejected(Int)
+  HttpRejected(Int32)
   TransportUnknown
   Read(ReadIssue)
 }
@@ -34,9 +34,9 @@ pub struct JobRead {
   priv submit_path : String
   priv status_path : String
   priv results_path : String
-  priv max_requests : Int
-  priv max_request_bytes : Int
-  priv mut issued : Int
+  priv max_requests : Int32
+  priv max_request_bytes : Int32
+  priv mut issued : Int32
   priv mut pending : JobRequest?
   priv mut pending_response : JobResponse?
   priv mut next : JobRequestKind?
@@ -49,7 +49,7 @@ pub struct JobRead {
 /// dispatch still requires the existing current credential/Source authority.
 pub struct JobRequest {
   priv owner : JobRead
-  priv sequence : Int
+  priv sequence : Int32
   priv kind : JobRequestKind
   priv http_method : String
   priv path : String
@@ -66,12 +66,12 @@ pub struct JobResponse {
   priv owner : JobRead
   priv request : JobRequest
   priv charge : @rows.RowPageCharge
-  priv status_code : Int
+  priv status_code : Int32
   priv mut consumed : Bool
 }
 
 ///|
-fn job_component(text : String, max_bytes : Int) -> Result[String, JobIssue] {
+fn job_component(text : String, max_bytes : Int32) -> Result[String, JobIssue] {
   let bytes = @utf8.encode(text)
   let mut remaining = max_bytes
   for byte in bytes {
@@ -116,10 +116,10 @@ fn job_component(text : String, max_bytes : Int) -> Result[String, JobIssue] {
 pub fn prepare_job_read(
   read : Read,
   maximum_bytes_billed : Int64,
-  max_results : Int,
-  timeout_ms : Int,
-  max_requests : Int,
-  max_request_bytes : Int,
+  max_results : Int32,
+  timeout_ms : Int32,
+  max_requests : Int32,
+  max_request_bytes : Int32,
 ) -> Result[JobRead, JobIssue] {
   if !read_available(read) || read.finished || read.pages != 0 {
     return Err(Closed)
@@ -317,7 +317,7 @@ pub fn job_request_body(request : JobRequest) -> String? {
 }
 
 ///|
-pub fn job_request_sequence(request : JobRequest) -> Int {
+pub fn job_request_sequence(request : JobRequest) -> Int32 {
   request.sequence
 }
 
@@ -328,7 +328,7 @@ pub fn job_request_sequence(request : JobRequest) -> Int {
 pub fn charge_job_response(
   value : JobRead,
   request : JobRequest,
-  status_code : Int,
+  status_code : Int32,
   wire_body : Bytes,
 ) -> Result[JobResponse, JobIssue] {
   if !job_live(value) {
@@ -487,7 +487,7 @@ pub fn accept_charged_job_response(
 pub fn accept_job_response(
   value : JobRead,
   request : JobRequest,
-  status_code : Int,
+  status_code : Int32,
   wire_body : Bytes,
   decoded_body : Bytes,
 ) -> Result[Unit, JobIssue] {

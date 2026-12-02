@@ -183,8 +183,8 @@ fn[I] prepare_request_serialization_compilation_owned(
         old_manifests,
         old_limits,
         old_contracts,
-        old_component
-      )
+        old_component,
+      ),
     ) => {
       guard physical_equal(old_manifests, manifests) &&
         old_limits == compilation_limits &&
@@ -210,8 +210,8 @@ fn[I] prepare_request_serialization_compilation_owned(
         old_manifests,
         old_limits,
         old_contracts,
-        old_component
-      )
+        old_component,
+      ),
     ) => {
       guard keyed is None &&
         physical_equal(old_manifests, manifests) &&
@@ -226,8 +226,8 @@ fn[I] prepare_request_serialization_compilation_owned(
         old_manifests,
         old_limits,
         old_keyed,
-        old_component
-      )
+        old_component,
+      ),
     ) => {
       guard keyed is Some(selected) &&
         physical_equal(old_keyed, selected) &&
@@ -378,7 +378,7 @@ pub fn[I] prepare_request_serialization_plan(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   workspace : @execution.ExecutionCapacity?,
-  whole_plan? : ClientInstalledManagedCapturePlan? = None,
+  whole_plan~ : ClientInstalledManagedCapturePlan? = None,
 ) -> Result[
   ClientInstalledManagedSerializationPreparation,
   ClientInstalledManagedRunIssue,
@@ -448,7 +448,7 @@ fn[I] prepare_request_serialization_plan_owned(
   model : @publication_host.ClientInferPlanGraph?,
   query_time : @publication_host.ClientQueryTimePreparation?,
   terminal_output : ClientSerializationOutputDemand?,
-  whole_plan? : ClientInstalledManagedCapturePlan? = None,
+  whole_plan~ : ClientInstalledManagedCapturePlan? = None,
 ) -> Result[
   ClientInstalledManagedSerializationPreparation,
   ClientInstalledManagedRunIssue,
@@ -621,8 +621,8 @@ fn[I] prepare_request_serialization_plan_owned(
             _,
             _,
             current_contracts,
-            current_component
-          )
+            current_component,
+          ),
         ),
       ) =>
         physical_equal(current_contracts, contracts) &&

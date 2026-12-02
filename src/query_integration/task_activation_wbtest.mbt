@@ -32,9 +32,9 @@ fn activation_account_action(
 ///|
 fn activation_test_prepared(
   choice : @connector.FixedComputeChoice,
-  candidate : @connector.PreparedCompute[Int],
-  calls : Ref[Int],
-) -> @connector.PreparedExecution[Int, @strategy.RunIssue] {
+  candidate : @connector.PreparedCompute[Int32],
+  calls : Ref[Int32],
+) -> @connector.PreparedExecution[Int32, @strategy.RunIssue] {
   @connector.bind_prepared_materializing_execution(
     choice,
     candidate,

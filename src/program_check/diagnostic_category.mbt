@@ -162,7 +162,7 @@ fn classify_diagnostic_cause(
       | PublicationWire(BudgetExceeded)
       | PublicationRows(BudgetExceeded)
       | PublicationArithmetic(ClosureBudgetExceeded)
-      | ImportType(Hash(OutputLimit))
+      | ImportType(Hash(OutputLimit)),
     ) => CompileLimit
     Units(UnsupportedReceipt | UnsupportedStaticPath(_)) =>
       UnsupportedImplementation
@@ -331,12 +331,12 @@ fn source_diagnostic_category(issue : SourceFailure) -> DiagnosticCategory {
               Application(
                 InvalidBoundCount
                 | InvalidBoundMilliseconds(_)
-                | InvalidSeriesCount(ReversedRange)
-              )
-            )
-          )
-        )
-      )
+                | InvalidSeriesCount(ReversedRange),
+              ),
+            ),
+          ),
+        ),
+      ),
     ) => InvalidInput
     // Declaration use is the existing complete Program inventory's decision.
     // Its budget/settings failures must never become author errors.
@@ -353,14 +353,14 @@ fn source_diagnostic_category(issue : SourceFailure) -> DiagnosticCategory {
     | Identity(
       Bindings(BudgetExceeded)
       | References(BudgetExceeded)
-      | Sources(BudgetExceeded)
+      | Sources(BudgetExceeded),
     )
     | Requests(
       Requests(BudgetExceeded)
       | Rows(BudgetExceeded)
       | Policy(BudgetExceeded)
       | Capacity(BudgetExceeded)
-      | Producers(BudgetExceeded)
+      | Producers(BudgetExceeded),
     )
     | SourceView(Binding(BudgetExceeded))
     | SourceView(Program(BudgetExceeded))
@@ -386,10 +386,10 @@ fn source_diagnostic_category(issue : SourceFailure) -> DiagnosticCategory {
             | InvalidComponent(_)
             | DuplicateToken(_)
             | MissingDate
-            | InvalidTimeDependencies
-          )
-        )
-      )
+            | InvalidTimeDependencies,
+          ),
+        ),
+      ),
     )
     | Checks(
       Patterns(
@@ -405,17 +405,17 @@ fn source_diagnostic_category(issue : SourceFailure) -> DiagnosticCategory {
             | QuantifierOutOfRange(_)
             | NullableRepeat(_)
             | InvalidUnicode(_)
-            | NonCanonicalText
-          )
-        )
-      )
+            | NonCanonicalText,
+          ),
+        ),
+      ),
     ) => InvalidInput
     SourceView(Program(Program(UnsupportedReceipt(_, _))))
     | Checks(
       OperationProfiles(UnsupportedProfile(_, _, _, _))
       | ExpressionProfiles(UnsupportedProfile(_, _))
       | Patterns(UnsupportedPattern(_, _))
-      | TextBounds(UnsupportedOperation(_, _))
+      | TextBounds(UnsupportedOperation(_, _)),
     ) => UnsupportedImplementation
     Checks(
       OperationProfiles(BudgetExceeded)
@@ -423,7 +423,7 @@ fn source_diagnostic_category(issue : SourceFailure) -> DiagnosticCategory {
       | Validation(BudgetExceeded)
       | ExpressionProfiles(BudgetExceeded)
       | Patterns(BudgetExceeded)
-      | TextBounds(BudgetExceeded)
+      | TextBounds(BudgetExceeded),
     ) => CompileLimit
     Checks(
       OperationProfiles(InvalidLimits)
@@ -431,7 +431,7 @@ fn source_diagnostic_category(issue : SourceFailure) -> DiagnosticCategory {
       | Validation(InvalidLimits)
       | ExpressionProfiles(InvalidLimits)
       | Patterns(InvalidLimits)
-      | TextBounds(InvalidLimits)
+      | TextBounds(InvalidLimits),
     ) => InvalidConfiguration
     Identity(Identity(BudgetExceeded | Hash(_, OutputLimit))) => CompileLimit
     SourceView(Binding(InvalidLimits))
@@ -490,7 +490,7 @@ fn closure_diagnostic_category(
       Encoding(OutputLimit)
       | Host(BudgetExceeded)
       | Admission(BudgetExceeded)
-      | Arithmetic(ClosureBudgetExceeded)
+      | Arithmetic(ClosureBudgetExceeded),
     )
     | Values(
       Rows(
@@ -499,8 +499,8 @@ fn closure_diagnostic_category(
         | Encoding(OutputLimit)
         | Admission(BudgetExceeded)
         | Host(BudgetExceeded)
-        | Arithmetic(ClosureBudgetExceeded)
-      )
+        | Arithmetic(ClosureBudgetExceeded),
+      ),
     )
     | Values(
       Wire(
@@ -511,17 +511,17 @@ fn closure_diagnostic_category(
         | Limit(
           Encoding(OutputLimit)
           | Admission(BudgetExceeded)
-          | Arithmetic(ClosureBudgetExceeded)
-        )
-      )
+          | Arithmetic(ClosureBudgetExceeded),
+        ),
+      ),
     )
     | Values(
       Recursive(
         _,
         BudgetExceeded
         | Encoding(OutputLimit)
-        | Measurement(Encoding(OutputLimit))
-      )
+        | Measurement(Encoding(OutputLimit)),
+      ),
     )
     | Joins(BudgetExceeded)
     | IntervalSearch(BudgetExceeded)

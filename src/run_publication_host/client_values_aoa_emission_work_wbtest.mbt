@@ -7,10 +7,10 @@ fn aoa_emission_fixture() -> String {
 fn previous_aoa_identity_emission(
   wire : String,
   body : @canonical.CanonicalValue,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  emit? : (@canonical.CanonicalValue, @encode.Writer) -> Unit raise @encode.EncodeFailure = @canonical.emit_value,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  emit~ : (@canonical.CanonicalValue, @encode.Writer) -> Unit raise @encode.EncodeFailure = @canonical.emit_value,
 ) -> Result[ClientValuesAoAIdentity, ClientValuesAoAIdentityIssue] {
   try {
     let text = @encode.writer(bytes, nodes, depth)

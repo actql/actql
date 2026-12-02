@@ -1,7 +1,7 @@
 ///|
 fn append_task_material_fixture() -> (
   Array[(String, ClientJournalPhysicalRow)],
-  ClientTaskMaterialsOriginal[Int],
+  ClientTaskMaterialsOriginal[Int32],
   ClientRunJournalInspection,
 ) {
   let run = saved_snapshot_run()

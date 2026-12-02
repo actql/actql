@@ -3,10 +3,21 @@ test "stored commit references select original Receipt Captured Run and provenan
   let fixture = commit_read_fixture()
   let originals = fixture.originals
   let index = originals[7]
-  let (receipt, captured) = @run_publication.public_index_run_observation_cids(index).unwrap()
-  assert_eq(receipt, @run_publication.publication_contract_identity(originals[3]))
-  assert_eq(captured, @run_publication.publication_contract_identity(originals[4]))
-  assert_eq(@run_publication.result_artifact_provenance_count(originals[9]).unwrap(), 1)
+  let (receipt, captured) = @run_publication.public_index_run_observation_cids(
+    index,
+  ).unwrap()
+  assert_eq(
+    receipt,
+    @run_publication.publication_contract_identity(originals[3]),
+  )
+  assert_eq(
+    captured,
+    @run_publication.publication_contract_identity(originals[4]),
+  )
+  assert_eq(
+    @run_publication.result_artifact_provenance_count(originals[9]).unwrap(),
+    1,
+  )
   assert_eq(
     @run_publication.result_artifact_provenance_at(originals[9], 0).unwrap(),
     @run_publication.publication_contract_identity(originals[10]),
@@ -29,7 +40,8 @@ test "stored commit references select original Receipt Captured Run and provenan
 test "stored commit references reject wrong roles and exact provenance boundaries" {
   let fixture = commit_read_fixture()
   for original in fixture.originals {
-    if @run_publication.publication_contract_name(original) != "public_index_entry" {
+    if @run_publication.publication_contract_name(original) !=
+      "public_index_entry" {
       assert_true(
         @run_publication.public_index_run_observation_cids(original)
         is Err(DeliveryIssuanceWrongContract("public_index_entry")),
@@ -47,8 +59,12 @@ test "stored commit references reject wrong roles and exact provenance boundarie
     }
   }
   let artifact = fixture.originals[9]
-  assert_true(@run_publication.result_artifact_provenance_at(artifact, -1) is Err(_))
-  assert_true(@run_publication.result_artifact_provenance_at(artifact, 1) is Err(_))
+  assert_true(
+    @run_publication.result_artifact_provenance_at(artifact, -1) is Err(_),
+  )
+  assert_true(
+    @run_publication.result_artifact_provenance_at(artifact, 1) is Err(_),
+  )
   fixture.preparation.cancel()
 }
 
@@ -175,7 +191,9 @@ test "retained Run receipt rejects foreign roots even when the index names that 
 }
 
 ///|
-fn stored_reference_artifact(provenance : String) -> @run_publication.PublicationContract {
+fn stored_reference_artifact(
+  provenance : String,
+) -> @run_publication.PublicationContract {
   let cid = ordering_test_cid
   @run_publication.seal_publication_contract(
     "result_artifact",
@@ -205,15 +223,31 @@ fn stored_reference_artifact(provenance : String) -> @run_publication.Publicatio
 ///|
 test "stored commit provenance preserves original empty list and received order" {
   let empty = stored_reference_artifact("[]")
-  assert_eq(@run_publication.result_artifact_provenance_count(empty).unwrap(), 0)
-  assert_true(@run_publication.result_artifact_provenance_at(empty, 0) is Err(_))
+  assert_eq(
+    @run_publication.result_artifact_provenance_count(empty).unwrap(),
+    0,
+  )
+  assert_true(
+    @run_publication.result_artifact_provenance_at(empty, 0) is Err(_),
+  )
   let first = ordering_test_cid("9")
   let second = ordering_test_cid("8")
   let artifact = stored_reference_artifact(
     "[\"" + first + "\",\"" + second + "\"]",
   )
-  assert_eq(@run_publication.result_artifact_provenance_count(artifact).unwrap(), 2)
-  assert_eq(@run_publication.result_artifact_provenance_at(artifact, 0).unwrap(), first)
-  assert_eq(@run_publication.result_artifact_provenance_at(artifact, 1).unwrap(), second)
-  assert_true(@run_publication.result_artifact_provenance_at(artifact, 2) is Err(_))
+  assert_eq(
+    @run_publication.result_artifact_provenance_count(artifact).unwrap(),
+    2,
+  )
+  assert_eq(
+    @run_publication.result_artifact_provenance_at(artifact, 0).unwrap(),
+    first,
+  )
+  assert_eq(
+    @run_publication.result_artifact_provenance_at(artifact, 1).unwrap(),
+    second,
+  )
+  assert_true(
+    @run_publication.result_artifact_provenance_at(artifact, 2) is Err(_),
+  )
 }

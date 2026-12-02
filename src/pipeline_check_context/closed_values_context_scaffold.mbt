@@ -7,8 +7,8 @@ pub(all) struct ClosedValuesContextScaffoldLayout {
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
-  record_instances : Int
-  array_owners_upper : Int
+  record_instances : Int32
+  array_owners_upper : Int32
 }
 
 ///|

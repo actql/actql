@@ -4,11 +4,11 @@
 /// column. A leading BOM consumes bytes but does not advance the first column.
 #derive(Eq, Debug)
 pub(all) struct Span {
-  start_byte : Int
-  end_byte : Int
-  start_line : Int
-  start_column : Int
-  end_line : Int
-  end_column : Int
+  start_byte : Int32
+  end_byte : Int32
+  start_line : Int32
+  start_column : Int32
+  end_line : Int32
+  end_column : Int32
   source_path : String
 }

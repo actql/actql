@@ -261,7 +261,7 @@ test "authored bounded range Program quotes the installed Sheets Source profile 
   ).unwrap()
   // Exact original sheetsGridReaderLimits vector, including its existing
   // default65536 secret bound. No cap or policy is reduced for this case.
-  let reader_limits : Array[Int] = [
+  let reader_limits : Array[Int32] = [
     2000000, 2000000, 200000, 32, 100, 100, 1, 100, 1, 1, 544, 1, 2000000, 12009902,
     401, 4,
   ]
@@ -630,7 +630,7 @@ test "authored clear Program quotes original empty input Command and installed S
   ).unwrap()
   // Exact original sheetsGridReaderLimits vector, including its existing
   // default65536 secret bound. No cap or policy is reduced for this case.
-  let reader_limits : Array[Int] = [
+  let reader_limits : Array[Int32] = [
     2000000, 2000000, 200000, 32, 100, 100, 1, 100, 1, 1, 544, 1, 2000000, 12009902,
     401, 4,
   ]

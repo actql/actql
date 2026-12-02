@@ -14,13 +14,13 @@ priv enum AdmittedOutputPhase {
 ///|
 priv struct AdmittedOutputState {
   output : AdmittedOutput
-  count : Int
-  read : (Int, Int) -> @admitted.Value?
+  count : Int32
+  read : (Int32, Int32) -> @admitted.Value?
   workspace : RowWorkspace
-  max_work : Int
-  mut work : Int
-  mut row : Int
-  mut column : Int
+  max_work : Int32
+  mut work : Int32
+  mut row : Int32
+  mut column : Int32
   mut cells : Array[@admitted.Value]
   mut pending : @admitted.Value?
   mut measure : SteppedValueMeasure?
@@ -78,7 +78,7 @@ fn discard_admitted_output_state(state : AdmittedOutputState) -> Bool {
 ///|
 fn advance_admitted_output_state(
   state : AdmittedOutputState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[AdmittedOutputRows, CaptureIssue] {
   let mut used = 0
@@ -232,7 +232,7 @@ pub fn generated_output_workspace_matches(
   sequence : GeneratedSequence,
   owner : @lower.BoundPrepared,
   target : @pipeline.Target,
-  metered? : Bool = false,
+  metered~ : Bool = false,
 ) -> Bool {
   physical_equal(owner, generated_sequence_owner(sequence)) &&
   target is Step(step) &&
@@ -252,11 +252,11 @@ pub fn generated_output_workspace_matches(
 /// use the existing incremental admission and measurement cursors.
 pub fn start_admitted_output_preparation(
   output : AdmittedOutput,
-  count : Int,
-  max_step_work : Int,
-  max_workspace_slots : Int,
-  read : (Int, Int) -> @admitted.Value?,
-  working? : GeneratedSequence? = None,
+  count : Int32,
+  max_step_work : Int32,
+  max_workspace_slots : Int32,
+  read : (Int32, Int32) -> @admitted.Value?,
+  working~ : GeneratedSequence? = None,
 ) -> Result[AdmittedOutputPreparation, CaptureIssue] {
   if count < 0 || max_step_work < 0 || max_workspace_slots < 0 {
     return Err(InvalidCaptureLimits)
@@ -315,7 +315,7 @@ pub fn start_admitted_output_preparation(
 ///|
 pub fn advance_admitted_output_preparation(
   value : AdmittedOutputPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[AdmittedOutputPoll, @bounded.Issue] {
   match @bounded.advance(value.session, value.token, quantum) {
     Err(issue) => Err(issue)

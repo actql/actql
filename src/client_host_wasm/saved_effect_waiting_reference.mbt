@@ -7,13 +7,13 @@ fn inspect_saved_effect_checkpoint_candidate(
   configuration : StoredRunConfiguration,
   current : StoredHostCurrent,
   row : @host.ClientJournalPhysicalRow,
-  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
   read_publication : (String, String) -> Result[
     @host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ],
   effect_state : Ref[Bytes?],
-) -> Result[@host.ClientRunJournalInspection, Int] {
+) -> Result[@host.ClientRunJournalInspection, Int32] {
   let decoded = @host.decode_client_run_journal_row_with_observation_originals(
     row.body,
   )
@@ -79,17 +79,17 @@ fn project_original_saved_effect_reference(
   run : @host.ClientRunJournalEncoding,
   binding : String,
   observations : (String?, String?),
-  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
   read_publication : (String, String) -> Result[
     @host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ],
   effect_state : Ref[Bytes?],
   initial : Int64,
   capacity : @resources.CapacityReservation,
-) -> Result[@host.ClientRunJournalInspection, Int] {
+) -> Result[@host.ClientRunJournalInspection, Int32] {
   let peak = Ref(initial)
-  let fund = (bytes : Int, nodes : Int, _ : Int) => {
+  let fund = (bytes : Int32, nodes : Int32, _ : Int32) => {
     guard @host.client_protocol_metadata_construction_bytes(
         bytes,
         nodes.to_int64(),
@@ -111,7 +111,7 @@ fn project_original_saved_effect_reference(
   let (policy, observation) = observations
   if policy is Some(wire) {
     let bytes = wire.length() * 3
-    match fund(bytes, Int::min(8192, bytes), 64) {
+    match fund(bytes, Int32::min(8192, bytes), 64) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
@@ -126,7 +126,7 @@ fn project_original_saved_effect_reference(
   }
   if observation is Some(wire) {
     let bytes = wire.length() * 3
-    match fund(bytes, Int::min(8192, bytes), 64) {
+    match fund(bytes, Int32::min(8192, bytes), 64) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
@@ -144,7 +144,7 @@ fn project_original_saved_effect_reference(
   }
   if run.publication_policy_originals is Some(wire) {
     let bytes = wire.length() * 3
-    match fund(bytes, Int::min(8192, bytes), 64) {
+    match fund(bytes, Int32::min(8192, bytes), 64) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }

@@ -21,7 +21,8 @@ test "Pipe grouping-only AGGREGATE still requires a grouping clause" {
       "FROM records |> AGGREGATE", "FROM records |> AGGREGATE |> SELECT id",
     ] {
     assert_true(
-      @query_syntax.parse_query(text, query_limits()) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_query(text, query_limits())
+      is Err({ issue: Syntax(_), .. }),
     )
   }
 }
@@ -32,7 +33,8 @@ test "Pipe grouping-only AGGREGATE permits an explicit empty key list" {
     "FROM records |> AGGREGATE GROUP BY ()",
     query_limits(),
   ).unwrap()
-  guard @query_syntax.operation_at(query, 0) is Some(Group(keys, calls, PipeAggregate(_, _))) else {
+  guard @query_syntax.operation_at(query, 0)
+    is Some(Group(keys, calls, PipeAggregate(_, _))) else {
     fail("an empty key list is a global group, not an absent GROUP BY clause")
   }
   assert_eq(keys.length(), 0)

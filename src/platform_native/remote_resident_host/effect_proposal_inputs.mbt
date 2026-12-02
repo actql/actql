@@ -17,17 +17,17 @@ pub(all) enum ResidentEffectProposalIssue {
 pub fn ResidentSourceCompute::read_effect_proposals(
   self : ResidentSourceCompute,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  local_result : Int,
+  member_index : Int32,
+  local_result : Int32,
   limits : @host.PublicationOutputExportLimits,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
-  receive : (Int, String, String) -> Result[Unit, Unit],
-) -> Result[Int, ResidentEffectProposalIssue] {
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
+  receive : (Int32, String, String) -> Result[Unit, Unit],
+) -> Result[Int32, ResidentEffectProposalIssue] {
   if !self.resident_effect_inputs_current(inputs) {
     return Err(Unavailable)
   }

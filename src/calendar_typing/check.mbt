@@ -34,7 +34,7 @@ pub(all) enum Obligation {
 #derive(Eq, Debug)
 pub(all) enum Cardinality {
   PreserveInput
-  AtMost(Int)
+  AtMost(Int32)
 }
 
 ///|
@@ -297,7 +297,7 @@ fn pending_validations_each(
 
 ///|
 /// O(1), independent of input data size; no obligation array is materialized.
-pub fn pending_validation_count(v : CheckedCalendar) -> Int {
+pub fn pending_validation_count(v : CheckedCalendar) -> Int32 {
   let mut count = 0
   pending_validations_each(v, _ => count += 1)
   count
@@ -305,7 +305,7 @@ pub fn pending_validation_count(v : CheckedCalendar) -> Int {
 
 ///|
 /// O(1), without copying the obligation array; invalid indices return None.
-pub fn pending_validation_at(v : CheckedCalendar, index : Int) -> Obligation? {
+pub fn pending_validation_at(v : CheckedCalendar, index : Int32) -> Obligation? {
   if index < 0 {
     return None
   }

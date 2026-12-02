@@ -107,7 +107,7 @@ test "managed retention cannot revive cancellation during verifier or availabili
     let reentrant_rejected = Ref(false)
     let cancelled = Ref(false)
     let holder : Ref[
-      ManagedOutputRetentionPort[ManagedOutputValueReceipt, Int]?,
+      ManagedOutputRetentionPort[ManagedOutputValueReceipt, Int32]?,
     ] = Ref(None)
     let port = prepare_managed_output_retention_port(stream, (
       receipt : ManagedOutputValueReceipt,

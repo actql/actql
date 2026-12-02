@@ -25,17 +25,17 @@ pub(all) struct NativeReadCleanupObservation {
 extern "C" fn read_cleanup_snapshot_ffi(
   domain : PhysicalExtentDomain,
   output : FixedArray[Int64],
-  count : Int,
-) -> Int = "actql_bootstrap_read_cleanup_snapshot"
+  count : Int32,
+) -> Int32 = "actql_bootstrap_read_cleanup_snapshot"
 
 ///|
-extern "C" fn cleanup_observation_control_clear_ffi() -> Int = "actql_bootstrap_control_scope_clear"
+extern "C" fn cleanup_observation_control_clear_ffi() -> Int32 = "actql_bootstrap_control_scope_clear"
 
 ///|
 #borrow(domain)
 extern "C" fn cleanup_observation_thread_ffi(
   domain : PhysicalExtentDomain,
-) -> Int = "actql_bootstrap_read_cleanup_thread_current"
+) -> Int32 = "actql_bootstrap_read_cleanup_thread_current"
 
 ///|
 /// The trusted caller covers this fixed output/copy in its existing initial
@@ -87,7 +87,7 @@ pub fn[T, C] NativeHostBootstrap::observe_backed_read_cleanup(
 }
 
 ///|
-extern "C" fn managed_value_layout_ffi(field : Int) -> Int64 = "actql_bootstrap_managed_value_layout"
+extern "C" fn managed_value_layout_ffi(field : Int32) -> Int64 = "actql_bootstrap_managed_value_layout"
 
 ///|
 /// Exact public header sizes for the selected runtime: object header, UTF16

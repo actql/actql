@@ -17,9 +17,9 @@ pub fn admit_completed_source_input_logical(
   relation_schema_cid : String,
   source_contract_cid : String,
   ordering_evidence_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, SourceInputLogicalIssue] {
   if input.name != "source_input_logical" {
     return Err(SourceInputWrongContract)
@@ -84,9 +84,9 @@ pub fn admit_completed_source_observation_binding(
   source_contract_cid : String,
   authority_scope_cid : String,
   effective_data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, SourceInputObservationIssue] {
   if source.name != "source_evidence" || input.name != "source_input_logical" {
     return Err(WrongContract)

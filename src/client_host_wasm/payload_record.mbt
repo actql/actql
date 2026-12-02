@@ -8,7 +8,7 @@ priv enum StoredPayloadRecordSource {
 /// One original Core Intent and its physical write responsibility. The existing
 /// payload Owner owns the record; this bridge adds no Run or recovery state.
 priv struct StoredPayloadRecord {
-  request : Int
+  request : Int32
   source : StoredPayloadRecordSource
   mut saved_row : (Int64, Bytes)?
   mut saved_allocation : (Int64, Bytes, @payload.PublicationPayloadAllocation)?
@@ -33,14 +33,14 @@ priv struct StoredPayloadRecord {
 ///|
 pub fn reserve_payload_record(
   nonce : Int64,
-  request : Int,
-  physical_ticket : Int,
+  request : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) else { return -2 }
   guard value.payload_requests.get(request)
     is Some(
-      { produced: true, request: Some(_), closing: false, publication, .. }
+      { produced: true, request: Some(_), closing: false, publication, .. },
     ) &&
     value.publications.get(publication) is Some({ closing: false, .. }) else {
     return -2
@@ -57,11 +57,11 @@ pub fn reserve_payload_record(
 ///|
 fn reserve_original_payload_record(
   value : Instance,
-  request : Int,
+  request : Int32,
   source : StoredPayloadRecordSource,
-  physical_ticket : Int,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   if value.closing || value.runtime_closing {
     return -5
   }
@@ -112,8 +112,8 @@ fn reserve_original_payload_record(
 fn payload_record_current(
   value : Instance,
   record : StoredPayloadRecord,
-  current_configuration : Int,
-  pending_confirmation? : Bool = false,
+  current_configuration : Int32,
+  pending_confirmation~ : Bool = false,
 ) -> Bool {
   if record.source is SavedResult(_, _) {
     return saved_payload_record_current(value, record, current_configuration)
@@ -141,9 +141,9 @@ fn payload_record_current(
 ///|
 pub fn produce_payload_record(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_records.get(handle) is Some(record) &&
     record.source is LiveRequest else {
@@ -182,9 +182,9 @@ pub fn produce_payload_record(
 ///|
 pub fn validate_payload_record(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_records.get(handle) is Some(record) else {
     return -2
@@ -205,9 +205,9 @@ pub fn validate_payload_record(
 ///|
 pub fn begin_payload_record(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_records.get(handle) is Some(original) &&
     original.source is LiveRequest else {
@@ -232,10 +232,10 @@ pub fn begin_payload_record(
 /// Input bytes are read synchronously; no cursor or input loan escapes this call.
 pub fn confirm_payload_record(
   nonce : Int64,
-  handle : Int,
-  input : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  input : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_records.get(handle) is Some(record) &&
     record.record is Some(original) &&
@@ -288,7 +288,7 @@ pub fn confirm_payload_record(
 }
 
 ///|
-pub fn payload_record_length(nonce : Int64, handle : Int) -> Int {
+pub fn payload_record_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.payload_records.get(handle) is Some(record) else {
     return -2
@@ -300,13 +300,13 @@ pub fn payload_record_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_payload_record(nonce : Int64, handle : Int) -> Int {
+pub fn close_payload_record(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) else { return -2 }
   close_original_payload_record(value, handle)
 }
 
 ///|
-fn close_original_payload_record(value : Instance, handle : Int) -> Int {
+fn close_original_payload_record(value : Instance, handle : Int32) -> Int32 {
   guard value.payload_records.get(handle) is Some(record) else { return -2 }
   record.closing = true
   if record.pending {

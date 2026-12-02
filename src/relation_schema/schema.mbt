@@ -56,7 +56,7 @@ struct Schema {
   representation : Representation
   all_required : Bool
   qualified : Bool
-  name_bytes : Int
+  name_bytes : Int32
 }
 
 ///|
@@ -88,7 +88,7 @@ pub fn as_object(schema : Schema) -> @contract.Contract? {
 }
 
 ///|
-pub fn field_count(schema : Schema) -> Int {
+pub fn field_count(schema : Schema) -> Int32 {
   match schema.representation {
     Flat(_, fields) => @contract.field_count(fields)
     Scoped(fields) => fields.length()
@@ -97,13 +97,13 @@ pub fn field_count(schema : Schema) -> Int {
 
 ///|
 /// Exact admitted UTF-8 reference spelling, including qualified prefixes.
-pub fn field_reference_name_bytes(schema : Schema) -> Int {
+pub fn field_reference_name_bytes(schema : Schema) -> Int32 {
   schema.name_bytes
 }
 
 ///|
 /// Indexed canonical UTF-16 reference order; not authored projection or row order.
-pub fn field_at(schema : Schema, index : Int) -> Field? {
+pub fn field_at(schema : Schema, index : Int32) -> Field? {
   match schema.representation {
     Flat(_, fields) =>
       @contract.field_at(fields, index).map(f => {
@@ -128,7 +128,7 @@ pub fn fields(schema : Schema) -> Array[Field] {
 ///|
 /// Borrow the spelling already admitted by this immutable schema. Qualification
 /// is not reconstructed or copied; this is name evidence, not read authority.
-pub fn field_reference_name_at(schema : Schema, index : Int) -> String? {
+pub fn field_reference_name_at(schema : Schema, index : Int32) -> String? {
   match schema.representation {
     Flat(_, fields) =>
       @contract.field_at(fields, index).map(field => field.name)
@@ -212,8 +212,8 @@ pub fn lookup_reference(schema : Schema, spelling : String) -> Field? {
 /// Limits cover this construction's fields and full UTF-8 reference spellings.
 pub fn from_fields(
   entries : Array[(FieldName, @contract.Contract)],
-  max_fields~ : Int,
-  max_name_bytes~ : Int,
+  max_fields~ : Int32,
+  max_name_bytes~ : Int32,
 ) -> Result[Schema, Issue] {
   from_presence_fields(
     entries.map(e => (e.0, e.1, Required)),
@@ -227,8 +227,8 @@ pub fn from_fields(
 /// an open field set, or an optional field in an ordinary object value.
 pub fn from_presence_fields(
   entries : Array[(FieldName, @contract.Contract, Presence)],
-  max_fields~ : Int,
-  max_name_bytes~ : Int,
+  max_fields~ : Int32,
+  max_name_bytes~ : Int32,
 ) -> Result[Schema, Issue] {
   if max_fields < 0 || max_name_bytes < 0 {
     return Err(InvalidLimits)

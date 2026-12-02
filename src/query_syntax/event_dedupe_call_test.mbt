@@ -42,7 +42,10 @@ test "P2 dedupe fields do not become literal Strings or bare direction enums" {
       "dedupe_events(by: ['bucket'], order_by: [{score: 'asc'}])", "dedupe_events(by: [], order_by: [{field: 'score', dir: 'asc', nulls: 'last'}])",
       "dedupe_events(by: [], order_by: [{score: asc}])", "dedupe_events(by: [], order_by: [{field: score, DIR: 'asc', dir: 'desc', nulls: 'last'}])",
     ] {
-    assert_true(@query_syntax.parse_sga_call(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_sga_call(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -83,10 +86,15 @@ test "P2 copied dedupe shorthand retains receiver scope without sharing paths" {
 test "P2 dedupe nested argument scanning keeps the containing query budget" {
   let text = "dedupe_events(by: [], order_by: [{field: score, dir: 'asc', nulls: 'last'}])"
   assert_true(
-    @query_syntax.parse_sga_call(text, { ..query_limits(), max_syntax_nodes: 2, }) is Err(_),
+    @query_syntax.parse_sga_call(text, {
+      ..query_limits(),
+      max_syntax_nodes: 2,
+    })
+    is Err(_),
   )
   assert_true(
-    @query_syntax.parse_sga_call(text, { ..query_limits(), max_work: 2, }) is Err(_),
+    @query_syntax.parse_sga_call(text, { ..query_limits(), max_work: 2, })
+    is Err(_),
   )
   let depth = query_limits().expression
   assert_true(

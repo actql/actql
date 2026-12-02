@@ -173,7 +173,7 @@ test "Request-owned Parameters refuse before the first declaration allocation wi
 test "one Parameter semantic phase keeps one grow across composite declarations and reentry" {
   let input = [1]
   let calls = Ref(0)
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let armed = Ref(false)
   let fenced = Ref(0)
   let parent = begin_request_preparation(

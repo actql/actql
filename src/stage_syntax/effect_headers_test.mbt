@@ -7,7 +7,9 @@ fn effect_program(replacement : String) -> @stage_syntax.Program raise {
 }
 
 ///|
-fn effect_header_error(program : @stage_syntax.Program) -> @stage_syntax.EffectHeaderIssueKind raise {
+fn effect_header_error(
+  program : @stage_syntax.Program,
+) -> @stage_syntax.EffectHeaderIssueKind raise {
   match @stage_syntax.collect_effect_headers(program, 16, 16) {
     Err(issue) => @stage_syntax.effect_header_issue_kind(issue)
     Ok(_) => fail("expected Effect header rejection")
@@ -43,7 +45,11 @@ test "tuple selector headers retain their Result and accept repeated Result fiel
     assert_eq(@stage_syntax.effect_header_source_result(header), Some("rows"))
     assert_eq(@stage_syntax.effect_header_kind(header), operation)
     assert_true(
-      @stage_syntax.collect_effect_headers(program, 1, @stage_syntax.effect_headers_work(checked) - 1)
+      @stage_syntax.collect_effect_headers(
+        program,
+        1,
+        @stage_syntax.effect_headers_work(checked) - 1,
+      )
       is Err(_),
     )
   }
@@ -94,11 +100,16 @@ test "Table write headers retain fixed intent action and physical binding" {
   let headers = @stage_syntax.collect_effect_headers(program, 1, 100).unwrap()
   let header = @stage_syntax.effect_header_at(headers, 0).unwrap()
   assert_true(@stage_syntax.effect_header_table_write(header) is Some(_))
-  assert_eq(@stage_syntax.effect_header_contract_ref(header), "mapping:crm.store.v1")
+  assert_eq(
+    @stage_syntax.effect_header_contract_ref(header),
+    "mapping:crm.store.v1",
+  )
   let work = @stage_syntax.effect_headers_work(headers)
   assert_true(work >= 6)
   assert_true(@stage_syntax.collect_effect_headers(program, 1, work) is Ok(_))
-  assert_true(@stage_syntax.collect_effect_headers(program, 1, work - 1) is Err(_))
+  assert_true(
+    @stage_syntax.collect_effect_headers(program, 1, work - 1) is Err(_),
+  )
   for
     invalid in [
       metadata.replace(old="action: create", new="action: replace"),
@@ -134,8 +145,16 @@ test "Effect headers preserve every source occurrence and local policy" {
   assert_eq(@stage_syntax.effect_header_id(second), "update")
   assert_eq(@stage_syntax.effect_header_source_result(second), Some("rows"))
   assert_eq(@stage_syntax.effect_header_failure_policy(second), "continue")
-  assert_eq(@stage_syntax.effect_header_contract_ref(second), "mapping:crm.update.v1")
-  assert_eq(@stage_syntax.effect_header_id(@stage_syntax.effect_header_at(inventory, 5).unwrap()), "store")
+  assert_eq(
+    @stage_syntax.effect_header_contract_ref(second),
+    "mapping:crm.update.v1",
+  )
+  assert_eq(
+    @stage_syntax.effect_header_id(
+      @stage_syntax.effect_header_at(inventory, 5).unwrap(),
+    ),
+    "store",
+  )
   assert_true(@stage_syntax.effect_header_at(inventory, 6) is None)
 }
 
@@ -146,11 +165,15 @@ test "Effect header collection is bounded before retaining another member" {
     #|    update: {update: {target: crm, mapping: mapping:crm.update.v1, ids: [one], set: {state: {literal: ready}}}}
   let program = effect_program(declarations)
   assert_eq(
-    @stage_syntax.effect_header_issue_kind(@stage_syntax.collect_effect_headers(program, 1, 3).unwrap_err()),
+    @stage_syntax.effect_header_issue_kind(
+      @stage_syntax.collect_effect_headers(program, 1, 3).unwrap_err(),
+    ),
     BudgetExceeded,
   )
   assert_eq(
-    @stage_syntax.effect_header_issue_kind(@stage_syntax.collect_effect_headers(program, 2, 1).unwrap_err()),
+    @stage_syntax.effect_header_issue_kind(
+      @stage_syntax.collect_effect_headers(program, 2, 1).unwrap_err(),
+    ),
     BudgetExceeded,
   )
   let metadata = effect_program(
@@ -163,7 +186,9 @@ test "Effect header collection is bounded before retaining another member" {
     BudgetExceeded,
   )
   assert_eq(
-    @stage_syntax.effect_headers_work(@stage_syntax.collect_effect_headers(metadata, 1, 2).unwrap()),
+    @stage_syntax.effect_headers_work(
+      @stage_syntax.collect_effect_headers(metadata, 1, 2).unwrap(),
+    ),
     2,
   )
 }
@@ -186,12 +211,19 @@ test "Effect member identity retains its exact Stage occurrence" {
     format=Yaml,
   )
   assert_eq(
-    @stage_syntax.effect_header_count(@stage_syntax.collect_effect_headers(first, 2, 2).unwrap()),
+    @stage_syntax.effect_header_count(
+      @stage_syntax.collect_effect_headers(first, 2, 2).unwrap(),
+    ),
     1,
   )
   let inventory = @stage_syntax.collect_effect_headers(program, 2, 2).unwrap()
   assert_eq(@stage_syntax.effect_header_count(inventory), 2)
-  assert_eq(@stage_syntax.effect_header_stage(@stage_syntax.effect_header_at(inventory, 0).unwrap()), 0)
+  assert_eq(
+    @stage_syntax.effect_header_stage(
+      @stage_syntax.effect_header_at(inventory, 0).unwrap(),
+    ),
+    0,
+  )
   let second = @stage_syntax.effect_header_at(inventory, 1).unwrap()
   assert_eq(@stage_syntax.effect_header_stage(second), 1)
   assert_eq(@stage_syntax.effect_header_id(second), "create")
@@ -246,7 +278,9 @@ test "Effect headers reject malformed alternatives without granting execution" {
     "    create: {update: {target: crm, mapping: mapping:crm.update.v1, ids: [one], set: {state: {literal: null}}}}",
   )
   assert_eq(
-    @stage_syntax.effect_header_count(@stage_syntax.collect_effect_headers(null_literal, 1, 2).unwrap()),
+    @stage_syntax.effect_header_count(
+      @stage_syntax.collect_effect_headers(null_literal, 1, 2).unwrap(),
+    ),
     1,
   )
   assert_eq(

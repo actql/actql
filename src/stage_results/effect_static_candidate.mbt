@@ -1,11 +1,11 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct EffectStaticCandidateLimits {
-  max_members : Int
-  max_work : Int
-  max_admission_nodes : Int
-  max_admission_depth : Int
-  max_admission_text_bytes : Int
+  max_members : Int32
+  max_work : Int32
+  max_admission_nodes : Int32
+  max_admission_depth : Int32
+  max_admission_text_bytes : Int32
 }
 
 ///|
@@ -36,7 +36,7 @@ pub struct EffectStaticCandidate {
   mapping_literals : EffectMappingLiterals
   command_targets : EffectCommandTargets
   command_inputs : EffectCommandInputs
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -75,7 +75,7 @@ pub fn effect_static_candidate_command_inputs(
 }
 
 ///|
-pub fn effect_static_candidate_work(candidate : EffectStaticCandidate) -> Int {
+pub fn effect_static_candidate_work(candidate : EffectStaticCandidate) -> Int32 {
   candidate.work
 }
 
@@ -92,7 +92,7 @@ pub fn prepare_effect_static_candidate(
   mappings : @environment.MappingContractShapes,
   references : @environment.CatalogReferences,
   limits : EffectStaticCandidateLimits,
-  parameter_values? : Array[@references.BoundIndex] = [],
+  parameter_values~ : Array[@references.BoundIndex] = [],
 ) -> Result[EffectStaticCandidate, EffectStaticCandidateIssue] {
   if limits.max_members < 0 ||
     limits.max_work < 0 ||

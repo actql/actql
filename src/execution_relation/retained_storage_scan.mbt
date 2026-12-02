@@ -19,10 +19,10 @@ struct VerifiedStorageScan {
 ///|
 pub fn prepare_retained_storage_scan(
   storage : ProducerStorage,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[RetainedStorageScan, CompletedImportIssue] {
   prepare_storage_scan(storage, max_rows, values, wire, max_batch_bytes, None)
 }
@@ -33,11 +33,11 @@ pub fn prepare_retained_storage_scan(
 /// changed or unavailable representation. Ordinary scans do not hash an envelope.
 pub fn prepare_retained_relation_identity_scan(
   storage : ProducerStorage,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
   logical_wire : RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[RetainedStorageScan, CompletedImportIssue] {
   prepare_storage_scan(
     storage,
@@ -52,10 +52,10 @@ pub fn prepare_retained_relation_identity_scan(
 ///|
 fn prepare_storage_scan(
   storage : ProducerStorage,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
   wire : RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
   logical_wire : RowWireLimits?,
 ) -> Result[RetainedStorageScan, CompletedImportIssue] {
   if !producer_storage_available(storage) {
@@ -264,8 +264,8 @@ pub fn verified_storage_scan_matches(
 pub fn retained_storage_canonical_copy_matches(
   storage : ProducerStorage,
   cid : String,
-  bytes : Int,
-  rows : Int,
+  bytes : Int32,
+  rows : Int32,
 ) -> Bool {
   guard producer_storage_available(storage) &&
     storage.output.representation is Some(material) else {

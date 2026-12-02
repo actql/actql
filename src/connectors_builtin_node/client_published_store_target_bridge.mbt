@@ -4,8 +4,8 @@
 #export_name("clientProgramEffectPublishedStoreBinding")
 pub fn client_program_effect_published_store_binding(
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  max_work : Int,
+  member_index : Int32,
+  max_work : Int32,
 ) -> Result[
   @check_environment.StoreCommandBinding?,
   @strategy.CapturedEffectProposalIssue,
@@ -60,9 +60,9 @@ pub fn client_program_effect_store_command_selection(
 ///|
 fn client_store_reference_cursor(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @decode.Cursor? {
   if wire.length() > max_bytes {
     return None
@@ -94,9 +94,9 @@ pub fn client_program_issue_store_collection_reference(
   pair : @check_environment.StoreCommandBinding,
   issuer : @admitted.ReferenceIssuer,
   resource_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@admitted.CheckedValue, @admitted.ReferenceIssue] {
   if max_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(InvalidLimits)
@@ -143,10 +143,10 @@ pub fn client_program_issue_store_collection_reference(
 #export_name("clientProgramBindEffectCommandTarget")
 pub fn client_program_bind_effect_command_target(
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   pair : @check_environment.StoreCommandBinding,
   reference : @admitted.CheckedValue,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   @strategy.CapturedEffectCommandTarget,
   @strategy.CapturedEffectProposalIssue,
@@ -162,9 +162,9 @@ pub fn client_program_bind_effect_command_target(
 #export_name("clientProgramEffectProposalBeginWithTarget")
 pub fn client_program_effect_proposal_begin_with_target(
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  max_fields : Int,
-  max_work : Int,
+  member_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
   target : @strategy.CapturedEffectCommandTarget,
 ) -> Result[
   @strategy.CapturedEffectProposalPlan,
@@ -183,9 +183,9 @@ pub fn client_program_effect_proposal_begin_with_target(
 #export_name("clientProgramEffectProposalBeginWithTargetAndKey")
 pub fn client_program_effect_proposal_begin_with_target_and_key(
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  max_fields : Int,
-  max_work : Int,
+  member_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
   target : @strategy.CapturedEffectCommandTarget,
   input_key : @strategy.CapturedEffectCommandKeyValidation,
 ) -> Result[

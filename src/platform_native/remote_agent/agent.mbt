@@ -9,12 +9,12 @@ pub(all) enum NativeRemoteAgentOutcome {
   DispatchObserved(
     @remote.DispatchRequest,
     @runtime.NativeRemoteRuntimeCompletion,
-    Int
+    Int32,
   )
-  QueryObserved(String, Int)
+  QueryObserved(String, Int32)
   QueryNotSeen(String)
-  ReleaseObserved(String, Int)
-  ReleasePending(String, Int)
+  ReleaseObserved(String, Int32)
+  ReleasePending(String, Int32)
 }
 
 ///|
@@ -24,14 +24,14 @@ pub(all) enum NativeRemoteAgentOutcome {
 pub(all) enum NativeRemoteAgentIssue {
   Client(@client.NativeRemoteClientIssue)
   Runtime(@runtime.NativeRemoteRuntimeIssue)
-  RuntimeObserved(@runtime.NativeRemoteRuntimeIssue, Int)
+  RuntimeObserved(@runtime.NativeRemoteRuntimeIssue, Int32)
   RuntimeObservationUnknown(
     @runtime.NativeRemoteRuntimeIssue,
-    @client.NativeRemoteClientIssue
+    @client.NativeRemoteClientIssue,
   )
   CompletionObservationUnknown(
     @runtime.NativeRemoteRuntimeCompletion,
-    @client.NativeRemoteClientIssue
+    @client.NativeRemoteClientIssue,
   )
   ObservationMissing
   ObservationMismatch

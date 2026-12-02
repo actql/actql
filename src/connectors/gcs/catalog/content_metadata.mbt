@@ -21,7 +21,7 @@ fn content_decimal(text : String, positive~ : Bool) -> Bool {
 }
 
 ///|
-fn content_digest(text : String, expected : Int) -> Bool {
+fn content_digest(text : String, expected : Int32) -> Bool {
   try {
     let bytes = @base64.decode(text[:])
     bytes.length() == expected && @base64.encode(bytes.exact_view()) == text

@@ -1,7 +1,7 @@
 ///|
 fn bounded_interval_source(
   rows : String,
-  text_key? : Bool = false,
+  text_key~ : Bool = false,
 ) -> (@lower.BoundPrepared, CompletedOutput) raise {
   let key_type = if text_key { "string" } else { "number" }
   let schema = "{\"key\":{\"type\":\"" +
@@ -36,16 +36,16 @@ fn bounded_interval_source(
 
 ///|
 fn bounded_interval_fixture_result(
-  max_work : Int,
-  max_entries? : Int = 10000,
-  text_key? : Bool = false,
-  name_bytes? : Int = 10000,
-  capture? : (GeneratedSequence) -> Unit = fn(_) { () },
+  max_work : Int32,
+  max_entries~ : Int32 = 10000,
+  text_key~ : Bool = false,
+  name_bytes~ : Int32 = 10000,
+  capture~ : (GeneratedSequence) -> Unit = fn(_) { () },
 ) -> Result[
   (@bounded.Control, BoundedIntervalJoinExecution, Array[ProducerRead]),
   BoundedIntervalJoinIssue,
 ] raise {
-  let key = fn(value : Int) {
+  let key = fn(value : Int32) {
     if text_key {
       "\"" + String::make(256, 'g') + value.to_string() + "\""
     } else {
@@ -159,17 +159,17 @@ fn bounded_interval_fixture_result(
 
 ///|
 fn bounded_interval_fixture(
-  max_work? : Int = 100000,
-  max_entries? : Int = 10000,
-  text_key? : Bool = false,
-  capture? : (GeneratedSequence) -> Unit = fn(_) { () },
+  max_work~ : Int32 = 100000,
+  max_entries~ : Int32 = 10000,
+  text_key~ : Bool = false,
+  capture~ : (GeneratedSequence) -> Unit = fn(_) { () },
 ) -> (@bounded.Control, BoundedIntervalJoinExecution, Array[ProducerRead]) raise {
   bounded_interval_fixture_result(max_work, max_entries~, text_key~, capture~).unwrap()
 }
 
 ///|
 test "interval join yields within long equal and unequal Text keys" {
-  let mut prior_work : Int? = None
+  let mut prior_work : Int32? = None
   for quantum in [1, 7] {
     let (_, execution, inputs) = bounded_interval_fixture(text_key=true)
     let state = execution.state
@@ -293,7 +293,7 @@ test "interval Text comparison has fixed control and cursor boundaries" {
     state.control.remaining = work
     let a = producer_read_cell(inputs[0], 0, state.keys[0].0).unwrap()
     let b = producer_read_cell(inputs[1], 0, state.keys[0].1).unwrap()
-    let mut result : Result[Int?, RowIssue] = Ok(None)
+    let mut result : Result[Int32?, RowIssue] = Ok(None)
     for _ in 0..<2000 {
       result = bounded_interval_compare_key(state, a, b)
       if !(result is Ok(None)) {

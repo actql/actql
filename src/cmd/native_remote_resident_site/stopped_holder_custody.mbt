@@ -12,7 +12,7 @@ fn stopped_holder_cleanup_resources(
   owner : StoppedReleaseRecovery,
   transfer_path : String,
   root_path : String?,
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> (@transfer_journal.Journal, @filesystem.Root?)? {
   match owner.input_cleanup_paths {
     Some((original_transfer, original_root)) =>
@@ -148,7 +148,7 @@ fn retry_stopped_holder_cleanup_handles(owner : StoppedReleaseRecovery) -> Bool 
 fn retire_failed_stopped_holder_input_constructor(
   owner : StoppedReleaseRecovery,
   retained : Ref[StoppedReleaseRecovery?],
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Unit {
   guard retained.val is Some(same) && physical_equal(same, owner) else {
     return
@@ -177,7 +177,7 @@ fn settle_stopped_holder_custody(
   matches : @argparse.Matches,
   owner : StoppedReleaseRecovery,
   request : @remote.DispatchRequest,
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Bool raise CommandStop {
   if owner.physical_cleanup_done {
     return true

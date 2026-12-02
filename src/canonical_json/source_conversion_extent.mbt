@@ -12,12 +12,12 @@ pub(all) struct SourceConversionConstructionExtent {
 
 ///|
 pub fn source_conversion_construction_extent(
-  nodes : Int,
-  fields : Int,
-  objects : Int,
-  arrays : Int,
-  depth : Int,
-  input_text_units : Int,
+  nodes : Int32,
+  fields : Int32,
+  objects : Int32,
+  arrays : Int32,
+  depth : Int32,
+  input_text_units : Int32,
 ) -> SourceConversionConstructionExtent? {
   if nodes < 1 ||
     fields < 0 ||

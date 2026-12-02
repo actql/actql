@@ -24,21 +24,29 @@ test "Local context preparation selects the retained Environment and shares ever
   )
   let materials = capacity_materials_fixture(prepared).0
   let caps = local_context_limits()
-  let checked = @pipeline_check_context.prepare_local_context(prepared, materials, caps).unwrap()
+  let checked = @pipeline_check_context.prepare_local_context(
+    prepared, materials, caps,
+  ).unwrap()
   assert_true(
     physical_equal(
-      @environment.capacity_environment(@pipeline_check_context.selected_capacity(checked)),
+      @environment.capacity_environment(
+        @pipeline_check_context.selected_capacity(checked),
+      ),
       env,
     ),
   )
   let context = @pipeline_check_context.policy_context(checked)
   assert_true(
     physical_equal(
-      @pipeline_check_context.result_wiring(@pipeline_check_context.reconciled_wiring(context)),
+      @pipeline_check_context.result_wiring(
+        @pipeline_check_context.reconciled_wiring(context),
+      ),
       @stage_results.local_source_wiring(prepared),
     ),
   )
-  let stages = @pipeline_check_context.wired_stage_contexts(@pipeline_check_context.reconciled_wiring(context))
+  let stages = @pipeline_check_context.wired_stage_contexts(
+    @pipeline_check_context.reconciled_wiring(context),
+  )
   assert_true(@pipeline_check_context.stage_context_at(stages, 2) is Some(_))
   assert_true(@pipeline_check_context.stage_context_at(stages, 3) is None)
   let used = @pipeline_check_context.selected_policy_usage(checked)
@@ -71,7 +79,10 @@ test "Local context preparation selects the retained Environment and shares ever
   let prefix = @stage_results.local_source_context_prefix(prepared)
   assert_true(prefix.0 > 0)
   assert_true(prefix.1 > 0)
-  assert_eq(used.work, @pipeline_check_context.selected_policy_usage(direct).work + prefix.0)
+  assert_eq(
+    used.work,
+    @pipeline_check_context.selected_policy_usage(direct).work + prefix.0,
+  )
   assert_eq(
     used.text_bytes,
     @pipeline_check_context.selected_policy_usage(direct).text_bytes + prefix.1,
@@ -80,7 +91,10 @@ test "Local context preparation selects the retained Environment and shares ever
   assert_true(
     @pipeline_check_context.prepare_local_context(prepared, materials, {
       ..caps,
-      stages: { ..caps.stages, max_work: @pipeline_check_context.selected_policy_usage(direct).work, },
+      stages: {
+        ..caps.stages,
+        max_work: @pipeline_check_context.selected_policy_usage(direct).work,
+      },
     })
     is Err(_),
   )
@@ -101,11 +115,16 @@ test "Local context preparation selects the retained Environment and shares ever
       max_work: used.work,
       max_text_bytes: used.text_bytes,
     },
-    max_policy_bytes: @environment.capacity_usage(@pipeline_check_context.selected_capacity(checked)).0,
+    max_policy_bytes: @environment.capacity_usage(
+      @pipeline_check_context.selected_capacity(checked),
+    ).0,
     max_policy_nodes: used.policy_nodes,
     max_local_input_nodes: used.local_input_nodes,
   }
-  assert_true(@pipeline_check_context.prepare_local_context(prepared, materials, exact) is Ok(_))
+  assert_true(
+    @pipeline_check_context.prepare_local_context(prepared, materials, exact)
+    is Ok(_),
+  )
   assert_true(
     @pipeline_check_context.prepare_local_context(prepared, materials, {
       ..exact,

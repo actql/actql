@@ -57,7 +57,11 @@ test "CORRESPONDING root CTE and Pipe preserve common names and BY spelling" {
       "WITH chosen AS (SELECT id, amount FROM orders UNION ALL CORRESPONDING SELECT id, 20 AS extra FROM orders) SELECT id FROM chosen ORDER BY id",
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let actual = @query_program.compile(query, values_context(), construction_limits()).unwrap()
+    let actual = @query_program.compile(
+      query,
+      values_context(),
+      construction_limits(),
+    ).unwrap()
     match
       @check.check_parsed(actual, check_environment(), None, check_limits()) {
       Checked(_) => ()

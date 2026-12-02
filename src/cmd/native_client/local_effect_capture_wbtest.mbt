@@ -6,9 +6,9 @@ test "Native Work capture exposes the original owner method without a supplied j
     work : @local_host.NativeClientEffectSourceWork,
     retention : @publication.PublicationContract,
     limits : @run_host.PublicationOutputExportLimits,
-    max_bytes : Int,
-    max_nodes : Int,
-    max_depth : Int,
+    max_bytes : Int32,
+    max_nodes : Int32,
+    max_depth : Int32,
   ) {
     work.prepare_original_capture_context(
       retention, limits, max_bytes, max_nodes, max_depth,
@@ -28,8 +28,8 @@ test "Native Work capture exposes the original owner method without a supplied j
 // Journal or mutation is executed by this constructor-lifetime control.
 fn with_native_mock_capture_construction(
   check : (LocalNativeMockEffectImportConstruction) -> Unit raise,
-  max_retained? : Int64 = 10000L,
-  max_execution? : Int64 = 20000L,
+  max_retained~ : Int64 = 10000L,
+  max_execution~ : Int64 = 20000L,
 ) -> Unit raise {
   let facility = native_mock_readme_request_facility()
   facility.arena.enter_domain_retained_execution(facility.physical).unwrap()

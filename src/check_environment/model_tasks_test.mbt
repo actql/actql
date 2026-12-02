@@ -53,7 +53,9 @@ test "ModelTask resolves typed contracts and retains exact environment identity"
   let body = sealed_fixture(model_core(), "contract_cid")
   let environment = model_wire([body])
   let tasks = @check_environment.check_model_tasks(environment, model_limits()).unwrap()
-  let task = @check_environment.resolve_model_task(tasks, "model-task:risk-score.v1").unwrap()
+  let task = @check_environment.resolve_model_task(
+    tasks, "model-task:risk-score.v1",
+  ).unwrap()
   // Independent SHA-256 vectors calculated with Node crypto and canonical JSON.
   assert_eq(
     @check_environment.model_task_identity(task),
@@ -69,14 +71,27 @@ test "ModelTask resolves typed contracts and retains exact environment identity"
     ),
   )
   let item = @check_environment.member_at(environment, ModelTaskContracts, 0).unwrap()
-  assert_true(physical_equal(@check_environment.model_tasks_environment(tasks), environment))
   assert_true(
-    physical_equal(@check_environment.member_environment(@check_environment.model_task_member(task)), environment),
+    physical_equal(
+      @check_environment.model_tasks_environment(tasks),
+      environment,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @check_environment.member_environment(
+        @check_environment.model_task_member(task),
+      ),
+      environment,
+    ),
   )
   assert_true(@check_environment.model_task_for(tasks, item) is Some(_))
   let foreign = model_wire([body])
   assert_true(
-    @check_environment.model_task_for(tasks, @check_environment.member_at(foreign, ModelTaskContracts, 0).unwrap())
+    @check_environment.model_task_for(
+      tasks,
+      @check_environment.member_at(foreign, ModelTaskContracts, 0).unwrap(),
+    )
     is None,
   )
   assert_true(@check_environment.model_task_at(tasks, -1) is None)
@@ -86,28 +101,51 @@ test "ModelTask resolves typed contracts and retains exact environment identity"
     is Err({ kind: UnknownSelector(_), .. }),
   )
   assert_eq(@check_environment.model_task_connector(task), "models/fixture")
-  assert_eq(@check_environment.model_task_model_selector(task), "fixture-risk-model")
+  assert_eq(
+    @check_environment.model_task_model_selector(task),
+    "fixture-risk-model",
+  )
   assert_eq(@check_environment.model_task_max_items(task), Some(2L))
   assert_eq(
     @check_environment.model_task_generation_config(task).unwrap().seed_requested,
     Some(-7L),
   )
-  assert_eq(@check_environment.model_task_generation_config(task).unwrap().max_output_tokens, 32L)
-  assert_eq(@check_environment.model_task_generation_config(task).unwrap().top_p, 1.0)
-  assert_true(@check_environment.model_task_input(task).shape is @value_contract.Object(_))
+  assert_eq(
+    @check_environment.model_task_generation_config(task).unwrap().max_output_tokens,
+    32L,
+  )
+  assert_eq(
+    @check_environment.model_task_generation_config(task).unwrap().top_p,
+    1.0,
+  )
+  assert_true(
+    @check_environment.model_task_input(task).shape is @value_contract.Object(_),
+  )
   assert_false(@check_environment.model_task_output(task).nullable)
-  guard @check_environment.model_task_output(task).shape is @value_contract.Object(output_fields) else {
+  guard @check_environment.model_task_output(task).shape
+    is @value_contract.Object(output_fields) else {
     fail("closed output object")
   }
   let reason = @value_contract.field_at(output_fields, 0).unwrap()
   assert_eq(reason.name, "reason")
   assert_true(reason.contract.nullable)
-  assert_true(@check_environment.model_task_accepts_classification(task, Public))
-  assert_true(@check_environment.model_task_accepts_classification(task, Internal))
-  assert_false(@check_environment.model_task_accepts_classification(task, Confidential))
-  assert_false(@check_environment.model_task_accepts_classification(task, Unknown))
+  assert_true(
+    @check_environment.model_task_accepts_classification(task, Public),
+  )
+  assert_true(
+    @check_environment.model_task_accepts_classification(task, Internal),
+  )
+  assert_false(
+    @check_environment.model_task_accepts_classification(task, Confidential),
+  )
+  assert_false(
+    @check_environment.model_task_accepts_classification(task, Unknown),
+  )
   assert_eq(@check_environment.model_task_region_count(task), 1)
-  assert_eq(@check_environment.model_task_region_at(task, 0), Some("fixture-region"))
+  assert_eq(
+    @check_environment.model_task_region_at(task, 0),
+    Some("fixture-region"),
+  )
   assert_eq(@check_environment.model_task_region_at(task, 1), None)
   assert_false(@check_environment.model_task_provider_retention(task))
 }
@@ -123,8 +161,14 @@ test "ModelTask admission rejects recomputed environment over stale inner identi
   )
   for
     (name, expected) in [
-      ("input_schema_cid", @check_environment.ModelTaskIssueKind::InputSchemaMismatch),
-      ("output_schema_cid", @check_environment.ModelTaskIssueKind::OutputSchemaMismatch),
+      (
+        "input_schema_cid",
+        @check_environment.ModelTaskIssueKind::InputSchemaMismatch,
+      ),
+      (
+        "output_schema_cid",
+        @check_environment.ModelTaskIssueKind::OutputSchemaMismatch,
+      ),
     ] {
     let core = model_core()
     model_mutate(core, [name], Some(Json::string("sha256:" + "b".repeat(64))))
@@ -139,7 +183,10 @@ test "ModelTask admission rejects recomputed environment over stale inner identi
   }
   let body = sealed_fixture(model_core(), "contract_cid")
   assert_true(
-    @check_environment.check_model_tasks(model_wire([body, body]), model_limits())
+    @check_environment.check_model_tasks(
+      model_wire([body, body]),
+      model_limits(),
+    )
     is Err({ kind: DuplicateSelector(_), .. }),
   )
   let other = model_core()
@@ -227,8 +274,14 @@ test "ModelTask has no omitted required-member defaults and keeps optional bound
   ).unwrap()
   let task = @check_environment.model_task_at(checked, 0).unwrap()
   assert_eq(@check_environment.model_task_max_items(task), None)
-  assert_eq(@check_environment.model_task_generation_config(task).unwrap().seed_requested, None)
-  assert_eq(@check_environment.model_task_generation_config(task).unwrap().temperature, 0.0)
+  assert_eq(
+    @check_environment.model_task_generation_config(task).unwrap().seed_requested,
+    None,
+  )
+  assert_eq(
+    @check_environment.model_task_generation_config(task).unwrap().temperature,
+    0.0,
+  )
 }
 
 ///|
@@ -307,7 +360,10 @@ test "ModelTask preparation limits accumulate across supplied bodies and contrac
   }
   assert_true(@check_environment.check_model_tasks(environment, exact) is Ok(_))
   assert_true(
-    @check_environment.check_model_tasks(environment, { ..exact, max_work: work - 1, })
+    @check_environment.check_model_tasks(environment, {
+      ..exact,
+      max_work: work - 1,
+    })
     is Err({ kind: WorkLimit, .. }),
   )
   assert_true(
@@ -350,13 +406,20 @@ test "ModelTask preparation limits accumulate across supplied bodies and contrac
     is Err({ kind: InvalidLimits, .. }),
   )
   assert_true(
-    @check_environment.check_model_tasks(model_wire([]), { ..exact, max_work: 0, }) is Ok(_),
+    @check_environment.check_model_tasks(model_wire([]), {
+      ..exact,
+      max_work: 0,
+    })
+    is Ok(_),
   )
   let other = model_core()
   model_mutate(other, ["task_id"], Some(Json::string("model-task:other")))
   let two = model_wire([body, sealed_fixture(other, "contract_cid")])
   assert_true(
-    @check_environment.check_model_tasks(two, { ..model_limits(), contracts: exact.contracts, })
+    @check_environment.check_model_tasks(two, {
+      ..model_limits(),
+      contracts: exact.contracts,
+    })
     is Err({ kind: InvalidValueContract(_), .. }),
   )
 }

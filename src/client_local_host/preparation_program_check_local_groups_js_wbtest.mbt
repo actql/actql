@@ -1,10 +1,10 @@
 ///|
 fn registration_local_groups_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
 ) raise {
   let (parent, owner, input) = registration_local_index_fixture(current~)
   inspect_program_check_source_local_index(owner)
@@ -76,7 +76,8 @@ test "same parent funds both Local groups quotation and bodies without replaying
     assert_true(
       (Ok(prepare_program_check_source_local_groups(owner)) catch {
         issue => Err(issue)
-      }) is Err(Capacity(_)),
+      })
+      is Err(Capacity(_)),
     )
     assert_true(owner.phase == SourceLocalGroupsQuoted)
     let quote = owner.source_body_quote.unwrap()
@@ -134,7 +135,8 @@ test "same parent funds both Local groups quotation and bodies without replaying
     assert_true(
       (Ok(prepare_program_check_source_local_groups(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase),
+      })
+      is Err(WrongPhase),
     )
     assert_true(
       @resources.begin_preparation_phase_work64(
@@ -192,8 +194,9 @@ test "Local groups funding keeps original custody when current stops between quo
       flags.val += 1
     }
     if (Ok(prepare_program_check_source_local_groups(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase) {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 2
     }
     if (Ok(take_program_check_source_registration(owner)) catch {

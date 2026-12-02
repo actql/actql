@@ -17,7 +17,7 @@ pub(all) enum DuckDBNativeWork {
 }
 
 ///|
-pub fn duckdb_native_work_at(index : Int) -> DuckDBNativeWork? {
+pub fn duckdb_native_work_at(index : Int32) -> DuckDBNativeWork? {
   match index {
     0 => Some(SessionAndCatalog)
     1 => Some(ValidationScan)
@@ -55,7 +55,7 @@ pub fn duckdb_native_candidate(
   prepared : DuckDBQueryPreparation,
   estimates : Array[@cost.SerialEstimateLine],
   quantities : @connector.QueryQuantities,
-  max_entries : Int,
+  max_entries : Int32,
 ) -> Result[
   @planning.PreparedAcquisition[
     @planning.QueryRequirement,

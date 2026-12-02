@@ -2,7 +2,7 @@
 // Authored independently: the selected nullable member aggregate is evaluated
 // once, and HAVING reads that result despite a different property AST spelling.
 fn aggregate_member_call_reuse_expected(
-  aggregate? : String = "{\"fn\":\"count\",\"expr\":{\"property\":{\"value\":{\"field\":\"payload\"},\"name\":\"score\"}}}",
+  aggregate~ : String = "{\"fn\":\"count\",\"expr\":{\"property\":{\"value\":{\"field\":\"payload\"},\"name\":\"score\"}}}",
 ) -> @program.Program {
   @program.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.pipe_slots\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[" +

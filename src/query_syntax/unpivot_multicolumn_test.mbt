@@ -35,7 +35,8 @@ test "multi-column UNPIVOT refuses unequal tuple arity" {
       "FROM wide |> UNPIVOT(amount FOR month IN ((jan_amount,jan_note)))",
     ] {
     assert_true(
-      @query_syntax.parse_query(text, query_limits()) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_query(text, query_limits())
+      is Err({ issue: Syntax(_), .. }),
       msg=text,
     )
   }

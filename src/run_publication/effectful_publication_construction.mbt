@@ -51,9 +51,9 @@ fn publication_inventory_max(
 // Their unchanged protocol checks, array/map copies, canonical stream/text
 // comparison and identity hash remain live; no captured JSON is parsed here.
 fn publication_borrowed_contract_inventory(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> (
   EffectPreviewIdentityConstructionInventory,
   EffectPreviewIdentityConstructionInventory,
@@ -95,9 +95,9 @@ fn publication_borrowed_contract_inventory(
 // payload keys are simultaneously retained unordered writer entries.
 fn publication_adoption_inventory(
   wire : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> EffectPreviewIdentityConstructionInventory? {
   guard review_original_wire_geometry(wire, bytes, nodes, depth)
     is Some(geometry) else {
@@ -117,10 +117,10 @@ fn publication_adoption_inventory(
 // decoded text, measured-usage Some/tuple, Host view/bounds, and two existing
 // WeakMap entries. A returned contract retains no Source parser or visit map.
 fn publication_returned_contract_inventory(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  geometry? : @encode.EncodingConstructionGeometry? = None,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  geometry~ : @encode.EncodingConstructionGeometry? = None,
 ) -> EffectPreviewIdentityConstructionInventory? {
   guard @json.source_conversion_construction_extent(
       nodes,
@@ -160,7 +160,7 @@ fn publication_returned_contract_inventory(
 /// writer constructs no text, parser, canonical forest, hash or semantic proof.
 /// The caller reserves this scratch before invoking any subtree census.
 pub fn effectful_publication_measurement_construction_inventory(
-  depth : Int,
+  depth : Int32,
 ) -> EffectPreviewIdentityConstructionInventory? {
   if depth < 1 {
     return None
@@ -205,10 +205,10 @@ pub fn effectful_publication_measurement_construction_inventory(
 ///|
 fn publication_canonical_construction_geometry(
   value : @json.CanonicalValue,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  work? : ((Int) -> Bool)? = None,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> @encode.EncodingConstructionGeometry? {
   try {
     let writer = match work {
@@ -233,11 +233,11 @@ pub fn effectful_publication_construction_inventory(
   issue : Bool,
   contracts : Array[PublicationContract],
   receipt_wires : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  prepared? : PreparedCapturedEffectRun? = None,
-  work? : ((Int) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  prepared~ : PreparedCapturedEffectRun? = None,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> (
   EffectPreviewIdentityConstructionInventory,
   EffectPreviewIdentityConstructionInventory,
@@ -274,9 +274,9 @@ pub fn effectful_publication_construction_inventory(
           publication_prepared_capture_borrowed_inventory(
             contract,
             original,
-            Int::max(max_bytes, original.max_bytes),
-            Int::max(max_nodes, original.max_nodes),
-            Int::max(max_depth, original.max_depth),
+            Int32::max(max_bytes, original.max_bytes),
+            Int32::max(max_nodes, original.max_nodes),
+            Int32::max(max_depth, original.max_depth),
             work~,
           ) {
           Some(value) => Some(value)
@@ -448,9 +448,9 @@ pub fn retained_effectful_final_issuance_inventory(
   computation : RetainedEffectfulComputation,
   set_wire : String,
   member_wires : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> EffectPreviewIdentityConstructionInventory? {
   let original = computation.inputs
   guard original.preview is Some(preview) &&

@@ -29,16 +29,16 @@ fn request_model_module_declaration() -> @row_source_host.RowDeclaration {
 // and Resource admission are explicit component fixtures, not ordinary IO.
 fn request_model_module_fixture(
   captured : Bool,
-  current? : () -> Bool = () => true,
-  original_input? : (
-    ClientRequestPreparation[Array[Int]],
-    Array[Int],
+  current~ : () -> Bool = () => true,
+  original_input~ : (
+    ClientRequestPreparation[Array[Int32]],
+    Array[Int32],
     @publication_host.PreparedClientProgram,
     @environment.ModelExecutionContract,
   )? = None,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
   @publication_host.ClientTaskCompilation,
   @publication_host.ClientCompiledRun,
@@ -416,7 +416,7 @@ test "Model captured module retains original protocol refusal without factory or
 
 ///|
 test "Model compiler metadata grow refusal keeps emitted artifact on original failed Request before Run issuance" {
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let observed = Ref(false)
   let (parent, input, prepared) = request_model_input_fixture(current=() => {
     if selected.val is Some(owner) &&
@@ -508,8 +508,8 @@ test "Model Scope refuses a copied module even with same original compiler and u
 // Exact public Source and installation DATA from the independent packed fixture.
 // Existing component admission supplies this Request; no Model IO is performed.
 fn request_model_guard_distinct_input() -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
   @environment.ModelExecutionContract,
 ) raise {
@@ -545,8 +545,7 @@ fn request_model_guard_distinct_input() -> (
     client_local_resource_policy(),
   ).unwrap()
   reserve_request_snapshot(parent, input, document.length().to_int64(), 0L).unwrap()
-  parse_request_query_syntax(parent, input, document, @frontend.Text)
-  |> ignore
+  parse_request_query_syntax(parent, input, document, @frontend.Text) |> ignore
   lower_request_published_query(
     parent,
     input,

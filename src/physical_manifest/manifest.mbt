@@ -15,7 +15,7 @@ pub(all) enum PhysicalManifestIssue {
 pub(all) struct PhysicalChunk {
   cid : String
   byte_length : Int64
-  row_count : Int
+  row_count : Int32
 }
 
 ///|
@@ -25,10 +25,10 @@ pub(all) struct PhysicalManifest {
   schema_contract_cid : String
   view_contract_cid : String
   codec_contract_cid : String
-  row_count : Int
+  row_count : Int32
   chunks : Array[PhysicalChunk]
   manifest_cid : String
-  metadata_bytes : Int
+  metadata_bytes : Int32
   referenced_bytes : Int64
 }
 
@@ -57,8 +57,8 @@ fn safe_json_count(value : Int64) -> Bool {
 ///|
 fn emit_manifest(
   manifest : PhysicalManifest,
-  max_manifest_bytes : Int,
-) -> Result[(String, String, Int), PhysicalManifestIssue] {
+  max_manifest_bytes : Int32,
+) -> Result[(String, String, Int32), PhysicalManifestIssue] {
   let nodes = manifest.chunks.length() * 4 + 16
   let writer = @encode.writer(max_manifest_bytes, nodes, 3) catch {
     _ => return Err(ManifestLimit)
@@ -110,12 +110,12 @@ pub fn admit(
   schema_contract_cid : String,
   view_contract_cid : String,
   codec_contract_cid : String,
-  row_count : Int,
+  row_count : Int32,
   chunk_cids : Array[String],
   chunk_byte_lengths : Array[Int64],
-  chunk_row_counts : Array[Int],
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  chunk_row_counts : Array[Int32],
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[PhysicalManifest, PhysicalManifestIssue] {
   if version != "actql-managed-physical-manifest/0.1" ||
@@ -218,7 +218,7 @@ fn manifest_count64(
 fn manifest_count(
   object : @decode.ObjectView,
   key : String,
-) -> Int raise PhysicalManifestDecodeStop {
+) -> Int32 raise PhysicalManifestDecodeStop {
   let value = manifest_count64(object, key)
   if value > 2147483647L {
     raise PhysicalManifestDecodeStop
@@ -283,8 +283,8 @@ pub fn manifest_json(
 pub fn admit_json(
   body : String,
   claimed_cid : String,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[PhysicalManifest, PhysicalManifestIssue] {
   if max_chunks < 0 ||
@@ -330,7 +330,7 @@ pub fn admit_json(
     }
     let chunk_cids : Array[String] = []
     let chunk_byte_lengths : Array[Int64] = []
-    let chunk_row_counts : Array[Int] = []
+    let chunk_row_counts : Array[Int32] = []
     for index in 0..<chunk_count {
       let chunk_cursor = match @decode.element_at(chunks_cursor, index) {
         Some(value) => value

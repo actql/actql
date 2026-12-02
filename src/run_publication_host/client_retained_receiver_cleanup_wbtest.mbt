@@ -34,7 +34,7 @@ fn receiver_cleanup_plan(
 ///|
 fn receiver_cleanup_cancelled(
   request : @remote.DispatchRequest,
-  generation? : Int = 1,
+  generation~ : Int32 = 1,
 ) -> @remote.DispatchRecord {
   let scope = @remote.dispatch_request_execution_scope(request)
   let site = @site.create_site(
@@ -75,9 +75,9 @@ fn receiver_cleanup_admit(
   result : @remote.RemoteRetainedInputResult,
   original : @remote.DispatchRequest,
   cancelled : @remote.DispatchRecord,
-  max_binding_bytes? : Int = 100000,
-  max_chunks? : Int = 4,
-  max_referenced_bytes? : Int64 = 8L,
+  max_binding_bytes~ : Int32 = 100000,
+  max_chunks~ : Int32 = 4,
+  max_referenced_bytes~ : Int64 = 8L,
 ) -> Result[ClientRetainedInputCleanup, ClientRetainedTaskInputIssue] {
   prepare_client_retained_receiver_cleanup_from_plan(
     f.edge,

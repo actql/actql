@@ -527,7 +527,7 @@ fn nearest_pair_pending_each(
 
 ///|
 /// O(1), independent of input data size; no obligation array is materialized.
-pub fn nearest_pair_pending_count(c : NearestPair) -> Int {
+pub fn nearest_pair_pending_count(c : NearestPair) -> Int32 {
   let mut count = 0
   nearest_pair_pending_each(c, _ => count += 1)
   count
@@ -537,7 +537,7 @@ pub fn nearest_pair_pending_count(c : NearestPair) -> Int {
 /// O(1), without copying the obligation array; invalid indices return None.
 pub fn nearest_pair_pending_at(
   c : NearestPair,
-  index : Int,
+  index : Int32,
 ) -> NearestObligation? {
   if index < 0 {
     return None
@@ -707,7 +707,7 @@ fn nearest_pending_each(
 
 ///|
 /// O(1), independent of input data size; no obligation array is materialized.
-pub fn nearest_pending_count(c : CheckedNearest) -> Int {
+pub fn nearest_pending_count(c : CheckedNearest) -> Int32 {
   let mut count = 0
   nearest_pending_each(c, _ => count += 1)
   count
@@ -717,7 +717,7 @@ pub fn nearest_pending_count(c : CheckedNearest) -> Int {
 /// O(1), without copying the obligation array; invalid indices return None.
 pub fn nearest_pending_at(
   c : CheckedNearest,
-  index : Int,
+  index : Int32,
 ) -> NearestObligation? {
   if index < 0 {
     return None

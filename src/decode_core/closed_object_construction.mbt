@@ -5,8 +5,8 @@
 /// construction DATA, never closed-shape admission, a byte tariff or a grant.
 pub fn closed_object_construction_extent(
   original : Cursor,
-  allowed_fields : Int,
-  root_path_depth : Int,
+  allowed_fields : Int32,
+  root_path_depth : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if allowed_fields < 0 || root_path_depth < 0 {
     return None
@@ -23,8 +23,8 @@ pub fn closed_object_construction_extent(
 /// denotes a non-Object; Some never substitutes the allowed width. Quantity
 /// DATA alone is not a closed-shape verdict or permission.
 pub fn closed_object_field_construction_extent(
-  fields : Int?,
-  allowed_fields : Int,
+  fields : Int32?,
+  allowed_fields : Int32,
   root_path_depth : Int64,
 ) -> @shape.CollectionConstructionExtent? {
   if allowed_fields < 0 || root_path_depth < 0L || (fields is Some(n) && n < 0) {

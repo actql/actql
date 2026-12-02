@@ -3,10 +3,10 @@
 /// the exact remainder after charging every visited comparison and name.
 fn search_bound_parameter(
   name : String,
-  count : Int,
-  at : (Int) -> @parameter.BoundParameter?,
-  remaining : Int,
-) -> Result[(@parameter.BoundParameter?, Int), Unit] {
+  count : Int32,
+  at : (Int32) -> @parameter.BoundParameter?,
+  remaining : Int32,
+) -> Result[(@parameter.BoundParameter?, Int32), Unit] {
   let mut budget = remaining
   let mut low = 0
   let mut high = count

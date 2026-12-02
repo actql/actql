@@ -1,13 +1,13 @@
 ///|
 priv struct AnalyticPartitionRange {
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 ///|
 priv enum AnalyticCountIndex {
   CountRows
-  CountPrefix(Array[Int])
+  CountPrefix(Array[Int32])
 }
 
 ///|
@@ -78,9 +78,9 @@ fn analytic_execution_supported_with_profile(
 ///|
 fn analytic_frame_range(
   frame : @lower.PreparedRowsFrame,
-  position : Int,
-  length : Int,
-) -> (Int, Int)? {
+  position : Int32,
+  length : Int32,
+) -> (Int32, Int32)? {
   if position < 0 || position >= length || length <= 0 {
     return None
   }
@@ -113,7 +113,7 @@ fn analytic_frame_range(
 fn[T : RelationRows] evaluate_analytic_into(
   analytic : @lower.PreparedAnalytic,
   input : T,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -122,8 +122,8 @@ fn[T : RelationRows] evaluate_analytic_into(
   envelope : SelectedAnalyticEnvelope?,
   identity_limits : ValueLimits,
   numeric : NumericAggregateExecution?,
-  step~ : Int,
-  accept_row : (Array[Value], Int, Array[String], Array[Int]?) -> Result[
+  step~ : Int32,
+  accept_row : (Array[Value], Int32, Array[String], Array[Int32]?) -> Result[
     Unit,
     RowIssue,
   ],

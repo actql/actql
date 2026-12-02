@@ -4,7 +4,7 @@
 pub struct NativeEffectCatalogResponse {
   catalog : @catalog.CatalogObservation
   use_cid : String
-  status : Int
+  status : Int32
   body : Bytes
 }
 
@@ -37,7 +37,7 @@ fn effect_catalog_binding_fields(
 ///|
 fn effect_catalog_strings(
   fields : Array[String],
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, NativePublicationStoreIssue] {
   try {
     let writer = @encode.writer(max_bytes, 64, 2)
@@ -60,7 +60,7 @@ fn effect_catalog_holding(
   binding : @catalog.CatalogObservationBinding,
   resource : String,
   authority : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, NativePublicationStoreIssue] {
   if authority.is_empty() || resource.is_empty() {
     return Err(InvalidConfiguration)
@@ -80,10 +80,10 @@ fn effect_catalog_response(
   binding : @catalog.CatalogObservationBinding,
   resource : String,
   use_cid : String,
-  status : Int,
+  status : Int32,
   body : Bytes,
   limits : @catalog.DescribeLimits,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[NativeEffectCatalogResponse, NativePublicationStoreIssue] {
   if status != 200 || body.length() > limits.max_bytes {
     return Err(StateCollision)
@@ -112,7 +112,7 @@ fn effect_catalog_record(
   binding : @catalog.CatalogObservationBinding,
   resource : String,
   authority : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, NativePublicationStoreIssue] {
   let fields = effect_catalog_binding_fields(binding, resource, authority)
   fields.push(evidence.use_cid)
@@ -132,7 +132,7 @@ fn restore_effect_catalog_record(
   original_use_cid : String,
   authority : String,
   limits : @catalog.DescribeLimits,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[NativeEffectCatalogResponse, NativePublicationStoreIssue] {
   let source = match
     @source.parse_json_bytes_preserving(@utf8.encode(wire), {
@@ -218,7 +218,7 @@ fn effect_catalog_terminal(holding : String, bytes : Int64) -> String {
 fn effect_catalog_terminal_bytes(
   wire : String,
   holding : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Int64? {
   let prefix = "[\"actql-native-effect-catalog-retired/0.1\",\"" +
     holding +

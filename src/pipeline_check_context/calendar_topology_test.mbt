@@ -40,7 +40,9 @@ test "Calendar topology selection belongs to the registration Environment" {
     },
   ).unwrap()
   let limits = local_program_context_source_limits()
-  let (_, plain) = @pipeline_check_context.prepare_sourceview_program(views, locals, limits).unwrap()
+  let (_, plain) = @pipeline_check_context.prepare_sourceview_program(
+    views, locals, limits,
+  ).unwrap()
   let (_, used) = @pipeline_check_context.prepare_sourceview_program(
     views,
     locals,
@@ -61,7 +63,12 @@ test "Calendar topology selection belongs to the registration Environment" {
   )
   let exact = { ..limits, max_work: used.work, }
   assert_true(
-    @pipeline_check_context.prepare_sourceview_program(views, locals, exact, calendar=Some(selected))
+    @pipeline_check_context.prepare_sourceview_program(
+      views,
+      locals,
+      exact,
+      calendar=Some(selected),
+    )
     is Ok(_),
   )
   assert_true(
@@ -77,7 +84,12 @@ test "Calendar topology selection belongs to the registration Environment" {
     calendar_program(program_calendar_host()),
   )
   assert_true(
-    @pipeline_check_context.prepare_sourceview_program(views, locals, limits, calendar=Some(foreign))
+    @pipeline_check_context.prepare_sourceview_program(
+      views,
+      locals,
+      limits,
+      calendar=Some(foreign),
+    )
     is Err(ForeignCalendarEnvironment),
   )
 }

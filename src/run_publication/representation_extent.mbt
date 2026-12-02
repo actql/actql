@@ -15,9 +15,9 @@ pub(all) struct PublicationRepresentationExtent {
 /// Do not reconstruct a contract or adopt a candidate wire to measure it.
 pub fn publication_contract_representation_extent(
   contract : PublicationContract,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
 ) -> Result[PublicationRepresentationExtent, PublicationContractIssue] {
   if max_nodes < 1 || max_depth < 0 || max_utf16_units < 0 {
     return Err(InvalidLimits)
@@ -50,9 +50,9 @@ pub fn publication_contract_representation_extent(
 /// No encoding, admission, hashing or authority observation is repeated.
 pub fn run_evidence_value_representation_extent(
   original : RunEvidenceValue,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
 ) -> Result[PublicationRepresentationExtent, PublicationContractIssue] {
   if max_nodes < 1 || max_depth < 0 || max_utf16_units < 0 {
     return Err(InvalidLimits)
@@ -86,9 +86,9 @@ pub fn run_evidence_value_representation_extent(
 /// no wire is encoded, identity issued, authority checked or lifetime moved.
 pub fn captured_effect_dependency_body_representation_extent(
   body : CapturedEffectDependencyBody,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
 ) -> Result[
   (
     @json.CanonicalRepresentationExtent,

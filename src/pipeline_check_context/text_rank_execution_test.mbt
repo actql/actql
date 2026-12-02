@@ -16,17 +16,25 @@ test "text ranking bindings retain selected lexical artifacts and producer input
         10000000,
         0,
       ).unwrap()
-      let profiles = @pipeline_check_context.link_program_operation_profiles(calendar, 10000000, 100).unwrap()
-      let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
-      let requirements = @pipeline_check_context.operation_resolution_requirements(index)
+      let profiles = @pipeline_check_context.link_program_operation_profiles(
+        calendar, 10000000, 100,
+      ).unwrap()
+      let index = @pipeline_check_context.index_program_operation_resolutions(
+        profiles, 10000000, 1000,
+      ).unwrap()
+      let requirements = @pipeline_check_context.operation_resolution_requirements(
+        index,
+      )
       let mut executions = 0
       let mut resources = 0
       for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
-        let site = @pipeline_check_context.operation_requirements_at(requirements, i).unwrap()
+        let site = @pipeline_check_context.operation_requirements_at(
+          requirements, i,
+        ).unwrap()
         if site.requirement
           is @pipeline.TextRankRequirement(
             ResolveTokenizerAndNormalizedTextCeilings
-            | ResolveStatisticsScoringAndOutputResources
+            | ResolveStatisticsScoringAndOutputResources,
           ) {
           assert_true(
             @pipeline_check_context.operation_resolution_at(index, i)
@@ -39,7 +47,8 @@ test "text ranking bindings retain selected lexical artifacts and producer input
           continue
         }
         executions += 1
-        let expected : Array[@pipeline_check_context.TextRankResource] = match check.rule {
+        let expected : Array[@pipeline_check_context.TextRankResource] = match
+          check.rule {
           ResolveTokenizerAndNormalizedTextCeilings =>
             [
               TokenUtf8Bytes,
@@ -58,12 +67,26 @@ test "text ranking bindings retain selected lexical artifacts and producer input
             ]
           _ => []
         }
-        assert_eq(@pipeline_check_context.text_rank_resource_count(check), expected.length())
+        assert_eq(
+          @pipeline_check_context.text_rank_resource_count(check),
+          expected.length(),
+        )
         for j in 0..<expected.length() {
-          assert_eq(@pipeline_check_context.text_rank_resource_at(check, j), Some(expected[j]))
+          assert_eq(
+            @pipeline_check_context.text_rank_resource_at(check, j),
+            Some(expected[j]),
+          )
         }
-        assert_true(@pipeline_check_context.text_rank_resource_at(check, -1) is None)
-        assert_true(@pipeline_check_context.text_rank_resource_at(check, expected.length()) is None)
+        assert_true(
+          @pipeline_check_context.text_rank_resource_at(check, -1) is None,
+        )
+        assert_true(
+          @pipeline_check_context.text_rank_resource_at(
+            check,
+            expected.length(),
+          )
+          is None,
+        )
         if check.rule is ResolveStatisticsScoringAndOutputResources {
           assert_true(
             physical_equal(
@@ -107,7 +130,9 @@ test "text ranking bindings retain selected lexical artifacts and producer input
           _ => false
         }
         assert_eq(
-          @pipeline_check_context.operation_execution_phase(TextRankExecution(check)),
+          @pipeline_check_context.operation_execution_phase(
+            TextRankExecution(check),
+          ),
           if input_phase {
             BeforeOperationInputUse
           } else {
@@ -115,7 +140,9 @@ test "text ranking bindings retain selected lexical artifacts and producer input
           },
         )
         assert_eq(
-          @pipeline_check_context.operation_execution_failure(TextRankExecution(check)),
+          @pipeline_check_context.operation_execution_failure(
+            TextRankExecution(check),
+          ),
           RejectOperationOutput,
         )
       }
@@ -123,20 +150,36 @@ test "text ranking bindings retain selected lexical artifacts and producer input
       assert_eq(resources, 6)
       let foreign = lexical_artifact(lexical_cells(lexical_host(), true))
       assert_true(
-        @pipeline_check_context.check_program_operation_lexical(cells, Some(foreign), 10000000, 3)
+        @pipeline_check_context.check_program_operation_lexical(
+          cells,
+          Some(foreign),
+          10000000,
+          3,
+        )
         is Err(ForeignEnvironment),
       )
       let work = @pipeline_check_context.operation_resolution_work(index)
       let count = @pipeline_check_context.operation_resolution_count(index)
       assert_true(
-        @pipeline_check_context.index_program_operation_resolutions(profiles, work, count) is Ok(_),
+        @pipeline_check_context.index_program_operation_resolutions(
+          profiles, work, count,
+        )
+        is Ok(_),
       )
       assert_true(
-        @pipeline_check_context.index_program_operation_resolutions(profiles, work - 1, count)
+        @pipeline_check_context.index_program_operation_resolutions(
+          profiles,
+          work - 1,
+          count,
+        )
         is Err(BudgetExceeded),
       )
       assert_true(
-        @pipeline_check_context.index_program_operation_resolutions(profiles, work, count - 1)
+        @pipeline_check_context.index_program_operation_resolutions(
+          profiles,
+          work,
+          count - 1,
+        )
         is Err(BudgetExceeded),
       )
       check_operation_closure(index)

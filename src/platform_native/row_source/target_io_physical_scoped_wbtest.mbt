@@ -7,8 +7,8 @@ let target_io_fixture_text = " {\"items\":[{\"id\":\"first\",\"value\":1},{\"id\
 fn target_io_fixture_provider(
   directory : String,
   name : String,
-  items? : String = "items",
-  max_rows? : Int = 2,
+  items~ : String = "items",
+  max_rows~ : Int32 = 2,
 ) -> NativeRelationFilePreparedProvider {
   prepare_native_relation_file_provider(
     capture_fixture_declaration(),
@@ -247,7 +247,7 @@ fn target_io_fixture_cancel_work(directory : String) -> Unit raise {
 }
 
 ///|
-fn target_io_fixture_physical(kind : Int) -> Unit raise {
+fn target_io_fixture_physical(kind : Int32) -> Unit raise {
   let directory = @env.get_env_var("ACTQL_TEST_NATIVE_TARGET_IO_ROOT").unwrap()
   let suffix = match kind {
     0 => "update"
@@ -339,7 +339,7 @@ test "Native target I/O retires its same partial Reader without refunding bytes"
 #borrow(root)
 extern "C" fn target_io_fail_root_sync(
   root : @files.Root,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_filesystem_test_fail_root_sync"
 
 ///|

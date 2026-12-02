@@ -7,7 +7,7 @@ struct ClientProjectModelTaskSelection {
   task_file : String
   provider : String
   model : String?
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -28,7 +28,7 @@ pub(all) enum ClientProjectModelTaskSelectionIssue {
 pub fn select_client_project_model_task(
   registry : ClientProjectModelRegistry,
   task : @environment.PublicModelTaskDeclaration,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   ClientProjectModelTaskSelection,
   ClientProjectModelTaskSelectionIssue,
@@ -94,7 +94,7 @@ pub fn client_project_model_task_selection_for(
 ///|
 pub fn client_project_model_task_selection_usage(
   value : ClientProjectModelTaskSelection,
-) -> Int {
+) -> Int32 {
   value.work
 }
 
@@ -106,7 +106,7 @@ pub fn resolve_client_project_model_task_defaults(
   registry : ClientProjectModelRegistry,
   task : @environment.PublicModelTaskDeclaration,
   defaults : ClientModelProviderDefaults,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   @environment.ResolvedModelProviderDefaults,
   ClientProjectModelTaskSelectionIssue,

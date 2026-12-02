@@ -5,7 +5,11 @@ test "GoogleSQL cbrt spellings retain a distinct canonical unary operation" {
     assert_eq(emit(spelling + "(NULL)"), "{\"cbrt\":{\"literal\":null}}")
     for args in ["", "1,2", "1,2,3"] {
       assert_true(
-        @query_expression.lower(fixture(spelling + "(" + args + ")"), _ => None, limits())
+        @query_expression.lower(
+          fixture(spelling + "(" + args + ")"),
+          _ => None,
+          limits(),
+        )
         is Err({ issue: InvalidArguments, .. }),
       )
     }

@@ -21,7 +21,9 @@ test "Graph count contracts retain construction and row bridge occurrences" {
     let root = @pipeline_check_context.core_contract_root_at(inventory, i).unwrap()
     if root.site is OperationGraphCountRules(stage, visit, step) {
       let operation = @pipeline.step_at(
-          @pipeline_check_context.program_identity_producer_at(identity, stage, visit).unwrap(),
+          @pipeline_check_context.program_identity_producer_at(
+            identity, stage, visit,
+          ).unwrap(),
           step,
         ).unwrap().operation
       assert_true(
@@ -36,7 +38,8 @@ test "Graph count contracts retain construction and row bridge occurrences" {
     }
   }
   for i in 0..<@pipeline_check_context.core_contract_body_count(inventory) {
-    if @pipeline_check_context.core_contract_body_at(inventory, i) == Some(GraphConstructionCountRules) {
+    if @pipeline_check_context.core_contract_body_at(inventory, i) ==
+      Some(GraphConstructionCountRules) {
       bodies += 1
     }
   }
@@ -48,9 +51,14 @@ test "Graph count contracts retain construction and row bridge occurrences" {
     max_bodies: @pipeline_check_context.core_contract_body_count(inventory),
     max_edges: @pipeline_check_context.core_contract_usage(inventory).1,
   }
-  assert_true(@pipeline_check_context.collect_core_contracts(identity, exact) is Ok(_))
   assert_true(
-    @pipeline_check_context.collect_core_contracts(identity, { ..exact, max_work: exact.max_work - 1, })
+    @pipeline_check_context.collect_core_contracts(identity, exact) is Ok(_),
+  )
+  assert_true(
+    @pipeline_check_context.collect_core_contracts(identity, {
+      ..exact,
+      max_work: exact.max_work - 1,
+    })
     is Err(BudgetExceeded),
   )
 }

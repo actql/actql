@@ -71,7 +71,7 @@ fn local_effect_prefix_fixture_preparation() -> @local_host.NativeClientSubmitte
 ///|
 fn local_effect_prefix_fixture_original(
   preparation : @local_host.NativeClientSubmittedPreparation,
-  request_id? : String = "original-request",
+  request_id~ : String = "original-request",
 ) -> LocalEffectFirstCompilation raise ClientStop {
   local_effect_first_compilation(
     preparation,
@@ -104,7 +104,7 @@ fn native_shared_file_effect_environment(
 ///|
 fn native_shared_file_effect_input(
   project : LocalProjectMockDeclarations,
-  program_file? : String = "multiple-targets.program.json",
+  program_file~ : String = "multiple-targets.program.json",
 ) -> (@checked.CheckEnvironment, @run_host.ClientSubmittedIntent) raise {
   let environment = native_shared_file_effect_environment(project)
   let document = local_input_text_file(

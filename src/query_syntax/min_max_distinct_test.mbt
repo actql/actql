@@ -24,7 +24,8 @@ test "DISTINCT extrema do not admit empty arguments star or extra operands" {
       "SELECT MIN(DISTINCT) FROM orders", "SELECT MAX(DISTINCT amount, id) FROM orders",
     ] {
     assert_true(
-      @query_syntax.parse_query(text, query_limits()) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_query(text, query_limits())
+      is Err({ issue: Syntax(_), .. }),
       msg=text,
     )
   }

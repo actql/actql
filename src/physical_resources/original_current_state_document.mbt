@@ -4,21 +4,21 @@
 struct OriginalCurrentStateDocument {
   mut source : @decode.Cursor?
   state : OriginalLedgerSnapshot
-  counts : (Int, Int, Int)
+  counts : (Int32, Int32, Int32)
 }
 
 ///|
 struct OriginalCurrentStateDocumentRead {
   mut document : OriginalCurrentStateDocument?
-  total : Int
-  mut position : Int
+  total : Int32
+  mut position : Int32
 }
 
 ///|
 pub enum OriginalCurrentStateDocumentPoll {
-  CurrentDocumentContinue(work~ : Int)
-  CurrentDocumentComplete(OriginalCurrentStateDocument, work~ : Int)
-  CurrentDocumentFailed(OriginalStateDocumentIssue, work~ : Int)
+  CurrentDocumentContinue(work~ : Int32)
+  CurrentDocumentComplete(OriginalCurrentStateDocument, work~ : Int32)
+  CurrentDocumentFailed(OriginalStateDocumentIssue, work~ : Int32)
 }
 
 ///|
@@ -27,10 +27,10 @@ pub enum OriginalCurrentStateDocumentPoll {
 // not byte funding; its installing Owner funds admission/tree/control first.
 pub fn start_original_current_state_document_read(
   source : @decode.Cursor,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  max_work : Int,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  max_work : Int32,
   owned_tree_limits : @decode.Limits,
 ) -> Result[OriginalCurrentStateDocumentRead, OriginalStateDocumentIssue] {
   if max_reservations < 1 ||
@@ -106,7 +106,7 @@ pub fn cancel_original_current_state_document_read(
 ///|
 pub fn advance_original_current_state_document_read(
   read : OriginalCurrentStateDocumentRead,
-  quantum : Int,
+  quantum : Int32,
 ) -> OriginalCurrentStateDocumentPoll {
   if quantum < 1 {
     return CurrentDocumentFailed(InvalidQuantum, work=0)

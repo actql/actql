@@ -26,7 +26,7 @@ pub enum RowOperation {
     time~ : KeyField,
     timestamp~ : Bool,
     threshold~ : WatermarkSource,
-    policy~ : LatePolicy
+    policy~ : LatePolicy,
   )
   AssertWhere
   AssertUnique(Array[KeyField])
@@ -39,14 +39,14 @@ pub enum RowOperation {
   TopKBy(
     partition~ : Array[KeyField],
     count~ : CountValue,
-    order~ : Array[OrderTerm]
+    order~ : Array[OrderTerm],
   )
   Lag(
     partition~ : Array[KeyField],
     order~ : Array[OrderTerm],
     field~ : KeyField,
     output~ : String,
-    offset~ : CountValue
+    offset~ : CountValue,
   )
 }
 
@@ -98,7 +98,7 @@ pub fn pending_validations(
 }
 
 ///|
-pub fn pending_validation_count(value : CheckedOperation) -> Int {
+pub fn pending_validation_count(value : CheckedOperation) -> Int32 {
   value.pending.length()
 }
 
@@ -106,7 +106,7 @@ pub fn pending_validation_count(value : CheckedOperation) -> Int {
 /// Read one immutable obligation without copying the entire collection.
 pub fn pending_validation_at(
   value : CheckedOperation,
-  index : Int,
+  index : Int32,
 ) -> PendingValidation? {
   value.pending.get(index)
 }
@@ -251,7 +251,7 @@ fn row_count(
   minimum : Int64,
   parameters : Map[String, @contract.Contract],
   pending : Array[PendingValidation],
-  allow_int64? : Bool = false,
+  allow_int64~ : Bool = false,
 ) -> CountValue raise Stop {
   spend(b, source)
   match @decode.view(source) {
@@ -315,7 +315,7 @@ pub fn preserves_input_order(value : CheckedOperation) -> Bool {
 }
 
 ///|
-pub fn sort_term_count(value : CheckedOperation) -> Int {
+pub fn sort_term_count(value : CheckedOperation) -> Int32 {
   match value.row_operation {
     Some(Sort(terms)) => terms.length()
     _ => 0
@@ -338,7 +338,7 @@ pub fn existing_order_requirement(value : CheckedOperation) -> ValidationKind? {
 }
 
 ///|
-pub fn sort_term_at(value : CheckedOperation, index : Int) -> OrderTerm? {
+pub fn sort_term_at(value : CheckedOperation, index : Int32) -> OrderTerm? {
   match value.row_operation {
     Some(Sort(terms)) => terms.get(index)
     _ => None
@@ -347,7 +347,7 @@ pub fn sort_term_at(value : CheckedOperation, index : Int) -> OrderTerm? {
 
 ///|
 /// Authored ranking terms of sort, top_k or top_k_by, without copying arrays.
-pub fn ranking_term_count(value : CheckedOperation) -> Int {
+pub fn ranking_term_count(value : CheckedOperation) -> Int32 {
   match value.row_operation {
     Some(Sort(terms))
     | Some(TopK(order=terms, ..))
@@ -365,7 +365,7 @@ pub fn top_k_count(value : CheckedOperation) -> CountValue? {
 }
 
 ///|
-pub fn top_k_partition_count(value : CheckedOperation) -> Int {
+pub fn top_k_partition_count(value : CheckedOperation) -> Int32 {
   match value.row_operation {
     Some(TopKBy(partition~, ..)) => partition.length()
     _ => 0
@@ -373,7 +373,7 @@ pub fn top_k_partition_count(value : CheckedOperation) -> Int {
 }
 
 ///|
-pub fn top_k_partition_at(value : CheckedOperation, index : Int) -> KeyField? {
+pub fn top_k_partition_at(value : CheckedOperation, index : Int32) -> KeyField? {
   match value.row_operation {
     Some(TopKBy(partition~, ..)) => partition.get(index)
     _ => None
@@ -381,7 +381,7 @@ pub fn top_k_partition_at(value : CheckedOperation, index : Int) -> KeyField? {
 }
 
 ///|
-pub fn ranking_term_at(value : CheckedOperation, index : Int) -> OrderTerm? {
+pub fn ranking_term_at(value : CheckedOperation, index : Int32) -> OrderTerm? {
   match value.row_operation {
     Some(Sort(terms))
     | Some(TopK(order=terms, ..))
@@ -392,7 +392,7 @@ pub fn ranking_term_at(value : CheckedOperation, index : Int) -> OrderTerm? {
 
 ///|
 /// O(1); repeated authored keys remain distinct occurrences. Non-dedupe returns 0.
-pub fn dedupe_key_count(value : CheckedOperation) -> Int {
+pub fn dedupe_key_count(value : CheckedOperation) -> Int32 {
   match value.row_operation {
     Some(DedupeRows(by~, ..)) => by.length()
     _ => 0
@@ -401,7 +401,7 @@ pub fn dedupe_key_count(value : CheckedOperation) -> Int {
 
 ///|
 /// O(1), without copying the key array; invalid indices/non-dedupe return None.
-pub fn dedupe_key_at(value : CheckedOperation, index : Int) -> KeyField? {
+pub fn dedupe_key_at(value : CheckedOperation, index : Int32) -> KeyField? {
   match value.row_operation {
     Some(DedupeRows(by~, ..)) => by.get(index)
     _ => None
@@ -410,7 +410,7 @@ pub fn dedupe_key_at(value : CheckedOperation, index : Int) -> KeyField? {
 
 ///|
 /// O(1); authored order terms, not ranking completion. Non-dedupe returns 0.
-pub fn dedupe_order_count(value : CheckedOperation) -> Int {
+pub fn dedupe_order_count(value : CheckedOperation) -> Int32 {
   match value.row_operation {
     Some(DedupeRows(order~, ..)) => order.length()
     _ => 0
@@ -419,7 +419,7 @@ pub fn dedupe_order_count(value : CheckedOperation) -> Int {
 
 ///|
 /// O(1), without copying the order array; invalid indices/non-dedupe return None.
-pub fn dedupe_order_at(value : CheckedOperation, index : Int) -> OrderTerm? {
+pub fn dedupe_order_at(value : CheckedOperation, index : Int32) -> OrderTerm? {
   match value.row_operation {
     Some(DedupeRows(order~, ..)) => order.get(index)
     _ => None
@@ -427,7 +427,7 @@ pub fn dedupe_order_at(value : CheckedOperation, index : Int) -> OrderTerm? {
 }
 
 ///|
-pub fn lag_term_count(value : CheckedOperation) -> Int {
+pub fn lag_term_count(value : CheckedOperation) -> Int32 {
   match value.row_operation {
     Some(Lag(order=terms, ..)) => terms.length()
     _ => 0
@@ -446,7 +446,7 @@ pub fn lag_navigation(
 }
 
 ///|
-pub fn lag_partition_count(value : CheckedOperation) -> Int {
+pub fn lag_partition_count(value : CheckedOperation) -> Int32 {
   match value.row_operation {
     Some(Lag(partition~, ..)) => partition.length()
     _ => 0
@@ -454,7 +454,7 @@ pub fn lag_partition_count(value : CheckedOperation) -> Int {
 }
 
 ///|
-pub fn lag_partition_at(value : CheckedOperation, index : Int) -> KeyField? {
+pub fn lag_partition_at(value : CheckedOperation, index : Int32) -> KeyField? {
   match value.row_operation {
     Some(Lag(partition~, ..)) => partition.get(index)
     _ => None
@@ -462,7 +462,7 @@ pub fn lag_partition_at(value : CheckedOperation, index : Int) -> KeyField? {
 }
 
 ///|
-pub fn lag_term_at(value : CheckedOperation, index : Int) -> OrderTerm? {
+pub fn lag_term_at(value : CheckedOperation, index : Int32) -> OrderTerm? {
   match value.row_operation {
     Some(Lag(order=terms, ..)) => terms.get(index)
     _ => None
@@ -471,7 +471,7 @@ pub fn lag_term_at(value : CheckedOperation, index : Int) -> OrderTerm? {
 
 ///|
 /// O(1); immutable original assertion keys, without copying their collection.
-pub fn assertion_key_count(value : CheckedOperation) -> Int {
+pub fn assertion_key_count(value : CheckedOperation) -> Int32 {
   match value.row_operation {
     Some(AssertUnique(keys)) => keys.length()
     _ => 0
@@ -480,7 +480,7 @@ pub fn assertion_key_count(value : CheckedOperation) -> Int {
 
 ///|
 /// O(1); invalid indices and non-unique assertions have no key occurrence.
-pub fn assertion_key_at(value : CheckedOperation, index : Int) -> KeyField? {
+pub fn assertion_key_at(value : CheckedOperation, index : Int32) -> KeyField? {
   match value.row_operation {
     Some(AssertUnique(keys)) => keys.get(index)
     _ => None

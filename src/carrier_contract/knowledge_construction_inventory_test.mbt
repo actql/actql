@@ -29,7 +29,10 @@ test "original known fields retain same contracts with separate schema and knowl
   ).unwrap()
   assert_eq(@carrier_contract.field_count(knowledge), 2)
   assert_true(
-    physical_equal(@carrier_contract.field_at(knowledge, 0).unwrap().contract.unwrap(), original),
+    physical_equal(
+      @carrier_contract.field_at(knowledge, 0).unwrap().contract.unwrap(),
+      original,
+    ),
   )
   assert_true(@carrier_contract.complete_schema(knowledge) is Some(_))
   assert_true(@carrier_contract.typed_rows_construction_inventory(-1) is None)

@@ -2,8 +2,8 @@
 fn catalog_fixture(
   connector : String,
   contracts : Array[String],
-  views? : Array[String] = [],
-  commands? : Array[String] = [],
+  views~ : Array[String] = [],
+  commands~ : Array[String] = [],
 ) -> String {
   let core = "\"commands\":[" +
     commands.join(",") +
@@ -31,10 +31,10 @@ fn sorted_body_array(values : Array[String]) -> String {
 fn catalog_environment(
   catalogs : Array[String],
   contracts : Array[String],
-  views? : Array[String] = [],
-  commands? : Array[String] = [],
-  mappings? : Array[String] = [],
-  manifest? : String? = None,
+  views~ : Array[String] = [],
+  commands~ : Array[String] = [],
+  mappings~ : Array[String] = [],
+  manifest~ : String? = None,
 ) -> @check_environment.ContractRegistry {
   let prefix = "{\"command_contracts\":" +
     sorted_body_array(commands) +
@@ -66,7 +66,9 @@ test "catalog empty identity is independently fixed and exact owner is retained"
   let body = catalog_fixture("example", [])
   let registry = catalog_environment([body], [])
   let contents = @check_environment.check_catalog_contents(registry, caps()).unwrap()
-  assert_true(physical_equal(@check_environment.catalog_registry(contents), registry))
+  assert_true(
+    physical_equal(@check_environment.catalog_registry(contents), registry),
+  )
   let catalog = @check_environment.catalog_at(contents, 0).unwrap()
   // Node crypto, canonical closed core excluding only catalog_cid.
   assert_eq(
@@ -77,7 +79,9 @@ test "catalog empty identity is independently fixed and exact owner is retained"
   )
   assert_true(
     physical_equal(
-      @check_environment.member_environment(@check_environment.catalog_member(catalog)),
+      @check_environment.member_environment(
+        @check_environment.catalog_member(catalog),
+      ),
       @check_environment.contract_registry_environment(registry),
     ),
   )
@@ -93,25 +97,42 @@ test "catalog empty identity is independently fixed and exact owner is retained"
     max_nodes: nodes,
     max_members: items,
   }
-  assert_true(@check_environment.check_catalog_contents(registry, exact) is Ok(_))
   assert_true(
-    @check_environment.check_catalog_contents(registry, { ..exact, max_bytes: bytes - 1, })
+    @check_environment.check_catalog_contents(registry, exact) is Ok(_),
+  )
+  assert_true(
+    @check_environment.check_catalog_contents(registry, {
+      ..exact,
+      max_bytes: bytes - 1,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
-    @check_environment.check_catalog_contents(registry, { ..exact, max_nodes: nodes - 1, })
+    @check_environment.check_catalog_contents(registry, {
+      ..exact,
+      max_nodes: nodes - 1,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
-    @check_environment.check_catalog_contents(registry, { ..exact, max_members: 0, })
+    @check_environment.check_catalog_contents(registry, {
+      ..exact,
+      max_members: 0,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
-    @check_environment.check_catalog_contents(registry, { ..exact, max_depth: 0, })
+    @check_environment.check_catalog_contents(registry, {
+      ..exact,
+      max_depth: 0,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
-    @check_environment.check_catalog_contents(registry, { ..exact, max_depth: -1, })
+    @check_environment.check_catalog_contents(registry, {
+      ..exact,
+      max_depth: -1,
+    })
     is Err(InvalidLimits),
   )
 }
@@ -134,7 +155,9 @@ test "shared envelope is deduplicated only in derived registry and references re
     ).unwrap()
     assert_true(
       physical_equal(
-        @check_environment.member_environment(@check_environment.contract_member(entry)),
+        @check_environment.member_environment(
+          @check_environment.contract_member(entry),
+        ),
         @check_environment.contract_registry_environment(registry),
       ),
     )
@@ -157,17 +180,28 @@ test "shared envelope is deduplicated only in derived registry and references re
     max_nodes: nodes,
     max_members: items,
   }
-  assert_true(@check_environment.check_catalog_contents(registry, exact) is Ok(_))
   assert_true(
-    @check_environment.check_catalog_contents(registry, { ..exact, max_bytes: bytes - 1, })
+    @check_environment.check_catalog_contents(registry, exact) is Ok(_),
+  )
+  assert_true(
+    @check_environment.check_catalog_contents(registry, {
+      ..exact,
+      max_bytes: bytes - 1,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
-    @check_environment.check_catalog_contents(registry, { ..exact, max_nodes: nodes - 1, })
+    @check_environment.check_catalog_contents(registry, {
+      ..exact,
+      max_nodes: nodes - 1,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
-    @check_environment.check_catalog_contents(registry, { ..exact, max_members: items - 1, })
+    @check_environment.check_catalog_contents(registry, {
+      ..exact,
+      max_members: items - 1,
+    })
     is Err(BudgetExceeded),
   )
   let contents = @check_environment.check_catalog_contents(
@@ -195,7 +229,10 @@ test "shared envelope is deduplicated only in derived registry and references re
 test "catalog membership detects extras omissions inner tampering and duplicate connectors" {
   let entry = envelope("null", null_contract_cid())
   assert_true(
-    @check_environment.check_catalog_contents(catalog_environment([], [entry]), caps())
+    @check_environment.check_catalog_contents(
+      catalog_environment([], [entry]),
+      caps(),
+    )
     is Err(DerivedMismatch(ContractRegistry)),
   )
   assert_true(
@@ -210,7 +247,10 @@ test "catalog membership detects extras omissions inner tampering and duplicate 
     new="changed",
   )
   assert_true(
-    @check_environment.check_catalog_contents(catalog_environment([tampered], []), caps())
+    @check_environment.check_catalog_contents(
+      catalog_environment([tampered], []),
+      caps(),
+    )
     is Err(IdentityMismatch(0)),
   )
   assert_true(
@@ -259,7 +299,7 @@ test "catalog membership detects extras omissions inner tampering and duplicate 
 fn view_fixture(
   connector : String,
   name : String,
-  version? : String = "external-1",
+  version~ : String = "external-1",
 ) -> String {
   let before = "{\"connector_id\":\"" +
     connector +
@@ -309,9 +349,17 @@ test "selected Command target is exact Catalog evidence, not authority" {
   let catalog = catalog_fixture("example", [], commands=[command])
   let registry = catalog_environment([catalog], [], commands=[command])
   let contents = @check_environment.check_catalog_contents(registry, caps()).unwrap()
-  let selected = @check_environment.select_command_target(contents, "command:crm.invoke.v1", 2).unwrap()
-  assert_eq(@check_environment.command_target_id(selected), "command:crm.invoke.v1")
-  assert_eq(@check_environment.command_target_resource_kind(selected), "crm/account")
+  let selected = @check_environment.select_command_target(
+    contents, "command:crm.invoke.v1", 2,
+  ).unwrap()
+  assert_eq(
+    @check_environment.command_target_id(selected),
+    "command:crm.invoke.v1",
+  )
+  assert_eq(
+    @check_environment.command_target_resource_kind(selected),
+    "crm/account",
+  )
   assert_true(
     physical_equal(
       @check_environment.command_target_catalog(selected),
@@ -320,20 +368,28 @@ test "selected Command target is exact Catalog evidence, not authority" {
   )
   assert_true(
     physical_equal(
-      @check_environment.member_environment(@check_environment.command_target_member(selected)),
+      @check_environment.member_environment(
+        @check_environment.command_target_member(selected),
+      ),
       @check_environment.contract_registry_environment(registry),
     ),
   )
   assert_true(
-    @check_environment.select_command_target(contents, "command:crm.invoke.v1", 1)
+    @check_environment.select_command_target(
+      contents, "command:crm.invoke.v1", 1,
+    )
     is Err(WorkLimit),
   )
   assert_true(
-    @check_environment.select_command_target(contents, "command:crm.invoke.v1", -1)
+    @check_environment.select_command_target(
+      contents, "command:crm.invoke.v1", -1,
+    )
     is Err(InvalidLimit),
   )
   assert_true(
-    @check_environment.select_command_target(contents, "command:crm.other.v1", 2)
+    @check_environment.select_command_target(
+      contents, "command:crm.other.v1", 2,
+    )
     is Err(MissingCommand("command:crm.other.v1")),
   )
 }
@@ -353,7 +409,9 @@ test "Command target selection rejects incomplete target shape" {
     let registry = catalog_environment([catalog], [], commands=[command])
     let contents = @check_environment.check_catalog_contents(registry, caps()).unwrap()
     assert_true(
-      @check_environment.select_command_target(contents, "command:crm.invoke.v1", 2)
+      @check_environment.select_command_target(
+        contents, "command:crm.invoke.v1", 2,
+      )
       is Err(InvalidCommand("command:crm.invoke.v1")),
     )
   }
@@ -369,9 +427,16 @@ test "view and command copies preserve selectors ownership and their own self id
   ])
   let contents = @check_environment.check_catalog_contents(registry, caps()).unwrap()
   let selected = @check_environment.catalog_at(contents, 0).unwrap()
-  assert_eq(@check_environment.member_section(@check_environment.catalog_view_at(selected, 0).unwrap()), SourceViews)
   assert_eq(
-    @check_environment.member_section(@check_environment.catalog_command_at(selected, 0).unwrap()),
+    @check_environment.member_section(
+      @check_environment.catalog_view_at(selected, 0).unwrap(),
+    ),
+    SourceViews,
+  )
+  assert_eq(
+    @check_environment.member_section(
+      @check_environment.catalog_command_at(selected, 0).unwrap(),
+    ),
     CommandContracts,
   )
   assert_true(
@@ -382,7 +447,10 @@ test "view and command copies preserve selectors ownership and their own self id
     is Err(DerivedMismatch(SourceViews)),
   )
   assert_true(
-    @check_environment.check_catalog_contents(catalog_environment([], [], views=[view]), caps())
+    @check_environment.check_catalog_contents(
+      catalog_environment([], [], views=[view]),
+      caps(),
+    )
     is Err(DerivedMismatch(SourceViews)),
   )
   assert_true(

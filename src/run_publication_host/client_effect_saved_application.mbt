@@ -17,7 +17,7 @@ pub struct ClientEffectSavedApplication {
 /// graph indexes. This supplies no byte capacity or application permission.
 pub fn ClientEffectHostAttestationUse::application_recovery_work_bound(
   self : ClientEffectHostAttestationUse,
-  max_wire_bytes : Int,
+  max_wire_bytes : Int32,
 ) -> Int64? {
   let units = self.attestation.review.captured.length()
   guard units > 0 && units <= max_wire_bytes else { return None }
@@ -32,8 +32,8 @@ pub fn ClientEffectHostAttestationUse::restore_saved_application(
   actual : ClientJournalPhysicalRow,
   at_ms : Int64,
   limits : @checkpoint.WireLimits,
-  fund : (Int, Int, Int) -> Bool,
-  work : (Int) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+  work : (Int32) -> Bool,
 ) -> Result[ClientEffectSavedApplication, ClientEffectResolutionOriginalIssue] {
   let original = self.attestation.review.reference
   let checkpoint = original.waiting.checkpoint.artifact
@@ -49,7 +49,7 @@ pub fn ClientEffectHostAttestationUse::restore_saved_application(
     is Ok(verified_bytes) &&
     fund(
       verified_bytes,
-      Int::min(verified_limits.max_nodes, verified_bytes),
+      Int32::min(verified_limits.max_nodes, verified_bytes),
       verified_limits.max_depth,
     ) &&
     @checkpoint.resumed_approval(verified.wire, verified_limits) is Ok(approval) &&
@@ -99,7 +99,7 @@ pub fn ClientEffectHostAttestationUse::restore_saved_application(
         work(bytes) else {
         return Err(InvalidOriginal)
       }
-      max_correlation = Int::max(max_correlation, bytes)
+      max_correlation = Int32::max(max_correlation, bytes)
     }
   }
   // The same UPDATE codec keeps the already admitted correlation String.
@@ -110,7 +110,7 @@ pub fn ClientEffectHostAttestationUse::restore_saved_application(
     rows <= 128 / 3 &&
     fund(
       max_correlation + 320,
-      Int::min(key_nodes, max_correlation) + count + 32 * rows + 4,
+      Int32::min(key_nodes, max_correlation) + count + 32 * rows + 4,
       key_depth + 1,
     ) &&
     work(count + rows) &&
@@ -118,7 +118,7 @@ pub fn ClientEffectHostAttestationUse::restore_saved_application(
       original.preview,
       scope,
       count,
-      Int::max(1, rows),
+      Int32::max(1, rows),
       count + rows,
       key_bytes,
       key_nodes,
@@ -141,7 +141,7 @@ pub fn ClientEffectHostAttestationUse::restore_saved_application(
 ///|
 pub fn ClientEffectSavedApplication::ordered_count(
   self : ClientEffectSavedApplication,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   let mut rows = 0
   for member_index in self.keys {
     rows += member_index.length()
@@ -153,8 +153,8 @@ pub fn ClientEffectSavedApplication::ordered_count(
 /// Borrow one checked row and the dispatch key restored in the same order.
 pub fn ClientEffectSavedApplication::ordered_original(
   self : ClientEffectSavedApplication,
-  member_index : Int,
-  ordinal : Int,
+  member_index : Int32,
+  ordinal : Int32,
   now_ms : Int64,
 ) -> (
   @publication.EffectPreviewIdentity,
@@ -195,8 +195,8 @@ pub fn ClientEffectSavedApplication::ordered_original(
 /// Coordinates from the same admitted Preview and recovered member keys.
 pub fn ClientEffectSavedApplication::file_member(
   self : ClientEffectSavedApplication,
-  index : Int,
-) -> (String, String, String, Int)? {
+  index : Int32,
+) -> (String, String, String, Int32)? {
   let preview = self.computation.preview.preview
   guard self.keys.get(index) is Some(keys) &&
     @publication.effect_preview_member_source_binding_cid(preview, index)
@@ -215,7 +215,7 @@ pub fn ClientEffectSavedApplication::authorize_file_target(
   account : @authorization.AdmittedAccountConfiguration,
   tuple : @authorization.AccessTuple,
   at : String,
-  fund : (Int, Int, Int) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
 ) -> Bool {
   let original = self.computation.preview.waiting.checkpoint
   guard @values.timestamp_epoch_milliseconds(at) is Some(now) &&
@@ -247,7 +247,7 @@ pub fn ClientEffectSavedApplication::authorize_file_target(
 /// The exact canonical CID addresses and delimiters of the waiting witness.
 pub fn ClientEffectSavedApplication::empty_ledger_coordinate(
   self : ClientEffectSavedApplication,
-) -> (String, Int) {
+) -> (String, Int32) {
   let waiting = self.computation.preview.waiting
   let key = client_request_scope_cid(waiting.run.request)
   (

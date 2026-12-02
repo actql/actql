@@ -36,9 +36,9 @@ fn carrier_analytic_shape_document(variant : String) -> String {
 ///|
 fn check_carrier_analytic_shape(
   variant : String,
-  expected_operations : Array[Int],
-  expected_edges : Array[(Int, Int, Int)],
-  expected_work : Int,
+  expected_operations : Array[Int32],
+  expected_edges : Array[(Int32, Int32, Int32)],
+  expected_work : Int32,
 ) -> Unit raise {
   let program = query_checked_program_fixture(
     program_text=Some(carrier_analytic_shape_document(variant)),

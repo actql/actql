@@ -71,7 +71,7 @@ pub fn resolve_table_write_binding(
   bindings : Array[TableWriteBinding],
   name : Array[@query.NamePart],
   allow_replace : Bool,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[TableWriteBinding, TableWriteBindingIssue] {
   if name.is_empty() ||
     name.length() > 32 ||

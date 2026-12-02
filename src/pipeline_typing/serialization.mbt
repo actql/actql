@@ -251,7 +251,7 @@ fn check_serialization(
 /// not establish the serialization input order.
 struct SerializationOrder {
   pipeline : CheckedPipeline
-  step : Int
+  step : Int32
   input : Target
   completion : SortCompletion?
   inherited : LogicalOrder?
@@ -260,7 +260,7 @@ struct SerializationOrder {
 ///|
 pub fn serialization_order(
   pipeline : CheckedPipeline,
-  index : Int,
+  index : Int32,
 ) -> SerializationOrder? {
   guard pipeline.steps.get(index)
     is Some({ operation: Serialize(_), input: Some(input), .. }) else {
@@ -299,7 +299,7 @@ pub fn serialization_order_input(value : SerializationOrder) -> Target {
 }
 
 ///|
-pub fn serialization_order_step(value : SerializationOrder) -> Int {
+pub fn serialization_order_step(value : SerializationOrder) -> Int32 {
   value.step
 }
 

@@ -7,9 +7,15 @@ test "FROM PIVOT isolates input and output aliases in a projected producer" {
   assert_eq(@query_syntax.query_binding_count(query), 1)
   let child = @query_syntax.query_binding_at(query, 0).unwrap().query
   assert_eq(@query_syntax.relation(child).map(name => name.value), ["orders"])
-  assert_eq(@query_syntax.relation_alias(child), Some({ value: "input", quoted: false, }))
+  assert_eq(
+    @query_syntax.relation_alias(child),
+    Some({ value: "input", quoted: false, }),
+  )
   assert_true(@query_syntax.operation_at(child, 0) is Some(Pivot(_)))
-  assert_eq(@query_syntax.relation_alias(query), Some({ value: "result", quoted: false, }))
+  assert_eq(
+    @query_syntax.relation_alias(query),
+    Some({ value: "result", quoted: false, }),
+  )
   assert_true(@query_syntax.operation_at(query, 0) is Some(Where(_)))
 }
 
@@ -20,8 +26,13 @@ test "FROM PIVOT quoted aliases stay names rather than clause starters" {
     query_limits(),
   ).unwrap()
   assert_eq(
-    @query_syntax.relation_alias(@query_syntax.query_binding_at(query, 0).unwrap().query),
+    @query_syntax.relation_alias(
+      @query_syntax.query_binding_at(query, 0).unwrap().query,
+    ),
     Some({ value: "PIVOT", quoted: true, }),
   )
-  assert_eq(@query_syntax.relation_alias(query), Some({ value: "ORDER", quoted: true, }))
+  assert_eq(
+    @query_syntax.relation_alias(query),
+    Some({ value: "ORDER", quoted: true, }),
+  )
 }

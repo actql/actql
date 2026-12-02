@@ -4,7 +4,7 @@
 pub fn client_whole_source_capture_schema_columns(
   source : @query.CapturedInputSource,
   capacity : ClientInstalledWholeSourceCapacity,
-) -> Int? {
+) -> Int32? {
   guard @query.captured_source_matches_input_acquisition(
     source,
     capacity.original,
@@ -195,7 +195,7 @@ pub fn restore_accounted_client_whole_source_capture(
 pub fn retain_accounted_client_source_capture_input(
   value : ClientAccountedSourceCapture,
   dag : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Result[Unit, ClientSourceCaptureIssue] {
   guard !value.close_requested &&
     !value.closed.val &&

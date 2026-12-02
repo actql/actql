@@ -134,9 +134,9 @@ pub fn issue_result_occurrence_evidence(
   effective_data_policy_cid : String,
   issuer_id : String,
   authority_scope_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ResultOrderingEvidence, ResultEvidenceIssuanceIssue] {
   if definition.name != "result_definition" {
     return Err(IssuanceWrongDefinition)
@@ -171,9 +171,9 @@ pub fn issue_local_result_occurrence_evidence(
   effective_data_policy_cid : String,
   issuer_id : String,
   authority_scope_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ResultOrderingEvidence, ResultEvidenceIssuanceIssue] {
   if !valid_cid(local_definition_cid) {
     return Err(IssuanceInvalidIdentity)
@@ -196,9 +196,9 @@ fn issue_occurrence_evidence_for_producer(
   effective_data_policy_cid : String,
   issuer_id : String,
   authority_scope_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ResultOrderingEvidence, ResultEvidenceIssuanceIssue] {
   if issuer_id.is_empty() {
     return Err(IssuanceEmptyIssuer)
@@ -283,10 +283,10 @@ pub fn local_result_metadata_construction_geometry(
   issuer_id : String,
   authority_scope_cid : String,
   retention_cid : String,
-  row_count : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  row_count : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[@encode.EncodingConstructionGeometry],
   ResultEvidenceIssuanceIssue,

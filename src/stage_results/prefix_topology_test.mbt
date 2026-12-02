@@ -1,7 +1,7 @@
 ///|
 fn prefix_control_source(
-  required_order? : Bool = false,
-  bad_type? : Bool = false,
+  required_order~ : Bool = false,
+  bad_type~ : Bool = false,
 ) -> @parameters.Source {
   // Independent input: a real capture with nullable object evidence followed
   // by an unfinished consumer. No unit Relation or synthetic Result is added.
@@ -69,7 +69,10 @@ test "check-only prefix preserves capture projection imports and unresolved debt
   let source = prefix_control_source()
   assert_true(@parameters.complete_program(source) is None)
   assert_true(@parameters.prefix(source) is Some(_))
-  let (topology, used) = @stage_results.check_local_program(source, local_program_limits()).unwrap()
+  let (topology, used) = @stage_results.check_local_program(
+    source,
+    local_program_limits(),
+  ).unwrap()
   assert_true(physical_equal(@stage_results.topology_source(topology), source))
   assert_eq(used, @stage_results.topology_usage(topology))
   assert_eq(used.steps, 3)
@@ -94,7 +97,9 @@ test "check-only prefix preserves capture projection imports and unresolved debt
   let consumer = @stage_results.topology_stage_at(topology, 1).unwrap()
   assert_eq(
     @results.count(
-      @results.checked_inputs_results(@stage_results.topology_stage_results(consumer)),
+      @results.checked_inputs_results(
+        @stage_results.topology_stage_results(consumer),
+      ),
     ),
     0,
   )
@@ -105,8 +110,12 @@ test "check-only prefix preserves capture projection imports and unresolved debt
   assert_eq(@stage_results.topology_import_count(imports), 2)
   for i in 0..<2 {
     let edge = @stage_results.topology_import_at(imports, i).unwrap()
-    assert_true(physical_equal(@stage_results.topology_input_stage(edge), capture))
-    assert_true(physical_equal(@stage_results.topology_input_producer(edge), projected))
+    assert_true(
+      physical_equal(@stage_results.topology_input_stage(edge), capture),
+    )
+    assert_true(
+      physical_equal(@stage_results.topology_input_producer(edge), projected),
+    )
     assert_true(
       physical_equal(@pipeline.input_producer(pipeline, i).unwrap(), projected),
     )
@@ -167,7 +176,10 @@ test "prefix checks unused type failures and operation required order" {
 ///|
 test "prefix check preserves bounded accounting and actual local ownership" {
   let source = prefix_control_source()
-  let (topology, used) = @stage_results.check_local_program(source, local_program_limits()).unwrap()
+  let (topology, used) = @stage_results.check_local_program(
+    source,
+    local_program_limits(),
+  ).unwrap()
   assert_true(@stage_results.topology_local_input_at(topology, 0) is Some(_))
   let exact = {
     ..local_program_limits(),
@@ -180,7 +192,10 @@ test "prefix check preserves bounded accounting and actual local ownership" {
   }
   let (_, again) = @stage_results.check_local_program(source, exact).unwrap()
   assert_eq(again, used)
-  let short = @stage_results.check_local_program(source, { ..exact, max_work: used.work - 1, })
+  let short = @stage_results.check_local_program(source, {
+    ..exact,
+    max_work: used.work - 1,
+  })
   // The shared closure checks each real import occurrence. One-less work
   // exhausts the capture producer on the second consumer input, not publication.
   guard short is Err(Order(1, ProducerOrder(issue))) else {
@@ -203,11 +218,16 @@ test "prefix check preserves bounded accounting and actual local ownership" {
 ///|
 test "Effect binding refuses a check-only prefix without unwrapping a Program" {
   let source = prefix_control_source()
-  let (topology, _) = @stage_results.check_local_program(source, local_program_limits()).unwrap()
+  let (topology, _) = @stage_results.check_local_program(
+    source,
+    local_program_limits(),
+  ).unwrap()
   let stages = []
   for index in 0..<@parameters.stage_count(source) {
     stages.push(
-      @stage_results.topology_stage_source(@stage_results.topology_stage_at(topology, index).unwrap()),
+      @stage_results.topology_stage_source(
+        @stage_results.topology_stage_at(topology, index).unwrap(),
+      ),
     )
   }
   let operations = @parameters.collect_prepared_operations(source, stages, {

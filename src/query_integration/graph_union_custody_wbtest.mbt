@@ -1,7 +1,7 @@
 ///|
 fn graph_composition_cleanup_fixture(
   operation : String,
-  input_count : Int,
+  input_count : Int32,
 ) -> Unit raise {
   // Checked composition operations use the existing Host fixture and
   // cleanup owner. The Source/capture and driver owners are unchanged.

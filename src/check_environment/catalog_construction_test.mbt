@@ -4,7 +4,9 @@ test "Catalog contents inventory follows original indexed members and actual emb
   let registry = catalog_environment([catalog_fixture("example", [shared])], [
     shared,
   ])
-  let geometry = @check_environment.observe_catalog_construction_geometry(registry)
+  let geometry = @check_environment.observe_catalog_construction_geometry(
+    registry,
+  )
   assert_eq(geometry, {
     catalogs: 1,
     indexed_members: 1,
@@ -27,7 +29,9 @@ test "Catalog contents inventory follows original indexed members and actual emb
     }),
   )
   let contents = @check_environment.check_catalog_contents(registry, caps()).unwrap()
-  assert_true(physical_equal(@check_environment.catalog_registry(contents), registry))
+  assert_true(
+    physical_equal(@check_environment.catalog_registry(contents), registry),
+  )
   let selected = @check_environment.catalog_at(contents, 0).unwrap()
   assert_eq(@check_environment.catalog_identity(selected).0, "example")
   let reference = @check_environment.resolve_catalog_contract(
@@ -39,7 +43,9 @@ test "Catalog contents inventory follows original indexed members and actual emb
   ).unwrap()
   assert_true(
     physical_equal(
-      @check_environment.member_environment(@check_environment.contract_member(reference)),
+      @check_environment.member_environment(
+        @check_environment.contract_member(reference),
+      ),
       @check_environment.contract_registry_environment(registry),
     ),
   )
@@ -47,7 +53,9 @@ test "Catalog contents inventory follows original indexed members and actual emb
 
 ///|
 test "Catalog inventory retains real empty maps and repeated contract occurrences without multiplying hash workspace" {
-  let empty = @check_environment.observe_catalog_construction_geometry(catalog_environment([], []))
+  let empty = @check_environment.observe_catalog_construction_geometry(
+    catalog_environment([], []),
+  )
   assert_eq(
     @check_environment.catalog_contents_construction_extent(empty),
     Some({
@@ -63,7 +71,9 @@ test "Catalog inventory retains real empty maps and repeated contract occurrence
     [catalog_fixture("first", [shared]), catalog_fixture("second", [shared])],
     [shared],
   )
-  let geometry = @check_environment.observe_catalog_construction_geometry(registry)
+  let geometry = @check_environment.observe_catalog_construction_geometry(
+    registry,
+  )
   assert_eq(geometry.catalogs, 2)
   assert_eq(geometry.indexed_members, 1)
   assert_eq(geometry.body_nodes, 30)
@@ -77,7 +87,9 @@ test "Catalog inventory retains real empty maps and repeated contract occurrence
   assert_true(two.record_headers > one.record_headers)
   assert_eq(two.owned_wire_bytes, one.owned_wire_bytes)
   assert_eq(two.owned_utf16_units, one.owned_utf16_units)
-  assert_true(@check_environment.check_catalog_contents(registry, caps()) is Ok(_))
+  assert_true(
+    @check_environment.check_catalog_contents(registry, caps()) is Ok(_),
+  )
   assert_true(
     @check_environment.catalog_contents_construction_extent({
       catalogs: -1,
@@ -134,5 +146,7 @@ test "shared wire emitter inventory and returned registry storage have independe
       owned_wire_bytes: 0L,
     }),
   )
-  assert_true(@check_environment.registry_retained_construction_extent(-1) is None)
+  assert_true(
+    @check_environment.registry_retained_construction_extent(-1) is None,
+  )
 }

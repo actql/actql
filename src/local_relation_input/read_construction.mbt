@@ -5,21 +5,21 @@
 #derive(Eq, Debug)
 pub(all) struct ReadConstructionGeometry {
   body : @decode.SubtreeGeometry
-  expected_names : Int
-  key_fields : Int
-  order_keys : Int
-  max_name_utf16_units : Int
+  expected_names : Int32
+  key_fields : Int32
+  order_keys : Int32
+  max_name_utf16_units : Int32
   inspection_work : Int64
 }
 
 ///|
-fn local_name_array_geometry(at : @decode.Cursor) -> (Int, Int, Int64) {
+fn local_name_array_geometry(at : @decode.Cursor) -> (Int32, Int32, Int64) {
   let count = @decode.array_length(at).unwrap_or(0)
   let mut largest = 0
   for i in 0..<count {
     let item = @decode.element_at(at, i).unwrap()
     if @decode.text(item) is Ok(name) {
-      largest = Int::max(largest, name.length())
+      largest = Int32::max(largest, name.length())
     }
   }
   (count, largest, 1L + 2L * count.to_int64())
@@ -42,7 +42,7 @@ pub fn observe_read_construction_geometry(
     if name == "expected_columns" || name == "primary_key" {
       let (count, largest, spent) = local_name_array_geometry(value)
       work += spent
-      max_name = Int::max(max_name, largest)
+      max_name = Int32::max(max_name, largest)
       if name == "expected_columns" {
         expected_names = count
       } else {

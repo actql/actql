@@ -8,28 +8,28 @@ fn test_cid(fill : String) -> String {
 extern "C" fn test_unclosed_coordinator(
   library : @sqlite.Library,
   path : Bytes,
-  path_length : Int,
+  path_length : Int32,
   key : Bytes,
-  key_length : Int,
+  key_length : Int32,
   body : Bytes,
-  body_length : Int,
+  body_length : Int32,
   missing_schema : Bool,
 ) -> Bool = "actql_native_sqlite_test_unclosed_coordinator"
 
 ///|
 #borrow(path)
-extern "C" fn test_file_bytes(path : Bytes, length : Int) -> Bytes = "actql_native_sqlite_test_file_bytes"
+extern "C" fn test_file_bytes(path : Bytes, length : Int32) -> Bytes = "actql_native_sqlite_test_file_bytes"
 
 ///|
 #borrow(database)
 extern "C" fn test_fail_inspection_close(
   database : @sqlite.Database,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
 
 ///|
 #borrow(database)
-extern "C" fn test_checked_close_count(database : @sqlite.Database) -> Int = "actql_native_sqlite_test_checked_close_count"
+extern "C" fn test_checked_close_count(database : @sqlite.Database) -> Int32 = "actql_native_sqlite_test_checked_close_count"
 
 ///|
 fn test_source_bytes(path : String) -> Array[Bytes] {
@@ -311,8 +311,8 @@ test "native Coordinator inspection retains primary and retry-only physical clea
       InitializationCleanupPending(
         Some(Protocol(@remote.ObservationHistoryRequired)),
         Physical(@sqlite.Physical(_)),
-        retained
-      )
+        retained,
+      ),
     ) else {
     fail("inspection lost its primary failure or cleanup owner")
   }
@@ -358,8 +358,8 @@ fn test_request(dispatch_id : String) -> @remote.DispatchRequest {
 ///|
 fn test_request_for(
   dispatch_id : String,
-  task_attempt : Int,
-  site_generation : Int,
+  task_attempt : Int32,
+  site_generation : Int32,
   runtime_revision : String,
 ) -> @remote.DispatchRequest {
   @remote.prepare_dispatch_request(
@@ -399,7 +399,7 @@ fn test_capability(
 ///|
 fn test_managed_output(
   request : @remote.DispatchRequest,
-  manifest_cid? : String? = None,
+  manifest_cid~ : String? = None,
 ) -> (
   @remote.RemoteExecutionEvidence,
   @remote.RemoteManagedOutputSubject,
@@ -1610,7 +1610,7 @@ test "native cancellation persistence failure rolls back the startable admission
 #borrow(database)
 extern "C" fn test_fail_cancel_commit(
   database : @sqlite.Database,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit"
 
 ///|
@@ -1665,7 +1665,7 @@ test "native cancellation commit failure keeps responsibility retryable" {
 #borrow(database)
 extern "C" fn test_fail_cancel_commit_reply(
   database : @sqlite.Database,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_commit_reply"
 
 ///|
@@ -1788,7 +1788,7 @@ test "native cancellation preserves completed execution and rejects stale bindin
 #borrow(database)
 extern "C" fn fail_original_site_rollback(
   database : @sqlite.Database,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_rollback"
 
 ///|
@@ -1852,7 +1852,7 @@ test "Native Site normal lookup and duplicate acceptance refuse a private uncert
 }
 
 ///|
-extern "C" fn test_start_claim_barrier() -> Int = "getchar"
+extern "C" fn test_start_claim_barrier() -> Int32 = "getchar"
 
 ///|
 test "native competing processes authorize one physical start for the same revision" {

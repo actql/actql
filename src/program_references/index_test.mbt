@@ -1,14 +1,14 @@
 ///|
 fn fixture(
-  used_bindings? : Bool = false,
-  unused_parameter? : Bool = false,
-  unused_parameter_name? : String = "unknown",
-  empty? : Bool = false,
-  annotations? : Bool = false,
-  import_mode? : Int = 0,
-  accepted? : Bool = false,
-  root_id? : String = "p",
-  parameters? : String? = None,
+  used_bindings~ : Bool = false,
+  unused_parameter~ : Bool = false,
+  unused_parameter_name~ : String = "unknown",
+  empty~ : Bool = false,
+  annotations~ : Bool = false,
+  import_mode~ : Int32 = 0,
+  accepted~ : Bool = false,
+  root_id~ : String = "p",
+  parameters~ : String? = None,
 ) -> (@requests.Slots, Array[@body.ParameterUses]) {
   let text =
     #|{"version":"actql/0.1","id":"p","params":{"n":{"type":"number"},"m":{"type":"number"}},"bindings":{"b":{"type":"resource_ref","resource_kind":"drive.file","meta":{"note":"omit"}},"unused":{"type":"content_ref"}},"stages":[{"id":"a","inputs":{"rows":"relation","remote/~":{"connector":"drive/main","resource":"file","request":{"p":{"$param":"n"},"f/~":{"$binding":"b"},"again":{"$binding":"b"},"data":{"nested":{"$param":"unknown"}}}}},"from":"rows","steps":[{"take":{"$param":"m"}}],"results":{"r":{}},"effects":{"d":{"delete":{"where":["1 < $n"]}}}},{"id":"b","inputs":{"rows":"relation"},"from":"rows","steps":[{"take":{"$param":"m"}}],"results":{"r":{}}}],"results":{"out":{"from":{"stage":"b","result":"r"}}}}
@@ -171,7 +171,9 @@ fn caps() -> @program_references.Limits {
 }
 
 ///|
-fn binding_text(value : @program_references.Index) -> String raise @encode.EncodeFailure {
+fn binding_text(
+  value : @program_references.Index,
+) -> String raise @encode.EncodeFailure {
   let writer = @encode.writer(10000, 1000, 100)
   @program_references.emit_binding_references(value, writer)
   @encode.finish(writer)
@@ -181,15 +183,22 @@ fn binding_text(value : @program_references.Index) -> String raise @encode.Encod
 test "all-stage reference inventory separates local and Program coordinates" {
   let (request_slots, stages) = fixture()
   let inventory = @program_references.prepare(request_slots, stages, caps()).unwrap()
-  assert_true(physical_equal(@program_references.requests(inventory), request_slots))
+  assert_true(
+    physical_equal(@program_references.requests(inventory), request_slots),
+  )
   let a = @program_references.stage_index(inventory, 0).unwrap()
   let b = @program_references.stage_index(inventory, 1).unwrap()
   let program = @program_references.program_index(inventory)
   assert_eq(@parameters.reference_count(@program_references.parameters(a)), 3)
   assert_eq(@parameters.reference_count(@program_references.parameters(b)), 1)
   let paths = []
-  for i in 0..<@parameters.reference_count(@program_references.parameters(program)) {
-    paths.push(@parameters.reference_at(@program_references.parameters(program), i).unwrap().path)
+  for
+    i in 0..<@parameters.reference_count(
+      @program_references.parameters(program),
+    ) {
+    paths.push(
+      @parameters.reference_at(@program_references.parameters(program), i).unwrap().path,
+    )
   }
   assert_eq(paths, [
     "/stages/0/effects/d/delete/where/0/lt/1", "/stages/0/inputs/remote~1~0/request/p",
@@ -206,7 +215,10 @@ test "all-stage reference inventory separates local and Program coordinates" {
   assert_eq(@program_references.binding_count(a), 2)
   assert_eq(@program_references.binding_count(b), 0)
   assert_eq(@program_references.binding_count(program), 2)
-  assert_eq(@program_references.binding_at(a, 0).unwrap().path, "/inputs/remote~1~0/request/again")
+  assert_eq(
+    @program_references.binding_at(a, 0).unwrap().path,
+    "/inputs/remote~1~0/request/again",
+  )
   assert_eq(
     @program_references.binding_at(program, 1).unwrap().path,
     "/stages/0/inputs/remote~1~0/request/f~1~0",
@@ -227,7 +239,10 @@ test "all-stage reference inventory separates local and Program coordinates" {
     "{\"b\":{\"resource_kind\":\"drive.file\",\"type\":\"resource_ref\"}}",
   )
   let local_parameters = @encode.writer(10000, 100, 100)
-  @parameters.emit_used_declarations(@program_references.parameters(b), local_parameters)
+  @parameters.emit_used_declarations(
+    @program_references.parameters(b),
+    local_parameters,
+  )
   assert_eq(@encode.finish(local_parameters), "{\"m\":{\"type\":\"number\"}}")
 }
 
@@ -236,17 +251,28 @@ test "reference inventory rejects missing reordered and foreign stage owners" {
   let (slots, stages) = fixture()
   let original = stages[0]
   let inventory = @program_references.prepare(slots, stages, caps()).unwrap()
-  assert_true(@program_references.prepare(slots, [], caps()) is Err(StageCountMismatch))
   assert_true(
-    @program_references.prepare(slots, [stages[1], stages[0]], caps()) is Err(ForeignStage(0)),
+    @program_references.prepare(slots, [], caps()) is Err(StageCountMismatch),
   )
   assert_true(
-    @program_references.prepare(slots, [stages[0], stages[0]], caps()) is Err(ForeignStage(1)),
+    @program_references.prepare(slots, [stages[1], stages[0]], caps())
+    is Err(ForeignStage(0)),
+  )
+  assert_true(
+    @program_references.prepare(slots, [stages[0], stages[0]], caps())
+    is Err(ForeignStage(1)),
   )
   let (_, foreign) = fixture()
-  assert_true(@program_references.prepare(slots, foreign, caps()) is Err(ForeignStage(0)))
+  assert_true(
+    @program_references.prepare(slots, foreign, caps()) is Err(ForeignStage(0)),
+  )
   stages[0] = stages[1]
-  assert_true(physical_equal(@program_references.stage_uses(inventory, 0).unwrap(), original))
+  assert_true(
+    physical_equal(
+      @program_references.stage_uses(inventory, 0).unwrap(),
+      original,
+    ),
+  )
 }
 
 ///|
@@ -254,31 +280,50 @@ test "whole Program reference budgets include retained and rebuilt indices" {
   let (slots, stages) = fixture()
   let inventory = @program_references.prepare(slots, stages, caps()).unwrap()
   let exact = @program_references.work(inventory)
-  assert_true(@program_references.prepare(slots, stages, { ..caps(), max_work: exact, }) is Ok(_))
   assert_true(
-    @program_references.prepare(slots, stages, { ..caps(), max_work: exact - 1, }) is Err(_),
-  )
-  assert_true(
-    @program_references.prepare(slots, stages, { ..caps(), max_slots: 6, max_references: 6, })
+    @program_references.prepare(slots, stages, { ..caps(), max_work: exact, })
     is Ok(_),
   )
   assert_true(
-    @program_references.prepare(slots, stages, { ..caps(), max_slots: 5, }) is Err(SlotLimit),
+    @program_references.prepare(slots, stages, {
+      ..caps(),
+      max_work: exact - 1,
+    })
+    is Err(_),
+  )
+  assert_true(
+    @program_references.prepare(slots, stages, {
+      ..caps(),
+      max_slots: 6,
+      max_references: 6,
+    })
+    is Ok(_),
+  )
+  assert_true(
+    @program_references.prepare(slots, stages, { ..caps(), max_slots: 5, })
+    is Err(SlotLimit),
   )
   assert_true(
     @program_references.prepare(slots, stages, { ..caps(), max_references: 5, })
     is Err(ReferenceLimit),
   )
   assert_true(
-    @program_references.prepare(slots, stages, { ..caps(), max_pointer_units: 0, })
+    @program_references.prepare(slots, stages, {
+      ..caps(),
+      max_pointer_units: 0,
+    })
     is Err(PointerLimit),
   )
   assert_true(
-    @program_references.prepare(slots, stages, { ..caps(), max_request_text_bytes: 0, })
+    @program_references.prepare(slots, stages, {
+      ..caps(),
+      max_request_text_bytes: 0,
+    })
     is Err(Syntax(_)),
   )
   assert_true(
-    @program_references.prepare(slots, stages, { ..caps(), max_work: -1, }) is Err(InvalidLimits),
+    @program_references.prepare(slots, stages, { ..caps(), max_work: -1, })
+    is Err(InvalidLimits),
   )
   let index = @program_references.program_index(inventory)
   let length = binding_text(index).length()

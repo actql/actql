@@ -100,17 +100,17 @@ fn open_client_source_free_family_effect_host(
 /// data cannot supply a provider, issuer, workspace or physical cleanup fact.
 #export_name("clientProgramContentStepWorkspace")
 pub fn client_program_content_step_workspace(
-  generation_bytes : Int,
-  generation_nodes : Int,
-  generation_depth : Int,
-  generation_frames : Int,
-  identity_slots : Int,
-  reference_bytes : Int,
-  reference_nodes : Int,
-  reference_depth : Int,
-  contract_bytes : Int,
-  contract_nodes : Int,
-  contract_depth : Int,
+  generation_bytes : Int32,
+  generation_nodes : Int32,
+  generation_depth : Int32,
+  generation_frames : Int32,
+  identity_slots : Int32,
+  reference_bytes : Int32,
+  reference_nodes : Int32,
+  reference_depth : Int32,
+  contract_bytes : Int32,
+  contract_nodes : Int32,
+  contract_depth : Int32,
   export_limits : @publication_host.PublicationOutputExportLimits,
 ) -> @client_local_host.ClientSerializationWorkspaceLimits? {
   let workspace : @client_local_host.ClientSerializationWorkspaceLimits = {
@@ -139,8 +139,8 @@ pub fn client_program_content_step_workspace(
 #export_name("clientProgramEffectContentLocalProvider")
 pub fn client_program_effect_content_local_provider(
   prepared : @publication_host.PreparedClientEffectComputation,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   sequence_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values : String,
   fragment : String?,
@@ -268,7 +268,7 @@ pub fn client_program_prepare_family_effect_capture_ledger(
 #export_name("clientProgramContentStepPendingPiece")
 pub fn client_program_content_step_pending_piece(
   active : @client_local_host.ClientLocalContentStep,
-) -> (Int, String)? {
+) -> (Int32, String)? {
   @client_local_host.client_local_content_pending_piece(active)
 }
 
@@ -276,7 +276,7 @@ pub fn client_program_content_step_pending_piece(
 #export_name("clientProgramContentStepAcknowledgePiece")
 pub fn client_program_content_step_acknowledge_piece(
   active : @client_local_host.ClientLocalContentStep,
-  revision : Int,
+  revision : Int32,
 ) -> Bool {
   @client_local_host.acknowledge_client_local_content_piece(active, revision)
 }
@@ -348,11 +348,11 @@ pub fn client_program_complete_content_step(
   candidate : @publication.GeneratedContentReference,
   content : @admitted.CheckedValue,
   available : () -> Bool,
-  max_nodes : Int,
-  max_text_bytes : Int,
-  max_depth : Int,
-  max_work : Int,
-  max_name_bytes : Int,
+  max_nodes : Int32,
+  max_text_bytes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+  max_name_bytes : Int32,
 ) -> Result[
   @publication_host.ClientSerializationGeneration,
   @publication_host.ClientSerializationGenerationIssue,

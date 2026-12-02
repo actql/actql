@@ -20,9 +20,9 @@ priv enum LocalCsvWholeResponsePhase {
 pub struct LocalCsvWholeResponse {
   priv borrow : RowRunResponseBorrow
   priv table : LocalCsvTable
-  priv max_bytes : Int
-  priv max_rows : Int
-  priv max_page_bytes : Int
+  priv max_bytes : Int32
+  priv max_rows : Int32
+  priv max_page_bytes : Int32
   priv mut phase : LocalCsvWholeResponsePhase
 }
 
@@ -34,7 +34,7 @@ pub fn prepare_local_csv_whole_response(
   declaration : RowDeclaration,
   table : LocalCsvTable,
   quote : LocalCsvPageTransport,
-  max_page_bytes : Int,
+  max_page_bytes : Int32,
 ) -> Result[LocalCsvWholeResponse, LocalCsvWholeResponseIssue] {
   let (run, selected) = match row_run_response_original(borrow) {
     Ok(value) => value
@@ -235,7 +235,7 @@ pub fn retire_local_csv_whole_response(
 pub fn accept_local_csv_whole_response(
   response : LocalCsvWholeResponse,
   body : Bytes,
-) -> Result[Int, LocalCsvWholeResponseIssue] {
+) -> Result[Int32, LocalCsvWholeResponseIssue] {
   let (run, _) = match row_run_response_original(response.borrow) {
     Ok(value) => value
     Err(issue) => return Err(Row(issue))

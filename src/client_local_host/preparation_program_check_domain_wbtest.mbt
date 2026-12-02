@@ -11,9 +11,9 @@ fn catalog_domain_environment() -> @checked.CheckEnvironment {
 
 ///|
 fn catalog_domain_fixture() -> (
-  ClientProgramCheckPreparation[Array[String], Array[Int]],
+  ClientProgramCheckPreparation[Array[String], Array[Int32]],
   @resources.Ledger,
-  @resources.PreparationCapacity[Array[String], Array[Int]],
+  @resources.PreparationCapacity[Array[String], Array[Int32]],
   Array[String],
 ) raise {
   let wire =
@@ -209,9 +209,8 @@ test "later domain foreign input and typed binder refusal retain the original pa
   let (owner, ledger, capacity, input) = catalog_domain_fixture()
   owner.input = Some(input.copy())
   assert_true(
-    (Ok(prepare_program_check_input(owner)) catch {
-      issue => Err(issue)
-    }) is Err(Capacity(ForeignOriginal)),
+    (Ok(prepare_program_check_input(owner)) catch { issue => Err(issue) })
+    is Err(Capacity(ForeignOriginal)),
   )
   assert_true(owner.check_input is None && owner.work is None)
   owner.input = Some(input)
@@ -224,9 +223,7 @@ test "later domain foreign input and typed binder refusal retain the original pa
     },
   })
   assert_true(
-    (Ok(prepare_program_check_input(owner)) catch {
-      issue => Err(issue)
-    })
+    (Ok(prepare_program_check_input(owner)) catch { issue => Err(issue) })
     is Err(Check(CapacityInputs(BudgetExceeded))),
   )
   assert_true(

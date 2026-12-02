@@ -40,8 +40,14 @@ test "source bound operations share one value owner in local and Program coordin
   ]
   let operations = @stage_parameters.collect_operations(s, pipelines, caps()).unwrap()
   let values = bound_three(s)
-  let bound = @stage_parameters.bind_operations(operations, values, max_work=10000).unwrap()
-  assert_true(physical_equal(@stage_parameters.bound_operations(bound), operations))
+  let bound = @stage_parameters.bind_operations(
+    operations,
+    values,
+    max_work=10000,
+  ).unwrap()
+  assert_true(
+    physical_equal(@stage_parameters.bound_operations(bound), operations),
+  )
   let global = @stage_parameters.bound_program_index(bound)
   assert_true(
     physical_equal(
@@ -66,7 +72,9 @@ test "source bound operations share one value owner in local and Program coordin
       physical_equal(
         stage_refs,
         @collection.index(
-          @stage_parameters.collection(@stage_parameters.operations_stage_at(operations, i).unwrap()),
+          @stage_parameters.collection(
+            @stage_parameters.operations_stage_at(operations, i).unwrap(),
+          ),
         ),
       ),
     )
@@ -76,8 +84,14 @@ test "source bound operations share one value owner in local and Program coordin
     )
     work += 1 + @references.binding_work(index)
   }
-  assert_eq(@stage_parameters.bindings_usage(bound), { ..@stage_parameters.operations_usage(operations), work, })
-  assert_true(@stage_parameters.bind_operations(operations, values, max_work=work) is Ok(_))
+  assert_eq(@stage_parameters.bindings_usage(bound), {
+    ..@stage_parameters.operations_usage(operations),
+    work,
+  })
+  assert_true(
+    @stage_parameters.bind_operations(operations, values, max_work=work)
+    is Ok(_),
+  )
   assert_true(
     @stage_parameters.bind_operations(operations, values, max_work=work - 1)
     is Err(StageBinding(1, WorkLimit)),
@@ -91,15 +105,23 @@ test "source bound operations share one value owner in local and Program coordin
     is Err(WorkLimit),
   )
   assert_true(
-    @stage_parameters.bind_operations(operations, values, max_work=-1) is Err(InvalidLimits),
+    @stage_parameters.bind_operations(operations, values, max_work=-1)
+    is Err(InvalidLimits),
   )
   assert_true(@stage_parameters.bound_stage_at(bound, -1) is None)
   assert_true(@stage_parameters.bound_stage_at(bound, 2) is None)
   let foreign = prepared(@stage_parameters.program(s))
   assert_true(
-    @stage_parameters.bind_operations(operations, bound_three(foreign), max_work=10000)
+    @stage_parameters.bind_operations(
+      operations,
+      bound_three(foreign),
+      max_work=10000,
+    )
     is Err(ProgramBinding(ForeignDeclarations)),
   )
   pipelines.clear()
-  assert_eq(values_text(@stage_parameters.bound_stage_at(bound, 1).unwrap()), expected)
+  assert_eq(
+    values_text(@stage_parameters.bound_stage_at(bound, 1).unwrap()),
+    expected,
+  )
 }

@@ -6,7 +6,7 @@ struct PreparedTimeSeries {
   start : String
   end : String
   step : Int64
-  row_count : Int
+  row_count : Int32
 }
 
 ///|
@@ -24,7 +24,7 @@ pub(all) enum TimeSeriesIssue {
 fn resolve_time_series_endpoint(
   owner : BoundPrepared,
   endpoint : @series.Endpoint,
-) -> Result[(String, @value.CheckedValue?, Int, Int), TimeSeriesIssue] {
+) -> Result[(String, @value.CheckedValue?, Int32, Int32), TimeSeriesIssue] {
   match endpoint {
     @series.Literal(text) => Ok((text, None, 0, 0))
     @series.Parameter(name) => {
@@ -43,7 +43,7 @@ fn resolve_time_series_endpoint(
 fn resolve_time_series_step(
   owner : BoundPrepared,
   value : @window.Milliseconds,
-) -> Result[(Int64, Int64?, Int, Int), TimeSeriesIssue] {
+) -> Result[(Int64, Int64?, Int32, Int32), TimeSeriesIssue] {
   match value {
     @window.Literal(step) => Ok((step, None, 0, 0))
     @window.Parameter(name, duration~, domain~) => {
@@ -75,12 +75,12 @@ fn resolve_time_series_step(
 fn prepare_time_series_node(
   owner : BoundPrepared,
   node : PreparedNode,
-  max_rows~ : Int,
-  max_cells~ : Int,
-  max_bindings~ : Int,
-  max_name_bytes~ : Int,
-  max_work~ : Int,
-) -> Result[(PreparedTimeSeries, Int, Int, Int), TimeSeriesIssue] {
+  max_rows~ : Int32,
+  max_cells~ : Int32,
+  max_bindings~ : Int32,
+  max_name_bytes~ : Int32,
+  max_work~ : Int32,
+) -> Result[(PreparedTimeSeries, Int32, Int32, Int32), TimeSeriesIssue] {
   if max_rows < 0 ||
     max_cells < 0 ||
     max_bindings < 0 ||
@@ -148,7 +148,7 @@ pub fn time_series_step(value : PreparedTimeSeries) -> Int64 {
 }
 
 ///|
-pub fn time_series_row_count(value : PreparedTimeSeries) -> Int {
+pub fn time_series_row_count(value : PreparedTimeSeries) -> Int32 {
   value.row_count
 }
 

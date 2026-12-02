@@ -2,8 +2,8 @@
 pub enum PreparedReferencesIssue {
   InvalidLimits
   BudgetExceeded
-  Body(Int, @stage_body.Issue)
-  Uses(Int, @stage_body.ParameterIssue)
+  Body(Int32, @stage_body.Issue)
+  Uses(Int32, @stage_body.ParameterIssue)
   Inventory(@program_refs.Issue)
   Usage(@program_refs.UsageIssue)
   Values(@references.BindingIssue)
@@ -19,7 +19,7 @@ pub fn prepare_program_references(
   body_limits : @stage_body.Limits,
   use_limits : @parameter_slots.Limits,
   reference_limits : @program_refs.Limits,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[ProgramReferences, PreparedReferencesIssue] {
   if max_work < 0 ||
     body_limits.max_work < 0 ||

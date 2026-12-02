@@ -1,7 +1,7 @@
 ///|
 fn assert_stage_declarations(
   empty : Bool,
-  index : Int,
+  index : Int32,
   parameters : String?,
   expected : String,
   expected_cid : String,
@@ -30,7 +30,9 @@ fn assert_stage_declarations(
     @program_references.emit_stage_parameter_declarations(semantics, measure)
     assert_eq(@encode.finish_measurement(measure), bytes)
     assert_eq(
-      @program_references.stage_parameter_declarations_cid(semantics, bytes, nodes, 100),
+      @program_references.stage_parameter_declarations_cid(
+        semantics, bytes, nodes, 100,
+      ),
       expected_cid,
     )
     for
@@ -39,7 +41,9 @@ fn assert_stage_declarations(
         (bytes, nodes - 1, 100),
         (bytes, nodes, 0),
       ] {
-      try @program_references.stage_parameter_declarations_cid(semantics, b, n, d) catch {
+      try
+        @program_references.stage_parameter_declarations_cid(semantics, b, n, d)
+      catch {
         @encode.OutputLimit => ()
         e => raise e
       } noraise {
@@ -47,7 +51,9 @@ fn assert_stage_declarations(
       }
     }
     let failed = @encode.hashing_writer(bytes - 1, nodes, 100)
-    try @program_references.emit_stage_parameter_declarations(semantics, failed) catch {
+    try
+      @program_references.emit_stage_parameter_declarations(semantics, failed)
+    catch {
       @encode.OutputLimit => ()
       e => raise e
     } noraise {

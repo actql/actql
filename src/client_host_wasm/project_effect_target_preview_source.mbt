@@ -8,8 +8,8 @@ fn prepare_original_mock_effect_preview_source(
   selected : StoredMockEffectTargetMember,
   inputs : @strategy.CapturedEffectInputs,
   publication : @host.ClientEffectDirectSourcesPublication,
-  member_index : Int,
-) -> Result[@publication.PublicationContract, Int] {
+  member_index : Int32,
+) -> Result[@publication.PublicationContract, Int32] {
   guard targets.workspace is None &&
     selected.preview_identity is Some(_) &&
     selected.preview_source is None &&

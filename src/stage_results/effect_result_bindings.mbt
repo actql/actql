@@ -16,7 +16,7 @@ pub(all) enum EffectResultBindingIssueKind {
 ///|
 pub struct EffectResultBindingIssue {
   kind : EffectResultBindingIssueKind
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
   field : String?
 }
@@ -31,7 +31,7 @@ pub fn effect_result_binding_issue_kind(
 ///|
 pub fn effect_result_binding_issue_stage(
   issue : EffectResultBindingIssue,
-) -> Int {
+) -> Int32 {
   issue.stage_index
 }
 
@@ -90,14 +90,16 @@ pub fn effect_result_field_binding_field(
 }
 
 ///|
-pub fn effect_result_field_binding_count(binding : EffectResultBinding) -> Int {
+pub fn effect_result_field_binding_count(
+  binding : EffectResultBinding,
+) -> Int32 {
   binding.fields.length()
 }
 
 ///|
 pub fn effect_result_field_binding_at(
   binding : EffectResultBinding,
-  index : Int,
+  index : Int32,
 ) -> EffectResultFieldBinding? {
   binding.fields.get(index)
 }
@@ -129,7 +131,7 @@ pub struct EffectResultBindings {
   owner : Checked
   headers : @syntax.EffectHeaders
   members : Array[EffectResultBinding]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -145,20 +147,20 @@ pub fn effect_result_bindings_headers(
 }
 
 ///|
-pub fn effect_result_binding_count(value : EffectResultBindings) -> Int {
+pub fn effect_result_binding_count(value : EffectResultBindings) -> Int32 {
   value.members.length()
 }
 
 ///|
 pub fn effect_result_binding_at(
   value : EffectResultBindings,
-  index : Int,
+  index : Int32,
 ) -> EffectResultBinding? {
   value.members.get(index)
 }
 
 ///|
-pub fn effect_result_bindings_work(value : EffectResultBindings) -> Int {
+pub fn effect_result_bindings_work(value : EffectResultBindings) -> Int32 {
   value.work
 }
 
@@ -166,7 +168,7 @@ pub fn effect_result_bindings_work(value : EffectResultBindings) -> Int {
 fn binding_issue(
   kind : EffectResultBindingIssueKind,
   header : @syntax.EffectHeader,
-  field? : String? = None,
+  field~ : String? = None,
 ) -> EffectResultBindingIssue {
   {
     kind,
@@ -191,9 +193,9 @@ fn binding_field(
 ///|
 fn binding_charge(
   header : @syntax.EffectHeader,
-  remaining : Int,
-  amount : Int,
-) -> Result[Int, EffectResultBindingIssue] {
+  remaining : Int32,
+  amount : Int32,
+) -> Result[Int32, EffectResultBindingIssue] {
   if amount > remaining {
     Err(binding_issue(WorkLimit, header))
   } else {
@@ -213,7 +215,7 @@ fn binding_charge(
 pub fn bind_effect_results(
   headers : @syntax.EffectHeaders,
   checked : Checked,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[EffectResultBindings, EffectResultBindingIssue] {
   if max_work < 0 {
     return Err({

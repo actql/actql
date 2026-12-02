@@ -1,6 +1,6 @@
 ///|
 fn make_date_expression(
-  day? : String = "{\"field\":\"d\"}",
+  day~ : String = "{\"field\":\"d\"}",
 ) -> @lower.Expression {
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"y\":{\"type\":\"int64\",\"nullable\":true},\"m\":{\"type\":\"int64\",\"nullable\":false},\"d\":{\"type\":\"int64\",\"nullable\":false}},\"rows\":[{\"y\":null,\"m\":\"1\",\"d\":\"1\"}]},\"as\":\"seed\"},{\"derive\":{\"date\":{\"make_date\":[{\"field\":\"y\"},{\"field\":\"m\"}," +

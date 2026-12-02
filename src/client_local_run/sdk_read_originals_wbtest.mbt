@@ -17,9 +17,9 @@ priv struct SDKReadFixture {
 // validation. Epoch/adoption and physical binding literals are metadata fixtures,
 // not authenticated Host custody, Store ACK, real Wasm or product admission.
 fn sdk_read_fixture(
-  bound_scope? : Bool = false,
-  sealed_payload? : Bool = false,
-  result_name? : String = "answer",
+  bound_scope~ : Bool = false,
+  sealed_payload~ : Bool = false,
+  result_name~ : String = "answer",
 ) -> SDKReadFixture raise {
   let at = "2026-10-13T00:00:00.001Z"
   let bootstrap = @host.client_local_product_sdk_bootstrap_originals(

@@ -7,7 +7,7 @@
 fn client_local_dispatch_bounds(
   inventory : ClientLocalSchemaProofInventory?,
   graph : @strategy.CheckedDAG?,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   guard inventory is Some(proof) && graph is Some(original) else {
     return (100, 10000)
   }
@@ -18,5 +18,5 @@ fn client_local_dispatch_bounds(
   if entries > 2147483647L || names > 2147483647L {
     return (100, 10000)
   }
-  (Int::max(1, entries.to_int()), names.to_int())
+  (Int32::max(1, entries.to_int()), names.to_int())
 }

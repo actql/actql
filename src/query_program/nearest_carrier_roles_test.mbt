@@ -155,7 +155,7 @@ test "Vectors NEAREST permits exact role restatement and a normal output tail" {
   assert_true(
     removed
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
     ),
   )
 }

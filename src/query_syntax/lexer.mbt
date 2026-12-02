@@ -7,7 +7,7 @@ pub(all) enum Lexeme {
   Numeric(String)
   Parameter(String)
   Operator(String)
-  Symbol(Int)
+  Symbol(Int32)
   Pipe
   End
 }
@@ -16,8 +16,8 @@ pub(all) enum Lexeme {
 #derive(Eq, Debug)
 pub struct Token {
   value : Lexeme
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
   string_origin : StringLiteralOrigin?
 }
 
@@ -46,7 +46,7 @@ pub(all) enum LexicalIssue {
 ///|
 #derive(Debug)
 priv suberror LexicalAbort {
-  LexicalAbort(LexicalIssue, Int)
+  LexicalAbort(LexicalIssue, Int32)
 }
 
 ///|
@@ -54,12 +54,12 @@ priv suberror LexicalAbort {
 priv struct Scanner {
   text : String
   budget : Budget
-  mut offset : Int
-  mut byte_offset : Int
+  mut offset : Int32
+  mut byte_offset : Int32
 }
 
 ///|
-fn Scanner::peek(self : Scanner, ahead? : Int = 0) -> Int? {
+fn Scanner::peek(self : Scanner, ahead~ : Int32 = 0) -> Int32? {
   let offset = self.offset + ahead
   if offset < self.text.length() {
     Some(self.text[offset].to_int())
@@ -69,7 +69,7 @@ fn Scanner::peek(self : Scanner, ahead? : Int = 0) -> Int? {
 }
 
 ///|
-fn Scanner::advance(self : Scanner) -> Int raise {
+fn Scanner::advance(self : Scanner) -> Int32 raise {
   self.budget.charge(Work, 1, self.byte_offset)
   let first = match self.peek() {
     Some(n) => n
@@ -129,12 +129,12 @@ fn Scanner::trivia(self : Scanner) -> Unit raise {
 }
 
 ///|
-fn identifier_start(n : Int) -> Bool {
+fn identifier_start(n : Int32) -> Bool {
   n == 0x5f || (n >= 0x41 && n <= 0x5a) || (n >= 0x61 && n <= 0x7a)
 }
 
 ///|
-fn Scanner::escaped_scalar(self : Scanner, digits : Int) -> Int raise {
+fn Scanner::escaped_scalar(self : Scanner, digits : Int32) -> Int32 raise {
   let start = self.byte_offset
   let mut value = 0
   for _ in 0..<digits {
@@ -160,8 +160,8 @@ fn Scanner::escaped_scalar(self : Scanner, digits : Int) -> Int raise {
 ///|
 fn Scanner::quoted(
   self : Scanner,
-  delimiter : Int,
-  raw? : Bool = false,
+  delimiter : Int32,
+  raw~ : Bool = false,
 ) -> (String, Bool) raise {
   let start = self.byte_offset
   let triple = delimiter != 0x60 &&
@@ -231,7 +231,7 @@ fn Scanner::quoted(
           0x78 | 0x58 => self.escaped_scalar(2)
           // The pinned GoogleSQL STRING/identifier decoder accepts three
           // octal digits, with the first limited to 0..3 (maximum \\377).
-          0x30..=0x33 => {
+          0x30..<=0x33 => {
             let mut value = escaped - 0x30
             for _ in 0..<2 {
               let next = match self.peek() {
@@ -279,7 +279,7 @@ fn Scanner::quoted(
 }
 
 ///|
-fn digit(n : Int) -> Bool {
+fn digit(n : Int32) -> Bool {
   n >= 0x30 && n <= 0x39
 }
 
@@ -442,7 +442,7 @@ fn Scanner::next(self : Scanner) -> Token raise {
       | 0x5b
       | 0x5d
       | 0x7b
-      | 0x7d
+      | 0x7d,
     ) => Symbol(self.advance())
     _ => raise LexicalAbort(UnexpectedToken, start)
   }

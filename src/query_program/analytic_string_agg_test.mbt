@@ -52,10 +52,11 @@ test "analytic STRING_AGG preserves the caller's collection byte ceiling" {
     "SELECT STRING_AGG(name) OVER (ORDER BY id ROWS BETWEEN CURRENT ROW AND CURRENT ROW) AS names FROM objects",
     syntax_limits(),
   ).unwrap()
-  let actual = @query_program.compile(query, aggregate_property_order_context(), {
-    ..construction_limits(),
-    max_collection_bytes: 17L,
-  }).unwrap()
+  let actual = @query_program.compile(
+    query,
+    aggregate_property_order_context(),
+    { ..construction_limits(), max_collection_bytes: 17L, },
+  ).unwrap()
   let wire = semantic(actual)
   assert_true(wire.contains("\"max_bytes\":17"))
   assert_true(wire.contains("\"delimiter\":\",\""))

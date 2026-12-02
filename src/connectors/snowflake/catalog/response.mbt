@@ -2,14 +2,14 @@
 /// SQL API response limits supplied by the existing acquisition caller. Provider
 /// sizes are observations, never permission to increase these bounds.
 pub(all) struct ResponseLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_columns : Int
-  max_name_units : Int
-  max_handle_units : Int
-  max_partitions : Int
-  max_rows : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_columns : Int32
+  max_name_units : Int32
+  max_handle_units : Int32
+  max_partitions : Int32
+  max_rows : Int32
   max_total_rows : Int64
 }
 
@@ -36,8 +36,8 @@ pub(all) enum ResponseIssue {
 pub struct Column {
   priv name : String
   priv native_type : String
-  priv precision : Int?
-  priv scale : Int?
+  priv precision : Int32?
+  priv scale : Int32?
   priv contract : @contract.Contract
 }
 
@@ -56,7 +56,7 @@ pub struct ResultSet {
 ///|
 pub struct Partition {
   priv original : ResultSet
-  priv ordinal : Int
+  priv ordinal : Int32
   priv rows : Array[Array[@admitted.CheckedValue]]
   priv response_sha256 : String
 }
@@ -205,7 +205,7 @@ pub fn project_result_set_with_contracts(
   bytes : Bytes,
   limits : ResponseLimits,
   contracts : Array[(String, @contract.Contract)],
-  max_contract_pairs : Int,
+  max_contract_pairs : Int32,
 ) -> Result[ResultSet, ResponseIssue] {
   if max_contract_pairs <= 0 ||
     contracts.is_empty() ||
@@ -223,7 +223,7 @@ pub fn project_result_set_with_contracts(
 fn project_result_set_original(
   bytes : Bytes,
   limits : ResponseLimits,
-  expected : (Array[(String, @contract.Contract)], Int)?,
+  expected : (Array[(String, @contract.Contract)], Int32)?,
 ) -> Result[ResultSet, ResponseIssue] {
   let root = match response_root(bytes, limits) {
     Ok(value) => value
@@ -346,7 +346,7 @@ pub fn project_running_statement(
 pub fn project_partition(
   bytes : Bytes,
   original : ResultSet,
-  ordinal : Int,
+  ordinal : Int32,
   limits : ResponseLimits,
 ) -> Result[Partition, ResponseIssue] {
   if !valid_limits(limits) {
@@ -382,7 +382,7 @@ pub fn project_partition(
 }
 
 ///|
-pub fn result_set_row_count(result : ResultSet) -> Int {
+pub fn result_set_row_count(result : ResultSet) -> Int32 {
   result.rows.length()
 }
 
@@ -397,19 +397,19 @@ pub fn result_set_handle(result : ResultSet) -> String {
 }
 
 ///|
-pub fn result_set_column_count(result : ResultSet) -> Int {
+pub fn result_set_column_count(result : ResultSet) -> Int32 {
   result.columns.length()
 }
 
 ///|
-pub fn result_set_column_name(result : ResultSet, index : Int) -> String? {
+pub fn result_set_column_name(result : ResultSet, index : Int32) -> String? {
   result.columns.get(index).map(column => column.name)
 }
 
 ///|
 pub fn result_set_column_contract(
   result : ResultSet,
-  index : Int,
+  index : Int32,
 ) -> @contract.Contract? {
   result.columns.get(index).map(column => column.contract)
 }
@@ -428,15 +428,15 @@ pub fn partition_matches_original(
 }
 
 ///|
-pub fn partition_row_count(partition : Partition) -> Int {
+pub fn partition_row_count(partition : Partition) -> Int32 {
   partition.rows.length()
 }
 
 ///|
 pub fn result_set_cell(
   result : ResultSet,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.CheckedValue? {
   match result.rows.get(row) {
     Some(cells) => cells.get(column)
@@ -447,8 +447,8 @@ pub fn result_set_cell(
 ///|
 pub fn partition_cell(
   partition : Partition,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.CheckedValue? {
   match partition.rows.get(row) {
     Some(cells) => cells.get(column)
@@ -457,17 +457,17 @@ pub fn partition_cell(
 }
 
 ///|
-pub fn result_set_partition_count(result : ResultSet) -> Int {
+pub fn result_set_partition_count(result : ResultSet) -> Int32 {
   result.partitions.length()
 }
 
 ///|
-pub fn result_set_partition_rows(result : ResultSet, ordinal : Int) -> Int64? {
+pub fn result_set_partition_rows(result : ResultSet, ordinal : Int32) -> Int64? {
   result.partitions.get(ordinal)
 }
 
 ///|
-pub fn partition_ordinal(partition : Partition) -> Int {
+pub fn partition_ordinal(partition : Partition) -> Int32 {
   partition.ordinal
 }
 

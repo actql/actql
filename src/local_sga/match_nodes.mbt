@@ -19,7 +19,7 @@ priv enum MatchNodesPhase {
 ///|
 priv struct MatchNodesState {
   source : GraphReadSource
-  node_count : Int
+  node_count : Int32
   prepared : @lower.PreparedGraphMatch
   schema : @schema.Schema
   value_limits : @value.Limits
@@ -29,32 +29,32 @@ priv struct MatchNodesState {
   accepted : Ref[Bool]
   port : @execution.TrustedOutputPort[Unit]
   mut phase : MatchNodesPhase
-  mut identity_index : Int
+  mut identity_index : Int32
   select_all_nodes : Bool?
   predicate : @lower.Expression?
-  mut predicate_field : Int
-  predicate_fields : Int
-  predicate_workspace : Int
-  mut predicate_work_remaining : Int
+  mut predicate_field : Int32
+  predicate_fields : Int32
+  predicate_workspace : Int32
+  mut predicate_work_remaining : Int32
   predicate_input : Map[String, @execution.Value]
   mut predicate_execution : @execution.PredicateExpressionExecution?
-  mut selected : Array[Int]
-  mut scratch : Array[Int?]
-  scratch_count : Int
-  scratch_slots : Ref[Int]
-  mut width : Int
-  mut run_start : Int
-  mut middle : Int
-  mut run_end : Int
-  mut left_index : Int
-  mut right_index : Int
-  mut merge_index : Int
-  mut copy_index : Int
-  mut comparison_unit : Int
-  mut emit_index : Int
-  mut column : Int
+  mut selected : Array[Int32]
+  mut scratch : Array[Int32?]
+  scratch_count : Int32
+  scratch_slots : Ref[Int32]
+  mut width : Int32
+  mut run_start : Int32
+  mut middle : Int32
+  mut run_end : Int32
+  mut left_index : Int32
+  mut right_index : Int32
+  mut merge_index : Int32
+  mut copy_index : Int32
+  mut comparison_unit : Int32
+  mut emit_index : Int32
+  mut column : Int32
   mut values : Array[@value.CheckedValue]
-  mut control_work_remaining : Int
+  mut control_work_remaining : Int32
 }
 
 ///|
@@ -66,9 +66,9 @@ struct MatchNodesExecution {
   ]
   mut token : @bounded.Token?
   accepted : Ref[Bool]
-  scratch_slots : Ref[Int]
-  max_noninterruptible_value_nodes : Int
-  max_noninterruptible_value_bytes : Int
+  scratch_slots : Ref[Int32]
+  max_noninterruptible_value_nodes : Int32
+  max_noninterruptible_value_bytes : Int32
 }
 
 ///|
@@ -77,7 +77,7 @@ pub enum MatchNodesPoll {
   MatchNodesComplete(
     @execution.CompletedOutput,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   MatchNodesFailed(MatchNodesIssue, progress~ : Int64, work~ : Int64)
   MatchNodesStopped(@bounded.StopReason, progress~ : Int64, work~ : Int64)
@@ -89,7 +89,7 @@ pub(all) enum MatchNodesIssue {
   InvalidMatchNodesKernel
   InvalidMatchNodesLimits
   MatchNodesInputUnavailable
-  MissingMatchNodeIdentity(Int)
+  MissingMatchNodeIdentity(Int32)
   MatchNodesWorkspaceLimit
   MatchNodesWorkLimit
   MatchNodesPredicate(@execution.EvalIssueKind)
@@ -100,7 +100,7 @@ pub(all) enum MatchNodesIssue {
 }
 
 ///|
-fn checked_match_nodes_add(left : Int, right : Int) -> Int? {
+fn checked_match_nodes_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -109,7 +109,7 @@ fn checked_match_nodes_add(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn checked_match_nodes_multiply(left : Int, right : Int) -> Int? {
+fn checked_match_nodes_multiply(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || (left != 0 && right > 2147483647 / left) {
     None
   } else {
@@ -118,7 +118,7 @@ fn checked_match_nodes_multiply(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn match_nodes_workspace(identities : Int, width : Int) -> Int? {
+fn match_nodes_workspace(identities : Int32, width : Int32) -> Int32? {
   guard checked_match_nodes_multiply(identities, 2) is Some(sort_slots) &&
     checked_match_nodes_add(sort_slots, width) is Some(total) else {
     return None
@@ -127,19 +127,23 @@ fn match_nodes_workspace(identities : Int, width : Int) -> Int? {
 }
 
 ///|
-fn capped_match_nodes_run_end(start : Int, width : Int, count : Int) -> Int {
-  if start > count - Int::min(width, count) {
+fn capped_match_nodes_run_end(
+  start : Int32,
+  width : Int32,
+  count : Int32,
+) -> Int32 {
+  if start > count - Int32::min(width, count) {
     count
   } else {
-    Int::min(start + width, count)
+    Int32::min(start + width, count)
   }
 }
 
 ///|
 fn node_predicate_binding(
   state : MatchNodesState,
-  node : Int,
-  index : Int,
+  node : Int32,
+  index : Int32,
 ) -> (String, @execution.Value)? {
   let fields = @lower.graph_match_graph_scope_fields(state.prepared)
   guard @carrier.field_at(fields, index) is Some(field) &&
@@ -153,7 +157,7 @@ fn node_predicate_binding(
 ///|
 fn match_node_field(
   state : MatchNodesState,
-  node : Int,
+  node : Int32,
   expected : @schema.Field,
 ) -> @value.CheckedValue? {
   match_node_value(state, node, expected.name, expected.contract)
@@ -162,7 +166,7 @@ fn match_node_field(
 ///|
 fn match_node_value(
   state : MatchNodesState,
-  node : Int,
+  node : Int32,
   name : @schema.FieldName,
   contract : @contract.Contract,
 ) -> @value.CheckedValue? {
@@ -182,9 +186,9 @@ fn match_node_value(
 ///|
 fn compare_selected_nodes_step(
   state : MatchNodesState,
-  left : Int,
-  right : Int,
-) -> Result[Int?, MatchNodesIssue] {
+  left : Int32,
+  right : Int32,
+) -> Result[Int32?, MatchNodesIssue] {
   guard graph_read_node_identity_order_key(state.source, left) is Some(left_key) &&
     graph_read_node_identity_order_key(state.source, right) is Some(right_key) else {
     return Err(MatchNodesInputUnavailable)
@@ -251,7 +255,7 @@ fn merge_match_nodes(state : MatchNodesState) -> Unit {
 ///|
 fn match_nodes_step(
   state : MatchNodesState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@execution.CompletedOutput, MatchNodesIssue] {
   let mut used = 0
@@ -564,15 +568,15 @@ pub fn start_match_nodes(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @graph.ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[MatchNodesExecution, MatchNodesIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @graph.producer_read_matches_operation_input(input, owner, step, 0) &&
@@ -603,15 +607,15 @@ pub fn start_match_nodes_view(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @lifecycle.ProducerView,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[MatchNodesExecution, MatchNodesIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
@@ -650,16 +654,16 @@ fn start_match_nodes_read(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   source : GraphReadSource,
-  node_count : Int,
-  max_rows : Int,
+  node_count : Int32,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[MatchNodesExecution, MatchNodesIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -854,27 +858,27 @@ fn start_match_nodes_read(
 ///|
 pub fn match_nodes_max_noninterruptible_value_nodes(
   value : MatchNodesExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_nodes
 }
 
 ///|
 /// Structural scratch entries retained by the bounded initialization phase.
-pub fn match_nodes_scratch_slots(value : MatchNodesExecution) -> Int {
+pub fn match_nodes_scratch_slots(value : MatchNodesExecution) -> Int32 {
   value.scratch_slots.val
 }
 
 ///|
 pub fn match_nodes_max_noninterruptible_value_bytes(
   value : MatchNodesExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_bytes
 }
 
 ///|
 pub fn advance_match_nodes(
   value : MatchNodesExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[MatchNodesPoll, MatchNodesIssue] {
   guard value.token is Some(token) else {
     return Err(MatchNodesExecutionIssue(@bounded.Terminal))

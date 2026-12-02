@@ -22,7 +22,7 @@ struct ModelMockInstallation {
   mut answers : ModelMockAnswers?
   mut provider : ModelProvider?
   mut closing : Bool
-  mut users : Int
+  mut users : Int32
   mut now : (() -> String)?
 }
 
@@ -218,7 +218,7 @@ pub fn read_original_model_mock_dependencies(
   retry : Bytes?,
   backoff : Bytes?,
   limits : @environment.Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   @environment.SingleAttemptModelDependencies,
   @environment.ModelDependencyIssue,

@@ -238,9 +238,7 @@ fn LocalCommandBusinessPreparation::request_compilation(
     stop("LocalBusinessOriginalUnavailable")
   }
   self.original.with_business_request(self.capture, () => {
-    let limits = @local_values.request_program_compilation_limits(
-      parent, input,
-    ) catch {
+    let limits = @local_values.request_program_compilation_limits(parent, input) catch {
       _ => stop("LocalCompilerLimitsUnavailable")
     }
     if local_terminal_serialization_occurrence(prepared) is Some((task, step)) {
@@ -335,7 +333,7 @@ fn LocalCommandBusinessPreparation::request_compilation(
 fn local_serialization_host_ceiling(
   policy : @capacity_policy.Policy,
   field : String,
-) -> Int raise ClientStop {
+) -> Int32 raise ClientStop {
   guard @capacity_policy.ceiling(policy, field) is Some(original) else {
     stop("LocalSerializationLimitUnavailable")
   }
@@ -552,7 +550,10 @@ fn LocalCommandBusinessPreparation::compile_effect_first(
   }
   self.original.with_business_request(self.capture, () => {
     let models = if http is Some((occurrence, execution, installation)) {
-      let caller_material = native_mock_effect_model_selection_storage(1, mock_work=false)
+      let caller_material = native_mock_effect_model_selection_storage(
+        1,
+        mock_work=false,
+      )
       let graph = @local_values.prepare_request_model_graph(
         parent,
         input,
@@ -718,9 +719,7 @@ fn[I] prepare_local_native_whole_file_request_module(
     // the legacy whole-Run maximum remains an estimate, not startup admission.
     runtime_admission=true,
   ).unwrap_or_else(() => stop("LocalSourcePlanUnavailable"))
-  let limits = @local_values.request_program_compilation_limits(
-    parent, input,
-  ) catch {
+  let limits = @local_values.request_program_compilation_limits(parent, input) catch {
     _ => stop("LocalCompilerLimitsUnavailable")
   }
   @local_values.prepare_request_capture_module_body(

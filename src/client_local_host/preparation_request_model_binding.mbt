@@ -71,7 +71,10 @@ pub fn[I] prepare_request_model_provider_binding(
     _ => raise Preparation(ForeignOriginal)
   }
   owner.phase = Selecting
-  let result : Result[@publication.RunEvidenceValue, ClientRequestProgramPlanIssue] = preparation_module_call(
+  let result : Result[
+    @publication.RunEvidenceValue,
+    ClientRequestProgramPlanIssue,
+  ] = preparation_module_call(
     () => {
       guard request_model_binding_output_bytes(provider_id) is Some(bytes) else {
         return Err(Preparation(Policy))

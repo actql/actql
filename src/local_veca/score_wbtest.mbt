@@ -1,8 +1,8 @@
 ///|
 fn score_owner(
   producer : @lower.BoundPrepared,
-  query? : String = "[1,0]",
-  metric? : String = "dot",
+  query~ : String = "[1,0]",
+  metric~ : String = "dot",
 ) -> @lower.BoundPrepared {
   bind(
     @pipeline.check_with_evidence(
@@ -142,7 +142,7 @@ fn finish_score_execution(execution : ScoreExecution) -> @records.Completed {
 ///|
 fn scored_field(
   storage : @storage.Storage,
-  record : Int,
+  record : Int32,
   expected : String,
 ) -> @value.CheckedValue {
   let count = @storage.record_field_count(storage, record).unwrap()

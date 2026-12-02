@@ -3,10 +3,10 @@
 /// These are physical and logical extent facts, not content identities.
 #derive(Eq, Debug)
 pub(all) enum Measure {
-  RelationMeasure(rows~ : Int, columns~ : Int)
-  GraphMeasure(nodes~ : Int, edges~ : Int)
-  EventsMeasure(records~ : Int)
-  VectorsMeasure(records~ : Int, dimensions~ : Int)
+  RelationMeasure(rows~ : Int32, columns~ : Int32)
+  GraphMeasure(nodes~ : Int32, edges~ : Int32)
+  EventsMeasure(records~ : Int32)
+  VectorsMeasure(records~ : Int32, dimensions~ : Int32)
 }
 
 ///|
@@ -86,7 +86,7 @@ struct CompletionReference {
 struct ProducerReadReference {
   identity : Ref[Unit]
   receiver : @lower.BoundPrepared
-  input_index : Int
+  input_index : Int32
   consumer_target : @pipeline.Target
   output : CompletionReference
 }
@@ -97,7 +97,7 @@ struct ProducerReadReference {
 struct ProducerRead[E, T] {
   identity : Ref[Unit]
   receiver : @lower.BoundPrepared
-  input_index : Int
+  input_index : Int32
   consumer_target : @pipeline.Target
   output : Completed[E, T]
 }
@@ -422,7 +422,7 @@ pub fn[E, T] completion_reference_matches(
 /// Equal payloads, contracts, or CIDs cannot substitute another invocation.
 pub fn[E, T] prepare_producer_read(
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
   output : Completed[E, T],
 ) -> Result[ProducerRead[E, T], ProducerReadIssue] {
@@ -464,8 +464,8 @@ pub fn[E, T] prepare_producer_read(
 /// cannot be substituted for one merely because its position is also zero.
 pub fn[E, T] prepare_step_producer_read(
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  input_index : Int,
+  consumer_step : Int32,
+  input_index : Int32,
   output : Completed[E, T],
 ) -> Result[ProducerRead[E, T], ProducerReadIssue] {
   if !completed_available(output) {
@@ -508,7 +508,7 @@ pub fn[E, T] producer_read_receiver(
 }
 
 ///|
-pub fn[E, T] producer_read_input_index(value : ProducerRead[E, T]) -> Int {
+pub fn[E, T] producer_read_input_index(value : ProducerRead[E, T]) -> Int32 {
   value.input_index
 }
 
@@ -577,7 +577,7 @@ pub fn producer_read_reference_same(
 pub fn producer_read_reference_matches_input(
   value : ProducerReadReference,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
 ) -> Bool {
   physical_equal(value.receiver, receiver) &&
   value.input_index == input_index &&
@@ -589,8 +589,8 @@ pub fn producer_read_reference_matches_input(
 pub fn producer_read_reference_matches_step(
   value : ProducerReadReference,
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  input_index : Int,
+  consumer_step : Int32,
+  input_index : Int32,
 ) -> Bool {
   physical_equal(value.receiver, receiver) &&
   value.input_index == input_index &&
@@ -604,8 +604,8 @@ pub fn producer_read_reference_matches_step(
 pub fn producer_read_reference_matches_operation_input(
   value : ProducerReadReference,
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  edge_index : Int,
+  consumer_step : Int32,
+  edge_index : Int32,
 ) -> Bool {
   if !physical_equal(value.receiver, receiver) ||
     !producer_read_reference_available(value) {

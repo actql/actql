@@ -63,7 +63,9 @@ fn update_target_alias() -> @query_program.UpdateTargetAlias {
 }
 
 ///|
-fn update_target_publication(kind : String) -> @query_program.UpdateTargetPublication {
+fn update_target_publication(
+  kind : String,
+) -> @query_program.UpdateTargetPublication {
   @query_program.bind_update_target_publication(
     update_target_fixture(kind),
     [update_target_alias()],
@@ -111,7 +113,12 @@ test "logical UPDATE zero and missing authoritative alias refuse" {
     100,
   ).unwrap()
   assert_eq(
-    @query_program.resolve_update_target_binding(absent, update_target_alias().name, None, 100).unwrap_err(),
+    @query_program.resolve_update_target_binding(
+      absent,
+      update_target_alias().name,
+      None,
+      100,
+    ).unwrap_err(),
     UnresolvedTarget,
   )
   let name : Array[@query.NamePart] = [
@@ -183,7 +190,12 @@ test "conflicting positive aliases do not choose the first installation" {
     100,
   ).unwrap()
   assert_eq(
-    @query_program.resolve_update_target_binding(publication, target_alias.name, None, 100).unwrap_err(),
+    @query_program.resolve_update_target_binding(
+      publication,
+      target_alias.name,
+      None,
+      100,
+    ).unwrap_err(),
     AmbiguousTarget,
   )
 }
@@ -204,7 +216,11 @@ test "malformed hidden Mapping rules cannot disappear from candidate coverage" {
 test "logical UPDATE candidate work is bounded before traversal" {
   let mappings = update_target_fixture("one")
   assert_eq(
-    @query_program.bind_update_target_publication(mappings, [update_target_alias()], 7).unwrap_err(),
+    @query_program.bind_update_target_publication(
+      mappings,
+      [update_target_alias()],
+      7,
+    ).unwrap_err(),
     WorkLimit,
   )
   let publication = @query_program.bind_update_target_publication(
@@ -245,7 +261,8 @@ test "logical UPDATE publication owns alias arrays" {
   target_alias.name.clear()
   let name = update_target_alias().name
   assert_true(
-    @query_program.resolve_update_target_binding(publication, name, None, 100) is Ok(_),
+    @query_program.resolve_update_target_binding(publication, name, None, 100)
+    is Ok(_),
   )
 }
 
@@ -347,7 +364,10 @@ test "concrete UPDATE binding shares installed selection without alias lookup" {
     Some({ value: "mapping:crm.account.v1", quoted: true, }),
     100,
   ).unwrap()
-  assert_eq(@query_program.resolved_update_target(selected), @query_program.resolved_update_target(logical))
+  assert_eq(
+    @query_program.resolved_update_target(selected),
+    @query_program.resolved_update_target(logical),
+  )
   assert_eq(
     @query_program.resolved_update_target_identity(selected),
     @query_program.resolved_update_target_identity(logical),

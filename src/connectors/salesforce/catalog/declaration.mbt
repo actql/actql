@@ -38,7 +38,7 @@ pub(all) enum DeclarationExclusionReason {
   UnsupportedType(String)
   /// A Number, Currency or Percent whose described precision and scale are
   /// missing or outside the existing Decimal contract domain.
-  UnsupportedPrecision(Int?, Int?)
+  UnsupportedPrecision(Int32?, Int32?)
   /// The Resource is not queryable; no SourceView is declared.
   NotQueryable
   /// A required create field cannot be written, or its requirement is
@@ -135,9 +135,9 @@ pub(all) enum DeclarationIssue {
 
 ///|
 pub(all) struct DeclarationLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -317,10 +317,7 @@ fn typed_contract(field : FieldMetadata, kind : String?) -> Json? {
       object([
         (
           "items",
-          object([
-            ("nullable", Json::boolean(false)),
-            ("type", Json("string")),
-          ]),
+          object([("nullable", Json::boolean(false)), ("type", Json("string"))]),
         ),
         ("nullable", Json::boolean(field.nullable)),
         ("type", Json(kind)),
@@ -341,17 +338,14 @@ fn typed_contract(field : FieldMetadata, kind : String?) -> Json? {
     )
   }
   Some(
-    object([
-      ("nullable", Json::boolean(field.nullable)),
-      ("type", Json(kind)),
-    ]),
+    object([("nullable", Json::boolean(field.nullable)), ("type", Json(kind))]),
   )
 }
 
 ///|
 fn read_field_contract_json(
   field : FieldMetadata,
-  components? : Array[(String, FieldMetadata)] = [],
+  components~ : Array[(String, FieldMetadata)] = [],
 ) -> Json? {
   if field.native_type == "location" || field.native_type == "address" {
     if components.is_empty() {
@@ -440,11 +434,7 @@ fn Envelopes::add(
     self.values.push(envelope)
     self.texts.push(canonical_text(envelope, self.limits))
   }
-  object([
-    ("id", Json(id)),
-    ("version", Json(self.version)),
-    ("cid", Json(cid)),
-  ])
+  object([("id", Json(id)), ("version", Json(self.version)), ("cid", Json(cid))])
 }
 
 ///|
@@ -622,10 +612,7 @@ fn generate_owned_static_declaration(
               (
                 "modes",
                 Json::array([
-                  object([
-                    ("mode", Json("snapshot")),
-                    ("bounded", Json(true)),
-                  ]),
+                  object([("mode", Json("snapshot")), ("bounded", Json(true))]),
                 ]),
               ),
               ("default_mode", Json("snapshot")),
@@ -1271,10 +1258,7 @@ pub fn prepare_execution_mapping(
     }
   }
   let schema_fields : Array[(String, Json)] = [
-    (
-      "Id",
-      object([("nullable", Json(false)), ("type", Json("string"))]),
-    ),
+    ("Id", object([("nullable", Json(false)), ("type", Json("string"))])),
   ]
   // The upsert key is part of the target schema, so the Mapping identity
   // names the external ID it selects by.
@@ -1338,10 +1322,7 @@ pub fn prepare_execution_mapping(
           Json(canonical_cid(resource_identity(), limits)),
         ),
         ("target_schema", target_schema),
-        (
-          "target_schema_identity",
-          Json(canonical_cid(target_schema, limits)),
-        ),
+        ("target_schema_identity", Json(canonical_cid(target_schema, limits))),
         ("primary_identity", Json("Id")),
         ("writable_fields", strings(written)),
         ("required_fields", strings(required)),
@@ -1420,7 +1401,7 @@ fn body_field_names(body : String) -> Array[String]? {
 pub fn check_execution_write(
   mapping : ExecutionMapping,
   projection : WriteProjection,
-  bodies? : Array[String] = [],
+  bodies~ : Array[String] = [],
 ) -> Result[Unit, DeclarationUseIssue] {
   let declaration = mapping.declaration
   if !declaration_owned_binding_matches(declaration.binding, projection.binding) {

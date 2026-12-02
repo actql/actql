@@ -169,10 +169,10 @@ test "ordinary aggregate nesting and nested windows remain typed syntax refusals
       is Err(
         {
           issue: @query.Syntax(
-            "Ordinary aggregate cannot contain an aggregate call"
+            "Ordinary aggregate cannot contain an aggregate call",
           ),
           ..
-        }
+        },
       ),
       msg=text,
     )

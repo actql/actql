@@ -4,9 +4,9 @@
 // entry. Encoder bounds are not capacity, permission or Source admission.
 fn relation_declaration_projection_wire(
   value : Json,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RowHostIssue] {
   try {
     let canonical = @identity.from_json(
@@ -30,9 +30,9 @@ fn relation_declaration_projection_wire(
 /// authority. All hosts use the same original declaration/restore Owner.
 pub fn project_relation_declaration_input(
   entry : Json,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RowHostIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidSpecification)
@@ -92,9 +92,9 @@ pub fn project_relation_declaration_input(
 pub fn restore_project_mock_relation_declaration(
   connection : String,
   entry : Json,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[RowDeclaration, RowHostIssue] {
   match
     project_relation_declaration_input(entry, max_bytes, max_nodes, max_depth) {
@@ -129,7 +129,7 @@ pub fn generate_relation_row_declaration(
   connector_version : String,
   views : Array[RowRelationViewSpec],
   limits : RowDeclarationLimits,
-  classifications? : Array[@environment.DataClassification]? = None,
+  classifications~ : Array[@environment.DataClassification]? = None,
 ) -> Result[RowDeclaration, RowHostIssue] {
   generate_relation_row_declaration_with_resource_identities(
     connector_id,
@@ -375,10 +375,7 @@ fn generate_relation_row_declaration_with_resource_identities(
       fields,
     })
     bodies.push(
-      object([
-        ("fields", map),
-        ("version", Json("actql-relation-schema/0.1")),
-      ]),
+      object([("fields", map), ("version", Json("actql-relation-schema/0.1"))]),
     )
   }
   generate_row_declaration_impl(
@@ -402,7 +399,7 @@ let relation_restore_limits : RowDeclarationLimits = {
 }
 
 ///|
-fn local_csv_column_count_is_valid(width : Int) -> Bool {
+fn local_csv_column_count_is_valid(width : Int32) -> Bool {
   width > 0 && width <= relation_restore_limits.max_fields
 }
 
@@ -466,7 +463,7 @@ pub fn project_local_csv_relation_view(
   let schema_wire = match
     relation_declaration_projection_wire(
       Json::object(schema),
-      Int::min(schema_bytes, limits.max_bytes),
+      Int32::min(schema_bytes, limits.max_bytes),
       limits.max_nodes,
       limits.max_depth,
     ) {
@@ -476,7 +473,7 @@ pub fn project_local_csv_relation_view(
   let facts_wire = match
     relation_declaration_projection_wire(
       facts,
-      Int::min(facts_bytes, limits.max_bytes),
+      Int32::min(facts_bytes, limits.max_bytes),
       limits.max_nodes,
       limits.max_depth,
     ) {

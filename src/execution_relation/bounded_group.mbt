@@ -148,7 +148,7 @@ priv struct BoundedGroupState {
   input : BoundedGlobalCountInput
   rows_view : BoundedGroupInputRows
   output_schema : @schema.Schema
-  output_sources : Array[Int?]
+  output_sources : Array[Int32?]
   control : ControlBudget
   workspace : RowWorkspace
   scope : ExpressionRoots?
@@ -162,11 +162,11 @@ priv struct BoundedGroupState {
   mut port_preparation : TrustedOutputPreparation?
   mut phase : BoundedGroupPhase
   mut evaluation : BoundedRowsEvaluation?
-  pending : Array[(Array[Value], Int)]
+  pending : Array[(Array[Value], Int32)]
   mut finished : Bool
-  mut field : Int
-  mut charge_row : Int
-  mut charge_column : Int
+  mut field : Int32
+  mut charge_row : Int32
+  mut charge_column : Int32
   mut charge_open : Bool
   mut charge_measure : SteppedValueMeasure?
   mut output_row_open : Bool
@@ -224,8 +224,8 @@ pub enum BoundedGroupPoll {
 ///|
 fn bounded_group_failure(
   issue : BoundedGroupIssue,
-  progress : Int,
-  used : Int,
+  progress : Int32,
+  used : Int32,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedGroupIssue] {
   @bounded.Failed(issue, progress, used)
 }
@@ -288,8 +288,8 @@ fn bounded_group_admitted_cell(
   state : BoundedGroupState,
   field : @schema.Field,
   value : Value,
-  source : Int?,
-  representative : Int,
+  source : Int32?,
+  representative : Int32,
 ) -> BoundedGroupOutputCell? {
   let admitted_source = match source {
     None => None
@@ -320,7 +320,7 @@ fn bounded_group_admitted_cell(
 ///|
 fn bounded_group_step(
   state : BoundedGroupState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedGroupIssue] {
   let mut used = 0
@@ -681,14 +681,14 @@ fn start_bounded_group_with_input(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : BoundedGlobalCountInput,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
   identity_limits : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   numeric : NumericAggregateExecution?,
 ) -> Result[BoundedGroupExecution, BoundedGroupIssue] {
   if max_rows < 1 ||
@@ -757,7 +757,7 @@ fn start_bounded_group_with_input(
         None => return Err(InvalidExecution)
       }
   }
-  let output_sources : Array[Int?] = []
+  let output_sources : Array[Int32?] = []
   for index in 0..<@schema.field_count(output_schema) {
     let name = @schema.reference_name(
       @schema.field_at(output_schema, index).unwrap().name,
@@ -819,8 +819,8 @@ fn start_bounded_group_with_input(
       } : ExpressionRoots)
   })
   let rows_view : BoundedGroupInputRows = { input, owner, names, }
-  let pending : Array[(Array[Value], Int)] = []
-  let accept = (row : Array[Value], representative : Int) => {
+  let pending : Array[(Array[Value], Int32)] = []
+  let accept = (row : Array[Value], representative : Int32) => {
     pending.push((row, representative))
     Ok(())
   }
@@ -958,15 +958,15 @@ pub fn start_bounded_group_execution(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
   identity_limits : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
-  numeric? : NumericAggregateExecution? = None,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  numeric~ : NumericAggregateExecution? = None,
 ) -> Result[BoundedGroupExecution, BoundedGroupIssue] {
   start_bounded_group_with_input(
     engine,
@@ -989,15 +989,15 @@ pub fn start_bounded_group_execution_supplied(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : SuppliedRelationRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
   identity_limits : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
-  numeric? : NumericAggregateExecution? = None,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  numeric~ : NumericAggregateExecution? = None,
 ) -> Result[BoundedGroupExecution, BoundedGroupIssue] {
   start_bounded_group_with_input(
     engine,
@@ -1018,7 +1018,7 @@ pub fn start_bounded_group_execution_supplied(
 ///|
 pub fn advance_bounded_group_execution(
   value : BoundedGroupExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedGroupPoll, BoundedGroupIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

@@ -27,12 +27,12 @@ pub struct RangeRequest {
 ///|
 /// The existing saved range-entry rejection bound. Constructor quotation
 /// borrows this same guard; it is not a Run allowance or caller setting.
-pub fn range_saved_recovery_wire_byte_limit() -> Int {
+pub fn range_saved_recovery_wire_byte_limit() -> Int32 {
   100000
 }
 
 ///|
-fn range_integer(value : Json?) -> Int? {
+fn range_integer(value : Json?) -> Int32? {
   match value {
     Some(Number(value, ..)) if value >= 0 &&
       value <= 2147483647.0 &&
@@ -167,14 +167,14 @@ pub fn admit_range_binding(
 /// Immutable constructor metadata from this SAME admitted binding. These are
 /// representation inputs, not a new target admission or physical authority.
 pub(all) struct RangeConstructionMetadata {
-  columns : Int
-  rows : Int
+  columns : Int32
+  rows : Int32
   name_units : Int64
   schema_bytes : Int64
   identity_units : Int64
-  origin_units : Int
-  spreadsheet_units : Int
-  target_units : Int
+  origin_units : Int32
+  spreadsheet_units : Int32
+  target_units : Int32
   range : GridRange
   limits : Limits
 }
@@ -324,7 +324,7 @@ pub fn range_request_json(
       "path": Json(request.path),
       "spreadsheetId": Json(binding.spreadsheet_id),
       "sheetId": Json(binding.range.sheet_id),
-      "acknowledgedRows": Json((binding.range.end_row - binding.range.start_row)),
+      "acknowledgedRows": Json(binding.range.end_row - binding.range.start_row),
       "value": request.value,
       "target": binding.target,
       "requestCid": Json(request.cid),

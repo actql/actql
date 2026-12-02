@@ -2,12 +2,17 @@
 fn resolve_fixture(
   table : @calendar_transition.Table,
   local_ms : Int64,
-  quantum : Int,
-) -> (Result[Int64, @calendar_transition.LocalResolutionIssue], Int) raise {
-  let cursor = @calendar_transition.start_local_resolution(table, local_ms, max_work=100).unwrap()
+  quantum : Int32,
+) -> (Result[Int64, @calendar_transition.LocalResolutionIssue], Int32) raise {
+  let cursor = @calendar_transition.start_local_resolution(
+    table,
+    local_ms,
+    max_work=100,
+  ).unwrap()
   let mut total = 0
   for _ in 0..<100 {
-    match @calendar_transition.advance_local_resolution(cursor, quantum).unwrap() {
+    match
+      @calendar_transition.advance_local_resolution(cursor, quantum).unwrap() {
       ResolutionContinue(work~) => total += work
       ResolutionReady(utc_ms~, work~) => return (Ok(utc_ms), total + work)
       ResolutionFailed(issue, work~) => return (Err(issue), total + work)
@@ -72,19 +77,33 @@ test "backward transition does not imply monotone local conversion" {
 ///|
 test "resolution work is retained and exhausted cursors cannot advance" {
   let table = @calendar_transition.admit(0L, 10000L, 0, [], max_transitions=0).unwrap()
-  let cursor = @calendar_transition.start_local_resolution(table, 2000L, max_work=1).unwrap()
-  assert_eq(@calendar_transition.advance_local_resolution(cursor, 1), Ok(ResolutionContinue(work=1)))
+  let cursor = @calendar_transition.start_local_resolution(
+    table,
+    2000L,
+    max_work=1,
+  ).unwrap()
+  assert_eq(
+    @calendar_transition.advance_local_resolution(cursor, 1),
+    Ok(ResolutionContinue(work=1)),
+  )
   assert_eq(
     @calendar_transition.advance_local_resolution(cursor, 1),
     Ok(ResolutionFailed(ResolutionWorkLimit, work=0)),
   )
-  assert_eq(@calendar_transition.advance_local_resolution(cursor, 1), Err(ResolutionTerminal))
+  assert_eq(
+    @calendar_transition.advance_local_resolution(cursor, 1),
+    Err(ResolutionTerminal),
+  )
   assert_true(
     @calendar_transition.start_local_resolution(table, 0L, max_work=-1)
     is Err(InvalidResolutionLimits),
   )
   assert_true(
-    @calendar_transition.start_local_resolution(table, 9223372036854775807L, max_work=1)
+    @calendar_transition.start_local_resolution(
+      table,
+      9223372036854775807L,
+      max_work=1,
+    )
     is Err(InvalidLocalInstant),
   )
 }
@@ -105,15 +124,30 @@ test "skipped civil day boundaries resolve to one UTC instant" {
 
 ///|
 test "original table custody and exact integer offsets survive polls" {
-  let transitions : Array[@calendar_transition.Transition] = [{ at_ms: 5000L, offset_seconds: 0, }]
-  let table = @calendar_transition.admit(0L, 10000L, 2, transitions, max_transitions=1).unwrap()
-  let cursor = @calendar_transition.start_local_resolution(table, 6000L, max_work=3).unwrap()
+  let transitions : Array[@calendar_transition.Transition] = [
+    { at_ms: 5000L, offset_seconds: 0, },
+  ]
+  let table = @calendar_transition.admit(
+    0L,
+    10000L,
+    2,
+    transitions,
+    max_transitions=1,
+  ).unwrap()
+  let cursor = @calendar_transition.start_local_resolution(
+    table,
+    6000L,
+    max_work=3,
+  ).unwrap()
   transitions[0] = { at_ms: 3000L, offset_seconds: 3, }
   assert_eq(
     @calendar_transition.advance_local_resolution(cursor, 3),
     Ok(ResolutionReady(utc_ms=4000L, work=3)),
   )
-  assert_eq(@calendar_transition.advance_local_resolution(cursor, 1), Err(ResolutionTerminal))
+  assert_eq(
+    @calendar_transition.advance_local_resolution(cursor, 1),
+    Err(ResolutionTerminal),
+  )
   let large = @calendar_transition.admit(
     9000000000000000L,
     9000000000000100L,

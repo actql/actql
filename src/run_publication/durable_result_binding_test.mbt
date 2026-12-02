@@ -105,7 +105,10 @@ test "durable Result binding rejects mismatched Result evidence" {
     "answer", schema_cid, invocation, retention, policy,
   )
   let foreign = @run_publication.result_definition_contract(
-    @run_publication.prepare_result_definition(ordering_test_cid("8"), "foreign").unwrap(),
+    @run_publication.prepare_result_definition(
+      ordering_test_cid("8"),
+      "foreign",
+    ).unwrap(),
   )
   assert_true(
     @run_publication.issue_durable_result_binding(

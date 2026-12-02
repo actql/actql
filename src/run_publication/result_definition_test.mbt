@@ -22,14 +22,19 @@ test "Result Definition seals the registered canonical preimage" {
   ).unwrap()
   assert_eq(@run_publication.result_definition_program_cid(admitted), program)
   assert_eq(@run_publication.result_definition_name(admitted), "first")
-  assert_eq(@run_publication.result_definition_cid(admitted), @run_publication.result_definition_cid(definition))
+  assert_eq(
+    @run_publication.result_definition_cid(admitted),
+    @run_publication.result_definition_cid(definition),
+  )
 }
 
 ///|
 test "Result aliases and Unicode names retain exact identities" {
   let program = "sha256:" + "1".repeat(64)
   assert_eq(
-    @run_publication.result_definition_cid(@run_publication.prepare_result_definition(program, "second").unwrap()),
+    @run_publication.result_definition_cid(
+      @run_publication.prepare_result_definition(program, "second").unwrap(),
+    ),
     "sha256:e11eba03bcf3d0704ba0f54930d687a118b5a14875f160a46ccc189e142b2ae2",
   )
   assert_eq(
@@ -44,10 +49,16 @@ test "Result aliases and Unicode names retain exact identities" {
 test "Result Definition rejects caller-shaped or noncanonical identity" {
   let program = "sha256:" + "1".repeat(64)
   assert_true(
-    @run_publication.prepare_result_definition("sha256:" + "A".repeat(64), "result")
+    @run_publication.prepare_result_definition(
+      "sha256:" + "A".repeat(64),
+      "result",
+    )
     is Err(InvalidProgramDefinitionCid),
   )
-  assert_true(@run_publication.prepare_result_definition(program, "") is Err(EmptyResultName))
+  assert_true(
+    @run_publication.prepare_result_definition(program, "")
+    is Err(EmptyResultName),
+  )
   assert_true(
     @run_publication.prepare_result_definition(program, "re\u{301}sultat")
     is Err(NonCanonicalResultName),

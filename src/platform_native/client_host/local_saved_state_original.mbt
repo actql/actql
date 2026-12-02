@@ -4,7 +4,7 @@
 fn restore_native_saved_run_state(
   submitted : NativeClientSubmittedIntentRecord,
   run : NativeClientRunRecord,
-  model? : (
+  model~ : (
     (String, String) -> Result[
       @publication.BoundModelHttpFailure,
       NativeClientRunJournalIssue,

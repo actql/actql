@@ -209,8 +209,8 @@ pub fn[P, C, I] fund_platform_vm_preparation_run(
   owner : BackedPreparationAdmission[I],
   access : BackedExecutionLiveAccess[P, C, I],
   input : I,
-  attempts : Int,
-  holdings : Int,
+  attempts : Int32,
+  holdings : Int32,
   transfer_bytes : Int64,
 ) -> Result[Unit, ImportedChildLedgerIssue] {
   if attempts <= 0 || holdings < 0 || transfer_bytes < 0L {
@@ -304,10 +304,10 @@ pub fn[P, C, I, Plan] fund_platform_vm_prepared_run(
   input : I,
   capacity : PreparationCapacity[I, Plan],
   plan : Plan,
-  attempts : Int,
-  holdings : Int,
+  attempts : Int32,
+  holdings : Int32,
   transfer_bytes : Int64,
-  initial_transfer_bytes? : Int64? = None,
+  initial_transfer_bytes~ : Int64? = None,
 ) -> Result[Unit, BackedExecutionIssue] {
   let initial_transfer = initial_transfer_bytes.unwrap_or(transfer_bytes)
   if attempts < 0 ||
@@ -476,8 +476,8 @@ fn[P, C] fund_platform_vm_run_delegation_current(
   ticket : BackedExecutionDelegation[P, C],
   logical : ExecutionDelegation,
   child_ledger : Ledger,
-  attempts : Int,
-  holdings : Int,
+  attempts : Int32,
+  holdings : Int32,
   transfer_bytes : Int64,
 ) -> Result[Unit, LedgerIssue] {
   let parent = logical.owner

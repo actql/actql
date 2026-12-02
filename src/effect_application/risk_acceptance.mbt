@@ -59,9 +59,9 @@ fn risk_cid(value : @json.CanonicalValue, field : String) -> String? {
 /// reference, or issuer label as proof of authentication.
 pub fn admit_effect_risk_acceptance_body(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectRiskAcceptanceBody, EffectRiskAcceptanceIssue] {
   if max_wire_bytes < 1 ||
     max_wire_bytes > 1000000 ||

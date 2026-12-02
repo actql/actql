@@ -27,7 +27,7 @@ test "accounting windows charge crossing scalars exactly without slicing text" {
 test "UTF8 diagnostic precedence and offsets do not depend on allowance width or windows" {
   let high = String::from_array([(0xd800).unsafe_to_char()])
   let low = String::from_array([(0xdc00).unsafe_to_char()])
-  let cases : Array[(String, Int, Result[Int, Utf8AdmissionIssue])] = [
+  let cases : Array[(String, Int32, Result[Int32, Utf8AdmissionIssue])] = [
     ("", -1, Err(InvalidLimit)),
     (high, -1, Err(InvalidLimit)),
     (high, 0, Err(LimitExceeded)),

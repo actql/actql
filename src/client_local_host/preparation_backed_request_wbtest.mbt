@@ -6,9 +6,9 @@ fn backed_request_initial_fixture(
   limits : @resources.LedgerLimits,
 ) -> (
   @resources.Ledger,
-  @resources.BackedExecutionLiveAccess[Ref[Int], Ref[Int], Array[Int]],
-  @resources.BackedPreparationAdmission[Array[Int]],
-  Array[Int],
+  @resources.BackedExecutionLiveAccess[Ref[Int32], Ref[Int32], Array[Int32]],
+  @resources.BackedPreparationAdmission[Array[Int32]],
+  Array[Int32],
 ) {
   let bytes = limits.retained_bytes + limits.execution_bytes
   let root = @resources.create_ledger({
@@ -53,10 +53,10 @@ fn backed_request_initial_fixture(
 ///|
 fn backed_request_fixture() -> (
   @resources.Ledger,
-  @resources.BackedExecutionLiveAccess[Ref[Int], Ref[Int], Array[Int]],
-  @resources.BackedPreparationAdmission[Array[Int]],
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  @resources.BackedExecutionLiveAccess[Ref[Int32], Ref[Int32], Array[Int32]],
+  @resources.BackedPreparationAdmission[Array[Int32]],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
 ) {
   let limits = client_local_preparation_initial_limits(
     client_local_resource_policy(),
@@ -335,7 +335,9 @@ test "backed Request demand retains exact funded snapshot and refuses unfunded s
   assert_eq(retained.reserved_retention_bytes, controls + data)
   assert_eq(retained.reserved_execution_bytes, data)
   assert_true(
-    (Ok(parse_request_query_syntax(parent, input, "SELECT 7 AS n", @frontend.Sql)) catch {
+    (Ok(
+      parse_request_query_syntax(parent, input, "SELECT 7 AS n", @frontend.Sql),
+    ) catch {
       issue => Err(issue)
     })
     is Err(Request(Capacity(_))),

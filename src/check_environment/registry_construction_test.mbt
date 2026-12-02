@@ -17,10 +17,22 @@ test "registry construction geometry reuses original member metadata and indepen
     }),
   )
   let registry = @check_environment.check_contract_registry(wire, caps()).unwrap()
-  assert_true(physical_equal(@check_environment.contract_registry_environment(registry), wire))
+  assert_true(
+    physical_equal(
+      @check_environment.contract_registry_environment(registry),
+      wire,
+    ),
+  )
   assert_eq(@check_environment.contract_registry_usage(registry).2, 1)
-  assert_eq(@check_environment.contract_body_node_count(@check_environment.contract_at(registry, 0).unwrap()), 1)
-  let empty = @check_environment.observe_registry_construction_geometry(registry_wire([]))
+  assert_eq(
+    @check_environment.contract_body_node_count(
+      @check_environment.contract_at(registry, 0).unwrap(),
+    ),
+    1,
+  )
+  let empty = @check_environment.observe_registry_construction_geometry(
+    registry_wire([]),
+  )
   assert_eq(
     @check_environment.registry_construction_extent(empty),
     Some({
@@ -32,11 +44,19 @@ test "registry construction geometry reuses original member metadata and indepen
     }),
   )
   assert_true(
-    @check_environment.registry_construction_extent({ members: -1, max_nodes: 0, max_fields: 0, })
+    @check_environment.registry_construction_extent({
+      members: -1,
+      max_nodes: 0,
+      max_fields: 0,
+    })
     is None,
   )
   assert_true(
-    @check_environment.registry_construction_extent({ members: 1, max_nodes: 1, max_fields: 2, })
+    @check_environment.registry_construction_extent({
+      members: 1,
+      max_nodes: 1,
+      max_fields: 2,
+    })
     is None,
   )
 }
@@ -61,10 +81,13 @@ test "registry geometry keeps wide invalid envelope key path and largest finite 
     new="{\"a\":0,\"aa\":0,\"ab\":0,",
   )
   let invalid_wire = registry_wire([invalid])
-  let invalid_geometry = @check_environment.observe_registry_construction_geometry(invalid_wire)
+  let invalid_geometry = @check_environment.observe_registry_construction_geometry(
+    invalid_wire,
+  )
   assert_eq(invalid_geometry, { members: 1, max_nodes: 10, max_fields: 9, })
   assert_true(
-    @check_environment.check_contract_registry(invalid_wire, caps()) is Err(InvalidEnvelope(0)),
+    @check_environment.check_contract_registry(invalid_wire, caps())
+    is Err(InvalidEnvelope(0)),
   )
   let wide = @check_environment.registry_construction_extent({
     members: 1,

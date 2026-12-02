@@ -1,5 +1,5 @@
 ///|
-fn filter_scale(count : Int, keep : Bool) -> Unit raise {
+fn filter_scale(count : Int32, keep : Bool) -> Unit raise {
   let owner = row_owner(",{\"filter\":\"a > 0\"}")
   let template = row_capture(owner)
   let input = {

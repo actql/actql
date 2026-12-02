@@ -1,51 +1,51 @@
 ///|
 #borrow(path)
-extern "C" fn slot_open_ffi(path : Bytes, length : Int) -> Int = "actql_executor_slot_open"
+extern "C" fn slot_open_ffi(path : Bytes, length : Int32) -> Int32 = "actql_executor_slot_open"
 
 ///|
-extern "C" fn slot_try_lock_ffi(descriptor : Int) -> Int = "actql_executor_slot_try_lock"
+extern "C" fn slot_try_lock_ffi(descriptor : Int32) -> Int32 = "actql_executor_slot_try_lock"
 
 ///|
 #borrow(path)
 extern "C" fn slot_verify_ffi(
-  descriptor : Int,
+  descriptor : Int32,
   path : Bytes,
-  length : Int,
-) -> Int = "actql_executor_slot_verify"
+  length : Int32,
+) -> Int32 = "actql_executor_slot_verify"
 
 ///|
-extern "C" fn slot_close_ffi(descriptor : Int) -> Int = "actql_executor_slot_close"
+extern "C" fn slot_close_ffi(descriptor : Int32) -> Int32 = "actql_executor_slot_close"
 
 ///|
 #borrow(executable, arguments)
 extern "C" fn slot_spawn_ffi(
   executable : Bytes,
-  executable_length : Int,
+  executable_length : Int32,
   arguments : Bytes,
-  arguments_length : Int,
-  descriptor : Int,
-  target_descriptor : Int,
-  input_descriptor : Int,
-) -> Int = "actql_executor_slot_spawn"
+  arguments_length : Int32,
+  descriptor : Int32,
+  target_descriptor : Int32,
+  input_descriptor : Int32,
+) -> Int32 = "actql_executor_slot_spawn"
 
 ///|
 #borrow(executable, arguments)
 extern "C" fn slot_spawn_duplex_ffi(
   executable : Bytes,
-  executable_length : Int,
+  executable_length : Int32,
   arguments : Bytes,
-  arguments_length : Int,
-  descriptor : Int,
-  target_descriptor : Int,
-  input_descriptor : Int,
-  output_descriptor : Int,
-) -> Int = "actql_executor_slot_spawn_duplex"
+  arguments_length : Int32,
+  descriptor : Int32,
+  target_descriptor : Int32,
+  input_descriptor : Int32,
+  output_descriptor : Int32,
+) -> Int32 = "actql_executor_slot_spawn_duplex"
 
 ///|
-extern "C" fn slot_wait_ffi(pid : Int, block : Int) -> Int = "actql_executor_slot_wait"
+extern "C" fn slot_wait_ffi(pid : Int32, block : Int32) -> Int32 = "actql_executor_slot_wait"
 
 ///|
-extern "C" fn slot_signal_ffi(pid : Int, signal_number : Int) -> Int = "actql_executor_slot_signal"
+extern "C" fn slot_signal_ffi(pid : Int32, signal_number : Int32) -> Int32 = "actql_executor_slot_signal"
 
 ///|
 extern "C" fn current_executable_ffi() -> Bytes = "actql_executor_slot_current_executable"
@@ -55,7 +55,7 @@ extern "C" fn current_executable_ffi() -> Bytes = "actql_executor_slot_current_e
 /// recreated while a Site runs. Every parent of the Site opens the same path.
 struct NativeExecutorSlot {
   path : String
-  mut descriptor : Int
+  mut descriptor : Int32
   mut acquired : Bool
 }
 
@@ -63,7 +63,7 @@ struct NativeExecutorSlot {
 /// A process started as the slot holder. It holds the slot lock, and so do
 /// its descendants, until the last of them exits.
 struct NativeExecutorSlotChild {
-  pid : Int
+  pid : Int32
   mut exit : NativeExecutorSlotExit?
 }
 
@@ -167,9 +167,9 @@ fn NativeExecutorSlot::spawn_holder_reading(
   self : NativeExecutorSlot,
   executable : String,
   arguments : Array[String],
-  input : Int,
-  scoped? : NativeScopedExecutorHolder? = None,
-  output? : Int = -1,
+  input : Int32,
+  scoped~ : NativeScopedExecutorHolder? = None,
+  output~ : Int32 = -1,
 ) -> Result[NativeExecutorSlotChild, NativeExecutorSlotIssue] {
   if self.descriptor < 0 {
     return Err(Closed)
@@ -229,7 +229,7 @@ fn NativeExecutorSlot::spawn_holder_reading(
 // One bookkeeping boundary for both original and selected physical launch.
 fn NativeExecutorSlot::record_spawn_result(
   self : NativeExecutorSlot,
-  pid : Int,
+  pid : Int32,
   scoped : NativeScopedExecutorHolder?,
 ) -> Result[NativeExecutorSlotChild, NativeExecutorSlotIssue] {
   if pid <= 0 {
@@ -310,7 +310,7 @@ pub fn NativeExecutorSlot::verify_current_hold(
 }
 
 ///|
-pub fn NativeExecutorSlotChild::pid(self : NativeExecutorSlotChild) -> Int {
+pub fn NativeExecutorSlotChild::pid(self : NativeExecutorSlotChild) -> Int32 {
   self.pid
 }
 
@@ -358,13 +358,13 @@ pub fn native_current_executable() -> Result[String, NativeExecutorSlotIssue] {
 }
 
 ///|
-extern "C" fn install_termination_ffi() -> Int = "actql_executor_slot_install_termination"
+extern "C" fn install_termination_ffi() -> Int32 = "actql_executor_slot_install_termination"
 
 ///|
-extern "C" fn termination_requested_ffi() -> Int = "actql_executor_slot_termination_requested"
+extern "C" fn termination_requested_ffi() -> Int32 = "actql_executor_slot_termination_requested"
 
 ///|
-extern "C" fn sleep_ms_ffi(milliseconds : Int) = "actql_executor_slot_sleep_ms"
+extern "C" fn sleep_ms_ffi(milliseconds : Int32) = "actql_executor_slot_sleep_ms"
 
 ///|
 /// Record SIGTERM and SIGINT instead of exiting at once, so a resident loop
@@ -380,7 +380,7 @@ pub fn native_termination_requested() -> Bool {
 
 ///|
 /// Wait, returning early when termination is requested.
-pub fn native_wait_milliseconds(milliseconds : Int) -> Unit {
+pub fn native_wait_milliseconds(milliseconds : Int32) -> Unit {
   sleep_ms_ffi(milliseconds)
 }
 
@@ -388,10 +388,10 @@ pub fn native_wait_milliseconds(milliseconds : Int) -> Unit {
 #borrow(path, line)
 extern "C" fn append_line_ffi(
   path : Bytes,
-  path_length : Int,
+  path_length : Int32,
   line : Bytes,
-  line_length : Int,
-) -> Int = "actql_executor_slot_append_line"
+  line_length : Int32,
+) -> Int32 = "actql_executor_slot_append_line"
 
 ///|
 /// Append `line` and a newline to `path` and sync it before returning.
@@ -412,7 +412,7 @@ pub fn native_append_evidence_line(path : String, line : String) -> Bool {
 
 ///|
 #borrow(line)
-extern "C" fn write_stdout_line_ffi(line : Bytes, length : Int) -> Int = "actql_executor_slot_write_stdout_line"
+extern "C" fn write_stdout_line_ffi(line : Bytes, length : Int32) -> Int32 = "actql_executor_slot_write_stdout_line"
 
 ///|
 /// Write one progress line to standard output without buffering. The line
@@ -430,29 +430,29 @@ pub fn NativeExecutorSlot::is_open(self : NativeExecutorSlot) -> Bool {
 }
 
 ///|
-extern "C" fn open_channel_ffi() -> Int = "actql_executor_slot_open_channel"
+extern "C" fn open_channel_ffi() -> Int32 = "actql_executor_slot_open_channel"
 
 ///|
 #borrow(line)
 extern "C" fn channel_write_ffi(
-  descriptor : Int,
-  inspection_descriptor : Int,
+  descriptor : Int32,
+  inspection_descriptor : Int32,
   line : Bytes,
-  length : Int,
-  offset : Int,
-) -> Int = "actql_executor_slot_channel_write"
+  length : Int32,
+  offset : Int32,
+) -> Int32 = "actql_executor_slot_channel_write"
 
 ///|
-extern "C" fn read_input_line_ffi(max_bytes : Int) -> Bytes = "actql_executor_slot_read_input_line"
+extern "C" fn read_input_line_ffi(max_bytes : Int32) -> Bytes = "actql_executor_slot_read_input_line"
 
 ///|
 /// The control process's end of a channel to one holder.
 struct NativeHolderChannel {
-  mut descriptor : Int
-  mut inspection_descriptor : Int
+  mut descriptor : Int32
+  mut inspection_descriptor : Int32
   child : NativeExecutorSlotChild
   mut pending_frame : (String, Bytes)?
-  mut offset : Int
+  mut offset : Int32
   mut close_unknown : Bool
 }
 
@@ -534,7 +534,7 @@ pub(all) enum NativeHolderInput {
 
 ///|
 /// In a holder: block until the next line from the control process.
-pub fn native_read_holder_input(max_bytes : Int) -> NativeHolderInput {
+pub fn native_read_holder_input(max_bytes : Int32) -> NativeHolderInput {
   let bytes = read_input_line_ffi(max_bytes)
   if bytes.length() < 1 {
     return InputInvalid
@@ -552,7 +552,7 @@ pub fn native_read_holder_input(max_bytes : Int) -> NativeHolderInput {
 }
 
 ///|
-extern "C" fn kill_self_ffi() -> Int = "actql_executor_slot_kill_self"
+extern "C" fn kill_self_ffi() -> Int32 = "actql_executor_slot_kill_self"
 
 ///|
 /// Acceptance evidence only: end this process at once with SIGKILL, running

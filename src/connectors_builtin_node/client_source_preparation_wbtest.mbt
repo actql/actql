@@ -33,7 +33,7 @@ test "Source-free UNNEST probe rejection is an input violation before submission
   assert_true(
     issue
     is QueryLowering(
-      ExpressionTyping({ kind: UnknownParameter("missing"), .. })
+      ExpressionTyping({ kind: UnknownParameter("missing"), .. }),
     ),
   )
   assert_eq(
@@ -151,10 +151,10 @@ test "checked Subgraph support gap retains its original implementation-limit cat
         LocalProgram(
           Pipeline(
             _,
-            { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. }
-          )
-        )
-      )
+            { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. },
+          ),
+        ),
+      ),
     ),
   )
   assert_eq(
@@ -178,11 +178,11 @@ test "checked Subgraph support gap retains its original implementation-limit cat
         LocalProgram(
           Pipeline(
             _,
-            { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. }
-          )
+            { kind: GraphMatch(Structure(UnsupportedGraphOperation)), .. },
+          ),
         ),
-        _
-      )
+        _,
+      ),
     ),
   )
   assert_eq(

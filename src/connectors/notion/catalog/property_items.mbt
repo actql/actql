@@ -2,13 +2,13 @@
 /// Bounded response/cursor history; not an installation, grant or reservation.
 pub(all) struct NotionPropertyItemLimits {
   metadata : NotionDatabaseLimits
-  max_pages : Int
-  max_items : Int
-  max_total_bytes : Int
-  max_total_nodes : Int
-  max_total_text_bytes : Int
-  max_cursor_bytes : Int
-  max_work : Int
+  max_pages : Int32
+  max_items : Int32
+  max_total_bytes : Int32
+  max_total_nodes : Int32
+  max_total_text_bytes : Int32
+  max_cursor_bytes : Int32
+  max_work : Int32
 }
 
 ///|
@@ -57,15 +57,15 @@ pub struct NotionPropertyItemPage {
   priv request : NotionPropertyItemRequest
   priv original : @decode.Cursor
   priv raw : Bytes
-  priv items : Array[(@decode.Cursor, String, Int)]
+  priv items : Array[(@decode.Cursor, String, Int32)]
   priv next_cursor : String?
-  priv pages : Int
-  priv total_items : Int
-  priv total_bytes : Int
-  priv total_nodes : Int
-  priv total_text : Int
-  priv value_text_bytes : Int
-  priv remaining_work : Int
+  priv pages : Int32
+  priv total_items : Int32
+  priv total_bytes : Int32
+  priv total_nodes : Int32
+  priv total_text : Int32
+  priv value_text_bytes : Int32
+  priv remaining_work : Int32
 }
 
 ///|
@@ -133,7 +133,7 @@ fn property_item_limits_valid(limits : NotionPropertyItemLimits) -> Bool {
 ///|
 pub fn start_notion_property_item_request(
   row : OriginalNotionQueryRow,
-  property_index : Int,
+  property_index : Int32,
   limits : NotionPropertyItemLimits,
 ) -> Result[NotionPropertyItemRequest, NotionPropertyItemIssue] {
   if !property_item_limits_valid(limits) {
@@ -156,7 +156,7 @@ pub fn start_notion_property_item_request(
 pub fn notion_property_item_request_matches(
   request : NotionPropertyItemRequest,
   row : OriginalNotionQueryRow,
-  property_index : Int,
+  property_index : Int32,
 ) -> Bool {
   if !property_item_request_is_original(request) {
     return false
@@ -178,9 +178,9 @@ pub fn notion_property_item_request_matches(
 /// from this original row/property and sends only the returned cursor value.
 pub fn notion_property_item_request_wire(
   request : NotionPropertyItemRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionPropertyItemIssue] {
   if !property_item_request_is_original(request) {
     return Err(ForeignOriginal)
@@ -213,8 +213,8 @@ pub fn notion_property_item_request_wire(
 fn property_item_value(
   cursor : @decode.Cursor,
   kind : String,
-  max_bytes : Int,
-) -> Result[(@decode.Cursor, String, Int), NotionPropertyItemIssue] {
+  max_bytes : Int32,
+) -> Result[(@decode.Cursor, String, Int32), NotionPropertyItemIssue] {
   guard @decode.open_object(cursor) is Ok(value) else {
     return Err(InvalidItem)
   }
@@ -455,9 +455,9 @@ pub fn next_notion_property_item_request(
 pub fn admit_notion_completed_property(
   binding : NotionDataSourceReadContracts,
   terminal : NotionPropertyItemPage,
-  column_index : Int,
+  column_index : Int32,
   limits : @admitted.Limits,
-) -> Result[(@admitted.CheckedValue, Int, Int), NotionPropertyItemIssue] {
+) -> Result[(@admitted.CheckedValue, Int32, Int32), NotionPropertyItemIssue] {
   if !property_item_page_is_original(terminal) {
     return Err(ForeignOriginal)
   }
@@ -491,7 +491,7 @@ fn admit_property_item_chain(
   contract : @contract.Contract,
   original_value : @decode.Cursor,
   limits : @admitted.Limits,
-) -> Result[(@admitted.CheckedValue, Int, Int), NotionPropertyItemIssue] {
+) -> Result[(@admitted.CheckedValue, Int32, Int32), NotionPropertyItemIssue] {
   if !property_item_page_is_original(terminal) {
     return Err(ForeignOriginal)
   }
@@ -587,11 +587,11 @@ fn admit_property_item_chain(
 pub fn notion_completed_property_wire(
   binding : NotionDataSourceReadContracts,
   terminal : NotionPropertyItemPage,
-  column_index : Int,
+  column_index : Int32,
   limits : @admitted.Limits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, NotionPropertyItemIssue] {
   let (value, _, _) = match
     admit_notion_completed_property(binding, terminal, column_index, limits) {
@@ -625,7 +625,7 @@ pub fn notion_property_item_page_original(
 ///|
 pub fn notion_property_item_page_original_wire(
   page : NotionPropertyItemPage,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, NotionPropertyItemIssue] {
   if !property_item_page_is_original(page) {
     return Err(ForeignOriginal)
@@ -644,7 +644,7 @@ pub fn notion_property_item_page_original_wire(
 pub fn start_notion_column_property_item_request(
   binding : NotionDataSourceReadContracts,
   row : OriginalNotionQueryRow,
-  column_index : Int,
+  column_index : Int32,
   limits : NotionPropertyItemLimits,
 ) -> Result[NotionPropertyItemRequest, NotionPropertyItemIssue] {
   if !property_item_limits_valid(limits) {
@@ -679,7 +679,7 @@ pub fn start_notion_column_property_item_request(
 pub fn notion_property_item_request_matches_binding(
   request : NotionPropertyItemRequest,
   binding : NotionDataSourceReadContracts,
-  column_index : Int,
+  column_index : Int32,
 ) -> Bool {
   if !property_item_request_is_original(request) {
     return false

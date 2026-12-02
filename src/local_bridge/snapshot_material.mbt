@@ -11,11 +11,11 @@ pub fn completed_graph_snapshot_material(
   storage_limits : @graph_storage.Limits,
   snapshot_limits : @snapshot.Limits,
   read_limits : @decode.Limits,
-  maximum_bytes : Int,
-  maximum_frame_bytes : Int,
+  maximum_bytes : Int32,
+  maximum_frame_bytes : Int32,
   workspace_bytes : Int64,
   available : () -> Bool,
-  reference_issuer? : @value.ReferenceIssuer? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
 ) -> Result[@lifecycle.Material, GraphBridgeIssue] {
   let reference = @graph.completed_carrier_reference(source)
   if !@lifecycle.completion_reference_matches_port(reference, owner, target) ||

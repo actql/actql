@@ -2,9 +2,9 @@
 /// One bounded original read-material representation. These are structural
 /// codec limits, not a phase reservation or installation authority.
 pub(all) struct NotionReadSnapshotLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -153,7 +153,7 @@ pub fn capture_notion_database_read_snapshot(
 fn read_snapshot_text(
   root : @decode.ObjectView,
   key : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, NotionReadSnapshotIssue] {
   guard @decode.field(root, key) is Present(value) &&
     @decode.text(value) is Ok(text) else {

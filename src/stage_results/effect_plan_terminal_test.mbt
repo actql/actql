@@ -3,7 +3,7 @@ fn effect_plan_rules(
   effect : String,
   kind : String,
   selector : String,
-  write_fields? : String = "[\"Name\"]",
+  write_fields~ : String = "[\"Name\"]",
 ) -> @stage_results.EffectMappingRules {
   let (checked, headers) = effect_binding_inputs(effect)
   let bindings = @stage_results.bind_effect_results(headers, checked, 12).unwrap()
@@ -30,11 +30,16 @@ fn effect_plan_rule(
   kind : String,
   selector : String,
 ) -> @stage_results.EffectMappingRuleBinding {
-  @stage_results.effect_mapping_rule_at(effect_plan_rules(effect, kind, selector), 0).unwrap()
+  @stage_results.effect_mapping_rule_at(
+    effect_plan_rules(effect, kind, selector),
+    0,
+  ).unwrap()
 }
 
 ///|
-fn effect_plan_test_limits(max_bytes? : Int = 1024) -> @stage_results.EffectPlanIdentityLimits {
+fn effect_plan_test_limits(
+  max_bytes~ : Int32 = 1024,
+) -> @stage_results.EffectPlanIdentityLimits {
   { max_work: 20, max_fields: 10, max_bytes, max_nodes: 40, max_depth: 8, }
 }
 
@@ -42,7 +47,8 @@ fn effect_plan_test_limits(max_bytes? : Int = 1024) -> @stage_results.EffectPlan
 test "Plan terminal selection retains the exact checked Result owner" {
   let update = "{\"member\":{\"update\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"r\"},\"id\":\"amount\",\"set\":{\"Name\":{\"field\":\"amount\"}}}}}"
   let rules = effect_plan_rules(update, "update", "id")
-  let terminal = match @stage_results.effect_plan_terminal_for_member(rules, 0, 1, 10) {
+  let terminal = match
+    @stage_results.effect_plan_terminal_for_member(rules, 0, 1, 10) {
     Ok(Some(value)) => value
     Ok(None) => fail("missing checked Plan")
     Err(InvalidLimits) => fail("invalid Plan limits")
@@ -79,8 +85,12 @@ test "checked update lowers to an independently pinned AoA effect plan" {
     common +
     ",\"id\":\"amount\",\"set\":{\"Name\":{\"field\":\"amount\"}}}}}"
   let rule = effect_plan_rule(update, "update", "id")
-  let terminal = @stage_results.prepare_effect_plan_terminal(rule, 1).unwrap().unwrap()
-  assert_true(physical_equal(@stage_results.effect_plan_terminal_rule(terminal), rule))
+  let terminal = @stage_results.prepare_effect_plan_terminal(rule, 1)
+    .unwrap()
+    .unwrap()
+  assert_true(
+    physical_equal(@stage_results.effect_plan_terminal_rule(terminal), rule),
+  )
   assert_eq(@stage_results.effect_plan_terminal_source_result(terminal), "r")
   let expected = "{\"output\":\"intent\",\"sources\":{\"r\":{\"sort\":\"relation\"}},\"steps\":[{\"id\":\"intent\",\"in\":[\"r\"],\"op\":\"EFFECT.plan\",\"params\":{\"entity\":\"connector://crm/account\",\"field_map\":{\"Name\":\"amount\"},\"op\":\"update\",\"selector\":\"byId\",\"selector_field\":\"amount\"}}],\"version\":\"aoa-pipeline/0.1\"}"
   let out = @encode.writer(1024, 40, 8)
@@ -90,7 +100,10 @@ test "checked update lowers to an independently pinned AoA effect plan" {
     @stage_results.effect_plan_pipeline_cid(terminal, 1024, 40, 8),
     "sha256:fea978018b2bbacd9466aace2c629b7012bc106dade254480242d501d557351d",
   )
-  assert_eq(@stage_results.prepare_effect_plan_terminal(rule, 0).unwrap_err(), FieldLimit)
+  assert_eq(
+    @stage_results.prepare_effect_plan_terminal(rule, 0).unwrap_err(),
+    FieldLimit,
+  )
 }
 
 ///|
@@ -119,7 +132,10 @@ test "id and match share the plan but not the authored authority" {
     @stage_results.effect_plan_pipeline_cid(second, 1024, 40, 8),
   )
   assert_true(
-    @stage_results.prepare_effect_plan_terminal(effect_plan_rule(id, "update", "id"), -1).unwrap_err() ==
+    @stage_results.prepare_effect_plan_terminal(
+      effect_plan_rule(id, "update", "id"),
+      -1,
+    ).unwrap_err() ==
     InvalidLimits,
   )
 }
@@ -233,10 +249,14 @@ test "two member plans consume one aggregate identity budget" {
     @stage_results.effect_result_binding_count(bindings),
   ).unwrap()
   let rules = @stage_results.bind_effect_mapping_rules(shapes, 100).unwrap()
-  let first_plan = @stage_results.effect_plan_terminal_for_member(rules, 0, 1, 10)
+  let first_plan = @stage_results.effect_plan_terminal_for_member(
+      rules, 0, 1, 10,
+    )
     .unwrap()
     .unwrap()
-  let second_plan = @stage_results.effect_plan_terminal_for_member(rules, 1, 1, 10)
+  let second_plan = @stage_results.effect_plan_terminal_for_member(
+      rules, 1, 1, 10,
+    )
     .unwrap()
     .unwrap()
   assert_eq(@stage_results.effect_plan_terminal_source_result(first_plan), "r")

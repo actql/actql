@@ -4,7 +4,7 @@
 /// Ownership and contract checks remain in prepare_sequence_with_importers.
 fn[T : RelationRows] charge_completed_rows(
   source : T,
-  remaining_rows : Int,
+  remaining_rows : Int32,
   control : ControlBudget,
   budget : ValueBudget,
 ) -> Bool {

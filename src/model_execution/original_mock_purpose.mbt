@@ -9,7 +9,7 @@ priv struct OriginalMockPurpose {
   limits : ModelExecutionLimits
   mut publication_retained : Int64
   mut publication_execution : Int64
-  mut publication_planning : Int
+  mut publication_planning : Int32
   outcome : (
     @publication_host.ClientWholeModelOutcomeRecorder,
     @relation.InferOutcomeIssuer,
@@ -159,7 +159,7 @@ fn check_original_mock_capacity(
   state : ModelState,
   retained : Int64,
   execution : Int64,
-  reserve_quantities? : Bool = false,
+  reserve_quantities~ : Bool = false,
 ) -> Result[Unit, ModelExecutionIssue] {
   guard state.original_startup is Some(startup) &&
     startup.shared_mock is Some(purpose) else {
@@ -337,9 +337,9 @@ fn check_original_mock_attempt_capacity(
 // not their union by row/slot. This restriction issues no resource allowance.
 fn check_original_mock_attempt_budget(
   bound : @resources.LedgerLimits,
-  reservations : Int,
-  restored : Int,
-  unknown : Int,
+  reservations : Int32,
+  restored : Int32,
+  unknown : Int32,
   transfer : Int64,
 ) -> Result[Unit, ModelExecutionIssue] {
   if reservations < 0 || restored < 0 || unknown < 0 || transfer < 0L {
@@ -371,7 +371,7 @@ fn check_original_mock_attempt_budget(
 ///|
 fn check_original_mock_saved_attempt(
   state : ModelState,
-  slot : Int,
+  slot : Int32,
 ) -> Result[Unit, ModelExecutionIssue] {
   guard state.original_startup is Some(startup) &&
     startup.shared_mock is Some(purpose) else {

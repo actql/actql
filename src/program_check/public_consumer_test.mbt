@@ -1,10 +1,10 @@
 ///|
 // Public test-package setup: no private constructor or reissued checked handle.
 fn public_program_fixture(
-  generated? : Bool = false,
-  repeated? : Bool = false,
-  max_work? : Int = 10000000,
-  document? : Bool = false,
+  generated~ : Bool = false,
+  repeated~ : Bool = false,
+  max_work~ : Int32 = 10000000,
+  document~ : Bool = false,
 ) -> @program_check.CheckedProgram raise {
   let (text, program, environment, evidence, limits) = public_input_fixture(
     generated~,
@@ -78,9 +78,9 @@ fn public_effect_preview_member(
   id : String,
   mapping_cid : String,
   placeholder : String,
-  max_items? : Int = 1,
-  target_cid? : String? = None,
-  source_name? : String? = None,
+  max_items~ : Int32 = 1,
+  target_cid~ : String? = None,
+  source_name~ : String? = None,
 ) -> String {
   let cid = "sha256:" + "a".repeat(64)
   let effect_identity_cid = "sha256:" +
@@ -125,17 +125,17 @@ fn public_effect_preview_member(
 fn public_effect_preview_for_static(
   candidate : @program_check.EffectProgramStaticCandidate,
   mapping_cid : String,
-  definition_cid? : String? = None,
-  semantics_cid? : String? = None,
-  environment_cid? : String? = None,
-  run_cid? : String? = None,
-  plan_cid? : String? = None,
-  invocation_cid? : String? = None,
-  first_max_items? : Int = 1,
-  second_max_items? : Int = 1,
-  first_target_cid? : String? = None,
-  second_target_cid? : String? = None,
-  reverse_members? : Bool = false,
+  definition_cid~ : String? = None,
+  semantics_cid~ : String? = None,
+  environment_cid~ : String? = None,
+  run_cid~ : String? = None,
+  plan_cid~ : String? = None,
+  invocation_cid~ : String? = None,
+  first_max_items~ : Int32 = 1,
+  second_max_items~ : Int32 = 1,
+  first_target_cid~ : String? = None,
+  second_target_cid~ : String? = None,
+  reverse_members~ : Bool = false,
 ) -> @run_publication.EffectPreviewIdentity {
   let cid = "sha256:" + "a".repeat(64)
   let definition = definition_cid.unwrap_or(
@@ -242,8 +242,8 @@ fn public_effect_preview_for_static(
 ///|
 fn public_effect_run_fixture(
   candidate : @program_check.EffectProgramStaticCandidate,
-  semantics_cid? : String? = None,
-  environment_cid? : String? = None,
+  semantics_cid~ : String? = None,
+  environment_cid~ : String? = None,
 ) -> (
   @run_publication.RunPublicationAdmission,
   @run_publication.PublicationContract,
@@ -554,10 +554,10 @@ test "Effect computation candidate retains owners without admitting execution" {
 ///|
 fn public_effect_mapping_closure(
   generated : Bool,
-  static_only? : Bool = false,
-  split_source? : Bool = false,
-  split_intermediate? : Bool = false,
-  split_before? : Bool = false,
+  static_only~ : Bool = false,
+  split_source~ : Bool = false,
+  split_intermediate~ : Bool = false,
+  split_before~ : Bool = false,
 ) -> Unit raise {
   let (plain, _, _, evidence, base_limits) = public_input_fixture(generated~)
   // A new-profile Graph boundary keeps the Effect binding regression without
@@ -1489,18 +1489,18 @@ test "Values-root Effect Run keeps its checked owner through capture" {
 
 ///|
 fn public_input_fixture(
-  generated? : Bool = false,
-  repeated? : Bool = false,
-  analytic_policy? : Bool = false,
-  graph_policy? : Bool = false,
-  text_policy? : (String, String)? = None,
-  text_profile? : Bool = true,
-  lexical_selection? : (String, String)? = None,
-  lexical_profile? : Bool = false,
-  calendar_selection? : (String, String)? = None,
-  calendar_profile? : Bool = false,
-  numeric_profile? : @numeric.Profile? = None,
-  temporal_join_step? : Int? = None,
+  generated~ : Bool = false,
+  repeated~ : Bool = false,
+  analytic_policy~ : Bool = false,
+  graph_policy~ : Bool = false,
+  text_policy~ : (String, String)? = None,
+  text_profile~ : Bool = true,
+  lexical_selection~ : (String, String)? = None,
+  lexical_profile~ : Bool = false,
+  calendar_selection~ : (String, String)? = None,
+  calendar_profile~ : Bool = false,
+  numeric_profile~ : @numeric.Profile? = None,
+  temporal_join_step~ : Int32? = None,
 ) -> (
   String,
   @syntax.Program,
@@ -1819,7 +1819,7 @@ test "external consumer receives the exact checked Result owner" {
 }
 
 ///|
-fn public_source_limits(stage_count : Int) -> @program_check.CompileLimits {
+fn public_source_limits(stage_count : Int32) -> @program_check.CompileLimits {
   {
     work: 10000000,
     artifacts: { bytes: 1000000, nodes: 100000, depth: 100, },

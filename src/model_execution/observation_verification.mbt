@@ -3,9 +3,9 @@
 /// The per-record wire ceiling bounds the existing flat structural matcher
 /// inside one step; the complete call inventory is never drained in a step.
 pub(all) struct ModelObservationVerificationLimits {
-  max_slots : Int
-  max_slot_wire_units : Int
-  max_work : Int
+  max_slots : Int32
+  max_slot_wire_units : Int32
+  max_work : Int32
 }
 
 ///|
@@ -13,10 +13,10 @@ struct ModelObservationVerificationState {
   capture : VerifiedModelCapture
   observation : @publication.RunEvidenceValue
   mut records : Array[@publication.RunEvidenceValue]
-  count : Int
+  count : Int32
   limits : ModelObservationVerificationLimits
-  mut index : Int
-  mut work : Int
+  mut index : Int32
+  mut work : Int32
 }
 
 ///|
@@ -90,7 +90,7 @@ pub fn start_model_observation_verification(
 ///|
 fn advance_model_observation_verification_step(
   state : ModelObservationVerificationState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[Unit, ModelExecutionIssue] {
   if @bounded.stop_requested(reader) is Some(reason) {
@@ -136,7 +136,7 @@ fn advance_model_observation_verification_step(
 ///|
 pub fn advance_model_observation_verification(
   active : ModelObservationVerification,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[(Bool, Int64), ModelExecutionIssue] {
   match @bounded.advance(active.session, active.token, quantum) {
     Err(issue) => Err(Session(issue))

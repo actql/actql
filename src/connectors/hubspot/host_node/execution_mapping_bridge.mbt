@@ -15,16 +15,16 @@ pub fn hubspot_prepare_execution_mapping(
   connector_id : String,
   manifest_cid : String,
   resource : String,
-  kind : Int,
+  kind : Int32,
   key : String,
   fields : Array[String],
   sources : Array[@catalog.MappingSource],
-  max_properties : Int,
-  max_fields : Int,
-  max_name_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_properties : Int32,
+  max_fields : Int32,
+  max_name_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@catalog.ExecutionMapping, @catalog.MappingIssue] {
   let operation = match (kind, key) {
     (0, "") => @catalog.Create
@@ -88,7 +88,7 @@ pub fn hubspot_execution_mapping_fields(
 pub fn hubspot_recheck_execution_mapping(
   value : @catalog.ExecutionMapping,
   current : @catalog.PropertyCatalog,
-  max_properties : Int,
+  max_properties : Int32,
 ) -> Result[Unit, @catalog.PropertyIssue] {
   @catalog.recheck_execution_mapping(value, current, max_properties)
 }
@@ -99,18 +99,18 @@ pub fn hubspot_prepare_execution_write_body(
   value : @catalog.ExecutionMapping,
   current : @catalog.PropertyCatalog,
   bytes : Bytes,
-  max_properties : Int,
-  max_input_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_fields : Int,
-  max_name_bytes : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_comparison_work : Int,
-  max_output_bytes : Int,
-  max_output_nodes : Int,
-  max_output_depth : Int,
+  max_properties : Int32,
+  max_input_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_fields : Int32,
+  max_name_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_comparison_work : Int32,
+  max_output_bytes : Int32,
+  max_output_nodes : Int32,
+  max_output_depth : Int32,
 ) -> Result[@catalog.WriteBody, @catalog.MappingIssue] {
   @catalog.prepare_execution_write_body(value, current, bytes, max_properties, {
     max_input_bytes,

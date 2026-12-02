@@ -75,11 +75,11 @@ pub fn issue_client_effect_local_manifest(
   owner : PreparedClientEffectComputation,
   invocation : ClientEffectLocalInvocation,
   artifacts : Array[ClientEffectLocalResultArtifact],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  funding? : (
-    (Int, Int, Int) -> Bool,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  funding~ : (
+    (Int32, Int32, Int32) -> Bool,
     (@encode.EncodingConstructionGeometry) -> Bool,
   )? = None,
 ) -> Result[ClientEffectLocalManifest, ClientEffectLocalManifestIssue] {
@@ -117,7 +117,7 @@ pub fn issue_client_effect_local_manifest(
       artifacts.copy()
     }
   }
-  let table_members : Map[String, Int] = Map([])
+  let table_members : Map[String, Int32] = Map([])
   for index in 0..<header_count {
     let header = @syntax.effect_header_at(headers, index).unwrap()
     if @syntax.effect_header_stage(header) == invocation.unit &&
@@ -375,9 +375,9 @@ pub fn client_effect_local_manifest_matches(
 pub fn client_effect_local_manifest_construction_geometry(
   invocation : ClientEffectLocalInvocation,
   artifacts : Array[ClientEffectLocalResultArtifact],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @encode.EncodingConstructionGeometry,
   ClientEffectLocalManifestIssue,

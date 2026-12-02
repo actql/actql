@@ -44,7 +44,16 @@ pub fn observe_installed_original_dispatch_failure(
   value : ClientOriginalExplanationCapture,
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
 ) -> Result[
-  (String, String, Int, Int, Bool, Bool, FixedArray[(Int, String?)], String)?,
+  (
+    String,
+    String,
+    Int32,
+    Int32,
+    Bool,
+    Bool,
+    FixedArray[(Int32, String?)],
+    String,
+  )?,
   ClientOriginalExplanationCaptureIssue,
 ] {
   guard !value.dispatch_failure_observed &&
@@ -93,7 +102,7 @@ pub fn observe_installed_original_dispatch_failure(
   } else {
     0
   }
-  let count = Int::min(8, total)
+  let count = Int32::min(8, total)
   let complete = has_report && @strategy.strategy_report_complete(captured)
   let (retained, execution) = match
     @resources.preparation_body_borrow_reserved_extents(holder) {

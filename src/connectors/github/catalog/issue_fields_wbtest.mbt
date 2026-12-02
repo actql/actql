@@ -2,7 +2,7 @@
 fn field_connection(
   field : String,
   values : Array[String],
-  total : Int,
+  total : Int32,
   next : String?,
 ) -> String {
   let item = if field == "assignees" { "login" } else { "name" }
@@ -15,7 +15,7 @@ fn field_connection(
     {
       "totalCount": Json(total),
       "pageInfo": {
-        "hasNextPage": Json((next is Some(_))),
+        "hasNextPage": Json(next is Some(_)),
         "endCursor": match next {
           Some(value) => Json(value)
           None => Json::null()
@@ -55,7 +55,7 @@ fn fields_read() -> IssuePageRead {
 fn field_response(
   field : String,
   values : Array[String],
-  total : Int,
+  total : Int32,
   next : String?,
 ) -> String {
   "{\"data\":{\"node\":{\"__typename\":\"Repository\",\"id\":\"R_A\"," +

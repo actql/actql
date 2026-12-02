@@ -21,7 +21,10 @@ test "constructor key columns retain component order types and detached names" {
     @carrier_contract.graph_element_definition_key_column_at(definition, 1),
     Some("tenant_key"),
   )
-  assert_true(@carrier_contract.graph_element_definition_key_column_at(definition, 2) is None)
+  assert_true(
+    @carrier_contract.graph_element_definition_key_column_at(definition, 2)
+    is None,
+  )
   assert_true(
     @carrier_contract.graph_element_definition_key_at(definition, 0).unwrap().shape
     is @value.Number,
@@ -30,13 +33,20 @@ test "constructor key columns retain component order types and detached names" {
     @carrier_contract.graph_element_definition_key_at(definition, 1).unwrap().shape
     is @value.Text(_),
   )
-  assert_false(@carrier_contract.graph_element_definition_key_at(definition, 0).unwrap().nullable)
+  assert_false(
+    @carrier_contract.graph_element_definition_key_at(definition, 0).unwrap().nullable,
+  )
 }
 
 ///|
 test "key column correspondence rejects missing components duplicate names and limits" {
   let number = @value.primitive(NumberType, nullable=false)
-  let properties = @carrier_contract.rows([], field_set=Closed, max_fields=0, max_name_bytes=0).unwrap()
+  let properties = @carrier_contract.rows(
+    [],
+    field_set=Closed,
+    max_fields=0,
+    max_name_bytes=0,
+  ).unwrap()
   for columns in [["one"], ["one", "ONE"], ["one", "e\u0301"]] {
     assert_true(
       @carrier_contract.graph_node_definition(

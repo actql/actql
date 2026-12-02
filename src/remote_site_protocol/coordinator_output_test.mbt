@@ -8,7 +8,9 @@ fn coordinator_with_output_dispatch(
   ).unwrap()
   ignore(
     @remote_site_protocol.commit_coordinator_dispatch_intent(
-      @remote_site_protocol.prepare_coordinator_dispatch_intent(journal, request).unwrap(),
+      @remote_site_protocol.prepare_coordinator_dispatch_intent(
+        journal, request,
+      ).unwrap(),
       true,
     ).unwrap(),
   )
@@ -22,7 +24,10 @@ test "Coordinator output success follows durable intent and unknown state" {
   let admission = @remote_site_protocol.prepare_coordinator_output_intent(
     journal, output, payload_request, transfer_request,
   ).unwrap()
-  assert_eq(@remote_site_protocol.coordinator_output_intent_kind(admission), NewDispatch)
+  assert_eq(
+    @remote_site_protocol.coordinator_output_intent_kind(admission),
+    NewDispatch,
+  )
   assert_true(
     @remote_site_protocol.commit_coordinator_output_intent(admission, false)
     is Err(DurabilityUnconfirmed),
@@ -33,7 +38,9 @@ test "Coordinator output success follows durable intent and unknown state" {
       ).unwrap(),
       true,
     ).unwrap().1
-  assert_eq(@remote_site_protocol.coordinator_output_record_status(record), ["0", "0", ""])
+  assert_eq(@remote_site_protocol.coordinator_output_record_status(record), [
+    "0", "0", "",
+  ])
   assert_eq(
     @remote_site_protocol.coordinator_output_initial_poll_json(record),
     @remote_site_protocol.remote_poll_output_plan_json(
@@ -47,9 +54,12 @@ test "Coordinator output success follows durable intent and unknown state" {
       true,
     ).unwrap(),
   )
-  assert_eq(@remote_site_protocol.coordinator_output_record_status(record), ["1", "1", ""])
+  assert_eq(@remote_site_protocol.coordinator_output_record_status(record), [
+    "1", "1", "",
+  ])
   assert_true(
-    @remote_site_protocol.coordinator_output_initial_poll_json(record) is Err(InvalidTransition),
+    @remote_site_protocol.coordinator_output_initial_poll_json(record)
+    is Err(InvalidTransition),
   )
   let result = @remote_site_protocol.prepare_remote_output_result(
     output,
@@ -69,7 +79,8 @@ test "Coordinator output success follows durable intent and unknown state" {
     @remote_site_protocol.remote_output_result_identity(result),
   ])
   assert_true(
-    @remote_site_protocol.prepare_coordinator_output_unknown(record) is Err(InvalidTransition),
+    @remote_site_protocol.prepare_coordinator_output_unknown(record)
+    is Err(InvalidTransition),
   )
   assert_eq(
     @remote_site_protocol.coordinator_output_record_result_json(record),
@@ -109,7 +120,10 @@ test "Coordinator restores an exact successful output without new execution" {
   let retry = @remote_site_protocol.prepare_coordinator_output_intent(
     journal, output, payload_request, transfer_request,
   ).unwrap()
-  assert_eq(@remote_site_protocol.coordinator_output_intent_kind(retry), ExistingDispatch)
+  assert_eq(
+    @remote_site_protocol.coordinator_output_intent_kind(retry),
+    ExistingDispatch,
+  )
   let same = @remote_site_protocol.commit_coordinator_output_intent(retry, true).unwrap().1
   assert_eq(
     @remote_site_protocol.coordinator_output_record_result_projection(same).unwrap()[0],
@@ -131,14 +145,18 @@ test "Coordinator output transitions issue exact durable bodies" {
       ).unwrap(),
       true,
     ).unwrap().1
-  let initial = @remote_site_protocol.prepare_durable_coordinator_output_record(output, plan).unwrap()
+  let initial = @remote_site_protocol.prepare_durable_coordinator_output_record(
+    output, plan,
+  ).unwrap()
   assert_eq(
     @payload.publication_payload_request_identity(
       @remote_site_protocol.durable_coordinator_output_payload_request(initial),
     ),
     @payload.publication_payload_request_identity(payload_request),
   )
-  let facts = @remote_site_protocol.durable_coordinator_output_publication_facts(initial)
+  let facts = @remote_site_protocol.durable_coordinator_output_publication_facts(
+    initial,
+  )
   assert_eq(
     facts.store_authority_cid,
     @payload.publication_payload_request_store_authority(payload_request),
@@ -186,8 +204,14 @@ test "Coordinator output transitions issue exact durable bodies" {
     @remote_site_protocol.remote_poll_output_request(output),
     @remote_site_protocol.remote_poll_output_intent(output),
   ).unwrap()
-  assert_eq(@remote_site_protocol.durable_coordinator_output_request_json(initial), Ok(exact_output))
-  assert_eq(@remote_site_protocol.durable_coordinator_output_request_json(initial), Ok(exact_output))
+  assert_eq(
+    @remote_site_protocol.durable_coordinator_output_request_json(initial),
+    Ok(exact_output),
+  )
+  assert_eq(
+    @remote_site_protocol.durable_coordinator_output_request_json(initial),
+    Ok(exact_output),
+  )
   assert_eq(
     exact_output.replace(
       old="\"version\":\"actql-remote-poll-output/0.1\"",
@@ -195,17 +219,32 @@ test "Coordinator output transitions issue exact durable bodies" {
     ),
     exact_poll,
   )
-  let admitted = @remote_site_protocol.admit_remote_poll_output_json(exact_output).unwrap()
+  let admitted = @remote_site_protocol.admit_remote_poll_output_json(
+    exact_output,
+  ).unwrap()
   assert_eq(
-    @remote_site_protocol.dispatch_request_identity(@remote_site_protocol.remote_poll_output_request(admitted)),
-    @remote_site_protocol.dispatch_request_identity(@remote_site_protocol.remote_poll_output_request(output)),
+    @remote_site_protocol.dispatch_request_identity(
+      @remote_site_protocol.remote_poll_output_request(admitted),
+    ),
+    @remote_site_protocol.dispatch_request_identity(
+      @remote_site_protocol.remote_poll_output_request(output),
+    ),
   )
   assert_eq(
-    @remote_site_protocol.remote_output_intent_identity(@remote_site_protocol.remote_poll_output_intent(admitted)),
-    @remote_site_protocol.remote_output_intent_identity(@remote_site_protocol.remote_poll_output_intent(output)),
+    @remote_site_protocol.remote_output_intent_identity(
+      @remote_site_protocol.remote_poll_output_intent(admitted),
+    ),
+    @remote_site_protocol.remote_output_intent_identity(
+      @remote_site_protocol.remote_poll_output_intent(output),
+    ),
   )
-  assert_true(@remote_site_protocol.admit_remote_poll_output_plan_json(exact_output) is Err(_))
-  assert_true(@remote_site_protocol.admit_remote_poll_output_json(exact_poll) is Err(_))
+  assert_true(
+    @remote_site_protocol.admit_remote_poll_output_plan_json(exact_output)
+    is Err(_),
+  )
+  assert_true(
+    @remote_site_protocol.admit_remote_poll_output_json(exact_poll) is Err(_),
+  )
   // The issuer refuses an intent that names another dispatch; an admitted
   // Output record can never hold one, so the refusal sits in the issuer.
   assert_true(
@@ -216,26 +255,43 @@ test "Coordinator output transitions issue exact durable bodies" {
     is Err(DispatchIdentityMismatch),
   )
   let unknown = @remote_site_protocol.prepare_coordinator_output_unknown(record).unwrap()
-  assert_eq(@remote_site_protocol.coordinator_output_transition_expected_revision(unknown), 0)
-  let uncertain = @remote_site_protocol.advance_durable_coordinator_output_record(initial, unknown).unwrap()
   assert_eq(
-    @remote_site_protocol.durable_coordinator_output_publication_facts(uncertain).store_authority_cid,
+    @remote_site_protocol.coordinator_output_transition_expected_revision(
+      unknown,
+    ),
+    0,
+  )
+  let uncertain = @remote_site_protocol.advance_durable_coordinator_output_record(
+    initial, unknown,
+  ).unwrap()
+  assert_eq(
+    @remote_site_protocol.durable_coordinator_output_publication_facts(
+      uncertain,
+    ).store_authority_cid,
     facts.store_authority_cid,
   )
-  let unknown_body = @remote_site_protocol.durable_coordinator_output_record_json(uncertain)
+  let unknown_body = @remote_site_protocol.durable_coordinator_output_record_json(
+    uncertain,
+  )
   assert_eq(
     @remote_site_protocol.durable_coordinator_output_record_poll_json(uncertain),
     Ok(exact_poll),
   )
   assert_eq(
-    @remote_site_protocol.coordinator_output_transition_durable_json(initial, unknown),
+    @remote_site_protocol.coordinator_output_transition_durable_json(
+      initial, unknown,
+    ),
     Ok(unknown_body),
   )
   assert_true(unknown_body.contains("\"progress_state\":1"))
-  ignore(@remote_site_protocol.commit_coordinator_output_transition(unknown, true).unwrap())
+  ignore(
+    @remote_site_protocol.commit_coordinator_output_transition(unknown, true).unwrap(),
+  )
   let stale = @remote_site_protocol.prepare_coordinator_output_unknown(record).unwrap()
   assert_true(
-    @remote_site_protocol.coordinator_output_transition_durable_json(initial, stale)
+    @remote_site_protocol.coordinator_output_transition_durable_json(
+      initial, stale,
+    )
     is Err(StateCollision),
   )
   let result = @remote_site_protocol.prepare_remote_output_result(
@@ -248,12 +304,21 @@ test "Coordinator output transitions issue exact durable bodies" {
     record,
     @remote_site_protocol.remote_output_result_json(result).unwrap(),
   ).unwrap()
-  assert_eq(@remote_site_protocol.coordinator_output_transition_expected_revision(success), 1)
+  assert_eq(
+    @remote_site_protocol.coordinator_output_transition_expected_revision(
+      success,
+    ),
+    1,
+  )
   let success_body = @remote_site_protocol.coordinator_output_transition_durable_json(
     uncertain, success,
   ).unwrap()
   assert_true(success_body.contains("\"progress_state\":2"))
-  assert_true(success_body.contains(@remote_site_protocol.remote_output_result_identity(result)))
+  assert_true(
+    success_body.contains(
+      @remote_site_protocol.remote_output_result_identity(result),
+    ),
+  )
   assert_true(
     @remote_site_protocol.prepare_coordinator_output_success_json(
       record,
@@ -268,7 +333,9 @@ test "Coordinator output transitions issue exact durable bodies" {
     )
     is Err(InvalidDispatch),
   )
-  ignore(@remote_site_protocol.commit_coordinator_output_transition(success, true).unwrap())
+  ignore(
+    @remote_site_protocol.commit_coordinator_output_transition(success, true).unwrap(),
+  )
   assert_eq(
     @remote_site_protocol.coordinator_output_record_result_json(record),
     @remote_site_protocol.remote_output_result_json(result),
@@ -282,14 +349,20 @@ test "durable output binds Transfer reply before preparing Result" {
   let plan = @remote_site_protocol.prepare_remote_output_plan(
     output, subject, payload_request, transfer_request,
   ).unwrap()
-  let durable = @remote_site_protocol.prepare_durable_coordinator_output_record(output, plan).unwrap()
+  let durable = @remote_site_protocol.prepare_durable_coordinator_output_record(
+    output, plan,
+  ).unwrap()
   assert_eq(
-    @remote_site_protocol.durable_coordinator_output_transfer_request_cid(durable),
+    @remote_site_protocol.durable_coordinator_output_transfer_request_cid(
+      durable,
+    ),
     @transfer.request_cid(transfer_request),
   )
   let reply = @transfer.remote_transfer_reply_json(committed).unwrap()
   assert_eq(
-    @remote_site_protocol.durable_coordinator_output_admit_transfer_reply_json(durable, reply),
+    @remote_site_protocol.durable_coordinator_output_admit_transfer_reply_json(
+      durable, reply,
+    ),
     Ok(reply),
   )
   let digest = cid(
@@ -299,7 +372,9 @@ test "durable output binds Transfer reply before preparing Result" {
     output, payload_request, digest, committed,
   ).unwrap()
   assert_eq(
-    @remote_site_protocol.durable_coordinator_output_prepare_result_json(durable, reply, digest),
+    @remote_site_protocol.durable_coordinator_output_prepare_result_json(
+      durable, reply, digest,
+    ),
     @remote_site_protocol.remote_output_result_json(expected),
   )
   let foreign = reply.replace(
@@ -307,22 +382,30 @@ test "durable output binds Transfer reply before preparing Result" {
     new=cid("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"),
   )
   assert_true(
-    @remote_site_protocol.durable_coordinator_output_admit_transfer_reply_json(durable, foreign)
+    @remote_site_protocol.durable_coordinator_output_admit_transfer_reply_json(
+      durable, foreign,
+    )
     is Err(InvalidDispatch),
   )
   let incomplete = @transfer.remote_transfer_reply_json(
     @transfer.open_record(transfer_request),
   ).unwrap()
   assert_true(
-    @remote_site_protocol.durable_coordinator_output_admit_transfer_reply_json(durable, incomplete)
+    @remote_site_protocol.durable_coordinator_output_admit_transfer_reply_json(
+      durable, incomplete,
+    )
     is Err(InvalidDispatch),
   )
   assert_true(
-    @remote_site_protocol.durable_coordinator_output_admit_transfer_reply_json(durable, "")
+    @remote_site_protocol.durable_coordinator_output_admit_transfer_reply_json(
+      durable, "",
+    )
     is Err(InvalidDispatch),
   )
   assert_true(
-    @remote_site_protocol.durable_coordinator_output_prepare_result_json(durable, reply, "missing")
+    @remote_site_protocol.durable_coordinator_output_prepare_result_json(
+      durable, reply, "missing",
+    )
     is Err(InvalidDispatch),
   )
 }

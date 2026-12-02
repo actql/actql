@@ -85,10 +85,13 @@ pub(all) enum GraphDiagnosticIssue {
 fn prepare_graph_diagnostic_node(
   owner : BoundPrepared,
   node : PreparedNode,
-  max_bindings~ : Int,
-  max_name_bytes~ : Int,
-  max_work~ : Int,
-) -> Result[(PreparedGraphDiagnostic, Int, Int, Int), GraphDiagnosticIssue] {
+  max_bindings~ : Int32,
+  max_name_bytes~ : Int32,
+  max_work~ : Int32,
+) -> Result[
+  (PreparedGraphDiagnostic, Int32, Int32, Int32),
+  GraphDiagnosticIssue,
+] {
   if max_bindings < 0 || max_name_bytes < 0 || max_work < 0 {
     return Err(InvalidGraphDiagnosticLimits)
   }

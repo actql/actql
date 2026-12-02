@@ -3,10 +3,10 @@ fn saved_model_journal_rows(
   run : NativeClientRunRecord,
   store_authority : String,
   binding : String,
-  slot : Int,
-  observation? : String? = None,
-  dependency? : NativeModelEntryDependency? = None,
-  attachment? : Bool = false,
+  slot : Int32,
+  observation~ : String? = None,
+  dependency~ : NativeModelEntryDependency? = None,
+  attachment~ : Bool = false,
 ) -> (String, String, Bytes, Bytes) raise {
   let id = @publication.publication_contract_identity(run.definition)
   let context = @publication.publication_contract_json(run.definition)

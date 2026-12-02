@@ -7,8 +7,8 @@ priv suberror CarrierWorkStop {
 /// Spend the existing preparation balance before visiting an entry. Exhaustion
 /// unwinds classification or remapping without publishing a partial graph.
 fn carrier_work(
-  work : Ref[Int],
-  amount? : Int = 1,
+  work : Ref[Int32],
+  amount~ : Int32 = 1,
 ) -> Unit raise CarrierWorkStop {
   if amount > work.val {
     raise CarrierWorkStop
@@ -19,8 +19,8 @@ fn carrier_work(
 ///|
 fn carrier_node_supports_selected_execution(
   node : @lower.PreparedNode,
-  work : Ref[Int],
-  analytic? : Bool = false,
+  work : Ref[Int32],
+  analytic~ : Bool = false,
 ) -> Bool raise CarrierWorkStop {
   // Relation DAGs with independent Values roots may hand an analytic occurrence to the already
   // registered bounded group provider. That provider retains the exact
@@ -44,8 +44,8 @@ fn carrier_node_supports_selected_execution(
 /// whole-Stage realization until that realization supports selected Steps.
 fn segmentable_relation_source(
   graph : CheckedDAG,
-  start : Int,
-  work : Ref[Int],
+  start : Int32,
+  work : Ref[Int32],
 ) -> Bool raise CarrierWorkStop {
   let mut stage = start
   let mut visited = 0
@@ -95,8 +95,8 @@ fn segmentable_relation_source(
 /// This is a shape decision, not provider registration or execution authority.
 fn bounded_family_relation_chain(
   graph : CheckedDAG,
-  stage : Int,
-  work : Ref[Int],
+  stage : Int32,
+  work : Ref[Int32],
 ) -> Bool raise CarrierWorkStop {
   let prepared = @lower.bound_preparation(graph.owners[stage])
   let count = @pipeline.step_count(@lower.pipeline(prepared))
@@ -160,8 +160,8 @@ fn bounded_family_relation_chain(
 /// other nonlinear or Carrier paths retain per-edge tasks.
 fn bounded_branched_relation_chain(
   graph : CheckedDAG,
-  stage : Int,
-  work : Ref[Int],
+  stage : Int32,
+  work : Ref[Int32],
 ) -> Bool raise CarrierWorkStop {
   let prepared = @lower.bound_preparation(graph.owners[stage])
   let count = @pipeline.step_count(@lower.pipeline(prepared))
@@ -279,7 +279,7 @@ priv struct CarrierSegmentShape {
 /// this same charged scan, including nodes and ports after that analytic.
 fn carrier_segment_shape(
   prepared : @lower.Prepared,
-  work : Ref[Int],
+  work : Ref[Int32],
 ) -> CarrierSegmentShape? raise CarrierWorkStop {
   let count = @pipeline.step_count(@lower.pipeline(prepared))
   let mut values_source = false
@@ -352,9 +352,9 @@ fn carrier_segment_shape(
 /// Result, with an independently supported unary Relation suffix.
 fn infer_result_prefix_end(
   graph : CheckedDAG,
-  stage : Int,
-  work : Ref[Int],
-) -> Int? raise CarrierWorkStop {
+  stage : Int32,
+  work : Ref[Int32],
+) -> Int32? raise CarrierWorkStop {
   let prepared = @lower.bound_preparation(graph.owners[stage])
   let count = @pipeline.step_count(@lower.pipeline(prepared))
   let mut boundary = None
@@ -386,7 +386,7 @@ fn infer_result_prefix_end(
       step >= infer else {
       return None
     }
-    terminal = Int::min(terminal, step)
+    terminal = Int32::min(terminal, step)
   }
   if terminal == count - 1 {
     return None
@@ -415,9 +415,9 @@ fn infer_result_prefix_end(
 /// -1 means that every step can be selected independently.
 fn carrier_segment_prefix_end(
   graph : CheckedDAG,
-  stage : Int,
-  work : Ref[Int],
-) -> Int? raise CarrierWorkStop {
+  stage : Int32,
+  work : Ref[Int32],
+) -> Int32? raise CarrierWorkStop {
   if stage < 0 || stage >= graph.owners.length() {
     return None
   }
@@ -850,9 +850,9 @@ fn carrier_segment_prefix_end(
 /// exact-port expansion. The source capture never impersonates a later Result.
 fn captured_segment_prefix_end(
   graph : CheckedDAG,
-  stage : Int,
-  work : Ref[Int],
-) -> Int? raise CarrierWorkStop {
+  stage : Int32,
+  work : Ref[Int32],
+) -> Int32? raise CarrierWorkStop {
   if graph.captured_prefix != 1 || stage != 0 {
     return None
   }
@@ -972,10 +972,10 @@ fn captured_segment_prefix_end(
 
 ///|
 fn mapped_stage_target(
-  tasks : Array[Array[Int]],
-  stage : Int,
+  tasks : Array[Array[Int32]],
+  stage : Int32,
   target : @pipeline.Target,
-) -> Int? {
+) -> Int32? {
   guard tasks.get(stage) is Some(stage_tasks) && !stage_tasks.is_empty() else {
     return None
   }
@@ -991,9 +991,9 @@ fn mapped_stage_target(
 ///|
 fn original_data_edge(
   graph : CheckedDAG,
-  stage : Int,
-  input : Int,
-  work : Ref[Int],
+  stage : Int32,
+  input : Int32,
+  work : Ref[Int32],
 ) -> DataEdge? raise CarrierWorkStop {
   for edge in graph.data {
     carrier_work(work)
@@ -1007,9 +1007,9 @@ fn original_data_edge(
 ///|
 fn original_supplied_slot(
   graph : CheckedDAG,
-  stage : Int,
-  input : Int,
-  work : Ref[Int],
+  stage : Int32,
+  input : Int32,
+  work : Ref[Int32],
 ) -> LocalInputSlot? raise CarrierWorkStop {
   for slot in graph.supplied_slots {
     carrier_work(work)
@@ -1058,8 +1058,8 @@ fn original_supplied_slot(
 /// Result occurrences remain unchanged.
 pub fn expand_internal_carrier_tasks(
   graph : CheckedDAG,
-  max_tasks : Int,
-  max_work : Int,
+  max_tasks : Int32,
+  max_work : Int32,
 ) -> Result[CheckedDAG, GraphIssue] {
   if max_tasks < 0 || max_work < 0 {
     return Err(InvalidLimits)
@@ -1073,13 +1073,13 @@ pub fn expand_internal_carrier_tasks(
 ///|
 fn expand_internal_carrier_tasks_with_work(
   graph : CheckedDAG,
-  max_tasks : Int,
-  work : Ref[Int],
-  split_override? : Array[Int?]? = None,
+  max_tasks : Int32,
+  work : Ref[Int32],
+  split_override~ : Array[Int32?]? = None,
 ) -> Result[CheckedDAG, GraphIssue] raise CarrierWorkStop {
   let stages = graph.owners.length()
   let mut any_segmentable = false
-  let split_boundaries : Array[Int?] = []
+  let split_boundaries : Array[Int32?] = []
   for stage in 0..<stages {
     carrier_work(work)
     // Only the private Debug preflight supplies this complete same-graph
@@ -1096,7 +1096,7 @@ fn expand_internal_carrier_tasks_with_work(
   if !any_segmentable {
     return Ok(graph)
   }
-  let stage_tasks : Array[Array[Int]] = Array::makei(stages, _ => [])
+  let stage_tasks : Array[Array[Int32]] = Array::makei(stages, _ => [])
   let expanded = Array::make(stages, false)
   let owners = []
   let targets = []

@@ -10,11 +10,20 @@ test "public SQL and Text routes preserve explicit ALL" {
     assert_false(result.document.contains("\"distinct\""))
     assert_true(result.document.contains("\"select\":[\"id\"]"))
     assert_true(
-      @source_frontend.lower("SELECT ALL DISTINCT id FROM records", format, Some(test_context()))
+      @source_frontend.lower(
+        "SELECT ALL DISTINCT id FROM records",
+        format,
+        Some(test_context()),
+      )
       is Err(QuerySyntax({ issue: Syntax(_), .. })),
     )
   }
   assert_true(
-    @source_frontend.lower("FROM records |> SELECT ALL id", Text, Some(test_context())) is Ok(_),
+    @source_frontend.lower(
+      "FROM records |> SELECT ALL id",
+      Text,
+      Some(test_context()),
+    )
+    is Ok(_),
   )
 }

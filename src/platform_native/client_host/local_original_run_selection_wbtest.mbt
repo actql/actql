@@ -66,8 +66,8 @@ fn original_selection_fixture(
   host : NativeLocalHostConnection,
   nonce : String,
   run_id : String,
-  created_at? : String? = None,
-  retain_plan? : Bool = true,
+  created_at~ : String? = None,
+  retain_plan~ : Bool = true,
 ) -> (
   NativeClientSubmissionReference,
   @host.ClientRequestIdentity,

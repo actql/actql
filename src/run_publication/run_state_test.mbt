@@ -19,7 +19,15 @@ test "Effect-only Run state has no public availability and preserves lifecycle a
   ]
   for status in statuses {
     assert_true(
-      @run_publication.validate_run_state(status, [], [], false, NoAction, false) is Ok(_),
+      @run_publication.validate_run_state(
+        status,
+        [],
+        [],
+        false,
+        NoAction,
+        false,
+      )
+      is Ok(_),
     )
     assert_true(
       @run_publication.validate_run_state(status, [], [], true, NoAction, false)
@@ -38,23 +46,58 @@ test "Effect-only Run state has no public availability and preserves lifecycle a
     is Ok(_),
   )
   assert_true(
-    @run_publication.validate_run_state(WaitingCheckpoint, [], [], false, NoAction, true)
+    @run_publication.validate_run_state(
+      WaitingCheckpoint,
+      [],
+      [],
+      false,
+      NoAction,
+      true,
+    )
     is Err(ActionStatusMismatch),
   )
   assert_true(
-    @run_publication.validate_run_state(NeedsReconciliation, [], [], false, Reconcile, false)
+    @run_publication.validate_run_state(
+      NeedsReconciliation,
+      [],
+      [],
+      false,
+      Reconcile,
+      false,
+    )
     is Ok(_),
   )
   assert_true(
-    @run_publication.validate_run_state(NeedsReconciliation, [], [], false, ReconcileRun, false)
+    @run_publication.validate_run_state(
+      NeedsReconciliation,
+      [],
+      [],
+      false,
+      ReconcileRun,
+      false,
+    )
     is Ok(_),
   )
   assert_true(
-    @run_publication.validate_run_state(NeedsReconciliation, [], [], false, NoAction, false)
+    @run_publication.validate_run_state(
+      NeedsReconciliation,
+      [],
+      [],
+      false,
+      NoAction,
+      false,
+    )
     is Err(ActionStatusMismatch),
   )
   assert_true(
-    @run_publication.validate_run_state(Succeeded, [], [], false, ReadResult(["hidden"]), false)
+    @run_publication.validate_run_state(
+      Succeeded,
+      [],
+      [],
+      false,
+      ReadResult(["hidden"]),
+      false,
+    )
     is Err(UnknownActionResult("hidden")),
   )
   assert_true(
@@ -111,7 +154,14 @@ test "succeeded Run admits only availability actions or no action" {
     is Err(ActionStatusMismatch),
   )
   assert_true(
-    @run_publication.validate_run_state(Succeeded, ["answer"], available, true, Reconcile, false)
+    @run_publication.validate_run_state(
+      Succeeded,
+      ["answer"],
+      available,
+      true,
+      Reconcile,
+      false,
+    )
     is Err(ActionStatusMismatch),
   )
 }
@@ -446,25 +496,34 @@ test "unpublished Effect-free Run state preserves uncertainty and failure" {
 ///|
 test "cancellation request and physical stop are independent observations" {
   assert_eq(
-    @run_publication.issue_run_control_observation_wire(3, true, false, false, false),
+    @run_publication.issue_run_control_observation_wire(
+      3, true, false, false, false,
+    ),
     Ok(
       "{\"cancellation_requested\":true,\"physical_stop\":\"unknown\",\"revision\":3}",
     ),
   )
   assert_eq(
-    @run_publication.issue_run_control_observation_wire(4, true, true, false, false),
+    @run_publication.issue_run_control_observation_wire(
+      4, true, true, false, false,
+    ),
     Ok(
       "{\"cancellation_requested\":true,\"physical_stop\":\"confirmed\",\"revision\":4}",
     ),
   )
   assert_eq(
-    @run_publication.issue_run_control_observation_wire(5, false, false, false, true),
+    @run_publication.issue_run_control_observation_wire(
+      5, false, false, false, true,
+    ),
     Ok(
       "{\"cancellation_requested\":false,\"physical_stop\":\"confirmed\",\"revision\":5}",
     ),
   )
   assert_true(
-    @run_publication.issue_run_control_observation_wire(-1, true, true, false, false) is Err(_),
+    @run_publication.issue_run_control_observation_wire(
+      -1, true, true, false, false,
+    )
+    is Err(_),
   )
   let cancelled = @run_publication.issue_effect_free_unpublished_run_state_wire(
     "cancelled-run",

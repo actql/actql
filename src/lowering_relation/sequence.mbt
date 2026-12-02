@@ -8,9 +8,9 @@ struct PreparedSequence {
 
 ///|
 pub enum PreparedStep {
-  InferBoundary(Int)
-  SerializationBoundary(Int)
-  CompletedProducerBoundary(Int)
+  InferBoundary(Int32)
+  SerializationBoundary(Int32)
+  CompletedProducerBoundary(Int32)
   ValuesStep(PreparedValues)
   TimeSeriesStep(PreparedTimeSeries)
   CalendarStep(PreparedCalendar)
@@ -28,7 +28,7 @@ pub enum PreparedStep {
   GraphDiagnosticStep(PreparedGraphDiagnostic)
   GraphSubgraphStep(PreparedGraphSubgraph)
   GraphEqualityStep(PreparedGraphEquality)
-  GraphNormalizeStep(Int)
+  GraphNormalizeStep(Int32)
   GraphDeltaStep(PreparedGraphDelta)
   GraphUnionStep(PreparedGraphUnion)
   GraphMeanStep(PreparedGraphMean)
@@ -42,11 +42,11 @@ pub enum PreparedStep {
 
 ///|
 pub(all) struct SequenceLimits {
-  max_steps : Int
-  max_rows : Int
-  max_cells : Int
-  max_bindings : Int
-  max_name_bytes : Int
+  max_steps : Int32
+  max_rows : Int32
+  max_cells : Int32
+  max_bindings : Int32
+  max_name_bytes : Int32
   expressions : ExpressionLimits
 }
 
@@ -54,31 +54,31 @@ pub(all) struct SequenceLimits {
 pub(all) enum SequenceIssue {
   InvalidSequenceLimits
   SequenceLimit
-  ValuesFailure(Int, ValuesIssue)
-  TimeSeriesFailure(Int, TimeSeriesIssue)
-  CalendarFailure(Int, CalendarIssue)
-  WindowFailure(Int, WindowIssue)
-  KernelFailure(Int, KernelIssue)
-  JoinFailure(Int, InnerJoinIssue)
-  IntervalJoinFailure(Int, IntervalJoinIssue)
-  AsOfJoinFailure(Int, AsOfJoinIssue)
-  SequenceMatchFailure(Int, SequenceMatchIssue)
-  CrossJoinFailure(Int, CrossJoinIssue)
-  AppendFailure(Int, AppendIssue)
-  SetFailure(Int, SetIssue)
-  NestFailure(Int, NestIssue)
-  GraphMatchFailure(Int, GraphMatchIssue)
-  GraphDiagnosticFailure(Int, GraphDiagnosticIssue)
-  GraphSubgraphFailure(Int, GraphSubgraphIssue)
-  GraphEqualityFailure(Int, GraphEqualityIssue)
-  GraphTraverseFailure(Int, GraphTraverseIssue)
-  GraphDeltaFailure(Int, GraphDeltaIssue)
-  GraphUnionFailure(Int, GraphUnionIssue)
-  GraphMeanFailure(Int, GraphMeanIssue)
-  GraphConstructionFailure(Int, GraphConstructionIssue)
-  VectorFailure(Int, VectorIssue)
-  EventFailure(Int, EventIssue)
-  CarrierProjectionFailure(Int, CarrierProjectionIssue)
+  ValuesFailure(Int32, ValuesIssue)
+  TimeSeriesFailure(Int32, TimeSeriesIssue)
+  CalendarFailure(Int32, CalendarIssue)
+  WindowFailure(Int32, WindowIssue)
+  KernelFailure(Int32, KernelIssue)
+  JoinFailure(Int32, InnerJoinIssue)
+  IntervalJoinFailure(Int32, IntervalJoinIssue)
+  AsOfJoinFailure(Int32, AsOfJoinIssue)
+  SequenceMatchFailure(Int32, SequenceMatchIssue)
+  CrossJoinFailure(Int32, CrossJoinIssue)
+  AppendFailure(Int32, AppendIssue)
+  SetFailure(Int32, SetIssue)
+  NestFailure(Int32, NestIssue)
+  GraphMatchFailure(Int32, GraphMatchIssue)
+  GraphDiagnosticFailure(Int32, GraphDiagnosticIssue)
+  GraphSubgraphFailure(Int32, GraphSubgraphIssue)
+  GraphEqualityFailure(Int32, GraphEqualityIssue)
+  GraphTraverseFailure(Int32, GraphTraverseIssue)
+  GraphDeltaFailure(Int32, GraphDeltaIssue)
+  GraphUnionFailure(Int32, GraphUnionIssue)
+  GraphMeanFailure(Int32, GraphMeanIssue)
+  GraphConstructionFailure(Int32, GraphConstructionIssue)
+  VectorFailure(Int32, VectorIssue)
+  EventFailure(Int32, EventIssue)
+  CarrierProjectionFailure(Int32, CarrierProjectionIssue)
 }
 
 ///|
@@ -87,12 +87,12 @@ pub fn sequence_owner(value : PreparedSequence) -> BoundPrepared {
 }
 
 ///|
-pub fn sequence_count(value : PreparedSequence) -> Int {
+pub fn sequence_count(value : PreparedSequence) -> Int32 {
   value.steps.length()
 }
 
 ///|
-pub fn sequence_step(value : PreparedSequence, index : Int) -> PreparedStep? {
+pub fn sequence_step(value : PreparedSequence, index : Int32) -> PreparedStep? {
   value.steps.get(index)
 }
 
@@ -101,7 +101,7 @@ pub fn sequence_step(value : PreparedSequence, index : Int) -> PreparedStep? {
 /// metadata output at the same logical barrier coordinate.
 pub fn sequence_serialization_input_kernel(
   value : PreparedSequence,
-  index : Int,
+  index : Int32,
 ) -> PreparedKernel? {
   guard value.owner.prepared.nodes.get(index) is Some(node) &&
     node.payload is Serialize(checked) &&
@@ -145,9 +145,9 @@ pub fn prepare_sequence(
 /// is manufactured.
 pub fn prepare_sequence_prefix(
   owner : BoundPrepared,
-  terminal : Int,
+  terminal : Int32,
   limits : SequenceLimits,
-  original_input? : Int? = None,
+  original_input~ : Int32? = None,
 ) -> Result[PreparedSequence, SequenceIssue] {
   if original_input is Some(input) {
     guard terminal == -1 &&
@@ -190,9 +190,9 @@ pub fn prepare_serialization_input_sequence(
 /// its output must come from the separate checked ModelTask owner.
 pub fn prepare_sequence_with_infer_boundary(
   owner : BoundPrepared,
-  step : Int,
+  step : Int32,
   limits : SequenceLimits,
-  serialization? : Int? = None,
+  serialization~ : Int32? = None,
 ) -> Result[PreparedSequence, SequenceIssue] {
   guard owner.prepared.nodes.get(step) is Some(node) && node.payload is Infer(_) else {
     return Err(KernelFailure(step, MissingKernelNode))
@@ -220,7 +220,7 @@ pub fn prepare_sequence_with_infer_boundary(
 /// emission must still refuse the whole sequence.
 pub fn prepare_sequence_with_serialization_boundary(
   owner : BoundPrepared,
-  step : Int,
+  step : Int32,
   limits : SequenceLimits,
 ) -> Result[PreparedSequence, SequenceIssue] {
   guard owner.prepared.nodes.get(step) is Some(node) &&
@@ -242,8 +242,8 @@ pub fn prepare_sequence_with_serialization_boundary(
 /// and select just this range; whole-sequence execution continues to refuse.
 pub fn prepare_serialization_infer_input_sequence(
   owner : BoundPrepared,
-  serialization_step : Int,
-  infer_step : Int,
+  serialization_step : Int32,
+  infer_step : Int32,
   limits : SequenceLimits,
 ) -> Result[PreparedSequence, SequenceIssue] {
   guard serialization_step >= 0 &&
@@ -269,8 +269,8 @@ pub fn prepare_serialization_infer_input_sequence(
 /// this preparation neither generates bytes nor proves producer completion.
 pub fn prepare_serialization_consumer_sequence(
   owner : BoundPrepared,
-  serialization_step : Int,
-  terminal : Int,
+  serialization_step : Int32,
+  terminal : Int32,
   limits : SequenceLimits,
 ) -> Result[PreparedSequence, SequenceIssue] {
   guard serialization_step >= 0 &&
@@ -291,12 +291,12 @@ pub fn prepare_serialization_consumer_sequence(
 ///|
 fn prepare_sequence_count(
   owner : BoundPrepared,
-  count : Int,
+  count : Int32,
   limits : SequenceLimits,
-  infer_boundary? : Int? = None,
-  serialization_boundary? : Int? = None,
-  serialization_input? : Int? = None,
-  completed_producer? : Int? = None,
+  infer_boundary~ : Int32? = None,
+  serialization_boundary~ : Int32? = None,
+  serialization_input~ : Int32? = None,
+  completed_producer~ : Int32? = None,
 ) -> Result[PreparedSequence, SequenceIssue] {
   let e = limits.expressions
   if limits.max_steps < 0 ||
@@ -786,8 +786,8 @@ pub fn emit_sequence_steps(
 /// the segment is rejected, never silently dropped from the logical identity.
 pub fn emit_sequence_step_range(
   value : PreparedSequence,
-  first : Int,
-  end : Int,
+  first : Int32,
+  end : Int32,
   out : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   if first < 0 || end < first || end > value.steps.length() {
@@ -805,7 +805,7 @@ pub fn emit_sequence_step_range(
 /// wrapper. Ordered bindings still require their registered params owner.
 pub fn emit_sequence_node(
   value : PreparedSequence,
-  index : Int,
+  index : Int32,
   out : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   guard value.steps.get(index) is Some(step) else {

@@ -2,11 +2,11 @@
 /// Physical limits for one complete properties response. These do not grant
 /// schema access, prove currentness, or impose a Connector language limit.
 pub(all) struct PropertyLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_properties : Int
-  max_name_units : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_properties : Int32
+  max_name_units : Int32
 }
 
 ///|

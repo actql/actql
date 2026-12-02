@@ -2,17 +2,17 @@
 pub enum Issue {
   InvalidLimits
   WorkLimit
-  Stage(Int, @results.Issue)
-  TableInputs(Int, @results.Issue)
+  Stage(Int32, @results.Issue)
+  TableInputs(Int32, @results.Issue)
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct Usage {
-  work : Int
-  results : Int
-  nodes : Int
-  text_bytes : Int
+  work : Int32
+  results : Int32
+  nodes : Int32
+  text_bytes : Int32
 }
 
 ///|
@@ -117,7 +117,7 @@ pub fn operations(value : Checked) -> @parameters.CollectedOperations {
 }
 
 ///|
-pub fn stage_at(value : Checked, index : Int) -> @results.CheckedResults? {
+pub fn stage_at(value : Checked, index : Int32) -> @results.CheckedResults? {
   value.stages.get(index)
 }
 
@@ -131,7 +131,7 @@ pub fn usage(value : Checked) -> Usage {
 /// ports. It is not an ordinary Result and is not an execution permit.
 pub fn stage_table_inputs_at(
   value : Checked,
-  index : Int,
+  index : Int32,
 ) -> @results.CheckedTableInputs? {
   value.table_inputs.get(index).bind(input => input)
 }

@@ -14,8 +14,8 @@ pub(all) struct KeyAdmissionConstructionExtent {
 /// across those objects. Duplicate probes do not create another entry. The
 /// caller owns the lifetime proof for sum versus sequential reuse.
 pub fn key_admission_construction_extent(
-  owners : Int,
-  keys : Int,
+  owners : Int32,
+  keys : Int32,
 ) -> KeyAdmissionConstructionExtent? {
   if owners < 0 || keys < 0 {
     return None

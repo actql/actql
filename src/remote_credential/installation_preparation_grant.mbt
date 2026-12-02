@@ -18,7 +18,7 @@ struct InstallationPreparationCredentialGrant {
   issuer_authority : String
   scope : InstallationPreparationCredentialScope
   expires_unix_ms : Int64
-  max_uses : Int
+  max_uses : Int32
   identity : String
 }
 
@@ -110,7 +110,7 @@ pub fn prepare_installation_preparation_credential_grant(
   issuer_authority : String,
   scope : InstallationPreparationCredentialScope,
   expires_unix_ms : Int64,
-  max_uses : Int,
+  max_uses : Int32,
 ) -> Result[InstallationPreparationCredentialGrant, RemoteCredentialIssue] {
   if !installation_preparation_text(issuer_authority, 512) ||
     !installation_preparation_scope_valid(scope) ||
@@ -173,7 +173,7 @@ pub fn InstallationPreparationCredentialGrant::expires_unix_ms(
 ///|
 pub fn InstallationPreparationCredentialGrant::max_uses(
   self : InstallationPreparationCredentialGrant,
-) -> Int {
+) -> Int32 {
   self.max_uses
 }
 

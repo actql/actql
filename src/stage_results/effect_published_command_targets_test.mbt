@@ -1,8 +1,8 @@
 ///|
 fn published_command_results(
-  identifier? : String? = None,
-  nullable? : Bool = false,
-  input? : String = "{}",
+  identifier~ : String? = None,
+  nullable~ : Bool = false,
+  input~ : String = "{}",
 ) -> @stage_results.EffectResultBindings {
   let selector = "{\"published_command\":{\"target_ref\":\"connector://mailbox/current\"" +
     (match identifier {
@@ -27,16 +27,22 @@ fn published_command_results(
 test "published Command static binding retains original domain and never invents a STORE Mapping" {
   let references = published_command_references("installation")
   let effects = published_command_results()
-  let targets = @stage_results.bind_effect_command_targets(effects, references, 10000).unwrap()
+  let targets = @stage_results.bind_effect_command_targets(
+    effects, references, 10000,
+  ).unwrap()
   assert_eq(@stage_results.effect_command_target_count(targets), 2)
   for index in 0..<2 {
     let target = @stage_results.effect_command_target_at(targets, index).unwrap()
-    let original = @stage_results.effect_command_target_published_binding(target).unwrap()
+    let original = @stage_results.effect_command_target_published_binding(
+      target,
+    ).unwrap()
     assert_eq(
       @environment.published_command_binding_mode(original),
       @environment.Installation,
     )
-    assert_true(@stage_results.effect_command_target_store_binding(target) is None)
+    assert_true(
+      @stage_results.effect_command_target_store_binding(target) is None,
+    )
     assert_true(
       physical_equal(
         @environment.published_command_binding_target(original),
@@ -59,9 +65,13 @@ test "published Command static binding retains original domain and never invents
     )
   }
   let work = @stage_results.effect_command_targets_work(targets)
-  assert_true(@stage_results.bind_effect_command_targets(effects, references, work) is Ok(_))
   assert_true(
-    @stage_results.bind_effect_command_targets(effects, references, work - 1) is Err(_),
+    @stage_results.bind_effect_command_targets(effects, references, work)
+    is Ok(_),
+  )
+  assert_true(
+    @stage_results.bind_effect_command_targets(effects, references, work - 1)
+    is Err(_),
   )
 }
 
@@ -69,7 +79,9 @@ test "published Command static binding retains original domain and never invents
 test "published Command declared identifier retains the real typed source field" {
   let references = published_command_references("identifier-number")
   let effects = published_command_results(identifier=Some("amount"))
-  let targets = @stage_results.bind_effect_command_targets(effects, references, 10000).unwrap()
+  let targets = @stage_results.bind_effect_command_targets(
+    effects, references, 10000,
+  ).unwrap()
   let target = @stage_results.effect_command_target_at(targets, 0).unwrap()
   let original = @stage_results.effect_command_target_published_binding(target).unwrap()
   assert_eq(
@@ -80,19 +92,28 @@ test "published Command declared identifier retains the real typed source field"
     @stage_results.effect_command_target_effect(target),
     0,
   ).unwrap()
-  assert_eq(@stage_results.effect_result_field_binding_role(field), EffectCommandIdentifier)
   assert_eq(
-    @schema.field_reference_name(@stage_results.effect_result_field_binding_field(field)),
+    @stage_results.effect_result_field_binding_role(field),
+    EffectCommandIdentifier,
+  )
+  assert_eq(
+    @schema.field_reference_name(
+      @stage_results.effect_result_field_binding_field(field),
+    ),
     "amount",
   )
   assert_true(
     @contract.type_equal(
       @environment.published_command_binding_identifier_type(original).unwrap(),
-      @schema.field_contract(@stage_results.effect_result_field_binding_field(field)),
+      @schema.field_contract(
+        @stage_results.effect_result_field_binding_field(field),
+      ),
       10,
     ),
   )
-  assert_true(@stage_results.effect_command_target_store_binding(target) is None)
+  assert_true(
+    @stage_results.effect_command_target_store_binding(target) is None,
+  )
 }
 
 ///|
@@ -155,7 +176,9 @@ test "published Command identifier domain rejects nullable mismatched and absent
 test "published Command domains share bounded admission accounts across all occurrences" {
   let effects = published_command_results(identifier=Some("amount"))
   let references = published_command_references("identifier-number")
-  let targets = @stage_results.bind_effect_command_targets(effects, references, 10000).unwrap()
+  let targets = @stage_results.bind_effect_command_targets(
+    effects, references, 10000,
+  ).unwrap()
   let (nodes, text) = @stage_results.effect_command_targets_usage(targets)
   assert_true(nodes > 0 && text > 0)
   let limits : @contract.Limits = {

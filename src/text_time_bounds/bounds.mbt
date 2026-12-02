@@ -127,7 +127,7 @@ pub fn from_contract(
 pub fn from_value(
   value : @value.CheckedValue,
   policy : @policy.Policy,
-  max_text_bytes~ : Int,
+  max_text_bytes~ : Int32,
 ) -> Result[Input, Issue] {
   if max_text_bytes < 0 {
     return Err(InvalidLimits)
@@ -186,7 +186,7 @@ fn literal_limit(v : Double?) -> Int64? {
 pub fn derive_output(
   input : Input,
   operation : Operation,
-  additional_nullable? : Bool = false,
+  additional_nullable~ : Bool = false,
 ) -> Result[Output, Issue] {
   let timestamp = input.contract.shape is @contract.Timestamp
   if (operation is FormatTimestamp(_)) != timestamp {

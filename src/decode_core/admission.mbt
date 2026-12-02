@@ -1,7 +1,7 @@
 ///|
 fn path_at(
   tree : Array[OwnedNode],
-  parent : Int,
+  parent : Int32,
   edge : Edge,
 ) -> Array[PathSegment] {
   let reversed : Array[PathSegment] = []
@@ -31,7 +31,7 @@ fn path_at(
 ///|
 fn at(
   tree : Array[OwnedNode],
-  parent : Int,
+  parent : Int32,
   edge : Edge,
   span : @span.Span,
   kind : IssueKind,
@@ -43,8 +43,8 @@ fn at(
 fn text_charge(
   text : String,
   limits : Limits,
-  remaining : Int,
-) -> Result[Int, IssueKind] {
+  remaining : Int32,
+) -> Result[Int32, IssueKind] {
   // Use the tighter allowance before scanning; no unbounded Unicode preflight.
   let allowance = if remaining < limits.max_string_bytes {
     remaining
@@ -83,16 +83,16 @@ struct Admission {
   limits : Limits
   mut tree : Array[OwnedNode]
   work : Array[Work]
-  mut remaining_text : Int
-  mut deepest : Int
-  mut largest_string : Int
-  mut fields : Int
-  mut texts : Int
-  mut max_key_utf16 : Int
+  mut remaining_text : Int32
+  mut deepest : Int32
+  mut largest_string : Int32
+  mut fields : Int32
+  mut texts : Int32
+  mut max_key_utf16 : Int32
   mut total_utf16 : Int64
   mut terminal : Bool
   mut text : @scalar.Utf8Admission?
-  mut measured_text : Int?
+  mut measured_text : Int32?
 }
 
 ///|
@@ -104,9 +104,9 @@ pub(all) enum AdmissionControlIssue {
 
 ///|
 pub enum AdmissionPoll {
-  AdmissionContinue(work~ : Int)
-  AdmissionComplete(Cursor, work~ : Int)
-  AdmissionFailed(Issue, work~ : Int)
+  AdmissionContinue(work~ : Int32)
+  AdmissionComplete(Cursor, work~ : Int32)
+  AdmissionFailed(Issue, work~ : Int32)
 }
 
 ///|
@@ -183,7 +183,7 @@ fn Admission::step(admission : Admission) -> Result[Unit, Issue] {
           return Err(at(tree, parent, edge, node.span, BudgetExceeded))
         }
         let depth = parent_depth + (if is_container { 1 } else { 0 })
-        admission.deepest = Int::max(admission.deepest, depth)
+        admission.deepest = Int32::max(admission.deepest, depth)
         let remaining_nodes = limits.max_nodes - tree.length() - 1
         let value : OwnedValue = match node.value {
           @source.Null => Null
@@ -194,7 +194,7 @@ fn Admission::step(admission : Admission) -> Result[Unit, Issue] {
               admission.measured_text = None
               Ok(bytes)
             } else if value.length() > 64 {
-              let allowance = Int::min(
+              let allowance = Int32::min(
                 limits.max_string_bytes,
                 admission.remaining_text,
               )
@@ -215,7 +215,7 @@ fn Admission::step(admission : Admission) -> Result[Unit, Issue] {
                 admission.remaining_text -= size
                 admission.texts += 1
                 admission.total_utf16 += value.length().to_int64()
-                admission.largest_string = Int::max(
+                admission.largest_string = Int32::max(
                   admission.largest_string,
                   size,
                 )
@@ -269,7 +269,7 @@ fn Admission::step(admission : Admission) -> Result[Unit, Issue] {
             admission.measured_text = None
             Ok(bytes)
           } else if field.key.length() > 64 {
-            let allowance = Int::min(
+            let allowance = Int32::min(
               limits.max_string_bytes,
               admission.remaining_text,
             )
@@ -290,12 +290,12 @@ fn Admission::step(admission : Admission) -> Result[Unit, Issue] {
             Ok(size) => {
               admission.remaining_text -= size
               admission.fields += 1
-              admission.max_key_utf16 = Int::max(
+              admission.max_key_utf16 = Int32::max(
                 admission.max_key_utf16,
                 field.key.length(),
               )
               admission.total_utf16 += field.key.length().to_int64()
-              admission.largest_string = Int::max(
+              admission.largest_string = Int32::max(
                 admission.largest_string,
                 size,
               )
@@ -319,7 +319,7 @@ fn Admission::step(admission : Admission) -> Result[Unit, Issue] {
 /// escape; immutable cursor ownership transfers only at successful completion.
 pub fn advance_admission(
   admission : Admission,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[AdmissionPoll, AdmissionControlIssue] {
   if quantum < 1 {
     return Err(InvalidQuantum)

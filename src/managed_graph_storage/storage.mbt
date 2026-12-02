@@ -7,17 +7,17 @@ pub(all) enum Mode {
 ///|
 #derive(Eq, Debug)
 pub(all) struct Limits {
-  max_input_rows : Int
-  max_nodes : Int
-  max_edges : Int
-  max_value_bytes : Int
-  max_total_value_bytes : Int
-  max_retained_value_bytes : Int
-  max_value_nodes : Int
-  max_value_depth : Int
-  max_contract_work : Int
-  max_work : Int
-  max_workspace_slots : Int
+  max_input_rows : Int32
+  max_nodes : Int32
+  max_edges : Int32
+  max_value_bytes : Int32
+  max_total_value_bytes : Int32
+  max_retained_value_bytes : Int32
+  max_value_nodes : Int32
+  max_value_depth : Int32
+  max_contract_work : Int32
+  max_work : Int32
+  max_workspace_slots : Int32
 }
 
 ///|
@@ -42,7 +42,7 @@ pub(all) enum Issue {
 
 ///|
 priv struct Node {
-  definition_index : Int
+  definition_index : Int32
   identity_order_key : String
   typed_key : Array[@value.CheckedValue]
   identity : @value.CheckedValue
@@ -51,12 +51,12 @@ priv struct Node {
 
 ///|
 priv struct Edge {
-  definition_index : Int
+  definition_index : Int32
   identity_order_key : String
   identity : @value.CheckedValue
   typed_key : Array[@value.CheckedValue]
-  source : Int
-  target : Int
+  source : Int32
+  target : Int32
   properties : Array[@value.CheckedValue]
 }
 
@@ -68,16 +68,16 @@ struct Builder {
   limits : Limits
   nodes : Array[Node]
   edges : Array[Edge]
-  node_keys : Map[String, Int]
+  node_keys : Map[String, Int32]
   node_payloads : Map[String, String]
-  edge_keys : Map[String, Int]
+  edge_keys : Map[String, Int32]
   edge_payloads : Map[String, String]
-  excluded_edge_keys : Array[(String, Int)]
-  mut input_rows : Int
-  mut value_bytes : Int
-  mut retained_value_bytes : Int
-  mut work : Int
-  mut workspace_slots : Int
+  excluded_edge_keys : Array[(String, Int32)]
+  mut input_rows : Int32
+  mut value_bytes : Int32
+  mut retained_value_bytes : Int32
+  mut work : Int32
+  mut workspace_slots : Int32
   mut open : Bool
   mut owns_private : Bool
 }
@@ -91,13 +91,13 @@ struct Storage {
   limits : Limits
   nodes : Array[Node]
   edges : Array[Edge]
-  node_keys : Map[String, Int]
-  edge_keys : Map[String, Int]
-  input_rows : Int
-  value_bytes : Int
-  retained_value_bytes : Int
-  work : Int
-  workspace_slots : Int
+  node_keys : Map[String, Int32]
+  edge_keys : Map[String, Int32]
+  input_rows : Int32
+  value_bytes : Int32
+  retained_value_bytes : Int32
+  work : Int32
+  workspace_slots : Int32
   mut available : Bool
 }
 
@@ -189,10 +189,10 @@ fn values_match(
 fn encoded_values(
   builder : Builder,
   values : Array[@value.CheckedValue],
-  pending_bytes : Int,
-  pending_work : Int,
-  identity_body? : Bool = false,
-) -> Result[(String, Int, Int), Issue] {
+  pending_bytes : Int32,
+  pending_work : Int32,
+  identity_body~ : Bool = false,
+) -> Result[(String, Int32, Int32), Issue] {
   let preparation = start_value_encoding(
     builder,
     values,
@@ -224,13 +224,13 @@ fn encoded_values(
 ///|
 fn reserve(
   builder : Builder,
-  rows : Int,
-  nodes : Int,
-  edges : Int,
-  bytes : Int,
-  retained_bytes : Int,
-  work : Int,
-  slots : Int,
+  rows : Int32,
+  nodes : Int32,
+  edges : Int32,
+  bytes : Int32,
+  retained_bytes : Int32,
+  work : Int32,
+  slots : Int32,
 ) -> Issue? {
   if rows > builder.limits.max_input_rows - builder.input_rows {
     return Some(InputRowLimit)
@@ -258,13 +258,13 @@ fn reserve(
 }
 
 ///|
-fn node_slots(properties : Int) -> Int {
+fn node_slots(properties : Int32) -> Int32 {
   // Node record, identity key, payload key, index entry, and retained values.
   4 + properties
 }
 
 ///|
-fn edge_slots(properties : Int) -> Int {
+fn edge_slots(properties : Int32) -> Int32 {
   // Edge record, identity key, payload key, index entry, endpoints and values.
   6 + properties
 }
@@ -274,9 +274,9 @@ fn append_node_record(
   builder : Builder,
   identity : @value.CheckedValue,
   properties : Array[@value.CheckedValue],
-  definition_index : Int,
+  definition_index : Int32,
   typed_key : Array[@value.CheckedValue],
-  initial_work : Int,
+  initial_work : Int32,
 ) -> Result[Unit, Issue] {
   let (key, key_bytes, key_work) = match
     encoded_values(builder, [identity], 0, 1 + initial_work, identity_body=true) {
@@ -405,7 +405,7 @@ pub fn cancel(builder : Builder) -> Bool {
 }
 
 ///|
-pub fn builder_node_count(builder : Builder) -> Int {
+pub fn builder_node_count(builder : Builder) -> Int32 {
   builder.nodes.length()
 }
 
@@ -425,27 +425,27 @@ pub fn builder_contains_node_identity_order_key(
 }
 
 ///|
-pub fn builder_edge_count(builder : Builder) -> Int {
+pub fn builder_edge_count(builder : Builder) -> Int32 {
   builder.edges.length()
 }
 
 ///|
-pub fn builder_retained_value_bytes(builder : Builder) -> Int {
+pub fn builder_retained_value_bytes(builder : Builder) -> Int32 {
   builder.retained_value_bytes
 }
 
 ///|
-pub fn builder_workspace_slots(builder : Builder) -> Int {
+pub fn builder_workspace_slots(builder : Builder) -> Int32 {
   builder.workspace_slots
 }
 
 ///|
-pub fn builder_measured_input_value_bytes(builder : Builder) -> Int {
+pub fn builder_measured_input_value_bytes(builder : Builder) -> Int32 {
   builder.value_bytes
 }
 
 ///|
-pub fn builder_construction_work(builder : Builder) -> Int {
+pub fn builder_construction_work(builder : Builder) -> Int32 {
   builder.work
 }
 
@@ -460,37 +460,37 @@ pub fn carrier(value : Storage) -> @carrier.Carrier {
 }
 
 ///|
-pub fn node_count(value : Storage) -> Int {
+pub fn node_count(value : Storage) -> Int32 {
   value.nodes.length()
 }
 
 ///|
-pub fn edge_count(value : Storage) -> Int {
+pub fn edge_count(value : Storage) -> Int32 {
   value.edges.length()
 }
 
 ///|
-pub fn input_row_count(value : Storage) -> Int {
+pub fn input_row_count(value : Storage) -> Int32 {
   value.input_rows
 }
 
 ///|
-pub fn retained_value_bytes(value : Storage) -> Int {
+pub fn retained_value_bytes(value : Storage) -> Int32 {
   value.retained_value_bytes
 }
 
 ///|
-pub fn measured_input_value_bytes(value : Storage) -> Int {
+pub fn measured_input_value_bytes(value : Storage) -> Int32 {
   value.value_bytes
 }
 
 ///|
-pub fn construction_work(value : Storage) -> Int {
+pub fn construction_work(value : Storage) -> Int32 {
   value.work
 }
 
 ///|
-pub fn retained_workspace_slots(value : Storage) -> Int {
+pub fn retained_workspace_slots(value : Storage) -> Int32 {
   value.workspace_slots
 }
 
@@ -511,7 +511,7 @@ pub fn discard(value : Storage) -> Unit {
 pub fn node_index(
   value : Storage,
   identity : @value.CheckedValue,
-) -> Result[Int?, Issue] {
+) -> Result[Int32?, Issue] {
   match property_lookup_scope(value, identity, edge=false) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -546,29 +546,29 @@ pub fn node_index(
 }
 
 ///|
-pub fn node_identity(value : Storage, index : Int) -> @value.CheckedValue? {
+pub fn node_identity(value : Storage, index : Int32) -> @value.CheckedValue? {
   value.nodes.get(index).map(node => node.identity)
 }
 
 ///|
 pub fn node_property(
   value : Storage,
-  node : Int,
-  property : Int,
+  node : Int32,
+  property : Int32,
 ) -> @value.CheckedValue? {
   value.nodes.get(node).bind(entry => entry.properties.get(property))
 }
 
 ///|
-pub fn edge_endpoints(value : Storage, index : Int) -> (Int, Int)? {
+pub fn edge_endpoints(value : Storage, index : Int32) -> (Int32, Int32)? {
   value.edges.get(index).map(edge => (edge.source, edge.target))
 }
 
 ///|
 pub fn edge_property(
   value : Storage,
-  edge : Int,
-  property : Int,
+  edge : Int32,
+  property : Int32,
 ) -> @value.CheckedValue? {
   value.edges.get(edge).bind(entry => entry.properties.get(property))
 }

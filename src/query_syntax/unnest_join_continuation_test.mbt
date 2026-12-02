@@ -11,9 +11,15 @@ test "SQL and Pipe bind expansion before a subsequent ordinary JOIN" {
     let expanded = @query_syntax.query_binding_at(query, 0).unwrap()
     assert_true(expanded.carry_ranges)
     assert_eq(@query_syntax.join_part_count(query), 1)
-    assert_eq(@query_syntax.join_part_at(query, 0).unwrap().max_output_rows, Some(10L))
+    assert_eq(
+      @query_syntax.join_part_at(query, 0).unwrap().max_output_rows,
+      Some(10L),
+    )
     assert_true(
-      @query_syntax.operation_at(expanded.query, @query_syntax.operation_count(expanded.query) - 1)
+      @query_syntax.operation_at(
+        expanded.query,
+        @query_syntax.operation_count(expanded.query) - 1,
+      )
       is Some(UnnestSource(_, _, _)),
     )
     assert_eq(

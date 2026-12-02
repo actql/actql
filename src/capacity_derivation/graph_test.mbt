@@ -1,5 +1,8 @@
 ///|
-fn node(n : Int64, derivation : @capacity_derivation.Derivation) -> @capacity_derivation.Node {
+fn node(
+  n : Int64,
+  derivation : @capacity_derivation.Derivation,
+) -> @capacity_derivation.Node {
   { unit: Rows, claimed: n, derivation, }
 }
 
@@ -19,7 +22,10 @@ test "all derivations recompute forward references and repeated operands" {
     node(7L, Leaf),
     node(0L, Clamp(None, 0L)),
   ]
-  let checked = @capacity_derivation.check(nodes, { max_nodes: 7, max_edges: 8, }).unwrap()
+  let checked = @capacity_derivation.check(nodes, {
+    max_nodes: 7,
+    max_edges: 8,
+  }).unwrap()
   assert_eq(@capacity_derivation.count(checked), 7)
   assert_eq(@capacity_derivation.edge_count(checked), 8)
   assert_eq(@capacity_derivation.leaf_count(checked), 1)
@@ -30,10 +36,12 @@ test "all derivations recompute forward references and repeated operands" {
     assert_eq(@capacity_derivation.unit_at(checked, i), Some(Rows))
   }
   assert_true(
-    @capacity_derivation.check(nodes, { max_nodes: 6, max_edges: 8, }) is Err(BudgetExceeded),
+    @capacity_derivation.check(nodes, { max_nodes: 6, max_edges: 8, })
+    is Err(BudgetExceeded),
   )
   assert_true(
-    @capacity_derivation.check(nodes, { max_nodes: 7, max_edges: 7, }) is Err(BudgetExceeded),
+    @capacity_derivation.check(nodes, { max_nodes: 7, max_edges: 7, })
+    is Err(BudgetExceeded),
   )
   assert_eq(@capacity_derivation.value_at(checked, -1), None)
   assert_eq(@capacity_derivation.unit_at(checked, 7), None)
@@ -42,41 +50,72 @@ test "all derivations recompute forward references and repeated operands" {
 ///|
 test "arithmetic consistency never hides invalid or cyclic dependencies" {
   assert_true(
-    @capacity_derivation.check([node(1L, Preserve(1))], limits()) is Err(MissingDependency(0, 1)),
+    @capacity_derivation.check([node(1L, Preserve(1))], limits())
+    is Err(MissingDependency(0, 1)),
   )
   assert_true(
-    @capacity_derivation.check([node(1L, Preserve(-1))], limits()) is Err(MissingDependency(0, -1)),
+    @capacity_derivation.check([node(1L, Preserve(-1))], limits())
+    is Err(MissingDependency(0, -1)),
   )
-  assert_true(@capacity_derivation.check([node(0L, Multiply(0, 0L))], limits()) is Err(Cycle))
-  assert_true(@capacity_derivation.check([node(0L, Clamp(Some(0), 0L))], limits()) is Err(Cycle))
   assert_true(
-    @capacity_derivation.check([node(1L, Preserve(1)), node(1L, Preserve(0))], limits())
+    @capacity_derivation.check([node(0L, Multiply(0, 0L))], limits())
     is Err(Cycle),
   )
   assert_true(
-    @capacity_derivation.check([node(1L, Leaf), node(1L, Preserve(1))], limits()) is Err(Cycle),
+    @capacity_derivation.check([node(0L, Clamp(Some(0), 0L))], limits())
+    is Err(Cycle),
   )
   assert_true(
-    @capacity_derivation.check([node(1L, Leaf), node(0L, Multiply(2, 0L))], limits())
+    @capacity_derivation.check(
+      [node(1L, Preserve(1)), node(1L, Preserve(0))],
+      limits(),
+    )
+    is Err(Cycle),
+  )
+  assert_true(
+    @capacity_derivation.check(
+      [node(1L, Leaf), node(1L, Preserve(1))],
+      limits(),
+    )
+    is Err(Cycle),
+  )
+  assert_true(
+    @capacity_derivation.check(
+      [node(1L, Leaf), node(0L, Multiply(2, 0L))],
+      limits(),
+    )
     is Err(MissingDependency(1, 2)),
   )
-  assert_true(@capacity_derivation.check([node(0L, Minimum([]))], limits()) is Err(EmptyMinimum(0)))
+  assert_true(
+    @capacity_derivation.check([node(0L, Minimum([]))], limits())
+    is Err(EmptyMinimum(0)),
+  )
 }
 
 ///|
 test "claims factors and maxima are independently validated" {
   for invalid in [-1L, 9007199254740992L, 9223372036854775807L] {
-    assert_true(@capacity_derivation.check([node(invalid, Leaf)], limits()) is Err(InvalidValue(0)))
     assert_true(
-      @capacity_derivation.check([node(0L, Leaf), node(0L, Multiply(0, invalid))], limits())
+      @capacity_derivation.check([node(invalid, Leaf)], limits())
+      is Err(InvalidValue(0)),
+    )
+    assert_true(
+      @capacity_derivation.check(
+        [node(0L, Leaf), node(0L, Multiply(0, invalid))],
+        limits(),
+      )
       is Err(InvalidValue(1)),
     )
     assert_true(
-      @capacity_derivation.check([node(0L, Clamp(None, invalid))], limits()) is Err(InvalidValue(0)),
+      @capacity_derivation.check([node(0L, Clamp(None, invalid))], limits())
+      is Err(InvalidValue(0)),
     )
   }
   assert_true(
-    @capacity_derivation.check([node(7L, Leaf), node(6L, Preserve(0))], limits())
+    @capacity_derivation.check(
+      [node(7L, Leaf), node(6L, Preserve(0))],
+      limits(),
+    )
     is Err(ValueMismatch(1)),
   )
   assert_true(
@@ -84,33 +123,53 @@ test "claims factors and maxima are independently validated" {
     is Err(ValueMismatch(1)),
   )
   assert_true(
-    @capacity_derivation.check([node(7L, Leaf), node(6L, Minimum([0]))], limits())
+    @capacity_derivation.check(
+      [node(7L, Leaf), node(6L, Minimum([0]))],
+      limits(),
+    )
     is Err(ValueMismatch(1)),
   )
   assert_true(
-    @capacity_derivation.check([node(7L, Leaf), node(15L, Multiply(0, 2L))], limits())
+    @capacity_derivation.check(
+      [node(7L, Leaf), node(15L, Multiply(0, 2L))],
+      limits(),
+    )
     is Err(ValueMismatch(1)),
   )
   assert_true(
-    @capacity_derivation.check([node(7L, Leaf), node(6L, Clamp(Some(0), 5L))], limits())
+    @capacity_derivation.check(
+      [node(7L, Leaf), node(6L, Clamp(Some(0), 5L))],
+      limits(),
+    )
     is Err(ValueMismatch(1)),
   )
   assert_true(
-    @capacity_derivation.check([node(1L, Clamp(None, 2L))], limits()) is Err(ValueMismatch(0)),
+    @capacity_derivation.check([node(1L, Clamp(None, 2L))], limits())
+    is Err(ValueMismatch(0)),
   )
   assert_true(
-    @capacity_derivation.check([node(9007199254740991L, Leaf), node(0L, Add(0, 0))], limits())
+    @capacity_derivation.check(
+      [node(9007199254740991L, Leaf), node(0L, Add(0, 0))],
+      limits(),
+    )
     is Err(Overflow(1)),
   )
   assert_true(
-    @capacity_derivation.check([node(9007199254740991L, Leaf), node(0L, Multiply(0, 2L))], limits())
+    @capacity_derivation.check(
+      [node(9007199254740991L, Leaf), node(0L, Multiply(0, 2L))],
+      limits(),
+    )
     is Err(Overflow(1)),
   )
 }
 
 ///|
 test "units agree except for a law-specific multiplication conversion" {
-  let input : @capacity_derivation.Node = { unit: Nodes, claimed: 2L, derivation: Leaf, }
+  let input : @capacity_derivation.Node = {
+    unit: Nodes,
+    claimed: 2L,
+    derivation: Leaf,
+  }
   let derivations : Array[@capacity_derivation.Derivation] = [
     Preserve(0),
     Minimum([0]),
@@ -119,10 +178,14 @@ test "units agree except for a law-specific multiplication conversion" {
   ]
   for derivation in derivations {
     assert_true(
-      @capacity_derivation.check([input, node(2L, derivation)], limits()) is Err(UnitMismatch(1, 0)),
+      @capacity_derivation.check([input, node(2L, derivation)], limits())
+      is Err(UnitMismatch(1, 0)),
     )
   }
-  let checked = @capacity_derivation.check([input, node(6L, Multiply(0, 3L))], limits()).unwrap()
+  let checked = @capacity_derivation.check(
+    [input, node(6L, Multiply(0, 3L))],
+    limits(),
+  ).unwrap()
   assert_eq(@capacity_derivation.unit_at(checked, 0), Some(Nodes))
   assert_eq(@capacity_derivation.unit_at(checked, 1), Some(Rows))
   assert_eq(@capacity_derivation.value_at(checked, 1), Some(6L))
@@ -134,16 +197,23 @@ test "deep derivations use bounded iterative traversal and detached results" {
   for i = 1; i < 10000; i = i + 1 {
     nodes.push(node(5L, Preserve(i - 1)))
   }
-  let checked = @capacity_derivation.check(nodes, { max_nodes: 10000, max_edges: 9999, }).unwrap()
+  let checked = @capacity_derivation.check(nodes, {
+    max_nodes: 10000,
+    max_edges: 9999,
+  }).unwrap()
   nodes[0] = node(9L, Leaf)
   assert_eq(@capacity_derivation.value_at(checked, 0), Some(5L))
   assert_eq(@capacity_derivation.value_at(checked, 9999), Some(5L))
   assert_eq(@capacity_derivation.edge_count(checked), 9999)
   assert_true(
-    @capacity_derivation.check(nodes, { max_nodes: 10000, max_edges: 9998, }) is Err(BudgetExceeded),
+    @capacity_derivation.check(nodes, { max_nodes: 10000, max_edges: 9998, })
+    is Err(BudgetExceeded),
   )
   let inputs = [0, 0]
-  let small = @capacity_derivation.check([node(2L, Leaf), node(2L, Minimum(inputs))], limits()).unwrap()
+  let small = @capacity_derivation.check(
+    [node(2L, Leaf), node(2L, Minimum(inputs))],
+    limits(),
+  ).unwrap()
   inputs[0] = 99
   assert_eq(@capacity_derivation.value_at(small, 1), Some(2L))
 }
@@ -154,8 +224,14 @@ test "empty closure is not confused with a finite capacity candidate" {
   assert_eq(@capacity_derivation.count(checked), 0)
   assert_eq(@capacity_derivation.leaf_count(checked), 0)
   assert_eq(@capacity_derivation.edge_count(checked), 0)
-  assert_true(@capacity_derivation.check([], { max_nodes: -1, max_edges: 0, }) is Err(InvalidLimits))
-  assert_true(@capacity_derivation.check([], { max_nodes: 0, max_edges: -1, }) is Err(InvalidLimits))
+  assert_true(
+    @capacity_derivation.check([], { max_nodes: -1, max_edges: 0, })
+    is Err(InvalidLimits),
+  )
+  assert_true(
+    @capacity_derivation.check([], { max_nodes: 0, max_edges: -1, })
+    is Err(InvalidLimits),
+  )
 }
 
 ///|
@@ -178,9 +254,14 @@ test "permuted arithmetic graphs match independent integer expectations" {
     ]
     let checked = @capacity_derivation.check(nodes, limits()).unwrap()
     for i = 0; i < nodes.length(); i = i + 1 {
-      assert_eq(@capacity_derivation.value_at(checked, i), Some(nodes[i].claimed))
+      assert_eq(
+        @capacity_derivation.value_at(checked, i),
+        Some(nodes[i].claimed),
+      )
     }
     nodes[0] = node(bounded + 1L, Clamp(Some(4), cap))
-    assert_true(@capacity_derivation.check(nodes, limits()) is Err(ValueMismatch(0)))
+    assert_true(
+      @capacity_derivation.check(nodes, limits()) is Err(ValueMismatch(0)),
+    )
   }
 }

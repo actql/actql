@@ -163,7 +163,11 @@ test "set ORDER window preserves star columns colliding with private names" {
       syntax_limits(),
     ).unwrap()
     let actual = match
-      @query_program.compile(query, set_window_private_context(field), construction_limits()) {
+      @query_program.compile(
+        query,
+        set_window_private_context(field),
+        construction_limits(),
+      ) {
       Ok(program) => program
       Err(Expression(diagnostic)) =>
         fail("set window private scope: " + @debug.to_string(diagnostic.issue))

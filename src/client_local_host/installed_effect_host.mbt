@@ -8,7 +8,7 @@ pub fn preflight_installed_effect_compute_steps(
   request : @publication_host.ClientRequestIdentity,
   map : @publication.RunEvidenceValue,
   map_cid : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[String?, ClientInstalledManagedRunIssue] {
   if owner.source_free_opening || owner.source_free_captured is Some(_) {
     return Err(AlreadyBound)
@@ -198,7 +198,7 @@ pub fn installed_effect_debug_control_runnable(
   bound : @publication_host.PreparedClientEffectRun,
   request : @publication_host.ClientRequestIdentity,
   captured : @strategy.CapturedEffectRunDAG,
-  start_revision : Int,
+  start_revision : Int32,
 ) -> Result[Bool, @strategy.CapturedTaskControlIssue] {
   let (_, dag, _) = match
     installed_effect_debug_control_original(owner, bound, request, captured) {
@@ -230,9 +230,9 @@ pub fn installed_effect_debug_task_pause(
   bound : @publication_host.PreparedClientEffectRun,
   request : @publication_host.ClientRequestIdentity,
   captured : @strategy.CapturedEffectRunDAG,
-  start_revision : Int,
-  max_work : Int,
-) -> Result[(Int, String, String, Int), @strategy.CapturedTaskControlIssue] {
+  start_revision : Int32,
+  max_work : Int32,
+) -> Result[(Int32, String, String, Int32), @strategy.CapturedTaskControlIssue] {
   let (selected, dag, ledger) = match
     installed_effect_debug_control_original(owner, bound, request, captured) {
     Err(issue) => return Err(issue)
@@ -259,9 +259,9 @@ fn project_installed_effect_debug_task_pause(
   dag : @strategy.CapturedDAG,
   ledger : @resources.Ledger,
   hooks : @strategy.CapturedTaskBoundaryHooks,
-  start_revision : Int,
-  max_work : Int,
-) -> Result[(Int, String, String, Int), @strategy.CapturedTaskControlIssue] {
+  start_revision : Int32,
+  max_work : Int32,
+) -> Result[(Int32, String, String, Int32), @strategy.CapturedTaskControlIssue] {
   if !@strategy.captured_effect_task_control_started(
       captured, hooks, start_revision,
     ) ||
@@ -335,10 +335,10 @@ pub fn command_installed_effect_debug_control(
   account : @authorization.AdmittedAccountConfiguration,
   principal : String,
   connection : String,
-  start_revision : Int,
-  boundary : (Int, String, String, Int)?,
+  start_revision : Int32,
+  boundary : (Int32, String, String, Int32)?,
   step : Bool,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Unit, @strategy.CapturedTaskControlIssue] {
   let (selected, dag, ledger) = match
     installed_effect_debug_control_original(owner, bound, request, captured) {
@@ -528,8 +528,8 @@ fn select_installed_effect_managed_host(
   owner : ClientInstalledManagedRun,
   bound : @publication_host.PreparedClientEffectRun,
   sources : Array[@query.CapturedInputSource],
-  keyed? : @publication_host.ClientKeyedLookupInput? = None,
-  deferred_keyed? : Bool = false,
+  keyed~ : @publication_host.ClientKeyedLookupInput? = None,
+  deferred_keyed~ : Bool = false,
 ) -> Result[
   (
     @builtin.ConfiguredComputeHost[@strategy.RunIssue],
@@ -604,8 +604,8 @@ fn open_installed_effect_managed_host_original(
   sources : Array[@query.CapturedInputSource],
   plan : ClientInstalledEffectManagedPlan,
   ledger : @resources.Ledger,
-  keyed? : @publication_host.ClientKeyedLookupInput? = None,
-  deferred_keyed? : Bool = false,
+  keyed~ : @publication_host.ClientKeyedLookupInput? = None,
+  deferred_keyed~ : Bool = false,
 ) -> Result[
   (
     @builtin.ConfiguredComputeHost[@strategy.RunIssue],

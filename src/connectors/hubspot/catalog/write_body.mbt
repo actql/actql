@@ -2,17 +2,17 @@
 /// Bounds for one complete ActQL row and both simultaneous output spellings.
 /// They are physical inputs, not a numerical profile, grant or dispatch ACK.
 pub(all) struct WriteBodyLimits {
-  max_input_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_fields : Int
-  max_name_bytes : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
-  max_comparison_work : Int
-  max_output_bytes : Int
-  max_output_nodes : Int
-  max_output_depth : Int
+  max_input_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_fields : Int32
+  max_name_bytes : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
+  max_comparison_work : Int32
+  max_output_bytes : Int32
+  max_output_nodes : Int32
+  max_output_depth : Int32
 }
 
 ///|
@@ -41,9 +41,9 @@ pub struct WriteBody {
 
 ///|
 priv struct WriteBodyBudget {
-  mut nodes : Int
-  mut text_bytes : Int
-  mut comparison_work : Int
+  mut nodes : Int32
+  mut text_bytes : Int32
+  mut comparison_work : Int32
 }
 
 ///|
@@ -72,7 +72,7 @@ pub fn write_body_property_names(body : WriteBody) -> Array[String] {
 pub fn recheck_write_body(
   body : WriteBody,
   current : PropertyCatalog,
-  max_properties : Int,
+  max_properties : Int32,
 ) -> Result[Unit, PropertyIssue] {
   recheck_property_catalog(body.catalog, current, max_properties)
 }
@@ -81,7 +81,7 @@ pub fn recheck_write_body(
 fn write_property_text(
   property : PropertyMetadata,
   value : @admitted.CheckedValue,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, WriteBodyIssue] {
   match value.value {
     Null => Ok("")

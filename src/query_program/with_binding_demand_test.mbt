@@ -28,13 +28,13 @@ fn with_demand_program(
     Err(UnknownColumn) => fail("UnknownColumn")
     Err(
       BindingPreparation(
-        SourceProgram(Program(Order(stage, PipelineOrder(issue))))
-      )
+        SourceProgram(Program(Order(stage, PipelineOrder(issue)))),
+      ),
     ) => fail("Source order stage \{stage}: " + @debug.to_string(issue.kind))
     Err(
       BindingPreparation(
-        SourceProgram(Program(Order(stage, ProducerOrder(issue))))
-      )
+        SourceProgram(Program(Order(stage, ProducerOrder(issue)))),
+      ),
     ) =>
       fail(
         "Source producer order stage \{stage}: " +
@@ -42,8 +42,8 @@ fn with_demand_program(
       )
     Err(
       BindingPreparation(
-        SourceProgram(Program(Order(stage, ResultOrder(issue))))
-      )
+        SourceProgram(Program(Order(stage, ResultOrder(issue)))),
+      ),
     ) =>
       fail(
         "Source result order stage \{stage}: " + @debug.to_string(issue.kind),

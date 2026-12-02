@@ -1,6 +1,6 @@
 ///|
 priv struct LogicalValueMeasure {
-  wire_bytes : Int
+  wire_bytes : Int32
   weight : Int64
 }
 
@@ -22,13 +22,13 @@ pub(all) enum LogicalMeasureIssue {
 priv struct LogicalMeasureCursor {
   value : Value
   max_work : Int64
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
   mut remaining : Int64
   stack : Array[MeasureFrame]
-  mut text : (String, Int)?
-  mut nodes : Int
+  mut text : (String, Int32)?
+  mut nodes : Int32
   mut writer : @encode.Writer?
   mut emit : IdentityWireCursor?
   mut done : Bool
@@ -66,9 +66,9 @@ fn logical_measure_text(cursor : LogicalMeasureCursor, s : String) -> Bool {
 fn start_logical_measure(
   value : Value,
   max_work : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[LogicalMeasureCursor, LogicalMeasureIssue] {
   if max_work < 0L ||
     max_work > 9007199254740991L ||
@@ -301,9 +301,9 @@ fn advance_logical_measure_impl(
 fn measure_logical_value(
   value : Value,
   max_work : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[LogicalValueMeasure, LogicalMeasureIssue] {
   let cursor = match
     start_logical_measure(value, max_work, max_bytes, max_nodes, max_depth) {

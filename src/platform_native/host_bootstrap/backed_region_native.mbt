@@ -23,7 +23,7 @@ extern "C" fn lend_region_in_process_ffi(
 
 ///|
 #borrow(loan)
-extern "C" fn region_status_ffi(loan : PhysicalRegionLoan) -> Int = "actql_bootstrap_region_status"
+extern "C" fn region_status_ffi(loan : PhysicalRegionLoan) -> Int32 = "actql_bootstrap_region_status"
 
 ///|
 #borrow(backing, extent, loan)
@@ -31,7 +31,7 @@ extern "C" fn return_region_ffi(
   backing : Backing,
   extent : Extent,
   loan : PhysicalRegionLoan,
-) -> Int = "actql_bootstrap_return_region"
+) -> Int32 = "actql_bootstrap_return_region"
 
 ///|
 #derive(Eq, Debug)
@@ -147,7 +147,7 @@ pub fn[T, C] NativeHostBootstrap::lend_backed_region_in_process(
   limits : @resources.LedgerLimits,
   overhead_retained : Int64,
   overhead_execution : Int64,
-  initial_window? : Int64? = None,
+  initial_window~ : Int64? = None,
 ) -> Result[NativeBackedExecutionAcquisition[T, C], NativeBackedExecutionIssue] {
   self.lend_region_original(
     original,
@@ -177,7 +177,7 @@ fn[T, C] NativeHostBootstrap::lend_region_original(
   overhead_retained : Int64,
   overhead_execution : Int64,
   in_process : Bool,
-  initial_window? : Int64? = None,
+  initial_window~ : Int64? = None,
 ) -> Result[NativeBackedExecutionAcquisition[T, C], NativeBackedExecutionIssue] {
   match self.require_borrow_current(original, scope) {
     Err(issue) => return Err(Bootstrap(issue))

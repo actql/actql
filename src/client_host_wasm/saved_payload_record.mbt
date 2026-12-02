@@ -2,11 +2,11 @@
 fn saved_payload_record_original(
   value : Instance,
   record : StoredPayloadRecord,
-  configuration : Int,
-  awaiting_descriptor? : Bool = false,
+  configuration : Int32,
+  awaiting_descriptor~ : Bool = false,
 ) -> Result[
   (StoredSubmissionProjection, StoredSavedResultRead, StoredRunConfiguration),
-  Int,
+  Int32,
 ] {
   guard record.source is SavedResult(parent, saved) &&
     saved_result_export_parent(value, record.request, awaiting_descriptor~)
@@ -27,9 +27,9 @@ fn saved_payload_record_original(
 fn saved_payload_record_context(
   value : Instance,
   record : StoredPayloadRecord,
-  configuration : Int,
-  source_current? : (() -> Result[Unit, Int])? = None,
-) -> Result[(StoredSavedResultRead, StoredRunConfiguration), Int] {
+  configuration : Int32,
+  source_current~ : (() -> Result[Unit, Int32])? = None,
+) -> Result[(StoredSavedResultRead, StoredRunConfiguration), Int32] {
   let (parent, saved, current) = match
     saved_payload_record_original(value, record, configuration) {
     Ok(value) => value
@@ -54,13 +54,13 @@ fn saved_payload_record_context(
 fn observe_saved_payload_record(
   value : Instance,
   record : StoredPayloadRecord,
-  configuration : Int,
-  read_sealed? : ((String, String) -> Result[
+  configuration : Int32,
+  read_sealed~ : ((String, String) -> Result[
     @host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ])? = None,
-  source_current? : (() -> Result[Unit, Int])? = None,
-) -> Result[@publication.PublicationContract?, Int] {
+  source_current~ : (() -> Result[Unit, Int32])? = None,
+) -> Result[@publication.PublicationContract?, Int32] {
   let (saved, current) = match
     saved_payload_record_context(value, record, configuration, source_current~) {
     Ok(value) => value
@@ -149,7 +149,7 @@ fn observe_saved_payload_record(
 fn saved_payload_record_current(
   value : Instance,
   record : StoredPayloadRecord,
-  configuration : Int,
+  configuration : Int32,
 ) -> Bool {
   if record.pending {
     return false
@@ -162,8 +162,8 @@ fn saved_payload_record_current(
 
 ///|
 fn saved_payload_original_code(
-  issue : @local_run.LocalSDKPayloadOriginalIssue[Int],
-) -> Int {
+  issue : @local_run.LocalSDKPayloadOriginalIssue[Int32],
+) -> Int32 {
   match issue {
     @local_run.PayloadObservation(code) => code
     @local_run.ChangedPayloadRow => -41
@@ -173,7 +173,7 @@ fn saved_payload_original_code(
 }
 
 ///|
-const SAVED_PAYLOAD_ROW_BYTES : Int = 65536
+const SAVED_PAYLOAD_ROW_BYTES : Int32 = 65536
 
 ///|
 /// Read the original record and allocation together. Common still admits the
@@ -188,10 +188,10 @@ fn[T] with_saved_payload_descriptor_rows(
   key : String,
   initial_phase : SavedJournalReadPhase?,
   consume : (
-    (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
-    () -> Result[Unit, Int],
-  ) -> Result[T, Int],
-) -> Result[T, Int] {
+    (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
+    () -> Result[Unit, Int32],
+  ) -> Result[T, Int32],
+) -> Result[T, Int32] {
   guard current.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(reader) else {
     return Err(-32)
@@ -208,7 +208,7 @@ fn[T] with_saved_payload_descriptor_rows(
     return Err(-4)
   }
   let working = (2 * response_bytes + request_bytes + 4096).to_int64()
-  fn read_rows() -> Result[T, Int] {
+  fn read_rows() -> Result[T, Int32] {
     guard record.saved_transport_capacity is None else { return Err(-4) }
     let reserve = match @resources.reserve_capacity(value.root, 0L, working) {
       Ok(capacity) => capacity
@@ -261,9 +261,9 @@ fn[T] with_saved_payload_descriptor_rows(
 fn load_saved_payload_record(
   value : Instance,
   record : StoredPayloadRecord,
-  configuration : Int,
+  configuration : Int32,
   initial_phase : SavedJournalReadPhase?,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   let (parent, saved, current) = match
     saved_payload_record_original(
       value,
@@ -277,7 +277,7 @@ fn load_saved_payload_record(
   guard saved.planning is Some(plan) && plan.context() is Some((owner, view)) else {
     return Err(-32)
   }
-  fn finish_metadata(check : () -> Result[Unit, Int]) -> Result[Unit, Int] {
+  fn finish_metadata(check : () -> Result[Unit, Int32]) -> Result[Unit, Int32] {
     if plan.awaits_current() {
       plan.confirm_current(
         () => finish_saved_result_read(value, parent, current, check),
@@ -308,9 +308,9 @@ fn load_saved_payload_record(
   }
   let key = material.read.material_generation_cid
   fn consume(
-    read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
-    current_check : () -> Result[Unit, Int],
-  ) -> Result[Unit, Int] {
+    read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
+    current_check : () -> Result[Unit, Int32],
+  ) -> Result[Unit, Int32] {
     if record.closing || parent.output_closed {
       return Err(-5)
     }
@@ -372,15 +372,15 @@ fn load_saved_payload_record(
 }
 
 ///|
-const SAVED_PAYLOAD_NAMES_BYTES : Int = 1024
+const SAVED_PAYLOAD_NAMES_BYTES : Int32 = 1024
 
 ///|
-const SAVED_PAYLOAD_DESCRIPTOR_HEADER_BYTES : Int = 72
+const SAVED_PAYLOAD_DESCRIPTOR_HEADER_BYTES : Int32 = 72
 
 ///|
 fn saved_payload_descriptor_word(
   wire : FixedArray[Byte],
-  offset : Int,
+  offset : Int32,
   word : UInt64,
 ) -> Unit {
   for index in 0..<8 {
@@ -392,10 +392,10 @@ fn saved_payload_descriptor_word(
 fn produce_saved_payload_record(
   value : Instance,
   record : StoredPayloadRecord,
-  configuration : Int,
-  handle : Int,
+  configuration : Int32,
+  handle : Int32,
   initial_phase : SavedJournalReadPhase?,
-) -> Int {
+) -> Int32 {
   if record.pending || record.closing {
     return -5
   }
@@ -503,7 +503,7 @@ fn produce_saved_payload_record(
 fn read_saved_payload_descriptor(
   value : Instance,
   record : StoredPayloadRecord,
-  handle : Int,
+  handle : Int32,
   parent : StoredSubmissionProjection,
   saved : StoredSavedResultRead,
   reader : StoredHostCurrent,
@@ -553,13 +553,13 @@ fn saved_payload_evidence_reader(reader : StoredHostCurrent) -> Int64 {
 fn saved_payload_binding(
   value : Instance,
   record : StoredPayloadRecord,
-  configuration : Int,
-  read_sealed? : ((String, String) -> Result[
+  configuration : Int32,
+  read_sealed~ : ((String, String) -> Result[
     @host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ])? = None,
-  source_current? : (() -> Result[Unit, Int])? = None,
-) -> Result[@publication.PublicationContract, Int] {
+  source_current~ : (() -> Result[Unit, Int32])? = None,
+) -> Result[@publication.PublicationContract, Int32] {
   if !record.confirmed || record.pending || record.closing {
     return Err(-32)
   }

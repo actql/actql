@@ -7,8 +7,8 @@ pub fn[I] reserve_request_effect_original_material(
   owner : ClientRequestPreparation[I],
   input : I,
   prepared : @publication_host.PreparedClientEffectComputation,
-  count : Int,
-  wire_at : (Int) -> String,
+  count : Int32,
+  wire_at : (Int32) -> String,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard owner.phase == EffectPlanReserved &&
     owner.effect_capacity is Some(capacity) &&
@@ -105,7 +105,7 @@ let request_effect_material_control_bytes : Int64 = @execution.preparation_repre
 ).unwrap()
 
 ///|
-fn request_effect_material_purpose(purpose : String) -> (Int, Bool)? {
+fn request_effect_material_purpose(purpose : String) -> (Int32, Bool)? {
   match purpose {
     "program" => Some((0, false))
     "parameters" => Some((1, false))
@@ -136,9 +136,9 @@ fn request_effect_material_purpose(purpose : String) -> (Int, Bool)? {
 /// The downstream UTF-8/hash/chunk owner supplies its own separate quote.
 pub fn client_captured_task_material_body_capacity(
   purpose : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> (Int64, Int64)? {
   match purpose {
     "program" | "parameters" | "environment" | "run_materials" =>
@@ -159,11 +159,11 @@ pub fn client_captured_task_material_body_capacity(
 // Both routes use the existing parser/writer representation recipes, not a
 // profile maximum or a byte count substituted for an admitted node count.
 fn request_effect_material_body_layout(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   reading : Bool,
-  purpose? : String = "",
+  purpose~ : String = "",
 ) -> (Int64, Int64)? {
   if bytes < 1 || nodes < 1 || depth < 1 {
     return None
@@ -414,8 +414,8 @@ pub fn[I, A] construct_request_effect_materials(
   owner : ClientRequestPreparation[I],
   input : I,
   prepared : @publication_host.PreparedClientEffectComputation,
-  codec_owner? : @publication_host.PreparedClientEffectComputation? = None,
-  construct : ((String, Int, Int, Int) -> Bool) -> Result[
+  codec_owner~ : @publication_host.PreparedClientEffectComputation? = None,
+  construct : ((String, Int32, Int32, Int32) -> Bool) -> Result[
     A,
     @publication_host.ClientEffectRunMaterialsIssue,
   ],
@@ -456,10 +456,10 @@ fn[I, O, A] construct_request_original_materials_owned(
   input : I,
   capacity : @resources.PreparationCapacity[I, O],
   original_is_current : () -> Bool,
-  retained_aliases? : Int64 = 0L,
-  extra_control_bytes? : Int64 = 0L,
-  extra_scratch_bytes? : Int64 = 0L,
-  construct : ((String, Int, Int, Int) -> Bool) -> Result[
+  retained_aliases~ : Int64 = 0L,
+  extra_control_bytes~ : Int64 = 0L,
+  extra_scratch_bytes~ : Int64 = 0L,
+  construct : ((String, Int32, Int32, Int32) -> Bool) -> Result[
     A,
     ClientRequestProgramPlanIssue,
   ],
@@ -515,9 +515,9 @@ fn[I, O, A] construct_request_original_materials_owned(
       let failed : Ref[ClientRequestProgramPlanIssue?] = Ref(None)
       let before_body = fn(
         purpose : String,
-        bytes : Int,
-        nodes : Int,
-        depth : Int,
+        bytes : Int32,
+        nodes : Int32,
+        depth : Int32,
       ) {
         if failed.val is Some(_) {
           return false

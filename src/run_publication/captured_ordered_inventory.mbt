@@ -3,7 +3,7 @@ priv enum CapturedOrderedInventoryInput {
   Snapshots(
     Array[PublicationContract],
     Array[PublicationContract],
-    Array[CapturedResultSnapshot]
+    Array[CapturedResultSnapshot],
   )
   Models(PublicationContract, Array[RunEvidenceValue])
 }
@@ -17,15 +17,15 @@ priv enum CapturedOrderedInventoryOutput {
 ///|
 priv enum CapturedOrderedInventoryPhase {
   Begin
-  Collect(Int)
+  Collect(Int32)
   Sort(@sort.Sort, Bool)
-  Snapshot(Int, Int)
-  Definition(Int, Int)
-  Artifact(Int, Int)
-  AppendSnapshot(Int)
-  Model(Int)
-  External(Int)
-  Compare(Int, Int)
+  Snapshot(Int32, Int32)
+  Definition(Int32, Int32)
+  Artifact(Int32, Int32)
+  AppendSnapshot(Int32)
+  Model(Int32)
+  External(Int32)
+  Compare(Int32, Int32)
   Done
 }
 
@@ -34,22 +34,22 @@ priv enum CapturedOrderedInventoryPhase {
 /// reserved before append; payloads and admitted contracts remain borrowed.
 priv struct CapturedOrderedInventoryPreparation {
   mut inputs : CapturedOrderedInventoryInput?
-  max_workspace : Int
+  max_workspace : Int32
   keys : Array[Array[String]]
   mut sorted : @sort.Sort?
   mut snapshots : Array[CapturedResultSnapshot]
   mut models : Array[RunEvidenceValue]
   mut external : @json.FrozenArray[@json.CanonicalValue]?
   mut phase : CapturedOrderedInventoryPhase
-  mut live : Int
-  mut peak : Int
+  mut live : Int32
+  mut peak : Int32
   mut closed : Bool
 }
 
 ///|
 fn start_captured_ordered_inventory(
   inputs : CapturedOrderedInventoryInput,
-  max_workspace : Int,
+  max_workspace : Int32,
 ) -> CapturedOrderedInventoryPreparation {
   {
     inputs: Some(inputs),
@@ -69,13 +69,13 @@ fn start_captured_ordered_inventory(
 ///|
 fn CapturedOrderedInventoryPreparation::reserve(
   self : CapturedOrderedInventoryPreparation,
-  count : Int,
+  count : Int32,
 ) -> Result[Unit, CapturedRunIssuanceIssue] {
   if count < 0 || count > self.max_workspace - self.live {
     return Err(CaptureIssuanceEncoding)
   }
   self.live += count
-  self.peak = Int::max(self.peak, self.live)
+  self.peak = Int32::max(self.peak, self.live)
   Ok(())
 }
 
@@ -306,8 +306,8 @@ fn CapturedOrderedInventoryPreparation::step(
 ///|
 fn CapturedOrderedInventoryPreparation::advance(
   self : CapturedOrderedInventoryPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), CapturedRunIssuanceIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), CapturedRunIssuanceIssue] {
   if self.closed || quantum < 1 {
     return Err(CaptureIssuanceEncoding)
   }

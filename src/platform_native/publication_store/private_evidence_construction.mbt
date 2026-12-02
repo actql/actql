@@ -5,7 +5,7 @@
 pub(all) struct PrivateEvidenceCustodyConstruction {
   retained : @execution.PreparationRepresentationUnits
   workspace : @execution.PreparationRepresentationUnits
-  envelope_bytes : Int
+  envelope_bytes : Int32
 }
 
 ///|
@@ -74,7 +74,7 @@ fn private_evidence_json_construction_extent(
 ///|
 #warnings("-unused_value")
 fn private_evidence_custody_construction(
-  plaintext_bytes : Int,
+  plaintext_bytes : Int32,
 ) -> PrivateEvidenceCustodyConstruction? {
   if plaintext_bytes < 1 || plaintext_bytes > 1048576 {
     return None

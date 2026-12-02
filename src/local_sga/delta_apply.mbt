@@ -14,7 +14,7 @@ priv struct DeltaApplyState {
   mut output : @graph.OutputBuilder?
   mut inputs_available : () -> Bool
   mut result : @storage.Storage?
-  mut remaining : Int?
+  mut remaining : Int32?
   mut phase : DeltaApplyPhase
 }
 
@@ -48,7 +48,7 @@ pub enum DeltaApplyPoll {
 ///|
 fn delta_apply_step(
   state : DeltaApplyState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@graph.Completed, DeltaApplyIssue] {
   if @bounded.stop_requested(reader) is Some(reason) {
@@ -65,7 +65,7 @@ fn delta_apply_step(
       if remaining < 1 {
         return @bounded.Failed(DeltaApplyControlWorkLimit, 0, 0)
       }
-      Int::min(quantum, remaining)
+      Int32::min(quantum, remaining)
     }
     None => quantum
   }
@@ -221,7 +221,7 @@ pub fn start_prepared_delta_apply(
   preparation : @delta.ApplyPreparation,
   output : @graph.OutputBuilder,
   inputs_available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[DeltaApplyExecution, DeltaApplyIssue] {
   if control_work_limit is Some(limit) && limit < 0 {
     return Err(DeltaApplyControlWorkLimit)
@@ -252,14 +252,14 @@ pub fn start_prepared_delta_apply(
 pub fn start_delta_apply_inputs(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   base : @lifecycle.ProducerView,
   rows : @execution.ProducerRead,
   limits : @delta.Limits,
   storage_limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[DeltaApplyExecution, DeltaApplyIssue] {
   if control_work_limit is Some(limit) && limit < 0 {
     return Err(DeltaApplyControlWorkLimit)
@@ -289,7 +289,7 @@ pub fn start_delta_apply_inputs(
 ///|
 pub fn advance_delta_apply(
   value : DeltaApplyExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[DeltaApplyPoll, DeltaApplyIssue] {
   guard value.token is Some(token) else {
     return Err(DeltaApplyExecutionIssue(@bounded.Terminal))

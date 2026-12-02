@@ -17,7 +17,7 @@ pub(all) struct ProtocolViewConstructionInventory {
   shape_scratch : @shape.CollectionConstructionExtent
   mode_retained : @shape.CollectionConstructionExtent
   mode_scratch : @shape.CollectionConstructionExtent
-  views : Int
+  views : Int32
   modes : Int64
   work : Int64
 }

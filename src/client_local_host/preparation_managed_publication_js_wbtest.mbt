@@ -8,7 +8,7 @@ fn managed_publication_duplicate_fixture(
   let initial = request_parent_fixture(input)
   let ledger = @resources.start_node_preparation_admission(initial).unwrap()
   let capacity : @resources.PreparationCapacity[
-    Array[Int],
+    Array[Int32],
     @publication_host.PreparedClientProgram,
   ] = @resources.reserve_preparation_capacity(
     ledger,

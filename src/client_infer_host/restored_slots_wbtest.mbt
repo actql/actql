@@ -4,13 +4,13 @@
 // a structural read cannot certify them or authorize public completion.
 fn restored_slots_fixture(
   failure : @model.ModelProviderFailure,
-  rows? : String = "[{\"id\":\"a\",\"text\":\"hello\"}]",
-  mixed? : Bool = false,
-  success_first? : Bool = false,
+  rows~ : String = "[{\"id\":\"a\",\"text\":\"hello\"}]",
+  mixed~ : Bool = false,
+  success_first~ : Bool = false,
 ) -> (
   @publication.ModelCaptureBundleRead,
   Array[@publication.RunEvidenceValue],
-  Ref[Int],
+  Ref[Int32],
 ) raise {
   let calls = Ref(0)
   let original = failed_outcome_start(
@@ -84,8 +84,8 @@ fn restored_slots_read(
 ///|
 fn restored_slots_start(
   read : @model.ModelSlotReplayRead,
-  rows? : String = "[{\"id\":\"a\",\"text\":\"hello\"}]",
-  limits? : Limits = standard_limits(),
+  rows~ : String = "[{\"id\":\"a\",\"text\":\"hello\"}]",
+  limits~ : Limits = standard_limits(),
 ) -> Execution {
   let source = infer_fixture_program.replace(
     old="[{\"id\":\"a\",\"text\":\"hello\"}]",
@@ -245,8 +245,8 @@ test "saved inventory rejects omission reorder mutation and changed input" {
     is Failed(
       Model(
         @model.InvocationEvidence(
-          @publication.RunEvidenceReferenceMismatch("model_slot_capture_cids")
-        )
+          @publication.RunEvidenceReferenceMismatch("model_slot_capture_cids"),
+        ),
       ),
       ..
     ),
@@ -265,9 +265,9 @@ test "saved inventory rejects omission reorder mutation and changed input" {
       Model(
         @model.InvocationEvidence(
           @publication.RunEvidenceReferenceMismatch(
-            "model_slot_capture.slot_cid"
-          )
-        )
+            "model_slot_capture.slot_cid",
+          ),
+        ),
       ),
       ..
     ),

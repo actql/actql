@@ -34,10 +34,10 @@ fn captured_test_wire(value : @json.CanonicalValue) -> String {
 
 ///|
 fn captured_run_test_chain(
-  with_model? : Bool = false,
-  row_count? : Int = 1,
-  logical_cid? : String? = None,
-  schema_cid? : String = ordering_test_cid("9"),
+  with_model~ : Bool = false,
+  row_count~ : Int32 = 1,
+  logical_cid~ : String? = None,
+  schema_cid~ : String = ordering_test_cid("9"),
 ) -> CapturedRunTestChain {
   let program = ordering_test_cid("8")
   let template = receipt_test_template(program)
@@ -54,7 +54,9 @@ fn captured_run_test_chain(
     32,
   ).unwrap()
   let observation = receipt_test_observation(template)
-  let invocation = @run_publication.issue_run_invocation(template, observation, 65536, 4096, 32).unwrap()
+  let invocation = @run_publication.issue_run_invocation(
+    template, observation, 65536, 4096, 32,
+  ).unwrap()
   let relation_node = @source.parse_json(
     "{\"sort\":\"relation\",\"value\":[{\"value\":7}]}",
     { max_input_bytes: 65536, max_nodes: 4096, max_depth: 32, },
@@ -150,7 +152,10 @@ test "publication evidence defaults reserve fixed streams without changing node 
   assert_eq(@run_publication.publication_evidence_workspace(0), 0)
   assert_eq(@run_publication.publication_evidence_workspace(128), 5120)
   assert_eq(@run_publication.publication_evidence_workspace(256), 6144)
-  assert_eq(@run_publication.publication_evidence_workspace(2147483647), 2147483647)
+  assert_eq(
+    @run_publication.publication_evidence_workspace(2147483647),
+    2147483647,
+  )
   let chain = captured_run_test_chain()
   let snapshot = @run_publication.admit_captured_result_snapshot(
     chain.definition,
@@ -192,10 +197,17 @@ test "publication evidence defaults reserve fixed streams without changing node 
   // stream workspace. Neither diagnostic independently establishes a wire mismatch.
   for
     (workspace, expected) in [
-      (100, @run_publication.RunEvidenceChainIssue::EvidenceReferenceMismatch("result_manifest")),
+      (
+        100,
+        @run_publication.RunEvidenceChainIssue::EvidenceReferenceMismatch(
+          "result_manifest",
+        ),
+      ),
       (
         2048,
-        @run_publication.RunEvidenceChainIssue::EvidenceInventoryMismatch("result_artifacts"),
+        @run_publication.RunEvidenceChainIssue::EvidenceInventoryMismatch(
+          "result_artifacts",
+        ),
       ),
     ] {
     let explicit = captured_validation_test_start(chain, captured, workspace~)
@@ -266,7 +278,7 @@ test "Captured Run issuer binds exact Result values and field order" {
 
 ///|
 fn captured_preparation_test_start(
-  with_model? : Bool = false,
+  with_model~ : Bool = false,
 ) -> @run_publication.CapturedRunIssuancePreparation {
   let chain = captured_run_test_chain(with_model~)
   let snapshot = @run_publication.admit_captured_result_snapshot(
@@ -300,7 +312,7 @@ fn captured_preparation_test_start(
 fn captured_validation_test_start(
   chain : CapturedRunTestChain,
   captured : @run_publication.PublicationContract,
-  workspace? : Int = 32768,
+  workspace~ : Int32 = 32768,
 ) -> @run_publication.ComputationEvidenceCheck {
   @run_publication.start_effect_free_run_evidence_check(
     chain.run,
@@ -384,7 +396,8 @@ test "captured evidence cancellation retires private checks without retiring inp
       let (done, work) = check.advance(1).unwrap()
       assert_eq(work, 1)
       assert_true(!done)
-      if @run_publication.computation_evidence_check_fixture_phase(check) == phase {
+      if @run_publication.computation_evidence_check_fixture_phase(check) ==
+        phase {
         reached = true
         break
       }
@@ -392,14 +405,20 @@ test "captured evidence cancellation retires private checks without retiring inp
     assert_true(reached)
     check.cancel()
     check.cancel()
-    assert_eq(@run_publication.computation_evidence_check_fixture_phase(check), "closed")
+    assert_eq(
+      @run_publication.computation_evidence_check_fixture_phase(check),
+      "closed",
+    )
     assert_true(check.advance(1) is Err(EvidenceEncoding))
     assert_true(check.finish() is Err(EvidenceEncoding))
     assert_eq(@run_publication.publication_contract_json(captured), original)
   }
   let too_small = captured_validation_test_start(chain, captured, workspace=11)
   assert_true(too_small.advance(1) is Err(EvidenceEncoding))
-  assert_eq(@run_publication.computation_evidence_check_fixture_phase(too_small), "closed")
+  assert_eq(
+    @run_publication.computation_evidence_check_fixture_phase(too_small),
+    "closed",
+  )
   @run_publication.validate_effect_free_run_evidence_chain(
     chain.run,
     chain.invocation,
@@ -459,7 +478,10 @@ test "captured receipt checking yields before context with admitted Model eviden
   }
   assert_eq(receipt_polls, 65)
   check.cancel()
-  assert_eq(@run_publication.computation_evidence_check_fixture_phase(check), "closed")
+  assert_eq(
+    @run_publication.computation_evidence_check_fixture_phase(check),
+    "closed",
+  )
   assert_eq(@run_publication.publication_contract_json(captured), original)
   let replay = captured_validation_test_start(chain, captured)
   while !replay.advance(7).unwrap().0 {
@@ -499,7 +521,10 @@ test "publication commit preparation preserves dependency refusal before binding
     32768,
   )
   assert_eq(check.advance(1), Err(CommitResultEvidence(ResultEvidenceCount)))
-  assert_eq(@run_publication.publication_commit_preparation_fixture_phase(check), "closed")
+  assert_eq(
+    @run_publication.publication_commit_preparation_fixture_phase(check),
+    "closed",
+  )
   assert_true(check.finish() is Err(CommitEncoding))
   check.cancel()
   assert_eq(
@@ -540,7 +565,9 @@ test "Captured Run preparation keeps final evidence checking and quantum-indepen
       let (done, used) = preparation.advance(quantum).unwrap()
       assert_true(used <= quantum)
       work += used
-      let phase = @run_publication.captured_run_preparation_fixture_phase(preparation)
+      let phase = @run_publication.captured_run_preparation_fixture_phase(
+        preparation,
+      )
       if phase == "context-check" {
         saw_context_check = true
       }
@@ -562,7 +589,10 @@ test "Captured Run preparation keeps final evidence checking and quantum-indepen
     assert_true(wire.contains("\"result_values\":{\"answer\":[{\"value\":7}]}"))
     assert_true(wire.contains("\"result_fields\":{\"answer\":[\"value\"]}"))
     if identity is Some(previous) {
-      assert_eq(@run_publication.publication_contract_identity(contract), previous)
+      assert_eq(
+        @run_publication.publication_contract_identity(contract),
+        previous,
+      )
     }
     identity = Some(@run_publication.publication_contract_identity(contract))
     if total is Some(previous) {
@@ -570,7 +600,10 @@ test "Captured Run preparation keeps final evidence checking and quantum-indepen
     }
     total = Some(work)
     assert_true(preparation.finish() is Err(CaptureIssuanceEncoding))
-    assert_eq(@run_publication.captured_run_preparation_fixture_phase(preparation), "closed")
+    assert_eq(
+      @run_publication.captured_run_preparation_fixture_phase(preparation),
+      "closed",
+    )
   }
 }
 
@@ -587,7 +620,8 @@ test "Captured Run preparation cancels after real progress at every aggregate bo
     for _ in 0..<500000 {
       let (_, used) = preparation.advance(1).unwrap()
       progress += used
-      if @run_publication.captured_run_preparation_fixture_phase(preparation) == wanted {
+      if @run_publication.captured_run_preparation_fixture_phase(preparation) ==
+        wanted {
         reached = true
         break
       }
@@ -595,7 +629,10 @@ test "Captured Run preparation cancels after real progress at every aggregate bo
     assert_true(reached && progress > 0)
     preparation.cancel()
     preparation.cancel()
-    assert_eq(@run_publication.captured_run_preparation_fixture_phase(preparation), "closed")
+    assert_eq(
+      @run_publication.captured_run_preparation_fixture_phase(preparation),
+      "closed",
+    )
     assert_true(preparation.advance(1) is Err(CaptureIssuanceEncoding))
     assert_true(preparation.finish() is Err(CaptureIssuanceEncoding))
   }
@@ -609,7 +646,8 @@ test "capture input reference reservations survive context emission and cancel o
     for _ in 0..<500000 {
       let (done, _) = preparation.advance(1).unwrap()
       assert_true(!done)
-      if @run_publication.captured_run_preparation_fixture_phase(preparation) == "context" {
+      if @run_publication.captured_run_preparation_fixture_phase(preparation) ==
+        "context" {
         let (_, slots, snapshots, models) = @run_publication.captured_run_preparation_fixture_inventory(
           preparation,
         )
@@ -628,7 +666,8 @@ test "capture input reference reservations survive context emission and cancel o
         let (_, slots, snapshots, models) = @run_publication.captured_run_preparation_fixture_inventory(
           preparation,
         )
-        if @run_publication.captured_run_preparation_fixture_phase(preparation) == "envelope" {
+        if @run_publication.captured_run_preparation_fixture_phase(preparation) ==
+          "envelope" {
           assert_eq(slots, 0)
           assert_true(!snapshots && !models)
           retired = true
@@ -675,7 +714,9 @@ test "a self-identified Receipt cannot publish an unauthorized decision" {
     32,
   ).unwrap()
   let authorization = @json.object_field(
-    captured_test_value(@run_publication.publication_contract_json(chain.receipt)),
+    captured_test_value(
+      @run_publication.publication_contract_json(chain.receipt),
+    ),
     "run_authorization",
   ).unwrap()
   let authorization_body = @json.object_without_field(
@@ -694,7 +735,9 @@ test "a self-identified Receipt cannot publish an unauthorized decision" {
   ).unwrap()
   let original_authorization_wire = captured_test_wire(authorization)
   let receipt_body = @json.object_without_field(
-    captured_test_value(@run_publication.publication_contract_json(chain.receipt)),
+    captured_test_value(
+      @run_publication.publication_contract_json(chain.receipt),
+    ),
     "receipt_identity_cid",
   ).unwrap()
   let forged_receipt = @run_publication.seal_publication_contract(
@@ -792,7 +835,9 @@ test "Captured Run issuance rejects a foreign Receipt before exposure" {
     32,
   ).unwrap()
   let receipt_body = @json.object_without_field(
-    captured_test_value(@run_publication.publication_contract_json(chain.receipt)),
+    captured_test_value(
+      @run_publication.publication_contract_json(chain.receipt),
+    ),
     "receipt_identity_cid",
   ).unwrap()
   let forged = @run_publication.seal_publication_contract(
@@ -841,7 +886,9 @@ test "Effect-free Captured Run rejects a final Effectful Receipt" {
     32,
   ).unwrap()
   let receipt_body = @json.object_without_field(
-    captured_test_value(@run_publication.publication_contract_json(chain.receipt)),
+    captured_test_value(
+      @run_publication.publication_contract_json(chain.receipt),
+    ),
     "receipt_identity_cid",
   ).unwrap()
   let final_body = captured_test_wire(receipt_body).replace(
@@ -892,7 +939,13 @@ test "pending source-state advance binds the captured ObservationSet" {
     ordering_test_cid("2") +
     "\"}"
   assert_true(
-    @run_publication.admit_pending_source_state_advance(wire, chain.observation, 65536, 4096, 32)
+    @run_publication.admit_pending_source_state_advance(
+      wire,
+      chain.observation,
+      65536,
+      4096,
+      32,
+    )
     is Ok(_),
   )
   let foreign = wire.replace(
@@ -1091,7 +1144,9 @@ test "Captured Run issuance checks its unchanged publication root once" {
   let mut finished = false
   for _ in 0..<500000 {
     let (done, _) = preparation.advance(1).unwrap()
-    let root = @run_publication.captured_run_preparation_fixture_phase(preparation) ==
+    let root = @run_publication.captured_run_preparation_fixture_phase(
+        preparation,
+      ) ==
       "root-check"
     if root && !in_root {
       root_checks += 1
@@ -1112,7 +1167,9 @@ test "Captured Run issuance checks its unchanged publication root once" {
   finished = false
   for _ in 0..<500000 {
     let (done, _) = independent.advance(1).unwrap()
-    let root = @run_publication.computation_evidence_check_fixture_phase(independent) ==
+    let root = @run_publication.computation_evidence_check_fixture_phase(
+        independent,
+      ) ==
       "root-check"
     if root && !in_root {
       independent_roots += 1

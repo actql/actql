@@ -6,9 +6,9 @@
 struct ModelProviderDefaults {
   default_model : String?
   models : Array[(String, ModelGeneration, ModelProviderHandling?, Int64)]
-  bytes : Int
-  nodes : Int
-  work : Int
+  bytes : Int32
+  nodes : Int32
+  work : Int32
 }
 
 ///|
@@ -17,7 +17,7 @@ struct ResolvedModelProviderDefaults {
   model : String
   generation : ModelGeneration
   handling : ModelProviderHandling?
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -34,8 +34,8 @@ pub(all) enum ModelProviderDefaultsResolutionIssue {
 fn model_provider_defaults_read(
   root : @decode.Cursor,
   budget : ModelTaskBudget,
-  bytes : Int,
-  nodes : Int,
+  bytes : Int32,
+  nodes : Int32,
 ) -> ModelProviderDefaults raise ModelTaskStop {
   let object = model_task_object(root, ["default_model", "models"], budget)
   let default_model = match @decode.field(object, "default_model") {
@@ -104,8 +104,8 @@ fn model_provider_defaults_read(
 pub fn read_model_provider_defaults_configuration(
   bytes : Bytes,
   limits : Limits,
-  max_work : Int,
-) -> Result[(ModelProviderDefaults?, Int, Int, Int), ModelTaskIssue] {
+  max_work : Int32,
+) -> Result[(ModelProviderDefaults?, Int32, Int32, Int32), ModelTaskIssue] {
   if limits.max_bytes < 0 ||
     limits.max_nodes < 0 ||
     limits.max_depth < 0 ||
@@ -193,7 +193,7 @@ pub fn resolve_model_provider_defaults(
   original : ModelProviderDefaults,
   selected_model : String?,
   task_max_output_tokens : Int64?,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ResolvedModelProviderDefaults, ModelProviderDefaultsResolutionIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -248,7 +248,7 @@ pub fn resolve_model_provider_defaults(
 ///|
 pub fn model_provider_defaults_usage(
   value : ModelProviderDefaults,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.bytes, value.nodes, value.work)
 }
 
@@ -274,7 +274,7 @@ pub fn resolved_model_provider_defaults_generation(
 ///|
 pub fn resolved_model_provider_defaults_work(
   value : ResolvedModelProviderDefaults,
-) -> Int {
+) -> Int32 {
   value.work
 }
 

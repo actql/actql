@@ -15,9 +15,9 @@ fn read_initialization_collection_units(
 // The preserving metadata parser and normalizing schema parser are distinct
 // original operations. This inventory neither parses nor admits their input.
 fn read_initialization_decoded_construction(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   normalize_keys : Bool,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
@@ -49,9 +49,9 @@ fn read_initialization_decoded_construction(
 
 ///|
 fn read_initialization_writer_units(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(writer) else {
@@ -72,13 +72,13 @@ fn read_initialization_writer_units(
 /// therefore VARIANT/OBJECT/ARRAY, numeric and temporal failure prefixes are
 /// included, not merely the ten successful metadata scalar columns.
 fn read_response_construction(
-  body_bytes : Int,
+  body_bytes : Int32,
   limits : @response.ResponseLimits,
 ) -> @execution.PreparationRepresentationUnits? {
-  let b = Int::max(1, body_bytes)
-  let n = Int::min(b, limits.max_nodes)
+  let b = Int32::max(1, body_bytes)
+  let n = Int32::min(b, limits.max_nodes)
   let nn = n.to_int64()
-  let c = Int::min(n, limits.max_columns).to_int64()
+  let c = Int32::min(n, limits.max_columns).to_int64()
   let child = @decode.indexed_child_construction_extent()
   guard read_initialization_decoded_construction(b, n, limits.max_depth, false)
     is Some(parsed) &&
@@ -188,12 +188,12 @@ fn read_response_construction(
 /// This constructs no description, schema, original or I/O owner. The Host
 /// keeps the entire peak backed through initializer retirement, even on error.
 pub fn read_declaration_construction_capacity(
-  body_lengths : Array[Int],
-  encoded_units : Int,
-  target_units : Int,
-  resource_units : Int,
-  connector_units : Int,
-  revision_units : Int,
+  body_lengths : Array[Int32],
+  encoded_units : Int32,
+  target_units : Int32,
+  resource_units : Int32,
+  connector_units : Int32,
+  revision_units : Int32,
   response : @response.ResponseLimits,
   description : DescriptionLimits,
   declaration : @rows.RowDeclarationLimits,
@@ -337,8 +337,8 @@ pub fn read_declaration_construction_capacity(
 pub fn managed_read_construction_capacity(
   response : @response.ResponseLimits,
   description : DescriptionLimits,
-  request_bytes : Int,
-  contract_pairs : Int,
+  request_bytes : Int32,
+  contract_pairs : Int32,
 ) -> @execution.ExecutionCapacity? {
   if request_bytes < 1 ||
     contract_pairs < 1 ||

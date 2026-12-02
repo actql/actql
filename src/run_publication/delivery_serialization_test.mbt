@@ -27,7 +27,10 @@ test "JSON delivery retains domain tags data keys and declared column order" {
       ),
       ("{\"j\":null,\"sql\":null}", "{\"sql\":null,\"j\":null}\n"),
     ] {
-    assert_eq(@run_publication.next_result_delivery_row(value, wire), Ok(expected))
+    assert_eq(
+      @run_publication.next_result_delivery_row(value, wire),
+      Ok(expected),
+    )
   }
   assert_eq(@run_publication.finish_result_delivery(value), Ok(""))
 }
@@ -57,12 +60,18 @@ test "canonical Result delivery preserves declared order and format rules" {
     #|{"name":"x,\"y","score":1.5,"amount":"2.30","enabled":false,"missing":null,"meta":{"k":"é"}}
   let json = serializer("json")
   assert_eq(@run_publication.begin_result_delivery(json), Ok("["))
-  assert_eq(@run_publication.next_result_delivery_row(json, row), Ok(expected_json))
+  assert_eq(
+    @run_publication.next_result_delivery_row(json, row),
+    Ok(expected_json),
+  )
   assert_eq(@run_publication.finish_result_delivery(json), Ok("]"))
 
   let jsonl = serializer("jsonl")
   assert_eq(@run_publication.begin_result_delivery(jsonl), Ok(""))
-  assert_eq(@run_publication.next_result_delivery_row(jsonl, row), Ok(expected_json + "\n"))
+  assert_eq(
+    @run_publication.next_result_delivery_row(jsonl, row),
+    Ok(expected_json + "\n"),
+  )
   assert_eq(@run_publication.finish_result_delivery(jsonl), Ok(""))
 
   let csv = serializer("csv")
@@ -86,7 +95,9 @@ test "empty delivery has exact delimiters and CSV header" {
   assert_eq(@run_publication.begin_result_delivery(jsonl), Ok(""))
   assert_eq(@run_publication.finish_result_delivery(jsonl), Ok(""))
   let csv = serializer("csv")
-  assert_true(@run_publication.begin_result_delivery(csv).unwrap().has_suffix("\n"))
+  assert_true(
+    @run_publication.begin_result_delivery(csv).unwrap().has_suffix("\n"),
+  )
   assert_eq(@run_publication.finish_result_delivery(csv), Ok(""))
 }
 
@@ -126,7 +137,8 @@ test "delivery rejects missing fields type mismatches NUL and reuse" {
   assert_eq(@run_publication.begin_result_delivery(closed), Ok("["))
   assert_eq(@run_publication.finish_result_delivery(closed), Ok("]"))
   assert_true(
-    @run_publication.next_result_delivery_row(closed, "{}") is Err(DeliverySerializationClosed),
+    @run_publication.next_result_delivery_row(closed, "{}")
+    is Err(DeliverySerializationClosed),
   )
 }
 
@@ -188,7 +200,10 @@ test "CSV delivery preserves admitted safe integers" {
     8,
   ).unwrap()
   assert_eq(@run_publication.begin_result_delivery(integer), Ok("\"value\"\n"))
-  assert_eq(@run_publication.next_result_delivery_row(integer, "{\"value\":7}"), Ok("7\n"))
+  assert_eq(
+    @run_publication.next_result_delivery_row(integer, "{\"value\":7}"),
+    Ok("7\n"),
+  )
   assert_true(
     @run_publication.next_result_delivery_row(integer, "{\"value\":1.5}")
     is Err(DeliverySerializationTypeMismatch("integer")),

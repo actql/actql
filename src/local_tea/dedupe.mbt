@@ -36,40 +36,40 @@ priv struct DedupeState {
   mut output : @records.OutputBuilder?
   limits : @storage.Limits
   prepared : @lower.PreparedEvent
-  records : Int
-  cell_count : Int
-  keys : Int
-  terms : Int
-  scratch : Int
+  records : Int32
+  cell_count : Int32
+  keys : Int32
+  terms : Int32
+  scratch : Int32
   mut phase : DedupePhase
-  mut record : Int
-  mut field : Int
-  mut term : Int
-  mut name_offset : Int
+  mut record : Int32
+  mut field : Int32
+  mut term : Int32
+  mut name_offset : Int32
   mut current : (@schema.FieldName, @value.CheckedValue)?
   mut cells : Array[@value.CheckedValue?]
-  mut source_order : Array[Int]
-  mut target_order : Array[Int]
-  initialized_cells : Ref[Int]
-  initialized_orders : Ref[Int]
-  mut width : Int
-  mut run_start : Int
-  mut middle : Int
-  mut run_end : Int
-  mut left : Int
-  mut right : Int
-  mut write : Int
-  mut compare_left : Int
-  mut compare_right : Int
+  mut source_order : Array[Int32]
+  mut target_order : Array[Int32]
+  initialized_cells : Ref[Int32]
+  initialized_orders : Ref[Int32]
+  mut width : Int32
+  mut run_start : Int32
+  mut middle : Int32
+  mut run_end : Int32
+  mut left : Int32
+  mut right : Int32
+  mut write : Int32
+  mut compare_left : Int32
+  mut compare_right : Int32
   mut choose_left : Bool
-  mut group_start : Int
-  mut group_scan : Int
-  mut survivors : Array[Int]
-  mut emit : Int
-  mut emit_field : Int
+  mut group_start : Int32
+  mut group_scan : Int32
+  mut survivors : Array[Int32]
+  mut emit : Int32
+  mut emit_field : Int32
   mut emit_fields : Array[(@schema.FieldName, @value.CheckedValue)]
   mut append : @records.RecordAppend?
-  mut control_work_remaining : Int
+  mut control_work_remaining : Int32
 }
 
 ///|
@@ -81,7 +81,7 @@ fn dedupe_source_available(source : DedupeSource) -> Bool {
 }
 
 ///|
-fn dedupe_source_record_count(source : DedupeSource) -> Int? {
+fn dedupe_source_record_count(source : DedupeSource) -> Int32? {
   match source {
     Stored(_, storage) => Some(@storage.record_count(storage))
     Viewed(view) => @lifecycle.producer_view_record_count(view)
@@ -89,7 +89,7 @@ fn dedupe_source_record_count(source : DedupeSource) -> Int? {
 }
 
 ///|
-fn dedupe_source_field_count(source : DedupeSource, record : Int) -> Int? {
+fn dedupe_source_field_count(source : DedupeSource, record : Int32) -> Int32? {
   match source {
     Stored(_, storage) => @storage.record_field_count(storage, record)
     Viewed(view) =>
@@ -103,8 +103,8 @@ fn dedupe_source_field_count(source : DedupeSource, record : Int) -> Int? {
 ///|
 fn dedupe_source_field(
   source : DedupeSource,
-  record : Int,
-  field : Int,
+  record : Int32,
+  field : Int32,
 ) -> (@schema.FieldName, @value.CheckedValue)? {
   match source {
     Stored(_, storage) => @storage.record_field_at(storage, record, field)
@@ -123,10 +123,10 @@ struct DedupeExecution {
   state : DedupeState
   session : @bounded.Session[DedupeState, @records.Completed, DedupeIssue]
   mut token : @bounded.Token?
-  max_noninterruptible_value_nodes : Int
-  max_noninterruptible_value_bytes : Int
-  initialized_cells : Ref[Int]
-  initialized_orders : Ref[Int]
+  max_noninterruptible_value_nodes : Int32
+  max_noninterruptible_value_bytes : Int32
+  initialized_cells : Ref[Int32]
+  initialized_orders : Ref[Int32]
 }
 
 ///|
@@ -144,9 +144,9 @@ pub(all) enum DedupeIssue {
   InvalidDedupeLimits
   DedupeInputLimit
   DedupeInputUnavailable
-  InvalidDedupeRecord(Int)
-  InvalidDedupeValue(Int, Int)
-  DedupeTopTie(Int, Int)
+  InvalidDedupeRecord(Int32)
+  InvalidDedupeValue(Int32, Int32)
+  DedupeTopTie(Int32, Int32)
   DedupeControlWorkLimit
   DedupeWorkspaceLimit
   DedupeOutput(@records.Issue)
@@ -154,7 +154,7 @@ pub(all) enum DedupeIssue {
 }
 
 ///|
-fn dedupe_checked_add(left : Int, right : Int) -> Int? {
+fn dedupe_checked_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -163,7 +163,7 @@ fn dedupe_checked_add(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn dedupe_checked_multiply(left : Int, right : Int) -> Int? {
+fn dedupe_checked_multiply(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || (left != 0 && right > 2147483647 / left) {
     None
   } else {
@@ -194,7 +194,7 @@ fn dedupe_initialize_step(state : DedupeState) -> Unit {
 }
 
 ///|
-fn dedupe_scratch(records : Int, terms : Int) -> Int? {
+fn dedupe_scratch(records : Int32, terms : Int32) -> Int32? {
   guard dedupe_checked_multiply(records, terms) is Some(cells) &&
     dedupe_checked_multiply(records, 3) is Some(indices) &&
     dedupe_checked_add(cells, indices) is Some(total) else {
@@ -207,7 +207,7 @@ fn dedupe_scratch(records : Int, terms : Int) -> Int? {
 fn event_compare_non_null(
   left : @value.CheckedValue,
   right : @value.CheckedValue,
-) -> Int? {
+) -> Int32? {
   match @value.compare_group_key_values(left, right) {
     Ok(order) => Some(order)
     Err(_) => None
@@ -235,7 +235,7 @@ fn event_value_supported(value : @value.CheckedValue) -> Bool {
 }
 
 ///|
-fn dedupe_term_name(state : DedupeState, term : Int) -> @schema.FieldName? {
+fn dedupe_term_name(state : DedupeState, term : Int32) -> @schema.FieldName? {
   if term < state.keys {
     @lower.event_dedupe_key_at(state.prepared, term)
   } else {
@@ -248,8 +248,8 @@ fn dedupe_term_name(state : DedupeState, term : Int) -> @schema.FieldName? {
 ///|
 fn dedupe_cell(
   state : DedupeState,
-  record : Int,
-  term : Int,
+  record : Int32,
+  term : Int32,
 ) -> @value.CheckedValue? {
   match state.cells.get(record * state.terms + term) {
     Some(value) => value
@@ -260,10 +260,10 @@ fn dedupe_cell(
 ///|
 fn dedupe_compare_term(
   state : DedupeState,
-  left_record : Int,
-  right_record : Int,
-  term : Int,
-) -> Int? {
+  left_record : Int32,
+  right_record : Int32,
+  term : Int32,
+) -> Int32? {
   guard dedupe_cell(state, left_record, term) is Some(left) &&
     dedupe_cell(state, right_record, term) is Some(right) else {
     return None
@@ -390,9 +390,9 @@ fn dedupe_sort_step(state : DedupeState) -> Result[Unit, DedupeIssue] {
         return Ok(())
       }
       state.middle = state.run_start +
-        Int::min(state.width, state.records - state.run_start)
+        Int32::min(state.width, state.records - state.run_start)
       state.run_end = state.middle +
-        Int::min(state.width, state.records - state.middle)
+        Int32::min(state.width, state.records - state.middle)
       state.left = state.run_start
       state.right = state.middle
       state.write = state.run_start
@@ -631,7 +631,7 @@ fn dedupe_emit_step(state : DedupeState) -> Result[Bool, DedupeIssue] {
 ///|
 fn dedupe_step(
   state : DedupeState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@records.Completed, DedupeIssue] {
   let mut used = 0
@@ -725,15 +725,15 @@ fn cleanup_dedupe_state(state : DedupeState) -> Bool {
 fn start_dedupe_source(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   source : DedupeSource,
   event : @lower.PreparedEvent,
-  keys : Int,
-  order : Int,
+  keys : Int32,
+  order : Int32,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit : Int,
+  control_work_limit : Int32,
 ) -> Result[DedupeExecution, DedupeIssue] {
   if control_work_limit < 0 {
     return Err(InvalidDedupeLimits)
@@ -834,12 +834,12 @@ fn start_dedupe_source(
 pub fn start_dedupe(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @records.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[DedupeExecution, DedupeIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.sequence_step(sequence, step) is Some(@lower.EventStep(event)) &&
@@ -874,12 +874,12 @@ pub fn start_dedupe(
 pub fn start_dedupe_view(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @lifecycle.ProducerView,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[DedupeExecution, DedupeIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.sequence_step(sequence, step) is Some(@lower.EventStep(event)) &&
@@ -918,24 +918,30 @@ pub fn start_dedupe_view(
 ///|
 /// Diagnostic progress for the bounded scratch initialization. It reports
 /// the cells and paired index entries built so far, not output progress.
-pub fn dedupe_initialization_progress(value : DedupeExecution) -> (Int, Int) {
+pub fn dedupe_initialization_progress(
+  value : DedupeExecution,
+) -> (Int32, Int32) {
   (value.initialized_cells.val, value.initialized_orders.val)
 }
 
 ///|
-pub fn dedupe_max_noninterruptible_value_nodes(value : DedupeExecution) -> Int {
+pub fn dedupe_max_noninterruptible_value_nodes(
+  value : DedupeExecution,
+) -> Int32 {
   value.max_noninterruptible_value_nodes
 }
 
 ///|
-pub fn dedupe_max_noninterruptible_value_bytes(value : DedupeExecution) -> Int {
+pub fn dedupe_max_noninterruptible_value_bytes(
+  value : DedupeExecution,
+) -> Int32 {
   value.max_noninterruptible_value_bytes
 }
 
 ///|
 pub fn advance_dedupe(
   value : DedupeExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[DedupePoll, DedupeIssue] {
   guard value.token is Some(token) else {
     return Err(DedupeExecutionIssue(@bounded.Terminal))

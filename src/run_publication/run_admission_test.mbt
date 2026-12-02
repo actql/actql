@@ -29,7 +29,9 @@ fn admission_test_template() -> @run_publication.RunEvidenceValue {
 }
 
 ///|
-fn admission_test_plan(program : String) -> @run_publication.PublicationContract {
+fn admission_test_plan(
+  program : String,
+) -> @run_publication.PublicationContract {
   @run_publication.seal_publication_contract(
     "compiled_plan",
     "{\"version\":\"actql-compiled-plan/0.1\"," +
@@ -115,7 +117,9 @@ test "Run Definition is issued only from exact admitted allow authority" {
   let plan = admission_test_plan(admission_test_cid("1"))
   let prepared = admission_test_prepared(template, plan, "allow")
   let authorization = admission_test_authorization(prepared, "allowed", false)
-  let admission = @run_publication.admit_run_publication(template, prepared, authorization, plan).unwrap()
+  let admission = @run_publication.admit_run_publication(
+    template, prepared, authorization, plan,
+  ).unwrap()
   assert_eq(
     @run_publication.run_publication_template_cid(admission),
     @run_publication.run_evidence_value_identity(template),
@@ -135,10 +139,15 @@ test "Run Definition is issued only from exact admitted allow authority" {
     128,
     8,
   ).unwrap()
-  assert_eq(@run_publication.publication_contract_name(definition), "run_definition")
+  assert_eq(
+    @run_publication.publication_contract_name(definition),
+    "run_definition",
+  )
   assert_true(
     @run_publication.publication_contract_json(definition).contains(
-      "\"compiled_plan_cid\":\"" + @run_publication.publication_contract_identity(plan) + "\"",
+      "\"compiled_plan_cid\":\"" +
+      @run_publication.publication_contract_identity(plan) +
+      "\"",
     ),
   )
   assert_true(
@@ -154,7 +163,9 @@ test "local Result evidence refs come from one admitted Run" {
   let plan = admission_test_plan(admission_test_cid("1"))
   let prepared = admission_test_prepared(template, plan, "allow")
   let authorization = admission_test_authorization(prepared, "allowed", false)
-  let admission = @run_publication.admit_run_publication(template, prepared, authorization, plan).unwrap()
+  let admission = @run_publication.admit_run_publication(
+    template, prepared, authorization, plan,
+  ).unwrap()
   let definition = @run_publication.issue_run_definition(
     admission,
     "scope",
@@ -184,7 +195,9 @@ test "local Result evidence refs come from one admitted Run" {
     ).unwrap()
   }
   let observation = observe(admission_test_cid("d"))
-  let invocation = @run_publication.issue_run_invocation(template, observation, 16384, 128, 8).unwrap()
+  let invocation = @run_publication.issue_run_invocation(
+    template, observation, 16384, 128, 8,
+  ).unwrap()
   let retention = (policy : String) => {
     @run_publication.seal_publication_contract(
       "result_retention_policy",

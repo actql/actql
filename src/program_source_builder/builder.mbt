@@ -3,8 +3,8 @@
 pub(all) struct Limits {
   source : @source.ParseLimits
   tree : @wire.Limits
-  max_origin_entries : Int
-  max_output_bytes : Int
+  max_origin_entries : Int32
+  max_output_bytes : Int32
 }
 
 ///|
@@ -36,9 +36,9 @@ struct Builder {
   owner : Ref[Unit]
   document : @origin.Document
   limits : Limits
-  mut allocated_nodes : Int
-  mut allocated_text : Int
-  mut origins : Int
+  mut allocated_nodes : Int32
+  mut allocated_text : Int32
+  mut origins : Int32
   mut closed : Bool
 }
 
@@ -52,11 +52,11 @@ priv struct Annotation {
 struct Node {
   owner : Ref[Unit]
   tree : @map.Node[Annotation]
-  nodes : Int
-  depth : Int
-  text_bytes : Int
-  output_bytes : Int
-  origin_entries : Int
+  nodes : Int32
+  depth : Int32
+  text_bytes : Int32
+  output_bytes : Int32
+  origin_entries : Int32
 }
 
 ///|
@@ -82,7 +82,7 @@ struct Source {
   cursor : @wire.Cursor
   origins : @map.Map[Annotation]
   usage : @source.ParseUsage
-  output_bytes : Int
+  output_bytes : Int32
 }
 
 ///|
@@ -118,11 +118,11 @@ pub fn create(
 
 ///|
 fn bounded_add(
-  value : Int,
-  increment : Int,
-  limit : Int,
+  value : Int32,
+  increment : Int32,
+  limit : Int32,
   issue : Issue,
-) -> Int raise Failure {
+) -> Int32 raise Failure {
   if increment > limit - value {
     raise Failure(issue)
   }
@@ -133,10 +133,10 @@ fn bounded_add(
 fn normalized(
   builder : Builder,
   text : String,
-  remaining : Int,
-  identifier? : Bool = true,
-  admit? : (String, Int) -> Result[Int, @scalar.Utf8AdmissionIssue] = @scalar.admit_utf8_length,
-) -> (String, Int) raise Failure {
+  remaining : Int32,
+  identifier~ : Bool = true,
+  admit~ : (String, Int32) -> Result[Int32, @scalar.Utf8AdmissionIssue] = @scalar.admit_utf8_length,
+) -> (String, Int32) raise Failure {
   let allowance = builder.limits.tree.max_string_bytes.min(remaining)
   // Bound normalization input as well as its retained output.
   let admitted_size = match
@@ -172,7 +172,7 @@ fn normalized(
 fn scalar_size(
   builder : Builder,
   emit : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
-) -> Int raise Failure {
+) -> Int32 raise Failure {
   try {
     let writer = @encode.measuring_writer(builder.limits.max_output_bytes, 1, 0)
     emit(writer)
@@ -499,6 +499,6 @@ pub fn usage(source : Source) -> @source.ParseUsage {
 }
 
 ///|
-pub fn output_bytes(source : Source) -> Int {
+pub fn output_bytes(source : Source) -> Int32 {
   source.output_bytes
 }

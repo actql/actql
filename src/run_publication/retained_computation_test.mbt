@@ -53,9 +53,9 @@ fn retained_computation_fixture() -> RetainedComputationFixture raise {
 fn retained_test_chain(
   owner : @run_publication.CapturedRunIssuancePreparation,
   originals : Array[@run_publication.PublicationContract],
-  wire? : Int = 65536,
-  nodes? : Int = 4096,
-  depth? : Int = 32,
+  wire~ : Int32 = 65536,
+  nodes~ : Int32 = 4096,
+  depth~ : Int32 = 32,
 ) -> @run_publication.ComputationEvidenceCheck {
   @run_publication.start_effect_free_run_evidence_check_retained(
     owner,
@@ -77,7 +77,7 @@ fn retained_test_chain(
 fn retained_test_commit(
   owner : @run_publication.CapturedRunIssuancePreparation,
   originals : Array[@run_publication.PublicationContract],
-  derivations? : Array[@run_publication.PublicationContract]? = None,
+  derivations~ : Array[@run_publication.PublicationContract]? = None,
 ) -> @run_publication.PublicationCommitPreparation {
   @run_publication.start_effect_free_publication_commit_check_retained(
     owner,
@@ -103,7 +103,9 @@ fn retained_test_commit(
 }
 
 ///|
-fn retained_test_complete_chain(check : @run_publication.ComputationEvidenceCheck) -> Int {
+fn retained_test_complete_chain(
+  check : @run_publication.ComputationEvidenceCheck,
+) -> Int32 {
   let mut work = 0
   for _ in 0..<500000 {
     let (done, used) = check.advance(1).unwrap()
@@ -119,7 +121,10 @@ fn retained_test_complete_chain(check : @run_publication.ComputationEvidenceChec
 ///|
 test "retained captured facts reuse the same tokens without computation work" {
   let fixture = retained_computation_fixture()
-  assert_eq(@run_publication.captured_run_preparation_fixture_phase(fixture.owner), "retained")
+  assert_eq(
+    @run_publication.captured_run_preparation_fixture_phase(fixture.owner),
+    "retained",
+  )
   assert_eq(
     @run_publication.captured_run_preparation_fixture_inventory(fixture.owner),
     (30, 0, false, false),
@@ -128,7 +133,10 @@ test "retained captured facts reuse the same tokens without computation work" {
   assert_true(fixture.owner.finish() is Err(CaptureIssuanceEncoding))
   assert_true(fixture.owner.advance(1) is Err(CaptureIssuanceEncoding))
   let check = retained_test_chain(fixture.owner, fixture.originals)
-  assert_eq(@run_publication.computation_evidence_check_fixture_phase(check), "done")
+  assert_eq(
+    @run_publication.computation_evidence_check_fixture_phase(check),
+    "done",
+  )
   assert_eq(retained_test_complete_chain(check), 0)
   let looser = retained_test_chain(
     fixture.owner,
@@ -206,7 +214,9 @@ test "retained computation skips no Result dependency or new commit reference" {
   let mut done = false
   for _ in 0..<500000 {
     let (complete, _) = check.advance(1).unwrap()
-    let phase = @run_publication.publication_commit_preparation_fixture_phase(check)
+    let phase = @run_publication.publication_commit_preparation_fixture_phase(
+      check,
+    )
     assert_true(
       phase != "root-check" && phase != "context-check" && phase != "rows-check",
     )
@@ -221,7 +231,9 @@ test "retained computation skips no Result dependency or new commit reference" {
   assert_eq(check.view_count(view).unwrap(), fixture.originals.length())
   for index = 0; index < fixture.originals.length(); index = index + 1 {
     assert_eq(
-      @run_publication.publication_contract_json(check.view_contract(view, index).unwrap()),
+      @run_publication.publication_contract_json(
+        check.view_contract(view, index).unwrap(),
+      ),
       @run_publication.publication_contract_json(fixture.originals[index]),
     )
   }
@@ -270,7 +282,9 @@ test "changed computation inputs receive the original refusal without poisoning 
   let changed = fixture.originals.copy()
   changed[3] = changed[2]
   let check = retained_test_chain(fixture.owner, changed)
-  assert_true(@run_publication.computation_evidence_check_fixture_phase(check) != "done")
+  assert_true(
+    @run_publication.computation_evidence_check_fixture_phase(check) != "done",
+  )
   let mut refused = false
   for _ in 0..<500000 {
     match check.advance(1) {

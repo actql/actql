@@ -5,12 +5,12 @@ pub struct ClientEffectTargetInstallationData {
   priv cid : String
   priv wire : String
   priv binding_cid : String
-  priv observation_extra_bytes : Int
-  priv origin : Ref[Int]
+  priv observation_extra_bytes : Int32
+  priv origin : Ref[Int32]
 }
 
 ///|
-let client_effect_target_installation_data_origin : Ref[Int] = Ref(0)
+let client_effect_target_installation_data_origin : Ref[Int32] = Ref(0)
 
 ///|
 // Canonical field order belongs only to this existing Core installation owner.

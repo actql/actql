@@ -27,8 +27,8 @@ fn managed_input_ordinal_column() -> String {
 fn compile_managed_fixed_create_schema(
   schema : @schema.Schema,
   table : String,
-  max_columns : Int,
-  max_sql_bytes : Int,
+  max_columns : Int32,
+  max_sql_bytes : Int32,
 ) -> Result[String, NativeQueryIssue] {
   let count = @schema.field_count(schema)
   if max_columns < 0 || max_sql_bytes < 0 {
@@ -311,7 +311,7 @@ pub fn[T] managed_fixed_query_output_names(
 ///|
 pub fn[T] managed_fixed_query_parameter_count(
   value : ManagedFixedQuery[T],
-) -> Int {
+) -> Int32 {
   match value.body {
     Fixed(query) => fixed_query_parameter_count(query)
     Take(_) => 0
@@ -321,7 +321,7 @@ pub fn[T] managed_fixed_query_parameter_count(
 ///|
 pub fn[T] managed_fixed_query_parameter(
   value : ManagedFixedQuery[T],
-  index : Int,
+  index : Int32,
 ) -> PhysicalParameter? {
   match value.body {
     Fixed(query) => fixed_query_parameter(query, index)
@@ -343,7 +343,7 @@ pub fn[T] managed_fixed_query_requires_fragment(
 /// realization has no expression fragment obligation.
 pub fn[T] managed_fixed_query_fragment_start(
   value : ManagedFixedQuery[T],
-) -> Int {
+) -> Int32 {
   match value.body {
     Fixed(FilterSelect(_)) => 0
     Take(query) => managed_take_query_fragment_start(query)
@@ -373,7 +373,9 @@ pub fn[T] managed_fixed_query_obligations(
 }
 
 ///|
-pub fn[T] managed_fixed_query_input_count(value : ManagedFixedQuery[T]) -> Int {
+pub fn[T] managed_fixed_query_input_count(
+  value : ManagedFixedQuery[T],
+) -> Int32 {
   value.inputs.length()
 }
 
@@ -391,7 +393,7 @@ pub fn[T] managed_fixed_query_retains_host_join_keys(
 ///|
 pub fn[T] managed_fixed_query_input_at(
   value : ManagedFixedQuery[T],
-  index : Int,
+  index : Int32,
 ) -> @execution.ManagedProducerRead[T]? {
   value.inputs.get(index)
 }
@@ -404,8 +406,8 @@ pub fn[T] managed_fixed_query_input_at(
 /// admitted input bound, so zero does not cap a global count's output to zero.
 pub fn[T] managed_fixed_query_output_row_ceiling(
   value : ManagedFixedQuery[T],
-  input_max_rows : Int,
-) -> Int {
+  input_max_rows : Int32,
+) -> Int32 {
   if input_max_rows < 0 {
     return 0
   }
@@ -423,7 +425,7 @@ pub fn[T] managed_fixed_query_output_row_ceiling(
       ceiling
     }
     _ =>
-      Int::min(
+      Int32::min(
         input_max_rows,
         @execution.managed_producer_read_row_count(value.inputs[0]),
       )
@@ -434,7 +436,7 @@ pub fn[T] managed_fixed_query_output_row_ceiling(
 /// Checked output width used only to reserve bounded measurement metadata.
 pub fn[T] managed_fixed_query_output_column_count(
   value : ManagedFixedQuery[T],
-) -> Int {
+) -> Int32 {
   @lower.preparation_schema_at(
     @lower.bound_preparation(managed_fixed_query_owner(value)),
     managed_fixed_query_target(value),
@@ -453,7 +455,7 @@ pub fn[T] managed_fixed_query_create_sql(
 ///|
 pub fn[T] managed_fixed_query_create_sql_at(
   value : ManagedFixedQuery[T],
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.create_sql.get(index)
 }
@@ -487,9 +489,9 @@ pub fn[T] managed_fixed_query_occurrence_sql(
 /// produced these occurrences.
 pub fn[T] prepare_managed_fixed_query_selection(
   value : ManagedFixedQuery[T],
-  rows : Array[Int],
-  max_cells : Int,
-  max_work : Int,
+  rows : Array[Int32],
+  max_cells : Int32,
+  max_work : Int32,
 ) -> Result[@execution.ManagedViewSelection[T], NativeQueryIssue] {
   let cursor = match
     begin_managed_fixed_query_selection(value, rows, max_cells, max_work) {
@@ -520,7 +522,7 @@ pub fn[T] prepare_managed_fixed_query_selection(
 /// authority and the subsequent typed managed completion remain mandatory.
 pub fn[T] managed_fixed_query_column_file_sql(
   value : ManagedFixedQuery[T],
-  max_sql_bytes : Int,
+  max_sql_bytes : Int32,
 ) -> String? {
   managed_fixed_query_column_file_sql_at(value, 0, max_sql_bytes)
 }
@@ -528,8 +530,8 @@ pub fn[T] managed_fixed_query_column_file_sql(
 ///|
 pub fn[T] managed_fixed_query_column_file_sql_at(
   value : ManagedFixedQuery[T],
-  input_index : Int,
-  max_sql_bytes : Int,
+  input_index : Int32,
+  max_sql_bytes : Int32,
 ) -> String? {
   guard value.inputs.get(input_index) is Some(input) else { return None }
   let schema = @execution.managed_producer_read_schema(input)
@@ -616,8 +618,8 @@ pub fn[T] managed_fixed_query_column_file_sql_at(
 /// ordinal remains part of the checked logical view.
 pub fn[T] managed_fixed_query_column_file_view_sql_at(
   value : ManagedFixedQuery[T],
-  input_index : Int,
-  max_sql_bytes : Int,
+  input_index : Int32,
+  max_sql_bytes : Int32,
 ) -> String? {
   guard value.inputs.get(input_index) is Some(input) else { return None }
   let schema = @execution.managed_producer_read_schema(input)
@@ -698,7 +700,7 @@ pub fn[T] managed_fixed_query_column_file_view_sql_at(
 /// managed completion remain independently mandatory.
 pub fn[T] managed_fixed_query_parquet_file_sql(
   value : ManagedFixedQuery[T],
-  max_sql_bytes : Int,
+  max_sql_bytes : Int32,
 ) -> String? {
   managed_fixed_query_parquet_file_sql_at(value, 0, max_sql_bytes)
 }
@@ -706,8 +708,8 @@ pub fn[T] managed_fixed_query_parquet_file_sql(
 ///|
 pub fn[T] managed_fixed_query_parquet_file_sql_at(
   value : ManagedFixedQuery[T],
-  input_index : Int,
-  max_sql_bytes : Int,
+  input_index : Int32,
+  max_sql_bytes : Int32,
 ) -> String? {
   guard value.inputs.get(input_index) is Some(input) else { return None }
   let schema = @execution.managed_producer_read_schema(input)
@@ -762,8 +764,8 @@ pub fn[T] managed_fixed_query_parquet_file_sql_at(
 /// file digest is not promoted to logical identity.
 pub fn[T] managed_fixed_query_parquet_file_view_sql_at(
   value : ManagedFixedQuery[T],
-  input_index : Int,
-  max_sql_bytes : Int,
+  input_index : Int32,
+  max_sql_bytes : Int32,
 ) -> String? {
   guard value.inputs.get(input_index) is Some(input) else { return None }
   let schema = @execution.managed_producer_read_schema(input)
@@ -814,7 +816,7 @@ pub fn[T] managed_fixed_query_parquet_file_view_sql_at(
 ///|
 fn[T] managed_fixed_query_input_table(
   value : ManagedFixedQuery[T],
-  input_index : Int,
+  input_index : Int32,
 ) -> String? {
   match value.body {
     Fixed(query) => fixed_query_input_table(query, input_index)

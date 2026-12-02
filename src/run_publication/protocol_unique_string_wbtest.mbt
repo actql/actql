@@ -1,8 +1,8 @@
 ///|
 fn unique_string_budget(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> ProtocolValidationBudget {
   {
     remaining: 1000,

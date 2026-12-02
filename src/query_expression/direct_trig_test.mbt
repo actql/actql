@@ -34,7 +34,11 @@ test "GoogleSQL direct trig spellings retain canonical unary operations" {
       )
       for args in ["", "1,2", "1,2,3"] {
         assert_true(
-          @query_expression.lower(fixture(spelling + "(" + args + ")"), _ => None, limits())
+          @query_expression.lower(
+            fixture(spelling + "(" + args + ")"),
+            _ => None,
+            limits(),
+          )
           is Err({ issue: InvalidArguments, .. }),
         )
       }
@@ -66,7 +70,11 @@ test "GoogleSQL atan2 keeps ordered authored children for every spelling" {
     }
     for args in ["", "1", "1,2,3"] {
       assert_true(
-        @query_expression.lower(fixture(spelling + "(" + args + ")"), _ => None, limits())
+        @query_expression.lower(
+          fixture(spelling + "(" + args + ")"),
+          _ => None,
+          limits(),
+        )
         is Err({ issue: InvalidArguments, .. }),
       )
     }
@@ -99,7 +107,11 @@ test "direct trig registry identity adds no aliases SAFE prefix or scoped extens
     let args = if name == "atan2" { "1,2" } else { "1" }
     for spelling in ["SAFE." + name, "ACTQL." + name, "safe_" + name] {
       assert_true(
-        @query_expression.lower(fixture(spelling + "(" + args + ")"), _ => None, limits())
+        @query_expression.lower(
+          fixture(spelling + "(" + args + ")"),
+          _ => None,
+          limits(),
+        )
         is Err({ issue: UnsupportedFunction, .. }),
       )
     }

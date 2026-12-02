@@ -25,9 +25,9 @@ pub fn client_program_installed_effect_result_advance(
   plan : @client_local_host.ClientInstalledEffectManagedPlan,
   source : ClientLocalEffectHost,
   value : StrategyHostResultTransformation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[
-  (Bool, Int),
+  (Bool, Int32),
   @client_local_host.ClientInstalledEffectResultPublicationIssue,
 ] {
   if !value.open {

@@ -1,17 +1,17 @@
 ///|
 priv struct RootBudget {
-  ceiling : Int
-  depth : Int
-  mut work : Int
-  mut bytes : Int
-  mut nodes : Int
+  ceiling : Int32
+  depth : Int32
+  mut work : Int32
+  mut bytes : Int32
+  mut nodes : Int32
 }
 
 ///|
 fn measure_root(
   budget : RootBudget,
-  row : Int,
-  position : Int,
+  row : Int32,
+  position : Int32,
   value : @execution.Value,
 ) -> Result[Unit, PlanIssue] {
   if budget.work <= 0 {

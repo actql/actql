@@ -23,7 +23,7 @@ fn row_test_setup() -> (NotionDataSourceReadContracts, OriginalNotionQueryPage) 
 fn row_test_title(
   binding : NotionDataSourceReadContracts,
   page : OriginalNotionQueryPage,
-  row_index? : Int = 0,
+  row_index~ : Int32 = 0,
 ) -> NotionPropertyItemPage {
   let request = start_notion_column_property_item_request(
     binding,

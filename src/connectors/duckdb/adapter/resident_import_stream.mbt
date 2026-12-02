@@ -9,10 +9,10 @@ struct ResidentImportStream {
 ///|
 pub fn prepare_resident_import_stream(
   owner : ResidentImport,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   wire : @execution.RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[ResidentImportStream, FixedImportStreamIssue] {
   @execution.prepare_retained_storage_scan(
     owner.storage,
@@ -59,8 +59,8 @@ pub fn append_resident_import_stream(
 pub fn resident_import_canonical_copy_matches(
   owner : ResidentImport,
   cid : String,
-  bytes : Int,
-  rows : Int,
+  bytes : Int32,
+  rows : Int32,
 ) -> Bool {
   @execution.retained_storage_canonical_copy_matches(
     owner.storage,

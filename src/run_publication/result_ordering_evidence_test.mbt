@@ -138,7 +138,9 @@ test "Result ordering requires its exact admitted derivation witness" {
     5,
   ).unwrap()
   assert_eq(
-    @run_publication.validate_result_artifact_evidence(definition, artifact, evidence, retention),
+    @run_publication.validate_result_artifact_evidence(
+      definition, artifact, evidence, retention,
+    ),
     Ok(()),
   )
   assert_eq(
@@ -192,8 +194,14 @@ test "Result ordering requires its exact admitted derivation witness" {
     @run_publication.validate_result_evidence_set(
       [definition, second_definition],
       [artifact, second_artifact],
-      [@run_publication.result_ordering_derivation_contract(evidence), second_derivation],
-      [@run_publication.result_ordering_evidence_contract(evidence), second_ordering],
+      [
+        @run_publication.result_ordering_derivation_contract(evidence),
+        second_derivation,
+      ],
+      [
+        @run_publication.result_ordering_evidence_contract(evidence),
+        second_ordering,
+      ],
       [retention],
     ),
     Ok(()),
@@ -202,8 +210,14 @@ test "Result ordering requires its exact admitted derivation witness" {
     @run_publication.validate_result_evidence_set(
       [definition, second_definition],
       [artifact, second_artifact],
-      [@run_publication.result_ordering_derivation_contract(evidence), second_derivation],
-      [@run_publication.result_ordering_evidence_contract(evidence), second_ordering],
+      [
+        @run_publication.result_ordering_derivation_contract(evidence),
+        second_derivation,
+      ],
+      [
+        @run_publication.result_ordering_evidence_contract(evidence),
+        second_ordering,
+      ],
       [retention, retention],
     )
     is Err(ResultEvidenceDuplicate),

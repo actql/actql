@@ -13,7 +13,7 @@ pub(all) struct WireEmitConstructionInventory {
 ///|
 fn wire_emit_construction_inventory(
   pending : Int64,
-  decimal_precision : Int,
+  decimal_precision : Int32,
 ) -> WireEmitConstructionInventory? {
   if pending < 0 {
     return None
@@ -66,7 +66,7 @@ pub fn wire_emit_start_construction_inventory() -> WireEmitConstructionInventory
 /// Peak for one typed wire cursor under an existing caller's live frame
 /// ceiling. Backing growth and the largest admitted decimal leaf coexist.
 pub fn wire_emit_workspace_construction_inventory(
-  slots : Int,
+  slots : Int32,
 ) -> WireEmitConstructionInventory? {
   wire_emit_construction_inventory(slots.to_int64(), 38)
 }
@@ -110,7 +110,7 @@ pub fn wire_emit_next_construction_inventory(
 /// Existing typed/canonical steps emit at most64 UTF16 units. Each can escape
 /// to six bytes, with at most four surrounding punctuation bytes. Decimal and
 /// signed64 spellings are bounded leaves; references reuse canonical steps.
-pub fn wire_emit_fragment_byte_bound() -> Int {
+pub fn wire_emit_fragment_byte_bound() -> Int32 {
   64 * 6 + 4
 }
 
@@ -118,7 +118,7 @@ pub fn wire_emit_fragment_byte_bound() -> Int {
 /// Whole-loop envelope for a caller that fences pending frames before each
 /// wire transition. Borrowed Values and the supplied Writer stay separate.
 pub fn wire_emit_bounded_construction_inventory(
-  max_frames : Int,
+  max_frames : Int32,
 ) -> WireEmitConstructionInventory? {
   if max_frames < 1 {
     return None

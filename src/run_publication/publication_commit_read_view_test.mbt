@@ -36,8 +36,12 @@ fn commit_read_fixture() -> CommitReadFixture {
     4096,
     32,
   ).unwrap()
-  let derivation = @run_publication.result_ordering_derivation_contract(chain.evidence)
-  let ordering = @run_publication.result_ordering_evidence_contract(chain.evidence)
+  let derivation = @run_publication.result_ordering_derivation_contract(
+    chain.evidence,
+  )
+  let ordering = @run_publication.result_ordering_evidence_contract(
+    chain.evidence,
+  )
   let binding = @run_publication.issue_durable_result_binding(
     chain.run,
     chain.definition,
@@ -137,8 +141,8 @@ fn commit_read_fixture() -> CommitReadFixture {
 ///|
 fn commit_read_complete(
   preparation : @run_publication.PublicationCommitPreparation,
-  quantum : Int,
-) -> Int raise {
+  quantum : Int32,
+) -> Int32 raise {
   let mut work = 0
   for _ in 0..<500000 {
     let (done, used) = preparation.advance(quantum).unwrap()
@@ -173,7 +177,10 @@ test "commit read view projects original full chain with quantum independent wor
     for ordinal in 0..<14 {
       let contract = fixture.preparation.view_contract(view, ordinal).unwrap()
       assert_true(physical_equal(contract, fixture.originals[ordinal]))
-      assert_eq(@run_publication.publication_contract_name(contract), expected_names[ordinal])
+      assert_eq(
+        @run_publication.publication_contract_name(contract),
+        expected_names[ordinal],
+      )
       assert_eq(
         @run_publication.publication_contract_json(contract),
         @run_publication.publication_contract_json(fixture.originals[ordinal]),
@@ -221,7 +228,10 @@ test "commit read view cancellation refuses reads until original cleanup release
   fixture.preparation.cancel()
   assert_true(fixture.preparation.view_count(view) is Err(CommitEncoding))
   assert_true(fixture.preparation.view_contract(view, 7) is Err(CommitEncoding))
-  assert_eq(@run_publication.publication_contract_json(index_entry), original_wire)
+  assert_eq(
+    @run_publication.publication_contract_json(index_entry),
+    original_wire,
+  )
   fixture.preparation.release_view(view).unwrap()
   assert_true(fixture.preparation.finish_view() is Err(CommitEncoding))
 }
@@ -302,7 +312,10 @@ test "canonical Publication Store emits validated metadata and its exclusive ind
       ),
     )
   }
-  assert_eq(entries[expected].0, @run_publication.PUBLICATION_STORE_SCHEMA_NAMESPACE)
+  assert_eq(
+    entries[expected].0,
+    @run_publication.PUBLICATION_STORE_SCHEMA_NAMESPACE,
+  )
   assert_eq(entries[expected].2, @utf8.encode(schema))
   assert_false(entries[expected].3)
   let (key, body) = @run_publication.publication_store_index_row(

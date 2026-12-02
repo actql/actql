@@ -1,7 +1,7 @@
 ///|
 struct StageSemantics {
   usage : DeclarationUsage
-  index : Int
+  index : Int32
   references : Index
   body : @body.Body
 }
@@ -12,7 +12,7 @@ struct StageSemantics {
 /// issuer evidence, executable readiness or a Stage/Unit Definition identity.
 pub fn stage_semantics_at(
   usage : DeclarationUsage,
-  index : Int,
+  index : Int32,
 ) -> StageSemantics? {
   usage.inventory.stages
   .get(index)
@@ -31,7 +31,7 @@ pub fn stage_semantics_usage(v : StageSemantics) -> DeclarationUsage {
 
 ///|
 /// Internal source coordinate, excluded from the hash preimage.
-pub fn stage_semantics_index(v : StageSemantics) -> Int {
+pub fn stage_semantics_index(v : StageSemantics) -> Int32 {
   v.index
 }
 
@@ -68,9 +68,9 @@ pub fn emit_stage_semantics(
 ///|
 pub fn stage_semantics_cid(
   v : StageSemantics,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise @encode.EncodeFailure {
   let writer = @encode.hashing_writer(max_bytes, max_nodes, max_depth)
   emit_stage_semantics(v, writer)

@@ -66,7 +66,7 @@ test "demanded WITH capture still requires ordinary publication order" {
       construction_limits(),
     )
     is Err(
-      BindingPreparation(SourceProgram(Program(Order(0, ResultOrder(issue)))))
+      BindingPreparation(SourceProgram(Program(Order(0, ResultOrder(issue))))),
     ) else {
     fail("demanded capture must not receive a fabricated publication order")
   }
@@ -91,7 +91,7 @@ test "unused WITH LIMIT cannot defer its required input order" {
       construction_limits(),
     )
     is Err(
-      BindingPreparation(SourceProgram(Program(Order(1, PipelineOrder(issue)))))
+      BindingPreparation(SourceProgram(Program(Order(1, PipelineOrder(issue))))),
     ) else {
     fail("unused LIMIT still requires original input order")
   }

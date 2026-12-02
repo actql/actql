@@ -3,10 +3,10 @@
 /// No Native Source, substitute capture, new Ledger or task activation is issued.
 pub fn reserve_source_free_compute(
   nonce : Int64,
-  run : Int,
-  start : Int,
-  input : Int,
-) -> Int {
+  run : Int32,
+  start : Int32,
+  input : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.runs.get(run) is Some(original) &&
     original.outcome is Some(Ok(_)) &&
@@ -52,9 +52,9 @@ pub fn reserve_source_free_compute(
 /// of the original start facts. A completed invocation cannot be rebound.
 pub fn configure_source_free_compute_current(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.computes.get(handle) is Some(record) &&
     record.origin is SourceFree(run, start) else {
@@ -70,12 +70,12 @@ pub fn configure_source_free_compute_current(
 /// current Account is checked again; task/publication preflight is still required.
 fn configure_source_free_compute(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   record : StoredNativeCompute,
-  run : Int,
-  start : Int,
-  current_configuration : Int,
-) -> Int {
+  run : Int32,
+  start : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   let start_handle = start
   guard value.runs.get(run) is Some({ outcome: Some(Ok(plan)), .. } as original) &&
     value.physical_starts.get(start)

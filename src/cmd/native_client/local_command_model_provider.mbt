@@ -5,7 +5,7 @@ fn LocalCommandPreparationOriginal::configured_native_model_provider(
   self : Self,
   business : LocalCommandBusinessOriginal,
   selection : LocalCommandModelCompilation,
-  index : Int,
+  index : Int32,
   prefix : @execution.GeneratedSequence,
   suffix : @execution.GeneratedSequence?,
 ) -> @local_compute.ManagedProvider {
@@ -89,7 +89,7 @@ fn LocalCommandPreparationOriginal::require_managed_model_step(
 ///|
 fn LocalCommandModelRun::open_model_component(
   self : Self,
-  index : Int,
+  index : Int32,
   work : @local_host.NativeClientMockModelWork,
   works : Array[@local_host.NativeClientMockModelWork],
   limits : @infer.Limits,
@@ -213,7 +213,7 @@ fn LocalCommandModelRun::open_model_component(
 fn LocalCommandModelRun::whole_result_inputs_current(
   self : Self,
   original : LocalCommandWholeModelInputs,
-  task : Int,
+  task : Int32,
   bindings : @local_host.NativeWholeModelResultInputs,
 ) -> Bool {
   self.whole_inputs is Some(current) &&

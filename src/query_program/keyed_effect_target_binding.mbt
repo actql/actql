@@ -12,8 +12,11 @@ fn record_effect_candidates(
   publication : UpdateTargetPublication,
   operation : String,
   selector : String,
-  max_work : Int,
-) -> Result[(Array[@environment.MappingContractShape], Int), UpdateTargetIssue] {
+  max_work : Int32,
+) -> Result[
+  (Array[@environment.MappingContractShape], Int32),
+  UpdateTargetIssue,
+] {
   if max_work < 0 {
     return Err(WorkLimit)
   }
@@ -50,7 +53,7 @@ pub fn resolve_keyed_effect_target_binding(
   kind : @query.KeyedEffectKind,
   name : Array[@query.NamePart],
   explicit_mapping : @query.NamePart?,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ResolvedUpdateTarget, UpdateTargetIssue] {
   if kind == Update {
     return resolve_update_target_binding(
@@ -84,7 +87,7 @@ pub fn resolve_concrete_keyed_effect_target_binding(
   kind : @query.KeyedEffectKind,
   target : String,
   mapping_reference : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ResolvedUpdateTarget, UpdateTargetIssue] {
   if kind == Update {
     return resolve_concrete_update_target_binding(

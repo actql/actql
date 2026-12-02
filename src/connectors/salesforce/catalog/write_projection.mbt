@@ -76,7 +76,7 @@ pub fn prepare_write_projection(
   resource_name : String,
   operation : WriteOperation,
   field_names : Array[String],
-  max_fields : Int,
+  max_fields : Int32,
 ) -> Result[WriteProjection, WriteProjectionIssue] {
   prepare_owned_write_projection(
     observation,
@@ -95,7 +95,7 @@ fn prepare_owned_write_projection(
   resource_name : String,
   operation : WriteOperation,
   field_names : Array[String],
-  max_fields : Int,
+  max_fields : Int32,
 ) -> Result[WriteProjection, WriteProjectionIssue] {
   if max_fields < 0 || field_names.length() > max_fields {
     return Err(FieldLimit)

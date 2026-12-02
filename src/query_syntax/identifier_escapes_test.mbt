@@ -33,9 +33,16 @@ test "quoted identifiers decode the pinned GoogleSQL escape repertoire" {
 ///|
 test "quoted identifiers permit physical newlines and retain source spans" {
   let text = "`a\r\nb` `a\nb` `a\\nb`"
-  let tokens = @query_syntax.tokenize(text, limits(), source_path="identifiers.sql").unwrap()
+  let tokens = @query_syntax.tokenize(
+    text,
+    limits(),
+    source_path="identifiers.sql",
+  ).unwrap()
   for i in 0..<3 {
-    assert_eq(@query_syntax.token_at(tokens, i).unwrap().value, QuotedName("a\nb"))
+    assert_eq(
+      @query_syntax.token_at(tokens, i).unwrap().value,
+      QuotedName("a\nb"),
+    )
   }
   let first = @query_syntax.token_at(tokens, 0).unwrap()
   assert_eq(first.start, 0)
@@ -63,7 +70,8 @@ test "quoted identifiers retain precise malformed escape refusals" {
     )
   }
   assert_true(
-    @query_syntax.tokenize("``", limits()) is Err({ issue: Lexical(EmptyIdentifier), .. }),
+    @query_syntax.tokenize("``", limits())
+    is Err({ issue: Lexical(EmptyIdentifier), .. }),
   )
 }
 
@@ -74,7 +82,11 @@ test "quoted identifier decoding retains decoded bytes and work ceilings" {
   assert_eq(@query_syntax.usage(tokens, LiteralBytes), 6)
   let work = @query_syntax.usage(tokens, Work)
   assert_true(
-    @query_syntax.tokenize(text, { ..limits(), max_literal_bytes: 6, max_work: work, })
+    @query_syntax.tokenize(text, {
+      ..limits(),
+      max_literal_bytes: 6,
+      max_work: work,
+    })
     is Ok(_),
   )
   assert_true(

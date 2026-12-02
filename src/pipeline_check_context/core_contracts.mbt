@@ -2,10 +2,10 @@
 #derive(Eq, Debug)
 pub(all) struct CoreContractLimits {
   // Work performed by this collection, excluding previously checked inputs.
-  max_work : Int
-  max_roots : Int
-  max_bodies : Int
-  max_edges : Int
+  max_work : Int32
+  max_roots : Int32
+  max_bodies : Int32
+  max_edges : Int32
 }
 
 ///|
@@ -13,17 +13,17 @@ pub(all) struct CoreContractLimits {
 pub(all) enum CoreContractIssue {
   InvalidLimits
   BudgetExceeded
-  UnsupportedExpressionContract(Int)
+  UnsupportedExpressionContract(Int32)
   SourceInventory(SourceContractIssue)
-  CatalogBody(Int, Int, Int, @environment.BodyDependencyIssue)
-  UnknownCatalogGrammar(Int, Int, Int)
-  UnresolvedProfileData(Int, Int, Int, @pipeline.OperationProfile)
+  CatalogBody(Int32, Int32, Int32, @environment.BodyDependencyIssue)
+  UnknownCatalogGrammar(Int32, Int32, Int32)
+  UnresolvedProfileData(Int32, Int32, Int32, @pipeline.OperationProfile)
   ForeignProfiles
   ForeignNumericSlots
   IncomingInventory(IncomingIssue)
-  UnsupportedIncoming(Int)
-  UnclosedModelAcquisition(Int, Int)
-  LocalTypeEncoding(Int, Int)
+  UnsupportedIncoming(Int32)
+  UnclosedModelAcquisition(Int32, Int32)
+  LocalTypeEncoding(Int32, Int32)
 }
 
 ///|
@@ -64,36 +64,36 @@ pub(all) enum CoreContractBody {
 ///|
 #derive(Eq, Debug)
 pub(all) enum CoreContractSite {
-  StageExpression(Int)
-  OperationLaw(Int, Int, Int, Int, Int)
-  CatalogReference(Int, Int, Int)
-  StageSourceGrammar(Int)
-  StageSemanticRules(Int, @environment.StageSemanticContract)
-  StageEnvironmentRules(Int)
-  OperationDataProfile(Int, Int, Int, @pipeline.OperationProfile)
-  IncomingRules(Int)
-  OperationCountLaw(Int, Int, Int)
-  OperationValuesWireLaw(Int, Int, Int)
-  OperationValuesExecutionRules(Int, Int, Int)
-  OperationTransferRules(Int, Int, Int)
-  OperationRelationCountRules(Int, Int, Int)
-  OperationJoinCountRules(Int, Int, Int)
-  OperationIntervalSearchRules(Int, Int, Int)
-  OperationAsOfSearchRules(Int, Int, Int)
-  OperationWindowCountRules(Int, Int, Int)
-  OperationGraphCountRules(Int, Int, Int)
-  OperationRankingCountRules(Int, Int, Int)
-  OperationSeriesCountRules(Int, Int, Int)
-  OperationModelContract(Int, Int, Int, Int)
-  NumericAggregateProfile(Int, Int, Int, Int)
-  NumericAggregateSlotRules(Int, Int, Int, Int)
-  StageLocalInputRules(Int, Int)
-  StageLocalInputType(Int, Int)
-  StageLocalInputScores(Int, Int)
-  StageCanonicalIdentityRules(Int)
-  StagePublicationRules(Int, Int)
-  StageSourceResponsePolicyRules(Int, Int)
-  StageEffectiveDataPolicyRules(Int, Int)
+  StageExpression(Int32)
+  OperationLaw(Int32, Int32, Int32, Int32, Int32)
+  CatalogReference(Int32, Int32, Int32)
+  StageSourceGrammar(Int32)
+  StageSemanticRules(Int32, @environment.StageSemanticContract)
+  StageEnvironmentRules(Int32)
+  OperationDataProfile(Int32, Int32, Int32, @pipeline.OperationProfile)
+  IncomingRules(Int32)
+  OperationCountLaw(Int32, Int32, Int32)
+  OperationValuesWireLaw(Int32, Int32, Int32)
+  OperationValuesExecutionRules(Int32, Int32, Int32)
+  OperationTransferRules(Int32, Int32, Int32)
+  OperationRelationCountRules(Int32, Int32, Int32)
+  OperationJoinCountRules(Int32, Int32, Int32)
+  OperationIntervalSearchRules(Int32, Int32, Int32)
+  OperationAsOfSearchRules(Int32, Int32, Int32)
+  OperationWindowCountRules(Int32, Int32, Int32)
+  OperationGraphCountRules(Int32, Int32, Int32)
+  OperationRankingCountRules(Int32, Int32, Int32)
+  OperationSeriesCountRules(Int32, Int32, Int32)
+  OperationModelContract(Int32, Int32, Int32, Int32)
+  NumericAggregateProfile(Int32, Int32, Int32, Int32)
+  NumericAggregateSlotRules(Int32, Int32, Int32, Int32)
+  StageLocalInputRules(Int32, Int32)
+  StageLocalInputType(Int32, Int32)
+  StageLocalInputScores(Int32, Int32)
+  StageCanonicalIdentityRules(Int32)
+  StagePublicationRules(Int32, Int32)
+  StageSourceResponsePolicyRules(Int32, Int32)
+  StageEffectiveDataPolicyRules(Int32, Int32)
 }
 
 ///|
@@ -114,10 +114,10 @@ struct CoreContractInventory {
   pivot_numeric_slots : ProgramPivotNumericSlots?
   incoming : ProgramIncomingRequirements
   stages : Array[Array[CoreContractBody]]
-  work : Int
-  edges : Int
-  hash_bytes : Int
-  hash_nodes : Int
+  work : Int32
+  edges : Int32
+  hash_bytes : Int32
+  hash_nodes : Int32
 }
 
 ///|
@@ -132,11 +132,11 @@ priv struct CoreContractBuilder {
   bodies : Array[CoreContractBody]
   seen : Map[String, Unit]
   dependencies : Map[String, CoreContractDependencies]
-  mut work : Int
-  mut edges : Int
+  mut work : Int32
+  mut edges : Int32
   hash_limits : @snapshot.Limits
-  mut hash_bytes : Int
-  mut hash_nodes : Int
+  mut hash_bytes : Int32
+  mut hash_nodes : Int32
 }
 
 ///|
@@ -243,11 +243,11 @@ fn core_numeric_contracts(
 pub fn collect_core_contracts(
   identity : ProgramSourceIdentity,
   limits : CoreContractLimits,
-  profile_checks? : ProgramOperationCalendar? = None,
-  hash_limits? : @snapshot.Limits? = None,
-  numeric_slots? : ProgramNumericSlots? = None,
-  analytic_numeric_slots? : ProgramAnalyticNumericSlots? = None,
-  pivot_numeric_slots? : ProgramPivotNumericSlots? = None,
+  profile_checks~ : ProgramOperationCalendar? = None,
+  hash_limits~ : @snapshot.Limits? = None,
+  numeric_slots~ : ProgramNumericSlots? = None,
+  analytic_numeric_slots~ : ProgramAnalyticNumericSlots? = None,
+  pivot_numeric_slots~ : ProgramPivotNumericSlots? = None,
 ) -> Result[CoreContractInventory, CoreContractIssue] {
   let hash_limits = hash_limits.unwrap_or({
     max_bytes: limits.max_work,
@@ -607,27 +607,27 @@ pub fn core_contract_numeric_slots(
 }
 
 ///|
-pub fn core_contract_root_count(v : CoreContractInventory) -> Int {
+pub fn core_contract_root_count(v : CoreContractInventory) -> Int32 {
   v.roots.length()
 }
 
 ///|
 pub fn core_contract_root_at(
   v : CoreContractInventory,
-  index : Int,
+  index : Int32,
 ) -> CoreContractRoot? {
   v.roots.get(index)
 }
 
 ///|
-pub fn core_contract_body_count(v : CoreContractInventory) -> Int {
+pub fn core_contract_body_count(v : CoreContractInventory) -> Int32 {
   v.bodies.length()
 }
 
 ///|
 pub fn core_contract_body_at(
   v : CoreContractInventory,
-  index : Int,
+  index : Int32,
 ) -> CoreContractBody? {
   v.bodies.get(index)
 }
@@ -635,7 +635,7 @@ pub fn core_contract_body_at(
 ///|
 /// Work performed by collection and dependency construction, excluding the
 /// preparation of admitted identity, profile and numeric-slot inputs.
-pub fn core_contract_usage(v : CoreContractInventory) -> (Int, Int) {
+pub fn core_contract_usage(v : CoreContractInventory) -> (Int32, Int32) {
   (v.work, v.edges)
 }
 
@@ -694,7 +694,7 @@ pub fn core_contract_cid(v : CoreContractBody) -> String {
 ///|
 /// Emitted projection bytes/nodes, charged per occurrence even when CIDs match.
 /// The caller must also retain the incremental core_contract_usage work charge.
-pub fn core_contract_hash_usage(v : CoreContractInventory) -> (Int, Int) {
+pub fn core_contract_hash_usage(v : CoreContractInventory) -> (Int32, Int32) {
   (v.hash_bytes, v.hash_nodes)
 }
 

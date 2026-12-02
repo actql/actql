@@ -3,7 +3,7 @@ fn advance_original_mock_effect_public_snapshots(
   drive : StoredMockEffectTaskDrive,
   targets : StoredMockEffectTargetDrive,
   run : @strategy.CapturedDAG,
-) -> Int {
+) -> Int32 {
   guard targets.public_results is Some(results) &&
     targets.public_manifest is Some(manifest) &&
     manifest.definitions.length() == results.length() &&

@@ -26,9 +26,9 @@ fn graph_difference_normally_checked(program : @program.Program) -> Unit raise {
         is Source(
           SourceView(
             Program(
-              Program(Order(0, ResultOrder({ kind: UnresolvedOrder, .. })))
-            )
-          )
+              Program(Order(0, ResultOrder({ kind: UnresolvedOrder, .. }))),
+            ),
+          ),
         ),
       )
       fail("checked Graph difference must retain common publication order")
@@ -109,8 +109,8 @@ test "Graph difference rejects hidden Graph columns and repeated transitions" {
       guard result
         is Err(
           Expression(
-            { issue: @expression.UnknownReference, origin: Some(origin), }
-          )
+            { issue: @expression.UnknownReference, origin: Some(origin), },
+          ),
         ) else {
         fail("the Relation output must reject the old Graph column: " + suffix)
       }

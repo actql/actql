@@ -10,7 +10,11 @@ test "duplicate USING names are invalid even when projection hides a repeated ke
       let query = @query.parse_query(text, syntax_limits()).unwrap()
       for
         result in [
-          @query_program.compile(query, join_order_context(), construction_limits()),
+          @query_program.compile(
+            query,
+            join_order_context(),
+            construction_limits(),
+          ),
           @query_program.compile_query_script(
             @query.single_query_script(query),
             join_order_context(),
@@ -35,7 +39,11 @@ test "valid USING keys preserve declared order and existing checker admission" {
       kind +
       " JOIN t AS r USING (`Y`, x) MAX_OUTPUT_ROWS 10 ORDER BY x"
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let program = @query_program.compile(query, join_order_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      join_order_context(),
+      construction_limits(),
+    ).unwrap()
     let wire = semantic(program)
     assert_true(
       wire.contains(

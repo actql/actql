@@ -3,9 +3,9 @@
 /// clone, parser, contract or replacement observation is constructed.
 #derive(Eq, Debug)
 pub(all) struct FormConstructionGeometry {
-  fields : Int
+  fields : Int32
   path_slots : Int64
-  max_path_depth : Int
+  max_path_depth : Int32
 }
 
 ///|
@@ -20,7 +20,7 @@ pub fn form_construction_geometry(
       return None
     }
     path_slots += depth.to_int64()
-    max_path_depth = Int::max(max_path_depth, depth)
+    max_path_depth = Int32::max(max_path_depth, depth)
   }
   Some({ fields: original.fields.length(), path_slots, max_path_depth, })
 }
@@ -30,10 +30,10 @@ pub fn form_construction_geometry(
 /// empty SUBTABLE. Names and metadata are borrowed, not reconstructed.
 #derive(Eq, Debug)
 pub(all) struct SelectedFormConstructionGeometry {
-  fields : Int
-  tables : Int
-  max_children : Int
-  max_code_units : Int
+  fields : Int32
+  tables : Int32
+  max_children : Int32
+  max_code_units : Int32
   code_units : Int64
 }
 
@@ -67,7 +67,7 @@ pub fn selected_form_construction_geometry(
       return None
     }
     code_units += size.to_int64()
-    max_code_units = Int::max(max_code_units, size)
+    max_code_units = Int32::max(max_code_units, size)
     if field.native_type == "SUBTABLE" {
       tables += 1
       let mut children = 0
@@ -85,7 +85,7 @@ pub fn selected_form_construction_geometry(
           }
         }
       }
-      max_children = Int::max(max_children, children)
+      max_children = Int32::max(max_children, children)
     }
   }
   Some({ fields, tables, max_children, max_code_units, code_units, })

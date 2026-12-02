@@ -1,10 +1,10 @@
 ///|
 // One cursor, its current token and the empty ancestry vector. Decimal and
 // Number text and additional ancestry slots are admitted separately.
-const SQL_JSON_CURSOR_SLOTS : Int = 20
+const SQL_JSON_CURSOR_SLOTS : Int32 = 20
 
 ///|
-const SQL_JSON_PARENT_SLOTS : Int = 7
+const SQL_JSON_PARENT_SLOTS : Int32 = 7
 
 ///|
 priv enum SqlJsonContainer {
@@ -17,15 +17,15 @@ priv enum SqlJsonContainer {
 ///|
 priv struct SqlJsonParent {
   mut container : SqlJsonContainer
-  size : Int
-  mut index : Int
+  size : Int32
+  mut index : Int32
 }
 
 ///|
 priv enum SqlJsonPhase {
   JsonValue(Value)
-  JsonScalar(String, Int)
-  JsonQuote(String, Int, Bool)
+  JsonScalar(String, Int32)
+  JsonQuote(String, Int32, Bool)
   JsonBeforeItem
   JsonIndent(Int64, Bool)
   JsonItem
@@ -40,8 +40,8 @@ priv struct SqlJsonCursor {
   pretty : Bool
   parents : Array[SqlJsonParent]
   mut phase : SqlJsonPhase
-  mut highwater : Int
-  mut token_slots : Int
+  mut highwater : Int32
+  mut token_slots : Int32
 }
 
 ///|
@@ -107,7 +107,7 @@ fn reserve_sql_json_leaf(
   json : SqlJsonCursor,
   state : TextFunctionState,
   workspace : RowWorkspace,
-  slots : Int,
+  slots : Int32,
 ) -> Result[Unit, EvalIssue] {
   if !reserve_slots(workspace, slots) {
     return Err({ kind: WorkspaceLimit, expression: state.expression, })
@@ -129,7 +129,7 @@ fn open_sql_json_container(
   state : TextFunctionState,
   workspace : RowWorkspace,
   container : SqlJsonContainer,
-  size : Int,
+  size : Int32,
   delimiter : Char,
 ) -> Result[Unit, EvalIssue] {
   if json.parents.length() == json.highwater {

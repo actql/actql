@@ -193,9 +193,9 @@ test "unused time-series bodies retain common timestamp and range refusals" {
         QueryLowering(
           BindingPreparation(
             SourceProgram(Program(Pipeline(_, issue)))
-            | LocalProgram(Pipeline(_, issue))
-          )
-        )
+            | LocalProgram(Pipeline(_, issue)),
+          ),
+        ),
       ) =>
         if reversed {
           assert_true(issue.kind is TimeSeries(ReversedRange))

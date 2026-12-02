@@ -25,7 +25,7 @@ pub fn NativeStoreOperationOriginal::has_publication_constructor(
 ///|
 pub fn NativeStoreOperationOriginal::prepare_publication_scaffold(
   _self : NativeStoreOperationOriginal,
-  index? : Bool = false,
+  index~ : Bool = false,
 ) -> Result[Unit, NativeSqliteIssue] {
   ignore(index)
   Err(UnsupportedTarget)
@@ -45,7 +45,7 @@ pub fn NativeStoreOperationOriginal::prepare_publication_construction(
 ///|
 pub fn NativeStoreOperationOriginal::prepare_delivery_window(
   _self : NativeStoreOperationOriginal,
-  _target : Int,
+  _target : Int32,
 ) -> Result[Unit, NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }
@@ -53,10 +53,10 @@ pub fn NativeStoreOperationOriginal::prepare_delivery_window(
 ///|
 pub fn NativeStoreOperationOriginal::prepare_delivery_workspace(
   _self : NativeStoreOperationOriginal,
-  _row : Int,
-  _frame : Int,
-  _schema_units : Int,
-  _nodes : Int,
+  _row : Int32,
+  _frame : Int32,
+  _schema_units : Int32,
+  _nodes : Int32,
 ) -> Result[Unit, NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }
@@ -85,14 +85,14 @@ pub fn NativeStoreOperationOriginal::close_checked(
 ///|
 pub fn NativeStoreOperationOriginal::primary_code(
   _self : NativeStoreOperationOriginal,
-) -> Int {
+) -> Int32 {
   -1
 }
 
 ///|
 pub fn NativeStoreOperationOriginal::cleanup_code(
   _self : NativeStoreOperationOriginal,
-) -> Int {
+) -> Int32 {
   -1
 }
 
@@ -102,7 +102,7 @@ pub fn Library::open_original_local_store_database_with_custody(
   _original : NativeStoreOperationOriginal,
   _path : String,
   _max_body_bytes : Int64,
-  existing? : Bool = false,
+  existing~ : Bool = false,
 ) -> Result[Database, NativeSqliteOpenFailure] {
   ignore(existing)
   Err({ original_issue: UnsupportedTarget, database: None, })
@@ -180,7 +180,7 @@ pub fn Library::open_original_remote_database_with_custody(
   _original : NativeStoreOperationOriginal,
   _path : String,
   _max_body_bytes : Int64,
-  existing? : Bool = false,
+  existing~ : Bool = false,
 ) -> Result[Database, NativeSqliteOpenFailure] {
   ignore(existing)
   Err({ original_issue: UnsupportedTarget, database: None, })
@@ -212,9 +212,9 @@ pub fn Database::bind_original_store_operation(
 
 ///|
 pub fn publication_construction_block_bound(
-  _slots : Int,
-  _nodes : Int,
-  _bytes : Int,
+  _slots : Int32,
+  _nodes : Int32,
+  _bytes : Int32,
 ) -> Int64 {
   -1L
 }

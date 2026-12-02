@@ -3,12 +3,12 @@
 /// assert a logical content identity or cross-process authority.
 struct Evidence {
   carrier : @carrier.Kind
-  records : Int
-  identities : Int
-  measured_value_bytes : Int
-  retained_value_bytes : Int
-  construction_work : Int
-  workspace_slots : Int
+  records : Int32
+  identities : Int32
+  measured_value_bytes : Int32
+  retained_value_bytes : Int32
+  construction_work : Int32
+  workspace_slots : Int32
 }
 
 ///|
@@ -35,7 +35,7 @@ struct RecordAppend {
 pub fn start_record_append(
   output : OutputBuilder,
   fields : Array[(@schema.FieldName, @value.CheckedValue)],
-  external_workspace_slots~ : Int,
+  external_workspace_slots~ : Int32,
 ) -> Result[RecordAppend, Issue] {
   if !output.open {
     return Err(Closed)
@@ -215,7 +215,7 @@ pub fn append_record(
 
 ///|
 /// Structural slots already retained by the unpublished output generation.
-pub fn output_workspace_slots(output : OutputBuilder) -> Int {
+pub fn output_workspace_slots(output : OutputBuilder) -> Int32 {
   @storage.builder_workspace_slots(output.records)
 }
 
@@ -308,32 +308,32 @@ pub fn evidence_carrier(value : Evidence) -> @carrier.Kind {
 }
 
 ///|
-pub fn evidence_records(value : Evidence) -> Int {
+pub fn evidence_records(value : Evidence) -> Int32 {
   value.records
 }
 
 ///|
-pub fn evidence_identity_count(value : Evidence) -> Int {
+pub fn evidence_identity_count(value : Evidence) -> Int32 {
   value.identities
 }
 
 ///|
-pub fn evidence_measured_value_bytes(value : Evidence) -> Int {
+pub fn evidence_measured_value_bytes(value : Evidence) -> Int32 {
   value.measured_value_bytes
 }
 
 ///|
-pub fn evidence_retained_value_bytes(value : Evidence) -> Int {
+pub fn evidence_retained_value_bytes(value : Evidence) -> Int32 {
   value.retained_value_bytes
 }
 
 ///|
-pub fn evidence_construction_work(value : Evidence) -> Int {
+pub fn evidence_construction_work(value : Evidence) -> Int32 {
   value.construction_work
 }
 
 ///|
-pub fn evidence_workspace_slots(value : Evidence) -> Int {
+pub fn evidence_workspace_slots(value : Evidence) -> Int32 {
   value.workspace_slots
 }
 
@@ -357,7 +357,7 @@ pub fn completed_reference_available(value : CompletionReference) -> Bool {
 ///|
 pub fn prepare_producer_read(
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
   output : Completed,
 ) -> Result[ProducerRead, Issue] {
@@ -378,8 +378,8 @@ pub fn prepare_producer_read(
 /// the same checked sequence.
 pub fn prepare_step_read(
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  input_index : Int,
+  consumer_step : Int32,
+  input_index : Int32,
   output : Completed,
 ) -> Result[ProducerRead, Issue] {
   match
@@ -405,7 +405,7 @@ pub fn producer_read_receiver(value : ProducerRead) -> @lower.BoundPrepared {
 }
 
 ///|
-pub fn producer_read_input_index(value : ProducerRead) -> Int {
+pub fn producer_read_input_index(value : ProducerRead) -> Int32 {
   @lifecycle.producer_read_input_index(value.core)
 }
 
@@ -413,8 +413,8 @@ pub fn producer_read_input_index(value : ProducerRead) -> Int {
 pub fn producer_read_matches_step(
   value : ProducerRead,
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  input_index : Int,
+  consumer_step : Int32,
+  input_index : Int32,
 ) -> Bool {
   @lifecycle.producer_read_reference_matches_step(
     @lifecycle.producer_read_reference(value.core),
@@ -428,8 +428,8 @@ pub fn producer_read_matches_step(
 pub fn producer_read_matches_operation_input(
   value : ProducerRead,
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  edge_index : Int,
+  consumer_step : Int32,
+  edge_index : Int32,
 ) -> Bool {
   @lifecycle.producer_read_reference_matches_operation_input(
     @lifecycle.producer_read_reference(value.core),

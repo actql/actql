@@ -4,16 +4,16 @@ pub(all) enum MappingShapeIssue {
   InvalidLimits
   MappingLimit
   WorkLimit
-  InvalidMapping(Int)
-  IdentityMismatch(Int)
-  TargetSchemaMismatch(Int)
-  InvalidTargetSchema(Int)
+  InvalidMapping(Int32)
+  IdentityMismatch(Int32)
+  TargetSchemaMismatch(Int32)
+  InvalidTargetSchema(Int32)
   DuplicateMapping(String)
   Manifest(ConnectorManifestIssue)
   /// `connector_manifest_cid` names no entry of the environment's manifest.
-  ManifestUnresolved(Int)
+  ManifestUnresolved(Int32)
   /// `target_ref` is not a Resource of the referenced entry's connection.
-  ForeignTarget(Int)
+  ForeignTarget(Int32)
 }
 
 ///|
@@ -35,19 +35,19 @@ pub struct MappingContractShape {
 pub struct MappingContractShapes {
   environment : WireEnvironment
   entries : Array[MappingContractShape]
-  by_ref : Map[String, Int]
-  work : Int
+  by_ref : Map[String, Int32]
+  work : Int32
 }
 
 ///|
-pub fn mapping_shape_count(value : MappingContractShapes) -> Int {
+pub fn mapping_shape_count(value : MappingContractShapes) -> Int32 {
   value.entries.length()
 }
 
 ///|
 pub fn mapping_shape_at(
   value : MappingContractShapes,
-  index : Int,
+  index : Int32,
 ) -> MappingContractShape? {
   value.entries.get(index)
 }
@@ -71,7 +71,7 @@ pub fn mapping_shape_environment(
 }
 
 ///|
-pub fn mapping_shape_work(value : MappingContractShapes) -> Int {
+pub fn mapping_shape_work(value : MappingContractShapes) -> Int32 {
   value.work
 }
 
@@ -106,14 +106,14 @@ pub fn mapping_shape_primary_identity(value : MappingContractShape) -> String? {
 }
 
 ///|
-pub fn mapping_shape_tuple_field_count(value : MappingContractShape) -> Int {
+pub fn mapping_shape_tuple_field_count(value : MappingContractShape) -> Int32 {
   value.primary_tuple.map(fields => fields.length()).unwrap_or(0)
 }
 
 ///|
 pub fn mapping_shape_tuple_field_at(
   value : MappingContractShape,
-  ordinal : Int,
+  ordinal : Int32,
 ) -> String? {
   value.primary_tuple.bind(fields => fields.get(ordinal))
 }
@@ -133,14 +133,16 @@ pub fn mapping_shape_required_fields(
 }
 
 ///|
-pub fn mapping_shape_required_field_count(value : MappingContractShape) -> Int {
+pub fn mapping_shape_required_field_count(
+  value : MappingContractShape,
+) -> Int32 {
   value.required_fields.length()
 }
 
 ///|
 pub fn mapping_shape_required_field_at(
   value : MappingContractShape,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.required_fields.get(index)
 }
@@ -154,7 +156,7 @@ priv suberror MappingShapeStop {
 fn mapping_shape_required(
   object : @decode.ObjectView,
   key : String,
-  index : Int,
+  index : Int32,
 ) -> @decode.Cursor raise MappingShapeStop {
   match @decode.lookup(object, key) {
     Some(value) => value
@@ -166,7 +168,7 @@ fn mapping_shape_required(
 fn mapping_shape_text(
   object : @decode.ObjectView,
   key : String,
-  index : Int,
+  index : Int32,
 ) -> String raise MappingShapeStop {
   match @decode.text(mapping_shape_required(object, key, index)) {
     Ok(value) if !value.is_empty() => value
@@ -178,7 +180,7 @@ fn mapping_shape_text(
 fn mapping_shape_cid_text(
   object : @decode.ObjectView,
   key : String,
-  index : Int,
+  index : Int32,
 ) -> String raise MappingShapeStop {
   let value = mapping_shape_text(object, key, index)
   if !mapping_cid_valid(value) {
@@ -205,10 +207,10 @@ fn mapping_cid_valid(value : String) -> Bool {
 fn mapping_shape_names(
   object : @decode.ObjectView,
   key : String,
-  index : Int,
+  index : Int32,
   schema : @row.Schema,
-  max_work : Int,
-  work : Ref[Int],
+  max_work : Int32,
+  work : Ref[Int32],
 ) -> Array[String] raise MappingShapeStop {
   let array = mapping_shape_required(object, key, index)
   let count = match @decode.array_length(array) {
@@ -262,8 +264,8 @@ fn mapping_shape_identity(
 pub fn check_mapping_contract_shapes(
   environment : WireEnvironment,
   limits : Limits,
-  max_work : Int,
-  carriers? : CarrierSchemas? = None,
+  max_work : Int32,
+  carriers~ : CarrierSchemas? = None,
 ) -> Result[MappingContractShapes, MappingShapeIssue] {
   if limits.max_bytes < 0 ||
     limits.max_nodes < 0 ||
@@ -286,7 +288,7 @@ pub fn check_mapping_contract_shapes(
   }
   let work = Ref(0)
   let entries = []
-  let by_ref : Map[String, Int] = Map([])
+  let by_ref : Map[String, Int32] = Map([])
   try {
     for index in 0..<count {
       if work.val >= max_work {

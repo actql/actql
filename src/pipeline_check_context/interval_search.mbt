@@ -11,11 +11,11 @@ pub enum IntervalSearchLimitIssue {
 ///|
 struct IntervalSearchBounds {
   owner : ProgramOperationResolutionIndex
-  requirement : Int
+  requirement : Int32
   closure : @capacity.ApplicationClosure
   candidates : Array[Array[@capacity.TargetMembership]]
   product : @step_bounds.IntervalSearchProduct?
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -23,9 +23,9 @@ struct IntervalSearchBounds {
 /// No cross product of proof alternatives and no substitution of Host row caps.
 pub fn collect_interval_search_bounds(
   owner : ProgramOperationResolutionIndex,
-  requirement : Int,
-  max_work : Int,
-  max_candidates : Int,
+  requirement : Int32,
+  max_work : Int32,
+  max_candidates : Int32,
 ) -> Result[IntervalSearchBounds, IntervalSearchLimitIssue] {
   if max_work < 0 || max_candidates < 0 {
     return Err(InvalidLimits)
@@ -99,9 +99,9 @@ pub struct IntervalSearchCheck {
 ///|
 pub fn link_program_interval_search_limits(
   index : ProgramOperationResolutionIndex,
-  max_work : Int,
-  max_links : Int,
-  max_candidates : Int,
+  max_work : Int32,
+  max_links : Int32,
+  max_candidates : Int32,
 ) -> Result[ProgramOperationResolutionIndex, IntervalSearchLimitIssue] {
   if max_work < 0 || max_links < 0 || max_candidates < 0 {
     return Err(InvalidLimits)
@@ -189,7 +189,7 @@ pub fn interval_search_bound_closure(
 }
 
 ///|
-pub fn interval_search_bound_requirement(v : IntervalSearchBounds) -> Int {
+pub fn interval_search_bound_requirement(v : IntervalSearchBounds) -> Int32 {
   v.requirement
 }
 
@@ -203,21 +203,21 @@ pub fn interval_search_bound_product(
 ///|
 pub fn interval_search_bound_candidate_count(
   v : IntervalSearchBounds,
-  side : Int,
-) -> Int {
+  side : Int32,
+) -> Int32 {
   v.candidates.get(side).map(a => a.length()).unwrap_or(0)
 }
 
 ///|
 pub fn interval_search_bound_candidate_at(
   v : IntervalSearchBounds,
-  side : Int,
-  index : Int,
+  side : Int32,
+  index : Int32,
 ) -> @capacity.TargetMembership? {
   v.candidates.get(side).bind(a => a.get(index))
 }
 
 ///|
-pub fn interval_search_bound_work(v : IntervalSearchBounds) -> Int {
+pub fn interval_search_bound_work(v : IntervalSearchBounds) -> Int32 {
   v.work
 }

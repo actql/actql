@@ -13,7 +13,7 @@ struct LocalComputeModule {
   managed_capacity : @connector.FixedComputeCapacity
   execution : @execution.SequenceExecutionLimits
   measurement : @execution.FixedInputGuardMeasureLimits
-  max_work : Int
+  max_work : Int32
 }
 
 ///|
@@ -30,8 +30,8 @@ priv enum LocalDefaultConstructor {
 /// exact-length array owns one header/backing pair and its module link. This
 /// inventories all five containers, not provider/kernel construction backing.
 pub fn local_module_container_inventory(
-  slots : Int,
-  installed_providers : Int,
+  slots : Int32,
+  installed_providers : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @execution.checked_preparation_add_product(10L, slots.to_int64(), 6L)
     is Some(references) &&
@@ -62,7 +62,7 @@ pub fn local_module_container_inventory(
 /// two complete capacity/Some pairs while the bounded result is merged.
 /// This is constructor DATA on the same Plan, not another provider allowance.
 pub fn local_module_provider_field_inventory(
-  tasks : Int,
+  tasks : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard tasks >= 0 &&
     @execution.preparation_representation_cost({
@@ -121,10 +121,10 @@ pub fn prepare_local_compute_module(
   sequences : Array[@execution.GeneratedSequence],
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
-  max_work : Int,
-  max_sequences : Int,
+  max_work : Int32,
+  max_sequences : Int32,
   managed_capacity? : @connector.FixedComputeCapacity,
-  managed_providers? : Array[ManagedProvider] = [],
+  managed_providers~ : Array[ManagedProvider] = [],
 ) -> Result[LocalComputeModule, @connector.FixedComputeIssue] {
   if max_work < 1 || max_sequences < 0 || sequences.length() > max_sequences {
     return Err(InvalidLimits)
@@ -220,11 +220,11 @@ pub fn prepare_local_compute_module(
 /// representation is opened and no task reservation is started here.
 pub fn[T] prepare_local_module_managed_compute(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
   request : @connector.ManagedFixedComputeRequest[T],
-  interval_search_ceilings? : Array[(Int, Int64)] = [],
-  asof_search_ceilings? : Array[(Int, Int64)] = [],
-  sequence_match_ceilings? : Array[(Int, Int64, Int64)] = [],
+  interval_search_ceilings~ : Array[(Int32, Int64)] = [],
+  asof_search_ceilings~ : Array[(Int32, Int64)] = [],
+  sequence_match_ceilings~ : Array[(Int32, Int64, Int64)] = [],
 ) -> Result[
   (
     @connector.PreparedManagedCompute[T, @execution.GeneratedSequence],
@@ -249,12 +249,12 @@ pub fn[T] prepare_local_module_managed_compute(
 /// finite Local preparation entrypoint.
 pub fn[T] prepare_local_module_managed_compute_with_estimates(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
   request : @connector.ManagedFixedComputeRequest[T],
   estimates : Array[@cost.SerialEstimateLine],
-  interval_search_ceilings? : Array[(Int, Int64)] = [],
-  asof_search_ceilings? : Array[(Int, Int64)] = [],
-  sequence_match_ceilings? : Array[(Int, Int64, Int64)] = [],
+  interval_search_ceilings~ : Array[(Int32, Int64)] = [],
+  asof_search_ceilings~ : Array[(Int32, Int64)] = [],
+  sequence_match_ceilings~ : Array[(Int32, Int64, Int64)] = [],
 ) -> Result[
   (
     @connector.PreparedManagedCompute[T, @execution.GeneratedSequence],
@@ -321,7 +321,7 @@ pub fn[T] prepare_local_module_managed_compute_with_estimates(
 ///|
 pub fn local_module_managed_provider(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
   sequence : @execution.GeneratedSequence,
 ) -> ManagedProvider? {
   guard local_module_original_occurrence(installed, slot, sequence) &&
@@ -337,7 +337,7 @@ pub fn local_module_managed_provider(
 /// exposes its immutable compiler owner without opening a provider or Task.
 pub fn local_module_selected_sequence(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
 ) -> @execution.GeneratedSequence? {
   installed.sequences.get(slot)
 }
@@ -347,7 +347,7 @@ pub fn local_module_selected_sequence(
 /// recalculate capacity, execute a provider or observe external currentness.
 pub fn local_module_original_occurrence(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
   sequence : @execution.GeneratedSequence,
 ) -> Bool {
   guard installed.sequences.get(slot) is Some(original) else { return false }
@@ -360,7 +360,7 @@ pub fn local_module_original_occurrence(
 /// slot envelope; equal step coordinates alone do not create more capacity.
 pub fn local_module_capacity_for_sequence(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
   sequence : @execution.GeneratedSequence,
 ) -> @execution.ExecutionCapacity? {
   guard local_module_original_occurrence(installed, slot, sequence) &&
@@ -396,7 +396,7 @@ pub fn local_module_capacity_for_sequence(
 /// remain prepaid. An injected provider selected for this slot cannot use this constructor proof.
 pub fn local_module_metered_output_start_capacity(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
   sequence : @execution.GeneratedSequence,
 ) -> @execution.ExecutionCapacity? {
   guard installed.sequences.get(slot) is Some(original) else { return None }
@@ -419,9 +419,9 @@ pub fn local_module_metered_output_start_capacity(
 /// capacity to the actual selected provider, prefix and whole occurrence.
 pub fn local_module_metered_model_start_capacity(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
   sequence : @execution.GeneratedSequence,
-  supplied? : @execution.SuppliedRelationRead? = None,
+  supplied~ : @execution.SuppliedRelationRead? = None,
 ) -> @execution.ExecutionCapacity? {
   guard local_module_managed_provider(installed, slot, sequence)
     is Some(provider) &&
@@ -513,8 +513,8 @@ fn local_metered_model_supplied_unique_capacity(
       ..limits.rows,
       output_values: {
         ..output,
-        max_nodes: Int::min(output.max_nodes, actual.nodes),
-        max_text_bytes: Int::min(output.max_text_bytes, actual.text_bytes),
+        max_nodes: Int32::min(output.max_nodes, actual.nodes),
+        max_text_bytes: Int32::min(output.max_text_bytes, actual.text_bytes),
       },
     },
   }
@@ -539,9 +539,9 @@ fn local_metered_model_supplied_unique_capacity(
 /// constructor metadata before that workspace begins metering.
 pub fn local_module_managed_start_capacity(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
   sequence : @execution.GeneratedSequence,
-) -> (@execution.ExecutionCapacity, Int)? {
+) -> (@execution.ExecutionCapacity, Int32)? {
   guard local_module_metered_output_start_capacity(installed, slot, sequence)
     is Some(start) else {
     return None
@@ -576,7 +576,7 @@ pub fn local_module_managed_start_capacity(
 // prefix before opening RowWorkspace, including the wider stepped name path.
 fn selected_metered_join_chain_prefix(
   sequence : @execution.GeneratedSequence,
-) -> Int? {
+) -> Int32? {
   guard @execution.generated_sequence_step_count(sequence) == 3 &&
     @execution.generated_sequence_step_at(sequence, 0)
     is Some(@lower.JoinStep(join)) &&
@@ -673,7 +673,7 @@ fn local_default_join_borrows_input(kernel : @lower.PreparedJoinKernel) -> Bool 
 ///|
 fn local_module_default_output_start_capacity(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
   sequence : @execution.GeneratedSequence,
 ) -> @execution.ExecutionCapacity? {
   let count = @execution.generated_sequence_step_count(sequence)
@@ -691,7 +691,7 @@ fn local_module_default_output_start_capacity(
         | @lower.AppendStep(_)
         | @lower.SetStep(_)
         | @lower.JoinStep(_)
-        | @lower.CrossJoinStep(_)
+        | @lower.CrossJoinStep(_),
       )
     ) &&
     relation_chain_reclaimed_prefix(
@@ -1474,7 +1474,7 @@ fn local_module_default_output_start_capacity(
 /// enforce the checked source obligation before completion is exposed.
 pub fn local_module_bounded_values_publication(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
 ) -> Bool {
   guard installed.sequences.get(slot) is Some(sequence) else { return false }
   @execution.generated_sequence_step_index_at(sequence, 0) is Some(_) &&
@@ -1491,8 +1491,8 @@ pub fn local_module_bounded_values_publication(
 /// a source-free task executed by the existing linear Relation-chain owner.
 pub fn local_module_bounded_values_obligation(
   installed : LocalComputeModule,
-  slot : Int,
-  step : Int,
+  slot : Int32,
+  step : Int32,
 ) -> Bool {
   guard local_module_relation_obligation_segment(installed, slot, step)
     is Some((sequence, execution, measurement, family)) &&
@@ -1521,8 +1521,8 @@ pub fn local_module_bounded_values_obligation(
 // A whole-family match without that original segment remains unsupported.
 fn local_module_relation_obligation_segment(
   installed : LocalComputeModule,
-  slot : Int,
-  step : Int,
+  slot : Int32,
+  step : Int32,
 ) -> (
   @execution.GeneratedSequence,
   @execution.SequenceExecutionLimits,
@@ -1535,7 +1535,7 @@ fn local_module_relation_obligation_segment(
       guard provider.infer_relation_prefix
         is Some(
           Prepaid(prefix, boundary, input_execution, input_measurement)
-          | Metered(prefix, boundary, input_execution, input_measurement, _)
+          | Metered(prefix, boundary, input_execution, input_measurement, _),
         ) &&
         boundary > 0 &&
         step < boundary &&
@@ -1583,7 +1583,7 @@ pub(all) enum LocalBoundedTemporalRelationCheck {
 ///|
 fn local_sequence_contains_exact_step(
   sequence : @execution.GeneratedSequence,
-  step : Int,
+  step : Int32,
 ) -> Bool {
   let mut occurrences = 0
   for index in 0..<@execution.generated_sequence_step_count(sequence) {
@@ -1600,8 +1600,8 @@ fn local_sequence_contains_exact_step(
 /// either alone or inside the selected linear Relation-chain owner.
 pub fn local_module_bounded_temporal_relation_obligation(
   installed : LocalComputeModule,
-  slot : Int,
-  step : Int,
+  slot : Int32,
+  step : Int32,
   check : LocalBoundedTemporalRelationCheck,
 ) -> Bool {
   local_module_bounded_family_relation_obligation(installed, slot, step, selected => {
@@ -1631,8 +1631,8 @@ pub fn local_module_bounded_temporal_relation_obligation(
 /// unchanged. Events-producing occurrences keep their managed Carrier route.
 pub fn local_module_bounded_session_relation_obligation(
   installed : LocalComputeModule,
-  slot : Int,
-  step : Int,
+  slot : Int32,
+  step : Int32,
 ) -> Bool {
   local_module_bounded_family_relation_obligation(installed, slot, step, selected => {
     @execution.generated_sequence_step_at(selected, 0)
@@ -1648,8 +1648,8 @@ pub fn local_module_bounded_session_relation_obligation(
 ///|
 fn local_module_bounded_family_relation_obligation(
   installed : LocalComputeModule,
-  slot : Int,
-  step : Int,
+  slot : Int32,
+  step : Int32,
   matches : (@execution.GeneratedSequence) -> Bool,
 ) -> Bool {
   guard installed.sequences.get(slot) is Some(sequence) &&
@@ -1689,8 +1689,8 @@ fn local_module_bounded_family_relation_obligation(
 /// registered bounded family provider, not a generic Relation fallback.
 pub fn local_module_bounded_ranking_obligation(
   installed : LocalComputeModule,
-  slot : Int,
-  step : Int,
+  slot : Int32,
+  step : Int32,
 ) -> Bool {
   guard installed.sequences.get(slot) is Some(sequence) &&
     @execution.generated_sequence_step_index_at(sequence, 0) == Some(step) &&
@@ -1715,8 +1715,8 @@ pub fn local_module_bounded_ranking_obligation(
 /// exact selected occurrence. A generic Relation fallback is insufficient.
 pub fn local_module_bounded_nearest_obligation(
   installed : LocalComputeModule,
-  slot : Int,
-  step : Int,
+  slot : Int32,
+  step : Int32,
 ) -> Bool {
   guard installed.sequences.get(slot) is Some(sequence) &&
     @execution.generated_sequence_step_index_at(sequence, 0) == Some(step) &&
@@ -1748,8 +1748,8 @@ priv enum LocalBinaryRelationOperation {
 ///|
 fn local_bounded_binary_relation_step(
   installed : LocalComputeModule,
-  slot : Int,
-  required_step : Int,
+  slot : Int32,
+  required_step : Int32,
   operation : LocalBinaryRelationOperation,
 ) -> Bool {
   guard local_module_relation_obligation_segment(installed, slot, required_step)
@@ -1807,8 +1807,8 @@ fn local_bounded_binary_relation_step(
 ///|
 pub fn local_module_bounded_append_obligation(
   installed : LocalComputeModule,
-  slot : Int,
-  step : Int,
+  slot : Int32,
+  step : Int32,
 ) -> Bool {
   local_bounded_binary_relation_step(installed, slot, step, Append)
 }
@@ -1816,8 +1816,8 @@ pub fn local_module_bounded_append_obligation(
 ///|
 pub fn local_module_bounded_set_obligation(
   installed : LocalComputeModule,
-  slot : Int,
-  step : Int,
+  slot : Int32,
+  step : Int32,
 ) -> Bool {
   local_bounded_binary_relation_step(installed, slot, step, Set)
 }
@@ -1825,8 +1825,8 @@ pub fn local_module_bounded_set_obligation(
 ///|
 pub fn local_module_bounded_cross_join_obligation(
   installed : LocalComputeModule,
-  slot : Int,
-  step : Int,
+  slot : Int32,
+  step : Int32,
 ) -> Bool {
   local_bounded_binary_relation_step(installed, slot, step, CrossJoin)
 }
@@ -1851,8 +1851,8 @@ pub(all) enum LocalBoundedRelationCheck {
 ///|
 fn local_bounded_relation_check(
   installed : LocalComputeModule,
-  slot : Int,
-  required_step : Int,
+  slot : Int32,
+  required_step : Int32,
   check : LocalBoundedRelationCheck,
 ) -> Bool {
   guard local_module_relation_obligation_segment(installed, slot, required_step)
@@ -1948,8 +1948,8 @@ fn local_bounded_relation_check(
 ///|
 pub fn local_module_bounded_relation_obligation(
   installed : LocalComputeModule,
-  slot : Int,
-  step : Int,
+  slot : Int32,
+  step : Int32,
   check : LocalBoundedRelationCheck,
 ) -> Bool {
   local_bounded_relation_check(installed, slot, step, check)
@@ -1960,8 +1960,8 @@ pub fn local_module_bounded_relation_obligation(
 /// A family provider cannot discharge these retained Relation obligations.
 pub fn local_module_bounded_nest_obligation(
   installed : LocalComputeModule,
-  slot : Int,
-  step : Int,
+  slot : Int32,
+  step : Int32,
 ) -> Bool {
   guard installed.sequences.get(slot) is Some(sequence) &&
     local_sequence_contains_exact_step(sequence, step) &&
@@ -2003,7 +2003,7 @@ pub fn local_bounded_relation_provider(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   sequence : @execution.GeneratedSequence,
-  family? : Array[ManagedProvider] = [],
+  family~ : Array[ManagedProvider] = [],
 ) -> ManagedProvider? {
   local_managed_provider_for(family, execution, measurement, sequence)
 }
@@ -2083,7 +2083,7 @@ fn local_default_managed_provider(
 /// work never falls back to the synchronous whole-sequence evaluator.
 pub fn local_module_managed_sequence_supported(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
 ) -> Bool {
   guard installed.sequences.get(slot) is Some(sequence) else { return false }
   local_module_managed_provider(installed, slot, sequence) is Some(_)
@@ -2094,7 +2094,7 @@ pub fn local_module_managed_sequence_supported(
 /// prefix whose target differs from the final Stage target.
 pub fn local_module_sequence_outputs_carrier(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
 ) -> Bool {
   guard installed.sequences.get(slot) is Some(sequence) else { return false }
   local_sequence_outputs_carrier(sequence)
@@ -2103,7 +2103,7 @@ pub fn local_module_sequence_outputs_carrier(
 ///|
 pub fn local_module_sequence_contains_carrier_step(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
 ) -> Bool {
   guard installed.sequences.get(slot) is Some(sequence) else { return false }
   local_sequence_contains_carrier_step(sequence)
@@ -2112,7 +2112,7 @@ pub fn local_module_sequence_contains_carrier_step(
 ///|
 pub fn local_module_sequence_has_carrier_input(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
 ) -> Bool {
   guard installed.sequences.get(slot) is Some(sequence) else { return false }
   local_sequence_has_carrier_input(sequence)
@@ -2140,7 +2140,7 @@ pub fn local_module_measurement_limits(
 }
 
 ///|
-pub fn local_module_max_work(installed : LocalComputeModule) -> Int {
+pub fn local_module_max_work(installed : LocalComputeModule) -> Int32 {
   installed.max_work
 }
 
@@ -2149,10 +2149,10 @@ pub fn local_module_max_work(installed : LocalComputeModule) -> Int {
 /// identity. Candidate preparation still verifies the exact request owner.
 pub fn prepare_local_module_compute(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
   request : @connector.FixedComputeRequest,
-  join_output_ceiling : (Int, Int64)?,
-  join_output_ceilings? : Array[(Int, Int64)] = [],
+  join_output_ceiling : (Int32, Int64)?,
+  join_output_ceilings~ : Array[(Int32, Int64)] = [],
 ) -> Result[@connector.SynchronousCompute, LocalModuleIssue] {
   let (candidate, choice) = match
     local_module_candidate(installed, slot, request) {
@@ -2179,7 +2179,7 @@ pub fn prepare_local_module_compute(
 /// conversion changes representation, never the selected computation or owner.
 fn local_module_candidate(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
   request : @connector.FixedComputeRequest,
 ) -> Result[
   (
@@ -2224,20 +2224,20 @@ fn local_module_candidate(
 /// a Store reader is invoked. No file or transport implementation is selected here.
 pub fn[E] prepare_local_module_materializing_compute(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
   request : @connector.FixedComputeRequest,
   imports : LocalImportLimits,
   issue : (LocalMaterializingIssue) -> E,
-  join_output_ceiling : (Int, Int64)?,
-  output_limits? : LocalExportLimits? = None,
-  join_output_ceilings? : Array[(Int, Int64)] = [],
-  expansion_output_ceilings? : Array[(Int, Int64)] = [],
-  session_output_ceilings? : Array[(Int, Int64)] = [],
-  interval_search_ceilings? : Array[(Int, Int64)] = [],
-  asof_search_ceilings? : Array[(Int, Int64)] = [],
-  sequence_match_ceilings? : Array[(Int, Int64, Int64)] = [],
-  aggregate_output_ceilings? : Array[@connector.AggregateOutputCeiling] = [],
-  analytic_envelopes? : Array[@connector.AnalyticEnvelope] = [],
+  join_output_ceiling : (Int32, Int64)?,
+  output_limits~ : LocalExportLimits? = None,
+  join_output_ceilings~ : Array[(Int32, Int64)] = [],
+  expansion_output_ceilings~ : Array[(Int32, Int64)] = [],
+  session_output_ceilings~ : Array[(Int32, Int64)] = [],
+  interval_search_ceilings~ : Array[(Int32, Int64)] = [],
+  asof_search_ceilings~ : Array[(Int32, Int64)] = [],
+  sequence_match_ceilings~ : Array[(Int32, Int64, Int64)] = [],
+  aggregate_output_ceilings~ : Array[@connector.AggregateOutputCeiling] = [],
+  analytic_envelopes~ : Array[@connector.AnalyticEnvelope] = [],
 ) -> Result[
   @connector.PreparedExecution[LocalMaterializingAttempt, E],
   LocalModuleIssue,
@@ -2277,7 +2277,7 @@ pub fn[E] prepare_local_module_materializing_compute(
 /// output recipe; all injected/unknown providers keep their entire full quote.
 pub fn local_module_materializing_start_capacity(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
 ) -> (@execution.ExecutionCapacity, Bool?)? {
   guard installed.sequences.get(slot) is Some(sequence) &&
     local_module_capacity(installed, slot) is Some(full) else {
@@ -2338,7 +2338,7 @@ pub fn local_module_materializing_start_capacity(
 /// estimate derived from output cardinality or an exported mutable sequence.
 pub fn local_module_capacity(
   installed : LocalComputeModule,
-  slot : Int,
+  slot : Int32,
 ) -> @execution.ExecutionCapacity? {
   match installed.selected_capacities.get(slot) {
     Some(value) => value

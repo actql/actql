@@ -90,7 +90,7 @@ fn project_mock_update_aliases(
   account : @authorization.AdmittedAccountConfiguration,
   inputs : StoredMockProjectInputs,
   installation : (String, String),
-) -> Result[Array[Json], Int] {
+) -> Result[Array[Json], Int32] {
   let (runtime, data_path) = installation
   guard current.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(original) &&
@@ -185,8 +185,8 @@ fn check_mock_project_effect_plan_targets(
   selected_target : (
     @host.ClientEffectUpdateTargetSelection,
     StoredMockProjectWriteTarget,
-  ) -> Int,
-) -> Int {
+  ) -> Int32,
+) -> Int32 {
   guard configuration.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(current) &&
     current.account is Some(account) &&

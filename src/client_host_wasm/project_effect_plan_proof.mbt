@@ -2,7 +2,7 @@
 priv struct StoredMockEffectPlanVerification {
   verifier : @strategy.CapturedEffectPlanVerifier
   charge : Int64
-  mut row : Int
+  mut row : Int32
 }
 
 ///|
@@ -12,7 +12,7 @@ fn advance_original_mock_effect_plan_proofs(
   drive : StoredMockEffectTaskDrive,
   targets : StoredMockEffectTargetDrive,
   original : MockEffectJournalObservationOriginal,
-) -> Int {
+) -> Int32 {
   guard targets.bound is Some(preview) else { return -32 }
   let count = targets.members.length()
   // Once all proofs return, the next Result snapshot may own this workspace
@@ -89,7 +89,7 @@ fn advance_original_mock_effect_plan_proofs(
   }
   let max_bytes = limits.max_admission_text_bytes
   let max_nodes = limits.max_admission_nodes
-  let depth = Int::min(depth, limits.max_admission_depth)
+  let depth = Int32::min(depth, limits.max_admission_depth)
   let projected = Int64::min(
     max_bytes.to_int64(),
     3L * row.request.length().to_int64() + 128L,
@@ -115,12 +115,12 @@ fn advance_original_mock_effect_plan_proofs(
       stream,
       receipt,
       active.row,
-      Int::min(bytes, max_bytes),
-      Int::min(nodes, max_nodes),
+      Int32::min(bytes, max_bytes),
+      Int32::min(nodes, max_nodes),
       depth,
       (row_bytes, row_nodes, _) => {
         @host.client_protocol_metadata_construction_bytes(
-          Int::max(row_bytes, projected),
+          Int32::max(row_bytes, projected),
           row_nodes.to_int64() +
           16L * depth.to_int64() +
           16L * fields.to_int64() +

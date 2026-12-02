@@ -130,7 +130,7 @@ test "parsed entry enforces retained raw document bytes including trailing white
     )
   catch {
     @program_check.LocalConstructionFailure::Program(
-      RetentionLimit(InputBytes, source_path="retained.actql")
+      RetentionLimit(InputBytes, source_path="retained.actql"),
     ) => ()
     e => raise e
   } noraise {

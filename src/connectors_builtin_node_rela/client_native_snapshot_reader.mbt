@@ -7,7 +7,7 @@
 type NativeJsonValue
 
 ///|
-extern "js" fn native_json_kind(value : NativeJsonValue) -> Int =
+extern "js" fn native_json_kind(value : NativeJsonValue) -> Int32 =
   #|(value) => value === null || typeof value === 'number' && !Number.isFinite(value) ? 0 : typeof value === 'boolean' ? 1 :
   #| typeof value === 'number' ? 2 : typeof value === 'string' ? 3 :
   #| Array.isArray(value) ? 4 : value !== null && typeof value === 'object' ? 5 : 6
@@ -29,7 +29,7 @@ extern "js" fn native_json_keys(value : NativeJsonValue) -> FixedArray[String] =
   #|(value) => Object.keys(value)
 
 ///|
-extern "js" fn native_json_length(value : NativeJsonValue) -> Int =
+extern "js" fn native_json_length(value : NativeJsonValue) -> Int32 =
   #|(value) => Object.getOwnPropertyDescriptor(value, 'length').value
 
 ///|

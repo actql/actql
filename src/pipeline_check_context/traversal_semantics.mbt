@@ -47,7 +47,7 @@ fn traversal_execution_check(
       ResolveShortestResources
       | ResolveShortestProfile
       | EnforceShortestOutputGuard
-      | BindShortestOutputGuard(_)
+      | BindShortestOutputGuard(_),
     ) => return Ok(None)
     // Retain the authored Shortest duty; TRAIL enumeration cannot discharge it.
     ShortestRequirement(rule) => ShortestRule(rule)

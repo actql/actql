@@ -1,9 +1,9 @@
 ///|
 #borrow(path)
-extern "C" fn process_fixture_open(path : Bytes, flags : Int) -> Int = "open"
+extern "C" fn process_fixture_open(path : Bytes, flags : Int32) -> Int32 = "open"
 
 ///|
-extern "C" fn process_fixture_close(descriptor : Int) -> Int = "close"
+extern "C" fn process_fixture_close(descriptor : Int32) -> Int32 = "close"
 
 ///|
 struct ProcessRegionTestFixture {
@@ -20,7 +20,7 @@ struct ProcessRegionTestFixture {
     BootstrapTestOriginal,
     BootstrapTestOriginal,
   ]
-  descriptor : Int
+  descriptor : Int32
 }
 
 ///|

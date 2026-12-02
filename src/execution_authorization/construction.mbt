@@ -46,7 +46,7 @@ fn account_construction_units(
   references : Int64,
   words : Int64,
   text : Int64,
-  wire? : Int64 = 0L,
+  wire~ : Int64 = 0L,
 ) -> AccountConfigurationConstructionUnits {
   {
     record_headers: headers,
@@ -180,10 +180,10 @@ fn account_prepare_json_tree(
   context : AccountConstructionContext,
   geometry : @source.JsonSourceGeometry,
 ) -> Unit raise AccountConstructionStop {
-  let nodes = Int::max(1, geometry.node_upper)
-  let fields = Int::min(geometry.fields, nodes - 1)
-  let objects = Int::min(geometry.objects, nodes)
-  let arrays = Int::min(geometry.arrays, nodes - objects)
+  let nodes = Int32::max(1, geometry.node_upper)
+  let fields = Int32::min(geometry.fields, nodes - 1)
+  let objects = Int32::min(geometry.objects, nodes)
+  let arrays = Int32::min(geometry.arrays, nodes - objects)
   let grammar = @source.json_source_geometry_construction_extent(
     geometry, nodes, 7,
   ).unwrap_or_else(() => raise AccountConstructionStop)
@@ -209,10 +209,10 @@ fn account_prepare_json_index(
   context : AccountConstructionContext,
   geometry : @source.JsonSourceGeometry,
 ) -> Unit raise AccountConstructionStop {
-  let nodes = Int::max(1, geometry.node_upper)
-  let fields = Int::min(geometry.fields, nodes - 1)
-  let objects = Int::min(geometry.objects, nodes)
-  let arrays = Int::min(geometry.arrays, nodes - objects)
+  let nodes = Int32::max(1, geometry.node_upper)
+  let fields = Int32::min(geometry.fields, nodes - 1)
+  let objects = Int32::min(geometry.objects, nodes)
+  let arrays = Int32::min(geometry.arrays, nodes - objects)
   let index = @decode.admission_construction_inventory(
     nodes, fields, objects, arrays, 7,
   ).unwrap_or_else(() => raise AccountConstructionStop)
@@ -241,12 +241,12 @@ fn account_prepare_wire_decode(
   context : AccountConstructionContext,
   geometry : @source.JsonSourceGeometry,
 ) -> AccountConfigurationConstructionUnits raise AccountConstructionStop {
-  let n = Int::max(1, geometry.node_upper).to_int64()
-  let o = Int::max(0, geometry.objects).to_int64()
-  let a = Int::max(0, geometry.arrays).to_int64()
-  let f = Int::min(
-    Int::max(0, geometry.fields),
-    Int::max(1, geometry.node_upper),
+  let n = Int32::max(1, geometry.node_upper).to_int64()
+  let o = Int32::max(0, geometry.objects).to_int64()
+  let a = Int32::max(0, geometry.arrays).to_int64()
+  let f = Int32::min(
+    Int32::max(0, geometry.fields),
+    Int32::max(1, geometry.node_upper),
   ).to_int64()
   // RawAccount/Entry/Box/Selector alternatives and their actual input-bound
   // array growth. No input-byte value occupies a node/record count position.
@@ -305,10 +305,10 @@ fn account_prepare_admission(
   geometry : @source.JsonSourceGeometry,
   typed : AccountConfigurationConstructionUnits,
 ) -> Unit raise AccountConstructionStop {
-  let n = Int::max(1, geometry.node_upper).to_int64()
-  let o = Int::max(0, geometry.objects).to_int64()
-  let a = Int::max(0, geometry.arrays).to_int64()
-  let f = Int::max(0, geometry.fields).to_int64()
+  let n = Int32::max(1, geometry.node_upper).to_int64()
+  let o = Int32::max(0, geometry.objects).to_int64()
+  let a = Int32::max(0, geometry.arrays).to_int64()
+  let f = Int32::max(0, geometry.fields).to_int64()
   let t = @canonical.nfc_lf_retained_output_units(
     geometry.quoted_raw_utf16_units.to_int64(),
   ).unwrap_or_else(() => raise AccountConstructionStop)
@@ -355,7 +355,7 @@ fn account_prepare_admission(
   let output = account_representation_limit(6L * t + 8L * n + 2L * f + 256L)
   let writer = @encode.text_writer_construction_inventory(
     output,
-    Int::max(1, geometry.node_upper),
+    Int32::max(1, geometry.node_upper),
     CANONICAL_MAX_DEPTH,
   ).unwrap_or_else(() => raise AccountConstructionStop)
   let scratch = account_construction_units(

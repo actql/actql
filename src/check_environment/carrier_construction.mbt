@@ -32,8 +32,8 @@ let carrier_vectors_version : String = "actql-vectors-contract/0.1"
 pub(all) struct ProtocolCarrierConstructionInventory {
   retained : RegistryConstructionExtent
   scratch : RegistryConstructionExtent
-  schemas : Int
-  bindings : Int
+  schemas : Int32
+  bindings : Int32
   work : Int64
 }
 
@@ -43,20 +43,20 @@ priv struct CarrierConstructionObservation {
   mut scratch : RegistryConstructionExtent
   mut all_facts : @shape.CollectionConstructionExtent
   mut held_facts : @shape.CollectionConstructionExtent
-  mut schemas : Int
-  mut facts : Int
-  mut bindings : Int
-  mut max_fields : Int
-  mut max_fact_nodes : Int
-  mut max_fact_fields : Int
+  mut schemas : Int32
+  mut facts : Int32
+  mut bindings : Int32
+  mut max_fields : Int32
+  mut max_fact_nodes : Int32
+  mut max_fact_fields : Int32
   mut work : Int64
 }
 
 ///|
 fn carrier_units(
   v : @shape.CollectionConstructionExtent,
-  text? : Int64 = 0L,
-  wire? : Int64 = 0L,
+  text~ : Int64 = 0L,
+  wire~ : Int64 = 0L,
 ) -> RegistryConstructionExtent {
   {
     record_headers: v.record_headers,
@@ -145,7 +145,7 @@ fn carrier_metadata_rows(
       for i in 0..<count {
         g.work += 1L
         let (name, entry) = @decode.field_at(fields, i).unwrap()
-        name_units = Int::max(name_units, name.length())
+        name_units = Int32::max(name_units, name.length())
         let selected = if carrier_metadata_child(entry, carrier_presence_key, g)
           is Some(_) {
           carrier_metadata_child(entry, carrier_contract_key, g)
@@ -180,10 +180,10 @@ fn carrier_metadata_rows(
 ///|
 fn carrier_metadata_body(
   root : @decode.Cursor,
-  nodes : Int,
+  nodes : Int32,
   g : CarrierConstructionObservation,
 ) -> Unit {
-  g.max_fields = Int::max(
+  g.max_fields = Int32::max(
     g.max_fields,
     @decode.object_length(root).unwrap_or(0),
   )
@@ -288,7 +288,7 @@ fn carrier_metadata_facts(
   let mut fields = 0
   let mut key = 0L
   let mut score = 0L
-  g.max_fact_fields = Int::max(
+  g.max_fact_fields = Int32::max(
     g.max_fact_fields,
     @decode.object_length(root).unwrap_or(0),
   )
@@ -308,8 +308,8 @@ fn carrier_metadata_facts(
     is Some(scores) {
     let geometry = @decode.observe_subtree_geometry(scores, [])
     g.work += geometry.work
-    g.max_fact_nodes = Int::max(g.max_fact_nodes, geometry.nodes)
-    g.max_fact_fields = Int::max(g.max_fact_fields, geometry.max_fields)
+    g.max_fact_nodes = Int32::max(g.max_fact_nodes, geometry.nodes)
+    g.max_fact_fields = Int32::max(g.max_fact_fields, geometry.max_fields)
     score = 1L
   }
   let t = tuples.to_int64()
@@ -335,7 +335,7 @@ fn carrier_metadata_facts(
       value,
     ).unwrap()
   }
-  g.max_fact_nodes = Int::max(g.max_fact_nodes, tuples + fields)
+  g.max_fact_nodes = Int32::max(g.max_fact_nodes, tuples + fields)
 }
 
 ///|
@@ -358,7 +358,7 @@ pub fn protocol_carrier_construction_inspection_extent(
   modes : SourceReadModes,
 ) -> RegistryConstructionExtent {
   let refs = modes.shapes.values.policies.references
-  let entries = Int::min(
+  let entries = Int32::min(
     refs.contents.registry.entries.length(),
     refs.references.length(),
   ).to_int64()
@@ -418,7 +418,7 @@ pub fn observe_protocol_carrier_construction(
     let root = member_body(reference.item)
     if carrier_metadata_child(root, "output", g) is Some(output) {
       // Both original ObjectViews coexist while binding the SourceView.
-      g.max_fields = Int::max(
+      g.max_fields = Int32::max(
         g.max_fields,
         @decode.object_length(root).unwrap_or(0) +
         @decode.object_length(output).unwrap_or(0),

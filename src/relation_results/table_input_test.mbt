@@ -37,9 +37,15 @@ test "private Table input retains declared presence independently of nullable" {
   let body =
     #|{"material":{"from":"rows","fields":["tag","p","id"]}}
   let declaration = cursor(body)
-  let checked = @relation_results.check_table_inputs(pipeline, declaration, limits()).unwrap()
+  let checked = @relation_results.check_table_inputs(
+    pipeline,
+    declaration,
+    limits(),
+  ).unwrap()
   assert_eq(@relation_results.table_input_count(checked), 1)
-  assert_true(physical_equal(@relation_results.table_inputs_pipeline(checked), pipeline))
+  assert_true(
+    physical_equal(@relation_results.table_inputs_pipeline(checked), pipeline),
+  )
   let input = @relation_results.lookup_table_input(checked, "material").unwrap()
   assert_eq(@relation_results.table_input_name(input), "material")
   assert_eq(@relation_results.table_input_fields(input), ["tag", "p", "id"])
@@ -114,7 +120,10 @@ test "private Table input closes exact authored bindings and fields" {
       "{\"material\":{\"from\":\"rows\",\"fields\":[\"id\",\"p\"],\"presence\":\"required\"}}",
       "{\"material\":{\"from\":\"rows\",\"fields\":[\"id\",\"p\"],\"meta\":{}}}",
     ] {
-    assert_true(@relation_results.check_table_inputs(pipeline, cursor(body), limits()) is Err(_))
+    assert_true(
+      @relation_results.check_table_inputs(pipeline, cursor(body), limits())
+      is Err(_),
+    )
   }
 }
 
@@ -134,7 +143,9 @@ test "private Table input uses bounded common field and source admission" {
     max_text_bytes: used.text_bytes,
     max_results: 1,
   }
-  assert_true(@relation_results.check_table_inputs(pipeline, declaration, exact) is Ok(_))
+  assert_true(
+    @relation_results.check_table_inputs(pipeline, declaration, exact) is Ok(_),
+  )
   for
     cap in [
       { ..exact, max_work: used.work - 1, },

@@ -4,7 +4,9 @@ test "publication Store retains the scoped index key and the exact CID pointer" 
   let index = fixture.originals[7]
   let identity = @run_publication.publication_contract_identity(index)
   let scope = @run_publication.project_public_index_read(index).unwrap()
-  let (key, body) = @run_publication.publication_store_index_row(index, 65536, 4096, 32).unwrap()
+  let (key, body) = @run_publication.publication_store_index_row(
+    index, 65536, 4096, 32,
+  ).unwrap()
   assert_eq(
     key,
     @run_publication.publication_index_scope_storage_key(
@@ -16,8 +18,14 @@ test "publication Store retains the scoped index key and the exact CID pointer" 
       32,
     ).unwrap(),
   )
-  assert_eq(body.length(), @run_publication.PUBLICATION_STORE_CONTRACT_POINTER_BYTES)
-  assert_eq(@run_publication.admit_publication_store_contract_pointer(body), Some(identity))
+  assert_eq(
+    body.length(),
+    @run_publication.PUBLICATION_STORE_CONTRACT_POINTER_BYTES,
+  )
+  assert_eq(
+    @run_publication.admit_publication_store_contract_pointer(body),
+    Some(identity),
+  )
   assert_eq(
     @run_publication.admit_publication_store_contract_pointer(
       @utf8.encode("sha256:" + "g".repeat(64)),
@@ -25,7 +33,9 @@ test "publication Store retains the scoped index key and the exact CID pointer" 
     None,
   )
   assert_eq(
-    @run_publication.admit_publication_store_contract_pointer(@utf8.encode(identity + " ")),
+    @run_publication.admit_publication_store_contract_pointer(
+      @utf8.encode(identity + " "),
+    ),
     None,
   )
 }
@@ -64,17 +74,33 @@ test "publication contracts keep their original order in a bounded write window"
 ///|
 test "publication transfer field preserves UTF-8 and admits the full body limit" {
   let key = "sha256:" + "a".repeat(64)
-  let unicode = @run_publication.publication_store_window_row(ContractWire, key, "é😀").unwrap()
+  let unicode = @run_publication.publication_store_window_row(
+    ContractWire,
+    key,
+    "é😀",
+  ).unwrap()
   assert_eq(unicode.wire_bytes, 6)
   let large = "x".repeat(1048576)
-  let row = @run_publication.publication_store_window_row(ContractWire, key, large).unwrap()
+  let row = @run_publication.publication_store_window_row(
+    ContractWire,
+    key,
+    large,
+  ).unwrap()
   assert_eq(row.wire_bytes, 1048576)
-  assert_eq(8 + @run_publication.publication_store_window_row_extent(row), 1048667)
+  assert_eq(
+    8 + @run_publication.publication_store_window_row_extent(row),
+    1048667,
+  )
   assert_true(
     8 + @run_publication.publication_store_window_row_extent(row) <=
     @run_publication.PUBLICATION_STORE_MAX_WINDOW_BYTES,
   )
   assert_true(
-    @run_publication.publication_store_window_row(ContractWire, key, large + "y") is None,
+    @run_publication.publication_store_window_row(
+      ContractWire,
+      key,
+      large + "y",
+    )
+    is None,
   )
 }

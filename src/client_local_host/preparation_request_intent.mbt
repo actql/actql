@@ -2,7 +2,7 @@
 // Default native intake derives byte/node bounds from this original Request's
 // observed SDK snapshot. The existing recursion bound and all explicitly
 // selected limits remain separate; these counts never grant Resource capacity.
-let request_intent_max_depth : Int = 64
+let request_intent_max_depth : Int32 = 64
 
 ///|
 fn request_captured_intent_limits(
@@ -141,7 +141,7 @@ fn request_intent_construction_bytes(
   units : Int64,
   values : Int64,
   limits : @source.ParseLimits,
-  captured? : Bool = true,
+  captured~ : Bool = true,
 ) -> Int64? {
   guard request_native_input_geometry(
       units,
@@ -167,7 +167,7 @@ fn request_intent_construction_bytes(
   // above retains ALL observed slots. Canonical conversion starts only after
   // that bounded Source succeeds; its SAME selected node envelope bounds the
   // canonical constructor without borrowing policy capacity.
-  let nodes = Int::min(observed_nodes, limits.max_nodes)
+  let nodes = Int32::min(observed_nodes, limits.max_nodes)
   let n = nodes.to_int64()
   let d = depth.to_int64() + 1L
   guard @shape.map_construction_extent(n, n) is Some(maps) &&
@@ -732,7 +732,7 @@ pub fn[I] reserve_request_retained_intent_source(
       guard @decode.preserving_json_parser_construction_inventory(
           limits.max_input_bytes,
           limits.max_nodes,
-          Int::min(limits.max_nodes, limits.max_depth),
+          Int32::min(limits.max_nodes, limits.max_depth),
         )
         is Some(parser) &&
         @execution.preparation_representation_cost({
@@ -790,7 +790,7 @@ pub fn[I] reserve_request_retained_intent_source(
 pub fn[I] reserve_request_native_intake_wire(
   owner : ClientRequestPreparation[I],
   input : I,
-  wire_bytes : Int,
+  wire_bytes : Int32,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard owner.phase == Open &&
     !owner.intent_attempted &&
@@ -818,7 +818,7 @@ pub fn[I] reserve_request_native_intake_wire(
     )
   }
   let standard = @publication_host.client_standard_program_preparation_limits().checking.input.source
-  let nodes = Int::min(wire_bytes, standard.max_nodes)
+  let nodes = Int32::min(wire_bytes, standard.max_nodes)
   let limits : @source.ParseLimits = {
     max_input_bytes: wire_bytes,
     max_nodes: nodes,

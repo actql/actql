@@ -5,11 +5,11 @@ fn[L : RelationRows, R : RelationRows] evaluate_cross_join_rows(
   kernel : @lower.PreparedCrossJoinKernel,
   left : L,
   right : R,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
-  selected_ceiling? : (Int, Int64)? = None,
+  selected_ceiling~ : (Int32, Int64)? = None,
 ) -> Result[Table, RowIssue] {
   let owner = @lower.cross_join_kernel_owner(kernel)
   if !physical_equal(left.checked_owner(), owner) ||
@@ -55,7 +55,7 @@ fn[L : RelationRows, R : RelationRows] evaluate_cross_join_rows(
   let mut retained = 0
   let run = fn() -> Result[Table, RowIssue] {
     let names : Array[String] = []
-    let columns : Array[(Bool, Int)] = []
+    let columns : Array[(Bool, Int32)] = []
     for index in 0..<width {
       if !reserve_slots(workspace, 3) || !spend_control(control, 1) {
         return Err(RowLimit)

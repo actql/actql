@@ -139,7 +139,7 @@ pub fn source_view_ranking_construction_inventory(
   for index in 0..<count {
     let (name, _) = @decode.field_at(source, index).unwrap()
     total += name.length().to_int64()
-    largest = Int::max(largest, name.length())
+    largest = Int32::max(largest, name.length())
     work += 2L
   }
   ranking_scores_construction_inventory(geometry, count, total, largest).map(q => {

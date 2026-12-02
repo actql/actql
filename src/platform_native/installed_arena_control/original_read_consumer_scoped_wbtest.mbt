@@ -6,7 +6,7 @@ struct OriginalReadConsumerFixture {
   host : InstalledArenaHost
   domain : InstalledArenaDomain
   read : InstalledArenaOriginalRead
-  descriptor : Int
+  descriptor : Int32
   label : String
 }
 
@@ -38,7 +38,7 @@ fn original_read_managed_graph() -> OriginalReadManagedGraph {
 ///|
 fn original_read_managed_graph_checksum(
   graph : OriginalReadManagedGraph,
-) -> Int {
+) -> Int32 {
   let mut sum = 0
   for strings in graph.text {
     for text in strings {

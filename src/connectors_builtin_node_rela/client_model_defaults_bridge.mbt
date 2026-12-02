@@ -9,11 +9,11 @@ pub fn client_program_read_installed_model_defaults(
   installation_wire : String,
   configuration_contract_wire : String,
   configuration_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
+  max_work : Int32,
 ) -> Result[
   @publication_host.ClientModelProviderDefaults,
   @publication_host.ClientModelProviderDefaultsIssue,
@@ -40,7 +40,7 @@ pub fn client_program_installed_model_defaults_binding(
 #export_name("clientProgramInstalledModelDefaultsUsage")
 pub fn client_program_installed_model_defaults_usage(
   value : @publication_host.ClientModelProviderDefaults,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   @publication_host.client_model_provider_defaults_usage(value)
 }
 
@@ -50,7 +50,7 @@ pub fn client_program_resolve_installed_model_defaults(
   value : @publication_host.ClientModelProviderDefaults,
   selected_model : String?,
   task_max_output_tokens : Int64?,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   @check_environment.ResolvedModelProviderDefaults,
   @check_environment.ModelProviderDefaultsResolutionIssue,

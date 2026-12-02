@@ -5,7 +5,7 @@ struct PreparedCountGroup {
   checked : @relation.CheckedOperation
   keys : Array[@schema.FieldName]
   counts : Array[PreparedCount]
-  name_bytes : Int
+  name_bytes : Int32
 }
 
 ///|
@@ -49,10 +49,10 @@ struct PreparedGroup {
   checked : @relation.CheckedOperation
   window : Bool
   keys : Array[@schema.FieldName]
-  authored_key_offset : Int
+  authored_key_offset : Int32
   aggregates : Array[PreparedAggregate]
-  name_bytes : Int
-  entries : Int
+  name_bytes : Int32
+  entries : Int32
 }
 
 ///|
@@ -63,14 +63,14 @@ pub(all) enum GroupIssue {
   GroupExpressionFailure(ExpressionIssue)
   MissingGroupParameter(String)
   InvalidGroupParameter(String)
-  InvalidCheckedAggregate(Int)
+  InvalidCheckedAggregate(Int32)
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) enum CountGroupIssue {
   NotGroup
-  UnsupportedAggregate(Int)
+  UnsupportedAggregate(Int32)
   InvalidLimits
   PreparationLimit
 }
@@ -78,8 +78,8 @@ pub(all) enum CountGroupIssue {
 ///|
 pub fn prepare_count_group(
   checked : @relation.CheckedOperation,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[PreparedCountGroup, CountGroupIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidLimits)
@@ -159,7 +159,7 @@ pub fn count_group_checked(
 }
 
 ///|
-pub fn count_group_key_count(group : PreparedCountGroup) -> Int {
+pub fn count_group_key_count(group : PreparedCountGroup) -> Int32 {
   group.keys.length()
 }
 
@@ -176,20 +176,20 @@ pub fn count_group_output_schema(group : PreparedCountGroup) -> @schema.Schema {
 ///|
 pub fn count_group_key_at(
   group : PreparedCountGroup,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   group.keys.get(index)
 }
 
 ///|
-pub fn count_group_aggregate_count(group : PreparedCountGroup) -> Int {
+pub fn count_group_aggregate_count(group : PreparedCountGroup) -> Int32 {
   group.counts.length()
 }
 
 ///|
 pub fn count_group_aggregate_at(
   group : PreparedCountGroup,
-  index : Int,
+  index : Int32,
 ) -> PreparedCount? {
   group.counts.get(index)
 }
@@ -199,14 +199,14 @@ pub fn count_group_aggregate_at(
 /// The caller supplies owner-bound expression and Parameter resolution.
 fn prepare_aggregate_occurrence(
   aggregate : @relation.CheckedAggregate,
-  ordinal : Int,
+  ordinal : Int32,
   input_schema : @schema.Schema,
-  max_order_terms : Int,
-  lower : (Int) -> Result[Expression, GroupIssue],
+  max_order_terms : Int32,
+  lower : (Int32) -> Result[Expression, GroupIssue],
   resolve_count : (@relation.CountValue) -> Result[Int64, GroupIssue],
   resolve_fraction : (@relation.FractionValue) -> Result[Double, GroupIssue],
   spend_name : (String) -> Bool,
-) -> Result[(PreparedAggregate, Int), GroupIssue] {
+) -> Result[(PreparedAggregate, Int32), GroupIssue] {
   let name = @relation.aggregate_name(aggregate)
   if max_order_terms < 0 || !spend_name(name) {
     return Err(GroupPreparationLimit)
@@ -306,9 +306,9 @@ fn prepare_aggregate_occurrence(
 /// admission.
 pub fn prepare_group(
   owner : BoundPrepared,
-  step_index : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  step_index : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   limits : ExpressionLimits,
 ) -> Result[(PreparedGroup, ExpressionLimits), GroupIssue] {
   if max_entries < 0 ||
@@ -369,7 +369,7 @@ pub fn prepare_group(
     }
   }
   let mut remaining = limits
-  let lower = fn(index : Int) -> Result[Expression, GroupIssue] {
+  let lower = fn(index : Int32) -> Result[Expression, GroupIssue] {
     let (expression, usage) = match
       lower_expression_measured(owner, step_index, index, remaining) {
       Ok(value) => value
@@ -488,35 +488,35 @@ pub fn group_output_schema(group : PreparedGroup) -> @schema.Schema {
 }
 
 ///|
-pub fn group_key_count(group : PreparedGroup) -> Int {
+pub fn group_key_count(group : PreparedGroup) -> Int32 {
   group.keys.length()
 }
 
 ///|
-pub fn group_key_at(group : PreparedGroup, index : Int) -> @schema.FieldName? {
+pub fn group_key_at(group : PreparedGroup, index : Int32) -> @schema.FieldName? {
   group.keys.get(index)
 }
 
 ///|
-pub fn group_aggregate_count(group : PreparedGroup) -> Int {
+pub fn group_aggregate_count(group : PreparedGroup) -> Int32 {
   group.aggregates.length()
 }
 
 ///|
 pub fn group_aggregate_at(
   group : PreparedGroup,
-  index : Int,
+  index : Int32,
 ) -> PreparedAggregate? {
   group.aggregates.get(index)
 }
 
 ///|
-pub fn group_name_bytes(group : PreparedGroup) -> Int {
+pub fn group_name_bytes(group : PreparedGroup) -> Int32 {
   group.name_bytes
 }
 
 ///|
-pub fn group_entry_count(group : PreparedGroup) -> Int {
+pub fn group_entry_count(group : PreparedGroup) -> Int32 {
   group.entries
 }
 
@@ -555,14 +555,14 @@ pub fn group_aggregate_distinct(value : PreparedAggregate) -> Bool? {
 }
 
 ///|
-pub fn group_aggregate_order_count(value : PreparedAggregate) -> Int {
+pub fn group_aggregate_order_count(value : PreparedAggregate) -> Int32 {
   value.order.length()
 }
 
 ///|
 pub fn group_aggregate_order_at(
   value : PreparedAggregate,
-  index : Int,
+  index : Int32,
 ) -> @relation.OrderTerm? {
   value.order.get(index)
 }
@@ -570,7 +570,7 @@ pub fn group_aggregate_order_at(
 ///|
 pub fn group_aggregate_order_term_at(
   value : PreparedAggregate,
-  index : Int,
+  index : Int32,
 ) -> (@schema.FieldName, Bool, Bool)? {
   value.order
   .get(index)

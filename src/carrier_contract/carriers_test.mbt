@@ -18,17 +18,34 @@ test "event clock encoding preserves timestamp payload without fabricating a num
       max_fields=2,
       max_name_bytes=100,
     ).unwrap()
-    guard @carrier_contract.events(records, id=Unqualified("id"), time=Unqualified("occurred_at")).unwrap()
+    guard @carrier_contract.events(
+        records,
+        id=Unqualified("id"),
+        time=Unqualified("occurred_at"),
+      ).unwrap()
       is EventValue(e) else {
       abort("events")
     }
     assert_eq(@carrier_contract.event_clock_encoding(e), encoding)
-    assert_true(@value.type_equal(@carrier_contract.event_time(e).contract.unwrap(), clock, 10))
+    assert_true(
+      @value.type_equal(
+        @carrier_contract.event_time(e).contract.unwrap(),
+        clock,
+        10,
+      ),
+    )
     assert_eq(@carrier_contract.event_identity(e).name, Unqualified("id"))
     assert_true(
-      @carrier_contract.lookup(@carrier_contract.event_records(e), Unqualified("event_time_ms")) is Absent,
+      @carrier_contract.lookup(
+        @carrier_contract.event_records(e),
+        Unqualified("event_time_ms"),
+      )
+      is Absent,
     )
-    assert_eq(@carrier_contract.field_count(@carrier_contract.event_records(e)), 2)
+    assert_eq(
+      @carrier_contract.field_count(@carrier_contract.event_records(e)),
+      2,
+    )
   }
 }
 
@@ -79,18 +96,31 @@ test "event identities preserve non-null comparable semantic domains" {
 
 ///|
 test "unknown carriers retain kind and are not coerced into relation schemas" {
-  let kinds : Array[@carrier_contract.Kind] = [RelationKind, GraphKind, EventsKind, VectorsKind]
+  let kinds : Array[@carrier_contract.Kind] = [
+    RelationKind,
+    GraphKind,
+    EventsKind,
+    VectorsKind,
+  ]
   for k in kinds {
     let carrier = @carrier_contract.unknown_carrier(k)
     assert_eq(@carrier_contract.kind(carrier), k)
-    assert_eq(@carrier_contract.relation_rows(carrier) is Some(_), k == RelationKind)
+    assert_eq(
+      @carrier_contract.relation_rows(carrier) is Some(_),
+      k == RelationKind,
+    )
   }
 }
 
 ///|
 test "definition label domains are owned canonical sets, not graph data evidence" {
   let id = @value.primitive(StringType, nullable=false)
-  let empty = @carrier_contract.rows([], field_set=Closed, max_fields=0, max_name_bytes=0).unwrap()
+  let empty = @carrier_contract.rows(
+    [],
+    field_set=Closed,
+    max_fields=0,
+    max_name_bytes=0,
+  ).unwrap()
   let labels = ["z", "a"]
   let definition = @carrier_contract.graph_node_definition(
     "N",
@@ -101,10 +131,14 @@ test "definition label domains are owned canonical sets, not graph data evidence
     max_name_bytes=3,
   ).unwrap()
   labels.clear()
-  assert_eq(@carrier_contract.graph_element_definition_labels(definition), ["a", "z"])
+  assert_eq(@carrier_contract.graph_element_definition_labels(definition), [
+    "a", "z",
+  ])
   let copy = @carrier_contract.graph_element_definition_labels(definition)
   copy.clear()
-  assert_eq(@carrier_contract.graph_element_definition_labels(definition), ["a", "z"])
+  assert_eq(@carrier_contract.graph_element_definition_labels(definition), [
+    "a", "z",
+  ])
   assert_true(
     @carrier_contract.graph_node_definition(
       "N",
@@ -153,11 +187,17 @@ test "events require a known clock encoding and preserve unknown payload evidenc
     max_fields=2,
     max_name_bytes=6,
   ).unwrap()
-  guard @carrier_contract.events(fields, id~, time=clock).unwrap() is EventValue(e) else {
+  guard @carrier_contract.events(fields, id~, time=clock).unwrap()
+    is EventValue(e) else {
     abort("event kind")
   }
-  assert_true(@carrier_contract.lookup(e.records, @row.Unqualified("payload")) is Unknown)
-  assert_true(@carrier_contract.events(@carrier_contract.unknown_rows(), id~, time=clock) is Err(UnknownRole(_)))
+  assert_true(
+    @carrier_contract.lookup(e.records, @row.Unqualified("payload")) is Unknown,
+  )
+  assert_true(
+    @carrier_contract.events(@carrier_contract.unknown_rows(), id~, time=clock)
+    is Err(UnknownRole(_)),
+  )
   let timestamp = @carrier_contract.rows(
     [
       (id, Some(@value.primitive(StringType, nullable=false))),
@@ -167,7 +207,8 @@ test "events require a known clock encoding and preserve unknown payload evidenc
     max_fields=2,
     max_name_bytes=6,
   ).unwrap()
-  guard @carrier_contract.events(timestamp, id~, time=clock).unwrap() is EventValue(t) else {
+  guard @carrier_contract.events(timestamp, id~, time=clock).unwrap()
+    is EventValue(t) else {
     abort("event kind")
   }
   assert_eq(t.clock_encoding, @carrier_contract.UtcTimestamp)
@@ -189,7 +230,12 @@ test "vector contracts retain ordered tuple identity and checked dimension" {
     max_name_bytes=3,
   ).unwrap()
   let ids = [b, a]
-  guard @carrier_contract.vectors(rows, ids~, components=v, max_identity_fields=2).unwrap()
+  guard @carrier_contract.vectors(
+      rows,
+      ids~,
+      components=v,
+      max_identity_fields=2,
+    ).unwrap()
     is VectorValue(vector) else {
     abort("vector kind")
   }
@@ -200,7 +246,12 @@ test "vector contracts retain ordered tuple identity and checked dimension" {
   copy.clear()
   assert_eq(@carrier_contract.vector_identities(vector).length(), 2)
   assert_true(
-    @carrier_contract.vectors(rows, ids=[a, a], components=v, max_identity_fields=2)
+    @carrier_contract.vectors(
+      rows,
+      ids=[a, a],
+      components=v,
+      max_identity_fields=2,
+    )
     is Err(DuplicateRole(_)),
   )
   assert_true(
@@ -208,7 +259,12 @@ test "vector contracts retain ordered tuple identity and checked dimension" {
     is Err(InvalidIdentity),
   )
   assert_true(
-    @carrier_contract.vectors(rows, ids=[a], components=v, max_identity_fields=0)
+    @carrier_contract.vectors(
+      rows,
+      ids=[a],
+      components=v,
+      max_identity_fields=0,
+    )
     is Err(LimitExceeded),
   )
 }

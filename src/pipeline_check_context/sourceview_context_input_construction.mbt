@@ -3,10 +3,10 @@
 /// a recheck of Source, Catalog, declaration types or downstream column widths.
 #derive(Eq, Debug)
 pub(all) struct SourceViewContextInputGeometry {
-  stages : Int
+  stages : Int32
   registrations : Int64
-  policy_fields : Int
-  policy_path_depth : Int
+  policy_fields : Int32
+  policy_path_depth : Int32
   inspection_work : Int64
 }
 

@@ -9,9 +9,14 @@ fn prefix_text() -> String {
 test "generated check-only prefix preserves its Cursor without admitting a Program" {
   let source = generated_source(prefix_text(), limits())
   let prefix = @stage_syntax.admit_generated_prefix(source, limits()).unwrap()
-  assert_true(physical_equal(@stage_syntax.prefix_body(prefix), @builder.cursor(source)))
+  assert_true(
+    physical_equal(@stage_syntax.prefix_body(prefix), @builder.cursor(source)),
+  )
   assert_eq(@stage_syntax.prefix_stages(prefix).length(), 1)
-  assert_eq(@stage_syntax.result_names(@stage_syntax.prefix_stages(prefix)[0]), [])
+  assert_eq(
+    @stage_syntax.result_names(@stage_syntax.prefix_stages(prefix)[0]),
+    [],
+  )
   guard @stage_syntax.admit_generated_source(source, limits())
     is Err(Structure(EmptyDeclarations, path~, ..)) else {
     fail("ordinary complete Program admission remains strict")
@@ -38,21 +43,27 @@ test "prefix envelope retains strict declarations and forbids publication roots"
       ),
     ] {
     assert_true(
-      @stage_syntax.admit_generated_prefix(generated_source(text, limits()), limits())
+      @stage_syntax.admit_generated_prefix(
+        generated_source(text, limits()),
+        limits(),
+      )
       is Err(Structure(PrefixPublication, ..)),
     )
   }
   let absent = prefix_text().replace(old="\"inputs\":{},", new="")
-  guard @stage_syntax.admit_generated_prefix(generated_source(absent, limits()), limits())
+  guard @stage_syntax.admit_generated_prefix(
+      generated_source(absent, limits()),
+      limits(),
+    )
     is Err(Decode(issue)) else {
     fail("input envelope remains required")
   }
   assert_eq(issue.kind, @wire.MissingField)
   assert_true(
-    @stage_syntax.admit_generated_prefix(generated_source(prefix_text(), limits()), {
-      ..limits(),
-      max_stages: 0,
-    })
+    @stage_syntax.admit_generated_prefix(
+      generated_source(prefix_text(), limits()),
+      { ..limits(), max_stages: 0, },
+    )
     is Err(Structure(StageLimit, ..)),
   )
 }
@@ -64,7 +75,10 @@ test "only the last Stage may remain an open prefix" {
     old="\"stages\":[",
     new="\"stages\":[" + open_stage + ",",
   )
-  guard @stage_syntax.admit_generated_prefix(generated_source(text, limits()), limits())
+  guard @stage_syntax.admit_generated_prefix(
+      generated_source(text, limits()),
+      limits(),
+    )
     is Err(Structure(EmptyDeclarations, path~, ..)) else {
     fail("earlier Stage is still a complete capture definition")
   }

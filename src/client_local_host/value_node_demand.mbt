@@ -3,7 +3,7 @@
 // It borrows fields without copying them. Unbounded or opaque shapes preserve
 // the general policy. Original compilation depth and proof work bound frames;
 // no new acceptance limit, compiler or graph traversal is introduced.
-fn client_local_value_node_proof_depth() -> Int {
+fn client_local_value_node_proof_depth() -> Int32 {
   @publication_host.client_standard_program_preparation_limits().checking.compilation.values.depth
 }
 
@@ -59,8 +59,8 @@ fn client_local_value_node_proof_retained_bytes() -> Int64? {
 ///|
 fn client_local_json_contract_nodes(
   contract : @contract.Contract,
-  work : Ref[Int],
-  depth : Int,
+  work : Ref[Int32],
+  depth : Int32,
 ) -> Int64? {
   if work.val < 1 || depth < 0 {
     return None
@@ -92,7 +92,9 @@ fn client_local_json_contract_nodes(
     // owner bounds its admitted closed scalar envelope, including the object.
     // Content remains unbounded; no reference/issuer/current is consulted.
     @contract.ResourceRef(_) =>
-      @admitted.reference_contract_value_node_bound(contract).map(Int::to_int64)
+      @admitted.reference_contract_value_node_bound(contract).map(
+        Int32::to_int64,
+      )
     @contract.Array(item, max_items~) => {
       guard max_items is Some(count) && count >= 0L else { return None }
       if count == 0L {
@@ -125,10 +127,10 @@ fn client_local_json_contract_nodes(
 ///|
 fn client_local_json_schema_nodes(
   schema : @schema.Schema,
-  max_work : Int,
-  depth : Int,
-  content? : (@contract.Contract, Int)? = None,
-) -> (Int64, Int, Bool)? {
+  max_work : Int32,
+  depth : Int32,
+  content~ : (@contract.Contract, Int32)? = None,
+) -> (Int64, Int32, Bool)? {
   // The outer inventory already charged every root field. Only additional
   // nested contracts spend its remaining work; this is not Ledger work or a
   // physical refund. Keep the old leaf proof's exact exhausted-work behavior.
@@ -166,17 +168,17 @@ fn client_local_json_schema_nodes(
 /// remove text admission, or permit a different Program/Result inventory.
 priv struct ClientLocalValueNodeDemand {
   original : ClientLocalSchemaProofInventory
-  rows : Int
-  nodes : Int
+  rows : Int32
+  nodes : Int32
   // Once-computed optional checked Decimal text proof; never recomputed by a
   // Plan getter or promoted to an operation/physical admission.
-  text_bound : Int?
+  text_bound : Int32?
 }
 
 ///|
 fn client_local_value_node_demand(
   original : ClientLocalSchemaProofInventory,
-  rows : Int,
+  rows : Int32,
 ) -> ClientLocalValueNodeDemand? {
   match client_local_inventory_nodes(original, rows) {
     Some(nodes) => Some({ original, rows, nodes, text_bound: None, })

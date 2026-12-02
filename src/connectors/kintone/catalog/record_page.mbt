@@ -2,13 +2,13 @@
 /// Simultaneous original response/decode tree and selected observation bounds.
 /// These do not reserve a RowRun, authorize I/O or adopt a numerical profile.
 pub(all) struct RecordPageLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_columns : Int
-  max_cells : Int
-  max_table_rows : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_columns : Int32
+  max_cells : Int32
+  max_table_rows : Int32
 }
 
 ///|
@@ -63,9 +63,9 @@ pub struct OriginalRecordPage {
 
 ///|
 priv struct RecordProjectionBudget {
-  mut cells : Int
-  mut table_rows : Int
-  depth : Int
+  mut cells : Int32
+  mut table_rows : Int32
+  depth : Int32
 }
 
 ///|
@@ -222,7 +222,7 @@ fn record_project_fields(
   definitions : Array[FormFieldMetadata],
   catalog : FormFieldCatalog,
   budget : RecordProjectionBudget,
-  depth : Int,
+  depth : Int32,
 ) -> Result[Array[OriginalRecordField], RecordPageIssue] {
   if depth > budget.depth || definitions.length() > budget.cells {
     return Err(BudgetExceeded)

@@ -2,8 +2,8 @@
 fn number_group_capacity_owner(
   recursive : Bool,
   aggregate : String,
-  additional? : String = "",
-  keyed? : Bool = true,
+  additional~ : String = "",
+  keyed~ : Bool = true,
 ) -> @lower.BoundPrepared {
   bound_pipeline(
     "[{\"values\":{\"schema\":{\"bucket\":{\"type\":\"string\",\"nullable\":false},\"n\":{\"type\":\"number\",\"nullable\":true}" +
@@ -27,8 +27,8 @@ fn number_group_capacity_owner(
 fn number_group_capacity_fixture(
   recursive : Bool,
   aggregate : String,
-  additional? : String = "",
-  keyed? : Bool = true,
+  additional~ : String = "",
+  keyed~ : Bool = true,
 ) -> GeneratedSequence raise {
   let owner = number_group_capacity_owner(
     recursive,

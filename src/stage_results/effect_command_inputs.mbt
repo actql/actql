@@ -1,10 +1,10 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct EffectCommandInputLimits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 ///|
@@ -22,7 +22,7 @@ pub(all) enum EffectCommandInputIssueKind {
 ///|
 pub struct EffectCommandInputIssue {
   kind : EffectCommandInputIssueKind
-  stage_index : Int
+  stage_index : Int32
   effect_id : String
 }
 
@@ -34,7 +34,9 @@ pub fn effect_command_input_issue_kind(
 }
 
 ///|
-pub fn effect_command_input_issue_stage(issue : EffectCommandInputIssue) -> Int {
+pub fn effect_command_input_issue_stage(
+  issue : EffectCommandInputIssue,
+) -> Int32 {
   issue.stage_index
 }
 
@@ -105,14 +107,14 @@ pub fn effect_command_input_target(
 ///|
 pub fn effect_command_input_field_count(
   value : EffectCommandInputBinding,
-) -> Int {
+) -> Int32 {
   value.fields.length()
 }
 
 ///|
 pub fn effect_command_input_field_at(
   value : EffectCommandInputBinding,
-  index : Int,
+  index : Int32,
 ) -> EffectCommandInputField? {
   value.fields.get(index)
 }
@@ -121,9 +123,9 @@ pub fn effect_command_input_field_at(
 pub struct EffectCommandInputs {
   targets : EffectCommandTargets
   entries : Array[EffectCommandInputBinding]
-  work : Int
-  nodes : Int
-  text_bytes : Int
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
 }
 
 ///|
@@ -134,14 +136,14 @@ pub fn effect_command_inputs_targets(
 }
 
 ///|
-pub fn effect_command_input_count(value : EffectCommandInputs) -> Int {
+pub fn effect_command_input_count(value : EffectCommandInputs) -> Int32 {
   value.entries.length()
 }
 
 ///|
 pub fn effect_command_input_at(
   value : EffectCommandInputs,
-  index : Int,
+  index : Int32,
 ) -> EffectCommandInputBinding? {
   value.entries.get(index)
 }
@@ -149,7 +151,7 @@ pub fn effect_command_input_at(
 ///|
 pub fn effect_command_inputs_usage(
   value : EffectCommandInputs,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.work, value.nodes, value.text_bytes)
 }
 
@@ -167,8 +169,8 @@ fn command_input_issue(
 
 ///|
 fn command_input_charge(
-  remaining : Ref[Int],
-  amount : Int,
+  remaining : Ref[Int32],
+  amount : Int32,
   header : @syntax.EffectHeader,
 ) -> Result[Unit, EffectCommandInputIssue] {
   if amount > remaining.val {
@@ -241,7 +243,7 @@ pub fn bind_effect_command_inputs(
           effect_command_target_contract(target),
           effect_command_targets_references(targets),
           {
-            max_nodes: Int::min(nodes.val, work.val),
+            max_nodes: Int32::min(nodes.val, work.val),
             max_depth: limits.max_depth,
             max_text_bytes: text.val,
           },
@@ -306,7 +308,7 @@ pub fn bind_effect_command_inputs(
         None => {
           let (contract, used_nodes, used_text) = match
             @contract.read_checked_usage(body, {
-              max_nodes: Int::min(nodes.val, work.val),
+              max_nodes: Int32::min(nodes.val, work.val),
               max_depth: limits.max_depth,
               max_text_bytes: text.val,
             }) {
@@ -347,7 +349,7 @@ pub fn bind_effect_command_inputs(
             contract,
             literal,
             {
-              max_nodes: Int::min(nodes.val, work.val),
+              max_nodes: Int32::min(nodes.val, work.val),
               max_depth: limits.max_depth,
               max_text_bytes: text.val,
             },

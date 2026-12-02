@@ -239,6 +239,8 @@ pub fn client_program_issue_request_infer_run_materials(
   ) catch {
     issue => return ClientNodeReply(Err(issue))
   }
-  let wire = @publication_host.client_captured_infer_run_materials_wire(material)
+  let wire = @publication_host.client_captured_infer_run_materials_wire(
+    material,
+  )
   ClientNodeReply(Ok((material, wire)))
 }

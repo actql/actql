@@ -13,12 +13,12 @@ struct CoordinatorDispatchJournal {
 /// the dispatch.
 struct CoordinatorDispatchIntentRecord {
   request : DispatchRequest
-  mut revision : Int
+  mut revision : Int32
   mut progress : CoordinatorDispatchProgress
-  mut site_revision : Int
-  mut site_execution : Int
-  mut site_evidence : Int
-  mut site_cleanup : Int
+  mut site_revision : Int32
+  mut site_execution : Int32
+  mut site_evidence : Int32
+  mut site_cleanup : Int32
   mut site_material_available : Bool
   mut site_quarantined_capacity : Bool
   mut accepted_evidence_cid : String
@@ -46,10 +46,10 @@ struct CoordinatorDispatchTransition {
   expected_history : Array[Array[String]]
   next : Array[String]
   next_progress : CoordinatorDispatchProgress
-  next_site_revision : Int
-  next_site_execution : Int
-  next_site_evidence : Int
-  next_site_cleanup : Int
+  next_site_revision : Int32
+  next_site_execution : Int32
+  next_site_evidence : Int32
+  next_site_cleanup : Int32
   next_site_material_available : Bool
   next_site_quarantined_capacity : Bool
   next_accepted_evidence_cid : String
@@ -237,7 +237,7 @@ pub fn coordinator_exact_retransmission_eligible(
 }
 
 ///|
-fn coordinator_progress_code(progress : CoordinatorDispatchProgress) -> Int {
+fn coordinator_progress_code(progress : CoordinatorDispatchProgress) -> Int32 {
   match progress {
     CoordinatorIntentDurable => 0
     CoordinatorOutcomeUnknown => 1
@@ -247,7 +247,7 @@ fn coordinator_progress_code(progress : CoordinatorDispatchProgress) -> Int {
 
 ///|
 fn coordinator_progress_from_code(
-  code : Int,
+  code : Int32,
 ) -> Result[CoordinatorDispatchProgress, DispatchIssue] {
   match code {
     0 => Ok(CoordinatorIntentDurable)
@@ -280,10 +280,10 @@ fn coordinator_record_projection(
 fn coordinator_prepare_transition(
   record : CoordinatorDispatchIntentRecord,
   progress : CoordinatorDispatchProgress,
-  site_revision : Int,
-  site_execution : Int,
-  site_evidence : Int,
-  site_cleanup : Int,
+  site_revision : Int32,
+  site_execution : Int32,
+  site_evidence : Int32,
+  site_cleanup : Int32,
   site_material_available : Bool,
   site_quarantined_capacity : Bool,
   accepted_evidence_cid : String,
@@ -349,9 +349,9 @@ pub fn prepare_coordinator_outcome_unknown(
 
 ///|
 fn valid_site_observation(
-  execution : Int,
-  evidence : Int,
-  cleanup : Int,
+  execution : Int32,
+  evidence : Int32,
+  cleanup : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
 ) -> Bool {
@@ -408,10 +408,10 @@ fn merge_coordinator_evidence_identity(
 ///|
 pub fn prepare_coordinator_observation(
   record : CoordinatorDispatchIntentRecord,
-  site_revision : Int,
-  site_execution : Int,
-  site_evidence : Int,
-  site_cleanup : Int,
+  site_revision : Int32,
+  site_execution : Int32,
+  site_evidence : Int32,
+  site_cleanup : Int32,
   site_material_available : Bool,
   site_quarantined_capacity : Bool,
   evidence : RemoteExecutionEvidence?,
@@ -611,10 +611,10 @@ pub fn prepare_coordinator_observation(
 /// authorize managed completion because it lacks the canonical output subject.
 pub fn prepare_coordinator_site_observation(
   record : CoordinatorDispatchIntentRecord,
-  site_revision : Int,
-  site_execution : Int,
-  site_evidence : Int,
-  site_cleanup : Int,
+  site_revision : Int32,
+  site_execution : Int32,
+  site_evidence : Int32,
+  site_cleanup : Int32,
   site_material_available : Bool,
   site_quarantined_capacity : Bool,
   evidence : RemoteExecutionEvidence?,
@@ -638,10 +638,10 @@ pub fn prepare_coordinator_site_observation(
 /// its subject can independently authorize common completion.
 pub fn prepare_coordinator_managed_output_observation(
   record : CoordinatorDispatchIntentRecord,
-  site_revision : Int,
-  site_execution : Int,
-  site_evidence : Int,
-  site_cleanup : Int,
+  site_revision : Int32,
+  site_execution : Int32,
+  site_evidence : Int32,
+  site_cleanup : Int32,
   site_material_available : Bool,
   site_quarantined_capacity : Bool,
   evidence : RemoteExecutionEvidence,
@@ -759,19 +759,19 @@ pub fn coordinator_dispatch_record_state_codes(
 ///|
 pub fn coordinator_dispatch_record_revision(
   record : CoordinatorDispatchIntentRecord,
-) -> Int {
+) -> Int32 {
   record.revision
 }
 
 ///|
 pub fn restore_coordinator_dispatch_record(
   record : CoordinatorDispatchIntentRecord,
-  revision : Int,
-  progress_code : Int,
-  site_revision : Int,
-  site_execution : Int,
-  site_evidence : Int,
-  site_cleanup : Int,
+  revision : Int32,
+  progress_code : Int32,
+  site_revision : Int32,
+  site_execution : Int32,
+  site_evidence : Int32,
+  site_cleanup : Int32,
   site_material_available : Bool,
   site_quarantined_capacity : Bool,
   accepted_evidence_cid : String,
@@ -843,7 +843,7 @@ pub(all) struct CoordinatorExecutionObservation {
   execution : RemoteExecutionState?
   cleanup : RemoteCleanupState?
   evidence_rejected : Bool
-  revision : Int
+  revision : Int32
   execution_terminal : Bool
   cleanup_complete : Bool
 }

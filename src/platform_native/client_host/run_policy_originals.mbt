@@ -44,7 +44,7 @@ fn NativeClientRunJournal::retain_publication_policy_originals(
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   authority : NativeLocalPolicyAuthority,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   if !authority.current_for(self, request) {
@@ -109,7 +109,7 @@ fn NativeClientRunJournal::lookup_publication_policy_original(
   request : @host.ClientRequestIdentity,
   actual_policy_cid : String,
   authority : NativeLocalPolicyAuthority,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[
   @publication.CapturedEffectDependencyBody,
   NativeClientRunJournalIssue,

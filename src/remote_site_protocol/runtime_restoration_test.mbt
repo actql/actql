@@ -1,14 +1,20 @@
 ///|
 fn failed_partial_runtime_fixture(
   name : String,
-) -> (@remote_site_protocol.DispatchRecord, @remote_site_protocol.RemoteManagedOutputMeasurement) {
+) -> (
+  @remote_site_protocol.DispatchRecord,
+  @remote_site_protocol.RemoteManagedOutputMeasurement,
+) {
   let dispatch = request(name, 1, 1, cid("a".repeat(64)))
   let (_, record) = @remote_site_protocol.commit_dispatch_acceptance(
     @remote_site_protocol.prepare_dispatch_acceptance(journal(), dispatch).unwrap(),
     true,
   ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(
-    @remote_site_protocol.prepare_begin_provisioning(record, execution_capability()).unwrap(),
+    @remote_site_protocol.prepare_begin_provisioning(
+      record,
+      execution_capability(),
+    ).unwrap(),
     true,
   ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(
@@ -44,15 +50,20 @@ fn failed_partial_runtime_fixture(
 fn restore_failed_partial_fixture(
   record : @remote_site_protocol.DispatchRecord,
   measurement : @remote_site_protocol.RemoteManagedOutputMeasurement,
-  revision? : Int? = None,
-  source_request? : String? = None,
-  source_wire? : String = "original-admitted-source-metadata",
-  source_measurement? : String? = None,
-  source_generation? : String = "original-worker-generation",
-  process_material? : String = "original-material-generation",
-  process_generation? : String = "original-worker-generation",
-) -> Result[@remote_site_protocol.RemoteRuntimeCustody, @remote_site_protocol.DispatchIssue] {
-  let request = @remote_site_protocol.dispatch_request_identity(@remote_site_protocol.dispatch_record_request(record))
+  revision~ : Int32? = None,
+  source_request~ : String? = None,
+  source_wire~ : String = "original-admitted-source-metadata",
+  source_measurement~ : String? = None,
+  source_generation~ : String = "original-worker-generation",
+  process_material~ : String = "original-material-generation",
+  process_generation~ : String = "original-worker-generation",
+) -> Result[
+  @remote_site_protocol.RemoteRuntimeCustody,
+  @remote_site_protocol.DispatchIssue,
+] {
+  let request = @remote_site_protocol.dispatch_request_identity(
+    @remote_site_protocol.dispatch_record_request(record),
+  )
   @remote_site_protocol.restore_remote_runtime_failed_partial_custody(
     record,
     revision.unwrap_or(@remote_site_protocol.dispatch_record_revision(record)),
@@ -83,14 +94,20 @@ test "failed partial cleanup restores its original rejected and releasing phases
       },
     )
     let original = restore_failed_partial_fixture(record, measured).unwrap()
-    assert_true(@remote_site_protocol.remote_runtime_custody_confirm_stop(original))
-    let rejected = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, original).unwrap()
+    assert_true(
+      @remote_site_protocol.remote_runtime_custody_confirm_stop(original),
+    )
+    let rejected = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+      record, original,
+    ).unwrap()
     @remote_site_protocol.commit_dispatch_transition(
       @remote_site_protocol.remote_runtime_step_transition(rejected).unwrap(),
       true,
     ).unwrap()
     if releasing {
-      let release = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, original).unwrap()
+      let release = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+        record, original,
+      ).unwrap()
       @remote_site_protocol.commit_dispatch_transition(
         @remote_site_protocol.remote_runtime_step_transition(release).unwrap(),
         true,
@@ -102,28 +119,48 @@ test "failed partial cleanup restores its original rejected and releasing phases
     let restored = restore_failed_partial_fixture(record, measured).unwrap()
     assert_eq(@remote_site_protocol.dispatch_record_revision(record), revision)
     assert_eq(@remote_site_protocol.dispatch_record_state_codes(record)[1], 3)
-    assert_true(@remote_site_protocol.remote_runtime_custody_operation_settled(restored))
-    assert_true(@remote_site_protocol.remote_runtime_custody_stop_pending(restored))
-    assert_false(@remote_site_protocol.remote_runtime_custody_output_released(restored))
-    assert_false(@remote_site_protocol.remote_runtime_custody_holding_released(restored))
-    assert_false(@remote_site_protocol.remote_runtime_custody_bundle_released(restored))
-    assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(restored))
-    assert_false(@remote_site_protocol.remote_runtime_custody_acquire_operation(restored))
+    assert_true(
+      @remote_site_protocol.remote_runtime_custody_operation_settled(restored),
+    )
+    assert_true(
+      @remote_site_protocol.remote_runtime_custody_stop_pending(restored),
+    )
+    assert_false(
+      @remote_site_protocol.remote_runtime_custody_output_released(restored),
+    )
+    assert_false(
+      @remote_site_protocol.remote_runtime_custody_holding_released(restored),
+    )
+    assert_false(
+      @remote_site_protocol.remote_runtime_custody_bundle_released(restored),
+    )
+    assert_false(
+      @remote_site_protocol.remote_runtime_custody_resources_reclaimed(restored),
+    )
+    assert_false(
+      @remote_site_protocol.remote_runtime_custody_acquire_operation(restored),
+    )
     assert_true(
       @remote_site_protocol.prepare_remote_runtime_success(record, restored)
       is Err(MaterialUnavailable),
     )
     assert_eq(
       @remote_site_protocol.remote_runtime_step_action_code(
-        @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, restored).unwrap(),
+        @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+          record, restored,
+        ).unwrap(),
       ),
       0,
     )
     // These explicit physical ports represent separate original acknowledgments.
     // A cold cursor or historical rejection alone supplies none of them.
-    assert_true(@remote_site_protocol.remote_runtime_custody_confirm_stop(restored))
+    assert_true(
+      @remote_site_protocol.remote_runtime_custody_confirm_stop(restored),
+    )
     if !releasing {
-      let release = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, restored).unwrap()
+      let release = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+        record, restored,
+      ).unwrap()
       @remote_site_protocol.commit_dispatch_transition(
         @remote_site_protocol.remote_runtime_step_transition(release).unwrap(),
         true,
@@ -131,23 +168,39 @@ test "failed partial cleanup restores its original rejected and releasing phases
     }
     assert_eq(
       @remote_site_protocol.remote_runtime_step_action_code(
-        @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, restored).unwrap(),
+        @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+          record, restored,
+        ).unwrap(),
       ),
       3,
     )
-    assert_true(@remote_site_protocol.remote_runtime_custody_release_output(restored))
-    assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(restored))
-    assert_true(@remote_site_protocol.remote_runtime_custody_release_holding(restored))
-    assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(restored))
-    assert_true(@remote_site_protocol.remote_runtime_custody_release_bundle(restored))
-    let released = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, restored).unwrap()
+    assert_true(
+      @remote_site_protocol.remote_runtime_custody_release_output(restored),
+    )
+    assert_false(
+      @remote_site_protocol.remote_runtime_custody_resources_reclaimed(restored),
+    )
+    assert_true(
+      @remote_site_protocol.remote_runtime_custody_release_holding(restored),
+    )
+    assert_false(
+      @remote_site_protocol.remote_runtime_custody_resources_reclaimed(restored),
+    )
+    assert_true(
+      @remote_site_protocol.remote_runtime_custody_release_bundle(restored),
+    )
+    let released = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+      record, restored,
+    ).unwrap()
     @remote_site_protocol.commit_dispatch_transition(
       @remote_site_protocol.remote_runtime_step_transition(released).unwrap(),
       true,
     ).unwrap()
     assert_eq(
       @remote_site_protocol.remote_runtime_step_action_code(
-        @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, restored).unwrap(),
+        @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+          record, restored,
+        ).unwrap(),
       ),
       4,
     )
@@ -167,8 +220,12 @@ test "failed partial cleanup durably rejects original evidence before any releas
     "partial-reject-original",
   )
   let custody = restore_failed_partial_fixture(record, measured).unwrap()
-  assert_true(@remote_site_protocol.remote_runtime_custody_confirm_stop(custody))
-  let step = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap()
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_confirm_stop(custody),
+  )
+  let step = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+    record, custody,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(step), 1)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(step).unwrap(),
@@ -178,10 +235,18 @@ test "failed partial cleanup durably rejects original evidence before any releas
   // release cannot replace it with a NativeSettled/NoEvidence completion.
   assert_eq(@remote_site_protocol.dispatch_record_state_codes(record)[1], 3)
   assert_eq(@remote_site_protocol.dispatch_record_state_codes(record)[2], 3)
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_output_released(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_holding_released(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_bundle_released(custody))
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_output_released(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_holding_released(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_bundle_released(custody),
+  )
 }
 
 ///|
@@ -190,35 +255,58 @@ test "failed partial restoration retains every original obligation and can never
   let revision = @remote_site_protocol.dispatch_record_revision(record)
   let custody = restore_failed_partial_fixture(record, measured).unwrap()
   assert_eq(@remote_site_protocol.dispatch_record_revision(record), revision)
-  assert_true(@remote_site_protocol.remote_runtime_custody_operation_acquired(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_operation_settled(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_stop_pending(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_operation_acquired(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_operation_settled(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_stop_pending(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
   assert_eq(
     @remote_site_protocol.remote_runtime_step_action_code(
-      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap(),
+      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+        record, custody,
+      ).unwrap(),
     ),
     0,
   )
   assert_true(
-    @remote_site_protocol.prepare_remote_runtime_success(record, custody) is Err(MaterialUnavailable),
+    @remote_site_protocol.prepare_remote_runtime_success(record, custody)
+    is Err(MaterialUnavailable),
   )
   assert_true(
     @remote_site_protocol.prepare_owned_remote_runtime_failure(record, custody)
     is Err(InvalidTransition),
   )
-  assert_false(@remote_site_protocol.confirm_remote_runtime_completed_restoration(record, custody))
+  assert_false(
+    @remote_site_protocol.confirm_remote_runtime_completed_restoration(
+      record, custody,
+    ),
+  )
   // Only the installed physical Owner may report the separately established
   // original process stop. This alone returns none of the three resources.
-  assert_true(@remote_site_protocol.remote_runtime_custody_confirm_stop(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  let rejected = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap()
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_confirm_stop(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  let rejected = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+    record, custody,
+  ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(rejected).unwrap(),
     true,
   ).unwrap()
   assert_eq(@remote_site_protocol.dispatch_record_state_codes(record)[1], 3)
-  let release = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap()
+  let release = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+    record, custody,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(release), 1)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(release).unwrap(),
@@ -226,36 +314,65 @@ test "failed partial restoration retains every original obligation and can never
   ).unwrap()
   assert_eq(
     @remote_site_protocol.remote_runtime_step_action_code(
-      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap(),
+      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+        record, custody,
+      ).unwrap(),
     ),
     3,
   )
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_output(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_release_output(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_holding(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_bundle(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  let released = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap()
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_output(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_release_output(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_holding(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_bundle(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  let released = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+    record, custody,
+  ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(released).unwrap(),
     true,
   ).unwrap()
   assert_eq(
     @remote_site_protocol.remote_runtime_step_action_code(
-      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap(),
+      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+        record, custody,
+      ).unwrap(),
     ),
     4,
   )
-  assert_false(@remote_site_protocol.remote_runtime_custody_acquire_operation(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_acquire_output(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_acquire_holding(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_acquire_bundle(custody))
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_acquire_operation(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_acquire_output(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_acquire_holding(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_acquire_bundle(custody),
+  )
   assert_false(@remote_site_protocol.remote_runtime_record_startable(record))
   assert_eq(@remote_site_protocol.dispatch_record_state_codes(record)[1], 3)
   assert_true(
-    @remote_site_protocol.prepare_remote_runtime_success(record, custody) is Err(MaterialUnavailable),
+    @remote_site_protocol.prepare_remote_runtime_success(record, custody)
+    is Err(MaterialUnavailable),
   )
 }
 
@@ -321,9 +438,13 @@ test "failed partial cleanup refuses a foreign record or lost capacity and prese
     @remote_site_protocol.prepare_owned_remote_runtime_cleanup(foreign, custody)
     is Err(DispatchIdentityMismatch),
   )
-  assert_true(@remote_site_protocol.remote_runtime_custody_confirm_stop(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_confirm_stop(custody),
+  )
   let revision = @remote_site_protocol.dispatch_record_revision(record)
-  let next = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap()
+  let next = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+    record, custody,
+  ).unwrap()
   assert_true(
     @remote_site_protocol.commit_dispatch_transition(
       @remote_site_protocol.remote_runtime_step_transition(next).unwrap(),
@@ -333,8 +454,13 @@ test "failed partial cleanup refuses a foreign record or lost capacity and prese
   )
   assert_eq(@remote_site_protocol.dispatch_record_revision(record), revision)
   assert_eq(@remote_site_protocol.dispatch_record_state_codes(record)[2], 3)
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  @remote_site_protocol.commit_force_loss(@remote_site_protocol.prepare_force_loss(journal(), record, true).unwrap(), true).unwrap()
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  @remote_site_protocol.commit_force_loss(
+    @remote_site_protocol.prepare_force_loss(journal(), record, true).unwrap(),
+    true,
+  ).unwrap()
   assert_true(
     @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody)
     is Err(DispatchIdentityMismatch),
@@ -344,7 +470,7 @@ test "failed partial cleanup refuses a foreign record or lost capacity and prese
 ///|
 fn completed_runtime_fixture(
   name : String,
-  commit_evidence? : Bool = true,
+  commit_evidence~ : Bool = true,
 ) -> (
   @remote_site_protocol.DispatchRecord,
   @remote_site_protocol.RemoteExecutionEvidence,
@@ -358,7 +484,10 @@ fn completed_runtime_fixture(
     true,
   ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(
-    @remote_site_protocol.prepare_begin_provisioning(record, execution_capability()).unwrap(),
+    @remote_site_protocol.prepare_begin_provisioning(
+      record,
+      execution_capability(),
+    ).unwrap(),
     true,
   ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(
@@ -373,7 +502,9 @@ fn completed_runtime_fixture(
     dispatch, "original-material", 1L,
   ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(
-    @remote_site_protocol.prepare_retain_remote_output(record, "original-material", holding).unwrap(),
+    @remote_site_protocol.prepare_retain_remote_output(
+      record, "original-material", holding,
+    ).unwrap(),
     true,
   ).unwrap()
   let measurement = @remote_site_protocol.prepare_remote_managed_output_measurement(
@@ -477,7 +608,10 @@ test "completed cleanup observation refuses foreign uncommitted and force-lost e
     )
     is Err(InvalidTransition),
   )
-  @remote_site_protocol.commit_force_loss(@remote_site_protocol.prepare_force_loss(journal(), record, true).unwrap(), true).unwrap()
+  @remote_site_protocol.commit_force_loss(
+    @remote_site_protocol.prepare_force_loss(journal(), record, true).unwrap(),
+    true,
+  ).unwrap()
   assert_true(
     @remote_site_protocol.verify_remote_completed_cleanup_observation(
       record, evidence, subject, measurement,
@@ -495,29 +629,61 @@ test "completed runtime restoration acquires no resources or execution permissio
   let custody = @remote_site_protocol.restore_remote_runtime_completed_custody(
     record, evidence, subject, measurement,
   ).unwrap()
-  assert_true(@remote_site_protocol.remote_runtime_custody_operation_acquired(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_operation_settled(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_output_acquired(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_holding_acquired(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_bundle_acquired(custody))
-  assert_false(@remote_site_protocol.remote_runtime_record_startable(record))
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
   assert_true(
-    @remote_site_protocol.prepare_remote_runtime_success(record, custody) is Err(MaterialUnavailable),
+    @remote_site_protocol.remote_runtime_custody_operation_acquired(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_operation_settled(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_output_acquired(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_holding_acquired(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_bundle_acquired(custody),
+  )
+  assert_false(@remote_site_protocol.remote_runtime_record_startable(record))
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  assert_true(
+    @remote_site_protocol.prepare_remote_runtime_success(record, custody)
+    is Err(MaterialUnavailable),
   )
   assert_true(
     @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody)
     is Err(MaterialUnavailable),
   )
-  assert_false(@remote_site_protocol.confirm_remote_runtime_completed_restoration(record, custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_output(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_holding(custody))
-  assert_true(
-    @remote_site_protocol.prepare_remote_runtime_success(record, custody) is Err(MaterialUnavailable),
+  assert_false(
+    @remote_site_protocol.confirm_remote_runtime_completed_restoration(
+      record, custody,
+    ),
   )
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_bundle(custody))
-  assert_true(@remote_site_protocol.confirm_remote_runtime_completed_restoration(record, custody))
-  assert_false(@remote_site_protocol.confirm_remote_runtime_completed_restoration(record, custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_output(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_holding(custody),
+  )
+  assert_true(
+    @remote_site_protocol.prepare_remote_runtime_success(record, custody)
+    is Err(MaterialUnavailable),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_bundle(custody),
+  )
+  assert_true(
+    @remote_site_protocol.confirm_remote_runtime_completed_restoration(
+      record, custody,
+    ),
+  )
+  assert_false(
+    @remote_site_protocol.confirm_remote_runtime_completed_restoration(
+      record, custody,
+    ),
+  )
   assert_eq(
     @remote_site_protocol.prepare_remote_runtime_success(record, custody).unwrap(),
     RuntimeSuccessFinished,
@@ -533,12 +699,24 @@ test "completed runtime restoration retains obligations across a stale revision 
   let custody = @remote_site_protocol.restore_remote_runtime_completed_custody(
     record, evidence, subject, measurement,
   ).unwrap()
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_bundle(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_output(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_holding(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_bundle(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_output(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_holding(custody),
+  )
   let (foreign, _, _, _) = completed_runtime_fixture("restore-revision-foreign")
-  assert_false(@remote_site_protocol.confirm_remote_runtime_completed_restoration(foreign, custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
+  assert_false(
+    @remote_site_protocol.confirm_remote_runtime_completed_restoration(
+      foreign, custody,
+    ),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
   assert_true(
     @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody)
     is Err(MaterialUnavailable),
@@ -548,7 +726,11 @@ test "completed runtime restoration retains obligations across a stale revision 
     true,
   ).unwrap()
   let revision = @remote_site_protocol.dispatch_record_revision(record)
-  assert_false(@remote_site_protocol.confirm_remote_runtime_completed_restoration(record, custody))
+  assert_false(
+    @remote_site_protocol.confirm_remote_runtime_completed_restoration(
+      record, custody,
+    ),
+  )
   assert_true(
     @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody)
     is Err(MaterialUnavailable),
@@ -636,15 +818,25 @@ test "completed runtime cleanup restoration follows a current release without gr
   let custody = @remote_site_protocol.restore_remote_runtime_completed_custody(
     record, evidence, subject, measurement,
   ).unwrap()
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_bundle(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_output(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_holding(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_bundle(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_output(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_holding(custody),
+  )
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.prepare_begin_remote_release(record).unwrap(),
     true,
   ).unwrap()
   let revision = @remote_site_protocol.dispatch_record_revision(record)
-  assert_false(@remote_site_protocol.confirm_remote_runtime_completed_restoration(record, custody))
+  assert_false(
+    @remote_site_protocol.confirm_remote_runtime_completed_restoration(
+      record, custody,
+    ),
+  )
   let (_, foreign, foreign_subject, foreign_measurement) = completed_runtime_fixture(
     "restore-cleanup-foreign",
   )
@@ -665,10 +857,17 @@ test "completed runtime cleanup restoration follows a current release without gr
   )
   assert_eq(@remote_site_protocol.dispatch_record_revision(record), revision)
   assert_false(@remote_site_protocol.remote_runtime_record_released(record))
-  assert_true(@remote_site_protocol.prepare_remote_runtime_success(record, custody) is Err(_))
-  let cleanup = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap()
+  assert_true(
+    @remote_site_protocol.prepare_remote_runtime_success(record, custody)
+    is Err(_),
+  )
+  let cleanup = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+    record, custody,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(cleanup), 3)
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
 }
 
 ///|
@@ -684,15 +883,24 @@ test "completed runtime cleanup observation refresh preserves exact completion a
     journal(),
     @remote_site_protocol.admit_durable_dispatch_record(@utf8.encode(original)).unwrap(),
   ).unwrap()
-  @remote_site_protocol.commit_dispatch_transition(@remote_site_protocol.prepare_begin_remote_release(copy).unwrap(), true).unwrap()
+  @remote_site_protocol.commit_dispatch_transition(
+    @remote_site_protocol.prepare_begin_remote_release(copy).unwrap(),
+    true,
+  ).unwrap()
   let changed = @remote_site_protocol.admit_durable_dispatch_record(
-    @utf8.encode(@remote_site_protocol.dispatch_record_durable_json(copy).unwrap()),
+    @utf8.encode(
+      @remote_site_protocol.dispatch_record_durable_json(copy).unwrap(),
+    ),
   ).unwrap()
   assert_true(
-    @remote_site_protocol.restore_durable_dispatch_record(cached_journal, changed)
+    @remote_site_protocol.restore_durable_dispatch_record(
+      cached_journal, changed,
+    )
     is Err(StateCollision),
   )
-  @remote_site_protocol.refresh_remote_completed_cleanup_observation(record, changed).unwrap()
+  @remote_site_protocol.refresh_remote_completed_cleanup_observation(
+    record, changed,
+  ).unwrap()
   assert_eq(
     @remote_site_protocol.dispatch_record_durable_json(record),
     @remote_site_protocol.dispatch_record_durable_json(copy),
@@ -702,7 +910,9 @@ test "completed runtime cleanup observation refresh preserves exact completion a
   assert_true(
     @remote_site_protocol.refresh_remote_completed_cleanup_observation(
       record,
-      @remote_site_protocol.admit_durable_dispatch_record(@utf8.encode(original)).unwrap(),
+      @remote_site_protocol.admit_durable_dispatch_record(
+        @utf8.encode(original),
+      ).unwrap(),
     )
     is Err(StateCollision),
   )
@@ -716,7 +926,10 @@ test "completed runtime cleanup observation refuses changed material foreign ide
     journal(),
     @remote_site_protocol.admit_durable_dispatch_record(@utf8.encode(original)).unwrap(),
   ).unwrap()
-  @remote_site_protocol.commit_dispatch_transition(@remote_site_protocol.prepare_begin_remote_release(copy).unwrap(), true).unwrap()
+  @remote_site_protocol.commit_dispatch_transition(
+    @remote_site_protocol.prepare_begin_remote_release(copy).unwrap(),
+    true,
+  ).unwrap()
   let body = @remote_site_protocol.dispatch_record_durable_json(copy).unwrap()
   let changed = @remote_site_protocol.admit_durable_dispatch_record(
     @utf8.encode(
@@ -724,7 +937,9 @@ test "completed runtime cleanup observation refuses changed material foreign ide
     ),
   ).unwrap()
   assert_true(
-    @remote_site_protocol.refresh_remote_completed_cleanup_observation(record, changed)
+    @remote_site_protocol.refresh_remote_completed_cleanup_observation(
+      record, changed,
+    )
     is Err(StateCollision),
   )
   let (foreign, _, _, _) = completed_runtime_fixture("cleanup-refresh-foreign")
@@ -732,7 +947,9 @@ test "completed runtime cleanup observation refuses changed material foreign ide
     @remote_site_protocol.refresh_remote_completed_cleanup_observation(
       record,
       @remote_site_protocol.admit_durable_dispatch_record(
-        @utf8.encode(@remote_site_protocol.dispatch_record_durable_json(foreign).unwrap()),
+        @utf8.encode(
+          @remote_site_protocol.dispatch_record_durable_json(foreign).unwrap(),
+        ),
       ).unwrap(),
     )
     is Err(StateCollision),
@@ -745,30 +962,42 @@ test "completed runtime cleanup observation refuses changed material foreign ide
     @remote_site_protocol.refresh_remote_completed_cleanup_observation(
       record,
       @remote_site_protocol.admit_durable_dispatch_record(
-        @utf8.encode(@remote_site_protocol.dispatch_record_durable_json(copy).unwrap()),
+        @utf8.encode(
+          @remote_site_protocol.dispatch_record_durable_json(copy).unwrap(),
+        ),
       ).unwrap(),
     )
     is Err(StateCollision),
   )
-  assert_eq(@remote_site_protocol.dispatch_record_durable_json(record), Ok(original))
+  assert_eq(
+    @remote_site_protocol.dispatch_record_durable_json(record),
+    Ok(original),
+  )
   assert_true(
     @remote_site_protocol.refresh_remote_completed_cleanup_observation(
       copy,
       @remote_site_protocol.admit_durable_dispatch_record(
-        @utf8.encode(@remote_site_protocol.dispatch_record_durable_json(copy).unwrap()),
+        @utf8.encode(
+          @remote_site_protocol.dispatch_record_durable_json(copy).unwrap(),
+        ),
       ).unwrap(),
     )
     is Err(StateCollision),
   )
   let (_, accepted) = @remote_site_protocol.commit_dispatch_acceptance(
-    @remote_site_protocol.prepare_dispatch_acceptance(journal(), @remote_site_protocol.dispatch_record_request(record)).unwrap(),
+    @remote_site_protocol.prepare_dispatch_acceptance(
+      journal(),
+      @remote_site_protocol.dispatch_record_request(record),
+    ).unwrap(),
     true,
   ).unwrap()
   assert_true(
     @remote_site_protocol.refresh_remote_completed_cleanup_observation(
       accepted,
       @remote_site_protocol.admit_durable_dispatch_record(
-        @utf8.encode(@remote_site_protocol.dispatch_record_durable_json(accepted).unwrap()),
+        @utf8.encode(
+          @remote_site_protocol.dispatch_record_durable_json(accepted).unwrap(),
+        ),
       ).unwrap(),
     )
     is Err(StateCollision),
@@ -793,31 +1022,52 @@ test "cold completed cleanup retains all original release duties and cannot beco
   let custody = @remote_site_protocol.restore_remote_runtime_completed_cleanup_custody(
     record, evidence, subject, measurement,
   ).unwrap()
-  assert_true(@remote_site_protocol.remote_runtime_custody_operation_settled(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_output_acquired(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_bundle_acquired(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_holding_acquired(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_operation_settled(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_output_acquired(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_bundle_acquired(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_holding_acquired(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
   assert_true(
     @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody)
     is Err(MaterialUnavailable),
   )
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_output(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_bundle(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_output(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_bundle(custody),
+  )
   // No reconstructed holding is not evidence that its original debt vanished.
   assert_true(
     @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody)
     is Err(MaterialUnavailable),
   )
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_holding(custody))
-  assert_false(@remote_site_protocol.confirm_remote_runtime_completed_restoration(record, custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_holding(custody),
+  )
+  assert_false(
+    @remote_site_protocol.confirm_remote_runtime_completed_restoration(
+      record, custody,
+    ),
+  )
   assert_false(
     @remote_site_protocol.confirm_remote_runtime_completed_cleanup_restoration(
       record, custody, evidence, subject, measurement,
     ),
   )
   assert_true(
-    @remote_site_protocol.prepare_remote_runtime_success(record, custody) is Err(MaterialUnavailable),
+    @remote_site_protocol.prepare_remote_runtime_success(record, custody)
+    is Err(MaterialUnavailable),
   )
   assert_true(
     @remote_site_protocol.prepare_owned_remote_runtime_failure(record, custody)
@@ -825,17 +1075,33 @@ test "cold completed cleanup retains all original release duties and cannot beco
   )
   assert_eq(
     @remote_site_protocol.remote_runtime_step_action_code(
-      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap(),
+      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+        record, custody,
+      ).unwrap(),
     ),
     3,
   )
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_output(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_bundle(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_holding(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  let released = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap()
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_output(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_bundle(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_holding(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  let released = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+    record, custody,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(released), 1)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(released).unwrap(),
@@ -843,12 +1109,15 @@ test "cold completed cleanup retains all original release duties and cannot beco
   ).unwrap()
   assert_eq(
     @remote_site_protocol.remote_runtime_step_action_code(
-      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap(),
+      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+        record, custody,
+      ).unwrap(),
     ),
     4,
   )
   assert_true(
-    @remote_site_protocol.prepare_remote_runtime_success(record, custody) is Err(MaterialUnavailable),
+    @remote_site_protocol.prepare_remote_runtime_success(record, custody)
+    is Err(MaterialUnavailable),
   )
   assert_false(@remote_site_protocol.remote_runtime_record_startable(record))
   assert_true(
@@ -867,7 +1136,9 @@ test "cold completed cleanup refuses foreign completion and a rewound or foreign
   let previous = @remote_site_protocol.restore_durable_dispatch_record(
     journal(),
     @remote_site_protocol.admit_durable_dispatch_record(
-      @utf8.encode(@remote_site_protocol.dispatch_record_durable_json(record).unwrap()),
+      @utf8.encode(
+        @remote_site_protocol.dispatch_record_durable_json(record).unwrap(),
+      ),
     ).unwrap(),
   ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(
@@ -887,7 +1158,9 @@ test "cold completed cleanup refuses foreign completion and a rewound or foreign
     is Err(DispatchIdentityMismatch),
   )
   assert_true(
-    @remote_site_protocol.prepare_owned_remote_runtime_cleanup(previous, custody)
+    @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+      previous, custody,
+    )
     is Err(DispatchIdentityMismatch),
   )
   assert_true(
@@ -901,7 +1174,9 @@ test "cold completed cleanup refuses foreign completion and a rewound or foreign
     )
     is Err(InvalidTransition),
   )
-  assert_false(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
 }
 
 ///|
@@ -916,14 +1191,28 @@ test "cold completed cleanup preserves physical release facts across a failed du
   let custody = @remote_site_protocol.restore_remote_runtime_completed_cleanup_custody(
     record, evidence, subject, measurement,
   ).unwrap()
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_output(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_holding(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_acquire_bundle(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_output(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_holding(custody))
-  assert_true(@remote_site_protocol.remote_runtime_custody_release_bundle(custody))
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_output(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_holding(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_acquire_bundle(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_output(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_holding(custody),
+  )
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_release_bundle(custody),
+  )
   let revision = @remote_site_protocol.dispatch_record_revision(record)
-  let first = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap()
+  let first = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+    record, custody,
+  ).unwrap()
   assert_true(
     @remote_site_protocol.commit_dispatch_transition(
       @remote_site_protocol.remote_runtime_step_transition(first).unwrap(),
@@ -933,11 +1222,21 @@ test "cold completed cleanup preserves physical release facts across a failed du
   )
   assert_eq(@remote_site_protocol.dispatch_record_revision(record), revision)
   assert_false(@remote_site_protocol.remote_runtime_record_released(record))
-  assert_true(@remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_release_output(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_release_holding(custody))
-  assert_false(@remote_site_protocol.remote_runtime_custody_release_bundle(custody))
-  let same = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap()
+  assert_true(
+    @remote_site_protocol.remote_runtime_custody_resources_reclaimed(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_release_output(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_release_holding(custody),
+  )
+  assert_false(
+    @remote_site_protocol.remote_runtime_custody_release_bundle(custody),
+  )
+  let same = @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+    record, custody,
+  ).unwrap()
   assert_eq(@remote_site_protocol.remote_runtime_step_action_code(same), 1)
   @remote_site_protocol.commit_dispatch_transition(
     @remote_site_protocol.remote_runtime_step_transition(same).unwrap(),
@@ -945,11 +1244,14 @@ test "cold completed cleanup preserves physical release facts across a failed du
   ).unwrap()
   assert_eq(
     @remote_site_protocol.remote_runtime_step_action_code(
-      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(record, custody).unwrap(),
+      @remote_site_protocol.prepare_owned_remote_runtime_cleanup(
+        record, custody,
+      ).unwrap(),
     ),
     4,
   )
   assert_true(
-    @remote_site_protocol.prepare_remote_runtime_success(record, custody) is Err(MaterialUnavailable),
+    @remote_site_protocol.prepare_remote_runtime_success(record, custody)
+    is Err(MaterialUnavailable),
   )
 }

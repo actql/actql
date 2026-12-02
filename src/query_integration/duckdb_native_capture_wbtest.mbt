@@ -235,7 +235,7 @@ test "two-receipt contract admits only the full pin under cumulative dependency 
 }
 
 ///|
-fn native_oracle_nodes(text : String) -> Int raise {
+fn native_oracle_nodes(text : String) -> Int32 raise {
   let pending = [@json.parse(text)]
   let mut count = 0
   while pending.length() > 0 {

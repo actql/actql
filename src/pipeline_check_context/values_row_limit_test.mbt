@@ -59,9 +59,13 @@ test "values row selection retains exact count and applicable Host ceiling" {
       { ..limits, max_depth: 0, },
       { ..limits, max_bytes: -1, },
     ] {
-    assert_true(@pipeline_check_context.resolve_values_row_limit(wire, short) is Err(_))
+    assert_true(
+      @pipeline_check_context.resolve_values_row_limit(wire, short) is Err(_),
+    )
   }
-  assert_true(@pipeline_check_context.resolve_values_row_limit(wire, limits) is Ok(_))
+  assert_true(
+    @pipeline_check_context.resolve_values_row_limit(wire, limits) is Ok(_),
+  )
 }
 
 ///|

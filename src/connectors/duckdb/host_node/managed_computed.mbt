@@ -2,18 +2,18 @@
 /// Installed Host transport for computed columns only. It cannot issue a
 /// completion or substitute for the scoped native execution verifier.
 struct ManagedNodeComputed {
-  receiver : @duckdb.ManagedComputedPhysicalOutput[Int]
+  receiver : @duckdb.ManagedComputedPhysicalOutput[Int32]
   transport : @duckdb.TransportColumnLimits
 }
 
 ///|
 #export_name("managedComputedOpen")
 pub fn managed_computed_open(
-  computed : @execution.ManagedComputedView[Int],
+  computed : @execution.ManagedComputedView[Int32],
   fields : String,
   physical : @duckdb.PhysicalResultLimits,
   transport : @duckdb.TransportColumnLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
 ) -> ManagedNodeComputed raise NodeHostFailure {
   errdefer @execution.cancel_managed_computed_view(computed) |> ignore
   match
@@ -38,7 +38,7 @@ pub fn managed_computed_cancel(value : ManagedNodeComputed) -> Bool {
 #export_name("managedComputedAccept")
 pub fn managed_computed_accept(
   value : ManagedNodeComputed,
-  rows : Int,
+  rows : Int32,
   data : String,
 ) -> Unit raise NodeHostFailure {
   errdefer managed_computed_cancel(value) |> ignore
@@ -58,7 +58,7 @@ pub fn managed_computed_accept(
 #export_name("managedComputedFinish")
 pub fn managed_computed_finish(
   value : ManagedNodeComputed,
-) -> @execution.ManagedViewSelection[Int] raise NodeHostFailure {
+) -> @execution.ManagedViewSelection[Int32] raise NodeHostFailure {
   match @duckdb.finish_managed_computed_physical_output(value.receiver) {
     Ok(selection) => selection
     Err(issue) => raise ManagedComputed(issue)
@@ -67,7 +67,7 @@ pub fn managed_computed_finish(
 
 ///|
 #export_name("managedComputedUsage")
-pub fn managed_computed_usage(value : ManagedNodeComputed) -> Array[Int] {
+pub fn managed_computed_usage(value : ManagedNodeComputed) -> Array[Int32] {
   let (rows, cells, nodes, bytes) = @duckdb.managed_computed_physical_usage(
     value.receiver,
   )

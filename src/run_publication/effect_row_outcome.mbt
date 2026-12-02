@@ -17,8 +17,8 @@ struct EffectSavedResponseEvidence {
   dispatch_entry_cids : Array[String]
   credential_use_cid : String
   physical_sha256 : String
-  byte_count : Int
-  http_status_code : Int
+  byte_count : Int32
+  http_status_code : Int32
 }
 
 ///|
@@ -26,8 +26,8 @@ pub fn admit_effect_saved_response_evidence(
   dispatch_entry_cids : Array[String],
   credential_use_cid : String,
   response_bytes : Bytes,
-  http_status_code : Int,
-  max_response_bytes : Int,
+  http_status_code : Int32,
+  max_response_bytes : Int32,
 ) -> Result[EffectSavedResponseEvidence, EffectRowOutcomeIssue] {
   if dispatch_entry_cids.length() == 0 ||
     !valid_contract_cid(credential_use_cid) ||
@@ -61,13 +61,13 @@ pub fn admit_effect_saved_response_evidence(
 /// establishes neither response custody nor a terminal outcome receipt.
 pub fn check_effect_preview_row_outcome(
   preview : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   projected_row_cid : String,
   outcome_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, EffectRowOutcomeIssue] {
   guard effect_preview_row_identity(preview, member_index, row_index)
     is Some(expected) else {
@@ -88,17 +88,17 @@ pub fn check_effect_preview_row_outcome(
 /// physical custody or authorize a terminal Ledger transition.
 pub fn issue_effect_row_outcome_receipt(
   preview : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   credential_use_cid : String,
   response_bytes : Bytes,
-  http_status_code : Int,
+  http_status_code : Int32,
   outcome_wire : String,
-  max_response_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_response_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectRowOutcomeIssue] {
   let response = match
     admit_effect_saved_response_evidence(
@@ -123,14 +123,14 @@ pub fn issue_effect_row_outcome_receipt(
 /// replace Store custody or external re-admission.
 pub fn issue_effect_row_outcome_receipt_from_response(
   preview : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   response : EffectSavedResponseEvidence,
   outcome_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectRowOutcomeIssue] {
   guard effect_preview_member_identity(preview, member_index)
     is Some(member_cid) &&
@@ -199,17 +199,17 @@ pub fn issue_effect_row_outcome_receipt_from_response(
 /// Shape and self-CID checks alone cannot establish these cross-references.
 pub fn admit_effect_row_outcome_receipt(
   preview : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   credential_use_cid : String,
   response_bytes : Bytes,
-  http_status_code : Int,
+  http_status_code : Int32,
   receipt_wire : String,
-  max_response_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_response_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectRowOutcomeIssue] {
   let response = match
     admit_effect_saved_response_evidence(
@@ -233,14 +233,14 @@ pub fn admit_effect_row_outcome_receipt(
 /// in this invocation. External reads must construct a fresh fact from bytes.
 pub fn admit_effect_row_outcome_receipt_from_response(
   preview : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   response : EffectSavedResponseEvidence,
   receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, EffectRowOutcomeIssue] {
   let candidate = match
     admit_publication_contract(

@@ -1,8 +1,8 @@
 ///|
 fn funded_original_input_parent() -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
   @stage_results.LocalProgramRead,
 ) raise {
   let (parent, owner, input) = context_entry_parent(2)
@@ -79,10 +79,7 @@ test "original input one-short grow keeps the same quote position and work until
     )
     assert_eq(owner.topology_observed_work, observed)
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    assert_eq(
-      advance_program_check_source_topology(owner),
-      PipelineCoreInputs,
-    )
+    assert_eq(advance_program_check_source_topology(owner), PipelineCoreInputs)
     assert_eq(
       @stage_results.local_program_read_constructor_position(read).unwrap().1,
       position.unwrap().1 + 1L,
@@ -108,9 +105,12 @@ test "same Stage and same input phase cannot upgrade a quote after its original 
   let moved = @stage_results.local_program_read_constructor_position(read).unwrap()
   assert_eq(moved.0, position.0)
   assert_eq(moved.1, position.1 + 1L)
-  assert_true((Ok(advance_program_check_source_topology(owner)) catch {
-    issue => Err(issue)
-  }) is Err(WrongPhase))
+  assert_true(
+    (Ok(advance_program_check_source_topology(owner)) catch {
+      issue => Err(issue)
+    })
+    is Err(WrongPhase),
+  )
   assert_eq(
     @stage_results.local_program_read_constructor_position(read),
     Some(moved),

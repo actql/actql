@@ -30,18 +30,29 @@ test "Local source preparation owns declarations bindings and topology with shar
         physical_equal(
           stage,
           @stage_results.stage_port_source(
-            @stage_results.wiring_stage_at(@stage_results.local_source_wiring(prepared), i).unwrap(),
+            @stage_results.wiring_stage_at(
+              @stage_results.local_source_wiring(prepared),
+              i,
+            ).unwrap(),
           ),
         ),
       )
       shared_work += @parameters.collection_work(stage)
-      let port = @stage_results.wiring_stage_at(@stage_results.local_source_wiring(prepared), i).unwrap()
+      let port = @stage_results.wiring_stage_at(
+        @stage_results.local_source_wiring(prepared),
+        i,
+      ).unwrap()
       let port_result = @results.publication_orders_results(
         @results.checked_publication_orders(
           @results.ports_orders(@stage_results.stage_port_publications(port)),
         ),
       )
-      assert_true(physical_equal(@stage_results.stage_at(results, i).unwrap(), port_result))
+      assert_true(
+        physical_equal(
+          @stage_results.stage_at(results, i).unwrap(),
+          port_result,
+        ),
+      )
       assert_true(
         physical_equal(
           @references.bound_values(
@@ -53,16 +64,25 @@ test "Local source preparation owns declarations bindings and topology with shar
     }
     assert_true(physical_equal(@parameters.program(source), parsed))
     assert_true(
-      physical_equal(@stage_results.wiring_source(@stage_results.local_source_wiring(prepared)), source),
+      physical_equal(
+        @stage_results.wiring_source(
+          @stage_results.local_source_wiring(prepared),
+        ),
+        source,
+      ),
     )
     assert_true(
       physical_equal(
-        @binding.bound_declarations(@stage_results.local_source_values(prepared)),
+        @binding.bound_declarations(
+          @stage_results.local_source_values(prepared),
+        ),
         @parameters.declarations(source),
       ),
     )
     let usage = @stage_results.local_source_usage(prepared)
-    let (_, topology_usage) = @stage_results.prepare_local_program(source, original).unwrap()
+    let (_, topology_usage) = @stage_results.prepare_local_program(
+      source, original,
+    ).unwrap()
     assert_true(
       @stage_results.prepare_local_source(parsed, None, max_parameters=0, {
         ..original,
@@ -100,7 +120,8 @@ test "Local source preparation owns declarations bindings and topology with shar
       is Err(ResultCollection(BudgetExceeded(_))),
     )
     assert_true(
-      @stage_results.prepare_local_source(parsed, None, max_parameters=0, exact) is Ok(_),
+      @stage_results.prepare_local_source(parsed, None, max_parameters=0, exact)
+      is Ok(_),
     )
     for
       short in [
@@ -110,17 +131,33 @@ test "Local source preparation owns declarations bindings and topology with shar
         { ..exact, max_stages: 0, },
       ] {
       assert_true(
-        @stage_results.prepare_local_source(parsed, None, max_parameters=0, short) is Err(_),
+        @stage_results.prepare_local_source(
+          parsed,
+          None,
+          max_parameters=0,
+          short,
+        )
+        is Err(_),
       )
     }
     assert_true(
-      @stage_results.prepare_local_source(parsed, None, max_parameters=-1, exact)
+      @stage_results.prepare_local_source(
+        parsed,
+        None,
+        max_parameters=-1,
+        exact,
+      )
       is Err(InvalidLimits),
     )
   }
   let bad = @parameters.program(local_program_source(true, bad_later=true))
   assert_true(
-    @stage_results.prepare_local_source(bad, None, max_parameters=0, local_program_limits())
+    @stage_results.prepare_local_source(
+      bad,
+      None,
+      max_parameters=0,
+      local_program_limits(),
+    )
     is Err(Program(Pipeline(1, _))),
   )
 }
@@ -203,7 +240,13 @@ test "Local source preparation never treats missing or invalid Parameters as pre
     max_work: used.work,
   }
   assert_true(
-    @stage_results.prepare_local_source(with_default, None, max_parameters=1, exact) is Ok(_),
+    @stage_results.prepare_local_source(
+      with_default,
+      None,
+      max_parameters=1,
+      exact,
+    )
+    is Ok(_),
   )
   assert_true(
     @stage_results.prepare_local_source(with_default, None, max_parameters=1, {
@@ -220,7 +263,12 @@ test "Local source preparation never treats missing or invalid Parameters as pre
     is Err(_),
   )
   assert_true(
-    @stage_results.prepare_local_source(with_default, None, max_parameters=0, limits)
+    @stage_results.prepare_local_source(
+      with_default,
+      None,
+      max_parameters=0,
+      limits,
+    )
     is Err(Declarations(_)),
   )
   let supplied = @decode.lookup(
@@ -230,7 +278,12 @@ test "Local source preparation never treats missing or invalid Parameters as pre
   // The map contains n, but its object value cannot satisfy number. A default
   // must not hide this supplied type error.
   assert_true(
-    @stage_results.prepare_local_source(with_default, supplied, max_parameters=1, limits)
+    @stage_results.prepare_local_source(
+      with_default,
+      supplied,
+      max_parameters=1,
+      limits,
+    )
     is Err(Binding(_)),
   )
 }

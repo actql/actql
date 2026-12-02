@@ -1,6 +1,6 @@
 ///|
 priv struct ScoredRecord {
-  source_index : Int
+  source_index : Int32
   score : Double
   identities : Array[@value.CheckedValue]
 }
@@ -20,7 +20,7 @@ fn score_source_available(source : ScoreSource) -> Bool {
 }
 
 ///|
-fn score_source_record_count(source : ScoreSource) -> Int? {
+fn score_source_record_count(source : ScoreSource) -> Int32? {
   match source {
     Stored(_, storage) => Some(@storage.record_count(storage))
     Viewed(view) => @carrier_runtime.producer_view_record_count(view)
@@ -28,7 +28,7 @@ fn score_source_record_count(source : ScoreSource) -> Int? {
 }
 
 ///|
-fn score_source_field_count(source : ScoreSource, record : Int) -> Int? {
+fn score_source_field_count(source : ScoreSource, record : Int32) -> Int32? {
   match source {
     Stored(_, storage) => @storage.record_field_count(storage, record)
     Viewed(view) =>
@@ -42,8 +42,8 @@ fn score_source_field_count(source : ScoreSource, record : Int) -> Int? {
 ///|
 fn score_source_field(
   source : ScoreSource,
-  record : Int,
-  field : Int,
+  record : Int32,
+  field : Int32,
 ) -> (@schema.FieldName, @value.CheckedValue)? {
   match source {
     Stored(_, storage) => @storage.record_field_at(storage, record, field)
@@ -88,40 +88,40 @@ priv struct ScoreState {
   mut output : @records.OutputBuilder?
   score_contract : @contract.Contract
   metric : @numeric.Metric
-  dimensions : Int
-  identity_count : Int
-  caller_workspace : Int
+  dimensions : Int32
+  identity_count : Int32
+  caller_workspace : Int32
   component_name : @schema.FieldName
-  mut name_offset : Int
+  mut name_offset : Int32
   mut key_comparison : @value.BoundedKeyComparison?
   mut output_append : @records.RecordAppend?
   mut query : Array[Double]
   mut phase : ScorePhase
-  mut record : Int
-  mut field : Int
-  mut identity_probe : Int
+  mut record : Int32
+  mut field : Int32
+  mut identity_probe : Int32
   mut current_field : (@schema.FieldName, @value.CheckedValue)?
   mut source_vector : @value.CheckedValue?
   mut identity_values : Array[@value.CheckedValue?]
   mut collected_identities : Array[@value.CheckedValue]
-  mut component : Int
+  mut component : Int32
   mut fold : @numeric.ScoreFold?
   mut finished_score : Double
   mut order : Array[ScoredRecord]
   mut scratch : Array[ScoredRecord?]
-  mut width : Int
-  mut run_start : Int
-  mut left_index : Int
-  mut middle : Int
-  mut right_index : Int
-  mut run_end : Int
-  mut merge_index : Int
-  mut tie_index : Int
-  mut copy_index : Int
-  mut emit_index : Int
-  mut emit_field : Int
+  mut width : Int32
+  mut run_start : Int32
+  mut left_index : Int32
+  mut middle : Int32
+  mut right_index : Int32
+  mut run_end : Int32
+  mut merge_index : Int32
+  mut tie_index : Int32
+  mut copy_index : Int32
+  mut emit_index : Int32
+  mut emit_field : Int32
   mut emit_fields : Array[(@schema.FieldName, @value.CheckedValue)]
-  mut control_work_remaining : Int
+  mut control_work_remaining : Int32
 }
 
 ///|
@@ -131,8 +131,8 @@ struct ScoreExecution {
   state : ScoreState
   session : @bounded.Session[ScoreState, @records.Completed, ScoreIssue]
   mut token : @bounded.Token?
-  max_noninterruptible_value_nodes : Int
-  max_noninterruptible_value_bytes : Int
+  max_noninterruptible_value_nodes : Int32
+  max_noninterruptible_value_bytes : Int32
 }
 
 ///|
@@ -149,9 +149,9 @@ pub(all) enum ScoreIssue {
   InvalidScoreKernel
   InvalidScoreLimits
   ScoreInputUnavailable
-  InvalidScoreRecord(Int)
-  InvalidScoreVector(Int)
-  InvalidScoreIdentity(Int)
+  InvalidScoreRecord(Int32)
+  InvalidScoreVector(Int32)
+  InvalidScoreIdentity(Int32)
   ScoreWorkspaceLimit
   ScoreWorkLimit
   ScoreNumeric(@numeric.Issue)
@@ -161,7 +161,7 @@ pub(all) enum ScoreIssue {
 }
 
 ///|
-fn checked_add(left : Int, right : Int) -> Int? {
+fn checked_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -170,7 +170,7 @@ fn checked_add(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn checked_multiply(left : Int, right : Int) -> Int? {
+fn checked_multiply(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || (left != 0 && right > 2147483647 / left) {
     None
   } else {
@@ -180,12 +180,12 @@ fn checked_multiply(left : Int, right : Int) -> Int? {
 
 ///|
 fn score_workspace(
-  records : Int,
-  dimensions : Int,
-  identities : Int,
-  output_fields : Int,
-  append_slots : Int,
-) -> (Int, Int)? {
+  records : Int32,
+  dimensions : Int32,
+  identities : Int32,
+  output_fields : Int32,
+  append_slots : Int32,
+) -> (Int32, Int32)? {
   guard checked_add(identities, 2) is Some(score_slots) &&
     checked_multiply(records, score_slots) is Some(scored) &&
     checked_add(output_fields, 2) is Some(record_slots) &&
@@ -205,7 +205,7 @@ fn score_workspace(
 }
 
 ///|
-fn query_component(state : ScoreState, index : Int) -> Double? {
+fn query_component(state : ScoreState, index : Int32) -> Double? {
   @lower.vector_score_query_at(state.prepared, index)
 }
 
@@ -346,7 +346,7 @@ fn advance_score_key(
   state : ScoreState,
   left : @value.CheckedValue,
   right : @value.CheckedValue,
-) -> Result[Int?, ScoreIssue] {
+) -> Result[Int32?, ScoreIssue] {
   let cursor = match state.key_comparison {
     Some(cursor) => cursor
     None => {
@@ -408,7 +408,7 @@ fn finish_score_fold(state : ScoreState) -> Result[Unit, ScoreIssue] {
 }
 
 ///|
-fn capped_run_end(start : Int, width : Int, count : Int) -> Int {
+fn capped_run_end(start : Int32, width : Int32, count : Int32) -> Int32 {
   if width >= count - start {
     count
   } else {
@@ -561,7 +561,7 @@ fn commit_score_record(state : ScoreState) -> Result[Unit, ScoreIssue] {
 ///|
 fn score_step(
   state : ScoreState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@records.Completed, ScoreIssue] {
   let mut used = 0
@@ -810,13 +810,13 @@ fn cleanup_score_state(state : ScoreState) -> Bool {
 fn start_score_source(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   source : ScoreSource,
   vectors : @carrier.Vectors,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit : Int,
+  control_work_limit : Int32,
 ) -> Result[ScoreExecution, ScoreIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.sequence_step(sequence, step)
@@ -945,12 +945,12 @@ fn start_score_source(
 fn start_score_with_control_work_limit(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @records.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit : Int,
+  control_work_limit : Int32,
 ) -> Result[ScoreExecution, ScoreIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @records.producer_read_matches_operation_input(input, owner, step, 0) else {
@@ -977,12 +977,12 @@ fn start_score_with_control_work_limit(
 pub fn start_score_view(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @carrier_runtime.ProducerView,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[ScoreExecution, ScoreIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
@@ -1017,7 +1017,7 @@ pub fn start_score_view(
 pub fn start_score(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @records.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
@@ -1036,19 +1036,19 @@ pub fn start_score(
 }
 
 ///|
-pub fn score_max_noninterruptible_value_nodes(value : ScoreExecution) -> Int {
+pub fn score_max_noninterruptible_value_nodes(value : ScoreExecution) -> Int32 {
   value.max_noninterruptible_value_nodes
 }
 
 ///|
-pub fn score_max_noninterruptible_value_bytes(value : ScoreExecution) -> Int {
+pub fn score_max_noninterruptible_value_bytes(value : ScoreExecution) -> Int32 {
   value.max_noninterruptible_value_bytes
 }
 
 ///|
 pub fn advance_score(
   value : ScoreExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[ScorePoll, ScoreIssue] {
   guard value.token is Some(token) else {
     return Err(ScoreExecutionIssue(@bounded.Terminal))

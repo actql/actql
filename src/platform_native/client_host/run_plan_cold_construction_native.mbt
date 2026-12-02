@@ -6,7 +6,7 @@ fn native_cold_plan_preflight(
   wire : String,
   reserve : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
 ) -> Result[
-  (@source.JsonSourcePreflight, (Int, Int, Int)),
+  (@source.JsonSourcePreflight, (Int32, Int32, Int32)),
   NativeClientRunJournalIssue,
 ] {
   match native_prepare_static_plan_quote_controls(reserve) {
@@ -58,8 +58,8 @@ fn native_cold_plan_preflight(
             preflight,
             (
               g.input_bytes,
-              Int::max(2, g.node_upper),
-              Int::max(1, g.depth_upper),
+              Int32::max(2, g.node_upper),
+              Int32::max(1, g.depth_upper),
             ),
           ),
         )
@@ -76,7 +76,7 @@ fn native_cold_plan_preflight(
 ///|
 fn native_cold_plan_codec(
   name : String,
-  g : (Int, Int, Int),
+  g : (Int32, Int32, Int32),
 ) -> @local.ClientStaticPlanCodecLayout? {
   if name == "compiled_plan" {
     guard @publication.saved_compiled_plan_validation_construction(g.1)
@@ -149,7 +149,7 @@ fn native_cold_plan_reserve_codec(
 ///|
 fn native_cold_plan_parse(
   preflight : @source.JsonSourcePreflight,
-  g : (Int, Int, Int),
+  g : (Int32, Int32, Int32),
 ) -> Result[@canonical.CanonicalValue, NativeClientRunJournalIssue] {
   let parser = match @source.take_json_source_parser(preflight) {
     Ok(value) => value
@@ -176,7 +176,7 @@ fn native_cold_run_plan_input(
   wire : String,
   reserve : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
 ) -> Result[
-  (@canonical.CanonicalValue, (Int, Int, Int)),
+  (@canonical.CanonicalValue, (Int32, Int32, Int32)),
   NativeClientRunJournalIssue,
 ] {
   let (preflight, g) = match native_cold_plan_preflight(wire, reserve) {
@@ -289,7 +289,7 @@ fn native_cold_plan_view_working_input(
 fn native_cold_plan_binding_working(
   map : @publication.RunEvidenceValue,
   plan : @publication.PublicationContract,
-  g : (Int, Int, Int),
+  g : (Int32, Int32, Int32),
   reserve : (Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue],
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let (control, references, words) = @publication.interactive_logical_map_binding_scanner_controls()
@@ -360,7 +360,7 @@ fn native_cold_plan_binding_working(
     is Some(peak) &&
     @execution.preparation_representation_cost(peak) is Some(cost) &&
     @local.client_static_plan_map_bucket_slots(
-      Int::max(binding.steps, Int::max(binding.ports, binding.outputs)),
+      Int32::max(binding.steps, Int32::max(binding.ports, binding.outputs)),
     )
     is Some(buckets) &&
     native_static_plan_variable_raw(

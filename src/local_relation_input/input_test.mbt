@@ -76,7 +76,9 @@ test "local schema uses author contracts and conditional primary key evidence" {
   ).unwrap()
   assert_true(@local_relation_input.primary_key(unknown) is Some(_))
   assert_true(
-    @carrier.complete_schema(@carrier.relation_rows(@local_relation_input.carrier(unknown)).unwrap())
+    @carrier.complete_schema(
+      @carrier.relation_rows(@local_relation_input.carrier(unknown)).unwrap(),
+    )
     is None,
   )
 }
@@ -97,7 +99,8 @@ test "local input rejects malformed declarations and incompatible assertions" {
     assert_true(@local_relation_input.read(cursor(text), caps()) is Err(_))
   }
   assert_true(
-    @local_relation_input.read(cursor("\"events\""), caps()) is Err(UnsupportedCarrier("events")),
+    @local_relation_input.read(cursor("\"events\""), caps())
+    is Err(UnsupportedCarrier("events")),
   )
 }
 
@@ -132,7 +135,11 @@ test "local input source budgets cover all fields together" {
   let source = cursor(
     "{\"carrier\":\"relation\",\"expected_columns\":[\"id\"]}",
   )
-  let exact : @local_relation_input.Limits = { max_nodes: 4, max_depth: 2, max_text_bytes: 33, }
+  let exact : @local_relation_input.Limits = {
+    max_nodes: 4,
+    max_depth: 2,
+    max_text_bytes: 33,
+  }
   assert_true(@local_relation_input.read(source, exact) is Ok(_))
   for
     limit in [
@@ -186,7 +193,8 @@ test "metadata retains string values but cannot smuggle invalid numbers through 
       max_total_string_bytes: 100,
     }).unwrap()
     match invalid {
-      @source.String(_) => assert_true(@local_relation_input.read(owned, caps()) is Ok(_))
+      @source.String(_) =>
+        assert_true(@local_relation_input.read(owned, caps()) is Ok(_))
       _ => assert_true(@local_relation_input.read(owned, caps()) is Err(_))
     }
   }

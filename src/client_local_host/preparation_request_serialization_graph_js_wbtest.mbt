@@ -7,10 +7,10 @@ let request_graph_policy_wire : String =
 
 ///|
 fn request_content_graph_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
   @resources.PreparationBodyBorrow[@publication_host.PreparedClientProgram],
 ) raise {
@@ -121,7 +121,7 @@ test "same Request reserves Content Graph before issuer and transfers original c
 test "Content Graph current refusal fences reentry before policy and original Graph construction" {
   let armed = Ref(false)
   let observed = Ref(false)
-  let original : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let original : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let again : Ref[
     (() -> Result[
       @publication_host.ClientSerializationPlanGraph,

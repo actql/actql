@@ -159,9 +159,7 @@ fn[I, P] inspect_program_check_source_topology_owned(
   input : I,
   read : @stage_results.LocalProgramRead,
 ) -> Unit raise ClientProgramCheckPreparationIssue {
-  grow_program_check_source_body(
-    owner, input, program_topology_quotation_bytes,
-  )
+  grow_program_check_source_body(owner, input, program_topology_quotation_bytes)
   guard topology_quote_still_original(owner, read) else {
     owner.phase = Failed
     raise WrongPhase

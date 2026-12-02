@@ -2,7 +2,7 @@
 pub struct ParsedRequestsInput {
   priv owner : ParsedCheckRegistry
   priv inventory : @environment.SourceRequestConstructionGeometry?
-  priv initial_work : Int
+  priv initial_work : Int32
   priv inspection_work : Int64
 }
 
@@ -89,7 +89,7 @@ pub fn parsed_requests_inspection_work(input : ParsedRequestsInput) -> Int64 {
 }
 
 ///|
-pub fn parsed_requests_semantic_work(input : ParsedRequestsInput) -> Int {
+pub fn parsed_requests_semantic_work(input : ParsedRequestsInput) -> Int32 {
   input.initial_work
 }
 
@@ -146,7 +146,7 @@ pub fn parsed_requests_retained_extent(
 ///|
 pub fn observe_parsed_check_requests(
   input : ParsedRequestsInput,
-) -> (Result[Unit, ParsedCatalogPreparationIssue], Int) {
+) -> (Result[Unit, ParsedCatalogPreparationIssue], Int32) {
   let owner = input.owner
   if !owner.available {
     return (Err(Prelude(AlreadyConsumed)), 0)

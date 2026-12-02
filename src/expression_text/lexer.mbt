@@ -63,8 +63,8 @@ priv enum TokenKind {
 /// Offsets are half-open Unicode-scalar offsets in the decoded expression.
 priv struct Token {
   kind : TokenKind
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 ///|
@@ -85,7 +85,7 @@ pub(all) enum LexicalProblem {
 ///|
 #derive(Debug)
 priv suberror LexicalError {
-  LexicalError(LexicalProblem, Int, Int)
+  LexicalError(LexicalProblem, Int32, Int32)
 }
 
 ///|
@@ -141,7 +141,7 @@ fn keyword(text : String) -> Keyword? {
 }
 
 ///|
-fn text_slice(chars : Array[Char], start : Int, end : Int) -> String {
+fn text_slice(chars : Array[Char], start : Int32, end : Int32) -> String {
   let out = StringBuilder()
   for i = start; i < end; i = i + 1 {
     out.write_char(chars[i])
@@ -155,7 +155,7 @@ fn text_slice(chars : Array[Char], start : Int, end : Int) -> String {
 /// decoded expression, not its normalized token payloads.
 fn source_chars(
   source : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Array[Char] raise LexicalError {
   let chars : Array[Char] = []
   let mut offset = 0
@@ -202,8 +202,8 @@ fn source_chars(
 /// max_tokens counts non-EOF tokens; exactly one EOF is appended separately.
 fn lex(
   source : String,
-  max_bytes~ : Int,
-  max_tokens~ : Int,
+  max_bytes~ : Int32,
+  max_tokens~ : Int32,
 ) -> Array[Token] raise LexicalError {
   if max_bytes < 0 || max_tokens < 0 {
     raise LexicalError(InvalidLimits, 0, 0)

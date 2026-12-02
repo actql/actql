@@ -2,7 +2,7 @@
 /// Full known-input scan; it does not require native predicate support.
 struct BroadScan {
   owner : @lower.BoundPrepared
-  input_index : Int
+  input_index : Int32
   schema : @schema.Schema
   sql : String
   database_schema : String
@@ -17,11 +17,11 @@ struct BroadTable {
 ///|
 pub fn prepare_broad_scan(
   owner : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   database_schema : String,
   table : String,
-  max_columns : Int,
-  max_sql_bytes : Int,
+  max_columns : Int32,
+  max_sql_bytes : Int32,
 ) -> Result[BroadScan, NativeQueryIssue] {
   let prepared = @lower.bound_preparation(owner)
   guard @lower.input_id(prepared, input_index) is Some(_) &&
@@ -49,7 +49,7 @@ pub fn broad_scan_metadata_sql(_scan : BroadScan) -> String {
 ///|
 pub fn broad_scan_metadata_parameter(
   scan : BroadScan,
-  index : Int,
+  index : Int32,
 ) -> PhysicalParameter? {
   let value = match index {
     0 => scan.database_schema
@@ -63,7 +63,7 @@ pub fn broad_scan_metadata_parameter(
 /// Metadata shape validation, not proof of Host permission or a live read view.
 pub fn admit_broad_table(
   scan : BroadScan,
-  rows : Int,
+  rows : Int32,
   fields : Array[(String, PhysicalType)],
   columns : Array[@decode.Cursor],
 ) -> Result[BroadTable, SourceTableIssue] {
@@ -92,7 +92,7 @@ pub fn prepare_broad_receiving(
   table : BroadTable,
   fields : Array[(String, PhysicalType)],
   physical : PhysicalResultLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
   retention : @execution.ValueLimits,
 ) -> Result[BroadReceiving, BroadReceivingIssue] {
   let scan = table.scan
@@ -124,7 +124,7 @@ pub fn abort_broad_receiving(value : BroadReceiving) -> Unit {
 ///|
 pub fn accept_broad_chunk(
   receiving : BroadReceiving,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, BroadReceivingIssue] {
   if !receiving.open {
@@ -140,7 +140,7 @@ pub fn accept_broad_chunk(
 ///|
 fn accept_broad_chunk_impl(
   receiving : BroadReceiving,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, BroadReceivingIssue] {
   let batch = match admit_physical_chunk(receiving.values, rows, columns) {

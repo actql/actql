@@ -68,7 +68,11 @@ test "LIMIT Parameters retain missing declarations values and integer refusals" 
       msg=value,
     )
   }
-  let undeclared = @query_program.compile(query, values_context(), construction_limits()).unwrap()
+  let undeclared = @query_program.compile(
+    query,
+    values_context(),
+    construction_limits(),
+  ).unwrap()
   assert_true(
     @check.check_parsed(
       undeclared,

@@ -19,7 +19,11 @@ test "GoogleSQL STRPOS arity and namespace are closed before execution" {
     )
   }
   assert_true(
-    @query_expression.lower(fixture("ACTQL.STRPOS('a', 'a')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("ACTQL.STRPOS('a', 'a')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnsupportedFunction, .. }),
   )
 }

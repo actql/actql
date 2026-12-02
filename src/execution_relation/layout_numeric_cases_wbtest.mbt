@@ -21,9 +21,9 @@ priv enum NumericLayoutWorkload {
 ///|
 fn numeric_layout_fixture(
   workload : NumericLayoutWorkload,
-  count : Int,
-  producer_seed? : Bool = false,
-  timings? : Array[Double]? = None,
+  count : Int32,
+  producer_seed~ : Bool = false,
+  timings~ : Array[Double]? = None,
 ) -> (GeneratedSequence, CapturedRows) raise {
   let fixture_clock = @bench.monotonic_clock_start()
   let textual = workload == ShortText || workload == LongText
@@ -359,7 +359,7 @@ fn numeric_layout_fixture(
 }
 
 ///|
-fn numeric_layout_limits(count : Int) -> SequenceRunLimits {
+fn numeric_layout_limits(count : Int32) -> SequenceRunLimits {
   let values : ValueLimits = {
     max_nodes: 20000000,
     max_text_bytes: 100000000,
@@ -377,7 +377,7 @@ fn numeric_layout_limits(count : Int) -> SequenceRunLimits {
 }
 
 ///|
-fn nullable_layout_cell(id : Int, column : Int) -> String {
+fn nullable_layout_cell(id : Int32, column : Int32) -> String {
   if (id + column) % 3 == 0 {
     "null"
   } else if column % 2 == 0 {
@@ -401,7 +401,7 @@ fn layout_text_payload(workload : NumericLayoutWorkload) -> String {
 }
 
 ///|
-fn layout_temporal_cell(id : Int, column : Int) -> String {
+fn layout_temporal_cell(id : Int32, column : Int32) -> String {
   match column {
     2 =>
       "12345678901234567890123456789012345." +
@@ -416,7 +416,7 @@ fn layout_temporal_cell(id : Int, column : Int) -> String {
 fn[T : RelationRows] verify_numeric_layout_output(
   table : T,
   workload : NumericLayoutWorkload,
-  count : Int,
+  count : Int32,
 ) -> Unit raise {
   let rows = match workload {
     ConditionalFrames | OrderedFrames | LongFrames => count

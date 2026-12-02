@@ -52,7 +52,7 @@ pub fn client_installation_preparation_grant_prepare(
   issuer : String,
   scope : @credential.InstallationPreparationCredentialScope,
   expires : Int64,
-  maximum : Int,
+  maximum : Int32,
 ) -> @credential.InstallationPreparationCredentialGrant raise NodeHostFailure {
   installation_credential_result(
     @credential.prepare_installation_preparation_credential_grant(
@@ -119,7 +119,7 @@ pub fn client_installation_preparation_grant_expires(
 #export_name("clientInstallationPreparationGrantMaxUses")
 pub fn client_installation_preparation_grant_max_uses(
   value : @credential.InstallationPreparationCredentialGrant,
-) -> Int {
+) -> Int32 {
   value.max_uses()
 }
 
@@ -129,7 +129,7 @@ pub fn client_installation_preparation_use_prepare(
   grant : @credential.InstallationPreparationCredentialGrant,
   id : String,
   now : Int64,
-  used : Int,
+  used : Int32,
   revoked : Bool,
   actual : @credential.InstallationPreparationCredentialScope,
 ) -> @credential.InstallationPreparationCredentialUse raise NodeHostFailure {

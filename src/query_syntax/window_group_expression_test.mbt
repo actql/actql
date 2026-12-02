@@ -2,14 +2,21 @@
 test "window aggregate expressions retain source work spans and original owners" {
   let prefix = "window_group(by:[r.cohort],aggregates:{total:{fn:'sum',expr:"
   let source = prefix + "COALESCE(r.amount,0)+@p,filter:r.amount IS NOT NULL}})"
-  let call = @query_syntax.parse_sga_call(source, query_limits(), source_path="window.aql").unwrap()
+  let call = @query_syntax.parse_sga_call(
+    source,
+    query_limits(),
+    source_path="window.aql",
+  ).unwrap()
   guard call.arguments[1].1 is ObjectValue(aggregates) &&
     aggregates[0].1 is ObjectValue(fields) &&
     fields[1].1 is ExpressionValue(owner) else {
     fail("original aggregate expression")
   }
   let expression = @query_syntax.sga_predicate_expression(owner)
-  let origin = @query_syntax.expression_origin(expression, @query_syntax.expression_root(expression)).unwrap()
+  let origin = @query_syntax.expression_origin(
+    expression,
+    @query_syntax.expression_root(expression),
+  ).unwrap()
   assert_eq(@origin.kind(origin), Authored)
   assert_eq(@origin.start(origin).utf16_offset, prefix.length())
   assert_eq(
@@ -22,7 +29,10 @@ test "window aggregate expressions retain source work spans and original owners"
       @query_syntax.expression_node(expression, i).unwrap()
     }).any(node => node.kind is ParameterReference(_)),
   )
-  let parsed = @query_syntax.parse_query_script("FROM records |> " + source, query_limits()).unwrap()
+  let parsed = @query_syntax.parse_query_script(
+      "FROM records |> " + source,
+      query_limits(),
+    ).unwrap()
     |> @query_syntax.script_query
   guard @query_syntax.operation_at(parsed, 0) is Some(GraphCall(before)) &&
     @query_syntax.operation_at(parsed, 0) is Some(GraphCall(again)) else {

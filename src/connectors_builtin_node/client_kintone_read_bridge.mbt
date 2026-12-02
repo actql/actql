@@ -4,11 +4,11 @@
 ///|
 #export_name("clientProgramKintoneFormLimits")
 pub fn client_program_kintone_form_limits(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_fields : Int,
-  max_name_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_fields : Int32,
+  max_name_units : Int32,
 ) -> @kintone_catalog.FormFieldLimits {
   { max_bytes, max_nodes, max_depth, max_fields, max_name_units, }
 }
@@ -16,13 +16,13 @@ pub fn client_program_kintone_form_limits(
 ///|
 #export_name("clientProgramKintonePageLimits")
 pub fn client_program_kintone_page_limits(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_columns : Int,
-  max_cells : Int,
-  max_table_rows : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_columns : Int32,
+  max_cells : Int32,
+  max_table_rows : Int32,
 ) -> @kintone_catalog.RecordPageLimits {
   {
     max_bytes,
@@ -38,11 +38,11 @@ pub fn client_program_kintone_page_limits(
 ///|
 #export_name("clientProgramKintoneValueLimits")
 pub fn client_program_kintone_value_limits(
-  max_columns : Int,
-  max_name_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_bytes : Int,
+  max_columns : Int32,
+  max_name_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_bytes : Int32,
 ) -> @kintone_catalog.RecordValueLimits {
   { max_columns, max_name_bytes, max_nodes, max_depth, max_text_bytes, }
 }
@@ -50,11 +50,11 @@ pub fn client_program_kintone_value_limits(
 ///|
 #export_name("clientProgramKintoneDeclarationLimits")
 pub fn client_program_kintone_declaration_limits(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_views : Int,
-  max_fields : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_views : Int32,
+  max_fields : Int32,
 ) -> @client_row_source_host.RowDeclarationLimits {
   { max_bytes, max_nodes, max_depth, max_views, max_fields, }
 }
@@ -136,7 +136,7 @@ pub fn client_program_kintone_borrow_read(
   run : @client_row_source_host.RowRun,
   page : @kintone_catalog.RecordPageLimits,
   values : @kintone_catalog.RecordValueLimits,
-  max_pairs : Int,
+  max_pairs : Int32,
 ) -> Result[@kintone_host.RecordRead, @kintone_host.RecordReadIssue] {
   @kintone_host.borrow_record_read(prepared, run, page, values, max_pairs)
 }
@@ -165,7 +165,7 @@ pub fn client_program_kintone_recheck_read_form(
 pub fn client_program_kintone_accept_read_page(
   read : @kintone_host.RecordRead,
   body : Bytes,
-) -> Result[Int, @kintone_host.RecordReadIssue] {
+) -> Result[Int32, @kintone_host.RecordReadIssue] {
   @kintone_host.accept_record_read_page(read, body)
 }
 
@@ -189,7 +189,7 @@ pub fn client_program_kintone_retire_read(
 #export_name("clientProgramKintoneFormRequestBody")
 pub fn client_program_kintone_form_request_body(
   prepared : @kintone_host.PreparedRecordRead,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @kintone_host.RecordReadIssue] {
   @kintone_host.record_form_request_body(prepared, max_bytes)
 }
@@ -199,8 +199,8 @@ pub fn client_program_kintone_form_request_body(
 pub fn client_program_kintone_page_request_body(
   prepared : @kintone_host.PreparedRecordRead,
   cursor : Array[String],
-  per_page : Int,
-  max_bytes : Int,
+  per_page : Int32,
+  max_bytes : Int32,
 ) -> Result[String, @kintone_host.RecordReadIssue] {
   let original = match @kintone_host.record_request_cursor(cursor) {
     Ok(value) => value
@@ -216,7 +216,7 @@ pub fn client_program_kintone_page_request_body(
 pub fn client_program_kintone_page_next_cursor(
   read : @kintone_host.RecordRead,
   prior : Array[String],
-  per_page : Int,
+  per_page : Int32,
 ) -> Result[Array[String], @kintone_host.RecordReadIssue] {
   let original = match @kintone_host.record_request_cursor(prior) {
     Ok(value) => value
@@ -233,14 +233,14 @@ pub fn client_program_kintone_page_next_cursor(
 ///|
 #export_name("clientProgramKintoneReadDeclarationConstructionCapacity")
 pub fn client_program_kintone_read_declaration_construction_capacity(
-  body_bytes : Int,
-  encoded_units : Int,
-  selected_count : Int,
-  selected_units : Int,
-  app_units : Int,
-  resource_units : Int,
-  connector_units : Int,
-  revision_units : Int,
+  body_bytes : Int32,
+  encoded_units : Int32,
+  selected_count : Int32,
+  selected_units : Int32,
+  app_units : Int32,
+  resource_units : Int32,
+  connector_units : Int32,
+  revision_units : Int32,
   form : @kintone_catalog.FormFieldLimits,
   values : @kintone_catalog.RecordValueLimits,
   declaration : @client_row_source_host.RowDeclarationLimits,
@@ -258,8 +258,8 @@ pub fn client_program_kintone_adopt_managed_query(
   acquisition : @client_row_source_host.RowAcquisition,
   pages : @kintone_catalog.RecordPageLimits,
   values : @kintone_catalog.RecordValueLimits,
-  pairs : Int,
-  per_page : Int,
+  pairs : Int32,
+  per_page : Int32,
 ) -> Result[@kintone_host.ManagedRecordRead, @kintone_host.RecordReadIssue] {
   @kintone_host.adopt_managed_record_query(
     original, acquisition, pages, values, pairs, per_page,
@@ -282,8 +282,8 @@ pub fn client_program_kintone_adopt_managed_whole(
   acquisition : @client_row_source_host.RowInputAcquisition,
   pages : @kintone_catalog.RecordPageLimits,
   values : @kintone_catalog.RecordValueLimits,
-  pairs : Int,
-  per_page : Int,
+  pairs : Int32,
+  per_page : Int32,
 ) -> Result[@kintone_host.ManagedRecordRead, @kintone_host.RecordReadIssue] {
   @kintone_host.adopt_managed_record_whole(
     original, acquisition, pages, values, pairs, per_page,
@@ -346,7 +346,7 @@ pub fn client_program_kintone_managed_retire(
 #export_name("clientProgramKintoneManagedFormRequest")
 pub fn client_program_kintone_managed_form_request(
   read : @kintone_host.ManagedRecordRead,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @kintone_host.RecordReadIssue] {
   @kintone_host.managed_record_form_request(read, max_bytes)
 }
@@ -355,7 +355,7 @@ pub fn client_program_kintone_managed_form_request(
 #export_name("clientProgramKintoneManagedPageRequest")
 pub fn client_program_kintone_managed_page_request(
   read : @kintone_host.ManagedRecordRead,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @kintone_host.RecordReadIssue] {
   @kintone_host.managed_record_page_request(read, max_bytes)
 }
@@ -367,8 +367,8 @@ pub fn client_program_kintone_adopt_managed_borrow(
   borrow : @client_row_source_host.RowRunResponseBorrow,
   pages : @kintone_catalog.RecordPageLimits,
   values : @kintone_catalog.RecordValueLimits,
-  pairs : Int,
-  per_page : Int,
+  pairs : Int32,
+  per_page : Int32,
 ) -> Result[@kintone_host.ManagedRecordRead, @kintone_host.RecordReadIssue] {
   @kintone_host.adopt_managed_record_borrow(
     original, borrow, pages, values, pairs, per_page,
@@ -380,14 +380,14 @@ pub fn client_program_kintone_adopt_managed_borrow(
 /// each actual charged response adds its original native producer inventory.
 #export_name("clientProgramKintoneManagedSourceReaderCapacity")
 pub fn client_program_kintone_managed_source_reader_capacity(
-  limits : Array[Int],
-  secret_bytes : Int,
+  limits : Array[Int32],
+  secret_bytes : Int32,
   original : @kintone_host.RecordDeclaration,
   pages : @kintone_catalog.RecordPageLimits,
   values : @kintone_catalog.RecordValueLimits,
-  pairs : Int,
-  per_page : Int,
-  max_request_bytes : Int,
+  pairs : Int32,
+  per_page : Int32,
+  max_request_bytes : Int32,
   origin : String,
   resource : String,
   guest_space : String,
@@ -531,7 +531,7 @@ pub fn client_program_kintone_managed_source_reader_capacity(
 pub fn client_program_kintone_managed_response_capacity(
   read : @kintone_host.ManagedRecordRead,
   previous : @execution.ExecutionCapacity,
-  bytes : Int,
+  bytes : Int32,
   is_form : Bool,
   limits : @kintone_catalog.FormFieldLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -547,10 +547,10 @@ pub fn client_program_kintone_managed_response_capacity(
 #export_name("clientProgramKintoneMetadataIdentityCapacity")
 pub fn client_program_kintone_metadata_identity_capacity(
   base : @execution.ExecutionCapacity,
-  encoded_units : Int,
-  connector_units : Int,
-  app_units : Int,
-  origin_units : Int,
+  encoded_units : Int32,
+  connector_units : Int32,
+  app_units : Int32,
+  origin_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   if encoded_units < 0 ||
     connector_units < 0 ||

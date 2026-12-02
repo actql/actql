@@ -3,9 +3,9 @@
 pub(all) enum EffectPreviewIdentityIssue {
   PreviewShape(PublicationContractIssue)
   InvalidMember
-  RowInventoryMismatch(Int)
-  RowIdentityMismatch(Int, Int)
-  MemberIdentityMismatch(Int)
+  RowInventoryMismatch(Int32)
+  RowIdentityMismatch(Int32, Int32)
+  MemberIdentityMismatch(Int32)
   PreviewIdentityMismatch
   RunBindingMismatch
   AuthoringBindingMismatch
@@ -59,7 +59,7 @@ pub struct EffectPreviewIdentity {
   member_footprints : Array[EffectPreviewFootprintIdentity]
   row_keys : Array[Array[String]]
   row_cids : Array[Array[String]]
-  row_indices : Array[Map[String, Int]]
+  row_indices : Array[Map[String, Int32]]
   row_correlation_wires : Array[Array[String]]
   row_intended_change_states : Array[Array[String]]
   row_intended_value_wires : Array[Array[String]]
@@ -129,14 +129,14 @@ pub fn effect_preview_footprint_resource_kind(
 ///|
 pub fn effect_preview_footprint_target_count(
   value : EffectPreviewFootprintIdentity,
-) -> Int {
+) -> Int32 {
   value.provider_object_identity_cids.length()
 }
 
 ///|
 pub fn effect_preview_footprint_target_cid(
   value : EffectPreviewFootprintIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.provider_object_identity_cids.get(index)
 }
@@ -225,9 +225,9 @@ fn emit_effect_member_semantics(
 ///|
 fn effect_member_semantic_cid(
   effect : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, EffectPreviewIdentityIssue] {
   let writer = @encode.hashing_writer(max_wire_bytes, max_nodes, max_depth) catch {
     _ => return Err(Encoding)
@@ -250,9 +250,9 @@ fn effect_member_semantic_cid(
 fn effect_preview_semantic_cid(
   preview : @json.CanonicalValue,
   member_cids : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, EffectPreviewIdentityIssue] {
   let writer = @encode.hashing_writer(max_wire_bytes, max_nodes, max_depth) catch {
     _ => return Err(Encoding)
@@ -297,9 +297,9 @@ fn effect_preview_row_cid(
   preview : @json.CanonicalValue,
   effect : @json.CanonicalValue,
   change : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, EffectPreviewIdentityIssue] {
   guard @json.object_field(preview, "program_definition_cid") is Some(program) &&
     @json.object_field(preview, "invocation_cid") is Some(invocation) &&
@@ -387,9 +387,9 @@ fn effect_preview_row_cid(
 /// row CIDs are placeholders here; admission compares them separately.
 pub fn derive_effect_preview_row_identities(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Array[Array[String]], EffectPreviewIdentityIssue] {
   let preview = match
     parse_effect_preview_shape(wire, max_wire_bytes, max_nodes, max_depth) {
@@ -406,9 +406,9 @@ pub fn derive_effect_preview_row_identities(
 // derive row identities beside the template without retaining a second tree.
 fn derive_effect_preview_row_identities_original(
   preview : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Array[Array[String]], EffectPreviewIdentityIssue] {
   let members = match @json.object_field(preview, "effects") {
     Some(@json.Array(items)) => @json.array_values(items)
@@ -441,9 +441,9 @@ fn authored_effect_preview_row_order(
   effect : @json.CanonicalValue,
   changes : @json.FrozenArray[@json.CanonicalValue],
   rows : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Array[String], EffectPreviewIdentityIssue] {
   let kind = @json.object_field(effect, "effect_kind")
   guard kind is Some(@json.String("update")) ||
@@ -473,9 +473,9 @@ fn authored_effect_preview_row_order(
 // stay immutable and keep the same backing as the admitted template.
 fn authored_effect_preview_array(
   values : Array[@json.CanonicalValue],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @json.CanonicalValue raise @encode.EncodeFailure {
   let material = @json.start_material(max_wire_bytes, max_nodes, max_depth)
   defer @json.cancel_material(material)
@@ -496,9 +496,9 @@ fn authored_effect_preview_array(
 fn patch_authored_effect_preview_rows(
   preview : @json.CanonicalValue,
   row_cids : Array[Array[String]],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@json.CanonicalValue, EffectPreviewIdentityIssue] {
   guard @json.object_field(preview, "effects") is Some(@json.Array(effects)) &&
     @json.array_count(effects) == row_cids.length() else {
@@ -585,11 +585,11 @@ fn emit_authored_effect_preview(
   member_cids : Array[String]?,
   preview_cid : String?,
   key_cids : Array[Array[String]]?,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  reuse_row_order? : Bool = false,
-) -> Result[(String, Int, Int, Int), EffectPreviewIdentityIssue] {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  reuse_row_order~ : Bool = false,
+) -> Result[(String, Int32, Int32, Int32), EffectPreviewIdentityIssue] {
   let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
     _ => return Err(Encoding)
   }
@@ -705,9 +705,9 @@ pub fn author_effect_preview_semantic_wire(
   template_wire : String,
   expected_run_identity_cid : String,
   expected_authoring_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[(String, EffectPreviewIdentity), EffectPreviewIdentityIssue] {
   prepare_authored_effect_preview(
     template_wire, expected_run_identity_cid, expected_authoring_context_cid, max_wire_bytes,
@@ -720,19 +720,19 @@ pub fn author_effect_preview_semantic_wire(
 /// dispatch completion owns the same original codec policy.
 struct AuthoredEffectPreview {
   wire : String
-  bytes : Int
-  nodes : Int
-  depth : Int
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
   identity : EffectPreviewIdentity
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
 pub fn authored_effect_preview_usage(
   value : AuthoredEffectPreview,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.bytes, value.nodes, value.depth)
 }
 
@@ -741,9 +741,9 @@ pub fn prepare_authored_effect_preview(
   template_wire : String,
   expected_run_identity_cid : String,
   expected_authoring_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[AuthoredEffectPreview, EffectPreviewIdentityIssue] {
   // Return only the emitted wire across the full final admission boundary.
   let (wire, bytes, nodes, depth) = {
@@ -828,9 +828,9 @@ pub fn authored_effect_preview_identity(
 /// Admission still checks the whole completed Preview under its original codec.
 struct PreparedEffectPreviewDispatch {
   wire : String
-  bytes : Int
-  nodes : Int
-  depth : Int
+  bytes : Int32
+  nodes : Int32
+  depth : Int32
   original : AuthoredEffectPreview
 }
 
@@ -871,7 +871,7 @@ pub fn prepare_effect_preview_dispatch_completion(
 ///|
 pub fn prepared_effect_preview_dispatch_usage(
   value : PreparedEffectPreviewDispatch,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.bytes, value.nodes, value.depth)
 }
 
@@ -898,9 +898,9 @@ pub fn complete_effect_preview_dispatch_keys(
   key_cids : Array[Array[String]],
   expected_run_identity_cid : String,
   expected_authoring_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, EffectPreviewIdentityIssue] {
   complete_effect_preview_dispatch_keys_with_identity(
     semantic_wire, key_cids, expected_run_identity_cid, expected_authoring_context_cid,
@@ -916,9 +916,9 @@ pub fn complete_effect_preview_dispatch_keys_with_identity(
   key_cids : Array[Array[String]],
   expected_run_identity_cid : String,
   expected_authoring_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[(String, EffectPreviewIdentity), EffectPreviewIdentityIssue] {
   let semantic = match
     parse_effect_preview_shape(
@@ -967,10 +967,10 @@ pub fn complete_effect_preview_dispatch_keys_with_identity(
 fn effect_member_row_inventory(
   preview : @json.CanonicalValue,
   effect : @json.CanonicalValue,
-  index : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  index : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (
     Array[String],
@@ -1166,9 +1166,9 @@ fn effect_member_row_inventory(
 /// but remain required transport fields and must be checked at apply.
 pub fn derive_effect_preview_identities(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[(String, Array[String]), EffectPreviewIdentityIssue] {
   let preview = match
     parse_effect_preview_shape(wire, max_wire_bytes, max_nodes, max_depth) {
@@ -1232,9 +1232,9 @@ pub fn admit_effect_preview_identity(
   wire : String,
   expected_run_identity_cid : String,
   expected_authoring_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectPreviewIdentity, EffectPreviewIdentityIssue] {
   let preview = match
     parse_effect_preview_shape(wire, max_wire_bytes, max_nodes, max_depth) {
@@ -1254,9 +1254,9 @@ pub fn admit_effect_preview_identity_with_original(
   wire : String,
   expected_run_identity_cid : String,
   expected_authoring_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (EffectPreviewIdentity, @json.CanonicalValue),
   EffectPreviewIdentityIssue,
@@ -1281,9 +1281,9 @@ pub fn admit_effect_preview_identity_cursor_with_original(
   cursor : @decode.Cursor,
   expected_run_identity_cid : String,
   expected_authoring_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (EffectPreviewIdentity, @json.CanonicalValue),
   EffectPreviewIdentityIssue,
@@ -1329,9 +1329,9 @@ fn admit_effect_preview_identity_original(
   preview : @json.CanonicalValue,
   expected_run_identity_cid : String,
   expected_authoring_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectPreviewIdentity, EffectPreviewIdentityIssue] {
   let members = match @json.object_field(preview, "effects") {
     Some(@json.Array(items)) => @json.array_values(items)
@@ -1356,7 +1356,7 @@ fn admit_effect_preview_identity_original(
   let seen_effect_ids : Map[String, Bool] = Map([])
   let seen_effect_identities : Map[String, Bool] = Map([])
   let row_cids : Array[Array[String]] = []
-  let row_indices : Array[Map[String, Int]] = []
+  let row_indices : Array[Map[String, Int32]] = []
   let row_correlation_wires : Array[Array[String]] = []
   let row_intended_change_states : Array[Array[String]] = []
   let row_intended_value_wires : Array[Array[String]] = []
@@ -1492,7 +1492,7 @@ fn admit_effect_preview_identity_original(
       Err(issue) => return Err(issue)
     }
     row_keys.push(member_keys)
-    let indices : Map[String, Int] = Map([])
+    let indices : Map[String, Int32] = Map([])
     for row_index in 0..<member_rows.length() {
       indices[member_rows[row_index]] = row_index
     }
@@ -1673,7 +1673,7 @@ pub fn effect_preview_check_environment_cid(
 ///|
 pub fn effect_preview_member_identity(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.member_cids.get(index)
 }
@@ -1681,7 +1681,7 @@ pub fn effect_preview_member_identity(
 ///|
 pub fn effect_preview_member_effect_id(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.member_effect_ids.get(index)
 }
@@ -1691,7 +1691,7 @@ pub fn effect_preview_member_effect_id(
 /// must still bind it to an issued, checked local Effect occurrence.
 pub fn effect_preview_member_effect_identity_cid(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.member_effect_identity_cids.get(index)
 }
@@ -1699,7 +1699,7 @@ pub fn effect_preview_member_effect_identity_cid(
 ///|
 pub fn effect_preview_member_kind(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.member_effect_kinds.get(index)
 }
@@ -1709,7 +1709,7 @@ pub fn effect_preview_member_kind(
 /// capability evidence and authority for the exact member.
 pub fn effect_preview_member_capability_evidence_cid(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.member_capability_evidence_cids.get(index)
 }
@@ -1717,7 +1717,7 @@ pub fn effect_preview_member_capability_evidence_cid(
 ///|
 pub fn effect_preview_member_source_binding_cid(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.member_source_binding_cids.get(index)
 }
@@ -1725,7 +1725,7 @@ pub fn effect_preview_member_source_binding_cid(
 ///|
 pub fn effect_preview_member_authority_scope_cid(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.member_authority_scope_cids.get(index)
 }
@@ -1733,7 +1733,7 @@ pub fn effect_preview_member_authority_scope_cid(
 ///|
 pub fn effect_preview_member_plan_cid(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   match value.member_effect_plan_cids.get(index) {
     Some(cid) => cid
@@ -1746,7 +1746,7 @@ pub fn effect_preview_member_plan_cid(
 /// binding. Their presence does not by itself prove checked membership.
 pub fn effect_preview_member_source_result(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   match effect_preview_member_relation_source(value, index) {
     Some(Result(name)) => Some(name)
@@ -1757,7 +1757,7 @@ pub fn effect_preview_member_source_result(
 ///|
 pub fn effect_preview_member_source_table_input(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   match effect_preview_member_relation_source(value, index) {
     Some(TableInput(name)) => Some(name)
@@ -1770,7 +1770,7 @@ pub fn effect_preview_member_source_table_input(
 /// than interpreting a non-Result source as a source-free Effect.
 pub fn effect_preview_member_relation_source(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> EffectPreviewRelationSource? {
   value.member_relation_sources.get(index).bind(value => value)
 }
@@ -1778,7 +1778,7 @@ pub fn effect_preview_member_relation_source(
 ///|
 pub fn effect_preview_member_result_artifact_cid(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   match value.member_result_artifact_cids.get(index) {
     Some(cid) => cid
@@ -1791,7 +1791,7 @@ pub fn effect_preview_member_result_artifact_cid(
 /// Preview. It is not an apply permit or proof of an authored guard.
 pub fn effect_preview_member_max_items(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> Int64? {
   value.member_max_items.get(index)
 }
@@ -1799,7 +1799,7 @@ pub fn effect_preview_member_max_items(
 ///|
 pub fn effect_preview_member_resolved_contract(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> EffectPreviewResolvedContract? {
   value.member_contracts.get(index)
 }
@@ -1807,7 +1807,7 @@ pub fn effect_preview_member_resolved_contract(
 ///|
 pub fn effect_preview_member_resolved_contract_cid(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   match value.member_contracts.get(index) {
     Some(Mapping(_, cid) | Command(_, cid)) => Some(cid)
@@ -1818,7 +1818,7 @@ pub fn effect_preview_member_resolved_contract_cid(
 ///|
 pub fn effect_preview_member_failure_policy(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.member_failure_policies.get(index)
 }
@@ -1828,7 +1828,7 @@ pub fn effect_preview_member_failure_policy(
 /// contract minimum and returns None, distinct from Some("none").
 pub fn effect_preview_member_approval(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> String? {
   match value.member_approvals.get(index) {
     Some(value) => value
@@ -1839,21 +1839,21 @@ pub fn effect_preview_member_approval(
 ///|
 pub fn effect_preview_member_footprint(
   value : EffectPreviewIdentity,
-  index : Int,
+  index : Int32,
 ) -> EffectPreviewFootprintIdentity? {
   value.member_footprints.get(index)
 }
 
 ///|
-pub fn effect_preview_member_count(value : EffectPreviewIdentity) -> Int {
+pub fn effect_preview_member_count(value : EffectPreviewIdentity) -> Int32 {
   value.member_cids.length()
 }
 
 ///|
 pub fn effect_preview_row_count(
   value : EffectPreviewIdentity,
-  member_index : Int,
-) -> Int? {
+  member_index : Int32,
+) -> Int32? {
   match value.row_keys.get(member_index) {
     Some(keys) => Some(keys.length())
     None => None
@@ -1863,8 +1863,8 @@ pub fn effect_preview_row_count(
 ///|
 pub fn effect_preview_row_key(
   value : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> String? {
   match value.row_keys.get(member_index) {
     Some(keys) => keys.get(row_index)
@@ -1875,8 +1875,8 @@ pub fn effect_preview_row_key(
 ///|
 pub fn effect_preview_row_identity(
   value : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> String? {
   match value.row_cids.get(member_index) {
     Some(rows) => rows.get(row_index)
@@ -1890,8 +1890,8 @@ pub fn effect_preview_row_identity(
 /// row with an explicit not-applicable payload.
 pub fn effect_preview_row_intended_value_wire(
   value : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> String? {
   match value.row_intended_value_wires.get(member_index) {
     Some(rows) =>
@@ -1908,8 +1908,8 @@ pub fn effect_preview_row_intended_value_wire(
 /// state. It comes from the admitted private Preview, not a fresh target read.
 pub fn effect_preview_row_intended_changes_wire(
   value : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> String? {
   let state = value.row_intended_change_states
     .get(member_index)
@@ -1931,8 +1931,8 @@ pub fn effect_preview_row_intended_changes_wire(
 /// callers checking all rows must use the admitted row count for traversal.
 pub fn effect_preview_row_guard_version_cid(
   value : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> String? {
   match value.row_guard_version_cids.get(member_index) {
     Some(rows) =>
@@ -1948,8 +1948,8 @@ pub fn effect_preview_row_guard_version_cid(
 /// Whether both row states are explicitly not applicable in the private item.
 pub fn effect_preview_row_states_not_applicable(
   value : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> Bool {
   value.row_transitions.get(member_index).bind(rows => rows.get(row_index)) ==
   Some(preview_row_not_applicable)
@@ -1958,9 +1958,9 @@ pub fn effect_preview_row_states_not_applicable(
 ///|
 pub fn effect_preview_row_index(
   value : EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   row_cid : String,
-) -> Int? {
+) -> Int32? {
   match value.row_indices.get(member_index) {
     Some(indices) => indices.get(row_cid)
     None => None
@@ -1970,8 +1970,8 @@ pub fn effect_preview_row_index(
 ///|
 pub fn effect_preview_row_correlation_wire(
   value : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> String? {
   match value.row_correlation_wires.get(member_index) {
     Some(rows) => rows.get(row_index)
@@ -1982,8 +1982,8 @@ pub fn effect_preview_row_correlation_wire(
 ///|
 pub fn effect_preview_ordered_row_identity(
   value : EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> String? {
   match value.row_order.get(member_index) {
     Some(rows) => rows.get(row_index)
@@ -1999,8 +1999,8 @@ pub fn effect_preview_run_identity(value : EffectPreviewIdentity) -> String {
 ///|
 pub fn effect_preview_ordered_row_intended_value_wire(
   value : EffectPreviewIdentity,
-  member_index : Int,
-  ordered_index : Int,
+  member_index : Int32,
+  ordered_index : Int32,
 ) -> String? {
   match value.ordered_row_intended_value_wires.get(member_index) {
     Some(rows) =>
@@ -2017,8 +2017,8 @@ pub fn effect_preview_ordered_row_intended_value_wire(
 /// transport's changes array uses a different enumeration order.
 pub fn effect_preview_ordered_row_intended_changes_wire(
   value : EffectPreviewIdentity,
-  member_index : Int,
-  ordered_index : Int,
+  member_index : Int32,
+  ordered_index : Int32,
 ) -> String? {
   let state = value.ordered_row_intended_change_states
     .get(member_index)
@@ -2036,8 +2036,8 @@ pub fn effect_preview_ordered_row_intended_changes_wire(
 ///|
 pub fn effect_preview_ordered_row_correlation_wire(
   value : EffectPreviewIdentity,
-  member_index : Int,
-  ordered_index : Int,
+  member_index : Int32,
+  ordered_index : Int32,
 ) -> String? {
   match value.ordered_row_correlation_wires.get(member_index) {
     Some(rows) => rows.get(ordered_index)
@@ -2048,9 +2048,9 @@ pub fn effect_preview_ordered_row_correlation_wire(
 ///|
 fn derive_effect_preview_canonical_identities(
   preview : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[(String, Array[String]), EffectPreviewIdentityIssue] {
   let members = match @json.object_field(preview, "effects") {
     Some(@json.Array(items)) => @json.array_values(items)

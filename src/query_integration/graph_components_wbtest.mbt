@@ -246,7 +246,7 @@ test "components distinguish a directed cycle feeder and isolated node" {
   let domain = @carrier_contract.graph_domain(
     @carrier_contract.graph_definition(schema),
   )
-  let identity = fn(key : Int) {
+  let identity = fn(key : Int32) {
     "{\"definition\":\"N\",\"domain\":\"" +
     domain +
     "\",\"key\":[" +
@@ -345,7 +345,7 @@ test "empty components admit exact control work and reject one short" {
     body="[{\"from\":\"g\",\"components\":{\"kind\":\"weak\"}}]",
   )
   let input = @graphs.prepare_producer_read(receiver, 0, owner, graph).unwrap()
-  let start = fn(work : Int) raise {
+  let start = fn(work : Int32) raise {
     @local_sga.start_components(
       @bounded.control(),
       task_test_completion(receiver),
@@ -392,7 +392,7 @@ test "empty components admit exact control work and reject one short" {
   )
   assert_true(@local_sga.cleanup_components(exact).unwrap())
   let view = @graphs.producer_read_view(input).unwrap()
-  let start_view = fn(work : Int) raise {
+  let start_view = fn(work : Int32) raise {
     @local_sga.start_components_view(
       @bounded.control(),
       task_test_completion(receiver),

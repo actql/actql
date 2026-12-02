@@ -26,7 +26,7 @@ fn compute_plan_permit(
 ///|
 fn compute_start(
   host : LocalComputeHost,
-  current? : @authorization.AdmittedAccountConfiguration = account(Allow),
+  current~ : @authorization.AdmittedAccountConfiguration = account(Allow),
 ) -> LocalComputeStart {
   confirm_local_compute_start(
     host,
@@ -84,12 +84,12 @@ test "the existing managed task Owners execute multiple tasks from Program and A
     let allowed = permit(input, current)
     // These are independently fixed Owner facts, not a durable Host receipt.
     let start = compute_start(host)
-    let outputs : Map[Int, @execution.ManagedCompletedOutput[Int]] = Map([])
-    let retained : Map[Int, @managed.LocalManagedDispatchOperations[Int]] = Map([],
+    let outputs : Map[Int32, @execution.ManagedCompletedOutput[Int32]] = Map([])
+    let retained : Map[Int32, @managed.LocalManagedDispatchOperations[Int32]] = Map([],
     )
     let available = Ref(true)
     let mut rounds = 0
-    let tasks : Array[Int] = []
+    let tasks : Array[Int32] = []
     while @strategy.next_captured_task(run) is Some(task) {
       rounds += 1
       assert_true(rounds <= 10)

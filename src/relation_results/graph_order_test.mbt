@@ -1,5 +1,5 @@
 ///|
-fn current_trail_query(emit? : String = "paths") -> String {
+fn current_trail_query(emit~ : String = "paths") -> String {
   let identity = "{\"definition\":\"N\",\"domain\":\"sha256:" +
     "0".repeat(64) +
     "\",\"key\":[1,\"a\"],\"key_types\":[{\"kind\":\"number\"},{\"kind\":\"string\"}]}"

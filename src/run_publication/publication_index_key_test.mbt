@@ -4,7 +4,9 @@ test "public index key independent raw namespace vectors" {
   let authority = "sha256:4444444444444444444444444444444444444444444444444444444444444444"
   let run = "sha256:3333333333333333333333333333333333333333333333333333333333333333"
   assert_eq(
-    @run_publication.publication_index_scope_storage_key("local", authority, run, 32768, 256, 16).unwrap(),
+    @run_publication.publication_index_scope_storage_key(
+      "local", authority, run, 32768, 256, 16,
+    ).unwrap(),
     "1d1daf4340a0b94e94c40af7329fa6f3f99e139ed8a009ef4b7c4d76c0c85e33",
   )
   assert_eq(
@@ -41,23 +43,33 @@ test "index key refusal preserves bounded encoding and scope validation" {
   let authority = "sha256:4444444444444444444444444444444444444444444444444444444444444444"
   let run = "sha256:3333333333333333333333333333333333333333333333333333333333333333"
   assert_true(
-    @run_publication.publication_index_scope_storage_key("", authority, run, 32768, 256, 16)
+    @run_publication.publication_index_scope_storage_key(
+      "", authority, run, 32768, 256, 16,
+    )
     is Err(_),
   )
   assert_true(
-    @run_publication.publication_index_scope_storage_key("local", "invalid", run, 32768, 256, 16)
+    @run_publication.publication_index_scope_storage_key(
+      "local", "invalid", run, 32768, 256, 16,
+    )
     is Err(_),
   )
   assert_true(
-    @run_publication.publication_index_scope_storage_key("local", authority, run, 1, 256, 16)
+    @run_publication.publication_index_scope_storage_key(
+      "local", authority, run, 1, 256, 16,
+    )
     is Err(_),
   )
   assert_true(
-    @run_publication.publication_index_scope_storage_key("local", authority, run, 32768, 1, 16)
+    @run_publication.publication_index_scope_storage_key(
+      "local", authority, run, 32768, 1, 16,
+    )
     is Err(_),
   )
   assert_true(
-    @run_publication.publication_index_scope_storage_key("local", authority, run, 32768, 256, 0)
+    @run_publication.publication_index_scope_storage_key(
+      "local", authority, run, 32768, 256, 0,
+    )
     is Err(_),
   )
 }

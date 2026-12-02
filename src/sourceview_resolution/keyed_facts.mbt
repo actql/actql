@@ -4,9 +4,9 @@ pub(all) enum KeyedFactsIssue {
   InvalidLimits
   ForeignFacts
   WorkLimit
-  MissingFacts(Int)
-  MissingCapacity(Int)
-  IncompleteResponse(Int)
+  MissingFacts(Int32)
+  MissingCapacity(Int32)
+  IncompleteResponse(Int32)
 }
 
 ///|
@@ -21,7 +21,7 @@ struct CheckedKeyedFacts {
   joins : CheckedKeyedJoins
   facts : @environment.LookupCapacities
   entries : Array[KeyedSourceFacts]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -30,7 +30,7 @@ struct CheckedKeyedFacts {
 pub fn check_keyed_facts(
   joins : CheckedKeyedJoins,
   facts : @environment.LookupCapacities,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[CheckedKeyedFacts, KeyedFactsIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -83,17 +83,17 @@ pub fn keyed_facts_owner(
 }
 
 ///|
-pub fn keyed_facts_work(v : CheckedKeyedFacts) -> Int {
+pub fn keyed_facts_work(v : CheckedKeyedFacts) -> Int32 {
   v.work
 }
 
 ///|
-pub fn keyed_facts_count(v : CheckedKeyedFacts) -> Int {
+pub fn keyed_facts_count(v : CheckedKeyedFacts) -> Int32 {
   v.entries.length()
 }
 
 ///|
-pub fn keyed_facts_at(v : CheckedKeyedFacts, i : Int) -> KeyedSourceFacts? {
+pub fn keyed_facts_at(v : CheckedKeyedFacts, i : Int32) -> KeyedSourceFacts? {
   v.entries.get(i)
 }
 

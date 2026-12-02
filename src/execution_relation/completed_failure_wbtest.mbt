@@ -2,7 +2,7 @@
 fn typed_receiver(
   owner : @lower.BoundPrepared,
   source : String,
-  target? : @pipeline.Target = Step(1),
+  target~ : @pipeline.Target = Step(1),
 ) -> @lower.BoundPrepared {
   let pipeline = @pipeline.check_with_evidence(
     input_cursor(source),

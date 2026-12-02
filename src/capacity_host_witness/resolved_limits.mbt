@@ -6,10 +6,10 @@ pub(all) struct ResolvedLimitRequest {
 
 ///|
 pub(all) struct ResolvedLimitLimits {
-  max_work : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -17,8 +17,8 @@ pub(all) struct ResolvedLimitLimits {
 pub(all) enum ResolvedLimitIssue {
   InvalidLimits
   BudgetExceeded
-  MissingCandidate(Int, Int)
-  InvalidCandidate(Int, Int)
+  MissingCandidate(Int32, Int32)
+  InvalidCandidate(Int32, Int32)
   ConflictingHostClaim
   Host(Issue)
   Wire(@wire.Issue)
@@ -36,10 +36,10 @@ priv suberror ResolvedLimitStop {
 struct ResolvedLimitExtension {
   sources : HostSources
   limits : Array[@wire.LimitClaim]
-  first_index : Int
-  work : Int
-  bytes : Int
-  nodes : Int
+  first_index : Int32
+  work : Int32
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -115,7 +115,7 @@ fn emit_limit_bytes(
   subject : String,
   enforcement : @wire.Enforcement,
   limits : ResolvedLimitLimits,
-) -> (Bytes, String, Int, Int) raise @encode.EncodeFailure {
+) -> (Bytes, String, Int32, Int32) raise @encode.EncodeFailure {
   let hash = @encode.hashing_writer(
     limits.max_bytes,
     limits.max_nodes,
@@ -149,9 +149,9 @@ fn emit_limit_bytes(
 ///|
 fn emit_prior_limit_bytes(
   value : @wire.LimitClaim,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bytes raise @encode.EncodeFailure {
   let output = @encode.writer(max_bytes, max_nodes, max_depth)
   @wire.emit_limit(value, output)
@@ -162,7 +162,7 @@ fn emit_prior_limit_bytes(
 fn host_wire(
   witness : Witness,
   limits : ResolvedLimitLimits,
-) -> (@wire.WireWitness, Int, Int) raise ResolvedLimitStop {
+) -> (@wire.WireWitness, Int32, Int32) raise ResolvedLimitStop {
   let (bytes, nodes, _) = measure(
     witness,
     limits.max_bytes,
@@ -233,7 +233,7 @@ fn extend_resolved_limits_internal(
     })
   }
   let mut remaining = limits.max_work
-  fn spend(amount : Int) -> Unit raise ResolvedLimitStop {
+  fn spend(amount : Int32) -> Unit raise ResolvedLimitStop {
     if amount < 0 || amount > remaining {
       raise ResolvedLimitStop(BudgetExceeded)
     }
@@ -454,20 +454,23 @@ pub fn resolved_limit_sources(v : ResolvedLimitExtension) -> HostSources {
 }
 
 ///|
-pub fn resolved_limit_count(v : ResolvedLimitExtension) -> Int {
+pub fn resolved_limit_count(v : ResolvedLimitExtension) -> Int32 {
   v.limits.length()
 }
 
 ///|
 pub fn resolved_limit_at(
   v : ResolvedLimitExtension,
-  index : Int,
+  index : Int32,
 ) -> @wire.LimitClaim? {
   v.limits.get(index)
 }
 
 ///|
-pub fn resolved_limit_index(v : ResolvedLimitExtension, index : Int) -> Int? {
+pub fn resolved_limit_index(
+  v : ResolvedLimitExtension,
+  index : Int32,
+) -> Int32? {
   if index < 0 || index >= v.limits.length() {
     None
   } else {
@@ -476,6 +479,8 @@ pub fn resolved_limit_index(v : ResolvedLimitExtension, index : Int) -> Int? {
 }
 
 ///|
-pub fn resolved_limit_usage(v : ResolvedLimitExtension) -> (Int, Int, Int) {
+pub fn resolved_limit_usage(
+  v : ResolvedLimitExtension,
+) -> (Int32, Int32, Int32) {
   (v.work, v.bytes, v.nodes)
 }

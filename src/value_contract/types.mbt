@@ -13,7 +13,7 @@ pub enum Shape {
   Timestamp
   Date
   Json
-  Decimal(precision~ : Int, scale~ : Int)
+  Decimal(precision~ : Int32, scale~ : Int32)
   Array(Contract, max_items~ : Int64?)
   Object(Fields)
   Vector(dimensions~ : Double)
@@ -49,7 +49,7 @@ pub struct Field {
 struct Fields {
   values : Array[Field]
   // Immutable aggregate from the constructor's original UTF-8 admission.
-  name_bytes : Int
+  name_bytes : Int32
 }
 
 ///|
@@ -60,9 +60,9 @@ pub fn fields(value : Fields) -> Array[Field] {
 ///|
 #derive(Eq, Debug)
 pub(all) struct Limits {
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 ///|
@@ -85,7 +85,7 @@ pub(all) enum AdmissionError {
   ContractIssue(
     ContractIssue,
     path~ : Array[@decode.PathSegment],
-    span~ : @span.Span
+    span~ : @span.Span,
   )
 }
 

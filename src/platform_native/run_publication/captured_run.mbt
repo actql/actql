@@ -21,13 +21,13 @@ pub(all) enum NativeCapturedRunPublicationPrimaryIssue {
   TerminalWorkLimit
   Export(@publication_host.PublicationOutputExportIssue)
   Publication(NativeRunPublicationIssue)
-  Output(Int, NativePublicationOutputIssue)
+  Output(Int32, NativePublicationOutputIssue)
   Assembly(NativeRunPublicationAssemblyIssue)
 }
 
 ///|
 pub(all) struct NativeCapturedRunCleanupFailure {
-  result : Int
+  result : Int32
   issue : @store.NativePublicationStoreIssue
 }
 
@@ -39,7 +39,7 @@ pub(all) enum NativeCapturedRunPublicationPreparationIssue {
   Prepare(NativeCapturedRunPublicationPrimaryIssue)
   PrepareCleanup(
     NativeCapturedRunPublicationPrimaryIssue,
-    Array[NativeCapturedRunCleanupFailure]
+    Array[NativeCapturedRunCleanupFailure],
   )
 }
 
@@ -70,7 +70,7 @@ struct NativePreparedCapturedRunPublication {
 fn reclaim_captured_outputs(
   service : NativeRunPublicationService,
   contexts : Array[NativeCapturedResultPublicationContext],
-  count : Int,
+  count : Int32,
 ) -> Array[NativeCapturedRunCleanupFailure] {
   let failures : Array[NativeCapturedRunCleanupFailure] = []
   for result in 0..<count {
@@ -87,7 +87,7 @@ fn reclaim_captured_outputs(
 fn preparation_failure(
   service : NativeRunPublicationService,
   contexts : Array[NativeCapturedResultPublicationContext],
-  persisted : Int,
+  persisted : Int32,
   primary : NativeCapturedRunPublicationPrimaryIssue,
 ) -> NativeCapturedRunPublicationPreparationIssue {
   let cleanup = reclaim_captured_outputs(service, contexts, persisted)
@@ -150,7 +150,7 @@ pub fn prepare_exported_effect_free_run_publication_native(
   results : Array[NativeCapturedResultPublicationContext],
   intent : NativeRunPublicationIntent,
   occurrence : NativeRunPublicationOccurrence,
-  publication? : @local.ClientProgramPublication? = None,
+  publication~ : @local.ClientProgramPublication? = None,
 ) -> Result[
   NativePreparedCapturedRunPublication,
   NativeCapturedRunPublicationPreparationIssue,
@@ -176,9 +176,9 @@ fn prepare_exported_effect_free_original_graph(
   results : Array[NativeCapturedResultPublicationContext],
   intent : NativeRunPublicationIntent,
   occurrence : NativeRunPublicationOccurrence,
-  publication? : @local.ClientProgramPublication? = None,
-  content? : Array[@publication.BoundContentGeneration] = [],
-  work_remaining? : Ref[Int]? = None,
+  publication~ : @local.ClientProgramPublication? = None,
+  content~ : Array[@publication.BoundContentGeneration] = [],
+  work_remaining~ : Ref[Int32]? = None,
 ) -> Result[
   NativePreparedCapturedRunPublication,
   NativeCapturedRunPublicationPreparationIssue,
@@ -399,9 +399,9 @@ pub(all) struct NativeTerminalSerializationRunContext {
 fn prepare_native_terminal_result(
   prepared : @publication_host.PreparedClientProgram,
   output : @execution.CompletedOutput,
-  index : Int,
+  index : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
-  remaining : Ref[Int],
+  remaining : Ref[Int32],
 ) -> Result[
   @publication_host.PublicationOutputExport,
   NativeCapturedRunPublicationPrimaryIssue,
@@ -430,7 +430,7 @@ fn prepare_native_terminal_result(
     if remaining.val <= 0 {
       return Err(TerminalWorkLimit)
     }
-    let granted = Int::min(32, remaining.val)
+    let granted = Int32::min(32, remaining.val)
     let (ready, work, issue) = cursor.advance_progress(granted)
     if work < 0 || work > granted || (!ready && issue is None && work == 0) {
       return Err(TerminalWorkLimit)
@@ -460,7 +460,7 @@ pub fn prepare_native_terminal_serialization_publication(
   intent : NativeRunPublicationIntent,
   occurrence : NativeRunPublicationOccurrence,
   demand : @local.ClientSerializationOutputDemand,
-  work_remaining : Int,
+  work_remaining : Int32,
 ) -> Result[
   NativePreparedCapturedRunPublication,
   NativeCapturedRunPublicationPreparationIssue,

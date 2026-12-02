@@ -91,7 +91,7 @@ fn[I] supplement_request_computation_policies_owned(
   arguments : ProgramCheckArguments,
   environment : @checked.CheckEnvironment,
   evidence : Array[@checked.HostRequestValuePolicyEvidence],
-  count : Int,
+  count : Int32,
 ) -> @checked.CheckEnvironment raise ClientRequestTerminalIssue {
   // Only the input-sized copied proof references need another collection
   // extent. Fixed Environment/control frames use the existing trusted Host

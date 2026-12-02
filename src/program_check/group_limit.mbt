@@ -22,12 +22,12 @@ pub fn group_limit_claim(v : GroupLimit) -> @wire.LimitClaim {
 }
 
 ///|
-pub fn group_limit_proof_count(v : GroupLimit) -> Int {
+pub fn group_limit_proof_count(v : GroupLimit) -> Int32 {
   v.proofs.length()
 }
 
 ///|
-pub fn group_limit_proof_at(v : GroupLimit, index : Int) -> GroupInputProof? {
+pub fn group_limit_proof_at(v : GroupLimit, index : Int32) -> GroupInputProof? {
   v.proofs.get(index)
 }
 
@@ -37,7 +37,7 @@ fn assemble_group_array_limit(
   source : GroupAggregateSource,
   selected : @context.GroupArrayLimit,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> GroupLimit raise UnitBuildFailure {
   let host = publication_host(@context.group_array_limit_host(selected), budget)
   let host_witness = publication_host_wire(host, budget)
@@ -109,7 +109,7 @@ fn assemble_aggregate_limit_claim(
   maximum : Int64,
   unit : String,
   budget : IdentityBudget,
-  preserve_candidate_occurrences? : Bool = false,
+  preserve_candidate_occurrences~ : Bool = false,
 ) -> @wire.LimitClaim raise UnitBuildFailure {
   let max_depth = budget.depth
   identity_sort(candidates, budget)

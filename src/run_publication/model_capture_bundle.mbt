@@ -5,7 +5,7 @@
 struct ModelCaptureStorage {
   mut bundle : RunEvidenceValue?
   mut records : @json.FrozenArray[@json.CanonicalValue]?
-  mut uses : Int
+  mut uses : Int32
 }
 
 ///|
@@ -57,9 +57,9 @@ pub(all) struct ModelCaptureObservation {
 pub fn read_model_capture_bundle(
   wire : String,
   expected_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ModelCaptureBundleRead, RunEvidenceValueIssue] {
   let bundle = match
     admit_run_evidence_value(
@@ -91,7 +91,7 @@ pub fn model_capture_bundle_identity(value : ModelCaptureBundleRead) -> String? 
 }
 
 ///|
-pub fn model_capture_bundle_count(value : ModelCaptureBundleRead) -> Int {
+pub fn model_capture_bundle_count(value : ModelCaptureBundleRead) -> Int32 {
   if value.released {
     return -1
   }
@@ -135,7 +135,7 @@ pub fn release_model_capture_bundle_read(
 /// hashed here: the restoring owner traverses and validates it incrementally.
 pub fn model_capture_bundle_record(
   value : ModelCaptureBundleRead,
-  index : Int,
+  index : Int32,
 ) -> Result[ModelCaptureRecordRead, RunEvidenceValueIssue] {
   guard !value.released &&
     value.storage.records is Some(records) &&

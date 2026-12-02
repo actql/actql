@@ -7,14 +7,14 @@ fn assemble_operation_capacity_limits(
   subject : String,
   scopes : Array[(@wire.LimitClaim, String, String)],
   budget : IdentityBudget,
-  output_guard? : @wire.WireWitness? = None,
-  conversion? : ProofConversion? = None,
+  output_guard~ : @wire.WireWitness? = None,
+  conversion~ : ProofConversion? = None,
 ) -> (Array[@wire.LimitClaim], Array[ReidentifiedStep]) raise UnitBuildFailure {
   let arithmetic = @wire.program_claim_arithmetic(
     @step_bounds.application_claims(applications),
   )
   let proofs : Array[ReidentifiedStep] = []
-  let converted : Map[Int, ReidentifiedStep] = Map([])
+  let converted : Map[Int32, ReidentifiedStep] = Map([])
   let limits : Array[@wire.LimitClaim] = []
   for (original, suffix, unit) in scopes {
     if !physical_equal(@wire.limit_claims(original), arithmetic) {

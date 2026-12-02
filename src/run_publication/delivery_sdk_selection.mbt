@@ -130,10 +130,10 @@ fn seal_local_sdk_result_read_selection(
 pub fn issue_local_sdk_result_read_selection(
   run_policy_profile_cid : String,
   data_policy_cid : String,
-  scope? : LocalSDKResultReadScope = RequestedOriginal,
-  principal? : String = "local-cli",
-  connection? : String = "local",
-  accepted_run_policy? : Bool = false,
+  scope~ : LocalSDKResultReadScope = RequestedOriginal,
+  principal~ : String = "local-cli",
+  connection~ : String = "local",
+  accepted_run_policy~ : Bool = false,
 ) -> Result[LocalSDKResultReadSelection, LocalSDKReadSelectionIssue] {
   if !valid_contract_cid(run_policy_profile_cid) ||
     !valid_contract_cid(data_policy_cid) ||
@@ -206,10 +206,10 @@ pub fn admit_local_sdk_result_read_selection(
   wire : String,
   run_policy_profile_cid : String,
   data_policy_cid : String,
-  principal? : String = "local-cli",
-  connection? : String = "local",
-  permits_accepted_run_policy? : Bool = false,
-  requested_named? : Bool = false,
+  principal~ : String = "local-cli",
+  connection~ : String = "local",
+  permits_accepted_run_policy~ : Bool = false,
+  requested_named~ : Bool = false,
 ) -> Result[LocalSDKResultReadSelection, LocalSDKReadSelectionIssue] {
   if !valid_contract_cid(run_policy_profile_cid) ||
     !valid_contract_cid(data_policy_cid) ||
@@ -285,7 +285,7 @@ pub fn local_sdk_result_read_selection_data_policy_cid(
 /// Parameters for the existing delivery issuer, not an issued read grant.
 pub fn local_sdk_result_read_selection_parameters(
   original : LocalSDKResultReadSelection,
-) -> (String, String, String, String?, String, Int, Int) {
+) -> (String, String, String, String?, String, Int32, Int32) {
   (
     original.principal,
     original.connection,

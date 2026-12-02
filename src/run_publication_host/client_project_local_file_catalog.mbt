@@ -20,7 +20,7 @@ pub struct ClientProjectLocalFileCatalog {
 fn local_file_catalog_wrapper_capacity(
   references : Int64,
   words : Int64,
-  view_slots? : Int64? = None,
+  view_slots~ : Int64? = None,
 ) -> Result[Int64, @row_host.RowHostIssue] {
   let wrapper : @execution.PreparationRepresentationUnits = {
     record_headers: 1L,
@@ -76,7 +76,7 @@ pub fn ClientProjectLocalFiles::prepare_catalog_specification(
   self : Self,
   resolved_root : String,
   limits : @row_host.LocalFileSourceDeclarationLimits,
-  csv_classification? : (String, @environment.DataClassification)? = None,
+  csv_classification~ : (String, @environment.DataClassification)? = None,
 ) -> Result[ClientProjectPreparedLocalFileCatalog, @row_host.RowHostIssue] {
   let selected = match csv_classification {
     None => None
@@ -146,7 +146,7 @@ pub fn ClientProjectPreparedLocalFileCatalog::issue(
 /// The installed source's own transfer ceilings, separate from the Result.
 pub(all) struct ClientProjectLocalCsvSourceLimits {
   max_file_bytes : Int64
-  max_page_bytes : Int
+  max_page_bytes : Int32
   max_files : Int64
   max_page_rows : Int64
 }
@@ -169,7 +169,7 @@ pub struct ClientProjectLocalCsvSource {
   priv original : @acquisition.SourceAcquisition
   priv table : @row_host.LocalCsvTable
   transport : @row_host.LocalCsvPageTransport
-  max_page_bytes : Int
+  max_page_bytes : Int32
 }
 
 ///|
@@ -359,7 +359,7 @@ pub fn ClientProjectLocalCsvSelection::file_locator(
 pub fn ClientProjectLocalCsvSelection::observed_extent_transport(
   self : Self,
   observed_bytes : Int64,
-) -> (@row_host.LocalCsvPageTransport, Int)? {
+) -> (@row_host.LocalCsvPageTransport, Int32)? {
   let source = self.source
   source.table.observed_extent_transport(
     source.transport,
@@ -372,7 +372,7 @@ pub fn ClientProjectLocalCsvSelection::observed_extent_transport(
 pub fn ClientProjectLocalCsvSelection::prepare_response(
   self : Self,
   borrow : @row_host.RowRunResponseBorrow,
-  observed_bytes? : Int64? = None,
+  observed_bytes~ : Int64? = None,
 ) -> Result[
   (String, String, @row_host.LocalCsvWholeResponse),
   @row_host.LocalCsvWholeResponseIssue,

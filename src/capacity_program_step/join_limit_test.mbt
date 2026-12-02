@@ -30,9 +30,9 @@ fn wire_text(wire : @wire.WireWitness) -> String raise {
 // This does not use product output as the expected consumer acceptance result.
 fn join_limit_sources(
   apps : Array[@capacity_program_step.StepBound],
-  mode : Int,
-  limit_steps? : Array[Int] = [0],
-  extra_proofs? : Array[@wire.ProgramProofClaim] = [],
+  mode : Int32,
+  limit_steps~ : Array[Int32] = [0],
+  extra_proofs~ : Array[@wire.ProgramProofClaim] = [],
 ) -> @host.HostSources raise {
   let policy = join_policy()
   let host = @host.create(

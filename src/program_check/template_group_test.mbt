@@ -1,7 +1,7 @@
 ///|
 fn group_template_fixture(
   call : String,
-  parameters? : String = "{}",
+  parameters~ : String = "{}",
 ) -> (
   @syntax.Program,
   @program_check.CheckEnvironment,

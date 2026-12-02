@@ -143,11 +143,11 @@ test "ordinary range binding preserves exact unknown and bounded-work refusals" 
           Program(
             Pipeline(
               _,
-              { kind: Operation(Expression(UnknownField("missing"))), .. }
-            )
-          )
-        )
-      )
+              { kind: Operation(Expression(UnknownField("missing"))), .. },
+            ),
+          ),
+        ),
+      ),
     ),
   )
   assert_true(

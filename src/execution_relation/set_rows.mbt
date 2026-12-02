@@ -1,7 +1,7 @@
 ///|
 /// Admit three simultaneously live schema arrays without multiplying beyond
 /// the remaining structural workspace.
-fn reserve_set_metadata(workspace : RowWorkspace, width : Int) -> Bool {
+fn reserve_set_metadata(workspace : RowWorkspace, width : Int32) -> Bool {
   if width < 0 ||
     workspace.limit < 0 ||
     workspace.live < 0 ||
@@ -19,7 +19,7 @@ fn[L : RelationRows, R : RelationRows] evaluate_set_rows(
   kernel : @lower.PreparedSetKernel,
   left : L,
   right : R,
-  max_rows : Int,
+  max_rows : Int32,
   control : ControlBudget,
   output : ValueBudget,
   workspace : RowWorkspace,
@@ -49,8 +49,8 @@ fn[L : RelationRows, R : RelationRows] evaluate_set_rows(
     return Err(RowLimit)
   }
   let names : Array[String] = []
-  let left_columns : Array[Int] = []
-  let right_columns : Array[Int] = []
+  let left_columns : Array[Int32] = []
+  let right_columns : Array[Int32] = []
   let left_names = left.field_names()
   let right_names = right.field_names()
   for index in 0..<width {
@@ -187,8 +187,8 @@ fn[L : RelationRows, R : RelationRows] evaluate_set_rows(
         @lower.set_kernel_operation(kernel),
         @lower.set_kernel_duplicates(kernel),
       ) {
-      (@set.Except, @set.All) => Int::max(left_count - right_count, 0)
-      (@set.Intersect, @set.All) => Int::min(left_count, right_count)
+      (@set.Except, @set.All) => Int32::max(left_count - right_count, 0)
+      (@set.Intersect, @set.All) => Int32::min(left_count, right_count)
       (@set.Except, @set.Distinct) => if right_count == 0 { 1 } else { 0 }
       (@set.Intersect, @set.Distinct) => if right_count > 0 { 1 } else { 0 }
     }

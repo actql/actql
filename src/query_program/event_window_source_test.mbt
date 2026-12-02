@@ -4,8 +4,8 @@
 fn event_window_control(
   event : Bool,
   body : String,
-  watermark? : String? = None,
-  parameters? : Bool = false,
+  watermark~ : String? = None,
+  parameters~ : Bool = false,
 ) -> @program.Program {
   let boundaries = if event {
     "\"window_start_ms\",\"window_end_ms\""
@@ -90,7 +90,7 @@ fn event_window_common_checked(program : @program.Program) -> Unit raise {
 fn event_window_source(
   event : Bool,
   call : String,
-  watermark? : String? = None,
+  watermark~ : String? = None,
 ) -> String {
   "WITH source_rows AS (SELECT 1 AS event_id, 0 AS occurred_ms UNION ALL SELECT 2, 10), " +
   (if event {

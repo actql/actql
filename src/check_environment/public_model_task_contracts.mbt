@@ -6,19 +6,19 @@ struct PublicModelTaskContract {
   contract : @value_contract.Contract
   wire : String
   cid : String
-  work : Int
-  nodes : Int
-  text : Int
+  work : Int32
+  nodes : Int32
+  text : Int32
 }
 
 ///|
 priv enum PublicTaskTypeFrame {
   Type(@decode.Cursor)
-  Fields(@decode.Cursor, Int, Int)
-  Members(@decode.Cursor, Int, Int, Bool, Bool)
+  Fields(@decode.Cursor, Int32, Int32)
+  Members(@decode.Cursor, Int32, Int32, Bool, Bool)
   Copy(@decode.Cursor)
-  CopyFields(@decode.Cursor, Int, Int)
-  CopyItems(@decode.Cursor, Int, Int)
+  CopyFields(@decode.Cursor, Int32, Int32)
+  CopyItems(@decode.Cursor, Int32, Int32)
   End
 }
 
@@ -29,7 +29,7 @@ priv enum PublicTaskTypeFrame {
 fn public_task_type_wire(
   root : @decode.Cursor,
   b : ModelTaskBudget,
-) -> (String, Int, Int) raise ModelTaskStop {
+) -> (String, Int32, Int32) raise ModelTaskStop {
   let count = match @decode.object_length(root) {
     Some(n) if n <= b.limits.bodies.max_members => n
     Some(_) => model_task_fail(TaskLimit, root)
@@ -284,7 +284,7 @@ pub fn public_model_task_contract_schema(
 ///|
 pub fn public_model_task_contract_usage(
   value : PublicModelTaskContract,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.work, value.nodes, value.text)
 }
 

@@ -21,7 +21,7 @@ pub(all) struct NormalizationConstructionExtent {
 /// One original input is normalized at a time. A caller retaining multiple
 /// returned Strings must also retain their cumulative text and references.
 pub fn nfc_lf_construction_extent(
-  max_input_utf16_units : Int,
+  max_input_utf16_units : Int32,
 ) -> NormalizationConstructionExtent? {
   if max_input_utf16_units < 0 {
     return None
@@ -95,7 +95,7 @@ let nfc_output_utf16_expansion : Int64 = canonical_decomposition_max_utf16_expan
 /// Strings, arrays and controls remain here. The output bound is still exposed
 /// for correspondence; it is not additional scratch storage.
 pub fn nfc_lf_construction_scratch_extent(
-  max_input_utf16_units : Int,
+  max_input_utf16_units : Int32,
 ) -> NormalizationConstructionExtent? {
   guard nfc_lf_construction_extent(max_input_utf16_units) is Some(value) else {
     return None

@@ -27,14 +27,14 @@ priv struct BoundedAppendState {
   mut port : TrustedOutputPort[Unit]?
   mut port_preparation : TrustedOutputPreparation?
   mut names : Array[String]
-  mut left_columns : Array[Int]
-  mut right_columns : Array[Int]
+  mut left_columns : Array[Int32]
+  mut right_columns : Array[Int32]
   mut phase : BoundedAppendPhase
-  mut field : Int
+  mut field : Int32
   mut on_left : Bool
-  mut left_row : Int
-  mut right_row : Int
-  mut column : Int
+  mut left_row : Int32
+  mut right_row : Int32
+  mut column : Int32
   mut checked_row : Array[@admitted.Value]
   mut output_recheck : @admitted.RecheckCursor?
   mut output_charge : BoundedOutputRowCharge?
@@ -78,8 +78,8 @@ pub enum BoundedAppendPoll {
 ///|
 fn bounded_append_failure(
   issue : BoundedAppendIssue,
-  progress : Int,
-  work : Int,
+  progress : Int32,
+  work : Int32,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedAppendIssue] {
   @bounded.Failed(issue, progress, work)
 }
@@ -120,7 +120,7 @@ fn cleanup_bounded_append_state(state : BoundedAppendState) -> Bool {
 ///|
 fn bounded_append_step(
   state : BoundedAppendState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedAppendIssue] {
   let mut used = 0
@@ -397,13 +397,13 @@ pub fn start_bounded_append(
   generated : GeneratedSequence,
   left : ProducerRead,
   right : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   output_values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedAppendExecution, BoundedAppendIssue] {
   if max_rows < 0 ||
     max_work < 0 ||
@@ -529,7 +529,7 @@ pub fn start_bounded_append(
 ///|
 pub fn advance_bounded_append(
   value : BoundedAppendExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedAppendPoll, BoundedAppendIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

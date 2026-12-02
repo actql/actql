@@ -3,10 +3,10 @@
 pub(all) enum ApplicationIssue {
   InvalidLimits
   WorkLimit
-  ForeignApplication(Int)
-  DuplicateApplication(Int)
-  MissingApplication(Int)
-  ForeignDependency(Int, Int)
+  ForeignApplication(Int32)
+  DuplicateApplication(Int32)
+  MissingApplication(Int32)
+  ForeignDependency(Int32, Int32)
 }
 
 ///|
@@ -15,11 +15,11 @@ pub(all) enum ApplicationIssue {
 struct Applications {
   claims : @wire.ProgramClaims
   entries : Array[StepBound?]
-  mut remaining : Int
-  mut work : Int
+  mut remaining : Int32
+  mut work : Int32
   producers : Array[Applications]
-  input_usage : Int
-  operand_usage : Int
+  input_usage : Int32
+  operand_usage : Int32
 }
 
 ///|
@@ -28,8 +28,8 @@ struct Applications {
 pub fn check_applications(
   claims : @wire.ProgramClaims,
   applications : Array[StepBound],
-  max_work~ : Int,
-  producers? : Array[Applications] = [],
+  max_work~ : Int32,
+  producers~ : Array[Applications] = [],
 ) -> Result[Applications, ApplicationIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -173,24 +173,27 @@ pub fn check_applications(
 ///|
 /// Input-link work: preparation includes rejected candidates; a caller-supplied
 /// collection reports its supplied applications' checked traversal usage.
-pub fn application_input_work(v : Applications) -> Int {
+pub fn application_input_work(v : Applications) -> Int32 {
   v.input_usage
 }
 
 ///|
-pub fn application_operand_work(v : Applications) -> Int {
+pub fn application_operand_work(v : Applications) -> Int32 {
   v.operand_usage
 }
 
 ///|
 /// Exact previously checked collections used for external input occurrences.
 /// An enclosing closure must register these owners, not just equal claim CIDs.
-pub fn application_producer_count(v : Applications) -> Int {
+pub fn application_producer_count(v : Applications) -> Int32 {
   v.producers.length()
 }
 
 ///|
-pub fn application_producer_at(v : Applications, index : Int) -> Applications? {
+pub fn application_producer_at(
+  v : Applications,
+  index : Int32,
+) -> Applications? {
   v.producers.get(index)
 }
 
@@ -200,17 +203,17 @@ pub fn application_claims(v : Applications) -> @wire.ProgramClaims {
 }
 
 ///|
-pub fn application_at(v : Applications, index : Int) -> StepBound? {
+pub fn application_at(v : Applications, index : Int32) -> StepBound? {
   v.entries.get(index).bind(x => x)
 }
 
 ///|
 /// Nonordinary sources, including mixed preflight claims, still need consumers.
-pub fn remaining_source_count(v : Applications) -> Int {
+pub fn remaining_source_count(v : Applications) -> Int32 {
   v.remaining
 }
 
 ///|
-pub fn application_work(v : Applications) -> Int {
+pub fn application_work(v : Applications) -> Int32 {
   v.work
 }

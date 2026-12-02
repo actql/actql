@@ -3,9 +3,9 @@
 // is borrowed from its funded reader; exact UTF-8 length needs no encoded copy.
 fn client_project_admission_geometry(
   wire : String,
-  max_bytes : Int,
-  max_nodes? : Int = 2147483647,
-) -> (Int, Int, Int)? {
+  max_bytes : Int32,
+  max_nodes~ : Int32 = 2147483647,
+) -> (Int32, Int32, Int32)? {
   guard @scalar.admit_utf8_length(wire, max_bytes) is Ok(bytes) else {
     return None
   }
@@ -35,16 +35,16 @@ fn client_project_admission_geometry(
       quoted = true
     } else if unit == 123 || unit == 91 {
       depth += 1
-      maximum = Int::max(maximum, depth)
+      maximum = Int32::max(maximum, depth)
     } else if unit == 125 || unit == 93 {
-      depth = Int::max(0, depth - 1)
+      depth = Int32::max(0, depth - 1)
     }
   }
   Some(
     (
       bytes,
-      Int64::min(Int::min(bytes, max_nodes).to_int64(), nodes).to_int(),
-      Int::min(16, Int::max(1, maximum)),
+      Int64::min(Int32::min(bytes, max_nodes).to_int64(), nodes).to_int(),
+      Int32::min(16, Int32::max(1, maximum)),
     ),
   )
 }
@@ -57,7 +57,7 @@ fn client_project_admission_construction_inventory(
   guard client_project_admission_geometry(wire, 65536)
     is Some((bytes, nodes, depth)) &&
     @decode.preserving_json_admission_construction_inventory(
-      Int::max(1, bytes),
+      Int32::max(1, bytes),
       nodes,
       depth,
     )

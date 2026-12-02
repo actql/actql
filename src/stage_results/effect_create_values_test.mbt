@@ -1,8 +1,11 @@
 ///|
 fn explicit_create_values_bindings(
   values : String,
-  amount_nullable? : Bool = false,
-) -> Result[@stage_results.EffectResultBindings, @stage_results.EffectResultBindingIssue] {
+  amount_nullable~ : Bool = false,
+) -> Result[
+  @stage_results.EffectResultBindings,
+  @stage_results.EffectResultBindingIssue,
+] {
   let effects = "{\"create\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"r\"},\"values\":" +
     values +
     "}}}"
@@ -13,11 +16,14 @@ fn explicit_create_values_bindings(
 ///|
 fn explicit_create_values_rules(
   values : String,
-  required? : String = "[]",
-  amount_nullable? : Bool = false,
-  target_nullable? : Bool = true,
-  permission_fields? : String = "[\"Name\"]",
-) -> Result[@stage_results.EffectMappingRules, @stage_results.EffectMappingRuleIssue] {
+  required~ : String = "[]",
+  amount_nullable~ : Bool = false,
+  target_nullable~ : Bool = true,
+  permission_fields~ : String = "[\"Name\"]",
+) -> Result[
+  @stage_results.EffectMappingRules,
+  @stage_results.EffectMappingRuleIssue,
+] {
   let bindings = explicit_create_values_bindings(values, amount_nullable~).unwrap()
   let mappings = effect_mapping_shape_fixture_with_body(
     "[{\"effect_kind\":\"create\",\"permissions\":[\"scope:create\"],\"selector_class\":\"none\",\"write_fields\":" +
@@ -36,7 +42,9 @@ test "explicit create values retain the original Mapping without requiring its u
   let rules = explicit_create_values_rules("{\"Name\":{\"field\":\"amount\"}}").unwrap()
   let rule = @stage_results.effect_mapping_rule_at(rules, 0).unwrap()
   assert_true(@stage_results.effect_mapping_rule_row_fields(rule) is None)
-  let mapping = @stage_results.effect_mapping_shape_contract(@stage_results.effect_mapping_rule_effect(rule))
+  let mapping = @stage_results.effect_mapping_shape_contract(
+    @stage_results.effect_mapping_rule_effect(rule),
+  )
   let original_rows = @environment.check_mapping_row_fields(mapping, 100).unwrap()
   assert_eq(
     @environment.mapping_row_fields_source_at(original_rows, 0),
@@ -46,7 +54,9 @@ test "explicit create values retain the original Mapping without requiring its u
     rules,
     effect_mapping_literal_limits(),
   ).unwrap()
-  let terminal = @stage_results.effect_create_row_terminal_for_member(rules, 0, 1, 100)
+  let terminal = @stage_results.effect_create_row_terminal_for_member(
+      rules, 0, 1, 100,
+    )
     .unwrap()
     .unwrap()
   assert_eq(
@@ -114,7 +124,9 @@ test "explicit create literals use the same checked value and original rule" {
     ),
     InlineCreate,
   )
-  let terminal = @stage_results.effect_create_row_terminal_for_member(rules, 0, 1, 100)
+  let terminal = @stage_results.effect_create_row_terminal_for_member(
+      rules, 0, 1, 100,
+    )
     .unwrap()
     .unwrap()
   let row = effect_plan_test_row("{\"amount\":7}")
@@ -154,7 +166,9 @@ test "explicit create omission is not null or the original Mapping default" {
     Permission(@environment.NoMatchingRule),
   )
   let rules = explicit_create_values_rules("{}", permission_fields="[]").unwrap()
-  let terminal = @stage_results.effect_create_row_terminal_for_member(rules, 0, 0, 100)
+  let terminal = @stage_results.effect_create_row_terminal_for_member(
+      rules, 0, 0, 100,
+    )
     .unwrap()
     .unwrap()
   let literals = @stage_results.admit_effect_mapping_literals(
@@ -181,7 +195,9 @@ test "explicit create omission is not null or the original Mapping default" {
     MissingRequiredField("Name"),
   )
   let rules = explicit_create_values_rules("{\"Name\":{\"literal\":null}}").unwrap()
-  let terminal = @stage_results.effect_create_row_terminal_for_member(rules, 0, 1, 100)
+  let terminal = @stage_results.effect_create_row_terminal_for_member(
+      rules, 0, 1, 100,
+    )
     .unwrap()
     .unwrap()
   let literals = @stage_results.admit_effect_mapping_literals(
@@ -210,7 +226,9 @@ test "explicit create projection retains finite field work and output limits" {
     @stage_results.effect_create_row_terminal_for_member(rules, 0, 0, 100).unwrap_err(),
     Terminal(FieldLimit),
   )
-  let terminal = @stage_results.effect_create_row_terminal_for_member(rules, 0, 1, 100)
+  let terminal = @stage_results.effect_create_row_terminal_for_member(
+      rules, 0, 1, 100,
+    )
     .unwrap()
     .unwrap()
   let literals = @stage_results.admit_effect_mapping_literals(
@@ -238,7 +256,9 @@ test "explicit create source null uses its target Contract rather than unselecte
     "{\"Name\":{\"field\":\"amount\"}}",
     amount_nullable=true,
   ).unwrap()
-  let terminal = @stage_results.effect_create_row_terminal_for_member(rules, 0, 1, 100)
+  let terminal = @stage_results.effect_create_row_terminal_for_member(
+      rules, 0, 1, 100,
+    )
     .unwrap()
     .unwrap()
   let literals = @stage_results.admit_effect_mapping_literals(

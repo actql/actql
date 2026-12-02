@@ -47,7 +47,7 @@ pub fn checked_text_value(
 }
 
 ///|
-fn timestamp_digits(text : String, start : Int, end : Int) -> Int? {
+fn timestamp_digits(text : String, start : Int32, end : Int32) -> Int32? {
   if start < 0 || end < start || end > text.length() {
     return None
   }
@@ -67,11 +67,11 @@ fn timestamp_digits(text : String, start : Int, end : Int) -> Int? {
 #derive(Eq, Debug)
 pub struct TimestampInstant {
   seconds : Int64
-  nanoseconds : Int
+  nanoseconds : Int32
 }
 
 ///|
-fn timestamp_leap_year(year : Int) -> Bool {
+fn timestamp_leap_year(year : Int32) -> Bool {
   year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
 }
 
@@ -79,12 +79,12 @@ fn timestamp_leap_year(year : Int) -> Bool {
 /// Check decoded UTC components before a caller constructs timestamp text.
 /// This is the same calendar domain as the canonical Value reader.
 pub fn timestamp_components_valid(
-  year : Int,
-  month : Int,
-  day : Int,
-  hour : Int,
-  minute : Int,
-  second : Int,
+  year : Int32,
+  month : Int32,
+  day : Int32,
+  hour : Int32,
+  minute : Int32,
+  second : Int32,
 ) -> Bool {
   if year < 0 ||
     year > 9999 ||
@@ -174,7 +174,7 @@ pub fn timestamp_epoch_milliseconds(text : String) -> Int64? {
 /// Exact chronological order for canonical UTC Values. The fixed calendar
 /// prefix orders chronologically; virtual fractional zeros avoid comparing Z
 /// against a finer fractional digit. No replacement Value or CID is issued.
-pub fn compare_timestamp_text(left : String, right : String) -> Int? {
+pub fn compare_timestamp_text(left : String, right : String) -> Int32? {
   guard timestamp_instant(left) is Some(a) &&
     timestamp_instant(right) is Some(b) else {
     return None
@@ -421,7 +421,7 @@ pub fn epoch_milliseconds_timestamp(milliseconds : Int64) -> String? {
 /// Format an exact instant in the existing canonical UTC Value domain.
 /// Arbitrary input is range checked before multiplication; no epoch-nanosecond
 /// Int64 or floating point intermediate is used.
-pub fn epoch_parts_timestamp(seconds : Int64, nanoseconds : Int) -> String? {
+pub fn epoch_parts_timestamp(seconds : Int64, nanoseconds : Int32) -> String? {
   if seconds < -62167219200L ||
     seconds > 253402300799L ||
     nanoseconds < 0 ||

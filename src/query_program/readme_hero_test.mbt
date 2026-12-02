@@ -56,7 +56,9 @@ fn readme_hero_text() -> String {
 }
 
 ///|
-fn readme_hero_inputs(proven_keys? : Bool = true) -> Array[@query_program.Input] {
+fn readme_hero_inputs(
+  proven_keys~ : Bool = true,
+) -> Array[@query_program.Input] {
   let declarations = [
     (
       "salesforce.accounts",
@@ -99,7 +101,7 @@ fn readme_hero_inputs(proven_keys? : Bool = true) -> Array[@query_program.Input]
 ///|
 fn readme_hero_context(
   environment : @check.CheckEnvironment,
-  proven_keys? : Bool = true,
+  proven_keys~ : Bool = true,
 ) -> @query_program.Context {
   {
     ..infer_member_context(environment),

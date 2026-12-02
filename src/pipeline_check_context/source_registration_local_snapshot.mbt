@@ -22,14 +22,14 @@ pub fn source_registration_local_snapshot_limits(
 /// take/clear; no parse/schema work or writer measurement is substituted.
 pub fn source_registration_local_snapshot_work(
   read : SourceRegistrationRead,
-) -> Int? {
+) -> Int32? {
   read.local_snapshot_work
 }
 
 ///|
 pub fn source_registration_local_snapshots_work_bound(
   read : SourceRegistrationRead,
-) -> Int? {
+) -> Int32? {
   read.local_child.bind(@local_inputs.local_environment_snapshots_work_bound)
 }
 

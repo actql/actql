@@ -65,7 +65,9 @@ test "WITH current computed-object-property public source parses" {
       "WITH objects AS (SELECT id, CASE WHEN id = 1 THEN @p1 WHEN id = 2 THEN @p2 WHEN id = 3 THEN @p3 ELSE @p4 END AS payload, CASE WHEN id = 1 THEN @o1 WHEN id = 2 THEN @o2 WHEN id = 3 THEN @o3 ELSE @o4 END AS other FROM records WHERE id > 0) (WITH chosen AS (SELECT id, payload FROM objects EXCEPT DISTINCT SELECT id, payload FROM objects WHERE id <> 1) SELECT id, payload.SCORE AS score FROM chosen ORDER BY id)",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -89,7 +91,9 @@ test "WITH current distinct-aggregate-order public source parses" {
       "WITH limited AS (FROM records |> WHERE id > 0 |> ASSERT UNIQUE BY (id) |> ORDER BY id |> LIMIT 4) , pair AS (SELECT id, COALESCE(amount, 0) AS x FROM limited) SELECT ARRAY_AGG(DISTINCT x IGNORE NULLS ORDER BY p.x DESC) AS items FROM pair AS p WHERE x >= 10",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -105,7 +109,9 @@ test "WITH current distinct-array-reference-key public source parses" {
       "WITH limited AS (FROM records |> WHERE id > 0 |> ASSERT UNIQUE BY (id) |> ORDER BY id |> LIMIT 4) , pair AS (SELECT id, COALESCE(amount, 0) AS x FROM limited) SELECT ARRAY_AGG(DISTINCT x IGNORE NULLS ORDER BY p.x DESC) AS items FROM pair AS p WHERE x >= 10",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -140,7 +146,9 @@ test "WITH current full-join-scope public source parses" {
       "WITH base AS (FROM records |> ASSERT UNIQUE BY (id)) , lefts AS (FROM base |> WHERE id <= 2) , rights AS (FROM base |> WHERE id >= 2) SELECT id, l.id AS lid, r.id AS rid FROM lefts AS l FULL JOIN rights AS r USING (id) MAX_OUTPUT_ROWS 10 ORDER BY id",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -163,7 +171,9 @@ test "WITH current graph-abbreviated-edge public source parses" {
       "WITH objects AS (SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item) , links AS (SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@rEdges) AS link) , other_links AS (SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@sEdges) AS link) , g AS (GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, other_links AS F KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL S NO PROPERTIES))) FROM GRAPH g |> MATCH p = ACYCLIC (a:Node WHERE id = 1)-{0,2}(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -183,7 +193,9 @@ test "WITH current graph-any-direction public source parses" {
       "WITH objects AS (SELECT item.id AS id, item.payload AS payload FROM UNNEST(@nodes) AS item) , links AS (SELECT link.key AS key, link.src AS src, link.dst AS dst FROM UNNEST(@edges) AS link) , g AS (GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Node PROPERTIES ALL COLUMNS) EDGE TABLES (links AS E KEY (key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (key)))) FROM GRAPH g |> MATCH p = ACYCLIC (a:Node WHERE id = 1)-[:R]-{0,2}(b:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -197,7 +209,9 @@ test "WITH current graph-difference public source parses" {
       "WITH n AS (SELECT 1 AS node_key) , g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node NO PROPERTIES))) FROM g |> graph_diff(with: g) |> WHERE FALSE |> SELECT delta |> RESULT changes",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -221,7 +235,9 @@ test "WITH current graph-edge-predicate public source parses" {
       "WITH n AS (SELECT 1 AS id) , e AS (SELECT 10 AS edge_key, 1 AS src, 1 AS dst, 10 AS weight, @a AS payload UNION ALL SELECT 11 AS edge_key, 1 AS src, 1 AS dst, 20 AS weight, @b AS payload UNION ALL SELECT 12 AS edge_key, 1 AS src, 1 AS dst, CAST(NULL AS FLOAT64) AS weight, @c AS payload) , g AS (GRAPH (NODE TABLES (n AS N KEY (id) LABEL Node NO PROPERTIES) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R PROPERTIES (weight, payload)))) FROM GRAPH g |> MATCH p = ACYCLIC (:Node)-[:R WHERE weight > 10]->{0,2}(:Node) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT paths",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -236,7 +252,9 @@ test "WITH current graph-equality public source parses" {
       "WITH n AS (SELECT 1 AS node_key, 7 AS p) , g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (p)))) FROM g |> graphs_equal(with: g) |> WHERE FALSE |> SELECT equal |> RESULT comparison",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -249,7 +267,9 @@ test "WITH current graph-graft public source parses" {
       "WITH n AS (SELECT 7 AS part, 1 AS node_key, 7 AS p) , e AS (SELECT 7 AS part, 11 AS edge_key, 1 AS src_key, 1 AS dst_key, 5 AS w UNION ALL SELECT 7 AS part, 10 AS edge_key, 1 AS src_key, 1 AS dst_key, 2 AS w) , g AS (GRAPH (NODE TABLES (n AS N KEY (part, node_key) LABEL Person PROPERTIES (p)) EDGE TABLES (e AS E KEY (part, edge_key) SOURCE KEY (part, src_key) REFERENCES N DESTINATION KEY (part, dst_key) REFERENCES N LABEL R PROPERTIES (w)))) FROM g |> graft_graph(with: g) |> edge_rows() |> WHERE w > 2 |> SELECT edge_key, w |> ORDER BY edge_key |> RESULT selected",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -271,7 +291,9 @@ test "WITH current graph-hop-node-predicate public source parses" {
       "WITH n AS (SELECT 1 AS id, 20 AS score) , e AS (SELECT 10 AS key, 1 AS src, 1 AS dst) , g AS (GRAPH (NODE TABLES (n AS S KEY (id) LABEL Start NO PROPERTIES, n AS T KEY (id) LABEL Target PROPERTIES (score)) EDGE TABLES (e AS E KEY (key) SOURCE KEY (src) REFERENCES S DESTINATION KEY (dst) REFERENCES T LABEL R NO PROPERTIES))) FROM GRAPH g |> MATCH p = WALK (:Start)-[:R]->(b:Target WHERE b.score > 10) |> SELECT PATH_LENGTH(p) AS depth |> ORDER BY depth |> RESULT matched",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -294,7 +316,9 @@ test "WITH current graph-match public source parses" {
       "WITH n AS (SELECT 2 AS node_key, @a AS p UNION ALL SELECT 1 AS node_key, @b AS p UNION ALL SELECT 3 AS node_key, @c AS p) , e AS (SELECT 11 AS edge_key, 1 AS src_key, 2 AS dst_key, 10 AS weight UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 2 AS dst_key, 20 AS weight) , g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Person PROPERTIES (node_key, p)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R PROPERTIES (edge_key, weight)))) FROM g |> match_edges(definition: 'E', label: 'R', where: {gt: [{field: `weight`}, {literal: 10}]}, fields: [`weight`, `edge_key`]) |> SELECT weight, edge_key |> ORDER BY edge_key |> RESULT matched",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -330,7 +354,9 @@ test "WITH current graph-projection-property public source parses" {
       "WITH objects AS (SELECT 2 AS id, @a AS payload UNION ALL SELECT 1 AS id, @b AS payload UNION ALL SELECT 3 AS id, @c AS payload UNION ALL SELECT 4 AS id, @d AS payload) , g AS (GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Person PROPERTIES (id, payload)))) FROM GRAPH g |> MATCH WALK (a:Person) |> WHERE a.payload.SCORE > 100 |> SELECT a.id AS id, a.payload.SCORE AS score |> ORDER BY id |> RESULT matched",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -362,7 +388,9 @@ test "WITH current graph-property-predicate public source parses" {
       "WITH objects AS (SELECT 2 AS id, @a AS payload UNION ALL SELECT 1 AS id, @b AS payload UNION ALL SELECT 3 AS id, @c AS payload UNION ALL SELECT 4 AS id, @d AS payload) , g AS (GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Person PROPERTIES (id, payload)))) FROM GRAPH g |> MATCH WALK (a:Person WHERE payload.score > @min) |> SELECT a.id AS id |> ORDER BY id |> RESULT matched",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -378,7 +406,9 @@ test "WITH current graph-reach public source parses" {
       "WITH n AS (SELECT node_key, node_key AS seed FROM UNNEST([3, 2, 1]) node_key) , e AS (SELECT 13 AS edge_key, 2 AS src, 3 AS dst UNION ALL SELECT 12 AS edge_key, 1 AS src, 1 AS dst UNION ALL SELECT 11 AS edge_key, 1 AS src, 2 AS dst UNION ALL SELECT 10 AS edge_key, 1 AS src, 2 AS dst) , g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (seed)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES))) , reached AS (FROM g |> reach(start: {where: 'seed = 1'}, direction: 'in', max_depth: 2)) FROM reached |> SELECT depth |> ORDER BY depth |> RESULT reached",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -399,7 +429,9 @@ test "WITH current graph-relation-join public source parses" {
       "WITH n AS (SELECT 1 AS node_key) , g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node NO PROPERTIES))) , r AS (SELECT 20 AS tag UNION ALL SELECT 10 AS tag) FROM g |> graph_diff(with: g) |> AS l |> CROSS JOIN r AS rr MAX_OUTPUT_ROWS 10 |> SELECT l.delta AS value, rr.tag AS tag |> ORDER BY tag",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -424,7 +456,9 @@ test "WITH current graph-subtraction public source parses" {
       "WITH n AS (SELECT 7 AS part, 1 AS node_key, CAST(NULL AS FLOAT64) AS p) , e AS (SELECT 7 AS part, 11 AS edge_key, 1 AS src_key, 1 AS dst_key, 5 AS w UNION ALL SELECT 7 AS part, 10 AS edge_key, 1 AS src_key, 1 AS dst_key, 2 AS w) , g AS (GRAPH (NODE TABLES (n AS N KEY (part, node_key) LABEL Person PROPERTIES (p)) EDGE TABLES (e AS E KEY (part, edge_key) SOURCE KEY (part, src_key) REFERENCES N DESTINATION KEY (part, dst_key) REFERENCES N LABEL R PROPERTIES (w)))) FROM g |> subtract_graphs(with: g) |> node_rows() |> SELECT p, part, node_key, labels |> ORDER BY node_key |> RESULT nodes",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -447,7 +481,9 @@ test "WITH current graph-traverse-path public source parses" {
       "WITH n AS (SELECT 1 AS node_key) , e AS (SELECT 10 AS edge_key, 1 AS src, 1 AS dst) , f AS (SELECT 11 AS edge_key, 1 AS src, 1 AS dst) , g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node NO PROPERTIES) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES, f AS F KEY (edge_key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES))) , seeds AS (FROM g |> node_rows() |> SELECT id AS element) FROM g |> TRAVERSE(START: {FROM: seeds, ID: `element`}, HOPS: [{DIRECTION: 'out', EDGE_TYPES: ['R'], NODE_WHERE: {literal: true}}, {DIRECTION: 'out', EDGE_WHERE: {literal: false}}], PATH_MODE: 'trail', EMIT: 'paths', MAX_OUTPUT_ROWS: 10) |> SELECT start_id, end_id, hop_count, node_ids, edge_ids |> RESULT paths",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -472,7 +508,9 @@ test "WITH current graph-union public source parses" {
       "WITH n AS (SELECT 7 AS part, 1 AS node_key, 7 AS p) , e AS (SELECT 7 AS part, 11 AS edge_key, 1 AS src_key, 1 AS dst_key, 5 AS w UNION ALL SELECT 7 AS part, 10 AS edge_key, 1 AS src_key, 1 AS dst_key, 2 AS w) , g AS (GRAPH (NODE TABLES (n AS N KEY (part, node_key) LABEL Person PROPERTIES (p)) EDGE TABLES (e AS E KEY (part, edge_key) SOURCE KEY (part, src_key) REFERENCES N DESTINATION KEY (part, dst_key) REFERENCES N LABEL R PROPERTIES (w)))) FROM g |> union_graphs(with: [g, g], merge: {node_properties: {p: 'number_sum'}, edge_properties: {w: 'number_sum'}}) |> edge_rows(definition: 'E') |> WHERE w > 10 |> SELECT edge_key, w |> ORDER BY edge_key |> LIMIT 1 |> RESULT selected",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -647,7 +685,9 @@ test "WITH current group-property public source parses" {
       "WITH objects AS (SELECT 2 AS id, @a AS payload, @oa AS other UNION ALL SELECT 1 AS id, @b AS payload, @ob AS other UNION ALL SELECT 3 AS id, @c AS payload, @oc AS other UNION ALL SELECT 4 AS id, @d AS payload, @od AS other UNION ALL SELECT 5 AS id, @e AS payload, @oe AS other) SELECT payload.score + 1 AS bucket, COUNT(*) + (payload.score + 1) + (objects.payload.score + 1) AS n FROM objects GROUP BY payload.score + 1 ORDER BY bucket",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -663,7 +703,9 @@ test "WITH current group-select-scope public source parses" {
       "WITH colliding AS (SELECT amount AS x, id AS aql_group_key_0 FROM records WHERE id > 0) SELECT x + 1 AS bucket, COUNT(*) AS n FROM colliding GROUP BY x + 1 ORDER BY bucket",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -682,7 +724,9 @@ test "WITH current join-property public source parses" {
       "WITH seed AS (SELECT 1 AS unit) , objects AS (SELECT 2 AS id, @a AS payload FROM seed UNION ALL SELECT 1 AS id, @b AS payload FROM seed UNION ALL SELECT 3 AS id, @c AS payload FROM seed) , others AS (SELECT 1 AS id, @oa AS other FROM seed UNION ALL SELECT 2 AS id, @ob AS other FROM seed UNION ALL SELECT 3 AS id, @oc AS other FROM seed UNION ALL SELECT 2 AS id, @od AS other FROM seed) FROM objects AS l |> WHERE l.payload.score > 15 |> JOIN others AS r ON l.id = r.id MAX_OUTPUT_ROWS 12 |> SELECT l.id, r.other.score",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -694,7 +738,9 @@ test "WITH current limit-parameter public source parses" {
       "WITH selected AS (SELECT amount, id FROM records WHERE id > 0) , keys AS (SELECT 1 AS id UNION ALL SELECT 2 AS id UNION ALL SELECT 3 AS id) SELECT l.amount AS amount, l.id AS id FROM selected AS l JOIN keys AS r ON l.id = r.id MAX_OUTPUT_ROWS 10 ORDER BY id LIMIT @count OFFSET @skip",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -715,7 +761,9 @@ test "WITH current subgraph public source parses" {
       "WITH n AS (SELECT 1 AS node_key, 7 AS p) , g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)))) FROM g |> subgraph(nodes: {ids: [{definition: \"N\", domain: \"sha256:ab0669136910007a19ecef7c70e8cb975c8b68b0760ae1fd00216d346f35ccf0\", key: [1], key_types: [{kind: \"number\"}]}]}) |> node_rows() |> SELECT node_key, p |> ORDER BY node_key |> RESULT answer",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -731,6 +779,8 @@ test "WITH current traversal-join public source parses" {
       "WITH n AS (SELECT 1 AS node_key) , e AS (SELECT 11 AS edge_key, 1 AS src_key, 1 AS dst_key UNION ALL SELECT 10 AS edge_key, 1 AS src_key, 1 AS dst_key) , r AS (SELECT 2 AS depth, 20 AS tag UNION ALL SELECT 2 AS depth, 10 AS tag) , g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node NO PROPERTIES) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src_key) REFERENCES N DESTINATION KEY (dst_key) REFERENCES N LABEL R NO PROPERTIES))) , seeds AS (FROM g |> node_rows() |> SELECT id AS element) FROM g |> traverse(start: {from: seeds, id: `element`}, direction: 'out', min_hops: 2, max_hops: 2, path_mode: 'trail', emit: 'nodes', max_output_rows: 10) |> AS v |> JOIN r AS rr ON v.depth = rr.depth MAX_OUTPUT_ROWS 10 |> SELECT v.depth AS depth, rr.tag AS tag |> ORDER BY depth, tag |> SELECT tag, depth",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }

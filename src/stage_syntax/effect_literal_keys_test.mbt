@@ -37,7 +37,10 @@ fn effect_key_payload(
   kind : String,
   slot : String,
 ) -> @wire.Cursor raise {
-  let effects = effect_key_member(@stage_syntax.stage_body(@stage_syntax.stages(program)[0]), "effects")
+  let effects = effect_key_member(
+    @stage_syntax.stage_body(@stage_syntax.stages(program)[0]),
+    "effects",
+  )
   assert_eq(@wire.field_at(effects, 0).unwrap().0, "é")
   let fields = effect_key_member(
     effect_key_member(effect_key_member(effects, "é"), kind),
@@ -82,7 +85,11 @@ test "Program Effect literal payload keys retain exact Unicode and line endings 
         assert_eq(@wire.object_field_names(nested).unwrap(), ["e\u0301", "é"])
         let writer = @encode.writer(10000, 1000, 30)
         @stage_syntax.emit_program_source(program, writer)
-        let roundtrip = @stage_syntax.parse(@encode.finish(writer), limits(), format=Json).unwrap()
+        let roundtrip = @stage_syntax.parse(
+          @encode.finish(writer),
+          limits(),
+          format=Json,
+        ).unwrap()
         assert_eq(
           @wire.object_field_names(effect_key_payload(roundtrip, kind, slot)).unwrap(),
           keys,
@@ -130,7 +137,11 @@ test "Program Effect retention is anchored to exact set and input literal positi
     ] {
     for format in [@stage_syntax.Format::Json, @stage_syntax.Format::Yaml] {
       assert_true(
-        @stage_syntax.parse(effect_key_source(effects, format), limits(), format~)
+        @stage_syntax.parse(
+          effect_key_source(effects, format),
+          limits(),
+          format~,
+        )
         is Err(Parse({ issue: DuplicateKey("é"), .. })),
       )
     }
@@ -162,7 +173,12 @@ test "Program Effect exact duplicate rejection keeps decoded paths and original 
       effect_key_declaration("update", "set", "{\"e\\u0301\":1,\"é\":2}"),
       format,
     )
-    let error = @stage_syntax.parse(text, limits(), format~, source_path="effect.aql").unwrap_err()
+    let error = @stage_syntax.parse(
+      text,
+      limits(),
+      format~,
+      source_path="effect.aql",
+    ).unwrap_err()
     guard error is Parse(error) else { fail("expected parse error") }
     assert_eq(error.issue, @source.DuplicateKey("e\u0301"))
     assert_eq(
@@ -218,7 +234,9 @@ test "Program Effect retained payload keys use ordinary bounded admission" {
       total_bytes=usage.tree.total_string_bytes,
     )
     assert_true(@stage_syntax.parse(text, exact, format~) is Ok(_))
-    assert_true(@stage_syntax.parse_bytes(@utf8.encode(text), exact, format~) is Ok(_))
+    assert_true(
+      @stage_syntax.parse_bytes(@utf8.encode(text), exact, format~) is Ok(_),
+    )
     assert_true(
       @stage_syntax.parse(
         text,
@@ -276,7 +294,8 @@ test "Program Effect retained payload keys use ordinary bounded admission" {
       )
       assert_true(@stage_syntax.parse(malformed, limits(), format~) is Err(_))
       assert_true(
-        @stage_syntax.parse_bytes(@utf8.encode(malformed), limits(), format~) is Err(_),
+        @stage_syntax.parse_bytes(@utf8.encode(malformed), limits(), format~)
+        is Err(_),
       )
     }
   }

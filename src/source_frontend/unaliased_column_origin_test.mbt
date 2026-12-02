@@ -12,7 +12,12 @@ test "unaliased unknown columns retain the original failed occurrence" {
     ] {
     for format in [@source_frontend.Format::Sql, @source_frontend.Format::Text] {
       let issue = match
-        @source_frontend.lower(text, format, Some(test_context()), source_path="submitted.sql") {
+        @source_frontend.lower(
+          text,
+          format,
+          Some(test_context()),
+          source_path="submitted.sql",
+        ) {
         Err(issue) => issue
         Ok(_) => fail("unknown reference must be rejected")
       }

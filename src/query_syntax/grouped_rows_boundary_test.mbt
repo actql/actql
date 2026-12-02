@@ -19,7 +19,10 @@ test "ROWS wrappers retain integer parameter and direction roles" {
     }
     let frame = projections[0].analytic.unwrap().window.frame.unwrap()
     assert_eq(frame.start, expected)
-    assert_eq(frame.end, @query_syntax.FrameBoundary::FollowingParameter("after"))
+    assert_eq(
+      frame.end,
+      @query_syntax.FrameBoundary::FollowingParameter("after"),
+    )
   }
   let parsed = @query_syntax.parse_query(
     "SELECT FIRST_VALUE(amount) OVER (ORDER BY id ROWS (+0) PRECEDING) AS first FROM orders",

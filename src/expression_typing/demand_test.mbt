@@ -15,7 +15,7 @@ fn demands(text : String) -> @expression_typing.DemandPaths {
 fn demand_node(
   v : @expression_typing.DemandPaths,
   pointer : String,
-) -> Int raise {
+) -> Int32 raise {
   for
     i in 0..<@expression_typing.node_count(
       @expression_typing.demand_expression(v),

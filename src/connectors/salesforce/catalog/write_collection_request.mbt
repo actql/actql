@@ -1,12 +1,12 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct WriteCollectionRequestLimits {
-  max_path_bytes : Int
-  max_target_bytes : Int
-  max_body_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
+  max_path_bytes : Int32
+  max_target_bytes : Int32
+  max_body_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
 }
 
 ///|
@@ -43,7 +43,7 @@ pub struct WriteCollectionRequest {
   row_preview_cids : Array[String]
   row_bodies : Array[String]
   targets : Array[WriteTargetValue]
-  max_target_bytes : Int
+  max_target_bytes : Int32
 }
 
 ///|
@@ -80,7 +80,7 @@ pub fn write_collection_request_resource(
 ///|
 pub fn write_collection_request_boundary_cid(
   value : WriteCollectionRequest,
-  max_identity_bytes : Int,
+  max_identity_bytes : Int32,
 ) -> Result[String, WriteCollectionRequestIssue] {
   write_projection_boundary_cid(value.projection, max_identity_bytes)
 }
@@ -90,8 +90,8 @@ pub fn write_collection_request_boundary_cid(
 /// A caller cannot substitute a different footprint after physical encoding.
 pub fn write_collection_request_target_identity(
   value : WriteCollectionRequest,
-  index : Int,
-  max_identity_bytes : Int,
+  index : Int32,
+  max_identity_bytes : Int32,
 ) -> Result[WriteTargetIdentity?, WriteCollectionRequestIssue] {
   match value.targets.get(index) {
     None => Err(InvalidRows)
@@ -113,9 +113,9 @@ pub fn write_collection_request_target_identity(
 ///|
 pub fn write_collection_request_matches_preview_row_target(
   value : WriteCollectionRequest,
-  index : Int,
+  index : Int32,
   correlation_wire : String,
-  max_identity_bytes : Int,
+  max_identity_bytes : Int32,
 ) -> Result[Bool, WriteCollectionRequestIssue] {
   match value.targets.get(index) {
     None => Err(InvalidRows)
@@ -168,7 +168,7 @@ pub fn write_collection_request_matches_site_scope(
   principal : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -193,14 +193,14 @@ pub fn write_collection_request_matches_site_scope(
 ///|
 pub fn write_collection_request_row_count(
   value : WriteCollectionRequest,
-) -> Int {
+) -> Int32 {
   value.row_preview_cids.length()
 }
 
 ///|
 pub fn write_collection_request_row_cid(
   value : WriteCollectionRequest,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.row_preview_cids.get(index)
 }
@@ -208,7 +208,7 @@ pub fn write_collection_request_row_cid(
 ///|
 pub fn write_collection_request_row_body(
   value : WriteCollectionRequest,
-  index : Int,
+  index : Int32,
 ) -> String? {
   value.row_bodies.get(index)
 }
@@ -220,7 +220,7 @@ pub fn write_collection_request_row_body(
 pub fn write_collection_request_cid(
   value : WriteCollectionRequest,
   resource_origin : String,
-  max_wire_bytes : Int,
+  max_wire_bytes : Int32,
 ) -> Result[String, WriteRequestIssue] {
   if max_wire_bytes < 1 || max_wire_bytes > 1000000 {
     return Err(InvalidLimits)
@@ -261,7 +261,7 @@ pub fn write_collection_request_cid(
 fn collection_target_key(
   projection : WriteProjection,
   target : WriteTargetValue,
-  max_target_bytes : Int,
+  max_target_bytes : Int32,
 ) -> Result[String?, WriteCollectionRequestIssue] {
   match (projection.operation, target) {
     (WriteCreate, NoWriteTarget) => Ok(None)
@@ -379,7 +379,7 @@ fn emit_collection_record(
   }
   guard @decode.open_object(root) is Ok(object) else { return Err(InvalidBody) }
   let projection = item.body.projection
-  let keys : Array[(String, Int)] = []
+  let keys : Array[(String, Int32)] = []
   for field in projection.fields {
     if field.name == "attributes" || field.name == "Id" || field.name == "id" {
       return Err(InvalidBody)

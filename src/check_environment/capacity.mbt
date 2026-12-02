@@ -12,8 +12,8 @@ pub(all) enum CapacityIssue {
 struct Capacity {
   environment : WireEnvironment
   policy : @policy.Policy
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -72,6 +72,6 @@ pub fn capacity_policy(value : Capacity) -> @policy.Policy {
 
 ///|
 /// Canonical component bytes and nodes, not retained heap size.
-pub fn capacity_usage(value : Capacity) -> (Int, Int) {
+pub fn capacity_usage(value : Capacity) -> (Int32, Int32) {
   (value.bytes, value.nodes)
 }

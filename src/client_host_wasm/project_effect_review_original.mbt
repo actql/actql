@@ -1,6 +1,6 @@
 ///|
 priv struct StoredMockEffectReview {
-  continuation_usage : (Int, Int, Int)
+  continuation_usage : (Int32, Int32, Int32)
   invocation : @publication.PublicationContract
   checkpoint : @checkpoint.SealedCheckpoint
   mut persisted : @checkpoint.PersistedCheckpoint?
@@ -33,7 +33,7 @@ fn construct_original_mock_effect_public_review(
   original : MockEffectJournalObservationOriginal,
   identity : @publication.EffectPreviewIdentity,
   preview : String,
-) -> Int {
+) -> Int32 {
   let limits = @host.client_standard_effect_computation_limits().effects
   let scope = @host.client_request_authority_scope_cid(original.effect.request)
   guard scope == original.configuration.authority_scope_cid &&
@@ -183,7 +183,7 @@ fn emit_original_mock_effect_review_reference(
   targets : StoredMockEffectTargetDrive,
   invocation : @publication.PublicationContract,
   captured : @publication.PreparedCapturedEffectRun,
-) -> Result[Unit, Int] raise @encode.EncodeFailure {
+) -> Result[Unit, Int32] raise @encode.EncodeFailure {
   let materials = original.journal.materials
   let request = original.effect.request
   guard targets.draft is Some(draft) &&
@@ -257,7 +257,7 @@ fn seal_original_mock_effect_review(
   publication : @host.ClientEffectDirectSourcesPublication,
   captured : @publication.PreparedCapturedEffectRun,
   at : String,
-) -> Int {
+) -> Int32 {
   if targets.effect_review is Some(_) {
     return 0
   }
@@ -376,15 +376,15 @@ fn seal_original_mock_effect_review(
 fn produce_original_mock_effect_continuation(
   value : Instance,
   record : StoredOriginalMetadata,
-  start : Int,
+  start : Int32,
   drive : StoredMockEffectTaskDrive,
   targets : StoredMockEffectTargetDrive,
   original : MockEffectJournalObservationOriginal,
   captured : @publication.PreparedCapturedEffectRun,
   review : StoredMockEffectReview,
-  offset : Int,
-  size : Int,
-) -> Int {
+  offset : Int32,
+  size : Int32,
+) -> Int32 {
   guard targets.public_results is Some(results) else { return -32 }
   let (bytes, nodes, depth) = review.continuation_usage
   guard mock_effect_review_reference_workspace(results.length().to_int64())
@@ -438,13 +438,13 @@ fn produce_original_mock_effect_continuation(
 }
 
 ///|
-const MOCK_EFFECT_REVIEW_EXTENT_KIND : Int = 22
+const MOCK_EFFECT_REVIEW_EXTENT_KIND : Int32 = 22
 
 ///|
-const MOCK_EFFECT_REVIEW_READ_KIND : Int = 17
+const MOCK_EFFECT_REVIEW_READ_KIND : Int32 = 17
 
 ///|
-const MOCK_EFFECT_REVIEW_READ_MAX : Int = 1048576
+const MOCK_EFFECT_REVIEW_READ_MAX : Int32 = 1048576
 
 ///|
 // The transfer is scoped to the same physical start. It conveys private
@@ -454,7 +454,7 @@ fn produce_original_mock_effect_review_part(
   value : Instance,
   record : StoredOriginalMetadata,
   borrow : @buffers.BufferBorrow,
-) -> Int {
+) -> Int32 {
   guard @buffers.filled_payload_input_bytes(value.pool, borrow) is Some(packet) &&
     (
       packet.length() == 8 ||
@@ -562,8 +562,8 @@ fn produce_original_mock_effect_review_part(
 fn supply_original_mock_effect_review_extent(
   value : Instance,
   record : StoredOriginalMetadata,
-  bytes : Int,
-) -> Int {
+  bytes : Int32,
+) -> Int32 {
   status(
     @buffers.supply_buffer_output(
       value.pool,
@@ -582,15 +582,15 @@ fn supply_original_mock_effect_review_extent(
 fn produce_original_mock_effect_review_coordinates(
   value : Instance,
   record : StoredOriginalMetadata,
-  start : Int,
-  part : Int,
+  start : Int32,
+  part : Int32,
   original : MockEffectJournalObservationOriginal,
   drive : StoredMockEffectTaskDrive,
   targets : StoredMockEffectTargetDrive,
   captured : @publication.PreparedCapturedEffectRun,
   preview : StoredMockEffectCompletedPreview,
   review : StoredMockEffectReview,
-) -> Int {
+) -> Int32 {
   let configuration = original.configuration
   guard configuration.sdk is Some(sdk) &&
     configuration.host_current is Some(handle) &&
@@ -700,7 +700,7 @@ fn produce_original_mock_effect_review_coordinates(
 }
 
 ///|
-const MOCK_EFFECT_CHECKPOINT_CONFIRM_KIND : Int = 18
+const MOCK_EFFECT_CHECKPOINT_CONFIRM_KIND : Int32 = 18
 
 ///|
 // The trusted Host supplies authenticated original wire in the same Store
@@ -710,7 +710,7 @@ fn confirm_original_mock_effect_checkpoint(
   value : Instance,
   record : StoredOriginalMetadata,
   borrow : @buffers.BufferBorrow,
-) -> Int {
+) -> Int32 {
   guard @buffers.filled_payload_input_bytes(value.pool, borrow) is Some(packet) &&
     packet.length() > 4 &&
     packet.length() <= 65540 else {

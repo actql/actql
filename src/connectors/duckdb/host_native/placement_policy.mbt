@@ -10,7 +10,7 @@ pub struct NativeStandardPolicyConsultation {
   request : @strategy.PolicyRequest
   candidates : @strategy.PolicyCandidateSet
   authorize_disclosure : (@strategy.PolicyRequest, @strategy.PolicyCandidateSet) -> Bool
-  max_envelope_bytes : Int
+  max_envelope_bytes : Int32
   mut committed : Bool
 }
 
@@ -21,7 +21,7 @@ pub(all) enum NativeStandardPolicyIssue {
   EnvelopeTooLarge
   AlreadyCommitted
   InvalidResponse
-  HttpStatus(Int)
+  HttpStatus(Int32)
   Dispatch(@duckdb_standard_host.DispatchIssue)
   Clock(@clock.NativeTrustedClockIssue)
   Transport(@http.NativeHttpIssue)
@@ -42,7 +42,7 @@ pub fn prepare_native_standard_policy_consultation(
   run_identity : String,
   authority : String,
   deadline_ms : Int64,
-  max_envelope_bytes : Int,
+  max_envelope_bytes : Int32,
   authorize_disclosure : (@strategy.PolicyRequest, @strategy.PolicyCandidateSet) -> Bool,
 ) -> Result[NativeStandardPolicyConsultation?, NativeStandardPolicyIssue] {
   if !endpoint.has_prefix("https://") ||

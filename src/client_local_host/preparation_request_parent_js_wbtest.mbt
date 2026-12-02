@@ -5,7 +5,7 @@
 #warnings("-deprecated")
 extern "js" fn request_parent_test_original(
   loader : PublicationTestLoader,
-  input : Array[Int],
+  input : Array[Int32],
   quote : FixedArray[Int64],
   current : () -> Bool,
   pending : () -> Bool,
@@ -14,11 +14,11 @@ extern "js" fn request_parent_test_original(
 
 ///|
 fn request_parent_fixture(
-  input : Array[Int],
-  current? : () -> Bool = () => true,
-  pending? : () -> Bool = () => false,
-  initial_limits? : @resources.LedgerLimits? = None,
-) -> @resources.NodePreparationAdmission[Array[Int]] {
+  input : Array[Int32],
+  current~ : () -> Bool = () => true,
+  pending~ : () -> Bool = () => false,
+  initial_limits~ : @resources.LedgerLimits? = None,
+) -> @resources.NodePreparationAdmission[Array[Int32]] {
   let limits = match initial_limits {
     Some(original) => original
     None =>
@@ -96,7 +96,7 @@ test "request parent foreign input cannot select or resize its retained original
 ///|
 test "request parent snapshot currentness cannot reenter growth or retire the same reservation" {
   let input = [1]
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let armed = Ref(false)
   let entered = Ref(false)
   let refused = Ref(false)
@@ -381,7 +381,7 @@ test "Request drops retired continuation aliases before original physical cleanu
   ).unwrap()
   reserve_request_snapshot(owner, input, 16L, 2L).unwrap()
   let continued : @resources.PreparationCapacity[
-    Array[Int],
+    Array[Int32],
     ClientInstalledEffectManagedPlan,
   ] = @resources.continue_preparation_capacity(owner.capacity, input).unwrap()
   owner.effect_capacity = Some(continued)
@@ -413,7 +413,7 @@ test "Request keeps live continuation until original constructor borrower return
     client_local_resource_policy(),
   ).unwrap()
   let continued : @resources.PreparationCapacity[
-    Array[Int],
+    Array[Int32],
     ClientInstalledEffectManagedPlan,
   ] = @resources.continue_preparation_capacity(owner.capacity, input).unwrap()
   owner.effect_capacity = Some(continued)

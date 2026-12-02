@@ -6,16 +6,16 @@ priv enum NativeLocalWorkSourceOriginal {
   SourceFree
   ManagedRelationFiles(
     @local.ClientInstalledManagedRun,
-    Array[NativeRelationFileQuerySource]
+    Array[NativeRelationFileQuerySource],
   )
   ManagedWholeRelationFiles(
     @local.ClientInstalledManagedRun,
-    Array[NativeRelationFileWholeSource]
+    Array[NativeRelationFileWholeSource],
   )
   RelationFile(
     @rows.RowDeclaration,
     @planning.QueryRequirement,
-    @rows.RowAcquisition
+    @rows.RowAcquisition,
   )
   WholeRelationFile(
     @rows.RowDeclaration,
@@ -23,7 +23,7 @@ priv enum NativeLocalWorkSourceOriginal {
     @rows.RowInputAcquisition,
     @local.ClientInstalledManagedRun,
     @local.ClientInstalledWholeSourceCapacity,
-    @row_file.NativeRelationFilePreparedProvider
+    @row_file.NativeRelationFilePreparedProvider,
   )
 }
 
@@ -80,7 +80,7 @@ fn[T] NativeLocalValuesOriginalAccess::in_original_read(
     T,
     NativeClientValuesWorkIssue,
   ],
-  source? : NativeLocalWorkSourceOriginal = SourceFree,
+  source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> Result[T, NativeClientValuesWorkIssue] {
   guard self.operation.receiver.domain is StoreBusinessDomain(execution) else {
     return Err(self.retain(OriginalOperation(None, StoreOperationUnavailable)))
@@ -439,11 +439,11 @@ pub fn NativeLocalHostConnection::open_original_values_work(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  finalization_quantum : Int,
-  max_finalization_rounds : Int,
-  requirements? : @local.ClientLocalRequirements? = None,
-  managed? : @local.ClientInstalledManagedRun? = None,
-  drive_task? : ((Int, @local_driver.LocalManagedDispatchOperations[Int]) -> Result[
+  finalization_quantum : Int32,
+  max_finalization_rounds : Int32,
+  requirements~ : @local.ClientLocalRequirements? = None,
+  managed~ : @local.ClientInstalledManagedRun? = None,
+  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
     Unit,
     @local.LocalValuesExecutionIssue,
   ])? = None,

@@ -1,8 +1,8 @@
 ///|
 pub(all) struct DeriveBoundLimits {
-  max_input_work : Int
-  max_operand_work : Int
-  max_reference_work : Int
+  max_input_work : Int32
+  max_operand_work : Int32
+  max_reference_work : Int32
   metadata : @wire.Limits
 }
 
@@ -21,10 +21,10 @@ pub(all) enum DeriveBoundIssue {
 /// reserves each complete proof/witness artifact once, not each encoding pass.
 pub struct DerivedBound {
   bound : StepBound
-  metadata_bytes : Int
-  metadata_nodes : Int
-  reference_work : Int
-  work : Int
+  metadata_bytes : Int32
+  metadata_nodes : Int32
+  reference_work : Int32
+  work : Int32
 }
 
 ///|
@@ -35,12 +35,12 @@ pub struct DerivedBound {
 /// metadata nodes. Each independent limit also remains in force.
 pub fn derive_bound(
   pipeline : @pipeline.CheckedPipeline,
-  index : Int,
+  index : Int32,
   inputs : Array[BoundInput],
   limits : DeriveBoundLimits,
-  unit? : @arithmetic.BoundUnit = @arithmetic.Rows,
-  bindings? : CountBindings? = None,
-  max_work? : Int = 2147483647,
+  unit~ : @arithmetic.BoundUnit = @arithmetic.Rows,
+  bindings~ : CountBindings? = None,
+  max_work~ : Int32 = 2147483647,
 ) -> Result[DerivedBound, DeriveBoundIssue] {
   let metadata = limits.metadata
   if max_work < 0 ||
@@ -67,7 +67,7 @@ pub fn derive_prepared_bound(
   derivation : BoundDerivation,
   inputs : Array[BoundInput],
   limits : DeriveBoundLimits,
-  max_work? : Int = 2147483647,
+  max_work~ : Int32 = 2147483647,
 ) -> Result[DerivedBound, DeriveBoundIssue] {
   let metadata = limits.metadata
   if max_work < 0 ||
@@ -258,8 +258,8 @@ pub fn derive_prepared_bound(
 // All strings are admitted, fixed-width CIDs. Repetitions remain in the output.
 fn sort_bound_references(
   ids : Array[String],
-  maximum : Int,
-) -> Result[(Array[String], Int), DeriveBoundIssue] {
+  maximum : Int32,
+) -> Result[(Array[String], Int32), DeriveBoundIssue] {
   let n = ids.length()
   if n > maximum {
     return Err(ReferenceWorkLimit)

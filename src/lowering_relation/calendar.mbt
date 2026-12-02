@@ -4,13 +4,13 @@
 /// policy, output and resource admission remain with their existing owners.
 struct PreparedCalendar {
   owner : BoundPrepared
-  step : Int
+  step : Int32
   node : PreparedNode
   checked : @calendar.CheckedCalendar
   table : @calendar_transition.Table
   start : String?
   end : String?
-  row_bound : Int?
+  row_bound : Int32?
 }
 
 ///|
@@ -29,7 +29,7 @@ pub(all) enum CalendarIssue {
 fn calendar_endpoint(
   owner : BoundPrepared,
   endpoint : @calendar_options.Endpoint,
-) -> Result[(String, Int, Int), CalendarIssue] {
+) -> Result[(String, Int32, Int32), CalendarIssue] {
   match endpoint {
     Literal(text) => Ok((text, 0, 0))
     Parameter(name) => {
@@ -50,8 +50,8 @@ fn calendar_range_bound(
   table : @calendar_transition.Table,
   start : String,
   end : String,
-  max_work : Int,
-) -> Result[(Int, Int), CalendarIssue] {
+  max_work : Int32,
+) -> Result[(Int32, Int32), CalendarIssue] {
   // This is finite static preparation over the already admitted original
   // profile, not an observed-row estimate or an acquisition scanner.
   if max_work < 2 {
@@ -101,13 +101,13 @@ fn calendar_range_bound(
 ///|
 fn prepare_calendar_node(
   owner : BoundPrepared,
-  index : Int,
-  max_rows~ : Int,
-  max_cells~ : Int,
-  max_bindings~ : Int,
-  max_name_bytes~ : Int,
-  max_work~ : Int,
-) -> Result[(PreparedCalendar, Int, Int, Int), CalendarIssue] {
+  index : Int32,
+  max_rows~ : Int32,
+  max_cells~ : Int32,
+  max_bindings~ : Int32,
+  max_name_bytes~ : Int32,
+  max_work~ : Int32,
+) -> Result[(PreparedCalendar, Int32, Int32, Int32), CalendarIssue] {
   if max_rows < 0 ||
     max_cells < 0 ||
     max_bindings < 0 ||
@@ -192,7 +192,7 @@ pub fn calendar_checked(value : PreparedCalendar) -> @calendar.CheckedCalendar {
 pub fn calendar_matches_occurrence(
   value : PreparedCalendar,
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
+  step : Int32,
   operation : @calendar.CheckedCalendar,
 ) -> Bool {
   physical_equal(value.owner.prepared.owner, pipeline) &&
@@ -206,7 +206,7 @@ pub fn calendar_table(value : PreparedCalendar) -> @calendar_transition.Table {
 }
 
 ///|
-pub fn calendar_step(value : PreparedCalendar) -> Int {
+pub fn calendar_step(value : PreparedCalendar) -> Int32 {
   value.step
 }
 
@@ -221,7 +221,7 @@ pub fn calendar_end(value : PreparedCalendar) -> String? {
 }
 
 ///|
-pub fn calendar_row_bound(value : PreparedCalendar) -> Int? {
+pub fn calendar_row_bound(value : PreparedCalendar) -> Int32? {
   value.row_bound
 }
 

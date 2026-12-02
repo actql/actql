@@ -5,9 +5,9 @@
 fn join_graph_capacity_material(
   environment : @environment.WireEnvironment,
   stage : String,
-  steps? : Array[Int] = [0],
-  proofs? : Array[@wire.ProgramProofClaim] = [],
-  candidates? : Array[@wire.ProgramProofClaim] = [],
+  steps~ : Array[Int32] = [0],
+  proofs~ : Array[@wire.ProgramProofClaim] = [],
+  candidates~ : Array[@wire.ProgramProofClaim] = [],
 ) -> @context.StageCapacityInput raise {
   let policy = @environment.capacity_policy(
     @environment.read_capacity(environment, {
@@ -92,9 +92,9 @@ fn query_capacity_proof(
   law : String,
   value : Int64,
   derivation : String,
-  inputs? : Array[String] = [],
-  step? : Int = 0,
-  unit? : String = "rows",
+  inputs~ : Array[String] = [],
+  step~ : Int32 = 0,
+  unit~ : String = "rows",
 ) -> @wire.ProgramProofClaim {
   let proof_inputs = inputs.copy()
   proof_inputs.sort()

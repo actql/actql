@@ -11,7 +11,7 @@ struct ClientResultDeliveryReceipts {
 #derive(Eq, Debug)
 pub(all) enum ClientResultDeliveryReceiptIssue {
   InvalidContainer
-  InvalidReceipt(Int, @publication.PublicationContractIssue)
+  InvalidReceipt(Int32, @publication.PublicationContractIssue)
   InvalidOutputDigest
   OutputMismatch
 }
@@ -93,7 +93,7 @@ pub fn admit_client_result_delivery_receipts(
 ///|
 pub fn ClientResultDeliveryReceipts::count(
   self : ClientResultDeliveryReceipts,
-) -> Int {
+) -> Int32 {
   self.receipts.length()
 }
 
@@ -138,7 +138,7 @@ pub fn ClientResultDeliveryReceipts::matching_identities(
 /// Export neither retries a delivery nor certifies an aggregate success.
 pub fn client_result_delivery_receipt_file(
   successful_receipts : Array[String],
-  requested_deliveries : Int,
+  requested_deliveries : Int32,
 ) -> Result[String, ClientResultDeliveryReceiptIssue] {
   if requested_deliveries < 1 ||
     requested_deliveries > 16 ||

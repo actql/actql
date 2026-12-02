@@ -1,8 +1,8 @@
 ///|
 fn authoring_capacity(
-  rows? : Int = 3,
-  bytes? : Int = 100,
-  depth? : Int = 10,
+  rows~ : Int32 = 3,
+  bytes~ : Int32 = 100,
+  depth~ : Int32 = 10,
 ) -> @environment.Capacity {
   let profile = capacity_profile(false)
     .replace(
@@ -66,8 +66,18 @@ test "authoring Values use the existing wire and row selectors without bound cel
   let checked = @pipeline_check_context.resolve_authoring_values_resources(
     profiles, 0, capacity, limits,
   ).unwrap()
-  assert_true(physical_equal(@pipeline_check_context.authoring_values_profiles(checked), profiles))
-  assert_true(physical_equal(@pipeline_check_context.authoring_values_capacity(checked), capacity))
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.authoring_values_profiles(checked),
+      profiles,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.authoring_values_capacity(checked),
+      capacity,
+    ),
+  )
   assert_true(
     physical_equal(
       @pipeline_check_context.values_wire_bound_pipeline(
@@ -78,17 +88,32 @@ test "authoring Values use the existing wire and row selectors without bound cel
   )
   assert_eq(@pipeline_check_context.authoring_values_step(checked), 0)
   assert_true(
-    @pipeline_check_context.values_wire_bound_cells(@pipeline_check_context.authoring_values_recursive(checked).rows.wire.bound)
+    @pipeline_check_context.values_wire_bound_cells(
+      @pipeline_check_context.authoring_values_recursive(checked).rows.wire.bound,
+    )
     is None,
   )
   assert_true(
-    @pipeline_check_context.values_wire_bound_site(@pipeline_check_context.authoring_values_recursive(checked).rows.wire.bound)
+    @pipeline_check_context.values_wire_bound_site(
+      @pipeline_check_context.authoring_values_recursive(checked).rows.wire.bound,
+    )
     is None,
   )
-  assert_eq(@pipeline_check_context.authoring_values_recursive(checked).rows.wire.bound.bytes, 25)
-  assert_eq(@pipeline_check_context.authoring_values_recursive(checked).bytes, 0)
-  assert_eq(@pipeline_check_context.authoring_values_recursive(checked).type_depth, 0)
-  assert_true(@pipeline_check_context.authoring_values_recursive_limit(checked) is None)
+  assert_eq(
+    @pipeline_check_context.authoring_values_recursive(checked).rows.wire.bound.bytes,
+    25,
+  )
+  assert_eq(
+    @pipeline_check_context.authoring_values_recursive(checked).bytes,
+    0,
+  )
+  assert_eq(
+    @pipeline_check_context.authoring_values_recursive(checked).type_depth,
+    0,
+  )
+  assert_true(
+    @pipeline_check_context.authoring_values_recursive_limit(checked) is None,
+  )
   // The fixed independent bound fixture has exactly this same /rows payload.
   // Its byte law and wire-limit vectors stay valid without a binding owner.
   assert_eq(
@@ -100,23 +125,34 @@ test "authoring Values use the existing wire and row selectors without bound cel
     "sha256:15622500b68d7891fc269aca0d7cb37561307a912578cd88f3d2dadcc54fb56e",
   )
   assert_eq(
-    @wire.limit_cid(@pipeline_check_context.authoring_values_recursive(checked).rows.wire.limit),
+    @wire.limit_cid(
+      @pipeline_check_context.authoring_values_recursive(checked).rows.wire.limit,
+    ),
     "sha256:0e8b43abe5a8df37e7afe6b1dea944021d4db74a9d17fec465fb05c7671b56c2",
   )
   assert_eq(
     @derivation.minimum_value(
-      @wire.limit_minimum(@pipeline_check_context.authoring_values_recursive(checked).rows.limit),
+      @wire.limit_minimum(
+        @pipeline_check_context.authoring_values_recursive(checked).rows.limit,
+      ),
     ),
     3L,
   )
   let exact : @pipeline_check_context.ValuesPublicationLimits = {
     ..limits,
     max_work: @pipeline_check_context.authoring_values_work(checked),
-    max_payload_bytes: @pipeline_check_context.authoring_values_payload_usage(checked).0,
-    max_payload_nodes: @pipeline_check_context.authoring_values_payload_usage(checked).1,
+    max_payload_bytes: @pipeline_check_context.authoring_values_payload_usage(
+      checked,
+    ).0,
+    max_payload_nodes: @pipeline_check_context.authoring_values_payload_usage(
+      checked,
+    ).1,
   }
   assert_true(
-    @pipeline_check_context.resolve_authoring_values_resources(profiles, 0, capacity, exact) is Ok(_),
+    @pipeline_check_context.resolve_authoring_values_resources(
+      profiles, 0, capacity, exact,
+    )
+    is Ok(_),
   )
   for
     short in [
@@ -127,10 +163,15 @@ test "authoring Values use the existing wire and row selectors without bound cel
       { ..exact, max_work: -1, },
     ] {
     assert_true(
-      @pipeline_check_context.resolve_authoring_values_resources(profiles, 0, capacity, short) is Err(_),
+      @pipeline_check_context.resolve_authoring_values_resources(
+        profiles, 0, capacity, short,
+      )
+      is Err(_),
     )
   }
-  let (payload_bytes, payload_nodes) = @pipeline_check_context.authoring_values_payload_usage(checked)
+  let (payload_bytes, payload_nodes) = @pipeline_check_context.authoring_values_payload_usage(
+    checked,
+  )
   let (metadata_bytes, metadata_nodes) = @pipeline_check_context.authoring_values_metadata_usage(
     checked,
   )
@@ -176,7 +217,9 @@ test "authoring Values use the existing wire and row selectors without bound cel
   )
   for step in [-1, 1] {
     assert_true(
-      @pipeline_check_context.resolve_authoring_values_resources(profiles, step, capacity, limits)
+      @pipeline_check_context.resolve_authoring_values_resources(
+        profiles, step, capacity, limits,
+      )
       is Err(Wire(_, Measurement(InvalidRequirement))),
     )
   }
@@ -204,10 +247,15 @@ test "authoring Values retain static depth and byte admission instead of deferri
       ),
       (bytes, 2, 2),
     )
-    assert_true(@pipeline_check_context.authoring_values_recursive_limit(checked) is Some(_))
+    assert_true(
+      @pipeline_check_context.authoring_values_recursive_limit(checked)
+      is Some(_),
+    )
     assert_true(
       physical_equal(
-        @policy.ceiling_policy(@pipeline_check_context.authoring_values_recursive(checked).byte_ceiling),
+        @policy.ceiling_policy(
+          @pipeline_check_context.authoring_values_recursive(checked).byte_ceiling,
+        ),
         @environment.capacity_policy(capacity),
       ),
     )

@@ -169,7 +169,7 @@ pub(all) enum ClientJournalPhysicalTransactionState {
 #derive(Eq)
 pub(all) enum ClientJournalPhysicalTransactionReply {
   StepNotIssued
-  StepRejected(Int, Int) // physical primary and extended result codes
+  StepRejected(Int32, Int32) // physical primary and extended result codes
   StepReplyLost
   StepConfirmed
 }
@@ -265,13 +265,13 @@ pub(all) struct ClientJournalPhysicalPort[Store, E] {
     ClientJournalPhysicalInventory,
     E,
   ]
-  read_schema : (Store, ClientJournalPhysicalSchema) -> Result[Int, E]
+  read_schema : (Store, ClientJournalPhysicalSchema) -> Result[Int32, E]
   install_schema : (Store, ClientJournalPhysicalSchema, Int64) -> Result[
     Unit,
     E,
   ]
   clock : (Store, ClientJournalPhysicalClock) -> Result[Int64, E]
-  random_bytes : (Store, Int) -> Result[Bytes, E]
+  random_bytes : (Store, Int32) -> Result[Bytes, E]
 }
 
 ///|
@@ -279,8 +279,8 @@ pub(all) struct ClientJournalPhysicalPort[Store, E] {
 /// fields use the same two's-complement bits as Native and Wasm i64.
 #derive(Eq, Debug)
 pub(all) struct ClientJournalPhysicalWord64 {
-  low : UInt
-  high : UInt
+  low : UInt32
+  high : UInt32
 }
 
 ///|
@@ -310,7 +310,7 @@ pub fn client_journal_physical_body_response_layout() -> (Int64, Int64) {
 /// revision, key extent and body extent. Present rows append their UTF-8 key
 /// and original BLOB; absence and refusal contribute the fixed slot only.
 pub fn client_journal_physical_body_response_extent(
-  positions : Int,
+  positions : Int32,
   key_bytes : Int64,
   body_bytes : Int64,
 ) -> Int64? {

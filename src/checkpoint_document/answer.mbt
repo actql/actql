@@ -47,7 +47,11 @@ pub struct AnswerResolution {
 ///|
 // Match the existing Summary schema's scalar counts without allocating a
 // codepoint array or normalizing DATA. parse_wire already admits scalar text.
-fn candidate_text_fits(text : String, maximum : Int, control_id : Bool) -> Bool {
+fn candidate_text_fits(
+  text : String,
+  maximum : Int32,
+  control_id : Bool,
+) -> Bool {
   let mut count = 0
   for scalar in text.iter() {
     if count == maximum {

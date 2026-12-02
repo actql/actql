@@ -83,8 +83,8 @@ test "public SQL and Text reject retired Graph LABELS before preparation" {
       )
       is Err(
         QuerySyntax(
-          { issue: @syntax.Syntax("Graph LABELS annotation is retired"), .. }
-        )
+          { issue: @syntax.Syntax("Graph LABELS annotation is retired"), .. },
+        ),
       ),
     )
   }

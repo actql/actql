@@ -191,10 +191,12 @@ test "all source and derivation shapes retain canonical identities" {
       is Err(NoncanonicalArtifact),
     )
     assert_true(
-      @capacity_witness.admit(bytes, "sha256:" + "f".repeat(64), limits) is Err(IdentityMismatch),
+      @capacity_witness.admit(bytes, "sha256:" + "f".repeat(64), limits)
+      is Err(IdentityMismatch),
     )
     assert_true(
-      @capacity_witness.admit(bytes, expected, { ..limits, max_nodes: -1, }) is Err(InvalidLimits),
+      @capacity_witness.admit(bytes, expected, { ..limits, max_nodes: -1, })
+      is Err(InvalidLimits),
     )
     let writer = @encode.writer(bytes.length(), 100, 4)
     @capacity_witness.emit(w, writer)
@@ -205,19 +207,26 @@ test "all source and derivation shapes retain canonical identities" {
     match @capacity_witness.derivation(w) {
       Minimum(ids) => {
         ids.clear()
-        assert_true(@capacity_witness.derivation(w) is Minimum(ids) && ids.length() == 2)
+        assert_true(
+          @capacity_witness.derivation(w) is Minimum(ids) && ids.length() == 2,
+        )
       }
       _ => ()
     }
     assert_true(
-      @capacity_witness.admit(bytes, expected, { ..limits, max_bytes: bytes.length() - 1, })
+      @capacity_witness.admit(bytes, expected, {
+        ..limits,
+        max_bytes: bytes.length() - 1,
+      })
       is Err(BudgetExceeded),
     )
     assert_true(
-      @capacity_witness.admit(bytes, expected, { ..limits, max_nodes: 0, }) is Err(BudgetExceeded),
+      @capacity_witness.admit(bytes, expected, { ..limits, max_nodes: 0, })
+      is Err(BudgetExceeded),
     )
     assert_true(
-      @capacity_witness.admit(bytes, expected, { ..limits, max_depth: 0, }) is Err(BudgetExceeded),
+      @capacity_witness.admit(bytes, expected, { ..limits, max_depth: 0, })
+      is Err(BudgetExceeded),
     )
     assert_true(
       @capacity_witness.admit(@utf8.encode(" " + text), expected, {

@@ -4,23 +4,23 @@
 struct FixedComputeDemand {
   compute : FixedCompute
   receipt : FixedComputeReceipt
-  ceiling : Int
+  ceiling : Int32
   usage : FixedComputeDemandUsage
 }
 
 ///|
 pub enum FixedComputeDemandUsage {
   Comparison(NativeDemandUsage)
-  DirectCount(input_rows~ : Int, output_rows~ : Int)
-  DirectView(input_rows~ : Int, output_rows~ : Int)
-  DirectJoin(left_rows~ : Int, right_rows~ : Int, output_rows~ : Int)
+  DirectCount(input_rows~ : Int32, output_rows~ : Int32)
+  DirectView(input_rows~ : Int32, output_rows~ : Int32)
+  DirectJoin(left_rows~ : Int32, right_rows~ : Int32, output_rows~ : Int32)
 }
 
 ///|
 pub fn measure_fixed_compute_demand(
   compute : FixedCompute,
   receipt : FixedComputeReceipt,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
   physical : @execution.FixedInputGuardMeasureLimits,
   input_demand? : FixedImportDemand,
 ) -> Result[FixedComputeDemand, NativeDemandIssue] {
@@ -37,7 +37,7 @@ pub fn measure_fixed_compute_demand(
 fn measure_fixed_compute_demand_impl(
   compute : FixedCompute,
   receipt : FixedComputeReceipt,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
   physical : @execution.FixedInputGuardMeasureLimits,
   input_demand : FixedImportDemand?,
 ) -> Result[FixedComputeDemand, NativeDemandIssue] {
@@ -75,8 +75,8 @@ fn measure_fixed_compute_demand_impl(
 ///|
 fn measure_fixed_compute_demand_usage(
   compute : FixedCompute,
-  output_rows : Int,
-  max_value_bytes : Int,
+  output_rows : Int32,
+  max_value_bytes : Int32,
   physical : @execution.FixedInputGuardMeasureLimits,
 ) -> Result[FixedComputeDemandUsage, NativeDemandIssue] {
   if max_value_bytes < 0 ||
@@ -158,7 +158,7 @@ fn fixed_comparison_column(
   schema : @schema.Schema,
   query : NativeQuery,
   budget : NativeValueBudget,
-) -> Result[Int, NativeDemandIssue] {
+) -> Result[Int32, NativeDemandIssue] {
   let mut selected = None
   for index in 0..<@schema.field_count(schema) {
     let name = @schema.reference_name(
@@ -183,7 +183,7 @@ fn fixed_comparison_column(
 struct FixedComputeStreamDemand {
   compute : FixedCompute
   receipt : FixedComputeStreamReceipt
-  ceiling : Int
+  ceiling : Int32
   usage : FixedComputeDemandUsage
 }
 
@@ -191,7 +191,7 @@ struct FixedComputeStreamDemand {
 pub fn measure_fixed_compute_stream_demand(
   compute : FixedCompute,
   receipt : FixedComputeStreamReceipt,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
   physical : @execution.FixedInputGuardMeasureLimits,
   input_demand? : FixedImportDemand,
 ) -> Result[FixedComputeStreamDemand, NativeDemandIssue] {
@@ -227,7 +227,7 @@ pub fn fixed_compute_stream_demand_matches(
   value : FixedComputeStreamDemand,
   compute : FixedCompute,
   receipt : FixedComputeStreamReceipt,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
 ) -> Bool {
   physical_equal(value.compute, compute) &&
   physical_equal(value.receipt, receipt) &&
@@ -247,7 +247,7 @@ pub fn fixed_compute_demand_matches(
   value : FixedComputeDemand,
   compute : FixedCompute,
   receipt : FixedComputeReceipt,
-  max_value_bytes : Int,
+  max_value_bytes : Int32,
 ) -> Bool {
   physical_equal(value.compute, compute) &&
   physical_equal(value.receipt, receipt) &&

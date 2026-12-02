@@ -3,26 +3,26 @@
 // scheduler. The fixed four-entry array, per-attempt frames, outcome map and
 // final ordered projection overlap require the original managed envelope.
 priv struct ModelSlotFrame {
-  slot : Int
+  slot : Int32
   progress : ModelSlotProgress
 }
 
 ///|
 priv struct ModelSlotWindow {
   frames : Array[ModelSlotFrame?]
-  outcomes : Map[Int, AdoptedModelSlot]
-  adopted_slots : Array[Int]
+  outcomes : Map[Int32, AdoptedModelSlot]
+  adopted_slots : Array[Int32]
   // Separate bounded DATA export; the original success/evidence arrays keep
   // their arrival indices for nominal custody. Transfer this array once only.
   mut export_captures : Array[ModelSlotCapture]?
-  mut next_slot : Int
-  mut scan : Int
+  mut next_slot : Int32
+  mut scan : Int32
 }
 
 ///|
 // Preserve the original outcome -> success-record indirection. Physical
 // arrival order must not turn a success-array index into a logical Slot ID.
-fn model_outcome_at(state : ModelState, slot : Int) -> AdoptedModelSlot? {
+fn model_outcome_at(state : ModelState, slot : Int32) -> AdoptedModelSlot? {
   match state.slot_window {
     Some(window) => window.outcomes.get(slot)
     None => state.outcomes.get(slot)
@@ -30,7 +30,7 @@ fn model_outcome_at(state : ModelState, slot : Int) -> AdoptedModelSlot? {
 }
 
 ///|
-fn model_outcome_count(state : ModelState) -> Int {
+fn model_outcome_count(state : ModelState) -> Int32 {
   match state.slot_window {
     Some(window) => window.outcomes.length()
     None => state.outcomes.length()
@@ -38,7 +38,10 @@ fn model_outcome_count(state : ModelState) -> Int {
 }
 
 ///|
-fn model_physical_call_at(state : ModelState, slot : Int) -> ModelPhysicalCall? {
+fn model_physical_call_at(
+  state : ModelState,
+  slot : Int32,
+) -> ModelPhysicalCall? {
   match state.slot_window {
     Some(window) => {
       for frame in window.frames {

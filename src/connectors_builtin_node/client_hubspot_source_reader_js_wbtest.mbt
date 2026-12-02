@@ -1,6 +1,6 @@
 ///|
 fn hubspot_managed_reader_quote(
-  received : Array[Int],
+  received : Array[Int32],
 ) -> @execution.ExecutionCapacity? {
   client_program_hubspot_source_reader_capacity(
     [
@@ -113,8 +113,8 @@ test "HubSpot managed reader real Ledger rejects one-short before native respons
     let ledger = hubspot_mapping_initialization_ledger(limit)
     let input = [1]
     let owner : @resources.PreparationCapacity[
-      Array[Int],
-      (Array[Int], @source_publication.PreparedPublishedQueryEnvironment),
+      Array[Int32],
+      (Array[Int32], @source_publication.PreparedPublishedQueryEnvironment),
     ] = @resources.reserve_preparation_capacity(
       ledger,
       input,
@@ -173,8 +173,8 @@ test "HubSpot managed tiny input does not reserve future rows pages or requests"
   let ledger = hubspot_mapping_initialization_ledger(limit)
   let input = [1]
   let owner : @resources.PreparationCapacity[
-    Array[Int],
-    (Array[Int], @source_publication.PreparedPublishedQueryEnvironment),
+    Array[Int32],
+    (Array[Int32], @source_publication.PreparedPublishedQueryEnvironment),
   ] = @resources.reserve_preparation_capacity(
     ledger,
     input,

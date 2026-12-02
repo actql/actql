@@ -1,6 +1,6 @@
 ///|
 // Structural integer/formatter scratch only; not bytes, authority or funding.
-const DECIMAL_DIVISION_SLOTS : Int = 64
+const DECIMAL_DIVISION_SLOTS : Int32 = 64
 
 ///|
 fn decimal_division_expression_value(
@@ -46,8 +46,8 @@ fn decimal_division_expression_value(
 fn decimal_division_value(
   left : @admitted.DecimalValue,
   right : Value,
-  precision : Int,
-  scale : Int,
+  precision : Int32,
+  scale : Int32,
   mode : String,
 ) -> Result[Value, ScalarIssue] {
   let (divisor, divisor_scale, divisor_negative) = match right {

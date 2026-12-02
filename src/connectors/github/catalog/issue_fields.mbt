@@ -7,16 +7,16 @@ pub struct IssuePageRead {
   page : GraphqlIssuePage
   pull_request : Bool
   limits : PageLimits
-  max_pages : Int
-  mut pages : Int
+  max_pages : Int32
+  mut pages : Int32
   pending : Array[IssueFieldProgress]
-  mut index : Int
+  mut index : Int32
   mut closed : Bool
 }
 
 ///|
 pub struct IssueFieldProgress {
-  row_index : Int
+  row_index : Int32
   field : String
   total_count : Int64
   mut after : String
@@ -28,7 +28,7 @@ pub struct IssueFieldProgress {
 pub fn begin_issue_page_read(
   body : Bytes,
   limits : PageLimits,
-  max_pages : Int,
+  max_pages : Int32,
   expected_node_id : String,
   expected_database_id : Int64,
   expected_name_with_owner : String,
@@ -84,7 +84,7 @@ fn issue_field_query(field : String, pull_request : Bool) -> String {
 /// A repository-scoped Issue number avoids following an Issue after transfer.
 pub fn issue_page_read_next_request(
   read : IssuePageRead,
-  first : Int,
+  first : Int32,
 ) -> Result[String?, GraphqlResponseIssue] {
   if read.closed || first < 1 || first > 100 {
     return Err(InvalidResponse)
@@ -250,12 +250,15 @@ pub fn issue_page_read_close(read : IssuePageRead) -> Unit {
 
 ///|
 // The fixed read-only documents remain the original request-builder inputs.
-pub fn source_read_query_units() -> Int {
-  let mut units = Int::max(issues_query.length(), pull_requests_query.length())
+pub fn source_read_query_units() -> Int32 {
+  let mut units = Int32::max(
+    issues_query.length(),
+    pull_requests_query.length(),
+  )
   for field in ["assignees", "labels"] {
     for pull_request in [false, true] {
-      units = Int::max(units, issue_field_query(field, pull_request).length())
+      units = Int32::max(units, issue_field_query(field, pull_request).length())
     }
   }
-  Int::max(units, comment_read_query_units())
+  Int32::max(units, comment_read_query_units())
 }

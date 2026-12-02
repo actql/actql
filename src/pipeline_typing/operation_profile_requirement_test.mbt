@@ -1,11 +1,15 @@
 ///|
 test "profile obligations map to their declared module without discharging other requirements" {
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(MatchRequirement(ResolveGraphMatchProfile)),
+    @pipeline_typing.operation_profile_requirement(
+      MatchRequirement(ResolveGraphMatchProfile),
+    ),
     Some(GraphProfile),
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(MatchRequirement(AdmitMatchGraphData)),
+    @pipeline_typing.operation_profile_requirement(
+      MatchRequirement(AdmitMatchGraphData),
+    ),
     None,
   )
   assert_eq(
@@ -15,7 +19,9 @@ test "profile obligations map to their declared module without discharging other
     Some(GraphProfile),
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(TraverseRequirement(EnumerateGraphPaths)),
+    @pipeline_typing.operation_profile_requirement(
+      TraverseRequirement(EnumerateGraphPaths),
+    ),
     None,
   )
   assert_eq(
@@ -31,43 +37,63 @@ test "profile obligations map to their declared module without discharging other
     None,
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(TraverseRequirement(AdmitTraversalGraph)),
+    @pipeline_typing.operation_profile_requirement(
+      TraverseRequirement(AdmitTraversalGraph),
+    ),
     None,
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(ConstructionRequirement(ResolveGraphProfile)),
+    @pipeline_typing.operation_profile_requirement(
+      ConstructionRequirement(ResolveGraphProfile),
+    ),
     Some(GraphProfile),
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(ConstructionRequirement(AdmitGraphInputRows)),
+    @pipeline_typing.operation_profile_requirement(
+      ConstructionRequirement(AdmitGraphInputRows),
+    ),
     None,
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(VectorRequirement(ResolveVecaProfile)),
+    @pipeline_typing.operation_profile_requirement(
+      VectorRequirement(ResolveVecaProfile),
+    ),
     Some(VecA),
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(VectorRequirement(ValidateVectorValues)),
+    @pipeline_typing.operation_profile_requirement(
+      VectorRequirement(ValidateVectorValues),
+    ),
     None,
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(NearestRequirement(ResolveNearestProfile)),
+    @pipeline_typing.operation_profile_requirement(
+      NearestRequirement(ResolveNearestProfile),
+    ),
     Some(VecA),
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(NearestRequirement(MatchNearestDimensions)),
+    @pipeline_typing.operation_profile_requirement(
+      NearestRequirement(MatchNearestDimensions),
+    ),
     None,
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(PoolRequirement(ResolvePoolProfile)),
+    @pipeline_typing.operation_profile_requirement(
+      PoolRequirement(ResolvePoolProfile),
+    ),
     Some(VecA),
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(PoolRequirement(JournalPoolMemberIdentity)),
+    @pipeline_typing.operation_profile_requirement(
+      PoolRequirement(JournalPoolMemberIdentity),
+    ),
     None,
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(RankingRequirement(ResolveRankingProfile)),
+    @pipeline_typing.operation_profile_requirement(
+      RankingRequirement(ResolveRankingProfile),
+    ),
     Some(VecA),
   )
   assert_eq(
@@ -77,7 +103,9 @@ test "profile obligations map to their declared module without discharging other
     None,
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(TextRankRequirement(ResolveTextRankProfile)),
+    @pipeline_typing.operation_profile_requirement(
+      TextRankRequirement(ResolveTextRankProfile),
+    ),
     Some(TextRankProfile),
   )
   assert_eq(
@@ -87,51 +115,75 @@ test "profile obligations map to their declared module without discharging other
     None,
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(EventRequirement(ResolveTeaProfile)),
+    @pipeline_typing.operation_profile_requirement(
+      EventRequirement(ResolveTeaProfile),
+    ),
     Some(TEA),
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(EventRequirement(ValidateEventValues)),
+    @pipeline_typing.operation_profile_requirement(
+      EventRequirement(ValidateEventValues),
+    ),
     None,
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(SequenceRequirement(TeaProfile)),
+    @pipeline_typing.operation_profile_requirement(
+      SequenceRequirement(TeaProfile),
+    ),
     Some(TEA),
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(SequenceRequirement(ValidateEventValues)),
+    @pipeline_typing.operation_profile_requirement(
+      SequenceRequirement(ValidateEventValues),
+    ),
     None,
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(JoinRequirement(ResolveTeaProfile)),
+    @pipeline_typing.operation_profile_requirement(
+      JoinRequirement(ResolveTeaProfile),
+    ),
     Some(TEA),
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(JoinRequirement(ResolveCardinality)),
+    @pipeline_typing.operation_profile_requirement(
+      JoinRequirement(ResolveCardinality),
+    ),
     None,
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(CrossJoinRequirement(ResolveTeaProfile)),
+    @pipeline_typing.operation_profile_requirement(
+      CrossJoinRequirement(ResolveTeaProfile),
+    ),
     Some(TEA),
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(CrossJoinRequirement(ResolveCardinality)),
+    @pipeline_typing.operation_profile_requirement(
+      CrossJoinRequirement(ResolveCardinality),
+    ),
     None,
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(IntervalJoinRequirement(ResolveTeaProfile)),
+    @pipeline_typing.operation_profile_requirement(
+      IntervalJoinRequirement(ResolveTeaProfile),
+    ),
     Some(TEA),
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(IntervalJoinRequirement(ResolveCardinality)),
+    @pipeline_typing.operation_profile_requirement(
+      IntervalJoinRequirement(ResolveCardinality),
+    ),
     None,
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(AsOfRequirement(ResolveTeaProfile)),
+    @pipeline_typing.operation_profile_requirement(
+      AsOfRequirement(ResolveTeaProfile),
+    ),
     Some(TEA),
   )
   assert_eq(
-    @pipeline_typing.operation_profile_requirement(AsOfRequirement(ResolveCardinality)),
+    @pipeline_typing.operation_profile_requirement(
+      AsOfRequirement(ResolveCardinality),
+    ),
     None,
   )
 }

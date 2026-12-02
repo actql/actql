@@ -48,7 +48,10 @@ test "structural authored forward references reach the common checker with origi
     ) {
     Rejected(diagnostic) => {
       let location = @program_check.diagnostic_location(diagnostic).unwrap()
-      assert_eq(@program_check.diagnostic_location_source_path(location), "forward.aql")
+      assert_eq(
+        @program_check.diagnostic_location_source_path(location),
+        "forward.aql",
+      )
       // Byte offsets refer to the authored STEP body, not emitted JSON.
       match @program_check.diagnostic_location_position(location) {
         @source.Source(span) => {
@@ -93,7 +96,13 @@ test "structural text retains common checker identities and evidence requirement
       max_stages: limits.input.max_stages,
     }).unwrap()
     let a = public_checked(
-      @program_check.check_parsed_with_evidence(ordinary, environment, None, evidence, limits),
+      @program_check.check_parsed_with_evidence(
+        ordinary,
+        environment,
+        None,
+        evidence,
+        limits,
+      ),
     )
     let b = public_checked(
       @program_check.check_parsed_with_evidence(
@@ -106,13 +115,28 @@ test "structural text retains common checker identities and evidence requirement
     )
     assert_eq(@program_check.unit_count(a), @program_check.unit_count(b))
     for i in 0..<@program_check.unit_count(a) {
-      assert_eq(@program_check.unit_definition_cid(a, i), @program_check.unit_definition_cid(b, i))
-      assert_eq(@program_check.unit_contracts_cid(a, i), @program_check.unit_contracts_cid(b, i))
-      assert_eq(@program_check.unit_used_values_cid(a, i), @program_check.unit_used_values_cid(b, i))
+      assert_eq(
+        @program_check.unit_definition_cid(a, i),
+        @program_check.unit_definition_cid(b, i),
+      )
+      assert_eq(
+        @program_check.unit_contracts_cid(a, i),
+        @program_check.unit_contracts_cid(b, i),
+      )
+      assert_eq(
+        @program_check.unit_used_values_cid(a, i),
+        @program_check.unit_used_values_cid(b, i),
+      )
     }
     match
       (
-        @program_check.check_parsed_with_evidence(ordinary, environment, None, [], limits),
+        @program_check.check_parsed_with_evidence(
+          ordinary,
+          environment,
+          None,
+          [],
+          limits,
+        ),
         @program_check.check_parsed_with_evidence(
           @aql.program(parsed),
           environment,
@@ -123,9 +147,15 @@ test "structural text retains common checker identities and evidence requirement
       ) {
       (Checked(_), Checked(_)) => ()
       (Rejected(a), Rejected(b)) =>
-        assert_eq(@program_check.diagnostic_category(a), @program_check.diagnostic_category(b))
+        assert_eq(
+          @program_check.diagnostic_category(a),
+          @program_check.diagnostic_category(b),
+        )
       (NeedsInputs(a), NeedsInputs(b)) =>
-        assert_eq(@program_check.input_request_count(a), @program_check.input_request_count(b))
+        assert_eq(
+          @program_check.input_request_count(a),
+          @program_check.input_request_count(b),
+        )
       _ => fail("source spelling changed common admission requirements")
     }
   }

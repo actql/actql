@@ -5,7 +5,7 @@ fn set_output_fields(
   left_fields : Array[String],
   part : @query.SetPart,
   query : @query.Query,
-  right_fields? : Array[String] = [],
+  right_fields~ : Array[String] = [],
 ) -> Array[String] raise Abort {
   if part.inner_by_name {
     return set_inner_fields(left_fields, [right_fields], part)
@@ -96,7 +96,7 @@ fn set_alignment_fields(
   left_fields : Array[String],
   right_fields : Array[String],
   by_name : Bool,
-  allow_subset? : Bool = false,
+  allow_subset~ : Bool = false,
 ) -> (Array[String], Bool) raise Abort {
   if right_fields.length() < left_fields.length() ||
     (!allow_subset && right_fields.length() != left_fields.length()) {
@@ -171,7 +171,7 @@ fn append_set_final_steps(
   left_fields : Array[String],
   steps : Array[@builder.Node],
   prefix : String,
-  column_profiles? : Array[ResultColumn]? = None,
+  column_profiles~ : Array[ResultColumn]? = None,
 ) -> String raise Abort {
   let mut profiles = column_profiles
   let mut current = input
@@ -492,7 +492,7 @@ fn set_alignment_stage(
 }
 
 ///|
-fn set_inner_chain_length(query : @query.Query) -> Int {
+fn set_inner_chain_length(query : @query.Query) -> Int32 {
   let mut count = 0
   for index in 0..<@query.set_part_count(query) {
     let part = @query.set_part_at(query, index).unwrap()

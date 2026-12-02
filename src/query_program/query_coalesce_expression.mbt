@@ -4,8 +4,8 @@
 // its existing clause-scope and node-resolution callbacks.
 fn two_operand_coalesce_shape(
   expression : @query.Expression,
-  index : Int,
-) -> Array[Int]? {
+  index : Int32,
+) -> Array[Int32]? {
   match @query.expression_node(expression, index) {
     Some({ kind: Call(path, operands), .. }) =>
       if path.length() == 1 && operands.length() == 2 {

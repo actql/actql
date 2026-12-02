@@ -4,10 +4,10 @@
 priv struct NativeValidationStream {
   wire : @execution.RowWireLimits
   demand_limits : @execution.FixedInputGuardMeasureLimits
-  max_chunk_rows : Int
+  max_chunk_rows : Int32
   demand : ComparisonDemand
   demand_budget : NativeValueBudget
-  mut rows : Int
+  mut rows : Int32
   mut guard_issue : NativeReceivingIssue?
   mut demand_issue : NativeDemandIssue?
   mut digest_issue : @execution.RowWireIssue?
@@ -18,7 +18,7 @@ priv struct NativeValidationStream {
 
 ///|
 /// Live physical retention diagnostic, not a receipt or execution proof.
-pub fn native_validation_retained_rows(value : NativeReceiving) -> Int {
+pub fn native_validation_retained_rows(value : NativeReceiving) -> Int32 {
   let mut rows = 0
   for batch in value.validation_batches {
     rows += batch.rows
@@ -34,7 +34,7 @@ pub fn stream_native_validation(
   value : NativeReceiving,
   wire : @execution.RowWireLimits,
   demand : @execution.FixedInputGuardMeasureLimits,
-  max_chunk_rows : Int,
+  max_chunk_rows : Int32,
 ) -> Result[Unit, NativeReceivingIssue] {
   if !(value.phase is Metadata) || value.validation_stream is Some(_) {
     return Err(InvalidState)

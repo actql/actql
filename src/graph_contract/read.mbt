@@ -17,9 +17,9 @@ priv suberror ReadStop {
 
 ///|
 priv struct ReadBudget {
-  mut nodes : Int
-  mut text : Int
-  depth : Int
+  mut nodes : Int32
+  mut text : Int32
+  depth : Int32
 }
 
 ///|
@@ -28,7 +28,7 @@ fn[T] stop(issue : ReadIssue) -> T raise ReadStop {
 }
 
 ///|
-fn charge_nodes(b : ReadBudget, n : Int) -> Unit raise ReadStop {
+fn charge_nodes(b : ReadBudget, n : Int32) -> Unit raise ReadStop {
   if n > b.nodes {
     stop(BudgetExceeded)
   }

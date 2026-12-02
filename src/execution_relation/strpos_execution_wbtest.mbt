@@ -472,7 +472,7 @@ test "bounded strpos filter cancels inside a repeated prefix without publishing"
 
 ///|
 test "bounded strpos filter preserves results and ledgers across polling quanta" {
-  let mut prior : (Int, Int64)? = None
+  let mut prior : (Int32, Int64)? = None
   for quantum in [1, 7, 256] {
     let (_, execution, input) = bounded_strpos_filter_fixture()
     let mut result : CompletedOutput? = None

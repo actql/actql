@@ -5,10 +5,10 @@ fn catalog_use_fixture(
 ) -> (@credential.RemoteCredentialGrant, @credential.RemoteCredentialUse) raise {
   let execution = @remote.dispatch_request_execution_scope(request)
   let route = @remote.dispatch_request_journal_key(request)
-  let generation : Int = @string.from_str(execution[1]) catch {
+  let generation : Int32 = @string.from_str(execution[1]) catch {
     _ => fail("fixture generation required")
   }
-  let attempt : Int = @string.from_str(route[6]) catch {
+  let attempt : Int32 = @string.from_str(route[6]) catch {
     _ => fail("fixture attempt required")
   }
   let invocation = "sha256:" + "a".repeat(64)
@@ -56,8 +56,8 @@ fn catalog_use_fixture(
 ///|
 fn catalog_binding_request(
   dispatch_id : String,
-  attempt : Int,
-  generation : Int,
+  attempt : Int32,
+  generation : Int32,
 ) -> @remote.DispatchRequest {
   let cid = (fill : String) => "sha256:" + fill.repeat(64)
   @remote.prepare_dispatch_request(

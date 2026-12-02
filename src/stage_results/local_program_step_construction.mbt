@@ -82,7 +82,7 @@ fn topology_input_peak(
   local_count : Int64,
   imports : Int64,
   remote_count : Int64,
-  fields : Int,
+  fields : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   guard @counts.checked_nonnegative_add_product(local_count, imports, 1L)
     is Some(total) &&

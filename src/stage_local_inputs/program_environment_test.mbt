@@ -27,7 +27,10 @@ fn two_stage_source() -> @stages.Source {
 ///|
 fn assemble_fixture(
   source : @stages.Source,
-) -> (@environment.WireEnvironment, Array[@stage_local_inputs.EnvironmentInputs]) raise @encode.EncodeFailure {
+) -> (
+  @environment.WireEnvironment,
+  Array[@stage_local_inputs.EnvironmentInputs],
+) raise @encode.EncodeFailure {
   let index = @refs.prepare(source, { max_work: 10000, max_text_bytes: 10000, }).unwrap()
   let (environment, members) = environment_for([
     snapshot_in_stage("s", "b", schema_fields()),
@@ -60,13 +63,25 @@ test "all-stage environment assembly covers snapshots and indexes source order" 
   let source = two_stage_source()
   let (environment, stages) = assemble_fixture(source)
   let supplied = [stages[1], stages[0]]
-  let result = @stage_local_inputs.assemble_environment(source, environment, supplied, caps()).unwrap()
+  let result = @stage_local_inputs.assemble_environment(
+    source,
+    environment,
+    supplied,
+    caps(),
+  ).unwrap()
   supplied.clear()
-  assert_true(physical_equal(@stage_local_inputs.environment_program(result), source))
-  assert_true(physical_equal(@stage_local_inputs.program_environment(result), environment))
+  assert_true(
+    physical_equal(@stage_local_inputs.environment_program(result), source),
+  )
+  assert_true(
+    physical_equal(@stage_local_inputs.program_environment(result), environment),
+  )
   for i in 0..<2 {
     assert_true(
-      physical_equal(@stage_local_inputs.program_environment_stage(result, i).unwrap(), stages[i]),
+      physical_equal(
+        @stage_local_inputs.program_environment_stage(result, i).unwrap(),
+        stages[i],
+      ),
     )
   }
   assert_true(@stage_local_inputs.program_environment_stage(result, -1) is None)
@@ -78,7 +93,10 @@ test "all-stage environment assembly covers snapshots and indexes source order" 
     max_nodes: used.nodes,
     max_text_bytes: used.text_bytes,
   }
-  assert_true(@stage_local_inputs.assemble_environment(source, environment, stages, exact) is Ok(_))
+  assert_true(
+    @stage_local_inputs.assemble_environment(source, environment, stages, exact)
+    is Ok(_),
+  )
   for
     limit in [
       { ..exact, max_work: used.work - 1, },
@@ -86,12 +104,17 @@ test "all-stage environment assembly covers snapshots and indexes source order" 
       { ..exact, max_text_bytes: used.text_bytes - 1, },
     ] {
     assert_true(
-      @stage_local_inputs.assemble_environment(source, environment, stages, limit)
+      @stage_local_inputs.assemble_environment(
+        source, environment, stages, limit,
+      )
       is Err(BudgetExceeded),
     )
   }
   assert_true(
-    @stage_local_inputs.assemble_environment(source, environment, stages, { ..exact, max_work: -1, })
+    @stage_local_inputs.assemble_environment(source, environment, stages, {
+      ..exact,
+      max_work: -1,
+    })
     is Err(InvalidLimits),
   )
 }
@@ -101,11 +124,21 @@ test "assembly rejects foreign owners repeated stages and omitted supplied evide
   let source = two_stage_source()
   let (environment, stages) = assemble_fixture(source)
   assert_true(
-    @stage_local_inputs.assemble_environment(source, environment, [stages[0]], caps())
+    @stage_local_inputs.assemble_environment(
+      source,
+      environment,
+      [stages[0]],
+      caps(),
+    )
     is Err(StageCountMismatch),
   )
   assert_true(
-    @stage_local_inputs.assemble_environment(source, environment, [stages[0], stages[0]], caps())
+    @stage_local_inputs.assemble_environment(
+      source,
+      environment,
+      [stages[0], stages[0]],
+      caps(),
+    )
     is Err(DuplicateStage(0)),
   )
   let (other_env, other_stages) = assemble_fixture(source)
@@ -120,7 +153,12 @@ test "assembly rejects foreign owners repeated stages and omitted supplied evide
     is Err(ForeignEnvironment(1)),
   )
   assert_true(
-    @stage_local_inputs.assemble_environment(two_stage_source(), environment, stages, caps())
+    @stage_local_inputs.assemble_environment(
+      two_stage_source(),
+      environment,
+      stages,
+      caps(),
+    )
     is Err(ForeignProgram(0)),
   )
   let index = @refs.prepare(source, { max_work: 10000, max_text_bytes: 10000, }).unwrap()
@@ -132,7 +170,12 @@ test "assembly rejects foreign owners repeated stages and omitted supplied evide
     caps(),
   ).unwrap()
   assert_true(
-    @stage_local_inputs.assemble_environment(source, environment, [stages[0], empty], caps())
+    @stage_local_inputs.assemble_environment(
+      source,
+      environment,
+      [stages[0], empty],
+      caps(),
+    )
     is Err(UncheckedSnapshot(_)),
   )
   let (no_evidence, _) = environment_for([])
@@ -148,6 +191,12 @@ test "assembly rejects foreign owners repeated stages and omitted supplied evide
   // No supplied schema is not the same as a missing supplied member; the later
   // compiler still decides which inputs require additional evidence.
   assert_true(
-    @stage_local_inputs.assemble_environment(source, no_evidence, no_members, caps()) is Ok(_),
+    @stage_local_inputs.assemble_environment(
+      source,
+      no_evidence,
+      no_members,
+      caps(),
+    )
+    is Ok(_),
   )
 }

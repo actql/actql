@@ -54,7 +54,10 @@ test "recorded publication preserves original admitted wires and deadlines" {
       8,
     ).unwrap(),
   ).unwrap()
-  let result = @run_publication.prepare_result_definition(admission_test_cid("1"), "answer").unwrap()
+  let result = @run_publication.prepare_result_definition(
+    admission_test_cid("1"),
+    "answer",
+  ).unwrap()
   let recorded = @run_publication.prepare_recorded_run_publication(
     restored,
     @run_publication.admit_publication_contract(
@@ -80,15 +83,23 @@ test "recorded publication preserves original admitted wires and deadlines" {
     @run_publication.result_definition_cid(result),
   )
   assert_false(
-    @run_publication.recorded_run_publication_current(recorded, "2026-09-17T23:59:59.999Z"),
+    @run_publication.recorded_run_publication_current(
+      recorded, "2026-09-17T23:59:59.999Z",
+    ),
   )
   assert_true(
-    @run_publication.recorded_run_publication_current(recorded, "2026-09-18T00:00:00.000Z"),
+    @run_publication.recorded_run_publication_current(
+      recorded, "2026-09-18T00:00:00.000Z",
+    ),
   )
   assert_false(
-    @run_publication.recorded_run_publication_current(recorded, "2026-09-18T02:00:00.000Z"),
+    @run_publication.recorded_run_publication_current(
+      recorded, "2026-09-18T02:00:00.000Z",
+    ),
   )
-  assert_false(@run_publication.recorded_run_publication_current(recorded, "invalid-clock"))
+  assert_false(
+    @run_publication.recorded_run_publication_current(recorded, "invalid-clock"),
+  )
   assert_true(
     @run_publication.recorded_run_publication_has_original_evidence(
       recorded,
@@ -134,12 +145,18 @@ test "recorded publication rejects substituted original Run and Result" {
     128,
     8,
   ).unwrap()
-  let result = @run_publication.prepare_result_definition(admission_test_cid("1"), "answer").unwrap()
+  let result = @run_publication.prepare_result_definition(
+    admission_test_cid("1"),
+    "answer",
+  ).unwrap()
   assert_true(
     @run_publication.prepare_recorded_run_publication(
       admission,
       definition,
-      @run_publication.prepare_result_definition(admission_test_cid("2"), "answer").unwrap(),
+      @run_publication.prepare_result_definition(
+        admission_test_cid("2"),
+        "answer",
+      ).unwrap(),
     )
     is Err(RunProgramForeignPlan),
   )
@@ -159,7 +176,9 @@ test "recorded publication rejects substituted original Run and Result" {
   let other_prepared = admission_test_prepared(template, plan, "allow")
   let denied = admission_test_authorization(other_prepared, "approved", true)
   assert_true(
-    @run_publication.admit_run_publication(template, other_prepared, denied, plan)
+    @run_publication.admit_run_publication(
+      template, other_prepared, denied, plan,
+    )
     is Err(RunAdmissionDecisionMismatch),
   )
   // A different valid compilation cannot authorize the old Run Definition.
@@ -178,7 +197,9 @@ test "recorded publication rejects substituted original Run and Result" {
   )
   let definition_body = captured_test_wire(
     @json.object_without_field(
-      captured_test_value(@run_publication.publication_contract_json(definition)),
+      captured_test_value(
+        @run_publication.publication_contract_json(definition),
+      ),
       "run_definition_cid",
     ).unwrap(),
   )
@@ -193,7 +214,9 @@ test "recorded publication rejects substituted original Run and Result" {
     8,
   ).unwrap()
   assert_true(
-    @run_publication.prepare_recorded_run_publication(admission, foreign_run, result)
+    @run_publication.prepare_recorded_run_publication(
+      admission, foreign_run, result,
+    )
     is Err(RunProgramForeignRun),
   )
   let renewed_run = @run_publication.seal_publication_contract(
@@ -207,7 +230,9 @@ test "recorded publication rejects substituted original Run and Result" {
     8,
   ).unwrap()
   assert_true(
-    @run_publication.prepare_recorded_run_publication(admission, renewed_run, result)
+    @run_publication.prepare_recorded_run_publication(
+      admission, renewed_run, result,
+    )
     is Err(RunProgramInvalidLifetime),
   )
 }

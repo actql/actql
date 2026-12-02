@@ -1,24 +1,24 @@
 ///|
-fn physical_journal_current(ticket : Int) -> Int = "actql_host" "journal_current"
+fn physical_journal_current(ticket : Int32) -> Int32 = "actql_host" "journal_current"
 
 ///|
-fn physical_journal_live_return_clock(ticket : Int) -> Int64 = "actql_host" "journal_live_return_clock"
+fn physical_journal_live_return_clock(ticket : Int32) -> Int64 = "actql_host" "journal_live_return_clock"
 
 ///|
 #unsafe_skip_stub_check
 #borrow(key, header)
 fn physical_journal_live_return_header(
-  ticket : Int,
+  ticket : Int32,
   key : Bytes,
-  key_bytes : Int,
+  key_bytes : Int32,
   header : FixedArray[Byte],
-) -> Int = "actql_host" "journal_live_return_header"
+) -> Int32 = "actql_host" "journal_live_return_header"
 
 ///|
 fn journal_live_return_clock(
-  ticket : Int,
+  ticket : Int32,
   clock : @host.ClientJournalPhysicalClock,
-) -> Result[Int64, Int] {
+) -> Result[Int64, Int32] {
   guard clock is @host.UnixMilliseconds else { return Err(-41) }
   let observed = physical_journal_live_return_clock(ticket)
   if observed < 0L {
@@ -30,9 +30,9 @@ fn journal_live_return_clock(
 
 ///|
 fn journal_live_return_header(
-  ticket : Int,
+  ticket : Int32,
   target : @host.ClientJournalPhysicalReadTarget,
-) -> Result[@host.ClientJournalPhysicalHeader?, Int] {
+) -> Result[@host.ClientJournalPhysicalHeader?, Int32] {
   guard target is @host.ReadKey(key) && key.namespace_name == "client_runs" else {
     return Err(-41)
   }
@@ -69,18 +69,18 @@ fn journal_live_return_header(
 #unsafe_skip_stub_check
 #borrow(stamp)
 fn physical_journal_read_scope(
-  ticket : Int,
-  mode : Int,
+  ticket : Int32,
+  mode : Int32,
   stamp : FixedArray[Byte],
 ) -> Int64 = "actql_host" "journal_read_scope"
 
 ///|
-fn physical_journal_saved_reader(ticket : Int) -> Int64 {
+fn physical_journal_saved_reader(ticket : Int32) -> Int64 {
   physical_journal_read_scope(ticket, 0, [])
 }
 
 ///|
-fn physical_journal_live_read_scope(ticket : Int) -> Int64 {
+fn physical_journal_live_read_scope(ticket : Int32) -> Int64 {
   physical_journal_read_scope(ticket, 1, [])
 }
 
@@ -89,11 +89,11 @@ fn physical_journal_live_read_scope(ticket : Int) -> Int64 {
 /// checks. Task and Publisher effects occur after the reader serial returns.
 fn[T] with_sdk_original_journal_read(
   scope : StoredHostCurrent,
-  physical_current : () -> Result[Unit, Int],
-  inspect : (() -> Result[Unit, Int], Int64, Bytes?) -> Result[T, Int],
-  stamped? : Bool = false,
-  custody? : () -> Result[Unit, Int] = () => Ok(()),
-) -> Result[T, Int] {
+  physical_current : () -> Result[Unit, Int32],
+  inspect : (() -> Result[Unit, Int32], Int64, Bytes?) -> Result[T, Int32],
+  stamped~ : Bool = false,
+  custody~ : () -> Result[Unit, Int32] = () => Ok(()),
+) -> Result[T, Int32] {
   guard scope.read_operation.try_enter() is Some(entered) else {
     return Err(-41)
   }
@@ -109,7 +109,7 @@ fn[T] with_sdk_original_journal_read(
   } else {
     (physical_journal_live_read_scope(scope.physical), None)
   }
-  fn current() -> Result[Unit, Int] {
+  fn current() -> Result[Unit, Int32] {
     if scope.closing || scope.output_closed || !scope.read_operation.may_reuse() {
       return Err(-41)
     }
@@ -173,7 +173,7 @@ fn physical_saved_journal_scope(
 }
 
 ///|
-fn physical_journal_saved_reader_status(ticket : Int) -> Int64 {
+fn physical_journal_saved_reader_status(ticket : Int32) -> Int64 {
   let observed = physical_journal_saved_reader(ticket)
   if observed > 0L {
     1L
@@ -185,7 +185,7 @@ fn physical_journal_saved_reader_status(ticket : Int) -> Int64 {
 ///|
 // Check the one current catalog on the original Reader. 1 acknowledges
 // the check; it carries no authority or supported-format selection.
-fn physical_journal_schema(ticket : Int) -> Int = "actql_host" "journal_schema"
+fn physical_journal_schema(ticket : Int32) -> Int32 = "actql_host" "journal_schema"
 
 ///|
 // Literal little-endian u32 key length, u32 body length and i64 revision.
@@ -194,14 +194,14 @@ fn physical_journal_schema(ticket : Int) -> Int = "actql_host" "journal_schema"
 #unsafe_skip_stub_check
 #borrow(namespace_buffer, key_buffer, header_buffer)
 fn physical_journal_query_header(
-  ticket : Int,
-  mode : Int,
+  ticket : Int32,
+  mode : Int32,
   namespace_buffer : Bytes,
-  namespace_bytes : Int,
+  namespace_bytes : Int32,
   key_buffer : Bytes,
-  key_bytes : Int,
+  key_bytes : Int32,
   header_buffer : FixedArray[Byte],
-) -> Int = "actql_host" "journal_query_header"
+) -> Int32 = "actql_host" "journal_query_header"
 
 ///|
 // Ordered ClientJournalPhysicalExactRow fields. Little-endian u32 UTF-8
@@ -209,17 +209,17 @@ fn physical_journal_query_header(
 #unsafe_skip_stub_check
 #borrow(rows_buffer)
 fn physical_journal_match_exact_rows(
-  ticket : Int,
+  ticket : Int32,
   rows_buffer : FixedArray[Byte],
-  rows_bytes : Int,
-  row_count : Int,
-) -> Int = "actql_host" "journal_match_exact_rows"
+  rows_bytes : Int32,
+  row_count : Int32,
+) -> Int32 = "actql_host" "journal_match_exact_rows"
 
 ///|
 fn journal_match_exact_rows(
-  ticket : Int,
+  ticket : Int32,
   rows : Array[@host.ClientJournalPhysicalExactRow],
-) -> Result[Bool, Int] {
+) -> Result[Bool, Int32] {
   guard rows.length() > 0 && rows.length() <= 16 else { return Err(-4) }
   let mut size = 0
   let keys = []
@@ -272,41 +272,41 @@ fn journal_match_exact_rows(
 #unsafe_skip_stub_check
 #borrow(request_buffer, response_buffer)
 fn physical_journal_read_body_batch(
-  ticket : Int,
-  mode : Int,
+  ticket : Int32,
+  mode : Int32,
   request_buffer : FixedArray[Byte],
-  request_bytes : Int,
+  request_bytes : Int32,
   response_buffer : FixedArray[Byte],
-  response_capacity : Int,
-  row_count : Int,
-) -> Int = "actql_host" "journal_read_body_batch"
+  response_capacity : Int32,
+  row_count : Int32,
+) -> Int32 = "actql_host" "journal_read_body_batch"
 
 ///|
 #unsafe_skip_stub_check
 #borrow(key_buffer, body_buffer)
 fn physical_journal_copy_row(
-  ticket : Int,
+  ticket : Int32,
   key_buffer : FixedArray[Byte],
-  key_bytes : Int,
+  key_bytes : Int32,
   body_buffer : FixedArray[Byte],
-  body_bytes : Int,
-) -> Int = "actql_host" "journal_copy_row"
+  body_bytes : Int32,
+) -> Int32 = "actql_host" "journal_copy_row"
 
 ///|
 // Source-pinned wasm32 payload offset only. Callers must retain the Bytes
 // separately across any later foreign call; this extraction extends no loan.
 // Python validates original memory and never decodes a Moon object header.
 #borrow(bytes)
-extern "wasm" fn journal_bytes_offset(bytes : Bytes) -> Int =
+extern "wasm" fn journal_bytes_offset(bytes : Bytes) -> Int32 =
   #|(func (param i32) (result i32) local.get 0)
 
 ///|
 /// Original Core inputs and transient physical query custody only. The Host
 /// keeps the same SQLite transaction and epoch/config/current fences borrowed.
 priv struct StoredJournalObservation {
-  material : Int
-  configuration : Int
-  physical : Int
+  material : Int32
+  configuration : Int32
+  physical : Int32
   slot : @buffers.BufferSlot
   mut invoked : Bool
   mut closing : Bool
@@ -319,7 +319,7 @@ fn journal_observation_authority(
   value : Instance,
   child : StoredJournalObservation,
   plan : @local_run.LocalRunPlan,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   if value.closing || value.runtime_closing || child.closing {
     return Err(-5)
   }
@@ -356,7 +356,7 @@ fn journal_current(
   value : Instance,
   child : StoredJournalObservation,
   plan : @local_run.LocalRunPlan,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   journal_observation_authority(value, child, plan).bind(_ => {
     // This exact physical child still owns entry, return and any unscoped read.
     if physical_journal_current(child.physical) == 0 {
@@ -370,7 +370,7 @@ fn journal_current(
 ///|
 // Validate the literal header before either exact-sized payload allocation.
 // This pure private decoder is independently exercised with malformed headers.
-fn journal_row_header(header : Bytes) -> Result[(Int, Int, Int64), Int] {
+fn journal_row_header(header : Bytes) -> Result[(Int32, Int32, Int64), Int32] {
   if header.length() != 16 {
     return Err(-41)
   }
@@ -399,15 +399,15 @@ fn journal_row_header(header : Bytes) -> Result[(Int, Int, Int64), Int] {
 /// The owning caller supplies its existing typed current fence before/after
 /// every query. This transfer cannot issue scope, completeness or permission.
 fn physical_journal_row(
-  physical : Int,
-  current : () -> Result[Unit, Int],
-  mode : Int,
+  physical : Int32,
+  current : () -> Result[Unit, Int32],
+  mode : Int32,
   table_name : String,
   key : String,
-  expected_body_length? : Int? = None,
-  maximum_body_length? : Int? = None,
-  expected_successor_lengths? : (Int64, Int, Int)? = None,
-) -> Result[@host.ClientJournalPhysicalRow?, Int] {
+  expected_body_length~ : Int32? = None,
+  maximum_body_length~ : Int32? = None,
+  expected_successor_lengths~ : (Int64, Int32, Int32)? = None,
+) -> Result[@host.ClientJournalPhysicalRow?, Int32] {
   match current() {
     Ok(_) => ()
     Err(code) => return Err(code)
@@ -445,14 +445,14 @@ fn physical_journal_row(
 
 ///|
 fn finish_physical_journal_row(
-  physical : Int,
-  current : () -> Result[Unit, Int],
-  code : Int,
+  physical : Int32,
+  current : () -> Result[Unit, Int32],
+  code : Int32,
   header : FixedArray[Byte],
-  expected_body_length? : Int? = None,
-  maximum_body_length? : Int? = None,
-  expected_successor_lengths? : (Int64, Int, Int)? = None,
-) -> Result[@host.ClientJournalPhysicalRow?, Int] {
+  expected_body_length~ : Int32? = None,
+  maximum_body_length~ : Int32? = None,
+  expected_successor_lengths~ : (Int64, Int32, Int32)? = None,
+) -> Result[@host.ClientJournalPhysicalRow?, Int32] {
   if code == 1 {
     return current().map(_ => None)
   }
@@ -497,11 +497,11 @@ fn finish_physical_journal_row(
 /// The original material's input borrow owns the Reference and checked rows.
 pub fn reserve_journal_observation(
   nonce : Int64,
-  material : Int,
-  configuration : Int,
-  physical_ticket : Int,
+  material : Int32,
+  configuration : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.materials.get(material) is Some(parent) &&
     parent.produced &&
@@ -559,7 +559,7 @@ pub fn reserve_journal_observation(
 ///|
 /// Core chooses each query and validates the same original saved snapshot.
 /// Completion here is inspection only; physical COMMIT/Store ACK is separate.
-pub fn inspect_journal_observation(nonce : Int64, handle : Int) -> Int {
+pub fn inspect_journal_observation(nonce : Int64, handle : Int32) -> Int32 {
   if selected(nonce) is Some(value) &&
     value.journal_observations.get(handle) is Some(child) &&
     value.materials.get(child.material)
@@ -567,7 +567,7 @@ pub fn inspect_journal_observation(nonce : Int64, handle : Int) -> Int {
       {
         submission: Some({ journal_candidate: Some(RetainedFile(_, _, _)), .. }),
         ..
-      }
+      },
     ) {
     return inspect_sdk_whole_file_journal_observation(value, handle, child)
   }
@@ -622,7 +622,7 @@ pub fn inspect_journal_observation(nonce : Int64, handle : Int) -> Int {
     record.sdk_submission is Some(_) &&
     !record.physical_start_reserved &&
     !record.source_free_compute_reserved
-  let observe = (check : () -> Result[Unit, Int]) => {
+  let observe = (check : () -> Result[Unit, Int32]) => {
     let read = (table, key) => {
       physical_journal_row(child.physical, check, 1, table, key)
     }
@@ -760,8 +760,8 @@ pub fn inspect_journal_observation(nonce : Int64, handle : Int) -> Int {
 ///|
 pub fn journal_observation_revision(
   nonce : Int64,
-  handle : Int,
-  field : Int,
+  handle : Int32,
+  field : Int32,
 ) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.journal_observations.get(handle) is Some(child) &&
@@ -792,7 +792,7 @@ pub fn journal_observation_revision(
 ///|
 /// Produce the saved Owner admission under the original current/snapshot
 /// frame. Cached output still requires current validation on every read.
-pub fn journal_admission_length(nonce : Int64, handle : Int) -> Int {
+pub fn journal_admission_length(nonce : Int64, handle : Int32) -> Int32 {
   if selected(nonce) is Some(value) &&
     value.journal_observations.get(handle) is Some(child) &&
     value.materials.get(child.material)
@@ -800,7 +800,7 @@ pub fn journal_admission_length(nonce : Int64, handle : Int) -> Int {
       {
         submission: Some({ journal_candidate: Some(RetainedFile(_, _, _)), .. }),
         ..
-      }
+      },
     ) {
     if child.closing {
       return -5
@@ -893,7 +893,7 @@ pub fn journal_admission_length(nonce : Int64, handle : Int) -> Int {
 // for the actual saved observation; returning ends its temporary payload loan
 // before the caller may settle selected backing. It grants no operation.
 fn[T] journal_close_payload(
-  observed : Result[T, Int],
+  observed : Result[T, Int32],
   frame : StoredJournalDecodeFrame,
 ) -> StoredJournalObservationOutcome {
   frame.active = false
@@ -925,7 +925,7 @@ fn begin_journal_observation_close(child : StoredJournalObservation) -> Unit {
 fn prepare_journal_observation_close(
   value : Instance,
   child : StoredJournalObservation,
-) -> Int {
+) -> Int32 {
   begin_journal_observation_close(child)
   match child.outcome {
     Some(Decoding(frame)) => {
@@ -945,7 +945,7 @@ fn prepare_journal_observation_close(
 fn settle_journal_observation_close_capacity(
   value : Instance,
   child : StoredJournalObservation,
-) -> Int {
+) -> Int32 {
   match child.outcome {
     Some(ReservingDecode(capacity, issue)) => {
       let code = settle_journal_decode_original(value, capacity)
@@ -964,7 +964,7 @@ fn settle_journal_observation_close_capacity(
 }
 
 ///|
-pub fn close_journal_observation(nonce : Int64, handle : Int) -> Int {
+pub fn close_journal_observation(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.journal_observations.get(handle) is Some(child) else {
     return -2

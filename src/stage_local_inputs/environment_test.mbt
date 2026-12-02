@@ -55,9 +55,13 @@ test "environment membership stays aligned with resolved snapshot bindings" {
     caps(),
   ).unwrap()
   supplied.clear()
-  assert_true(physical_equal(@stage_local_inputs.input_environment(checked), environment))
+  assert_true(
+    physical_equal(@stage_local_inputs.input_environment(checked), environment),
+  )
   let assertions = @stage_local_inputs.environment_assertions(checked)
-  assert_true(physical_equal(@stage_local_inputs.snapshot_inputs(assertions), prepared))
+  assert_true(
+    physical_equal(@stage_local_inputs.snapshot_inputs(assertions), prepared),
+  )
   for i in 0..<kept.length() {
     let entry = @stage_local_inputs.environment_snapshot_at(checked, i).unwrap()
     assert_true(physical_equal(entry, kept[i]))
@@ -68,12 +72,24 @@ test "environment membership stays aligned with resolved snapshot bindings" {
         @snapshot.environment_snapshot(entry),
       ),
     )
-    assert_true(physical_equal(@refs.input_index(@stage_local_inputs.bound_input(binding)), index))
+    assert_true(
+      physical_equal(
+        @refs.input_index(@stage_local_inputs.bound_input(binding)),
+        index,
+      ),
+    )
   }
   assert_true(@stage_local_inputs.environment_snapshot_at(checked, -1) is None)
   assert_true(@stage_local_inputs.environment_snapshot_at(checked, 2) is None)
   assert_true(
-    @stage_local_inputs.reconcile_environment(prepared, index, environment, [], caps()) is Ok(_),
+    @stage_local_inputs.reconcile_environment(
+      prepared,
+      index,
+      environment,
+      [],
+      caps(),
+    )
+    is Ok(_),
   )
 }
 
@@ -114,7 +130,13 @@ test "equal environment bytes do not authorize mixing independently read members
     max_text_bytes: 10000,
   }).unwrap()
   assert_true(
-    @stage_local_inputs.reconcile_environment(prepared, other_index, environment, entries, caps())
+    @stage_local_inputs.reconcile_environment(
+      prepared,
+      other_index,
+      environment,
+      entries,
+      caps(),
+    )
     is Err(Snapshots(ForeignProgram)),
   )
 }
@@ -129,7 +151,13 @@ test "environment reconciliation charges membership and full snapshot costs cumu
     snapshot_for("b", schema_fields()),
   ])
   let used = @stage_local_inputs.environment_usage(
-    @stage_local_inputs.reconcile_environment(prepared, index, environment, entries, caps()).unwrap(),
+    @stage_local_inputs.reconcile_environment(
+      prepared,
+      index,
+      environment,
+      entries,
+      caps(),
+    ).unwrap(),
   )
   let exact = {
     ..caps(),
@@ -138,7 +166,10 @@ test "environment reconciliation charges membership and full snapshot costs cumu
     max_text_bytes: used.text_bytes,
   }
   assert_true(
-    @stage_local_inputs.reconcile_environment(prepared, index, environment, entries, exact) is Ok(_),
+    @stage_local_inputs.reconcile_environment(
+      prepared, index, environment, entries, exact,
+    )
+    is Ok(_),
   )
   for
     limit in [
@@ -148,15 +179,20 @@ test "environment reconciliation charges membership and full snapshot costs cumu
       { ..exact, max_work: 1, },
     ] {
     assert_true(
-      @stage_local_inputs.reconcile_environment(prepared, index, environment, entries, limit)
+      @stage_local_inputs.reconcile_environment(
+        prepared, index, environment, entries, limit,
+      )
       is Err(@stage_local_inputs.EnvironmentIssue::BudgetExceeded),
     )
   }
   assert_true(
-    @stage_local_inputs.reconcile_environment(prepared, index, environment, entries, {
-      ..exact,
-      max_work: -1,
-    })
+    @stage_local_inputs.reconcile_environment(
+      prepared,
+      index,
+      environment,
+      entries,
+      { ..exact, max_work: -1, },
+    )
     is Err(InvalidLimits),
   )
 }

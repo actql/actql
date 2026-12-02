@@ -10,6 +10,6 @@ pub fn native_filesystem_write_layout() -> NativeFilesystemWriteLayout? {
 }
 
 ///|
-pub fn Root::diagnostic_ceiling(_self : Self) -> Int? {
+pub fn Root::diagnostic_ceiling(_self : Self) -> Int32? {
   None
 }

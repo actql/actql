@@ -7,7 +7,7 @@ fn native_static_explanation_value(
       local_stop_submitted_preparation(@local_host.RequestPreparation(issue))
     Err(
       @local_values.Encoding(_)
-      | @local_values.Presentation(ExplanationPresentationLimit)
+      | @local_values.Presentation(ExplanationPresentationLimit),
     ) => stop("LocalStaticExplanationLimit")
     Err(_) => stop("LocalStaticExplanationUnavailable")
     Ok(value) => value
@@ -70,8 +70,8 @@ fn LocalCheckContext::project_request(
   capture : @local_host.NativeLocalJournalCapture,
   input : LocalCheckInput,
   explain : Bool,
-  installed_contracts? : @local_values.ClientInstalledSequenceContracts? = None,
-  explanation_current? : (() -> Bool)? = None,
+  installed_contracts~ : @local_values.ClientInstalledSequenceContracts? = None,
+  explanation_current~ : (() -> Bool)? = None,
 ) -> String raise ClientStop {
   guard original.business is Some(business) &&
     business.request_input is Some(producer) &&
@@ -150,7 +150,10 @@ fn LocalCheckContext::project_request(
         Ok(_) => ()
       }
       let kind = @local_values.finish_request_checked_computation(
-        parent, producer, self.environment, publication,
+        parent,
+        producer,
+        self.environment,
+        publication,
       ) catch {
         issue => local_stop_submitted_preparation(@local_host.Request(issue))
       }
@@ -348,8 +351,7 @@ fn LocalCheckContext::project_request(
         @local_values.request_prepared_static_plan_view(
           parent, producer, native_request_manifests, 65536, 8192, 64,
         ) catch {
-          issue =>
-            local_stop_submitted_preparation(@local_host.Request(issue))
+          issue => local_stop_submitted_preparation(@local_host.Request(issue))
         }
       }
       if explanation_current is Some(_) {
@@ -400,10 +402,10 @@ fn LocalCheckContext::project_request(
           @local_values.Preparation(@local_values.Parameters(value)) =>
             Some(@preparation.OriginalParametersIssue(value))
           @local_values.Preparation(
-            @local_values.ProgramJson(@local_values.Syntax(value))
+            @local_values.ProgramJson(@local_values.Syntax(value)),
           ) => Some(@preparation.OriginalProgramIssue(value))
           @local_values.Publication(
-            @source_publication.Publication(@source_publication.Declarations)
+            @source_publication.Publication(@source_publication.Declarations),
           ) => Some(@preparation.OriginalDeclarationsIssue)
           _ => None
         }

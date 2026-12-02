@@ -213,7 +213,7 @@ fn NativeLocalInitialSigningCapture::control_body(
   database : @sqlite.Database,
   crypto : @crypto.Library,
   adoption : Bytes,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Bytes, NativeLocalAdoptionIssue] {
   try {
     local_initial_signing_value(self.check_current(crypto, adoption))
@@ -293,8 +293,8 @@ fn local_initial_signing_control_header(
 fn read_local_initial_signing_control(
   host : NativeLocalHostConnection,
   body : Bytes,
-  signing_original? : NativeLocalInitialSigningOriginal? = None,
-  reads? : NativeClientJournalReadAccess? = None,
+  signing_original~ : NativeLocalInitialSigningOriginal? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeLocalInitialSigningFields?, NativeLocalAdoptionIssue] {
   read_local_initial_signing_control_with_host_key(
     host,
@@ -310,8 +310,8 @@ fn read_local_initial_signing_control(
 fn read_local_initial_signing_control_with_host_key(
   host : NativeLocalHostConnection,
   body : Bytes,
-  signing_original? : NativeLocalInitialSigningOriginal? = None,
-  reads? : NativeClientJournalReadAccess? = None,
+  signing_original~ : NativeLocalInitialSigningOriginal? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[
   (
     NativeLocalInitialSigningFields,
@@ -541,8 +541,8 @@ fn read_local_initial_signing_packet(
   packet : Bytes,
   purpose : String,
   key_file : String,
-  signing_original? : NativeLocalInitialSigningOriginal? = None,
-  reads? : NativeClientJournalReadAccess? = None,
+  signing_original~ : NativeLocalInitialSigningOriginal? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeLocalInitialSigningFields, NativeLocalAdoptionIssue] {
   try {
     let payload = local_initial_signing_value(
@@ -666,7 +666,7 @@ fn NativeLocalInitialSigningOriginal::decoded_initial_signing_public_key(
 fn valid_local_installation_control(
   host : NativeLocalHostConnection,
   body : Bytes,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Bool {
   read_local_initial_signing_control(host, body, reads~) is Ok(_)
 }
@@ -682,9 +682,9 @@ pub fn NativeLocalAdoptionSession::open_journal_with_initial_signing_material(
   library : @sqlite.Library,
   crypto : @crypto.Library,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue] {
   // Reject a foreign original before filesystem/schema initialization.
   match self.initial_signing_public_key(material) {
@@ -713,7 +713,7 @@ pub fn NativeLocalAdoptionSession::open_journal_with_initial_signing_material(
 /// policy to repair it. The existing journal confirms its transaction first.
 pub fn NativeLocalHostConnection::restore_initial_signing_original(
   self : NativeLocalHostConnection,
-  capture? : NativeLocalJournalCapture? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[NativeLocalInitialSigningOriginal, NativeLocalAdoptionIssue] {
   let original_read = match capture {
     None => None

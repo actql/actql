@@ -44,9 +44,9 @@ test "Source publication contents bounds preserve separate carrier bounds" {
       { ..contents, max_depth: -1, },
     ] {
     assert_true(
-      (try {
-        Ok(prepare_source_catalog_with_contents_limits(environment, limits, short))
-      } catch {
+      (Ok(
+        prepare_source_catalog_with_contents_limits(environment, limits, short),
+      ) catch {
         issue => Err(issue)
       })
       is Err(_),
@@ -108,9 +108,7 @@ test "source Catalog preparation reports aggregate usage and refuses short caps"
     max_nodes: 100000,
     max_depth: 100,
   }
-  let used = source_catalog_usage(
-    prepare_source_catalog(environment, generous),
-  )
+  let used = source_catalog_usage(prepare_source_catalog(environment, generous))
   assert_true(used.work > 0 && used.bytes > 0 && used.nodes > 0)
   let exact : SourceCatalogLimits = {
     max_work: used.work,
@@ -132,11 +130,12 @@ test "source Catalog preparation reports aggregate usage and refuses short caps"
       { ..exact, max_nodes: -1, },
       { ..exact, max_depth: -1, },
     ] {
-    assert_true((try {
-      Ok(prepare_source_catalog(environment, short))
-    } catch {
-      issue => Err(issue)
-    }) is Err(_))
+    assert_true(
+      (Ok(prepare_source_catalog(environment, short)) catch {
+        issue => Err(issue)
+      })
+      is Err(_),
+    )
   }
   // Refusal does not replace or mutate the owner, so the same preparation may
   // be attempted again with its original exact allowance.

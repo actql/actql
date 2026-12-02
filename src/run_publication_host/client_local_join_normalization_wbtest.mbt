@@ -51,10 +51,10 @@ test "original public WITH JOIN and Pipe JOIN select only their nominal new capa
 ///|
 fn local_join_rows(
   kind : String,
-  full? : Bool = false,
-  tail? : String = "",
-  options? : String = "",
-  maximum? : Int = 8,
+  full~ : Bool = false,
+  tail~ : String = "",
+  options~ : String = "",
+  maximum~ : Int32 = 8,
 ) -> PreparedClientProgram raise {
   let schema = "{\"id\":{\"type\":\"int64\",\"nullable\":" +
     (if full { "false" } else { "true" }) +
@@ -115,8 +115,8 @@ fn local_join_rows(
 ///|
 fn local_join_expect_cell(
   output : @execution.CompletedOutput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
   expected : Int64?,
 ) -> Unit raise {
   match expected {

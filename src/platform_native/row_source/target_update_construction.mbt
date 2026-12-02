@@ -5,8 +5,8 @@
 /// than closed Text projections retain their original maximum projection.
 pub fn native_relation_file_target_update_construction(
   provider : NativeRelationFilePreparedProvider,
-  writable_fields : Int,
-  response_bytes : Int,
+  writable_fields : Int32,
+  response_bytes : Int32,
   changes_wire : String,
 ) -> (@execution.ExecutionCapacity, Int64)? {
   native_relation_file_target_write_construction(
@@ -19,7 +19,7 @@ pub fn native_relation_file_target_update_construction(
 /// A deletion carries no mapped field wire and can only shrink the file.
 pub fn native_relation_file_target_delete_construction(
   provider : NativeRelationFilePreparedProvider,
-  response_bytes : Int,
+  response_bytes : Int32,
 ) -> (@execution.ExecutionCapacity, Int64)? {
   native_relation_file_target_write_construction(
     provider, 0, response_bytes, "", true,
@@ -32,7 +32,7 @@ pub fn native_relation_file_target_delete_construction(
 /// document and the Common insertion workspace before opening the Reader.
 pub fn native_relation_file_target_insert_construction(
   provider : NativeRelationFilePreparedProvider,
-  observed_bytes : Int?,
+  observed_bytes : Int32?,
   mapped_wire : String?,
 ) -> (@execution.ExecutionCapacity, Int64)? {
   native_relation_file_target_insert_construction_original(
@@ -46,7 +46,7 @@ pub fn native_relation_file_target_insert_construction(
 ///|
 fn native_relation_file_target_insert_construction_original(
   provider : NativeRelationFilePreparedProvider,
-  observed_bytes : Int?,
+  observed_bytes : Int32?,
   mapped_wire : String?,
   key : @rows.RelationDocumentPreparedKey?,
 ) -> (@execution.ExecutionCapacity, Int64)? {
@@ -176,8 +176,8 @@ fn native_relation_file_target_insert_construction_original(
 ///|
 fn native_relation_file_target_write_construction(
   provider : NativeRelationFilePreparedProvider,
-  writable_fields : Int,
-  response_bytes : Int,
+  writable_fields : Int32,
+  response_bytes : Int32,
   changes_wire : String,
   deleting : Bool,
 ) -> (@execution.ExecutionCapacity, Int64)? {
@@ -215,9 +215,9 @@ fn native_relation_file_target_write_construction(
     limits.page.max_bytes.to_int64(),
     encoded_change_bytes,
   ).to_int()
-  let change_bytes = Int::max(1, change_bytes)
-  let change_nodes = Int::min(limits.page.max_nodes, change_bytes)
-  let change_depth = Int::min(limits.page.max_depth, change_nodes)
+  let change_bytes = Int32::max(1, change_bytes)
+  let change_nodes = Int32::min(limits.page.max_nodes, change_bytes)
+  let change_depth = Int32::min(limits.page.max_depth, change_nodes)
   guard @local.installed_json_effect_response_construction_capacity(
       document, change_bytes, change_nodes, change_depth,
     )

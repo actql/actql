@@ -24,7 +24,7 @@ test "layout imports cannot bypass key or owner admission before physical conver
         run_limits().input_values,
       ).unwrap()
       let control = { remaining: 100000, max_frames: 100, }
-      let calls : Array[Int] = []
+      let calls : Array[Int32] = []
       let invocation = prepare_sequence_with_importers(
         registered_relation_contracts(),
         sequence,
@@ -120,7 +120,7 @@ test "later values cannot reset the invocation row allowance" {
     10000,
   ).unwrap()
   for candidate in [RowLayout, ValueColumns, TypedColumns] {
-    let conversions : Array[Int] = []
+    let conversions : Array[Int32] = []
     let invocation = prepare_sequence_with_importers(
       generated.contracts,
       generated.sequence,
@@ -166,7 +166,7 @@ test "generated layout execution shares values capture and cumulative limits" {
     for cap in [1, 2] {
       let limits = { ..run_limits(), max_rows: cap, }
       let control = { remaining: 100000, max_frames: 100, }
-      let conversions : Array[Int] = []
+      let conversions : Array[Int32] = []
       let invocation = prepare_sequence_with_importers(
         generated.contracts,
         generated.sequence,

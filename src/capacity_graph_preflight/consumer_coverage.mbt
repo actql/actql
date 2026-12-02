@@ -6,8 +6,8 @@ pub(all) enum ConsumerCoverageIssue {
   ForeignPipeline
   ForeignSources
   ForeignPolicy
-  DuplicateConsumer(Int)
-  UnconsumedLimit(Int)
+  DuplicateConsumer(Int32)
+  UnconsumedLimit(Int32)
 }
 
 ///|
@@ -18,16 +18,16 @@ struct ConsumerCoverage {
   sequence : @sequence.Applications
   joins : @program.JoinApplications?
   traversals : @program.TraversalApplications?
-  work : Int
+  work : Int32
 }
 
 ///|
 pub fn check_consumer_coverage(
   graph : GraphInputs,
   sequence : @sequence.Applications,
-  joins? : @program.JoinApplications? = None,
-  traversals? : @program.TraversalApplications? = None,
-  max_work~ : Int,
+  joins~ : @program.JoinApplications? = None,
+  traversals~ : @program.TraversalApplications? = None,
+  max_work~ : Int32,
 ) -> Result[ConsumerCoverage, ConsumerCoverageIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -155,7 +155,7 @@ pub fn consumer_coverage_sequence(
 }
 
 ///|
-pub fn consumer_coverage_work(v : ConsumerCoverage) -> Int {
+pub fn consumer_coverage_work(v : ConsumerCoverage) -> Int32 {
   v.work
 }
 

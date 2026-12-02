@@ -60,7 +60,7 @@ fn submitted_effect_values_fixture_open(
   materials : @host.ClientEffectRunMaterials,
   bound : @host.PreparedClientEffectRun,
   captured : @strategy.CapturedEffectRunDAG,
-  epoch_clock? : () -> Double = () => 1003.0,
+  epoch_clock~ : () -> Double = () => 1003.0,
 ) -> Result[
   NativeClientSubmittedEffectValuesWork,
   NativeClientSubmittedEffectValuesWorkFailure,

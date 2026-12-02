@@ -7,7 +7,7 @@
 pub fn prepare_infer_completion(
   prefix : GeneratedSequence,
   rows : PreparedInferRows,
-  step : Int,
+  step : Int32,
 ) -> CompletionPreparation? {
   let owner = generated_sequence_owner(prefix)
   let count = generated_sequence_step_count(prefix)
@@ -27,7 +27,7 @@ pub fn prepare_infer_completion(
 /// physical owner must keep the input available until the consumer settles.
 pub fn prepare_completed_infer_completion(
   rows : PreparedInferRows,
-  step : Int,
+  step : Int32,
 ) -> CompletionPreparation? {
   let owner = rows.input.expected
   guard step > 0 &&

@@ -37,7 +37,7 @@ fn calendar_kernel_profile() -> @calendar_profile.Profile {
 fn calendar_kernel_generated(
   start : String,
   end : String,
-  bucket? : Bool = false,
+  bucket~ : Bool = false,
 ) -> @execution.GeneratedSequence raise {
   let checked = @pipeline.check(
     calendar_provider_cursor(

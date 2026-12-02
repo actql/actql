@@ -19,7 +19,7 @@ fn demand_roots_for(expr : String) -> @lowering_relation.RootIndex {
 }
 
 ///|
-fn demand_node(paths : @typing.DemandPaths, pointer : String) -> Int raise {
+fn demand_node(paths : @typing.DemandPaths, pointer : String) -> Int32 raise {
   for i in 0..<@typing.node_count(@typing.demand_expression(paths)) {
     if @typing.demand_pointer(paths, i, max_bytes=10000).unwrap() ==
       Some(pointer) {

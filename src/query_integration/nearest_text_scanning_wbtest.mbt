@@ -1,7 +1,7 @@
 ///|
 fn nearest_text_material(
   owner : @lower.BoundPrepared,
-  prefix_length? : Int = 128,
+  prefix_length~ : Int32 = 128,
 ) -> @carrier_runtime.Material {
   let output = @records.prepare_output(
     owner,
@@ -86,8 +86,8 @@ fn nearest_text_start(
   queries : @lower.BoundPrepared,
   candidate_material : @carrier_runtime.Material,
   query_material : @carrier_runtime.Material,
-  work? : Int = 1517,
-  workspace? : Int = 45,
+  work~ : Int32 = 1517,
+  workspace~ : Int32 = 45,
 ) -> Result[@local_veca.NearestExecution, @local_veca.NearestIssue] {
   let candidate_view = @carrier_runtime.material_prepare_view(
     candidate_material, owner, 0, candidates,
@@ -290,7 +290,7 @@ test "nearest output yields during recheck and charge without premature release"
       is @local_veca.NearestStopped(
         @bounded.Cancelled,
         work~,
-        progress=observed
+        progress=observed,
       ) else {
       fail("partial row must not turn cancellation into completion")
     }

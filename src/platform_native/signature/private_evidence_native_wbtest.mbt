@@ -59,7 +59,12 @@ test "native private evidence authenticates the existing Store envelope" {
     library.open_private_evidence(key, "effect_capture", cid, altered) is Err(_),
   )
   assert_true(
-    library.seal_private_evidence(key, "effect_capture", cid, Bytes::make(0, b'\x00'))
+    library.seal_private_evidence(
+      key,
+      "effect_capture",
+      cid,
+      Bytes::make(0, b'\x00'),
+    )
     is Err(InvalidInput),
   )
   assert_true(

@@ -74,7 +74,7 @@ pub fn client_program_prepare_multi_captured_local_installed_ledger(
 #export_name("clientProgramPrepareSerializationCapturedLedger")
 pub fn client_program_prepare_serialization_captured_ledger(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
   capacity : @client_local_host.ClientInstalledCaptureCapacity,
   transport_bytes : Int64,
   transport_execution_bytes : Int64,

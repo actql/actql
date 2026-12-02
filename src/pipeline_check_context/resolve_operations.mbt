@@ -1,9 +1,9 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct OperationResolutionLimits {
-  max_work : Int
-  max_requirements : Int
-  max_resolutions : Int
+  max_work : Int32
+  max_requirements : Int32
+  max_resolutions : Int32
 }
 
 ///|
@@ -33,8 +33,8 @@ pub enum ProgramOperationResolutionIssue {
 pub fn resolve_program_operations(
   identity : ProgramSourceIdentity,
   limits : OperationResolutionLimits,
-  text_rank? : @environment.SelectedTextRankProfile? = None,
-  calendar? : @environment.SelectedCalendarProfile? = None,
+  text_rank~ : @environment.SelectedTextRankProfile? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
 ) -> Result[ProgramOperationResolutionIndex, ProgramOperationResolutionIssue] {
   if limits.max_work < 0 ||
     limits.max_requirements < 0 ||

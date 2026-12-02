@@ -190,17 +190,20 @@ pub fn mean_weights(c : CheckedMeanOptions) -> Array[Double] {
 
 ///|
 /// Read one admitted sample weight without copying the sample list.
-pub fn mean_weight_at(c : CheckedMeanOptions, index : Int) -> Double? {
+pub fn mean_weight_at(c : CheckedMeanOptions, index : Int32) -> Double? {
   c.weights.get(index)
 }
 
 ///|
-pub fn mean_sample_count(c : CheckedMeanOptions) -> Int {
+pub fn mean_sample_count(c : CheckedMeanOptions) -> Int32 {
   c.weights.length()
 }
 
 ///|
-pub fn mean_property_count(c : CheckedMeanOptions, entity : EntityKind) -> Int {
+pub fn mean_property_count(
+  c : CheckedMeanOptions,
+  entity : EntityKind,
+) -> Int32 {
   match entity {
     Nodes => c.nodes.length()
     Edges => c.edges.length()
@@ -212,7 +215,7 @@ pub fn mean_property_count(c : CheckedMeanOptions, entity : EntityKind) -> Int {
 pub fn mean_property_at(
   c : CheckedMeanOptions,
   entity : EntityKind,
-  index : Int,
+  index : Int32,
 ) -> MeanProperty? {
   match entity {
     Nodes => c.nodes.get(index)

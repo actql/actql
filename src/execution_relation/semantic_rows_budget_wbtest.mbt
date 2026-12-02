@@ -47,7 +47,7 @@ test "bounded complete text comparison retains exact work and UTF-16 order" {
   let right = Text("x".repeat(128) + "\u{10000}")
   let exact : ControlBudget = { remaining: 264, max_frames: 1, }
   let cursor = bounded_complete_value_comparison()
-  let mut result : Int? = None
+  let mut result : Int32? = None
   let mut steps = 0
   while result is None && steps < 800 {
     steps += 1

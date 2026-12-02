@@ -1,5 +1,8 @@
 ///|
-fn row_window_scale_sample(count : Int, sliding : Bool) -> (Int, Int) raise {
+fn row_window_scale_sample(
+  count : Int32,
+  sliding : Bool,
+) -> (Int32, Int32) raise {
   let source = "[{\"values\":{\"schema\":{\"at\":{\"type\":\"number\"," +
     "\"nullable\":false},\"id\":{\"type\":\"number\"," +
     "\"nullable\":false}},\"rows\":[{\"at\":0,\"id\":0}]}," +

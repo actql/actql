@@ -1,18 +1,18 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct Limits {
-  max_work : Int
-  max_text_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_text_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct Usage {
-  work : Int
-  text_bytes : Int
-  nodes : Int
+  work : Int32
+  text_bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -135,13 +135,13 @@ pub fn keys(v : CheckedNest) -> Array[KeyPair] {
 
 ///|
 /// O(1), retaining repeated authored correlation pairs.
-pub fn key_count(v : CheckedNest) -> Int {
+pub fn key_count(v : CheckedNest) -> Int32 {
   v.keys.length()
 }
 
 ///|
 /// O(1); invalid indices return None. Does not copy the correlation array.
-pub fn key_at(v : CheckedNest, index : Int) -> KeyPair? {
+pub fn key_at(v : CheckedNest, index : Int32) -> KeyPair? {
   v.keys.get(index)
 }
 
@@ -157,22 +157,22 @@ pub fn order(v : CheckedNest) -> Array[OrderTerm]? {
 
 ///|
 /// None denotes omitted order, not an empty authored order.
-pub fn order_count(v : CheckedNest) -> Int? {
+pub fn order_count(v : CheckedNest) -> Int32? {
   v.order.map(xs => xs.length())
 }
 
 ///|
-pub fn order_at(v : CheckedNest, index : Int) -> OrderTerm? {
+pub fn order_at(v : CheckedNest, index : Int32) -> OrderTerm? {
   v.order.bind(xs => xs.get(index))
 }
 
 ///|
-pub fn projection_count(v : CheckedNest) -> Int {
+pub fn projection_count(v : CheckedNest) -> Int32 {
   v.projection.length()
 }
 
 ///|
-pub fn projection_at(v : CheckedNest, index : Int) -> Projection? {
+pub fn projection_at(v : CheckedNest, index : Int32) -> Projection? {
   v.projection.get(index)
 }
 
@@ -188,13 +188,13 @@ pub fn pending_validations(v : CheckedNest) -> Array[Obligation] {
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn pending_validation_count(v : CheckedNest) -> Int {
+pub fn pending_validation_count(v : CheckedNest) -> Int32 {
   v.pending.length()
 }
 
 ///|
 /// O(1); invalid indices return None. Retains authored obligation order.
-pub fn pending_validation_at(v : CheckedNest, index : Int) -> Obligation? {
+pub fn pending_validation_at(v : CheckedNest, index : Int32) -> Obligation? {
   v.pending.get(index)
 }
 

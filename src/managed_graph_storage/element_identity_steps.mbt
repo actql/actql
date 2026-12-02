@@ -26,13 +26,13 @@ priv struct ElementIdentityPreparation {
   definition : @carrier.GraphNodeDefinition
   mut input_keys : Array[@value.CheckedValue]?
   keys : Array[@value.CheckedValue]
-  pending_work : Int
+  pending_work : Int32
   mut phase : ElementIdentityPhase
-  mut index : Int
+  mut index : Int32
   mut absent : Bool
-  mut cap : Int
-  mut node_limit : Int
-  mut nodes : Int
+  mut cap : Int32
+  mut node_limit : Int32
+  mut nodes : Int32
   mut writer : @encode.Writer?
   mut parser : @source.JsonParse?
   mut source : @source.Node?
@@ -43,13 +43,13 @@ priv struct ElementIdentityPreparation {
 
 ///|
 priv enum ElementIdentityPoll {
-  ElementIdentityContinue(work~ : Int)
+  ElementIdentityContinue(work~ : Int32)
   ElementIdentityComplete(
     @value.CheckedValue?,
-    construction_work~ : Int,
-    work~ : Int
+    construction_work~ : Int32,
+    work~ : Int32,
   )
-  ElementIdentityFailed(Issue, work~ : Int)
+  ElementIdentityFailed(Issue, work~ : Int32)
 }
 
 ///|
@@ -58,7 +58,7 @@ fn start_element_identity(
   profile : @carrier.GraphDefinition,
   definition : @carrier.GraphNodeDefinition,
   keys : Array[@value.CheckedValue],
-  pending_work : Int,
+  pending_work : Int32,
 ) -> Result[ElementIdentityPreparation, Issue] {
   if @carrier.graph_element_definition_key_count(definition) != keys.length() {
     return Err(InvalidIdentity)
@@ -97,7 +97,7 @@ fn identity_encoding_issue(value : ElementIdentityPreparation) -> Issue {
 ///|
 fn advance_element_identity(
   value : ElementIdentityPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> ElementIdentityPoll {
   if quantum < 1 {
     return ElementIdentityFailed(InvalidLimits, work=0)
@@ -117,7 +117,7 @@ fn advance_element_identity(
 ///|
 fn advance_element_identity_steps(
   value : ElementIdentityPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> ElementIdentityPoll {
   let mut used = 0
   while used < quantum {
@@ -177,11 +177,11 @@ fn advance_element_identity_steps(
             work=used,
           )
         }
-        value.node_limit = Int::min(
+        value.node_limit = Int32::min(
           limits.max_value_nodes,
           remaining - value.keys.length(),
         )
-        value.cap = Int::min(
+        value.cap = Int32::min(
           limits.max_value_bytes,
           limits.max_total_value_bytes - value.builder.value_bytes,
         )

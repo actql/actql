@@ -3,10 +3,10 @@
 
 ///|
 pub(all) struct CollectionReferenceLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_work : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_work : Int32
 }
 
 ///|
@@ -20,7 +20,7 @@ pub(all) enum CollectionReferenceIssue {
 
 ///|
 priv struct ComparisonBudget {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|

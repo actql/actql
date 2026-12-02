@@ -1,5 +1,5 @@
 ///|
-fn content_construction_geometry(wire : String) -> (Int, Int, Int) {
+fn content_construction_geometry(wire : String) -> (Int32, Int32, Int32) {
   let value = parse_plan_identity_value(wire, 1000000, 100000, 100).unwrap()
   let writer = @encode.measuring_writer(1000000, 100000, 100) catch {
     _ => abort("fixture writer")

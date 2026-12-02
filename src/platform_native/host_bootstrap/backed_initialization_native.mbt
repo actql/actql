@@ -498,7 +498,7 @@ fn[T, C, I] NativeHostBootstrap::close_backed_preparation_original(
 }
 
 ///|
-extern "C" fn initialization_control_scope_clear_ffi() -> Int = "actql_bootstrap_control_scope_clear"
+extern "C" fn initialization_control_scope_clear_ffi() -> Int32 = "actql_bootstrap_control_scope_clear"
 
 ///|
 /// Actual initialized Native caller only. This covers the SAME acquired pool

@@ -8,7 +8,7 @@ pub fn gcs_content_metadata_json(
   name : String,
   generation : String,
   max_content_bytes : Int64,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, @catalog.ContentMetadataIssue] {
   @catalog.content_metadata_json(
     bytes,

@@ -25,15 +25,15 @@ test "parsed check input retains original owners and bound evidence across calle
     uses: [],
   })
   assert_true(
-    (try {
-      Ok(@program_check.prepare_parsed_check_input(
+    (Ok(
+      @program_check.prepare_parsed_check_input(
         program,
         environment,
         None,
         evidence,
         limits,
-      ))
-    } catch {
+      ),
+    ) catch {
       issue => Err(issue)
     })
     is Err(CapacityInputs(UnknownStage(0))),
@@ -61,8 +61,8 @@ test "parsed check preparation keeps invalid limit precedence and exact original
     generated=true,
   )
   assert_true(
-    (try {
-      Ok(@program_check.prepare_parsed_check_input(
+    (Ok(
+      @program_check.prepare_parsed_check_input(
         program,
         environment,
         None,
@@ -71,22 +71,22 @@ test "parsed check preparation keeps invalid limit precedence and exact original
           input: { ..limits.input, max_stages: 1, },
           compilation: { ..limits.compilation, work: -1, },
         },
-      ))
-    } catch {
+      ),
+    ) catch {
       issue => Err(issue)
     })
     is Err(InvalidLimits),
   )
   assert_true(
-    (try {
-      Ok(@program_check.prepare_parsed_check_input(
+    (Ok(
+      @program_check.prepare_parsed_check_input(
         program,
         environment,
         None,
         evidence,
         { ..limits, input: { ..limits.input, max_stages: 1, }, },
-      ))
-    } catch {
+      ),
+    ) catch {
       issue => Err(issue)
     })
     is Err(Program(RetentionLimit(Stages, ..))),
@@ -100,15 +100,15 @@ test "parsed check preparation keeps invalid limit precedence and exact original
   )
   let used = @program_check.parsed_check_input_binding_work(prepared)
   assert_true(
-    (try {
-      Ok(@program_check.prepare_parsed_check_input(
+    (Ok(
+      @program_check.prepare_parsed_check_input(
         program,
         environment,
         None,
         evidence,
         { ..limits, compilation: { ..limits.compilation, work: used - 1, }, },
-      ))
-    } catch {
+      ),
+    ) catch {
       issue => Err(issue)
     })
     is Err(CapacityInputs(BudgetExceeded)),
@@ -141,16 +141,16 @@ test "parsed check input retains exact Catalog owner and original missing Parame
     @program_check.checking_environment_cid(environment),
   )
   assert_true(
-    (try {
-      Ok(@program_check.prepare_parsed_check_input(
+    (Ok(
+      @program_check.prepare_parsed_check_input(
         program,
         foreign,
         None,
         [],
         limits,
         source_catalog=Some(catalog),
-      ))
-    } catch {
+      ),
+    ) catch {
       issue => Err(issue)
     })
     is Err(Environment(ForeignPreparedCatalog)),

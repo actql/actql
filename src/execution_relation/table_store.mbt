@@ -1,7 +1,7 @@
 ///|
 priv struct HeldTable[T] {
   table : T
-  units : Int
+  units : Int32
 }
 
 ///|
@@ -13,7 +13,7 @@ priv struct TableStore[T] {
   workspace : RowWorkspace
   release : (T) -> Unit
   reserve_storage : ((T, RowWorkspace, ControlBudget) -> Bool)?
-  mut next : Int
+  mut next : Int32
 }
 
 ///|
@@ -28,8 +28,8 @@ pub(all) enum StoreIssue {
 fn[T] table_store(
   wiring : Wiring,
   workspace : RowWorkspace,
-  release? : (T) -> Unit = fn(_table) { () },
-  reserve_storage? : ((T, RowWorkspace, ControlBudget) -> Bool)? = None,
+  release~ : (T) -> Unit = fn(_table) { () },
+  reserve_storage~ : ((T, RowWorkspace, ControlBudget) -> Bool)? = None,
 ) -> Result[TableStore[T], StoreIssue] {
   if workspace.limit < 0 || workspace.live != 0 || workspace.peak != 0 {
     return Err(InvalidState)
@@ -78,7 +78,7 @@ fn[T : RelationRows] reserve_table(
 }
 
 ///|
-fn[T] drop_table(store : TableStore[T], slot : Int) -> Unit {
+fn[T] drop_table(store : TableStore[T], slot : Int32) -> Unit {
   if store.tables[slot] is Some(held) {
     store.tables[slot] = None
     (store.release)(held.table)
@@ -98,7 +98,7 @@ fn[T] clear_table_store(store : TableStore[T]) -> Unit {
 ///|
 fn[T : RelationRows] install_table_input(
   store : TableStore[T],
-  slot : Int,
+  slot : Int32,
   table : T,
   control : ControlBudget,
 ) -> Result[Unit, StoreIssue] {
@@ -132,7 +132,7 @@ fn[T : RelationRows] install_table_input(
 ///|
 fn[T : RelationRows] commit_table(
   store : TableStore[T],
-  step : Int,
+  step : Int32,
   table : T,
   control : ControlBudget,
 ) -> Result[Unit, StoreIssue] {

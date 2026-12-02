@@ -6,7 +6,7 @@ fn local_saved_run_explain(
   settings : LocalHostSettings,
   crypto : @local_crypto.Library,
   child : @argparse.Matches,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> String raise ClientStop {
   let id = required(child, "run")
   let scope = local_host_result(

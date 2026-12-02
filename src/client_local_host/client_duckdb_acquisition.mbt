@@ -253,7 +253,7 @@ pub fn prepare_client_duckdb_acquisition(
   query_contract_body : String,
   evidence_contract_body : String,
   two_receipt_contract_body : String,
-  limits? : @duckdb_host.NativeHostLimits = client_duckdb_native_limits(),
+  limits~ : @duckdb_host.NativeHostLimits = client_duckdb_native_limits(),
 ) -> Result[@duckdb_host.NativeHostConfiguration, ClientDuckDBAcquisitionIssue] {
   let (_, receipts, preparation, registry) = match
     prepare_client_duckdb_acquisition_parts(
@@ -315,7 +315,7 @@ fn configure_client_duckdb_native(
     @planning.QueryRequirement,
     @duckdb_query.DuckDBNativePreparation,
   ],
-  limits? : @duckdb_host.NativeHostLimits = client_duckdb_native_limits(),
+  limits~ : @duckdb_host.NativeHostLimits = client_duckdb_native_limits(),
 ) -> @duckdb_host.NativeHostConfiguration {
   @duckdb_host.configure_native_host(
     receipts, requirement, choice, candidate, limits,

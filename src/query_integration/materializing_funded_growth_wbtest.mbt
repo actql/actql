@@ -1,10 +1,10 @@
 ///|
 fn materializing_funded_growth_fixture(
   cleaned : Ref[Bool],
-  ledger? : @resources.Ledger? = None,
+  ledger~ : @resources.Ledger? = None,
 ) -> (
   @strategy.CapturedDAG,
-  @connector.PreparedExecution[Int, @strategy.RunIssue],
+  @connector.PreparedExecution[Int32, @strategy.RunIssue],
   @strategy.TaskExecution,
 ) raise {
   let (run, _) = captured_graph_fixture(original_ledger=ledger)

@@ -16,32 +16,35 @@ extern "C" fn capture_bundle_entry_ffi() -> BundleEntryOriginal = "actql_bundle_
 
 ///|
 #borrow(original)
-extern "C" fn bundle_entry_current_ffi(original : BundleEntryOriginal) -> Int = "actql_bundle_initial_entry_current"
+extern "C" fn bundle_entry_current_ffi(original : BundleEntryOriginal) -> Int32 = "actql_bundle_initial_entry_current"
 
 ///|
 #borrow(original)
 extern "C" fn bundle_entry_pin_ffi(
   original : BundleEntryOriginal,
-  kind : Int,
+  kind : Int32,
 ) -> Bytes = "actql_bundle_initial_entry_pin"
 
 ///|
 #borrow(original)
 extern "C" fn bundle_entry_quantity_ffi(
   original : BundleEntryOriginal,
-  kind : Int,
+  kind : Int32,
 ) -> Int64 = "actql_bundle_initial_entry_quantity"
 
 ///|
 #borrow(original)
-extern "C" fn retire_bundle_entry_ffi(original : BundleEntryOriginal) -> Int = "actql_bundle_retire_initial_entry"
+extern "C" fn retire_bundle_entry_ffi(original : BundleEntryOriginal) -> Int32 = "actql_bundle_retire_initial_entry"
 
 ///|
-extern "C" fn bundle_control_diagnostic_ffi(stage : Int) -> Unit = "actql_bundle_initial_control_diagnostic"
+extern "C" fn bundle_control_diagnostic_ffi(stage : Int32) -> Unit = "actql_bundle_initial_control_diagnostic"
 
 ///|
 #borrow(message)
-extern "C" fn bundle_command_failure_ffi(message : Bytes, length : Int) -> Unit = "actql_bundle_command_failure"
+extern "C" fn bundle_command_failure_ffi(
+  message : Bytes,
+  length : Int32,
+) -> Unit = "actql_bundle_command_failure"
 
 ///|
 extern "C" fn bundle_control_exit_failure_ffi() -> Unit = "actql_bundle_initial_control_exit_failure"
@@ -75,7 +78,7 @@ struct BundleInitialControl {
   mut managed_payload_bytes : Int64
   mut sqlite_heap_bytes : Int64
   mut crypto_heap_bytes : Int64
-  mut diagnostic_bytes : Int
+  mut diagnostic_bytes : Int32
   mut sqlite : @sqlite.Library?
   mut failed_sqlite : @sqlite.NativeSqliteLibraryLoadFailure?
   mut crypto_component : @signature.OriginalCryptoComponent?
@@ -133,7 +136,9 @@ fn BundleInitialControl::acquire(
   let source = @utf8.decode(source_bytes) catch {
     _ => stop("installed command source unavailable")
   }
-  let quantity = (kind : Int) => bundle_entry_quantity_ffi(self.original, kind)
+  let quantity = (kind : Int32) => {
+    bundle_entry_quantity_ffi(self.original, kind)
+  }
   let generation = quantity(0)
   let capacity = quantity(1)
   let control_envelope = quantity(2)

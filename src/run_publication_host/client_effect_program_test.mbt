@@ -176,7 +176,9 @@ test "private intermediate Effect input retains its exact task without a public 
     Err(Graph(_)) => fail("private Effect graph: another original Graph issue")
     Err(_) => fail("private Effect preparation failed before Graph")
   }
-  let effects = @run_publication_host.prepared_client_effect_computation_graph(prepared)
+  let effects = @run_publication_host.prepared_client_effect_computation_graph(
+    prepared,
+  )
   let graph = @strategy.checked_effect_computation_graph(effects)
   assert_eq(@strategy.graph_result_count(graph), 1)
   assert_eq(@strategy.graph_result_name(graph, 0), Some("published"))
@@ -212,8 +214,16 @@ test "original submitted read-only restriction rejects the same complete Effect 
       [],
       limits,
     ).unwrap()
-    assert_false(@run_publication_host.client_submitted_intent_effect_compatible(read, prepared))
-    assert_true(@run_publication_host.client_submitted_intent_effect_compatible(ordinary, prepared))
+    assert_false(
+      @run_publication_host.client_submitted_intent_effect_compatible(
+        read, prepared,
+      ),
+    )
+    assert_true(
+      @run_publication_host.client_submitted_intent_effect_compatible(
+        ordinary, prepared,
+      ),
+    )
   }
 }
 
@@ -246,7 +256,9 @@ test "Effect-only compilation retains checked tasks without a public Result root
   )
   assert_eq(@strategy.graph_result_count(graph), 0)
   assert_eq(@strategy.graph_task_count(graph), 1)
-  let candidate = @run_publication_host.prepared_client_effect_computation_candidate(prepared)
+  let candidate = @run_publication_host.prepared_client_effect_computation_candidate(
+    prepared,
+  )
   assert_eq(
     @syntax.effect_header_count(
       @checked.effect_program_static_headers(candidate),
@@ -289,7 +301,12 @@ test "Effect serialization task enumeration and boundary retain the original che
     Err(Syntax(_)) => fail("Unexpected fixture syntax failure")
     Err(_) => fail("Unexpected checked Effect preparation failure")
   }
-  assert_eq(@run_publication_host.prepared_client_effect_serialization_occurrences(prepared), [(0, 1)])
+  assert_eq(
+    @run_publication_host.prepared_client_effect_serialization_occurrences(
+      prepared,
+    ),
+    [(0, 1)],
+  )
   let graph = @strategy.checked_effect_computation_graph(
     @run_publication_host.prepared_client_effect_computation_graph(prepared),
   )
@@ -314,7 +331,12 @@ test "Effect serialization task enumeration and boundary retain the original che
     [],
     limits,
   ).unwrap()
-  assert_eq(@run_publication_host.prepared_client_effect_serialization_occurrences(plain), [])
+  assert_eq(
+    @run_publication_host.prepared_client_effect_serialization_occurrences(
+      plain,
+    ),
+    [],
+  )
 }
 
 ///|
@@ -328,8 +350,12 @@ test "Effect compilation shares the checked Values Fragment issuer" {
     [],
     limits,
   ).unwrap()
-  let graph = @run_publication_host.prepared_client_effect_computation_graph(prepared)
-  let owner = @run_publication_host.prepared_client_effect_computation_candidate(prepared)
+  let graph = @run_publication_host.prepared_client_effect_computation_graph(
+    prepared,
+  )
+  let owner = @run_publication_host.prepared_client_effect_computation_candidate(
+    prepared,
+  )
   let sequence_limits : @lower.SequenceLimits = {
     max_steps: 10,
     max_rows: 10,
@@ -352,7 +378,10 @@ test "Effect compilation shares the checked Values Fragment issuer" {
     @run_publication_host.client_values_fragment_logical_cid(fragment),
     "sha256:dbbd1b8a7e0751ce96aece5ac9a85a67eaabfb1ec9e4cf5d86c5a40c64d5afc2",
   )
-  assert_eq(@run_publication_host.client_values_fragment_node_id(fragment), "values_0")
+  assert_eq(
+    @run_publication_host.client_values_fragment_node_id(fragment),
+    "values_0",
+  )
   assert_eq(
     @run_publication_host.client_values_fragment_output_contract_wire(fragment),
     "{\"additional_properties\":false,\"fields\":{\"value\":{\"nullable\":false,\"type\":\"number\"}},\"nullable\":false,\"type\":\"object\"}",
@@ -389,7 +418,9 @@ test "Effect compilation shares the checked Values Fragment issuer" {
       2000,
       100,
     )
-    is Err(@run_publication_host.ClientValuesFragmentAdmissionIssue::MismatchedNode),
+    is Err(
+      @run_publication_host.ClientValuesFragmentAdmissionIssue::MismatchedNode,
+    ),
   )
   assert_true(
     @run_publication_host.issue_prepared_client_effect_values_fragment(
@@ -429,7 +460,9 @@ test "standard Client preparation retains source-free Effect closure" {
     Ok(value) => value
     Err(_) => fail("Effect computation preparation failed")
   }
-  let graph = @run_publication_host.prepared_client_effect_computation_graph(prepared)
+  let graph = @run_publication_host.prepared_client_effect_computation_graph(
+    prepared,
+  )
   assert_eq(
     @strategy.graph_task_count(
       @strategy.checked_effect_computation_graph(graph),
@@ -446,7 +479,9 @@ test "standard Client preparation retains source-free Effect closure" {
   assert_true(
     physical_equal(
       @strategy.checked_effect_computation_owner(graph),
-      @run_publication_host.prepared_client_effect_computation_candidate(prepared),
+      @run_publication_host.prepared_client_effect_computation_candidate(
+        prepared,
+      ),
     ),
   )
   assert_true(
@@ -460,10 +495,14 @@ test "standard Client preparation retains source-free Effect closure" {
     is Err(EffectNotSupported(_)),
   )
   assert_true(
-    @run_publication_host.prepare_client_effect_computation(document, Json, environment, None, [], {
-      ..limits,
-      max_members: 0,
-    })
+    @run_publication_host.prepare_client_effect_computation(
+      document,
+      Json,
+      environment,
+      None,
+      [],
+      { ..limits, max_members: 0, },
+    )
     is Err(Candidate(_)),
   )
   assert_true(
@@ -498,11 +537,22 @@ test "parsed frontend Program retains the original Effect owner and closure chec
     limits,
   ).unwrap()
   assert_true(
-    physical_equal(parsed, @run_publication_host.prepared_client_effect_computation_source(prepared)),
+    physical_equal(
+      parsed,
+      @run_publication_host.prepared_client_effect_computation_source(prepared),
+    ),
   )
-  assert_eq(@run_publication_host.prepared_client_effect_result_count(prepared), 1)
-  assert_eq(@run_publication_host.prepared_client_effect_result_name(prepared, 0), Some("published"))
-  let descriptor = @run_publication_host.client_effect_member_descriptor(prepared, 0, "save", 16).unwrap()
+  assert_eq(
+    @run_publication_host.prepared_client_effect_result_count(prepared),
+    1,
+  )
+  assert_eq(
+    @run_publication_host.prepared_client_effect_result_name(prepared, 0),
+    Some("published"),
+  )
+  let descriptor = @run_publication_host.client_effect_member_descriptor(
+    prepared, 0, "save", 16,
+  ).unwrap()
   assert_eq(descriptor.2, "create")
   assert_eq(descriptor.3, "connector://crm/account")
   assert_eq(descriptor.4, "mapping:crm.account.v1")
@@ -517,10 +567,13 @@ test "parsed frontend Program retains the original Effect owner and closure chec
     is Err(EffectNotSupported("source")),
   )
   assert_true(
-    @run_publication_host.prepare_parsed_client_effect_computation(parsed, environment, None, [], {
-      ..limits,
-      max_members: 0,
-    })
+    @run_publication_host.prepare_parsed_client_effect_computation(
+      parsed,
+      environment,
+      None,
+      [],
+      { ..limits, max_members: 0, },
+    )
     is Err(Candidate(_)),
   )
   let foreign = @syntax.parse(
@@ -572,11 +625,21 @@ test "checked source-free Effect owner issues its local Invocation" {
   )
   assert_true(
     @run_publication_host.client_effect_local_invocation_json(issued).contains(
-      "\"self_cid\":\"" + @run_publication_host.client_effect_local_invocation_cid(issued) + "\"",
+      "\"self_cid\":\"" +
+      @run_publication_host.client_effect_local_invocation_cid(issued) +
+      "\"",
     ),
   )
-  assert_true(@run_publication_host.client_effect_local_invocation_matches(issued, prepared, 0))
-  assert_true(!@run_publication_host.client_effect_local_invocation_matches(issued, prepared, 1))
+  assert_true(
+    @run_publication_host.client_effect_local_invocation_matches(
+      issued, prepared, 0,
+    ),
+  )
+  assert_true(
+    !@run_publication_host.client_effect_local_invocation_matches(
+      issued, prepared, 1,
+    ),
+  )
   let foreign = @run_publication_host.prepare_client_effect_computation(
     document,
     Json,
@@ -592,9 +655,15 @@ test "checked source-free Effect owner issues its local Invocation" {
     @run_publication_host.client_effect_local_invocation_cid(replayed),
     @run_publication_host.client_effect_local_invocation_cid(issued),
   )
-  assert_true(!@run_publication_host.client_effect_local_invocation_matches(issued, foreign, 0))
   assert_true(
-    @run_publication_host.issue_source_free_client_effect_local_invocation(prepared, 1, 4096, 32, 8)
+    !@run_publication_host.client_effect_local_invocation_matches(
+      issued, foreign, 0,
+    ),
+  )
+  assert_true(
+    @run_publication_host.issue_source_free_client_effect_local_invocation(
+      prepared, 1, 4096, 32, 8,
+    )
     is Err(MissingUnit),
   )
 }
@@ -631,13 +700,19 @@ test "checked owner issues Unit-local Result Definition only for its Result" {
     ),
   )
   assert_true(
-    @run_publication_host.client_effect_local_result_definition_matches(issued, prepared, 0, "out"),
+    @run_publication_host.client_effect_local_result_definition_matches(
+      issued, prepared, 0, "out",
+    ),
   )
   assert_true(
-    !@run_publication_host.client_effect_local_result_definition_matches(issued, prepared, 1, "out"),
+    !@run_publication_host.client_effect_local_result_definition_matches(
+      issued, prepared, 1, "out",
+    ),
   )
   assert_true(
-    !@run_publication_host.client_effect_local_result_definition_matches(issued, prepared, 0, "other"),
+    !@run_publication_host.client_effect_local_result_definition_matches(
+      issued, prepared, 0, "other",
+    ),
   )
   assert_true(
     @run_publication_host.issue_client_effect_local_result_definition(
@@ -646,7 +721,9 @@ test "checked owner issues Unit-local Result Definition only for its Result" {
     is Err(MissingResult),
   )
   assert_true(
-    @run_publication_host.issue_client_effect_local_result_definition(prepared, 1, "out", 4096, 16, 4)
+    @run_publication_host.issue_client_effect_local_result_definition(
+      prepared, 1, "out", 4096, 16, 4,
+    )
     is Err(MissingUnit),
   )
   let foreign = @run_publication_host.prepare_client_effect_computation(
@@ -658,10 +735,14 @@ test "checked owner issues Unit-local Result Definition only for its Result" {
     limits,
   ).unwrap()
   assert_true(
-    !@run_publication_host.client_effect_local_result_definition_matches(issued, foreign, 0, "out"),
+    !@run_publication_host.client_effect_local_result_definition_matches(
+      issued, foreign, 0, "out",
+    ),
   )
   let run_bound = @publication.prepare_result_definition(
-    @run_publication_host.prepared_client_effect_computation_definition_cid(prepared),
+    @run_publication_host.prepared_client_effect_computation_definition_cid(
+      prepared,
+    ),
     "out",
   ).unwrap()
   assert_true(
@@ -694,10 +775,14 @@ test "same Result name in another checked Unit has another local definition" {
     @run_publication_host.client_effect_local_result_definition_cid(second),
   )
   assert_true(
-    !@run_publication_host.client_effect_local_result_definition_matches(first, prepared, 1, "out"),
+    !@run_publication_host.client_effect_local_result_definition_matches(
+      first, prepared, 1, "out",
+    ),
   )
   assert_true(
-    @run_publication_host.client_effect_local_result_definition_matches(second, prepared, 1, "out"),
+    @run_publication_host.client_effect_local_result_definition_matches(
+      second, prepared, 1, "out",
+    ),
   )
 }
 
@@ -712,7 +797,9 @@ test "checked Effect member resolution retains the exact Stage and Mapping" {
     [],
     limits,
   ).unwrap()
-  let descriptor = @run_publication_host.client_effect_member_descriptor(prepared, 0, "save", 16).unwrap()
+  let descriptor = @run_publication_host.client_effect_member_descriptor(
+    prepared, 0, "save", 16,
+  ).unwrap()
   assert_eq(descriptor.0, 0)
   assert_eq(descriptor.1, "save")
   assert_eq(descriptor.2, "create")
@@ -720,15 +807,22 @@ test "checked Effect member resolution retains the exact Stage and Mapping" {
   assert_eq(descriptor.4, "mapping:crm.account.v1")
   assert_eq(descriptor.6, Some("out"))
   assert_true(
-    @run_publication_host.client_effect_member_descriptor(prepared, 1, "save", 16)
+    @run_publication_host.client_effect_member_descriptor(
+      prepared, 1, "save", 16,
+    )
     is Err(InvalidMember),
   )
   assert_true(
-    @run_publication_host.client_effect_member_descriptor(prepared, 0, "foreign", 16)
+    @run_publication_host.client_effect_member_descriptor(
+      prepared, 0, "foreign", 16,
+    )
     is Err(InvalidMember),
   )
   assert_true(
-    @run_publication_host.client_effect_member_descriptor(prepared, 0, "save", 1) is Err(WorkLimit),
+    @run_publication_host.client_effect_member_descriptor(
+      prepared, 0, "save", 1,
+    )
+    is Err(WorkLimit),
   )
 }
 
@@ -750,14 +844,18 @@ test "Effectful Client request uses the common checked intent and scope" {
   ).unwrap()
   assert_eq(
     @run_publication_host.client_request_program_cid(request),
-    @run_publication_host.prepared_client_effect_computation_definition_cid(prepared),
+    @run_publication_host.prepared_client_effect_computation_definition_cid(
+      prepared,
+    ),
   )
   let body = "{\"caller_input_intent_cid\":\"" +
     input +
     "\",\"parameter_values_cid\":\"" +
     @run_publication_host.client_request_parameters_cid(request) +
     "\",\"program_definition_cid\":\"" +
-    @run_publication_host.prepared_client_effect_computation_definition_cid(prepared) +
+    @run_publication_host.prepared_client_effect_computation_definition_cid(
+      prepared,
+    ) +
     "\",\"version\":\"actql-logical-request-intent/0.1\"}"
   assert_eq(
     @run_publication_host.client_request_intent_cid(request),
@@ -766,13 +864,21 @@ test "Effectful Client request uses the common checked intent and scope" {
   let replay = @run_publication_host.prepare_client_effect_request_identity(
     prepared, scope, "write-request", input,
   ).unwrap()
-  assert_true(@run_publication_host.client_request_identity_relation(request, replay) is SameRequest)
-  let effect_scope = @run_publication_host.prepared_client_effect_request_scope(prepared, request).unwrap()
+  assert_true(
+    @run_publication_host.client_request_identity_relation(request, replay)
+    is SameRequest,
+  )
+  let effect_scope = @run_publication_host.prepared_client_effect_request_scope(
+    prepared, request,
+  ).unwrap()
   assert_eq(
     @request_scope.logical_request_scope_cid(effect_scope),
     @run_publication_host.client_request_scope_cid(request),
   )
-  assert_eq(effect_scope, @run_publication_host.client_request_logical_scope(replay))
+  assert_eq(
+    effect_scope,
+    @run_publication_host.client_request_logical_scope(replay),
+  )
   let restored = @run_publication_host.admit_client_request_identity_record(
     @run_publication_host.client_request_authority_scope_cid(request),
     @run_publication_host.client_request_caller_id(request),
@@ -783,7 +889,9 @@ test "Effectful Client request uses the common checked intent and scope" {
     @run_publication_host.client_request_intent_cid(request),
   ).unwrap()
   assert_eq(
-    @run_publication_host.prepared_client_effect_request_scope(prepared, restored).unwrap(),
+    @run_publication_host.prepared_client_effect_request_scope(
+      prepared, restored,
+    ).unwrap(),
     effect_scope,
   )
   let other_program = @run_publication_host.prepare_client_effect_computation(
@@ -795,17 +903,22 @@ test "Effectful Client request uses the common checked intent and scope" {
     limits,
   ).unwrap()
   assert_true(
-    @run_publication_host.prepared_client_effect_request_scope(other_program, request)
+    @run_publication_host.prepared_client_effect_request_scope(
+      other_program, request,
+    )
     is Err(IdentityMismatch),
   )
   let changed = @run_publication_host.prepare_client_effect_request_identity(
     prepared, scope, "write-request", "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
   ).unwrap()
   assert_true(
-    @run_publication_host.client_request_identity_relation(request, changed) is ChangedIntent,
+    @run_publication_host.client_request_identity_relation(request, changed)
+    is ChangedIntent,
   )
   assert_true(
-    @run_publication_host.prepare_client_effect_request_identity(prepared, scope, "", input)
+    @run_publication_host.prepare_client_effect_request_identity(
+      prepared, scope, "", input,
+    )
     is Err(InvalidRequestId),
   )
 }
@@ -845,22 +958,35 @@ test "Effectful compiler issues owner-bound Plan and Template" {
   let compiled = @run_publication_host.issue_prepared_client_effect_compilation(
     owner, manifests, sequence, 1000, 10000, 1000000, 100000, 100,
   ).unwrap()
-  assert_true(physical_equal(@run_publication_host.client_effect_compilation_owner(compiled), owner))
   assert_true(
-    @run_publication_host.client_effect_compilation_result_transformation(compiled, owner, 0)
+    physical_equal(
+      @run_publication_host.client_effect_compilation_owner(compiled),
+      owner,
+    ),
+  )
+  assert_true(
+    @run_publication_host.client_effect_compilation_result_transformation(
+      compiled, owner, 0,
+    )
     is Ok(None),
   )
   assert_true(
-    @run_publication_host.client_effect_compilation_result_transformation(compiled, owner, -1)
+    @run_publication_host.client_effect_compilation_result_transformation(
+      compiled, owner, -1,
+    )
     is Err(MismatchedCompilation),
   )
   assert_true(
-    @run_publication_host.client_effect_compilation_result_transformation(compiled, owner, 1)
+    @run_publication_host.client_effect_compilation_result_transformation(
+      compiled, owner, 1,
+    )
     is Err(MismatchedCompilation),
   )
   let plan = @run_publication_host.client_effect_compilation_plan(compiled)
   let wire = @run_publication_host.client_task_executable_plan_wire(plan)
-  let facts = @run_publication_host.client_task_executable_plan_fact_manifest_wire(plan)
+  let facts = @run_publication_host.client_task_executable_plan_fact_manifest_wire(
+    plan,
+  )
   let template = @publication.run_evidence_value_json(
     @run_publication_host.client_effect_compilation_template(compiled),
   )
@@ -871,7 +997,11 @@ test "Effectful compiler issues owner-bound Plan and Template" {
   assert_true(wire.contains("\"effects\":{\"save\":"))
   assert_true(wire.contains("\"effect_plan_logical_cids\":{}"))
   assert_true(
-    template.contains(@run_publication_host.prepared_client_effect_computation_definition_cid(owner)),
+    template.contains(
+      @run_publication_host.prepared_client_effect_computation_definition_cid(
+        owner,
+      ),
+    ),
   )
   let policy = "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
   let (observation, invocation) = @run_publication_host.issue_client_effect_source_free_invocation(
@@ -890,15 +1020,26 @@ test "Effectful compiler issues owner-bound Plan and Template" {
     ),
   )
   assert_true(
-    @run_publication_host.issue_client_effect_source_free_invocation(compiled, "", 100000, 10000, 100)
+    @run_publication_host.issue_client_effect_source_free_invocation(
+      compiled, "", 100000, 10000, 100,
+    )
     is Err(_),
   )
-  assert_true(envelope.contains(@run_publication_host.client_task_executable_plan_cid(plan)))
+  assert_true(
+    envelope.contains(
+      @run_publication_host.client_task_executable_plan_cid(plan),
+    ),
+  )
   let restored = @run_publication_host.admit_prepared_client_effect_compilation(
     owner, wire, facts, template, envelope, manifests, sequence, 1000, 10000, 1000000,
     100000, 100,
   ).unwrap()
-  assert_true(physical_equal(@run_publication_host.client_effect_compilation_owner(restored), owner))
+  assert_true(
+    physical_equal(
+      @run_publication_host.client_effect_compilation_owner(restored),
+      owner,
+    ),
+  )
   let changed = @run_publication_host.prepare_client_effect_computation(
     document.replace(old="\"save\":", new="\"other\":"),
     Json,
@@ -912,14 +1053,18 @@ test "Effectful compiler issues owner-bound Plan and Template" {
       changed, wire, facts, template, envelope, manifests, sequence, 1000, 10000,
       1000000, 100000, 100,
     )
-    is Err(@run_publication_host.ClientEffectCompilationAdmissionIssue::MismatchedCompilation),
+    is Err(
+      @run_publication_host.ClientEffectCompilationAdmissionIssue::MismatchedCompilation,
+    ),
   )
   assert_true(
     @run_publication_host.admit_prepared_client_effect_compilation(
       owner, wire, facts, "{}", envelope, manifests, sequence, 1000, 10000, 1000000,
       100000, 100,
     )
-    is Err(@run_publication_host.ClientEffectCompilationAdmissionIssue::MismatchedCompilation),
+    is Err(
+      @run_publication_host.ClientEffectCompilationAdmissionIssue::MismatchedCompilation,
+    ),
   )
   assert_true(
     @run_publication_host.issue_prepared_client_effect_compilation(
@@ -934,13 +1079,22 @@ test "Effectful compiler issues owner-bound Plan and Template" {
   let definition = @run_publication_host.issue_client_effect_run_definition(
     allowed, "namespace-a", "effect-run", "2026-09-26T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  let bound = @run_publication_host.bind_client_effect_compiled_run(owner, allowed, definition).unwrap()
+  let bound = @run_publication_host.bind_client_effect_compiled_run(
+    owner, allowed, definition,
+  ).unwrap()
   assert_true(
-    physical_equal(@run_publication_host.prepared_client_effect_run_computation(bound), owner),
+    physical_equal(
+      @run_publication_host.prepared_client_effect_run_computation(bound),
+      owner,
+    ),
   )
   assert_true(
-    @run_publication_host.bind_client_effect_compiled_run(changed, allowed, definition)
-    is Err(@run_publication_host.ClientEffectCompiledRunIssue::ForeignCompilation),
+    @run_publication_host.bind_client_effect_compiled_run(
+      changed, allowed, definition,
+    )
+    is Err(
+      @run_publication_host.ClientEffectCompiledRunIssue::ForeignCompilation,
+    ),
   )
   let equal_owner = @run_publication_host.prepare_client_effect_computation(
     document,
@@ -951,8 +1105,12 @@ test "Effectful compiler issues owner-bound Plan and Template" {
     limits,
   ).unwrap()
   assert_true(
-    @run_publication_host.bind_client_effect_compiled_run(equal_owner, allowed, definition)
-    is Err(@run_publication_host.ClientEffectCompiledRunIssue::ForeignCompilation),
+    @run_publication_host.bind_client_effect_compiled_run(
+      equal_owner, allowed, definition,
+    )
+    is Err(
+      @run_publication_host.ClientEffectCompiledRunIssue::ForeignCompilation,
+    ),
   )
   let restored_allowed = @run_publication_host.admit_client_effect_allowed_run(
     compiled,
@@ -960,11 +1118,15 @@ test "Effectful compiler issues owner-bound Plan and Template" {
     @run_publication_host.client_effect_allowed_run_authorization(allowed),
   ).unwrap()
   assert_true(
-    @run_publication_host.client_effect_compilation_result_transformation(compiled, equal_owner, 0)
+    @run_publication_host.client_effect_compilation_result_transformation(
+      compiled, equal_owner, 0,
+    )
     is Err(MismatchedCompilation),
   )
   ignore(
-    @run_publication_host.bind_client_effect_compiled_run(owner, restored_allowed, definition).unwrap(),
+    @run_publication_host.bind_client_effect_compiled_run(
+      owner, restored_allowed, definition,
+    ).unwrap(),
   )
   let foreign_compilation = @run_publication_host.issue_prepared_client_effect_compilation(
     changed, manifests, sequence, 1000, 10000, 1000000, 100000, 100,
@@ -1001,17 +1163,25 @@ test "two independent acquisitions retain the checked Effect graph owner" {
     program: @run_publication_host.client_standard_program_preparation_limits(),
   }
   assert_true(
-    @run_publication_host.prepare_client_effect_computation(document, Json, environment, None, [], {
-      ..limits,
-      program: { ..limits.program, max_tasks: 2, },
-    })
+    @run_publication_host.prepare_client_effect_computation(
+      document,
+      Json,
+      environment,
+      None,
+      [],
+      { ..limits, program: { ..limits.program, max_tasks: 2, }, },
+    )
     is Err(Graph(@strategy.GraphIssue::TaskLimit)),
   )
   assert_true(
-    @run_publication_host.prepare_client_effect_computation(document, Json, environment, None, [], {
-      ..limits,
-      program: { ..limits.program, max_graph_work: 0, },
-    })
+    @run_publication_host.prepare_client_effect_computation(
+      document,
+      Json,
+      environment,
+      None,
+      [],
+      { ..limits, program: { ..limits.program, max_graph_work: 0, }, },
+    )
     is Err(Graph(@strategy.GraphIssue::WorkLimit)),
   )
   for input in [document, downstream_document] {
@@ -1023,11 +1193,15 @@ test "two independent acquisitions retain the checked Effect graph owner" {
       [],
       limits,
     ).unwrap()
-    let effect_graph = @run_publication_host.prepared_client_effect_computation_graph(prepared)
+    let effect_graph = @run_publication_host.prepared_client_effect_computation_graph(
+      prepared,
+    )
     let graph = @strategy.checked_effect_computation_graph(effect_graph)
     assert_eq(@strategy.graph_captured_prefix(graph), 2)
     assert_eq(
-      @run_publication_host.prepared_client_effect_publication_data_policy_cid(prepared),
+      @run_publication_host.prepared_client_effect_publication_data_policy_cid(
+        prepared,
+      ),
       Some(
         "sha256:bfb29a3ad6c5f1f3e72e2a59b17ee8df772f88fa8b37ee0f958d6b07cb20c670",
       ),
@@ -1093,19 +1267,29 @@ test "two independent acquisitions retain the checked Effect graph owner" {
       is Err(@publication.MissingDependency),
     )
     assert_true(
-      @run_publication_host.prepared_client_effect_publication_policy_bodies(prepared, 1, 10000, 32)
+      @run_publication_host.prepared_client_effect_publication_policy_bodies(
+        prepared, 1, 10000, 32,
+      )
       is Err(_),
     )
     assert_true(
-      @run_publication_host.prepared_client_effect_publication_policy_bodies(prepared, 100000, 0, 32)
+      @run_publication_host.prepared_client_effect_publication_policy_bodies(
+        prepared, 100000, 0, 32,
+      )
       is Err(_),
     )
     assert_eq(@strategy.checked_effect_source_count(effect_graph), 1)
     assert_true(
-      @run_publication_host.prepare_client_effect_query_acquisition(prepared, 0, 0) is Ok(_),
+      @run_publication_host.prepare_client_effect_query_acquisition(
+        prepared, 0, 0,
+      )
+      is Ok(_),
     )
     assert_true(
-      @run_publication_host.prepare_client_effect_query_acquisition(prepared, 1, 0) is Ok(_),
+      @run_publication_host.prepare_client_effect_query_acquisition(
+        prepared, 1, 0,
+      )
+      is Ok(_),
     )
     let manifests = @run_publication_host.admit_client_compilation_manifests(
       @environment.compiler_grammar_manifest_wire(),
@@ -1132,7 +1316,10 @@ test "two independent acquisitions retain the checked Effect graph owner" {
       prepared, manifests, sequence, 1000, 10000, 1000000, 100000, 100,
     ).unwrap()
     assert_true(
-      physical_equal(@run_publication_host.client_effect_compilation_owner(compiled), prepared),
+      physical_equal(
+        @run_publication_host.client_effect_compilation_owner(compiled),
+        prepared,
+      ),
     )
 
     let allowed = @run_publication_host.issue_client_effect_allowed_run(
@@ -1143,8 +1330,12 @@ test "two independent acquisitions retain the checked Effect graph owner" {
     let definition = @run_publication_host.issue_client_effect_run_definition(
       allowed, "namespace-a", "two-source-effect", "2026-10-02T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
     ).unwrap()
-    let admission = @run_publication_host.client_effect_allowed_run_admission(allowed)
-    let run = @run_publication_host.bind_client_effect_compiled_run(prepared, allowed, definition).unwrap()
+    let admission = @run_publication_host.client_effect_allowed_run_admission(
+      allowed,
+    )
+    let run = @run_publication_host.bind_client_effect_compiled_run(
+      prepared, allowed, definition,
+    ).unwrap()
     let ledger = @resources.create_ledger({
       planning_work: 100000,
       attempts: 32,
@@ -1157,7 +1348,11 @@ test "two independent acquisitions retain the checked Effect graph owner" {
     // The empty capture list fails the existing multi-capture arity guard;
     // it cannot substitute for either of the two original Source captures.
     assert_true(
-      @run_publication_host.open_prepared_multi_captured_client_effect_run(run, [], ledger)
+      @run_publication_host.open_prepared_multi_captured_client_effect_run(
+        run,
+        [],
+        ledger,
+      )
       is Err(Run(@strategy.UnsupportedGraph)),
     )
     // A bound Run and matching owner cannot substitute for actual captures.

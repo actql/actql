@@ -7,7 +7,7 @@ priv enum JournalBodyRead {
 }
 
 ///|
-fn JournalBodyRead::wire(self : JournalBodyRead) -> Int {
+fn JournalBodyRead::wire(self : JournalBodyRead) -> Int32 {
   match self {
     ExactRead => 0
     PublicationLookup => 1
@@ -17,14 +17,18 @@ fn JournalBodyRead::wire(self : JournalBodyRead) -> Int {
 }
 
 ///|
-fn bundle_put_u32(buffer : FixedArray[Byte], offset : Int, word : Int) -> Unit {
+fn bundle_put_u32(
+  buffer : FixedArray[Byte],
+  offset : Int32,
+  word : Int32,
+) -> Unit {
   for index in 0..<4 {
     buffer[offset + index] = (word >> (8 * index)).to_byte()
   }
 }
 
 ///|
-fn bundle_get_u32(buffer : Bytes, offset : Int) -> Int {
+fn bundle_get_u32(buffer : Bytes, offset : Int32) -> Int32 {
   let mut word = 0
   for index in 0..<4 {
     word = word | (buffer[offset + index].to_int() << (8 * index))
@@ -34,12 +38,12 @@ fn bundle_get_u32(buffer : Bytes, offset : Int) -> Int {
 
 ///|
 fn read_journal_physical_body_batch(
-  physical : Int,
+  physical : Int32,
   batch : @host.ClientJournalPhysicalBodyBatch,
-  request_bytes : Int,
-  oversized_code : (Int) -> Int,
-  mode? : JournalBodyRead = ExactRead,
-) -> Result[@host.ClientJournalPhysicalBodyBatchResult[Int], Int] {
+  request_bytes : Int32,
+  oversized_code : (Int32) -> Int32,
+  mode~ : JournalBodyRead = ExactRead,
+) -> Result[@host.ClientJournalPhysicalBodyBatchResult[Int32], Int32] {
   @host.read_client_journal_physical_body_window(batch, (batch, transfer) => {
     transfer_journal_physical_body_batch(
       physical, batch, request_bytes, oversized_code, mode, transfer,
@@ -49,13 +53,13 @@ fn read_journal_physical_body_batch(
 
 ///|
 fn transfer_journal_physical_body_batch(
-  physical : Int,
+  physical : Int32,
   batch : @host.ClientJournalPhysicalBodyBatch,
-  request_bytes : Int,
-  oversized_code : (Int) -> Int,
+  request_bytes : Int32,
+  oversized_code : (Int32) -> Int32,
   mode : JournalBodyRead,
   transfer : @host.ClientJournalPhysicalBodyTransfer,
-) -> Result[@host.ClientJournalPhysicalBodyBatchResult[Int], Int] {
+) -> Result[@host.ClientJournalPhysicalBodyBatchResult[Int32], Int32] {
   guard batch.targets.length() > 0 &&
     batch.targets.length() <= 10 &&
     batch.max_response_bytes >= 16L &&
@@ -65,7 +69,7 @@ fn transfer_journal_physical_body_batch(
     return Err(-4)
   }
   let response_capacity = batch.max_response_bytes.to_int()
-  let keys : Array[(Bytes, Bytes, Int)] = []
+  let keys : Array[(Bytes, Bytes, Int32)] = []
   let request : FixedArray[Byte] = FixedArray::make(request_bytes, 0)
   let mut pos = 0
   for target in batch.targets {
@@ -135,7 +139,7 @@ fn transfer_journal_physical_body_batch(
     required == received.to_int64() else {
     return Err(-41)
   }
-  let rows : Array[Result[@host.ClientJournalPhysicalRow?, Int]] = []
+  let rows : Array[Result[@host.ClientJournalPhysicalRow?, Int32]] = []
   let mut offset = control
   for ordinal in 0..<count {
     let (_, key, cap) = keys[ordinal]
@@ -187,12 +191,12 @@ fn transfer_journal_physical_body_batch(
 
 ///|
 fn read_sdk_delivery_body_bundle(
-  physical : Int,
+  physical : Int32,
   batch : @host.ClientJournalPhysicalBodyBatch,
-  request_bytes : Int,
-  oversized_code : (Int) -> Int,
-  mode? : JournalBodyRead = ExactRead,
-) -> Result[Array[Result[@host.ClientJournalPhysicalRow?, Int]], Int] {
+  request_bytes : Int32,
+  oversized_code : (Int32) -> Int32,
+  mode~ : JournalBodyRead = ExactRead,
+) -> Result[Array[Result[@host.ClientJournalPhysicalRow?, Int32]], Int32] {
   match
     read_journal_physical_body_batch(
       physical,
@@ -211,10 +215,10 @@ fn read_sdk_delivery_body_bundle(
 ///|
 /// Transfer a selected row in a closed, already funded Publication Read.
 fn read_saved_publication_point(
-  physical : Int,
+  physical : Int32,
   namespace_name : String,
   key : String,
-) -> Result[@host.ClientJournalPhysicalRow?, Int] {
+) -> Result[@host.ClientJournalPhysicalRow?, Int32] {
   guard @local_run.local_sdk_ordered_body_window([(namespace_name, key, 262144)])
     is Some((targets, request_bytes, response_bytes)) else {
     return Err(-41)
@@ -234,9 +238,9 @@ fn read_saved_publication_point(
 
 ///|
 fn read_saved_publication_group(
-  physical : Int,
+  physical : Int32,
   keys : Array[String],
-) -> Result[Array[Result[@host.ClientJournalPhysicalRow?, Int]], Int] {
+) -> Result[Array[Result[@host.ClientJournalPhysicalRow?, Int32]], Int32] {
   @local_run.read_local_sdk_saved_publication_window(keys, batch => {
     let mut request_bytes = 0
     for target in batch.targets {
@@ -256,8 +260,8 @@ fn read_saved_publication_group(
 
 ///|
 fn saved_read_window_code(
-  issue : @local_run.LocalSavedReadWindowIssue[Int],
-) -> Int {
+  issue : @local_run.LocalSavedReadWindowIssue[Int32],
+) -> Int32 {
   match issue {
     @local_run.InvalidSavedReadTarget => -32
     @local_run.ExhaustedSavedReadWindow => -4
@@ -275,11 +279,11 @@ fn[T] with_sdk_delivery_read_phase(
   output : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
   first : @local_run.LocalSDKReadDeliveryPreparation,
-  consume : ((String, String) -> Result[@host.ClientJournalPhysicalRow?, Int]) -> Result[
+  consume : ((String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32]) -> Result[
     T,
-    Int,
+    Int32,
   ],
-) -> Result[T, Int] {
+) -> Result[T, Int32] {
   with_sdk_ordered_body_bundle(
     value,
     output,
@@ -295,15 +299,15 @@ fn[T] with_sdk_ordered_body_bundle(
   value : Instance,
   output : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
-  expected : Array[(String, String, Int)],
-  consume : ((String, String) -> Result[@host.ClientJournalPhysicalRow?, Int]) -> Result[
+  expected : Array[(String, String, Int32)],
+  consume : ((String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32]) -> Result[
     T,
-    Int,
+    Int32,
   ],
-  schema_first? : Bool = false,
-  oversized_code? : (Int) -> Int = _ => -41,
-  mode? : JournalBodyRead = ExactRead,
-) -> Result[T, Int] {
+  schema_first~ : Bool = false,
+  oversized_code~ : (Int32) -> Int32 = _ => -41,
+  mode~ : JournalBodyRead = ExactRead,
+) -> Result[T, Int32] {
   guard context.current.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(current) else {
     return Err(-32)
@@ -362,7 +366,7 @@ priv enum SavedDeliveryBatchUse {
   SelectedDeliveryPayload
   TerminalDeliveryPayload
   TerminalDeliveryWrite(@local_run.LocalSDKPayloadEncoding)
-  CodecDeliveryPayload((String, String, Int))
+  CodecDeliveryPayload((String, String, Int32))
 }
 
 ///|
@@ -371,8 +375,8 @@ priv enum SavedDeliveryBatchUse {
 fn saved_first_payload_rows_in_write(
   payload : StoredPayloadRecord,
   predecessor : InstalledJournalRead?,
-  expected : Array[(String, String, Int)],
-) -> Result[Array[Result[@host.ClientJournalPhysicalRow?, Int]]?, Int] {
+  expected : Array[(String, String, Int32)],
+) -> Result[Array[Result[@host.ClientJournalPhysicalRow?, Int32]]?, Int32] {
   guard predecessor is Some((reader, stamp, returned)) &&
     payload.saved_points is Some((payload_point, allocation_point)) &&
     expected
@@ -386,8 +390,8 @@ fn saved_first_payload_rows_in_write(
     point : @host.ClientJournalReadPoint,
     table : String,
     key : String,
-    extent : Int,
-  ) -> Result[@host.ClientJournalPointFactLookup, Int] {
+    extent : Int32,
+  ) -> Result[@host.ClientJournalPointFactLookup, Int32] {
     point.lookup(stamp, reader, returned, { namespace_name: table, key, }, actual => {
       if actual <= extent.to_int64() {
         Ok(())
@@ -422,16 +426,16 @@ fn[T] with_saved_sdk_delivery_body(
   value : Instance,
   output : StoredPublicationCommitExport,
   first : StoredPublicationCommitExport,
-  run : Int,
-  configuration : Int,
-  targets : Array[(String, String, Int)],
+  run : Int32,
+  configuration : Int32,
+  targets : Array[(String, String, Int32)],
   batch_use : SavedDeliveryBatchUse,
   consume : (
     OriginalSDKReadContext,
-    (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
-  ) -> Result[T, Int],
-  mode? : JournalBodyRead = StagedDeliveryRead,
-) -> Result[T, Int] {
+    (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
+  ) -> Result[T, Int32],
+  mode~ : JournalBodyRead = StagedDeliveryRead,
+) -> Result[T, Int32] {
   let handle = match batch_use {
     FirstDeliveryPayload => {
       guard mode is BeforeDeliveryWrite &&

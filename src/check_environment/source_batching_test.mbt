@@ -40,7 +40,10 @@ test "invalid native batch declarations fail before typed request admission" {
       protocol_value_limits(),
     ).unwrap()
     assert_true(
-      @check_environment.check_source_view_shapes(values, { max_work: 100000, max_views: 10, })
+      @check_environment.check_source_view_shapes(values, {
+        max_work: 100000,
+        max_views: 10,
+      })
       is Err(_),
     )
   }
@@ -51,7 +54,10 @@ test "invalid native batch declarations fail before typed request admission" {
     // Another admitted value contract cannot substitute for the declared role.
     let wrong = valid.replace(old="@" + role, new="@checkpoint")
     assert_true(
-      @check_environment.check_catalog_references(batch_contents(wrong), reference_caps())
+      @check_environment.check_catalog_references(
+        batch_contents(wrong),
+        reference_caps(),
+      )
       is Err(_),
     )
   }
@@ -73,7 +79,10 @@ test "native batch contracts retain distinct role envelopes and original view oc
       native_batch=Some(native_batch_fixture(cap)),
       view_count=2,
     )
-    let requests = @check_environment.check_source_request_contracts(carriers, request_limits()).unwrap()
+    let requests = @check_environment.check_source_request_contracts(
+      carriers,
+      request_limits(),
+    ).unwrap()
     let (work, roles, count) = @check_environment.source_request_usage(requests)
     assert_eq(count, 2)
     assert_true(
@@ -96,7 +105,9 @@ test "native batch contracts retain distinct role envelopes and original view oc
       let view = @check_environment.source_request_at(requests, i).unwrap()
       let batching = @check_environment.source_request_batching(view).unwrap()
       assert_eq(@check_environment.source_batching_max_keys(batching), expected)
-      let path = @decode.cursor_path(@check_environment.source_batching_source(batching))
+      let path = @decode.cursor_path(
+        @check_environment.source_batching_source(batching),
+      )
       assert_eq(path[path.length() - 1], @source.Key("batching"))
       for
         (role, kind, name) in [
@@ -116,7 +127,9 @@ test "native batch contracts retain distinct role envelopes and original view oc
             "response_key_schema",
           ),
         ] {
-        let reference = @check_environment.source_batching_reference(batching, role)
+        let reference = @check_environment.source_batching_reference(
+          batching, role,
+        )
         let typed = @check_environment.source_batching_contract(batching, role)
         assert_true(
           physical_equal(
@@ -130,10 +143,21 @@ test "native batch contracts retain distinct role envelopes and original view oc
             @check_environment.protocol_value_envelope(typed),
           ),
         )
-        assert_eq(@check_environment.contract_role(@check_environment.reference_contract(reference)), kind)
-        let slot = @decode.cursor_path(@check_environment.reference_source(reference))
+        assert_eq(
+          @check_environment.contract_role(
+            @check_environment.reference_contract(reference),
+          ),
+          kind,
+        )
+        let slot = @decode.cursor_path(
+          @check_environment.reference_source(reference),
+        )
         assert_eq(slot[slot.length() - 1], @source.Key(name))
-        identities.push(@check_environment.contract_identity(@check_environment.reference_contract(reference)).2)
+        identities.push(
+          @check_environment.contract_identity(
+            @check_environment.reference_contract(reference),
+          ).2,
+        )
       }
     }
     assert_true(
@@ -143,8 +167,12 @@ test "native batch contracts retain distinct role envelopes and original view oc
     )
     // Equal type bodies may share typed values, not the per-view reference owner.
     assert_eq(identities[0], identities[3])
-    let a = @check_environment.source_request_batching(@check_environment.source_request_at(requests, 0).unwrap()).unwrap()
-    let b = @check_environment.source_request_batching(@check_environment.source_request_at(requests, 1).unwrap()).unwrap()
+    let a = @check_environment.source_request_batching(
+      @check_environment.source_request_at(requests, 0).unwrap(),
+    ).unwrap()
+    let b = @check_environment.source_request_batching(
+      @check_environment.source_request_at(requests, 1).unwrap(),
+    ).unwrap()
     assert_false(
       physical_equal(
         @check_environment.source_batching_reference(a, RequestKey),
@@ -161,6 +189,9 @@ test "native batch contracts retain distinct role envelopes and original view oc
     request_limits(),
   ).unwrap()
   assert_true(
-    @check_environment.source_request_batching(@check_environment.source_request_at(requests, 0).unwrap()) is None,
+    @check_environment.source_request_batching(
+      @check_environment.source_request_at(requests, 0).unwrap(),
+    )
+    is None,
   )
 }

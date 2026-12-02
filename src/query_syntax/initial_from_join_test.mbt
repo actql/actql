@@ -22,10 +22,21 @@ test "initial JOIN sequence stops at the first explicit Pipe" {
     query_limits(),
   ).unwrap()
   assert_eq(@query_syntax.join_part_count(query), 3)
-  assert_eq(@query_syntax.join_part_at(query, 0).unwrap().max_output_rows, Some(7L))
-  assert_eq(@query_syntax.join_part_at(query, 1).unwrap().max_output_rows, Some(8L))
-  assert_eq(@query_syntax.join_part_at(query, 2).unwrap().max_output_rows, Some(9L))
-  assert_true(@query_syntax.join_part_at(query, 2).unwrap().pre_join_filter is Some(_))
+  assert_eq(
+    @query_syntax.join_part_at(query, 0).unwrap().max_output_rows,
+    Some(7L),
+  )
+  assert_eq(
+    @query_syntax.join_part_at(query, 1).unwrap().max_output_rows,
+    Some(8L),
+  )
+  assert_eq(
+    @query_syntax.join_part_at(query, 2).unwrap().max_output_rows,
+    Some(9L),
+  )
+  assert_true(
+    @query_syntax.join_part_at(query, 2).unwrap().pre_join_filter is Some(_),
+  )
 }
 
 ///|
@@ -40,7 +51,10 @@ test "initial FROM retains correlated expansion before an ordinary JOIN" {
     let expanded = @query_syntax.query_binding_at(query, 0).unwrap()
     assert_true(expanded.carry_ranges)
     assert_true(
-      @query_syntax.operation_at(expanded.query, @query_syntax.operation_count(expanded.query) - 1)
+      @query_syntax.operation_at(
+        expanded.query,
+        @query_syntax.operation_count(expanded.query) - 1,
+      )
       is Some(UnnestSource(_, _, _)),
     )
     assert_eq(@query_syntax.join_part_count(query), 1)
@@ -87,7 +101,10 @@ test "subsequent operations still require each explicit Pipe delimiter" {
       "FROM left_rows |> ORDER BY id LIMIT 1", "FROM left_rows |> SELECT id ORDER BY id",
       "FROM left_rows |> GROUP BY id",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
   assert_true(
     @query_syntax.parse_query(
@@ -109,7 +126,8 @@ test "subsequent operations still require each explicit Pipe delimiter" {
 test "initial FROM preserves continuation budgets and quoted keyword names" {
   let text = "FROM UNNEST(@items) e JOIN rights r ON e = r.id CROSS JOIN UNNEST(@items) second JOIN others o ON second = o.id"
   assert_true(
-    @query_syntax.parse_query(text, { ..query_limits(), max_cte_count: 1, }) is Err(_),
+    @query_syntax.parse_query(text, { ..query_limits(), max_cte_count: 1, })
+    is Err(_),
   )
   assert_true(
     @query_syntax.parse_query(

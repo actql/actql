@@ -23,6 +23,9 @@ test "unregistered causes and arbitrary text do not select a timestamp explanati
       "evaluation.timestamp_canonical_required\n",
       "private-value".repeat(100),
     ] {
-    assert_eq(@execution_relation.row_failure_diagnostic_explanation(cause), None)
+    assert_eq(
+      @execution_relation.row_failure_diagnostic_explanation(cause),
+      None,
+    )
   }
 }

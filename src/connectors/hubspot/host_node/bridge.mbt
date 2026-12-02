@@ -19,9 +19,9 @@ fn account_issue_json(issue : @catalog.AccountIdentityIssue) -> Json {
 pub fn hubspot_recheck_account_identity_json(
   bytes : Bytes,
   original_portal_id : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String {
   let observation = match
     @catalog.project_account_identity(bytes, {

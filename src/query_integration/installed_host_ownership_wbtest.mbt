@@ -5,7 +5,7 @@ test "installed task recovery is bound to its exact Host even with the same driv
   let revision = channel_test_selection(run, registry)
   let registration = @strategy.strategy_registration(revision, 1).unwrap()
   let driver = @host_driver.open_dispatch_driver(run)
-  let channel : @host_driver.DispatchChannel[Int] = @host_driver.open_dispatch_channel(
+  let channel : @host_driver.DispatchChannel[Int32] = @host_driver.open_dispatch_channel(
     driver, registry, registration,
   ).unwrap()
   let entries = @connector.install_capability_implementations(
@@ -61,7 +61,7 @@ test "a returned work token from another run cannot become a prepared task or le
   let (foreign, _) = captured_graph_fixture()
   let foreign_revision = channel_test_selection(foreign, registry)
   let foreign_driver = @host_driver.open_dispatch_driver(foreign)
-  let channel : @host_driver.DispatchChannel[Int] = @host_driver.open_dispatch_channel(
+  let channel : @host_driver.DispatchChannel[Int32] = @host_driver.open_dispatch_channel(
     foreign_driver, registry, registration,
   ).unwrap()
   let foreign_request = @host_driver.prepare_dispatch_inputs(
@@ -82,7 +82,7 @@ test "a returned work token from another run cannot become a prepared task or le
         registration,
         fn(
           _context : Unit,
-          _task : Int,
+          _task : Int32,
           _revision : @strategy.StrategyRevision,
           _request : @connector.FixedComputeRequest,
         ) -> Result[@host_driver.DispatchWork, Unit] {

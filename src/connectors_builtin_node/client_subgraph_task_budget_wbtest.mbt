@@ -8,7 +8,10 @@ extern "js" fn request_subgraph_task_captured(
   #|(loader,name)=>{const f=loader('../../../../../scripts/fixtures/subgraph-source-input.mjs');const item=[...f.subgraphSourceSuccesses,...f.subgraphSourceRefusals].find(x=>x.name===name);if(!item)throw new Error('MissingOriginalSubgraphTaskFixture');return {kind:'aql',input:{format:item.format,text:item.text},parameters:null};}
 
 ///|
-fn request_subgraph_task_count(name : String, max_tasks : Int?) -> Int? raise {
+fn request_subgraph_task_count(
+  name : String,
+  max_tasks : Int32?,
+) -> Int32? raise {
   let loader = request_diagnostic_test_loader(request_diagnostic_test_url())
   // Same existing Graph policy as the ordinary Node default composition.
   let environment = @publication_host.admit_client_check_environment(

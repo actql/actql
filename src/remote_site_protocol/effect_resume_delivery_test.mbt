@@ -18,7 +18,10 @@ test "Effect resume delivery preserves original report Resolution and claim" {
     claim,
     review_limits(),
   ).unwrap()
-  assert_eq(@remote_site_protocol.remote_effect_resume_delivery_json(prepared), fixed)
+  assert_eq(
+    @remote_site_protocol.remote_effect_resume_delivery_json(prepared),
+    fixed,
+  )
   let admitted = @remote_site_protocol.admit_remote_effect_resume_delivery_json(
     fixed,
     report,
@@ -26,9 +29,18 @@ test "Effect resume delivery preserves original report Resolution and claim" {
     reviewers,
     review_limits(),
   ).unwrap()
-  assert_eq(@remote_site_protocol.remote_effect_resume_delivery_resolution(admitted), resolution)
-  assert_eq(@remote_site_protocol.remote_effect_resume_delivery_claim(admitted), claim)
-  assert_eq(@remote_site_protocol.remote_effect_resume_delivery_json(admitted), fixed)
+  assert_eq(
+    @remote_site_protocol.remote_effect_resume_delivery_resolution(admitted),
+    resolution,
+  )
+  assert_eq(
+    @remote_site_protocol.remote_effect_resume_delivery_claim(admitted),
+    claim,
+  )
+  assert_eq(
+    @remote_site_protocol.remote_effect_resume_delivery_json(admitted),
+    fixed,
+  )
 }
 
 ///|

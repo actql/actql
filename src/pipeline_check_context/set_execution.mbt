@@ -34,7 +34,7 @@ pub(all) enum SetComparisonResource {
 ///|
 /// The selected physical implementation must bind enforceable finite limits for
 /// every category before execution. Logical output row limits do not suffice.
-pub fn set_resource_requirement_count(check : SetRowsCheck) -> Int {
+pub fn set_resource_requirement_count(check : SetRowsCheck) -> Int32 {
   if check.rule == RequireComparisonResources {
     3
   } else {
@@ -45,7 +45,7 @@ pub fn set_resource_requirement_count(check : SetRowsCheck) -> Int {
 ///|
 pub fn set_resource_requirement_at(
   check : SetRowsCheck,
-  index : Int,
+  index : Int32,
 ) -> SetComparisonResource? {
   if check.rule != RequireComparisonResources {
     return None

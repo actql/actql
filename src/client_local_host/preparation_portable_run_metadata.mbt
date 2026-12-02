@@ -94,7 +94,7 @@ fn portable_run_metadata_extents(
   valid_until : String,
 ) -> (Int64, Int64, Int64)? {
   let measured = Ref(0L)
-  let body_work = Some((units : Int) => {
+  let body_work = Some((units : Int32) => {
     match
       @execution.checked_preparation_add_product(
         measured.val,
@@ -423,7 +423,7 @@ pub fn[I] issue_request_portable_model_run_metadata(
         Ok(value) => value
       }
       active.val = Some(work)
-      let body_work = Some((units : Int) => {
+      let body_work = Some((units : Int32) => {
         @resources.spend_preparation_phase_work64(work, units.to_int64())
         is Ok(_)
       })
@@ -551,84 +551,82 @@ pub fn[I] prepare_request_portable_model_run_materials(
     is Some(controls) else {
     raise Preparation(Policy)
   }
-  let (compiled, materials, submission) =
-    construct_request_model_run_materials_on_request(
-      owner,
-      input,
-      original.compiled,
-      retained_aliases=0L,
-      extra_control_bytes=controls,
-      extra_scratch_bytes=authored_scratch,
-      fund => {
-        guard owner.compiled_program is Some(prepared) else {
-          return Err(Preparation(ForeignOriginal))
+  let (compiled, materials, submission) = construct_request_model_run_materials_on_request(
+    owner,
+    input,
+    original.compiled,
+    retained_aliases=0L,
+    extra_control_bytes=controls,
+    extra_scratch_bytes=authored_scratch,
+    fund => {
+      guard owner.compiled_program is Some(prepared) else {
+        return Err(Preparation(ForeignOriginal))
+      }
+      let compiled = if @publication_host.prepared_client_acquisition_count(
+          prepared,
+        ) ==
+        0 {
+        let (cid, wire) = result_policy
+        // Fund the existing policy admission before parsing its closed object.
+        if !fund("source_free_policy_read", wire.length(), 16, 4) {
+          return Err(Preparation(Policy))
         }
-        let compiled = if @publication_host.prepared_client_acquisition_count(
-            prepared,
-          ) ==
-          0 {
-          let (cid, wire) = result_policy
-          // Fund the existing policy admission before parsing its closed object.
-          if !fund("source_free_policy_read", wire.length(), 16, 4) {
-            return Err(Preparation(Policy))
-          }
-          guard @publication_host.with_client_infer_result_policy(
-              original.compiled,
-              cid,
-              wire,
-              65536,
-              8192,
-              64,
-            )
-            is Ok(compiled) &&
-            @publication_host.client_compiled_run_source_free_result_policy_body(
-              compiled,
-            )
-            is Some(_) else {
-            return Err(Preparation(Policy))
-          }
-          compiled
-        } else {
-          // A Source-backed compilation retains its checked contributing policy.
-          guard @publication_host.client_compiled_run_infer_observation_policy(
-              original.compiled,
-            )
-            is Some(_) else {
-            return Err(Preparation(Policy))
-          }
-          original.compiled
-        }
-        let program_out = if intent is Some(_) { Some(Ref(None)) } else { None }
-        let materials = match
-          @publication_host.issue_original_client_infer_run_materials(
+        guard @publication_host.with_client_infer_result_policy(
+            original.compiled,
+            cid,
+            wire,
+            65536,
+            8192,
+            64,
+          )
+          is Ok(compiled) &&
+          @publication_host.client_compiled_run_source_free_result_policy_body(
             compiled,
-            original.definition,
-            owner.native_parameters,
-            fund,
-            program_out~,
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(InferMaterials(issue))
+          )
+          is Some(_) else {
+          return Err(Preparation(Policy))
         }
-        let submission = match intent {
-          None => None
-          Some(intent) => {
-            guard program_out is Some(document) &&
-              document.val is Some(document) else {
-              return Err(Preparation(ForeignOriginal))
-            }
-            match
-              @local_preparation.project_local_submitted_preparation(
-                intent, prepared, document,
-              ) {
-              Ok(value) => Some(value)
-              Err(_) => return Err(Preparation(Policy))
-            }
+        compiled
+      } else {
+        // A Source-backed compilation retains its checked contributing policy.
+        guard @publication_host.client_compiled_run_infer_observation_policy(
+            original.compiled,
+          )
+          is Some(_) else {
+          return Err(Preparation(Policy))
+        }
+        original.compiled
+      }
+      let program_out = if intent is Some(_) { Some(Ref(None)) } else { None }
+      let materials = match
+        @publication_host.issue_original_client_infer_run_materials(
+          compiled,
+          original.definition,
+          owner.native_parameters,
+          fund,
+          program_out~,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(InferMaterials(issue))
+      }
+      let submission = match intent {
+        None => None
+        Some(intent) => {
+          guard program_out is Some(document) && document.val is Some(document) else {
+            return Err(Preparation(ForeignOriginal))
+          }
+          match
+            @local_preparation.project_local_submitted_preparation(
+              intent, prepared, document,
+            ) {
+            Ok(value) => Some(value)
+            Err(_) => return Err(Preparation(Policy))
           }
         }
-        Ok((compiled, materials, submission))
-      },
-    )
+      }
+      Ok((compiled, materials, submission))
+    },
+  )
   original.compiled = compiled
   original.materials = Some(materials)
   original.submission = submission

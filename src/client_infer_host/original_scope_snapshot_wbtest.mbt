@@ -96,14 +96,14 @@ test "snapshot wrapper quantity follows actual requested references rather than 
 
 ///|
 fn original_129_snapshot_fixture(
-  durable_calls? : Bool = true,
-  token_reservation? : Int64 = 128L,
-  duration_ms? : Int64 = 1000L,
+  durable_calls~ : Bool = true,
+  token_reservation~ : Int64 = 128L,
+  duration_ms~ : Int64 = 1000L,
 ) -> (
   Execution,
   @resources.Ledger,
   @publication_host.ClientModelReadConsumer,
-  Ref[Int],
+  Ref[Int32],
 ) raise {
   let rows = Array::makei(129, i => {
     "{\"id\":\"r" + i.to_string() + "\",\"text\":\"hello\"}"
@@ -272,7 +272,9 @@ fn original_129_snapshot_fixture(
     guard polled is Continue(..) || active.phase is Model else {
       match polled {
         Failed(Model(issue), ..) => {
-          println("129 preparation Model: " + @debug.Debug::to_repr(issue).to_string())
+          println(
+            "129 preparation Model: " + @debug.Debug::to_repr(issue).to_string(),
+          )
           abort("129 preparation Model")
         }
         Failed(Input(_), ..) => abort("129 preparation Input")

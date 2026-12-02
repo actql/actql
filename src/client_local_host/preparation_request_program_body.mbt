@@ -590,14 +590,14 @@ pub fn[I] prepare_request_program_module_body(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  source_free_max_work? : Int? = None,
-  invocation? : (
+  source_free_max_work~ : Int32? = None,
+  invocation~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
     @publication_host.ClientCompiledRun,
     @publication.PublicationContract,
   )? = None,
-  runtime_compilation_limits? : @publication_host.ClientPureCompilationLimits? = None,
+  runtime_compilation_limits~ : @publication_host.ClientPureCompilationLimits? = None,
 ) -> Unit raise ClientRequestProgramPlanIssue {
   prepare_request_program_module_body_owned(
     owner,
@@ -627,7 +627,7 @@ pub fn[I] prepare_request_capture_module_body(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  invocation? : (
+  invocation~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
     @publication_host.ClientCompiledRun,
@@ -715,7 +715,7 @@ fn[I] retain_request_program_module_inputs(
         original_contracts,
         original_output,
         original_factory,
-      )
+      ),
     ) {
     if !physical_equal(original_manifests, manifests) ||
       original_limits != compilation_limits ||
@@ -746,14 +746,14 @@ fn[I] prepare_request_program_module_body_owned(
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local.ManagedProvider,
   ],
-  source_free_max_work? : Int? = None,
-  invocation? : (
+  source_free_max_work~ : Int32? = None,
+  invocation~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
     @publication_host.ClientCompiledRun,
     @publication.PublicationContract,
   )? = None,
-  runtime_compilation_limits? : @publication_host.ClientPureCompilationLimits? = None,
+  runtime_compilation_limits~ : @publication_host.ClientPureCompilationLimits? = None,
 ) -> Unit raise ClientRequestProgramPlanIssue {
   guard !owner.debug_plan_read else { raise Preparation(WrongPhase) }
   let prepared = retain_request_program_module_inputs(
@@ -959,7 +959,7 @@ fn[I] prepare_request_compilation_owned(
   prepared : @publication_host.PreparedClientProgram,
   manifests : @publication_host.ClientCompilationManifests,
   compilation_limits : @publication_host.ClientPureCompilationLimits,
-  reserve_invocation_metadata? : Bool = true,
+  reserve_invocation_metadata~ : Bool = true,
 ) -> @publication_host.ClientRunCompilation raise ClientRequestProgramPlanIssue {
   if owner.program_compilation is Some(original) {
     return original
@@ -974,8 +974,7 @@ fn[I] prepare_request_compilation_owned(
     | Some(RequestSerializationGraph(_, _, _, _))
     | Some(RequestModelGraphConstruction(_, _, _, _))
     | Some(RequestModelGraph(_, _, _, _))
-    | Some(RequestModelGraphs(_, _, _, _)) =>
-      raise Preparation(WrongPhase)
+    | Some(RequestModelGraphs(_, _, _, _)) => raise Preparation(WrongPhase)
     Some(RequestModelCompilation(_, _, _, _)) => ModelPlanReserved
     Some(RequestModelsCompilation(selected_manifests, selected_limits, _, _)) => {
       if !physical_equal(selected_manifests, manifests) ||
@@ -1494,8 +1493,8 @@ fn[I, P] original_request_plan_construction_quote(
   capacity : @resources.PreparationCapacity[I, P],
   input : I,
   data : @checked.ParsedCheckDataEstimate,
-  tasks? : Int = 0,
-  text_bound_views? : (Int64, Int64) = (0L, 0L),
+  tasks~ : Int32 = 0,
+  text_bound_views~ : (Int64, Int64) = (0L, 0L),
 ) -> Result[(Int64, Int64), ClientRequestPreparationIssue] {
   guard program_check_data_extent_cost(data) is Some(bytes) &&
     client_local_value_node_proof_retained_bytes() is Some(proof_retained) &&

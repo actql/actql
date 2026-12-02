@@ -4,7 +4,11 @@ test "captured single JOIN projection uses shared binding and authored keys and 
     "SELECT l.id AS original, r.id AS matched FROM records AS l JOIN records AS r ON l.id = r.id MAX_OUTPUT_ROWS 3 ORDER BY original",
     syntax_limits(),
   ).unwrap()
-  let actual = @query_program.compile(query, cte_capture_context(), construction_limits()).unwrap()
+  let actual = @query_program.compile(
+    query,
+    cte_capture_context(),
+    construction_limits(),
+  ).unwrap()
   let body = semantic(actual)
   assert_true(body.contains("\"max_output_rows\":3"))
   assert_true(body.contains("\"on\":[{\"left\":\"id\",\"right\":\"id\"}]"))
@@ -30,7 +34,11 @@ test "standalone captured projection and shared script retain the same Program" 
       " MAX_OUTPUT_ROWS 10 ORDER BY original",
       syntax_limits(),
     ).unwrap()
-    let direct = @query_program.compile(query, cte_capture_context(), construction_limits()).unwrap()
+    let direct = @query_program.compile(
+      query,
+      cte_capture_context(),
+      construction_limits(),
+    ).unwrap()
     let script = @query_program.compile_query_script(
       @query.single_query_script(query),
       cte_capture_context(),

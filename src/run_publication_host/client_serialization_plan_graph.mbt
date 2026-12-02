@@ -4,15 +4,15 @@
 /// a synthetic REL.serialize operation or a caller-created Values completion.
 pub struct ClientSerializationPlanGraph {
   owner : PreparedClientProgram
-  task : Int
-  step : Int
+  task : Int32
+  step : Int32
   barrier : @lower.PreparedSerialization
   input : ClientTaskFragmentNode
   output : ClientTaskFragmentNode
   graph : ClientTaskPlanGraph
   policy : @publication.CapturedEffectDependencyBody
-  max_rows : Int
-  max_bytes : Int
+  max_rows : Int32
+  max_bytes : Int32
   // Keep the issuer's immutable component parts for the same Request compiler.
   // They are not reconstructed from saved wire or a copied Graph holder.
   priv original_graph : ClientTaskPlanGraph
@@ -20,9 +20,9 @@ pub struct ClientSerializationPlanGraph {
   priv graph_nodes : Array[@canonical.CanonicalValue]
   priv graph_edges : Array[@canonical.CanonicalValue]
   priv graph_roots : Array[@canonical.CanonicalValue]
-  priv graph_wire_bytes : Int
-  priv graph_wire_nodes : Int
-  priv graph_wire_depth : Int
+  priv graph_wire_bytes : Int32
+  priv graph_wire_nodes : Int32
+  priv graph_wire_depth : Int32
 }
 
 ///|
@@ -32,9 +32,9 @@ pub struct ClientSerializationPlanGraph {
 fn client_serialization_graph_original_parts(
   value : ClientSerializationPlanGraph,
   owner : PreparedClientProgram,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> (
   Array[@canonical.CanonicalValue],
   Array[@canonical.CanonicalValue],
@@ -77,7 +77,7 @@ pub fn client_serialization_plan_graph_wire(
 ///|
 pub fn client_serialization_plan_graph_coordinates(
   value : ClientSerializationPlanGraph,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (value.task, value.step)
 }
 
@@ -102,16 +102,16 @@ pub fn client_serialization_plan_direct_occurrences(
 /// Host ceilings are plan-bound quantities, not proof of an actual row count.
 pub fn issue_prepared_client_serialization_plan_graph(
   owner : PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   source_free_policy : @publication.CapturedEffectDependencyBody,
-  max_rows : Int,
-  max_bytes : Int,
-  max_preparation_work : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
+  max_preparation_work : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue] {
   issue_source_free_client_serialization_plan_graph(
     owner, task, step, source_free_policy, max_rows, max_bytes, max_preparation_work,
@@ -126,16 +126,16 @@ pub fn issue_prepared_client_serialization_plan_graph(
 /// This is not standalone Run admission or permission to publish that prefix.
 pub fn issue_prepared_client_serialization_plan_component(
   owner : PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   source_free_policy : @publication.CapturedEffectDependencyBody,
-  max_rows : Int,
-  max_bytes : Int,
-  max_preparation_work : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
+  max_preparation_work : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue] {
   issue_source_free_client_serialization_plan_graph(
     owner, task, step, source_free_policy, max_rows, max_bytes, max_preparation_work,
@@ -146,16 +146,16 @@ pub fn issue_prepared_client_serialization_plan_component(
 ///|
 fn issue_source_free_client_serialization_plan_graph(
   owner : PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   source_free_policy : @publication.CapturedEffectDependencyBody,
-  max_rows : Int,
-  max_bytes : Int,
-  max_preparation_work : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
+  max_preparation_work : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   include_results : Bool,
 ) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue] {
   if max_rows < 0 ||
@@ -206,15 +206,15 @@ fn issue_source_free_client_serialization_plan_graph(
 /// a Plan does not manufacture observations or authorize provider I/O.
 pub fn issue_prepared_client_acquired_serialization_plan_graph(
   owner : PreparedClientProgram,
-  task : Int,
-  step : Int,
-  max_rows : Int,
-  max_bytes : Int,
-  max_preparation_work : Int,
+  task : Int32,
+  step : Int32,
+  max_rows : Int32,
+  max_bytes : Int32,
+  max_preparation_work : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue] {
   issue_acquired_client_serialization_plan_graph(
     owner, task, step, max_rows, max_bytes, max_preparation_work, sequence_limits,
@@ -228,15 +228,15 @@ pub fn issue_prepared_client_acquired_serialization_plan_graph(
 /// its real dependency and completion evidence under this original owner.
 pub fn issue_prepared_client_acquired_serialization_plan_component(
   owner : PreparedClientProgram,
-  task : Int,
-  step : Int,
-  max_rows : Int,
-  max_bytes : Int,
-  max_preparation_work : Int,
+  task : Int32,
+  step : Int32,
+  max_rows : Int32,
+  max_bytes : Int32,
+  max_preparation_work : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue] {
   issue_acquired_client_serialization_plan_graph(
     owner,
@@ -257,17 +257,17 @@ pub fn issue_prepared_client_acquired_serialization_plan_component(
 ///|
 fn issue_acquired_client_serialization_plan_graph(
   owner : PreparedClientProgram,
-  task : Int,
-  step : Int,
-  max_rows : Int,
-  max_bytes : Int,
-  max_preparation_work : Int,
+  task : Int32,
+  step : Int32,
+  max_rows : Int32,
+  max_bytes : Int32,
+  max_preparation_work : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   include_results : Bool,
-  effect_component? : Bool = false,
+  effect_component~ : Bool = false,
 ) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue] {
   if max_rows < 0 ||
     max_bytes < 0 ||
@@ -328,7 +328,7 @@ fn issue_acquired_client_serialization_plan_graph(
       max_wire_bytes,
       max_nodes,
       max_depth,
-      Int::min(max_nodes, 4096),
+      Int32::min(max_nodes, 4096),
     ) {
     Ok(value) => value
     Err(issue) => return Err(PolicyClosure(issue))
@@ -376,10 +376,10 @@ fn issue_acquired_client_serialization_plan_graph(
 /// needs those producer completions, not the underlying Source rows.
 fn client_serialization_direct_source_coverage(
   owner : PreparedClientProgram,
-  task : Int,
-  unit : Int,
+  task : Int32,
+  unit : Int32,
   policy : @checked.PublicationSourcePolicy,
-  max_work : Int,
+  max_work : Int32,
 ) -> ClientDirectAcquisitionOccurrences? {
   let checks = @checked.source_execution_count(
     @strategy.graph_program(owner.graph),
@@ -404,7 +404,7 @@ fn client_serialization_direct_source_coverage(
     client_direct_acquisition_occurrence_count(occurrences) == count else {
     return None
   }
-  let inputs : Map[(Int, Int), @checked.SourceExecution] = Map([])
+  let inputs : Map[(Int32, Int32), @checked.SourceExecution] = Map([])
   let mut source_policy_unknown = false
   for index in 0..<count {
     guard @checked.publication_policy_source_at(policy, index) is Some(check) &&
@@ -463,10 +463,10 @@ fn client_serialization_direct_source_coverage(
 /// through one or two independently checked Stage Result ports.
 fn client_serialization_direct_source_imports(
   owner : PreparedClientProgram,
-  task : Int,
+  task : Int32,
   policy : @checked.PublicationSourcePolicy,
   occurrences : ClientDirectAcquisitionOccurrences,
-  max_work : Int,
+  max_work : Int32,
 ) -> Bool {
   let graph = owner.graph
   let count = client_direct_acquisition_occurrence_count(occurrences)
@@ -543,9 +543,9 @@ fn client_serialization_direct_source_imports(
 /// must supply the original sealed lookup alongside the live Direct capture.
 fn client_serialization_source_inventory_supported(
   owner : PreparedClientProgram,
-  task : Int,
-  step : Int,
-  max_work : Int,
+  task : Int32,
+  step : Int32,
+  max_work : Int32,
 ) -> Bool {
   if client_single_direct_observation_covers_sources(owner) {
     return true
@@ -571,9 +571,9 @@ fn client_serialization_source_inventory_supported(
 pub fn client_keyed_acquisition_reaches_serialization(
   prepared : PreparedClientProgram,
   keyed : ClientKeyedAcquisition,
-  task : Int,
-  step : Int,
-  max_work? : Int = 1000000,
+  task : Int32,
+  step : Int32,
+  max_work~ : Int32 = 1000000,
 ) -> Bool {
   let graph = prepared.graph
   guard max_work > 0 &&
@@ -604,9 +604,9 @@ pub fn client_keyed_acquisition_reaches_serialization(
 /// worklist, copied graph or caller-supplied ancestry assertion.
 fn client_serialization_original_task_path(
   graph : @strategy.CheckedDAG,
-  producer : Int,
-  consumer : Int,
-  max_work : Int,
+  producer : Int32,
+  consumer : Int32,
+  max_work : Int32,
   original_owner : @lower.BoundPrepared?,
 ) -> Bool {
   if producer < 0 ||
@@ -664,8 +664,8 @@ fn client_serialization_original_task_path(
 /// neither equal schema nor an authored Stage name proves this coverage.
 fn client_serialization_single_capture_shape(
   owner : PreparedClientProgram,
-  task : Int,
-  max_work? : Int = 1000000,
+  task : Int32,
+  max_work~ : Int32 = 1000000,
 ) -> Bool {
   let graph = owner.graph
   if @strategy.graph_task_count(graph) == 1 && task == 0 {
@@ -718,18 +718,18 @@ fn client_serialization_single_capture_shape(
 ///|
 fn issue_client_serialization_plan_graph_with_policy(
   owner : PreparedClientProgram,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   policy : @publication.CapturedEffectDependencyBody,
-  max_rows : Int,
-  max_bytes : Int,
-  max_preparation_work : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
+  max_preparation_work : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  include_results? : Bool = true,
-  direct_occurrences? : ClientDirectAcquisitionOccurrences? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  include_results~ : Bool = true,
+  direct_occurrences~ : ClientDirectAcquisitionOccurrences? = None,
 ) -> Result[ClientSerializationPlanGraph, ClientSerializationPlanGraphIssue] {
   let barrier = match
     prepare_client_serialization(
@@ -977,8 +977,8 @@ fn[C] emit_client_serialization_barrier_body(
   barrier_id : String,
   output_port : String,
   policy_cid : C,
-  rows : Int,
-  bytes : Int,
+  rows : Int32,
+  bytes : Int32,
   cid : C?,
   emit_cid : (C, @encode.Writer) -> Unit raise @encode.EncodeFailure,
 ) -> Unit raise @encode.EncodeFailure {

@@ -26,7 +26,7 @@ pub(all) struct DeliverySinkSummary {
 pub(all) enum DeliverySinkFailureObservation {
   NoOffer
   OfferNotInvoked
-  InvokedOfferFailed(Int, Int?)
+  InvokedOfferFailed(Int32, Int32?)
 }
 
 ///|
@@ -138,7 +138,7 @@ pub fn DeliverySinkProgress::observe_empty_output(
 /// becomes terminal, so the unconfirmed suffix can never be reused as success.
 pub fn DeliverySinkProgress::fail_chunk(
   self : DeliverySinkProgress,
-  confirmed_prefix_bytes : Int,
+  confirmed_prefix_bytes : Int32,
 ) -> Result[Int64, DeliverySinkProgressIssue] {
   if self.closed || self.failed {
     return Err(DeliverySinkClosed)
@@ -185,7 +185,7 @@ pub fn DeliverySinkProgress::fail(
 pub fn DeliverySinkProgress::observe_failure(
   self : DeliverySinkProgress,
   observation : DeliverySinkFailureObservation,
-) -> Result[(Int64, Int?), DeliverySinkProgressIssue] {
+) -> Result[(Int64, Int32?), DeliverySinkProgressIssue] {
   match observation {
     NoOffer => self.fail().map(confirmed => (confirmed, None))
     OfferNotInvoked => self.fail_chunk(0).map(confirmed => (confirmed, None))
@@ -209,7 +209,7 @@ pub fn DeliverySinkProgress::observe_failure(
 /// Those outstanding bytes are not a sink confirmation.
 pub fn DeliverySinkProgress::stop_unaccepted_offer(
   self : DeliverySinkProgress,
-) -> Result[(Int64, Int?), DeliverySinkProgressIssue] {
+) -> Result[(Int64, Int32?), DeliverySinkProgressIssue] {
   if self.has_outstanding {
     let maximum = self.outstanding.length()
     self.fail_chunk(0).map(confirmed => (confirmed, Some(maximum)))

@@ -4,7 +4,7 @@
 ///|
 pub struct ObjectComposeBinding {
   target : ObjectUploadBinding
-  max_sources : Int
+  max_sources : Int32
   max_result_bytes : Int64
 }
 
@@ -35,7 +35,7 @@ pub struct ObjectComposeRequest {
 // DATA binding. Its name does not issue an upload or compose permission.
 pub fn prepare_object_compose_binding(
   target : ObjectUploadBinding,
-  max_sources : Int,
+  max_sources : Int32,
   max_result_bytes : Int64,
 ) -> Result[ObjectComposeBinding, ObjectUploadIssue] {
   if max_sources < 1 ||
@@ -48,12 +48,12 @@ pub fn prepare_object_compose_binding(
 }
 
 ///|
-fn compose_crc_value(text : String) -> UInt? {
+fn compose_crc_value(text : String) -> UInt32? {
   if !content_digest(text, 4) {
     return None
   }
   let bytes = @base64.decode(text[:]) catch { _ => return None }
-  let mut value : UInt = 0
+  let mut value : UInt32 = 0
   for byte in bytes {
     value = (value << 8) | byte.to_uint()
   }
@@ -61,15 +61,15 @@ fn compose_crc_value(text : String) -> UInt? {
 }
 
 ///|
-fn compose_crc_text(value : UInt) -> String {
+fn compose_crc_text(value : UInt32) -> String {
   @base64.encode(
     Bytes::makei(4, index => (value >> (24 - index * 8)).to_byte()).exact_view(),
   )
 }
 
 ///|
-fn compose_matrix_apply(matrix : Array[UInt], vector : UInt) -> UInt {
-  let mut result : UInt = 0
+fn compose_matrix_apply(matrix : Array[UInt32], vector : UInt32) -> UInt32 {
+  let mut result : UInt32 = 0
   let mut bits = vector
   let mut index = 0
   while bits != 0 {
@@ -86,9 +86,9 @@ fn compose_matrix_apply(matrix : Array[UInt], vector : UInt) -> UInt {
 // Shift the finalized Castagnoli remainder by exactly `length` bytes, then
 // xor the second finalized remainder. No source payload is read/concatenated.
 // Two 32-element matrices suffice; at most 63 squarings per Int64 length.
-fn compose_crc_join(first : UInt, second : UInt, length : Int64) -> UInt {
+fn compose_crc_join(first : UInt32, second : UInt32, length : Int64) -> UInt32 {
   let mut matrix = Array::makei(32, index => {
-    let mut basis : UInt = 1 << index
+    let mut basis : UInt32 = 1 << index
     for _ in 0..<8 {
       basis = (basis >> 1) ^ (if (basis & 1) == 1 { 0x82f63b78 } else { 0 })
     }
@@ -173,7 +173,7 @@ pub fn prepare_object_compose(
     Err(issue) => return Err(issue)
   }
   let mut size = 0L
-  let mut checksum : UInt = 0
+  let mut checksum : UInt32 = 0
   let mut storage_class : String? = None
   let source_objects : Array[Json] = []
   // Preserve original order and repetitions. Sorting/deduplication changes
@@ -353,7 +353,7 @@ pub fn object_compose_cid(request : ObjectComposeRequest) -> String {
 pub fn object_compose_projection_json(
   binding : ObjectComposeBinding,
   request : ObjectComposeRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ObjectUploadIssue] {
   if !physical_equal(binding, request.binding) {
     return Err(ForeignBinding)
@@ -406,11 +406,13 @@ pub fn object_compose_projection_json(
       },
       "sources": Json::array(sources),
       "protocol_behavior": "assign_original_request_marker:actql-request",
-      "property_selection": Json((if request.before.original is Some(_) {
-        "captured_destination"
-      } else {
-        "first_source_type_empty_user_metadata"
-      })),
+      "property_selection": Json(
+        if request.before.original is Some(_) {
+          "captured_destination"
+        } else {
+          "first_source_type_empty_user_metadata"
+        },
+      ),
     },
     max_bytes,
     binding.target.limits.metadata,
@@ -463,9 +465,9 @@ pub fn object_compose_response_matches(
 pub fn object_compose_response_projection_json(
   binding : ObjectComposeBinding,
   request : ObjectComposeRequest,
-  status : Int,
+  status : Int32,
   body : Bytes,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ObjectUploadIssue] {
   if !physical_equal(binding, request.binding) {
     return Err(ForeignBinding)

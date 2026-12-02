@@ -9,7 +9,8 @@ test "captured Pipe JOIN chain uses the existing shared source binding" {
         text.strip_prefix("FROM records AS l").unwrap().to_owned()
       _ => text
     }
-    let lowered = match @source_frontend.lower(source, format, Some(registered_test_context())) {
+    let lowered = match
+      @source_frontend.lower(source, format, Some(registered_test_context())) {
       Ok(value) => value
       Err(QueryLowering(@query.UnsupportedCte)) => fail("UnsupportedCte")
       Err(QueryLowering(@query.UnsupportedJoin)) => fail("UnsupportedJoin")

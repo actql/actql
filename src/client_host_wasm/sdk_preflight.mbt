@@ -23,7 +23,7 @@ fn publication_preflight_input(
   cursor : @decode.Cursor,
   origin : StoredComputePublicationPreflight,
   limits : @local_run.LocalPublicationIntentLimits,
-) -> Result[PublicationPreflightInput, Int] {
+) -> Result[PublicationPreflightInput, Int32] {
   guard value.run_configurations.get(original_run.configuration)
     is Some(original) else {
     return Err(-2)
@@ -158,7 +158,7 @@ fn publication_preflight_input(
 ///|
 fn sdk_publication_preflight_clock(
   cursor : @decode.Cursor,
-) -> Result[@local_run.LocalCapturedTaskPublicationClock, Int] {
+) -> Result[@local_run.LocalCapturedTaskPublicationClock, Int32] {
   guard @decode.closed_object(cursor, [
       "now", "attempt_id", "fence_cid", "external_idempotency_key",
     ])

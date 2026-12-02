@@ -8,7 +8,7 @@ pub fn prepare_client_keyed_declared_file_activation_record(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   graph : ClientInferPlanGraph,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ClientKeyedRequestIssue] {
   guard client_keyed_native_activation_matches(
     original, request, compiled, definition, graph,
@@ -25,7 +25,7 @@ pub fn prepare_client_effect_keyed_declared_file_activation_record(
   original : ClientKeyedNativeActivation,
   request : ClientRequestIdentity,
   parent : ClientEffectKeyedOriginal,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ClientKeyedRequestIssue] {
   guard client_effect_keyed_native_activation_matches(original, request, parent) else {
     return Err(Assembly("foreign_declared_file_activation_record"))
@@ -45,7 +45,7 @@ fn prepare_client_keyed_declared_file_activation_record_original(
   request : ClientRequestIdentity,
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ClientKeyedRequestIssue] {
   let state = original.original
   guard !state.growing &&
@@ -171,7 +171,7 @@ pub fn prepare_client_keyed_declared_file_retention(
   metadata_delete_by : String,
   metadata_policy : String,
   clock_contract : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@publication.PublicationContract, ClientKeyedRequestIssue] {
   guard !lookup.closed &&
     !lookup.growing &&
@@ -327,7 +327,7 @@ pub fn prepare_client_keyed_declared_file_page_record(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   graph : ClientInferPlanGraph,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ClientKeyedRequestIssue] {
   guard client_keyed_native_captured_page_matches(
       page, keyed_request, request, compiled, definition, graph,
@@ -347,7 +347,7 @@ pub fn prepare_client_effect_keyed_declared_file_page_record(
   keyed_request : ClientKeyedRequest,
   request : ClientRequestIdentity,
   parent : ClientEffectKeyedOriginal,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ClientKeyedRequestIssue] {
   guard client_effect_keyed_native_captured_page_matches(
       page, keyed_request, request, parent,
@@ -375,7 +375,7 @@ fn prepare_client_keyed_declared_file_page_record_original(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   original : ClientComposedKeyedOriginal,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ClientKeyedRequestIssue] {
   guard client_keyed_native_captured_page_matches_original(
       page, keyed_request, request, compiled, definition, original,
@@ -573,7 +573,7 @@ pub fn prepare_client_keyed_declared_file_raw_capture(
   availability_cid : String,
   issuer_cid : String,
   content_cid : String,
-  size_bytes : Int,
+  size_bytes : Int32,
   captured_at : String,
   now_ms : Int64,
   limits : @values.ReferenceLimits,
@@ -690,9 +690,9 @@ pub fn prepare_client_keyed_declared_file_raw_capture(
 fn prepare_declared_file_lookup_dependencies(
   lookup : ClientKeyedLookupInput,
   completed : ClientKeyedNativeCompletion,
-  max_nodes : Int,
-  max_depth : Int,
-  defer_catalog? : Bool = false,
+  max_nodes : Int32,
+  max_depth : Int32,
+  defer_catalog~ : Bool = false,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   guard lookup.identifying &&
     !lookup.closed &&
@@ -721,9 +721,9 @@ fn prepare_declared_file_lookup_dependencies(
       let primary : Ref[ClientKeyedRequestIssue?] = Ref(None)
 
       let before = (
-        bytes : Int,
-        nodes : Int,
-        depth : Int,
+        bytes : Int32,
+        nodes : Int32,
+        depth : Int32,
         serial : KeyedDependencySerialCursor?,
       ) => {
         if primary.val is Some(_) ||

@@ -1,19 +1,19 @@
 ///|
 fn join_resolution_fixture(
-  changes? : Bool = false,
-  artifact_rows? : Int = 1,
-  host_first? : Bool = false,
-  array_group? : Bool = false,
-  nest_items? : Bool = false,
-  aggregate_items? : Int = 1,
-  window_body? : String? = None,
-  window_events? : Bool = false,
-  window_from? : String = "seed",
-  temporal_rows? : Int = 1,
-  interval_kind? : String? = None,
-  interval_with? : String = "seed",
-  asof_kind? : String? = None,
-  asof_direction? : String = "nearest",
+  changes~ : Bool = false,
+  artifact_rows~ : Int32 = 1,
+  host_first~ : Bool = false,
+  array_group~ : Bool = false,
+  nest_items~ : Bool = false,
+  aggregate_items~ : Int32 = 1,
+  window_body~ : String? = None,
+  window_events~ : Bool = false,
+  window_from~ : String = "seed",
+  temporal_rows~ : Int32 = 1,
+  interval_kind~ : String? = None,
+  interval_with~ : String = "seed",
+  asof_kind~ : String? = None,
+  asof_direction~ : String = "nearest",
 ) -> @pipeline_check_context.ProgramOperationResolutionIndex raise {
   let sources = @pipeline_check_context.prepare_program_source_acquisitions(
     prepared_keyed_source_context(
@@ -73,17 +73,24 @@ fn join_resolution_fixture(
 test "join requirements retain exact owners without inventing total order" {
   let index = join_resolution_fixture()
   let count = @pipeline_check_context.operation_resolution_count(index)
-  let work = @pipeline_check_context.operation_resolution_work(index) + count * 2
-  let linked = @pipeline_check_context.link_program_join_requirements(index, work, 3).unwrap()
+  let work = @pipeline_check_context.operation_resolution_work(index) +
+    count * 2
+  let linked = @pipeline_check_context.link_program_join_requirements(
+    index, work, 3,
+  ).unwrap()
   assert_eq(@pipeline_check_context.operation_resolution_work(linked), work)
   assert_eq(
     @pipeline_check_context.operation_resolution_unresolved_count(linked),
     @pipeline_check_context.operation_resolution_unresolved_count(index) - 3,
   )
-  let requirements = @pipeline_check_context.operation_resolution_requirements(index)
+  let requirements = @pipeline_check_context.operation_resolution_requirements(
+    index,
+  )
   let mut seen = 0
   for i in 0..<count {
-    let site = @pipeline_check_context.operation_requirements_at(requirements, i).unwrap()
+    let site = @pipeline_check_context.operation_requirements_at(
+      requirements, i,
+    ).unwrap()
     match @pipeline_check_context.operation_resolution_at(linked, i).unwrap() {
       Resolved(JoinCardinality(v)) => {
         seen += 1
@@ -93,7 +100,10 @@ test "join requirements retain exact owners without inventing total order" {
         assert_true(v.evidence.right is None)
         assert_true(v.evidence.cardinality is None)
         assert_true(v.evidence.assertion is None)
-        assert_true(@pipeline_check_context.operation_resolution_at(index, i) is Some(Unresolved))
+        assert_true(
+          @pipeline_check_context.operation_resolution_at(index, i)
+          is Some(Unresolved),
+        )
       }
       Execution(JoinOutputLimit(v)) => {
         seen += 1
@@ -102,7 +112,10 @@ test "join requirements retain exact owners without inventing total order" {
           physical_equal(@program.join_limit_pipeline(v.limit), site.pipeline),
         )
         assert_eq(@program.join_limit_step(v.limit), site.step)
-        assert_true(@pipeline_check_context.operation_resolution_at(index, i) is Some(Unresolved))
+        assert_true(
+          @pipeline_check_context.operation_resolution_at(index, i)
+          is Some(Unresolved),
+        )
       }
       Execution(JoinRowOrder(v)) => {
         seen += 1
@@ -124,28 +137,42 @@ test "join requirements retain exact owners without inventing total order" {
           @pipeline_check_context.operation_execution_failure(JoinRowOrder(v)),
           RejectOperationOutput,
         )
-        assert_true(@pipeline_check_context.operation_resolution_at(index, i) is Some(Unresolved))
+        assert_true(
+          @pipeline_check_context.operation_resolution_at(index, i)
+          is Some(Unresolved),
+        )
       }
       _ => ()
     }
   }
   assert_eq(seen, 3)
   assert_true(
-    @pipeline_check_context.link_program_join_requirements(index, work - 1, 3) is Err(BudgetExceeded),
+    @pipeline_check_context.link_program_join_requirements(index, work - 1, 3)
+    is Err(BudgetExceeded),
   )
   assert_true(
-    @pipeline_check_context.link_program_join_requirements(index, work, 2) is Err(BudgetExceeded),
+    @pipeline_check_context.link_program_join_requirements(index, work, 2)
+    is Err(BudgetExceeded),
   )
   assert_true(
-    @pipeline_check_context.link_program_join_requirements(index, -1, 3) is Err(InvalidLimits),
+    @pipeline_check_context.link_program_join_requirements(index, -1, 3)
+    is Err(InvalidLimits),
   )
   assert_true(
-    @pipeline_check_context.link_program_join_requirements(linked, work + count * 2, 3)
+    @pipeline_check_context.link_program_join_requirements(
+      linked,
+      work + count * 2,
+      3,
+    )
     is Err(ForeignOccurrence(_)),
   )
   // Linking cannot turn unrelated values requirements into completed checks.
   assert_true(
-    @pipeline_check_context.close_program_operations(linked, work + count + 1, count)
+    @pipeline_check_context.close_program_operations(
+      linked,
+      work + count + 1,
+      count,
+    )
     is Err(IncompleteResolution(_)),
   )
 }

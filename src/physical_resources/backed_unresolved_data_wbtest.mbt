@@ -3,10 +3,10 @@
 // no native worker/FD/Store/current epoch or cold restore is exercised here.
 fn backed_data_fixture() -> (
   Ledger,
-  Ref[Int],
-  Ref[Int],
-  BackedExecutionRegion[Ref[Int], Ref[Int]],
-  BackedExecutionDelegation[Ref[Int], Ref[Int]],
+  Ref[Int32],
+  Ref[Int32],
+  BackedExecutionRegion[Ref[Int32], Ref[Int32]],
+  BackedExecutionDelegation[Ref[Int32], Ref[Int32]],
 ) {
   let (ledger, _, _, provider, region) = backed_test_region()
   let child = Ref(2)
@@ -109,7 +109,7 @@ test "backed unresolved DATA keeps cumulative debt and immutable earlier snapsho
 test "backed unresolved DATA refuses foreign region provider child and copied ticket" {
   let (ledger, provider, child, region, ticket) = backed_data_fixture()
   let (_, _, _, _, other) = backed_test_region()
-  let copied : BackedExecutionDelegation[Ref[Int], Ref[Int]] = { ..ticket, }
+  let copied : BackedExecutionDelegation[Ref[Int32], Ref[Int32]] = { ..ticket, }
   let before = ledger_usage(ledger)
   for
     (selected, actual_provider, actual_child, actual_ticket) in [

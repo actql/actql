@@ -25,7 +25,9 @@ test "selected SourceView registrations construct Stage pipelines and Result imp
     max_order_keys=100,
   ).unwrap()
   let limits = local_program_context_source_limits()
-  let (wiring, used) = @pipeline_check_context.prepare_sourceview_program(views, locals, limits).unwrap()
+  let (wiring, used) = @pipeline_check_context.prepare_sourceview_program(
+    views, locals, limits,
+  ).unwrap()
   let (other_views, other_locals) = @pipeline_check_context.prepare_source_registrations(
     source,
     catalog,
@@ -40,11 +42,15 @@ test "selected SourceView registrations construct Stage pipelines and Result imp
     max_order_keys=100,
   ).unwrap()
   assert_true(
-    @pipeline_check_context.prepare_sourceview_program(other_views, locals, limits)
+    @pipeline_check_context.prepare_sourceview_program(
+      other_views, locals, limits,
+    )
     is Err(ForeignPartition(0)),
   )
   assert_true(
-    @pipeline_check_context.prepare_sourceview_program(views, other_locals, limits)
+    @pipeline_check_context.prepare_sourceview_program(
+      views, other_locals, limits,
+    )
     is Err(ForeignPartition(0)),
   )
   assert_true(physical_equal(@stage_results.wiring_source(wiring), source))
@@ -62,18 +68,26 @@ test "selected SourceView registrations construct Stage pipelines and Result imp
   ).unwrap()
   assert_true(
     physical_equal(
-      @pipeline_check_context.reconciled_sourceviews(@pipeline_check_context.policy_context(selected)).unwrap(),
+      @pipeline_check_context.reconciled_sourceviews(
+        @pipeline_check_context.policy_context(selected),
+      ).unwrap(),
       views,
     ),
   )
   let identity = prepared_selected_identity(selected)
   assert_eq(@pipeline_check_context.program_identity_stage_count(identity), 2)
   let preparation = @pipeline_check_context.operation_profiles_preparation(
-    @pipeline_check_context.program_sources_operations(@pipeline_check_context.program_identity_sources(identity)),
+    @pipeline_check_context.program_sources_operations(
+      @pipeline_check_context.program_identity_sources(identity),
+    ),
   )
-  let capacity = @pipeline_check_context.source_producer_capacity(@pipeline_check_context.preparation_sources(preparation))
+  let capacity = @pipeline_check_context.source_producer_capacity(
+    @pipeline_check_context.preparation_sources(preparation),
+  )
   let requests = @pipeline_check_context.source_rows_requests(
-    @pipeline_check_context.source_policy_rows(@pipeline_check_context.source_capacity_context(capacity)),
+    @pipeline_check_context.source_policy_rows(
+      @pipeline_check_context.source_capacity_context(capacity),
+    ),
   )
   let foreign = prepared_selected_identity(selected)
   for stage in 0..<2 {
@@ -111,14 +125,20 @@ test "selected SourceView registrations construct Stage pipelines and Result imp
   assert_eq(assembled_usage.text_bytes, context_usage.text_bytes)
   assert_true(
     physical_equal(
-      @pipeline_check_context.reconciled_sourceviews(@pipeline_check_context.policy_context(assembled)).unwrap(),
+      @pipeline_check_context.reconciled_sourceviews(
+        @pipeline_check_context.policy_context(assembled),
+      ).unwrap(),
       views,
     ),
   )
   assert_true(
     physical_equal(
       @stage_results.wiring_source(
-        @pipeline_check_context.result_wiring(@pipeline_check_context.reconciled_wiring(@pipeline_check_context.policy_context(assembled))),
+        @pipeline_check_context.result_wiring(
+          @pipeline_check_context.reconciled_wiring(
+            @pipeline_check_context.policy_context(assembled),
+          ),
+        ),
       ),
       source,
     ),
@@ -161,7 +181,14 @@ test "selected SourceView registrations construct Stage pipelines and Result imp
       },
     ] {
     assert_true(
-      @pipeline_check_context.prepare_sourceview_context(views, locals, None, materials, limits, short)
+      @pipeline_check_context.prepare_sourceview_context(
+        views,
+        locals,
+        None,
+        materials,
+        limits,
+        short,
+      )
       is Err(_),
     )
   }
@@ -188,13 +215,18 @@ test "selected SourceView registrations construct Stage pipelines and Result imp
     is Err(Context(Stages(StageCount))),
   )
   let assembled_identity = prepared_selected_identity(assembled)
-  assert_eq(@pipeline_check_context.program_identity_stage_count(assembled_identity), 2)
+  assert_eq(
+    @pipeline_check_context.program_identity_stage_count(assembled_identity),
+    2,
+  )
   assert_eq(
     @pipeline_check_context.program_identity_definition_cid(assembled_identity),
     @pipeline_check_context.program_identity_definition_cid(identity),
   )
   assert_eq(
-    @pipeline_check_context.program_identity_parameter_values_cid(assembled_identity),
+    @pipeline_check_context.program_identity_parameter_values_cid(
+      assembled_identity,
+    ),
     @pipeline_check_context.program_identity_parameter_values_cid(identity),
   )
   assert_true(
@@ -269,12 +301,19 @@ test "selected SourceView registrations construct Stage pipelines and Result imp
       },
     ] {
     assert_true(
-      @pipeline_check_context.prepare_local_context(bound, materials, short, sourceviews=Some(views))
+      @pipeline_check_context.prepare_local_context(
+        bound,
+        materials,
+        short,
+        sourceviews=Some(views),
+      )
       is Err(_),
     )
   }
   assert_true(
-    @pipeline_check_context.prepare_local_context(bound, materials, context_caps)
+    @pipeline_check_context.prepare_local_context(
+      bound, materials, context_caps,
+    )
     is Err(Inputs(Inputs(MissingSourceViews(0)))),
   )
   assert_true(
@@ -345,14 +384,20 @@ test "selected SourceView registrations construct Stage pipelines and Result imp
     max_steps: used.steps,
     max_results: used.results,
   }
-  assert_true(@pipeline_check_context.prepare_sourceview_program(views, locals, exact) is Ok(_))
+  assert_true(
+    @pipeline_check_context.prepare_sourceview_program(views, locals, exact)
+    is Ok(_),
+  )
   for
     short in [
       { ..exact, max_work: used.work - 1, },
       { ..exact, max_nodes: used.nodes - 1, },
       { ..exact, max_text_bytes: used.text_bytes - 1, },
     ] {
-    assert_true(@pipeline_check_context.prepare_sourceview_program(views, locals, short) is Err(_))
+    assert_true(
+      @pipeline_check_context.prepare_sourceview_program(views, locals, short)
+      is Err(_),
+    )
   }
   assert_true(
     @stage_results.prepare_local_program(

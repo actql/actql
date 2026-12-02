@@ -29,7 +29,11 @@ fn join_range_property_expected() -> @program.Program raise {
 ///|
 fn checked_join_range_property(text : String) -> String raise {
   let query = @query.parse_query(text, syntax_limits()).unwrap()
-  let program = @query_program.compile(query, join_property_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    join_property_context(),
+    construction_limits(),
+  ).unwrap()
   check_join_property(program)
   let scripted = @query_program.compile_query_script(
     @query.single_query_script(query),
@@ -115,7 +119,11 @@ test "JOIN range properties retain precise unknown-range and work refusals" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    @query_program.compile(removed, join_property_context(), construction_limits())
+    @query_program.compile(
+      removed,
+      join_property_context(),
+      construction_limits(),
+    )
     is Err(InvalidQuery),
   )
   assert_true(
@@ -134,7 +142,11 @@ test "JOIN range properties retain precise unknown-range and work refusals" {
   // closed-object typing failure, not an unresolved range name.
   for
     p in [
-      @query_program.compile(query, join_property_context(), construction_limits()).unwrap(),
+      @query_program.compile(
+        query,
+        join_property_context(),
+        construction_limits(),
+      ).unwrap(),
       @query_program.compile_query_script(
         @query.single_query_script(query),
         join_property_context(),
@@ -153,11 +165,11 @@ test "JOIN range properties retain precise unknown-range and work refusals" {
             Program(
               Pipeline(
                 _,
-                { kind: Operation(Expression(UnknownField("missing"))), .. }
-              )
-            )
-          )
-        )
+                { kind: Operation(Expression(UnknownField("missing"))), .. },
+              ),
+            ),
+          ),
+        ),
       ),
     )
   }
@@ -186,7 +198,11 @@ test "JOIN scoped ORDER binds a parenthesized current range without reviving an 
     syntax_limits(),
   ).unwrap()
   assert_true(
-    @query_program.compile(query, join_property_context(), construction_limits())
+    @query_program.compile(
+      query,
+      join_property_context(),
+      construction_limits(),
+    )
     is Err(Expression({ issue: UnknownReference, origin: Some(_), })),
   )
 }
@@ -239,7 +255,11 @@ test "CTE current-range property ORDER retains ordinary Relation scope" {
   }
   // Static-check the unused peer but keep it out of execution demand. Its
   // object parameters must not leak into the evaluated current-range ORDER.
-  let with_unused = @query_program.compile(query, context, construction_limits()).unwrap()
+  let with_unused = @query_program.compile(
+    query,
+    context,
+    construction_limits(),
+  ).unwrap()
   let body = semantic(with_unused)
   assert_true(body.contains("\"fields\":[\"id\",\"score\"]"))
   for parameter in ["oa", "ob", "oc", "od"] {

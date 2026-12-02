@@ -17,12 +17,12 @@ fn[I, P] static_effect_debug_entry_probe(
   capacity : @resources.PreparationCapacity[I, P],
   input : I,
   prepared : @publication_host.PreparedClientEffectComputation,
-  max_tasks : Int,
-  work : Int,
-) -> Result[(Bool, Int), @resources.PreparationCapacityIssue] {
+  max_tasks : Int32,
+  work : Int32,
+) -> Result[(Bool, Int32), @resources.PreparationCapacityIssue] {
   let limits = @publication_host.client_standard_effect_computation_limits().program
-  let tasks = Int::min(max_tasks, limits.max_tasks)
-  let graph_work = Int::min(work / 2, limits.max_graph_work)
+  let tasks = Int32::min(max_tasks, limits.max_tasks)
+  let graph_work = Int32::min(work / 2, limits.max_graph_work)
   let time_work = work - graph_work
   let (stoppable, spent) = match
     with_static_debug_graph_probe(
@@ -153,15 +153,15 @@ fn[I, P] reserve_static_context_construction(
 fn[I, T] with_request_static_effect_explanation(
   owner : ClientRequestPreparation[I],
   input : I,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
   project : (
     @resources.PreparationCapacity[I, ClientInstalledEffectManagedPlan],
     @publication_host.PreparedClientEffectComputation,
     () -> Bool,
-    (Int, Int, Int),
+    (Int32, Int32, Int32),
   ) -> Result[T, ClientRequestStaticContextIssue],
 ) -> Result[T, ClientRequestStaticContextIssue] {
   guard owner.input is Some(held) && physical_equal(held, input) else {
@@ -179,9 +179,9 @@ fn[I, T] with_request_static_effect_explanation(
   if max_bytes < 1 || max_nodes < 1 || max_depth < 1 || max_work < 1 {
     return Err(Preparation(Policy))
   }
-  let bytes = Int::min(max_bytes, 65536)
-  let nodes = Int::min(max_nodes, 8192)
-  let depth = Int::min(max_depth, 64)
+  let bytes = Int32::min(max_bytes, 65536)
+  let nodes = Int32::min(max_nodes, 8192)
+  let depth = Int32::min(max_depth, 64)
   owner.phase = Selecting
   let original_current = () => {
     owner.phase == Selecting &&
@@ -222,8 +222,8 @@ fn[I] construct_static_effect_context_working(
   prepared : @publication_host.PreparedClientEffectComputation,
   compiled : @publication_host.ClientEffectCompilation,
   original_current : () -> Bool,
-  limits : (Int, Int, Int),
-  max_work : Int,
+  limits : (Int32, Int32, Int32),
+  max_work : Int32,
 ) -> Result[String, ClientRequestStaticContextIssue] {
   construct_static_context_working(
     capacity,
@@ -241,8 +241,8 @@ fn[I, P] construct_static_context_working(
   input : I,
   projection : StaticExplanationProjection,
   original_current : () -> Bool,
-  limits : (Int, Int, Int),
-  max_work : Int,
+  limits : (Int32, Int32, Int32),
+  max_work : Int32,
 ) -> Result[String, ClientRequestStaticContextIssue] {
   let (bytes, nodes, depth) = limits
   let entry = static_context_measurement_bytes +
@@ -315,7 +315,7 @@ fn[I, P] construct_static_context_working(
 fn write_static_context_projection(
   projection : StaticExplanationProjection,
   writer : @encode.Writer,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Unit, @publication_host.ClientStaticExplanationSourceIssue] {
   match projection {
     EffectProjection(original, prepared, compiled) =>
@@ -339,10 +339,10 @@ pub fn[I] construct_request_static_effect_context(
   input : I,
   original : @publication_host.ClientStaticEffectExplanationOriginal,
   compiled : @publication_host.ClientEffectCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
 ) -> Result[String, ClientRequestStaticContextIssue] {
   with_request_static_effect_explanation(
     owner,
@@ -364,7 +364,7 @@ priv enum StaticExplanationProjection {
   EffectProjection(
     @publication_host.ClientStaticEffectExplanationOriginal,
     @publication_host.PreparedClientEffectComputation,
-    @publication_host.ClientEffectCompilation
+    @publication_host.ClientEffectCompilation,
   )
   PureProjection(@publication_host.ClientStaticPureExplanationOriginal)
 }
@@ -378,7 +378,7 @@ fn[I, P] construct_static_facts_working(
   input : I,
   projection : StaticExplanationProjection,
   original_current : () -> Bool,
-  limits : (Int, Int, Int),
+  limits : (Int32, Int32, Int32),
 ) -> Result[String, ClientRequestStaticContextIssue] {
   let (bytes, nodes, depth) = limits
   guard explanation_capture_measurement_bytes(bytes) is Some(measurement) &&
@@ -459,10 +459,10 @@ pub fn[I] construct_request_static_effect_explanation(
   input : I,
   original : @publication_host.ClientStaticEffectExplanationOriginal,
   compiled : @publication_host.ClientEffectCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
 ) -> Result[(String, String), ClientRequestStaticContextIssue] {
   with_request_static_effect_explanation(
     owner,
@@ -487,8 +487,8 @@ fn[I] construct_static_effect_explanation_working(
   prepared : @publication_host.PreparedClientEffectComputation,
   compiled : @publication_host.ClientEffectCompilation,
   current : () -> Bool,
-  limits : (Int, Int, Int),
-  max_work : Int,
+  limits : (Int32, Int32, Int32),
+  max_work : Int32,
 ) -> Result[(String, String), ClientRequestStaticContextIssue] {
   let context = match
     construct_static_effect_context_working(
@@ -520,7 +520,9 @@ pub struct ClientRequestStaticEffectExplanation {
 // Count the retained Map/declared members as part of the same inner value,
 // plus fixed capture/return wrappers. The legacy Plan writer has its own
 // earlier quote; this is the held projection/validation overlap.
-fn static_effect_plan_capture_construction(limits : (Int, Int, Int)) -> Int64? {
+fn static_effect_plan_capture_construction(
+  limits : (Int32, Int32, Int32),
+) -> Int64? {
   let (bytes, nodes, depth) = limits
   guard explanation_read_codec_cost("plan_view", bytes, nodes, depth)
     is Some(plan) &&
@@ -553,8 +555,8 @@ fn static_effect_plan_capture_construction(limits : (Int, Int, Int)) -> Int64? {
 // tree, entry iteration/validation frames, traversal work and its Set to
 // overlap, together with response encoding and the fixed delivery controls.
 fn static_effect_explanation_delivery_construction(
-  limits : (Int, Int, Int),
-  max_wire_bytes : Int,
+  limits : (Int32, Int32, Int32),
+  max_wire_bytes : Int32,
 ) -> Int64? {
   let (bytes, nodes, depth) = limits
   let decoded_nodes = 3L * nodes.to_int64() + 9L
@@ -584,7 +586,7 @@ let static_explanation_plan_prefix = ",\"plan\":"
 let static_explanation_version_suffix = ",\"version\":\"actql-static-explanation/0.1\"}"
 
 ///|
-fn static_explanation_shell_bytes() -> Int {
+fn static_explanation_shell_bytes() -> Int32 {
   static_explanation_context_prefix.length() +
   static_explanation_facts_prefix.length() +
   static_explanation_plan_prefix.length() +
@@ -593,7 +595,7 @@ fn static_explanation_shell_bytes() -> Int {
 
 ///|
 // Count the UTF-8 wire without allocating another copy of any facet.
-fn static_explanation_utf8_bytes(wire : String) -> Int {
+fn static_explanation_utf8_bytes(wire : String) -> Int32 {
   let mut bytes = 0
   for character in wire {
     let value = character.to_int()
@@ -619,12 +621,12 @@ pub fn[I] request_prepared_static_effect_explanation(
   owner : ClientRequestPreparation[I],
   input : I,
   manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
-  infers? : Array[@publication_host.ClientInferPlanGraph] = [],
-  debug_entry_installed? : Bool = false,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+  infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
+  debug_entry_installed~ : Bool = false,
 ) -> Result[
   ClientRequestStaticEffectExplanation,
   ClientRequestStaticContextIssue,
@@ -648,13 +650,13 @@ fn[I] prepare_static_effect_explanation_facets(
   owner : ClientRequestPreparation[I],
   input : I,
   manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
   infers : Array[@publication_host.ClientInferPlanGraph],
   reserve_js_delivery : Bool,
-  debug_entry_installed? : Bool = false,
+  debug_entry_installed~ : Bool = false,
 ) -> Result[
   ClientRequestStaticEffectExplanation,
   ClientRequestStaticContextIssue,
@@ -710,7 +712,7 @@ fn[I] prepare_static_effect_explanation_facets(
             input,
             prepared,
             nodes,
-            Int::min(nodes, max_work / 4),
+            Int32::min(nodes, max_work / 4),
           ) {
           Ok(value) => value
           Err(issue) => return Err(Preparation(Capacity(issue)))
@@ -753,9 +755,9 @@ fn[I, P] construct_static_explanation_facets_working(
   projection : StaticExplanationProjection,
   plan : String,
   current : () -> Bool,
-  limits : (Int, Int, Int),
-  max_work : Int,
-  max_bytes : Int,
+  limits : (Int32, Int32, Int32),
+  max_work : Int32,
+  max_bytes : Int32,
   reserve_js_delivery : Bool,
 ) -> Result[
   ClientRequestStaticEffectExplanation,
@@ -793,11 +795,11 @@ pub fn[I] request_prepared_static_effect_explanation_wire(
   owner : ClientRequestPreparation[I],
   input : I,
   manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
-  infers? : Array[@publication_host.ClientInferPlanGraph] = [],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
+  infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
 ) -> Result[String, ClientRequestStaticContextIssue] {
   request_prepared_static_effect_explanation_output(
     owner,
@@ -819,12 +821,12 @@ pub fn[I] request_prepared_static_effect_explanation_narrative(
   owner : ClientRequestPreparation[I],
   input : I,
   manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
   language : @publication_host.ClientExplanationLanguage,
-  infers? : Array[@publication_host.ClientInferPlanGraph] = [],
+  infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
 ) -> Result[String, ClientRequestStaticContextIssue] {
   request_prepared_static_effect_explanation_output(
     owner,
@@ -844,10 +846,10 @@ fn[I] request_prepared_static_effect_explanation_output(
   owner : ClientRequestPreparation[I],
   input : I,
   manifests : @publication_host.ClientCompilationManifests,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_work : Int32,
   infers : Array[@publication_host.ClientInferPlanGraph],
   language : @publication_host.ClientExplanationLanguage?,
 ) -> Result[String, ClientRequestStaticContextIssue] {
@@ -884,7 +886,7 @@ fn[I, P] finish_request_static_explanation_output(
   input : I,
   facets : ClientRequestStaticEffectExplanation,
   current : () -> Bool,
-  limits : (Int, Int, Int),
+  limits : (Int32, Int32, Int32),
   language : @publication_host.ClientExplanationLanguage?,
 ) -> Result[String, ClientRequestStaticContextIssue] {
   let (bytes, nodes, depth) = limits
@@ -946,9 +948,9 @@ fn[I, P] render_working_static_explanation(
   input : I,
   view : @identity.CanonicalValue,
   current : () -> Bool,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   language : @publication_host.ClientExplanationLanguage,
 ) -> Result[String, ClientRequestStaticContextIssue] {
   guard @identity.object_field(view, "facts") is Some(facts) &&

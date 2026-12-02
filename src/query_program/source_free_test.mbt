@@ -16,7 +16,11 @@ test "source-free SELECT lowers to an independently authored ordinary Program" {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
     for captured_stage in [None, Some("capture")] {
       let context = { ..fixture_context(), captured_stage, inputs: [], }
-      let program = @query_program.compile(query, context, construction_limits()).unwrap()
+      let program = @query_program.compile(
+        query,
+        context,
+        construction_limits(),
+      ).unwrap()
       assert_eq(semantic(program), semantic(expected))
       match
         @check.check_parsed(program, check_environment(), None, check_limits()) {

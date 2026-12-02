@@ -1,9 +1,9 @@
 ///|
 fn local_source_program_fixture(
-  unknown_input? : Bool = false,
-  first_by_order? : Bool = false,
-  unused_operation? : Bool = false,
-  third_stage? : Bool = false,
+  unknown_input~ : Bool = false,
+  first_by_order~ : Bool = false,
+  unused_operation~ : Bool = false,
+  third_stage~ : Bool = false,
 ) -> @syntax.Program {
   let stage_count = if third_stage { 3 } else { 2 }
   @syntax.parse(
@@ -58,11 +58,11 @@ fn local_source_program_fixture(
 
 ///|
 fn prepared_local_source_fixture(
-  unknown_input? : Bool = false,
-  first_by_order? : Bool = false,
-  unused_operation? : Bool = false,
-  third_stage? : Bool = false,
-  environment? : @environment.WireEnvironment? = None,
+  unknown_input~ : Bool = false,
+  first_by_order~ : Bool = false,
+  unused_operation~ : Bool = false,
+  third_stage~ : Bool = false,
+  environment~ : @environment.WireEnvironment? = None,
 ) -> @stage_results.PreparedLocalSource {
   let stage_count = if third_stage { 3 } else { 2 }
   let program = local_source_program_fixture(
@@ -95,10 +95,10 @@ fn prepared_local_source_fixture(
 
 ///|
 fn prepared_local_context_fixture(
-  first_by_order? : Bool = false,
-  unused_operation? : Bool = false,
-  third_stage? : Bool = false,
-  environment? : @environment.WireEnvironment? = None,
+  first_by_order~ : Bool = false,
+  unused_operation~ : Bool = false,
+  third_stage~ : Bool = false,
+  environment~ : @environment.WireEnvironment? = None,
 ) -> (
   @pipeline_check_context.StageContexts,
   @stage_results.ResultWiring,

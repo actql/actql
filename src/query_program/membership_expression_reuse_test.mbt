@@ -2,7 +2,7 @@
 fn membership_reuse_expected(
   tail : String,
   fields : String,
-  parameters? : Bool = false,
+  parameters~ : Bool = false,
 ) -> @program.Program {
   let declarations = if parameters {
     ",\"params\":{\"p\":{\"type\":\"number\",\"nullable\":true}}"

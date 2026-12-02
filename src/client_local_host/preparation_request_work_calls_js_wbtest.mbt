@@ -71,9 +71,8 @@ test "Request actual work calls distinguish checking compilation getters and ret
   assert_eq(request_preparation_work_calls(owner), (1L, 1L, 1L, 0L))
   let child = owner.program_check.unwrap()
   assert_true(
-    (Ok(finish_program_check_preparation(child)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase),
+    (Ok(finish_program_check_preparation(child)) catch { issue => Err(issue) })
+    is Err(WrongPhase),
   )
   assert_eq(request_preparation_work_calls(owner), (1L, 1L, 1L, 0L))
   assert_eq(
@@ -101,9 +100,7 @@ test "Request actual work calls exclude foreign and declined parse work but coun
     client_local_resource_policy(),
   ).unwrap()
   assert_true(
-    (Ok(
-      parse_request_query_syntax(owner, [1], "SELECT (", @frontend.Sql),
-    ) catch {
+    (Ok(parse_request_query_syntax(owner, [1], "SELECT (", @frontend.Sql)) catch {
       issue => Err(issue)
     })
     is Err(Request(ForeignOriginal)),
@@ -116,9 +113,7 @@ test "Request actual work calls exclude foreign and declined parse work but coun
     limits.execution_bytes - before.reserved_execution_bytes,
   ).unwrap()
   assert_true(
-    (Ok(
-      parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql),
-    ) catch {
+    (Ok(parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql)) catch {
       issue => Err(issue)
     })
     is Err(Request(Capacity(_))),
@@ -126,9 +121,7 @@ test "Request actual work calls exclude foreign and declined parse work but coun
   assert_eq(request_preparation_work_calls(owner), (0L, 0L, 0L, 0L))
   @resources.settle_capacity(owner.ledger, blocker).unwrap()
   assert_true(
-    (Ok(
-      parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql),
-    ) catch {
+    (Ok(parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql)) catch {
       issue => Err(issue)
     })
     is Err(_),
@@ -138,9 +131,7 @@ test "Request actual work calls exclude foreign and declined parse work but coun
   assert_eq(request_preparation_work_calls(owner), (1L, 0L, 0L, 0L))
   assert_eq(current.val, calls)
   assert_true(
-    (Ok(
-      parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql),
-    ) catch {
+    (Ok(parse_request_query_syntax(owner, input, "SELECT (", @frontend.Sql)) catch {
       issue => Err(issue)
     })
     is Err(Request(WrongPhase)),
@@ -161,15 +152,12 @@ test "Request actual work calls exclude declined semantic and compiler grows and
     limits.execution_bytes - usage.reserved_execution_bytes,
   ).unwrap()
   assert_true(
-    (Ok(finish_program_check_preparation(child)) catch {
-      issue => Err(issue)
-    }) is Err(Capacity(_)),
+    (Ok(finish_program_check_preparation(child)) catch { issue => Err(issue) })
+    is Err(Capacity(_)),
   )
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 0L, 0L))
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
-  assert_true(
-    finish_program_check_preparation(child) is @checked.Checked(_),
-  )
+  assert_true(finish_program_check_preparation(child) is @checked.Checked(_))
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 1L, 0L))
   let usage = @resources.ledger_usage(parent.ledger)
   let blocker = @resources.reserve_capacity(
@@ -179,7 +167,10 @@ test "Request actual work calls exclude declined semantic and compiler grows and
   ).unwrap()
   let compilation = @publication_host.client_standard_program_preparation_limits()
   assert_true(
-    (Ok(compile_program_check_preparation(child, compilation)) catch { issue => Err(issue) }) is Err(Capacity(_)),
+    (Ok(compile_program_check_preparation(child, compilation)) catch {
+      issue => Err(issue)
+    })
+    is Err(Capacity(_)),
   )
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 1L, 0L))
   @resources.settle_capacity(parent.ledger, blocker).unwrap()

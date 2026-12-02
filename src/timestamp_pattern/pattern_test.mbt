@@ -31,7 +31,9 @@ test "timestamp pattern budgets include the complete AST and streaming emission"
       { ..exact, max_ast_bytes: ast_bytes - 1, },
       { ..exact, max_ast_nodes: ast_nodes - 1, },
     ] {
-    assert_true(@timestamp_pattern.parse(source, Parse, short) is Err(BudgetExceeded))
+    assert_true(
+      @timestamp_pattern.parse(source, Parse, short) is Err(BudgetExceeded),
+    )
   }
   for
     invalid in [
@@ -40,11 +42,16 @@ test "timestamp pattern budgets include the complete AST and streaming emission"
       { ..exact, max_ast_bytes: -1, },
       { ..exact, max_ast_nodes: -1, },
     ] {
-    assert_true(@timestamp_pattern.parse(source, Parse, invalid) is Err(InvalidLimits))
+    assert_true(
+      @timestamp_pattern.parse(source, Parse, invalid) is Err(InvalidLimits),
+    )
   }
   let hash = @encode.hashing_writer(ast_bytes, ast_nodes, 3)
   @timestamp_pattern.emit_preimage(pattern, hash)
-  assert_eq("sha256:" + @encode.finish_hash(hash), @timestamp_pattern.cid(pattern))
+  assert_eq(
+    "sha256:" + @encode.finish_hash(hash),
+    @timestamp_pattern.cid(pattern),
+  )
   let measure = @encode.measuring_writer(ast_bytes, ast_nodes, 3)
   @timestamp_pattern.emit(pattern, measure)
   assert_eq(@encode.finish_measurement(measure), ast_bytes)
@@ -88,7 +95,11 @@ test "timestamp grammar covers all token subsets in both modes without a Host pa
     let second = (mask & 32) != 0
     let millis = (mask & 64) != 0
     let time_ok = hour == minute && (!second || hour) && (!millis || second)
-    for selected_mode in [@timestamp_pattern.Mode::Parse, @timestamp_pattern.Mode::Format] {
+    for
+      selected_mode in [
+        @timestamp_pattern.Mode::Parse,
+        @timestamp_pattern.Mode::Format,
+      ] {
       let date_ok = selected_mode == Format || (mask & 7) == 7
       assert_eq(
         @timestamp_pattern.parse(source, selected_mode, limits()) is Ok(_),
@@ -98,7 +109,8 @@ test "timestamp grammar covers all token subsets in both modes without a Host pa
   }
   for token in tokens {
     assert_true(
-      @timestamp_pattern.parse(token + token, Format, limits()) is Err(DuplicateToken(_)),
+      @timestamp_pattern.parse(token + token, Format, limits())
+      is Err(DuplicateToken(_)),
     )
   }
 }
@@ -110,7 +122,10 @@ test "timestamp pattern rejects all non-grammar units including malformed UTF-16
       0, 9, 10, 13, 0x85, 0xA0, 0xE9, 0x2028, 0xFEFF, 0xD800, 0xDC00, 0x10FFFF,
     ] {
     let source = "yyyy" + String::from_array([unit.unsafe_to_char()])
-    assert_true(@timestamp_pattern.parse(source, Format, limits()) is Err(InvalidComponent(4)))
+    assert_true(
+      @timestamp_pattern.parse(source, Format, limits())
+      is Err(InvalidComponent(4)),
+    )
   }
   // Components remain occurrences; adjacent identical literals are not merged.
   let source = "-".repeat(5000) + "yyyy"

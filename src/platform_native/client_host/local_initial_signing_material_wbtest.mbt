@@ -174,7 +174,7 @@ test "initial Signing crypto failure preserves its original issue and no second 
 #borrow(root)
 extern "C" fn initial_signing_fail_root_sync(
   root : @filesystem.Root,
-  count : Int,
+  count : Int32,
 ) -> Unit = "actql_native_filesystem_test_fail_root_sync"
 
 ///|

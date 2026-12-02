@@ -1,7 +1,7 @@
 ///|
 fn funded_row_output(
   growth : WorkspaceGrowth,
-  rows? : Int = 10,
+  rows~ : Int32 = 10,
 ) -> AdmittedOutput {
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"id\":1}]},\"as\":\"out\"}]",

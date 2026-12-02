@@ -11,7 +11,8 @@ test "time-series primary is Relation syntax and its accessor cannot mutate the 
   }
   assert_eq(call.arguments.length(), 3)
   call.arguments.clear()
-  guard @query_syntax.producer_primary(body) is Some(RelationGenerator(original)) else {
+  guard @query_syntax.producer_primary(body)
+    is Some(RelationGenerator(original)) else {
     fail("accessor changed the Query")
   }
   assert_eq(original.arguments.length(), 3)
@@ -21,5 +22,8 @@ test "time-series primary is Relation syntax and its accessor cannot mutate the 
   }).unwrap()
   assert_true(@query_syntax.producer_primary(projected) is None)
   assert_true(@query_syntax.relation(projected).is_empty())
-  assert_eq(@query_syntax.bound_source(projected), Some({ value: "private", quoted: true, }))
+  assert_eq(
+    @query_syntax.bound_source(projected),
+    Some({ value: "private", quoted: true, }),
+  )
 }

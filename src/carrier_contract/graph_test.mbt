@@ -2,8 +2,8 @@
 fn property_fixture(
   name : String,
   keys : Array[@value.Contract],
-  labels? : Array[String] = ["Node"],
-  properties? : @carrier_contract.Knowledge = @carrier_contract.rows(
+  labels~ : Array[String] = ["Node"],
+  properties~ : @carrier_contract.Knowledge = @carrier_contract.rows(
     [],
     field_set=Closed,
     max_fields=0,
@@ -46,21 +46,38 @@ test "Graph metadata retains heterogeneous definition-scoped composite keys" {
   input_nodes.clear()
   input_edges.clear()
   let definition = @carrier_contract.graph_definition(graph)
-  assert_eq(@carrier_contract.graph_domain(definition), "sha256:" + "1".repeat(64))
+  assert_eq(
+    @carrier_contract.graph_domain(definition),
+    "sha256:" + "1".repeat(64),
+  )
   assert_eq(@carrier_contract.graph_node_definitions(definition).length(), 2)
   assert_eq(@carrier_contract.graph_edge_definitions(definition).length(), 1)
   assert_eq(@carrier_contract.graph_element_definition_keys(first).length(), 2)
-  assert_true(@carrier_contract.graph_element_definition_key_at(first, -1) is None)
-  assert_true(@carrier_contract.graph_element_definition_key_at(first, 2) is None)
+  assert_true(
+    @carrier_contract.graph_element_definition_key_at(first, -1) is None,
+  )
+  assert_true(
+    @carrier_contract.graph_element_definition_key_at(first, 2) is None,
+  )
   let key = @carrier_contract.graph_element_definition_key_at(first, 1).unwrap()
   assert_true(key.shape is @value.Text(_))
   assert_false(key.nullable)
-  assert_true(!@carrier_contract.graph_element_definition_keys(first)[0].nullable)
-  assert_eq(@carrier_contract.graph_element_definition_labels(first), ["Node", "Person"])
+  assert_true(
+    !@carrier_contract.graph_element_definition_keys(first)[0].nullable,
+  )
+  assert_eq(@carrier_contract.graph_element_definition_labels(first), [
+    "Node", "Person",
+  ])
   assert_eq(@carrier_contract.graph_element_definition_label_count(first), 2)
-  assert_true(@carrier_contract.graph_element_definition_label_at(first, -1) is None)
-  assert_true(@carrier_contract.graph_element_definition_label_at(first, 2) is None)
-  let (label, fields) = @carrier_contract.graph_element_definition_label_at(first, 0).unwrap()
+  assert_true(
+    @carrier_contract.graph_element_definition_label_at(first, -1) is None,
+  )
+  assert_true(
+    @carrier_contract.graph_element_definition_label_at(first, 2) is None,
+  )
+  let (label, fields) = @carrier_contract.graph_element_definition_label_at(
+    first, 0,
+  ).unwrap()
   assert_eq(label, "Node")
   assert_eq(@carrier_contract.field_count(fields), 0)
   assert_eq(@carrier_contract.graph_edge_endpoints(edge), ("N", "M"))
@@ -88,14 +105,26 @@ test "Graph labels never come from property names or values" {
     labels=["Person"],
     properties~,
   )
-  assert_eq(@carrier_contract.graph_element_definition_labels(definition), ["Person"])
-  assert_eq(@carrier_contract.field_count(@carrier_contract.graph_element_definition_properties(definition)), 1)
+  assert_eq(@carrier_contract.graph_element_definition_labels(definition), [
+    "Person",
+  ])
+  assert_eq(
+    @carrier_contract.field_count(
+      @carrier_contract.graph_element_definition_properties(definition),
+    ),
+    1,
+  )
 }
 
 ///|
 test "Graph rejects case-colliding definitions and labels" {
   let number = @value.primitive(NumberType, nullable=false)
-  let empty = @carrier_contract.rows([], field_set=Closed, max_fields=0, max_name_bytes=0).unwrap()
+  let empty = @carrier_contract.rows(
+    [],
+    field_set=Closed,
+    max_fields=0,
+    max_name_bytes=0,
+  ).unwrap()
   assert_eq(
     @carrier_contract.graph_node_definition(
       "N",
@@ -123,7 +152,12 @@ test "Graph rejects case-colliding definitions and labels" {
 test "Graph rejects unsupported key domains and unknown endpoint definitions" {
   let json = @value.primitive(JsonType, nullable=false)
   let number = @value.primitive(NumberType, nullable=false)
-  let empty = @carrier_contract.rows([], field_set=Closed, max_fields=0, max_name_bytes=0).unwrap()
+  let empty = @carrier_contract.rows(
+    [],
+    field_set=Closed,
+    max_fields=0,
+    max_name_bytes=0,
+  ).unwrap()
   assert_eq(
     @carrier_contract.graph_node_definition(
       "N",
@@ -140,7 +174,11 @@ test "Graph rejects unsupported key domains and unknown endpoint definitions" {
       "sha256:" + "1".repeat(64),
       [property_fixture("N", [number])],
       [
-        @carrier_contract.graph_edge_definition(property_fixture("E", [number]), "N", "unknown").unwrap(),
+        @carrier_contract.graph_edge_definition(
+          property_fixture("E", [number]),
+          "N",
+          "unknown",
+        ).unwrap(),
       ],
       max_definitions=2,
       max_contract_work=100,
@@ -198,7 +236,13 @@ test "Graph metadata is bounded and cannot invent a domain from a locator" {
   let number = @value.primitive(NumberType, nullable=false)
   let nodes = [property_fixture("N", [number])]
   assert_eq(
-    @carrier_contract.graph("/tmp/graph", nodes, [], max_definitions=1, max_contract_work=100).unwrap_err(),
+    @carrier_contract.graph(
+      "/tmp/graph",
+      nodes,
+      [],
+      max_definitions=1,
+      max_contract_work=100,
+    ).unwrap_err(),
     InvalidDomain,
   )
   assert_eq(
@@ -328,11 +372,17 @@ test "Compatible global property values preserve per definition nullability and 
   ).unwrap()
   assert_true(carrier is GraphValue(_))
   assert_true(
-    @carrier_contract.field_at(@carrier_contract.graph_element_definition_properties(first), 0).unwrap().contract
+    @carrier_contract.field_at(
+      @carrier_contract.graph_element_definition_properties(first),
+      0,
+    ).unwrap().contract
     is Some({ nullable: false, .. }),
   )
   assert_true(
-    @carrier_contract.field_at(@carrier_contract.graph_element_definition_properties(second), 0).unwrap().contract
+    @carrier_contract.field_at(
+      @carrier_contract.graph_element_definition_properties(second),
+      0,
+    ).unwrap().contract
     is Some({ nullable: true, .. }),
   )
   assert_true(

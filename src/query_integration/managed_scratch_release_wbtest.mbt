@@ -1,6 +1,6 @@
 ///|
 fn managed_scratch_test_source(
-  available? : () -> Bool = fn() { true },
+  available~ : () -> Bool = fn() { true },
 ) -> (@lower.BoundPrepared, @execution.ManagedCompletedOutput[Unit]) raise {
   let owner = remote_completion_owner()
   let values = remote_completion_values(owner)

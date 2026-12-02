@@ -3,23 +3,23 @@
 // Borrowed input/callback backing is explicit component setup, not an ordinary
 // Host first-entry supplier or a successful checked Program/Plan claim.
 fn registration_parent_fixture(
-  current? : () -> Bool = () => true,
-  text? : String = request_check_wire,
-  environment? : @checked.CheckEnvironment? = None,
-  effect_limits? : @publication_host.ClientEffectComputationLimits? = None,
-  supplied? : @decode.Cursor? = None,
-  computation_limits? : (
+  current~ : () -> Bool = () => true,
+  text~ : String = request_check_wire,
+  environment~ : @checked.CheckEnvironment? = None,
+  effect_limits~ : @publication_host.ClientEffectComputationLimits? = None,
+  supplied~ : @decode.Cursor? = None,
+  computation_limits~ : (
     @publication_host.ClientProgramPreparationLimits,
     @publication_host.ClientEffectComputationLimits,
   )? = None,
-  initial_limits? : @resources.LedgerLimits? = None,
-  intent_wire? : String? = None,
-  original_parent? : (ClientRequestPreparation[Array[Int]], Array[Int])? = None,
+  initial_limits~ : @resources.LedgerLimits? = None,
+  intent_wire~ : String? = None,
+  original_parent~ : (ClientRequestPreparation[Array[Int32]], Array[Int32])? = None,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
   @stages.Source,
-  Array[Int],
+  Array[Int32],
 ) raise {
   let (parent, input) = match original_parent {
     Some(original) => original
@@ -180,10 +180,7 @@ test "original Request parent funds Source entry across both one-byte-short boun
     ).unwrap()
     assert_eq(held, (before.0 + 1200L, before.1 + 1200L))
     assert_true(
-      physical_equal(
-        take_program_check_source_registration(owner),
-        prepared,
-      ),
+      physical_equal(take_program_check_source_registration(owner), prepared),
     )
     clear_program_check_preparation(owner)
     assert_eq(@context.source_registration_phase(read), RegistrationCollect)
@@ -193,7 +190,8 @@ test "original Request parent funds Source entry across both one-byte-short boun
     assert_true(
       (Ok(take_program_check_source_registration(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase),
+      })
+      is Err(WrongPhase),
     )
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
@@ -234,18 +232,20 @@ test "Source entry observes original current once and blocks synchronous retirem
   action.val = Some(() => {
     if (Ok(clear_program_check_preparation(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase) {
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
     if (Ok(prepare_program_check_source_registration(owner, source)) catch {
-      issue => Err(issue)
-    })
+        issue => Err(issue)
+      })
       is Err(WrongPhase) {
       flags.val += 2
     }
     if (Ok(take_program_check_source_registration(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase) {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })

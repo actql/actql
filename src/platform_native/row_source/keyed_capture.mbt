@@ -29,7 +29,7 @@ pub fn prepare_native_managed_relation_file_keyed_capture(
   physical : NativeRelationFilePreparedProvider,
   issuer : @admitted.ReferenceIssuer,
   nonce : String,
-  content? : NativeRelationFileContentInput? = None,
+  content~ : NativeRelationFileContentInput? = None,
 ) -> Result[NativeRelationFileCapture, NativeRelationFileFailure] {
   if !file_capture_text(nonce, 128) ||
     !file_capture_text(source_ref, 1024) ||
@@ -191,7 +191,7 @@ pub fn NativeRelationFileCapture::keyed_capture(
 /// No raw Bytes escape this owner and no hash/projection is performed again.
 pub fn NativeRelationFileCapture::keyed_raw_snapshot_identity(
   self : Self,
-) -> Result[(String, Int), NativeRelationFileIssue] {
+) -> Result[(String, Int32), NativeRelationFileIssue] {
   guard self.current() &&
     self.retained_keyed_original() &&
     self.phase is Captured &&

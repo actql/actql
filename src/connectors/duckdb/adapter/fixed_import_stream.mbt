@@ -5,11 +5,11 @@
 struct FixedImportStream {
   owner : FixedImport
   scan : @execution.RetainedProducerScan
-  mut rows : Int
+  mut rows : Int32
   mut demand : FixedImportDemand?
   mut values_reused : Bool
   mut demand_physical : PhysicalResult?
-  mut demand_read_rows : Int
+  mut demand_read_rows : Int32
   // The demand was discharged from reused per-value facts, not scanned.
   mut demand_facts_reused : Bool
 }
@@ -51,7 +51,7 @@ pub fn prepare_fixed_import_physical(
   stream : FixedImportStream,
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
-  metadata_work : Int,
+  metadata_work : Int32,
 ) -> Result[PhysicalResult, FixedImportStreamIssue] {
   prepare_physical_result(
     @execution.retained_producer_scan_schema(stream.scan),
@@ -65,7 +65,7 @@ pub fn prepare_fixed_import_physical(
 pub fn verify_fixed_import_chunk(
   stream : FixedImportStream,
   physical : PhysicalResult,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, FixedImportStreamIssue] {
   if !physical_equal(
@@ -107,10 +107,10 @@ pub fn verify_fixed_import_chunk(
 ///|
 pub fn prepare_fixed_import_stream(
   owner : FixedImport,
-  max_rows : Int,
+  max_rows : Int32,
   values : @execution.ValueLimits,
   wire : @execution.RowWireLimits,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Result[FixedImportStream, FixedImportStreamIssue] {
   @execution.prepare_retained_producer_scan(
     owner.input,
@@ -137,7 +137,7 @@ pub fn append_fixed_import_stream(
   stream : FixedImportStream,
   row : String,
   limits : @execution.RetainedRowDecodeLimits,
-  materialize_parameters? : Bool = true,
+  materialize_parameters~ : Bool = true,
 ) -> Result[Array[PhysicalParameter], FixedImportStreamIssue] {
   let values = match
     @execution.append_retained_producer_scan_wire(stream.scan, row, limits) {

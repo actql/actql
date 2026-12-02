@@ -285,7 +285,9 @@ test "live slots keep original inventory bounded across 10000 completed cycles" 
     assert_true(inventory.reservations.values.is_empty())
     assert_true(inventory.holdings.values.is_empty())
     assert_true(inventory.holding_counts.is_empty())
-    assert_true(@map_capacity.map_bucket_capacity(inventory.holding_counts) <= 8)
+    assert_true(
+      @map_capacity.map_bucket_capacity(inventory.holding_counts) <= 8,
+    )
     assert_eq(ledger_usage(ledger).reserved_retention_bytes, 4L)
     assert_eq(ledger_usage(ledger).reserved_execution_bytes, 2L)
   }

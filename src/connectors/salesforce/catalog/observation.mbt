@@ -9,7 +9,7 @@ pub(all) struct CatalogObservationBinding {
   connection_revision : String
   org_id : String
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   connector_registration : String
   connector_revision : String
   resource_origin : String
@@ -151,7 +151,7 @@ fn emit_observation(
   list_use_cid : String,
   describe_use_cids : Array[String?],
   describe_response_sha256 : Array[String?],
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, CatalogObservationIssue] {
   let writer = @encode.writer(max_bytes, 100000, 4) catch {
     _ => return Err(OutputLimit)
@@ -265,7 +265,7 @@ pub fn prepare_catalog_observation(
   list_use_cid : String,
   describe_use_cids : Array[String?],
   describe_response_sha256 : Array[String?],
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[CatalogObservation, CatalogObservationIssue] {
   prepare_owned_catalog_observation(
     sync,
@@ -284,7 +284,7 @@ fn prepare_owned_catalog_observation(
   list_use_cid : String,
   describe_use_cids : Array[String?],
   describe_response_sha256 : Array[String?],
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[CatalogObservation, CatalogObservationIssue] {
   if !sync.finished || sync.next_index != sync.outcomes.length() {
     return Err(IncompleteSync)
@@ -436,7 +436,7 @@ pub fn catalog_observation_resource_summary_json(
   observation : CatalogObservation,
   current : CatalogObservationBinding,
   resource_name : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, CatalogObservationIssue] {
   let resource = match
     catalog_observation_resource(observation, current, resource_name) {

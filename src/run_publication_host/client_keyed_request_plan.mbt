@@ -2,7 +2,7 @@
 // The same lookup owns an occurrence -> exact original Request/key-slot map.
 // Its existing distinct-key slots retain the first request and eventual
 // response history. No second acquisition, Ledger or authority is created.
-fn keyed_lookup_plan_storage(occurrences : Int, keys : Int) -> Int64? {
+fn keyed_lookup_plan_storage(occurrences : Int32, keys : Int32) -> Int64? {
   guard @shape.collection_construction_extent({
       // Per occurrence: Request1H3R4W/accounting Some1H1R1W/map tuple1H1R1W.
       // Per key: cache tuple1H3R/history1H4R2W/history Some1H1R1W.
@@ -63,8 +63,8 @@ fn keyed_lookup_plan_grow(
 /// are constructed only after their same-lookup backing is admitted.
 pub fn start_client_keyed_lookup_request_plan(
   state : ClientKeyedLookupInput,
-  native_read_profile? : @publication.PublicationContract? = None,
-  native_start? : (String, Int64, String)? = None,
+  native_read_profile~ : @publication.PublicationContract? = None,
+  native_start~ : (String, Int64, String)? = None,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   guard !state.closed &&
     !state.growing &&
@@ -250,7 +250,7 @@ pub fn retain_client_keyed_lookup_planned_request(
 /// key set/static request/scope has been closed before dispatch.
 pub fn client_keyed_lookup_planned_request(
   state : ClientKeyedLookupInput,
-  row : Int,
+  row : Int32,
 ) -> Result[ClientKeyedRequest, ClientKeyedRequestIssue] {
   guard !state.closed &&
     !state.growing &&
@@ -316,7 +316,7 @@ fn keyed_lookup_request_dispatch_available(
 // Without the Native batch purpose the old occurrence order is unchanged.
 // With it, accepted counts processed occurrences; Request.row still names its
 // original left row, never a rewritten value or an index into the key set.
-fn keyed_lookup_next_original_row(state : ClientKeyedLookupInput) -> Int {
+fn keyed_lookup_next_original_row(state : ClientKeyedLookupInput) -> Int32 {
   match state.planned_dispatch_order {
     None => state.accepted
     Some(order) => order.get(state.accepted).unwrap_or(-1)
@@ -328,7 +328,7 @@ fn keyed_lookup_next_original_row(state : ClientKeyedLookupInput) -> Int {
 /// Pure control projection only; current Source permission precedes dispatch.
 pub fn client_keyed_lookup_next_planned_row(
   state : ClientKeyedLookupInput,
-) -> Int? {
+) -> Int32? {
   if state.closed ||
     state.left.lookup_issue is Some(_) ||
     state.planned_order is None ||
@@ -351,9 +351,9 @@ pub fn client_keyed_lookup_next_planned_row(
 /// activation before its first physical call; it is not an attempt receipt.
 pub fn prepare_client_keyed_native_batch_plan(
   state : ClientKeyedLookupInput,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract, ClientKeyedRequestIssue] {
   if max_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(Assembly("native_batch_plan_limits"))
@@ -456,9 +456,9 @@ pub fn prepare_client_keyed_native_batch_plan(
 /// explicit two-step caller remains unchanged; this grants no attempt or IO.
 pub fn finish_client_keyed_capture_request_plan(
   state : ClientKeyedLookupInput,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   let identity = match
     finish_client_keyed_lookup_request_plan(

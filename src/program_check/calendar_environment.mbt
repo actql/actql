@@ -14,7 +14,7 @@ pub fn checking_environment_with_calendar_artifact(
   value : CheckEnvironment,
   bytes : Bytes,
   limits : @calendar_profile.Limits,
-  max_selection_work~ : Int,
+  max_selection_work~ : Int32,
 ) -> Result[CheckEnvironment, CalendarEnvironmentIssue] {
   if !value.operations.calendar {
     return Err(CapabilityDisabled)

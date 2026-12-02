@@ -112,7 +112,7 @@ fn derive_join_evidence(
 
 ///|
 /// Returns operand-bound witnesses, not an assertion that runtime data passed.
-pub fn join_evidence(value : CheckedPipeline, index : Int) -> JoinEvidence? {
+pub fn join_evidence(value : CheckedPipeline, index : Int32) -> JoinEvidence? {
   guard value.steps.get(index) is Some({ operation: Join(_), .. }) else {
     return None
   }
@@ -124,7 +124,7 @@ pub fn join_evidence(value : CheckedPipeline, index : Int) -> JoinEvidence? {
 /// always absent; endpoint and right-scope validation remain producer duties.
 pub fn interval_join_evidence(
   value : CheckedPipeline,
-  index : Int,
+  index : Int32,
 ) -> JoinEvidence? {
   guard value.steps.get(index) is Some({ operation: IntervalJoin(_), .. }) else {
     return None

@@ -28,15 +28,15 @@ test "same Request query syntax uses one original current and refuses reentry wi
   ).unwrap()
   action.val = Some(() => {
     if (Ok(
-      parse_request_query_syntax(
+        parse_request_query_syntax(
           parent,
           input,
           "SELECT 1 AS id",
           @frontend.Sql,
         ),
-    ) catch {
-      issue => Err(issue)
-    })
+      ) catch {
+        issue => Err(issue)
+      })
       is Err(Request(WrongPhase)) {
       flags.val += 1
     }
@@ -121,9 +121,7 @@ test "same Request query syntax preserves short grow quote input and original fa
       },
     ).unwrap()
     assert_true(
-      (Ok(
-        parse_request_query_syntax(parent, input, source, @frontend.Sql),
-      ) catch {
+      (Ok(parse_request_query_syntax(parent, input, source, @frontend.Sql)) catch {
         issue => Err(issue)
       })
       is Err(Request(Capacity(_))),
@@ -132,15 +130,19 @@ test "same Request query syntax preserves short grow quote input and original fa
     assert_true(parent.phase == QuerySyntaxQuoted && original.query is None)
     assert_true(
       (Ok(
-        parse_request_query_syntax(parent, input, "SELECT 2 AS id", @frontend.Sql),
+        parse_request_query_syntax(
+          parent,
+          input,
+          "SELECT 2 AS id",
+          @frontend.Sql,
+        ),
       ) catch {
         issue => Err(issue)
       })
       is Err(Request(ForeignOriginal)),
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    parse_request_query_syntax(parent, input, source, @frontend.Sql)
-    |> ignore
+    parse_request_query_syntax(parent, input, source, @frontend.Sql) |> ignore
     assert_true(physical_equal(parent.query_syntax.unwrap(), original))
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -152,9 +154,7 @@ test "same Request query syntax preserves short grow quote input and original fa
     client_local_resource_policy(),
   ).unwrap()
   assert_true(
-    (Ok(
-      parse_request_query_syntax(parent, input, "SELECT (1 +", @frontend.Sql),
-    ) catch {
+    (Ok(parse_request_query_syntax(parent, input, "SELECT (1 +", @frontend.Sql)) catch {
       issue => Err(issue)
     })
     is Err(Frontend(_)),
@@ -266,27 +266,31 @@ test "explicit Source lexical work stays on its original selected small budget" 
   let (environment, publication) = request_query_publication_fixture()
   let original = @publication_host.client_standard_program_preparation_limits()
   let limits = { ..original, lowering: { ..original.lowering, max_work: 1, }, }
-  let refusal = (Ok(prepare_request_native_source_computation_check(
-    parent,
-    input,
-    request_document_test_source(document, "sql"),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    limits,
-    @publication_host.client_standard_effect_computation_limits(),
-  )) catch { issue => Err(issue) })
+  let refusal = Ok(
+    prepare_request_native_source_computation_check(
+      parent,
+      input,
+      request_document_test_source(document, "sql"),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      limits,
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   assert_true(
     refusal
     is Err(
       QuerySyntax(
         Frontend(
           @frontend.QuerySyntax(
-            { issue: @query_syntax.Limit(@query_syntax.Work), .. }
-          )
-        )
-      )
+            { issue: @query_syntax.Limit(@query_syntax.Work), .. },
+          ),
+        ),
+      ),
     ),
   )
   assert_eq(parent._observed_query_parse_calls, 1L)

@@ -4,10 +4,10 @@
 /// Expected wires can remain captured until the SAME original Read retires;
 /// Only one serial writer/expected-parse workspace is additionally needed.
 pub fn installed_node_model_sdk_v4_request_capacity(
-  max_rows : Int,
-  max_request_bytes : Int,
-  projection_nodes : Int,
-  projection_depth : Int,
+  max_rows : Int32,
+  max_request_bytes : Int32,
+  projection_nodes : Int32,
+  projection_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   if max_rows < 1 ||
     max_request_bytes < 1 ||

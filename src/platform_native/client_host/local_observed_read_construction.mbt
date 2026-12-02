@@ -25,9 +25,9 @@ fn NativeLocalHostConnection::observe_publication_in_original_read(
   pending : @native_publication.NativePreparedCapturedRunPublication,
   operation : NativeLocalStoreOperation,
   observed_at : String,
-  max_workspace : Int,
-  quantum : Int,
-  max_rounds : Int,
+  max_workspace : Int32,
+  quantum : Int32,
+  max_rounds : Int32,
 ) -> Result[NativeLocalObservedRunState, NativeLocalObservedRunStateIssue] {
   guard operation.bridge is Some(original) &&
     publisher.store.matches_original_operation(original) &&

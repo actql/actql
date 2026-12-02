@@ -2,11 +2,11 @@
 // Explicit bounded compatibility collection. No ordinary open/read enters it.
 fn NativeClientRunJournal::collect_legacy_append_usage_locked(
   self : NativeClientRunJournal,
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[
   (
     Bytes,
-    (Int, Int64),
+    (Int32, Int64),
     Array[(NativeClientSubmissionReference, NativeClientRunRecord)],
   ),
   NativeClientRunJournalIssue,

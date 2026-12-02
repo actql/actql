@@ -19,17 +19,36 @@ fn retained_handoff_fixture() -> (
 ///|
 test "retained handoff transports the independent original plan and never executable work" {
   let (plan, poll_body, _, _) = retained_handoff_fixture()
-  assert_eq(@remote_site_protocol.remote_poll_retained_input_transfer_json(plan), Ok(poll_body))
-  let operation = @remote_site_protocol.admit_remote_poll_operation_json(poll_body).unwrap()
-  assert_true(@remote_site_protocol.remote_poll_operation_is_retained_input_transfer(operation))
-  assert_false(@remote_site_protocol.remote_poll_operation_is_retained_input_plan(operation))
-  assert_false(@remote_site_protocol.remote_poll_operation_is_output(operation))
-  assert_false(@remote_site_protocol.remote_poll_operation_is_release(operation))
   assert_eq(
-    @remote_site_protocol.dispatch_request_identity(@remote_site_protocol.remote_poll_operation_request(operation)),
+    @remote_site_protocol.remote_poll_retained_input_transfer_json(plan),
+    Ok(poll_body),
+  )
+  let operation = @remote_site_protocol.admit_remote_poll_operation_json(
+    poll_body,
+  ).unwrap()
+  assert_true(
+    @remote_site_protocol.remote_poll_operation_is_retained_input_transfer(
+      operation,
+    ),
+  )
+  assert_false(
+    @remote_site_protocol.remote_poll_operation_is_retained_input_plan(
+      operation,
+    ),
+  )
+  assert_false(@remote_site_protocol.remote_poll_operation_is_output(operation))
+  assert_false(
+    @remote_site_protocol.remote_poll_operation_is_release(operation),
+  )
+  assert_eq(
+    @remote_site_protocol.dispatch_request_identity(
+      @remote_site_protocol.remote_poll_operation_request(operation),
+    ),
     @remote_site_protocol.dispatch_request_identity(plan.intent.request),
   )
-  let admitted = @remote_site_protocol.admit_remote_poll_retained_input_transfer_json(poll_body).unwrap()
+  let admitted = @remote_site_protocol.admit_remote_poll_retained_input_transfer_json(
+    poll_body,
+  ).unwrap()
   assert_eq(
     @remote_site_protocol.remote_retained_input_plan_identity(
       @remote_site_protocol.remote_poll_retained_transfer_plan(admitted),
@@ -37,7 +56,9 @@ test "retained handoff transports the independent original plan and never execut
     plan.cid,
   )
   assert_true(
-    @remote_site_protocol.admit_remote_poll_retained_input_transfer_json(poll_body + " ")
+    @remote_site_protocol.admit_remote_poll_retained_input_transfer_json(
+      poll_body + " ",
+    )
     is Err(InvalidDispatch),
   )
   assert_true(
@@ -63,7 +84,9 @@ test "retained result requires exact committed receiver and matches independent 
     request, "destination-generation-a",
   ).unwrap()
   assert_true(
-    @remote_site_protocol.prepare_remote_retained_input_result(plan, record, receipt)
+    @remote_site_protocol.prepare_remote_retained_input_result(
+      plan, record, receipt,
+    )
     is Err(InvalidDispatch),
   )
   @transfer.commit_transition(@transfer.prepare_start(record).unwrap(), true).unwrap()
@@ -74,7 +97,9 @@ test "retained result requires exact committed receiver and matches independent 
   ).unwrap()
   |> ignore
   assert_true(
-    @remote_site_protocol.prepare_remote_retained_input_result(plan, record, receipt)
+    @remote_site_protocol.prepare_remote_retained_input_result(
+      plan, record, receipt,
+    )
     is Err(InvalidDispatch),
   )
   @transfer.commit_transition(
@@ -82,15 +107,25 @@ test "retained result requires exact committed receiver and matches independent 
     true,
   ).unwrap()
   |> ignore
-  let result = @remote_site_protocol.prepare_remote_retained_input_result(plan, record, receipt).unwrap()
-  assert_eq(@remote_site_protocol.remote_retained_input_result_json(result), expected)
-  assert_eq(@remote_site_protocol.remote_retained_input_result_identity(result), expected_cid)
+  let result = @remote_site_protocol.prepare_remote_retained_input_result(
+    plan, record, receipt,
+  ).unwrap()
+  assert_eq(
+    @remote_site_protocol.remote_retained_input_result_json(result),
+    expected,
+  )
+  assert_eq(
+    @remote_site_protocol.remote_retained_input_result_identity(result),
+    expected_cid,
+  )
   let admitted = @remote_site_protocol.admit_remote_retained_input_result_json(
     expected, expected_cid, plan,
   ).unwrap()
   // DirectStream has no TransferStore object use, so that release bit starts true.
   assert_eq(
-    @transfer.record_projection(@remote_site_protocol.remote_retained_input_result_record(admitted)),
+    @transfer.record_projection(
+      @remote_site_protocol.remote_retained_input_result_record(admitted),
+    ),
     [3, 2, 0, 1, 0, 1, 1, 1, 1],
   )
   assert_eq(
@@ -109,21 +144,30 @@ test "retained result requires exact committed receiver and matches independent 
   assert_true(@transfer.record_is_destination_committed(record))
   assert_true(
     @transfer.record_projection(record) !=
-    @transfer.record_projection(@remote_site_protocol.remote_retained_input_result_record(result)),
+    @transfer.record_projection(
+      @remote_site_protocol.remote_retained_input_result_record(result),
+    ),
   )
   assert_true(
     @transfer.record_is_destination_committed(
       @remote_site_protocol.remote_retained_input_result_record(result),
     ),
   )
-  assert_eq(@remote_site_protocol.remote_retained_input_result_json(result), expected)
+  assert_eq(
+    @remote_site_protocol.remote_retained_input_result_json(result),
+    expected,
+  )
 }
 
 ///|
 test "retained result refuses another plan or receiver occurrence and noncanonical replay" {
   let (plan, _, body, cid) = retained_handoff_fixture()
   assert_true(
-    @remote_site_protocol.admit_remote_retained_input_result_json(body + " ", cid, plan)
+    @remote_site_protocol.admit_remote_retained_input_result_json(
+      body + " ",
+      cid,
+      plan,
+    )
     is Err(InvalidDispatch),
   )
   assert_true(
@@ -145,7 +189,9 @@ test "retained result refuses another plan or receiver occurrence and noncanonic
     plan.transfer,
   ).unwrap()
   assert_true(
-    @remote_site_protocol.admit_remote_retained_input_result_json(body, cid, foreign_plan)
+    @remote_site_protocol.admit_remote_retained_input_result_json(
+      body, cid, foreign_plan,
+    )
     is Err(InvalidDispatch),
   )
 }

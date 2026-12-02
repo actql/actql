@@ -8,35 +8,35 @@ pub(all) enum OutputEnforcement {
 ///|
 pub(all) enum ResolutionInput {
   ExistingInput(BoundInput)
-  PriorApplication(Int)
+  PriorApplication(Int32)
 }
 
 ///|
 pub(all) enum ResolutionRequest {
-  SequenceApplication(Int, @wire.ProgramProofClaim, Int, Int)
+  SequenceApplication(Int32, @wire.ProgramProofClaim, Int32, Int32)
   ExistingApplication(StepBound)
   DeriveApplication(
-    Int,
+    Int32,
     @wire.ProgramProofClaim,
     Array[ResolutionInput],
-    CountBindings?
+    CountBindings?,
   )
-  JoinApplication(Int, @wire.ProgramProofClaim, Int)
-  TraversalApplication(Int, @wire.ProgramProofClaim, Int, Int)
+  JoinApplication(Int32, @wire.ProgramProofClaim, Int32)
+  TraversalApplication(Int32, @wire.ProgramProofClaim, Int32, Int32)
 }
 
 ///|
 pub(all) enum ResolutionIssue {
-  Sequence(Int, @sequence.Issue)
+  Sequence(Int32, @sequence.Issue)
   InvalidLimits
   WorkLimit
-  InvalidDependency(Int, Int)
-  ForeignApplication(Int)
-  DuplicateApplication(Int)
-  Step(Int, Issue)
-  Join(Int, JoinLimitIssue)
-  Traversal(Int, TraversalLimitIssue)
-  InvalidOutputProof(Int)
+  InvalidDependency(Int32, Int32)
+  ForeignApplication(Int32)
+  DuplicateApplication(Int32)
+  Step(Int32, Issue)
+  Join(Int32, JoinLimitIssue)
+  Traversal(Int32, TraversalLimitIssue)
+  InvalidOutputProof(Int32)
   Collection(ApplicationIssue)
 }
 
@@ -44,7 +44,7 @@ pub(all) enum ResolutionIssue {
 struct ResolvedApplications {
   program : Applications
   outputs : Array[StepBound]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -56,7 +56,7 @@ pub fn resolve_applications(
   sources : @host.HostSources,
   policy : @policy.Policy,
   requests : Array[ResolutionRequest],
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[ResolvedApplications, ResolutionIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -306,11 +306,11 @@ priv enum OutputIssue {
 ///|
 fn resolved_output(
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
+  step : Int32,
   proof : @wire.ProgramProofClaim,
   enforcement : OutputEnforcement,
   program : Applications,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[StepBound, OutputIssue] {
   // This proof form lists output-row candidates. An authored output restriction
   // cannot be omitted before its Unit witness exists. A matches-per-key guard
@@ -349,7 +349,7 @@ fn resolved_output(
   }
   let arithmetic = @wire.program_claim_arithmetic(program.claims)
   let inputs : Array[BoundInput] = []
-  let remaining : Map[String, Int] = Map([])
+  let remaining : Map[String, Int32] = Map([])
   for i in 0..<count {
     let candidate = @arithmetic.minimum_candidate_at(minimum, i).unwrap()
     let wire = @wire.claim_at(arithmetic, candidate.node).unwrap()
@@ -388,13 +388,13 @@ pub fn resolved_program(v : ResolvedApplications) -> Applications {
 ///|
 pub fn resolved_application_at(
   v : ResolvedApplications,
-  index : Int,
+  index : Int32,
 ) -> StepBound? {
   v.outputs.get(index)
 }
 
 ///|
-pub fn resolution_work(v : ResolvedApplications) -> Int {
+pub fn resolution_work(v : ResolvedApplications) -> Int32 {
   v.work
 }
 

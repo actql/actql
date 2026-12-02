@@ -22,9 +22,7 @@ test "original Source normalization reserves its audit before construction at ex
         ),
       ),
     )
-    assert_true(
-      finish_program_check_preparation(child) is @checked.Checked(_),
-    )
+    assert_true(finish_program_check_preparation(child) is @checked.Checked(_))
     let prepared = compile_program_check_preparation(
       child,
       @publication_host.client_standard_program_preparation_limits(),
@@ -191,8 +189,8 @@ test "ordinary direct forty UNION branches retain original normalization through
 
 ///|
 fn normalization_request_control_fixture(
-  current? : () -> Bool = () => true,
-) -> (ClientRequestPreparation[Array[Int]], Array[Int]) raise {
+  current~ : () -> Bool = () => true,
+) -> (ClientRequestPreparation[Array[Int32]], Array[Int32]) raise {
   let input = [1]
   let parent = begin_request_preparation(
     request_parent_fixture(input, current~),

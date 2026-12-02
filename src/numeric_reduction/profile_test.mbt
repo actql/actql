@@ -24,18 +24,29 @@ test "pinned profile admission and explicit members retain their exact owner" {
     let selected = @numeric_reduction.select(p, expected).unwrap()
     assert_eq(@numeric_reduction.algorithm(selected), kind)
     assert_eq(@numeric_reduction.reduction_cid(selected), expected)
-    assert_true(physical_equal(@numeric_reduction.reduction_profile(selected), p))
-    assert_false(physical_equal(@numeric_reduction.reduction_profile(selected), other))
+    assert_true(
+      physical_equal(@numeric_reduction.reduction_profile(selected), p),
+    )
+    assert_false(
+      physical_equal(@numeric_reduction.reduction_profile(selected), other),
+    )
   }
   for index in [-1, 2, 2147483647] {
     assert_true(@numeric_reduction.member_cid_at(p, index) is None)
   }
   assert_true(@numeric_reduction.select(p, pin) is Err(UnknownMember))
   assert_true(@numeric_reduction.select(p, "left_fold") is Err(UnknownMember))
-  assert_true(@numeric_reduction.admit(bytes, pin, bytes.length() - 1) is Err(BudgetExceeded))
+  assert_true(
+    @numeric_reduction.admit(bytes, pin, bytes.length() - 1)
+    is Err(BudgetExceeded),
+  )
   assert_true(@numeric_reduction.admit(bytes, pin, -1) is Err(InvalidLimits))
   assert_true(
-    @numeric_reduction.admit(bytes, @numeric_reduction.member_cid_at(p, 0).unwrap(), bytes.length())
+    @numeric_reduction.admit(
+      bytes,
+      @numeric_reduction.member_cid_at(p, 0).unwrap(),
+      bytes.length(),
+    )
     is Err(UnsupportedProfile),
   )
 }
@@ -52,9 +63,16 @@ test "self-consistent or noncanonical bodies cannot substitute for a supported p
       text.replace(old="reject_any_nonfinite", new="accept_any_nonfinite"),
     ] {
     let bytes = @utf8.encode(body)
-    assert_true(@numeric_reduction.admit(bytes, pin, bytes.length()) is Err(IdentityMismatch))
     assert_true(
-      @numeric_reduction.admit(bytes, "sha256:" + @sha.hex(bytes), bytes.length())
+      @numeric_reduction.admit(bytes, pin, bytes.length())
+      is Err(IdentityMismatch),
+    )
+    assert_true(
+      @numeric_reduction.admit(
+        bytes,
+        "sha256:" + @sha.hex(bytes),
+        bytes.length(),
+      )
       is Err(UnsupportedProfile),
     )
   }

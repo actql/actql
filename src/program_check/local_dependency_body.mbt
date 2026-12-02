@@ -7,13 +7,13 @@ pub(all) enum LocalDependencyBodyKind {
   UsedValues
   LocalContracts
   LocalPolicy
-  ResultInterface(Int)
-  ResultType(Int)
-  IncomingGate(Int)
-  SourceSchema(Int)
-  SourceCapability(Int)
-  SourceViewContract(Int)
-  RegistryContract(Int)
+  ResultInterface(Int32)
+  ResultType(Int32)
+  IncomingGate(Int32)
+  SourceSchema(Int32)
+  SourceCapability(Int32)
+  SourceViewContract(Int32)
+  RegistryContract(Int32)
 }
 
 ///|
@@ -31,7 +31,7 @@ pub(all) enum LocalDependencyBodyIssue {
 /// body neither checks a second Program nor creates an execution capability.
 struct CheckedLocalDependencyBody {
   owner : CheckedProgram
-  unit : Int
+  unit : Int32
   kind : LocalDependencyBodyKind
   cid : String
   wire : String
@@ -43,13 +43,13 @@ struct CheckedLocalDependencyBody {
 /// This is body custody, not current Source or Effect authorization.
 pub fn checked_local_catalog_dependency_body(
   program : CheckedProgram,
-  unit : Int,
+  unit : Int32,
   role : String,
   identity : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((Int, Int, Int) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[CheckedLocalDependencyBody, LocalDependencyBodyIssue] {
   guard local_catalog_selection_role(role) is Some((section, _)) else {
     return Err(MissingDependency)
@@ -86,11 +86,11 @@ pub fn checked_local_catalog_dependency_body(
 /// exact import position and incoming gate. No unrelated Unit is traversed.
 pub fn checked_local_dependency_bodies(
   program : CheckedProgram,
-  unit_index : Int,
-  max_entries : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  unit_index : Int32,
+  max_entries : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, CheckedLocalDependencyBody)],
   LocalDependencyBodyIssue,
@@ -111,13 +111,13 @@ pub fn checked_local_dependency_bodies(
 /// original encoder. The dimensions are only data for funding a later parse.
 pub fn checked_local_dependency_bodies_with_wire_usage(
   program : CheckedProgram,
-  unit_index : Int,
-  max_entries : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  unit_index : Int32,
+  max_entries : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
-  Array[(String, CheckedLocalDependencyBody, Int, Int, Int)],
+  Array[(String, CheckedLocalDependencyBody, Int32, Int32, Int32)],
   LocalDependencyBodyIssue,
 ] {
   collect_checked_local_dependency_bodies(
@@ -134,12 +134,12 @@ pub fn checked_local_dependency_bodies_with_wire_usage(
 ///|
 fn[T] collect_checked_local_dependency_bodies(
   program : CheckedProgram,
-  unit_index : Int,
-  max_entries : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  project : (String, CheckedLocalDependencyBody, Int, Int, Int) -> T,
+  unit_index : Int32,
+  max_entries : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  project : (String, CheckedLocalDependencyBody, Int32, Int32, Int32) -> T,
 ) -> Result[Array[T], LocalDependencyBodyIssue] {
   guard program.units.get(unit_index) is Some(unit) else {
     return Err(MissingUnit)
@@ -195,11 +195,11 @@ fn[T] collect_checked_local_dependency_bodies(
 ///|
 pub fn checked_local_dependency_body(
   program : CheckedProgram,
-  unit_index : Int,
+  unit_index : Int32,
   kind : LocalDependencyBodyKind,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[CheckedLocalDependencyBody, LocalDependencyBodyIssue] {
   issue_checked_local_dependency_body_with_wire_usage(
     program,
@@ -215,12 +215,12 @@ pub fn checked_local_dependency_body(
 ///|
 fn[T] issue_checked_local_dependency_body_with_wire_usage(
   program : CheckedProgram,
-  unit_index : Int,
+  unit_index : Int32,
   kind : LocalDependencyBodyKind,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  project : (CheckedLocalDependencyBody, Int, Int, Int) -> T,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  project : (CheckedLocalDependencyBody, Int32, Int32, Int32) -> T,
 ) -> Result[T, LocalDependencyBodyIssue] {
   guard program.units.get(unit_index) is Some(_) else {
     return Err(MissingUnit)
@@ -250,7 +250,7 @@ fn[T] issue_checked_local_dependency_body_with_wire_usage(
 pub fn checked_local_dependency_body_matches(
   value : CheckedLocalDependencyBody,
   program : CheckedProgram,
-  unit : Int,
+  unit : Int32,
   kind : LocalDependencyBodyKind,
 ) -> Bool {
   physical_equal(value.owner, program) &&
@@ -278,7 +278,7 @@ pub fn checked_local_dependency_body_json(
 /// compilation or execution is performed by this boundary.
 pub fn admit_checked_local_dependency_body(
   program : CheckedProgram,
-  unit : Int,
+  unit : Int32,
   kind : LocalDependencyBodyKind,
   expected : CheckedLocalDependencyBody,
   saved_wire : String,
@@ -296,7 +296,7 @@ pub fn admit_checked_local_dependency_body(
 // owner, CIDs, contracts, incoming gates and environment remain identical.
 fn emit_checked_local_dependency_body(
   program : CheckedProgram,
-  unit_index : Int,
+  unit_index : Int32,
   kind : LocalDependencyBodyKind,
   writer : @encode.Writer,
 ) -> Result[String, LocalDependencyBodyIssue] {

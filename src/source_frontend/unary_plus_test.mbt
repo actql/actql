@@ -6,7 +6,11 @@ test "public query routing keeps the unary operand and declared parameter" {
     parameter_declarations: Some(test_declarations()),
   }
   for format in [@source_frontend.Format::Sql, @source_frontend.Format::Text] {
-    let actual = @source_frontend.lower("SELECT +@p AS value", format, Some(context)).unwrap()
+    let actual = @source_frontend.lower(
+      "SELECT +@p AS value",
+      format,
+      Some(context),
+    ).unwrap()
     assert_true(actual.program is Some(_))
     assert_true(
       actual.document.contains("\"params\":{\"p\":{\"type\":\"number\"}}"),

@@ -1,7 +1,7 @@
 ///|
 pub(all) struct RequestLimits {
-  max_work : Int
-  max_pairs : Int
+  max_work : Int32
+  max_pairs : Int32
   values : @value.Limits
 }
 
@@ -33,8 +33,8 @@ pub struct RequestIssue {
 struct RequestContext {
   resolved : Resolved
   slots : @slots.Slots
-  fields : Map[(Int, String), Array[@slots.Slot]]
-  work : Int
+  fields : Map[(Int32, String), Array[@slots.Slot]]
+  work : Int32
 }
 
 ///|
@@ -66,10 +66,10 @@ priv struct RequestData {
   context : RequestContext
   input : ResolvedInput
   fields : Array[RequestField]
-  work : Int
-  pairs : Int
-  nodes : Int
-  text : Int
+  work : Int32
+  pairs : Int32
+  nodes : Int32
+  text : Int32
   correlation : @environment.SourceCorrelation?
 }
 
@@ -89,7 +89,7 @@ fn[T] request_fail(
 ///|
 fn request_charge(
   b : Budget,
-  n : Int,
+  n : Int32,
   source : @decode.Cursor?,
 ) -> Unit raise RequestStop {
   if n > b.work {
@@ -104,7 +104,7 @@ fn request_charge(
 pub fn prepare_requests(
   resolved : Resolved,
   slots : @slots.Slots,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[RequestContext, RequestIssue] {
   if max_work < 0 {
     return Err({ kind: InvalidLimits, source: None, })
@@ -116,7 +116,7 @@ pub fn prepare_requests(
     return Err({ kind: ForeignSource, source: None, })
   }
   let b = { work: max_work, }
-  let fields : Map[(Int, String), Array[@slots.Slot]] = Map([])
+  let fields : Map[(Int32, String), Array[@slots.Slot]] = Map([])
   try {
     request_charge(b, resolved.work, None)
     request_charge(b, @slots.work(slots), None)
@@ -316,7 +316,7 @@ pub fn request_context_slots(v : RequestContext) -> @slots.Slots {
 }
 
 ///|
-pub fn request_context_work(v : RequestContext) -> Int {
+pub fn request_context_work(v : RequestContext) -> Int32 {
   v.work
 }
 
@@ -331,17 +331,17 @@ pub fn request_input(v : DirectRequest) -> ResolvedInput {
 }
 
 ///|
-pub fn request_field_count(v : DirectRequest) -> Int {
+pub fn request_field_count(v : DirectRequest) -> Int32 {
   v.data.fields.length()
 }
 
 ///|
-pub fn request_field_at(v : DirectRequest, i : Int) -> RequestField? {
+pub fn request_field_at(v : DirectRequest, i : Int32) -> RequestField? {
   v.data.fields.get(i)
 }
 
 ///|
-pub fn request_usage(v : DirectRequest) -> (Int, Int, Int, Int) {
+pub fn request_usage(v : DirectRequest) -> (Int32, Int32, Int32, Int32) {
   (v.data.work, v.data.pairs, v.data.nodes, v.data.text)
 }
 
@@ -363,16 +363,16 @@ pub fn keyed_request_correlation(
 }
 
 ///|
-pub fn keyed_request_field_count(v : KeyedRequest) -> Int {
+pub fn keyed_request_field_count(v : KeyedRequest) -> Int32 {
   v.data.fields.length()
 }
 
 ///|
-pub fn keyed_request_field_at(v : KeyedRequest, i : Int) -> RequestField? {
+pub fn keyed_request_field_at(v : KeyedRequest, i : Int32) -> RequestField? {
   v.data.fields.get(i)
 }
 
 ///|
-pub fn keyed_request_usage(v : KeyedRequest) -> (Int, Int, Int, Int) {
+pub fn keyed_request_usage(v : KeyedRequest) -> (Int32, Int32, Int32, Int32) {
   (v.data.work, v.data.pairs, v.data.nodes, v.data.text)
 }

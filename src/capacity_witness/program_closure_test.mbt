@@ -2,8 +2,15 @@
 // intentionally not claimed by these arithmetic/proof-closure tests.
 
 ///|
-fn program_fixture_claims() -> (Array[@capacity_witness.WireWitness], Array[@capacity_witness.ProgramProofClaim]) {
-  let limits : @capacity_witness.Limits = { max_bytes: 10000, max_nodes: 100, max_depth: 10, }
+fn program_fixture_claims() -> (
+  Array[@capacity_witness.WireWitness],
+  Array[@capacity_witness.ProgramProofClaim],
+) {
+  let limits : @capacity_witness.Limits = {
+    max_bytes: 10000,
+    max_nodes: 100,
+    max_depth: 10,
+  }
   let host = @capacity_witness.admit(
     @utf8.encode(
       "{\"dependencies\":[\"sha256:0000000000000000000000000000000000000000000000000000000000000001\"],\"derivation\":{\"op\":\"source\"},\"law_id\":\"actql.host.artifact-rows\",\"role\":\"host_ceiling\",\"source\":{\"field\":\"max_artifact_rows\",\"kind\":\"host_policy\",\"policy_cid\":\"sha256:0000000000000000000000000000000000000000000000000000000000000001\"},\"unit\":\"rows\",\"value\":3,\"version\":\"actql-bound-witness/0.1\",\"witness_cid\":\"sha256:91f43a6bd3cefad4a142582928725d7d61688dfd3a20d4fcc6620d7a0a6f3692\"}",
@@ -80,17 +87,34 @@ test "Program proof closure resolves forward repeated and source input dependenc
   let reversed = Array::makei(proofs.length(), i => {
     proofs[proofs.length() - 1 - i]
   })
-  let checked = @capacity_witness.check_program_claims(arithmetic, reversed, limits).unwrap()
-  assert_eq(@capacity_witness.program_claim_reference_count(checked), references)
-  assert_eq(@capacity_witness.claim_count(@capacity_witness.program_claim_arithmetic(checked)), witnesses.length())
+  let checked = @capacity_witness.check_program_claims(
+    arithmetic, reversed, limits,
+  ).unwrap()
+  assert_eq(
+    @capacity_witness.program_claim_reference_count(checked),
+    references,
+  )
+  assert_eq(
+    @capacity_witness.claim_count(
+      @capacity_witness.program_claim_arithmetic(checked),
+    ),
+    witnesses.length(),
+  )
   for i, witness in witnesses {
     match @capacity_witness.program_claim_proof_at(checked, i) {
-      Some(proof) => assert_eq(@capacity_witness.cid(@capacity_witness.program_proof_witness(proof)), @capacity_witness.cid(witness))
+      Some(proof) =>
+        assert_eq(
+          @capacity_witness.cid(@capacity_witness.program_proof_witness(proof)),
+          @capacity_witness.cid(witness),
+        )
       None => assert_eq(i, witnesses.length() - 1)
     }
   }
   assert_true(@capacity_witness.program_claim_proof_at(checked, -1) is None)
-  assert_true(@capacity_witness.program_claim_proof_at(checked, witnesses.length()) is None)
+  assert_true(
+    @capacity_witness.program_claim_proof_at(checked, witnesses.length())
+    is None,
+  )
   reversed.clear()
   witnesses.clear()
   assert_true(@capacity_witness.program_claim_proof_at(checked, 0) is Some(_))
@@ -109,7 +133,10 @@ test "Program proof closure resolves forward repeated and source input dependenc
     is Err(ProgramBudgetExceeded),
   )
   assert_true(
-    @capacity_witness.check_program_claims(arithmetic, proofs, { ..limits, max_references: -1, })
+    @capacity_witness.check_program_claims(arithmetic, proofs, {
+      ..limits,
+      max_references: -1,
+    })
     is Err(InvalidProgramLimits),
   )
 }
@@ -117,10 +144,14 @@ test "Program proof closure resolves forward repeated and source input dependenc
 ///|
 test "Program closure requires every proof and rejects duplicate or foreign bodies" {
   let (witnesses, proofs) = program_fixture_claims()
-  let limits : @capacity_witness.ClosureLimits = { max_witnesses: 100, max_references: 1000, }
+  let limits : @capacity_witness.ClosureLimits = {
+    max_witnesses: 100,
+    max_references: 1000,
+  }
   let arithmetic = @capacity_witness.check_arithmetic_claims(witnesses, limits).unwrap()
   assert_true(
-    @capacity_witness.check_program_claims(arithmetic, [], limits) is Err(MissingProgramProof(0)),
+    @capacity_witness.check_program_claims(arithmetic, [], limits)
+    is Err(MissingProgramProof(0)),
   )
   let missing = proofs.copy()
   ignore(missing.pop())
@@ -142,14 +173,18 @@ test "Program closure requires every proof and rejects duplicate or foreign bodi
     @capacity_witness.check_program_claims(host_only, proofs, limits)
     is Err(ForeignProgramProof(0)),
   )
-  assert_true(@capacity_witness.check_program_claims(host_only, [], limits) is Ok(_))
+  assert_true(
+    @capacity_witness.check_program_claims(host_only, [], limits) is Ok(_),
+  )
 }
 
 ///|
 test "Program closure rejects mismatched operand multiplicity and unresolved source inputs" {
   let (witnesses, _) = program_fixture_claims()
   let host = witnesses[witnesses.length() - 1]
-  let fixtures : Array[(String, String, String, @capacity_witness.ProgramClosureIssue)] = [
+  let fixtures : Array[
+    (String, String, String, @capacity_witness.ProgramClosureIssue),
+  ] = [
     (
       "{\"dependencies\":[\"sha256:48d4978f75f580488632b1c681f58179e869e3d99d6c664367826544ec04d577\",\"sha256:91f43a6bd3cefad4a142582928725d7d61688dfd3a20d4fcc6620d7a0a6f3692\"],\"derivation\":{\"input\":\"sha256:91f43a6bd3cefad4a142582928725d7d61688dfd3a20d4fcc6620d7a0a6f3692\",\"op\":\"preserve\"},\"law_id\":\"actql.bound.append\",\"role\":\"proven_upper_bound\",\"source\":{\"kind\":\"program\",\"proof_cid\":\"sha256:48d4978f75f580488632b1c681f58179e869e3d99d6c664367826544ec04d577\",\"semantic_ref\":\"step:0\"},\"unit\":\"rows\",\"value\":3,\"version\":\"actql-bound-witness/0.1\",\"witness_cid\":\"sha256:47cd9d5dad9b390df4b17878a1b6e9821d1de82ebfeec5d543ef6ba458c76e06\"}",
       "sha256:47cd9d5dad9b390df4b17878a1b6e9821d1de82ebfeec5d543ef6ba458c76e06",
@@ -173,15 +208,31 @@ test "Program closure rejects mismatched operand multiplicity and unresolved sou
   ]
   for f in fixtures {
     let (wire, cid, body, expected) = f
-    let limits : @capacity_witness.Limits = { max_bytes: 10000, max_nodes: 100, max_depth: 10, }
+    let limits : @capacity_witness.Limits = {
+      max_bytes: 10000,
+      max_nodes: 100,
+      max_depth: 10,
+    }
     let witness = @capacity_witness.admit(@utf8.encode(wire), cid, limits).unwrap()
-    let proof = @capacity_witness.bind_program_proof(@utf8.encode(body), witness, limits).unwrap()
+    let proof = @capacity_witness.bind_program_proof(
+      @utf8.encode(body),
+      witness,
+      limits,
+    ).unwrap()
     let closure_limits : @capacity_witness.ClosureLimits = {
       max_witnesses: 100,
       max_references: 1000,
     }
-    let arithmetic = @capacity_witness.check_arithmetic_claims([witness, host], closure_limits).unwrap()
-    match @capacity_witness.check_program_claims(arithmetic, [proof], closure_limits) {
+    let arithmetic = @capacity_witness.check_arithmetic_claims(
+      [witness, host],
+      closure_limits,
+    ).unwrap()
+    match
+      @capacity_witness.check_program_claims(
+        arithmetic,
+        [proof],
+        closure_limits,
+      ) {
       Err(actual) => assert_eq(actual, expected)
       Ok(_) => fail("invalid Program closure accepted")
     }

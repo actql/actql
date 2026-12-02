@@ -46,17 +46,17 @@ pub struct ModelUsagePublication {
   mut capture : VerifiedModelCapture?
   retained_prefix : Int64
   execution_prefix : Int64
-  max_bytes : Int
-  count : Int
-  mut slot : Int
-  mut copied_bytes : Int
+  max_bytes : Int32
+  count : Int32
+  mut slot : Int32
+  mut copied_bytes : Int32
   mut phase : ModelUsagePhase
   mut active : ModelUsageAction?
   mut completion : ModelUsageCompletion
   mut stopped : Bool
   mut advancing : Bool
   mut attempt : String?
-  items : Array[(Int, ModelUsageCompletion, String?)]
+  items : Array[(Int32, ModelUsageCompletion, String?)]
 }
 
 ///|
@@ -65,7 +65,7 @@ pub struct ModelUsagePublication {
 pub struct ModelUsageAction {
   mut publication : ModelUsagePublication?
   phase : ModelUsagePhase
-  slot : Int
+  slot : Int32
   mut wire : String?
   mut bound : Bool
 }
@@ -135,7 +135,7 @@ pub fn begin_original_model_usage_publication(
   capture : VerifiedModelCapture,
   retained_prefix : Int64,
   execution_prefix : Int64,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[ModelUsagePublication, ModelExecutionIssue] {
   if capacity.usage is Some(_) || max_bytes < 1 || max_bytes > 1048576 {
     return Err(InvalidLimits)
@@ -428,7 +428,7 @@ pub fn original_model_usage_action_kind(action : ModelUsageAction) -> String? {
 }
 
 ///|
-pub fn original_model_usage_action_slot(action : ModelUsageAction) -> Int? {
+pub fn original_model_usage_action_slot(action : ModelUsageAction) -> Int32? {
   if model_usage_action_matches(action) {
     Some(action.slot)
   } else {
@@ -453,22 +453,22 @@ pub fn original_model_usage_completion(
 }
 
 ///|
-pub fn original_model_usage_item_count(value : ModelUsagePublication) -> Int {
+pub fn original_model_usage_item_count(value : ModelUsagePublication) -> Int32 {
   value.items.length()
 }
 
 ///|
 pub fn original_model_usage_item(
   value : ModelUsagePublication,
-  index : Int,
-) -> (Int, ModelUsageCompletion)? {
+  index : Int32,
+) -> (Int32, ModelUsageCompletion)? {
   value.items.get(index).map(item => (item.0, item.1))
 }
 
 ///|
 pub fn original_model_usage_item_attempt(
   value : ModelUsagePublication,
-  index : Int,
+  index : Int32,
 ) -> String? {
   match value.items.get(index) {
     Some(item) => item.2

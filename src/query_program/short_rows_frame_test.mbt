@@ -32,7 +32,11 @@ test "SQL short ROWS frame matches the independently authored complete Program" 
       "FROM orders |> SELECT id, SUM(amount) OVER (ORDER BY id ROWS 1 PRECEDING) AS running |> ORDER BY id",
     ] {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
-    let actual = @query_program.compile(query, values_context(), construction_limits()).unwrap()
+    let actual = @query_program.compile(
+      query,
+      values_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(semantic(actual), semantic(short_rows_frame_expected()))
   }
 }
@@ -46,7 +50,11 @@ test "short ROWS frames retain the common invalid interval rejection" {
       ") AS running FROM orders",
       syntax_limits(),
     ).unwrap()
-    let actual = @query_program.compile(query, values_context(), construction_limits()).unwrap()
+    let actual = @query_program.compile(
+      query,
+      values_context(),
+      construction_limits(),
+    ).unwrap()
     match
       @check.check_parsed(
         actual,
@@ -60,9 +68,9 @@ test "short ROWS frames retain the common invalid interval rejection" {
           is Source(
             SourceView(
               Program(
-                Program(Pipeline(_, { kind: Operation(InvalidFrame), .. }))
-              )
-            )
+                Program(Pipeline(_, { kind: Operation(InvalidFrame), .. })),
+              ),
+            ),
           ),
           msg=boundary,
         )

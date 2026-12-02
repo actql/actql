@@ -4,12 +4,12 @@ let request_whole_source_document : String =
 
 ///|
 fn request_whole_source_fixture(
-  current? : () -> Bool = () => true,
-  reserve_plan? : Bool = true,
-  text? : String = request_whole_source_document,
+  current~ : () -> Bool = () => true,
+  reserve_plan~ : Bool = true,
+  text~ : String = request_whole_source_document,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
   @publication_host.ClientRequestIdentity,
 ) raise {
@@ -287,9 +287,17 @@ test "Project File Request preserves two named Results over one original acquisi
   ).unwrap()
   let before_provider = @resources.ledger_usage(parent.ledger)
   assert_true(
-    (Ok(reserve_request_whole_file_provider_selection(parent, [1], selected, quote)) catch {
+    (Ok(
+      reserve_request_whole_file_provider_selection(
+        parent,
+        [1],
+        selected,
+        quote,
+      ),
+    ) catch {
       issue => Err(issue)
-    }) is Err(Preparation(ForeignOriginal)),
+    })
+    is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before_provider)
   reserve_request_whole_file_provider_selection(parent, input, selected, quote)
@@ -612,8 +620,8 @@ fn prepare_file_named_result_definition(
 
 ///|
 fn check_file_named_result_materials(
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
@@ -710,8 +718,8 @@ fn check_file_named_result_materials(
 
 ///|
 fn check_file_named_result_first_run_rows(
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
   snapshot : @publication_host.ClientSavedSubmissionSnapshot,
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,

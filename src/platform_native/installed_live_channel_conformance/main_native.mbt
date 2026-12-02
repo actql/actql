@@ -2,7 +2,7 @@
 extern "C" fn page_bytes() -> Int64 = "actql_bootstrap_page_bytes"
 
 ///|
-fn require(count : Ref[Int], condition : Bool, name : String) -> Unit {
+fn require(count : Ref[Int32], condition : Bool, name : String) -> Unit {
   if !condition {
     abort("installed original channel conformance failed: " + name)
   }

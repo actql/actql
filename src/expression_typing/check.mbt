@@ -3,8 +3,8 @@ fn check_impl(
   expression : @syntax.Expression,
   environment : Environment,
   limits : Limits,
-  argument_domain? : ArgumentDomain? = None,
-  root_null_context? : @contract.Contract? = None,
+  argument_domain~ : ArgumentDomain? = None,
+  root_null_context~ : @contract.Contract? = None,
 ) -> TypedExpression raise Stop {
   let source = @syntax.tree(expression)
   if limits.max_nodes < 0 ||
@@ -49,7 +49,7 @@ fn check_impl(
     provide(t, root.inferred, import_type(t, context, root.source), root.source)
   }
   let annotations : Array[TypedNode] = []
-  let safe : Map[Int, Bool] = Map([])
+  let safe : Map[Int32, Bool] = Map([])
   let mut requires_query_time = false
   for node in nodes {
     requires_query_time = requires_query_time ||
@@ -118,7 +118,7 @@ pub fn check(
   expression : @syntax.Expression,
   environment : Environment,
   limits : Limits,
-  root_null_context? : @contract.Contract? = None,
+  root_null_context~ : @contract.Contract? = None,
 ) -> Result[TypedExpression, Issue] {
   Ok(check_impl(expression, environment, limits, root_null_context~)) catch {
     Stop(source, kind) =>

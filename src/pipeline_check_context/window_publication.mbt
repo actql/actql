@@ -2,7 +2,7 @@
 /// An owned connection to Result publication requirements, not a receipt or an
 /// artifact ceiling applied to intermediate window output.
 pub struct WindowPublicationResources {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   membership : WindowMembershipLimit
   publications : ProgramPublicationClosure
@@ -12,7 +12,7 @@ pub struct WindowPublicationResources {
 fn link_window_publication_resources(
   index : ProgramOperationResolutionIndex,
   publications : ProgramPublicationClosure,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ProgramOperationResolutionIndex, OperationClosureIssue] {
   if !physical_equal(publications.owner.resolutions, index) {
     return Err(ForeignOccurrence(0))

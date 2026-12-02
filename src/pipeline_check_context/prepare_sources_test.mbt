@@ -51,21 +51,38 @@ test "source preparation checks SourceView requests before producer membership" 
   let work = @pipeline_check_context.source_producer_work(prepared)
   let requests = @pipeline_check_context.source_rows_requests(
     @pipeline_check_context.source_policy_rows(
-      @pipeline_check_context.source_capacity_context(@pipeline_check_context.source_producer_capacity(prepared)),
-    ),
-  )
-  assert_true(physical_equal(@pipeline_check_context.source_request_inputs(requests), inputs))
-  assert_true(
-    physical_equal(
-      @request_slots.source(@pipeline_check_context.source_request_slots(requests)),
-      @stages.operations_source(
-        @stages.bound_operations(@pipeline_check_context.stage_operations(stages)),
+      @pipeline_check_context.source_capacity_context(
+        @pipeline_check_context.source_producer_capacity(prepared),
       ),
     ),
   )
-  assert_true(@pipeline_check_context.source_request_stage(requests, 0) is Some(_))
-  assert_true(@pipeline_check_context.source_request_stage(requests, 1) is Some(_))
-  let (_, pairs, nodes, text) = @pipeline_check_context.source_request_usage(requests)
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.source_request_inputs(requests),
+      inputs,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @request_slots.source(
+        @pipeline_check_context.source_request_slots(requests),
+      ),
+      @stages.operations_source(
+        @stages.bound_operations(
+          @pipeline_check_context.stage_operations(stages),
+        ),
+      ),
+    ),
+  )
+  assert_true(
+    @pipeline_check_context.source_request_stage(requests, 0) is Some(_),
+  )
+  assert_true(
+    @pipeline_check_context.source_request_stage(requests, 1) is Some(_),
+  )
+  let (_, pairs, nodes, text) = @pipeline_check_context.source_request_usage(
+    requests,
+  )
   let exact : @sourceviews.RequestLimits = {
     max_work: work,
     max_pairs: pairs,

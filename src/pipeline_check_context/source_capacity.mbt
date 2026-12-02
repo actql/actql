@@ -2,7 +2,7 @@
 pub enum SourceCapacityIssue {
   InvalidLimits
   BudgetExceeded
-  Stage(Int, @sourceviews.LookupBoundsIssue)
+  Stage(Int32, @sourceviews.LookupBoundsIssue)
 }
 
 ///|
@@ -10,13 +10,13 @@ struct SourceCapacityContext {
   context : SourcePolicyContext
   contexts : StageContexts
   stages : Array[@sourceviews.LookupBounds]
-  work : Int
+  work : Int32
 }
 
 ///|
 pub fn check_source_capacity(
   context : SourcePolicyContext,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[SourceCapacityContext, SourceCapacityIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -54,14 +54,14 @@ pub fn source_capacity_context(
 }
 
 ///|
-pub fn source_capacity_work(v : SourceCapacityContext) -> Int {
+pub fn source_capacity_work(v : SourceCapacityContext) -> Int32 {
   v.work
 }
 
 ///|
 pub fn source_capacity_stage(
   v : SourceCapacityContext,
-  i : Int,
+  i : Int32,
 ) -> @sourceviews.LookupBounds? {
   v.stages.get(i)
 }

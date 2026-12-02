@@ -65,18 +65,18 @@ pub struct Issue {
 
 ///|
 pub(all) struct Limits {
-  max_work : Int
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
+  max_work : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct Usage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
 }
 
 ///|
@@ -93,7 +93,7 @@ pub fn check_watermark(
   source : @decode.Cursor,
   input : @carrier.Carrier,
   limits : Limits,
-  parameters? : @parameter.Declarations? = None,
+  parameters~ : @parameter.Declarations? = None,
 ) -> Result[CheckedEvent, Issue] {
   try {
     if limits.max_work < 0 ||
@@ -299,7 +299,7 @@ fn pending_validations_each(
 
 ///|
 /// O(1), independent of input data size; no obligation array is materialized.
-pub fn pending_validation_count(v : CheckedEvent) -> Int {
+pub fn pending_validation_count(v : CheckedEvent) -> Int32 {
   let mut count = 0
   pending_validations_each(v, _ => count += 1)
   count
@@ -307,7 +307,7 @@ pub fn pending_validation_count(v : CheckedEvent) -> Int {
 
 ///|
 /// O(1), without copying the obligation array; invalid indices return None.
-pub fn pending_validation_at(v : CheckedEvent, index : Int) -> Obligation? {
+pub fn pending_validation_at(v : CheckedEvent, index : Int32) -> Obligation? {
   if index < 0 {
     return None
   }

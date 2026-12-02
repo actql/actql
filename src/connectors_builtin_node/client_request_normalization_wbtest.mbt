@@ -143,7 +143,7 @@ extern "js" fn original_node_normalization_runtime_view(
   loader : RequestDiagnosticTestLoader,
   prepared : @publication_host.PreparedClientProgram,
   expected : @publication.RunEvidenceValue,
-  project : (@publication_host.PreparedClientProgram, Int, Int, Int) -> Result[
+  project : (@publication_host.PreparedClientProgram, Int32, Int32, Int32) -> Result[
     @publication.RunEvidenceValue,
     @publication_host.ClientLocalNormalizationIssue,
   ],

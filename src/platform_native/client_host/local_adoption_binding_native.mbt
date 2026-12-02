@@ -23,14 +23,14 @@ priv enum NativeLocalAdoptionBindingIssue {
   ReadScopePending
   Leave(
     NativeLocalAdoptionBindingIssue?,
-    @arena.InstalledArenaLocalHostResourcesIssue
+    @arena.InstalledArenaLocalHostResourcesIssue,
   )
 }
 
 ///|
 priv struct NativeLocalAdoptionBindingReply {
   original : NativeLocalAdoptionBinding
-  operation : Int
+  operation : Int32
   issue : NativeLocalAdoptionBindingIssue?
 }
 
@@ -43,7 +43,7 @@ fn prepare_local_adoption_binding(
   read : @arena.InstalledArenaOriginalRead,
   crypto : @crypto.Library,
   input : NativeLocalExistingAdoptionInput,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> NativeLocalAdoptionBinding {
   let prepared : Result[NativeLocalAdoptionCapture, NativeLocalAdoptionIssue] = if diagnostic_ceiling <=
     0 {
@@ -73,7 +73,7 @@ fn prepare_local_adoption_binding(
 ///|
 fn NativeLocalAdoptionBinding::reply(
   self : NativeLocalAdoptionBinding,
-  operation : Int,
+  operation : Int32,
   issue : NativeLocalAdoptionBindingIssue?,
 ) -> NativeLocalAdoptionBindingReply {
   { original: self, operation, issue, }
@@ -97,7 +97,7 @@ fn NativeLocalAdoptionBinding::finish_pending_leave(
 ///|
 fn NativeLocalAdoptionBinding::operate(
   self : NativeLocalAdoptionBinding,
-  operation : Int,
+  operation : Int32,
 ) -> NativeLocalAdoptionBindingReply {
   if operation != 1 && operation != 2 && operation != 3 && operation != 5 {
     return self.reply(operation, Some(InvalidOperation))
@@ -187,9 +187,9 @@ fn NativeLocalAdoptionBinding::operate(
 fn NativeLocalAdoptionBinding::capture_journal(
   self : NativeLocalAdoptionBinding,
   ttl_ms : Double,
-  max_records : Int,
+  max_records : Int32,
   max_snapshot_bytes : Int64,
-  max_retained_intent_bytes? : Int64 = 67108864L,
+  max_retained_intent_bytes~ : Int64 = 67108864L,
 ) -> NativeLocalAdoptionBindingReply {
   if self.leave_pending {
     return self.reply(4, Some(ReadScopePending))
@@ -244,7 +244,7 @@ fn NativeLocalAdoptionBinding::descriptor_cleanup_acknowledged(
 ///|
 fn NativeLocalAdoptionBindingReply::issue_family(
   self : NativeLocalAdoptionBindingReply,
-) -> Int {
+) -> Int32 {
   match self.issue {
     None => 0
     Some(InvalidOperation) => 1

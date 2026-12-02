@@ -8,7 +8,7 @@ pub(all) struct NativeBundleCustodyConfiguration {
   authority_scope_cid : String
   environment : String
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   runtime_bundle_cid : String
   connector_registration : String
   connector_revision : String

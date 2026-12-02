@@ -2,8 +2,8 @@
 fn lexical_cells(
   profile : String,
   ranking : Bool,
-  tokenizer? : String = "unicode_words",
-  same_input? : Bool = false,
+  tokenizer~ : String = "unicode_words",
+  same_input~ : Bool = false,
 ) -> @pipeline_check_context.ProgramOperationCells {
   let steps = "[{\"values\":{\"schema\":{\"id\":{\"type\":\"string\",\"nullable\":false},\"text\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"id\":\"a\",\"text\":\"x\"}]},\"as\":\"seed\"},{\"derive\":{\"p_copy\":\"$p\",\"n_copy\":\"$n\"}}" +
     (if ranking {
@@ -26,12 +26,24 @@ fn lexical_cells(
     text_rank=true,
     host_profile=profile,
   )
-  let orders = @pipeline_check_context.link_program_operation_orders(requirements, 10000000, 100).unwrap()
-  let scalars = @pipeline_check_context.check_program_operation_scalars(orders, 10000000, 100).unwrap()
-  let frames = @pipeline_check_context.check_program_operation_frames(scalars, 10000000, 100).unwrap()
-  let fills = @pipeline_check_context.check_program_operation_fills(frames, 10000000, 100).unwrap()
-  let ranges = @pipeline_check_context.check_program_operation_ranges(fills, 10000000, 100).unwrap()
-  let queries = @pipeline_check_context.check_program_operation_queries(ranges, 10000000, 100).unwrap()
+  let orders = @pipeline_check_context.link_program_operation_orders(
+    requirements, 10000000, 100,
+  ).unwrap()
+  let scalars = @pipeline_check_context.check_program_operation_scalars(
+    orders, 10000000, 100,
+  ).unwrap()
+  let frames = @pipeline_check_context.check_program_operation_frames(
+    scalars, 10000000, 100,
+  ).unwrap()
+  let fills = @pipeline_check_context.check_program_operation_fills(
+    frames, 10000000, 100,
+  ).unwrap()
+  let ranges = @pipeline_check_context.check_program_operation_ranges(
+    fills, 10000000, 100,
+  ).unwrap()
+  let queries = @pipeline_check_context.check_program_operation_queries(
+    ranges, 10000000, 100,
+  ).unwrap()
   @pipeline_check_context.check_program_operation_cells(queries, 10000000, 100).unwrap()
 }
 
@@ -51,9 +63,13 @@ fn lexical_host() -> String {
 fn operation_cells_environment(
   cells : @pipeline_check_context.ProgramOperationCells,
 ) -> @environment.WireEnvironment {
-  let ranges = @pipeline_check_context.operation_queries_ranges(@pipeline_check_context.operation_cells_queries(cells))
+  let ranges = @pipeline_check_context.operation_queries_ranges(
+    @pipeline_check_context.operation_cells_queries(cells),
+  )
   let scalars = @pipeline_check_context.operation_frames_scalars(
-    @pipeline_check_context.operation_fills_frames(@pipeline_check_context.operation_ranges_fills(ranges)),
+    @pipeline_check_context.operation_fills_frames(
+      @pipeline_check_context.operation_ranges_fills(ranges),
+    ),
   )
   let requirements = @pipeline_check_context.operation_orders_requirements(
     @pipeline_check_context.operation_scalars_orders(scalars),
@@ -62,12 +78,18 @@ fn operation_cells_environment(
     @pipeline_check_context.operation_requirements_expressions(requirements),
   )
   let preparation = @pipeline_check_context.operation_profiles_preparation(
-    @pipeline_check_context.program_sources_operations(@pipeline_check_context.program_identity_sources(identity)),
+    @pipeline_check_context.program_sources_operations(
+      @pipeline_check_context.program_identity_sources(identity),
+    ),
   )
   let selected = @pipeline_check_context.expression_validation_selected(
-    @pipeline_check_context.expression_profiles_context(@pipeline_check_context.preparation_profiles(preparation)),
+    @pipeline_check_context.expression_profiles_context(
+      @pipeline_check_context.preparation_profiles(preparation),
+    ),
   )
-  @environment.capacity_environment(@pipeline_check_context.selected_capacity(selected))
+  @environment.capacity_environment(
+    @pipeline_check_context.selected_capacity(selected),
+  )
 }
 
 ///|
@@ -100,9 +122,17 @@ test "Program lexical profile resolution visits every producer and retains selec
     3,
   ).unwrap()
   assert_eq(@pipeline_check_context.operation_lexical_count(result), 3)
-  assert_true(physical_equal(@pipeline_check_context.operation_lexical_cells(result), cells))
   assert_true(
-    physical_equal(@pipeline_check_context.operation_lexical_profile(result).unwrap(), profile),
+    physical_equal(
+      @pipeline_check_context.operation_lexical_cells(result),
+      cells,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.operation_lexical_profile(result).unwrap(),
+      profile,
+    ),
   )
   for i in 0..<3 {
     let entry = @pipeline_check_context.operation_lexical_at(result, i).unwrap()
@@ -112,33 +142,69 @@ test "Program lexical profile resolution visits every producer and retains selec
   }
   let work = @pipeline_check_context.operation_lexical_work(result)
   assert_true(
-    @pipeline_check_context.check_program_operation_lexical(cells, Some(profile), work, 3) is Ok(_),
+    @pipeline_check_context.check_program_operation_lexical(
+      cells,
+      Some(profile),
+      work,
+      3,
+    )
+    is Ok(_),
   )
   assert_true(
-    @pipeline_check_context.check_program_operation_lexical(cells, Some(profile), work - 1, 3)
+    @pipeline_check_context.check_program_operation_lexical(
+      cells,
+      Some(profile),
+      work - 1,
+      3,
+    )
     is Err(BudgetExceeded),
   )
   assert_true(
-    @pipeline_check_context.check_program_operation_lexical(cells, Some(profile), work, 2)
+    @pipeline_check_context.check_program_operation_lexical(
+      cells,
+      Some(profile),
+      work,
+      2,
+    )
     is Err(BudgetExceeded),
   )
   assert_true(
-    @pipeline_check_context.check_program_operation_lexical(cells, Some(profile), -1, 3)
+    @pipeline_check_context.check_program_operation_lexical(
+      cells,
+      Some(profile),
+      -1,
+      3,
+    )
     is Err(InvalidLimits),
   )
   assert_true(
-    @pipeline_check_context.check_program_operation_lexical(cells, Some(profile), work, -1)
+    @pipeline_check_context.check_program_operation_lexical(
+      cells,
+      Some(profile),
+      work,
+      -1,
+    )
     is Err(InvalidLimits),
   )
   assert_true(@pipeline_check_context.operation_lexical_at(result, -1) is None)
   assert_true(@pipeline_check_context.operation_lexical_at(result, 3) is None)
   assert_true(
-    @pipeline_check_context.check_program_operation_lexical(cells, None, work, 3)
+    @pipeline_check_context.check_program_operation_lexical(
+      cells,
+      None,
+      work,
+      3,
+    )
     is Err(MissingArtifact(_)),
   )
   let foreign = lexical_artifact(lexical_cells(lexical_host(), true))
   assert_true(
-    @pipeline_check_context.check_program_operation_lexical(cells, Some(foreign), work, 3)
+    @pipeline_check_context.check_program_operation_lexical(
+      cells,
+      Some(foreign),
+      work,
+      3,
+    )
     is Err(ForeignEnvironment),
   )
 }
@@ -148,18 +214,33 @@ test "absent lexical selection is allowed only without lexical consumers" {
   let cells = lexical_cells(bound_profile(), false)
   assert_eq(
     @pipeline_check_context.operation_lexical_count(
-      @pipeline_check_context.check_program_operation_lexical(cells, None, 10000000, 0).unwrap(),
+      @pipeline_check_context.check_program_operation_lexical(
+        cells,
+        None,
+        10000000,
+        0,
+      ).unwrap(),
     ),
     0,
   )
   let ranking = lexical_cells(bound_profile(), true)
   assert_true(
-    @pipeline_check_context.check_program_operation_lexical(ranking, None, 10000000, 3)
+    @pipeline_check_context.check_program_operation_lexical(
+      ranking,
+      None,
+      10000000,
+      3,
+    )
     is Err(MissingProfile(0, 0, 2)),
   )
   let unused = lexical_cells(lexical_host(), false)
   assert_true(
-    @pipeline_check_context.check_program_operation_lexical(unused, None, 10000000, 0)
+    @pipeline_check_context.check_program_operation_lexical(
+      unused,
+      None,
+      10000000,
+      0,
+    )
     is Err(MissingArtifact(_)),
   )
   assert_true(
@@ -177,7 +258,12 @@ test "absent lexical selection is allowed only without lexical consumers" {
   )
   let malformed = lexical_cells(malformed_host, false)
   assert_true(
-    @pipeline_check_context.check_program_operation_lexical(malformed, None, 10000000, 0)
+    @pipeline_check_context.check_program_operation_lexical(
+      malformed,
+      None,
+      10000000,
+      0,
+    )
     is Err(Selection(InvalidComponent)),
   )
 }

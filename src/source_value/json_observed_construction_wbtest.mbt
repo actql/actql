@@ -64,8 +64,8 @@ test "observed Source quote keeps canonical Unicode escaped keys and original pa
     assert_true(
       json_source_geometry_construction_extent(
         actual,
-        Int::max(1, Int::min(actual.node_upper, selected.max_nodes)),
-        Int::max(1, Int::min(actual.depth_upper, selected.max_depth)),
+        Int32::max(1, Int32::min(actual.node_upper, selected.max_nodes)),
+        Int32::max(1, Int32::min(actual.depth_upper, selected.max_depth)),
       )
       is Some(_),
     )

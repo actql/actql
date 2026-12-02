@@ -1,7 +1,7 @@
 ///|
 fn core_contract_stage_environment_roots(
   b : CoreContractBuilder,
-  stage : Int,
+  stage : Int32,
 ) -> Unit raise CoreContractStop {
   // The retained identity already owns environment/policy admission,
   // including absent optional components. Never select by concrete values.
@@ -21,7 +21,7 @@ fn core_contract_stage_environment_roots(
 ///|
 fn core_contract_stage_semantic_roots(
   b : CoreContractBuilder,
-  stage : Int,
+  stage : Int32,
   semantics : @program_refs.StageSemantics,
 ) -> Unit raise CoreContractStop {
   for
@@ -50,9 +50,9 @@ fn core_contract_stage_semantic_roots(
 fn core_contract_pipeline_roots(
   b : CoreContractBuilder,
   pipeline : @pipeline.CheckedPipeline,
-  stage : Int,
-  visit : Int,
-  profile_checks? : ProgramOperationCalendar? = None,
+  stage : Int32,
+  visit : Int32,
+  profile_checks~ : ProgramOperationCalendar? = None,
 ) -> Unit raise CoreContractStop {
   for step in 0..<@pipeline.step_count(pipeline) {
     core_contract_charge(b)

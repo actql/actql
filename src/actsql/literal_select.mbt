@@ -2,18 +2,18 @@
 /// The initial ActSQL dialect accepts only SELECT signed-Int AS name clauses.
 /// Its output is a Program document; the common checker remains authoritative.
 pub(all) struct LiteralSelectLimits {
-  max_source_bytes : Int
-  max_columns : Int
-  max_program_bytes : Int
+  max_source_bytes : Int32
+  max_columns : Int32
+  max_program_bytes : Int32
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) enum LiteralSelectIssue {
   InvalidLimits
-  UnsupportedSyntax(Int)
-  DuplicateColumn(Int)
-  InvalidInteger(Int)
+  UnsupportedSyntax(Int32)
+  DuplicateColumn(Int32)
+  InvalidInteger(Int32)
   OutputLimit
 }
 
@@ -21,8 +21,8 @@ pub(all) enum LiteralSelectIssue {
 #derive(Eq, Debug)
 pub(all) struct LiteralColumnSource {
   name : String
-  literal_offset : Int
-  alias_offset : Int
+  literal_offset : Int32
+  alias_offset : Int32
 }
 
 ///|
@@ -35,17 +35,17 @@ pub(all) struct LiteralSelectProgram {
 ///|
 priv struct Token {
   text : String
-  offset : Int
+  offset : Int32
   integer : Bool
 }
 
 ///|
-fn letter(value : Int) -> Bool {
+fn letter(value : Int32) -> Bool {
   (value >= 65 && value <= 90) || (value >= 97 && value <= 122) || value == 95
 }
 
 ///|
-fn digit(value : Int) -> Bool {
+fn digit(value : Int32) -> Bool {
   value >= 48 && value <= 57
 }
 
@@ -113,7 +113,7 @@ fn lex(source : Bytes) -> Result[Array[Token], LiteralSelectIssue] {
 
 ///|
 fn emit_program(
-  columns : Array[(String, Int)],
+  columns : Array[(String, Int32)],
   program_id : String,
   limits : LiteralSelectLimits,
 ) -> Result[String, LiteralSelectIssue] {
@@ -231,7 +231,7 @@ pub fn compile_literal_select(
   if tokens.length() < 4 || tokens[0].text.to_lower() != "select" {
     return Err(UnsupportedSyntax(0))
   }
-  let columns : Array[(String, Int)] = []
+  let columns : Array[(String, Int32)] = []
   let sources : Array[LiteralColumnSource] = []
   let seen = Map([])
   let mut at = 1
@@ -240,7 +240,7 @@ pub fn compile_literal_select(
     if !tokens[at].integer {
       return Err(UnsupportedSyntax(number_at))
     }
-    let number : Int = @string.from_str(tokens[at].text) catch {
+    let number : Int32 = @string.from_str(tokens[at].text) catch {
       _ => return Err(InvalidInteger(number_at))
     }
     at += 1

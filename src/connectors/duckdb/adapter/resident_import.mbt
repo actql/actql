@@ -13,7 +13,7 @@ struct ResidentImport {
 /// A shadowed rowid cannot stand in for the physical ordinal.
 pub fn resident_import_scan_sql(
   imported : ResidentImport,
-  max_sql_bytes : Int,
+  max_sql_bytes : Int32,
 ) -> Result[String, NativeQueryIssue] {
   if !resident_import_available(imported) {
     return Err(InputUnavailable)
@@ -48,8 +48,8 @@ pub fn resident_import_scan_sql(
 pub fn resident_import_demand_scan_sql(
   imported : ResidentImport,
   input : @execution.ProducerRead,
-  column : Int,
-  max_sql_bytes : Int,
+  column : Int32,
+  max_sql_bytes : Int32,
 ) -> Result[String, NativeQueryIssue] {
   if !resident_import_available(imported) ||
     !@execution.producer_read_available(input) {
@@ -136,7 +136,7 @@ pub fn resident_import_matches_output(
 ///|
 pub fn resident_import_drop_sql(
   value : ResidentImport,
-  max_sql_bytes : Int,
+  max_sql_bytes : Int32,
 ) -> Result[String, NativeQueryIssue] {
   if max_sql_bytes < 0 {
     return Err(InvalidLimits)
@@ -156,8 +156,8 @@ pub fn resident_import_drop_sql(
 pub fn prepare_resident_import(
   storage : @execution.ProducerStorage,
   table : String,
-  max_columns : Int,
-  max_sql_bytes : Int,
+  max_columns : Int32,
+  max_sql_bytes : Int32,
 ) -> Result[ResidentImport, NativeQueryIssue] {
   if !@execution.producer_storage_available(storage) {
     return Err(InputUnavailable)
@@ -197,10 +197,10 @@ pub fn resident_import_insert_sql(value : ResidentImport) -> String {
 ///|
 pub fn resident_import_batch_insert_sql(
   value : ResidentImport,
-  requested_rows : Int,
-  max_parameters : Int,
-  max_sql_bytes : Int,
-) -> Result[(Int, String), NativeQueryIssue] {
+  requested_rows : Int32,
+  max_parameters : Int32,
+  max_sql_bytes : Int32,
+) -> Result[(Int32, String), NativeQueryIssue] {
   if !resident_import_available(value) {
     return Err(InputUnavailable)
   }
@@ -214,12 +214,12 @@ pub fn resident_import_batch_insert_sql(
 }
 
 ///|
-pub fn resident_import_row_count(value : ResidentImport) -> Int {
+pub fn resident_import_row_count(value : ResidentImport) -> Int32 {
   @execution.producer_storage_row_count(value.storage)
 }
 
 ///|
-pub fn resident_import_column_count(value : ResidentImport) -> Int {
+pub fn resident_import_column_count(value : ResidentImport) -> Int32 {
   @schema.field_count(@execution.producer_storage_schema(value.storage))
 }
 
@@ -254,8 +254,8 @@ pub fn resident_import_scalar_names(value : ResidentImport) -> Array[String]? {
 ///|
 pub fn resident_import_parameter(
   value : ResidentImport,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Result[PhysicalParameter, ValueIssue] {
   if !@execution.producer_storage_available(value.storage) {
     return Err(InputUnavailable)
@@ -281,8 +281,8 @@ pub fn resident_import_receiver_sql(
   imported : ResidentImport,
   input : @execution.ProducerRead,
   view : String,
-  max_entries : Int,
-  max_sql_bytes : Int,
+  max_entries : Int32,
+  max_sql_bytes : Int32,
 ) -> Result[String, NativeQueryIssue] {
   if max_entries < 0 || max_sql_bytes < 0 {
     return Err(InvalidLimits)
@@ -338,7 +338,7 @@ pub fn resident_import_receiver_sql(
 /// view to a later task sharing the same resident environment.
 pub fn resident_import_receiver_drop_sql(
   view : String,
-  max_sql_bytes : Int,
+  max_sql_bytes : Int32,
 ) -> Result[String, NativeQueryIssue] {
   if max_sql_bytes < 0 {
     return Err(InvalidLimits)

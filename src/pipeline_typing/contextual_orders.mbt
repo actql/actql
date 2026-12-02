@@ -14,8 +14,8 @@ pub enum ContextualOrder {
 struct ContextualOrders {
   pipeline : CheckedPipeline
   entries : Array[Array[ContextualOrder]]
-  work : Int
-  text : Int
+  work : Int32
+  text : Int32
 }
 
 ///|
@@ -23,9 +23,9 @@ struct ContextualOrders {
 /// Retains conditional evidence; does not discharge execution or capacity checks.
 pub fn resolve_contextual_orders(
   p : CheckedPipeline,
-  max_steps~ : Int,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  max_steps~ : Int32,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[ContextualOrders, Issue] {
   try {
     if max_steps < 0 || max_work < 0 || max_text_bytes < 0 {
@@ -144,14 +144,14 @@ pub fn contextual_orders_pipeline(v : ContextualOrders) -> CheckedPipeline {
 }
 
 ///|
-pub fn contextual_orders_count(v : ContextualOrders) -> Int {
+pub fn contextual_orders_count(v : ContextualOrders) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn contextual_orders_at(
   v : ContextualOrders,
-  index : Int,
+  index : Int32,
 ) -> Array[ContextualOrder]? {
   v.entries.get(index).map(entries => entries.copy())
 }
@@ -159,7 +159,7 @@ pub fn contextual_orders_at(
 ///|
 /// Number of retained resolutions for a local step, without copying its array.
 /// Invalid steps return None; a valid step without an order consumer returns 0.
-pub fn contextual_order_count(v : ContextualOrders, step : Int) -> Int? {
+pub fn contextual_order_count(v : ContextualOrders, step : Int32) -> Int32? {
   v.entries.get(step).map(entries => entries.length())
 }
 
@@ -167,13 +167,13 @@ pub fn contextual_order_count(v : ContextualOrders, step : Int) -> Int? {
 /// O(1); preserves the resolved handle and its conditional dependencies.
 pub fn contextual_order_at(
   v : ContextualOrders,
-  step : Int,
-  index : Int,
+  step : Int32,
+  index : Int32,
 ) -> ContextualOrder? {
   v.entries.get(step).bind(entries => entries.get(index))
 }
 
 ///|
-pub fn contextual_orders_usage(v : ContextualOrders) -> (Int, Int) {
+pub fn contextual_orders_usage(v : ContextualOrders) -> (Int32, Int32) {
   (v.work, v.text)
 }

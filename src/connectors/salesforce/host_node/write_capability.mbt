@@ -4,7 +4,7 @@ pub fn salesforce_prepare_write_capability(
   request : @catalog.SingleWriteRequest,
   runtime_bundle_cid : String,
   collection : Bool,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> @catalog.WriteCapabilityEvidence raise SalesforceCatalogBridgeIssue {
   match
     @catalog.prepare_write_capability_evidence(
@@ -42,7 +42,7 @@ pub fn salesforce_write_capability_body(
 #export_name("salesforceWriteCapabilityRoute")
 pub fn salesforce_write_capability_route(
   evidence : @catalog.WriteCapabilityEvidence,
-) -> Int {
+) -> Int32 {
   match @catalog.write_capability_route(evidence) {
     SerialRows => 0
     ContinueCollection => 1

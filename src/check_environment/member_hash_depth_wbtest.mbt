@@ -20,9 +20,9 @@ test "member hash retains the same completed depth without repeating its usage c
     max_depth: 10,
     max_members: 10,
   }
-  let depth : Ref[Int] = Ref(-1)
-  let calls : Ref[Int] = Ref(0)
-  let emitted : Ref[(Int, Int)?] = Ref(None)
+  let depth : Ref[Int32] = Ref(-1)
+  let calls : Ref[Int32] = Ref(0)
+  let emitted : Ref[(Int32, Int32)?] = Ref(None)
   let observe = (size, nodes) => {
     calls.val += 1
     emitted.val = Some((size, nodes))

@@ -53,7 +53,7 @@ pub(all) struct PublicationPayloadOwnership {
 ///|
 struct PublicationPayloadRecord {
   request : PublicationPayloadRequest
-  mut revision : Int
+  mut revision : Int32
   mut state : PublicationPayloadState
   mut ownership : PublicationPayloadOwnership?
   mut generation : PublicationPayloadGeneration?
@@ -66,7 +66,7 @@ struct PublicationPayloadRecord {
 ///|
 struct PublicationPayloadTransition {
   record : PublicationPayloadRecord
-  expected_revision : Int
+  expected_revision : Int32
   next_state : PublicationPayloadState
   next_ownership : PublicationPayloadOwnership?
   next_generation : PublicationPayloadGeneration?
@@ -82,12 +82,12 @@ struct PublicationPayloadTransition {
 /// closed ASCII grammar. Nesting it escapes only its quotes. Either record
 /// grammar adds at most four further CIDs, four UInt64 decimals, one
 /// Int64, one Int and fixed ASCII fields. Saved admission re-emits the body.
-pub let publication_payload_record_transport_bytes : Int = 2048
+pub let publication_payload_record_transport_bytes : Int32 = 2048
 
 ///|
 struct DurablePublicationPayloadRecord {
   request : PublicationPayloadRequest
-  revision : Int
+  revision : Int32
   state : PublicationPayloadState
   ownership : PublicationPayloadOwnership?
   generation : PublicationPayloadGeneration?
@@ -599,7 +599,7 @@ pub fn prepare_publication_payload_opaque_sealed(
 ///|
 pub fn prepare_publication_payload_reclaiming(
   record : PublicationPayloadRecord,
-  discovered_generation? : PublicationPayloadGeneration? = None,
+  discovered_generation~ : PublicationPayloadGeneration? = None,
 ) -> Result[PublicationPayloadTransition, PublicationPayloadIssue] {
   if record.state == Reclaimed ||
     record.state == Reclaiming ||
@@ -892,7 +892,7 @@ pub fn publication_payload_record_state(
 ///|
 pub fn publication_payload_record_revision(
   record : PublicationPayloadRecord,
-) -> Int {
+) -> Int32 {
   record.revision
 }
 
@@ -973,7 +973,7 @@ fn parse_state(value : String) -> PublicationPayloadState raise PayloadStop {
 ///|
 fn emit_payload_record(
   request : PublicationPayloadRequest,
-  revision : Int,
+  revision : Int32,
   state : PublicationPayloadState,
   ownership : PublicationPayloadOwnership?,
   generation : PublicationPayloadGeneration?,
@@ -1113,7 +1113,7 @@ pub fn publication_payload_transition_durable_json(
 ///|
 pub fn publication_payload_transition_expected_revision(
   transition : PublicationPayloadTransition,
-) -> Int {
+) -> Int32 {
   transition.expected_revision
 }
 
@@ -1457,7 +1457,7 @@ pub fn restore_durable_publication_payload_record(
 ///|
 pub fn durable_publication_payload_record_revision(
   durable : DurablePublicationPayloadRecord,
-) -> Int {
+) -> Int32 {
   durable.revision
 }
 

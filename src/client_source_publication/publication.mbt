@@ -76,7 +76,7 @@ fn bind_published_query_parts_with_reader(
   publication : String,
   declarations : String?,
   read : (String) -> @decode.Cursor raise PublicationStop,
-  admission? : PublicationEnvironmentAdmission? = None,
+  admission~ : PublicationEnvironmentAdmission? = None,
 ) -> Result[
   (
     @query_program.Context,
@@ -257,7 +257,7 @@ fn client_source_context_from_root(
   environment : @program_check.CheckEnvironment,
   root : @decode.Cursor,
   declarations : String?,
-  admission? : PublicationEnvironmentAdmission? = None,
+  admission~ : PublicationEnvironmentAdmission? = None,
 ) -> (@query_program.Context, @program_check.PreparedSourceCatalog) raise PublicationStop {
   let environment_cid = @program_check.checking_environment_cid(environment)
   if source_publication_text(root, "environmentCid") != environment_cid {
@@ -535,12 +535,12 @@ fn source_publication_input(
   resource : String,
   view : String,
   request : @decode.Cursor?,
-  max_bytes? : Int = 1048576,
+  max_bytes~ : Int32 = 1048576,
 ) -> @decode.Cursor raise PublicationStop {
   try {
     // Preserve the old absent-request bounds, including its failure behavior.
     let (bytes, nodes, depth) = if request is None {
-      (Int::min(max_bytes, 16384), 32, 8)
+      (Int32::min(max_bytes, 16384), 32, 8)
     } else {
       let measure = @encode.measuring_writer(max_bytes, 16384, 32)
       emit_source_publication_input(measure, connector, resource, view, request)

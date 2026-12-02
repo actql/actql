@@ -34,9 +34,9 @@ pub(all) enum SourceRepresentationExtentIssue {
 
 ///|
 priv enum SourceRepresentationFrame {
-  Visit(Node, Int)
-  ArrayNext(Array[Node], Int, Int)
-  ObjectNext(Array[Field], Int, Int)
+  Visit(Node, Int32)
+  ArrayNext(Array[Node], Int32, Int32)
+  ObjectNext(Array[Field], Int32, Int32)
 }
 
 ///|
@@ -47,9 +47,9 @@ priv enum SourceRepresentationFrame {
 /// Parser buffers, indexed decoder trees and returned facts remain separate.
 pub fn representation_extent(
   root : Node,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
 ) -> Result[SourceRepresentationExtent, SourceRepresentationExtentIssue] {
   if max_nodes < 1 || max_depth < 0 || max_utf16_units < 0 {
     return Err(InvalidLimits)

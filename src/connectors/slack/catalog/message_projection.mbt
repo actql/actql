@@ -1,8 +1,8 @@
 ///|
 pub(all) struct SlackMessageProjectionLimits {
-  max_rows : Int
-  max_occurrences : Int
-  max_work : Int
+  max_rows : Int32
+  max_occurrences : Int32
+  max_work : Int32
   comparison : @admitted.Limits
 }
 
@@ -22,17 +22,17 @@ pub struct SlackMessageProjection {
 ///|
 priv struct SlackMessageProjectionWork {
   limits : SlackMessageProjectionLimits
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
 priv struct SlackMessageOccurrence {
   page : SlackMessagePage
-  index : Int
+  index : Int32
 }
 
 ///|
-fn projection_spend(work : SlackMessageProjectionWork, amount : Int) -> Bool {
+fn projection_spend(work : SlackMessageProjectionWork, amount : Int32) -> Bool {
   if amount < 0 || amount > work.remaining {
     return false
   }
@@ -336,7 +336,7 @@ pub fn coalesce_slack_message_originals(
 ///|
 pub fn slack_message_projection_row_count(
   projection : SlackMessageProjection,
-) -> Int {
+) -> Int32 {
   projection.rows.length()
 }
 
@@ -344,9 +344,9 @@ pub fn slack_message_projection_row_count(
 pub fn slack_message_projection_rows_wire(
   projection : SlackMessageProjection,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, SlackMessagePageIssue] {
   message_rows_wire(projection.rows, names, max_bytes, max_nodes, max_depth)
 }

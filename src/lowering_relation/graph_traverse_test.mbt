@@ -187,8 +187,8 @@ test "current TRAIL prepares label and selector names under exact entry and name
     is Err(
       @lowering_relation.GraphTraverseFailure(
         0,
-        @lowering_relation.GraphTraversePreparationLimit
-      )
+        @lowering_relation.GraphTraversePreparationLimit,
+      ),
     ),
   )
   assert_true(
@@ -200,8 +200,8 @@ test "current TRAIL prepares label and selector names under exact entry and name
     is Err(
       @lowering_relation.GraphTraverseFailure(
         0,
-        @lowering_relation.GraphTraversePreparationLimit
-      )
+        @lowering_relation.GraphTraversePreparationLimit,
+      ),
     ),
   )
 }

@@ -26,19 +26,19 @@ priv struct BoundedIntervalState {
   left : ProducerRead
   right : ProducerRead
   kernel : @lower.PreparedIntervalJoin
-  keys : Array[(Int, Int)]
-  mut left_operand : (Int, Int?)
-  mut right_operand : (Int, Int)
-  columns : Array[(Bool, Int)]
+  keys : Array[(Int32, Int32)]
+  mut left_operand : (Int32, Int32?)
+  mut right_operand : (Int32, Int32)
+  columns : Array[(Bool, Int32)]
   mut metadata_index : Int64
-  mut metadata_left : Int
+  mut metadata_left : Int32
   mut metadata_lookup : ChargedRowMetadataLookup?
   output_schema : @schema.Schema
   kind : @join.Kind
   overlap : Bool
   timestamp : Bool
   search_ceiling : Int64
-  output_ceiling : Int
+  output_ceiling : Int32
   control : ControlBudget
   workspace : RowWorkspace
   admitted_limits : @admitted.Limits
@@ -53,16 +53,16 @@ priv struct BoundedIntervalState {
   mut right_starts : Array[Int64]
   mut right_ends : Array[Int64]
   mut phase : BoundedIntervalPhase
-  mut left_row : Int
-  mut right_row : Int
-  mut key_index : Int
+  mut left_row : Int32
+  mut right_row : Int32
+  mut key_index : Int32
   mut comparison : BoundedCompleteValueComparison?
   mut matched : Bool
   mut visited : Int64
-  mut emitted : Int
-  mut emit_right : Int?
+  mut emitted : Int32
+  mut emit_right : Int32?
   mut emit_continuation : IntervalEmitContinuation
-  mut column : Int
+  mut column : Int32
   mut output_row : Array[Value]
   mut checked_row : Array[@admitted.Value]
   mut output_recheck : @admitted.RecheckCursor?
@@ -97,20 +97,20 @@ pub enum BoundedIntervalJoinPoll {
   BoundedIntervalJoinFailed(
     BoundedIntervalJoinIssue,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   BoundedIntervalJoinStopped(
     @bounded.StopReason,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
 }
 
 ///|
 fn bounded_interval_failure(
   issue : BoundedIntervalJoinIssue,
-  progress : Int,
-  work : Int,
+  progress : Int32,
+  work : Int32,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedIntervalJoinIssue] {
   @bounded.Failed(issue, progress, work)
 }
@@ -163,7 +163,7 @@ fn bounded_interval_compare_key(
   state : BoundedIntervalState,
   left : Value,
   right : Value,
-) -> Result[Int?, RowIssue] {
+) -> Result[Int32?, RowIssue] {
   if state.comparison is None &&
     left is Text(a) &&
     right is Text(b) &&
@@ -200,7 +200,7 @@ fn bounded_interval_inputs_available(state : BoundedIntervalState) -> Bool {
 ///|
 fn bounded_interval_schedule_output(
   state : BoundedIntervalState,
-  right : Int?,
+  right : Int32?,
   continuation : IntervalEmitContinuation,
 ) -> Bool {
   if state.emitted >= state.output_ceiling {
@@ -218,7 +218,7 @@ fn bounded_interval_schedule_output(
 ///|
 fn bounded_interval_step(
   state : BoundedIntervalState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedIntervalJoinIssue] {
   let mut used = 0
@@ -752,12 +752,12 @@ pub fn start_bounded_interval_join(
   generated : GeneratedSequence,
   left : ProducerRead,
   right : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedIntervalJoinExecution, BoundedIntervalJoinIssue] {
   if max_rows < 0 ||
     max_work < 0 ||
@@ -940,7 +940,7 @@ pub fn start_bounded_interval_join(
 ///|
 pub fn advance_bounded_interval_join(
   value : BoundedIntervalJoinExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedIntervalJoinPoll, BoundedIntervalJoinIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

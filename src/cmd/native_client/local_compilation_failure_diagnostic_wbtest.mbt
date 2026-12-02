@@ -1,6 +1,6 @@
 ///|
 test "compilation diagnostics preserve typed original resource refusal" {
-  let fields : Map[Int, Int64] = Map([])
+  let fields : Map[Int32, Int64] = Map([])
   let tag = local_compilation_preparation_tag(
     @local_values.Capacity(Resource(ExecutionLimit)),
     (tag, value) => fields[tag] = value,
@@ -14,7 +14,7 @@ test "compilation diagnostics preserve typed original resource refusal" {
 test "compilation diagnostics distinguish constructor limits ownership and work" {
   assert_eq(local_compilation_plan_tag(@run_host.InvalidLimits), 1L)
   assert_eq(local_compilation_plan_tag(@run_host.Encoding), 8L)
-  let fields : Map[Int, Int64] = Map([])
+  let fields : Map[Int32, Int64] = Map([])
   let emit = (tag, value) => fields[tag] = value
   assert_eq(
     local_compilation_preparation_tag(@local_values.WrongPhase, emit),

@@ -1,8 +1,15 @@
 ///|
 test "GoogleSQL replacement consumes one digit and preserves literal scalars" {
-  let checked = @regex_replacement.parse("$\r\ne\u{0301}\\0\\12\\\\a", limits(), syntax=GoogleSql).unwrap()
+  let checked = @regex_replacement.parse(
+    "$\r\ne\u{0301}\\0\\12\\\\a",
+    limits(),
+    syntax=GoogleSql,
+  ).unwrap()
   assert_eq(@regex_replacement.part_count(checked), 4)
-  assert_eq(@regex_replacement.part_at(checked, 0), Some(Literal("$\r\ne\u{0301}")))
+  assert_eq(
+    @regex_replacement.part_at(checked, 0),
+    Some(Literal("$\r\ne\u{0301}")),
+  )
   assert_eq(@regex_replacement.part_at(checked, 1), Some(Capture(0)))
   assert_eq(@regex_replacement.part_at(checked, 2), Some(Capture(1)))
   assert_eq(@regex_replacement.part_at(checked, 3), Some(Literal("2\\a")))
@@ -22,7 +29,8 @@ test "GoogleSQL replacement consumes one digit and preserves literal scalars" {
 test "GoogleSQL replacement rejects invalid escapes and seals a separate preimage" {
   for (text, at) in [("\\", 0), ("abc\\x", 3), ("\\é", 0)] {
     assert_true(
-      @regex_replacement.parse(text, limits(), syntax=GoogleSql) is Err(InvalidReplacement(offset)) &&
+      @regex_replacement.parse(text, limits(), syntax=GoogleSql)
+      is Err(InvalidReplacement(offset)) &&
       offset == at,
     )
   }

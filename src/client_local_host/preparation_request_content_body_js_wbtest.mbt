@@ -2,10 +2,10 @@
 // Actual authored keyed Source/SERIALIZE Program enters the original Request
 // checker and compiler. Provider, Store and physical backing are not executed.
 fn request_content_compile_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
   (
     SplitKeyedContentLimitsFixture,
@@ -38,10 +38,10 @@ fn request_content_compile_fixture(
 
 ///|
 fn request_content_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
   ClientInstalledManagedKeyedPreparation,
   @publication_host.ClientRequestIdentity,

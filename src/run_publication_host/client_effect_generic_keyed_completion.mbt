@@ -70,9 +70,9 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
   metadata_delete_by : String,
   metadata_policy : String,
   clock_contract : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract, ClientKeyedRequestIssue] {
   guard max_bytes > 0 &&
     max_nodes > 0 &&
@@ -157,7 +157,7 @@ pub fn prepare_client_effect_keyed_generic_source_metadata(
       }
       let constructed = with_keyed_protocol_construction(
         lookup,
-        Int::max(1, shape.bytes),
+        Int32::max(1, shape.bytes),
         shape.nodes.to_int64(),
         max_nodes,
         max_depth,
@@ -370,9 +370,9 @@ pub fn finish_client_effect_keyed_generic_publication_input(
   parent : ClientEffectKeyedOriginal,
   lookup : ClientKeyedLookupInput,
   observed_at : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@execution.SuppliedRelationRead, ClientKeyedRequestIssue] {
   guard parent.generic is Some(state) &&
     physical_equal(state.lookup, lookup) &&
@@ -427,9 +427,9 @@ pub fn finish_client_effect_keyed_generic_publication_input(
 fn prepare_client_effect_keyed_generic_completion(
   lookup : ClientKeyedLookupInput,
   observed_at : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   guard lookup.identifying &&
     !lookup.closed &&

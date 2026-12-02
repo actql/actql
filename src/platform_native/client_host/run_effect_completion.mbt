@@ -117,7 +117,7 @@ fn NativeClientRunJournal::require_current_file_effect_settlement_locked(
   self : Self,
   claim : NativeClientEffectResumeClaim,
   now : Int64,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard self.transaction_active else { return Err(CustodyLost) }
   match self.effect_resume_fence_locked(claim, now, reads~) {
@@ -150,7 +150,7 @@ fn NativeClientRunJournal::finish_file_effect_resume_locked(
   guard @scalar.admit_utf8_length(state_wire, 65536) is Ok(bytes) && bytes > 0 else {
     return Err(Checkpoint(InvalidMaterial))
   }
-  let nodes = Int::min(bytes, 4096)
+  let nodes = Int32::min(bytes, 4096)
   if run_metadata_construction(self.database, reads) is Some(reserve) {
     guard @publication.run_state_observation_construction_inventory(
         bytes, nodes, 64,

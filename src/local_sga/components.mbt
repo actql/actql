@@ -29,8 +29,8 @@ priv enum ComponentsPhase {
 ///|
 priv struct ComponentsState {
   source : GraphReadSource
-  node_count : Int
-  edge_count : Int
+  node_count : Int32
+  edge_count : Int32
   schema : @schema.Schema
   value_limits : @value.Limits
   strong : Bool
@@ -40,44 +40,44 @@ priv struct ComponentsState {
   accepted : Ref[Bool]
   port : @execution.TrustedOutputPort[Unit]
   mut phase : ComponentsPhase
-  mut index : Int
-  mut component_index : Int
-  mut active_component : Int
-  out_degree : Array[Int]
-  in_degree : Array[Int]
-  out_start : Array[Int]
-  in_start : Array[Int]
-  out_cursor : Array[Int]
-  in_cursor : Array[Int]
-  out_edges : Array[Int]
-  in_edges : Array[Int]
+  mut index : Int32
+  mut component_index : Int32
+  mut active_component : Int32
+  out_degree : Array[Int32]
+  in_degree : Array[Int32]
+  out_start : Array[Int32]
+  in_start : Array[Int32]
+  out_cursor : Array[Int32]
+  in_cursor : Array[Int32]
+  out_edges : Array[Int32]
+  in_edges : Array[Int32]
   visited : Array[Bool]
-  component : Array[Int]
-  component_size : Array[Int]
-  component_min : Array[Int]
-  finish_order : Array[Int]
-  stack_nodes : Array[Int]
-  stack_positions : Array[Int]
-  selected : Array[Int]
-  scratch : Array[Int?]
-  mut width : Int
-  mut run_start : Int
-  mut middle : Int
-  mut run_end : Int
-  mut left_index : Int
-  mut right_index : Int
-  mut merge_index : Int
-  mut copy_index : Int
-  mut candidate : Int
-  mut column : Int
+  component : Array[Int32]
+  component_size : Array[Int32]
+  component_min : Array[Int32]
+  finish_order : Array[Int32]
+  stack_nodes : Array[Int32]
+  stack_positions : Array[Int32]
+  selected : Array[Int32]
+  scratch : Array[Int32?]
+  mut width : Int32
+  mut run_start : Int32
+  mut middle : Int32
+  mut run_end : Int32
+  mut left_index : Int32
+  mut right_index : Int32
+  mut merge_index : Int32
+  mut copy_index : Int32
+  mut candidate : Int32
+  mut column : Int32
   mut values : Array[@value.CheckedValue]
   mut value_recheck : @value.RecheckCursor?
   mut key_comparison : @value.BoundedKeyComparison?
-  mut key_name_position : Int
+  mut key_name_position : Int32
   mut key_name_done : Bool
-  mut key_component : Int
-  mut compare_part : Int
-  mut control_work_remaining : Int
+  mut key_component : Int32
+  mut compare_part : Int32
+  mut control_work_remaining : Int32
 }
 
 ///|
@@ -89,8 +89,8 @@ struct ComponentsExecution {
   ]
   mut token : @bounded.Token?
   accepted : Ref[Bool]
-  max_noninterruptible_value_nodes : Int
-  max_noninterruptible_value_bytes : Int
+  max_noninterruptible_value_nodes : Int32
+  max_noninterruptible_value_bytes : Int32
 }
 
 ///|
@@ -99,7 +99,7 @@ pub enum ComponentsPoll {
   ComponentsComplete(
     @execution.CompletedOutput,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   ComponentsFailed(ComponentsIssue, progress~ : Int64, work~ : Int64)
   ComponentsStopped(@bounded.StopReason, progress~ : Int64, work~ : Int64)
@@ -120,7 +120,7 @@ pub(all) enum ComponentsIssue {
 }
 
 ///|
-fn checked_components_add(left : Int, right : Int) -> Int? {
+fn checked_components_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -129,7 +129,7 @@ fn checked_components_add(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn checked_components_multiply(left : Int, right : Int) -> Int? {
+fn checked_components_multiply(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || (left != 0 && right > 2147483647 / left) {
     None
   } else {
@@ -139,12 +139,12 @@ fn checked_components_multiply(left : Int, right : Int) -> Int? {
 
 ///|
 fn components_workspace(
-  nodes : Int,
-  edges : Int,
-  width : Int,
-  value_depth : Int,
-  value_nodes : Int,
-) -> Int? {
+  nodes : Int32,
+  edges : Int32,
+  width : Int32,
+  value_depth : Int32,
+  value_nodes : Int32,
+) -> Int32? {
   if value_depth < 0 || value_nodes < 0 {
     return None
   }
@@ -153,7 +153,7 @@ fn components_workspace(
     checked_components_add(node_slots, edge_slots) is Some(graph_slots) &&
     checked_components_add(graph_slots, width) is Some(value_slots) &&
     checked_components_add(value_slots, 2) is Some(offset_slots) &&
-    checked_components_add(Int::min(value_depth, value_nodes), 1)
+    checked_components_add(Int32::min(value_depth, value_nodes), 1)
     is Some(cursor_slots) &&
     checked_components_add(offset_slots, cursor_slots) is Some(total) else {
     return None
@@ -162,11 +162,15 @@ fn components_workspace(
 }
 
 ///|
-fn capped_components_run_end(start : Int, width : Int, count : Int) -> Int {
-  if start > count - Int::min(width, count) {
+fn capped_components_run_end(
+  start : Int32,
+  width : Int32,
+  count : Int32,
+) -> Int32 {
+  if start > count - Int32::min(width, count) {
     count
   } else {
-    Int::min(start + width, count)
+    Int32::min(start + width, count)
   }
 }
 
@@ -181,9 +185,9 @@ fn reset_components_comparison(state : ComponentsState) -> Unit {
 ///|
 fn compare_component_identity_step(
   state : ComponentsState,
-  left : Int,
-  right : Int,
-) -> Result[Int?, ComponentsIssue] {
+  left : Int32,
+  right : Int32,
+) -> Result[Int32?, ComponentsIssue] {
   guard graph_read_definition(state.source) is Some(profile) &&
     graph_read_node_definition(state.source, left) is Some(left_definition) &&
     graph_read_node_definition(state.source, right) is Some(right_definition) &&
@@ -264,9 +268,9 @@ fn compare_component_identity_step(
 ///|
 fn compare_component_nodes_step(
   state : ComponentsState,
-  left : Int,
-  right : Int,
-) -> Result[Int?, ComponentsIssue] {
+  left : Int32,
+  right : Int32,
+) -> Result[Int32?, ComponentsIssue] {
   guard state.component.get(left) is Some(left_component) &&
     state.component.get(right) is Some(right_component) &&
     state.component_min.get(left_component) is Some(left_min) &&
@@ -342,8 +346,8 @@ fn merge_components(state : ComponentsState) -> Unit {
 ///|
 fn push_component_node(
   state : ComponentsState,
-  node : Int,
-  component : Int,
+  node : Int32,
+  component : Int32,
 ) -> Result[Unit, ComponentsIssue] {
   guard state.component.get(node) is Some(existing) && existing < 0 else {
     return Err(InvalidComponentsKernel)
@@ -358,9 +362,9 @@ fn push_component_node(
 ///|
 fn first_pass_neighbor(
   state : ComponentsState,
-  node : Int,
-  offset : Int,
-) -> Int? {
+  node : Int32,
+  offset : Int32,
+) -> Int32? {
   let start = state.out_start[node]
   let end = state.out_start[node + 1]
   if offset < end - start {
@@ -373,9 +377,9 @@ fn first_pass_neighbor(
 ///|
 fn component_neighbor(
   state : ComponentsState,
-  node : Int,
-  offset : Int,
-) -> Int? {
+  node : Int32,
+  offset : Int32,
+) -> Int32? {
   let incoming_start = state.in_start[node]
   let incoming_end = state.in_start[node + 1]
   if state.strong {
@@ -409,7 +413,7 @@ fn charge_components_work(state : ComponentsState) -> Bool {
 ///|
 fn components_step(
   state : ComponentsState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@execution.CompletedOutput, ComponentsIssue] {
   let mut used = 0
@@ -933,18 +937,18 @@ fn start_components_source(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
   source : GraphReadSource,
   schema : @schema.Schema,
   strong : Bool,
   authored : Int64?,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit : Int,
+  control_work_limit : Int32,
 ) -> Result[ComponentsExecution, ComponentsIssue] {
   guard graph_read_node_count(source) is Some(nodes) &&
     graph_read_edge_count(source) is Some(edges) else {
@@ -1123,15 +1127,15 @@ pub fn start_components(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @graph.ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[ComponentsExecution, ComponentsIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -1173,15 +1177,15 @@ pub fn start_components_view(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @lifecycle.ProducerView,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[ComponentsExecution, ComponentsIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -1226,21 +1230,21 @@ pub fn start_components_view(
 ///|
 pub fn components_max_noninterruptible_value_nodes(
   value : ComponentsExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_nodes
 }
 
 ///|
 pub fn components_max_noninterruptible_value_bytes(
   value : ComponentsExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_bytes
 }
 
 ///|
 pub fn advance_components(
   value : ComponentsExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[ComponentsPoll, ComponentsIssue] {
   guard value.token is Some(token) else {
     return Err(ComponentsExecutionIssue(@bounded.Terminal))

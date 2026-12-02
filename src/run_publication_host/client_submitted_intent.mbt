@@ -6,12 +6,12 @@ struct ClientSubmittedIntent {
   wire : String
   // Exact byte count from the SAME canonical text emission. Journal
   // inventory must not allocate another complete UTF8 body just to count it.
-  wire_bytes : Int
+  wire_bytes : Int32
   cid : String
   // Closed original choices: bit0 commit stop, bit1 read-only, bit2 Debug,
   // high bits count before-Run breakpoints. The original wire keeps their order.
   // Replace two scalar flags with one word; no new Normal holder/Option.
-  choices : Int
+  choices : Int32
 }
 
 ///|
@@ -143,7 +143,7 @@ pub fn client_submitted_intent_execution_profile(
 /// Bounded geometry of the ordered before-Run marks in the admitted wire.
 pub fn client_submitted_intent_entry_breakpoint_count(
   value : ClientSubmittedIntent,
-) -> Int {
+) -> Int32 {
   value.choices >> 3
 }
 
@@ -173,7 +173,7 @@ pub fn client_submitted_intent_breakpoint_map_matches(
 /// Copy a single checked Step identity after the caller funds profile issuance.
 pub fn client_submitted_intent_breakpoint_step(
   value : ClientSubmittedIntent,
-  index : Int,
+  index : Int32,
 ) -> String? {
   guard index >= 0 &&
     index < client_submitted_intent_entry_breakpoint_count(value) else {
@@ -185,7 +185,7 @@ pub fn client_submitted_intent_breakpoint_step(
 ///|
 fn submitted_breakpoint_step_view(
   value : ClientSubmittedIntent,
-  index : Int,
+  index : Int32,
 ) -> StringView {
   let start = submitted_breakpoint_array_prefix.length() + 74 * index + 1
   value.wire[start:start + 71]
@@ -232,9 +232,9 @@ pub fn client_submitted_intent_effect_compatible(
 ///|
 pub fn prepare_client_submitted_intent(
   body : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientSubmittedIntent, ClientSubmittedIntentIssue] {
   prepare_client_submitted_intent_originals(
     body,
@@ -252,9 +252,9 @@ pub fn prepare_client_submitted_intent(
 /// remain separate. No caller-supplied cursor or claimed identity is accepted.
 pub fn prepare_client_submitted_input_parts(
   body : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   tree_limits : @decode.Limits,
 ) -> Result[
   (ClientSubmittedIntent, @canonical.CanonicalValue, @decode.Cursor),
@@ -273,9 +273,9 @@ pub fn prepare_client_submitted_input_parts(
 ///|
 fn prepare_client_submitted_input_parts_with_reader(
   body : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   tree_limits : @decode.Limits,
   read : (Bytes, @source.ParseLimits) -> Result[
     @source.Node,
@@ -320,9 +320,9 @@ fn prepare_client_submitted_input_parts_with_reader(
 // original parsed facts to the immediate synchronous preparation caller.
 fn prepare_client_submitted_intent_originals(
   body : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   retain_source : Bool,
   read : (Bytes, @source.ParseLimits) -> Result[
     @source.Node,
@@ -385,9 +385,9 @@ fn prepare_client_submitted_intent_originals(
 // The caller has admitted the canonical value under the same limits.
 fn prepare_client_submitted_intent_value(
   value : @canonical.CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientSubmittedIntent, ClientSubmittedIntentIssue] {
   let stop_before_commit = match @canonical.object_field(value, "stopBefore") {
     None => false
@@ -467,7 +467,9 @@ fn prepare_client_submitted_intent_value(
 }
 
 ///|
-fn submitted_entry_breakpoint_count(value : @canonical.CanonicalValue) -> Int? {
+fn submitted_entry_breakpoint_count(
+  value : @canonical.CanonicalValue,
+) -> Int32? {
   guard @canonical.object_field_count(value) == Some(2) &&
     @canonical.object_field(value, "logical_map_cid")
     is Some(@canonical.String(map)) &&
@@ -497,10 +499,10 @@ fn submitted_entry_breakpoint_count(value : @canonical.CanonicalValue) -> Int? {
 pub fn[T] prepare_captured_client_submitted_intent(
   input : T,
   reader : @source.JsonDataReader[T],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_key_units_out? : Ref[Int]? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_key_units_out~ : Ref[Int32]? = None,
 ) -> Result[ClientSubmittedIntent, ClientSubmittedIntentIssue] {
   if !valid_client_submitted_intent_limits(max_bytes, max_nodes, max_depth) {
     return Err(InvalidLimits)
@@ -525,10 +527,10 @@ pub fn[T] prepare_captured_client_submitted_intent(
 fn[T] captured_client_submitted_intent_value(
   input : T,
   reader : @source.JsonDataReader[T],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_key_units_out? : Ref[Int]? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_key_units_out~ : Ref[Int32]? = None,
 ) -> Result[@canonical.CanonicalValue, ClientSubmittedIntentIssue] {
   let parsed = match
     @source.admit_captured_json(
@@ -563,9 +565,9 @@ fn[T] captured_client_submitted_intent_value(
 ///|
 // One representation-headroom rule for every entrance to this identity law.
 fn valid_client_submitted_intent_limits(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   max_bytes >= 1 &&
   max_bytes <= 2147483519 &&

@@ -22,13 +22,13 @@ pub struct CalendarExecutionCheck {
 ///|
 fn calendar_execution_check(
   site : OperationRequirementSite,
-  occurrence : Int,
+  occurrence : Int32,
   entries : Array[OperationRequirementSite],
   states : Array[OperationResolutionState],
   selection : OperationCalendarResolution?,
   policy : @policy.Policy,
-  max_work : Int,
-) -> (Result[OperationExecutionCheck?, OperationResolutionIndexIssue], Int) {
+  max_work : Int32,
+) -> (Result[OperationExecutionCheck?, OperationResolutionIndexIssue], Int32) {
   guard site.requirement is @pipeline.CalendarRequirement(pending) else {
     return (Ok(None), 0)
   }

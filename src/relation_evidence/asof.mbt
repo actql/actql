@@ -400,12 +400,12 @@ pub fn asof_input_records(
 }
 
 ///|
-pub fn asof_projection_count(v : CheckedAsOf) -> Int {
+pub fn asof_projection_count(v : CheckedAsOf) -> Int32 {
   v.projection.length()
 }
 
 ///|
-pub fn asof_projection_at(v : CheckedAsOf, index : Int) -> @join.Projection? {
+pub fn asof_projection_at(v : CheckedAsOf, index : Int32) -> @join.Projection? {
   v.projection.get(index)
 }
 
@@ -485,7 +485,7 @@ pub fn asof_pending_validations(v : CheckedAsOf) -> Array[@join.Obligation] {
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn asof_pending_validation_count(v : CheckedAsOf) -> Int {
+pub fn asof_pending_validation_count(v : CheckedAsOf) -> Int32 {
   v.pending.length()
 }
 
@@ -493,7 +493,7 @@ pub fn asof_pending_validation_count(v : CheckedAsOf) -> Int {
 /// O(1); invalid indices return None. Retains authored obligation order.
 pub fn asof_pending_validation_at(
   v : CheckedAsOf,
-  index : Int,
+  index : Int32,
 ) -> @join.Obligation? {
   v.pending.get(index)
 }

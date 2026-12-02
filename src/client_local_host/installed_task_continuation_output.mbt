@@ -22,7 +22,7 @@ pub struct InstalledTaskContinuationOutput {
 ///|
 pub fn installed_task_continuation_output_parts(
   value : InstalledTaskContinuationOutput,
-) -> (String, String, String, Int, String, Int) {
+) -> (String, String, String, Int32, String, Int32) {
   (
     value.manifest_cid,
     value.manifest,
@@ -41,7 +41,7 @@ pub fn installed_task_continuation_relation_receiver(
   owner : ClientInstalledManagedRun,
   profile : ClientCheckedRelationSampleProfile,
   captured : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   step_id : String,
   output_port_id : String,
   carrier_cid : String,
@@ -74,7 +74,7 @@ pub fn installed_task_continuation_relation_receiver(
 let installed_task_continuation_manifest_nodes = 20
 
 ///|
-fn installed_task_continuation_manifest_backing(bytes : Int) -> Int64? {
+fn installed_task_continuation_manifest_backing(bytes : Int32) -> Int64? {
   guard @encode.text_writer_construction_inventory(
       bytes, installed_task_continuation_manifest_nodes, 3,
     )
@@ -108,7 +108,7 @@ fn installed_task_continuation_manifest(
   namespace_id : String,
   port : (String, String, String),
   value : @strategy.CapturedContinuationRelation,
-  bytes : Int,
+  bytes : Int32,
 ) -> InstalledTaskContinuationOutput? {
   let (step, port_id, carrier) = port
   let compiled = @publication_host.client_compiled_run_plan(profile.compiled)
@@ -202,7 +202,7 @@ pub fn[T] with_installed_task_continuation_output(
   owner : ClientInstalledManagedRun,
   profile : ClientCheckedRelationSampleProfile,
   cut : @strategy.CapturedTaskContinuation,
-  task : Int,
+  task : Int32,
   completed : @execution.ManagedCompletedOutput[T],
   original : @execution.CompletedOutput,
   require_current : () -> Bool,
@@ -237,7 +237,7 @@ fn with_installed_task_continuation_relation(
   owner : ClientInstalledManagedRun,
   profile : ClientCheckedRelationSampleProfile,
   cut : @strategy.CapturedTaskContinuation,
-  task : Int,
+  task : Int32,
   require_current : () -> Bool,
   consume : (InstalledTaskContinuationOutput, () -> Bool) -> Bool,
   read : (
@@ -313,7 +313,7 @@ pub fn[T] with_installed_task_continuation_driver_output(
   owner : ClientInstalledManagedRun,
   profile : ClientCheckedRelationSampleProfile,
   cut : @strategy.CapturedTaskContinuation,
-  task : Int,
+  task : Int32,
   operations : @local_driver.LocalManagedDispatchOperations[T],
   require_current : () -> Bool,
   limits : @strategy.CapturedContinuationRelationLimits,
@@ -353,17 +353,17 @@ pub fn[T] visit_installed_task_continuation_cut(
   owner : ClientInstalledManagedRun,
   profile : ClientCheckedRelationSampleProfile,
   captured : @strategy.CapturedDAG,
-  start_revision : Int,
-  control_revision : Int,
-  committed_generation : Int,
+  start_revision : Int32,
+  control_revision : Int32,
+  committed_generation : Int32,
   step_id : String,
   next_step_id : String,
-  max_work : Int,
+  max_work : Int32,
   limits : @strategy.CapturedContinuationRelationLimits,
   require_current : () -> Bool,
-  driver : (Int) -> @local_driver.LocalManagedDispatchOperations[T]?,
-  visit : (Int, Int, Int, InstalledTaskContinuationOutput?, () -> Bool) -> Bool,
-  reuse? : ((Int, Int, Int, () -> Bool) -> Bool)? = None,
+  driver : (Int32) -> @local_driver.LocalManagedDispatchOperations[T]?,
+  visit : (Int32, Int32, Int32, InstalledTaskContinuationOutput?, () -> Bool) -> Bool,
+  reuse~ : ((Int32, Int32, Int32, () -> Bool) -> Bool)? = None,
 ) -> Result[Unit, InstalledTaskContinuationOutputIssue] {
   guard installed_debug_task_control(profile, owner, captured, start_revision)
     is Ok(hooks) &&
@@ -426,9 +426,9 @@ fn[T] visit_installed_task_continuation_occurrences(
   cut : @strategy.CapturedTaskContinuation,
   limits : @strategy.CapturedContinuationRelationLimits,
   require_current : () -> Bool,
-  driver : (Int) -> @local_driver.LocalManagedDispatchOperations[T]?,
-  visit : (Int, Int, Int, InstalledTaskContinuationOutput?, () -> Bool) -> Bool,
-  reuse : ((Int, Int, Int, () -> Bool) -> Bool)?,
+  driver : (Int32) -> @local_driver.LocalManagedDispatchOperations[T]?,
+  visit : (Int32, Int32, Int32, InstalledTaskContinuationOutput?, () -> Bool) -> Bool,
+  reuse : ((Int32, Int32, Int32, () -> Bool) -> Bool)?,
 ) -> Result[Unit, InstalledTaskContinuationOutputIssue] {
   guard @strategy.captured_task_continuation_position(captured, cut)
     is Some(position) else {
@@ -533,9 +533,9 @@ pub struct InstalledTaskContinuationCapacity {
   owner : ClientInstalledManagedRun
   profile : ClientCheckedRelationSampleProfile
   captured : @strategy.CapturedDAG
-  start_revision : Int
-  control_revision : Int
-  generation : Int
+  start_revision : Int32
+  control_revision : Int32
+  generation : Int32
   ledger : @resources.Ledger
   reservation : @resources.CapacityReservation
 }
@@ -545,9 +545,9 @@ fn installed_task_continuation_capacity_current(
   owner : ClientInstalledManagedRun,
   profile : ClientCheckedRelationSampleProfile,
   captured : @strategy.CapturedDAG,
-  start_revision : Int,
-  control_revision : Int,
-  generation : Int,
+  start_revision : Int32,
+  control_revision : Int32,
+  generation : Int32,
 ) -> Bool {
   match
     installed_relation_sample_debug_task_pause(
@@ -564,9 +564,9 @@ pub fn reserve_installed_task_continuation_capacity(
   owner : ClientInstalledManagedRun,
   profile : ClientCheckedRelationSampleProfile,
   captured : @strategy.CapturedDAG,
-  start_revision : Int,
-  control_revision : Int,
-  generation : Int,
+  start_revision : Int32,
+  control_revision : Int32,
+  generation : Int32,
   retained : Int64,
   execution : Int64,
 ) -> Result[
@@ -639,7 +639,7 @@ pub fn installed_task_continuation_store_port(
   owner : ClientInstalledManagedRun,
   profile : ClientCheckedRelationSampleProfile,
   captured : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> (String, String, String, String, String)? {
   guard profile.driver_outputs.get(task) is Some((step, port, carrier)) &&
     installed_task_continuation_relation_receiver(

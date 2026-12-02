@@ -250,7 +250,7 @@ fn read_native_run_plan_original(
   wire : String,
   definition : @publication.PublicationContract,
   program : String?,
-  before_construction? : ((Int64, Int64, Int64) -> Result[
+  before_construction~ : ((Int64, Int64, Int64) -> Result[
     Unit,
     NativeClientRunJournalIssue,
   ])? = None,

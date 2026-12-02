@@ -3,11 +3,11 @@
 /// Column ordering charges UTF-16 comparison inputs before comparing them;
 /// the shared writer bounds traversal and emission of all nested values.
 pub(all) struct RowWireLimits {
-  max_columns : Int
-  max_order_work : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_columns : Int32
+  max_order_work : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -30,9 +30,9 @@ priv enum RowWireOwner {
 struct RowWireIdentity {
   owner : RowWireOwner
   cid : String
-  bytes : Int
-  nodes : Int
-  rows : Int
+  bytes : Int32
+  nodes : Int32
+  rows : Int32
 }
 
 ///|
@@ -41,9 +41,9 @@ struct RowWireIdentity {
 /// a physical payload digest, or a delivery hash.
 struct LogicalRelationIdentity {
   cid : String
-  bytes : Int
-  nodes : Int
-  rows : Int
+  bytes : Int32
+  nodes : Int32
+  rows : Int32
 }
 
 ///|
@@ -109,9 +109,9 @@ fn[T : IndexedRows] hash_row_wire(
   table : T,
   names : Array[String],
   limits : RowWireLimits,
-  logical? : Bool = false,
-  work? : ((Int) -> Bool)? = None,
-) -> Result[(String, Int, Int), RowWireIssue] {
+  logical~ : Bool = false,
+  work~ : ((Int32) -> Bool)? = None,
+) -> Result[(String, Int32, Int32), RowWireIssue] {
   if !row_wire_valid_limits(limits) {
     return Err(InvalidLimits)
   }
@@ -306,7 +306,7 @@ pub fn ordered_rows_canonical_contract_cid() -> String {
 }
 
 ///|
-pub fn row_wire_usage(value : RowWireIdentity) -> (Int, Int, Int) {
+pub fn row_wire_usage(value : RowWireIdentity) -> (Int32, Int32, Int32) {
   (value.bytes, value.nodes, value.rows)
 }
 
@@ -318,7 +318,7 @@ pub fn logical_relation_cid(value : LogicalRelationIdentity) -> String {
 ///|
 pub fn logical_relation_usage(
   value : LogicalRelationIdentity,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.bytes, value.nodes, value.rows)
 }
 

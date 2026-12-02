@@ -58,8 +58,8 @@ priv enum BoundedOutputCell {
 
 ///|
 priv enum BindingRowSource {
-  InputColumn(Int)
-  BindingColumn(Int)
+  InputColumn(Int32)
+  BindingColumn(Int32)
   PickedJsonColumn
   WatermarkTimeColumn
   WatermarkLateColumn
@@ -96,7 +96,7 @@ fn close_binding_logical_output(value : BindingLogicalOutput) -> Unit {
 }
 
 ///|
-fn bounded_binding_input_row_count(input : BoundedBindingInput) -> Int {
+fn bounded_binding_input_row_count(input : BoundedBindingInput) -> Int32 {
   match input {
     CompletedBindingInput(read) => producer_read_row_count(read)
     SuppliedBindingInput(read) => supplied_relation_read_row_count(read)
@@ -114,8 +114,8 @@ fn bounded_binding_input_schema(input : BoundedBindingInput) -> @schema.Schema {
 ///|
 fn bounded_binding_input_cell(
   input : BoundedBindingInput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Value? {
   match input {
     CompletedBindingInput(read) => producer_read_cell(read, row, column)
@@ -129,8 +129,8 @@ fn bounded_binding_input_cell(
 // Missing metadata and unavailable reads remain errors, never NULL or omission.
 fn bounded_binding_input_charge_cell(
   input : BoundedBindingInput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Result[Value?, BoundedBindingRowsIssue] {
   let schema = bounded_binding_input_schema(input)
   if @schema.all_fields_required(schema) {
@@ -166,8 +166,8 @@ fn bounded_binding_input_charge_cell(
 /// RowTable may contain computed values and must be checked again.
 fn bounded_binding_input_admitted_cell(
   input : BoundedBindingInput,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.Value? {
   match input {
     CompletedBindingInput(read) =>
@@ -209,8 +209,8 @@ fn bounded_binding_input_available(input : BoundedBindingInput) -> Bool {
 fn bounded_binding_input_matches(
   input : BoundedBindingInput,
   owner : @lower.BoundPrepared,
-  step : Int,
-  port? : Int = 0,
+  step : Int32,
+  port~ : Int32 = 0,
 ) -> Bool {
   match input {
     CompletedBindingInput(read) =>
@@ -233,8 +233,8 @@ fn bounded_binding_trusted_input(
 ///|
 priv struct BoundedBindingRow {
   input : BoundedBindingInput
-  row : Int
-  width : Int
+  row : Int32
+  width : Int32
 }
 
 ///|
@@ -260,12 +260,12 @@ impl RowValues for BoundedBindingRow with fn value_present(self, column) {
 /// phases. Text charging and comparison each advance by one UTF-16 scalar or
 /// code unit, so an equal long prefix never occupies a whole resume step.
 priv struct BoundedRowComparison {
-  mut left : Int
-  mut right : Int
-  mut terms : Int
-  mut term : Int
-  mut phase : Int
-  mut offset : Int
+  mut left : Int32
+  mut right : Int32
+  mut terms : Int32
+  mut term : Int32
+  mut phase : Int32
+  mut offset : Int32
   charge : BoundedTextCharge
   mut tree : BoundedRowComparisonContinuation
 }
@@ -287,15 +287,15 @@ priv enum BoundedRowComparisonContinuation {
 priv struct BoundedComparisonTextSource {
   left : BoundedBindingInput
   right : BoundedBindingInput
-  keys : Array[(Int, Int)]
+  keys : Array[(Int32, Int32)]
 }
 
 ///|
 priv struct BoundedComparisonTextOperands {
   source : BoundedComparisonTextSource
-  key : Int
-  left_column : Int
-  right_column : Int
+  key : Int32
+  left_column : Int32
+  right_column : Int32
   left : String
   right : String
   workspace : RowWorkspace
@@ -321,7 +321,7 @@ fn bounded_comparison_text_input_current(input : BoundedBindingInput) -> Bool {
 fn prepare_bounded_comparison_text_source(
   left : BoundedBindingInput,
   right : BoundedBindingInput,
-  keys : Array[(Int, Int)],
+  keys : Array[(Int32, Int32)],
   workspace : RowWorkspace,
 ) -> Result[BoundedComparisonTextSource?, OrderingIssue] {
   guard bounded_comparison_text_input_supported(left) &&
@@ -378,16 +378,16 @@ fn bounded_row_comparison_step_with(
   cursor : BoundedRowComparison,
   orders : Array[ColumnOrder],
   control : ControlBudget,
-  read_cell : (Int, Int) -> Value?,
-  left_row : Int,
-  right_row : Int,
-  terms : Int,
-  presence? : ((Int, Int) -> Result[Bool, OrderingIssue])? = None,
-  complete_values? : Bool = false,
-  workspace? : RowWorkspace? = None,
-  positional_at? : (Int) -> Int = _ => 0,
-  text_source? : BoundedComparisonTextSource? = None,
-) -> Result[Int?, OrderingIssue] {
+  read_cell : (Int32, Int32) -> Value?,
+  left_row : Int32,
+  right_row : Int32,
+  terms : Int32,
+  presence~ : ((Int32, Int32) -> Result[Bool, OrderingIssue])? = None,
+  complete_values~ : Bool = false,
+  workspace~ : RowWorkspace? = None,
+  positional_at~ : (Int32) -> Int32 = _ => 0,
+  text_source~ : BoundedComparisonTextSource? = None,
+) -> Result[Int32?, OrderingIssue] {
   let result = bounded_row_comparison_step_inner(
     cursor,
     orders,
@@ -419,16 +419,16 @@ fn bounded_row_comparison_step_inner(
   cursor : BoundedRowComparison,
   orders : Array[ColumnOrder],
   control : ControlBudget,
-  read_cell : (Int, Int) -> Value?,
-  left_row : Int,
-  right_row : Int,
-  terms : Int,
-  presence? : ((Int, Int) -> Result[Bool, OrderingIssue])? = None,
-  complete_values? : Bool = false,
-  workspace? : RowWorkspace? = None,
-  positional_at? : (Int) -> Int = _ => 0,
-  text_source? : BoundedComparisonTextSource? = None,
-) -> Result[Int?, OrderingIssue] {
+  read_cell : (Int32, Int32) -> Value?,
+  left_row : Int32,
+  right_row : Int32,
+  terms : Int32,
+  presence~ : ((Int32, Int32) -> Result[Bool, OrderingIssue])? = None,
+  complete_values~ : Bool = false,
+  workspace~ : RowWorkspace? = None,
+  positional_at~ : (Int32) -> Int32 = _ => 0,
+  text_source~ : BoundedComparisonTextSource? = None,
+) -> Result[Int32?, OrderingIssue] {
   if terms < 0 || terms > orders.length() {
     return Err(InvalidInput)
   }
@@ -706,10 +706,10 @@ fn bounded_row_comparison_step_inner(
 ///|
 fn bounded_row_comparison_step(
   state : BoundedBindingRowsState,
-  left_row : Int,
-  right_row : Int,
-  terms : Int,
-) -> Result[Int?, OrderingIssue] {
+  left_row : Int32,
+  right_row : Int32,
+  terms : Int32,
+) -> Result[Int32?, OrderingIssue] {
   bounded_row_comparison_step_with(
     state.comparison,
     state.sort_orders,
@@ -765,35 +765,35 @@ priv struct BoundedBindingRowsState {
   distinct : Bool
   dedupe : Bool
   dedupe_kernel : @lower.PreparedKernel?
-  dedupe_key_terms : Int
-  dedupe_order_terms : Int
+  dedupe_key_terms : Int32
+  dedupe_order_terms : Int32
   mut dedupe_orders : Array[ColumnOrder]
-  mut dedupe_leader : Int
+  mut dedupe_leader : Int32
   mut dedupe_compare_order : Bool
   mut distinct_keep : Array[Bool]
-  mut distinct_cursor : Int
+  mut distinct_cursor : Int32
   input_names : Array[String]
   mut output_names : Array[String]
-  input_ordinals : Map[String, Int]
-  binding_ordinals : Map[String, Int]
+  input_ordinals : Map[String, Int32]
+  binding_ordinals : Map[String, Int32]
   row_sources : Array[BindingRowSource]
   stepped_metadata : Bool
   metadata_projection : @lower.PreparedProjection?
-  mut metadata_projection_field : Int
-  mut metadata_binding : Int
-  mut metadata_offset : Int
+  mut metadata_projection_field : Int32
+  mut metadata_binding : Int32
+  mut metadata_offset : Int32
   mut metadata_lookup : RowMetadataLookup?
   mut metadata_source : @schema.FieldName?
-  mut metadata_generated_field : Int
-  mut metadata_generated_seen : Int
-  mut term_column : Int?
+  mut metadata_generated_field : Int32
+  mut metadata_generated_seen : Int32
+  mut term_column : Int32?
   mut name_charge : RowNameCharge?
-  projection_ordinals : Map[String, Int]?
+  projection_ordinals : Map[String, Int32]?
   json_path : @lower.PreparedJsonPick?
-  mut json_source_column : Int
+  mut json_source_column : Int32
   json_output_name : String
   mut watermark : (
-    Int,
+    Int32,
     Bool,
     @relation.LatePolicy,
     @lower.PreparedWatermarkThreshold,
@@ -804,23 +804,23 @@ priv struct BoundedBindingRowsState {
   mut watermark_checked : Bool
   mut watermark_current : Double
   mut watermark_late : Bool
-  mut lag : (Int, String, Int64)?
+  mut lag : (Int32, String, Int64)?
   mut lag_values : Array[Value]
   mut lag_values_reserved : Bool
-  mut lag_position : Int
-  mut lag_partition_start : Int
+  mut lag_position : Int32
+  mut lag_partition_start : Int32
   mut lag_row_open : Bool
   mut json_current : @admitted.Value?
   mut json_picked : Value?
-  mut json_segment : Int
-  mut json_field : Int
-  mut json_name_offset : Int
+  mut json_segment : Int32
+  mut json_field : Int32
+  mut json_name_offset : Int32
   mut json_name_open : Bool
   mut json_name_matches : Bool
-  take_range : (Int, Int)?
+  take_range : (Int32, Int32)?
   partition_limit : Int64?
-  partition_terms : Int
-  mut partition_leader : Int
+  partition_terms : Int32
+  mut partition_leader : Int32
   mut partition_taken : Int64
   mut partition_checked : Bool
   comparison : BoundedRowComparison
@@ -829,14 +829,14 @@ priv struct BoundedBindingRowsState {
   engine : @bounded.Control
   mut sort_orders : Array[ColumnOrder]
   mut sort_execution : BoundedIndexSort?
-  mut sorted_indices : Array[Int]?
-  mut sort_row : Int
-  mut sort_column : Int
+  mut sorted_indices : Array[Int32]?
+  mut sort_row : Int32
+  mut sort_column : Int32
   mut sort_charge_open : Bool
   mut sort_measure : SteppedValueMeasure?
-  mut unique_key : Int
-  mut unique_row : Int
-  mut unique_pair : Int
+  mut unique_key : Int32
+  mut unique_row : Int32
+  mut unique_pair : Int32
   output_schema : @schema.Schema
   preserve_presence : Bool
   admitted_limits : @admitted.Limits
@@ -857,13 +857,13 @@ priv struct BoundedBindingRowsState {
   mut port : TrustedOutputPort[Unit]?
   mut port_preparation : TrustedOutputPreparation?
   mut phase : BoundedBindingRowsPhase
-  mut charge_row : Int
-  mut charge_column : Int
+  mut charge_row : Int32
+  mut charge_column : Int32
   mut charge_open : Bool
   mut charge_measure : SteppedValueMeasure?
-  mut input_row : Int
-  mut row : Int
-  mut column : Int
+  mut input_row : Int32
+  mut row : Int32
+  mut column : Int32
   mut snapshot : Array[(String, Value)]
   mut binding_execution : OrderedBindingsExecution?
   mut predicate_execution : ExpressionFrame?
@@ -874,11 +874,11 @@ priv struct BoundedBindingRowsState {
   mut checked_row : Array[BoundedOutputCell]
   mut output_recheck : @admitted.RecheckCursor?
   mut output_charge_open : Bool
-  mut output_charge_column : Int
+  mut output_charge_column : Int32
   mut output_charge_measure : SteppedValueMeasure?
   mut output_requires_steps : Bool
   mut capture_charge_open : Bool
-  mut capture_charge_column : Int
+  mut capture_charge_column : Int32
   mut capture_charge_measure : SteppedValueMeasure?
   mut capture_row : Array[@admitted.Value]
   mut presence_cells : Array[@admitted.Value?]
@@ -913,7 +913,7 @@ struct BoundedBindingRowsExecution {
 #warnings("-unused_value")
 fn bounded_binding_rows_comparison_state(
   value : BoundedBindingRowsExecution,
-) -> (BoundedBindingRowsPhase, Int, Int) {
+) -> (BoundedBindingRowsPhase, Int32, Int32) {
   (value.state.phase, value.state.comparison.phase, value.state.comparison.term)
 }
 
@@ -924,12 +924,12 @@ pub enum BoundedBindingRowsPoll {
   BoundedBindingRowsFailed(
     BoundedBindingRowsIssue,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   BoundedBindingRowsStopped(
     @bounded.StopReason,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
 }
 
@@ -1130,8 +1130,8 @@ fn cleanup_bounded_binding_rows_state(state : BoundedBindingRowsState) -> Bool {
 ///|
 fn fail_bounded_binding_rows(
   issue : BoundedBindingRowsIssue,
-  progress : Int,
-  used : Int,
+  progress : Int32,
+  used : Int32,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedBindingRowsIssue] {
   @bounded.Failed(issue, progress, used)
 }
@@ -1139,7 +1139,7 @@ fn fail_bounded_binding_rows(
 ///|
 fn bounded_binding_rows_step(
   state : BoundedBindingRowsState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[CompletedOutput, BoundedBindingRowsIssue] {
   let mut used = 0
@@ -3729,13 +3729,13 @@ pub fn start_bounded_binding_rows(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedBindingRowsExecution, BoundedBindingRowsIssue] {
   start_bounded_binding_rows_with_input(
     engine,
@@ -3758,13 +3758,13 @@ pub fn start_bounded_binding_rows_supplied(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : SuppliedRelationRead,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedBindingRowsExecution, BoundedBindingRowsIssue] {
   start_bounded_binding_rows_with_input(
     engine,
@@ -3785,13 +3785,13 @@ fn start_bounded_binding_rows_with_input(
   engine : @bounded.Control,
   generated : GeneratedSequence,
   input : BoundedBindingInput,
-  max_rows : Int,
+  max_rows : Int32,
   input_values : ValueLimits,
   values : ValueLimits,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[BoundedBindingRowsExecution, BoundedBindingRowsIssue] {
   if max_rows < 0 ||
     max_work < 0 ||
@@ -3843,7 +3843,7 @@ fn start_bounded_binding_rows_with_input(
   let output_width = @schema.field_count(output_schema)
   let binding_count = kernel.map(@lower.kernel_view_entries).unwrap_or(0)
   let mut metadata_entries = 0
-  fn admit_metadata(count : Int) -> Bool {
+  fn admit_metadata(count : Int32) -> Bool {
     if count < 0 || count > max_entries - metadata_entries {
       false
     } else {
@@ -4107,7 +4107,7 @@ fn start_bounded_binding_rows_with_input(
       @schema.field_reference_name_at(output_schema, index).unwrap()
     })
   }
-  let input_ordinals : Map[String, Int] = Map([])
+  let input_ordinals : Map[String, Int32] = Map([])
   for index, name in input_names {
     if input_ordinals.contains(name) {
       return Err(InvalidExecution)
@@ -4160,7 +4160,7 @@ fn start_bounded_binding_rows_with_input(
   if metadata_source is Some(_) && !admit_metadata(1) {
     return Err(InvalidExecution)
   }
-  let binding_ordinals : Map[String, Int] = Map([])
+  let binding_ordinals : Map[String, Int32] = Map([])
   if !stepped_metadata && bindings is Some(view) {
     for index in 0..<binding_slots {
       let binding = @lower.binding_at(view, index).unwrap()
@@ -4177,7 +4177,7 @@ fn start_bounded_binding_rows_with_input(
   } else {
     None
   }
-  let projection_ordinals : Map[String, Int]? = if stepped_metadata &&
+  let projection_ordinals : Map[String, Int32]? = if stepped_metadata &&
     (
       select_mode ||
       distinct ||
@@ -4189,7 +4189,7 @@ fn start_bounded_binding_rows_with_input(
     // before any row is read. Never hash large output names during start.
     Some(Map([]))
   } else if projection is Some(view) {
-    let projection : Map[String, Int] = Map([])
+    let projection : Map[String, Int32] = Map([])
     for index in 0..<@lower.projection_field_count(view) {
       let field = @lower.projection_field_at(view, index).unwrap()
       let output_name = @schema.reference_name(field.output)
@@ -4205,7 +4205,7 @@ fn start_bounded_binding_rows_with_input(
     }
     Some(projection)
   } else if unique_keys is Some(_) {
-    let projection : Map[String, Int] = Map([])
+    let projection : Map[String, Int32] = Map([])
     for name in output_names {
       guard input_ordinals.get(name) is Some(index) else {
         return Err(InvalidExecution)
@@ -4219,7 +4219,7 @@ fn start_bounded_binding_rows_with_input(
   } else {
     match body {
       Some(@lower.DistinctRows) => {
-        let projection : Map[String, Int] = Map([])
+        let projection : Map[String, Int32] = Map([])
         match kernel.bind(@lower.kernel_distinct_projection) {
           Some(view) =>
             for field in @lower.projection_fields(view) {
@@ -4245,7 +4245,7 @@ fn start_bounded_binding_rows_with_input(
         Some(projection)
       }
       None if kernel is None => {
-        let projection : Map[String, Int] = Map([])
+        let projection : Map[String, Int32] = Map([])
         for name in output_names {
           guard input_ordinals.get(name) is Some(index) else {
             return Err(InvalidExecution)
@@ -4259,7 +4259,7 @@ fn start_bounded_binding_rows_with_input(
       | Some(@lower.PartitionedTopK(_, _))
       | Some(@lower.Limit(_, _, _))
       | Some(@lower.DedupeRows) => {
-        let projection : Map[String, Int] = Map([])
+        let projection : Map[String, Int32] = Map([])
         for name in output_names {
           guard input_ordinals.get(name) is Some(index) else {
             return Err(InvalidExecution)
@@ -4272,7 +4272,7 @@ fn start_bounded_binding_rows_with_input(
         Some(projection)
       }
       None if json_pick is Some(view) => {
-        let projection : Map[String, Int] = Map([])
+        let projection : Map[String, Int32] = Map([])
         let source = @lower.json_pick_column(view)
         let output = @lower.json_pick_output(view)
         let source_name = @schema.reference_name(source)
@@ -4290,7 +4290,7 @@ fn start_bounded_binding_rows_with_input(
         Some(projection)
       }
       Some(@lower.Watermark(_, _, _, _)) => {
-        let projection : Map[String, Int] = Map([])
+        let projection : Map[String, Int32] = Map([])
         for name in input_names {
           guard input_ordinals.get(name) is Some(index) else {
             return Err(InvalidExecution)
@@ -4305,7 +4305,7 @@ fn start_bounded_binding_rows_with_input(
         Some(projection)
       }
       Some(@lower.Lag(_, _)) => {
-        let projection : Map[String, Int] = Map([])
+        let projection : Map[String, Int32] = Map([])
         for name in input_names {
           guard input_ordinals.get(name) is Some(index) else {
             return Err(InvalidExecution)
@@ -4566,7 +4566,7 @@ fn start_bounded_binding_rows_with_input(
 ///|
 pub fn advance_bounded_binding_rows(
   value : BoundedBindingRowsExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[BoundedBindingRowsPoll, BoundedBindingRowsIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

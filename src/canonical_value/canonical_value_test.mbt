@@ -46,7 +46,7 @@ test "NFC preserves newlines while document normalization folds CR and CRLF" {
 }
 
 ///|
-fn raw_utf16(units : Array[Int]) -> String {
+fn raw_utf16(units : Array[Int32]) -> String {
   String::from_array(units.map(fn(unit) { unit.unsafe_to_char() }))
 }
 
@@ -71,8 +71,14 @@ test "normalization rejects unpaired surrogates at original UTF-16 offsets" {
   ]
   for (units, offset) in vectors {
     let input = raw_utf16(units)
-    assert_eq(@canonical_value.normalize_nfc(input), Err(UnpairedSurrogate(offset)))
-    assert_eq(@canonical_value.normalize_nfc_lf(input), Err(UnpairedSurrogate(offset)))
+    assert_eq(
+      @canonical_value.normalize_nfc(input),
+      Err(UnpairedSurrogate(offset)),
+    )
+    assert_eq(
+      @canonical_value.normalize_nfc_lf(input),
+      Err(UnpairedSurrogate(offset)),
+    )
   }
 }
 
@@ -85,7 +91,10 @@ test "normalization accepts paired surrogates and scalar boundary values" {
   assert_eq(@canonical_value.normalize_nfc(input), Ok(expected))
   assert_eq(@canonical_value.normalize_nfc_lf(input), Ok(expected))
   // Scalar validity does not require assignment in the pinned UCD.
-  assert_eq(@canonical_value.normalize_nfc("\u{0378}\u{FFFF}"), Ok("\u{0378}\u{FFFF}"))
+  assert_eq(
+    @canonical_value.normalize_nfc("\u{0378}\u{FFFF}"),
+    Ok("\u{0378}\u{FFFF}"),
+  )
 }
 
 ///|
@@ -97,7 +106,10 @@ test "raw UTF-16 comparison preserves equality, prefixes and code-unit order" {
   for i = 0; i < ordered.length(); i = i + 1 {
     for j = 0; j < ordered.length(); j = j + 1 {
       let expected = if i < j { -1 } else if i == j { 0 } else { 1 }
-      assert_eq(@canonical_value.compare_utf16(ordered[i], ordered[j]), expected)
+      assert_eq(
+        @canonical_value.compare_utf16(ordered[i], ordered[j]),
+        expected,
+      )
     }
   }
 }
@@ -109,7 +121,10 @@ test "semantic comparison normalizes at the caller boundary" {
   let right = @canonical_value.normalize_nfc("é").unwrap()
   assert_eq(@canonical_value.compare_utf16(left, right), 0)
   // This primitive does not admit text: raw surrogate units can be compared.
-  assert_eq(@canonical_value.compare_utf16(raw_utf16([0xD800]), raw_utf16([0xDC00])), -1)
+  assert_eq(
+    @canonical_value.compare_utf16(raw_utf16([0xD800]), raw_utf16([0xDC00])),
+    -1,
+  )
   assert_eq(@canonical_value.compare_utf16("\r", "\n"), 1)
 }
 

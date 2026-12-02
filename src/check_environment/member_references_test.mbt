@@ -2,9 +2,14 @@
 test "item dependency ranges preserve repeated occurrences without mixing members" {
   for modes in [1, 10] {
     let contents = reference_fixture(view_count=3, modes~)
-    let checked = @check_environment.check_catalog_references(contents, reference_caps()).unwrap()
+    let checked = @check_environment.check_catalog_references(
+      contents,
+      reference_caps(),
+    ).unwrap()
     let catalog = @check_environment.catalog_at(contents, 0).unwrap()
-    let environment = @check_environment.contract_registry_environment(@check_environment.catalog_registry(contents))
+    let environment = @check_environment.contract_registry_environment(
+      @check_environment.catalog_registry(contents),
+    )
     let view_refs = 13 + (modes - 1) * 3
     assert_eq(@check_environment.reference_usage(checked).1, view_refs * 3 + 6)
     for
@@ -14,7 +19,8 @@ test "item dependency ranges preserve repeated occurrences without mixing member
         @check_environment.catalog_view_at(catalog, 2).unwrap(),
         @check_environment.catalog_command_at(catalog, 0).unwrap(),
       ] {
-      let expected_count = if @check_environment.member_section(item) == SourceViews {
+      let expected_count = if @check_environment.member_section(item) ==
+        SourceViews {
         view_refs
       } else {
         6
@@ -32,10 +38,16 @@ test "item dependency ranges preserve repeated occurrences without mixing member
       }
       assert_eq(expected.length(), expected_count)
       for i in 0..<expected_count {
-        let actual = @check_environment.catalog_member_reference_at(checked, item, i).unwrap()
+        let actual = @check_environment.catalog_member_reference_at(
+          checked, item, i,
+        ).unwrap()
         assert_true(physical_equal(actual, expected[i]))
-        assert_true(physical_equal(@check_environment.reference_member(actual), item))
-        assert_true(physical_equal(@check_environment.reference_catalog(actual), catalog))
+        assert_true(
+          physical_equal(@check_environment.reference_member(actual), item),
+        )
+        assert_true(
+          physical_equal(@check_environment.reference_catalog(actual), catalog),
+        )
       }
       // A Member wrapper obtained again from the same environment remains valid.
       let again = @check_environment.member_at(
@@ -48,7 +60,10 @@ test "item dependency ranges preserve repeated occurrences without mixing member
         Some(expected_count),
       )
       for invalid in [-2147483648, -1, expected_count, 2147483647] {
-        assert_true(@check_environment.catalog_member_reference_at(checked, item, invalid) is None)
+        assert_true(
+          @check_environment.catalog_member_reference_at(checked, item, invalid)
+          is None,
+        )
       }
     }
     for
@@ -56,18 +71,30 @@ test "item dependency ranges preserve repeated occurrences without mixing member
         @check_environment.catalog_member(catalog),
         @check_environment.member_at(environment, ContractRegistry, 0).unwrap(),
       ] {
-      assert_true(@check_environment.catalog_member_reference_count(checked, item) is None)
-      assert_true(@check_environment.catalog_member_reference_at(checked, item, 0) is None)
+      assert_true(
+        @check_environment.catalog_member_reference_count(checked, item) is None,
+      )
+      assert_true(
+        @check_environment.catalog_member_reference_at(checked, item, 0) is None,
+      )
     }
     let foreign = reference_fixture(view_count=3, modes~)
     let foreign_catalog = @check_environment.catalog_at(foreign, 0).unwrap()
     let foreign_view = @check_environment.catalog_view_at(foreign_catalog, 0).unwrap()
     assert_eq(
       @check_environment.member_cid(foreign_view),
-      @check_environment.member_cid(@check_environment.catalog_view_at(catalog, 0).unwrap()),
+      @check_environment.member_cid(
+        @check_environment.catalog_view_at(catalog, 0).unwrap(),
+      ),
     )
-    assert_true(@check_environment.catalog_member_reference_count(checked, foreign_view) is None)
-    assert_true(@check_environment.catalog_member_reference_at(checked, foreign_view, 0) is None)
+    assert_true(
+      @check_environment.catalog_member_reference_count(checked, foreign_view)
+      is None,
+    )
+    assert_true(
+      @check_environment.catalog_member_reference_at(checked, foreign_view, 0)
+      is None,
+    )
     let (work, count) = @check_environment.reference_usage(checked)
     assert_true(
       @check_environment.check_catalog_references(contents, {

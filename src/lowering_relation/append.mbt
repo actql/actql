@@ -3,10 +3,10 @@
 /// identity without exposing the mutable checked table to physical backends.
 struct PreparedAppendKernel {
   owner : BoundPrepared
-  step : Int
+  step : Int32
   checked : @append.CheckedAppend
-  fields : Array[(@schema.FieldName, Int, Int)]
-  name_bytes : Int
+  fields : Array[(@schema.FieldName, Int32, Int32)]
+  name_bytes : Int32
 }
 
 ///|
@@ -20,9 +20,9 @@ pub(all) enum AppendIssue {
 ///|
 pub fn prepare_append_kernel(
   owner : BoundPrepared,
-  step : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  step : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[PreparedAppendKernel, AppendIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidLimits)
@@ -71,7 +71,7 @@ pub fn append_kernel_owner(kernel : PreparedAppendKernel) -> BoundPrepared {
 }
 
 ///|
-pub fn append_kernel_step(kernel : PreparedAppendKernel) -> Int {
+pub fn append_kernel_step(kernel : PreparedAppendKernel) -> Int32 {
   kernel.step
 }
 
@@ -96,20 +96,20 @@ pub fn append_kernel_output_schema(
 }
 
 ///|
-pub fn append_kernel_field_count(kernel : PreparedAppendKernel) -> Int {
+pub fn append_kernel_field_count(kernel : PreparedAppendKernel) -> Int32 {
   kernel.fields.length()
 }
 
 ///|
 pub fn append_kernel_field_at(
   kernel : PreparedAppendKernel,
-  index : Int,
-) -> (@schema.FieldName, Int, Int)? {
+  index : Int32,
+) -> (@schema.FieldName, Int32, Int32)? {
   kernel.fields.get(index)
 }
 
 ///|
-pub fn append_kernel_name_bytes(kernel : PreparedAppendKernel) -> Int {
+pub fn append_kernel_name_bytes(kernel : PreparedAppendKernel) -> Int32 {
   kernel.name_bytes
 }
 

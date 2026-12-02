@@ -16,14 +16,14 @@ pub fn ResidentSourceCompute::verify_effect_preview_plan(
   self : ResidentSourceCompute,
   inputs : @strategy.CapturedEffectInputs,
   preview : @strategy.CapturedEffectPreviewInputs,
-  preview_index : Int,
-  local_result : Int,
+  preview_index : Int32,
+  local_result : Int32,
   limits : @host.PublicationOutputExportLimits,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@strategy.CapturedEffectPlanProof, ResidentEffectPreviewPlanIssue] {
   if !self.resident_effect_inputs_current(inputs) {
     return Err(ResidentEffectPreviewPlanIssue::Unavailable)

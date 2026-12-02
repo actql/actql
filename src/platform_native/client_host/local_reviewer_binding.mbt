@@ -39,7 +39,7 @@ struct NativeLocalInstalledEffectReviewer {
 /// issuer installation and submit permission never enable this registration.
 pub fn NativeLocalHostConnection::install_effect_reviewer(
   self : NativeLocalHostConnection,
-  configuration_file? : String? = None,
+  configuration_file~ : String? = None,
 ) -> Result[
   NativeLocalInstalledEffectReviewer,
   NativeLocalEffectReviewerBindingIssue,
@@ -175,7 +175,7 @@ pub fn NativeLocalHostConnection::bind_effect_reviewer(
   request : @host.ClientRequestIdentity,
   approval_scope : @resident.ResidentOriginalEffectApprovalScope,
   now : () -> Double,
-  configuration_file? : String? = None,
+  configuration_file~ : String? = None,
 ) -> Result[
   NativeLocalEffectReviewerBinding,
   NativeLocalEffectReviewerBindingIssue,

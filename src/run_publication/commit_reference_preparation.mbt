@@ -1,9 +1,9 @@
 ///|
 priv enum PublicationInventoryPhase {
   Begin
-  Entry(Int)
-  Seek(Int, NamedCid, Int, Int)
-  Name(Int, NamedCid, Int, Int, String, Int)
+  Entry(Int32)
+  Seek(Int32, NamedCid, Int32, Int32)
+  Name(Int32, NamedCid, Int32, Int32, String, Int32)
   Done(Bool)
 }
 
@@ -11,10 +11,10 @@ priv enum PublicationInventoryPhase {
 priv struct PublicationInventoryPreparation {
   mut inputs : (PublicationContract, Array[PublicationContract])?
   mut inventory : @json.FrozenArray[@json.CanonicalValue]?
-  max_workspace : Int?
+  max_workspace : Int32?
   mut phase : PublicationInventoryPhase
-  mut live : Int
-  peak : Int
+  mut live : Int32
+  peak : Int32
   mut closed : Bool
 }
 
@@ -22,7 +22,7 @@ priv struct PublicationInventoryPreparation {
 fn start_publication_inventory_preparation(
   request : PublicationContract,
   definitions : Array[PublicationContract],
-  max_workspace : Int?,
+  max_workspace : Int32?,
 ) -> PublicationInventoryPreparation {
   {
     inputs: Some((request, definitions)),
@@ -107,8 +107,8 @@ fn PublicationInventoryPreparation::step(
 ///|
 fn PublicationInventoryPreparation::advance(
   self : PublicationInventoryPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), PublicationCommitIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), PublicationCommitIssue] {
   if self.closed || quantum < 1 {
     return Err(CommitEncoding)
   }
@@ -165,25 +165,25 @@ priv enum PublicationReferencePhase {
   Begin
   Inventory(PublicationInventoryPreparation)
   Attempt
-  Namespace(Int)
-  Fields(Int)
+  Namespace(Int32)
+  Fields(Int32)
   Done
 }
 
 ///|
 priv struct PublicationReferencePreparation {
   mut inputs : PublicationReferenceInputs?
-  max_workspace : Int?
+  max_workspace : Int32?
   mut phase : PublicationReferencePhase
-  mut live : Int
-  mut peak : Int
+  mut live : Int32
+  mut peak : Int32
   mut closed : Bool
 }
 
 ///|
 fn start_publication_reference_preparation(
   inputs : PublicationReferenceInputs,
-  max_workspace : Int?,
+  max_workspace : Int32?,
 ) -> PublicationReferencePreparation {
   {
     inputs: Some(inputs),
@@ -236,7 +236,7 @@ fn PublicationReferencePreparation::step(
       match child.advance(1) {
         Err(issue) => return Err(issue)
         Ok((done, _)) => {
-          self.peak = Int::max(self.peak, self.live + child.peak)
+          self.peak = Int32::max(self.peak, self.live + child.peak)
           if done {
             match child.finish() {
               Err(issue) => return Err(issue)
@@ -301,8 +301,8 @@ fn PublicationReferencePreparation::step(
 ///|
 fn PublicationReferencePreparation::advance(
   self : PublicationReferencePreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), PublicationCommitIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), PublicationCommitIssue] {
   if self.closed || quantum < 1 {
     return Err(CommitEncoding)
   }

@@ -3,7 +3,7 @@ fn compile_infer_defaults(
   text : String,
   context : @query_program.Context,
   script : Bool,
-  source_path? : String = "defaults.sql",
+  source_path~ : String = "defaults.sql",
 ) -> Result[@program.Program, @query_program.Issue] {
   if script {
     @query_program.compile_query_script(

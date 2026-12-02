@@ -33,7 +33,12 @@ test "public default never rewrites explicit Result or structured Program bytes"
       "SELECT 1 AS id |> RESULT saved |> SELECT id",
     ] {
     let original = @source_frontend.lower(text, Text, Some(context)).unwrap()
-    let public = @source_frontend.lower(text, Text, Some(context), public_primary=true).unwrap()
+    let public = @source_frontend.lower(
+      text,
+      Text,
+      Some(context),
+      public_primary=true,
+    ).unwrap()
     assert_eq(public.document, original.document)
   }
   let tail = @source_frontend.lower(

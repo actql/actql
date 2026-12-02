@@ -102,9 +102,9 @@ test "WITH set and constructor references reuse one captured input" {
         is Err(
           BindingPreparation(
             LocalProgram(
-              Pipeline(_, { kind: MissingPropertyProducerDefinition, .. })
-            )
-          )
+              Pipeline(_, { kind: MissingPropertyProducerDefinition, .. }),
+            ),
+          ),
         ),
         msg="a bare schema cannot grant Graph producer provenance",
       )
@@ -216,9 +216,9 @@ test "WITH Graph capture resolves quoted names before refusing absent provenance
       is Err(
         BindingPreparation(
           LocalProgram(
-            Pipeline(_, { kind: MissingPropertyProducerDefinition, .. })
-          )
-        )
+            Pipeline(_, { kind: MissingPropertyProducerDefinition, .. }),
+          ),
+        ),
       ),
       msg="resolved quoted inputs still require common Graph provenance",
     )

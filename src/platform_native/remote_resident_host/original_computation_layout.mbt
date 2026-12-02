@@ -92,7 +92,7 @@ fn original_computation_extent_charge(
 /// six-reference array, extent/pricing descriptors and array/control headers.
 fn original_computation_workspace_charge(
   layout : ResidentEffectComputationLayout,
-  max_depth : Int,
+  max_depth : Int32,
 ) -> Result[Int64, @resources.LedgerIssue] {
   if !original_computation_layout_valid(layout) || max_depth < 0 {
     return Err(InvalidCharge)
@@ -112,7 +112,7 @@ fn original_computation_workspace_charge(
 ///|
 fn original_computation_layout_admission(
   capacity : ResidentEffectComputationCapacity,
-  max_depth : Int,
+  max_depth : Int32,
 ) -> Result[Unit, @resources.LedgerIssue] {
   if !original_computation_capacity_valid(capacity) {
     return Err(InvalidCharge)

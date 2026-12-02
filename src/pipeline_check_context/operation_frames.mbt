@@ -3,14 +3,14 @@
 pub(all) enum OperationFrameIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  InvalidFrame(Int)
+  ForeignOwner(Int32)
+  InvalidFrame(Int32)
   Scalar(OperationScalarIssue)
 }
 
 ///|
 pub struct OperationFrameResolution {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   frame : @relation.RowsFrame
   start_distance : Int64
@@ -24,14 +24,14 @@ struct ProgramOperationFrames {
   requirements : ProgramOperationRequirements
   scalars : ProgramOperationScalars
   entries : Array[OperationFrameResolution]
-  work : Int
+  work : Int32
 }
 
 ///|
 fn frame_distance(
   distance : @relation.CountValue,
   visit : ParameterVisit,
-  index : Int,
+  index : Int32,
   budget : OperationScalarBudget,
 ) -> (Int64, @parameter.BoundParameter?) raise OperationScalarStop {
   scalar_spend(budget, 1)
@@ -54,8 +54,8 @@ fn frame_distance(
 /// bindings as scalar admission. This does not resolve row data or frame demand.
 pub fn check_program_operation_frames(
   scalars : ProgramOperationScalars,
-  max_work : Int,
-  max_resolutions : Int,
+  max_work : Int32,
+  max_resolutions : Int32,
 ) -> Result[ProgramOperationFrames, OperationFrameIssue] {
   if max_work < 0 || max_resolutions < 0 {
     return Err(InvalidLimits)
@@ -136,19 +136,19 @@ pub fn operation_frames_scalars(
 }
 
 ///|
-pub fn operation_frames_count(v : ProgramOperationFrames) -> Int {
+pub fn operation_frames_count(v : ProgramOperationFrames) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn operation_frame_at(
   v : ProgramOperationFrames,
-  index : Int,
+  index : Int32,
 ) -> OperationFrameResolution? {
   v.entries.get(index)
 }
 
 ///|
-pub fn operation_frames_work(v : ProgramOperationFrames) -> Int {
+pub fn operation_frames_work(v : ProgramOperationFrames) -> Int32 {
   v.work
 }

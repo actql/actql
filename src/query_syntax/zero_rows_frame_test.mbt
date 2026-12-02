@@ -2,8 +2,16 @@
 test "zero ROWS literals retain their authored boundary direction" {
   for
     (text, start, end) in [
-      ("0 PRECEDING", @query_syntax.FrameBoundary::Preceding(0L), @query_syntax.FrameBoundary::CurrentRow),
-      ("(0) PRECEDING", @query_syntax.FrameBoundary::Preceding(0L), @query_syntax.FrameBoundary::CurrentRow),
+      (
+        "0 PRECEDING",
+        @query_syntax.FrameBoundary::Preceding(0L),
+        @query_syntax.FrameBoundary::CurrentRow,
+      ),
+      (
+        "(0) PRECEDING",
+        @query_syntax.FrameBoundary::Preceding(0L),
+        @query_syntax.FrameBoundary::CurrentRow,
+      ),
       (
         "+((0)) PRECEDING",
         @query_syntax.FrameBoundary::Preceding(0L),

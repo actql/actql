@@ -1,6 +1,6 @@
 ///|
 #borrow(root)
-extern "C" fn test_namespace_close_failure(root : Root, count : Int) -> Unit = "actql_native_filesystem_test_namespace_close_failure"
+extern "C" fn test_namespace_close_failure(root : Root, count : Int32) -> Unit = "actql_native_filesystem_test_namespace_close_failure"
 
 ///|
 #borrow(root)
@@ -8,7 +8,7 @@ extern "C" fn test_directory_replacement(root : Root) -> Bool = "actql_native_fi
 
 ///|
 #borrow(root)
-extern "C" fn test_directory_mode(root : Root, mode : Int) -> Bool = "actql_native_filesystem_test_private_mode"
+extern "C" fn test_directory_mode(root : Root, mode : Int32) -> Bool = "actql_native_filesystem_test_private_mode"
 
 ///|
 fn directory_observation_fixture(name : String) -> String raise {

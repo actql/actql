@@ -36,9 +36,9 @@ pub fn prepare_installed_arena_reply(
   recipe : Bytes,
   generation : Int64,
   bytes : Int64,
-  planning_work : Int,
-  attempts : Int,
-  holdings : Int,
+  planning_work : Int32,
+  attempts : Int32,
+  holdings : Int32,
   transfer_bytes : Int64,
   retained_bytes : Int64,
   execution_bytes : Int64,
@@ -65,7 +65,7 @@ pub fn acquire_installed_arena_reply(
 ///|
 pub fn acquire_installed_arena_fd_reply(
   original : InstalledArenaHost,
-  fd : Int,
+  fd : Int32,
 ) -> InstalledArenaReply {
   original_unit_reply(Acquire, original, original.acquire_fd(fd))
 }
@@ -93,7 +93,7 @@ pub fn InstalledArenaReply::original_host(
 }
 
 ///|
-pub fn InstalledArenaReply::operation_tag(self : InstalledArenaReply) -> Int {
+pub fn InstalledArenaReply::operation_tag(self : InstalledArenaReply) -> Int32 {
   match self.operation {
     Prepare => 1
     Acquire => 2
@@ -105,14 +105,14 @@ pub fn InstalledArenaReply::operation_tag(self : InstalledArenaReply) -> Int {
 ///|
 /// This identifies the existing typed issue family. The caller must retain
 /// operation and original identity; zero is not VM/Run/Store or worker success.
-pub fn InstalledArenaReply::issue_family(self : InstalledArenaReply) -> Int {
+pub fn InstalledArenaReply::issue_family(self : InstalledArenaReply) -> Int32 {
   installed_arena_issue_family(self.issue)
 }
 
 ///|
 fn installed_arena_issue_family(
   issue : @bootstrap.NativeBootstrapIssue?,
-) -> Int {
+) -> Int32 {
   match issue {
     None => 0
     Some(@bootstrap.Unavailable) => 1

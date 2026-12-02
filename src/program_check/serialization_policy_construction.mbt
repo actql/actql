@@ -5,16 +5,16 @@
 pub(all) struct SerializationPolicyConstruction {
   collections : @shape.CollectionConstructionInventory
   key_utf16_units : Int64
-  effective : (Int, Int, Int)
-  response_total : (Int, Int, Int)?
-  response_max : (Int, Int, Int)?
-  bodies : Int
+  effective : (Int32, Int32, Int32)
+  response_total : (Int32, Int32, Int32)?
+  response_max : (Int32, Int32, Int32)?
+  bodies : Int32
 }
 
 ///|
 pub fn serialization_source_policy_construction(
   program : CheckedProgram,
-  unit : Int,
+  unit : Int32,
 ) -> SerializationPolicyConstruction? {
   guard program.units.get(unit) is Some(selected) else { return None }
   let steps = @pipeline.step_count(selected.pipeline)
@@ -51,9 +51,9 @@ pub fn serialization_source_policy_construction(
     total_bytes += bytes.to_int64()
     total_nodes += nodes.to_int64()
     maximum = (
-      Int::max(maximum.0, bytes),
-      Int::max(maximum.1, nodes),
-      Int::max(maximum.2, depth),
+      Int32::max(maximum.0, bytes),
+      Int32::max(maximum.1, nodes),
+      Int32::max(maximum.2, depth),
     )
   }
   if total_bytes > 2147483647L || total_nodes > 2147483647L {

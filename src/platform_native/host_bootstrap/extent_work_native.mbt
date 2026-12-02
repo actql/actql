@@ -16,8 +16,8 @@ pub(all) struct NativeExtentWork {
 extern "C" fn extent_work_ffi(
   backing : Backing,
   output : FixedArray[Int64],
-  count : Int,
-) -> Int = "actql_bootstrap_extent_work"
+  count : Int32,
+) -> Int32 = "actql_bootstrap_extent_work"
 
 ///|
 /// The original backing loan must already be entered. This observation never

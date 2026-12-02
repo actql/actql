@@ -84,8 +84,8 @@ test "slot binding uses the accepted normal Program call and checked response" {
       )
       is Err(
         @model.InvocationEvidence(
-          @publication.RunEvidenceReferenceMismatch(actual)
-        )
+          @publication.RunEvidenceReferenceMismatch(actual),
+        ),
       ) else {
       abort("wrong typed binding failure")
     }

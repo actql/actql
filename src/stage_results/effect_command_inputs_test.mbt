@@ -9,7 +9,7 @@ fn command_input_effects(input : String) -> String {
 fn command_input_targets(
   input : String,
   input_fields : String,
-  amount_nullable? : Bool = false,
+  amount_nullable~ : Bool = false,
 ) -> @stage_results.EffectCommandTargets {
   let (checked, headers) = effect_binding_inputs(
     command_input_effects(input),
@@ -26,9 +26,9 @@ fn command_input_targets(
 
 ///|
 fn command_input_limits(
-  work? : Int = 100,
-  nodes? : Int = 30,
-  text? : Int = 100,
+  work~ : Int32 = 100,
+  nodes~ : Int32 = 30,
+  text~ : Int32 = 100,
 ) -> @stage_results.EffectCommandInputLimits {
   { max_work: work, max_nodes: nodes, max_depth: 10, max_text_bytes: text, }
 }
@@ -38,8 +38,16 @@ test "Command input binds exact typed Result fields under one budget" {
   let targets = command_input_targets(
     "{\"value\":{\"field\":\"amount\"}}", "{\"value\":{\"nullable\":false,\"type\":\"number\"}}",
   )
-  let inputs = @stage_results.bind_effect_command_inputs(targets, command_input_limits()).unwrap()
-  assert_true(physical_equal(@stage_results.effect_command_inputs_targets(inputs), targets))
+  let inputs = @stage_results.bind_effect_command_inputs(
+    targets,
+    command_input_limits(),
+  ).unwrap()
+  assert_true(
+    physical_equal(
+      @stage_results.effect_command_inputs_targets(inputs),
+      targets,
+    ),
+  )
   assert_eq(@stage_results.effect_command_input_count(inputs), 2)
   let first = @stage_results.effect_command_input_at(inputs, 0).unwrap()
   assert_true(
@@ -51,14 +59,21 @@ test "Command input binds exact typed Result fields under one budget" {
   assert_eq(@stage_results.effect_command_input_field_count(first), 1)
   let field = @stage_results.effect_command_input_field_at(first, 0).unwrap()
   assert_eq(@stage_results.effect_command_input_field_name(field), "value")
-  assert_true(@stage_results.effect_command_input_field_value(field) is ResultField(_))
+  assert_true(
+    @stage_results.effect_command_input_field_value(field) is ResultField(_),
+  )
   assert_true(@stage_results.effect_command_input_field_at(first, 1) is None)
-  let (used_work, used_nodes, used_text) = @stage_results.effect_command_inputs_usage(inputs)
+  let (used_work, used_nodes, used_text) = @stage_results.effect_command_inputs_usage(
+    inputs,
+  )
   assert_true(used_work > 0)
   assert_true(used_nodes > 0)
   assert_true(used_text > 0)
   assert_true(
-    @stage_results.bind_effect_command_inputs(targets, command_input_limits(work=used_work))
+    @stage_results.bind_effect_command_inputs(
+      targets,
+      command_input_limits(work=used_work),
+    )
     is Ok(_),
   )
   assert_eq(
@@ -123,7 +138,10 @@ test "Command input rejects missing, unknown and incompatible fields" {
   )
   assert_eq(
     @stage_results.effect_command_input_issue_kind(
-      @stage_results.bind_effect_command_inputs(nullable, command_input_limits()).unwrap_err(),
+      @stage_results.bind_effect_command_inputs(
+        nullable,
+        command_input_limits(),
+      ).unwrap_err(),
     ),
     IncompatibleField("value"),
   )
@@ -132,7 +150,10 @@ test "Command input rejects missing, unknown and incompatible fields" {
   )
   assert_eq(
     @stage_results.effect_command_input_issue_kind(
-      @stage_results.bind_effect_command_inputs(foreign_reference, command_input_limits()).unwrap_err(),
+      @stage_results.bind_effect_command_inputs(
+        foreign_reference,
+        command_input_limits(),
+      ).unwrap_err(),
     ),
     IncompatibleField("value"),
   )
@@ -142,7 +163,10 @@ test "Command input rejects missing, unknown and incompatible fields" {
 test "Command input literals retain typed values and reject foreign types" {
   let numeric = "{\"value\":{\"nullable\":false,\"type\":\"number\"}}"
   let valid = command_input_targets("{\"value\":{\"literal\":7}}", numeric)
-  let admitted = @stage_results.bind_effect_command_inputs(valid, command_input_limits()).unwrap()
+  let admitted = @stage_results.bind_effect_command_inputs(
+    valid,
+    command_input_limits(),
+  ).unwrap()
   assert_true(
     @stage_results.effect_command_input_field_value(
       @stage_results.effect_command_input_field_at(
@@ -155,7 +179,10 @@ test "Command input literals retain typed values and reject foreign types" {
   let foreign = command_input_targets(
     "{\"value\":{\"literal\":\"seven\"}}", numeric,
   )
-  let issue = @stage_results.bind_effect_command_inputs(foreign, command_input_limits()).unwrap_err()
+  let issue = @stage_results.bind_effect_command_inputs(
+    foreign,
+    command_input_limits(),
+  ).unwrap_err()
   assert_eq(
     @stage_results.effect_command_input_issue_kind(issue),
     IncompatibleLiteral("value"),
@@ -167,7 +194,10 @@ test "Command input literals retain typed values and reject foreign types" {
   )
   assert_eq(
     @stage_results.effect_command_input_issue_kind(
-      @stage_results.bind_effect_command_inputs(null_value, command_input_limits()).unwrap_err(),
+      @stage_results.bind_effect_command_inputs(
+        null_value,
+        command_input_limits(),
+      ).unwrap_err(),
     ),
     IncompatibleLiteral("value"),
   )
@@ -176,13 +206,14 @@ test "Command input literals retain typed values and reject foreign types" {
 ///|
 fn command_input_literal_wire(
   inputs : @stage_results.EffectCommandInputs,
-  index : Int,
+  index : Int32,
 ) -> String raise {
   let input = @stage_results.effect_command_input_at(inputs, index).unwrap()
   assert_eq(@stage_results.effect_command_input_field_count(input), 1)
   let field = @stage_results.effect_command_input_field_at(input, 0).unwrap()
   assert_eq(@stage_results.effect_command_input_field_name(field), "value")
-  guard @stage_results.effect_command_input_field_value(field) is Literal(checked) else {
+  guard @stage_results.effect_command_input_field_value(field)
+    is Literal(checked) else {
     abort("expected an admitted Command literal")
   }
   let writer = @encode.writer(10000, 1000, 20)
@@ -209,7 +240,9 @@ test "Command JSON literals retain exact source keys and aggregate bounds" {
   }
   let (work, nodes, text) = @stage_results.effect_command_inputs_usage(admitted)
   let exact = command_input_limits(work~, nodes~, text~)
-  assert_true(@stage_results.bind_effect_command_inputs(targets, exact) is Ok(_))
+  assert_true(
+    @stage_results.bind_effect_command_inputs(targets, exact) is Ok(_),
+  )
   for
     reduced in [
       { ..exact, max_work: work - 1, },

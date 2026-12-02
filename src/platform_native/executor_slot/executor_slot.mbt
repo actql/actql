@@ -22,10 +22,10 @@ pub(all) enum NativeExecutorSlotIssue {
 /// How a started holder process ended.
 #derive(Eq, Debug)
 pub(all) enum NativeExecutorSlotExit {
-  Exited(Int)
-  Signaled(Int)
+  Exited(Int32)
+  Signaled(Int32)
 }
 
 ///|
 /// The descriptor number a holder process receives the slot lock on.
-pub const NATIVE_EXECUTOR_SLOT_INHERITED_FD : Int = 3
+pub const NATIVE_EXECUTOR_SLOT_INHERITED_FD : Int32 = 3

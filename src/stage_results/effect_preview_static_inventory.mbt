@@ -14,9 +14,9 @@ pub(all) enum EffectPreviewStaticInventoryIssue {
 /// establish current authority, captured values, or an apply permit.
 pub fn check_effect_preview_static_inventory(
   candidate : EffectStaticCandidate,
-  stage_index : Int,
+  stage_index : Int32,
   preview : @publication.EffectPreviewIdentity,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Unit, EffectPreviewStaticInventoryIssue] {
   let results = effect_static_candidate_results(candidate)
   let used = match

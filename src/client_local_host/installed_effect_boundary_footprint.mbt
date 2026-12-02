@@ -7,7 +7,7 @@
 pub fn installed_effect_opaque_boundary_footprint_capacity(
   origin : String,
   account : String,
-  object_units : Int,
+  object_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   if origin.is_empty() || account.is_empty() || object_units < 1 {
     return None

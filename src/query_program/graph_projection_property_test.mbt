@@ -31,7 +31,7 @@ fn graph_projection_property_source(tail : String) -> String {
 
 ///|
 fn graph_projection_property_expected(
-  with_filter? : Bool = false,
+  with_filter~ : Bool = false,
 ) -> @program.Program {
   // Handwritten ordinary Program: nullable property access is an expression,
   // while static label membership remains owned by match_nodes.
@@ -140,7 +140,7 @@ test "Graph projection property refuses foreign and removed receivers before che
     assert_true(
       result
       is Err(
-        Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+        Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
       ),
       msg=tail,
     )

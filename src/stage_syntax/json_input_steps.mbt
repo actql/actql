@@ -22,7 +22,7 @@ pub(all) enum ProgramJsonInputIssue {
 pub fn start_program_json_input(
   document : String,
   limits : Limits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[ProgramJsonInput, SyntaxError] {
   if !valid_limits(limits) {
     return Err(InvalidLimits)
@@ -43,7 +43,7 @@ pub fn start_program_json_input(
 /// observations, not grammar, Resource or typed Program acceptance.
 pub fn advance_program_json_input_preflight(
   original : ProgramJsonInput,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@source.JsonSourcePreflightPoll, @source.JsonSourcePreflightIssue] {
   @source.advance_json_source_preflight(original.source, quantum)
 }

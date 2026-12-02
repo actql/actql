@@ -37,7 +37,7 @@ pub fn write_single_response_sha256(value : WriteSingleResponse) -> String {
 
 ///|
 pub fn project_write_single_success(
-  http_status : Int,
+  http_status : Int32,
   bytes : Bytes,
   kind : WriteSingleKind,
   limits : WriteCollectionResponseLimits,

@@ -1,9 +1,9 @@
 ///|
 fn bigquery_job_status(
   state : String,
-  job? : String = "original_job-1",
-  sql? : String = "SELECT `ACCOUNT_ID`, `ACTIVE_USERS`, `TREND` FROM `acme-project`.`product`.`usage`",
-  failed? : Bool = false,
+  job~ : String = "original_job-1",
+  sql~ : String = "SELECT `ACCOUNT_ID`, `ACTIVE_USERS`, `TREND` FROM `acme-project`.`product`.`usage`",
+  failed~ : Bool = false,
 ) -> Bytes {
   let status = Map([("state", Json(state))])
   if failed {
@@ -64,7 +64,7 @@ fn bigquery_job_request(
 fn bigquery_job_response(
   value : @bigquery_read.JobRead,
   body : Bytes,
-  status? : Int = 200,
+  status~ : Int32 = 200,
 ) -> Unit {
   let request = bigquery_job_request(value)
   @bigquery_read.attempt_job_request(value, request).unwrap()
@@ -208,8 +208,8 @@ test "BigQuery foreign Job or altered original query configuration cannot advanc
       @bigquery_read.accept_job_response(value, request, 200, body, body)
       is Err(
         @bigquery_read.Read(
-          @bigquery_read.Page(@bigquery_catalog.ForeignQueryJob)
-        )
+          @bigquery_read.Page(@bigquery_catalog.ForeignQueryJob),
+        ),
       ),
     )
     assert_false(@bigquery_read.job_read_remote_done(value))

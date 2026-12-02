@@ -6,8 +6,8 @@ pub(all) struct ProtocolValueConstructionInventory {
   retained : @shape.CollectionConstructionExtent
   scratch : @shape.CollectionConstructionExtent
   scratch_utf16_units : Int64
-  envelopes : Int
-  command_inputs : Int
+  envelopes : Int32
+  command_inputs : Int32
   work : Int64
 }
 
@@ -60,7 +60,7 @@ pub fn observe_protocol_value_construction(
       commands += 1
       let command = observe_command_input_construction(envelope.body)
       work += command.work
-      command_fields = Int::max(command_fields, g.max_fields)
+      command_fields = Int32::max(command_fields, g.max_fields)
       retained = @shape.add_collection_construction_extents(
         retained,
         command_input_retained_construction(command),

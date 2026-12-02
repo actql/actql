@@ -9,9 +9,9 @@ pub fn client_program_issue_program_initial_retention(
   clock : @publication_host.ClientLocalNodePublicationClock,
   metadata_retention_policy_cid : String,
   clock_contract_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @client_local_host.ClientClosedValuesPreparationIssue,
@@ -48,9 +48,9 @@ pub fn client_program_issue_publication_invocation(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @client_local_host.ClientClosedValuesPreparationIssue,
@@ -99,8 +99,11 @@ pub fn client_program_start_capture(
 #export_name("clientProgramAdvanceCapture")
 pub fn client_program_advance_capture(
   capture : @client_local_host.ClientProgramCapture,
-  quantum : Int,
-) -> Result[(Bool, Int), @client_local_host.ClientClosedValuesPreparationIssue] {
+  quantum : Int32,
+) -> Result[
+  (Bool, Int32),
+  @client_local_host.ClientClosedValuesPreparationIssue,
+] {
   @client_local_host.advance_program_capture(capture, quantum)
 }
 
@@ -128,7 +131,7 @@ pub fn client_program_cancel_capture(
 pub fn client_program_capture_limits(
   capture : @client_local_host.ClientProgramCapture,
 ) -> Result[
-  (Int, Int, Int),
+  (Int32, Int32, Int32),
   @client_local_host.ClientClosedValuesPreparationIssue,
 ] {
   @client_local_host.program_capture_limits(capture)
@@ -197,8 +200,8 @@ pub fn client_program_start_validation(
 #export_name("clientProgramAdvanceValidation")
 pub fn client_program_advance_validation(
   validation : @client_local_host.ClientProgramValidation,
-  quantum : Int,
-) -> Result[(Bool, Int), @client_local_host.ClientProgramValidationIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), @client_local_host.ClientProgramValidationIssue] {
   @client_local_host.advance_program_validation(validation, quantum)
 }
 
@@ -234,8 +237,11 @@ pub fn client_program_begin_snapshot(
 #export_name("clientProgramAdvanceSnapshot")
 pub fn client_program_advance_snapshot(
   snapshot : @client_local_host.ClientProgramSnapshot,
-  quantum : Int,
-) -> Result[(Bool, Int), @client_local_host.ClientClosedValuesPreparationIssue] {
+  quantum : Int32,
+) -> Result[
+  (Bool, Int32),
+  @client_local_host.ClientClosedValuesPreparationIssue,
+] {
   @client_local_host.advance_program_snapshot(snapshot, quantum)
 }
 
@@ -275,9 +281,9 @@ pub fn client_program_issue_captured_publication_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @client_local_host.ClientClosedValuesPreparationIssue,
@@ -305,9 +311,9 @@ pub fn client_program_issue_node_values_installed_retention(
   request : @publication_host.ClientRequestIdentity,
   original : @publication_host.ClientLocalNodeValuesInstalledPolicy,
   created_at : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @client_local_host.ClientClosedValuesPreparationIssue,
@@ -316,7 +322,7 @@ pub fn client_program_issue_node_values_installed_retention(
       original, created_at,
     )
     is Some(
-      (retention, policy, metadata, clock, available, deletion, metadata_delete)
+      (retention, policy, metadata, clock, available, deletion, metadata_delete),
     ) else {
     return Err(Policy)
   }

@@ -9,9 +9,9 @@ struct NativeResultMaterialReceiver {
   schema : @publication.ResultMaterialSchema
   frames : NativeResultMaterialFrames
   rows : Array[@publication.ResultMaterialRow]
-  max_bytes : Int
-  max_rows : Int
-  chunk_bytes : Int
+  max_bytes : Int32
+  max_rows : Int32
+  chunk_bytes : Int32
   mut session : NativeResultAccessSession?
   mut sink : NativeResultSink?
   mut primary : NativeResultMaterialIssue?
@@ -33,7 +33,7 @@ priv enum NativeResultMaterialFrames {
 // the existing row limit while waiting for the delimiter of a split chunk.
 priv struct NativeResultSDKRowFrames {
   incomplete : Array[Byte]
-  mut length : Int
+  mut length : Int32
 }
 
 ///|
@@ -52,7 +52,7 @@ pub(all) enum NativeResultMaterialIssue {
   MaterialNotComplete
   MaterialClosed
   MaterialOutputAlreadyAttempted
-  MaterialOutputUnknown(Int)
+  MaterialOutputUnknown(Int32)
   MaterialAccess(NativeResultAccessIssue)
   MaterialSink(NativeResultSinkIssue)
   MaterialSchema(@publication.ResultMaterialIssue)
@@ -82,13 +82,13 @@ pub fn prepare_native_result_material_receiver(
   store : @store.Store,
   request : NativeResultAccessRequest,
   receiver_cid : String,
-  max_bytes : Int,
-  max_rows : Int,
-  max_row_bytes : Int,
-  max_fields : Int,
-  chunk_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_rows : Int32,
+  max_row_bytes : Int32,
+  max_fields : Int32,
+  chunk_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   allowed_policy_cids : Array[String],
 ) -> Result[NativeResultMaterialReceiver, NativeResultMaterialIssue] {
   let sdk_rows = request.format == "jsonl" &&
@@ -375,8 +375,8 @@ pub fn NativeResultMaterialReceiver::attach(
 ///|
 pub fn NativeResultMaterialReceiver::covers_read_limits(
   self : NativeResultMaterialReceiver,
-  max_bytes : Int,
-  max_uses : Int,
+  max_bytes : Int32,
+  max_uses : Int32,
 ) -> Bool {
   !self.closed && self.max_bytes == max_bytes && max_uses == 1
 }
@@ -405,7 +405,7 @@ pub fn NativeResultMaterialReceiver::poll(
 /// any live Session/Store/Library; the caller must perform the real write.
 pub fn NativeResultMaterialReceiver::table(
   self : NativeResultMaterialReceiver,
-  max_output_bytes : Int,
+  max_output_bytes : Int32,
 ) -> Result[String, NativeResultMaterialIssue] {
   if self.closed {
     return Err(MaterialClosed)
@@ -424,7 +424,7 @@ pub fn NativeResultMaterialReceiver::table(
 ///|
 /// Actual completed stdout write and flush, distinct from material transfer.
 pub struct NativeResultTableWriteReceipt {
-  confirmed_bytes : Int
+  confirmed_bytes : Int32
 }
 
 ///|
@@ -442,7 +442,7 @@ pub fn NativeResultMaterialReceiver::table_output_in_flight(
 /// invoke the supported stdout API once. Unknown output never becomes a retry.
 pub fn NativeResultMaterialReceiver::write_table(
   self : NativeResultMaterialReceiver,
-  max_output_bytes : Int,
+  max_output_bytes : Int32,
 ) -> Result[NativeResultTableWriteReceipt, NativeResultMaterialIssue] {
   if self.table_attempted {
     return Err(MaterialOutputAlreadyAttempted)

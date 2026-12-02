@@ -45,7 +45,7 @@ fn[P] prepare_node_managed_run_original(
   child : ImportedChildLedger,
   prepared : P,
   abort_unpublished : () -> Result[Unit, ImportedChildLedgerIssue],
-  purpose? : NodeManagedRunPurpose = SourceCompute,
+  purpose~ : NodeManagedRunPurpose = SourceCompute,
 ) -> NodeManagedRunAdmission[P] {
   let value : NodeManagedRunAdmission[P] = {
     original: None,
@@ -412,7 +412,7 @@ pub fn[P] reserve_node_managed_run_attempt(
   transfer_bytes : Int64,
   retained_bytes : Int64,
   execution_bytes : Int64,
-  quantities? : QuantityAmounts? = None,
+  quantities~ : QuantityAmounts? = None,
 ) -> Result[Reservation, ImportedChildLedgerIssue] {
   reserve_prepared_run_attempt(
     NodePreparedRun(value),

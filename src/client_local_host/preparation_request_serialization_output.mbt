@@ -59,7 +59,7 @@ let terminal_result_construction : Int64 = @execution.preparation_representation
 pub(all) struct ClientSerializationOutputDemand {
   limits : ClientSerializationWorkspaceLimits
   capacity : @execution.ExecutionCapacity
-  generation_rows : Int
+  generation_rows : Int32
   result_limits : @publication_host.PublicationOutputExportLimits?
 }
 
@@ -71,9 +71,9 @@ pub fn[I] prepare_request_serialization_output_limits(
   input : I,
   compiled : @publication_host.ClientCompiledRun,
   component : @publication_host.ClientSerializationPlanGraph,
-  generation_rows : Int,
+  generation_rows : Int32,
   construct_limits : () -> ClientSerializationWorkspaceLimits?,
-  terminal? : Bool = false,
+  terminal~ : Bool = false,
 ) -> Result[ClientSerializationOutputDemand, ClientRequestPreparationIssue] {
   let previous = owner.phase
   guard (previous == ContentPlanReserved || previous == ModelPlanReserved) &&
@@ -170,7 +170,7 @@ pub fn[I] prepare_request_serialization_output_limits(
       let demand = {
         limits: selected,
         capacity: workspace,
-        generation_rows: Int::min(generation_rows, component.max_rows),
+        generation_rows: Int32::min(generation_rows, component.max_rows),
         result_limits,
       }
       // The same original imported current check must still run even though

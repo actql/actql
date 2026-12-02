@@ -4,18 +4,18 @@
 priv struct InstalledEffectResultProposals {
   owner : ClientInstalledManagedRun
   plan : ClientInstalledEffectManagedPlan
-  max_fields : Int
-  max_work : Int
+  max_fields : Int32
+  max_work : Int32
   values : @admitted.Limits
-  row_limit : Int
+  row_limit : Int32
   members : Array[InstalledEffectResultProposalMember]
 }
 
 ///|
 priv struct InstalledEffectResultProposalMember {
-  index : Int
+  index : Int32
   plan : @strategy.CapturedEffectProposalPlan
-  changes : Int
+  changes : Int32
   rows : Array[InstalledEffectResultProposal]
 }
 
@@ -36,7 +36,7 @@ pub fn InstalledEffectResultProposal::selector(
 ///|
 pub fn InstalledEffectResultProposal::field_at(
   self : InstalledEffectResultProposal,
-  index : Int,
+  index : Int32,
 ) -> (String, @admitted.CheckedValue)? {
   @stage_results.effect_plan_checked_row_field_at(self.row, index)
 }
@@ -54,9 +54,9 @@ fn prepare_installed_effect_result_proposals(
   owner : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
   inputs : @strategy.CapturedEffectInputs,
-  result_index : Int,
+  result_index : Int32,
   borrow : @strategy.CapturedAnyResultBorrow,
-  max_fields : Int,
+  max_fields : Int32,
 ) -> Result[InstalledEffectResultProposals?, InstalledEffectResultCaptureIssue] {
   let count = @strategy.captured_effect_inputs_count(inputs)
   let mut members = 0
@@ -160,8 +160,8 @@ fn prepare_installed_effect_result_proposals(
 
 ///|
 fn installed_effect_result_proposal_row_capacity(
-  changes : Int,
-  depth : Int,
+  changes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   let count = changes.to_int64()
   let frames = depth.to_int64() + 1L
@@ -254,7 +254,7 @@ fn InstalledEffectResultProposals::collect(
 ///|
 fn InstalledEffectResultProposals::finish(
   self : InstalledEffectResultProposals,
-  rows : Int,
+  rows : Int32,
 ) -> Result[Unit, InstalledEffectResultCaptureIssue] {
   if !self.current() {
     return Err(Unit(Run(ForeignOriginal)))
@@ -292,8 +292,8 @@ fn InstalledEffectResultProposals::retire(
 /// target evidence. A foreign member has no row count.
 pub fn InstalledEffectResultCapture::proposal_row_count(
   self : InstalledEffectResultCapture,
-  member_index : Int,
-) -> Int? {
+  member_index : Int32,
+) -> Int32? {
   guard self.proposals is Some(proposals) &&
     self.original() is Some(_) &&
     proposals.current() else {
@@ -312,8 +312,8 @@ pub fn InstalledEffectResultCapture::proposal_row_count(
 /// can borrow one member's row DATA. The original capture owns the backing.
 pub fn InstalledEffectResultCapture::proposal_row(
   self : InstalledEffectResultCapture,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> InstalledEffectResultProposal? {
   guard self.proposals is Some(proposals) &&
     self.original() is Some(_) &&

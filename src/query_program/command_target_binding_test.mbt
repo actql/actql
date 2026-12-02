@@ -17,7 +17,9 @@ fn command_publication_limits() -> @contract.Limits {
 ///|
 fn command_publication_bind(
   mode : String,
-  aliases? : Array[@query_program.CommandTargetAlias] = [command_publication_alias()],
+  aliases~ : Array[@query_program.CommandTargetAlias] = [
+    command_publication_alias(),
+  ],
 ) -> @query_program.CommandTargetPublication {
   @query_program.bind_command_target_publication(
     @environment.reference_contents(command_publication_references(mode)),
@@ -51,7 +53,10 @@ test "Command publication retains original declared modes Catalog and installati
     let binding = @query_program.resolved_command_target_binding(selected).unwrap()
     let target = @environment.published_command_binding_target(binding)
     assert_true(
-      physical_equal(@query_program.resolved_command_target_contract(selected), target),
+      physical_equal(
+        @query_program.resolved_command_target_contract(selected),
+        target,
+      ),
     )
     assert_eq(@environment.published_command_binding_mode(binding), expected)
     assert_eq(
@@ -62,7 +67,10 @@ test "Command publication retains original declared modes Catalog and installati
       ),
     )
     assert_true(
-      physical_equal(@query_program.command_target_publication_catalogs(publication), catalogs),
+      physical_equal(
+        @query_program.command_target_publication_catalogs(publication),
+        catalogs,
+      ),
     )
     assert_true(
       physical_equal(
@@ -81,7 +89,9 @@ test "Command publication retains original declared modes Catalog and installati
     assert_eq(
       @query_program.resolved_command_target_identity(selected),
       (
-        @environment.cid(@query_program.command_target_publication_environment(publication)),
+        @environment.cid(
+          @query_program.command_target_publication_environment(publication),
+        ),
         @environment.command_target_cid(target),
         command_publication_alias().installation_binding_cid,
         command_publication_alias().installation_owner_cid,
@@ -125,7 +135,11 @@ test "Command publication copies mutable alias paths and does not infer a suffix
     UnresolvedTarget,
   )
   assert_eq(
-    @query_program.resolve_command_target_binding(publication, original.name, 100).unwrap_err(),
+    @query_program.resolve_command_target_binding(
+      publication,
+      original.name,
+      100,
+    ).unwrap_err(),
     UnresolvedTarget,
   )
   assert_true(
@@ -217,8 +231,12 @@ test "Command publication admits every alias and retains legacy field selection 
     first.name,
     100,
   ).unwrap()
-  assert_true(@query_program.resolved_command_target_binding(legacy_selection) is None)
-  let legacy_contract = @query_program.resolved_command_target_contract(legacy_selection)
+  assert_true(
+    @query_program.resolved_command_target_binding(legacy_selection) is None,
+  )
+  let legacy_contract = @query_program.resolved_command_target_contract(
+    legacy_selection,
+  )
   assert_eq(@environment.command_target_id(legacy_contract), first.command_ref)
   assert_true(
     physical_equal(
@@ -265,17 +283,27 @@ test "Command publication shares work and checked domain budgets across every oc
     10000,
   ).unwrap()
   let exact = @query_program.command_target_publication_work(publication)
-  let (nodes, text) = @query_program.command_target_publication_usage(publication)
+  let (nodes, text) = @query_program.command_target_publication_usage(
+    publication,
+  )
   let limits : @contract.Limits = {
     max_nodes: nodes,
     max_text_bytes: text,
     max_depth: 10,
   }
   assert_true(
-    @query_program.bind_command_target_publication(catalogs, aliases, limits, exact) is Ok(_),
+    @query_program.bind_command_target_publication(
+      catalogs, aliases, limits, exact,
+    )
+    is Ok(_),
   )
   assert_eq(
-    @query_program.bind_command_target_publication(catalogs, aliases, limits, exact - 1).unwrap_err(),
+    @query_program.bind_command_target_publication(
+      catalogs,
+      aliases,
+      limits,
+      exact - 1,
+    ).unwrap_err(),
     WorkLimit,
   )
   assert_eq(
@@ -297,7 +325,11 @@ test "Command publication shares work and checked domain budgets across every oc
     WorkLimit,
   )
   assert_eq(
-    @query_program.resolve_command_target_binding(publication, aliases[0].name, 0).unwrap_err(),
+    @query_program.resolve_command_target_binding(
+      publication,
+      aliases[0].name,
+      0,
+    ).unwrap_err(),
     WorkLimit,
   )
   assert_eq(
@@ -375,7 +407,9 @@ test "legacy Command publication budget and concrete lookup keep the original Re
       @query_program.resolved_command_target_contract(concrete),
     ),
   )
-  let (nodes, text) = @query_program.command_target_publication_usage(publication)
+  let (nodes, text) = @query_program.command_target_publication_usage(
+    publication,
+  )
   assert_eq((nodes, text), (0, 0))
   let catalogs = @query_program.command_target_publication_catalogs(publication)
   let exact = @query_program.command_target_publication_work(publication)
@@ -385,15 +419,29 @@ test "legacy Command publication budget and concrete lookup keep the original Re
     max_text_bytes: 0,
   }
   assert_true(
-    @query_program.bind_command_target_publication(catalogs, [target_alias], limits, exact)
+    @query_program.bind_command_target_publication(
+      catalogs,
+      [target_alias],
+      limits,
+      exact,
+    )
     is Ok(_),
   )
   assert_true(
-    @query_program.bind_command_target_publication(catalogs, [target_alias], limits, exact - 1)
+    @query_program.bind_command_target_publication(
+      catalogs,
+      [target_alias],
+      limits,
+      exact - 1,
+    )
     is Err(WorkLimit),
   )
   let copy = command_publication_bind("legacy-field")
-  let other = @query_program.resolve_command_target_binding(copy, target_alias.name, 100).unwrap()
+  let other = @query_program.resolve_command_target_binding(
+    copy,
+    target_alias.name,
+    100,
+  ).unwrap()
   assert_eq(
     @query_program.resolved_command_target_identity(selected),
     @query_program.resolved_command_target_identity(other),

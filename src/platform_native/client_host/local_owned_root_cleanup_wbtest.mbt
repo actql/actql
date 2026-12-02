@@ -2,13 +2,13 @@
 #borrow(database)
 extern "C" fn local_owned_roots_checked_close_count(
   database : @sqlite.Database,
-) -> Int = "actql_native_sqlite_test_checked_close_count"
+) -> Int32 = "actql_native_sqlite_test_checked_close_count"
 
 ///|
 #borrow(root)
 extern "C" fn local_owned_roots_fail_census_close(
   root : @filesystem.Root,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_filesystem_test_fail_census_close"
 
 ///|

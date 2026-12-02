@@ -29,9 +29,9 @@ struct CanonicalMaterial {
 
 ///|
 pub fn start_material(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> CanonicalMaterial raise @encode.EncodeFailure {
   {
     writer: @encode.measuring_writer(max_bytes, max_nodes, max_depth),
@@ -191,7 +191,7 @@ pub fn advance_material(
 }
 
 ///|
-pub fn material_pending_frames(material : CanonicalMaterial) -> Int {
+pub fn material_pending_frames(material : CanonicalMaterial) -> Int32 {
   match material.pending {
     MaterialValue(cursor, _) => emit_pending_frames(cursor)
     MaterialIdle => 0
@@ -202,7 +202,7 @@ pub fn material_pending_frames(material : CanonicalMaterial) -> Int {
 ///|
 pub fn material_progress(
   material : CanonicalMaterial,
-) -> (Int, Int, Int) raise @encode.EncodeFailure {
+) -> (Int32, Int32, Int32) raise @encode.EncodeFailure {
   if material.closed {
     raise @encode.ClosedWriter
   }
@@ -212,7 +212,7 @@ pub fn material_progress(
 ///|
 pub fn finish_material(
   material : CanonicalMaterial,
-) -> (CanonicalValue, (Int, Int, Int)) raise @encode.EncodeFailure {
+) -> (CanonicalValue, (Int32, Int32, Int32)) raise @encode.EncodeFailure {
   errdefer cancel_material(material)
   material.idle()
   if !material.frames.is_empty() {

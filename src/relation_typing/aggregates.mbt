@@ -24,7 +24,7 @@ pub(all) enum AggregateFunction {
 pub enum AggregateArgument {
   Field(KeyField)
   // Index in the containing operation's bindings, not a shared evaluation slot.
-  Expression(Int)
+  Expression(Int32)
   Rows
 }
 
@@ -41,7 +41,7 @@ struct CheckedAggregate {
   source : @decode.Cursor
   function : AggregateFunction
   argument : AggregateArgument
-  filter : Int?
+  filter : Int32?
   result : @contract.Contract
   distinct : Bool?
   order : Array[OrderTerm]
@@ -55,7 +55,7 @@ struct CheckedAggregate {
 struct CheckedGroup {
   keys : Array[KeyField]
   aggregates : Array[CheckedAggregate]
-  validation_aggregates : Map[Int, Int]
+  validation_aggregates : Map[Int32, Int32]
   additional_prefix : Bool
 }
 
@@ -64,7 +64,7 @@ struct CheckedGroup {
 /// Group-wide requirements and out-of-range indices have no aggregate owner.
 pub fn aggregate_for_validation(
   value : CheckedGroup,
-  index : Int,
+  index : Int32,
 ) -> CheckedAggregate? {
   match value.validation_aggregates.get(index) {
     Some(i) => value.aggregates.get(i)
@@ -89,23 +89,23 @@ pub fn group_has_additional_prefix(value : CheckedGroup) -> Bool {
 }
 
 ///|
-pub fn group_key_count(value : CheckedGroup) -> Int {
+pub fn group_key_count(value : CheckedGroup) -> Int32 {
   value.keys.length()
 }
 
 ///|
 /// Read an original key without copying the complete retained key collection.
-pub fn group_key_at(value : CheckedGroup, index : Int) -> KeyField? {
+pub fn group_key_at(value : CheckedGroup, index : Int32) -> KeyField? {
   value.keys.get(index)
 }
 
 ///|
-pub fn aggregate_count(value : CheckedGroup) -> Int {
+pub fn aggregate_count(value : CheckedGroup) -> Int32 {
   value.aggregates.length()
 }
 
 ///|
-pub fn aggregate_at(value : CheckedGroup, index : Int) -> CheckedAggregate? {
+pub fn aggregate_at(value : CheckedGroup, index : Int32) -> CheckedAggregate? {
   if index < 0 || index >= value.aggregates.length() {
     None
   } else {
@@ -134,7 +134,7 @@ pub fn aggregate_argument(value : CheckedAggregate) -> AggregateArgument {
 }
 
 ///|
-pub fn aggregate_filter(value : CheckedAggregate) -> Int? {
+pub fn aggregate_filter(value : CheckedAggregate) -> Int32? {
   value.filter
 }
 
@@ -154,12 +154,15 @@ pub fn aggregate_order(value : CheckedAggregate) -> Array[OrderTerm] {
 }
 
 ///|
-pub fn aggregate_order_count(value : CheckedAggregate) -> Int {
+pub fn aggregate_order_count(value : CheckedAggregate) -> Int32 {
   value.order.length()
 }
 
 ///|
-pub fn aggregate_order_at(value : CheckedAggregate, index : Int) -> OrderTerm? {
+pub fn aggregate_order_at(
+  value : CheckedAggregate,
+  index : Int32,
+) -> OrderTerm? {
   value.order.get(index)
 }
 
@@ -343,7 +346,7 @@ fn check_aggregate(
   parameter_types : Map[String, @contract.Contract],
   bindings : Array[Binding],
   pending : Array[PendingValidation],
-  analytic? : Bool = false,
+  analytic~ : Bool = false,
 ) -> CheckedAggregate raise Stop {
   spend(b, source)
   let obj = decoded(
@@ -567,7 +570,7 @@ fn check_group(
   spend(b, s, count=names.length())
   names.sort_by(@canonical.compare_utf16)
   let aggregates : Array[CheckedAggregate] = []
-  let validation_aggregates : Map[Int, Int] = Map([])
+  let validation_aggregates : Map[Int32, Int32] = Map([])
   for name in names {
     let call = @decode.lookup(aggs, name).unwrap()
     field_name(b, call, name)

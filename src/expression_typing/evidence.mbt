@@ -1,6 +1,6 @@
 ///|
 priv enum MergeWork {
-  Pair(Int, Int, Int)
+  Pair(Int32, Int32, Int32)
   SequenceEnd(Bool, Int64?)
   ProductEnd(Bool, Array[String])
 }
@@ -18,12 +18,12 @@ fn upper(a : Int64?, b : Int64?) -> Int64? {
 // the whole group has a common shape does provide fill its unresolved holes.
 fn merge(
   t : Types,
-  a : Int,
-  b : Int,
+  a : Int32,
+  b : Int32,
   source : @decode.Cursor,
-) -> Int raise Stop {
+) -> Int32 raise Stop {
   let work = [Pair(a, b, 0)]
-  let results : Array[Int] = []
+  let results : Array[Int32] = []
   while work.pop() is Some(task) {
     spend(t.budget, source)
     match task {
@@ -84,7 +84,7 @@ fn merge(
           put(t, Sequence(results.pop().unwrap(), bound), nullable, source),
         )
       ProductEnd(nullable, names) => {
-        let fields : Array[(String, Int)] = []
+        let fields : Array[(String, Int32)] = []
         for i = names.length() - 1; i >= 0; i = i - 1 {
           fields.push((names[i], results.pop().unwrap()))
         }
@@ -99,8 +99,8 @@ fn merge(
 ///|
 fn provide(
   t : Types,
-  value : Int,
-  hint : Int,
+  value : Int32,
+  hint : Int32,
   source : @decode.Cursor,
 ) -> Unit raise Stop {
   let work = [(value, hint, 0)]
@@ -137,9 +137,9 @@ fn provide(
 ///|
 fn peers(
   t : Types,
-  values : Array[Int],
+  values : Array[Int32],
   source : @decode.Cursor,
-) -> Int raise Stop {
+) -> Int32 raise Stop {
   if values.is_empty() {
     return put(t, Hole, false, source)
   }
@@ -155,8 +155,8 @@ fn peers(
 
 ///|
 priv enum ResolveWork {
-  Enter(Int, Int)
-  Exit(Int)
+  Enter(Int32, Int32)
+  Exit(Int32)
 }
 
 ///|
@@ -164,7 +164,7 @@ priv enum ResolveWork {
 // replaced by Json or a broad expected type from a downstream consumer.
 fn resolve_type(
   t : Types,
-  root : Int,
+  root : Int32,
   source : @decode.Cursor,
 ) -> @contract.Contract raise Stop {
   let work = [Enter(root, 0)]
@@ -274,8 +274,8 @@ fn resolve_type(
 ///|
 fn constructor_safe(
   t : Types,
-  root : Int,
-  cache : Map[Int, Bool],
+  root : Int32,
+  cache : Map[Int32, Bool],
   source : @decode.Cursor,
 ) -> Bool raise Stop {
   let work = [Enter(root, 0)]

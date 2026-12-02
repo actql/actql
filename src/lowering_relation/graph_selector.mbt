@@ -2,8 +2,8 @@
 fn emit_graph_selector(
   selector : @graph.CheckedSelector,
   out : @encode.Writer,
-  predicate? : Expression? = None,
-  input_port? : Int = 1,
+  predicate~ : Expression? = None,
+  input_port~ : Int32 = 1,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(out)
   match @graph.selector_form(selector) {

@@ -216,14 +216,14 @@ test "Request original observation bridge returns optional String through the ac
     #|{"version":"actql/0.1","id":"original-observation","stages":[{"id":"s","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[]},"as":"v"},{"take":-1,"as":"bad"}],"results":{"rows":{"from":"bad","fields":["id"]}}}],"results":{"rows":{"from":{"stage":"s","result":"rows"}}}}
   let (parent, input) = request_diagnostic_test_parent()
   let original_result = client_program_prepare_request_native_computation(
-    parent,
-    input,
-    request_diagnostic_test_json(document),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      input,
+      request_diagnostic_test_json(document),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   assert_true(original_result is Err(CheckOutcome(_)))
   let project = () => {
     client_program_project_request_check_outcome(
@@ -271,14 +271,14 @@ test "Request original observation bridge never upgrades undisclosable NeedsInpu
     "\"},\"as\":\"d\"}],\"results\":{\"rows\":{\"from\":\"d\",\"fields\":[\"value\"]}}}],\"results\":{\"rows\":{\"from\":{\"stage\":\"s\",\"result\":\"rows\"}}}}"
   let (parent, input) = request_diagnostic_test_parent()
   let original_result = client_program_prepare_request_native_computation(
-    parent,
-    input,
-    request_diagnostic_test_json(document),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      input,
+      request_diagnostic_test_json(document),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   guard original_result is Err(CheckOutcome(@program_check.NeedsInputs(_))) else {
     fail("must retain the actual nominal NeedsInputs frontier")
   }
@@ -329,14 +329,14 @@ test "Request failure projection uses the original semantic issue without anothe
     ] {
     let (parent, receipt) = request_diagnostic_test_parent()
     let result = client_program_prepare_request_native_computation(
-      parent,
-      receipt,
-      request_diagnostic_test_json(document),
-      request_diagnostic_test_json(parameters.unwrap_or("null")),
-      environment,
-      publication,
-      None,
-    ).0
+        parent,
+        receipt,
+        request_diagnostic_test_json(document),
+        request_diagnostic_test_json(parameters.unwrap_or("null")),
+        environment,
+        publication,
+        None,
+      ).0
     assert_true(result is Err(_))
     assert_eq(request_diagnostic_checked_issue_code(result), Some(expected))
     @client_local_host.abort_request_preparation_after_cleanup(parent).unwrap()
@@ -366,16 +366,16 @@ test "Request Effect input order refusal retains the original typed diagnostic" 
     #|{"version":"actql/0.1","id":"effect-input-order-refusal","stages":[{"id":"source","inputs":{"files":{"connector":"storage","resource":"files","request":{"paths":null,"glob":null}}},"from":"files","steps":[{"serialize":{"format":"jsonl","fields":["name"],"name":"out.jsonl","preserve_order":true,"bounds":{"max_rows":3,"max_bytes":1024}},"as":"attachment"}],"results":{"content":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}},"effects":{"save":{"command":{"from":{"result":"content"},"target":{"published_store":{"target_ref":"connector://storage/files","mapping_ref":"mapping:storage.gcs.upload.v1"}},"contract":"command:storage.gcs.upload.v1","input":{"name":{"field":"name"},"content":{"field":"content"}}}}}}],"results":{"answer":{"from":{"stage":"source","result":"content"}}}}
   let (parent, receipt) = request_diagnostic_test_parent()
   let result = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    request_diagnostic_test_json(
-      "{\"format\":\"json\",\"text\":" + Json(document).stringify() + "}",
-    ),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      receipt,
+      request_diagnostic_test_json(
+        "{\"format\":\"json\",\"text\":" + Json(document).stringify() + "}",
+      ),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   guard result
     is Err(Preparation(ProgramCheck(EffectInput(Computation(cause))))) else {
     fail("expected the original Effect input construction refusal")
@@ -385,9 +385,9 @@ test "Request Effect input order refusal retains the original typed diagnostic" 
     is Source(
       SourceView(
         Program(
-          Program(Order(0, PipelineOrder({ kind: SerializeOrderUnproven, .. })))
-        )
-      )
+          Program(Order(0, PipelineOrder({ kind: SerializeOrderUnproven, .. }))),
+        ),
+      ),
     ),
   )
   let diagnostic = @program_check.construction_failure_diagnostic(cause)
@@ -419,26 +419,26 @@ test "Request failure projection keeps input admission and nonsemantic uncertain
   // Foreign identity and retired same-original calls produce real nominal
   // errors. No test issuer or widened read-only constructor is introduced.
   let foreign = client_program_prepare_request_native_computation(
-    parent,
-    request_diagnostic_test_receipt(),
-    request_diagnostic_test_json("{}"),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      request_diagnostic_test_receipt(),
+      request_diagnostic_test_json("{}"),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   assert_true(foreign is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(foreign), None)
   @client_local_host.abort_request_preparation_after_cleanup(parent).unwrap()
   let retired = client_program_prepare_request_native_computation(
-    parent,
-    receipt,
-    request_diagnostic_test_json("{}"),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      receipt,
+      request_diagnostic_test_json("{}"),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   assert_true(retired is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(retired), None)
   assert_eq(
@@ -540,14 +540,14 @@ test "native Query terminal projects original syntax declaration and missing-inp
     ] {
     let (parent, receipt) = request_diagnostic_test_parent()
     let result = client_program_prepare_request_source_computation(
-      parent,
-      receipt,
-      request_diagnostic_test_json(source),
-      request_diagnostic_test_json("null"),
-      environment,
-      publication,
-      None,
-    ).0
+        parent,
+        receipt,
+        request_diagnostic_test_json(source),
+        request_diagnostic_test_json("null"),
+        environment,
+        publication,
+        None,
+      ).0
     assert_true(result is Err(_))
     assert_eq(request_diagnostic_checked_issue_code(result), Some(expected))
     @client_local_host.abort_request_preparation_after_cleanup(parent).unwrap()
@@ -569,26 +569,26 @@ test "native Query terminal keeps foreign and retired originals outside semantic
   )
   let supplied = request_diagnostic_test_json("null")
   let foreign = client_program_prepare_request_source_computation(
-    parent,
-    request_diagnostic_test_receipt(),
-    source,
-    supplied,
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      request_diagnostic_test_receipt(),
+      source,
+      supplied,
+      environment,
+      publication,
+      None,
+    ).0
   assert_true(foreign is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(foreign), None)
   @client_local_host.abort_request_preparation_after_cleanup(parent).unwrap()
   let retired = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    source,
-    supplied,
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      receipt,
+      source,
+      supplied,
+      environment,
+      publication,
+      None,
+    ).0
   assert_true(retired is Err(_))
   assert_eq(request_diagnostic_checked_issue_code(retired), None)
 }
@@ -608,20 +608,20 @@ test "native Source document terminal projects original invalid Program instead 
       "{\"format\":\"" + format + "\",\"text\":\"{}\"}",
     )
     let result = client_program_prepare_request_source_computation(
-      parent,
-      receipt,
-      source,
-      request_diagnostic_test_json("null"),
-      environment,
-      publication,
-      None,
-    ).0
+        parent,
+        receipt,
+        source,
+        request_diagnostic_test_json("null"),
+        environment,
+        publication,
+        None,
+      ).0
     assert_true(
       result
       is Err(
         @client_local_host.ClientRequestTerminalIssue::Preparation(
-          ProgramJson(Syntax(_))
-        )
+          ProgramJson(Syntax(_)),
+        ),
       ),
     )
     assert_eq(
@@ -643,16 +643,16 @@ test "original Query implementation refusal is distinct from unavailable Host ca
   ).unwrap()
   let (parent, receipt) = request_diagnostic_test_parent()
   let result = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    request_diagnostic_test_json(
-      "{\"format\":\"sql\",\"text\":\"WITH records AS (SELECT 1 AS id, 1 AS amount) SELECT l.id FROM records AS l RIGHT JOIN records AS r ON l.id > r.id MAX_OUTPUT_ROWS 10\"}",
-    ),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      receipt,
+      request_diagnostic_test_json(
+        "{\"format\":\"sql\",\"text\":\"WITH records AS (SELECT 1 AS id, 1 AS amount) SELECT l.id FROM records AS l RIGHT JOIN records AS r ON l.id > r.id MAX_OUTPUT_ROWS 10\"}",
+      ),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   assert_true(result is Err(_))
   assert_eq(
     request_diagnostic_checked_issue_code(result),
@@ -686,22 +686,22 @@ test "original Query refusal projects its same supplied type violation without a
   ).unwrap()
   let (parent, receipt) = request_diagnostic_test_parent()
   let result = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    request_diagnostic_test_json(
-      "{\"format\":\"sql\",\"text\":\"SELECT missing AS n FROM records WHERE amount >= @minimum\",\"parameterDeclarations\":{\"minimum\":{\"type\":\"number\"}}}",
-    ),
-    request_diagnostic_test_json("{\"minimum\":\"twenty\"}"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      receipt,
+      request_diagnostic_test_json(
+        "{\"format\":\"sql\",\"text\":\"SELECT missing AS n FROM records WHERE amount >= @minimum\",\"parameterDeclarations\":{\"minimum\":{\"type\":\"number\"}}}",
+      ),
+      request_diagnostic_test_json("{\"minimum\":\"twenty\"}"),
+      environment,
+      publication,
+      None,
+    ).0
   assert_true(
     result
     is Err(
       @client_local_host.ClientRequestTerminalIssue::QueryLowering(
-        WithBinding(_, _)
-      )
+        WithBinding(_, _),
+      ),
     ),
   )
   assert_eq(
@@ -736,14 +736,14 @@ test "original selector absence uses the same prepared publication Catalog witho
     #|{"version":"actql/0.1","id":"original-selector","stages":[{"id":"main","inputs":{"rows":{"connector":"missing","resource":"r","view":"records"}},"steps":[{"from":"rows","select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}}],"results":{"out":{"from":{"stage":"main","result":"out"}}}}
   let (parent, input) = request_diagnostic_test_parent()
   let result = client_program_prepare_request_native_computation(
-    parent,
-    input,
-    request_diagnostic_test_json(document),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      input,
+      request_diagnostic_test_json(document),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   assert_true(result is Err(CheckOutcome(_)))
   let project = (proof, receipt) => {
     client_program_project_request_check_outcome(
@@ -892,8 +892,8 @@ test "Request checked Source ARRAY refusal reaches existing public rejection wit
       None,
     ).0.unwrap()
     let result = client_program_finish_request_computation(
-      parent, receipt, environment, publication,
-    ).0
+        parent, receipt, environment, publication,
+      ).0
     assert_true(
       result
       is Err(
@@ -901,11 +901,11 @@ test "Request checked Source ARRAY refusal reaches existing public rejection wit
           SourceInput(
             Source(
               @publication_host.ArrayProfile(
-                @source_frontend.UnsupportedNestedArray(_, _, _)
-              )
-            )
-          )
-        )
+                @source_frontend.UnsupportedNestedArray(_, _, _),
+              ),
+            ),
+          ),
+        ),
       ),
     )
     assert_eq(
@@ -976,14 +976,14 @@ test "Request exact UNPIVOT integer fixture keeps original unsafe syntax and saf
   for safe in [false, true] {
     let (parent, receipt) = request_diagnostic_test_parent()
     let result = client_program_prepare_request_source_computation(
-      parent,
-      receipt,
-      request_unpivot_original_fixture_source(loader, safe),
-      request_unpivot_original_fixture_parameters(loader),
-      environment,
-      publication,
-      None,
-    ).0
+        parent,
+        receipt,
+        request_unpivot_original_fixture_source(loader, safe),
+        request_unpivot_original_fixture_parameters(loader),
+        environment,
+        publication,
+        None,
+      ).0
     if safe {
       let cause = match result {
         Err(QueryLowering(original)) =>
@@ -1004,13 +1004,13 @@ test "Request exact UNPIVOT integer fixture keeps original unsafe syntax and saf
               QuerySyntax(
                 {
                   issue: Syntax(
-                    "UNPIVOT row alias requires a String or integer literal"
+                    "UNPIVOT row alias requires a String or integer literal",
                   ),
                   span: Some(_),
-                }
-              )
-            )
-          )
+                },
+              ),
+            ),
+          ),
         ),
       )
       assert_eq(

@@ -13,7 +13,7 @@ struct CoordinatorOutputRecord {
   output : RemotePollOutput
   payload_request : @payload.PublicationPayloadRequest
   transfer_request : @transfer.RemoteTransferRequest
-  mut revision : Int
+  mut revision : Int32
   mut progress : CoordinatorOutputProgress
   mut result : RemoteOutputResult?
 }
@@ -48,7 +48,7 @@ fn coordinator_output_occurrence_key(output : RemotePollOutput) -> String {
 ///|
 fn coordinator_output_progress_code(
   progress : CoordinatorOutputProgress,
-) -> Int {
+) -> Int32 {
   match progress {
     CoordinatorOutputIntentDurable => 0
     CoordinatorOutputUnknown => 1
@@ -58,7 +58,7 @@ fn coordinator_output_progress_code(
 
 ///|
 fn coordinator_output_progress_from_code(
-  code : Int,
+  code : Int32,
 ) -> Result[CoordinatorOutputProgress, DispatchIssue] {
   match code {
     0 => Ok(CoordinatorOutputIntentDurable)
@@ -244,7 +244,7 @@ pub fn coordinator_output_record_key(
 ///|
 pub fn coordinator_output_record_revision(
   record : CoordinatorOutputRecord,
-) -> Int {
+) -> Int32 {
   record.revision
 }
 
@@ -468,8 +468,8 @@ pub fn commit_coordinator_output_transition(
 ///|
 pub fn restore_coordinator_output_record(
   record : CoordinatorOutputRecord,
-  revision : Int,
-  progress_code : Int,
+  revision : Int32,
+  progress_code : Int32,
   result_json : String,
 ) -> Result[CoordinatorOutputRecord, DispatchIssue] {
   if revision < 0 ||

@@ -4,13 +4,18 @@ test "SourceView scores retain original schema member and facts ownership" {
     #|{"relation_scores":{"id":{"domain":"Relevance","normalization":"Identity","range":[0,1]}},"relation_keys":{"candidate_keys":[["id"]]},"opaque_extension":true}
   let facts = @json.parse(facts_wire)
   let modes = carrier_modes(record_body(), "relation", facts=Some(facts))
-  let schemas = @check_environment.check_carrier_schemas(modes, carrier_limits()).unwrap()
+  let schemas = @check_environment.check_carrier_schemas(
+    modes,
+    carrier_limits(),
+  ).unwrap()
   let environment = @check_environment.contract_registry_environment(
     @check_environment.catalog_registry(
       @check_environment.reference_contents(
         @check_environment.data_policy_references(
           @check_environment.value_contract_policies(
-            @check_environment.source_view_shape_values(@check_environment.read_mode_shapes(modes)),
+            @check_environment.source_view_shape_values(
+              @check_environment.read_mode_shapes(modes),
+            ),
           ),
         ),
       ),
@@ -27,22 +32,31 @@ test "SourceView scores retain original schema member and facts ownership" {
     ),
   )
   assert_eq(
-    @decode.object_length(@check_environment.source_relation_scores_source(scores)),
+    @decode.object_length(
+      @check_environment.source_relation_scores_source(scores),
+    ),
     Some(1),
   )
-  let original = @check_environment.reference_member(@check_environment.source_relation_scores_reference(scores))
+  let original = @check_environment.reference_member(
+    @check_environment.source_relation_scores_reference(scores),
+  )
   assert_true(
     physical_equal(
       @check_environment.member_environment(original),
       @check_environment.member_environment(view_member),
     ),
   )
-  assert_eq(@check_environment.member_index(original), @check_environment.member_index(view_member))
+  assert_eq(
+    @check_environment.member_index(original),
+    @check_environment.member_index(view_member),
+  )
   let foreign = @check_environment.check_carrier_schemas(
     carrier_modes(record_body(), "relation", facts=Some(facts)),
     carrier_limits(),
   ).unwrap()
-  assert_true(@check_environment.source_view_carrier(foreign, view_member) is None)
+  assert_true(
+    @check_environment.source_view_carrier(foreign, view_member) is None,
+  )
 }
 
 ///|
@@ -110,11 +124,17 @@ test "SourceView score admission preserves empty facts and cumulative work" {
     @check_environment.check_carrier_schemas(modes, carrier_limits()).unwrap(),
   )
   assert_true(
-    @check_environment.check_carrier_schemas(modes, { ..carrier_limits(), max_work: work, })
+    @check_environment.check_carrier_schemas(modes, {
+      ..carrier_limits(),
+      max_work: work,
+    })
     is Ok(_),
   )
   assert_true(
-    @check_environment.check_carrier_schemas(modes, { ..carrier_limits(), max_work: work - 1, })
+    @check_environment.check_carrier_schemas(modes, {
+      ..carrier_limits(),
+      max_work: work - 1,
+    })
     is Err({ kind: WorkLimit, .. }),
   )
   assert_true(

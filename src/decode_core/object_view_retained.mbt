@@ -22,6 +22,6 @@ pub fn object_view_retained_extent(
 ///|
 /// Original selected Map capacity/entries only. The view and backing stay with
 /// their original owner; this tuple does not look up or admit any field.
-pub fn object_view_map_geometry(original : ObjectView) -> (Int, Int) {
+pub fn object_view_map_geometry(original : ObjectView) -> (Int32, Int32) {
   (@map_capacity.map_bucket_capacity(original.fields), original.fields.length())
 }

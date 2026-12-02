@@ -8,8 +8,8 @@ priv struct StoredMockEffectTargetDrive {
   mut workspace : @resources.CapacityReservation?
   mut workspace_bytes : Int64
   mut observations_finished : Bool
-  mut preview_member : Int
-  mut preview_row : Int
+  mut preview_member : Int32
+  mut preview_row : Int32
   mut document : @row_host.RelationDocument?
   mut target : @row_host.RelationTargetDocument?
   mut draft : StoredMockEffectPreviewDraft?
@@ -42,7 +42,7 @@ priv struct StoredMockEffectTargetMember {
   capture : @local_host.InstalledEffectResultCapture
   artifact : @host.ClientEffectLocalResultArtifact
   original : StoredMockProjectWriteTarget
-  count : Int
+  count : Int32
   rows : Array[StoredMockEffectTargetRow]
   mut preview_identity : @host.ClientEffectFilePreviewIdentity?
   mut preview_source : @publication.PublicationContract?
@@ -131,8 +131,8 @@ fn begin_original_mock_effect_targets(
   value : Instance,
   drive : StoredMockEffectTaskDrive,
   original : MockEffectJournalObservationOriginal,
-  count : Int,
-) -> Int {
+  count : Int32,
+) -> Int32 {
   guard @execution.preparation_array_representation(
       2L,
       2L * count.to_int64(),
@@ -280,9 +280,9 @@ fn mock_effect_target_mapping_limits(
     guard mock_effect_target_wire_geometry(wire, policy) is Some(contract) else {
       return None
     }
-    nodes += Int::min(
+    nodes += Int32::min(
       contract.node_upper,
-      policy.max_nodes - Int::min(nodes, policy.max_nodes),
+      policy.max_nodes - Int32::min(nodes, policy.max_nodes),
     )
   }
   // The caller holds the original Bytes and funded this temporary decoding
@@ -297,14 +297,14 @@ fn mock_effect_target_mapping_limits(
   let raw : @row_host.RowPageLimits = {
     ..policy,
     max_bytes: data.length(),
-    max_nodes: Int::max(1, Int::min(policy.max_nodes, geometry.node_upper)),
-    max_depth: Int::min(policy.max_depth, geometry.depth_upper + 1),
+    max_nodes: Int32::max(1, Int32::min(policy.max_nodes, geometry.node_upper)),
+    max_depth: Int32::min(policy.max_depth, geometry.depth_upper + 1),
   }
   let checked : @row_host.RowPageLimits = {
     ..policy,
-    max_nodes: Int::min(
+    max_nodes: Int32::min(
       policy.max_nodes,
-      Int::max(relation.views.length(), Int::max(nodes, raw.max_nodes)),
+      Int32::max(relation.views.length(), Int32::max(nodes, raw.max_nodes)),
     ),
   }
   Some((checked, raw))
@@ -312,7 +312,7 @@ fn mock_effect_target_mapping_limits(
 
 ///|
 fn mock_effect_target_geometry_inventory(
-  bytes : Int,
+  bytes : Int32,
 ) -> @execution.PreparationRepresentationUnits {
   let geometry = @source.json_source_preflight_control_extent()
   {
@@ -331,7 +331,7 @@ fn begin_original_mock_effect_target_document(
   targets : StoredMockEffectTargetDrive,
   selected : StoredMockProjectWriteTarget,
   data : Bytes,
-) -> Int {
+) -> Int32 {
   let source = selected.source
   let resource = selected.write.mapping.resource
   guard selected.preparation is Some(prepared) &&
@@ -352,7 +352,7 @@ fn begin_original_mock_effect_target_document(
     Some(schema_nodes) =>
       {
         ..prepared.raw_limits,
-        max_nodes: Int::max(prepared.raw_limits.max_nodes, schema_nodes),
+        max_nodes: Int32::max(prepared.raw_limits.max_nodes, schema_nodes),
       }
     None => limits
   }
@@ -453,10 +453,10 @@ fn retain_original_mock_effect_target_member(
   targets : StoredMockEffectTargetDrive,
   artifacts : Array[StoredMockEffectArtifact],
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   selected : StoredMockProjectWriteTarget,
-) -> Int {
-  let mut found : (StoredMockEffectArtifact, Int)? = None
+) -> Int32 {
+  let mut found : (StoredMockEffectArtifact, Int32)? = None
   for index, artifact in artifacts {
     if @strategy.captured_effect_local_result_matches_member(
         inputs, index, member_index,
@@ -504,7 +504,7 @@ fn advance_original_mock_effect_targets(
   publication : @host.ClientEffectDirectSourcesPublication,
   unit : @host.ClientEffectCombinedSourceUnit,
   at : String,
-) -> Int {
+) -> Int32 {
   let count = @strategy.captured_effect_inputs_count(inputs)
   guard count > 0 &&
     drive.artifacts is Some(artifacts) &&

@@ -21,8 +21,8 @@ pub(all) struct HashWriterConstructionInventory {
 /// Frame/ordered-key carriers remain separate from that Map inventory.
 /// Fixed VM frames and opaque allocator bookkeeping are not represented here.
 pub fn hash_writer_construction_inventory(
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> HashWriterConstructionInventory? {
   hash_writer_live_key_inventory(max_nodes, max_depth)
 }
@@ -33,8 +33,8 @@ pub fn hash_writer_construction_inventory(
 /// General callers use max_nodes above; ancestry-aware synchronous emitters
 /// may prove a smaller live-key bound while retaining their full node budget.
 pub fn hash_writer_live_key_inventory(
-  max_live_keys : Int,
-  max_depth : Int,
+  max_live_keys : Int32,
+  max_depth : Int32,
 ) -> HashWriterConstructionInventory? {
   guard max_live_keys >= 0 && max_depth >= 0 else { return None }
   let frames = writer_frame_construction_extent(max_live_keys, max_depth)
@@ -85,8 +85,8 @@ pub fn hash_writer_live_key_inventory(
 /// this sink. Current writer cells also retain earlier frame-array peaks.
 pub fn hash_writer_next_construction_inventory(
   writer : Writer,
-  additional_nodes : Int,
-  additional_depth : Int,
+  additional_nodes : Int32,
+  additional_depth : Int32,
 ) -> HashWriterConstructionInventory? {
   guard !writer.closed &&
     writer.output is HashOutput(_) &&
@@ -97,10 +97,10 @@ pub fn hash_writer_next_construction_inventory(
   guard writer_next_live_keys(writer, additional_nodes) is Some(nodes) else {
     return None
   }
-  let depth = Int::max(
+  let depth = Int32::max(
     writer.peak_depth,
     writer.frames.length() +
-    Int::min(additional_depth, writer.max_depth - writer.frames.length()),
+    Int32::min(additional_depth, writer.max_depth - writer.frames.length()),
   )
   hash_writer_live_key_inventory(nodes, depth)
 }

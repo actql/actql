@@ -16,7 +16,7 @@ pub fn install_native_local_preparation_credential_resource_service(
   client : @http.Client,
   installations : Array[NativeLocalPreparationCredentialInstallation],
   authorize : (NativeLocalPreparationCredentialAuthorization) -> Bool,
-  raw_store? : NativeLocalPreparationRawStore? = None,
+  raw_store~ : NativeLocalPreparationRawStore? = None,
 ) -> Result[NativeCredentialResourceService, NativeCredentialResourceIssue] {
   let operations = installations.map(value => value.operation)
   if operations.any(operation => {

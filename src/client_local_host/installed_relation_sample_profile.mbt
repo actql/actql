@@ -25,7 +25,7 @@ pub(all) enum InstalledRelationSampleProfileIssue {
 priv enum InstalledRelationSampleStartMode {
   UnattendedTerminal
   PausedEntry
-  PausedBeforeBreakpoint(Int, Int, String, ReadOnlyArray[String])
+  PausedBeforeBreakpoint(Int32, Int32, String, ReadOnlyArray[String])
   UnsupportedControl
 }
 
@@ -42,7 +42,7 @@ struct ClientCheckedRelationSampleProfile {
   captured : @strategy.CapturedDAG
   selection : @publication.InteractiveRelationSampleSelection
   start_mode : InstalledRelationSampleStartMode
-  driver_outputs : Map[Int, (String, String, String)]
+  driver_outputs : Map[Int32, (String, String, String)]
   control_admission_cid : String
   resolved_profile_cid : String
   logical_map_cid : String
@@ -212,9 +212,9 @@ pub fn check_installed_relation_sample_profile(
   observation : ClientLogicalObservation,
   original_reference : @publication_host.ClientSubmissionReferenceRecord,
   records : InstalledRelationSampleProfileEvidence,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientCheckedRelationSampleProfile,
   InstalledRelationSampleProfileIssue,
@@ -248,9 +248,9 @@ pub fn check_installed_relation_sample_profile_journal_reference(
   observation : ClientLogicalObservation,
   reference_wire : String,
   records : InstalledRelationSampleProfileEvidence,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientCheckedRelationSampleProfile,
   InstalledRelationSampleProfileIssue,
@@ -283,10 +283,10 @@ pub fn check_installed_relation_sample_profile_journal_reference(
 /// The recovery Read funds the four coexisting evidence constructors and the
 /// original submission-reference decoder before passing their wires in.
 pub fn retained_relation_sample_profile_read_bytes(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  stored_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  stored_bytes : Int32,
 ) -> Int64? {
   let stored = stored_bytes.to_int64()
   guard stored >= 0L &&
@@ -299,7 +299,7 @@ pub fn retained_relation_sample_profile_read_bytes(
   }
   guard @publication.run_evidence_admission_construction_inventory(
       max_bytes,
-      Int::min(max_nodes, max_bytes),
+      Int32::min(max_nodes, max_bytes),
       max_depth,
     )
     is Some(codec) &&
@@ -331,10 +331,10 @@ pub fn readmit_installed_relation_sample_profile_wires(
   admission_wire : String,
   resolved_cid : String,
   admission_cid : String,
-  wire_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  wire_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientCheckedRelationSampleProfile,
   InstalledRelationSampleProfileIssue,
@@ -360,7 +360,7 @@ pub fn readmit_installed_relation_sample_profile_wires(
       name,
       wire,
       wire_bytes,
-      Int::min(max_nodes, wire_bytes),
+      Int32::min(max_nodes, wire_bytes),
       max_depth,
     )
   }
@@ -404,12 +404,12 @@ fn check_installed_relation_sample_profile_input(
   observation : ClientLogicalObservation,
   reference_wire : String,
   records : InstalledRelationSampleProfileEvidence,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   matches~ : Bool,
   decode_original~ : Bool,
-  use_exact_map_nodes? : Bool = false,
+  use_exact_map_nodes~ : Bool = false,
 ) -> Result[
   ClientCheckedRelationSampleProfile,
   InstalledRelationSampleProfileIssue,
@@ -465,12 +465,12 @@ fn check_installed_relation_sample_profile_original(
   captured : @strategy.CapturedDAG,
   reference_wire : String,
   records : InstalledRelationSampleProfileEvidence,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   decode_original~ : Bool,
-  use_exact_map_nodes? : Bool = false,
-  measured_reference_bytes? : Int? = None,
+  use_exact_map_nodes~ : Bool = false,
+  measured_reference_bytes~ : Int32? = None,
 ) -> Result[
   ClientCheckedRelationSampleProfile,
   InstalledRelationSampleProfileIssue,
@@ -819,10 +819,10 @@ fn check_installed_relation_sample_profile_original(
 fn select_installed_entry_breakpoint(
   resolved : @publication.RunEvidenceValue,
   captured : @strategy.CapturedDAG,
-  outputs : Map[Int, (String, String, String)],
+  outputs : Map[Int32, (String, String, String)],
   count : Int64,
 ) -> Result[
-  (Int, Int, String, ReadOnlyArray[String])?,
+  (Int32, Int32, String, ReadOnlyArray[String])?,
   InstalledRelationSampleProfileIssue,
 ] {
   let graph = @strategy.captured_dag_graph(captured)
@@ -1067,8 +1067,8 @@ pub fn[T] retain_installed_relation_sample_prefix(
   completed : @execution.ManagedCompletedOutput[T],
   original : @execution.CompletedOutput,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
   require_capture_current : () -> Bool,
 ) -> Result[InstalledRelationSamplePrefix?, InstalledRelationSamplePrefixIssue] {
   if !installed_relation_sample_profile_current(owner, profile) {
@@ -1116,7 +1116,7 @@ fn retain_selected_installed_relation_sample_prefix(
   profile : ClientCheckedRelationSampleProfile,
   output : (String, String, String),
   require_capture_current : () -> Bool,
-  capture : (Int, Int, () -> Bool) -> Result[
+  capture : (Int32, Int32, () -> Bool) -> Result[
     @strategy.CapturedRelationSamplePrefix,
     @strategy.CapturedRelationSamplePrefixIssue,
   ],
@@ -1188,12 +1188,12 @@ fn retain_selected_installed_relation_sample_prefix(
 pub fn[T] retain_installed_committed_relation_sample(
   owner : ClientInstalledManagedRun,
   profile : ClientCheckedRelationSampleProfile,
-  task : Int,
+  task : Int32,
   completed : @execution.ManagedCompletedOutput[T],
   original : @execution.CompletedOutput?,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
   require_capture_current : () -> Bool,
 ) -> Result[InstalledRelationSamplePrefix?, InstalledRelationSamplePrefixIssue] {
   if !installed_relation_sample_profile_current(owner, profile) {
@@ -1262,12 +1262,12 @@ pub fn[T] retain_installed_committed_relation_sample(
 pub fn[T] with_installed_committed_relation_sample(
   owner : ClientInstalledManagedRun,
   profile : ClientCheckedRelationSampleProfile,
-  task : Int,
+  task : Int32,
   completed : @execution.ManagedCompletedOutput[T],
   original : @execution.CompletedOutput?,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
   require_capture_current : () -> Bool,
   visit : (InstalledRelationSamplePrefix) -> Bool,
   retain_pending : (InstalledRelationSamplePrefix) -> Unit,
@@ -1298,7 +1298,7 @@ pub fn[T] with_installed_committed_relation_sample(
 /// can select a receiver or decide whether this capture is required.
 pub fn installed_relation_sample_driver_requirement(
   profile : ClientCheckedRelationSampleProfile,
-  task : Int,
+  task : Int32,
 ) -> Bool? {
   guard profile.driver_outputs.get(task) is Some((_, port, _)) else {
     return None
@@ -1331,11 +1331,11 @@ pub fn installed_relation_sample_prefix_original(
   String,
   String,
   @encode.EncodedDocument,
-  Int,
-  Int,
-  Int,
+  Int32,
+  Int32,
+  Int32,
   Int64,
-  Int,
+  Int32,
 )? {
   guard prefix.original is Some(original) &&
     installed_relation_sample_profile_current(owner, original.profile) &&

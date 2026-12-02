@@ -41,7 +41,7 @@ priv enum ProgramCheckPreparationPhase {
   PreparationRejected
   CompilationQuoted
   DebugCompilationInspecting
-  DebugCompilationQuoted(Int)
+  DebugCompilationQuoted(Int32)
   CompilationComplete
   CompilationFailed
   SourceRegistrationQuoted
@@ -193,7 +193,7 @@ struct ClientProgramCheckPreparation[I, P] {
   // Last original read Usage observation, never another work allowance.
   mut topology_observed_work : Int64
   mut topology_quoted_phase : @stage_results.LocalProgramReadPhase
-  mut topology_quoted_stage : Int
+  mut topology_quoted_stage : Int32
   mut topology_quoted_constructor : Int64
   mut topology_replaced_bytes : Int64
   base_retained : Int64
@@ -245,8 +245,8 @@ pub fn[I, P] begin_program_check_preparation(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : @checked.CheckLimits,
-  source_catalog? : @checked.PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
+  source_catalog~ : @checked.PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> ClientProgramCheckPreparation[I, P] raise ClientProgramCheckPreparationIssue {
   let (base_retained, base_execution) = match
     @resources.preparation_capacity_working_extents(capacity, input) {
@@ -366,8 +366,8 @@ pub fn[I, P] begin_effect_program_check_preparation(
   supplied : @decode.Cursor?,
   evidence : Array[@context.StageCapacityInput],
   limits : @publication_host.ClientEffectComputationLimits,
-  source_catalog? : @checked.PreparedSourceCatalog? = None,
-  source_preparation? : @stages.Source? = None,
+  source_catalog~ : @checked.PreparedSourceCatalog? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> ClientProgramCheckPreparation[I, P] raise ClientProgramCheckPreparationIssue {
   let owner = begin_program_check_preparation(
     capacity,

@@ -112,8 +112,8 @@ pub fn begin_program_snapshot(
 ///|
 pub fn advance_program_snapshot(
   value : ClientProgramSnapshot,
-  quantum : Int,
-) -> Result[(Bool, Int), ClientClosedValuesPreparationIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), ClientClosedValuesPreparationIssue] {
   if !program_snapshot_current(value) {
     return Err(ForeignOriginal)
   }

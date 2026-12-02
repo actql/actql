@@ -1,7 +1,7 @@
 ///|
 fn effect_static_candidate_limits(
-  members? : Int = 4,
-  work? : Int = 1000,
+  members~ : Int32 = 4,
+  work~ : Int32 = 1000,
 ) -> @stage_results.EffectStaticCandidateLimits {
   {
     max_members: members,
@@ -54,7 +54,9 @@ test "collection-only Mapping reaches the checked static Effect owner" {
     effect_static_candidate_limits(),
   ).unwrap()
   assert_eq(
-    @stage_results.effect_mapping_rule_count(@stage_results.effect_static_candidate_mapping_rules(candidate)),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.effect_static_candidate_mapping_rules(candidate),
+    ),
     2,
   )
   assert_eq(
@@ -94,11 +96,15 @@ test "Effect-only static candidate validates Mapping without a public Result" {
     effect_static_candidate_limits(),
   ).unwrap()
   assert_eq(
-    @stage_results.effect_result_binding_count(@stage_results.effect_static_candidate_results(candidate)),
+    @stage_results.effect_result_binding_count(
+      @stage_results.effect_static_candidate_results(candidate),
+    ),
     2,
   )
   assert_eq(
-    @stage_results.effect_mapping_rule_count(@stage_results.effect_static_candidate_mapping_rules(candidate)),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.effect_static_candidate_mapping_rules(candidate),
+    ),
     2,
   )
   for i in 0..<2 {
@@ -148,11 +154,15 @@ test "static Effect candidate closes one Mapping inventory and shared work" {
     effect_static_candidate_limits(),
   ).unwrap()
   assert_eq(
-    @stage_results.effect_result_binding_count(@stage_results.effect_static_candidate_results(candidate)),
+    @stage_results.effect_result_binding_count(
+      @stage_results.effect_static_candidate_results(candidate),
+    ),
     2,
   )
   assert_eq(
-    @stage_results.effect_mapping_rule_count(@stage_results.effect_static_candidate_mapping_rules(candidate)),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.effect_static_candidate_mapping_rules(candidate),
+    ),
     2,
   )
   assert_eq(
@@ -254,7 +264,10 @@ test "static Effect candidate rejects foreign Environment and Program" {
   ).unwrap_err()
   match issue {
     Results(inner) =>
-      assert_eq(@stage_results.effect_result_binding_issue_kind(inner), ForeignProgram)
+      assert_eq(
+        @stage_results.effect_result_binding_issue_kind(inner),
+        ForeignProgram,
+      )
     _ => assert_true(false)
   }
 }
@@ -283,7 +296,9 @@ test "static Effect candidate covers Command without Mapping members" {
     effect_static_candidate_limits(),
   ).unwrap()
   assert_eq(
-    @stage_results.effect_mapping_rule_count(@stage_results.effect_static_candidate_mapping_rules(candidate)),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.effect_static_candidate_mapping_rules(candidate),
+    ),
     0,
   )
   assert_eq(

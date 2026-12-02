@@ -11,7 +11,7 @@ fn request_native_parameter_input_limits(
       units,
       values,
       2147483646,
-      Int::min(source.max_depth, tree.max_depth),
+      Int32::min(source.max_depth, tree.max_depth),
     )
     is Some((bytes, nodes, depth)) &&
     bytes < 2147483646 else {
@@ -166,9 +166,9 @@ pub fn[I, T] prepare_request_native_query_computation(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-  supplied? : T? = None,
-  declarations? : T? = None,
-  public_primary? : Bool = true,
+  supplied~ : T? = None,
+  declarations~ : T? = None,
+  public_primary~ : Bool = true,
 ) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
   prepare_request_native_query_computation_input(
     owner,
@@ -199,17 +199,21 @@ fn[I, T] prepare_request_native_query_computation_input(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   program_limits : @publication_host.ClientProgramPreparationLimits,
-  binding_limits? : @admitted.Limits? = None,
-  supplied? : T? = None,
-  declarations? : T? = None,
-  public_primary? : Bool = true,
-  lexical_work? : Int? = None,
+  binding_limits~ : @admitted.Limits? = None,
+  supplied~ : T? = None,
+  declarations~ : T? = None,
+  public_primary~ : Bool = true,
+  lexical_work~ : Int32? = None,
 ) -> Unit raise ClientRequestTerminalIssue {
-  prepare_request_native_query_input(owner, input, reader, supplied, declarations)
+  prepare_request_native_query_input(
+    owner, input, reader, supplied, declarations,
+  )
   // Borrow the SAME immutable selection already used by the input owner.
   // This existing parent slot later transfers to checking/compiler use.
   owner.computation_limits = Some(program_limits)
-  ignore(parse_request_query_syntax(owner, input, document, format, lexical_work~)) catch {
+  ignore(
+    parse_request_query_syntax(owner, input, document, format, lexical_work~),
+  ) catch {
     issue => raise QuerySyntax(issue)
   }
   ignore(
@@ -241,8 +245,8 @@ pub fn[I, T] prepare_request_native_source_computation(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-  supplied? : T? = None,
-  public_primary? : Bool = true,
+  supplied~ : T? = None,
+  public_primary~ : Bool = true,
 ) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
   prepare_request_native_source_computation_input(
     owner,
@@ -273,8 +277,8 @@ pub fn[I, T] prepare_request_native_source_computation_check(
   evidence : Array[@context.StageCapacityInput],
   program_limits : @publication_host.ClientProgramPreparationLimits,
   effect_limits : @publication_host.ClientEffectComputationLimits,
-  supplied? : T? = None,
-  public_primary? : Bool = true,
+  supplied~ : T? = None,
+  public_primary~ : Bool = true,
 ) -> Unit raise ClientRequestTerminalIssue {
   prepare_request_native_source_computation_input(
     owner,
@@ -304,9 +308,9 @@ fn[I, T] prepare_request_native_source_computation_input(
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   program_limits : @publication_host.ClientProgramPreparationLimits,
-  supplied? : T? = None,
-  public_primary? : Bool = true,
-  default_source? : Bool = false,
+  supplied~ : T? = None,
+  public_primary~ : Bool = true,
+  default_source~ : Bool = false,
 ) -> Unit raise ClientRequestTerminalIssue {
   guard owner.phase == Open &&
     !owner.native_parameters_ready &&

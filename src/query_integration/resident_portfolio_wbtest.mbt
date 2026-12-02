@@ -5,7 +5,7 @@ fn portfolio_profile(
   preparation : Int64,
   cleanup : Int64,
   import_ms : Int64,
-  database_bytes? : Int64 = 1000L,
+  database_bytes~ : Int64 = 1000L,
 ) -> @strategy.ResidentProfile {
   let work = fn(milliseconds) {
     @strategy.prepare_shared_work(

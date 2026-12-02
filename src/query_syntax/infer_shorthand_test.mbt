@@ -5,7 +5,9 @@ test "INFER shorthand preserves mixed keys and original reference expressions" {
     query_limits(),
     source_path="short.sql",
   ).unwrap()
-  guard @query_syntax.operation_at(query, 0) is Some(Infer(clause)) else { fail("INFER") }
+  guard @query_syntax.operation_at(query, 0) is Some(Infer(clause)) else {
+    fail("INFER")
+  }
   assert_eq(clause.inputs.map(input => input.0), [
     { value: "notes", quoted: false, },
     { value: "SELECT", quoted: false, },
@@ -22,13 +24,19 @@ test "INFER shorthand preserves mixed keys and original reference expressions" {
     ] {
     let expression = clause.inputs[index].1
     assert_eq(@query_syntax.expression_node_count(expression), 1)
-    guard @query_syntax.expression_node(expression, @query_syntax.expression_root(expression)).unwrap().kind
+    guard @query_syntax.expression_node(
+        expression,
+        @query_syntax.expression_root(expression),
+      ).unwrap().kind
       is Reference([part]) else {
       fail("one reference")
     }
     assert_eq(part.value, name)
     let span = @origin.span(
-      @query_syntax.expression_origin(expression, @query_syntax.expression_root(expression)).unwrap(),
+      @query_syntax.expression_origin(
+        expression,
+        @query_syntax.expression_root(expression),
+      ).unwrap(),
     )
     assert_eq(span.source_path, "short.sql")
     assert_eq(span.start_byte, start)
@@ -45,7 +53,10 @@ test "INFER shorthand requires one admitted binding identifier" {
       "ROWS", "CURRENT", "TRUE",
     ] {
     assert_true(
-      @query_syntax.parse_query(prefix + input + ") KEEP (*) AS risk", query_limits())
+      @query_syntax.parse_query(
+        prefix + input + ") KEEP (*) AS risk",
+        query_limits(),
+      )
       is Err(_),
       msg=input,
     )
@@ -56,7 +67,10 @@ test "INFER shorthand requires one admitted binding identifier" {
       "ROWS = notes", "`SELECT`", "`ROWS`",
     ] {
     assert_true(
-      @query_syntax.parse_query(prefix + input + ") KEEP (*) AS risk", query_limits())
+      @query_syntax.parse_query(
+        prefix + input + ") KEEP (*) AS risk",
+        query_limits(),
+      )
       is Ok(_),
       msg=input,
     )

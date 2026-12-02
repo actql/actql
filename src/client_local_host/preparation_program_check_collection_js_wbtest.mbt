@@ -96,7 +96,8 @@ test "same Request parent funds collection metadata and body once across indepen
     assert_true(
       (Ok(inspect_program_check_source_collection(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase),
+      })
+      is Err(WrongPhase),
     )
     assert_true(
       @resources.begin_preparation_phase_work64(
@@ -125,7 +126,8 @@ test "same Request parent funds collection metadata and body once across indepen
     assert_true(
       (Ok(prepare_program_check_source_collection(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase),
+      })
+      is Err(WrongPhase),
     )
     assert_true(
       @resources.begin_preparation_phase_work64(
@@ -189,8 +191,9 @@ test "collection original current gates refuse stop and synchronous reentry with
       flags.val += 1
     }
     if (Ok(inspect_program_check_source_collection(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase) {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 2
     }
     if (Ok(take_program_check_source_registration(owner)) catch {
@@ -242,10 +245,7 @@ test "same-parent collection retains typed remote refusal and full failure backi
     parent.capacity,
     input,
   ).unwrap()
-  assert_eq(
-    prepare_program_check_source_collection(owner),
-    RegistrationFailed,
-  )
+  assert_eq(prepare_program_check_source_collection(owner), RegistrationFailed)
   assert_true(owner.phase == SourceCollectionFailed && owner.work is None)
   let quote = owner.source_body_quote.unwrap()
   let read = @checked.parsed_source_registration_read(
@@ -261,9 +261,12 @@ test "same-parent collection retains typed remote refusal and full failure backi
     @resources.preparation_capacity_working_extents(parent.capacity, input),
     Ok((before.0 + quote.0, before.1 + quote.0)),
   )
-  assert_true((Ok(prepare_program_check_source_collection(owner)) catch {
-    issue => Err(issue)
-  }) is Err(WrongPhase))
+  assert_true(
+    (Ok(prepare_program_check_source_collection(owner)) catch {
+      issue => Err(issue)
+    })
+    is Err(WrongPhase),
+  )
   assert_eq(@context.source_registration_collection_work(read), spent)
   // Original semantic issue remains in the original read, not a capacity tag.
   assert_true(

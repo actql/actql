@@ -75,9 +75,9 @@ test "checked emission shares exact writer budgets and supports embedding" {
 
 ///|
 fn limits(
-  nodes? : Int = 100000,
-  depth? : Int = 20000,
-  text? : Int = 8000000,
+  nodes~ : Int32 = 100000,
+  depth~ : Int32 = 20000,
+  text~ : Int32 = 8000000,
 ) -> @value_contract.Limits {
   { max_nodes: nodes, max_depth: depth, max_text_bytes: text, }
 }

@@ -56,7 +56,7 @@ pub fn source_batching_max_keys(v : SourceBatching) -> Double {
 }
 
 ///|
-fn batch_role_index(role : SourceBatchRole) -> Int {
+fn batch_role_index(role : SourceBatchRole) -> Int32 {
   match role {
     RequestKey => 0
     BatchRequest => 1

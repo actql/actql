@@ -11,9 +11,9 @@ fn effect_mapping_literal_rules(
 
 ///|
 fn effect_mapping_literal_limits(
-  work? : Int = 20,
-  nodes? : Int = 10,
-  text? : Int = 100,
+  work~ : Int32 = 20,
+  nodes~ : Int32 = 10,
+  text~ : Int32 = 100,
 ) -> @stage_results.EffectMappingLiteralLimits {
   {
     max_work: work,
@@ -34,7 +34,9 @@ test "inline create literals retain exact typed values and aggregate usage" {
     rules,
     effect_mapping_literal_limits(work=4, nodes=2, text=0),
   ).unwrap()
-  assert_true(physical_equal(@stage_results.effect_mapping_literals_rules(values), rules))
+  assert_true(
+    physical_equal(@stage_results.effect_mapping_literals_rules(values), rules),
+  )
   assert_eq(@stage_results.effect_mapping_literal_count(values), 2)
   assert_eq(@stage_results.effect_mapping_literals_usage(values), (4, 2, 0))
   let first = @stage_results.effect_mapping_literal_at(values, 0).unwrap()
@@ -155,7 +157,10 @@ test "Mapping-owned literals enforce null behavior and required omission" {
   let rules = effect_mapping_literal_rules(effects, rejected)
   assert_eq(
     @stage_results.effect_mapping_literal_issue_kind(
-      @stage_results.admit_effect_mapping_literals(rules, effect_mapping_literal_limits()).unwrap_err(),
+      @stage_results.admit_effect_mapping_literals(
+        rules,
+        effect_mapping_literal_limits(),
+      ).unwrap_err(),
     ),
     RejectedNull("Name"),
   )
@@ -186,7 +191,10 @@ test "Mapping-owned literals enforce null behavior and required omission" {
   let rules = effect_mapping_literal_rules(effects, required)
   assert_eq(
     @stage_results.effect_mapping_literal_issue_kind(
-      @stage_results.admit_effect_mapping_literals(rules, effect_mapping_literal_limits()).unwrap_err(),
+      @stage_results.admit_effect_mapping_literals(
+        rules,
+        effect_mapping_literal_limits(),
+      ).unwrap_err(),
     ),
     RequiredOmission("Name"),
   )
@@ -217,7 +225,10 @@ test "Mapping-owned literals enforce null behavior and required omission" {
   let rules = effect_mapping_literal_rules(effects, nonnullable)
   assert_eq(
     @stage_results.effect_mapping_literal_issue_kind(
-      @stage_results.admit_effect_mapping_literals(rules, effect_mapping_literal_limits()).unwrap_err(),
+      @stage_results.admit_effect_mapping_literals(
+        rules,
+        effect_mapping_literal_limits(),
+      ).unwrap_err(),
     ),
     IncompatibleLiteral("Name"),
   )

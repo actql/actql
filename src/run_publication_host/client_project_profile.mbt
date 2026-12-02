@@ -27,7 +27,7 @@ pub(all) enum ClientProjectProfileIssue {
 pub fn select_client_project_profile(
   configuration : ClientProjectConfiguration?,
   requested : String?,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ClientProjectProfileSelection, ClientProjectProfileIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -138,7 +138,7 @@ pub fn ClientProjectProfileSelection::mock_data_file(
 ///|
 pub fn ClientProjectProfileSelection::mock_answer_count(
   self : Self,
-) -> Result[Int, ClientProjectProfileIssue] {
+) -> Result[Int32, ClientProjectProfileIssue] {
   match self.require_original() {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -152,7 +152,7 @@ pub fn ClientProjectProfileSelection::mock_answer_count(
 ///|
 pub fn ClientProjectProfileSelection::mock_answer_at(
   self : Self,
-  index : Int,
+  index : Int32,
 ) -> Result[(String, String)?, ClientProjectProfileIssue] {
   match self.require_original() {
     Err(issue) => return Err(issue)

@@ -1,8 +1,8 @@
 ///|
-pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int = 131072
+pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int32 = 131072
 
 ///|
-const CLIENT_SUBMITTED_JOURNAL_BODY_BYTES : Int = 262144
+const CLIENT_SUBMITTED_JOURNAL_BODY_BYTES : Int32 = 262144
 
 ///|
 /// The first Node admission retains the exact Preparing row and the
@@ -61,9 +61,9 @@ pub fn prepare_client_local_node_values_admission(
     Unit,
     ClientJournalDecodingIssue,
   ],
-  infer_materials? : ClientCapturedInferRunMaterials? = None,
-  captured_task_materials? : ClientCapturedTaskRunMaterials? = None,
-  compiled_plan_view? : String? = None,
+  infer_materials~ : ClientCapturedInferRunMaterials? = None,
+  captured_task_materials~ : ClientCapturedTaskRunMaterials? = None,
+  compiled_plan_view~ : String? = None,
 ) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue] {
   if !client_compiled_run_matches_pure_compilation(
       compiled, prepared, original_compilation,

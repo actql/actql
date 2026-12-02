@@ -2,28 +2,28 @@
 #derive(Eq, Debug)
 pub(all) enum ApplicationClosureIssue {
   InvalidLimits
-  CoverageCount(expected~ : Int, actual~ : Int)
-  WorkLimit(Int)
-  ForeignPipeline(Int)
-  ForeignPolicy(Int)
+  CoverageCount(expected~ : Int32, actual~ : Int32)
+  WorkLimit(Int32)
+  ForeignPipeline(Int32)
+  ForeignPolicy(Int32)
   ForeignGuardClosure
-  SequenceGuardBindings(Int)
-  TraversalGuardBindings(Int)
-  GuardBindings(Int, @program.GuardBindingIssue)
+  SequenceGuardBindings(Int32)
+  TraversalGuardBindings(Int32)
+  GuardBindings(Int32, @program.GuardBindingIssue)
   ProofWorkLimit
-  InvalidProofOwner(Int, Int)
-  DuplicateProofOwner(Int, Int)
-  UnnecessaryProofOwner(Int, Int)
-  ForeignProofOwner(Int, Int)
-  MissingProofOwner(Int, Int)
-  ProofBindingMismatch(Int, Int)
-  InvalidInputOwner(Int, Int, Int)
-  DuplicateInputOwner(Int, Int, Int)
-  UnnecessaryInputOwner(Int, Int, Int)
-  MissingInputOwner(Int, Int, Int)
-  ForeignInputOwner(Int, Int, Int)
-  ForeignProducerCollection(Int, Int)
-  ForeignGraphDependency(Int, Int)
+  InvalidProofOwner(Int32, Int32)
+  DuplicateProofOwner(Int32, Int32)
+  UnnecessaryProofOwner(Int32, Int32)
+  ForeignProofOwner(Int32, Int32)
+  MissingProofOwner(Int32, Int32)
+  ProofBindingMismatch(Int32, Int32)
+  InvalidInputOwner(Int32, Int32, Int32)
+  DuplicateInputOwner(Int32, Int32, Int32)
+  UnnecessaryInputOwner(Int32, Int32, Int32)
+  MissingInputOwner(Int32, Int32, Int32)
+  ForeignInputOwner(Int32, Int32, Int32)
+  ForeignProducerCollection(Int32, Int32)
+  ForeignGraphDependency(Int32, Int32)
 }
 
 ///|
@@ -35,9 +35,9 @@ struct ApplicationClosure {
   policy : @policy.Policy
   guards : @pipeline.BoundGuardClosure
   bound_applications : Array[@program.GuardApplications]
-  proof_owners : Map[(Int, Int), Int]
-  input_owners : Map[(Int, Int, Int), Int]
-  work : Int
+  proof_owners : Map[(Int32, Int32), Int32]
+  input_owners : Map[(Int32, Int32, Int32), Int32]
+  work : Int32
 }
 
 ///|
@@ -46,9 +46,9 @@ pub fn check_application_closure(
   applications : Array[ApplicationCoverage],
   selected_policy~ : @policy.Policy,
   bound_guards~ : @pipeline.BoundGuardClosure,
-  proof_owners? : Array[(Int, Int, Int)] = [],
-  input_owners? : Array[(Int, Int, Int, Int)] = [],
-  max_work~ : Int,
+  proof_owners~ : Array[(Int32, Int32, Int32)] = [],
+  input_owners~ : Array[(Int32, Int32, Int32, Int32)] = [],
+  max_work~ : Int32,
 ) -> Result[ApplicationClosure, ApplicationClosureIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -221,19 +221,19 @@ pub fn check_application_closure(
 /// Contextual visit containing the exact retained Graph preflight owner.
 pub fn application_closure_input_owner(
   v : ApplicationClosure,
-  visit : Int,
-  claim : Int,
-  dependency : Int,
-) -> Int? {
+  visit : Int32,
+  claim : Int32,
+  dependency : Int32,
+) -> Int32? {
   v.input_owners.get((visit, claim, dependency))
 }
 
 ///|
 pub fn application_closure_proof_owner(
   v : ApplicationClosure,
-  visit : Int,
-  claim : Int,
-) -> Int? {
+  visit : Int32,
+  claim : Int32,
+) -> Int32? {
   v.proof_owners.get((visit, claim))
 }
 
@@ -247,7 +247,7 @@ pub fn application_closure_guards(
 ///|
 pub fn application_closure_bindings_at(
   v : ApplicationClosure,
-  index : Int,
+  index : Int32,
 ) -> @program.GuardApplications? {
   v.bound_applications.get(index)
 }
@@ -267,12 +267,12 @@ pub fn application_closure_orders(
 ///|
 pub fn application_closure_at(
   v : ApplicationClosure,
-  index : Int,
+  index : Int32,
 ) -> ApplicationCoverage? {
   v.entries.get(index)
 }
 
 ///|
-pub fn application_closure_work(v : ApplicationClosure) -> Int {
+pub fn application_closure_work(v : ApplicationClosure) -> Int32 {
   v.work
 }

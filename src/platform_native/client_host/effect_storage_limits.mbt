@@ -5,7 +5,7 @@
 pub(all) struct NativeClientEffectStorageLimits {
   ledger : @checkpoint.WireLimits
   receipt : @checkpoint.WireLimits
-  response_bytes : Int
+  response_bytes : Int32
 }
 
 ///|

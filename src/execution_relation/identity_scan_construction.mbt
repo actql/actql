@@ -189,8 +189,8 @@ pub fn completed_result_export_retained_metadata_capacity(
 /// This reads immutable table metadata, not current authority or output values.
 pub fn completed_relation_identity_scan_start_construction_capacity(
   source : CompletedOutput,
-  retain_body? : Bool = false,
-  producer_input? : ProducerRead? = None,
+  retain_body~ : Bool = false,
+  producer_input~ : ProducerRead? = None,
 ) -> ExecutionCapacity? {
   guard source.table is Some(table) else { return None }
   if producer_input is Some(read) && read.bound.projection is Some(_) {

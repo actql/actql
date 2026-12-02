@@ -6,14 +6,14 @@ let adopted_current_test_account_original : Bytes = b"{\"version\":\"actql-execu
 
 ///|
 fn adopted_current_test_observation(
-  store : Ref[Int],
-  body? : Bytes = adopted_current_test_body,
-  generation? : (UInt64, UInt64) = (7, 9),
-  key? : String = "adoption",
-  revision? : Int64 = 0L,
-  account? : @authorization.AdmittedAccountConfiguration = local_scope_test_account(),
-  account_original? : Bytes = adopted_current_test_account_original,
-) -> ClientLocalAdoptionCurrentObservation[Ref[Int]] {
+  store : Ref[Int32],
+  body~ : Bytes = adopted_current_test_body,
+  generation~ : (UInt64, UInt64) = (7, 9),
+  key~ : String = "adoption",
+  revision~ : Int64 = 0L,
+  account~ : @authorization.AdmittedAccountConfiguration = local_scope_test_account(),
+  account_original~ : Bytes = adopted_current_test_account_original,
+) -> ClientLocalAdoptionCurrentObservation[Ref[Int32]] {
   Observed(
     store,
     account,
@@ -295,8 +295,8 @@ test "an unretained scope does not replace the adopted material's selected CID" 
 
 ///|
 fn adopted_current_test_ok(
-  observation : ClientLocalAdoptionCurrentObservation[Ref[Int]],
-) -> Result[ClientLocalAdoptionCurrentObservation[Ref[Int]], String] {
+  observation : ClientLocalAdoptionCurrentObservation[Ref[Int32]],
+) -> Result[ClientLocalAdoptionCurrentObservation[Ref[Int32]], String] {
   Ok(observation)
 }
 

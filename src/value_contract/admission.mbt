@@ -1,9 +1,9 @@
 ///|
 priv struct Budget {
-  mut nodes : Int
-  mut scheduled : Int
-  mut text : Int
-  max_depth : Int
+  mut nodes : Int32
+  mut scheduled : Int32
+  mut text : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -134,9 +134,9 @@ fn nonblank(text : String) -> Bool {
 
 ///|
 priv enum Work {
-  Read(@decode.Cursor, Int)
+  Read(@decode.Cursor, Int32)
   BuildArray(Bool, Int64?)
-  BuildObject(Bool, Array[String], Int)
+  BuildObject(Bool, Array[String], Int32)
 }
 
 ///|
@@ -145,7 +145,7 @@ fn decode(
   limits : Limits,
   checked : Bool,
   budget : Budget,
-) -> (Contract, Int, Int) raise Abort {
+) -> (Contract, Int32, Int32) raise Abort {
   let work : Array[Work] = [Read(root, 0)]
   let values : Array[Contract] = []
   while !work.is_empty() {
@@ -334,7 +334,7 @@ fn admit_usage(
   cursor : @decode.Cursor,
   limits : Limits,
   checked : Bool,
-) -> Result[(Contract, Int, Int), AdmissionError] {
+) -> Result[(Contract, Int32, Int32), AdmissionError] {
   if limits.max_nodes < 0 || limits.max_depth < 0 || limits.max_text_bytes < 0 {
     return Err(InvalidLimits)
   }
@@ -358,7 +358,7 @@ pub fn read_author(
 pub fn read_author_usage(
   cursor : @decode.Cursor,
   limits : Limits,
-) -> Result[(Contract, Int, Int), AdmissionError] {
+) -> Result[(Contract, Int32, Int32), AdmissionError] {
   admit_usage(cursor, limits, false)
 }
 
@@ -378,7 +378,7 @@ pub fn read_checked(
 pub fn read_checked_usage(
   cursor : @decode.Cursor,
   limits : Limits,
-) -> Result[(Contract, Int, Int), AdmissionError] {
+) -> Result[(Contract, Int32, Int32), AdmissionError] {
   admit_usage(cursor, limits, true)
 }
 
@@ -398,7 +398,7 @@ fn read_budget(limits : Limits) -> Budget {
 pub fn observe_checked_usage(
   cursor : @decode.Cursor,
   limits : Limits,
-) -> (Result[(Contract, Int, Int), AdmissionError], Int, Int) {
+) -> (Result[(Contract, Int32, Int32), AdmissionError], Int32, Int32) {
   if limits.max_nodes < 0 || limits.max_depth < 0 || limits.max_text_bytes < 0 {
     return (Err(InvalidLimits), 0, 0)
   }

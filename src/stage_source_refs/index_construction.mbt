@@ -3,13 +3,13 @@
 /// schema, row, request or name text is scanned, copied or admitted here.
 #derive(Eq, Debug)
 pub(all) struct IndexConstructionGeometry {
-  stages : Int
-  object_views : Int
-  slot_maps : Int
-  import_maps : Int
+  stages : Int32
+  object_views : Int32
+  slot_maps : Int32
+  import_maps : Int32
   slots : Int64
   imports : Int64
-  max_stage_fields : Int
+  max_stage_fields : Int32
   inspection_work : Int64
 }
 
@@ -60,7 +60,7 @@ pub fn observe_index_construction_geometry(
         let stage = @stages.stage_at(source, i).unwrap()
         let root = @syntax.stage_body(stage)
         scan.visits += 1L
-        fields = Int::max(fields, @decode.object_length(root).unwrap())
+        fields = Int32::max(fields, @decode.object_length(root).unwrap())
         views += 1 // ObjectView is built before the original input charge.
         let declarations = index_quantity_inputs(root, scan)
         scan.visits += 1L

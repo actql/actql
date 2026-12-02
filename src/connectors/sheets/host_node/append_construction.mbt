@@ -4,9 +4,9 @@
 // generic normalizing-input addition is deliberately NOT composed again.
 // All alternatives coexist conservatively; this issues no capacity.
 fn sheets_decoded_construction(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @decode.preserving_json_admission_construction_inventory(
       bytes, nodes, depth,
@@ -38,9 +38,9 @@ fn sheets_collection_units(
 
 ///|
 fn sheets_writer_units(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(writer) else {
@@ -86,7 +86,7 @@ fn sheets_constructor_capacity(
 // native material can escape; this distinction does not change their limits.
 fn sheets_string_constructor_capacity(
   parts : Array[@execution.PreparationRepresentationUnits],
-  output_units : Int,
+  output_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @execution.compose_preparation_representation(parts) is Some(workspace) else {
     return None
@@ -113,9 +113,9 @@ fn sheets_string_constructor_capacity(
 // the SAME original configuration codec; its actual byte/count metadata is
 // supplied by the installer, never a user capacity or a new schema verdict.
 fn sheets_column_construction(
-  schema_bytes : Int,
-  columns : Int,
-  depth : Int,
+  schema_bytes : Int32,
+  columns : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   let nodes = 1 + 4 * columns
   let cursor = @decode.cursor_construction_extent()
@@ -165,8 +165,8 @@ fn sheets_column_construction(
 // not escape. No permitted-field count replaces arbitrary input fields. Lookup
 // and one failure path are sequential fixed controls, not N copied paths.
 fn sheets_target_projection_construction(
-  nodes : Int,
-  _depth : Int,
+  nodes : Int32,
+  _depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   let n = nodes.to_int64()
   guard @shape.collection_construction_extent({
@@ -207,13 +207,13 @@ fn sheets_target_projection_construction(
 /// Order: write request, absent GET body, write response, metadata response.
 #export_name("sheetsAppendConstructionProfile")
 pub fn sheets_append_construction_profile(
-  schema_bytes : Int,
-  columns : Int,
-  input_wire_bytes : Int,
-  request_bytes : Int,
-  response_bytes : Int,
-  nodes : Int,
-  depth : Int,
+  schema_bytes : Int32,
+  columns : Int32,
+  input_wire_bytes : Int32,
+  request_bytes : Int32,
+  response_bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Array[
   (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
 ]? {
@@ -228,15 +228,15 @@ pub fn sheets_append_construction_profile(
 // Keep those inputs separate from arbitrary physical response geometry.
 #export_name("sheetsAppendRequestConstructionProfile")
 pub fn sheets_append_request_construction_profile(
-  schema_bytes : Int,
-  columns : Int,
-  input_wire_bytes : Int,
-  input_nodes : Int,
-  input_depth : Int,
-  request_bytes : Int,
-  response_bytes : Int,
-  nodes : Int,
-  depth : Int,
+  schema_bytes : Int32,
+  columns : Int32,
+  input_wire_bytes : Int32,
+  input_nodes : Int32,
+  input_depth : Int32,
+  request_bytes : Int32,
+  response_bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Array[
   (@execution.ExecutionCapacity, @source.ParseLimits?, @source.ParseLimits?),
 ]? {
@@ -320,7 +320,7 @@ pub fn sheets_append_request_construction_profile(
     sheets_writer_units(inner.to_int(), body_nodes, 9) is Some(inner_writer) &&
     sheets_writer_units(outer.to_int(), 4, 2) is Some(outer_writer) &&
     sheets_decoded_construction(
-      Int::min(request_bytes, inner.to_int()),
+      Int32::min(request_bytes, inner.to_int()),
       body_nodes,
       9,
     )
@@ -408,13 +408,13 @@ pub fn sheets_append_request_construction_profile(
 /// It neither validates a range nor grants Source or Credential authority.
 #export_name("sheetsGridReadConstructionCapacity")
 pub fn sheets_grid_read_construction_capacity(
-  schema_bytes : Int,
-  columns : Int,
-  sheet_id : Int,
-  start_row : Int,
-  end_row : Int,
-  start_column : Int,
-  end_column : Int,
+  schema_bytes : Int32,
+  columns : Int32,
+  sheet_id : Int32,
+  start_row : Int32,
+  end_row : Int32,
+  start_column : Int32,
+  end_column : Int32,
 ) -> @execution.ExecutionCapacity? {
   if schema_bytes < 1 || columns < 1 || columns > 64 {
     return None
@@ -429,7 +429,7 @@ pub fn sheets_grid_read_construction_capacity(
   let output = ({ "body": Json(body) } : Json).stringify()
   let b = body.length()
   let refused = ({ "refused": issue_json(BudgetExceeded) } : Json).stringify()
-  let o = Int::max(output.length(), refused.length())
+  let o = Int32::max(output.length(), refused.length())
   guard sheets_column_construction(schema_bytes, columns, 2) is Some(schema) &&
     sheets_decoded_construction(b, 10, 4) is Some(validation) &&
     sheets_writer_units(b, 10, 4) is Some(body_writer) &&
@@ -480,11 +480,11 @@ pub fn sheets_grid_read_construction_capacity(
 /// permission, current observation or reservation is issued by this quote.
 #export_name("sheetsRangeDeclarationConstructionCapacity")
 pub fn sheets_range_declaration_construction_capacity(
-  schema_bytes : Int,
-  columns : Int,
-  range_bytes : Int,
-  connector_bytes : Int,
-  declared_bytes : Int,
+  schema_bytes : Int32,
+  columns : Int32,
+  range_bytes : Int32,
+  connector_bytes : Int32,
+  declared_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   if range_bytes < 1 || declared_bytes < 1 {
     return None
@@ -636,8 +636,8 @@ pub fn sheets_range_declaration_construction_capacity(
 /// the per-Run Reader quote never supplies this installation lifetime.
 #export_name("sheetsRangeReferenceConstructionCapacity")
 pub fn sheets_range_reference_construction_capacity(
-  origin_bytes : Int,
-  spreadsheet_bytes : Int,
+  origin_bytes : Int32,
+  spreadsheet_bytes : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @catalog.range_reference_construction_bounds(
       origin_bytes, spreadsheet_bytes,
@@ -711,15 +711,15 @@ pub fn sheets_range_reference_construction_capacity(
 /// provider page/output and failed-response overlap at the unchanged bounds.
 #export_name("sheetsRangeReadConstructionCapacity")
 pub fn sheets_range_read_construction_capacity(
-  schema_bytes : Int,
-  columns : Int,
-  sheet_id : Int,
-  start_row : Int,
-  end_row : Int,
-  start_column : Int,
-  end_column : Int,
-  nodes : Int,
-  depth : Int,
+  schema_bytes : Int32,
+  columns : Int32,
+  sheet_id : Int32,
+  start_row : Int32,
+  end_row : Int32,
+  start_column : Int32,
+  end_column : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   if nodes < 1 || depth < 1 || depth == 2147483647 {
     return None

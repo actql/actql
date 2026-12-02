@@ -55,7 +55,7 @@ pub fn result_access_progress_action(
 ///|
 pub fn result_access_progress_action_code(
   progress : ResultAccessProgress,
-) -> Int {
+) -> Int32 {
   match result_access_progress_action(progress) {
     ResultAccessAuthorizeRequest => 0
     ResultAccessResolveCommittedResult => 1

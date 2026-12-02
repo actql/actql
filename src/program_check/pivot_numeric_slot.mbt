@@ -98,7 +98,7 @@ fn prepare_program_pivot_numeric_slot_identities(
   let count = @context.operation_closure_count(closure)
   identity_charge(remaining, count)
   let occurrences = Array::make(count, None)
-  let by_source : Map[(Int, Int), PivotNumericSlots] = Map([])
+  let by_source : Map[(Int32, Int32), PivotNumericSlots] = Map([])
   guard units.get(0) is Some(first) else { raise ForeignOwner }
   let root = @pipeline.source(first.pipeline)
   for index in 0..<count {
@@ -178,16 +178,16 @@ fn prepare_program_pivot_numeric_slot_identities(
 ///|
 pub fn unit_pivot_numeric_slot_count(
   program : CheckedProgram,
-  stage : Int,
-) -> Int? {
+  stage : Int32,
+) -> Int32? {
   program.pivot_numeric_slots.units.get(stage).map(v => v.length())
 }
 
 ///|
 pub fn unit_pivot_numeric_slot_at(
   program : CheckedProgram,
-  stage : Int,
-  index : Int,
+  stage : Int32,
+  index : Int32,
 ) -> PivotNumericSlot? {
   program.pivot_numeric_slots.units.get(stage).bind(v => v.get(index))
 }
@@ -195,7 +195,7 @@ pub fn unit_pivot_numeric_slot_at(
 ///|
 pub fn pivot_numeric_slots_for_requirement(
   program : CheckedProgram,
-  index : Int,
+  index : Int32,
 ) -> PivotNumericSlots? {
   program.pivot_numeric_slots.occurrences.get(index).bind(v => v)
 }
@@ -215,14 +215,14 @@ pub fn pivot_numeric_slots_demand(
 }
 
 ///|
-pub fn pivot_numeric_slot_count(v : PivotNumericSlots) -> Int {
+pub fn pivot_numeric_slot_count(v : PivotNumericSlots) -> Int32 {
   v.slots.length()
 }
 
 ///|
 pub fn pivot_numeric_slot_at(
   v : PivotNumericSlots,
-  index : Int,
+  index : Int32,
 ) -> PivotNumericSlot? {
   v.slots.get(index)
 }

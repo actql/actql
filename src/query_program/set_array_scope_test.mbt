@@ -26,7 +26,11 @@ test "correlated UNNEST after Pipe UNION retains the normal owner operations" {
     syntax_limits(),
   ).unwrap()
   let actual = match
-    @query_program.compile(query, correlated_unnest_context(), construction_limits()) {
+    @query_program.compile(
+      query,
+      correlated_unnest_context(),
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnsupportedProjection) =>
       fail("set ARRAY output scope: UnsupportedProjection")
@@ -54,7 +58,11 @@ test "correlated UNNEST star after Pipe UNION uses the admitted ARRAY schema" {
     syntax_limits(),
   ).unwrap()
   let actual = match
-    @query_program.compile(query, correlated_unnest_context(), construction_limits()) {
+    @query_program.compile(
+      query,
+      correlated_unnest_context(),
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(UnsupportedProjection) => fail("set ARRAY star: UnsupportedProjection")
     Err(_) => fail("set ARRAY star: unexpected lowering failure")

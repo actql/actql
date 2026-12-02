@@ -3,9 +3,12 @@ fn pushdown_fixture(
   body : Json,
   carrier : String,
   operations : Json,
-  views? : Int = 1,
-  unused? : Json? = None,
-) -> Result[@check_environment.SourceViewShapes, @check_environment.SourceViewShapeIssue] raise {
+  views~ : Int32 = 1,
+  unused~ : Json? = None,
+) -> Result[
+  @check_environment.SourceViewShapes,
+  @check_environment.SourceViewShapeIssue,
+] raise {
   let bodies = value_bodies(
     "{\"type\":\"object\",\"nullable\":false,\"additional_properties\":false,\"fields\":{}}",
   )
@@ -20,10 +23,22 @@ fn pushdown_fixture(
     replacement=Some(operations),
     unused_pushdown=unused,
   )
-  let references = @check_environment.check_catalog_references(contents, reference_caps()).unwrap()
-  let policies = @check_environment.check_source_data_policies(references, policy_limits()).unwrap()
-  let values = @check_environment.check_protocol_value_contracts(policies, protocol_value_limits()).unwrap()
-  @check_environment.check_source_view_shapes(values, { max_views: 10, max_work: 100000, })
+  let references = @check_environment.check_catalog_references(
+    contents,
+    reference_caps(),
+  ).unwrap()
+  let policies = @check_environment.check_source_data_policies(
+    references,
+    policy_limits(),
+  ).unwrap()
+  let values = @check_environment.check_protocol_value_contracts(
+    policies,
+    protocol_value_limits(),
+  ).unwrap()
+  @check_environment.check_source_view_shapes(values, {
+    max_views: 10,
+    max_work: 100000,
+  })
 }
 
 ///|
@@ -42,9 +57,14 @@ test "pushdown validation covers unused contracts and charges repeated SourceVie
   assert_eq(@check_environment.pushdown_usage(checked).1, 1)
   assert_eq(@check_environment.pushdown_usage(checked).2, 8) // one body plus three source occurrences
   let refs = @check_environment.data_policy_references(
-    @check_environment.value_contract_policies(@check_environment.source_view_shape_values(shapes)),
+    @check_environment.value_contract_policies(
+      @check_environment.source_view_shape_values(shapes),
+    ),
   )
-  let catalog = @check_environment.catalog_at(@check_environment.reference_contents(refs), 0).unwrap()
+  let catalog = @check_environment.catalog_at(
+    @check_environment.reference_contents(refs),
+    0,
+  ).unwrap()
   for i in 0..<3 {
     let item = @check_environment.catalog_view_at(catalog, i).unwrap()
     assert_true(
@@ -55,7 +75,10 @@ test "pushdown validation covers unused contracts and charges repeated SourceVie
     )
   }
   assert_true(
-    @check_environment.check_pushdown_contracts(shapes, { ..caps, max_operations: 7, })
+    @check_environment.check_pushdown_contracts(shapes, {
+      ..caps,
+      max_operations: 7,
+    })
     is Err({ kind: BudgetExceeded, .. }),
   )
   for
@@ -72,7 +95,8 @@ test "pushdown validation covers unused contracts and charges repeated SourceVie
       operations,
       unused=Some(invalid),
     ).unwrap()
-    guard @check_environment.check_pushdown_contracts(shapes, caps) is Err(issue) else {
+    guard @check_environment.check_pushdown_contracts(shapes, caps)
+      is Err(issue) else {
       fail("unreferenced invalid contract admitted")
     }
     assert_true(issue.kind == InvalidBody || issue.kind == UnsupportedBody)
@@ -102,7 +126,9 @@ fn assert_pushdown_case(
   let result = @check_environment.check_pushdown_contracts(shapes, caps)
   assert_eq(result is Ok(_), accepted)
   guard result is Ok(checked) else { return }
-  assert_true(physical_equal(@check_environment.pushdown_shapes(checked), shapes))
+  assert_true(
+    physical_equal(@check_environment.pushdown_shapes(checked), shapes),
+  )
   let (work, count, ops) = @check_environment.pushdown_usage(checked)
   assert_eq(count, 1)
   let contract = @check_environment.pushdown_contract_at(checked, 0).unwrap()
@@ -110,7 +136,8 @@ fn assert_pushdown_case(
     checked,
     @check_environment.pushdown_envelope(contract),
   ).unwrap()
-  guard @check_environment.catalog_body_admission(dependencies) is PushdownBody(retained) else {
+  guard @check_environment.catalog_body_admission(dependencies)
+    is PushdownBody(retained) else {
     fail("pushdown owner")
   }
   assert_true(physical_equal(retained, contract))
@@ -122,7 +149,10 @@ fn assert_pushdown_case(
       }
     _ => []
   }
-  assert_eq(@check_environment.pushdown_operation_count(contract), expected.length())
+  assert_eq(
+    @check_environment.pushdown_operation_count(contract),
+    expected.length(),
+  )
   for i in 0..<expected.length() {
     guard expected[i] is String(name) else { fail("string operation") }
     assert_eq(@check_environment.pushdown_operation_at(contract, i), Some(name))
@@ -130,7 +160,10 @@ fn assert_pushdown_case(
   let dependency_count = 1 +
     (if expected.length() > 0 { 1 } else { 0 }) +
     (if expected.contains(Json::string("filter")) { 1 } else { 0 })
-  assert_eq(@check_environment.catalog_body_dependency_count(dependencies), dependency_count)
+  assert_eq(
+    @check_environment.catalog_body_dependency_count(dependencies),
+    dependency_count,
+  )
   assert_eq(
     @check_environment.catalog_body_dependency_at(dependencies, 0).unwrap().role,
     GoverningGrammar,
@@ -148,26 +181,43 @@ fn assert_pushdown_case(
     )
   }
   let references = @check_environment.data_policy_references(
-    @check_environment.value_contract_policies(@check_environment.source_view_shape_values(shapes)),
+    @check_environment.value_contract_policies(
+      @check_environment.source_view_shape_values(shapes),
+    ),
   )
   let item = @check_environment.catalog_view_at(
-    @check_environment.catalog_at(@check_environment.reference_contents(references), 0).unwrap(),
+    @check_environment.catalog_at(
+      @check_environment.reference_contents(references),
+      0,
+    ).unwrap(),
     0,
   ).unwrap()
   let selected = @check_environment.source_pushdown(checked, item).unwrap()
-  assert_true(physical_equal(@check_environment.reference_member(selected.reference), item))
+  assert_true(
+    physical_equal(
+      @check_environment.reference_member(selected.reference),
+      item,
+    ),
+  )
   assert_true(physical_equal(selected.contract, contract))
   for invalid in [-2147483648, -1, 1, 2147483647] {
-    assert_true(@check_environment.pushdown_contract_at(checked, invalid) is None)
+    assert_true(
+      @check_environment.pushdown_contract_at(checked, invalid) is None,
+    )
   }
   assert_true(@check_environment.pushdown_operation_at(contract, -1) is None)
-  assert_true(@check_environment.pushdown_operation_at(contract, expected.length()) is None)
+  assert_true(
+    @check_environment.pushdown_operation_at(contract, expected.length())
+    is None,
+  )
   let exact : @check_environment.PushdownLimits = {
     max_work: work,
     max_contracts: count,
     max_operations: ops,
   }
-  assert_true(@check_environment.check_pushdown_contracts(shapes, exact) is Ok(_))
+  assert_true(
+    @check_environment.check_pushdown_contracts(shapes, exact) is Ok(_),
+  )
   for
     short in [{ ..exact, max_work: work - 1, }, { ..exact, max_contracts: 0, }] {
     assert_true(
@@ -177,7 +227,10 @@ fn assert_pushdown_case(
   }
   if ops > 0 {
     assert_true(
-      @check_environment.check_pushdown_contracts(shapes, { ..exact, max_operations: ops - 1, })
+      @check_environment.check_pushdown_contracts(shapes, {
+        ..exact,
+        max_operations: ops - 1,
+      })
       is Err({ kind: BudgetExceeded, .. }),
     )
   }
@@ -195,7 +248,10 @@ fn assert_pushdown_case(
   let foreign = pushdown_fixture(body, carrier, operations).unwrap()
   let other = @check_environment.check_pushdown_contracts(foreign, caps).unwrap()
   assert_true(
-    @check_environment.check_pushdown_body_dependencies(other, @check_environment.pushdown_envelope(contract))
+    @check_environment.check_pushdown_body_dependencies(
+      other,
+      @check_environment.pushdown_envelope(contract),
+    )
     is Err(ForeignEnvironment),
   )
   assert_true(@check_environment.source_pushdown(other, item) is None)

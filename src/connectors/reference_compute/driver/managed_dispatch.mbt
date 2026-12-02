@@ -2,7 +2,7 @@
 // A synchronous callback can reenter cancellation. Its stack roots still
 // belong to this execution until the callback returns.
 fn[A] with_managed_scratch_use(
-  uses : Ref[Int],
+  uses : Ref[Int32],
   release : () -> Unit,
   action : () -> A,
 ) -> A {
@@ -18,7 +18,7 @@ fn[A] with_managed_scratch_use(
 /// perform no representation read, pin, task reservation or identity work.
 struct NumericManagedDispatchConfiguration[T] {
   run : @strategy.CapturedDAG
-  task : Int
+  task : Int32
   choice : @connector.ManagedFixedComputeChoice[T]
   prepared : @connector.PreparedManagedCompute[
     T,
@@ -46,8 +46,8 @@ pub struct NumericManagedDispatchOperations[T] {
     @execution.ManagedCompletedOutput[T],
     @numeric.PlanIssue,
   ]
-  output_rows : () -> Int
-  output_row : (Int) -> Result[String, @numeric.PlanIssue]
+  output_rows : () -> Int32
+  output_row : (Int32) -> Result[String, @numeric.PlanIssue]
   material : () -> @execution.ManagedRetainedOutput[T]?
   storage_bytes : Int64
   close : () -> Unit
@@ -729,7 +729,7 @@ pub fn[T] start_numeric_managed_dispatch(
 
 ///|
 pub fn start_numeric_managed_dispatch_node(
-  setup : NumericManagedDispatchConfiguration[Int],
-) -> Result[NumericManagedDispatchOperations[Int], @numeric.PlanIssue] {
+  setup : NumericManagedDispatchConfiguration[Int32],
+) -> Result[NumericManagedDispatchOperations[Int32], @numeric.PlanIssue] {
   start_numeric_managed_dispatch(setup)
 }

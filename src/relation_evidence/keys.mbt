@@ -1,14 +1,14 @@
 ///|
 pub(all) struct Limits {
-  max_fields : Int
-  max_name_bytes : Int
+  max_fields : Int32
+  max_name_bytes : Int32
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct Usage {
-  fields : Int
-  name_bytes : Int
+  fields : Int32
+  name_bytes : Int32
 }
 
 ///|
@@ -107,13 +107,13 @@ priv enum KeyProducer {
     KeyedRelation,
     @row.FieldName,
     LiteralDomain,
-    LiteralDomain
+    LiteralDomain,
   )
   JoinProducer(@join.CheckedJoin, Array[(@row.Side, KeyedRelation)])
   CrossJoinProducer(@join.CheckedCrossJoin, Array[(@row.Side, KeyedRelation)])
   IntervalJoinProducer(
     @join.CheckedIntervalJoin,
-    Array[(@row.Side, KeyedRelation)]
+    Array[(@row.Side, KeyedRelation)],
   )
 }
 
@@ -253,17 +253,17 @@ pub fn declared_records(c : KeyedRelation) -> @carrier.Knowledge {
 }
 
 ///|
-pub fn declared_key_field_at(c : KeyedRelation, index : Int) -> KeyField? {
+pub fn declared_key_field_at(c : KeyedRelation, index : Int32) -> KeyField? {
   c.declared_fields.get(index)
 }
 
 ///|
-pub fn key_field_count(c : KeyedRelation) -> Int {
+pub fn key_field_count(c : KeyedRelation) -> Int32 {
   c.fields.length()
 }
 
 ///|
-pub fn key_field_at(c : KeyedRelation, i : Int) -> KeyField? {
+pub fn key_field_at(c : KeyedRelation, i : Int32) -> KeyField? {
   c.fields.get(i)
 }
 
@@ -298,7 +298,7 @@ fn key_pending_each(c : KeyedRelation, emit : (KeyObligation) -> Unit) -> Unit {
 
 ///|
 /// O(1), independent of input data size; no obligation array is materialized.
-pub fn key_pending_count(c : KeyedRelation) -> Int {
+pub fn key_pending_count(c : KeyedRelation) -> Int32 {
   let mut count = 0
   key_pending_each(c, _ => count += 1)
   count
@@ -306,7 +306,7 @@ pub fn key_pending_count(c : KeyedRelation) -> Int {
 
 ///|
 /// O(1), without copying the obligation array; invalid indices return None.
-pub fn key_pending_at(c : KeyedRelation, index : Int) -> KeyObligation? {
+pub fn key_pending_at(c : KeyedRelation, index : Int32) -> KeyObligation? {
   if index < 0 {
     return None
   }
@@ -363,15 +363,15 @@ pub fn key_vector_projection_producer(
 }
 
 ///|
-pub fn key_alias_count(c : KeyedRelation, component : Int) -> Int {
+pub fn key_alias_count(c : KeyedRelation, component : Int32) -> Int32 {
   c.aliases.get(component).map(a => a.length()).unwrap_or(0)
 }
 
 ///|
 pub fn key_alias_at(
   c : KeyedRelation,
-  component : Int,
-  alias_index : Int,
+  component : Int32,
+  alias_index : Int32,
 ) -> KeyField? {
   match c.aliases.get(component) {
     Some(a) => a.get(alias_index)

@@ -27,7 +27,7 @@ pub struct ResidentRetainedTransfer {
   site : @site.ExecutionSite
   mut journal : @transfer_journal.Journal
   root : @filesystem.Root
-  max_chunk_bytes : Int
+  max_chunk_bytes : Int32
   max_destination_bytes : Int64
   max_destination_objects : Int64
   mut holding : @site.SiteHolding?
@@ -57,7 +57,7 @@ pub fn prepare_resident_retained_transfer(
   site : @site.ExecutionSite,
   journal : @transfer_journal.Journal,
   root : @filesystem.Root,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
   max_destination_bytes : Int64,
   max_destination_objects : Int64,
 ) -> Result[ResidentRetainedTransfer, ResidentRetainedTransferIssue] {
@@ -136,7 +136,7 @@ pub fn prepare_resident_retained_plan_transfer(
   site : @site.ExecutionSite,
   journal : @transfer_journal.Journal,
   root : @filesystem.Root,
-  max_chunk_bytes : Int,
+  max_chunk_bytes : Int32,
   max_destination_bytes : Int64,
   max_destination_objects : Int64,
 ) -> Result[ResidentRetainedTransfer, ResidentRetainedTransferIssue] {
@@ -499,7 +499,7 @@ pub fn ResidentRetainedTransfer::reclaim(
         Ok(record) if @transfer.direct_transfer_cleanup_confirmed(record) => ()
         Ok(_) => return Err(CleanupPending)
         Err(
-          @transfer_client.Durable(@transfer_journal.Physical(@sqlite.NotFound))
+          @transfer_client.Durable(@transfer_journal.Physical(@sqlite.NotFound)),
         ) =>
           // The synchronous serialized admission has returned. Its exact
           // record is durably absent; no receiver allocation can predate it.

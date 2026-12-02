@@ -5,9 +5,9 @@
 /// The URI bound covers percent-encoded object, field and cursor text plus
 /// the original origin and fixed path/query syntax. It grants no HTTP use.
 pub fn installed_json_source_reader_profile(
-  metadata_responses : Int,
-  origin_units : Int,
-) -> Array[Int]? {
+  metadata_responses : Int32,
+  origin_units : Int32,
+) -> Array[Int32]? {
   if metadata_responses < 0 || origin_units < 0 {
     return None
   }

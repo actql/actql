@@ -8,7 +8,8 @@ test "ordered ARRAY_AGG accepts the documented omitted NULL modifier without cha
       "SELECT " + call + " AS ids FROM records",
       query_limits(),
     ).unwrap()
-    guard @query_syntax.operation_at(parsed, 0) is Some(Group(_, projections, _)) else {
+    guard @query_syntax.operation_at(parsed, 0)
+      is Some(Group(_, projections, _)) else {
       fail("expected original aggregate")
     }
     let aggregate = projections[0].aggregate.unwrap()
@@ -26,7 +27,10 @@ test "ordinary collection calls name their existing explicit order requirement" 
       "ARRAY_AGG(id IGNORE NULLS WHERE amount > 0)",
     ] {
     assert_true(
-      @query_syntax.parse_query("SELECT " + call + " AS items FROM records", query_limits())
+      @query_syntax.parse_query(
+        "SELECT " + call + " AS items FROM records",
+        query_limits(),
+      )
       is Err({ issue: AggregateOrderRequired, span: Some(span), }) &&
       span.start_byte == 7 &&
       span.end_byte == 7,

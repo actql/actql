@@ -2,7 +2,7 @@
 /// Count Unicode scalar values without normalization or allocation. Ill-formed
 /// UTF-16 is not text and returns None. The count cannot exceed String.length().
 /// Counts the preserved scalar value; identifier normalization is a separate contract.
-pub fn unicode_scalar_count(text : String) -> Int? {
+pub fn unicode_scalar_count(text : String) -> Int32? {
   let mut index = 0
   let mut count = 0
   while index < text.length() {

@@ -103,7 +103,9 @@ fn check_mode_fixture(
       is None,
     )
   }
-  assert_true(physical_equal(@sourceview_resolution.mode_input(selected), entry))
+  assert_true(
+    physical_equal(@sourceview_resolution.mode_input(selected), entry),
+  )
   assert_eq(
     @environment.read_mode_kind(@sourceview_resolution.mode_contract(selected)),
     if expected == "snapshot" {
@@ -112,7 +114,12 @@ fn check_mode_fixture(
       @environment.ChangesMode
     },
   )
-  assert_eq(@environment.read_mode_bounded(@sourceview_resolution.mode_contract(selected)), bounded)
+  assert_eq(
+    @environment.read_mode_bounded(
+      @sourceview_resolution.mode_contract(selected),
+    ),
+    bounded,
+  )
   assert_eq(
     @sourceview_resolution.mode_origin(selected),
     if @sourceview_resolution.declaration(entry).scan is Some(_) {
@@ -139,18 +146,31 @@ fn check_mode_fixture(
   }
   obligations.clear()
   assert_true(!@sourceview_resolution.mode_obligations(selected).is_empty())
-  assert_true(@sourceview_resolution.select_direct_mode(entry, @sourceview_resolution.mode_work(selected)) is Ok(_))
   assert_true(
-    @sourceview_resolution.select_direct_mode(entry, @sourceview_resolution.mode_work(selected) - 1) is Err(e) &&
+    @sourceview_resolution.select_direct_mode(
+      entry,
+      @sourceview_resolution.mode_work(selected),
+    )
+    is Ok(_),
+  )
+  assert_true(
+    @sourceview_resolution.select_direct_mode(
+      entry,
+      @sourceview_resolution.mode_work(selected) - 1,
+    )
+    is Err(e) &&
     e.kind == WorkLimit,
   )
   assert_true(
-    @sourceview_resolution.select_direct_mode(entry, -1) is Err(e) && e.kind == InvalidLimits,
+    @sourceview_resolution.select_direct_mode(entry, -1) is Err(e) &&
+    e.kind == InvalidLimits,
   )
   let modes = @environment.carrier_schema_modes(
     @environment.source_request_carriers(catalog),
   )
-  let item = @environment.source_request_member(@sourceview_resolution.selected_contract(entry))
+  let item = @environment.source_request_member(
+    @sourceview_resolution.selected_contract(entry),
+  )
   let view = @environment.read_mode_for(modes, item).unwrap()
   let registry_member = @environment.member_at(
     @environment.member_environment(item),
@@ -181,8 +201,14 @@ fn check_keyed_mode_fixture(
   expected : String,
   bounded : Bool,
 ) -> Unit raise {
-  assert_true(@sourceview_resolution.select_keyed_mode(entry, -1) is Err(e) && e.kind == InvalidLimits)
-  assert_true(@sourceview_resolution.select_keyed_mode(entry, 0) is Err(e) && e.kind == WorkLimit)
+  assert_true(
+    @sourceview_resolution.select_keyed_mode(entry, -1) is Err(e) &&
+    e.kind == InvalidLimits,
+  )
+  assert_true(
+    @sourceview_resolution.select_keyed_mode(entry, 0) is Err(e) &&
+    e.kind == WorkLimit,
+  )
   let result = @sourceview_resolution.select_keyed_mode(entry, 1000)
   if @sourceview_resolution.declaration(entry).scan is Some(_) {
     guard result is Err(e) else {
@@ -200,20 +226,50 @@ fn check_keyed_mode_fixture(
   } else {
     let v = result.unwrap()
     let direct = @sourceview_resolution.select_direct_mode(entry, 1000).unwrap()
-    assert_true(physical_equal(@sourceview_resolution.keyed_mode_input(v), entry))
-    assert_true(physical_equal(@sourceview_resolution.keyed_mode_contract(v), @sourceview_resolution.mode_contract(direct)))
-    assert_eq(@sourceview_resolution.keyed_mode_work(v), @sourceview_resolution.mode_work(direct) + 1)
-    assert_true(@sourceview_resolution.select_keyed_mode(entry, @sourceview_resolution.keyed_mode_work(v)) is Ok(_))
     assert_true(
-      @sourceview_resolution.select_keyed_mode(entry, @sourceview_resolution.keyed_mode_work(v) - 1) is Err(e) &&
+      physical_equal(@sourceview_resolution.keyed_mode_input(v), entry),
+    )
+    assert_true(
+      physical_equal(
+        @sourceview_resolution.keyed_mode_contract(v),
+        @sourceview_resolution.mode_contract(direct),
+      ),
+    )
+    assert_eq(
+      @sourceview_resolution.keyed_mode_work(v),
+      @sourceview_resolution.mode_work(direct) + 1,
+    )
+    assert_true(
+      @sourceview_resolution.select_keyed_mode(
+        entry,
+        @sourceview_resolution.keyed_mode_work(v),
+      )
+      is Ok(_),
+    )
+    assert_true(
+      @sourceview_resolution.select_keyed_mode(
+        entry,
+        @sourceview_resolution.keyed_mode_work(v) - 1,
+      )
+      is Err(e) &&
       e.kind == WorkLimit,
     )
-    assert_eq(@sourceview_resolution.keyed_mode_obligations(v), @sourceview_resolution.mode_obligations(direct))
-    match (@sourceview_resolution.keyed_mode_checkpoint(v), @sourceview_resolution.mode_checkpoint(direct)) {
+    assert_eq(
+      @sourceview_resolution.keyed_mode_obligations(v),
+      @sourceview_resolution.mode_obligations(direct),
+    )
+    match
+      (
+        @sourceview_resolution.keyed_mode_checkpoint(v),
+        @sourceview_resolution.mode_checkpoint(direct),
+      ) {
       (None, None) => ()
       (Some(a), Some(b)) => {
         assert_true(
-          physical_equal(@sourceview_resolution.checkpoint_reference(a), @sourceview_resolution.checkpoint_reference(b)),
+          physical_equal(
+            @sourceview_resolution.checkpoint_reference(a),
+            @sourceview_resolution.checkpoint_reference(b),
+          ),
         )
         assert_true(
           physical_equal(

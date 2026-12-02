@@ -29,9 +29,9 @@ priv struct CommandTargetCandidate {
 struct CommandTargetPublication {
   catalogs : @environment.CatalogContents
   candidates : Array[CommandTargetCandidate]
-  work : Int
-  nodes : Int
-  text : Int
+  work : Int32
+  nodes : Int32
+  text : Int32
 }
 
 ///|
@@ -59,14 +59,14 @@ pub fn command_target_publication_catalogs(
 ///|
 pub fn command_target_publication_work(
   publication : CommandTargetPublication,
-) -> Int {
+) -> Int32 {
   publication.work
 }
 
 ///|
 pub fn command_target_publication_usage(
   publication : CommandTargetPublication,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (publication.nodes, publication.text)
 }
 
@@ -114,7 +114,7 @@ pub fn bind_command_target_publication(
   catalogs : @environment.CatalogContents,
   aliases : Array[CommandTargetAlias],
   limits : @contract.Limits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[CommandTargetPublication, CommandTargetPublicationIssue] {
   if max_work < 0 ||
     aliases.length() > 1024 ||
@@ -186,7 +186,7 @@ pub fn bind_command_target_publication(
 pub fn resolve_command_target_binding(
   publication : CommandTargetPublication,
   name : Array[@query.NamePart],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ResolvedCommandTarget, CommandTargetPublicationIssue] {
   if max_work < 0 {
     return Err(WorkLimit)
@@ -224,7 +224,7 @@ pub fn resolve_concrete_command_target_binding(
   publication : CommandTargetPublication,
   target : String,
   command_reference : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ResolvedCommandTarget, CommandTargetPublicationIssue] {
   if max_work < 0 {
     return Err(WorkLimit)

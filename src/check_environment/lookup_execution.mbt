@@ -11,8 +11,8 @@ pub(all) enum LookupExecutionCeiling {
 
 ///|
 pub(all) struct LookupExecutionLimits {
-  max_work : Int
-  max_bytes : Int
+  max_work : Int32
+  max_bytes : Int32
 }
 
 ///|
@@ -41,12 +41,12 @@ struct LookupExecutionPolicy {
 struct LookupExecution {
   environment : WireEnvironment
   policy : LookupExecutionPolicy?
-  work : Int
-  bytes : Int
+  work : Int32
+  bytes : Int32
 }
 
 ///|
-fn lookup_ceiling_index(name : String) -> Int? {
+fn lookup_ceiling_index(name : String) -> Int32? {
   match name {
     "max_network_attempts_per_request" => Some(0)
     "max_request_bytes_per_attempt" => Some(1)
@@ -159,7 +159,7 @@ pub fn lookup_execution_policy(v : LookupExecution) -> LookupExecutionPolicy? {
 }
 
 ///|
-pub fn lookup_execution_usage(v : LookupExecution) -> (Int, Int) {
+pub fn lookup_execution_usage(v : LookupExecution) -> (Int32, Int32) {
   (v.work, v.bytes)
 }
 

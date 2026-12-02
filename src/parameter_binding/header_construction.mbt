@@ -5,14 +5,14 @@
 #derive(Eq, Debug)
 pub(all) struct DeclarationHeaderConstructionInventory {
   storage : @shape.CollectionConstructionExtent
-  sort_fields : Int
+  sort_fields : Int32
 }
 
 ///|
 // Sole original empty/count guard, shared with its constructor selection.
 // The actual Header still issues the original error at its original root.
 fn declaration_header_issue(
-  count : Int,
+  count : Int32,
   limits : DeclarationLimits,
 ) -> IssueKind? {
   if count == 0 {
@@ -38,7 +38,7 @@ fn parameter_issue_construction_extent() -> @shape.CollectionConstructionExtent 
 /// Absent/wrong-kind inputs keep their original outcome, not a guessed shape.
 pub fn declaration_header_construction_inventory(
   root : @decode.Cursor?,
-  root_path_depth : Int,
+  root_path_depth : Int32,
   limits : DeclarationLimits,
 ) -> DeclarationHeaderConstructionInventory? {
   if root_path_depth < 0 {

@@ -27,13 +27,13 @@ fn read_client_generated_compilation_manifests() -> Result[
 
 ///|
 fn client_generated_compilation_manifests(
-  cached? : Ref[
+  cached~ : Ref[
     Result[
       @publication_host.ClientCompilationManifests,
       @publication_host.ClientCompilationManifestIssue,
     ]?,
   ] = client_generated_manifest_admission,
-  read? : () -> Result[
+  read~ : () -> Result[
     @publication_host.ClientCompilationManifests,
     @publication_host.ClientCompilationManifestIssue,
   ] = read_client_generated_compilation_manifests,
@@ -159,12 +159,12 @@ pub fn client_program_check_environment_with_graph_profile(
 pub fn client_program_check_environment_with_calendar_artifact(
   environment : @program_check.CheckEnvironment,
   table_bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_zones : Int,
-  max_transitions : Int,
-  max_selection_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_zones : Int32,
+  max_transitions : Int32,
+  max_selection_work : Int32,
 ) -> @program_check.CheckEnvironment? {
   match
     @program_check.checking_environment_with_calendar_artifact(
@@ -227,7 +227,7 @@ pub fn client_program_prepare_effect_free_with_parameters(
 #export_name("clientProgramWithValuesRowLimit")
 pub fn client_program_with_values_row_limit(
   prepared : @publication_host.PreparedClientProgram,
-  max_rows : Int,
+  max_rows : Int32,
 ) -> @publication_host.PreparedClientProgram? {
   @publication_host.with_prepared_client_values_row_limit(prepared, max_rows)
 }
@@ -236,7 +236,7 @@ pub fn client_program_with_values_row_limit(
 #export_name("clientProgramValuesMaxRows")
 pub fn client_program_values_max_rows(
   prepared : @publication_host.PreparedClientProgram,
-) -> Int {
+) -> Int32 {
   @publication_host.prepared_client_values_max_rows(prepared)
 }
 
@@ -313,11 +313,11 @@ pub fn client_program_preparation_issue_code(
                               | InvalidComponent(_)
                               | DuplicateToken(_)
                               | MissingDate
-                              | InvalidTimeDependencies
-                            )
-                          )
-                        )
-                      )
+                              | InvalidTimeDependencies,
+                            ),
+                          ),
+                        ),
+                      ),
                     ) {
                     // Preserve only the original parser's authored failure.
                     // Missing policy, budgets and foreign originals remain
@@ -348,7 +348,7 @@ pub fn client_program_preparation_issue_code(
               Graph(_) => "graph_rejected"
               DebugGraph(
                 BoundaryUnavailable(_, _)
-                | InputBoundaryUnavailable(_, _)
+                | InputBoundaryUnavailable(_, _),
               ) => "debug_profile_unsupported"
               DebugGraph(_) => "debug_graph_rejected"
               DebugProfileUnsupported => "debug_profile_unsupported"
@@ -369,14 +369,14 @@ fn client_program_query_lowering_issue_code(
   match issue {
     WithBinding(
       _,
-      BindingInput(Supplied, Value(ValueIssue(WrongType | UnexpectedNull, ..)))
+      BindingInput(Supplied, Value(ValueIssue(WrongType | UnexpectedNull, ..))),
     )
     | WithBinding(
       _,
       BindingInput(
         Supplied,
-        Value(Decode({ kind: WrongType | UnexpectedNull, .. }))
-      )
+        Value(Decode({ kind: WrongType | UnexpectedNull, .. })),
+      ),
     ) => Some("source_invalid_input")
     WithBinding(original, _)
     | BindingFailure(original, _)
@@ -425,8 +425,8 @@ pub fn client_program_request_preparation_issue_code(
     | Err(Preparation(ProgramCheck(Catalog(Check(issue)))))
     | Err(
       Preparation(
-        ProgramCheck(SourceRegistration(RegistrationConstruction(issue)))
-      )
+        ProgramCheck(SourceRegistration(RegistrationConstruction(issue))),
+      ),
     ) =>
       Preparation(Check(@program_check.construction_failure_diagnostic(issue)))
     Err(Preparation(ProgramCheck(TopologyEntry(issue))))
@@ -496,7 +496,7 @@ pub fn client_program_prepare_effect_free(
 #export_name("clientProgramResultCount")
 pub fn client_program_result_count(
   prepared : @publication_host.PreparedClientProgram,
-) -> Int {
+) -> Int32 {
   @publication_host.prepared_client_result_count(prepared)
 }
 
@@ -504,7 +504,7 @@ pub fn client_program_result_count(
 #export_name("clientProgramTaskCount")
 pub fn client_program_task_count(
   prepared : @publication_host.PreparedClientProgram,
-) -> Int {
+) -> Int32 {
   @strategy.graph_task_count(@publication_host.prepared_client_graph(prepared))
 }
 
@@ -585,7 +585,7 @@ pub fn client_program_check_run_binding(
 #export_name("clientProgramResultName")
 pub fn client_program_result_name(
   prepared : @publication_host.PreparedClientProgram,
-  index : Int,
+  index : Int32,
 ) -> String? {
   @publication_host.prepared_client_result_name(prepared, index)
 }
@@ -796,7 +796,7 @@ pub fn client_program_issue_controlled_unpublished_run_state(
 ///|
 #export_name("clientRunControlObservation")
 pub fn client_run_control_observation(
-  revision : Int,
+  revision : Int32,
   cancellation_requested : Bool,
   physically_unstarted : Bool,
   pre_dispatch_failure_confirmed : Bool,
@@ -941,7 +941,7 @@ pub fn client_program_compiled_run_template(
 pub fn client_program_compiled_run_result_transformation(
   value : @publication_host.ClientCompiledRun,
   prepared : @publication_host.PreparedClientProgram,
-  result : Int,
+  result : Int32,
 ) -> Result[
   @publication_host.ClientResultTransformation?,
   @publication_host.ClientCompiledRunIssue,
@@ -1018,9 +1018,9 @@ pub fn client_program_issue_compiled_values_invocation(
   value : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -1036,9 +1036,9 @@ pub fn client_program_issue_compiled_source_free_task_invocation(
   value : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -1061,9 +1061,9 @@ pub fn client_program_issue_compiled_task_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -1147,7 +1147,7 @@ pub fn client_program_semantics_json(
 #export_name("clientProgramStageSemanticsJson")
 pub fn client_program_stage_semantics_json(
   prepared : @publication_host.PreparedClientProgram,
-  stage : Int,
+  stage : Int32,
 ) -> Result[String, @publication_host.ClientIdentityMaterialIssue] {
   @publication_host.emit_prepared_client_stage_semantics(
     prepared, stage, 100000, 10000, 100,
@@ -1159,8 +1159,8 @@ pub fn client_program_stage_semantics_json(
 #export_name("clientProgramPublicationRowsLimitJson")
 pub fn client_program_publication_rows_limit_json(
   prepared : @publication_host.PreparedClientProgram,
-  unit : Int,
-  index : Int,
+  unit : Int32,
+  index : Int32,
 ) -> Result[String, @publication_host.ClientPublicationLimitIssue] {
   @publication_host.emit_prepared_client_publication_limit(
     prepared,
@@ -1178,8 +1178,8 @@ pub fn client_program_publication_rows_limit_json(
 #export_name("clientProgramPublicationBytesLimitJson")
 pub fn client_program_publication_bytes_limit_json(
   prepared : @publication_host.PreparedClientProgram,
-  unit : Int,
-  index : Int,
+  unit : Int32,
+  index : Int32,
 ) -> Result[String, @publication_host.ClientPublicationLimitIssue] {
   @publication_host.emit_prepared_client_publication_limit(
     prepared,
@@ -1197,8 +1197,8 @@ pub fn client_program_publication_bytes_limit_json(
 #export_name("clientProgramPublicationRowsBindingJson")
 pub fn client_program_publication_rows_binding_json(
   prepared : @publication_host.PreparedClientProgram,
-  unit : Int,
-  index : Int,
+  unit : Int32,
+  index : Int32,
 ) -> Result[String, @publication_host.ClientPublicationBindingIssue] {
   @publication_host.emit_prepared_client_publication_binding(
     prepared,
@@ -1216,8 +1216,8 @@ pub fn client_program_publication_rows_binding_json(
 #export_name("clientProgramPublicationBytesBindingJson")
 pub fn client_program_publication_bytes_binding_json(
   prepared : @publication_host.PreparedClientProgram,
-  unit : Int,
-  index : Int,
+  unit : Int32,
+  index : Int32,
 ) -> Result[String, @publication_host.ClientPublicationBindingIssue] {
   @publication_host.emit_prepared_client_publication_binding(
     prepared,
@@ -1235,8 +1235,8 @@ pub fn client_program_publication_bytes_binding_json(
 #export_name("clientProgramAdmitPublicationRowsBinding")
 pub fn client_program_admit_publication_rows_binding(
   prepared : @publication_host.PreparedClientProgram,
-  unit : Int,
-  index : Int,
+  unit : Int32,
+  index : Int32,
   body : String,
 ) -> Result[Unit, @publication_host.ClientPublicationBindingAdmissionIssue] {
   @publication_host.admit_prepared_client_publication_binding(
@@ -1256,8 +1256,8 @@ pub fn client_program_admit_publication_rows_binding(
 #export_name("clientProgramAdmitPublicationBytesBinding")
 pub fn client_program_admit_publication_bytes_binding(
   prepared : @publication_host.PreparedClientProgram,
-  unit : Int,
-  index : Int,
+  unit : Int32,
+  index : Int32,
   body : String,
 ) -> Result[Unit, @publication_host.ClientPublicationBindingAdmissionIssue] {
   @publication_host.admit_prepared_client_publication_binding(
@@ -1443,7 +1443,7 @@ pub fn client_program_plan_fact_manifest_cid(
 #export_name("clientProgramLocalAoASteps")
 pub fn client_program_local_aoa_steps(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
 ) -> Result[String, @publication_host.ClientTaskAoAStepsIssue] {
   @publication_host.emit_prepared_client_task_aoa_steps(
     prepared,
@@ -1461,7 +1461,7 @@ pub fn client_program_local_aoa_steps(
 #export_name("clientProgramLocalValuesPipelineJson")
 pub fn client_program_local_values_pipeline_json(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
 ) -> Result[String, @publication_host.ClientValuesPipelineIssue] {
   @publication_host.emit_prepared_client_values_pipeline(
     prepared,
@@ -1478,7 +1478,7 @@ pub fn client_program_local_values_pipeline_json(
 #export_name("clientProgramIssueLocalValuesAoAIdentity")
 pub fn client_program_issue_local_values_aoa_identity(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
 ) -> Result[
   @publication_host.ClientValuesAoAIdentity,
   @publication_host.ClientValuesAoAIdentityIssue,
@@ -1520,7 +1520,7 @@ pub fn client_program_local_values_aoa_wire(
 #export_name("clientProgramIssueEffectValuesFragment")
 pub fn client_program_issue_effect_values_fragment(
   prepared : @publication_host.PreparedClientEffectComputation,
-  task : Int,
+  task : Int32,
 ) -> Result[
   @publication_host.ClientValuesFragmentNode,
   @publication_host.ClientValuesFragmentIssue,
@@ -1557,7 +1557,7 @@ pub fn client_program_local_values_aoa_cid(
 #export_name("clientProgramLocalValuesUnitSourceJson")
 pub fn client_program_local_values_unit_source_json(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
 ) -> Result[String, @publication_host.ClientValuesUnitSourceIssue] {
   @publication_host.emit_prepared_client_values_unit_source(
     prepared,
@@ -1574,7 +1574,7 @@ pub fn client_program_local_values_unit_source_json(
 #export_name("clientProgramIssueLocalValuesOutputSchema")
 pub fn client_program_issue_local_values_output_schema(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
 ) -> Result[
   @execution.RelationSchemaIdentity,
   @publication_host.ClientValuesOutputSchemaIssue,
@@ -1612,7 +1612,7 @@ pub fn client_program_local_values_output_schema_cid(
 #export_name("clientProgramIssueLocalValuesFragment")
 pub fn client_program_issue_local_values_fragment(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
 ) -> Result[
   @publication_host.ClientValuesFragmentNode,
   @publication_host.ClientValuesFragmentIssue,
@@ -1632,7 +1632,7 @@ pub fn client_program_issue_local_values_fragment(
 #export_name("clientProgramAdmitLocalValuesFragment")
 pub fn client_program_admit_local_values_fragment(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
   saved_wire : String,
 ) -> Result[
   @publication_host.ClientValuesFragmentNode,
@@ -1893,9 +1893,9 @@ pub fn client_program_compile_local_tasks(
 pub fn client_program_values_static_plan_view(
   prepared : @publication_host.PreparedClientProgram,
   compiled : @publication_host.ClientValuesCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication_host.ClientInteractivePlanIssue] {
   @publication_host.client_values_static_plan_view(
     prepared,
@@ -1912,9 +1912,9 @@ pub fn client_program_values_static_plan_view(
 pub fn client_program_task_static_plan_view(
   prepared : @publication_host.PreparedClientProgram,
   compiled : @publication_host.ClientTaskCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication_host.ClientInteractivePlanIssue] {
   @publication_host.client_task_static_plan_view(
     prepared,
@@ -1932,9 +1932,9 @@ pub fn client_program_task_static_plan_view(
 pub fn client_program_effectful_static_plan_view(
   prepared : @publication_host.PreparedClientEffectComputation,
   compiled : @publication_host.ClientEffectCompilation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication_host.ClientEffectfulStaticPlanIssue] {
   @publication_host.client_effectful_static_plan_view(
     prepared, compiled, max_bytes, max_nodes, max_depth,
@@ -1950,9 +1950,9 @@ pub fn client_program_current_run_view(
   run_ref_wire : String,
   state_wire : String,
   snapshot_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   debug_park_wire : String,
 ) -> Result[String, @publication.RunControlReadIssue] {
   @publication.project_current_interactive_run_view(
@@ -1973,9 +1973,9 @@ pub fn client_program_current_run_view(
 ///|
 #export_name("clientProgramLocalDebugResumeReceiptConstructionBytes")
 pub fn client_program_local_debug_resume_receipt_construction_bytes(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   issuing : Bool,
 ) -> Int64 {
   guard @publication.run_evidence_admission_construction_inventory(
@@ -2015,11 +2015,11 @@ pub fn client_program_issue_local_debug_resume_receipt(
   run : @publication.PublicationContract,
   command : @publication.RunEvidenceValue,
   park_wire : String,
-  accepted_revision : Int,
+  accepted_revision : Int32,
   accepted_at : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.RunEvidenceValue, @publication.RunControlReadIssue] {
   @publication.issue_local_debug_resume_receipt(
     run, command, park_wire, accepted_revision, accepted_at, max_bytes, max_nodes,
@@ -2063,7 +2063,7 @@ pub fn client_program_task_compilation_compiled_plan_wire(
 #export_name("clientProgramTaskPipelineWire")
 pub fn client_program_task_pipeline_wire(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
 ) -> Result[String, @publication_host.ClientTaskPipelineIssue] {
   @publication_host.emit_prepared_client_task_pipeline(
     prepared,
@@ -2079,7 +2079,7 @@ pub fn client_program_task_pipeline_wire(
 #export_name("clientProgramIssueTaskFragment")
 pub fn client_program_issue_task_fragment(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
 ) -> Result[
   @publication_host.ClientTaskFragmentNode,
   @publication_host.ClientTaskFragmentIssue,
@@ -2133,8 +2133,8 @@ pub fn client_program_task_plan_graph_wire(
 #export_name("clientProgramPrepareQueryAcquisition")
 pub fn client_program_prepare_query_acquisition(
   prepared : @publication_host.PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Result[
   @acquisition.QueryAcquisition,
   @publication_host.ClientAcquisitionIssue,
@@ -2148,8 +2148,8 @@ pub fn client_program_prepare_query_acquisition(
 #export_name("clientProgramEffectPrepareQueryAcquisition")
 pub fn client_program_effect_prepare_query_acquisition(
   prepared : @publication_host.PreparedClientEffectComputation,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Result[
   @acquisition.QueryAcquisition,
   @publication_host.ClientAcquisitionIssue,
@@ -2163,7 +2163,7 @@ pub fn client_program_effect_prepare_query_acquisition(
 #export_name("clientProgramQueryAcquisitionSourceIndex")
 pub fn client_program_query_acquisition_source_index(
   acquisition : @acquisition.QueryAcquisition,
-) -> Int {
+) -> Int32 {
   @acquisition.query_acquisition_source_index(acquisition)
 }
 
@@ -2173,9 +2173,9 @@ pub fn client_program_query_acquisition_source_index(
 #export_name("clientProgramPrepareKeyedAcquisition")
 pub fn client_program_prepare_keyed_acquisition(
   prepared : @publication_host.PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
-  join_step : Int?,
+  stage : Int32,
+  source_index : Int32,
+  join_step : Int32?,
 ) -> Result[
   @publication_host.ClientKeyedAcquisition,
   @publication_host.ClientKeyedAcquisitionIssue,
@@ -2193,9 +2193,9 @@ pub fn client_program_prepare_keyed_acquisition(
 #export_name("clientProgramEffectPrepareKeyedAcquisition")
 pub fn client_program_effect_prepare_keyed_acquisition(
   prepared : @publication_host.PreparedClientEffectComputation,
-  stage : Int,
-  source_index : Int,
-  join_step : Int?,
+  stage : Int32,
+  source_index : Int32,
+  join_step : Int32?,
 ) -> Result[
   @publication_host.ClientKeyedAcquisition,
   @publication_host.ClientKeyedAcquisitionIssue,
@@ -2227,7 +2227,7 @@ pub fn client_program_keyed_acquisition_source_evidence_facts(
 #export_name("clientProgramKeyedAcquisitionCoordinates")
 pub fn client_program_keyed_acquisition_coordinates(
   acquisition : @publication_host.ClientKeyedAcquisition,
-) -> Array[Int] {
+) -> Array[Int32] {
   let binding = @publication_host.client_keyed_acquisition_binding(acquisition)
   [
     binding.stage,
@@ -2251,8 +2251,8 @@ pub fn client_program_keyed_acquisition_matches_program(
 #export_name("clientProgramPrepareLocalQueryRequirement")
 pub fn client_program_prepare_local_query_requirement(
   prepared : @publication_host.PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   installed_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
@@ -2271,8 +2271,8 @@ pub fn client_program_prepare_local_query_requirement(
 #export_name("clientProgramEffectPrepareLocalQueryRequirement")
 pub fn client_program_effect_prepare_local_query_requirement(
   prepared : @publication_host.PreparedClientEffectComputation,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   installed_contracts : @client_local_host.ClientInstalledSequenceContracts,
   values_body : String,
   fragment_body : String?,
@@ -2291,8 +2291,8 @@ pub fn client_program_effect_prepare_local_query_requirement(
 #export_name("clientProgramPrepareLocalQueryRequirementAtQueryTime")
 pub fn client_program_prepare_local_query_requirement_at_query_time(
   prepared : @publication_host.PreparedClientProgram,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   original : @publication_host.ClientQueryTimePreparation,
   request : @publication_host.ClientRequestIdentity,
   installed_contracts : @client_local_host.ClientInstalledSequenceContracts,
@@ -2313,8 +2313,8 @@ pub fn client_program_prepare_local_query_requirement_at_query_time(
 #export_name("clientProgramEffectPrepareLocalQueryRequirementAtQueryTime")
 pub fn client_program_effect_prepare_local_query_requirement_at_query_time(
   prepared : @publication_host.PreparedClientEffectComputation,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
   original : @publication_host.ClientQueryTimePreparation,
   request : @publication_host.ClientRequestIdentity,
   installed_contracts : @client_local_host.ClientInstalledSequenceContracts,
@@ -2425,7 +2425,7 @@ pub fn client_program_prepare_duckdb_broad_acquisition(
 ///|
 #export_name("clientProgramDuckDBAcquisitionEstimate")
 pub fn client_program_duckdb_acquisition_estimate(
-  work_slots : Array[Array[Int]],
+  work_slots : Array[Array[Int32]],
   milliseconds : Array[Int64?],
   quantities : Array[Int64?],
 ) -> Result[
@@ -2532,7 +2532,7 @@ pub fn client_program_effect_captured_source_matches(
 pub fn client_program_effect_captured_source_matches_at(
   prepared : @publication_host.PreparedClientEffectComputation,
   source : @query.CapturedInputSource,
-  task : Int,
+  task : Int32,
 ) -> Bool {
   captured_source_matches_graph(
     @strategy.checked_effect_computation_graph(
@@ -2547,7 +2547,7 @@ pub fn client_program_effect_captured_source_matches_at(
 fn captured_source_matches_graph(
   graph : @strategy.CheckedDAG,
   source : @query.CapturedInputSource,
-  task? : Int = 0,
+  task~ : Int32 = 0,
 ) -> Bool {
   if task < 0 || task >= @strategy.graph_captured_prefix(graph) {
     return false
@@ -2683,13 +2683,13 @@ pub fn client_program_captured_source_dependency_bodies(
 ///|
 // Existing installed Source identity workspace-slot policy, shared by the
 // original capture and its completed prefix. This is no capacity grant.
-let client_installed_source_identity_workspace_slots : Int = 65536
+let client_installed_source_identity_workspace_slots : Int32 = 65536
 
 ///|
 fn identify_installed_captured_source(
   source : @query.CapturedInputSource,
-  retain_body_bytes : Int,
-  columns? : Int = 100,
+  retain_body_bytes : Int32,
+  columns~ : Int32 = 100,
 ) -> Result[@query.CapturedSourceRelationIdentity, @query.CapturedSourceIssue] {
   @query.identify_captured_source_relation(
     source,
@@ -2740,7 +2740,7 @@ pub fn client_program_captured_source_schema_cid(
 #export_name("clientProgramCapturedSourceRowCount")
 pub fn client_program_captured_source_row_count(
   identity : @query.CapturedSourceRelationIdentity,
-) -> Int {
+) -> Int32 {
   @query.captured_source_relation_row_count(identity)
 }
 
@@ -2798,7 +2798,7 @@ pub fn client_program_effect_issue_captured_source_logical_at(
   source : @query.CapturedInputSource,
   identity : @query.CapturedSourceRelationIdentity,
   requirement : @planning.QueryRequirement,
-  task : Int,
+  task : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientCapturedSourceLogicalIssue] {
   issue_captured_source_logical_graph(
     @strategy.checked_effect_computation_graph(
@@ -2817,7 +2817,7 @@ fn issue_captured_source_logical_graph(
   source : @query.CapturedInputSource,
   identity : @query.CapturedSourceRelationIdentity,
   requirement : @planning.QueryRequirement,
-  task? : Int = 0,
+  task~ : Int32 = 0,
 ) -> Result[@publication.RunEvidenceValue, ClientCapturedSourceLogicalIssue] {
   @publication_host.issue_captured_source_input_logical(
     graph,
@@ -2902,8 +2902,8 @@ pub fn client_program_compilation_compiled_plan_wire(
 #export_name("clientProgramIssueResultRowContract")
 pub fn client_program_issue_result_row_contract(
   prepared : @publication_host.PreparedClientProgram,
-  unit : Int,
-  index : Int,
+  unit : Int32,
+  index : Int32,
 ) -> Result[
   @publication_host.ClientResultRowContractIdentity,
   @publication_host.ClientResultRowContractIssue,
@@ -2950,7 +2950,7 @@ pub fn client_program_result_row_contract_unit_cid(
 #export_name("clientProgramIssueResultPlan")
 pub fn client_program_issue_result_plan(
   prepared : @publication_host.PreparedClientProgram,
-  result : Int,
+  result : Int32,
 ) -> Result[
   @publication_host.ClientResultPlanIdentity,
   @publication_host.ClientResultPlanIssue,
@@ -2965,7 +2965,7 @@ pub fn client_program_issue_result_plan(
 #export_name("clientProgramAdmitResultPlan")
 pub fn client_program_admit_result_plan(
   prepared : @publication_host.PreparedClientProgram,
-  result : Int,
+  result : Int32,
   saved_wire : String,
 ) -> Result[
   @publication_host.ClientResultPlanIdentity,
@@ -3014,7 +3014,7 @@ pub fn client_program_result_plan_row_contract_cid(
 #export_name("clientProgramIssueDirectValuesResultRoot")
 pub fn client_program_issue_direct_values_result_root(
   prepared : @publication_host.PreparedClientProgram,
-  result : Int,
+  result : Int32,
 ) -> Result[
   @publication_host.ClientDirectResultRoot,
   @publication_host.ClientDirectResultRootIssue,
@@ -3033,7 +3033,7 @@ pub fn client_program_issue_direct_values_result_root(
 #export_name("clientProgramIssueDirectTaskResultRoot")
 pub fn client_program_issue_direct_task_result_root(
   prepared : @publication_host.PreparedClientProgram,
-  result : Int,
+  result : Int32,
 ) -> Result[
   @publication_host.ClientDirectResultRoot,
   @publication_host.ClientDirectResultRootIssue,
@@ -3052,7 +3052,7 @@ pub fn client_program_issue_direct_task_result_root(
 #export_name("clientProgramAdmitDirectValuesResultRoot")
 pub fn client_program_admit_direct_values_result_root(
   prepared : @publication_host.PreparedClientProgram,
-  result : Int,
+  result : Int32,
   saved_wire : String,
 ) -> Result[
   @publication_host.ClientDirectResultRoot,
@@ -3098,7 +3098,7 @@ pub fn client_program_direct_values_result_root_row_contract_cid(
 #export_name("clientProgramAdmitLocalValuesAoAIdentity")
 pub fn client_program_admit_local_values_aoa_identity(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
   saved_wire : String,
   claimed_cid : String,
 ) -> Result[Unit, @publication_host.ClientValuesAoAAdmissionIssue] {
@@ -3448,9 +3448,9 @@ pub fn client_program_effect_preparation_result_presence_field(
     is EffectRejected(
       Preparation(
         Candidate(
-          Computation(Source(SourceView(Program(Program(Results(_, issue))))))
-        )
-      )
+          Computation(Source(SourceView(Program(Program(Results(_, issue)))))),
+        ),
+      ),
     ) &&
     issue.kind is PresenceRequired(field) {
     Some(field)
@@ -3471,7 +3471,7 @@ pub fn client_program_effect_definition_cid(
 #export_name("clientProgramEffectResultCount")
 pub fn client_program_effect_result_count(
   value : @publication_host.PreparedClientEffectComputation,
-) -> Int {
+) -> Int32 {
   @publication_host.prepared_client_effect_result_count(value)
 }
 
@@ -3479,7 +3479,7 @@ pub fn client_program_effect_result_count(
 #export_name("clientProgramEffectResultName")
 pub fn client_program_effect_result_name(
   value : @publication_host.PreparedClientEffectComputation,
-  index : Int,
+  index : Int32,
 ) -> String? {
   @publication_host.prepared_client_effect_result_name(value, index)
 }
@@ -3534,12 +3534,12 @@ pub(all) enum ClientEffectPlanIdentityIssue {
 #export_name("clientProgramEffectPlanCid")
 pub fn client_program_effect_plan_cid(
   value : @publication_host.PreparedClientEffectComputation,
-  member_index : Int,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  member_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String?, ClientEffectPlanIdentityIssue] {
   let candidate = @publication_host.prepared_client_effect_computation_candidate(
     value,
@@ -3595,11 +3595,11 @@ pub fn client_program_effect_plan_cid(
 #export_name("clientProgramEffectMemberDescriptor")
 pub fn client_program_effect_member_descriptor(
   value : @publication_host.PreparedClientEffectComputation,
-  stage_index : Int,
+  stage_index : Int32,
   effect_id : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
-  (Int, String, String, String, String, String, String?, String, String?),
+  (Int32, String, String, String, String, String, String?, String, String?),
   @publication_host.ClientEffectMemberDescriptorIssue,
 ] {
   @publication_host.client_effect_member_descriptor(
@@ -3626,9 +3626,9 @@ pub fn client_program_effect_member_descriptor_issue_code(
 #export_name("clientProgramEffectTableWriteBinding")
 pub fn client_program_effect_table_write_binding(
   value : @publication_host.PreparedClientEffectComputation,
-  stage_index : Int,
+  stage_index : Int32,
   effect_id : String,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   (String, String, String?, String?, String, String)?,
   @publication_host.ClientEffectMemberDescriptorIssue,
@@ -3644,10 +3644,10 @@ pub fn client_program_effect_table_write_binding(
 #export_name("clientProgramIssueSourceFreeLocalEffectInvocation")
 pub fn client_program_issue_source_free_local_effect_invocation(
   value : @publication_host.PreparedClientEffectComputation,
-  unit : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  unit : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalInvocation,
   @publication_host.ClientEffectLocalInvocationIssue,
@@ -3668,9 +3668,9 @@ pub fn client_program_issue_acquired_local_effect_invocation(
   observation : @publication.RunEvidenceValue,
   authority_scope_cid : String,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalInvocation,
   @publication_host.ClientEffectLocalInvocationIssue,
@@ -3686,10 +3686,10 @@ pub fn client_program_issue_acquired_local_effect_invocation(
 pub fn client_program_issue_captured_effect_input_local_invocation(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  member_index : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalInvocation,
   @publication_host.ClientEffectLocalInvocationIssue,
@@ -3711,9 +3711,9 @@ pub fn client_program_issue_acquired_effect_evidence(
   authority_scope_cid : String,
   data_policy_cid : String,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectAcquiredEvidence,
   @publication_host.ClientEffectAcquiredEvidenceIssue,
@@ -3728,7 +3728,7 @@ pub fn client_program_issue_acquired_effect_evidence(
 #export_name("clientProgramIssueAcquiredEffectEvidenceAt")
 pub fn client_program_issue_acquired_effect_evidence_at(
   owner : @publication_host.PreparedClientEffectComputation,
-  unit : Int,
+  unit : Int32,
   captured : @query.CapturedInputSource,
   identity : @query.CapturedSourceRelationIdentity,
   requirement : @planning.QueryRequirement,
@@ -3738,9 +3738,9 @@ pub fn client_program_issue_acquired_effect_evidence_at(
   data_policy_cid : String,
   retention : @publication.PublicationContract,
   publication_retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectAcquiredEvidence,
   @publication_host.ClientEffectAcquiredEvidenceIssue,
@@ -3783,9 +3783,9 @@ pub fn client_program_acquired_effect_invocation(
 #export_name("clientProgramAcquiredEffectCatalogBodies")
 pub fn client_program_acquired_effect_catalog_bodies(
   value : @publication_host.ClientEffectAcquiredEvidence,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, String, String)],
   @publication_host.ClientEffectAcquiredEvidenceIssue,
@@ -3816,9 +3816,9 @@ pub fn client_program_issue_acquired_effect_local_result_artifact(
   run_definition : @publication.PublicationContract,
   run_invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalResultArtifact,
   @publication_host.ClientEffectLocalResultArtifactIssue,
@@ -3851,11 +3851,11 @@ pub fn client_program_local_effect_invocation_json(
 #export_name("clientProgramIssueLocalEffectResultDefinition")
 pub fn client_program_issue_local_effect_result_definition(
   value : @publication_host.PreparedClientEffectComputation,
-  unit : Int,
+  unit : Int32,
   result_name : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalResultDefinition,
   @publication_host.ClientEffectLocalResultDefinitionIssue,
@@ -3872,10 +3872,10 @@ pub fn client_program_issue_local_effect_result_definition(
 pub fn client_program_issue_captured_effect_input_local_result_definition(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  member_index : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalResultDefinition,
   @publication_host.ClientEffectLocalResultDefinitionIssue,
@@ -3906,10 +3906,10 @@ pub fn client_program_local_effect_result_definition_json(
 pub fn client_program_issue_captured_effect_table_input_local_definition(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  member_index : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalTableDefinition,
   @publication_host.ClientEffectLocalResultDefinitionIssue,
@@ -3949,7 +3949,7 @@ pub(all) enum ClientEffectLocalArtifactBridgeIssue {
 pub fn client_program_issue_source_free_local_effect_table_artifact(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   importing : ClientEffectManagedInputImport,
   definition : @publication_host.ClientEffectLocalTableDefinition,
   invocation : @publication_host.ClientEffectLocalInvocation,
@@ -3959,9 +3959,9 @@ pub fn client_program_issue_source_free_local_effect_table_artifact(
   run_definition : @publication.PublicationContract,
   run_invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalResultArtifact,
   ClientEffectLocalArtifactBridgeIssue,
@@ -3997,7 +3997,7 @@ pub fn client_program_issue_source_free_local_effect_table_artifact(
 pub fn client_program_issue_imported_local_effect_table_artifact(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   importing : ClientEffectManagedInputImport,
   definition : @publication_host.ClientEffectLocalTableDefinition,
   imported : @publication_host.ClientEffectImportedEvidence,
@@ -4007,9 +4007,9 @@ pub fn client_program_issue_imported_local_effect_table_artifact(
   run_definition : @publication.PublicationContract,
   run_invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalResultArtifact,
   ClientEffectLocalArtifactBridgeIssue,
@@ -4045,7 +4045,7 @@ pub fn client_program_issue_imported_local_effect_table_artifact(
 pub fn client_program_issue_source_free_local_effect_result_artifact(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   importing : ClientEffectManagedInputImport,
   definition : @publication_host.ClientEffectLocalResultDefinition,
   invocation : @publication_host.ClientEffectLocalInvocation,
@@ -4055,9 +4055,9 @@ pub fn client_program_issue_source_free_local_effect_result_artifact(
   run_definition : @publication.PublicationContract,
   run_invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalResultArtifact,
   ClientEffectLocalArtifactBridgeIssue,
@@ -4102,9 +4102,9 @@ pub fn client_program_issue_source_free_exported_local_effect_result_artifact(
   run_definition : @publication.PublicationContract,
   run_invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalResultArtifact,
   @publication_host.ClientEffectLocalResultArtifactIssue,
@@ -4119,9 +4119,9 @@ pub fn client_program_issue_source_free_exported_local_effect_result_artifact(
 #export_name("clientProgramLocalEffectTableStorageMapping")
 pub fn client_program_local_effect_table_storage_mapping(
   artifact : @publication_host.ClientEffectLocalResultArtifact,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @local_table.IcebergStorageMapping,
   @local_table.IcebergStorageMappingIssue,
@@ -4139,15 +4139,15 @@ pub fn client_program_local_effect_table_storage_mapping(
 pub fn client_program_bind_table_input(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : @publication_host.ClientEffectLocalResultArtifact,
   identity : @publication_host.ClientEffectLocalIdentity,
   scope : @effect.LogicalRequestScope,
   operation_wire : String,
   mapping_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientTableInput,
   @publication_host.ClientTableInputIssue,
@@ -4189,9 +4189,9 @@ pub fn client_program_local_table_storage_mapping_cid(
 #export_name("clientProgramAdmitLocalTableStorageMapping")
 pub fn client_program_admit_local_table_storage_mapping(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @local_table.IcebergStorageMapping,
   @local_table.IcebergStorageMappingIssue,
@@ -4235,19 +4235,19 @@ pub fn client_program_table_input_storage_mapping_json(
 #export_name("clientProgramBindRecoveredTablePreview")
 pub fn client_program_bind_recovered_table_preview(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : @publication.PublicationContract,
   source : @publication.CapturedEffectSourceArtifact,
   captured : @publication.PublicationContract,
   scope : @effect.LogicalRequestScope,
   mapping_wire : String,
   store_authority_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  table_max_bytes : Int,
-  table_max_nodes : Int,
-  table_max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  table_max_bytes : Int32,
+  table_max_nodes : Int32,
+  table_max_depth : Int32,
 ) -> Result[
   @publication_host.RecoveredClientTablePreview,
   @publication_host.ClientTableInputIssue,
@@ -4282,9 +4282,9 @@ pub fn client_program_table_input_schema_wire(
 pub fn client_program_check_recovered_table_schema_wire(
   value : @publication_host.RecoveredClientTablePreview,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @publication_host.ClientTableInputIssue] {
   @publication_host.check_recovered_client_table_schema_wire(
     value, wire, max_bytes, max_nodes, max_depth,
@@ -4333,7 +4333,7 @@ pub fn client_program_recovered_table_preview_ledger_identity(
 #export_name("clientProgramRecoveredTablePreviewMemberIndex")
 pub fn client_program_recovered_table_preview_member_index(
   value : @publication_host.RecoveredClientTablePreview,
-) -> Int {
+) -> Int32 {
   @publication_host.recovered_client_table_preview_member_index(value)
 }
 
@@ -4351,10 +4351,10 @@ pub fn client_program_recovered_table_preview_matches_source(
 pub fn client_program_recovered_table_preview_commit_outcome(
   value : @publication_host.RecoveredClientTablePreview,
   response_wire : String,
-  status_code : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  status_code : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication_host.ClientTableInputIssue] {
   @publication_host.recovered_client_table_preview_commit_outcome(
     value, response_wire, status_code, max_bytes, max_nodes, max_depth,
@@ -4366,7 +4366,7 @@ pub fn client_program_recovered_table_preview_commit_outcome(
 pub fn client_program_bind_table_preview(
   input : @publication_host.ClientTableInput,
   preview : @strategy.CapturedEffectPreviewInputs,
-  member_index : Int,
+  member_index : Int32,
 ) -> Result[
   @publication_host.ClientTablePreview,
   @publication_host.ClientTableInputIssue,
@@ -4384,12 +4384,12 @@ pub fn client_program_project_effect_review(
   authority_scope_cid : String,
   approval_claims : Array[String],
   redaction_policy_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  preview_max_bytes : Int?,
-  preview_max_nodes : Int?,
-  preview_max_depth : Int?,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  preview_max_bytes : Int32?,
+  preview_max_nodes : Int32?,
+  preview_max_depth : Int32?,
 ) -> Result[
   @publication.RunEvidenceValue,
   @publication.EffectReviewProjectionIssue,
@@ -4419,12 +4419,12 @@ pub fn client_program_project_effect_review(
 #export_name("clientProgramEffectReviewConstructionCapacity")
 pub fn client_program_effect_review_construction_capacity(
   preview_wire : String,
-  preview_bytes : Int,
-  preview_nodes : Int,
-  preview_depth : Int,
-  review_bytes : Int,
-  review_nodes : Int,
-  review_depth : Int,
+  preview_bytes : Int32,
+  preview_nodes : Int32,
+  preview_depth : Int32,
+  review_bytes : Int32,
+  review_nodes : Int32,
+  review_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   effect_review_inventory_capacity(
     @publication.effect_review_projection_construction_inventory(
@@ -4441,12 +4441,12 @@ pub fn client_program_effect_review_construction_capacity(
 pub fn client_program_effect_review_original_construction_capacity(
   original : @publication.EffectPreviewIdentity,
   preview_wire : String,
-  preview_bytes : Int,
-  preview_nodes : Int,
-  preview_depth : Int,
-  review_bytes : Int,
-  review_nodes : Int,
-  review_depth : Int,
+  preview_bytes : Int32,
+  preview_nodes : Int32,
+  preview_depth : Int32,
+  review_bytes : Int32,
+  review_nodes : Int32,
+  review_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   effect_review_inventory_capacity(
     @publication.effect_review_original_construction_inventory(
@@ -4526,9 +4526,9 @@ pub fn client_program_requested_effect_stop_checkpoint(
   original : @publication_host.ClientRequestedEffectStop,
   body_wire : String,
   continuation_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication_host.ClientRequestedEffectStopIssue] {
   @publication_host.seal_client_requested_effect_stop_body(
     original,
@@ -4594,9 +4594,9 @@ pub fn client_program_requested_effect_stop_continuation(
   original : @publication_host.ClientRequestedEffectStop,
   provider_wire : String,
   target_read_binding_wire : String?,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication_host.ClientRequestedEffectStopIssue] {
   @publication_host.issue_client_requested_effect_stop_continuation(
     original,
@@ -4637,10 +4637,10 @@ pub fn client_program_table_preview_input_available(
 pub fn client_program_table_preview_commit_outcome(
   value : @publication_host.ClientTablePreview,
   response_wire : String,
-  status_code : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  status_code : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication_host.ClientTableInputIssue] {
   @publication_host.client_table_preview_commit_outcome(
     value, response_wire, status_code, max_bytes, max_nodes, max_depth,
@@ -4659,7 +4659,7 @@ pub fn client_program_table_preview_ledger_identity(
 #export_name("clientProgramTablePreviewMemberIndex")
 pub fn client_program_table_preview_member_index(
   value : @publication_host.ClientTablePreview,
-) -> Int {
+) -> Int32 {
   @publication_host.client_table_preview_member_index(value)
 }
 
@@ -4671,11 +4671,11 @@ pub fn client_program_table_preview_member_index(
 pub fn client_program_table_operation_commit_outcome(
   operation_wire : String,
   response_wire : String,
-  status_code : Int,
+  status_code : Int32,
   expected_row_count : Int64,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication_host.ClientTableInputIssue] {
   let operation = match
     @effect.admit_table_operation(
@@ -4696,10 +4696,10 @@ pub fn client_program_table_operation_commit_outcome(
 #export_name("clientProgramLocalTableCommitResponse")
 pub fn client_program_local_table_commit_response(
   response_wire : String,
-  status_code : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  status_code : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @effect.TableCommitIssue] {
   @local_table.project_iceberg_commit_response(
     response_wire, status_code, max_bytes, max_nodes, max_depth,
@@ -4722,9 +4722,9 @@ pub fn client_program_issue_effect_result_import_observation(
   captured : @strategy.CapturedEffectResultImport,
   manifest : @publication_host.ClientEffectLocalManifest,
   artifact : @publication_host.ClientEffectLocalResultArtifact,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectResultImportObservation,
   @publication_host.ClientEffectResultImportIssue,
@@ -4748,12 +4748,12 @@ pub fn client_program_effect_result_import_observation_json(
 #export_name("clientProgramEffectLocalDependencyBody")
 pub fn client_program_effect_local_dependency_body(
   owner : @publication_host.PreparedClientEffectComputation,
-  unit : Int,
+  unit : Int32,
   kind : String,
-  index : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  index : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @program_check.CheckedLocalDependencyBody,
   @program_check.LocalDependencyBodyIssue,
@@ -4772,7 +4772,7 @@ pub fn client_program_effect_local_dependency_body(
 ///|
 fn client_effect_dependency_kind(
   kind : String,
-  index : Int,
+  index : Int32,
 ) -> @program_check.LocalDependencyBodyKind? {
   match kind {
     "local_dependencies" if index == 0 => Some(UnitDefinition)
@@ -4796,11 +4796,11 @@ fn client_effect_dependency_kind(
 #export_name("clientProgramEffectLocalStaticBodies")
 pub fn client_program_effect_local_static_bodies(
   owner : @publication_host.PreparedClientEffectComputation,
-  unit : Int,
-  max_entries : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  unit : Int32,
+  max_entries : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, @program_check.CheckedLocalDependencyBody)],
   @program_check.LocalDependencyBodyIssue,
@@ -4819,9 +4819,9 @@ pub fn client_program_admit_effect_dependency_body(
   kind : String,
   cid : String?,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.CapturedEffectDependencyBody,
   @publication.CapturedEffectDependencyIssue,
@@ -4844,9 +4844,9 @@ pub fn client_program_effect_dependency_body_cid(
 pub fn client_program_issue_effect_dependency_inventory(
   bodies : Array[@publication.CapturedEffectDependencyBody],
   artifacts : Array[@publication_host.ClientEffectLocalResultArtifact],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication.CapturedEffectDependencyIssue] {
   if bodies.length() > 4096 || artifacts.length() > 4096 {
     return Err(@publication.EntryLimit)
@@ -4868,7 +4868,7 @@ pub fn client_program_issue_effect_dependency_inventory(
       roots,
       {
         max_entries: 4096,
-        max_total_bytes: Int::min(max_bytes, 16777216),
+        max_total_bytes: Int32::min(max_bytes, 16777216),
         max_depth: 64,
         max_references: 65536,
       },
@@ -4885,9 +4885,9 @@ pub fn client_program_issue_effect_dependency_inventory(
 #export_name("clientProgramAdmitEffectLocalDependencyBody")
 pub fn client_program_admit_effect_local_dependency_body(
   owner : @publication_host.PreparedClientEffectComputation,
-  unit : Int,
+  unit : Int32,
   kind : String,
-  index : Int,
+  index : Int32,
   expected : @program_check.CheckedLocalDependencyBody,
   saved_wire : String,
 ) -> Result[
@@ -4926,11 +4926,11 @@ pub fn client_program_effect_local_dependency_body_json(
 pub fn client_program_issue_imported_local_effect_invocation(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  unit : Int,
+  unit : Int32,
   observations : Array[@publication_host.ClientEffectResultImportObservation],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalInvocation,
   @publication_host.ClientEffectLocalInvocationIssue,
@@ -4953,11 +4953,11 @@ pub fn client_program_local_effect_result_artifact_json(
 pub fn client_program_issue_imported_effect_evidence(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  unit : Int,
+  unit : Int32,
   observations : Array[@publication_host.ClientEffectResultImportObservation],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectImportedEvidence,
   @publication_host.ClientEffectImportedEvidenceIssue,
@@ -5005,9 +5005,9 @@ pub fn client_program_issue_imported_effect_local_result_artifact(
   run_definition : @publication.PublicationContract,
   run_invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalResultArtifact,
   @publication_host.ClientEffectLocalResultArtifactIssue,
@@ -5032,7 +5032,7 @@ pub fn client_program_local_effect_result_payload_binding(
   value : @publication_host.ClientEffectLocalResultArtifact,
   run_definition : @publication.PublicationContract,
 ) -> Result[
-  (String, Int),
+  (String, Int32),
   @publication_host.ClientEffectLocalResultArtifactIssue,
 ] {
   @publication_host.client_effect_local_result_payload_binding(
@@ -5054,9 +5054,9 @@ pub fn client_program_issue_local_effect_result_manifest(
   owner : @publication_host.PreparedClientEffectComputation,
   invocation : @publication_host.ClientEffectLocalInvocation,
   artifacts : Array[@publication_host.ClientEffectLocalResultArtifact],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalManifest,
   @publication_host.ClientEffectLocalManifestIssue,
@@ -5087,7 +5087,7 @@ pub fn client_program_local_effect_result_manifest_json(
 pub fn client_program_local_effect_source_matches(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   manifest : @publication_host.ClientEffectLocalManifest,
   invocation : @publication_host.ClientEffectLocalInvocation,
   artifact : @publication_host.ClientEffectLocalResultArtifact,
@@ -5103,14 +5103,14 @@ pub fn client_program_local_effect_source_matches(
 pub fn client_program_admit_local_effect_source_evidence(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   manifest : @publication_host.ClientEffectLocalManifest,
   invocation : @publication_host.ClientEffectLocalInvocation,
   artifact : @publication_host.ClientEffectLocalResultArtifact,
   source : @publication.CapturedEffectSourceArtifact,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.CapturedLocalEffectSourceEvidence,
   @publication.CapturedLocalEffectSourceIssue,
@@ -5126,12 +5126,12 @@ pub fn client_program_admit_local_effect_source_evidence(
 pub fn client_program_issue_source_free_local_effect_identity(
   owner : @publication_host.PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : @publication_host.ClientEffectLocalResultArtifact,
-  max_work : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication_host.ClientEffectLocalIdentity,
   @publication_host.ClientEffectLocalIdentityIssue,
@@ -5166,9 +5166,9 @@ pub fn client_program_check_source_free_local_effect_preview_identities(
   run_identity_cid : String,
   authoring_context_cid : String,
   identities : Array[@publication_host.ClientEffectLocalIdentity],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, @publication_host.ClientEffectLocalIdentityIssue] {
   @publication_host.check_source_free_client_effect_preview_identities(
     owner, inputs, preview_wire, run_identity_cid, authoring_context_cid, identities,
@@ -5247,12 +5247,12 @@ fn client_program_configure_local_host(
   run : @strategy.CapturedDAG,
   graph : @strategy.CheckedDAG,
   generated : Array[@execution.GeneratedSequence],
-  first_compute : Int,
+  first_compute : Int32,
   fixed_ms : Int64,
   per_row_ms : Int64,
   per_wire_byte_ms : Int64,
   per_pair_ms : Int64,
-  component_providers? : Array[@local.ManagedProvider] = [],
+  component_providers~ : Array[@local.ManagedProvider] = [],
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue]? {
   let capacity : @connector.FixedComputeCapacity = {
     contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
@@ -5406,7 +5406,7 @@ pub fn client_program_local_effect_host_run(
 #export_name("clientProgramLocalEffectSourceCount")
 pub fn client_program_local_effect_source_count(
   value : ClientLocalEffectHost,
-) -> Int {
+) -> Int32 {
   @strategy.captured_effect_run_source_count(value.run)
 }
 
@@ -5416,7 +5416,7 @@ pub fn client_program_local_effect_source_count(
 #export_name("clientProgramPinEffectSources")
 pub fn client_program_pin_effect_sources(
   value : ClientLocalEffectHost,
-  max_pins : Int,
+  max_pins : Int32,
 ) -> Result[@strategy.CapturedEffectInputs, @strategy.RunIssue] {
   @strategy.pin_captured_effect_sources(value.run, max_pins)
 }
@@ -5427,7 +5427,7 @@ pub fn client_program_pin_effect_sources(
 #export_name("clientProgramCloseEffectSourcePort")
 pub fn client_program_close_effect_source_port(
   value : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
 ) -> Bool {
   @strategy.close_captured_effect_source_port(value, member_index)
 }
@@ -5436,7 +5436,7 @@ pub fn client_program_close_effect_source_port(
 #export_name("clientProgramEffectInputCount")
 pub fn client_program_effect_input_count(
   value : @strategy.CapturedEffectInputs,
-) -> Int {
+) -> Int32 {
   @strategy.captured_effect_inputs_count(value)
 }
 
@@ -5444,7 +5444,7 @@ pub fn client_program_effect_input_count(
 #export_name("clientProgramEffectLocalResultCount")
 pub fn client_program_effect_local_result_count(
   value : @strategy.CapturedEffectInputs,
-) -> Int {
+) -> Int32 {
   @strategy.captured_effect_local_result_count(value)
 }
 
@@ -5452,8 +5452,8 @@ pub fn client_program_effect_local_result_count(
 #export_name("clientProgramEffectLocalResultMatchesMember")
 pub fn client_program_effect_local_result_matches_member(
   inputs : @strategy.CapturedEffectInputs,
-  local_index : Int,
-  member_index : Int,
+  local_index : Int32,
+  member_index : Int32,
 ) -> Bool {
   @strategy.captured_effect_local_result_matches_member(
     inputs, local_index, member_index,
@@ -5464,8 +5464,8 @@ pub fn client_program_effect_local_result_matches_member(
 #export_name("clientProgramEffectResultImportCount")
 pub fn client_program_effect_result_import_count(
   owner : @publication_host.PreparedClientEffectComputation,
-  unit : Int,
-) -> Int? {
+  unit : Int32,
+) -> Int32? {
   @program_check.unit_result_import_count(
     @program_check.effect_program_static_checked_computation(
       @publication_host.prepared_client_effect_computation_candidate(owner),
@@ -5478,9 +5478,9 @@ pub fn client_program_effect_result_import_count(
 #export_name("clientProgramEffectCaptureResultImport")
 pub fn client_program_effect_capture_result_import(
   inputs : @strategy.CapturedEffectInputs,
-  consumer : Int,
-  index : Int,
-  max_work : Int,
+  consumer : Int32,
+  index : Int32,
+  max_work : Int32,
 ) -> Result[@strategy.CapturedEffectResultImport, @strategy.RunIssue] {
   @strategy.capture_effect_result_import(inputs, consumer, index, max_work)
 }
@@ -5490,7 +5490,7 @@ pub fn client_program_effect_capture_result_import(
 pub fn client_program_effect_result_import_matches(
   value : @strategy.CapturedEffectResultImport,
   inputs : @strategy.CapturedEffectInputs,
-  consumer : Int,
+  consumer : Int32,
   producer : @strategy.CapturedEffectLocalResult,
 ) -> Bool {
   @strategy.captured_effect_result_import_matches(
@@ -5502,7 +5502,7 @@ pub fn client_program_effect_result_import_matches(
 #export_name("clientProgramEffectLocalResultAt")
 pub fn client_program_effect_local_result_at(
   value : @strategy.CapturedEffectInputs,
-  index : Int,
+  index : Int32,
 ) -> @strategy.CapturedEffectLocalResult? {
   @strategy.captured_effect_local_result_at(value, index)
 }
@@ -5511,7 +5511,7 @@ pub fn client_program_effect_local_result_at(
 #export_name("clientProgramEffectLocalResultStage")
 pub fn client_program_effect_local_result_stage(
   value : @strategy.CapturedEffectLocalResult,
-) -> Int {
+) -> Int32 {
   @strategy.captured_effect_local_result_stage(value)
 }
 
@@ -5519,7 +5519,7 @@ pub fn client_program_effect_local_result_stage(
 #export_name("clientProgramEffectLocalResultTask")
 pub fn client_program_effect_local_result_task(
   value : @strategy.CapturedEffectLocalResult,
-) -> Int {
+) -> Int32 {
   @strategy.captured_effect_local_result_task(value)
 }
 
@@ -5539,7 +5539,7 @@ pub fn client_program_effect_local_result_name(
 #export_name("clientProgramEffectInputAvailable")
 pub fn client_program_effect_input_available(
   value : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
 ) -> Bool {
   @strategy.captured_effect_input_at(value, member_index) is Some(_)
 }
@@ -5548,7 +5548,7 @@ pub fn client_program_effect_input_available(
 #export_name("clientProgramEffectInputAt")
 pub fn client_program_effect_input_at(
   value : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
 ) -> @strategy.CapturedEffectInput? {
   @strategy.captured_effect_input_at(value, member_index)
 }
@@ -5557,7 +5557,7 @@ pub fn client_program_effect_input_at(
 #export_name("clientProgramEffectTableInputAt")
 pub fn client_program_effect_table_input_at(
   value : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
 ) -> @strategy.CapturedEffectTableInput? {
   @strategy.captured_effect_table_input_at(value, member_index)
 }
@@ -5566,7 +5566,7 @@ pub fn client_program_effect_table_input_at(
 #export_name("clientProgramEffectTableInputTask")
 pub fn client_program_effect_table_input_task(
   value : @strategy.CapturedEffectTableInput,
-) -> Int {
+) -> Int32 {
   @strategy.captured_effect_table_input_task(value)
 }
 
@@ -5574,7 +5574,7 @@ pub fn client_program_effect_table_input_task(
 #export_name("clientProgramEffectTableInputStage")
 pub fn client_program_effect_table_input_stage(
   value : @strategy.CapturedEffectTableInput,
-) -> Int {
+) -> Int32 {
   @strategy.captured_effect_table_input_stage(value)
 }
 
@@ -5584,8 +5584,8 @@ pub fn client_program_effect_table_input_stage(
 #export_name("clientProgramEffectInputsShareView")
 pub fn client_program_effect_inputs_share_view(
   value : @strategy.CapturedEffectInputs,
-  first_index : Int,
-  second_index : Int,
+  first_index : Int32,
+  second_index : Int32,
 ) -> Bool {
   @strategy.captured_effect_inputs_share_view(value, first_index, second_index)
 }
@@ -5595,7 +5595,7 @@ pub fn client_program_effect_inputs_share_view(
 #export_name("clientProgramEffectInputTask")
 pub fn client_program_effect_input_task(
   value : @strategy.CapturedEffectInput,
-) -> Int {
+) -> Int32 {
   @strategy.captured_effect_input_task(value)
 }
 
@@ -5604,7 +5604,7 @@ pub fn client_program_effect_input_task(
 #export_name("clientProgramEffectInputStage")
 pub fn client_program_effect_input_stage(
   value : @strategy.CapturedEffectInput,
-) -> Int {
+) -> Int32 {
   @strategy.captured_effect_input_stage(value)
 }
 
@@ -5621,35 +5621,35 @@ pub fn client_program_release_effect_input(
 /// Private bounds for binding one admitted Preview to a captured Effect Run.
 /// These do not replace current authorization, payload proof, or apply.
 struct ClientEffectPreviewInputLimits {
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_binding_work : Int
-  max_plan_fields : Int
-  max_plan_bytes : Int
-  max_plan_nodes : Int
-  max_plan_depth : Int
-  max_footprint_members : Int
-  max_footprint_targets : Int
-  max_footprint_work : Int
-  max_source_work : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_binding_work : Int32
+  max_plan_fields : Int32
+  max_plan_bytes : Int32
+  max_plan_nodes : Int32
+  max_plan_depth : Int32
+  max_footprint_members : Int32
+  max_footprint_targets : Int32
+  max_footprint_work : Int32
+  max_source_work : Int32
 }
 
 ///|
 #export_name("clientProgramEffectPreviewInputLimits")
 pub fn client_program_effect_preview_input_limits(
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_binding_work : Int,
-  max_plan_fields : Int,
-  max_plan_bytes : Int,
-  max_plan_nodes : Int,
-  max_plan_depth : Int,
-  max_footprint_members : Int,
-  max_footprint_targets : Int,
-  max_footprint_work : Int,
-  max_source_work : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_binding_work : Int32,
+  max_plan_fields : Int32,
+  max_plan_bytes : Int32,
+  max_plan_nodes : Int32,
+  max_plan_depth : Int32,
+  max_footprint_members : Int32,
+  max_footprint_targets : Int32,
+  max_footprint_work : Int32,
+  max_source_work : Int32,
 ) -> ClientEffectPreviewInputLimits? {
   if max_wire_bytes < 0 ||
     max_nodes < 1 ||
@@ -5697,7 +5697,7 @@ pub fn client_program_bind_effect_preview_inputs(
   host : ClientLocalEffectHost,
   inputs : @strategy.CapturedEffectInputs,
   invocation : @publication.PublicationContract,
-  stage_index : Int,
+  stage_index : Int32,
   preview_wire : String,
   authoring_context_cid : String,
   limits : ClientEffectPreviewInputLimits,
@@ -5771,7 +5771,7 @@ pub fn client_program_effect_preview_ledger_identity(
 #export_name("clientProgramEffectPreviewInputAt")
 pub fn client_program_effect_preview_input_at(
   value : @strategy.CapturedEffectPreviewInputs,
-  preview_index : Int,
+  preview_index : Int32,
 ) -> @strategy.CapturedEffectInput? {
   @strategy.captured_effect_preview_input_at(value, preview_index)
 }
@@ -5783,9 +5783,9 @@ pub fn client_program_effect_preview_input_at(
 #export_name("clientProgramEffectPreviewPlanTerminal")
 pub fn client_program_effect_preview_plan_terminal(
   value : @strategy.CapturedEffectPreviewInputs,
-  preview_index : Int,
-  max_fields : Int,
-  max_work : Int,
+  preview_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[
   @effect_results.EffectPlanTerminal?,
   @strategy.CapturedEffectPlanIssue,
@@ -5803,8 +5803,8 @@ pub fn client_program_check_effect_preview_target_guards(
   value : @strategy.CapturedEffectPreviewInputs,
   row_cids : Array[String],
   version_cids : Array[String],
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[Unit, @strategy.CapturedEffectGuardIssue] {
   if max_rows < 0 ||
     max_rows > 100000 ||
@@ -5840,8 +5840,8 @@ pub fn client_program_check_effect_preview_current_bindings(
   resolved_contract_cids : Array[String],
   capability_evidence_cids : Array[String],
   authority_scope_cids : Array[String],
-  max_members : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_work : Int32,
 ) -> Result[Unit, @strategy.CapturedEffectCurrentBindingIssue] {
   @strategy.check_captured_effect_preview_current_bindings(
     value, source_binding_cids, resolved_contract_cids, capability_evidence_cids,
@@ -5855,13 +5855,13 @@ pub fn client_program_check_effect_preview_current_bindings(
 #export_name("clientProgramEffectApplyCapabilityFromCodes")
 pub fn client_program_effect_apply_capability_from_codes(
   evidence_cid : String,
-  route_code : Int,
-  atomicity_code : Int,
-  failure_code : Int,
+  route_code : Int32,
+  atomicity_code : Int32,
+  failure_code : Int32,
   row_error_identity : Bool,
   request_order_preserved : Bool,
-  idempotency_code : Int,
-  reconciliation_code : Int,
+  idempotency_code : Int32,
+  reconciliation_code : Int32,
 ) -> Result[
   @effect.EffectApplyCapabilityObservation,
   @effect.EffectApplyCapabilityIssue,
@@ -5895,8 +5895,8 @@ pub fn client_program_effect_apply_capability_reconciliation_mode(
 pub fn client_program_check_effect_preview_capabilities(
   value : @strategy.CapturedEffectPreviewInputs,
   observations : Array[@effect.EffectApplyCapabilityObservation],
-  max_members : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_work : Int32,
 ) -> Result[Unit, @strategy.CapturedEffectCapabilityIssue] {
   @strategy.check_captured_effect_preview_capabilities(
     value, observations, max_members, max_work,
@@ -5908,9 +5908,9 @@ pub fn client_program_check_effect_preview_capabilities(
 #export_name("clientProgramAdmitEffectRiskAcceptanceBody")
 pub fn client_program_admit_effect_risk_acceptance_body(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@effect.EffectRiskAcceptanceBody, @effect.EffectRiskAcceptanceIssue] {
   @effect.admit_effect_risk_acceptance_body(
     wire, max_wire_bytes, max_nodes, max_depth,
@@ -5959,8 +5959,8 @@ pub fn client_program_check_effect_preview_apply_keys(
   value : @strategy.CapturedEffectPreviewInputs,
   scope : @effect.LogicalRequestScope,
   keys : Array[Array[@effect.EffectDispatchKey]],
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[Unit, @strategy.CapturedEffectApplyKeyIssue] {
   @strategy.check_captured_effect_preview_apply_keys(
     value, scope, keys, max_rows, max_work,
@@ -5982,9 +5982,9 @@ pub(all) enum ClientEffectPreviewAuthorIssue {
 #export_name("clientProgramCanonicalEffectPreviewDraft")
 pub fn client_program_canonical_effect_preview_draft(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @publication.PublicationContractIssue] {
   @publication.canonical_effect_preview_draft_wire(
     wire, max_wire_bytes, max_nodes, max_depth,
@@ -6039,14 +6039,14 @@ pub fn client_program_author_effect_preview(
   expected_run_identity_cid : String,
   expected_authoring_context_cid : String,
   request_scope : @effect.LogicalRequestScope,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
-  max_rows : Int,
-  max_key_bytes : Int,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
+  max_rows : Int32,
+  max_key_bytes : Int32,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> Result[
   (String, Array[Array[@effect.EffectDispatchKey]]),
   ClientEffectPreviewAuthorIssue,
@@ -6090,14 +6090,14 @@ pub fn client_program_author_installed_effect_preview(
   expected_run_identity_cid : String,
   expected_authoring_context_cid : String,
   request_scope : @effect.LogicalRequestScope,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
-  max_rows : Int,
-  max_key_bytes : Int,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
+  max_rows : Int32,
+  max_key_bytes : Int32,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> Result[
   (String, Array[Array[@effect.EffectDispatchKey]]),
   ClientInstalledEffectPreviewKeyIssue,
@@ -6137,12 +6137,12 @@ pub fn client_program_installed_effect_recovered_preview_keys(
   invocation : @publication.PublicationContract,
   preview : @publication.EffectPreviewIdentity,
   scope : @effect.LogicalRequestScope,
-  max_members : Int,
-  max_rows : Int,
-  max_work : Int,
-  max_key_bytes : Int,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
+  max_key_bytes : Int32,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> Result[
   Array[Array[@effect.EffectDispatchKey]],
   ClientInstalledEffectPreviewKeyIssue,
@@ -6168,14 +6168,14 @@ fn finish_client_program_effect_preview_keys(
   expected_run_identity_cid : String,
   expected_authoring_context_cid : String,
   request_scope : @effect.LogicalRequestScope,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
-  max_rows : Int,
-  max_key_bytes : Int,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
+  max_rows : Int32,
+  max_key_bytes : Int32,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> Result[
   (String, Array[Array[@effect.EffectDispatchKey]]),
   ClientEffectPreviewAuthorIssue,
@@ -6236,11 +6236,11 @@ fn finish_client_program_effect_preview_keys(
 #export_name("clientProgramEffectCreateRowInventory")
 pub fn client_program_effect_create_row_inventory(
   after_wires : Array[String],
-  max_rows : Int,
-  max_total_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[Array[(Int, String)], @publication.EffectPreviewIdentityIssue] {
+  max_rows : Int32,
+  max_total_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[Array[(Int32, String)], @publication.EffectPreviewIdentityIssue] {
   @publication.derive_effect_create_row_inventory(
     after_wires, max_rows, max_total_bytes, max_nodes, max_depth,
   )
@@ -6261,7 +6261,7 @@ pub fn client_program_effect_apply_subject_cid(
 #export_name("clientProgramEffectApplyMemberCount")
 pub fn client_program_effect_apply_member_count(
   preview : @strategy.CapturedEffectPreviewInputs,
-) -> Int? {
+) -> Int32? {
   @strategy.captured_effect_preview_member_count(preview)
 }
 
@@ -6294,10 +6294,10 @@ pub fn client_program_check_effect_apply_preflight(
   decision : String,
   request_scope : @effect.LogicalRequestScope,
   keys : Array[Array[@effect.EffectDispatchKey]],
-  max_members : Int,
-  max_rows : Int,
-  max_targets : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_targets : Int32,
+  max_work : Int32,
 ) -> Result[Unit, @strategy.CapturedEffectApplyPreflightIssue] {
   if guard_row_cids.length() != guard_version_cids.length() ||
     guard_row_cids.length() > max_rows {
@@ -6347,10 +6347,10 @@ pub fn client_program_check_recovered_effect_apply_semantics(
   decision : String,
   request_scope : @effect.LogicalRequestScope,
   keys : Array[Array[@effect.EffectDispatchKey]],
-  max_members : Int,
-  max_rows : Int,
-  max_targets : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_targets : Int32,
+  max_work : Int32,
 ) -> Result[Unit, @strategy.CapturedEffectApplyPreflightIssue] {
   if guard_row_cids.length() != guard_version_cids.length() ||
     guard_row_cids.length() > max_rows {
@@ -6402,9 +6402,9 @@ pub fn client_program_recover_effect_target_guards(
   bases : Array[Array[@effect.EffectLedgerBasis]],
   heads : Array[Array[@effect.EffectLedgerEntry?]],
   active_owners : Array[Array[Bool]],
-  max_members : Int,
-  max_rows : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[@effect.RecoveredEffectTargetGuards, @effect.EffectSetProgressIssue] {
   @effect.recover_effect_target_guards(
     preview, scopes, locators, keys, bases, heads, active_owners, max_members, max_rows,
@@ -6417,28 +6417,28 @@ pub fn client_program_recover_effect_target_guards(
 /// resident representations. These limits do not grant access or apply.
 #export_name("clientProgramEffectInputExportLimits")
 pub fn client_program_effect_input_export_limits(
-  max_result_fields : Int,
-  max_result_mapping_work : Int,
-  max_result_order_work : Int,
-  max_result_workspace_entries : Int,
-  max_rows : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_value_depth : Int,
-  max_value_work : Int,
-  max_wire_bytes : Int,
-  max_wire_nodes : Int,
-  max_wire_depth : Int,
-  max_columns : Int,
-  max_order_work : Int,
-  max_logical_wire_bytes : Int,
-  max_logical_wire_nodes : Int,
-  max_logical_wire_depth : Int,
-  max_schema_fields : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
-  max_batch_bytes : Int,
+  max_result_fields : Int32,
+  max_result_mapping_work : Int32,
+  max_result_order_work : Int32,
+  max_result_workspace_entries : Int32,
+  max_rows : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_value_depth : Int32,
+  max_value_work : Int32,
+  max_wire_bytes : Int32,
+  max_wire_nodes : Int32,
+  max_wire_depth : Int32,
+  max_columns : Int32,
+  max_order_work : Int32,
+  max_logical_wire_bytes : Int32,
+  max_logical_wire_nodes : Int32,
+  max_logical_wire_depth : Int32,
+  max_schema_fields : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
+  max_batch_bytes : Int32,
 ) -> @publication_host.PublicationOutputExportLimits? {
   if max_result_fields < 0 ||
     max_result_mapping_work < 0 ||
@@ -6532,7 +6532,7 @@ pub fn client_program_effect_input_export_start(
 #export_name("clientProgramEffectLocalResultExportStart")
 pub fn client_program_effect_local_result_export_start(
   inputs : @strategy.CapturedEffectInputs,
-  index : Int,
+  index : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
 ) -> Result[
   @strategy.CapturedEffectLocalResultExport,
@@ -6590,8 +6590,8 @@ struct ClientEffectManagedInputImport {
   input : @strategy.CapturedEffectInput?
   table_input : @strategy.CapturedEffectTableInput?
   borrow : ClientEffectSourceBorrow
-  output : @execution.ManagedCompletedOutput[Int]
-  bridge : @execution.ManagedPublicationBridge[Int]
+  output : @execution.ManagedCompletedOutput[Int32]
+  bridge : @execution.ManagedPublicationBridge[Int32]
   limits : @publication_host.PublicationOutputExportLimits
   mut preparation : @execution.CompletedResultRelationExportPreparation?
   mut table_preparation : @execution.CompletedTableInputRelationExportPreparation?
@@ -6652,8 +6652,8 @@ pub(all) enum ClientEffectManagedInputIssue {
 #export_name("clientProgramEffectManagedInputBegin")
 pub fn client_program_effect_managed_input_begin(
   input : @strategy.CapturedEffectInput,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
   limits : @publication_host.PublicationOutputExportLimits,
 ) -> Result[ClientEffectManagedInputImport, ClientEffectManagedInputIssue] {
   begin_client_effect_result_import(
@@ -6670,9 +6670,9 @@ pub fn client_program_effect_managed_input_begin(
 #export_name("clientProgramEffectLocalManagedInputBegin")
 pub fn client_program_effect_local_managed_input_begin(
   inputs : @strategy.CapturedEffectInputs,
-  index : Int,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  index : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
   limits : @publication_host.PublicationOutputExportLimits,
 ) -> Result[ClientEffectManagedInputImport, ClientEffectManagedInputIssue] {
   guard @strategy.captured_effect_local_result_at(inputs, index) is Some(result) else {
@@ -6692,8 +6692,8 @@ pub fn client_program_effect_local_managed_input_begin(
 #export_name("clientProgramEffectTableManagedInputBegin")
 pub fn client_program_effect_table_managed_input_begin(
   input : @strategy.CapturedEffectTableInput,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
   limits : @publication_host.PublicationOutputExportLimits,
 ) -> Result[ClientEffectManagedInputImport, ClientEffectManagedInputIssue] {
   begin_client_effect_result_import(
@@ -6709,7 +6709,7 @@ pub fn client_program_effect_table_managed_input_begin(
 ///|
 fn client_effect_source_borrow_matches(
   borrow : ClientEffectSourceBorrow,
-  output : @execution.ManagedCompletedOutput[Int],
+  output : @execution.ManagedCompletedOutput[Int32],
 ) -> Bool {
   match borrow {
     Result(value) =>
@@ -6724,8 +6724,8 @@ fn begin_client_effect_result_import(
   input : @strategy.CapturedEffectInput?,
   table_input : @strategy.CapturedEffectTableInput?,
   borrow : ClientEffectSourceBorrow,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
   limits : @publication_host.PublicationOutputExportLimits,
 ) -> Result[ClientEffectManagedInputImport, ClientEffectManagedInputIssue] {
   if !client_effect_source_borrow_matches(borrow, output) {
@@ -6761,7 +6761,7 @@ fn begin_client_effect_result_import(
 #export_name("clientProgramEffectLocalManagedExportOwner")
 pub fn client_program_effect_local_managed_export_owner(
   inputs : @strategy.CapturedEffectInputs,
-  index : Int,
+  index : Int32,
   value : ClientEffectManagedInputImport,
 ) -> Result[
   @strategy.CapturedEffectLocalResultExport,
@@ -6920,8 +6920,8 @@ pub fn client_program_effect_managed_input_cancel(
 #export_name("clientProgramEffectTableInputExportAdvance")
 pub fn client_program_effect_table_input_export_advance(
   value : @execution.CompletedTableInputRelationExportPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), @execution.CompletedExportIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), @execution.CompletedExportIssue] {
   @execution.advance_completed_table_input_relation_export(value, quantum)
 }
 
@@ -6945,8 +6945,8 @@ pub fn client_program_effect_table_input_export_cancel_preparation(
 #export_name("clientProgramEffectInputExportAdvance")
 pub fn client_program_effect_input_export_advance(
   value : @execution.CompletedResultRelationExportPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), @execution.CompletedExportIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), @execution.CompletedExportIssue] {
   @execution.advance_completed_result_relation_export(value, quantum)
 }
 
@@ -6972,11 +6972,11 @@ pub fn client_program_effect_input_export_next(
 #export_name("clientProgramEffectInputExportNextCanonicalRow")
 pub fn client_program_effect_input_export_next_canonical_row(
   value : @execution.CompletedOutputExport,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
 ) -> Result[
-  (Int, String, @identity.CanonicalValue)?,
+  (Int32, String, @identity.CanonicalValue)?,
   @execution.CompletedExportIssue,
 ] {
   @execution.next_completed_output_export_canonical_row(
@@ -6991,11 +6991,11 @@ pub fn client_program_effect_input_export_next_canonical_row(
 #export_name("clientProgramEffectLocalCommandKeyStart")
 pub fn client_program_effect_local_command_key_start(
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  local_index : Int,
+  member_index : Int32,
+  local_index : Int32,
   exported : @strategy.CapturedEffectLocalResultExport,
   limits : @publication_host.PublicationOutputExportLimits,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   @strategy.CapturedEffectCommandKeyValidation?,
   @strategy.CapturedEffectCommandKeyIssue,
@@ -7028,9 +7028,9 @@ pub fn client_program_effect_local_command_key_start(
 #export_name("clientProgramEffectManagedCommandKeyStart")
 pub fn client_program_effect_managed_command_key_start(
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   importing : ClientEffectManagedInputImport,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   @strategy.CapturedEffectCommandKeyValidation?,
   @strategy.CapturedEffectCommandKeyIssue,
@@ -7075,8 +7075,8 @@ pub fn client_program_effect_managed_command_key_start(
 #export_name("clientProgramEffectCommandKeyAdvance")
 pub fn client_program_effect_command_key_advance(
   value : @strategy.CapturedEffectCommandKeyValidation,
-  quantum : Int,
-) -> Result[(Bool, Int), @strategy.CapturedEffectCommandKeyIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), @strategy.CapturedEffectCommandKeyIssue] {
   @strategy.step_captured_effect_command_key_validation(value, quantum)
 }
 
@@ -7094,9 +7094,9 @@ pub fn client_program_effect_command_key_cleanup(
 #export_name("clientProgramEffectProposalBegin")
 pub fn client_program_effect_proposal_begin(
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  max_fields : Int,
-  max_work : Int,
+  member_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[
   @strategy.CapturedEffectProposalPlan,
   @strategy.CapturedEffectProposalIssue,
@@ -7110,9 +7110,9 @@ pub fn client_program_effect_proposal_begin(
 #export_name("clientProgramEffectProposalBeginWithKey")
 pub fn client_program_effect_proposal_begin_with_key(
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
-  max_fields : Int,
-  max_work : Int,
+  member_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
   input_key : @strategy.CapturedEffectCommandKeyValidation,
 ) -> Result[
   @strategy.CapturedEffectProposalPlan,
@@ -7134,12 +7134,12 @@ pub fn client_program_effect_proposal_begin_with_key(
 pub fn client_program_effect_proposal_row(
   value : @strategy.CapturedEffectProposalPlan,
   row : @identity.CanonicalValue,
-  row_index : Int,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  row_index : Int32,
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[(String, String), @strategy.CapturedEffectProposalIssue] {
   @strategy.project_captured_effect_proposal_row(
     value, row, row_index, max_fields, max_work, max_bytes, max_nodes, max_depth,
@@ -7150,7 +7150,7 @@ pub fn client_program_effect_proposal_row(
 #export_name("clientProgramEffectProposalFinish")
 pub fn client_program_effect_proposal_finish(
   value : @strategy.CapturedEffectProposalPlan,
-  row_count : Int,
+  row_count : Int32,
 ) -> Result[Unit, @strategy.CapturedEffectProposalIssue] {
   @strategy.finish_captured_effect_proposal_plan(value, row_count)
 }
@@ -7206,7 +7206,7 @@ pub fn client_program_effect_input_export_schema_cid(
 #export_name("clientProgramEffectInputExportRowCount")
 pub fn client_program_effect_input_export_row_count(
   receipt : @execution.CompletedRelationExportReceipt,
-) -> Int {
+) -> Int32 {
   @execution.completed_relation_export_measurement(receipt).row_count
 }
 
@@ -7231,9 +7231,9 @@ pub fn client_program_issue_effect_source_artifact(
   retention : @publication.PublicationContract,
   source_binding_cid : String,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @publication.EffectSourceArtifactIssue,
@@ -7264,9 +7264,9 @@ pub fn client_program_issue_effect_table_source_artifact(
   retention : @publication.PublicationContract,
   source_binding_cid : String,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @publication.PublicationContract,
   @publication.EffectSourceArtifactIssue,
@@ -7316,7 +7316,7 @@ pub fn client_program_effect_input_export_cancel(
 /// publication. This owner cannot authorize an Effect send.
 struct ClientEffectPlanImport {
   preview : @strategy.CapturedEffectPreviewInputs
-  preview_index : Int
+  preview_index : Int32
   verifier : @strategy.CapturedEffectPlanVerifier
   importing : ClientEffectManagedInputImport
   mut open : Bool
@@ -7360,12 +7360,12 @@ pub(all) enum ClientEffectPlanStreamIssue {
 #export_name("clientProgramEffectPlanImportBegin")
 pub fn client_program_effect_plan_import_begin(
   preview : @strategy.CapturedEffectPreviewInputs,
-  preview_index : Int,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  preview_index : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
   limits : @publication_host.PublicationOutputExportLimits,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[ClientEffectPlanImport, ClientEffectPlanStreamIssue] {
   client_effect_plan_import_begin(
     preview,
@@ -7384,12 +7384,12 @@ pub fn client_program_effect_plan_import_begin(
 #export_name("clientProgramEffectPlanImportBeginWithTarget")
 pub fn client_program_effect_plan_import_begin_with_target(
   preview : @strategy.CapturedEffectPreviewInputs,
-  preview_index : Int,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  preview_index : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
   limits : @publication_host.PublicationOutputExportLimits,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
   target : @strategy.CapturedEffectCommandTarget,
 ) -> Result[ClientEffectPlanImport, ClientEffectPlanStreamIssue] {
   client_effect_plan_import_begin(
@@ -7411,12 +7411,12 @@ pub fn client_program_effect_plan_import_begin_with_target(
 #export_name("clientProgramEffectPlanImportBeginWithKey")
 pub fn client_program_effect_plan_import_begin_with_key(
   preview : @strategy.CapturedEffectPreviewInputs,
-  preview_index : Int,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  preview_index : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
   limits : @publication_host.PublicationOutputExportLimits,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
   input_key : @strategy.CapturedEffectCommandKeyValidation,
 ) -> Result[ClientEffectPlanImport, ClientEffectPlanStreamIssue] {
   client_effect_plan_import_begin(
@@ -7436,12 +7436,12 @@ pub fn client_program_effect_plan_import_begin_with_key(
 #export_name("clientProgramEffectPlanImportBeginWithTargetAndKey")
 pub fn client_program_effect_plan_import_begin_with_target_and_key(
   preview : @strategy.CapturedEffectPreviewInputs,
-  preview_index : Int,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  preview_index : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
   limits : @publication_host.PublicationOutputExportLimits,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
   target : @strategy.CapturedEffectCommandTarget,
   input_key : @strategy.CapturedEffectCommandKeyValidation,
 ) -> Result[ClientEffectPlanImport, ClientEffectPlanStreamIssue] {
@@ -7461,12 +7461,12 @@ pub fn client_program_effect_plan_import_begin_with_target_and_key(
 ///|
 fn client_effect_plan_import_begin(
   preview : @strategy.CapturedEffectPreviewInputs,
-  preview_index : Int,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  preview_index : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
   limits : @publication_host.PublicationOutputExportLimits,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
   published_target : @strategy.CapturedEffectCommandTarget?,
   input_key : @strategy.CapturedEffectCommandKeyValidation?,
 ) -> Result[ClientEffectPlanImport, ClientEffectPlanStreamIssue] {
@@ -7526,8 +7526,8 @@ pub fn client_program_effect_plan_import_finish(
 #export_name("clientProgramEffectPlanAdvance")
 pub fn client_program_effect_plan_advance(
   value : ClientEffectPlanPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), ClientEffectPlanStreamIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), ClientEffectPlanStreamIssue] {
   @execution.advance_completed_result_relation_export(
     value.preparation,
     quantum,
@@ -7556,12 +7556,12 @@ pub fn client_program_effect_plan_ready(
 #export_name("clientProgramEffectPlanNext")
 pub fn client_program_effect_plan_next(
   value : ClientEffectPlanCursor,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
 ) -> Result[String?, ClientEffectPlanStreamIssue] {
   if value.closed || value.exhausted {
     return Err(Closed)
@@ -7669,7 +7669,7 @@ pub fn client_program_effect_plan_finish(
 pub fn client_program_effect_plan_proof_matches(
   proof : @strategy.CapturedEffectPlanProof,
   preview : @strategy.CapturedEffectPreviewInputs,
-  preview_index : Int,
+  preview_index : Int32,
 ) -> Bool {
   @strategy.captured_effect_plan_proof_matches(proof, preview, preview_index)
 }
@@ -7679,8 +7679,8 @@ pub fn client_program_effect_plan_proof_matches(
 pub fn client_program_check_effect_plan_proofs(
   preview : @strategy.CapturedEffectPreviewInputs,
   proofs : Array[@strategy.CapturedEffectPlanProof],
-  max_members : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_work : Int32,
 ) -> Result[Unit, @strategy.CapturedEffectPlanInventoryIssue] {
   @strategy.check_captured_effect_plan_proofs(
     preview, proofs, max_members, max_work,
@@ -7880,13 +7880,13 @@ fn open_client_local_effect_host(
   per_row_ms : Int64,
   per_wire_byte_ms : Int64,
   per_pair_ms : Int64,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
-  captured_sources? : Array[(Int, @query.CapturedInputSource)] = [],
-  acquisition_ledger? : @resources.Ledger? = None,
-  component_providers? : Array[@local.ManagedProvider] = [],
-  source_free_limits? : @resources.LedgerLimits? = None,
-  query_time? : (
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
+  captured_sources~ : Array[(Int32, @query.CapturedInputSource)] = [],
+  acquisition_ledger~ : @resources.Ledger? = None,
+  component_providers~ : Array[@local.ManagedProvider] = [],
+  source_free_limits~ : @resources.LedgerLimits? = None,
+  query_time~ : (
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
   )? = None,
@@ -8093,7 +8093,7 @@ pub fn client_program_compile_local_effects(
 fn compile_client_local_effects(
   prepared : @publication_host.PreparedClientEffectComputation,
   infer : @publication_host.ClientInferPlanGraph?,
-  infers? : Array[@publication_host.ClientInferPlanGraph] = [],
+  infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
 ) -> Result[
   @publication_host.ClientEffectCompilation,
   ClientProgramEffectCompilationBridgeIssue,
@@ -8148,7 +8148,7 @@ pub fn client_program_effect_compilation_plan_wire(
 pub fn client_program_effect_compilation_result_transformation(
   value : @publication_host.ClientEffectCompilation,
   owner : @publication_host.PreparedClientEffectComputation,
-  result : Int,
+  result : Int32,
 ) -> Result[
   @publication_host.ClientResultTransformation?,
   @publication_host.ClientEffectCompilationAdmissionIssue,
@@ -8186,9 +8186,9 @@ pub fn client_program_effect_compilation_template_wire(
 pub fn client_program_issue_effect_source_free_invocation(
   value : @publication_host.ClientEffectCompilation,
   data_policy_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -8216,9 +8216,9 @@ pub fn client_program_issue_effect_captured_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -8313,8 +8313,8 @@ pub fn client_program_issue_effect_run_definition(
 #export_name("clientProgramRequiresQueryTime")
 pub fn client_program_requires_query_time(
   owner : @publication_host.PreparedClientProgram,
-  max_work : Int,
-  max_expressions_per_task : Int,
+  max_work : Int32,
+  max_expressions_per_task : Int32,
 ) -> Result[Bool, @publication_host.ClientQueryTimeIssue] {
   @publication_host.prepared_client_requires_query_time(
     owner, max_work, max_expressions_per_task,
@@ -8325,8 +8325,8 @@ pub fn client_program_requires_query_time(
 #export_name("clientProgramEffectRequiresQueryTime")
 pub fn client_program_effect_requires_query_time(
   owner : @publication_host.PreparedClientEffectComputation,
-  max_work : Int,
-  max_expressions_per_task : Int,
+  max_work : Int32,
+  max_expressions_per_task : Int32,
 ) -> Result[Bool, @publication_host.ClientQueryTimeIssue] {
   @publication_host.prepared_client_effect_requires_query_time(
     owner, max_work, max_expressions_per_task,
@@ -8461,8 +8461,8 @@ pub fn client_program_restore_effect_query_time_preparation(
 #export_name("clientProgramPrepareQueryAcquisitionAtQueryTime")
 pub fn client_program_prepare_query_acquisition_at_query_time(
   owner : @publication_host.PreparedClientProgram,
-  stage : Int,
-  input : Int,
+  stage : Int32,
+  input : Int32,
   preparation : @publication_host.ClientQueryTimePreparation,
   request : @publication_host.ClientRequestIdentity,
 ) -> Result[
@@ -8478,8 +8478,8 @@ pub fn client_program_prepare_query_acquisition_at_query_time(
 #export_name("clientProgramEffectPrepareQueryAcquisitionAtQueryTime")
 pub fn client_program_effect_prepare_query_acquisition_at_query_time(
   owner : @publication_host.PreparedClientEffectComputation,
-  stage : Int,
-  input : Int,
+  stage : Int32,
+  input : Int32,
   preparation : @publication_host.ClientQueryTimePreparation,
   request : @publication_host.ClientRequestIdentity,
 ) -> Result[
@@ -8601,7 +8601,7 @@ pub fn client_program_salesforce_site(
   connection_revision : String,
   org_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   resource_origin : String,
 ) -> Result[
   @salesforce_host.InstalledSalesforceSite,
@@ -8623,15 +8623,15 @@ pub fn client_program_salesforce_recover_observation(
   sync_occurrence : String,
   names : Array[String],
   describe_bytes : Array[Bytes?],
-  outcomes : Array[Int],
+  outcomes : Array[Int32],
   describe_use_cids : Array[String?],
   describe_response_sha256 : Array[String?],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_fields : Int,
-  max_name_units : Int,
-  max_observation_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_fields : Int32,
+  max_name_units : Int32,
+  max_observation_bytes : Int32,
   expected_run_invocation_cid : String?,
 ) -> Result[
   @salesforce_catalog.CatalogObservation,
@@ -8661,9 +8661,9 @@ pub fn client_program_salesforce_restore_declaration(
   observation : @salesforce_catalog.CatalogObservation,
   connector_id : String,
   catalog_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   @salesforce_host.InstalledSalesforceDeclaration,
   @salesforce_host.InstalledSalesforceIssue,
@@ -8713,7 +8713,7 @@ pub fn client_program_recheck_salesforce_row_projection(
   declaration : @salesforce_host.InstalledSalesforceDeclaration,
   acquisition : @client_row_source_host.RowAcquisition,
   current : @salesforce_catalog.CatalogObservation,
-  max_soql_bytes : Int,
+  max_soql_bytes : Int32,
 ) -> Result[
   @salesforce_catalog.ReadProjection,
   @salesforce_host.InstalledSalesforceIssue,
@@ -8731,7 +8731,7 @@ pub fn client_program_prepare_salesforce_row_acquisition(
   current : @salesforce_catalog.CatalogObservation,
   query_contract : String,
   evidence_contract : String,
-  max_soql_bytes : Int,
+  max_soql_bytes : Int32,
 ) -> Result[
   (@salesforce_catalog.ReadProjection, @client_row_source_host.RowAcquisition),
   @salesforce_host.InstalledSalesforceIssue,
@@ -8802,7 +8802,7 @@ pub fn client_program_row_source_accept_charged_page(
   run : @client_row_source_host.RowRun,
   charge : @client_row_source_host.RowPageCharge,
   bytes : Bytes,
-) -> Result[Int, @client_row_source_host.RowHostIssue] {
+) -> Result[Int32, @client_row_source_host.RowHostIssue] {
   @client_row_source_host.accept_charged_row_run_page(run, charge, bytes)
 }
 
@@ -8813,7 +8813,7 @@ pub fn client_program_row_source_accept_charged_values(
   charge : @client_row_source_host.RowPageCharge,
   columns : Array[String],
   rows : Array[Array[@admitted.CheckedValue]],
-) -> Result[Int, @client_row_source_host.RowHostIssue] {
+) -> Result[Int32, @client_row_source_host.RowHostIssue] {
   @client_row_source_host.accept_charged_row_run_values(
     run, charge, columns, rows,
   )
@@ -8825,7 +8825,7 @@ pub fn client_program_row_source_accept_values(
   run : @client_row_source_host.RowRun,
   columns : Array[String],
   rows : Array[Array[@admitted.CheckedValue]],
-) -> Result[Int, @client_row_source_host.RowHostIssue] {
+) -> Result[Int32, @client_row_source_host.RowHostIssue] {
   @client_row_source_host.accept_row_run_values(run, columns, rows)
 }
 
@@ -8834,12 +8834,12 @@ pub fn client_program_row_source_accept_values(
 pub fn client_program_salesforce_begin_query_read(
   plan : @salesforce_catalog.ReadProjection,
   api_version : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_locator_units : Int,
-  max_pages : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_locator_units : Int32,
+  max_pages : Int32,
   max_total_rows : Int64,
 ) -> Result[@salesforce_catalog.QueryRead, @salesforce_catalog.QueryReadIssue] {
   match
@@ -8919,7 +8919,7 @@ pub fn client_program_salesforce_query_read_row_count(
 #export_name("clientProgramSalesforceQueryPageRowCount")
 pub fn client_program_salesforce_query_page_row_count(
   page : @salesforce_catalog.QueryPage,
-) -> Int {
+) -> Int32 {
   @salesforce_catalog.query_page_row_count(page)
 }
 
@@ -8948,7 +8948,7 @@ pub fn client_program_salesforce_read_projection_scope_matches(
   principal : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -8977,9 +8977,9 @@ pub fn client_program_issue_effect_multi_captured_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
@@ -9003,7 +9003,7 @@ pub fn client_program_effect_publication_data_policy_cid(
 #export_name("clientProgramEffectAcquisitionCount")
 pub fn client_program_effect_acquisition_count(
   value : @publication_host.PreparedClientEffectComputation,
-) -> Int {
+) -> Int32 {
   @publication_host.select_client_effect_direct_acquisition_occurrences(
     value, 1000000,
   )
@@ -9017,9 +9017,9 @@ pub fn client_program_effect_acquisition_count(
 #export_name("clientProgramEffectPublicationPolicyBodies")
 pub fn client_program_effect_publication_policy_bodies(
   value : @publication_host.PreparedClientEffectComputation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   Array[(String, String, String)],
   @program_check.LocalDependencyBodyIssue,
@@ -9077,7 +9077,7 @@ pub fn client_program_row_source_restore_relation_declaration(
 #export_name("clientProgramLocalFileTimestamp")
 pub fn client_program_local_file_timestamp(
   seconds : Int64,
-  nanoseconds : Int,
+  nanoseconds : Int32,
 ) -> String? {
   @admitted.epoch_parts_timestamp(seconds, nanoseconds)
 }
@@ -9171,8 +9171,8 @@ pub fn client_program_row_source_admit_acquisition_contracts(
 ///|
 #export_name("clientProgramRowSourceAcquisitionContractsConstructionCapacity")
 pub fn client_program_row_source_acquisition_contracts_construction_capacity(
-  query_units : Int,
-  evidence_units : Int,
+  query_units : Int32,
+  evidence_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   @client_row_source_host.row_acquisition_contracts_construction_capacity(
     query_units, evidence_units,
@@ -9255,7 +9255,7 @@ pub fn client_program_row_source_start_accounted(
 pub fn client_program_row_source_retain_captured_task(
   capture : @client_row_source_host.RowSourceCapture,
   dag : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> Result[Unit, @client_row_source_host.RowHostIssue] {
   @client_row_source_host.retain_row_capture_task(capture, dag, task)
 }
@@ -9280,9 +9280,9 @@ pub fn client_program_row_source_attempt(
 #export_name("clientProgramRowSourceBegin")
 pub fn client_program_row_source_begin(
   run : @client_row_source_host.RowRun,
-  max_page_bytes : Int,
-  max_page_rows : Int,
-  max_capture_rows : Int,
+  max_page_bytes : Int32,
+  max_page_rows : Int32,
+  max_capture_rows : Int32,
   reference_issuer : @admitted.ReferenceIssuer?,
 ) -> Result[Bool, @client_row_source_host.RowHostIssue] {
   @client_row_source_host.begin_row_run(
@@ -9300,11 +9300,11 @@ pub fn client_program_row_source_begin(
 #export_name("clientProgramRowSourceBeginWithPageLimits")
 pub fn client_program_row_source_begin_with_page_limits(
   run : @client_row_source_host.RowRun,
-  max_page_bytes : Int,
-  max_page_nodes : Int,
-  max_page_depth : Int,
-  max_page_rows : Int,
-  max_capture_rows : Int,
+  max_page_bytes : Int32,
+  max_page_nodes : Int32,
+  max_page_depth : Int32,
+  max_page_rows : Int32,
+  max_capture_rows : Int32,
   reference_issuer : @admitted.ReferenceIssuer?,
 ) -> Result[Bool, @client_row_source_host.RowHostIssue] {
   @client_row_source_host.begin_row_run_with_page_limits(
@@ -9391,7 +9391,7 @@ pub fn client_program_row_source_begin_listing_page(
 #export_name("clientProgramRowSourceAdvanceListingPage")
 pub fn client_program_row_source_advance_listing_page(
   run : @client_row_source_host.RowRun,
-  quantum : Int,
+  quantum : Int32,
   elapsed_ms : Int64,
 ) -> Result[String, @client_row_source_host.RowHostIssue] {
   @client_row_source_host.advance_row_run_listing_page(run, quantum, elapsed_ms).map(value => {
@@ -9399,11 +9399,7 @@ pub fn client_program_row_source_advance_listing_page(
         ListingPageContinue(work~) =>
           { "status": "continue", "work": Json(work) }
         ListingPageComplete(rows~, work~) =>
-          {
-            "status": "complete",
-            "rows": Json(rows),
-            "work": Json(work),
-          }
+          { "status": "complete", "rows": Json(rows), "work": Json(work) }
       }
       body.stringify()
     },
@@ -9415,7 +9411,7 @@ pub fn client_program_row_source_advance_listing_page(
 pub fn client_program_row_source_accept_page(
   run : @client_row_source_host.RowRun,
   page : Bytes,
-) -> Result[Int, @client_row_source_host.RowHostIssue] {
+) -> Result[Int32, @client_row_source_host.RowHostIssue] {
   @client_row_source_host.accept_row_run_page(run, page)
 }
 
@@ -9569,11 +9565,9 @@ fn client_row_source_prepare_mapping(
     @client_row_source_host.RowMapping,
     @client_row_source_host.RowMappingIssue,
   ],
-  select_guarded_operation? : Bool = false,
+  select_guarded_operation~ : Bool = false,
 ) -> String {
-  let refused = (name : String) => {
-    ({ "issue": Json(name) } : Json).stringify()
-  }
+  let refused = (name : String) => ({ "issue": Json(name) } : Json).stringify()
   // File Mapping entrances validate the bounded source map before the stdlib
   // reconstruction. The established non-file CREATE entry keeps its parser.
   if guarded &&
@@ -9715,8 +9709,8 @@ pub fn client_program_effect_recovery_bindings_from_keys(
   program_id : String,
   node_id : String,
   keys : Array[Array[@effect.EffectDispatchKey]],
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Result[
   Array[Array[@effect.EffectRecoveryBinding]],
   @effect.EffectRecoveredClaimIssue,

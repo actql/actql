@@ -36,9 +36,9 @@ fn read_target(
 ///|
 fn read_row(
   id : String,
-  key? : String = "key",
-  amount? : String = "9007199254740993.01",
-  updated? : String = "2026-10-17T00:00:00.000Z",
+  key~ : String = "key",
+  amount~ : String = "9007199254740993.01",
+  updated~ : String = "2026-10-17T00:00:00.000Z",
 ) -> Json {
   {
     "id": Json(id),
@@ -53,7 +53,7 @@ fn read_row(
 }
 
 ///|
-fn read_response(rows : Array[Json], status? : String = "COMPLETE") -> Bytes {
+fn read_response(rows : Array[Json], status~ : String = "COMPLETE") -> Bytes {
   @utf8.encode(
     ({ "status": Json(status), "results": Json(rows) } : Json).stringify(),
   )

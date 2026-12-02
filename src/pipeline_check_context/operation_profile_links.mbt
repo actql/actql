@@ -3,15 +3,15 @@
 pub(all) enum OperationProfileLinksIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  MissingDemand(Int)
-  LexicalMismatch(Int)
+  ForeignOwner(Int32)
+  MissingDemand(Int32)
+  LexicalMismatch(Int32)
   UnconsumedLexical
 }
 
 ///|
 pub struct OperationProfileResolution {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   profile : @pipeline.OperationProfile
   checks : OperationProfileChecks
@@ -23,7 +23,7 @@ struct ProgramOperationProfileLinks {
   requirements : ProgramOperationRequirements
   calendar : ProgramOperationCalendar
   entries : Array[OperationProfileResolution]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -31,8 +31,8 @@ struct ProgramOperationProfileLinks {
 /// All non-profile obligations remain in the retained original inventory.
 pub fn link_program_operation_profiles(
   calendar : ProgramOperationCalendar,
-  max_work : Int,
-  max_resolutions : Int,
+  max_work : Int32,
+  max_resolutions : Int32,
 ) -> Result[ProgramOperationProfileLinks, OperationProfileLinksIssue] {
   if max_work < 0 || max_resolutions < 0 {
     return Err(InvalidLimits)
@@ -122,20 +122,20 @@ pub fn operation_profile_links_calendar(
 }
 
 ///|
-pub fn operation_profile_links_count(v : ProgramOperationProfileLinks) -> Int {
+pub fn operation_profile_links_count(v : ProgramOperationProfileLinks) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn operation_profile_links_at(
   v : ProgramOperationProfileLinks,
-  index : Int,
+  index : Int32,
 ) -> OperationProfileResolution? {
   v.entries.get(index)
 }
 
 ///|
-pub fn operation_profile_links_work(v : ProgramOperationProfileLinks) -> Int {
+pub fn operation_profile_links_work(v : ProgramOperationProfileLinks) -> Int32 {
   v.work
 }
 
@@ -144,14 +144,14 @@ pub fn operation_profile_links_work(v : ProgramOperationProfileLinks) -> Int {
 /// or complete Unit closure. Repeated sites retain separate owners.
 pub fn operation_profile_adopted_law_count(
   v : OperationProfileResolution,
-) -> Int {
+) -> Int32 {
   @pipeline.operation_profile_adopted_law_count(v.profile)
 }
 
 ///|
 pub fn operation_profile_adopted_law_at(
   v : OperationProfileResolution,
-  index : Int,
+  index : Int32,
 ) -> @pipeline.AdoptedOperationLaw? {
   @pipeline.operation_profile_adopted_law_at(v.profile, index)
 }

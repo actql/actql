@@ -15,16 +15,16 @@ fn original_collection_order_issue(sql : String) -> String? {
   ).unwrap()
   let (parent, receipt) = request_diagnostic_test_parent()
   let result = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    request_diagnostic_test_json(
-      "{\"format\":\"sql\",\"text\":\"" + sql + "\"}",
-    ),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      receipt,
+      request_diagnostic_test_json(
+        "{\"format\":\"sql\",\"text\":\"" + sql + "\"}",
+      ),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   let code = request_diagnostic_checked_issue_code(result)
   @client_local_host.abort_request_preparation_after_cleanup(parent).unwrap()
   code
@@ -115,16 +115,16 @@ test "original collection Core causes enter the same Node association with uncha
     let sql = original_collection_order_sql(tail)
     let (parent, receipt) = request_diagnostic_test_parent()
     let result = client_program_prepare_request_source_computation(
-      parent,
-      receipt,
-      request_diagnostic_test_json(
-        "{\"format\":\"sql\",\"text\":\"" + sql + "\"}",
-      ),
-      request_diagnostic_test_json("null"),
-      environment,
-      publication,
-      None,
-    ).0
+        parent,
+        receipt,
+        request_diagnostic_test_json(
+          "{\"format\":\"sql\",\"text\":\"" + sql + "\"}",
+        ),
+        request_diagnostic_test_json("null"),
+        environment,
+        publication,
+        None,
+      ).0
     assert_true(result is Err(_))
     assert_true(
       original_collection_order_public_refusal(

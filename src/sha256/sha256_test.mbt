@@ -15,7 +15,7 @@ test "SHA-256 known answers" {
 }
 
 ///|
-fn raw_utf16(units : Array[Int]) -> String {
+fn raw_utf16(units : Array[Int32]) -> String {
   String::from_array(units.map(fn(unit) { unit.unsafe_to_char() }))
 }
 
@@ -37,7 +37,10 @@ test "SHA-256 text rejects unpaired surrogates with stable offsets" {
     ([0x41, 0xD83D, 0xDE00, 0xD800], 3),
   ]
   for (units, offset) in vectors {
-    assert_eq(@sha256.text_hex(raw_utf16(units)), Err(UnpairedSurrogate(offset)))
+    assert_eq(
+      @sha256.text_hex(raw_utf16(units)),
+      Err(UnpairedSurrogate(offset)),
+    )
   }
   // A rejected call must not affect the next valid digest.
   assert_eq(
@@ -96,7 +99,10 @@ test "SHA-256 padding and block boundaries" {
     assert_eq(@sha256.hex(Bytes::from_array(bytes)), expected)
     bytes.push(0xff)
     bytes.push(0xa5)
-    assert_eq(@sha256.hex_prefix(Bytes::from_array(bytes), length), Some(expected))
+    assert_eq(
+      @sha256.hex_prefix(Bytes::from_array(bytes), length),
+      Some(expected),
+    )
   }
   assert_eq(
     @sha256.hex_prefix(b"tail", 0),

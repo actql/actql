@@ -1,5 +1,7 @@
 ///|
-fn infer_program(text : String) -> Result[@program.Program, @query_program.Issue] {
+fn infer_program(
+  text : String,
+) -> Result[@program.Program, @query_program.Issue] {
   @query_program.compile(
     @query.parse_query(text, syntax_limits()).unwrap(),
     pair_context(),
@@ -152,7 +154,9 @@ test "INFER internal producer names do not collide with the bound input" {
       "FROM pair |> INFER score ITEM KEY (x) INPUT (n = y) AS assessment",
       syntax_limits(),
     ).unwrap()
-    let body = semantic(@query_program.compile(query, context, construction_limits()).unwrap())
+    let body = semantic(
+      @query_program.compile(query, context, construction_limits()).unwrap(),
+    )
     assert_true(body.contains("\"as\":\"" + source_name + "_\""))
   }
 }

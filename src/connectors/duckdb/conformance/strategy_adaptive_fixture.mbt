@@ -104,7 +104,7 @@ pub fn strategy_fixture_adaptive_dispatch(
 #export_name("strategyFixtureHistoryPlacement")
 pub fn strategy_fixture_history_placement(
   f : StrategyFixture,
-  revision : Int,
+  revision : Int32,
 ) -> String {
   guard @strategy.strategy_history_at(f.run.unwrap(), revision)
     is Some(revision) else {

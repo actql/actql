@@ -16,7 +16,7 @@ pub(all) enum NativeDuckDBIssue {
 #derive(Eq, Debug)
 pub(all) struct NativeDuckDBOpenLimits {
   memory_bytes : Int64
-  threads : Int
+  threads : Int32
   external_access : Bool
   read_only : Bool
 }
@@ -31,7 +31,7 @@ pub fn restricted_open_limits(memory_bytes : Int64) -> NativeDuckDBOpenLimits {
 /// column-major transport, not canonical ActQL data or completion evidence.
 #derive(Eq, Debug)
 pub(all) struct NativeDuckDBChunk {
-  row_count : Int
+  row_count : Int32
   columns_json : String
 }
 
@@ -44,7 +44,7 @@ pub(all) enum NativeDuckDBParameter {
   BooleanValue(Bool)
   DoubleValue(Double)
   TextValue(String)
-  DecimalValue(String, Int, Int)
-  DateValue(Int)
+  DecimalValue(String, Int32, Int32)
+  DateValue(Int32)
   TimestampValue(Int64)
 }

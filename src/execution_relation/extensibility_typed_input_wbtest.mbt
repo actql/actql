@@ -10,8 +10,8 @@ priv struct ExtNumberInput {
 #derive(Eq, Debug)
 priv enum ExtInputIssue {
   Shape
-  UnsupportedColumn(Int)
-  InvalidCell(Int, Int)
+  UnsupportedColumn(Int32)
+  InvalidCell(Int32, Int32)
   Limit
 }
 
@@ -50,8 +50,8 @@ fn ext_admit_owned_numbers(
   schema : @schema.Schema,
   names : Array[String],
   source : LayoutOwnedBuffer[Array[ExtNumberInput]],
-  count : Int,
-  max_rows : Int,
+  count : Int32,
+  max_rows : Int32,
   ledger : LayoutLedger,
 ) -> Result[LayoutStorage, ExtInputIssue] {
   if source.lease.released ||
@@ -67,8 +67,8 @@ fn ext_admit_numbers(
   schema : @schema.Schema,
   names : Array[String],
   columns : Array[ExtNumberInput],
-  count : Int,
-  max_rows : Int,
+  count : Int32,
+  max_rows : Int32,
   ledger : LayoutLedger,
 ) -> Result[LayoutStorage, ExtInputIssue] {
   if count < 0 ||

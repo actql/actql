@@ -23,7 +23,8 @@ test "Result material rechecks original contracts and preserves signed64 present
       "{\"id\":1,\"name\":\"hello\",\"large\":\"9223372036854775808\"}", "{\"id\":1,\"name\":\"hello\",\"large\":\"01\"}",
     ] {
     assert_true(
-      @run_publication.admit_result_material_row(schema, wire) is Err(MaterialTypeMismatch),
+      @run_publication.admit_result_material_row(schema, wire)
+      is Err(MaterialTypeMismatch),
     )
   }
 }
@@ -31,19 +32,38 @@ test "Result material rechecks original contracts and preserves signed64 present
 ///|
 test "Result material table bounds foreign rows exact fields and terminal controls" {
   let wire = "{\"v\":{\"type\":\"string\",\"nullable\":false}}"
-  let schema = @run_publication.prepare_result_material_schema(wire, ["v"], 4096, 256, 16, 8).unwrap()
-  let other = @run_publication.prepare_result_material_schema(wire, ["v"], 4096, 256, 16, 8).unwrap()
-  let row = @run_publication.admit_result_material_row(schema, "{\"v\":\"é\\n\\u001b\"}").unwrap()
+  let schema = @run_publication.prepare_result_material_schema(
+    wire,
+    ["v"],
+    4096,
+    256,
+    16,
+    8,
+  ).unwrap()
+  let other = @run_publication.prepare_result_material_schema(
+    wire,
+    ["v"],
+    4096,
+    256,
+    16,
+    8,
+  ).unwrap()
+  let row = @run_publication.admit_result_material_row(
+    schema, "{\"v\":\"é\\n\\u001b\"}",
+  ).unwrap()
   assert_eq(
     @run_publication.render_result_material_table(other, [row], 1, 4096),
     Err(MaterialForeignSchema),
   )
   assert_true(
-    @run_publication.admit_result_material_row(schema, "{\"v\":\"a\",\"extra\":0}")
+    @run_publication.admit_result_material_row(
+      schema, "{\"v\":\"a\",\"extra\":0}",
+    )
     is Err(MaterialInvalidRow),
   )
   assert_true(
-    @run_publication.admit_result_material_row(schema, "{}") is Err(MaterialInvalidRow),
+    @run_publication.admit_result_material_row(schema, "{}")
+    is Err(MaterialInvalidRow),
   )
   assert_eq(
     @run_publication.render_result_material_table(schema, [row], 0, 4096),
@@ -53,7 +73,12 @@ test "Result material table bounds foreign rows exact fields and terminal contro
     @run_publication.render_result_material_table(schema, [row], 1, 4),
     Err(MaterialOutputLimit),
   )
-  let table = @run_publication.render_result_material_table(schema, [row], 1, 4096).unwrap()
+  let table = @run_publication.render_result_material_table(
+    schema,
+    [row],
+    1,
+    4096,
+  ).unwrap()
   assert_true(table.contains("e\\u{301}\\u{a}\\u{1b}"))
   assert_false(table.contains("\u{1b}"))
 }

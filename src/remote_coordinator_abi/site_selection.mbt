@@ -16,7 +16,7 @@ pub fn coordinator_plan_site_candidate(
   transfer_bytes : Array[Int64],
   retained_bytes : Array[Int64],
   execution_bytes : Array[Int64],
-) -> (Int, Int64) {
+) -> (Int32, Int64) {
   @site.site_candidate_plan_projection(
     @site.plan_site_candidate(
       duration, startup, capacity_supported, accepts_transfer, transfer_provider_available,
@@ -31,6 +31,6 @@ pub fn coordinator_plan_site_candidate(
 pub fn coordinator_select_site_candidate(
   durations : Array[Int64],
   keys : Array[String],
-) -> Int {
+) -> Int32 {
   @site.select_site_candidate_index(durations, keys)
 }

@@ -4,10 +4,10 @@ pub(all) enum StageIssue {
   InvalidLimits
   ForeignOperations
   StageCount
-  ForeignResults(Int)
-  ForeignBindings(Int, Int)
-  ForeignPolicy(Int)
-  BudgetExceeded(Int)
+  ForeignResults(Int32)
+  ForeignBindings(Int32, Int32)
+  ForeignPolicy(Int32)
+  BudgetExceeded(Int32)
 }
 
 ///|
@@ -16,11 +16,11 @@ struct StageContexts {
   results : @stage_results.Checked
   contexts : Array[BoundParameters]
   policy : @policy.Policy
-  work : Int
-  text : Int
-  values_claims : Map[Int, Array[(@pipeline.CheckedPipeline, Array[Int?])]]?
-  generated_bytes : Int
-  generated_nodes : Int
+  work : Int32
+  text : Int32
+  values_claims : Map[Int32, Array[(@pipeline.CheckedPipeline, Array[Int32?])]]?
+  generated_bytes : Int32
+  generated_nodes : Int32
 }
 
 ///|
@@ -32,8 +32,8 @@ pub fn attach_stage_contexts(
   results : @stage_results.Checked,
   contexts : Array[BoundParameters],
   selected_policy : @policy.Policy,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
 ) -> Result[StageContexts, StageIssue] {
   if max_work < 0 || max_text_bytes < 0 {
     return Err(InvalidLimits)
@@ -122,7 +122,7 @@ pub fn stage_results(v : StageContexts) -> @stage_results.Checked {
 }
 
 ///|
-pub fn stage_context_at(v : StageContexts, index : Int) -> BoundParameters? {
+pub fn stage_context_at(v : StageContexts, index : Int32) -> BoundParameters? {
   v.contexts.get(index)
 }
 
@@ -132,6 +132,6 @@ pub fn stage_policy(v : StageContexts) -> @policy.Policy {
 }
 
 ///|
-pub fn stage_usage(v : StageContexts) -> (Int, Int) {
+pub fn stage_usage(v : StageContexts) -> (Int32, Int32) {
   (v.work, v.text)
 }

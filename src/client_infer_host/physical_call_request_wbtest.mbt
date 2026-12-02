@@ -2,7 +2,7 @@
 // Real ordinary Program, Entry and request owners. Only physical response and
 // synchronous persistence observations are deterministic fixture callbacks.
 fn original_request_call_fixture(
-  calls : Ref[Int],
+  calls : Ref[Int32],
   copied : Bool,
   entries : Array[@model.ModelCallEntry],
   requests : Array[@model.ModelRequest],

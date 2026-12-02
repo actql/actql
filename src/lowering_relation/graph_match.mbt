@@ -12,7 +12,7 @@ pub fn graph_match_nodes(value : PreparedGraphMatch) -> Bool {
 }
 
 ///|
-pub fn graph_match_definition_index(value : PreparedGraphMatch) -> Int {
+pub fn graph_match_definition_index(value : PreparedGraphMatch) -> Int32 {
   @graph.match_definition_index(value.checked)
 }
 
@@ -46,7 +46,7 @@ pub fn graph_match_output_schema(value : PreparedGraphMatch) -> @schema.Schema {
 
 ///|
 /// Number of authored output fields, in authored projection order.
-pub fn graph_match_field_count(value : PreparedGraphMatch) -> Int {
+pub fn graph_match_field_count(value : PreparedGraphMatch) -> Int32 {
   @graph.match_field_count(value.checked)
 }
 
@@ -54,14 +54,14 @@ pub fn graph_match_field_count(value : PreparedGraphMatch) -> Int {
 /// One authored output field, in authored projection order.
 pub fn graph_match_field_at(
   value : PreparedGraphMatch,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   @graph.match_field_at(value.checked, index)
 }
 
 ///|
 /// Number of checked identities in the node identity-list branch.
-pub fn graph_match_id_count(value : PreparedGraphMatch) -> Int {
+pub fn graph_match_id_count(value : PreparedGraphMatch) -> Int32 {
   @graph.match_id_count(value.checked)
 }
 
@@ -69,20 +69,23 @@ pub fn graph_match_id_count(value : PreparedGraphMatch) -> Int {
 /// One checked node identity from the authored identity list.
 pub fn graph_match_id_at(
   value : PreparedGraphMatch,
-  index : Int,
+  index : Int32,
 ) -> @value.CheckedValue? {
   @graph.match_id_at(value.checked, index)
 }
 
 ///|
 /// Number of authored edge types, preserving absence versus an empty list.
-pub fn graph_match_type_count(value : PreparedGraphMatch) -> Int? {
+pub fn graph_match_type_count(value : PreparedGraphMatch) -> Int32? {
   @graph.match_type_count(value.checked)
 }
 
 ///|
 /// One authored edge type. Repeated entries remain observable here.
-pub fn graph_match_type_at(value : PreparedGraphMatch, index : Int) -> String? {
+pub fn graph_match_type_at(
+  value : PreparedGraphMatch,
+  index : Int32,
+) -> String? {
   @graph.match_type_at(value.checked, index)
 }
 
@@ -142,11 +145,14 @@ pub(all) enum GraphMatchIssue {
 ///|
 fn prepare_graph_match_node(
   owner : BoundPrepared,
-  step_index : Int,
-  max_entries~ : Int,
-  max_name_bytes~ : Int,
+  step_index : Int32,
+  max_entries~ : Int32,
+  max_name_bytes~ : Int32,
   expressions~ : ExpressionLimits,
-) -> Result[(PreparedGraphMatch, Int, Int, ExpressionLimits), GraphMatchIssue] {
+) -> Result[
+  (PreparedGraphMatch, Int32, Int32, ExpressionLimits),
+  GraphMatchIssue,
+] {
   if max_entries < 0 ||
     max_name_bytes < 0 ||
     expressions.max_nodes < 0 ||

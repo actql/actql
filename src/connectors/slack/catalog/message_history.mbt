@@ -15,12 +15,12 @@ priv enum SlackMessageHistoryPhase {
 // complete Source capture, custody acknowledgement or Resource capacity.
 pub struct SlackMessageHistory {
   priv channel : String
-  priv mut channel_origin : (SlackChannelListPage, Int)?
+  priv mut channel_origin : (SlackChannelListPage, Int32)?
   priv oldest : String?
   priv oldest_instant : String?
   priv latest : String?
   priv limits : SlackMessagePageLimits
-  priv max_pages : Int
+  priv max_pages : Int32
   priv mut phase : SlackMessageHistoryPhase
   priv mut pending : SlackMessageHistoryRequest?
   priv mut last_page : SlackMessagePage?
@@ -35,7 +35,7 @@ pub struct SlackMessageHistory {
 // similarly shaped request/selection or equal channel String cannot consume it.
 pub struct SlackMessageHistoryRequest {
   priv history : SlackMessageHistory
-  priv ordinal : Int
+  priv ordinal : Int32
   priv cursor : String?
   priv latest : String?
 }
@@ -44,7 +44,7 @@ pub struct SlackMessageHistoryRequest {
 pub fn prepare_slack_message_history(
   channel : String,
   limits : SlackMessagePageLimits,
-  max_pages : Int,
+  max_pages : Int32,
 ) -> Result[SlackMessageHistory, SlackMessagePageIssue] {
   prepare_slack_message_history_window(channel, None, None, limits, max_pages)
 }
@@ -58,7 +58,7 @@ pub fn prepare_slack_message_history_window(
   oldest : String?,
   latest : String?,
   limits : SlackMessagePageLimits,
-  max_pages : Int,
+  max_pages : Int32,
 ) -> Result[SlackMessageHistory, SlackMessagePageIssue] {
   if max_pages <= 0 ||
     limits.max_bytes <= 0 ||
@@ -144,7 +144,7 @@ pub fn slack_message_history_request_channel(
 ///|
 pub fn slack_message_history_request_ordinal(
   request : SlackMessageHistoryRequest,
-) -> Int {
+) -> Int32 {
   request.ordinal
 }
 
@@ -330,9 +330,9 @@ pub fn close_slack_message_history(history : SlackMessageHistory) -> Unit {
 // current workspace, operation-specific authority and whole reader capacity.
 pub fn prepare_slack_message_history_from_channel(
   page : SlackChannelListPage,
-  index : Int,
+  index : Int32,
   limits : SlackMessagePageLimits,
-  max_pages : Int,
+  max_pages : Int32,
 ) -> Result[SlackMessageHistory, SlackMessagePageIssue] {
   guard index >= 0 &&
     index < page.rows.length() &&
@@ -352,7 +352,7 @@ pub fn prepare_slack_message_history_from_channel(
 pub fn slack_message_history_matches_channel(
   history : SlackMessageHistory,
   page : SlackChannelListPage,
-  index : Int,
+  index : Int32,
 ) -> Bool {
   match history.channel_origin {
     Some((original, selected)) =>

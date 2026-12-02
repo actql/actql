@@ -4,7 +4,7 @@ fn snapshot_test_limits() -> NotionReadSnapshotLimits {
 }
 
 ///|
-fn snapshot_test_empty(system? : Bool = false) -> NotionDatabaseReadSnapshot {
+fn snapshot_test_empty(system~ : Bool = false) -> NotionDatabaseReadSnapshot {
   let declaration = read_notion_database_read_declaration(
     @utf8.encode(" \r\n\"db\"\n"),
     read_test_limits(),

@@ -1,8 +1,8 @@
 ///|
 fn time_series_owner(
   body : String,
-  declarations? : @parameter.Declarations? = None,
-  bindings? : @parameter.BoundValues? = None,
+  declarations~ : @parameter.Declarations? = None,
+  bindings~ : @parameter.BoundValues? = None,
 ) -> @lowering_relation.BoundPrepared {
   let checked = @pipeline.check(
     cursor("[{\"time_series\":" + body + ",\"as\":\"ticks\"}]"),
@@ -119,8 +119,8 @@ test "time series resolves exact bindings before canonical emission" {
       is Err(
         @lowering_relation.TimeSeriesFailure(
           0,
-          @lowering_relation.TimeSeriesPreparationLimit
-        )
+          @lowering_relation.TimeSeriesPreparationLimit,
+        ),
       ),
     )
   }
@@ -151,8 +151,8 @@ test "empty time series still validates a bound positive step" {
     is Err(
       @lowering_relation.TimeSeriesFailure(
         0,
-        @lowering_relation.InvalidTimeSeriesParameter("s")
-      )
+        @lowering_relation.InvalidTimeSeriesParameter("s"),
+      ),
     ),
   )
 }

@@ -186,7 +186,7 @@ pub fn[P, C] reserve_backed_execution_delegation(
   limits : LedgerLimits,
   overhead_retained : Int64,
   overhead_execution : Int64,
-  initial_window? : Int64? = None,
+  initial_window~ : Int64? = None,
 ) -> Result[BackedExecutionDelegation[P, C], BackedExecutionIssue] {
   let (capacity, allocation) = match backed_region_current(region, provider) {
     Ok(value) => value

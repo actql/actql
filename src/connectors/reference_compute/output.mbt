@@ -4,8 +4,8 @@
 pub fn materialize_numeric_output(
   plan : NumericPlan,
   input : @execution.ProducerRead,
-  max_work : Int,
-  max_rows : Int,
+  max_work : Int32,
+  max_rows : Int32,
   values : @execution.ValueLimits,
 ) -> Result[@execution.AdmittedOutputRows, PlanIssue] {
   materialize_with_roots(plan, input, max_work, max_rows, values, None)
@@ -15,10 +15,10 @@ pub fn materialize_numeric_output(
 fn materialize_with_roots(
   plan : NumericPlan,
   input : @execution.ProducerRead,
-  max_work : Int,
-  max_rows : Int,
+  max_work : Int32,
+  max_rows : Int32,
   values : @execution.ValueLimits,
-  roots : ((Int, @execution.Value, @execution.Value, @execution.Value) -> Result[
+  roots : ((Int32, @execution.Value, @execution.Value, @execution.Value) -> Result[
     Unit,
     PlanIssue,
   ])?,
@@ -60,11 +60,11 @@ fn materialize_with_roots(
 fn append_selected(
   _plan : NumericPlan,
   input : @execution.ProducerRead,
-  selected : Array[Int],
-  projection : Array[Int],
+  selected : Array[Int32],
+  projection : Array[Int32],
   schema : @schema.Schema,
   buffer : @execution.AdmittedOutput,
-  work : Ref[Int],
+  work : Ref[Int32],
 ) -> Result[Unit, PlanIssue] {
   for row in selected {
     if work.val == 0 {

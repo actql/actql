@@ -221,7 +221,7 @@ fn compile_query_json_checked(
   program_id : String,
   generated_values : Bool,
   captured_stage : String?,
-  source_catalog? : @environment.SourceRequestContracts? = None,
+  source_catalog~ : @environment.SourceRequestContracts? = None,
 ) -> String raise {
   let parsed = match @syntax.parse_query(text, syntax_limits()) {
     Ok(query) => query

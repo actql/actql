@@ -4,7 +4,7 @@
 fn batch_snapshot_body(
   stage : String,
   name : String,
-  scores? : Bool = false,
+  scores~ : Bool = false,
 ) -> String {
   "{\"output_carrier\":\"relation\",\"schema\":{\"additional_properties\":false,\"fields\":{\"id\":{\"nullable\":false,\"type\":\"number\"}},\"nullable\":false,\"type\":\"object\"}" +
   (if scores {
@@ -21,23 +21,23 @@ fn batch_snapshot_body(
 
 ///|
 fn batch_snapshot_parent(
-  count : Int,
-  mixed? : Bool = false,
-  bad_second? : Bool = false,
-  local_declarations? : Bool = false,
-  bad_tail? : Bool = false,
-  scores? : Bool = false,
-  calendar_policy? : String = "{}",
-  params? : String? = None,
-  current? : () -> Bool = () => true,
+  count : Int32,
+  mixed~ : Bool = false,
+  bad_second~ : Bool = false,
+  local_declarations~ : Bool = false,
+  bad_tail~ : Bool = false,
+  scores~ : Bool = false,
+  calendar_policy~ : String = "{}",
+  params~ : String? = None,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
 ) raise {
   let declarations : Array[String] = []
   let bodies : Array[String] = []
-  for i in 0..<Int::max(count, 1) {
+  for i in 0..<Int32::max(count, 1) {
     declarations.push(
       "\"b" +
       i.to_string() +
@@ -186,7 +186,8 @@ test "same Request parent consumes zero one two many and mixed Snapshot bodies w
     assert_true(
       (Ok(prepare_program_check_source_local_snapshots(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase),
+      })
+      is Err(WrongPhase),
     )
     clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
@@ -346,8 +347,9 @@ test "batch body current boundary blocks reentry and stop before metadata or a S
       reentry.val += 1
     }
     if (Ok(prepare_program_check_source_local_snapshots(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase) {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 2
     }
     if (Ok(take_program_check_source_registration(owner)) catch {

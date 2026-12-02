@@ -2,7 +2,7 @@
 
 ///|
 // Original UUID spelling bound, shared by validation and construction DATA.
-pub fn clear_marker_text_units() -> Int {
+pub fn clear_marker_text_units() -> Int32 {
   36
 }
 
@@ -115,7 +115,7 @@ pub fn clear_request_document(range : GridRange, marker_value : String) -> Json 
 /// Require the complete atomic acknowledgement and the original range marker.
 /// No empty-cell observation, nearby marker or HTTP status alone settles a Run.
 pub fn classify_clear(
-  status : Int,
+  status : Int32,
   body : Bytes,
   spreadsheet_id : String,
   range : GridRange,

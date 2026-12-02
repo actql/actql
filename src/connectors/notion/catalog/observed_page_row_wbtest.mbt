@@ -1,5 +1,5 @@
 ///|
-fn observed_row_test_page(wire? : String = "") -> OriginalNotionPage {
+fn observed_row_test_page(wire~ : String = "") -> OriginalNotionPage {
   let base = if wire.is_empty() { system_test_row() } else { wire }
   let wire = base[0:base.length() - 1].to_owned() + ",\"in_trash\":false}"
   project_notion_page(@utf8.encode(wire), "page", page_test_limits()).unwrap()

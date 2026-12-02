@@ -8,9 +8,9 @@ fn bridge_confirmation_body() -> Bytes {
             "__typename": "IssueComment",
             "id": "IC_original",
             "databaseId": 7,
-            "body": Json(("logical\n\n<!-- actql:effect:sha256:" +
-            "a".repeat(64) +
-            " -->")),
+            "body": Json(
+              "logical\n\n<!-- actql:effect:sha256:" + "a".repeat(64) + " -->",
+            ),
             "issue": { "__typename": "Issue", "id": "I_original" },
             "repository": {
               "__typename": "Repository",

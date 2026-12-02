@@ -207,7 +207,7 @@ fn[I, O] prepare_request_program_normalization_owned(
   input : I,
   selected : ClientRequestProgramNormalization,
   capacity : @resources.PreparationCapacity[I, O],
-  restored_wire? : String? = None,
+  restored_wire~ : String? = None,
 ) -> @publication_host.ClientLocalNormalization raise ClientRequestNormalizationIssue {
   if selected.audit is None {
     match
@@ -439,7 +439,8 @@ fn[I, O] prepare_request_program_normalization_owned(
   })
   selected.result = Some(result)
   let normalized = match result {
-    Err(issue) => return fail_request_program_normalization(owner, selected, issue)
+    Err(issue) =>
+      return fail_request_program_normalization(owner, selected, issue)
     Ok(value) => value
   }
   match finish_request_program_normalization_work(owner) {

@@ -117,7 +117,7 @@ pub fn ClientLocalSigningBootstrapPolicy::prepare_first_issue(
 /// Finite original selected policy, not usage availability or an ordinal claim.
 pub fn ClientLocalSigningBootstrapPolicy::max_uses(
   _self : ClientLocalSigningBootstrapPolicy,
-) -> Int {
+) -> Int32 {
   client_local_default_signing_max_uses()
 }
 

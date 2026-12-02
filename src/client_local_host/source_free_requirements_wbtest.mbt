@@ -1,6 +1,6 @@
 ///|
 fn source_free_requirements_prepared(
-  sql? : String? = None,
+  sql~ : String? = None,
 ) -> @publication_host.PreparedClientProgram raise {
   let assets = @publication_host.client_local_product_assets()
   guard @json.parse(assets.environment) is Object(fields) &&
@@ -291,7 +291,7 @@ test "source-free SQL chain quotes its installed provider and rejects one byte s
   let installed = @builtin.configured_local_module(
     @builtin.configured_host_modules(setup),
   ).unwrap()
-  let available : Array[@local_driver.LocalManagedAvailableOutput[Int]] = []
+  let available : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = []
   let dispatch = @local_driver.prepare_local_managed_dispatch_with_outputs(
       installed,
       available,
@@ -341,7 +341,7 @@ test "source-free SQL chain quotes its installed provider and rejects one byte s
   assert_true(
     local_values_execution_failure_issue(failure)
     is Driver(
-      @local_driver.Execution(@strategy.Physical(@resources.ExecutionLimit))
+      @local_driver.Execution(@strategy.Physical(@resources.ExecutionLimit)),
     ),
   )
   assert_true(retry_local_values_execution_failure_cleanup(failure))

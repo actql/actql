@@ -6,22 +6,22 @@ pub(all) struct Limits {
   measurement : @relation.FixedInputGuardMeasureLimits
   mapping : @relation.InferPreparationLimits
   model : @model.ModelExecutionLimits
-  output_rows : Int
+  output_rows : Int32
   output_values : @relation.ValueLimits
-  output_work : Int
-  output_workspace : Int
+  output_work : Int32
+  output_workspace : Int32
   identity : IdentityLimits
 }
 
 ///|
 /// Input identity is a separate bounded conversion before model dispatch.
 pub(all) struct IdentityLimits {
-  rows : Int
+  rows : Int32
   wire : @relation.RowWireLimits
   logical_wire : @relation.RowWireLimits
   schema : @relation.RelationSchemaIdentityLimits
-  work : Int
-  workspace : Int
+  work : Int32
+  workspace : Int32
 }
 
 ///|
@@ -59,7 +59,7 @@ pub enum Poll {
   Continue(work~ : Int64)
   AwaitIo(work~ : Int64)
   Waiting(work~ : Int64)
-  Settling(Int, work~ : Int64)
+  Settling(Int32, work~ : Int64)
   Complete(@relation.CompletedOutput, work~ : Int64)
   Failed(Issue, work~ : Int64)
   Stopped(work~ : Int64)
@@ -73,27 +73,27 @@ enum LocalComponentBinding {
   WithLocalOutputWorkspace(
     @relation.GeneratedSequence,
     Bool,
-    @strategy.TaskOutputWorkspace?
+    @strategy.TaskOutputWorkspace?,
   )
 }
 
 ///|
 enum ResultArtifactSelection {
   EffectResult(
-    Int,
+    Int32,
     @publication_host.ClientEffectLocalResultArtifact,
-    @publication_host.ClientEffectLocalManifest
+    @publication_host.ClientEffectLocalManifest,
   )
   WholeResult(
-    Int,
+    Int32,
     @publication_host.ClientWholeLocalResultArtifact,
     @publication_host.ClientWholeLocalResultManifest,
-    @publication_host.ClientInferWholeResultReaderOriginal?
+    @publication_host.ClientInferWholeResultReaderOriginal?,
   )
 }
 
 ///|
-fn result_artifact_selection_index(value : ResultArtifactSelection) -> Int {
+fn result_artifact_selection_index(value : ResultArtifactSelection) -> Int32 {
   match value {
     EffectResult(index, _, _) | WholeResult(index, _, _, _) => index
   }
@@ -109,7 +109,7 @@ pub struct Execution {
   input : @input.ClientInferInputExecution
   source : Source
   fixed_request_cid : String
-  step : Int
+  step : Int32
   plan : @publication_host.ClientInferPlanGraph?
   limits : Limits
   mut rows : @relation.PreparedInferRows?
@@ -133,7 +133,7 @@ pub struct Execution {
   priv entry_work : Int64
   mut work : Int64
   mut child_work : Int64
-  mut output_uses : Int
+  mut output_uses : Int32
   mut run_binding : ExecutionRunBinding?
   mut original_preparation : OriginalModelPreparation?
   mut dispatch_admission : @publication_host.ClientInferDispatchAdmission?
@@ -161,16 +161,16 @@ pub struct OutputUse {
 /// caller can substitute finished rows or a separately assembled completion.
 pub fn start(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   sequence_contracts : @input.ClientInstalledSequenceContracts,
   values : String,
   provider : @model.ModelProvider,
   fixed_request_cid : String,
   limits : Limits,
-  plan? : @publication_host.ClientInferPlanGraph? = None,
-  acquired_input? : @publication_host.ClientInferCapturedInput? = None,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  plan~ : @publication_host.ClientInferPlanGraph? = None,
+  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> Result[Execution, Issue] {
   start_owned(
     prepared,
@@ -193,7 +193,7 @@ pub fn start(
 /// input mapping/suffix and still requires ordinary Run/dispatch admission.
 pub fn start_serialized(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   plan : @publication_host.ClientInferPlanGraph,
   output : @relation.CompletedOutput,
   provider : @model.ModelProvider,
@@ -484,15 +484,15 @@ fn start_serialized_occurrence(
 /// It cannot redispatch: the only model source is an existing checked capture.
 pub fn start_replay(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   sequence_contracts : @input.ClientInstalledSequenceContracts,
   values : String,
   capture : @model.VerifiedModelCapture,
   limits : Limits,
   plan : @publication_host.ClientInferPlanGraph,
-  acquired_input? : @publication_host.ClientInferCapturedInput? = None,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> Result[Execution, Issue] {
   guard @model.retain_verified_model_capture(capture) is Some(retained) else {
     return Err(Model(@model.OutputIdentity))
@@ -521,15 +521,15 @@ pub fn start_replay(
 /// records. No provider is installed in this operation or used as a fallback.
 pub fn start_restored_replay(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   sequence_contracts : @input.ClientInstalledSequenceContracts,
   values : String,
   capture : @publication.ModelCaptureBundleRead,
   limits : Limits,
   plan : @publication_host.ClientInferPlanGraph,
-  acquired_input? : @publication_host.ClientInferCapturedInput? = None,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> Result[Execution, Issue] {
   guard @publication.retain_model_capture_bundle_read(capture) is Some(retained) else {
     return Err(Model(@model.OutputIdentity))
@@ -558,15 +558,15 @@ pub fn start_restored_replay(
 /// follow the same normal Program input path. This cannot dispatch a model.
 pub fn start_restored_slot_replay(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   sequence_contracts : @input.ClientInstalledSequenceContracts,
   values : String,
   read : @model.ModelSlotReplayRead,
   limits : Limits,
   plan : @publication_host.ClientInferPlanGraph,
-  acquired_input? : @publication_host.ClientInferCapturedInput? = None,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> Result[Execution, Issue] {
   guard @model.retain_model_slot_replay(read) is Some(retained) else {
     return Err(Model(@model.OutputIdentity))
@@ -614,16 +614,16 @@ pub fn acquire_outcomes(active : Execution) -> @model.ModelOutcomeRead? {
 ///|
 fn start_owned(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int,
+  step : Int32,
   sequence_contracts : @input.ClientInstalledSequenceContracts,
   values : String,
   source : Source,
   fixed_request_cid : String,
   limits : Limits,
   plan : @publication_host.ClientInferPlanGraph?,
-  acquired_input? : @publication_host.ClientInferCapturedInput? = None,
-  fragment_body? : String? = None,
-  ordered_body? : String? = None,
+  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
+  fragment_body~ : String? = None,
+  ordered_body~ : String? = None,
 ) -> Result[Execution, Issue] {
   guard @publication_host.prepared_client_infer_execution_occurrence(
       prepared, step,
@@ -694,14 +694,14 @@ fn start_occurrence(
     @input.ClientInferInputExecution,
     @input.ClientInferInputIssue,
   ],
-  acquired_input? : @publication_host.ClientInferCapturedInput? = None,
-  composed_sources? : @publication_host.ClientInferComposedSources? = None,
-  root? : (
+  acquired_input~ : @publication_host.ClientInferCapturedInput? = None,
+  composed_sources~ : @publication_host.ClientInferComposedSources? = None,
+  root~ : (
     @relation.GeneratedSequence,
     @relation.GeneratedSequence?,
     @resources.Ledger,
   )? = None,
-  prior_input_work? : Int64 = 0L,
+  prior_input_work~ : Int64 = 0L,
 ) -> Result[Execution, Issue] {
   // A caller-supplied Ledger/root tuple is not the original read/consumer.
   // The checked generated branch enters that same Owner before construction.
@@ -835,9 +835,9 @@ pub fn start_composed(
   inputs : Array[@local.ManagedProviderInput],
   provider : @model.ModelProvider,
   limits : Limits,
-  sources? : @publication_host.ClientInferComposedSources? = None,
-  root? : (@relation.GeneratedSequence?, @resources.Ledger)? = None,
-  prior_input_work? : Int64 = 0L,
+  sources~ : @publication_host.ClientInferComposedSources? = None,
+  root~ : (@relation.GeneratedSequence?, @resources.Ledger)? = None,
+  prior_input_work~ : Int64 = 0L,
 ) -> Result[Execution, Issue] {
   if sources is Some(value) &&
     !@publication_host.client_infer_composed_sources_matches(value, occurrence) {
@@ -921,7 +921,7 @@ pub fn start_keyed(
 /// Installed root stepping and Local component stepping are mutually
 /// exclusive. The existing execution retains the binding; no adapter flag can
 /// grant a second driver authority over a component already bound to Local.
-pub fn advance_root(active : Execution, quantum : Int) -> Result[Poll, Issue] {
+pub fn advance_root(active : Execution, quantum : Int32) -> Result[Poll, Issue] {
   if !(active.local_component_binding is Unbound) {
     return Err(InvalidAdvance)
   }
@@ -955,7 +955,7 @@ fn account(active : Execution, child_work : Int64) -> Bool {
 /// these borrowed handles grant neither input completion nor Model dispatch.
 pub fn bind_result_artifact_input(
   active : Execution,
-  import_index : Int,
+  import_index : Int32,
   artifact : @publication_host.ClientEffectLocalResultArtifact,
   manifest : @publication_host.ClientEffectLocalManifest,
 ) -> Result[Unit, Issue] {
@@ -970,10 +970,10 @@ pub fn bind_result_artifact_input(
 /// still needs the exact completed receiving Read and its Source originals.
 pub fn bind_whole_result_artifact_input(
   active : Execution,
-  import_index : Int,
+  import_index : Int32,
   artifact : @publication_host.ClientWholeLocalResultArtifact,
   manifest : @publication_host.ClientWholeLocalResultManifest,
-  reader? : @publication_host.ClientInferWholeResultReaderOriginal? = None,
+  reader~ : @publication_host.ClientInferWholeResultReaderOriginal? = None,
 ) -> Result[Unit, Issue] {
   guard active.saved_call_scope is None &&
     active.composed_sources is Some(sources) &&
@@ -1263,7 +1263,7 @@ fn begin_model(active : Execution) -> Poll {
 }
 
 ///|
-fn advance_child(active : Execution, quantum : Int) -> Poll {
+fn advance_child(active : Execution, quantum : Int32) -> Poll {
   let fund_original_identity = active.local_component_binding
     is WithLocalOutputWorkspace(_, true, _)
   match active.phase {
@@ -1701,7 +1701,7 @@ fn advance_child(active : Execution, quantum : Int) -> Poll {
 ///|
 /// Advance exactly one child. A transition never drains the following child
 /// under the same quantum. Concurrent or reentrant calls retain the owner.
-pub fn advance(active : Execution, quantum : Int) -> Result[Poll, Issue] {
+pub fn advance(active : Execution, quantum : Int32) -> Result[Poll, Issue] {
   if quantum <= 0 ||
     active.advancing ||
     active.reclaimed ||
@@ -1770,7 +1770,7 @@ pub fn cancel(active : Execution) -> Bool {
 /// leaves the latch unset, so cleanup cannot accidentally advance live work.
 pub fn advance_cancelled(
   active : Execution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[Poll, Issue] {
   if !active.cancelled {
     return Err(InvalidAdvance)
@@ -1897,7 +1897,7 @@ pub fn capture(active : Execution) -> @model.ModelCaptureBundle? {
 /// caller's capture bundle or proof of durable Store custody.
 pub fn invocation_evidence(
   active : Execution,
-  slot : Int,
+  slot : Int32,
 ) -> @publication.RunEvidenceValue? {
   if active.reclaimed {
     None
@@ -1912,7 +1912,7 @@ pub fn invocation_evidence(
 ///|
 pub fn evaluation_request(
   active : Execution,
-  slot : Int,
+  slot : Int32,
 ) -> (@model.ModelRequest, @model.ModelPhysicalRequestEvidence)? {
   if active.reclaimed {
     return None

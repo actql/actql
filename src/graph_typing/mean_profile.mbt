@@ -168,17 +168,17 @@ pub fn mean_usage(value : CheckedMean) -> Usage {
 }
 
 ///|
-pub fn mean_input_at(value : CheckedMean, sample : Int) -> @carrier.Carrier? {
+pub fn mean_input_at(value : CheckedMean, sample : Int32) -> @carrier.Carrier? {
   value.inputs.get(sample)
 }
 
 ///|
 pub fn mean_definition_at(
   value : CheckedMean,
-  sample : Int,
-  definition : Int,
+  sample : Int32,
+  definition : Int32,
   edge~ : Bool,
-) -> Int? {
+) -> Int32? {
   value.alignment
   .get(sample)
   .bind(joined => {
@@ -191,11 +191,11 @@ pub fn mean_definition_at(
 ///|
 pub fn mean_property_input_at(
   value : CheckedMean,
-  sample : Int,
-  definition : Int,
-  property : Int,
+  sample : Int32,
+  definition : Int32,
+  property : Int32,
   edge~ : Bool,
-) -> Int? {
+) -> Int32? {
   value.alignment
   .get(sample)
   .bind(joined => {
@@ -206,12 +206,12 @@ pub fn mean_property_input_at(
 }
 
 ///|
-pub fn mean_pending_count(_ : CheckedMean) -> Int {
+pub fn mean_pending_count(_ : CheckedMean) -> Int32 {
   7
 }
 
 ///|
-pub fn mean_pending_at(_ : CheckedMean, index : Int) -> MeanObligation? {
+pub fn mean_pending_at(_ : CheckedMean, index : Int32) -> MeanObligation? {
   match index {
     0 => Some(AdmitMeanInputs)
     1 => Some(PreserveMeanIdentities)

@@ -10,12 +10,17 @@ test "set semantics retain operands and mandatory physical resource requirements
         "\"}}]",
       )
       let profiles = resolution_profiles(requirements)
-      let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
+      let index = @pipeline_check_context.index_program_operation_resolutions(
+        profiles, 10000000, 1000,
+      ).unwrap()
       let counts = Array::make(6, 0)
       let mut resources = 0
       for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
-        let site = @pipeline_check_context.operation_requirements_at(requirements, i).unwrap()
-        match @pipeline_check_context.operation_resolution_at(index, i).unwrap() {
+        let site = @pipeline_check_context.operation_requirements_at(
+          requirements, i,
+        ).unwrap()
+        match
+          @pipeline_check_context.operation_resolution_at(index, i).unwrap() {
           Execution(SetRows(check)) => {
             assert_true(physical_equal(check.site, site))
             assert_eq(check.left, @pipeline.Step(1))
@@ -37,7 +42,9 @@ test "set semantics retain operands and mandatory physical resource requirements
               },
             )
             assert_eq(
-              @pipeline_check_context.operation_execution_failure(SetRows(check)),
+              @pipeline_check_context.operation_execution_failure(
+                SetRows(check),
+              ),
               RejectOperationOutput,
             )
             let n = match check.rule {
@@ -73,15 +80,26 @@ test "set semantics retain operands and mandatory physical resource requirements
       }
       let work = @pipeline_check_context.operation_resolution_work(index)
       assert_true(
-        @pipeline_check_context.index_program_operation_resolutions(profiles, work, 1000) is Ok(_),
+        @pipeline_check_context.index_program_operation_resolutions(
+          profiles, work, 1000,
+        )
+        is Ok(_),
       )
       assert_true(
-        @pipeline_check_context.index_program_operation_resolutions(profiles, work - 1, 1000)
+        @pipeline_check_context.index_program_operation_resolutions(
+          profiles,
+          work - 1,
+          1000,
+        )
         is Err(BudgetExceeded),
       )
       let count = @pipeline_check_context.operation_resolution_count(index)
       assert_true(
-        @pipeline_check_context.close_program_operations(index, work + count + 1, count)
+        @pipeline_check_context.close_program_operations(
+          index,
+          work + count + 1,
+          count,
+        )
         is Err(IncompleteResolution(_)),
       )
     }

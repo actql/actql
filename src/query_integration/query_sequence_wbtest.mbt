@@ -1,12 +1,12 @@
 ///|
 fn query_sequence_fixture(
-  filter? : String = "id > $minimum",
-  extra? : String = "",
-  parameters? : String = "{\"minimum\":{\"type\":\"number\",\"nullable\":false}}",
-  supplied? : String = "{\"minimum\":1}",
-  request? : String = "",
-  catalog? : @environment.SourceRequestContracts? = None,
-  field? : String = "id",
+  filter~ : String = "id > $minimum",
+  extra~ : String = "",
+  parameters~ : String = "{\"minimum\":{\"type\":\"number\",\"nullable\":false}}",
+  supplied~ : String = "{\"minimum\":1}",
+  request~ : String = "",
+  catalog~ : @environment.SourceRequestContracts? = None,
+  field~ : String = "id",
 ) -> (@acquisition.QueryAcquisition, @lower.BoundPrepared) {
   let wire = "{\"version\":\"actql/0.1\",\"id\":\"p\",\"params\":" +
     parameters +
@@ -139,8 +139,8 @@ fn query_sequence_fixture(
 ///|
 fn query_generated(
   owner : @lower.BoundPrepared,
-  retained? : Array[String] = ["select_1"],
-  prefix_end? : Int? = None,
+  retained~ : Array[String] = ["select_1"],
+  prefix_end~ : Int32? = None,
 ) -> @execution.GeneratedSequence raise {
   let sequence = prepared_sequence(owner, prefix_end~)
   @execution.prepare_generated_sequence(

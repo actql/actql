@@ -1,5 +1,5 @@
 ///|
-fn estimate(slots : Array[Int], duration : Int64?) -> SerialEstimateLine {
+fn estimate(slots : Array[Int32], duration : Int64?) -> SerialEstimateLine {
   { work_slots: slots, milliseconds: duration, }
 }
 

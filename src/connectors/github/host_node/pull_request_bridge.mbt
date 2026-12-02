@@ -5,7 +5,7 @@
 #export_name("githubPullRequestsRequestJson")
 pub fn github_pull_requests_request_json(
   node_id : String,
-  first : Int,
+  first : Int32,
   has_after : Bool,
   after : String,
   state : String,
@@ -42,11 +42,11 @@ pub fn github_pull_requests_request_json(
 #export_name("githubPullRequestPageReadBegin")
 pub fn github_pull_request_page_read_begin(
   body : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_pages : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_pages : Int32,
   expected_node_id : String,
   expected_database_id : Double,
   expected_name_with_owner : String,
@@ -65,7 +65,7 @@ pub fn github_pull_request_page_read_begin(
 #export_name("githubPullRequestPageReadNextRequestJson")
 pub fn github_pull_request_page_read_next_request_json(
   read : @catalog.PullRequestPageRead,
-  first : Int,
+  first : Int32,
 ) -> Result[String, @catalog.GraphqlResponseIssue] {
   @catalog.pull_request_page_read_next_request(read, first).map(request => {
     ({ "body": optional_text(request) } : Json).stringify()

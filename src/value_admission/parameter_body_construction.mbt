@@ -22,13 +22,13 @@ pub(all) struct ParameterValueBodyConstructionInventory {
 // Its actual declaration reader alone owns constraints and precision law.
 // The caller backs this bounded metadata stack before requesting the inventory.
 // Json, Vector and reference constructors have different inventories.
-fn value_body_contract_precision(original : @contract.Contract) -> Int? {
+fn value_body_contract_precision(original : @contract.Contract) -> Int32? {
   let pending = [original]
   let mut largest = 0
   while pending.pop() is Some(current) {
     match current.shape {
       @contract.Decimal(precision~, ..) =>
-        largest = Int::max(largest, precision)
+        largest = Int32::max(largest, precision)
       @contract.Array(item, ..) => pending.push(item)
       @contract.Object(fields) =>
         for index in 0..<@contract.field_count(fields) {
@@ -97,7 +97,7 @@ pub fn parameter_syntax_value_body_construction_inventory(
 
 ///|
 fn parameter_value_body_construction_inventory_owned(
-  precision : Int,
+  precision : Int32,
   geometry : @decode.SubtreeConstructionGeometry,
 ) -> ParameterValueBodyConstructionInventory? {
   let g = geometry
@@ -147,7 +147,7 @@ fn parameter_value_body_construction_inventory_owned(
     @shape.collection_construction_extent(traversal) is Some(traversal_extent) &&
     @counts.checked_nonnegative_add_product(
       2L,
-      Int::min(g.max_text_utf16, precision).to_int64(),
+      Int32::min(g.max_text_utf16, precision).to_int64(),
       3L,
     )
     is Some(decimal_units) &&

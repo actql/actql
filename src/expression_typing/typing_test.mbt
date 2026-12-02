@@ -43,8 +43,8 @@ fn syntax(text : String) -> @syntax.Expression {
 
 ///|
 fn env(
-  fields? : String = "{}",
-  parameters? : String = "null",
+  fields~ : String = "{}",
+  parameters~ : String = "null",
 ) -> @expression_typing.Environment {
   let scope = @contract.read_author(
     cursor("{\"type\":\"object\",\"nullable\":false,\"fields\":" + fields + "}"),

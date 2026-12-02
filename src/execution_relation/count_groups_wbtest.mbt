@@ -87,8 +87,8 @@ test "count groups keep UTF16 ordering and compare typed columns without row mat
   assert_eq(strings.map(g => g.counts), [[2], [1], [1]])
   let owner = row_owner("")
   let captured = capture_values(owner, 0, max_rows=2, run_limits().input_values).unwrap()
-  let mut expected_work : Int? = None
-  let mut expected_peak : Int? = None
+  let mut expected_work : Int32? = None
+  let mut expected_peak : Int32? = None
   for candidate in [RowLayout, ValueColumns, TypedColumns] {
     let input = layout_relation(captured, candidate)
     let workspace = row_workspace(1000)

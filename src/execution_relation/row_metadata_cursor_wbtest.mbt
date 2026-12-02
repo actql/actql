@@ -186,7 +186,7 @@ test "indexed projection prepares sources in bounded fragments and stops before 
 test "metadata resume quantum preserves expression and projection rows and charges" {
   let name = "x".repeat(256)
   for projection in [false, true] {
-    let mut reference : (Int, Int64, Int)? = None
+    let mut reference : (Int32, Int64, Int32)? = None
     for quantum in [1, 7, 256] {
       let execution = indexed_snapshot_fixture(name, projection~)
       let mut completed : CompletedOutput? = None

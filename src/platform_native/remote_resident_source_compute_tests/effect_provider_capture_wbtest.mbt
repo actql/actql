@@ -32,9 +32,9 @@ fn retained_effect_provider_capture(
   invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
   result : @host.ClientEffectLocalResultArtifact,
-  result_index : Int,
+  result_index : Int32,
   receiver : @host.ClientEffectLocalResultArtifact,
-  root_index : Int,
+  root_index : Int32,
   result_export : @strategy.CapturedEffectLocalResultExport,
   result_receipt : @execution.CompletedRelationExportReceipt,
   imported : @host.ClientEffectImportedEvidence,
@@ -43,7 +43,7 @@ fn retained_effect_provider_capture(
   facts : ResidentProviderFacts,
   public_result : @host.PublicationOutputExport,
   stop_custodies : Array[(@resident.ResidentEffectSourceCustody, @store.Store)],
-  checkpoint_custody? : Bool = false,
+  checkpoint_custody~ : Bool = false,
 ) -> Unit raise {
   let (prepared, source) = resident_provider_preview(
     consumer, materials, inputs, result_index, result, invocation, facts,

@@ -103,7 +103,7 @@ fn primary_operation_profile(operation : CheckedOperation) -> OperationProfile? 
 /// Constant-time reads without copying an operation body or constructing an
 /// array. Calendar additionally requires TEA; text-rank does not imply VecA or
 /// the complete text-time claim. Expression and acquisition demands are separate.
-pub fn operation_profile_count(operation : CheckedOperation) -> Int {
+pub fn operation_profile_count(operation : CheckedOperation) -> Int32 {
   if operation is Infer(_) || operation is Serialize(_) {
     0
   } else if operation is Calendar(_) {
@@ -116,7 +116,7 @@ pub fn operation_profile_count(operation : CheckedOperation) -> Int {
 ///|
 pub fn operation_profile_at(
   operation : CheckedOperation,
-  index : Int,
+  index : Int32,
 ) -> OperationProfile? {
   if index == 0 {
     primary_operation_profile(operation)

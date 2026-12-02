@@ -62,13 +62,13 @@ pub fn[E] inspect_client_saved_run_original(
   reference : ClientSubmissionReferenceRecord,
   row : ClientJournalPhysicalRow,
   custody_lost : E,
-  before_construction? : ((ClientRunJournalConstruction) -> Result[
+  before_construction~ : ((ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
-  retained_identity? : (ClientRequestIdentity, @publication.PublicationContract)? = None,
-  source_free? : Bool = false,
-  invalid_observation? : E? = None,
+  retained_identity~ : (ClientRequestIdentity, @publication.PublicationContract)? = None,
+  source_free~ : Bool = false,
+  invalid_observation~ : E? = None,
 ) -> Result[ClientSavedRunOriginal, E] {
   inspect_client_saved_run_with_wires(
     reference, row, custody_lost, before_construction, retained_identity, source_free,
@@ -177,7 +177,7 @@ pub fn admit_client_saved_run_original_policy(
   profile : ClientLocalRunPolicyProfile,
   adoption_cid : String,
   read_selection_cid : String,
-  admit_alternate_read_selection? : ((String) -> Bool)? = None,
+  admit_alternate_read_selection~ : ((String) -> Bool)? = None,
 ) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue] {
   admit_client_local_run_policy_original(
     original.policy,

@@ -52,12 +52,12 @@ fn[C] emit_client_publication_binding(
 /// its owner-issued resolved limit. A matching number alone is insufficient.
 pub fn emit_prepared_client_publication_binding(
   value : PreparedClientProgram,
-  unit : Int,
-  index : Int,
+  unit : Int32,
+  index : Int32,
   scope : ClientPublicationLimitScope,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientPublicationBindingIssue] {
   emit_client_publication_binding_material(
     value, unit, index, scope, max_wire_bytes, max_nodes, max_depth,
@@ -69,12 +69,12 @@ pub fn emit_prepared_client_publication_binding(
 // This is not admission of caller text. Saved bodies still use the parser.
 fn emit_client_publication_binding_material(
   value : PreparedClientProgram,
-  unit : Int,
-  index : Int,
+  unit : Int32,
+  index : Int32,
   scope : ClientPublicationLimitScope,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (String, ClientPublicationBindingFields?),
   ClientPublicationBindingIssue,
@@ -149,8 +149,8 @@ fn emit_client_publication_binding_material(
 // construction measurement. This creates neither a binding CID nor authority.
 fn client_publication_binding_arguments(
   value : PreparedClientProgram,
-  unit : Int,
-  index : Int,
+  unit : Int32,
+  index : Int32,
   scope : ClientPublicationLimitScope,
 ) -> Result[
   (String, String, String, String, Int64, String),

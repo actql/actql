@@ -1,27 +1,27 @@
 ///|
 pub(all) struct TransferLimits {
-  max_work : Int
-  max_name_bytes : Int
+  max_work : Int32
+  max_name_bytes : Int32
 }
 
 ///|
 pub struct Transfer {
   key : KeyedRelation?
-  work : Int
-  name_bytes : Int
+  work : Int32
+  name_bytes : Int32
 }
 
 ///|
 priv struct TransferBudget {
-  mut work : Int
-  mut text : Int
+  mut work : Int32
+  mut text : Int32
 }
 
 ///|
 fn spend(
   b : TransferBudget,
   source : @decode.Cursor,
-  amount : Int,
+  amount : Int32,
 ) -> Unit raise Stop {
   if amount > b.work {
     fail(source, LimitExceeded)

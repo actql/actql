@@ -4,7 +4,7 @@
 pub enum NativeClientSubmittedRequestBody {
   Program(@resources.PreparationBodyBorrow[@host.PreparedClientProgram])
   Effect(
-    @resources.PreparationBodyBorrow[@host.PreparedClientEffectComputation]
+    @resources.PreparationBodyBorrow[@host.PreparedClientEffectComputation],
   )
 }
 
@@ -103,8 +103,8 @@ pub fn[I] prepare_native_client_submitted_request_input(
   intent : @host.ClientSubmittedIntent,
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-  verify_request_value_policy? : ((String) -> String?)? = None,
-  before_program_borrow? : (() -> Result[
+  verify_request_value_policy~ : ((String) -> String?)? = None,
+  before_program_borrow~ : (() -> Result[
     Unit,
     NativeClientSubmittedPreparationIssue,
   ])? = None,
@@ -197,7 +197,7 @@ pub fn[I] check_native_client_submitted_request_input(
   intent : @host.ClientSubmittedIntent,
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-  verify_request_value_policy? : ((String) -> String?)? = None,
+  verify_request_value_policy~ : ((String) -> String?)? = None,
 ) -> Result[Unit, NativeClientSubmittedPreparationIssue] {
   let program_limits = match
     @local.check_request_retained_submitted_intent(

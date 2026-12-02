@@ -83,9 +83,9 @@ fn resolved_endpoint(
 /// The caller owns Parameter-name/owner binding and retains other obligations.
 pub fn resolve_row_count(
   series : CheckedSeries,
-  start_value? : @value.CheckedValue? = None,
-  end_value? : @value.CheckedValue? = None,
-  step_value? : Int64? = None,
+  start_value~ : @value.CheckedValue? = None,
+  end_value~ : @value.CheckedValue? = None,
+  step_value~ : Int64? = None,
 ) -> Result[Int64, CountIssue] {
   let a = match resolved_endpoint(series.start, start_value, "start") {
     Ok(v) => v

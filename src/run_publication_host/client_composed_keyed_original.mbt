@@ -9,7 +9,7 @@ priv struct ClientComposedKeyedOriginal {
   sources : Array[@query.CapturedInputSource]
   captures : @row_host.RowCapturedInputs
   sequence : @execution.GeneratedSequence
-  inputs : Array[(Int, Int, @execution.ProducerRead)]
+  inputs : Array[(Int32, Int32, @execution.ProducerRead)]
   completed : @execution.CompletedSegmentInputs?
   direct_output : @execution.CompletedOutput?
   prefix : @resources.Reservation?
@@ -25,7 +25,7 @@ priv struct ClientComposedKeyedOriginal {
 // currentness, a read grant or completion.
 priv enum ClientComposedKeyedProducerIndex {
   NoProducers
-  ProducerSlots(Array[ClientComposedKeyedProducer], Array[Int])
+  ProducerSlots(Array[ClientComposedKeyedProducer], Array[Int32])
 }
 
 ///|
@@ -33,8 +33,8 @@ priv enum ClientComposedKeyedProducerIndex {
 // constructor. Both phases use the existing prefix's control reservation.
 fn client_composed_keyed_index_producers(
   producers : Array[ClientComposedKeyedProducer],
-  sources : Int,
-  tasks : Int,
+  sources : Int32,
+  tasks : Int32,
 ) -> ClientComposedKeyedProducerIndex? {
   if producers.is_empty() {
     return Some(NoProducers)
@@ -61,7 +61,7 @@ fn client_composed_keyed_index_producers(
 ///|
 fn client_composed_keyed_indexed_producer(
   index : ClientComposedKeyedProducerIndex,
-  slot : Int,
+  slot : Int32,
 ) -> ClientComposedKeyedProducer? {
   match index {
     NoProducers => None
@@ -88,10 +88,10 @@ struct ClientComposedKeyedProducer {
   plan : ClientInferPlanGraph
   keyed : ClientKeyedAcquisition
   source : @query.CapturedInputSource
-  slot : Int
-  task : Int
+  slot : Int32
+  task : Int32
   sequence : @execution.GeneratedSequence
-  inputs : Array[(Int, Int, @execution.ProducerRead)]
+  inputs : Array[(Int32, Int32, @execution.ProducerRead)]
   completed : @execution.CompletedSegmentInputs
   reservation : @resources.Reservation
 }
@@ -107,11 +107,14 @@ pub fn prepare_client_composed_keyed_producer_inputs(
   keyed : ClientKeyedAcquisition,
   sources : Array[@query.CapturedInputSource],
   captures : @row_host.RowCapturedInputs,
-  slot : Int,
+  slot : Int32,
   sequence : @execution.GeneratedSequence,
-  max_entries : Int,
-  max_name_bytes : Int,
-) -> Result[Array[(Int, Int, @execution.ProducerRead)], ClientKeyedRequestIssue] {
+  max_entries : Int32,
+  max_name_bytes : Int32,
+) -> Result[
+  Array[(Int32, Int32, @execution.ProducerRead)],
+  ClientKeyedRequestIssue,
+] {
   guard borrow_client_original_composed_keyed_ledger(
       scope, compiled, definition, plan, keyed, sources, captures,
     )
@@ -184,12 +187,12 @@ pub fn retain_client_composed_keyed_producer(
   keyed : ClientKeyedAcquisition,
   sources : Array[@query.CapturedInputSource],
   captures : @row_host.RowCapturedInputs,
-  slot : Int,
+  slot : Int32,
   sequence : @execution.GeneratedSequence,
-  inputs : Array[(Int, Int, @execution.ProducerRead)],
+  inputs : Array[(Int32, Int32, @execution.ProducerRead)],
   output : @execution.CompletedOutput,
   reservation : @resources.Reservation,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[ClientComposedKeyedProducer, ClientKeyedRequestIssue] {
   guard borrow_client_original_composed_keyed_ledger(
       scope,
@@ -326,7 +329,7 @@ pub fn select_client_effect_model_keyed_acquisition(
 // the actual lookup has ended; they issue neither a request nor a Row owner.
 fn client_composed_keyed_source_coordinates(
   owner : PreparedClientProgram,
-) -> Result[(Int, Int, Int)?, ClientKeyedAcquisitionIssue] {
+) -> Result[(Int32, Int32, Int32)?, ClientKeyedAcquisitionIssue] {
   let checked = @strategy.graph_program(owner.graph)
   let mut selected = None
   let count = @checked.source_execution_count(checked)
@@ -434,7 +437,7 @@ pub fn borrow_client_original_composed_keyed_ledger(
   keyed : ClientKeyedAcquisition,
   sources : Array[@query.CapturedInputSource],
   captures : @row_host.RowCapturedInputs,
-  prefix? : @resources.Reservation? = None,
+  prefix~ : @resources.Reservation? = None,
 ) -> Result[@resources.Ledger, ClientModelReadPreparationIssue] {
   let owner = plan.owner
   let originals = []
@@ -589,7 +592,7 @@ pub fn borrow_client_original_composed_keyed_input_captures(
   plan : ClientInferPlanGraph,
   keyed : ClientKeyedAcquisition,
   rows : Array[@row_host.RowCapturedInput],
-  installed? : Bool = true,
+  installed~ : Bool = true,
 ) -> Result[
   (
     @resources.Ledger,
@@ -690,8 +693,8 @@ fn client_keyed_left_available(left : ClientKeyedLeftRead) -> Bool {
 /// copied Scope, reconstructed binding or new admission can replace it.
 pub fn start_client_original_composed_keyed_lookup_input(
   left : ClientKeyedLeftRead,
-  max_bytes : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_work : Int32,
 ) -> Result[ClientKeyedLookupInput, ClientKeyedRequestIssue] {
   guard left.source is None &&
     left.composed is Some(original) &&
@@ -797,7 +800,7 @@ pub fn client_composed_keyed_request_model_rows(
   definition : @publication.PublicationContract,
   plan : ClientInferPlanGraph,
   ledger : @resources.Ledger,
-) -> Int? {
+) -> Int32? {
   guard client_composed_keyed_request_retained_model_parent(
     request, compiled, definition, plan, ledger,
   ) else {
@@ -931,7 +934,7 @@ fn client_composed_keyed_lookup_has_source_producer(
   lookup : ClientKeyedLookupInput,
   occurrence : ClientInferOccurrence,
   sources : Array[@query.CapturedInputSource],
-  slot : Int,
+  slot : Int32,
 ) -> Bool {
   // Immutable correspondence here; the admission's final keyed boundary below
   // the Source callbacks checks the whole live lookup once. Do not repeat that
@@ -1031,7 +1034,7 @@ pub fn client_composed_keyed_lookup_result_input_matches(
 pub fn client_composed_keyed_lookup_source_read_matches(
   lookup : ClientKeyedLookupInput,
   occurrence : ClientInferOccurrence,
-  slot : Int,
+  slot : Int32,
   read : @execution.ProducerRead,
 ) -> Bool {
   guard !lookup.closed &&
@@ -1073,7 +1076,7 @@ pub fn client_composed_keyed_lookup_source_read_matches(
 pub fn client_composed_keyed_lookup_source_supplied_read_matches(
   lookup : ClientKeyedLookupInput,
   occurrence : ClientInferOccurrence,
-  slot : Int,
+  slot : Int32,
   read : @execution.SuppliedRelationRead,
 ) -> Bool {
   guard !lookup.closed &&
@@ -1102,9 +1105,9 @@ pub fn client_composed_keyed_lookup_source_results(
   occurrence : ClientInferOccurrence,
 ) -> Array[
   (
-    Int,
+    Int32,
     @execution.GeneratedSequence,
-    Array[(Int, Int, @execution.ProducerRead)],
+    Array[(Int32, Int32, @execution.ProducerRead)],
     @execution.CompletedSegmentInputs,
   ),
 ]? {
@@ -1119,9 +1122,9 @@ pub fn client_composed_keyed_lookup_source_results(
   }
   let results : Array[
     (
-      Int,
+      Int32,
       @execution.GeneratedSequence,
-      Array[(Int, Int, @execution.ProducerRead)],
+      Array[(Int32, Int32, @execution.ProducerRead)],
       @execution.CompletedSegmentInputs,
     ),
   ] = []
@@ -1161,7 +1164,7 @@ pub fn client_composed_keyed_lookup_source_results(
 pub fn client_composed_keyed_lookup_input_slot(
   lookup : ClientKeyedLookupInput,
   occurrence : ClientInferOccurrence,
-) -> Int? {
+) -> Int32? {
   guard lookup.left.composed is Some(original) &&
     client_composed_keyed_lookup_sources_match(
       lookup,
@@ -1210,10 +1213,13 @@ pub fn prepare_client_original_composed_keyed_inputs(
   sources : Array[@query.CapturedInputSource],
   captures : @row_host.RowCapturedInputs,
   sequence : @execution.GeneratedSequence,
-  max_entries : Int,
-  max_name_bytes : Int,
-  producers? : Array[ClientComposedKeyedProducer] = [],
-) -> Result[Array[(Int, Int, @execution.ProducerRead)], ClientKeyedRequestIssue] {
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  producers~ : Array[ClientComposedKeyedProducer] = [],
+) -> Result[
+  Array[(Int32, Int32, @execution.ProducerRead)],
+  ClientKeyedRequestIssue,
+] {
   guard borrow_client_original_composed_keyed_ledger(
       scope, compiled, definition, plan, keyed, sources, captures,
     )
@@ -1230,8 +1236,8 @@ pub fn prepare_client_original_composed_keyed_inputs(
     is Some(producer_index) else {
     return Err(ForeignLeft)
   }
-  let inputs : Array[(Int, Int, @execution.ProducerRead)] = []
-  let used : Array[Int] = []
+  let inputs : Array[(Int32, Int32, @execution.ProducerRead)] = []
+  let used : Array[Int32] = []
   for position in 0..<@execution.generated_sequence_step_count(sequence) {
     let step = @execution.generated_sequence_step_index_at(sequence, position).unwrap()
     let node = @lower.node_at(@lower.bound_preparation(keyed.owner), step).unwrap()
@@ -1363,15 +1369,15 @@ pub fn prepare_client_original_composed_keyed_left(
   sources : Array[@query.CapturedInputSource],
   captures : @row_host.RowCapturedInputs,
   sequence : @execution.GeneratedSequence,
-  inputs : Array[(Int, Int, @execution.ProducerRead)],
+  inputs : Array[(Int32, Int32, @execution.ProducerRead)],
   output : @execution.CompletedOutput,
   prefix : @resources.Reservation,
   prefix_work : Int64,
-  max_entries : Int,
-  max_name_bytes : Int,
-  producers? : Array[ClientComposedKeyedProducer] = [],
-  host? : @strategy.CapturedEffectRunDAG? = None,
-  host_sources? : Array[@acquisition.SourceAcquisition] = [],
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  producers~ : Array[ClientComposedKeyedProducer] = [],
+  host~ : @strategy.CapturedEffectRunDAG? = None,
+  host_sources~ : Array[@acquisition.SourceAcquisition] = [],
 ) -> Result[ClientKeyedLeftRead, ClientKeyedRequestIssue] {
   let _ = match
     borrow_client_original_composed_keyed_ledger(
@@ -1517,7 +1523,7 @@ pub fn client_composed_keyed_host_inputs_match(
   ledger : @resources.Ledger,
   sources : Array[@query.CapturedInputSource],
   originals : Array[@acquisition.SourceAcquisition],
-  inputs : Array[(Int, Int, @execution.ProducerRead)],
+  inputs : Array[(Int32, Int32, @execution.ProducerRead)],
 ) -> Bool {
   !inputs.is_empty() &&
   client_composed_keyed_host_source_inventory_match(
@@ -1677,8 +1683,8 @@ pub fn prepare_client_original_composed_keyed_host_input_left(
   rows : Array[@row_host.RowCapturedInput],
   host : @strategy.CapturedEffectRunDAG,
   sequence : @execution.GeneratedSequence,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[ClientKeyedLeftRead?, ClientKeyedRequestIssue] {
   guard client_keyed_acquisition_coordinates(keyed) is Some((_, task, join)) &&
     task == plan.task &&

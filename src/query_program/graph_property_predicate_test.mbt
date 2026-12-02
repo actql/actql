@@ -40,8 +40,8 @@ fn graph_property_predicate_context() -> @query_program.Context {
 ///|
 fn graph_property_predicate_source(
   pattern : String,
-  selection? : String = "a.id",
-  output? : String = "id",
+  selection~ : String = "a.id",
+  output~ : String = "id",
 ) -> String {
   "WITH g AS (GRAPH (NODE TABLES (objects AS N KEY (id) LABEL Person PROPERTIES (id, payload)))) FROM GRAPH g |> MATCH WALK " +
   pattern +
@@ -177,7 +177,7 @@ test "Graph property predicate refuses foreign receivers and output aliases at l
     assert_true(
       result
       is Err(
-        Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+        Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
       ),
       msg=predicate,
     )

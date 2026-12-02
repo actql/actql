@@ -5,7 +5,7 @@
 type NativeJsonValue
 
 ///|
-extern "js" fn native_json_kind(value : NativeJsonValue) -> Int =
+extern "js" fn native_json_kind(value : NativeJsonValue) -> Int32 =
   #|(value) => value === null || typeof value === 'number' && !Number.isFinite(value) ? 0 : typeof value === 'boolean' ? 1 :
   #| typeof value === 'number' ? 2 : typeof value === 'string' ? 3 :
   #| Array.isArray(value) ? 4 : value !== null && typeof value === 'object' ? 5 : 6
@@ -27,7 +27,7 @@ extern "js" fn native_json_keys(value : NativeJsonValue) -> FixedArray[String] =
   #|(value) => Object.keys(value)
 
 ///|
-extern "js" fn native_json_length(value : NativeJsonValue) -> Int =
+extern "js" fn native_json_length(value : NativeJsonValue) -> Int32 =
   #|(value) => Object.getOwnPropertyDescriptor(value, 'length').value
 
 ///|
@@ -104,13 +104,14 @@ test "explicit native input limits remain tight and default selection cannot bor
   assert_true(
     (Ok(request_default_program_preparation_limits(parent, input)) catch {
       issue => Err(issue)
-    }) is Err(_),
+    })
+    is Err(_),
   )
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }
 
 ///|
-extern "js" fn request_native_numeric_public_program(count : Int) -> String =
+extern "js" fn request_native_numeric_public_program(count : Int32) -> String =
   #|(count) => JSON.stringify({version:'actql/0.1',id:'numeric-scale',
   #| stages:[{id:'main',inputs:{},steps:[{as:'v',values:{
   #| schema:{v0:{type:'number',nullable:false}},
@@ -140,17 +141,21 @@ test "explicit tight native Request fails before compilation and retains origina
   let document = request_native_wide_public_program()
   let (parent, input) = native_driver_parent(document)
   let (environment, publication) = request_query_publication_fixture()
-  let original = (Ok(prepare_request_native_computation_check(
-    parent,
-    input,
-    request_native_test_value(document),
-    native_json_reader,
-    environment,
-    publication,
-    [],
-    @publication_host.client_standard_program_preparation_limits(),
-    @publication_host.client_standard_effect_computation_limits(),
-  )) catch { issue => Err(issue) })
+  let original = Ok(
+    prepare_request_native_computation_check(
+      parent,
+      input,
+      request_native_test_value(document),
+      native_json_reader,
+      environment,
+      publication,
+      [],
+      @publication_host.client_standard_program_preparation_limits(),
+      @publication_host.client_standard_effect_computation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   assert_true(original is Err(Preparation(ProgramJson(Syntax(Parse(_))))))
   assert_true(parent.compiled_program is None && parent.compiled_effect is None)
   assert_true(
@@ -169,7 +174,7 @@ extern "js" fn request_native_test_value(document : String) -> NativeJsonValue =
 // The authored SDK values fixture and its four original refusal mutations.
 // This constructs test DATA only; the existing Request driver below performs
 // the actual native admission, declaration and semantic-phase selection.
-extern "js" fn request_native_presemantic_case(index : Int) -> String =
+extern "js" fn request_native_presemantic_case(index : Int32) -> String =
   #|(index) => {
   #| const program = {version:'actql/0.1', id:'client-values', stages:[{
   #|   id:'source', inputs:{}, steps:[{values:{schema:{id:{type:'number',nullable:false}},
@@ -192,17 +197,21 @@ test "native submission preparation refusals have no original semantic observati
     let text = request_native_presemantic_case(index)
     let (parent, input) = native_driver_parent(text)
     let terminal = match
-      (Ok(prepare_request_native_computation_check(
-        parent,
-        input,
-        request_native_test_value(text),
-        native_json_reader,
-        environment,
-        publication,
-        [],
-        @publication_host.client_standard_program_preparation_limits(),
-        @publication_host.client_standard_effect_computation_limits(),
-      )) catch { issue => Err(issue) }) {
+      (Ok(
+        prepare_request_native_computation_check(
+          parent,
+          input,
+          request_native_test_value(text),
+          native_json_reader,
+          environment,
+          publication,
+          [],
+          @publication_host.client_standard_program_preparation_limits(),
+          @publication_host.client_standard_effect_computation_limits(),
+        ),
+      ) catch {
+        issue => Err(issue)
+      }) {
       Err(issue) => issue
       Ok(_) => fail("the authored refusal was accepted: " + index.to_string())
     }
@@ -372,8 +381,7 @@ test "Request native input reaches the existing Program and original checker on 
   prepare_program_check_carriers(child) |> ignore
   prepare_program_check_requests(child) |> ignore
   reconcile_program_check_requests(child)
-  guard finish_program_check_preparation(child)
-    is @checked.Checked(checked) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(checked) else {
     fail("the same native Program must complete its existing checker")
   }
   assert_true(physical_equal(@checked.checked_source_program(checked), program))
@@ -563,8 +571,7 @@ test "Request captured Parameters keep their original cursor through binding com
   prepare_program_check_carriers(child) |> ignore
   prepare_program_check_requests(child) |> ignore
   reconcile_program_check_requests(child)
-  guard finish_program_check_preparation(child)
-    is @checked.Checked(checked) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(checked) else {
     fail("the original captured Parameters must bind in the ordinary checker")
   }
   assert_true(physical_equal(@checked.checked_source_program(checked), program))
@@ -621,9 +628,9 @@ test "Request captured Parameters preserve original key limits and typed precede
     is Err(
       Parameters(
         @local_preparation.SuppliedSyntax(
-          { issue: @source.DuplicateKey("é"), .. }
-        )
-      )
+          { issue: @source.DuplicateKey("é"), .. },
+        ),
+      ),
     ),
   )
   assert_true(parent.program_json is None && parent.phase == ProgramJsonFailed)
@@ -698,18 +705,22 @@ test "refused original Query keeps an independent supplied type violation withou
   let (environment, publication) = request_query_publication_fixture()
   let (parent, input) = native_driver_parent(captured + parameters)
   let terminal = match
-    (Ok(prepare_request_native_source_computation_check(
-      parent,
-      input,
-      request_native_test_value(captured),
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      @publication_host.client_standard_program_preparation_limits(),
-      @publication_host.client_standard_effect_computation_limits(),
-      supplied=Some(request_native_test_value(parameters)),
-    )) catch { issue => Err(issue) }) {
+    (Ok(
+      prepare_request_native_source_computation_check(
+        parent,
+        input,
+        request_native_test_value(captured),
+        native_json_reader,
+        environment,
+        publication,
+        [],
+        @publication_host.client_standard_program_preparation_limits(),
+        @publication_host.client_standard_effect_computation_limits(),
+        supplied=Some(request_native_test_value(parameters)),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }) {
     Err(issue) => issue
     Ok(_) => fail("the unpublished Source must not be accepted")
   }
@@ -817,7 +828,7 @@ test "refused Query binding retains the original failure and pending work on sho
       "}"
     let (environment, publication) = request_query_publication_fixture()
     let input = [1]
-    let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+    let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
     let triggered = Ref(false)
     let blocker = Ref(None)
     let initial = request_parent_fixture(input, current=() => {
@@ -851,18 +862,22 @@ test "refused Query binding retains the original failure and pending work on sho
     selected.val = Some(parent)
     reserve_request_snapshot(parent, input, 1024L, 256L).unwrap()
     let terminal = match
-      (Ok(prepare_request_native_source_computation_check(
-        parent,
-        input,
-        request_native_test_value(captured),
-        native_json_reader,
-        environment,
-        publication,
-        [],
-        @publication_host.client_standard_program_preparation_limits(),
-        @publication_host.client_standard_effect_computation_limits(),
-        supplied=Some(request_native_test_value(parameters)),
-      )) catch { issue => Err(issue) }) {
+      (Ok(
+        prepare_request_native_source_computation_check(
+          parent,
+          input,
+          request_native_test_value(captured),
+          native_json_reader,
+          environment,
+          publication,
+          [],
+          @publication_host.client_standard_program_preparation_limits(),
+          @publication_host.client_standard_effect_computation_limits(),
+          supplied=Some(request_native_test_value(parameters)),
+        ),
+      ) catch {
+        issue => Err(issue)
+      }) {
       Err(issue) => issue
       Ok(_) => fail("the original lowerer must still refuse")
     }
@@ -887,7 +902,7 @@ test "refused Query binding retains the original failure and pending work on sho
       // retirement. Preserve its existing typed refusal, not a fabricated ACK.
       guard terminal
         is QueryLowering(
-          BindingFailure(original, Capacity(Resource(ClosedReservation)))
+          BindingFailure(original, Capacity(Resource(ClosedReservation))),
         ) else {
         fail("lost current must retain the original typed capacity refusal")
       }
@@ -952,8 +967,8 @@ test "refused Query binding foreign boundary retains undefined as a present fail
 fn query_pointer_original_fixture(
   raw : String,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   ClientRequestTerminalIssue,
   String,
   String,
@@ -972,18 +987,22 @@ fn query_pointer_original_fixture(
   let (environment, publication) = request_query_publication_fixture()
   let (parent, input) = native_driver_parent(captured + parameters)
   let terminal = match
-    (Ok(prepare_request_native_source_computation_check(
-      parent,
-      input,
-      request_native_test_value(captured),
-      native_json_reader,
-      environment,
-      publication,
-      [],
-      @publication_host.client_standard_program_preparation_limits(),
-      @publication_host.client_standard_effect_computation_limits(),
-      supplied=Some(request_native_test_value(parameters)),
-    )) catch { issue => Err(issue) }) {
+    (Ok(
+      prepare_request_native_source_computation_check(
+        parent,
+        input,
+        request_native_test_value(captured),
+        native_json_reader,
+        environment,
+        publication,
+        [],
+        @publication_host.client_standard_program_preparation_limits(),
+        @publication_host.client_standard_effect_computation_limits(),
+        supplied=Some(request_native_test_value(parameters)),
+      ),
+    ) catch {
+      issue => Err(issue)
+    }) {
     Err(issue) => issue
     Ok(_) => fail("the protected original Source must remain a refusal")
   }
@@ -998,8 +1017,8 @@ fn query_pointer_original_fixture(
 
 ///|
 fn query_pointer_original_report(
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
   terminal : ClientRequestTerminalIssue,
   text : String,
   declarations : String,
@@ -1142,18 +1161,22 @@ test "refused Query reports original missing declarations beside an independent 
     let (environment, publication) = request_query_publication_fixture()
     let (parent, input) = native_driver_parent(captured + parameters)
     let terminal = match
-      (Ok(prepare_request_native_source_computation_check(
-        parent,
-        input,
-        request_native_test_value(captured),
-        native_json_reader,
-        environment,
-        publication,
-        [],
-        @publication_host.client_standard_program_preparation_limits(),
-        @publication_host.client_standard_effect_computation_limits(),
-        supplied=Some(request_native_test_value(parameters)),
-      )) catch { issue => Err(issue) }) {
+      (Ok(
+        prepare_request_native_source_computation_check(
+          parent,
+          input,
+          request_native_test_value(captured),
+          native_json_reader,
+          environment,
+          publication,
+          [],
+          @publication_host.client_standard_program_preparation_limits(),
+          @publication_host.client_standard_effect_computation_limits(),
+          supplied=Some(request_native_test_value(parameters)),
+        ),
+      ) catch {
+        issue => Err(issue)
+      }) {
       Err(issue) => issue
       Ok(_) => fail("the unavailable original Source remains a refusal")
     }
@@ -1233,14 +1256,18 @@ test "default native Request input uses its original observed snapshot instead o
   )
   assert_eq(request_preparation_work_calls(parent), (0L, 0L, 0L, 0L))
   assert_eq(@resources.ledger_usage(parent.ledger), before)
-  assert_true((Ok(request_default_program_preparation_limits(parent, [1])) catch {
-    issue => Err(issue)
-  }) is Err(_))
+  assert_true(
+    (Ok(request_default_program_preparation_limits(parent, [1])) catch {
+      issue => Err(issue)
+    })
+    is Err(_),
+  )
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   assert_true(
     (Ok(request_default_program_preparation_limits(parent, input)) catch {
       issue => Err(issue)
-    }) is Err(_),
+    })
+    is Err(_),
   )
 }

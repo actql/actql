@@ -29,7 +29,8 @@ test "logical UPDATE retains static qualified names and optional exact Mapping" 
     suffix,
     query_limits(),
   ).unwrap()
-  guard @query_syntax.terminal_effect(full).unwrap().target is ConcreteTarget(target) else {
+  guard @query_syntax.terminal_effect(full).unwrap().target
+    is ConcreteTarget(target) else {
     fail("concrete target")
   }
   assert_eq(target, "connector://crm/account")
@@ -45,7 +46,8 @@ test "logical UPDATE cannot interpret rows expressions or URL strings as targets
       "salesforce.Account()", "TARGET id MAPPING m", "TARGET 'connector://crm/account'",
     ] {
     assert_true(
-      @query_syntax.parse_query(prefix + target + suffix, query_limits()) is Err(_),
+      @query_syntax.parse_query(prefix + target + suffix, query_limits())
+      is Err(_),
       msg=target,
     )
   }
@@ -64,11 +66,13 @@ test "logical UPDATE target arrays retain parser custody" {
     "FROM t |> RESULT updates |> EFFECT UPDATE `Salesforce`.`Account` FROM RESULT updates ID id SET (Name = notes)",
     query_limits(),
   ).unwrap()
-  guard @query_syntax.terminal_effect(query).unwrap().target is LogicalTarget(path) else {
+  guard @query_syntax.terminal_effect(query).unwrap().target
+    is LogicalTarget(path) else {
     fail("logical target")
   }
   path.clear()
-  guard @query_syntax.terminal_effect(query).unwrap().target is LogicalTarget(original) else {
+  guard @query_syntax.terminal_effect(query).unwrap().target
+    is LogicalTarget(original) else {
     fail("logical target")
   }
   assert_eq(original, [

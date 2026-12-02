@@ -53,8 +53,8 @@ pub fn client_program_installed_source_read_attach_acquisition(
   declaration : @client_row_source_host.RowDeclaration,
   requirement : @planning.QueryRequirement,
   acquisition : @client_row_source_host.RowAcquisition,
-  stage : Int,
-  source_index : Int,
+  stage : Int32,
+  source_index : Int32,
 ) -> Result[Unit, @client_local_host.ClientInstalledSourceReadIssue] {
   @client_local_host.attach_installed_source_read_acquisition(
     value, declaration, requirement, acquisition, stage, source_index,

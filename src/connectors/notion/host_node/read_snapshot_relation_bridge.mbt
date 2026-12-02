@@ -3,9 +3,9 @@
 pub fn notion_database_read_snapshot_relation_specification(
   snapshot : @catalog.NotionDatabaseReadSnapshot,
   resource : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.NotionReadSnapshotIssue] {
   @catalog.notion_database_read_snapshot_relation_specification(
     snapshot,
@@ -19,11 +19,11 @@ pub fn notion_database_read_snapshot_relation_specification(
 pub fn notion_database_read_snapshots_relation_specification(
   resources : Array[String],
   snapshots : Array[@catalog.NotionDatabaseReadSnapshot],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_views : Int,
-  max_alias_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_views : Int32,
+  max_alias_work : Int32,
 ) -> Result[String, @catalog.NotionReadSnapshotIssue] {
   if resources.length() != snapshots.length() {
     return Err(@catalog.InvalidSnapshot)

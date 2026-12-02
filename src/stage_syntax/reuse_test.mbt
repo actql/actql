@@ -26,10 +26,16 @@ test "parsed Program reuse checks independently measured retention limits" {
     stage_count=1,
   )
   assert_eq(@stage_syntax.validate_reuse(program, exact), Ok(()))
-  assert_eq(@stage_syntax.parse(document, exact, format=Json).unwrap().id, program.id)
+  assert_eq(
+    @stage_syntax.parse(document, exact, format=Json).unwrap().id,
+    program.id,
+  )
   for
     (small, expected) in [
-      (limits(bytes=body.length() + 5), @stage_syntax.RetentionLimit::InputBytes),
+      (
+        limits(bytes=body.length() + 5),
+        @stage_syntax.RetentionLimit::InputBytes,
+      ),
       (limits(nodes=15), SourceNodes),
       (limits(depth=4), SourceDepth),
       (limits(tree_nodes=15), TreeNodes),
@@ -44,7 +50,10 @@ test "parsed Program reuse checks independently measured retention limits" {
     )
     assert_true(@stage_syntax.parse(document, small, format=Json) is Err(_))
   }
-  assert_eq(@stage_syntax.validate_reuse(program, limits(bytes=-1)), Err(InvalidLimits))
+  assert_eq(
+    @stage_syntax.validate_reuse(program, limits(bytes=-1)),
+    Err(InvalidLimits),
+  )
   assert_eq(@stage_syntax.validate_reuse(program, exact), Ok(()))
 }
 
@@ -52,12 +61,24 @@ test "parsed Program reuse checks independently measured retention limits" {
 test "YAML and byte Program inputs retain measurements without losing source ownership" {
   let text = source() + "\n# trailing comment\n"
   let a = parsed(text)
-  let b = @stage_syntax.parse_bytes(@utf8.encode(text), limits(), source_path="program.aql").unwrap()
+  let b = @stage_syntax.parse_bytes(
+    @utf8.encode(text),
+    limits(),
+    source_path="program.aql",
+  ).unwrap()
   assert_eq(@stage_syntax.program_usage(a), @stage_syntax.program_usage(b))
-  assert_eq(@stage_syntax.program_usage(a).source.input_bytes, @utf8.encode(text).length())
+  assert_eq(
+    @stage_syntax.program_usage(a).source.input_bytes,
+    @utf8.encode(text).length(),
+  )
   assert_eq(@stage_syntax.program_usage(a).stages, 3)
   let root = @stage_syntax.program_body(a)
   assert_eq(@stage_syntax.validate_reuse(a, limits()), Ok(()))
   assert_true(physical_equal(@stage_syntax.program_body(a), root))
-  assert_true(!physical_equal(@stage_syntax.program_body(a), @stage_syntax.program_body(b)))
+  assert_true(
+    !physical_equal(
+      @stage_syntax.program_body(a),
+      @stage_syntax.program_body(b),
+    ),
+  )
 }

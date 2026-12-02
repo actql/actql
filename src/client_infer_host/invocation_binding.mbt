@@ -106,7 +106,7 @@ pub fn bind_dispatch_admission(
 }
 
 ///|
-pub fn stopped_attempt_count(active : Execution) -> Int? {
+pub fn stopped_attempt_count(active : Execution) -> Int32? {
   if active.reclaimed || !(active.phase is Terminal) {
     return None
   }
@@ -119,7 +119,7 @@ pub fn stopped_attempt_count(active : Execution) -> Int? {
 ///|
 pub fn attempt_evidence(
   active : Execution,
-  slot : Int,
+  slot : Int32,
 ) -> Result[@model.ModelAttemptEvidence, @model.ModelExecutionIssue] {
   guard active.model is Some(model) else { return Err(@model.OutputIdentity) }
   @model.model_execution_attempt_evidence(model, slot)
@@ -130,8 +130,8 @@ pub fn attempt_evidence(
 /// Reader retirement is neither a successful Run nor physical cleanup ACK.
 pub fn advance_stopped_attempt_raw_usage(
   active : Execution,
-  slot : Int,
-  quantum : Int,
+  slot : Int32,
+  quantum : Int32,
 ) -> Result[
   (Bool, Int64, @model.ModelExecutionIssue?),
   @model.ModelExecutionIssue,
@@ -151,7 +151,7 @@ pub fn advance_stopped_attempt_raw_usage(
 ///|
 pub fn issued_slot_capture(
   active : Execution,
-  slot : Int,
+  slot : Int32,
 ) -> Result[@publication.RunEvidenceValue, @model.ModelExecutionIssue] {
   guard active.model is Some(model) else { return Err(@model.OutputIdentity) }
   @model.model_execution_issued_slot_capture(model, slot)
@@ -160,7 +160,7 @@ pub fn issued_slot_capture(
 ///|
 pub fn issued_attachment_admission(
   active : Execution,
-  slot : Int,
+  slot : Int32,
 ) -> Result[@publication.RunEvidenceValue?, @model.ModelExecutionIssue] {
   guard active.model is Some(model) else { return Err(@model.OutputIdentity) }
   @model.model_execution_issued_attachment_admission(model, slot)
@@ -341,7 +341,7 @@ pub fn original_issued_whole_source_invocation_matches_run(
 ) -> Bool {
   guard binding.issuance
     is Some(
-      { state: { funding: Some(Original(_)), sources: [original], .. }, .. }
+      { state: { funding: Some(Original(_)), sources: [original], .. }, .. },
     ) else {
     return false
   }

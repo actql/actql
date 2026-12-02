@@ -105,8 +105,8 @@ fn prepare_local_requirements(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  first : Int,
-  runtime_admission? : Bool = false,
+  first : Int32,
+  runtime_admission~ : Bool = false,
 ) -> ClientLocalRequirements? {
   prepare_local_requirements_result(
     prepared,
@@ -126,8 +126,8 @@ fn prepare_local_requirements_result(
   values_body : String,
   fragment_body : String?,
   ordered_body : String?,
-  first : Int,
-  runtime_admission? : Bool = false,
+  first : Int32,
+  runtime_admission~ : Bool = false,
 ) -> Result[ClientLocalRequirements, ClientLocalRequirementsIssue] {
   let graph = @publication_host.prepared_client_graph(prepared)
   let count = @strategy.graph_task_count(graph)
@@ -298,11 +298,11 @@ pub fn ClientLocalRequirements::matches(
 // admitted value node, three column arrays and two closing transitions.
 // This is a finite scheduling bound, never additional fuel, memory or authority.
 fn local_finalization_round_bound(
-  work : Int,
-  rows : Int,
-  fields : Int,
-  nodes : Int,
-) -> Int? {
+  work : Int32,
+  rows : Int32,
+  fields : Int32,
+  nodes : Int32,
+) -> Int32? {
   if work < 0 || rows < 0 || fields < 0 || nodes < 0 {
     return None
   }
@@ -333,7 +333,7 @@ fn local_finalization_round_bound(
 pub fn ClientLocalRequirements::finalization_round_limit(
   self : ClientLocalRequirements,
   prepared : @publication_host.PreparedClientProgram,
-) -> Int? {
+) -> Int32? {
   if !physical_equal(self.prepared, prepared) {
     return None
   }

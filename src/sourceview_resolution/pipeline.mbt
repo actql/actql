@@ -17,14 +17,14 @@ priv struct PipelineEntry {
 struct PipelineInputs {
   resolved : Resolved
   stages : Array[Array[PipelineEntry]]
-  work : Int
+  work : Int32
 }
 
 ///|
 struct PipelineAttachment {
   inputs : PipelineInputs
   stage : @stages.CollectedStage
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -32,7 +32,7 @@ struct PipelineAttachment {
 /// read permissions, request closure and producer obligations are not inferred.
 pub fn prepare_pipeline_inputs(
   resolved : Resolved,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[PipelineInputs, PipelineIssue] {
   prepare_pipeline_inputs_owned(resolved, max_work).0
 }
@@ -44,8 +44,8 @@ pub fn prepare_pipeline_inputs(
 /// The result-only entrance uses this same pair, never another reader/Ref.
 pub fn observe_prepare_pipeline_inputs(
   resolved : Resolved,
-  max_work : Int,
-) -> (Result[PipelineInputs, PipelineIssue], Int) {
+  max_work : Int32,
+) -> (Result[PipelineInputs, PipelineIssue], Int32) {
   prepare_pipeline_inputs_owned(resolved, max_work)
 }
 
@@ -58,10 +58,10 @@ pub fn pipeline_preparation_observation_control_extent() -> @shape.CollectionCon
 
 ///|
 fn new_pipeline_preparation_work(
-  inherited : Int,
-  maximum : Int,
-  remaining : Int,
-) -> Int {
+  inherited : Int32,
+  maximum : Int32,
+  remaining : Int32,
+) -> Int32 {
   if inherited <= maximum {
     maximum - inherited - remaining
   } else {
@@ -74,8 +74,8 @@ fn new_pipeline_preparation_work(
 /// projection owns subtraction of the completed prefix; it is not recharged.
 pub fn pipeline_preparation_work_bound(
   resolved : Resolved,
-  maximum : Int,
-) -> Int {
+  maximum : Int32,
+) -> Int32 {
   if maximum < 0 {
     0
   } else {
@@ -89,16 +89,16 @@ pub fn pipeline_preparation_work_bound(
 // Catalogue/Source reader or a new work rule.
 fn pipeline_preparation_prefix_costs(
   resolved : Resolved,
-  stages : Int,
-) -> Array[Int] {
+  stages : Int32,
+) -> Array[Int32] {
   [resolved.work, stages, resolved.entries.length()]
 }
 
 ///|
 fn prepare_pipeline_inputs_owned(
   resolved : Resolved,
-  max_work : Int,
-) -> (Result[PipelineInputs, PipelineIssue], Int) {
+  max_work : Int32,
+) -> (Result[PipelineInputs, PipelineIssue], Int32) {
   if max_work < 0 {
     return (Err(InvalidLimits), 0)
   }
@@ -159,20 +159,20 @@ pub fn pipeline_environment(v : PipelineInputs) -> @environment.WireEnvironment 
 }
 
 ///|
-pub fn pipeline_inputs_work(v : PipelineInputs) -> Int {
+pub fn pipeline_inputs_work(v : PipelineInputs) -> Int32 {
   v.work
 }
 
 ///|
-pub fn pipeline_input_count(v : PipelineInputs, stage_index : Int) -> Int? {
+pub fn pipeline_input_count(v : PipelineInputs, stage_index : Int32) -> Int32? {
   v.stages.get(stage_index).map(xs => xs.length())
 }
 
 ///|
 pub fn pipeline_input_source(
   v : PipelineInputs,
-  stage_index : Int,
-  index : Int,
+  stage_index : Int32,
+  index : Int32,
 ) -> ResolvedInput? {
   match v.stages.get(stage_index) {
     None => None
@@ -183,8 +183,8 @@ pub fn pipeline_input_source(
 ///|
 pub fn pipeline_input_at(
   v : PipelineInputs,
-  stage_index : Int,
-  index : Int,
+  stage_index : Int32,
+  index : Int32,
 ) -> (String, @pipeline.InputContract)? {
   let xs = match v.stages.get(stage_index) {
     None => return None
@@ -211,7 +211,7 @@ pub fn pipeline_input_at(
 pub fn attach_pipeline_inputs(
   inputs : PipelineInputs,
   stage : @stages.CollectedStage,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[PipelineAttachment, PipelineIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -233,7 +233,7 @@ pub fn attach_pipeline_inputs(
     }
     remaining -= cost
   }
-  let registered : Map[String, Int] = Map([])
+  let registered : Map[String, Int32] = Map([])
   for i in 0..<n {
     let name = @pipeline.input_at(pipeline, i).unwrap().0
     if name.length() > remaining {
@@ -284,6 +284,6 @@ pub fn attached_pipeline_stage(
 }
 
 ///|
-pub fn pipeline_attachment_work(v : PipelineAttachment) -> Int {
+pub fn pipeline_attachment_work(v : PipelineAttachment) -> Int32 {
   v.work
 }

@@ -19,7 +19,7 @@ pub struct PoolCheck {
 }
 
 ///|
-pub fn pool_resource_count(check : PoolCheck) -> Int {
+pub fn pool_resource_count(check : PoolCheck) -> Int32 {
   if check.rule is ResolvePoolResources {
     5
   } else {
@@ -28,7 +28,7 @@ pub fn pool_resource_count(check : PoolCheck) -> Int {
 }
 
 ///|
-pub fn pool_resource_at(check : PoolCheck, index : Int) -> PoolResource? {
+pub fn pool_resource_at(check : PoolCheck, index : Int32) -> PoolResource? {
   guard check.rule is ResolvePoolResources else { return None }
   match index {
     0 => Some(InputAndGroupingWork)

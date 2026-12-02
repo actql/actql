@@ -17,10 +17,10 @@ pub(all) enum EffectPreviewInventoryIssue {
 /// and to the exact Captured Run before any mutation can be dispatched.
 fn check_effect_preview_checked_inventory_usage(
   bindings : EffectResultBindings,
-  stage_index : Int,
+  stage_index : Int32,
   preview : @publication.EffectPreviewIdentity,
-  max_work : Int,
-) -> Result[Int, EffectPreviewInventoryIssue] {
+  max_work : Int32,
+) -> Result[Int32, EffectPreviewInventoryIssue] {
   if stage_index < 0 || stage_at(bindings.owner, stage_index) is None {
     return Err(InvalidStage)
   }
@@ -86,9 +86,9 @@ fn check_effect_preview_checked_inventory_usage(
 ///|
 pub fn check_effect_preview_checked_inventory(
   bindings : EffectResultBindings,
-  stage_index : Int,
+  stage_index : Int32,
   preview : @publication.EffectPreviewIdentity,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[Unit, EffectPreviewInventoryIssue] {
   match
     check_effect_preview_checked_inventory_usage(

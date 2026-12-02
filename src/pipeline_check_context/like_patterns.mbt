@@ -1,8 +1,8 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct LikePatternLimits {
-  max_work : Int
-  max_text_bytes : Int
+  max_work : Int32
+  max_text_bytes : Int32
 }
 
 ///|
@@ -10,17 +10,17 @@ pub(all) struct LikePatternLimits {
 pub(all) enum LikePatternIssue {
   InvalidLimits
   BudgetExceeded
-  InvalidSite(Int)
-  MissingBindings(Int)
-  InvalidPatternValue(Int)
-  TrailingEscape(Int, Int)
+  InvalidSite(Int32)
+  MissingBindings(Int32)
+  InvalidPatternValue(Int32)
+  TrailingEscape(Int32, Int32)
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct LikePatternUsage {
-  work : Int
-  text_bytes : Int
+  work : Int32
+  text_bytes : Int32
 }
 
 ///|
@@ -44,11 +44,11 @@ priv suberror LikeStop {
 
 ///|
 priv struct LikeBudget {
-  mut work : Int
+  mut work : Int32
 }
 
 ///|
-fn like_spend(b : LikeBudget, n : Int) -> Unit raise LikeStop {
+fn like_spend(b : LikeBudget, n : Int32) -> Unit raise LikeStop {
   if n > b.work {
     raise LikeStop(BudgetExceeded)
   }
@@ -59,7 +59,7 @@ fn like_spend(b : LikeBudget, n : Int) -> Unit raise LikeStop {
 fn like_parameter(
   site : ExpressionValidationSite,
   name : String,
-  i : Int,
+  i : Int32,
   b : LikeBudget,
 ) -> (String, @parameter.BoundParameter?) raise LikeStop {
   let bound = match validation_site_parameters(site).bound {
@@ -182,14 +182,14 @@ pub fn like_pattern_context(
 }
 
 ///|
-pub fn like_pattern_count(v : LikePatternChecks) -> Int {
+pub fn like_pattern_count(v : LikePatternChecks) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn like_pattern_at(
   v : LikePatternChecks,
-  i : Int,
+  i : Int32,
 ) -> LikePatternResolution? {
   v.entries.get(i)
 }

@@ -1,11 +1,11 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct ProgramIdentityLimits {
-  max_work : Int
-  max_stages : Int
-  max_hash_bytes : Int
-  max_hash_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_stages : Int32
+  max_hash_bytes : Int32
+  max_hash_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -14,9 +14,9 @@ pub(all) enum ProgramIdentityPhase {
   ProgramSemantics
   Definition
   ParameterValues
-  StageDefinition(Int)
-  StageParameterValues(Int)
-  StageParameterDeclarations(Int)
+  StageDefinition(Int32)
+  StageParameterValues(Int32)
+  StageParameterDeclarations(Int32)
 }
 
 ///|
@@ -37,9 +37,9 @@ struct ProgramSourceIdentity {
   definition_cid : String
   parameter_values_cid : String
   stages : Array[StageSourceIdentity]
-  work : Int
-  hash_bytes : Int
-  hash_nodes : Int
+  work : Int32
+  hash_bytes : Int32
+  hash_nodes : Int32
 }
 
 ///|
@@ -235,14 +235,16 @@ pub fn program_identity_parameter_values_cid(
 /// Inclusive source-check work and cumulative bytes/nodes of stage semantics,
 /// Program semantics, all Definitions, local declarations and local/Program
 /// Parameter Values.
-pub fn program_identity_usage(v : ProgramSourceIdentity) -> (Int, Int, Int) {
+pub fn program_identity_usage(
+  v : ProgramSourceIdentity,
+) -> (Int32, Int32, Int32) {
   (v.work, v.hash_bytes, v.hash_nodes)
 }
 
 ///|
 pub fn program_identity_capacity_metadata_usage(
   v : ProgramSourceIdentity,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (v.contexts.generated_bytes, v.contexts.generated_nodes)
 }
 
@@ -251,20 +253,20 @@ pub fn program_identity_capacity_metadata_usage(
 /// Equal request contents from another preparation do not substitute for ownership.
 pub fn program_identity_stage_requests(
   v : ProgramSourceIdentity,
-  stage_index : Int,
+  stage_index : Int32,
 ) -> @sourceviews.PipelineRequests? {
   source_request_stage(v.requests, stage_index)
 }
 
 ///|
-pub fn program_identity_stage_count(v : ProgramSourceIdentity) -> Int {
+pub fn program_identity_stage_count(v : ProgramSourceIdentity) -> Int32 {
   v.stages.length()
 }
 
 ///|
 pub fn program_identity_stage_at(
   v : ProgramSourceIdentity,
-  index : Int,
+  index : Int32,
 ) -> StageSourceIdentity? {
   v.stages.get(index)
 }
@@ -274,8 +276,8 @@ pub fn program_identity_stage_at(
 /// selected Results. Reads do not copy pipelines or reset preparation budgets.
 pub fn program_identity_producer_count(
   v : ProgramSourceIdentity,
-  stage : Int,
-) -> Int? {
+  stage : Int32,
+) -> Int32? {
   let stages = v.contexts
   stages.contexts.get(stage).map(context => context.visits.length())
 }
@@ -285,8 +287,8 @@ pub fn program_identity_producer_count(
 /// Repeated visits remain distinct coordinates even when they share a pipeline.
 pub fn program_identity_producer_at(
   v : ProgramSourceIdentity,
-  stage : Int,
-  visit : Int,
+  stage : Int32,
+  visit : Int32,
 ) -> @pipeline.CheckedPipeline? {
   let stages = v.contexts
   stages.contexts
@@ -303,8 +305,8 @@ pub fn program_identity_producer_at(
 /// for validation. Imported execution prerequisites are not local Unit bodies.
 pub fn program_identity_producer_is_local(
   v : ProgramSourceIdentity,
-  stage : Int,
-  visit : Int,
+  stage : Int32,
+  visit : Int32,
 ) -> Bool? {
   let stages = v.contexts
   guard program_identity_producer_at(v, stage, visit) is Some(pipeline) else {

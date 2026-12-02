@@ -89,10 +89,10 @@ fn retain_native_mock_effect_plan(
 // This bound funds construction before the existing later wire-size refusal.
 fn native_mock_effect_request_bytes(
   wire : @execution.RowWireLimits,
-  page_bytes : Int,
+  page_bytes : Int32,
   binding : String,
   mapping : String,
-) -> Int? {
+) -> Int32? {
   let bytes = 2L * wire.max_bytes.to_int64() +
     page_bytes.to_int64() +
     6L * (binding.length().to_int64() + mapping.length().to_int64() + 71L) +
@@ -111,8 +111,8 @@ fn native_mock_effect_request_bytes(
 // receipt decoder. Program compilation limits cannot describe either one.
 fn native_mock_effect_recipe_capacities(
   wire : @execution.RowWireLimits,
-  record_bytes : Int,
-  request_bytes : Int,
+  record_bytes : Int32,
+  request_bytes : Int32,
   physical : @execution.ExecutionCapacity,
 ) -> Result[
   Array[@execution.ExecutionCapacity],
@@ -131,11 +131,11 @@ fn native_mock_effect_recipe_capacities(
     record_bytes,
     stored.receipt.max_wire_bytes,
     stored.response_bytes,
-    Int::max(stored.ledger.max_nodes, stored.receipt.max_nodes),
-    Int::max(stored.ledger.max_depth, stored.receipt.max_depth),
+    Int32::max(stored.ledger.max_nodes, stored.receipt.max_nodes),
+    Int32::max(stored.ledger.max_depth, stored.receipt.max_depth),
     physical,
     control_wire_bytes=Some(
-      Int::max(stored.ledger.max_wire_bytes, stored.receipt.max_wire_bytes),
+      Int32::max(stored.ledger.max_wire_bytes, stored.receipt.max_wire_bytes),
     ),
     request_construction=Some(physical),
   )
@@ -209,7 +209,7 @@ fn native_mock_effect_operations(
   prepared : @run_host.PreparedClientEffectComputation,
   mock : LocalProjectMockDeclarations,
   wire : @execution.RowWireLimits,
-  record_bytes : Int,
+  record_bytes : Int32,
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
   values_create~ : Bool,
 ) -> Array[@local_values.ClientInstalledEffectOperationDemand] raise ClientStop {
@@ -471,8 +471,8 @@ fn native_mock_effect_managed_plan(
   mock : LocalProjectMockDeclarations,
   contracts : @local_values.ClientInstalledSequenceContracts,
   provider : @local_compute.ManagedProvider,
-  record_bytes : Int,
-  capture_recipes? : Array[Array[@execution.ExecutionCapacity]] = [],
+  record_bytes : Int32,
+  capture_recipes~ : Array[Array[@execution.ExecutionCapacity]] = [],
 ) -> @local_values.ClientInstalledEffectManagedPlan raise ClientStop {
   guard first._retained_models.length() == 1 else {
     stop("LocalOriginalEffectPlanUnavailable")
@@ -537,11 +537,11 @@ fn native_mock_effect_source_plan(
   mock : LocalProjectMockDeclarations,
   contracts : @local_values.ClientInstalledSequenceContracts,
   wire : @execution.RowWireLimits,
-  record_bytes : Int,
+  record_bytes : Int32,
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
-  model? : @local_values.ClientInstalledEffectModelDemand? = None,
-  query_contracts? : (String, String)? = None,
-  report? : (@local_values.ClientInstalledManagedRunIssue) -> Unit = _ => (),
+  model~ : @local_values.ClientInstalledEffectModelDemand? = None,
+  query_contracts~ : (String, String)? = None,
+  report~ : (@local_values.ClientInstalledManagedRunIssue) -> Unit = _ => (),
   provider_factory~ : (@execution.ExecutionCapacity) -> Array[
     @local_compute.ManagedProvider,
   ],
@@ -602,7 +602,7 @@ fn native_mock_effect_source_plan(
 // A typed row reader for another installed declaration cannot replace it.
 fn native_http_effect_whole_source_matches(
   plan : @local_values.ClientInstalledEffectManagedPlan,
-  index : Int,
+  index : Int32,
   source : LocalProjectMockEffectSourceInput,
 ) -> Bool {
   guard @local_values.prepared_installed_effect_managed_whole_source(
@@ -798,7 +798,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_plan(
 fn native_mock_effect_import_construction(
   prepared : @run_host.PreparedClientEffectComputation,
   wire : @execution.RowWireLimits,
-  values_create? : Bool = false,
+  values_create~ : Bool = false,
 ) -> (@execution.ExecutionCapacity, @execution.ExecutionCapacity) raise ClientStop {
   let empty = @execution.execution_capacity(0L, 0L).unwrap()
   let candidate = @run_host.prepared_client_effect_computation_candidate(

@@ -8,10 +8,10 @@ fn request_carriers(
   request : Json,
   response : Json,
   correlation : Json?,
-  kind? : String = "relation",
-  acquisition? : String = "fetch",
-  view_count? : Int = 1,
-  native_batch? : String? = None,
+  kind~ : String = "relation",
+  acquisition~ : String = "fetch",
+  view_count~ : Int32 = 1,
+  native_batch~ : String? = None,
 ) -> @check_environment.CarrierSchemas raise {
   let bodies = value_bodies("{\"type\":\"number\",\"nullable\":false}")
   bodies["request_schema"] = request
@@ -27,7 +27,10 @@ fn request_carriers(
     replacement=correlation,
     policy_body=Some(policy_body_fixture("unknown")),
   )
-  let refs = @check_environment.check_catalog_references(contents, reference_caps()).unwrap()
+  let refs = @check_environment.check_catalog_references(
+    contents,
+    reference_caps(),
+  ).unwrap()
   let values = @check_environment.check_protocol_value_contracts(
     @check_environment.check_source_data_policies(refs, policy_limits()).unwrap(),
     protocol_value_limits(),
@@ -43,7 +46,7 @@ fn request_carriers(
 }
 
 ///|
-fn correlation_fixture(cardinality? : String = "zero_or_one") -> Json raise {
+fn correlation_fixture(cardinality~ : String = "zero_or_one") -> Json raise {
   @json.parse(
     "{\"request_fields\":[\"other\",\"id\"],\"response_fields\":[\"other\",\"id\"],\"identity\":[\"id\",\"other\"],\"cardinality\":\"" +
     cardinality +
@@ -67,21 +70,49 @@ test "SourceView request proofs retain ordered typed pairs identity and exact ow
         Some(correlation_fixture(cardinality=word)),
         kind~,
       )
-      let requests = @check_environment.check_source_request_contracts(carriers, request_limits()).unwrap()
-      assert_true(physical_equal(@check_environment.source_request_carriers(requests), carriers))
+      let requests = @check_environment.check_source_request_contracts(
+        carriers,
+        request_limits(),
+      ).unwrap()
+      assert_true(
+        physical_equal(
+          @check_environment.source_request_carriers(requests),
+          carriers,
+        ),
+      )
       let view = @check_environment.source_request_at(requests, 0).unwrap()
       let item = @check_environment.source_request_member(view)
       assert_true(
-        physical_equal(@check_environment.source_request_for(requests, item).unwrap(), view),
+        physical_equal(
+          @check_environment.source_request_for(requests, item).unwrap(),
+          view,
+        ),
       )
       assert_true(
-        physical_equal(@check_environment.reference_member(@check_environment.source_request_reference(view)), item),
+        physical_equal(
+          @check_environment.reference_member(
+            @check_environment.source_request_reference(view),
+          ),
+          item,
+        ),
       )
-      assert_eq(@row.field_count(@check_environment.source_request_schema(view)), 4)
+      assert_eq(
+        @row.field_count(@check_environment.source_request_schema(view)),
+        4,
+      )
       let correlation = @check_environment.source_request_correlation(view).unwrap()
-      assert_eq(@check_environment.source_correlation_cardinality(correlation), expected)
-      assert_eq(@check_environment.source_correlation_pair_count(correlation), 2)
-      assert_eq(@check_environment.source_correlation_identity_count(correlation), 2)
+      assert_eq(
+        @check_environment.source_correlation_cardinality(correlation),
+        expected,
+      )
+      assert_eq(
+        @check_environment.source_correlation_pair_count(correlation),
+        2,
+      )
+      assert_eq(
+        @check_environment.source_correlation_identity_count(correlation),
+        2,
+      )
       for (i, name) in [(0, "other"), (1, "id")] {
         let pair = @check_environment.source_correlation_pair_at(correlation, i).unwrap()
         assert_eq(pair.request.name, name)
@@ -94,11 +125,18 @@ test "SourceView request proofs retain ordered typed pairs identity and exact ow
         @check_environment.source_correlation_identity_at(correlation, 0).unwrap().name,
         "id",
       )
-      let path = @decode.cursor_path(@check_environment.source_correlation_source(correlation))
+      let path = @decode.cursor_path(
+        @check_environment.source_correlation_source(correlation),
+      )
       assert_eq(path[path.length() - 1], @source.Key("correlation"))
       assert_true(@check_environment.source_request_at(requests, 1) is None)
-      assert_true(@check_environment.source_correlation_pair_at(correlation, -1) is None)
-      assert_true(@check_environment.source_correlation_identity_at(correlation, 2) is None)
+      assert_true(
+        @check_environment.source_correlation_pair_at(correlation, -1) is None,
+      )
+      assert_true(
+        @check_environment.source_correlation_identity_at(correlation, 2)
+        is None,
+      )
       let other = request_carriers(
         record_body(),
         role_body(kind),
@@ -106,10 +144,17 @@ test "SourceView request proofs retain ordered typed pairs identity and exact ow
         kind~,
       )
       let other_item = @check_environment.read_mode_member(
-        @check_environment.read_mode_view_at(@check_environment.carrier_schema_modes(other), 0).unwrap(),
+        @check_environment.read_mode_view_at(
+          @check_environment.carrier_schema_modes(other),
+          0,
+        ).unwrap(),
       )
-      assert_true(@check_environment.source_request_for(requests, other_item) is None)
-      let (work, roles, count) = @check_environment.source_request_usage(requests)
+      assert_true(
+        @check_environment.source_request_for(requests, other_item) is None,
+      )
+      let (work, roles, count) = @check_environment.source_request_usage(
+        requests,
+      )
       assert_eq((roles, count), (6, 1))
       assert_true(
         @check_environment.check_source_request_contracts(carriers, {
@@ -145,13 +190,17 @@ test "correlation failures retain the exact authored role position" {
       (
         "request_fields",
         "[\"other\",\"missing\"]",
-        @check_environment.SourceRequestIssueKind::UnknownRequestField("missing"),
+        @check_environment.SourceRequestIssueKind::UnknownRequestField(
+          "missing",
+        ),
         Some(1),
       ),
       (
         "response_fields",
         "[\"other\",\"missing\"]",
-        @check_environment.SourceRequestIssueKind::UnknownResponseField("missing"),
+        @check_environment.SourceRequestIssueKind::UnknownResponseField(
+          "missing",
+        ),
         Some(1),
       ),
       (
@@ -169,7 +218,9 @@ test "correlation failures retain the exact authored role position" {
       (
         "identity",
         "[\"missing\"]",
-        @check_environment.SourceRequestIssueKind::UnknownResponseField("missing"),
+        @check_environment.SourceRequestIssueKind::UnknownResponseField(
+          "missing",
+        ),
         Some(0),
       ),
       (
@@ -183,7 +234,11 @@ test "correlation failures retain the exact authored role position" {
     guard fixture is Object(fields) else { abort("fixture") }
     fields[field] = @json.parse(replacement)
     let carriers = request_carriers(record_body(), record_body(), Some(fixture))
-    match @check_environment.check_source_request_contracts(carriers, request_limits()) {
+    match
+      @check_environment.check_source_request_contracts(
+        carriers,
+        request_limits(),
+      ) {
       Err(e) => {
         assert_eq(e.kind, expected)
         let path = @decode.cursor_path(e.source.unwrap())
@@ -208,9 +263,15 @@ test "request objects are required without correlation and scan does not acquire
     None,
     acquisition="scan",
   )
-  let checked = @check_environment.check_source_request_contracts(without, request_limits()).unwrap()
+  let checked = @check_environment.check_source_request_contracts(
+    without,
+    request_limits(),
+  ).unwrap()
   assert_true(
-    @check_environment.source_request_correlation(@check_environment.source_request_at(checked, 0).unwrap()) is None,
+    @check_environment.source_request_correlation(
+      @check_environment.source_request_at(checked, 0).unwrap(),
+    )
+    is None,
   )
   assert_eq(@check_environment.source_request_usage(checked).1, 0)
   for
@@ -219,7 +280,11 @@ test "request objects are required without correlation and scan does not acquire
     ] {
     let carriers = request_carriers(@json.parse(text), record_body(), None)
     assert_true(
-      @check_environment.check_source_request_contracts(carriers, request_limits()) is Err(e) &&
+      @check_environment.check_source_request_contracts(
+        carriers,
+        request_limits(),
+      )
+      is Err(e) &&
       e.kind == InvalidRequestContract,
     )
   }
@@ -230,7 +295,8 @@ test "request objects are required without correlation and scan does not acquire
     acquisition="scan",
   )
   assert_true(
-    @check_environment.check_source_request_contracts(scan, request_limits()) is Err(e) &&
+    @check_environment.check_source_request_contracts(scan, request_limits())
+    is Err(e) &&
     e.kind == InvalidAcquisition,
   )
   for kind in ["search", "fetch", "follow"] {
@@ -241,11 +307,18 @@ test "request objects are required without correlation and scan does not acquire
       acquisition=kind,
     )
     assert_true(
-      @check_environment.check_source_request_contracts(carriers, request_limits()) is Ok(_),
+      @check_environment.check_source_request_contracts(
+        carriers,
+        request_limits(),
+      )
+      is Ok(_),
     )
   }
   assert_true(
-    @check_environment.check_source_request_contracts(without, { max_work: -1, max_roles: 0, })
+    @check_environment.check_source_request_contracts(without, {
+      max_work: -1,
+      max_roles: 0,
+    })
     is Err(e) &&
     e.kind == InvalidLimits,
   )
@@ -293,7 +366,11 @@ test "correlation KeyComparable does not collapse to identical checked contracts
     )
     let carriers = request_carriers(req, res, Some(correlation))
     assert_eq(
-      @check_environment.check_source_request_contracts(carriers, request_limits()) is Ok(_),
+      @check_environment.check_source_request_contracts(
+        carriers,
+        request_limits(),
+      )
+      is Ok(_),
       accepted,
     )
   }
@@ -307,7 +384,10 @@ test "role budgets accumulate across views sharing the same schema envelopes" {
     Some(correlation_fixture()),
     view_count=2,
   )
-  let checked = @check_environment.check_source_request_contracts(carriers, request_limits()).unwrap()
+  let checked = @check_environment.check_source_request_contracts(
+    carriers,
+    request_limits(),
+  ).unwrap()
   let (work, roles, count) = @check_environment.source_request_usage(checked)
   assert_eq((roles, count), (12, 2))
   assert_true(
@@ -318,7 +398,10 @@ test "role budgets accumulate across views sharing the same schema envelopes" {
     is Ok(_),
   )
   assert_true(
-    @check_environment.check_source_request_contracts(carriers, { max_work: work, max_roles: 11, })
+    @check_environment.check_source_request_contracts(carriers, {
+      max_work: work,
+      max_roles: 11,
+    })
     is Err(e) &&
     e.kind == RoleLimit,
   )
@@ -332,8 +415,12 @@ test "role budgets accumulate across views sharing the same schema envelopes" {
   )
   assert_true(
     !physical_equal(
-      @check_environment.source_request_member(@check_environment.source_request_at(checked, 0).unwrap()),
-      @check_environment.source_request_member(@check_environment.source_request_at(checked, 1).unwrap()),
+      @check_environment.source_request_member(
+        @check_environment.source_request_at(checked, 0).unwrap(),
+      ),
+      @check_environment.source_request_member(
+        @check_environment.source_request_at(checked, 1).unwrap(),
+      ),
     ),
   )
 }
@@ -350,7 +437,10 @@ test "a Graph response cannot silently become one field-based correlation record
     "\"}",
   )
   let plain = request_carriers(record_body(), body, None, kind="graph")
-  assert_true(@check_environment.check_source_request_contracts(plain, request_limits()) is Ok(_))
+  assert_true(
+    @check_environment.check_source_request_contracts(plain, request_limits())
+    is Ok(_),
+  )
   let keyed = request_carriers(
     record_body(),
     body,
@@ -358,7 +448,8 @@ test "a Graph response cannot silently become one field-based correlation record
     kind="graph",
   )
   assert_true(
-    @check_environment.check_source_request_contracts(keyed, request_limits()) is Err(e) &&
+    @check_environment.check_source_request_contracts(keyed, request_limits())
+    is Err(e) &&
     e.kind == UnsupportedResponseCarrier,
   )
 }
@@ -377,7 +468,10 @@ test "nullable correlation keys do not become nonnull response identity evidence
       "\"],\"cardinality\":\"one\"}",
     )
     let carriers = request_carriers(body, body, Some(correlation))
-    let checked = @check_environment.check_source_request_contracts(carriers, request_limits())
+    let checked = @check_environment.check_source_request_contracts(
+      carriers,
+      request_limits(),
+    )
     if identity == "key" {
       assert_true(checked is Err(e) && e.kind == InvalidIdentity("key"))
     } else {
@@ -400,11 +494,20 @@ test "preparation dimensions reuse the original normalized carrier width and adm
     record_body(),
     Some(correlation_fixture()),
   )
-  let contracts = @check_environment.check_source_request_contracts(carriers, request_limits()).unwrap()
+  let contracts = @check_environment.check_source_request_contracts(
+    carriers,
+    request_limits(),
+  ).unwrap()
   let view = @check_environment.source_request_at(contracts, 0).unwrap()
-  let environment = @check_environment.member_environment(@check_environment.source_request_member(view))
-  let first = @check_environment.preparation_data_geometry(environment, contracts)
-  let second = @check_environment.preparation_data_geometry(environment, contracts)
+  let environment = @check_environment.member_environment(
+    @check_environment.source_request_member(view),
+  )
+  let first = @check_environment.preparation_data_geometry(
+    environment, contracts,
+  )
+  let second = @check_environment.preparation_data_geometry(
+    environment, contracts,
+  )
   assert_eq(first.max_fields, 4L)
   assert_eq(first.inspection_work, 0L)
   assert_eq(second.max_fields, first.max_fields)

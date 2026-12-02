@@ -48,7 +48,7 @@ fn local_submission_sql_tag(issue : @local_sqlite.NativeSqliteIssue) -> Int64 {
 fn local_submission_backing_tags(
   issue : @initial_bootstrap.NativeBackedExecutionIssue,
   base : Int64,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Unit {
   let leaf = match issue {
     Bootstrap(cause) => {
@@ -97,7 +97,7 @@ fn local_submission_backing_tags(
 ///|
 fn local_submission_pair_tags(
   issue : @initial_arena.InstalledArenaLocalHostResourcesIssue,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Unit {
   match issue {
     Read(Domain(cause)) => local_submission_backing_tags(cause, 1100L, emit)
@@ -146,8 +146,8 @@ fn local_submission_pair_tags(
 fn local_submission_original_tags(
   issue : @local_host.NativeLocalAdoptionIssue,
   path : Int64,
-  remaining : Int,
-  emit : (Int, Int64) -> Unit,
+  remaining : Int32,
+  emit : (Int32, Int64) -> Unit,
 ) -> Unit {
   if remaining <= 0 {
     emit(10, path * 16L + 15L)
@@ -209,7 +209,7 @@ fn local_submission_original_tags(
 ///|
 fn local_submission_failure_tags(
   issue : @local_host.NativeLocalAdoptionIssue,
-  emit : (Int, Int64) -> Unit,
+  emit : (Int32, Int64) -> Unit,
 ) -> Unit {
   // Slots8-15 were unselected in the existing64-counter recorder. They identify
   // this single failed acceptance, its original typed cause and transaction

@@ -33,14 +33,14 @@ test "policy receiver gets complete original admitted bodies with exact preconst
     retain_catalog=true,
   ).unwrap()
   let admitted : Array[@publication.CapturedEffectDependencyBody] = []
-  let dimensions : Array[(Int, Int, Int)] = []
-  let emissions : Array[(Int, Int, Int)] = []
+  let dimensions : Array[(Int32, Int32, Int32)] = []
+  let emissions : Array[(Int32, Int32, Int32)] = []
   let prepare_emit = (bytes, nodes, depth) => {
     emissions.push((bytes, nodes, depth))
     true
   }
   let received : Array[
-    (@publication.CapturedEffectDependencyBody, Int, (Int, Int, Int)),
+    (@publication.CapturedEffectDependencyBody, Int32, (Int32, Int32, Int32)),
   ] = []
   let raw = checked_client_source_policy_bodies(
     program,

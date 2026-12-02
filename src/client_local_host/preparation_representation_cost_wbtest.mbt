@@ -5,7 +5,7 @@
 /// with different extents is not a valid immutable snapshot and refuses.
 fn[T] preparation_owned_representation_cost(
   owners : Array[(T, @execution.PreparationRepresentationUnits)],
-  max_work : Int,
+  max_work : Int32,
 ) -> Int64? {
   if max_work < 0 {
     return None

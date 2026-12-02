@@ -1,7 +1,7 @@
 ///|
 fn private_retention_test_wire(
   holdings : String,
-  tail? : String = "",
+  tail~ : String = "",
 ) -> String {
   "{\"version\":\"actql-local-continuation-retention/0.1\",\"prepare_attempt_id\":\"original-run\",\"request_cid\":\"sha256:" +
   "1".repeat(64) +
@@ -15,9 +15,9 @@ fn private_retention_test_wire(
 
 ///|
 fn private_retention_test_entry(
-  tail? : String = "",
-  state? : String = "held",
-  name? : String = "captured_input",
+  tail~ : String = "",
+  state~ : String = "held",
+  name~ : String = "captured_input",
 ) -> String {
   "{\"name\":\"" +
   name +
@@ -67,8 +67,8 @@ test "private review identity is bounded optional DATA only on the original revi
 ///|
 fn private_retention_test_check(
   wire : String,
-  entries : Int,
-  bytes? : Int = 16384,
+  entries : Int32,
+  bytes~ : Int32 = 16384,
 ) -> Result[Unit, ClientPrivateContinuationRetentionIssue] {
   check_client_private_continuation_retention(
     @utf8.encode(wire),

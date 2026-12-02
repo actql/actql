@@ -2,8 +2,8 @@
 // Original compiler, invocation, module and Resource lifetime only. Factory
 // and capture ports are explicit; no provider IO or physical ACK is observed.
 struct RequestInvocationFixture {
-  parent : ClientRequestPreparation[Array[Int]]
-  input : Array[Int]
+  parent : ClientRequestPreparation[Array[Int32]]
+  input : Array[Int32]
   prepared : @publication_host.PreparedClientProgram
   contracts : ClientInstalledSequenceContracts
   artifact : @publication_host.ClientRunCompilation
@@ -15,8 +15,8 @@ struct RequestInvocationFixture {
     @publication_host.PreparedClientProgram,
   ]
   factory : (@execution.ExecutionCapacity) -> Array[@local.ManagedProvider]
-  calls : Ref[Int]
-  current_calls : Ref[Int]
+  calls : Ref[Int32]
+  current_calls : Ref[Int32]
 }
 
 ///|
@@ -47,7 +47,7 @@ fn request_invocation_issue_run(
 
 ///|
 fn request_invocation_fixture(
-  captured? : Bool = false,
+  captured~ : Bool = false,
 ) -> RequestInvocationFixture raise {
   let current_calls = Ref(0)
   let current = () => {

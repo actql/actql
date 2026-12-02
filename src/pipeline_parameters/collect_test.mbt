@@ -91,8 +91,14 @@ test "combined pipeline Parameter collection retains all local occurrences with 
     "/steps/0/derive/y/add/1",
   )
   assert_eq(@references.reference_at(refs, 2).unwrap().path, "/steps/1/take")
-  assert_eq(@pipeline.expression_slot_count(@pipeline_parameters.expressions(collected)), 1)
-  assert_eq(@pipeline.parameter_slot_count(@pipeline_parameters.operands(collected)), 1)
+  assert_eq(
+    @pipeline.expression_slot_count(@pipeline_parameters.expressions(collected)),
+    1,
+  )
+  assert_eq(
+    @pipeline.parameter_slot_count(@pipeline_parameters.operands(collected)),
+    1,
+  )
   let exact : @pipeline_parameters.Limits = {
     max_work: @pipeline_parameters.work(collected),
     max_slots: 2,
@@ -111,7 +117,9 @@ test "combined pipeline Parameter collection retains all local occurrences with 
     ] {
     assert_true(@pipeline_parameters.collect(root, p, cap) is Err(_))
   }
-  let local_index = @pipeline_parameters.index(@pipeline_parameters.collect(steps, p, limits()).unwrap())
+  let local_index = @pipeline_parameters.index(
+    @pipeline_parameters.collect(steps, p, limits()).unwrap(),
+  )
   assert_eq(
     @references.reference_at(local_index, 0).unwrap().path,
     "/0/derive/y/add/0",
@@ -126,10 +134,16 @@ test "root ownership is enforced even for empty Parameter collections" {
   let p = checked(root, field(root, "a"))
   let value = @pipeline_parameters.collect(root, p, limits()).unwrap()
   assert_eq(@references.reference_count(@pipeline_parameters.index(value)), 0)
-  assert_true(@pipeline_parameters.collect(cursor(text), p, limits()) is Err(ForeignRoot))
-  assert_true(@pipeline_parameters.collect(field(root, "b"), p, limits()) is Err(ForeignRoot))
   assert_true(
-    @pipeline_parameters.collect(root, p, { ..limits(), max_work: -1, }) is Err(InvalidLimits),
+    @pipeline_parameters.collect(cursor(text), p, limits()) is Err(ForeignRoot),
+  )
+  assert_true(
+    @pipeline_parameters.collect(field(root, "b"), p, limits())
+    is Err(ForeignRoot),
+  )
+  assert_true(
+    @pipeline_parameters.collect(root, p, { ..limits(), max_work: -1, })
+    is Err(InvalidLimits),
   )
   let exact : @pipeline_parameters.Limits = {
     max_work: @pipeline_parameters.work(value),
@@ -152,10 +166,17 @@ test "direct operand text allowance is shared across steps" {
   let bytes = @pipeline_parameters.direct_text_bytes(value)
   assert_true(bytes > 0)
   assert_true(
-    @pipeline_parameters.collect(root, p, { ..limits(), max_direct_text_bytes: bytes, }) is Ok(_),
+    @pipeline_parameters.collect(root, p, {
+      ..limits(),
+      max_direct_text_bytes: bytes,
+    })
+    is Ok(_),
   )
   assert_true(
-    @pipeline_parameters.collect(root, p, { ..limits(), max_direct_text_bytes: bytes / 2, })
+    @pipeline_parameters.collect(root, p, {
+      ..limits(),
+      max_direct_text_bytes: bytes / 2,
+    })
     is Err(_),
   )
 }

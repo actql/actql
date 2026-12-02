@@ -114,7 +114,7 @@ pub fn accept_resident_dispatch(
   client : @http.Client,
   observation_url : String,
   delegation : @resident.ResidentSiteDelegation,
-  site_generation : Int,
+  site_generation : Int32,
   queue : @resident.ResidentAcceptedQueue,
   admission : ResidentRunAdmission,
   dispatch : @remote.RemotePollDispatch,
@@ -168,7 +168,7 @@ pub fn accept_resident_effect_source_dispatch(
   client : @http.Client,
   observation_url : String,
   delegation : @resident.ResidentSiteDelegation,
-  site_generation : Int,
+  site_generation : Int32,
   queue : @resident.ResidentAcceptedQueue,
   admission : ResidentRunAdmission,
   effect_limits : @host.ClientEffectComputationLimits,
@@ -248,7 +248,7 @@ fn retain_and_acknowledge_resident_dispatch(
   binding : @remote.RemoteInputBinding,
   materials : String,
   nonstartable : () -> Unit,
-  initial_catalog_use? : (
+  initial_catalog_use~ : (
     @resources.Ledger,
     @journal.NativeInitialCatalogUseEnvelope,
     Ref[@journal.NativeInitialCatalogUseCustody?],

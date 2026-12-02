@@ -25,7 +25,7 @@ pub fn capture_native_local_packaged_runtime_reply(
   source_sha : String,
   platform : String,
   manifest_sha256 : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> NativeLocalPackagedRuntimeReply {
   let (runtime, issue) = match
     open_native_local_packaged_runtime_in_original_read(
@@ -51,7 +51,7 @@ pub fn capture_native_local_packaged_runtime_in_host_resources_reply(
   source_sha : String,
   platform : String,
   manifest_sha256 : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> NativeLocalPackagedRuntimeReply {
   let (runtime, issue) = match
     open_native_local_packaged_runtime_in_original_host_resources(
@@ -136,7 +136,7 @@ pub fn NativeLocalPackagedRuntimeReply::original_runtime(
 ///|
 pub fn NativeLocalPackagedRuntimeReply::operation_tag(
   self : NativeLocalPackagedRuntimeReply,
-) -> Int {
+) -> Int32 {
   match self.operation {
     CapturePackagedRuntime => 1
     ObservePackagedRuntime => 2
@@ -149,7 +149,7 @@ pub fn NativeLocalPackagedRuntimeReply::operation_tag(
 /// cleanup pending. These tags describe results, not permission or final ACK.
 pub fn NativeLocalPackagedRuntimeReply::issue_family(
   self : NativeLocalPackagedRuntimeReply,
-) -> Int {
+) -> Int32 {
   local_packaged_runtime_issue_tag(self.issue)
 }
 
@@ -157,7 +157,7 @@ pub fn NativeLocalPackagedRuntimeReply::issue_family(
 // One closed transport projection for both original Runtime reply families.
 fn local_packaged_runtime_issue_tag(
   issue : NativeLocalPackagedRuntimeIssue?,
-) -> Int {
+) -> Int32 {
   match issue {
     None => 0
     Some(InvalidInput) => 1

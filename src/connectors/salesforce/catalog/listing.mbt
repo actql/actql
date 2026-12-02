@@ -2,12 +2,12 @@
 /// One bounded projection of Salesforce's authorized sObject listing. It is
 /// discovery material, not a static Connector Catalog or execution authority.
 pub(all) struct ListLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_resources : Int
-  max_selected : Int
-  max_name_units : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_resources : Int32
+  max_selected : Int32
+  max_name_units : Int32
 }
 
 ///|
@@ -21,7 +21,7 @@ pub struct ListedResource {
 ///|
 pub struct ResourceListing {
   selected : Array[ListedResource]
-  visible_count : Int
+  visible_count : Int32
   truncated : Bool
   response_sha256 : String
 }

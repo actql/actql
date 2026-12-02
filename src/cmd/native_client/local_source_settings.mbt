@@ -23,7 +23,7 @@ fn source_object(
 fn source_integer(
   object : @decode.ObjectView,
   name : String,
-  maximum? : Int64 = 2147483647L,
+  maximum~ : Int64 = 2147483647L,
 ) -> Int64 raise ClientStop {
   guard @decode.safe_integer(source_setting(object, name)) is Ok(value) &&
     value >= 0L &&
@@ -37,7 +37,7 @@ fn source_integer(
 fn source_count(
   object : @decode.ObjectView,
   name : String,
-) -> Int raise ClientStop {
+) -> Int32 raise ClientStop {
   source_integer(object, name).to_int()
 }
 
@@ -106,7 +106,7 @@ fn source_rates(
       slots.length() <= 8 else {
       stop("InvalidLocalSourceInstallation")
     }
-    let numbers : Array[Int] = []
+    let numbers : Array[Int32] = []
     for slot in slots {
       guard @decode.safe_integer(slot) is Ok(value) &&
         value >= 0L &&

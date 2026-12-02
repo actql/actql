@@ -1,10 +1,10 @@
 ///|
 fn effect_binding_inputs(
   effects : String,
-  reference_nullable? : Bool? = None,
-  amount_nullable? : Bool = false,
-  amount_type? : @contract.Contract? = None,
-  header_work? : Int = 32,
+  reference_nullable~ : Bool? = None,
+  amount_nullable~ : Bool = false,
+  amount_type~ : @contract.Contract? = None,
+  header_work~ : Int32 = 32,
 ) -> (@stage_results.Checked, @syntax.EffectHeaders) {
   let fields = if reference_nullable is Some(_) {
     "[\"amount\",\"ref\"]"
@@ -32,23 +32,44 @@ test "Effect Result bindings retain exact Stage definitions and budget" {
   let bindings = @stage_results.bind_effect_results(headers, checked, 12).unwrap()
   assert_eq(@stage_results.effect_result_binding_count(bindings), 4)
   assert_eq(@stage_results.effect_result_bindings_work(bindings), 12)
-  assert_true(physical_equal(@stage_results.effect_result_bindings_owner(bindings), checked))
-  assert_true(physical_equal(@stage_results.effect_result_bindings_headers(bindings), headers))
+  assert_true(
+    physical_equal(
+      @stage_results.effect_result_bindings_owner(bindings),
+      checked,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @stage_results.effect_result_bindings_headers(bindings),
+      headers,
+    ),
+  )
   for index in 0..<4 {
     let binding = @stage_results.effect_result_binding_at(bindings, index).unwrap()
     let header = @stage_results.effect_result_binding_header(binding)
-    let stage = @stage_results.stage_at(checked, @syntax.effect_header_stage(header)).unwrap()
+    let stage = @stage_results.stage_at(
+      checked,
+      @syntax.effect_header_stage(header),
+    ).unwrap()
     let expected = @results.lookup(stage, "r").unwrap()
     assert_true(
-      physical_equal(@stage_results.effect_result_binding_result(binding).unwrap(), expected),
+      physical_equal(
+        @stage_results.effect_result_binding_result(binding).unwrap(),
+        expected,
+      ),
     )
   }
   let update = @stage_results.effect_result_binding_at(bindings, 0).unwrap()
   assert_eq(@stage_results.effect_result_field_binding_count(update), 2)
   let selector = @stage_results.effect_result_field_binding_at(update, 0).unwrap()
-  assert_eq(@stage_results.effect_result_field_binding_role(selector), EffectSelector)
   assert_eq(
-    @schema.field_reference_name(@stage_results.effect_result_field_binding_field(selector)),
+    @stage_results.effect_result_field_binding_role(selector),
+    EffectSelector,
+  )
+  assert_eq(
+    @schema.field_reference_name(
+      @stage_results.effect_result_field_binding_field(selector),
+    ),
     "amount",
   )
   assert_eq(
@@ -98,10 +119,19 @@ test "Effect Result bindings reject absent selector and value fields" {
       "\"}}}}}"
     let (checked, headers) = effect_binding_inputs(effects)
     let issue = @stage_results.bind_effect_results(headers, checked, 10).unwrap_err()
-    assert_eq(@stage_results.effect_result_binding_issue_kind(issue), MissingField)
+    assert_eq(
+      @stage_results.effect_result_binding_issue_kind(issue),
+      MissingField,
+    )
     assert_eq(@stage_results.effect_result_binding_issue_stage(issue), 0)
-    assert_eq(@stage_results.effect_result_binding_issue_effect(issue), "update")
-    assert_eq(@stage_results.effect_result_binding_issue_field(issue), Some("missing"))
+    assert_eq(
+      @stage_results.effect_result_binding_issue_effect(issue),
+      "update",
+    )
+    assert_eq(
+      @stage_results.effect_result_binding_issue_field(issue),
+      Some("missing"),
+    )
   }
 }
 
@@ -142,7 +172,9 @@ test "Effect Result bindings retain command target and input field types" {
   let target = @stage_results.effect_result_field_binding_at(first, 0).unwrap()
   assert_eq(
     @contract.nonnull_resource_ref_kind(
-      @schema.field_contract(@stage_results.effect_result_field_binding_field(target)),
+      @schema.field_contract(
+        @stage_results.effect_result_field_binding_field(target),
+      ),
     ),
     Some("crm/account"),
   )
@@ -159,8 +191,14 @@ test "Effect Result bindings reject numeric or nullable command targets" {
       reference_nullable=Some(nullable),
     )
     let issue = @stage_results.bind_effect_results(headers, checked, 6).unwrap_err()
-    assert_eq(@stage_results.effect_result_binding_issue_kind(issue), InvalidCommandTarget)
-    assert_eq(@stage_results.effect_result_binding_issue_field(issue), Some(field))
+    assert_eq(
+      @stage_results.effect_result_binding_issue_kind(issue),
+      InvalidCommandTarget,
+    )
+    assert_eq(
+      @stage_results.effect_result_binding_issue_field(issue),
+      Some(field),
+    )
   }
 }
 
@@ -177,8 +215,14 @@ test "Effect Result bindings cover match, upsert, and command inputs" {
       reference_nullable=Some(false),
     )
     let issue = @stage_results.bind_effect_results(headers, checked, 8).unwrap_err()
-    assert_eq(@stage_results.effect_result_binding_issue_kind(issue), MissingField)
-    assert_eq(@stage_results.effect_result_binding_issue_field(issue), Some("missing"))
+    assert_eq(
+      @stage_results.effect_result_binding_issue_kind(issue),
+      MissingField,
+    )
+    assert_eq(
+      @stage_results.effect_result_binding_issue_field(issue),
+      Some("missing"),
+    )
   }
 }
 
@@ -201,7 +245,10 @@ test "Effect tuple binding retains each target component and the same repeated R
     let effect = @stage_results.effect_result_binding_at(bindings, 0).unwrap()
     let first = @stage_results.effect_result_field_binding_at(effect, 0).unwrap()
     let second = @stage_results.effect_result_field_binding_at(effect, 1).unwrap()
-    assert_eq(@stage_results.effect_result_field_binding_role(first), EffectTupleSelector("a"))
+    assert_eq(
+      @stage_results.effect_result_field_binding_role(first),
+      EffectTupleSelector("a"),
+    )
     assert_eq(
       @stage_results.effect_result_field_binding_role(second),
       EffectTupleSelector("b"),
@@ -229,7 +276,10 @@ test "Effect tuple binding retains each target component and the same repeated R
       header_work=64,
     )
     let issue = @stage_results.bind_effect_results(bad_headers, bad, 12).unwrap_err()
-    assert_eq(@stage_results.effect_result_binding_issue_field(issue), Some("other"))
+    assert_eq(
+      @stage_results.effect_result_binding_issue_field(issue),
+      Some("other"),
+    )
   }
 }
 
@@ -240,7 +290,9 @@ test "literal create has no Result owner and cannot gain field authority" {
   let bindings = @stage_results.bind_effect_results(headers, checked, 2).unwrap()
   assert_eq(@stage_results.effect_result_binding_count(bindings), 2)
   assert_true(
-    @stage_results.effect_result_binding_result(@stage_results.effect_result_binding_at(bindings, 0).unwrap())
+    @stage_results.effect_result_binding_result(
+      @stage_results.effect_result_binding_at(bindings, 0).unwrap(),
+    )
     is None,
   )
   assert_eq(

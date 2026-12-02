@@ -2,12 +2,12 @@
 /// Coordinates refer to original input, before semantic normalization.
 #derive(Eq, Debug)
 pub(all) struct Position {
-  byte_offset : Int
-  scalar_offset : Int
-  utf16_offset : Int
-  line : Int
-  scalar_column : Int
-  utf16_column : Int
+  byte_offset : Int32
+  scalar_offset : Int32
+  utf16_offset : Int32
+  line : Int32
+  scalar_column : Int32
+  utf16_column : Int32
 }
 
 ///|
@@ -33,7 +33,7 @@ struct Document {
   identity : Ref[Unit]
   path : String
   positions : Array[Position]
-  bytes : Int
+  bytes : Int32
 }
 
 ///|
@@ -49,8 +49,8 @@ struct Origin {
 /// Bound the original bytes before allocating the scalar-boundary index.
 pub fn document(
   text : String,
-  max_bytes : Int,
-  source_path? : String = "<generated>",
+  max_bytes : Int32,
+  source_path~ : String = "<generated>",
 ) -> Result[Document, Issue] {
   if max_bytes < 0 || max_bytes == 2147483647 {
     return Err(InvalidLimit)
@@ -116,8 +116,8 @@ pub fn document(
 ///|
 pub fn document_bytes(
   bytes : Bytes,
-  max_bytes : Int,
-  source_path? : String = "<generated>",
+  max_bytes : Int32,
+  source_path~ : String = "<generated>",
 ) -> Result[Document, Issue] {
   if max_bytes < 0 || max_bytes == 2147483647 {
     return Err(InvalidLimit)
@@ -132,12 +132,12 @@ pub fn document_bytes(
 }
 
 ///|
-pub fn input_bytes(source : Document) -> Int {
+pub fn input_bytes(source : Document) -> Int32 {
   source.bytes
 }
 
 ///|
-pub fn position(source : Document, byte_offset : Int) -> Position? {
+pub fn position(source : Document, byte_offset : Int32) -> Position? {
   let mut lo = 0
   let mut hi = source.positions.length()
   while lo < hi {
@@ -160,9 +160,9 @@ pub fn position(source : Document, byte_offset : Int) -> Position? {
 ///|
 pub fn range(
   source : Document,
-  start_byte : Int,
-  end_byte : Int,
-  kind? : Kind = Authored,
+  start_byte : Int32,
+  end_byte : Int32,
+  kind~ : Kind = Authored,
 ) -> Result[Origin, Issue] {
   if end_byte < start_byte {
     return Err(InvalidRange)
@@ -196,7 +196,7 @@ pub fn range(
 pub fn validate_span(
   source : Document,
   span : @span.Span,
-  kind? : Kind = Authored,
+  kind~ : Kind = Authored,
 ) -> Result[Origin, Issue] {
   match range(source, span.start_byte, span.end_byte, kind~) {
     Ok(origin) if origin.span == span => Ok(origin)

@@ -1,5 +1,5 @@
 ///|
-fn project_geometry_zero_array(count : Int) -> String {
+fn project_geometry_zero_array(count : Int32) -> String {
   let body = StringBuilder()
   body.write_string("[")
   for index in 0..<count {
@@ -13,7 +13,7 @@ fn project_geometry_zero_array(count : Int) -> String {
 }
 
 ///|
-fn project_geometry_locators(count : Int) -> String {
+fn project_geometry_locators(count : Int32) -> String {
   let body = StringBuilder()
   body.write_string("{")
   for index in 0..<count {

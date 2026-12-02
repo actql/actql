@@ -12,7 +12,10 @@ test "retained complete Run limits keep the independent identity and exact geome
     @run_publication.publication_contract_identity(contract),
     "sha256:4a288ff6406340fbcf51438ee9f493b1cb32c8d804be16cab0774cdbdfe3484f",
   )
-  assert_eq(@run_publication.publication_contract_check_limits(contract, 643, 11, 1), Ok(()))
+  assert_eq(
+    @run_publication.publication_contract_check_limits(contract, 643, 11, 1),
+    Ok(()),
+  )
   assert_eq(
     @run_publication.publication_contract_check_limits(contract, 642, 11, 1),
     Err(Encoding),
@@ -23,7 +26,9 @@ test "retained complete Run limits keep the independent identity and exact geome
   )
   for (bytes, nodes, depth) in [(0, 11, 1), (643, 0, 1), (643, 11, 0)] {
     assert_eq(
-      @run_publication.publication_contract_check_limits(contract, bytes, nodes, depth),
+      @run_publication.publication_contract_check_limits(
+        contract, bytes, nodes, depth,
+      ),
       Err(InvalidLimits),
     )
   }
@@ -40,9 +45,14 @@ test "restored contract limits count canonical UTF8 bytes instead of String unit
   ).unwrap()
   let wire = @run_publication.publication_contract_json(contract)
   // Replace five ASCII scope bytes by six UTF-8 bytes (three UTF-16 units).
-  let restored = @run_publication.admit_publication_contract("run_definition", wire, 8192, 64, 4).unwrap()
+  let restored = @run_publication.admit_publication_contract(
+    "run_definition", wire, 8192, 64, 4,
+  ).unwrap()
   for value in [contract, restored] {
-    assert_eq(@run_publication.publication_contract_check_limits(value, 644, 11, 1), Ok(()))
+    assert_eq(
+      @run_publication.publication_contract_check_limits(value, 644, 11, 1),
+      Ok(()),
+    )
     assert_eq(
       @run_publication.publication_contract_check_limits(value, 643, 11, 1),
       Err(Encoding),
@@ -64,7 +74,10 @@ test "a retained larger admission cannot borrow a smaller child wire bound" {
     @run_publication.publication_contract_check_limits(large, 65536, 4096, 64),
     Err(Encoding),
   )
-  assert_eq(@run_publication.publication_contract_check_limits(large, 131072, 4096, 64), Ok(()))
+  assert_eq(
+    @run_publication.publication_contract_check_limits(large, 131072, 4096, 64),
+    Ok(()),
+  )
 }
 
 ///|
@@ -85,17 +98,27 @@ test "retained container depth matches the existing external reader" {
     @run_publication.publication_contract_identity(manifest),
     "sha256:316b1059d931be7a41fd71f622fdd314d402f41051a195dcfe4f43b306941523",
   )
-  assert_eq(@run_publication.publication_contract_check_limits(manifest, 8192, 6, 2), Ok(()))
+  assert_eq(
+    @run_publication.publication_contract_check_limits(manifest, 8192, 6, 2),
+    Ok(()),
+  )
   assert_eq(
     @run_publication.publication_contract_check_limits(manifest, 8192, 6, 1),
     Err(Encoding),
   )
   assert_true(
-    @run_publication.admit_publication_contract("result_manifest", wire, 8192, 6, 1)
+    @run_publication.admit_publication_contract(
+      "result_manifest", wire, 8192, 6, 1,
+    )
     is Err(InvalidWire),
   )
-  let restored = @run_publication.admit_publication_contract("result_manifest", wire, 8192, 6, 2).unwrap()
-  assert_eq(@run_publication.publication_contract_check_limits(restored, 8192, 6, 2), Ok(()))
+  let restored = @run_publication.admit_publication_contract(
+    "result_manifest", wire, 8192, 6, 2,
+  ).unwrap()
+  assert_eq(
+    @run_publication.publication_contract_check_limits(restored, 8192, 6, 2),
+    Ok(()),
+  )
   assert_eq(
     @run_publication.publication_contract_check_limits(restored, 8192, 6, 1),
     Err(Encoding),

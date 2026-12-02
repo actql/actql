@@ -199,10 +199,10 @@ test "ORDER windows reject DISTINCT-owned calls and named windows precisely" {
     is Err(
       {
         issue: @query.Syntax(
-          "Analytic ORDER BY is not allowed after SELECT DISTINCT"
+          "Analytic ORDER BY is not allowed after SELECT DISTINCT",
         ),
         ..
-      }
+      },
     ),
   )
   assert_true(
@@ -211,7 +211,7 @@ test "ORDER windows reject DISTINCT-owned calls and named windows precisely" {
       syntax_limits(),
     )
     is Err(
-      { issue: @query.Syntax("Named window is not allowed in ORDER BY"), .. }
+      { issue: @query.Syntax("Named window is not allowed in ORDER BY"), .. },
     ),
   )
   assert_true(

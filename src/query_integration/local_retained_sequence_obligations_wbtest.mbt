@@ -1,7 +1,7 @@
 ///|
 fn check_retained_sequence_offer(
   registered : Bool,
-  suffix? : Bool = false,
+  suffix~ : Bool = false,
 ) -> Unit raise {
   let (run, issuer) = captured_graph_fixture(
     local_values_sequence_chain=true,

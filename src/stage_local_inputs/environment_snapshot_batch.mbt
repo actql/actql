@@ -10,7 +10,7 @@ priv struct LocalSnapshotBatchConstruction {
 fn local_snapshot_original_member(
   read : LocalEnvironmentPreparation,
   original : LocalEnvironmentArguments,
-  index : Int,
+  index : Int32,
 ) -> @environment.Member {
   match read.snapshot_batch {
     Some(batch) => batch.members[index]

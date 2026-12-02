@@ -70,11 +70,16 @@ test "checked Command input retains exact typed Result and literal children" {
   assert_true(valid_arguments.val)
   assert_eq(calls.val, 1)
   assert_true(
-    physical_equal(@stage_results.effect_command_checked_input_binding(input), binding),
+    physical_equal(
+      @stage_results.effect_command_checked_input_binding(input),
+      binding,
+    ),
   )
   assert_eq(@stage_results.effect_command_checked_input_row_index(input), 7)
   assert_eq(@stage_results.effect_command_checked_input_field_count(input), 2)
-  let (name, actual) = @stage_results.effect_command_checked_input_field_at(input, 0).unwrap()
+  let (name, actual) = @stage_results.effect_command_checked_input_field_at(
+    input, 0,
+  ).unwrap()
   assert_eq(name, "a")
   assert_true(physical_equal(actual, source))
   assert_true(
@@ -83,7 +88,9 @@ test "checked Command input retains exact typed Result and literal children" {
       literal,
     ),
   )
-  assert_true(@stage_results.effect_command_checked_input_field_at(input, 2) is None)
+  assert_true(
+    @stage_results.effect_command_checked_input_field_at(input, 2) is None,
+  )
   assert_eq(checked_command_wire(input), "{\"a\":null,\"z\":false}")
 }
 
@@ -167,41 +174,53 @@ test "checked Command input preserves optional omission explicit NULL and empty 
 test "checked Command input bounds complete composite work nodes text and depth" {
   let (binding, source, _) = checked_command_fixture()
   let calls = Ref(0)
-  let read = fn(_ : String, _ : Int, _ : @value.Limits) {
+  let read = fn(_ : String, _ : Int32, _ : @value.Limits) {
     calls.val += 1
     Some((source, 1, 1, 0))
   }
   assert_true(
-    @stage_results.project_effect_command_checked_input(binding, 0, read, 1, 10000, {
-      max_nodes: 20,
-      max_depth: 4,
-      max_text_bytes: 100,
-    })
+    @stage_results.project_effect_command_checked_input(
+      binding,
+      0,
+      read,
+      1,
+      10000,
+      { max_nodes: 20, max_depth: 4, max_text_bytes: 100, },
+    )
     is Err(FieldLimit),
   )
   assert_true(
-    @stage_results.project_effect_command_checked_input(binding, 0, read, 2, 0, {
-      max_nodes: 20,
-      max_depth: 4,
-      max_text_bytes: 100,
-    })
+    @stage_results.project_effect_command_checked_input(
+      binding,
+      0,
+      read,
+      2,
+      0,
+      { max_nodes: 20, max_depth: 4, max_text_bytes: 100, },
+    )
     is Err(WorkLimit),
   )
   assert_eq(calls.val, 0)
   assert_true(
-    @stage_results.project_effect_command_checked_input(binding, 0, read, 2, 10000, {
-      max_nodes: 2,
-      max_depth: 4,
-      max_text_bytes: 100,
-    })
+    @stage_results.project_effect_command_checked_input(
+      binding,
+      0,
+      read,
+      2,
+      10000,
+      { max_nodes: 2, max_depth: 4, max_text_bytes: 100, },
+    )
     is Err(ValueLimit),
   )
   assert_true(
-    @stage_results.project_effect_command_checked_input(binding, 0, read, 2, 10000, {
-      max_nodes: 3,
-      max_depth: 4,
-      max_text_bytes: 1,
-    })
+    @stage_results.project_effect_command_checked_input(
+      binding,
+      0,
+      read,
+      2,
+      10000,
+      { max_nodes: 3, max_depth: 4, max_text_bytes: 1, },
+    )
     is Err(ValueLimit),
   )
   let nested = command_row_binding(
@@ -223,10 +242,13 @@ test "checked Command input bounds complete composite work nodes text and depth"
     )
     is Err(ValueLimit),
   )
-  let exact = @stage_results.project_effect_command_checked_input(binding, 0, read, 2, 10000, {
-    max_nodes: 3,
-    max_depth: 1,
-    max_text_bytes: 2,
-  }).unwrap()
+  let exact = @stage_results.project_effect_command_checked_input(
+    binding,
+    0,
+    read,
+    2,
+    10000,
+    { max_nodes: 3, max_depth: 1, max_text_bytes: 2, },
+  ).unwrap()
   assert_eq(checked_command_wire(exact), "{\"a\":null,\"z\":false}")
 }

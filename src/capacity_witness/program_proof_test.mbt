@@ -25,7 +25,11 @@ test "Program proof forms bind identities and retain repeated inputs" {
   ]
   for fixture in fixtures {
     let (proof, wire, expected, count, has_program) = fixture
-    let limits : @capacity_witness.Limits = { max_bytes: 10000, max_nodes: 100, max_depth: 10, }
+    let limits : @capacity_witness.Limits = {
+      max_bytes: 10000,
+      max_nodes: 100,
+      max_depth: 10,
+    }
     let witness = @capacity_witness.admit(@utf8.encode(wire), expected, limits).unwrap()
     let bytes = @utf8.encode(proof)
     let claim = @capacity_witness.bind_program_proof(bytes, witness, limits).unwrap()
@@ -46,10 +50,16 @@ test "Program proof forms bind identities and retain repeated inputs" {
       is Err(BudgetExceeded),
     )
     assert_true(
-      @capacity_witness.bind_program_proof(bytes, witness, { ..limits, max_depth: 1, })
+      @capacity_witness.bind_program_proof(bytes, witness, {
+        ..limits,
+        max_depth: 1,
+      })
       is Err(BudgetExceeded),
     )
-    assert_eq(@capacity_witness.cid(@capacity_witness.program_proof_witness(claim)), expected)
+    assert_eq(
+      @capacity_witness.cid(@capacity_witness.program_proof_witness(claim)),
+      expected,
+    )
     assert_eq(@capacity_witness.program_proof_input_count(claim), count)
     assert_eq(@capacity_witness.program_proof_input_at(claim, count), None)
     assert_eq(@capacity_witness.program_proof_input_at(claim, -1), None)
@@ -84,15 +94,24 @@ test "Program proof forms bind identities and retain repeated inputs" {
       is Err(BudgetExceeded),
     )
     assert_true(
-      @capacity_witness.bind_program_proof(bytes, witness, { ..limits, max_nodes: 0, })
+      @capacity_witness.bind_program_proof(bytes, witness, {
+        ..limits,
+        max_nodes: 0,
+      })
       is Err(BudgetExceeded),
     )
     assert_true(
-      @capacity_witness.bind_program_proof(bytes, witness, { ..limits, max_depth: 0, })
+      @capacity_witness.bind_program_proof(bytes, witness, {
+        ..limits,
+        max_depth: 0,
+      })
       is Err(BudgetExceeded),
     )
     assert_true(
-      @capacity_witness.bind_program_proof(bytes, witness, { ..limits, max_bytes: -1, })
+      @capacity_witness.bind_program_proof(bytes, witness, {
+        ..limits,
+        max_bytes: -1,
+      })
       is Err(InvalidLimits),
     )
   }
@@ -206,9 +225,14 @@ test "Program proof binding rejects self-consistent foreign and noncanonical cla
   ]
   for fixture in fixtures {
     let (proof, wire, expected, issue) = fixture
-    let limits : @capacity_witness.Limits = { max_bytes: 10000, max_nodes: 100, max_depth: 10, }
+    let limits : @capacity_witness.Limits = {
+      max_bytes: 10000,
+      max_nodes: 100,
+      max_depth: 10,
+    }
     let witness = @capacity_witness.admit(@utf8.encode(wire), expected, limits).unwrap()
-    match @capacity_witness.bind_program_proof(@utf8.encode(proof), witness, limits) {
+    match
+      @capacity_witness.bind_program_proof(@utf8.encode(proof), witness, limits) {
       Err(actual) => assert_eq(actual, issue)
       Ok(_) => fail("invalid proof accepted")
     }

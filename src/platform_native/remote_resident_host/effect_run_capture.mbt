@@ -33,13 +33,13 @@ pub fn ResidentSourceCompute::capture_effect_run(
   local_sources : Array[@publication.CapturedLocalEffectSourceEvidence],
   inventory : @publication.CapturedEffectDependencyInventory,
   authoring : @publication.RunEvidenceValue,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
-  progress? : (ResidentEffectRunCapturePhase, Int64, Int64) -> Unit = (_, _, _) => {
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
+  progress~ : (ResidentEffectRunCapturePhase, Int64, Int64) -> Unit = (_, _, _) => {
     ()
   },
 ) -> Result[@publication.PublicationContract, ResidentEffectRunCaptureIssue] {

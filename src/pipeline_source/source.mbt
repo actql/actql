@@ -12,10 +12,10 @@ pub(all) enum Issue {
 struct Steps {
   owner : @collection.Collected
   source : @decode.Cursor
-  expressions : Map[Int, @expression.Expression]
-  annotations : Map[Int, Bool]
-  identifiers : Map[Int, String]
-  work : Int
+  expressions : Map[Int32, @expression.Expression]
+  annotations : Map[Int32, Bool]
+  identifiers : Map[Int32, String]
+  work : Int32
 }
 
 ///|
@@ -25,11 +25,11 @@ priv suberror Stop {
 
 ///|
 priv struct Budget {
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
-fn spend(b : Budget, n : Int) -> Unit raise Stop {
+fn spend(b : Budget, n : Int32) -> Unit raise Stop {
   if n > b.remaining {
     raise Stop(WorkLimit)
   }
@@ -40,7 +40,7 @@ fn spend(b : Budget, n : Int) -> Unit raise Stop {
 fn text(
   b : Budget,
   value : String,
-  identifier? : Bool = false,
+  identifier~ : Bool = false,
 ) -> Unit raise Stop {
   spend(b, value.length())
   if identifier && @canonical.normalize_nfc_lf(value) != Ok(value) {
@@ -54,16 +54,16 @@ fn text(
 /// This is not completion, lowering or a complete stage semantic envelope.
 pub fn prepare(
   owner : @collection.Collected,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[Steps, Issue] {
   if max_work < 0 {
     return Err(InvalidLimits)
   }
   let b : Budget = { remaining: max_work, }
   let source = @pipeline.source(@collection.pipeline(owner))
-  let expressions : Map[Int, @expression.Expression] = Map([])
-  let annotations : Map[Int, Bool] = Map([])
-  let identifiers : Map[Int, String] = Map([])
+  let expressions : Map[Int32, @expression.Expression] = Map([])
+  let annotations : Map[Int32, Bool] = Map([])
+  let identifiers : Map[Int32, String] = Map([])
   try {
     let slots = @collection.expressions(owner)
     spend(b, @pipeline.expression_slot_count(slots))
@@ -162,9 +162,9 @@ pub fn prepare(
 ///|
 priv enum Frame {
   Value(@decode.Cursor)
-  ArrayRest(@decode.Cursor, Int, Int)
-  ObjectRest(Array[(String, @decode.Cursor)], Int)
-  CensusObjectRest(@decode.Cursor, Int, Int)
+  ArrayRest(@decode.Cursor, Int32, Int32)
+  ObjectRest(Array[(String, @decode.Cursor)], Int32)
+  CensusObjectRest(@decode.Cursor, Int32, Int32)
 }
 
 ///|
@@ -264,6 +264,6 @@ pub fn collection(steps : Steps) -> @collection.Collected {
 }
 
 ///|
-pub fn work(steps : Steps) -> Int {
+pub fn work(steps : Steps) -> Int32 {
   steps.work
 }

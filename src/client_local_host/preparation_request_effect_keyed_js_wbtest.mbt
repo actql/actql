@@ -2,10 +2,10 @@
 // Actual Request check/compiler and declared-file Source profile. There is no
 // Model node/provider or physical Source execution in this component fixture.
 fn request_source_keyed_graph_fixture(
-  generic? : Bool = false,
+  generic~ : Bool = false,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientEffectComputation,
   @publication_host.ClientKeyedAcquisition,
   ClientInstalledSequenceContracts,
@@ -239,7 +239,9 @@ test "generic Source-only Effect Request refuses a foreign acquisition before co
     input,
   ).unwrap()
   assert_true(
-    (Ok(prepare_request_effect_keyed_plan(parent, input, foreign, contracts, [])) catch {
+    (Ok(
+      prepare_request_effect_keyed_plan(parent, input, foreign, contracts, []),
+    ) catch {
       issue => Err(issue)
     })
     is Err(Preparation(ForeignOriginal)),
@@ -260,7 +262,7 @@ test "generic Source-only Effect Request refuses a foreign acquisition before co
 // Actual Request, generic Graph, selected Plan and original compiled binding.
 // Empty physical ports are explicit; this is not File/STORE IO acceptance.
 fn request_generic_keyed_bound_parent_fixture() -> (
-  ClientRequestPreparation[Array[Int]],
+  ClientRequestPreparation[Array[Int32]],
   ClientInstalledManagedRun,
   ClientInstalledEffectManagedPlan,
 ) raise {

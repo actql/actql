@@ -1,6 +1,6 @@
 ///|
 fn direct_policy_fixture(
-  defaulted? : Bool = false,
+  defaulted~ : Bool = false,
 ) -> (@sourceviews.ParameterizedRequest, SourceResponsePolicy) raise {
   let text =
     #|{"version":"actql/0.1","id":"direct","stages":[{"id":"s","inputs":{"remote":{"connector":"crm/main","resource":"r","request":{"id":1,"tenant":null}}},"steps":[],"results":{"out":{}}}],"results":{"out":{"from":{"stage":"s","result":"out"}}}}

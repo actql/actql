@@ -245,14 +245,14 @@ pub fn publication_strategy(value : ResultPublication) -> @publication.Strategy 
 }
 
 ///|
-pub fn publication_term_count(value : ResultPublication) -> Int {
+pub fn publication_term_count(value : ResultPublication) -> Int32 {
   value.decision.terms.length()
 }
 
 ///|
 pub fn publication_term_at(
   value : ResultPublication,
-  index : Int,
+  index : Int32,
 ) -> @publication.Term? {
   value.decision.terms.get(index)
 }

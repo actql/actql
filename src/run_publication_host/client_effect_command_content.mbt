@@ -17,12 +17,12 @@ pub(all) enum ClientEffectCommandContentIssue {
 fn read_client_effect_command_content_reference(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : ClientEffectLocalResultArtifact,
-  row : Int,
+  row : Int32,
   input_name : String,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[@values.ReferenceValue, ClientEffectCommandContentIssue] {
   if row < 0 || max_fields < 0 || max_work < 0 {
     return Err(InvalidLimits)
@@ -105,10 +105,10 @@ fn read_client_effect_command_content_reference(
 pub fn prepare_client_effect_command_content_artifact(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : ClientEffectLocalResultArtifact,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[Unit, ClientEffectCommandContentIssue] {
   if max_fields < 0 || max_work < 0 {
     return Err(InvalidLimits)
@@ -182,7 +182,7 @@ pub fn prepare_client_effect_command_content_artifact(
 /// The caller keeps the input pin while false and retries the same Artifact.
 pub fn advance_release_client_effect_command_content_artifact(
   artifact : ClientEffectLocalResultArtifact,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool {
   match artifact.content_references {
     None => true
@@ -205,13 +205,13 @@ priv struct ClientEffectCommandContentOriginal {
   mut view : ClientEffectCommandContent?
   owner : PreparedClientEffectComputation
   inputs : @strategy.CapturedEffectInputs
-  member_index : Int
+  member_index : Int32
   artifact : ClientEffectLocalResultArtifact
-  row : Int
+  row : Int32
   input_name : String
   reference : @values.ReferenceValue
-  max_fields : Int
-  max_work : Int
+  max_fields : Int32
+  max_work : Int32
 }
 
 ///|
@@ -226,12 +226,12 @@ struct ClientEffectCommandContent {
 pub fn borrow_client_effect_command_content(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : ClientEffectLocalResultArtifact,
-  row : Int,
+  row : Int32,
   input_name : String,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[ClientEffectCommandContent, ClientEffectCommandContentIssue] {
   read_client_effect_command_content_reference(
     owner, inputs, member_index, artifact, row, input_name, max_fields, max_work,
@@ -288,9 +288,9 @@ pub fn client_effect_command_content_matches(
   value : ClientEffectCommandContent,
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : ClientEffectLocalResultArtifact,
-  row : Int,
+  row : Int32,
   input_name : String,
 ) -> Bool {
   guard value.original is Some(original) else { return false }

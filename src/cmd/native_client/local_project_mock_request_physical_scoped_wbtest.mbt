@@ -5,8 +5,8 @@ priv struct NativeMockReadmeRequestFacility {
   arena : @initial_arena.InstalledArenaHost
   domain : @initial_arena.InstalledArenaDomain
   physical : @initial_arena.InstalledArenaRetainedExecution
-  parent : @local_values.ClientRequestPreparation[Array[Int]]
-  input : Array[Int]
+  parent : @local_values.ClientRequestPreparation[Array[Int32]]
+  input : Array[Int32]
   mut run : @local_values.ClientInstalledManagedRun?
 }
 
@@ -325,7 +325,10 @@ fn native_mock_readme_static_explain(
     Ok(_) => ()
   }
   let kind = @local_values.finish_request_checked_computation(
-    facility.parent, facility.input, environment, publication,
+    facility.parent,
+    facility.input,
+    environment,
+    publication,
   ) catch {
     issue =>
       return Some(
@@ -352,13 +355,14 @@ fn native_mock_readme_static_explain(
   let occurrences = @run_host.prepared_client_effect_infer_occurrences(prepared).unwrap()
   assert_eq(occurrences.length(), 1)
   guard original.prepare_request_models(
-    facility.parent,
-    facility.input,
-    kind=@local_values.Effect,
-    occurrences,
-    environment,
-    contracts,
-  ) is ModelsPrepared(models) else {
+      facility.parent,
+      facility.input,
+      kind=@local_values.Effect,
+      occurrences,
+      environment,
+      contracts,
+    )
+    is ModelsPrepared(models) else {
     fail("expected the original Model plan")
   }
   let result = Ok(
@@ -403,13 +407,13 @@ fn native_mock_readme_request_payload(
   effect_compilation : Bool,
   effect_source_inputs : Bool,
   content_join : Bool,
-  check_policy? : Bool = false,
-  authored_predicate? : Bool = false,
-  effect_result_source? : Bool = false,
-  effect_recipe? : Bool = false,
-  effect_material_restore? : Bool = false,
-  effect_prepared_restore? : Bool = false,
-  static_explain? : Bool = false,
+  check_policy~ : Bool = false,
+  authored_predicate~ : Bool = false,
+  effect_result_source~ : Bool = false,
+  effect_recipe~ : Bool = false,
+  effect_material_restore~ : Bool = false,
+  effect_prepared_restore~ : Bool = false,
+  static_explain~ : Bool = false,
 ) -> String? raise {
   facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
   if static_explain {
@@ -996,17 +1000,17 @@ fn native_mock_readme_request_in_metadata_read(
   metadata : @initial_arena.InstalledArenaHost,
   read : @initial_arena.InstalledArenaOriginalRead,
   facility : NativeMockReadmeRequestFacility,
-  effect_compilation? : Bool = false,
-  effect_source_inputs? : Bool = false,
-  content_join? : Bool = false,
-  static_policy? : Bool = false,
-  authored_predicate? : Bool = false,
-  effect_result_source? : Bool = false,
-  effect_recipe? : Bool = false,
-  effect_material_restore? : Bool = false,
-  effect_prepared_restore? : Bool = false,
-  static_explain? : Bool = false,
-  static_lookup_metadata? : Bool = true,
+  effect_compilation~ : Bool = false,
+  effect_source_inputs~ : Bool = false,
+  content_join~ : Bool = false,
+  static_policy~ : Bool = false,
+  authored_predicate~ : Bool = false,
+  effect_result_source~ : Bool = false,
+  effect_recipe~ : Bool = false,
+  effect_material_restore~ : Bool = false,
+  effect_prepared_restore~ : Bool = false,
+  static_explain~ : Bool = false,
+  static_lookup_metadata~ : Bool = true,
 ) -> String? raise {
   let original = native_project_mock_model_fixture(
     if content_join {
@@ -1577,9 +1581,9 @@ fn native_pure_file_request_payload(
   publication : @source_publication.PreparedPublishedQueryEnvironment,
   prepare_plan~ : Bool,
   prepared_control~ : Bool,
-  boundary? : Bool = false,
-  budget_refusal? : Bool = false,
-  query? : String? = None,
+  boundary~ : Bool = false,
+  budget_refusal~ : Bool = false,
+  query~ : String? = None,
 ) -> String? raise {
   facility.arena
   .enter_domain_retained_execution(facility.physical)
@@ -1743,7 +1747,7 @@ fn native_pure_file_request_payload(
               original_extent.1,
             )
             is Err(
-              @initial_resources.Resource(@initial_resources.RetentionLimit)
+              @initial_resources.Resource(@initial_resources.RetentionLimit),
             ),
           )
           assert_eq(@initial_resources.ledger_usage(physical), usage)
@@ -1932,11 +1936,11 @@ fn native_pure_file_request_in_metadata_read(
   metadata : @initial_arena.InstalledArenaHost,
   read : @initial_arena.InstalledArenaOriginalRead,
   facility : NativeMockReadmeRequestFacility,
-  prepare_plan? : Bool = false,
-  prepared_control? : Bool = false,
-  boundary? : Bool = false,
-  budget_refusal? : Bool = false,
-  query? : String? = None,
+  prepare_plan~ : Bool = false,
+  prepared_control~ : Bool = false,
+  boundary~ : Bool = false,
+  budget_refusal~ : Bool = false,
+  query~ : String? = None,
 ) -> String? raise {
   let original = native_project_mock_model_fixture("churn-risk")
   original
@@ -2050,7 +2054,8 @@ fn native_pure_file_capture_plan(
   ).native_file_route_value("retain original installed contracts")
   let selected_limits = Ok(
     @local_values.request_program_compilation_limits(
-      facility.parent, facility.input,
+      facility.parent,
+      facility.input,
     ),
   ) catch {
     issue => Err(issue)
@@ -2145,7 +2150,7 @@ fn command_request_query_diagnostic_fixture(
   assert_true(
     issue
     is Request(
-      QuerySyntax(Frontend(QuerySyntax({ issue: Syntax(_) | Lexical(_), .. })))
+      QuerySyntax(Frontend(QuerySyntax({ issue: Syntax(_) | Lexical(_), .. }))),
     ),
   )
   local_stop_submitted_preparation(issue) catch {
@@ -2195,7 +2200,7 @@ test "Native original Request parser failure retains invalid input after payload
 #derive(Debug)
 suberror NativeFilePreparedReserveDiagnostic {
   NativeFilePreparedReserveDiagnostic(
-    @initial_resources.ImportedChildLedgerIssue
+    @initial_resources.ImportedChildLedgerIssue,
   )
 }
 
@@ -4020,13 +4025,14 @@ test "Native leading DELETE compiles with the exact selected File and Model orig
     assets.ordered,
   ).unwrap()
   guard project.prepare_request_models(
-    facility.parent,
-    facility.input,
-    kind=@local_values.Effect,
-    @run_host.prepared_client_effect_infer_occurrences(prepared).unwrap(),
-    environment,
-    contracts,
-  ) is ModelsPrepared(models) else {
+      facility.parent,
+      facility.input,
+      kind=@local_values.Effect,
+      @run_host.prepared_client_effect_infer_occurrences(prepared).unwrap(),
+      environment,
+      contracts,
+    )
+    is ModelsPrepared(models) else {
     fail("expected the original Model plan")
   }
   let direct = @run_host.select_client_effect_direct_acquisition_occurrences(

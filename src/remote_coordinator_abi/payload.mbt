@@ -100,7 +100,7 @@ pub fn coordinator_payload_admit_durable_json(
 #export_name("coordinatorPayloadDurableRevision")
 pub fn coordinator_payload_durable_revision(
   durable : @payload.DurablePublicationPayloadRecord,
-) -> Int {
+) -> Int32 {
   @payload.durable_publication_payload_record_revision(durable)
 }
 
@@ -220,7 +220,7 @@ pub fn coordinator_payload_transition_durable_json(
 #export_name("coordinatorPayloadTransitionExpectedRevision")
 pub fn coordinator_payload_transition_expected_revision(
   transition : @payload.PublicationPayloadTransition,
-) -> Int {
+) -> Int32 {
   @payload.publication_payload_transition_expected_revision(transition)
 }
 

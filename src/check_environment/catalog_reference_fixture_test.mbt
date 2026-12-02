@@ -20,7 +20,7 @@ fn sealed_fixture(value : Json, self_field : String) -> String raise {
 fn mutate_reference_fixture(
   value : Json,
   path : Array[String],
-  index : Int,
+  index : Int32,
   replacement : Json?,
 ) -> Unit raise {
   let name = path[index]
@@ -43,25 +43,25 @@ fn mutate_reference_fixture(
 
 ///|
 fn reference_fixture(
-  path? : Array[String] = [],
-  replacement? : Json? = None,
-  misplaced? : Bool = false,
-  modes? : Int = 1,
-  policy_body? : Json? = None,
-  unused_policy? : Json? = None,
-  bodies? : Map[String, Json] = Map([]),
-  unused_value? : Json? = None,
-  unused_carrier? : Json? = None,
-  unused_facts? : Json? = None,
-  unused_pushdown? : Json? = None,
-  complete_view? : Bool = false,
-  native_batch? : String? = None,
-  carrier? : String = "relation",
-  acquisition_kind? : String = "scan",
-  acquisition_authority? : String = "read_metadata",
-  view_count? : Int = 1,
-  mappings? : Array[String] = [],
-  manifest? : String? = None,
+  path~ : Array[String] = [],
+  replacement~ : Json? = None,
+  misplaced~ : Bool = false,
+  modes~ : Int32 = 1,
+  policy_body~ : Json? = None,
+  unused_policy~ : Json? = None,
+  bodies~ : Map[String, Json] = Map([]),
+  unused_value~ : Json? = None,
+  unused_carrier~ : Json? = None,
+  unused_facts~ : Json? = None,
+  unused_pushdown~ : Json? = None,
+  complete_view~ : Bool = false,
+  native_batch~ : String? = None,
+  carrier~ : String = "relation",
+  acquisition_kind~ : String = "scan",
+  acquisition_authority~ : String = "read_metadata",
+  view_count~ : Int32 = 1,
+  mappings~ : Array[String] = [],
+  manifest~ : String? = None,
 ) -> @check_environment.CatalogContents raise {
   let kinds = [
     "request_schema", "carrier_schema", "carrier_facts", "pushdown", "checkpoint",

@@ -14,7 +14,7 @@ fn performance_optional_number(
 /// cannot change a Run outcome or release the Run's resources.
 pub fn native_performance_decision_json(
   decision : NativePerformanceDecision,
-  max_bytes? : Int = 65536,
+  max_bytes~ : Int32 = 65536,
 ) -> Result[String, NativeStandardPolicyIssue] {
   if max_bytes < 1 ||
     max_bytes > 65536 ||

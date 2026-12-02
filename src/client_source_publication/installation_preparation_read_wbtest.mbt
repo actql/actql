@@ -6,10 +6,10 @@ fn installation_preparation_read_fixture(
   cleaned : Ref[Bool],
 ) -> (
   @resources.Ledger,
-  Ref[Int],
-  @resources.FundedReadClaim[Ref[Int]],
+  Ref[Int32],
+  @resources.FundedReadClaim[Ref[Int32]],
   @buffers.WorkspaceLoan,
-  @buffers.OriginalWorkspaceRead[Ref[Int]],
+  @buffers.OriginalWorkspaceRead[Ref[Int32]],
 ) {
   let ledger = @resources.create_ledger({
     planning_work: 10,

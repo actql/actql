@@ -5,7 +5,7 @@
 #export_name("clientProgramAcquisitionCount")
 pub fn client_program_acquisition_count(
   prepared : @publication_host.PreparedClientProgram,
-) -> Int {
+) -> Int32 {
   @publication_host.prepared_client_acquisition_count(prepared)
 }
 
@@ -24,7 +24,7 @@ pub fn client_program_requires_acquisition_result_publication(
 pub fn client_program_captured_task_source_matches(
   prepared : @publication_host.PreparedClientProgram,
   source : @query.CapturedInputSource,
-  task : Int,
+  task : Int32,
 ) -> Bool {
   @publication_host.prepared_client_captured_task_source_matches(
     prepared, source, task,
@@ -38,7 +38,7 @@ pub fn client_program_issue_captured_task_source_logical(
   source : @query.CapturedInputSource,
   identity : @query.CapturedSourceRelationIdentity,
   requirement : @planning.QueryRequirement,
-  task : Int,
+  task : Int32,
 ) -> Result[@publication.RunEvidenceValue, ClientCapturedSourceLogicalIssue] {
   issue_captured_source_logical_graph(
     @publication_host.prepared_client_graph(prepared),
@@ -71,9 +71,9 @@ pub fn client_program_issue_compiled_multi_task_invocation(
   data_policy_cid : String,
   capture_started_at : String,
   capture_completed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,

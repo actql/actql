@@ -1,10 +1,10 @@
 ///|
 #borrow(database)
-extern "C" fn lookup_test_fault(database : Database, kind : Int) -> Unit = "actql_native_sqlite_test_lookup_fault"
+extern "C" fn lookup_test_fault(database : Database, kind : Int32) -> Unit = "actql_native_sqlite_test_lookup_fault"
 
 ///|
 #borrow(database)
-extern "C" fn lookup_test_count(database : Database, kind : Int) -> Int = "actql_native_sqlite_test_lookup_count"
+extern "C" fn lookup_test_count(database : Database, kind : Int32) -> Int32 = "actql_native_sqlite_test_lookup_count"
 
 ///|
 fn lookup_ready(database : Database) -> NativeLookupRead {

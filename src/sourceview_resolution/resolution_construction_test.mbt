@@ -19,8 +19,16 @@ test "resolver constructor metadata keeps original identities separate from opaq
     "x".repeat(10000) +
     "\"}}",
   )
-  let g = @sourceview_resolution.observe_resolution_construction_geometry(small, catalog, caps())
-  let larger = @sourceview_resolution.observe_resolution_construction_geometry(large, catalog, caps())
+  let g = @sourceview_resolution.observe_resolution_construction_geometry(
+    small,
+    catalog,
+    caps(),
+  )
+  let larger = @sourceview_resolution.observe_resolution_construction_geometry(
+    large,
+    catalog,
+    caps(),
+  )
   assert_eq(
     (g.inputs, g.views, g.candidate_inputs, g.candidate_views),
     (1, 1, 1, 1),
@@ -38,12 +46,19 @@ test "resolver constructor metadata keeps original identities separate from opaq
     (80L, 71, 8, 1, 24L, 24),
   )
   assert_true(
-    g.inspection_work <= @sourceview_resolution.resolution_construction_inspection_bound(small, caps()),
+    g.inspection_work <=
+    @sourceview_resolution.resolution_construction_inspection_bound(
+      small,
+      caps(),
+    ),
   )
   assert_eq(g.identity_utf16, larger.identity_utf16)
   assert_eq(g.inspection_work, larger.inspection_work)
   let q = @sourceview_resolution.resolution_construction_inventory(g, caps()).unwrap()
-  assert_eq(q, @sourceview_resolution.resolution_construction_inventory(larger, caps()).unwrap())
+  assert_eq(
+    q,
+    @sourceview_resolution.resolution_construction_inventory(larger, caps()).unwrap(),
+  )
   // Same original binding records, normalized text and entry-array envelope;
   // borrowed Inputs/Catalog/request bodies are not copied into this quantity.
   assert_eq(q.returned, {
@@ -56,7 +71,12 @@ test "resolver constructor metadata keeps original identities separate from opaq
   let resolved = @sourceview_resolution.resolve(large, catalog, caps()).unwrap()
   assert_true(physical_equal(@sourceview_resolution.inputs(resolved), large))
   assert_true(physical_equal(@sourceview_resolution.catalog(resolved), catalog))
-  assert_eq(@sourceview_resolution.selected_name(@sourceview_resolution.at(resolved, 0).unwrap()), "v")
+  assert_eq(
+    @sourceview_resolution.selected_name(
+      @sourceview_resolution.at(resolved, 0).unwrap(),
+    ),
+    "v",
+  )
 }
 
 ///|
@@ -67,28 +87,48 @@ test "resolver constructor minimum charges bound metadata and unconstructed back
   )
   let prefix = @inputs.work(inputs)
   // The actual admitted root has11fields. Charge12 precedes its first Map.
-  let short : @sourceview_resolution.Limits = { ..caps(), max_work: prefix + 11, }
-  let g = @sourceview_resolution.observe_resolution_construction_geometry(inputs, catalog, short)
+  let short : @sourceview_resolution.Limits = {
+    ..caps(),
+    max_work: prefix + 11,
+  }
+  let g = @sourceview_resolution.observe_resolution_construction_geometry(
+    inputs, catalog, short,
+  )
   assert_eq(
     (g.candidate_views, g.candidate_inputs, g.identity_utf16),
     (0, 0, 0L),
   )
   assert_true(
-    g.inspection_work <= @sourceview_resolution.resolution_construction_inspection_bound(inputs, short),
+    g.inspection_work <=
+    @sourceview_resolution.resolution_construction_inspection_bound(
+      inputs, short,
+    ),
   )
   let q = @sourceview_resolution.resolution_construction_inventory(g, short).unwrap()
   assert_eq((q.returned_utf16_units, q.temporary_utf16_units), (0L, 0L))
-  let (result, spent) = @sourceview_resolution.observe_resolve(inputs, catalog, short)
+  let (result, spent) = @sourceview_resolution.observe_resolve(
+    inputs, catalog, short,
+  )
   assert_true(result is Err({ kind: WorkLimit, .. }))
   assert_eq(spent, 0)
   let exact = { ..caps(), max_work: prefix + 12, }
-  let g = @sourceview_resolution.observe_resolution_construction_geometry(inputs, catalog, exact)
+  let g = @sourceview_resolution.observe_resolution_construction_geometry(
+    inputs, catalog, exact,
+  )
   assert_eq((g.candidate_views, g.candidate_inputs), (1, 0))
   assert_true(
-    g.inspection_work <= @sourceview_resolution.resolution_construction_inspection_bound(inputs, exact),
+    g.inspection_work <=
+    @sourceview_resolution.resolution_construction_inspection_bound(
+      inputs, exact,
+    ),
   )
-  assert_true(@sourceview_resolution.resolution_construction_inventory(g, exact) is Some(_))
-  let (result, spent) = @sourceview_resolution.observe_resolve(inputs, catalog, exact)
+  assert_true(
+    @sourceview_resolution.resolution_construction_inventory(g, exact)
+    is Some(_),
+  )
+  let (result, spent) = @sourceview_resolution.observe_resolve(
+    inputs, catalog, exact,
+  )
   assert_true(result is Err({ kind: WorkLimit, .. }))
   assert_eq(spent, 12)
 }
@@ -98,16 +138,28 @@ test "resolver constructor early refusal metadata does not traverse Catalog iden
   let catalog = construction_catalog()
   let inputs = fixture_inputs("{\"connector\":\"crm/main\",\"resource\":\"r\"}")
   let limits : @sourceview_resolution.Limits = { ..caps(), max_views: 0, }
-  let g = @sourceview_resolution.observe_resolution_construction_geometry(inputs, catalog, limits)
+  let g = @sourceview_resolution.observe_resolution_construction_geometry(
+    inputs, catalog, limits,
+  )
   assert_eq((g.views, g.candidate_views, g.inspection_work), (1, 0, 0L))
   let q = @sourceview_resolution.resolution_construction_inventory(g, limits).unwrap()
   assert_eq((q.returned_utf16_units, q.temporary_utf16_units), (0L, 0L))
-  assert_true(@sourceview_resolution.resolve(inputs, catalog, limits) is Err({ kind: ViewLimit, .. }))
   assert_true(
-    @sourceview_resolution.resolution_construction_inventory({ ..g, inputs: -1, }, caps()) is None,
+    @sourceview_resolution.resolve(inputs, catalog, limits)
+    is Err({ kind: ViewLimit, .. }),
   )
   assert_true(
-    @sourceview_resolution.resolution_construction_inventory({ ..g, reference_utf16: -1L, }, caps())
+    @sourceview_resolution.resolution_construction_inventory(
+      { ..g, inputs: -1, },
+      caps(),
+    )
+    is None,
+  )
+  assert_true(
+    @sourceview_resolution.resolution_construction_inventory(
+      { ..g, reference_utf16: -1L, },
+      caps(),
+    )
     is None,
   )
 }
@@ -128,12 +180,19 @@ test "resolver constructor retains actual ambiguous UTF16 names and both sort ar
   let inputs = fixture_inputs(
     "{\"connector\":\"crm/main\",\"resource\":\"Opportunity\"}",
   )
-  let g = @sourceview_resolution.observe_resolution_construction_geometry(inputs, catalog, caps())
+  let g = @sourceview_resolution.observe_resolution_construction_geometry(
+    inputs,
+    catalog,
+    caps(),
+  )
   assert_eq((g.views, g.candidate_views, g.candidate_inputs), (3, 3, 1))
   assert_eq((g.identity_utf16, g.reference_utf16), (241L, 103L))
   assert_true(
     g.inspection_work <=
-    @sourceview_resolution.resolution_construction_inspection_bound(inputs, caps()),
+    @sourceview_resolution.resolution_construction_inspection_bound(
+      inputs,
+      caps(),
+    ),
   )
   let q = @sourceview_resolution.resolution_construction_inventory(g, caps()).unwrap()
   assert_eq(q.returned, {

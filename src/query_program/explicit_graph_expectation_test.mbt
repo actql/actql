@@ -7,9 +7,13 @@ fn assert_explicit_graph_expectation(tail : String) -> Unit raise {
 }
 
 ///|
-fn assert_graph_expected_source(text : String, context : @query_program.Context) -> Unit raise {
+fn assert_graph_expected_source(
+  text : String,
+  context : @query_program.Context,
+) -> Unit raise {
   let parsed = @query.parse_query_script(text, syntax_limits()).unwrap()
-  match @query_program.compile_query_script(parsed, context, construction_limits()) {
+  match
+    @query_program.compile_query_script(parsed, context, construction_limits()) {
     Ok(program) =>
       fail(
         "Graph expectation was accepted; actual Program: " + semantic(program),

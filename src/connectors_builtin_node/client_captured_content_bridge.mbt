@@ -6,11 +6,11 @@ pub fn client_program_captured_content_candidate(
   binding_wire : String,
   media_type : String,
   content_cid : String,
-  size_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_units : Int,
+  size_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_units : Int32,
 ) -> Result[
   @publication_host.ClientCapturedContent,
   @publication.GeneratedContentReferenceIssue,
@@ -30,8 +30,8 @@ pub fn client_program_captured_content_candidate(
 #export_name("clientProgramReserveCapturedContentWorkspace")
 pub fn client_program_reserve_captured_content_workspace(
   ledger : @resources.Ledger,
-  max_bytes : Int,
-  inventory_count : Int,
+  max_bytes : Int32,
+  inventory_count : Int32,
 ) -> Result[@resources.Reservation, @resources.LedgerIssue] {
   guard @publication_host.client_captured_content_workspace_capacity(
       max_bytes,
@@ -48,8 +48,8 @@ pub fn client_program_reserve_captured_content_workspace(
 pub fn client_program_grow_captured_content_workspace(
   ledger : @resources.Ledger,
   reservation : @resources.Reservation,
-  max_bytes : Int,
-  inventory_count : Int,
+  max_bytes : Int32,
+  inventory_count : Int32,
 ) -> Result[Unit, @resources.LedgerIssue] {
   guard @publication_host.client_captured_content_workspace_capacity(
       max_bytes,
@@ -68,8 +68,8 @@ pub fn client_program_grow_captured_content_workspace(
 pub fn client_program_grow_captured_content_inventory_workspace(
   ledger : @resources.Ledger,
   reservation : @resources.Reservation,
-  max_bytes : Int,
-  inventory_count : Int,
+  max_bytes : Int32,
+  inventory_count : Int32,
   inventory_wire_units : Int64,
 ) -> Result[Unit, @resources.LedgerIssue] {
   guard @publication_host.client_captured_content_workspace_capacity(
@@ -104,11 +104,11 @@ pub fn client_program_run_captured_content_candidate(
   binding_wire : String,
   media_type : String,
   content_cid : String,
-  size_bytes : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_units : Int,
+  size_bytes : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_units : Int32,
 ) -> Result[
   @publication_host.ClientCapturedContent,
   @publication.GeneratedContentReferenceIssue,
@@ -142,10 +142,10 @@ pub fn client_program_stored_run_captured_content_candidate(
   acquisition : @publication_host.ClientKeyedAcquisition,
   original_wire : String,
   binding_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_units : Int32,
 ) -> Result[
   @publication_host.ClientCapturedContent,
   @publication.GeneratedContentReferenceIssue,
@@ -195,7 +195,7 @@ pub fn client_program_captured_content_cid(
 #export_name("clientProgramCapturedContentStorage")
 pub fn client_program_captured_content_storage(
   value : @publication_host.ClientCapturedContent,
-) -> (String, String, String, Int) {
+) -> (String, String, String, Int32) {
   @publication_host.client_captured_content_storage(value)
 }
 
@@ -204,10 +204,10 @@ pub fn client_program_captured_content_storage(
 pub fn client_program_issue_captured_content(
   value : @publication_host.ClientCapturedContent,
   issuer : @admitted.ReferenceIssuer,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_units : Int32,
 ) -> Result[@admitted.CheckedValue, @publication.GeneratedContentReferenceIssue] {
   @publication_host.issue_client_captured_content(value, issuer, {
     max_bytes,

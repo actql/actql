@@ -1,10 +1,10 @@
 ///|
-fn client_local_general_value_nodes() -> Int {
+fn client_local_general_value_nodes() -> Int32 {
   20000
 }
 
 ///|
-fn client_local_default_row_profile() -> Int {
+fn client_local_default_row_profile() -> Int32 {
   100
 }
 
@@ -15,8 +15,8 @@ fn client_local_default_row_profile() -> Int {
 // ordinary fallback; their allocation units are not inferred from a Bool result.
 fn client_local_filter_expression_slots(
   expression : @lower.Expression,
-  depth : Int,
-) -> Int {
+  depth : Int32,
+) -> Int32 {
   if depth <= 0 {
     return -1
   }
@@ -109,10 +109,10 @@ fn client_local_filter_expression_slots(
 // measurement. The same checked alignment covers both complete input schemas.
 fn client_local_request_operation_entries(
   sequences : Array[@execution.GeneratedSequence],
-  rows : Int,
-  fallback : Int,
-  frames : Int,
-) -> Int {
+  rows : Int32,
+  fallback : Int32,
+  frames : Int32,
+) -> Int32 {
   if rows < 0 || fallback < 0 || frames <= 0 {
     return fallback
   }
@@ -141,7 +141,7 @@ fn client_local_request_operation_entries(
         if width > (2147483647 - row_entries) / 4 {
           continue
         }
-        selected = Int::max(selected, row_entries + 4 * width)
+        selected = Int32::max(selected, row_entries + 4 * width)
         continue
       }
       guard step is Some(@lower.RowStep(kernel)) &&
@@ -254,25 +254,25 @@ fn client_local_request_operation_entries(
         o > (2147483647 - extra - row_entries - 3 * i) / 4 {
         continue
       }
-      selected = Int::max(selected, row_entries + 3 * i + 4 * o + extra)
+      selected = Int32::max(selected, row_entries + 3 * i + 4 * o + extra)
     }
   }
   selected
 }
 
 ///|
-fn client_local_default_operation_entries() -> Int {
+fn client_local_default_operation_entries() -> Int32 {
   10000
 }
 
 ///|
 fn client_local_execution_limits(
-  max_rows? : Int = client_local_default_row_profile(),
-  scalar_sequences? : Array[@execution.GeneratedSequence]? = None,
-  scalar_inventory? : ClientLocalSchemaProofInventory? = None,
-  scalar_demand? : ClientLocalScalarDemand? = None,
-  value_node_demand? : ClientLocalValueNodeDemand? = None,
-  source_free_max_work? : Int? = None,
+  max_rows~ : Int32 = client_local_default_row_profile(),
+  scalar_sequences~ : Array[@execution.GeneratedSequence]? = None,
+  scalar_inventory~ : ClientLocalSchemaProofInventory? = None,
+  scalar_demand~ : ClientLocalScalarDemand? = None,
+  value_node_demand~ : ClientLocalValueNodeDemand? = None,
+  source_free_max_work~ : Int32? = None,
 ) -> (
   @execution.ValueLimits,
   @execution.SequenceExecutionLimits,
@@ -315,9 +315,9 @@ fn client_local_execution_limits(
     max_work: values.max_work,
     // Guard measurement counts serialized scalar bytes, not text payload.
     max_bytes: scalar_demand
-    .map(demand => Int::max(500000, demand.wire_bytes))
+    .map(demand => Int32::max(500000, demand.wire_bytes))
     .unwrap_or(500000),
-    max_nodes: Int::max(20000, scalar_nodes.unwrap_or(20000)),
+    max_nodes: Int32::max(20000, scalar_nodes.unwrap_or(20000)),
     max_depth: values.max_depth,
   }
   (values, execution, measurement)
@@ -337,12 +337,12 @@ priv struct ClientLocalSequenceCapacity {
 ///|
 fn client_local_sequence_capacity(
   sequences : Array[@execution.GeneratedSequence],
-  task_count : Int,
-  capacity_plan? : ClientLocalCapacityPlan? = None,
-  retained_inputs? : Array[Int]? = None,
-  max_rows? : Int = client_local_default_row_profile(),
-  retained_output? : Bool = true,
-  runtime_admission? : Bool = false,
+  task_count : Int32,
+  capacity_plan~ : ClientLocalCapacityPlan? = None,
+  retained_inputs~ : Array[Int32]? = None,
+  max_rows~ : Int32 = client_local_default_row_profile(),
+  retained_output~ : Bool = true,
+  runtime_admission~ : Bool = false,
 ) -> (@resources.LedgerLimits, Int64, Int64)? {
   client_local_sequence_capacity_original(
     sequences,
@@ -360,14 +360,14 @@ fn client_local_sequence_capacity(
 ///|
 fn client_local_sequence_capacity_original(
   sequences : Array[@execution.GeneratedSequence],
-  task_count : Int,
-  capacity_plan? : ClientLocalCapacityPlan? = None,
-  retained_inputs? : Array[Int]? = None,
-  max_rows? : Int = client_local_default_row_profile(),
-  retained_output? : Bool = true,
-  include_simultaneous? : Bool = false,
-  simultaneous_graph? : @strategy.CheckedDAG? = None,
-  runtime_admission? : Bool = false,
+  task_count : Int32,
+  capacity_plan~ : ClientLocalCapacityPlan? = None,
+  retained_inputs~ : Array[Int32]? = None,
+  max_rows~ : Int32 = client_local_default_row_profile(),
+  retained_output~ : Bool = true,
+  include_simultaneous~ : Bool = false,
+  simultaneous_graph~ : @strategy.CheckedDAG? = None,
+  runtime_admission~ : Bool = false,
 ) -> ClientLocalSequenceCapacity? {
   if task_count < 1 || sequences.length() > task_count {
     return None
@@ -562,7 +562,7 @@ fn client_local_sequence_capacity_original(
 /// do. Keep the existing finite admission ceiling; do not sample a successful
 /// execution or drop a parent holding to manufacture a fitting reservation.
 fn client_local_store_inventory(
-  inputs : Array[Int],
+  inputs : Array[Int32],
   provider_bytes : Int64,
   import_bytes : Int64,
   export_bytes : Int64,
@@ -603,7 +603,7 @@ fn client_local_family_task_inventory(
   previous : (Int64, Int64),
   provider_bytes : Int64,
   scratch_bytes : Int64,
-  input_count : Int,
+  input_count : Int32,
   import_bytes : Int64,
   export_bytes : Int64,
   max_bytes : Int64,
@@ -954,7 +954,7 @@ fn multi_captured_capacity_limits_owned(
 }
 
 ///|
-fn installed_source_compute_count(compute : Int, sources : Int) -> Int? {
+fn installed_source_compute_count(compute : Int32, sources : Int32) -> Int32? {
   if compute < 0 || sources < 0 || sources > 2147483647 - compute {
     None
   } else {
@@ -972,8 +972,8 @@ fn multi_captured_capacity_limits_selected(
   transport_bytes : Array[Int64],
   transport_execution_bytes : Array[Int64],
   sequences : Array[@execution.GeneratedSequence],
-  local_capacity? : ClientLocalSequenceCapacity? = None,
-  source_inputs? : Bool = false,
+  local_capacity~ : ClientLocalSequenceCapacity? = None,
+  source_inputs~ : Bool = false,
 ) -> @resources.LedgerLimits? {
   let count = @strategy.graph_task_count(graph)
   let captured = @strategy.graph_captured_prefix(graph)
@@ -1283,7 +1283,7 @@ pub fn installed_row_capture_capacity(
 /// selected Source requirement must still match the original checked owner.
 pub fn prepare_serialization_captured_ledger(
   prepared : @publication_host.PreparedClientProgram,
-  task : Int,
+  task : Int32,
   capacity : ClientInstalledCaptureCapacity,
   transport_bytes : Int64,
   transport_execution_bytes : Int64,

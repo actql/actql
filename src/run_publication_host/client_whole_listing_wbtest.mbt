@@ -1,7 +1,7 @@
 ///|
 fn whole_listing_selection(
   paths : Array[String],
-  examined? : Int = 9,
+  examined~ : Int32 = 9,
 ) -> @row_host.RowInputAcquisition raise {
   let fields : Json = {
     "resource": {
@@ -154,7 +154,7 @@ fn whole_listing_run(
 fn whole_listing_item(
   identity : String,
   path : String,
-  version? : String = "v1",
+  version~ : String = "v1",
 ) -> String {
   let cid = "sha256:" + identity.repeat(64)
   let reference : Json = {

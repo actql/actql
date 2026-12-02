@@ -2,8 +2,8 @@
 fn unnest_as_expected(
   struct_value : Bool,
   with_offset : Bool,
-  tail_override? : String? = None,
-  fields_override? : String? = None,
+  tail_override~ : String? = None,
+  fields_override~ : String? = None,
 ) -> @program.Program {
   let declarations = if struct_value {
     (

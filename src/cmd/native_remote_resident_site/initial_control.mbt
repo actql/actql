@@ -8,36 +8,36 @@ extern "C" fn capture_resident_entry_ffi() -> ResidentEntryOriginal = "actql_res
 #borrow(original)
 extern "C" fn resident_entry_current_ffi(
   original : ResidentEntryOriginal,
-) -> Int = "actql_resident_initial_entry_current"
+) -> Int32 = "actql_resident_initial_entry_current"
 
 ///|
 #borrow(original)
 extern "C" fn resident_entry_pin_ffi(
   original : ResidentEntryOriginal,
-  kind : Int,
+  kind : Int32,
 ) -> Bytes = "actql_resident_initial_entry_pin"
 
 ///|
 #borrow(original)
 extern "C" fn resident_entry_quantity_ffi(
   original : ResidentEntryOriginal,
-  kind : Int,
+  kind : Int32,
 ) -> Int64 = "actql_resident_initial_entry_quantity"
 
 ///|
 #borrow(original)
 extern "C" fn retire_resident_entry_ffi(
   original : ResidentEntryOriginal,
-) -> Int = "actql_resident_retire_initial_entry"
+) -> Int32 = "actql_resident_retire_initial_entry"
 
 ///|
-extern "C" fn resident_control_diagnostic_ffi(stage : Int) -> Unit = "actql_resident_initial_control_diagnostic"
+extern "C" fn resident_control_diagnostic_ffi(stage : Int32) -> Unit = "actql_resident_initial_control_diagnostic"
 
 ///|
 /// Closed acquire/enter literals select fixed diagnostics before the Read is
 /// entered. Never encode or print the message here. Unknown failures retain
 /// stage 1; stages 2 and 3 still describe the original cleanup boundaries.
-fn resident_initial_failure_stage(message : String) -> Int {
+fn resident_initial_failure_stage(message : String) -> Int32 {
   match message {
     "original installed command entry unavailable" => 101
     "installed command recipe unavailable" => 102
@@ -82,7 +82,7 @@ fn resident_initial_failure_stage(message : String) -> Int {
 #borrow(message)
 extern "C" fn resident_command_failure_ffi(
   message : Bytes,
-  length : Int,
+  length : Int32,
 ) -> Unit = "actql_resident_command_failure"
 
 ///|
@@ -92,7 +92,7 @@ extern "C" fn resident_control_exit_failure_ffi() -> Unit = "actql_resident_init
 #borrow(original)
 extern "C" fn resident_controller_retired_ffi(
   original : ResidentEntryOriginal,
-) -> Int = "actql_resident_controller_retired"
+) -> Int32 = "actql_resident_controller_retired"
 
 ///|
 /// The real captured command entry is the bootstrap's original anchor. All
@@ -124,7 +124,7 @@ struct ResidentInitialControl {
   mut read_payload_bytes : Int64
   mut sqlite_heap_bytes : Int64
   mut crypto_heap_bytes : Int64
-  mut diagnostic_bytes : Int
+  mut diagnostic_bytes : Int32
   mut sqlite_path : String?
   mut sqlite : @sqlite.Library?
   mut failed_sqlite : @sqlite.NativeSqliteLibraryLoadFailure?
@@ -202,7 +202,7 @@ fn ResidentInitialControl::acquire(
   let source = @utf8.decode(source_bytes) catch {
     _ => stop("installed command source unavailable")
   }
-  let quantity = (kind : Int) => {
+  let quantity = (kind : Int32) => {
     resident_entry_quantity_ffi(self.original, kind)
   }
   let generation = quantity(0)

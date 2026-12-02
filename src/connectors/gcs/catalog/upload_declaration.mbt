@@ -3,9 +3,9 @@
 
 ///|
 pub(all) struct ObjectUploadDeclarationLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -84,7 +84,7 @@ fn upload_command_bundle(
     upload_declaration_seal(
       {
         "schema": "actql.contract/0.1",
-        "id": Json((connector_id + ".gcs.upload.command_input")),
+        "id": Json(connector_id + ".gcs.upload.command_input"),
         "version": "gcs/0.1",
         "kind": "command_input",
         "body": input_body,
@@ -99,7 +99,7 @@ fn upload_command_bundle(
     upload_declaration_seal(
       {
         "schema": "actql.contract/0.1",
-        "id": Json((connector_id + ".gcs.upload.command_output")),
+        "id": Json(connector_id + ".gcs.upload.command_output"),
         "version": "gcs/0.1",
         "kind": "command_output",
         "body": {
@@ -335,9 +335,9 @@ pub fn object_upload_catalog_json(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  declared["catalog_cid"] = Json(upload_member_cid(completed, "catalog_cid")
-    .unwrap()
-    )
+  declared["catalog_cid"] = Json(
+    upload_member_cid(completed, "catalog_cid").unwrap(),
+  )
   declared["catalog"] = match upload_declaration_json(completed, limits) {
     Ok(value) => Json(value)
     Err(issue) => return Err(issue)

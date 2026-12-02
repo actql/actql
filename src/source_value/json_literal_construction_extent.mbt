@@ -16,9 +16,9 @@ pub(all) struct JsonLiteralConstructionExtent {
 /// ASCII eligibility assertion or identifier-normalization proof is borrowed.
 /// All values, including discarded duplicates, spend the parser node limit.
 pub fn json_literal_construction_extent(
-  max_input_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_input_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> JsonLiteralConstructionExtent? {
   json_construction_extent(
     max_input_bytes,

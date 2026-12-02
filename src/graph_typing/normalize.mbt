@@ -72,14 +72,14 @@ pub fn normalize_usage(value : CheckedNormalize) -> Usage {
 }
 
 ///|
-pub fn normalize_pending_count(_ : CheckedNormalize) -> Int {
+pub fn normalize_pending_count(_ : CheckedNormalize) -> Int32 {
   2
 }
 
 ///|
 pub fn normalize_pending_at(
   _ : CheckedNormalize,
-  index : Int,
+  index : Int32,
 ) -> NormalizeObligation? {
   match index {
     0 => Some(AdmitNormalizeGraph)

@@ -32,7 +32,7 @@ fn time_series_provider_delta(current : Int64, prior : Int64) -> Int64? {
 ///|
 fn time_series_provider_poll(
   value : TimeSeriesProviderExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@local.ManagedProviderPoll, @connector.FixedComputeIssue] {
   if value.terminal || quantum <= 0 {
     return Err(@connector.InvalidLimits)

@@ -8,7 +8,7 @@ pub(all) enum LiteralValue {
 
 ///|
 pub enum LiteralOrigin {
-  Binding(@relation.CheckedOperation, Int)
+  Binding(@relation.CheckedOperation, Int32)
   Union(@append.CheckedAppend, LiteralDomain, LiteralDomain)
 }
 
@@ -27,8 +27,8 @@ struct LiteralDomains {
 ///|
 pub struct LiteralTransfer {
   domains : LiteralDomains
-  work : Int
-  text_bytes : Int
+  work : Int32
+  text_bytes : Int32
 }
 
 ///|
@@ -37,12 +37,12 @@ pub fn literal_origin(value : LiteralDomain) -> LiteralOrigin {
 }
 
 ///|
-pub fn literal_value_count(value : LiteralDomain) -> Int {
+pub fn literal_value_count(value : LiteralDomain) -> Int32 {
   value.values.length()
 }
 
 ///|
-pub fn literal_value_at(value : LiteralDomain, index : Int) -> LiteralValue? {
+pub fn literal_value_at(value : LiteralDomain, index : Int32) -> LiteralValue? {
   value.values.get(index)
 }
 
@@ -92,7 +92,7 @@ fn literal_charge(
 fn binding_literal(
   b : TransferBudget,
   op : @relation.CheckedOperation,
-  i : Int,
+  i : Int32,
 ) -> LiteralDomain? raise Stop {
   let source = @relation.source(op)
   let expression = @relation.binding_expression_at(op, i).unwrap()

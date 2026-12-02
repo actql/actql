@@ -6,7 +6,7 @@
 /// sealing. No Mapping or schema is constructed by this quantity inspection.
 pub fn record_update_mapping_construction_capacity(
   original : RecordDeclaration,
-  source_count : Int,
+  source_count : Int32,
   input_units : Int64,
   limits : @rows.RowDeclarationLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -28,7 +28,7 @@ pub fn record_update_mapping_construction_capacity(
 pub fn record_key_upsert_mapping_construction_capacity(
   original : RecordDeclaration,
   key : String,
-  source_count : Int,
+  source_count : Int32,
   input_units : Int64,
   limits : @rows.RowDeclarationLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -64,10 +64,10 @@ pub fn record_delete_mapping_construction_capacity(
 ///|
 fn record_mutation_mapping_construction_capacity(
   original : RecordDeclaration,
-  source_count : Int,
+  source_count : Int32,
   input_units : Int64,
   limits : @rows.RowDeclarationLimits,
-  key_units : Int?,
+  key_units : Int32?,
 ) -> @execution.ExecutionCapacity? {
   let unit_bound = 9223372036854775807L / 64L
   if source_count < 0 ||
@@ -113,7 +113,7 @@ fn record_mutation_mapping_construction_capacity(
   guard @rows.relation_document_mapping_construction_inventory({
       max_bytes: bytes,
       max_nodes: nodes,
-      max_depth: Int::min(nodes, limits.max_depth),
+      max_depth: Int32::min(nodes, limits.max_depth),
       max_rows: 1,
     })
     is Some(stage) else {
@@ -123,7 +123,7 @@ fn record_mutation_mapping_construction_capacity(
   if count == 2147483647 {
     return None
   }
-  let fields = Int::min(limits.max_fields, count + 1).to_int64()
+  let fields = Int32::min(limits.max_fields, count + 1).to_int64()
   let extra_key_refs = if key_units is Some(_) { 1L } else { 0L }
   // Original native Mapping/self, RowMapping, retained name vectors and
   // decoded name backing. The original Catalog/declaration remain borrowed.
@@ -137,7 +137,7 @@ fn record_mutation_mapping_construction_capacity(
   let selection_workspace = match key_units {
     None => stage
     Some(_) => {
-      let required = Int::min(count, limits.max_fields).to_int64()
+      let required = Int32::min(count, limits.max_fields).to_int64()
       let source = source_count.to_int64()
       let copied = @catalog.record_create_copied_target_bound(
         original.catalog,
@@ -225,9 +225,9 @@ fn record_mutation_mapping_construction_capacity(
 /// binding/current predicates and empty nominal-holder maps. Per-row entries
 /// and their payloads are separately priced by the operation recipe.
 pub fn record_update_installation_construction_capacity(
-  fields : Int,
-  text_units : Int,
-  retained_text_units : Int,
+  fields : Int32,
+  text_units : Int32,
+  retained_text_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   record_mutation_installation_construction_capacity(
     fields, text_units, retained_text_units, false,
@@ -236,9 +236,9 @@ pub fn record_update_installation_construction_capacity(
 
 ///|
 pub fn record_key_upsert_installation_construction_capacity(
-  fields : Int,
-  text_units : Int,
-  retained_text_units : Int,
+  fields : Int32,
+  text_units : Int32,
+  retained_text_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   record_mutation_installation_construction_capacity(
     fields, text_units, retained_text_units, true,
@@ -247,9 +247,9 @@ pub fn record_key_upsert_installation_construction_capacity(
 
 ///|
 fn record_mutation_installation_construction_capacity(
-  fields : Int,
-  text_units : Int,
-  retained_text_units : Int,
+  fields : Int32,
+  text_units : Int32,
+  retained_text_units : Int32,
   keyed : Bool,
 ) -> @execution.ExecutionCapacity? {
   if fields < 1 || text_units < 1 || retained_text_units < 0 {

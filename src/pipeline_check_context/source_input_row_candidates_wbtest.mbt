@@ -150,7 +150,7 @@ fn source_rows_declaration_limits() -> @row_host.RowDeclarationLimits {
 ///|
 fn source_rows_pipeline_fixture(
   requests : @environment.SourceRequestContracts,
-  steps? : String = "[{\"filter\":{\"literal\":true}},{\"select\":[\"name\"]}]",
+  steps~ : String = "[{\"filter\":{\"literal\":true}},{\"select\":[\"name\"]}]",
 ) -> @pipeline.CheckedPipeline {
   let program = @syntax.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"listing-bound\",\"stages\":[{\"id\":\"s\",\"inputs\":{\"files\":{\"connector\":\"listing-fixture\",\"resource\":\"files\",\"request\":{\"paths\":[],\"glob\":null}}},\"steps\":" +

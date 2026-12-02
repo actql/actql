@@ -75,7 +75,7 @@ pub fn prepare_publication_setup_step(
 }
 
 ///|
-pub fn publication_setup_action_code(action : PublicationSetupAction) -> Int {
+pub fn publication_setup_action_code(action : PublicationSetupAction) -> Int32 {
   match action {
     PublicationCheckExistingCommit => 0
     PublicationValidateExistingEvidence => 1
@@ -145,7 +145,7 @@ pub fn prepare_publication_attempt_step(
 ///|
 pub fn publication_attempt_runtime_action_code(
   action : PublicationAttemptRuntimeAction,
-) -> Int {
+) -> Int32 {
   match action {
     PublicationAppendPreparing => 0
     PublicationCheckActive => 1
@@ -188,7 +188,7 @@ pub fn prepare_publication_cancellation_step(
 ///|
 pub fn publication_cancellation_action_code(
   action : PublicationCancellationAction,
-) -> Int {
+) -> Int32 {
   match action {
     PublicationCancellationRethrow => 0
     PublicationCancelPreparing => 1
@@ -245,7 +245,7 @@ pub fn prepare_superseded_publication_finalization(
 ///|
 pub fn publication_finalization_action_code(
   action : PublicationFinalizationAction,
-) -> Int {
+) -> Int32 {
   match action {
     PublicationFinalizationFinished => 0
     PublicationAppendSucceeded => 1
@@ -301,7 +301,7 @@ pub fn prepare_publication_commit_failure_step(
 ///|
 pub fn publication_commit_failure_action_code(
   action : PublicationCommitFailureAction,
-) -> Int {
+) -> Int32 {
   match action {
     PublicationReconcileCommit => 0
     PublicationAppendUnknown => 1
@@ -346,7 +346,7 @@ pub fn prepare_publication_unknown_retry_step(
 ///|
 pub fn publication_unknown_retry_action_code(
   action : PublicationUnknownRetryAction,
-) -> Int {
+) -> Int32 {
   match action {
     PublicationRetryReconcile => 0
     PublicationRetryUpstreamCleanup => 1

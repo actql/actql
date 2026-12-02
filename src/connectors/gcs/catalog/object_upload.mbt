@@ -17,10 +17,10 @@ pub(all) enum ObjectUploadIssue {
 ///|
 pub(all) struct ObjectUploadLimits {
   metadata : ObjectMetadataLimits
-  max_content_bytes : Int
-  max_body_bytes : Int
-  max_path_bytes : Int
-  max_identity_bytes : Int
+  max_content_bytes : Int32
+  max_body_bytes : Int32
+  max_path_bytes : Int32
+  max_identity_bytes : Int32
 }
 
 ///|
@@ -52,14 +52,14 @@ pub struct ObjectUploadRequest {
   body : Bytes
   body_media_type : String
   content_type : String
-  content_size : Int
+  content_size : Int32
   content_crc32c : String
   marker : String
   cid : String
 }
 
 ///|
-fn upload_text(value : String, maximum : Int, empty? : Bool = false) -> Bool {
+fn upload_text(value : String, maximum : Int32, empty~ : Bool = false) -> Bool {
   (empty || !value.is_empty()) &&
   @scalar.admit_utf8_length(value, maximum) is Ok(_) &&
   value
@@ -70,7 +70,7 @@ fn upload_text(value : String, maximum : Int, empty? : Bool = false) -> Bool {
 ///|
 // Provider object text is opaque Unicode. XML/CLI compatibility advice is
 // not an additional naming restriction for the JSON upload API.
-fn upload_object_text(value : String, empty? : Bool = false) -> Bool {
+fn upload_object_text(value : String, empty~ : Bool = false) -> Bool {
   (empty || !value.is_empty()) &&
   @scalar.admit_utf8_length(value, 1024) is Ok(_) &&
   !value.contains("\r") &&
@@ -114,7 +114,7 @@ pub fn object_upload_metadata_path(
 }
 
 ///|
-pub fn object_upload_metadata_max_bytes(binding : ObjectUploadBinding) -> Int {
+pub fn object_upload_metadata_max_bytes(binding : ObjectUploadBinding) -> Int32 {
   binding.limits.metadata.max_bytes
 }
 
@@ -184,7 +184,7 @@ pub fn prepare_object_upload_binding(
 pub fn admit_object_upload_observation(
   binding : ObjectUploadBinding,
   name : String,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
 ) -> Result[ObjectUploadObservation, ObjectUploadIssue] {
   if !upload_name(binding, name) {
@@ -217,7 +217,7 @@ pub fn admit_object_upload_observation(
 
 ///|
 fn upload_crc32c(bytes : Bytes) -> String {
-  let mut crc : UInt = 0xffffffff
+  let mut crc : UInt32 = 0xffffffff
   for byte in bytes {
     crc = crc ^ byte.to_uint()
     for _ in 0..<8 {
@@ -233,7 +233,7 @@ fn upload_crc32c(bytes : Bytes) -> String {
 ///|
 fn upload_json(
   value : Json,
-  maximum : Int,
+  maximum : Int32,
   limits : ObjectMetadataLimits,
 ) -> Result[String, ObjectUploadIssue] {
   mutation_json(value, maximum, limits).map_err(_ => CapacityExceeded)
@@ -389,16 +389,14 @@ fn upload_request_wire(
     "resource_origin": "https://storage.googleapis.com",
     "method": "POST",
     "path": Json(path),
-    "body_sha256": Json(("sha256:" + @sha.hex(body))),
+    "body_sha256": Json("sha256:" + @sha.hex(body)),
     "body_bytes": Json(body.length()),
     "body_media_type": Json(body_media_type),
     "collection_identity_cid": Json(binding.collection.identity_cid),
     "catalog_cid": Json(binding.catalog_cid),
     "installation_cid": Json(binding.collection.installation_cid),
     "command_cid": Json(binding.command_cid),
-    "permissions": Json::array(
-      binding.permissions.map(value => Json(value)),
-    ),
+    "permissions": Json::array(binding.permissions.map(value => Json(value))),
     "original_response_sha256": Json(before.response_sha256),
     "content_ref_cid": Json(content_ref_cid),
     "content_cid": Json(expected_content_cid),
@@ -474,7 +472,7 @@ pub fn object_upload_body_media_type(request : ObjectUploadRequest) -> String {
 pub fn object_upload_projection_json(
   binding : ObjectUploadBinding,
   request : ObjectUploadRequest,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ObjectUploadIssue] {
   if !physical_equal(binding, request.binding) {
     return Err(ForeignBinding)
@@ -496,9 +494,10 @@ pub fn object_upload_projection_json(
       "crc32c": Json(request.content_crc32c),
       "body_byte_length": Json(request.body.length()),
       "body_media_type": Json(request.body_media_type),
-      "generation": Json(request.before.original
-      .map(value => value.fields.generation.to_string())
-      .unwrap_or("0")
+      "generation": Json(
+        request.before.original
+        .map(value => value.fields.generation.to_string())
+        .unwrap_or("0"),
       ),
       "metageneration": match request.before.original {
         Some(value) => Json(value.fields.metageneration.to_string())

@@ -2,11 +2,11 @@
 /// Bounds for one complete original Form Fields response. These describe a
 /// caller's finite physical projection, not a language or permission limit.
 pub(all) struct FormFieldLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_fields : Int
-  max_name_units : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_fields : Int32
+  max_name_units : Int32
 }
 
 ///|
@@ -290,7 +290,7 @@ pub fn project_form_fields(
 ///|
 /// Read-only original inventory size. This allocates no path/name snapshots
 /// and grants no lookup, write or capacity authority.
-pub fn form_field_count(catalog : FormFieldCatalog) -> Int {
+pub fn form_field_count(catalog : FormFieldCatalog) -> Int32 {
   catalog.fields.length()
 }
 

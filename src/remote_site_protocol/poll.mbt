@@ -13,7 +13,7 @@ struct RemoteInputBinding {
 /// binding schema and meaning.
 pub fn prepare_remote_input_binding(
   body : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[RemoteInputBinding, DispatchIssue] {
   let bytes = @utf8.encode(body)
   if max_bytes < 0 || bytes.length() > max_bytes {
@@ -53,7 +53,7 @@ struct RemotePollDispatch {
 
 ///|
 /// Upper bound of the run materials carried in one dispatch envelope.
-pub const REMOTE_RUN_MATERIALS_MAX_BYTES : Int = 262144
+pub const REMOTE_RUN_MATERIALS_MAX_BYTES : Int32 = 262144
 
 ///|
 struct RemotePollOutput {

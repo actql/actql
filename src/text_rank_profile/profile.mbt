@@ -12,7 +12,7 @@ pub(all) enum Dependency {
 }
 
 ///|
-fn index(d : Dependency) -> Int {
+fn index(d : Dependency) -> Int32 {
   match d {
     UnicodeData => 0
     CompositionExclusions => 1
@@ -41,10 +41,10 @@ fn dependencies() -> Array[Dependency] {
 
 ///|
 pub(all) struct Limits {
-  max_profile_bytes : Int
-  max_dependency_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_profile_bytes : Int32
+  max_dependency_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|

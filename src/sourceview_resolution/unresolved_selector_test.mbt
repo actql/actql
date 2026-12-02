@@ -24,7 +24,9 @@ test "unresolved selector retains its owners and normalized Program cursor" {
     fail("expected unresolved selector")
   }
   assert_eq(issue.kind, Unresolved)
-  let declaration = @sourceview_resolution.unresolved_selector_declaration(issue, inputs, catalog).unwrap()
+  let declaration = @sourceview_resolution.unresolved_selector_declaration(
+    issue, inputs, catalog,
+  ).unwrap()
   assert_true(physical_equal(declaration, @inputs.at(inputs, 0).unwrap()))
   assert_eq(declaration.connector, "crm/main")
   assert_eq(declaration.resource, "missing/~🧭")
@@ -69,18 +71,29 @@ test "unresolved selector cannot be transplanted to another input or Catalog" {
     "{\"connector\":\"crm/main\",\"resource\":\"other\",\"view\":\"v\"}",
   )
   assert_true(
-    @sourceview_resolution.unresolved_selector_declaration(issue, inputs, catalog) is Some(_),
+    @sourceview_resolution.unresolved_selector_declaration(
+      issue, inputs, catalog,
+    )
+    is Some(_),
   )
   assert_true(
-    @sourceview_resolution.unresolved_selector_declaration(issue, same, catalog) is None,
+    @sourceview_resolution.unresolved_selector_declaration(issue, same, catalog)
+    is None,
     msg="selector-input-custody",
   )
   assert_true(
-    @sourceview_resolution.unresolved_selector_declaration(issue, changed, catalog) is None,
+    @sourceview_resolution.unresolved_selector_declaration(
+      issue, changed, catalog,
+    )
+    is None,
     msg="selector-changed-input-custody",
   )
   assert_true(
-    @sourceview_resolution.unresolved_selector_declaration(issue, inputs, selector_empty_catalog())
+    @sourceview_resolution.unresolved_selector_declaration(
+      issue,
+      inputs,
+      selector_empty_catalog(),
+    )
     is None,
     msg="selector-catalog-custody",
   )
@@ -95,7 +108,9 @@ test "omitted selector view retains its real enclosing input" {
   guard @sourceview_resolution.resolve(inputs, catalog, caps()) is Err(issue) else {
     fail("expected unresolved selector")
   }
-  let declaration = @sourceview_resolution.unresolved_selector_declaration(issue, inputs, catalog).unwrap()
+  let declaration = @sourceview_resolution.unresolved_selector_declaration(
+    issue, inputs, catalog,
+  ).unwrap()
   assert_eq(declaration.view, None)
   assert_true(physical_equal(issue.source.unwrap(), declaration.source))
   assert_eq(@decode.cursor_path(issue.source.unwrap()), [
@@ -126,6 +141,11 @@ test "budget and admission limits do not issue unresolved selector custody" {
       fail("expected limited selection")
     }
     assert_false(issue.kind == Unresolved)
-    assert_true(@sourceview_resolution.unresolved_selector_declaration(issue, inputs, catalog) is None)
+    assert_true(
+      @sourceview_resolution.unresolved_selector_declaration(
+        issue, inputs, catalog,
+      )
+      is None,
+    )
   }
 }

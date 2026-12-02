@@ -83,7 +83,7 @@ fn prepare_ordered_binding(
 /// Exact closure for one ordered step; graph and request are still separate.
 fn emit_ordered_evidence(
   binding : OrderedBinding,
-  max_entries : Int,
+  max_entries : Int32,
   out : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(out)

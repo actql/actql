@@ -8,7 +8,7 @@ fn[I] request_policy_subject_prelude_bytes(
   child : ClientProgramCheckPreparation[I, Unit],
   original : @checked.CheckedProgram,
   limits : @checked.CompileLimits,
-) -> (Int64, Int)? {
+) -> (Int64, Int32)? {
   if limits.work < 0 || limits.artifacts.nodes < 1 || limits.artifacts.depth < 0 {
     return None
   }
@@ -39,7 +39,7 @@ pub fn request_policy_subject_prelude_inventory(
   original : @checked.CheckedProgram,
   supplied : @decode.Cursor?,
   limits : @checked.CompileLimits,
-) -> (@execution.PreparationRepresentationUnits, Int)? {
+) -> (@execution.PreparationRepresentationUnits, Int32)? {
   if limits.work < 0 || limits.artifacts.nodes < 1 || limits.artifacts.depth < 0 {
     return None
   }
@@ -50,7 +50,7 @@ pub fn request_policy_subject_prelude_inventory(
   if supplied is Some(parameters) {
     let supplied = @decode.admission_usage(parameters)
     nodes += supplied.nodes.to_int64()
-    depth = Int::max(depth, supplied.depth)
+    depth = Int32::max(depth, supplied.depth)
   }
   let count = @checked.source_execution_count(original)
   let mut fields = 0L
@@ -64,7 +64,7 @@ pub fn request_policy_subject_prelude_inventory(
         return None
       }
       fields = total
-      largest = Int::max(largest, n)
+      largest = Int32::max(largest, n)
     }
   }
   // A static field may repeat any one original bound value. The complete
@@ -169,7 +169,7 @@ pub fn request_policy_subject_output_inventory(
     @source.json_construction_extent(
       bytes.to_int(),
       nodes.to_int(),
-      Int::max(1, depth),
+      Int32::max(1, depth),
       normalize_keys=false,
     )
     is Some(parsed) &&
@@ -195,7 +195,7 @@ pub fn[I] prepare_request_computation_policy_subjects(
   input : I,
   environment : @checked.CheckEnvironment,
   limits : @checked.CompileLimits,
-) -> Int raise ClientRequestTerminalIssue {
+) -> Int32 raise ClientRequestTerminalIssue {
   guard owner.phase == ProgramCheck &&
     owner.input is Some(own) &&
     physical_equal(own, input) &&
@@ -223,7 +223,7 @@ pub fn[I] prepare_request_computation_policy_subjects(
   }
   owner.phase = Selecting
   child.busy = true
-  let result : Result[Int, ClientRequestTerminalIssue] = preparation_module_call(
+  let result : Result[Int32, ClientRequestTerminalIssue] = preparation_module_call(
     () => {
       Ok(
         prepare_request_policy_subjects_owned(
@@ -254,9 +254,9 @@ fn[I] prepare_request_policy_subjects_owned(
   child : ClientProgramCheckPreparation[I, Unit],
   original : @checked.CheckedProgram,
   prelude_bytes : Int64,
-  inspection : Int,
+  inspection : Int32,
   limits : @checked.CompileLimits,
-) -> Int raise ClientRequestTerminalIssue {
+) -> Int32 raise ClientRequestTerminalIssue {
   grow_request_policy_subjects(owner, input, child, prelude_bytes)
   guard request_policy_subject_work_limit(inspection, limits) is Some(maximum) else {
     raise Preparation(Policy)
@@ -387,7 +387,7 @@ pub fn[I] request_computation_policy_subject(
   owner : ClientRequestPreparation[I],
   input : I,
   environment : @checked.CheckEnvironment,
-  index : Int,
+  index : Int32,
 ) -> String raise ClientRequestTerminalIssue {
   guard owner.phase == ProgramCheck &&
     owner.input is Some(own) &&
@@ -413,7 +413,7 @@ pub fn[I] bind_request_computation_policy_subject(
   owner : ClientRequestPreparation[I],
   input : I,
   environment : @checked.CheckEnvironment,
-  index : Int,
+  index : Int32,
   policy_cid : String?,
 ) -> Unit raise ClientRequestTerminalIssue {
   guard owner.phase == ProgramCheck &&
@@ -524,7 +524,11 @@ pub fn[I] finish_request_computation_policy_subjects(
     Ok(_) => child.policy_subject_work = None
   }
   let result = Ok(
-    ignore(supplement_request_computation_policies(owner, input, environment, evidence)),
+    ignore(
+      supplement_request_computation_policies(
+        owner, input, environment, evidence,
+      ),
+    ),
   ) catch {
     issue => Err(issue)
   }
@@ -542,7 +546,7 @@ pub fn[I] finish_request_computation_policy_subjects(
 /// and each original binder's logical envelope. This is DATA for the SAME
 /// parent work receipt, never another quota, refill or execution authority.
 pub fn request_policy_subject_work_limit(
-  inspection : Int,
+  inspection : Int32,
   limits : @checked.CompileLimits,
 ) -> Int64? {
   if inspection < 0 || limits.work < 0 {

@@ -140,8 +140,16 @@ test "standalone set window retains legal named arguments and result members" {
     let source = "SELECT STRUCT(1 AS f0_, 2 AS n) AS row FROM pair UNION ALL (FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x + 1 |> AS captured |> SELECT captured AS row) ORDER BY " +
       tail
     let query = @query.parse_query(source, syntax_limits()).unwrap()
-    let first = @query_program.compile(query, pair_context(), construction_limits()).unwrap()
-    let second = @query_program.compile(query, pair_context(), construction_limits()).unwrap()
+    let first = @query_program.compile(
+      query,
+      pair_context(),
+      construction_limits(),
+    ).unwrap()
+    let second = @query_program.compile(
+      query,
+      pair_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(anonymous_result_fields(first), ["row"])
     assert_eq(semantic(first), semantic(second))
   }

@@ -5,7 +5,7 @@
 pub fn row_capture_original_prefix_requirement(
   capture : RowSourceCapture,
   ledger : @resources.Ledger,
-  prefix? : @resources.Reservation? = None,
+  prefix~ : @resources.Reservation? = None,
 ) -> @planning.QueryRequirement? {
   let run = capture.run
   guard run.configuration is DirectConfiguration(configuration) &&

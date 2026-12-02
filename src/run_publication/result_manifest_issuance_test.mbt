@@ -21,7 +21,9 @@ fn manifest_test_run(template : String) -> @run_publication.PublicationContract 
 }
 
 ///|
-fn manifest_test_invocation(template : String) -> @run_publication.PublicationContract {
+fn manifest_test_invocation(
+  template : String,
+) -> @run_publication.PublicationContract {
   @run_publication.seal_publication_contract(
     "run_invocation",
     "{\"version\":\"actql-run-invocation/0.1\"," +
@@ -41,7 +43,15 @@ test "Effect-only Manifest is an exact empty inventory, not a hidden Result" {
   let template = ordering_test_cid("1")
   let run = manifest_test_run(template)
   let invocation = manifest_test_invocation(template)
-  let manifest = @run_publication.issue_result_manifest(run, invocation, [], [], 8192, 64, 5).unwrap()
+  let manifest = @run_publication.issue_result_manifest(
+    run,
+    invocation,
+    [],
+    [],
+    8192,
+    64,
+    5,
+  ).unwrap()
   // Independently hashed from the fixed run/invocation bodies above, not
   // obtained from the Manifest issuer or its output.
   assert_eq(
@@ -76,7 +86,15 @@ test "Effect-only Manifest is an exact empty inventory, not a hidden Result" {
     @run_publication.prepare_result_definition(ordering_test_cid("2"), "hidden").unwrap(),
   )
   assert_true(
-    @run_publication.issue_result_manifest(run, invocation, [definition], [], 8192, 64, 5)
+    @run_publication.issue_result_manifest(
+      run,
+      invocation,
+      [definition],
+      [],
+      8192,
+      64,
+      5,
+    )
     is Err(ManifestIssuanceInventoryMismatch),
   )
   assert_true(
@@ -95,7 +113,9 @@ test "Effect-only Manifest is an exact empty inventory, not a hidden Result" {
 }
 
 ///|
-fn manifest_test_retention(policy : String) -> @run_publication.PublicationContract {
+fn manifest_test_retention(
+  policy : String,
+) -> @run_publication.PublicationContract {
   @run_publication.seal_publication_contract(
     "result_retention_policy",
     "{\"version\":\"actql-result-retention-policy/0.1\"," +
@@ -125,7 +145,11 @@ fn manifest_test_result(
   invocation : @run_publication.PublicationContract,
   retention : @run_publication.PublicationContract,
   policy : String,
-) -> (@run_publication.PublicationContract, @run_publication.ResultOrderingEvidence, @run_publication.PublicationContract) {
+) -> (
+  @run_publication.PublicationContract,
+  @run_publication.ResultOrderingEvidence,
+  @run_publication.PublicationContract,
+) {
   let definition = @run_publication.result_definition_contract(
     @run_publication.prepare_result_definition(ordering_test_cid("8"), name).unwrap(),
   )

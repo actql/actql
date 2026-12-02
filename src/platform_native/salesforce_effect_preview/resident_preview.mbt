@@ -37,9 +37,9 @@ pub(all) struct NativeResidentEffectPreview {
 /// Dispatch correlations have the existing identity Owner's smaller bounds;
 /// whole-Preview document limits cannot be reused as correlation limits.
 pub(all) struct NativeEffectDispatchKeyLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -91,9 +91,9 @@ pub fn prepare_native_resident_effect_preview(
   materials : @host.ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
   request : @host.ClientRequestIdentity,
-  stage : Int,
+  stage : Int32,
   effect_id : String,
-  local_result : Int,
+  local_result : Int32,
   artifact : @host.ClientEffectLocalResultArtifact,
   invocation : @publication.PublicationContract,
   retention : @publication.PublicationContract,
@@ -113,7 +113,7 @@ pub fn prepare_native_resident_effect_preview(
   limits : @host.ClientCapturedEffectPreviewLimits,
   export_limits : @host.PublicationOutputExportLimits,
   key_limits : NativeEffectDispatchKeyLimits,
-  created_targets? : NativeResidentEffectCreatedTargets? = None,
+  created_targets~ : NativeResidentEffectCreatedTargets? = None,
 ) -> Result[NativeResidentEffectPreview, NativeResidentEffectPreviewIssue] {
   if limits.max_wire_bytes < 1 ||
     limits.max_nodes < 1 ||

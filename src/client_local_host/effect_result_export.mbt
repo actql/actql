@@ -7,7 +7,7 @@ struct LocalValuesEffectResultExport {
   captured : @strategy.CapturedEffectRunDAG
   inputs : @strategy.CapturedEffectInputs
   exported : @strategy.CapturedEffectLocalResultExport
-  bridge : @execution.ManagedPublicationBridge[Int]
+  bridge : @execution.ManagedPublicationBridge[Int32]
   mut closed : Bool
 }
 
@@ -29,13 +29,13 @@ pub fn LocalValuesExecution::prepare_effect_result_export(
   self : LocalValuesExecution,
   captured : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectInputs,
-  local_result : Int,
+  local_result : Int32,
   row_limits : @execution.RetainedRowDecodeLimits,
-  bridge_max_entries : Int,
-  bridge_max_name_bytes : Int,
+  bridge_max_entries : Int32,
+  bridge_max_name_bytes : Int32,
   limits : @publication_host.PublicationOutputExportLimits,
-  before_row? : ((String) -> Bool)? = None,
-  reserve_row_copy? : ((Int64, Int64) -> Bool)? = None,
+  before_row~ : ((String) -> Bool)? = None,
+  reserve_row_copy~ : ((Int64, Int64) -> Bool)? = None,
 ) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue] {
   let (operations, completed, result) = match
     self.effect_result_export_original(captured, inputs, local_result) {
@@ -67,11 +67,11 @@ fn LocalValuesExecution::effect_result_export_original(
   self : LocalValuesExecution,
   captured : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectInputs,
-  local_result : Int,
+  local_result : Int32,
 ) -> Result[
   (
-    @local_driver.LocalManagedDispatchOperations[Int],
-    @execution.ManagedCompletedOutput[Int],
+    @local_driver.LocalManagedDispatchOperations[Int32],
+    @execution.ManagedCompletedOutput[Int32],
     @strategy.CapturedEffectLocalResult,
   ),
   LocalValuesEffectResultExportIssue,
@@ -106,10 +106,10 @@ fn LocalValuesExecution::bind_effect_result_export(
   self : LocalValuesExecution,
   captured : @strategy.CapturedEffectRunDAG,
   inputs : @strategy.CapturedEffectInputs,
-  local_result : Int,
+  local_result : Int32,
   result : @strategy.CapturedEffectLocalResult,
-  completed : @execution.ManagedCompletedOutput[Int],
-  bridge : @execution.ManagedPublicationBridge[Int],
+  completed : @execution.ManagedCompletedOutput[Int32],
+  bridge : @execution.ManagedPublicationBridge[Int32],
   output : @execution.CompletedOutput,
   limits : @publication_host.PublicationOutputExportLimits,
 ) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue] {

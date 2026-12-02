@@ -4,8 +4,8 @@
 struct LocalResolution {
   table : Table
   local_ms : Int64
-  mut segment : Int
-  mut remaining_work : Int
+  mut segment : Int32
+  mut remaining_work : Int32
   mut exact_utc : Int64?
   mut gap_utc : Int64?
   mut terminal : Bool
@@ -24,9 +24,9 @@ pub(all) enum LocalResolutionIssue {
 ///|
 #derive(Eq, Debug)
 pub(all) enum LocalResolutionPoll {
-  ResolutionContinue(work~ : Int)
-  ResolutionReady(utc_ms~ : Int64, work~ : Int)
-  ResolutionFailed(LocalResolutionIssue, work~ : Int)
+  ResolutionContinue(work~ : Int32)
+  ResolutionReady(utc_ms~ : Int64, work~ : Int32)
+  ResolutionFailed(LocalResolutionIssue, work~ : Int32)
 }
 
 ///|
@@ -36,7 +36,7 @@ pub(all) enum LocalResolutionPoll {
 pub fn start_local_resolution(
   table : Table,
   local_ms : Int64,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[LocalResolution, LocalResolutionIssue] {
   if max_work < 0 {
     return Err(InvalidResolutionLimits)
@@ -61,7 +61,7 @@ pub fn start_local_resolution(
 /// A caller's existing bounded kernel can stop between these finite polls.
 pub fn advance_local_resolution(
   cursor : LocalResolution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[LocalResolutionPoll, LocalResolutionIssue] {
   if quantum <= 0 {
     return Err(InvalidResolutionLimits)

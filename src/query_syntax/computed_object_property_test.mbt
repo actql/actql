@@ -24,7 +24,9 @@ test "computed object property access has highest precedence and original spans"
               assert_eq(node.start, 1)
               assert_eq(node.end, 40)
               assert_eq(
-                @origin.span(@query_syntax.expression_origin(expression, access).unwrap()).source_path,
+                @origin.span(
+                  @query_syntax.expression_origin(expression, access).unwrap(),
+                ).source_path,
                 "computed.sql",
               )
             }
@@ -84,7 +86,8 @@ test "computed object property parsing preserves node depth and work ceilings" {
       { ..expression_limits(), max_work: work - 1, },
     ] {
     assert_true(
-      @query_syntax.parse_expression(text, limited) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_expression(text, limited)
+      is Err({ issue: Syntax(_), .. }),
     )
   }
   for text in ["COALESCE(@a, @b).", "(@a).1", "(@a)..score"] {

@@ -1,19 +1,19 @@
 ///|
 pub(all) struct SearchLimits {
-  max_offers : Int
-  max_strategies : Int
-  max_work : Int
-  max_revisions : Int
+  max_offers : Int32
+  max_strategies : Int32
+  max_work : Int32
+  max_revisions : Int32
 }
 
 ///|
 #derive(Eq)
 priv struct SearchResources {
-  planning_capacity : Int
-  attempt_capacity : Int
-  holding_capacity : Int
-  attempts : Int
-  holdings : Int
+  planning_capacity : Int32
+  attempt_capacity : Int32
+  holding_capacity : Int32
+  attempts : Int32
+  holdings : Int32
   transferred : Int64
   uncertain_transfer : Int64
   transfer : Int64
@@ -37,11 +37,11 @@ pub(all) struct PhysicalEnvelope {
 /// mandatory once this task's exact completed input becomes available.
 struct TaskOffer {
   owner : StrategyOfferOwner
-  task : Int
+  task : Int32
   registration : @connector.CapabilityRegistration
   duration : @cost.DurationEstimate
   capacity : PhysicalEnvelope
-  work_slots : Int
+  work_slots : Int32
   lines : Array[@cost.SerialEstimateLine]
   resident : ResidentProfile?
   resident_output_bytes : Int64
@@ -55,7 +55,7 @@ priv struct StrategyOfferOwner {
 
 ///|
 pub struct StrategyAssessment {
-  position : Int
+  position : Int32
   duration : @cost.DurationEstimate
   rejection : @resources.LedgerIssue?
   transfer_bytes : Int64
@@ -68,16 +68,16 @@ pub struct StrategyAssessment {
 /// entries before truncation; it is not process RSS or allocator telemetry.
 pub(all) struct StrategySearchDiagnostics {
   complete : Bool
-  evaluated_assignments : Int
-  generated_prefixes : Int
-  peak_frontier_states : Int
-  peak_index_cells : Int
+  evaluated_assignments : Int32
+  generated_prefixes : Int32
+  peak_frontier_states : Int32
+  peak_index_cells : Int32
 }
 
 ///|
 struct StrategyRevision {
-  number : Int
-  generation : Int
+  number : Int32
+  generation : Int32
   choices : Array[TaskOffer?]
   assessment : StrategyAssessment
   before : @resources.LedgerUsage
@@ -105,8 +105,8 @@ pub(all) struct PolicyRequest {
   run_identity : String
   authority : String
   candidate_set_cid : String
-  generation : Int
-  revision : Int
+  generation : Int32
+  revision : Int32
   deadline_ms : Int64
 }
 
@@ -124,7 +124,7 @@ pub(all) struct PolicyCandidateSet {
 #derive(Eq, Debug)
 pub(all) struct PolicyResponse {
   request : PolicyRequest
-  position : Int
+  position : Int32
   policy_id : String
   policy_revision : String
   explanation : String
@@ -146,12 +146,12 @@ pub(all) enum StrategySelectionSource {
 struct StrategyChoiceSet {
   run : CapturedDAG
   registry : @connector.CapabilityRegistry
-  generation : Int
+  generation : Int32
   resources : SearchResources
-  revision : Int
+  revision : Int32
   feasible : Array[StrategyRevision]
   durations : Array[@cost.DurationEstimate]
-  priority : Array[Int]?
+  priority : Array[Int32]?
   diagnostics : StrategySearchDiagnostics
   mut committed : Bool
   mut pending_policy_request : PolicyRequest?
@@ -169,9 +169,9 @@ pub(all) enum SearchIssue {
   RevisionLimit
   OfferLimit
   StrategyLimit
-  MissingTask(Int)
-  ForeignOffer(Int)
-  CapabilityUnavailable(Int)
+  MissingTask(Int32)
+  ForeignOffer(Int32)
+  CapabilityUnavailable(Int32)
   InvalidCapacity
   InvalidPreference
   StaleChoice
@@ -214,12 +214,12 @@ pub fn configure_strategy_search(
 ///|
 pub fn prepare_task_offer(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   registration : @connector.CapabilityRegistration,
-  work_slots : Int,
+  work_slots : Int32,
   lines : Array[@cost.SerialEstimateLine],
   capacity : PhysicalEnvelope,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[TaskOffer, SearchIssue] {
   if task < captured_compute_first_task(run) ||
     task >= run.graph.owners_count() ||
@@ -275,7 +275,7 @@ pub fn prepare_task_offer(
 ///|
 priv struct SearchWork {
   ledger : @resources.Ledger
-  mut remaining : Int
+  mut remaining : Int32
 }
 
 ///|
@@ -283,7 +283,7 @@ priv struct SearchWork {
 /// authority. Equal task contents or registration descriptions are insufficient.
 pub fn task_offer_matches(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   registration : @connector.CapabilityRegistration,
   offer : TaskOffer,
 ) -> Bool {
@@ -294,7 +294,10 @@ pub fn task_offer_matches(
 }
 
 ///|
-fn search_charge(work : SearchWork, amount : Int) -> Result[Unit, SearchIssue] {
+fn search_charge(
+  work : SearchWork,
+  amount : Int32,
+) -> Result[Unit, SearchIssue] {
   if amount > work.remaining {
     return Err(Ledger(PlanningLimit))
   }
@@ -316,7 +319,7 @@ pub fn revise_strategy(
   run : CapturedDAG,
   offers : Array[TaskOffer],
   registry : @connector.CapabilityRegistry,
-  host_priority : Array[Int]?,
+  host_priority : Array[Int32]?,
 ) -> Result[StrategyDecision, SearchIssue] {
   match prepare_strategy_choices(run, offers, registry, host_priority) {
     Ok(choices) => commit_strategy_choice(choices, None)
@@ -331,7 +334,7 @@ pub fn prepare_strategy_choices(
   run : CapturedDAG,
   offers : Array[TaskOffer],
   registry : @connector.CapabilityRegistry,
-  host_priority : Array[Int]?,
+  host_priority : Array[Int32]?,
 ) -> Result[StrategyChoiceSet, SearchIssue] {
   prepare_strategy_choices_with_mode(
     run, offers, registry, host_priority, false,
@@ -352,17 +355,17 @@ pub fn prepare_bounded_strategy_choices(
 
 ///|
 priv struct SearchFrontier {
-  indices : Array[Int]
+  indices : Array[Int32]
   duration : Int64
   retention : Int64
 }
 
 ///|
 priv struct BoundedFrontierResult {
-  selected : Array[Array[Int]]
-  generated : Int
-  peak_states : Int
-  peak_index_cells : Int
+  selected : Array[Array[Int32]]
+  generated : Int32
+  peak_states : Int32
+  peak_index_cells : Int32
 }
 
 ///|
@@ -384,9 +387,9 @@ fn frontier_add(left : Int64, right : Int64) -> Int64 {
 
 ///|
 fn bounded_strategy_frontier(
-  tasks : Array[Int],
+  tasks : Array[Int32],
   groups : Array[Array[TaskOffer]],
-  max_strategies : Int,
+  max_strategies : Int32,
   work : SearchWork,
 ) -> Result[BoundedFrontierResult, SearchIssue] {
   let mut frontier : Array[SearchFrontier] = [
@@ -477,7 +480,7 @@ fn prepare_strategy_choices_with_mode(
   run : CapturedDAG,
   offers : Array[TaskOffer],
   registry : @connector.CapabilityRegistry,
-  host_priority : Array[Int]?,
+  host_priority : Array[Int32]?,
   bounded : Bool,
 ) -> Result[StrategyChoiceSet, SearchIssue] {
   guard run.search is Some(limits) else { return Err(NotConfigured) }
@@ -551,7 +554,7 @@ fn prepare_strategy_choices_with_mode(
   }
   // Host priority addresses original enumeration positions, before resource
   // rejection. Validate the whole permutation in charged, correctable preflight.
-  let positions : Array[Int] = match host_priority {
+  let positions : Array[Int32] = match host_priority {
     None => []
     Some(order) => {
       match search_charge(work, order.length()) {
@@ -811,7 +814,7 @@ fn strategy_search_resources(run : CapturedDAG) -> SearchResources {
 }
 
 ///|
-pub fn strategy_choice_count(choices : StrategyChoiceSet) -> Int {
+pub fn strategy_choice_count(choices : StrategyChoiceSet) -> Int32 {
   choices.feasible.length()
 }
 
@@ -825,7 +828,7 @@ pub fn strategy_search_diagnostics(
 ///|
 pub fn strategy_choice_assessment(
   choices : StrategyChoiceSet,
-  index : Int,
+  index : Int32,
 ) -> StrategyAssessment? {
   choices.feasible.get(index).map(choice => choice.assessment)
 }
@@ -833,8 +836,8 @@ pub fn strategy_choice_assessment(
 ///|
 pub fn strategy_choice_registration(
   choices : StrategyChoiceSet,
-  index : Int,
-  task : Int,
+  index : Int32,
+  task : Int32,
 ) -> @connector.CapabilityRegistration? {
   choices.feasible
   .get(index)
@@ -849,7 +852,7 @@ pub fn strategy_choice_registration(
 /// different candidate. `None` applies the offline latency policy.
 pub fn commit_strategy_choice(
   choices : StrategyChoiceSet,
-  position : Int?,
+  position : Int32?,
 ) -> Result[StrategyDecision, SearchIssue] {
   commit_strategy_choice_with_source(
     choices,
@@ -869,7 +872,7 @@ pub fn commit_strategy_choice(
 /// neither commits nor checks execution authority; the commit checks remain.
 pub fn strategy_offline_policy_position(
   choices : StrategyChoiceSet,
-) -> Result[Int?, SearchIssue] {
+) -> Result[Int32?, SearchIssue] {
   match
     @cost.choose_serial(
       choices.durations,
@@ -1000,7 +1003,7 @@ pub fn commit_strategy_policy_decision(
 ///|
 fn commit_strategy_choice_with_source(
   choices : StrategyChoiceSet,
-  position : Int?,
+  position : Int32?,
   source : StrategySelectionSource,
 ) -> Result[StrategyDecision, SearchIssue] {
   let run = choices.run
@@ -1085,7 +1088,7 @@ fn commit_strategy_choice_with_source(
 ///|
 fn strategy_candidate_matches(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   candidate : @connector.FixedComputeCandidate,
 ) -> Bool {
   if run.search is None {
@@ -1106,7 +1109,7 @@ fn strategy_candidate_matches(
 /// but never share or coerce their request payloads.
 fn[T] strategy_managed_candidate_matches(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   candidate : @connector.ManagedFixedComputeCandidate[T],
 ) -> Bool {
   if run.managed_selections.get(task).bind(value => value) is Some(selected) {
@@ -1141,7 +1144,7 @@ fn[T] strategy_managed_candidate_matches(
 /// authority.
 fn strategy_retention_peak(
   run : CapturedDAG,
-  tasks : Array[Int],
+  tasks : Array[Int32],
   choices : Array[TaskOffer?],
   work : SearchWork,
 ) -> Result[Int64, SearchIssue] {
@@ -1209,7 +1212,7 @@ pub fn strategy_usage_before(
 ///|
 pub fn strategy_registration(
   revision : StrategyRevision,
-  task : Int,
+  task : Int32,
 ) -> @connector.CapabilityRegistration? {
   revision.choices
   .get(task)
@@ -1218,19 +1221,19 @@ pub fn strategy_registration(
 }
 
 ///|
-pub fn strategy_revision_number(revision : StrategyRevision) -> Int {
+pub fn strategy_revision_number(revision : StrategyRevision) -> Int32 {
   revision.number
 }
 
 ///|
-pub fn strategy_generation(revision : StrategyRevision) -> Int {
+pub fn strategy_generation(revision : StrategyRevision) -> Int32 {
   revision.generation
 }
 
 ///|
 pub fn strategy_task_envelope(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
 ) -> PhysicalEnvelope? {
   run.strategy
   .bind(revision => revision.choices.get(task).bind(value => value))
@@ -1238,7 +1241,7 @@ pub fn strategy_task_envelope(
 }
 
 ///|
-pub fn strategy_report_count(run : CapturedDAG) -> Int {
+pub fn strategy_report_count(run : CapturedDAG) -> Int32 {
   run.search_report.length()
 }
 
@@ -1251,17 +1254,20 @@ pub fn strategy_report_complete(run : CapturedDAG) -> Bool {
 ///|
 pub fn strategy_report_at(
   run : CapturedDAG,
-  index : Int,
+  index : Int32,
 ) -> StrategyAssessment? {
   run.search_report.get(index)
 }
 
 ///|
-pub fn strategy_history_count(run : CapturedDAG) -> Int {
+pub fn strategy_history_count(run : CapturedDAG) -> Int32 {
   run.revision_history.length()
 }
 
 ///|
-pub fn strategy_history_at(run : CapturedDAG, index : Int) -> StrategyRevision? {
+pub fn strategy_history_at(
+  run : CapturedDAG,
+  index : Int32,
+) -> StrategyRevision? {
   run.revision_history.get(index)
 }

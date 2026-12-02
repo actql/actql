@@ -3,7 +3,7 @@ fn check_query_acquisition_fixture(
   wire : String,
   cid : String,
   input : String,
-  supported? : Bool = true,
+  supported~ : Bool = true,
 ) -> Unit raise {
   let catalog = fixture_catalog(wire, cid)
   for variant in 0..<5 {
@@ -24,8 +24,14 @@ fn check_query_acquisition_fixture(
       "\",\"fields\":[\"id\"]}}}"
     let source_inputs = fixture_inputs(input, stage_bodies=Some(body))
     let source = @inputs.source(source_inputs)
-    let resolved = @sourceview_resolution.resolve(source_inputs, catalog, caps()).unwrap()
-    let prepared = @sourceview_resolution.prepare_pipeline_inputs(resolved, 1000000).unwrap()
+    let resolved = @sourceview_resolution.resolve(
+      source_inputs,
+      catalog,
+      caps(),
+    ).unwrap()
+    let prepared = @sourceview_resolution.prepare_pipeline_inputs(
+      resolved, 1000000,
+    ).unwrap()
     let stage = registered_stage(source, [
       @sourceview_resolution.pipeline_input_at(prepared, 0, 0).unwrap(),
     ])
@@ -52,7 +58,9 @@ fn check_query_acquisition_fixture(
       max_text_bytes: 1000000,
       max_depth: 100,
     }).unwrap()
-    let uses = @sourceview_resolution.collect_pipeline_uses(attachment, results, 1000000).unwrap()
+    let uses = @sourceview_resolution.collect_pipeline_uses(
+      attachment, results, 1000000,
+    ).unwrap()
     let context = @sourceview_resolution.prepare_requests(
       resolved,
       request_slots(source_inputs),
@@ -63,37 +71,70 @@ fn check_query_acquisition_fixture(
       supplied_values(source_inputs, "{}"),
       1000000,
     ).unwrap()
-    let requests = @sourceview_resolution.check_pipeline_requests(uses, parameters, request_caps()).unwrap()
-    let result = @sourceview_resolution.derive_query_acquisition(requests, 0, 1000000)
+    let requests = @sourceview_resolution.check_pipeline_requests(
+      uses,
+      parameters,
+      request_caps(),
+    ).unwrap()
+    let result = @sourceview_resolution.derive_query_acquisition(
+      requests, 0, 1000000,
+    )
     if !supported || variant == 1 || variant == 2 || variant == 3 {
       assert_true(result is Err(UnsupportedShape))
     } else {
       let v = result.unwrap()
-      assert_true(physical_equal(@sourceview_resolution.query_acquisition_owner(v), requests))
-      assert_eq(@sourceview_resolution.query_acquisition_input(v), @pipeline.Input(0))
-      assert_eq(@sourceview_resolution.query_acquisition_capture(v), @pipeline.Step(1))
+      assert_true(
+        physical_equal(
+          @sourceview_resolution.query_acquisition_owner(v),
+          requests,
+        ),
+      )
+      assert_eq(
+        @sourceview_resolution.query_acquisition_input(v),
+        @pipeline.Input(0),
+      )
+      assert_eq(
+        @sourceview_resolution.query_acquisition_capture(v),
+        @pipeline.Step(1),
+      )
       assert_eq(@sourceview_resolution.query_acquisition_filter_index(v), 0)
       assert_eq(@sourceview_resolution.query_acquisition_source_index(v), 0)
-      assert_eq(@sourceview_resolution.query_acquisition_requirement_count(v), 8)
+      assert_eq(
+        @sourceview_resolution.query_acquisition_requirement_count(v),
+        8,
+      )
       assert_eq(
         @sourceview_resolution.query_acquisition_requirement_at(v, 1),
         Some(WholeScanAdmission),
       )
-      assert_eq(@sourceview_resolution.query_acquisition_requirement_at(v, -1), None)
-      assert_eq(@sourceview_resolution.query_acquisition_requirement_at(v, 8), None)
+      assert_eq(
+        @sourceview_resolution.query_acquisition_requirement_at(v, -1),
+        None,
+      )
+      assert_eq(
+        @sourceview_resolution.query_acquisition_requirement_at(v, 8),
+        None,
+      )
       let work = @sourceview_resolution.query_acquisition_work(v)
-      assert_true(@sourceview_resolution.derive_query_acquisition(requests, 0, work) is Ok(_))
       assert_true(
-        @sourceview_resolution.derive_query_acquisition(requests, 0, work - 1) is Err(WorkLimit),
+        @sourceview_resolution.derive_query_acquisition(requests, 0, work)
+        is Ok(_),
       )
       assert_true(
-        @sourceview_resolution.derive_query_acquisition(requests, 0, -1) is Err(InvalidLimits),
+        @sourceview_resolution.derive_query_acquisition(requests, 0, work - 1)
+        is Err(WorkLimit),
       )
       assert_true(
-        @sourceview_resolution.derive_query_acquisition(requests, -1, work) is Err(UnsupportedShape),
+        @sourceview_resolution.derive_query_acquisition(requests, 0, -1)
+        is Err(InvalidLimits),
       )
       assert_true(
-        @sourceview_resolution.derive_query_acquisition(requests, 1, work) is Err(UnsupportedShape),
+        @sourceview_resolution.derive_query_acquisition(requests, -1, work)
+        is Err(UnsupportedShape),
+      )
+      assert_true(
+        @sourceview_resolution.derive_query_acquisition(requests, 1, work)
+        is Err(UnsupportedShape),
       )
     }
   }

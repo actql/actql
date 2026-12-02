@@ -1,9 +1,9 @@
 ///|
 fn policy(
-  points? : Int64 = 100L,
-  bytes? : Int64 = 400L,
-  output? : Int64 = 10000L,
-  replacements? : Int64 = 101L,
+  points~ : Int64 = 100L,
+  bytes~ : Int64 = 400L,
+  output~ : Int64 = 10000L,
+  replacements~ : Int64 = 101L,
 ) -> @policy.Policy {
   let text = "{\"max_input_codepoints\":" +
     points.to_string() +
@@ -24,9 +24,9 @@ fn policy(
 
 ///|
 fn text_type(
-  points? : Int64? = None,
-  bytes? : Int64? = None,
-  nullable? : Bool = false,
+  points~ : Int64? = None,
+  bytes~ : Int64? = None,
+  nullable~ : Bool = false,
 ) -> @contract.Contract {
   @contract.string_contract(
     nullable~,
@@ -72,19 +72,34 @@ test "nested bounds preserve child derivations and selected policy without resca
   let child = @text_time_bounds.derive_output(root, Utf8Truncate(Some(2.0))).unwrap()
   let input = @text_time_bounds.from_output(child).unwrap()
   assert_eq(@text_time_bounds.input_origin(input), DerivedOutput)
-  assert_true(physical_equal(@text_time_bounds.input_producer(input).unwrap(), child))
   assert_true(
-    physical_equal(@text_time_bounds.output_input(@text_time_bounds.input_producer(input).unwrap()), root),
+    physical_equal(@text_time_bounds.input_producer(input).unwrap(), child),
+  )
+  assert_true(
+    physical_equal(
+      @text_time_bounds.output_input(
+        @text_time_bounds.input_producer(input).unwrap(),
+      ),
+      root,
+    ),
   )
   assert_eq(@text_time_bounds.input_origin(root), RuntimePreflight)
   assert_eq(@text_time_bounds.input_extent(input), (2L, 2L))
   assert_true(physical_equal(@text_time_bounds.input_policy(input), p))
-  assert_eq(@text_time_bounds.output_bytes(@text_time_bounds.derive_output(input, CaseFold).unwrap()), 32L)
+  assert_eq(
+    @text_time_bounds.output_bytes(
+      @text_time_bounds.derive_output(input, CaseFold).unwrap(),
+    ),
+    32L,
+  )
   let number = @text_time_bounds.derive_output(root, TryNumber).unwrap()
   assert_true(@text_time_bounds.from_output(number) is Err(InvalidInputType))
   // Output allowance is not a waiver of the next operation's input ceiling.
   let p = policy(points=3L, bytes=10L, output=1000L)
-  let root = @text_time_bounds.from_contract(text_type(points=Some(3L), bytes=Some(10L)), p).unwrap()
+  let root = @text_time_bounds.from_contract(
+    text_type(points=Some(3L), bytes=Some(10L)),
+    p,
+  ).unwrap()
   let child = @text_time_bounds.derive_output(root, Nfkc).unwrap()
   assert_eq(@text_time_bounds.output_bytes(child), 216L)
   assert_true(@text_time_bounds.from_output(child) is Err(InputCeiling))
@@ -104,7 +119,9 @@ test "text input extent combines contract evidence without silently clamping it"
     let bound = @text_time_bounds.from_contract(contract, p).unwrap()
     assert_eq(@text_time_bounds.input_extent(bound), expected)
     assert_eq(@text_time_bounds.input_origin(bound), ValueContract)
-    assert_true(physical_equal(@text_time_bounds.input_contract(bound), contract))
+    assert_true(
+      physical_equal(@text_time_bounds.input_contract(bound), contract),
+    )
     assert_true(physical_equal(@text_time_bounds.input_policy(bound), p))
     assert_true(@text_time_bounds.input_value(bound) is None)
   }
@@ -112,13 +129,18 @@ test "text input extent combines contract evidence without silently clamping it"
   assert_eq(@text_time_bounds.input_origin(runtime), RuntimePreflight)
   assert_eq(@text_time_bounds.input_extent(runtime), (100L, 400L))
   assert_true(
-    @text_time_bounds.from_contract(text_type(points=Some(101L)), p) is Err(InputCeiling),
+    @text_time_bounds.from_contract(text_type(points=Some(101L)), p)
+    is Err(InputCeiling),
   )
   assert_true(
-    @text_time_bounds.from_contract(text_type(bytes=Some(401L)), p) is Err(InputCeiling),
+    @text_time_bounds.from_contract(text_type(bytes=Some(401L)), p)
+    is Err(InputCeiling),
   )
   assert_true(
-    @text_time_bounds.from_contract(@contract.primitive(@contract.NumberType, nullable=false), p)
+    @text_time_bounds.from_contract(
+      @contract.primitive(@contract.NumberType, nullable=false),
+      p,
+    )
     is Err(InvalidInputType),
   )
 }
@@ -130,9 +152,17 @@ test "checked values supply exact multibyte and known-null input extent" {
   let input = @text_time_bounds.from_value(checked, p, max_text_bytes=6).unwrap()
   assert_eq(@text_time_bounds.input_origin(input), KnownValue)
   assert_eq(@text_time_bounds.input_extent(input), (2L, 6L))
-  assert_true(physical_equal(@text_time_bounds.input_value(input).unwrap(), checked))
-  assert_true(@text_time_bounds.from_value(checked, p, max_text_bytes=5) is Err(BudgetExceeded))
-  assert_true(@text_time_bounds.from_value(checked, p, max_text_bytes=-1) is Err(InvalidLimits))
+  assert_true(
+    physical_equal(@text_time_bounds.input_value(input).unwrap(), checked),
+  )
+  assert_true(
+    @text_time_bounds.from_value(checked, p, max_text_bytes=5)
+    is Err(BudgetExceeded),
+  )
+  assert_true(
+    @text_time_bounds.from_value(checked, p, max_text_bytes=-1)
+    is Err(InvalidLimits),
+  )
   assert_true(
     @text_time_bounds.from_value(checked, policy(points=1L), max_text_bytes=6)
     is Err(InputCeiling),
@@ -140,12 +170,26 @@ test "checked values supply exact multibyte and known-null input extent" {
   let checked = value(text_type(nullable=true), "null")
   let input = @text_time_bounds.from_value(checked, p, max_text_bytes=0).unwrap()
   assert_eq(@text_time_bounds.input_extent(input), (0L, 0L))
-  assert_eq(@text_time_bounds.output_bytes(@text_time_bounds.derive_output(input, Nfkc).unwrap()), 0L)
+  assert_eq(
+    @text_time_bounds.output_bytes(
+      @text_time_bounds.derive_output(input, Nfkc).unwrap(),
+    ),
+    0L,
+  )
   let t = @contract.primitive(@contract.TimestampType, nullable=false)
-  assert_eq(@text_time_bounds.input_extent(@text_time_bounds.from_contract(t, p).unwrap()), (30L, 30L))
   assert_eq(
     @text_time_bounds.input_extent(
-      @text_time_bounds.from_value(value(t, "\"2024-01-01T00:00:00.000Z\""), p, max_text_bytes=24).unwrap(),
+      @text_time_bounds.from_contract(t, p).unwrap(),
+    ),
+    (30L, 30L),
+  )
+  assert_eq(
+    @text_time_bounds.input_extent(
+      @text_time_bounds.from_value(
+        value(t, "\"2024-01-01T00:00:00.000Z\""),
+        p,
+        max_text_bytes=24,
+      ).unwrap(),
     ),
     (24L, 24L),
   )
@@ -156,25 +200,40 @@ test "canonical nanosecond Timestamp demand preserves exact and short input poli
   let t = @contract.primitive(@contract.TimestampType, nullable=false)
   let original = value(t, "\"2026-01-02T03:04:05.123456789Z\"")
   let exact = policy(points=30L, bytes=30L)
-  assert_eq(@text_time_bounds.input_extent(@text_time_bounds.from_contract(t, exact).unwrap()), (30L, 30L))
   assert_eq(
-    @text_time_bounds.input_extent(@text_time_bounds.from_value(original, exact, max_text_bytes=30).unwrap()),
+    @text_time_bounds.input_extent(
+      @text_time_bounds.from_contract(t, exact).unwrap(),
+    ),
+    (30L, 30L),
+  )
+  assert_eq(
+    @text_time_bounds.input_extent(
+      @text_time_bounds.from_value(original, exact, max_text_bytes=30).unwrap(),
+    ),
     (30L, 30L),
   )
   assert_true(
-    @text_time_bounds.from_contract(t, policy(points=29L, bytes=30L)) is Err(InputCeiling),
+    @text_time_bounds.from_contract(t, policy(points=29L, bytes=30L))
+    is Err(InputCeiling),
   )
   assert_true(
-    @text_time_bounds.from_contract(t, policy(points=30L, bytes=29L)) is Err(InputCeiling),
+    @text_time_bounds.from_contract(t, policy(points=30L, bytes=29L))
+    is Err(InputCeiling),
   )
   assert_true(
-    @text_time_bounds.from_contract(t, policy(points=24L, bytes=24L)) is Err(InputCeiling),
+    @text_time_bounds.from_contract(t, policy(points=24L, bytes=24L))
+    is Err(InputCeiling),
   )
   assert_true(
-    @text_time_bounds.from_value(original, exact, max_text_bytes=29) is Err(BudgetExceeded),
+    @text_time_bounds.from_value(original, exact, max_text_bytes=29)
+    is Err(BudgetExceeded),
   )
   assert_true(
-    @text_time_bounds.from_value(original, policy(points=30L, bytes=29L), max_text_bytes=30)
+    @text_time_bounds.from_value(
+      original,
+      policy(points=30L, bytes=29L),
+      max_text_bytes=30,
+    )
     is Err(InputCeiling),
   )
 }
@@ -210,7 +269,10 @@ test "all text-time output formulas preserve conservative bounds and nullability
       }
       _ => fail("expected text extent")
     }
-    assert_eq(@text_time_bounds.output_contract(out).nullable, operation is RegexExtract)
+    assert_eq(
+      @text_time_bounds.output_contract(out).nullable,
+      operation is RegexExtract,
+    )
   }
   for
     (operation, bytes, nullable) in [
@@ -234,13 +296,18 @@ test "all text-time output formulas preserve conservative bounds and nullability
     policy(),
   ).unwrap()
   assert_eq(
-    @text_time_bounds.output_bytes(@text_time_bounds.derive_output(t, FormatTimestamp(pattern)).unwrap()),
+    @text_time_bounds.output_bytes(
+      @text_time_bounds.derive_output(t, FormatTimestamp(pattern)).unwrap(),
+    ),
     10L,
   )
   assert_true(
-    @text_time_bounds.derive_output(input, FormatTimestamp(pattern)) is Err(InvalidInputType),
+    @text_time_bounds.derive_output(input, FormatTimestamp(pattern))
+    is Err(InvalidInputType),
   )
-  assert_true(@text_time_bounds.derive_output(t, SplitPart) is Err(InvalidInputType))
+  assert_true(
+    @text_time_bounds.derive_output(t, SplitPart) is Err(InvalidInputType),
+  )
   let pattern = @timestamp.parse("yyyy-MM-dd", @timestamp.Parse, {
     max_pattern_bytes: 100,
     max_components: 100,
@@ -248,7 +315,8 @@ test "all text-time output formulas preserve conservative bounds and nullability
     max_ast_nodes: 100,
   }).unwrap()
   assert_true(
-    @text_time_bounds.derive_output(t, FormatTimestamp(pattern)) is Err(InvalidPatternMode),
+    @text_time_bounds.derive_output(t, FormatTimestamp(pattern))
+    is Err(InvalidPatternMode),
   )
 }
 
@@ -258,23 +326,36 @@ test "length operands are not evaluated and exact arithmetic rejects only actual
   let input = @text_time_bounds.from_contract(t, policy()).unwrap()
   for n in [-1.0, 0.5, 0.0 / 0.0, 1.0 / 0.0, 9007199254740992.0, -0.0] {
     assert_eq(
-      @text_time_bounds.output_bytes(@text_time_bounds.derive_output(input, Substring(Some(n))).unwrap()),
+      @text_time_bounds.output_bytes(
+        @text_time_bounds.derive_output(input, Substring(Some(n))).unwrap(),
+      ),
       10L,
     )
     assert_eq(
-      @text_time_bounds.output_bytes(@text_time_bounds.derive_output(input, Utf8Truncate(Some(n))).unwrap()),
+      @text_time_bounds.output_bytes(
+        @text_time_bounds.derive_output(input, Utf8Truncate(Some(n))).unwrap(),
+      ),
       10L,
     )
   }
   assert_eq(
     @text_time_bounds.output_bytes(
-      @text_time_bounds.derive_output(input, Substring(Some(9007199254740991.0))).unwrap(),
+      @text_time_bounds.derive_output(
+        input,
+        Substring(Some(9007199254740991.0)),
+      ).unwrap(),
     ),
     10L,
   )
   for (cap, success) in [(97L, false), (98L, true), (99L, true)] {
-    let input = @text_time_bounds.from_contract(t, policy(output=cap, replacements=4L)).unwrap()
-    let out = @text_time_bounds.derive_output(input, RegexReplace(replacement()))
+    let input = @text_time_bounds.from_contract(
+      t,
+      policy(output=cap, replacements=4L),
+    ).unwrap()
+    let out = @text_time_bounds.derive_output(
+      input,
+      RegexReplace(replacement()),
+    )
     assert_eq(out is Ok(_), success)
     if out is Ok(out) {
       assert_eq(@text_time_bounds.output_replacements(out), Some(4L))
@@ -282,22 +363,27 @@ test "length operands are not evaluated and exact arithmetic rejects only actual
   }
   let input = @text_time_bounds.from_contract(t, policy(replacements=3L)).unwrap()
   assert_true(
-    @text_time_bounds.derive_output(input, RegexReplace(replacement())) is Err(ReplacementCeiling),
+    @text_time_bounds.derive_output(input, RegexReplace(replacement()))
+    is Err(ReplacementCeiling),
   )
   let maximum = 9007199254740991L
   let input = @text_time_bounds.from_contract(
     text_type(bytes=Some(maximum)),
     policy(points=maximum, bytes=maximum, output=maximum, replacements=maximum),
   ).unwrap()
-  assert_true(@text_time_bounds.derive_output(input, Nfkc) is Err(OutputCeiling))
   assert_true(
-    @text_time_bounds.derive_output(input, RegexReplace(replacement())) is Err(ReplacementCeiling),
+    @text_time_bounds.derive_output(input, Nfkc) is Err(OutputCeiling),
+  )
+  assert_true(
+    @text_time_bounds.derive_output(input, RegexReplace(replacement()))
+    is Err(ReplacementCeiling),
   )
   let input = @text_time_bounds.from_contract(
     text_type(points=Some(maximum - 1L), bytes=Some(maximum)),
     policy(points=maximum, bytes=maximum, output=maximum, replacements=maximum),
   ).unwrap()
   assert_true(
-    @text_time_bounds.derive_output(input, RegexReplace(replacement())) is Err(OutputCeiling),
+    @text_time_bounds.derive_output(input, RegexReplace(replacement()))
+    is Err(OutputCeiling),
   )
 }

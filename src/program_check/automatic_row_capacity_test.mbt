@@ -135,8 +135,8 @@ test "bound count document and parsed rejection preserves its typed input cause"
           @program_check.diagnostic_cause(diagnostic)
           is @program_check.LocalConstructionFailure::Source(
             SourceView(
-              Context(Stages(RowCapacity(InvalidTakeCountBinding(_, _))))
-            )
+              Context(Stages(RowCapacity(InvalidTakeCountBinding(_, _)))),
+            ),
           ),
         )
         assert_eq(@program_check.diagnostic_category(diagnostic), InvalidInput)
@@ -237,12 +237,12 @@ test "temporal bound milliseconds retain the actual input cause and domain" {
                         Construction(
                           _,
                           _,
-                          Application(InvalidBoundMilliseconds("n"))
-                        )
-                      )
-                    )
-                  )
-                )
+                          Application(InvalidBoundMilliseconds("n")),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ) else {
               raise @program_check.diagnostic_cause(diagnostic)
             }
@@ -281,7 +281,7 @@ test "temporal bound milliseconds retain the actual input cause and domain" {
       assert_true(
         @program_check.diagnostic_cause(null_diagnostic)
         is @program_check.LocalConstructionFailure::Source(
-          SourceView(Binding(Binding(_)))
+          SourceView(Binding(Binding(_))),
         ),
       )
     }

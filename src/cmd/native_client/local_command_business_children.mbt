@@ -142,7 +142,7 @@ fn LocalCommandPreparationOriginal::open_business_store(
   library : @local_sqlite.Library,
   managed : String,
   run : LocalRunInstallation,
-  expected_managed? : @run_host.ClientLocalOriginalManagedRoot? = None,
+  expected_managed~ : @run_host.ClientLocalOriginalManagedRoot? = None,
 ) -> @local_store.Store raise ClientStop {
   guard self.business is Some(business) &&
     business.operation is Some(operation) &&
@@ -720,7 +720,7 @@ fn LocalCommandBusinessPreparation::prepare_file_work_entry(
     Original(_, _) => 0
   }
   let raw = @local_host.native_relation_file_entries_read_raw_bytes(
-    Int::max(source_count, result_count),
+    Int32::max(source_count, result_count),
   ).unwrap_or_else(() => stop("LocalSourceReadPlacementUnavailable"))
   // The original consumer retains its finite base. Acquire actual backing on
   // that SAME Read before entry/provider/selection constructors; this neither

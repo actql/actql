@@ -91,9 +91,9 @@ pub fn validate_effect_free_publication_commit_with_result_evidence(
   request : PublicationContract,
   attempt : PublicationContract,
   index_entry : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, PublicationCommitIssue] {
   let workspace = publication_evidence_workspace(max_nodes)
   let preparation = start_effect_free_publication_commit_check(
@@ -121,9 +121,9 @@ fn evidence_string(value : @json.CanonicalValue, field : String) -> String? {
 fn evidence_value_equal(
   left : @json.CanonicalValue,
   right : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   guard canonical_value_wire(left, max_wire_bytes, max_nodes, max_depth)
     is Some(left_wire) else {
@@ -140,9 +140,9 @@ fn evidence_value_equal(
 fn evidence_contract_equal(
   value : @json.CanonicalValue,
   contract : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   canonical_value_wire(value, max_wire_bytes, max_nodes, max_depth) ==
   Some(contract.wire)
@@ -152,9 +152,9 @@ fn evidence_contract_equal(
 fn evidence_identity_valid(
   value : @json.CanonicalValue,
   identity_field : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   guard optional_string(@json.object_field(value, identity_field))
     is Some(identity) else {
@@ -219,9 +219,9 @@ fn effect_context_preview_inventory_matches(
   context : @json.CanonicalValue,
   preview : EffectPreviewIdentity,
   invocation_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   guard @json.object_field(context, "effects") is Some(effects) &&
     evidence_inventory_names(effects) is Some(effect_names) &&
@@ -389,10 +389,10 @@ fn validate_computation_run_evidence_chain(
   receipt : PublicationContract,
   captured_run : PublicationContract,
   preview : EffectPreviewIdentity?,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  dependency_inventory? : CapturedEffectDependencyInventory? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  dependency_inventory~ : CapturedEffectDependencyInventory? = None,
 ) -> Result[Unit, RunEvidenceChainIssue] {
   let workspace = publication_evidence_workspace(max_nodes)
   let preparation = start_computation_evidence_check(
@@ -433,9 +433,9 @@ pub fn validate_effect_free_run_evidence_chain(
   manifest : PublicationContract,
   receipt : PublicationContract,
   captured_run : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, RunEvidenceChainIssue] {
   validate_computation_run_evidence_chain(
     run_definition,
@@ -465,9 +465,9 @@ pub fn validate_effectful_computation_evidence_chain(
   computation_receipt : PublicationContract,
   captured_run : PublicationContract,
   preview : EffectPreviewIdentity,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, RunEvidenceChainIssue] {
   validate_computation_run_evidence_chain(
     run_definition,
@@ -499,9 +499,9 @@ pub fn validate_effect_free_publication_commit(
   request : PublicationContract,
   attempt : PublicationContract,
   index_entry : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, PublicationCommitIssue] {
   match
     validate_effect_free_run_evidence_chain(

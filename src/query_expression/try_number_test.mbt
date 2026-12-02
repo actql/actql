@@ -22,12 +22,20 @@ test "TRY_NUMBER preserves the original closed text conversion operand" {
 test "TRY_NUMBER retains arity namespace reference and work refusals" {
   for args in ["", "'1', '2'"] {
     assert_true(
-      @query_expression.lower(fixture("TRY_NUMBER(" + args + ")"), _ => None, limits())
+      @query_expression.lower(
+        fixture("TRY_NUMBER(" + args + ")"),
+        _ => None,
+        limits(),
+      )
       is Err({ issue: InvalidArguments, .. }),
     )
   }
   assert_true(
-    @query_expression.lower(fixture("ACTQL.TRY_NUMBER('1')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("ACTQL.TRY_NUMBER('1')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnsupportedFunction, .. }),
   )
   assert_true(
@@ -35,7 +43,10 @@ test "TRY_NUMBER retains arity namespace reference and work refusals" {
     is Err({ issue: UnknownReference, .. }),
   )
   assert_true(
-    @query_expression.lower(fixture("TRY_NUMBER('1')"), _ => None, { ..limits(), max_work: 0, })
+    @query_expression.lower(fixture("TRY_NUMBER('1')"), _ => None, {
+      ..limits(),
+      max_work: 0,
+    })
     is Err({ issue: WorkLimit, .. }),
   )
 }

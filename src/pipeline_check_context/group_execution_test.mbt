@@ -5,7 +5,9 @@ test "group execution binds result contracts without discharging numeric observa
       "[{\"derive\":{\"x\":\"concat($p, to_string($n))\"}},{\"group\":{\"by\":[\"id\",\"id\"],\"aggregates\":{\"z\":{\"fn\":\"sum\",\"field\":\"id\"},\"a\":{\"fn\":\"count\",\"expr\":\"id / 0\",\"filter\":\"FALSE\"}}}}]",
     ),
   )
-  let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 100).unwrap()
+  let index = @pipeline_check_context.index_program_operation_resolutions(
+    profiles, 10000000, 100,
+  ).unwrap()
   let mut partitions = 0
   let mut calls = 0
   let mut bounds = 0
@@ -29,11 +31,15 @@ test "group execution binds result contracts without discharging numeric observa
         )
         assert_eq(check.step.input, Some(check.input))
         assert_eq(
-          @pipeline_check_context.operation_execution_phase(GroupExecution(check)),
+          @pipeline_check_context.operation_execution_phase(
+            GroupExecution(check),
+          ),
           BeforeOperationOutput,
         )
         assert_eq(
-          @pipeline_check_context.operation_execution_failure(GroupExecution(check)),
+          @pipeline_check_context.operation_execution_failure(
+            GroupExecution(check),
+          ),
           RejectOperationOutput,
         )
         match check.rule {
@@ -97,9 +103,18 @@ test "group execution binds result contracts without discharging numeric observa
     is Err(IncompleteResolution(_)),
   )
   let work = @pipeline_check_context.operation_resolution_work(index)
-  assert_true(@pipeline_check_context.index_program_operation_resolutions(profiles, work, 100) is Ok(_))
   assert_true(
-    @pipeline_check_context.index_program_operation_resolutions(profiles, work - 1, 100)
+    @pipeline_check_context.index_program_operation_resolutions(
+      profiles, work, 100,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    @pipeline_check_context.index_program_operation_resolutions(
+      profiles,
+      work - 1,
+      100,
+    )
     is Err(BudgetExceeded),
   )
 }
@@ -111,9 +126,16 @@ test "empty global group retains its partition execution obligation" {
       "[{\"derive\":{\"x\":\"concat($p, to_string($n))\"}},{\"group\":{\"by\":[],\"aggregates\":{}}}]",
     ),
   )
-  let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 100).unwrap()
-  assert_eq(@pipeline_check_context.operation_resolution_unresolved_count(index), 0)
-  let closed = @pipeline_check_context.close_program_operations(index, 10000000, 100).unwrap()
+  let index = @pipeline_check_context.index_program_operation_resolutions(
+    profiles, 10000000, 100,
+  ).unwrap()
+  assert_eq(
+    @pipeline_check_context.operation_resolution_unresolved_count(index),
+    0,
+  )
+  let closed = @pipeline_check_context.close_program_operations(
+    index, 10000000, 100,
+  ).unwrap()
   assert_true(@pipeline_check_context.operation_closure_count(closed) > 0)
   for i in 0..<@pipeline_check_context.operation_closure_count(closed) {
     guard @pipeline_check_context.operation_closure_at(closed, i)

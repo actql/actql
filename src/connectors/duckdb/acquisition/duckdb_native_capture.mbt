@@ -5,8 +5,8 @@ struct DuckDBNativeObservation {
   records : DuckDBNativeRecords
   document : @encode.EncodedDocument
   cid : String
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -96,7 +96,7 @@ pub fn duckdb_native_observation_cid(value : DuckDBNativeObservation) -> String 
 ///|
 pub fn duckdb_native_observation_usage(
   value : DuckDBNativeObservation,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (value.bytes, value.nodes)
 }
 
@@ -105,7 +105,7 @@ pub fn duckdb_native_observation_usage(
 /// observation. Predicate demand is reported separately.
 pub fn duckdb_native_observation_measurement_usage(
   value : DuckDBNativeObservation,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   @duckdb.native_receiving_measurement_usage(value.records.measurement.receiver)
 }
 
@@ -123,7 +123,7 @@ pub fn duckdb_native_observation_demand_usage(
 /// durable replay proof.
 pub fn duckdb_native_observation_receipt_at(
   value : DuckDBNativeObservation,
-  index : Int,
+  index : Int32,
 ) -> (@encode.EncodedDocument, String)? {
   duckdb_native_receipt_at(value.records, index)
 }
@@ -133,7 +133,7 @@ pub fn duckdb_native_observation_receipt_at(
 /// The live issuer/attempt checks remain separate from the serialized bytes.
 pub fn duckdb_native_observation_record_at(
   value : DuckDBNativeObservation,
-  index : Int,
+  index : Int32,
 ) -> (@encode.EncodedDocument, String)? {
   duckdb_native_record_at(value.records, index)
 }

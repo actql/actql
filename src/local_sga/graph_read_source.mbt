@@ -22,7 +22,7 @@ fn graph_read_available(source : GraphReadSource) -> Bool {
 }
 
 ///|
-fn graph_read_node_count(source : GraphReadSource) -> Int? {
+fn graph_read_node_count(source : GraphReadSource) -> Int32? {
   match source {
     Stored(read) => @graph.producer_read_storage(read).map(@storage.node_count)
     Accumulated(storage) => Some(@storage.node_count(storage))
@@ -31,7 +31,7 @@ fn graph_read_node_count(source : GraphReadSource) -> Int? {
 }
 
 ///|
-fn graph_read_edge_count(source : GraphReadSource) -> Int? {
+fn graph_read_edge_count(source : GraphReadSource) -> Int32? {
   match source {
     Stored(read) => @graph.producer_read_storage(read).map(@storage.edge_count)
     Accumulated(storage) => Some(@storage.edge_count(storage))
@@ -42,7 +42,7 @@ fn graph_read_edge_count(source : GraphReadSource) -> Int? {
 ///|
 fn graph_read_node_identity(
   source : GraphReadSource,
-  node : Int,
+  node : Int32,
 ) -> @value.CheckedValue? {
   match source {
     Accumulated(storage) => @storage.node_identity(storage, node)
@@ -58,8 +58,8 @@ fn graph_read_node_identity(
 ///|
 fn graph_read_node_property(
   source : GraphReadSource,
-  node : Int,
-  property : Int,
+  node : Int32,
+  property : Int32,
 ) -> @value.CheckedValue? {
   match source {
     Accumulated(storage) => @storage.node_property(storage, node, property)
@@ -76,7 +76,7 @@ fn graph_read_node_property(
 fn graph_read_node_index(
   source : GraphReadSource,
   identity : @value.CheckedValue,
-) -> Result[Int?, Unit] {
+) -> Result[Int32?, Unit] {
   match source {
     Accumulated(storage) =>
       @storage.node_index(storage, identity).map_err(_ => ())
@@ -93,8 +93,8 @@ fn graph_read_node_index(
 ///|
 fn graph_read_edge_endpoints(
   source : GraphReadSource,
-  edge : Int,
-) -> (Int, Int)? {
+  edge : Int32,
+) -> (Int32, Int32)? {
   match source {
     Accumulated(storage) => @storage.edge_endpoints(storage, edge)
     Stored(read) =>
@@ -109,7 +109,7 @@ fn graph_read_edge_endpoints(
 ///|
 fn graph_read_edge_identity(
   source : GraphReadSource,
-  edge : Int,
+  edge : Int32,
 ) -> @value.CheckedValue? {
   match source {
     Accumulated(storage) => @storage.edge_identity(storage, edge)
@@ -125,7 +125,7 @@ fn graph_read_edge_identity(
 ///|
 fn graph_read_node_identity_order_key(
   source : GraphReadSource,
-  node : Int,
+  node : Int32,
 ) -> String? {
   match source {
     Accumulated(storage) => @storage.node_identity_order_key(storage, node)
@@ -141,7 +141,7 @@ fn graph_read_node_identity_order_key(
 ///|
 fn graph_read_edge_identity_order_key(
   source : GraphReadSource,
-  edge : Int,
+  edge : Int32,
 ) -> String? {
   match source {
     Accumulated(storage) => @storage.edge_identity_order_key(storage, edge)
@@ -155,7 +155,7 @@ fn graph_read_edge_identity_order_key(
 }
 
 ///|
-fn graph_read_edge_definition(source : GraphReadSource, edge : Int) -> Int? {
+fn graph_read_edge_definition(source : GraphReadSource, edge : Int32) -> Int32? {
   match source {
     Accumulated(storage) => @storage.edge_definition_index(storage, edge)
     Stored(read) =>
@@ -168,7 +168,7 @@ fn graph_read_edge_definition(source : GraphReadSource, edge : Int) -> Int? {
 }
 
 ///|
-fn graph_read_node_definition(source : GraphReadSource, node : Int) -> Int? {
+fn graph_read_node_definition(source : GraphReadSource, node : Int32) -> Int32? {
   match source {
     Accumulated(storage) => @storage.node_definition_index(storage, node)
     Stored(read) =>
@@ -202,8 +202,8 @@ fn graph_read_definition(source : GraphReadSource) -> @carrier.GraphDefinition? 
 ///|
 fn graph_read_node_key_component(
   source : GraphReadSource,
-  node : Int,
-  component : Int,
+  node : Int32,
+  component : Int32,
 ) -> @value.CheckedValue? {
   match source {
     Accumulated(storage) => @storage.node_typed_key_at(storage, node, component)
@@ -219,8 +219,8 @@ fn graph_read_node_key_component(
 ///|
 fn graph_read_edge_key_component(
   source : GraphReadSource,
-  edge : Int,
-  component : Int,
+  edge : Int32,
+  component : Int32,
 ) -> @value.CheckedValue? {
   match source {
     Accumulated(storage) => @storage.edge_typed_key_at(storage, edge, component)
@@ -237,7 +237,7 @@ fn graph_read_edge_key_component(
 fn property_match_field_index(
   prepared : @lower.PreparedGraphMatch,
   field : @schema.FieldName,
-) -> Int? {
+) -> Int32? {
   let properties = @lower.graph_match_property_schema(prepared)
   for index in 0..<@carrier.field_count(properties) {
     if @carrier.field_at(properties, index).unwrap().name == field {
@@ -250,8 +250,8 @@ fn property_match_field_index(
 ///|
 fn graph_read_edge_property(
   source : GraphReadSource,
-  edge : Int,
-  property : Int,
+  edge : Int32,
+  property : Int32,
 ) -> @value.CheckedValue? {
   match source {
     Accumulated(storage) => @storage.edge_property(storage, edge, property)

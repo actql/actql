@@ -3,11 +3,11 @@
 /// Other configured implementations keep their Relation-only entrypoints.
 pub fn[E] dispatch_managed_local_outputs(
   value : ConfiguredComputeModules[E],
-  completed : ArrayView[@binding4.LocalManagedAvailableOutput[Int]],
+  completed : ArrayView[@binding4.LocalManagedAvailableOutput[Int32]],
   obligations : @execution.ManagedObligations,
   output_file_bytes : Int64,
 ) -> Result[
-  @binding4.LocalManagedDispatchConfiguration[Int]?,
+  @binding4.LocalManagedDispatchConfiguration[Int32]?,
   ConfiguredDispatchIssue[E],
 ] {
   match value.installed_local {

@@ -168,7 +168,7 @@ test "closed copy Text keeps new Text expressions on their original independent 
 }
 
 ///|
-extern "js" fn closed_copy_membership_document(length : Int) -> String =
+extern "js" fn closed_copy_membership_document(length : Int32) -> String =
   #|length => {const text='😀'.repeat(length);return JSON.stringify({version:'actql/0.1',id:'closed-membership-text',params:{items:{type:'array',nullable:false,items:{type:'string',nullable:true},default:[text,text]}},stages:[{id:'producer',inputs:{},steps:[{values:{schema:{id:{type:'number',nullable:false},tag:{type:'string',nullable:true}},rows:[{id:1,tag:text},{id:2,tag:null}]},as:'seed'},{derive:{included:{in:[{field:'tag'},{$param:'items'}]}},as:'flags'},{select:['id','included'],as:'out'}],results:{r:{from:'out',fields:['id','included']}}},...['a','b'].map(id=>({id,inputs:{rows:{result:{stage:'producer',result:'r'}}},steps:[{select:['id','included'],as:'out'}],results:{r:{from:'out',fields:['id','included']}}}))],results:{answer:{from:{stage:'b',result:'r'}}}})}
 
 ///|

@@ -3,11 +3,11 @@
 /// base's structural census is supplied by the same retained wire owner. This
 /// fold neither emits nor parses a Task, and is selected once per Environment.
 pub fn public_model_task_environment_limits(
-  base_bytes : Int,
-  base_nodes : Int,
-  base_depth : Int,
-  base_members : Int,
-  base_tasks : Int,
+  base_bytes : Int32,
+  base_nodes : Int32,
+  base_depth : Int32,
+  base_members : Int32,
+  base_tasks : Int32,
   tasks : Array[NormalizedPublicModelTask],
 ) -> ModelTaskLimits? {
   if base_bytes < 1 ||
@@ -26,7 +26,7 @@ pub fn public_model_task_environment_limits(
   for task in tasks {
     bytes += task.task_bytes.to_int64() + 1L
     nodes += task.task_nodes.to_int64()
-    depth = Int::max(depth, task.task_depth + 2)
+    depth = Int32::max(depth, task.task_depth + 2)
   }
   let count = tasks.length().to_int64() + base_tasks.to_int64()
   let members = tasks.length().to_int64() + base_members.to_int64()
@@ -63,11 +63,11 @@ pub fn public_model_task_environment_limits(
 /// both final writers, original Task Contract emitters and UTF8/hash buffers.
 /// Successful output retains this finite peak conservatively on the same Host.
 pub fn public_model_task_environment_construction_extent(
-  base_bytes : Int,
-  base_nodes : Int,
-  base_depth : Int,
-  base_members : Int,
-  base_tasks : Int,
+  base_bytes : Int32,
+  base_nodes : Int32,
+  base_depth : Int32,
+  base_members : Int32,
+  base_tasks : Int32,
   tasks : Array[NormalizedPublicModelTask],
 ) -> RegistryConstructionExtent? {
   guard public_model_task_environment_limits(

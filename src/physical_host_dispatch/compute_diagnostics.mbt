@@ -13,7 +13,7 @@ pub(all) enum ComputeDiagnosticsIssue {
 /// reached search, so a previous strategy report is not this failure's report.
 pub fn[C, E] compute_host_original_estimate_failure(
   host : ComputeHost[C, E],
-) -> (Int, AdaptiveEstimateIssue[E])? {
+) -> (Int32, AdaptiveEstimateIssue[E])? {
   guard host.estimates is Some(policy) &&
     policy.failure is Some(issue) &&
     policy.seen is Some((task, _, _)) else {
@@ -28,8 +28,8 @@ pub fn[C, E] compute_host_original_estimate_failure(
 /// The inspection allowance bounds registration visits and returned entries.
 pub fn[C, E] compute_host_exclusions(
   host : ComputeHost[C, E],
-  max_work : Int,
-) -> Result[Array[(Int, String, String)], ComputeDiagnosticsIssue] {
+  max_work : Int32,
+) -> Result[Array[(Int32, String, String)], ComputeDiagnosticsIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
   }

@@ -298,7 +298,7 @@ fn Parser::call(
           | "half_up"
           | "toward_zero"
           | "floor"
-          | "ceiling"
+          | "ceiling",
         ) => ()
         _ => raise InvalidArguments(token.start, token.end)
       }

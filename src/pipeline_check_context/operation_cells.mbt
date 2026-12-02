@@ -3,14 +3,14 @@
 pub(all) enum OperationCellIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  IncompatibleCell(Int)
+  ForeignOwner(Int32)
+  IncompatibleCell(Int32)
   Scalar(OperationScalarIssue)
 }
 
 ///|
 pub struct OperationCellResolution {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   values : @values.CheckedValues
   occurrence : @values.BindingCell
@@ -22,8 +22,8 @@ struct ProgramOperationCells {
   requirements : ProgramOperationRequirements
   queries : ProgramOperationQueries
   entries : Array[OperationCellResolution]
-  by_requirement : Map[Int, Int]
-  work : Int
+  by_requirement : Map[Int32, Int32]
+  work : Int32
 }
 
 ///|
@@ -31,8 +31,8 @@ struct ProgramOperationCells {
 /// No wire reconstruction, recursive hole expansion, or value conversion occurs.
 pub fn check_program_operation_cells(
   queries : ProgramOperationQueries,
-  max_work : Int,
-  max_resolutions : Int,
+  max_work : Int32,
+  max_resolutions : Int32,
 ) -> Result[ProgramOperationCells, OperationCellIssue] {
   if max_work < 0 || max_resolutions < 0 {
     return Err(InvalidLimits)
@@ -44,7 +44,7 @@ pub fn check_program_operation_cells(
   let requirements = queries.requirements
   let stages = requirements.stages
   let entries : Array[OperationCellResolution] = []
-  let by_requirement : Map[Int, Int] = Map([])
+  let by_requirement : Map[Int32, Int32] = Map([])
   try {
     for i in 0..<requirements.entries.length() {
       scalar_spend(b, 1)
@@ -137,19 +137,19 @@ pub fn operation_cells_queries(
 }
 
 ///|
-pub fn operation_cells_count(v : ProgramOperationCells) -> Int {
+pub fn operation_cells_count(v : ProgramOperationCells) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn operation_cell_at(
   v : ProgramOperationCells,
-  index : Int,
+  index : Int32,
 ) -> OperationCellResolution? {
   v.entries.get(index)
 }
 
 ///|
-pub fn operation_cells_work(v : ProgramOperationCells) -> Int {
+pub fn operation_cells_work(v : ProgramOperationCells) -> Int32 {
   v.work
 }

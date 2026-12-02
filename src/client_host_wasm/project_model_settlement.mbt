@@ -5,12 +5,12 @@ priv struct PortableModelSettlement {
   capacity : @resources.CapacityReservation
   mut retained : Int64
   peak : Int64
-  mut output : Int?
+  mut output : Int32?
   mut proof : @infer.ModelCallSettlementOriginal?
   mut exporter : @model.ModelCaptureExport?
   mut wire : StringBuilder?
-  mut bytes : Int
-  mut exact_packet_bytes : Int?
+  mut bytes : Int32
+  mut exact_packet_bytes : Int32?
   mut persistence : PortableModelSettlementStore?
   mut failed : Bool
 }
@@ -48,7 +48,9 @@ fn portable_model_settlement_original(
 // One bounded invocation-evidence document, the original structured answer
 // and fixed outer fields. This bounds the existing cursor and its temporary
 // string builder. The later output loan uses only exact canonical lengths.
-fn portable_model_settlement_bundle_bound(run : StoredPortableModelRun) -> Int {
+fn portable_model_settlement_bundle_bound(
+  run : StoredPortableModelRun,
+) -> Int32 {
   let response = @environment.model_response_profile_limits(
       run.response_profile,
     ).response_bytes
@@ -60,7 +62,7 @@ fn portable_model_settlement_bundle_bound(run : StoredPortableModelRun) -> Int {
 ///|
 fn portable_model_settlement_capacity(
   run : StoredPortableModelRun,
-  bundle : Int,
+  bundle : Int32,
 ) -> (Int64, Int64)? {
   let profile = @environment.model_response_profile_limits(run.response_profile)
   guard @publication.run_evidence_admission_construction_inventory(
@@ -100,10 +102,10 @@ fn portable_model_settlement_capacity(
 ///|
 pub fn advance_portable_model_settlement(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-  quantum : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+  quantum : Int32,
+) -> Int32 {
   guard quantum > 0 &&
     selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
@@ -203,7 +205,7 @@ fn prove_portable_model_settlement_capture(
   proof : @infer.ModelCallSettlementOriginal,
   exporter : @model.ModelCaptureExport,
   wire : StringBuilder,
-) -> Int {
+) -> Int32 {
   // The original two-pass cursor already held its own workspace. Use its
   // terminal measurements to pay for the next parser before it allocates.
   guard @model.model_capture_export_identity(exporter) is Some(cid) &&
@@ -269,7 +271,7 @@ fn prove_portable_model_settlement_capture(
 ///|
 fn portable_model_settlement_packet_bound(
   proof : @infer.ModelCallSettlementOriginal,
-) -> Int? {
+) -> Int32? {
   // Five canonical CIDs, eight LF bytes and the three positive dimensions.
   let mut bytes = 5 * 71 +
     8 +
@@ -303,9 +305,9 @@ fn portable_model_settlement_packet_bound(
 ///|
 pub fn portable_model_settlement_bound(
   nonce : Int64,
-  handle : Int,
-  compute : Int,
-) -> Int {
+  handle : Int32,
+  compute : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     record.compute == compute &&
@@ -313,7 +315,7 @@ pub fn portable_model_settlement_bound(
     is Some((_, selected_task, _, _, _)) &&
     selected_task.settlement
     is Some(
-      { exact_packet_bytes: Some(bound), output: None, failed: false, .. }
+      { exact_packet_bytes: Some(bound), output: None, failed: false, .. },
     ) else {
     return -32
   }
@@ -323,11 +325,11 @@ pub fn portable_model_settlement_bound(
 ///|
 pub fn reserve_portable_model_settlement(
   nonce : Int64,
-  handle : Int,
-  compute : Int,
-  physical_ticket : Int,
+  handle : Int32,
+  compute : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   let bound = portable_model_settlement_bound(nonce, handle, compute)
   if bound <= 0 {
     return bound
@@ -359,10 +361,10 @@ pub fn reserve_portable_model_settlement(
 ///|
 pub fn produce_portable_model_settlement(
   nonce : Int64,
-  handle : Int,
-  clock_input : Int,
-  material : Int,
-) -> Int {
+  handle : Int32,
+  clock_input : Int32,
+  material : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.tasks.get(handle) is Some(record) &&
     portable_model_settlement_original(value, record)
@@ -371,7 +373,7 @@ pub fn produce_portable_model_settlement(
     is Ok(Some((_, _, { sdk: Some(sdk), .. }))) &&
     selected_task.settlement
     is Some(
-      { proof: Some(proof), exact_packet_bytes: Some(bound), failed: false, .. } as saved
+      { proof: Some(proof), exact_packet_bytes: Some(bound), failed: false, .. } as saved,
     ) &&
     saved.output == Some(material) &&
     selected_task.dispatch_clock.val is None &&
@@ -428,8 +430,8 @@ fn emit_portable_model_settlement(
   sdk : StoredSDKRunConfiguration,
   proof : @infer.ModelCallSettlementOriginal,
   output : StoredMaterial,
-  bound : Int,
-) -> Int {
+  bound : Int32,
+) -> Int32 {
   let mut frame = @utf8.encode(
     "\{proof.scope_cid}\n\{proof.slot_cid}\n\{proof.attempt_cid}\n\{proof.slot}\n\{proof.count}\n\{proof.leaves.length()}\n\{sdk.adoption_cid}\n\{sdk.store_authority_cid}\n",
   )

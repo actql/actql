@@ -201,11 +201,11 @@ fn local_common_normalization_catalog_cid() -> String {
 ///|
 fn local_common_normalization_journal_body(
   inventory : @checked.LocalCommonNormalizationInventory,
-  max_wire_bytes : Int,
-  max_nodes? : Int = 32,
-  max_depth? : Int = 8,
-  selected_wire_ceiling? : Int = 1024,
-  rule_catalog_cid? : String? = None,
+  max_wire_bytes : Int32,
+  max_nodes~ : Int32 = 32,
+  max_depth~ : Int32 = 8,
+  selected_wire_ceiling~ : Int32 = 1024,
+  rule_catalog_cid~ : String? = None,
 ) -> Result[String, ClientLocalNormalizationIssue] {
   try {
     let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)
@@ -332,8 +332,8 @@ fn local_unary_timestamp_catalog_cid() -> String {
 fn emit_local_common_normalization_journal(
   inventory : @checked.LocalCommonNormalizationInventory,
   writer : @encode.Writer,
-  identity? : String? = None,
-  rule_catalog_cid? : String? = None,
+  identity~ : String? = None,
+  rule_catalog_cid~ : String? = None,
 ) -> Result[Unit, ClientLocalNormalizationIssue] raise @encode.EncodeFailure {
   @encode.begin_object(writer)
   @encode.key(writer, "entries")

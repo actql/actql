@@ -15,11 +15,11 @@ pub(all) enum SourceInputRowsIssue {
 /// ceiling. This is not an observed row count, read grant or completed capture.
 struct SourceInputRows {
   pipeline : @pipeline.CheckedPipeline
-  input : Int
+  input : Int32
   requests : @environment.SourceRequestContracts
   request : @environment.SourceViewRequestContract
   rows : @environment.FileListingRows
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -27,7 +27,7 @@ struct SourceInputRows {
 /// promote this process-local name to a persistent Program identity.
 pub fn source_input_rows_subject(
   pipeline : @pipeline.CheckedPipeline,
-  input : Int,
+  input : Int32,
 ) -> String? {
   @pipeline.input_at(pipeline, input).map(pair => {
     "source-input:" + pair.0 + ":rows"
@@ -39,11 +39,11 @@ pub fn source_input_rows_subject(
 /// Same schema/CID/value from another admission is not a substitute.
 pub fn check_source_input_rows(
   pipeline : @pipeline.CheckedPipeline,
-  input : Int,
+  input : Int32,
   requests : @environment.SourceRequestContracts,
   request : @environment.SourceViewRequestContract,
   rows : @environment.FileListingRows,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[SourceInputRows, SourceInputRowsIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -100,7 +100,7 @@ pub fn source_input_rows_pipeline(
 }
 
 ///|
-pub fn source_input_rows_index(value : SourceInputRows) -> Int {
+pub fn source_input_rows_index(value : SourceInputRows) -> Int32 {
   value.input
 }
 
@@ -126,6 +126,6 @@ pub fn source_input_rows_limit(
 }
 
 ///|
-pub fn source_input_rows_work(value : SourceInputRows) -> Int {
+pub fn source_input_rows_work(value : SourceInputRows) -> Int32 {
   value.work
 }

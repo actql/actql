@@ -60,7 +60,11 @@ test "COMMAND refuses computed values foreign aliases and undeclared Result fiel
       syntax_limits(),
     ).unwrap()
     assert_true(
-      @query_program.compile_query_script(script, pair_context(), construction_limits())
+      @query_program.compile_query_script(
+        script,
+        pair_context(),
+        construction_limits(),
+      )
       is Err(_),
       msg=tail,
     )

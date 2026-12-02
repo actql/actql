@@ -51,7 +51,7 @@ pub fn check_parsed_scoped(
   scope : CheckScope,
   supplied : @decode.Cursor?,
   limits : CheckLimits,
-  source_preparation? : @stages.Source? = None,
+  source_preparation~ : @stages.Source? = None,
 ) -> ScopedCheckOutcome {
   match scope {
     BoundInput =>
@@ -68,14 +68,14 @@ pub fn check_parsed_scoped(
       if supplied is Some(_) {
         return InvalidRequest(BindingsInTemplateScope)
       }
-      try {
+      try
         prepare_template_declarations(
           program,
           environment,
           limits,
           source_preparation~,
         )
-      } catch {
+      catch {
         cause => {
           let diagnostic : CheckDiagnostic = {
             cause,

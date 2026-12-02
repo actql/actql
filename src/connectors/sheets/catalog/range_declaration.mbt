@@ -80,7 +80,7 @@ fn range_named_contract(
 ///|
 fn range_input_fields_document(
   fields : Map[String, Json],
-  row_count : Int,
+  row_count : Int32,
 ) -> Json {
   {
     "rows": {

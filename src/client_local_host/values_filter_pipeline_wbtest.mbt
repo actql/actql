@@ -1,6 +1,6 @@
 ///|
 fn values_filter_pipeline_prepared(
-  count : Int,
+  count : Int32,
 ) -> @publication_host.PreparedClientProgram {
   let assets = @publication_host.client_local_product_assets()
   let body = @json.parse(assets.environment) catch {
@@ -81,7 +81,7 @@ test "larger filtered Values compose derive group and sort with exact independen
         }
         @local.Failed(
           @connector.Execution(
-            @execution.Rows(_, @execution.LogicalRows(@execution.InputRowLimit))
+            @execution.Rows(_, @execution.LogicalRows(@execution.InputRowLimit)),
           ),
           ..
         ) => {

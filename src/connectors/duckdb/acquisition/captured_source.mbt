@@ -38,8 +38,8 @@ pub fn broad_captured_source(
 ///|
 pub fn native_captured_source(
   material : DuckDBNativeOutput,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[@query.CapturedInputSource, @query.CapturedSourceIssue] {
   let output = match
     complete_duckdb_native_output(material, max_entries, max_name_bytes) {
@@ -76,8 +76,8 @@ pub fn native_retained_captured_source(
   issuer : DuckDBNativeIssuer,
   attempt : DuckDBNativeAttempt,
   observation : DuckDBNativeObservation,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[@query.CapturedInputSource, @query.CapturedSourceIssue] {
   let output = match
     complete_duckdb_native_retained_output(

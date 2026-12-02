@@ -17,7 +17,7 @@ pub(all) enum ClientEffectLocalIdentityIssue {
 /// current write grant or evidence that its Result remains available.
 struct ClientEffectLocalIdentity {
   owner : PreparedClientEffectComputation
-  member_index : Int
+  member_index : Int32
   artifact : ClientEffectLocalResultArtifact
   cid : String
   wire : String
@@ -61,13 +61,13 @@ fn emit_client_effect_local_identity(
 pub fn issue_source_free_client_effect_local_identity(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : ClientEffectLocalResultArtifact,
-  max_work : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  fund? : ((
+  max_work : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  fund~ : ((
     @execution.PreparationRepresentationUnits,
     @execution.PreparationRepresentationUnits,
   ) -> Bool)? = None,
@@ -262,12 +262,12 @@ fn empty_effect_local_identity_inventory() -> @execution.PreparationRepresentati
 // use the writer's ordered cursor, whose frame holds only its previous key.
 fn client_effect_local_identity_emission_inventory(
   shape : @decode.SubtreeConstructionGeometry,
-  output_bytes : Int,
-  depth : Int,
+  output_bytes : Int32,
+  depth : Int32,
   emitting : Bool,
 ) -> @execution.PreparationRepresentationUnits? {
   guard depth >= 0 else { return None }
-  let depth = Int::min(depth, Int::min(shape.nodes, 2147483643) + 4)
+  let depth = Int32::min(depth, Int32::min(shape.nodes, 2147483643) + 4)
   let n = shape.nodes.to_int64()
   guard @shape.collection_construction_extent({
       records: 8L * n + 8L,
@@ -355,7 +355,7 @@ pub fn client_effect_local_identity_json(
 pub fn client_effect_local_identity_matches(
   identity : ClientEffectLocalIdentity,
   owner : PreparedClientEffectComputation,
-  member_index : Int,
+  member_index : Int32,
   artifact : ClientEffectLocalResultArtifact,
 ) -> Bool {
   physical_equal(identity.owner, owner) &&
@@ -374,9 +374,9 @@ pub fn check_source_free_client_effect_preview_identities(
   run_identity_cid : String,
   authoring_context_cid : String,
   identities : Array[ClientEffectLocalIdentity],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientEffectLocalIdentityIssue] {
   admit_source_free_client_effect_preview_identities(
     owner, inputs, preview_wire, run_identity_cid, authoring_context_cid, identities,
@@ -394,9 +394,9 @@ fn admit_source_free_client_effect_preview_identities(
   run_identity_cid : String,
   authoring_context_cid : String,
   identities : Array[ClientEffectLocalIdentity],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.EffectPreviewIdentity, ClientEffectLocalIdentityIssue] {
   if !@strategy.captured_effect_inputs_match_computation(inputs, owner.graph) {
     return Err(ForeignInput)

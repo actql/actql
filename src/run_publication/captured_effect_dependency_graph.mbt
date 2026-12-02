@@ -2,10 +2,10 @@
 /// Bounds for the evidence closure, independent of relation payload limits.
 #derive(Eq, Debug)
 pub(all) struct CapturedEffectDependencyLimits {
-  max_entries : Int
-  max_total_bytes : Int
-  max_depth : Int
-  max_references : Int
+  max_entries : Int32
+  max_total_bytes : Int32
+  max_depth : Int32
+  max_references : Int32
 }
 
 ///|
@@ -38,7 +38,7 @@ priv struct CapturedEffectDependencyReference {
 priv struct CapturedEffectDependencyNode {
   kind : String
   identity : String
-  canonical_bytes : Int
+  canonical_bytes : Int32
   references : Array[CapturedEffectDependencyReference]
 }
 
@@ -51,10 +51,10 @@ fn dependency_key(kind : String, identity : String) -> String {
 fn validate_captured_effect_dependency_graph(
   nodes : Array[CapturedEffectDependencyNode],
   roots : Array[CapturedEffectDependencyReference],
-  envelope_bytes : Int,
+  envelope_bytes : Int32,
   limits : CapturedEffectDependencyLimits,
-  prepared? : Bool = false,
-  work? : ((Int) -> Bool)? = None,
+  prepared~ : Bool = false,
+  work~ : ((Int32) -> Bool)? = None,
 ) -> Result[Unit, CapturedEffectDependencyIssue] {
   if limits.max_entries < 0 ||
     (!prepared && limits.max_entries > 4096) ||
@@ -76,7 +76,7 @@ fn validate_captured_effect_dependency_graph(
   if !dependency_validation_work(work, nodes.length()) {
     return Err(ReferenceLimit)
   }
-  let indices : Map[String, Int] = Map([])
+  let indices : Map[String, Int32] = Map([])
   let identities : Map[String, Bool] = Map([])
   let mut bytes = envelope_bytes
   // Roots are references too; many selected Results cannot evade the
@@ -115,12 +115,12 @@ fn validate_captured_effect_dependency_graph(
     !dependency_validation_work(work, nodes.length()) {
     return Err(ReferenceLimit)
   }
-  let colors : Array[Int] = Array::make(nodes.length(), 0)
-  let heights : Array[Int] = Array::make(nodes.length(), 0)
+  let colors : Array[Int32] = Array::make(nodes.length(), 0)
+  let heights : Array[Int32] = Array::make(nodes.length(), 0)
   fn visit(
     reference : CapturedEffectDependencyReference,
-    depth : Int,
-  ) -> Result[Int, CapturedEffectDependencyIssue] {
+    depth : Int32,
+  ) -> Result[Int32, CapturedEffectDependencyIssue] {
     if !dependency_validation_work(work, 1) ||
       !dependency_validation_key_work(
         work,
@@ -199,7 +199,7 @@ fn validate_captured_effect_dependency_graph(
 }
 
 ///|
-fn dependency_validation_work(work : ((Int) -> Bool)?, units : Int) -> Bool {
+fn dependency_validation_work(work : ((Int32) -> Bool)?, units : Int32) -> Bool {
   match work {
     Some(spend) => spend(units)
     None => true
@@ -209,10 +209,10 @@ fn dependency_validation_work(work : ((Int) -> Bool)?, units : Int) -> Bool {
 ///|
 // Fixed concat/hash/lookup phases over observed typed key spans, before work.
 fn dependency_validation_key_work(
-  work : ((Int) -> Bool)?,
+  work : ((Int32) -> Bool)?,
   kind : String,
   identity : String,
-  copies : Int,
+  copies : Int32,
 ) -> Bool {
   for _ in 0..<copies {
     if !dependency_validation_work(work, kind.length()) ||

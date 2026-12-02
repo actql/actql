@@ -17,7 +17,10 @@ test "published STORE Command target retains its original closed selector" {
   let header = @stage_syntax.effect_header_at(headers, 0).unwrap()
   assert_eq(@stage_syntax.effect_header_kind(header), "command")
   assert_eq(@stage_syntax.effect_header_source_result(header), Some("rows"))
-  assert_eq(@stage_syntax.effect_header_contract_ref(header), "command:storage.upload.v1")
+  assert_eq(
+    @stage_syntax.effect_header_contract_ref(header),
+    "command:storage.upload.v1",
+  )
   assert_eq(
     @stage_syntax.effect_header_published_store_target(header),
     Some(("connector://storage/objects", "mapping:storage.upload.v1")),
@@ -34,7 +37,9 @@ test "published STORE target does not relax the original Command field form" {
     1,
   ).unwrap()
   assert_eq(
-    @stage_syntax.effect_header_kind(@stage_syntax.effect_header_at(headers, 0).unwrap()),
+    @stage_syntax.effect_header_kind(
+      @stage_syntax.effect_header_at(headers, 0).unwrap(),
+    ),
     "command",
   )
   assert_eq(@stage_syntax.effect_headers_work(headers), 1)

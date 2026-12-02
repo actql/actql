@@ -3,13 +3,13 @@
 pub(all) enum NumericSlotsIssue {
   InvalidLimits
   BudgetExceeded
-  UnsupportedOccurrence(Int)
-  ForeignOccurrence(Int)
+  UnsupportedOccurrence(Int32)
+  ForeignOccurrence(Int32)
 }
 
 ///|
 pub struct NumericSlot {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   step : @pipeline.CheckedStep
   input : @pipeline.Target
@@ -22,7 +22,7 @@ pub struct NumericSlot {
 struct ProgramNumericSlots {
   requirements : ProgramOperationRequirements
   entries : Array[NumericSlot]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -31,8 +31,8 @@ struct ProgramNumericSlots {
 pub fn prepare_program_numeric_slots(
   requirements : ProgramOperationRequirements,
   profile : @numeric.Profile,
-  max_work : Int,
-  max_slots : Int,
+  max_work : Int32,
+  max_slots : Int32,
 ) -> Result[ProgramNumericSlots, NumericSlotsIssue] {
   if max_work < 0 || max_slots < 0 {
     return Err(InvalidLimits)
@@ -115,16 +115,16 @@ pub fn numeric_slots_requirements(
 }
 
 ///|
-pub fn numeric_slot_count(v : ProgramNumericSlots) -> Int {
+pub fn numeric_slot_count(v : ProgramNumericSlots) -> Int32 {
   v.entries.length()
 }
 
 ///|
-pub fn numeric_slot_at(v : ProgramNumericSlots, index : Int) -> NumericSlot? {
+pub fn numeric_slot_at(v : ProgramNumericSlots, index : Int32) -> NumericSlot? {
   v.entries.get(index)
 }
 
 ///|
-pub fn numeric_slots_work(v : ProgramNumericSlots) -> Int {
+pub fn numeric_slots_work(v : ProgramNumericSlots) -> Int32 {
   v.work
 }

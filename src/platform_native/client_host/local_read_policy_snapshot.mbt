@@ -194,8 +194,8 @@ fn NativeLocalReadPolicyBinding::resolve_policy_from_snapshot(
   original : @host.ClientRequestIdentity,
   store : @publication_store.Store,
   facts : @result_access.NativeResultReadFacts,
-  committed_result? : @publication_store.NativeCommittedResult? = None,
-  before_receiver? : Bool = false,
+  committed_result~ : @publication_store.NativeCommittedResult? = None,
+  before_receiver~ : Bool = false,
 ) -> Result[
   @publication.CapturedEffectDependencyBody,
   NativeLocalReadBindingIssue,

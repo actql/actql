@@ -15,7 +15,7 @@ struct NativeLocalInitialHostSigningOriginal {
 fn read_local_initial_host_signing_control(
   host : NativeLocalHostConnection,
   body : Bytes,
-  signing_original? : NativeLocalInitialSigningOriginal? = None,
+  signing_original~ : NativeLocalInitialSigningOriginal? = None,
 ) -> Result[NativeLocalInitialSigningFields, NativeLocalAdoptionIssue] {
   read_local_initial_host_signing_control_with_subject(
     host,
@@ -30,7 +30,7 @@ fn read_local_initial_host_signing_control(
 fn read_local_initial_host_signing_control_with_subject(
   host : NativeLocalHostConnection,
   body : Bytes,
-  signing_original? : NativeLocalInitialSigningOriginal? = None,
+  signing_original~ : NativeLocalInitialSigningOriginal? = None,
 ) -> Result[
   (NativeLocalInitialSigningFields, (String, String, String)?),
   NativeLocalAdoptionIssue,
@@ -56,7 +56,7 @@ fn read_local_initial_host_signing_control_with_subject(
 /// cannot create or adopt another key, even if a matching PEM is present now.
 pub fn NativeLocalHostConnection::restore_initial_host_signing_original(
   self : NativeLocalHostConnection,
-  reviewer_original? : NativeLocalInitialSigningOriginal? = None,
+  reviewer_original~ : NativeLocalInitialSigningOriginal? = None,
 ) -> Result[NativeLocalInitialHostSigningOriginal, NativeLocalAdoptionIssue] {
   let reviewer = match reviewer_original {
     Some(original) => {

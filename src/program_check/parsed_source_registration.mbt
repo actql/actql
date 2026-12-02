@@ -79,8 +79,7 @@ pub fn begin_parsed_source_registration(
       max_views=limits.max_slots,
       max_order_keys=limits.max_slots,
     ) {
-    Err(issue) =>
-      raise RegistrationConstruction(Source(Registration(issue)))
+    Err(issue) => raise RegistrationConstruction(Source(Registration(issue)))
     Ok(value) => value
   }
   {
@@ -255,7 +254,7 @@ pub fn parsed_source_context_input(
 /// Original selected semantic-work bound only, never a memory quantity.
 pub fn parsed_source_context_input_work_bound(
   prepared : ParsedSourceRegistration,
-) -> Int? {
+) -> Int32? {
   if !prepared.available || prepared.registered {
     return None
   }
@@ -263,7 +262,7 @@ pub fn parsed_source_context_input_work_bound(
     return None
   }
   Some(
-    Int::min(
+    Int32::min(
       prepared.limits.topology.max_work,
       prepared.limits.context.stages.max_work,
     ),

@@ -8,7 +8,7 @@ struct PublicationContract {
   identity : String
   wire : String
   value : @json.CanonicalValue
-  wire_usage : (Int, Int, Int)?
+  wire_usage : (Int32, Int32, Int32)?
 }
 
 ///|
@@ -634,7 +634,7 @@ fn contract_spec(name : String) -> ContractSpec? {
 }
 
 ///|
-fn valid_hex(value : String, start : Int, end : Int) -> Bool {
+fn valid_hex(value : String, start : Int32, end : Int32) -> Bool {
   for index = start; index < end; index = index + 1 {
     let unit = value[index].to_int()
     if !((unit >= 48 && unit <= 57) || (unit >= 97 && unit <= 102)) {
@@ -655,7 +655,7 @@ fn valid_digest(value : String) -> Bool {
 }
 
 ///|
-fn ascii_digit(value : String, index : Int) -> Bool {
+fn ascii_digit(value : String, index : Int32) -> Bool {
   let unit = value[index].to_int()
   unit >= 48 && unit <= 57
 }
@@ -765,7 +765,7 @@ fn validate_unique_named_array(
   value : @json.CanonicalValue,
   name_field : String,
   cid_field : String,
-  allow_empty? : Bool = false,
+  allow_empty~ : Bool = false,
 ) -> Bool {
   guard value is @json.Array(values) else { return false }
   let items = @json.array_values(values)
@@ -972,9 +972,9 @@ fn validate_rule(value : @json.CanonicalValue, rule : FieldRule) -> Bool {
 fn validate_identity(
   spec : ContractSpec,
   value : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, PublicationContractIssue] {
   guard optional_string(@json.object_field(value, spec.identity))
     is Some(identity) else {
@@ -997,10 +997,10 @@ fn validate_identity(
 fn validate_nested_identities(
   spec : ContractSpec,
   value : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  known_artifacts? : Array[PublicationContract] = [],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  known_artifacts~ : Array[PublicationContract] = [],
 ) -> Result[Unit, PublicationContractIssue] {
   if spec.name != "result_manifest" {
     return Ok(())
@@ -1168,9 +1168,9 @@ fn validate_bounded_contract(
   spec : ContractSpec,
   value : @json.CanonicalValue,
   complete : Bool,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, PublicationContractIssue] {
   if generated_protocol_schema_root(spec.name, complete) is Some(_) {
     match validate_protocol_envelope(spec, value, complete) {
@@ -1218,10 +1218,10 @@ fn validate_bounded_contract(
 ///|
 fn parse_contract_wire(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  data_keys? : Bool = false,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  data_keys~ : Bool = false,
 ) -> Result[@json.CanonicalValue, PublicationContractIssue] {
   if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(InvalidLimits)
@@ -1249,9 +1249,9 @@ fn parse_contract_wire(
 pub fn seal_publication_contract(
   name : String,
   body_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationContractIssue] {
   if name == "captured_run" {
     let workspace = if max_nodes > 268435455 {
@@ -1312,9 +1312,9 @@ pub fn seal_publication_contract(
 fn seal_publication_material(
   spec : ContractSpec,
   body : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   known_artifacts : Array[PublicationContract],
 ) -> Result[PublicationContract, PublicationContractIssue] {
   match
@@ -1377,9 +1377,9 @@ fn seal_publication_material(
 pub fn admit_publication_contract(
   name : String,
   complete_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationContractIssue] {
   let spec = match contract_spec(name) {
     Some(value) => value
@@ -1413,9 +1413,9 @@ fn admit_publication_contract_material(
   spec : ContractSpec,
   complete : @json.CanonicalValue,
   complete_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationContractIssue] {
   let name = spec.name
   match
@@ -1558,9 +1558,9 @@ pub fn publication_record_allows_commit(record : PublicationContract) -> Bool {
 ///|
 fn canonical_value_wire(
   value : @json.CanonicalValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String? {
   Some(@json.stringify_value(value, max_wire_bytes, max_nodes, max_depth)) catch {
     _ => None
@@ -1576,9 +1576,9 @@ pub fn validate_run_publication_chain(
   definitions : Array[PublicationContract],
   artifacts : Array[PublicationContract],
   manifest : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, RunPublicationChainIssue] {
   let check = start_publication_root_preparation(
     {
@@ -1698,7 +1698,7 @@ pub fn publication_contract_json(contract : PublicationContract) -> String {
 /// performs no admission, traversal, permission or physical-current check.
 pub fn publication_contract_wire_usage(
   contract : PublicationContract,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   contract.wire_usage
 }
 
@@ -1708,9 +1708,9 @@ pub fn publication_contract_wire_usage(
 /// This checks no permission, lifetime or physical capacity.
 pub fn publication_contract_check_limits(
   contract : PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, PublicationContractIssue] {
   if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return Err(InvalidLimits)

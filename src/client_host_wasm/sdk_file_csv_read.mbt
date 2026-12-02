@@ -1,27 +1,27 @@
 ///|
-const LOCAL_CSV_OFFER_KIND : Int = 20
+const LOCAL_CSV_OFFER_KIND : Int32 = 20
 
 ///|
-const LOCAL_CSV_RESPONSE_KIND : Int = 21
+const LOCAL_CSV_RESPONSE_KIND : Int32 = 21
 
 ///|
 priv enum SDKLocalCsvReadPhase {
   AwaitingOffer
   PreparingOffer
-  Offered(Int)
+  Offered(Int32)
   ReservingExtent
-  ReadyToRead(Int, Int64)
+  ReadyToRead(Int32, Int64)
   Supplying(Int64?)
   Received
-  Failed(Int, Int64?)
+  Failed(Int32, Int64?)
 }
 
 ///|
 priv struct StoredSDKLocalCsvRead {
-  capture : Int
+  capture : Int32
   root : String
   path : String
-  max_bytes : Int
+  max_bytes : Int32
   selected : @host.ClientProjectLocalCsvSelection
   mut response : @row_host.LocalCsvWholeResponse?
   mut phase : SDKLocalCsvReadPhase
@@ -29,7 +29,7 @@ priv struct StoredSDKLocalCsvRead {
 
 ///|
 priv struct StoredSDKWholeSourceTransfer {
-  mut capture : Int?
+  mut capture : Int32?
   mut csv_read : StoredSDKLocalCsvRead?
 }
 
@@ -54,8 +54,8 @@ fn open_sdk_local_csv_rows(
   request : @host.ClientRequestIdentity,
   child : StoredMockEffectCapture,
   selected : @host.ClientProjectLocalCsvSelection,
-  handle : Int,
-) -> Int {
+  handle : Int32,
+) -> Int32 {
   guard source.capture == Some(handle) && source.csv_read is None else {
     return -2
   }
@@ -94,7 +94,7 @@ fn fund_sdk_local_csv_extent(
   csv : StoredSDKLocalCsvRead,
   child : StoredMockEffectCapture,
   extent : Int64,
-) -> Int {
+) -> Int32 {
   guard child.read is Some(read) &&
     child.acquisition is Some(acquisition) &&
     value.physical_starts.get(child.start) is Some(custody) &&
@@ -166,10 +166,10 @@ fn fund_sdk_local_csv_extent(
 ///|
 fn sdk_local_csv_capture_owner_current(
   value : Instance,
-  start : Int,
+  start : Int32,
   custody : StoredPhysicalStart,
   source : StoredSDKWholeSourceTransfer,
-  capture : Int,
+  capture : Int32,
 ) -> Bool {
   value.physical_starts.get(start) is Some(active) &&
   physical_equal(active, custody) &&
@@ -181,8 +181,8 @@ fn sdk_local_csv_capture_owner_current(
 ///|
 fn retained_sdk_local_csv_capture(
   value : Instance,
-  capture : Int,
-) -> Result[(StoredSDKLocalCsvRead, StoredMockEffectCapture), Int] {
+  capture : Int32,
+) -> Result[(StoredSDKLocalCsvRead, StoredMockEffectCapture), Int32] {
   guard value.original_metadata.get(capture) is Some(original) &&
     original.kind == MOCK_EFFECT_SOURCE_CAPTURE_KIND &&
     original.invoked &&
@@ -201,8 +201,8 @@ fn retained_sdk_local_csv_capture(
 ///|
 fn sdk_local_csv_capture_current(
   value : Instance,
-  capture : Int,
-) -> Result[(StoredSDKLocalCsvRead, StoredMockEffectCapture), Int] {
+  capture : Int32,
+) -> Result[(StoredSDKLocalCsvRead, StoredMockEffectCapture), Int32] {
   let (csv, child) = match retained_sdk_local_csv_capture(value, capture) {
     Ok(original) => original
     Err(code) => return Err(code)
@@ -232,7 +232,9 @@ fn sdk_local_csv_capture_current(
 }
 
 ///|
-fn local_csv_capture_issue(issue : @row_host.LocalCsvWholeResponseIssue) -> Int {
+fn local_csv_capture_issue(
+  issue : @row_host.LocalCsvWholeResponseIssue,
+) -> Int32 {
   match issue {
     Csv(_) => -31
     Row(cause) => mock_effect_capture_issue(cause)
@@ -244,7 +246,7 @@ fn local_csv_offer_wire(
   value : Instance,
   child : StoredMockEffectCapture,
   source : StoredSDKLocalCsvRead,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   let bytes = 6L *
     (source.root.length().to_int64() + source.path.length().to_int64()) +
     96L
@@ -285,10 +287,10 @@ fn local_csv_offer_wire(
 /// transfer. The original open can then happen outside the Wasm call.
 fn produce_sdk_local_csv_offer(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   record : StoredOriginalMetadata,
   wire : Bytes,
-) -> Int {
+) -> Int32 {
   guard wire.length() == 4 else { return -31 }
   let capture = mock_effect_descriptor_field(wire, 0)
   let (csv, child) = match sdk_local_csv_capture_current(value, capture) {
@@ -333,7 +335,10 @@ priv enum SDKLocalCsvDelivery {
 }
 
 ///|
-fn sdk_local_csv_delivery(wire : Bytes, maximum : Int) -> SDKLocalCsvDelivery? {
+fn sdk_local_csv_delivery(
+  wire : Bytes,
+  maximum : Int32,
+) -> SDKLocalCsvDelivery? {
   guard wire.length() >= 12 else { return None }
   let disposition = mock_effect_descriptor_field(wire, 4)
   let count = mock_effect_descriptor_field(wire, 8)
@@ -354,7 +359,7 @@ fn produce_sdk_local_csv_response(
   value : Instance,
   record : StoredOriginalMetadata,
   wire : Bytes,
-) -> Int {
+) -> Int32 {
   guard wire.length() >= 12 else { return -31 }
   let offer = mock_effect_descriptor_field(wire, 0)
   guard value.original_metadata.get(offer) is Some(original) &&
@@ -485,7 +490,7 @@ fn accept_sdk_local_csv_response(
   rows : @row_host.RowRun,
   response : @row_host.LocalCsvWholeResponse,
   bytes : BytesView,
-) -> Int {
+) -> Int32 {
   match @row_host.accept_local_csv_whole_response(response, bytes.to_owned()) {
     Err(issue) => return local_csv_capture_issue(issue)
     Ok(_) => ()
@@ -513,9 +518,9 @@ fn accept_sdk_local_csv_response(
 ///|
 fn retire_sdk_local_csv_read(
   value : Instance,
-  start : Int,
-  capture : Int,
-) -> Int {
+  start : Int32,
+  capture : Int32,
+) -> Int32 {
   guard value.physical_starts.get(start) is Some(custody) &&
     sdk_whole_source_transfer(custody) is Some(source) else {
     return -9

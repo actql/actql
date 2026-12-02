@@ -7,7 +7,7 @@ pub(all) enum ImportIssue {
   ForeignResults
   ForeignTableInputs
   ForeignSource
-  NotEarlierStage(Int)
+  NotEarlierStage(Int32)
   DuplicateProducer(String)
   MissingProducer(String)
   MissingResult(String, String)
@@ -27,7 +27,7 @@ struct StagePorts {
 pub fn bind_ports(
   stage : @parameters.CollectedStage,
   ports : @results.ResultPorts,
-  table_inputs? : @results.CheckedTableInputs? = None,
+  table_inputs~ : @results.CheckedTableInputs? = None,
 ) -> Result[StagePorts, ImportIssue] {
   let checked = @results.publication_orders_results(
     @results.checked_publication_orders(@results.ports_orders(ports)),
@@ -68,9 +68,9 @@ pub fn bind_ports(
 ///|
 #derive(Eq, Debug)
 pub(all) struct ImportLimits {
-  max_work : Int
-  max_imports : Int
-  max_text_bytes : Int
+  max_work : Int32
+  max_imports : Int32
+  max_text_bytes : Int32
 }
 
 ///|
@@ -83,17 +83,17 @@ struct ResultImport {
 ///|
 struct ResultImports {
   source : @parameters.Source
-  stage : Int
+  stage : Int32
   entries : Array[ResultImport]
-  work : Int
-  text_bytes : Int
+  work : Int32
+  text_bytes : Int32
 }
 
 ///|
 /// Resolve Result imports only. Receipt and ordinary Input admission are separate.
 pub fn resolve_imports(
   source : @parameters.Source,
-  stage_index : Int,
+  stage_index : Int32,
   producers : Array[StagePorts],
   limits : ImportLimits,
 ) -> Result[ResultImports, ImportIssue] {
@@ -126,12 +126,12 @@ pub fn resolve_imports(
 // topology. The caller supplies an owner-issued output, never an input schema.
 fn[P, I] resolve_result_references(
   source : @parameters.Source,
-  stage_index : Int,
+  stage_index : Int32,
   producers : Array[P],
   limits : ImportLimits,
   owner_stage~ : (P) -> @parameters.CollectedStage,
   lookup~ : (P, String) -> I?,
-) -> Result[(Array[(String, P, I)], Int, Int), ImportIssue] {
+) -> Result[(Array[(String, P, I)], Int32, Int32), ImportIssue] {
   if limits.max_work < 0 || limits.max_imports < 0 || limits.max_text_bytes < 0 {
     return Err(InvalidLimits)
   }
@@ -225,22 +225,22 @@ pub fn import_source(value : ResultImports) -> @parameters.Source {
 }
 
 ///|
-pub fn import_stage(value : ResultImports) -> Int {
+pub fn import_stage(value : ResultImports) -> Int32 {
   value.stage
 }
 
 ///|
-pub fn import_count(value : ResultImports) -> Int {
+pub fn import_count(value : ResultImports) -> Int32 {
   value.entries.length()
 }
 
 ///|
-pub fn import_at(value : ResultImports, index : Int) -> ResultImport? {
+pub fn import_at(value : ResultImports, index : Int32) -> ResultImport? {
   value.entries.get(index)
 }
 
 ///|
-pub fn import_usage(value : ResultImports) -> (Int, Int) {
+pub fn import_usage(value : ResultImports) -> (Int32, Int32) {
   (value.work, value.text_bytes)
 }
 
@@ -268,7 +268,7 @@ pub fn input_producer(value : ResultImport) -> @pipeline.ProducedInput {
 struct AttachedImports {
   imports : ResultImports
   stage : @parameters.CollectedStage
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -277,7 +277,7 @@ struct AttachedImports {
 pub fn attach_imports(
   imports : ResultImports,
   stage : @parameters.CollectedStage,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[AttachedImports, ImportIssue] {
   match
     check_import_attachment(
@@ -298,14 +298,14 @@ pub fn attach_imports(
 ///|
 fn[T] check_import_attachment(
   source : @parameters.Source,
-  index : Int,
+  index : Int32,
   entries : Array[T],
-  prior_work : Int,
+  prior_work : Int32,
   stage : @parameters.CollectedStage,
-  max_work : Int,
+  max_work : Int32,
   entry_name~ : (T) -> String,
   entry_input~ : (T) -> @pipeline.ProducedInput,
-) -> Result[Int, ImportIssue] {
+) -> Result[Int32, ImportIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
   }
@@ -346,6 +346,6 @@ pub fn attached_stage(value : AttachedImports) -> @parameters.CollectedStage {
 }
 
 ///|
-pub fn attached_work(value : AttachedImports) -> Int {
+pub fn attached_work(value : AttachedImports) -> Int32 {
   value.work
 }

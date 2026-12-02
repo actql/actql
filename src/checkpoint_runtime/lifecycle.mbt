@@ -238,7 +238,7 @@ pub fn waiting_exit_status(
 pub fn resolution_effect(
   checkpoint : SealedCheckpoint,
   decision : ResolutionDecision,
-  unknown_effects? : Array[String] = [],
+  unknown_effects~ : Array[String] = [],
 ) -> ResolutionEffect {
   match (checkpoint.checkpoint.subject, decision) {
     (RunUnit(..), Approved) => MoveRun(resolution_run_status(decision))

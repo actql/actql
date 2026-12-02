@@ -3,7 +3,7 @@
 pub(all) enum ProgramExtensionIssue {
   InvalidLimits
   BudgetExceeded
-  EnforcedProof(Int)
+  EnforcedProof(Int32)
   Arithmetic(ClosureIssue)
   Program(ProgramClosureIssue)
 }

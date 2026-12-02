@@ -1,5 +1,5 @@
 ///|
-fn account_inventory_name(prefix : String, index : Int) -> String {
+fn account_inventory_name(prefix : String, index : Int32) -> String {
   let suffix = index.to_string()
   prefix + "0".repeat(4 - suffix.length()) + suffix
 }
@@ -10,7 +10,7 @@ fn account_inventory_scope(resources : Selector) -> SelectorBox {
 }
 
 ///|
-fn account_inventory_entry(index : Int) -> RawAccountEntry {
+fn account_inventory_entry(index : Int32) -> RawAccountEntry {
   {
     entry_id: account_inventory_name("entry-", index),
     outcome: Allow,
@@ -131,7 +131,7 @@ test "Account observed inventory retains all 257 selector values without widenin
       ]),
     )
     is Err(
-      DuplicateSelectorValue("entry-0000", Scope(Resource), "resource-0256")
+      DuplicateSelectorValue("entry-0000", Scope(Resource), "resource-0256"),
     ),
   )
 }

@@ -21,7 +21,7 @@ fn prepared_stage_fixture() -> @stage_results.PreparedLocalSource {
 ///|
 fn prepared_stage_applications(
   prepared : @stage_results.PreparedLocalSource,
-  index : Int,
+  index : Int32,
 ) -> Array[@capacity.ApplicationCoverage] {
   let port = @stage_results.wiring_stage_at(
     @stage_results.local_source_wiring(prepared),
@@ -68,7 +68,10 @@ test "prepared Stage contexts derive order and value owners without caller bindi
     )
     for j in 0..<@pipeline_check_context.parameter_visit_count(checked) {
       let values = @pipeline.bound_guard_bindings(
-        @pipeline.bound_guard_closure_at(@pipeline_check_context.bound_guards(context), j).unwrap(),
+        @pipeline.bound_guard_closure_at(
+          @pipeline_check_context.bound_guards(context),
+          j,
+        ).unwrap(),
       ).unwrap()
       assert_true(
         physical_equal(values, @stage_results.local_source_values(prepared)),

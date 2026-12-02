@@ -25,8 +25,8 @@ fn local_checkpoint_answer_by_id(
   crypto : @local_crypto.Library,
   operation : String,
   child : @argparse.Matches,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
-  prepared? : (LocalCommandPreparationOriginal, LocalCommandConfiguration)? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
+  prepared~ : (LocalCommandPreparationOriginal, LocalCommandConfiguration)? = None,
 ) -> String raise ClientStop {
   if operation != "approve" && operation != "reject" {
     stop("InvalidCheckpointAction")
@@ -140,7 +140,7 @@ fn LocalCommandPreparationOriginal::restore_checkpoint_review(
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
   selected : @local_host.NativeLocalCheckpointSelection,
-  bind_project_writes? : Bool = true,
+  bind_project_writes~ : Bool = true,
 ) -> Unit raise ClientStop {
   native_timing_begin(38)
   defer native_timing_end(38)

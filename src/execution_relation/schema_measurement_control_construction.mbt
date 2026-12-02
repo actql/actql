@@ -6,8 +6,8 @@
 #derive(Eq, Debug)
 pub(all) struct RelationSchemaMeasurementControls {
   collections : @shape.CollectionConstructionExtent
-  max_record_references : Int
-  max_record_words : Int
+  max_record_references : Int32
+  max_record_words : Int32
   reference_array_slots : Int64
 }
 

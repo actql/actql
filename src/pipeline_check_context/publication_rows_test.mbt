@@ -2,7 +2,9 @@
 test "publication row candidates retain target policy and proof membership" {
   let index = join_resolution_fixture(artifact_rows=2)
   let identity = @pipeline_check_context.expression_closure_identity(
-    @pipeline_check_context.operation_requirements_expressions(@pipeline_check_context.operation_resolution_requirements(index)),
+    @pipeline_check_context.operation_requirements_expressions(
+      @pipeline_check_context.operation_resolution_requirements(index),
+    ),
   )
   let limits : @pipeline_check_context.IncomingLimits = {
     max_work: 10000000,
@@ -14,10 +16,14 @@ test "publication row candidates retain target policy and proof membership" {
     @pipeline_check_context.collect_program_incoming(identity, limits).unwrap(),
     limits,
   ).unwrap()
-  let closed = @pipeline_check_context.close_program_publications(owner, 10000000, 100).unwrap()
+  let closed = @pipeline_check_context.close_program_publications(
+    owner, 10000000, 100,
+  ).unwrap()
   assert_eq(@pipeline_check_context.publication_closure_count(closed), 1)
   assert_eq(@pipeline_check_context.publication_row_candidate_count(closed), 1)
-  let candidate = @pipeline_check_context.publication_row_candidate_at(closed, 0).unwrap()
+  let candidate = @pipeline_check_context.publication_row_candidate_at(
+    closed, 0,
+  ).unwrap()
   let publication = @pipeline_check_context.publication_closure_at(closed, 0).unwrap()
   assert_true(physical_equal(candidate.publication, publication))
   let membership = candidate.membership
@@ -42,10 +48,23 @@ test "publication row candidates retain target policy and proof membership" {
     ),
   )
   let work = @pipeline_check_context.publication_closure_work(closed)
-  let selected = @pipeline_check_context.select_publication_row_limit(closed, 0, work + 2, 2).unwrap()
-  assert_true(physical_equal(@pipeline_check_context.publication_row_limit_owner(selected), closed))
+  let selected = @pipeline_check_context.select_publication_row_limit(
+    closed,
+    0,
+    work + 2,
+    2,
+  ).unwrap()
   assert_true(
-    physical_equal(@pipeline_check_context.publication_row_limit_result(selected), publication),
+    physical_equal(
+      @pipeline_check_context.publication_row_limit_owner(selected),
+      closed,
+    ),
+  )
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.publication_row_limit_result(selected),
+      publication,
+    ),
   )
   assert_true(
     physical_equal(
@@ -53,64 +72,117 @@ test "publication row candidates retain target policy and proof membership" {
       candidate,
     ),
   )
-  assert_eq(@pipeline_check_context.publication_row_limit_program_count(selected), 1)
+  assert_eq(
+    @pipeline_check_context.publication_row_limit_program_count(selected),
+    1,
+  )
   assert_eq(@pipeline_check_context.publication_row_limit_maximum(selected), 1L)
-  assert_eq(@policy.ceiling_value(@pipeline_check_context.publication_row_limit_host(selected)), 2L)
+  assert_eq(
+    @policy.ceiling_value(
+      @pipeline_check_context.publication_row_limit_host(selected),
+    ),
+    2L,
+  )
   assert_true(
     physical_equal(
-      @policy.ceiling_policy(@pipeline_check_context.publication_row_limit_host(selected)),
+      @policy.ceiling_policy(
+        @pipeline_check_context.publication_row_limit_host(selected),
+      ),
       @capacity.application_closure_policy(
         @pipeline_check_context.checked_capacity(publication.context),
       ),
     ),
   )
-  assert_eq(@pipeline_check_context.publication_row_limit_work(selected), work + 2)
-  assert_true(
-    @pipeline_check_context.select_publication_row_limit(closed, 0, work + 1, 2) is Err(BudgetExceeded),
+  assert_eq(
+    @pipeline_check_context.publication_row_limit_work(selected),
+    work + 2,
   )
   assert_true(
-    @pipeline_check_context.select_publication_row_limit(closed, 0, work + 2, 1) is Err(BudgetExceeded),
+    @pipeline_check_context.select_publication_row_limit(closed, 0, work + 1, 2)
+    is Err(BudgetExceeded),
   )
   assert_true(
-    @pipeline_check_context.select_publication_row_limit(closed, -1, work + 2, 2) is Err(InvalidResult),
+    @pipeline_check_context.select_publication_row_limit(closed, 0, work + 2, 1)
+    is Err(BudgetExceeded),
   )
   assert_true(
-    @pipeline_check_context.select_publication_row_limit(closed, 0, -1, 2) is Err(InvalidLimits),
+    @pipeline_check_context.select_publication_row_limit(
+      closed,
+      -1,
+      work + 2,
+      2,
+    )
+    is Err(InvalidResult),
   )
-  assert_true(@pipeline_check_context.close_program_publications(owner, work, 2) is Ok(_))
   assert_true(
-    @pipeline_check_context.close_program_publications(owner, work - 1, 2) is Err(BudgetExceeded),
+    @pipeline_check_context.select_publication_row_limit(closed, 0, -1, 2)
+    is Err(InvalidLimits),
   )
-  assert_true(@pipeline_check_context.close_program_publications(owner, work, 1) is Err(BudgetExceeded))
+  assert_true(
+    @pipeline_check_context.close_program_publications(owner, work, 2) is Ok(_),
+  )
+  assert_true(
+    @pipeline_check_context.close_program_publications(owner, work - 1, 2)
+    is Err(BudgetExceeded),
+  )
+  assert_true(
+    @pipeline_check_context.close_program_publications(owner, work, 1)
+    is Err(BudgetExceeded),
+  )
   for i in [-1, 1, 2147483647] {
-    assert_true(@pipeline_check_context.publication_row_candidate_at(closed, i) is None)
+    assert_true(
+      @pipeline_check_context.publication_row_candidate_at(closed, i) is None,
+    )
   }
 }
 
 ///|
 test "publication without a Program row bound retains an owned Host restriction" {
   let owner = staged_closure_fixture()
-  let publications = @pipeline_check_context.close_program_publications(owner, 10000000, 10).unwrap()
-  assert_eq(@pipeline_check_context.publication_row_candidate_count(publications), 0)
+  let publications = @pipeline_check_context.close_program_publications(
+    owner, 10000000, 10,
+  ).unwrap()
+  assert_eq(
+    @pipeline_check_context.publication_row_candidate_count(publications),
+    0,
+  )
   let prefix = @pipeline_check_context.publication_closure_work(publications)
   for i in 0..<@pipeline_check_context.publication_closure_count(publications) {
-    let selected = @pipeline_check_context.select_publication_row_limit(publications, i, prefix + 1, 1).unwrap()
+    let selected = @pipeline_check_context.select_publication_row_limit(
+      publications,
+      i,
+      prefix + 1,
+      1,
+    ).unwrap()
     let host = @pipeline_check_context.publication_row_limit_host(selected)
     assert_eq(@policy.ceiling_field(host), "max_artifact_rows")
     assert_eq(
       @pipeline_check_context.publication_row_limit_maximum(selected),
       @policy.ceiling_value(host),
     )
-    assert_eq(@pipeline_check_context.publication_row_limit_program_count(selected), 0)
+    assert_eq(
+      @pipeline_check_context.publication_row_limit_program_count(selected),
+      0,
+    )
     for j in [-1, 0, 2147483647] {
-      assert_true(@pipeline_check_context.publication_row_limit_program_at(selected, j) is None)
+      assert_true(
+        @pipeline_check_context.publication_row_limit_program_at(selected, j)
+        is None,
+      )
     }
     assert_true(
-      @pipeline_check_context.select_publication_row_limit(publications, i, prefix, 1)
+      @pipeline_check_context.select_publication_row_limit(
+        publications, i, prefix, 1,
+      )
       is Err(BudgetExceeded),
     )
     assert_true(
-      @pipeline_check_context.select_publication_row_limit(publications, i, prefix + 1, 0)
+      @pipeline_check_context.select_publication_row_limit(
+        publications,
+        i,
+        prefix + 1,
+        0,
+      )
       is Err(BudgetExceeded),
     )
   }
@@ -136,9 +208,16 @@ test "publication scans sparse claims without renumbering proof membership" {
         @pipeline_check_context.collect_program_incoming(identity, limits).unwrap(),
         limits,
       ).unwrap()
-      let closed = @pipeline_check_context.close_program_publications(owner, 10000000, 100).unwrap()
-      assert_eq(@pipeline_check_context.publication_row_candidate_count(closed), 1)
-      let candidate = @pipeline_check_context.publication_row_candidate_at(closed, 0).unwrap()
+      let closed = @pipeline_check_context.close_program_publications(
+        owner, 10000000, 100,
+      ).unwrap()
+      assert_eq(
+        @pipeline_check_context.publication_row_candidate_count(closed),
+        1,
+      )
+      let candidate = @pipeline_check_context.publication_row_candidate_at(
+        closed, 0,
+      ).unwrap()
       let claim = if host_first { 1 } else { 0 }
       assert_eq(
         @capacity.target_membership_coordinates(candidate.membership).unwrap(),
@@ -150,12 +229,27 @@ test "publication scans sparse claims without renumbering proof membership" {
         @capacity.bind_target_membership(closure, rows, 0, 1 - claim) is Err(_),
       )
       let work = @pipeline_check_context.publication_closure_work(closed)
-      let selected = @pipeline_check_context.select_publication_row_limit(closed, 0, work + 2, 2).unwrap()
-      assert_eq(@pipeline_check_context.publication_row_limit_maximum(selected), 1L)
-      assert_eq(@pipeline_check_context.publication_row_limit_program_count(selected), 1)
-      assert_true(@pipeline_check_context.close_program_publications(owner, work, 2) is Ok(_))
+      let selected = @pipeline_check_context.select_publication_row_limit(
+        closed,
+        0,
+        work + 2,
+        2,
+      ).unwrap()
+      assert_eq(
+        @pipeline_check_context.publication_row_limit_maximum(selected),
+        1L,
+      )
+      assert_eq(
+        @pipeline_check_context.publication_row_limit_program_count(selected),
+        1,
+      )
       assert_true(
-        @pipeline_check_context.close_program_publications(owner, work - 1, 2) is Err(BudgetExceeded),
+        @pipeline_check_context.close_program_publications(owner, work, 2)
+        is Ok(_),
+      )
+      assert_true(
+        @pipeline_check_context.close_program_publications(owner, work - 1, 2)
+        is Err(BudgetExceeded),
       )
     }
   }

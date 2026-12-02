@@ -132,7 +132,7 @@ fn lower_graph_step(
   graph : @query.GraphConstructor,
   known : Array[Input],
   output : String,
-  producer_names? : Map[String, String] = Map([]),
+  producer_names~ : Map[String, String] = Map([]),
 ) -> @builder.Node raise Abort {
   let names : Array[@query.NamePart] = []
   for node in graph.nodes {

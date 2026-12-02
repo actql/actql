@@ -1,21 +1,21 @@
 ///|
 priv enum Action {
-  Visit(Int)
+  Visit(Int32)
   CloseObject
   Key(String)
   Text(String)
   Number(Double)
   OptionalNumber(Double?)
   Boolean(Bool)
-  Children(Array[Int], Int)
-  ClassItems(Array[ClassItem], Int)
+  Children(Array[Int32], Int32)
+  ClassItems(Array[ClassItem], Int32)
 }
 
 ///|
 fn emit_tree(
   entries : Array[Entry],
-  root : Int,
-  captures : Int,
+  root : Int32,
+  captures : Int32,
   cid : String?,
   writer : @encode.Writer,
 ) -> Unit raise @encode.EncodeFailure {

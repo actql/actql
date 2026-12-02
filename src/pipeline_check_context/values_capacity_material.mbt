@@ -2,18 +2,18 @@
 priv struct ValuesCapacityMaterial {
   material : CapacityMaterial
   // Authored step -> unchanged or appended claim coordinate in this material.
-  slots : Array[Int?]
+  slots : Array[Int32?]
   bounds : Array[@step_bounds.StepBound?]
-  work : Int
-  metadata_bytes : Int
-  metadata_nodes : Int
+  work : Int32
+  metadata_bytes : Int32
+  metadata_nodes : Int32
 }
 
 ///|
 pub enum ValuesCapacityIssue {
   InvalidLimits
   BudgetExceeded
-  Count(Int, ValuesRowLimitIssue)
+  Count(Int32, ValuesRowLimitIssue)
   Extension(@wire.ProgramExtensionIssue)
 }
 
@@ -29,7 +29,7 @@ priv suberror ValuesCapacityStop {
 fn derive_values_capacity_material(
   pipeline : @pipeline.CheckedPipeline,
   original : CapacityMaterial,
-  max_work : Int,
+  max_work : Int32,
   metadata : @wire.Limits,
 ) -> Result[ValuesCapacityMaterial, ValuesCapacityIssue] {
   if max_work < 0 ||
@@ -39,7 +39,7 @@ fn derive_values_capacity_material(
     return Err(InvalidLimits)
   }
   let mut remaining = max_work
-  fn spend(n : Int) -> Unit raise ValuesCapacityStop {
+  fn spend(n : Int32) -> Unit raise ValuesCapacityStop {
     if n > remaining {
       raise ValuesCapacityStop(BudgetExceeded)
     }
@@ -52,9 +52,10 @@ fn derive_values_capacity_material(
     let steps = @pipeline.step_count(pipeline)
     spend(count)
     spend(steps)
-    let slots : Array[Int?] = Array::make(steps, None)
+    let slots : Array[Int32?] = Array::make(steps, None)
     let bounds : Array[@step_bounds.StepBound?] = Array::make(steps, None)
-    let by_subject : Map[String, Array[(Int, @wire.ProgramProofClaim)]] = Map([])
+    let by_subject : Map[String, Array[(Int32, @wire.ProgramProofClaim)]] = Map([],
+    )
     let mut prior_proofs = 0
     for index in 0..<count {
       if @wire.program_claim_proof_at(claims, index) is Some(proof) {
@@ -100,7 +101,7 @@ fn derive_values_capacity_material(
           let generated = match
             prepare_values_row_bound(pipeline, step, {
               max_bytes: metadata.max_bytes - bytes,
-              max_nodes: Int::min(metadata.max_nodes - nodes, remaining),
+              max_nodes: Int32::min(metadata.max_nodes - nodes, remaining),
               max_depth: metadata.max_depth,
             }) {
             Ok(value) => value

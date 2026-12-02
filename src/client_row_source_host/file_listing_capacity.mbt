@@ -90,7 +90,7 @@ pub fn start_accounted_listing_row_acquisition(
   ledger : @resources.Ledger,
   transfer_bytes : Int64,
   execution_scratch : Int64,
-  response_capacity? : Bool = false,
+  response_capacity~ : Bool = false,
 ) -> Result[RowRun, RowHostIssue] {
   if declaration is None || transfer_bytes < 0L {
     return Err(Physical(InvalidLimits))

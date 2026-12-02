@@ -1,18 +1,18 @@
 ///|
 priv struct ReferenceRouteConstruction {
-  routes : Int
-  field_hops : Int
-  all_hops : Int
-  max_hops : Int
+  routes : Int32
+  field_hops : Int32
+  all_hops : Int32
+  max_hops : Int32
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct CatalogReferenceGeometry {
-  catalogs : Int
-  members : Int
-  member_nodes : Int
-  max_member_nodes : Int
+  catalogs : Int32
+  members : Int32
+  member_nodes : Int32
+  max_member_nodes : Int32
 }
 
 ///|
@@ -31,7 +31,7 @@ pub fn observe_reference_construction_geometry(
       for item in items {
         members += 1
         nodes += item.entry.nodes
-        largest = Int::max(largest, item.entry.nodes)
+        largest = Int32::max(largest, item.entry.nodes)
       }
     }
   }

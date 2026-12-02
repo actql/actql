@@ -13,12 +13,12 @@ pub(all) enum JsonLiteralIssue {
 pub fn admit_json_literal(
   text : String,
   limits : Limits,
-) -> Result[(CheckedValue, Int, Int), JsonLiteralIssue] {
+) -> Result[(CheckedValue, Int32, Int32), JsonLiteralIssue] {
   let parsed = match
     @source.parse_json_literal(text, {
       max_input_bytes: limits.max_text_bytes,
       max_nodes: limits.max_nodes,
-      max_depth: Int::min(500, limits.max_depth),
+      max_depth: Int32::min(500, limits.max_depth),
     }) {
     Ok(parsed) => parsed
     Err(issue) => return Err(JsonLiteralParse(issue))
@@ -79,7 +79,7 @@ pub fn start_json_payload_recheck(
 pub fn recheck_json_payload_usage(
   value : Value,
   limits : Limits,
-) -> (CheckedValue, Int, Int)? {
+) -> (CheckedValue, Int32, Int32)? {
   guard start_json_payload_recheck(value, limits) is Some(cursor) else {
     return None
   }

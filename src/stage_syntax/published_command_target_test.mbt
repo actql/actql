@@ -18,8 +18,13 @@ test "published Command header retains fixed target original separately from STO
     @stage_syntax.effect_header_published_command_target(header),
     Some(("connector://mailbox/current", None)),
   )
-  assert_true(@stage_syntax.effect_header_published_store_target(header) is None)
-  assert_eq(@stage_syntax.effect_header_contract_ref(header), "command:mailbox.send.v1")
+  assert_true(
+    @stage_syntax.effect_header_published_store_target(header) is None,
+  )
+  assert_eq(
+    @stage_syntax.effect_header_contract_ref(header),
+    "command:mailbox.send.v1",
+  )
   assert_true(@stage_syntax.collect_effect_headers(program, 1, 0) is Err(_))
 }
 

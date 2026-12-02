@@ -25,7 +25,7 @@ fn client_project_model_registry_admission_inventory(
     bytes > 0 else {
     return None
   }
-  let nodes = Int::min(nodes, bytes)
+  let nodes = Int32::min(nodes, bytes)
   let n = nodes.to_int64()
   guard @decode.preserving_json_admission_construction_inventory(
       bytes, nodes, depth,
@@ -106,7 +106,7 @@ pub fn[E] admit_funded_client_project_model_registry(
   wire : String,
   prepare : (@execution.PreparationRepresentationUnits) -> Result[Unit, E],
   binding_issue : (ClientProjectBindingsIssue) -> E,
-  settle? : ((Int64) -> Result[Unit, E])? = None,
+  settle~ : ((Int64) -> Result[Unit, E])? = None,
 ) -> Result[ClientProjectModelRegistry, E] {
   guard client_project_model_registry_admission_inventory(wire)
     is Some((units, scratch)) else {
@@ -209,27 +209,27 @@ pub fn ClientProjectModelRegistry::original_wire(self : Self) -> String {
 }
 
 ///|
-pub fn ClientProjectModelRegistry::task_count(self : Self) -> Int {
+pub fn ClientProjectModelRegistry::task_count(self : Self) -> Int32 {
   self.tasks.length()
 }
 
 ///|
 pub fn ClientProjectModelRegistry::task_at(
   self : Self,
-  index : Int,
+  index : Int32,
 ) -> (String, String)? {
   self.tasks.get(index)
 }
 
 ///|
-pub fn ClientProjectModelRegistry::provider_count(self : Self) -> Int {
+pub fn ClientProjectModelRegistry::provider_count(self : Self) -> Int32 {
   self.providers.length()
 }
 
 ///|
 pub fn ClientProjectModelRegistry::provider_at(
   self : Self,
-  index : Int,
+  index : Int32,
 ) -> (String, String, String?)? {
   self.providers.get(index)
 }

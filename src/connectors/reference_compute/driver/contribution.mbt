@@ -2,14 +2,14 @@
 struct NumericComputeContribution {
   installed : NumericDispatchModule
   milliseconds : Int64?
-  max_work : Int
+  max_work : Int32
 }
 
 ///|
 pub fn prepare_numeric_contribution(
   installed : NumericDispatchModule,
   milliseconds : Int64?,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[NumericComputeContribution, @strategy.RunIssue] {
   if max_work < 1 || (milliseconds is Some(value) && value < 0L) {
     return Err(numeric_dispatch_issue(Limit))

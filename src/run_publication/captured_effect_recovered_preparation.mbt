@@ -4,9 +4,9 @@
 struct PreparedCapturedEffectRun {
   captured : PublicationContract
   inventory : CapturedEffectDependencyInventory
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -34,10 +34,10 @@ pub fn bind_prepared_captured_effect_run(
 ///|
 pub fn prepare_recovered_captured_effect_run(
   captured : PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  work : (Int) -> Bool,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  work : (Int32) -> Bool,
 ) -> Result[PreparedCapturedEffectRun, CapturedEffectDependencyIssue] {
   guard captured.name == "captured_run" &&
     @json.object_field(captured.value, "effect_context") is Some(context) &&
@@ -70,7 +70,7 @@ pub fn prepare_recovered_captured_effect_run(
   let limits : CapturedEffectDependencyLimits = {
     // Actual semantic array inventory; byte/node observations never become
     // an entry allowance. All family/depth/reference rules remain unchanged.
-    max_entries: Int::max(@json.array_count(entries), roots.length()),
+    max_entries: Int32::max(@json.array_count(entries), roots.length()),
     max_total_bytes: max_bytes,
     max_depth: 64,
     max_references: 65536,
@@ -109,7 +109,7 @@ pub fn prepared_captured_effect_run_inventory(
 ///|
 pub fn prepared_captured_effect_run_limits(
   value : PreparedCapturedEffectRun,
-) -> (Int, Int, Int) {
+) -> (Int32, Int32, Int32) {
   (value.max_bytes, value.max_nodes, value.max_depth)
 }
 
@@ -124,9 +124,9 @@ pub fn validate_prepared_effectful_computation_evidence_chain(
   captured : PublicationContract,
   prepared : PreparedCapturedEffectRun,
   preview : EffectPreviewIdentity,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, RunEvidenceChainIssue] {
   if !physical_equal(captured, prepared.captured) {
     return Err(EvidenceInventoryMismatch("effect_dependency_inventory"))
@@ -140,9 +140,9 @@ pub fn validate_prepared_effectful_computation_evidence_chain(
     receipt,
     captured,
     Some(preview),
-    Int::max(max_bytes, prepared.max_bytes),
-    Int::max(max_nodes, prepared.max_nodes),
-    Int::max(max_depth, prepared.max_depth),
+    Int32::max(max_bytes, prepared.max_bytes),
+    Int32::max(max_nodes, prepared.max_nodes),
+    Int32::max(max_depth, prepared.max_depth),
     dependency_inventory=Some(prepared.inventory),
   )
 }

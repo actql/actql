@@ -1,5 +1,5 @@
 ///|
-fn calendar_environment_fixture(enabled? : Bool = true) -> CheckEnvironment {
+fn calendar_environment_fixture(enabled~ : Bool = true) -> CheckEnvironment {
   let wire = @environment.read(
     @utf8.encode(
       (

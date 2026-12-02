@@ -2,7 +2,7 @@
 fn stage_node_values_terminal_rows(
   stage : ClientNodeDeliveryStageRows,
   rows : Array[@publication_host.ClientJournalPhysicalMutation],
-) -> Result[Unit, @client_local_run.LocalSDKDeliveryTerminalIssue[Int]] {
+) -> Result[Unit, @client_local_run.LocalSDKDeliveryTerminalIssue[Int32]] {
   let observed = match client_node_delivery_stage_rows(stage, rows) {
     Ok(value) => value
     Err(issue) =>
@@ -32,13 +32,13 @@ pub fn client_stage_node_values_sdk_success(
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
+  max_results : Int32,
   read : ClientNodeSubmissionPhysicalRead,
   stage : ClientNodeDeliveryStageRows,
   current : () -> Bool,
 ) -> Result[
   (@client_local_run.LocalSDKDeliveryTerminal, String, String),
-  @client_local_run.LocalSDKDeliveryTerminalIssue[Int],
+  @client_local_run.LocalSDKDeliveryTerminalIssue[Int32],
 ] {
   let (terminal, rows) = match
     @client_local_run.prepare_local_node_values_sdk_success(
@@ -93,10 +93,10 @@ pub fn client_observe_node_values_sdk_terminal(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   attempt_id : String,
-  max_results : Int,
+  max_results : Int32,
   read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
-) -> Result[Unit, @client_local_run.LocalSDKDeliveryTerminalIssue[Int]] {
+) -> Result[Unit, @client_local_run.LocalSDKDeliveryTerminalIssue[Int32]] {
   @client_local_run.observe_local_node_values_sdk_terminal(
     delivery,
     payload,
@@ -126,16 +126,16 @@ pub fn client_stage_node_values_sdk_failure(
   delivery : @client_local_run.LocalNodeValuesSDKDelivery,
   payload : @client_local_run.LocalNodeValuesSDKPayload?,
   cancelled : Bool,
-  disposition : Int,
-  confirmed : Int,
-  possible_tail : Int?,
+  disposition : Int32,
+  confirmed : Int32,
+  possible_tail : Int32?,
   observed_at : String,
   read : ClientNodeSubmissionPhysicalRead,
   stage : ClientNodeDeliveryStageRows,
   current : () -> Bool,
 ) -> Result[
   @client_local_run.LocalSDKDeliveryTerminal,
-  @client_local_run.LocalSDKDeliveryTerminalIssue[Int],
+  @client_local_run.LocalSDKDeliveryTerminalIssue[Int32],
 ] {
   let observation : @publication.DeliverySinkFailureObservation = match
     disposition {
@@ -175,7 +175,7 @@ pub fn client_observe_node_values_sdk_failure(
   terminal : @client_local_run.LocalSDKDeliveryTerminal,
   read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
-) -> Result[Unit, @client_local_run.LocalSDKDeliveryTerminalIssue[Int]] {
+) -> Result[Unit, @client_local_run.LocalSDKDeliveryTerminalIssue[Int32]] {
   @client_local_run.observe_local_node_values_sdk_failure(
     delivery,
     terminal,

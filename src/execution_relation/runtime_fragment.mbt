@@ -18,8 +18,8 @@ pub fn prepare_runtime_fragment(
   demands : @lower.DemandLimits,
   physical : RegistryLimits,
   logical : @lower.FragmentRowLimits,
-  ordered? : RegisteredOrderedContract? = None,
-  runtime_body_floor? : RegistryLimits? = None,
+  ordered~ : RegisteredOrderedContract? = None,
+  runtime_body_floor~ : RegistryLimits? = None,
 ) -> Result[FragmentRuntimeContext, RuntimeFragmentIssue] {
   prepare_runtime_fragment_owned(
     request,
@@ -42,8 +42,8 @@ fn prepare_runtime_fragment_owned(
   physical : RegistryLimits,
   logical : @lower.FragmentRowLimits,
   ordered : RegisteredOrderedContract?,
-  runtime_body_floor? : RegistryLimits? = None,
-  material_builder? : (
+  runtime_body_floor~ : RegistryLimits? = None,
+  material_builder~ : (
     @lower.FragmentRequest,
     @lower.DemandLimits,
     RegistryLimits,
@@ -56,7 +56,7 @@ fn prepare_runtime_fragment_owned(
   ) {
     prepare_fragment_material(request, demands, physical, ordered~)
   },
-  candidate_builder? : (FragmentContract, FragmentMaterial, RegistryLimits) -> Result[
+  candidate_builder~ : (FragmentContract, FragmentMaterial, RegistryLimits) -> Result[
     FragmentCandidate,
     RootArtifactIssue,
   ] = prepare_fragment_candidate,
@@ -104,8 +104,14 @@ fn prepare_runtime_fragment_owned(
     None => physical
     Some(floor) =>
       {
-        max_body_bytes: Int::max(floor.max_body_bytes, candidate.artifact.bytes),
-        max_body_nodes: Int::max(floor.max_body_nodes, candidate.artifact.nodes),
+        max_body_bytes: Int32::max(
+          floor.max_body_bytes,
+          candidate.artifact.bytes,
+        ),
+        max_body_nodes: Int32::max(
+          floor.max_body_nodes,
+          candidate.artifact.nodes,
+        ),
         max_body_depth: physical.max_body_depth,
       }
   }

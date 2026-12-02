@@ -3,17 +3,17 @@
 /// It owns no capacity or execution permission. The caller must grow that SAME
 /// reservation before returning success; the original task owns all cleanup.
 priv struct WorkspaceGrowth {
-  initial_slots : Int
+  initial_slots : Int32
   initial_live : Int64
   live_ceiling : Int64
   reserve : (Int64) -> Result[Unit, WorkspaceGrowthIssue]
   reserve_retained : ((Int64, Int64) -> Result[Unit, WorkspaceGrowthIssue])?
   output_origin : OutputWorkspaceOriginal?
-  mut slots : Int
+  mut slots : Int32
   mut logical : Int64
   mut text : Int64
   mut text_peak : Int64
-  mut slot_peak : Int
+  mut slot_peak : Int32
   mut logical_peak : Int64
   mut funded : Int64
   mut used : Int64
@@ -36,10 +36,10 @@ pub(all) enum WorkspaceGrowthIssue {
 ///|
 fn grow_workspace(
   growth : WorkspaceGrowth,
-  slots : Int,
+  slots : Int32,
   logical : Int64,
-  text? : Int64? = None,
-  retained? : Int64? = None,
+  text~ : Int64? = None,
+  retained~ : Int64? = None,
 ) -> Bool {
   let text = text.unwrap_or(growth.text)
   let retained = retained.unwrap_or(growth.retained_outputs.unwrap_or(0L))
@@ -52,7 +52,7 @@ fn grow_workspace(
     growth.failed = true
     return false
   }
-  let slot_peak = Int::max(growth.slot_peak, slots)
+  let slot_peak = Int32::max(growth.slot_peak, slots)
   let logical_peak = Int64::max(growth.logical_peak, logical)
   let text_peak = Int64::max(growth.text_peak, text)
   if slot_peak == growth.slot_peak &&
@@ -74,7 +74,7 @@ fn grow_workspace(
   guard execution_capacity_inventory_add(
       0L,
       CursorRootSlots,
-      Int::max(0, slot_peak - growth.initial_slots).to_int64(),
+      Int32::max(0, slot_peak - growth.initial_slots).to_int64(),
       1,
     )
     is Some(slots_bytes) &&
@@ -171,10 +171,10 @@ pub fn bind_generated_workspace_growth(
   limits : SequenceExecutionLimits,
   live_ceiling : Int64,
   reserve : (Int64) -> Result[Unit, WorkspaceGrowthIssue],
-  meter_retained_outputs? : Bool = false,
-  reserve_retained? : ((Int64, Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
-  prepaid_operation_slots? : Int? = None,
-  track_output_origin? : Bool = false,
+  meter_retained_outputs~ : Bool = false,
+  reserve_retained~ : ((Int64, Int64) -> Result[Unit, WorkspaceGrowthIssue])? = None,
+  prepaid_operation_slots~ : Int32? = None,
+  track_output_origin~ : Bool = false,
 ) -> Result[GeneratedSequence, SequenceRunIssue] {
   let initial_slots = prepaid_operation_slots.unwrap_or(
     limits.rows.operation_entries,
@@ -250,7 +250,7 @@ pub fn bind_generated_workspace_growth(
 pub fn borrow_generated_component_workspace(
   current : GeneratedSequence,
   segment : GeneratedSequence,
-  prepaid_model_prefix? : Bool = false,
+  prepaid_model_prefix~ : Bool = false,
 ) -> GeneratedSequence? {
   let owner = generated_sequence_owner(current)
   let count = generated_sequence_step_count(segment)
@@ -320,7 +320,7 @@ pub fn borrow_generated_component_workspace(
 ///|
 fn working_row_workspace(
   generated : GeneratedSequence,
-  initial : Int,
+  initial : Int32,
 ) -> RowWorkspace {
   // A Fragment's value-byte ceiling has a different subject and unit. It
   // cannot enlarge the caller's explicit per-operation entry ceiling.
@@ -331,7 +331,7 @@ fn working_row_workspace(
 // Existing output budgets supply complete cumulative usage before a row is
 // transferred into persistent storage. Each budget retains its funded peak;
 // all buffers compose on the same task attachment through original cleanup.
-fn output_retention_required_bytes(nodes : Int, text : Int) -> Int64? {
+fn output_retention_required_bytes(nodes : Int32, text : Int32) -> Int64? {
   execution_capacity_inventory_add(0L, ValueNodeSlots, nodes.to_int64(), 1).bind(node_bytes => {
       execution_capacity_inventory_add(
         node_bytes,
@@ -344,7 +344,11 @@ fn output_retention_required_bytes(nodes : Int, text : Int) -> Int64? {
 }
 
 ///|
-fn fund_output_retention(budget : ValueBudget, nodes : Int, text : Int) -> Bool {
+fn fund_output_retention(
+  budget : ValueBudget,
+  nodes : Int32,
+  text : Int32,
+) -> Bool {
   guard budget.retention is Some(growth) &&
     growth.retained_outputs is Some(total) else {
     return true

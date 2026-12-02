@@ -159,15 +159,15 @@ fn finish_retained_producer_scan_measurement(
 // Private Core-issued evidence, owned by a single immutable material generation.
 // This is a successful bound, not the exact maximum or a diagnostic position.
 priv struct RetainedValueMeasurement {
-  columns : Array[Int]
-  column_usage : Array[(Int, Int)]
+  columns : Array[Int32]
+  column_usage : Array[(Int32, Int32)]
   // Exact null occurrences per measured column, over the same complete rows.
-  column_nulls : Array[Int]
-  ceiling : Int
-  depth : Int
-  work : Int
-  bytes : Int
-  nodes : Int
+  column_nulls : Array[Int32]
+  ceiling : Int32
+  depth : Int32
+  work : Int32
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -263,12 +263,12 @@ fn project_retained_value_measurement(
 /// maximum; depth is a conservative admission depth. Not an issuer capability.
 #derive(Eq, Debug)
 pub(all) struct RetainedColumnMeasurement {
-  rows : Int
-  bytes : Int
-  nodes : Int
-  null_rows : Int
-  value_bytes_bound : Int
-  depth : Int
+  rows : Int32
+  bytes : Int32
+  nodes : Int32
+  null_rows : Int32
+  value_bytes_bound : Int32
+  depth : Int32
 }
 
 ///|
@@ -278,7 +278,7 @@ pub(all) struct RetainedColumnMeasurement {
 /// column that the checked read names. Anything else is `None`, never a guess.
 pub fn retained_producer_scan_column_measurement(
   scan : RetainedProducerScan,
-  column : Int,
+  column : Int32,
 ) -> RetainedColumnMeasurement? {
   guard retained_producer_scan_reuse_current(scan) &&
     scan.reuse is Some(reuse) &&

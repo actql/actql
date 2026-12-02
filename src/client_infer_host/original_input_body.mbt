@@ -7,7 +7,7 @@ struct OriginalInferIdentityBody {
   mut retained : Int64
   mut execution : Int64
   mut snapshot : String?
-  mut send_mask_funded : Int
+  mut send_mask_funded : Int32
   mut input_materialization : @input.ClientInferInputMaterialization?
 }
 

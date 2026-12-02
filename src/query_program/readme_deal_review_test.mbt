@@ -58,7 +58,9 @@ fn readme_deal_review_text() -> String {
 }
 
 ///|
-fn readme_deal_review_inputs(proven_keys? : Bool = true) -> Array[@query_program.Input] {
+fn readme_deal_review_inputs(
+  proven_keys~ : Bool = true,
+) -> Array[@query_program.Input] {
   let declarations = [
     (
       "salesforce.opportunities",
@@ -108,7 +110,7 @@ fn readme_deal_review_inputs(proven_keys? : Bool = true) -> Array[@query_program
 ///|
 fn readme_deal_review_context(
   environment : @check.CheckEnvironment,
-  proven_keys? : Bool = true,
+  proven_keys~ : Bool = true,
 ) -> @query_program.Context {
   {
     ..infer_member_context(environment),

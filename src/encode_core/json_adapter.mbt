@@ -1,7 +1,7 @@
 ///|
 priv enum JsonFrame {
   Value(Json)
-  ArrayRest(Array[Json], Int)
+  ArrayRest(Array[Json], Int32)
   ObjectRest(Iter[(String, Json)])
 }
 

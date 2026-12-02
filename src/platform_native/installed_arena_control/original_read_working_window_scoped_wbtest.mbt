@@ -152,7 +152,7 @@ test "same original Native Read acquires its window before resize and constructo
 }
 
 ///|
-fn result_delivery_window_construct(target : Int) -> Unit raise {
+fn result_delivery_window_construct(target : Int32) -> Unit raise {
   let output = @byte_buffer.Buffer(capacity=target)
   for _ in 0..<target {
     output.write_byte(71)

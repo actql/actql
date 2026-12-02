@@ -2,14 +2,18 @@
 test "changes state uses the owned default mode and exact checkpoint contract" {
   let index = join_resolution_fixture(changes=true)
   let identity = @pipeline_check_context.expression_closure_identity(
-    @pipeline_check_context.operation_requirements_expressions(@pipeline_check_context.operation_resolution_requirements(index)),
+    @pipeline_check_context.operation_requirements_expressions(
+      @pipeline_check_context.operation_resolution_requirements(index),
+    ),
   )
   let limits : @snapshot.Limits = {
     max_bytes: 10000,
     max_nodes: 100,
     max_depth: 10,
   }
-  let state = @pipeline_check_context.prepare_source_state_requirement(identity, 0, 0, limits)
+  let state = @pipeline_check_context.prepare_source_state_requirement(
+      identity, 0, 0, limits,
+    )
     .unwrap()
     .unwrap()
   let (view, checkpoint) = changes_sourceview_pins()
@@ -24,7 +28,11 @@ test "changes state uses the owned default mode and exact checkpoint contract" {
     max_depth: 1,
   }
   assert_eq(
-    @pipeline_check_context.prepare_source_state_requirement(identity, 0, 0, exact).unwrap().unwrap().cid,
+    @pipeline_check_context.prepare_source_state_requirement(
+      identity, 0, 0, exact,
+    )
+    .unwrap()
+    .unwrap().cid,
     state.cid,
   )
   assert_true(
@@ -42,15 +50,22 @@ test "changes state uses the owned default mode and exact checkpoint contract" {
     is Err(Encoding(_)),
   )
   assert_true(
-    @pipeline_check_context.prepare_source_state_requirement(identity, 0, 0, { ..exact, max_depth: 0, })
+    @pipeline_check_context.prepare_source_state_requirement(identity, 0, 0, {
+      ..exact,
+      max_depth: 0,
+    })
     is Err(Encoding(_)),
   )
   assert_true(
-    @pipeline_check_context.prepare_source_state_requirement(identity, -1, 0, limits)
+    @pipeline_check_context.prepare_source_state_requirement(
+      identity, -1, 0, limits,
+    )
     is Err(InvalidOccurrence),
   )
   assert_true(
-    @pipeline_check_context.prepare_source_state_requirement(identity, 0, 1, limits)
+    @pipeline_check_context.prepare_source_state_requirement(
+      identity, 0, 1, limits,
+    )
     is Err(InvalidOccurrence),
   )
   assert_true(
@@ -66,7 +81,9 @@ test "changes state uses the owned default mode and exact checkpoint contract" {
 test "snapshot source selection does not fabricate a changes requirement" {
   let index = join_resolution_fixture()
   let identity = @pipeline_check_context.expression_closure_identity(
-    @pipeline_check_context.operation_requirements_expressions(@pipeline_check_context.operation_resolution_requirements(index)),
+    @pipeline_check_context.operation_requirements_expressions(
+      @pipeline_check_context.operation_resolution_requirements(index),
+    ),
   )
   assert_true(
     @pipeline_check_context.prepare_source_state_requirement(identity, 0, 0, {

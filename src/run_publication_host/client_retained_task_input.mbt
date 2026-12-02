@@ -156,7 +156,7 @@ pub fn prepare_client_retained_task_input(
   receipt : @transfer.RemoteTransferDestinationReceipt,
   destination_use_id : String,
   current : ClientRetainedInputCurrent,
-  max_binding_bytes : Int,
+  max_binding_bytes : Int32,
 ) -> Result[ClientRetainedTaskInput, ClientRetainedTaskInputIssue] {
   match retained_task_input_current(producer, transfer_record, current) {
     Ok(_) => ()
@@ -269,7 +269,7 @@ pub fn admit_client_retained_task_input(
   receipt : @transfer.RemoteTransferDestinationReceipt,
   destination_use_id : String,
   current : ClientRetainedInputCurrent,
-  max_binding_bytes : Int,
+  max_binding_bytes : Int32,
 ) -> Result[ClientRetainedTaskInput, ClientRetainedTaskInputIssue] {
   let value = match
     prepare_client_retained_task_input(
@@ -300,7 +300,7 @@ pub fn client_retained_task_input_binding(
 /// Parsing this identity issues no borrow or current material authority.
 fn retained_task_binding_fields(
   saved : @remote.RemoteInputBinding,
-  max_binding_bytes : Int,
+  max_binding_bytes : Int32,
 ) -> Result[@decode.ObjectView, ClientRetainedTaskInputIssue] {
   let node = match
     @source.parse_json_bytes(
@@ -338,9 +338,9 @@ pub fn restore_client_retained_task_input(
   transfer_record : @transfer.RemoteTransferRecord,
   receipt : @transfer.RemoteTransferDestinationReceipt,
   current : ClientRetainedInputCurrent,
-  max_binding_bytes : Int,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_binding_bytes : Int32,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[ClientRetainedTaskInput, ClientRetainedTaskInputIssue] {
   let fields = match retained_task_binding_fields(saved, max_binding_bytes) {
@@ -415,13 +415,13 @@ pub fn prepare_client_retained_task_dispatch(
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
   request : ClientRequestIdentity,
-  task : Int,
-  task_attempt : Int,
+  task : Int32,
+  task_attempt : Int32,
   dispatch_id : String,
   selected : ClientValuesSiteSelection,
   input : ClientRetainedTaskInput,
   current : ClientRetainedInputCurrent,
-  source? : ClientSourcePreparation? = None,
+  source~ : ClientSourcePreparation? = None,
 ) -> Result[@remote.DispatchRequest, ClientRetainedTaskDispatchIssue] {
   match validate_client_retained_task_input_current(input, current) {
     Ok(_) => ()

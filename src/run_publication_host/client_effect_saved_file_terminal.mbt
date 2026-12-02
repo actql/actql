@@ -28,12 +28,15 @@ fn saved_file_journal_successor(
 pub fn ClientEffectSavedFileResponse::prepare_terminal(
   self : ClientEffectSavedFileResponse,
   current : () -> Bool,
-  fund : (Int, Int, Int) -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
   before_decode : (ClientRunJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
   ],
-  before_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+  before_encode : (Int32, Int32, Int32) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ],
 ) -> Result[ClientEffectSavedFileTerminal, ClientEffectResolutionOriginalIssue] {
   let dispatch = self.dispatch
   let row = dispatch.row
@@ -56,7 +59,7 @@ pub fn ClientEffectSavedFileResponse::prepare_terminal(
     run.checkpoint is Some(checkpoint_wire) &&
     fund(
       checkpoint_wire.length(),
-      Int::min(checkpoint_wire.length(), bounds.max_nodes),
+      Int32::min(checkpoint_wire.length(), bounds.max_nodes),
       bounds.max_depth,
     ) &&
     decode_client_checkpoint_journal_row(

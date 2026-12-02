@@ -1,10 +1,10 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct DataPolicyConstructionGeometry {
-  envelopes : Int
-  policies : Int
-  references : Int
-  policy_references : Int
+  envelopes : Int32
+  policies : Int32
+  references : Int32
+  policy_references : Int32
 }
 
 ///|

@@ -27,8 +27,8 @@ pub fn read_member(
 pub fn observe_read_member(
   entry : @environment.Member,
   limits : Limits,
-) -> (Result[EnvironmentSnapshot, MembershipIssue], (Int, Int, Int)?) {
-  let usage : Ref[(Int, Int, Int)?] = Ref(None)
+) -> (Result[EnvironmentSnapshot, MembershipIssue], (Int32, Int32, Int32)?) {
+  let usage : Ref[(Int32, Int32, Int32)?] = Ref(None)
   let result = read_member_owned(entry, limits, usage_out=Some(usage))
   (result, usage.val)
 }
@@ -52,7 +52,7 @@ let member_emission_observation_units : @shape.CollectionConstructionExtent = {
 fn read_member_owned(
   entry : @environment.Member,
   limits : Limits,
-  usage_out? : Ref[(Int, Int, Int)?]? = None,
+  usage_out~ : Ref[(Int32, Int32, Int32)?]? = None,
 ) -> Result[EnvironmentSnapshot, MembershipIssue] {
   if @environment.member_section(entry) != @environment.SchemaSnapshots {
     return Err(WrongSection)
@@ -77,7 +77,7 @@ fn read_member_owned(
 fn emit_member_text_owned(
   entry : @environment.Member,
   limits : Limits,
-  usage_out : Ref[(Int, Int, Int)?]?,
+  usage_out : Ref[(Int32, Int32, Int32)?]?,
 ) -> Result[String, MembershipIssue] {
   // Creation failure has no invented writer usage. The same initial policy
   // guards still precede all emission and the original byte reader.
@@ -108,7 +108,7 @@ fn emit_member_text_owned(
 ///|
 fn capture_member_emission(
   writer : @encode.Writer,
-  usage_out : Ref[(Int, Int, Int)?]?,
+  usage_out : Ref[(Int32, Int32, Int32)?]?,
 ) -> Unit {
   if usage_out is Some(captured) {
     captured.val = Some(@encode.observed_writer_usage(writer))

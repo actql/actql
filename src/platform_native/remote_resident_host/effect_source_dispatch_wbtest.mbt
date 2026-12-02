@@ -114,8 +114,8 @@ fn effect_source_dispatch_fixture() -> EffectSourceDispatchFixture {
 ///|
 fn effect_source_dispatch_admit(
   fixture : EffectSourceDispatchFixture,
-  generation? : Int = 1,
-  now? : String = "2026-10-09T01:00:00.000Z",
+  generation~ : Int32 = 1,
+  now~ : String = "2026-10-09T01:00:00.000Z",
 ) -> Result[@host.PreparedClientEffectRun, ResidentEffectSourceDispatchIssue] {
   admit_resident_effect_source_dispatch(
     fixture.admission,

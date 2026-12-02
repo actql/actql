@@ -149,7 +149,7 @@ fn local_original_signing_history_for_purpose(
   purpose : @credential.LocalSigningPurpose,
   database : @sqlite.Database,
   grant : @credential.LocalSigningCredentialGrant,
-  access? : NativeLocalSigningHistoryReadAccess? = None,
+  access~ : NativeLocalSigningHistoryReadAccess? = None,
 ) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue] {
   let scope = @credential.local_signing_credential_grant_scope(grant)
   if scope.purpose != purpose {
@@ -225,7 +225,7 @@ pub fn NativeLocalSigningHistoryCandidate::observed_outcome(
 pub fn prepare_native_local_original_signing_history_candidate(
   database : @sqlite.Database,
   grant : @credential.LocalSigningCredentialGrant,
-  access? : NativeLocalSigningHistoryReadAccess? = None,
+  access~ : NativeLocalSigningHistoryReadAccess? = None,
 ) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue] {
   local_original_signing_history_for_purpose(
     @credential.ReviewerProof,
@@ -240,7 +240,7 @@ pub fn prepare_native_local_original_signing_history_candidate(
 pub fn prepare_native_local_initial_host_signing_history_candidate(
   database : @sqlite.Database,
   grant : @credential.LocalSigningCredentialGrant,
-  access? : NativeLocalSigningHistoryReadAccess? = None,
+  access~ : NativeLocalSigningHistoryReadAccess? = None,
 ) -> Result[NativeLocalSigningHistoryCandidate, NativeCredentialResourceIssue] {
   local_original_signing_history_for_purpose(
     @credential.HostAttestation,

@@ -5,8 +5,12 @@ test "exact aggregate output contracts close without inventing floating observat
       "[{\"derive\":{\"x\":\"concat($p, to_string($n))\"}},{\"group\":{\"by\":[],\"aggregates\":{\"count\":{\"fn\":\"count\"},\"decimal\":{\"fn\":\"sum\",\"expr\":\"CAST('1.00' AS DECIMAL(8,2))\"},\"minimum\":{\"fn\":\"min\",\"field\":\"id\"}}}}]",
     ),
   )
-  let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 100).unwrap()
-  let closed = @pipeline_check_context.close_program_operations(index, 10000000, 100).unwrap()
+  let index = @pipeline_check_context.index_program_operation_resolutions(
+    profiles, 10000000, 100,
+  ).unwrap()
+  let closed = @pipeline_check_context.close_program_operations(
+    index, 10000000, 100,
+  ).unwrap()
   let mut contracts = 0
   for i in 0..<@pipeline_check_context.operation_closure_count(closed) {
     guard @pipeline_check_context.operation_closure_at(closed, i)
@@ -55,5 +59,8 @@ test "exact aggregate output contracts close without inventing floating observat
     contracts += 1
   }
   assert_eq(contracts, 9)
-  assert_eq(@pipeline_check_context.operation_resolution_unresolved_count(index), 0)
+  assert_eq(
+    @pipeline_check_context.operation_resolution_unresolved_count(index),
+    0,
+  )
 }

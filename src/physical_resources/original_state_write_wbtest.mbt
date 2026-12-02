@@ -1,9 +1,9 @@
 ///|
 fn original_state_write_fixture(
-  planning : Int,
-  retained? : Int64 = 10L,
-  execution? : Int64 = 7L,
-  census? : Int = 1,
+  planning : Int32,
+  retained~ : Int64 = 10L,
+  execution~ : Int64 = 7L,
+  census~ : Int32 = 1,
 ) -> (Ledger, OriginalLedgerIdentity, OriginalReadTestOrigin) {
   let ledger = create_ledger({
     planning_work: planning,
@@ -24,8 +24,8 @@ fn original_state_write_fixture(
 ///|
 fn[T] finish_original_state_test_writer(
   cursor : OriginalStateWrite[T],
-  quantum : Int,
-) -> Int {
+  quantum : Int32,
+) -> Int32 {
   for total = 0 {
     match advance_original_state_write(cursor, quantum) {
       StateWriteContinue(work~) => continue total + work

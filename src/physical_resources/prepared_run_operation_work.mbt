@@ -69,7 +69,7 @@ fn[P, R, E] with_prepared_run_operation_control_work_selected(
   control : CapacityReservation,
   live : () -> Bool,
   publication_work : PreparationPhaseWorkContinuation64?,
-  work : ((Int) -> Result[Unit, LedgerIssue]) -> Result[
+  work : ((Int32) -> Result[Unit, LedgerIssue]) -> Result[
     R,
     NodeManagedRunOperationIssue[E],
   ],
@@ -99,7 +99,7 @@ fn[P, R, E] with_prepared_run_operation_control_work_selected(
   defer {
     active.val = false
   }
-  let spend = fn(units : Int) -> Result[Unit, LedgerIssue] {
+  let spend = fn(units : Int32) -> Result[Unit, LedgerIssue] {
     if !active.val || spending.val {
       active.val = false
       return Err(ForeignOwner)
@@ -171,7 +171,7 @@ pub fn[P, R, E] with_prepared_run_operation_control_work(
   original : () -> Result[Unit, E],
   control : CapacityReservation,
   live : () -> Bool,
-  work : ((Int) -> Result[Unit, LedgerIssue]) -> Result[
+  work : ((Int32) -> Result[Unit, LedgerIssue]) -> Result[
     R,
     NodeManagedRunOperationIssue[E],
   ],
@@ -199,7 +199,7 @@ pub fn[P, R, E] with_prepared_run_operation_control_publication_work(
   control : CapacityReservation,
   live : () -> Bool,
   receipt : PreparationPhaseWorkContinuation64,
-  work : ((Int) -> Result[Unit, LedgerIssue]) -> Result[
+  work : ((Int32) -> Result[Unit, LedgerIssue]) -> Result[
     R,
     NodeManagedRunOperationIssue[E],
   ],

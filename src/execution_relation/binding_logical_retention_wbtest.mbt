@@ -1,9 +1,9 @@
 ///|
 fn binding_nested_logical_fixture(
-  keep? : Bool = true,
-  logical_work? : Int64 = 100000L,
-  logical_live? : Int64 = 10000L,
-  workspace? : Int = 10000,
+  keep~ : Bool = true,
+  logical_work~ : Int64 = 100000L,
+  logical_live~ : Int64 = 10000L,
+  workspace~ : Int32 = 10000,
 ) -> (@bounded.Control, BoundedBindingRowsExecution, ProducerRead) raise {
   bounded_binding_rows_fixture(
     "[{\"id\":" +
@@ -146,8 +146,8 @@ test "binding logical retention preserves exact cumulative work and live bounds"
                   Evaluation(
                     _,
                     _,
-                    { kind: LogicalValue(ValueMeasure(LogicalWorkLimit)), .. }
-                  )
+                    { kind: LogicalValue(ValueMeasure(LogicalWorkLimit)), .. },
+                  ),
                 ),
               )
             2 =>

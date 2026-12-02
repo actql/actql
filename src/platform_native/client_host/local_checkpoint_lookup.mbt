@@ -120,8 +120,8 @@ fn NativeLocalHostConnection::lookup_submitted_checkpoint_metadata_with_operatio
   reference : NativeClientSubmissionReference,
   request : @host.ClientRequestIdentity,
   now : Double,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
 ) -> Result[
   NativeClientOriginalCheckpointMetadata?,
   NativeClientOriginalCheckpointLookupIssue,

@@ -20,10 +20,10 @@ struct SourceRelationScores {
 ///|
 fn read_relation_score_facts(
   envelope : ContractEnvelope,
-  max_work : Int,
-  max_depth : Int,
-  meter? : CarrierSchemaMeter? = None,
-) -> (RelationScoreFacts?, Int) raise CarrierStop {
+  max_work : Int32,
+  max_depth : Int32,
+  meter~ : CarrierSchemaMeter? = None,
+) -> (RelationScoreFacts?, Int32) raise CarrierStop {
   let root = envelope.body
   let object = @decode.open_object(root).unwrap_or_else(() => {
     carrier_fail(InvalidBody, root)
@@ -81,9 +81,9 @@ fn bind_source_relation_scores(
   reference : CatalogReference,
   schema : CarrierSchema,
   facts : RelationScoreFacts,
-  max_work : Int,
-  meter? : CarrierSchemaMeter? = None,
-) -> (SourceRelationScores, Int) raise CarrierStop {
+  max_work : Int32,
+  meter~ : CarrierSchemaMeter? = None,
+) -> (SourceRelationScores, Int32) raise CarrierStop {
   if !physical_equal(reference.contract, facts.envelope) {
     carrier_fail(InvalidBody, reference.source)
   }

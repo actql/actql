@@ -16,7 +16,10 @@ extern "C" fn lookup_claim_ffi(database : Database) -> Int64 = "actql_native_sql
 
 ///|
 #borrow(database)
-extern "C" fn lookup_start_ffi(database : Database, generation : Int64) -> Int = "actql_native_sqlite_lookup_start"
+extern "C" fn lookup_start_ffi(
+  database : Database,
+  generation : Int64,
+) -> Int32 = "actql_native_sqlite_lookup_start"
 
 ///|
 #borrow(database)
@@ -27,7 +30,7 @@ extern "C" fn lookup_current_ffi(
 
 ///|
 #borrow(database)
-extern "C" fn lookup_stop_ffi(database : Database, generation : Int64) -> Int = "actql_native_sqlite_lookup_stop"
+extern "C" fn lookup_stop_ffi(database : Database, generation : Int64) -> Int32 = "actql_native_sqlite_lookup_stop"
 
 ///|
 #borrow(database)

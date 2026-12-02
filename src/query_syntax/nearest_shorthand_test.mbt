@@ -11,11 +11,15 @@ test "short NEAREST accepts USING and defaults to exact cosine" {
   assert_eq(clause.metric, "cosine")
   assert_eq(clause.candidate_alias.value, "corpus")
   let vector = clause.query_vector.unwrap()
-  guard @query_syntax.expression_node(vector, @query_syntax.expression_root(vector)).unwrap().kind
+  guard @query_syntax.expression_node(
+      vector,
+      @query_syntax.expression_root(vector),
+    ).unwrap().kind
     is Parenthesized(child) else {
     fail("authored wrapper")
   }
-  guard @query_syntax.expression_node(vector, child).unwrap().kind is Reference(path) else {
+  guard @query_syntax.expression_node(vector, child).unwrap().kind
+    is Reference(path) else {
     fail("query vector reference")
   }
   assert_eq(path[0].value, "query_vec")
@@ -31,7 +35,9 @@ test "short NEAREST preserves explicit metric KEEP and candidate scope" {
     "FROM q |> NEAREST catalog.items AS c USING embedding METRIC l2 K 2 KEEP (q.*, c.body) AS hit",
     query_limits(),
   ).unwrap()
-  guard @query_syntax.operation_at(query, 0) is Some(Nearest(clause)) else { fail("nearest") }
+  guard @query_syntax.operation_at(query, 0) is Some(Nearest(clause)) else {
+    fail("nearest")
+  }
   assert_eq(clause.metric, "l2")
   assert_eq(clause.candidate_alias.value, "c")
   assert_eq(clause.keep.length(), 2)

@@ -14,10 +14,10 @@ priv struct RowsToEventsState {
   mut output : @records.OutputBuilder?
   schema : @schema.Schema
   value_limits : @value.Limits
-  max_workspace_slots : Int
+  max_workspace_slots : Int32
   mut phase : RowsToEventsPhase
-  mut row : Int
-  mut column : Int
+  mut row : Int32
+  mut column : Int32
   mut fields : Array[(@schema.FieldName, @value.CheckedValue)]
   mut recheck : @value.RecheckCursor?
   mut append : @records.RecordAppend?
@@ -77,25 +77,25 @@ priv struct EventsToRowsState {
   schema : @schema.Schema
   value_limits : @execution.ValueLimits
   mut phase : EventsToRowsPhase
-  mut record : Int
-  mut source_field : Int
-  mut verified_column : Int
-  mut matched_count : Int
-  mut control_work_remaining : Int?
+  mut record : Int32
+  mut source_field : Int32
+  mut verified_column : Int32
+  mut matched_count : Int32
+  mut control_work_remaining : Int32?
   mut pending_graph_field : (@schema.FieldName, @value.Value)?
-  mut graph_column : Int
+  mut graph_column : Int32
   mut graph_recheck : @value.RecheckCursor?
   mut record_cells : Array[@value.CheckedValue?]
   mut record_field : (@schema.FieldName, @value.CheckedValue)?
-  mut match_low : Int
-  mut match_high : Int
-  mut name_offset : Int
-  row_workspace : Int
+  mut match_low : Int32
+  mut match_high : Int32
+  mut name_offset : Int32
+  row_workspace : Int32
   mut output_row : @execution.AdmittedOutputRowCursor?
 }
 
 ///|
-fn events_source_record_count(source : EventsToRowsSource) -> Int? {
+fn events_source_record_count(source : EventsToRowsSource) -> Int32? {
   match source {
     Stored(storage) => Some(@storage.record_count(storage))
     Viewed(view) => @lifecycle.producer_view_record_count(view)
@@ -104,7 +104,10 @@ fn events_source_record_count(source : EventsToRowsSource) -> Int? {
 }
 
 ///|
-fn events_source_field_count(source : EventsToRowsSource, record : Int) -> Int? {
+fn events_source_field_count(
+  source : EventsToRowsSource,
+  record : Int32,
+) -> Int32? {
   match source {
     Stored(storage) => @storage.record_field_count(storage, record)
     Viewed(view) =>
@@ -119,8 +122,8 @@ fn events_source_field_count(source : EventsToRowsSource, record : Int) -> Int? 
 ///|
 fn events_source_field(
   source : EventsToRowsSource,
-  record : Int,
-  field : Int,
+  record : Int32,
+  field : Int32,
 ) -> (@schema.FieldName, @value.CheckedValue)? {
   match source {
     Stored(storage) => @storage.record_field_at(storage, record, field)
@@ -158,8 +161,8 @@ pub(all) enum EventsBridgeIssue {
   InvalidKernel
   ControlWorkLimit
   InputUnavailable
-  InvalidRow(Int)
-  InvalidRecord(Int)
+  InvalidRow(Int32)
+  InvalidRecord(Int32)
   Output(@records.Issue)
   RelationOutput(@execution.CaptureIssue)
   Completion(@execution.TrustedOutputIssue)
@@ -171,7 +174,7 @@ pub(all) enum EventsBridgeIssue {
 ///|
 fn rows_to_events_step(
   state : RowsToEventsState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@records.Completed, EventsBridgeIssue] {
   let mut used = 0
@@ -343,7 +346,7 @@ fn cleanup_rows_to_events_state(state : RowsToEventsState) -> Bool {
 fn start_rows_to_records(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @execution.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
@@ -396,7 +399,7 @@ fn start_rows_to_records(
 pub fn start_rows_to_events(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @execution.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
@@ -425,7 +428,7 @@ pub fn start_rows_to_events(
 ///|
 pub fn advance_rows_to_events(
   value : RowsToEventsExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[RowsToEventsPoll, EventsBridgeIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))
@@ -466,7 +469,7 @@ pub fn rows_to_events_cleanup_pending(value : RowsToEventsExecution) -> Bool {
 ///|
 fn events_to_rows_step(
   state : EventsToRowsState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@execution.CompletedOutput, EventsBridgeIssue] {
   let mut used = 0
@@ -921,13 +924,13 @@ fn start_storage_to_rows(
   available : () -> Bool,
   owned : @records.Completed?,
   schema : @schema.Schema,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead]?,
-  control_work_limit : Int?,
-  trusted_inputs? : Array[@execution.TrustedOutputInput]? = None,
+  control_work_limit : Int32?,
+  trusted_inputs~ : Array[@execution.TrustedOutputInput]? = None,
 ) -> Result[EventsToRowsExecution, EventsBridgeIssue] {
   if control_work_limit is Some(limit) && limit < 0 {
     return Err(ControlWorkLimit)
@@ -1041,16 +1044,16 @@ fn start_records_to_rows(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @records.ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
   expected : @projection.Operation,
   carrier_matches : (@carrier.Carrier) -> Bool,
-  control_work_limit : Int?,
+  control_work_limit : Int32?,
 ) -> Result[EventsToRowsExecution, EventsBridgeIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -1093,14 +1096,14 @@ pub fn start_completed_relation_to_rows(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @records.Completed,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[EventsToRowsExecution, EventsBridgeIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -1148,13 +1151,13 @@ pub fn start_events_view_to_rows(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @lifecycle.ProducerView,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
-  control_work_limit? : Int? = None,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  control_work_limit~ : Int32? = None,
 ) -> Result[EventsToRowsExecution, EventsBridgeIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -1201,14 +1204,14 @@ pub fn start_events_to_rows(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @records.ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[EventsToRowsExecution, EventsBridgeIssue] {
   start_records_to_rows(
     control,
@@ -1230,7 +1233,7 @@ pub fn start_events_to_rows(
 ///|
 pub fn advance_events_to_rows(
   value : EventsToRowsExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[EventsToRowsPoll, EventsBridgeIssue] {
   guard value.token is Some(token) else {
     return Err(Execution(@bounded.Terminal))

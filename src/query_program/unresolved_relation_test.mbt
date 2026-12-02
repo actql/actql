@@ -43,7 +43,8 @@ test "unresolved relation witnesses retain the exact selected semantic path" {
       ),
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
-    let issue = match @query_program.compile(query, fixture_context(), construction_limits()) {
+    let issue = match
+      @query_program.compile(query, fixture_context(), construction_limits()) {
       Err(issue) => issue
       Ok(_) => fail("a missing input must not compile: " + text)
     }
@@ -101,7 +102,11 @@ test "namespace membership reuses exact quoted relation resolution" {
     ] {
     let query = @query.parse_query(text, syntax_limits()).unwrap()
     let issue = match
-      @query_program.compile(query, { ..context, inputs: [], }, construction_limits()) {
+      @query_program.compile(
+        query,
+        { ..context, inputs: [], },
+        construction_limits(),
+      ) {
       Err(issue) => issue
       Ok(_) => fail("the empty context must retain the unresolved reference")
     }
@@ -117,9 +122,17 @@ test "namespace membership reuses exact quoted relation resolution" {
     )
   }
   assert_true(
-    @query_program.unresolved_relation_namespace_presence(UnknownRelation, context) is None,
+    @query_program.unresolved_relation_namespace_presence(
+      UnknownRelation,
+      context,
+    )
+    is None,
   )
   assert_true(
-    @query_program.unresolved_relation_namespace_presence(UnknownColumn, context) is None,
+    @query_program.unresolved_relation_namespace_presence(
+      UnknownColumn,
+      context,
+    )
+    is None,
   )
 }

@@ -1,5 +1,5 @@
 ///|
-fn completed_capture_value_verification_capacity(depth : Int) -> Int64? {
+fn completed_capture_value_verification_capacity(depth : Int32) -> Int64? {
   guard depth >= 0 && depth <= (2147483647 - 8) / 2 else { return None }
   let frames = 2 * depth + 8
   // Both emitters write ordered objects. A typed JsonData wrapper can keep
@@ -68,10 +68,10 @@ fn completed_capture_value_verification_capacity(depth : Int) -> Int64? {
 /// session, provider, request, output or durable custody is issued here.
 pub fn verify_completed_model_capture_value(
   execution : ModelExecution,
-  slot : Int,
+  slot : Int32,
   saved : @publication.ModelCaptureRecordRead,
   fund : (Int64) -> Bool,
-  remaining_work? : Ref[Int]? = None,
+  remaining_work~ : Ref[Int32]? = None,
 ) -> Result[Unit, ModelExecutionIssue] {
   let state = execution.state
   guard !execution.advancing &&
@@ -112,7 +112,7 @@ pub fn verify_completed_model_capture_value(
   }
   let remaining = Ref(state.limits.max_work)
   let exhausted = Ref(false)
-  let spend = (units : Int) => {
+  let spend = (units : Int32) => {
     if units < 0 ||
       units > remaining.val ||
       (remaining_work is Some(total) && units > total.val) {
@@ -159,14 +159,18 @@ pub fn verify_completed_model_capture_value(
   }) catch {
     _ => return if exhausted.val { Err(WorkLimit) } else { Err(OutputValue) }
   }
-  if output == expected_output { Ok(()) } else { Err(OutputIdentity) }
+  if output == expected_output {
+    Ok(())
+  } else {
+    Err(OutputIdentity)
+  }
 }
 
 ///|
 fn completed_capture_value_hash(
-  bytes : Int,
+  bytes : Int32,
   limits : @admitted.Limits,
-  spend : (Int) -> Bool,
+  spend : (Int32) -> Bool,
   emit : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
 ) -> String raise @encode.EncodeFailure {
   let writer = @encode.work_hashing_writer(
@@ -185,7 +189,7 @@ fn recheck_completed_capture_value(
   value : @admitted.Value,
   contract : @contract.Contract,
   limits : @admitted.Limits,
-  spend : (Int) -> Bool,
+  spend : (Int32) -> Bool,
 ) -> Result[@admitted.CheckedValue, ModelExecutionIssue] {
   guard @admitted.start_recheck_runtime_value(value, contract, limits)
     is Some(cursor) else {

@@ -137,7 +137,7 @@ pub fn components_usage(value : CheckedComponents) -> Usage {
 }
 
 ///|
-pub fn components_pending_count(value : CheckedComponents) -> Int {
+pub fn components_pending_count(value : CheckedComponents) -> Int32 {
   let mut count = 4
   if value.max_output_rows is Some(_) {
     count += 1
@@ -151,7 +151,7 @@ pub fn components_pending_count(value : CheckedComponents) -> Int {
 ///|
 pub fn components_pending_at(
   value : CheckedComponents,
-  index : Int,
+  index : Int32,
 ) -> ComponentsObligation? {
   match index {
     0 => Some(AdmitComponentGraph)

@@ -135,10 +135,10 @@ test "request JSON caller one-short domain grow keeps its original input and deb
       ProgramJson(
         Capacity(
           @resources.PreparationCapacityIssue::Resource(
-            @resources.LedgerIssue::RetentionLimit
-          )
-        )
-      )
+            @resources.LedgerIssue::RetentionLimit,
+          ),
+        ),
+      ),
     ),
   )
   assert_true(parent.phase == ProgramJsonFailed && parent.program_json is None)
@@ -269,7 +269,7 @@ test "request bootstrap independently covers generic JSON entry allocated carrie
 test "original request bootstrap entry carriers are already debited at the sole domain current callback" {
   let input = [1]
   let expected_entry = request_json_expected_bootstrap_control()
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let armed = Ref(false)
   let calls = Ref(0)
   let backed_before_resize = Ref(false)

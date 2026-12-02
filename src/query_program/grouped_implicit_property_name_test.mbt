@@ -141,7 +141,7 @@ test "grouped implicit property names cannot restore ungrouped receivers or suff
         construction_limits(),
       )
       is Err(
-        Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+        Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
       ),
       msg=source,
     )

@@ -13,7 +13,7 @@ priv enum LocalManagedScratchPhase {
 /// Cursor over the existing driver's roots, not a new custody owner or ledger.
 priv struct LocalManagedScratchRetirement {
   mut phase : LocalManagedScratchPhase
-  mut index : Int
+  mut index : Int32
   mut steps : Int64
 }
 

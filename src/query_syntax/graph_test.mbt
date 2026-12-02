@@ -18,7 +18,9 @@ test "Graph MATCH retains source labels, mode and directed occurrences" {
     "FROM GRAPH crm_graph |> MATCH ACYCLIC (a:Account)-[e:HAS_CONTACT]->(b:Contact) |> SELECT a.name AS account_name;",
     query_limits(),
   ).unwrap()
-  assert_eq(@query_syntax.relation(query), [{ value: "crm_graph", quoted: false, }])
+  assert_eq(@query_syntax.relation(query), [
+    { value: "crm_graph", quoted: false, },
+  ])
   let graph = @query_syntax.graph_query(query).unwrap()
   let pattern = graph.pattern.unwrap()
   assert_eq(pattern.mode, Acyclic)
@@ -57,7 +59,9 @@ test "Graph WHERE starts anonymous constraints but quoted WHERE remains a name" 
         "FROM GRAPH g |> MATCH WALK (a)-[WHERE src = 1]->(b) |> SELECT b.id", true,
       ),
     ] {
-    let pattern = @query_syntax.graph_query(@query_syntax.parse_query(text, query_limits()).unwrap()).unwrap().pattern.unwrap()
+    let pattern = @query_syntax.graph_query(
+      @query_syntax.parse_query(text, query_limits()).unwrap(),
+    ).unwrap().pattern.unwrap()
     if edge {
       assert_true(pattern.edges[0].variable is None)
       assert_true(pattern.edges[0].constraint is Some(Predicate(_)))
@@ -87,7 +91,10 @@ test "Graph MATCH rejects open, repeated and unowned patterns" {
       "FROM GRAPH g |> MATCH ACYCLIC (a)-[e:R]->{1,2}(b) |> SELECT a.id", "FROM GRAPH g |> MATCH WALK (a)-[:R]->{2,1}(b) |> SELECT a.id",
       "FROM GRAPH g |> MATCH UNKNOWN (a) |> SELECT a.id", "FROM GRAPH g |> MATCH WALK (a) |> MATCH WALK (b) |> SELECT a.id",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -108,7 +115,8 @@ test "Graph label syntax preserves membership without choosing a property" {
 test "Graph MATCH uses the shared bounded query budget" {
   let text = "FROM GRAPH g |> MATCH WALK (a)-[:R]->(b) |> SELECT a.id"
   assert_true(
-    @query_syntax.parse_query(text, { ..query_limits(), max_syntax_nodes: 1, }) is Err(_),
+    @query_syntax.parse_query(text, { ..query_limits(), max_syntax_nodes: 1, })
+    is Err(_),
   )
   assert_true(
     @query_syntax.parse_query(text, {
@@ -121,7 +129,10 @@ test "Graph MATCH uses the shared bounded query budget" {
 
 ///|
 test "retired Graph annotations have no alternate escape entry" {
-  assert_true(@query_syntax.parse_query("SELECT \"id\" FROM rows", query_limits()) is Ok(_))
+  assert_true(
+    @query_syntax.parse_query("SELECT \"id\" FROM rows", query_limits())
+    is Ok(_),
+  )
   for
     source in [
       "FROM GRAPH g LABELS {\"node\":{\"field\":\"entity_type\"}} |> MATCH WALK (a:Person)",
@@ -144,7 +155,10 @@ test "retired Graph annotations have no alternate escape entry" {
     source in [
       "SELECT id AS \"name\" FROM rows", "SELECT id FROM \"rows\"", "SELECT \"memory\".\"main\".\"rows\" FROM rows",
     ] {
-    assert_true(@query_syntax.parse_query(source, query_limits()) is Err(_), msg=source)
+    assert_true(
+      @query_syntax.parse_query(source, query_limits()) is Err(_),
+      msg=source,
+    )
   }
 }
 
@@ -155,12 +169,18 @@ test "Graph path mode defaults to WALK without changing shape or source bounds" 
       "FROM GRAPH g |> MATCH (a:Node) |> SELECT a.id", "FROM GRAPH g |> MATCH p = (a:Node)-[:R]->(b:Node) |> SELECT PATH_LENGTH(p) AS depth",
       "FROM GRAPH g |> MATCH (`WALK`:Node) |> SELECT `WALK`.id",
     ] {
-    let pattern = @query_syntax.graph_query(@query_syntax.parse_query(source, query_limits()).unwrap()).unwrap().pattern.unwrap()
+    let pattern = @query_syntax.graph_query(
+      @query_syntax.parse_query(source, query_limits()).unwrap(),
+    ).unwrap().pattern.unwrap()
     assert_eq(pattern.mode, Walk)
     assert_true(pattern.start < pattern.end)
     assert_true(pattern.end <= source.length())
     assert_true(
-      @query_syntax.parse_query(source, { ..query_limits(), max_syntax_nodes: 1, }) is Err(_),
+      @query_syntax.parse_query(source, {
+        ..query_limits(),
+        max_syntax_nodes: 1,
+      })
+      is Err(_),
     )
   }
   let path = @query_syntax.graph_query(
@@ -189,6 +209,9 @@ test "typed Graph source and unmarked MATCH leave Carrier checks to lowering" {
       "FROM GRAPH g |> SELECT id", "FROM g |> MATCH WALK (a:Node) |> SELECT a.id",
       "FROM rows |> MATCH WALK (a:Node) |> SELECT a.id",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Ok(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Ok(_),
+      msg=text,
+    )
   }
 }

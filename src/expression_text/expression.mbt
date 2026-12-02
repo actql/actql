@@ -3,10 +3,10 @@
 /// max_depth counts active expression continuations, starting at one.
 #derive(Eq, Debug)
 pub(all) struct Limits {
-  max_input_bytes : Int
-  max_tokens : Int
-  max_nodes : Int
-  max_depth : Int
+  max_input_bytes : Int32
+  max_tokens : Int32
+  max_nodes : Int32
+  max_depth : Int32
   tree : @decode.Limits
 }
 
@@ -15,8 +15,8 @@ pub(all) struct Limits {
 /// token payload normalization. These are not offsets in JSON or YAML source.
 #derive(Eq, Debug)
 pub(all) struct Range {
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 ///|
@@ -57,9 +57,9 @@ pub(all) struct FieldReference {
 /// Actual work consumed by a successful parse; EOF does not count as a token.
 #derive(Eq, Debug)
 pub(all) struct Usage {
-  input_bytes : Int
-  tokens : Int
-  nodes : Int
+  input_bytes : Int32
+  tokens : Int32
+  nodes : Int32
 }
 
 ///|
@@ -168,7 +168,7 @@ fn decoded_span(source : String, source_path : String) -> @value.Span {
 pub fn parse(
   source : String,
   limits : Limits,
-  source_path? : String = "<expression>",
+  source_path~ : String = "<expression>",
   enclosing_span? : @value.Span,
 ) -> Result[Expression, Issue] {
   if limits.max_input_bytes < 0 ||

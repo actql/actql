@@ -22,12 +22,12 @@ pub fn[T] array_values(value : FrozenArray[T]) -> Array[T] {
 
 ///|
 /// Indexed readers preserve ownership without copying an entire subtree.
-pub fn[T] array_count(value : FrozenArray[T]) -> Int {
+pub fn[T] array_count(value : FrozenArray[T]) -> Int32 {
   value.values.length()
 }
 
 ///|
-pub fn[T] array_at(value : FrozenArray[T], index : Int) -> T? {
+pub fn[T] array_at(value : FrozenArray[T], index : Int32) -> T? {
   value.values.get(index)
 }
 
@@ -35,23 +35,23 @@ pub fn[T] array_at(value : FrozenArray[T], index : Int) -> T? {
 #derive(Debug)
 pub(all) suberror CanonicalFailure {
   InvalidNumber
-  InvalidUnicode(Int)
+  InvalidUnicode(Int32)
   DuplicateKey(String)
   InputLimit
 }
 
 ///|
 priv struct InputBudget {
-  mut nodes : Int
-  mut units : Int
-  depth : Int
+  mut nodes : Int32
+  mut units : Int32
+  depth : Int32
 }
 
 ///|
 fn normalize(
   text : String,
   budget : InputBudget,
-  identifier? : Bool = true,
+  identifier~ : Bool = true,
 ) -> String raise CanonicalFailure {
   if text.length() > budget.units {
     raise InputLimit
@@ -71,14 +71,14 @@ fn normalize(
 
 ///|
 priv enum BuildFrame {
-  Visit(Json, Int)
-  ArrayNext(Array[Json], Int, Array[CanonicalValue], Int)
+  Visit(Json, Int32)
+  ArrayNext(Array[Json], Int32, Array[CanonicalValue], Int32)
   ArrayAppend(Array[CanonicalValue])
   ObjectNext(
     Iter[(String, Json)],
     Array[(String, CanonicalValue)],
     Map[String, Unit],
-    Int
+    Int32,
   )
   ObjectAppend(Array[(String, CanonicalValue)], String)
 }
@@ -90,10 +90,10 @@ priv enum BuildFrame {
 /// This is not JSON parsing or strict canonical-artifact admission.
 pub fn from_json(
   json : Json,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
-  data_keys? : Bool = false,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
+  data_keys~ : Bool = false,
 ) -> CanonicalValue raise CanonicalFailure {
   if max_nodes < 1 || max_depth < 0 || max_utf16_units < 0 {
     raise InputLimit
@@ -184,7 +184,7 @@ pub fn from_json(
 fn from_source_visit(
   node : @source.Node,
   budget : InputBudget,
-  depth : Int,
+  depth : Int32,
   data_keys : Bool,
 ) -> CanonicalValue raise CanonicalFailure {
   if budget.nodes == 0 {
@@ -240,10 +240,10 @@ fn from_source_visit(
 /// cannot turn a large mutable syntax tree into an unbounded identity value.
 pub fn from_source(
   node : @source.Node,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
-  data_keys? : Bool = false,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
+  data_keys~ : Bool = false,
 ) -> CanonicalValue raise CanonicalFailure {
   if max_nodes < 1 || max_depth < 0 || max_utf16_units < 0 {
     raise InputLimit
@@ -269,7 +269,7 @@ pub fn object_fields(
 
 ///|
 /// Inspect an admitted object's width without copying its field inventory.
-pub fn object_field_count(value : CanonicalValue) -> Int? {
+pub fn object_field_count(value : CanonicalValue) -> Int32? {
   match value {
     Object(fields) => Some(fields.values.length())
     _ => None

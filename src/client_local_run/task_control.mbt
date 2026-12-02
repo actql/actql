@@ -65,7 +65,7 @@ pub fn prepare_local_compute_task_control(
 /// immutable receipt/lookup and public capability remain a separate supplier.
 pub fn command_local_compute_task_control(
   host : LocalComputeHost,
-  expected_revision : Int,
+  expected_revision : Int32,
   command : @strategy.CapturedTaskControlCommand,
   authorization : @authorization.DispatchAuthorization,
   current : @authorization.AdmittedAccountConfiguration,
@@ -151,7 +151,7 @@ pub fn select_local_managed_task_phase(
 }
 
 ///|
-fn LocalManagedTaskPhase::order(self : LocalManagedTaskPhase) -> Int {
+fn LocalManagedTaskPhase::order(self : LocalManagedTaskPhase) -> Int32 {
   match self {
     StartTask => 0
     FeedTask => 1
@@ -178,9 +178,9 @@ fn LocalManagedTaskPhase::spends_quantum(self : LocalManagedTaskPhase) -> Bool {
 /// of result size, and each delegated phase still checks its own authority.
 pub fn advance_local_managed_task(
   next : () -> LocalManagedTaskPhase,
-  advance : (LocalManagedTaskPhase) -> Int,
-  same_read : () -> Result[Bool, Int],
-) -> Int {
+  advance : (LocalManagedTaskPhase) -> Int32,
+  same_read : () -> Result[Bool, Int32],
+) -> Int32 {
   let mut phase = next()
   let mut spent = false
   while true {

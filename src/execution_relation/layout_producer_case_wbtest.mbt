@@ -1,7 +1,7 @@
 ///|
 fn layout_producer_case(
-  count : Int,
-  timings? : Array[Double]? = None,
+  count : Int32,
+  timings~ : Array[Double]? = None,
 ) -> (GeneratedSequence, BoundProducerInput) raise {
   let fixture_clock = @bench.monotonic_clock_start()
   let (source, input) = numeric_layout_fixture(
@@ -88,7 +88,7 @@ fn layout_producer_case(
 fn[T : RelationRows] verify_layout_producer_case(
   narrow : T,
   wide : T,
-  count : Int,
+  count : Int32,
 ) -> Unit raise {
   assert_eq(narrow.field_names(), ["id", "p2"])
   assert_eq(IndexedRows::row_count(narrow), count)

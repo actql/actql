@@ -148,9 +148,12 @@ fn tuple_plan_fixture_mappings(
 ///|
 fn tuple_plan_fixture_rules(
   second_type : String,
-  first_target? : String = "a",
-  second_target? : String = "b",
-) -> Result[@stage_results.EffectMappingRules, @stage_results.EffectMappingRuleIssue] raise {
+  first_target~ : String = "a",
+  second_target~ : String = "b",
+) -> Result[
+  @stage_results.EffectMappingRules,
+  @stage_results.EffectMappingRuleIssue,
+] raise {
   let effect =
     #|{"member":{"delete":{"target":"connector://example/record","mapping":"mapping:example.record.v1","from":{"result":"r"},"match_tuple":[{"target_field":"@first","result_field":"amount"},{"target_field":"@second","result_field":"amount"}]}}}
   let (checked, headers) = effect_binding_inputs(
@@ -175,8 +178,13 @@ test "checked tuple Plan and row retain the same repeated Result field in target
     tuple_plan_fixture_rules("int64").unwrap(),
     0,
   ).unwrap()
-  assert_eq(@stage_results.prepare_effect_plan_terminal(rule, 1).unwrap_err(), FieldLimit)
-  let terminal = @stage_results.prepare_effect_plan_terminal(rule, 2).unwrap().unwrap()
+  assert_eq(
+    @stage_results.prepare_effect_plan_terminal(rule, 1).unwrap_err(),
+    FieldLimit,
+  )
+  let terminal = @stage_results.prepare_effect_plan_terminal(rule, 2)
+    .unwrap()
+    .unwrap()
   let out = @encode.writer(1024, 50, 12)
   @stage_results.emit_effect_plan_pipeline(terminal, out)
   let expected =
@@ -184,7 +192,9 @@ test "checked tuple Plan and row retain the same repeated Result field in target
   assert_eq(@encode.finish(out), expected)
   let row = effect_plan_test_row("{\"amount\":\"9007199254740993\"}")
   let work = 108
-  let projection = @stage_results.project_effect_plan_row(terminal, row, 0, 2, work).unwrap()
+  let projection = @stage_results.project_effect_plan_row(
+    terminal, row, 0, 2, work,
+  ).unwrap()
   let out = @encode.writer(64, 3, 2)
   @stage_results.emit_effect_plan_row_selector(projection, out)
   assert_eq(@encode.finish(out), "[\"9007199254740993\",\"9007199254740993\"]")
@@ -197,7 +207,13 @@ test "checked tuple Plan and row retain the same repeated Result field in target
       "{\"amount\":null}", "{\"amount\":1}", "{\"amount\":\"01\"}", "{\"amount\":\"9223372036854775808\"}",
     ] {
     assert_eq(
-      @stage_results.project_effect_plan_row(terminal, effect_plan_test_row(wire), 0, 2, 256).unwrap_err(),
+      @stage_results.project_effect_plan_row(
+        terminal,
+        effect_plan_test_row(wire),
+        0,
+        2,
+        256,
+      ).unwrap_err(),
       InvalidTupleComponent("a"),
     )
   }
@@ -215,5 +231,8 @@ test "reused Result field must independently match each checked target type and 
     first_target="b",
     second_target="a",
   ).unwrap_err()
-  assert_eq(@stage_results.effect_mapping_rule_issue_kind(reversed), InvalidBody)
+  assert_eq(
+    @stage_results.effect_mapping_rule_issue_kind(reversed),
+    InvalidBody,
+  )
 }

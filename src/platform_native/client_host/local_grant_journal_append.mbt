@@ -7,11 +7,11 @@ fn append_local_owned_grant_original_locked(
   grant_crypto : @crypto.Library,
   original : NativeLocalGrantOriginal,
   current : () -> Result[Unit, NativeClientRunJournalIssue],
-  target? : NativeLocalPreparationOriginalTarget? = None,
-  host_prepared? : String? = None,
-  resolution_proof? : @checkpoint.PreparedResolutionProof? = None,
-  capture? : NativeLocalJournalCapture? = None,
-  operations? : NativeClientJournalOperationAccess? = None,
+  target~ : NativeLocalPreparationOriginalTarget? = None,
+  host_prepared~ : String? = None,
+  resolution_proof~ : @checkpoint.PreparedResolutionProof? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   if (original.grant is PreparationGrant(_)) != (target is Some(_)) {

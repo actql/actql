@@ -16,7 +16,9 @@ test "Source extent includes original key and value spans without normalization"
   assert_eq(extent.arrays, 1L)
   assert_eq(extent.objects, 2L)
   assert_true(extent.max_frame_slots > 0L)
-  assert_true(@source_value.representation_extent(root, 6, 2, 52) is Err(TextLimit))
+  assert_true(
+    @source_value.representation_extent(root, 6, 2, 52) is Err(TextLimit),
+  )
   guard root.value is Object(fields) && fields[0].value.value is Array(items) else {
     fail("expected original object/array")
   }
@@ -54,7 +56,9 @@ test "Source extent counts spare backing and repeated original occurrences" {
   assert_eq(items.length(), 2)
   assert_true(physical_equal(items[0], leaf))
   assert_true(physical_equal(items[1], leaf))
-  assert_true(@source_value.representation_extent(root, 2, 1, 1000000) is Err(NodeLimit))
+  assert_true(
+    @source_value.representation_extent(root, 2, 1, 1000000) is Err(NodeLimit),
+  )
 }
 
 ///|
@@ -72,7 +76,9 @@ test "Source extent observes edits rather than claiming original parse usage" {
     value: String(invalid_text),
     span: parsed("0").span,
   }
-  assert_true(@source_value.representation_extent(malformed, 1, 0, 1000000) is Ok(_))
+  assert_true(
+    @source_value.representation_extent(malformed, 1, 0, 1000000) is Ok(_),
+  )
 }
 
 ///|
@@ -81,14 +87,29 @@ test "Source extent limits bound cycles and deep editable arrays" {
   let children : Array[@source_value.Node] = []
   let cycle : @source_value.Node = { value: Array(children), span: leaf.span, }
   children.push(cycle)
-  assert_true(@source_value.representation_extent(cycle, 3, 50, 1000000) is Err(NodeLimit))
-  assert_true(@source_value.representation_extent(cycle, 50, 3, 1000000) is Err(DepthLimit))
+  assert_true(
+    @source_value.representation_extent(cycle, 3, 50, 1000000) is Err(NodeLimit),
+  )
+  assert_true(
+    @source_value.representation_extent(cycle, 50, 3, 1000000)
+    is Err(DepthLimit),
+  )
   children.clear()
-  assert_true(@source_value.representation_extent(cycle, 1, 1, 1000000) is Ok(_))
-  assert_true(@source_value.representation_extent(cycle, 1, 0, 1000000) is Err(DepthLimit))
-  assert_true(@source_value.representation_extent(leaf, 0, 0, 0) is Err(InvalidLimits))
-  assert_true(@source_value.representation_extent(leaf, 1, -1, 0) is Err(InvalidLimits))
-  assert_true(@source_value.representation_extent(leaf, 1, 0, -1) is Err(InvalidLimits))
+  assert_true(
+    @source_value.representation_extent(cycle, 1, 1, 1000000) is Ok(_),
+  )
+  assert_true(
+    @source_value.representation_extent(cycle, 1, 0, 1000000) is Err(DepthLimit),
+  )
+  assert_true(
+    @source_value.representation_extent(leaf, 0, 0, 0) is Err(InvalidLimits),
+  )
+  assert_true(
+    @source_value.representation_extent(leaf, 1, -1, 0) is Err(InvalidLimits),
+  )
+  assert_true(
+    @source_value.representation_extent(leaf, 1, 0, -1) is Err(InvalidLimits),
+  )
 }
 
 ///|
@@ -116,10 +137,17 @@ test "Source extent separates original Journal envelope and inner use tree" {
     limits(),
     source_path="",
   ).unwrap()
-  let outer_extent = @source_value.representation_extent(outer, 1, 0, wire.length()).unwrap()
+  let outer_extent = @source_value.representation_extent(
+    outer,
+    1,
+    0,
+    wire.length(),
+  ).unwrap()
   assert_eq(outer_extent.text_utf16_units, wire.length().to_int64())
   assert_true(outer.value is String(actual) && actual == wire)
-  assert_true(@source_value.representation_extent(inner, 5, 1, 146) is Err(TextLimit))
+  assert_true(
+    @source_value.representation_extent(inner, 5, 1, 146) is Err(TextLimit),
+  )
 }
 
 ///|
@@ -132,5 +160,8 @@ test "Source extent traversal holds bounded frames rather than recursing" {
   assert_eq(extent.nodes, 130L)
   assert_eq(extent.arrays, 129L)
   assert_true(extent.max_frame_slots >= 130L)
-  assert_true(@source_value.representation_extent(tree, 130, 128, 1000000) is Err(DepthLimit))
+  assert_true(
+    @source_value.representation_extent(tree, 130, 128, 1000000)
+    is Err(DepthLimit),
+  )
 }

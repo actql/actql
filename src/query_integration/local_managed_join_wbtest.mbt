@@ -3,7 +3,7 @@ fn run_local_managed_join_case(
   kind : String,
   expected_joined : Array[String],
   expected_second : Array[String],
-  imported_full? : Bool = false,
+  imported_full~ : Bool = false,
 ) -> Unit raise {
   let ledger_limits : @resources.LedgerLimits = {
     planning_work: 10000,
@@ -267,8 +267,8 @@ fn run_local_full_join_branches(cancel : Bool) -> Unit raise {
 
   // Both authored branches are executed through the ordinary typed DAG.
   // No test-only provider or independent re-created join inputs are used.
-  let upstream_ops : Array[@local_driver.LocalManagedDispatchOperations[Int]] = []
-  let upstream_outputs : Array[@execution.ManagedCompletedOutput[Int]] = []
+  let upstream_ops : Array[@local_driver.LocalManagedDispatchOperations[Int32]] = []
+  let upstream_outputs : Array[@execution.ManagedCompletedOutput[Int32]] = []
   let upstream_rows : Array[Array[String]] = []
   let upstream_lives : Array[Ref[Bool]] = []
   for task in 1..<8 {

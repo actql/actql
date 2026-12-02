@@ -127,8 +127,12 @@ test "saved Content generation needs original identity and current issued refere
     )
   }
   assert_eq(
-    @run_publication.run_evidence_value_json(@run_publication.bound_content_generation_value(restored).unwrap()),
-    @run_publication.run_evidence_value_json(@run_publication.bound_content_generation_value(original).unwrap()),
+    @run_publication.run_evidence_value_json(
+      @run_publication.bound_content_generation_value(restored).unwrap(),
+    ),
+    @run_publication.run_evidence_value_json(
+      @run_publication.bound_content_generation_value(original).unwrap(),
+    ),
   )
   assert_eq(
     @run_publication.bound_content_generation_reference(restored),
@@ -213,7 +217,9 @@ test "saved Content generation needs original identity and current issued refere
   }
   live.val = false
   assert_true(@run_publication.bound_content_generation_value(restored) is None)
-  assert_true(@run_publication.bound_content_generation_value(from_capture) is None)
+  assert_true(
+    @run_publication.bound_content_generation_value(from_capture) is None,
+  )
   assert_true(
     @run_publication.readmit_captured_generated_content_observation(
       captured,

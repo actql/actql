@@ -5,11 +5,11 @@
 pub fn prepare_resident_table(
   run : @strategy.CapturedDAG,
   store : DuckDBResidentStore,
-  producer : Int,
+  producer : Int32,
   bytes : Int64,
-  max_entries : Int,
-  max_name_bytes : Int,
-  max_sql_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  max_sql_bytes : Int32,
 ) -> Result[@strategy.ResidentTable, @strategy.RunIssue] {
   let imported : Ref[@duckdb.ResidentImport?] = Ref(None)
   @strategy.prepare_resident_storage(

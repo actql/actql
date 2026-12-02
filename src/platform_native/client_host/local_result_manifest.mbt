@@ -26,9 +26,9 @@ fn NativeLocalHostConnection::lookup_original_result_names_json_with_operations(
   original : NativeClientOriginalRunSelection,
   store : @publication_store.Store,
   namespace_id : String,
-  operations? : NativeClientJournalOperationAccess? = None,
-  capture? : NativeLocalJournalCapture? = None,
-  requested_name? : String? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
+  capture~ : NativeLocalJournalCapture? = None,
+  requested_name~ : String? = None,
 ) -> Result[String?, NativeClientRunJournalIssue] {
   let reads = operations.map(value => value.reads)
   let authority = match

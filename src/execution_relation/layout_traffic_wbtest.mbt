@@ -32,8 +32,8 @@ fn layout_traffic() -> LayoutTraffic {
 ///|
 fn profile_layout_traffic(
   workload : ProfiledLayoutWorkload,
-  count : Int,
-  width : Int,
+  count : Int32,
+  width : Int32,
   same : Bool,
   candidate : LayoutCandidate,
 ) -> Unit raise {

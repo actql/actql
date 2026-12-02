@@ -1,9 +1,9 @@
 ///|
 pub(all) struct SourceViewDeclarationLimits {
-  max_work : Int
-  max_bindings : Int
-  max_slots : Int
-  max_order_keys : Int
+  max_work : Int32
+  max_bindings : Int32
+  max_slots : Int32
+  max_order_keys : Int32
   inputs : @local_inputs.Limits
   topology : @stage_results.LocalProgramLimits
   body : @stage_body.Limits
@@ -27,7 +27,7 @@ struct SourceViewDeclarationPreparation {
   wiring : @stage_results.ResultWiring
   topology : @stage_results.LocalProgramUsage
   declarations : @program_refs.DeclarationUsage
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -37,8 +37,8 @@ pub fn prepare_sourceview_declarations(
   source : @stages.Source,
   catalog : @environment.SourceRequestContracts,
   limits : SourceViewDeclarationLimits,
-  calendar? : @environment.SelectedCalendarProfile? = None,
-  model_tasks? : @environment.ModelTasks? = None,
+  calendar~ : @environment.SelectedCalendarProfile? = None,
+  model_tasks~ : @environment.ModelTasks? = None,
 ) -> Result[SourceViewDeclarationPreparation, SourceViewDeclarationIssue] {
   if limits.max_work < 0 ||
     limits.max_bindings < 0 ||
@@ -160,7 +160,7 @@ pub fn sourceview_declaration_usage(
 ///|
 pub fn sourceview_declaration_work(
   value : SourceViewDeclarationPreparation,
-) -> Int {
+) -> Int32 {
   value.work
 }
 

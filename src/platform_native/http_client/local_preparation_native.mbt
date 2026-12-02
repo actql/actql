@@ -3,16 +3,16 @@
 extern "C" fn get_local_preparation_ffi(
   client : Client,
   encoded_method : Bytes,
-  method_length : Int,
+  method_length : Int32,
   url : Bytes,
-  url_length : Int,
+  url_length : Int32,
   headers : Bytes,
-  headers_length : Int,
+  headers_length : Int32,
   body : Bytes,
-  body_length : Int,
+  body_length : Int32,
   installation : @filesystem.PrivateFileProjection,
   expires_at_milliseconds : Int64,
-) -> Int = "actql_native_http_client_get_local_preparation"
+) -> Int32 = "actql_native_http_client_get_local_preparation"
 
 ///|
 /// Read-only Local preparation uses the original private-root installation,

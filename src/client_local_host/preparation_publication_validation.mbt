@@ -95,14 +95,14 @@ fn grow_program_validation(
   value : ClientProgramValidation,
   retained : Int64,
   execution : Int64,
-  read_funding? : ((ClientProgramValidationReadDemand) -> Result[
+  read_funding~ : ((ClientProgramValidationReadDemand) -> Result[
     Unit,
     ClientProgramValidationIssue,
   ])? = None,
-  read_phase? : ClientProgramValidationReadPhase = Plan,
-  copied_slots? : Int = 0,
-  copied_arrays? : Int = 0,
-  metadata_nodes? : Int = 0,
+  read_phase~ : ClientProgramValidationReadPhase = Plan,
+  copied_slots~ : Int32 = 0,
+  copied_arrays~ : Int32 = 0,
+  metadata_nodes~ : Int32 = 0,
 ) -> Result[Unit, ClientProgramValidationIssue] {
   if !validation_original(value) {
     return Err(Owner(ForeignOriginal))
@@ -175,8 +175,8 @@ fn grow_program_validation(
 fn fund_validation_inventory(
   value : ClientProgramValidation,
   slots : Int64,
-  arrays : Int,
-  read_funding? : ((ClientProgramValidationReadDemand) -> Result[
+  arrays : Int32,
+  read_funding~ : ((ClientProgramValidationReadDemand) -> Result[
     Unit,
     ClientProgramValidationIssue,
   ])? = None,
@@ -200,7 +200,7 @@ fn fund_validation_inventory(
 fn finish_program_validation_plan(
   value : ClientProgramValidation,
   plan : @publication.PublicationValidationPlan,
-  read_funding? : ((ClientProgramValidationReadDemand) -> Result[
+  read_funding~ : ((ClientProgramValidationReadDemand) -> Result[
     Unit,
     ClientProgramValidationIssue,
   ])? = None,
@@ -395,7 +395,7 @@ fn prepare_program_commit_validation_funded(
 ///|
 pub fn start_program_validation(
   value : ClientProgramValidation,
-  max_workspace? : Int? = None,
+  max_workspace~ : Int32? = None,
 ) -> Result[ClientProgramValidation, ClientProgramValidationIssue] {
   if !validation_original(value) {
     return Err(Owner(ForeignOriginal))
@@ -416,7 +416,7 @@ pub fn start_program_validation(
 ///|
 fn start_program_validation_prequoted(
   value : ClientProgramValidation,
-  max_workspace? : Int? = None,
+  max_workspace~ : Int32? = None,
 ) -> Result[ClientProgramValidation, ClientProgramValidationIssue] {
   if !validation_original(value) {
     return Err(Owner(ForeignOriginal))
@@ -480,12 +480,12 @@ fn fence_program_validation_read(
 ///|
 fn finish_program_validation_read_step(
   value : ClientProgramValidation,
-  result : Result[(Bool, Int), ClientProgramValidationIssue],
+  result : Result[(Bool, Int32), ClientProgramValidationIssue],
   read_funding : ((ClientProgramValidationReadDemand) -> Result[
     Unit,
     ClientProgramValidationIssue,
   ])?,
-) -> Result[(Bool, Int), ClientProgramValidationIssue] {
+) -> Result[(Bool, Int32), ClientProgramValidationIssue] {
   if read_funding is None {
     return result
   }
@@ -502,20 +502,20 @@ fn finish_program_validation_read_step(
 ///|
 pub fn advance_program_validation(
   value : ClientProgramValidation,
-  quantum : Int,
-) -> Result[(Bool, Int), ClientProgramValidationIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), ClientProgramValidationIssue] {
   advance_program_validation_funded(value, quantum, None)
 }
 
 ///|
 fn advance_program_validation_funded(
   value : ClientProgramValidation,
-  quantum : Int,
+  quantum : Int32,
   read_funding : ((ClientProgramValidationReadDemand) -> Result[
     Unit,
     ClientProgramValidationIssue,
   ])?,
-) -> Result[(Bool, Int), ClientProgramValidationIssue] {
+) -> Result[(Bool, Int32), ClientProgramValidationIssue] {
   if !validation_original(value) {
     return Err(Owner(ForeignOriginal))
   }

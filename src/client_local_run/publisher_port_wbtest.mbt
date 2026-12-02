@@ -1,10 +1,10 @@
 ///|
 fn publisher_account(
   publish : @authorization.ConfiguredOutcome,
-  principal? : String = "local-user",
-  connection? : String = "python.local",
-  account_id? : String = "local-account",
-  publish_entry_id? : String = "publication",
+  principal~ : String = "local-user",
+  connection~ : String = "python.local",
+  account_id~ : String = "local-account",
+  publish_entry_id~ : String = "publication",
 ) -> @authorization.AdmittedAccountConfiguration {
   @authorization.admit_account_configuration({
     account_id,
@@ -39,9 +39,9 @@ fn publisher_account(
 ///|
 fn account_publisher_preflight(
   original : @authorization.AdmittedAccountConfiguration,
-  policy? : String = original.configuration_cid(),
-  target? : String = "sha256:" + "4".repeat(64),
-  namespace_id? : String = "local-results",
+  policy~ : String = original.configuration_cid(),
+  target~ : String = "sha256:" + "4".repeat(64),
+  namespace_id~ : String = "local-results",
 ) -> (LocalComputeHost, LocalPublicationPreflight) raise {
   let input = prepared(@input.Aql("SELECT 1 AS n"))
   let plan = prepare_source_free_local_publication_run(

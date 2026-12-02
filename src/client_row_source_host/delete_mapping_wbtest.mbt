@@ -10,7 +10,7 @@ fn delete_mapping_limits() -> RowDeclarationLimits {
 }
 
 ///|
-fn delete_mapping_declaration(id_nullable? : Bool = false) -> RowDeclaration {
+fn delete_mapping_declaration(id_nullable~ : Bool = false) -> RowDeclaration {
   generate_row_declaration(
     "original-delete",
     "fixture",

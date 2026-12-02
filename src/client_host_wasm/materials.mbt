@@ -2,8 +2,8 @@
 /// Invocation custody and an existing Ledger reservation, never durable Run
 /// state. A failed producer keeps this same handle until physical cleanup.
 priv struct StoredMaterial {
-  run : Int
-  kind : Int
+  run : Int32
+  kind : Int32
   slot : @buffers.BufferSlot
   mut invoked : Bool
   mut produced : Bool
@@ -24,14 +24,14 @@ priv enum StoredSubmittedJournalCandidate {
   RetainedFile(
     @host.ClientCapturedTaskFirstRunRows,
     @resources.CapacityReservation,
-    Int64
+    Int64,
   )
   Closing(@resources.CapacityReservation)
 }
 
 ///|
 priv struct StoredSubmittedMaterial {
-  current_configuration : Int
+  current_configuration : Int32
   borrow : Result[@buffers.BufferBorrow, @buffers.BufferIssue]
   mut rows : @local_run.LocalSubmittedRunRows?
   mut sdk_wire : String?
@@ -41,7 +41,7 @@ priv struct StoredSubmittedMaterial {
   portable_model : Bool
   mut journal_workspace : @resources.CapacityReservation?
   mut file_candidate_workspace : @resources.CapacityReservation?
-  mut file_publication_material : Int?
+  mut file_publication_material : Int32?
   mut journal_candidate : StoredSubmittedJournalCandidate?
   mut first_journal_observed : Bool
 }
@@ -51,11 +51,11 @@ priv struct StoredSubmittedMaterial {
 /// remains live until this output retires, including an interrupted export.
 pub fn reserve_material(
   nonce : Int64,
-  run : Int,
-  kind : Int,
-  physical_ticket : Int,
+  run : Int32,
+  kind : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   if (kind == 7 || kind == 8) &&
     selected(nonce) is Some(value) &&
     value.runs.get(run) is Some(record) &&
@@ -105,12 +105,12 @@ pub fn reserve_material(
 ///|
 fn reserve_material_record(
   value : Instance,
-  run : Int,
-  kind : Int,
-  physical_ticket : Int,
+  run : Int32,
+  kind : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-  wire_limit? : Int = 1048576,
-) -> Int {
+  wire_limit~ : Int32 = 1048576,
+) -> Int32 {
   if physical_ticket <= 0 ||
     value.next_handle == 2147483647 ||
     value.copies.values().any(pair => pair.1 == physical_ticket) ||
@@ -163,12 +163,12 @@ fn reserve_material_record(
 /// must still be observed in the same physical admission transaction.
 pub fn reserve_submitted_rows_material(
   nonce : Int64,
-  run : Int,
-  current_configuration : Int,
-  input : Int,
-  physical_ticket : Int,
+  run : Int32,
+  current_configuration : Int32,
+  input : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.runs.get(run) is Some(record) &&
     value.preparations.get(record.preparation) is Some(preparation) &&
@@ -285,7 +285,7 @@ pub fn reserve_submitted_rows_material(
 fn read_submitted_rows_material_input(
   value : Instance,
   submission : StoredSubmittedMaterial,
-) -> Result[(@host.ClientSubmissionReferenceRecord, String, Double), Int] {
+) -> Result[(@host.ClientSubmissionReferenceRecord, String, Double), Int32] {
   let borrow = match submission.borrow {
     Ok(value) => value
     Err(issue) => return Err(issue_code(issue))
@@ -311,7 +311,7 @@ fn check_sdk_whole_file_rows_input(
   value : Instance,
   submission : StoredSubmittedMaterial,
   preparing : @host.ClientSavedSubmissionSnapshot,
-) -> Result[Double, Int] {
+) -> Result[Double, Int32] {
   let (reference, body, now) = match
     read_submitted_rows_material_input(value, submission) {
     Ok(value) => value
@@ -343,7 +343,7 @@ fn submitted_rows_material_wire(
   material : StoredMaterial,
   plan : @local_run.LocalRunPlan,
   preparation : StoredPreparation,
-) -> Result[String, Int] {
+) -> Result[String, Int32] {
   guard material.submission is Some(submission) &&
     preparation.submitted is Some(original) &&
     value.run_configurations.get(submission.current_configuration)
@@ -554,7 +554,7 @@ fn submitted_rows_material_wire(
 ///|
 /// Re-observe in the original write transaction, never accept a cached candidate
 /// from a previous snapshot/current generation. This performs no write or ACK.
-pub fn validate_submitted_rows_material(nonce : Int64, handle : Int) -> Int {
+pub fn validate_submitted_rows_material(nonce : Int64, handle : Int32) -> Int32 {
   inspect_submitted_rows_material(nonce, handle, false)
 }
 
@@ -564,9 +564,9 @@ pub fn validate_submitted_rows_material(nonce : Int64, handle : Int) -> Int {
 /// original conflict; it does not admit the indexed row for execution.
 pub fn inspect_submitted_run_definition_collision(
   nonce : Int64,
-  handle : Int,
-  current_handle : Int,
-) -> Int {
+  handle : Int32,
+  current_handle : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.materials.get(handle) is Some(material) &&
     material.kind == 6 &&
@@ -604,14 +604,14 @@ pub fn inspect_submitted_run_definition_collision(
 ///|
 fn read_submitted_run_definition_collision(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   run : StoredRun,
   submission : StoredSubmittedMaterial,
   configuration : StoredRunConfiguration,
   physical : StoredHostCurrent,
   workspace : @resources.CapacityReservation,
-) -> Result[Int, Int] {
-  fn current() -> Result[Unit, Int] {
+) -> Result[Int32, Int32] {
+  fn current() -> Result[Unit, Int32] {
     guard !value.closing &&
       !value.runtime_closing &&
       value.materials.get(handle) is Some(material) &&
@@ -711,9 +711,9 @@ fn read_submitted_run_definition_collision(
 ///|
 fn inspect_submitted_rows_material(
   nonce : Int64,
-  handle : Int,
+  handle : Int32,
   for_length : Bool,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.materials.get(handle) is Some(material) &&
     !material.output_closed &&
@@ -781,7 +781,7 @@ fn inspect_submitted_rows_material(
 ///|
 /// Project existing Owner records. Encoding is not admission, durable storage,
 /// physical start or permission to retry. An interrupted handle is not reused.
-pub fn produce_material(nonce : Int64, handle : Int) -> Int {
+pub fn produce_material(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.materials.get(handle) is Some(material) &&
     value.runs.get(material.run) is Some(record) &&
@@ -934,7 +934,7 @@ pub fn produce_material(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn material_length(nonce : Int64, handle : Int) -> Int {
+pub fn material_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.materials.get(handle) is Some(material) else {
     return -2
@@ -968,7 +968,7 @@ pub fn material_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_material(nonce : Int64, handle : Int) -> Int {
+pub fn close_material(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.materials.get(handle) is Some(material) else {
     return -2
@@ -1078,7 +1078,7 @@ pub fn close_material(nonce : Int64, handle : Int) -> Int {
 ///|
 /// Retire only the consumed transport through the same Buffer Owner. Original
 /// rows/step proof, Run/input borrow and child custody survive until full close.
-pub fn retire_material_output(nonce : Int64, handle : Int) -> Int {
+pub fn retire_material_output(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.materials.get(handle) is Some(material) &&
     material.produced &&

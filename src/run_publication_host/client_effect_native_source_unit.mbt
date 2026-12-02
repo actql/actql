@@ -6,11 +6,11 @@
 pub fn issue_client_keyed_native_effect_source_unit(
   owner : PreparedClientEffectComputation,
   lookup : ClientKeyedLookupInput,
-  index : Int,
+  index : Int32,
   publication_retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectAcquiredEvidence, ClientEffectAcquiredEvidenceIssue] {
   guard !lookup.closed &&
     lookup.left.lookup_issue is None &&
@@ -101,7 +101,7 @@ pub fn issue_client_keyed_native_effect_source_unit(
 pub fn issue_client_whole_native_effect_source_unit(
   owner : PreparedClientEffectComputation,
   direct : ClientDirectAcquisitionOccurrences,
-  index : Int,
+  index : Int32,
   captured : @query.CapturedInputSource,
   identity : @query.CapturedSourceRelationIdentity,
   acquisition : @acquisition.SourceAcquisition,
@@ -109,9 +109,9 @@ pub fn issue_client_whole_native_effect_source_unit(
   observation : @publication.RunEvidenceValue,
   authority_scope_cid : String,
   publication_retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectAcquiredEvidence, ClientEffectAcquiredEvidenceIssue] {
   guard client_direct_acquisition_occurrences_match_effect_program(
       direct, owner,
@@ -274,9 +274,9 @@ fn client_effect_source_unit_without_model(
 // Transport spelling and the original Request/binding indices stay unchanged.
 fn client_effect_whole_source_request_material(
   acquisition : @acquisition.SourceAcquisition,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[(@encode.EncodedDocument, String), ClientEffectLocalInvocationIssue] {
   @acquisition.parameterized_request_canonical_document(
     @acquisition.source_acquisition_request(acquisition),

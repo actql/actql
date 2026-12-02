@@ -13,5 +13,8 @@ test "integer number preserves binary64 without pretending to narrow safely" {
   }
   assert_true(@decode_scalar.read_safe_integer(9007199254740992.0) is None)
   assert_true(@decode_scalar.read_safe_integer(1.0e308) is None)
-  assert_eq(@decode_scalar.read_safe_integer(9007199254740991.0), Some(9007199254740991L))
+  assert_eq(
+    @decode_scalar.read_safe_integer(9007199254740991.0),
+    Some(9007199254740991L),
+  )
 }

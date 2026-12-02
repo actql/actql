@@ -131,7 +131,10 @@ test "object column star reads canonical declared fields on empty input within w
     is Checked(_),
   )
   assert_true(
-    @query_program.compile(query, context, { ..construction_limits(), max_expression_work: 1, })
+    @query_program.compile(query, context, {
+      ..construction_limits(),
+      max_expression_work: 1,
+    })
     is Err(Expression({ issue: WorkLimit, .. })),
   )
 }

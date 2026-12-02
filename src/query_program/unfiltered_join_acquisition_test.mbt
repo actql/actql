@@ -46,7 +46,7 @@ fn check_pair_acquisitions(
     max_work: 100000,
     max_order_keys: 100,
   }).unwrap()
-  let counts : Map[Int, Int] = Map([])
+  let counts : Map[Int32, Int32] = Map([])
   let mut count = 0
   let mut whole_count = 0
   let names = []

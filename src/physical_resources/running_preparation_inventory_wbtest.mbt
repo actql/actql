@@ -1,9 +1,9 @@
 ///|
 fn running_inventory_fixture() -> (
   Ledger,
-  PreparationCapacity[Array[Int], Array[Int]],
-  Array[Int],
-  Array[Int],
+  PreparationCapacity[Array[Int32], Array[Int32]],
+  Array[Int32],
+  Array[Int32],
   OriginalLedgerIdentity,
 ) {
   let ledger = create_ledger({
@@ -16,7 +16,7 @@ fn running_inventory_fixture() -> (
   }).unwrap()
   let input = [1]
   let body = [2]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity_inventory(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity_inventory(
     ledger,
     input,
     100L,
@@ -237,10 +237,10 @@ test "running census refuses zero-byte new slots after imported parent stopping"
 // do not escape this actual adoption boundary into the Run caller.
 fn adopted_running_inventory_fixture() -> (
   Ledger,
-  PreparationBodyBorrow[Array[Int]],
-  PreparationBodyBorrow[Array[Int]],
+  PreparationBodyBorrow[Array[Int32]],
+  PreparationBodyBorrow[Array[Int32]],
   PreparationRetirement,
-  Array[Int],
+  Array[Int32],
   OriginalLedgerIdentity,
 ) raise {
   let ledger = create_ledger({
@@ -253,7 +253,7 @@ fn adopted_running_inventory_fixture() -> (
   }).unwrap()
   let input = [1]
   let body = [2]
-  let owner : PreparationCapacity[Array[Int], Array[Int]] = reserve_preparation_capacity_inventory(
+  let owner : PreparationCapacity[Array[Int32], Array[Int32]] = reserve_preparation_capacity_inventory(
     ledger,
     input,
     100L,

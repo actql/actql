@@ -93,8 +93,8 @@ pub fn client_values_host_admit_retained_input_plan(
   authority : () -> String,
   now_unix_ms : () -> Int64,
   authorized : (String, String) -> Bool,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[
   ClientValuesHostRetainedInputPlan,

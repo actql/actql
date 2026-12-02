@@ -30,7 +30,10 @@ test "Pipe aggregate scalar expressions require an aggregate and output name" {
       "FROM pair |> AGGREGATE COUNT(*) + 1 AS n, x AS value", "FROM pair |> AGGREGATE COUNT(*) OVER () AS n",
       "FROM pair |> AGGREGATE *",
     ] {
-    assert_true(@query_syntax.parse_query(source, query_limits()) is Err(_), msg=source)
+    assert_true(
+      @query_syntax.parse_query(source, query_limits()) is Err(_),
+      msg=source,
+    )
   }
 }
 
@@ -41,7 +44,10 @@ test "Pipe aggregate scalar expressions bind evaluated subtrees without losing s
     expression_limits(),
     source_path="aggregate.sql",
   ).unwrap()
-  guard @query_syntax.expression_node(expression, @query_syntax.expression_root(expression))
+  guard @query_syntax.expression_node(
+      expression,
+      @query_syntax.expression_root(expression),
+    )
     is Some({ kind: Binary(_, left, _), .. }) else {
     fail("expected binary expression")
   }
@@ -49,7 +55,10 @@ test "Pipe aggregate scalar expressions bind evaluated subtrees without losing s
   let bound = @query_syntax.expression_with_field_bindings(expression, [
     (left, { value: "private_key", quoted: false, }),
   ]).unwrap()
-  guard @query_syntax.expression_node(bound, @query_syntax.expression_root(bound))
+  guard @query_syntax.expression_node(
+      bound,
+      @query_syntax.expression_root(bound),
+    )
     is Some({ kind: Binary(_, receiver, _), .. }) else {
     fail("expected owned bound tree")
   }
@@ -58,13 +67,17 @@ test "Pipe aggregate scalar expressions bind evaluated subtrees without losing s
   assert_eq(node.kind, Reference([{ value: "private_key", quoted: false, }]))
   assert_eq(node.start, original.start)
   assert_eq(node.end, original.end)
-  assert_eq(@query_syntax.expression_work(bound), @query_syntax.expression_work(expression))
+  assert_eq(
+    @query_syntax.expression_work(bound),
+    @query_syntax.expression_work(expression),
+  )
   assert_eq(
     @origin.span(@query_syntax.expression_origin(bound, receiver).unwrap()).source_path,
     "aggregate.sql",
   )
   assert_true(
-    @query_syntax.expression_node(expression, left).unwrap().kind is Parenthesized(_),
+    @query_syntax.expression_node(expression, left).unwrap().kind
+    is Parenthesized(_),
   )
   assert_true(
     @query_syntax.expression_with_field_bindings(expression, [

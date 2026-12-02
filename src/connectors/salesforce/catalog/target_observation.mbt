@@ -1,9 +1,9 @@
 ///|
 pub(all) struct TargetObservationLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_identity_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_identity_bytes : Int32
 }
 
 ///|
@@ -71,7 +71,7 @@ pub fn target_preview_row_changes_wire(value : TargetPreviewRow) -> String {
 pub fn prepare_observed_target_preview_row(
   request : SingleWriteRequest,
   observation : TargetObservation,
-  max_identity_bytes : Int,
+  max_identity_bytes : Int32,
 ) -> Result[TargetPreviewRow, TargetObservationIssue] {
   if max_identity_bytes < 1 {
     return Err(InvalidLimits)
@@ -146,7 +146,7 @@ pub fn target_observation_before_value_wire(
 fn target_read_history_span(
   object : @decode.ObjectView,
   name : String,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   match @decode.lookup(object, name) {
     Some(cursor) if @decode.is_null(cursor) || @decode.is_text(cursor) => {
       let span = @decode.cursor_span(cursor)
@@ -209,7 +209,7 @@ fn target_record_state_sha256(
 ///|
 pub fn prepare_target_observation(
   request : SingleWriteRequest,
-  status : Int,
+  status : Int32,
   bytes : Bytes,
   limits : TargetObservationLimits,
 ) -> Result[TargetObservation, TargetObservationIssue] {

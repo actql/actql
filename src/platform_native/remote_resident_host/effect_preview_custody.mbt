@@ -23,9 +23,9 @@ struct ResidentEffectPreviewCustody {
   authoring_cid : String
   crypto : @signature.Library
   key : Bytes
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
   ledger : @resources.Ledger
   reservation : @resources.Reservation
   mut released : Bool
@@ -48,9 +48,9 @@ pub fn ResidentSourceCompute::persist_effect_preview(
   store_authority : String,
   crypto : @signature.Library,
   key : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ResidentEffectPreviewCustody, ResidentEffectPreviewCustodyFailure] {
   if !self.resident_effect_inputs_current(inputs) {
     return Err({ issue: Unavailable, custody: None, })

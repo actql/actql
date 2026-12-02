@@ -20,7 +20,7 @@ pub struct Key {
   explicit_nulls : Bool
   source : @decode.Cursor
   field_source : @decode.Cursor
-  work : Int
+  work : Int32
 }
 
 ///|

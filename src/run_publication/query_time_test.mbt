@@ -1,10 +1,15 @@
 ///|
-fn query_time_test_original() -> (@run_publication.RunPublicationAdmission, @run_publication.PublicationContract) {
+fn query_time_test_original() -> (
+  @run_publication.RunPublicationAdmission,
+  @run_publication.PublicationContract,
+) {
   let template = admission_test_template()
   let plan = admission_test_plan(admission_test_cid("1"))
   let prepared = admission_test_prepared(template, plan, "allow")
   let authorization = admission_test_authorization(prepared, "allowed", false)
-  let admission = @run_publication.admit_run_publication(template, prepared, authorization, plan).unwrap()
+  let admission = @run_publication.admit_run_publication(
+    template, prepared, authorization, plan,
+  ).unwrap()
   let definition = @run_publication.issue_run_definition(
     admission,
     "scope",
@@ -29,9 +34,14 @@ test "query evaluation time retains the original admitted definition and exact v
     admission_test_cid("a"),
     admission_test_cid("4"),
   ).unwrap()
-  assert_true(@run_publication.query_evaluation_time_matches(time, admission, definition))
   assert_true(
-    physical_equal(@run_publication.query_evaluation_time_definition(time), definition),
+    @run_publication.query_evaluation_time_matches(time, admission, definition),
+  )
+  assert_true(
+    physical_equal(
+      @run_publication.query_evaluation_time_definition(time),
+      definition,
+    ),
   )
   assert_true(
     @run_publication.query_evaluation_time_value(time).value
@@ -49,14 +59,20 @@ test "query evaluation time retains the original admitted definition and exact v
     @run_publication.publication_contract_identity(definition),
   )
   assert_false(
-    @run_publication.query_evaluation_time_matches(time, admission, copied_definition),
+    @run_publication.query_evaluation_time_matches(
+      time, admission, copied_definition,
+    ),
   )
   let (foreign_admission, foreign_definition) = query_time_test_original()
   assert_false(
-    @run_publication.query_evaluation_time_matches(time, foreign_admission, definition),
+    @run_publication.query_evaluation_time_matches(
+      time, foreign_admission, definition,
+    ),
   )
   assert_false(
-    @run_publication.query_evaluation_time_matches(time, admission, foreign_definition),
+    @run_publication.query_evaluation_time_matches(
+      time, admission, foreign_definition,
+    ),
   )
   assert_true(
     @run_publication.query_evaluation_time_value(time).value

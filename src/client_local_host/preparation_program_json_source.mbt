@@ -58,7 +58,7 @@ pub fn[I, P] begin_program_json_preparation(
   input : I,
   document : String,
   limits : @syntax.Limits,
-  source_path? : String = "<memory>",
+  source_path~ : String = "<memory>",
 ) -> Result[
   ClientProgramJsonPreparation[I, P],
   ClientProgramJsonPreparationIssue,
@@ -116,7 +116,7 @@ pub fn[I, P] begin_program_json_preparation(
 ///|
 pub fn[I, P] advance_program_json_preparation(
   owner : ClientProgramJsonPreparation[I, P],
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[@source.JsonSourcePreflightPoll, ClientProgramJsonPreparationIssue] {
   if quantum < 1 {
     return Err(Control(@source.JsonSourcePreflightIssue::InvalidQuantum))

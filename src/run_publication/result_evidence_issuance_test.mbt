@@ -17,7 +17,9 @@ test "Result evidence issuer binds exact output identities and canonical inputs"
     64,
     5,
   ).unwrap()
-  let derivation = @run_publication.result_ordering_derivation_contract(evidence)
+  let derivation = @run_publication.result_ordering_derivation_contract(
+    evidence,
+  )
   let ordering = @run_publication.result_ordering_evidence_contract(evidence)
   let derivation_wire = @run_publication.publication_contract_json(derivation)
   let ordering_wire = @run_publication.publication_contract_json(ordering)
@@ -150,7 +152,9 @@ test "complete Result Artifact is issued from bound evidence contracts" {
   assert_true(wire.contains("\"actual_row_count\":3"))
   assert_true(
     wire.contains(
-      "\"invocation_cid\":\"" + @run_publication.publication_contract_identity(invocation) + "\"",
+      "\"invocation_cid\":\"" +
+      @run_publication.publication_contract_identity(invocation) +
+      "\"",
     ),
   )
   let foreign_retention = @run_publication.seal_publication_contract(
@@ -321,7 +325,9 @@ test "local Result metadata geometry matches original evidence and Artifact emit
     ]
     assert_eq(geometry.length(), contracts.length())
     for index, original in contracts {
-      let (bytes, nodes, depth) = @run_publication.publication_contract_wire_usage(original).unwrap()
+      let (bytes, nodes, depth) = @run_publication.publication_contract_wire_usage(
+        original,
+      ).unwrap()
       let identity_field = ",\"" +
         @run_publication.publication_contract_identity_field(original) +
         "\":\"" +

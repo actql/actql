@@ -17,14 +17,14 @@ pub(all) enum ProgramDependencyIssue {
 struct ProgramDependencies {
   claims : ProgramClaims
   sources : Array[ProgramClaims]
-  work : Int
+  work : Int32
 }
 
 ///|
 pub fn collect_program_dependencies(
   sources : Array[ProgramClaims],
   limits : ClosureLimits,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[ProgramDependencies, ProgramDependencyIssue] {
   if max_work < 0 || limits.max_witnesses < 0 || limits.max_references < 0 {
     return Err(InvalidLimits)
@@ -36,9 +36,9 @@ pub fn collect_program_dependencies(
   let witnesses : Array[WireWitness] = []
   let proofs : Array[ProgramProofClaim] = []
   let prior_limits : Array[LimitClaim] = []
-  let indices : Map[String, Int] = Map([])
+  let indices : Map[String, Int32] = Map([])
   let proof_ids : Map[String, Bool] = Map([])
-  let limit_indices : Map[String, Int] = Map([])
+  let limit_indices : Map[String, Int32] = Map([])
   let mut entities = 0
   let mut arithmetic_references = 0
   let mut proof_references = 0
@@ -153,7 +153,7 @@ pub fn collect_program_dependencies(
     nodes += prior.nodes
     rebound.push({ ..prior, claims: arithmetic, minimum, })
   }
-  let bound : Array[Int?] = []
+  let bound : Array[Int32?] = []
   for witness in witnesses {
     if remaining == 0 {
       return Err(BudgetExceeded)
@@ -198,19 +198,19 @@ pub fn program_dependency_claims(v : ProgramDependencies) -> ProgramClaims {
 }
 
 ///|
-pub fn program_dependency_source_count(v : ProgramDependencies) -> Int {
+pub fn program_dependency_source_count(v : ProgramDependencies) -> Int32 {
   v.sources.length()
 }
 
 ///|
 pub fn program_dependency_source_at(
   v : ProgramDependencies,
-  index : Int,
+  index : Int32,
 ) -> ProgramClaims? {
   v.sources.get(index)
 }
 
 ///|
-pub fn program_dependency_work(v : ProgramDependencies) -> Int {
+pub fn program_dependency_work(v : ProgramDependencies) -> Int32 {
   v.work
 }

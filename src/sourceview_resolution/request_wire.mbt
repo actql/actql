@@ -11,9 +11,9 @@ pub(all) enum RequestWireIssue {
 /// The acquisition caller reserves the overlapping wire before calling here.
 pub fn parameterized_request_wire(
   request : ParameterizedRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RequestWireIssue] {
   parameterized_request_document(request, max_bytes, max_nodes, max_depth).map(
     @encode.document_text,
@@ -26,9 +26,9 @@ pub fn parameterized_request_wire(
 /// Request is performed after the original checked binding.
 pub fn parameterized_request_document(
   request : ParameterizedRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@encode.EncodedDocument, RequestWireIssue] {
   bound_request_fields_document(request.fields, max_bytes, max_nodes, max_depth)
 }
@@ -39,9 +39,9 @@ pub fn parameterized_request_document(
 /// funds one temporary field-reference array when there is more than one field.
 pub fn parameterized_request_canonical_document(
   request : ParameterizedRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@encode.EncodedDocument, RequestWireIssue] {
   canonical_request_fields_document(
     request.fields,
@@ -57,9 +57,9 @@ pub fn parameterized_request_canonical_document(
 /// request value, Host binding or capability is fabricated for this projection.
 pub fn parameterized_keyed_static_request_wire(
   request : ParameterizedKeyedRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RequestWireIssue] {
   parameterized_keyed_static_request_document(
     request, max_bytes, max_nodes, max_depth,
@@ -71,9 +71,9 @@ pub fn parameterized_keyed_static_request_wire(
 /// so a transport can embed it without a second field/Ref traversal.
 pub fn parameterized_keyed_static_request_document(
   request : ParameterizedKeyedRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@encode.EncodedDocument, RequestWireIssue] {
   canonical_request_fields_document(
     request.fields,
@@ -86,9 +86,9 @@ pub fn parameterized_keyed_static_request_document(
 ///|
 fn canonical_request_fields_document(
   original : Array[ParameterizedRequestField],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@encode.EncodedDocument, RequestWireIssue] {
   bound_request_fields_document(
     canonical_request_fields(original),
@@ -119,9 +119,9 @@ fn canonical_request_fields(
 /// checked-input allowance; the caller funds the variable document separately.
 pub fn parameterized_request_canonical_geometry(
   request : ParameterizedRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@encode.EncodingConstructionGeometry, RequestWireIssue] {
   let writer = @encode.construction_measuring_writer(
     max_bytes, max_nodes, max_depth,
@@ -148,9 +148,9 @@ pub fn parameterized_request_canonical_geometry(
 ///|
 fn bound_request_fields_document(
   fields : Array[ParameterizedRequestField],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@encode.EncodedDocument, RequestWireIssue] {
   let writer = @encode.writer(max_bytes, max_nodes, max_depth) catch {
     issue => return Err(Encoding(issue))

@@ -11,10 +11,10 @@ pub(all) enum SelectedPolicyIssue {
 ///|
 #derive(Eq, Debug)
 pub(all) struct SelectedPolicyUsage {
-  work : Int
-  text_bytes : Int
-  local_input_nodes : Int
-  policy_nodes : Int
+  work : Int32
+  text_bytes : Int32
+  local_input_nodes : Int32
+  policy_nodes : Int32
 }
 
 ///|
@@ -23,8 +23,8 @@ struct SelectedPolicyContext {
   capacity : @environment.Capacity
   lookup : @environment.LookupExecution
   usage : SelectedPolicyUsage
-  generated_bytes : Int
-  generated_nodes : Int
+  generated_bytes : Int32
+  generated_nodes : Int32
 }
 
 ///|
@@ -32,9 +32,9 @@ struct SelectedPolicyContext {
 pub fn bind_capacity_policy(
   context : ReconciledContexts,
   capacity : @environment.Capacity,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
-  max_policy_nodes~ : Int,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
+  max_policy_nodes~ : Int32,
 ) -> Result[SelectedPolicyContext, SelectedPolicyIssue] {
   if max_work < 0 || max_text_bytes < 0 || max_policy_nodes < 0 {
     return Err(InvalidLimits)
@@ -125,6 +125,6 @@ pub fn selected_policy_usage(v : SelectedPolicyContext) -> SelectedPolicyUsage {
 /// from policy admission and subsequent source identity hashing.
 pub fn selected_capacity_metadata_usage(
   v : SelectedPolicyContext,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   (v.generated_bytes, v.generated_nodes)
 }

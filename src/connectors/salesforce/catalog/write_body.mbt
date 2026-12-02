@@ -1,8 +1,8 @@
 ///|
 pub(all) struct WriteBodyLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -77,8 +77,8 @@ fn emit_write_cell(
   output : @encode.Writer,
   cursor : @decode.Cursor,
   field : FieldMetadata,
-  observed_source? : Bytes? = None,
-  value_output? : @encode.Writer? = None,
+  observed_source~ : Bytes? = None,
+  value_output~ : @encode.Writer? = None,
 ) -> Result[Unit, WriteBodyIssue] {
   let writers = match value_output {
     Some(value) => [output, value]

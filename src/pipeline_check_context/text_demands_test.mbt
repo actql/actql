@@ -12,7 +12,10 @@ fn consumer_bounds(steps : String) -> @pipeline_check_context.TextBoundsChecks {
     max_text_bytes=1000000,
     max_policy_nodes=100,
   ).unwrap()
-  let validation = @pipeline_check_context.prepare_expression_validation(selected, validation_limits()).unwrap()
+  let validation = @pipeline_check_context.prepare_expression_validation(
+    selected,
+    validation_limits(),
+  ).unwrap()
   @pipeline_check_context.check_text_bounds(
     @pipeline_check_context.check_patterns(validation, pattern_limits()).unwrap(),
     bound_limits(),
@@ -29,8 +32,13 @@ test "analytic aggregate filters precede coalesce demand but do not mask navigat
   assert_eq(@pipeline_check_context.text_bound_count(checked), 9)
   for i in 0..<@pipeline_check_context.text_bound_count(checked) {
     let entry = @pipeline_check_context.text_bound_at(checked, i).unwrap()
-    let req = @pipeline_check_context.validation_site_requirement(@pipeline_check_context.text_bound_site(entry))
-    let tests = @pipeline_check_context.text_bound_demand_tests(entry, max_tests=2).unwrap()
+    let req = @pipeline_check_context.validation_site_requirement(
+      @pipeline_check_context.text_bound_site(entry),
+    )
+    let tests = @pipeline_check_context.text_bound_demand_tests(
+      entry,
+      max_tests=2,
+    ).unwrap()
     if req.consumer == @pipeline.AnalyticArgument("b") {
       assert_true(req.filter is None)
       assert_eq(tests.length(), 0)
@@ -70,13 +78,18 @@ test "aggregate demand prefixes retain their own filter before local branches" {
   assert_eq(@pipeline_check_context.text_bound_count(checked), 9)
   for i in 0..<@pipeline_check_context.text_bound_count(checked) {
     let entry = @pipeline_check_context.text_bound_at(checked, i).unwrap()
-    let req = @pipeline_check_context.validation_site_requirement(@pipeline_check_context.text_bound_site(entry))
+    let req = @pipeline_check_context.validation_site_requirement(
+      @pipeline_check_context.text_bound_site(entry),
+    )
     let count = if req.consumer == @pipeline.AggregateArgument("a") {
       2
     } else {
       1
     }
-    let tests = @pipeline_check_context.text_bound_demand_tests(entry, max_tests=count).unwrap()
+    let tests = @pipeline_check_context.text_bound_demand_tests(
+      entry,
+      max_tests=count,
+    ).unwrap()
     assert_eq(tests.length(), count)
     assert_eq(tests[0].slot, req.filter.unwrap().slot)
     assert_eq(tests[0].node_index, 0)
@@ -106,15 +119,21 @@ test "aggregate demand prefixes retain their own filter before local branches" {
       )
     }
     assert_true(
-      @pipeline_check_context.text_bound_demand_tests(entry, max_tests=count - 1)
+      @pipeline_check_context.text_bound_demand_tests(
+        entry,
+        max_tests=count - 1,
+      )
       is Err(@typing.BudgetExceeded),
     )
     assert_true(
-      @pipeline_check_context.text_bound_demand_tests(entry, max_tests=-1) is Err(@typing.InvalidLimits),
+      @pipeline_check_context.text_bound_demand_tests(entry, max_tests=-1)
+      is Err(@typing.InvalidLimits),
     )
     tests.clear()
     assert_eq(
-      @pipeline_check_context.text_bound_demand_tests(entry, max_tests=count).unwrap().length(),
+      @pipeline_check_context.text_bound_demand_tests(entry, max_tests=count)
+      .unwrap()
+      .length(),
       count,
     )
   }
@@ -140,8 +159,13 @@ test "filter evaluation does not depend on its own result and false filters are 
   assert_eq(@pipeline_check_context.text_bound_count(checked), 9)
   for i in 0..<@pipeline_check_context.text_bound_count(checked) {
     let entry = @pipeline_check_context.text_bound_at(checked, i).unwrap()
-    let req = @pipeline_check_context.validation_site_requirement(@pipeline_check_context.text_bound_site(entry))
-    let tests = @pipeline_check_context.text_bound_demand_tests(entry, max_tests=1).unwrap()
+    let req = @pipeline_check_context.validation_site_requirement(
+      @pipeline_check_context.text_bound_site(entry),
+    )
+    let tests = @pipeline_check_context.text_bound_demand_tests(
+      entry,
+      max_tests=1,
+    ).unwrap()
     assert_eq(tests.length(), 1)
     if req.consumer is @pipeline.AggregateFilter(_) {
       assert_true(req.filter is None)
@@ -165,7 +189,10 @@ test "filter evaluation does not depend on its own result and false filters are 
     bound_limits(),
   ).unwrap()
   assert_eq(
-    @pipeline_check_context.text_bound_demand_tests(@pipeline_check_context.text_bound_at(plain, 0).unwrap(), max_tests=0)
+    @pipeline_check_context.text_bound_demand_tests(
+      @pipeline_check_context.text_bound_at(plain, 0).unwrap(),
+      max_tests=0,
+    )
     .unwrap()
     .length(),
     0,

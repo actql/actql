@@ -13,7 +13,7 @@ fn aggregate_signed_order_expected(positive : Bool) -> @program.Program {
 fn aggregate_signed_order_key_expected(
   key : String,
   declarations : String,
-  first_nulls? : String = "last",
+  first_nulls~ : String = "last",
 ) -> @program.Program {
   @program.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.pipe_slots\"," +

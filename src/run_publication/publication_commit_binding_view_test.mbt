@@ -5,7 +5,10 @@ test "commit binding view borrows original contract after bounded quantum prepar
     let work = commit_read_complete(fixture.preparation, quantum)
     let view = fixture.preparation.finish_view().unwrap()
     let binding = fixture.preparation.view_binding(view, 0).unwrap()
-    assert_eq(@run_publication.publication_contract_name(binding), "durable_result_binding")
+    assert_eq(
+      @run_publication.publication_contract_name(binding),
+      "durable_result_binding",
+    )
     assert_true(physical_equal(binding, fixture.originals[13]))
     assert_eq(fixture.preparation.view_count(view).unwrap(), 14)
     assert_true(

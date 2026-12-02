@@ -2,14 +2,14 @@
 // Borrow one input root. The fixed Hasher state/schedule/block, final digest,
 // Base64 encoding and transient allocation controls all fit in this original
 // RowWorkspace allowance. No input-sized copy or hash expansion is built.
-const SHA256_WORKSPACE_SLOTS : Int = 272
+const SHA256_WORKSPACE_SLOTS : Int32 = 272
 
 ///|
 priv struct Sha256Expression {
   expression : @lower.Expression
   input : Value
   hasher : @sha.Hasher
-  mut position : Int
+  mut position : Int32
 }
 
 ///|

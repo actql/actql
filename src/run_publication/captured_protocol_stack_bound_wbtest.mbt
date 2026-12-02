@@ -1,14 +1,14 @@
 ///|
 fn captured_protocol_rule_height(
   nodes : Array[ProtocolSchemaRule],
-  index : Int,
-  memo : Array[Int],
-) -> Int raise {
+  index : Int32,
+  memo : Array[Int32],
+) -> Int32 raise {
   assert_true(index >= 0 && index < nodes.length())
   if memo[index] > 0 {
     return memo[index]
   }
-  let children : Array[Int] = match nodes[index] {
+  let children : Array[Int32] = match nodes[index] {
     ArrayRule(item, _, _, _) => [item]
     TupleRule(items) | OneOfRule(items) | AnyOfRule(items) | AllOfRule(items) =>
       items
@@ -28,7 +28,7 @@ fn captured_protocol_rule_height(
     }
     // Pinned generated schema is a backward-reference DAG, not recursive data.
     assert_true(child < index)
-    height = Int::max(
+    height = Int32::max(
       height,
       1 + captured_protocol_rule_height(nodes, child, memo),
     )

@@ -4,7 +4,11 @@ test "optional derived alias preserves the existing budget with fused producers"
     "SELECT id FROM (SELECT 1 AS id UNION ALL SELECT CAST(NULL AS FLOAT64) UNION ALL SELECT 2 UNION ALL SELECT 1) WHERE id IS NOT NULL ORDER BY id DESC NULLS FIRST LIMIT 3",
     syntax_limits(),
   ).unwrap()
-  let p = @query_program.compile(q, { ..values_context(), inputs: [], }, construction_limits()).unwrap()
+  let p = @query_program.compile(
+    q,
+    { ..values_context(), inputs: [], },
+    construction_limits(),
+  ).unwrap()
   match
     @check.check_parsed(
       p,
@@ -42,7 +46,11 @@ test "named derived alias preserves the same predicate limit and budget" {
     "SELECT id FROM (SELECT 1 AS id UNION ALL SELECT CAST(NULL AS FLOAT64) UNION ALL SELECT 2 UNION ALL SELECT 1) chosen WHERE id IS NOT NULL ORDER BY id DESC NULLS FIRST LIMIT 3",
     syntax_limits(),
   ).unwrap()
-  let p = @query_program.compile(q, { ..values_context(), inputs: [], }, construction_limits()).unwrap()
+  let p = @query_program.compile(
+    q,
+    { ..values_context(), inputs: [], },
+    construction_limits(),
+  ).unwrap()
   match
     @check.check_parsed(
       p,

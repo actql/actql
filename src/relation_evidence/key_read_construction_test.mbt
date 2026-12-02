@@ -47,20 +47,33 @@ test "key constructor quantity retains original fields and singleton aliases wit
 
 ///|
 test "key quantity is not key admission and keeps original empty duplicate and nontext refusals" {
-  assert_true(@relation_evidence.primary_key_read_construction_inventory(0, 0, 0L) is Some(_))
-  assert_true(@relation_evidence.primary_key_read_construction_inventory(-1, 0, 0L) is None)
-  assert_true(@relation_evidence.primary_key_read_construction_inventory(1, -1, 0L) is None)
-  assert_true(@relation_evidence.primary_key_read_construction_inventory(1, 0, -1L) is None)
+  assert_true(
+    @relation_evidence.primary_key_read_construction_inventory(0, 0, 0L)
+    is Some(_),
+  )
+  assert_true(
+    @relation_evidence.primary_key_read_construction_inventory(-1, 0, 0L)
+    is None,
+  )
+  assert_true(
+    @relation_evidence.primary_key_read_construction_inventory(1, -1, 0L)
+    is None,
+  )
+  assert_true(
+    @relation_evidence.primary_key_read_construction_inventory(1, 0, -1L)
+    is None,
+  )
   let input = @carrier.relation(@carrier.unknown_rows())
   for
     (wire, expected) in [
       ("[]", @relation_evidence.IssueKind::EmptyKey),
       ("[\"x\",\"x\"]", @relation_evidence.IssueKind::DuplicateKeyField("x")),
     ] {
-    let result = @relation_evidence.declare_primary_key(key_quantity_cursor(wire), input, {
-      max_fields: 2,
-      max_name_bytes: 20,
-    })
+    let result = @relation_evidence.declare_primary_key(
+      key_quantity_cursor(wire),
+      input,
+      { max_fields: 2, max_name_bytes: 20, },
+    )
     match result {
       Err(issue) => assert_eq(issue.kind, expected)
       Ok(_) => fail("invalid key admitted")

@@ -36,13 +36,13 @@ fn funded_request_source_environment() -> (
 ///|
 fn funded_request_source_parent(
   wire : String,
-  limits? : @resources.LedgerLimits? = None,
+  limits~ : @resources.LedgerLimits? = None,
 ) -> (
   @resources.Ledger,
-  @resources.BackedExecutionLiveAccess[Ref[Int], Ref[Int], Array[Int]],
-  @resources.BackedPreparationAdmission[Array[Int]],
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  @resources.BackedExecutionLiveAccess[Ref[Int32], Ref[Int32], Array[Int32]],
+  @resources.BackedPreparationAdmission[Array[Int32]],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
 ) {
   let limits = limits.unwrap_or(
     client_local_preparation_initial_limits(client_local_resource_policy()).unwrap(),
@@ -66,8 +66,8 @@ let funded_request_source_pure_wire : String =
 
 ///|
 fn compile_funded_request_source(
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
   environment : @checked.CheckEnvironment,
   publication : String,
   selected : @source_publication.PreparedPublishedQueryEnvironment,
@@ -113,10 +113,14 @@ fn compile_funded_request_source(
 
 ///|
 fn close_funded_request_source(
-  access : @resources.BackedExecutionLiveAccess[Ref[Int], Ref[Int], Array[Int]],
-  initial : @resources.BackedPreparationAdmission[Array[Int]],
-  parent : ClientRequestPreparation[Array[Int]],
-  input : Array[Int],
+  access : @resources.BackedExecutionLiveAccess[
+    Ref[Int32],
+    Ref[Int32],
+    Array[Int32],
+  ],
+  initial : @resources.BackedPreparationAdmission[Array[Int32]],
+  parent : ClientRequestPreparation[Array[Int32]],
+  input : Array[Int32],
 ) -> Unit raise {
   let frame = @resources.backed_preparation_original_frame(initial, input).unwrap()
   assert_true(
@@ -344,11 +348,10 @@ test "funded Source Request failed parser retains original prefix and child unti
   let source = request_source_input_original(parent).unwrap()
   let (text, format, _, _) = request_source_input_parts(parent, input).unwrap()
   assert_true(
-    (Ok(
-      parse_request_query_syntax(parent, input, text, format),
-    ) catch {
+    (Ok(parse_request_query_syntax(parent, input, text, format)) catch {
       issue => Err(issue)
-    }) is Err(Frontend(_)),
+    })
+    is Err(Frontend(_)),
   )
   assert_true(parent.phase == QuerySyntaxFailed)
   let (known, _) = request_query_syntax_work(parent, input)
@@ -386,8 +389,7 @@ test "funded Source terminal refuses resolved nested ARRAY before body consumer"
     let (text, actual_format, declarations, _) = request_source_input_parts(
       parent, input,
     ).unwrap()
-    parse_request_query_syntax(parent, input, text, actual_format)
-    |> ignore
+    parse_request_query_syntax(parent, input, text, actual_format) |> ignore
     lower_request_published_query(
       parent,
       input,
@@ -412,9 +414,10 @@ test "funded Source terminal refuses resolved nested ARRAY before body consumer"
     ) catch {
       issue => Err(issue)
     }
-    guard finished is Err(
-      Preparation(SourceInput(Source(@publication_host.ArrayProfile(_))))
-    ) else {
+    guard finished
+      is Err(
+        Preparation(SourceInput(Source(@publication_host.ArrayProfile(_)))),
+      ) else {
       fail("funded Source terminal skipped checked ARRAY profile: " + format)
     }
     assert_true(

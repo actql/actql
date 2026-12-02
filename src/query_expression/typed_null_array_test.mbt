@@ -32,10 +32,11 @@ test "typed NULL ARRAY does not claim general array conversion or erase budget r
     )
   }
   assert_true(
-    @query_expression.lower(fixture("CAST(((NULL)) AS ARRAY<INT64>)"), _ => None, {
-      ..limits(),
-      max_work: 0,
-    })
+    @query_expression.lower(
+      fixture("CAST(((NULL)) AS ARRAY<INT64>)"),
+      _ => None,
+      { ..limits(), max_work: 0, },
+    )
     is Err({ issue: WorkLimit, .. }),
   )
 }

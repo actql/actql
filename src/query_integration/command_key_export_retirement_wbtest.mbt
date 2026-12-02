@@ -122,7 +122,7 @@ test "Host key continuation completes whole traversal and private cleanup before
   assert_true(
     @strategy.step_captured_effect_command_key_validation(key, 0)
     is Err(
-      @strategy.CapturedEffectCommandKeyIssue::Control(@bounded.InvalidQuantum)
+      @strategy.CapturedEffectCommandKeyIssue::Control(@bounded.InvalidQuantum),
     ),
   )
   let mut done = false

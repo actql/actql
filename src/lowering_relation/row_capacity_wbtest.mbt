@@ -2,8 +2,8 @@
 fn intrinsic_join_row_bound_fixture(
   kind : @join.Kind,
   guard_value : @join.Guard?,
-  inputs : Array[Int],
-) -> Int? {
+  inputs : Array[Int32],
+) -> Int32? {
   collect_node_cardinality_inputs(inputs.length(), index => inputs.get(index)).bind(facts => {
       intrinsic_join_row_bound(kind, guard_value, facts)
     },
@@ -41,11 +41,11 @@ test "intrinsic joins account for unmatched rows and empty sides" {
     )
     assert_eq(
       intrinsic_join_row_bound_fixture(@join.Left, None, [left, right]),
-      Some(left * Int::max(1, right)),
+      Some(left * Int32::max(1, right)),
     )
     assert_eq(
       intrinsic_join_row_bound_fixture(@join.Right, None, [left, right]),
-      Some(Int::max(1, left) * right),
+      Some(Int32::max(1, left) * right),
     )
     assert_eq(
       intrinsic_join_row_bound_fixture(@join.Semi, None, [left, right]),

@@ -21,9 +21,9 @@ pub(all) enum JobIssue {
 
 ///|
 pub(all) struct JobResponseLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -97,7 +97,7 @@ pub fn prepare_job_start_request(
   api_version : String,
   site_id : String,
   target_id : String,
-  max_path_bytes : Int,
+  max_path_bytes : Int32,
 ) -> Result[JobStartRequest, JobIssue] {
   if max_path_bytes <= 0 {
     return Err(InvalidLimits)
@@ -247,7 +247,7 @@ fn job_object(
 // transport/Effect owner still owns response loss, persistence and Unknown.
 pub fn admit_started_job(
   request : JobStartRequest,
-  http_status : Int,
+  http_status : Int32,
   bytes : Bytes,
   limits : JobResponseLimits,
 ) -> Result[StartedJob, JobIssue] {
@@ -305,7 +305,7 @@ pub fn started_job_response_sha256(job : StartedJob) -> String {
 // This API takes only the original admitted response, not a caller's new id.
 pub fn job_lookup_path(
   job : StartedJob,
-  max_path_bytes : Int,
+  max_path_bytes : Int32,
 ) -> Result[String, JobIssue] {
   if max_path_bytes <= 0 {
     return Err(InvalidLimits)
@@ -328,7 +328,7 @@ pub fn job_lookup_path(
 // job-type-specific finish semantics (including Bridge refresh exceptions).
 pub fn admit_job_lookup_observation(
   job : StartedJob,
-  http_status : Int,
+  http_status : Int32,
   bytes : Bytes,
   limits : JobResponseLimits,
 ) -> Result[JobLookupObservation, JobIssue] {

@@ -19,7 +19,7 @@ fn published_store_input_originals() -> @stage_results.EffectCommandInputs {
 ///|
 fn published_store_issued_target(
   live : Ref[Bool],
-  kind? : String = "file",
+  kind~ : String = "file",
 ) -> @value.CheckedValue {
   let wire = command_row_target().replace(old="crm/account", new=kind)
   let source = @source.parse_json_bytes(
@@ -62,7 +62,9 @@ test "published STORE projects only the original issued target without a query t
   ).unwrap()
   let live = Ref(true)
   let checked = published_store_issued_target(live)
-  let original = @stage_results.bind_effect_published_store_target(binding, pair, checked).unwrap()
+  let original = @stage_results.bind_effect_published_store_target(
+    binding, pair, checked,
+  ).unwrap()
   let row = effect_plan_test_row("{\"amount\":1}")
   let expected_target = command_row_target().replace(
     old="crm/account",
@@ -126,7 +128,9 @@ test "published STORE projects only the original issued target without a query t
     WorkLimit,
   )
   live.val = false
-  assert_false(@stage_results.effect_published_store_target_current(original, binding))
+  assert_false(
+    @stage_results.effect_published_store_target_current(original, binding),
+  )
   assert_eq(
     @stage_results.project_effect_command_row(
       binding,
@@ -159,11 +163,17 @@ test "published STORE refuses a foreign occurrence or equal pair and never upgra
   ).unwrap()
   let checked = published_store_issued_target(Ref(true))
   assert_true(
-    @stage_results.bind_effect_published_store_target(first, second_pair, checked)
+    @stage_results.bind_effect_published_store_target(
+      first, second_pair, checked,
+    )
     is Err(ForeignBinding),
   )
-  let original = @stage_results.bind_effect_published_store_target(first, pair, checked).unwrap()
-  assert_false(@stage_results.effect_published_store_target_current(original, second))
+  let original = @stage_results.bind_effect_published_store_target(
+    first, pair, checked,
+  ).unwrap()
+  assert_false(
+    @stage_results.effect_published_store_target_current(original, second),
+  )
   assert_eq(
     @stage_results.project_effect_command_row(
       second,
@@ -177,7 +187,10 @@ test "published STORE refuses a foreign occurrence or equal pair and never upgra
     ).unwrap_err(),
     InvalidTargetOriginal,
   )
-  let foreign = @stage_results.effect_command_input_at(published_store_input_originals(), 0).unwrap()
+  let foreign = @stage_results.effect_command_input_at(
+    published_store_input_originals(),
+    0,
+  ).unwrap()
   let foreign_pair = @stage_results.effect_command_target_store_binding(
     @stage_results.effect_command_input_target(foreign),
   ).unwrap()
@@ -188,10 +201,15 @@ test "published STORE refuses a foreign occurrence or equal pair and never upgra
     ),
   )
   assert_true(
-    @stage_results.bind_effect_published_store_target(first, foreign_pair, checked)
+    @stage_results.bind_effect_published_store_target(
+      first, foreign_pair, checked,
+    )
     is Err(ForeignBinding),
   )
-  let field = @stage_results.effect_command_input_at(command_row_binding("{}", "{}"), 0).unwrap()
+  let field = @stage_results.effect_command_input_at(
+    command_row_binding("{}", "{}"),
+    0,
+  ).unwrap()
   assert_true(
     @stage_results.bind_effect_published_store_target(field, pair, checked)
     is Err(ForeignBinding),

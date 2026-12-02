@@ -2,7 +2,10 @@
 test "collect existing Results without reissuing publication owners" {
   let operations = prepared("{\"from\":\"rows\",\"fields\":[\"amount\"]}")
   let original = @stage_results.check(operations, limits()).unwrap()
-  let stages = [@stage_results.stage_at(original, 0).unwrap(), @stage_results.stage_at(original, 1).unwrap()]
+  let stages = [
+    @stage_results.stage_at(original, 0).unwrap(),
+    @stage_results.stage_at(original, 1).unwrap(),
+  ]
   let used = @stage_results.usage(original)
   let exact : @stage_results.CollectionLimits = {
     max_work: used.work,
@@ -12,10 +15,15 @@ test "collect existing Results without reissuing publication owners" {
   }
   let collected = @stage_results.collect_checked(operations, stages, exact).unwrap()
   assert_eq(@stage_results.usage(collected), used)
-  assert_true(physical_equal(@stage_results.stage_at(collected, 0).unwrap(), stages[0]))
-  assert_true(physical_equal(@stage_results.stage_at(collected, 1).unwrap(), stages[1]))
   assert_true(
-    @stage_results.collect_checked(operations, [stages[0]], exact) is Err(StageCountMismatch),
+    physical_equal(@stage_results.stage_at(collected, 0).unwrap(), stages[0]),
+  )
+  assert_true(
+    physical_equal(@stage_results.stage_at(collected, 1).unwrap(), stages[1]),
+  )
+  assert_true(
+    @stage_results.collect_checked(operations, [stages[0]], exact)
+    is Err(StageCountMismatch),
   )
   assert_true(
     @stage_results.collect_checked(operations, [stages[1], stages[0]], exact)
@@ -29,11 +37,15 @@ test "collect existing Results without reissuing publication owners" {
       { ..exact, max_results: exact.max_results - 1, },
     ] {
     assert_true(
-      @stage_results.collect_checked(operations, stages, caps) is Err(BudgetExceeded(1)),
+      @stage_results.collect_checked(operations, stages, caps)
+      is Err(BudgetExceeded(1)),
     )
   }
   assert_true(
-    @stage_results.collect_checked(operations, stages, { ..exact, max_work: -1, })
+    @stage_results.collect_checked(operations, stages, {
+      ..exact,
+      max_work: -1,
+    })
     is Err(InvalidLimits),
   )
   // Same pipeline, but another stage's source Results, is not the declared map.
@@ -48,5 +60,7 @@ test "collect existing Results without reissuing publication owners" {
   )
   let retained = stages[1]
   stages.clear()
-  assert_true(physical_equal(@stage_results.stage_at(collected, 1).unwrap(), retained))
+  assert_true(
+    physical_equal(@stage_results.stage_at(collected, 1).unwrap(), retained),
+  )
 }

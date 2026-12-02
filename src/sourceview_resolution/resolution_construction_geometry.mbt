@@ -4,19 +4,19 @@
 /// not inspected. This is not semantic selection, a partial Resolved or Allow.
 #derive(Eq, Debug)
 pub(all) struct ResolutionConstructionGeometry {
-  inputs : Int
-  views : Int
-  inherited_work : Int
-  candidate_inputs : Int
-  candidate_views : Int
-  max_view_fields : Int
-  max_declaration_fields : Int
+  inputs : Int32
+  views : Int32
+  inherited_work : Int32
+  candidate_inputs : Int32
+  candidate_views : Int32
+  max_view_fields : Int32
+  max_declaration_fields : Int32
   identity_utf16 : Int64
-  max_identity_utf16 : Int
-  max_connector_utf16 : Int
-  max_view_utf16 : Int
+  max_identity_utf16 : Int32
+  max_connector_utf16 : Int32
+  max_view_utf16 : Int32
   reference_utf16 : Int64
-  max_reference_utf16 : Int
+  max_reference_utf16 : Int32
   inspection_work : Int64
 }
 
@@ -32,7 +32,7 @@ fn resolution_quantity_text_size(
   root : @decode.Cursor,
   name : String,
   scan : ResolutionQuantityScan,
-) -> Int {
+) -> Int32 {
   scan.visits += 1L
   for i in 0..<@decode.object_length(root).unwrap() {
     scan.visits += 2L
@@ -101,19 +101,19 @@ pub fn observe_resolution_construction_geometry(
         }
         remaining -= fields + 1
         candidate_views += 1
-        view_fields = Int::max(view_fields, fields)
+        view_fields = Int32::max(view_fields, fields)
         let connector = resolution_quantity_text_size(
           root, "connector_id", scan,
         )
         let view = resolution_quantity_text_size(root, "view_id", scan)
         let cid = resolution_quantity_text_size(root, "contract_cid", scan)
         identity += connector.to_int64() + view.to_int64() + cid.to_int64()
-        max_identity = Int::max(
+        max_identity = Int32::max(
           max_identity,
-          Int::max(connector, Int::max(view, cid)),
+          Int32::max(connector, Int32::max(view, cid)),
         )
-        max_connector = Int::max(max_connector, connector)
-        max_view = Int::max(max_view, view)
+        max_connector = Int32::max(max_connector, connector)
+        max_view = Int32::max(max_view, view)
         scan.visits += 1L
         let policy = @environment.source_view_data_policy(
           @environment.source_view_policy(
@@ -123,17 +123,17 @@ pub fn observe_resolution_construction_geometry(
         )
         let length = @environment.data_policy_source(policy).length()
         references += length.to_int64()
-        max_reference = Int::max(max_reference, length)
+        max_reference = Int32::max(max_reference, length)
       }
       if candidate_views == view_count {
         // One original declaration visit is charged before any selection or
         // failure-only explicit-view index. No request/meta body is inspected.
-        candidate_inputs = Int::min(input_count, remaining)
+        candidate_inputs = Int32::min(input_count, remaining)
         for i in 0..<candidate_inputs {
           scan.visits += 1L
           let declaration = @inputs.at(inputs, i).unwrap()
           if declaration.view is Some(_) {
-            declaration_fields = Int::max(
+            declaration_fields = Int32::max(
               declaration_fields,
               @decode.object_length(declaration.source).unwrap(),
             )

@@ -73,7 +73,11 @@ fn check_join_current_row(
     Rejected(error) => raise @check.diagnostic_cause(error)
     _ => fail("the current-row script retains the ordinary closed inputs")
   }
-  let actual = @query_program.compile(query, join_order_context(), construction_limits()).unwrap()
+  let actual = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(semantic(actual), semantic(expected))
 }
 

@@ -13,7 +13,7 @@ struct ResidentTransfer {
 fn selected_resident_import(
   run : CapturedDAG,
   env : ResidentEnvironment,
-  producer : Int,
+  producer : Int32,
 ) -> Result[ResidentImportEstimate, RunIssue] {
   guard next_captured_task(run) is Some(task) &&
     run.strategy is Some(revision) &&

@@ -6,11 +6,11 @@
 pub fn hubspot_project_properties(
   bytes : Bytes,
   original_object_type : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_properties : Int,
-  max_name_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_properties : Int32,
+  max_name_units : Int32,
 ) -> Result[@catalog.PropertyCatalog, @catalog.PropertyIssue] {
   @catalog.project_properties(bytes, original_object_type, {
     max_bytes,
@@ -27,11 +27,11 @@ pub fn hubspot_prepare_property_response_source(
   bytes : Bytes,
   path : String,
   object_type : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_properties : Int,
-  max_name_units : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_properties : Int32,
+  max_name_units : Int32,
 ) -> Result[@catalog.PropertyResponseSource, @catalog.PropertyIssue] {
   @catalog.prepare_property_response_source(bytes, path, object_type, {
     max_bytes,
@@ -46,7 +46,7 @@ pub fn hubspot_prepare_property_response_source(
 #export_name("hubspotPropertyResponseSourceGeometryData")
 pub fn hubspot_property_response_source_geometry_data(
   prepared : Result[@catalog.PropertyResponseSource, @catalog.PropertyIssue],
-) -> Array[Int] {
+) -> Array[Int32] {
   @catalog.property_response_source_geometry_data(prepared)
 }
 
@@ -73,7 +73,7 @@ pub fn hubspot_retire_property_response_source(
 pub fn hubspot_recheck_property_catalog(
   original : @catalog.PropertyCatalog,
   current : @catalog.PropertyCatalog,
-  max_properties : Int,
+  max_properties : Int32,
 ) -> Result[Unit, @catalog.PropertyIssue] {
   @catalog.recheck_property_catalog(original, current, max_properties)
 }
@@ -92,14 +92,14 @@ pub fn hubspot_project_object_page(
   bytes : Bytes,
   catalog : @catalog.PropertyCatalog,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_columns : Int,
-  max_cursor_units : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_columns : Int32,
+  max_cursor_units : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
 ) -> Result[@catalog.ObjectPage, @catalog.ObjectPageIssue] {
   @catalog.project_object_page(bytes, catalog, names, {
     max_bytes,
@@ -117,9 +117,9 @@ pub fn hubspot_project_object_page(
 #export_name("hubspotObjectPageRowsWire")
 pub fn hubspot_object_page_rows_wire(
   page : @catalog.ObjectPage,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.ObjectPageIssue] {
   @catalog.encode_object_page_rows(page, max_bytes, max_nodes, max_depth)
 }
@@ -128,7 +128,7 @@ pub fn hubspot_object_page_rows_wire(
 #export_name("hubspotObjectPageProgress")
 pub fn hubspot_object_page_progress(
   page : @catalog.ObjectPage,
-) -> (Int, String) {
+) -> (Int32, String) {
   // The page codec rejects empty cursors. Only an exhausted page projects "".
   (@catalog.object_page_row_count(page), page.next_after.unwrap_or(""))
 }

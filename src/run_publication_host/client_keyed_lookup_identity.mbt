@@ -18,9 +18,9 @@ struct ClientKeyedLookupRequestIdentity {
 /// provider response.
 pub fn client_keyed_lookup_request_identity(
   lookup : ClientKeyedLookupInput,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedLookupRequestIdentity, ClientKeyedRequestIssue] {
   if client_keyed_lookup_input_identity(lookup) is None ||
     lookup.pending_history is Some(_) {
@@ -37,12 +37,12 @@ pub fn client_keyed_lookup_request_identity(
 ///|
 fn build_client_keyed_lookup_request_identity(
   lookup : ClientKeyedLookupInput,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   retain_order : Bool,
 ) -> Result[
-  (ClientKeyedLookupRequestIdentity, Array[Int]),
+  (ClientKeyedLookupRequestIdentity, Array[Int32]),
   ClientKeyedRequestIssue,
 ] {
   let template = @acquisition.keyed_join_request(
@@ -194,13 +194,13 @@ pub fn client_keyed_lookup_request_identity_parts(
 /// the returned tuple order alone is never evidence of response admission.
 pub fn finish_client_keyed_lookup_publication_input(
   lookup : ClientKeyedLookupInput,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  retain_body? : Bool = false,
-  native_completion? : (String, Int64)? = None,
-  generic_completion? : (String, Int, Int, Int)? = None,
-  defer_catalog? : Bool = false,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  retain_body~ : Bool = false,
+  native_completion~ : (String, Int64)? = None,
+  generic_completion~ : (String, Int32, Int32, Int32)? = None,
+  defer_catalog~ : Bool = false,
 ) -> Result[@execution.SuppliedRelationRead, ClientKeyedRequestIssue] {
   if (native_completion is Some(_) || generic_completion is Some(_)) &&
     !retain_body {
@@ -305,11 +305,11 @@ pub fn finish_client_keyed_lookup_publication_input(
 ///|
 fn prepare_keyed_lookup_request_metadata(
   lookup : ClientKeyedLookupInput,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
-  (ClientKeyedLookupRequestIdentity, Array[Int]),
+  (ClientKeyedLookupRequestIdentity, Array[Int32]),
   ClientKeyedRequestIssue,
 ] {
   guard lookup.input is Some(input) else {
@@ -424,9 +424,9 @@ fn prepare_keyed_lookup_request_metadata(
 /// transport/batch/activation owners still have to bind their actual history.
 pub fn finish_client_keyed_lookup_request_plan(
   lookup : ClientKeyedLookupInput,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientKeyedLookupRequestIdentity, ClientKeyedRequestIssue] {
   guard !lookup.closed &&
     !lookup.growing &&
@@ -496,10 +496,10 @@ pub fn client_keyed_lookup_planned_request_identity(
 /// are DATA only; the owning Run must fund them before encoding. Share the same
 /// quote between keyed metadata and ordinary whole-Source Model evidence.
 pub fn client_protocol_metadata_construction_bytes(
-  max_bytes : Int,
+  max_bytes : Int32,
   slots : Int64,
-  extra_controls? : Int64 = 0L,
-  copies? : Int = 1,
+  extra_controls~ : Int64 = 0L,
+  copies~ : Int32 = 1,
 ) -> (Int64, Int64)? {
   guard copies > 0 &&
     @execution.checked_preparation_add_product(
@@ -521,10 +521,10 @@ pub fn client_protocol_metadata_construction_bytes(
 ///|
 fn grow_keyed_lookup_protocol_metadata(
   lookup : ClientKeyedLookupInput,
-  max_bytes : Int,
+  max_bytes : Int32,
   slots : Int64,
-  extra_controls? : Int64 = 0L,
-  copies? : Int = 1,
+  extra_controls~ : Int64 = 0L,
+  copies~ : Int32 = 1,
 ) -> Result[KeyedProtocolConstruction, ClientKeyedRequestIssue] {
   if lookup.closed || lookup.growing || lookup.left.lookup_issue is Some(_) {
     return Err(Assembly("unavailable_protocol_construction"))
@@ -594,8 +594,8 @@ fn publication_protocol_extent_cost(
 ///|
 fn keyed_dependency_body_extent_cost(
   body : @publication.CapturedEffectDependencyBody,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Int64, ClientKeyedRequestIssue] {
   let (tree, controls, text) = match
     @publication.captured_effect_dependency_body_representation_extent(
@@ -625,12 +625,12 @@ fn keyed_dependency_body_extent_cost(
 fn finish_keyed_lookup_protocol_metadata(
   lookup : ClientKeyedLookupInput,
   phase : KeyedProtocolConstruction,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
   contracts : Array[@publication.PublicationContract],
-  evidence? : Array[@publication.RunEvidenceValue] = [],
-  texts? : Array[String] = [],
-  dependencies? : KeyedProtocolDependencies = NoDependencies,
+  evidence~ : Array[@publication.RunEvidenceValue] = [],
+  texts~ : Array[String] = [],
+  dependencies~ : KeyedProtocolDependencies = NoDependencies,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   if !physical_equal(phase.lookup, lookup) {
     return Err(Assembly("foreign_protocol_construction"))

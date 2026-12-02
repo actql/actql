@@ -12,7 +12,7 @@ struct InstalledArenaHost {
   mut acquisition_issue : @bootstrap.NativeBootstrapIssue?
   mut closing : Bool
   mut closed : Bool
-  domain_record_limit : Int
+  domain_record_limit : Int32
   domains : Array[InstalledArenaDomain]
   mut local_host_resources : InstalledArenaLocalHostResources?
 }
@@ -28,8 +28,8 @@ pub fn prepare_installed_arena_host(
   bytes : Int64,
   limits : @resources.LedgerLimits,
   control_envelope_bytes : Int64,
-  journal_shared_wal_bytes? : Int64 = 0L,
-  publication_shared_wal_bytes? : Int64 = 0L,
+  journal_shared_wal_bytes~ : Int64 = 0L,
+  publication_shared_wal_bytes~ : Int64 = 0L,
 ) -> Result[InstalledArenaHost, @bootstrap.NativeBootstrapIssue] {
   let host : InstalledArenaHost = {
     source,
@@ -79,7 +79,7 @@ pub fn InstalledArenaHost::acquire(
 /// installation authority; its separate lifetime/funding remains with caller.
 pub fn InstalledArenaHost::acquire_fd(
   self : InstalledArenaHost,
-  fd : Int,
+  fd : Int32,
 ) -> Result[Unit, @bootstrap.NativeBootstrapIssue] {
   if fd < 0 {
     return Err(@bootstrap.Unavailable)
@@ -90,7 +90,7 @@ pub fn InstalledArenaHost::acquire_fd(
 ///|
 fn InstalledArenaHost::acquire_original(
   self : InstalledArenaHost,
-  fd : Int?,
+  fd : Int32?,
 ) -> Result[Unit, @bootstrap.NativeBootstrapIssue] {
   if self.closing || self.closed {
     return Err(@bootstrap.Closing)

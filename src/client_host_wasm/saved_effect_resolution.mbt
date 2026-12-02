@@ -1,8 +1,8 @@
 ///|
-const SAVED_EFFECT_RESOLUTION_PROOF_KIND : Int = 16
+const SAVED_EFFECT_RESOLUTION_PROOF_KIND : Int32 = 16
 
 ///|
-const SAVED_EFFECT_RESOLUTION_PROOF_MAX : Int = 16384
+const SAVED_EFFECT_RESOLUTION_PROOF_MAX : Int32 = 16384
 
 ///|
 priv struct SavedEffectResolutionInput {
@@ -63,9 +63,9 @@ fn prepare_saved_effect_resolution_proof(
   capacity : @resources.CapacityReservation,
   input : SavedEffectResolutionInput,
   review : @host.ClientEffectSavedReviewConfirmation,
-  check : () -> Result[Unit, Int],
-  fund : (Int, Int, Int) -> Result[Unit, Int],
-) -> Result[Bytes, Int] {
+  check : () -> Result[Unit, Int32],
+  fund : (Int32, Int32, Int32) -> Result[Unit, Int32],
+) -> Result[Bytes, Int32] {
   let control = configuration.tuple
   let limits : @checkpoint.WireLimits = {
     max_wire_bytes: 65536,
@@ -160,7 +160,7 @@ fn prepare_saved_effect_resolution_proof(
 fn saved_effect_resolution_proof_wire(
   selection : @host.ClientLocalEffectApprovalSelection,
   challenge : @host.ClientEffectResolutionProofChallenge,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   let (actor, resolution, approval) = challenge.proofs()
   try {
     let writer = @encode.writer(SAVED_EFFECT_RESOLUTION_PROOF_MAX, 40, 4)
@@ -201,7 +201,7 @@ fn produce_saved_effect_resolution_proof(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   if record.invoked || record.output_closed {
     return -33
   }
@@ -225,7 +225,7 @@ fn validate_saved_effect_resolution_proof(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard record.append_plan is EffectProof(proof) &&
     configuration.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(current) else {

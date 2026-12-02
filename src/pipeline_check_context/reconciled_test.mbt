@@ -16,13 +16,25 @@ test "schema-aware registrations connect all stages and actual Result imports" {
     max_text_bytes=1000000,
     max_local_input_nodes=100000,
   ).unwrap()
-  assert_true(physical_equal(@pipeline_check_context.reconciled_wiring(result), wired))
-  assert_true(physical_equal(@pipeline_check_context.reconciled_snapshots(result), snapshots))
+  assert_true(
+    physical_equal(@pipeline_check_context.reconciled_wiring(result), wired),
+  )
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.reconciled_snapshots(result),
+      snapshots,
+    ),
+  )
   assert_true(@pipeline_check_context.reconciled_sourceviews(result) is None)
-  assert_true(@pipeline_check_context.reconciled_sourceview_stage(result, 0) is None)
+  assert_true(
+    @pipeline_check_context.reconciled_sourceview_stage(result, 0) is None,
+  )
   for i in 0..<2 {
     assert_true(
-      physical_equal(@pipeline_check_context.reconciled_local_at(result, i).unwrap(), locals[i]),
+      physical_equal(
+        @pipeline_check_context.reconciled_local_at(result, i).unwrap(),
+        locals[i],
+      ),
     )
   }
   let used = @pipeline_check_context.reconciled_usage(result)
@@ -153,7 +165,12 @@ test "schema-aware registrations connect all stages and actual Result imports" {
   )
   let first = locals[0]
   locals.clear()
-  assert_true(physical_equal(@pipeline_check_context.reconciled_local_at(result, 0).unwrap(), first))
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.reconciled_local_at(result, 0).unwrap(),
+      first,
+    ),
+  )
   assert_true(@pipeline_check_context.reconciled_local_at(result, -1) is None)
   assert_true(@pipeline_check_context.reconciled_local_at(result, 2) is None)
 }

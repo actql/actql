@@ -4,8 +4,8 @@ pub(all) enum CapturedTaskContinuationIssue {
   StalePause
   WorkLimit
   InvalidCut
-  MissingCompletion(Int)
-  MissingOutput(Int)
+  MissingCompletion(Int32)
+  MissingOutput(Int32)
   OutputCapacity
   OutputEncoding
   OutputRefused
@@ -25,9 +25,9 @@ priv enum ContinuationTaskSelection {
 /// inventory, not row data, a stop acknowledgement or a recovery claim.
 struct CapturedTaskContinuation {
   loan : CapturedTaskBoundary
-  revision : Int
-  start_revision : Int
-  next_task : Int
+  revision : Int32
+  start_revision : Int32
+  next_task : Int32
   mut inventory : FixedArray[ContinuationTaskSelection]?
 }
 
@@ -35,8 +35,8 @@ struct CapturedTaskContinuation {
 fn task_continuation_current(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
-  revision : Int,
-  generation : Int,
+  revision : Int32,
+  generation : Int32,
 ) -> Bool {
   revision >= 2 &&
   generation > 0 &&
@@ -53,7 +53,7 @@ fn task_continuation_current(
 }
 
 ///|
-fn task_continuation_bytes(tasks : Int) -> Int64 {
+fn task_continuation_bytes(tasks : Int32) -> Int64 {
   // One array entry per task, the read wrapper and inventory, and the
   // simultaneously live scalar projections and result/error carriers.
   captured_boundary_read_bytes +
@@ -76,10 +76,10 @@ fn task_continuation_bytes(tasks : Int) -> Int64 {
 pub fn read_captured_task_continuation(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
-  revision : Int,
-  generation : Int,
-  max_work : Int,
-  visitor_backing? : Int64 = 0L,
+  revision : Int32,
+  generation : Int32,
+  max_work : Int32,
+  visitor_backing~ : Int64 = 0L,
 ) -> Result[CapturedTaskContinuation, CapturedTaskContinuationIssue] {
   guard task_continuation_current(run, hooks, revision, generation) &&
     hooks.committed is Some(record) &&
@@ -141,9 +141,9 @@ fn select_task_continuation(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
   loan : CapturedTaskBoundary,
-  revision : Int,
-  generation : Int,
-  tasks : Int,
+  revision : Int32,
+  generation : Int32,
+  tasks : Int32,
 ) -> Result[CapturedTaskContinuation, CapturedTaskContinuationIssue] {
   let control = hooks.control.unwrap()
   let graph = run.graph
@@ -223,7 +223,7 @@ fn select_task_continuation(
 ///|
 fn continuation_has_output(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   target : @pipeline.Target,
 ) -> Bool {
   run.lifetimes[task].live &&
@@ -260,7 +260,7 @@ fn task_continuation_inventory(
 pub fn captured_task_continuation_position(
   run : CapturedDAG,
   cut : CapturedTaskContinuation,
-) -> (Int, Int, Int, Int, Int)? {
+) -> (Int32, Int32, Int32, Int32, Int32)? {
   guard task_continuation_inventory(run, cut) is Some(inventory) else {
     return None
   }
@@ -281,8 +281,8 @@ pub fn captured_task_continuation_position(
 pub fn captured_task_continuation_completion(
   run : CapturedDAG,
   cut : CapturedTaskContinuation,
-  task : Int,
-) -> (Int, Int, Bool)? {
+  task : Int32,
+) -> (Int32, Int32, Bool)? {
   guard task_continuation_inventory(run, cut) is Some(inventory) &&
     task >= 0 &&
     task < inventory.length() &&
@@ -317,7 +317,7 @@ priv struct CapturedContinuationOutputRead {
   cut : CapturedTaskContinuation
   loan : CapturedTaskBoundary
   run : CapturedDAG
-  task : Int
+  task : Int32
   pin : CapturedContinuationOutputPin
   authorize : () -> Bool
   mut checking : Bool
@@ -375,7 +375,7 @@ fn check_continuation_output(read : CapturedContinuationOutputRead) -> Bool {
 pub fn[T] with_captured_task_continuation_output(
   run : CapturedDAG,
   cut : CapturedTaskContinuation,
-  task : Int,
+  task : Int32,
   completed : @execution.ManagedCompletedOutput[T],
   original : @execution.CompletedOutput,
   authorize : () -> Bool,
@@ -407,7 +407,7 @@ let captured_continuation_output_read_bytes : Int64 = captured_boundary_read_byt
 fn[T] with_task_continuation_output(
   run : CapturedDAG,
   cut : CapturedTaskContinuation,
-  task : Int,
+  task : Int32,
   completed : @execution.ManagedCompletedOutput[T],
   original : @execution.CompletedOutput,
   authorize : () -> Bool,
@@ -470,7 +470,7 @@ fn with_task_continuation_output_boundary(
 fn[T] read_task_continuation_managed(
   run : CapturedDAG,
   cut : CapturedTaskContinuation,
-  task : Int,
+  task : Int32,
   target : @pipeline.Target,
   completed : @execution.ManagedCompletedOutput[T],
   loan : CapturedTaskBoundary,
@@ -511,7 +511,7 @@ fn[T] read_task_continuation_managed(
 fn with_task_continuation_materialized_output(
   run : CapturedDAG,
   cut : CapturedTaskContinuation,
-  task : Int,
+  task : Int32,
   authorize : () -> Bool,
   backing : Int64,
   visit : (@execution.CompletedOutput, () -> Bool, CapturedTaskBoundary) -> Unit,

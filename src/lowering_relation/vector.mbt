@@ -3,7 +3,7 @@
 /// Runtime layout and storage choices do not enter this view.
 struct PreparedVector {
   node : PreparedNode
-  step : Int
+  step : Int32
   params : PreparedVectorParams
   expansion : Array[PreparedVectorExpansionNode]
 }
@@ -13,7 +13,7 @@ struct PreparedVector {
 priv struct PreparedVectorExpansionNode {
   role : String
   operation : String
-  inputs : Int
+  inputs : Int32
   source_node : Bool
 }
 
@@ -51,7 +51,7 @@ priv struct PreparedRankingParams {
 }
 
 ///|
-fn vector_generated_role_id(step : Int, role : String) -> String {
+fn vector_generated_role_id(step : Int32, role : String) -> String {
   "vector_" + role + "_" + step.to_string()
 }
 
@@ -121,7 +121,7 @@ fn prepare_nearest_expansion(
 ///|
 fn vector_expansion_reference_count(
   expansion : Array[PreparedVectorExpansionNode],
-) -> Int {
+) -> Int32 {
   let mut count = 0
   for node in expansion {
     count += node.inputs
@@ -138,7 +138,7 @@ priv enum PreparedVectorParams {
     @vector_checking.Metric,
     Int64,
     PreparedVectorBridgeRoles?,
-    PreparedVectorBridgeRoles?
+    PreparedVectorBridgeRoles?,
   )
   VectorPoolParams(
     Array[String],
@@ -146,7 +146,7 @@ priv enum PreparedVectorParams {
     String?,
     String?,
     Array[String],
-    Bool
+    Bool,
   )
   VectorRankingParams(PreparedRankingParams)
 }
@@ -193,7 +193,7 @@ pub fn vector_score_metric(value : PreparedVector) -> PreparedVectorMetric? {
 
 ///|
 /// Number of resolved query components without copying their array.
-pub fn vector_score_query_count(value : PreparedVector) -> Int? {
+pub fn vector_score_query_count(value : PreparedVector) -> Int32? {
   match value.params {
     VectorScoreParams(_, query) => Some(query.length())
     _ => None
@@ -202,7 +202,7 @@ pub fn vector_score_query_count(value : PreparedVector) -> Int? {
 
 ///|
 /// One resolved query component in authored dimension order.
-pub fn vector_score_query_at(value : PreparedVector, index : Int) -> Double? {
+pub fn vector_score_query_at(value : PreparedVector, index : Int32) -> Double? {
   match value.params {
     VectorScoreParams(_, query) => query.get(index)
     _ => None
@@ -266,7 +266,7 @@ pub fn vector_nearest_input_vectors(
 
 ///|
 /// Number of checked grouping fields in authored order.
-pub fn vector_pool_group_count(value : PreparedVector) -> Int? {
+pub fn vector_pool_group_count(value : PreparedVector) -> Int32? {
   match value.params {
     VectorPoolParams(groups, _, _, _, _, _) => Some(groups.length())
     _ => None
@@ -275,7 +275,7 @@ pub fn vector_pool_group_count(value : PreparedVector) -> Int? {
 
 ///|
 /// One checked grouping field without exposing mutable parameter storage.
-pub fn vector_pool_group_at(value : PreparedVector, index : Int) -> String? {
+pub fn vector_pool_group_at(value : PreparedVector, index : Int32) -> String? {
   match value.params {
     VectorPoolParams(groups, _, _, _, _, _) => groups.get(index)
     _ => None
@@ -318,7 +318,7 @@ pub fn vector_pool_vector_role(value : PreparedVector) -> String? {
 
 ///|
 /// Number of retained member-identity fields in canonical key order.
-pub fn vector_pool_identity_count(value : PreparedVector) -> Int? {
+pub fn vector_pool_identity_count(value : PreparedVector) -> Int32? {
   match value.params {
     VectorPoolParams(_, _, _, _, identities, _) => Some(identities.length())
     _ => None
@@ -327,7 +327,10 @@ pub fn vector_pool_identity_count(value : PreparedVector) -> Int? {
 
 ///|
 /// One retained member-identity field without exposing mutable storage.
-pub fn vector_pool_identity_at(value : PreparedVector, index : Int) -> String? {
+pub fn vector_pool_identity_at(
+  value : PreparedVector,
+  index : Int32,
+) -> String? {
   match value.params {
     VectorPoolParams(_, _, _, _, identities, _) => identities.get(index)
     _ => None
@@ -354,7 +357,7 @@ pub fn vector_pool_member_vectors(value : PreparedVector) -> @carrier.Vectors? {
 }
 
 ///|
-pub fn vector_ranking_input_count(value : PreparedVector) -> Int? {
+pub fn vector_ranking_input_count(value : PreparedVector) -> Int32? {
   match value.params {
     VectorRankingParams(_) => Some(value.node.inputs.length())
     _ => None
@@ -362,7 +365,7 @@ pub fn vector_ranking_input_count(value : PreparedVector) -> Int? {
 }
 
 ///|
-pub fn vector_ranking_by_count(value : PreparedVector) -> Int? {
+pub fn vector_ranking_by_count(value : PreparedVector) -> Int32? {
   match value.params {
     VectorRankingParams(ranking) => Some(ranking.by.length())
     _ => None
@@ -370,7 +373,7 @@ pub fn vector_ranking_by_count(value : PreparedVector) -> Int? {
 }
 
 ///|
-pub fn vector_ranking_by_at(value : PreparedVector, index : Int) -> String? {
+pub fn vector_ranking_by_at(value : PreparedVector, index : Int32) -> String? {
   match value.params {
     VectorRankingParams(ranking) => ranking.by.get(index)
     _ => None
@@ -464,7 +467,7 @@ pub fn vector_ranking_score_maximum(value : PreparedVector) -> Double? {
 }
 
 ///|
-pub fn vector_ranking_tie_break_count(value : PreparedVector) -> Int? {
+pub fn vector_ranking_tie_break_count(value : PreparedVector) -> Int32? {
   match value.params {
     VectorRankingParams(ranking) =>
       ranking.tie_break.map(fields => fields.length())
@@ -475,7 +478,7 @@ pub fn vector_ranking_tie_break_count(value : PreparedVector) -> Int? {
 ///|
 pub fn vector_ranking_tie_break_at(
   value : PreparedVector,
-  index : Int,
+  index : Int32,
 ) -> String? {
   match value.params {
     VectorRankingParams(ranking) =>
@@ -498,7 +501,7 @@ pub(all) enum VectorIssue {
 fn checked_query_values(
   owner : BoundPrepared,
   checked : @vector.CheckedVector,
-) -> Result[(Array[Double], Int, Int), VectorIssue] {
+) -> Result[(Array[Double], Int32, Int32), VectorIssue] {
   guard @vector.query(checked) is Some(query) else {
     return Err(InvalidVectorWiring)
   }
@@ -539,9 +542,9 @@ fn checked_query_values(
 ///|
 fn checked_vector_bridge_roles(
   vectors : @carrier.Vectors,
-  max_name_bytes : Int,
-  max_work : Int,
-) -> Result[(PreparedVectorBridgeRoles, Int, Int), VectorIssue] {
+  max_name_bytes : Int32,
+  max_work : Int32,
+) -> Result[(PreparedVectorBridgeRoles, Int32, Int32), VectorIssue] {
   let count = @carrier.vector_identity_count(vectors)
   if count <= 0 {
     return Err(InvalidVectorWiring)
@@ -580,9 +583,9 @@ fn checked_vector_bridge_roles(
 ///|
 fn checked_nearest_bridge_roles(
   input : @vector.NearestInput,
-  max_name_bytes : Int,
-  max_work : Int,
-) -> Result[(PreparedVectorBridgeRoles?, Int, Int), VectorIssue] {
+  max_name_bytes : Int32,
+  max_work : Int32,
+) -> Result[(PreparedVectorBridgeRoles?, Int32, Int32), VectorIssue] {
   if !nearest_input_requires_bridge(input) {
     return Ok((None, 0, 0))
   }
@@ -597,7 +600,7 @@ fn checked_nearest_bridge_roles(
 ///|
 fn checked_ranking_params(
   checked : @vector.CheckedRanking,
-) -> Result[(PreparedRankingParams, Int, Int), VectorIssue] {
+) -> Result[(PreparedRankingParams, Int32, Int32), VectorIssue] {
   let options = @vector.merged_ranking_options(checked)
   let by : Array[String] = []
   let mut names = 0
@@ -702,12 +705,12 @@ fn checked_ranking_params(
 ///|
 fn prepare_vector_node(
   owner : BoundPrepared,
-  step : Int,
+  step : Int32,
   node : PreparedNode,
-  max_bindings~ : Int,
-  max_name_bytes~ : Int,
-  max_work~ : Int,
-) -> Result[(PreparedVector, Int, Int, Int), VectorIssue] {
+  max_bindings~ : Int32,
+  max_name_bytes~ : Int32,
+  max_work~ : Int32,
+) -> Result[(PreparedVector, Int32, Int32, Int32), VectorIssue] {
   if max_bindings < 0 || max_name_bytes < 0 || max_work < 0 {
     return Err(InvalidVectorLimits)
   }

@@ -30,7 +30,7 @@ test "repository access validates borrowed bounded ASCII names without request D
 ///|
 fn graphql_node(
   id : String,
-  database_id : Int,
+  database_id : Int32,
   name : String,
   page_info : String,
   nodes : String,
@@ -50,7 +50,7 @@ fn graphql_node(
 
 ///|
 /// One GraphQL Issue node; `fields` replaces the named defaults.
-fn graphql_issue(number : Int, fields : Array[(String, String)]) -> String {
+fn graphql_issue(number : Int32, fields : Array[(String, String)]) -> String {
   let n = number.to_string()
   let values : Array[(String, String)] = [
     ("number", n),
@@ -111,10 +111,7 @@ test "requests carry only the fixed read query and typed variables" {
     "labels": Json::null(),
     "since": Json::null(),
   }
-  let expected : Json = {
-    "query": Json(issues_query),
-    "variables": variables,
-  }
+  let expected : Json = { "query": Json(issues_query), "variables": variables }
   assert_eq(body, expected.stringify())
   assert_true(!issues_query.contains("mutation"))
   assert_true(issues_query.has_prefix("query ActqlIssues("))

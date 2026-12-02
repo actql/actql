@@ -2,24 +2,24 @@
 #borrow(library)
 extern "C" fn fail_http_constructor_path(
   library : Library,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Unit = "actql_native_http_test_fail_constructor_path"
 
 ///|
 #borrow(client)
 extern "C" fn fail_http_constructor_retirement(
   client : Client,
-  failures : Int,
-  reply_losses : Int,
+  failures : Int32,
+  reply_losses : Int32,
 ) -> Unit = "actql_native_http_test_fail_constructor_retirement"
 
 ///|
 #borrow(client)
-extern "C" fn http_constructor_path_count(client : Client) -> Int = "actql_native_http_test_constructor_path_count"
+extern "C" fn http_constructor_path_count(client : Client) -> Int32 = "actql_native_http_test_constructor_path_count"
 
 ///|
 #borrow(library)
-extern "C" fn lose_failed_http_library_close(library : Library) -> Int = "actql_native_http_test_lose_failed_library_close"
+extern "C" fn lose_failed_http_library_close(library : Library) -> Int32 = "actql_native_http_test_lose_failed_library_close"
 
 ///|
 fn required_http_custody_library() -> Library {

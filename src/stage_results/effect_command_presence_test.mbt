@@ -8,7 +8,7 @@ fn presence_fields() -> String {
 ///|
 fn presence_record(
   required : String,
-  fields? : String = presence_fields(),
+  fields~ : String = presence_fields(),
 ) -> String {
   "{\"additional_properties\":false,\"fields\":" +
   fields +
@@ -20,9 +20,9 @@ fn presence_record(
 ///|
 fn presence_targets(
   input : String,
-  required? : String = "[\"name\"]",
-  fields? : String = presence_fields(),
-  role? : String? = None,
+  required~ : String = "[\"name\"]",
+  fields~ : String = presence_fields(),
+  role~ : String? = None,
 ) -> @stage_results.EffectCommandTargets {
   let (checked, headers) = effect_binding_inputs(
     command_input_effects(input),
@@ -61,7 +61,10 @@ test "Command presence binding omits only absent optional values and retains exp
     contracts: { max_nodes: 200, max_depth: 10, max_text_bytes: 1000, },
   }).unwrap()
   assert_eq(@environment.protocol_value_usage(roles).2, 2)
-  let admitted = @stage_results.bind_effect_command_inputs(targets, presence_limits()).unwrap()
+  let admitted = @stage_results.bind_effect_command_inputs(
+    targets,
+    presence_limits(),
+  ).unwrap()
   assert_eq(@stage_results.effect_command_input_count(admitted), 2)
   for index in 0..<2 {
     let binding = @stage_results.effect_command_input_at(admitted, index).unwrap()
@@ -100,7 +103,9 @@ test "Command presence binding omits only absent optional values and retains exp
     presence_limits(),
   ).unwrap()
   assert_eq(
-    @stage_results.effect_command_input_field_count(@stage_results.effect_command_input_at(empty, 0).unwrap()),
+    @stage_results.effect_command_input_field_count(
+      @stage_results.effect_command_input_at(empty, 0).unwrap(),
+    ),
     0,
   )
 }
@@ -121,7 +126,10 @@ test "Command presence binding preserves missing required unknown and null refus
   for (input, expected) in cases {
     assert_eq(
       @stage_results.effect_command_input_issue_kind(
-        @stage_results.bind_effect_command_inputs(presence_targets(input), presence_limits()).unwrap_err(),
+        @stage_results.bind_effect_command_inputs(
+          presence_targets(input),
+          presence_limits(),
+        ).unwrap_err(),
       ),
       expected,
     )
@@ -207,10 +215,15 @@ test "Command presence binding validates omitted child types and exact cumulativ
     )
   }
   let targets = presence_targets("{\"name\":{\"literal\":\"n\"}}")
-  let checked = @stage_results.bind_effect_command_inputs(targets, presence_limits()).unwrap()
+  let checked = @stage_results.bind_effect_command_inputs(
+    targets,
+    presence_limits(),
+  ).unwrap()
   let (work, nodes, text) = @stage_results.effect_command_inputs_usage(checked)
   let exact = command_input_limits(work~, nodes~, text~)
-  assert_true(@stage_results.bind_effect_command_inputs(targets, exact) is Ok(_))
+  assert_true(
+    @stage_results.bind_effect_command_inputs(targets, exact) is Ok(_),
+  )
   for
     reduced in [
       { ..exact, max_work: work - 1, },

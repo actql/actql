@@ -14,6 +14,9 @@ test "hex expression and named arguments produce the existing numeric literals" 
   assert_eq(emit("0x10"), "{\"literal\":16}")
   assert_eq(emit("-0X1f"), "{\"literal\":-31}")
   for text in ["0x20000000000000", "-0x20000000000000"] {
-    assert_true(@query_expression.numeric_literal(text) is Err(InvalidNumber), msg=text)
+    assert_true(
+      @query_expression.numeric_literal(text) is Err(InvalidNumber),
+      msg=text,
+    )
   }
 }

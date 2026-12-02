@@ -3,9 +3,9 @@ fn interval_fixture(
   table : @calendar_transition.Table,
   instant : String,
   unit : @options.CalendarUnit,
-  quantum : Int,
-  week_start? : @options.WeekStart? = None,
-) -> (Result[(String, String), @calendar_transition.IntervalIssue], Int) raise {
+  quantum : Int32,
+  week_start~ : @options.WeekStart? = None,
+) -> (Result[(String, String), @calendar_transition.IntervalIssue], Int32) raise {
   let cursor = @calendar_transition.start_interval(
     table,
     @value.timestamp_epoch_milliseconds(instant).unwrap(),
@@ -35,7 +35,13 @@ fn interval_fixture(
 
 ///|
 fn full_utc_table() -> @calendar_transition.Table {
-  @calendar_transition.admit(-62135596800000L, 253402300800000L, 0, [], max_transitions=0).unwrap()
+  @calendar_transition.admit(
+    -62135596800000L,
+    253402300800000L,
+    0,
+    [],
+    max_transitions=0,
+  ).unwrap()
 }
 
 ///|
@@ -192,15 +198,33 @@ test "calendar domain refuses year zero missing week origin and absent adjacent 
     Err(CalendarBoundaryDomain),
   )
   assert_true(
-    @calendar_transition.start_interval(table, -62167219200000L, Day, week_start=None, max_work=100)
+    @calendar_transition.start_interval(
+      table,
+      -62167219200000L,
+      Day,
+      week_start=None,
+      max_work=100,
+    )
     is Err(CalendarBoundaryDomain),
   )
   assert_true(
-    @calendar_transition.start_interval(table, 0L, Week, week_start=None, max_work=100)
+    @calendar_transition.start_interval(
+      table,
+      0L,
+      Week,
+      week_start=None,
+      max_work=100,
+    )
     is Err(InvalidWeekOrigin),
   )
   assert_true(
-    @calendar_transition.start_interval(table, 0L, Day, week_start=Some(Monday), max_work=100)
+    @calendar_transition.start_interval(
+      table,
+      0L,
+      Day,
+      week_start=Some(Monday),
+      max_work=100,
+    )
     is Err(InvalidWeekOrigin),
   )
 }
@@ -208,17 +232,44 @@ test "calendar domain refuses year zero missing week origin and absent adjacent 
 ///|
 test "interval scan has quantum invariant work and typed exhaustion" {
   let table = full_utc_table()
-  let cursor = @calendar_transition.start_interval(table, 0L, Day, week_start=None, max_work=1).unwrap()
-  assert_eq(@calendar_transition.advance_interval(cursor, 1), Ok(IntervalContinue(work=1)))
+  let cursor = @calendar_transition.start_interval(
+    table,
+    0L,
+    Day,
+    week_start=None,
+    max_work=1,
+  ).unwrap()
+  assert_eq(
+    @calendar_transition.advance_interval(cursor, 1),
+    Ok(IntervalContinue(work=1)),
+  )
   assert_eq(
     @calendar_transition.advance_interval(cursor, 1),
     Ok(IntervalFailed(IntervalWorkLimit, work=0)),
   )
-  assert_eq(@calendar_transition.advance_interval(cursor, 1), Err(IntervalTerminal))
-  let invalid = @calendar_transition.start_interval(table, 0L, Day, week_start=None, max_work=100).unwrap()
-  assert_eq(@calendar_transition.advance_interval(invalid, 0), Err(InvalidIntervalLimits))
+  assert_eq(
+    @calendar_transition.advance_interval(cursor, 1),
+    Err(IntervalTerminal),
+  )
+  let invalid = @calendar_transition.start_interval(
+    table,
+    0L,
+    Day,
+    week_start=None,
+    max_work=100,
+  ).unwrap()
+  assert_eq(
+    @calendar_transition.advance_interval(invalid, 0),
+    Err(InvalidIntervalLimits),
+  )
   assert_true(
-    @calendar_transition.start_interval(table, 0L, Day, week_start=None, max_work=-1)
+    @calendar_transition.start_interval(
+      table,
+      0L,
+      Day,
+      week_start=None,
+      max_work=-1,
+    )
     is Err(InvalidIntervalLimits),
   )
 }

@@ -24,7 +24,7 @@ fn small_generated_row_source(
 ///|
 fn generated_row_target(
   state : BoundedBindingRowsState,
-  index : Int,
+  index : Int32,
 ) -> (@schema.FieldName, BindingRowSource)? {
   if state.json_path is Some(_) && index == 0 {
     Some((@schema.Unqualified(state.json_output_name), PickedJsonColumn))

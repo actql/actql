@@ -1,5 +1,5 @@
 ///|
-fn execute_window_group(source : String, max_rows~ : Int) -> Table raise {
+fn execute_window_group(source : String, max_rows~ : Int32) -> Table raise {
   let owner = bound_pipeline(source)
   let completed = match
     evaluate_sequence_components(

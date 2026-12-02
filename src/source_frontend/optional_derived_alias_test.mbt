@@ -28,8 +28,8 @@ test "derived optional public fixtures retain reserved CURRENT alias diagnostics
             {
               issue: Syntax("Reserved identifier requires backticks"),
               span: Some(span),
-            }
-          )
+            },
+          ),
         ) else {
         fail("the original ordinary CURRENT alias must remain refused")
       }
@@ -50,7 +50,12 @@ test "derived optional public fixtures quote CURRENT without changing range bind
     ] {
     for format in [@source_frontend.Format::Sql, @source_frontend.Format::Text] {
       let lowered = match
-        @source_frontend.lower(source, format, Some(context), public_primary=true) {
+        @source_frontend.lower(
+          source,
+          format,
+          Some(context),
+          public_primary=true,
+        ) {
         Ok(value) => value
         Err(QuerySyntax(_)) => fail(source + ": QuerySyntax")
         Err(QueryLowering(UnknownColumn)) => fail(source + ": UnknownColumn")

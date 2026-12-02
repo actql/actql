@@ -19,7 +19,7 @@ let sequence_demand_scalar_delta_bytes : Int64 = @execution.preparation_represen
 pub fn[I, P] compile_program_check_preparation(
   owner : ClientProgramCheckPreparation[I, P],
   limits : @publication_host.ClientProgramPreparationLimits,
-  execution_profile? : @publication_host.ClientExecutionProfile = Normal,
+  execution_profile~ : @publication_host.ClientExecutionProfile = Normal,
 ) -> @publication_host.PreparedClientProgram raise ClientProgramCheckPreparationIssue {
   guard owner.effect_limits is None &&
     !owner.busy &&
@@ -52,7 +52,9 @@ pub fn[I, P] compile_program_check_preparation(
     owner.busy = false
   }
   let prepared = if execution_profile == Debug {
-    compile_debug_program_check_preparation_owned(owner, input, checked, data, limits)
+    compile_debug_program_check_preparation_owned(
+      owner, input, checked, data, limits,
+    )
   } else {
     compile_program_check_preparation_owned(owner, input, checked, data, limits)
   }
@@ -262,7 +264,7 @@ fn[I, P] begin_debug_program_compilation_work(
   checked : @checked.CheckedProgram,
   data : @checked.ParsedCheckDataEstimate,
   limits : @publication_host.ClientProgramPreparationLimits,
-) -> (@resources.PreparationPhaseWorkContinuation64, Int) raise ClientProgramCheckPreparationIssue {
+) -> (@resources.PreparationPhaseWorkContinuation64, Int32) raise ClientProgramCheckPreparationIssue {
   if limits.max_graph_work < 0 || limits.max_tasks < 0 {
     raise Compilation(Graph(InvalidLimits))
   }
@@ -303,7 +305,7 @@ fn[I, P] begin_debug_program_compilation_work(
   }
   owner.compilation_quote = Some((r + controls, e + controls))
   let maximum = @checked.unit_count(checked).to_int64() *
-    Int::max(0, limits.lowering.max_work).to_int64() +
+    Int32::max(0, limits.lowering.max_work).to_int64() +
     limits.max_graph_work.to_int64()
   let work = match
     @resources.begin_preparation_phase_work_continuation64(
@@ -393,7 +395,7 @@ fn[I, P] finish_debug_compilation_observation(
 }
 
 ///|
-fn program_effect_selection_extent_cost(occurrences : Int) -> Int64? {
+fn program_effect_selection_extent_cost(occurrences : Int32) -> Int64? {
   if occurrences < 0 {
     return None
   }
@@ -438,11 +440,11 @@ fn[T] same_effect_publication(left : T?, right : T?) -> Bool {
 /// body. Declined grows retain all original publication selections and limits.
 pub fn[I, P] compile_effect_program_check_preparation(
   owner : ClientProgramCheckPreparation[I, P],
-  update_targets? : @update_targets.UpdateTargetPublication? = None,
-  store_targets? : @update_targets.StoreTargetPublication? = None,
-  command_targets? : @update_targets.CommandTargetPublication? = None,
-  source_input? : @publication_host.ClientSourceInput? = None,
-  execution_profile? : @publication_host.ClientExecutionProfile = Normal,
+  update_targets~ : @update_targets.UpdateTargetPublication? = None,
+  store_targets~ : @update_targets.StoreTargetPublication? = None,
+  command_targets~ : @update_targets.CommandTargetPublication? = None,
+  source_input~ : @publication_host.ClientSourceInput? = None,
+  execution_profile~ : @publication_host.ClientExecutionProfile = Normal,
 ) -> @publication_host.PreparedClientEffectComputation raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     (
@@ -616,8 +618,8 @@ fn observe_effect_program_compilation(
   store_targets : @update_targets.StoreTargetPublication?,
   command_targets : @update_targets.CommandTargetPublication?,
   source_input : @publication_host.ClientSourceInput?,
-  submitted_program? : @publication_host.ClientSubmittedIntent? = None,
-  debug_graph_work? : Int? = None,
+  submitted_program~ : @publication_host.ClientSubmittedIntent? = None,
+  debug_graph_work~ : Int32? = None,
 ) -> (
   Result[
     @publication_host.PreparedClientEffectComputation,

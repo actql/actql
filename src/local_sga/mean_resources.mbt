@@ -4,10 +4,10 @@
 /// coefficient bits bound each primitive's atomic input and scratch growth.
 #derive(Eq, Debug)
 pub(all) struct MeanLimits {
-  max_samples : Int
-  max_exact_operations : Int
-  max_coefficient_bits : Int
-  max_temporary_bytes : Int
+  max_samples : Int32
+  max_exact_operations : Int32
+  max_coefficient_bits : Int32
+  max_temporary_bytes : Int32
 }
 
 ///|
@@ -17,10 +17,10 @@ pub(all) struct MeanLimits {
 /// producer/consumer owners and are not replaced by this output reservation.
 struct MeanReservation {
   output_limits : @storage.Limits
-  scratch_slots : Int
-  scratch_bytes : Int
-  exact_operations : Int
-  coefficient_bits : Int
+  scratch_slots : Int32
+  scratch_bytes : Int32
+  exact_operations : Int32
+  coefficient_bits : Int32
 }
 
 ///|
@@ -109,12 +109,12 @@ pub fn mean_reserved_output_limits(value : MeanReservation) -> @storage.Limits {
 }
 
 ///|
-pub fn mean_reserved_scratch_slots(value : MeanReservation) -> Int {
+pub fn mean_reserved_scratch_slots(value : MeanReservation) -> Int32 {
   value.scratch_slots
 }
 
 ///|
-pub fn mean_reserved_scratch_bytes(value : MeanReservation) -> Int {
+pub fn mean_reserved_scratch_bytes(value : MeanReservation) -> Int32 {
   value.scratch_bytes
 }
 

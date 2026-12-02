@@ -24,8 +24,8 @@ struct InstalledBundles[A, C, E] {
 /// identities and are supplied to the installed operations separately.
 pub fn[A, C, E] install_bundles(
   bundles : Array[CapabilityBundle[A, C, E]],
-  max_entries : Int,
-  max_name_units : Int,
+  max_entries : Int32,
+  max_name_units : Int32,
 ) -> Result[InstalledBundles[A, C, E], CapabilityRegistrationIssue] {
   if max_entries < 0 || max_name_units < 0 {
     return Err(InvalidLimits)

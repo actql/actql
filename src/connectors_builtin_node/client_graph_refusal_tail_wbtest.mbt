@@ -42,14 +42,14 @@ test "remaining Common Graph callers retain actual published Request preparation
     |> ignore
     client_program_finish_request_submitted_intent(parent, receipt).unwrap()
     let checked = client_program_prepare_request_source_computation(
-      parent,
-      receipt,
-      request_subgraph_original_fixture_source(captured),
-      request_diagnostic_test_json("null"),
-      environment,
-      publication,
-      None,
-    ).0
+        parent,
+        receipt,
+        request_subgraph_original_fixture_source(captured),
+        request_diagnostic_test_json("null"),
+        environment,
+        publication,
+        None,
+      ).0
     let result = match checked {
       Ok(_) =>
         client_program_finish_request_computation(
@@ -96,10 +96,10 @@ fn request_graph_tail_original_kind(
           BindingPreparation(SourceProgram(Program(Pipeline(_, detail))))
           | BindingPreparationSource(
             SourceProgram(Program(Pipeline(_, detail))),
-            _
-          )
-        )
-      )
+            _,
+          ),
+        ),
+      ),
     ) => @debug.Debug::to_repr(detail.kind).to_string()
     _ => "other_original_lowering"
   }
@@ -143,14 +143,14 @@ test "remaining Graph strategy values retain typed original public input refusal
     |> ignore
     client_program_finish_request_submitted_intent(parent, receipt).unwrap()
     let checked = client_program_prepare_request_source_computation(
-      parent,
-      receipt,
-      request_subgraph_original_fixture_source(captured),
-      request_diagnostic_test_json("null"),
-      environment,
-      publication,
-      None,
-    ).0
+        parent,
+        receipt,
+        request_subgraph_original_fixture_source(captured),
+        request_diagnostic_test_json("null"),
+        environment,
+        publication,
+        None,
+      ).0
     let result = match checked {
       Ok(_) =>
         client_program_finish_request_computation(

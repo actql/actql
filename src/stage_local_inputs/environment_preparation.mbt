@@ -26,7 +26,7 @@ priv struct LocalEnvironmentArguments {
 
 ///|
 priv struct LocalStageGroups {
-  names : Map[String, Int]
+  names : Map[String, Int32]
   by_stage : Array[Array[@snapshot.EnvironmentSnapshot]]
 }
 
@@ -45,10 +45,10 @@ priv struct LocalIndexConstruction {
 
 ///|
 priv struct LocalSnapshotConstruction {
-  member_index : Int
+  member_index : Int32
   original_member : @environment.Member
   limits : @snapshot.Limits
-  geometry : (Int, Int, Int)?
+  geometry : (Int32, Int32, Int32)?
   mut reference_construction : (
     @source_ref.ReferenceReadConstructionInventory?,
     Int64,
@@ -59,9 +59,9 @@ priv struct LocalSnapshotConstruction {
 priv enum LocalEnvironmentState {
   ReadIndex
   MakeGroups
-  ReadSnapshot(Int)
-  ReadDeclaration(Int)
-  ReconcileStage(Int)
+  ReadSnapshot(Int32)
+  ReadDeclaration(Int32)
+  ReconcileStage(Int32)
   AssembleStages
   LocalDone(Result[ProgramEnvironmentInputs, PrepareEnvironmentIssue])
   LocalHandedOff
@@ -74,13 +74,13 @@ priv enum LocalEnvironmentState {
 /// until this read's caller takes or clears them. No second Ledger or quota.
 struct LocalEnvironmentPreparation {
   mut arguments : LocalEnvironmentArguments?
-  count : Int
-  members : Int
+  count : Int32
+  members : Int32
   mut index : @refs.Index?
   mut index_observation : @refs.Usage?
   mut index_construction : LocalIndexConstruction?
-  mut groups_work : Int?
-  mut snapshot_emission : (Int, (Int, Int, Int)?)?
+  mut groups_work : Int32?
+  mut snapshot_emission : (Int32, (Int32, Int32, Int32)?)?
   mut snapshot_construction : LocalSnapshotConstruction?
   mut snapshot_batch : LocalSnapshotBatchConstruction?
   mut tail_construction : LocalTailConstruction?
@@ -88,12 +88,12 @@ struct LocalEnvironmentPreparation {
   mut stages : Array[EnvironmentInputs]?
   mut pending : LocalEnvironmentPending?
   mut pending_member : @snapshot.EnvironmentSnapshot?
-  mut work : Int
-  mut nodes : Int
-  mut text : Int
-  mut stage_work : Int
-  mut stage_nodes : Int
-  mut stage_text : Int
+  mut work : Int32
+  mut nodes : Int32
+  mut text : Int32
+  mut stage_work : Int32
+  mut stage_nodes : Int32
+  mut stage_text : Int32
   mut failed_at : LocalEnvironmentPhase?
   mut state : LocalEnvironmentState
 }
@@ -103,7 +103,7 @@ pub fn begin_local_environment_preparation(
   source : @stages.Source,
   environment : @environment.WireEnvironment,
   limits : Limits,
-  sourceviews? : @sourceviews.Inputs? = None,
+  sourceviews~ : @sourceviews.Inputs? = None,
 ) -> Result[LocalEnvironmentPreparation, PrepareEnvironmentIssue] {
   if limits.max_work < 0 ||
     limits.max_nodes < 0 ||
@@ -159,8 +159,8 @@ pub fn observe_begin_local_environment_preparation(
   source : @stages.Source,
   environment : @environment.WireEnvironment,
   limits : Limits,
-  sourceviews? : @sourceviews.Inputs? = None,
-) -> (Result[LocalEnvironmentPreparation, PrepareEnvironmentIssue], Int) {
+  sourceviews~ : @sourceviews.Inputs? = None,
+) -> (Result[LocalEnvironmentPreparation, PrepareEnvironmentIssue], Int32) {
   let result = begin_local_environment_preparation(
     source,
     environment,
@@ -230,7 +230,7 @@ pub fn local_environment_preparation_index_usage(
 /// The same observation survives take/clear, without refunding consumed work.
 pub fn local_environment_preparation_groups_work(
   read : LocalEnvironmentPreparation,
-) -> Int? {
+) -> Int32? {
   read.groups_work
 }
 
@@ -242,7 +242,7 @@ pub fn local_environment_preparation_groups_work(
 /// physical use/retirement follows from these charged-writer cells.
 pub fn local_environment_preparation_snapshot_emission(
   read : LocalEnvironmentPreparation,
-) -> (Int, (Int, Int, Int)?)? {
+) -> (Int32, (Int32, Int32, Int32)?)? {
   read.snapshot_emission
 }
 
@@ -264,7 +264,7 @@ pub fn local_environment_snapshot_emission_observation_extent() -> @shape.Collec
 /// caller Member, replacement limits or asserted quantity is accepted.
 pub fn observe_local_environment_snapshot_construction(
   read : LocalEnvironmentPreparation,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   guard read.state is ReadSnapshot(i) && read.arguments is Some(original) else {
     return None
   }
@@ -291,7 +291,7 @@ pub fn observe_local_environment_snapshot_construction(
 /// explicit take/clear. This DATA is not an admission or cleanup receipt.
 pub fn local_environment_snapshot_construction_geometry(
   read : LocalEnvironmentPreparation,
-) -> (Int, Int, Int)? {
+) -> (Int32, Int32, Int32)? {
   read.snapshot_construction.bind(captured => captured.geometry)
 }
 
@@ -514,7 +514,7 @@ pub fn advance_local_environment_preparation(
     }
     MakeGroups => {
       let before = read.work
-      let names : Map[String, Int] = Map([])
+      let names : Map[String, Int32] = Map([])
       let by_stage : Array[Array[@snapshot.EnvironmentSnapshot]] = Array::makei(
         read.count,
         _ => [],
@@ -780,7 +780,7 @@ fn local_environment_snapshot_limits(
 ) -> @snapshot.Limits {
   {
     max_bytes: read.text,
-    max_nodes: Int::min(read.nodes, read.work),
+    max_nodes: Int32::min(read.nodes, read.work),
     max_depth: original.limits.max_depth,
   }
 }

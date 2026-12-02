@@ -20,8 +20,8 @@ priv struct GraphSnapshotState {
   mut completed : @graph.Completed?
   mut hashing : @snapshot.Preparation?
   mut phase : GraphSnapshotPhase
-  mut index : Int
-  mut control_work_remaining : Int?
+  mut index : Int32
+  mut control_work_remaining : Int32?
 }
 
 ///|
@@ -45,7 +45,7 @@ fn cleanup_graph_snapshot_reload(state : GraphSnapshotState) -> Bool {
 ///|
 fn graph_snapshot_reload_step(
   state : GraphSnapshotState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@graph.Completed, GraphBridgeIssue] {
   let mut used = 0
@@ -62,7 +62,7 @@ fn graph_snapshot_reload_step(
     }
     let remaining = match state.control_work_remaining {
       None => quantum - used
-      Some(remaining) => Int::min(quantum - used, remaining)
+      Some(remaining) => Int32::min(quantum - used, remaining)
     }
     let mut consumed = 1
     match state.phase {
@@ -201,11 +201,11 @@ pub fn start_graph_snapshot_reload(
   storage_limits : @graph_storage.Limits,
   snapshot_limits : @snapshot.Limits,
   storage_bytes : Int64,
-  max_workspace_slots : Int,
+  max_workspace_slots : Int32,
   input_available : () -> Bool,
   available : () -> Bool,
-  reference_issuer? : @value.ReferenceIssuer? = None,
-  control_work_limit? : Int? = None,
+  reference_issuer~ : @value.ReferenceIssuer? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[RowsToGraphExecution, GraphBridgeIssue] {
   if control_work_limit is Some(limit) && limit < 0 {
     return Err(GraphControlWorkLimit)
@@ -255,7 +255,7 @@ pub fn start_graph_snapshot_reload(
         fields > max_workspace_slots - 16 - keys * 2 {
         return Err(GraphWorkspaceLimit)
       }
-      width = Int::max(width, keys * 2 + fields)
+      width = Int32::max(width, keys * 2 + fields)
     }
   }
   if max_workspace_slots < 16 || width > max_workspace_slots - 16 {

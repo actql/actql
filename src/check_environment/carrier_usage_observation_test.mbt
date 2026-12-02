@@ -7,7 +7,10 @@ test "Carrier observation keeps original successful counters and first typed byt
     modes, limits,
   )
   assert_true(observed is Ok(_))
-  assert_eq((bytes, nodes, work, entries), @check_environment.carrier_schema_usage(original))
+  assert_eq(
+    (bytes, nodes, work, entries),
+    @check_environment.carrier_schema_usage(original),
+  )
   for short_bytes in [false, true] {
     let tighter = if short_bytes {
       { ..limits, bodies: { ..limits.bodies, max_bytes: bytes - 1, }, }
@@ -15,7 +18,9 @@ test "Carrier observation keeps original successful counters and first typed byt
       { ..limits, max_work: work - 1, }
     }
     let expected = @check_environment.check_carrier_schemas(modes, tighter).unwrap_err()
-    let (result, b, n, w, e) = @check_environment.observe_carrier_schemas(modes, tighter)
+    let (result, b, n, w, e) = @check_environment.observe_carrier_schemas(
+      modes, tighter,
+    )
     let actual = result.unwrap_err()
     assert_eq(actual.kind, expected.kind)
     assert_eq(actual.kind, if short_bytes { BudgetExceeded } else { WorkLimit })
@@ -33,7 +38,10 @@ test "Carrier typed invalid body retains the original successful prefix without 
     "{\"fields\":{\"id\":{\"nullable\":false,\"type\":\"number\"},\"p\":{\"nullable\":false,\"type\":\"not-a-type\"}},\"version\":\"actql-relation-schema/0.1\"}",
   )
   let modes = carrier_modes(body, "relation")
-  let expected = @check_environment.check_carrier_schemas(modes, carrier_limits()).unwrap_err()
+  let expected = @check_environment.check_carrier_schemas(
+    modes,
+    carrier_limits(),
+  ).unwrap_err()
   let (result, bytes, nodes, work, entries) = @check_environment.observe_carrier_schemas(
     modes,
     carrier_limits(),

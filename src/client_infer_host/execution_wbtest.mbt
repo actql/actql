@@ -1,8 +1,8 @@
 ///|
 fn fixture_prepared(
-  source? : String = infer_fixture_program,
-  host_items? : Int = 1000,
-  environment_wire? : String = infer_fixture_environment,
+  source~ : String = infer_fixture_program,
+  host_items~ : Int32 = 1000,
+  environment_wire~ : String = infer_fixture_environment,
 ) -> @publication_host.PreparedClientProgram {
   let unsigned = environment_wire
     .replace(
@@ -73,7 +73,7 @@ test "actual Host and author item ceilings reject dispatch without losing custod
 fn fixture_start(
   prepared : @publication_host.PreparedClientProgram,
   on_invoke : () -> Unit,
-  limits? : Limits = standard_limits(),
+  limits~ : Limits = standard_limits(),
 ) -> Execution {
   let provider = @model.install_model_provider("models/fixture", _request => {
     on_invoke()
@@ -102,7 +102,7 @@ fn fixture_start(
 }
 
 ///|
-fn fixture_finish(active : Execution, initial_work? : Int64 = 0L) -> Poll raise {
+fn fixture_finish(active : Execution, initial_work~ : Int64 = 0L) -> Poll raise {
   let mut last = initial_work
   for _ in 0..<2000 {
     let poll = advance(active, 1).unwrap()
@@ -269,8 +269,8 @@ fn fixture_array_prepared() -> @publication_host.PreparedClientProgram raise {
 
 ///|
 fn fixture_array_start(
-  count : Int,
-  calls : Ref[Int],
+  count : Int32,
+  calls : Ref[Int32],
   limits : Limits,
 ) -> Execution raise {
   let value = @admitted.object_value([
@@ -516,7 +516,7 @@ test "all mapped requests remain prepared and pinned across model dispatch" {
 
 ///|
 fn fixture_input_array_prepared(
-  count : Int,
+  count : Int32,
 ) -> @publication_host.PreparedClientProgram raise {
   let wire = @json.parse(infer_fixture_environment)
   let source = @json.parse(infer_fixture_program)

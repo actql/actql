@@ -28,20 +28,20 @@ pub(all) enum ReductionIssue {
   InvalidLimits
   ContributorLimit
   WorkLimit
-  NonfiniteContributor(Int)
+  NonfiniteContributor(Int32)
   NonfiniteIntermediate
 }
 
 ///|
 pub struct Outcome {
   value : Double?
-  count : Int
-  work : Int
+  count : Int32
+  work : Int32
 }
 
 ///|
 struct Profile {
-  bytes : Int
+  bytes : Int32
 }
 
 ///|
@@ -63,7 +63,7 @@ pub fn builtin_profile() -> Profile {
 pub fn admit(
   bytes : Bytes,
   expected_cid : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[Profile, Issue] {
   if max_bytes < 0 {
     return Err(InvalidLimits)
@@ -89,17 +89,17 @@ pub fn cid(_ : Profile) -> String {
 }
 
 ///|
-pub fn admitted_bytes(p : Profile) -> Int {
+pub fn admitted_bytes(p : Profile) -> Int32 {
   p.bytes
 }
 
 ///|
-pub fn member_count(_ : Profile) -> Int {
+pub fn member_count(_ : Profile) -> Int32 {
   2
 }
 
 ///|
-pub fn member_cid_at(_ : Profile, index : Int) -> String? {
+pub fn member_cid_at(_ : Profile, index : Int32) -> String? {
   match index {
     0 => Some(left_fold_cid())
     1 => Some(adjacent_pairs_cid())
@@ -144,12 +144,12 @@ pub fn outcome_value(outcome : Outcome) -> Double? {
 }
 
 ///|
-pub fn outcome_count(outcome : Outcome) -> Int {
+pub fn outcome_count(outcome : Outcome) -> Int32 {
   outcome.count
 }
 
 ///|
-pub fn outcome_work(outcome : Outcome) -> Int {
+pub fn outcome_work(outcome : Outcome) -> Int32 {
   outcome.work
 }
 
@@ -186,8 +186,8 @@ pub fn execute(
   reduction : Reduction,
   operation : Operation,
   contributors : Array[Double],
-  max_contributors : Int,
-  max_work : Int,
+  max_contributors : Int32,
+  max_work : Int32,
 ) -> Result[Outcome, ReductionIssue] {
   let state = match
     start_reduction(

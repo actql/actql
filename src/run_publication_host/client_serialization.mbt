@@ -10,7 +10,7 @@ pub(all) enum ClientSerializationPreparationIssue {
 /// task occurrences retain their own coordinates and later borrowing duties.
 pub fn prepared_client_serialization_occurrences(
   owner : PreparedClientProgram,
-) -> Array[(Int, Int)] {
+) -> Array[(Int32, Int32)] {
   client_graph_serialization_occurrences(owner.graph)
 }
 
@@ -19,7 +19,7 @@ pub fn prepared_client_serialization_occurrences(
 /// owner or manufacturing another preparation for physical task selection.
 pub fn prepared_client_effect_serialization_occurrences(
   owner : PreparedClientEffectComputation,
-) -> Array[(Int, Int)] {
+) -> Array[(Int32, Int32)] {
   client_graph_serialization_occurrences(
     @strategy.checked_effect_computation_graph(owner.graph),
   )
@@ -28,7 +28,7 @@ pub fn prepared_client_effect_serialization_occurrences(
 ///|
 fn client_graph_serialization_occurrences(
   graph : @strategy.CheckedDAG,
-) -> Array[(Int, Int)] {
+) -> Array[(Int32, Int32)] {
   let occurrences = []
   for task in 0..<@strategy.graph_task_count(graph) {
     guard @strategy.graph_task_owner(graph, task) is Some(preparation) else {
@@ -76,7 +76,7 @@ struct ClientSerializationInput {
   barrier : @lower.PreparedSerialization
   input : @execution.CompletedOutput
   encoder : @publication.ContentByteEncoder
-  rows : Int
+  rows : Int32
 }
 
 ///|
@@ -101,7 +101,9 @@ pub fn bind_client_serialization_completed_input(
 }
 
 ///|
-pub fn client_serialization_input_rows(value : ClientSerializationInput) -> Int {
+pub fn client_serialization_input_rows(
+  value : ClientSerializationInput,
+) -> Int32 {
   value.rows
 }
 
@@ -110,7 +112,7 @@ pub fn client_serialization_input_rows(value : ClientSerializationInput) -> Int 
 /// calls cannot advance that ordinal or duplicate/omit rows in the completion.
 pub fn start_client_serialization_input_row(
   value : ClientSerializationInput,
-  row : Int,
+  row : Int32,
 ) -> Result[Unit, ClientSerializationInputIssue] {
   if row != @publication.content_byte_completed_rows(value.encoder) {
     return Err(InvalidRow)
@@ -128,11 +130,11 @@ pub fn start_client_serialization_input_row(
 /// profile. This is not resource reservation or an input/order completion.
 pub fn start_client_serialization_encoder(
   barrier : @lower.PreparedSerialization,
-  max_rows~ : Int,
-  max_bytes~ : Int,
-  max_value_nodes~ : Int,
-  max_value_depth~ : Int,
-  max_frames~ : Int,
+  max_rows~ : Int32,
+  max_bytes~ : Int32,
+  max_value_nodes~ : Int32,
+  max_value_depth~ : Int32,
+  max_frames~ : Int32,
 ) -> Result[
   @publication.ContentByteEncoder,
   @publication.ContentSerializationIssue,
@@ -165,9 +167,9 @@ pub fn start_client_serialization_encoder(
 /// and ReferenceIssuer evidence must be admitted before byte generation.
 pub fn prepare_client_serialization(
   owner : PreparedClientProgram,
-  task : Int,
-  step : Int,
-  max_work~ : Int,
+  task : Int32,
+  step : Int32,
+  max_work~ : Int32,
 ) -> Result[@lower.PreparedSerialization, ClientSerializationPreparationIssue] {
   prepare_client_graph_serialization(owner.graph, task, step, max_work~)
 }
@@ -177,9 +179,9 @@ pub fn prepare_client_serialization(
 /// another admission or permission to generate/write bytes.
 pub fn prepare_client_effect_serialization(
   owner : PreparedClientEffectComputation,
-  task : Int,
-  step : Int,
-  max_work~ : Int,
+  task : Int32,
+  step : Int32,
+  max_work~ : Int32,
 ) -> Result[@lower.PreparedSerialization, ClientSerializationPreparationIssue] {
   prepare_client_graph_serialization(
     @strategy.checked_effect_computation_graph(owner.graph),
@@ -192,9 +194,9 @@ pub fn prepare_client_effect_serialization(
 ///|
 fn prepare_client_graph_serialization(
   graph : @strategy.CheckedDAG,
-  task : Int,
-  step : Int,
-  max_work~ : Int,
+  task : Int32,
+  step : Int32,
+  max_work~ : Int32,
 ) -> Result[@lower.PreparedSerialization, ClientSerializationPreparationIssue] {
   guard @strategy.graph_task_owner(graph, task) is Some(preparation) else {
     return Err(MissingTask)
@@ -220,13 +222,13 @@ fn prepare_client_graph_serialization(
 /// This fragment is computation evidence, not permission to issue a ContentRef.
 pub fn issue_prepared_client_serialization_prefix_fragment(
   owner : PreparedClientProgram,
-  task : Int,
-  step : Int,
-  max_preparation_work : Int,
+  task : Int32,
+  step : Int32,
+  max_preparation_work : Int32,
   sequence_limits : @lower.SequenceLimits,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientTaskFragmentNode, ClientSerializationPrefixIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(Fragment(InvalidLimits))
@@ -312,7 +314,7 @@ pub fn issue_prepared_client_serialization_prefix_fragment(
 pub fn start_client_serialization_completed_row(
   barrier : @lower.PreparedSerialization,
   input : @execution.CompletedOutput,
-  row : Int,
+  row : Int32,
   encoder : @publication.ContentByteEncoder,
 ) -> Result[Unit, ClientSerializationInputIssue] {
   let rows = match
@@ -365,7 +367,7 @@ fn validate_client_serialization_completed_input(
   barrier : @lower.PreparedSerialization,
   input : @execution.CompletedOutput,
   encoder : @publication.ContentByteEncoder,
-) -> Result[Int, ClientSerializationInputIssue] {
+) -> Result[Int32, ClientSerializationInputIssue] {
   let owner = @lower.serialization_owner(barrier)
   let target = @pipeline.serialization_order_input(
     @lower.serialization_order(barrier),

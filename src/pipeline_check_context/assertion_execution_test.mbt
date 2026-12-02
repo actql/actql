@@ -8,7 +8,9 @@ test "atomic assertions retain owned execution checks without deferring static c
         "}]",
       ),
     )
-    let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 100).unwrap()
+    let index = @pipeline_check_context.index_program_operation_resolutions(
+      profiles, 10000000, 100,
+    ).unwrap()
     let mut atomic_checks = 0
     let mut consumption = 0
     for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
@@ -35,17 +37,24 @@ test "atomic assertions retain owned execution checks without deferring static c
           assert_eq(check.step.input, Some(check.input))
           assert_eq(@relation.operation(check.operation), @relation.AssertRows)
           assert_eq(
-            @pipeline_check_context.operation_execution_phase(RowAssertion(check)),
+            @pipeline_check_context.operation_execution_phase(
+              RowAssertion(check),
+            ),
             BeforeOperationOutput,
           )
           assert_eq(
-            @pipeline_check_context.operation_execution_failure(RowAssertion(check)),
+            @pipeline_check_context.operation_execution_failure(
+              RowAssertion(check),
+            ),
             RejectOperationOutput,
           )
           atomic_checks += 1
         }
         @relation.AssertionConsumption => {
-          assert_true(@pipeline_check_context.operation_resolution_at(index, i) is Some(Unresolved))
+          assert_true(
+            @pipeline_check_context.operation_resolution_at(index, i)
+            is Some(Unresolved),
+          )
           consumption += 1
         }
         _ => ()
@@ -56,10 +65,17 @@ test "atomic assertions retain owned execution checks without deferring static c
     let work = @pipeline_check_context.operation_resolution_work(index)
     assert_true(work > 0)
     assert_true(
-      @pipeline_check_context.index_program_operation_resolutions(profiles, work, 100) is Ok(_),
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles, work, 100,
+      )
+      is Ok(_),
     )
     assert_true(
-      @pipeline_check_context.index_program_operation_resolutions(profiles, work - 1, 100)
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles,
+        work - 1,
+        100,
+      )
       is Err(BudgetExceeded),
     )
     assert_true(

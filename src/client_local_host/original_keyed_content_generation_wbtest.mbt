@@ -16,9 +16,9 @@ fn original_keyed_version_content(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   ledger : @resources.Ledger,
-  typed_content? : Bool = false,
-  same_ledger_consumer? : Bool = false,
-  one_short_census? : Bool = false,
+  typed_content~ : Bool = false,
+  same_ledger_consumer~ : Bool = false,
+  one_short_census~ : Bool = false,
 ) -> Unit raise {
   let source_contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,

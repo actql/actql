@@ -20,13 +20,13 @@ pub(all) enum ClientLocalRunPolicyProfileIssue {
 }
 
 ///|
-const LOCAL_POLICY_JSON_BYTES : Int = 8192
+const LOCAL_POLICY_JSON_BYTES : Int32 = 8192
 
 ///|
-const LOCAL_POLICY_JSON_NODES : Int = 512
+const LOCAL_POLICY_JSON_NODES : Int32 = 512
 
 ///|
-const LOCAL_POLICY_JSON_DEPTH : Int = 8
+const LOCAL_POLICY_JSON_DEPTH : Int32 = 8
 
 ///|
 fn run_profile_value(wire : String) -> @canonical.CanonicalValue? {

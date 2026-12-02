@@ -33,7 +33,7 @@ fn negated_predicate_expected(key : String, grouped : Bool) -> @program.Program 
 fn negated_predicate_program(
   tail : String,
   fields : String,
-  parameters? : Bool = false,
+  parameters~ : Bool = false,
 ) -> @program.Program {
   let declarations = if parameters {
     ",\"params\":{\"p\":{\"type\":\"number\",\"nullable\":true}}"

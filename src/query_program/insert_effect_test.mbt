@@ -6,13 +6,17 @@ fn insert_publication(mode : String) -> @query_program.UpdateTargetPublication {
     { max_bytes: 30000, max_nodes: 4000, max_depth: 100, max_members: 100, },
     1000,
   ).unwrap()
-  @query_program.bind_update_target_publication(mappings, [update_target_alias()], 1000).unwrap()
+  @query_program.bind_update_target_publication(
+    mappings,
+    [update_target_alias()],
+    1000,
+  ).unwrap()
 }
 
 ///|
 fn insert_program(
   text : String,
-  mode? : String = "one",
+  mode~ : String = "one",
 ) -> @program.Program raise {
   match
     @query_program.compile(
@@ -31,7 +35,7 @@ fn insert_program(
 fn insert_static_result(
   program : @program.Program,
   mode : String,
-  parameters? : @wire.Cursor? = None,
+  parameters~ : @wire.Cursor? = None,
 ) -> Result[
   @check.EffectProgramStaticCandidate,
   @stage_results.EffectStaticCandidateIssue,
@@ -107,7 +111,9 @@ test "INSERT resolves create rules including collection-only Mapping without UPD
       1000,
     ).unwrap()
     assert_eq(
-      @query_program.resolved_update_target(@query_program.resolved_insert_target_selection(selected)),
+      @query_program.resolved_update_target(
+        @query_program.resolved_insert_target_selection(selected),
+      ),
       ("connector://crm/account", "mapping:crm.account.v1"),
     )
     let program = insert_program(
@@ -249,7 +255,11 @@ test "INSERT binds the original target before expressions and keeps actual Commo
     syntax_limits(),
   ).unwrap()
   assert_true(
-    @query_program.compile(query, short_command_context(), construction_limits())
+    @query_program.compile(
+      query,
+      short_command_context(),
+      construction_limits(),
+    )
     is Err(UpdateTargetBinding(UnresolvedTarget)),
   )
   assert_true(

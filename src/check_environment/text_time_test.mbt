@@ -14,16 +14,26 @@ test "text-time component retains selected environment and independent policy CI
     max_depth: 4,
   }
   let component = @check_environment.read_text_time(environment, limits).unwrap()
-  assert_true(physical_equal(@check_environment.text_time_environment(component), environment))
+  assert_true(
+    physical_equal(
+      @check_environment.text_time_environment(component),
+      environment,
+    ),
+  )
   assert_eq(
     @text_policy.cid(@check_environment.text_time_policy(component)),
     "sha256:5fac567c3a4cc4da2a9494a9fc7b0d2304157c3641100f73e752426e62c8d8c1",
   )
-  assert_eq(@check_environment.text_time_usage(component), (text_time_body().length(), 7))
+  assert_eq(
+    @check_environment.text_time_usage(component),
+    (text_time_body().length(), 7),
+  )
   let other = capacity_wire(
     "{\"text_time_evaluation\":" + text_time_body() + "}",
   )
-  assert_false(physical_equal(@check_environment.text_time_environment(component), other))
+  assert_false(
+    physical_equal(@check_environment.text_time_environment(component), other),
+  )
   let exact : @text_policy.Limits = {
     max_bytes: text_time_body().length(),
     max_nodes: 7,
@@ -37,7 +47,8 @@ test "text-time component retains selected environment and independent policy CI
       { ..exact, max_depth: 0, },
     ] {
     assert_true(
-      @check_environment.read_text_time(environment, cap) is Err(@check_environment.TextTimeIssue::BudgetExceeded),
+      @check_environment.read_text_time(environment, cap)
+      is Err(@check_environment.TextTimeIssue::BudgetExceeded),
     )
   }
   assert_true(
@@ -54,7 +65,8 @@ test "missing text-time policy stays unresolved and supplied invalid values reje
     max_depth: 4,
   }
   assert_true(
-    @check_environment.read_text_time(capacity_wire("{}"), limits) is Err(MissingTextTime),
+    @check_environment.read_text_time(capacity_wire("{}"), limits)
+    is Err(MissingTextTime),
   )
   for bad in ["null", "[]", "false"] {
     assert_true(
@@ -66,7 +78,10 @@ test "missing text-time policy stays unresolved and supplied invalid values reje
     )
   }
   assert_true(
-    @check_environment.read_text_time(capacity_wire("{\"text_time_evaluation\":{}}"), limits)
+    @check_environment.read_text_time(
+      capacity_wire("{\"text_time_evaluation\":{}}"),
+      limits,
+    )
     is Err(Policy(_)),
   )
   let bad = text_time_body().replace(

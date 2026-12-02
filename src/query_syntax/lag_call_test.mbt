@@ -29,6 +29,9 @@ test "P2 Lag rejects retired String references and bare reserved output names" {
       "lag(partition_by: [], order_by: [{id: 'asc'}], field: amount, output: SELECT)",
       "lag(partition_by: [], order_by: [{id: 'asc'}], field: amount, output: NULL)",
     ] {
-    assert_true(@query_syntax.parse_sga_call(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_sga_call(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

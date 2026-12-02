@@ -4,7 +4,7 @@
 // change that hash when another module operates on the SAME inventory.
 // This nominal scalar retains Int's representation and adds no token/grant.
 #derive(Eq)
-priv struct OriginalTokenSerial(Int)
+priv struct OriginalTokenSerial(Int32)
 
 ///|
 impl Hash for OriginalTokenSerial with fn hash(self) {
@@ -30,7 +30,7 @@ priv struct OriginalTokenSlots[T] {
 }
 
 ///|
-fn[T] original_token_slots(capacity? : Int = 0) -> OriginalTokenSlots[T] {
+fn[T] original_token_slots(capacity~ : Int32 = 0) -> OriginalTokenSlots[T] {
   { values: Map([]), order: Array(capacity~), order_dirty: false, }
 }
 
@@ -40,13 +40,13 @@ fn[T] original_token_slots(capacity? : Int = 0) -> OriginalTokenSlots[T] {
 // this method does not copy/reissue originals or publish a spare logical slot.
 fn[T] OriginalTokenSlots::reserve_capacity(
   self : OriginalTokenSlots[T],
-  capacity : Int,
+  capacity : Int32,
 ) -> Unit {
   self.order.reserve_capacity(capacity)
 }
 
 ///|
-fn[T] OriginalTokenSlots::length(self : OriginalTokenSlots[T]) -> Int {
+fn[T] OriginalTokenSlots::length(self : OriginalTokenSlots[T]) -> Int32 {
   self.values.length()
 }
 
@@ -57,7 +57,7 @@ fn[T] OriginalTokenSlots::is_empty(self : OriginalTokenSlots[T]) -> Bool {
 
 ///|
 #alias("_[_]")
-fn[T] OriginalTokenSlots::get(self : OriginalTokenSlots[T], index : Int) -> T {
+fn[T] OriginalTokenSlots::get(self : OriginalTokenSlots[T], index : Int32) -> T {
   if self.order_dirty {
     self.order.clear()
     self.values.each(fn(serial, _) { self.order.push(serial) })
@@ -72,7 +72,7 @@ fn[T] OriginalTokenSlots::get(self : OriginalTokenSlots[T], index : Int) -> T {
 fn[T] OriginalTokenSlots::push(
   self : OriginalTokenSlots[T],
   value : T,
-  serial : Int,
+  serial : Int32,
 ) -> Unit {
   self.values[OriginalTokenSerial(serial)] = value
   self.order_dirty = true
@@ -81,7 +81,7 @@ fn[T] OriginalTokenSlots::push(
 ///|
 fn[T] OriginalTokenSlots::by_serial(
   self : OriginalTokenSlots[T],
-  serial : Int,
+  serial : Int32,
 ) -> T? {
   self.values.get(OriginalTokenSerial(serial))
 }
@@ -90,7 +90,7 @@ fn[T] OriginalTokenSlots::by_serial(
 // A matching DATA key alone cannot remove a copied or foreign token.
 fn[T] OriginalTokenSlots::remove_original(
   self : OriginalTokenSlots[T],
-  serial : Int,
+  serial : Int32,
   original : T,
 ) -> Bool {
   let key = OriginalTokenSerial(serial)

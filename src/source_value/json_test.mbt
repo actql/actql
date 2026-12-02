@@ -1,8 +1,8 @@
 ///|
 fn limits(
-  bytes? : Int = 1000000,
-  nodes? : Int = 100000,
-  depth? : Int = 20000,
+  bytes~ : Int32 = 1000000,
+  nodes~ : Int32 = 100000,
+  depth~ : Int32 = 20000,
 ) -> @source_value.ParseLimits {
   { max_input_bytes: bytes, max_nodes: nodes, max_depth: depth, }
 }

@@ -8,7 +8,7 @@ fn prepare_mock_waiting_candidate(
   persisted : @checkpoint.PersistedCheckpoint,
   store : (String, String, UInt64, UInt64),
   at : String,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   let checkpoint = persisted.artifact
   if !@host.client_effect_run_start_current(
       materials.allowed,
@@ -202,7 +202,7 @@ fn mock_waiting_candidate_header(
   run : Bytes,
   witness_row : @host.ClientJournalPhysicalRow,
   locator_row : @host.ClientJournalPhysicalRow,
-) -> Result[Bytes, Int] {
+) -> Result[Bytes, Int32] {
   // Closed framing: i64 revision, three u32 body sizes, Run CID and locator hex,
   // with each original body borrowed separately by its fixed table ordinal.
   let witness = witness_row.body
@@ -240,14 +240,14 @@ fn mock_waiting_candidate_header(
 }
 
 ///|
-const MOCK_EFFECT_WAITING_KIND : Int = 19
+const MOCK_EFFECT_WAITING_KIND : Int32 = 19
 
 ///|
 const MOCK_WAITING_CONTROL_BYTES : Int64 = 4096L
 
 ///|
 priv struct StoredMockEffectWaiting {
-  start : Int
+  start : Int32
   ledger : @resources.Ledger
   capacity : @resources.CapacityReservation
   checkpoint : @checkpoint.PersistedCheckpoint
@@ -258,7 +258,7 @@ priv struct StoredMockEffectWaiting {
 }
 
 ///|
-fn mock_effect_review_child_active(value : Instance, start : Int) -> Bool {
+fn mock_effect_review_child_active(value : Instance, start : Int32) -> Bool {
   value.original_metadata
   .values()
   .any(child => {
@@ -275,7 +275,7 @@ fn prepare_original_mock_effect_waiting(
   value : Instance,
   record : StoredOriginalMetadata,
   input : @buffers.BufferBorrow,
-) -> Int {
+) -> Int32 {
   guard @buffers.filled_payload_input_bytes(value.pool, input) is Some(packet) &&
     packet.length() == 28 else {
     return -31
@@ -345,7 +345,7 @@ fn advance_original_mock_effect_waiting(
   value : Instance,
   record : StoredOriginalMetadata,
   waiting : StoredMockEffectWaiting,
-) -> Int {
+) -> Int32 {
   if waiting.construction_attempted {
     return -33
   }
@@ -356,7 +356,7 @@ fn advance_original_mock_effect_waiting(
     custody.mock_managed is Some(managed) &&
     custody.mock_effect_compute
     is Some(
-      { task_drive: None, source_evidence: Some({ publication: None, .. }), .. }
+      { task_drive: None, source_evidence: Some({ publication: None, .. }), .. },
     ) &&
     mock_effect_physical_claim(value, custody) is Some((_, claim)) &&
     claim.confirmed &&
@@ -427,7 +427,7 @@ fn advance_original_mock_effect_waiting(
 fn confirm_original_mock_effect_waiting(
   value : Instance,
   record : StoredOriginalMetadata,
-) -> Int {
+) -> Int32 {
   guard record.project is Some(MockEffectWaiting(waiting)) &&
     waiting.candidate is Some(candidate) &&
     value.physical_starts.get(waiting.start) is Some(custody) &&
@@ -505,14 +505,14 @@ fn confirm_original_mock_effect_waiting(
 }
 
 ///|
-const MOCK_EFFECT_WAITING_FIELD_KIND : Int = 23
+const MOCK_EFFECT_WAITING_FIELD_KIND : Int32 = 23
 
 ///|
 fn produce_original_mock_effect_waiting_field(
   value : Instance,
   record : StoredOriginalMetadata,
   borrow : @buffers.BufferBorrow,
-) -> Int {
+) -> Int32 {
   guard @buffers.filled_payload_input_bytes(value.pool, borrow) is Some(packet) &&
     packet.length() == 16 else {
     return -31

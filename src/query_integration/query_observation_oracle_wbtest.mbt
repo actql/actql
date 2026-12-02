@@ -10,10 +10,10 @@ fn query_observation_oracle(
   requirement : @planning.QueryRequirement,
   ids : (String, String),
   received : String,
-  received_count : Int,
+  received_count : Int32,
   received_fields : String,
   output : String,
-  output_count : Int,
+  output_count : Int32,
 ) -> (String, Array[String]) raise {
   guard @json.parse(
       @encode.document_text(@planning.query_requirement_document(requirement)),

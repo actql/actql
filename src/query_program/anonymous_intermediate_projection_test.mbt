@@ -115,11 +115,17 @@ test "intermediate anonymous values stay unnamed while genuine row names remain 
       "FROM pair |> SELECT x + 1 AS f0_, y AS n |> AS captured |> SELECT captured.f0_ AS value",
     ] {
     let query = @query.parse_query(source, syntax_limits()).unwrap()
-    let program = @query_program.compile(query, pair_context(), construction_limits()).unwrap()
+    let program = @query_program.compile(
+      query,
+      pair_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(anonymous_result_fields(program), ["value"])
     assert_eq(
       semantic(program),
-      semantic(@query_program.compile(query, pair_context(), construction_limits()).unwrap()),
+      semantic(
+        @query_program.compile(query, pair_context(), construction_limits()).unwrap(),
+      ),
     )
     match
       @check.check_parsed(

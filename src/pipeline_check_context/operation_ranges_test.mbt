@@ -45,9 +45,15 @@ fn range_fixture(
     tea=true,
     calendar~,
   )
-  let orders = @pipeline_check_context.link_program_operation_orders(requirements, 10000000, 100).unwrap()
-  let scalars = @pipeline_check_context.check_program_operation_scalars(orders, 10000000, 100).unwrap()
-  let frames = @pipeline_check_context.check_program_operation_frames(scalars, 10000000, 100).unwrap()
+  let orders = @pipeline_check_context.link_program_operation_orders(
+    requirements, 10000000, 100,
+  ).unwrap()
+  let scalars = @pipeline_check_context.check_program_operation_scalars(
+    orders, 10000000, 100,
+  ).unwrap()
+  let frames = @pipeline_check_context.check_program_operation_frames(
+    scalars, 10000000, 100,
+  ).unwrap()
   @pipeline_check_context.check_program_operation_fills(frames, 10000000, 100).unwrap()
 }
 
@@ -79,13 +85,20 @@ test "bound UTC ranges accept equality and reject reversed endpoints without hos
           },
           bound,
         )
-        let result = @pipeline_check_context.check_program_operation_ranges(fills, 10000000, 3)
+        let result = @pipeline_check_context.check_program_operation_ranges(
+          fills, 10000000, 3,
+        )
         let accepted = if first { order <= 0 } else { order >= 0 }
         assert_eq(result is Ok(_), accepted)
         if accepted {
           let result = result.unwrap()
           assert_eq(@pipeline_check_context.operation_ranges_count(result), 3)
-          assert_true(physical_equal(@pipeline_check_context.operation_ranges_fills(result), fills))
+          assert_true(
+            physical_equal(
+              @pipeline_check_context.operation_ranges_fills(result),
+              fills,
+            ),
+          )
           for i in 0..<3 {
             let entry = @pipeline_check_context.operation_range_at(result, i).unwrap()
             assert_eq(entry.start_parameter is Some(_), first)
@@ -110,29 +123,50 @@ test "bound UTC ranges accept equality and reject reversed endpoints without hos
             assert_true(
               physical_equal(
                 entry.site,
-                @pipeline_check_context.operation_requirements_at(requirements, entry.requirement_index).unwrap(),
+                @pipeline_check_context.operation_requirements_at(
+                  requirements,
+                  entry.requirement_index,
+                ).unwrap(),
               ),
             )
           }
           let work = @pipeline_check_context.operation_ranges_work(result)
-          assert_true(@pipeline_check_context.check_program_operation_ranges(fills, work, 3) is Ok(_))
           assert_true(
-            @pipeline_check_context.check_program_operation_ranges(fills, work - 1, 3)
+            @pipeline_check_context.check_program_operation_ranges(
+              fills, work, 3,
+            )
+            is Ok(_),
+          )
+          assert_true(
+            @pipeline_check_context.check_program_operation_ranges(
+              fills,
+              work - 1,
+              3,
+            )
             is Err(BudgetExceeded),
           )
           assert_true(
-            @pipeline_check_context.check_program_operation_ranges(fills, work, 2)
+            @pipeline_check_context.check_program_operation_ranges(
+              fills, work, 2,
+            )
             is Err(BudgetExceeded),
           )
           assert_true(
-            @pipeline_check_context.check_program_operation_ranges(fills, -1, 3) is Err(InvalidLimits),
-          )
-          assert_true(
-            @pipeline_check_context.check_program_operation_ranges(fills, work, -1)
+            @pipeline_check_context.check_program_operation_ranges(fills, -1, 3)
             is Err(InvalidLimits),
           )
-          assert_true(@pipeline_check_context.operation_range_at(result, -1) is None)
-          assert_true(@pipeline_check_context.operation_range_at(result, 3) is None)
+          assert_true(
+            @pipeline_check_context.check_program_operation_ranges(
+              fills, work, -1,
+            )
+            is Err(InvalidLimits),
+          )
+          assert_true(
+            @pipeline_check_context.operation_range_at(result, -1) is None,
+          )
+          assert_true(
+            @pipeline_check_context.operation_range_at(result, 3) is None,
+          )
         } else {
           assert_true(result is Err(ReversedRange(_)))
         }
@@ -148,7 +182,9 @@ test "bound mixed-width UTC ranges retain original parameter values and exact or
   let bound = "2000-01-01T00:00:00.122999999Z"
   for calendar in [false, true] {
     let fills = range_fixture(calendar, symbolic, literal, bound)
-    let ranges = @pipeline_check_context.check_program_operation_ranges(fills, 10000000, 3).unwrap()
+    let ranges = @pipeline_check_context.check_program_operation_ranges(
+      fills, 10000000, 3,
+    ).unwrap()
     for i in 0..<3 {
       let range = @pipeline_check_context.operation_range_at(ranges, i).unwrap()
       let parameter = range.start_parameter.unwrap()
@@ -181,7 +217,9 @@ test "identical bound endpoints are empty while calendar rejects year zero" {
         "2000-02-29T00:00:00.000Z"
       }
       let fills = range_fixture(calendar, endpoint, endpoint, text)
-      let result = @pipeline_check_context.check_program_operation_ranges(fills, 10000000, 100)
+      let result = @pipeline_check_context.check_program_operation_ranges(
+        fills, 10000000, 100,
+      )
       if calendar && year_zero {
         assert_true(result is Err(InvalidCalendarYear(_)))
       } else {

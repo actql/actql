@@ -13,8 +13,8 @@ pub(all) enum NativeSqliteIssue {
   CapacityExceeded
   Physical(String)
   // Original SQL result is preserved if returning to Read subsequently fails.
-  OperationRoutingBefore(Int)
-  OperationRoutingAfter(NativeSqliteIssue?, Int)
+  OperationRoutingBefore(Int32)
+  OperationRoutingAfter(NativeSqliteIssue?, Int32)
 }
 
 ///|
@@ -86,8 +86,8 @@ pub(all) enum NativeSqliteTransactionStep {
 ///|
 #derive(Eq)
 pub(all) struct NativeSqliteResultCode {
-  primary : Int
-  extended : Int
+  primary : Int32
+  extended : Int32
 }
 
 ///|

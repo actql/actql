@@ -6,9 +6,9 @@
 /// No Source acquisition/capacity/permission is reused or issued here.
 pub fn installed_json_effect_request_construction_capacity(
   provider : @execution.ExecutionCapacity,
-  max_input_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_input_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   if max_input_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return None
@@ -64,9 +64,9 @@ pub fn installed_json_effect_request_construction_capacity(
 /// credentials, JS projection, saved response custody or their overlap.
 pub fn installed_json_effect_response_construction_capacity(
   provider : @execution.ExecutionCapacity,
-  max_response_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_response_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   if max_response_bytes < 1 || max_nodes < 1 || max_depth < 1 {
     return None
@@ -121,9 +121,9 @@ pub fn installed_json_effect_response_construction_capacity(
 // Only this closed contract caller can move the remaining parser/index/key
 // families to workspace. The complete old execution/refusal peak is unchanged.
 pub fn installed_effect_contract_response_construction_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard installed_json_effect_response_construction_capacity(
       @execution.execution_capacity(0L, 0L).unwrap(),
@@ -169,8 +169,8 @@ pub fn installed_effect_contract_response_construction_capacity(
 // old complete text envelope there instead of assuming those aliases retire.
 fn installed_host_json_retained_roles(
   peak : @execution.PreparationRepresentationUnits,
-  bytes : Int,
-  nodes : Int,
+  bytes : Int32,
+  nodes : Int32,
   keep_full_text~ : Bool,
 ) -> (
   @execution.PreparationRepresentationUnits,
@@ -223,9 +223,9 @@ fn installed_host_json_retained_roles(
 // original input String/Bytes and full text envelope; move only those proven
 // nonescaping structural families from retained to constructor workspace.
 fn installed_standard_host_capture_row_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard installed_source_response_preserving_workspace(bytes, nodes, depth)
     is Some(original) &&
@@ -263,9 +263,9 @@ fn installed_standard_host_capture_row_capacity(
 /// Complete transient decoder inventory for the original writer's next
 /// emitted row. Projection outputs need independent retention after decode.
 pub fn installed_effect_capture_row_decode_workspace(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   installed_standard_host_capture_row_capacity(bytes, nodes, depth).bind(row => {
     @execution.execution_capacity(
@@ -281,8 +281,8 @@ pub fn installed_effect_capture_row_decode_workspace(
 /// the in-place-sorted changes array and variants, plus the one synchronous
 /// canonical emitter and measuring Writer before either output is measured.
 pub fn installed_effect_capture_field_projection_workspace(
-  fields : Int,
-  depth : Int,
+  fields : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   if fields < 0 || fields > 2147483645 {
     return None

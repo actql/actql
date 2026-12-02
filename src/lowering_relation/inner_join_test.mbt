@@ -1,7 +1,7 @@
 ///|
 fn inner_checked(
   options : String,
-  kind? : String = "inner",
+  kind~ : String = "inner",
 ) -> @join.CheckedJoin {
   let pipeline = checked(
     ",{\"join\":{\"with\":\"seed\",\"kind\":\"" +

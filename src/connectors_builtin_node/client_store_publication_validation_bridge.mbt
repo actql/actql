@@ -85,8 +85,8 @@ pub fn client_store_begin_original_commit_validation(
 #export_name("clientStoreAdvanceOriginalValidation")
 pub fn client_store_advance_original_validation(
   value : ClientStorePublicationValidation,
-  quantum : Int,
-) -> Result[(Bool, Int), ClientStorePublicationValidationIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), ClientStorePublicationValidationIssue] {
   match value.state {
     None => Err(Closed)
     Some(Chain(checker)) =>

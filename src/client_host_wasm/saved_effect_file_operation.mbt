@@ -1,29 +1,29 @@
 ///|
-const SAVED_EFFECT_FILE_OPERATION_KIND : Int = 24
+const SAVED_EFFECT_FILE_OPERATION_KIND : Int32 = 24
 
 ///|
-const SAVED_EFFECT_FILE_REPLACEMENT_KIND : Int = 25
+const SAVED_EFFECT_FILE_REPLACEMENT_KIND : Int32 = 25
 
 ///|
-const SAVED_EFFECT_FILE_OPERATION_MAX : Int = 65536
+const SAVED_EFFECT_FILE_OPERATION_MAX : Int32 = 65536
 
 ///|
 priv struct StoredSavedEffectFileOperation {
-  parent : Int
+  parent : Int32
   at : String
   mut projection_attempted : Bool
 }
 
 ///|
 priv struct StoredSavedEffectFileReplacement {
-  parent : Int
+  parent : Int32
   capacity : @resources.CapacityReservation
   body : Bytes
   mut response_attempted : Bool
 }
 
 ///|
-fn saved_effect_file_operation_kind(kind : Int) -> Bool {
+fn saved_effect_file_operation_kind(kind : Int32) -> Bool {
   kind == SAVED_EFFECT_FILE_OPERATION_KIND ||
   kind == SAVED_EFFECT_FILE_REPLACEMENT_KIND
 }
@@ -40,7 +40,7 @@ fn require_saved_effect_file_operation(
     StoredSavedEffectFileRow,
     @authorization.AccessTuple,
   ),
-  Int,
+  Int32,
 ] {
   guard holder.append_plan is EffectFileDispatch(dispatch) &&
     value.submissions.get(dispatch.application) is Some(app) &&
@@ -90,7 +90,7 @@ fn produce_saved_effect_file_operation(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   guard saved_effect_decision_parent(
@@ -139,7 +139,7 @@ fn produce_saved_effect_file_replacement(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   guard saved_effect_decision_parent(
@@ -241,7 +241,7 @@ fn validate_saved_effect_file_operation(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   let operation = match record.append_plan {
     EffectFileOperation(operation) => operation
     EffectFileReplacement(replacement) => {

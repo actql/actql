@@ -65,9 +65,9 @@ pub fn effect_driver_construction_capacity() -> @execution.ExecutionCapacity? {
 /// complete identity constructor is therefore private capture workspace, not
 /// another permanently retained Preview or an allowance inferred from rows.
 pub fn effect_recovery_preview_construction_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @publication.effect_preview_identity_construction_inventory(
       bytes, nodes, depth,
@@ -102,10 +102,10 @@ pub fn effect_recovery_preview_construction_capacity(
 pub fn effect_request_construction_capacity(
   body : @catalog.WriteBodyLimits,
   request : @catalog.WriteRequestLimits,
-  fields : Int,
-  field_name_units : Int,
-  api_units : Int,
-  resource_units : Int,
+  fields : Int32,
+  field_name_units : Int32,
+  api_units : Int32,
+  resource_units : Int32,
 ) -> @execution.ExecutionCapacity? {
   if body.max_bytes < 1 ||
     body.max_nodes < 1 ||
@@ -120,7 +120,7 @@ pub fn effect_request_construction_capacity(
     return None
   }
   let b = body.max_bytes.to_int64()
-  let n = Int::min(body.max_bytes, body.max_nodes)
+  let n = Int32::min(body.max_bytes, body.max_nodes)
   let f = fields.to_int64()
   let t = request.max_target_bytes.to_int64()
   guard sf_initialization_decoded_construction(
@@ -236,7 +236,7 @@ pub fn effect_request_construction_capacity(
 /// by the existing Plan recipe, not granted by this constructor quantity.
 pub fn effect_target_construction_capacity(
   limits : @catalog.TargetObservationLimits,
-  fields : Int,
+  fields : Int32,
 ) -> @execution.ExecutionCapacity? {
   if limits.max_bytes < 1 ||
     limits.max_nodes < 1 ||
@@ -245,7 +245,7 @@ pub fn effect_target_construction_capacity(
     fields < 1 {
     return None
   }
-  let nodes = Int::min(limits.max_bytes, limits.max_nodes)
+  let nodes = Int32::min(limits.max_bytes, limits.max_nodes)
   let b = limits.max_bytes.to_int64()
   let identity = limits.max_identity_bytes.to_int64()
   guard sf_initialization_decoded_construction(
@@ -358,8 +358,8 @@ pub fn effect_target_construction_capacity(
 /// owner; this quantity neither classifies one nor acknowledges its cleanup.
 pub fn effect_response_construction_capacity(
   limits : @catalog.WriteCollectionResponseLimits,
-  identity_bytes : Int,
-  fields : Int,
+  identity_bytes : Int32,
+  fields : Int32,
 ) -> @execution.ExecutionCapacity? {
   if limits.max_bytes < 1 ||
     limits.max_nodes < 1 ||
@@ -368,7 +368,7 @@ pub fn effect_response_construction_capacity(
     fields < 1 {
     return None
   }
-  let nodes = Int::min(limits.max_bytes, limits.max_nodes)
+  let nodes = Int32::min(limits.max_bytes, limits.max_nodes)
   let n = nodes.to_int64()
   let b = limits.max_bytes.to_int64()
   guard sf_initialization_decoded_construction(

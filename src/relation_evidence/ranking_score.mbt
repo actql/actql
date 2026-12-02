@@ -228,7 +228,7 @@ pub fn source_view_scores(
 
 ///|
 /// Original declarations in their admitted map order, with no array copy.
-pub fn ranking_score_count(input : RankingInput) -> Int {
+pub fn ranking_score_count(input : RankingInput) -> Int32 {
   input.score_aliases.length()
 }
 

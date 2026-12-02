@@ -18,7 +18,7 @@ struct NativeOutputRows {
 /// allowance. Immutable values are shared, never decoded or evaluated again.
 pub fn retain_native_output_rows(
   receiver : NativeReceiving,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
 ) -> Result[NativeOutputRows, NativeOutputRetentionIssue] {
   guard receiver.phase is Received && receiver.output_stream is None else {

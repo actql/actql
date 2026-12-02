@@ -91,8 +91,8 @@ test "Graph traversal path fields cannot be confused with node emission fields" 
     guard result
       is Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) else {
       fail("path output must reject node-only field: " + field)
     }

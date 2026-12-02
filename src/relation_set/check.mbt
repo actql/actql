@@ -227,13 +227,13 @@ pub fn pending_validations(_value : CheckedSet) -> Array[Obligation] {
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn pending_validation_count(_value : CheckedSet) -> Int {
+pub fn pending_validation_count(_value : CheckedSet) -> Int32 {
   6
 }
 
 ///|
 /// O(1); invalid indices return None. Retains authored obligation order.
-pub fn pending_validation_at(_value : CheckedSet, index : Int) -> Obligation? {
+pub fn pending_validation_at(_value : CheckedSet, index : Int32) -> Obligation? {
   match index {
     0 => Some(ValidateInputRows)
     1 => Some(CompareCompleteTypedRows)

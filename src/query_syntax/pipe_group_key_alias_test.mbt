@@ -26,12 +26,16 @@ test "Pipe grouping-key aliases preserve quoting and remain distinct from SQL GR
     "FROM records |> AGGREGATE GROUP BY id AS `GROUP`",
     query_limits(),
   ).unwrap()
-  guard @query_syntax.operation_at(query, 0) is Some(Group(_, _, PipeAggregate(names, _))) else {
+  guard @query_syntax.operation_at(query, 0)
+    is Some(Group(_, _, PipeAggregate(names, _))) else {
     fail("the explicit quoted key alias is retained")
   }
   assert_eq(names, [Some({ value: "GROUP", quoted: true, })])
   assert_true(
-    @query_syntax.parse_query("SELECT id FROM records GROUP BY id AS bucket", query_limits())
+    @query_syntax.parse_query(
+      "SELECT id FROM records GROUP BY id AS bucket",
+      query_limits(),
+    )
     is Err({ issue: Syntax(_), .. }),
   )
 }

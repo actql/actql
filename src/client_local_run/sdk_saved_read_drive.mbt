@@ -105,8 +105,8 @@ pub fn[E] read_local_sdk_saved_publication_window(
 /// Request positions have three u32 extents; the shared physical port owns
 /// response geometry. The adapter still funds its own transport buffers.
 pub fn local_sdk_ordered_body_window(
-  coordinates : Array[(String, String, Int)],
-) -> (Array[@host.ClientJournalPhysicalBodyTarget], Int, Int)? {
+  coordinates : Array[(String, String, Int32)],
+) -> (Array[@host.ClientJournalPhysicalBodyTarget], Int32, Int32)? {
   let targets : Array[@host.ClientJournalPhysicalBodyTarget] = []
   let mut request_bytes = 0
   let mut key_bytes = 0L
@@ -148,7 +148,7 @@ pub fn[E] local_sdk_ordered_body_reader(
   targets : Array[@host.ClientJournalPhysicalBodyTarget],
   load : () -> Result[Array[Result[@host.ClientJournalPhysicalRow?, E]], E],
   unavailable : E,
-  leading? : (String, (String) -> Result[@host.ClientJournalPhysicalRow?, E])? = None,
+  leading~ : (String, (String) -> Result[@host.ClientJournalPhysicalRow?, E])? = None,
 ) -> (String, String) -> Result[@host.ClientJournalPhysicalRow?, E] {
   let mut window = None
   let mut ordinal = 0
@@ -183,7 +183,7 @@ pub fn[E] local_sdk_ordered_body_reader(
 
 ///|
 priv enum LocalSavedReadPlanState {
-  PlanningSavedRead(Int)
+  PlanningSavedRead(Int32)
   AwaitingSavedRead
   ReadySavedRead(LocalSDKReadSource)
   RefusedSavedRead
@@ -225,7 +225,7 @@ struct LocalSavedReadPlan {
 }
 
 ///|
-const SAVED_READ_ADVANCE_QUANTUM : Int = 250000
+const SAVED_READ_ADVANCE_QUANTUM : Int32 = 250000
 
 ///|
 pub fn local_saved_read_plan(
@@ -510,7 +510,7 @@ pub fn LocalSavedReadPlan::original_payload_route(
   finite : @host.ClientLocalRunPolicyOriginal,
   result_name : String,
   store_authority_cid : String,
-) -> Result[(Int, Int, Int64), LocalSavedReadRouteIssue] {
+) -> Result[(Int32, Int32, Int64), LocalSavedReadRouteIssue] {
   guard self.view is Some(view) &&
     self.owner.observed_result_read_materials(view, result_name, 16)
     is Ok(materials) else {

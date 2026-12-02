@@ -11,11 +11,11 @@ pub(all) enum TargetMembershipIssue {
 struct TargetMembership {
   closure : ApplicationClosure
   rows : @program.TargetRows
-  consumer_visit : Int
-  visit : Int
-  claim : Int?
-  input : Int?
-  producer : Int
+  consumer_visit : Int32
+  visit : Int32
+  claim : Int32?
+  input : Int32?
+  producer : Int32
 }
 
 ///|
@@ -24,8 +24,8 @@ struct TargetMembership {
 pub fn bind_target_membership(
   closure : ApplicationClosure,
   rows : @program.TargetRows,
-  visit : Int,
-  claim : Int,
+  visit : Int32,
+  claim : Int32,
 ) -> Result[TargetMembership, TargetMembershipIssue] {
   bind_producer_target_membership(closure, rows, visit, visit, claim)
 }
@@ -38,9 +38,9 @@ pub fn bind_target_membership(
 pub fn bind_producer_target_membership(
   closure : ApplicationClosure,
   rows : @program.TargetRows,
-  consumer_visit : Int,
-  visit : Int,
-  claim : Int,
+  consumer_visit : Int32,
+  visit : Int32,
+  claim : Int32,
 ) -> Result[TargetMembership, TargetMembershipIssue] {
   guard closure.entries.get(consumer_visit) is Some(consumer) else {
     return Err(InvalidVisit)
@@ -79,8 +79,8 @@ pub fn bind_producer_target_membership(
 pub fn bind_source_target_membership(
   closure : ApplicationClosure,
   rows : @program.TargetRows,
-  consumer_visit : Int,
-  producer_visit : Int,
+  consumer_visit : Int32,
+  producer_visit : Int32,
 ) -> Result[TargetMembership, TargetMembershipIssue] {
   guard closure.entries.get(consumer_visit) is Some(consumer) &&
     closure.entries.get(producer_visit) is Some(producer) else {
@@ -118,7 +118,7 @@ pub fn bind_source_target_membership(
 }
 
 ///|
-pub fn target_membership_consumer_visit(v : TargetMembership) -> Int {
+pub fn target_membership_consumer_visit(v : TargetMembership) -> Int32 {
   v.consumer_visit
 }
 
@@ -134,11 +134,15 @@ pub fn target_membership_rows(v : TargetMembership) -> @program.TargetRows {
 
 ///|
 /// Claim-table visit, original claim index and admitted proof-owner visit.
-pub fn target_membership_coordinates(v : TargetMembership) -> (Int, Int, Int)? {
+pub fn target_membership_coordinates(
+  v : TargetMembership,
+) -> (Int32, Int32, Int32)? {
   v.claim.map(claim => (v.visit, claim, v.producer))
 }
 
 ///|
-pub fn target_membership_input_coordinates(v : TargetMembership) -> (Int, Int)? {
+pub fn target_membership_input_coordinates(
+  v : TargetMembership,
+) -> (Int32, Int32)? {
   v.input.map(input => (v.visit, input))
 }

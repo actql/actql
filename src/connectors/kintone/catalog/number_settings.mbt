@@ -1,8 +1,8 @@
 ///|
 pub(all) struct NumberSettingsLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -19,14 +19,14 @@ pub(all) enum NumberSettingsIssue {
 pub struct AppNumberSettings {
   app_id : String
   revision : String
-  digits : Int
-  decimal_places : Int
+  digits : Int32
+  decimal_places : Int32
   rounding_mode : String
   response_sha256 : String
 }
 
 ///|
-fn settings_integer(text : String, maximum : Int) -> Int? {
+fn settings_integer(text : String, maximum : Int32) -> Int32? {
   if !form_digits(text) {
     return None
   }

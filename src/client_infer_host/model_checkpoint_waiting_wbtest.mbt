@@ -337,7 +337,7 @@ test "Model waiting requires the exact original Run and commits one scoped locat
   let refuse_submit = Ref(false)
   let read : (String, String) -> Result[
     @publication_host.ClientJournalPhysicalRow?,
-    Int,
+    Int32,
   ] = (table, key) => {
     physical_points.push(table)
     match table {

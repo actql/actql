@@ -17,10 +17,10 @@ pub(all) enum ClientPublicationLimitSetIssue {
 pub fn admit_prepared_client_publication_limit_set(
   value : PreparedClientProgram,
   bodies : Array[String],
-  max_limits : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_limits : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientPublicationLimitSetIssue] {
   if max_limits <= 0 || max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimit)
@@ -114,10 +114,10 @@ pub fn client_publication_plan_fact_entries(
 /// remain independent requirements before a Run may be accepted.
 pub fn issue_prepared_client_publication_plan_facts(
   value : PreparedClientProgram,
-  max_facts : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientPublicationPlanFacts, ClientPublicationPlanFactIssue] {
   if max_facts <= 0 || max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(Limits(InvalidLimit))
@@ -204,10 +204,10 @@ pub(all) enum ClientPublicationFactEntryIssue {
 pub fn admit_prepared_client_publication_fact_entries(
   value : PreparedClientProgram,
   bodies : Array[String],
-  max_facts : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientPublicationFactEntryIssue] {
   if bodies.length() > max_facts {
     return Err(BudgetExceeded)
@@ -245,10 +245,10 @@ pub fn admit_prepared_client_publication_plan_facts(
   value : PreparedClientProgram,
   limits : Array[String],
   bindings : Array[String],
-  max_facts : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_facts : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, ClientPublicationPlanFactIssue] {
   match
     admit_prepared_client_publication_limit_set(

@@ -4,7 +4,7 @@
 /// owned by issue_construction_extent. These are DATA, never a shape verdict,
 /// byte tariff, reservation or physical backing. The caller funds quote frames.
 pub fn open_object_construction_extent(
-  fields : Int,
+  fields : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if fields < 0 {
     return None

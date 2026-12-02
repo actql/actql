@@ -1,5 +1,7 @@
 ///|
-fn content_model_test_slot(key : String) -> @run_publication.BoundModelSlotCapture raise {
+fn content_model_test_slot(
+  key : String,
+) -> @run_publication.BoundModelSlotCapture raise {
   let call = @run_publication.seal_run_evidence_value(
     "model_call_slot",
     "{\"version\":\"actql-model-call-slot/0.1\",\"program_definition_cid\":\"" +
@@ -105,7 +107,9 @@ fn content_model_test_inventory(
   let models = [content_model_test_slot("7"), content_model_test_slot("8")]
   let observation_body = @json.object_without_field(
     captured_test_value(
-      @run_publication.run_evidence_value_json(receipt_test_observation(template)),
+      @run_publication.run_evidence_value_json(
+        receipt_test_observation(template),
+      ),
     ),
     "observation_set_cid",
   ).unwrap()
@@ -122,9 +126,13 @@ fn content_model_test_inventory(
       @run_publication.bound_content_generation_value(generation).unwrap(),
     ) +
     "\"],\"model_slot_capture_cids\":[\"" +
-    @run_publication.run_evidence_value_identity(@run_publication.bound_model_slot_capture_value(models[0])) +
+    @run_publication.run_evidence_value_identity(
+      @run_publication.bound_model_slot_capture_value(models[0]),
+    ) +
     "\",\"" +
-    @run_publication.run_evidence_value_identity(@run_publication.bound_model_slot_capture_value(models[1])) +
+    @run_publication.run_evidence_value_identity(
+      @run_publication.bound_model_slot_capture_value(models[1]),
+    ) +
     "\"]," +
     observation_wire[1:].to_owned(),
     65536,
@@ -179,7 +187,9 @@ test "joint Content Model invocation requires both exact ordered inventories" {
   // Neither dedicated path, nor the generic issuer, may ignore the other
   // component just because all supplied evidence was individually admitted.
   assert_true(
-    @run_publication.issue_model_run_invocation(template, observation, models, 65536, 4096, 32)
+    @run_publication.issue_model_run_invocation(
+      template, observation, models, 65536, 4096, 32,
+    )
     is Err(_),
   )
   assert_true(
@@ -194,7 +204,10 @@ test "joint Content Model invocation requires both exact ordered inventories" {
     is Err(_),
   )
   assert_true(
-    @run_publication.issue_run_invocation(template, observation, 65536, 4096, 32) is Err(_),
+    @run_publication.issue_run_invocation(
+      template, observation, 65536, 4096, 32,
+    )
+    is Err(_),
   )
   live.val = false
   assert_true(

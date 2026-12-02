@@ -91,7 +91,7 @@ test "HAVING projection aliases retain expression limits and original origin" {
       construction_limits(),
     )
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(origin), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(origin), }),
     ) else {
     fail("ungrouped alias input must retain its typed source diagnostic")
   }

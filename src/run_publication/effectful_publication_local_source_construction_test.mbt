@@ -12,7 +12,10 @@ test "prepared publication constructor reaches local Source sizing with genuine 
       _ => true,
     ).unwrap()
     assert_true(
-      physical_equal(@run_publication.prepared_captured_effect_run_contract(prepared), captured),
+      physical_equal(
+        @run_publication.prepared_captured_effect_run_contract(prepared),
+        captured,
+      ),
     )
     assert_true(
       @run_publication.validate_prepared_effectful_computation_evidence_chain(
@@ -99,8 +102,14 @@ test "prepared publication constructor reaches local Source sizing with genuine 
         None,
       )
     }
-    assert_eq(@run_publication.publication_contract_json(captured), original_wire)
-    assert_eq(@run_publication.publication_contract_identity(captured), original_cid)
+    assert_eq(
+      @run_publication.publication_contract_json(captured),
+      original_wire,
+    )
+    assert_eq(
+      @run_publication.publication_contract_identity(captured),
+      original_cid,
+    )
   }
 }
 

@@ -19,7 +19,7 @@ fn script_has_graph_rows(query : @query.Query) -> Bool {
 fn script_graph_row_columns(
   graph : ScriptGraph,
   edges : Bool,
-  selection? : (String, String)? = None,
+  selection~ : (String, String)? = None,
 ) -> Array[String] raise Abort {
   let definitions = if edges {
     graph.mapping.edges.map(edge => {
@@ -118,13 +118,13 @@ fn lower_script_graph_rows(
   steps : Array[@builder.Node],
   reserved : Array[String],
   output : String,
-  known? : Array[Input] = [],
-  graphs? : Array[ScriptGraph] = [],
-  retained? : Array[RetainedResult]? = None,
-  positional_set_output? : Bool = false,
-  set_head? : Bool = false,
-  continuation? : (Context, ScriptSources)? = None,
-  allow_nonrelation? : Bool = false,
+  known~ : Array[Input] = [],
+  graphs~ : Array[ScriptGraph] = [],
+  retained~ : Array[RetainedResult]? = None,
+  positional_set_output~ : Bool = false,
+  set_head~ : Bool = false,
+  continuation~ : (Context, ScriptSources)? = None,
+  allow_nonrelation~ : Bool = false,
 ) -> Input raise Abort {
   check_graph_range_alias(query)
   if @query.query_binding_count(query) > 0 ||

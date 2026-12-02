@@ -4,7 +4,7 @@ extern "C" fn checked_read_working_status_ffi(
   backing : Backing,
   domain : PhysicalExtentDomain,
   bytes : Int64,
-) -> Int = "actql_bootstrap_checked_read_working_status"
+) -> Int32 = "actql_bootstrap_checked_read_working_status"
 
 ///|
 #borrow(backing, domain)
@@ -20,21 +20,21 @@ extern "C" fn quote_checked_read_growth_covering_ffi(
 extern "C" fn suspend_read_for_parent_accounting_ffi(
   backing : Backing,
   domain : PhysicalExtentDomain,
-) -> Int = "actql_bootstrap_suspend_read_for_parent_accounting"
+) -> Int32 = "actql_bootstrap_suspend_read_for_parent_accounting"
 
 ///|
 #borrow(backing, domain)
 extern "C" fn resume_read_after_parent_accounting_ffi(
   backing : Backing,
   domain : PhysicalExtentDomain,
-) -> Int = "actql_bootstrap_resume_read_after_parent_accounting"
+) -> Int32 = "actql_bootstrap_resume_read_after_parent_accounting"
 
 ///|
 #borrow(backing, domain)
 extern "C" fn domain_growth_eligible_ffi(
   backing : Backing,
   domain : PhysicalExtentDomain,
-) -> Int = "actql_bootstrap_domain_growth_eligible"
+) -> Int32 = "actql_bootstrap_domain_growth_eligible"
 
 ///|
 // Actual same-domain supplier ports. Scalar quotations describe one original
@@ -43,7 +43,7 @@ extern "C" fn domain_growth_eligible_ffi(
 extern "C" fn prepare_domain_growth_ffi(
   backing : Backing,
   domain : PhysicalExtentDomain,
-) -> Int = "actql_bootstrap_prepare_domain_growth"
+) -> Int32 = "actql_bootstrap_prepare_domain_growth"
 
 ///|
 #borrow(backing, domain)
@@ -59,7 +59,7 @@ extern "C" fn domain_growth_scalar_ffi(
   backing : Backing,
   domain : PhysicalExtentDomain,
   serial : Int64,
-  field : Int,
+  field : Int32,
 ) -> Int64 = "actql_bootstrap_domain_growth_scalar"
 
 ///|
@@ -68,7 +68,7 @@ extern "C" fn acquire_domain_growth_ffi(
   backing : Backing,
   domain : PhysicalExtentDomain,
   serial : Int64,
-) -> Int = "actql_bootstrap_acquire_domain_growth"
+) -> Int32 = "actql_bootstrap_acquire_domain_growth"
 
 ///|
 #borrow(backing, domain)
@@ -76,7 +76,7 @@ extern "C" fn finish_domain_growth_ffi(
   backing : Backing,
   domain : PhysicalExtentDomain,
   serial : Int64,
-) -> Int = "actql_bootstrap_finish_domain_growth"
+) -> Int32 = "actql_bootstrap_finish_domain_growth"
 
 ///|
 #borrow(backing, domain)
@@ -84,7 +84,7 @@ extern "C" fn cancel_domain_growth_quote_ffi(
   backing : Backing,
   domain : PhysicalExtentDomain,
   serial : Int64,
-) -> Int = "actql_bootstrap_cancel_domain_growth_quote"
+) -> Int32 = "actql_bootstrap_cancel_domain_growth_quote"
 
 ///|
 #borrow(backing, domain)
@@ -136,8 +136,8 @@ fn[T, C] NativeHostBootstrap::grow_backed_domain_working(
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
   contiguous_bytes : Int64,
-  checked_read? : Bool = false,
-  minimum_usable_bytes? : Int64 = 0L,
+  checked_read~ : Bool = false,
+  minimum_usable_bytes~ : Int64 = 0L,
 ) -> Result[Unit, NativeBackedExecutionIssue] {
   match self.require_domain_current(original, domain, child) {
     Err(issue) => return Err(issue)
@@ -393,7 +393,7 @@ pub fn[T, C] NativeHostBootstrap::prepare_backed_read_working(
   domain : NativeBackedExecutionDomain[T, C],
   child : C,
   contiguous_bytes : Int64,
-  minimum_usable_bytes? : Int64 = 0L,
+  minimum_usable_bytes~ : Int64 = 0L,
 ) -> Result[Unit, NativeBackedExecutionIssue] {
   match self.require_backed_read_context_current(original, domain, child) {
     Err(issue) => return Err(issue)

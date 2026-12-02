@@ -169,7 +169,7 @@ pub fn restore_row_input_capture(
 /// Constructor ceilings remain validation policy, never reservation demand.
 pub fn row_input_capture_schema_geometry(
   value : RowInputAcquisition,
-) -> (Int, Int, Int, Int)? {
+) -> (Int32, Int32, Int32, Int32)? {
   @execution.measure_relation_schema_identity(
     value.preparation.schema,
     row_input_capture_schema_limits(value),
@@ -182,6 +182,6 @@ pub fn row_input_capture_schema_geometry(
 
 ///|
 /// Width of the original checked input, independent of constructor ceilings.
-pub fn row_input_acquisition_column_count(value : RowInputAcquisition) -> Int {
+pub fn row_input_acquisition_column_count(value : RowInputAcquisition) -> Int32 {
   value.preparation.columns.length()
 }

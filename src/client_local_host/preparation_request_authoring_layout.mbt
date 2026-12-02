@@ -34,12 +34,12 @@ fn request_authoring_collection_extents(
     value.source_depth >= 0 &&
     value.source_depth <= 2147483643 &&
     closed_values_append_capacity(value.items) is Some(capacity) &&
-    closed_values_sort_scratch_layout(Int::max(1, value.items)) is Some(sort) &&
+    closed_values_sort_scratch_layout(Int32::max(1, value.items)) is Some(sort) &&
     @encode.text_writer_construction_inventory(value.max_quoted_key_bytes, 1, 0)
     is Some(path_writer) &&
     @encode.measuring_writer_construction_extent(
       value.meta_fields + 4,
-      Int::min(value.source_depth, value.meta_nodes) + 4,
+      Int32::min(value.source_depth, value.meta_nodes) + 4,
     )
     is Some(measure) &&
     @encode.text_writer_live_key_inventory(0, 0, 0) is Some(initial_writer) else {
@@ -61,7 +61,7 @@ fn request_authoring_collection_extents(
   // sequential helper calls. EmitWork keeps two depth-sized alternatives,
   // each with Cursor/tag/index and growing-vector backing. Metadata payload
   // itself is never cloned into the collection.
-  let depth = Int::min(value.source_depth, value.meta_nodes).to_int64() + 4L
+  let depth = Int32::min(value.source_depth, value.meta_nodes).to_int64() + 4L
   let traversal : @execution.PreparationRepresentationUnits = {
     record_headers: 12L + 8L * depth,
     reference_slots: 24L + 18L * depth,
@@ -113,9 +113,9 @@ fn request_authoring_collection_extents(
 /// sealer layouts on its existing capture reservation.
 pub fn issue_funded_capture_authoring_context(
   owner : @publication_host.PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
   @publication.RunEvidenceValue,

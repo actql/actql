@@ -19,7 +19,10 @@ test "QUALIFY recognizes decoded quoted names in the existing window table" {
         assert_eq(windows.length(), 1)
         let expression = windows[0].analytic.unwrap().expression.unwrap()
         assert_true(
-          @query_syntax.expression_node(expression, @query_syntax.expression_root(expression)).unwrap().kind
+          @query_syntax.expression_node(
+            expression,
+            @query_syntax.expression_root(expression),
+          ).unwrap().kind
           is Call([{ quoted: true, .. }], _),
         )
       }
@@ -32,11 +35,17 @@ test "QUALIFY recognizes decoded quoted names in the existing window table" {
 test "QUALIFY quoted names still require a call and the existing OVER boundary" {
   for name in ["ROW_NUMBER", "`ROW_NUMBER`"] {
     assert_true(
-      @query_syntax.parse_query("SELECT x FROM t QUALIFY " + name + " = 1", query_limits())
+      @query_syntax.parse_query(
+        "SELECT x FROM t QUALIFY " + name + " = 1",
+        query_limits(),
+      )
       is Err({ issue: Syntax("QUALIFY requires a window function"), .. }),
     )
     assert_true(
-      @query_syntax.parse_query("SELECT x FROM t QUALIFY " + name + "() = 1", query_limits())
+      @query_syntax.parse_query(
+        "SELECT x FROM t QUALIFY " + name + "() = 1",
+        query_limits(),
+      )
       is Err({ issue: Syntax("Window call requires OVER"), .. }),
     )
   }

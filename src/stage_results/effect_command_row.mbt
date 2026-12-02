@@ -15,8 +15,8 @@ pub(all) enum EffectCommandRowIssue {
 /// caller-authored contract name. Non-Command members keep their Mapping path.
 pub fn effect_command_input_for_member(
   inputs : EffectCommandInputs,
-  member_index : Int,
-  max_work : Int,
+  member_index : Int32,
+  max_work : Int32,
 ) -> Result[EffectCommandInputBinding?, EffectPlanBindingIssue] {
   if member_index < 0 || max_work < 0 {
     return Err(InvalidLimits)
@@ -53,12 +53,12 @@ priv enum CommandRowValue {
 pub fn project_effect_command_row(
   binding : EffectCommandInputBinding,
   source_row : @json.CanonicalValue,
-  max_fields : Int,
-  max_work : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  published_target? : EffectPublishedStoreTarget? = None,
+  max_fields : Int32,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  published_target~ : EffectPublishedStoreTarget? = None,
 ) -> Result[(String, String), EffectCommandRowIssue] {
   if max_fields < 0 ||
     max_work < 0 ||

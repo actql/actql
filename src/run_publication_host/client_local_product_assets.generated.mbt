@@ -28,6 +28,6 @@ fn client_local_default_signing_issue_interval() -> Int64 {
 }
 
 ///|
-fn client_local_default_signing_max_uses() -> Int {
+fn client_local_default_signing_max_uses() -> Int32 {
   1
 }

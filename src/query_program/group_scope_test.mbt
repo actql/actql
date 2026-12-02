@@ -56,7 +56,10 @@ test "Pipe AGGREGATE rejects old input ranges with and without private slots" {
       " |> AGGREGATE COUNT(*) AS n GROUP BY before.x |> SELECT before.x, n",
       syntax_limits(),
     ).unwrap()
-    assert_true(@query_program.compile(query, pair_context(), construction_limits()) is Err(_))
+    assert_true(
+      @query_program.compile(query, pair_context(), construction_limits())
+      is Err(_),
+    )
   }
 }
 

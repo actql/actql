@@ -242,7 +242,7 @@ pub fn structured_model_async_request_plan(
   start : (ModelCallEntry) -> ModelPhysicalCall?,
   read_decoded : (ModelPhysicalCall, ModelSavedRawReceipt, Bytes) -> ModelSavedStructuredDecoded?,
   evidence? : ModelPhysicalRequestEvidence,
-  attachments? : Array[ModelContentAdmission] = [],
+  attachments~ : Array[ModelContentAdmission] = [],
 ) -> Result[ModelPhysicalRequestPlan, ModelExecutionIssue] {
   let execution = value.original.execution
   if admitted_structured_model_provider_for(
@@ -302,11 +302,11 @@ pub fn start_admitted_structured_sdk_projection(
   request : ModelRequest,
   profile : @environment.ModelResponseProfile,
   installation : @environment.ModelResponseProfileInstallation,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_frames : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_frames : Int32,
+  max_work : Int32,
 ) -> Result[OpenAIChatProjection, OpenAIChatProjectionIssue] {
   if !physical_equal(value.capability.profile, profile) ||
     check_structured_model_selection(

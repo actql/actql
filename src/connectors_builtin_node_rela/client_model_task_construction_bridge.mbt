@@ -8,14 +8,14 @@
 pub fn client_program_public_model_task_read_construction_capacity(
   wire : String,
   format : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
-  contract_nodes : Int,
-  contract_depth : Int,
-  contract_text : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
+  contract_nodes : Int32,
+  contract_depth : Int32,
+  contract_text : Int32,
+  max_work : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @check_environment.public_model_task_document_construction_extent(
       wire,
@@ -57,14 +57,14 @@ pub fn client_program_public_model_task_retained_capacity(
 pub fn client_program_public_model_task_normalization_construction_capacity(
   original : @check_environment.PublicModelTaskDeclaration,
   defaults : @publication_host.ClientModelProviderDefaults,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
-  contract_nodes : Int,
-  contract_depth : Int,
-  contract_text : Int,
-  max_work : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
+  contract_nodes : Int32,
+  contract_depth : Int32,
+  contract_text : Int32,
+  max_work : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @check_environment.public_model_task_normalization_construction_extent(
       original,
@@ -126,10 +126,10 @@ pub fn client_program_model_provider_defaults_read_construction_capacity(
   installation : String,
   contract : String,
   configuration : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @publication_host.client_model_provider_defaults_construction_extent(
       provider,
@@ -195,13 +195,13 @@ pub fn client_program_project_model_task_selection_construction_capacity(
 ///|
 #export_name("clientProgramPublicModelTaskEnvironmentLimits")
 pub fn client_program_public_model_task_environment_limits(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  members : Int,
-  existing_tasks : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  members : Int32,
+  existing_tasks : Int32,
   tasks : Array[@check_environment.NormalizedPublicModelTask],
-) -> Array[Int]? {
+) -> Array[Int32]? {
   guard @check_environment.public_model_task_environment_limits(
       bytes, nodes, depth, members, existing_tasks, tasks,
     )
@@ -223,11 +223,11 @@ pub fn client_program_public_model_task_environment_limits(
 ///|
 #export_name("clientProgramPublicModelTaskEnvironmentConstructionCapacity")
 pub fn client_program_public_model_task_environment_construction_capacity(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  members : Int,
-  existing_tasks : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  members : Int32,
+  existing_tasks : Int32,
   tasks : Array[@check_environment.NormalizedPublicModelTask],
 ) -> @execution.ExecutionCapacity? {
   guard @check_environment.public_model_task_environment_construction_extent(

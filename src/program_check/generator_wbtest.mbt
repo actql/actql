@@ -59,10 +59,10 @@ test "generator values are checked before construction can expose a Unit" {
       SourceFailure::SourceView(
         @context.SourceViewContextIssue::Program(
           @context.SourceViewProgramIssue::Program(
-            @results.LocalProgramIssue::Pipeline(_, issue)
-          )
-        )
-      )
+            @results.LocalProgramIssue::Pipeline(_, issue),
+          ),
+        ),
+      ),
     ) => assert_true(issue.kind is @pipeline.Values(_))
     e => raise e
   } noraise {

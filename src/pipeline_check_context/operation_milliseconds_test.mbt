@@ -28,8 +28,12 @@ test "temporal millisecond domains bind fixed step signed offsets and session ga
         supplied=Some(cursor("{\"n\":" + text + "}")),
         tea=true,
       )
-      let orders = @pipeline_check_context.link_program_operation_orders(requirements, 10000000, 100).unwrap()
-      let result = @pipeline_check_context.check_program_operation_scalars(orders, 10000000, 3)
+      let orders = @pipeline_check_context.link_program_operation_orders(
+        requirements, 10000000, 100,
+      ).unwrap()
+      let result = @pipeline_check_context.check_program_operation_scalars(
+        orders, 10000000, 3,
+      )
       if signed || n > 0L {
         let result = result.unwrap()
         assert_eq(@pipeline_check_context.operation_scalars_count(result), 3)
@@ -43,13 +47,24 @@ test "temporal millisecond domains bind fixed step signed offsets and session ga
           assert_true(entry.parameter.origin is Supplied)
         }
         let work = @pipeline_check_context.operation_scalars_work(result)
-        assert_true(@pipeline_check_context.check_program_operation_scalars(orders, work, 3) is Ok(_))
         assert_true(
-          @pipeline_check_context.check_program_operation_scalars(orders, work - 1, 3)
+          @pipeline_check_context.check_program_operation_scalars(
+            orders, work, 3,
+          )
+          is Ok(_),
+        )
+        assert_true(
+          @pipeline_check_context.check_program_operation_scalars(
+            orders,
+            work - 1,
+            3,
+          )
           is Err(BudgetExceeded),
         )
         assert_true(
-          @pipeline_check_context.check_program_operation_scalars(orders, work, 2)
+          @pipeline_check_context.check_program_operation_scalars(
+            orders, work, 2,
+          )
           is Err(BudgetExceeded),
         )
       } else {
@@ -65,9 +80,13 @@ test "temporal millisecond domains bind fixed step signed offsets and session ga
         supplied=Some(cursor("{\"n\":" + text + "}")),
         tea=true,
       )
-      let orders = @pipeline_check_context.link_program_operation_orders(requirements, 10000000, 100).unwrap()
+      let orders = @pipeline_check_context.link_program_operation_orders(
+        requirements, 10000000, 100,
+      ).unwrap()
       assert_true(
-        @pipeline_check_context.check_program_operation_scalars(orders, 10000000, 100)
+        @pipeline_check_context.check_program_operation_scalars(
+          orders, 10000000, 100,
+        )
         is Err(InvalidValue(_, _)),
       )
     }
@@ -88,8 +107,12 @@ test "temporal duration bindings retain spelling and time series step requiremen
       parameters~,
       tea=true,
     )
-    let orders = @pipeline_check_context.link_program_operation_orders(requirements, 10000000, 100).unwrap()
-    let result = @pipeline_check_context.check_program_operation_scalars(orders, 10000000, 100).unwrap()
+    let orders = @pipeline_check_context.link_program_operation_orders(
+      requirements, 10000000, 100,
+    ).unwrap()
+    let result = @pipeline_check_context.check_program_operation_scalars(
+      orders, 10000000, 100,
+    ).unwrap()
     assert_true(@pipeline_check_context.operation_scalars_count(result) > 0)
     for i in 0..<@pipeline_check_context.operation_scalars_count(result) {
       let entry = @pipeline_check_context.operation_scalar_at(result, i).unwrap()
@@ -100,9 +123,16 @@ test "temporal duration bindings retain spelling and time series step requiremen
       assert_eq(text, "01S")
     }
     let work = @pipeline_check_context.operation_scalars_work(result)
-    assert_true(@pipeline_check_context.check_program_operation_scalars(orders, work, 100) is Ok(_))
     assert_true(
-      @pipeline_check_context.check_program_operation_scalars(orders, work - 1, 100)
+      @pipeline_check_context.check_program_operation_scalars(orders, work, 100)
+      is Ok(_),
+    )
+    assert_true(
+      @pipeline_check_context.check_program_operation_scalars(
+        orders,
+        work - 1,
+        100,
+      )
       is Err(BudgetExceeded),
     )
   }

@@ -315,9 +315,9 @@ pub fn issue_succeeded_run_state(
   declared_results : Array[String],
   observations : Array[ResultAvailability],
   observed_at : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RunStateIssue] {
   if run_id.is_empty() {
     return Err(InvalidRunId)
@@ -438,9 +438,9 @@ pub fn issue_succeeded_run_state_wire(
   states : Array[String],
   reasons : Array[String],
   observed_at : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RunStateIssue] {
   if names.length() != states.length() ||
     names.length() != reasons.length() ||
@@ -488,12 +488,12 @@ pub fn issue_effect_free_unpublished_run_state_wire(
   declared_results : Array[String],
   dispatch_reserved : Bool,
   pre_dispatch_failure_confirmed : Bool,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  cancelled_before_start? : Bool = false,
-  observed_terminal_outcome? : RunOutcomeStatus? = None,
-  execution_unknown? : Bool = false,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  cancelled_before_start~ : Bool = false,
+  observed_terminal_outcome~ : RunOutcomeStatus? = None,
+  execution_unknown~ : Bool = false,
 ) -> Result[String, RunStateIssue] {
   issue_unpublished_computation_run_state_wire(
     run_id,
@@ -520,12 +520,12 @@ pub fn issue_pre_checkpoint_unpublished_run_state_wire(
   declared_results : Array[String],
   dispatch_reserved : Bool,
   pre_dispatch_failure_confirmed : Bool,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  cancelled_before_start? : Bool = false,
-  observed_terminal_outcome? : RunOutcomeStatus? = None,
-  execution_unknown? : Bool = false,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  cancelled_before_start~ : Bool = false,
+  observed_terminal_outcome~ : RunOutcomeStatus? = None,
+  execution_unknown~ : Bool = false,
 ) -> Result[String, RunStateIssue] {
   issue_unpublished_computation_run_state_wire(
     run_id,
@@ -549,12 +549,12 @@ fn issue_unpublished_computation_run_state_wire(
   declared_results : Array[String],
   dispatch_reserved : Bool,
   pre_dispatch_failure_confirmed : Bool,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  cancelled_before_start? : Bool = false,
-  observed_terminal_outcome? : RunOutcomeStatus? = None,
-  execution_unknown? : Bool = false,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  cancelled_before_start~ : Bool = false,
+  observed_terminal_outcome~ : RunOutcomeStatus? = None,
+  execution_unknown~ : Bool = false,
 ) -> Result[String, RunStateIssue] {
   match validate_unpublished_run_identity(run_id, updated_at) {
     Err(issue) => return Err(issue)
@@ -633,9 +633,9 @@ pub fn issue_confirmed_cancelled_unpublished_run_state_wire(
   run_id : String,
   updated_at : String,
   declared_results : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RunStateIssue] {
   match validate_unpublished_run_identity(run_id, updated_at) {
     Err(issue) => return Err(issue)
@@ -661,9 +661,9 @@ pub fn issue_bound_model_http_failed_run_state_wire(
   failure : BoundModelHttpFailure,
   updated_at : String,
   declared_results : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RunStateIssue] {
   guard definition.name == "run_definition" &&
     definition.identity == failure.run_definition_cid &&
@@ -694,10 +694,10 @@ fn issue_determined_unpublished_run_state_wire(
   declared_results : Array[String],
   status : RunOutcomeStatus,
   action : RunNextAction,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  model_failure? : BoundModelHttpFailure? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  model_failure~ : BoundModelHttpFailure? = None,
 ) -> Result[String, RunStateIssue] {
   let names = declared_results.copy()
   names.sort_by(@canonical.compare_utf16)
@@ -790,7 +790,7 @@ fn issue_determined_unpublished_run_state_wire(
 /// inputs. A confirmed unstarted Run is stopped only after cancellation has
 /// durably excluded any later start claim.
 pub fn issue_run_control_observation_wire(
-  revision : Int,
+  revision : Int32,
   cancellation_requested : Bool,
   physically_unstarted : Bool,
   pre_dispatch_failure_confirmed : Bool,

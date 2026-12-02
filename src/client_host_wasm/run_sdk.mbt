@@ -6,11 +6,13 @@ priv struct StoredSDKRunConfiguration {
   adoption_cid : String
   store_authority_cid : String
   publication_store : @host.ClientLocalPublicationStoreOriginal
-  portable_model : Int?
+  portable_model : Int32?
 }
 
 ///|
-fn sdk_run_append_issue(issue : @host.ClientRunJournalAppendIssue[Int]) -> Int {
+fn sdk_run_append_issue(
+  issue : @host.ClientRunJournalAppendIssue[Int32],
+) -> Int32 {
   match issue {
     Observation(code) => code
     ChangedIntent => -45
@@ -25,14 +27,14 @@ fn sdk_run_append_issue(issue : @host.ClientRunJournalAppendIssue[Int]) -> Int {
 fn sdk_run_journal_port(
   value : Instance,
   configuration : StoredRunConfiguration,
-  mode : Int,
+  mode : Int32,
   table : String,
   key : String,
-  expected_body_length? : Int? = None,
-  maximum_body_length? : Int? = None,
-  phase_current? : (() -> Result[Unit, Int])? = None,
-  publication? : Bool = false,
-) -> Result[@host.ClientJournalPhysicalRow?, Int] {
+  expected_body_length~ : Int32? = None,
+  maximum_body_length~ : Int32? = None,
+  phase_current~ : (() -> Result[Unit, Int32])? = None,
+  publication~ : Bool = false,
+) -> Result[@host.ClientJournalPhysicalRow?, Int32] {
   guard configuration.sdk is Some(_) &&
     configuration.host_current is Some(current_handle) &&
     value.host_currents.get(current_handle) is Some(current) else {
@@ -61,10 +63,10 @@ fn sdk_run_journal_port(
 // An absent supplier keeps the original compatibility census; a malformed or
 // refused observation from a selected supplier remains the original failure.
 fn sdk_physical_journal_boolean(
-  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
   table : String,
   key : String,
-) -> Result[Bool?, Int] {
+) -> Result[Bool?, Int32] {
   match read(table, key) {
     Ok(None) => Ok(None)
     Ok(Some(row)) if row.key == key && row.revision == 0L =>
@@ -80,9 +82,9 @@ fn sdk_physical_journal_boolean(
 
 ///|
 fn sdk_task_material_count_matches(
-  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
-  count : Int,
-) -> Result[Bool?, Int] {
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int32],
+  count : Int32,
+) -> Result[Bool?, Int32] {
   sdk_physical_journal_boolean(
     read,
     "client_sqlite_task_material_count",
@@ -99,7 +101,7 @@ fn sdk_run_append_candidate(
   plan : @local_run.LocalRunPlan,
   original : @host.ClientLocalRunPolicyOriginal,
   task_materials : @local_run.LocalRunTaskMaterialsOriginal?,
-) -> Result[@host.ClientRunJournalAppend, Int] {
+) -> Result[@host.ClientRunJournalAppend, Int32] {
   guard configuration.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(current) else {
     return Err(-32)
@@ -144,8 +146,8 @@ fn sdk_selected_original(
   value : Instance,
   current : StoredHostCurrent,
   name : String,
-  max_bytes : Int,
-) -> Result[Bytes, Int] {
+  max_bytes : Int32,
+) -> Result[Bytes, Int32] {
   let key = "file:" + name
   match
     physical_journal_row(
@@ -168,9 +170,9 @@ fn sdk_selected_original(
 /// No SDK profile/body/CID parameter can stand in for these observations.
 pub fn install_sdk_run_configuration(
   nonce : Int64,
-  current_handle : Int,
-  input : Int,
-) -> Int {
+  current_handle : Int32,
+  input : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.host_currents.get(current_handle) is Some(current) &&
     current.account_original is Some(account) &&
@@ -185,7 +187,7 @@ pub fn install_sdk_run_configuration(
         output_closed: false,
         installation: Some(installation),
         ..
-      }
+      },
     ) else {
     return -2
   }
@@ -358,7 +360,11 @@ pub fn install_sdk_run_configuration(
 ///|
 /// Lookup is mandatory before finite issuance. Kind 2 requires restoration.
 /// A prepared Effect returns 3 so its row transport can borrow the Run clock.
-pub fn prepare_sdk_run(nonce : Int64, handle : Int, submission : Int) -> Int {
+pub fn prepare_sdk_run(
+  nonce : Int64,
+  handle : Int32,
+  submission : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.runs.get(handle) is Some(record) &&
     value.run_configurations.get(record.configuration) is Some(configuration) &&
@@ -564,8 +570,9 @@ pub fn prepare_sdk_run(nonce : Int64, handle : Int, submission : Int) -> Int {
       configuration.account,
       configuration.tuple,
     ) catch {
-      @local_host.ClientRequestPortableModelMetadataIssue::MetadataPreparation(issue) =>
-        return mock_project_request_issue(issue)
+      @local_host.ClientRequestPortableModelMetadataIssue::MetadataPreparation(
+        issue,
+      ) => return mock_project_request_issue(issue)
       _ => return -31
     }
     @local_host.prepare_request_portable_model_run_materials(
@@ -640,7 +647,7 @@ pub fn prepare_sdk_run(nonce : Int64, handle : Int, submission : Int) -> Int {
       {
         portable_execution: Some({ file: Some({ read_selection, .. }), .. }),
         ..
-      }
+      },
     ) => read_selection
     _ => sdk.read
   }
@@ -747,8 +754,8 @@ fn sdk_whole_file_request(
 fn sdk_whole_file_preparing_submission(
   value : Instance,
   preparation : StoredPreparation,
-  configuration : Int,
-  handle : Int,
+  configuration : Int32,
+  handle : Int32,
 ) -> (StoredSubmissionProjection, @host.ClientSavedSubmissionSnapshot)? {
   guard preparation.project_request is Some(held) &&
     held.submission is Some((original_handle, original)) &&
@@ -771,13 +778,13 @@ fn sdk_whole_file_preparing_submission(
 // for constructing and committing rows. No Run or Source starts here.
 fn prepare_sdk_whole_file(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   run : StoredRun,
   preparation : StoredPreparation,
   configuration : StoredRunConfiguration,
-  submission : Int,
+  submission : Int32,
   observation : StoredSubmissionProjection,
-) -> Int {
+) -> Int32 {
   guard sdk_whole_file_request(value, preparation, configuration)
     is Some(request) &&
     preparation.project_request is Some(held) &&
@@ -817,7 +824,7 @@ fn prepare_sdk_whole_file(
     Err(code) => return code
     Ok(_) => ()
   }
-  fn current() -> Result[Unit, Int] {
+  fn current() -> Result[Unit, Int32] {
     match run_configuration_current(value, configuration) {
       Err(code) => return Err(code)
       Ok(_) => ()
@@ -913,7 +920,7 @@ fn sdk_first_run_clock(
   value : Instance,
   record : StoredRun,
   reference : @host.ClientSubmissionReferenceRecord,
-) -> Result[(String, Double, String), Int] {
+) -> Result[(String, Double, String), Int32] {
   guard input_cursor(value, record.slot) is Some(cursor) &&
     @decode.closed_object(cursor, ["run_id", "now"]) is Ok(fields) &&
     required_text(fields, "run_id") is Some(run_id) &&
@@ -938,7 +945,7 @@ fn sdk_first_run_clock(
 fn fund_sdk_first_run_definition(
   configuration : StoredRunConfiguration,
   run_id : String,
-  before_body : (String, Int, Int, Int) -> Bool,
+  before_body : (String, Int32, Int32, Int32) -> Bool,
 ) -> Bool {
   let definition_bound = Int64::min(
     100000L,
@@ -961,22 +968,22 @@ fn fund_sdk_first_run_definition(
 // compilation. No submission candidate, Source read or journal write occurs.
 fn issue_sdk_whole_file_materials(
   value : Instance,
-  handle : Int,
-  rows_handle : Int,
+  handle : Int32,
+  rows_handle : Int32,
   run : StoredRun,
   preparation : StoredPreparation,
   configuration : StoredRunConfiguration,
   original : @host.ClientSavedSubmissionSnapshot,
-  same_stage_current : () -> Result[Unit, Int],
-  fund_body : (String, Int, Int, Int) -> Result[Unit, Int],
-  fund_policy : (Int64, Int64) -> Result[Unit, Int],
+  same_stage_current : () -> Result[Unit, Int32],
+  fund_body : (String, Int32, Int32, Int32) -> Result[Unit, Int32],
+  fund_policy : (Int64, Int64) -> Result[Unit, Int32],
 ) -> Result[
   (
     @host.ClientCapturedTaskRunMaterials,
     @host.ClientLocalRunPolicyOriginal,
     Double,
   ),
-  Int,
+  Int32,
 ] {
   guard configuration.sdk is Some(sdk) &&
     preparation.project_request is Some(held) &&
@@ -997,7 +1004,7 @@ fn issue_sdk_whole_file_materials(
     sdk_whole_file_request(value, preparation, configuration) is Some(request) else {
     return Err(-35)
   }
-  fn current() -> Result[Unit, Int] {
+  fn current() -> Result[Unit, Int32] {
     same_stage_current()
     .bind(_ => run_configuration_current(value, configuration))
     .bind(_ => same_stage_current())
@@ -1044,7 +1051,7 @@ fn issue_sdk_whole_file_materials(
     Err(issue) => return Err(issue)
     Ok(clock) => clock
   }
-  let funding_failure : Ref[Int?] = Ref(None)
+  let funding_failure : Ref[Int32?] = Ref(None)
   let before_body = (purpose, bytes, nodes, depth) => {
     if funding_failure.val is Some(_) {
       return false

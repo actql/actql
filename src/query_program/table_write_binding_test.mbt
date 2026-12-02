@@ -1,5 +1,7 @@
 ///|
-fn table_write_fixture(action : @query_program.TableWriteAction) -> @query_program.TableWriteBinding {
+fn table_write_fixture(
+  action : @query_program.TableWriteAction,
+) -> @query_program.TableWriteBinding {
   let cid = "sha256:" + "a".repeat(64)
   {
     name: [
@@ -44,14 +46,29 @@ test "Table write binding rejects ambiguity and action mismatch" {
   let generation = "sha256:" + "d".repeat(64)
   let replace = table_write_fixture(Replace(uuid, generation))
   assert_true(
-    @query_program.resolve_table_write_binding([create, replace], create.name, true, 20)
+    @query_program.resolve_table_write_binding(
+      [create, replace],
+      create.name,
+      true,
+      20,
+    )
     is Err(AmbiguousTable),
   )
   assert_true(
-    @query_program.resolve_table_write_binding([replace], create.name, false, 20)
+    @query_program.resolve_table_write_binding(
+      [replace],
+      create.name,
+      false,
+      20,
+    )
     is Err(ActionMismatch),
   )
-  let selected = @query_program.resolve_table_write_binding([replace], create.name, true, 20).unwrap()
+  let selected = @query_program.resolve_table_write_binding(
+    [replace],
+    create.name,
+    true,
+    20,
+  ).unwrap()
   assert_eq(selected.action, Replace(uuid, generation))
   // OR REPLACE retains the published create action; no head lookup or fallback.
   assert_true(
@@ -80,16 +97,31 @@ test "Table write binding keeps quoted name rules and validates all metadata" {
     action: Replace("not-a-uuid", "sha256:" + "d".repeat(64)),
   }
   assert_true(
-    @query_program.resolve_table_write_binding([binding, bad], binding.name, false, 20)
+    @query_program.resolve_table_write_binding(
+      [binding, bad],
+      binding.name,
+      false,
+      20,
+    )
     is Err(InvalidBinding),
   )
   assert_true(
-    @query_program.resolve_table_write_binding([binding], binding.name, false, 2)
+    @query_program.resolve_table_write_binding(
+      [binding],
+      binding.name,
+      false,
+      2,
+    )
     is Err(WorkLimit),
   )
   let foreign = { ..binding, target_ref: "source:local.report", }
   assert_true(
-    @query_program.resolve_table_write_binding([foreign], binding.name, false, 20)
+    @query_program.resolve_table_write_binding(
+      [foreign],
+      binding.name,
+      false,
+      20,
+    )
     is Err(InvalidBinding),
   )
 }

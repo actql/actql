@@ -104,7 +104,7 @@ pub fn client_local_signing_bootstrap_issue(
   trusted_sample_ms : Int64,
   original_valid_until_ms : Int64,
 ) -> Result[
-  (String, Int64, Int64, Int),
+  (String, Int64, Int64, Int32),
   @publication_host.ClientLocalSigningBootstrapIssueError,
 ] {
   let policy = match
@@ -172,7 +172,7 @@ pub fn client_local_signing_grant_scope(
 #export_name("clientLocalSigningGrantMaxUses")
 pub fn client_local_signing_grant_max_uses(
   grant : @credential.LocalSigningCredentialGrant,
-) -> Int {
+) -> Int32 {
   let (maximum, _) = @credential.local_signing_credential_grant_limits(grant)
   maximum
 }
@@ -194,7 +194,7 @@ pub fn client_local_signing_use_prepare(
   grant : @credential.LocalSigningCredentialGrant,
   use_id : String,
   now : Int64,
-  used_count : Int,
+  used_count : Int32,
   revoked : Bool,
   expected_scope : @credential.LocalSigningCredentialScope,
 ) -> @credential.LocalSigningCredentialUse raise NodeHostFailure {
@@ -261,7 +261,7 @@ pub fn client_local_signing_use_id(
 #export_name("clientLocalSigningUseOrdinal")
 pub fn client_local_signing_use_ordinal(
   value : @credential.LocalSigningCredentialUse,
-) -> Int {
+) -> Int32 {
   let (_, _, ordinal) = @credential.local_signing_credential_use_projection(
     value,
   )

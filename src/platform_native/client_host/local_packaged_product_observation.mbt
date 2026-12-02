@@ -62,7 +62,7 @@ fn local_product_check_census(
 fn local_product_open_root(
   runtime : NativeLocalPackagedRuntime,
   path : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> @filesystem.Root raise LocalRuntimeStop {
   let root = match
     @filesystem.open_root_in_current_read_context_with_custody(
@@ -177,7 +177,7 @@ fn local_product_capture_part(
   original_root : @filesystem.Root,
   declared : Array[@host.ClientNativeLocalRuntimeMember],
   manifest_sha256 : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Unit raise LocalRuntimeStop {
   let root_path = @host.client_native_product_placement_root(
     product.placement,
@@ -275,7 +275,7 @@ pub fn NativeLocalPackagedRuntime::observe_product_members(
   launcher_root : String,
   launcher_descriptor_sha256 : String,
   platform_descriptor_sha256 : String,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Result[Unit, NativeLocalPackagedRuntimeIssue] {
   if self.original_read is None {
     return Err(OriginalReadUnavailable)

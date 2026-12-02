@@ -37,17 +37,23 @@ test "create values retain only immediate literal Parameters in the original ind
     @stage_source.collect_parameter_uses(missing, parameter_caps())
     is Err(
       References(
-        UnknownParameter("missing", "/effects/c/create/values/x/literal")
-      )
+        UnknownParameter("missing", "/effects/c/create/values/x/literal"),
+      ),
     ),
   )
   let exact = @stage_source.parameter_work(uses)
   assert_true(
-    @stage_source.collect_parameter_uses(body, { ..parameter_caps(), max_work: exact, })
+    @stage_source.collect_parameter_uses(body, {
+      ..parameter_caps(),
+      max_work: exact,
+    })
     is Ok(_),
   )
   assert_true(
-    @stage_source.collect_parameter_uses(body, { ..parameter_caps(), max_work: exact - 1, })
+    @stage_source.collect_parameter_uses(body, {
+      ..parameter_caps(),
+      max_work: exact - 1,
+    })
     is Err(_),
   )
 }
@@ -88,23 +94,38 @@ test "stage operation and Effect holes share one owned reference index" {
   assert_eq(@encode.finish(declarations), "{\"n\":{\"type\":\"number\"}}")
   let exact = @stage_source.parameter_work(uses)
   assert_true(
-    @stage_source.collect_parameter_uses(body, { ..parameter_caps(), max_work: exact, })
+    @stage_source.collect_parameter_uses(body, {
+      ..parameter_caps(),
+      max_work: exact,
+    })
     is Ok(_),
   )
   assert_true(
-    @stage_source.collect_parameter_uses(body, { ..parameter_caps(), max_work: exact - 1, })
+    @stage_source.collect_parameter_uses(body, {
+      ..parameter_caps(),
+      max_work: exact - 1,
+    })
     is Err(_),
   )
   assert_true(
-    @stage_source.collect_parameter_uses(body, { ..parameter_caps(), max_references: 7, })
+    @stage_source.collect_parameter_uses(body, {
+      ..parameter_caps(),
+      max_references: 7,
+    })
     is Err(References(ReferenceLimit)),
   )
   assert_true(
-    @stage_source.collect_parameter_uses(body, { ..parameter_caps(), max_slots: 7, })
+    @stage_source.collect_parameter_uses(body, {
+      ..parameter_caps(),
+      max_slots: 7,
+    })
     is Err(References(SlotLimit)),
   )
   assert_true(
-    @stage_source.collect_parameter_uses(body, { ..parameter_caps(), max_pointer_units: 0, })
+    @stage_source.collect_parameter_uses(body, {
+      ..parameter_caps(),
+      max_pointer_units: 0,
+    })
     is Err(References(PointerLimit)),
   )
   assert_true(
@@ -150,7 +171,7 @@ test "whole ID array holes and immediate Effect literals are not recursive templ
   assert_true(
     @stage_source.collect_parameter_uses(missing, parameter_caps())
     is Err(
-      References(UnknownParameter("missing", "/effects/u/update/set/x/literal"))
+      References(UnknownParameter("missing", "/effects/u/update/set/x/literal")),
     ),
   )
   let malformed = @stage_source.prepare(
@@ -160,7 +181,8 @@ test "whole ID array holes and immediate Effect literals are not recursive templ
     caps(),
   ).unwrap()
   assert_true(
-    @stage_source.collect_parameter_uses(malformed, parameter_caps()) is Err(Syntax(_)),
+    @stage_source.collect_parameter_uses(malformed, parameter_caps())
+    is Err(Syntax(_)),
   )
 }
 
@@ -196,7 +218,10 @@ test "normalized selector Parameter paths agree across text and structured notat
     "[{\"name\":\"n\",\"path\":\"/effects/u/delete/where/0/gt/1\",\"type\":{\"type\":\"number\"}}]",
   )
   assert_true(
-    @stage_source.collect_parameter_uses(textual, { ..parameter_caps(), max_slots: -1, })
+    @stage_source.collect_parameter_uses(textual, {
+      ..parameter_caps(),
+      max_slots: -1,
+    })
     is Err(InvalidLimits),
   )
 }

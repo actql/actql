@@ -1,7 +1,7 @@
 ///|
 fn owners(
   request : String,
-  next? : String = "",
+  next~ : String = "",
 ) -> (@stages.Source, @binding.Declarations) {
   let p = @stage.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"p\",\"params\":{\"n\":{\"type\":\"number\"}},\"bindings\":{\"n\":{\"type\":\"resource_ref\",\"resource_kind\":\"drive.file\"}},\"stages\":[{\"id\":\"a\",\"inputs\":{\"remote\":{\"connector\":\"drive/main\",\"resource\":\"file\",\"request\":" +
@@ -48,13 +48,21 @@ test "request slots cover all stages with one budget and skip actual Result impo
   assert_eq(@source_request_slots.at(slots, 1).unwrap().stage_index, 1)
   assert_eq(@source_request_slots.at(slots, 2).unwrap().input_name, "remote2")
   assert_true(
-    @source_request_slots.collect(owner, declared, { ..caps(), max_slots: 2, }) is Err(SlotLimit),
+    @source_request_slots.collect(owner, declared, { ..caps(), max_slots: 2, })
+    is Err(SlotLimit),
   )
   assert_true(
-    @source_request_slots.collect(owner, declared, { ..caps(), max_work: @source_request_slots.work(slots), }) is Ok(_),
+    @source_request_slots.collect(owner, declared, {
+      ..caps(),
+      max_work: @source_request_slots.work(slots),
+    })
+    is Ok(_),
   )
   assert_true(
-    @source_request_slots.collect(owner, declared, { ..caps(), max_work: @source_request_slots.work(slots) - 1, })
+    @source_request_slots.collect(owner, declared, {
+      ..caps(),
+      max_work: @source_request_slots.work(slots) - 1,
+    })
     is Err(WorkLimit),
   )
 }
@@ -87,18 +95,32 @@ test "request slots retain exact declarations and distinguish Parameter from Bin
     Key("request"),
     Key("file"),
   ])
-  assert_true(@source_request_slots.at(slots, 2).unwrap().value is Literal(c) && @decode.is_null(c))
+  assert_true(
+    @source_request_slots.at(slots, 2).unwrap().value is Literal(c) &&
+    @decode.is_null(c),
+  )
   assert_true(@source_request_slots.at(slots, -1) is None)
   let (_, foreign) = owners("{}")
-  assert_true(@source_request_slots.collect(owner, foreign, caps()) is Err(ForeignBindings))
   assert_true(
-    @source_request_slots.collect(owner, declared, { ..caps(), max_slots: 2, }) is Err(SlotLimit),
+    @source_request_slots.collect(owner, foreign, caps())
+    is Err(ForeignBindings),
   )
   assert_true(
-    @source_request_slots.collect(owner, declared, { ..caps(), max_work: @source_request_slots.work(slots), }) is Ok(_),
+    @source_request_slots.collect(owner, declared, { ..caps(), max_slots: 2, })
+    is Err(SlotLimit),
   )
   assert_true(
-    @source_request_slots.collect(owner, declared, { ..caps(), max_work: @source_request_slots.work(slots) - 1, })
+    @source_request_slots.collect(owner, declared, {
+      ..caps(),
+      max_work: @source_request_slots.work(slots),
+    })
+    is Ok(_),
+  )
+  assert_true(
+    @source_request_slots.collect(owner, declared, {
+      ..caps(),
+      max_work: @source_request_slots.work(slots) - 1,
+    })
     is Err(WorkLimit),
   )
 }
@@ -122,7 +144,10 @@ test "request literals do not become recursive binding templates" {
   let result = @source_request_slots.collect(deep_owner, deep_declared, caps()).unwrap()
   assert_true(@source_request_slots.at(result, 0).unwrap().value is Literal(_))
   assert_true(
-    @source_request_slots.collect(deep_owner, deep_declared, { ..caps(), max_work: @source_request_slots.work(result) - 1, })
+    @source_request_slots.collect(deep_owner, deep_declared, {
+      ..caps(),
+      max_work: @source_request_slots.work(result) - 1,
+    })
     is Err(WorkLimit),
   )
 }
@@ -148,13 +173,23 @@ test "unknown and malformed immediate holes fail atomically at the original slot
       _ => fail("unknown request reference accepted")
     }
     let (owner, declared) = owners("{\"bad\":{\"" + tag + "\":null}}")
-    assert_true(@source_request_slots.collect(owner, declared, caps()) is Err(Decode(_)))
+    assert_true(
+      @source_request_slots.collect(owner, declared, caps()) is Err(Decode(_)),
+    )
   }
   let (owner, declared) = owners("null")
-  assert_true(@source_request_slots.collect(owner, declared, caps()) is Err(Decode(_)))
-  let (owner, declared) = owners("{}")
-  assert_eq(@source_request_slots.count(@source_request_slots.collect(owner, declared, caps()).unwrap()), 0)
   assert_true(
-    @source_request_slots.collect(owner, declared, { ..caps(), max_work: -1, }) is Err(InvalidLimits),
+    @source_request_slots.collect(owner, declared, caps()) is Err(Decode(_)),
+  )
+  let (owner, declared) = owners("{}")
+  assert_eq(
+    @source_request_slots.count(
+      @source_request_slots.collect(owner, declared, caps()).unwrap(),
+    ),
+    0,
+  )
+  assert_true(
+    @source_request_slots.collect(owner, declared, { ..caps(), max_work: -1, })
+    is Err(InvalidLimits),
   )
 }

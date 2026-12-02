@@ -42,8 +42,8 @@ test "row wrappers and projected row values do not turn display keys into SQL me
       Err(UnknownColumn) => ()
       Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) =>
         assert_true(
           @origin.belongs_to(@query.script_document(script), origin),
@@ -61,7 +61,7 @@ test "row wrappers and projected row values do not turn display keys into SQL me
       construction_limits(),
     )
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
     ),
   )
 }
@@ -109,8 +109,8 @@ test "row namespace survives joins and set type joins without hiding authored co
       ) {
       Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) =>
         assert_true(
           @origin.belongs_to(@query.script_document(script), origin),
@@ -158,8 +158,8 @@ test "row namespace restrictions also apply to predicates ordering and original 
       ) {
       Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) =>
         assert_true(
           @origin.belongs_to(@query.script_document(script), origin),
@@ -227,8 +227,8 @@ test "row value namespace follows new SET EXTEND and RENAME slots while AS keeps
       ) {
       Err(
         Expression(
-          { issue: @expression.UnknownReference, origin: Some(origin), }
-        )
+          { issue: @expression.UnknownReference, origin: Some(origin), },
+        ),
       ) =>
         assert_true(
           @origin.belongs_to(@query.script_document(script), origin),
@@ -264,7 +264,7 @@ test "a fresh AS row preserves a renamed value namespace through whole-row reent
       construction_limits(),
     )
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
     ),
   )
   let named = anonymous_result_program(prefix + "whole.renamed.n AS named")
@@ -359,7 +359,7 @@ test "range star replacements preserve anonymous occurrences and their original 
       ) {
       Err(UnknownColumn)
       | Err(
-        Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+        Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
       ) => ()
       _ =>
         fail(
@@ -377,7 +377,7 @@ test "range star replacements preserve anonymous occurrences and their original 
       construction_limits(),
     )
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(_), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(_), }),
     ),
   )
 }
@@ -663,7 +663,7 @@ test "Pipe aggregate select projects the actual array namespace to its output na
     ) {
     Err(UnknownColumn) => ()
     Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(origin), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(origin), }),
     ) => assert_true(@origin.belongs_to(@query.script_document(script), origin))
     Err(_) => fail("wrong original Pipe array member refusal")
     Ok(_) => fail("Pipe select dropped the actual Array row namespace")

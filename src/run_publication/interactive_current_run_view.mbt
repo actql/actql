@@ -35,9 +35,9 @@ fn admit_current_effect_write_park(
   revision : Int64,
   park : @json.CanonicalValue,
   original : @json.CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[LocalDebugPark, RunControlReadIssue] {
   guard @json.object_field_count(park) == Some(2) &&
     @json.object_field(park, "confirm_available")
@@ -80,9 +80,9 @@ fn admit_local_debug_park(
   revision : Int64,
   physical_closed : Bool,
   park : @json.CanonicalValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[LocalDebugPark, RunControlReadIssue] {
   let invalid = ControlReadContract(InvalidField("debug_park"))
   let park_kind = contract_string_from_value(park, "kind")
@@ -351,9 +351,9 @@ fn encode_current_debug_park(
   run : PublicationContract,
   revision : Int64,
   park : LocalDebugPark,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, RunControlReadIssue] {
   fn quote(value : String) -> String raise {
     let writer = @encode.writer(max_bytes, 1, 1)
@@ -449,11 +449,11 @@ pub fn project_current_interactive_run_view(
   run_ref_wire : String,
   state_wire : String,
   snapshot_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  static_plan_installed? : Bool = false,
-  debug_park_wire? : String = "",
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  static_plan_installed~ : Bool = false,
+  debug_park_wire~ : String = "",
 ) -> Result[String, RunControlReadIssue] {
   match
     validate_original_interactive_run_evidence(run, prepared, authorization) {

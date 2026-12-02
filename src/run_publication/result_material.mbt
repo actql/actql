@@ -4,9 +4,9 @@
 struct ResultMaterialSchema {
   fields : Array[String]
   contracts : Array[@contract.Contract]
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -29,9 +29,9 @@ pub(all) enum ResultMaterialIssue {
 ///|
 fn material_cursor(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @decode.Cursor? {
   guard @source.parse_json_bytes_preserving(@utf8.encode(wire), {
       max_input_bytes: max_wire_bytes,
@@ -53,10 +53,10 @@ fn material_cursor(
 pub fn prepare_result_material_schema(
   schema_wire : String,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_fields : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_fields : Int32,
 ) -> Result[ResultMaterialSchema, ResultMaterialIssue] {
   if max_wire_bytes < 1 ||
     max_nodes < 1 ||
@@ -130,7 +130,7 @@ pub fn admit_result_material_row(
 // ASCII escapes make terminal width independent of Unicode width tables and
 // keep controls from creating extra rows or terminal commands. No truncation,
 // normalization or scalar-domain conversion is performed.
-fn material_table_text(text : String, max_bytes : Int) -> String? {
+fn material_table_text(text : String, max_bytes : Int32) -> String? {
   let out = StringBuilder()
   let mut count = 0
   for char in text {
@@ -153,7 +153,7 @@ fn material_table_text(text : String, max_bytes : Int) -> String? {
 ///|
 fn material_cell_text(
   checked : @admitted.CheckedValue,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> String? {
   let text = match checked.value {
     @admitted.Null => "NULL"
@@ -182,15 +182,15 @@ fn material_cell_text(
 pub fn render_result_material_table(
   schema : ResultMaterialSchema,
   rows : Array[ResultMaterialRow],
-  max_rows : Int,
-  max_output_bytes : Int,
+  max_rows : Int32,
+  max_output_bytes : Int32,
 ) -> Result[String, ResultMaterialIssue] {
   if max_rows < 0 || max_output_bytes < 1 || rows.length() > max_rows {
     return Err(MaterialInvalidLimits)
   }
   let rendered : Array[Array[String]] = []
   let headers : Array[String] = []
-  let widths : Array[Int] = []
+  let widths : Array[Int32] = []
   for field in schema.fields {
     guard material_table_text(field, max_output_bytes) is Some(text) else {
       return Err(MaterialOutputLimit)
@@ -207,7 +207,7 @@ pub fn render_result_material_table(
       guard material_cell_text(value, max_output_bytes) is Some(text) else {
         return Err(MaterialOutputLimit)
       }
-      widths[index] = Int::max(widths[index], text.length())
+      widths[index] = Int32::max(widths[index], text.length())
       cells.push(text)
     }
     rendered.push(cells)

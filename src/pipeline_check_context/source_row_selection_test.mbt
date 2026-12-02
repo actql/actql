@@ -56,7 +56,9 @@ test "automatic keyed source selection retains runtime admission without inventi
     max_bindings=100,
     max_slots=1000,
   ).unwrap()
-  assert_true(@pipeline_check_context.source_producer_at(prepared, 0, 0) is None)
+  assert_true(
+    @pipeline_check_context.source_producer_at(prepared, 0, 0) is None,
+  )
   assert_true(
     @pipeline_check_context.bind_source_producers(
       @pipeline_check_context.source_producer_capacity(prepared),
@@ -65,7 +67,10 @@ test "automatic keyed source selection retains runtime admission without inventi
     )
     is Err(MissingEstimate(0, 0)),
   )
-  let bounds = @pipeline_check_context.source_capacity_stage(@pipeline_check_context.source_producer_capacity(prepared), 0).unwrap()
+  let bounds = @pipeline_check_context.source_capacity_stage(
+    @pipeline_check_context.source_producer_capacity(prepared),
+    0,
+  ).unwrap()
   let requirement = @sourceviews.lookup_requirement_at(bounds, 0).unwrap()
   assert_true(@sourceviews.lookup_bounds_at(bounds, 0) is None)
   assert_true(

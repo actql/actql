@@ -29,7 +29,11 @@ test "NEAREST refuses a partial KEY VECTOR role pair" {
     let text = "FROM q |> NEAREST candidates AS c " +
       roles +
       "METRIC cosine K 1 AS hit"
-    guard @query_syntax.parse_query(text, query_limits(), source_path="typed-nearest.sql")
+    guard @query_syntax.parse_query(
+        text,
+        query_limits(),
+        source_path="typed-nearest.sql",
+      )
       is Err({ span: Some(span), .. }) else {
       fail("A missing half cannot become an inferred role: " + text)
     }
@@ -43,10 +47,14 @@ test "optional NEAREST pair arrays cannot mutate the admitted Query" {
     "FROM q |> NEAREST c AS r QUERY KEY (tenant, id) VECTOR embedding METRIC dot K 1 AS hit",
     query_limits(),
   ).unwrap()
-  guard @query_syntax.operation_at(query, 0) is Some(Nearest(clause)) else { fail("nearest") }
+  guard @query_syntax.operation_at(query, 0) is Some(Nearest(clause)) else {
+    fail("nearest")
+  }
   clause.query_roles.unwrap().keys[0].clear()
   clause.query_roles.unwrap().keys.clear()
-  guard @query_syntax.operation_at(query, 0) is Some(Nearest(fresh)) else { fail("nearest") }
+  guard @query_syntax.operation_at(query, 0) is Some(Nearest(fresh)) else {
+    fail("nearest")
+  }
   assert_eq(fresh.query_roles.unwrap().keys.length(), 2)
   assert_eq(fresh.query_roles.unwrap().keys[0][0].value, "tenant")
   assert_true(fresh.candidate_roles is None)

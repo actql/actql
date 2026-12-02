@@ -23,9 +23,13 @@ test "RESULT obeys lexical and syntax resource admission" {
   }
   let text = "FROM records |> RESULT saved |> RESULT final"
   assert_true(
-    @query_syntax.parse_query(text, { ..query_limits(), max_syntax_nodes: 1, }) is Err(_),
+    @query_syntax.parse_query(text, { ..query_limits(), max_syntax_nodes: 1, })
+    is Err(_),
   )
-  assert_true(@query_syntax.parse_query(text, { ..query_limits(), max_work: 1, }) is Err(_))
+  assert_true(
+    @query_syntax.parse_query(text, { ..query_limits(), max_work: 1, })
+    is Err(_),
+  )
   assert_true(
     @query_syntax.parse_query(text, {
       ..query_limits(),

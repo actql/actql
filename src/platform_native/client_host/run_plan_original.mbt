@@ -31,7 +31,7 @@ fn capture_native_run_plan_original(
   prepared : @host.PreparedClientProgram,
   compiled : @host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  before_construction? : ((Int64, Int64, Int64) -> Result[
+  before_construction~ : ((Int64, Int64, Int64) -> Result[
     Unit,
     NativeClientRunJournalIssue,
   ])? = None,
@@ -102,7 +102,7 @@ fn capture_native_effect_run_plan_original(
   allowed : @host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
   observation : @host.ClientRunObservationOriginals,
-  before_construction? : ((Int64, Int64, Int64) -> Result[
+  before_construction~ : ((Int64, Int64, Int64) -> Result[
     Unit,
     NativeClientRunJournalIssue,
   ])? = None,

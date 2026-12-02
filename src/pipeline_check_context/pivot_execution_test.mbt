@@ -19,7 +19,9 @@ test "pivot execution retains empty axes null bucket fill and numeric boundaries
           "\",\"fill\":{\"$param\":\"n\"}}}]",
         ),
       )
-      let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 100).unwrap()
+      let index = @pipeline_check_context.index_program_operation_resolutions(
+        profiles, 10000000, 100,
+      ).unwrap()
       let mut partition = 0
       let mut evaluation = 0
       let mut validation = 0
@@ -30,7 +32,8 @@ test "pivot execution retains empty axes null bucket fill and numeric boundaries
           @pipeline_check_context.operation_resolution_requirements(index),
           i,
         ).unwrap()
-        match @pipeline_check_context.operation_resolution_at(index, i).unwrap() {
+        match
+          @pipeline_check_context.operation_resolution_at(index, i).unwrap() {
           Execution(PivotExecution(check)) => {
             assert_true(physical_equal(check.site, site))
             assert_eq(check.input, @pipeline.Step(2))
@@ -61,11 +64,15 @@ test "pivot execution retains empty axes null bucket fill and numeric boundaries
               assert_eq(@relation.pivot_column_at(check.pivot, 0), Some("a"))
             }
             assert_eq(
-              @pipeline_check_context.operation_execution_phase(PivotExecution(check)),
+              @pipeline_check_context.operation_execution_phase(
+                PivotExecution(check),
+              ),
               BeforeOperationOutput,
             )
             assert_eq(
-              @pipeline_check_context.operation_execution_failure(PivotExecution(check)),
+              @pipeline_check_context.operation_execution_failure(
+                PivotExecution(check),
+              ),
               RejectOperationOutput,
             )
             match check.rule {
@@ -103,10 +110,17 @@ test "pivot execution retains empty axes null bucket fill and numeric boundaries
       )
       let work = @pipeline_check_context.operation_resolution_work(index)
       assert_true(
-        @pipeline_check_context.index_program_operation_resolutions(profiles, work, 100) is Ok(_),
+        @pipeline_check_context.index_program_operation_resolutions(
+          profiles, work, 100,
+        )
+        is Ok(_),
       )
       assert_true(
-        @pipeline_check_context.index_program_operation_resolutions(profiles, work - 1, 100)
+        @pipeline_check_context.index_program_operation_resolutions(
+          profiles,
+          work - 1,
+          100,
+        )
         is Err(BudgetExceeded),
       )
     }

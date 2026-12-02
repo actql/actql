@@ -17,7 +17,10 @@ test "open closed and required object reads preserve presence and spans" {
   assert_true(@decode_core.field(object, "a") is Present(_))
   assert_true(@decode_core.lookup(object, "absent") is None)
   assert_true(@decode_core.is_null(@decode_core.lookup(object, "z").unwrap()))
-  assert_eq(@decode_core.text(@decode_core.required(object, "a").unwrap()), Ok(""))
+  assert_eq(
+    @decode_core.text(@decode_core.required(object, "a").unwrap()),
+    Ok(""),
+  )
   let missing = rejection(@decode_core.required(object, "missing/~"))
   assert_eq(missing.kind, MissingField)
   assert_eq(missing.path, [@source.Key("missing/~")])
@@ -29,7 +32,9 @@ test "open closed and required object reads preserve presence and spans" {
   assert_eq(unknown.kind, UnknownField)
   assert_eq(unknown.path, [@source.Key("unknown")])
   assert_eq(unknown.span, mark(20))
-  assert_eq(rejection(@decode_core.closed_object(root, [])).path, [@source.Key("z")])
+  assert_eq(rejection(@decode_core.closed_object(root, [])).path, [
+    @source.Key("z"),
+  ])
   let allowed = ["z", "a", "unknown", "not-required"]
   let closed = @decode_core.closed_object(root, allowed).unwrap()
   allowed[0] = "changed"
@@ -38,7 +43,10 @@ test "open closed and required object reads preserve presence and spans" {
   guard @decode_core.view(root) is ObjectValue(projected) else {
     fail("expected object view")
   }
-  assert_eq(@decode_core.text(@decode_core.required(projected, "a").unwrap()), Ok(""))
+  assert_eq(
+    @decode_core.text(@decode_core.required(projected, "a").unwrap()),
+    Ok(""),
+  )
 }
 
 ///|
@@ -60,8 +68,14 @@ test "primitive readers do not coerce or add numeric domain validity to admissio
   assert_eq(rejection(@decode_core.closed_object(null, [])).kind, WrongType)
   assert_eq(rejection(@decode_core.elements(null)).kind, WrongType)
   assert_eq(rejection(@decode_core.object_field_names(null)).kind, WrongType)
-  assert_eq(rejection(@decode_core.safe_integer(owned(@source.String("1")))).kind, WrongType)
-  assert_eq(rejection(@decode_core.boolean(owned(@source.Number(1)))).kind, WrongType)
+  assert_eq(
+    rejection(@decode_core.safe_integer(owned(@source.String("1")))).kind,
+    WrongType,
+  )
+  assert_eq(
+    rejection(@decode_core.boolean(owned(@source.Number(1)))).kind,
+    WrongType,
+  )
   for value in [1.0 / 0.0, -1.0 / 0.0, 0.0 / 0.0] {
     let cursor = owned(@source.Number(value))
     assert_true(@decode_core.view(cursor) is NumberValue(_))
@@ -70,7 +84,10 @@ test "primitive readers do not coerce or add numeric domain validity to admissio
     assert_eq(rejection(@decode_core.int32(cursor)).kind, OutOfRange)
   }
   let negative_zero = owned(@source.Number(-0.0))
-  assert_eq(1.0 / @decode_core.finite_number(negative_zero).unwrap(), -1.0 / 0.0)
+  assert_eq(
+    1.0 / @decode_core.finite_number(negative_zero).unwrap(),
+    -1.0 / 0.0,
+  )
   assert_eq(@decode_core.safe_integer(negative_zero), Ok(0L))
   assert_eq(@decode_core.int32(negative_zero), Ok(0))
 }
@@ -78,19 +95,34 @@ test "primitive readers do not coerce or add numeric domain validity to admissio
 ///|
 test "numeric readers enforce representation bounds without narrowing other fields" {
   for value in [9007199254740991.0, -9007199254740991.0] {
-    assert_eq(@decode_core.safe_integer(owned(@source.Number(value))), Ok(value.to_int64()))
+    assert_eq(
+      @decode_core.safe_integer(owned(@source.Number(value))),
+      Ok(value.to_int64()),
+    )
   }
   for value in [9007199254740992.0, -9007199254740992.0, 1.5] {
-    assert_eq(@decode_core.finite_number(owned(@source.Number(value))), Ok(value))
+    assert_eq(
+      @decode_core.finite_number(owned(@source.Number(value))),
+      Ok(value),
+    )
     assert_eq(
       rejection(@decode_core.safe_integer(owned(@source.Number(value)))).kind,
       OutOfRange,
     )
   }
-  assert_eq(@decode_core.int32(owned(@source.Number(2147483647))), Ok(2147483647))
-  assert_eq(@decode_core.int32(owned(@source.Number(-2147483648))), Ok(-2147483648))
+  assert_eq(
+    @decode_core.int32(owned(@source.Number(2147483647))),
+    Ok(2147483647),
+  )
+  assert_eq(
+    @decode_core.int32(owned(@source.Number(-2147483648))),
+    Ok(-2147483648),
+  )
   for value in [2147483648.0, -2147483649.0, 0.5] {
-    assert_eq(rejection(@decode_core.int32(owned(@source.Number(value)))).kind, OutOfRange)
+    assert_eq(
+      rejection(@decode_core.int32(owned(@source.Number(value)))).kind,
+      OutOfRange,
+    )
   }
   assert_eq(
     @decode_core.decimal_int64(owned(@source.String("9223372036854775807"))),
@@ -117,7 +149,9 @@ test "parsed source integrates without conflating normalization with structural 
   }).unwrap()
   let root = @decode_core.admit(source, budget()).unwrap()
   let object = @decode_core.closed_object(root, ["é"]).unwrap()
-  let children = @decode_core.elements(@decode_core.required(object, "é").unwrap()).unwrap()
+  let children = @decode_core.elements(
+    @decode_core.required(object, "é").unwrap(),
+  ).unwrap()
   assert_eq(@decode_core.boolean(children[0]), Ok(true))
   assert_true(@decode_core.is_null(children[1]))
   assert_eq(@decode_core.safe_integer(children[2]), Ok(3L))

@@ -4,7 +4,7 @@
 priv struct LocalInitialSigningAdoptionOptions {
   initialize_signing : Bool
   ttl_ms : Double
-  max_records : Int
+  max_records : Int32
   max_snapshot_bytes : Int64
   initial_host_signing : (String, String, String)?
 }

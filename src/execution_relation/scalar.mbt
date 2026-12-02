@@ -290,7 +290,7 @@ pub fn unary(
 
 ///|
 /// No decimal rounding or JSON stringification is a numeric equality law.
-fn compare(left : Value, right : Value) -> Result[Int, ScalarIssue] {
+fn compare(left : Value, right : Value) -> Result[Int32, ScalarIssue] {
   match (left, right) {
     (Captured(@admitted.Signed64(a)), Captured(@admitted.Signed64(b))) =>
       Ok(if a < b { -1 } else if a > b { 1 } else { 0 })
@@ -335,7 +335,7 @@ fn compare(left : Value, right : Value) -> Result[Int, ScalarIssue] {
 fn compare_decimal(
   a : @admitted.DecimalValue,
   b : @admitted.DecimalValue,
-) -> Int {
+) -> Int32 {
   let ac = a.coefficient
   let bc = b.coefficient
   let an = ac[0] == '-'
@@ -359,7 +359,7 @@ fn compare_decimal(
   if ae != be {
     return (if ae < be { -1 } else { 1 }) * direction
   }
-  for i = 0; i < Int::max(al, bl); i = i + 1 {
+  for i = 0; i < Int32::max(al, bl); i = i + 1 {
     let x = if i < al { ac[ai + i] } else { '0' }
     let y = if i < bl { bc[bi + i] } else { '0' }
     if x != y {
@@ -647,7 +647,7 @@ pub fn binary(
 fn binary_comparison_result(
   op : @lower.BinaryOperator,
   left : Value,
-  compared : Int,
+  compared : Int32,
 ) -> Result[Value, ScalarIssue] {
   match op {
     Equal => Ok(Boolean(compared == 0))

@@ -2,17 +2,17 @@
 type InstalledJournalRead = (Int64, @host.ClientJournalOriginalDataStamp, Int64)
 
 ///|
-const HOST_CURRENT_HEADER_BYTES : Int = 88
+const HOST_CURRENT_HEADER_BYTES : Int32 = 88
 
 ///|
 /// Original input and one same-Store scoped query ticket, not Run or adoption state.
 priv struct StoredHostCurrent {
-  input : Int
+  input : Int32
   borrow : Result[@buffers.BufferBorrow, @buffers.BufferIssue]
   slot : @buffers.BufferSlot
-  physical : Int
-  publication_ticket : Int
-  store : Ref[Int]
+  physical : Int32
+  publication_ticket : Int32
+  store : Ref[Int32]
   mut invoked : Bool
   mut closing : Bool
   mut output_closed : Bool
@@ -23,8 +23,8 @@ priv struct StoredHostCurrent {
   mut generation : (UInt64, UInt64)?
   mut principal : String?
   mut connection : String?
-  mut material : @host.ClientLocalAdoptedHostMaterial[Ref[Int], Int]?
-  mut installation_handle : Int?
+  mut material : @host.ClientLocalAdoptedHostMaterial[Ref[Int32], Int32]?
+  mut installation_handle : Int32?
   mut publication_physical : @host.ClientLocalPublicationStorePhysical?
   mut publication_authority_cid : String?
   mut read_operation : @host.ClientJournalReadOperation
@@ -44,7 +44,7 @@ priv struct StoredHostCurrent {
 fn host_current_physical(
   value : Instance,
   record : StoredHostCurrent,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   if value.closing ||
     value.runtime_closing ||
     record.closing ||
@@ -63,7 +63,7 @@ fn host_current_physical(
 fn host_current_observation(
   value : Instance,
   record : StoredHostCurrent,
-) -> Result[@host.ClientLocalAdoptionCurrentObservation[Ref[Int]], Int] {
+) -> Result[@host.ClientLocalAdoptionCurrentObservation[Ref[Int32]], Int32] {
   host_current_observe_original(
     record,
     () => value.closing || value.runtime_closing,
@@ -75,8 +75,8 @@ fn host_current_observation(
 fn host_current_observe_original(
   record : StoredHostCurrent,
   instance_closed : () -> Bool,
-  confirm : (@host.ClientJournalPhysicalExactRow) -> Result[Unit, Int],
-) -> Result[@host.ClientLocalAdoptionCurrentObservation[Ref[Int]], Int] {
+  confirm : (@host.ClientJournalPhysicalExactRow) -> Result[Unit, Int32],
+) -> Result[@host.ClientLocalAdoptionCurrentObservation[Ref[Int32]], Int32] {
   if instance_closed() || record.closing || record.output_closed {
     return Err(-5)
   }
@@ -135,7 +135,9 @@ fn host_current_observe_original(
 }
 
 ///|
-fn host_current_issue(issue : @host.ClientLocalAdoptedCurrentIssue[Int]) -> Int {
+fn host_current_issue(
+  issue : @host.ClientLocalAdoptedCurrentIssue[Int32],
+) -> Int32 {
   match issue {
     @host.Physical(code) => code
     @host.NotAdopted => -35
@@ -148,11 +150,11 @@ fn host_current_issue(issue : @host.ClientLocalAdoptedCurrentIssue[Int]) -> Int 
 ///|
 pub fn reserve_host_current(
   nonce : Int64,
-  input : Int,
-  physical_ticket : Int,
-  publication_ticket : Int,
+  input : Int32,
+  physical_ticket : Int32,
+  publication_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.copies.get(input) is Some((input_slot, physical)) else {
     return -2
@@ -236,7 +238,7 @@ pub fn reserve_host_current(
 
 ///|
 /// Bind actual already-committed adoption, never initialize or repair it.
-pub fn bind_host_current(nonce : Int64, handle : Int) -> Int {
+pub fn bind_host_current(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.host_currents.get(handle) is Some(record) else {
     return -2
@@ -290,7 +292,7 @@ pub fn bind_host_current(nonce : Int64, handle : Int) -> Int {
         output_closed: false,
         installation: Some(installation),
         ..
-      }
+      },
     ) &&
     value.original_metadata.get(settings_handle)
     is Some(
@@ -302,7 +304,7 @@ pub fn bind_host_current(nonce : Int64, handle : Int) -> Int {
         managed_settings_cid: Some(settings_cid),
         managed_store_authority_cid: Some(publication_authority_cid),
         ..
-      }
+      },
     ) &&
     settings_cid == installation.settings_cid else {
     return -32
@@ -380,7 +382,7 @@ pub fn bind_host_current(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn validate_host_current(nonce : Int64, handle : Int) -> Int {
+pub fn validate_host_current(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.host_currents.get(handle) is Some(record) &&
     record.material is Some(material) else {
@@ -395,7 +397,7 @@ pub fn validate_host_current(nonce : Int64, handle : Int) -> Int {
 ///|
 /// Project original current scope metadata. It is neither Account Allow,
 /// execution/read permission, Host adoption nor durable acknowledgement.
-pub fn project_host_authority_scope(nonce : Int64, handle : Int) -> Int {
+pub fn project_host_authority_scope(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.host_currents.get(handle) is Some(record) &&
     record.material is Some(material) &&
@@ -427,7 +429,7 @@ pub fn project_host_authority_scope(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_host_current(nonce : Int64, handle : Int) -> Int {
+pub fn close_host_current(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.host_currents.get(handle) is Some(record) else {
     return -2
@@ -480,17 +482,17 @@ pub fn close_host_current(nonce : Int64, handle : Int) -> Int {
 /// miss requests physical verification without entering a logical reader.
 pub fn enter_host_current_read(
   nonce : Int64,
-  handle : Int,
-  physical_ticket : Int,
-  installation_input : Int,
-  read_mode : Int,
+  handle : Int32,
+  physical_ticket : Int32,
+  installation_input : Int32,
+  read_mode : Int32,
   reader : Int64,
   device_bits : Int64,
   inode_bits : Int64,
   data_version : Int64,
   returned : Int64,
   writer : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.host_currents.get(handle) is Some(scope) else {
     return -33
@@ -574,10 +576,10 @@ pub fn enter_host_current_read(
 /// Relinquish the same physical Read before the Host releases its loan.
 pub fn leave_host_current_read(
   nonce : Int64,
-  handle : Int,
-  physical_ticket : Int,
+  handle : Int32,
+  physical_ticket : Int32,
   reader : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.host_currents.get(handle) is Some(scope) else {
     return -41

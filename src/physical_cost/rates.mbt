@@ -1,7 +1,7 @@
 ///|
 /// Linear estimates over declared quantities, not resource admission or evidence.
 pub(all) struct WorkRate {
-  work_slots : Array[Int]
+  work_slots : Array[Int32]
   fixed_ms : Int64?
   per_row_ms : Int64?
   per_wire_byte_ms : Int64?
@@ -11,7 +11,7 @@ pub(all) struct WorkRate {
 ///|
 struct RateSchedule {
   rates : Array[WorkRate]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -27,9 +27,9 @@ pub enum RateIssue {
 /// The implementation supplies its work inventory. Validate before copying;
 /// callers charge this bounded preparation and each evaluation to their ledger.
 pub fn prepare_rate_schedule(
-  required_work : Int,
+  required_work : Int32,
   rates : Array[WorkRate],
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[RateSchedule, RateIssue] {
   if required_work < 0 || max_work < 0 {
     return Err(Coverage(InvalidLimit))
@@ -71,7 +71,7 @@ pub fn prepare_rate_schedule(
 }
 
 ///|
-pub fn rate_schedule_work(schedule : RateSchedule) -> Int {
+pub fn rate_schedule_work(schedule : RateSchedule) -> Int32 {
   schedule.work
 }
 

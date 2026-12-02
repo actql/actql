@@ -10,14 +10,14 @@ pub(all) enum CatalogBodyAdmission {
     SourceRelationKeys,
     LookupFacts,
     FileListProfile?,
-    FileContentProfile?
+    FileContentProfile?,
   )
   RelationScoresFactsBody(
     SourceRelationScores,
     SourceRelationKeys?,
     LookupFacts,
     FileListProfile?,
-    FileContentProfile?
+    FileContentProfile?,
   )
   PushdownBody(PushdownContract)
 }
@@ -315,7 +315,7 @@ pub fn catalog_body_admission(
 
 ///|
 /// Reference roles remain separate even when both Graph law CIDs are equal.
-pub fn catalog_body_dependency_count(v : CatalogBodyDependencies) -> Int {
+pub fn catalog_body_dependency_count(v : CatalogBodyDependencies) -> Int32 {
   match v.admission {
     ValueBody(value) => body_dependency_count(value)
     DataPolicyBody(_)
@@ -340,7 +340,7 @@ pub fn catalog_body_dependency_count(v : CatalogBodyDependencies) -> Int {
 /// Constant-time access without copying fields or traversing a checked type.
 pub fn catalog_body_dependency_at(
   v : CatalogBodyDependencies,
-  index : Int,
+  index : Int32,
 ) -> CatalogBodyDependency? {
   if index < 0 || index >= catalog_body_dependency_count(v) {
     return None

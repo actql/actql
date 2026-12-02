@@ -14,7 +14,7 @@ pub fn client_local_resource_policy_row_ceiling(
   policy : @client_local_host.ClientLocalResourcePolicy,
   retained_bytes : Int64?,
   execution_bytes : Int64?,
-) -> Int {
+) -> Int32 {
   @client_local_host.client_local_materialized_row_ceiling(
     policy,
     retained_bytes~,

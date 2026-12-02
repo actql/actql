@@ -19,7 +19,9 @@ test "WITH current Relation public callers aggregate-order-parameter" {
       "WITH labels AS (SELECT id, CASE WHEN id = 1 THEN 'z' WHEN id = 2 THEN 'a' WHEN id = 3 THEN 'm' ELSE NULL END AS name FROM records WHERE id > 0) FROM labels |> AGGREGATE STRING_AGG(DISTINCT @`LABEL`, '|' ORDER BY (@label)) AS names",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -36,7 +38,9 @@ test "WITH current Relation public callers aggregate-property" {
       "WITH objects AS (SELECT 2 AS id, 'A' AS bucket, @a AS payload, @oa AS other UNION ALL SELECT 1 AS id, 'A' AS bucket, @b AS payload, @ob AS other UNION ALL SELECT 3 AS id, 'A' AS bucket, @c AS payload, @oc AS other UNION ALL SELECT 5 AS id, 'A' AS bucket, @d AS payload, @od AS other UNION ALL SELECT 6 AS id, 'A' AS bucket, @e AS payload, @oe AS other UNION ALL SELECT 4 AS id, 'B' AS bucket, @f AS payload, @of AS other) SELECT id, COUNT(payload.score) OVER (ORDER BY id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS running FROM objects ORDER BY id",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -58,7 +62,9 @@ test "WITH current Relation public callers aggregate-signed-order" {
       "WITH objects AS (SELECT id, CASE WHEN id = 1 THEN 'a' WHEN id = 2 THEN 'b' WHEN id = 3 THEN 'c' ELSE NULL END AS name, CASE WHEN id = 1 THEN @p1 WHEN id = 2 THEN @p2 WHEN id = 3 THEN @p3 ELSE @p4 END AS payload, CASE WHEN id = 1 THEN @o1 WHEN id = 2 THEN @o2 WHEN id = 3 THEN @o3 ELSE @o4 END AS other FROM records WHERE id > 0) SELECT STRING_AGG(name, '|' ORDER BY -@key NULLS LAST, id) AS names FROM objects",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -69,7 +75,9 @@ test "WITH current Relation public callers analytic-order" {
       "WITH objects AS (SELECT 2 AS id, @a AS payload, @oa AS other UNION ALL SELECT 1 AS id, @b AS payload, @ob AS other UNION ALL SELECT 3 AS id, @c AS payload, @oc AS other) SELECT id, payload.score AS original_score, other AS payload, ROW_NUMBER() OVER (ORDER BY payload.score + 1 NULLS LAST, id) AS pos FROM objects ORDER BY id",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -83,7 +91,9 @@ test "WITH current Relation public callers analytic-partition-expression" {
       "WITH objects AS (SELECT id, CASE WHEN id = 1 THEN @a WHEN id = 2 THEN @b WHEN id = 3 THEN @c ELSE @e END AS payload, @d AS other FROM records WHERE id > 0) SELECT id, ROW_NUMBER() OVER (PARTITION BY COALESCE(payload.bucket, 'missing'), COALESCE((objects.payload).`BUCKET`, 'missing') ORDER BY id) AS pos, RANK() OVER (PARTITION BY COALESCE(other.bucket, 'missing') ORDER BY id DESC) AS ranking FROM objects ORDER BY id",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -99,7 +109,9 @@ test "WITH current Relation public callers analytic-partition-property" {
       "WITH objects AS (SELECT id, CASE WHEN id = 3 THEN @none WHEN id = 5 THEN @empty WHEN id = 1 THEN @b ELSE @a END AS payload, CASE WHEN id = 2 OR id = 3 THEN @oa ELSE @ob END AS other FROM records WHERE id > 0) FROM objects |> SELECT id, payload.bucket AS bucket |> SELECT id, ROW_NUMBER() OVER (PARTITION BY bucket ORDER BY id) AS pos |> ORDER BY id",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -121,7 +133,9 @@ test "WITH current Relation public callers concat-expression-reuse" {
       "WITH pieces AS (SELECT id, CASE WHEN amount = 2 THEN 'z' ELSE 'a' END AS x, CASE WHEN amount IS NULL THEN CAST(NULL AS STRING) WHEN amount = 2 THEN 'a' ELSE 'z' END AS y FROM records WHERE id > 0) SELECT id, CONCAT(x,y) AS original, y AS x FROM pieces ORDER BY pieces.x || y NULLS LAST, id",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -139,7 +153,9 @@ test "WITH current Relation public callers distinct-order" {
       "WITH objects AS (SELECT id, amount AS score, CASE WHEN id = 2 THEN @a WHEN id = 1 OR id = 4 THEN @b WHEN id = 5 THEN @d ELSE @c END AS payload FROM records WHERE id > 0) SELECT payload.score AS score FROM objects ORDER BY (payload).score NULLS LAST",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -154,7 +170,9 @@ test "WITH current Relation public callers group-order-range-alias" {
       "WITH objects AS (SELECT amount AS score FROM records WHERE id > 0) SELECT score AS bucket, CASE WHEN score IS NULL THEN @nil WHEN score = 10 THEN @low ELSE @high END AS payload, COUNT(*) AS n FROM objects AS payload GROUP BY score ORDER BY payload.score NULLS LAST",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -170,7 +188,9 @@ test "WITH current Relation public callers group-property-receiver" {
       "WITH objects AS (SELECT amount AS score, CASE WHEN id = 1 THEN @a WHEN id = 2 THEN @b ELSE @c END AS payload FROM records WHERE id > 0) SELECT payload.score AS input_score, (payload).score AS object_score, COUNT(*) AS n FROM objects AS payload GROUP BY ALL ORDER BY input_score, object_score",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -192,7 +212,9 @@ test "WITH current Relation public callers implicit-property" {
       "WITH objects AS (SELECT 2 AS id, @p2 AS payload, @o2 AS other UNION ALL SELECT 1 AS id, @p1 AS payload, @o1 AS other UNION ALL SELECT 3 AS id, @p3 AS payload, @o3 AS other UNION ALL SELECT 4 AS id, @p4 AS payload, @o4 AS other) SELECT `ID`, payload.score FROM objects ORDER BY `ID`",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -204,7 +226,9 @@ test "WITH current Relation public callers membership-expression-reuse" {
       "WITH pieces AS (SELECT id, amount = 2 AS needle, amount = 1 AS other FROM records WHERE id > 0) SELECT id, needle IN (TRUE) AS original, other AS needle FROM pieces ORDER BY pieces.needle IN UNNEST([TRUE]) NULLS LAST, id",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -216,7 +240,9 @@ test "WITH current Relation public callers negated-predicate-reuse" {
       "WITH pieces AS (SELECT id, amount, IF(amount = 1, NULL, 1) AS other FROM records WHERE id > 0) SELECT id, amount IS NOT NULL AS original, other AS amount FROM pieces ORDER BY NOT (pieces.amount IS NULL), id",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -230,7 +256,9 @@ test "WITH current Relation public callers scalar-alias-group" {
       "WITH texts AS (SELECT id, CASE WHEN id = 1 THEN @a WHEN id = 2 THEN @b ELSE @c END AS name FROM records WHERE id > 0) SELECT CHAR_LENGTH(name) AS width, COUNT(*) + CHARACTER_LENGTH(texts.name) AS total FROM texts GROUP BY CHAR_LENGTH(name) ORDER BY width NULLS LAST",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -241,7 +269,9 @@ test "WITH current Relation public callers qualify" {
       "WITH objects AS (SELECT 2 AS id, @a AS payload UNION ALL SELECT 1 AS id, @b AS payload UNION ALL SELECT 3 AS id, @c AS payload) SELECT 1 / (id - 1) AS objects, ROW_NUMBER() OVER (ORDER BY id) AS n FROM objects QUALIFY objects.id > 1 AND objects.payload.score > 5 ORDER BY n",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -252,7 +282,9 @@ test "WITH current Relation public callers pipe-pivot" {
       "WITH counts AS ((SELECT CAST(NULL AS FLOAT64) AS n,'A' AS axis UNION ALL SELECT CAST(NULL AS FLOAT64),'A' UNION ALL SELECT 1,'A') |> PIVOT(COUNT(*) FOR axis IN('A')) |> ORDER BY n NULLS LAST) FROM counts |> SELECT n, A |> ORDER BY n NULLS LAST",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -263,7 +295,9 @@ test "WITH current Relation public callers pipe-distinct" {
       "WITH copied AS (FROM records |> SELECT amount |> UNION ALL (FROM records |> SELECT amount) |> DISTINCT) FROM copied |> ORDER BY amount NULLS LAST",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -274,7 +308,9 @@ test "WITH current Relation public callers order-window" {
       "WITH combined AS (SELECT * FROM UNNEST(@items) e UNION ALL SELECT * FROM UNNEST(@items) e ORDER BY ROW_NUMBER() OVER (ORDER BY id) DESC) FROM combined |> SELECT * |> RESULT answer",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -319,7 +355,9 @@ test "WITH current Relation public callers aggregate-property-order" {
       "WITH objects AS (SELECT id, CASE WHEN id = 1 THEN 'a' WHEN id = 2 THEN 'b' WHEN id = 3 THEN 'c' ELSE NULL END AS name, CASE WHEN id = 1 THEN @p1 WHEN id = 2 THEN @p2 WHEN id = 3 THEN @p3 ELSE @p4 END AS payload, CASE WHEN id = 1 THEN @o1 WHEN id = 2 THEN @o2 WHEN id = 3 THEN @o3 ELSE @o4 END AS other FROM records WHERE id > 0) SELECT STRING_AGG(name, ('|') ORDER BY payload.score NULLS LAST, id) AS names FROM objects",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -373,7 +411,9 @@ test "WITH current Relation public callers aggregate-conditional-order" {
       "WITH objects AS (SELECT id, CASE WHEN id = 1 THEN 'a' WHEN id = 2 THEN 'b' WHEN id = 3 THEN 'c' ELSE NULL END AS name, CASE WHEN id = 1 THEN @p1 WHEN id = 2 THEN @p2 WHEN id = 3 THEN @p3 ELSE @p4 END AS payload, CASE WHEN id = 1 THEN @o1 WHEN id = 2 THEN @o2 WHEN id = 3 THEN @o3 ELSE @o4 END AS other FROM records WHERE id > 0) FROM objects AS o |> ASSERT UNIQUE BY (id) |> ORDER BY id |> LIMIT 4 |> AGGREGATE ARRAY_AGG(DISTINCT IFNULL((payload).score, 0) IGNORE NULLS ORDER BY IFNULL((o.payload).`SCORE`, 0) DESC) AS ids",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -393,7 +433,9 @@ test "WITH current Relation public callers aggregate-member-call-reuse" {
       "WITH objects AS (SELECT id, CASE WHEN id = 1 THEN 'a' WHEN id = 2 THEN 'b' WHEN id = 3 THEN 'c' ELSE NULL END AS name, CASE WHEN id = 1 THEN @p1 WHEN id = 2 THEN @p2 WHEN id = 3 THEN @p3 ELSE @p4 END AS payload, CASE WHEN id = 1 THEN @o1 WHEN id = 2 THEN @o2 WHEN id = 3 THEN @o3 ELSE @o4 END AS other FROM records WHERE id > 0) SELECT STRING_AGG(name, '|' ORDER BY payload.score NULLS LAST, id) AS names FROM objects HAVING STRING_AGG(name, '|' ORDER BY (objects.payload).score DESC NULLS FIRST, id) = 'c|a|b|b'",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }
 
@@ -412,6 +454,8 @@ test "WITH current Relation public callers distinct-signed-order" {
       "WITH objects AS (SELECT id, CASE WHEN id = 1 THEN @p1 WHEN id = 2 THEN @p2 WHEN id = 3 THEN @p3 ELSE @p4 END AS payload, CASE WHEN id = 1 THEN @o1 WHEN id = 2 THEN @o2 WHEN id = 3 THEN @o3 ELSE @o4 END AS other FROM records WHERE id > 0) FROM objects AS o |> ASSERT UNIQUE BY (id) |> ORDER BY id |> LIMIT 4 |> AGGREGATE ARRAY_AGG(DISTINCT -payload.score IGNORE NULLS ORDER BY -o.payload.score) AS items",
     ] {
     let script = @query_syntax.parse_query_script(text, query_limits()).unwrap()
-    assert_true(@query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0)
+    assert_true(
+      @query_syntax.query_binding_count(@query_syntax.script_query(script)) > 0,
+    )
   }
 }

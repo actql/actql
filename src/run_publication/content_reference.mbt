@@ -119,7 +119,7 @@ struct StoredGeneratedContentReference {
   binding : GeneratedContentBinding
   media_type : String
   content_cid : String
-  size_bytes : Int
+  size_bytes : Int32
 }
 
 ///|
@@ -148,7 +148,7 @@ fn stored_content_reference_parts(
   issuer_kind : String,
   limits : @admitted.ReferenceLimits,
 ) -> Result[
-  (ContentReferenceBody, String, String, Int),
+  (ContentReferenceBody, String, String, Int32),
   GeneratedContentReferenceIssue,
 ] {
   let original = match
@@ -206,7 +206,7 @@ pub fn stored_generated_content_reference_wire(
 ///|
 pub fn stored_generated_content_reference_storage(
   candidate : StoredGeneratedContentReference,
-) -> (String, String, String, String, Int) {
+) -> (String, String, String, String, Int32) {
   (
     candidate.body.identity,
     candidate.binding.content_store_cid,
@@ -240,7 +240,7 @@ fn prepare_content_reference_body(
   binding : GeneratedContentBinding,
   media_type : String,
   content_cid : String,
-  size_bytes : Int,
+  size_bytes : Int32,
   issuer_kind : String,
   reported_media_type : String?,
   limits : @admitted.ReferenceLimits,
@@ -497,7 +497,7 @@ pub fn parse_content_reference_binding(
 ///|
 pub fn generated_content_reference_storage(
   candidate : GeneratedContentReference,
-) -> (String, String, String, Int) {
+) -> (String, String, String, Int32) {
   (
     candidate.binding.content_store_cid,
     candidate.binding.workspace_scope_cid,
@@ -565,7 +565,7 @@ struct CapturedContentReference {
   binding : GeneratedContentBinding
   media_type : String
   content_cid : String
-  size_bytes : Int
+  size_bytes : Int32
 }
 
 ///|
@@ -573,7 +573,7 @@ pub fn prepare_captured_content_reference(
   binding : GeneratedContentBinding,
   reported_media_type : String,
   content_cid : String,
-  size_bytes : Int,
+  size_bytes : Int32,
   limits : @admitted.ReferenceLimits,
 ) -> Result[CapturedContentReference, GeneratedContentReferenceIssue] {
   if !valid_contract_cid(content_cid) || size_bytes < 0 {
@@ -615,7 +615,7 @@ pub fn prepare_stored_captured_content_reference(
 ///|
 pub fn captured_content_reference_storage(
   candidate : CapturedContentReference,
-) -> (String, String, String, Int) {
+) -> (String, String, String, Int32) {
   (
     candidate.binding.content_store_cid,
     candidate.binding.workspace_scope_cid,

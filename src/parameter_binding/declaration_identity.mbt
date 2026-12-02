@@ -1,9 +1,9 @@
 ///|
 priv enum DeclarationFrame {
   Read(@decode.Cursor, Bool)
-  ArrayRest(@decode.Cursor, Int, Int)
-  ObjectRest(Array[(String, @decode.Cursor)], Int)
-  CensusObjectRest(@decode.Cursor, Int, Int, Bool)
+  ArrayRest(@decode.Cursor, Int32, Int32)
+  ObjectRest(Array[(String, @decode.Cursor)], Int32)
+  CensusObjectRest(@decode.Cursor, Int32, Int32, Bool)
 }
 
 ///|

@@ -1,10 +1,12 @@
 ///|
 fn effect_mapping_rule_inputs(
   effects : String,
-  max_bind_work : Int,
+  max_bind_work : Int32,
 ) -> @stage_results.EffectMappingShapes {
   let (checked, headers) = effect_binding_inputs(effects)
-  let bindings = @stage_results.bind_effect_results(headers, checked, max_bind_work).unwrap()
+  let bindings = @stage_results.bind_effect_results(
+    headers, checked, max_bind_work,
+  ).unwrap()
   @stage_results.bind_effect_mapping_shapes(
     bindings,
     effect_mapping_shape_fixture(),
@@ -17,7 +19,9 @@ test "checked create derives exact Mapping permission from retained source" {
   let effects = "{\"create\":{\"create\":{\"target\":\"connector://crm/account\",\"mapping\":\"mapping:crm.account.v1\",\"from\":{\"result\":\"r\"}}}}"
   let shapes = effect_mapping_rule_inputs(effects, 4)
   let rules = @stage_results.bind_effect_mapping_rules(shapes, 21).unwrap()
-  assert_true(physical_equal(@stage_results.effect_mapping_rules_shapes(rules), shapes))
+  assert_true(
+    physical_equal(@stage_results.effect_mapping_rules_shapes(rules), shapes),
+  )
   assert_eq(@stage_results.effect_mapping_rule_count(rules), 2)
   assert_eq(@stage_results.effect_mapping_rules_work(rules), 21)
   let first = @stage_results.effect_mapping_rule_at(rules, 0).unwrap()
@@ -132,7 +136,10 @@ test "inline create cannot omit a required Mapping target field" {
   )
   let shapes = @stage_results.bind_effect_mapping_shapes(bindings, mappings, 2).unwrap()
   let issue = @stage_results.bind_effect_mapping_rules(shapes, 20).unwrap_err()
-  assert_eq(@stage_results.effect_mapping_rule_issue_kind(issue), MissingRequiredField("Name"))
+  assert_eq(
+    @stage_results.effect_mapping_rule_issue_kind(issue),
+    MissingRequiredField("Name"),
+  )
   assert_eq(@stage_results.effect_mapping_rule_issue_effect(issue), "create")
 }
 
@@ -181,9 +188,13 @@ test "inline set Result field must fit its exact Mapping target type" {
   let bindings = @stage_results.bind_effect_results(headers, checked, 8).unwrap()
   let rule = "[{\"effect_kind\":\"update\",\"permissions\":[\"scope:update\"],\"selector_class\":\"id\",\"write_fields\":[\"Name\"]}]"
   let compatible = effect_mapping_shape_fixture_with_body(rule, "[]", "amount")
-  let shapes = @stage_results.bind_effect_mapping_shapes(bindings, compatible, 2).unwrap()
+  let shapes = @stage_results.bind_effect_mapping_shapes(
+    bindings, compatible, 2,
+  ).unwrap()
   assert_eq(
-    @stage_results.effect_mapping_rule_count(@stage_results.bind_effect_mapping_rules(shapes, 50).unwrap()),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.bind_effect_mapping_rules(shapes, 50).unwrap(),
+    ),
     2,
   )
   let incompatible = effect_mapping_shape_fixture_with_body(
@@ -192,7 +203,9 @@ test "inline set Result field must fit its exact Mapping target type" {
     "amount",
     target_type="string",
   )
-  let shapes = @stage_results.bind_effect_mapping_shapes(bindings, incompatible, 2).unwrap()
+  let shapes = @stage_results.bind_effect_mapping_shapes(
+    bindings, incompatible, 2,
+  ).unwrap()
   let issue = @stage_results.bind_effect_mapping_rules(shapes, 50).unwrap_err()
   assert_eq(
     @stage_results.effect_mapping_rule_issue_kind(issue),
@@ -221,7 +234,9 @@ test "nullable inline Result value cannot enter a nonnullable write field" {
   let nullable = effect_mapping_shape_fixture_with_body(rule, "[]", "amount")
   let shapes = @stage_results.bind_effect_mapping_shapes(bindings, nullable, 2).unwrap()
   assert_eq(
-    @stage_results.effect_mapping_rule_count(@stage_results.bind_effect_mapping_rules(shapes, 50).unwrap()),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.bind_effect_mapping_rules(shapes, 50).unwrap(),
+    ),
     2,
   )
 }
@@ -257,7 +272,9 @@ test "nullable row Mapping must respect write_null and omit constraints" {
   )
   let shapes = @stage_results.bind_effect_mapping_shapes(bindings, nonnull, 2).unwrap()
   assert_eq(
-    @stage_results.effect_mapping_rule_count(@stage_results.bind_effect_mapping_rules(shapes, 100).unwrap()),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.bind_effect_mapping_rules(shapes, 100).unwrap(),
+    ),
     2,
   )
   let nullable = effect_mapping_shape_fixture_with_body(
@@ -268,7 +285,9 @@ test "nullable row Mapping must respect write_null and omit constraints" {
   )
   let shapes = @stage_results.bind_effect_mapping_shapes(bindings, nullable, 2).unwrap()
   assert_eq(
-    @stage_results.effect_mapping_rule_count(@stage_results.bind_effect_mapping_rules(shapes, 100).unwrap()),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.bind_effect_mapping_rules(shapes, 100).unwrap(),
+    ),
     2,
   )
   let omit = "{\"Name\":{\"field\":\"amount\",\"null_behavior\":\"omit\"}}"
@@ -293,7 +312,9 @@ test "nullable row Mapping must respect write_null and omit constraints" {
   )
   let shapes = @stage_results.bind_effect_mapping_shapes(bindings, optional, 2).unwrap()
   assert_eq(
-    @stage_results.effect_mapping_rule_count(@stage_results.bind_effect_mapping_rules(shapes, 100).unwrap()),
+    @stage_results.effect_mapping_rule_count(
+      @stage_results.bind_effect_mapping_rules(shapes, 100).unwrap(),
+    ),
     2,
   )
 }

@@ -17,7 +17,7 @@ pub(all) struct ClosedValuesLocalOwnerLayout {
 /// empty declaration indices in this earlier PipelineContext are distinct from
 /// the later ProgramSourceIdentity indices and are intentionally included.
 pub fn closed_values_local_owner_layout(
-  original_depth : Int,
+  original_depth : Int32,
 ) -> ClosedValuesLocalOwnerLayout? {
   if original_depth < 0 {
     return None

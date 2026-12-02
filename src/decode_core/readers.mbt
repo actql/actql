@@ -37,7 +37,7 @@ pub fn cursor_path(cursor : Cursor) -> Array[PathSegment] {
 pub fn open_object(cursor : Cursor) -> Result[ObjectView, Issue] {
   match cursor.tree[cursor.index].value {
     ObjectValue(entries) => {
-      let fields : Map[String, Int] = Map([])
+      let fields : Map[String, Int32] = Map([])
       for entry in entries {
         fields[entry.key] = entry.index
       }
@@ -210,7 +210,7 @@ pub fn safe_integer(cursor : Cursor) -> Result[Int64, Issue] {
 }
 
 ///|
-pub fn int32(cursor : Cursor) -> Result[Int, Issue] {
+pub fn int32(cursor : Cursor) -> Result[Int32, Issue] {
   match finite_number(cursor) {
     Err(error) => Err(error)
     Ok(value) =>

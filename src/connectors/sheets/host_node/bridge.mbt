@@ -13,17 +13,9 @@ fn issue_json(issue : @catalog.Issue) -> Json {
         "column": Json(column),
       }
     RequiredCell(row~, column~) =>
-      {
-        "kind": "RequiredCell",
-        "row": Json(row),
-        "column": Json(column),
-      }
+      { "kind": "RequiredCell", "row": Json(row), "column": Json(column) }
     InvalidCell(row~, column~) =>
-      {
-        "kind": "InvalidCell",
-        "row": Json(row),
-        "column": Json(column),
-      }
+      { "kind": "InvalidCell", "row": Json(row), "column": Json(column) }
     UnrepresentableWrite(column) =>
       { "kind": "UnrepresentableWrite", "column": Json(column) }
     InvalidLimits => { "kind": "InvalidLimits" }
@@ -102,15 +94,15 @@ fn columns_of(
 #export_name("sheetsGridRequestJson")
 pub fn sheets_grid_request_json(
   columns : String,
-  sheet_id : Int,
-  start_row : Int,
-  end_row : Int,
-  start_column : Int,
-  end_column : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  sheet_id : Int32,
+  start_row : Int32,
+  end_row : Int32,
+  start_column : Int32,
+  end_column : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> String {
   let limits : @catalog.Limits = { max_bytes, max_nodes, max_depth, max_cells, }
   guard columns_of(columns, limits) is Some(columns) else {
@@ -134,15 +126,15 @@ pub fn sheets_grid_page_json(
   body : Bytes,
   spreadsheet_id : String,
   columns : String,
-  sheet_id : Int,
-  start_row : Int,
-  end_row : Int,
-  start_column : Int,
-  end_column : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  sheet_id : Int32,
+  start_row : Int32,
+  end_row : Int32,
+  start_column : Int32,
+  end_column : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> String {
   let limits : @catalog.Limits = { max_bytes, max_nodes, max_depth, max_cells, }
   guard columns_of(columns, limits) is Some(columns) else {
@@ -173,11 +165,11 @@ pub fn sheets_grid_page_json(
 pub fn sheets_append_request_json(
   columns : String,
   row : String,
-  sheet_id : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  sheet_id : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> String {
   let limits : @catalog.Limits = { max_bytes, max_nodes, max_depth, max_cells, }
   guard columns_of(columns, limits) is Some(columns) &&
@@ -228,13 +220,13 @@ pub fn sheets_append_request_json(
 ///|
 #export_name("sheetsAppendOutcomeJson")
 pub fn sheets_append_outcome_json(
-  status : Int,
+  status : Int32,
   body : Bytes,
   spreadsheet_id : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> String {
   let result : Json = match
     @catalog.classify_append(status, body, spreadsheet_id, {
@@ -254,15 +246,15 @@ pub fn sheets_append_outcome_json(
 pub fn sheets_update_request_json(
   columns : String,
   rows : String,
-  sheet_id : Int,
-  start_row : Int,
-  end_row : Int,
-  start_column : Int,
-  end_column : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  sheet_id : Int32,
+  start_row : Int32,
+  end_row : Int32,
+  start_column : Int32,
+  end_column : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> String {
   let limits : @catalog.Limits = { max_bytes, max_nodes, max_depth, max_cells, }
   guard columns_of(columns, limits) is Some(columns) &&
@@ -314,16 +306,16 @@ pub fn sheets_target_json(
   body : Bytes,
   spreadsheet_id : String,
   columns : String,
-  sheet_id : Int,
-  start_row : Int,
-  end_row : Int,
-  start_column : Int,
-  end_column : Int,
-  append_sheet_id : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_cells : Int,
+  sheet_id : Int32,
+  start_row : Int32,
+  end_row : Int32,
+  start_column : Int32,
+  end_column : Int32,
+  append_sheet_id : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_cells : Int32,
 ) -> String {
   let limits : @catalog.Limits = { max_bytes, max_nodes, max_depth, max_cells, }
   guard columns_of(columns, limits) is Some(columns) else {

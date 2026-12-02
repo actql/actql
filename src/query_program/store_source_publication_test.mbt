@@ -148,7 +148,11 @@ test "Host STORE publication preserves canonical relation-store and ambiguity" {
     .unwrap()
     .unwrap()
   assert_eq(
-    @query_program.resolve_store_target_binding(publication, store_target_alias().name, 100).unwrap_err(),
+    @query_program.resolve_store_target_binding(
+      publication,
+      store_target_alias().name,
+      100,
+    ).unwrap_err(),
     AmbiguousMapping,
   )
 }
@@ -312,7 +316,11 @@ test "Host STORE collection retains create none without inventing a row identity
     .unwrap()
     .unwrap()
   assert_eq(
-    @query_program.resolve_store_target_binding(publication, store_target_alias().name, 100).unwrap_err(),
+    @query_program.resolve_store_target_binding(
+      publication,
+      store_target_alias().name,
+      100,
+    ).unwrap_err(),
     UnresolvedMapping,
   )
   let foreign = store_source_environment("collectionForeignCatalog")

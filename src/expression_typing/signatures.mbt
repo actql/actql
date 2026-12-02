@@ -21,7 +21,7 @@ fn typed(
   t : Types,
   c : @contract.Contract,
   source : @decode.Cursor,
-) -> Int raise Stop {
+) -> Int32 raise Stop {
   import_type(t, c, source)
 }
 
@@ -29,7 +29,7 @@ fn typed(
 fn require_type(
   t : Types,
   nodes : Array[Node],
-  id : Int,
+  id : Int32,
   expected : String,
 ) -> @contract.Contract raise Stop {
   let node = nodes[id]
@@ -51,7 +51,7 @@ fn operand(
   t : Types,
   nodes : Array[Node],
   node : Node,
-  index : Int,
+  index : Int32,
 ) -> @contract.Contract raise Stop {
   let child = nodes[node.children[index]]
   resolve_type(t, child.inferred, child.source)
@@ -87,7 +87,7 @@ fn immediate_number(node : Node) -> Bool {
 fn int64_comparison_context(
   t : Types,
   nodes : Array[Node],
-  ids : Array[Int],
+  ids : Array[Int32],
 ) -> Unit raise Stop {
   let mut has_int64_peer = false
   for id in ids {
@@ -131,12 +131,12 @@ fn comparable_operands(
 fn comparable_children(
   t : Types,
   nodes : Array[Node],
-  ids : Array[Int],
+  ids : Array[Int32],
   source : @decode.Cursor,
   ordered : Bool,
   all_null : Bool,
 ) -> Array[@contract.Contract] raise Stop {
-  let mut evidence : Int? = None
+  let mut evidence : Int32? = None
   for id in ids {
     if !immediate_null(nodes[id]) {
       ignore(resolve_type(t, nodes[id].inferred, nodes[id].source))
@@ -209,8 +209,8 @@ fn cast_target(body : @decode.Cursor) -> @contract.Contract raise Stop {
 
 ///|
 priv enum SqlJsonTypeVisit {
-  InspectJsonType(@contract.Contract, Int)
-  InspectJsonFields(@contract.Fields, Int, Int)
+  InspectJsonType(@contract.Contract, Int32)
+  InspectJsonFields(@contract.Fields, Int32, Int32)
 }
 
 ///|
@@ -289,11 +289,11 @@ fn regex_static_argument(tag : String, option : Node) -> Unit raise Stop {
 fn infer(
   t : Types,
   nodes : Array[Node],
-  index : Int,
+  index : Int32,
   env : Scopes,
   pending : Array[Obligation],
   profiles : Map[String, Bool],
-) -> Int raise Stop {
+) -> Int32 raise Stop {
   let node = nodes[index]
   let source = node.source
   let tag = node.tag
@@ -483,7 +483,7 @@ fn infer(
     }
     "generate_array" => {
       let nullable = arguments(t, nodes, node, "int64")
-      fn literal_argument(id : Int) -> Int64? raise Stop {
+      fn literal_argument(id : Int32) -> Int64? raise Stop {
         let child = nodes[id]
         if child.tag == "typed_literal" {
           let spelling = string(part(child.body, "value"))
@@ -802,7 +802,7 @@ fn infer(
       put(t, Sequence(import_type(t, c, source), Some(0L)), false, source)
     }
     "object" => {
-      let fields : Array[(String, Int)] = []
+      let fields : Array[(String, Int32)] = []
       for i in 0..<values.length() {
         fields.push((node.names[i], values[i]))
       }
@@ -810,7 +810,7 @@ fn infer(
       put(t, Product(fields), false, source)
     }
     "if" | "case" | "coalesce" => {
-      let branches : Array[Int] = []
+      let branches : Array[Int32] = []
       if tag == "if" {
         ignore(require_type(t, nodes, node.children[0], "boolean"))
         branches.push(values[1])
@@ -1133,7 +1133,7 @@ fn infer(
           @contract.Signed64 => ()
           @contract.Decimal(scale=s, ..) => {
             decimal = true
-            scale = Int::max(scale, s)
+            scale = Int32::max(scale, s)
           }
           _ => fail(source, TypeMismatch("int64 or decimal"))
         }

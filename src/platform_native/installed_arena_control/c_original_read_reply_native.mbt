@@ -163,7 +163,7 @@ pub fn InstalledArenaOriginalReadReply::original_read(
 ///|
 pub fn InstalledArenaOriginalReadReply::operation_tag(
   self : InstalledArenaOriginalReadReply,
-) -> Int {
+) -> Int32 {
   match self.operation {
     PrepareOriginalRead => 1
     ObserveOriginalRead => 2
@@ -179,12 +179,14 @@ pub fn InstalledArenaOriginalReadReply::operation_tag(
 /// Family nine is never a known refusal, zero usage, or another attempt.
 pub fn InstalledArenaOriginalReadReply::issue_family(
   self : InstalledArenaOriginalReadReply,
-) -> Int {
+) -> Int32 {
   original_read_issue_family(self.issue)
 }
 
 ///|
-fn original_read_issue_family(issue : InstalledArenaOriginalReadIssue?) -> Int {
+fn original_read_issue_family(
+  issue : InstalledArenaOriginalReadIssue?,
+) -> Int32 {
   match issue {
     None => 0
     Some(Domain(@bootstrap.Bootstrap(issue))) =>

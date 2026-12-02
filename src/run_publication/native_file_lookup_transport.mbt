@@ -4,9 +4,9 @@
 /// nested-reference and canonical-wire checks. This selects no current reader.
 pub fn admit_file_read_profile_contract(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationContractIssue] {
   let complete = match
     parse_contract_wire(wire, max_bytes, max_nodes, max_depth) {
@@ -83,9 +83,9 @@ pub fn file_read_profile_physical_source_contract_cid(
 pub fn issue_file_lookup_transport(
   profile : PublicationContract,
   static_request : @encode.EncodedDocument,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationContractIssue] {
   guard file_read_profile_contract_bindings(profile)
     is Some((source, request, response)) else {
@@ -167,9 +167,9 @@ pub fn native_file_read_profile_physical_source_contract_cid(
 pub fn issue_native_file_lookup_transport(
   profile : PublicationContract,
   static_request : @encode.EncodedDocument,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PublicationContract, PublicationContractIssue] {
   if profile.name != "native_file_content_read" {
     return Err(InvalidField("native_file_read_profile"))

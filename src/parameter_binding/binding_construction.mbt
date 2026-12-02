@@ -6,7 +6,7 @@ pub(all) struct BindingReadConstructionFacts {
   selected : @decode.Cursor?
   provided : Bool
   geometry : @decode.SubtreeConstructionGeometry?
-  depth : Int
+  depth : Int32
 }
 
 ///|
@@ -38,7 +38,7 @@ pub fn binding_read_construction_maximum_work(
   }
   @counts.checked_nonnegative_add_product(
     2L * count,
-    Int::max(declared, supplied).to_int64(),
+    Int32::max(declared, supplied).to_int64(),
     4L * count,
   )
 }

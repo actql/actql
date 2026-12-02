@@ -43,10 +43,10 @@ pub fn client_publication_witness_cids(
 /// deterministic by Unit, Result port, scope, and owner witness order.
 pub fn issue_prepared_client_publication_witnesses(
   value : PreparedClientProgram,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientPublicationWitnesses, ClientPublicationWitnessIssue] {
   collect_client_publication_witnesses(
     value,
@@ -75,10 +75,10 @@ pub fn issue_prepared_client_publication_witnesses(
 // measurements and cannot substitute for that content/identity check.
 fn[T] collect_client_publication_witnesses(
   value : PreparedClientProgram,
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   emit : (@capacity.WireWitness) -> Result[T, ClientPublicationWitnessIssue],
   same : (T, T) -> Bool,
 ) -> Result[(Array[T], Array[String]), ClientPublicationWitnessIssue] {
@@ -145,10 +145,10 @@ fn[T] collect_client_publication_witnesses(
 pub fn admit_prepared_client_publication_witnesses(
   value : PreparedClientProgram,
   saved : Array[String],
-  max_witnesses : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_witnesses : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientPublicationWitnesses, ClientPublicationWitnessAdmissionIssue] {
   let issued = match
     issue_prepared_client_publication_witnesses(

@@ -566,7 +566,7 @@ fn saved_effect_constructor_issue(
 // The original input spelling bounds parser/decoded text and source collection
 // storage, not compiled IR. The compiler hook separately supplies its actual
 // measured artifact placement. Pinned headers/elements remain Native-owned.
-fn native_saved_material_input_raw(units : Int) -> Int64? {
+fn native_saved_material_input_raw(units : Int32) -> Int64? {
   guard units >= 0 &&
     @canonical_value.nfc_lf_retained_output_units(units.to_int64())
     is Some(normalized) else {
@@ -585,7 +585,7 @@ fn saved_effect_restoration_capacity(
   material : String,
   review : String,
   geometry : @decode.SubtreeConstructionGeometry,
-  depth : Int,
+  depth : Int32,
 ) -> @execution.ExecutionCapacity? {
   guard @execution.checked_preparation_add_product(
       0L,
@@ -624,11 +624,11 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
     Unit,
     @host.ClientEffectRunMaterialsIssue,
   ],
-  request_value_policies? : ((@checked.EffectComputationCandidate) -> Result[
+  request_value_policies~ : ((@checked.EffectComputationCandidate) -> Result[
     Array[@checked.HostRequestValuePolicyEvidence],
     @host.ClientEffectComputationIssue,
   ])? = None,
-  publication_required? : Bool = false,
+  publication_required~ : Bool = false,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.retired &&
     self._retained_restoration is Some(restoration) &&
@@ -652,13 +652,13 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
       (!capture_ready || restoration.capture_wire is None) {
       return Err(Journal(CustodyLost))
     }
-    let input_units = Int::max(
+    let input_units = Int32::max(
       wire.length(),
       restoration.packet.materials_wire.length(),
     )
     let input_units = match restoration.capture_wire {
       None => input_units
-      Some(captured) => Int::max(input_units, captured.length())
+      Some(captured) => Int32::max(input_units, captured.length())
     }
     guard native_saved_material_input_raw(input_units) is Some(raw) else {
       return Err(ConfigurationLimit)

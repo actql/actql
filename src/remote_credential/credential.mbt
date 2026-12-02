@@ -17,17 +17,17 @@ struct RemoteCredentialGrant {
   namespace_id : String
   environment : String
   site_key : String
-  site_generation : Int
+  site_generation : Int32
   runtime_bundle_cid : String
   connector_registration : String
   connector_revision : String
   resource_origin : String
   operation : String
   run_invocation_cid : String
-  task_attempt : Int
+  task_attempt : Int32
   dispatch_request_cid : String
   expires_unix_ms : Int64
-  max_uses : Int
+  max_uses : Int32
   grant_cid : String
 }
 
@@ -46,7 +46,7 @@ struct RemoteCredentialSignatureEnvelope {
 struct RemoteCredentialUse {
   grant : RemoteCredentialGrant
   use_id : String
-  use_ordinal : Int
+  use_ordinal : Int32
   use_cid : String
 }
 
@@ -74,9 +74,9 @@ let credential_signature_domain = "actql-remote-credential-grant-signature/0.1"
 #derive(Eq, Debug)
 pub(all) struct CredentialGrantConstructionProfile {
   grant : @source.ParseLimits
-  cid_units : Int
-  signature_units : Int
-  signature_preimage_prefix_units : Int
+  cid_units : Int32
+  signature_units : Int32
+  signature_preimage_prefix_units : Int32
 }
 
 ///|
@@ -132,7 +132,7 @@ fn valid_signature(value : String) -> Bool {
 }
 
 ///|
-fn bounded_text(value : String, maximum : Int) -> Bool {
+fn bounded_text(value : String, maximum : Int32) -> Bool {
   !value.is_empty() && value.length() <= maximum
 }
 
@@ -237,17 +237,17 @@ pub fn prepare_grant(
   namespace_id : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
   operation : String,
   run_invocation_cid : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_request_cid : String,
   expires_unix_ms : Int64,
-  max_uses : Int,
+  max_uses : Int32,
 ) -> Result[RemoteCredentialGrant, RemoteCredentialIssue] {
   let pending : RemoteCredentialGrant = {
     issuer_authority,
@@ -307,7 +307,7 @@ fn credential_text(
 fn credential_int(
   object : @decode.ObjectView,
   key : String,
-) -> Int raise RemoteCredentialDecodeStop {
+) -> Int32 raise RemoteCredentialDecodeStop {
   let value = credential_decoded(
     @decode.safe_integer(credential_decoded(@decode.required(object, key))),
   )
@@ -566,20 +566,20 @@ pub fn prepare_credential_use(
   grant : RemoteCredentialGrant,
   use_id : String,
   trusted_now_ms : Int64,
-  used_count : Int,
+  used_count : Int32,
   revoked : Bool,
   principal : String,
   namespace_id : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
   operation : String,
   run_invocation_cid : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_request_cid : String,
 ) -> Result[RemoteCredentialUse, RemoteCredentialIssue] {
   if !valid_grant_fields(grant) ||
@@ -705,14 +705,14 @@ pub fn authorize_credential_use(
   namespace_id : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
   operation : String,
   run_invocation_cid : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_request_cid : String,
 ) -> Result[Unit, RemoteCredentialIssue] {
   let grant = credential_use.grant

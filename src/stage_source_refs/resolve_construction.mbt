@@ -9,7 +9,7 @@ pub(all) struct ResolveConstructionInventory {
 
 ///|
 pub fn resolve_construction_inventory(
-  references : Int,
+  references : Int32,
 ) -> ResolveConstructionInventory? {
   if references < 0 {
     return None

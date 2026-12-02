@@ -8,12 +8,12 @@ pub(all) struct MappingSource {
 
 ///|
 pub(all) struct MappingLimits {
-  max_properties : Int
-  max_fields : Int
-  max_name_bytes : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_properties : Int32
+  max_fields : Int32
+  max_name_bytes : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -68,7 +68,7 @@ fn mapping_cid_valid(cid : String) -> Bool {
 }
 
 ///|
-fn mapping_identifier(value : String, max_bytes : Int) -> Bool {
+fn mapping_identifier(value : String, max_bytes : Int32) -> Bool {
   !value.is_empty() &&
   value.length() <= max_bytes &&
   @utf8.encode(value).length() <= max_bytes &&
@@ -387,7 +387,7 @@ pub fn prepare_execution_mapping(
 pub fn recheck_execution_mapping(
   mapping : ExecutionMapping,
   current : PropertyCatalog,
-  max_properties : Int,
+  max_properties : Int32,
 ) -> Result[Unit, PropertyIssue] {
   recheck_property_catalog(mapping.catalog, current, max_properties)
 }
@@ -399,7 +399,7 @@ pub fn prepare_execution_write_body(
   mapping : ExecutionMapping,
   current : PropertyCatalog,
   bytes : Bytes,
-  max_properties : Int,
+  max_properties : Int32,
   limits : WriteBodyLimits,
 ) -> Result[WriteBody, MappingIssue] {
   if !write_body_limits_valid(limits) {

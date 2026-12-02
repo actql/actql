@@ -39,7 +39,8 @@ test "same Request parent backs original topology entrance once and retirement c
     assert_true(
       (Ok(prepare_program_check_source_topology_entry(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase),
+      })
+      is Err(WrongPhase),
     )
     clear_program_check_preparation(owner)
     assert_eq(@stage_results.local_program_read_phase(read), Cleared)
@@ -130,18 +131,21 @@ test "topology entrance current reentry and cancellation precede reader construc
   let flags = Ref(0)
   action.val = Some(() => {
     if (Ok(prepare_program_check_source_topology_entry(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase) {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
     if (Ok(clear_program_check_preparation(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase) {
+      })
+      is Err(WrongPhase) {
       flags.val += 2
     }
     if (Ok(take_program_check_source_registration(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase) {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })

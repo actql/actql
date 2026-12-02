@@ -91,10 +91,15 @@ test "output result binds the sealed payload and committed Transfer" {
     body, output, payload_request, transfer_request,
   ).unwrap()
   assert_eq(@remote_site_protocol.remote_output_result_json(admitted), Ok(body))
-  assert_eq(@remote_site_protocol.remote_output_result_payload_digest(admitted), digest)
+  assert_eq(
+    @remote_site_protocol.remote_output_result_payload_digest(admitted),
+    digest,
+  )
   assert_true(
     @transfer.record_is_destination_committed(
-      @remote_site_protocol.remote_output_result_transfer_record(admitted, transfer_request).unwrap(),
+      @remote_site_protocol.remote_output_result_transfer_record(
+        admitted, transfer_request,
+      ).unwrap(),
     ),
   )
   assert_true(

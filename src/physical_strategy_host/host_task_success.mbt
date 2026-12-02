@@ -204,7 +204,7 @@ pub fn prepare_host_task_success_step(
 }
 
 ///|
-pub fn host_task_success_action_code(action : HostTaskSuccessAction) -> Int {
+pub fn host_task_success_action_code(action : HostTaskSuccessAction) -> Int32 {
   match action {
     HostTaskCheckSiteCompletion => 0
     HostTaskRejectSiteCompletion => 1

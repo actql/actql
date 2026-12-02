@@ -6,12 +6,12 @@
 /// or evidence that a producer/Result correspondence has been admitted.
 #derive(Eq, Debug)
 pub(all) struct ClientResultGraphConstruction {
-  pipeline : (Int, Int, Int)
-  node : (Int, Int, Int)
-  edge : (Int, Int, Int)
-  root : (Int, Int, Int)
-  parts : (Int, Int, Int)
-  direct_root : (Int, Int, Int)
+  pipeline : (Int32, Int32, Int32)
+  node : (Int32, Int32, Int32)
+  edge : (Int32, Int32, Int32)
+  root : (Int32, Int32, Int32)
+  parts : (Int32, Int32, Int32)
+  direct_root : (Int32, Int32, Int32)
 }
 
 ///|
@@ -23,12 +23,12 @@ pub(all) struct ClientResultGraphConstruction {
 /// roots and validates its exact producer, contracts and component originals.
 pub fn measure_prepared_client_result_graph_construction(
   value : PreparedClientProgram,
-  result : Int,
+  result : Int32,
   producer_node : String,
   producer_port : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientResultGraphConstruction, ClientResultPlanPartsIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(Root(InvalidLimits))

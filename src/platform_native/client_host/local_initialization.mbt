@@ -13,10 +13,10 @@ fn initialize_native_local_client_custody(
   database : @sqlite.Database,
   crypto : @crypto.Library,
   first : @host.ClientLocalJournalFirstAdoption,
-  initialization? : NativeLocalJournalInitialization = WithOperationCustody,
-  initial_signing? : NativeLocalInitialSigningCapture? = None,
-  bootstrap? : NativeClientJournalBootstrapAccess? = None,
-  canonical_queries? : NativeLocalJournalReadQueries? = None,
+  initialization~ : NativeLocalJournalInitialization = WithOperationCustody,
+  initial_signing~ : NativeLocalInitialSigningCapture? = None,
+  bootstrap~ : NativeClientJournalBootstrapAccess? = None,
+  canonical_queries~ : NativeLocalJournalReadQueries? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if initialization is SharedGenesis && initial_signing is Some(_) {
     return Err(InvalidInput)

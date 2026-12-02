@@ -5,11 +5,11 @@
 pub fn configure_subset(
   run : @strategy.CapturedDAG,
   sequences : Array[@execution.GeneratedSequence],
-  mode : Int,
-  managed_providers? : Array[@local.ManagedProvider] = [],
-  retained_output? : Bool = false,
-  execution_work? : Int = 100000,
-  operation_entries? : Int = 10000,
+  mode : Int32,
+  managed_providers~ : Array[@local.ManagedProvider] = [],
+  retained_output~ : Bool = false,
+  execution_work~ : Int32 = 100000,
+  operation_entries~ : Int32 = 10000,
 ) -> @builtin.ConfiguredComputeHost[@strategy.RunIssue] {
   if mode < 0 || mode > 2 {
     abort("invalid conformance configuration")

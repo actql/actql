@@ -20,12 +20,12 @@ pub struct QueryRead {
   plan : ReadProjection
   api_version : String
   page_limits : QueryPageLimits
-  max_pages : Int
+  max_pages : Int32
   max_total_rows : Int64
   mut next_path : String?
   mut pending_page : QueryPage?
   mut pending_source : QueryResponseSource?
-  mut page_count : Int
+  mut page_count : Int32
   mut row_count : Int64
   mut interrupted : Bool
 }
@@ -69,7 +69,7 @@ pub fn begin_query_read(
   plan : ReadProjection,
   api_version : String,
   page_limits : QueryPageLimits,
-  max_pages : Int,
+  max_pages : Int32,
   max_total_rows : Int64,
 ) -> Result[QueryRead, QueryReadIssue] {
   if !query_api_version_valid(api_version) ||
@@ -237,7 +237,7 @@ pub fn query_read_complete(read : QueryRead) -> Bool {
 }
 
 ///|
-pub fn query_read_page_count(read : QueryRead) -> Int {
+pub fn query_read_page_count(read : QueryRead) -> Int32 {
   read.page_count
 }
 
@@ -348,7 +348,7 @@ pub fn prepare_query_read_response(
 pub fn query_read_response_value_node_bound(
   read : QueryRead,
   geometry : @source.JsonSourceGeometry,
-) -> Int {
+) -> Int32 {
   let extra = if read.plan.fields.any(field => {
       field.native_type == "multipicklist"
     }) {
@@ -370,6 +370,6 @@ pub fn query_read_response_value_node_bound(
 }
 
 ///|
-pub fn query_read_response_columns(read : QueryRead) -> Int {
+pub fn query_read_response_columns(read : QueryRead) -> Int32 {
   read.plan.fields.length()
 }

@@ -43,19 +43,28 @@ test "stage source requires exactly the declared input names including unused in
     @stage_parameters.collection_work(collected),
     @collection.work(@stage_parameters.collection(collected)) + 4,
   )
-  let exact = { ..caps(), max_work: @stage_parameters.collection_work(collected), }
+  let exact = {
+    ..caps(),
+    max_work: @stage_parameters.collection_work(collected),
+  }
   assert_true(@stage_parameters.collect(source, 0, pipeline, exact) is Ok(_))
   assert_true(
-    @stage_parameters.collect(source, 0, pipeline, { ..exact, max_work: exact.max_work - 1, })
+    @stage_parameters.collect(source, 0, pipeline, {
+      ..exact,
+      max_work: exact.max_work - 1,
+    })
     is Err(Collection(_)),
   )
   assert_true(
     @stage_parameters.collect(source, 0, pipeline, { ..exact, max_work: 3, })
     is Err(Collection(@collection.WorkLimit)),
   )
-  assert_true(@stage_parameters.collect(source, 0, make(["unused", "a"]), caps()) is Ok(_))
   assert_true(
-    @stage_parameters.collect(source, 0, make(["a"]), caps()) is Err(InputCountMismatch),
+    @stage_parameters.collect(source, 0, make(["unused", "a"]), caps()) is Ok(_),
+  )
+  assert_true(
+    @stage_parameters.collect(source, 0, make(["a"]), caps())
+    is Err(InputCountMismatch),
   )
   assert_true(
     @stage_parameters.collect(source, 0, make(["a", "unused", "extra"]), caps())

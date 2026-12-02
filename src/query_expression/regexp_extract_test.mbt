@@ -10,12 +10,20 @@ test "SQL REGEXP_EXTRACT preserves both arguments and omits capture selection" {
 test "SQL REGEXP_EXTRACT refuses unselected arity and namespace" {
   for args in ["'a'", "'a','a',1", "'a','a',1,2"] {
     assert_true(
-      @query_expression.lower(fixture("REGEXP_EXTRACT(" + args + ")"), _ => None, limits())
+      @query_expression.lower(
+        fixture("REGEXP_EXTRACT(" + args + ")"),
+        _ => None,
+        limits(),
+      )
       is Err({ issue: InvalidArguments, .. }),
     )
   }
   assert_true(
-    @query_expression.lower(fixture("ACTQL.REGEXP_EXTRACT('a','a')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("ACTQL.REGEXP_EXTRACT('a','a')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnsupportedFunction, .. }),
   )
 }

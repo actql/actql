@@ -9,7 +9,7 @@ struct ManagedProducerBridge[T] {
   rows : Ref[AdmittedOutputRows?]
   port : TrustedOutputPort[Unit]
   live : Ref[Bool]
-  mut imported_rows : Int
+  mut imported_rows : Int32
   mut finished : Bool
   mut handed_off : Bool
 }
@@ -36,8 +36,8 @@ pub(all) enum ManagedProducerBridgeIssue {
 /// when its complete schema cannot contain opaque reference values.
 fn managed_schema_reference_free(
   schema : @schema.Schema,
-  max_nodes : Int,
-  reserve? : ((Int) -> Bool)? = None,
+  max_nodes : Int32,
+  reserve~ : ((Int32) -> Bool)? = None,
 ) -> Bool? {
   if max_nodes < 0 {
     return None
@@ -83,11 +83,11 @@ fn managed_schema_reference_free(
 /// for the whole scope through finish and the final Local read.
 pub fn[T] prepare_managed_producer_bridge(
   input : ManagedProducerRead[T],
-  max_rows : Int,
+  max_rows : Int32,
   values : ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
-  deferred_reclamation? : Bool = false,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  deferred_reclamation~ : Bool = false,
 ) -> Result[ManagedProducerBridge[T], ManagedProducerBridgeIssue] {
   if !managed_producer_read_available(input) {
     return Err(Unavailable)
@@ -234,8 +234,8 @@ pub fn[T] managed_producer_bridge_import_usage(
 /// if a caller retained the opaque value.
 pub fn[T] finish_managed_producer_bridge(
   bridge : ManagedProducerBridge[T],
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[ProducerRead, ManagedProducerBridgeIssue] {
   if !bridge.live.val ||
     bridge.finished ||
@@ -313,7 +313,7 @@ pub fn[T] close_managed_producer_bridge(
 /// sliced reclamation finishes. A handed-off reader owns immutable sealed rows.
 pub fn[T] advance_close_managed_producer_bridge(
   bridge : ManagedProducerBridge[T],
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool {
   bridge.admitted.buffer.deferred_reclamation = true
   close_managed_producer_bridge(bridge)

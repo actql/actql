@@ -1,10 +1,10 @@
 ///|
 fn original_effect_materials_fixture(
-  parameters? : @decode.Cursor? = None,
-  parameterized? : Bool = false,
-  alternate? : Bool = false,
-  normalized? : Bool = false,
-  selected_environment? : @checked.CheckEnvironment? = None,
+  parameters~ : @decode.Cursor? = None,
+  parameterized~ : Bool = false,
+  alternate~ : Bool = false,
+  normalized~ : Bool = false,
+  selected_environment~ : @checked.CheckEnvironment? = None,
 ) -> (
   PreparedClientEffectComputation,
   ClientEffectAllowedRun,

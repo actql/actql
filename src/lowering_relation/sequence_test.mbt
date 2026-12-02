@@ -51,8 +51,8 @@ test "checked prefix preserves its owner and shares finite preparation limits" {
     is Err(
       @lowering_relation.KernelFailure(
         1,
-        @lowering_relation.ExpressionFailure(_)
-      )
+        @lowering_relation.ExpressionFailure(_),
+      ),
     ),
   )
 }
@@ -126,8 +126,8 @@ test "sequence preparation shares expression budget and exposes no partial resul
     is Err(
       @lowering_relation.KernelFailure(
         2,
-        @lowering_relation.ExpressionFailure(_)
-      )
+        @lowering_relation.ExpressionFailure(_),
+      ),
     ),
   )
   assert_true(
@@ -135,8 +135,8 @@ test "sequence preparation shares expression budget and exposes no partial resul
     is Err(
       @lowering_relation.KernelFailure(
         2,
-        @lowering_relation.KernelBudgetExceeded
-      )
+        @lowering_relation.KernelBudgetExceeded,
+      ),
     ),
   )
   assert_true(
@@ -144,8 +144,8 @@ test "sequence preparation shares expression budget and exposes no partial resul
     is Err(
       @lowering_relation.KernelFailure(
         2,
-        @lowering_relation.KernelBudgetExceeded
-      )
+        @lowering_relation.KernelBudgetExceeded,
+      ),
     ),
   )
 }

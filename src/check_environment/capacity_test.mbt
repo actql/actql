@@ -18,7 +18,12 @@ test "capacity component retains environment and its independent policy identity
     max_depth: 4,
   }
   let checked = @check_environment.read_capacity(environment, limits).unwrap()
-  assert_true(physical_equal(@check_environment.capacity_environment(checked), environment))
+  assert_true(
+    physical_equal(
+      @check_environment.capacity_environment(checked),
+      environment,
+    ),
+  )
   let policy = @check_environment.capacity_policy(checked)
   assert_eq(
     @policy.cid(policy),
@@ -32,7 +37,9 @@ test "capacity component retains environment and its independent policy identity
     1L,
   )
   let other = capacity_wire("{\"capacity\":" + capacity_body() + "}")
-  assert_false(physical_equal(@check_environment.capacity_environment(checked), other))
+  assert_false(
+    physical_equal(@check_environment.capacity_environment(checked), other),
+  )
   assert_true(
     @check_environment.read_capacity(environment, {
       max_bytes: capacity_body().length(),
@@ -48,7 +55,8 @@ test "capacity component retains environment and its independent policy identity
       { ..limits, max_depth: 0, },
     ] {
     assert_true(
-      @check_environment.read_capacity(environment, limited) is Err(@check_environment.CapacityIssue::BudgetExceeded),
+      @check_environment.read_capacity(environment, limited)
+      is Err(@check_environment.CapacityIssue::BudgetExceeded),
     )
   }
   assert_true(
@@ -65,23 +73,31 @@ test "missing capacity has no default and present invalid capacity cannot be ign
     max_depth: 4,
   }
   assert_true(
-    @check_environment.read_capacity(capacity_wire("{}"), limits) is Err(MissingCapacity),
+    @check_environment.read_capacity(capacity_wire("{}"), limits)
+    is Err(MissingCapacity),
   )
   for value in ["null", "[]", "1"] {
     assert_true(
-      @check_environment.read_capacity(capacity_wire("{\"capacity\":" + value + "}"), limits)
+      @check_environment.read_capacity(
+        capacity_wire("{\"capacity\":" + value + "}"),
+        limits,
+      )
       is Err(InvalidComponent),
     )
   }
   assert_true(
-    @check_environment.read_capacity(capacity_wire("{\"capacity\":{}}"), limits) is Err(Policy(_)),
+    @check_environment.read_capacity(capacity_wire("{\"capacity\":{}}"), limits)
+    is Err(Policy(_)),
   )
   let malformed = capacity_body().replace(
     old="\"max_artifact_bytes\":1",
     new="\"max_artifact_bytes\":0",
   )
   assert_true(
-    @check_environment.read_capacity(capacity_wire("{\"capacity\":" + malformed + "}"), limits)
+    @check_environment.read_capacity(
+      capacity_wire("{\"capacity\":" + malformed + "}"),
+      limits,
+    )
     is Err(Policy(@policy.InvalidCeiling("max_artifact_bytes"))),
   )
 }

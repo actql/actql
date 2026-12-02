@@ -58,10 +58,10 @@ pub fn issue_client_effect_result_import_observation(
   captured : @strategy.CapturedEffectResultImport,
   manifest : ClientEffectLocalManifest,
   artifact : ClientEffectLocalResultArtifact,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[ClientEffectResultImportObservation, ClientEffectResultImportIssue] {
   let consumer = @strategy.captured_effect_result_import_consumer(captured)
   let producer = @strategy.captured_effect_result_import_producer(captured)
@@ -222,11 +222,11 @@ pub fn client_effect_result_import_observation_retained_capacity(
 pub fn issue_imported_client_effect_local_invocation(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  unit : Int,
+  unit : Int32,
   observations : Array[ClientEffectResultImportObservation],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   issue_imported_client_effect_local_invocation_body(
     owner,
@@ -244,11 +244,11 @@ pub fn issue_imported_client_effect_local_invocation(
 fn issue_imported_client_effect_local_invocation_body(
   owner : PreparedClientEffectComputation,
   inputs : @strategy.CapturedEffectInputs,
-  unit : Int,
+  unit : Int32,
   observations : Array[ClientEffectResultImportObservation],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   if !@strategy.captured_effect_inputs_match_computation(inputs, owner.graph) {
@@ -332,7 +332,7 @@ priv enum ClientScopeResultImportOriginal {
   WholeScope(
     @strategy.CapturedDAG,
     ClientRequestIdentity,
-    @publication.PublicationContract
+    @publication.PublicationContract,
   )
 }
 
@@ -355,10 +355,10 @@ fn client_scope_result_import_original_matches(
 fn issue_scope_model_result_import_observations(
   owner : PreparedClientEffectComputation,
   scope : ClientInferCallScope,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[
   Array[ClientScopeResultImportObservation],
   ClientEffectLocalInvocationIssue,
@@ -386,10 +386,10 @@ fn issue_original_scope_result_import_observations(
   program : @checked.CheckedProgram,
   scope : ClientInferCallScope,
   role : ClientScopeResultImportOriginal,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[
   Array[ClientScopeResultImportObservation],
   ClientEffectLocalInvocationIssue,

@@ -63,7 +63,11 @@ test "collection Mapping has explicit absent row identity and bounded rule admis
   assert_eq(@check_environment.mapping_shape_primary_identity(shape), None)
   assert_eq(@check_environment.mapping_shape_work(shapes), 3)
   assert_eq(
-    @check_environment.check_mapping_contract_shapes(environment, mapping_shape_limits(), 2).unwrap_err(),
+    @check_environment.check_mapping_contract_shapes(
+      environment,
+      mapping_shape_limits(),
+      2,
+    ).unwrap_err(),
     WorkLimit,
   )
   let selected = @check_environment.select_mapping_permissions(
@@ -73,16 +77,30 @@ test "collection Mapping has explicit absent row identity and bounded rule admis
     ["Name"],
     5,
   ).unwrap()
-  assert_eq(@check_environment.mapping_permission_names(selected), ["scope:create"])
+  assert_eq(@check_environment.mapping_permission_names(selected), [
+    "scope:create",
+  ])
   for kind in ["update", "upsert", "delete", "store"] {
     assert_eq(
-      @check_environment.select_mapping_permissions(shape, kind, "none", ["Name"], 100).unwrap_err(),
+      @check_environment.select_mapping_permissions(
+        shape,
+        kind,
+        "none",
+        ["Name"],
+        100,
+      ).unwrap_err(),
       InvalidRequest,
     )
   }
   for selector in ["id", "match", "ids", "external_id", "where", "key"] {
     assert_eq(
-      @check_environment.select_mapping_permissions(shape, "create", selector, ["Name"], 100).unwrap_err(),
+      @check_environment.select_mapping_permissions(
+        shape,
+        "create",
+        selector,
+        ["Name"],
+        100,
+      ).unwrap_err(),
       InvalidRequest,
     )
   }
@@ -156,19 +174,42 @@ test "resolved Mapping shape binds full target schema and exact body CID" {
   ).unwrap()
   assert_eq(@check_environment.mapping_shape_count(shapes), 1)
   assert_eq(@check_environment.mapping_shape_work(shapes), 2)
-  assert_true(physical_equal(@check_environment.mapping_shape_environment(shapes), environment))
-  let selected = @check_environment.mapping_shape_for(shapes, "mapping:crm.account.v1").unwrap()
-  assert_true(physical_equal(@check_environment.mapping_shape_at(shapes, 0).unwrap(), selected))
-  assert_eq(@check_environment.mapping_shape_reference(selected), "mapping:crm.account.v1")
-  assert_eq(@check_environment.mapping_shape_target(selected), "connector://crm/account")
+  assert_true(
+    physical_equal(
+      @check_environment.mapping_shape_environment(shapes),
+      environment,
+    ),
+  )
+  let selected = @check_environment.mapping_shape_for(
+    shapes, "mapping:crm.account.v1",
+  ).unwrap()
+  assert_true(
+    physical_equal(
+      @check_environment.mapping_shape_at(shapes, 0).unwrap(),
+      selected,
+    ),
+  )
+  assert_eq(
+    @check_environment.mapping_shape_reference(selected),
+    "mapping:crm.account.v1",
+  )
+  assert_eq(
+    @check_environment.mapping_shape_target(selected),
+    "connector://crm/account",
+  )
   assert_eq(
     @check_environment.mapping_shape_cid(selected),
     "sha256:07267191c48e2a8492eabdd29aa77f4ffbc00ade1878980bf5c2d30d004dea2e",
   )
-  assert_eq(@check_environment.mapping_shape_primary_identity(selected), Some("Id"))
+  assert_eq(
+    @check_environment.mapping_shape_primary_identity(selected),
+    Some("Id"),
+  )
   assert_eq(@check_environment.mapping_shape_writable_fields(selected), ["Name"])
   assert_eq(@check_environment.mapping_shape_required_fields(selected), [])
-  assert_true(@check_environment.mapping_shape_for(shapes, "mapping:crm.other.v1") is None)
+  assert_true(
+    @check_environment.mapping_shape_for(shapes, "mapping:crm.other.v1") is None,
+  )
 }
 
 ///|
@@ -276,8 +317,8 @@ test "Mapping shape retains an external schema identity without claiming closure
 /// independently by the repository's JavaScript canonical JSON.
 fn manifest_fixture_environment(
   mapping : String,
-  catalogs? : String = "{\"catalog_cid\":\"sha256:9faf09f5a3177d36dc7c9fab868f6fe4437e4597dd12bcdc051166ec2e6ad8fd\",\"commands\":[],\"connector_id\":\"crm\",\"connector_version\":\"fixture\",\"contracts\":[],\"schema\":\"actql.connector_catalog/0.1\",\"source_views\":[]}",
-  connectors? : String = "{\"connector\":\"crm\",\"connector_id\":\"crm\",\"connector_version\":\"fixture\"}",
+  catalogs~ : String = "{\"catalog_cid\":\"sha256:9faf09f5a3177d36dc7c9fab868f6fe4437e4597dd12bcdc051166ec2e6ad8fd\",\"commands\":[],\"connector_id\":\"crm\",\"connector_version\":\"fixture\",\"contracts\":[],\"schema\":\"actql.connector_catalog/0.1\",\"source_views\":[]}",
+  connectors~ : String = "{\"connector\":\"crm\",\"connector_id\":\"crm\",\"connector_version\":\"fixture\"}",
 ) -> Result[@check_environment.WireEnvironment, @check_environment.Issue] {
   let before = "{\"command_contracts\":[],\"connector_capabilities\":[],\"connector_catalogs\":[" +
     catalogs +
@@ -372,7 +413,7 @@ test "a Mapping resolves its connector manifest entry, connection and Catalog" {
 /// An environment without Mappings that still carries `connectors`.
 fn manifest_only_environment(
   connectors : String,
-  version? : String = "actql-connectors/0.1",
+  version~ : String = "actql-connectors/0.1",
 ) -> Result[@check_environment.WireEnvironment, @check_environment.Issue] {
   let before = "{\"command_contracts\":[],\"connector_capabilities\":[],\"connector_catalogs\":[{\"catalog_cid\":\"sha256:9faf09f5a3177d36dc7c9fab868f6fe4437e4597dd12bcdc051166ec2e6ad8fd\",\"commands\":[],\"connector_id\":\"crm\",\"connector_version\":\"fixture\",\"contracts\":[],\"schema\":\"actql.connector_catalog/0.1\",\"source_views\":[]}],\"connector_manifest\":{\"connectors\":[" +
     connectors +

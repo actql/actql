@@ -2,10 +2,15 @@
 test "SQL SHA256 reaches lowering and still refuses an invalid argument count" {
   let context = @source_frontend.bind_query_context([], "fixture.environment").unwrap()
   assert_true(
-    @source_frontend.lower("SELECT SHA256('a') AS result", Sql, Some(context)) is Ok(_),
+    @source_frontend.lower("SELECT SHA256('a') AS result", Sql, Some(context))
+    is Ok(_),
   )
   assert_true(
-    @source_frontend.lower("SELECT SHA256('a', 'b') AS result", Sql, Some(context))
+    @source_frontend.lower(
+      "SELECT SHA256('a', 'b') AS result",
+      Sql,
+      Some(context),
+    )
     is Err(QueryLowering(Expression({ issue: InvalidArguments, .. }))),
   )
 }
@@ -14,10 +19,17 @@ test "SQL SHA256 reaches lowering and still refuses an invalid argument count" {
 test "current date retains the SQL query-time boundary without selecting timezone arguments" {
   let context = @source_frontend.bind_query_context([], "fixture.environment").unwrap()
   for source in ["SELECT CURRENT_DATE AS x", "SELECT CURRENT_DATE() AS x"] {
-    assert_true(@source_frontend.lower(source, Sql, Some(context)) is Ok(_), msg=source)
+    assert_true(
+      @source_frontend.lower(source, Sql, Some(context)) is Ok(_),
+      msg=source,
+    )
   }
   assert_true(
-    @source_frontend.lower("SELECT CURRENT_DATE('UTC') AS x", Sql, Some(context))
+    @source_frontend.lower(
+      "SELECT CURRENT_DATE('UTC') AS x",
+      Sql,
+      Some(context),
+    )
     is Err(QueryLowering(Expression({ issue: InvalidArguments, .. }))),
   )
 }
@@ -40,7 +52,11 @@ test "original unkeyed ARRAY_AGG queries preserve separate syntax and candidate 
   let context = @source_frontend.bind_query_context([], "fixture.environment").unwrap()
   let fixture = "WITH t AS (SELECT 1 AS n, 'a' AS s, 10 AS v UNION ALL SELECT 2 AS n, 'b' AS s, 20 AS v UNION ALL SELECT 3 AS n, 'a' AS s, 30 AS v) "
   assert_true(
-    @source_frontend.lower(fixture + "SELECT ARRAY_AGG(n) AS x FROM t", Sql, Some(context))
+    @source_frontend.lower(
+      fixture + "SELECT ARRAY_AGG(n) AS x FROM t",
+      Sql,
+      Some(context),
+    )
     is Err(QuerySyntax({ issue: AggregateOrderRequired, .. })),
   )
   assert_true(
@@ -52,9 +68,9 @@ test "original unkeyed ARRAY_AGG queries preserve separate syntax and candidate 
     is Err(
       QueryLowering(
         BindingPreparation(
-          LocalProgram(Order(_, PipelineOrder({ kind: UnresolvedOrder, .. })))
-        )
-      )
+          LocalProgram(Order(_, PipelineOrder({ kind: UnresolvedOrder, .. }))),
+        ),
+      ),
     ),
   )
 }

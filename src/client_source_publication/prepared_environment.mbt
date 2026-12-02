@@ -11,7 +11,7 @@ pub struct PreparedPublishedQueryEnvironment {
   priv store_targets : @query_program.StoreTargetPublication?
   priv command_targets : @query_program.CommandTargetPublication?
   priv catalog : @program_check.PreparedSourceCatalog
-  priv request_copy_nodes : Int
+  priv request_copy_nodes : Int32
   priv request_copy_utf16 : Int64
 }
 
@@ -60,12 +60,7 @@ fn publication_admission_catalog(
   }
   let value = (admission.read_catalog)(
     admission.environment,
-    {
-      max_work: 10000000,
-      max_bytes: 1048576,
-      max_nodes: 65536,
-      max_depth: 64,
-    },
+    { max_work: 10000000, max_bytes: 1048576, max_nodes: 65536, max_depth: 64, },
     if admission.catalog_contents_bounded {
       Some({
         max_bytes: 1048576,
@@ -226,7 +221,7 @@ fn prepare_published_query_environment_with_readers(
         @decode.open_object(body) is Ok(object) &&
         @decode.lookup(object, "request") is Some(request) {
         let geometry = @decode.observe_subtree_construction_geometry(request)
-        request_copy_nodes = Int::max(request_copy_nodes, geometry.nodes)
+        request_copy_nodes = Int32::max(request_copy_nodes, geometry.nodes)
         request_copy_utf16 = Int64::max(
           request_copy_utf16,
           geometry.total_utf16,
@@ -293,7 +288,7 @@ pub fn lower_prepared_published_query(
   document : String,
   format : @source_frontend.Format,
   declarations : String?,
-  public_primary? : Bool = false,
+  public_primary~ : Bool = false,
 ) -> Result[
   (@source_frontend.Lowered, @program_check.PreparedSourceCatalog),
   PreparedPublicationIssue,
@@ -341,9 +336,9 @@ pub fn lower_prepared_published_parsed_query(
   environment : @program_check.CheckEnvironment,
   query : @query_syntax.Query,
   declarations : String?,
-  public_primary? : Bool = false,
-  calls_out? : Ref[Int64]? = None,
-  limits? : @query_program.Limits? = None,
+  public_primary~ : Bool = false,
+  calls_out~ : Ref[Int64]? = None,
+  limits~ : @query_program.Limits? = None,
 ) -> Result[
   (
     @source_frontend.Lowered,
@@ -419,9 +414,9 @@ pub fn lower_prepared_query_with_declarations(
   environment : @program_check.CheckEnvironment,
   query : @query_syntax.Query,
   declarations : @parameter_binding.Declarations?,
-  public_primary? : Bool = false,
-  calls_out? : Ref[Int64]? = None,
-  limits? : @query_program.Limits? = None,
+  public_primary~ : Bool = false,
+  calls_out~ : Ref[Int64]? = None,
+  limits~ : @query_program.Limits? = None,
 ) -> Result[
   (
     @source_frontend.Lowered,
@@ -450,8 +445,8 @@ fn lower_prepared_query_in_context(
   query : @query_syntax.Query,
   context : @query_program.Context,
   public_primary : Bool,
-  calls_out? : Ref[Int64]? = None,
-  limits? : @query_program.Limits? = None,
+  calls_out~ : Ref[Int64]? = None,
+  limits~ : @query_program.Limits? = None,
 ) -> Result[
   (
     @source_frontend.Lowered,
@@ -485,7 +480,7 @@ fn lower_prepared_query_in_context(
 pub fn prepared_published_request_copy_geometry(
   prepared : PreparedPublishedQueryEnvironment,
   environment : @program_check.CheckEnvironment,
-) -> Result[(Int, Int64), PreparedPublicationIssue] {
+) -> Result[(Int32, Int64), PreparedPublicationIssue] {
   if !prepared_published_query_environment_matches(prepared, environment) {
     return Err(ForeignEnvironment)
   }

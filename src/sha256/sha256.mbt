@@ -1,11 +1,11 @@
 ///|
-let initial_state : FixedArray[UInt] = [
+let initial_state : FixedArray[UInt32] = [
   0x6a09e667U, 0xbb67ae85U, 0x3c6ef372U, 0xa54ff53aU, 0x510e527fU, 0x9b05688cU, 0x1f83d9abU,
   0x5be0cd19U,
 ]
 
 ///|
-let round_constants : FixedArray[UInt] = [
+let round_constants : FixedArray[UInt32] = [
   0x428a2f98U, 0x71374491U, 0xb5c0fbcfU, 0xe9b5dba5U, 0x3956c25bU, 0x59f111f1U, 0x923f82a4U,
   0xab1c5ed5U, 0xd807aa98U, 0x12835b01U, 0x243185beU, 0x550c7dc3U, 0x72be5d74U, 0x80deb1feU,
   0x9bdc06a7U, 0xc19bf174U, 0xe49b69c1U, 0xefbe4786U, 0x0fc19dc6U, 0x240ca1ccU, 0x2de92c6fU,
@@ -19,12 +19,12 @@ let round_constants : FixedArray[UInt] = [
 ]
 
 ///|
-fn rotate_right(value : UInt, bits : Int) -> UInt {
+fn rotate_right(value : UInt32, bits : Int32) -> UInt32 {
   (value >> bits) | (value << (32 - bits))
 }
 
 ///|
-fn word_at(input : Array[Byte], offset : Int) -> UInt {
+fn word_at(input : Array[Byte], offset : Int32) -> UInt32 {
   (input[offset].to_uint() << 24) |
   (input[offset + 1].to_uint() << 16) |
   (input[offset + 2].to_uint() << 8) |
@@ -34,10 +34,10 @@ fn word_at(input : Array[Byte], offset : Int) -> UInt {
 ///|
 /// Incremental SHA-256 state with one 64-byte block and a fixed word schedule.
 struct Hasher {
-  state : Array[UInt]
-  words : Array[UInt]
+  state : Array[UInt32]
+  words : Array[UInt32]
   block : Array[Byte]
-  mut used : Int
+  mut used : Int32
   mut length : UInt64
   mut closed : Bool
 }
@@ -149,7 +149,7 @@ pub fn update(h : Hasher, input : Bytes) -> Unit raise HashFailure {
 }
 
 ///|
-fn absorb(h : Hasher, input : Bytes, end : Int) -> Unit {
+fn absorb(h : Hasher, input : Bytes, end : Int32) -> Unit {
   let mut offset = 0
   // Complete a buffered partial block before reading full blocks directly.
   while h.used != 0 && offset < end {
@@ -186,8 +186,8 @@ pub fn update_byte(h : Hasher, byte : Byte) -> Unit raise HashFailure {
 pub fn update_ascii_range(
   h : Hasher,
   input : String,
-  start : Int,
-  end : Int,
+  start : Int32,
+  end : Int32,
 ) -> Unit raise HashFailure {
   if h.closed {
     raise ClosedHasher
@@ -297,7 +297,7 @@ pub fn digest(input : Bytes) -> Bytes {
 }
 
 ///|
-fn digest_prefix(input : Bytes, length : Int) -> Bytes {
+fn digest_prefix(input : Bytes, length : Int32) -> Bytes {
   let h = hasher()
   h.length = length.to_uint64()
   absorb(h, input, length)
@@ -312,7 +312,7 @@ pub fn hex(input : Bytes) -> String {
 ///|
 /// Hash only the initialized prefix of a bounded backing, without slicing or
 /// copying that backing. Invalid extents cannot produce a digest.
-pub fn hex_prefix(input : Bytes, length : Int) -> String? {
+pub fn hex_prefix(input : Bytes, length : Int32) -> String? {
   guard length >= 0 && length <= input.length() else { return None }
   Some(hex_bytes(digest_prefix(input, length)))
 }
@@ -321,11 +321,11 @@ pub fn hex_prefix(input : Bytes, length : Int) -> String? {
 /// A text encoding failure at a zero-based UTF-16 code-unit offset.
 #derive(Eq, Debug)
 pub(all) enum TextEncodingError {
-  UnpairedSurrogate(Int)
+  UnpairedSurrogate(Int32)
 }
 
 ///|
-fn utf8_scalar_width(scalar : Int) -> UInt64 {
+fn utf8_scalar_width(scalar : Int32) -> UInt64 {
   if scalar < 0x80 {
     1UL
   } else if scalar < 0x800 {
@@ -338,7 +338,7 @@ fn utf8_scalar_width(scalar : Int) -> UInt64 {
 }
 
 ///|
-fn append_utf8_scalar(h : Hasher, scalar : Int) -> Unit {
+fn append_utf8_scalar(h : Hasher, scalar : Int32) -> Unit {
   if scalar < 0x80 {
     append(h, scalar.to_byte())
   } else if scalar < 0x800 {

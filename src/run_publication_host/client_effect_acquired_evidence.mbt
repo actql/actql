@@ -39,9 +39,9 @@ struct ClientEffectAcquiredEvidence {
 /// bodies are not accepted from the adapter and no new acquisition occurs.
 pub fn client_effect_acquired_catalog_bodies(
   value : ClientEffectAcquiredEvidence,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Array[(String, String, String)], ClientEffectAcquiredEvidenceIssue] {
   let references = match
     @publication.source_effect_catalog_dependencies(value.observation) {
@@ -53,7 +53,7 @@ pub fn client_effect_acquired_catalog_bodies(
   )
   let bodies = []
   let seen : Map[String, Bool] = Map([])
-  let mut remaining = Int::min(max_bytes, 16777216)
+  let mut remaining = Int32::min(max_bytes, 16777216)
   for (role, cid) in references {
     let key = role + "\u0000" + cid
     if seen.contains(key) {
@@ -107,11 +107,11 @@ pub fn issue_client_effect_acquired_evidence(
   authority_scope_cid : String,
   data_policy_cid : String,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  unit? : Int = 0,
-  publication_retention? : @publication.PublicationContract? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  unit~ : Int32 = 0,
+  publication_retention~ : @publication.PublicationContract? = None,
 ) -> Result[ClientEffectAcquiredEvidence, ClientEffectAcquiredEvidenceIssue] {
   let publication_retention = publication_retention.unwrap_or(retention)
   if !@publication.result_retention_bounds_equal(
@@ -255,9 +255,9 @@ pub fn issue_acquired_client_effect_local_result_artifact(
   run_definition : @publication.PublicationContract,
   run_invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientEffectLocalResultArtifact,
   ClientEffectLocalResultArtifactIssue,
@@ -316,9 +316,9 @@ fn build_client_effect_acquired_result_artifact(
   run_definition : @publication.PublicationContract,
   run_invocation : @publication.PublicationContract,
   observation : @publication.RunEvidenceValue,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   ClientEffectLocalResultArtifact,
   ClientEffectLocalResultArtifactIssue,

@@ -39,8 +39,8 @@ fn run_local_managed_append_case(
     None,
   ).unwrap()
 
-  let producer_ops : Array[@local_driver.LocalManagedDispatchOperations[Int]] = []
-  let producer_outputs : Array[@execution.ManagedCompletedOutput[Int]] = []
+  let producer_ops : Array[@local_driver.LocalManagedDispatchOperations[Int32]] = []
+  let producer_outputs : Array[@execution.ManagedCompletedOutput[Int32]] = []
   let producer_lives : Array[Ref[Bool]] = []
   assert_eq(@strategy.captured_task_join_output_count(run, 3), Some(0))
   for task in [1, 2] {
@@ -391,8 +391,8 @@ test "standard Host stops append filter chain without releasing its inputs" {
 
 ///|
 fn verify_append_filter_resources(
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
   should_complete : Bool,
 ) -> Unit raise {
   let (run, issuer) = captured_graph_fixture(
@@ -487,13 +487,13 @@ fn verify_append_filter_resources(
         }
         Err(
           @local_driver.Configuration(
-            @connector.Execution(@execution.InputLimit)
-          )
+            @connector.Execution(@execution.InputLimit),
+          ),
         ) => failed = true
         Err(
           @local_driver.Configuration(
-            @connector.Execution(@execution.Rows(_, @execution.RowLimit))
-          )
+            @connector.Execution(@execution.Rows(_, @execution.RowLimit)),
+          ),
         ) => failed = true
         Err(_) => fail("append chain rejected outside its resource boundary")
       }

@@ -29,7 +29,7 @@ pub struct VectorCheck {
 }
 
 ///|
-pub fn vector_resource_count(check : VectorCheck) -> Int {
+pub fn vector_resource_count(check : VectorCheck) -> Int32 {
   if check.rule != RequireVectorResources {
     return 0
   }
@@ -41,7 +41,10 @@ pub fn vector_resource_count(check : VectorCheck) -> Int {
 }
 
 ///|
-pub fn vector_resource_at(check : VectorCheck, index : Int) -> VectorResource? {
+pub fn vector_resource_at(
+  check : VectorCheck,
+  index : Int32,
+) -> VectorResource? {
   if check.rule != RequireVectorResources {
     return None
   }

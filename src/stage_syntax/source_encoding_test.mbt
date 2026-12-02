@@ -9,7 +9,12 @@ test "complete machine source retains annotations bindings and authored arrays" 
   @stage_syntax.emit_program_source(admitted, writer)
   let actual = @encode.finish(writer)
   assert_eq(actual, expected)
-  assert_eq(@stage_syntax.effect_names(@stage_syntax.stages(parsed(actual, format=Json))[0]), ["write"])
+  assert_eq(
+    @stage_syntax.effect_names(
+      @stage_syntax.stages(parsed(actual, format=Json))[0],
+    ),
+    ["write"],
+  )
   assert_true(stripped(expected) != expected)
   // Failed bounded emission cannot expose a partially encoded Program.
   for

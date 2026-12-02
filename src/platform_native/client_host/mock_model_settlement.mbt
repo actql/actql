@@ -1,7 +1,7 @@
 ///|
 // One private declaration supplies both the pre-call construction envelope
 // and the actual key-preimage codec, using the existing record-codec limits.
-let native_mock_model_evidence_key_codec_limits : (Int, Int, Int) = (
+let native_mock_model_evidence_key_codec_limits : (Int32, Int32, Int32) = (
   8192, 64, 4,
 )
 
@@ -21,8 +21,8 @@ priv enum NativeMockModelStorePhase {
 // their own physical persistence; this record never creates an ACK or a send.
 priv struct NativeMockModelSettlement {
   original : @model.ModelCallSettlement
-  slot : Int
-  count : Int
+  slot : Int32
+  count : Int32
   scope_cid : String
   slot_cid : String
   attempt_cid : String
@@ -35,7 +35,7 @@ priv struct NativeMockModelSettlement {
   mut wire : String
   mut complete : Bool
   mut store_phase : NativeMockModelStorePhase
-  mut stored : Int
+  mut stored : Int32
   mut store_complete : Bool
   mut journal_attempted : Bool
   mut journal_recorded : Bool
@@ -327,9 +327,9 @@ pub fn NativeClientMockModelWork::advance_settlement_export(
 ///|
 #borrow(wire)
 extern "C" fn native_model_confirmation_observation(
-  kind : Int,
+  kind : Int32,
   wire : String,
-  length : Int,
+  length : Int32,
 ) -> Unit = "actql_native_model_confirmation_observation"
 
 ///|
@@ -499,9 +499,9 @@ fn NativeClientMockModelWork::prepare_settlement_store_construction(
 fn NativeLocalJournalCapture::prepare_private_store_children_construction(
   self : NativeLocalJournalCapture,
   store : @publication_store.Store,
-  count : Int,
-  wire_at : (Int) -> String,
-  additional_retained? : Int64 = 0L,
+  count : Int32,
+  wire_at : (Int32) -> String,
+  additional_retained~ : Int64 = 0L,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   self
   .prepare_private_store_layouts_construction(
@@ -518,9 +518,9 @@ fn NativeLocalJournalCapture::prepare_private_store_children_construction(
 // cold read. Existing Store limits remain admission, not physical backing.
 fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
   self : NativeLocalJournalCapture,
-  count : Int,
-  layout_at : (Int) -> @publication_store.PrivateEvidenceCustodyConstruction?,
-  additional_retained? : Int64 = 0L,
+  count : Int32,
+  layout_at : (Int32) -> @publication_store.PrivateEvidenceCustodyConstruction?,
+  additional_retained~ : Int64 = 0L,
 ) -> Result[Int64, NativeClientMockModelIssue] {
   guard self.original_resources is Some(original) &&
     !original.interrupted &&
@@ -584,7 +584,7 @@ fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
 
 ///|
 fn native_private_store_layout_block(
-  envelope_bytes : Int,
+  envelope_bytes : Int32,
   header : Int64,
   unit : Int64,
   array_header : Int64,

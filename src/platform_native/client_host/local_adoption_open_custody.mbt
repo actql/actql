@@ -121,9 +121,9 @@ fn begin_native_local_host_adoption_with_original_root_custody(
   account_id : String,
   crypto : @crypto.Library,
   root_opening : NativeLocalAdoptionRootOpening,
-  existing_only? : Bool = true,
-  configuration_files? : Array[String] = [],
-  managed_root_path? : String? = None,
+  existing_only~ : Bool = true,
+  configuration_files~ : Array[String] = [],
+  managed_root_path~ : String? = None,
 ) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionOpenFailure] {
   let custody = new_local_adoption_open_failure()
   match
@@ -152,7 +152,7 @@ fn begin_native_local_host_adoption_with_original_root_custody(
 fn local_adoption_open_private_root(
   path : String,
   custody : NativeLocalAdoptionOpenFailure?,
-  root_opening? : NativeLocalAdoptionRootOpening = LegacyPrivateRoots,
+  root_opening~ : NativeLocalAdoptionRootOpening = LegacyPrivateRoots,
 ) -> Result[@filesystem.Root, NativeLocalAdoptionIssue] {
   if root_opening is CurrentOriginalReadRoots(diagnostic_ceiling) {
     guard custody is Some(original) else { return Err(InvalidInput) }

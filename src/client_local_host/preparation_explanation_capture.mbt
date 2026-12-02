@@ -31,7 +31,7 @@ pub(all) enum ClientOriginalExplanationCaptureIssue {
   Facts(@publication_host.ClientExplanationFactsIssue)
   Cleanup(
     ClientOriginalExplanationCaptureIssue,
-    @resources.PreparationCapacityIssue
+    @resources.PreparationCapacityIssue,
   )
 }
 
@@ -107,10 +107,10 @@ fn reserve_original_explanation_capture(
 fn construct_original_explanation_capture(
   value : ClientOriginalExplanationCapture,
   controls : Int64,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  retain_original? : Ref[@publication_host.ClientStructuralExplanationOriginal?]? = None,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  retain_original~ : Ref[@publication_host.ClientStructuralExplanationOriginal?]? = None,
 ) -> Result[Unit, ClientOriginalExplanationCaptureIssue] {
   guard value.original is Some((_, prepared, compiled)) else {
     return Err(ForeignOriginal)
@@ -240,7 +240,7 @@ fn construct_original_explanation_capture(
 // constructor; failed/pending construction keeps its entire original debit.
 fn reconcile_original_explanation_measurement_scratch(
   value : ClientOriginalExplanationCapture,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[Unit, ClientOriginalExplanationCaptureIssue] {
   guard max_bytes > 0 &&
     original_explanation_capture_body(value) is Some(body) &&
@@ -296,9 +296,9 @@ pub fn capture_installed_managed_run_explanation(
   prepared : @publication_host.PreparedClientProgram,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[
   ClientOriginalExplanationCapture,
   ClientOriginalExplanationCaptureIssue,
@@ -323,10 +323,10 @@ fn capture_installed_original_explanation(
   prepared : @publication_host.PreparedClientProgram,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-  retain_original? : Ref[@publication_host.ClientStructuralExplanationOriginal?]? = None,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  retain_original~ : Ref[@publication_host.ClientStructuralExplanationOriginal?]? = None,
 ) -> Result[
   ClientOriginalExplanationCapture,
   ClientOriginalExplanationCaptureIssue,

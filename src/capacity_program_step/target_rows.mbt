@@ -15,7 +15,7 @@ struct TargetRows {
   target : @pipeline.Target
   bound : StepBound?
   source : SourceInputRows?
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -25,7 +25,7 @@ pub fn check_target_rows(
   pipeline : @pipeline.CheckedPipeline,
   target : @pipeline.Target,
   bound : StepBound,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[TargetRows, TargetRowsIssue] {
   check_target_rows_usage(pipeline, target, bound, max_work).0
 }
@@ -38,8 +38,8 @@ pub fn check_target_rows_usage(
   pipeline : @pipeline.CheckedPipeline,
   target : @pipeline.Target,
   bound : StepBound,
-  max_work : Int,
-) -> (Result[TargetRows, TargetRowsIssue], Int) {
+  max_work : Int32,
+) -> (Result[TargetRows, TargetRowsIssue], Int32) {
   if max_work < 0 {
     return (Err(InvalidLimits), 0)
   }
@@ -132,8 +132,8 @@ pub fn check_source_target_rows_usage(
   pipeline : @pipeline.CheckedPipeline,
   target : @pipeline.Target,
   source : SourceInputRows,
-  max_work : Int,
-) -> (Result[TargetRows, TargetRowsIssue], Int) {
+  max_work : Int32,
+) -> (Result[TargetRows, TargetRowsIssue], Int32) {
   if max_work < 0 {
     return (Err(InvalidLimits), 0)
   }
@@ -178,12 +178,12 @@ pub fn check_source_target_rows(
   pipeline : @pipeline.CheckedPipeline,
   target : @pipeline.Target,
   source : SourceInputRows,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[TargetRows, TargetRowsIssue] {
   check_source_target_rows_usage(pipeline, target, source, max_work).0
 }
 
 ///|
-pub fn target_rows_work(v : TargetRows) -> Int {
+pub fn target_rows_work(v : TargetRows) -> Int32 {
   v.work
 }

@@ -237,8 +237,8 @@ fn NativeLocalReviewerSigningGrantOperation::require_current_locked(
 fn NativeLocalHostConnection::same_signing_operation_locked(
   self : NativeLocalHostConnection,
   original : NativeLocalGrantOriginal,
-  resolution_proof? : @checkpoint.PreparedResolutionProof? = None,
-  reads? : NativeClientJournalReadAccess? = None,
+  resolution_proof~ : @checkpoint.PreparedResolutionProof? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard original.grant is SigningGrant(grant) else { return Err(ChangedIntent) }
   let scope = @credential.local_signing_credential_grant_scope(grant)

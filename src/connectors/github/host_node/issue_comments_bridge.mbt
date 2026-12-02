@@ -8,12 +8,12 @@ pub fn github_issue_comments_read_begin(
   node_id : String,
   database_id : Double,
   name_with_owner : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_pages : Int,
-  max_subjects : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_pages : Int32,
+  max_subjects : Int32,
 ) -> Result[@catalog.IssueCommentsRead, @catalog.GraphqlResponseIssue] {
   // The repository's native databaseId is GraphQL Int, not BigInt. Refuse a
   // foreign JS numeric representation before conversion to the typed field.
@@ -34,7 +34,7 @@ pub fn github_issue_comments_read_begin(
 #export_name("githubIssueCommentsReadNextRequestJson")
 pub fn github_issue_comments_read_next_request_json(
   read : @catalog.IssueCommentsRead,
-  first : Int,
+  first : Int32,
 ) -> Result[String, @catalog.GraphqlResponseIssue] {
   @catalog.issue_comments_read_next_request(read, first).map(request => {
     ({ "body": optional_text(request) } : Json).stringify()
@@ -60,15 +60,15 @@ pub fn github_issue_comments_read_page_json(
       None => Json::null()
       Some(page) =>
         {
-          "rows": Json(page.rows
-          .map(row => {
-            "id": Json(row.id.to_string()),
-            "subject_number": Json(row.subject_number.to_string()),
-            "author": optional_text(row.author),
-            "body": Json(row.body),
-            "created_at": Json(row.created_at),
-            "updated_at": Json(row.updated_at),
-          })
+          "rows": Json(
+            page.rows.map(row => {
+              "id": Json(row.id.to_string()),
+              "subject_number": Json(row.subject_number.to_string()),
+              "author": optional_text(row.author),
+              "body": Json(row.body),
+              "created_at": Json(row.created_at),
+              "updated_at": Json(row.updated_at),
+            }),
           ),
         }
     }

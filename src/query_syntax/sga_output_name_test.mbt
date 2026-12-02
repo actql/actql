@@ -9,7 +9,7 @@ test "P2 authored SGA output names require quoted reserved words" {
           {
             issue: Syntax("Reserved output name requires backticks"),
             span: Some(span),
-          }
+          },
         ) else {
         fail(text)
       }
@@ -40,9 +40,14 @@ test "P2 selected output keywords keep ordinary omitted alias behavior" {
     fail("Expected ordinary projection")
   }
   assert_eq(projection.name, Some({ value: "SELECT", quoted: true, }))
-  assert_true(@query_syntax.parse_query("SELECT 1 SELECT", query_limits()) is Err(_))
+  assert_true(
+    @query_syntax.parse_query("SELECT 1 SELECT", query_limits()) is Err(_),
+  )
   assert_eq(
-    @query_syntax.parse_sga_call("reach(start: 'SELECT', direction: 'null')", query_limits()).unwrap().arguments,
+    @query_syntax.parse_sga_call(
+      "reach(start: 'SELECT', direction: 'null')",
+      query_limits(),
+    ).unwrap().arguments,
     [("start", TextValue("SELECT")), ("direction", TextValue("null"))],
   )
 }

@@ -5,7 +5,7 @@ fn local_supplied_parameter_preparation_attempt(
   format : @source_frontend.Format,
   declarations : String,
   supplied : String?,
-  text? : String = "SELECT @id AS id",
+  text~ : String = "SELECT @id AS id",
 ) -> Result[PreparedClientProgram, ClientProgramPreparationIssue] {
   let environment = admit_client_check_environment(
     run_materials_environment_wire,
@@ -42,7 +42,7 @@ fn local_supplied_parameter_preparation(
   format : @source_frontend.Format,
   declarations : String,
   supplied : String?,
-  text? : String = "SELECT @id AS id",
+  text~ : String = "SELECT @id AS id",
 ) -> PreparedClientProgram {
   local_supplied_parameter_preparation_attempt(
     format,

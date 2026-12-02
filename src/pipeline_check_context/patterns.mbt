@@ -1,11 +1,11 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct PatternLimits {
-  max_work : Int
-  max_text_bytes : Int
-  max_ast_bytes : Int
-  max_ast_nodes : Int
-  max_regex_depth : Int
+  max_work : Int32
+  max_text_bytes : Int32
+  max_ast_bytes : Int32
+  max_ast_nodes : Int32
+  max_regex_depth : Int32
 }
 
 ///|
@@ -13,7 +13,7 @@ pub(all) struct PatternLimits {
 pub(all) enum PatternIssue {
   InvalidLimits
   BudgetExceeded
-  UnsupportedPattern(Int, String)
+  UnsupportedPattern(Int32, String)
   Timestamp(TimestampPatternIssue)
   Regex(RegexPatternIssue)
   Like(LikePatternIssue)
@@ -22,10 +22,10 @@ pub(all) enum PatternIssue {
 ///|
 #derive(Eq, Debug)
 pub(all) struct PatternUsage {
-  work : Int
-  text_bytes : Int
-  ast_bytes : Int
-  ast_nodes : Int
+  work : Int32
+  text_bytes : Int32
+  ast_bytes : Int32
+  ast_nodes : Int32
 }
 
 ///|
@@ -166,12 +166,12 @@ pub fn pattern_context(v : PatternChecks) -> ExpressionValidationContext {
 }
 
 ///|
-pub fn pattern_count(v : PatternChecks) -> Int {
+pub fn pattern_count(v : PatternChecks) -> Int32 {
   v.entries.length()
 }
 
 ///|
-pub fn pattern_at(v : PatternChecks, i : Int) -> PatternResolution? {
+pub fn pattern_at(v : PatternChecks, i : Int32) -> PatternResolution? {
   v.entries.get(i)
 }
 

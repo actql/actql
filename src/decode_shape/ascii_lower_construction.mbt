@@ -13,7 +13,7 @@ pub(all) struct AsciiLowerConstructionExtent {
 
 ///|
 pub fn ascii_lower_construction_extent(
-  input_utf16_units : Int,
+  input_utf16_units : Int32,
 ) -> AsciiLowerConstructionExtent? {
   if input_utf16_units < 0 {
     return None

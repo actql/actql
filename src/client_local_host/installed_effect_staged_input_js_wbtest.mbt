@@ -2,13 +2,13 @@
 // Real typed Plan/preparation/operation owners with explicit no-I/O Resource
 // ports. This is not ordinary Host, HTTP, Store or physical ACK evidence.
 fn staged_effect_input_fixture(
-  current? : () -> Unit = () => (),
-  physical_initial? : @execution.ExecutionCapacity? = None,
-  parent_limit? : Int64? = None,
-  projection_retained? : @execution.ExecutionCapacity? = None,
-  empty_header_limit? : Int? = None,
-  selected_environment? : @checked.CheckEnvironment? = None,
-  row_constructor? : Bool = false,
+  current~ : () -> Unit = () => (),
+  physical_initial~ : @execution.ExecutionCapacity? = None,
+  parent_limit~ : Int64? = None,
+  projection_retained~ : @execution.ExecutionCapacity? = None,
+  empty_header_limit~ : Int32? = None,
+  selected_environment~ : @checked.CheckEnvironment? = None,
+  row_constructor~ : Bool = false,
 ) -> (
   @publication_host.PreparedClientEffectComputation,
   @publication_host.ClientRequestIdentity,

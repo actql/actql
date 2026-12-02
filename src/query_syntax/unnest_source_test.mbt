@@ -14,7 +14,10 @@ test "UNNEST source preserves array value alias and zero-based offset names" {
     assert_eq(element.value, "element")
     assert_eq(position.value, "position")
     assert_true(
-      @query_syntax.expression_node(expression, @query_syntax.expression_root(expression)).unwrap().kind
+      @query_syntax.expression_node(
+        expression,
+        @query_syntax.expression_root(expression),
+      ).unwrap().kind
       is ParameterReference("items"),
     )
   }

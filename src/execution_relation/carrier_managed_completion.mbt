@@ -38,8 +38,8 @@ struct CarrierManagedCompletionReference {
 struct CarrierManagedProducerRead {
   identity : Ref[Unit]
   receiver : @lower.BoundPrepared
-  consumer_step : Int?
-  input_index : Int
+  consumer_step : Int32?
+  input_index : Int32
   output : CarrierManagedCompletedOutput
   carrier_read : @managed_carrier.ProducerReadReference
 }
@@ -48,8 +48,8 @@ struct CarrierManagedProducerRead {
 fn validate_carrier_completion_target(
   preparation : CompletionPreparation,
   target : @pipeline.Target,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[@carrier.Kind, TrustedOutputIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidLimits)
@@ -96,8 +96,8 @@ pub fn[P] prepare_carrier_managed_completion_port(
   profile : ManagedExecutionProfile,
   preparation : CompletionPreparation,
   target : @pipeline.Target,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   verify : (P) -> @managed_carrier.CompletionReference?,
   inputs? : Array[CarrierManagedProducerRead],
   obligations? : ManagedObligations,
@@ -125,8 +125,8 @@ pub fn[P] prepare_carrier_managed_completion_port_with_inputs(
   profile : ManagedExecutionProfile,
   preparation : CompletionPreparation,
   target : @pipeline.Target,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   verify : (P) -> @managed_carrier.CompletionReference?,
   inputs? : Array[ManagedInputBinding],
   obligations? : ManagedObligations,
@@ -277,7 +277,7 @@ pub fn[P] complete_carrier_managed_output(
 ///|
 pub fn prepare_carrier_managed_producer_read(
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
   output : CarrierManagedCompletedOutput,
   carrier_read : @managed_carrier.ProducerReadReference,
@@ -312,8 +312,8 @@ pub fn prepare_carrier_managed_producer_read(
 /// an author-visible pipeline input.
 pub fn prepare_carrier_managed_operation_read(
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  input_index : Int,
+  consumer_step : Int32,
+  input_index : Int32,
   expected_producer : @lower.BoundPrepared,
   output : CarrierManagedCompletedOutput,
   carrier_read : @managed_carrier.ProducerReadReference,
@@ -363,7 +363,7 @@ pub fn carrier_managed_producer_read_same(
 pub fn carrier_managed_producer_read_matches_input(
   value : CarrierManagedProducerRead,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
+  input_index : Int32,
 ) -> Bool {
   value.consumer_step is None &&
   physical_equal(value.receiver, receiver) &&
@@ -375,8 +375,8 @@ pub fn carrier_managed_producer_read_matches_input(
 pub fn carrier_managed_producer_read_matches_operation_input(
   value : CarrierManagedProducerRead,
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  input_index : Int,
+  consumer_step : Int32,
+  input_index : Int32,
 ) -> Bool {
   value.consumer_step == Some(consumer_step) &&
   physical_equal(value.receiver, receiver) &&

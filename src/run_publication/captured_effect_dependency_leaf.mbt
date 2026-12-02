@@ -7,10 +7,10 @@ pub fn admit_hashed_effect_dependency_body(
   kind : String,
   identity : String,
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  cursor? : @decode.Cursor? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  cursor~ : @decode.Cursor? = None,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
   if ![
       "local_body", "parameter_declarations", "used_values", "local_contracts", "local_policy",

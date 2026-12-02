@@ -16,7 +16,7 @@ pub(all) struct ReferenceReadConstructionInventory {
 /// suffice for the sequential original calls; no per-character control copies.
 /// Caller quotation/input/VM frames, work and physical supply remain separate.
 pub fn reference_read_construction_inventory(
-  input_utf16_units : Int,
+  input_utf16_units : Int32,
 ) -> ReferenceReadConstructionInventory? {
   guard @canonical.nfc_lf_construction_extent(input_utf16_units) is Some(nfc) else {
     return None

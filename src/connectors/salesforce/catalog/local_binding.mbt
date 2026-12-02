@@ -186,7 +186,7 @@ pub fn prepare_local_catalog_observation(
   list_use_cid : String,
   describe_use_cids : Array[String?],
   describe_response_sha256 : Array[String?],
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[CatalogObservation, CatalogObservationIssue] {
   prepare_owned_catalog_observation(
     sync,
@@ -226,7 +226,7 @@ pub fn prepare_local_write_projection(
   resource_name : String,
   operation : WriteOperation,
   field_names : Array[String],
-  max_fields : Int,
+  max_fields : Int32,
 ) -> Result[WriteProjection, WriteProjectionIssue] {
   prepare_owned_write_projection(
     observation,
@@ -302,12 +302,12 @@ pub fn recover_local_named_catalog_observation(
   expected_body : String,
   names : Array[String],
   describe_bytes : Array[Bytes?],
-  outcomes : Array[Int],
+  outcomes : Array[Int32],
   binding : LocalCatalogObservationBinding,
   describe_use_cids : Array[String?],
   describe_response_sha256 : Array[String?],
   describe_limits : DescribeLimits,
-  max_observation_bytes : Int,
+  max_observation_bytes : Int32,
 ) -> Result[CatalogObservation, CatalogObservationRecoveryIssue] {
   recover_owned_named_catalog_observation(
     expected_body,

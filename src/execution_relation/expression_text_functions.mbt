@@ -7,7 +7,7 @@ priv struct TextArgumentsState {
   children : Array[@lower.Expression]
   values : Array[Value]
   roots : Array[ExpressionRootLease?]
-  mut index : Int
+  mut index : Int32
 }
 
 ///|
@@ -99,7 +99,7 @@ priv struct SplitPartCursor {
   mut phase : SplitPartPhase
   mut index : Int64
   mut parts : Int64
-  mut part_start : Int
+  mut part_start : Int32
 }
 
 ///|
@@ -109,48 +109,48 @@ priv struct TextFunctionState {
   kind : TextFunctionKind
   null_result : Bool
   chr_scalar : Char?
-  repetitions : Int
-  mut repetitions_remaining : Int
+  repetitions : Int32
+  mut repetitions_remaining : Int32
   input : String
   search : String
   mut replacement : String
   mut output_root : ExpressionRootLease?
-  reserved : Int
-  mut position : Int
-  mut matched : Int
+  reserved : Int32
+  mut position : Int32
+  mut matched : Int32
   mut emitting : Bool
-  mut emission : Int
+  mut emission : Int32
   mut building : Bool
-  mut count : Int
-  mut units : Int
-  mut allocated : Int
-  mut bytes : Int
+  mut count : Int32
+  mut units : Int32
+  mut allocated : Int32
+  mut bytes : Int32
   mut weight : Int64
   mut builder : StringBuilder?
   mut preceding_cased : Bool
   mut probing_sigma : Bool
-  mut probe_position : Int
+  mut probe_position : Int32
   instr_position : Double
   instr_occurrence : Double
-  mut instr_phase : Int
-  mut instr_remaining : Int
+  mut instr_phase : Int32
+  mut instr_remaining : Int32
   mut translate_validated : Bool
-  mut translate_outer : Int
-  mut translate_inner : Int
+  mut translate_outer : Int32
+  mut translate_inner : Int32
   trim_explicit : Bool
-  mut substring_phase : Int
+  mut substring_phase : Int32
   mut substring_start : Int64
   mut substring_end : Int64
   mut padding : Int64
   mut padding_remaining : Int64
-  mut padding_position : Int
+  mut padding_position : Int32
   mut trim_scanning : Bool
-  mut trim_start : Int
-  mut trim_end : Int
+  mut trim_start : Int32
+  mut trim_end : Int32
   truncate : Utf8TruncationState?
   split_part : SplitPartCursor?
   normalization : @canonical.NormalizationCursor?
-  mut normalization_phase : Int
+  mut normalization_phase : Int32
   mut normalization_input_bytes : Int64
   timestamp : TimestampFunctionState?
 }
@@ -656,7 +656,10 @@ fn start_text_function(
 ///|
 /// Constant-time scalar decoding and canonical JSON width. Values retain their
 /// original scalar sequence, including decomposed Unicode and CR/LF.
-fn text_function_scalar(text : String, offset : Int) -> (Char, Int, Int, Int)? {
+fn text_function_scalar(
+  text : String,
+  offset : Int32,
+) -> (Char, Int32, Int32, Int32)? {
   if offset < 0 || offset >= text.length() {
     return None
   }
@@ -682,7 +685,7 @@ fn text_function_scalar(text : String, offset : Int) -> (Char, Int, Int, Int)? {
 ///|
 /// Forward/reverse decoding and CHR share UTF-16, UTF-8 and JSON widths.
 /// CHR's zero special case is handled before this scalar-only measurement.
-fn text_function_scalar_widths(scalar : Char) -> (Int, Int, Int) {
+fn text_function_scalar_widths(scalar : Char) -> (Int32, Int32, Int32) {
   let point = scalar.to_int()
   let width = if point < 0x80 {
     1
@@ -712,8 +715,8 @@ fn text_function_scalar_widths(scalar : Char) -> (Int, Int, Int) {
 ///|
 fn text_function_previous_scalar(
   text : String,
-  end : Int,
-) -> (Char, Int, Int, Int)? {
+  end : Int32,
+) -> (Char, Int32, Int32, Int32)? {
   if end <= 0 || end > text.length() {
     return None
   }
@@ -730,9 +733,9 @@ fn text_function_previous_scalar(
 fn append_text_function_codepoint(
   state : TextFunctionState,
   scalar : Char,
-  units : Int,
-  width : Int,
-  wire : Int,
+  units : Int32,
+  width : Int32,
+  wire : Int32,
 ) -> Result[Unit, EvalIssue] {
   let expression = state.expression
   if state.building {
@@ -769,8 +772,8 @@ fn append_text_function_codepoint(
 fn append_text_function_scalar(
   state : TextFunctionState,
   text : String,
-  offset : Int,
-) -> Result[Int, EvalIssue] {
+  offset : Int32,
+) -> Result[Int32, EvalIssue] {
   guard text_function_scalar(text, offset) is Some((scalar, next, width, wire)) else {
     return Err({ kind: Scalar(InvalidOperand), expression: state.expression, })
   }

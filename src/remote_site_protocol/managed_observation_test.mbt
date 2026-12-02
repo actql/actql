@@ -10,7 +10,10 @@ test "managed observation binds transition and restored canonical bodies" {
     true,
   ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(
-    @remote_site_protocol.prepare_begin_provisioning(record, execution_capability()).unwrap(),
+    @remote_site_protocol.prepare_begin_provisioning(
+      record,
+      execution_capability(),
+    ).unwrap(),
     true,
   ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(
@@ -21,9 +24,13 @@ test "managed observation binds transition and restored canonical bodies" {
     @remote_site_protocol.prepare_confirm_native_settled(record).unwrap(),
     true,
   ).unwrap()
-  let holding = @remote_site_protocol.remote_output_holding_evidence_cid(request, "material-a", 1L).unwrap()
+  let holding = @remote_site_protocol.remote_output_holding_evidence_cid(
+    request, "material-a", 1L,
+  ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(
-    @remote_site_protocol.prepare_retain_remote_output(record, "material-a", holding).unwrap(),
+    @remote_site_protocol.prepare_retain_remote_output(
+      record, "material-a", holding,
+    ).unwrap(),
     true,
   ).unwrap()
   let measurement = @remote_site_protocol.prepare_remote_managed_output_measurement(
@@ -56,7 +63,9 @@ test "managed observation binds transition and restored canonical bodies" {
     record,
     subject,
   ).unwrap()
-  let transition = @remote_site_protocol.prepare_durable_execution_evidence(record, evidence).unwrap()
+  let transition = @remote_site_protocol.prepare_durable_execution_evidence(
+    record, evidence,
+  ).unwrap()
   assert_true(
     @remote_site_protocol.remote_managed_output_observation_matches_transition(
       transition, evidence, subject, measurement,
@@ -66,7 +75,9 @@ test "managed observation binds transition and restored canonical bodies" {
     transition, evidence, subject, measurement,
   ).unwrap()
   @remote_site_protocol.commit_dispatch_transition(transition, true).unwrap()
-  let restored = @remote_site_protocol.admit_remote_managed_output_observation_json(record, body).unwrap()
+  let restored = @remote_site_protocol.admit_remote_managed_output_observation_json(
+    record, body,
+  ).unwrap()
   assert_eq(
     @remote_site_protocol.remote_execution_evidence_cid(restored.0),
     @remote_site_protocol.remote_execution_evidence_cid(evidence),
@@ -80,7 +91,10 @@ test "managed observation binds transition and restored canonical bodies" {
     @remote_site_protocol.remote_managed_output_measurement_cid(measurement),
   )
   assert_true(
-    @remote_site_protocol.admit_remote_managed_output_observation_json(record, body + " ")
+    @remote_site_protocol.admit_remote_managed_output_observation_json(
+      record,
+      body + " ",
+    )
     is Err(InvalidJournal),
   )
 }

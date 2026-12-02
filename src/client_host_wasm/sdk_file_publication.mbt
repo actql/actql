@@ -1,23 +1,26 @@
 ///|
 priv struct StoredSDKFilePublication {
-  rows_material : Int
+  rows_material : Int32
   mut capacity : @resources.CapacityReservation?
-  mut step : @local_run.LocalCapturedTaskPublicationStep[Ref[Int], Int]?
-  mut original : @local_run.LocalCapturedTaskPublicationBinding[Ref[Int], Int]?
+  mut step : @local_run.LocalCapturedTaskPublicationStep[Ref[Int32], Int32]?
+  mut original : @local_run.LocalCapturedTaskPublicationBinding[
+    Ref[Int32],
+    Int32,
+  ]?
   mut reading : Bool
-  mut dispatch_material : Int?
-  mut claim_material : Int?
+  mut dispatch_material : Int32?
+  mut claim_material : Int32?
 }
 
 ///|
 fn reserve_sdk_file_publication(
   value : Instance,
-  run : Int,
-  configuration : Int,
-  rows : Int,
-  physical_ticket : Int,
+  run : Int32,
+  configuration : Int32,
+  rows : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   match sdk_whole_file_journal_material_original(value, rows, configuration) {
     Err(code) => return code
     Ok(_) => ()
@@ -62,7 +65,7 @@ fn sdk_file_publication_capacity() -> Int64? {
 // journal. This callback cannot outlive the same trusted Store snapshot.
 fn[T] with_sdk_file_publication_read(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   binding : StoredSDKFilePublication,
   successor : Bool,
   consume : (
@@ -70,10 +73,10 @@ fn[T] with_sdk_file_publication_read(
     StoredHostCurrent,
     @host.ClientSavedSubmissionSnapshot,
     @host.ClientJournalPhysicalRow,
-    () -> Result[Unit, Int],
-    (Int64, Int64) -> Result[Unit, Int],
-  ) -> Result[T, Int],
-) -> Result[T, Int] {
+    () -> Result[Unit, Int32],
+    (Int64, Int64) -> Result[Unit, Int32],
+  ) -> Result[T, Int32],
+) -> Result[T, Int32] {
   if binding.reading {
     return Err(-33)
   }
@@ -148,22 +151,22 @@ fn[T] with_sdk_file_publication_read(
 fn[T] with_sdk_file_run_snapshot(
   value : Instance,
   run : StoredRun,
-  rows_material : Int,
+  rows_material : Int32,
   original : WholeFileJournalOriginal,
   expected : @host.ClientJournalPhysicalRow,
   capacity : @resources.CapacityReservation,
   held : Int64,
-  alive : () -> Result[Unit, Int],
+  alive : () -> Result[Unit, Int32],
   consume : (
     StoredHostCurrent,
     @host.ClientSavedSubmissionSnapshot,
     @host.ClientJournalPhysicalRow,
-    () -> Result[Unit, Int],
-    (Int64, Int64) -> Result[Unit, Int],
-  ) -> Result[T, Int],
-  managed? : StoredSDKFileManaged? = None,
-  selected_file_projection? : Bool = false,
-) -> Result[T, Int] {
+    () -> Result[Unit, Int32],
+    (Int64, Int64) -> Result[Unit, Int32],
+  ) -> Result[T, Int32],
+  managed~ : StoredSDKFileManaged? = None,
+  selected_file_projection~ : Bool = false,
+) -> Result[T, Int32] {
   let configuration = original.configuration
   guard configuration.host_current is Some(current_handle) &&
     value.host_currents.get(current_handle) is Some(physical) &&
@@ -171,7 +174,7 @@ fn[T] with_sdk_file_run_snapshot(
     physical.generation is Some(generation) else {
     return Err(-2)
   }
-  fn current() -> Result[Unit, Int] {
+  fn current() -> Result[Unit, Int32] {
     sdk_whole_file_journal_material_current(
       value,
       rows_material,
@@ -216,7 +219,7 @@ fn[T] with_sdk_file_run_snapshot(
 fn close_sdk_file_publication(
   value : Instance,
   binding : StoredSDKFilePublication,
-) -> Int {
+) -> Int32 {
   if binding.reading {
     return -9
   }
@@ -238,7 +241,7 @@ fn close_sdk_file_publication(
 fn sdk_file_publication_retire_read(
   value : Instance,
   binding : StoredSDKFilePublication,
-) -> Int {
+) -> Int32 {
   guard binding.capacity is Some(capacity) &&
     sdk_file_publication_capacity() is Some(base) &&
     binding.step is Some(step) else {
@@ -264,11 +267,11 @@ fn prepare_sdk_file_publication_wire(
   physical : StoredHostCurrent,
   saved : @host.ClientSavedSubmissionSnapshot,
   locator : @host.ClientJournalPhysicalRow,
-  current : () -> Result[Unit, Int],
-  fund : (Int64, Int64) -> Result[Unit, Int],
+  current : () -> Result[Unit, Int32],
+  fund : (Int64, Int64) -> Result[Unit, Int32],
 ) -> Result[
-  (@local_run.LocalCapturedTaskPublicationStep[Ref[Int], Int], Bytes),
-  Int,
+  (@local_run.LocalCapturedTaskPublicationStep[Ref[Int32], Int32], Bytes),
+  Int32,
 ] {
   let configuration = original.configuration
   guard configuration.sdk is Some(sdk) &&
@@ -286,7 +289,7 @@ fn prepare_sdk_file_publication_wire(
     Ok(_) => ()
   }
   let decode_peak = Ref(request_scratch)
-  let primary : Ref[Int?] = Ref(None)
+  let primary : Ref[Int32?] = Ref(None)
   fn quote(retained : Int64, scratch : Int64) -> Bool {
     if primary.val is Some(_) {
       return false
@@ -384,10 +387,10 @@ fn prepare_sdk_file_publication_wire(
 ///|
 fn produce_sdk_file_publication(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   material : StoredMaterial,
   binding : StoredSDKFilePublication,
-) -> Int {
+) -> Int32 {
   if value.closing ||
     value.runtime_closing ||
     material.closing ||
@@ -433,10 +436,10 @@ fn produce_sdk_file_publication(
 ///|
 fn observe_sdk_file_publication(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   binding : StoredSDKFilePublication,
   confirm : Bool,
-) -> Int {
+) -> Int32 {
   if binding.reading {
     return -33
   }

@@ -9,7 +9,10 @@ test "saved Plan fact manifest binds its canonical facts and self CID" {
     ",\"plan_fact_manifest_cid\":\"" +
     cid +
     "\",\"version\":\"actql-plan-fact-manifest/0.1\"}"
-  let encoded = match @run_publication_host.encode_plan_fact_manifest_identity(facts, 4096, 100, 10) {
+  let encoded = match
+    @run_publication_host.encode_plan_fact_manifest_identity(
+      facts, 4096, 100, 10,
+    ) {
     Ok(value) => value
     Err(_) => fail("expected manifest identity")
   }
@@ -25,7 +28,9 @@ test "saved Plan fact manifest binds its canonical facts and self CID" {
     Ok(cid),
   )
   assert_eq(
-    @run_publication_host.check_plan_fact_manifest_identity(manifest, facts, 4096, 100, 10),
+    @run_publication_host.check_plan_fact_manifest_identity(
+      manifest, facts, 4096, 100, 10,
+    ),
     Ok(cid),
   )
   let reordered_fact = "{\"subject_ref\":\"unit:a\",\"kind\":\"contract_fact\",\"contract_cid\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\"}"
@@ -40,7 +45,9 @@ test "saved Plan fact manifest binds its canonical facts and self CID" {
     Ok(cid),
   )
   assert_eq(
-    @run_publication_host.check_plan_fact_manifest_identity(manifest, "[]", 4096, 100, 10),
+    @run_publication_host.check_plan_fact_manifest_identity(
+      manifest, "[]", 4096, 100, 10,
+    ),
     Err(FactMismatch),
   )
   assert_eq(
@@ -74,15 +81,21 @@ test "saved Plan fact manifest binds its canonical facts and self CID" {
     Err(InvalidManifest),
   )
   assert_eq(
-    @run_publication_host.check_plan_fact_manifest_identity(manifest, "{}", 4096, 100, 10),
+    @run_publication_host.check_plan_fact_manifest_identity(
+      manifest, "{}", 4096, 100, 10,
+    ),
     Err(InvalidPlanFacts),
   )
   assert_eq(
-    @run_publication_host.check_plan_fact_manifest_identity(manifest, facts, 10, 100, 10),
+    @run_publication_host.check_plan_fact_manifest_identity(
+      manifest, facts, 10, 100, 10,
+    ),
     Err(InvalidManifest),
   )
   assert_true(
-    @run_publication_host.encode_plan_fact_manifest_identity("{}", 4096, 100, 10)
+    @run_publication_host.encode_plan_fact_manifest_identity(
+      "{}", 4096, 100, 10,
+    )
     is Err(InvalidPlanFacts),
   )
   assert_true(

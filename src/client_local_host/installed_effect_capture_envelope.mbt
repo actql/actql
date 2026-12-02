@@ -110,7 +110,7 @@ pub fn reserve_installed_effect_capture_envelope(
 fn observe_installed_effect_capture_plaintext_nodes(
   owner : ClientInstalledEffectCaptureRecovery,
   wire : String,
-) -> Result[Int, ClientInstalledManagedRunIssue] {
+) -> Result[Int32, ClientInstalledManagedRunIssue] {
   guard owner.transitioning &&
     !owner.closing &&
     owner.material is Some(material) &&
@@ -418,8 +418,8 @@ pub fn admit_installed_effect_captured_run(
 // number of Source artifacts; a Source-free member still needs its Receipt.
 fn installed_effect_capture_publication_metadata_count(
   record : @identity.CanonicalValue,
-  members : Int,
-) -> Int? {
+  members : Int32,
+) -> Int32? {
   if members < 0 {
     return None
   }
@@ -439,7 +439,7 @@ fn installed_effect_capture_publication_metadata_count(
   }
   // Issuance receives Source artifacts; commit instead receives exactly the
   // stored publication Request/Attempt/Index. Reserve their larger vector.
-  count += Int::max(3, @identity.array_count(values)).to_int64()
+  count += Int32::max(3, @identity.array_count(values)).to_int64()
   if count > 2147483647L {
     None
   } else {

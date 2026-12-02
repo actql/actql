@@ -32,9 +32,9 @@ fn emit_shared_work(
 /// null duration means unknown, not zero. No canonical identity is constructed.
 pub fn explain_captured_strategy(
   run : CapturedDAG,
-  max_bytes : Int,
-  max_nodes : Int,
-  excluded? : Array[(Int, String, String)] = [],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  excluded~ : Array[(Int32, String, String)] = [],
 ) -> String raise @encode.EncodeFailure {
   let w = @encode.writer(max_bytes, max_nodes, 12)
   @encode.begin_object(w)
@@ -161,11 +161,7 @@ pub fn explain_captured_strategy(
           None => @encode.null_value(w)
           Some(profile) => {
             @encode.begin_object(w)
-            emit_strategy_quantity(
-              w,
-              "database_bytes",
-              profile.database_bytes,
-            )
+            emit_strategy_quantity(w, "database_bytes", profile.database_bytes)
             @encode.key(w, "preparation_milliseconds")
             emit_strategy_duration(w, profile.preparation.duration)
             @encode.key(w, "preparation_work")
@@ -187,11 +183,7 @@ pub fn explain_captured_strategy(
                 "transfer_bytes",
                 estimate.transfer_bytes,
               )
-              emit_strategy_quantity(
-                w,
-                "scratch_bytes",
-                estimate.scratch_bytes,
-              )
+              emit_strategy_quantity(w, "scratch_bytes", estimate.scratch_bytes)
               emit_strategy_quantity(w, "table_bytes", estimate.table_bytes)
               @encode.end_object(w)
             }

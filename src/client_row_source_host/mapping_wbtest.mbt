@@ -1,10 +1,10 @@
 ///|
 /// One declared write of `issue_comments`, written by hand.
 fn comment_write(
-  permission? : String = "github:issues:comment:create",
-  approval? : String = "required",
-  create_fields? : String = "\"subject_id\",\"body\"",
-  required? : String = "\"subject_id\",\"body\"",
+  permission~ : String = "github:issues:comment:create",
+  approval~ : String = "required",
+  create_fields~ : String = "\"subject_id\",\"body\"",
+  required~ : String = "\"subject_id\",\"body\"",
 ) -> String {
   "{\"resource\":\"issue_comments\",\"resource_kind\":\"issue_comment\",\"primary_identity\":\"id\"," +
   "\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"nullable\":false},{\"name\":\"subject_id\",\"type\":\"string\",\"nullable\":false}," +
@@ -29,7 +29,7 @@ fn writes(entries : Array[String]) -> String {
 let writes_json : String = writes([comment_write()])
 
 ///|
-fn collection_write(sheet_id? : Int = 7) -> String {
+fn collection_write(sheet_id~ : Int32 = 7) -> String {
   (
     {
       "writes": [

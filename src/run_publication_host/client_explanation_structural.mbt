@@ -86,7 +86,7 @@ fn explanation_predicate_operator(tag : String) -> Bool {
 ///|
 fn explanation_predicate_supported(
   expression : @expression.TypedExpression,
-  max_nodes : Int,
+  max_nodes : Int32,
 ) -> Result[Bool, ClientExplanationProjectionIssue] {
   let count = @expression.node_count(expression)
   if count < 1 {
@@ -324,9 +324,9 @@ fn write_client_explanation_meaning(
 fn client_explanation_meaning_writer(
   value : ClientOperationExplanation,
   prepared : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   measure : Bool,
 ) -> Result[@encode.Writer, ClientExplanationProjectionIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
@@ -363,9 +363,9 @@ fn client_explanation_meaning_writer(
 pub fn client_operation_explanation_structural_json(
   value : ClientOperationExplanation,
   prepared : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientExplanationProjectionIssue] {
   let writer = match
     client_explanation_meaning_writer(
@@ -385,10 +385,10 @@ pub fn client_operation_explanation_structural_json(
 pub fn measure_client_operation_explanation_structural(
   value : ClientOperationExplanation,
   prepared : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(Int, Int, Int), ClientExplanationProjectionIssue] {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int32, Int32, Int32), ClientExplanationProjectionIssue] {
   let writer = match
     client_explanation_meaning_writer(
       value, prepared, max_bytes, max_nodes, max_depth, true,

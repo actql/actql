@@ -67,7 +67,7 @@ fn bind_saved_effect_target_authorization(
 pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_effect_in_original_read(
   self : Self,
   capture : NativeLocalJournalCapture,
-  member_index : Int,
+  member_index : Int32,
   declaration : @rows.RowDeclaration,
   mapping : @rows.RowMapping,
   installation_binding_cid : String,

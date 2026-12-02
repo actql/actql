@@ -7,7 +7,7 @@ struct ClientNodeValuesResultPayloadWrite {
 ///|
 fn node_values_payload_row_current(
   value : ClientNodeValuesResultPayload,
-  revision : Int,
+  revision : Int32,
   body : Bytes,
 ) -> Bool {
   guard revision == @payload.publication_payload_record_revision(value.record) &&
@@ -26,16 +26,16 @@ fn node_values_payload_row_current(
 pub fn client_prepare_node_values_payload_record_write(
   value : ClientNodeValuesResultPayload,
   operation : String,
-  revision : Int,
+  revision : Int32,
   body : Bytes,
-  reserved_bytes : Int,
-  reserved_objects : Int,
-  allocation_revision : Int,
+  reserved_bytes : Int32,
+  reserved_objects : Int32,
+  allocation_revision : Int32,
   allocation_body : Bytes?,
   physical_words : Array[Double],
-  sealed_bytes : Int,
+  sealed_bytes : Int32,
   sealed_digest : String,
-  stage : (Int, Bytes) -> Bool,
+  stage : (Int32, Bytes) -> Bool,
 ) -> Result[
   ClientNodeValuesResultPayloadWrite,
   ClientNodeValuesResultPayloadIssue,
@@ -127,7 +127,7 @@ pub fn client_prepare_node_values_payload_record_write(
 #export_name("clientConfirmNodeValuesPayloadRecordWrite")
 pub fn client_confirm_node_values_payload_record_write(
   plan : ClientNodeValuesResultPayloadWrite,
-  revision : Int,
+  revision : Int32,
   body : Bytes,
 ) -> Result[Unit, ClientNodeValuesResultPayloadIssue] {
   let original = plan.original
@@ -173,7 +173,7 @@ pub fn client_confirm_node_values_payload_record_write(
 ///|
 fn node_values_payload_capacity_word(
   words : Array[Double],
-  offset : Int,
+  offset : Int32,
 ) -> Int64? {
   guard client_journal_read_stamp_word(words[offset]) is Some(low) &&
     client_journal_read_stamp_word(words[offset + 1]) is Some(high) else {
@@ -197,7 +197,7 @@ fn node_values_payload_capacity_word(
 #export_name("clientVisitNodeValuesPayloadReservation")
 pub fn client_visit_node_values_payload_reservation(
   value : ClientNodeValuesResultPayload,
-  revision : Int,
+  revision : Int32,
   body : Bytes,
   absent : Bool,
   words : Array[Double],
@@ -261,7 +261,7 @@ pub fn client_visit_node_values_payload_reservation(
 #export_name("clientVisitNodeValuesOwnedPayloadNames")
 pub fn client_visit_node_values_owned_payload_names(
   value : ClientNodeValuesResultPayload,
-  revision : Int,
+  revision : Int32,
   body : Bytes,
   visit : (String, String) -> Bool,
 ) -> Result[Unit, ClientNodeValuesResultPayloadIssue] {

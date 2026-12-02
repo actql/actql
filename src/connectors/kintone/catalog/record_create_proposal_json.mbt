@@ -4,7 +4,7 @@
 fn create_proposal_values(
   catalog : FormFieldCatalog,
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : RecordWriteLimits,
   request_limits : RecordMutationLimits,
 ) -> Result[RecordWriteValues, RecordCreateJsonIssue] {
@@ -63,7 +63,7 @@ fn create_proposal_values(
 pub fn prepare_record_create_request_proposal(
   catalog : FormFieldCatalog,
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : RecordWriteLimits,
   request_limits : RecordMutationLimits,
 ) -> Result[RecordCreateRequest, RecordCreateJsonIssue] {
@@ -87,7 +87,7 @@ pub fn restore_record_create_request_proposal(
   catalog : FormFieldCatalog,
   bytes : Bytes,
   original_body : String,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   write_limits : RecordWriteLimits,
   request_limits : RecordMutationLimits,
 ) -> Result[RecordCreateRequest, RecordCreateJsonIssue] {

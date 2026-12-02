@@ -6,8 +6,8 @@ pub struct CommandInputContract {
   by_name : Map[String, @value_contract.Contract]
   required : Map[String, Bool]
   source : @decode.Cursor
-  nodes : Int
-  text : Int
+  nodes : Int32
+  text : Int32
 }
 
 ///|
@@ -39,8 +39,8 @@ pub fn read_command_input_contract(
 
 ///|
 priv struct CommandInputMeter {
-  mut nodes : Int
-  mut text : Int
+  mut nodes : Int32
+  mut text : Int32
 }
 
 ///|
@@ -49,7 +49,7 @@ priv struct CommandInputMeter {
 pub fn observe_command_input_contract(
   source : @decode.Cursor,
   limits : @value_contract.Limits,
-) -> (Result[CommandInputContract, CommandInputContractIssue], Int, Int) {
+) -> (Result[CommandInputContract, CommandInputContractIssue], Int32, Int32) {
   if limits.max_nodes < 0 || limits.max_depth < 0 || limits.max_text_bytes < 0 {
     return (Err(InvalidCommandInputLimits), 0, 0)
   }
@@ -166,19 +166,23 @@ fn read_command_input_contract_owned(
 }
 
 ///|
-pub fn command_input_contract_usage(value : CommandInputContract) -> (Int, Int) {
+pub fn command_input_contract_usage(
+  value : CommandInputContract,
+) -> (Int32, Int32) {
   (value.nodes, value.text)
 }
 
 ///|
-pub fn command_input_contract_field_count(value : CommandInputContract) -> Int {
+pub fn command_input_contract_field_count(
+  value : CommandInputContract,
+) -> Int32 {
   @value_contract.field_count(value.fields)
 }
 
 ///|
 pub fn command_input_contract_field_at(
   value : CommandInputContract,
-  index : Int,
+  index : Int32,
 ) -> @value_contract.Field? {
   @value_contract.field_at(value.fields, index)
 }
@@ -206,8 +210,8 @@ pub fn command_input_contract_field_type(
 pub fn command_input_contract_matches(
   value : CommandInputContract,
   other : @decode.Cursor,
-  max_work : Int,
-) -> Result[(Bool, Int), CommandInputContractIssue] {
+  max_work : Int32,
+) -> Result[(Bool, Int32), CommandInputContractIssue] {
   if max_work < 0 {
     return Err(InvalidCommandInputLimits)
   }
@@ -277,8 +281,8 @@ pub fn command_target_input_contract(
   target : CommandTarget,
   references : CatalogReferences,
   limits : @value_contract.Limits,
-  max_work : Int,
-) -> Result[(CommandInputContract, Int), CommandInputContractIssue] {
+  max_work : Int32,
+) -> Result[(CommandInputContract, Int32), CommandInputContractIssue] {
   if max_work < 0 {
     return Err(InvalidCommandInputLimits)
   }
@@ -302,7 +306,7 @@ pub fn command_target_input_contract(
   let admitted = match
     read_command_input_contract(reference.contract.body, {
       ..limits,
-      max_nodes: Int::min(limits.max_nodes, max_work),
+      max_nodes: Int32::min(limits.max_nodes, max_work),
     }) {
     Ok(value) => value
     Err(issue) => return Err(issue)

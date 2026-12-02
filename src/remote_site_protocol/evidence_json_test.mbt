@@ -2,9 +2,15 @@
 test "remote evidence JSON is independently re-admitted in MoonBit" {
   let request = coordinator_request("evidence-json", 31)
   let (evidence, subject, measurement) = managed_output_for_coordinator(request)
-  let evidence_body = @remote_site_protocol.remote_execution_evidence_json(evidence).unwrap()
-  let subject_body = @remote_site_protocol.remote_managed_output_subject_json(subject).unwrap()
-  let measurement_body = @remote_site_protocol.remote_managed_output_measurement_json(measurement).unwrap()
+  let evidence_body = @remote_site_protocol.remote_execution_evidence_json(
+    evidence,
+  ).unwrap()
+  let subject_body = @remote_site_protocol.remote_managed_output_subject_json(
+    subject,
+  ).unwrap()
+  let measurement_body = @remote_site_protocol.remote_managed_output_measurement_json(
+    measurement,
+  ).unwrap()
   let restored_evidence = @remote_site_protocol.admit_remote_execution_evidence_json(
     evidence_body,
     @remote_site_protocol.remote_execution_evidence_cid(evidence),

@@ -2,23 +2,23 @@
 // Private source-pinned installer entrance. These raw observations are DATA,
 // never a Host, backing, Read, capacity claim or acknowledgement.
 extern "C" fn command_preargument_measure_ffi(
-  maximum_arguments : Int,
-  maximum_argument_bytes : Int,
-  maximum_storage_bytes : Int,
-  maximum_context_bytes : Int,
-) -> Int = "actql_native_client_measure_prearguments"
+  maximum_arguments : Int32,
+  maximum_argument_bytes : Int32,
+  maximum_storage_bytes : Int32,
+  maximum_context_bytes : Int32,
+) -> Int32 = "actql_native_client_measure_prearguments"
 
 ///|
-extern "C" fn command_preargument_count_ffi() -> Int = "actql_native_client_preargument_count"
+extern "C" fn command_preargument_count_ffi() -> Int32 = "actql_native_client_preargument_count"
 
 ///|
-extern "C" fn command_preargument_storage_ffi() -> Int = "actql_native_client_preargument_storage_bytes"
+extern "C" fn command_preargument_storage_ffi() -> Int32 = "actql_native_client_preargument_storage_bytes"
 
 ///|
-extern "C" fn command_preargument_context_size_ffi() -> Int = "actql_native_client_preargument_context_bytes"
+extern "C" fn command_preargument_context_size_ffi() -> Int32 = "actql_native_client_preargument_context_bytes"
 
 ///|
-extern "C" fn command_compiled_platform_ffi() -> Int = "actql_native_client_compiled_platform"
+extern "C" fn command_compiled_platform_ffi() -> Int32 = "actql_native_client_compiled_platform"
 
 ///|
 fn command_compiled_platform_matches(platform : String) -> Bool {
@@ -33,14 +33,14 @@ fn command_compiled_platform_matches(platform : String) -> Bool {
 #borrow(bytes)
 extern "C" fn command_preargument_source_ffi(
   bytes : Bytes,
-  length : Int,
+  length : Int32,
 ) -> Bool = "actql_native_client_copy_preargument_source"
 
 ///|
 #borrow(bytes)
 extern "C" fn command_preargument_context_ffi(
   bytes : Bytes,
-  length : Int,
+  length : Int32,
 ) -> Bool = "actql_native_client_copy_preargument_context"
 
 ///|
@@ -72,7 +72,7 @@ fn command_preargument_context() -> Result[String, LocalCommandPreparationIssue]
 }
 
 ///|
-extern "C" fn command_preargument_selection_ffi() -> Int = "actql_native_client_preargument_selection"
+extern "C" fn command_preargument_selection_ffi() -> Int32 = "actql_native_client_preargument_selection"
 
 ///|
 // Selected input consumes the same bounded original bytes even after another
@@ -94,10 +94,10 @@ fn command_preargument_retained_context() -> Result[
 // account for the pinned parser and all decoded/control aliases separately;
 // input ceilings are not backing or a managed-heap capacity claim.
 fn command_preargument_bound(
-  maximum_arguments : Int,
-  maximum_argument_bytes : Int,
-  maximum_storage_bytes : Int,
-  maximum_context_bytes : Int,
+  maximum_arguments : Int32,
+  maximum_argument_bytes : Int32,
+  maximum_storage_bytes : Int32,
+  maximum_context_bytes : Int32,
 ) -> Result[Bool, LocalCommandPreparationIssue] {
   match
     command_preargument_measure_ffi(
@@ -110,14 +110,14 @@ fn command_preargument_bound(
 }
 
 ///|
-extern "C" fn command_preargument_class_ffi(field : Int) -> Int64 = "actql_native_client_preargument_class_bytes"
+extern "C" fn command_preargument_class_ffi(field : Int32) -> Int64 = "actql_native_client_preargument_class_bytes"
 
 ///|
 // Same original measured argv only. These partial class terms exclude the
 // complete Command/Matches/render graph and do not admit physical resources.
 priv struct LocalCommandArgumentClasses {
-  arguments : Int
-  original_storage_bytes : Int
+  arguments : Int32
+  original_storage_bytes : Int32
   raw_reference_bytes : Int64
   raw_bytes : Int64
   decode_overlap_bytes : Int64
@@ -155,7 +155,7 @@ fn command_preargument_classes() -> Result[
 
 ///|
 #borrow(bytes)
-extern "C" fn command_bounded_home_ffi(bytes : Bytes, length : Int) -> Int = "actql_native_client_copy_bounded_home"
+extern "C" fn command_bounded_home_ffi(bytes : Bytes, length : Int32) -> Int32 = "actql_native_client_copy_bounded_home"
 
 ///|
 // Same lossy OS-string conversion as the pinned env implementation, after the

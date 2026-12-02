@@ -49,7 +49,12 @@ fn private_update_program(body : String) -> @program.Program raise {
     Ok(parsed) => parsed
     Err(issue) => fail("UPDATE syntax refused: " + @debug.to_string(issue))
   }
-  match @query_program.compile(parsed, private_update_context(), construction_limits()) {
+  match
+    @query_program.compile(
+      parsed,
+      private_update_context(),
+      construction_limits(),
+    ) {
     Ok(program) => program
     Err(issue) =>
       fail("UPDATE compilation refused: " + private_update_issue_label(issue))
@@ -305,7 +310,12 @@ test "UPDATE SET targets do not become sibling expression bindings" {
       syntax_limits(),
     ).unwrap()
     assert_true(
-      @query_program.compile(parsed, private_update_context(), construction_limits()) is Err(_),
+      @query_program.compile(
+        parsed,
+        private_update_context(),
+        construction_limits(),
+      )
+      is Err(_),
       msg=assignments,
     )
   }
@@ -322,7 +332,12 @@ test "UPDATE rejects missing inputs and forbidden function expressions" {
     ] {
     let parsed = @query.parse_query(body, syntax_limits()).unwrap()
     assert_true(
-      @query_program.compile(parsed, private_update_context(), construction_limits()) is Err(_),
+      @query_program.compile(
+        parsed,
+        private_update_context(),
+        construction_limits(),
+      )
+      is Err(_),
       msg=body,
     )
   }
@@ -350,7 +365,11 @@ test "implicit UPDATE captures completed set output rather than a set head" {
     private_update_tail("", "Name = value + 1"),
     syntax_limits(),
   ).unwrap()
-  let program = @query_program.compile(query, private_update_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    private_update_context(),
+    construction_limits(),
+  ).unwrap()
   assert_eq(@program.export_count(program), 0)
   assert_eq(@program.result_names(@program.stages(program)[0]), [
     "aql_private_update",
@@ -435,7 +454,12 @@ test "UPDATE expressions reject wrong pure types at the existing checker" {
     "FROM updates_source" + private_update_tail("", "Name = secret + 1"),
     syntax_limits(),
   ).unwrap()
-  match @query_program.compile(parsed, private_update_context(), construction_limits()) {
+  match
+    @query_program.compile(
+      parsed,
+      private_update_context(),
+      construction_limits(),
+    ) {
     Err(_) => ()
     Ok(program) =>
       assert_true(
@@ -462,7 +486,11 @@ test "UPDATE unknown nested members retain the authored expression diagnostic" {
     syntax_limits(),
     source_path="update-original.sql",
   ).unwrap()
-  guard @query_program.compile(query, private_update_context(), construction_limits())
+  guard @query_program.compile(
+      query,
+      private_update_context(),
+      construction_limits(),
+    )
     is Err(Expression({ origin: Some(origin), .. })) else {
     fail("Expected the ordinary expression diagnostic and original origin")
   }
@@ -580,7 +608,11 @@ test "JOIN set heads do not capture terminal UPDATE before the complete set" {
     "FROM pair AS l JOIN pair AS r ON l.x = r.x |> SELECT l.x AS x, r.y AS y |> WHERE y > 0 |> UNION ALL (FROM pair) |> EFFECT UPDATE TARGET 'connector://c/T' MAPPING m ID x SET (Name = y + 1)",
     syntax_limits(),
   ).unwrap()
-  let program = @query_program.compile(query, pair_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    pair_context(),
+    construction_limits(),
+  ).unwrap()
   let body = semantic(program)
   assert_eq(@program.export_count(program), 0)
   assert_eq(body.split("\"append\":").count() - 1, 1)

@@ -54,21 +54,21 @@ test "standard Local Catalog uses the same compilation work profile without wide
 test "original Local Catalog retains its tight-work refusal controls after FILES admission" {
   for work in [10000, 17164, 17165, 17388] {
     assert_true(
-      (try {
-        Ok(@checked.prepare_source_catalog(local_catalog_profile_owner(), {
+      (Ok(
+        @checked.prepare_source_catalog(local_catalog_profile_owner(), {
           max_work: work,
           max_bytes: 65536,
           max_nodes: 8192,
           max_depth: 64,
-        }))
-      } catch {
+        }),
+      ) catch {
         issue => Err(issue)
       })
       is Err(
         @checked.BudgetExceeded
         | @checked.Registry(@environment.BudgetExceeded)
         | @checked.Catalog(@environment.BudgetExceeded)
-        | @checked.Requests({ kind: @environment.WorkLimit, .. })
+        | @checked.Requests({ kind: @environment.WorkLimit, .. }),
       ),
     )
   }

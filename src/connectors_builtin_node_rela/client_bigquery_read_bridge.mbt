@@ -6,12 +6,12 @@
 ///|
 #export_name("clientProgramBigQueryDescriptionLimits")
 pub fn client_program_bigquery_description_limits(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_fields : Int,
-  max_name_bytes : Int,
-  max_schema_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_fields : Int32,
+  max_name_bytes : Int32,
+  max_schema_bytes : Int32,
 ) -> @bigquery_catalog.DescriptionLimits {
   {
     max_bytes,
@@ -27,12 +27,12 @@ pub fn client_program_bigquery_description_limits(
 #export_name("clientProgramBigQueryQueryLimits")
 pub fn client_program_bigquery_query_limits(
   description : @bigquery_catalog.DescriptionLimits,
-  max_rows : Int,
+  max_rows : Int32,
   max_total_rows : Int64,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_job_bytes : Int,
-  max_page_token_bytes : Int,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_job_bytes : Int32,
+  max_page_token_bytes : Int32,
 ) -> @bigquery_catalog.QueryLimits {
   {
     description,
@@ -48,11 +48,11 @@ pub fn client_program_bigquery_query_limits(
 ///|
 #export_name("clientProgramBigQueryDeclarationLimits")
 pub fn client_program_bigquery_declaration_limits(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_views : Int,
-  max_fields : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_views : Int32,
+  max_fields : Int32,
 ) -> @client_row_source_host.RowDeclarationLimits {
   { max_bytes, max_nodes, max_depth, max_views, max_fields, }
 }
@@ -60,12 +60,12 @@ pub fn client_program_bigquery_declaration_limits(
 ///|
 #export_name("clientProgramBigQueryReadDeclarationConstructionCapacity")
 pub fn client_program_bigquery_read_declaration_construction_capacity(
-  body_bytes : Int,
-  encoded_units : Int,
-  target_units : Int,
-  resource_units : Int,
-  connector_units : Int,
-  revision_units : Int,
+  body_bytes : Int32,
+  encoded_units : Int32,
+  target_units : Int32,
+  resource_units : Int32,
+  connector_units : Int32,
+  revision_units : Int32,
   description : @bigquery_catalog.DescriptionLimits,
   declaration : @client_row_source_host.RowDeclarationLimits,
 ) -> @execution.ExecutionCapacity? {
@@ -161,7 +161,7 @@ pub fn client_program_bigquery_original_job(
   project : String,
   job_id : String,
   location : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[@bigquery_catalog.QueryJob, @bigquery_catalog.QueryIssue] {
   @bigquery_catalog.query_job(project, job_id, location, max_bytes)
 }
@@ -173,7 +173,7 @@ pub fn client_program_bigquery_borrow_read(
   run : @client_row_source_host.RowRun,
   job : @bigquery_catalog.QueryJob,
   limits : @bigquery_catalog.QueryLimits,
-  max_pages : Int,
+  max_pages : Int32,
 ) -> Result[@bigquery_read.Read, @bigquery_read.ReadIssue] {
   @bigquery_read.borrow_accounted_read(prepared, run, job, limits, max_pages)
 }
@@ -183,10 +183,10 @@ pub fn client_program_bigquery_borrow_read(
 pub fn client_program_bigquery_prepare_job(
   read : @bigquery_read.Read,
   maximum_bytes_billed : Int64,
-  max_results : Int,
-  timeout_ms : Int,
-  max_requests : Int,
-  max_request_bytes : Int,
+  max_results : Int32,
+  timeout_ms : Int32,
+  max_requests : Int32,
+  max_request_bytes : Int32,
 ) -> Result[@bigquery_read.JobRead, @bigquery_read.JobIssue] {
   @bigquery_read.prepare_job_read(
     read, maximum_bytes_billed, max_results, timeout_ms, max_requests, max_request_bytes,
@@ -205,7 +205,7 @@ pub fn client_program_bigquery_next_request(
 #export_name("clientProgramBigQueryRequestMaterial")
 pub fn client_program_bigquery_request_material(
   request : @bigquery_read.JobRequest,
-) -> (String, String, String?, Int) {
+) -> (String, String, String?, Int32) {
   (
     @bigquery_read.job_request_method(request),
     @bigquery_read.job_request_path(request),
@@ -228,7 +228,7 @@ pub fn client_program_bigquery_attempt_request(
 pub fn client_program_bigquery_charge_response(
   value : @bigquery_read.JobRead,
   request : @bigquery_read.JobRequest,
-  status : Int,
+  status : Int32,
   body : Bytes,
 ) -> Result[@bigquery_read.JobResponse, @bigquery_read.JobIssue] {
   @bigquery_read.charge_job_response(value, request, status, body)
@@ -296,7 +296,7 @@ pub fn client_program_bigquery_job_original(
 #export_name("clientProgramBigQueryReadUsage")
 pub fn client_program_bigquery_read_usage(
   value : @bigquery_read.Read,
-) -> (Int, Int64) {
+) -> (Int32, Int64) {
   @bigquery_read.result_read_usage(value)
 }
 
@@ -328,11 +328,11 @@ pub fn client_program_bigquery_bind_read_transport(
 ///|
 #export_name("clientProgramBigQueryJobRecordLimits")
 pub fn client_program_bigquery_job_record_limits(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_job_bytes : Int,
-  max_material_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_job_bytes : Int32,
+  max_material_bytes : Int32,
 ) -> @bigquery_read.JobRecordLimits {
   { max_bytes, max_nodes, max_depth, max_job_bytes, max_material_bytes, }
 }

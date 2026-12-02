@@ -1,5 +1,5 @@
 ///|
-fn owner(input : String, second? : String = "") -> @stages.Source {
+fn owner(input : String, second~ : String = "") -> @stages.Source {
   let text = "{\"version\":\"actql/0.1\",\"id\":\"p\",\"stages\":[{\"id\":\"a\",\"inputs\":{\"remote\":" +
     input +
     ",\"local\":\"relation\"},\"steps\":[],\"results\":{\"r\":{}}}" +
@@ -53,9 +53,19 @@ test "SourceView inputs retain unresolved selectors and opaque request data" {
   assert_eq(@decode.object_length(input.request.unwrap()), Some(1))
   assert_true(@sourceview_input.at(inputs, -1) is None)
   assert_true(@sourceview_input.at(inputs, 1) is None)
-  assert_true(@sourceview_input.collect(source, { ..caps(), max_work: @sourceview_input.work(inputs), }) is Ok(_))
   assert_true(
-    @sourceview_input.collect(source, { ..caps(), max_work: @sourceview_input.work(inputs) - 1, }) is Err(WorkLimit),
+    @sourceview_input.collect(source, {
+      ..caps(),
+      max_work: @sourceview_input.work(inputs),
+    })
+    is Ok(_),
+  )
+  assert_true(
+    @sourceview_input.collect(source, {
+      ..caps(),
+      max_work: @sourceview_input.work(inputs) - 1,
+    })
+    is Err(WorkLimit),
   )
 }
 
@@ -86,10 +96,10 @@ test "source syntax is closed and optional null never means omission" {
     )
   }
   assert_true(
-    @sourceview_input.collect(owner("{\"connector\":\"c\",\"resource\":\"r\"}"), {
-      ..caps(),
-      max_work: -1,
-    })
+    @sourceview_input.collect(
+      owner("{\"connector\":\"c\",\"resource\":\"r\"}"),
+      { ..caps(), max_work: -1, },
+    )
     is Err(InvalidLimits),
   )
 }
@@ -113,9 +123,12 @@ test "scan and duplicate terms are retained without claiming acquisition compati
   terms.clear()
   assert_eq(@sourceview_input.first_by_order(first).unwrap().length(), 2)
   assert_true(
-    @sourceview_input.collect(source, { ..caps(), max_order_keys: 1, }) is Err(OrderLimit),
+    @sourceview_input.collect(source, { ..caps(), max_order_keys: 1, })
+    is Err(OrderLimit),
   )
-  assert_true(@sourceview_input.collect(source, { ..caps(), max_order_keys: 2, }) is Ok(_))
+  assert_true(
+    @sourceview_input.collect(source, { ..caps(), max_order_keys: 2, }) is Ok(_),
+  )
 }
 
 ///|
@@ -129,7 +142,11 @@ test "request and metadata traversal is bounded and nonrecursive" {
   let inputs = @sourceview_input.collect(source, caps()).unwrap()
   assert_eq(@sourceview_input.count(inputs), 1)
   assert_true(
-    @sourceview_input.collect(source, { ..caps(), max_work: @sourceview_input.work(inputs) - 1, }) is Err(WorkLimit),
+    @sourceview_input.collect(source, {
+      ..caps(),
+      max_work: @sourceview_input.work(inputs) - 1,
+    })
+    is Err(WorkLimit),
   )
 }
 
@@ -150,7 +167,10 @@ test "collection observer retains original Source and independently counted work
   assert_eq(declaration.connector, "c")
   assert_eq(declaration.resource, "r")
   assert_true(
-    physical_equal(@sourceview_input.input_for(inputs, 0, "remote").unwrap(), declaration),
+    physical_equal(
+      @sourceview_input.input_for(inputs, 0, "remote").unwrap(),
+      declaration,
+    ),
   )
 }
 
@@ -183,6 +203,8 @@ test "collection observer invalid limits retain exact refusal with no reader wor
     let (result, spent) = @sourceview_input.observe_collect(original, limits)
     assert_true(result is Err(InvalidLimits))
     assert_eq(spent, 0)
-    assert_true(@sourceview_input.collect(original, limits) is Err(InvalidLimits))
+    assert_true(
+      @sourceview_input.collect(original, limits) is Err(InvalidLimits),
+    )
   }
 }

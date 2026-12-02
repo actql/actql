@@ -32,9 +32,9 @@ pub fn plan_fact_manifest_identity_cid(
 ///|
 fn parse_plan_identity_value(
   body : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @canonical.CanonicalValue? {
   let bytes = @utf8.encode(body)
   if bytes.length() > max_wire_bytes {
@@ -68,9 +68,9 @@ fn parse_plan_identity_value(
 /// must separately prove that every required fact and consumer is present.
 pub fn encode_plan_fact_manifest_identity(
   plan_facts_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PlanFactManifestIdentity, PlanFactManifestIdentityIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidBudget)
@@ -106,9 +106,9 @@ priv struct EncodedPlanManifestFacts {
 ///|
 fn prepare_plan_fact_manifest_facts(
   values : Array[@canonical.CanonicalValue],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> EncodedPlanManifestFacts raise @encode.EncodeFailure {
   let values = values.copy()
   let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)
@@ -123,9 +123,9 @@ fn prepare_plan_fact_manifest_facts(
 ///|
 fn finish_plan_fact_manifest_identity(
   encoded : EncodedPlanManifestFacts,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[PlanFactManifestIdentity, PlanFactManifestIdentityIssue] {
   let facts = encoded.wire
   let preimage = "{\"plan_facts\":" +
@@ -162,9 +162,9 @@ fn finish_plan_fact_manifest_identity(
 pub fn check_plan_fact_manifest_identity(
   manifest_wire : String,
   plan_facts_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, PlanFactManifestIdentityIssue] {
   if max_wire_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidBudget)

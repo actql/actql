@@ -1,7 +1,7 @@
 ///|
 fn addition_expression(
   unit : String,
-  domain? : String = "timestamp",
+  domain~ : String = "timestamp",
 ) -> @lower.Expression {
   let seed = if domain == "date" {
     "1970-01-01"

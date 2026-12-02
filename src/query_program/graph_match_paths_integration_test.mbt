@@ -57,7 +57,7 @@ test "combined match and path source preserves independent refusal boundaries" {
   )
   guard result
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(origin), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(origin), }),
     ) else {
     fail("matched path output must reject the node-only depth field")
   }

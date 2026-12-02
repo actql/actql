@@ -16,9 +16,8 @@ test "Check clear retains actual parsed-input handoff fact" {
     assert_eq(@checked.parsed_check_input_binding_work(original), work)
     assert_eq(@resources.ledger_usage(ledger), before)
     assert_true(
-      (Ok(take_program_check_input(owner)) catch {
-        issue => Err(issue)
-      }) is Err(WrongPhase),
+      (Ok(take_program_check_input(owner)) catch { issue => Err(issue) })
+      is Err(WrongPhase),
     )
   }
   assert_true(
@@ -72,7 +71,8 @@ test "Check clear untransferred controls keep typed constructor refusal retired"
       Ok(())
     } catch {
       issue => Err(issue)
-    }) is Err(Check(CapacityInputs(BudgetExceeded))),
+    })
+    is Err(Check(CapacityInputs(BudgetExceeded))),
   )
   assert_true(owner.phase == Failed && owner.work is None)
   let before = @resources.ledger_usage(ledger)
@@ -82,9 +82,8 @@ test "Check clear untransferred controls keep typed constructor refusal retired"
   assert_true(owner.arguments is None && owner.check_input is None)
   assert_eq(@resources.ledger_usage(ledger), before)
   assert_true(
-    (Ok(take_program_check_input(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase),
+    (Ok(take_program_check_input(owner)) catch { issue => Err(issue) })
+    is Err(WrongPhase),
   )
   assert_true(
     @resources.begin_preparation_phase_work64(

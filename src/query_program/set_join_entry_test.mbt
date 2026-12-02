@@ -82,7 +82,11 @@ test "JOIN set entry preserves nested operand and CTE scopes through existing ow
       join_order_context(),
       construction_limits(),
     ).unwrap()
-    let actual = @query_program.compile(query, join_order_context(), construction_limits()).unwrap()
+    let actual = @query_program.compile(
+      query,
+      join_order_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(semantic(actual), semantic(expected_route), msg=text)
     match
       @check.check_parsed(actual, check_environment(), None, check_limits()) {
@@ -121,7 +125,11 @@ test "JOIN set entry retains declared output ceilings and final output scope" {
       syntax_limits(),
     ).unwrap()
     assert_true(
-      @query_program.compile(invalid, join_order_context(), construction_limits())
+      @query_program.compile(
+        invalid,
+        join_order_context(),
+        construction_limits(),
+      )
       is Err(Expression({ issue: @expression.UnknownReference, .. })),
       msg=order,
     )
@@ -134,7 +142,11 @@ test "JOIN set alignment composes terminal column projection without another mat
     "SELECT l.x AS id, r.y AS amount FROM t AS l JOIN t AS r ON l.x = r.x WHERE l.x = 1 UNION ALL CORRESPONDING SELECT r.y AS amount, l.x AS id FROM t AS l JOIN t AS r ON l.x = r.x WHERE l.x >= 2 ORDER BY id",
     syntax_limits(),
   ).unwrap()
-  let program = @query_program.compile(query, join_order_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
   let wire = semantic(program)
   assert_true(!wire.contains("aql_data_set_aligned_"), msg=wire)
   assert_true(

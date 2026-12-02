@@ -17,14 +17,14 @@ pub(all) enum NestValueRule {
 }
 
 ///|
-pub fn nest_value_rule_count(_v : NestValueEnvelope) -> Int {
+pub fn nest_value_rule_count(_v : NestValueEnvelope) -> Int32 {
   3
 }
 
 ///|
 pub fn nest_value_rule_at(
   _v : NestValueEnvelope,
-  index : Int,
+  index : Int32,
 ) -> NestValueRule? {
   match index {
     0 => Some(MeasureGroupedChildArrays)
@@ -39,9 +39,9 @@ pub fn nest_value_rule_at(
 /// A per-parent item bound is not a bound on total repeated child payload.
 pub fn link_program_nest_value_envelopes(
   index : ProgramOperationResolutionIndex,
-  max_work : Int,
-  max_links : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_links : Int32,
+  max_depth : Int32,
 ) -> Result[ProgramOperationResolutionIndex, NestValueIssue] {
   if max_work < 0 || max_links < 0 || max_depth < 0 {
     return Err(InvalidLimits)
@@ -110,7 +110,7 @@ pub struct NestValuesCheck {
 }
 
 ///|
-pub fn nest_values_step(value : NestValuesCheck) -> Int {
+pub fn nest_values_step(value : NestValuesCheck) -> Int32 {
   value.site.step
 }
 
@@ -126,8 +126,8 @@ pub fn nest_values_byte_ceiling(value : NestValuesCheck) -> Int64 {
 
 ///|
 priv enum NestTypeFrame {
-  Read(@contract.Contract, Int)
-  Fields(@contract.Fields, Int, Int)
+  Read(@contract.Contract, Int32)
+  Fields(@contract.Fields, Int32, Int32)
 }
 
 ///|
@@ -138,23 +138,23 @@ pub struct NestValueEnvelope {
   byte_ceiling : @policy.Ceiling
   depth_ceiling : @policy.Ceiling
   payload_type : @contract.Contract
-  type_depth : Int
+  type_depth : Int32
   successful_parent_ceiling : Int64
   expanded_elements_ceiling : Int64
   priv parent_candidates : Array[@capacity.TargetMembership]
-  priv attachment_fields : Array[Int]
-  work : Int
+  priv attachment_fields : Array[Int32]
+  work : Int32
 }
 
 ///|
-pub fn nest_parent_candidate_count(v : NestValueEnvelope) -> Int {
+pub fn nest_parent_candidate_count(v : NestValueEnvelope) -> Int32 {
   v.parent_candidates.length()
 }
 
 ///|
 pub fn nest_parent_candidate_at(
   v : NestValueEnvelope,
-  i : Int,
+  i : Int32,
 ) -> @capacity.TargetMembership? {
   v.parent_candidates.get(i)
 }
@@ -174,7 +174,7 @@ fn nest_min_product(cap : Int64, a : Int64, b : Int64) -> Int64 {
 }
 
 ///|
-pub fn nest_attachment_field_count(v : NestValueEnvelope) -> Int {
+pub fn nest_attachment_field_count(v : NestValueEnvelope) -> Int32 {
   v.attachment_fields.length()
 }
 
@@ -182,7 +182,7 @@ pub fn nest_attachment_field_count(v : NestValueEnvelope) -> Int {
 /// Retained output-schema coordinates, not an allocation of serialized names.
 pub fn nest_attachment_field_at(
   v : NestValueEnvelope,
-  i : Int,
+  i : Int32,
 ) -> @schema.Field? {
   v.attachment_fields
   .get(i)
@@ -192,8 +192,8 @@ pub fn nest_attachment_field_at(
 ///|
 pub fn prepare_nest_value_envelope(
   items : NestItemLimit,
-  max_work : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_depth : Int32,
 ) -> Result[NestValueEnvelope, NestValueIssue] {
   if max_work < 0 || max_depth < 0 {
     return Err(InvalidLimits)
@@ -264,7 +264,7 @@ pub fn prepare_nest_value_envelope(
         }
     }
   }
-  let attachment_fields : Array[Int] = []
+  let attachment_fields : Array[Int32] = []
   let width = @schema.field_count(schema)
   if width > (max_work - work) / 2 {
     return Err(BudgetExceeded)

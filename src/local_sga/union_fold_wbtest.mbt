@@ -16,7 +16,7 @@ fn union_fold_test_cursor(text : String) -> @decode.Cursor {
 }
 
 ///|
-fn union_fold_test_carrier(reordered? : Bool = false) -> @carrier.Carrier {
+fn union_fold_test_carrier(reordered~ : Bool = false) -> @carrier.Carrier {
   let number = @contract.primitive(NumberType, nullable=true)
   let fields : Array[(@schema.FieldName, @contract.Contract?)] = if reordered {
     [
@@ -87,8 +87,8 @@ fn union_fold_test_limits() -> @storage.Limits {
 ///|
 fn union_fold_test_input(
   carrier : @carrier.Carrier,
-  reordered? : Bool = false,
-  conflict? : Bool = false,
+  reordered~ : Bool = false,
+  conflict~ : Bool = false,
 ) -> @storage.Storage {
   let builder = @storage.prepare(
     carrier,
@@ -149,8 +149,8 @@ fn union_fold_test_checked(
 ///|
 fn union_fold_test_finish(
   value : UnionFoldPreparation,
-  quantum : Int,
-) -> (@storage.Storage, Int) raise {
+  quantum : Int32,
+) -> (@storage.Storage, Int32) raise {
   let mut work = 0
   for _ in 0..<100000 {
     match advance_union_fold(value, quantum) {

@@ -1,8 +1,8 @@
 ///|
 fn original_dispatch_failure_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
+  ClientRequestPreparation[Array[Int32]],
   ClientInstalledManagedRun,
   ClientOriginalExplanationCapture,
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
@@ -31,7 +31,7 @@ fn original_dispatch_failure_fixture(
 
 ///|
 fn original_dispatch_reject(
-  parent : ClientRequestPreparation[Array[Int]],
+  parent : ClientRequestPreparation[Array[Int32]],
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
 ) -> Unit raise {
   let usage = @resources.ledger_usage(parent.ledger)
@@ -70,11 +70,11 @@ extern "js" fn original_dispatch_imported_consumer(
   original : (
     String,
     String,
-    Int,
-    Int,
+    Int32,
+    Int32,
     Bool,
     Bool,
-    FixedArray[(Int, String?)],
+    FixedArray[(Int32, String?)],
     String,
   )?,
 ) -> Bool =
@@ -104,11 +104,11 @@ extern "js" fn original_estimate_imported_consumer(
   original : (
     String,
     String,
-    Int,
-    Int,
+    Int32,
+    Int32,
     Bool,
     Bool,
-    FixedArray[(Int, String?)],
+    FixedArray[(Int32, String?)],
     String,
   )?,
 ) -> Bool =
@@ -260,7 +260,7 @@ test "original failure observation refuses foreign current retired and one-short
     assert_false(capture.dispatch_failure_observed)
     let holder = capture.holder
     let before = @resources.preparation_body_borrow_reserved_extents(holder).unwrap()
-    let count = Int::min(
+    let count = Int32::min(
       8,
       @strategy.strategy_report_count(run.source_free_captured.unwrap()),
     )

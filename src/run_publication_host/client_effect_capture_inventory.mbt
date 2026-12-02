@@ -72,7 +72,7 @@ fn transferred_effect_capture_acquired_context(
 pub fn issue_client_effect_capture_inventory(
   materials : ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   source : @publication.CapturedEffectSourceArtifact,
   manifest : ClientEffectLocalManifest,
   artifact : ClientEffectLocalResultArtifact,
@@ -83,8 +83,8 @@ pub fn issue_client_effect_capture_inventory(
   captures : Array[ClientEffectDependencyCapture],
   retention_bodies : Array[@publication.CapturedEffectDependencyBody],
   limits : @publication.CapturedEffectDependencyLimits,
-  max_nodes : Int,
-  max_depth : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[
   (
     @publication.CapturedLocalEffectSourceEvidence,

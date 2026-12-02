@@ -35,9 +35,7 @@ pub fn[I, P] prepare_program_check_source_topology_entry(
   errdefer {
     owner.busy = false
   }
-  prepare_program_check_source_topology_entry_owned(
-    owner, input, context,
-  )
+  prepare_program_check_source_topology_entry_owned(owner, input, context)
   owner.busy = false
 }
 

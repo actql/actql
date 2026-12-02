@@ -73,7 +73,11 @@ test "GoogleSQL translate instr spellings and authored optional children remain 
     is Err({ issue: InvalidArguments, .. }),
   )
   assert_true(
-    @query_expression.lower(fixture("TRANSLATE('a','b','c','d')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("TRANSLATE('a','b','c','d')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: InvalidArguments, .. }),
   )
   assert_true(
@@ -85,11 +89,19 @@ test "GoogleSQL translate instr spellings and authored optional children remain 
     is Err({ issue: InvalidArguments, .. }),
   )
   assert_true(
-    @query_expression.lower(fixture("INSTR('a','b',1,1,1)"), _ => None, limits())
+    @query_expression.lower(
+      fixture("INSTR('a','b',1,1,1)"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: InvalidArguments, .. }),
   )
   assert_true(
-    @query_expression.lower(fixture("ACTQL.TRANSLATE('a','b')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("ACTQL.TRANSLATE('a','b')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnsupportedFunction, .. }),
   )
   assert_true(
@@ -99,7 +111,11 @@ test "GoogleSQL translate instr spellings and authored optional children remain 
     ),
   )
   assert_true(
-    @query_expression.lower(fixture("ACTQL.INSTR('a','b')"), _ => None, limits())
+    @query_expression.lower(
+      fixture("ACTQL.INSTR('a','b')"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnsupportedFunction, .. }),
   )
   assert_true(

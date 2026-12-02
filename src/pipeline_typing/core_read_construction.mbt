@@ -25,7 +25,7 @@ fn pipeline_core_read_control_construction_extent() -> @shape.CollectionConstruc
 ///|
 fn pipeline_core_read_entry_construction(
   source : @decode.Cursor,
-  input_count : Int,
+  input_count : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   if input_count < 0 {
     return None

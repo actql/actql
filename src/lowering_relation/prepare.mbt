@@ -87,19 +87,19 @@ pub enum Payload {
 ///|
 #derive(Eq, Debug)
 pub(all) struct Limits {
-  max_nodes : Int
-  max_references : Int
-  max_work : Int
-  max_identifier_bytes : Int
+  max_nodes : Int32
+  max_references : Int32
+  max_work : Int32
+  max_identifier_bytes : Int32
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct Usage {
-  nodes : Int
-  references : Int
-  work : Int
-  identifier_bytes : Int
+  nodes : Int32
+  references : Int32
+  work : Int32
+  identifier_bytes : Int32
 }
 
 ///|
@@ -129,12 +129,12 @@ pub fn usage(value : Prepared) -> Usage {
 }
 
 ///|
-pub fn node_count(value : Prepared) -> Int {
+pub fn node_count(value : Prepared) -> Int32 {
   value.nodes.length()
 }
 
 ///|
-pub fn node_at(value : Prepared, index : Int) -> PreparedNode? {
+pub fn node_at(value : Prepared, index : Int32) -> PreparedNode? {
   value.nodes.get(index)
 }
 
@@ -170,7 +170,7 @@ pub fn input_ids(value : PreparedNode) -> Array[String] {
 }
 
 ///|
-pub fn input_id(value : Prepared, index : Int) -> String? {
+pub fn input_id(value : Prepared, index : Int32) -> String? {
   value.input_ids.get(index)
 }
 

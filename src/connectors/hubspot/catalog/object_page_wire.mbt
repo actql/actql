@@ -1,6 +1,6 @@
 ///|
 /// A data projection, not a Source completion, publication or physical ACK.
-pub fn object_page_row_count(page : ObjectPage) -> Int {
+pub fn object_page_row_count(page : ObjectPage) -> Int32 {
   page.rows.length()
 }
 
@@ -11,9 +11,9 @@ pub fn object_page_row_count(page : ObjectPage) -> Int {
 /// Output bounds cover the complete row envelope independently of input bounds.
 pub fn encode_object_page_rows(
   page : ObjectPage,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ObjectPageIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

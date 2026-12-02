@@ -5,12 +5,12 @@
 struct KeyedRequestWireCursor {
   request : KeyedRowRequest
   writer : @encode.Writer
-  max_bytes : Int
-  mut field : Int
-  mut phase : Int
+  max_bytes : Int32
+  mut field : Int32
+  mut phase : Int32
   mut active : @value.WireEmitCursor?
   mut generation : Int64
-  mut fragment_peak_utf16 : Int
+  mut fragment_peak_utf16 : Int32
   mut closed : Bool
 }
 
@@ -18,7 +18,7 @@ struct KeyedRequestWireCursor {
 #derive(Eq, Debug)
 pub(all) struct KeyedRequestWireInventory {
   generation : Int64
-  fragment_bytes : Int
+  fragment_bytes : Int32
   record_headers : Int64
   reference_slots : Int64
   scalar_words : Int64
@@ -29,14 +29,14 @@ pub(all) struct KeyedRequestWireInventory {
 pub enum KeyedRequestWirePoll {
   WireContinue
   WireFragment(String)
-  WireComplete(Int, Int, Int)
+  WireComplete(Int32, Int32, Int32)
   WireFailed(RequestWireIssue)
 }
 
 ///|
 fn keyed_request_wire_inventory(
   generation : Int64,
-  fragment : Int,
+  fragment : Int32,
   writer : @encode.BufferedWriterConstructionInventory,
   typed : @value.WireEmitConstructionInventory?,
 ) -> KeyedRequestWireInventory {
@@ -73,9 +73,9 @@ pub fn keyed_request_wire_start_inventory() -> KeyedRequestWireInventory {
 ///|
 pub fn start_keyed_request_wire(
   request : KeyedRowRequest,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[KeyedRequestWireCursor, RequestWireIssue] {
   let writer = @encode.buffered_writer(
     max_bytes, max_nodes, max_depth, max_bytes,
@@ -108,7 +108,7 @@ pub fn keyed_request_wire_owner(
 /// callback the caller must recheck it before mutating this continuation.
 pub fn keyed_request_wire_progress(
   cursor : KeyedRequestWireCursor,
-) -> (Int64, Int, Int, Int) {
+) -> (Int64, Int32, Int32, Int32) {
   let (bytes, nodes, depth) = @encode.observed_writer_usage(cursor.writer)
   (cursor.generation, bytes, nodes, depth)
 }
@@ -237,7 +237,7 @@ pub fn advance_keyed_request_wire(
       return WireContinue
     }
     let fragment = @encode.drain_buffered_output(cursor.writer)
-    cursor.fragment_peak_utf16 = Int::max(
+    cursor.fragment_peak_utf16 = Int32::max(
       cursor.fragment_peak_utf16,
       fragment.length(),
     )

@@ -1,19 +1,19 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct Limits {
-  max_results : Int
-  max_work : Int
-  max_nodes : Int
-  max_text_bytes : Int
-  max_depth : Int
+  max_results : Int32
+  max_work : Int32
+  max_nodes : Int32
+  max_text_bytes : Int32
+  max_depth : Int32
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct Usage {
-  work : Int
-  nodes : Int
-  text_bytes : Int
+  work : Int32
+  nodes : Int32
+  text_bytes : Int32
 }
 
 ///|
@@ -83,7 +83,7 @@ struct CheckedResults {
   pipeline : @pipeline.CheckedPipeline
   source : @decode.Cursor
   definitions : Array[ResultDefinition]
-  names : Map[String, Int]
+  names : Map[String, Int32]
   usage : Usage
 }
 
@@ -98,12 +98,12 @@ pub fn source(value : CheckedResults) -> @decode.Cursor {
 }
 
 ///|
-pub fn count(value : CheckedResults) -> Int {
+pub fn count(value : CheckedResults) -> Int32 {
   value.definitions.length()
 }
 
 ///|
-pub fn result_at(value : CheckedResults, index : Int) -> ResultDefinition? {
+pub fn result_at(value : CheckedResults, index : Int32) -> ResultDefinition? {
   if index < 0 || index >= value.definitions.length() {
     None
   } else {
@@ -169,9 +169,9 @@ priv suberror Stop {
 ///|
 priv struct Budget {
   limits : Limits
-  mut work : Int
-  mut nodes : Int
-  mut text : Int
+  mut work : Int32
+  mut nodes : Int32
+  mut text : Int32
 }
 
 ///|
@@ -202,7 +202,11 @@ fn[T] decoded(
 }
 
 ///|
-fn spend(b : Budget, source : @decode.Cursor, amount : Int) -> Unit raise Stop {
+fn spend(
+  b : Budget,
+  source : @decode.Cursor,
+  amount : Int32,
+) -> Unit raise Stop {
   if amount < 0 || amount > b.work {
     fail(source, BudgetExceeded)
   }

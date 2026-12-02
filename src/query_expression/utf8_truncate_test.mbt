@@ -21,11 +21,19 @@ test "public UTF8_TRUNCATE preserves function namespace arity and construction l
     )
   }
   assert_true(
-    @query_expression.lower(fixture("ACTQL.UTF8_TRUNCATE('a', 1)"), _ => None, limits())
+    @query_expression.lower(
+      fixture("ACTQL.UTF8_TRUNCATE('a', 1)"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnsupportedFunction, .. }),
   )
   assert_true(
-    @query_expression.lower(fixture("UTF8_TRUNCATE(missing, 1)"), _ => None, limits())
+    @query_expression.lower(
+      fixture("UTF8_TRUNCATE(missing, 1)"),
+      _ => None,
+      limits(),
+    )
     is Err({ issue: UnknownReference, .. }),
   )
   assert_true(

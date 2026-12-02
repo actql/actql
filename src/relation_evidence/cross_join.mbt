@@ -7,7 +7,7 @@ pub fn key_cross_join_producer(key : KeyedRelation) -> @join.CheckedCrossJoin? {
 }
 
 ///|
-pub fn key_cross_join_dependency_count(key : KeyedRelation) -> Int {
+pub fn key_cross_join_dependency_count(key : KeyedRelation) -> Int32 {
   match key.producer {
     Some(CrossJoinProducer(_, parents)) => parents.length()
     _ => 0
@@ -17,7 +17,7 @@ pub fn key_cross_join_dependency_count(key : KeyedRelation) -> Int {
 ///|
 pub fn key_cross_join_dependency_at(
   key : KeyedRelation,
-  index : Int,
+  index : Int32,
 ) -> KeyedRelation? {
   match key.producer {
     Some(CrossJoinProducer(_, parents)) => parents.get(index).map(p => p.1)
@@ -28,7 +28,7 @@ pub fn key_cross_join_dependency_at(
 ///|
 pub fn key_cross_join_dependency_side(
   key : KeyedRelation,
-  index : Int,
+  index : Int32,
 ) -> @row.Side? {
   match key.producer {
     Some(CrossJoinProducer(_, parents)) => parents.get(index).map(p => p.0)
@@ -41,7 +41,7 @@ fn cross_witness(
   op : @join.CheckedCrossJoin,
   mapped : KeyedRelation,
   parents : Array[(@row.Side, KeyedRelation)],
-  name_bytes : Int,
+  name_bytes : Int32,
 ) -> KeyedRelation {
   {
     ..mapped,

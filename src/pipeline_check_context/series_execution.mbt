@@ -25,12 +25,12 @@ pub struct SeriesExecutionCheck {
 ///|
 fn series_execution_check(
   site : OperationRequirementSite,
-  occurrence : Int,
+  occurrence : Int32,
   entries : Array[OperationRequirementSite],
   states : Array[OperationResolutionState],
   policy : @policy.Policy,
-  max_work : Int,
-) -> (Result[OperationExecutionCheck?, OperationResolutionIndexIssue], Int) {
+  max_work : Int32,
+) -> (Result[OperationExecutionCheck?, OperationResolutionIndexIssue], Int32) {
   guard site.requirement is @pipeline.SeriesRequirement(pending) else {
     return (Ok(None), 0)
   }
@@ -104,7 +104,7 @@ fn series_execution_check(
 ///|
 fn series_execution_arguments(
   site : OperationRequirementSite,
-  occurrence : Int,
+  occurrence : Int32,
   entries : Array[OperationRequirementSite],
   states : Array[OperationResolutionState],
   series : @series.CheckedSeries,

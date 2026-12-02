@@ -223,7 +223,11 @@ test "STORE target admission precedes SET binding and never guesses from rows" {
     syntax_limits(),
   ).unwrap()
   assert_true(
-    @query_program.compile(query, store_capture_context(), construction_limits())
+    @query_program.compile(
+      query,
+      store_capture_context(),
+      construction_limits(),
+    )
     is Err(StoreTargetBinding(UnresolvedTarget)),
   )
   assert_true(
@@ -250,7 +254,12 @@ test "STORE target admission precedes SET binding and never guesses from rows" {
 test "STORE WITH control retains the same captured input before terminal lowering" {
   let source = "WITH original AS (FROM files) FROM original"
   let query = @query.parse_query(source, syntax_limits()).unwrap()
-  match @query_program.compile(query, store_capture_context(), construction_limits()) {
+  match
+    @query_program.compile(
+      query,
+      store_capture_context(),
+      construction_limits(),
+    ) {
     Ok(_) => ()
     Err(issue) => fail(store_capture_issue_label(issue))
   }

@@ -1,5 +1,7 @@
 ///|
-fn row_on_query(source : String) -> Result[@program.Program, @query_program.Issue] {
+fn row_on_query(
+  source : String,
+) -> Result[@program.Program, @query_program.Issue] {
   @query_program.compile_query_script(
     @query.parse_query_script(source, syntax_limits()).unwrap(),
     { ..values_context(), inputs: [], },
@@ -69,7 +71,11 @@ test "ordinary named source JOIN ON cannot bypass row precedence through special
     let query = @query.parse_query(source, syntax_limits()).unwrap()
     for
       result in [
-        @query_program.compile(query, join_order_context(), construction_limits()),
+        @query_program.compile(
+          query,
+          join_order_context(),
+          construction_limits(),
+        ),
         @query_program.compile_query_script(
           @query.single_query_script(query),
           join_order_context(),

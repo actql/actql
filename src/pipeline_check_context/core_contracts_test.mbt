@@ -53,10 +53,14 @@ test "policy presence and concrete limits do not replace interpretation contract
     if profile != capacity_profile(false) {
       assert_true(
         @environment.cid(
-          @local_inputs.program_environment(@pipeline_check_context.reconciled_snapshots(context)),
+          @local_inputs.program_environment(
+            @pipeline_check_context.reconciled_snapshots(context),
+          ),
         ) !=
         @environment.cid(
-          @local_inputs.program_environment(@pipeline_check_context.reconciled_snapshots(first_context)),
+          @local_inputs.program_environment(
+            @pipeline_check_context.reconciled_snapshots(first_context),
+          ),
         ),
       )
     }
@@ -72,26 +76,45 @@ test "core contract collection preserves owned occurrences and shares dependency
     max_bodies: 100,
     max_edges: 100,
   }).unwrap()
-  assert_true(physical_equal(@pipeline_check_context.core_contract_identity(inventory), identity))
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.core_contract_identity(inventory),
+      identity,
+    ),
+  )
   let mut visits = 0
   let mut steps = 0
   for stage in 0..<2 {
-    let count = @pipeline_check_context.program_identity_producer_count(identity, stage).unwrap()
+    let count = @pipeline_check_context.program_identity_producer_count(
+      identity, stage,
+    ).unwrap()
     visits += count
     for visit in 0..<count {
-      if @pipeline_check_context.program_identity_producer_is_local(identity, stage, visit) !=
+      if @pipeline_check_context.program_identity_producer_is_local(
+          identity, stage, visit,
+        ) !=
         Some(true) {
         continue
       }
       steps += @pipeline.step_count(
-        @pipeline_check_context.program_identity_producer_at(identity, stage, visit).unwrap(),
+        @pipeline_check_context.program_identity_producer_at(
+          identity, stage, visit,
+        ).unwrap(),
       )
     }
   }
   let incoming = @pipeline_check_context.core_contract_incoming(inventory)
-  assert_true(physical_equal(@pipeline_check_context.program_incoming_identity(incoming), identity))
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.program_incoming_identity(incoming),
+      identity,
+    ),
+  )
   assert_eq(@pipeline_check_context.program_incoming_count(incoming), 3)
-  assert_eq(@pipeline_check_context.core_contract_root_count(inventory), 23 + 4 * steps)
+  assert_eq(
+    @pipeline_check_context.core_contract_root_count(inventory),
+    23 + 4 * steps,
+  )
   assert_eq(@pipeline_check_context.core_contract_body_count(inventory), 35)
   let (work, edges) = @pipeline_check_context.core_contract_usage(inventory)
   assert_eq(edges, 26)
@@ -149,7 +172,9 @@ test "core contract collection preserves owned occurrences and shares dependency
         assert_eq(root.body, BoundTransferRules)
         assert_true(
           @pipeline.step_at(
-            @pipeline_check_context.program_identity_producer_at(identity, stage, visit).unwrap(),
+            @pipeline_check_context.program_identity_producer_at(
+              identity, stage, visit,
+            ).unwrap(),
             step,
           )
           is Some(_),
@@ -216,7 +241,9 @@ test "core contract collection preserves owned occurrences and shares dependency
         assert_eq(root.body, ExpressionBody(@environment.ExpressionRoot))
       }
       OperationLaw(stage, visit, step, profile, law) => {
-        let pipeline = @pipeline_check_context.program_identity_producer_at(identity, stage, visit).unwrap()
+        let pipeline = @pipeline_check_context.program_identity_producer_at(
+          identity, stage, visit,
+        ).unwrap()
         let operation = @pipeline.step_at(pipeline, step).unwrap()
         if operation.binding_name == Some("unused") {
           unused_roots += 1
@@ -239,14 +266,18 @@ test "core contract collection preserves owned occurrences and shares dependency
   assert_eq(semantic_roots, 8)
   assert_true(
     physical_equal(
-      @pipeline_check_context.program_source_contract_identity(@pipeline_check_context.core_contract_sources(inventory)),
+      @pipeline_check_context.program_source_contract_identity(
+        @pipeline_check_context.core_contract_sources(inventory),
+      ),
       identity,
     ),
   )
   assert_true(unused_roots >= 2)
   let seen : Array[String] = []
   for i in 0..<@pipeline_check_context.core_contract_body_count(inventory) {
-    let cid = @pipeline_check_context.core_contract_cid(@pipeline_check_context.core_contract_body_at(inventory, i).unwrap())
+    let cid = @pipeline_check_context.core_contract_cid(
+      @pipeline_check_context.core_contract_body_at(inventory, i).unwrap(),
+    )
     assert_true(!seen.contains(cid))
     seen.push(cid)
   }
@@ -256,13 +287,21 @@ test "core contract collection preserves owned occurrences and shares dependency
     max_bodies: 35,
     max_edges: 26,
   }
-  assert_true(@pipeline_check_context.collect_core_contracts(identity, exact) is Ok(_))
   assert_true(
-    @pipeline_check_context.collect_core_contracts(identity, { ..exact, max_work: 0, })
+    @pipeline_check_context.collect_core_contracts(identity, exact) is Ok(_),
+  )
+  assert_true(
+    @pipeline_check_context.collect_core_contracts(identity, {
+      ..exact,
+      max_work: 0,
+    })
     is Err(BudgetExceeded),
   )
   assert_true(
-    @pipeline_check_context.collect_core_contracts(identity, { ..exact, max_work: 1, })
+    @pipeline_check_context.collect_core_contracts(identity, {
+      ..exact,
+      max_work: 1,
+    })
     is Err(SourceInventory(BudgetExceeded)),
   )
   for
@@ -272,7 +311,10 @@ test "core contract collection preserves owned occurrences and shares dependency
       { ..exact, max_bodies: 34, },
       { ..exact, max_edges: 25, },
     ] {
-    assert_true(@pipeline_check_context.collect_core_contracts(identity, limits) is Err(BudgetExceeded))
+    assert_true(
+      @pipeline_check_context.collect_core_contracts(identity, limits)
+      is Err(BudgetExceeded),
+    )
   }
   for
     limits in [
@@ -281,14 +323,27 @@ test "core contract collection preserves owned occurrences and shares dependency
       { ..exact, max_bodies: -1, },
       { ..exact, max_edges: -1, },
     ] {
-    assert_true(@pipeline_check_context.collect_core_contracts(identity, limits) is Err(InvalidLimits))
+    assert_true(
+      @pipeline_check_context.collect_core_contracts(identity, limits)
+      is Err(InvalidLimits),
+    )
   }
   for invalid in [-2147483648, -1, 2147483647] {
-    assert_true(@pipeline_check_context.core_contract_root_at(inventory, invalid) is None)
-    assert_true(@pipeline_check_context.core_contract_body_at(inventory, invalid) is None)
+    assert_true(
+      @pipeline_check_context.core_contract_root_at(inventory, invalid) is None,
+    )
+    assert_true(
+      @pipeline_check_context.core_contract_body_at(inventory, invalid) is None,
+    )
   }
-  assert_true(@pipeline_check_context.core_contract_root_at(inventory, exact.max_roots) is None)
-  assert_true(@pipeline_check_context.core_contract_body_at(inventory, exact.max_bodies) is None)
+  assert_true(
+    @pipeline_check_context.core_contract_root_at(inventory, exact.max_roots)
+    is None,
+  )
+  assert_true(
+    @pipeline_check_context.core_contract_body_at(inventory, exact.max_bodies)
+    is None,
+  )
 }
 
 ///|
@@ -302,14 +357,22 @@ test "incoming grammar selection retains accepted and completed gate distinction
       max_edges: 100,
     }).unwrap()
     let incoming = @pipeline_check_context.core_contract_incoming(inventory)
-    assert_true(physical_equal(@pipeline_check_context.program_incoming_identity(incoming), identity))
+    assert_true(
+      physical_equal(
+        @pipeline_check_context.program_incoming_identity(incoming),
+        identity,
+      ),
+    )
     let gate = @pipeline_check_context.program_incoming_at(incoming, 0).unwrap()
     guard gate.requirement is Success(milestone, producer) else {
       abort("predecessor gate")
     }
     assert_eq(milestone, if accepted { Accepted } else { Completed })
     assert_true(
-      physical_equal(producer, @pipeline_check_context.program_identity_stage_at(identity, 0).unwrap()),
+      physical_equal(
+        producer,
+        @pipeline_check_context.program_identity_stage_at(identity, 0).unwrap(),
+      ),
     )
     let root = @pipeline_check_context.core_contract_root_at(inventory, 0).unwrap()
     assert_eq(root.site, IncomingRules(0))
@@ -336,10 +399,19 @@ test "shared contract identities do not merge Programs or erase unused source" {
   let b = @pipeline_check_context.collect_core_contracts(other, limits).unwrap()
   let c = @pipeline_check_context.collect_core_contracts(unused, limits).unwrap()
   assert_true(
-    !physical_equal(@pipeline_check_context.core_contract_identity(a), @pipeline_check_context.core_contract_identity(b)),
+    !physical_equal(
+      @pipeline_check_context.core_contract_identity(a),
+      @pipeline_check_context.core_contract_identity(b),
+    ),
   )
-  assert_eq(@pipeline_check_context.core_contract_body_count(a), @pipeline_check_context.core_contract_body_count(c))
-  assert_true(@pipeline_check_context.core_contract_root_count(c) > @pipeline_check_context.core_contract_root_count(a))
+  assert_eq(
+    @pipeline_check_context.core_contract_body_count(a),
+    @pipeline_check_context.core_contract_body_count(c),
+  )
+  assert_true(
+    @pipeline_check_context.core_contract_root_count(c) >
+    @pipeline_check_context.core_contract_root_count(a),
+  )
   assert_true(
     @pipeline_check_context.program_identity_definition_cid(first) !=
     @pipeline_check_context.program_identity_definition_cid(unused),

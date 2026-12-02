@@ -162,7 +162,7 @@ pub fn application_task_manifest(
 }
 
 ///|
-fn source_limits(stage_count : Int) -> @program_check.CompileLimits {
+fn source_limits(stage_count : Int32) -> @program_check.CompileLimits {
   {
     work: 100000000,
     artifacts: { bytes: 10000000, nodes: 1000000, depth: 100, },

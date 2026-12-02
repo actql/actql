@@ -44,12 +44,12 @@ fn retained_input_run(
 fn retained_input_completed(
   run : String,
   task : String,
-  attempt : Int,
-  generation : Int,
+  attempt : Int32,
+  generation : Int32,
   schema : String,
-  measurement_cid? : String = retained_input_cid("b"),
-  input_binding_cid? : String = retained_input_cid("1"),
-  manifest_cid? : String = retained_input_cid("9"),
+  measurement_cid~ : String = retained_input_cid("b"),
+  input_binding_cid~ : String = retained_input_cid("1"),
+  manifest_cid~ : String = retained_input_cid("9"),
 ) -> (
   @remote.DispatchRecord,
   @remote.RemoteExecutionEvidence,

@@ -4,11 +4,11 @@
 /// owner together; this inventory is neither a read nor write permission.
 fn derive_effect_target_row_inventory(
   target_wires : Array[String],
-  max_rows : Int,
-  max_total_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[Array[Int], EffectPreviewIdentityIssue] {
+  max_rows : Int32,
+  max_total_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[Array[Int32], EffectPreviewIdentityIssue] {
   if max_rows < 0 ||
     max_total_bytes < 1 ||
     max_nodes < 1 ||
@@ -17,7 +17,7 @@ fn derive_effect_target_row_inventory(
     return Err(Encoding)
   }
   let mut remaining_bytes = max_total_bytes
-  let targets : Array[(String, Int)] = []
+  let targets : Array[(String, Int32)] = []
   for index, wire in target_wires {
     if wire.length() > remaining_bytes {
       return Err(Encoding)

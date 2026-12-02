@@ -14,7 +14,7 @@ fn transfer_journal_custody_library() -> (@sqlite.Library, String) {
 #borrow(database)
 extern "C" fn transfer_journal_fail_close(
   database : @sqlite.Database,
-  failures : Int,
+  failures : Int32,
 ) -> Unit = "actql_native_sqlite_test_fail_close"
 
 ///|

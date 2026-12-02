@@ -63,7 +63,7 @@ pub fn text_bound_regex_pattern(
 /// The capture index is the Check-owned literal or bound Parameter result.
 pub fn text_bound_regex_extract(
   value : ExpressionTextBound,
-) -> (@regex.Pattern, String?, Int)? {
+) -> (@regex.Pattern, String?, Int32)? {
   if value.pattern is Some(@context.Regex(pattern)) &&
     @context.regex_pattern_operation(pattern) is @context.Extract(capture) {
     Some(

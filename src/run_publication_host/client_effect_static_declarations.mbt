@@ -18,8 +18,8 @@ pub(all) enum ClientEffectStaticInputDeclaration {
 ///|
 #derive(Eq, Debug)
 pub(all) struct ClientEffectStaticMemberDeclaration {
-  member_ordinal : Int
-  stage_ordinal : Int
+  member_ordinal : Int32
+  stage_ordinal : Int32
   effect_id : String
   effect_kind : String
   contract : ClientEffectStaticContractDeclaration
@@ -63,7 +63,7 @@ pub(all) enum ClientEffectStaticMinimumApproval {
 ///|
 fn client_effect_static_mapping_minimum(
   shapes : @stage_results.EffectMappingShapes,
-  stage : Int,
+  stage : Int32,
   effect_id : String,
 ) -> Result[
   ClientEffectStaticMinimumApproval,
@@ -106,8 +106,8 @@ fn client_effect_static_mapping_minimum(
 pub fn client_effect_static_declarations(
   prepared : PreparedClientEffectComputation,
   compiled : ClientEffectCompilation,
-  max_members : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_work : Int32,
 ) -> Result[
   ClientEffectStaticDeclarationSet,
   ClientEffectStaticDeclarationIssue,

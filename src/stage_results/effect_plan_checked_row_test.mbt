@@ -1,7 +1,11 @@
 ///|
 fn checked_plan_fixture(
-  literal? : Bool = false,
-) -> (@stage_results.EffectPlanTerminal, @stage_results.EffectMappingLiterals, @value.CheckedValue) {
+  literal~ : Bool = false,
+) -> (
+  @stage_results.EffectPlanTerminal,
+  @stage_results.EffectMappingLiterals,
+  @value.CheckedValue,
+) {
   let assigned = if literal {
     "{\"literal\":9}"
   } else {
@@ -14,7 +18,9 @@ fn checked_plan_fixture(
     "update",
     "id",
   )
-  let terminal = @stage_results.effect_plan_terminal_for_member(rules, 0, 10, 100)
+  let terminal = @stage_results.effect_plan_terminal_for_member(
+      rules, 0, 10, 100,
+    )
     .unwrap()
     .unwrap()
   let literals = @stage_results.admit_effect_mapping_literals(
@@ -22,7 +28,9 @@ fn checked_plan_fixture(
     effect_mapping_literal_limits(work=100),
   ).unwrap()
   let binding = @stage_results.effect_mapping_shape_effect(
-    @stage_results.effect_mapping_rule_effect(@stage_results.effect_plan_terminal_rule(terminal)),
+    @stage_results.effect_mapping_rule_effect(
+      @stage_results.effect_plan_terminal_rule(terminal),
+    ),
   )
   let result = @stage_results.effect_result_binding_result(binding).unwrap()
   let contract = @schema.lookup_reference(
@@ -55,8 +63,15 @@ test "checked Mapping row preserves original values literals and legacy proposal
       { max_nodes: 10, max_depth: 4, max_text_bytes: 100, },
     ).unwrap()
     assert_true(reader_arguments_valid.val)
-    assert_true(physical_equal(@stage_results.effect_plan_checked_row_selector(row), original))
-    let (target, value) = @stage_results.effect_plan_checked_row_field_at(row, 0).unwrap()
+    assert_true(
+      physical_equal(
+        @stage_results.effect_plan_checked_row_selector(row),
+        original,
+      ),
+    )
+    let (target, value) = @stage_results.effect_plan_checked_row_field_at(
+      row, 0,
+    ).unwrap()
     assert_eq(target, "Name")
     assert_eq(@stage_results.effect_plan_checked_row_field_count(row), 1)
     assert_true(@stage_results.effect_plan_checked_row_field_at(row, 1) is None)
@@ -131,7 +146,7 @@ test "checked Mapping row rejects equal foreign contracts and literal owners bef
 test "checked Mapping row shares the original finite work and value ceilings" {
   let (terminal, literals, original) = checked_plan_fixture()
   let reads = Ref(0)
-  let read = fn(_ : String, _ : Int, values : @value.Limits) {
+  let read = fn(_ : String, _ : Int32, values : @value.Limits) {
     reads.val += 1
     if values.max_nodes == 0 {
       None
@@ -140,29 +155,41 @@ test "checked Mapping row shares the original finite work and value ceilings" {
     }
   }
   assert_true(
-    @stage_results.project_effect_plan_checked_row(terminal, literals, 0, read, 10, 0, {
-      max_nodes: 10,
-      max_depth: 4,
-      max_text_bytes: 100,
-    })
+    @stage_results.project_effect_plan_checked_row(
+      terminal,
+      literals,
+      0,
+      read,
+      10,
+      0,
+      { max_nodes: 10, max_depth: 4, max_text_bytes: 100, },
+    )
     is Err(WorkLimit),
   )
   assert_eq(reads.val, 0)
   assert_true(
-    @stage_results.project_effect_plan_checked_row(terminal, literals, 0, read, 0, 10000, {
-      max_nodes: 10,
-      max_depth: 4,
-      max_text_bytes: 100,
-    })
+    @stage_results.project_effect_plan_checked_row(
+      terminal,
+      literals,
+      0,
+      read,
+      0,
+      10000,
+      { max_nodes: 10, max_depth: 4, max_text_bytes: 100, },
+    )
     is Err(FieldLimit),
   )
   assert_eq(reads.val, 0)
   assert_true(
-    @stage_results.project_effect_plan_checked_row(terminal, literals, 0, read, 10, 10000, {
-      max_nodes: 1,
-      max_depth: 4,
-      max_text_bytes: 100,
-    })
+    @stage_results.project_effect_plan_checked_row(
+      terminal,
+      literals,
+      0,
+      read,
+      10,
+      10000,
+      { max_nodes: 1, max_depth: 4, max_text_bytes: 100, },
+    )
     is Err(MissingSourceField("amount")),
   )
   assert_eq(reads.val, 2)

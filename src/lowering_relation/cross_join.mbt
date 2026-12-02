@@ -6,7 +6,7 @@ struct PreparedCrossJoin {
   checked : @join.CheckedCrossJoin
   projection : Array[CrossJoinField]
   projected : Bool
-  name_bytes : Int
+  name_bytes : Int32
 }
 
 ///|
@@ -27,8 +27,8 @@ pub(all) enum CrossJoinIssue {
 ///|
 fn prepare_cross_join(
   checked : @join.CheckedCrossJoin,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[PreparedCrossJoin, CrossJoinIssue] {
   if max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidLimits)
@@ -103,7 +103,7 @@ pub fn cross_join_input_schema(
 }
 
 ///|
-pub fn cross_join_field_count(value : PreparedCrossJoin) -> Int {
+pub fn cross_join_field_count(value : PreparedCrossJoin) -> Int32 {
   value.projection.length()
 }
 
@@ -115,7 +115,7 @@ pub fn cross_join_has_projection(value : PreparedCrossJoin) -> Bool {
 ///|
 pub fn cross_join_field_at(
   value : PreparedCrossJoin,
-  index : Int,
+  index : Int32,
 ) -> CrossJoinField? {
   value.projection.get(index)
 }
@@ -123,7 +123,7 @@ pub fn cross_join_field_at(
 ///|
 struct PreparedCrossJoinKernel {
   owner : BoundPrepared
-  step : Int
+  step : Int32
   profile : PreparedCrossJoin
   output_limit : Int64?
 }
@@ -131,9 +131,9 @@ struct PreparedCrossJoinKernel {
 ///|
 pub fn prepare_cross_join_kernel(
   owner : BoundPrepared,
-  step : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  step : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[PreparedCrossJoinKernel, CrossJoinIssue] {
   guard owner.prepared.nodes.get(step) is Some(node) &&
     node.payload is CrossJoinRows(checked) &&
@@ -172,7 +172,7 @@ pub fn cross_join_kernel_owner(
 }
 
 ///|
-pub fn cross_join_kernel_step(kernel : PreparedCrossJoinKernel) -> Int {
+pub fn cross_join_kernel_step(kernel : PreparedCrossJoinKernel) -> Int32 {
   kernel.step
 }
 
@@ -204,6 +204,6 @@ pub fn cross_join_kernel_output_limit(
 }
 
 ///|
-pub fn cross_join_kernel_name_bytes(kernel : PreparedCrossJoinKernel) -> Int {
+pub fn cross_join_kernel_name_bytes(kernel : PreparedCrossJoinKernel) -> Int32 {
   kernel.profile.name_bytes
 }

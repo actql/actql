@@ -1,7 +1,7 @@
 ///|
 priv enum ValuesTypeFrame {
-  Read(@contract.Contract, Int)
-  Fields(@contract.Fields, Int, Int)
+  Read(@contract.Contract, Int32)
+  Fields(@contract.Fields, Int32, Int32)
 }
 
 ///|
@@ -25,11 +25,11 @@ pub struct ValuesRecursiveAdmission {
   rows : ValuesRowLimit
   byte_ceiling : @policy.Ceiling
   depth_ceiling : @policy.Ceiling
-  bytes : Int
-  type_depth : Int
-  selected_fields : Int
+  bytes : Int32
+  type_depth : Int32
+  selected_fields : Int32
   fields : ValuesRecursiveFields
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -39,9 +39,9 @@ pub struct ValuesRecursiveAdmission {
 /// replace a wire-byte budget or bound string-encoding instructions/heap usage.
 pub fn check_values_recursive_resources(
   rows : ValuesRowLimit,
-  max_work : Int,
-  max_bytes : Int,
-  max_depth : Int,
+  max_work : Int32,
+  max_bytes : Int32,
+  max_depth : Int32,
 ) -> Result[ValuesRecursiveAdmission, ValuesRecursiveIssue] {
   if max_work < 0 || max_bytes < 0 || max_depth < 0 {
     return Err(InvalidLimits)
@@ -63,7 +63,7 @@ pub fn check_values_recursive_resources(
   let mut work = 0
   let mut type_depth = 0
   let mut selected_fields = 0
-  let fields : Array[Int] = []
+  let fields : Array[Int32] = []
   let selected : Array[Bool] = []
   for column in 0..<width {
     if work >= max_work {
@@ -185,12 +185,12 @@ pub fn check_values_recursive_resources(
 /// Index into the checked values output schema, without copying its fields.
 pub fn values_recursive_field_at(
   v : ValuesRecursiveAdmission,
-  index : Int,
-) -> Int? {
+  index : Int32,
+) -> Int32? {
   v.fields.entries.get(index)
 }
 
 ///|
 struct ValuesRecursiveFields {
-  entries : Array[Int]
+  entries : Array[Int32]
 }

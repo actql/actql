@@ -58,7 +58,7 @@ test "known non-ARRAY UNNEST input retains an authored argument violation" {
       construction_limits(),
     )
     is Err(
-      Expression({ issue: @expression.InvalidArguments, origin: Some(_), })
+      Expression({ issue: @expression.InvalidArguments, origin: Some(_), }),
     ),
   )
 }

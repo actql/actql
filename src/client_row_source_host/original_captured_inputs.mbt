@@ -10,7 +10,7 @@ struct RowCapturedInputs {
 
 ///|
 pub fn row_captured_inputs_construction_inventory(
-  count : Int,
+  count : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if count < 1 {
     return None
@@ -34,7 +34,7 @@ pub fn row_captured_inputs_construction_inventory(
 pub fn retain_row_captured_inputs(
   captures : Array[RowSourceCapture],
   ledger : @resources.Ledger,
-  max_work : Int,
+  max_work : Int32,
 ) -> RowCapturedInputs? {
   guard captures.all(capture => {
       capture.run.configuration is DirectConfiguration(_)
@@ -61,7 +61,7 @@ pub fn retain_row_captured_inputs(
 pub fn borrow_row_captured_inputs(
   captures : Array[RowSourceCapture],
   ledger : @resources.Ledger,
-  max_work : Int,
+  max_work : Int32,
 ) -> RowCapturedInputs? {
   guard captures.all(capture => {
       capture.run.configuration is DirectConfiguration(_)
@@ -86,7 +86,7 @@ pub fn borrow_row_captured_inputs(
 fn snapshot_row_captured_inputs(
   captures : Array[RowCapturedInput],
   ledger : @resources.Ledger,
-  max_work : Int,
+  max_work : Int32,
 ) -> RowCapturedInputs? {
   if captures.is_empty() || max_work < 0 || captures.length() > max_work / 2 {
     return None
@@ -167,7 +167,7 @@ pub fn row_captured_inputs_live(
 pub fn row_captures_original_prefix_available(
   value : RowCapturedInputs,
   ledger : @resources.Ledger,
-  prefix? : @resources.Reservation? = None,
+  prefix~ : @resources.Reservation? = None,
 ) -> Bool {
   physical_equal(value.ledger, ledger) &&
   row_captured_inputs_current(value) &&
@@ -187,7 +187,7 @@ pub fn row_captures_original_prefix_available(
 }
 
 ///|
-pub fn row_captured_inputs_count(value : RowCapturedInputs) -> Int {
+pub fn row_captured_inputs_count(value : RowCapturedInputs) -> Int32 {
   value.captures.length()
 }
 
@@ -195,7 +195,7 @@ pub fn row_captured_inputs_count(value : RowCapturedInputs) -> Int {
 // Borrow only the exact opaque capture supplied by the caller, never tokens.
 pub fn row_captured_input_at(
   value : RowCapturedInputs,
-  index : Int,
+  index : Int32,
 ) -> RowSourceCapture? {
   match value.captures.get(index) {
     Some({ original: Live(capture), }) => Some(capture)
@@ -208,7 +208,7 @@ pub fn row_captures_original_keyed_preparation_available(
   value : RowCapturedInputs,
   ledger : @resources.Ledger,
   identity : @resources.OriginalLedgerIdentity,
-  prefix? : @resources.Reservation? = None,
+  prefix~ : @resources.Reservation? = None,
 ) -> Bool {
   guard physical_equal(value.ledger, ledger) &&
     row_captured_inputs_current(value) else {
@@ -227,8 +227,8 @@ pub fn row_captures_original_keyed_child_available(
   ledger : @resources.Ledger,
   identity : @resources.OriginalLedgerIdentity,
   assembly : @resources.Reservation,
-  children : Int,
-  prefix? : @resources.Reservation? = None,
+  children : Int32,
+  prefix~ : @resources.Reservation? = None,
 ) -> Bool {
   guard physical_equal(value.ledger, ledger) &&
     row_captured_inputs_current(value) else {
@@ -251,7 +251,7 @@ pub fn row_captures_original_keyed_serialization_available(
   identity : @resources.OriginalLedgerIdentity,
   prefix : @resources.Reservation,
   assembly : @resources.Reservation,
-  children : Int,
+  children : Int32,
 ) -> Bool {
   guard physical_equal(value.ledger, ledger) &&
     row_captured_inputs_current(value) else {
@@ -288,7 +288,7 @@ pub fn row_captures_original_keyed_lookup_dependents_retired(
   value : RowCapturedInputs,
   ledger : @resources.Ledger,
   assembly : @resources.Reservation,
-  prefix? : @resources.Reservation? = None,
+  prefix~ : @resources.Reservation? = None,
 ) -> Bool {
   guard physical_equal(value.ledger, ledger) else { return false }
   @resources.original_keyed_inputs_lookup_dependents_retired(
@@ -303,7 +303,7 @@ pub fn row_captures_original_keyed_lookup_dependents_retired(
 // Immutable original query DATA only. Availability is a separate final fence.
 pub fn row_captured_input_requirement_at(
   value : RowCapturedInputs,
-  index : Int,
+  index : Int32,
 ) -> @planning.QueryRequirement? {
   guard row_captured_input_at(value, index) is Some(capture) &&
     capture.run.configuration is DirectConfiguration(configuration) else {
@@ -316,7 +316,7 @@ pub fn row_captured_input_requirement_at(
 pub fn borrow_row_captured_input_originals(
   captures : Array[RowCapturedInput],
   ledger : @resources.Ledger,
-  max_work : Int,
+  max_work : Int32,
 ) -> RowCapturedInputs? {
   guard snapshot_row_captured_inputs(captures, ledger, max_work) is Some(value) &&
     @resources.original_borrowed_captured_inputs_available(
@@ -333,7 +333,7 @@ pub fn borrow_row_captured_input_originals(
 pub fn retain_row_captured_input_originals(
   captures : Array[RowCapturedInput],
   ledger : @resources.Ledger,
-  max_work : Int,
+  max_work : Int32,
 ) -> RowCapturedInputs? {
   guard snapshot_row_captured_inputs(captures, ledger, max_work) is Some(value) &&
     @resources.original_captured_inputs_prefix_available(
@@ -349,7 +349,7 @@ pub fn retain_row_captured_input_originals(
 ///|
 pub fn row_captured_inputs_source_at(
   value : RowCapturedInputs,
-  index : Int,
+  index : Int32,
 ) -> @query.CapturedInputSource? {
   row_captured_inputs_source_current(value, index)
 }
@@ -360,7 +360,7 @@ pub fn row_captured_inputs_source_at(
 /// Other capture families keep their existing current-source projection.
 pub fn row_captured_inputs_source_same_original(
   value : RowCapturedInputs,
-  index : Int,
+  index : Int32,
   source : @query.CapturedInputSource,
 ) -> Bool {
   match value.captures.get(index) {
@@ -379,7 +379,7 @@ pub fn row_captured_inputs_source_same_original(
 // checks; this Source projection compares placement identity, not a new grant.
 fn row_captured_inputs_source_current(
   value : RowCapturedInputs,
-  index : Int,
+  index : Int32,
 ) -> @query.CapturedInputSource? {
   guard value.captures.get(index) is Some(captured) else { return None }
   guard captured.original is Live(capture) &&
@@ -456,7 +456,7 @@ fn row_captured_inputs_source_current(
 ///|
 pub fn row_captured_inputs_source_original_at(
   value : RowCapturedInputs,
-  index : Int,
+  index : Int32,
 ) -> @sourcequery.SourceAcquisition? {
   match value.captures.get(index) {
     Some(capture) => row_captured_input_source_original(capture)

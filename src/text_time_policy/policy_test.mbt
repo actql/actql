@@ -9,7 +9,9 @@ fn caps() -> @text_time_policy.Limits {
 }
 
 ///|
-fn read(text : String) -> Result[@text_time_policy.Policy, @text_time_policy.Issue] {
+fn read(
+  text : String,
+) -> Result[@text_time_policy.Policy, @text_time_policy.Issue] {
   let bytes = @utf8.encode(text)
   @text_time_policy.admit(bytes, "sha256:" + @sha.hex(bytes), caps())
 }
@@ -17,7 +19,11 @@ fn read(text : String) -> Result[@text_time_policy.Policy, @text_time_policy.Iss
 ///|
 test "text-time policy admits independent canonical identity and emits exact wire" {
   let expected = "sha256:5fac567c3a4cc4da2a9494a9fc7b0d2304157c3641100f73e752426e62c8d8c1"
-  let policy = @text_time_policy.admit(@utf8.encode(fixture()), expected, caps()).unwrap()
+  let policy = @text_time_policy.admit(
+    @utf8.encode(fixture()),
+    expected,
+    caps(),
+  ).unwrap()
   assert_eq(@text_time_policy.cid(policy), expected)
   for
     name in [
@@ -38,7 +44,9 @@ test "text-time policy admits independent canonical identity and emits exact wir
     new="\"max_replacements\":9007199254740991",
   )
   assert_eq(
-    @text_time_policy.ceiling_value(@text_time_policy.ceiling(read(maximum).unwrap(), "max_replacements").unwrap()),
+    @text_time_policy.ceiling_value(
+      @text_time_policy.ceiling(read(maximum).unwrap(), "max_replacements").unwrap(),
+    ),
     9007199254740991L,
   )
 }
@@ -98,7 +106,11 @@ test "noncanonical encodings are refused rather than repaired" {
     is Err(InvalidJson),
   )
   assert_true(
-    @text_time_policy.admit(@utf8.encode(fixture()), "sha256:" + "0".repeat(64), caps())
+    @text_time_policy.admit(
+      @utf8.encode(fixture()),
+      "sha256:" + "0".repeat(64),
+      caps(),
+    )
     is Err(IdentityMismatch),
   )
 }
@@ -119,9 +131,12 @@ test "policy budgets include exact canonical body and shallow scalar nodes" {
       { ..exact, max_nodes: 6, },
       { ..exact, max_depth: 0, },
     ] {
-    assert_true(@text_time_policy.admit(bytes, expected, limits) is Err(BudgetExceeded))
+    assert_true(
+      @text_time_policy.admit(bytes, expected, limits) is Err(BudgetExceeded),
+    )
   }
   assert_true(
-    @text_time_policy.admit(bytes, expected, { ..exact, max_nodes: -1, }) is Err(InvalidLimits),
+    @text_time_policy.admit(bytes, expected, { ..exact, max_nodes: -1, })
+    is Err(InvalidLimits),
   )
 }

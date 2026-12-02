@@ -5,7 +5,7 @@
 fn acquisition_prefix_input(
   output : CompletedOutput,
   sequence : GeneratedSequence,
-) -> Int? {
+) -> Int32? {
   let owner = generated_sequence_owner(sequence)
   guard !output.completion.readmitted &&
     completed_output_available(output) &&

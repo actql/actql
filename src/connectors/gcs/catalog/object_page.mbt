@@ -16,7 +16,7 @@ pub fn admit_object_metadata_page(
   bytes : Bytes,
   expected_bucket : String,
   expected_prefix : String,
-  max_items : Int,
+  max_items : Int32,
   limits : ObjectMetadataLimits,
 ) -> Result[ObjectMetadataPage, ObjectMetadataIssue] {
   if max_items < 0 {
@@ -79,7 +79,7 @@ pub fn admit_object_metadata_page(
 }
 
 ///|
-pub fn object_metadata_page_count(page : ObjectMetadataPage) -> Int {
+pub fn object_metadata_page_count(page : ObjectMetadataPage) -> Int32 {
   page.items.length()
 }
 
@@ -89,7 +89,7 @@ pub fn object_metadata_page_count(page : ObjectMetadataPage) -> Int {
 // for mutation: its original response is the whole list page, not object GET.
 pub fn object_metadata_page_at(
   page : ObjectMetadataPage,
-  index : Int,
+  index : Int32,
 ) -> ObjectMetadataFields? {
   if index < 0 || index >= page.items.length() {
     return None
@@ -118,8 +118,8 @@ pub fn object_metadata_page_response_sha256(
 // not the exported Value wire's $json envelope.
 pub fn object_metadata_page_row_json(
   page : ObjectMetadataPage,
-  index : Int,
-  max_bytes : Int,
+  index : Int32,
+  max_bytes : Int32,
   limits : ObjectMetadataLimits,
 ) -> Result[String, ObjectMetadataIssue] {
   guard object_metadata_page_at(page, index) is Some(fields) else {

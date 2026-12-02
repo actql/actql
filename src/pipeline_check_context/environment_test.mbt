@@ -1,6 +1,6 @@
 ///|
 fn snapshot_wire(
-  profile? : String = "{}",
+  profile~ : String = "{}",
 ) -> (@environment.WireEnvironment, @snapshot.EnvironmentSnapshot) {
   let prefix = "{\"command_contracts\":[],\"connector_capabilities\":[],\"connector_catalogs\":[],\"contract_registry\":[],"
   let suffix = "\"host_policy_profile\":{},\"mapping_contracts\":[],\"model_task_contracts\":[],\"schema_snapshots\":[{\"output_carrier\":\"relation\",\"schema\":{\"additional_properties\":false,\"fields\":{\"id\":{\"nullable\":false,\"type\":\"number\"}},\"nullable\":false,\"type\":\"object\"},\"source_ref\":\"source:local/first/a\",\"version\":\"actql-local-input-schema/0.1\"}],\"source_views\":[],\"version\":\"actql-check-environment/0.1\"}"
@@ -87,8 +87,15 @@ test "Program context retains snapshot coverage and discounts only exact source 
     max_text_bytes=1000000,
     max_local_input_nodes=100000,
   ).unwrap()
-  assert_true(physical_equal(@pipeline_check_context.environment_inputs(result), inputs))
-  assert_true(physical_equal(@pipeline_check_context.environment_snapshots(result), snapshots))
+  assert_true(
+    physical_equal(@pipeline_check_context.environment_inputs(result), inputs),
+  )
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.environment_snapshots(result),
+      snapshots,
+    ),
+  )
   let used = @pipeline_check_context.environment_usage(result)
   let before = @pipeline_check_context.input_usage(inputs)
   let evidence = @local_inputs.program_environment_usage(snapshots)

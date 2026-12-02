@@ -11,11 +11,11 @@ fn upload_request_limits() -> ObjectUploadLimits {
 
 ///|
 fn upload_request_binding(
-  prefix? : String = "in/",
-  permissions? : Array[String] = [
+  prefix~ : String = "in/",
+  permissions~ : Array[String] = [
     "storage.objects.create", "storage.objects.delete", "storage.objects.get",
   ],
-  limits? : ObjectUploadLimits = upload_request_limits(),
+  limits~ : ObjectUploadLimits = upload_request_limits(),
 ) -> ObjectUploadBinding {
   let collection = prepare_object_collection_binding(
     "project",
@@ -111,8 +111,8 @@ test "GCS upload metadata path is exact scoped DATA before any target I/O" {
 ///|
 fn upload_existing(
   binding : ObjectUploadBinding,
-  generation? : String = "9007199254740993",
-  metageneration? : String = "2",
+  generation~ : String = "9007199254740993",
+  metageneration~ : String = "2",
 ) -> ObjectUploadObservation {
   admit_object_upload_observation(
     binding,
@@ -137,7 +137,7 @@ fn upload_binary() -> Bytes {
 fn upload_request(
   binding : ObjectUploadBinding,
   before : ObjectUploadObservation,
-  overwrite? : Bool? = None,
+  overwrite~ : Bool? = None,
 ) -> Result[ObjectUploadRequest, ObjectUploadIssue] {
   prepare_object_multipart_upload(
     binding,

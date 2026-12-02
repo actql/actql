@@ -10,7 +10,7 @@ priv struct LocalHostSettings {
   sqlite_library : String
   signature_library : String
   ttl_ms : Double
-  record_limit : Int
+  record_limit : Int32
   snapshot_bytes : Int64
   installation_files : Array[String]
   source_file : String?
@@ -188,7 +188,7 @@ fn local_model_http_installation_selections(
 ///|
 // The actual Journal policy uses the existing Int count representation. This
 // conversion grants no storage and does not reserve future record capacity.
-fn local_host_journal_record_limit(records : Int64) -> Int? {
+fn local_host_journal_record_limit(records : Int64) -> Int32? {
   @local_values.client_local_operator_journal_record_limit(records)
 }
 
@@ -368,9 +368,9 @@ fn execute_native_local_adoption(
   matches : @argparse.Matches,
   operation : String,
   child : @argparse.Matches,
-  preparation? : LocalCommandPreparationOriginal? = None,
-  preparation_runtime? : LocalPackagedRuntime? = None,
-  configuration_original? : (String, LocalHostSettings)? = None,
+  preparation~ : LocalCommandPreparationOriginal? = None,
+  preparation_runtime~ : LocalPackagedRuntime? = None,
+  configuration_original~ : (String, LocalHostSettings)? = None,
 ) -> String raise ClientStop {
   native_timing_begin(12)
   defer native_timing_end(12)
@@ -452,7 +452,7 @@ fn execute_native_local_adoption(
     let add_host = settings.initial_host_signing is Some(_) &&
       !installed.contains("host.json")
     let count = installed.length() + 2 + (if add_host { 1 } else { 0 })
-    let allowed = Int::min(
+    let allowed = Int32::min(
       @run_host.client_local_model_configuration_file_limit(models.length()),
       count - (if host_file { 1 } else { 0 }),
     )
@@ -590,7 +590,7 @@ fn local_submission_lookup(
   crypto : @local_crypto.Library,
   input_root : String,
   child : @argparse.Matches,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> String raise ClientStop {
   local_submission_lookup_selected(
     host,
@@ -611,7 +611,7 @@ fn local_request_lookup(
   settings : LocalHostSettings,
   crypto : @local_crypto.Library,
   child : @argparse.Matches,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> String raise ClientStop {
   if capture is Some(original) {
     let scope = local_host_result(
@@ -673,7 +673,7 @@ fn local_submission_lookup_selected(
   settings : LocalHostSettings,
   crypto : @local_crypto.Library,
   select_reference : () -> @local_host.NativeClientSubmissionReference raise ClientStop,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> String raise ClientStop {
   let authorized = match capture {
     Some(original) =>
@@ -766,7 +766,7 @@ fn local_submission_lookup_reply(
   reference : @local_host.NativeClientSubmissionReference,
   scope : String,
   observed : @local_host.NativeClientSubmittedIntentLookup,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
+  capture~ : @local_host.NativeLocalJournalCapture? = None,
 ) -> String raise ClientStop {
   let reference_json = @json.parse(
     @local_host.native_client_submission_reference_wire(reference),

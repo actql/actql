@@ -2,10 +2,10 @@
 // Real checked file-content Source declaration with content_ref Carrier DATA.
 // No Native read profile or provider/Store success is manufactured here.
 fn generic_file_effect_fixture(
-  whole? : Bool = false,
-  lookup_bytes? : Int = 32768,
-  installed_rows? : Bool = false,
-  whole_request? : Bool = false,
+  whole~ : Bool = false,
+  lookup_bytes~ : Int32 = 32768,
+  installed_rows~ : Bool = false,
+  whole_request~ : Bool = false,
 ) -> (
   PreparedClientEffectComputation,
   ClientKeyedAcquisition,

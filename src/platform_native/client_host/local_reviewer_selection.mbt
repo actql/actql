@@ -37,7 +37,7 @@ fn[T] local_reviewer_decoded(
 fn local_reviewer_text(
   fields : @decode.ObjectView,
   key : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> String raise LocalReviewerSelectionStop {
   let value = local_reviewer_decoded(
     @decode.text(local_reviewer_decoded(@decode.required(fields, key))),

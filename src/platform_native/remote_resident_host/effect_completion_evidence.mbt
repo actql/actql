@@ -25,7 +25,7 @@ pub fn ResidentEffectReviewRetention::original_completion_evidence(
   request : @host.ClientRequestIdentity,
   run_definition : @publication.PublicationContract,
   current : () -> Bool,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[
   ResidentOriginalEffectCompletionEvidence,
   ResidentEffectReviewRetentionIssue,

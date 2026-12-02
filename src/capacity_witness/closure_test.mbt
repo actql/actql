@@ -66,4 +66,4 @@ fn bad_graph_fixtures() -> Array[@capacity_witness.WireWitness] {
 }
 
 ///|
-let graph_references : Int = 20
+let graph_references : Int32 = 20

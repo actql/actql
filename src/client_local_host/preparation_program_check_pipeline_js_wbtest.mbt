@@ -1,10 +1,10 @@
 ///|
 fn registration_pipeline_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
 ) raise {
   let (parent, owner, source, input) = registration_parent_fixture(current~)
   prepare_program_check_source_registration(owner, source)
@@ -149,10 +149,7 @@ test "same parent funds both pipeline quote and original Stage arrays without re
       Ok((before.0 + quote.1, before.1 + quote.1)),
     )
     assert_true(
-      physical_equal(
-        take_program_check_source_registration(owner),
-        original,
-      ),
+      physical_equal(take_program_check_source_registration(owner), original),
     )
     clear_program_check_preparation(owner)
     assert_true(
@@ -188,7 +185,8 @@ test "pipeline funding keeps original custody when current stops between quote a
   action.val = Some(() => {
     if (Ok(clear_program_check_preparation(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase) {
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
     if (Ok(prepare_program_check_source_pipeline(owner)) catch {
@@ -198,8 +196,9 @@ test "pipeline funding keeps original custody when current stops between quote a
       flags.val += 2
     }
     if (Ok(take_program_check_source_registration(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase) {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })

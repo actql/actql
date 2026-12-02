@@ -2,14 +2,14 @@
 #export_name("notionProjectUserList")
 pub fn notion_project_user_list(
   body : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_cursor_bytes : Int,
-  max_identity_bytes : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_cursor_bytes : Int32,
+  max_identity_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
 ) -> Result[@catalog.NotionUserListPage, @catalog.NotionUserListIssue] {
   @catalog.project_notion_user_list(body, {
     max_bytes,
@@ -28,9 +28,9 @@ pub fn notion_project_user_list(
 pub fn notion_user_list_rows_wire(
   page : @catalog.NotionUserListPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.NotionUserListIssue] {
   @catalog.notion_user_list_rows_wire(
     page, names, max_bytes, max_nodes, max_depth,
@@ -41,9 +41,9 @@ pub fn notion_user_list_rows_wire(
 #export_name("notionUserListMetadataJson")
 pub fn notion_user_list_metadata_json(
   page : @catalog.NotionUserListPage,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.NotionUserListIssue] {
   @catalog.notion_user_list_metadata_wire(page, max_bytes, max_nodes, max_depth)
 }
@@ -54,10 +54,10 @@ pub fn notion_user_list_metadata_json(
 #export_name("notionUserListMetadata")
 pub fn notion_user_list_metadata(
   page : @catalog.NotionUserListPage,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Result[(Int, Bool, String), @catalog.NotionUserListIssue] {
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[(Int32, Bool, String), @catalog.NotionUserListIssue] {
   @catalog.notion_user_list_checked_metadata(
     page, max_bytes, max_nodes, max_depth,
   ).map(metadata => {
@@ -78,9 +78,9 @@ pub fn notion_user_list_column_names() -> Array[String] {
 ///|
 #export_name("notionUserListSchemaWire")
 pub fn notion_user_list_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.NotionUserListIssue] {
   @catalog.notion_user_list_schema_wire(max_bytes, max_nodes, max_depth)
 }
@@ -96,7 +96,7 @@ pub fn notion_user_list_ids(
 ///|
 #export_name("notionUserListPrepareIdentityProgress")
 pub fn notion_user_list_prepare_identity_progress(
-  max_rows : Int,
+  max_rows : Int32,
 ) -> Result[
   @catalog.NotionUserListIdentityProgress,
   @catalog.NotionUserListIssue,

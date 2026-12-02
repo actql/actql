@@ -42,9 +42,18 @@ test "decimal diagnostics check syntax before spelling before range" {
     assert_eq(@decode_scalar.read_decimal_int64(text), Err(NonCanonical))
   }
   // The caller owns an input-size bound; classification does not truncate text.
-  assert_eq(@decode_scalar.read_decimal_int64("9".repeat(10000) + "x"), Err(InvalidSyntax))
-  assert_eq(@decode_scalar.read_decimal_int64("0".repeat(10000)), Err(NonCanonical))
-  assert_eq(@decode_scalar.read_decimal_int64("9".repeat(10000)), Err(RangeExceeded))
+  assert_eq(
+    @decode_scalar.read_decimal_int64("9".repeat(10000) + "x"),
+    Err(InvalidSyntax),
+  )
+  assert_eq(
+    @decode_scalar.read_decimal_int64("0".repeat(10000)),
+    Err(NonCanonical),
+  )
+  assert_eq(
+    @decode_scalar.read_decimal_int64("9".repeat(10000)),
+    Err(RangeExceeded),
+  )
 }
 
 ///|
@@ -69,8 +78,14 @@ test "binary64 narrowing checks exact Int32 and safe-integer boundaries" {
     ] {
     assert_eq(@decode_scalar.read_int32(number), None)
   }
-  assert_eq(@decode_scalar.read_safe_integer(-9007199254740991.0), Some(-9007199254740991L))
-  assert_eq(@decode_scalar.read_safe_integer(9007199254740991.0), Some(9007199254740991L))
+  assert_eq(
+    @decode_scalar.read_safe_integer(-9007199254740991.0),
+    Some(-9007199254740991L),
+  )
+  assert_eq(
+    @decode_scalar.read_safe_integer(9007199254740991.0),
+    Some(9007199254740991L),
+  )
   assert_eq(@decode_scalar.read_safe_integer(-0.0), Some(0L))
   for
     number in [

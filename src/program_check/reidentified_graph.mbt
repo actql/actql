@@ -1,7 +1,7 @@
 ///|
 priv struct ProofConversionFrame {
   original : @step_bounds.StepBound
-  mut next : Int
+  mut next : Int32
   inputs : Array[ReidentifiedStep]
   graph_inputs : Array[ReidentifiedGraphInput]
 }
@@ -14,7 +14,7 @@ fn reidentify_step_graph(
   units : Array[BuiltUnit],
   root : @step_bounds.StepBound,
   budget : IdentityBudget,
-  conversion? : ProofConversion? = None,
+  conversion~ : ProofConversion? = None,
 ) -> ReidentifiedStep raise UnitBuildFailure {
   let remaining = IdentityBudget::{ ..budget, }
   let session = match conversion {

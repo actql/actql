@@ -13,7 +13,9 @@ test "BY NAME ON list is copied and SQL chain spelling comes from its first list
     ])
     columns.clear()
     assert_eq(
-      @query_syntax.set_part_at(query, index).unwrap().by_name_columns.unwrap().length(),
+      @query_syntax.set_part_at(query, index).unwrap().by_name_columns
+      .unwrap()
+      .length(),
       2,
     )
   }
@@ -28,6 +30,9 @@ test "BY NAME ON rejects non-identifier empty and mixed lists" {
       "SELECT 1 AS x UNION ALL BY NAME ON (x) SELECT 2 AS x UNION ALL BY NAME SELECT 3 AS x",
       "SELECT 1 AS x, 2 AS y UNION ALL BY NAME ON (x,y) SELECT 3 AS x,4 AS y UNION ALL BY NAME ON (y,x) SELECT 5 AS x,6 AS y",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

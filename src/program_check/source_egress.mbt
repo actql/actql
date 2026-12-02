@@ -14,7 +14,7 @@ pub(all) enum SourceEgressAxis {
 }
 
 ///|
-pub fn source_egress_axis_count(value : SourceExecution) -> Int {
+pub fn source_egress_axis_count(value : SourceExecution) -> Int32 {
   match value.kind {
     RequestEgress | KeyedEgress(_) => 8
     _ => 0
@@ -24,7 +24,7 @@ pub fn source_egress_axis_count(value : SourceExecution) -> Int {
 ///|
 pub fn source_egress_axis_at(
   value : SourceExecution,
-  index : Int,
+  index : Int32,
 ) -> SourceEgressAxis? {
   if source_egress_axis_count(value) == 0 {
     return None
@@ -45,7 +45,7 @@ pub fn source_egress_axis_at(
 ///|
 /// Static authored fields only. KeyedEgress additionally retains the exact
 /// correlation producer through KeyedExecution; those values do not exist yet.
-pub fn source_egress_field_count(value : SourceExecution) -> Int {
+pub fn source_egress_field_count(value : SourceExecution) -> Int32 {
   if source_egress_axis_count(value) == 0 {
     return 0
   }
@@ -60,7 +60,7 @@ pub fn source_egress_field_count(value : SourceExecution) -> Int {
 ///|
 pub fn source_egress_field_at(
   value : SourceExecution,
-  index : Int,
+  index : Int32,
 ) -> @sourceviews.ParameterizedRequestField? {
   if source_egress_axis_count(value) == 0 {
     return None

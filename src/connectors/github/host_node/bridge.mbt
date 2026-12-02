@@ -86,7 +86,7 @@ pub fn github_api_version() -> String {
 /// Classify a non-success status with its declared header observation.
 #export_name("githubClassifyFailureJson")
 pub fn github_classify_failure_json(
-  status : Int,
+  status : Int32,
   names : Array[String],
   values : Array[String],
 ) -> String {
@@ -123,10 +123,10 @@ pub fn github_rate_limit_basis_json(
 #export_name("githubIssuePageJson")
 pub fn github_issue_page_json(
   body : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
 ) -> String {
   let json : Json = match
     @catalog.project_issue_page(body, {
@@ -167,7 +167,7 @@ fn issue_list_locator_json(locator : @catalog.NextPage) -> Json {
 pub fn github_issue_list_start_json(
   owner : String,
   repository : String,
-  page_size : Int,
+  page_size : Int32,
 ) -> String {
   let value : Json = match
     @catalog.issue_list_start(owner, repository, page_size) {
@@ -194,8 +194,8 @@ pub fn github_next_page_json(
   link : String,
   origin : String,
   path : String,
-  page : Int,
-  max_locator_units : Int,
+  page : Int32,
+  max_locator_units : Int32,
 ) -> String {
   let observed = if has_link { Some(link) } else { None }
   let json : Json = match
@@ -252,9 +252,9 @@ pub fn github_add_comment_request_json(
 #export_name("githubCommentSubjectJson")
 pub fn github_comment_subject_json(
   body : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   subject_id : String,
   expected_node_id : String,
   expected_database_id : Double,
@@ -287,13 +287,13 @@ pub fn github_comment_subject_json(
 /// `{"outcome": "Rejected", "type": "..."}` or `{"outcome": "Unknown"}`.
 #export_name("githubCommentOutcomeJson")
 pub fn github_comment_outcome_json(
-  status : Int,
+  status : Int32,
   names : Array[String],
   values : Array[String],
   body : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   subject_id : String,
 ) -> String {
   guard headers_of(names, values) is Some(headers) else {
@@ -383,7 +383,7 @@ pub fn github_record_graphql_outer_cursor(
 #export_name("githubIssuesRequestJson")
 pub fn github_issues_request_json(
   node_id : String,
-  first : Int,
+  first : Int32,
   has_after : Bool,
   after : String,
   state : String,
@@ -424,10 +424,10 @@ pub fn github_issues_request_json(
 #export_name("githubIssuesPageJson")
 pub fn github_issues_page_json(
   body : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
   expected_node_id : String,
   expected_database_id : Double,
   expected_name_with_owner : String,
@@ -454,7 +454,10 @@ pub fn github_issues_page_json(
 ///|
 /// Project a publication lookup: `{"repository": {...}}` or `{"refused": ...}`.
 #export_name("githubRepositoryResponseJson")
-pub fn github_repository_response_json(body : Bytes, max_bytes : Int) -> String {
+pub fn github_repository_response_json(
+  body : Bytes,
+  max_bytes : Int32,
+) -> String {
   let json : Json = match
     @catalog.project_repository_response(body, {
       max_bytes,

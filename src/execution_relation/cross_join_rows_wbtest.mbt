@@ -2,7 +2,7 @@
 fn cross_join_generated(
   left : String,
   right : String,
-  options? : String = "",
+  options~ : String = "",
 ) -> GeneratedSequence raise {
   let owner = bound_pipeline(
     "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false}},\"rows\":" +

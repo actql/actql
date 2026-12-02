@@ -206,7 +206,10 @@ test "aggregate parameter order preserves DISTINCT scope and numeric ordinal ref
     is Err(InvalidContext),
   )
   assert_true(
-    @query_program.compile(query, context, { ..construction_limits(), max_expression_work: 1, })
+    @query_program.compile(query, context, {
+      ..construction_limits(),
+      max_expression_work: 1,
+    })
     is Err(Expression({ issue: WorkLimit, .. })),
   )
 }

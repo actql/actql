@@ -20,17 +20,17 @@ pub enum Milliseconds {
 
 ///|
 pub(all) struct Limits {
-  max_nodes : Int
-  max_depth : Int
-  max_text_bytes : Int
-  max_work : Int
+  max_nodes : Int32
+  max_depth : Int32
+  max_text_bytes : Int32
+  max_work : Int32
 }
 
 ///|
 pub(all) struct Usage {
-  nodes : Int
-  text_bytes : Int
-  work : Int
+  nodes : Int32
+  text_bytes : Int32
+  work : Int32
 }
 
 ///|
@@ -69,9 +69,9 @@ struct Options {
 ///|
 priv struct Budget {
   limits : Limits
-  mut nodes : Int
-  mut text : Int
-  mut work : Int
+  mut nodes : Int32
+  mut text : Int32
+  mut work : Int32
 }
 
 ///|
@@ -97,7 +97,7 @@ fn charge(b : Budget, c : @decode.Cursor, text : String) -> Unit raise Stop {
 }
 
 ///|
-fn spend(b : Budget, c : @decode.Cursor, n : Int) -> Unit raise Stop {
+fn spend(b : Budget, c : @decode.Cursor, n : Int32) -> Unit raise Stop {
   if n > b.work {
     fail(c, BudgetExceeded)
   }

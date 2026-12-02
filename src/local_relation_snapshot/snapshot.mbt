@@ -3,9 +3,9 @@ let snapshot_reference_field : String = "source_ref"
 
 ///|
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -42,8 +42,8 @@ struct Snapshot {
   scores : Array[(String, ScoreDeclaration)]?
   score_source : @decode.Cursor?
   cid : String
-  bytes : Int
-  nodes : Int
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -349,6 +349,6 @@ pub fn cid(v : Snapshot) -> String {
 }
 
 ///|
-pub fn usage(v : Snapshot) -> (Int, Int) {
+pub fn usage(v : Snapshot) -> (Int32, Int32) {
   (v.bytes, v.nodes)
 }

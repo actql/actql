@@ -4,8 +4,8 @@
 struct SnapshotHeader {
   nodes : @decode.Cursor
   edges : @decode.Cursor
-  node_count : Int
-  edge_count : Int
+  node_count : Int32
+  edge_count : Int32
 }
 
 ///|
@@ -54,21 +54,21 @@ pub fn read_header(
 }
 
 ///|
-pub fn header_node_count(value : SnapshotHeader) -> Int {
+pub fn header_node_count(value : SnapshotHeader) -> Int32 {
   value.node_count
 }
 
 ///|
-pub fn header_edge_count(value : SnapshotHeader) -> Int {
+pub fn header_edge_count(value : SnapshotHeader) -> Int32 {
   value.edge_count
 }
 
 ///|
-pub fn header_node_at(value : SnapshotHeader, index : Int) -> @decode.Cursor? {
+pub fn header_node_at(value : SnapshotHeader, index : Int32) -> @decode.Cursor? {
   @decode.element_at(value.nodes, index)
 }
 
 ///|
-pub fn header_edge_at(value : SnapshotHeader, index : Int) -> @decode.Cursor? {
+pub fn header_edge_at(value : SnapshotHeader, index : Int32) -> @decode.Cursor? {
   @decode.element_at(value.edges, index)
 }

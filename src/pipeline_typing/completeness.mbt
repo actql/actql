@@ -125,7 +125,7 @@ pub fn completeness_scope(v : CompletenessRequirement) -> CompletenessScope {
 
 ///|
 /// Direct edges only: no recursive walk, copied table or proof discharge.
-pub fn completeness_dependency_count(v : CompletenessRequirement) -> Int {
+pub fn completeness_dependency_count(v : CompletenessRequirement) -> Int32 {
   match v.target {
     Step(i) => input_occurrence_count(v.pipeline.steps[i])
     Input(i) => if v.pipeline.produced_inputs[i] is Some(_) { 1 } else { 0 }
@@ -137,7 +137,7 @@ pub fn completeness_dependency_count(v : CompletenessRequirement) -> Int {
 /// right-side absence/membership inputs and repeated references.
 pub fn completeness_dependency_at(
   v : CompletenessRequirement,
-  index : Int,
+  index : Int32,
 ) -> CompletenessDependency? {
   match v.target {
     Step(i) =>

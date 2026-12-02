@@ -380,7 +380,8 @@ pub fn[I] prepare_request_portable_model_artifact(
       manifests,
       compilation_limits,
       reserve_invocation_metadata=false,
-    ) |> ignore
+    )
+    |> ignore
   } else {
     prepare_request_models_compilation_owned(
       owner,
@@ -390,7 +391,8 @@ pub fn[I] prepare_request_portable_model_artifact(
       manifests,
       compilation_limits,
       reserve_invocation_metadata=false,
-    ) |> ignore
+    )
+    |> ignore
   }
 }
 
@@ -427,10 +429,10 @@ pub fn[I] prepare_request_model_source_free_plan(
   model_limits : @resources.LedgerLimits,
   read_retained_bytes : Int64,
   read_execution_bytes : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  bootstrap? : (Int64, Int64)? = None,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  bootstrap~ : (Int64, Int64)? = None,
 ) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue] {
   guard request_model_module_invocation_matches(
       owner.phase,
@@ -497,10 +499,10 @@ pub fn[I] prepare_request_node_model_source_free_plan(
   runtime_artifact_cid : String,
   layout_artifact_cid : String,
   probability : @environment.DecisionProbabilityProfile?,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  bootstrap? : (Int64, Int64)? = None,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  bootstrap~ : (Int64, Int64)? = None,
 ) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue] {
   match
     @publication_host.check_client_node_model_preparation_layout(
@@ -547,10 +549,10 @@ pub fn[I] prepare_request_model_capture_plan(
   model_limits : @resources.LedgerLimits,
   read_retained_bytes : Int64,
   read_execution_bytes : Int64,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  bootstrap? : (Int64, Int64)? = None,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  bootstrap~ : (Int64, Int64)? = None,
 ) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue] {
   guard request_model_module_invocation_matches(
       owner.phase,
@@ -615,10 +617,10 @@ pub fn[I] prepare_request_node_model_capture_plan(
   runtime_artifact_cid : String,
   layout_artifact_cid : String,
   probability : @environment.DecisionProbabilityProfile?,
-  max_reservations : Int,
-  max_holdings : Int,
-  max_delegations : Int,
-  bootstrap? : (Int64, Int64)? = None,
+  max_reservations : Int32,
+  max_holdings : Int32,
+  max_delegations : Int32,
+  bootstrap~ : (Int64, Int64)? = None,
 ) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue] {
   match
     @publication_host.check_client_node_model_preparation_layout(
@@ -743,7 +745,7 @@ pub fn[I] prepare_request_model_read_scope(
   owner : ClientRequestPreparation[I],
   input : I,
   plan : ClientInstalledManagedModelPlan,
-  quantity_limits? : @resources.QuantityAmounts? = None,
+  quantity_limits~ : @resources.QuantityAmounts? = None,
 ) -> Result[
   @publication_host.ClientModelReadScope,
   ClientInstalledManagedRunIssue,
@@ -789,7 +791,7 @@ fn[I, T] prepare_request_model_read_scopes_owned(
     @resources.Ledger,
     @resources.OriginalLedgerIdentity,
   ) -> Result[T, @publication_host.ClientModelReadPreparationIssue],
-  fund_run? : (() -> Result[Unit, ClientInstalledManagedRunIssue])? = None,
+  fund_run~ : (() -> Result[Unit, ClientInstalledManagedRunIssue])? = None,
 ) -> Result[T, ClientInstalledManagedRunIssue] {
   // A mixed module carries the same already constructed prefix, not a
   // successful quote or a Model Scope standing in for Content retention.
@@ -947,7 +949,7 @@ fn[I, T] prepare_request_model_read_scopes_owned(
             input,
             r,
             e,
-            Int::max(request_preparation_borrow_limit, plan.max_reservations),
+            Int32::max(request_preparation_borrow_limit, plan.max_reservations),
             plan.max_holdings,
             plan.max_delegations,
           ) {
@@ -1042,7 +1044,7 @@ pub fn[I] begin_request_model_managed_run(
   owner : ClientRequestPreparation[I],
   request : @publication_host.ClientRequestIdentity,
   scope : @publication_host.ClientModelReadScope,
-  scopes? : Array[@publication_host.ClientModelReadScope]? = None,
+  scopes~ : Array[@publication_host.ClientModelReadScope]? = None,
 ) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue] {
   guard !owner.debug_plan_read &&
     owner.phase == ProgramBodyReady &&

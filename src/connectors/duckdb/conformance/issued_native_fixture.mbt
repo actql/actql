@@ -21,7 +21,7 @@ pub fn issued_native_create(
   query_json : String,
   evidence_json : String,
   two_receipt_json : String,
-  output_rows : Int,
+  output_rows : Int32,
   verify : (@duckdb_query.DuckDBNativeAttempt) -> Bool,
 ) -> IssuedNativeFixture {
   issued_native_create_impl(
@@ -40,9 +40,9 @@ fn issued_native_create_impl(
   query_json : String,
   evidence_json : String,
   two_receipt_json : String,
-  output_rows : Int,
+  output_rows : Int32,
   verify : (@duckdb_query.DuckDBNativeAttempt) -> Bool,
-  checked_override? : @program_check.CheckedProgram? = None,
+  checked_override~ : @program_check.CheckedProgram? = None,
 ) -> IssuedNativeFixture {
   try {
     let (preparation, owner) = issued_fixture_preparation(
@@ -206,7 +206,7 @@ pub fn issued_native_configuration(
 pub fn issued_native_consume_output(
   value : IssuedNativeFixture,
   output : @execution.CompletedOutput,
-  max_rows : Int,
+  max_rows : Int32,
 ) -> String {
   guard @execution.bind_completed_input(
       @execution.generated_sequence_owner(value.consumer),
@@ -269,7 +269,7 @@ pub fn issued_native_retained_input(
 pub fn issued_native_bind(
   value : IssuedNativeFixture,
   observation : @duckdb_query.DuckDBNativeObservation,
-  rows : Int,
+  rows : Int32,
 ) -> String {
   guard @acquisition_host.bind_native_host_input(
       value.host,
@@ -329,7 +329,7 @@ pub fn issued_native_attempt(
 
 ///|
 #export_name("issuedNativeSql")
-pub fn issued_native_sql(value : IssuedNativeFixture, kind : Int) -> String {
+pub fn issued_native_sql(value : IssuedNativeFixture, kind : Int32) -> String {
   match kind {
     0 => @duckdb.native_scan_metadata_sql(value.scan)
     1 => @duckdb.native_scan_sql(value.scan)
@@ -341,7 +341,7 @@ pub fn issued_native_sql(value : IssuedNativeFixture, kind : Int) -> String {
 #export_name("issuedNativeParameter")
 pub fn issued_native_parameter(
   value : IssuedNativeFixture,
-  index : Int,
+  index : Int32,
 ) -> String {
   try {
     let parameter = if index < 2 {
@@ -361,7 +361,7 @@ pub fn issued_native_parameter(
 #export_name("issuedNativeMetadata")
 pub fn issued_native_metadata(
   value : IssuedNativeFixture,
-  rows : Int,
+  rows : Int32,
   names : String,
   data : String,
 ) -> Bool {
@@ -394,7 +394,7 @@ pub fn issued_native_begin(
 #export_name("issuedNativeAccept")
 pub fn issued_native_accept(
   value : IssuedNativeFixture,
-  rows : Int,
+  rows : Int32,
   data : String,
 ) -> Bool {
   @acquisition_host.accept_native_host_chunk(value.host, rows, columns(data))
@@ -411,7 +411,7 @@ pub fn issued_native_finish(value : IssuedNativeFixture) -> Bool {
 #export_name("issuedNativeComplete")
 pub fn issued_native_complete(
   value : IssuedNativeFixture,
-  artifact_bytes : Int,
+  artifact_bytes : Int32,
 ) -> Bool {
   guard @acquisition_host.complete_native_host(value.host, {
       demand: issued_native_measure_limits(),
@@ -474,7 +474,7 @@ pub fn issued_native_verify(value : IssuedNativeFixture) -> Bool {
 #export_name("issuedNativeMaterialize")
 pub fn issued_native_materialize(
   value : IssuedNativeFixture,
-  max_rows : Int,
+  max_rows : Int32,
 ) -> String {
   guard value.observation is Some(observation) else { return "null" }
   guard @acquisition_host.native_host_output(

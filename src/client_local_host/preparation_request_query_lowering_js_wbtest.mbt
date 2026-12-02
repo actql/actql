@@ -1,6 +1,6 @@
 ///|
 fn request_query_publication_fixture(
-  numeric_profile_cid? : String? = None,
+  numeric_profile_cid~ : String? = None,
 ) -> (
   @checked.CheckEnvironment,
   @source_publication.PreparedPublishedQueryEnvironment,
@@ -53,12 +53,12 @@ test "Request original Query lowers once and hands the same Program and Catalog 
     let query = parse_request_query_syntax(parent, input, document, format)
     action.val = Some(() => {
       if (Ok(
-        lower_request_published_query(
+          lower_request_published_query(
             parent, input, publication, environment, declarations,
           ),
-      ) catch {
-        issue => Err(issue)
-      })
+        ) catch {
+          issue => Err(issue)
+        })
         is Err(Request(WrongPhase)) {
         flags.val += 1
       }
@@ -232,7 +232,13 @@ test "Request query lowerer keeps original quote through short grows and typed l
   |> ignore
   assert_true(
     (Ok(
-      lower_request_published_query(parent, input, publication, environment, None),
+      lower_request_published_query(
+        parent,
+        input,
+        publication,
+        environment,
+        None,
+      ),
     ) catch {
       issue => Err(issue)
     })
@@ -243,7 +249,13 @@ test "Request query lowerer keeps original quote through short grows and typed l
   )
   assert_true(
     (Ok(
-      lower_request_published_query(parent, input, publication, environment, None),
+      lower_request_published_query(
+        parent,
+        input,
+        publication,
+        environment,
+        None,
+      ),
     ) catch {
       issue => Err(issue)
     })
@@ -305,8 +317,7 @@ test "Request lowered SQL keeps its original checker compiler Plan and Run throu
   prepare_program_check_carriers(child) |> ignore
   prepare_program_check_requests(child) |> ignore
   reconcile_program_check_requests(child)
-  guard finish_program_check_preparation(child)
-    is @checked.Checked(checked) else {
+  guard finish_program_check_preparation(child) is @checked.Checked(checked) else {
     fail("the original bound SQL must finish its existing checker")
   }
   assert_true(physical_equal(@checked.checked_source_program(checked), program))
@@ -321,10 +332,14 @@ test "Request lowered SQL keeps its original checker compiler Plan and Run throu
     ),
   )
   assert_true(
-    (Ok(compile_program_check_preparation(
-      child,
-      @publication_host.client_standard_program_preparation_limits(),
-    )) catch { issue => Err(issue) })
+    (Ok(
+      compile_program_check_preparation(
+        child,
+        @publication_host.client_standard_program_preparation_limits(),
+      ),
+    ) catch {
+      issue => Err(issue)
+    })
     is Err(WrongPhase),
   )
   reserve_request_program_plan(parent, input).unwrap()
@@ -391,8 +406,7 @@ test "source-free SQL keeps loose runtime maxima and refuses actual task allocat
       client_local_resource_policy(),
     ).unwrap()
     reserve_request_snapshot(parent, input, 1000L, 1000L).unwrap()
-    parse_request_query_syntax(parent, input, query, @frontend.Sql)
-    |> ignore
+    parse_request_query_syntax(parent, input, query, @frontend.Sql) |> ignore
     lower_request_published_query(
       parent,
       input,

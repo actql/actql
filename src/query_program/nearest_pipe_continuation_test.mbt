@@ -23,7 +23,7 @@ fn nearest_continuation_checked(text : String) -> @program.Program raise {
             @debug.to_string(failure.kind),
           )
         Source(
-          SourceView(Program(Program(Order(stage, PipelineOrder(failure)))))
+          SourceView(Program(Program(Order(stage, PipelineOrder(failure))))),
         ) =>
           fail(
             "nearest prefix order stage \{stage}: " +

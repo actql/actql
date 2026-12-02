@@ -32,7 +32,9 @@ test "operation orchestration rejects missing and foreign profile material at it
     @pipeline_check_context.operation_lexical_cells(lexical),
   )
   assert_true(
-    @pipeline_check_context.resolve_program_operations(calendar_identity, limits)
+    @pipeline_check_context.resolve_program_operations(
+      calendar_identity, limits,
+    )
     is Err(Calendar(MissingArtifact(_))),
   )
   assert_true(
@@ -49,6 +51,9 @@ test "operation orchestration rejects missing and foreign profile material at it
       { ..limits, max_requirements: -1, },
       { ..limits, max_resolutions: -1, },
     ] {
-    assert_true(@pipeline_check_context.resolve_program_operations(identity, cap) is Err(InvalidLimits))
+    assert_true(
+      @pipeline_check_context.resolve_program_operations(identity, cap)
+      is Err(InvalidLimits),
+    )
   }
 }

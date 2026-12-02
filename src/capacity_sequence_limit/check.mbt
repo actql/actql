@@ -17,8 +17,8 @@ pub(all) enum Issue {
   MissingLimit(Scope)
   SubjectMismatch(Scope)
   WrongEnforcement(Scope)
-  UnsupportedCandidate(Scope, Int)
-  CandidateScopeMismatch(Scope, Int)
+  UnsupportedCandidate(Scope, Int32)
+  CandidateScopeMismatch(Scope, Int32)
   ForeignGuardOwner
   MissingGuard(Scope)
 }
@@ -27,17 +27,17 @@ pub(all) enum Issue {
 /// Local consumer association, not Host authority or runtime enforcement.
 struct SequenceLimits {
   pipeline : @pipeline.CheckedPipeline
-  step : Int
+  step : Int32
   sources : @host.HostSources
   policy : @policy.Policy
   matches : @wire.LimitClaim
   output : @wire.LimitClaim
-  match_index : Int
-  output_index : Int
-  work : Int
+  match_index : Int32
+  output_index : Int32
+  work : Int32
   guards : @pipeline.BoundAuthorGuards?
-  match_guard : Int?
-  output_guard : Int?
+  match_guard : Int32?
+  output_guard : Int32?
 }
 
 ///|
@@ -45,12 +45,12 @@ struct SequenceLimits {
 /// Authored guards fail explicitly until their source identity can be bound.
 pub fn check_host_limits(
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
+  step : Int32,
   sources : @host.HostSources,
   policy : @policy.Policy,
-  match_index : Int,
-  output_index : Int,
-  max_work~ : Int,
+  match_index : Int32,
+  output_index : Int32,
+  max_work~ : Int32,
 ) -> Result[SequenceLimits, Issue] {
   check_limits(
     pipeline,
@@ -69,13 +69,13 @@ pub fn check_host_limits(
 /// persistent authored witnesses require the enclosing Unit identity.
 pub fn check_bound_limits(
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
+  step : Int32,
   sources : @host.HostSources,
   policy : @policy.Policy,
-  match_index : Int,
-  output_index : Int,
+  match_index : Int32,
+  output_index : Int32,
   guards : @pipeline.BoundAuthorGuards,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[SequenceLimits, Issue] {
   check_limits(
     pipeline,
@@ -92,13 +92,13 @@ pub fn check_bound_limits(
 ///|
 fn check_limits(
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
+  step : Int32,
   sources : @host.HostSources,
   policy : @policy.Policy,
-  match_index : Int,
-  output_index : Int,
+  match_index : Int32,
+  output_index : Int32,
   guards : @pipeline.BoundAuthorGuards?,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[SequenceLimits, Issue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -216,7 +216,7 @@ pub fn checked_pipeline(v : SequenceLimits) -> @pipeline.CheckedPipeline {
 }
 
 ///|
-pub fn checked_step(v : SequenceLimits) -> Int {
+pub fn checked_step(v : SequenceLimits) -> Int32 {
   v.step
 }
 
@@ -246,7 +246,7 @@ pub fn bound_guards(v : SequenceLimits) -> @pipeline.BoundAuthorGuards? {
 }
 
 ///|
-pub fn guard_index(v : SequenceLimits, scope : Scope) -> Int? {
+pub fn guard_index(v : SequenceLimits, scope : Scope) -> Int32? {
   if scope == MatchesPerKey {
     v.match_guard
   } else {
@@ -274,7 +274,7 @@ pub fn effective_maximum(v : SequenceLimits, scope : Scope) -> Int64 {
 }
 
 ///|
-pub fn limit_index(v : SequenceLimits, scope : Scope) -> Int {
+pub fn limit_index(v : SequenceLimits, scope : Scope) -> Int32 {
   if scope == MatchesPerKey {
     v.match_index
   } else {
@@ -283,6 +283,6 @@ pub fn limit_index(v : SequenceLimits, scope : Scope) -> Int {
 }
 
 ///|
-pub fn usage(v : SequenceLimits) -> Int {
+pub fn usage(v : SequenceLimits) -> Int32 {
   v.work
 }

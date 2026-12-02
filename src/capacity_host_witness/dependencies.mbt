@@ -6,8 +6,8 @@ pub fn extend_source_dependencies(
   dependencies : Array[HostSources],
   additional : Array[@wire.ProgramProofClaim],
   limits : @wire.ClosureLimits,
-  max_work~ : Int,
-) -> Result[(HostSources, Int), @wire.ProgramDependencyIssue] {
+  max_work~ : Int32,
+) -> Result[(HostSources, Int32), @wire.ProgramDependencyIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
   }

@@ -40,7 +40,7 @@ fn group_key_collision_context(field : String) -> @query_program.Context {
 ///|
 fn group_key_collision_expected(
   field : String,
-  count_name? : String = "n",
+  count_name~ : String = "n",
 ) -> @program.Program {
   @program.parse(
     "{\"version\":\"actql/0.1\",\"id\":\"fixture.pipe_slots\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[" +

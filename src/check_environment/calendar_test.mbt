@@ -7,8 +7,8 @@ fn calendar_table() -> Bytes {
 
 ///|
 fn calendar_component(
-  release? : String = "test-fixture",
-  pin? : String = "sha256:9f3724c9d9d160476ee7abf5d8eaa0701bbd5c17f900154496bb8615bf20f4ca",
+  release~ : String = "test-fixture",
+  pin~ : String = "sha256:9f3724c9d9d160476ee7abf5d8eaa0701bbd5c17f900154496bb8615bf20f4ca",
 ) -> String {
   "{\"conversion_law\":\"actql-calendar-boundaries/0.1\",\"table_bytes_cid\":\"" +
   pin +
@@ -18,7 +18,9 @@ fn calendar_component(
 }
 
 ///|
-fn calendar_environment(component : String) -> @check_environment.WireEnvironment {
+fn calendar_environment(
+  component : String,
+) -> @check_environment.WireEnvironment {
   let (body, id) = wire("{\"calendar\":" + component + "}", "[]")
   @check_environment.read(@utf8.encode(body), id, caps()).unwrap()
 }
@@ -27,8 +29,16 @@ fn calendar_environment(component : String) -> @check_environment.WireEnvironmen
 test "Calendar selection binds independent byte and external release pins" {
   let env = calendar_environment(calendar_component())
   let selection = @check_environment.read_calendar_selection(env, 1000).unwrap()
-  assert_true(physical_equal(@check_environment.calendar_selection_environment(selection), env))
-  assert_eq(@check_environment.calendar_selection_release(selection), "test-fixture")
+  assert_true(
+    physical_equal(
+      @check_environment.calendar_selection_environment(selection),
+      env,
+    ),
+  )
+  assert_eq(
+    @check_environment.calendar_selection_release(selection),
+    "test-fixture",
+  )
   let used = @check_environment.calendar_selection_work(selection)
   // One Host field scan plus lookup, five closed-component operations and
   // the four supplied strings. This does not derive the expected cost from usage.
@@ -42,11 +52,24 @@ test "Calendar selection binds independent byte and external release pins" {
     "actql-calendar-boundaries/0.1".length(),
   )
   let pin_source = @check_environment.calendar_selection_source(selection)
-  assert_true(physical_equal(pin_source, @check_environment.calendar_selection_source(selection)))
-  assert_eq(@decode.text(pin_source), Ok(@check_environment.calendar_selection_cid(selection)))
+  assert_true(
+    physical_equal(
+      pin_source,
+      @check_environment.calendar_selection_source(selection),
+    ),
+  )
+  assert_eq(
+    @decode.text(pin_source),
+    Ok(@check_environment.calendar_selection_cid(selection)),
+  )
   assert_true(@check_environment.read_calendar_selection(env, used) is Ok(_))
-  assert_true(@check_environment.read_calendar_selection(env, used - 1) is Err(BudgetExceeded))
-  assert_true(@check_environment.read_calendar_selection(env, -1) is Err(InvalidLimits))
+  assert_true(
+    @check_environment.read_calendar_selection(env, used - 1)
+    is Err(BudgetExceeded),
+  )
+  assert_true(
+    @check_environment.read_calendar_selection(env, -1) is Err(InvalidLimits),
+  )
   let bytes = calendar_table()
   let limits : @calendar.Limits = {
     max_bytes: bytes.length(),
@@ -55,8 +78,15 @@ test "Calendar selection binds independent byte and external release pins" {
     max_zones: 1,
     max_transitions: 0,
   }
-  let bound = @check_environment.admit_calendar_profile(selection, bytes, limits).unwrap()
-  assert_true(physical_equal(@check_environment.selected_calendar_selection(bound), selection))
+  let bound = @check_environment.admit_calendar_profile(
+    selection, bytes, limits,
+  ).unwrap()
+  assert_true(
+    physical_equal(
+      @check_environment.selected_calendar_selection(bound),
+      selection,
+    ),
+  )
   assert_eq(
     @calendar.cid(@check_environment.selected_calendar_profile(bound)),
     @check_environment.calendar_selection_cid(selection),
@@ -66,7 +96,8 @@ test "Calendar selection binds independent byte and external release pins" {
     "test-fixture",
   )
   assert_true(
-    @calendar.zone(@check_environment.selected_calendar_profile(bound), "UTC") is Some(_),
+    @calendar.zone(@check_environment.selected_calendar_profile(bound), "UTC")
+    is Some(_),
   )
   assert_true(
     @check_environment.admit_calendar_profile(selection, bytes, {
@@ -79,19 +110,24 @@ test "Calendar selection binds independent byte and external release pins" {
     calendar_environment(calendar_component(release="2025b")),
     1000,
   ).unwrap()
-  assert_true(@check_environment.admit_calendar_profile(other_release, bytes, limits) is Err(_))
+  assert_true(
+    @check_environment.admit_calendar_profile(other_release, bytes, limits)
+    is Err(_),
+  )
   let other_pin = @check_environment.read_calendar_selection(
     calendar_environment(calendar_component(pin="sha256:" + "0".repeat(64))),
     1000,
   ).unwrap()
   assert_true(
-    @check_environment.admit_calendar_profile(other_pin, bytes, limits) is Err(IdentityMismatch),
+    @check_environment.admit_calendar_profile(other_pin, bytes, limits)
+    is Err(IdentityMismatch),
   )
   assert_true(
-    @check_environment.admit_calendar_profile(selection, @utf8.encode(" " + @utf8.decode(bytes)), {
-      ..limits,
-      max_bytes: bytes.length() + 1,
-    })
+    @check_environment.admit_calendar_profile(
+      selection,
+      @utf8.encode(" " + @utf8.decode(bytes)),
+      { ..limits, max_bytes: bytes.length() + 1, },
+    )
     is Err(_),
   )
 }
@@ -100,7 +136,10 @@ test "Calendar selection binds independent byte and external release pins" {
 test "Calendar selection absence differs from malformed supplied selections" {
   let (body, id) = wire("{}", "[]")
   assert_true(
-    @check_environment.read_calendar_selection(@check_environment.read(@utf8.encode(body), id, caps()).unwrap(), 1000)
+    @check_environment.read_calendar_selection(
+      @check_environment.read(@utf8.encode(body), id, caps()).unwrap(),
+      1000,
+    )
     is Err(MissingSelection),
   )
   for
@@ -121,7 +160,10 @@ test "Calendar selection absence differs from malformed supplied selections" {
       calendar_component().replace(old="\"version\":", new="\"unknown\":"),
     ] {
     assert_true(
-      @check_environment.read_calendar_selection(calendar_environment(component), 1000)
+      @check_environment.read_calendar_selection(
+        calendar_environment(component),
+        1000,
+      )
       is Err(InvalidComponent),
     )
   }

@@ -46,8 +46,8 @@ priv struct HolderHttpSettings {
   ca_path : String
   authentication : @http.NativeHttpAuthentication
   response_bytes : Int64
-  connect_ms : Int
-  total_ms : Int
+  connect_ms : Int32
+  total_ms : Int32
 }
 
 ///|
@@ -242,7 +242,7 @@ priv struct HolderPartialSetupCleanup {
   environment : SiteEnvironment
   slot : @slot.NativeExecutorSlot
   failure : String
-  step : Ref[Int]
+  step : Ref[Int32]
   mut slot_close_unknown : Bool
 }
 
@@ -306,7 +306,7 @@ fn retain_partial_holder_output_setup(
 
 ///|
 fn install_partial_holder_cleanup_signal(
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Unit {
   while !@slot.install_native_termination_request() {
     report_progress("setup-cleanup-pending", [("step", "signal-install")])
@@ -320,7 +320,7 @@ priv struct PartialOutputRecoveryCleanup {
   recovery : StoppedReleaseRecovery
   slot : @slot.NativeExecutorSlot
   failure : String
-  step : Ref[Int]
+  step : Ref[Int32]
   mut slot_close_unknown : Bool
 }
 
@@ -334,7 +334,7 @@ fn retain_partial_output_recovery_setup(
   recovery : StoppedReleaseRecovery,
   slot : @slot.NativeExecutorSlot,
   failure : String,
-  report_progress? : (String, Array[(String, String)]) -> Unit = report,
+  report_progress~ : (String, Array[(String, String)]) -> Unit = report,
 ) -> Unit {
   let original = partial_output_recovery_cleanup(
     resources, recovery, slot, failure,

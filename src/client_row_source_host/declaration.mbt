@@ -63,11 +63,11 @@ pub(all) enum RowDeclarationIssue {
 ///|
 #derive(Eq, Debug)
 pub(all) struct RowDeclarationLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_views : Int
-  max_fields : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_views : Int32
+  max_fields : Int32
 }
 
 ///|
@@ -94,7 +94,7 @@ fn valid_connector_id(value : String) -> Bool {
 }
 
 ///|
-fn valid_name(value : String, max_units : Int) -> Bool {
+fn valid_name(value : String, max_units : Int32) -> Bool {
   if value.length() == 0 || value.length() > max_units {
     return false
   }
@@ -249,11 +249,7 @@ fn Envelopes::add(
     self.values.push(envelope)
     self.texts.push(canonical_text(envelope, self.limits))
   }
-  object([
-    ("id", Json(id)),
-    ("version", Json(self.version)),
-    ("cid", Json(cid)),
-  ])
+  object([("id", Json(id)), ("version", Json(self.version)), ("cid", Json(cid))])
 }
 
 ///|

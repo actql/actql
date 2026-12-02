@@ -36,7 +36,11 @@ test "parenthesized JOIN keys match a complete independent specialized Program" 
       "SELECT t.x AS id FROM t JOIN r ON " + predicate + " MAX_OUTPUT_ROWS 10",
       syntax_limits(),
     ).unwrap()
-    let p = @query_program.compile(query, join_order_context(), construction_limits()).unwrap()
+    let p = @query_program.compile(
+      query,
+      join_order_context(),
+      construction_limits(),
+    ).unwrap()
     assert_eq(semantic(p), semantic(expected), msg=predicate)
   }
 }
@@ -79,7 +83,11 @@ test "grouped JOIN conjunctions retain both independent key pairs" {
     "SELECT t.x FROM t JOIN r ON (((t.x)=(r.k)) AND ((r.k)=((t.y)))) MAX_OUTPUT_ROWS 10",
     syntax_limits(),
   ).unwrap()
-  let p = @query_program.compile(query, join_order_context(), construction_limits()).unwrap()
+  let p = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
   assert_true(
     semantic(p).contains(
       "\"on\":[{\"left\":\"x\",\"right\":\"k\"},{\"left\":\"y\",\"right\":\"k\"}]",

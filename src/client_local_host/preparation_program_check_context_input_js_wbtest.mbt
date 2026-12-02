@@ -1,13 +1,13 @@
 ///|
 fn context_entry_parent(
-  count : Int,
-  current? : () -> Bool = () => true,
-  calendar_policy? : String = "{}",
-  params? : String? = None,
+  count : Int32,
+  current~ : () -> Bool = () => true,
+  calendar_policy~ : String = "{}",
+  params~ : String? = None,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
 ) raise {
   let (parent, owner, input) = batch_snapshot_parent(
     count,
@@ -62,7 +62,8 @@ test "same Request parent backs original Context registration entrance without r
     assert_true(
       (Ok(prepare_program_check_source_context_input(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase),
+      })
+      is Err(WrongPhase),
     )
     clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
@@ -153,8 +154,8 @@ test "original Context header Calendar refusal retains exact failed result and m
     })
     is Err(
       SourceRegistration(
-        ContextInput(Program(CalendarSelection(InvalidComponent)))
-      )
+        ContextInput(Program(CalendarSelection(InvalidComponent))),
+      ),
     ),
   )
   assert_true(owner.phase == SourceContextInputFailed)
@@ -198,8 +199,9 @@ test "Context entrance current refuses reentry and stop before geometry or regis
   let flags = Ref(0)
   action.val = Some(() => {
     if (Ok(prepare_program_check_source_context_input(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase) {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 1
     }
     if (Ok(clear_program_check_preparation(owner)) catch {

@@ -9,9 +9,9 @@ pub fn issue_single_model_client_effect_local_invocation(
   compiled : ClientCompiledRun,
   scope : ClientInferCallScope,
   model : @publication.CapturedEffectDependencyBody,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   issue_model_effect_local_invocation(
     compiled,
@@ -30,13 +30,13 @@ fn issue_model_effect_local_invocation(
   scope : ClientInferCallScope,
   model : @publication.CapturedEffectDependencyBody,
   lookup : ClientKeyedNativeCompletion?,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  imports? : (ClientEffectImportedEvidence, ClientInferComposedSources)? = None,
-  scope_imports? : Array[ClientScopeResultImportObservation] = [],
-  scope_sources? : ClientInferComposedSources? = None,
-  before_body? : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  imports~ : (ClientEffectImportedEvidence, ClientInferComposedSources)? = None,
+  scope_imports~ : Array[ClientScopeResultImportObservation] = [],
+  scope_sources~ : ClientInferComposedSources? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   guard compiled.compilation is Effects(allowed) &&
     physical_equal(compiled.owner, scope.owner) &&

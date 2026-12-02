@@ -14,8 +14,15 @@ test "all local stage inputs join Result wiring under exact shared owners and bu
     max_text_bytes=1000000,
     max_local_input_nodes=10000,
   ).unwrap()
-  assert_true(physical_equal(@pipeline_check_context.input_wiring(joined), wired))
-  assert_true(physical_equal(@pipeline_check_context.local_inputs_at(joined, 0).unwrap(), locals[0]))
+  assert_true(
+    physical_equal(@pipeline_check_context.input_wiring(joined), wired),
+  )
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.local_inputs_at(joined, 0).unwrap(),
+      locals[0],
+    ),
+  )
   let used = @pipeline_check_context.input_usage(joined)
   let (prior_work, prior_text) = @pipeline_check_context.wired_usage(wired)
   let mut work = prior_work
@@ -148,7 +155,12 @@ test "all local stage inputs join Result wiring under exact shared owners and bu
   )
   let first = locals[0]
   locals.clear()
-  assert_true(physical_equal(@pipeline_check_context.local_inputs_at(joined, 0).unwrap(), first))
+  assert_true(
+    physical_equal(
+      @pipeline_check_context.local_inputs_at(joined, 0).unwrap(),
+      first,
+    ),
+  )
   assert_true(@pipeline_check_context.local_inputs_at(joined, -1) is None)
   assert_true(@pipeline_check_context.local_inputs_at(joined, 2) is None)
 }

@@ -9,7 +9,7 @@ pub(all) enum RemoteTransferStoreUploadReplyKind {
 ///|
 struct RemoteTransferStoreUploadReply {
   request_cid : String
-  next_chunk : Int
+  next_chunk : Int32
   is_sealed : Bool
 }
 
@@ -32,7 +32,7 @@ fn[T] store_wire_decoded(
 fn valid_store_upload_reply(
   request : RemoteTransferRequest,
   kind : RemoteTransferStoreUploadReplyKind,
-  next_chunk : Int,
+  next_chunk : Int32,
   is_sealed : Bool,
 ) -> Bool {
   let count = request.physical.chunks.length()
@@ -51,7 +51,7 @@ fn valid_store_upload_reply(
 pub fn remote_transfer_store_upload_reply_json(
   request : RemoteTransferRequest,
   kind : RemoteTransferStoreUploadReplyKind,
-  next_chunk : Int,
+  next_chunk : Int32,
   is_sealed : Bool,
 ) -> Result[String, RemoteTransferIssue] {
   if !valid_store_upload_reply(request, kind, next_chunk, is_sealed) {

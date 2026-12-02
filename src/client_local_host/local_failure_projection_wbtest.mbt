@@ -1,6 +1,6 @@
 ///|
 priv suberror LocalProjectionTestFailure {
-  Marker(Ref[Int])
+  Marker(Ref[Int32])
 }
 
 ///|
@@ -54,7 +54,7 @@ test "actual configured Local rejection preserves its configuration family" {
   let before = @resources.ledger_usage(ledger)
   // The real selected zero-input task rejects an extra input before Compute.
   // Exercise the installed projector, not a reserving-success mock callback.
-  let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int]] = [
+  let inputs : Array[@local_driver.LocalManagedAvailableOutput[Int32]] = [
     @local_driver.local_managed_supplied_relation_input(),
   ]
   match
@@ -68,10 +68,10 @@ test "actual configured Local rejection preserves its configuration family" {
       Implementation(
         Implementation(
           ClientLocalImplementationFailure::Dispatch(
-            Configuration(InputUnavailable)
-          )
-        )
-      )
+            Configuration(InputUnavailable),
+          ),
+        ),
+      ),
     ) => ()
     _ =>
       fail("the actual Local configuration failure was flattened or admitted")
@@ -114,7 +114,7 @@ test "Local estimate projection delegates dispatch and retains the original rate
   }
   match client_local_estimate_run_issue(InvalidConfiguration) {
     Implementation(
-      ClientLocalImplementationFailure::Estimate(InvalidConfiguration)
+      ClientLocalImplementationFailure::Estimate(InvalidConfiguration),
     ) => ()
     _ => fail("the original estimate configuration was flattened")
   }

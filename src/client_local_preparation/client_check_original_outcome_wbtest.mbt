@@ -2,8 +2,8 @@
 fn retained_original_binding_report(
   protected_source : Bool,
   supplied_body : String,
-  traversal_nodes? : Int? = None,
-  traversal_text_bytes? : Int? = None,
+  traversal_nodes~ : Int32? = None,
+  traversal_text_bytes~ : Int32? = None,
 ) -> (@checked.CheckOutcome, String) {
   let document = if protected_source {
     "{\"version\":\"actql/0.1\",\"id\":\"original.private\",\"params\":{\"missing\":{\"type\":\"number\"},\"wrong\":{\"type\":\"number\"}},\"stages\":[{\"id\":\"main\",\"inputs\":{\"rows\":{\"connector\":\"private\",\"resource\":\"unavailable\",\"view\":\"v\"}},\"steps\":[{\"select\":[\"private_field\"],\"as\":\"selected\"}],\"results\":{\"r\":{\"from\":\"selected\",\"fields\":[\"private_field\"]}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"main\",\"result\":\"r\"}}}}"

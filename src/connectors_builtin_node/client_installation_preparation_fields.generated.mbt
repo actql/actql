@@ -13,7 +13,7 @@ pub fn client_installation_preparation_subject_prepare(
   installation_request_id : String,
   principal : String,
   runtime_bundle_cid : String,
-  site_generation : Int,
+  site_generation : Int32,
   site_key : String,
 ) -> @credential.InstallationPreparationSubject raise NodeHostFailure {
   match

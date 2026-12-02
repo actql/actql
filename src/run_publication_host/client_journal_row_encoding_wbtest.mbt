@@ -122,7 +122,7 @@ test "observed submitted row requests original constructor backing before encodi
     client_submitted_intent_journal_row_body("original-reference", intent),
     Err(CapacityExceeded),
   )
-  let calls : Array[(Int, Int, Int)] = []
+  let calls : Array[(Int32, Int32, Int32)] = []
   let denied = client_submitted_intent_journal_row_body(
     "original-reference",
     intent,
@@ -140,7 +140,7 @@ test "observed submitted row requests original constructor backing before encodi
   // One emission requests each finite next batch from actual writer progress.
   // Keep the original first debit, rather than requiring every later debit to
   // repeat that first tuple after the writer has already emitted bytes.
-  let observed : Array[(Int, Int, Int)] = []
+  let observed : Array[(Int32, Int32, Int32)] = []
   let mut maximum = 0
   let body_result = client_submitted_intent_journal_row_body(
     "original-reference",

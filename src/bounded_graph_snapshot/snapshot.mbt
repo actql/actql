@@ -1,9 +1,9 @@
 ///|
 pub(all) struct Limits {
-  max_workspace_slots : Int
-  max_identity_bytes : Int
-  max_identity_nodes : Int
-  max_identity_depth : Int
+  max_workspace_slots : Int32
+  max_identity_bytes : Int32
+  max_identity_nodes : Int32
+  max_identity_depth : Int32
   value_limits : @value.Limits
 }
 
@@ -62,8 +62,8 @@ struct Preparation {
   mut node_sort : @sort.Sort?
   mut edge_sort : @sort.Sort?
   mut phase : Phase
-  mut cursor : Int
-  mut property : Int
+  mut cursor : Int32
+  mut property : Int32
 }
 
 ///|
@@ -74,7 +74,7 @@ struct Snapshot {
 }
 
 ///|
-fn checked_multiply(left : Int, right : Int) -> Int? {
+fn checked_multiply(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || (left != 0 && right > 2147483647 / left) {
     None
   } else {
@@ -83,7 +83,7 @@ fn checked_multiply(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn checked_add(left : Int, right : Int) -> Int? {
+fn checked_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -92,7 +92,7 @@ fn checked_add(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn source_node_count(source : SnapshotSource) -> Int? {
+fn source_node_count(source : SnapshotSource) -> Int32? {
   match source {
     Stored(storage) => Some(@storage.node_count(storage))
     Viewed(view, _) => @lifecycle.producer_view_node_count(view)
@@ -100,7 +100,7 @@ fn source_node_count(source : SnapshotSource) -> Int? {
 }
 
 ///|
-fn source_edge_count(source : SnapshotSource) -> Int? {
+fn source_edge_count(source : SnapshotSource) -> Int32? {
   match source {
     Stored(storage) => Some(@storage.edge_count(storage))
     Viewed(view, _) => @lifecycle.producer_view_edge_count(view)
@@ -118,7 +118,7 @@ fn source_graph(source : SnapshotSource) -> @carrier.Graph? {
 ///|
 fn source_node_identity(
   source : SnapshotSource,
-  index : Int,
+  index : Int32,
 ) -> @value.CheckedValue? {
   match source {
     Stored(storage) => @storage.node_identity(storage, index)
@@ -133,8 +133,8 @@ fn source_node_identity(
 ///|
 fn source_node_property(
   source : SnapshotSource,
-  node : Int,
-  property : Int,
+  node : Int32,
+  property : Int32,
 ) -> @value.CheckedValue? {
   match source {
     Stored(storage) => @storage.node_property(storage, node, property)
@@ -147,7 +147,10 @@ fn source_node_property(
 }
 
 ///|
-fn source_edge_endpoints(source : SnapshotSource, edge : Int) -> (Int, Int)? {
+fn source_edge_endpoints(
+  source : SnapshotSource,
+  edge : Int32,
+) -> (Int32, Int32)? {
   match source {
     Stored(storage) => @storage.edge_endpoints(storage, edge)
     Viewed(view, _) =>
@@ -161,8 +164,8 @@ fn source_edge_endpoints(source : SnapshotSource, edge : Int) -> (Int, Int)? {
 ///|
 fn source_edge_property(
   source : SnapshotSource,
-  edge : Int,
-  property : Int,
+  edge : Int32,
+  property : Int32,
 ) -> @value.CheckedValue? {
   match source {
     Stored(storage) => @storage.edge_property(storage, edge, property)
@@ -175,7 +178,7 @@ fn source_edge_property(
 }
 
 ///|
-fn required_workspace(source : SnapshotSource) -> Int? {
+fn required_workspace(source : SnapshotSource) -> Int32? {
   guard source_node_count(source) is Some(node_count) &&
     source_edge_count(source) is Some(edge_count) &&
     checked_multiply(node_count, 5) is Some(nodes) &&
@@ -186,7 +189,7 @@ fn required_workspace(source : SnapshotSource) -> Int? {
 }
 
 ///|
-pub fn workspace_slots(storage : @storage.Storage) -> Int? {
+pub fn workspace_slots(storage : @storage.Storage) -> Int32? {
   required_workspace(Stored(storage))
 }
 
@@ -194,7 +197,7 @@ pub fn workspace_slots(storage : @storage.Storage) -> Int? {
 pub fn workspace_slots_view(
   view : @lifecycle.ProducerView,
   graph : @carrier.Graph,
-) -> Int? {
+) -> Int32? {
   required_workspace(Viewed(view, graph))
 }
 
@@ -327,9 +330,9 @@ fn prepare_source(
 fn advance_sort(
   value : Preparation,
   sort : @sort.Sort,
-  quantum : Int,
+  quantum : Int32,
   next : Phase,
-) -> Result[(Int, Int), Issue] {
+) -> Result[(Int32, Int32), Issue] {
   match @sort.advance(sort, quantum) {
     Ok(@sort.Continue(progress~, work~)) =>
       Ok((progress.to_int(), work.to_int()))
@@ -343,17 +346,17 @@ fn advance_sort(
 }
 
 ///|
-fn sorted_node(value : Preparation) -> Int? {
+fn sorted_node(value : Preparation) -> Int32? {
   value.node_sort.bind(sort => @sort.index_at(sort, value.cursor))
 }
 
 ///|
-fn sorted_edge(value : Preparation) -> Int? {
+fn sorted_edge(value : Preparation) -> Int32? {
   value.edge_sort.bind(sort => @sort.index_at(sort, value.cursor))
 }
 
 ///|
-pub fn advance(value : Preparation, quantum : Int) -> Result[Poll, Issue] {
+pub fn advance(value : Preparation, quantum : Int32) -> Result[Poll, Issue] {
   if quantum < 1 {
     return Err(InvalidLimits)
   }
@@ -613,27 +616,27 @@ pub fn cid(value : Snapshot) -> String {
 }
 
 ///|
-pub fn node_count(value : Snapshot) -> Int {
+pub fn node_count(value : Snapshot) -> Int32 {
   @sort.count(value.node_sort)
 }
 
 ///|
-pub fn node_at(value : Snapshot, index : Int) -> Int? {
+pub fn node_at(value : Snapshot, index : Int32) -> Int32? {
   @sort.index_at(value.node_sort, index)
 }
 
 ///|
-pub fn node_key_at(value : Snapshot, index : Int) -> String? {
+pub fn node_key_at(value : Snapshot, index : Int32) -> String? {
   @sort.key_component_at(value.node_sort, index, 0)
 }
 
 ///|
-pub fn edge_count(value : Snapshot) -> Int {
+pub fn edge_count(value : Snapshot) -> Int32 {
   @sort.count(value.edge_sort)
 }
 
 ///|
-pub fn edge_at(value : Snapshot, index : Int) -> Int? {
+pub fn edge_at(value : Snapshot, index : Int32) -> Int32? {
   @sort.index_at(value.edge_sort, index)
 }
 

@@ -4,8 +4,8 @@ pub(all) enum KeyedRowResponseIssue {
   InvalidLimits
   CorrelationArity
   WorkLimit
-  InvalidCorrelation(Int)
-  CorrelationMismatch(Int)
+  InvalidCorrelation(Int32)
+  CorrelationMismatch(Int32)
   Equality(@value.CompleteEqualityIssue)
   Closed
 }
@@ -18,8 +18,8 @@ struct KeyedRowResponseCursor {
   request : KeyedRowRequest
   responses : Array[@value.Value]
   limits : RequestLimits
-  mut index : Int
-  mut work : Int
+  mut index : Int32
+  mut work : Int32
   mut recheck : @value.RecheckCursor?
   mut equality : @value.CompleteEquality?
   mut finished : Bool
@@ -170,6 +170,6 @@ pub fn advance_keyed_row_response(
 }
 
 ///|
-pub fn keyed_row_response_work(cursor : KeyedRowResponseCursor) -> Int {
+pub fn keyed_row_response_work(cursor : KeyedRowResponseCursor) -> Int32 {
   cursor.work
 }

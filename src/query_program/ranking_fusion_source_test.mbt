@@ -135,9 +135,9 @@ test "RRF list cannot be replaced by strings or a weight-count-changing default"
       QueryLowering(
         BindingPreparation(
           SourceProgram(Program(Pipeline(_, issue)))
-          | LocalProgram(Pipeline(_, issue))
-        )
-      )
+          | LocalProgram(Pipeline(_, issue)),
+        ),
+      ),
     ) => assert_true(issue.kind is Vector(InvalidBody))
     _ => fail("common ranking owner must reject a wrong weight count")
   }
@@ -157,9 +157,9 @@ test "score fusion retains its common missing-declaration refusal" {
         QueryLowering(
           BindingPreparation(
             SourceProgram(Program(Pipeline(_, issue)))
-            | LocalProgram(Pipeline(_, issue))
-          )
-        )
+            | LocalProgram(Pipeline(_, issue)),
+          ),
+        ),
       ) => assert_true(issue.kind is Vector(MissingScoreContract))
       _ =>
         fail("raw scores cannot fabricate an authenticated ranking declaration")

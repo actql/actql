@@ -1,10 +1,10 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct IncomingGateLimits {
-  max_work : Int
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_work : Int32
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -25,9 +25,9 @@ struct PreparedIncomingGate {
   producer : String
   milestone : IncomingMilestone
   cid : String
-  work : Int
-  bytes : Int
-  nodes : Int
+  work : Int32
+  bytes : Int32
+  nodes : Int32
 }
 
 ///|
@@ -72,7 +72,7 @@ fn emit_incoming_gate_body(
 /// contracts need interpretation. Never replace unadmitted contracts with {}.
 pub fn prepare_incoming_gate(
   owner : ProgramIncomingLinks,
-  index : Int,
+  index : Int32,
   limits : IncomingGateLimits,
 ) -> Result[PreparedIncomingGate, IncomingGateIssue] {
   if limits.max_work < 0 ||
@@ -144,7 +144,7 @@ pub fn incoming_gate_cid(v : PreparedIncomingGate) -> String {
 }
 
 ///|
-pub fn incoming_gate_usage(v : PreparedIncomingGate) -> (Int, Int, Int) {
+pub fn incoming_gate_usage(v : PreparedIncomingGate) -> (Int32, Int32, Int32) {
   (v.work, v.bytes, v.nodes)
 }
 

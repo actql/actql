@@ -13,23 +13,23 @@ fn request_dedupe_original_lowering_cause(
         QueryLowering(
           BindingPreparation(
             SourceProgram(
-              Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. }))
-            )
-          )
-        )
-      )
+              Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. })),
+            ),
+          ),
+        ),
+      ),
     )
     | Publication(
       Frontend(
         QueryLowering(
           BindingPreparationSource(
             SourceProgram(
-              Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. }))
+              Program(Pipeline(_, { kind: Event(Decode(MissingField)), .. })),
             ),
-            _
-          )
-        )
-      )
+            _,
+          ),
+        ),
+      ),
     ) => "event_decode_missing_field"
     _ => "other_original_lowering"
   }
@@ -80,14 +80,14 @@ test "Request quoted Dedupe missing null placement retains its typed public refu
   |> ignore
   client_program_finish_request_submitted_intent(parent, receipt).unwrap()
   let checked = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    request_dedupe_original_fixture_source(captured),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      receipt,
+      request_dedupe_original_fixture_source(captured),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(
@@ -141,14 +141,14 @@ test "Request original accepted Dedupe sibling validates the same input setup" {
   |> ignore
   client_program_finish_request_submitted_intent(parent, receipt).unwrap()
   let checked = client_program_prepare_request_source_computation(
-    parent,
-    receipt,
-    request_dedupe_original_fixture_source(captured),
-    request_diagnostic_test_json("null"),
-    environment,
-    publication,
-    None,
-  ).0
+      parent,
+      receipt,
+      request_dedupe_original_fixture_source(captured),
+      request_diagnostic_test_json("null"),
+      environment,
+      publication,
+      None,
+    ).0
   let result = match checked {
     Ok(_) =>
       client_program_finish_request_computation(
@@ -164,7 +164,8 @@ test "Request original accepted Dedupe sibling validates the same input setup" {
     Err(QueryLowering(issue)) => request_dedupe_original_lowering_cause(issue)
     Err(QuerySyntax(Request(issue))) =>
       "query_syntax_request/" + @debug.Debug::to_repr(issue).to_string()
-    Err(Preparation(issue)) => "preparation/" + @debug.Debug::to_repr(issue).to_string()
+    Err(Preparation(issue)) =>
+      "preparation/" + @debug.Debug::to_repr(issue).to_string()
     Err(_) => "other preparation refusal"
     Ok(kind) => kind
   }
@@ -296,8 +297,8 @@ extern "js" fn request_corresponding_refusal_keeps_cause(
 fn check_request_original_corresponding_fixture(
   name : String,
   refusal : Bool,
-  numeric? : Bool = false,
-  graph? : Bool = false,
+  numeric~ : Bool = false,
+  graph~ : Bool = false,
 ) -> Unit raise {
   let loader = request_diagnostic_test_loader(request_diagnostic_test_url())
   let environment = @publication_host.admit_client_check_environment(
@@ -361,8 +362,8 @@ fn check_request_original_corresponding_fixture(
         name == "set-join-refuse-anonymous-by-name"
       Err(
         QueryLowering(
-          Publication(Frontend(QueryLowering(UnsupportedProjection)))
-        )
+          Publication(Frontend(QueryLowering(UnsupportedProjection))),
+        ),
       ) =>
         name == "set-corresponding-refuse-parenthesized-by-name" ||
         name == "graph-row-set-anonymous-by-name"

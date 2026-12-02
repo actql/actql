@@ -8,15 +8,15 @@ priv struct AggregatePercentile {
   discrete : Bool
   control : ControlBudget
   workspace : RowWorkspace
-  count : Int
+  count : Int32
   sort : AggregateMergeSort[Value]
   numbers : Array[Double]
   pending : PendingUnits
   mut sorted : Array[Value]
-  mut phase : Int
-  mut index : Int
+  mut phase : Int32
+  mut index : Int32
   mut remainder : Double
-  mut base : Int
+  mut base : Int32
   mut closed : Bool
 }
 
@@ -101,7 +101,7 @@ fn advance_aggregate_percentile_impl(
         Err(issue) => Err(issue)
         Ok(false) => Ok(None)
         Ok(true) => {
-          let rank = Int::max(
+          let rank = Int32::max(
             1,
             (s.fraction * s.count.to_double()).ceil().to_int(),
           )
@@ -195,8 +195,8 @@ priv struct AggregateStatistical {
   pending : PendingUnits
   mut sort : AggregateMergeSort[(String, Double)]?
   mut ordered : Array[(String, Double)]
-  mut phase : Int
-  mut index : Int
+  mut phase : Int32
+  mut index : Int32
   mut cid : String
   mut sum : Double
   mut mean : Double

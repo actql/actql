@@ -50,7 +50,7 @@ pub fn read_client_logical_task_boundary(
   prepared : PreparedClientProgram,
   run : @strategy.CapturedDAG,
   phase : @strategy.CapturedTaskBoundaryPhase,
-  max_nodes : Int,
+  max_nodes : Int32,
 ) -> Result[ClientLogicalTaskBoundaryProjection, ClientLogicalTaskBoundaryIssue] {
   if !explanation_original_matches(original, compiled, prepared) ||
     !physical_equal(@strategy.captured_dag_graph(run), prepared.graph) {
@@ -98,7 +98,7 @@ pub fn bind_client_logical_task_boundary(
   prepared : PreparedClientProgram,
   run : @strategy.CapturedDAG,
   observed : @strategy.CapturedTaskBoundary,
-  max_nodes : Int,
+  max_nodes : Int32,
 ) -> Result[ClientLogicalTaskBoundaryProjection, ClientLogicalTaskBoundaryIssue] {
   if !explanation_original_matches(original, compiled, prepared) {
     return Err(ForeignOriginal)
@@ -143,7 +143,7 @@ fn project_client_logical_task_boundary(
   prepared : PreparedClientProgram,
   run : @strategy.CapturedDAG,
   observed : @strategy.CapturedTaskBoundary,
-  max_nodes : Int,
+  max_nodes : Int32,
 ) -> Result[ClientLogicalTaskBoundaryProjection, ClientLogicalTaskBoundaryIssue] {
   guard @canonical.object_field(original.map, "steps")
     is Some(@canonical.Array(steps)) else {
@@ -240,9 +240,9 @@ pub fn client_logical_task_boundary_key_json(
   value : ClientLogicalTaskBoundary,
   compiled : ClientCompiledRun,
   prepared : PreparedClientProgram,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, ClientLogicalTaskBoundaryIssue] {
   if !client_logical_task_boundary_current(value, compiled, prepared) {
     return Err(StaleBoundary)
@@ -268,8 +268,8 @@ pub fn client_logical_task_boundary_output_port_id(
   value : ClientLogicalTaskBoundary,
   compiled : ClientCompiledRun,
   prepared : PreparedClientProgram,
-  ordinal : Int,
-  max_ports : Int,
+  ordinal : Int32,
+  max_ports : Int32,
 ) -> Result[String?, ClientLogicalTaskBoundaryIssue] {
   if !client_logical_task_boundary_current(value, compiled, prepared) {
     return Err(StaleBoundary)
@@ -361,14 +361,17 @@ pub fn index_client_logical_relation_sample_outputs(
   compiled : ClientCompiledRun,
   prepared : PreparedClientProgram,
   selection : @publication.InteractiveRelationSampleSelection,
-) -> Result[Map[Int, (String, String, String)], ClientLogicalTaskBoundaryIssue] {
+) -> Result[
+  Map[Int32, (String, String, String)],
+  ClientLogicalTaskBoundaryIssue,
+] {
   guard explanation_original_matches(original, compiled, prepared) &&
     @canonical.object_field(original.map, "steps")
     is Some(@canonical.Array(steps)) else {
     return Err(ForeignOriginal)
   }
   let graph = prepared.graph
-  let index : Map[Int, (String, String, String)] = Map([])
+  let index : Map[Int32, (String, String, String)] = Map([])
   try {
     for i in 0..<@canonical.array_count(steps) {
       let step = @canonical.array_at(steps, i).unwrap()
@@ -439,11 +442,11 @@ pub fn[T] capture_client_logical_managed_relation_sample_prefix(
   run : @strategy.CapturedDAG,
   completed : @execution.ManagedCompletedOutput[T],
   original : @execution.CompletedOutput,
-  max_items : Int,
+  max_items : Int32,
   schema : @execution.RelationSchemaIdentityLimits,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   require_capture_current : () -> Bool,
 ) -> Result[
   @strategy.CapturedRelationSamplePrefix,

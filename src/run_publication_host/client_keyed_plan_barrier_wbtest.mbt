@@ -1,7 +1,7 @@
 ///|
 fn client_keyed_plan_test_environment(
-  plural? : Bool = false,
-  declared? : Bool = false,
+  plural~ : Bool = false,
+  declared~ : Bool = false,
 ) -> (@checked.CheckEnvironment, @publication.PublicationContract) raise {
   let schema = "{\"id\":{\"nullable\":false,\"type\":\"string\"},\"mime\":{\"nullable\":false,\"type\":\"string\"},\"text\":{\"nullable\":false,\"type\":\"string\"},\"version\":{\"nullable\":false,\"type\":\"string\"}}"
   let declaration = @row_host.generate_relation_row_declaration(
@@ -162,10 +162,10 @@ fn client_keyed_plan_test_environment(
 // Fresh authored compiler input; no Source IO, rows, physical authority or
 // expected output is supplied by declaration generation.
 fn client_keyed_plan_test_inputs(
-  plural? : Bool = false,
-  declared? : Bool = false,
-  imported_left? : Bool = false,
-  joined_producer? : Bool = false,
+  plural~ : Bool = false,
+  declared~ : Bool = false,
+  imported_left~ : Bool = false,
+  joined_producer~ : Bool = false,
 ) -> (
   ClientInferOccurrence,
   ClientKeyedAcquisition,

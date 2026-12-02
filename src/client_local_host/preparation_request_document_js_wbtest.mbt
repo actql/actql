@@ -322,7 +322,7 @@ test "Source document controls one short parse reservation refuses before malfor
 ///|
 test "Source document controls original parse and retained index growth fence reentry" {
   let input = [1]
-  let selected : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let selected : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let armed = Ref(false)
   let calls = Ref(0)
   let refused = Ref(0)
@@ -660,8 +660,8 @@ test "configured Native query result preserves explicit Source exports" {
 
 ///|
 extern "js" fn request_default_document_fixture(
-  rows : Int,
-  text_units : Int,
+  rows : Int32,
+  text_units : Int32,
 ) -> String =
   #|(rows, textUnits) => JSON.stringify({version:'actql/0.1',id:'default-document',
   #| stages:[{id:'main',inputs:{},steps:[{as:'v',values:{schema:{v0:{type:'number',nullable:false},label:{type:'string',nullable:false}},
@@ -671,16 +671,16 @@ extern "js" fn request_default_document_fixture(
 ///|
 fn default_document_parent(
   document : String,
-  observed : Ref[Int],
-) -> (ClientRequestPreparation[Array[Int]], Array[Int]) {
+  observed : Ref[Int32],
+) -> (ClientRequestPreparation[Array[Int32]], Array[Int32]) {
   let input = [1]
-  let held : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let held : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let parent = begin_request_preparation(
     request_parent_fixture(input, current=() => {
       if held.val is Some(parent) &&
         parent.program_json is Some(child) &&
         child.ready is Some(geometry) {
-        observed.val = Int::max(observed.val, geometry.node_upper)
+        observed.val = Int32::max(observed.val, geometry.node_upper)
       }
       true
     }),

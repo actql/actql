@@ -12,28 +12,28 @@ priv enum CalendarBucketPhase {
 priv struct CalendarBucketState {
   input : @execution.ProducerRead
   prepared : @lower.PreparedCalendar
-  time_column : Int
-  into_column : Int
-  output_columns : Array[Int]
-  input_width : Int
-  input_rows : Int
+  time_column : Int32
+  into_column : Int32
+  output_columns : Array[Int32]
+  input_width : Int32
+  input_rows : Int32
   value_limits : @execution.ValueLimits
-  workspace : Int
+  workspace : Int32
   into_contract : @contract.Contract
   mut output : @execution.AdmittedOutput?
   rows : Ref[@execution.AdmittedOutputRows?]
   live : Ref[Bool]
   accepted : Ref[Bool]
   port : @execution.TrustedOutputPort[Unit]
-  mut row : Int
-  mut column : Int
+  mut row : Int32
+  mut column : Int32
   mut cells : Array[@value.Value?]
   mut recheck : @value.RecheckCursor?
   mut interval : @calendar_cursor.IntervalCursor?
   mut row_cursor : @execution.AdmittedOutputRowCursor?
   mut bucket : @value.Value?
   mut instant : Int64?
-  mut remaining_work : Int
+  mut remaining_work : Int32
   mut phase : CalendarBucketPhase
 }
 
@@ -73,7 +73,7 @@ pub(all) enum CalendarBucketExecutionIssue {
 ///|
 fn calendar_bucket_step(
   state : CalendarBucketState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[
   @execution.CompletedOutput,
@@ -195,7 +195,7 @@ fn calendar_bucket_step(
         let poll = match
           @calendar_cursor.advance_interval(
             cursor,
-            Int::min(quantum - used, state.remaining_work),
+            Int32::min(quantum - used, state.remaining_work),
           ) {
           Ok(poll) => poll
           Err(issue) =>
@@ -366,13 +366,13 @@ fn cleanup_calendar_bucket_state(state : CalendarBucketState) -> Bool {
 pub fn start_calendar_bucket(
   control : @bounded.Control,
   generated : @execution.GeneratedSequence,
-  step : Int,
+  step : Int32,
   input : @execution.ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
-  control_work_limit? : Int? = None,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  control_work_limit~ : Int32? = None,
 ) -> Result[CalendarBucketExecution, CalendarBucketExecutionIssue] {
   if max_rows < 0 || max_entries < 0 || max_name_bytes < 0 {
     return Err(InvalidCalendarBucketLimits)
@@ -519,7 +519,7 @@ pub fn start_calendar_bucket(
 ///|
 pub fn advance_calendar_bucket(
   value : CalendarBucketExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[CalendarBucketPoll, CalendarBucketExecutionIssue] {
   guard value.token is Some(token) else {
     return Err(CalendarBucketExecution(@bounded.Terminal))

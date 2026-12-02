@@ -5,9 +5,9 @@
 struct ProducerRead {
   bound : BoundProducerInput
   schema : @schema.Schema
-  columns : Array[Int]
-  max_entries : Int
-  max_name_bytes : Int
+  columns : Array[Int32]
+  max_entries : Int32
+  max_name_bytes : Int32
 }
 
 ///|
@@ -67,8 +67,8 @@ pub fn rebind_producer_representation(
 pub fn prepare_producer_read(
   receiver : @lower.BoundPrepared,
   bound : BoundProducerInput,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[ProducerRead, ProducerReadIssue] {
   let cursor = match
     start_prepare_producer_read(receiver, bound, max_entries, max_name_bytes) {
@@ -92,7 +92,7 @@ pub fn producer_read_receiver(value : ProducerRead) -> @lower.BoundPrepared {
 
 ///|
 /// Exact receiving port retained by successful producer binding.
-pub fn producer_read_input_index(value : ProducerRead) -> Int {
+pub fn producer_read_input_index(value : ProducerRead) -> Int32 {
   value.bound.input_index
 }
 
@@ -127,7 +127,7 @@ pub fn producer_read_has_cell_access(value : ProducerRead) -> Bool {
 /// it. No arbitrary completed output or structurally equal owner is accepted.
 pub fn infer_completed_producer_input(
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
   read : ProducerRead,
 ) -> CompletedOutput? {
   guard @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
@@ -145,8 +145,8 @@ pub fn infer_completed_producer_input(
 fn producer_read_binding_matches_operation_input(
   value : ProducerRead,
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  edge_index : Int,
+  consumer_step : Int32,
+  edge_index : Int32,
 ) -> Bool {
   if !physical_equal(value.bound.receiver, receiver) {
     return false
@@ -172,8 +172,8 @@ fn producer_read_binding_matches_operation_input(
 pub fn producer_read_matches_operation_input(
   value : ProducerRead,
   receiver : @lower.BoundPrepared,
-  consumer_step : Int,
-  edge_index : Int,
+  consumer_step : Int32,
+  edge_index : Int32,
 ) -> Bool {
   producer_read_available(value) &&
   producer_read_binding_matches_operation_input(
@@ -187,15 +187,15 @@ pub fn producer_read_schema(value : ProducerRead) -> @schema.Schema {
 }
 
 ///|
-pub fn producer_read_row_count(value : ProducerRead) -> Int {
+pub fn producer_read_row_count(value : ProducerRead) -> Int32 {
   completed_row_count(value.bound.output)
 }
 
 ///|
 pub fn producer_read_cell(
   value : ProducerRead,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Value? {
   guard producer_read_available(value) else { return None }
   guard @schema.field_at(value.schema, column) is Some(field) &&
@@ -212,8 +212,8 @@ pub fn producer_read_cell(
 /// values and must use the ordinary checked-value path instead.
 fn producer_read_admitted_cell(
   value : ProducerRead,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.Value? {
   guard producer_read_available(value) &&
     value.columns.get(column) is Some(source) &&
@@ -230,8 +230,8 @@ fn producer_read_admitted_cell(
 /// performs no coercion or wire round trip.
 pub fn producer_read_checked_cell(
   value : ProducerRead,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
   limits : @admitted.Limits,
 ) -> @admitted.CheckedValue? {
   guard @schema.field_at(value.schema, column) is Some(field) &&
@@ -254,8 +254,8 @@ pub fn producer_read_checked_cell(
 /// Unavailability and invalid coordinates are never an absent cell or SQL NULL.
 pub fn producer_read_cell_present(
   value : ProducerRead,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Result[Bool, RelationPresenceIssue] {
   if !producer_read_available(value) {
     return Err(Unavailable)
@@ -285,8 +285,8 @@ pub fn producer_read_cell_present(
 ///|
 fn producer_read_present_runtime_cell(
   value : ProducerRead,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Value? {
   guard producer_read_cell_present(value, row, column) is Ok(true) &&
     value.columns.get(column) is Some(source) else {
@@ -308,8 +308,8 @@ fn producer_read_present_runtime_cell(
 /// only a completed admission can be passed to the downstream contract.
 pub fn start_producer_read_cell_recheck(
   value : ProducerRead,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
   limits : @admitted.Limits,
 ) -> @admitted.RecheckCursor? {
   guard @schema.field_at(value.schema, column) is Some(field) &&

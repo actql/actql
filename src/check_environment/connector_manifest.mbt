@@ -2,7 +2,7 @@
 #derive(Eq, Debug)
 pub(all) enum ConnectorManifestIssue {
   InvalidManifest
-  InvalidEntry(Int)
+  InvalidEntry(Int32)
   UnsortedEntries
   DuplicateConnector(String)
   /// No Catalog of this connection id and version is in the environment.

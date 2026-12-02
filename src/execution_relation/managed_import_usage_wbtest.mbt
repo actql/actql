@@ -1,5 +1,5 @@
 ///|
-fn import_usage_bridge_fixture() -> (ManagedProducerBridge[Int], Ref[Bool]) raise {
+fn import_usage_bridge_fixture() -> (ManagedProducerBridge[Int32], Ref[Bool]) raise {
   let producer = capture_fixture()
   let receiver = projected_consumer(
     producer,

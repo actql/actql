@@ -52,7 +52,10 @@ fn[I, P] prepare_program_check_prelude_owned(
     Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
-  let maximum = Int::max(0, @checked.parsed_check_input_semantic_work(original))
+  let maximum = Int32::max(
+    0,
+    @checked.parsed_check_input_semantic_work(original),
+  )
   let work = match
     @resources.begin_preparation_phase_work64(
       owner.capacity,

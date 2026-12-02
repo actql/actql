@@ -102,7 +102,7 @@ fn local_result_delivery_item(
 fn local_result_delivery_selection(
   child : @argparse.Matches,
   directory : String,
-  run_presentation? : Bool = false,
+  run_presentation~ : Bool = false,
 ) -> LocalResultDeliverySelection raise ClientStop {
   let files : Array[LocalResultFileSelection] = []
   match child.values.get("deliver") {

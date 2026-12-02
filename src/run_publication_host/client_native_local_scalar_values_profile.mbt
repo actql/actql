@@ -6,7 +6,7 @@ struct ClientNativeLocalScalarValuesProfile {
   preparation : PreparedClientProgram
   operations : Array[String]
   expressions : Array[String]
-  inspected : Int
+  inspected : Int32
 }
 
 ///|
@@ -14,14 +14,14 @@ struct ClientNativeLocalScalarValuesProfile {
 /// or copying its complete inventory for each observation.
 pub fn client_native_local_scalar_values_profile_operation_count(
   profile : ClientNativeLocalScalarValuesProfile,
-) -> Int {
+) -> Int32 {
   profile.operations.length()
 }
 
 ///|
 pub fn client_native_local_scalar_values_profile_operation_at(
   profile : ClientNativeLocalScalarValuesProfile,
-  index : Int,
+  index : Int32,
 ) -> String? {
   profile.operations.get(index)
 }
@@ -29,14 +29,14 @@ pub fn client_native_local_scalar_values_profile_operation_at(
 ///|
 pub fn client_native_local_scalar_values_profile_expression_count(
   profile : ClientNativeLocalScalarValuesProfile,
-) -> Int {
+) -> Int32 {
   profile.expressions.length()
 }
 
 ///|
 pub fn client_native_local_scalar_values_profile_expression_at(
   profile : ClientNativeLocalScalarValuesProfile,
-  index : Int,
+  index : Int32,
 ) -> String? {
   profile.expressions.get(index)
 }
@@ -45,7 +45,7 @@ pub fn client_native_local_scalar_values_profile_expression_at(
 /// Inspected metadata entries, not runtime work or a numeric profile claim.
 pub fn client_native_local_scalar_values_profile_inspected_entries(
   profile : ClientNativeLocalScalarValuesProfile,
-) -> Int {
+) -> Int32 {
   profile.inspected
 }
 
@@ -62,7 +62,7 @@ pub(all) enum ClientNativeLocalScalarValuesProfileIssue {
 
 ///|
 priv struct ScalarValuesInspection {
-  mut remaining : Int
+  mut remaining : Int32
   expressions : Array[String]
 }
 
@@ -204,7 +204,7 @@ fn scalar_values_parameters(
 /// text is reparsed and no schema is inferred from the final Named Result.
 pub fn inspect_client_native_local_scalar_values_profile(
   prepared : PreparedClientProgram,
-  max_work : Int,
+  max_work : Int32,
 ) -> Result[
   ClientNativeLocalScalarValuesProfile,
   ClientNativeLocalScalarValuesProfileIssue,

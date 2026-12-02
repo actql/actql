@@ -10,10 +10,10 @@ priv struct ResultEvidenceInputs {
 ///|
 priv enum ResultEvidencePhase {
   Begin
-  Retentions(Int, Int)
-  Initialize(Int, Int)
-  Artifact(Int)
-  Lookup(Int, String, Int, Int, Int)
+  Retentions(Int32, Int32)
+  Initialize(Int32, Int32)
+  Artifact(Int32)
+  Lookup(Int32, String, Int32, Int32, Int32)
   Use
   Ordering
   ArtifactEvidence(ResultArtifactCheck)
@@ -25,16 +25,16 @@ priv enum ResultEvidencePhase {
 /// only the three occurrence-use inventories belong to this continuation.
 priv struct ResultEvidencePreparation {
   mut inputs : ResultEvidenceInputs?
-  max_workspace : Int?
+  max_workspace : Int32?
   derivations_used : Array[Bool]
   orderings_used : Array[Bool]
   retentions_used : Array[Bool]
-  mut retention_count : Int
-  mut artifact : Int
-  mut definition : Int
-  mut ordering : Int
-  mut derivation : Int
-  mut retention : Int
+  mut retention_count : Int32
+  mut artifact : Int32
+  mut definition : Int32
+  mut ordering : Int32
+  mut derivation : Int32
+  mut retention : Int32
   mut phase : ResultEvidencePhase
   mut live : Int64
   mut peak : Int64
@@ -48,7 +48,7 @@ fn start_result_evidence_preparation(
   derivations : Array[PublicationContract],
   orderings : Array[PublicationContract],
   retentions : Array[PublicationContract],
-  max_workspace : Int?,
+  max_workspace : Int32?,
 ) -> ResultEvidencePreparation {
   {
     inputs: Some({ definitions, artifacts, derivations, orderings, retentions, }),
@@ -72,7 +72,7 @@ fn start_result_evidence_preparation(
 ///|
 fn ResultEvidencePreparation::reserve(
   self : ResultEvidencePreparation,
-  slots : Int,
+  slots : Int32,
 ) -> Result[Unit, PublicationCommitIssue] {
   if self.max_workspace is Some(limit) &&
     slots.to_int64() > limit.to_int64() - self.live {
@@ -278,8 +278,8 @@ fn ResultEvidencePreparation::step(
 ///|
 fn ResultEvidencePreparation::advance(
   self : ResultEvidencePreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), PublicationCommitIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), PublicationCommitIssue] {
   if self.closed || quantum < 1 {
     return Err(CommitEncoding)
   }
@@ -316,7 +316,7 @@ fn ResultEvidencePreparation::cancel(self : ResultEvidencePreparation) -> Unit {
 ///|
 priv enum ResultArtifactCheckPhase {
   Header
-  Provenance(@json.FrozenArray[@json.CanonicalValue], Int)
+  Provenance(@json.FrozenArray[@json.CanonicalValue], Int32)
   Done
 }
 

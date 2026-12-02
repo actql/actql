@@ -20,20 +20,20 @@ pub(all) struct Column {
 ///|
 #derive(Eq, Debug)
 pub(all) struct GridRange {
-  sheet_id : Int
-  start_row : Int
-  end_row : Int
-  start_column : Int
-  end_column : Int
+  sheet_id : Int32
+  start_row : Int32
+  end_row : Int32
+  start_column : Int32
+  end_column : Int32
 }
 
 ///|
 #derive(Eq, Debug)
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_cells : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_cells : Int32
 }
 
 ///|
@@ -47,17 +47,17 @@ pub(all) enum Issue {
   ForeignSpreadsheet
   ForeignSheet
   ForeignRange
-  CellError(row~ : Int, column~ : String)
-  MissingEffectiveValue(row~ : Int, column~ : String)
-  RequiredCell(row~ : Int, column~ : String)
-  InvalidCell(row~ : Int, column~ : String)
+  CellError(row~ : Int32, column~ : String)
+  MissingEffectiveValue(row~ : Int32, column~ : String)
+  RequiredCell(row~ : Int32, column~ : String)
+  InvalidCell(row~ : Int32, column~ : String)
   UnrepresentableWrite(String)
 }
 
 ///|
 pub struct Page {
   rows : Array[Json]
-  excluded_blank_rows : Int
+  excluded_blank_rows : Int32
 }
 
 ///|
@@ -67,7 +67,7 @@ pub fn check_target(
   body : Bytes,
   spreadsheet_id : String,
   range : GridRange,
-  append_sheet_id : Int,
+  append_sheet_id : Int32,
   columns : Array[Column],
   limits : Limits,
 ) -> Result[Unit, Issue] {
@@ -155,7 +155,7 @@ pub fn page_rows(page : Page) -> Array[Json] {
 }
 
 ///|
-pub fn excluded_blank_rows(page : Page) -> Int {
+pub fn excluded_blank_rows(page : Page) -> Int32 {
   page.excluded_blank_rows
 }
 
@@ -295,7 +295,7 @@ fn acknowledgement_array(node : @source.Node) -> Array[@source.Node]? {
 }
 
 ///|
-fn acknowledgement_object_length(node : @source.Node) -> Int? {
+fn acknowledgement_object_length(node : @source.Node) -> Int32? {
   match node.value {
     @source.Object(fields) => Some(fields.length())
     _ => None
@@ -311,7 +311,7 @@ fn acknowledgement_text(node : @source.Node) -> String? {
 }
 
 ///|
-fn acknowledgement_int32(node : @source.Node) -> Int? {
+fn acknowledgement_int32(node : @source.Node) -> Int32? {
   match node.value {
     @source.Number(number) =>
       @scalar.read_finite_number(number).bind(@scalar.read_int32)
@@ -320,7 +320,7 @@ fn acknowledgement_int32(node : @source.Node) -> Int? {
 }
 
 ///|
-fn integer_default(object : @decode.ObjectView, name : String) -> Int? {
+fn integer_default(object : @decode.ObjectView, name : String) -> Int32? {
   match @decode.field(object, name) {
     Missing => Some(0)
     Present(value) =>
@@ -352,7 +352,7 @@ fn array_default(
 // None means an API-observed blank, not null, zero, false, or empty text.
 fn effective_cell(
   cursor : @decode.Cursor,
-  row : Int,
+  row : Int32,
   column : Column,
 ) -> Result[Json?, Issue] {
   guard @decode.open_object(cursor) is Ok(cell) else {
@@ -579,7 +579,7 @@ pub fn project_grid(
 /// Encode one row as literal typed cells. Null and empty text are refused:
 /// this profile does not claim their distinction survives a Sheets write.
 pub fn append_request(
-  sheet_id : Int,
+  sheet_id : Int32,
   columns : Array[Column],
   values : Array[Json],
   limits : Limits,
@@ -616,7 +616,7 @@ pub fn append_request(
 /// The original literal append document, after the caller has checked its
 /// cells. This pure document builder admits no row or write. Constructor
 /// geometry uses the same fixed document rather than a second wire template.
-pub fn append_request_document(sheet_id : Int, cells : Array[Json]) -> Json {
+pub fn append_request_document(sheet_id : Int32, cells : Array[Json]) -> Json {
   {
     "requests": [
       {
@@ -653,8 +653,7 @@ fn literal_cells(
 /// and its constructor geometry. It carries no row identity or write grant.
 pub fn literal_cell_document(cell_type : CellType, value : Json) -> Json? {
   let extended : Json = match (cell_type, value) {
-    (Text, String(value)) if !value.is_empty() =>
-      { "stringValue": Json(value) }
+    (Text, String(value)) if !value.is_empty() => { "stringValue": Json(value) }
     (Number, Number(value, ..)) if !value.is_nan() && !value.is_inf() =>
       { "numberValue": Json(value) }
     (Boolean, True) => { "boolValue": true }
@@ -740,7 +739,7 @@ pub(all) enum AppendOutcome {
 /// Unclassified HTTP failures and malformed/foreign acknowledgements remain
 /// unknown. This function never authorizes retry or content-based lookup.
 pub fn classify_append(
-  status : Int,
+  status : Int32,
   body : Bytes,
   spreadsheet_id : String,
   limits : Limits,

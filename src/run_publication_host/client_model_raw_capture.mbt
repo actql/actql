@@ -152,7 +152,7 @@ pub fn register_client_model_raw_capture(
     (@authorization.AdmittedAccountConfiguration, String),
     ClientModelRawCaptureIssue,
   ],
-  delegated_action? : @authorization.RuntimeAction? = None,
+  delegated_action~ : @authorization.RuntimeAction? = None,
 ) -> Result[ClientModelRawCaptureRegistration, ClientModelRawCaptureIssue] {
   let compiled = dispatch.compiled
   let boundary = @publication.model_invocation_scope_boundary(scope)
@@ -321,7 +321,7 @@ pub fn client_model_raw_capture_policy(
 pub fn bind_client_model_raw_response(
   value : ClientModelRawCaptureRegistration,
   response : @publication.RunEvidenceValue,
-  ordinal : Int,
+  ordinal : Int32,
   attempt : @publication.RunEvidenceValue,
   authority : @publication.RunEvidenceValue,
 ) -> Result[@publication.BoundModelRawResponse, ClientModelRawCaptureIssue] {
@@ -355,7 +355,7 @@ pub fn issue_sdk_run_model_raw_capture_policy(
   adoption_cid : String,
   store_authority_cid : String,
   at : String,
-  whole_sources? : ClientInferComposedSources? = None,
+  whole_sources~ : ClientInferComposedSources? = None,
 ) -> Result[@publication.BoundModelRawCapturePolicy, ClientModelRawCaptureIssue] {
   guard run.body.length() <= 8192 &&
     @sha.digest(run.body) == run.body_digest &&

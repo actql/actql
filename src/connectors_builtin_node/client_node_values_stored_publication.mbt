@@ -1,8 +1,8 @@
 ///|
 pub(all) enum ClientNodeValuesStoredPublicationIssue {
   OriginalChanged
-  Storage(Int)
-  Stored(@publication.StoredPublicationReadIssue[Int])
+  Storage(Int32)
+  Stored(@publication.StoredPublicationReadIssue[Int32])
   Commit(@publication.PublicationCommitIssue)
 }
 
@@ -11,8 +11,8 @@ fn node_values_stored_publication_row(
   physical_read : ClientNodeSubmissionPhysicalRead,
   namespace_name : String,
   key : String,
-  max_contract_bytes? : Int = 262144,
-) -> Result[Bytes?, Int] {
+  max_contract_bytes~ : Int32 = 262144,
+) -> Result[Bytes?, Int32] {
   let limit = if namespace_name ==
     @publication.PUBLICATION_STORE_INDEX_NAMESPACE {
     @publication.PUBLICATION_STORE_CONTRACT_POINTER_BYTES
@@ -48,17 +48,17 @@ pub fn client_with_node_values_stored_publication(
   coordinates : Array[Double],
   physical_read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
-  max_results : Int,
-  max_capture_bytes : Int,
-  reserve : (Int) -> Bool,
-  reserve_capture : (Int) -> Bool,
+  max_results : Int32,
+  max_capture_bytes : Int32,
+  reserve : (Int32) -> Bool,
+  reserve_capture : (Int32) -> Bool,
   make_capture_read : ((Double, Double) -> Bool) -> ClientNodeSubmissionPhysicalRead,
   consume : (
     @publication.PublicationCommitPreparation,
     @publication.PublicationCommitReadView,
     @publication.PublicationContract,
   ) -> Bool,
-) -> Result[Int, ClientNodeValuesStoredPublicationIssue] {
+) -> Result[Int32, ClientNodeValuesStoredPublicationIssue] {
   let (snapshot, _, _) = saved.originals()
   guard current() &&
     saved.publication_binding() is Some(binding) &&
@@ -158,10 +158,10 @@ fn with_node_values_stored_publication_original(
   physical_read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
   funding : (
-    Int,
-    Int,
-    (Int) -> Bool,
-    (Int) -> Bool,
+    Int32,
+    Int32,
+    (Int32) -> Bool,
+    (Int32) -> Bool,
     ((Double, Double) -> Bool) -> ClientNodeSubmissionPhysicalRead,
   )?,
   consume : (
@@ -169,7 +169,7 @@ fn with_node_values_stored_publication_original(
     @publication.PublicationCommitReadView,
     @publication.PublicationContract,
   ) -> Bool,
-) -> Result[Int, ClientNodeValuesStoredPublicationIssue] {
+) -> Result[Int32, ClientNodeValuesStoredPublicationIssue] {
   let scope = @publication_host.client_request_authority_scope_cid(request)
   let definition_cid = @publication.publication_contract_identity(definition)
   let check = () => if current() { Ok(()) } else { Err(1) }
@@ -196,7 +196,7 @@ fn with_node_values_stored_publication_original(
     let lend = fn(
       original : @publication.PublicationContract,
       extent : (Int64, Int64, Int64),
-    ) -> Result[Bool, Int] {
+    ) -> Result[Bool, Int32] {
       guard current() &&
         client_node_local_publication_store_matches_run(
           store,
@@ -361,7 +361,10 @@ fn consume_node_values_stored_publication(
 
 ///|
 fn finish_node_values_stored_work(
-  advance : (Int) -> Result[(Bool, Int), @publication.PublicationCommitIssue],
+  advance : (Int32) -> Result[
+    (Bool, Int32),
+    @publication.PublicationCommitIssue,
+  ],
   current : () -> Bool,
 ) -> Result[Unit, ClientNodeValuesStoredPublicationIssue] {
   for _ in 0..<250000 {
@@ -421,7 +424,7 @@ pub fn client_read_node_values_result_description_originals(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   result_name : String,
-  max_results : Int,
+  max_results : Int32,
   read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
 ) -> Result[

@@ -18,12 +18,12 @@ priv struct SiteEnvironmentOpenCustody {
 fn site_environment_open_custody(
   original_failure : String,
   process_hold_id : String,
-  bundles? : @bundle.NativeRuntimeBundleStore? = None,
-  failed_bundle? : @bundle.NativeRuntimeBundleStoreOpenFailure? = None,
-  failed_journal? : @journal.NativeRemoteJournalOpenFailure? = None,
-  release_required? : Bool = false,
-  selected_sqlite_library? : @sqlite.Library? = None,
-  failed_sqlite_library? : @sqlite.NativeSqliteLibraryLoadFailure? = None,
+  bundles~ : @bundle.NativeRuntimeBundleStore? = None,
+  failed_bundle~ : @bundle.NativeRuntimeBundleStoreOpenFailure? = None,
+  failed_journal~ : @journal.NativeRemoteJournalOpenFailure? = None,
+  release_required~ : Bool = false,
+  selected_sqlite_library~ : @sqlite.Library? = None,
+  failed_sqlite_library~ : @sqlite.NativeSqliteLibraryLoadFailure? = None,
 ) -> SiteEnvironmentOpenCustody {
   {
     original_failure,

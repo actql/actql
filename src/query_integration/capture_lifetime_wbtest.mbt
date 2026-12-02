@@ -5,7 +5,7 @@ fn assert_capture_input_lifetime(
   receiver : @lower.BoundPrepared,
   bind : () -> @execution.BoundProducerInput?,
   revoke : () -> Unit,
-  before_binding? : Bool = false,
+  before_binding~ : Bool = false,
 ) -> Unit raise {
   if before_binding {
     revoke()

@@ -44,7 +44,9 @@ pub fn expression_contract_body_cid(v : ExpressionContractBody) -> String {
 }
 
 ///|
-pub fn expression_contract_dependency_count(v : ExpressionContractBody) -> Int {
+pub fn expression_contract_dependency_count(
+  v : ExpressionContractBody,
+) -> Int32 {
   match v {
     ExpressionRoot => 3
     RegexRepresentation => 1
@@ -56,7 +58,7 @@ pub fn expression_contract_dependency_count(v : ExpressionContractBody) -> Int {
 ///|
 pub fn expression_contract_dependency_at(
   v : ExpressionContractBody,
-  index : Int,
+  index : Int32,
 ) -> ExpressionContractDependency? {
   match v {
     ExpressionRoot =>

@@ -53,7 +53,7 @@ fn incoming_effects_present(body : @decode.Cursor) -> Bool {
 /// completion contracts are admitted. None denotes only an absent index.
 pub fn incoming_execution_at(
   v : ProgramIncomingLinks,
-  index : Int,
+  index : Int32,
 ) -> IncomingExecutionState? {
   guard v.incoming.entries.get(index) is Some(site) else { return None }
   match site.requirement {

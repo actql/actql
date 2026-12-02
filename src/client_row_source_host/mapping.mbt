@@ -303,7 +303,7 @@ pub fn prepare_row_mapping(
         ("resource_kind", Json(spec.resource_kind)),
         (
           "target_ref",
-          Json(("connector://" + declaration.connector_id + "/" + resource)),
+          Json("connector://" + declaration.connector_id + "/" + resource),
         ),
         ("collection_identity", spec.collection_identity.unwrap()),
         ("boundary_topology", Json("connector_connection")),
@@ -348,7 +348,7 @@ pub fn prepare_row_mapping(
         ("version", Json(declaration.connector_version)),
         (
           "target_ref",
-          Json(("connector://" + declaration.connector_id + "/" + resource)),
+          Json("connector://" + declaration.connector_id + "/" + resource),
         ),
         ("connector_manifest_cid", Json(declaration.manifest_entry_cid)),
         (

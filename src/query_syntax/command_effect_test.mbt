@@ -10,12 +10,18 @@ test "COMMAND postlude retains its Result scope and original expression origins"
   assert_eq(clause.result_alias.value, "t")
   assert_eq(clause.contract.value, "command:files.upload.v1")
   assert_true(
-    @query_syntax.expression_node(clause.target, @query_syntax.expression_root(clause.target)).unwrap().kind
+    @query_syntax.expression_node(
+      clause.target,
+      @query_syntax.expression_root(clause.target),
+    ).unwrap().kind
     is Reference([_, _]),
   )
   assert_eq(clause.input.map(entry => entry.0.value), ["name", "content"])
   clause.input.clear()
-  assert_eq(@query_syntax.command_effect_at(script, 0).unwrap().input.length(), 2)
+  assert_eq(
+    @query_syntax.command_effect_at(script, 0).unwrap().input.length(),
+    2,
+  )
 }
 
 ///|
@@ -33,7 +39,10 @@ test "COMMAND postlude follows WITH SERIALIZE and an ordinary destination JOIN" 
     ),
     query_limits(),
   ).unwrap()
-  assert_eq(@query_syntax.query_binding_count(@query_syntax.script_query(script)), 2)
+  assert_eq(
+    @query_syntax.query_binding_count(@query_syntax.script_query(script)),
+    2,
+  )
   assert_eq(@query_syntax.command_effect_count(script), 1)
 }
 
@@ -56,6 +65,9 @@ test "COMMAND postlude refuses duplicate names malformed boundaries and mixed te
       "EFFECT upload COMMAND FROM RESULT files AS t TARGET t.destination CONTRACT c INPUT ()",
       "FROM transfers |> EFFECT save CREATE TABLE report; " + valid,
     ] {
-    assert_true(@query_syntax.parse_query_script(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query_script(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

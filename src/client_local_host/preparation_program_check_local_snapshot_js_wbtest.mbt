@@ -16,11 +16,11 @@ fn registration_snapshot_environment() -> @checked.CheckEnvironment {
 
 ///|
 fn registration_local_snapshot_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
 ) raise {
   let text =
     #|{"version":"actql/0.1","id":"member-entry","stages":[{"id":"a","inputs":{"rows":{"carrier":"relation","schema":{"id":{"type":"number","nullable":false}}}},"from":"rows","steps":[],"results":{"out":{"from":"rows","fields":["id"]}}}],"results":{"out":{"from":{"stage":"a","result":"out"}}}}
@@ -107,7 +107,8 @@ test "same parent backs original Local member capture before either one-short me
     assert_true(
       (Ok(inspect_program_check_source_local_snapshot(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase),
+      })
+      is Err(WrongPhase),
     )
     reconcile_program_check_source_local_snapshot_inspection(owner)
     assert_eq(
@@ -158,8 +159,9 @@ test "Local member capture checks current once and refuses reentry before alloca
       reentry.val += 1
     }
     if (Ok(inspect_program_check_source_local_snapshot(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase) {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 2
     }
     if (Ok(take_program_check_source_registration(owner)) catch {

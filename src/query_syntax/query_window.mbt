@@ -2,7 +2,7 @@
 // Named windows are query-local specifications, never Relation producers.
 fn QueryParser::window_reference(
   self : QueryParser,
-) -> (NamePart, Int) raise QueryAbort {
+) -> (NamePart, Int32) raise QueryAbort {
   let at = self.peek().start
   self.node()
   (self.name(), at)
@@ -11,8 +11,8 @@ fn QueryParser::window_reference(
 ///|
 fn QueryParser::window_specification(
   self : QueryParser,
-  calls? : Array[(NamePart, AggregateCall)]? = None,
-  aggregate_prefix? : String = "aql_window_aggregate_",
+  calls~ : Array[(NamePart, AggregateCall)]? = None,
+  aggregate_prefix~ : String = "aql_window_aggregate_",
 ) -> AnalyticWindow raise QueryAbort {
   if self.peek().value != Symbol(40) {
     return {

@@ -14,9 +14,9 @@ test "unused WITH expression reaches the common pipeline type checker" {
     is Err(
       BindingPreparation(
         LocalProgram(
-          Pipeline(0, { kind: Operation(Expression(TypeMismatch(_))), .. })
-        )
-      )
+          Pipeline(0, { kind: Operation(Expression(TypeMismatch(_))), .. }),
+        ),
+      ),
     ),
   )
 }
@@ -37,10 +37,10 @@ test "ordinary compilation drops failed nested diagnostic snapshots" {
         BindingPreparationSource(
           LocalProgram(Pipeline(_, { kind: Operation(ExpectedBoolean), .. }))
           | SourceProgram(
-            Program(Pipeline(_, { kind: Operation(ExpectedBoolean), .. }))
+            Program(Pipeline(_, { kind: Operation(ExpectedBoolean), .. })),
           ),
-          _
-        )
+          _,
+        ),
       ),
     )
     for
@@ -54,9 +54,9 @@ test "ordinary compilation drops failed nested diagnostic snapshots" {
           BindingPreparation(
             LocalProgram(Pipeline(_, { kind: Operation(ExpectedBoolean), .. }))
             | SourceProgram(
-              Program(Pipeline(_, { kind: Operation(ExpectedBoolean), .. }))
-            )
-          )
+              Program(Pipeline(_, { kind: Operation(ExpectedBoolean), .. })),
+            ),
+          ),
         ),
       )
     }
@@ -67,10 +67,10 @@ test "ordinary compilation drops failed nested diagnostic snapshots" {
           BindingPreparation(
             LocalProgram(Pipeline(_, { kind: Operation(ExpectedBoolean), .. }))
             | SourceProgram(
-              Program(Pipeline(_, { kind: Operation(ExpectedBoolean), .. }))
-            )
-          )
-        )
+              Program(Pipeline(_, { kind: Operation(ExpectedBoolean), .. })),
+            ),
+          ),
+        ),
       ),
     )
     assert_true(
@@ -92,7 +92,8 @@ test "unused WITH Source requires its actual Catalog registration" {
   ).unwrap()
   let admitted = source_member_context()
   assert_true(
-    @query_program.compile_query_script(parsed, admitted, construction_limits()) is Ok(_),
+    @query_program.compile_query_script(parsed, admitted, construction_limits())
+    is Ok(_),
   )
   // Keeping the exact schema but removing the Catalog must not fabricate an
   // admitted SourceViewInput. No provider execution is available in this API.

@@ -56,7 +56,7 @@ fn limits() -> @infer_typing.Limits {
 }
 
 ///|
-fn infer_input(nullable_id? : Bool = false) -> @carrier.Carrier {
+fn infer_input(nullable_id~ : Bool = false) -> @carrier.Carrier {
   let row = @contract.object_contract(
     [
       ("id", @contract.primitive(StringType, nullable=nullable_id)),
@@ -89,9 +89,9 @@ fn keys(input : @carrier.Carrier, tuples : Array[String]) -> @evidence.KeySet {
 
 ///|
 fn body(
-  key? : String? = Some("\"id\""),
-  mapping? : String = "{\"text\":{\"field\":\"text\"}}",
-  extra? : String = "",
+  key~ : String? = Some("\"id\""),
+  mapping~ : String = "{\"text\":{\"field\":\"text\"}}",
+  extra~ : String = "",
 ) -> @decode.Cursor {
   let key = key.map(key => ",\"key\":" + key).unwrap_or("")
   cursor(
@@ -109,7 +109,14 @@ test "infer retains exact ModelTask key and expression owners without copying so
   let keys = keys(input, ["[\"id\",\"tenant\"]"])
   let tasks = tasks()
   let at = body(key=Some("[\"tenant\",\"id\"]"))
-  let checked = @infer_typing.check(at, input, Some(keys), tasks, None, limits()).unwrap()
+  let checked = @infer_typing.check(
+    at,
+    input,
+    Some(keys),
+    tasks,
+    None,
+    limits(),
+  ).unwrap()
   assert_true(physical_equal(@infer_typing.source(checked), at))
   assert_true(
     physical_equal(
@@ -130,8 +137,14 @@ test "infer retains exact ModelTask key and expression owners without copying so
     ),
   )
   assert_eq(@infer_typing.key_count(checked), 2)
-  assert_eq(@infer_typing.key_at(checked, 0).unwrap().field, @schema.Unqualified("tenant"))
-  assert_eq(@infer_typing.key_at(checked, 1).unwrap().field, @schema.Unqualified("id"))
+  assert_eq(
+    @infer_typing.key_at(checked, 0).unwrap().field,
+    @schema.Unqualified("tenant"),
+  )
+  assert_eq(
+    @infer_typing.key_at(checked, 1).unwrap().field,
+    @schema.Unqualified("id"),
+  )
   assert_true(@infer_typing.key_at(checked, 2) is None)
   assert_eq(@infer_typing.input_binding_count(checked), 1)
   let mapped = @infer_typing.input_binding_at(checked, 0).unwrap()
@@ -144,7 +157,9 @@ test "infer retains exact ModelTask key and expression owners without copying so
     ),
   )
   assert_true(@infer_typing.input_binding_at(checked, 1) is None)
-  assert_true(@evidence.key_pending_count(@infer_typing.key_witness(checked)) > 0)
+  assert_true(
+    @evidence.key_pending_count(@infer_typing.key_witness(checked)) > 0,
+  )
   assert_eq(@infer_typing.result_mode(checked), Outcomes)
   assert_true(@infer_typing.minimum_classification(checked) is None)
   assert_true(@infer_typing.max_items_guard(checked) is None)
@@ -174,21 +189,46 @@ test "infer requires exactly one whole candidate tuple and preserves duplicate w
   let input = infer_input()
   let tasks = tasks()
   let sole = keys(input, ["[\"id\"]"])
-  let checked = @infer_typing.check(body(key=None), input, Some(sole), tasks, None, limits()).unwrap()
-  assert_eq(@infer_typing.key_at(checked, 0).unwrap().field, @schema.Unqualified("id"))
+  let checked = @infer_typing.check(
+    body(key=None),
+    input,
+    Some(sole),
+    tasks,
+    None,
+    limits(),
+  ).unwrap()
+  assert_eq(
+    @infer_typing.key_at(checked, 0).unwrap().field,
+    @schema.Unqualified("id"),
+  )
   let duplicate = keys(input, ["[\"id\"]", "[\"id\"]"])
   assert_eq(@evidence.key_witness_count(duplicate), 2)
   assert_true(
-    @infer_typing.check(body(key=None), input, Some(duplicate), tasks, None, limits())
+    @infer_typing.check(
+      body(key=None),
+      input,
+      Some(duplicate),
+      tasks,
+      None,
+      limits(),
+    )
     is Ok(_),
   )
   let multiple = keys(input, ["[\"id\"]", "[\"tenant\"]"])
   assert_true(
-    @infer_typing.check(body(key=None), input, Some(multiple), tasks, None, limits())
+    @infer_typing.check(
+      body(key=None),
+      input,
+      Some(multiple),
+      tasks,
+      None,
+      limits(),
+    )
     is Err({ kind: AmbiguousCandidateKey, .. }),
   )
   assert_true(
-    @infer_typing.check(body(), input, Some(multiple), tasks, None, limits()) is Ok(_),
+    @infer_typing.check(body(), input, Some(multiple), tasks, None, limits())
+    is Ok(_),
   )
   assert_true(
     @infer_typing.check(body(), input, None, tasks, None, limits())
@@ -212,7 +252,14 @@ test "infer requires exactly one whole candidate tuple and preserves duplicate w
   )
   for key in ["[]", "[\"id\"]", "[\"id\",\"id\"]", "null"] {
     assert_true(
-      @infer_typing.check(body(key=Some(key)), input, Some(sole), tasks, None, limits())
+      @infer_typing.check(
+        body(key=Some(key)),
+        input,
+        Some(sole),
+        tasks,
+        None,
+        limits(),
+      )
       is Err({ kind: InvalidKeyTuple, .. }),
     )
   }
@@ -246,7 +293,14 @@ test "infer requires exactly one whole candidate tuple and preserves duplicate w
   let nullable = infer_input(nullable_id=true)
   let nullable_keys = keys(nullable, ["[\"tenant\"]"])
   assert_true(
-    @infer_typing.check(body(), nullable, Some(nullable_keys), tasks, None, limits())
+    @infer_typing.check(
+      body(),
+      nullable,
+      Some(nullable_keys),
+      tasks,
+      None,
+      limits(),
+    )
     is Err({ kind: InvalidKeyType("id"), .. }),
   )
 }
@@ -257,7 +311,14 @@ test "infer mapping is closed explicit and type compatible including nullable so
   let keys = keys(input, ["[\"id\"]"])
   let tasks = tasks()
   assert_true(
-    @infer_typing.check(body(mapping="{}"), input, Some(keys), tasks, None, limits())
+    @infer_typing.check(
+      body(mapping="{}"),
+      input,
+      Some(keys),
+      tasks,
+      None,
+      limits(),
+    )
     is Err({ kind: MissingInputRole("text"), .. }),
   )
   assert_true(
@@ -316,7 +377,14 @@ test "infer mapping is closed explicit and type compatible including nullable so
     is Err({ kind: Expression(@expression.TypeMismatch(_)), .. }),
   )
   assert_true(
-    @infer_typing.check(body(mapping="null"), input, Some(keys), tasks, None, limits())
+    @infer_typing.check(
+      body(mapping="null"),
+      input,
+      Some(keys),
+      tasks,
+      None,
+      limits(),
+    )
     is Err({ kind: InvalidBody, .. }),
   )
   for
@@ -325,7 +393,10 @@ test "infer mapping is closed explicit and type compatible including nullable so
       ",\"key\":null",
     ] {
     let at = body(key=None, extra~)
-    assert_true(@infer_typing.check(at, input, Some(keys), tasks, None, limits()) is Err(_))
+    assert_true(
+      @infer_typing.check(at, input, Some(keys), tasks, None, limits())
+      is Err(_),
+    )
   }
   let checked = @infer_typing.check(
     body(
@@ -338,7 +409,10 @@ test "infer mapping is closed explicit and type compatible including nullable so
     limits(),
   ).unwrap()
   assert_eq(@infer_typing.result_mode(checked), Fail)
-  assert_true(@infer_typing.minimum_classification(checked) is Some(@environment.Restricted))
+  assert_true(
+    @infer_typing.minimum_classification(checked)
+    is Some(@environment.Restricted),
+  )
   assert_eq(
     @relation.count_value(@infer_typing.max_items_guard(checked).unwrap()),
     @relation.Literal(2L),
@@ -429,13 +503,26 @@ test "infer admission keeps cumulative budgets across mapping key and guard work
       { ..limits(), max_key_fields: 0, },
       { ..limits(), max_input_roles: 0, },
     ] {
-    assert_true(@infer_typing.check(body(), input, Some(keys), tasks, None, small) is Err(_))
+    assert_true(
+      @infer_typing.check(body(), input, Some(keys), tasks, None, small)
+      is Err(_),
+    )
   }
   assert_true(
-    @infer_typing.check(body(), input, Some(keys), tasks, None, { ..limits(), max_work: -1, })
+    @infer_typing.check(body(), input, Some(keys), tasks, None, {
+      ..limits(),
+      max_work: -1,
+    })
     is Err({ kind: InvalidLimits, .. }),
   )
-  let checked = @infer_typing.check(body(), input, Some(keys), tasks, None, limits()).unwrap()
+  let checked = @infer_typing.check(
+    body(),
+    input,
+    Some(keys),
+    tasks,
+    None,
+    limits(),
+  ).unwrap()
   assert_true(@infer_typing.usage(checked).work > 0)
   assert_true(@infer_typing.usage(checked).nodes > 0)
   assert_true(@infer_typing.usage(checked).text_bytes > 0)
@@ -468,7 +555,14 @@ test "infer alias keys require explicit completion without enumerating alias pro
   let input = @carrier.relation(@evidence.key_set_records(projected))
   let tasks = tasks()
   assert_true(
-    @infer_typing.check(body(key=None), input, Some(projected), tasks, None, limits())
+    @infer_typing.check(
+      body(key=None),
+      input,
+      Some(projected),
+      tasks,
+      None,
+      limits(),
+    )
     is Err({ kind: AmbiguousCandidateKey, .. }),
   )
   for tuple in ["[\"id\",\"tenant\"]", "[\"region\",\"copy\"]"] {
@@ -503,8 +597,14 @@ test "infer alias keys require explicit completion without enumerating alias pro
     None,
     limits(),
   ).unwrap()
-  assert_eq(@infer_typing.key_at(typed, 0).unwrap().field, @schema.Unqualified("region"))
-  assert_eq(@infer_typing.key_at(typed, 1).unwrap().field, @schema.Unqualified("copy"))
+  assert_eq(
+    @infer_typing.key_at(typed, 0).unwrap().field,
+    @schema.Unqualified("region"),
+  )
+  assert_eq(
+    @infer_typing.key_at(typed, 1).unwrap().field,
+    @schema.Unqualified("copy"),
+  )
 }
 
 ///|
@@ -524,7 +624,7 @@ test "infer refuses missing complete row contracts and unknown ModelTask selecto
   assert_true(
     @infer_typing.check(unknown, input, Some(keys), tasks(), None, limits())
     is Err(
-      { kind: Task(@environment.UnknownSelector("model-task:unknown")), .. }
+      { kind: Task(@environment.UnknownSelector("model-task:unknown")), .. },
     ),
   )
 }
@@ -551,30 +651,59 @@ test "infer uses typed qualified scopes and exact cross-product key provenance" 
     key=Some("[\"right.id\",\"left.id\"]"),
     mapping="{\"text\":{\"join_field\":{\"side\":\"left\",\"name\":\"text\"}}}",
   )
-  let checked = @infer_typing.check(at, input, Some(keys), tasks(), None, limits()).unwrap()
-  assert_eq(@infer_typing.key_at(checked, 0).unwrap().field, @schema.Qualified(Right, "id"))
-  assert_eq(@infer_typing.key_at(checked, 1).unwrap().field, @schema.Qualified(Left, "id"))
-  assert_true(
-    @schema.lookup_reference(@infer_typing.output_schema(checked), "right.id") is Some(_),
+  let checked = @infer_typing.check(
+    at,
+    input,
+    Some(keys),
+    tasks(),
+    None,
+    limits(),
+  ).unwrap()
+  assert_eq(
+    @infer_typing.key_at(checked, 0).unwrap().field,
+    @schema.Qualified(Right, "id"),
+  )
+  assert_eq(
+    @infer_typing.key_at(checked, 1).unwrap().field,
+    @schema.Qualified(Left, "id"),
   )
   assert_true(
-    @schema.lookup_reference(@infer_typing.output_schema(checked), "left.id") is Some(_),
+    @schema.lookup_reference(@infer_typing.output_schema(checked), "right.id")
+    is Some(_),
   )
   assert_true(
-    @schema.lookup_reference(@infer_typing.output_schema(checked), "left.secret") is None,
+    @schema.lookup_reference(@infer_typing.output_schema(checked), "left.id")
+    is Some(_),
   )
   assert_true(
-    @expression.result_type(@infer_typing.input_binding_at(checked, 0).unwrap().expression).nullable,
+    @schema.lookup_reference(
+      @infer_typing.output_schema(checked),
+      "left.secret",
+    )
+    is None,
   )
   assert_true(
-    @evidence.key_cross_join_producer(@infer_typing.key_witness(checked)) is Some(_),
+    @expression.result_type(
+      @infer_typing.input_binding_at(checked, 0).unwrap().expression,
+    ).nullable,
+  )
+  assert_true(
+    @evidence.key_cross_join_producer(@infer_typing.key_witness(checked))
+    is Some(_),
   )
   let missing_scope = body(
     key=Some("[\"right.id\",\"left.id\"]"),
     mapping="{\"text\":{\"field\":\"text\"}}",
   )
   assert_true(
-    @infer_typing.check(missing_scope, input, Some(keys), tasks(), None, limits())
+    @infer_typing.check(
+      missing_scope,
+      input,
+      Some(keys),
+      tasks(),
+      None,
+      limits(),
+    )
     is Err({ kind: Expression(@expression.UnknownField("text")), .. }),
   )
 }
@@ -583,7 +712,14 @@ test "infer uses typed qualified scopes and exact cross-product key provenance" 
 test "infer result keys retain the exact producer and KEEP join dependency" {
   let input = infer_input()
   let input_keys = keys(input, ["[\"id\"]"])
-  let checked = @infer_typing.check(body(), input, Some(input_keys), tasks(), None, limits()).unwrap()
+  let checked = @infer_typing.check(
+    body(),
+    input,
+    Some(input_keys),
+    tasks(),
+    None,
+    limits(),
+  ).unwrap()
   let exact : @evidence.TransferLimits = { max_work: 4, max_name_bytes: 2, }
   let transferred = @infer_typing.result_keys(checked, exact).unwrap()
   assert_eq((transferred.work, transferred.name_bytes), (4, 2))
@@ -617,7 +753,8 @@ test "infer result keys retain the exact producer and KEEP join dependency" {
   )
   for limited in [{ ..exact, max_work: 3, }, { ..exact, max_name_bytes: 1, }] {
     assert_true(
-      @infer_typing.result_keys(checked, limited) is Err({ kind: LimitExceeded, .. }),
+      @infer_typing.result_keys(checked, limited)
+      is Err({ kind: LimitExceeded, .. }),
     )
   }
   // KEEP's one-to-one join consumes the output proof, not a declaration rebuilt
@@ -657,7 +794,14 @@ test "infer result keys retain the exact producer and KEEP join dependency" {
     })
     is Err({ kind: InputContractMismatch, .. }),
   )
-  let foreign = @infer_typing.check(body(), input, Some(input_keys), tasks(), None, limits()).unwrap()
+  let foreign = @infer_typing.check(
+    body(),
+    input,
+    Some(input_keys),
+    tasks(),
+    None,
+    limits(),
+  ).unwrap()
   let foreign_keys = @infer_typing.result_keys(foreign, exact).unwrap().keys
   assert_true(
     @evidence.select_join_key(join, Right, Some(foreign_keys), {

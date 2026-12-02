@@ -6,7 +6,7 @@
 pub(all) struct DeclarationReadConstructionFacts {
   type_syntax : @contract.ParameterReadConstructionGeometry
   default_value : @decode.SubtreeConstructionGeometry?
-  metadata_fields : Int?
+  metadata_fields : Int32?
 }
 
 ///|
@@ -106,8 +106,8 @@ pub(all) struct DeclarationReadConstructionInventory {
 /// bytes or an adjacent Program. Actual Header width bounds the retained fact
 /// vector. The Source/type/default bodies stay borrowed at their original owner.
 pub fn declaration_read_construction_inventory(
-  nodes : Int,
-  declarations : Int,
+  nodes : Int32,
+  declarations : Int32,
 ) -> DeclarationReadConstructionInventory? {
   if nodes < 1 || declarations < 1 || declarations >= nodes {
     return None

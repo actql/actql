@@ -41,20 +41,20 @@ fn model_boundary_fixture() -> @publication.ModelInvocationBoundary {
 
 ///|
 fn model_bind_fixture(
-  scope? : @publication.RunEvidenceValue = model_evidence_of(
+  scope~ : @publication.RunEvidenceValue = model_evidence_of(
     "model_invocation_scope",
   ),
-  provider? : @publication.RunEvidenceValue = model_evidence_of(
+  provider~ : @publication.RunEvidenceValue = model_evidence_of(
     "model_provider_binding",
   ),
-  input? : @publication.RunEvidenceValue = model_evidence_of(
+  input~ : @publication.RunEvidenceValue = model_evidence_of(
     "model_input_artifact",
   ),
-  slots? : Array[@publication.RunEvidenceValue] = [
+  slots~ : Array[@publication.RunEvidenceValue] = [
     model_evidence_of("slot0"),
     model_evidence_of("slot1"),
   ],
-  expected? : @publication.ModelInvocationBoundary = model_boundary_fixture(),
+  expected~ : @publication.ModelInvocationBoundary = model_boundary_fixture(),
 ) -> Result[
   @publication.BoundModelInvocationScope,
   @publication.RunEvidenceValueIssue,

@@ -18,7 +18,7 @@ fn json_steps_cursor(text : String) -> @decode.Cursor {
 ///|
 fn finish_json_steps(
   admission : JsonAdmission,
-) -> Result[(CheckedValue, Int, Int), Issue] {
+) -> Result[(CheckedValue, Int32, Int32), Issue] {
   for _ in 0..<10000 {
     match advance_json_admission(admission) {
       JsonAdmissionContinue => ()

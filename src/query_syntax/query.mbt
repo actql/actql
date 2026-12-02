@@ -2,9 +2,9 @@
 pub(all) struct QueryLimits {
   lexical : LexicalLimits
   expression : ExpressionLimits
-  max_syntax_nodes : Int
-  max_cte_count : Int
-  max_work : Int
+  max_syntax_nodes : Int32
+  max_cte_count : Int32
+  max_work : Int32
 }
 
 ///|
@@ -57,7 +57,7 @@ pub(all) struct AnalyticFrame {
 
 ///|
 pub(all) struct AnalyticWindow {
-  reference : (NamePart, Int)?
+  reference : (NamePart, Int32)?
   partition_by : Array[Expression]
   order_by : Array[SortTerm]
   frame : AnalyticFrame?
@@ -82,7 +82,7 @@ pub(all) struct SortTerm {
 pub(all) enum GroupingScope {
   SqlSelect
   SqlSelectAll
-  SqlRollup(Array[Int])
+  SqlRollup(Array[Int32])
   PipeAggregate(Array[NamePart?], Array[NamePart])
 }
 
@@ -215,8 +215,8 @@ pub(all) struct StoreEffectClause {
   name : NamePart?
   target : Array[NamePart]
   set : Array[(NamePart, Expression)]
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 ///|
@@ -266,7 +266,7 @@ pub(all) struct JoinPart {
 #derive(Eq, Debug)
 pub(all) enum QueryBindingOrigin {
   // Authored name and original UTF-8 byte range, before physical scope binding.
-  AuthoredWith(NamePart, Int, Int)
+  AuthoredWith(NamePart, Int32, Int32)
   RelationalContinuation
   // The SELECT owns an independently parsed single-column producer. Its
   // optional output name belongs to the enclosing projection, not the child.
@@ -307,7 +307,7 @@ struct Query {
   insert_effect : InsertEffectClause?
   short_command_effect : ShortCommandEffectClause?
   commands : Array[CommandEffectClause]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -407,32 +407,32 @@ fn standalone_projection_expression(query : Query) -> Expression? {
 }
 
 ///|
-pub fn query_binding_count(query : Query) -> Int {
+pub fn query_binding_count(query : Query) -> Int32 {
   query.bindings.length()
 }
 
 ///|
-pub fn query_binding_at(query : Query, index : Int) -> QueryBinding? {
+pub fn query_binding_at(query : Query, index : Int32) -> QueryBinding? {
   query.bindings.get(index)
 }
 
 ///|
-pub fn set_part_count(query : Query) -> Int {
+pub fn set_part_count(query : Query) -> Int32 {
   query.sets.length()
 }
 
 ///|
-pub fn join_part_count(query : Query) -> Int {
+pub fn join_part_count(query : Query) -> Int32 {
   query.joins.length()
 }
 
 ///|
-pub fn join_part_at(query : Query, index : Int) -> JoinPart? {
+pub fn join_part_at(query : Query, index : Int32) -> JoinPart? {
   query.joins.get(index)
 }
 
 ///|
-pub fn set_part_at(query : Query, index : Int) -> SetPart? {
+pub fn set_part_at(query : Query, index : Int32) -> SetPart? {
   query.sets
   .get(index)
   .map(part => {
@@ -442,12 +442,12 @@ pub fn set_part_at(query : Query, index : Int) -> SetPart? {
 }
 
 ///|
-pub fn final_operation_count(query : Query) -> Int {
+pub fn final_operation_count(query : Query) -> Int32 {
   query.final_operations.length()
 }
 
 ///|
-pub fn final_operation_at(query : Query, index : Int) -> QueryOperation? {
+pub fn final_operation_at(query : Query, index : Int32) -> QueryOperation? {
   query.final_operations.get(index)
 }
 
@@ -488,7 +488,7 @@ pub fn query_source(query : Query) -> Tokens {
 pub fn starts_query(
   text : String,
   limits : LexicalLimits,
-  source_path? : String = "<query>",
+  source_path~ : String = "<query>",
 ) -> Result[Bool, Diagnostic] {
   match scan_tokens(text, limits, source_path, true) {
     Err(issue) => Err(issue)
@@ -527,7 +527,7 @@ fn sql_unnest_route(source : Tokens) -> Bool {
 pub fn starts_sql(
   text : String,
   limits : LexicalLimits,
-  source_path? : String = "<query>",
+  source_path~ : String = "<query>",
 ) -> Result[Bool, Diagnostic] {
   match scan_tokens(text, limits, source_path, true, query_route=Some(true)) {
     Err(issue) => Err(issue)
@@ -559,7 +559,7 @@ pub fn starts_sql(
 pub fn parse_relation_path(
   text : String,
   limits : LexicalLimits,
-  source_path? : String = "<alias>",
+  source_path~ : String = "<alias>",
 ) -> Result[Array[NamePart], Diagnostic] {
   let tokens = match tokenize(text, limits, source_path~) {
     Ok(value) => value
@@ -614,12 +614,12 @@ pub fn query_document(query : Query) -> @origin.Document {
 }
 
 ///|
-pub fn operation_count(query : Query) -> Int {
+pub fn operation_count(query : Query) -> Int32 {
   query.operations.length()
 }
 
 ///|
-pub fn operation_at(query : Query, index : Int) -> QueryOperation? {
+pub fn operation_at(query : Query, index : Int32) -> QueryOperation? {
   if index < 0 || index >= query.operations.length() {
     return None
   }
@@ -764,14 +764,14 @@ fn copy_projections(projections : Array[Projection]) -> Array[Projection] {
 }
 
 ///|
-pub fn query_work(query : Query) -> Int {
+pub fn query_work(query : Query) -> Int32 {
   query.work
 }
 
 ///|
 priv suberror QueryAbort {
-  QueryAbort(String, Int)
-  QueryAggregateOrderRequired(Int)
+  QueryAbort(String, Int32)
+  QueryAggregateOrderRequired(Int32)
   QueryExpression(Diagnostic)
 }
 
@@ -779,22 +779,22 @@ priv suberror QueryAbort {
 priv struct QueryParser {
   source : Tokens
   limits : QueryLimits
-  mut index : Int
-  mut work : Int
-  mut expression_nodes : Int
-  mut syntax_nodes : Int
-  mut source_depth : Int
-  mut synthetic_sources : Int
+  mut index : Int32
+  mut work : Int32
+  mut expression_nodes : Int32
+  mut syntax_nodes : Int32
+  mut source_depth : Int32
+  mut synthetic_sources : Int32
   binding_scopes : Array[Array[(NamePart, NamePart)]]
 }
 
 ///|
 priv struct PipeAggregateOrder {
-  position : Int
+  position : Int32
   direction : String
   nulls : String
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
 ///|
@@ -888,7 +888,7 @@ fn QueryParser::advance(self : QueryParser) -> Token raise QueryAbort {
 ///|
 fn QueryParser::spend(
   self : QueryParser,
-  amount : Int,
+  amount : Int32,
 ) -> Unit raise QueryAbort {
   if amount < 0 || amount > self.limits.max_work - self.work {
     raise QueryAbort("Query work limit", self.peek().start)
@@ -933,7 +933,7 @@ fn QueryParser::name(self : QueryParser) -> NamePart raise QueryAbort {
 ///|
 fn QueryParser::set_column_list(
   self : QueryParser,
-  keyword? : String = "ON",
+  keyword~ : String = "ON",
 ) -> Array[NamePart]? raise QueryAbort {
   if !self.has(keyword) {
     return None
@@ -1027,8 +1027,8 @@ fn QueryParser::path(self : QueryParser) -> Array[NamePart] raise QueryAbort {
 ///|
 fn QueryParser::expression(
   self : QueryParser,
-  stop_before_star? : Bool = false,
-  stop_before_membership_subquery? : Bool = false,
+  stop_before_star~ : Bool = false,
+  stop_before_membership_subquery~ : Bool = false,
 ) -> Expression raise QueryAbort {
   let remaining = self.limits.max_work - self.work
   let expression_limits = {
@@ -1058,7 +1058,7 @@ fn QueryParser::expression(
 fn QueryParser::aggregate_expression(
   self : QueryParser,
   prefix : String,
-  stop_before_star? : Bool = false,
+  stop_before_star~ : Bool = false,
 ) -> (Expression, Array[(NamePart, AggregateCall)]) raise QueryAbort {
   let calls : Array[(NamePart, AggregateCall)] = []
   let serial = [self.synthetic_sources]
@@ -1071,9 +1071,9 @@ fn QueryParser::aggregate_expression(
     ),
   }
   let primary = fn(
-    index : Int,
+    index : Int32,
     limits : ExpressionLimits,
-  ) -> Result[(NamePart, Int, Int, Int)?, Diagnostic] {
+  ) -> Result[(NamePart, Int32, Int32, Int32)?, Diagnostic] {
     let parser : QueryParser = {
       source: self.source,
       limits: {
@@ -1226,7 +1226,7 @@ fn QueryParser::query_source(
 fn QueryParser::bind_query(
   self : QueryParser,
   inner : Query,
-  carry_ranges? : Bool = false,
+  carry_ranges~ : Bool = false,
 ) -> Query raise QueryAbort {
   ignore(self.namespace_query(inner))
   self.node()
@@ -1455,8 +1455,8 @@ fn QueryParser::retire_positional_output_demands(
 ///|
 fn QueryParser::sql_operand(
   self : QueryParser,
-  positional_output? : Bool = false,
-  set_operand? : Bool = false,
+  positional_output~ : Bool = false,
+  set_operand~ : Bool = false,
 ) -> Query raise QueryAbort {
   if self.peek().value == Symbol(40) {
     let inner = self.parenthesized()
@@ -1703,11 +1703,11 @@ fn QueryParser::star_projection(
 ///|
 fn QueryParser::projections(
   self : QueryParser,
-  aggregate_expressions? : Bool = false,
-  ordering? : Array[PipeAggregateOrder]? = None,
-  windows? : Array[Projection] = [],
-  window_expressions? : Bool = false,
-  record_anonymous_output? : Bool = true,
+  aggregate_expressions~ : Bool = false,
+  ordering~ : Array[PipeAggregateOrder]? = None,
+  windows~ : Array[Projection] = [],
+  window_expressions~ : Bool = false,
+  record_anonymous_output~ : Bool = true,
 ) -> (Array[Projection], Array[(NamePart, AggregateCall)]) raise QueryAbort {
   let values : Array[Projection] = []
   let mut stars = 0
@@ -1798,11 +1798,11 @@ fn QueryParser::projections(
 fn QueryParser::value_projection(
   self : QueryParser,
   embedded : Array[(NamePart, AggregateCall)],
-  aggregate_expressions? : Bool = false,
-  require_alias? : Bool = false,
-  windows? : Array[Projection] = [],
-  window_expressions? : Bool = false,
-  stop_before_star? : Bool = false,
+  aggregate_expressions~ : Bool = false,
+  require_alias~ : Bool = false,
+  windows~ : Array[Projection] = [],
+  window_expressions~ : Bool = false,
+  stop_before_star~ : Bool = false,
 ) -> Projection raise QueryAbort {
   let mut embedded_analytic : AnalyticCall? = None
   let (expression, aggregate) = if window_expressions {
@@ -2002,8 +2002,8 @@ fn QueryParser::frame_boundary(
 ///|
 fn QueryParser::over(
   self : QueryParser,
-  calls? : Array[(NamePart, AggregateCall)]? = None,
-  aggregate_prefix? : String = "aql_window_aggregate_",
+  calls~ : Array[(NamePart, AggregateCall)]? = None,
+  aggregate_prefix~ : String = "aql_window_aggregate_",
 ) -> AnalyticWindow raise QueryAbort {
   self.keyword("OVER")
   self.window_specification(calls~, aggregate_prefix~)
@@ -2038,8 +2038,8 @@ fn QueryParser::aggregate_head(self : QueryParser) -> Bool {
 ///|
 fn QueryParser::aggregate(
   self : QueryParser,
-  calls? : Array[(NamePart, AggregateCall)]? = None,
-  aggregate_prefix? : String = "aql_select_aggregate_",
+  calls~ : Array[(NamePart, AggregateCall)]? = None,
+  aggregate_prefix~ : String = "aql_select_aggregate_",
 ) -> AggregateCall raise QueryAbort {
   let token = self.advance()
   let function_name = match token.value {
@@ -2146,8 +2146,8 @@ fn QueryParser::aggregate(
 ///|
 fn QueryParser::group_keys(
   self : QueryParser,
-  names? : Array[NamePart?]? = None,
-  ordering? : Array[PipeAggregateOrder]? = None,
+  names~ : Array[NamePart?]? = None,
+  ordering~ : Array[PipeAggregateOrder]? = None,
 ) -> Array[Expression] raise QueryAbort {
   self.keyword("GROUP")
   let order_all = ordering is Some(_) && self.has("AND")
@@ -2224,13 +2224,13 @@ fn QueryParser::rollup_item_set(self : QueryParser) -> Bool raise QueryAbort {
 ///|
 fn QueryParser::rollup_keys(
   self : QueryParser,
-) -> (Array[Expression], Array[Int]) raise QueryAbort {
+) -> (Array[Expression], Array[Int32]) raise QueryAbort {
   self.keyword("GROUP")
   self.keyword("BY")
   self.keyword("ROLLUP")
   self.symbol(40)
   let keys : Array[Expression] = []
-  let ends : Array[Int] = []
+  let ends : Array[Int32] = []
   while true {
     let item_set = self.rollup_item_set()
     if item_set {
@@ -2261,7 +2261,7 @@ fn QueryParser::rollup_keys(
 ///|
 /// Count authored grouping items across the original parsed source, including
 /// nested queries. A parenthesized item set contributes one prefix boundary.
-pub fn rollup_item_count(query : Query) -> Int {
+pub fn rollup_item_count(query : Query) -> Int32 {
   query.source.rollup_items
 }
 
@@ -2301,7 +2301,7 @@ fn QueryParser::order_suffix(
 fn QueryParser::aggregate_order_term(
   self : QueryParser,
   item : PipeAggregateOrder,
-  offset : Int,
+  offset : Int32,
 ) -> SortTerm raise QueryAbort {
   self.node()
   self.spend(1)
@@ -2330,9 +2330,9 @@ fn QueryParser::aggregate_order_term(
 ///|
 fn QueryParser::order(
   self : QueryParser,
-  calls? : Array[(NamePart, AggregateCall)]? = None,
-  windows? : Array[Projection]? = None,
-  aggregate_prefix? : String = "aql_order_aggregate_",
+  calls~ : Array[(NamePart, AggregateCall)]? = None,
+  windows~ : Array[Projection]? = None,
+  aggregate_prefix~ : String = "aql_order_aggregate_",
 ) -> Array[SortTerm] raise QueryAbort {
   let terms : Array[SortTerm] = []
   while true {
@@ -2397,7 +2397,7 @@ fn QueryParser::safe_integer(
 fn QueryParser::safe_integer_text(
   self : QueryParser,
   text : String,
-  start : Int,
+  start : Int32,
   zero_allowed : Bool,
 ) -> Int64 raise QueryAbort {
   for _ in 0..<text.length() {
@@ -2513,7 +2513,7 @@ fn QueryParser::unnest_source(
 // Fixed lookahead keeps quoted names out of the operator dispatch.
 fn QueryParser::starts_correlated_unnest(
   self : QueryParser,
-  lookahead_offset? : Int = 0,
+  lookahead_offset~ : Int32 = 0,
 ) -> Bool {
   let index = self.index + lookahead_offset
   if index < self.source.tokens.length() &&
@@ -2558,7 +2558,7 @@ fn QueryParser::correlated_unnest(
 // clauses; FROM-headed queries pass this same state to the explicit Pipe tail.
 fn QueryParser::initial_from(
   self : QueryParser,
-  allow_graph_marker? : Bool = false,
+  allow_graph_marker~ : Bool = false,
 ) -> (
   Array[NamePart],
   NamePart?,
@@ -2685,7 +2685,7 @@ fn QueryParser::initial_from(
 }
 
 ///|
-fn subquery_head(source : Tokens, index : Int) -> Bool {
+fn subquery_head(source : Tokens, index : Int32) -> Bool {
   source.tokens
   .get(index)
   .map(token => token.value == Symbol(40))
@@ -2697,7 +2697,7 @@ fn subquery_head(source : Tokens, index : Int) -> Bool {
 }
 
 ///|
-fn membership_subquery_head(source : Tokens, index : Int) -> Bool {
+fn membership_subquery_head(source : Tokens, index : Int32) -> Bool {
   source.tokens.get(index).map(token => keyword(token, "IN")).unwrap_or(false) &&
   subquery_head(source, index + 1)
 }
@@ -2810,7 +2810,7 @@ fn QueryParser::scalar_projection_term(
 
 ///|
 /// Count scalar projections selected by the parser on this original document.
-pub fn scalar_projection_count(query : Query) -> Int {
+pub fn scalar_projection_count(query : Query) -> Int32 {
   query.source.scalar_projections
 }
 
@@ -2974,7 +2974,7 @@ fn QueryParser::sql_term(
   } else if grouped {
     operations.push(Group([], group_projections, SqlSelect))
   }
-  let mut pending_having : Int? = None
+  let mut pending_having : Int32? = None
   if self.has("HAVING") {
     self.keyword("HAVING")
     let (predicate, calls) = self.aggregate_expression("aql_having_aggregate_")
@@ -3108,7 +3108,7 @@ fn QueryParser::sql_term(
 ///|
 fn QueryParser::query(
   self : QueryParser,
-  context? : QueryContext = StatementQuery,
+  context~ : QueryContext = StatementQuery,
 ) -> Query raise QueryAbort {
   if self.has("CREATE") {
     if context != StatementQuery {
@@ -3397,7 +3397,7 @@ fn QueryParser::sql(self : QueryParser) -> Query raise QueryAbort {
 ///|
 fn QueryParser::pipe(
   self : QueryParser,
-  context? : QueryContext = StatementQuery,
+  context~ : QueryContext = StatementQuery,
 ) -> Query raise QueryAbort {
   let (
     relation,
@@ -3442,7 +3442,7 @@ fn QueryParser::pipe(
 fn QueryParser::pipe_tail(
   self : QueryParser,
   input : Query,
-  context? : QueryContext = StatementQuery,
+  context~ : QueryContext = StatementQuery,
 ) -> Query raise QueryAbort {
   let relation = input.relation
   let source_alias = input.source_alias
@@ -4163,7 +4163,7 @@ fn QueryParser::pipe_tail(
 ///|
 fn QueryParser::symbol(
   self : QueryParser,
-  expected : Int,
+  expected : Int32,
 ) -> Unit raise QueryAbort {
   let token = self.advance()
   if token.value != Symbol(expected) {
@@ -4386,7 +4386,7 @@ fn QueryParser::nearest_clause(
 pub fn parse_query(
   text : String,
   limits : QueryLimits,
-  source_path? : String = "<query>",
+  source_path~ : String = "<query>",
 ) -> Result[Query, Diagnostic] {
   if [limits.max_syntax_nodes, limits.max_cte_count, limits.max_work].any(n => {
       n < 0 || n == 2147483647
@@ -4404,7 +4404,7 @@ pub fn parse_query(
 fn parse_query_tokens(
   source : Tokens,
   limits : QueryLimits,
-  observe_work? : ((Int) -> Unit)? = None,
+  observe_work~ : ((Int32) -> Unit)? = None,
 ) -> Result[Query, Diagnostic] {
   let parser : QueryParser = {
     source,
@@ -4605,7 +4605,7 @@ fn QueryParser::table_create_clause(
 pub fn effect_result_continuation(
   query : Query,
   input : NamePart,
-  has_postlude? : Bool = false,
+  has_postlude~ : Bool = false,
 ) -> (Query, Query)? {
   if (
       !has_postlude &&
@@ -4787,15 +4787,15 @@ pub fn anonymous_namespace_may_use_publication(query : Query) -> Bool {
 ///|
 // Bounded growth exponent from actual parser-owned Star projections. Once31
 // is reached, min(2^growth, any positive Int builder bound) is already saturated.
-pub fn anonymous_output_star_growth(query : Query) -> Int {
+pub fn anonymous_output_star_growth(query : Query) -> Int32 {
   query.source.anonymous_star_growth
 }
 
 ///|
 fn QueryParser::namespace_replace_factor(
   self : QueryParser,
-  previous : Int,
-  next : Int,
+  previous : Int32,
+  next : Int32,
 ) -> Unit {
   if self.source.namespace_field_factor == 2147483647 {
     return
@@ -4827,7 +4827,9 @@ fn QueryParser::namespace_query(self : QueryParser, query : Query) -> Query {
 ///|
 // Construction facts of the SAME parser-owned document. No traversal, schema
 // admission, currentness or caller-selected capacity is hidden in this view.
-pub fn anonymous_namespace_geometry(query : Query) -> (Int, Int, Int, Int, Int) {
+pub fn anonymous_namespace_geometry(
+  query : Query,
+) -> (Int32, Int32, Int32, Int32, Int32) {
   (
     query.source.namespace_events,
     query.source.namespace_seed_fields,

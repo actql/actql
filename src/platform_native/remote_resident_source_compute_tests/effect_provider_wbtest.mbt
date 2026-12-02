@@ -195,9 +195,9 @@ fn resident_provider_observe(
   request : @host.ClientRequestIdentity,
   root_path : String,
   name : String,
-  deny_provider? : Bool = false,
-  original_invocation? : @publication.PublicationContract? = None,
-  review? : @effect_provider.NativeResidentEffectReview? = None,
+  deny_provider~ : Bool = false,
+  original_invocation~ : @publication.PublicationContract? = None,
+  review~ : @effect_provider.NativeResidentEffectReview? = None,
 ) -> ResidentProviderFacts? raise {
   let invocation = match original_invocation {
     Some(value) => value

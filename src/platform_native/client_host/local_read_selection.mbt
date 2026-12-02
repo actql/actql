@@ -10,8 +10,8 @@ struct NativeLocalReadSelection {
   purpose : String
   sink : NativeLocalReadSink
   policy : NativeLocalReadPolicySelection
-  max_bytes : Int
-  max_uses : Int
+  max_bytes : Int32
+  max_uses : Int32
   expiry : NativeLocalReadExpiry
 }
 
@@ -27,8 +27,8 @@ struct NativeLocalReadPurpose {
   purpose : String
   sink : NativeLocalReadSink
   policy : NativeLocalReadPolicySelection
-  max_bytes : Int
-  max_uses : Int
+  max_bytes : Int32
+  max_uses : Int32
   expiry : NativeLocalReadExpiry
 }
 
@@ -137,7 +137,7 @@ fn read_policy_field(
 fn read_policy_text(
   object : @decode.ObjectView,
   key : String,
-  maximum : Int,
+  maximum : Int32,
 ) -> String raise LocalReadPolicyStop {
   let value = read_policy_decoded(@decode.text(read_policy_field(object, key)))
   if value.is_empty() || value.length() > maximum || value.contains("\u{0000}") {

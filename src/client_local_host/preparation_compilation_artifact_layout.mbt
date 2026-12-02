@@ -5,7 +5,7 @@
 /// one pop Some, not one Visit continuation per emitted child. Writer-owned
 /// key/text cursors are separately included in the shared writer recipe.
 fn compilation_canonical_emitter_layout(
-  depth : Int,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if depth < 0 {
     return None
@@ -31,12 +31,12 @@ fn compilation_canonical_emitter_layout(
 /// objects of bounded width can coexist. Closed backing capacity remains in
 /// the shared depth-dependent packet. Writer limits still use full nodes.
 fn compilation_writer_ancestry_layout(
-  nodes : Int,
-  depth : Int,
-  largest_object : Int,
-  count : Int,
-  material_count : Int,
-  bytes : Int,
+  nodes : Int32,
+  depth : Int32,
+  largest_object : Int32,
+  count : Int32,
+  material_count : Int32,
+  bytes : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   if nodes < 0 || depth < 0 || largest_object < 0 {
     return None

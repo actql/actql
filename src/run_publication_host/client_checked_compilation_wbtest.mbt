@@ -2,7 +2,7 @@
 /// Actual retained parser/binder/checker output, without a Host or Resource
 /// fixture. Backend funding and later Run adoption remain separate tests.
 fn retained_compilation_fixture(
-  supplied : Int,
+  supplied : Int32,
 ) -> (@checked.CheckedProgram, @syntax.Program, @checked.CheckEnvironment) raise {
   let environment = admit_client_check_environment(
     run_materials_environment_wire,

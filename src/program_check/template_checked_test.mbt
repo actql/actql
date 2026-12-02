@@ -1,9 +1,9 @@
 ///|
 fn complete_template_fixture(
-  suffix? : String = "",
-  default_value? : String = "",
-  expression? : String = "id + $x",
-  value_cell? : Bool = false,
+  suffix~ : String = "",
+  default_value~ : String = "",
+  expression~ : String = "id + $x",
+  value_cell~ : Bool = false,
 ) -> (
   @syntax.Program,
   @program_check.CheckEnvironment,

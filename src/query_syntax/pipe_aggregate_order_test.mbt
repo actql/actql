@@ -19,7 +19,8 @@ test "Pipe aggregate shorthand ordering retains output positions and suffixes" {
     assert_eq(terms[index].direction, direction)
     assert_eq(terms[index].nulls, nulls)
     assert_true(
-      @query_syntax.expression_node(terms[index].expression, 0).unwrap().kind is Number(value) &&
+      @query_syntax.expression_node(terms[index].expression, 0).unwrap().kind
+      is Number(value) &&
       value == (index + 1).to_string(),
     )
   }
@@ -36,10 +37,12 @@ test "Pipe aggregate shorthand ordering sorts only suffixed items without AND OR
   }
   assert_eq(terms.length(), 2)
   assert_true(
-    @query_syntax.expression_node(terms[0].expression, 0).unwrap().kind is Number("2"),
+    @query_syntax.expression_node(terms[0].expression, 0).unwrap().kind
+    is Number("2"),
   )
   assert_true(
-    @query_syntax.expression_node(terms[1].expression, 0).unwrap().kind is Number("3"),
+    @query_syntax.expression_node(terms[1].expression, 0).unwrap().kind
+    is Number("3"),
   )
   assert_eq(terms[0].direction, "desc")
   assert_eq(terms[1].direction, "asc")
@@ -51,7 +54,12 @@ test "Pipe aggregate shorthand ordering leaves unsuffixed and empty grouping uno
     source in [
       "FROM pair |> AGGREGATE COUNT(*) AS n GROUP BY x", "FROM pair |> AGGREGATE COUNT(*) AS n GROUP AND ORDER BY ()",
     ] {
-    assert_eq(@query_syntax.operation_count(@query_syntax.parse_query(source, query_limits()).unwrap()), 1)
+    assert_eq(
+      @query_syntax.operation_count(
+        @query_syntax.parse_query(source, query_limits()).unwrap(),
+      ),
+      1,
+    )
   }
   let global = @query_syntax.parse_query(
     "FROM pair |> AGGREGATE COUNT(*) AS n DESC",
@@ -61,7 +69,8 @@ test "Pipe aggregate shorthand ordering leaves unsuffixed and empty grouping uno
     fail("global aggregate suffix remains an explicit sort")
   }
   assert_true(
-    @query_syntax.expression_node(terms[0].expression, 0).unwrap().kind is Number("1"),
+    @query_syntax.expression_node(terms[0].expression, 0).unwrap().kind
+    is Number("1"),
   )
 }
 
@@ -74,7 +83,8 @@ test "Pipe aggregate shorthand ordering keeps placement and malformed suffix ref
       "FROM pair |> AGGREGATE COUNT(*) AS n GROUP AND BY x",
     ] {
     assert_true(
-      @query_syntax.parse_query(source, query_limits()) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_query(source, query_limits())
+      is Err({ issue: Syntax(_), .. }),
     )
   }
 }
@@ -84,7 +94,9 @@ test "Pipe aggregate shorthand ordering counts generated output references in ex
   let limits = query_limits()
   let small = { ..limits, expression: { ..limits.expression, max_nodes: 1, }, }
   assert_true(
-    @query_syntax.parse_query("FROM pair |> AGGREGATE GROUP AND ORDER BY x", small)
+    @query_syntax.parse_query(
+      "FROM pair |> AGGREGATE GROUP AND ORDER BY x", small,
+    )
     is Err({ issue: Syntax("Expression node limit"), .. }),
   )
 }

@@ -1,10 +1,10 @@
 ///|
 pub(all) struct JobRecordLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_job_bytes : Int
-  max_material_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_job_bytes : Int32
+  max_material_bytes : Int32
 }
 
 ///|

@@ -24,7 +24,7 @@ pub struct InstalledRelationSampleAdoptionInput {
 }
 
 ///|
-fn installed_sample_seal_construction(bytes : Int, nodes : Int) -> Int64? {
+fn installed_sample_seal_construction(bytes : Int32, nodes : Int32) -> Int64? {
   guard @publication.run_evidence_admission_construction_inventory(
       bytes, nodes, 4,
     )
@@ -43,10 +43,10 @@ fn installed_sample_seal_construction(bytes : Int, nodes : Int) -> Int64? {
 
 ///|
 fn installed_sample_adoption_construction(
-  generation_bytes : Int,
-  reference_bytes : Int,
-  prefix_nodes : Int,
-  prefix_depth : Int,
+  generation_bytes : Int32,
+  reference_bytes : Int32,
+  prefix_nodes : Int32,
+  prefix_depth : Int32,
 ) -> Int64? {
   guard installed_sample_seal_construction(
       generation_bytes, installed_sample_generation_nodes,
@@ -125,18 +125,18 @@ let installed_sample_emission_nodes = 16
 let installed_sample_reference_nodes = 10
 
 ///|
-fn installed_sample_evidence_work(bytes : Int, nodes : Int) -> Int {
+fn installed_sample_evidence_work(bytes : Int32, nodes : Int32) -> Int32 {
   2 * bytes + 64 * nodes
 }
 
 ///|
 fn installed_sample_adoption_work(
-  prefix_bytes : Int,
-  generation_bytes : Int,
-  reference_bytes : Int,
+  prefix_bytes : Int32,
+  generation_bytes : Int32,
+  reference_bytes : Int32,
   required : Bool,
 ) -> Int64 {
-  let evidence = (bytes : Int, nodes : Int) => {
+  let evidence = (bytes : Int32, nodes : Int32) => {
     let preparation = installed_sample_evidence_work(bytes, nodes).to_int64()
     if required {
       return preparation
@@ -160,8 +160,8 @@ fn installed_sample_adoption_work(
 fn seal_installed_sample_evidence(
   name : String,
   body : Json,
-  bytes : Int,
-  nodes : Int,
+  bytes : Int32,
+  nodes : Int32,
   ledger : @resources.Ledger,
 ) -> Result[@publication.RunEvidenceValue, InstalledRelationSampleAdoptionIssue] {
   // The DATA keys are static ASCII. The byte bound pays two UTF-16 visits
@@ -316,9 +316,9 @@ fn visit_installed_relation_sample_adoption(
   owner : ClientInstalledManagedRun,
   prefix : InstalledRelationSamplePrefix,
   profile : ClientCheckedRelationSampleProfile,
-  bytes : Int,
+  bytes : Int32,
   namespace_id : String,
-  prefix_bytes : Int,
+  prefix_bytes : Int32,
   require_capture_current : () -> Bool,
   adopt : (InstalledRelationSampleAdoptionInput, () -> Bool) -> Result[
     Unit,
@@ -348,7 +348,7 @@ fn visit_installed_relation_sample_adoption(
         generation,
         attempt,
         revision,
-      )
+      ),
     ) else {
     return Err(SampleAdoptionOriginalUnavailable)
   }

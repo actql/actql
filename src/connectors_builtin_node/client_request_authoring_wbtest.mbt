@@ -7,9 +7,9 @@ extern "js" fn original_node_authoring_runtime_view(
   project : (
     @publication_host.PreparedClientProgram,
     @publication_host.ClientAuthoringContextPreparation,
-    Int,
-    Int,
-    Int,
+    Int32,
+    Int32,
+    Int32,
   ) -> Result[
     @publication.RunEvidenceValue,
     @publication_host.ClientAuthoringContextIssue,

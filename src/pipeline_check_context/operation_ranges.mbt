@@ -3,15 +3,15 @@
 pub(all) enum OperationRangeIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignOwner(Int)
-  InvalidCalendarYear(Int)
-  ReversedRange(Int)
+  ForeignOwner(Int32)
+  InvalidCalendarYear(Int32)
+  ReversedRange(Int32)
   Scalar(OperationScalarIssue)
 }
 
 ///|
 pub struct OperationRangeResolution {
-  requirement_index : Int
+  requirement_index : Int32
   site : OperationRequirementSite
   start : String
   end : String
@@ -24,7 +24,7 @@ struct ProgramOperationRanges {
   requirements : ProgramOperationRequirements
   fills : ProgramOperationFills
   entries : Array[OperationRangeResolution]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -37,7 +37,7 @@ priv enum RangeEndpoint {
 fn range_endpoint(
   value : RangeEndpoint,
   visit : ParameterVisit,
-  i : Int,
+  i : Int32,
   b : OperationScalarBudget,
 ) -> (String, @parameter.BoundParameter?) raise OperationScalarStop {
   scalar_spend(b, 1)
@@ -74,8 +74,8 @@ fn calendar_endpoint(v : @calendar_options.Endpoint) -> RangeEndpoint {
 /// converting its endpoints through the host timezone or clock representation.
 pub fn check_program_operation_ranges(
   fills : ProgramOperationFills,
-  max_work : Int,
-  max_resolutions : Int,
+  max_work : Int32,
+  max_resolutions : Int32,
 ) -> Result[ProgramOperationRanges, OperationRangeIssue] {
   if max_work < 0 || max_resolutions < 0 {
     return Err(InvalidLimits)
@@ -167,19 +167,19 @@ pub fn operation_ranges_fills(
 }
 
 ///|
-pub fn operation_ranges_count(v : ProgramOperationRanges) -> Int {
+pub fn operation_ranges_count(v : ProgramOperationRanges) -> Int32 {
   v.entries.length()
 }
 
 ///|
 pub fn operation_range_at(
   v : ProgramOperationRanges,
-  index : Int,
+  index : Int32,
 ) -> OperationRangeResolution? {
   v.entries.get(index)
 }
 
 ///|
-pub fn operation_ranges_work(v : ProgramOperationRanges) -> Int {
+pub fn operation_ranges_work(v : ProgramOperationRanges) -> Int32 {
   v.work
 }

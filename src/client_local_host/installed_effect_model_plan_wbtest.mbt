@@ -14,11 +14,11 @@ let effect_model_plan_limits : @resources.LedgerLimits = {
 // Real checked Model/Effect/Run originals with independently selected finite
 // test bounds. These component ports perform no Source/Model IO or permission.
 fn effect_model_plan_source(
-  declaration? : @row_source_host.RowDeclaration? = None,
-  lookup_policy? : Json? = None,
-  plural? : Bool = false,
-  source_implementation? : (String, String)? = None,
-  catalog_registry_count? : Int = 0,
+  declaration~ : @row_source_host.RowDeclaration? = None,
+  lookup_policy~ : Json? = None,
+  plural~ : Bool = false,
+  source_implementation~ : (String, String)? = None,
+  catalog_registry_count~ : Int32 = 0,
 ) -> (@checked.CheckEnvironment, String) raise {
   let task =
     #|{"authored_model_selector":"fixture-risk-model","connector_id":"models/fixture","contract_cid":"sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560","data_handling":{"accepted_classifications":["public","internal"],"allowed_regions":["fixture-region"],"contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","retention":"none","training_use":"forbidden"},"generation_config":{"max_output_tokens":32,"seed_requested":-7,"temperature":0,"top_p":1},"input_contract":{"additional_properties":false,"fields":{"text":{"nullable":true,"type":"string"}},"nullable":false,"type":"object"},"input_schema_cid":"sha256:57887e29c270383ae1e005ba3476a81c8b0012a8b566db860c75abba9c786dd7","max_items":2,"output_contract":{"additional_properties":false,"fields":{"reason":{"nullable":true,"type":"string"},"risk":{"nullable":false,"type":"string"}},"nullable":false,"type":"object"},"output_schema_cid":"sha256:d67003c78c0eb8b7ab0499bbed57bc8d5895c43ed0b3ce27755b656a65fd49f3","prompt_template_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","retrieval_policy":"none","schema":"actql.model_task/0.1","streaming":false,"task_id":"model-task:risk-score.v1","task_kind":"structured_generate","tool_policy":"none","version":"1"}
@@ -206,8 +206,8 @@ fn effect_model_plan_inputs() -> (
 ///|
 fn effect_model_plan_for_prepared(
   prepared : @publication_host.PreparedClientEffectComputation,
-  acquired? : Bool = false,
-  infers? : Array[@publication_host.ClientInferPlanGraph] = [],
+  acquired~ : Bool = false,
+  infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
 ) -> (
   @publication_host.PreparedClientEffectComputation,
   @publication_host.ClientRequestIdentity,
@@ -237,8 +237,8 @@ fn effect_model_plan_for_prepared(
 fn effect_model_plan_for_graph(
   prepared : @publication_host.PreparedClientEffectComputation,
   graph : @publication_host.ClientInferPlanGraph,
-  acquired? : Bool = false,
-  infers? : Array[@publication_host.ClientInferPlanGraph] = [],
+  acquired~ : Bool = false,
+  infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
 ) -> (
   @publication_host.PreparedClientEffectComputation,
   @publication_host.ClientRequestIdentity,
@@ -411,10 +411,10 @@ fn effect_model_plan_fixture(
   request : @publication_host.ClientRequestIdentity,
   contracts : ClientInstalledSequenceContracts,
   model : ClientInstalledEffectModelDemand,
-  factory_calls : Ref[Int],
-  content? : ClientInstalledEffectContentPreparation? = None,
-  host_input? : Bool = false,
-  stage_index? : Int = 0,
+  factory_calls : Ref[Int32],
+  content~ : ClientInstalledEffectContentPreparation? = None,
+  host_input~ : Bool = false,
+  stage_index~ : Int32 = 0,
 ) -> ClientInstalledEffectManagedPlan {
   let extent = prepare_installed_effect_operation_extent(
     "operation",

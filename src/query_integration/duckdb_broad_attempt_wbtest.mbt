@@ -1,6 +1,6 @@
 ///|
 fn broad_attempt_fixture(
-  max_rows? : Int = 2,
+  max_rows~ : Int32 = 2,
 ) -> @duckdb_query.DuckDBBroadAttempt raise {
   let checked = query_checked_program_fixture()
   let requirement = @planning.prepare_query_requirement(

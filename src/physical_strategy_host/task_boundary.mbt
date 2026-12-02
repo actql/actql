@@ -11,9 +11,9 @@ pub(all) enum CapturedTaskBoundaryPhase {
 // Nominal immutable facts. Only two latest slots are retained by the hook;
 // an older fact survives solely under an actual outstanding read reservation.
 priv struct CapturedBoundaryRecord {
-  task : Int
-  generation : Int
-  strategy_revision : Int
+  task : Int32
+  generation : Int32
+  strategy_revision : Int32
 }
 
 ///|
@@ -24,8 +24,8 @@ priv struct CapturedBoundarySetup {
   graph : CheckedDAG
   ledger : @resources.Ledger
   reservation : @resources.CapacityReservation
-  generation : Int
-  strategy_revision : Int
+  generation : Int32
+  strategy_revision : Int32
   mut returning : Bool
   mut refusal : CapturedTaskBoundaryIssue?
   mut cleanup_issue : @resources.LedgerIssue?
@@ -36,7 +36,7 @@ struct CapturedTaskBoundaryHooks {
   mut original : CapturedBoundarySetup?
   mut before : CapturedBoundaryRecord?
   mut committed : CapturedBoundaryRecord?
-  mut activation_grant : (Int, Int)?
+  mut activation_grant : (Int32, Int32)?
   mut reads : CapturedTaskBoundary?
   mut admitting_read : Bool
   mut closing : Bool
@@ -50,7 +50,7 @@ priv struct CapturedBoundaryRead {
   ledger : @resources.Ledger
   reservation : @resources.CapacityReservation
   record : CapturedBoundaryRecord
-  mut returning : Int
+  mut returning : Int32
   mut delivered : Bool
   mut forking : Bool
 }
@@ -63,9 +63,9 @@ struct CapturedTaskBoundary {
   mut original : CapturedBoundaryRead?
   mut previous : CapturedTaskBoundary?
   mut next : CapturedTaskBoundary?
-  task : Int
-  generation : Int
-  strategy_revision : Int
+  task : Int32
+  generation : Int32
+  strategy_revision : Int32
   phase : CapturedTaskBoundaryPhase
 }
 
@@ -152,7 +152,7 @@ fn retire_captured_boundary_setup(
 pub fn prepare_captured_task_boundary_hooks(
   run : CapturedDAG,
   graph : CheckedDAG,
-  strategy_revision : Int,
+  strategy_revision : Int32,
 ) -> Result[CapturedTaskBoundaryHooks, CapturedTaskBoundaryIssue] {
   if run.stopped {
     return Err(Stopped)
@@ -255,7 +255,10 @@ pub fn prepare_captured_task_boundary_hooks(
 }
 
 ///|
-fn record_captured_task_boundary_before(run : CapturedDAG, task : Int) -> Unit {
+fn record_captured_task_boundary_before(
+  run : CapturedDAG,
+  task : Int32,
+) -> Unit {
   if run.activation is Observed(hooks) &&
     !hooks.closing &&
     hooks.original is Some(original) &&
@@ -272,7 +275,7 @@ fn record_captured_task_boundary_before(run : CapturedDAG, task : Int) -> Unit {
 // Reservation settlement and output visibility remain the same atomic commit.
 fn record_captured_task_boundary_commit(
   run : CapturedDAG,
-  task : Int,
+  task : Int32,
   reservation : @resources.Reservation,
 ) -> Unit {
   if run.activation is Observed(hooks) &&
@@ -523,21 +526,21 @@ pub fn captured_task_boundary_matches_graph(
 }
 
 ///|
-pub fn captured_task_boundary_task(boundary : CapturedTaskBoundary) -> Int {
+pub fn captured_task_boundary_task(boundary : CapturedTaskBoundary) -> Int32 {
   boundary.task
 }
 
 ///|
 pub fn captured_task_boundary_generation(
   boundary : CapturedTaskBoundary,
-) -> Int {
+) -> Int32 {
   boundary.generation
 }
 
 ///|
 pub fn captured_task_boundary_strategy_revision(
   boundary : CapturedTaskBoundary,
-) -> Int {
+) -> Int32 {
   boundary.strategy_revision
 }
 
@@ -692,7 +695,7 @@ struct CapturedPausedMaterializedDependency {
 ///|
 priv struct CapturedPausedDependencyRead {
   loan : CapturedTaskBoundary
-  revision : Int
+  revision : Int32
   pin : CapturedOutputPin
 }
 
@@ -700,7 +703,7 @@ priv struct CapturedPausedDependencyRead {
 fn captured_paused_dependency_current(
   run : CapturedDAG,
   boundary : CapturedTaskBoundary,
-  expected_revision : Int,
+  expected_revision : Int32,
 ) -> Bool {
   boundary.phase is Settled &&
   boundary.original is Some(read) &&
@@ -741,7 +744,7 @@ fn current_paused_dependency_read(
 ///|
 pub fn captured_paused_materialized_dependency_shape(
   scope : CapturedPausedMaterializedDependency,
-) -> (Int, Int)? {
+) -> (Int32, Int32)? {
   guard current_paused_dependency_read(scope) is Some(read) else { return None }
   Some(
     (
@@ -754,8 +757,8 @@ pub fn captured_paused_materialized_dependency_shape(
 ///|
 pub fn read_captured_paused_materialized_dependency_cell(
   scope : CapturedPausedMaterializedDependency,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> Result[@execution.Value?, CapturedPausedDependencyIssue] {
   guard current_paused_dependency_read(scope) is Some(read) else {
     return Err(Boundary(StaleBoundary))
@@ -790,9 +793,9 @@ pub fn read_captured_paused_materialized_dependency_cell(
 pub fn captured_paused_next_dependency(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
-  revision : Int,
-  committed_generation : Int,
-  edge_index : Int,
+  revision : Int32,
+  committed_generation : Int32,
+  edge_index : Int32,
 ) -> Result[@graph.DataEdge, CapturedPausedDependencyIssue] {
   guard captured_task_control_paused_task(run, hooks)
     is Ok((current, _, next, generation)) &&
@@ -815,10 +818,13 @@ pub fn captured_paused_next_dependency(
 pub fn captured_paused_next_sample_dependency(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
-  revision : Int,
-  pause_generation : Int,
-  edge_index : Int,
-) -> Result[(@graph.DataEdge, Int, Int, Int), CapturedPausedDependencyIssue] {
+  revision : Int32,
+  pause_generation : Int32,
+  edge_index : Int32,
+) -> Result[
+  (@graph.DataEdge, Int32, Int32, Int32),
+  CapturedPausedDependencyIssue,
+] {
   captured_paused_next_dependency(
     run, hooks, revision, pause_generation, edge_index,
   ).bind(edge => paused_sample_dependency_commit(run, edge))
@@ -828,7 +834,10 @@ pub fn captured_paused_next_sample_dependency(
 fn paused_sample_dependency_commit(
   run : CapturedDAG,
   edge : @graph.DataEdge,
-) -> Result[(@graph.DataEdge, Int, Int, Int), CapturedPausedDependencyIssue] {
+) -> Result[
+  (@graph.DataEdge, Int32, Int32, Int32),
+  CapturedPausedDependencyIssue,
+] {
   match captured_relation_sample_commit(run, edge.producer) {
     Some((generation, attempt, start)) => Ok((edge, start, generation, attempt))
     None => Err(DependencyUnavailable(MissingOutput))
@@ -842,11 +851,14 @@ fn paused_sample_dependency_commit(
 pub fn captured_paused_next_sample_input(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
-  revision : Int,
-  pause_generation : Int,
-  input : Int,
-  max_work : Int,
-) -> Result[(@graph.DataEdge, Int, Int, Int), CapturedPausedDependencyIssue] {
+  revision : Int32,
+  pause_generation : Int32,
+  input : Int32,
+  max_work : Int32,
+) -> Result[
+  (@graph.DataEdge, Int32, Int32, Int32),
+  CapturedPausedDependencyIssue,
+] {
   // Refuse a stale pause before sizing its traversal. This scalar check
   // does not inspect task readiness or touch an input.
   guard revision >= 2 &&
@@ -910,8 +922,8 @@ pub fn captured_paused_next_sample_input(
 ///|
 fn paused_sample_input_coordinate(
   run : CapturedDAG,
-  next : Int,
-) -> (Int, Int, @pipeline.CheckedStep)? {
+  next : Int32,
+) -> (Int32, Int32, @pipeline.CheckedStep)? {
   let graph = run.graph
   guard graph_task_unit_index(graph, next) is Some(stage) &&
     captured_task_target(run, next) is Some(@pipeline.Step(operation)) &&
@@ -925,8 +937,8 @@ fn paused_sample_input_coordinate(
 
 ///|
 fn index_paused_sample_input(
-  index : Map[Int, @graph.DataEdge?],
-  ordinal : Int,
+  index : Map[Int32, @graph.DataEdge?],
+  ordinal : Int32,
   edge : @graph.DataEdge,
 ) -> Unit {
   // Preserve the existing single-port refusal for two matching edges.
@@ -940,10 +952,10 @@ fn index_paused_sample_input(
 pub fn visit_captured_paused_next_sample_inputs(
   run : CapturedDAG,
   hooks : CapturedTaskBoundaryHooks,
-  revision : Int,
-  pause_generation : Int,
-  max_work : Int,
-  visit : (Int, @graph.DataEdge, Int, Int, Int) -> Unit,
+  revision : Int32,
+  pause_generation : Int32,
+  max_work : Int32,
+  visit : (Int32, @graph.DataEdge, Int32, Int32, Int32) -> Unit,
 ) -> Result[Unit, CapturedPausedDependencyIssue] {
   let current = () => {
     revision >= 2 &&
@@ -1004,19 +1016,19 @@ pub fn visit_captured_paused_next_sample_inputs(
 ///|
 fn visit_indexed_paused_sample_inputs(
   run : CapturedDAG,
-  next : Int,
-  stage : Int,
-  operation : Int,
+  next : Int32,
+  stage : Int32,
+  operation : Int32,
   step : @pipeline.CheckedStep,
-  count : Int,
+  count : Int32,
   current : () -> Bool,
-  visit : (Int, @graph.DataEdge, Int, Int, Int) -> Unit,
+  visit : (Int32, @graph.DataEdge, Int32, Int32, Int32) -> Unit,
 ) -> Result[Unit, CapturedPausedDependencyIssue] {
   if !current() {
     return Err(Boundary(StaleBoundary))
   }
-  let operation_inputs : Map[Int, @graph.DataEdge?] = Map([])
-  let stage_inputs : Map[Int, @graph.DataEdge?] = Map([])
+  let operation_inputs : Map[Int32, @graph.DataEdge?] = Map([])
+  let stage_inputs : Map[Int32, @graph.DataEdge?] = Map([])
   let graph = run.graph
   for edge in graph.data_iter() {
     if edge.consumer != next {
@@ -1079,9 +1091,9 @@ fn visit_indexed_paused_sample_inputs(
 fn paused_sample_input_matches(
   graph : CheckedDAG,
   edge : @graph.DataEdge,
-  stage : Int,
-  operation : Int,
-  input : Int,
+  stage : Int32,
+  operation : Int32,
+  input : Int32,
   target : @pipeline.Target,
 ) -> Bool {
   let operation_input = edge.operation_input == Some((operation, input))
@@ -1119,9 +1131,9 @@ fn paused_dependency_target(
 pub fn with_captured_paused_materialized_dependency(
   run : CapturedDAG,
   source : CapturedTaskBoundary,
-  revision : Int,
-  edge_index : Int,
-  max_pins : Int,
+  revision : Int32,
+  edge_index : Int32,
+  max_pins : Int32,
   visit : (@graph.DataEdge, CapturedPausedMaterializedDependency) -> Unit,
 ) -> Result[Unit, CapturedPausedDependencyIssue] {
   guard captured_paused_dependency_current(run, source, revision) &&
@@ -1168,9 +1180,9 @@ pub fn with_captured_paused_materialized_dependency(
 fn visit_paused_materialized_dependency(
   run : CapturedDAG,
   loan : CapturedTaskBoundary,
-  revision : Int,
+  revision : Int32,
   edge : @graph.DataEdge,
-  max_pins : Int,
+  max_pins : Int32,
   visit : (@graph.DataEdge, CapturedPausedMaterializedDependency) -> Unit,
 ) -> Result[Unit, CapturedPausedDependencyIssue] {
   if !captured_paused_dependency_current(run, loan, revision) {

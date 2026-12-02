@@ -3,7 +3,7 @@
 /// The verifier must establish actual execution, row correspondence and every
 /// newly computed column's validation. This record alone is not evidence.
 pub(all) struct ManagedViewOutputFacts {
-  rows : Int
+  rows : Int32
   columns : Array[ManagedColumnMeasurement]
   admission_usage : ValueUsage
 }
@@ -137,7 +137,7 @@ pub fn[P, T] finish_managed_view_output(
 pub fn[P, T] advance_managed_view_output_finish(
   port : ManagedViewOutputPort[P, T],
   proof : P,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[ManagedOutputFinishAdvance, ManagedViewOutputIssue] {
   if quantum <= 0 || port.stream.active_uses != 0 {
     return Err(Closed)
@@ -158,7 +158,7 @@ pub fn[P, T] advance_managed_view_output_finish(
 fn[P, T] advance_managed_view_output_finish_active(
   port : ManagedViewOutputPort[P, T],
   proof : P,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[ManagedOutputFinishAdvance, ManagedViewOutputIssue] {
   let stream = port.stream
   if !stream.open {
@@ -247,7 +247,7 @@ fn[P, T] managed_view_output_verify(
     facts.columns.length() != plan.columns.length() {
     return Err(InconsistentFacts)
   }
-  let inherited_valid = (index : Int, column : ManagedColumnMeasurement) => {
+  let inherited_valid = (index : Int32, column : ManagedColumnMeasurement) => {
     guard managed_view_plan_column_facts(plan, index) is Some(inherited) else {
       return true
     }
@@ -279,7 +279,7 @@ fn[P, T] managed_view_output_verify(
 fn apply_managed_output_facts(
   stream : ManagedOutputValues,
   facts : ManagedViewOutputFacts,
-  validate_column : (Int, ManagedColumnMeasurement) -> Bool,
+  validate_column : (Int32, ManagedColumnMeasurement) -> Bool,
   index : ManagedRowMeasurements?,
 ) -> Result[Unit, ManagedViewOutputIssue] {
   let cursor = match

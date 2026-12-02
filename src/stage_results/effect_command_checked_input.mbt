@@ -4,7 +4,7 @@
 /// This pure DATA projection supplies no target, key, custody or authority.
 struct EffectCommandCheckedInput {
   binding : EffectCommandInputBinding
-  source_row_index : Int
+  source_row_index : Int32
   fields : Array[(String, @value.CheckedValue)]
   checked : @value.CheckedValue
 }
@@ -29,10 +29,15 @@ pub(all) enum EffectCommandCheckedInputIssue {
 /// Limits bound work and DATA construction, not an independent funded parent.
 pub fn project_effect_command_checked_input(
   binding : EffectCommandInputBinding,
-  source_row_index : Int,
-  read : (String, Int, @value.Limits) -> (@value.CheckedValue, Int, Int, Int)?,
-  max_fields : Int,
-  max_work : Int,
+  source_row_index : Int32,
+  read : (String, Int32, @value.Limits) -> (
+    @value.CheckedValue,
+    Int32,
+    Int32,
+    Int32,
+  )?,
+  max_fields : Int32,
+  max_work : Int32,
   values : @value.Limits,
 ) -> Result[EffectCommandCheckedInput, EffectCommandCheckedInputIssue] {
   if source_row_index < 0 ||
@@ -70,7 +75,7 @@ pub fn project_effect_command_checked_input(
     }
     work -= size
     text -= size
-    longest_name = Int::max(longest_name, name.length())
+    longest_name = Int32::max(longest_name, name.length())
   }
   // Both the contract constructor and the detached child vector sort names.
   // Checked division keeps all products finite before either sort runs.
@@ -207,21 +212,21 @@ pub fn effect_command_checked_input_binding(
 ///|
 pub fn effect_command_checked_input_row_index(
   input : EffectCommandCheckedInput,
-) -> Int {
+) -> Int32 {
   input.source_row_index
 }
 
 ///|
 pub fn effect_command_checked_input_field_count(
   input : EffectCommandCheckedInput,
-) -> Int {
+) -> Int32 {
   input.fields.length()
 }
 
 ///|
 pub fn effect_command_checked_input_field_at(
   input : EffectCommandCheckedInput,
-  index : Int,
+  index : Int32,
 ) -> (String, @value.CheckedValue)? {
   input.fields.get(index)
 }

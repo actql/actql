@@ -1,18 +1,18 @@
 ///|
 priv enum PublicationRootPhase {
   Begin
-  DefinitionKinds(Int)
-  ArtifactKinds(Int)
+  DefinitionKinds(Int32)
+  ArtifactKinds(Int32)
   References
-  Names(Int, Int, Int)
+  Names(Int32, Int32, Int32)
   Counts
-  Missing(Int, Int, Int)
-  Foreign(Int, Int, Int)
-  Definition(Int)
-  Artifact(Int, Int, Int, Int)
-  Binding(Int, Int)
-  Result(Int, Int, Int, Int)
-  Wire(Int, String, EvidenceStreamPreparation)
+  Missing(Int32, Int32, Int32)
+  Foreign(Int32, Int32, Int32)
+  Definition(Int32)
+  Artifact(Int32, Int32, Int32, Int32)
+  Binding(Int32, Int32)
+  Result(Int32, Int32, Int32, Int32)
+  Wire(Int32, String, EvidenceStreamPreparation)
   Done
 }
 
@@ -20,9 +20,9 @@ priv enum PublicationRootPhase {
 priv struct PublicationRootPreparation {
   mut inputs : PublicationRootInputs?
   mut results : @json.FrozenArray[(String, @json.CanonicalValue)]?
-  max_workspace : Int
+  max_workspace : Int32
   mut phase : PublicationRootPhase
-  mut peak : Int
+  mut peak : Int32
   mut closed : Bool
 }
 
@@ -33,15 +33,15 @@ priv struct PublicationRootInputs {
   definitions : Array[PublicationContract]
   artifacts : Array[PublicationContract]
   manifest : PublicationContract
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
 fn start_publication_root_preparation(
   inputs : PublicationRootInputs,
-  max_workspace : Int,
+  max_workspace : Int32,
 ) -> PublicationRootPreparation {
   {
     inputs: Some(inputs),
@@ -54,7 +54,7 @@ fn start_publication_root_preparation(
 }
 
 ///|
-fn root_name(inputs : PublicationRootInputs, index : Int) -> String? {
+fn root_name(inputs : PublicationRootInputs, index : Int32) -> String? {
   contract_string(inputs.definitions[index], "result_name")
 }
 
@@ -281,7 +281,7 @@ fn PublicationRootPreparation::step(
       match child.advance(1) {
         Err(_) => return Err(EvidenceRoot(ChainEncoding))
         Ok((done, _)) => {
-          self.peak = Int::max(self.peak, 12 + child.peak)
+          self.peak = Int32::max(self.peak, 12 + child.peak)
           if done {
             if !child.finish().unwrap() {
               return Err(EvidenceRoot(ChainArtifactMismatch(name)))
@@ -298,8 +298,8 @@ fn PublicationRootPreparation::step(
 ///|
 fn PublicationRootPreparation::advance(
   self : PublicationRootPreparation,
-  quantum : Int,
-) -> Result[(Bool, Int), RunEvidenceChainIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), RunEvidenceChainIssue] {
   if self.closed || quantum < 1 {
     return Err(EvidenceEncoding)
   }

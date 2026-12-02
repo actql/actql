@@ -6,7 +6,7 @@ pub fn client_program_installed_managed_capture_source_read(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   declaration : @client_row_source_host.RowDeclaration,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     @client_local_host.ClientInstalledSourceRead,
@@ -65,7 +65,7 @@ pub fn client_program_installed_managed_duckdb_capture(
   owner : @client_local_host.ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
-  occurrence : Int,
+  occurrence : Int32,
 ) -> Result[
   (
     @planning.QueryRequirement,

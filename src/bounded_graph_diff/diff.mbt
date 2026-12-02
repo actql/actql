@@ -1,12 +1,12 @@
 ///|
 pub(all) struct Limits {
-  max_workspace_slots : Int
-  max_output_nodes : Int
-  max_output_text_bytes : Int
-  max_output_depth : Int
-  max_identity_bytes : Int
-  max_identity_nodes : Int
-  max_identity_depth : Int
+  max_workspace_slots : Int32
+  max_output_nodes : Int32
+  max_output_text_bytes : Int32
+  max_output_depth : Int32
+  max_identity_bytes : Int32
+  max_identity_nodes : Int32
+  max_identity_depth : Int32
   value_limits : @value.Limits
 }
 
@@ -79,8 +79,8 @@ struct Preparation {
   mut body_admission : BodyAdmission?
   chunks : Array[String]
   mut phase : Phase
-  mut left_cursor : Int
-  mut right_cursor : Int
+  mut left_cursor : Int32
+  mut right_cursor : Int32
   mut comparison : @value.CompleteEquality?
   mut comparison_recheck : @value.RecheckCursor?
   mut checked_before : @value.CheckedValue?
@@ -93,8 +93,8 @@ struct Preparation {
   mut edge_add : @value.ArrayBuilder?
   mut edge_remove : @value.ArrayBuilder?
   mut edge_update : @value.ArrayBuilder?
-  mut output_nodes : Int
-  mut output_text : Int
+  mut output_nodes : Int32
+  mut output_text : Int32
 }
 
 ///|
@@ -104,7 +104,7 @@ priv struct PendingAction {
   item : @value.Value
   destination : @value.ArrayBuilder
   checker : @value.RecheckCursor
-  mut usage : (Int, Int)?
+  mut usage : (Int32, Int32)?
 }
 
 ///|
@@ -122,7 +122,7 @@ fn valid_limits(limits : Limits) -> Bool {
 }
 
 ///|
-fn checked_add(left : Int, right : Int) -> Int? {
+fn checked_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -143,7 +143,7 @@ fn source_graph(source : DiffSource) -> @carrier.Graph? {
 }
 
 ///|
-fn source_counts(source : DiffSource) -> (Int, Int)? {
+fn source_counts(source : DiffSource) -> (Int32, Int32)? {
   match source {
     Stored(storage) =>
       Some((@storage.node_count(storage), @storage.edge_count(storage)))
@@ -171,7 +171,7 @@ fn snapshot_limits(limits : Limits) -> @snapshot.Limits {
 }
 
 ///|
-fn source_workspace(source : DiffSource) -> Int? {
+fn source_workspace(source : DiffSource) -> Int32? {
   match source {
     Stored(storage) => @snapshot.workspace_slots(storage)
     Viewed(view, graph) => @snapshot.workspace_slots_view(view, graph)
@@ -198,7 +198,7 @@ fn delta_value(
   contract : String,
   nodes : @value.Value,
   edges : @value.Value,
-  text_limit : Int,
+  text_limit : Int32,
 ) -> @value.Value? {
   guard @value.text_value("actql-graph-delta/0.1", text_limit) is Some(version) &&
     @value.text_value(base, text_limit) is Some(base) &&
@@ -382,7 +382,7 @@ fn prepare_source(
 }
 
 ///|
-fn record(body : @value.Value?, index : Int, edge : Bool) -> @value.Value? {
+fn record(body : @value.Value?, index : Int32, edge : Bool) -> @value.Value? {
   guard body is Some(@value.Array(parts)) &&
     @value.element_at(parts, if edge { 4 } else { 3 })
     is Some(@value.Array(records)) else {
@@ -434,7 +434,7 @@ fn failed(
 }
 
 ///|
-pub fn advance(value : Preparation, quantum : Int) -> Result[Poll, Issue] {
+pub fn advance(value : Preparation, quantum : Int32) -> Result[Poll, Issue] {
   if quantum < 1 {
     return Err(InvalidLimits)
   }

@@ -4,7 +4,9 @@
 /// existing finite-number encoder uses at most 25 bytes. No outcome body is
 /// embedded here. Include the seal's receipt_cid field and node as well as
 /// the emitted body. These quantities describe encoding, never grant resources.
-pub fn effect_member_receipt_encoding_limits(rows : Int) -> (Int, Int, Int)? {
+pub fn effect_member_receipt_encoding_limits(
+  rows : Int32,
+) -> (Int32, Int32, Int32)? {
   if rows < 0 {
     return None
   }
@@ -53,7 +55,7 @@ pub fn effect_member_receipt_encoding_limits(rows : Int) -> (Int, Int, Int)? {
     2
   let bytes = header.to_int64() +
     rows.to_int64() * row.to_int64() +
-    Int::max(0, rows - 1).to_int64()
+    Int32::max(0, rows - 1).to_int64()
   let nodes = 8L + 7L * rows.to_int64()
   if bytes > 2147483647L || nodes > 2147483647L {
     return None
@@ -65,11 +67,11 @@ pub fn effect_member_receipt_encoding_limits(rows : Int) -> (Int, Int, Int)? {
 #derive(Debug)
 pub(all) enum EffectMemberReceiptEvidenceIssue {
   InvalidInventory
-  ActivePhysicalOwner(Int)
-  ForeignLedgerHead(Int)
-  MissingTerminalReceipt(Int)
-  ForeignTerminalReceipt(Int)
-  RowPartitionMismatch(Int)
+  ActivePhysicalOwner(Int32)
+  ForeignLedgerHead(Int32)
+  MissingTerminalReceipt(Int32)
+  ForeignTerminalReceipt(Int32)
+  RowPartitionMismatch(Int32)
   MemberReceipt(@publication.EffectApplyReceiptBindingIssue)
   Receipt(@publication.PublicationContractIssue)
   Encoding
@@ -81,7 +83,7 @@ pub(all) enum EffectMemberReceiptEvidenceIssue {
 /// Physical custody and evidence-view authority remain Host obligations.
 pub fn issue_effect_member_receipt_from_row_partition(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   scopes : Array[LogicalRequestScope],
   locators : Array[LogicalItemLocator],
   keys : Array[EffectDispatchKey],
@@ -89,10 +91,10 @@ pub fn issue_effect_member_receipt_from_row_partition(
   heads : Array[EffectLedgerEntry?],
   active_owners : Array[Bool],
   terminal_receipts : Array[@publication.PublicationContract?],
-  max_rows : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_rows : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract, EffectMemberReceiptEvidenceIssue] {
   guard @publication.effect_preview_row_count(preview, member_index)
     is Some(row_count) &&
@@ -135,13 +137,13 @@ pub fn issue_effect_member_receipt_from_row_partition(
 // Single writer for a checked live row partition or recovered terminal rows.
 fn issue_effect_member_receipt_from_inventory(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   heads : Array[EffectLedgerEntry?],
   terminal_receipts : Array[@publication.PublicationContract?],
-  row_count : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  row_count : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract, EffectMemberReceiptEvidenceIssue] {
   let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
     _ => return Err(Encoding)
@@ -278,12 +280,12 @@ fn issue_effect_member_receipt_from_inventory(
 /// This DATA neither starts an Effect nor acknowledges physical cleanup.
 pub fn issue_effect_member_receipt_from_recovered_rows(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   heads : Array[EffectLedgerEntry?],
   terminal_receipts : Array[@publication.PublicationContract?],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[@publication.PublicationContract, EffectMemberReceiptEvidenceIssue] {
   guard @publication.effect_preview_row_count(preview, member_index)
     is Some(rows) &&
@@ -328,7 +330,7 @@ pub fn issue_effect_member_receipt_from_recovered_rows(
 /// typed outcome, grant evidence viewing, or establish current apply authority.
 pub fn check_effect_member_receipt_row_partition_evidence(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   scopes : Array[LogicalRequestScope],
   locators : Array[LogicalItemLocator],
   keys : Array[EffectDispatchKey],
@@ -337,10 +339,10 @@ pub fn check_effect_member_receipt_row_partition_evidence(
   active_owners : Array[Bool],
   terminal_receipts : Array[@publication.PublicationContract?],
   member_receipt_wire : String,
-  max_rows : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_rows : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Unit, EffectMemberReceiptEvidenceIssue] {
   let row_count = match
     @publication.effect_preview_row_count(preview, member_index) {

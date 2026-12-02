@@ -31,7 +31,7 @@ pub fn salesforce_generate_static_declaration(
   connection_revision : String,
   org_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
@@ -41,9 +41,9 @@ pub fn salesforce_generate_static_declaration(
   implementation : @catalog.SalesforceImplementation,
   connector_id : String,
   resource_names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @catalog.StaticDeclaration raise SalesforceDeclarationBridgeIssue {
   let current : @catalog.CatalogObservationBinding = {
     namespace_id,
@@ -78,9 +78,9 @@ pub fn salesforce_generate_static_declaration(
 #export_name("salesforceStaticDeclarationJson")
 pub fn salesforce_static_declaration_json(
   declaration : @catalog.StaticDeclaration,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise SalesforceDeclarationBridgeIssue {
   match
     @catalog.static_declaration_json(declaration, {
@@ -102,15 +102,15 @@ pub fn salesforce_static_declaration_json(
 pub fn salesforce_prepare_execution_mapping(
   declaration : @catalog.StaticDeclaration,
   resource : String,
-  kind : Int,
+  kind : Int32,
   fields : Array[String],
   key : String,
   targets : Array[String],
   sources : Array[String],
   null_behaviors : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @catalog.ExecutionMapping raise SalesforceDeclarationBridgeIssue {
   let write : @catalog.ExecutionWrite = match kind {
     0 => CreatePayload(fields)
@@ -211,9 +211,9 @@ pub fn salesforce_prepare_execution_write_body(
   mapping : @catalog.ExecutionMapping,
   projection : @catalog.WriteProjection,
   bytes : Bytes,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @catalog.WriteBody raise SalesforceCatalogBridgeIssue {
   match
     @catalog.prepare_execution_write_body(mapping, projection, bytes, {

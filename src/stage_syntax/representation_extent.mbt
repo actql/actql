@@ -16,7 +16,7 @@ pub(all) struct ProgramRepresentationExtent {
   import_tuples : Int64
   export_tuples : Int64
   cursor_references : Int64
-  inspection_work : Int
+  inspection_work : Int32
 }
 
 ///|
@@ -33,7 +33,7 @@ pub fn same_program_representation_owner(
 /// treated as absent merely because the logical array length is smaller.
 pub fn program_representation_extent(
   value : Program,
-  max_work : Int,
+  max_work : Int32,
 ) -> ProgramRepresentationExtent? {
   if max_work < 1 || value.stages.length() > max_work - 1 {
     return None

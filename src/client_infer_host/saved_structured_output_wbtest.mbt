@@ -163,8 +163,8 @@ let structured_raw_wire : String =
 // doubles. The raw body deliberately does not match the Chat envelope.
 fn observe_structured_fixture_raw(
   fixture : RawSaveFixture,
-  eof? : Bool = true,
-  observed_at? : String = "2026-10-03T00:00:00.000Z",
+  eof~ : Bool = true,
+  observed_at~ : String = "2026-10-03T00:00:00.000Z",
 ) -> @model.ModelRawCaptureSave {
   let bytes = @utf8.encode(structured_raw_wire)
   @model.observe_model_raw_capture(
@@ -331,7 +331,7 @@ test "structured answer adoption requires the original saved raw receipt" {
   ).unwrap()
   let bundle_cid = @publication.run_evidence_value_identity(bundle_value)
   let limits = @model.model_call_settlement_export_limits(1048576, 100000)
-  let nodes = Int::min(limits.max_nodes, wire.length())
+  let nodes = Int32::min(limits.max_nodes, wire.length())
   let bytes = @utf8.encode(wire).length()
   assert_true(
     @publication.run_evidence_admission_construction_inventory(

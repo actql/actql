@@ -22,9 +22,9 @@ struct RemoteTransferRequest {
   transfer_attempt : String
   route : RemoteTransferRoute
   source_site_key : String
-  source_site_generation : Int
+  source_site_generation : Int32
   destination_site_key : String
-  destination_site_generation : Int
+  destination_site_generation : Int32
   source_material_generation : String
   physical : @manifest.PhysicalManifest
   schema_contract_cid : String
@@ -206,9 +206,9 @@ pub fn prepare_request(
   transfer_attempt : String,
   route : RemoteTransferRoute,
   source_site_key : String,
-  source_site_generation : Int,
+  source_site_generation : Int32,
   destination_site_key : String,
-  destination_site_generation : Int,
+  destination_site_generation : Int32,
   source_material_generation : String,
   physical : @manifest.PhysicalManifest,
   max_bytes : Int64,
@@ -284,7 +284,7 @@ fn transfer_text(
 fn transfer_int(
   object : @decode.ObjectView,
   key : String,
-) -> Int raise RemoteTransferDecodeStop {
+) -> Int32 raise RemoteTransferDecodeStop {
   let value = transfer_decoded(
     @decode.safe_integer(transfer_decoded(@decode.required(object, key))),
   )
@@ -400,8 +400,8 @@ pub fn admit_request_json(
   manifest_body : String,
   claimed_request_cid : String,
   claimed_manifest_cid : String,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Result[RemoteTransferRequest, RemoteTransferIssue] {
   let physical = match
@@ -453,9 +453,9 @@ pub fn admit_request(
   transfer_attempt : String,
   route : RemoteTransferRoute,
   source_site_key : String,
-  source_site_generation : Int,
+  source_site_generation : Int32,
   destination_site_key : String,
-  destination_site_generation : Int,
+  destination_site_generation : Int32,
   source_material_generation : String,
   physical : @manifest.PhysicalManifest,
   max_bytes : Int64,
@@ -572,7 +572,9 @@ pub fn request_chunk_byte_lengths(
 }
 
 ///|
-pub fn request_chunk_row_counts(request : RemoteTransferRequest) -> Array[Int] {
+pub fn request_chunk_row_counts(
+  request : RemoteTransferRequest,
+) -> Array[Int32] {
   request.physical.chunks.map(chunk => chunk.row_count)
 }
 
@@ -596,7 +598,7 @@ pub fn request_codec_contract_cid(request : RemoteTransferRequest) -> String {
 
 ///|
 /// Exact row count pinned by the admitted physical manifest.
-pub fn request_row_count(request : RemoteTransferRequest) -> Int {
+pub fn request_row_count(request : RemoteTransferRequest) -> Int32 {
   request.physical.row_count
 }
 

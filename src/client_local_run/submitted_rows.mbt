@@ -41,7 +41,7 @@ pub fn prepare_local_submitted_run_rows(
   tuple : @authorization.AccessTuple,
   context_cid : String,
   now : Double,
-  local_policy_original? : @host.ClientLocalRunPolicyOriginal? = None,
+  local_policy_original~ : @host.ClientLocalRunPolicyOriginal? = None,
 ) -> Result[LocalSubmittedRunRows, LocalSubmittedRunRowsIssue] {
   prepare_local_submitted_run_rows_original(
     plan,
@@ -73,7 +73,7 @@ pub fn prepare_local_sdk_submitted_run_rows(
   context_cid : String,
   now : Double,
   local_policy_original : @host.ClientLocalRunPolicyOriginal,
-  task_materials? : LocalRunTaskMaterialsOriginal? = None,
+  task_materials~ : LocalRunTaskMaterialsOriginal? = None,
 ) -> Result[LocalSubmittedRunRows, LocalSubmittedRunRowsIssue] {
   let originals = match
     @host.capture_client_run_observation_originals(
@@ -297,7 +297,7 @@ pub fn validate_local_saved_submitted_rows(
   submission_key : String,
   submission_revision : Int64,
   submission_body : Bytes,
-  row_original? : @host.ClientRunJournalRowOriginal? = None,
+  row_original~ : @host.ClientRunJournalRowOriginal? = None,
 ) -> Result[Unit, LocalSubmittedRunRowsIssue] {
   local_saved_submitted_row_originals(
     value,
@@ -329,7 +329,7 @@ fn local_saved_submitted_row_originals(
   submission_key : String,
   submission_revision : Int64,
   submission_body : Bytes,
-  decode_run? : (Bytes) -> Result[
+  decode_run~ : (Bytes) -> Result[
     (@host.ClientRunJournalEncoding, String?, String?),
     @host.ClientJournalDecodingIssue,
   ] = bytes => {

@@ -17,9 +17,9 @@ pub(all) struct CanonicalRepresentationExtent {
 
 ///|
 priv enum RepresentationFrame {
-  Value(CanonicalValue, Int)
-  ArrayNext(FrozenArray[CanonicalValue], Int, Int)
-  ObjectNext(FrozenArray[(String, CanonicalValue)], Int, Int)
+  Value(CanonicalValue, Int32)
+  ArrayNext(FrozenArray[CanonicalValue], Int32, Int32)
+  ObjectNext(FrozenArray[(String, CanonicalValue)], Int32, Int32)
 }
 
 ///|
@@ -29,9 +29,9 @@ priv enum RepresentationFrame {
 /// separately from retained representation facts.
 pub fn representation_extent(
   value : CanonicalValue,
-  max_nodes : Int,
-  max_depth : Int,
-  max_utf16_units : Int,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_utf16_units : Int32,
 ) -> CanonicalRepresentationExtent raise CanonicalFailure {
   if max_nodes < 1 || max_depth < 0 || max_utf16_units < 0 {
     raise InputLimit

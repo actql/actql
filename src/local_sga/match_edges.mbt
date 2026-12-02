@@ -20,7 +20,7 @@ priv enum MatchEdgesPhase {
 priv struct MatchEdgesState {
   source : GraphReadSource
   graph : @carrier.Graph
-  edge_count : Int
+  edge_count : Int32
   prepared : @lower.PreparedGraphMatch
   schema : @schema.Schema
   value_limits : @value.Limits
@@ -30,36 +30,36 @@ priv struct MatchEdgesState {
   accepted : Ref[Bool]
   port : @execution.TrustedOutputPort[Unit]
   mut phase : MatchEdgesPhase
-  type_count : Int?
-  mut type_cursor : Int
+  type_count : Int32?
+  mut type_cursor : Int32
   mut property_type_match : Bool
-  type_probes : Ref[Int]
-  mut source_index : Int
+  type_probes : Ref[Int32]
+  mut source_index : Int32
   select_all : Bool
   predicate : @lower.Expression?
-  mut predicate_field : Int
-  predicate_fields : Int
-  predicate_workspace : Int
-  mut predicate_work_remaining : Int
+  mut predicate_field : Int32
+  predicate_fields : Int32
+  predicate_workspace : Int32
+  mut predicate_work_remaining : Int32
   predicate_input : Map[String, @execution.Value]
   mut predicate_execution : @execution.PredicateExpressionExecution?
-  mut selected : Array[Int]
-  mut scratch : Array[Int?]
-  scratch_count : Int
-  scratch_slots : Ref[Int]
-  mut width : Int
-  mut run_start : Int
-  mut middle : Int
-  mut run_end : Int
-  mut left_index : Int
-  mut right_index : Int
-  mut merge_index : Int
-  mut copy_index : Int
-  mut comparison_unit : Int
-  mut emit_index : Int
-  mut column : Int
+  mut selected : Array[Int32]
+  mut scratch : Array[Int32?]
+  scratch_count : Int32
+  scratch_slots : Ref[Int32]
+  mut width : Int32
+  mut run_start : Int32
+  mut middle : Int32
+  mut run_end : Int32
+  mut left_index : Int32
+  mut right_index : Int32
+  mut merge_index : Int32
+  mut copy_index : Int32
+  mut comparison_unit : Int32
+  mut emit_index : Int32
+  mut column : Int32
   mut values : Array[@value.CheckedValue]
-  mut control_work_remaining : Int
+  mut control_work_remaining : Int32
 }
 
 ///|
@@ -71,10 +71,10 @@ struct MatchEdgesExecution {
   ]
   mut token : @bounded.Token?
   accepted : Ref[Bool]
-  scratch_slots : Ref[Int]
-  type_probes : Ref[Int]
-  max_noninterruptible_value_nodes : Int
-  max_noninterruptible_value_bytes : Int
+  scratch_slots : Ref[Int32]
+  type_probes : Ref[Int32]
+  max_noninterruptible_value_nodes : Int32
+  max_noninterruptible_value_bytes : Int32
 }
 
 ///|
@@ -83,7 +83,7 @@ pub enum MatchEdgesPoll {
   MatchEdgesComplete(
     @execution.CompletedOutput,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   MatchEdgesFailed(MatchEdgesIssue, progress~ : Int64, work~ : Int64)
   MatchEdgesStopped(@bounded.StopReason, progress~ : Int64, work~ : Int64)
@@ -105,7 +105,7 @@ pub(all) enum MatchEdgesIssue {
 }
 
 ///|
-fn checked_match_edges_add(left : Int, right : Int) -> Int? {
+fn checked_match_edges_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -114,7 +114,7 @@ fn checked_match_edges_add(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn checked_match_edges_multiply(left : Int, right : Int) -> Int? {
+fn checked_match_edges_multiply(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || (left != 0 && right > 2147483647 / left) {
     None
   } else {
@@ -123,7 +123,7 @@ fn checked_match_edges_multiply(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn match_edges_workspace(edges : Int, width : Int) -> Int? {
+fn match_edges_workspace(edges : Int32, width : Int32) -> Int32? {
   guard checked_match_edges_multiply(edges, 2) is Some(sort_slots) &&
     checked_match_edges_add(sort_slots, width) is Some(total) else {
     return None
@@ -132,19 +132,23 @@ fn match_edges_workspace(edges : Int, width : Int) -> Int? {
 }
 
 ///|
-fn capped_match_edges_run_end(start : Int, width : Int, count : Int) -> Int {
-  if start > count - Int::min(width, count) {
+fn capped_match_edges_run_end(
+  start : Int32,
+  width : Int32,
+  count : Int32,
+) -> Int32 {
+  if start > count - Int32::min(width, count) {
     count
   } else {
-    Int::min(start + width, count)
+    Int32::min(start + width, count)
   }
 }
 
 ///|
 fn edge_predicate_binding(
   state : MatchEdgesState,
-  edge : Int,
-  index : Int,
+  edge : Int32,
+  index : Int32,
 ) -> (String, @execution.Value)? {
   let fields = @lower.graph_match_graph_scope_fields(state.prepared)
   guard @carrier.field_at(fields, index) is Some(field) &&
@@ -158,7 +162,7 @@ fn edge_predicate_binding(
 ///|
 fn match_edge_field(
   state : MatchEdgesState,
-  edge : Int,
+  edge : Int32,
   expected : @schema.Field,
 ) -> @value.CheckedValue? {
   match_edge_value(state, edge, expected.name, expected.contract)
@@ -167,7 +171,7 @@ fn match_edge_field(
 ///|
 fn match_edge_value(
   state : MatchEdgesState,
-  edge : Int,
+  edge : Int32,
   name : @schema.FieldName,
   contract : @contract.Contract,
 ) -> @value.CheckedValue? {
@@ -196,9 +200,9 @@ fn match_edge_value(
 ///|
 fn compare_selected_edges_step(
   state : MatchEdgesState,
-  left : Int,
-  right : Int,
-) -> Result[Int?, MatchEdgesIssue] {
+  left : Int32,
+  right : Int32,
+) -> Result[Int32?, MatchEdgesIssue] {
   guard graph_read_edge_identity_order_key(state.source, left) is Some(left_key) &&
     graph_read_edge_identity_order_key(state.source, right) is Some(right_key) else {
     return Err(MatchEdgesInputUnavailable)
@@ -213,7 +217,7 @@ fn compare_selected_edges_step(
 }
 
 ///|
-fn edge_matches_types(state : MatchEdgesState, edge : Int) -> Bool {
+fn edge_matches_types(state : MatchEdgesState, edge : Int32) -> Bool {
   state.type_probes.val += 1
   let definition = @lower.graph_match_definition_index(state.prepared)
   guard graph_read_edge_definition(state.source, edge) == Some(definition) else {
@@ -278,7 +282,7 @@ fn merge_match_edges(state : MatchEdgesState) -> Unit {
 ///|
 fn match_edges_step(
   state : MatchEdgesState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@execution.CompletedOutput, MatchEdgesIssue] {
   let mut used = 0
@@ -560,15 +564,15 @@ pub fn start_match_edges(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @graph.ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[MatchEdgesExecution, MatchEdgesIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @graph.producer_read_matches_operation_input(input, owner, step, 0) &&
@@ -600,15 +604,15 @@ pub fn start_match_edges_view(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @lifecycle.ProducerView,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[MatchEdgesExecution, MatchEdgesIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
@@ -648,17 +652,17 @@ fn start_match_edges_read(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   source : GraphReadSource,
   graph : @carrier.Graph,
-  edge_count : Int,
-  max_rows : Int,
+  edge_count : Int32,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[MatchEdgesExecution, MatchEdgesIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -850,32 +854,32 @@ fn start_match_edges_read(
 ///|
 pub fn match_edges_max_noninterruptible_value_nodes(
   value : MatchEdgesExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_nodes
 }
 
 ///|
 /// Structural scratch entries retained by the bounded initialization phase.
-pub fn match_edges_scratch_slots(value : MatchEdgesExecution) -> Int {
+pub fn match_edges_scratch_slots(value : MatchEdgesExecution) -> Int32 {
   value.scratch_slots.val
 }
 
 ///|
-pub fn match_edges_type_probes(value : MatchEdgesExecution) -> Int {
+pub fn match_edges_type_probes(value : MatchEdgesExecution) -> Int32 {
   value.type_probes.val
 }
 
 ///|
 pub fn match_edges_max_noninterruptible_value_bytes(
   value : MatchEdgesExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_bytes
 }
 
 ///|
 pub fn advance_match_edges(
   value : MatchEdgesExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[MatchEdgesPoll, MatchEdgesIssue] {
   guard value.token is Some(token) else {
     return Err(MatchEdgesExecutionIssue(@bounded.Terminal))

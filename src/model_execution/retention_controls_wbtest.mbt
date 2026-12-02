@@ -15,7 +15,7 @@ test "Model retention inventory: map backing survives logical cleanup" {
       (26, 32),
       (27, 64),
     ] {
-    let values : Map[Int, Int] = Map([])
+    let values : Map[Int32, Int32] = Map([])
     for ordinal in 0..<rows {
       values[ordinal] = ordinal
     }

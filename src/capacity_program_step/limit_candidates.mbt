@@ -3,10 +3,10 @@
 pub(all) enum CandidateIssue {
   WorkLimit
   WrongUnit
-  UnsupportedCandidate(Int)
-  CandidateScopeMismatch(Int)
+  UnsupportedCandidate(Int32)
+  CandidateScopeMismatch(Int32)
   MissingHostCandidate
-  MissingProgramCandidate(Int)
+  MissingProgramCandidate(Int32)
   MissingProgramEvidence
 }
 
@@ -15,7 +15,7 @@ pub(all) enum CandidateIssue {
 // operation consumers select these arguments from their checked operation.
 fn check_limit_candidates(
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
+  step : Int32,
   sources : @host.HostSources,
   program : Applications,
   policy : @policy.Policy,
@@ -24,8 +24,8 @@ fn check_limit_candidates(
   host_field : String?,
   require_program : Bool,
   accepts : (StepBound) -> Bool,
-  max_work : Int,
-) -> Result[Int, CandidateIssue] {
+  max_work : Int32,
+) -> Result[Int32, CandidateIssue] {
   let minimum = @wire.limit_minimum(limit)
   if @arithmetic.minimum_unit(minimum) != unit {
     return Err(WrongUnit)
@@ -35,7 +35,7 @@ fn check_limit_candidates(
   if entries > max_work || n > max_work - entries {
     return Err(WorkLimit)
   }
-  let seen : Map[Int, Bool] = Map([])
+  let seen : Map[Int32, Bool] = Map([])
   let mut host_present = false
   let mut program_present = false
   for i in 0..<n {

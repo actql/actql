@@ -28,28 +28,32 @@ fn entry(
   entry_id : String,
   outcome : @execution_authorization.ConfiguredOutcome,
   scope : @execution_authorization.SelectorBox,
-  exclusions? : Array[@execution_authorization.SelectorBox] = [],
+  exclusions~ : Array[@execution_authorization.SelectorBox] = [],
 ) -> @execution_authorization.RawAccountEntry {
   { entry_id, outcome, scope, exclusions, }
 }
 
 ///|
-fn config(entries : Array[@execution_authorization.RawAccountEntry]) -> @execution_authorization.RawAccountConfiguration {
+fn config(
+  entries : Array[@execution_authorization.RawAccountEntry],
+) -> @execution_authorization.RawAccountConfiguration {
   { account_id: "local-operator", entries, bootstrap: None, }
 }
 
 ///|
 fn at(
   resource : String,
-  principal? : String = "p",
-  connection? : String = "c",
-  operation? : String = "read",
+  principal~ : String = "p",
+  connection~ : String = "c",
+  operation~ : String = "read",
 ) -> @execution_authorization.AccessTuple {
   { principal, connection, resource, operation, }
 }
 
 ///|
-fn admit_ok(raw : @execution_authorization.RawAccountConfiguration) -> @execution_authorization.AdmittedAccountConfiguration {
+fn admit_ok(
+  raw : @execution_authorization.RawAccountConfiguration,
+) -> @execution_authorization.AdmittedAccountConfiguration {
   match @execution_authorization.admit_account_configuration(raw) {
     Ok(value) => value
     Err(_) => abort("expected admission")
@@ -57,12 +61,16 @@ fn admit_ok(raw : @execution_authorization.RawAccountConfiguration) -> @executio
 }
 
 ///|
-fn checked(raw : @execution_authorization.RawAccountConfiguration) -> Result[Unit, @execution_authorization.ConfigurationIssue] {
+fn checked(
+  raw : @execution_authorization.RawAccountConfiguration,
+) -> Result[Unit, @execution_authorization.ConfigurationIssue] {
   @execution_authorization.admit_account_configuration(raw).map(_ => ())
 }
 
 ///|
-fn conflict(raw : @execution_authorization.RawAccountConfiguration) -> @execution_authorization.OutcomeConflict {
+fn conflict(
+  raw : @execution_authorization.RawAccountConfiguration,
+) -> @execution_authorization.OutcomeConflict {
   match @execution_authorization.admit_account_configuration(raw) {
     Err(ConflictingOutcomes(found)) => found
     _ => abort("expected an outcome conflict")
@@ -102,12 +110,17 @@ test "design 13b: delegate all except X,Y and deny X,Y are disjoint" {
     ]),
   )
   assert_true(
-    @execution_authorization.evaluate_account(admitted, at("X")) is Deny(Explicit("system-deny")),
+    @execution_authorization.evaluate_account(admitted, at("X"))
+    is Deny(Explicit("system-deny")),
   )
   assert_true(
-    @execution_authorization.evaluate_account(admitted, at("Y")) is Deny(Explicit("system-deny")),
+    @execution_authorization.evaluate_account(admitted, at("Y"))
+    is Deny(Explicit("system-deny")),
   )
-  guard @execution_authorization.evaluate_account(admitted, at("not-yet-discovered"))
+  guard @execution_authorization.evaluate_account(
+      admitted,
+      at("not-yet-discovered"),
+    )
     is Delegate(delegated) else {
     abort("delegate")
   }
@@ -128,8 +141,14 @@ test "design 14: allow X against explicit deny X is an error; against no-match i
   assert_eq(found.second_entry_id, "deny-x")
   assert_eq(found.witness.resource, Named("X"))
   let only_allow = admit_ok(config([entry("allow-x", Allow, resources(["X"]))]))
-  assert_true(@execution_authorization.evaluate_account(only_allow, at("X")) is Allow("allow-x"))
-  assert_true(@execution_authorization.evaluate_account(only_allow, at("Y")) is Deny(NoMatch))
+  assert_true(
+    @execution_authorization.evaluate_account(only_allow, at("X"))
+    is Allow("allow-x"),
+  )
+  assert_true(
+    @execution_authorization.evaluate_account(only_allow, at("Y"))
+    is Deny(NoMatch),
+  )
 }
 
 ///|
@@ -153,11 +172,16 @@ test "no-match denial is distinct from explicit denial" {
     ]),
   )
   assert_true(
-    @execution_authorization.evaluate_account(admitted, at("secrets")) is Deny(Explicit("deny-secrets")),
+    @execution_authorization.evaluate_account(admitted, at("secrets"))
+    is Deny(Explicit("deny-secrets")),
   )
-  assert_true(@execution_authorization.evaluate_account(admitted, at("other")) is Deny(NoMatch))
   assert_true(
-    @execution_authorization.evaluate_account(admitted, at("reports")) is Allow("allow-reports"),
+    @execution_authorization.evaluate_account(admitted, at("other"))
+    is Deny(NoMatch),
+  )
+  assert_true(
+    @execution_authorization.evaluate_account(admitted, at("reports"))
+    is Allow("allow-reports"),
   )
 }
 
@@ -179,10 +203,12 @@ test "tuple exclusions carve non-Cartesian scopes; per-dimension overlap is not 
   )
   let t = fn(c : String, r : String) { at(r, connection=c) }
   assert_true(
-    @execution_authorization.evaluate_account(admitted, t("A", "Y")) is Allow("allow-diagonal"),
+    @execution_authorization.evaluate_account(admitted, t("A", "Y"))
+    is Allow("allow-diagonal"),
   )
   assert_true(
-    @execution_authorization.evaluate_account(admitted, t("B", "X")) is Allow("allow-diagonal"),
+    @execution_authorization.evaluate_account(admitted, t("B", "X"))
+    is Allow("allow-diagonal"),
   )
   assert_true(
     @execution_authorization.evaluate_account(admitted, t("A", "X"))
@@ -192,7 +218,10 @@ test "tuple exclusions carve non-Cartesian scopes; per-dimension overlap is not 
     @execution_authorization.evaluate_account(admitted, t("B", "Y"))
     is Deny(Explicit("deny-antidiagonal")),
   )
-  assert_true(@execution_authorization.evaluate_account(admitted, t("C", "X")) is Deny(NoMatch))
+  assert_true(
+    @execution_authorization.evaluate_account(admitted, t("C", "X"))
+    is Deny(NoMatch),
+  )
   // Leaving one cell uncovered by both exclusion lists is a conflict there.
   let found = conflict(
     config([
@@ -220,23 +249,39 @@ test "broad selectors include unseen values; finite selectors do not" {
     ]),
   )
   assert_true(
-    @execution_authorization.evaluate_account(admitted, at("brand-new-table", connection="local"))
+    @execution_authorization.evaluate_account(
+      admitted,
+      at("brand-new-table", connection="local"),
+    )
     is Allow("local-all"),
   )
   assert_true(
-    @execution_authorization.evaluate_account(admitted, at("r", connection="local", operation="new-op"))
+    @execution_authorization.evaluate_account(
+      admitted,
+      at("r", connection="local", operation="new-op"),
+    )
     is Allow("local-all"),
   )
   assert_true(
-    @execution_authorization.evaluate_account(admitted, at("r", connection="new-connection"))
+    @execution_authorization.evaluate_account(
+      admitted,
+      at("r", connection="new-connection"),
+    )
     is Deny(NoMatch),
   )
   assert_true(
-    @execution_authorization.evaluate_account(admitted, at("r", connection="remote", operation="delete"))
+    @execution_authorization.evaluate_account(
+      admitted,
+      at("r", connection="remote", operation="delete"),
+    )
     is Deny(NoMatch),
   )
   assert_true(
-    @execution_authorization.evaluate_account(admitted, at("r", connection="remote")) is Delegate(_),
+    @execution_authorization.evaluate_account(
+      admitted,
+      at("r", connection="remote"),
+    )
+    is Delegate(_),
   )
 }
 
@@ -248,7 +293,10 @@ test "all-minus-all exclusion leaves an entry without effect" {
       entry("deny", Deny, everything()),
     ]),
   )
-  assert_true(@execution_authorization.evaluate_account(admitted, at("x")) is Deny(Explicit("deny")))
+  assert_true(
+    @execution_authorization.evaluate_account(admitted, at("x"))
+    is Deny(Explicit("deny")),
+  )
 }
 
 ///|
@@ -265,9 +313,15 @@ test "same-outcome overlap is admitted and reports the least entry id" {
     ]),
   )
   assert_eq(admitted.entry_count(), 3)
-  assert_true(@execution_authorization.evaluate_account(admitted, at("reports")) is Allow("m-local"))
   assert_true(
-    @execution_authorization.evaluate_account(admitted, at("reports", connection="x"))
+    @execution_authorization.evaluate_account(admitted, at("reports"))
+    is Allow("m-local"),
+  )
+  assert_true(
+    @execution_authorization.evaluate_account(
+      admitted,
+      at("reports", connection="x"),
+    )
     is Allow("z-reports"),
   )
   // A different outcome overlapping either same-outcome entry still conflicts.
@@ -336,9 +390,15 @@ test "malformed configurations are rejected" {
     checked(config([entry("e", Allow, resources(["a", ""]))])),
     Err(InvalidSelectorValue("e", Scope(Resource))),
   )
-  let too_many = Array::makei(@execution_authorization.MAX_SELECTOR_VALUES + 1, i => "v\{i}")
+  let too_many = Array::makei(
+    @execution_authorization.MAX_SELECTOR_VALUES + 1,
+    i => "v\{i}",
+  )
   assert_eq(checked(config([entry("e", Allow, resources(too_many))])), Ok(()))
-  let exclusions = Array::make(@execution_authorization.MAX_EXCLUSIONS_PER_ENTRY + 1, resources(["x"]))
+  let exclusions = Array::make(
+    @execution_authorization.MAX_EXCLUSIONS_PER_ENTRY + 1,
+    resources(["x"]),
+  )
   assert_eq(
     checked(config([entry("e", Allow, everything(), exclusions~)])),
     Err(DuplicateExclusion("e", 1)),
@@ -360,17 +420,25 @@ test "malformed configurations are rejected" {
   )
   // Value order is not significant.
   let left = admit_ok(config([entry("e", Allow, resources(["b", "a"]))]))
-  assert_true(@execution_authorization.evaluate_account(left, at("a")) is Allow("e"))
+  assert_true(
+    @execution_authorization.evaluate_account(left, at("a")) is Allow("e"),
+  )
 }
 
 ///|
 test "an empty configuration and a missing configuration both deny" {
   let empty = admit_ok(config([]))
-  assert_true(@execution_authorization.evaluate_account(empty, at("x")) is Deny(NoMatch))
   assert_true(
-    @execution_authorization.evaluate_account_state(Missing, at("x")) is Deny(ConfigurationMissing),
+    @execution_authorization.evaluate_account(empty, at("x")) is Deny(NoMatch),
   )
-  assert_true(@execution_authorization.evaluate_account_state(Admitted(empty), at("x")) is Deny(NoMatch))
+  assert_true(
+    @execution_authorization.evaluate_account_state(Missing, at("x"))
+    is Deny(ConfigurationMissing),
+  )
+  assert_true(
+    @execution_authorization.evaluate_account_state(Admitted(empty), at("x"))
+    is Deny(NoMatch),
+  )
 }
 
 ///|
@@ -391,7 +459,8 @@ test "bootstrap provenance binds to a Host adoption record" {
     account_id: "local-operator",
     profile,
   }
-  guard @execution_authorization.bind_bootstrap_adoption(admitted, record) is Ok(bound) else {
+  guard @execution_authorization.bind_bootstrap_adoption(admitted, record)
+    is Ok(bound) else {
     abort("bind")
   }
   assert_eq(bound.adoption, record)
@@ -404,17 +473,24 @@ test "bootstrap provenance binds to a Host adoption record" {
     Err(ProfileMismatch),
   )
   assert_eq(
-    @execution_authorization.bind_bootstrap_adoption(admitted, { ..record, account_id: "other", }).map(_ => {
-      ()
-    }),
+    @execution_authorization.bind_bootstrap_adoption(admitted, {
+      ..record,
+      account_id: "other",
+    }).map(_ => ()),
     Err(AccountMismatch),
   )
   assert_eq(
-    @execution_authorization.bind_bootstrap_adoption(admitted, { ..record, record_id: "", }).map(_ => ()),
+    @execution_authorization.bind_bootstrap_adoption(admitted, {
+      ..record,
+      record_id: "",
+    }).map(_ => ()),
     Err(InvalidAdoptionRecord),
   )
   assert_eq(
-    @execution_authorization.bind_bootstrap_adoption(admit_ok(config([])), record).map(_ => ()),
+    @execution_authorization.bind_bootstrap_adoption(
+      admit_ok(config([])),
+      record,
+    ).map(_ => ()),
     Err(ConfigurationWithoutBootstrapProfile),
   )
 }

@@ -25,7 +25,7 @@ test "Model current codec cannot finish before complete or for a foreign park" {
     )
     is @resources.StateWriteFailed(
       @resources.Original(@resources.ChangedOriginalState),
-      work=0
+      work=0,
     ),
   )
   for index in 0..<19 {

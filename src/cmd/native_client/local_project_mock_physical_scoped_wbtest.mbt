@@ -108,35 +108,35 @@ fn native_project_mock_model_in_original_read(
 ///|
 fn native_project_mock_model_backed_read(
   partial : Bool,
-  environment? : Bool = false,
-  sources? : Bool = false,
-  private_source_field? : Bool = false,
-  source_environment? : Bool = false,
-  file_bindings? : Bool = false,
-  file_facts? : Bool = false,
-  write_mapping? : Bool = false,
-  file_references? : Bool = false,
-  readme_request? : Bool = false,
-  lookup_policy? : Bool = false,
-  effect_compilation? : Bool = false,
-  effect_source_inputs? : Bool = false,
-  content_join? : Bool = false,
-  account_initialization? : Bool = false,
-  static_policy? : Bool = false,
-  authored_predicate? : Bool = false,
-  effect_result_source? : Bool = false,
-  effect_recipe? : Bool = false,
-  effect_material_restore? : Bool = false,
-  effect_prepared_restore? : Bool = false,
-  pure_file_source? : Bool = false,
-  pure_file_plan? : Bool = false,
-  pure_file_control? : Bool = false,
-  pure_file_boundary? : Bool = false,
-  pure_file_budget_refusal? : Bool = false,
-  pure_file_query? : String? = None,
-  static_disclosure? : Bool = false,
-  static_explain? : Bool = false,
-  static_lookup_metadata? : Bool = true,
+  environment~ : Bool = false,
+  sources~ : Bool = false,
+  private_source_field~ : Bool = false,
+  source_environment~ : Bool = false,
+  file_bindings~ : Bool = false,
+  file_facts~ : Bool = false,
+  write_mapping~ : Bool = false,
+  file_references~ : Bool = false,
+  readme_request~ : Bool = false,
+  lookup_policy~ : Bool = false,
+  effect_compilation~ : Bool = false,
+  effect_source_inputs~ : Bool = false,
+  content_join~ : Bool = false,
+  account_initialization~ : Bool = false,
+  static_policy~ : Bool = false,
+  authored_predicate~ : Bool = false,
+  effect_result_source~ : Bool = false,
+  effect_recipe~ : Bool = false,
+  effect_material_restore~ : Bool = false,
+  effect_prepared_restore~ : Bool = false,
+  pure_file_source~ : Bool = false,
+  pure_file_plan~ : Bool = false,
+  pure_file_control~ : Bool = false,
+  pure_file_boundary~ : Bool = false,
+  pure_file_budget_refusal~ : Bool = false,
+  pure_file_query~ : String? = None,
+  static_disclosure~ : Bool = false,
+  static_explain~ : Bool = false,
+  static_lookup_metadata~ : Bool = true,
 ) -> Unit raise {
   // Reuse the existing real Native facility entry, as in Request/Effect's
   // physical component. This supplies no Command platform/Journal/Account.
@@ -696,7 +696,7 @@ test "Native Project Mock actual backed Read binds File facts to original schema
 // used after the normal Runtime/Account observations. They are not a Host,
 // Account/capture, Runtime acquisition or normal installation qualification.
 fn native_project_mock_write_mapping_in_original_read(
-  static_disclosure? : Bool = false,
+  static_disclosure~ : Bool = false,
 ) -> Unit raise {
   let original = native_project_mock_model_fixture("deal-review-missing")
   defer original.retire()
@@ -1747,10 +1747,10 @@ fn[T] Option::native_mock_journal_required(
 
 ///|
 // Existing opt-in diagnostics, read only. No reset or test-only admission path.
-extern "C" fn native_approval_counter_raw(tag : Int) -> Int64 = "actql_native_timing_counter_value"
+extern "C" fn native_approval_counter_raw(tag : Int32) -> Int64 = "actql_native_timing_counter_value"
 
 ///|
-fn native_approval_counter(tag : Int) -> Int64 {
+fn native_approval_counter(tag : Int32) -> Int64 {
   native_approval_counter_raw(tag)
 }
 

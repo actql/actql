@@ -1,10 +1,10 @@
 ///|
 fn mean_fold_test_checked(
   carrier : @carrier.Carrier,
-  weights? : String = "[1,2,0]",
-  support? : String = "1",
-  missing? : String = "exclude",
-  nulls? : String = "exclude",
+  weights~ : String = "[1,2,0]",
+  support~ : String = "1",
+  missing~ : String = "exclude",
+  nulls~ : String = "exclude",
 ) -> @graph_type.CheckedMean {
   let fields = "{\"p\":{\"mean\":{\"missing\":\"" +
     missing +
@@ -236,8 +236,8 @@ test "Mean cancellation retains input and private output until common stop ackno
 fn mean_fold_test_prepare(
   checked : @graph_type.CheckedMean,
   inputs : Array[@storage.Storage],
-  work? : Int = 1000000,
-  exact_work? : Int = 100000,
+  work~ : Int32 = 1000000,
+  exact_work~ : Int32 = 100000,
 ) -> MeanFold {
   prepare_mean_fold(
     checked,
@@ -256,8 +256,8 @@ fn mean_fold_test_prepare(
 ///|
 fn mean_fold_test_finish(
   value : MeanFold,
-  quantum : Int,
-) -> (@storage.Storage, Int) raise {
+  quantum : Int32,
+) -> (@storage.Storage, Int32) raise {
   let mut work = 0
   for _ in 0..<1000000 {
     match advance_mean_fold(value, quantum) {

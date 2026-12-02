@@ -22,9 +22,16 @@ test "Command header retains optional original row ID separately from its target
     @stage_syntax.collect_effect_headers(original, 1, 1).unwrap(),
     0,
   ).unwrap()
-  assert_eq(@stage_syntax.effect_header_command_input_key(header), Some("row_id"))
-  assert_true(@stage_syntax.effect_header_published_store_target(header) is None)
-  assert_true(@stage_syntax.effect_header_published_command_target(header) is None)
+  assert_eq(
+    @stage_syntax.effect_header_command_input_key(header),
+    Some("row_id"),
+  )
+  assert_true(
+    @stage_syntax.effect_header_published_store_target(header) is None,
+  )
+  assert_true(
+    @stage_syntax.effect_header_published_command_target(header) is None,
+  )
   assert_eq(@stage_syntax.effect_header_source_result(header), Some("rows"))
 }
 

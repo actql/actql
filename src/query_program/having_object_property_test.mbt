@@ -185,7 +185,7 @@ test "HAVING object properties retain source origins and work bounds" {
       construction_limits(),
     )
     is Err(
-      Expression({ issue: @expression.UnknownReference, origin: Some(origin), })
+      Expression({ issue: @expression.UnknownReference, origin: Some(origin), }),
     ) else {
     fail("unknown HAVING receiver must retain its original source diagnostic")
   }

@@ -1,8 +1,8 @@
 ///|
 #export_name("strategyModule_local_RelationOutput")
 pub fn local_managed_relation_output(
-  output : @execution.ManagedCompletedOutput[Int],
-) -> @local_driver.LocalManagedAvailableOutput[Int] {
+  output : @execution.ManagedCompletedOutput[Int32],
+) -> @local_driver.LocalManagedAvailableOutput[Int32] {
   @local_driver.local_managed_relation_output(output)
 }
 
@@ -10,7 +10,7 @@ pub fn local_managed_relation_output(
 #export_name("strategyModule_local_HasPreparedRelationInput")
 pub fn local_managed_has_prepared_relation_input(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  input : Int,
+  input : Int32,
 ) -> Bool {
   @strategy.captured_next_task_has_prepared_input(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(setup)),
@@ -21,7 +21,7 @@ pub fn local_managed_has_prepared_relation_input(
 ///|
 #export_name("strategyModule_local_CapturedRelationInput")
 pub fn local_managed_captured_relation_input() -> @local_driver.LocalManagedAvailableOutput[
-  Int,
+  Int32,
 ] {
   @local_driver.local_managed_captured_relation_input()
 }
@@ -29,7 +29,7 @@ pub fn local_managed_captured_relation_input() -> @local_driver.LocalManagedAvai
 ///|
 #export_name("strategyModule_local_SuppliedRelationInput")
 pub fn local_managed_supplied_relation_input() -> @local_driver.LocalManagedAvailableOutput[
-  Int,
+  Int32,
 ] {
   @local_driver.local_managed_supplied_relation_input()
 }
@@ -39,7 +39,7 @@ pub fn local_managed_supplied_relation_input() -> @local_driver.LocalManagedAvai
 pub fn local_managed_carrier_output(
   output : @execution.CarrierManagedCompletedOutput,
   material : @carrier_runtime.Material,
-) -> @local_driver.LocalManagedAvailableOutput[Int] {
+) -> @local_driver.LocalManagedAvailableOutput[Int32] {
   @local_driver.local_managed_carrier_output(output, material)
 }
 
@@ -47,9 +47,9 @@ pub fn local_managed_carrier_output(
 #export_name("strategyModule_local_ManagedCarrierDispatch")
 pub fn local_managed_carrier_dispatch(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  completed : FixedArray[@local_driver.LocalManagedAvailableOutput[Int]],
+  completed : FixedArray[@local_driver.LocalManagedAvailableOutput[Int32]],
   output_file_bytes : Int64,
-) -> @local_driver.LocalManagedDispatchConfiguration[Int]? raise NodeHostFailure {
+) -> @local_driver.LocalManagedDispatchConfiguration[Int32]? raise NodeHostFailure {
   let obligations = match
     @strategy.captured_next_managed_obligations(
       @host_driver.dispatch_driver_run(@builtin.configured_host_driver(setup)),
@@ -76,7 +76,7 @@ pub fn local_managed_carrier_dispatch(
 ///|
 #export_name("strategyModule_local_ManagedUsesProvider")
 pub fn local_managed_uses_provider(
-  setup : @local_driver.LocalManagedDispatchConfiguration[Int],
+  setup : @local_driver.LocalManagedDispatchConfiguration[Int32],
 ) -> Bool {
   @local_driver.local_managed_dispatch_uses_provider(setup)
 }
@@ -99,7 +99,7 @@ pub fn local_next_carrier_path(
 #export_name("strategyModule_local_PredecessorIsCarrier")
 pub fn local_predecessor_is_carrier(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  producer : Int,
+  producer : Int32,
 ) -> Bool {
   guard @builtin.configured_local_module(
       @builtin.configured_host_modules(setup),
@@ -115,8 +115,8 @@ pub fn local_predecessor_is_carrier(
 // owner; no caller-supplied output or separate execution allowance is created.
 #export_name("strategyModule_local_ManagedStartRetained")
 pub fn local_managed_start_retained(
-  setup : @local_driver.LocalManagedDispatchConfiguration[Int],
-) -> @local_driver.LocalManagedDispatchOperations[Int] raise NodeHostFailure {
+  setup : @local_driver.LocalManagedDispatchConfiguration[Int32],
+) -> @local_driver.LocalManagedDispatchOperations[Int32] raise NodeHostFailure {
   match
     @local_driver.start_local_managed_dispatch_node(
       setup,
@@ -132,14 +132,14 @@ pub fn local_managed_start_retained(
 /// nominal Sample prefix crosses to the admitted Journal visitor.
 #export_name("strategyModule_local_ManagedStartSample")
 pub fn local_managed_start_sample(
-  setup : @local_driver.LocalManagedDispatchConfiguration[Int],
+  setup : @local_driver.LocalManagedDispatchConfiguration[Int32],
   retained_relation : Bool,
   owner : @client_local_host.ClientInstalledManagedRun,
   profile : @client_local_host.ClientCheckedRelationSampleProfile,
-  task : Int,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  task : Int32,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   current : () -> Bool,
   adopt : (@client_local_host.InstalledRelationSamplePrefix) -> Bool,
   retain_pending : (@client_local_host.InstalledRelationSamplePrefix) -> Unit,
@@ -148,7 +148,7 @@ pub fn local_managed_start_sample(
     Bool,
     Bool,
   ) -> Unit,
-) -> @local_driver.LocalManagedDispatchOperations[Int] raise NodeHostFailure {
+) -> @local_driver.LocalManagedDispatchOperations[Int32] raise NodeHostFailure {
   let on_relation_commit = @client_local_host.installed_relation_sample_driver_requirement(
     profile, task,
   ).map(required => {

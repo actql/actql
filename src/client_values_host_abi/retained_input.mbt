@@ -8,8 +8,8 @@ pub fn client_values_host_retained_input_edge(
   compilation : @host.ClientTaskCompilation,
   admission : @publication.RunPublicationAdmission,
   definition : @publication.PublicationContract,
-  consumer_task : Int,
-  input_index : Int,
+  consumer_task : Int32,
+  input_index : Int32,
 ) -> Result[@host.ClientRetainedInputEdge, @host.ClientRetainedInputIssue] {
   @host.prepare_client_retained_input_edge(
     prepared, compilation, admission, definition, consumer_task, input_index,

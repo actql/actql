@@ -38,7 +38,7 @@ test "Graph match bindings do not fold unrelated literal property data" {
   ).unwrap()
   guard call.arguments[1].1
     is ObjectValue(
-      [(_, ListValue([ObjectValue([(_, ObjectValue(fields))]), _]))]
+      [(_, ListValue([ObjectValue([(_, ObjectValue(fields))]), _]))],
     ) else {
     fail("expected an unchanged literal object")
   }

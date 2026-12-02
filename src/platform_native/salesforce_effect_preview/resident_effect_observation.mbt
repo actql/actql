@@ -7,7 +7,7 @@ pub struct NativeResidentEffectObservation {
   checkpoint_cid : String
   effect_id : String
   ledger_head_cid : String?
-  recovery_action : Int
+  recovery_action : Int32
   response_saved : Bool
   priv unknown_effects : Array[String]
 }
@@ -31,7 +31,7 @@ pub(all) enum NativeResidentEffectObservationIssue {
 ///|
 fn native_effect_unknowns_for_action(
   effect_id : String,
-  action : Int,
+  action : Int32,
 ) -> Result[Array[String], NativeResidentEffectWriteIssue] {
   // Classify the common recovery Owner's result, never infer outcome from a
   // missing network response or local dispatch flag. No action permits I/O.

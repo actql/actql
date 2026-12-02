@@ -14,7 +14,14 @@ test "omitted infer key refuses foreign records with an equal row contract" {
     ),
   )
   assert_true(
-    @infer_typing.check(body(key=None), foreign, Some(original_keys), tasks(), None, limits())
+    @infer_typing.check(
+      body(key=None),
+      foreign,
+      Some(original_keys),
+      tasks(),
+      None,
+      limits(),
+    )
     is Err({ kind: InputKeyOwnerMismatch, .. }),
   )
 }
@@ -64,7 +71,10 @@ test "omitted infer key rejects stale projection evidence and retains its actual
     limits(),
   ).unwrap()
   assert_eq(@infer_typing.key_count(checked), 1)
-  assert_eq(@infer_typing.key_at(checked, 0).unwrap().field, @schema.Unqualified("ticket"))
+  assert_eq(
+    @infer_typing.key_at(checked, 0).unwrap().field,
+    @schema.Unqualified("ticket"),
+  )
   assert_true(
     physical_equal(
       @infer_typing.input_records(checked),

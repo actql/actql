@@ -3,7 +3,7 @@
 /// The graph's commit path has checked actual inputs against these ports.
 struct CapturedEffectResultImport {
   inputs : CapturedEffectInputs
-  consumer : Int
+  consumer : Int32
   interface : @checked.BuiltResultInterface
   producer : CapturedEffectLocalResult
 }
@@ -11,9 +11,9 @@ struct CapturedEffectResultImport {
 ///|
 pub fn capture_effect_result_import(
   inputs : CapturedEffectInputs,
-  consumer : Int,
-  index : Int,
-  max_work : Int,
+  consumer : Int32,
+  index : Int32,
+  max_work : Int32,
 ) -> Result[CapturedEffectResultImport, RunIssue] {
   if !inputs.live || inputs.run.captured.stopped {
     return Err(Stopped)
@@ -77,7 +77,7 @@ pub fn captured_effect_result_import_interface(
 ///|
 pub fn captured_effect_result_import_consumer(
   value : CapturedEffectResultImport,
-) -> Int {
+) -> Int32 {
   value.consumer
 }
 
@@ -92,7 +92,7 @@ pub fn captured_effect_result_import_producer(
 pub fn captured_effect_result_import_matches(
   value : CapturedEffectResultImport,
   inputs : CapturedEffectInputs,
-  consumer : Int,
+  consumer : Int32,
   producer : CapturedEffectLocalResult,
 ) -> Bool {
   physical_equal(value.inputs, inputs) &&

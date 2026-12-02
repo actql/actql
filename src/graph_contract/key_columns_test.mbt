@@ -7,7 +7,10 @@ fn key_column_body() -> String {
 
 ///|
 test "Graph contract roundtrip retains original key column component and type correspondence" {
-  let decoded = @graph_contract.read_cursor(read_source(key_column_body()), caps()).unwrap()
+  let decoded = @graph_contract.read_cursor(
+    read_source(key_column_body()),
+    caps(),
+  ).unwrap()
   assert_eq(@graph_contract.stringify(decoded, caps()), key_column_body())
   let profile = @carrier.graph_definition(@graph_contract.graph(decoded))
   let node = @carrier.graph_node_at(profile, 0).unwrap()
@@ -27,7 +30,10 @@ test "Graph contract roundtrip retains original key column component and type co
     @carrier.graph_element_definition_key_at(node, 1).unwrap().shape
     is @value.Text(_),
   )
-  let admitted = @graph_contract.admit(@carrier.graph_carrier(@graph_contract.graph(decoded)), caps()).unwrap()
+  let admitted = @graph_contract.admit(
+    @carrier.graph_carrier(@graph_contract.graph(decoded)),
+    caps(),
+  ).unwrap()
   assert_eq(@graph_contract.cid(admitted), @graph_contract.cid(decoded))
 }
 
@@ -66,6 +72,9 @@ test "Graph contract rejects incomplete duplicate and erased key column correspo
     read_source(key_column_body().replace(old="person_key", new="company_key")),
     caps(),
   ).unwrap()
-  let original = @graph_contract.read_cursor(read_source(key_column_body()), caps()).unwrap()
+  let original = @graph_contract.read_cursor(
+    read_source(key_column_body()),
+    caps(),
+  ).unwrap()
   assert_true(@graph_contract.cid(original) != @graph_contract.cid(changed))
 }

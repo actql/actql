@@ -16,9 +16,9 @@ fn[T] evidence_decoded(
 ///|
 fn evidence_root(
   body : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @decode.Cursor raise EvidenceJsonStop {
   let bytes = @utf8.encode(body)
   if bytes.length() > max_bytes {
@@ -65,7 +65,7 @@ fn evidence_text(
 fn evidence_int(
   object : @decode.ObjectView,
   name : String,
-) -> Int raise EvidenceJsonStop {
+) -> Int32 raise EvidenceJsonStop {
   let value = evidence_decoded(
     @decode.safe_integer(evidence_decoded(@decode.required(object, name))),
   )

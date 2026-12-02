@@ -33,18 +33,18 @@ priv struct EventWindowState {
   step : Int64
   offset : Int64
   mut phase : EventWindowPhase
-  mut record : Int
-  mut field : Int
-  mut name_offset : Int
+  mut record : Int32
+  mut field : Int32
+  mut name_offset : Int32
   mut fields : Array[(@schema.FieldName, @value.CheckedValue)]
   mut emission : Array[(@schema.FieldName, @value.CheckedValue)]
-  mut emission_field : Int
+  mut emission_field : Int32
   mut append : @records.RecordAppend?
   mut time : @value.CheckedValue?
   mut coordinate : @grid.Coordinate?
   mut current : @bigint.BigInt
   mut latest : @bigint.BigInt
-  mut control_work_remaining : Int
+  mut control_work_remaining : Int32
 }
 
 ///|
@@ -56,7 +56,7 @@ fn event_window_source_available(source : EventWindowSource) -> Bool {
 }
 
 ///|
-fn event_window_source_record_count(source : EventWindowSource) -> Int? {
+fn event_window_source_record_count(source : EventWindowSource) -> Int32? {
   match source {
     Stored(_, storage) => Some(@storage.record_count(storage))
     Viewed(view) => @lifecycle.producer_view_record_count(view)
@@ -66,8 +66,8 @@ fn event_window_source_record_count(source : EventWindowSource) -> Int? {
 ///|
 fn event_window_source_field_count(
   source : EventWindowSource,
-  record : Int,
-) -> Int? {
+  record : Int32,
+) -> Int32? {
   match source {
     Stored(_, storage) => @storage.record_field_count(storage, record)
     Viewed(view) =>
@@ -81,8 +81,8 @@ fn event_window_source_field_count(
 ///|
 fn event_window_source_field(
   source : EventWindowSource,
-  record : Int,
-  field : Int,
+  record : Int32,
+  field : Int32,
 ) -> (@schema.FieldName, @value.CheckedValue)? {
   match source {
     Stored(_, storage) => @storage.record_field_at(storage, record, field)
@@ -121,9 +121,9 @@ pub(all) enum EventWindowIssue {
   InvalidEventWindowKernel
   InvalidEventWindowLimits
   EventWindowInputUnavailable
-  InvalidEventWindowRecord(Int)
-  InvalidEventWindowTime(Int)
-  EventWindowArithmetic(Int)
+  InvalidEventWindowRecord(Int32)
+  InvalidEventWindowTime(Int32)
+  EventWindowArithmetic(Int32)
   EventWindowWorkLimit
   EventWindowWorkspaceLimit
   EventWindowOutput(@records.Issue)
@@ -350,7 +350,7 @@ fn event_window_commit_membership(
 ///|
 fn event_window_step(
   state : EventWindowState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@records.Completed, EventWindowIssue] {
   let mut used = 0
@@ -491,7 +491,11 @@ fn cleanup_event_window_state(state : EventWindowState) -> Bool {
 }
 
 ///|
-fn event_window_output_bound(records : Int, size : Int64, step : Int64) -> Int? {
+fn event_window_output_bound(
+  records : Int32,
+  size : Int64,
+  step : Int64,
+) -> Int32? {
   if records < 0 || size <= 0L || step <= 0L {
     return None
   }
@@ -509,14 +513,14 @@ fn event_window_output_bound(records : Int, size : Int64, step : Int64) -> Int? 
 fn start_event_window_source(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   source : EventWindowSource,
   input_carrier : @carrier.Carrier,
   window : @lower.PreparedWindow,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit : Int,
+  control_work_limit : Int32,
 ) -> Result[EventWindowExecution, EventWindowIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard input_carrier is @carrier.EventValue(events) &&
@@ -615,12 +619,12 @@ fn start_event_window_source(
 pub fn start_event_window(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @records.ProducerRead,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[EventWindowExecution, EventWindowIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.sequence_step(sequence, step) is Some(@lower.WindowStep(window)) &&
@@ -654,12 +658,12 @@ pub fn start_event_window(
 pub fn start_event_window_view(
   control : @bounded.Control,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @lifecycle.ProducerView,
   limits : @storage.Limits,
   storage_bytes : Int64,
   available : () -> Bool,
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[EventWindowExecution, EventWindowIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard @lower.sequence_step(sequence, step) is Some(@lower.WindowStep(window)) &&
@@ -698,7 +702,7 @@ pub fn start_event_window_view(
 ///|
 pub fn advance_event_window(
   value : EventWindowExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[EventWindowPoll, EventWindowIssue] {
   guard value.token is Some(token) else {
     return Err(EventWindowExecutionIssue(@bounded.Terminal))

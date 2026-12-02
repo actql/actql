@@ -4,14 +4,14 @@ pub(all) enum CollectionIssue {
   InvalidLimits
   WorkLimit
   MissingMixedClosure
-  ForeignPipeline(Int)
-  ForeignSources(Int)
-  ForeignPolicy(Int)
-  DuplicateApplication(Int)
-  DuplicateConsumption(Int)
-  MissingApplication(Int)
-  UnconsumedLimits(Int)
-  ForeignGuardBindings(Int)
+  ForeignPipeline(Int32)
+  ForeignSources(Int32)
+  ForeignPolicy(Int32)
+  DuplicateApplication(Int32)
+  DuplicateConsumption(Int32)
+  MissingApplication(Int32)
+  UnconsumedLimits(Int32)
+  ForeignGuardBindings(Int32)
 }
 
 ///|
@@ -22,8 +22,8 @@ struct Applications {
   policy : @policy.Policy
   entries : Array[SequenceLimits?]
   consumed : Array[Bool]
-  remaining : Int
-  work : Int
+  remaining : Int32
+  work : Int32
   guards : @pipeline.BoundAuthorGuards?
 }
 
@@ -35,7 +35,7 @@ pub fn check_applications(
   sources : @host.HostSources,
   policy : @policy.Policy,
   applications : Array[SequenceLimits],
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[Applications, CollectionIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -111,7 +111,7 @@ pub fn check_complete(
   sources : @host.HostSources,
   policy : @policy.Policy,
   applications : Array[SequenceLimits],
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[Applications, CollectionIssue] {
   match check_applications(pipeline, sources, policy, applications, max_work~) {
     Err(e) => Err(e)
@@ -125,7 +125,7 @@ pub fn check_complete(
 }
 
 ///|
-pub fn application_at(v : Applications, step : Int) -> SequenceLimits? {
+pub fn application_at(v : Applications, step : Int32) -> SequenceLimits? {
   v.entries.get(step).bind(x => x)
 }
 
@@ -145,16 +145,16 @@ pub fn application_policy(v : Applications) -> @policy.Policy {
 }
 
 ///|
-pub fn consumes_limit(v : Applications, index : Int) -> Bool {
+pub fn consumes_limit(v : Applications, index : Int32) -> Bool {
   v.consumed.get(index).unwrap_or(false)
 }
 
 ///|
-pub fn unconsumed_limit_count(v : Applications) -> Int {
+pub fn unconsumed_limit_count(v : Applications) -> Int32 {
   v.remaining
 }
 
 ///|
-pub fn application_work(v : Applications) -> Int {
+pub fn application_work(v : Applications) -> Int32 {
   v.work
 }

@@ -14,7 +14,10 @@ fn assert_lookup_capacity_fixture(
     } else {
       reference_fixture(bodies=Map([("carrier_facts", body)]))
     }
-    let refs = @check_environment.check_catalog_references(contents, reference_caps()).unwrap()
+    let refs = @check_environment.check_catalog_references(
+      contents,
+      reference_caps(),
+    ).unwrap()
     let result = @check_environment.check_lookup_capacities(refs, {
       max_work: 100000,
       max_facts: 10,
@@ -26,17 +29,28 @@ fn assert_lookup_capacity_fixture(
       continue
     }
     let checked = result.unwrap()
-    assert_true(physical_equal(@check_environment.lookup_capacity_references(checked), refs))
+    assert_true(
+      physical_equal(
+        @check_environment.lookup_capacity_references(checked),
+        refs,
+      ),
+    )
     let (work, count) = @check_environment.lookup_capacity_usage(checked)
     assert_eq(count, if unused { 2 } else { 1 })
     let mut components = 0
     for i in 0..<count {
       let facts = @check_environment.lookup_facts_at(checked, i).unwrap()
-      assert_eq(@check_environment.contract_role(@check_environment.lookup_facts_envelope(facts)), "carrier_facts")
+      assert_eq(
+        @check_environment.contract_role(
+          @check_environment.lookup_facts_envelope(facts),
+        ),
+        "carrier_facts",
+      )
       if @check_environment.lookup_facts_capacity(facts) is Some(capacity) {
         components += 1
         assert_eq(
-          @check_environment.lookup_capacity_completeness(capacity) == CompletePerRequestedKey,
+          @check_environment.lookup_capacity_completeness(capacity) ==
+          CompletePerRequestedKey,
           complete,
         )
         let source = @check_environment.lookup_capacity_source(capacity)
@@ -60,19 +74,36 @@ fn assert_lookup_capacity_fixture(
       }
     }
     assert_eq(components, if text.contains("lookup_capacity") { 1 } else { 0 })
-    let item = @check_environment.catalog_view_at(@check_environment.catalog_at(contents, 0).unwrap(), 0).unwrap()
+    let item = @check_environment.catalog_view_at(
+      @check_environment.catalog_at(contents, 0).unwrap(),
+      0,
+    ).unwrap()
     let linked = @check_environment.source_lookup_facts(checked, item).unwrap()
     assert_true(
-      physical_equal(@check_environment.reference_member(@check_environment.source_lookup_reference(linked)), item),
+      physical_equal(
+        @check_environment.reference_member(
+          @check_environment.source_lookup_reference(linked),
+        ),
+        item,
+      ),
     )
     assert_true(
       physical_equal(
-        @check_environment.reference_contract(@check_environment.source_lookup_reference(linked)),
-        @check_environment.lookup_facts_envelope(@check_environment.source_lookup_body(linked)),
+        @check_environment.reference_contract(
+          @check_environment.source_lookup_reference(linked),
+        ),
+        @check_environment.lookup_facts_envelope(
+          @check_environment.source_lookup_body(linked),
+        ),
       ),
     )
     if unused {
-      assert_true(@check_environment.lookup_facts_capacity(@check_environment.source_lookup_body(linked)) is None)
+      assert_true(
+        @check_environment.lookup_facts_capacity(
+          @check_environment.source_lookup_body(linked),
+        )
+        is None,
+      )
     }
     let other = reference_fixture(
       bodies=Map([("carrier_facts", @json.parse(text))]),
@@ -80,29 +111,44 @@ fn assert_lookup_capacity_fixture(
     assert_true(
       @check_environment.source_lookup_facts(
         checked,
-        @check_environment.catalog_view_at(@check_environment.catalog_at(other, 0).unwrap(), 0).unwrap(),
+        @check_environment.catalog_view_at(
+          @check_environment.catalog_at(other, 0).unwrap(),
+          0,
+        ).unwrap(),
       )
       is None,
     )
     assert_true(
       @check_environment.source_lookup_facts(
         checked,
-        @check_environment.catalog_command_at(@check_environment.catalog_at(contents, 0).unwrap(), 0).unwrap(),
+        @check_environment.catalog_command_at(
+          @check_environment.catalog_at(contents, 0).unwrap(),
+          0,
+        ).unwrap(),
       )
       is None,
     )
     assert_true(@check_environment.lookup_facts_at(checked, -1) is None)
     assert_true(@check_environment.lookup_facts_at(checked, count) is None)
     assert_true(
-      @check_environment.check_lookup_capacities(refs, { max_work: work, max_facts: count, })
+      @check_environment.check_lookup_capacities(refs, {
+        max_work: work,
+        max_facts: count,
+      })
       is Ok(_),
     )
     assert_true(
-      @check_environment.check_lookup_capacities(refs, { max_work: work - 1, max_facts: count, })
+      @check_environment.check_lookup_capacities(refs, {
+        max_work: work - 1,
+        max_facts: count,
+      })
       is Err({ kind: WorkLimit, .. }),
     )
     assert_true(
-      @check_environment.check_lookup_capacities(refs, { max_work: work, max_facts: count - 1, })
+      @check_environment.check_lookup_capacities(refs, {
+        max_work: work,
+        max_facts: count - 1,
+      })
       is Err({ kind: FactsLimit, .. }),
     )
   }
@@ -110,9 +156,18 @@ fn assert_lookup_capacity_fixture(
 
 ///|
 test "lookup capacity empty registry and invalid limits" {
-  let contents = @check_environment.check_catalog_contents(catalog_environment([], []), caps()).unwrap()
-  let refs = @check_environment.check_catalog_references(contents, reference_caps()).unwrap()
-  let checked = @check_environment.check_lookup_capacities(refs, { max_work: 0, max_facts: 0, }).unwrap()
+  let contents = @check_environment.check_catalog_contents(
+    catalog_environment([], []),
+    caps(),
+  ).unwrap()
+  let refs = @check_environment.check_catalog_references(
+    contents,
+    reference_caps(),
+  ).unwrap()
+  let checked = @check_environment.check_lookup_capacities(refs, {
+    max_work: 0,
+    max_facts: 0,
+  }).unwrap()
   assert_eq(@check_environment.lookup_capacity_usage(checked), (0, 0))
   let invalid : Array[@check_environment.LookupCapacityLimits] = [
     { max_work: -1, max_facts: 0, },
@@ -132,19 +187,28 @@ test "lookup facts shared body retains distinct SourceView references" {
     bodies=Map([("carrier_facts", @json.parse("{}"))]),
     view_count=2,
   )
-  let refs = @check_environment.check_catalog_references(contents, reference_caps()).unwrap()
+  let refs = @check_environment.check_catalog_references(
+    contents,
+    reference_caps(),
+  ).unwrap()
   let checked = @check_environment.check_lookup_capacities(refs, {
     max_work: 100000,
     max_facts: 1,
   }).unwrap()
   let catalog = @check_environment.catalog_at(contents, 0).unwrap()
-  let first = @check_environment.source_lookup_facts(checked, @check_environment.catalog_view_at(catalog, 0).unwrap()).unwrap()
+  let first = @check_environment.source_lookup_facts(
+    checked,
+    @check_environment.catalog_view_at(catalog, 0).unwrap(),
+  ).unwrap()
   let second = @check_environment.source_lookup_facts(
     checked,
     @check_environment.catalog_view_at(catalog, 1).unwrap(),
   ).unwrap()
   assert_true(
-    physical_equal(@check_environment.source_lookup_body(first), @check_environment.source_lookup_body(second)),
+    physical_equal(
+      @check_environment.source_lookup_body(first),
+      @check_environment.source_lookup_body(second),
+    ),
   )
   assert_false(
     physical_equal(
@@ -152,5 +216,10 @@ test "lookup facts shared body retains distinct SourceView references" {
       @check_environment.source_lookup_reference(second),
     ),
   )
-  assert_true(@check_environment.lookup_facts_capacity(@check_environment.source_lookup_body(first)) is None)
+  assert_true(
+    @check_environment.lookup_facts_capacity(
+      @check_environment.source_lookup_body(first),
+    )
+    is None,
+  )
 }

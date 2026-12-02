@@ -4,10 +4,10 @@
 priv struct NativeOutputStream {
   admitted : @execution.AdmittedOutputStream
   wire : @execution.RowWireLimits
-  max_chunk_rows : Int
+  max_chunk_rows : Int32
   mut pending : PhysicalBatch?
-  mut offset : Int
-  mut rows : Int
+  mut offset : Int32
+  mut rows : Int32
   mut guard_issue : NativeReceivingIssue?
   mut issue : @execution.OutputStreamIssue?
   mut receipt : @execution.AdmittedOutputStreamReceipt?
@@ -17,11 +17,11 @@ priv struct NativeOutputStream {
 ///|
 pub fn stream_native_output(
   value : NativeReceiving,
-  max_rows : Int,
+  max_rows : Int32,
   retention : @execution.ValueLimits,
   wire : @execution.RowWireLimits,
-  max_batch_bytes : Int,
-  max_chunk_rows : Int,
+  max_batch_bytes : Int32,
+  max_chunk_rows : Int32,
 ) -> Result[Unit, NativeReceivingIssue] {
   if !(value.phase is Metadata) || value.output_stream is Some(_) {
     return Err(InvalidState)
@@ -172,7 +172,7 @@ pub fn native_output_stream_material_matches(
 }
 
 ///|
-pub fn native_output_retained_rows(value : NativeReceiving) -> Int {
+pub fn native_output_retained_rows(value : NativeReceiving) -> Int32 {
   let mut rows = 0
   for batch in value.native_batches {
     rows += batch.rows

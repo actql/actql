@@ -22,7 +22,7 @@ priv struct NativeSavedModelSuccessLeaves {
 
 ///|
 priv struct NativeSavedModelSuccessSelection {
-  slot : Int
+  slot : Int32
   scope_cid : String
   observation_cid : String
   dependency : NativeModelEntryDependency?
@@ -38,9 +38,9 @@ priv enum NativeSavedModelSettlementSelection {
 ///|
 fn fund_native_saved_model_parse(
   reads : NativeClientJournalReadAccess,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard @decode.preserving_json_admission_construction_inventory(
       bytes, nodes, depth,
@@ -112,8 +112,8 @@ fn parse_native_saved_model_object(
   reads : NativeClientJournalReadAccess,
   body : Bytes,
   names : Array[String],
-  nodes : Int,
-  depth : Int,
+  nodes : Int32,
+  depth : Int32,
 ) -> Result[@decode.ObjectView, NativeClientRunJournalIssue] {
   let bytes = body.length()
   match fund_native_saved_model_parse(reads, bytes, nodes, depth) {
@@ -155,8 +155,8 @@ fn admit_native_saved_model_leaf(
   reads : NativeClientJournalReadAccess,
   wire : String,
   kind : String,
-  nodes? : Int = 256,
-  depth? : Int = 8,
+  nodes~ : Int32 = 256,
+  depth~ : Int32 = 8,
 ) -> Result[@publication.RunEvidenceValue, NativeClientRunJournalIssue] {
   fund_native_saved_model_leaf(reads, wire, 16384, nodes, depth).bind(_ => {
     @publication.admit_run_evidence_value(kind, wire, 16384, nodes, depth).map_err(_ => {
@@ -170,10 +170,10 @@ fn admit_native_saved_model_leaf(
 fn fund_native_saved_model_leaf(
   reads : NativeClientJournalReadAccess,
   wire : String,
-  maximum : Int,
-  nodes : Int,
-  depth : Int,
-  capture_bundle? : Bool = false,
+  maximum : Int32,
+  nodes : Int32,
+  depth : Int32,
+  capture_bundle~ : Bool = false,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard @scalar.admit_utf8_length(wire, maximum) is Ok(bytes) else {
     return Err(CustodyLost)
@@ -222,7 +222,7 @@ fn read_native_saved_model_capture_bundle(
   expected_cid : String,
   limits : @model.ModelCaptureExportLimits,
 ) -> Result[@publication.ModelCaptureBundleRead, NativeClientRunJournalIssue] {
-  let nodes = Int::min(limits.max_nodes, wire.length())
+  let nodes = Int32::min(limits.max_nodes, wire.length())
   fund_native_saved_model_leaf(
     reads,
     wire,

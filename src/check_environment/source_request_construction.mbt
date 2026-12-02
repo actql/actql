@@ -4,31 +4,31 @@
 /// Schema/Contract/String/tree backing remains with its original owners.
 #derive(Eq, Debug)
 pub(all) struct SourceRequestConstructionGeometry {
-  views : Int
-  request_references : Int
-  correlated_views : Int
+  views : Int32
+  request_references : Int32
+  correlated_views : Int32
   pairs : Int64
   identity_roles : Int64
-  batching_views : Int
-  listing_views : Int
+  batching_views : Int32
+  listing_views : Int32
   listing_limits : Int64
-  content_views : Int
+  content_views : Int32
   max_view_map_fields : Int64
-  distinct_facts : Int
-  diagnostic_path_segments : Int
+  distinct_facts : Int32
+  diagnostic_path_segments : Int32
   inspection_work : Int64
 }
 
 ///|
 priv struct RequestFactsConstructionGeometry {
-  fields : Int
-  listing : Int
-  listing_fields : Int
-  listing_limits : Int
-  listing_capability_fields : Int
-  content : Int
-  content_fields : Int
-  content_capability_fields : Int
+  fields : Int32
+  listing : Int32
+  listing_fields : Int32
+  listing_limits : Int32
+  listing_capability_fields : Int32
+  content : Int32
+  content_fields : Int32
+  content_capability_fields : Int32
 }
 
 ///|
@@ -58,7 +58,7 @@ fn request_quantity_child(
 }
 
 ///|
-fn request_quantity_fields(source : @decode.Cursor?) -> Int {
+fn request_quantity_fields(source : @decode.Cursor?) -> Int32 {
   source.map(value => @decode.object_length(value).unwrap_or(0)).unwrap_or(0)
 }
 
@@ -392,7 +392,7 @@ pub fn source_request_construction_inspection_extent(
 ) -> RegistryConstructionExtent {
   let refs = carriers.modes.shapes.values.policies.references
   let v = carriers.modes.views.length()
-  let n = Int::min(v, refs.contents.registry.entries.length()).to_int64()
+  let n = Int32::min(v, refs.contents.registry.entries.length()).to_int64()
   let active = if v == 0 { 0L } else { 1L }
   // Scan+returned scalar geometry2H14W; one cached facts record1H8W per
   // entry; at most ten live child/Some pairs2H3R2W and one field result.

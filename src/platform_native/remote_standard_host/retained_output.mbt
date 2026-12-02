@@ -46,14 +46,14 @@ fn open_retained_standard_reader(
 priv struct NativeRemoteStandardRetainedManifestReader {
   reader : @retained_file.NativeRetainedTaskReader
   lengths : Array[Int64]
-  mut next_index : Int
+  mut next_index : Int32
   mut closed : Bool
 }
 
 ///|
 fn NativeRemoteStandardRetainedManifestReader::next(
   self : NativeRemoteStandardRetainedManifestReader,
-  index : Int,
+  index : Int32,
 ) -> Result[Bytes, String] {
   if self.closed || index != self.next_index || index >= self.lengths.length() {
     return Err("invalid-manifest-reader-state")

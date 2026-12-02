@@ -119,7 +119,7 @@ test "ordinary Python insufficient original root refuses without a replacement o
       context_cid(),
     )
     is Err(
-      Managed(@managed.Execution(@strategy.Physical(@resources.ExecutionLimit)))
+      Managed(@managed.Execution(@strategy.Physical(@resources.ExecutionLimit))),
     ),
   )
   assert_eq(@resources.ledger_usage(root), configured)
@@ -184,11 +184,11 @@ test "packaged Local task activation retains the completed producer through a qu
 ///|
 fn start_packaged_memory_task(
   host : LocalComputeHost,
-  task : Int,
-  inputs : Array[@managed.LocalManagedAvailableOutput[Int]],
+  task : Int32,
+  inputs : Array[@managed.LocalManagedAvailableOutput[Int32]],
   allowed : @authorization.DispatchAuthorization,
   current : @authorization.AdmittedAccountConfiguration,
-) -> Result[@managed.LocalManagedDispatchOperations[Int], LocalComputeIssue] {
+) -> Result[@managed.LocalManagedDispatchOperations[Int32], LocalComputeIssue] {
   authorize_local_compute_configuration(
     host.plan,
     allowed,
@@ -226,7 +226,7 @@ fn start_packaged_memory_task(
 
 ///|
 fn round_trip_packaged_carrier_in_memory(
-  operations : @managed.LocalManagedDispatchOperations[Int],
+  operations : @managed.LocalManagedDispatchOperations[Int32],
 ) -> Unit raise {
   let body : Ref[String?] = Ref(None)
   // Some installed carriers are resident-only. The same driver declares
@@ -304,23 +304,24 @@ fn exercise_packaged_compute(
   host : LocalComputeHost,
   original : LocalRunPlan,
   expected_rows : Array[String],
-  max_tasks : Int,
-  minimum_tasks? : Int = 2,
-  unordered? : Bool = false,
-  expected_failure? : (String, Int, Int)? = None,
-  expected_start_refusal? : (String, Int)? = None,
-  current? : @authorization.AdmittedAccountConfiguration = account(Allow),
-  on_result? : (
-    @execution.ManagedCompletedOutput[Int],
-    @managed.LocalManagedDispatchOperations[Int],
+  max_tasks : Int32,
+  minimum_tasks~ : Int32 = 2,
+  unordered~ : Bool = false,
+  expected_failure~ : (String, Int32, Int32)? = None,
+  expected_start_refusal~ : (String, Int32)? = None,
+  current~ : @authorization.AdmittedAccountConfiguration = account(Allow),
+  on_result~ : (
+    @execution.ManagedCompletedOutput[Int32],
+    @managed.LocalManagedDispatchOperations[Int32],
   ) -> Unit raise = (_, _) => (),
 ) -> Unit raise {
   let run = local_compute_run(host)
   let allowed = compute_plan_permit(original, current)
-  let outputs : Map[Int, @managed.LocalManagedAvailableOutput[Int]] = Map([])
-  let retained : Map[Int, @managed.LocalManagedDispatchOperations[Int]] = Map([])
+  let outputs : Map[Int32, @managed.LocalManagedAvailableOutput[Int32]] = Map([])
+  let retained : Map[Int32, @managed.LocalManagedDispatchOperations[Int32]] = Map([],
+  )
   let available = Ref(true)
-  let tasks : Array[Int] = []
+  let tasks : Array[Int32] = []
   let mut refused = false
   while @strategy.next_captured_task(run) is Some(task) {
     assert_true(tasks.length() < max_tasks)
@@ -552,8 +553,8 @@ fn ordinary_product_test_environment(
 fn prepare_ordinary_product_test_input(
   source_text : String,
   environment_wire : String,
-  local_profiles? : Bool = false,
-  values_max_rows? : Int? = None,
+  local_profiles~ : Bool = false,
+  values_max_rows~ : Int32? = None,
 ) -> Result[@input.LocalPreparedInput, @input.LocalPreparationIssue] raise {
   let environment = ordinary_product_test_environment(
     environment_wire, local_profiles,

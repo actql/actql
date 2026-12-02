@@ -23,7 +23,8 @@ test "Pipe UNPIVOT preserves the NULL modifier columns and fresh range" {
     ])
     assert_true(clause.column_sets[0][0].quoted)
     assert_true(
-      @query_syntax.operation_at(query, 1) is Some(Alias({ value: "reshaped", .. })),
+      @query_syntax.operation_at(query, 1)
+      is Some(Alias({ value: "reshaped", .. })),
     )
   }
 }
@@ -35,7 +36,10 @@ test "UNPIVOT is a composable pure Pipe operation in declarations and SELECT tai
       "SELECT x, y FROM rows |> UNPIVOT(v FOR k IN (x,y))", "WITH reshaped AS (FROM rows |> UNPIVOT(v FOR k IN (x,y))) SELECT v,k FROM reshaped",
       "FROM rows |> UNPIVOT(v FOR k IN (x,y)) |> WHERE v > 0 |> SELECT v,k",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Ok(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Ok(_),
+      msg=text,
+    )
   }
 }
 
@@ -48,7 +52,8 @@ test "UNPIVOT does not reinterpret expressions qualified columns or unsupported 
       "FROM rows |> UNPIVOT NULLS (v FOR k IN (x))",
     ] {
     assert_true(
-      @query_syntax.parse_query(text, query_limits()) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_query(text, query_limits())
+      is Err({ issue: Syntax(_), .. }),
       msg=text,
     )
   }
@@ -85,7 +90,8 @@ test "UNPIVOT row labels reject expressions mixed types and missing integer labe
       "FROM rows |> UNPIVOT(v FOR k IN(x AS 1,y AS 'second'))", "FROM rows |> UNPIVOT(v FOR k IN(x AS 1,y))",
     ] {
     assert_true(
-      @query_syntax.parse_query(source, query_limits()) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_query(source, query_limits())
+      is Err({ issue: Syntax(_), .. }),
       msg=source,
     )
   }

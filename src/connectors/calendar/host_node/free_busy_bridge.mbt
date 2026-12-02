@@ -4,14 +4,14 @@ pub fn calendar_prepare_free_busy_query(
   calendars : Array[String],
   start : String,
   end : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_calendars : Int,
-  max_rows : Int,
-  max_request_bytes : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_calendars : Int32,
+  max_rows : Int32,
+  max_request_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
 ) -> Result[@catalog.CalendarFreeBusyQuery, @catalog.CalendarFreeBusyIssue] {
   @catalog.prepare_calendar_free_busy_query(calendars, start, end, {
     max_bytes,
@@ -38,14 +38,14 @@ pub fn calendar_free_busy_request_wire(
 pub fn calendar_project_free_busy(
   bytes : Bytes,
   query : @catalog.CalendarFreeBusyQuery,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_calendars : Int,
-  max_rows : Int,
-  max_request_bytes : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_calendars : Int32,
+  max_rows : Int32,
+  max_request_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
 ) -> Result[@catalog.CalendarFreeBusyPage, @catalog.CalendarFreeBusyIssue] {
   @catalog.project_calendar_free_busy(bytes, query, {
     max_bytes,
@@ -73,9 +73,9 @@ pub fn calendar_free_busy_matches_query(
 pub fn calendar_free_busy_rows_wire(
   page : @catalog.CalendarFreeBusyPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.CalendarFreeBusyIssue] {
   @catalog.calendar_free_busy_rows_wire(
     page, names, max_bytes, max_nodes, max_depth,
@@ -97,9 +97,9 @@ pub fn calendar_free_busy_metadata_json(
 ///|
 #export_name("calendarFreeBusySchemaWire")
 pub fn calendar_free_busy_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.CalendarFreeBusyIssue] {
   @catalog.calendar_free_busy_schema_wire(max_bytes, max_nodes, max_depth)
 }
@@ -120,14 +120,14 @@ pub fn calendar_free_busy_relation_facts_wire() -> String {
 #export_name("calendarPrepareFreeBusyRequest")
 pub fn calendar_prepare_free_busy_request(
   wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_calendars : Int,
-  max_rows : Int,
-  max_request_bytes : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_calendars : Int32,
+  max_rows : Int32,
+  max_request_bytes : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
 ) -> Result[@catalog.CalendarFreeBusyQuery, @catalog.CalendarFreeBusyIssue] {
   @catalog.prepare_calendar_free_busy_request(wire, {
     max_bytes,
@@ -144,9 +144,9 @@ pub fn calendar_prepare_free_busy_request(
 ///|
 #export_name("calendarFreeBusyRequestSchemaWire")
 pub fn calendar_free_busy_request_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, @catalog.CalendarFreeBusyIssue] {
   @catalog.calendar_free_busy_request_schema_wire(
     max_bytes, max_nodes, max_depth,

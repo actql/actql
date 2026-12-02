@@ -15,8 +15,12 @@ test "watermark execution retains bound thresholds and exact prefix-order links"
         parameters="{\"p\":{\"type\":\"string\",\"format\":\"duration\",\"default\":\"01S\"},\"n\":{\"type\":\"number\",\"default\":1}}",
       ),
     )
-    let index = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
-    let requirements = @pipeline_check_context.operation_resolution_requirements(index)
+    let index = @pipeline_check_context.index_program_operation_resolutions(
+      profiles, 10000000, 1000,
+    ).unwrap()
+    let requirements = @pipeline_check_context.operation_resolution_requirements(
+      index,
+    )
     let mut admission = 0
     let mut thresholds = 0
     for i in 0..<@pipeline_check_context.operation_resolution_count(index) {
@@ -42,14 +46,18 @@ test "watermark execution retains bound thresholds and exact prefix-order links"
         AdmitWatermarkTime => {
           admission += 1
           assert_eq(
-            @pipeline_check_context.operation_execution_phase(WatermarkExecution(check)),
+            @pipeline_check_context.operation_execution_phase(
+              WatermarkExecution(check),
+            ),
             BeforeOperationInputUse,
           )
         }
         ApplyWatermark(threshold) => {
           thresholds += 1
           assert_eq(
-            @pipeline_check_context.operation_execution_phase(WatermarkExecution(check)),
+            @pipeline_check_context.operation_execution_phase(
+              WatermarkExecution(check),
+            ),
             BeforeOperationOutput,
           )
           let scalar = match threshold {
@@ -70,7 +78,10 @@ test "watermark execution retains bound thresholds and exact prefix-order links"
                   3L
                 },
               )
-              guard @pipeline_check_context.operation_resolution_at(index, order.requirement_index)
+              guard @pipeline_check_context.operation_resolution_at(
+                  index,
+                  order.requirement_index,
+                )
                 is Some(Resolved(Order(original))) else {
                 fail("missing prefix order")
               }
@@ -84,7 +95,10 @@ test "watermark execution retains bound thresholds and exact prefix-order links"
           }
           assert_eq(scalar is Some(_), source.contains("$param"))
           if scalar is Some(scalar) {
-            guard @pipeline_check_context.operation_resolution_at(index, scalar.requirement_index)
+            guard @pipeline_check_context.operation_resolution_at(
+                index,
+                scalar.requirement_index,
+              )
               is Some(Resolved(Scalar(original))) else {
               fail("missing exact scalar")
             }
@@ -93,7 +107,9 @@ test "watermark execution retains bound thresholds and exact prefix-order links"
         }
       }
       assert_eq(
-        @pipeline_check_context.operation_execution_failure(WatermarkExecution(check)),
+        @pipeline_check_context.operation_execution_failure(
+          WatermarkExecution(check),
+        ),
         RejectOperationOutput,
       )
     }
@@ -101,10 +117,17 @@ test "watermark execution retains bound thresholds and exact prefix-order links"
     assert_eq(thresholds, 3)
     let work = @pipeline_check_context.operation_resolution_work(index)
     assert_true(
-      @pipeline_check_context.index_program_operation_resolutions(profiles, work, 1000) is Ok(_),
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles, work, 1000,
+      )
+      is Ok(_),
     )
     assert_true(
-      @pipeline_check_context.index_program_operation_resolutions(profiles, work - 1, 1000)
+      @pipeline_check_context.index_program_operation_resolutions(
+        profiles,
+        work - 1,
+        1000,
+      )
       is Err(BudgetExceeded),
     )
   }

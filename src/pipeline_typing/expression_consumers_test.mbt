@@ -5,7 +5,11 @@ test "aggregate consumers retain their own filter root including equal predicate
       #|[{"derive":{"v":"amount"},"from":"l"},{"group":{"by":["id"],"aggregates":{"a":{"fn":"sum","expr":"amount","filter":"amount > 0"},"b~/":{"fn":"sum","expr":"amount","filter":"amount > 0"},"c":{"fn":"count","filter":"amount > 0"}}}}]
     ),
   ).unwrap()
-  let slots = @pipeline_typing.collect_expression_slots(p, max_work=100, max_slots=100).unwrap()
+  let slots = @pipeline_typing.collect_expression_slots(
+    p,
+    max_work=100,
+    max_slots=100,
+  ).unwrap()
   assert_eq(@pipeline_typing.expression_slot_count(slots), 6)
   assert_eq(
     @pipeline_typing.expression_slot_at(slots, 0).unwrap().consumer,
@@ -27,13 +31,21 @@ test "aggregate consumers retain their own filter root including equal predicate
   assert_eq(last.consumer, AggregateFilter("c"))
   assert_true(last.filter is None)
   let exact = @pipeline_typing.expression_slots_work(slots)
-  assert_true(@pipeline_typing.collect_expression_slots(p, max_work=exact, max_slots=6) is Ok(_))
   assert_true(
-    @pipeline_typing.collect_expression_slots(p, max_work=exact - 1, max_slots=6)
+    @pipeline_typing.collect_expression_slots(p, max_work=exact, max_slots=6)
+    is Ok(_),
+  )
+  assert_true(
+    @pipeline_typing.collect_expression_slots(
+      p,
+      max_work=exact - 1,
+      max_slots=6,
+    )
     is Err(WorkLimit),
   )
   assert_true(
-    @pipeline_typing.collect_expression_slots(p, max_work=exact, max_slots=5) is Err(SlotLimit),
+    @pipeline_typing.collect_expression_slots(p, max_work=exact, max_slots=5)
+    is Err(SlotLimit),
   )
 }
 
@@ -44,7 +56,11 @@ test "analytic and ordered derive consumers preserve distinct evaluation scopes"
       #|[{"derive":[{"x":"amount"},{"y":"x + 1"}],"from":"l"},{"analytic":{"partition_by":[],"order_by":[{"id":"asc"}],"frame":{"start":"current_row","end":"current_row"},"functions":{"a":{"fn":"sum","expr":"amount","filter":"amount > 0"},"b":{"fn":"lag","expr":"amount"},"c":{"fn":"rank"}}}}]
     ),
   ).unwrap()
-  let slots = @pipeline_typing.collect_expression_slots(p, max_work=100, max_slots=100).unwrap()
+  let slots = @pipeline_typing.collect_expression_slots(
+    p,
+    max_work=100,
+    max_slots=100,
+  ).unwrap()
   assert_eq(@pipeline_typing.expression_slot_count(slots), 5)
   assert_eq(
     @pipeline_typing.expression_slot_at(slots, 0).unwrap().consumer,
@@ -70,7 +86,17 @@ test "analytic and ordered derive consumers preserve distinct evaluation scopes"
       #|[{"filter":"amount > 0","from":"l"},{"assert_rows":{"where":"amount > 0"}}]
     ),
   ).unwrap()
-  let slots = @pipeline_typing.collect_expression_slots(p, max_work=4, max_slots=2).unwrap()
-  assert_eq(@pipeline_typing.expression_slot_at(slots, 0).unwrap().consumer, RowFilter)
-  assert_eq(@pipeline_typing.expression_slot_at(slots, 1).unwrap().consumer, RowAssertion)
+  let slots = @pipeline_typing.collect_expression_slots(
+    p,
+    max_work=4,
+    max_slots=2,
+  ).unwrap()
+  assert_eq(
+    @pipeline_typing.expression_slot_at(slots, 0).unwrap().consumer,
+    RowFilter,
+  )
+  assert_eq(
+    @pipeline_typing.expression_slot_at(slots, 1).unwrap().consumer,
+    RowAssertion,
+  )
 }

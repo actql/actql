@@ -2,7 +2,7 @@
 /// No process/channel is launched by this Native conformance. Invalid borrowed
 /// descriptors test original partial custody, not a physical VM positive.
 fn exercise_channel_partial(
-  count : Ref[Int],
+  count : Ref[Int32],
   host : @bootstrap.NativeHostBootstrap[LiveOriginal],
   original : LiveOriginal,
   page : Int64,

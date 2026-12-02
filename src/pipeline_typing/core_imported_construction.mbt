@@ -100,7 +100,7 @@ fn core_imported_retained(
 
 ///|
 fn core_imported_array_retained(
-  capacity : Int,
+  capacity : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   guard @shape.reference_array_retained_extent(1L, capacity.to_int64())
     is Some(array) else {
@@ -115,7 +115,7 @@ fn core_imported_array_retained(
 
 ///|
 fn core_imported_array_construction(
-  count : Int,
+  count : Int32,
 ) -> @shape.CollectionConstructionExtent? {
   @shape.collection_construction_extent({
     records: 1L,

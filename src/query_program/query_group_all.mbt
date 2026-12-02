@@ -8,13 +8,13 @@ fn inferred_group_keys(
   visible : Array[(String, String)],
   ranges : Array[(@query.NamePart, Array[(String, String)])],
   resolve : (Array[@query.NamePart]) -> String?,
-  max_work : Int,
-  column_profiles? : Array[ResultColumn]? = None,
-  expansions? : Array[ExpandedStarColumn]? = None,
-  object_expansions? : Array[ExpandedObjectColumn]? = None,
+  max_work : Int32,
+  column_profiles~ : Array[ResultColumn]? = None,
+  expansions~ : Array[ExpandedStarColumn]? = None,
+  object_expansions~ : Array[ExpandedObjectColumn]? = None,
 ) -> Array[GroupKeyReference] raise Abort {
   let mut remaining = max_work
-  let spend = fn(count : Int) -> Unit raise Abort {
+  let spend = fn(count : Int32) -> Unit raise Abort {
     if count < 0 || count > remaining {
       raise Abort(Expression({ issue: @expression.WorkLimit, origin: None, }))
     }
@@ -41,7 +41,7 @@ fn inferred_group_keys(
   }
   let expressions : Array[GroupKeyReference] = []
   let paths : Array[Array[(String, Array[@query.NamePart])]] = []
-  let simple : Array[(Int, (String, Array[@query.NamePart]))] = []
+  let simple : Array[(Int32, (String, Array[@query.NamePart]))] = []
   for projection in projections {
     spend(1)
     let star_columns = if projection.star == Some("*") {
@@ -107,7 +107,7 @@ fn inferred_group_keys(
       let normalize = fn(
         path : Array[@query.NamePart],
         members : Array[@query.NamePart],
-        node : Int,
+        node : Int32,
       ) -> Unit raise Abort {
         let mut length = path.length()
         while length > 0 {
@@ -192,7 +192,7 @@ fn inferred_group_keys(
     }
   })
   let prefixes : Array[(String, Array[@query.NamePart])] = []
-  let chosen : Array[Int] = []
+  let chosen : Array[Int32] = []
   let covered = fn(
     path : (String, Array[@query.NamePart]),
   ) -> Bool raise Abort {

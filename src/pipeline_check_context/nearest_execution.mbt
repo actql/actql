@@ -21,7 +21,7 @@ pub(all) enum NearestResource {
 }
 
 ///|
-pub fn nearest_resource_count(check : NearestCheck) -> Int {
+pub fn nearest_resource_count(check : NearestCheck) -> Int32 {
   if check.rule is ResolveNearestResources {
     5
   } else {
@@ -32,7 +32,7 @@ pub fn nearest_resource_count(check : NearestCheck) -> Int {
 ///|
 pub fn nearest_resource_at(
   check : NearestCheck,
-  index : Int,
+  index : Int32,
 ) -> NearestResource? {
   guard check.rule is ResolveNearestResources else { return None }
   match index {

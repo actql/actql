@@ -30,7 +30,8 @@ test "Pipe PIVOT rejects unsupported shapes without changing their meaning" {
       "FROM rows |> PIVOT(COUNT(amount) FOR status IN (NULL))", "FROM rows |> PIVOT(COUNT(amount) FOR status IN (1))",
     ] {
     assert_true(
-      @query_syntax.parse_query(source, query_limits()) is Err({ issue: Syntax(_), .. }),
+      @query_syntax.parse_query(source, query_limits())
+      is Err({ issue: Syntax(_), .. }),
       msg=source,
     )
   }
@@ -108,7 +109,7 @@ test "PIVOT grouping does not admit parameters other scalar types or computed va
     assert_true(
       result
       is Err(
-        { issue: Syntax("PIVOT currently requires constant String values"), .. }
+        { issue: Syntax("PIVOT currently requires constant String values"), .. },
       ),
       msg=value,
     )

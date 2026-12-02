@@ -1,6 +1,6 @@
 ///|
 fn historical_upgrade_test_manifest(
-  wire? : String = historical_upgrade_test_a3b_runtime(),
+  wire~ : String = historical_upgrade_test_a3b_runtime(),
 ) -> @host.ClientNativeLocalRuntime {
   @host.admit_client_native_local_runtime(
     wire,
@@ -13,8 +13,8 @@ fn historical_upgrade_test_manifest(
 ///|
 fn historical_upgrade_test_host(
   name : String,
-  runtime_wire? : String = historical_upgrade_test_old_runtime(),
-  existing? : Bool = false,
+  runtime_wire~ : String = historical_upgrade_test_old_runtime(),
+  existing~ : Bool = false,
 ) -> NativeLocalHostConnection {
   let root = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
   let names = [
@@ -112,8 +112,8 @@ fn historical_upgrade_test_read(
   host : NativeLocalHostConnection,
   name : String,
   row : @sqlite.NativeJournalValue,
-  manifest? : @host.ClientNativeLocalRuntime = historical_upgrade_test_manifest(),
-  runtime_file? : String = name + ".runtime",
+  manifest~ : @host.ClientNativeLocalRuntime = historical_upgrade_test_manifest(),
+  runtime_file~ : String = name + ".runtime",
 ) -> Result[NativeLocalPolicyUpgradeOriginal, NativeClientRunJournalIssue] {
   read_local_historical_runtime_upgrade_original(
     host, row, "local-cli", "local", runtime_file, manifest,

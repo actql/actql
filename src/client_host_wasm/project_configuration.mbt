@@ -135,7 +135,7 @@ priv struct StoredMockProjectInputs {
 
 ///|
 priv struct StoredProjectInputPreparation {
-  mut parent : Int
+  mut parent : Int32
   capacity : @resources.CapacityReservation
   mut charged : Int64
   documents : Array[@buffers.BufferBorrow]
@@ -158,11 +158,11 @@ priv enum StoredProjectMetadata {
   PortableModelCheck(StoredMockProjectCheck)
   MockEffectCapture(StoredMockEffectCapture)
   FileCapture(StoredMockEffectCapture)
-  MockEffectReviewRead(Int)
+  MockEffectReviewRead(Int32)
   MockEffectWaiting(StoredMockEffectWaiting)
-  MockEffectWaitingField(Int)
-  LocalCsvOffer(Int)
-  LocalCsvResponse(Int)
+  MockEffectWaitingField(Int32)
+  LocalCsvOffer(Int32)
+  LocalCsvResponse(Int32)
   ModelRegistry(StoredProjectModelRegistry)
   ModelTask(StoredProjectModelTaskInput)
   ModelHttpTask(StoredProjectModelHttpTask)
@@ -172,8 +172,8 @@ priv enum StoredProjectMetadata {
 // The input pool owns the preserving parser tree. Account separately for the
 // indexed Read, its closed objects and all retained Project borrow controls.
 fn original_mock_project_input_capacity(
-  bytes : Int,
-  check_installation? : Bool = false,
+  bytes : Int32,
+  check_installation~ : Bool = false,
 ) -> Int64? {
   let (nodes, depth, fields) = if check_installation {
     (7, 3, 5)
@@ -218,7 +218,7 @@ fn original_mock_project_input_capacity(
 // inputs. Neither an equal config nor its returned locator wire is accepted.
 fn original_project_configuration(
   value : Instance,
-  handle : Int,
+  handle : Int32,
 ) -> StoredProjectConfiguration? {
   guard value.original_metadata.get(handle) is Some(record) &&
     record.kind == 5 &&
@@ -239,7 +239,7 @@ fn original_project_configuration(
 ///|
 fn original_project_input_selection(
   value : Instance,
-  handle : Int,
+  handle : Int32,
 ) -> StoredProjectConfiguration? {
   guard original_project_configuration(value, handle) is Some(original) &&
     original.configuration is Some(configuration) &&
@@ -252,7 +252,7 @@ fn original_project_input_selection(
 ///|
 fn original_model_project_selection(
   value : Instance,
-  handle : Int,
+  handle : Int32,
 ) -> StoredProjectConfiguration? {
   guard original_project_configuration(value, handle) is Some(original) &&
     original.configuration is Some(configuration) &&
@@ -268,7 +268,7 @@ fn original_model_project_selection(
 ///|
 fn original_portable_model_project_selection(
   value : Instance,
-  handle : Int,
+  handle : Int32,
 ) -> Bool {
   original_model_project_selection(value, handle) is Some(original) &&
   original.configuration is Some(configuration) &&
@@ -281,7 +281,7 @@ fn original_portable_model_project_selection(
 ///|
 fn original_mock_project_selection(
   value : Instance,
-  handle : Int,
+  handle : Int32,
 ) -> StoredProjectConfiguration? {
   guard original_project_input_selection(value, handle) is Some(original) &&
     original.configuration is Some(configuration) &&
@@ -299,7 +299,7 @@ fn grow_original_project_input(
   value : Instance,
   original : StoredProjectInputPreparation,
   units : @execution.PreparationRepresentationUnits,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   guard @execution.preparation_representation_cost(units) is Some(cost) else {
     return Err(-4)
   }
@@ -311,7 +311,7 @@ fn grow_original_project_input_bytes(
   value : Instance,
   original : StoredProjectInputPreparation,
   cost : Int64,
-) -> Result[Unit, Int] {
+) -> Result[Unit, Int32] {
   guard @execution.checked_preparation_add_product(original.charged, 1L, cost)
     is Some(next) else {
     return Err(-4)
@@ -340,7 +340,7 @@ fn construct_original_mock_project_mapping(
   original : StoredProjectInputPreparation,
   capacity : @execution.ExecutionCapacity,
   construct : () -> Result[@row_host.RowMapping, @row_host.RowMappingIssue],
-) -> Result[@row_host.RowMapping, Int] {
+) -> Result[@row_host.RowMapping, Int32] {
   guard @execution.checked_preparation_add_product(
       original.charged,
       1L,
@@ -380,9 +380,9 @@ fn construct_original_mock_project_mapping(
 fn original_project_input_wire(
   value : Instance,
   original : StoredProjectInputPreparation,
-  child : Int,
-  input : Int,
-) -> Result[String, Int] {
+  child : Int32,
+  input : Int32,
+) -> Result[String, Int32] {
   read_original_project_document(
     value,
     child,
@@ -395,11 +395,11 @@ fn original_project_input_wire(
 ///|
 fn read_original_project_document(
   value : Instance,
-  child : Int,
-  input : Int,
-  grow : (@execution.PreparationRepresentationUnits) -> Result[Unit, Int],
+  child : Int32,
+  input : Int32,
+  grow : (@execution.PreparationRepresentationUnits) -> Result[Unit, Int32],
   retain : (@buffers.BufferBorrow) -> Unit,
-) -> Result[String, Int] {
+) -> Result[String, Int32] {
   guard value.copies.get(input) is Some((slot, physical)) &&
     @buffers.buffer_source(value.pool, slot) is Some(_) &&
     @buffers.buffer_length(value.pool, slot) is Some(bytes) else {
@@ -441,9 +441,9 @@ fn read_original_project_document(
 fn prepare_original_project_inputs(
   value : Instance,
   record : StoredOriginalMetadata,
-  handle : Int,
+  handle : Int32,
   slot : @buffers.BufferSlot,
-) -> Int {
+) -> Int32 {
   guard @buffers.buffer_length(value.pool, slot) is Some(bytes) &&
     original_mock_project_input_capacity(bytes) is Some(prefix) else {
     return -4
@@ -522,10 +522,10 @@ fn prepare_original_project_inputs(
 fn prepare_original_mock_project_inputs(
   value : Instance,
   original : StoredProjectInputPreparation,
-  input : Int,
-  handle : Int,
+  input : Int32,
+  handle : Int32,
   cursor : @decode.Cursor,
-) -> Int {
+) -> Int32 {
   guard @decode.closed_object(cursor, [
       "project", "connectors", "catalog", "registry",
     ])
@@ -656,7 +656,7 @@ fn attach_original_mock_project_data(
   value : Instance,
   record : StoredOriginalMetadata,
   borrow : @buffers.BufferBorrow,
-) -> Int {
+) -> Int32 {
   guard @buffers.filled_payload_input_bytes(value.pool, borrow) is Some(packet) &&
     packet.length() == 12 else {
     return -31

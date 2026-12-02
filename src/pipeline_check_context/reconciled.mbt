@@ -4,15 +4,15 @@ pub(all) enum ReconciledIssue {
   InvalidLimits
   ForeignProgram
   StageCount
-  ForeignStage(Int)
-  ForeignEvidence(Int)
+  ForeignStage(Int32)
+  ForeignEvidence(Int32)
   InconsistentUsage
   BudgetExceeded
-  MissingSourceViews(Int)
-  ForeignSourceViews(Int)
+  MissingSourceViews(Int32)
+  ForeignSourceViews(Int32)
   ForeignSourceEnvironment
-  SourceViewAttachment(Int, @sourceviews.PipelineIssue)
-  SourceViewUses(Int, @sourceviews.UseIssue)
+  SourceViewAttachment(Int32, @sourceviews.PipelineIssue)
+  SourceViewUses(Int32, @sourceviews.UseIssue)
 }
 
 ///|
@@ -31,10 +31,10 @@ pub fn attach_reconciled_inputs(
   wired : WiredStages,
   snapshots : @local_inputs.ProgramEnvironmentInputs,
   locals : Array[@local_inputs.ReconciledAttachment],
-  max_work~ : Int,
-  max_text_bytes~ : Int,
-  max_local_input_nodes~ : Int,
-  sourceviews? : @sourceviews.PipelineInputs? = None,
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
+  max_local_input_nodes~ : Int32,
+  sourceviews~ : @sourceviews.PipelineInputs? = None,
 ) -> Result[ReconciledContexts, ReconciledIssue] {
   if max_work < 0 || max_text_bytes < 0 || max_local_input_nodes < 0 {
     return Err(InvalidLimits)
@@ -181,7 +181,7 @@ pub fn attach_reconciled_inputs(
 ///|
 pub fn reconciled_sourceview_uses(
   v : ReconciledContexts,
-  stage : Int,
+  stage : Int32,
 ) -> @sourceviews.PipelineUses? {
   v.uses.get(stage)
 }
@@ -201,7 +201,7 @@ pub fn reconciled_snapshots(
 ///|
 pub fn reconciled_local_at(
   v : ReconciledContexts,
-  i : Int,
+  i : Int32,
 ) -> @local_inputs.ReconciledAttachment? {
   v.locals.get(i)
 }
@@ -221,7 +221,7 @@ pub fn reconciled_sourceviews(
 ///|
 pub fn reconciled_sourceview_stage(
   v : ReconciledContexts,
-  i : Int,
+  i : Int32,
 ) -> @sourceviews.PipelineAttachment? {
   v.remote.get(i)
 }

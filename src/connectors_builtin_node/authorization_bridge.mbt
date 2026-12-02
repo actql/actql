@@ -393,7 +393,7 @@ pub fn execution_authorization_decision_json(
 #export_name("strategyHostAuthorizeActivation")
 pub fn strategy_host_authorize_activation(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
   decision : AuthorizationDecision,
 ) -> Bool {
   guard decision.action is Some(action) else { return false }

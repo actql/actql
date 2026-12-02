@@ -15,9 +15,9 @@ fn sf_initialization_collection_units(
 // The normalizing metadata and schema parsers are distinct original
 // operations. This inventory neither parses nor admits their input.
 fn sf_initialization_decoded_construction(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   normalize_keys : Bool,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @source.json_construction_extent(bytes, nodes, depth, normalize_keys~)
@@ -49,9 +49,9 @@ fn sf_initialization_decoded_construction(
 
 ///|
 fn sf_initialization_writer_units(
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
     is Some(writer) else {
@@ -147,15 +147,15 @@ fn sf_initialization_emit(
 /// Extents come from the same bounded published original, before any decode.
 /// No current Site, authorization, or replacement declaration is constructed.
 pub fn initialization_construction_capacity(
-  body_lengths : Array[Int],
-  encoded_units : Int,
-  observation_units : Int,
-  name_lengths : Array[Int],
-  binding_units : Int,
-  connector_units : Int,
-  revision_units : Int,
+  body_lengths : Array[Int32],
+  encoded_units : Int32,
+  observation_units : Int32,
+  name_lengths : Array[Int32],
+  binding_units : Int32,
+  connector_units : Int32,
+  revision_units : Int32,
   describe : @catalog.DescribeLimits,
-  max_observation_bytes : Int,
+  max_observation_bytes : Int32,
   limits : @catalog.DeclarationLimits,
 ) -> @execution.ExecutionCapacity? {
   sf_initialization_construction_capacity(
@@ -168,23 +168,23 @@ pub fn initialization_construction_capacity(
 priv enum SfInitializationPhase {
   Whole
   Observation
-  Declaration(Array[Int])
+  Declaration(Array[Int32])
 }
 
 ///|
 fn sf_initialization_construction_capacity(
-  body_lengths : Array[Int],
-  body_nodes : Array[Int],
-  encoded_units : Int,
-  observation_units : Int,
-  name_lengths : Array[Int],
-  binding_units : Int,
-  connector_units : Int,
-  revision_units : Int,
+  body_lengths : Array[Int32],
+  body_nodes : Array[Int32],
+  encoded_units : Int32,
+  observation_units : Int32,
+  name_lengths : Array[Int32],
+  binding_units : Int32,
+  connector_units : Int32,
+  revision_units : Int32,
   describe : @catalog.DescribeLimits,
-  max_observation_bytes : Int,
+  max_observation_bytes : Int32,
   limits : @catalog.DeclarationLimits,
-  phase? : SfInitializationPhase = Whole,
+  phase~ : SfInitializationPhase = Whole,
 ) -> @execution.ExecutionCapacity? {
   if body_lengths.is_empty() ||
     body_lengths.length() != name_lengths.length() ||
@@ -232,9 +232,9 @@ fn sf_initialization_construction_capacity(
       name_lengths[index] < 0 {
       return None
     }
-    let b = Int::max(1, original_bytes)
-    let n = Int::min(
-      Int::min(b, Int::max(1, body_nodes[index])),
+    let b = Int32::max(1, original_bytes)
+    let n = Int32::min(
+      Int32::min(b, Int32::max(1, body_nodes[index])),
       describe.max_nodes,
     )
     // A completed field requires at least {"name":"a","type":"x"}
@@ -246,7 +246,8 @@ fn sf_initialization_construction_capacity(
         }
         fields[index].to_int64()
       }
-      None => Int::min(describe.max_fields, original_bytes / 23 + 1).to_int64()
+      None =>
+        Int32::min(describe.max_fields, original_bytes / 23 + 1).to_int64()
     }
     let name = name_lengths[index].to_int64()
     total_fields += f
@@ -447,9 +448,9 @@ fn sf_initialization_construction_capacity(
     )
     is Some(observation_writer) &&
     sf_initialization_decoded_construction(
-      Int::max(1, observation_units * 3),
-      Int::max(1, observation_units),
-      Int::max(1, observation_units),
+      Int32::max(1, observation_units * 3),
+      Int32::max(1, observation_units),
+      Int32::max(1, observation_units),
       false,
     )
     is Some(observation_parse) &&
@@ -534,16 +535,16 @@ fn sf_initialization_construction_capacity(
 /// write inputs, not profile-wide maxima; Describe bytes bound required names.
 /// The original StaticDeclaration and authorization remain in their issuer.
 pub fn execution_mapping_construction_capacity(
-  field_count : Int,
-  field_units : Int,
-  source_count : Int,
-  source_units : Int,
-  key_units : Int,
-  resource_units : Int,
-  connector_units : Int,
-  revision_units : Int,
-  describe_bytes : Int,
-  max_fields : Int,
+  field_count : Int32,
+  field_units : Int32,
+  source_count : Int32,
+  source_units : Int32,
+  key_units : Int32,
+  resource_units : Int32,
+  connector_units : Int32,
+  revision_units : Int32,
+  describe_bytes : Int32,
+  max_fields : Int32,
   limits : @catalog.DeclarationLimits,
 ) -> @execution.ExecutionCapacity? {
   if field_count < 0 ||
@@ -562,7 +563,7 @@ pub fn execution_mapping_construction_capacity(
     return None
   }
   let f = field_count.to_int64() + source_count.to_int64()
-  let required = Int::min(max_fields, describe_bytes / 23 + 1).to_int64()
+  let required = Int32::min(max_fields, describe_bytes / 23 + 1).to_int64()
   let names = field_units.to_int64() +
     source_units.to_int64() +
     key_units.to_int64()

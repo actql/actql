@@ -1,11 +1,11 @@
 ///|
 fn physical_write_recipe_fixture(
   physical : @execution.ExecutionCapacity,
-  request? : Int = 100000,
-  preview? : Int = 1000000,
-  response? : Int = 2,
-  control? : Int = 0,
-  request_construction? : @execution.ExecutionCapacity? = None,
+  request~ : Int32 = 100000,
+  preview~ : Int32 = 1000000,
+  response~ : Int32 = 2,
+  control~ : Int32 = 0,
+  request_construction~ : @execution.ExecutionCapacity? = None,
 ) -> Result[Array[@execution.ExecutionCapacity], ClientInstalledManagedRunIssue] {
   installed_physical_write_recipe_capacities(
     100000,

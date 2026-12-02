@@ -33,9 +33,9 @@ pub fn start_native_host(
     @duckdb_query.DuckDBNativePreparation,
   ],
   nonce : String,
-  max_nonce_chars : Int,
+  max_nonce_chars : Int32,
   physical : @duckdb.PhysicalResultLimits,
-  metadata_work : Int,
+  metadata_work : Int32,
   measurement : @execution.FixedInputGuardMeasureLimits,
   verify_transport : (@duckdb_query.DuckDBNativeAttempt) -> Bool,
 ) -> Result[NativeHostRun, NativeHostIssue] {
@@ -108,7 +108,7 @@ fn can_receive(run : NativeHostRun) -> Bool {
 ///|
 pub fn native_host_metadata(
   run : NativeHostRun,
-  rows : Int,
+  rows : Int32,
   fields : Array[(String, @duckdb.PhysicalType)],
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, NativeHostIssue] {
@@ -146,7 +146,7 @@ pub fn begin_native_host_receipt(
 ///|
 pub fn accept_native_host_chunk(
   run : NativeHostRun,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, NativeHostIssue] {
   if !can_receive(run) {
@@ -219,7 +219,7 @@ pub fn verify_native_host(
 pub fn native_host_output(
   run : NativeHostRun,
   observation : @duckdb_query.DuckDBNativeObservation,
-  max_rows : Int,
+  max_rows : Int32,
   retention : @execution.ValueLimits,
 ) -> Result[@duckdb_query.DuckDBNativeOutput, NativeHostIssue] {
   if run.closed {
@@ -238,8 +238,8 @@ pub fn native_host_output(
 pub fn native_host_retained_output(
   run : NativeHostRun,
   observation : @duckdb_query.DuckDBNativeObservation,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[@execution.CompletedOutput, NativeHostIssue] {
   if run.closed {
     return Err(InvalidState)
@@ -257,8 +257,8 @@ pub fn native_host_retained_output(
 pub fn native_host_retained_source(
   run : NativeHostRun,
   observation : @duckdb_query.DuckDBNativeObservation,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[@query.CapturedInputSource, @query.CapturedSourceIssue] {
   if run.closed {
     return Err(Unavailable)
@@ -277,11 +277,11 @@ pub fn bind_native_host_input(
   run : NativeHostRun,
   observation : @duckdb_query.DuckDBNativeObservation,
   receiver : @lower.BoundPrepared,
-  input_index : Int,
-  max_rows : Int,
+  input_index : Int32,
+  max_rows : Int32,
   retention : @execution.ValueLimits,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
 ) -> Result[@execution.BoundProducerInput, NativeHostIssue] {
   let retained = match
     native_host_output(run, observation, max_rows, retention) {

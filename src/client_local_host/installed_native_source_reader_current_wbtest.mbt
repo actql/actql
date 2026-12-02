@@ -1,5 +1,5 @@
 ///|
-fn current_native_reader_limits() -> Array[Int] {
+fn current_native_reader_limits() -> Array[Int32] {
   [
     4000000, 48000000, 400000, 32, 2000, 100, 12, 2000, 2048, 4000000, 24002944,
     400000, 4000000, 4000000, 400000, 32,

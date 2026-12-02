@@ -9,7 +9,7 @@ struct Expression {
   location : @syntax.Location
   uses_veca : Bool
   text_bound : ExpressionTextBound?
-  text_bounds : Map[Int, ExpressionTextBound]
+  text_bounds : Map[Int32, ExpressionTextBound]
   like_pattern : @context.LikePatternResolution?
 }
 
@@ -22,7 +22,7 @@ pub enum ExpressionBody {
   Array(Array[Expression])
   EmptyArray
   Object(Array[(String, Expression)])
-  Property(Expression, String, Int)
+  Property(Expression, String, Int32)
   Subscript(Expression, Expression)
   ArrayOffset(Expression, Expression, Bool)
   Cast(Expression)
@@ -193,11 +193,11 @@ pub(all) enum ManyOperator {
 ///|
 #derive(Eq, Debug)
 pub(all) struct ExpressionLimits {
-  max_nodes : Int
-  max_work : Int
-  max_depth : Int
-  max_literal_nodes : Int
-  max_literal_text_bytes : Int
+  max_nodes : Int32
+  max_work : Int32
+  max_depth : Int32
+  max_literal_nodes : Int32
+  max_literal_text_bytes : Int32
 }
 
 ///|
@@ -242,7 +242,7 @@ pub fn expression_body(value : Expression) -> ExpressionBody {
 
 ///|
 /// O(1), allocation-free number of entries copied by expression_body.
-pub fn expression_view_entries(value : Expression) -> Int {
+pub fn expression_view_entries(value : Expression) -> Int32 {
   match value.body {
     Array(children) => children.length()
     Object(fields) => fields.length()
@@ -280,7 +280,10 @@ pub fn expression_result_borrows_payload(value : Expression) -> Bool {
 ///|
 // The existing checked typed-tree geometry is the visit budget. Return only
 // its remaining integer; no branch views, callbacks or persistent facts escape.
-fn expression_borrowed_result_nodes(value : Expression, remaining : Int) -> Int {
+fn expression_borrowed_result_nodes(
+  value : Expression,
+  remaining : Int32,
+) -> Int32 {
   if remaining <= 0 {
     return -1
   }
@@ -323,7 +326,7 @@ fn expression_borrowed_result_nodes(value : Expression, remaining : Int) -> Int 
 ///|
 /// Constructor DATA from the original checked Array, without exporting its
 /// child view. Nonliteral, recursive and Text items keep the general recipe.
-pub fn expression_primitive_array_length(value : Expression) -> Int? {
+pub fn expression_primitive_array_length(value : Expression) -> Int32? {
   guard value.body is Array(children) else { return None }
   for child in children {
     match child.body {
@@ -524,7 +527,7 @@ fn expression_tag(
 fn expression_children(
   tag : String,
   body : @decode.Cursor,
-  max_nodes : Int,
+  max_nodes : Int32,
 ) -> Array[@decode.Cursor] raise ExpressionStop {
   match tag {
     "split_part" => {
@@ -711,10 +714,10 @@ fn expression_children(
 ///|
 priv struct ExpressionBudget {
   limits : ExpressionLimits
-  mut work : Int
-  mut nodes : Int
-  mut literal_nodes : Int
-  mut literal_bytes : Int
+  mut work : Int32
+  mut nodes : Int32
+  mut literal_nodes : Int32
+  mut literal_bytes : Int32
 }
 
 ///|
@@ -871,8 +874,8 @@ fn graph_predicate_fields(
 ///|
 pub fn lower_expression(
   bound : BoundPrepared,
-  step_index : Int,
-  binding_index : Int,
+  step_index : Int32,
+  binding_index : Int32,
   limits : ExpressionLimits,
 ) -> Result[Expression, ExpressionIssue] {
   lower_expression_measured(bound, step_index, binding_index, limits).map(p => {
@@ -883,8 +886,8 @@ pub fn lower_expression(
 ///|
 fn lower_expression_measured(
   bound : BoundPrepared,
-  step_index : Int,
-  binding_index : Int,
+  step_index : Int32,
+  binding_index : Int32,
   limits : ExpressionLimits,
 ) -> Result[(Expression, ExpressionBudget), ExpressionIssue] {
   try {
@@ -1051,7 +1054,7 @@ fn lower_typed_expression_measured(
   parameters : Map[String, @value.CheckedValue],
   profile_admitted : (String) -> Bool,
   limits : ExpressionLimits,
-  original_context? : (BoundPrepared, Int)? = None,
+  original_context~ : (BoundPrepared, Int32)? = None,
 ) -> Result[(Expression, ExpressionBudget), ExpressionIssue] {
   try {
     let syntax = @typing.expression(typed)
@@ -1063,9 +1066,9 @@ fn lower_typed_expression_measured(
       literal_nodes: 0,
       literal_bytes: 0,
     }
-    let annotations : Map[Int, @contract.Contract] = Map([])
-    let implicit_else : Map[Int, @contract.Contract] = Map([])
-    let membership_lists : Map[Int, Int] = Map([])
+    let annotations : Map[Int32, @contract.Contract] = Map([])
+    let implicit_else : Map[Int32, @contract.Contract] = Map([])
+    let membership_lists : Map[Int32, Int32] = Map([])
     for i = 0; i < @typing.node_count(typed); i = i + 1 {
       expression_spend(budget, root)
       let node = @typing.node_at(typed, i).unwrap()
@@ -1088,8 +1091,8 @@ fn lower_typed_expression_measured(
         }
       }
     }
-    let text_bounds : Map[Int, ExpressionTextBound] = Map([])
-    let mut like_patterns : Map[Int, @context.LikePatternResolution]? = None
+    let text_bounds : Map[Int32, ExpressionTextBound] = Map([])
+    let mut like_patterns : Map[Int32, @context.LikePatternResolution]? = None
     for obligation in @typing.pending_validations(typed) {
       let admitted = match obligation.kind {
         @typing.ProfileAdmission(profile) => profile_admitted(profile)
@@ -1118,7 +1121,7 @@ fn lower_typed_expression_measured(
               let selected = match like_patterns {
                 Some(selected) => selected
                 None => {
-                  let selected : Map[Int, @context.LikePatternResolution] = Map([],
+                  let selected : Map[Int32, @context.LikePatternResolution] = Map([],
                   )
                   like_patterns = Some(selected)
                   selected
@@ -1168,7 +1171,7 @@ fn lower_typed_expression_measured(
       expression_spend(budget, root)
       fields[name] = target
     }
-    let completed : Map[Int, Expression] = Map([])
+    let completed : Map[Int32, Expression] = Map([])
     let todo = [(root, 0, false)]
     while todo.pop() is Some((cursor, depth, visited)) {
       expression_spend(budget, cursor)
@@ -1630,10 +1633,10 @@ fn lower_comparison_literal(
 /// not generic JSON substitution, and the emitted RHS remains one typed literal.
 fn lower_membership_literal(
   typed : @typing.TypedExpression,
-  index : Int,
+  index : Int32,
   parameters : Map[String, @value.CheckedValue],
   budget : ExpressionBudget,
-  depth : Int,
+  depth : Int32,
 ) -> @value.CheckedValue raise ExpressionStop {
   let node = @typing.node_at(typed, index).unwrap()
   let limits = budget.limits
@@ -1694,10 +1697,10 @@ pub fn expression_text_bound(value : Expression) -> ExpressionTextBound? {
 ///|
 fn original_expression_discharge(
   typed : @typing.TypedExpression,
-  node_index : Int,
+  node_index : Int32,
   kind : @typing.ObligationKind,
   budget : ExpressionBudget,
-  bound~ : (BoundPrepared, Int)?,
+  bound~ : (BoundPrepared, Int32)?,
 ) -> @context.ExpressionDischarge? raise ExpressionStop {
   guard bound is Some((bound, step)) &&
     bound.expression_context is Some((closure, stage)) else {
@@ -1747,7 +1750,7 @@ fn regex_resolution_matches(
 ///|
 fn original_expression_text_bound(
   bound : BoundPrepared,
-  step : Int,
+  step : Int32,
   typed : @typing.TypedExpression,
   obligation : @typing.Obligation,
   budget : ExpressionBudget,
@@ -1801,7 +1804,7 @@ fn original_expression_text_bound(
 /// All lowered children share the same immutable private resolution map.
 pub fn expression_text_bound_at(
   value : Expression,
-  node_index : Int,
+  node_index : Int32,
 ) -> ExpressionTextBound? {
   guard @typing.node_at(value.typed_owner, node_index) is Some(node) &&
     @decode.tree_index(
@@ -1816,7 +1819,7 @@ pub fn expression_text_bound_at(
 
 ///|
 /// Constant-time inventory; no detached resolution array is allocated.
-pub fn expression_text_bound_count(value : Expression) -> Int {
+pub fn expression_text_bound_count(value : Expression) -> Int32 {
   value.text_bounds.length()
 }
 

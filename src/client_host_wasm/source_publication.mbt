@@ -2,7 +2,7 @@
 /// Invocation custody of the exact Compute and original input. Captured Source
 /// evidence and source-free invocation retain their distinct original facts.
 priv struct StoredRunInvocation {
-  compute : Int
+  compute : Int32
   source_free : Bool
   borrow : Result[@buffers.BufferBorrow, @buffers.BufferIssue]
   slot : @buffers.BufferSlot
@@ -18,17 +18,17 @@ priv struct StoredRunInvocation {
   mut finished : Bool
   mut produced : Bool
   mut output_closed : Bool
-  mut progress : (Bool, Int)?
+  mut progress : (Bool, Int32)?
 }
 
 ///|
 pub fn reserve_source_publication(
   nonce : Int64,
-  compute : Int,
-  input : Int,
-  physical_ticket : Int,
+  compute : Int32,
+  input : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.computes.get(compute)
     is Some(
@@ -38,7 +38,7 @@ pub fn reserve_source_publication(
         host: Some(_),
         capture: Some(_),
         ..
-      }
+      },
     ) &&
     value.copies.get(input) is Some((input_slot, physical)) else {
     return -2
@@ -51,13 +51,13 @@ pub fn reserve_source_publication(
 ///|
 fn reserve_run_invocation_output(
   value : Instance,
-  compute : Int,
+  compute : Int32,
   input_slot : @buffers.BufferSlot,
-  physical : Int,
-  physical_ticket : Int,
+  physical : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
   source_free : Bool,
-) -> Int {
+) -> Int32 {
   if value.closing || value.runtime_closing {
     return -5
   }
@@ -120,9 +120,9 @@ fn reserve_run_invocation_output(
 ///|
 pub fn prepare_source_publication(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.run_invocations.get(handle) is Some(record) &&
     !record.source_free &&
@@ -134,7 +134,7 @@ pub fn prepare_source_publication(
         origin: Captured(attempt),
         closing: false,
         ..
-      }
+      },
     ) &&
     value.native_attempts.get(attempt) is Some(original) &&
     !original.closing &&
@@ -201,9 +201,9 @@ pub fn prepare_source_publication(
 ///|
 pub fn advance_source_publication(
   nonce : Int64,
-  handle : Int,
-  quantum : Int,
-) -> Int {
+  handle : Int32,
+  quantum : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.run_invocations.get(handle) is Some(record) &&
     !record.source_free &&
@@ -231,8 +231,8 @@ pub fn advance_source_publication(
 ///|
 pub fn source_publication_progress(
   nonce : Int64,
-  handle : Int,
-  field : Int,
+  handle : Int32,
+  field : Int32,
 ) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.run_invocations.get(handle) is Some(record) &&
@@ -254,9 +254,9 @@ pub fn source_publication_progress(
 ///|
 pub fn finish_source_publication(
   nonce : Int64,
-  handle : Int,
-  current_configuration : Int,
-) -> Int {
+  handle : Int32,
+  current_configuration : Int32,
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.run_invocations.get(handle) is Some(record) &&
     !record.source_free &&
@@ -340,7 +340,7 @@ pub fn finish_source_publication(
 }
 
 ///|
-pub fn source_publication_length(nonce : Int64, handle : Int) -> Int {
+pub fn source_publication_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.run_invocations.get(handle) is Some(record) &&
     !record.source_free else {
@@ -350,7 +350,10 @@ pub fn source_publication_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-fn run_invocation_length(value : Instance, record : StoredRunInvocation) -> Int {
+fn run_invocation_length(
+  value : Instance,
+  record : StoredRunInvocation,
+) -> Int32 {
   if record.closing || !record.produced {
     return -33
   }
@@ -361,7 +364,7 @@ fn run_invocation_length(value : Instance, record : StoredRunInvocation) -> Int 
 }
 
 ///|
-pub fn close_source_publication(nonce : Int64, handle : Int) -> Int {
+pub fn close_source_publication(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.run_invocations.get(handle) is Some(record) &&
     !record.source_free else {
@@ -373,9 +376,9 @@ pub fn close_source_publication(nonce : Int64, handle : Int) -> Int {
 ///|
 fn close_run_invocation(
   value : Instance,
-  handle : Int,
+  handle : Int32,
   record : StoredRunInvocation,
-) -> Int {
+) -> Int32 {
   record.closing = true
   if record.pending {
     return -33

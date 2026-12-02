@@ -14,7 +14,7 @@ struct CheckedTableInputs {
   pipeline : @pipeline.CheckedPipeline
   source : @decode.Cursor
   definitions : Array[TableInputDefinition]
-  names : Map[String, Int]
+  names : Map[String, Int32]
   usage : Usage
 }
 
@@ -46,10 +46,10 @@ fn check_table_inputs_impl(
     fail(root, BudgetExceeded)
   }
   source_preflight(b, root)
-  let inputs : Map[Int, Map[String, @schema.Field]] = Map([])
-  let steps : Map[Int, Map[String, @schema.Field]] = Map([])
+  let inputs : Map[Int32, Map[String, @schema.Field]] = Map([])
+  let steps : Map[Int32, Map[String, @schema.Field]] = Map([])
   let definitions : Array[TableInputDefinition] = []
-  let index : Map[String, Int] = Map([])
+  let index : Map[String, Int32] = Map([])
   for name in names {
     let source = @decode.lookup(object, name).unwrap()
     spend(b, source, 1)
@@ -116,14 +116,14 @@ pub fn table_inputs_usage(value : CheckedTableInputs) -> Usage {
 }
 
 ///|
-pub fn table_input_count(value : CheckedTableInputs) -> Int {
+pub fn table_input_count(value : CheckedTableInputs) -> Int32 {
   value.definitions.length()
 }
 
 ///|
 pub fn table_input_at(
   value : CheckedTableInputs,
-  index : Int,
+  index : Int32,
 ) -> TableInputDefinition? {
   value.definitions.get(index)
 }

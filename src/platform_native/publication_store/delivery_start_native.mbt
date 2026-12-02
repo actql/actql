@@ -23,7 +23,7 @@ pub fn Store::prepare_first_delivery_evidence(
   authorization : String,
   ceiling : String,
   egress : String,
-  maximum_scopes : Int,
+  maximum_scopes : Int32,
 ) -> Result[NativePublicationFirstDeliveryEvidence, NativePublicationStoreIssue] {
   if !self.canonical_publication ||
     self.operation_original is None ||
@@ -66,9 +66,9 @@ fn Store::apply_first_delivery_metadata(
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   streaming : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Int64, NativePublicationStoreIssue] {
   let db = self.database
   let attempt_key = evidence.attempt_key
@@ -189,9 +189,9 @@ fn Store::commit_first_delivery_metadata(
   attempt_id : String,
   attempt : @publication.PublicationContract,
   streaming : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[Int64, NativePublicationStoreIssue] {
   if !self.canonical_publication ||
     !physical_equal(self, evidence.store) ||

@@ -1,10 +1,10 @@
 ///|
 fn tuple_mapping_test_original(
   identity : String,
-  selector? : String = "match_tuple",
-  writable? : String = "label",
-  version? : String = "actql.mapping_contract/0.2",
-  policy_source? : String = "connector://example/record#records",
+  selector~ : String = "match_tuple",
+  writable~ : String = "label",
+  version~ : String = "actql.mapping_contract/0.2",
+  policy_source~ : String = "connector://example/record#records",
 ) -> (@check_environment.WireEnvironment, @check_environment.CarrierSchemas) raise {
   let connector =
     #|{"connector":"example","connector_id":"example","connector_version":"external-7"}
@@ -59,16 +59,30 @@ fn tuple_mapping_test_original(
     mappings=[mapping],
     manifest=Some(manifest),
   )
-  let references = @check_environment.check_catalog_references(contents, reference_caps()).unwrap()
-  let policies = @check_environment.check_source_data_policies(references, policy_limits()).unwrap()
-  let values = @check_environment.check_protocol_value_contracts(policies, protocol_value_limits()).unwrap()
+  let references = @check_environment.check_catalog_references(
+    contents,
+    reference_caps(),
+  ).unwrap()
+  let policies = @check_environment.check_source_data_policies(
+    references,
+    policy_limits(),
+  ).unwrap()
+  let values = @check_environment.check_protocol_value_contracts(
+    policies,
+    protocol_value_limits(),
+  ).unwrap()
   let shapes = @check_environment.check_source_view_shapes(values, {
     max_views: 10,
     max_work: 100000,
   }).unwrap()
   let modes = @check_environment.check_source_read_modes(shapes, 100000).unwrap()
-  let environment = @check_environment.contract_registry_environment(@check_environment.catalog_registry(contents))
-  (environment, @check_environment.check_carrier_schemas(modes, carrier_limits()).unwrap())
+  let environment = @check_environment.contract_registry_environment(
+    @check_environment.catalog_registry(contents),
+  )
+  (
+    environment,
+    @check_environment.check_carrier_schemas(modes, carrier_limits()).unwrap(),
+  )
 }
 
 ///|
@@ -86,8 +100,14 @@ test "tuple Mapping admits the same published ordered key and only its explicit 
   let shape = @check_environment.mapping_shape_at(shapes, 0).unwrap()
   assert_eq(@check_environment.mapping_shape_primary_identity(shape), None)
   assert_eq(@check_environment.mapping_shape_tuple_field_count(shape), 2)
-  assert_eq(@check_environment.mapping_shape_tuple_field_at(shape, 0), Some("site"))
-  assert_eq(@check_environment.mapping_shape_tuple_field_at(shape, 1), Some("serial"))
+  assert_eq(
+    @check_environment.mapping_shape_tuple_field_at(shape, 0),
+    Some("site"),
+  )
+  assert_eq(
+    @check_environment.mapping_shape_tuple_field_at(shape, 1),
+    Some("serial"),
+  )
   assert_eq(@check_environment.mapping_shape_tuple_field_at(shape, 2), None)
   let selected = @check_environment.select_mapping_permissions(
     shape,
@@ -96,15 +116,29 @@ test "tuple Mapping admits the same published ordered key and only its explicit 
     ["label"],
     100,
   ).unwrap()
-  assert_eq(@check_environment.mapping_permission_names(selected), ["scope:update"])
+  assert_eq(@check_environment.mapping_permission_names(selected), [
+    "scope:update",
+  ])
   for selector in ["id", "match", "where", "key_tuple"] {
     assert_true(
-      @check_environment.select_mapping_permissions(shape, "update", selector, ["label"], 100)
+      @check_environment.select_mapping_permissions(
+        shape,
+        "update",
+        selector,
+        ["label"],
+        100,
+      )
       is Err(InvalidRequest),
     )
   }
   assert_true(
-    @check_environment.select_mapping_permissions(shape, "update", "match_tuple", ["serial"], 100)
+    @check_environment.select_mapping_permissions(
+      shape,
+      "update",
+      "match_tuple",
+      ["serial"],
+      100,
+    )
     is Err(InvalidRequest),
   )
   let work = @check_environment.mapping_shape_work(shapes)
@@ -128,7 +162,9 @@ test "tuple Mapping admits the same published ordered key and only its explicit 
     is Err(InvalidMapping(0)),
   )
   assert_true(
-    @check_environment.check_mapping_contract_shapes(environment, limits, 100000)
+    @check_environment.check_mapping_contract_shapes(
+      environment, limits, 100000,
+    )
     is Err(InvalidMapping(0)),
   )
 }

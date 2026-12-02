@@ -7,26 +7,29 @@ let installed_sample_resolved_breakpoint_wire_bytes = 128
 // coexist until the installed start receives the checked originals.
 // The already funded Map is borrowed.
 fn installed_sample_issuance_capacity(
-  output_count : Int,
-  reference_units : Int,
-  profile_units : Int,
-  namespace_bytes : Int,
-  breakpoint_slots? : Int = 0,
-  constructing_profile? : Bool = false,
+  output_count : Int32,
+  reference_units : Int32,
+  profile_units : Int32,
+  namespace_bytes : Int32,
+  breakpoint_slots~ : Int32 = 0,
+  constructing_profile~ : Bool = false,
 ) -> Int64? {
-  let bytes = Int::max(
+  let bytes = Int32::max(
     1024 +
     74 * output_count +
     installed_sample_resolved_breakpoint_wire_bytes * breakpoint_slots,
-    Int::max(3 * reference_units + 1024, 3 * profile_units + 1024),
+    Int32::max(3 * reference_units + 1024, 3 * profile_units + 1024),
   )
-  let bytes = Int::max(bytes, namespace_bytes + 1024)
+  let bytes = Int32::max(bytes, namespace_bytes + 1024)
   let profile_nodes = if constructing_profile {
     128 + 7 * breakpoint_slots
   } else {
     128
   }
-  let nodes = Int::max(profile_nodes, output_count + 32 + 4 * breakpoint_slots)
+  let nodes = Int32::max(
+    profile_nodes,
+    output_count + 32 + 4 * breakpoint_slots,
+  )
   let depth = 12
   guard @publication.run_evidence_admission_construction_inventory(
       bytes, nodes, depth,
@@ -107,9 +110,9 @@ pub fn issue_installed_relation_sample_profile_journal_reference(
   observation : ClientLogicalObservation,
   reference_wire : String,
   profile_wire : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   expected_breakpoint_map_cid? : String,
   submitted_breakpoints? : @publication_host.ClientSubmittedIntent,
 ) -> Result[
@@ -146,7 +149,7 @@ pub fn issue_installed_relation_sample_profile_journal_reference(
   }
   let holder = observation.cleanup.holder
   let ledger = @strategy.captured_dag_ledger(captured)
-  let depth = Int::min(max_depth, 64)
+  let depth = Int32::min(max_depth, 64)
   let map = original.sealed_map
   guard @publication.run_evidence_value_fits(map, max_bytes, max_nodes, depth) &&
     @publication.run_evidence_value_wire_usage(map) is Some((_, nodes, _)) &&
@@ -254,9 +257,9 @@ pub fn issue_installed_relation_sample_profile_journal_reference(
     @publication.admit_run_evidence_value(
       "control_profile",
       profile_wire,
-      Int::min(max_bytes, 12288),
-      Int::min(max_nodes, 128),
-      Int::min(depth, 12),
+      Int32::min(max_bytes, 12288),
+      Int32::min(max_nodes, 128),
+      Int32::min(depth, 12),
     ) {
     Err(issue) => return Err(SampleProfileBinding(issue))
     Ok(value) => value
@@ -296,9 +299,9 @@ pub fn issue_installed_relation_sample_profile_journal_reference(
               intent, index,
             )
           },
-          Int::min(max_bytes, profile_units),
-          Int::min(max_nodes, marked_nodes),
-          Int::min(depth, 12),
+          Int32::min(max_bytes, profile_units),
+          Int32::min(max_nodes, marked_nodes),
+          Int32::min(depth, 12),
         ) {
         Err(issue) => return Err(SampleProfileBinding(issue))
         Ok(value) => value

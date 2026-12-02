@@ -114,7 +114,11 @@ test "nonrecursive CTE body binds an existing outer producer before its alias" {
     "WITH orders AS (SELECT id FROM orders) SELECT id FROM orders",
     syntax_limits(),
   ).unwrap()
-  let program = @query_program.compile(query, fixture_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    fixture_context(),
+    construction_limits(),
+  ).unwrap()
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()
@@ -155,13 +159,17 @@ test "WITH CTE composition retains syntax and Program budgets" {
   )
   let script = @query.parse_query_script(text, syntax_limits()).unwrap()
   assert_true(
-    @query_program.compile_query_script(script, { ..fixture_context(), inputs: [], }, {
-      ..construction_limits(),
-      program: {
-        ..construction_limits().program,
-        tree: { ..construction_limits().program.tree, max_nodes: 5, },
+    @query_program.compile_query_script(
+      script,
+      { ..fixture_context(), inputs: [], },
+      {
+        ..construction_limits(),
+        program: {
+          ..construction_limits().program,
+          tree: { ..construction_limits().program.tree, max_nodes: 5, },
+        },
       },
-    })
+    )
     is Err(Admission(_)),
   )
 }

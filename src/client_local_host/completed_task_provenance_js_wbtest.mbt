@@ -3,8 +3,8 @@
 // callbacks, identities or opaque records leave the owned test instance.
 extern "js" fn completion_reclamation_mask(
   run : @strategy.CapturedDAG,
-  task : Int,
-) -> Int =
+  task : Int32,
+) -> Int32 =
   #|(run, task) => (run.lifetimes[task].completion !== undefined ? 1 : 0) |
   #| (run.outputs[task] === undefined ? 2 : 0) |
   #| (run.executions[task] === undefined ? 4 : 0) |
@@ -13,8 +13,8 @@ extern "js" fn completion_reclamation_mask(
 ///|
 extern "js" fn completed_consumed_producer(
   run : @strategy.CapturedDAG,
-  task : Int,
-) -> Int =
+  task : Int32,
+) -> Int32 =
   #|(run, task) => Number.isSafeInteger(run.lifetimes[task].completion?.producer) ? run.lifetimes[task].completion.producer : -2
 
 ///|

@@ -36,7 +36,7 @@ struct CheckedShortest {
   maximum_hops : Double
   edge_types : Array[String]?
   weight : String?
-  weight_positions : Array[Int]
+  weight_positions : Array[Int32]
   guard_rows : Count?
   output : @carrier.Carrier
   usage : PredicateUsage
@@ -59,7 +59,7 @@ fn shortest_weight_positions(
   source : @decode.Cursor,
   name : String,
   budget : Budget,
-) -> Array[Int] raise Stop {
+) -> Array[Int32] raise Stop {
   let profile = @carrier.graph_definition(graph)
   let positions = []
   if @carrier.graph_edge_count(profile) == 0 {
@@ -300,12 +300,12 @@ pub fn shortest_maximum_hops(value : CheckedShortest) -> Double {
 }
 
 ///|
-pub fn shortest_edge_type_count(value : CheckedShortest) -> Int? {
+pub fn shortest_edge_type_count(value : CheckedShortest) -> Int32? {
   value.edge_types.map(xs => xs.length())
 }
 
 ///|
-pub fn shortest_edge_type_at(value : CheckedShortest, index : Int) -> String? {
+pub fn shortest_edge_type_at(value : CheckedShortest, index : Int32) -> String? {
   value.edge_types.bind(xs => xs.get(index))
 }
 
@@ -317,8 +317,8 @@ pub fn shortest_weight(value : CheckedShortest) -> String? {
 ///|
 pub fn shortest_weight_position(
   value : CheckedShortest,
-  definition : Int,
-) -> Int? {
+  definition : Int32,
+) -> Int32? {
   value.weight_positions.get(definition)
 }
 
@@ -346,7 +346,7 @@ pub fn shortest_pending(value : CheckedShortest) -> Array[ShortestObligation] {
 
 ///|
 /// O(1), independent of input data size; no obligation array is materialized.
-pub fn shortest_pending_count(value : CheckedShortest) -> Int {
+pub fn shortest_pending_count(value : CheckedShortest) -> Int32 {
   let mut count = 0
   shortest_pending_each(value, _ => count += 1)
   count
@@ -356,7 +356,7 @@ pub fn shortest_pending_count(value : CheckedShortest) -> Int {
 /// O(1), without copying the obligation array; invalid indices return None.
 pub fn shortest_pending_at(
   value : CheckedShortest,
-  index : Int,
+  index : Int32,
 ) -> ShortestObligation? {
   if index < 0 {
     return None

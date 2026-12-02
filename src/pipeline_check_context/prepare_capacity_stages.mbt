@@ -9,31 +9,31 @@ pub(all) struct CapacityMaterial {
 ///|
 #derive(Eq, Debug)
 pub(all) struct CapacityStageLimits {
-  max_work : Int
-  max_text_bytes : Int
-  max_name_bytes : Int
-  max_input_work : Int
-  max_operand_work : Int
+  max_work : Int32
+  max_text_bytes : Int32
+  max_name_bytes : Int32
+  max_input_work : Int32
+  max_operand_work : Int32
 }
 
 ///|
 pub enum CapacityStageIssue {
   InvalidLimits
   Inputs(CapacityInputsIssue)
-  Values(Int, ValuesCapacityIssue)
+  Values(Int32, ValuesCapacityIssue)
   RowCapacity(RowCapacityIssue)
-  ResolvedJoinLimits(Int, @host.ResolvedLimitIssue)
-  MissingJoinCeiling(Int)
-  ResolvedTraversalLimits(Int, Int, @host.ResolvedLimitIssue)
-  MissingTraversalCeiling(Int, String)
-  ResolvedSequenceLimits(Int, Int, @host.ResolvedLimitIssue)
-  MissingSequenceCeiling(Int, String)
+  ResolvedJoinLimits(Int32, @host.ResolvedLimitIssue)
+  MissingJoinCeiling(Int32)
+  ResolvedTraversalLimits(Int32, Int32, @host.ResolvedLimitIssue)
+  MissingTraversalCeiling(Int32, String)
+  ResolvedSequenceLimits(Int32, Int32, @host.ResolvedLimitIssue)
+  MissingSequenceCeiling(Int32, String)
   StageCount
-  VisitCount(Int)
+  VisitCount(Int32)
   BudgetExceeded
-  Bindings(Int, Int, @step_bounds.Issue)
-  Guards(Int, Int, @pipeline.Issue)
-  Capacity(Int, Int, @capacity.PreparationIssue)
+  Bindings(Int32, Int32, @step_bounds.Issue)
+  Guards(Int32, Int32, @pipeline.Issue)
+  Capacity(Int32, Int32, @capacity.PreparationIssue)
   Stages(PreparedStagesIssue)
 }
 
@@ -46,8 +46,8 @@ pub fn prepare_local_stage_contexts(
   materials : Array[Array[CapacityMaterial]],
   selected_policy : @policy.Policy,
   limits : CapacityStageLimits,
-  proof_owners? : Array[Array[(Int, Int, Int)]]? = None,
-  input_owners? : Array[Array[(Int, Int, Int, Int)]]? = None,
+  proof_owners~ : Array[Array[(Int32, Int32, Int32)]]? = None,
+  input_owners~ : Array[Array[(Int32, Int32, Int32, Int32)]]? = None,
 ) -> Result[StageContexts, CapacityStageIssue] {
   prepare_local_stage_contexts_owned(
     prepared,
@@ -67,8 +67,8 @@ fn prepare_local_stage_contexts_owned(
   selected_policy : @policy.Policy,
   limits : CapacityStageLimits,
   count_bindings : CapacityCountBindings,
-  proof_owners? : Array[Array[(Int, Int, Int)]]? = None,
-  input_owners? : Array[Array[(Int, Int, Int, Int)]]? = None,
+  proof_owners~ : Array[Array[(Int32, Int32, Int32)]]? = None,
+  input_owners~ : Array[Array[(Int32, Int32, Int32, Int32)]]? = None,
 ) -> Result[StageContexts, CapacityStageIssue] {
   if limits.max_work < 0 ||
     limits.max_text_bytes < 0 ||
@@ -100,7 +100,7 @@ fn prepare_local_stage_contexts_owned(
   let mut input_work = 0
   let mut operand_work = 0
   let applications : Array[Array[@capacity.ApplicationCoverage]] = []
-  let inferred_owners : Array[Array[(Int, Int, Int)]] = []
+  let inferred_owners : Array[Array[(Int32, Int32, Int32)]] = []
   for stage in 0..<count {
     let port = @stage_results.wiring_stage_at(
       @stage_results.local_source_wiring(prepared),
@@ -122,7 +122,7 @@ fn prepare_local_stage_contexts_owned(
       None,
     )
     let ends = Array::make(visits, visits)
-    let registrations : Array[(Int, Int, Int)] = []
+    let registrations : Array[(Int32, Int32, Int32)] = []
     // Contextual closure retains a preorder tree, including repeated imports.
     // Reverse traversal prepares every child occurrence before its consumer.
     for visit = visits - 1; visit >= 0; visit = visit - 1 {
@@ -254,7 +254,7 @@ fn prepare_local_stage_contexts_owned(
       } else {
         None
       }
-      let name_cap = Int::min(
+      let name_cap = Int32::min(
         limits.max_name_bytes - names,
         limits.max_text_bytes - base_text - extra_text,
       )
@@ -344,7 +344,7 @@ fn prepare_local_stage_contexts_owned(
 fn capacity_preparation_base(
   prepared : @stage_results.PreparedLocalSource,
   limits : CapacityStageLimits,
-) -> Result[(Int, Int), CapacityStageIssue] {
+) -> Result[(Int32, Int32), CapacityStageIssue] {
   let operations = @stage_results.local_source_operations(prepared)
   let base = @stages.bindings_usage(operations)
   let result_usage = @stage_results.usage(

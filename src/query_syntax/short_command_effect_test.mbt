@@ -5,7 +5,10 @@ test "short COMMAND accepts the fixed-target operation syntax from the public co
       "FROM replies |> EFFECT COMMAND gmail.send ID id INPUT (to = recipient, subject = subject, body = body);",
       "SELECT id, recipient, subject, body FROM replies |> EFFECT send_mail COMMAND gmail.send ID id INPUT (to = recipient, subject = subject, body = body);",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Ok(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Ok(_),
+      msg=text,
+    )
   }
 }
 
@@ -17,7 +20,10 @@ test "short COMMAND accepts per-row targets and optional empty input" {
       "FROM requests |> EFFECT archive COMMAND slack.archive_channel TARGET channel ID id;",
       "FROM requests |> EFFECT archive COMMAND slack.archive_channel TARGET channel ID id INPUT ();",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Ok(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Ok(_),
+      msg=text,
+    )
   }
 }
 
@@ -28,7 +34,10 @@ test "short COMMAND remains terminal and outside producer bodies" {
       "FROM replies |> EFFECT COMMAND gmail.send ID id |> SELECT id;", "WITH r AS (FROM replies |> EFFECT COMMAND gmail.send ID id) FROM r;",
       "FROM replies |> EFFECT COMMAND gmail.send ID id |> EFFECT STORE archive.objects;",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -40,7 +49,10 @@ test "short COMMAND rejects absent row identities and malformed input assignment
       "FROM replies |> EFFECT COMMAND gmail.send ID id INPUT (body = body, BODY = body);",
       "FROM replies |> EFFECT COMMAND gmail.send ID id INPUT (body = body,);", "FROM replies |> EFFECT COMMAND gmail.send TARGET ID id;",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -88,7 +100,9 @@ test "short COMMAND uses structural operation words without stealing explicit Ef
     "FROM requests |> EFFECT COMMAND command.send ID id;",
     query_limits(),
   ).unwrap()
-  assert_true(@query_syntax.terminal_short_command_effect(query).unwrap().name is None)
+  assert_true(
+    @query_syntax.terminal_short_command_effect(query).unwrap().name is None,
+  )
   let store = @query_syntax.parse_query(
     "FROM requests |> EFFECT COMMAND STORE archive.objects;",
     query_limits(),
@@ -110,8 +124,14 @@ test "short COMMAND preserves its occurrence across a retained Model continuatio
     quoted: false,
   }).unwrap()
   assert_true(@query_syntax.terminal_short_command_effect(prefix) is None)
-  assert_eq(@query_syntax.terminal_short_command_effect(tail).unwrap().start, original.start)
-  assert_eq(@query_syntax.terminal_short_command_effect(tail).unwrap().end, original.end)
+  assert_eq(
+    @query_syntax.terminal_short_command_effect(tail).unwrap().start,
+    original.start,
+  )
+  assert_eq(
+    @query_syntax.terminal_short_command_effect(tail).unwrap().end,
+    original.end,
+  )
   assert_eq(original.end, text.length())
 }
 
@@ -124,7 +144,10 @@ test "short COMMAND and explicit long postludes keep separate declared occurrenc
     "notify",
   )
   assert_eq(@query_syntax.terminal_command_effect_count(query), 1)
-  assert_eq(@query_syntax.terminal_command_effect_at(query, 0).unwrap().name.value, "upload")
+  assert_eq(
+    @query_syntax.terminal_command_effect_at(query, 0).unwrap().name.value,
+    "upload",
+  )
   assert_true(
     @query_syntax.parse_query(
       text.replace(old="EFFECT upload", new="EFFECT NOTIFY"),
@@ -141,7 +164,9 @@ test "short COMMAND preserves a completed set and the existing syntax work limit
   assert_eq(@query_syntax.query_binding_count(query), 1)
   let completed = @query_syntax.query_binding_at(query, 0).unwrap()
   assert_eq(@query_syntax.set_part_count(completed.query), 1)
-  assert_true(@query_syntax.terminal_short_command_effect(completed.query) is None)
+  assert_true(
+    @query_syntax.terminal_short_command_effect(completed.query) is None,
+  )
   assert_eq(
     @query_syntax.terminal_short_command_effect(query).unwrap().operation.map(part => {
       part.value
@@ -149,7 +174,8 @@ test "short COMMAND preserves a completed set and the existing syntax work limit
     ["gmail", "send"],
   )
   assert_true(
-    @query_syntax.parse_query(text, { ..query_limits(), max_syntax_nodes: 0, }) is Err(_),
+    @query_syntax.parse_query(text, { ..query_limits(), max_syntax_nodes: 0, })
+    is Err(_),
   )
 }
 
@@ -160,7 +186,10 @@ test "short COMMAND input ID retains its original field-path expression without 
   let clause = @query_syntax.terminal_short_command_effect(query).unwrap()
   assert_eq(clause.id.map(part => part.value), ["operation", "id"])
   assert_true(
-    @query_syntax.expression_node(clause.id_expression, @query_syntax.expression_root(clause.id_expression)).unwrap().kind
+    @query_syntax.expression_node(
+      clause.id_expression,
+      @query_syntax.expression_root(clause.id_expression),
+    ).unwrap().kind
     is Reference(_),
   )
   for id in ["id + 1", "(id)", "@id", "CONCAT(id, 'x')"] {

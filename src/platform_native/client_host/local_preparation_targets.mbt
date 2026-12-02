@@ -15,7 +15,7 @@ struct NativeClientLocalPreparationTarget {
   binding : @catalog.LocalCatalogObservationBinding
   catalog : @catalog.CatalogObservation
   request : @catalog.LocalTargetReadRequest
-  row_index : Int
+  row_index : Int32
 }
 
 ///|
@@ -74,16 +74,16 @@ pub fn NativeClientEffectPreparationFence::visit_local_targets(
   export_limits : @host.PublicationOutputExportLimits,
   body_limits : @catalog.WriteBodyLimits,
   request_limits : @catalog.WriteRequestLimits,
-  max_identity_bytes : Int,
-  max_rows : Int,
-  max_fields : Int,
-  max_work : Int,
-  max_utf16_units : Int,
+  max_identity_bytes : Int32,
+  max_rows : Int32,
+  max_fields : Int32,
+  max_work : Int32,
+  max_utf16_units : Int32,
   accept : (NativeClientLocalPreparationTarget) -> Result[
     Unit,
     NativeClientLocalPreparationTargetIssue,
   ],
-) -> Result[Int, NativeClientLocalPreparationTargetIssue] {
+) -> Result[Int32, NativeClientLocalPreparationTargetIssue] {
   match self.require_current() {
     Ok(_) => ()
     Err(issue) => return Err(Original(issue))

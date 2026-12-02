@@ -5,7 +5,7 @@
 // probes are counted, not Map internals, total instructions, CPU or latency.
 extern "js" fn observe_original_slot_probes(
   original : OriginalTokenSlots[Reservation],
-) -> () -> Int =
+) -> () -> Int32 =
   #|original => {
   #|  let reads = 0;
   #|  for (const name of ['slots', 'order']) {
@@ -22,7 +22,7 @@ extern "js" fn observe_original_slot_probes(
   #|}
 
 ///|
-fn indexed_inventory_test_ledger(size : Int) -> (Ledger, CapacityReservation) {
+fn indexed_inventory_test_ledger(size : Int32) -> (Ledger, CapacityReservation) {
   let ledger = create_ledger({
     planning_work: 1000,
     attempts: size,
@@ -88,8 +88,8 @@ test "original census forward and reverse retirement do not rescan or shift the 
 // token, authority or physical object is constructed or remapped here.
 extern "js" fn original_serial_hash_cross_module_scalar(
   key : OriginalTokenSerial,
-  hash : (OriginalTokenSerial) -> Int,
-  expected : Int,
+  hash : (OriginalTokenSerial) -> Int32,
+  expected : Int32,
 ) -> Bool =
   #|(key, hash, expected) => {
   #|  if (typeof key !== 'number') return false;

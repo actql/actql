@@ -14,7 +14,7 @@ pub(all) struct ProgramConstructorInventory {
   key_pairs : Int64
   normalization_calls : Int64
   retained_name_input_utf16 : Int64
-  max_name_input_utf16 : Int
+  max_name_input_utf16 : Int32
   input_bindings : Int64
   element_cursor_slots : Int64
   field_name_reads : Int64
@@ -22,8 +22,8 @@ pub(all) struct ProgramConstructorInventory {
   indexed_key_arrays : Int64
   name_reads : Int64
   retained_name_calls : Int64
-  max_retained_name_input_utf16 : Int
-  max_temporary_name_input_utf16 : Int
+  max_retained_name_input_utf16 : Int32
+  max_temporary_name_input_utf16 : Int32
   inspection_work : Int64
 }
 
@@ -38,7 +38,7 @@ priv struct ConstructorInventoryState {
   mut pairs : Int64
   mut names : Int64
   mut retained_text : Int64
-  mut max_text : Int
+  mut max_text : Int32
   mut inputs : Int64
   mut elements : Int64
   mut field_reads : Int64
@@ -46,8 +46,8 @@ priv struct ConstructorInventoryState {
   mut key_arrays : Int64
   mut name_reads : Int64
   mut retained_names : Int64
-  mut max_retained : Int
-  mut max_temporary : Int
+  mut max_retained : Int32
+  mut max_temporary : Int32
 }
 
 ///|
@@ -58,7 +58,7 @@ priv suberror ConstructorInventoryStop {
 ///|
 fn constructor_spend(
   state : ConstructorInventoryState,
-  count : Int,
+  count : Int32,
 ) -> Unit raise ConstructorInventoryStop {
   if count < 0 || count.to_int64() > state.work.remaining {
     raise Stop
@@ -83,7 +83,7 @@ fn constructor_field(
 fn constructor_object_size(
   node : @wire.Cursor,
   state : ConstructorInventoryState,
-) -> Int raise ConstructorInventoryStop {
+) -> Int32 raise ConstructorInventoryStop {
   let size = @wire.object_length(node).unwrap_or(0)
   constructor_spend(state, size)
   size
@@ -96,7 +96,7 @@ fn constructor_array(state : ConstructorInventoryState, items : Int64) -> Unit {
 }
 
 ///|
-fn constructor_open(state : ConstructorInventoryState, keys : Int) -> Unit {
+fn constructor_open(state : ConstructorInventoryState, keys : Int32) -> Unit {
   state.views += 1L
   state.maps += 1L
   state.entries += keys.to_int64()
@@ -105,7 +105,7 @@ fn constructor_open(state : ConstructorInventoryState, keys : Int) -> Unit {
 ///|
 fn constructor_closed(
   node : @wire.Cursor,
-  allowed : Int,
+  allowed : Int32,
   state : ConstructorInventoryState,
 ) -> Unit raise ConstructorInventoryStop {
   let keys = constructor_object_size(node, state)
@@ -134,10 +134,10 @@ fn constructor_name(
   if node is Some(value) && @wire.is_text(value) {
     let size = @wire.text(value).unwrap().length()
     state.names += 1L
-    state.max_text = Int::max(state.max_text, size)
+    state.max_text = Int32::max(state.max_text, size)
     if retained {
       state.retained_names += 1L
-      state.max_retained = Int::max(state.max_retained, size)
+      state.max_retained = Int32::max(state.max_retained, size)
       guard @counts.checked_nonnegative_add_product(
           state.retained_text,
           size.to_int64(),
@@ -148,7 +148,7 @@ fn constructor_name(
       }
       state.retained_text = total
     } else {
-      state.max_temporary = Int::max(state.max_temporary, size)
+      state.max_temporary = Int32::max(state.max_temporary, size)
     }
   }
 }
@@ -576,7 +576,7 @@ fn constructor_control_extent(
 /// path_at reverses its single growable array in place. At most depth+1
 /// borrowed path segments accompany the first Issue/Structure/Abort/Result.
 pub fn program_constructor_failure_extent(
-  source_depth : Int,
+  source_depth : Int32,
 ) -> ProgramConstructorControlExtent? {
   if source_depth < 0 {
     return None

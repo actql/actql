@@ -54,7 +54,7 @@ fn number(value : Double) -> @value.CheckedValue {
 }
 
 ///|
-fn identity(definition : String, key : Int) -> @value.CheckedValue {
+fn identity(definition : String, key : Int32) -> @value.CheckedValue {
   let body = "{\"definition\":\"" +
     definition +
     "\",\"domain\":\"sha256:" +

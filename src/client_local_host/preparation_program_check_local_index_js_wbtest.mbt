@@ -1,10 +1,10 @@
 ///|
 fn registration_local_index_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  ClientProgramCheckPreparation[Array[Int], Unit],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  ClientProgramCheckPreparation[Array[Int32], Unit],
+  Array[Int32],
 ) raise {
   let (parent, owner, input) = registration_pipeline_fixture(current~)
   prepare_program_check_source_pipeline(owner) |> ignore
@@ -83,7 +83,8 @@ test "same parent funds original Local Index metadata and body across both one-s
     assert_true(
       (Ok(prepare_program_check_source_local_index(owner)) catch {
         issue => Err(issue)
-      }) is Err(Capacity(_)),
+      })
+      is Err(Capacity(_)),
     )
     let quote = owner.source_body_quote.unwrap()
     @resources.settle_capacity(parent.ledger, full).unwrap()
@@ -138,7 +139,8 @@ test "same parent funds original Local Index metadata and body across both one-s
     assert_true(
       (Ok(prepare_program_check_source_local_index(owner)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase),
+      })
+      is Err(WrongPhase),
     )
     assert_true(
       @resources.begin_preparation_phase_work64(
@@ -187,8 +189,9 @@ test "Local Index body observes current once and retains metadata when stopped o
       reentry.val += 1
     }
     if (Ok(prepare_program_check_source_local_index(owner)) catch {
-      issue => Err(issue)
-    }) is Err(WrongPhase) {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 2
     }
     if (Ok(take_program_check_source_registration(owner)) catch {

@@ -89,10 +89,10 @@ pub fn prepare_project_mock_write_declarations(
 // existing quote for each selected resource.
 fn project_mock_write_projection_inventory(
   original : RelationRestoreWireGeometry,
-  declarations : Int,
-  contracts : Int,
-  writes : Int,
-  collections : Int,
+  declarations : Int32,
+  contracts : Int32,
+  writes : Int32,
+  collections : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   let nodes = original.nodes.to_int64()
   let count = writes.to_int64()

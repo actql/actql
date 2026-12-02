@@ -1,8 +1,8 @@
 ///|
 priv enum EmitWork {
   Emit(@wire.Cursor)
-  ArrayNext(@wire.Cursor, Int)
-  ObjectNext(@wire.Cursor, Int)
+  ArrayNext(@wire.Cursor, Int32)
+  ObjectNext(@wire.Cursor, Int32)
 }
 
 ///|

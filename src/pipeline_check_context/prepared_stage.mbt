@@ -15,13 +15,13 @@ pub enum PreparedStageIssue {
 /// or the complete Local preparation prefix.
 pub fn check_prepared_local_stage(
   prepared : @stage_results.PreparedLocalSource,
-  index : Int,
+  index : Int32,
   applications : Array[@capacity.ApplicationCoverage],
   selected_policy : @policy.Policy,
-  max_work~ : Int,
-  max_text_bytes~ : Int,
-  proof_owners? : Array[(Int, Int, Int)] = [],
-  input_owners? : Array[(Int, Int, Int, Int)] = [],
+  max_work~ : Int32,
+  max_text_bytes~ : Int32,
+  proof_owners~ : Array[(Int32, Int32, Int32)] = [],
+  input_owners~ : Array[(Int32, Int32, Int32, Int32)] = [],
 ) -> Result[BoundParameters, PreparedStageIssue] {
   if max_work < 0 || max_text_bytes < 0 {
     return Err(InvalidLimits)

@@ -62,7 +62,10 @@ test "JSON data parser bounds duplicate payloads bytes depth and syntax" {
     is Err({ issue: NodeLimit, .. }),
   )
   assert_true(
-    @source_value.parse_json_literal("[[]]", { ..json_literal_limits(), max_depth: 1, })
+    @source_value.parse_json_literal("[[]]", {
+      ..json_literal_limits(),
+      max_depth: 1,
+    })
     is Err({ issue: DepthLimit, .. }),
   )
   assert_true(

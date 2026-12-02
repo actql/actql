@@ -16,16 +16,16 @@ pub(all) enum ClientEffectSourceArtifactIssue {
 pub fn issue_client_effect_local_source_artifact(
   materials : ClientEffectRunMaterials,
   inputs : @strategy.CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   artifact : ClientEffectLocalResultArtifact,
   invocation : @publication.PublicationContract,
   retention : @publication.PublicationContract,
   source_binding_cid : String,
   store_authority_cid : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  before_body? : ((@encode.EncodingConstructionGeometry) -> Bool)? = None,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  before_body~ : ((@encode.EncodingConstructionGeometry) -> Bool)? = None,
 ) -> Result[@publication.PublicationContract, ClientEffectSourceArtifactIssue] {
   let owner = materials.prepared
   if !physical_equal(materials.compilation.owner, owner) ||

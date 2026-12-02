@@ -23,7 +23,8 @@ test "Reach admits nullable Relation starts without replacing typed identities" 
     None,
     limits(),
   ).unwrap()
-  guard @pipeline_typing.step_at(pipeline, 0).unwrap().operation is Traverse(selector~, checked~) else {
+  guard @pipeline_typing.step_at(pipeline, 0).unwrap().operation
+    is Traverse(selector~, checked~) else {
     fail("Reach must reuse the checked traversal owner")
   }
   assert_eq(selector, Some(Input(1)))
@@ -50,13 +51,18 @@ test "Reach selector predicates use common typed expression slots" {
     None,
     limits(),
   ).unwrap()
-  guard @pipeline_typing.step_at(pipeline, 0).unwrap().operation is Traverse(checked~, ..) else {
+  guard @pipeline_typing.step_at(pipeline, 0).unwrap().operation
+    is Traverse(checked~, ..) else {
     fail("Reach must reuse traversal")
   }
   let selector = @graph.traverse_start(checked)
   assert_true(@graph.selector_form(selector) is @graph.NodeWhere)
   assert_true(@graph.selector_predicate(selector) is Some(_))
-  let slots = @pipeline_typing.collect_expression_slots(pipeline, max_work=4, max_slots=1).unwrap()
+  let slots = @pipeline_typing.collect_expression_slots(
+    pipeline,
+    max_work=4,
+    max_slots=1,
+  ).unwrap()
   assert_eq(@pipeline_typing.expression_slot_count(slots), 1)
   assert_eq(
     @pipeline_typing.expression_slot_at(slots, 0).unwrap().consumer,

@@ -1,5 +1,5 @@
 ///|
-fn demand_facts_operand(nullable_type : Int, text : String) -> ParameterValue {
+fn demand_facts_operand(nullable_type : Int32, text : String) -> ParameterValue {
   let kind = if nullable_type == 0 {
     @contract.NumberType
   } else {
@@ -37,7 +37,7 @@ fn demand_facts_of(values : Array[ParameterValue]) -> ComparisonDemandFacts {
     }
     bytes += value_bytes
     nodes += value_nodes
-    bound = Int::max(bound, value_bytes)
+    bound = Int32::max(bound, value_bytes)
     if value is Admitted(@admitted.Null) {
       nulls += 1
     }
@@ -54,11 +54,11 @@ fn demand_facts_of(values : Array[ParameterValue]) -> ComparisonDemandFacts {
 
 ///|
 fn demand_facts_budget(
-  max_value_bytes : Int,
-  work : Int,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  max_value_bytes : Int32,
+  work : Int32,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> NativeValueBudget {
   {
     guards: { max_value_bytes, max_output_rows: 100, },
@@ -104,7 +104,7 @@ fn demand_detail_key(detail : NativeValueIssue) -> String {
 
 ///|
 test "column facts reproduce the ordered comparison demand fold exactly or decline untouched" {
-  let columns : Array[(Int, Array[String])] = [
+  let columns : Array[(Int32, Array[String])] = [
     (0, []),
     (0, ["1", "22", "333"]),
     (0, ["null", "7", "null"]),
@@ -112,7 +112,7 @@ test "column facts reproduce the ordered comparison demand fold exactly or decli
     (1, ["\"a\"", "null", "\"a much longer operand\""]),
     (1, ["\"éé\"", "\"x\""]),
   ]
-  let right_sides : Array[(Int, String)] = [
+  let right_sides : Array[(Int32, String)] = [
     (0, "5"),
     (0, "null"),
     (1, "\"bb\""),
@@ -130,7 +130,7 @@ test "column facts reproduce the ordered comparison demand fold exactly or decli
       let exact_work = facts.rows + 1
       let exact_bytes = facts.bytes + rhs_usage.bytes
       let exact_nodes = facts.nodes + rhs_usage.nodes
-      let ceiling = Int::max(facts.value_bytes_bound, rhs_usage.bytes)
+      let ceiling = Int32::max(facts.value_bytes_bound, rhs_usage.bytes)
       for
         limits in [
           (ceiling, exact_work, exact_bytes, exact_nodes, 1),

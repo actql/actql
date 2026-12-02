@@ -1,8 +1,8 @@
 ///|
 pub(all) struct Limits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
 }
 
 ///|
@@ -473,12 +473,12 @@ pub fn dependencies(w : WireWitness) -> Array[String] {
 }
 
 ///|
-pub fn dependency_count(w : WireWitness) -> Int {
+pub fn dependency_count(w : WireWitness) -> Int32 {
   w.dependencies.length()
 }
 
 ///|
-pub fn witness_operand_count(w : WireWitness) -> Int {
+pub fn witness_operand_count(w : WireWitness) -> Int32 {
   operand_count(w.derivation)
 }
 

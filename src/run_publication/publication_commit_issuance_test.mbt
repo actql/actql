@@ -27,7 +27,11 @@ test "publication request and attempt are issued from admitted intent" {
     "\"result_definition_cid\":\"" +
     @run_publication.publication_contract_identity(first) +
     "\",\"result_name\":\"zeta\"}]"
-  assert_true(@run_publication.publication_contract_json(request).contains(expected_inventory))
+  assert_true(
+    @run_publication.publication_contract_json(request).contains(
+      expected_inventory,
+    ),
+  )
   let attempt = @run_publication.issue_publication_attempt(
     request,
     run,
@@ -86,7 +90,11 @@ test "publication request and attempt are issued from admitted intent" {
     128,
     6,
   ).unwrap()
-  assert_true(@run_publication.publication_contract_json(committing).contains("\"sequence\":1"))
+  assert_true(
+    @run_publication.publication_contract_json(committing).contains(
+      "\"sequence\":1",
+    ),
+  )
   assert_true(
     @run_publication.issue_publication_record(
       attempt,
@@ -135,7 +143,9 @@ fn committed_content_test_index(
     "\",\"committed_at\":\"" +
     committed_at +
     "\"}"
-  @run_publication.seal_publication_contract("public_index_entry", body, 8192, 256, 12).unwrap()
+  @run_publication.seal_publication_contract(
+    "public_index_entry", body, 8192, 256, 12,
+  ).unwrap()
 }
 
 ///|
@@ -152,7 +162,9 @@ test "commit retries cannot relabel final receipt or Result custody" {
     ordering_test_cid("4"),
     "2026-09-18T00:01:00.000Z",
   )
-  assert_true(@run_publication.public_index_same_committed_content(first, retry))
+  assert_true(
+    @run_publication.public_index_same_committed_content(first, retry),
+  )
   assert_true(
     !@run_publication.public_index_same_committed_content(
       first,
@@ -230,7 +242,9 @@ test "publication issuance preserves empty Effect-only inventories and rejects f
 ///|
 test "public index storage key fixes one commit per scoped Run" {
   let (index, _, _) = delivery_test_root()
-  let key = @run_publication.publication_index_storage_key(index, 32768, 256, 16).unwrap()
+  let key = @run_publication.publication_index_storage_key(
+    index, 32768, 256, 16,
+  ).unwrap()
   assert_eq(key.length(), 64)
   assert_eq(
     @run_publication.publication_index_scope_storage_key(
@@ -283,7 +297,10 @@ test "publication preflight fixes the complete immutable inventory" {
     @run_publication.prepare_result_definition(ordering_test_cid("2"), "answer").unwrap(),
   )
   let second = @run_publication.result_definition_contract(
-    @run_publication.prepare_result_definition(ordering_test_cid("2"), "summary").unwrap(),
+    @run_publication.prepare_result_definition(
+      ordering_test_cid("2"),
+      "summary",
+    ).unwrap(),
   )
   let request = @run_publication.issue_publication_request(
     run,

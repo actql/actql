@@ -68,14 +68,14 @@ pub fn with_notion_source_system_contracts(
 }
 
 ///|
-fn notion_row_column_count(binding : NotionDataSourceReadContracts) -> Int {
+fn notion_row_column_count(binding : NotionDataSourceReadContracts) -> Int32 {
   binding.columns.length() + binding.system_columns.length()
 }
 
 ///|
 fn notion_row_column(
   binding : NotionDataSourceReadContracts,
-  index : Int,
+  index : Int32,
 ) -> (String, @contract.Contract) {
   if index < binding.columns.length() {
     let column = binding.columns[index]
@@ -91,7 +91,7 @@ fn admit_notion_system_cell(
   name : String,
   contract : @contract.Contract,
   limits : @admitted.Limits,
-) -> Result[(@admitted.CheckedValue, Int, Int), NotionReadRowIssue] {
+) -> Result[(@admitted.CheckedValue, Int32, Int32), NotionReadRowIssue] {
   guard @decode.open_object(row.original) is Ok(original) else {
     return Err(InvalidSystemField(name))
   }

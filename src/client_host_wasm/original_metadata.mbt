@@ -9,7 +9,7 @@ priv struct StoredInitializationOriginal {
 
 ///|
 priv struct StoredStandardSDKControl {
-  settings_handle : Int
+  settings_handle : Int32
   read_cid : String
   principal : String
   connection : String
@@ -25,8 +25,8 @@ priv struct StoredSDKSettingsCids {
 ///|
 /// Pure original-codec invocation and buffer loans only; never adoption state.
 priv struct StoredOriginalMetadata {
-  mut input : Int
-  kind : Int
+  mut input : Int32
+  kind : Int32
   borrow : Result[@buffers.BufferBorrow, @buffers.BufferIssue]
   slot : @buffers.BufferSlot
   mut invoked : Bool
@@ -34,7 +34,7 @@ priv struct StoredOriginalMetadata {
   mut output_closed : Bool
   mut project : StoredProjectMetadata?
   mut journal_metadata_workspace : @resources.CapacityReservation?
-  first_write_capacity : Int
+  first_write_capacity : Int32
   mut first_settings : @host.ClientLocalJournalSettingsOriginal?
   mut first_settings_workspace : @resources.CapacityReservation?
   mut installation : StoredInitializationOriginal?
@@ -45,18 +45,18 @@ priv struct StoredOriginalMetadata {
 }
 
 ///|
-const JOURNAL_FIRST_WRITE_METADATA_KIND : Int = 9
+const JOURNAL_FIRST_WRITE_METADATA_KIND : Int32 = 9
 
 ///|
-const JOURNAL_FIRST_WRITE_REQUEST_HEADER : Int = 112
+const JOURNAL_FIRST_WRITE_REQUEST_HEADER : Int32 = 112
 
 ///|
-const JOURNAL_FIRST_WRITE_ROWS : Int = 20
+const JOURNAL_FIRST_WRITE_ROWS : Int32 = 20
 
 ///|
 // Existing base, SDK and Effect settings limits, the two custody bodies,
 // epoch/counters and the existing mutation header and coordinate bounds.
-const JOURNAL_FIRST_WRITE_MAX : Int = 6 * 65536 +
+const JOURNAL_FIRST_WRITE_MAX : Int32 = 6 * 65536 +
   7 * 8192 +
   4096 +
   8 +
@@ -64,13 +64,13 @@ const JOURNAL_FIRST_WRITE_MAX : Int = 6 * 65536 +
   JOURNAL_FIRST_WRITE_ROWS * (20 + 2 * 4096)
 
 ///|
-const JOURNAL_EPOCH_METADATA_KIND : Int = 10
+const JOURNAL_EPOCH_METADATA_KIND : Int32 = 10
 
 ///|
-const JOURNAL_EPOCH_REQUEST_HEADER : Int = 52
+const JOURNAL_EPOCH_REQUEST_HEADER : Int32 = 52
 
 ///|
-const JOURNAL_EPOCH_RESPONSE_HEADER : Int = 40
+const JOURNAL_EPOCH_RESPONSE_HEADER : Int32 = 40
 
 ///|
 fn original_metadata_uint(object : @decode.ObjectView, key : String) -> UInt64? {
@@ -161,7 +161,7 @@ fn original_standard_sdk_control(
   input : @decode.ObjectView,
   installation : StoredInitializationOriginal,
   account : @authorization.AdmittedAccountConfiguration,
-) -> Result[StoredStandardSDKControl?, Int] {
+) -> Result[StoredStandardSDKControl?, Int32] {
   guard @decode.lookup(input, "retained_sdk") is Some(retained) else {
     return Ok(None)
   }
@@ -179,7 +179,7 @@ fn original_standard_sdk_control(
         managed_settings_cid: Some(settings_cid),
         sdk_settings_cids: Some(cids),
         ..
-      }
+      },
     ) &&
     settings_cid == installation.settings_cid &&
     required_text(fields, "read") is Some(wire) else {
@@ -357,11 +357,11 @@ fn original_configuration_selection_projection(
 ///|
 pub fn reserve_original_metadata(
   nonce : Int64,
-  input : Int,
-  kind : Int,
-  physical_ticket : Int,
+  input : Int32,
+  kind : Int32,
+  physical_ticket : Int32,
   physical_copy_bytes : Int64,
-) -> Int {
+) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.copies.get(input) is Some((input_slot, physical)) else {
     return -2
@@ -527,8 +527,8 @@ pub fn reserve_original_metadata(
 fn original_journal_first_write_wire(
   value : Instance,
   input : Bytes,
-  capacity : Int,
-) -> Result[(Bytes, StoredOriginalMetadata), Int] {
+  capacity : Int32,
+) -> Result[(Bytes, StoredOriginalMetadata), Int32] {
   let header = JOURNAL_FIRST_WRITE_REQUEST_HEADER
   guard input.length() > header else { return Err(-31) }
   let configuration_bytes = bundle_get_u32(input, 104)
@@ -546,7 +546,7 @@ fn original_journal_first_write_wire(
         output_closed: false,
         installation: Some(installation),
         ..
-      }
+      },
     ) &&
     value.original_metadata.get(bundle_get_u32(input, 36)) is Some(settings) &&
     settings.kind == 4 &&
@@ -602,7 +602,7 @@ fn original_journal_first_write_wire(
 }
 
 ///|
-fn journal_epoch_i64(wire : Bytes, offset : Int) -> Int64 {
+fn journal_epoch_i64(wire : Bytes, offset : Int32) -> Int64 {
   let mut value = 0L
   for index in 0..<8 {
     value = value | (wire[offset + index].to_int64() << (8 * index))
@@ -611,7 +611,7 @@ fn journal_epoch_i64(wire : Bytes, offset : Int) -> Int64 {
 }
 
 ///|
-fn original_journal_epoch_wire(wire : Bytes) -> Result[Bytes, Int] {
+fn original_journal_epoch_wire(wire : Bytes) -> Result[Bytes, Int32] {
   let head = JOURNAL_EPOCH_REQUEST_HEADER
   guard wire.length() > head &&
     wire.length() <= head + @host.client_submission_epoch_custody_body_limit() else {
@@ -657,7 +657,7 @@ fn produce_original_journal_metadata(
   value : Instance,
   record : StoredOriginalMetadata,
   borrow : @buffers.BufferBorrow,
-) -> Int {
+) -> Int32 {
   // The retained transfer is already reserved by the output. Charge the
   // encoding workspace before creating the canonical row and packet.
   let working_bytes = 32768L + 2L * record.first_write_capacity.to_int64()
@@ -666,7 +666,7 @@ fn produce_original_journal_metadata(
     return -4
   }
   record.journal_metadata_workspace = Some(workspace)
-  let result = (fn() -> Int {
+  let result = (fn() -> Int32 {
     guard @buffers.filled_payload_input_bytes(value.pool, borrow) is Some(input) else {
       return -31
     }
@@ -720,7 +720,7 @@ fn produce_original_journal_metadata(
 }
 
 ///|
-pub fn produce_original_metadata(nonce : Int64, handle : Int) -> Int {
+pub fn produce_original_metadata(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.original_metadata.get(handle) is Some(record) else {
     return -2
@@ -1012,7 +1012,7 @@ pub fn produce_original_metadata(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn original_metadata_length(nonce : Int64, handle : Int) -> Int {
+pub fn original_metadata_length(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.original_metadata.get(handle) is Some(record) &&
     record.produced &&
@@ -1026,7 +1026,7 @@ pub fn original_metadata_length(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-pub fn close_original_metadata(nonce : Int64, handle : Int) -> Int {
+pub fn close_original_metadata(nonce : Int64, handle : Int32) -> Int32 {
   guard selected(nonce) is Some(value) &&
     value.original_metadata.get(handle) is Some(record) else {
     return -2

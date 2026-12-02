@@ -1,5 +1,5 @@
 ///|
-fn inventory_views(count : Int) -> Array[RowViewSpec] {
+fn inventory_views(count : Int32) -> Array[RowViewSpec] {
   let views = []
   for index in 0..<count {
     views.push({

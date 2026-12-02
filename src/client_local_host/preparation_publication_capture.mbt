@@ -129,7 +129,7 @@ pub fn prepare_program_capture(
   value.capture = Some(capture)
   guard @publication.capture_construction_layout_facts(plan)
     is Some(
-      (bytes, all_nodes, depth, nodes, results, fields, max_fields, model_count)
+      (bytes, all_nodes, depth, nodes, results, fields, max_fields, model_count),
     ) &&
     publication_capture_constructor_layout(
       bytes,
@@ -204,8 +204,8 @@ pub fn start_program_capture(
 ///|
 pub fn advance_program_capture(
   capture : ClientProgramCapture,
-  quantum : Int,
-) -> Result[(Bool, Int), ClientClosedValuesPreparationIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), ClientClosedValuesPreparationIssue] {
   guard publication_original_body(capture.publication) is Some(_) &&
     capture.publication.capture is Some(original) &&
     physical_equal(original, capture) else {
@@ -265,7 +265,7 @@ pub fn cancel_program_capture(capture : ClientProgramCapture) -> Unit {
 ///|
 pub fn program_capture_limits(
   capture : ClientProgramCapture,
-) -> Result[(Int, Int, Int), ClientClosedValuesPreparationIssue] {
+) -> Result[(Int32, Int32, Int32), ClientClosedValuesPreparationIssue] {
   match refresh_publication_original(capture.publication) {
     Err(issue) => return Err(issue)
     Ok(_) => ()

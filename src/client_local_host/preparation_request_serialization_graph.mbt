@@ -52,9 +52,9 @@ fn[I] reserve_request_domain_graph_construction(
 // The existing parser limits clip this input-derived construction envelope.
 fn serialization_source_free_policy_construction_cost(wire : String) -> Int64? {
   guard wire.length() > 0 && wire.length() <= 1000000 else { return None }
-  let bytes = Int::min(3 * wire.length(), 1000000)
-  let nodes = Int::min(bytes, 100000)
-  guard program_artifact_parse_layout((bytes, nodes, Int::min(nodes, 100)))
+  let bytes = Int32::min(3 * wire.length(), 1000000)
+  let nodes = Int32::min(bytes, 100000)
+  guard program_artifact_parse_layout((bytes, nodes, Int32::min(nodes, 100)))
     is Some(parse) &&
     @execution.compose_preparation_representation([
       parse.value,
@@ -77,17 +77,17 @@ fn serialization_source_free_policy_construction_cost(wire : String) -> Int64? {
 pub fn[I] prepare_request_serialization_graph(
   owner : ClientRequestPreparation[I],
   input : I,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   policy_cid : String,
   policy_wire : String,
-  max_rows : Int,
-  max_bytes : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
   include_results : Bool,
   contracts : ClientInstalledSequenceContracts,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
-  model_occurrence? : @publication_host.ClientInferOccurrence? = None,
+  model_occurrence~ : @publication_host.ClientInferOccurrence? = None,
 ) -> @publication_host.ClientSerializationPlanGraph raise ClientRequestProgramPlanIssue {
   prepare_request_serialization_graph_owned(
     owner,
@@ -111,15 +111,15 @@ pub fn[I] prepare_request_serialization_graph(
 pub fn[I] prepare_request_acquired_serialization_graph(
   owner : ClientRequestPreparation[I],
   input : I,
-  task : Int,
-  step : Int,
-  max_rows : Int,
-  max_bytes : Int,
+  task : Int32,
+  step : Int32,
+  max_rows : Int32,
+  max_bytes : Int32,
   include_results : Bool,
   contracts : ClientInstalledSequenceContracts,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
-  model_occurrence? : @publication_host.ClientInferOccurrence? = None,
+  model_occurrence~ : @publication_host.ClientInferOccurrence? = None,
 ) -> @publication_host.ClientSerializationPlanGraph raise ClientRequestProgramPlanIssue {
   prepare_request_serialization_graph_owned(
     owner,
@@ -141,11 +141,11 @@ pub fn[I] prepare_request_acquired_serialization_graph(
 fn[I] prepare_request_serialization_graph_owned(
   owner : ClientRequestPreparation[I],
   input : I,
-  task : Int,
-  step : Int,
+  task : Int32,
+  step : Int32,
   source_free_policy : (String, String)?,
-  max_rows : Int,
-  max_bytes : Int,
+  max_rows : Int32,
+  max_bytes : Int32,
   include_results : Bool,
   contracts : ClientInstalledSequenceContracts,
   manifests~ : @publication_host.ClientCompilationManifests,

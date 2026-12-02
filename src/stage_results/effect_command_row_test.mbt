@@ -1,5 +1,8 @@
 ///|
-fn command_row_binding(input : String, fields : String) -> @stage_results.EffectCommandInputs {
+fn command_row_binding(
+  input : String,
+  fields : String,
+) -> @stage_results.EffectCommandInputs {
   @stage_results.bind_effect_command_inputs(
     command_input_targets(input, fields, amount_nullable=true),
     command_input_limits(work=2000, nodes=200, text=2000),
@@ -26,16 +29,25 @@ test "Command row selects the original authored member rather than command index
     ),
   )
   for index in 0..<2 {
-    let selected = @stage_results.effect_command_input_for_member(inputs, index, 3)
+    let selected = @stage_results.effect_command_input_for_member(
+        inputs, index, 3,
+      )
       .unwrap()
       .unwrap()
     assert_true(
-      physical_equal(selected, @stage_results.effect_command_input_at(inputs, index).unwrap()),
+      physical_equal(
+        selected,
+        @stage_results.effect_command_input_at(inputs, index).unwrap(),
+      ),
     )
   }
-  assert_true(@stage_results.effect_command_input_for_member(inputs, 0, 2) is Err(WorkLimit))
   assert_true(
-    @stage_results.effect_command_input_for_member(inputs, 2, 3) is Err(InvalidMember),
+    @stage_results.effect_command_input_for_member(inputs, 0, 2)
+    is Err(WorkLimit),
+  )
+  assert_true(
+    @stage_results.effect_command_input_for_member(inputs, 2, 3)
+    is Err(InvalidMember),
   )
 }
 
@@ -197,7 +209,8 @@ test "Command selection retains authored ordinals around Mapping members" {
   }
   for member_index in [0, 2] {
     assert_true(
-      @stage_results.effect_command_input_for_member(inputs, member_index, 3) is Ok(None),
+      @stage_results.effect_command_input_for_member(inputs, member_index, 3)
+      is Ok(None),
     )
   }
 }

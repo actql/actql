@@ -1,5 +1,5 @@
 ///|
-fn installed_values_collision_context(first : Int) -> @query_program.Context {
+fn installed_values_collision_context(first : Int32) -> @query_program.Context {
   let seed = @wire.admit(
     @source.parse_json(
       "{\"as\":\"aql_source_free\",\"values\":{\"schema\":{\"a\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"a\":" +
@@ -26,7 +26,9 @@ fn installed_values_collision_context(first : Int) -> @query_program.Context {
 }
 
 ///|
-fn checked_installed_values_collision(context : @query_program.Context) -> String raise {
+fn checked_installed_values_collision(
+  context : @query_program.Context,
+) -> String raise {
   let program = @query_program.compile_query_script(
     @query.parse_query_script(
       "WITH supplied_rows AS (SELECT a FROM supplied), unit_rows AS (SELECT 7 AS n) SELECT l.a AS a, r.n AS n FROM supplied_rows AS l CROSS JOIN unit_rows AS r",

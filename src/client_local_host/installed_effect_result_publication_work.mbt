@@ -127,8 +127,8 @@ pub fn advance_installed_effect_result_publication(
   expected_plan : ClientInstalledEffectManagedPlan,
   run : @strategy.CapturedEffectRunDAG,
   transformation : @publication_host.CapturedClientResultTransformation,
-  quantum : Int,
-) -> Result[(Bool, Int), ClientInstalledEffectResultPublicationIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), ClientInstalledEffectResultPublicationIssue] {
   guard owner.original is Some(original) && physical_equal(original, owner) else {
     return Err(Operation(ForeignOriginal))
   }

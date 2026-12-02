@@ -47,7 +47,7 @@ fn watermark_owner(
 ///|
 fn execute_watermark(
   owner : @lower.BoundPrepared,
-  max_work? : Int = 100000,
+  max_work~ : Int32 = 100000,
 ) -> Result[CompletedSequence, SequenceRunIssue] raise {
   let sequence = prepared_sequence(owner)
   let generated = prepare_generated_sequence(

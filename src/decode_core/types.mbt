@@ -28,10 +28,10 @@ pub(all) struct Issue {
 ///|
 #derive(Eq, Debug)
 pub(all) struct Limits {
-  max_nodes : Int
-  max_depth : Int
-  max_string_bytes : Int
-  max_total_string_bytes : Int
+  max_nodes : Int32
+  max_depth : Int32
+  max_string_bytes : Int32
+  max_total_string_bytes : Int32
 }
 
 ///|
@@ -45,7 +45,7 @@ pub(all) enum Presence[T] {
 /// An immutable-by-ownership tree handle. No source arrays escape admission.
 struct Cursor {
   tree : Array[OwnedNode]
-  index : Int
+  index : Int32
   usage : AdmissionUsage
   preparation : AdmissionPreparationData
 }
@@ -55,16 +55,16 @@ struct Cursor {
 /// Strings include field names. Depth counts containers, not scalar leaves.
 #derive(Eq, Debug)
 pub(all) struct AdmissionUsage {
-  nodes : Int
-  depth : Int
-  largest_string_bytes : Int
-  total_string_bytes : Int
+  nodes : Int32
+  depth : Int32
+  largest_string_bytes : Int32
+  total_string_bytes : Int32
 }
 
 ///|
 struct ObjectView {
   cursor : Cursor
-  fields : Map[String, Int]
+  fields : Map[String, Int32]
 }
 
 ///|
@@ -80,7 +80,7 @@ pub(all) enum ValueView {
 ///|
 priv enum Edge {
   Root
-  Element(Int)
+  Element(Int32)
   Field(String, @span.Span)
 }
 
@@ -90,7 +90,7 @@ priv enum OwnedValue {
   Bool(Bool)
   Number(Double)
   Text(String)
-  ArrayValue(Array[Int])
+  ArrayValue(Array[Int32])
   ObjectValue(Array[OwnedField])
 }
 
@@ -98,21 +98,21 @@ priv enum OwnedValue {
 priv struct OwnedField {
   key : String
   span : @span.Span
-  index : Int
+  index : Int32
 }
 
 ///|
 priv struct OwnedNode {
   value : OwnedValue
   span : @span.Span
-  parent : Int
+  parent : Int32
   edge : Edge
 }
 
 ///|
 /// Continuations retain only the active input ancestry, not all pending siblings.
 priv enum Work {
-  Visit(@source.Node, Int, Edge, Int)
-  ArrayNext(Array[@source.Node], Int, Int, Int)
-  ObjectNext(Array[@source.Field], Int, Int, Int, @shape.KeyAdmission)
+  Visit(@source.Node, Int32, Edge, Int32)
+  ArrayNext(Array[@source.Node], Int32, Int32, Int32)
+  ObjectNext(Array[@source.Field], Int32, Int32, Int32, @shape.KeyAdmission)
 }

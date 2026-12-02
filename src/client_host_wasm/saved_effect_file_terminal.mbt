@@ -1,13 +1,13 @@
 ///|
-const SAVED_EFFECT_FILE_TERMINAL_KIND : Int = 28
+const SAVED_EFFECT_FILE_TERMINAL_KIND : Int32 = 28
 
 ///|
-const SAVED_EFFECT_FILE_TERMINAL_HEADER : Int = 320
+const SAVED_EFFECT_FILE_TERMINAL_HEADER : Int32 = 320
 
 ///|
 priv struct StoredSavedEffectFileTerminal {
-  parent : Int
-  dispatch : Int
+  parent : Int32
+  dispatch : Int32
   capacity : @resources.CapacityReservation
   original : @host.ClientEffectSavedFileTerminal
   mut successor_attempted : Bool
@@ -18,7 +18,7 @@ fn produce_saved_effect_file_terminal(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Int {
+) -> Int32 {
   guard !record.invoked && !record.output_closed else { return -33 }
   record.invoked = true
   guard saved_effect_decision_parent(
@@ -59,7 +59,7 @@ fn produce_saved_effect_file_terminal(
     peak.val = requested
     true
   }
-  let fund = (bytes : Int, nodes : Int, _) => {
+  let fund = (bytes : Int32, nodes : Int32, _) => {
     guard @host.client_protocol_metadata_construction_bytes(
         bytes,
         nodes.to_int64(),
@@ -144,7 +144,7 @@ fn observe_saved_effect_file_terminal(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Result[Bool, Int] {
+) -> Result[Bool, Int32] {
   guard record.append_plan is EffectFileTerminal(terminal) &&
     value.submissions.get(terminal.parent) is Some(holder) &&
     holder.append_plan is EffectFileResponse(response) &&

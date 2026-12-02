@@ -1,8 +1,8 @@
 ///|
 fn json_page_test(
   wire : String,
-  cursor? : Bool = true,
-  rows? : Int = 4,
+  cursor~ : Bool = true,
+  rows~ : Int32 = 4,
 ) -> Result[RowSourceJsonPage, RowSourceJsonPageIssue] {
   project_row_source_json_page(
     @utf8.encode(wire),

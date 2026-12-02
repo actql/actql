@@ -11,7 +11,7 @@ struct ClientWholeModelOutcomeRecorder {
 pub fn complete_original_whole_model_outcome(
   value : ClientWholeModelOutcomeRecorder,
   port : @execution.InferOutcomePort,
-  task_workspace? : @strategy.TaskOutputWorkspace? = None,
+  task_workspace~ : @strategy.TaskOutputWorkspace? = None,
 ) -> @execution.CompletedOutput? {
   let scope = value.scope
   let selected = scope.plan.occurrence
@@ -108,7 +108,7 @@ priv enum ClientWholeModelTerminal {
 /// The Model outcome receiver owns a different capability.
 struct ClientWholeModelTerminalRecorder {
   scope : ClientInferCallScope
-  step : Int
+  step : Int32
 }
 
 ///|

@@ -4,7 +4,7 @@ struct ParameterValues {
   values : @parameter.BoundValues
   program : @parameters.BoundIndex
   stages : Array[@parameters.BoundIndex]
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -13,7 +13,7 @@ struct ParameterValues {
 pub fn bind_parameter_values(
   usage : DeclarationUsage,
   values : @parameter.BoundValues,
-  max_work~ : Int,
+  max_work~ : Int32,
 ) -> Result[ParameterValues, @parameters.BindingIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -81,12 +81,12 @@ pub fn program_parameter_values(
 ///|
 pub fn stage_parameter_values(
   value : ParameterValues,
-  index : Int,
+  index : Int32,
 ) -> @parameters.BoundIndex? {
   value.stages.get(index)
 }
 
 ///|
-pub fn parameter_work(value : ParameterValues) -> Int {
+pub fn parameter_work(value : ParameterValues) -> Int32 {
   value.work
 }

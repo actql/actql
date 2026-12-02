@@ -4,10 +4,10 @@
 /// supplier, apply permit or acknowledgement of physical Result retirement.
 struct CapturedEffectCommandKeyValidation {
   inputs : CapturedEffectInputs
-  member_index : Int
+  member_index : Int32
   input : CapturedEffectInput
   command : @results.EffectCommandInputBinding
-  local_index : Int
+  local_index : Int32
   original_result : CapturedEffectLocalResult
   mut exported : CapturedEffectLocalResultExport?
   mut field : @schema.Field?
@@ -35,8 +35,8 @@ pub(all) enum CapturedEffectCommandKeyIssue {
 /// evidence nor a caller-selected field name.
 pub fn captured_effect_command_requires_input_key(
   inputs : CapturedEffectInputs,
-  member_index : Int,
-  max_work : Int,
+  member_index : Int32,
+  max_work : Int32,
 ) -> Result[Bool, CapturedEffectCommandKeyIssue] {
   guard captured_effect_input_at(inputs, member_index) is Some(_) else {
     return Err(ForeignOrigin)
@@ -120,13 +120,13 @@ fn captured_effect_command_key_original_retained(
 pub fn start_captured_effect_command_key_validation(
   engine : @bounded.Control,
   inputs : CapturedEffectInputs,
-  member_index : Int,
-  local_index : Int,
+  member_index : Int32,
+  local_index : Int32,
   exported : CapturedEffectLocalResultExport,
-  max_lookup_work : Int,
-  max_work : Int,
-  max_frames : Int,
-  max_entries : Int,
+  max_lookup_work : Int32,
+  max_work : Int32,
+  max_frames : Int32,
+  max_entries : Int32,
 ) -> Result[CapturedEffectCommandKeyValidation, CapturedEffectCommandKeyIssue] {
   guard captured_effect_local_result_export_retained(inputs, exported) &&
     captured_effect_local_result_matches_member(
@@ -233,8 +233,8 @@ pub fn bind_captured_effect_command_key_workspace(
 /// charge or an override of the original cursor's semantic work accounting.
 pub fn step_captured_effect_command_key_validation(
   value : CapturedEffectCommandKeyValidation,
-  quantum : Int,
-) -> Result[(Bool, Int), CapturedEffectCommandKeyIssue] {
+  quantum : Int32,
+) -> Result[(Bool, Int32), CapturedEffectCommandKeyIssue] {
   if quantum <= 0 {
     return Err(Control(@bounded.InvalidQuantum))
   }
@@ -267,7 +267,7 @@ pub fn step_captured_effect_command_key_validation(
     @bounded.ContinueWith(_, work~, ..) | @bounded.Completed(_, work~, ..) => {
       let used = work - value.step_work
       value.step_work = work
-      Ok((false, Int::max(1, used.to_int())))
+      Ok((false, Int32::max(1, used.to_int())))
     }
     @bounded.FailedWith(issue, ..) => Err(Validation(issue))
     @bounded.StoppedWith(reason, ..) => Err(Stopped(reason))
@@ -279,9 +279,9 @@ pub fn step_captured_effect_command_key_validation(
 /// fence after each such callback and after the bounded original traversal.
 pub fn advance_captured_effect_command_key_validation(
   value : CapturedEffectCommandKeyValidation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[
-  @bounded.Observation[Int, @execution.CompletedResultKeyIssue],
+  @bounded.Observation[Int32, @execution.CompletedResultKeyIssue],
   CapturedEffectCommandKeyIssue,
 ] {
   guard value.validation is Some(validation) else {
@@ -331,7 +331,7 @@ pub fn cleanup_captured_effect_command_key_validation(
 pub fn captured_effect_command_key_validation_matches(
   value : CapturedEffectCommandKeyValidation,
   inputs : CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   command : @results.EffectCommandInputBinding,
 ) -> Bool {
   if value.retaining ||
@@ -407,7 +407,7 @@ fn retain_completed_captured_effect_command_key_validation(
 fn captured_effect_optional_command_key_current(
   value : CapturedEffectCommandKeyValidation?,
   inputs : CapturedEffectInputs,
-  member_index : Int,
+  member_index : Int32,
   command : @results.EffectCommandInputBinding?,
 ) -> Bool {
   match command {

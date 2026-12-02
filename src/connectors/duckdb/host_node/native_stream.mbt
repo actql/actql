@@ -8,7 +8,7 @@ struct NativeStreamNodeReceipt {
 #export_name("nativeHostStreamPrepare")
 pub fn native_host_stream_prepare(
   run : NativeNodeRun,
-  max_batch_bytes : Int,
+  max_batch_bytes : Int32,
 ) -> Unit raise NodeHostFailure {
   if !run.stream_owner.val || run.streaming_output {
     raise InvalidCommand
@@ -56,7 +56,7 @@ pub fn native_host_stream_finish(
 #export_name("nativeHostStreamIdentity")
 pub fn native_host_stream_identity(
   token : NativeStreamNodeReceipt,
-) -> (String, Int, Int, Int) {
+) -> (String, Int32, Int32, Int32) {
   @execution.output_stream_identity(token.receipt)
 }
 

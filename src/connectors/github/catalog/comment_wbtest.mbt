@@ -4,7 +4,7 @@ fn comment_limits() -> PageLimits {
 }
 
 ///|
-fn classify(status : Int, body : String) -> CommentOutcome {
+fn classify(status : Int32, body : String) -> CommentOutcome {
   classify_comment_response(
     status,
     headers([]),
@@ -78,7 +78,7 @@ fn subject(type_name : String, id : String, repository : String) -> String {
 }
 
 ///|
-fn repo(id : String, database_id : Int, name : String) -> String {
+fn repo(id : String, database_id : Int32, name : String) -> String {
   "{\"__typename\":\"Repository\",\"id\":\"" +
   id +
   "\",\"databaseId\":" +

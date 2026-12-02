@@ -51,10 +51,10 @@ fn file_query_contract(kind : String, body : Json) -> Json raise {
 
 ///|
 fn file_query_environment(
-  profile? : Bool = true,
-  all? : Bool = false,
-  glob? : Bool = true,
-  native_metadata? : Bool = false,
+  profile~ : Bool = true,
+  all~ : Bool = false,
+  glob~ : Bool = true,
+  native_metadata~ : Bool = false,
 ) -> @check.CheckEnvironment raise {
   let schema_body = @json.parse(
     (
@@ -206,10 +206,10 @@ fn file_query_environment(
 
 ///|
 fn file_query_context(
-  profile? : Bool = true,
-  all? : Bool = false,
-  glob? : Bool = true,
-  native_metadata? : Bool = false,
+  profile~ : Bool = true,
+  all~ : Bool = false,
+  glob~ : Bool = true,
+  native_metadata~ : Bool = false,
 ) -> @query_program.Context raise {
   let catalog = @check.source_catalog_contracts(
     @check.prepare_source_catalog(
@@ -379,7 +379,12 @@ test "LIST_FILES typed empty paths and raw glob remain selector data not unfilte
     is Err(FileListing(UnsupportedSelector)),
   )
   assert_true(
-    @query_program.compile(query, file_query_context(all=true), construction_limits()) is Ok(_),
+    @query_program.compile(
+      query,
+      file_query_context(all=true),
+      construction_limits(),
+    )
+    is Ok(_),
   )
 }
 
@@ -390,21 +395,37 @@ test "LIST_FILES refuses ordinary schema hints absent profiles and incompatible 
     syntax_limits(),
   ).unwrap()
   assert_true(
-    @query_program.compile(query, file_query_context(profile=false), construction_limits())
+    @query_program.compile(
+      query,
+      file_query_context(profile=false),
+      construction_limits(),
+    )
     is Err(FileListing(MissingProfile)),
   )
   assert_true(
-    @query_program.compile(query, file_query_context(glob=false), construction_limits())
+    @query_program.compile(
+      query,
+      file_query_context(glob=false),
+      construction_limits(),
+    )
     is Err(FileListing(UnsupportedSelector)),
   )
   let context = file_query_context()
   assert_true(
-    @query_program.compile(query, { ..context, source_catalog: None, }, construction_limits())
+    @query_program.compile(
+      query,
+      { ..context, source_catalog: None, },
+      construction_limits(),
+    )
     is Err(FileListing(MissingCatalog)),
   )
   let derived = { ..context.inputs[0], source: StepReference, }
   assert_true(
-    @query_program.compile(query, { ..context, inputs: [derived], }, construction_limits())
+    @query_program.compile(
+      query,
+      { ..context, inputs: [derived], },
+      construction_limits(),
+    )
     is Err(FileListing(InstalledSourceRequired)),
   )
   for
@@ -593,7 +614,11 @@ test "compiled LIST_FILES Requests remain valid under their final Program owner"
     ] {
     let context = file_query_context()
     let script = @query.parse_query_script(text, syntax_limits()).unwrap()
-    let program = @query_program.compile_query_script(script, context, construction_limits()).unwrap()
+    let program = @query_program.compile_query_script(
+      script,
+      context,
+      construction_limits(),
+    ).unwrap()
     let checked = file_query_direct_requests(program, context)
     assert_true(!checked.is_empty())
     assert_true(checked.iter().all(result => result is Ok(_)))
@@ -615,7 +640,11 @@ test "LIST_FILES nested CTE and both JOIN inputs keep their own checked selector
       ),
     ] {
     let query = @query.parse_query_script(text, syntax_limits()).unwrap()
-    let program = @query_program.compile_query_script(query, context, construction_limits()).unwrap()
+    let program = @query_program.compile_query_script(
+      query,
+      context,
+      construction_limits(),
+    ).unwrap()
     let declarations = file_query_input_declarations(program)
     assert_eq(declarations.length(), expected.length())
     for index in 0..<expected.length() {

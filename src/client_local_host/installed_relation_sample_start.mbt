@@ -10,9 +10,9 @@ pub(all) enum InstalledRelationSampleStartIssue {
 ///|
 pub(all) enum InstalledRelationSampleEntryCommand {
   PrepareEntry
-  ResumeEntryStep(Int)
-  ResumeEntryTerminal(Int)
-  ResumeEntryBreakpoint(Int)
+  ResumeEntryStep(Int32)
+  ResumeEntryTerminal(Int32)
+  ResumeEntryBreakpoint(Int32)
 }
 
 ///|
@@ -109,7 +109,7 @@ let installed_sample_debug_entry_bytes : Int64 = @execution.preparation_represen
 ).unwrap()
 
 ///|
-fn installed_relation_sample_journal_bytes(bytes : Int) -> Int64? {
+fn installed_relation_sample_journal_bytes(bytes : Int32) -> Int64? {
   guard bytes > 0 &&
     bytes <= 2147483519 &&
     program_artifact_parse_layout((bytes, bytes, bytes)) is Some(parse) &&
@@ -175,9 +175,9 @@ pub fn reserve_installed_relation_sample_start(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   captured : @strategy.CapturedDAG,
-  journal_bytes? : Int = 0,
-  debug_entry? : Bool = false,
-  previous_journal_bytes? : Int = 0,
+  journal_bytes~ : Int32 = 0,
+  debug_entry~ : Bool = false,
+  previous_journal_bytes~ : Int32 = 0,
 ) -> Result[Unit, InstalledRelationSampleStartIssue] {
   if owner.source_free_opening {
     return Err(SampleStartRun(CleanupPending))
@@ -249,7 +249,7 @@ pub fn reserve_installed_relation_sample_start(
     physical_equal(current, holder) else {
     return Err(ForeignSampleStart)
   }
-  owner.sample_start_journal_bytes = Int::max(
+  owner.sample_start_journal_bytes = Int32::max(
     owner.sample_start_journal_bytes,
     journal_bytes,
   )
@@ -267,7 +267,7 @@ pub fn acknowledge_installed_relation_sample_start(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   captured : @strategy.CapturedDAG,
-  revision : Int,
+  revision : Int32,
 ) -> Result[Unit, InstalledRelationSampleStartIssue] {
   if !installed_relation_sample_start_matches(
       owner, prepared, request, compiled, definition, captured,
@@ -438,7 +438,7 @@ pub fn installed_relation_sample_debug_entry_runnable(
   profile : ClientCheckedRelationSampleProfile,
   owner : ClientInstalledManagedRun,
   captured : @strategy.CapturedDAG,
-  start_revision : Int,
+  start_revision : Int32,
 ) -> Result[Bool, InstalledRelationSampleStartIssue] {
   let hooks = match
     installed_debug_task_control(profile, owner, captured, start_revision) {
@@ -458,7 +458,7 @@ fn installed_debug_task_control(
   profile : ClientCheckedRelationSampleProfile,
   owner : ClientInstalledManagedRun,
   captured : @strategy.CapturedDAG,
-  start_revision : Int,
+  start_revision : Int32,
 ) -> Result[
   @strategy.CapturedTaskBoundaryHooks,
   InstalledRelationSampleStartIssue,
@@ -485,8 +485,8 @@ pub fn installed_relation_sample_debug_task_pause(
   profile : ClientCheckedRelationSampleProfile,
   owner : ClientInstalledManagedRun,
   captured : @strategy.CapturedDAG,
-  start_revision : Int,
-) -> Result[(Int, String, String, Int), InstalledRelationSampleStartIssue] {
+  start_revision : Int32,
+) -> Result[(Int32, String, String, Int32), InstalledRelationSampleStartIssue] {
   let hooks = match
     installed_debug_task_control(profile, owner, captured, start_revision) {
     Ok(value) => value
@@ -529,14 +529,14 @@ pub fn installed_relation_sample_debug_next_input(
   profile : ClientCheckedRelationSampleProfile,
   owner : ClientInstalledManagedRun,
   captured : @strategy.CapturedDAG,
-  start_revision : Int,
-  control_revision : Int,
-  pause_generation : Int,
+  start_revision : Int32,
+  control_revision : Int32,
+  pause_generation : Int32,
   next_step_id : String,
-  input : Int,
-  max_work : Int,
+  input : Int32,
+  max_work : Int32,
 ) -> Result[
-  (String, String, String, Int, Int)?,
+  (String, String, String, Int32, Int32)?,
   InstalledRelationSampleNextInputIssue,
 ] {
   let hooks = match
@@ -581,12 +581,12 @@ pub fn visit_installed_relation_sample_debug_next_inputs(
   profile : ClientCheckedRelationSampleProfile,
   owner : ClientInstalledManagedRun,
   captured : @strategy.CapturedDAG,
-  start_revision : Int,
-  control_revision : Int,
-  pause_generation : Int,
+  start_revision : Int32,
+  control_revision : Int32,
+  pause_generation : Int32,
   next_step_id : String,
-  max_work : Int,
-  visit : (Int, String, String, String, Int, Int) -> Bool,
+  max_work : Int32,
+  visit : (Int32, String, String, String, Int32, Int32) -> Bool,
 ) -> Result[Unit, InstalledRelationSampleNextInputIssue] {
   let hooks = match
     installed_debug_task_control(profile, owner, captured, start_revision) {
@@ -668,11 +668,11 @@ pub fn resume_installed_relation_sample_debug_task(
   account : @authorization.AdmittedAccountConfiguration,
   principal : String,
   connection : String,
-  start_revision : Int,
-  control_revision : Int,
+  start_revision : Int32,
+  control_revision : Int32,
   step_id : String,
   next_step_id : String,
-  committed_generation : Int,
+  committed_generation : Int32,
   step : Bool,
 ) -> Result[Unit, InstalledRelationSampleStartIssue] {
   let boundary = installed_relation_sample_debug_task_pause(
@@ -713,12 +713,12 @@ pub fn visit_installed_relation_sample_breakpoint_targets(
   account : @authorization.AdmittedAccountConfiguration,
   principal : String,
   connection : String,
-  start_revision : Int,
-  control_revision : Int,
-  committed_generation : Int,
+  start_revision : Int32,
+  control_revision : Int32,
+  committed_generation : Int32,
   next_step_id : String,
   logical_map_cid : String,
-  max_work : Int,
+  max_work : Int32,
   visit : (String) -> Bool,
 ) -> Result[Unit, InstalledRelationSampleStartIssue] {
   if profile.logical_map_cid != logical_map_cid {
@@ -764,11 +764,11 @@ pub fn continue_installed_relation_sample_debug_to_breakpoint(
   account : @authorization.AdmittedAccountConfiguration,
   principal : String,
   connection : String,
-  start_revision : Int,
-  control_revision : Int,
+  start_revision : Int32,
+  control_revision : Int32,
   step_id : String,
   next_step_id : String,
-  committed_generation : Int,
+  committed_generation : Int32,
   logical_map_cid : String,
   before_step_ids : ReadOnlyArray[String],
   acknowledge : (String) -> Bool,
@@ -880,7 +880,7 @@ fn advance_installed_relation_sample_control(
   principal : String,
   connection : String,
   command : @strategy.CapturedTaskControlCommand,
-  expected_revision? : Int = 0,
+  expected_revision~ : Int32 = 0,
   acknowledge_breakpoint? : () -> Bool,
 ) -> Result[Unit, InstalledRelationSampleStartIssue] {
   let subject = @publication.publication_contract_identity(profile.definition)

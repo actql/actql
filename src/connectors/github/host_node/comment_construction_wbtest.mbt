@@ -1,5 +1,5 @@
 ///|
-extern "js" fn original_node_http_header_bound() -> Int =
+extern "js" fn original_node_http_header_bound() -> Int32 =
   #|() => process.getBuiltinModule('node:http').maxHeaderSize
 
 ///|

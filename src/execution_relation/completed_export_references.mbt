@@ -16,8 +16,8 @@ priv struct CompletedExportReferences {
 /// this read neither reissues a Reference nor admits byte acquisition.
 pub fn completed_relation_export_content_reference(
   value : CompletedRelationExportReceipt,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.ReferenceValue? {
   guard value.rows.source is Some(source) &&
     completed_output_available(source) &&
@@ -44,8 +44,8 @@ pub fn completed_relation_export_content_reference(
 /// is not current byte availability, read permission or retained Ref custody.
 pub fn completed_relation_export_content_reference_cids(
   value : CompletedRelationExportReceipt,
-  max_references : Int,
-  max_work : Int,
+  max_references : Int32,
+  max_work : Int32,
 ) -> Result[Array[String], CompletedExportIssue] {
   completed_export_content_reference_cids(value.rows, max_references, max_work)
 }
@@ -53,8 +53,8 @@ pub fn completed_relation_export_content_reference_cids(
 ///|
 fn completed_export_content_reference_cids(
   value : CompletedOutputExportReceipt,
-  max_references : Int,
-  max_work : Int,
+  max_references : Int32,
+  max_work : Int32,
 ) -> Result[Array[String], CompletedExportIssue] {
   if max_references < 0 || max_work < 1 {
     return Err(Wire(InvalidLimits))
@@ -112,8 +112,8 @@ fn completed_export_content_reference_cids(
 /// same per-cell inventory. Reading it never creates another Reference.
 fn original_export_content_reference(
   references : CompletedExportReferences,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
 ) -> @admitted.ReferenceValue? {
   guard references.complete &&
     !references.revoked &&
@@ -145,10 +145,10 @@ fn original_export_content_reference(
 /// interprets a caller's row/Reference envelope.
 pub fn completed_relation_export_content_field(
   value : CompletedRelationExportReceipt,
-  row : Int,
+  row : Int32,
   field : @schema.Field,
-  max_fields : Int,
-  max_work : Int,
+  max_fields : Int32,
+  max_work : Int32,
 ) -> Result[@admitted.ReferenceValue, CompletedExportIssue] {
   original_export_content_field(
     value.fields,
@@ -163,11 +163,11 @@ pub fn completed_relation_export_content_field(
 ///|
 fn original_export_content_field(
   names : Array[String],
-  row : Int,
+  row : Int32,
   field : @schema.Field,
-  max_fields : Int,
-  max_work : Int,
-  read : (Int) -> @admitted.ReferenceValue?,
+  max_fields : Int32,
+  max_work : Int32,
+  read : (Int32) -> @admitted.ReferenceValue?,
 ) -> Result[@admitted.ReferenceValue, CompletedExportIssue] {
   if row < 0 || max_fields < 0 || max_work < 0 {
     return Err(Admission(InvalidCaptureLimits))
@@ -207,10 +207,10 @@ fn original_export_content_field(
 /// as the actual export does. Workspace refusal stops this preparation.
 pub fn completed_export_reference_capacity(
   schema : @schema.Schema,
-  rows : Int,
-  max_schema_nodes : Int,
+  rows : Int32,
+  max_schema_nodes : Int32,
   limits : ValueLimits,
-  reserve_pending : (Int) -> Bool,
+  reserve_pending : (Int32) -> Bool,
 ) -> ExecutionCapacity? {
   let funded = Ref(true)
   let reference_free = managed_schema_reference_free(
@@ -239,8 +239,8 @@ pub fn completed_export_reference_capacity(
 // borrowed. Each appending cursor has first measured its Reference as a
 // value node, and every row, cell and Reference push spends a structural slot.
 fn completed_export_reference_array_capacity(
-  rows : Int,
-  columns : Int,
+  rows : Int32,
+  columns : Int32,
   limits : ValueLimits,
 ) -> ExecutionCapacity? {
   guard rows >= 0 &&
@@ -296,7 +296,7 @@ fn prepare_completed_export_references(
 ///|
 fn advance_completed_export_reference_reclamation(
   value : CompletedExportReferences,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool {
   if !value.revoked || quantum <= 0 {
     return false
@@ -334,8 +334,8 @@ fn advance_completed_export_reference_reclamation(
 /// the temporary immutable authority view used by its existing reissuer.
 fn completed_export_reference_row(
   value : CompletedExportReferences,
-  row : Int,
-  max_nodes : Int,
+  row : Int32,
+  max_nodes : Int32,
 ) -> Array[Array[@admitted.ReferenceValue]]? {
   if !value.complete || value.revoked || max_nodes < 0 {
     return None
@@ -365,7 +365,7 @@ fn completed_export_reference_row(
 /// driven before its existing owner may return the retained allowance.
 pub fn advance_cancel_completed_output_export(
   value : CompletedOutputExport,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool {
   cancel_completed_output_export(value)
   if value.reading {
@@ -381,7 +381,7 @@ pub fn advance_cancel_completed_output_export(
 ///|
 pub fn advance_cancel_completed_export_receipt(
   value : CompletedOutputExportReceipt,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool {
   cancel_completed_export_receipt(value)
   if value.binding {
@@ -400,7 +400,7 @@ pub fn advance_cancel_completed_export_receipt(
 /// release, which remains a separate obligation of its existing Store owner.
 pub fn advance_retained_output_reference_reclamation(
   material : RetainedOutputMaterial,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool {
   match material.references {
     None => true

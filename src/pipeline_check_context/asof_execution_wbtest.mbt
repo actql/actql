@@ -164,7 +164,7 @@ test "asof execution retains clocks identity selection and generated order indep
                   is @pipeline.AsOfRequirement(
                     ResolveSearchWork
                     | ResolveOutputLimit
-                    | ResolveTeaProfile
+                    | ResolveTeaProfile,
                   ),
                 )
               }

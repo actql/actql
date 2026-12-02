@@ -141,14 +141,14 @@ pub fn client_native_product_census(
 ///|
 pub fn client_native_product_census_count(
   value : ClientNativeProductCensus,
-) -> Int {
+) -> Int32 {
   value.members.length()
 }
 
 ///|
 pub fn client_native_product_census_at(
   value : ClientNativeProductCensus,
-  index : Int,
+  index : Int32,
 ) -> ClientNativeProductCensusMember? {
   value.members.get(index)
 }

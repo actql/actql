@@ -2,14 +2,14 @@
 /// The static ceilings of the Local files and contents views. Physical read
 /// and transfer limits stay on the owning Source read.
 pub(all) struct LocalFileSourceDeclarationLimits {
-  max_files : Int
-  max_entries : Int
-  max_pages : Int
-  max_attempts : Int
-  max_listing_bytes : Int
-  max_duration_ms : Int
-  max_path_bytes : Int
-  max_page_bytes : Int
+  max_files : Int32
+  max_entries : Int32
+  max_pages : Int32
+  max_attempts : Int32
+  max_listing_bytes : Int32
+  max_duration_ms : Int32
+  max_path_bytes : Int32
+  max_page_bytes : Int32
 }
 
 ///|
@@ -159,7 +159,7 @@ fn local_file_source_specification_peak(
 // acquisition defaults, source-view seal, and two evidence writers.
 // CSV declares neither a custom acquisition nor a resource identity.
 fn local_file_csv_declaration_inventory(
-  count : Int,
+  count : Int32,
 ) -> @execution.PreparationRepresentationUnits? {
   let views = count.to_int64() + 2L
   let terms = 36L * count.to_int64()
@@ -411,7 +411,7 @@ pub struct PreparedLocalFileSourceDeclaration {
   priv scope : String
   priv version : String
   priv csv_inventory : @execution.PreparationRepresentationUnits?
-  priv csv_classification : (Int, @environment.DataClassification)?
+  priv csv_classification : (Int32, @environment.DataClassification)?
   priv mut issued : Bool
 }
 
@@ -420,7 +420,7 @@ fn valid_local_file_source_declaration_selection(
   connection : String,
   root : String,
   selected : LocalFileSourceDeclarationLimits,
-  csv_count : Int,
+  csv_count : Int32,
 ) -> Bool {
   valid_connector_id(connection) &&
   root.has_prefix("/") &&
@@ -447,7 +447,7 @@ pub fn local_file_source_specification_construction_capacity(
   connection : String,
   root : String,
   selected : LocalFileSourceDeclarationLimits,
-  csv_count : Int,
+  csv_count : Int32,
 ) -> Result[Int64, RowHostIssue] {
   guard valid_local_file_source_declaration_selection(
       connection, root, selected, csv_count,
@@ -475,7 +475,7 @@ pub fn prepare_local_file_source_declaration(
   content_version : Bool,
   selected : LocalFileSourceDeclarationLimits,
   csv_views : Array[RowRelationViewSpec],
-  csv_classification? : (Int, @environment.DataClassification)? = None,
+  csv_classification~ : (Int32, @environment.DataClassification)? = None,
 ) -> Result[PreparedLocalFileSourceDeclaration, RowHostIssue] {
   let csv_count = csv_views.length()
   guard valid_local_file_source_declaration_selection(

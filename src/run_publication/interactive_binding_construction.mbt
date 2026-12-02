@@ -8,22 +8,22 @@
 pub(all) struct InteractiveLogicalMapBindingConstruction {
   owner : @shape.CollectionConstructionExtent
   owned_utf16_units : Int64
-  steps : Int
-  ports : Int
-  outputs : Int
-  max_ports_per_step : Int
-  max_coordinate_units : Int
+  steps : Int32
+  ports : Int32
+  outputs : Int32
+  max_ports_per_step : Int32
+  max_coordinate_units : Int32
   coordinate_retained_units : Int64
   port_body_concat_units : Int64
-  step_key : (Int, Int, Int)
-  step_key_preimage_fields : Int
-  port_body : (Int, Int, Int)
-  port_complete : (Int, Int, Int)
+  step_key : (Int32, Int32, Int32)
+  step_key_preimage_fields : Int32
+  port_body : (Int32, Int32, Int32)
+  port_complete : (Int32, Int32, Int32)
 }
 
 ///|
 // Division toward zero also handles Int64::MIN without negating/overflowing.
-fn interactive_binding_decimal_units(value : Int64) -> Int {
+fn interactive_binding_decimal_units(value : Int64) -> Int32 {
   let mut n = value
   let mut count = if n < 0L { 1 } else { 0 }
   while n != 0L {
@@ -42,9 +42,9 @@ fn interactive_binding_decimal_units(value : Int64) -> Int {
 // parts are module-owned; sum each newly constructed prefix, not a guessed
 // whole-body multiplier. Includes the final body; decimal text is separate.
 fn interactive_binding_port_text(
-  role_units : Int,
-  digits : Int,
-) -> (Int, Int64) {
+  role_units : Int32,
+  digits : Int32,
+) -> (Int32, Int64) {
   let mut prefix = "{\"version\":\"actql-logical-port-key/0.1\",\"compiled_plan_cid\":\"".length()
   let mut copies = 0L
   prefix += 71
@@ -77,9 +77,9 @@ fn interactive_binding_port_text(
 pub fn interactive_logical_map_binding_construction(
   map : RunEvidenceValue,
   plan : PublicationContract,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> InteractiveLogicalMapBindingConstruction? {
   if map.name != "logical_map" ||
     plan.name != "compiled_plan" ||
@@ -134,13 +134,13 @@ pub fn interactive_logical_map_binding_construction(
       interactive_binding_decimal_units(stage) +
       coordinate +
       interactive_binding_decimal_units(ordinal)
-    step_bytes = Int::max(step_bytes, key_bytes)
+    step_bytes = Int32::max(step_bytes, key_bytes)
     let count = @json.array_count(ports)
     ports_total += count.to_int64()
     if ports_total + step_count.to_int64() > max_nodes.to_int64() {
       return None
     }
-    max_ports = Int::max(max_ports, count)
+    max_ports = Int32::max(max_ports, count)
     let mut coordinate_units = 0L
     for j in 0..<count {
       guard @json.array_at(ports, j) is Some(port) &&
@@ -151,12 +151,12 @@ pub fn interactive_logical_map_binding_construction(
       let digits = interactive_binding_decimal_units(ordinal)
       let coord = role.length() + 1 + digits
       coordinate_units += coord.to_int64()
-      max_coordinate = Int::max(max_coordinate, coord)
+      max_coordinate = Int32::max(max_coordinate, coord)
       let (body, prefixes) = interactive_binding_port_text(
         role.length(),
         digits,
       )
-      port_bytes = Int::max(port_bytes, body)
+      port_bytes = Int32::max(port_bytes, body)
       // Two ordinal.to_string calls; role+":" and complete coordinate.
       concat_peak = Int64::max(
         concat_peak,
@@ -265,8 +265,8 @@ pub fn interactive_logical_map_binding_construction(
 ///|
 let interactive_binding_scanner_inventory : (
   @shape.CollectionConstructionExtent,
-  Int,
-  Int,
+  Int32,
+  Int32,
 ) = {
   let quote = @shape.collection_construction_quotation_extent()
   (
@@ -303,8 +303,8 @@ let interactive_binding_scanner_inventory : (
 /// text, permission, pricing, resource reservation, or allocator grant lives here.
 pub fn interactive_logical_map_binding_scanner_controls() -> (
   @shape.CollectionConstructionExtent,
-  Int,
-  Int,
+  Int32,
+  Int32,
 ) {
   interactive_binding_scanner_inventory
 }

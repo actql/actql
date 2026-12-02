@@ -108,7 +108,7 @@ fn relation_file_tuple_key_valid(
 ///|
 fn file_write_key(
   cursor : @decode.Cursor,
-  max_fields : Int,
+  max_fields : Int32,
 ) -> (String, Array[String]?)? {
   if @decode.text(cursor) is Ok(identity) {
     return Some((identity, None))

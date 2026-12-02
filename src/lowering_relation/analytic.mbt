@@ -49,8 +49,8 @@ struct PreparedAnalytic {
   retained_position_order : Bool
   frame : PreparedRowsFrame?
   calls : Array[PreparedAnalyticCall]
-  name_bytes : Int
-  entries : Int
+  name_bytes : Int32
+  entries : Int32
 }
 
 ///|
@@ -61,16 +61,16 @@ pub(all) enum AnalyticIssue {
   AnalyticExpressionFailure(ExpressionIssue)
   MissingAnalyticParameter(String)
   InvalidAnalyticParameter(String)
-  InvalidAnalyticCall(Int)
+  InvalidAnalyticCall(Int32)
   AnalyticAggregateFailure(GroupIssue)
 }
 
 ///|
 pub fn prepare_analytic(
   owner : BoundPrepared,
-  step_index : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  step_index : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   limits : ExpressionLimits,
 ) -> Result[(PreparedAnalytic, ExpressionLimits), AnalyticIssue] {
   if max_entries < 0 ||
@@ -100,7 +100,7 @@ pub fn prepare_analytic(
     true
   }
   let mut remaining = limits
-  let lower = fn(index : Int) -> Result[Expression, AnalyticIssue] {
+  let lower = fn(index : Int32) -> Result[Expression, AnalyticIssue] {
     let (expression, usage) = match
       lower_expression_measured(owner, step_index, index, remaining) {
       Ok(value) => value
@@ -308,7 +308,7 @@ pub fn prepare_analytic(
         }
       @relation.Aggregate(aggregate) => {
         let aggregate_lower = fn(
-          index : Int,
+          index : Int32,
         ) -> Result[Expression, GroupIssue] {
           match lower(index) {
             Ok(value) => Ok(value)
@@ -468,27 +468,27 @@ pub fn analytic_output_schema(value : PreparedAnalytic) -> @schema.Schema {
 }
 
 ///|
-pub fn analytic_partition_count(value : PreparedAnalytic) -> Int {
+pub fn analytic_partition_count(value : PreparedAnalytic) -> Int32 {
   value.partition.length()
 }
 
 ///|
 pub fn analytic_partition_at(
   value : PreparedAnalytic,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   value.partition.get(index)
 }
 
 ///|
-pub fn analytic_peer_term_count(value : PreparedAnalytic) -> Int {
+pub fn analytic_peer_term_count(value : PreparedAnalytic) -> Int32 {
   value.peer_order.length()
 }
 
 ///|
 pub fn analytic_peer_term_at(
   value : PreparedAnalytic,
-  index : Int,
+  index : Int32,
 ) -> (@schema.FieldName, Bool, Bool)? {
   value.peer_order
   .get(index)
@@ -496,14 +496,14 @@ pub fn analytic_peer_term_at(
 }
 
 ///|
-pub fn analytic_position_term_count(value : PreparedAnalytic) -> Int {
+pub fn analytic_position_term_count(value : PreparedAnalytic) -> Int32 {
   value.peer_order.length() + value.position_completion.length()
 }
 
 ///|
 pub fn analytic_position_term_at(
   value : PreparedAnalytic,
-  index : Int,
+  index : Int32,
 ) -> (@schema.FieldName, Bool, Bool)? {
   if index < 0 {
     None
@@ -537,14 +537,14 @@ pub fn prepared_frame_end(value : PreparedRowsFrame) -> PreparedFrameBoundary {
 }
 
 ///|
-pub fn analytic_call_count(value : PreparedAnalytic) -> Int {
+pub fn analytic_call_count(value : PreparedAnalytic) -> Int32 {
   value.calls.length()
 }
 
 ///|
 pub fn analytic_call_at(
   value : PreparedAnalytic,
-  index : Int,
+  index : Int32,
 ) -> PreparedAnalyticCall? {
   value.calls.get(index)
 }
@@ -583,12 +583,12 @@ pub fn analytic_requires_expression_context(value : PreparedAnalytic) -> Bool {
 }
 
 ///|
-pub fn analytic_name_bytes(value : PreparedAnalytic) -> Int {
+pub fn analytic_name_bytes(value : PreparedAnalytic) -> Int32 {
   value.name_bytes
 }
 
 ///|
-pub fn analytic_entry_count(value : PreparedAnalytic) -> Int {
+pub fn analytic_entry_count(value : PreparedAnalytic) -> Int32 {
   value.entries
 }
 

@@ -2,7 +2,7 @@
 pub enum EnvironmentIssue {
   InvalidLimits
   BudgetExceeded
-  ForeignEnvironment(Int)
+  ForeignEnvironment(Int32)
   Snapshots(SnapshotIssue)
   Scores(String, @vector_checks.Issue)
   InputEvidence(String, @pipeline.Issue)
@@ -64,7 +64,7 @@ pub fn reconcile_environment(
   }
   work -= prepared.entries.length() + snapshot_count(checked)
   let registrations = []
-  let positions : Map[String, Int] = Map([])
+  let positions : Map[String, Int32] = Map([])
   let score_snapshots = Array::make(prepared.entries.length(), None)
   for i in 0..<prepared.entries.length() {
     let entry = reconciled_input_at(checked, i).unwrap()
@@ -132,7 +132,7 @@ pub fn reconcile_environment(
 /// Declaration index, not snapshot order. Retains source membership and meaning.
 pub fn environment_score_snapshot_at(
   value : EnvironmentInputs,
-  index : Int,
+  index : Int32,
 ) -> @snapshot.Snapshot? {
   value.score_snapshots.get(index).bind(value => value)
 }
@@ -156,7 +156,7 @@ pub fn environment_usage(v : EnvironmentInputs) -> Usage {
 /// Positions correspond to snapshot_binding_at(environment_assertions(v), i).
 pub fn environment_snapshot_at(
   v : EnvironmentInputs,
-  i : Int,
+  i : Int32,
 ) -> @snapshot.EnvironmentSnapshot? {
   v.members.get(i)
 }

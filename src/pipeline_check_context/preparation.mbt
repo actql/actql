@@ -2,14 +2,14 @@
 /// Independent accounting dimensions; none is a physical heap ceiling.
 #derive(Eq, Debug)
 pub(all) struct PreparationBudget {
-  work : Int
-  text_bytes : Int
-  source_value_nodes : Int
-  source_comparison_pairs : Int
-  policy_nodes : Int
-  local_input_nodes : Int
-  pattern_ast_bytes : Int
-  pattern_ast_nodes : Int
+  work : Int32
+  text_bytes : Int32
+  source_value_nodes : Int32
+  source_comparison_pairs : Int32
+  policy_nodes : Int32
+  local_input_nodes : Int32
+  pattern_ast_bytes : Int32
+  pattern_ast_nodes : Int32
 }
 
 ///|

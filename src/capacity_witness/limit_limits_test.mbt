@@ -49,15 +49,23 @@ test "limit admission enforces complete artifact node and depth budgets" {
     let bytes = @utf8.encode(body)
     let caps = { ..limit_caps(), max_nodes: nodes, max_depth: depth, }
     assert_eq(
-      @capacity_witness.limit_enforcement(@capacity_witness.admit_limit(bytes, id, claims, caps).unwrap()),
+      @capacity_witness.limit_enforcement(
+        @capacity_witness.admit_limit(bytes, id, claims, caps).unwrap(),
+      ),
       mode,
     )
     assert_eq(
-      @capacity_witness.admit_limit(bytes, id, claims, { ..caps, max_nodes: nodes - 1, }).unwrap_err(),
+      @capacity_witness.admit_limit(bytes, id, claims, {
+        ..caps,
+        max_nodes: nodes - 1,
+      }).unwrap_err(),
       BudgetExceeded,
     )
     assert_eq(
-      @capacity_witness.admit_limit(bytes, id, claims, { ..caps, max_depth: depth - 1, }).unwrap_err(),
+      @capacity_witness.admit_limit(bytes, id, claims, {
+        ..caps,
+        max_depth: depth - 1,
+      }).unwrap_err(),
       BudgetExceeded,
     )
     let invalid : Array[@capacity_witness.LimitLimits] = [

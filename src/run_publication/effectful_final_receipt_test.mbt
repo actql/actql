@@ -12,10 +12,12 @@ fn final_test_receipt_field(
 ///|
 fn final_test_source_artifact(
   chain : CapturedRunTestChain,
-  table? : Bool = false,
+  table~ : Bool = false,
 ) -> @run_publication.PublicationContract {
   let source = chain.artifact
-  let value = captured_test_value(@run_publication.publication_contract_json(source))
+  let value = captured_test_value(
+    @run_publication.publication_contract_json(source),
+  )
   let body = "{\"version\":\"actql-effect-source-artifact/0.1\"," +
     (if table { "\"source_table_input\"" } else { "\"source_result\"" }) +
     ":\"rows\",\"source_binding_cid\":\"" +
@@ -34,14 +36,16 @@ fn final_test_source_artifact(
     "\",\"effective_retention_policy_cid\":\"" +
     final_test_receipt_field(value, "effective_retention_policy_cid") +
     "\",\"provenance_evidence_cids\":[]}"
-  @run_publication.seal_publication_contract("effect_source_artifact", body, 65536, 4096, 32).unwrap()
+  @run_publication.seal_publication_contract(
+    "effect_source_artifact", body, 65536, 4096, 32,
+  ).unwrap()
 }
 
 ///|
 fn final_test_source(
   chain : CapturedRunTestChain,
   preview : @run_publication.EffectPreviewIdentity,
-  table? : Bool = false,
+  table~ : Bool = false,
 ) -> @run_publication.CapturedEffectSourceArtifact {
   @run_publication.admit_captured_effect_source_artifact(
     preview,
@@ -67,7 +71,7 @@ fn final_test_local_wire(body : String) -> String {
 fn final_test_local_source(
   chain : CapturedRunTestChain,
   source : @run_publication.CapturedEffectSourceArtifact,
-  table? : Bool = false,
+  table~ : Bool = false,
 ) -> @run_publication.CapturedLocalEffectSourceEvidence {
   let unit_cid = ordering_test_cid("1")
   let definition = final_test_local_wire(
@@ -104,7 +108,9 @@ fn final_test_local_source(
     captured_test_value(invocation),
     "self_cid",
   )
-  let result = captured_test_value(@run_publication.publication_contract_json(chain.artifact))
+  let result = captured_test_value(
+    @run_publication.publication_contract_json(chain.artifact),
+  )
   let evidence = @run_publication.issue_local_result_occurrence_evidence(
     definition_cid,
     final_test_receipt_field(result, "logical_result_cid"),
@@ -159,9 +165,9 @@ fn final_test_preview_wire(
   chain : CapturedRunTestChain,
   member_cid : String,
   preview_cid : String,
-  plan? : Bool = true,
-  artifact_cid? : String? = None,
-  table? : Bool = false,
+  plan~ : Bool = true,
+  artifact_cid~ : String? = None,
+  table~ : Bool = false,
 ) -> String {
   let receipt = @run_publication.publication_contract_json(chain.receipt)
   let value = captured_test_value(receipt)
@@ -198,7 +204,9 @@ fn final_test_preview_wire(
     (if table { "\"source_table_input\"" } else { "\"source_result\"" }) +
     ":\"rows\",\"result_artifact_cid\":\"" +
     artifact_cid.unwrap_or(
-      @run_publication.publication_contract_identity(final_test_source_artifact(chain, table~)),
+      @run_publication.publication_contract_identity(
+        final_test_source_artifact(chain, table~),
+      ),
     ) +
     "\",\"preview_strength\":\"full_diff\",\"source_binding_cid\":\"" +
     cid +
@@ -230,9 +238,9 @@ fn final_test_preview_wire(
 ///|
 fn final_test_preview(
   chain : CapturedRunTestChain,
-  plan? : Bool = true,
-  artifact_cid? : String? = None,
-  table? : Bool = false,
+  plan~ : Bool = true,
+  artifact_cid~ : String? = None,
+  table~ : Bool = false,
 ) -> @run_publication.EffectPreviewIdentity {
   let placeholder = ordering_test_cid("a")
   let (_, members) = match
@@ -328,7 +336,9 @@ fn final_test_captured_with_plan_inventory(
     4096,
     32,
   ).unwrap()
-  let value = captured_test_value(@run_publication.publication_contract_json(effect_free))
+  let value = captured_test_value(
+    @run_publication.publication_contract_json(effect_free),
+  )
   let context = @json.object_field(value, "effect_context").unwrap()
   let context_body = @json.object_without_field(context, "effect_context_cid").unwrap()
   let context_body_wire = captured_test_wire(context_body)
@@ -341,7 +351,9 @@ fn final_test_captured_with_plan_inventory(
     .replace(
       old="\"effect_source_artifacts\":{}",
       new="\"effect_source_artifacts\":{\"WriteOne\":" +
-        @run_publication.publication_contract_json(final_test_source_artifact(chain)) +
+        @run_publication.publication_contract_json(
+          final_test_source_artifact(chain),
+        ) +
         "}",
     )
     .replace(
@@ -382,13 +394,15 @@ fn final_test_captured_with_plan_inventory(
     old=captured_test_wire(context),
     new=effect_context,
   )
-  @run_publication.seal_publication_contract("captured_run", final_body, 65536, 4096, 32).unwrap()
+  @run_publication.seal_publication_contract(
+    "captured_run", final_body, 65536, 4096, 32,
+  ).unwrap()
 }
 
 ///|
 fn final_test_captured(
   chain : CapturedRunTestChain,
-  table? : Bool = false,
+  table~ : Bool = false,
 ) -> @run_publication.PublicationContract {
   let snapshot = @run_publication.admit_captured_result_snapshot(
     chain.definition,
@@ -488,7 +502,10 @@ test "measured Effect capture keeps the selected codec and workspace" {
   let extent = @run_publication.capture_construction_layout_facts(plan).unwrap()
   assert_eq(extent.4, 1)
   let issuer = @run_publication.start_planned_captured_run(plan).unwrap()
-  assert_eq(@run_publication.captured_run_preparation_limits(issuer), Some((65536, 4096, 32)))
+  assert_eq(
+    @run_publication.captured_run_preparation_limits(issuer),
+    Some((65536, 4096, 32)),
+  )
   assert_true(@run_publication.start_planned_captured_run(plan) is None)
   let mut done = false
   for _ in 0..<512 {
@@ -516,7 +533,9 @@ test "Result-bound source holding requires exact physical and semantic facts" {
   let artifact = final_test_source_artifact(chain)
   let preview = final_test_preview(
     chain,
-    artifact_cid=Some(@run_publication.publication_contract_identity(chain.artifact)),
+    artifact_cid=Some(
+      @run_publication.publication_contract_identity(chain.artifact),
+    ),
   )
   let source = @run_publication.admit_captured_effect_source_from_result(
     preview,
@@ -531,7 +550,11 @@ test "Result-bound source holding requires exact physical and semantic facts" {
     @run_publication.publication_contract_identity(artifact),
   )
   assert_true(
-    @run_publication.captured_effect_source_matches_result_facts(source, chain.artifact, "rows"),
+    @run_publication.captured_effect_source_matches_result_facts(
+      source,
+      chain.artifact,
+      "rows",
+    ),
   )
   assert_true(
     @run_publication.admit_captured_effect_source_artifact(
@@ -680,7 +703,9 @@ test "Result-bound Preview survives capture without changing physical custody" {
   let initial_source = final_test_source(chain, physical_preview)
   let local_evidence = final_test_local_source(chain, initial_source)
   let local_value = captured_test_value(
-    @run_publication.captured_local_effect_source_json(local_evidence, 65536, 4096, 32).unwrap(),
+    @run_publication.captured_local_effect_source_json(
+      local_evidence, 65536, 4096, 32,
+    ).unwrap(),
   )
   let result = @run_publication.admit_publication_contract(
     "result_artifact",
@@ -898,7 +923,9 @@ fn final_test_reseal_captured_context(
   old : String,
   new : String,
 ) -> @run_publication.PublicationContract {
-  let value = captured_test_value(@run_publication.publication_contract_json(captured))
+  let value = captured_test_value(
+    @run_publication.publication_contract_json(captured),
+  )
   let context = @json.object_field(value, "effect_context").unwrap()
   let context_body = @json.object_without_field(context, "effect_context_cid").unwrap()
   let altered = captured_test_value(
@@ -1025,7 +1052,9 @@ test "Effectful capture re-admits a private Table source without a Result alias"
     32,
   ).unwrap()
   let local_value = captured_test_value(
-    @run_publication.captured_local_effect_source_json(local_evidence, 65536, 4096, 32).unwrap(),
+    @run_publication.captured_local_effect_source_json(
+      local_evidence, 65536, 4096, 32,
+    ).unwrap(),
   )
   let stored_artifact = @json.object_field(local_value, "artifact").unwrap()
   assert_eq(
@@ -1203,12 +1232,16 @@ fn final_test_receipt_wire(
       "\",\"aoa_ir_version\":",
   )
   @run_publication.publication_contract_json(
-    @run_publication.seal_publication_contract("run_receipt", wire, 65536, 4096, 32).unwrap(),
+    @run_publication.seal_publication_contract(
+      "run_receipt", wire, 65536, 4096, 32,
+    ).unwrap(),
   )
 }
 
 ///|
-fn final_test_reseal_receipt(wire : String) -> @run_publication.PublicationContract {
+fn final_test_reseal_receipt(
+  wire : String,
+) -> @run_publication.PublicationContract {
   @run_publication.seal_publication_contract(
     "run_receipt",
     captured_test_wire(
@@ -1539,7 +1572,10 @@ test "final Effectful Receipt rejects foreign set and Preview references" {
   )
   for
     (field, expected) in [
-      ("effect_preview_cid", @run_publication.effect_preview_semantic_identity(preview)),
+      (
+        "effect_preview_cid",
+        @run_publication.effect_preview_semantic_identity(preview),
+      ),
       ("effect_set_apply_receipt_cid", set_cid),
     ] {
     let foreign = final_test_reseal_receipt(
@@ -2028,7 +2064,9 @@ test "completion chain retains admitted Set outcomes with its original final Rec
   assert_eq(@run_publication.publication_contract_json(receipt), final_wire)
   assert_eq(@run_publication.effect_set_apply_receipt_disposition(outcomes), 0)
   // The existing fixture has a complete empty row inventory, not an entered row.
-  assert_true(@run_publication.effect_set_apply_receipt_all_unattempted(outcomes))
+  assert_true(
+    @run_publication.effect_set_apply_receipt_all_unattempted(outcomes),
+  )
 }
 
 ///|
@@ -2045,8 +2083,12 @@ test "retained public Effect evidence snapshots the admitted chain without reiss
   )
   let definitions = [chain.definition]
   let artifacts = [chain.artifact]
-  let derivations = [@run_publication.result_ordering_derivation_contract(chain.evidence)]
-  let orderings = [@run_publication.result_ordering_evidence_contract(chain.evidence)]
+  let derivations = [
+    @run_publication.result_ordering_derivation_contract(chain.evidence),
+  ]
+  let orderings = [
+    @run_publication.result_ordering_evidence_contract(chain.evidence),
+  ]
   let retentions = [chain.retention]
   let retained = @run_publication.admit_retained_effectful_final_run_evidence(
     chain.run,
@@ -2068,14 +2110,22 @@ test "retained public Effect evidence snapshots the admitted chain without reiss
     32,
   ).unwrap()
   assert_eq(
-    @run_publication.publication_contract_json(@run_publication.effectful_final_run_evidence_receipt(retained)),
+    @run_publication.publication_contract_json(
+      @run_publication.effectful_final_run_evidence_receipt(retained),
+    ),
     final_wire,
   )
   assert_true(
-    @run_publication.effectful_final_run_evidence_matches_definition(retained, chain.run),
+    @run_publication.effectful_final_run_evidence_matches_definition(
+      retained,
+      chain.run,
+    ),
   )
   assert_false(
-    @run_publication.effectful_final_run_evidence_matches_definition(retained, chain.artifact),
+    @run_publication.effectful_final_run_evidence_matches_definition(
+      retained,
+      chain.artifact,
+    ),
   )
   assert_true(
     @run_publication.effectful_final_run_evidence_failed_state(
@@ -2091,16 +2141,28 @@ test "retained public Effect evidence snapshots the admitted chain without reiss
   orderings.clear()
   retentions.clear()
   assert_eq(
-    @run_publication.publication_contract_json(@run_publication.effectful_final_run_evidence_receipt(retained)),
+    @run_publication.publication_contract_json(
+      @run_publication.effectful_final_run_evidence_receipt(retained),
+    ),
     final_wire,
   )
   assert_true(
-    @run_publication.effectful_final_run_evidence_matches_definition(retained, chain.run),
+    @run_publication.effectful_final_run_evidence_matches_definition(
+      retained,
+      chain.run,
+    ),
   )
   for _ in 0..<10 {
-    let outcomes = @run_publication.effectful_final_run_evidence_outcomes(retained)
-    assert_eq(@run_publication.effect_set_apply_receipt_run_status(outcomes), "succeeded")
-    assert_true(@run_publication.effect_set_apply_receipt_all_unattempted(outcomes))
+    let outcomes = @run_publication.effectful_final_run_evidence_outcomes(
+      retained,
+    )
+    assert_eq(
+      @run_publication.effect_set_apply_receipt_run_status(outcomes),
+      "succeeded",
+    )
+    assert_true(
+      @run_publication.effect_set_apply_receipt_all_unattempted(outcomes),
+    )
   }
   assert_true(
     @run_publication.admit_retained_effectful_final_run_evidence(
@@ -2144,10 +2206,21 @@ test "retained Effectful computation transfers SAME checked Result before final 
     4096,
     32,
   ).unwrap()
-  assert_eq(@run_publication.retained_effectful_computation_result_count(original), 1)
-  let snapshot = @run_publication.retained_effectful_computation_result_at(original, 0).unwrap()
-  assert_true(@run_publication.retained_effectful_computation_result_at(original, -1) is None)
-  assert_true(@run_publication.retained_effectful_computation_result_at(original, 1) is None)
+  assert_eq(
+    @run_publication.retained_effectful_computation_result_count(original),
+    1,
+  )
+  let snapshot = @run_publication.retained_effectful_computation_result_at(
+    original, 0,
+  ).unwrap()
+  assert_true(
+    @run_publication.retained_effectful_computation_result_at(original, -1)
+    is None,
+  )
+  assert_true(
+    @run_publication.retained_effectful_computation_result_at(original, 1)
+    is None,
+  )
   assert_true(
     physical_equal(
       snapshot,
@@ -2155,7 +2228,9 @@ test "retained Effectful computation transfers SAME checked Result before final 
     ),
   )
   assert_eq(
-    @run_publication.publication_contract_json(@run_publication.captured_result_snapshot_definition(snapshot)),
+    @run_publication.publication_contract_json(
+      @run_publication.captured_result_snapshot_definition(snapshot),
+    ),
     @run_publication.publication_contract_json(chain.definition),
   )
   let (_, _, _, rows, bytes) = @run_publication.captured_result_snapshot_payload_identity(
@@ -2163,7 +2238,9 @@ test "retained Effectful computation transfers SAME checked Result before final 
   )
   assert_eq(rows, 1)
   assert_eq(bytes, 13)
-  let stream = @run_publication.start_captured_result_snapshot_payload(snapshot, 65536).unwrap()
+  let stream = @run_publication.start_captured_result_snapshot_payload(
+    snapshot, 65536,
+  ).unwrap()
   let chunks = []
   while true {
     match stream.next().unwrap() {
@@ -2184,8 +2261,12 @@ test "retained Effectful computation transfers SAME checked Result before final 
   let receipt = @run_publication.admit_publication_contract(
     "run_receipt", final_wire, 65536, 4096, 32,
   ).unwrap()
-  let derivations = [@run_publication.result_ordering_derivation_contract(chain.evidence)]
-  let orderings = [@run_publication.result_ordering_evidence_contract(chain.evidence)]
+  let derivations = [
+    @run_publication.result_ordering_derivation_contract(chain.evidence),
+  ]
+  let orderings = [
+    @run_publication.result_ordering_evidence_contract(chain.evidence),
+  ]
   let finalized = @run_publication.admit_retained_effectful_final_run_evidence(
     chain.run,
     chain.invocation,
@@ -2286,7 +2367,9 @@ test "retained computation rejects foreign chains and serializer failure keeps o
     4096,
     32,
   ).unwrap()
-  let snapshot = @run_publication.retained_effectful_computation_result_at(original, 0).unwrap()
+  let snapshot = @run_publication.retained_effectful_computation_result_at(
+    original, 0,
+  ).unwrap()
   assert_true(
     @run_publication.admit_retained_effectful_computation(
       chain.run,
@@ -2319,11 +2402,15 @@ test "retained computation rejects foreign chains and serializer failure keeps o
     )
     is Err(_),
   )
-  let short = @run_publication.start_captured_result_snapshot_payload(snapshot, 1).unwrap()
+  let short = @run_publication.start_captured_result_snapshot_payload(
+    snapshot, 1,
+  ).unwrap()
   assert_true(short.next() is Err(_))
   assert_true(short.next() is Err(_))
   short.cancel()
-  let cancelled = @run_publication.start_captured_result_snapshot_payload(snapshot, 65536).unwrap()
+  let cancelled = @run_publication.start_captured_result_snapshot_payload(
+    snapshot, 65536,
+  ).unwrap()
   cancelled.next().unwrap() |> ignore
   cancelled.cancel()
   assert_true(cancelled.next() is Err(_))

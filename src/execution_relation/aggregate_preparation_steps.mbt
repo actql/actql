@@ -6,14 +6,14 @@ priv struct AggregatePreparation[T] {
   order : Array[ColumnOrder]
   control : ControlBudget
   workspace : RowWorkspace
-  baseline : Int
+  baseline : Int32
   collector : AggregateContributorExecution[T]
-  mut sources : Array[Int]
+  mut sources : Array[Int32]
   mut values : Array[Value]
-  mut ordered : Array[Int]
+  mut ordered : Array[Int32]
   mut sorter : StableOrderExecution[AggregateContributorRows[T]]?
   mut permutation : AggregatePermutationExecution?
-  mut phase : Int
+  mut phase : Int32
   mut closed : Bool
 }
 
@@ -21,11 +21,11 @@ priv struct AggregatePreparation[T] {
 fn[T] start_aggregate_preparation(
   input : T,
   names : Array[String],
-  indices : Array[Int],
+  indices : Array[Int32],
   range : AggregateGroupRange,
   argument : AggregateInput,
   filter : @lower.Expression?,
-  aggregate : Int,
+  aggregate : Int32,
   order : Array[ColumnOrder],
   control : ControlBudget,
   workspace : RowWorkspace,
@@ -78,7 +78,7 @@ fn[T] close_aggregate_preparation(state : AggregatePreparation[T]) -> Unit {
 ///|
 fn[T : IndexedRows] advance_aggregate_preparation(
   state : AggregatePreparation[T],
-) -> Result[(Array[Value], Array[Int])?, RowIssue] {
+) -> Result[(Array[Value], Array[Int32])?, RowIssue] {
   if state.closed {
     return Err(InvalidRows)
   }
@@ -92,7 +92,7 @@ fn[T : IndexedRows] advance_aggregate_preparation(
 ///|
 fn[T : IndexedRows] advance_aggregate_preparation_impl(
   state : AggregatePreparation[T],
-) -> Result[(Array[Value], Array[Int])?, RowIssue] {
+) -> Result[(Array[Value], Array[Int32])?, RowIssue] {
   match state.phase {
     0 =>
       match advance_aggregate_contributors(state.collector) {

@@ -37,7 +37,7 @@ pub fn Journal::accept_with_initial_catalog_use(
   _request : @remote.DispatchRequest,
   _original_run_ledger : @resources.Ledger,
   _envelope : NativeInitialCatalogUseEnvelope,
-  original_custody? : NativeInitialCatalogUseCustody? = None,
+  original_custody~ : NativeInitialCatalogUseCustody? = None,
 ) -> Result[
   (
     @remote.DispatchAcceptance,

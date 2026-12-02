@@ -33,7 +33,7 @@ fn closed_values_policy_map_layout(n : Int64) -> (Int64, Int64, Int64) {
 /// components use less. No component may add arbitrary nested data to this
 /// quote: its existing closed canonical reader remains authoritative.
 pub fn closed_values_policy_owner_layout(
-  original_policy_fields : Int,
+  original_policy_fields : Int32,
 ) -> ClosedValuesPolicyOwnerLayout? {
   if original_policy_fields < 0 {
     return None

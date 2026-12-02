@@ -12,15 +12,15 @@ pub(all) enum QueryAcquisitionIssue {
 struct QueryAcquisition {
   owner : PipelineRequests
   pipeline : @pipeline.CheckedPipeline
-  source_index : Int
+  source_index : Int32
   input : @pipeline.Target
-  filter_index : Int
-  select_index : Int
+  filter_index : Int32
+  select_index : Int32
   filter : @relation.CheckedOperation
   select : @relation.CheckedOperation
   query_time_required : Bool
   query_time : @publication.QueryEvaluationTime?
-  work : Int
+  work : Int32
 }
 
 ///|
@@ -29,8 +29,8 @@ struct QueryAcquisition {
 /// outside capture. No registry, placement, cost or future observation is input.
 pub fn derive_query_acquisition(
   requests : PipelineRequests,
-  source_index : Int,
-  max_work : Int,
+  source_index : Int32,
+  max_work : Int32,
 ) -> Result[QueryAcquisition, QueryAcquisitionIssue] {
   derive_query_acquisition_context(
     requests,
@@ -46,8 +46,8 @@ pub fn derive_query_acquisition(
 /// clock or discharging it. Physical material admission still refuses it.
 pub fn derive_query_acquisition_shape(
   requests : PipelineRequests,
-  source_index : Int,
-  max_work : Int,
+  source_index : Int32,
+  max_work : Int32,
 ) -> Result[QueryAcquisition, QueryAcquisitionIssue] {
   derive_query_acquisition_context(requests, source_index, max_work, None, true)
 }
@@ -57,8 +57,8 @@ pub fn derive_query_acquisition_shape(
 /// its request before calling. This entry accepts no Timestamp or clock port.
 pub fn derive_query_acquisition_with_query_time(
   requests : PipelineRequests,
-  source_index : Int,
-  max_work : Int,
+  source_index : Int32,
+  max_work : Int32,
   query_time : @publication.QueryEvaluationTime,
 ) -> Result[QueryAcquisition, QueryAcquisitionIssue] {
   derive_query_acquisition_context(
@@ -73,8 +73,8 @@ pub fn derive_query_acquisition_with_query_time(
 ///|
 fn derive_query_acquisition_context(
   requests : PipelineRequests,
-  source_index : Int,
-  max_work : Int,
+  source_index : Int32,
+  max_work : Int32,
   query_time : @publication.QueryEvaluationTime?,
   structural : Bool,
 ) -> Result[QueryAcquisition, QueryAcquisitionIssue] {
@@ -91,11 +91,11 @@ fn derive_query_acquisition_context(
 ///|
 fn inspect_query_acquisition_context(
   requests : PipelineRequests,
-  source_index : Int,
-  max_work : Int,
+  source_index : Int32,
+  max_work : Int32,
   query_time : @publication.QueryEvaluationTime?,
   structural : Bool,
-  remaining_out? : Ref[Int]? = None,
+  remaining_out~ : Ref[Int32]? = None,
 ) -> Result[QueryAcquisition?, QueryAcquisitionIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -145,7 +145,7 @@ fn inspect_query_acquisition_context(
     }
     return Ok(None)
   }
-  let mut selection : (Int, @relation.CheckedOperation)? = None
+  let mut selection : (Int32, @relation.CheckedOperation)? = None
   // Inspect every edge, including off-chain consumers, before allocating a unit.
   for i in 0..<@pipeline.step_count(pipeline) {
     if remaining == 0 {
@@ -255,7 +255,7 @@ pub fn query_acquisition_pipeline(
 }
 
 ///|
-pub fn query_acquisition_source_index(v : QueryAcquisition) -> Int {
+pub fn query_acquisition_source_index(v : QueryAcquisition) -> Int32 {
   v.source_index
 }
 
@@ -271,7 +271,7 @@ pub fn query_acquisition_capture(v : QueryAcquisition) -> @pipeline.Target {
 }
 
 ///|
-pub fn query_acquisition_filter_index(v : QueryAcquisition) -> Int {
+pub fn query_acquisition_filter_index(v : QueryAcquisition) -> Int32 {
   v.filter_index
 }
 
@@ -290,7 +290,7 @@ pub fn query_acquisition_select(
 }
 
 ///|
-pub fn query_acquisition_work(v : QueryAcquisition) -> Int {
+pub fn query_acquisition_work(v : QueryAcquisition) -> Int32 {
   v.work
 }
 
@@ -309,14 +309,14 @@ pub(all) enum QueryAcquisitionRequirement {
 }
 
 ///|
-pub fn query_acquisition_requirement_count(_v : QueryAcquisition) -> Int {
+pub fn query_acquisition_requirement_count(_v : QueryAcquisition) -> Int32 {
   8
 }
 
 ///|
 pub fn query_acquisition_requirement_at(
   _v : QueryAcquisition,
-  index : Int,
+  index : Int32,
 ) -> QueryAcquisitionRequirement? {
   match index {
     0 => Some(SourceAuthorityAndPolicy)

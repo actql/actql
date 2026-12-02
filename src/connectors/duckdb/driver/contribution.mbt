@@ -35,8 +35,8 @@ pub fn[E] duckdb_compute_contribution(
 /// common Host displays them without interpreting provider-specific reasons.
 fn duckdb_dispatch_exclusions(
   installed : DuckDBDispatchModule,
-  max_entries : Int,
-) -> Array[(Int, String, String)]? {
+  max_entries : Int32,
+) -> Array[(Int32, String, String)]? {
   if max_entries < 0 {
     return None
   }

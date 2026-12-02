@@ -12,7 +12,7 @@ priv enum YamlStyle {
 priv struct YamlFrame {
   start : Point
   style : YamlStyle
-  indent : Int
+  indent : Int32
   container : Container
   mut phase : Phase
   mut key : (String, Span)?
@@ -41,7 +41,7 @@ fn Parser::yaml_between(self : Parser, start : Point, end : Point) -> Span {
 fn Parser::yaml_key(
   self : Parser,
   flow : Bool,
-  indent : Int,
+  indent : Int32,
   explicit : Bool,
 ) -> (String, Span) raise ParseAbort {
   let start = self.point()
@@ -88,7 +88,7 @@ fn Parser::yaml_key(
 }
 
 ///|
-fn Parser::yaml_prefix(self : Parser) -> Int? raise ParseAbort {
+fn Parser::yaml_prefix(self : Parser) -> Int32? raise ParseAbort {
   self.yaml_skip()
   let mut directive = false
   let mut version = false
@@ -221,7 +221,7 @@ fn Parser::yaml_document(self : Parser) -> Node raise ParseAbort {
             if frames.length() >= self.limits.max_depth {
               self.fail(DepthLimit, self.path)
             }
-            self.deepest = Int::max(self.deepest, frames.length() + 1)
+            self.deepest = Int32::max(self.deepest, frames.length() + 1)
             let container = if style == BlockSequence || style == FlowSequence {
               ArrayItems([])
             } else {

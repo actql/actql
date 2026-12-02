@@ -25,7 +25,7 @@ test "NFC constructor arrays and text fit the named construction inventory" {
     let units = text.length().to_int64()
     let quote = nfc_lf_construction_extent(text.length()).unwrap()
     let scalars = scalar_values(text).unwrap()
-    let decomposed : Array[Int] = []
+    let decomposed : Array[Int32] = []
     for scalar in scalars {
       append_canonical_decomposition(scalar, decomposed)
     }

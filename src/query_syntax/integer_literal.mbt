@@ -1,5 +1,5 @@
 ///|
-fn integer_digit(code : Int) -> Int {
+fn integer_digit(code : Int32) -> Int32 {
   if code >= 48 && code <= 57 {
     code - 48
   } else if code >= 65 && code <= 70 {

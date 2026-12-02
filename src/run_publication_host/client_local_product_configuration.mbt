@@ -76,8 +76,8 @@ fn product_absolute_location(path : String) -> Bool {
 pub fn resolve_client_project_path(
   directory : String,
   selected : String,
-  ordinary_file? : Bool = false,
-  ordinary_directory? : Bool = false,
+  ordinary_file~ : Bool = false,
+  ordinary_directory~ : Bool = false,
 ) -> String? {
   if (directory != "/" && !product_absolute_location(directory)) ||
     (!ordinary_file && directory.contains("\\")) ||
@@ -169,14 +169,14 @@ fn product_assemble_common(
   configuration_root : String,
   observed_at : String,
   assets : ClientLocalProductAssets,
-  mock? : @authorization.LocalMockAccountSubjects? = None,
-  mock_preparation? : (
+  mock~ : @authorization.LocalMockAccountSubjects? = None,
+  mock_preparation~ : (
     Array[(String, String)],
     (@authorization.AccountConfigurationConstruction) -> Bool,
   )? = None,
-  original_result_read? : Bool = false,
-  file_account? : (String, String)? = None,
-  standard_account? : ProductStandardBootstrapAccount? = None,
+  original_result_read~ : Bool = false,
+  file_account~ : (String, String)? = None,
+  standard_account~ : ProductStandardBootstrapAccount? = None,
 ) -> Result[ProductCommonAssembly, ClientLocalProductConfigurationIssue] raise ProductConfigurationFailure {
   if !product_absolute_location(configuration_root) {
     return Err(InvalidLocation)
@@ -538,7 +538,7 @@ pub fn client_local_product_store_authority_for_original(
 // the original absolute
 // profile retains eight objects. This is configuration DATA, not occupancy,
 // prepaid memory, a reservation or permission to discard retained evidence.
-fn product_default_store_objects(finite_run_profile : Bool) -> Int {
+fn product_default_store_objects(finite_run_profile : Bool) -> Int32 {
   if finite_run_profile {
     100000
   } else {
@@ -622,7 +622,7 @@ fn product_stdout_read_wire(
 pub fn client_local_default_stdout_read_original(
   profile : ClientLocalRunPolicyProfile,
   run_file : String,
-  sdk_read? : @publication.LocalSDKResultReadSelection? = None,
+  sdk_read~ : @publication.LocalSDKResultReadSelection? = None,
 ) -> Result[String, ClientLocalProductConfigurationIssue] {
   let roles = client_local_product_sdk_settings()
   if run_file != "run.json" && run_file != roles.compute {
@@ -679,10 +679,10 @@ fn product_assemble_originals(
   signature_library : String,
   observed_at : String,
   assets : ClientLocalProductAssets,
-  finite_run_profile? : Bool = false,
-  shared_journal? : Bool = false,
-  mock? : @authorization.LocalMockAccountSubjects? = None,
-  mock_preparation? : (
+  finite_run_profile~ : Bool = false,
+  shared_journal~ : Bool = false,
+  mock~ : @authorization.LocalMockAccountSubjects? = None,
+  mock_preparation~ : (
     Array[(String, String)],
     (@authorization.AccountConfigurationConstruction) -> Bool,
   )? = None,
@@ -1013,9 +1013,9 @@ pub fn client_local_product_finite_originals(
   signature_library : String,
   observed_at : String,
   assets : ClientLocalProductAssets,
-  shared_journal? : Bool = false,
-  mock? : @authorization.LocalMockAccountSubjects? = None,
-  mock_preparation? : (
+  shared_journal~ : Bool = false,
+  mock~ : @authorization.LocalMockAccountSubjects? = None,
+  mock_preparation~ : (
     Array[(String, String)],
     (@authorization.AccountConfigurationConstruction) -> Bool,
   )? = None,
@@ -1059,13 +1059,13 @@ fn product_common_bootstrap_originals(
   observed_at : String,
   assets : ClientLocalProductAssets,
   original_result_read : Bool,
-  mock? : @authorization.LocalMockAccountSubjects? = None,
-  mock_preparation? : (
+  mock~ : @authorization.LocalMockAccountSubjects? = None,
+  mock_preparation~ : (
     Array[(String, String)],
     (@authorization.AccountConfigurationConstruction) -> Bool,
   )? = None,
-  file_account? : (String, String)? = None,
-  standard_account? : ProductStandardBootstrapAccount? = None,
+  file_account~ : (String, String)? = None,
+  standard_account~ : ProductStandardBootstrapAccount? = None,
 ) -> Result[
   ClientLocalProductCommonOriginals,
   ClientLocalProductConfigurationIssue,

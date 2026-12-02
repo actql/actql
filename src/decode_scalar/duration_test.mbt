@@ -32,13 +32,25 @@ test "duration multiplication respects exact safe integer endpoints" {
       ("d", 86400000L),
     ] {
     let cap = 9007199254740991L / factor
-    assert_eq(@decode_scalar.read_duration_ms(cap.to_string() + unit), Some(cap * factor))
-    assert_eq(@decode_scalar.read_duration_ms((cap + 1L).to_string() + unit), None)
+    assert_eq(
+      @decode_scalar.read_duration_ms(cap.to_string() + unit),
+      Some(cap * factor),
+    )
+    assert_eq(
+      @decode_scalar.read_duration_ms((cap + 1L).to_string() + unit),
+      None,
+    )
     assert_eq(
       @decode_scalar.read_duration_ms("000" + cap.to_string() + unit),
       Some(cap * factor),
     )
   }
-  assert_eq(@decode_scalar.read_duration_ms("999999999999999999999999999999d"), None)
-  assert_eq(@decode_scalar.read_duration_ms("0".repeat(10000) + "1s"), Some(1000L))
+  assert_eq(
+    @decode_scalar.read_duration_ms("999999999999999999999999999999d"),
+    None,
+  )
+  assert_eq(
+    @decode_scalar.read_duration_ms("0".repeat(10000) + "1s"),
+    Some(1000L),
+  )
 }

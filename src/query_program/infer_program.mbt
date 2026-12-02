@@ -9,17 +9,17 @@ fn lower_infer_steps(
   ranges : Array[(@query.NamePart, Array[(String, String)])],
   physical : Array[String],
   initial : Array[(String, @builder.Node)],
-  index : Int,
+  index : Int32,
   input_name : String,
-  max_work : Int,
-  checked_prefix? : ((
+  max_work : Int32,
+  checked_prefix~ : ((
     Array[@builder.Node],
     String,
     InferInputLabels,
     Array[(String, String)],
   ) -> InferPrefixProjection raise Abort)? = None,
-  authored_aliases? : Array[(String, String)] = [],
-  key_labels? : Array[(String, String)] = [],
+  authored_aliases~ : Array[(String, String)] = [],
+  key_labels~ : Array[(String, String)] = [],
 ) -> (Array[Array[(String, @builder.Node)]], Array[String]) raise Abort {
   if clause.contract.value == "" || clause.name.value == "" {
     raise Abort(UnsupportedInfer)
@@ -300,7 +300,7 @@ fn infer_field(
 fn infer_input_names(
   clause : @query.InferClause,
   model_tasks : @environment.ModelTasks?,
-  max_work : Int,
+  max_work : Int32,
 ) -> Array[String] raise Abort {
   let authored = clause.inputs.map(argument => argument.0.value)
   guard model_tasks is Some(tasks) else { return authored }
@@ -319,7 +319,7 @@ fn infer_input_names(
 fn resolve_infer_input_names(
   clause : @query.InferClause,
   fields : @contract.Fields,
-  max_work : Int,
+  max_work : Int32,
 ) -> Array[String] raise Abort {
   let authored = clause.inputs.map(argument => argument.0.value)
   let mut remaining = max_work

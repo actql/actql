@@ -4,7 +4,10 @@ fn expression_limits() -> @query_syntax.ExpressionLimits {
 }
 
 ///|
-fn kind(expression : @query_syntax.Expression, index : Int) -> @query_syntax.ExpressionKind {
+fn kind(
+  expression : @query_syntax.Expression,
+  index : Int32,
+) -> @query_syntax.ExpressionKind {
   @query_syntax.expression_node(expression, index).unwrap().kind
 }
 
@@ -37,7 +40,10 @@ test "query expression precedence follows the adopted GoogleSQL operators" {
     }
     _ => fail("expected OR root")
   }
-  let concat = @query_syntax.parse_expression("a + b || c * d", expression_limits()).unwrap()
+  let concat = @query_syntax.parse_expression(
+    "a + b || c * d",
+    expression_limits(),
+  ).unwrap()
   match kind(concat, @query_syntax.expression_root(concat)) {
     Binary("+", _, product) =>
       match kind(concat, product) {
@@ -89,9 +95,15 @@ test "query expression syntax rejects ambiguous comparisons and unfinished expre
     text in [
       "a < b < c", "a = b = c", "a +", "f(a,)", "f(a", "(a", "a b", "", "()",
     ] {
-    assert_true(@query_syntax.parse_expression(text, expression_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_expression(text, expression_limits()) is Err(_),
+      msg=text,
+    )
   }
-  assert_true(@query_syntax.parse_expression("(a < b) = TRUE", expression_limits()) is Ok(_))
+  assert_true(
+    @query_syntax.parse_expression("(a < b) = TRUE", expression_limits())
+    is Ok(_),
+  )
 }
 
 ///|
@@ -104,7 +116,9 @@ test "expression parentheses retain original source origins" {
   let root = @query_syntax.expression_node(e, @query_syntax.expression_root(e)).unwrap()
   assert_eq(root.start, 3)
   assert_eq(root.end, 11)
-  let span = @origin.span(@query_syntax.expression_origin(e, @query_syntax.expression_root(e)).unwrap())
+  let span = @origin.span(
+    @query_syntax.expression_origin(e, @query_syntax.expression_root(e)).unwrap(),
+  )
   assert_eq(span.source_path, "e.sql")
   assert_eq(span.start_line, 2)
   assert_eq(span.start_column, 2)
@@ -124,7 +138,10 @@ test "expression node depth and work limits are checked during parsing" {
     is Ok(_),
   )
   assert_true(
-    @query_syntax.parse_expression("f(1 + 2)", { ..expression_limits(), max_nodes: 3, })
+    @query_syntax.parse_expression("f(1 + 2)", {
+      ..expression_limits(),
+      max_nodes: 3,
+    })
     is Err(_),
   )
   assert_true(
@@ -135,11 +152,17 @@ test "expression node depth and work limits are checked during parsing" {
     is Err(_),
   )
   assert_true(
-    @query_syntax.parse_expression("(((1)))", { ..expression_limits(), max_depth: 3, })
+    @query_syntax.parse_expression("(((1)))", {
+      ..expression_limits(),
+      max_depth: 3,
+    })
     is Err(_),
   )
   assert_true(
-    @query_syntax.parse_expression("(((1)))", { ..expression_limits(), max_depth: 4, })
+    @query_syntax.parse_expression("(((1)))", {
+      ..expression_limits(),
+      max_depth: 4,
+    })
     is Ok(_),
   )
 }
@@ -176,7 +199,10 @@ test "query predicates preserve BETWEEN IN and IS as single source operations" {
     text in [
       "x BETWEEN 1", "x IN ()", "x IN (1,)", "x IS MAYBE", "x NOT y", "x IS NULL IS TRUE",
     ] {
-    assert_true(@query_syntax.parse_expression(text, expression_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_expression(text, expression_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -200,7 +226,10 @@ test "searched CASE preserves demand branches and does not evaluate them" {
     }
     _ => fail("expected searched CASE")
   }
-  let implicit = @query_syntax.parse_expression("CASE WHEN x THEN 1 END", expression_limits()).unwrap()
+  let implicit = @query_syntax.parse_expression(
+    "CASE WHEN x THEN 1 END",
+    expression_limits(),
+  ).unwrap()
   match kind(implicit, @query_syntax.expression_root(implicit)) {
     SearchedCase(_, otherwise) => assert_eq(kind(implicit, otherwise), Null)
     _ => fail("expected implicit ELSE NULL")
@@ -209,7 +238,10 @@ test "searched CASE preserves demand branches and does not evaluate them" {
     text in [
       "CASE x THEN 2 END", "CASE WHEN x 1 END", "CASE WHEN x THEN 1", "CASE ELSE 1 END",
     ] {
-    assert_true(@query_syntax.parse_expression(text, expression_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_expression(text, expression_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -253,7 +285,8 @@ test "query cast syntax preserves explicitly adopted target types" {
     ] {
     let e = @query_syntax.parse_expression(text, expression_limits()).unwrap()
     assert_true(
-      kind(e, @query_syntax.expression_root(e)) is Cast(_, actual) && actual == expected,
+      kind(e, @query_syntax.expression_root(e)) is Cast(_, actual) &&
+      actual == expected,
     )
   }
   for
@@ -262,6 +295,9 @@ test "query cast syntax preserves explicitly adopted target types" {
       "CAST(x AS DECIMAL(0,0))", "CAST(x AS DECIMAL(39,1))", "CAST(x AS DECIMAL(1,2))",
       "CAST(x AS DECIMAL(2,1.0))",
     ] {
-    assert_true(@query_syntax.parse_expression(text, expression_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_expression(text, expression_limits()) is Err(_),
+      msg=text,
+    )
   }
 }

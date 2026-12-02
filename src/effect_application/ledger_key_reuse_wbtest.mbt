@@ -4,9 +4,9 @@
 ///|
 fn original_ledger_admission_before_key_reuse(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[EffectLedgerEntry, EffectLedgerIssue] {
   if max_wire_bytes < 1 ||
     max_wire_bytes > 1000000 ||

@@ -13,7 +13,11 @@ test "HAVING aggregate primaries preserve arguments and owned observations" {
   assert_true(calls[1].1.distinct)
   assert_true(calls[1].1.argument is Some(_))
   assert_true(
-    @query_syntax.expression_origin(expression, @query_syntax.expression_root(expression)) is Some(_),
+    @query_syntax.expression_origin(
+      expression,
+      @query_syntax.expression_root(expression),
+    )
+    is Some(_),
   )
   calls.clear()
   guard @query_syntax.operation_at(query, 1) is Some(Having(_, fresh)) else {
@@ -29,7 +33,10 @@ test "HAVING aggregate parsing retains clause placement and finite budgets" {
       "SELECT id FROM records WHERE COUNT(*) > 0", "SELECT id FROM records HAVING id > 0",
       "SELECT id FROM records GROUP BY id HAVING COUNT() > 0", "SELECT id FROM records GROUP BY id HAVING COUNT(DISTINCT *) > 0",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
   let text = "SELECT id FROM records GROUP BY id HAVING SUM(id + 1) > 0"
   let limits = query_limits()
@@ -47,5 +54,7 @@ test "HAVING aggregate parsing retains clause placement and finite budgets" {
     })
     is Err(_),
   )
-  assert_true(@query_syntax.parse_query(text, { ..limits, max_work: 30, }) is Err(_))
+  assert_true(
+    @query_syntax.parse_query(text, { ..limits, max_work: 30, }) is Err(_),
+  )
 }

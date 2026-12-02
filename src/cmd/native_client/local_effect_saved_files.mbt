@@ -1,7 +1,7 @@
 ///|
 priv struct LocalNativeSavedEffectRowTerminal {
-  member_index : Int
-  ordinal : Int
+  member_index : Int32
+  ordinal : Int32
   locator : @effect.LogicalItemLocator
   key : @effect.EffectDispatchKey
   basis : @effect.EffectLedgerBasis
@@ -94,7 +94,7 @@ fn LocalCommandPreparationOriginal::require_saved_effect_file_write(
 // Future ACK bodies are not allocated or reserved at each row's page maximum.
 // Requests remain on their already-backed original Read, not copied here.
 fn saved_effect_file_application_capacity(
-  row_count : Int,
+  row_count : Int32,
   physical : @execution.ExecutionCapacity,
   retained_ack_bytes : Int64,
 ) -> @execution.ExecutionCapacity? {
@@ -260,7 +260,7 @@ fn LocalCommandPreparationOriginal::prepare_saved_effect_response_construction(
   work : LocalNativeSavedEffectFileWork,
   row : LocalNativeSavedEffectFileRow,
   ledger : @initial_resources.Ledger,
-  bytes : Int,
+  bytes : Int32,
 ) -> Bool {
   guard work.entry is Some(entry) &&
     work.application_base_retained is Some(base) &&
@@ -323,7 +323,7 @@ fn LocalCommandPreparationOriginal::prepare_saved_effect_response_construction(
 ///|
 fn saved_effect_file_reserve_transfer(
   ledger : @initial_resources.Ledger,
-  max_page_bytes : Int,
+  max_page_bytes : Int32,
 ) -> Result[@initial_resources.Reservation, @initial_resources.LedgerIssue] {
   let transfer = max_page_bytes.to_int64() * 2L
   // SAME entry already funds the child's complete R/E working envelope.

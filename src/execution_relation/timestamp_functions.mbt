@@ -4,16 +4,16 @@
 /// are reserved by start_text_function before construction.
 priv struct TimestampFunctionState {
   pattern : @timestamp.Pattern
-  parts : FixedArray[Int]
-  mut phase : Int
-  mut component : Int
-  mut digit : Int
-  mut offset : Int
+  parts : FixedArray[Int32]
+  mut phase : Int32
+  mut component : Int32
+  mut digit : Int32
+  mut offset : Int32
   mut input_bytes : Int64
 }
 
 ///|
-fn timestamp_token_index(token : String) -> Int {
+fn timestamp_token_index(token : String) -> Int32 {
   match token {
     "yyyy" => 0
     "MM" => 1
@@ -27,7 +27,7 @@ fn timestamp_token_index(token : String) -> Int {
 }
 
 ///|
-fn timestamp_token_offset(token : String) -> Int {
+fn timestamp_token_offset(token : String) -> Int32 {
   match token {
     "yyyy" => 0
     "MM" => 5
@@ -42,17 +42,17 @@ fn timestamp_token_offset(token : String) -> Int {
 
 ///|
 fn timestamp_canonical_character(
-  parts : FixedArray[Int],
-  position : Int,
+  parts : FixedArray[Int32],
+  position : Int32,
 ) -> Char {
   let (part, digit, width) = match position {
-    0..=3 => (0, position, 4)
-    5..=6 => (1, position - 5, 2)
-    8..=9 => (2, position - 8, 2)
-    11..=12 => (3, position - 11, 2)
-    14..=15 => (4, position - 14, 2)
-    17..=18 => (5, position - 17, 2)
-    20..=22 => (6, position - 20, 3)
+    0..<=3 => (0, position, 4)
+    5..<=6 => (1, position - 5, 2)
+    8..<=9 => (2, position - 8, 2)
+    11..<=12 => (3, position - 11, 2)
+    14..<=15 => (4, position - 14, 2)
+    17..<=18 => (5, position - 17, 2)
+    20..<=22 => (6, position - 20, 3)
     _ => return "0000-00-00T00:00:00.000Z"[position].to_int().unsafe_to_char()
   }
   let mut divisor = 1

@@ -62,15 +62,15 @@ fn restore_original_effect_material_packet(
   manifests : @host.ClientCompilationManifests,
   limits : @host.ClientValuesRunMaterialsLimits,
   effect_limits : @host.ClientEffectComputationLimits,
-  request_value_policies? : ((@checked.EffectComputationCandidate) -> Result[
+  request_value_policies~ : ((@checked.EffectComputationCandidate) -> Result[
     Array[@checked.HostRequestValuePolicyEvidence],
     @host.ClientEffectComputationIssue,
   ])? = None,
-  before_compilation? : ((@host.ClientEffectCompilationConstructionInput) -> Result[
+  before_compilation~ : ((@host.ClientEffectCompilationConstructionInput) -> Result[
     Unit,
     @host.ClientEffectRunMaterialsIssue,
   ])? = None,
-  retained_submission_input? : @host.ClientEffectRetainedSubmissionInput? = None,
+  retained_submission_input~ : @host.ClientEffectRetainedSubmissionInput? = None,
 ) -> Result[@host.ClientEffectRunMaterials, @host.ClientEffectRunMaterialsIssue] {
   let materials = match
     @host.admit_client_effect_run_materials(
@@ -173,7 +173,7 @@ fn NativeLocalHostConnection::require_original_effect_material_current(
   request : @host.ClientRequestIdentity,
   now : Double,
   original : NativeClientRetainedEffectMaterials,
-  retained_submission_input? : @host.ClientEffectRetainedSubmissionInput? = None,
+  retained_submission_input~ : @host.ClientEffectRetainedSubmissionInput? = None,
 ) -> Result[Unit, NativeClientSubmittedEffectMaterialsIssue] {
   let current = match retained_submission_input {
     None =>

@@ -1,7 +1,14 @@
 ///|
 test "values wire limit retains its bound and policy with independent canonical identity" {
   let cells = wire_bound_cells()
-  let bound = @pipeline_check_context.check_values_wire_bound(cells, 0, values_wire_claim(25), 25, 7, 2).unwrap()
+  let bound = @pipeline_check_context.check_values_wire_bound(
+    cells,
+    0,
+    values_wire_claim(25),
+    25,
+    7,
+    2,
+  ).unwrap()
   let limits : @wire.LimitLimits = {
     max_bytes: 784,
     max_nodes: 25,
@@ -36,7 +43,11 @@ test "values wire limit retains its bound and policy with independent canonical 
       { ..limits, max_candidates: 0, },
       { ..limits, max_candidates: -1, },
     ] {
-    assert_true(@pipeline_check_context.create_values_wire_limit(bound, short) is Err(_))
+    assert_true(
+      @pipeline_check_context.create_values_wire_limit(bound, short) is Err(_),
+    )
   }
-  assert_true(@pipeline_check_context.create_values_wire_limit(bound, limits) is Ok(_))
+  assert_true(
+    @pipeline_check_context.create_values_wire_limit(bound, limits) is Ok(_),
+  )
 }

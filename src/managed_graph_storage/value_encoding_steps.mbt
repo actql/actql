@@ -17,12 +17,12 @@ priv enum ValueEncodingPhase {
 priv struct ValueEncoding {
   builder : Builder
   mut values : Array[@value.CheckedValue]?
-  pending_bytes : Int
-  pending_work : Int
+  pending_bytes : Int32
+  pending_work : Int32
   mut phase : ValueEncodingPhase
-  mut node_limit : Int
-  mut cap : Int
-  mut index : Int
+  mut node_limit : Int32
+  mut cap : Int32
+  mut index : Int32
   mut writer : @encode.Writer?
   mut emission : @value.WireEmitCursor?
   identity_body : Bool
@@ -30,18 +30,18 @@ priv struct ValueEncoding {
 
 ///|
 priv enum ValueEncodingPoll {
-  ValueEncodingContinue(work~ : Int)
-  ValueEncodingComplete(String, bytes~ : Int, nodes~ : Int, work~ : Int)
-  ValueEncodingFailed(Issue, work~ : Int)
+  ValueEncodingContinue(work~ : Int32)
+  ValueEncodingComplete(String, bytes~ : Int32, nodes~ : Int32, work~ : Int32)
+  ValueEncodingFailed(Issue, work~ : Int32)
 }
 
 ///|
 fn start_value_encoding(
   builder : Builder,
   values : Array[@value.CheckedValue],
-  pending_bytes : Int,
-  pending_work : Int,
-  identity_body? : Bool = false,
+  pending_bytes : Int32,
+  pending_work : Int32,
+  identity_body~ : Bool = false,
 ) -> ValueEncoding {
   {
     builder,
@@ -71,7 +71,7 @@ fn value_encoding_issue(value : ValueEncoding) -> Issue {
 fn value_encoding_failed(
   value : ValueEncoding,
   issue : Issue,
-  work : Int,
+  work : Int32,
 ) -> ValueEncodingPoll {
   value.phase = ValueEncodingFinished
   ValueEncodingFailed(issue, work~)
@@ -80,7 +80,7 @@ fn value_encoding_failed(
 ///|
 fn advance_value_encoding(
   value : ValueEncoding,
-  quantum : Int,
+  quantum : Int32,
 ) -> ValueEncodingPoll {
   if quantum < 1 {
     return ValueEncodingFailed(InvalidLimits, work=0)
@@ -100,7 +100,7 @@ fn advance_value_encoding(
         if value.pending_work > limits.max_work - value.builder.work {
           return value_encoding_failed(value, WorkLimit, used)
         }
-        value.node_limit = Int::min(
+        value.node_limit = Int32::min(
           limits.max_value_nodes,
           limits.max_work - value.builder.work - value.pending_work,
         )
@@ -111,7 +111,7 @@ fn advance_value_encoding(
           limits.max_total_value_bytes - value.builder.value_bytes {
           return value_encoding_failed(value, ValueLimit, used)
         }
-        value.cap = Int::min(
+        value.cap = Int32::min(
           limits.max_value_bytes,
           limits.max_total_value_bytes -
           value.builder.value_bytes -

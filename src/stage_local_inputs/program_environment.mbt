@@ -3,12 +3,12 @@ pub enum ProgramEnvironmentIssue {
   InvalidLimits
   BudgetExceeded
   StageCountMismatch
-  ForeignProgram(Int)
-  ForeignEnvironment(Int)
-  DuplicateStage(Int)
-  DuplicateMember(Int)
-  UncheckedSnapshot(Int)
-  ConnectorSnapshot(Int, @environment.SourceEvidenceMemberIssue)
+  ForeignProgram(Int32)
+  ForeignEnvironment(Int32)
+  DuplicateStage(Int32)
+  DuplicateMember(Int32)
+  UncheckedSnapshot(Int32)
+  ConnectorSnapshot(Int32, @environment.SourceEvidenceMemberIssue)
 }
 
 ///|
@@ -134,7 +134,7 @@ pub fn program_environment(
 ///|
 pub fn program_environment_stage(
   v : ProgramEnvironmentInputs,
-  i : Int,
+  i : Int32,
 ) -> EnvironmentInputs? {
   v.stages.get(i)
 }

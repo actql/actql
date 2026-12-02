@@ -27,7 +27,7 @@ priv enum PipelineEvidenceStep {
   Core(
     Array[(String, @carrier.Carrier)],
     Array[@evidence.KeySet?],
-    Array[@vector.RankingInput?]
+    Array[@vector.RankingInput?],
   )
   CoreRunning(PipelineCoreRead)
 }
@@ -45,11 +45,11 @@ priv struct PipelineEvidenceBody {
     (String, @schema.FieldName, @graph_contract.CheckedContract),
   ]
   model_tasks : @model_environment.ModelTasks?
-  mut key_work : Int
-  mut key_text : Int
-  mut score_nodes : Int
-  mut carrier_wrappers : Int
-  mut core_produced_wrappers : Int
+  mut key_work : Int32
+  mut key_text : Int32
+  mut score_nodes : Int32
+  mut carrier_wrappers : Int32
+  mut core_produced_wrappers : Int32
   mut step : PipelineEvidenceStep
 }
 
@@ -76,12 +76,12 @@ pub fn begin_pipeline_evidence_read(
   parameters : @parameter.Declarations?,
   from : @decode.Cursor?,
   limits : Limits,
-  calendar_profile? : @calendar_profile.Profile? = None,
-  text_rank_profile? : @text_rank_profile.Profile? = None,
-  delta_contracts? : Array[
+  calendar_profile~ : @calendar_profile.Profile? = None,
+  text_rank_profile~ : @text_rank_profile.Profile? = None,
+  delta_contracts~ : Array[
     (String, @schema.FieldName, @graph_contract.CheckedContract),
   ] = [],
-  model_tasks? : @model_environment.ModelTasks? = None,
+  model_tasks~ : @model_environment.ModelTasks? = None,
 ) -> Result[PipelineEvidenceRead, Issue] {
   if limits.max_steps < 0 ||
     limits.max_work < 0 ||
@@ -154,7 +154,7 @@ pub fn pipeline_evidence_read_phase(
 /// consumed-work fact remain None, never zero or a fresh allowance.
 pub fn pipeline_evidence_read_owned_work(
   original : PipelineEvidenceRead,
-) -> Int? {
+) -> Int32? {
   match original.state {
     Reading(body) =>
       match body.step {
@@ -168,7 +168,7 @@ pub fn pipeline_evidence_read_owned_work(
 }
 
 ///|
-fn pipeline_evidence_core_consumed_work(body : PipelineEvidenceBody) -> Int? {
+fn pipeline_evidence_core_consumed_work(body : PipelineEvidenceBody) -> Int32? {
   guard body.step is CoreRunning(read) else { return None }
   pipeline_core_read_consumed_work(
     read,

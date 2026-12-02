@@ -80,7 +80,7 @@ pub fn object_mutation_response_matches(
 pub fn classify_object_mutation_response(
   binding : ObjectMutationBinding,
   request : ObjectMutationRequest,
-  status : Int,
+  status : Int32,
   body : Bytes,
 ) -> Result[ObjectMutationOutcome, ObjectRequestIssue] {
   if !physical_equal(binding, request.binding) {
@@ -126,9 +126,9 @@ pub fn classify_object_mutation_response(
 pub fn object_mutation_response_projection_json(
   binding : ObjectMutationBinding,
   request : ObjectMutationRequest,
-  status : Int,
+  status : Int32,
   body : Bytes,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Result[String, ObjectRequestIssue] {
   if max_bytes < 1 {
     return Err(CapacityExceeded)

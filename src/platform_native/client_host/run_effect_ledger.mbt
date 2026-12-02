@@ -41,7 +41,7 @@ fn effect_ledger_custody_body(record : NativeClientRunRecord) -> Bytes? {
 fn confirm_effect_ledger_custody(
   database : @sqlite.Database,
   record : NativeClientRunRecord,
-  reads? : NativeClientJournalReadAccess? = None,
+  reads~ : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let stored = read_client_journal_value(
     database,
@@ -80,7 +80,7 @@ fn NativeClientRunJournal::save_effect_ledger(
   self : NativeClientRunJournal,
   original : NativeClientRunRecord,
   entries : Array[@effect.EffectLedgerEntry],
-  operations? : NativeClientJournalOperationAccess? = None,
+  operations~ : NativeClientJournalOperationAccess? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   let reads = operations.map(original => original.reads)
 

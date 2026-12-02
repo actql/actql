@@ -13,7 +13,7 @@ pub(all) struct PullRequestFilters {
 ///|
 pub fn pull_requests_request(
   node_id : String,
-  first : Int,
+  first : Int32,
   after : String?,
   filters : PullRequestFilters,
 ) -> Result[String, GraphqlRequestIssue] {
@@ -99,7 +99,7 @@ pub struct PullRequestPageRead {
 pub fn begin_pull_request_page_read(
   body : Bytes,
   limits : PageLimits,
-  max_pages : Int,
+  max_pages : Int32,
   expected_node_id : String,
   expected_database_id : Int64,
   expected_name_with_owner : String,
@@ -140,7 +140,7 @@ pub fn begin_pull_request_page_read(
 ///|
 pub fn pull_request_page_read_next_request(
   read : PullRequestPageRead,
-  first : Int,
+  first : Int32,
 ) -> Result[String?, GraphqlResponseIssue] {
   issue_page_read_next_request(read.shared, first)
 }

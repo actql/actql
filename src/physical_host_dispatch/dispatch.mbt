@@ -14,7 +14,7 @@ priv struct DispatchOwner {
 ///|
 struct DispatchTicket {
   owner : DispatchOwner
-  task : Int
+  task : Int32
   revision : @strategy.StrategyRevision
   mut consumed : Bool
 }
@@ -64,7 +64,7 @@ pub fn check_dispatch_idle(
 /// The task's existing common start boundary still enforces reservation/ownership.
 pub fn prepare_dispatch_ticket(
   driver : DispatchDriver,
-  task : Int,
+  task : Int32,
   revision : @strategy.StrategyRevision,
 ) -> Result[DispatchTicket, DispatchIssue] {
   match check_dispatch_idle(driver) {
@@ -100,7 +100,7 @@ pub fn consume_dispatch_ticket(
 }
 
 ///|
-pub fn dispatch_ticket_task(ticket : DispatchTicket) -> Int {
+pub fn dispatch_ticket_task(ticket : DispatchTicket) -> Int32 {
   ticket.task
 }
 

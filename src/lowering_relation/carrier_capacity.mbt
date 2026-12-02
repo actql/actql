@@ -5,9 +5,9 @@
 /// or replace its provider's independent storage/constructor limits.
 pub fn node_closed_item_count_bound(
   node : PreparedNode,
-  count : Int,
-  input_at : (Int) -> Int?,
-) -> Int? {
+  count : Int32,
+  input_at : (Int32) -> Int32?,
+) -> Int32? {
   guard count == node.input_targets.length() &&
     collect_node_cardinality_inputs(count, input_at) is Some(inputs) else {
     return None

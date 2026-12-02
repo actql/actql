@@ -30,7 +30,11 @@ test "original explicit typed COMMAND remains a parser control" {
 ///|
 test "STORE keeps its authored target expressions and private terminal role" {
   let source = "FROM transfers |> RESULT before_write |> EFFECT upload STORE `gcs`.objects SET (name = original_name, content = captured.content, overwrite = FALSE);"
-  let query = @query_syntax.parse_query(source, query_limits(), source_path="upload.aql").unwrap()
+  let query = @query_syntax.parse_query(
+    source,
+    query_limits(),
+    source_path="upload.aql",
+  ).unwrap()
   let clause = @query_syntax.terminal_store_effect(query).unwrap()
   assert_eq(clause.name.map(part => part.value), Some("upload"))
   assert_eq(clause.target, [
@@ -49,10 +53,16 @@ test "STORE keeps its authored target expressions and private terminal role" {
   assert_true(@query_syntax.operation_at(query, 0) is Some(RetainResult(_)))
   let original = clause.set[0].1
   assert_true(
-    @query_syntax.expression_node(original, @query_syntax.expression_root(original)).unwrap().kind
+    @query_syntax.expression_node(
+      original,
+      @query_syntax.expression_root(original),
+    ).unwrap().kind
     is Reference(_),
   )
-  let origin = @query_syntax.expression_origin(original, @query_syntax.expression_root(original)).unwrap()
+  let origin = @query_syntax.expression_origin(
+    original,
+    @query_syntax.expression_root(original),
+  ).unwrap()
   assert_eq(@origin.span(origin).source_path, "upload.aql")
   clause.target.clear()
   clause.set.clear()
@@ -72,7 +82,10 @@ test "STORE operation and Effect names keep qualified keyword roles" {
       ("EFFECT UPDATE STORE local.files", Some("UPDATE"), "local"),
       ("EFFECT `SELECT` STORE local.files", Some("SELECT"), "local"),
     ] {
-    let query = @query_syntax.parse_query("FROM transfers |> " + text, query_limits()).unwrap()
+    let query = @query_syntax.parse_query(
+      "FROM transfers |> " + text,
+      query_limits(),
+    ).unwrap()
     let clause = @query_syntax.terminal_store_effect(query).unwrap()
     assert_eq(clause.name.map(part => part.value), name)
     assert_eq(clause.target[0].value, qualifier)
@@ -97,7 +110,10 @@ test "STORE never enters Pure Compute continuations or conflicting postludes" {
       "WITH t AS (FROM transfers |> EFFECT STORE local.files) FROM t", "CREATE TABLE local.rows AS (FROM transfers |> EFFECT STORE local.files)",
       "FROM transfers |> UNION ALL (FROM other |> EFFECT STORE local.files)",
     ] {
-    assert_true(@query_syntax.parse_query(text, query_limits()) is Err(_), msg=text)
+    assert_true(
+      @query_syntax.parse_query(text, query_limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -112,7 +128,10 @@ test "STORE invalid target and malformed assignments are source refusals" {
       "SELECT STORE local.files", "STORE local.files FORMAT 'json'",
     ] {
     assert_true(
-      @query_syntax.parse_query("FROM transfers |> EFFECT " + suffix, query_limits())
+      @query_syntax.parse_query(
+        "FROM transfers |> EFFECT " + suffix,
+        query_limits(),
+      )
       is Err(_),
       msg=suffix,
     )
@@ -125,9 +144,17 @@ test "STORE consumes the existing syntax and expression work budgets" {
   let limits = query_limits()
   let original = @query_syntax.parse_query(source, limits).unwrap()
   let work = @query_syntax.query_work(original)
-  assert_true(@query_syntax.parse_query(source, { ..limits, max_work: work, }) is Ok(_))
-  assert_true(@query_syntax.parse_query(source, { ..limits, max_work: work - 1, }) is Err(_))
-  assert_true(@query_syntax.parse_query(source, { ..limits, max_syntax_nodes: 0, }) is Err(_))
+  assert_true(
+    @query_syntax.parse_query(source, { ..limits, max_work: work, }) is Ok(_),
+  )
+  assert_true(
+    @query_syntax.parse_query(source, { ..limits, max_work: work - 1, })
+    is Err(_),
+  )
+  assert_true(
+    @query_syntax.parse_query(source, { ..limits, max_syntax_nodes: 0, })
+    is Err(_),
+  )
   assert_true(
     @query_syntax.parse_query(source, {
       ..limits,
@@ -152,8 +179,14 @@ test "STORE continuation preserves the original Model prefix and completed set" 
   assert_eq(@query_syntax.operation_count(prefix), 2)
   assert_true(@query_syntax.operation_at(prefix, 0) is Some(Infer(_)))
   assert_true(@query_syntax.operation_at(prefix, 1) is Some(RetainResult(_)))
-  assert_eq(@query_syntax.terminal_store_effect(tail).unwrap().start, original.start)
-  assert_eq(@query_syntax.terminal_store_effect(tail).unwrap().end, original.end)
+  assert_eq(
+    @query_syntax.terminal_store_effect(tail).unwrap().start,
+    original.start,
+  )
+  assert_eq(
+    @query_syntax.terminal_store_effect(tail).unwrap().end,
+    original.end,
+  )
   assert_true(@query_syntax.operation_at(tail, 0) is Some(Where(_)))
   let set = @query_syntax.parse_query(
     "FROM left_rows |> UNION ALL (FROM right_rows) |> EFFECT STORE local.archive",
@@ -166,5 +199,8 @@ test "STORE continuation preserves the original Model prefix and completed set" 
     body + " /* not part of the Effect */ ;",
     query_limits(),
   ).unwrap()
-  assert_eq(@query_syntax.terminal_store_effect(commented).unwrap().end, body.length())
+  assert_eq(
+    @query_syntax.terminal_store_effect(commented).unwrap().end,
+    body.length(),
+  )
 }

@@ -3,9 +3,9 @@
 // before entry. Unknown/raw wire callers retain the general constructor quote.
 fn review_original_wire_geometry(
   wire : String,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
 ) -> @encode.EncodingConstructionGeometry? {
   let cursor = match
     @source.start_json_source_preflight(
@@ -34,7 +34,7 @@ fn review_original_wire_geometry(
           objects: value.objects,
           fields: value.fields,
           largest_object: value.fields,
-          strings: Int::min(value.node_upper, value.quoted_tokens),
+          strings: Int32::min(value.node_upper, value.quoted_tokens),
           text_units: value.input_bytes,
         })
       }
@@ -54,11 +54,11 @@ fn review_original_wire_geometry(
 // and an active CID at the root of its Set. Charge its larger geometry there.
 fn review_original_output_bound(
   input : @encode.EncodingConstructionGeometry,
-  members : Int,
-  rows : Int,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
+  members : Int32,
+  rows : Int32,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
   debug_scope : Bool,
 ) -> @encode.EncodingConstructionGeometry? {
   let member_fields = if debug_scope { 12L } else { 8L }
@@ -84,7 +84,7 @@ fn review_original_output_bound(
     objects: o.to_int(),
     arrays: a.to_int(),
     depth: d.to_int(),
-    largest_object: Int::max(14, input.largest_object),
+    largest_object: Int32::max(14, input.largest_object),
     strings: Int64::min(n, input.strings.to_int64() + extra).to_int(),
     text_units: bytes,
   })
@@ -93,8 +93,8 @@ fn review_original_output_bound(
 ///|
 fn review_original_input_inventory(
   input_geometry : @encode.EncodingConstructionGeometry,
-  members : Int,
-  rows : Int,
+  members : Int32,
+  rows : Int32,
 ) -> EffectPreviewIdentityConstructionInventory? {
   let count = members.to_int64() + rows.to_int64()
   if members < 0 || rows < 0 || count > input_geometry.nodes.to_int64() {
@@ -125,12 +125,12 @@ fn review_original_input_inventory(
 ///|
 fn review_original_inventory_for_geometry(
   input_geometry : @encode.EncodingConstructionGeometry,
-  members : Int,
-  rows : Int,
-  review_bytes : Int,
-  review_nodes : Int,
-  review_depth : Int,
-  debug_scope? : Bool = false,
+  members : Int32,
+  rows : Int32,
+  review_bytes : Int32,
+  review_nodes : Int32,
+  review_depth : Int32,
+  debug_scope~ : Bool = false,
 ) -> (
   EffectPreviewIdentityConstructionInventory,
   EffectPreviewIdentityConstructionInventory,
@@ -168,7 +168,7 @@ fn review_original_inventory_for_geometry(
     None => {
       // A smaller policy can refuse a prefix before complete shape is known.
       // Keep the general independent category bounds for that refused path.
-      let nodes = Int::min(review_bytes, review_nodes)
+      let nodes = Int32::min(review_bytes, review_nodes)
       guard protocol_wire_codec_construction_inventory(
           review_bytes, nodes, review_depth,
         )
@@ -221,13 +221,13 @@ fn review_original_inventory_for_geometry(
 pub fn effect_review_original_construction_inventory(
   original : EffectPreviewIdentity,
   preview_wire : String,
-  preview_bytes : Int,
-  preview_nodes : Int,
-  preview_depth : Int,
-  review_bytes : Int,
-  review_nodes : Int,
-  review_depth : Int,
-  debug_scope? : Bool = false,
+  preview_bytes : Int32,
+  preview_nodes : Int32,
+  preview_depth : Int32,
+  review_bytes : Int32,
+  review_nodes : Int32,
+  review_depth : Int32,
+  debug_scope~ : Bool = false,
 ) -> (
   EffectPreviewIdentityConstructionInventory,
   EffectPreviewIdentityConstructionInventory,
@@ -262,9 +262,9 @@ pub fn effect_review_original_construction_inventory(
 pub fn effect_review_original_projection_input_inventory(
   original : EffectPreviewIdentity,
   preview_wire : String,
-  preview_bytes : Int,
-  preview_nodes : Int,
-  preview_depth : Int,
+  preview_bytes : Int32,
+  preview_nodes : Int32,
+  preview_depth : Int32,
 ) -> EffectPreviewIdentityConstructionInventory? {
   guard review_original_wire_geometry(
       preview_wire, preview_bytes, preview_nodes, preview_depth,

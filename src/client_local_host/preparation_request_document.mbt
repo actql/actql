@@ -10,7 +10,7 @@ fn request_document_parse_bytes(
   let units = document.length().to_int64()
   let nodes = Int64::min(
     units + 1L,
-    Int::max(1, limits.source.max_nodes).to_int64(),
+    Int32::max(1, limits.source.max_nodes).to_int64(),
   )
   @execution.execution_capacity_inventory_bytes([
     { unit: @execution.ValueNodeSlots, count: nodes, copies: 2, },

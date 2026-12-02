@@ -1,7 +1,7 @@
 ///|
 fn session_order_probe(
   times : Array[Double],
-  quantum : Int,
+  quantum : Int32,
 ) -> Array[Double] raise {
   let producer = event_window_producer()
   let owner = session_owner(producer, "[]")

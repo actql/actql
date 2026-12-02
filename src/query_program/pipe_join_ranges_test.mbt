@@ -14,7 +14,11 @@ test "Pipe JOIN preserves SET DROP and RENAME range snapshots through the checke
     let query = @query.parse_query(text, syntax_limits()).unwrap()
     for
       program in [
-        @query_program.compile(query, join_order_context(), construction_limits()).unwrap(),
+        @query_program.compile(
+          query,
+          join_order_context(),
+          construction_limits(),
+        ).unwrap(),
         @query_program.compile_query_script(
           @query.single_query_script(query),
           join_order_context(),
@@ -55,7 +59,11 @@ test "Pipe JOIN carries several ranges and refuses removed current names" {
     "FROM t AS l |> JOIN r AS rr ON l.x = rr.k MAX_OUTPUT_ROWS 10 |> SET x = x + 10 |> JOIN r AS s ON l.x = s.k MAX_OUTPUT_ROWS 10 |> SELECT x AS `current`, l.x AS original, rr.k AS first, s.k AS second",
     syntax_limits(),
   ).unwrap()
-  let program = @query_program.compile(query, join_order_context(), construction_limits()).unwrap()
+  let program = @query_program.compile(
+    query,
+    join_order_context(),
+    construction_limits(),
+  ).unwrap()
   match
     @check.check_parsed(program, check_environment(), None, check_limits()) {
     Checked(_) => ()

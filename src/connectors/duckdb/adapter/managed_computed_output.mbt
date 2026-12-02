@@ -4,7 +4,7 @@
 struct ManagedComputedPhysicalOutput[T] {
   computed : @execution.ManagedComputedView[T]
   physical : PhysicalResult
-  columns : Array[Int?]
+  columns : Array[Int32?]
   mut open : Bool
 }
 
@@ -22,7 +22,7 @@ pub fn[T] prepare_managed_computed_physical_output(
   computed : @execution.ManagedComputedView[T],
   fields : Array[(String, PhysicalType)],
   limits : PhysicalResultLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
 ) -> Result[ManagedComputedPhysicalOutput[T], ManagedComputedPhysicalIssue] {
   let schema = @execution.managed_computed_view_schema(computed)
   let width = @schema.field_count(schema)
@@ -68,7 +68,7 @@ pub fn[T] prepare_managed_computed_physical_output(
 /// Public diagnostics retain full output-schema positions, not the compact
 /// new-column transport's positions.
 fn computed_physical_issue_columns(
-  columns : Array[Int?],
+  columns : Array[Int32?],
   issue : PhysicalResultIssue,
 ) -> PhysicalResultIssue {
   let compact = match issue {
@@ -103,7 +103,7 @@ pub fn[T] cancel_managed_computed_physical_output(
 ///|
 pub fn[T] append_managed_computed_physical_output(
   output : ManagedComputedPhysicalOutput[T],
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, ManagedComputedPhysicalIssue] {
   if !output.open {
@@ -139,7 +139,7 @@ pub fn[T] append_managed_computed_physical_output(
 ///|
 pub fn[T] managed_computed_physical_usage(
   output : ManagedComputedPhysicalOutput[T],
-) -> (Int, Int, Int, Int) {
+) -> (Int32, Int32, Int32, Int32) {
   physical_result_usage(output.physical)
 }
 

@@ -1,25 +1,25 @@
 ///|
 #derive(Eq, Debug)
 pub(all) struct PortLimits {
-  max_results : Int
-  max_work : Int
-  max_nodes : Int
-  max_text_bytes : Int
-  max_depth : Int
+  max_results : Int32
+  max_work : Int32
+  max_nodes : Int32
+  max_text_bytes : Int32
+  max_depth : Int32
 }
 
 ///|
 pub enum PortIssue {
   InvalidLimits
   BudgetExceeded
-  Projection(Int, @relation.Issue)
-  Transfer(Int, @pipeline.Issue)
+  Projection(Int32, @relation.Issue)
+  Transfer(Int32, @pipeline.Issue)
 }
 
 ///|
 struct ResultPort {
   orders : CheckedOrders
-  index : Int
+  index : Int32
   publication : @pipeline.PublishedInput
 }
 
@@ -122,12 +122,12 @@ pub fn ports_usage(ports : ResultPorts) -> Usage {
 }
 
 ///|
-pub fn port_count(ports : ResultPorts) -> Int {
+pub fn port_count(ports : ResultPorts) -> Int32 {
   ports.entries.length()
 }
 
 ///|
-pub fn port_at(ports : ResultPorts, index : Int) -> ResultPort? {
+pub fn port_at(ports : ResultPorts, index : Int32) -> ResultPort? {
   ports.entries.get(index)
 }
 
@@ -170,7 +170,7 @@ pub fn port_target(port : ResultPort) -> @pipeline.Target {
 /// projection. The frontend owns this semantic projection.
 pub fn port_projection_input_at(
   port : ResultPort,
-  index : Int,
+  index : Int32,
 ) -> @schema.FieldName? {
   let schema = port_schema(port)
   guard @schema.field_at(schema, index) is Some(output) else { return None }
@@ -188,7 +188,7 @@ pub fn port_projection_input_at(
 }
 
 ///|
-pub fn port_projection_count(port : ResultPort) -> Int {
+pub fn port_projection_count(port : ResultPort) -> Int32 {
   @relation.projection_field_count(
     @pipeline.publication_projection(
       @pipeline.input_publication(port.publication),
@@ -201,7 +201,7 @@ pub fn port_projection_count(port : ResultPort) -> Int {
 /// preserves authored projection order, not canonical output-schema order.
 pub fn port_projection_field_at(
   port : ResultPort,
-  index : Int,
+  index : Int32,
 ) -> @relation.ProjectionField? {
   @relation.projection_field_at(
     @pipeline.publication_projection(
@@ -212,12 +212,12 @@ pub fn port_projection_field_at(
 }
 
 ///|
-pub fn port_order_term_count(port : ResultPort) -> Int {
+pub fn port_order_term_count(port : ResultPort) -> Int32 {
   publication_term_count(port_order(port))
 }
 
 ///|
-pub fn port_order_term_at(port : ResultPort, index : Int) -> PublicationTerm? {
+pub fn port_order_term_at(port : ResultPort, index : Int32) -> PublicationTerm? {
   publication_term_at(port_order(port), index)
 }
 

@@ -16,8 +16,8 @@ priv enum GraphBoundsPhase {
 ///|
 priv struct GraphBoundsState {
   source : GraphReadSource
-  node_count : Int
-  edge_count : Int
+  node_count : Int32
+  edge_count : Int32
   schema : @schema.Schema
   value_limits : @value.Limits
   operation : @lower.GraphDiagnosticKind
@@ -30,30 +30,30 @@ priv struct GraphBoundsState {
   accepted : Ref[Bool]
   port : @execution.TrustedOutputPort[Unit]
   mut phase : GraphBoundsPhase
-  mut source_index : Int
+  mut source_index : Int32
   mut degrees : Array[Int64]
-  mut selected : Array[Int]
-  mut scratch : Array[Int?]
-  mut width : Int
-  mut run_start : Int
-  mut middle : Int
-  mut run_end : Int
-  mut left_index : Int
-  mut right_index : Int
-  mut merge_index : Int
+  mut selected : Array[Int32]
+  mut scratch : Array[Int32?]
+  mut width : Int32
+  mut run_start : Int32
+  mut middle : Int32
+  mut run_end : Int32
+  mut left_index : Int32
+  mut right_index : Int32
+  mut merge_index : Int32
   mut key_comparison : @value.BoundedKeyComparison?
-  mut key_name_position : Int
+  mut key_name_position : Int32
   mut key_name_done : Bool
-  mut key_component : Int
-  mut copy_index : Int
-  mut candidate : Int
+  mut key_component : Int32
+  mut copy_index : Int32
+  mut candidate : Int32
   mut kind : String
   mut actual : Int64
   mut maximum : Int64
-  mut node : Int?
-  mut column : Int
+  mut node : Int32?
+  mut column : Int32
   mut values : Array[@value.CheckedValue]
-  mut control_work_remaining : Int
+  mut control_work_remaining : Int32
 }
 
 ///|
@@ -65,8 +65,8 @@ struct GraphBoundsExecution {
   ]
   mut token : @bounded.Token?
   accepted : Ref[Bool]
-  max_noninterruptible_value_nodes : Int
-  max_noninterruptible_value_bytes : Int
+  max_noninterruptible_value_nodes : Int32
+  max_noninterruptible_value_bytes : Int32
 }
 
 ///|
@@ -80,7 +80,7 @@ pub enum GraphBoundsPoll {
   GraphBoundsComplete(
     @execution.CompletedOutput,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   GraphBoundsFailed(GraphBoundsIssue, progress~ : Int64, work~ : Int64)
   GraphBoundsStopped(@bounded.StopReason, progress~ : Int64, work~ : Int64)
@@ -92,7 +92,7 @@ pub enum GraphDegreePoll {
   GraphDegreeComplete(
     @execution.CompletedOutput,
     progress~ : Int64,
-    work~ : Int64
+    work~ : Int64,
   )
   GraphDegreeFailed(GraphBoundsIssue, progress~ : Int64, work~ : Int64)
   GraphDegreeStopped(@bounded.StopReason, progress~ : Int64, work~ : Int64)
@@ -112,7 +112,7 @@ pub(all) enum GraphBoundsIssue {
 }
 
 ///|
-fn checked_graph_bounds_add(left : Int, right : Int) -> Int? {
+fn checked_graph_bounds_add(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || right > 2147483647 - left {
     None
   } else {
@@ -121,7 +121,7 @@ fn checked_graph_bounds_add(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn checked_graph_bounds_multiply(left : Int, right : Int) -> Int? {
+fn checked_graph_bounds_multiply(left : Int32, right : Int32) -> Int32? {
   if left < 0 || right < 0 || (left != 0 && right > 2147483647 / left) {
     None
   } else {
@@ -130,7 +130,7 @@ fn checked_graph_bounds_multiply(left : Int, right : Int) -> Int? {
 }
 
 ///|
-fn graph_bounds_workspace(nodes : Int, width : Int) -> Int? {
+fn graph_bounds_workspace(nodes : Int32, width : Int32) -> Int32? {
   guard checked_graph_bounds_multiply(nodes, 3) is Some(node_slots) &&
     checked_graph_bounds_add(node_slots, width) is Some(total) else {
     return None
@@ -139,20 +139,24 @@ fn graph_bounds_workspace(nodes : Int, width : Int) -> Int? {
 }
 
 ///|
-fn capped_graph_bounds_run_end(start : Int, width : Int, count : Int) -> Int {
-  if start > count - Int::min(width, count) {
+fn capped_graph_bounds_run_end(
+  start : Int32,
+  width : Int32,
+  count : Int32,
+) -> Int32 {
+  if start > count - Int32::min(width, count) {
     count
   } else {
-    Int::min(start + width, count)
+    Int32::min(start + width, count)
   }
 }
 
 ///|
 fn compare_bound_nodes_step(
   state : GraphBoundsState,
-  left : Int,
-  right : Int,
-) -> Result[Int?, GraphBoundsIssue] {
+  left : Int32,
+  right : Int32,
+) -> Result[Int32?, GraphBoundsIssue] {
   guard graph_read_definition(state.source) is Some(profile) &&
     graph_read_node_definition(state.source, left) is Some(left_definition) &&
     graph_read_node_definition(state.source, right) is Some(right_definition) &&
@@ -372,7 +376,7 @@ fn select_graph_bounds_row(state : GraphBoundsState) -> Bool {
 }
 
 ///|
-fn graph_bounds_candidate_count(state : GraphBoundsState) -> Int {
+fn graph_bounds_candidate_count(state : GraphBoundsState) -> Int32 {
   if state.operation == @lower.BoundsDiagnostic {
     state.selected.length() + 2
   } else {
@@ -391,7 +395,7 @@ fn charge_graph_bounds_work(state : GraphBoundsState) -> Bool {
 ///|
 fn graph_bounds_step(
   state : GraphBoundsState,
-  quantum : Int,
+  quantum : Int32,
   reader : @bounded.Reader,
 ) -> @bounded.KernelStep[@execution.CompletedOutput, GraphBoundsIssue] {
   let mut used = 0
@@ -610,15 +614,15 @@ pub fn start_graph_bounds(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @graph.ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[GraphBoundsExecution, GraphBoundsIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -661,15 +665,15 @@ pub fn start_graph_bounds_view(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @lifecycle.ProducerView,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[GraphBoundsExecution, GraphBoundsIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -716,15 +720,15 @@ pub fn start_graph_degree(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @graph.ProducerRead,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[GraphDegreeExecution, GraphBoundsIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -772,15 +776,15 @@ pub fn start_graph_degree_view(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   sequence : @lower.PreparedSequence,
-  step : Int,
+  step : Int32,
   input : @lifecycle.ProducerView,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit? : Int? = None,
+  control_work_limit~ : Int32? = None,
 ) -> Result[GraphDegreeExecution, GraphBoundsIssue] {
   let owner = @lower.sequence_owner(sequence)
   guard physical_equal(
@@ -830,20 +834,20 @@ fn start_graph_diagnostic(
   control : @bounded.Control,
   preparation : @execution.CompletionPreparation,
   owner : @lower.BoundPrepared,
-  step : Int,
+  step : Int32,
   operation : @lower.GraphDiagnosticKind,
   schema : @schema.Schema,
   node_limit : Int64?,
   edge_limit : Int64?,
   degree_limit : Int64?,
   source : GraphReadSource,
-  max_rows : Int,
+  max_rows : Int32,
   limits : @execution.ValueLimits,
-  max_workspace_slots : Int,
-  max_entries : Int,
-  max_name_bytes : Int,
+  max_workspace_slots : Int32,
+  max_entries : Int32,
+  max_name_bytes : Int32,
   inputs : Array[@execution.ProducerRead],
-  control_work_limit : Int,
+  control_work_limit : Int32,
 ) -> Result[GraphBoundsExecution, GraphBoundsIssue] {
   guard graph_read_node_count(source) is Some(nodes) &&
     graph_read_edge_count(source) is Some(edges) else {
@@ -998,35 +1002,35 @@ fn start_graph_diagnostic(
 ///|
 pub fn graph_bounds_max_noninterruptible_value_nodes(
   value : GraphBoundsExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_nodes
 }
 
 ///|
 pub fn graph_degree_max_noninterruptible_value_nodes(
   value : GraphDegreeExecution,
-) -> Int {
+) -> Int32 {
   graph_bounds_max_noninterruptible_value_nodes(value.inner)
 }
 
 ///|
 pub fn graph_bounds_max_noninterruptible_value_bytes(
   value : GraphBoundsExecution,
-) -> Int {
+) -> Int32 {
   value.max_noninterruptible_value_bytes
 }
 
 ///|
 pub fn graph_degree_max_noninterruptible_value_bytes(
   value : GraphDegreeExecution,
-) -> Int {
+) -> Int32 {
   graph_bounds_max_noninterruptible_value_bytes(value.inner)
 }
 
 ///|
 pub fn advance_graph_bounds(
   value : GraphBoundsExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[GraphBoundsPoll, GraphBoundsIssue] {
   guard value.token is Some(token) else {
     return Err(GraphBoundsExecutionIssue(@bounded.Terminal))
@@ -1056,7 +1060,7 @@ pub fn advance_graph_bounds(
 ///|
 pub fn advance_graph_degree(
   value : GraphDegreeExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[GraphDegreePoll, GraphBoundsIssue] {
   advance_graph_bounds(value.inner, quantum).map(poll => {
     match poll {

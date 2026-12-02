@@ -2,8 +2,8 @@
 // Actual checked Run/Scope/read/Model request. Accounting amounts remain the
 // existing synthetic custody fixture; no SDK allocation or physical I/O occurs.
 fn first_m1_original_request_check(
-  projection_work : Int,
-  two_eligible? : Bool = false,
+  projection_work : Int32,
+  two_eligible~ : Bool = false,
 ) -> Unit raise {
   let environment = @publication_host.admit_client_check_environment(
     first_m1_current_environment,

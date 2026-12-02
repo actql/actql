@@ -1,12 +1,12 @@
 ///|
 pub(all) struct SlackUserListLimits {
-  max_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_rows : Int
-  max_cursor_bytes : Int
-  max_value_nodes : Int
-  max_value_text_bytes : Int
+  max_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_rows : Int32
+  max_cursor_bytes : Int32
+  max_value_nodes : Int32
+  max_value_text_bytes : Int32
 }
 
 ///|
@@ -236,7 +236,7 @@ pub fn slack_user_list_ids(page : SlackUserListPage) -> Array[String] {
 }
 
 ///|
-pub fn slack_user_list_row_count(page : SlackUserListPage) -> Int {
+pub fn slack_user_list_row_count(page : SlackUserListPage) -> Int32 {
   page.rows.length()
 }
 
@@ -244,15 +244,15 @@ pub fn slack_user_list_row_count(page : SlackUserListPage) -> Int {
 pub fn slack_user_list_rows_wire(
   page : SlackUserListPage,
   names : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, SlackUserListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)
   }
   let columns = slack_user_list_column_names()
-  let selected : Array[(String, Int)] = []
+  let selected : Array[(String, Int32)] = []
   for name in names {
     if selected.any(entry => entry.0 == name) {
       return Err(InvalidSelection(name))
@@ -291,9 +291,9 @@ pub fn slack_user_list_rows_wire(
 
 ///|
 pub fn slack_user_list_schema_wire(
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Result[String, SlackUserListIssue] {
   if max_bytes <= 0 || max_nodes <= 0 || max_depth <= 0 {
     return Err(InvalidLimits)

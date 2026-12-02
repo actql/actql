@@ -14,11 +14,11 @@ pub fn result_export_issuer_id() -> String {
 /// schema bytes, including escaping. Failure retains the original wire ceiling.
 pub fn result_publication_contract_byte_bounds(
   input_relation_cids : Array[String],
-  max_schema_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Array[Int] {
+  max_schema_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Array[Int32] {
   if max_schema_bytes < 0 ||
     max_wire_bytes <= 0 ||
     max_nodes <= 0 ||
@@ -27,12 +27,12 @@ pub fn result_publication_contract_byte_bounds(
   }
   let cid = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
   let digest = "0000000000000000000000000000000000000000000000000000000000000000"
-  let result : Array[Int] = []
+  let result : Array[Int32] = []
   for
     kind in [
       "result_artifact", "derivation_evidence", "ordering_evidence", "durable_result_binding",
     ] {
-    let bound = (fn() -> Int {
+    let bound = (fn() -> Int32 {
       try {
         let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth)
         match kind {

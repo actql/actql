@@ -13,8 +13,8 @@ struct RowSourceJsonPage {
 struct RowSourceProjectedJsonPage {
   origin : Ref[Unit]
   rows : @source.Node
-  rows_bytes : Int
-  row_count : Int
+  rows_bytes : Int32
+  row_count : Int32
   next_cursor : String?
 }
 
@@ -69,11 +69,11 @@ pub fn project_row_source_json_page(
   items_path : Array[String],
   cursor_present : Bool,
   cursor_path : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_cursor_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_cursor_bytes : Int32,
 ) -> Result[RowSourceJsonPage, RowSourceJsonPageIssue] {
   let original = match
     project_row_source_typed_json_page(
@@ -98,11 +98,11 @@ pub fn project_row_source_typed_json_page(
   items_path : Array[String],
   cursor_present : Bool,
   cursor_path : Array[String],
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_rows : Int,
-  max_cursor_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_rows : Int32,
+  max_cursor_bytes : Int32,
 ) -> Result[RowSourceProjectedJsonPage, RowSourceJsonPageIssue] {
   if max_bytes < 1 ||
     max_nodes < 1 ||
@@ -176,7 +176,7 @@ pub fn row_source_json_page_rows_wire(value : RowSourceJsonPage) -> String {
 }
 
 ///|
-pub fn row_source_json_page_row_count(value : RowSourceJsonPage) -> Int {
+pub fn row_source_json_page_row_count(value : RowSourceJsonPage) -> Int32 {
   value.original.row_count
 }
 
@@ -205,7 +205,7 @@ pub fn row_source_json_page_original(
 ///|
 pub fn row_source_typed_json_page_row_count(
   value : RowSourceProjectedJsonPage,
-) -> Int {
+) -> Int32 {
   value.row_count
 }
 
@@ -232,7 +232,7 @@ pub fn row_source_typed_json_page_next_cursor(
 fn accept_row_source_projected_page(
   read : RowSourceRead,
   page : RowSourceProjectedJsonPage,
-) -> Result[Int, RowSourceIssue] {
+) -> Result[Int32, RowSourceIssue] {
   if !read.open {
     return Err(Closed)
   }
@@ -268,7 +268,7 @@ pub fn accept_charged_row_run_projected_page(
   run : RowRun,
   charge : RowPageCharge,
   page : RowSourceProjectedJsonPage,
-) -> Result[Int, RowHostIssue] {
+) -> Result[Int32, RowHostIssue] {
   guard !run.closed && run.attempt.state is Reading(read) else {
     return Err(InvalidState)
   }
@@ -282,7 +282,7 @@ pub fn accept_charged_row_run_projected_page(
     page.rows_bytes <= read.page_limits.max_bytes {
     // The original provider still owns the immutable parsed tree. An actual
     // UTF8 JSON span bounds node/field occurrences without parsing it again.
-    let nodes = Int::min(page.rows_bytes, read.page_limits.max_nodes)
+    let nodes = Int32::min(page.rows_bytes, read.page_limits.max_nodes)
     match
       fund_row_input_page(
         run,

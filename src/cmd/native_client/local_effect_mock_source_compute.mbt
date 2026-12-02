@@ -2,10 +2,10 @@
 // A borrowed provider child on the SAME Model Read, never another resource
 // owner or Run. Its real cleanup must precede Source/Read retirement.
 priv struct LocalNativeMockModelRoot {
-  task : Int
+  task : Int32
   sequence : @execution.GeneratedSequence
   inputs : Array[@local_compute.ManagedProviderInput]
-  bindings : Array[(Int, Int, @execution.ProducerRead)]
+  bindings : Array[(Int32, Int32, @execution.ProducerRead)]
   mut child : @local_compute.ManagedProviderExecution?
   mut output : @execution.CompletedOutput?
   mut completed : @execution.CompletedSegmentInputs?
@@ -263,7 +263,7 @@ fn LocalCommandBusinessPreparation::prepare_mock_model_source_results(
 fn LocalCommandBusinessPreparation::execute_direct_mock_effect(
   self : Self,
   retention : @publication.PublicationContract,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> Unit raise ClientStop {
   guard self.original.business is Some(business) &&
     business.effect_model is Some(state) &&

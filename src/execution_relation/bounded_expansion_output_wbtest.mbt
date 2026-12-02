@@ -17,10 +17,10 @@ priv enum ExpansionOutputPoll {
 
 ///|
 fn expansion_output_fixture(
-  kind : Int,
+  kind : Int32,
   output_values : ValueLimits,
-  max_entries? : Int = 100,
-  input_values? : ValueLimits = run_limits().input_values,
+  max_entries~ : Int32 = 100,
+  input_values~ : ValueLimits = run_limits().input_values,
 ) -> (@bounded.Control, ExpansionOutputFixture, CompletedOutput?) raise {
   let text = "x".repeat(4096)
   let schema = if kind == 1 {
@@ -183,7 +183,7 @@ fn expansion_output_fixture(
 }
 
 ///|
-fn expansion_output_limits(kind : Int) -> ValueLimits {
+fn expansion_output_limits(kind : Int32) -> ValueLimits {
   // Hand-derived nodes and UTF-8 occurrences, including outer row and names.
   // Unpivot: four scalar cells plus the "jan" label.
   // Unnest: five cells, with the retained items array and its child.

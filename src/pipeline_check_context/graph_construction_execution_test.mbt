@@ -40,7 +40,9 @@ test "new Graph profile needs an explicit declaration and never borrows legacy S
     steps=Some(property_execution_steps()),
     graph=true,
   )
-  let preparation = @pipeline_check_context.operation_profiles_preparation(checks)
+  let preparation = @pipeline_check_context.operation_profiles_preparation(
+    checks,
+  )
   let legacy : @pipeline_check_context.PureOperationProfiles = {
     rela: true,
     sga: true,
@@ -49,7 +51,9 @@ test "new Graph profile needs an explicit declaration and never borrows legacy S
     text_rank: false,
   }
   assert_true(
-    @pipeline_check_context.check_operation_profiles(preparation, legacy, 10000000)
+    @pipeline_check_context.check_operation_profiles(
+      preparation, legacy, 10000000,
+    )
     is Err(UnsupportedProfile(_, _, _, @pipeline.GraphProfile)),
   )
   assert_true(
@@ -74,7 +78,7 @@ test "new Graph profile needs an explicit declaration and never borrows legacy S
       max_regex_depth=100,
     )
     is Err(
-      OperationProfiles(UnsupportedProfile(_, _, _, @pipeline.GraphProfile))
+      OperationProfiles(UnsupportedProfile(_, _, _, @pipeline.GraphProfile)),
     ),
   )
   let prepared = @pipeline_check_context.prepare_program_checks(
@@ -89,17 +93,29 @@ test "new Graph profile needs an explicit declaration and never borrows legacy S
   ).unwrap()
   assert_true(@pipeline_check_context.operation_profiles_graph(prepared))
   let profiles = resolution_profiles(requirements)
-  assert_true(@pipeline_check_context.operation_profile_links_count(profiles) > 0)
+  assert_true(
+    @pipeline_check_context.operation_profile_links_count(profiles) > 0,
+  )
   for i in 0..<@pipeline_check_context.operation_profile_links_count(profiles) {
-    let resolution = @pipeline_check_context.operation_profile_links_at(profiles, i).unwrap()
+    let resolution = @pipeline_check_context.operation_profile_links_at(
+      profiles, i,
+    ).unwrap()
     assert_eq(resolution.profile, @pipeline.GraphProfile)
-    assert_true(@pipeline_check_context.operation_profiles_graph(resolution.checks))
-    assert_eq(@pipeline_check_context.operation_profile_adopted_law_count(resolution), 1)
+    assert_true(
+      @pipeline_check_context.operation_profiles_graph(resolution.checks),
+    )
+    assert_eq(
+      @pipeline_check_context.operation_profile_adopted_law_count(resolution),
+      1,
+    )
     assert_eq(
       @pipeline_check_context.operation_profile_adopted_law_at(resolution, 0),
       Some(@pipeline.GraphLaw),
     )
-    assert_true(@pipeline_check_context.operation_profile_adopted_law_at(resolution, 1) is None)
+    assert_true(
+      @pipeline_check_context.operation_profile_adopted_law_at(resolution, 1)
+      is None,
+    )
   }
 }
 
@@ -112,7 +128,9 @@ test "keyed construction index and contract inventory keep distinct law roots an
     host_profile=property_execution_host_profile(),
   )
   let profiles = resolution_profiles(requirements)
-  let indexed = @pipeline_check_context.index_program_operation_resolutions(profiles, 10000000, 1000).unwrap()
+  let indexed = @pipeline_check_context.index_program_operation_resolutions(
+    profiles, 10000000, 1000,
+  ).unwrap()
   check_operation_closure(indexed)
   let mut checks = 0
   for i in 0..<@pipeline_check_context.operation_resolution_count(indexed) {
@@ -125,10 +143,17 @@ test "keyed construction index and contract inventory keep distinct law roots an
   assert_true(checks >= 4)
   let used = @pipeline_check_context.operation_resolution_work(indexed)
   assert_true(
-    @pipeline_check_context.index_program_operation_resolutions(profiles, used, 1000) is Ok(_),
+    @pipeline_check_context.index_program_operation_resolutions(
+      profiles, used, 1000,
+    )
+    is Ok(_),
   )
   assert_true(
-    @pipeline_check_context.index_program_operation_resolutions(profiles, used - 1, 1000)
+    @pipeline_check_context.index_program_operation_resolutions(
+      profiles,
+      used - 1,
+      1000,
+    )
     is Err(BudgetExceeded),
   )
   let identity = @pipeline_check_context.expression_closure_identity(
@@ -148,7 +173,9 @@ test "keyed construction index and contract inventory keep distinct law roots an
       OperationLaw(stage, visit, step, _, _)
       | OperationGraphCountRules(stage, visit, step) =>
         if @pipeline.step_at(
-            @pipeline_check_context.program_identity_producer_at(identity, stage, visit).unwrap(),
+            @pipeline_check_context.program_identity_producer_at(
+              identity, stage, visit,
+            ).unwrap(),
             step,
           ).unwrap().operation
           is @pipeline.GraphConstruction(..) {

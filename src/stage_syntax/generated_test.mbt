@@ -2,7 +2,7 @@
 fn generated_source(
   text : String,
   syntax_limits : @stage_syntax.Limits,
-  yaml? : Bool = false,
+  yaml~ : Bool = false,
 ) -> @builder.Source {
   let document = @origin.document(
     text,
@@ -70,21 +70,47 @@ fn same_tree(a : @wire.Cursor, b : @wire.Cursor) -> Unit raise {
 test "generated admission preserves structured fields origins and retained usage" {
   let text =
     #|{"version":"actql/0.1","id":"p","meta":{"note":"é"},"params":{"n":{"type":"number","default":2}},"stages":[{"id":"s","inputs":{},"steps":[{"values":{"schema":{"x":{"type":"number","nullable":false}},"rows":[{"x":1}]},"as":"rows","meta":{"tag":"step"}}],"effects":{},"results":{"r":{"from":"rows","meta":{"note":"result"}}}}],"results":{"out":{"from":{"stage":"s","result":"r"}}}}
-  let parsed = @stage_syntax.parse(text, limits(), format=Json, source_path="program.aql").unwrap()
+  let parsed = @stage_syntax.parse(
+    text,
+    limits(),
+    format=Json,
+    source_path="program.aql",
+  ).unwrap()
   let input = generated_source(text, limits())
   let generated = @stage_syntax.admit_generated_source(input, limits()).unwrap()
-  same_tree(@stage_syntax.program_body(parsed), @stage_syntax.program_body(generated))
-  assert_eq(@stage_syntax.program_usage(parsed), @stage_syntax.program_usage(generated))
-  assert_true(@builder.origin(input, @stage_syntax.program_body(generated)) is Some(_))
-  assert_true(@builder.origin(input, @stage_syntax.program_body(parsed)) is None)
+  same_tree(
+    @stage_syntax.program_body(parsed),
+    @stage_syntax.program_body(generated),
+  )
+  assert_eq(
+    @stage_syntax.program_usage(parsed),
+    @stage_syntax.program_usage(generated),
+  )
+  assert_true(
+    @builder.origin(input, @stage_syntax.program_body(generated)) is Some(_),
+  )
+  assert_true(
+    @builder.origin(input, @stage_syntax.program_body(parsed)) is None,
+  )
   // YAML metadata, Stage imports, peer Effects and accepted/completed gating
   // retain exactly the existing stage structure and source diagnostics.
   let text = source()
-  let parsed = @stage_syntax.parse(text, limits(), format=Yaml, source_path="program.aql").unwrap()
+  let parsed = @stage_syntax.parse(
+    text,
+    limits(),
+    format=Yaml,
+    source_path="program.aql",
+  ).unwrap()
   let input = generated_source(text, limits(), yaml=true)
   let generated = @stage_syntax.admit_generated_source(input, limits()).unwrap()
-  same_tree(@stage_syntax.program_body(parsed), @stage_syntax.program_body(generated))
-  assert_eq(@stage_syntax.program_usage(parsed), @stage_syntax.program_usage(generated))
+  same_tree(
+    @stage_syntax.program_body(parsed),
+    @stage_syntax.program_body(generated),
+  )
+  assert_eq(
+    @stage_syntax.program_usage(parsed),
+    @stage_syntax.program_usage(generated),
+  )
 }
 
 ///|
@@ -104,7 +130,9 @@ test "generated Program applies every current reuse limit before envelope decodi
   let a = @stage_syntax.admit_generated_source(input, exact).unwrap()
   assert_eq(
     @stage_syntax.program_usage(a),
-    @stage_syntax.program_usage(@stage_syntax.parse(text, exact, format=Json).unwrap()),
+    @stage_syntax.program_usage(
+      @stage_syntax.parse(text, exact, format=Json).unwrap(),
+    ),
   )
   for
     small in [
@@ -134,7 +162,12 @@ test "generated input cannot bypass the ordinary closed Program envelope" {
     match
       (
         @stage_syntax.admit_generated_source(input, limits()),
-        @stage_syntax.parse(text, limits(), format=Json, source_path="program.aql"),
+        @stage_syntax.parse(
+          text,
+          limits(),
+          format=Json,
+          source_path="program.aql",
+        ),
       ) {
       (Err(a), Err(b)) => assert_eq(a, b)
       _ => fail("both entries must reject with the same diagnostic subject")

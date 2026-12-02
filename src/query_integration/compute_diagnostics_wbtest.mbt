@@ -7,7 +7,7 @@ test "Compute diagnostics collect fixed registrations without provider interpret
   let second = @connector.capability_registration_at(registry, 1).unwrap()
   let mode = Ref(0)
   let calls = Ref(0)
-  let diagnostic : (Int) -> Array[(Int, String, String)]? = fn(_maximum) {
+  let diagnostic : (Int32) -> Array[(Int32, String, String)]? = fn(_maximum) {
     calls.val += 1
     match mode.val {
       1 => Some([(0, "opaque", "not-a-compute")])

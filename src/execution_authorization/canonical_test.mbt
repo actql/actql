@@ -14,10 +14,15 @@ let canonical_config : String =
 
 ///|
 test "canonical wire spelling is admitted and identified" {
-  let admitted = @execution_authorization.admit_account_configuration_json(canonical_config).unwrap()
+  let admitted = @execution_authorization.admit_account_configuration_json(
+    canonical_config,
+  ).unwrap()
   let cid = @execution_authorization.account_configuration_cid(admitted)
   assert_eq(admitted.configuration_cid(), cid)
-  assert_eq(@execution_authorization.account_configuration_cid_json(canonical_config), Ok(cid))
+  assert_eq(
+    @execution_authorization.account_configuration_cid_json(canonical_config),
+    Ok(cid),
+  )
   assert_true(cid.has_prefix("sha256:"))
 }
 
@@ -36,7 +41,9 @@ test "non-canonical wire order is rejected with its location" {
     )
   assert_true(swapped != canonical_config)
   assert_eq(
-    @execution_authorization.admit_account_configuration_json(swapped).map(_ => ()),
+    @execution_authorization.admit_account_configuration_json(swapped).map(_ => {
+      ()
+    }),
     Err(NonCanonicalOrder("$.entries[0].exclusions[1]")),
   )
   let values = canonical_config.replace(
@@ -44,14 +51,18 @@ test "non-canonical wire order is rejected with its location" {
     new="[\"mail\",\"crm\"]",
   )
   assert_eq(
-    @execution_authorization.admit_account_configuration_json(values).map(_ => ()),
+    @execution_authorization.admit_account_configuration_json(values).map(_ => {
+      ()
+    }),
     Err(NonCanonicalOrder("$.entries[1].connection.any_of[1]")),
   )
   let entries = canonical_config
     .replace(old="\"entry_id\":\"a\"", new="\"entry_id\":\"c\"")
     .replace(old="\"entry_id\":\"b\"", new="\"entry_id\":\"a\"")
   assert_eq(
-    @execution_authorization.admit_account_configuration_json(entries).map(_ => ()),
+    @execution_authorization.admit_account_configuration_json(entries).map(_ => {
+      ()
+    }),
     Err(NonCanonicalOrder("$.entries[1].entry_id")),
   )
   // Code-unit order, not code-point order: U+FF21 (one unit) sorts after
@@ -60,13 +71,18 @@ test "non-canonical wire order is rejected with its location" {
     old="[\"crm\",\"mail\"]",
     new="[\"\u{1F600}\",\"\u{FF21}\"]",
   )
-  assert_true(@execution_authorization.admit_account_configuration_json(supplementary) is Ok(_))
+  assert_true(
+    @execution_authorization.admit_account_configuration_json(supplementary)
+    is Ok(_),
+  )
   let reversed = canonical_config.replace(
     old="[\"crm\",\"mail\"]",
     new="[\"\u{FF21}\",\"\u{1F600}\"]",
   )
   assert_eq(
-    @execution_authorization.admit_account_configuration_json(reversed).map(_ => ()),
+    @execution_authorization.admit_account_configuration_json(reversed).map(_ => {
+      ()
+    }),
     Err(NonCanonicalOrder("$.entries[1].connection.any_of[1]")),
   )
 }
@@ -81,18 +97,24 @@ test "identifiers are compared as NFC canonical text" {
     @execution_authorization.account_configuration_cid_json(decomposed),
     @execution_authorization.account_configuration_cid_json(composed),
   )
-  assert_true(@execution_authorization.account_configuration_cid_json(composed) is Ok(_))
+  assert_true(
+    @execution_authorization.account_configuration_cid_json(composed) is Ok(_),
+  )
   // Two spellings of one identifier are one identifier.
   let duplicate = canonical_config.replace(
     old="[\"crm\",\"mail\"]",
     new="[\"\u{F1}\",\"n\u{0303}\"]",
   )
   assert_eq(
-    @execution_authorization.admit_account_configuration_json(duplicate).map(_ => ()),
+    @execution_authorization.admit_account_configuration_json(duplicate).map(_ => {
+      ()
+    }),
     Err(DuplicateSelectorValue("b", Scope(Connection), "\u{F1}")),
   )
   // A typed configuration must already carry canonical text.
-  let raw = @execution_authorization.decode_account_configuration_json(canonical_config).unwrap()
+  let raw = @execution_authorization.decode_account_configuration_json(
+    canonical_config,
+  ).unwrap()
   let entry = raw.entries[1]
   let typed = {
     ..raw,
@@ -109,7 +131,10 @@ test "identifiers are compared as NFC canonical text" {
     Err(NonNormalizedText("$.entries[1].connection.any_of[1]")),
   )
   assert_eq(
-    @execution_authorization.admit_account_configuration({ ..raw, account_id: "a\r\nb", }).map(_ => ()),
+    @execution_authorization.admit_account_configuration({
+      ..raw,
+      account_id: "a\r\nb",
+    }).map(_ => ()),
     Err(NonNormalizedText("$.account_id")),
   )
 }
@@ -121,15 +146,21 @@ test "duplicate exclusions are rejected" {
     new="\"resource\":{\"any_of\":[\"X\"]}},{\"connection\":{\"all\":true},\"operation\":{\"all\":true},\"principal\":{\"all\":true},\"resource\":{\"any_of\":[\"X\"]}},",
   )
   assert_eq(
-    @execution_authorization.admit_account_configuration_json(duplicated).map(_ => ()),
+    @execution_authorization.admit_account_configuration_json(duplicated).map(_ => {
+      ()
+    }),
     Err(DuplicateExclusion("a", 1)),
   )
 }
 
 ///|
 test "typed configurations are identified by their canonical document" {
-  let admitted = @execution_authorization.admit_account_configuration_json(canonical_config).unwrap()
-  let raw = @execution_authorization.decode_account_configuration_json(canonical_config).unwrap()
+  let admitted = @execution_authorization.admit_account_configuration_json(
+    canonical_config,
+  ).unwrap()
+  let raw = @execution_authorization.decode_account_configuration_json(
+    canonical_config,
+  ).unwrap()
   // Reorder entries, selector values and exclusions: same identity.
   let shuffled : @execution_authorization.RawAccountConfiguration = {
     ..raw,
@@ -153,23 +184,34 @@ test "typed configurations are identified by their canonical document" {
     @execution_authorization.account_configuration_cid(typed),
     @execution_authorization.account_configuration_cid(admitted),
   )
-  let other = @execution_authorization.admit_account_configuration({ ..raw, account_id: "other", }).unwrap()
+  let other = @execution_authorization.admit_account_configuration({
+    ..raw,
+    account_id: "other",
+  }).unwrap()
   assert_true(
-    @execution_authorization.account_configuration_cid(other) != @execution_authorization.account_configuration_cid(admitted),
+    @execution_authorization.account_configuration_cid(other) !=
+    @execution_authorization.account_configuration_cid(admitted),
   )
 }
 
 ///|
 test "admission outcomes map to the pinned error codes" {
-  let admitted = @execution_authorization.admit_account_configuration_json(canonical_config).unwrap()
+  let admitted = @execution_authorization.admit_account_configuration_json(
+    canonical_config,
+  ).unwrap()
   let denied = @execution_authorization.evaluate_account(admitted, {
     principal: "p",
     connection: "crm",
     resource: "X",
     operation: "o",
   })
-  guard @execution_authorization.runtime_action_for(denied) is Some(action) else { fail("deny") }
-  assert_eq(@execution_authorization.runtime_action_error_code(action), Some("ACTQL_E_ACCOUNT_DENIED"))
+  guard @execution_authorization.runtime_action_for(denied) is Some(action) else {
+    fail("deny")
+  }
+  assert_eq(
+    @execution_authorization.runtime_action_error_code(action),
+    Some("ACTQL_E_ACCOUNT_DENIED"),
+  )
   let unmatched = @execution_authorization.evaluate_account(admitted, {
     principal: "p",
     connection: "crm",
@@ -205,7 +247,9 @@ test "admission outcomes map to the pinned error codes" {
   assert_eq(@execution_authorization.runtime_action_for(delegated), None)
   let request = @execution_authorization.prepare_decision_request(
     found,
-    configuration_cid=@execution_authorization.account_configuration_cid(admitted),
+    configuration_cid=@execution_authorization.account_configuration_cid(
+      admitted,
+    ),
     boundary=Acquisition,
     subject_cid="sha256:" + "1".repeat(64),
     context_cid="sha256:" + "2".repeat(64),
@@ -215,18 +259,30 @@ test "admission outcomes map to the pinned error codes" {
     subject: request.subject(),
     authority: "alice",
   }
-  let rejected = @execution_authorization.admit_host_answer(request, Reject(binding)).unwrap()
+  let rejected = @execution_authorization.admit_host_answer(
+    request,
+    Reject(binding),
+  ).unwrap()
   assert_eq(
     @execution_authorization.runtime_action_error_code(rejected),
     Some("ACTQL_E_DELEGATION_REJECTED"),
   )
-  let failed = @execution_authorization.admit_host_answer(request, Failure(Unavailable)).unwrap()
+  let failed = @execution_authorization.admit_host_answer(
+    request,
+    Failure(Unavailable),
+  ).unwrap()
   assert_eq(
     @execution_authorization.runtime_action_error_code(failed),
     Some(@execution_authorization.DELEGATION_UNAVAILABLE_CODE),
   )
-  let deferred = @execution_authorization.admit_host_answer(request, Defer(request.subject())).unwrap()
+  let deferred = @execution_authorization.admit_host_answer(
+    request,
+    Defer(request.subject()),
+  ).unwrap()
   assert_eq(@execution_authorization.runtime_action_error_code(deferred), None)
-  let permitted = @execution_authorization.admit_host_answer(request, Permit(binding, [])).unwrap()
+  let permitted = @execution_authorization.admit_host_answer(
+    request,
+    Permit(binding, []),
+  ).unwrap()
   assert_eq(@execution_authorization.runtime_action_error_code(permitted), None)
 }

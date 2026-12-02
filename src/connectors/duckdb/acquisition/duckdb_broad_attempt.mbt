@@ -111,7 +111,7 @@ fn[T] fail_duckdb_broad_attempt(
 ///|
 pub fn admit_duckdb_broad_metadata(
   attempt : DuckDBBroadAttempt,
-  rows : Int,
+  rows : Int32,
   fields : Array[(String, @duckdb.PhysicalType)],
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, DuckDBBroadAttemptIssue] {
@@ -133,7 +133,7 @@ pub fn begin_duckdb_broad_receipt(
   attempt : DuckDBBroadAttempt,
   fields : Array[(String, @duckdb.PhysicalType)],
   physical : @duckdb.PhysicalResultLimits,
-  max_metadata_work : Int,
+  max_metadata_work : Int32,
   retention : @execution.ValueLimits,
 ) -> Result[Unit, DuckDBBroadAttemptIssue] {
   guard attempt.state is Table(table) else {
@@ -154,7 +154,7 @@ pub fn begin_duckdb_broad_receipt(
 ///|
 pub fn accept_duckdb_broad_chunk(
   attempt : DuckDBBroadAttempt,
-  rows : Int,
+  rows : Int32,
   columns : Array[@decode.Cursor],
 ) -> Result[Unit, DuckDBBroadAttemptIssue] {
   guard attempt.state is Receiving(receiver) else {
@@ -252,6 +252,6 @@ fn duckdb_broad_attempt_output(
 
 ///|
 /// Diagnostic count only, not a consumer-admissible completion or observation.
-pub fn duckdb_broad_attempt_row_count(attempt : DuckDBBroadAttempt) -> Int? {
+pub fn duckdb_broad_attempt_row_count(attempt : DuckDBBroadAttempt) -> Int32? {
   duckdb_broad_attempt_output(attempt).map(@execution.completed_row_count)
 }

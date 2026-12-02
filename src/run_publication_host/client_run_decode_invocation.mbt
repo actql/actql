@@ -10,7 +10,7 @@ fn client_run_decode_invocation(
   let phase = Ref(0)
   let poisoned = Ref(false)
   let input = Ref(0)
-  let pending : Ref[(Int, Int64, Int, Int)?] = Ref(None)
+  let pending : Ref[(Int32, Int64, Int32, Int32)?] = Ref(None)
   stage => {
     if poisoned.val {
       return Err(ClientJournalDecodingIssue::CustodyLost)

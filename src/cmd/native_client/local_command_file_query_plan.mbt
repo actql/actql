@@ -24,8 +24,13 @@ fn local_command_file_row(
 fn local_native_query_file_row(
   declarations : Array[LocalProjectMockSourceDeclaration],
   direct : @run_host.ClientDirectAcquisitionOccurrences,
-  index : Int,
-) -> (Int, Int, LocalProjectMockSourceDeclaration, LocalProjectMockRowBinding) raise ClientStop {
+  index : Int32,
+) -> (
+  Int32,
+  Int32,
+  LocalProjectMockSourceDeclaration,
+  LocalProjectMockRowBinding,
+) raise ClientStop {
   guard @run_host.client_direct_acquisition_occurrence_at(direct, index)
     is Some((stage, input_index, task)) &&
     task == index &&
@@ -57,14 +62,14 @@ fn[I] prepare_local_native_model_file_request_module(
   declarations : Array[LocalProjectMockSourceDeclaration],
   listings : Array[LocalProjectMockFileSource]?,
   contracts : @local_values.ClientInstalledSequenceContracts,
-  providers : Int,
+  providers : Int32,
   component_factory : ((
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,
   ) -> @local_compute.ManagedProvider)?,
   components_factory : ((
-    Int,
+    Int32,
     @execution.ExecutionCapacity,
     @execution.GeneratedSequence,
     @execution.GeneratedSequence?,

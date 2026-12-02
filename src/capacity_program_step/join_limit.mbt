@@ -13,25 +13,25 @@ pub(all) enum JoinLimitIssue {
   MissingLimit
   SubjectMismatch
   WrongEnforcement
-  UnsupportedCandidate(Int)
-  CandidateScopeMismatch(Int)
+  UnsupportedCandidate(Int32)
+  CandidateScopeMismatch(Int32)
   MissingHostCandidate
-  MissingProgramCandidate(Int)
+  MissingProgramCandidate(Int32)
 }
 
 ///|
 /// Local output-limit application, not complete source authority or execution.
 struct JoinLimit {
   pipeline : @pipeline.CheckedPipeline
-  step : Int
+  step : Int32
   sources : @host.HostSources
   program : Applications
   policy : @policy.Policy
   limit : @wire.LimitClaim
-  index : Int
-  work : Int
+  index : Int32
+  work : Int32
   guards : @pipeline.BoundAuthorGuards?
-  output_guard : Int?
+  output_guard : Int32?
 }
 
 ///|
@@ -39,13 +39,13 @@ struct JoinLimit {
 /// and the selected Host field. Authored guards require a later source boundary.
 pub fn check_join_limit(
   pipeline : @pipeline.CheckedPipeline,
-  step : Int,
+  step : Int32,
   sources : @host.HostSources,
   program : Applications,
   policy : @policy.Policy,
-  index : Int,
-  guards? : @pipeline.BoundAuthorGuards? = None,
-  max_work~ : Int,
+  index : Int32,
+  guards~ : @pipeline.BoundAuthorGuards? = None,
+  max_work~ : Int32,
 ) -> Result[JoinLimit, JoinLimitIssue] {
   if max_work < 0 {
     return Err(InvalidLimits)
@@ -160,7 +160,7 @@ pub fn join_limit_pipeline(v : JoinLimit) -> @pipeline.CheckedPipeline {
 }
 
 ///|
-pub fn join_limit_step(v : JoinLimit) -> Int {
+pub fn join_limit_step(v : JoinLimit) -> Int32 {
   v.step
 }
 
@@ -190,7 +190,7 @@ pub fn join_limit_guards(v : JoinLimit) -> @pipeline.BoundAuthorGuards? {
 }
 
 ///|
-pub fn join_limit_guard_index(v : JoinLimit) -> Int? {
+pub fn join_limit_guard_index(v : JoinLimit) -> Int32? {
   v.output_guard
 }
 
@@ -212,11 +212,11 @@ pub fn join_limit_effective_maximum(v : JoinLimit) -> Int64 {
 }
 
 ///|
-pub fn join_limit_index(v : JoinLimit) -> Int {
+pub fn join_limit_index(v : JoinLimit) -> Int32 {
   v.index
 }
 
 ///|
-pub fn join_limit_work(v : JoinLimit) -> Int {
+pub fn join_limit_work(v : JoinLimit) -> Int32 {
   v.work
 }

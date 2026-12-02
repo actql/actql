@@ -17,7 +17,7 @@ pub(all) enum NativeHttpIssue {
 
 ///|
 pub(all) struct NativeHttpResponse {
-  status : Int
+  status : Int32
   body : Bytes
 }
 

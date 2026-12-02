@@ -30,7 +30,7 @@ fn client_checkpoint_journal_limits() -> @checkpoint.WireLimits {
 ///|
 fn client_checkpoint_cursor(
   wire : String,
-  companion? : Bool = false,
+  companion~ : Bool = false,
 ) -> @decode.Cursor? {
   let max_nodes = if companion { 1024 } else { 4096 }
   let max_depth = if companion { 4 } else { 64 }

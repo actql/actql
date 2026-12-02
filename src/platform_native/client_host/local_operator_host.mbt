@@ -73,7 +73,7 @@ pub fn prepare_native_local_operator_host_capture_in_current_read_context(
   directories : Array[String],
   name : String,
   create_default : Bool,
-  diagnostic_ceiling : Int,
+  diagnostic_ceiling : Int32,
 ) -> Result[NativeLocalOperatorHostCapture, NativeLocalAdoptionIssue] {
   prepare_local_operator_host_capture(
     base_path,

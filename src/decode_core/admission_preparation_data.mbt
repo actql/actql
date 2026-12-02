@@ -4,9 +4,9 @@
 /// child cursors. No per-node cache, reparse or estimate-only tree walk.
 #derive(Eq, Debug)
 pub(all) struct AdmissionPreparationData {
-  fields : Int
-  texts : Int
-  max_key_utf16 : Int
+  fields : Int32
+  texts : Int32
+  max_key_utf16 : Int32
   total_utf16 : Int64
 }
 

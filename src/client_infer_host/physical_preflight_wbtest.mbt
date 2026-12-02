@@ -2,11 +2,11 @@
 fn physical_preflight_fixture(
   active : Execution,
   events : Array[String],
-  fail_slot? : Int = -1,
-  foreign? : Bool = false,
-  wire_bytes? : Int64 = 1000L,
-  tokens? : Int64 = 33L,
-  cleanup_blocked? : Ref[Bool] = Ref(false),
+  fail_slot~ : Int32 = -1,
+  foreign~ : Bool = false,
+  wire_bytes~ : Int64 = 1000L,
+  tokens~ : Int64 = 33L,
+  cleanup_blocked~ : Ref[Bool] = Ref(false),
 ) -> Unit {
   guard active.source is Physical(provider) else { abort("physical fixture") }
   bind_quantity_capacity(active, fixture_quantity_capacity(66L, 1000L)).unwrap()
@@ -48,8 +48,8 @@ fn physical_preflight_fixture(
 
 ///|
 fn physical_work_fixture(
-  calls : Ref[Int],
-  budget : Int,
+  calls : Ref[Int32],
+  budget : Int32,
   prepare : @model.ModelPhysicalPreflight,
 ) -> (@input.ClientInferInputExecution, @model.ModelExecution) raise {
   let (input, rows, _, fixed) = call_identity_fixture(fixture_prepared())

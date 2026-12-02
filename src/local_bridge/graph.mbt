@@ -21,7 +21,7 @@ pub enum RowsToGraphPoll {
 pub(all) enum GraphBridgeIssue {
   InvalidGraphKernel
   GraphInputUnavailable
-  InvalidGraphRecord(Int)
+  InvalidGraphRecord(Int32)
   GraphWorkspaceLimit
   GraphControlWorkLimit
   GraphRelationOutput(@execution.CaptureIssue)
@@ -34,8 +34,8 @@ pub(all) enum GraphBridgeIssue {
 ///|
 fn graph_checked_cell(
   input : @execution.ProducerRead,
-  row : Int,
-  column : Int,
+  row : Int32,
+  column : Int32,
   limits : @value.Limits,
 ) -> @value.CheckedValue? {
   @execution.producer_read_checked_cell(input, row, column, limits)
@@ -44,7 +44,7 @@ fn graph_checked_cell(
 ///|
 pub fn advance_rows_to_graph(
   value : RowsToGraphExecution,
-  quantum : Int,
+  quantum : Int32,
 ) -> Result[RowsToGraphPoll, GraphBridgeIssue] {
   guard value.token is Some(token) else {
     return Err(GraphExecution(@bounded.Terminal))

@@ -7,7 +7,7 @@ priv struct RowInputProgress {
   mut text : Int64
   mut rows : Int64
   mut tokens : Int64
-  mut working_frames : Int
+  mut working_frames : Int32
   mut preflight : @source.JsonSourcePreflight?
   mut parser : @source.JsonParse?
 }
@@ -44,7 +44,7 @@ fn fund_row_input_page(
   nodes : Int64,
   text : Int64,
   rows : Int64,
-  body_bytes : Int,
+  body_bytes : Int32,
   geometry : @source.JsonSourceGeometry?,
 ) -> Result[Unit, RowHostIssue] {
   guard run.configuration is InputConfiguration(acquisition) &&
@@ -219,7 +219,7 @@ fn fund_row_input_capture(
   }
   guard @encode.hash_writer_live_key_inventory(
       keys.to_int(),
-      Int::min(acquisition.preparation.limits.wire.max_depth, keys.to_int()),
+      Int32::min(acquisition.preparation.limits.wire.max_depth, keys.to_int()),
     )
     is Some(writer) &&
     @execution.preparation_representation_cost({
@@ -277,8 +277,8 @@ fn row_input_capture_retained(run : RowRun) -> Int64? {
 ///|
 priv enum RowInputValueFrame {
   Value(@admitted.Value)
-  ArrayNext(@admitted.FrozenArray[@admitted.Value], Int)
-  ObjectNext(@admitted.FrozenArray[(String, @admitted.Value)], Int)
+  ArrayNext(@admitted.FrozenArray[@admitted.Value], Int32)
+  ObjectNext(@admitted.FrozenArray[(String, @admitted.Value)], Int32)
 }
 
 ///|
@@ -287,9 +287,9 @@ priv enum RowInputValueFrame {
 // boundaries; only an exhausted frame window asks for a larger buffer chunk.
 fn count_row_input_values(
   rows : Array[Array[@admitted.CheckedValue]],
-  initial_frames : Int,
-  grow_frames : (Int) -> Result[Unit, RowHostIssue],
-) -> Result[(Int64, Int64, Int), RowHostIssue] {
+  initial_frames : Int32,
+  grow_frames : (Int32) -> Result[Unit, RowHostIssue],
+) -> Result[(Int64, Int64, Int32), RowHostIssue] {
   if initial_frames < 1 {
     return Err(InvalidState)
   }
@@ -430,7 +430,7 @@ fn count_row_input_values(
 // measurement stack. Doubling is actual buffer growth, not a future data cap.
 fn row_input_working_capacity(
   base : @execution.ExecutionCapacity,
-  frames : Int,
+  frames : Int32,
 ) -> @execution.ExecutionCapacity? {
   if frames == 0 {
     return Some(base)
@@ -474,7 +474,7 @@ fn row_input_working_capacity(
 fn fund_row_input_value_window(
   run : RowRun,
   read : RowSourceRead,
-  frames : Int,
+  frames : Int32,
 ) -> Result[Unit, RowHostIssue] {
   guard run.configuration is InputConfiguration(acquisition) &&
     run.input_progress is Some(progress) &&

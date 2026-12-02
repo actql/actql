@@ -12,16 +12,23 @@ test "contract selection visits ordinary RelA operations without profile obligat
   let mut unused = 0
   let mut visits = 0
   let mut operations = 0
-  for stage in 0..<@pipeline_check_context.program_identity_stage_count(identity) {
-    let count = @pipeline_check_context.program_identity_producer_count(identity, stage).unwrap()
+  for
+    stage in 0..<@pipeline_check_context.program_identity_stage_count(identity) {
+    let count = @pipeline_check_context.program_identity_producer_count(
+      identity, stage,
+    ).unwrap()
     assert_true(count > 0)
     visits += count
     for visit in 0..<count {
-      let pipeline = @pipeline_check_context.program_identity_producer_at(identity, stage, visit).unwrap()
+      let pipeline = @pipeline_check_context.program_identity_producer_at(
+        identity, stage, visit,
+      ).unwrap()
       assert_true(
         physical_equal(
           pipeline,
-          @pipeline_check_context.program_identity_producer_at(identity, stage, visit).unwrap(),
+          @pipeline_check_context.program_identity_producer_at(
+            identity, stage, visit,
+          ).unwrap(),
         ),
       )
       for i in 0..<@pipeline.step_count(pipeline) {
@@ -46,7 +53,10 @@ test "contract selection visits ordinary RelA operations without profile obligat
     }
     for invalid in [-2147483648, -1, count, 2147483647] {
       assert_true(
-        @pipeline_check_context.program_identity_producer_at(identity, stage, invalid) is None,
+        @pipeline_check_context.program_identity_producer_at(
+          identity, stage, invalid,
+        )
+        is None,
       )
     }
   }
@@ -55,8 +65,14 @@ test "contract selection visits ordinary RelA operations without profile obligat
   assert_true(unused > 0)
   assert_eq(@pipeline_check_context.program_identity_usage(identity), usage)
   for invalid in [-2147483648, -1, 2, 2147483647] {
-    assert_true(@pipeline_check_context.program_identity_producer_count(identity, invalid) is None)
-    assert_true(@pipeline_check_context.program_identity_producer_at(identity, invalid, 0) is None)
+    assert_true(
+      @pipeline_check_context.program_identity_producer_count(identity, invalid)
+      is None,
+    )
+    assert_true(
+      @pipeline_check_context.program_identity_producer_at(identity, invalid, 0)
+      is None,
+    )
   }
 }
 
@@ -69,11 +85,20 @@ test "producer reads retain the source Program owner rather than matching hashes
     @pipeline_check_context.program_identity_definition_cid(second),
   )
   for stage in 0..<2 {
-    let count = @pipeline_check_context.program_identity_producer_count(first, stage).unwrap()
-    assert_eq(@pipeline_check_context.program_identity_producer_count(second, stage), Some(count))
+    let count = @pipeline_check_context.program_identity_producer_count(
+      first, stage,
+    ).unwrap()
+    assert_eq(
+      @pipeline_check_context.program_identity_producer_count(second, stage),
+      Some(count),
+    )
     for visit in 0..<count {
-      let a = @pipeline_check_context.program_identity_producer_at(first, stage, visit).unwrap()
-      let b = @pipeline_check_context.program_identity_producer_at(second, stage, visit).unwrap()
+      let a = @pipeline_check_context.program_identity_producer_at(
+        first, stage, visit,
+      ).unwrap()
+      let b = @pipeline_check_context.program_identity_producer_at(
+        second, stage, visit,
+      ).unwrap()
       assert_true(!physical_equal(a, b))
       assert_eq(@pipeline.step_count(a), @pipeline.step_count(b))
     }

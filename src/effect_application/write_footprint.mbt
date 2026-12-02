@@ -35,9 +35,9 @@ pub(all) enum EffectFootprintIssue {
 /// separate admitted independence evidence not represented here.
 pub fn check_effect_set_footprint_conflicts(
   members : Array[EffectMemberFootprint],
-  max_members : Int,
-  max_targets : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_targets : Int32,
+  max_work : Int32,
 ) -> Result[Unit, EffectFootprintIssue] {
   if max_members < 1 ||
     max_members > 1000 ||
@@ -126,15 +126,15 @@ pub fn check_effect_set_footprint_conflicts(
 ///|
 pub fn check_effect_set_footprint_conflicts_from_codes(
   effect_ids : Array[String],
-  kinds : Array[Int],
+  kinds : Array[Int32],
   namespaces : Array[String],
   boundary_cids : Array[String],
   scheme_cids : Array[String],
   resource_kinds : Array[String],
   target_cids : Array[Array[String]],
-  max_members : Int,
-  max_targets : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_targets : Int32,
+  max_work : Int32,
 ) -> Result[Unit, EffectFootprintIssue] {
   let length = effect_ids.length()
   if kinds.length() != length ||

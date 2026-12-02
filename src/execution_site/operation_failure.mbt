@@ -85,7 +85,7 @@ pub fn prepare_failed_site_operation_step(
 ///|
 pub fn failed_site_operation_action_code(
   action : FailedSiteOperationAction,
-) -> Int {
+) -> Int32 {
   match action {
     FailedSiteAwaitStop => 0
     FailedSiteSettle => 1
@@ -281,7 +281,9 @@ pub fn prepare_retained_site_close_progress_step(
 }
 
 ///|
-pub fn retained_site_close_action_code(action : RetainedSiteCloseAction) -> Int {
+pub fn retained_site_close_action_code(
+  action : RetainedSiteCloseAction,
+) -> Int32 {
   match action {
     RetainedSiteCloseStart => 0
     RetainedSiteCloseAwaitPhysical => 1
@@ -324,7 +326,7 @@ pub fn prepare_retained_site_holding_step(
 ///|
 pub fn retained_site_holding_action_code(
   action : RetainedSiteHoldingAction,
-) -> Int {
+) -> Int32 {
   match action {
     RetainedSiteStartClose => 0
     RetainedSiteAwaitClose => 1

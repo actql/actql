@@ -453,9 +453,9 @@ test "WITH captured expansion reuses resolved common Result input order" {
     Err(
       QueryLowering(
         BindingPreparation(
-          SourceProgram(Program(Order(stage, PipelineOrder(issue))))
-        )
-      )
+          SourceProgram(Program(Order(stage, PipelineOrder(issue)))),
+        ),
+      ),
     ) =>
       fail(
         "Source pipeline order stage " +

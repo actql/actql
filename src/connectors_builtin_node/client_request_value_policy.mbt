@@ -47,7 +47,7 @@ pub fn client_program_request_value_policy_subjects(
 #export_name("clientProgramBindHostVerifiedRequestValuePolicy")
 pub fn client_program_bind_host_verified_request_value_policy(
   value : @publication_host.PreparedClientProgram,
-  index : Int,
+  index : Int32,
   policy_cid : String,
 ) -> @program_check.HostRequestValuePolicyEvidence? {
   guard client_request_value_policy_checks(
@@ -95,7 +95,7 @@ pub fn client_program_effect_request_value_policy_subjects(
 #export_name("clientProgramEffectBindHostVerifiedRequestValuePolicy")
 pub fn client_program_effect_bind_host_verified_request_value_policy(
   value : @publication_host.PreparedClientEffectComputation,
-  index : Int,
+  index : Int32,
   policy_cid : String,
 ) -> @program_check.HostRequestValuePolicyEvidence? {
   guard client_request_value_policy_checks(

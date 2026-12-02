@@ -21,10 +21,10 @@ struct ClientHostSignerSelection {
 ///|
 /// Parsing ceilings only. They reserve no file, key, workspace or execution.
 pub(all) struct ClientHostSignerReadLimits {
-  max_wire_bytes : Int
-  max_nodes : Int
-  max_depth : Int
-  max_signers : Int
+  max_wire_bytes : Int32
+  max_nodes : Int32
+  max_depth : Int32
+  max_signers : Int32
 }
 
 ///|
@@ -183,14 +183,14 @@ pub fn ClientHostSignerConfiguration::has_explicit_signers(self : Self) -> Bool 
 }
 
 ///|
-pub fn ClientHostSignerConfiguration::signer_count(self : Self) -> Int {
+pub fn ClientHostSignerConfiguration::signer_count(self : Self) -> Int32 {
   self.signers.length()
 }
 
 ///|
 pub fn ClientHostSignerConfiguration::signer_at(
   self : Self,
-  index : Int,
+  index : Int32,
 ) -> ClientHostSignerSelection? {
   if index < 0 || index >= self.signers.length() {
     None

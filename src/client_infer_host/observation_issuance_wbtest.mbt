@@ -1,5 +1,5 @@
 ///|
-fn issuance_ledger(bytes : Int64, work? : Int = 4) -> @resources.Ledger {
+fn issuance_ledger(bytes : Int64, work~ : Int32 = 4) -> @resources.Ledger {
   @resources.create_ledger({
     planning_work: work,
     attempts: 1,
@@ -11,7 +11,7 @@ fn issuance_ledger(bytes : Int64, work? : Int = 4) -> @resources.Ledger {
 }
 
 ///|
-fn issuance_limits(work? : Int = 4) -> ObservationIssuanceLimits {
+fn issuance_limits(work~ : Int32 = 4) -> ObservationIssuanceLimits {
   { max_slots: 2, max_wire_bytes: 4096, max_work: work, }
 }
 
@@ -360,8 +360,8 @@ test "zero-key saved replay validates its original observation and actual input"
         is Failed(
           Model(
             @model.InvocationEvidence(
-              @publication.RunEvidenceReferenceMismatch(field)
-            )
+              @publication.RunEvidenceReferenceMismatch(field),
+            ),
           ),
           ..
         ) else {

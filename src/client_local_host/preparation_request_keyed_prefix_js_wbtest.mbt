@@ -19,8 +19,8 @@ priv struct RequestKeyedPrefixFixture {
 
 ///|
 fn request_keyed_prefix_fixture(
-  current? : () -> Bool = () => true,
-  available? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
+  available~ : () -> Bool = () => true,
 ) -> RequestKeyedPrefixFixture raise {
   let original = request_keyed_constructor_fixture(current~)
   let selected = request_keyed_constructor(original)

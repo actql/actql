@@ -4,9 +4,9 @@
 // occurrence. This selection is not an input observation or enforcement ACK.
 fn select_group_execution_rule(
   group : @relation.CheckedGroup,
-  index : Int,
+  index : Int32,
   kind : @relation.ValidationKind,
-  step : Int,
+  step : Int32,
 ) -> Result[GroupExecutionRule?, OperationResolutionIndexIssue] {
   if kind is @relation.GroupPartitioning {
     return Ok(Some(PartitionGroups))

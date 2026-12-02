@@ -8,7 +8,7 @@ fn pivot_row() -> @contract.Contract {
 ///|
 fn pivot_check(
   body : String,
-  params? : @parameter.Declarations? = None,
+  params~ : @parameter.Declarations? = None,
 ) -> Result[@relation_typing.CheckedOperation, @relation_typing.Issue] {
   check_row(Pivot, cursor(body), pivot_row(), params, limits())
 }

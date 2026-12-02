@@ -11,7 +11,7 @@ fn retained_effect_preview_inputs(
   inputs : @strategy.CapturedEffectInputs,
   invocation : @publication.PublicationContract,
   artifact : @host.ClientEffectLocalResultArtifact,
-  local_result : Int,
+  local_result : Int32,
   stop_custodies : Array[(@resident.ResidentEffectSourceCustody, @store.Store)],
   local_manifest : @host.ClientEffectLocalManifest,
   imported : @host.ClientEffectImportedEvidence,
@@ -19,11 +19,11 @@ fn retained_effect_preview_inputs(
   acquired_bodies : (String, String),
   dependencies : Array[@host.ClientEffectDependencyCapture],
   public_capture : @resident.ResidentEffectResultCapture,
-  original_work? : (
+  original_work~ : (
     @client.NativeClientEffectSourceWork,
     @client.NativeClientRunJournal,
   )? = None,
-  initial_reviewer? : (
+  initial_reviewer~ : (
     PairedInitialReviewerFixture,
     @client.NativeClientSubmissionReference,
   )? = None,

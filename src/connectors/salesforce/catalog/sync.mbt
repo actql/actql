@@ -40,7 +40,7 @@ pub struct CatalogSync {
   // False when the Resources were named, not taken from a provider listing.
   listed : Bool
   outcomes : Array[ResourceDescribeOutcome]
-  mut next_index : Int
+  mut next_index : Int32
   mut finished : Bool
 }
 
@@ -120,7 +120,7 @@ pub fn catalog_sync_next(v : CatalogSync) -> String? {
 fn check_sync_next(
   v : CatalogSync,
   name : String,
-) -> Result[Int, CatalogSyncIssue] {
+) -> Result[Int32, CatalogSyncIssue] {
   if v.finished {
     return Err(AlreadyFinished)
   }

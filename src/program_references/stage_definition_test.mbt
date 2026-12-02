@@ -1,7 +1,7 @@
 ///|
 fn assert_stage_definition(
   empty : Bool,
-  index : Int,
+  index : Int32,
   id : String,
   semantics_cid : String,
   expected : String,
@@ -29,8 +29,14 @@ fn assert_stage_definition(
     100,
   )
   assert_eq(@program_references.stage_definition_id(renamed), "renamed-" + id)
-  assert_eq(@program_references.stage_definition_semantics_cid(renamed), semantics_cid)
-  assert_not_eq(@program_references.stage_definition_cid(renamed, 10000, 1000, 100), expected_cid)
+  assert_eq(
+    @program_references.stage_definition_semantics_cid(renamed),
+    semantics_cid,
+  )
+  assert_not_eq(
+    @program_references.stage_definition_cid(renamed, 10000, 1000, 100),
+    expected_cid,
+  )
   let renamed_writer = @encode.writer(10000, 1000, 100)
   @program_references.emit_stage_definition(renamed, renamed_writer)
   assert_eq(
@@ -40,10 +46,17 @@ fn assert_stage_definition(
       new="\"id\":\"renamed-" + id + "\"",
     ),
   )
-  let v = @program_references.prepare_stage_definition(semantics, 10000, 1000, 100)
-  assert_true(physical_equal(@program_references.stage_definition_semantics(v), semantics))
+  let v = @program_references.prepare_stage_definition(
+    semantics, 10000, 1000, 100,
+  )
+  assert_true(
+    physical_equal(@program_references.stage_definition_semantics(v), semantics),
+  )
   assert_eq(@program_references.stage_definition_id(v), id)
-  assert_eq(@program_references.stage_definition_semantics_cid(v), semantics_cid)
+  assert_eq(
+    @program_references.stage_definition_semantics_cid(v),
+    semantics_cid,
+  )
   let (bytes, nodes) = @program_references.stage_definition_hash_usage(v)
   assert_eq(
     @program_references.stage_definition_hash_usage(
@@ -70,7 +83,10 @@ fn assert_stage_definition(
   let measure = @encode.measuring_writer(10000, 1000, 100)
   @program_references.emit_stage_definition(v, measure)
   let size = @encode.finish_measurement(measure)
-  assert_eq(@program_references.stage_definition_cid(v, size, 4, 1), expected_cid)
+  assert_eq(
+    @program_references.stage_definition_cid(v, size, 4, 1),
+    expected_cid,
+  )
   for (b, n, d) in [(size - 1, 4, 1), (size, 3, 1), (size, 4, 0)] {
     try @program_references.stage_definition_cid(v, b, n, d) catch {
       @encode.OutputLimit => ()
@@ -106,7 +122,9 @@ fn assert_stage_definition(
   assert_false(physical_equal(other_stage, semantics))
   assert_eq(
     @program_references.stage_definition_cid(
-      @program_references.prepare_stage_definition(other_stage, 10000, 1000, 100),
+      @program_references.prepare_stage_definition(
+        other_stage, 10000, 1000, 100,
+      ),
       size,
       4,
       1,

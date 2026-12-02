@@ -7,7 +7,7 @@ let control_values_program : String =
 
 ///|
 fn control_account(
-  outcome? : @authorization.ConfiguredOutcome = Allow,
+  outcome~ : @authorization.ConfiguredOutcome = Allow,
 ) -> @authorization.AdmittedAccountConfiguration {
   @authorization.admit_account_configuration({
     account_id: "local-account",
@@ -62,7 +62,7 @@ fn control_prepare(
 ///|
 fn control_command(
   host : LocalComputeHost,
-  revision : Int,
+  revision : Int32,
   command : @strategy.CapturedTaskControlCommand,
 ) -> Result[Unit, @strategy.CapturedTaskControlIssue] {
   let operation = if command == @strategy.Pause { "pause" } else { "resume" }
@@ -79,7 +79,7 @@ fn control_command(
 ///|
 fn control_state(
   host : LocalComputeHost,
-) -> (Int, @strategy.CapturedTaskControlPhase) {
+) -> (Int32, @strategy.CapturedTaskControlPhase) {
   let run = local_compute_run(host)
   @strategy.captured_task_control_state(
     run,
@@ -89,10 +89,10 @@ fn control_state(
 
 ///|
 fn control_finish(
-  operations : @managed.LocalManagedDispatchOperations[Int],
-  task : Int,
+  operations : @managed.LocalManagedDispatchOperations[Int32],
+  task : Int32,
   available : Ref[Bool],
-) -> @execution.ManagedCompletedOutput[Int] raise {
+) -> @execution.ManagedCompletedOutput[Int32] raise {
   let mut done = false
   for _ in 0..<1000 {
     if (operations.advance)(1).unwrap().complete {
@@ -119,7 +119,7 @@ fn control_finish(
 ///|
 fn control_close(
   host : LocalComputeHost,
-  operations : Array[@managed.LocalManagedDispatchOperations[Int]],
+  operations : Array[@managed.LocalManagedDispatchOperations[Int32]],
   available : Ref[Bool],
 ) -> Unit raise {
   let run = local_compute_run(host)
@@ -159,8 +159,8 @@ test "Core step spends one credit only at the actual original operation output c
   assert_eq(control_state(host), (0, @strategy.Paused))
   let start = compute_start(host)
   let available = Ref(true)
-  let outputs : Map[Int, @execution.ManagedCompletedOutput[Int]] = Map([])
-  let retained : Array[@managed.LocalManagedDispatchOperations[Int]] = []
+  let outputs : Map[Int32, @execution.ManagedCompletedOutput[Int32]] = Map([])
+  let retained : Array[@managed.LocalManagedDispatchOperations[Int32]] = []
   for task in 0..<3 {
     assert_true(@strategy.next_captured_task(run) is None)
     assert_true(

@@ -106,9 +106,9 @@ pub fn create() -> @duckdb.NativeReceiving {
 ///|
 #export_name("createGuarded")
 pub fn create_guarded(
-  value_bytes : Int,
-  output_rows : Int,
-  nodes : Int,
+  value_bytes : Int32,
+  output_rows : Int32,
+  nodes : Int32,
 ) -> @duckdb.NativeReceiving {
   let schema = @schema.from_fields(
     [
@@ -171,7 +171,7 @@ pub fn create_guarded(
 
 ///|
 #export_name("sql")
-pub fn sql(value : @duckdb.NativeReceiving, kind : Int) -> String {
+pub fn sql(value : @duckdb.NativeReceiving, kind : Int32) -> String {
   let scan = @duckdb.native_receiving_scan(value)
   match kind {
     0 => @duckdb.native_scan_metadata_sql(scan)
@@ -184,8 +184,8 @@ pub fn sql(value : @duckdb.NativeReceiving, kind : Int) -> String {
 #export_name("parameter")
 pub fn parameter(
   value : @duckdb.NativeReceiving,
-  kind : Int,
-  index : Int,
+  kind : Int32,
+  index : Int32,
 ) -> String {
   let scan = @duckdb.native_receiving_scan(value)
   let parameter = if kind == 0 {
@@ -236,7 +236,7 @@ fn columns(text : String) -> Array[@decode.Cursor] {
 #export_name("metadata")
 pub fn metadata(
   value : @duckdb.NativeReceiving,
-  count : Int,
+  count : Int32,
   names : String,
   data : String,
 ) -> Bool {
@@ -253,7 +253,7 @@ pub fn metadata(
 #export_name("begin")
 pub fn begin(
   value : @duckdb.NativeReceiving,
-  role : Int,
+  role : Int32,
   names : String,
 ) -> @duckdb.NativeReceiptPort {
   @duckdb.begin_native_receipt(
@@ -272,7 +272,7 @@ pub fn begin(
 pub fn accept(
   value : @duckdb.NativeReceiving,
   port : @duckdb.NativeReceiptPort,
-  count : Int,
+  count : Int32,
   data : String,
 ) -> Bool {
   @duckdb.accept_native_receipt_chunk(value, port, count, columns(data))

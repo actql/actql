@@ -5,16 +5,16 @@
 pub struct NormalizationCursor {
   input : String
   fold : Bool
-  mut offset : Int
-  values : Array[Int]
-  mut pending : Array[Int]
-  mut next : Int
-  mut ordering : Int
-  mut phase : Int
-  mut read : Int
-  mut written : Int
-  mut starter : Int
-  mut previous_class : Int
+  mut offset : Int32
+  values : Array[Int32]
+  mut pending : Array[Int32]
+  mut next : Int32
+  mut ordering : Int32
+  mut phase : Int32
+  mut read : Int32
+  mut written : Int32
+  mut starter : Int32
+  mut previous_class : Int32
 }
 
 ///|
@@ -36,7 +36,7 @@ pub fn start_normalization(input : String, fold : Bool) -> NormalizationCursor {
 }
 
 ///|
-fn normalization_mapping(cp : Int, fold : Bool) -> Array[Int] {
+fn normalization_mapping(cp : Int32, fold : Bool) -> Array[Int32] {
   // Hangul NFD is algorithmic, including when no case-fold mapping exists.
   if cp >= 0xac00 && cp < 0xd7a4 {
     let s = cp - 0xac00
@@ -146,7 +146,7 @@ pub fn advance_normalization(
 }
 
 ///|
-pub fn normalization_count(cursor : NormalizationCursor) -> Int {
+pub fn normalization_count(cursor : NormalizationCursor) -> Int32 {
   if cursor.phase == 2 {
     cursor.written
   } else {
@@ -155,7 +155,10 @@ pub fn normalization_count(cursor : NormalizationCursor) -> Int {
 }
 
 ///|
-pub fn normalization_scalar(cursor : NormalizationCursor, index : Int) -> Char? {
+pub fn normalization_scalar(
+  cursor : NormalizationCursor,
+  index : Int32,
+) -> Char? {
   if cursor.phase != 2 || index < 0 || index >= cursor.written {
     None
   } else {

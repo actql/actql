@@ -1,8 +1,8 @@
 ///|
 fn text_order_drain(
   cursor : CompleteOrder,
-  quantum : Int,
-) -> (String, Int, Int) raise {
+  quantum : Int32,
+) -> (String, Int32, Int32) raise {
   let mut total = 0
   for _ in 0..<10000 {
     match advance_complete_order(cursor, quantum) {
@@ -68,7 +68,7 @@ test "complete order long escaped Text has independent wire and quantum invarian
       let short_work = start_complete_order(checked, limits).unwrap()
       let mut remaining = expected_work - 1
       while remaining > 0 {
-        let allowed = Int::min(remaining, quantum)
+        let allowed = Int32::min(remaining, quantum)
         match advance_complete_order(short_work, allowed) {
           OrderContinue(work~) => remaining -= work
           _ => abort("order completed before its exact control allowance")

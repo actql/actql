@@ -10,7 +10,7 @@ priv struct BroadPhysical {
   mut capture : @acquisition_host.BroadHostSourceCapture?
   mut source : @query.CapturedInputSource?
   mut observation : @duckdb_query.DuckDBBroadObservation?
-  mut dag : (@strategy.CapturedDAG, Int)?
+  mut dag : (@strategy.CapturedDAG, Int32)?
 }
 
 ///|
@@ -18,7 +18,7 @@ priv struct BroadPhysical {
 #export_name("broadHostTransportWindow")
 pub fn broad_host_transport_window(
   setup : @acquisition_host.BroadHostConfiguration,
-) -> (Int, Int) {
+) -> (Int32, Int32) {
   let limits = @acquisition_host.configured_broad_host_limits(setup).transport
   (limits.max_rows, limits.max_bytes)
 }
@@ -190,7 +190,7 @@ pub fn broad_host_physical_complete(
 pub fn broad_host_retain_captured_task(
   run : BroadNodeRun,
   dag : @strategy.CapturedDAG,
-  task : Int,
+  task : Int32,
   observation : @duckdb_query.DuckDBBroadObservation,
 ) -> Unit raise NodeHostFailure {
   guard run.physical is Some(p) &&

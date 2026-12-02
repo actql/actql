@@ -8,7 +8,7 @@ pub type ClientNodeModelWaitingStorage = (
 pub type ClientNodeModelWaitingObserve = (
   ClientNodeSubmissionPhysicalRead,
   () -> Bool,
-) -> Result[(String, String, String, String), Int]
+) -> Result[(String, String, String, String), Int32]
 
 ///|
 /// The caller loans one original Write to stage. Observation borrows a new
@@ -26,10 +26,10 @@ pub fn client_prepare_node_model_waiting_checkpoint(
   at : String,
   physical_read : ClientNodeSubmissionPhysicalRead,
   current : () -> Bool,
-  fund_artifact : (Int, Int, Int) -> Bool,
+  fund_artifact : (Int32, Int32, Int32) -> Bool,
   fund_run : ClientNodeJournalDecodeFunding,
   fund_checkpoint : () -> Bool,
-  fund_encode : (Int, Int, Int) -> Bool,
+  fund_encode : (Int32, Int32, Int32) -> Bool,
 ) -> Result[
   (ClientNodeModelWaitingStorage, ClientNodeModelWaitingObserve),
   @publication_host.ClientModelWaitingCheckpointIssue,

@@ -22,7 +22,7 @@ fn write_json_limits_valid(limits : RecordWriteLimits) -> Bool {
 ///|
 fn write_json_cursor(
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   limits : RecordWriteLimits,
 ) -> Result[@decode.Cursor, RecordWriteJsonIssue] {
   if max_input_bytes <= 0 || !write_json_limits_valid(limits) {
@@ -116,7 +116,7 @@ fn write_json_values(
 pub fn prepare_record_write_values_json(
   catalog : FormFieldCatalog,
   bytes : Bytes,
-  max_input_bytes : Int,
+  max_input_bytes : Int32,
   limits : RecordWriteLimits,
 ) -> Result[RecordWriteValues, RecordWriteJsonIssue] {
   match write_json_cursor(bytes, max_input_bytes, limits) {

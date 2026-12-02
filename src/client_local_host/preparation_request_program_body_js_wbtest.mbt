@@ -1,10 +1,10 @@
 ///|
 fn request_program_body_fixture(
-  current? : () -> Bool = () => true,
-  text? : String = request_check_wire,
+  current~ : () -> Bool = () => true,
+  text~ : String = request_check_wire,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @publication_host.PreparedClientProgram,
 ) raise {
   let (parent, child, _, input) = registration_parent_fixture(current~, text~)
@@ -324,7 +324,7 @@ test "funded artifact grow retains original module and measurement across both o
 
 ///|
 test "funded artifact current reentry cannot replace original module input or begin a second constructor" {
-  let holder : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let holder : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let observed = Ref(0)
   let (parent, input, _) = request_program_body_fixture(current=() => {
     if holder.val is Some(parent) &&
@@ -336,12 +336,12 @@ test "funded artifact current reentry cannot replace original module input or be
       guard parent.input is Some(input) &&
         parent.program_artifact_inputs
         is Some(
-          (manifests, compilation_limits, contracts, retained_output, factory)
+          (manifests, compilation_limits, contracts, retained_output, factory),
         ) else {
         return false
       }
       guard (Ok(
-        prepare_request_program_module_body(
+          prepare_request_program_module_body(
             parent,
             input,
             contracts,
@@ -350,9 +350,9 @@ test "funded artifact current reentry cannot replace original module input or be
             retained_output~,
             provider_factory=factory,
           ),
-      ) catch {
-        issue => Err(issue)
-      })
+        ) catch {
+          issue => Err(issue)
+        })
         is Err(Preparation(WrongPhase)) else {
         return false
       }
@@ -679,7 +679,8 @@ test "actual Request continues original compiler to the same typed reservation a
     }
     if (Ok(take_program_compilation_preparation(child)) catch {
         issue => Err(issue)
-      }) is Err(WrongPhase) {
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })
@@ -905,9 +906,7 @@ test "retained original dimensions keep a large scalar literal and long projecti
   assert_true(
     physical_equal(retained, @syntax.program_preparation_data(program)),
   )
-  assert_true(
-    finish_program_check_preparation(child) is @checked.Checked(_),
-  )
+  assert_true(finish_program_check_preparation(child) is @checked.Checked(_))
   let prepared = compile_program_check_preparation(
     child,
     @publication_host.client_standard_program_preparation_limits(),
@@ -1255,7 +1254,7 @@ test "original ordered contract fixture retains its exact unused Parameter refus
     Err(CheckOutcome(@checked.Rejected(diagnostic))) => {
       guard @checked.diagnostic_cause(diagnostic)
         is @checked.Source(
-          @checked.Identity(References(Usage(UnusedParameter(declaration))))
+          @checked.Identity(References(Usage(UnusedParameter(declaration)))),
         ) else {
         fail(
           "the original source must retain its typed unused Parameter refusal",
@@ -1376,10 +1375,10 @@ test "one Pure constructor input holder survives source-free module completion a
 
 ///|
 fn request_timed_invocation_backing_fixture(
-  current? : () -> Bool = () => true,
+  current~ : () -> Bool = () => true,
 ) -> (
-  ClientRequestPreparation[Array[Int]],
-  Array[Int],
+  ClientRequestPreparation[Array[Int32]],
+  Array[Int32],
   @resources.PreparationBodyBorrow[@publication_host.PreparedClientProgram],
   @publication_host.ClientRunCompilation,
 ) raise {
@@ -1488,7 +1487,7 @@ test "timed invocation backing preserves one-short original targets and retries 
 
 ///|
 test "timed invocation backing fences current reentry and foreign input before the original constructor" {
-  let during : Ref[ClientRequestPreparation[Array[Int]]?] = Ref(None)
+  let during : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
   let reentry = Ref(false)
   let allow = Ref(true)
   let (parent, input, holder, artifact) = request_timed_invocation_backing_fixture(current=() => {
@@ -1503,7 +1502,8 @@ test "timed invocation backing fences current reentry and foreign input before t
   assert_true(
     (Ok(reserve_request_query_time_invocation(parent, [1], artifact)) catch {
       issue => Err(issue)
-    }) is Err(Preparation(ForeignOriginal)),
+    })
+    is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(request_preparation_accounting(parent), before)
   during.val = Some(parent)
@@ -1511,7 +1511,8 @@ test "timed invocation backing fences current reentry and foreign input before t
   assert_true(
     (Ok(reserve_request_query_time_invocation(parent, input, artifact)) catch {
       issue => Err(issue)
-    }) is Err(_),
+    })
+    is Err(_),
   )
   assert_true(reentry.val)
   assert_true(parent.phase == ProgramPlanReserved)
@@ -1522,7 +1523,8 @@ test "timed invocation backing fences current reentry and foreign input before t
   assert_true(
     (Ok(reserve_request_query_time_invocation(parent, input, artifact)) catch {
       issue => Err(issue)
-    }) is Err(Preparation(Capacity(Resource(ClosedReservation)))),
+    })
+    is Err(Preparation(Capacity(Resource(ClosedReservation)))),
   )
   during.val = None
   assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
@@ -1981,7 +1983,7 @@ test "public array actual task metadata exhaustion retains the same parent attem
   // rather than accepting the older generic physical failure projection.
   guard failure.issue
     is Driver(
-      ExecutionCapacityRefusal(ExecutionLimit, needed, available, policy)
+      ExecutionCapacityRefusal(ExecutionLimit, needed, available, policy),
     ) else {
     fail("Actual metadata exhaustion must retain its capacity demand")
   }
@@ -2086,7 +2088,8 @@ test "Request module codec retains the selected checked profile without another 
   assert_true(
     (Ok(request_program_compilation_limits(parent, input)) catch {
       issue => Err(issue)
-    }) is Err(Preparation(WrongPhase)),
+    })
+    is Err(Preparation(WrongPhase)),
   )
   finish_request_computation_preparation(parent, input)
   let before = calls.val
@@ -2102,15 +2105,13 @@ test "Request module codec retains the selected checked profile without another 
   assert_true(
     (Ok(request_program_compilation_limits(parent, [1])) catch {
       issue => Err(issue)
-    }) is Err(Preparation(ForeignOriginal)),
+    })
+    is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(calls.val, before)
   assert_eq(@resources.ledger_usage(parent.ledger), usage)
   reserve_request_program_plan(parent, input).unwrap()
-  assert_eq(
-    request_program_compilation_limits(parent, input),
-    selected,
-  )
+  assert_eq(request_program_compilation_limits(parent, input), selected)
   // An explicit stricter typed constructor is not upgraded to the default
   // selected profile. The existing constructor retains its original factory
   // ordering and its original codec refusal.
@@ -2140,7 +2141,8 @@ test "Request module codec retains the selected checked profile without another 
   assert_true(
     (Ok(request_program_compilation_limits(parent, input)) catch {
       issue => Err(issue)
-    }) is Err(Preparation(ForeignOriginal)),
+    })
+    is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }

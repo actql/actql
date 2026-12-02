@@ -55,12 +55,12 @@ pub fn interval_input_schema(
 }
 
 ///|
-pub fn interval_key_count(v : CheckedIntervalJoin) -> Int {
+pub fn interval_key_count(v : CheckedIntervalJoin) -> Int32 {
   @shape.interval_key_count(v)
 }
 
 ///|
-pub fn interval_key_at(v : CheckedIntervalJoin, index : Int) -> KeyPair? {
+pub fn interval_key_at(v : CheckedIntervalJoin, index : Int32) -> KeyPair? {
   @shape.interval_key_at(v, index)
 }
 
@@ -95,12 +95,12 @@ pub fn keys(v : CheckedJoin) -> Array[KeyPair] {
 }
 
 ///|
-pub fn key_count(v : CheckedJoin) -> Int {
+pub fn key_count(v : CheckedJoin) -> Int32 {
   @shape.key_count(v)
 }
 
 ///|
-pub fn key_at(v : CheckedJoin, index : Int) -> KeyPair? {
+pub fn key_at(v : CheckedJoin, index : Int32) -> KeyPair? {
   @shape.key_at(v, index)
 }
 
@@ -110,12 +110,12 @@ pub fn projection(v : CheckedJoin) -> Array[Projection]? {
 }
 
 ///|
-pub fn projection_count(v : CheckedJoin) -> Int? {
+pub fn projection_count(v : CheckedJoin) -> Int32? {
   @shape.projection_count(v)
 }
 
 ///|
-pub fn projection_at(v : CheckedJoin, index : Int) -> Projection? {
+pub fn projection_at(v : CheckedJoin, index : Int32) -> Projection? {
   @shape.projection_at(v, index)
 }
 
@@ -136,13 +136,13 @@ pub fn pending_validations(v : CheckedJoin) -> Array[Obligation] {
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn pending_validation_count(v : CheckedJoin) -> Int {
+pub fn pending_validation_count(v : CheckedJoin) -> Int32 {
   @shape.pending_validation_count(v)
 }
 
 ///|
 /// O(1); invalid indices return None. Retains authored obligation order.
-pub fn pending_validation_at(v : CheckedJoin, index : Int) -> Obligation? {
+pub fn pending_validation_at(v : CheckedJoin, index : Int32) -> Obligation? {
   @shape.pending_validation_at(v, index)
 }
 
@@ -213,7 +213,7 @@ pub fn cross_pending_validations(value : CheckedCrossJoin) -> Array[Obligation] 
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn cross_pending_validation_count(value : CheckedCrossJoin) -> Int {
+pub fn cross_pending_validation_count(value : CheckedCrossJoin) -> Int32 {
   @shape.cross_pending_validation_count(value)
 }
 
@@ -221,7 +221,7 @@ pub fn cross_pending_validation_count(value : CheckedCrossJoin) -> Int {
 /// O(1); invalid indices return None. Retains authored obligation order.
 pub fn cross_pending_validation_at(
   value : CheckedCrossJoin,
-  index : Int,
+  index : Int32,
 ) -> Obligation? {
   @shape.cross_pending_validation_at(value, index)
 }
@@ -299,7 +299,7 @@ pub fn interval_pending_validations(
 
 ///|
 /// O(1), without materializing the obligation array.
-pub fn interval_pending_validation_count(v : CheckedIntervalJoin) -> Int {
+pub fn interval_pending_validation_count(v : CheckedIntervalJoin) -> Int32 {
   @shape.interval_pending_validation_count(v)
 }
 
@@ -307,7 +307,7 @@ pub fn interval_pending_validation_count(v : CheckedIntervalJoin) -> Int {
 /// O(1); invalid indices return None. Retains authored obligation order.
 pub fn interval_pending_validation_at(
   v : CheckedIntervalJoin,
-  index : Int,
+  index : Int32,
 ) -> Obligation? {
   @shape.interval_pending_validation_at(v, index)
 }

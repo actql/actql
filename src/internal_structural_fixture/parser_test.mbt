@@ -77,7 +77,11 @@ test "structural envelope enters normal admission without dropping source struct
     #|}
   let expected =
     #|{"version":"actql/0.1","id":"p","meta":{"note":"é😀"},"params":{"n":{"type":"number","default":2}},"stages":[{"id":"s","inputs":{},"steps":[{"values":{"schema":{"x":{"type":"number","nullable":false}},"rows":[{"x":1}]},"as":"rows","meta":{"tag":"step"}}],"effects":{},"results":{"r":{"from":"rows","meta":{"note":"result"}}}}],"results":{"out":{"from":{"stage":"s","result":"r"}}}}
-  let parsed = @internal_structural_fixture.parse_fixture(text, limits(), source_path="program.aql").unwrap()
+  let parsed = @internal_structural_fixture.parse_fixture(
+    text,
+    limits(),
+    source_path="program.aql",
+  ).unwrap()
   let ordinary = @syntax.parse(
     expected,
     {
@@ -91,7 +95,9 @@ test "structural envelope enters normal admission without dropping source struct
     @syntax.program_body(@internal_structural_fixture.program(parsed)),
     @syntax.program_body(ordinary),
   )
-  let root = @decode.open_object(@syntax.program_body(@internal_structural_fixture.program(parsed))).unwrap()
+  let root = @decode.open_object(
+    @syntax.program_body(@internal_structural_fixture.program(parsed)),
+  ).unwrap()
   let meta = @decode.required(root, "meta").unwrap()
   let note = @decode.required(@decode.open_object(meta).unwrap(), "note").unwrap()
   let o = @builder.origin(@internal_structural_fixture.source(parsed), note).unwrap()
@@ -112,7 +118,11 @@ test "structural declarations and strict JSON fail without publishing a Program"
       "PARAMS {};", "BINDINGS {};", "UNKNOWN {};",
     ] {
     assert_true(
-      @internal_structural_fixture.parse_fixture(prefix + body + suffix, limits()) is Err(_),
+      @internal_structural_fixture.parse_fixture(
+        prefix + body + suffix,
+        limits(),
+      )
+      is Err(_),
       msg=body,
     )
   }
@@ -121,7 +131,10 @@ test "structural declarations and strict JSON fail without publishing a Program"
       "AQL '0.2'; PROGRAM 'p' {}", "AQL '0.1'; PROGRAM p {}", "AQL '0.1'; PROGRAM 'p' {} trailing",
       "AQL '0.1'; PROGRAM 'p' {",
     ] {
-    assert_true(@internal_structural_fixture.parse_fixture(text, limits()) is Err(_), msg=text)
+    assert_true(
+      @internal_structural_fixture.parse_fixture(text, limits()) is Err(_),
+      msg=text,
+    )
   }
 }
 
@@ -144,16 +157,27 @@ test "formatter roundtrip retains explicit steps Effects metadata and stage orde
     @syntax.program_body(ordinary),
     @syntax.program_body(@internal_structural_fixture.program(roundtrip)),
   )
-  assert_eq(@internal_structural_fixture.format_fixture(@internal_structural_fixture.program(roundtrip), 100000), printed)
+  assert_eq(
+    @internal_structural_fixture.format_fixture(
+      @internal_structural_fixture.program(roundtrip),
+      100000,
+    ),
+    printed,
+  )
   let bytes = @origin.input_bytes(@origin.document(printed, 100000).unwrap())
-  assert_eq(@internal_structural_fixture.format_fixture(ordinary, bytes), printed)
+  assert_eq(
+    @internal_structural_fixture.format_fixture(ordinary, bytes),
+    printed,
+  )
   for limit in [bytes - 1, -1] {
-    assert_true(try {
-      let _ = @internal_structural_fixture.format_fixture(ordinary, limit)
-      false
-    } catch {
-      _ => true
-    })
+    assert_true(
+      try {
+        let _ = @internal_structural_fixture.format_fixture(ordinary, limit)
+        false
+      } catch {
+        _ => true
+      },
+    )
   }
 }
 
@@ -168,7 +192,9 @@ test "structural source and output limits reject rather than truncate" {
     construction: {
       ..large.construction,
       source: { ..large.construction.source, max_input_bytes: bytes, },
-      max_output_bytes: @builder.output_bytes(@internal_structural_fixture.source(parsed)),
+      max_output_bytes: @builder.output_bytes(
+        @internal_structural_fixture.source(parsed),
+      ),
     },
   }
   assert_true(@internal_structural_fixture.parse_fixture(text, exact) is Ok(_))
@@ -192,7 +218,10 @@ test "structural source and output limits reject rather than truncate" {
     })
     is Err(_),
   )
-  assert_true(@internal_structural_fixture.parse_fixture(text, { ..large, max_stages: 0, }) is Err(_))
+  assert_true(
+    @internal_structural_fixture.parse_fixture(text, { ..large, max_stages: 0, })
+    is Err(_),
+  )
   assert_true(
     @internal_structural_fixture.parse_fixture(text, {
       ..large,
@@ -242,16 +271,26 @@ test "native DATA maps generators and explicit sources into existing steps" {
     @syntax.program_body(@internal_structural_fixture.program(parsed)),
     @syntax.program_body(ordinary),
   )
-  let printed = @internal_structural_fixture.format_fixture(@internal_structural_fixture.program(parsed), 100000)
+  let printed = @internal_structural_fixture.format_fixture(
+    @internal_structural_fixture.program(parsed),
+    100000,
+  )
   same_values(
-    @syntax.program_body(@internal_structural_fixture.program(@internal_structural_fixture.parse_fixture(printed, limits()).unwrap())),
+    @syntax.program_body(
+      @internal_structural_fixture.program(
+        @internal_structural_fixture.parse_fixture(printed, limits()).unwrap(),
+      ),
+    ),
     @syntax.program_body(ordinary),
   )
   for op in ["unknown", "VALUES", "provider_command"] {
     let invalid = "AQL '0.1'; PROGRAM 'p' { STAGE s { DATA x = OP " +
       op +
       " {}; RESULT r = {\"from\":\"x\"}; } RESULT r = {\"from\":{\"stage\":\"s\",\"result\":\"r\"}}; }"
-    assert_true(@internal_structural_fixture.parse_fixture(invalid, limits()) is Err(_), msg=op)
+    assert_true(
+      @internal_structural_fixture.parse_fixture(invalid, limits()) is Err(_),
+      msg=op,
+    )
   }
 }
 
@@ -287,7 +326,10 @@ test "Program IDs and Effect names retain their canonical identity significance"
     ] {
     let expected = ordinary_program(changed)
     let actual = @internal_structural_fixture.program(
-      @internal_structural_fixture.parse_fixture(@internal_structural_fixture.format_fixture(expected, 100000), limits()).unwrap(),
+      @internal_structural_fixture.parse_fixture(
+        @internal_structural_fixture.format_fixture(expected, 100000),
+        limits(),
+      ).unwrap(),
     )
     assert_eq(identity_projection(actual), identity_projection(expected))
     assert_true(identity_projection(actual) != original_cid)
@@ -306,7 +348,10 @@ test "existing literal SELECT structure is preserved without a new SQL frontend"
     #|{"version":"actql/0.1","id":"literal-query-1","stages":[{"id":"sql_source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"debt":{"type":"number","nullable":false}},"rows":[{"id":1,"debt":-2}]},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","debt"]}}}],"results":{"answer":{"from":{"stage":"sql_source","result":"rows"}}}}
   let actual = @internal_structural_fixture.program(
     @internal_structural_fixture.parse_fixture(
-      @internal_structural_fixture.format_fixture(ordinary_program(compiled.document), 100000),
+      @internal_structural_fixture.format_fixture(
+        ordinary_program(compiled.document),
+        100000,
+      ),
       limits(),
     ).unwrap(),
   )
@@ -363,7 +408,11 @@ test "legacy YAML expression trees and explicit completed gating roundtrip" {
     #|{"version":"actql/0.1","id":"legacy","params":{"threshold":{"type":"number","default":2}},"stages":[{"id":"first","inputs":{"rows":{"carrier":"relation","schema":{"x":{"type":"number","nullable":false}}}},"steps":[{"filter":{"gte":[{"field":"x"},{"$param":"threshold"}]},"as":"selected"}],"results":{"out":{"from":"selected"}}},{"id":"second","after":"completed","inputs":{"rows":{"result":{"stage":"first","result":"out"}}},"steps":[],"results":{"out":{"from":"rows"}}}],"results":{"out":{"from":{"stage":"second","result":"out"}}}}
   let text = @internal_structural_fixture.format_fixture(original, 100000)
   same_values(
-    @syntax.program_body(@internal_structural_fixture.program(@internal_structural_fixture.parse_fixture(text, limits()).unwrap())),
+    @syntax.program_body(
+      @internal_structural_fixture.program(
+        @internal_structural_fixture.parse_fixture(text, limits()).unwrap(),
+      ),
+    ),
     @syntax.program_body(ordinary_program(expected)),
   )
 }
@@ -374,13 +423,17 @@ test "nonfinite JSON numbers and raw transport operations are not admitted" {
     let text = "AQL '0.1'; PROGRAM 'p' { STAGE s { DATA x = OP values " +
       body +
       "; RESULT r = {\"from\":\"x\"}; } RESULT r = {\"from\":{\"stage\":\"s\",\"result\":\"r\"}}; }"
-    assert_true(@internal_structural_fixture.parse_fixture(text, limits()) is Err(_))
+    assert_true(
+      @internal_structural_fixture.parse_fixture(text, limits()) is Err(_),
+    )
   }
   for op in ["http", "fetch", "wasm"] {
     let text = "AQL '0.1'; PROGRAM 'p' { STAGE s { DATA x = OP " +
       op +
       " {}; RESULT r = {\"from\":\"x\"}; } RESULT r = {\"from\":{\"stage\":\"s\",\"result\":\"r\"}}; }"
-    assert_true(@internal_structural_fixture.parse_fixture(text, limits()) is Err(_))
+    assert_true(
+      @internal_structural_fixture.parse_fixture(text, limits()) is Err(_),
+    )
   }
 }
 
@@ -392,7 +445,10 @@ test "comments delimit scalar JSON islands but never occur inside JSON bodies" {
     @internal_structural_fixture.parse_fixture(prefix + "1" + suffix, limits()).unwrap(),
   )
   for scalar in ["1/* adjacent */", "1-- adjacent\n", "1 /* spaced */"] {
-    let parsed = @internal_structural_fixture.parse_fixture(prefix + scalar + suffix, limits()).unwrap()
+    let parsed = @internal_structural_fixture.parse_fixture(
+      prefix + scalar + suffix,
+      limits(),
+    ).unwrap()
     same_values(
       @syntax.program_body(@internal_structural_fixture.program(parsed)),
       @syntax.program_body(expected),
@@ -402,7 +458,13 @@ test "comments delimit scalar JSON islands but never occur inside JSON bodies" {
     invalid in [
       "[1/* not JSON */]", "{\"n\":1-- not JSON\n}", "1e/* incomplete exponent */",
     ] {
-    assert_true(@internal_structural_fixture.parse_fixture(prefix + invalid + suffix, limits()) is Err(_))
+    assert_true(
+      @internal_structural_fixture.parse_fixture(
+        prefix + invalid + suffix,
+        limits(),
+      )
+      is Err(_),
+    )
   }
 }
 
@@ -427,9 +489,16 @@ test "native chains and aliases preserve explicit computation without identity s
     @syntax.program_body(@internal_structural_fixture.program(parsed)),
     @syntax.program_body(ordinary_program(expected)),
   )
-  let printed = @internal_structural_fixture.format_fixture(@internal_structural_fixture.program(parsed), 100000)
+  let printed = @internal_structural_fixture.format_fixture(
+    @internal_structural_fixture.program(parsed),
+    100000,
+  )
   same_values(
-    @syntax.program_body(@internal_structural_fixture.program(@internal_structural_fixture.parse_fixture(printed, limits()).unwrap())),
+    @syntax.program_body(
+      @internal_structural_fixture.program(
+        @internal_structural_fixture.parse_fixture(printed, limits()).unwrap(),
+      ),
+    ),
     @syntax.program_body(ordinary_program(expected)),
   )
 }
@@ -443,7 +512,9 @@ test "generated names avoid later declarations and authored reference targets" {
     #| RESULT r = {"from":"__aql_native_1"};
     #| } RESULT r = {"from":{"stage":"s","result":"r"}}; }
   let parsed = @internal_structural_fixture.parse_fixture(text, limits()).unwrap()
-  let stage = @syntax.stage_body(@syntax.stages(@internal_structural_fixture.program(parsed))[0])
+  let stage = @syntax.stage_body(
+    @syntax.stages(@internal_structural_fixture.program(parsed))[0],
+  )
   let steps = @decode.required(@decode.open_object(stage).unwrap(), "steps").unwrap()
   let first = @decode.element_at(steps, 0).unwrap()
   assert_eq(
@@ -467,7 +538,11 @@ test "DATA rejects self forward duplicate and implicit previous-current sources"
       "DATA x = OP graph {\"id\":\"id\"};", "INPUT x = {}; DATA x = OP values {};",
     ] {
     assert_true(
-      @internal_structural_fixture.parse_fixture(prefix + declarations + suffix, limits()) is Err(_),
+      @internal_structural_fixture.parse_fixture(
+        prefix + declarations + suffix,
+        limits(),
+      )
+      is Err(_),
       msg=declarations,
     )
   }
@@ -487,13 +562,31 @@ test "frontend accounting applies to the whole source with exact resource bounda
     max_tokens: @internal_structural_fixture.usage(measured, Tokens),
     max_syntax_nodes: @internal_structural_fixture.usage(measured, SyntaxNodes),
     max_syntax_depth: @internal_structural_fixture.usage(measured, SyntaxDepth),
-    max_literal_bytes: @internal_structural_fixture.usage(measured, LiteralBytes),
+    max_literal_bytes: @internal_structural_fixture.usage(
+      measured,
+      LiteralBytes,
+    ),
     max_symbol_count: @internal_structural_fixture.usage(measured, Symbols),
-    max_generated_steps: @internal_structural_fixture.usage(measured, GeneratedSteps),
-    max_generated_fields: @internal_structural_fixture.usage(measured, GeneratedFields),
-    max_lowering_work: @internal_structural_fixture.usage(measured, LoweringWork),
+    max_generated_steps: @internal_structural_fixture.usage(
+      measured,
+      GeneratedSteps,
+    ),
+    max_generated_fields: @internal_structural_fixture.usage(
+      measured,
+      GeneratedFields,
+    ),
+    max_lowering_work: @internal_structural_fixture.usage(
+      measured,
+      LoweringWork,
+    ),
   }
-  assert_true(@internal_structural_fixture.parse_fixture(text, { ..large, frontend: exact, }) is Ok(_))
+  assert_true(
+    @internal_structural_fixture.parse_fixture(text, {
+      ..large,
+      frontend: exact,
+    })
+    is Ok(_),
+  )
   for
     small in [
       { ..exact, max_tokens: exact.max_tokens - 1, },
@@ -505,17 +598,26 @@ test "frontend accounting applies to the whole source with exact resource bounda
       { ..exact, max_generated_fields: exact.max_generated_fields - 1, },
       { ..exact, max_lowering_work: exact.max_lowering_work - 1, },
     ] {
-    assert_true(@internal_structural_fixture.parse_fixture(text, { ..large, frontend: small, }) is Err(_))
+    assert_true(
+      @internal_structural_fixture.parse_fixture(text, {
+        ..large,
+        frontend: small,
+      })
+      is Err(_),
+    )
   }
   assert_true(
-    @internal_structural_fixture.parse_fixture(text, { ..large, frontend: { ..exact, max_tokens: -1, }, })
+    @internal_structural_fixture.parse_fixture(text, {
+      ..large,
+      frontend: { ..exact, max_tokens: -1, },
+    })
     is Err(_),
   )
   assert_true(
-    @internal_structural_fixture.parse_fixture("/* additional traversal */" + text, {
-      ..large,
-      frontend: exact,
-    })
+    @internal_structural_fixture.parse_fixture(
+      "/* additional traversal */" + text,
+      { ..large, frontend: exact, },
+    )
     is Err(_),
   )
 }
@@ -529,26 +631,38 @@ test "syntax admission diagnostics retain original body positions" {
     #|  STAGE s { RESULT r = {"from":"x"}; }
     #|  RESULT r = {"from":{"stage":"s","result":"r"}};
     #|}
-  match @internal_structural_fixture.parse_fixture(text, limits(), source_path="original.aql") {
+  match
+    @internal_structural_fixture.parse_fixture(
+      text,
+      limits(),
+      source_path="original.aql",
+    ) {
     Err(diagnostic) => {
       assert_eq(diagnostic.span.unwrap().start_line, 3)
       assert_eq(diagnostic.span.unwrap().source_path, "original.aql")
     }
     _ => fail("empty metadata must retain the existing rejection")
   }
-  assert_true(@internal_structural_fixture.parse_fixture_bytes(b"\xff", limits()) is Err(_))
+  assert_true(
+    @internal_structural_fixture.parse_fixture_bytes(b"\xff", limits())
+    is Err(_),
+  )
 }
 
 ///|
 test "invalid scalar input and unsupported root metadata retain admission rejection" {
   let invalid = String::from_array([(0xd800).unsafe_to_char()])
-  assert_true(@internal_structural_fixture.parse_fixture(invalid, limits()) is Err(_))
+  assert_true(
+    @internal_structural_fixture.parse_fixture(invalid, limits()) is Err(_),
+  )
   let text =
     #|AQL '0.1'; PROGRAM 'p' { STAGE s {
     #| STEP {"values":{"schema":{"x":{"type":"number","nullable":false}},"rows":[]},"as":"x"};
     #| RESULT r = {"from":"x"};
     #| } RESULT r = {"from":{"stage":"s","result":"r"},"meta":{"note":"unsupported"}}; }
-  assert_true(@internal_structural_fixture.parse_fixture(text, limits()) is Err(_))
+  assert_true(
+    @internal_structural_fixture.parse_fixture(text, limits()) is Err(_),
+  )
 }
 
 ///|
@@ -558,7 +672,12 @@ test "self import and missing exported Results fail normal structural admission"
     #| INPUT rows = {"result":{"stage":"s","result":"r"}};
     #| RESULT r = {"from":"rows"};
     #| } RESULT r = {"from":{"stage":"s","result":"r"}}; }
-  match @internal_structural_fixture.parse_fixture(self_import, limits(), source_path="self.aql") {
+  match
+    @internal_structural_fixture.parse_fixture(
+      self_import,
+      limits(),
+      source_path="self.aql",
+    ) {
     Err(diagnostic) => {
       assert_true(diagnostic.issue is Admission(_))
       let span = diagnostic.span.unwrap()
@@ -594,11 +713,18 @@ test "quoted structural keywords remain ordinary names and trivia preserves stru
     text +
     "\n-- trailing comment"
   same_values(
-    @syntax.program_body(@internal_structural_fixture.program(@internal_structural_fixture.parse_fixture(decorated, limits()).unwrap())),
+    @syntax.program_body(
+      @internal_structural_fixture.program(
+        @internal_structural_fixture.parse_fixture(decorated, limits()).unwrap(),
+      ),
+    ),
     @syntax.program_body(@internal_structural_fixture.program(parsed)),
   )
   assert_true(
-    @internal_structural_fixture.parse_fixture("AQL '0.1'; PROGRAM 'p' { STAGE STAGE {} }", limits())
+    @internal_structural_fixture.parse_fixture(
+      "AQL '0.1'; PROGRAM 'p' { STAGE STAGE {} }",
+      limits(),
+    )
     is Err(_),
   )
 }
