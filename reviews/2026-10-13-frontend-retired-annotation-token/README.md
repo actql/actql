@@ -1,5 +1,7 @@
 # Retire unused Graph LABELS token metadata
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-13-frontend-retired-annotation-token/prepared-checks.mjs) refer to the linked historical revision.
+
 Baseline: normal main `538c56e78f6f7f6a9d5e2c3f5074050c9e7adad6`.
 The existing `scripts/frontend-profile.test.mjs:295` cutover assertion fails
 because the generated syntax API still exposes `Token.annotation_compatible`.

@@ -52,13 +52,14 @@ export function prepareOrdinaryValuesProjectSource(moon: unknown, root: string, 
       }
       return readOrdinaryValuesProjectSource(moon, root, {...files, read(name) {
         return published.get(name) ?? fail();
-      }}, principal, connection, original);
+      }}, principal, false, connection, original);
     },
   });
 }
 
 export function readOrdinaryValuesProjectSource(moon: unknown, installationRoot: string,
-  files: LocalSqliteProjectSourceFiles, principal: string, connection?: string, accountOriginal?: Uint8Array) {
+  files: LocalSqliteProjectSourceFiles, principal: string, retained: boolean, connection?: string,
+  accountOriginal?: Uint8Array) {
   const source: Directory = Object.freeze({path: join(installationRoot, 'source'), identity: files.identity()});
   const watch = (name: SourceName) => {
     const path = join(source.path, name);
@@ -88,7 +89,7 @@ export function readOrdinaryValuesProjectSource(moon: unknown, installationRoot:
     account.body, requireSetting('retention.json'), requireSetting('retention-policy.json'), store.body,
     requireSetting('result-policy.json'), requireSetting('run-policy-profile.json'), requireSetting('sdk-read.json'),
   ])});
-  const storage = projectNodeLocalSettings(moon, settings, results);
+  const storage = projectNodeLocalSettings(moon, settings, results, retained);
   const assertStoreCurrent = () => {
     const observed = lstatSync(source.path, {bigint: true, throwIfNoEntry: false});
     if (observed?.isDirectory() !== true || observed.dev !== source.identity.device ||

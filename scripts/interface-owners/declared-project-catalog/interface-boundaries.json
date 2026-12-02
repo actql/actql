@@ -765,19 +765,19 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component catalog stages actual connection members before constructors and exports each declaration once'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "for (const index of [1, 2, 3, 4])"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component catalog missing native quote refuses without restore or export fallback'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component catalog Entry quantity refusal precedes its first JavaScript parse'"
               },
               {
@@ -878,7 +878,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "Mock writable metadata retains two disjoint collections from one original source"
               }
             ]
@@ -1025,19 +1025,19 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component catalog stages actual connection members before constructors and exports each declaration once'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "for (const index of [1, 2, 3, 4])"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component catalog missing native quote refuses without restore or export fallback'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component catalog Entry quantity refusal precedes its first JavaScript parse'"
               },
               {

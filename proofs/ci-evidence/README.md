@@ -43,6 +43,7 @@ heavy lock. Replace the two explicit local paths/identities below with your own
 verified inputs; a mutable image tag or a host Moon binary is not a substitute.
 
 ```sh
+npm run build:typescript
 node proofs/ci-evidence/local-isolated-acceptance.mjs run \
   --engine /absolute/path/to/docker \
   --builder-image sha256:VERIFIED_LINUX_X64_BUILDER_DIGEST \

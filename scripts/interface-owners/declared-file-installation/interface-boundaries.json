@@ -408,7 +408,7 @@
                 "anchor": "retiring = true;"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component retirement joins an actual Effect constructor before retiring its original material'"
               }
             ],
@@ -446,51 +446,51 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component generic inventory installs real Row source and Effect from the same prepared declaration'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component configured provider does not replace either connection namespace'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component borrowed declaration refuses copied and foreign original contexts before another native constructor'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "for (const phase of ['native', 'borrow', 'mapping'])"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component pure failure remains original and prevents a second projection'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component source factory refuses detached prepared originals and retains prior metadata cleanup'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component startup reservation failure does not create a native declaration or replacement initial parent'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component preparation current failure closes all original contexts without rereading or reconstructing'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component retirement joins an actual Effect constructor before retiring its original material'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component catalog stages actual connection members before constructors and exports each declaration once'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "test('component catalog Entry quantity refusal precedes its first JavaScript parse'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
+                "path": "adapters/local-node/declared-file-installation.test.mts",
                 "anchor": "for (const thrown of [undefined, null]) test("
               }
             ]

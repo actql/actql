@@ -35,3 +35,10 @@ test('checker mechanical extension cannot hide a weakened claim or changed audit
       ? Buffer.from(current.replace('if (result.status !== 0', 'if (false && result.status !== 0')) : read(path)),
     /Changed reviewed runner extension/);
 });
+
+test('runner custody extension rejects changes to the tracked TypeScript original', () => {
+  const authored = 'proofs/relation-chain/check.mts';
+  assert.throws(() => checkProofRunnerExtension(root, baseline.runnerExtension,
+    path => path === authored ? Buffer.concat([read(path), Buffer.from('\n// foreign author input\n')]) : read(path)),
+  /Changed reviewed runner source/);
+});

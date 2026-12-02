@@ -12,29 +12,16 @@ pub(all) enum NativeLocalJournalInitialization {
 fn initialize_native_local_client_custody(
   database : @sqlite.Database,
   crypto : @crypto.Library,
-  adoption : Bytes,
+  first : @host.ClientLocalJournalFirstAdoption,
   initialization? : NativeLocalJournalInitialization = WithOperationCustody,
-  settings? : NativeLocalConfigurationSelection? = None,
   initial_signing? : NativeLocalInitialSigningCapture? = None,
   bootstrap? : NativeClientJournalBootstrapAccess? = None,
   canonical_queries? : NativeLocalJournalReadQueries? = None,
-  canonical_adoption? : @host.ClientJournalPhysicalExactRow? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   if initialization is SharedGenesis && initial_signing is Some(_) {
     return Err(InvalidInput)
   }
-  if canonical_adoption is Some(original) {
-    let target = @host.client_local_journal_adoption_point().key
-    guard canonical_queries is Some(_) &&
-      bootstrap is Some(_) &&
-      settings is Some(_) &&
-      original.namespace_name == target.namespace_name &&
-      original.row.key == target.key &&
-      original.row.revision == 0L &&
-      original.row.body == adoption else {
-      return Err(CustodyLost)
-    }
-  }
+  let adoption = first.exact_row().row.body
   let reads = bootstrap_journal_reads(bootstrap)
   if client_journal_transaction_fenced(database, reads) {
     return Err(Fenced)
@@ -58,41 +45,45 @@ fn initialize_native_local_client_custody(
   }
   let result = catalog
     .bind(_ => {
-      if canonical_adoption is None {
+      if canonical_queries is None {
         check_native_journal_bootstrap_empty(
           database,
           bootstrap,
-          canonical_catalog=canonical_queries is Some(_),
-        )
-      } else {
-        Ok(())
-      }
-    })
-    .bind(_ => insert_native_journal_genesis(database, crypto, bootstrap))
-    .bind(_ => {
-      if initialization is WithOperationCustody {
-        initialize_native_journal_operation_custody(
-          database, crypto, adoption, initial_signing, bootstrap,
+          canonical_catalog=false,
         )
       } else {
         Ok(())
       }
     })
     .bind(_ => {
-      match settings {
-        Some(selected) => selected.persist(database, bootstrap~)
-        None => Ok(())
+      let key = match crypto.random_bytes(32) {
+        Ok(value) => value
+        Err(issue) => return Err(Crypto(issue))
       }
+      @host.prepare_client_local_journal_first_write(first, key).map_err(_ => {
+        Encoding
+      })
     })
-    .bind(_ => {
-      let target = @host.client_local_journal_adoption_point().key
-      insert_bootstrap_journal_value(
-        database,
-        target.namespace_name,
-        target.key,
-        adoption,
-        bootstrap,
-      ).map_err(issue => Physical(issue))
+    .bind(parts => {
+      let (genesis, installation) = parts
+      insert_bootstrap_journal_mutations(database, genesis, bootstrap)
+      .bind(_ => {
+        // The physical name triggers verify the two original genesis counters.
+        if canonical_queries is None &&
+          !install_bootstrap_submission_name_schema(database, bootstrap) {
+          return Err(Journal(CustodyLost))
+        }
+        if initialization is WithOperationCustody {
+          initialize_native_journal_operation_custody(
+            database, crypto, adoption, initial_signing, bootstrap,
+          )
+        } else {
+          Ok(())
+        }
+      })
+      .bind(_ => {
+        insert_bootstrap_journal_mutations(database, installation, bootstrap)
+      })
     })
   let result = match result {
     Ok(_) =>
@@ -125,19 +116,11 @@ fn initialize_native_local_client_custody(
 }
 
 ///|
-// Common supplies the epoch and all counter rows for the first Write.
-fn insert_native_journal_genesis(
+fn insert_bootstrap_journal_mutations(
   database : @sqlite.Database,
-  crypto : @crypto.Library,
+  rows : Array[@host.ClientJournalPhysicalMutation],
   bootstrap : NativeClientJournalBootstrapAccess?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  let key = match crypto.random_bytes(32) {
-    Ok(value) => value
-    Err(issue) => return Err(Crypto(issue))
-  }
-  guard @host.client_journal_genesis_initial_writes(key) is Ok(rows) else {
-    return Err(Encoding)
-  }
   for write in rows {
     match
       insert_bootstrap_journal_value(
@@ -197,9 +180,6 @@ fn check_native_journal_bootstrap_empty(
     match install_bootstrap_read_evidence_schema(database, 0L, bootstrap) {
       Ok(_) => ()
       Err(issue) => return Err(Physical(issue))
-    }
-    if !install_bootstrap_submission_name_schema(database, bootstrap) {
-      return Err(Journal(CustodyLost))
     }
   }
   Ok(())

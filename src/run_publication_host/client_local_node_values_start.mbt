@@ -159,10 +159,10 @@ fn[E] read_node_values_start_original(
   ).bind(submission => {
     confirm_node_values_exact_row(
       read,
-      "client_run_reference_index",
-      first.locator.0,
+      first.locator.target.namespace_name,
+      first.locator.target.key,
       0L,
-      first.locator.1,
+      first.locator.body,
       custody_lost,
     ).bind(_ => {
       confirm_node_values_exact_row(
@@ -312,14 +312,14 @@ pub fn client_local_node_values_start_step_rows(
     first.original.reference,
   )
   let locator : ClientJournalPhysicalRow = {
-    key: first.locator.0,
+    key: first.locator.target.key,
     revision: 0L,
-    body: first.locator.1,
+    body: first.locator.body,
   }
   (
     [
       { namespace_name: preparing.namespace_name, row: value.submission, },
-      { namespace_name: "client_run_reference_index", row: locator, },
+      { namespace_name: first.locator.target.namespace_name, row: locator, },
     ],
     value.before,
     value.body,

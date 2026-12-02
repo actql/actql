@@ -12,6 +12,7 @@ struct ClientLocalNodeValuesSubmission {
 struct ClientLocalNodeValuesReadyWrite {
   original : ClientLocalNodeValuesSubmission
   successor : ClientSavedSubmissionSnapshot
+  ready : ClientJournalPhysicalMutation
   next_authority : Bytes?
   lookup_deadline : ClientJournalPhysicalMutation?
 }
@@ -77,7 +78,9 @@ pub fn[E] read_client_local_node_values_submission(
     task_materials: None,
   }
   if record.preparation_problem is Some(_) {
-    return Ok(Some({ snapshot: empty, locator: None, authority, clock, }))
+    return confirm_client_saved_initial_problem_attempt(
+      empty, namespace_id, read, custody_lost,
+    ).map(_ => Some({ snapshot: empty, locator: None, authority, clock, }))
   }
   let scope_cid = client_submission_epoch_token_authority_scope_cid(epoch)
   guard @request_scope.prepare_logical_request_scope(scope_cid, target.key, 256)
@@ -242,19 +245,20 @@ pub fn prepare_client_local_node_values_ready_write(
     is Ok(next_authority) else {
     return Err(ChangedOriginal)
   }
-  let admission = Some((inspection.request, definition_cid, admission_revision))
+  let admission = (inspection.request, definition_cid, admission_revision)
   // Only this original Preparing-to-Ready CAS issues the initial observation
   // sequence. Merely reading a retained historical Ready row issues nothing.
   let run_state_observation : (Int64, String?)? = Some((0L, None))
-  let body = match
-    client_submitted_intent_journal_row_body(
-      client_submission_reference_record_wire(record.reference),
+  let ready = match
+    prepare_client_first_run_ready_mutation(
+      record.reference,
       record.intent,
-      run_admission=admission,
-      run_state_observation~,
+      admission,
+      expected_preparing.revision,
+      InitializeSavedObservation,
       before_construction=Some(before_construction),
     ) {
-    Ok(body) if body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES => body
+    Ok(row) if row.body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES => row
     Ok(_) => return Err(Encoding(CapacityExceeded))
     Err(issue) => return Err(Encoding(issue))
   }
@@ -275,14 +279,22 @@ pub fn prepare_client_local_node_values_ready_write(
   }
   let successor = {
     ..current,
-    record: { ..record, run_admission: admission, run_state_observation, },
+    record: { ..record, run_admission: Some(admission), run_state_observation, },
     submission: {
       ..current.submission,
       revision: expected_preparing.revision + 1L,
-      body,
+      body: ready.body,
     },
   }
-  Ok(Some({ original: observed, successor, next_authority, lookup_deadline, }))
+  Ok(
+    Some({
+      original: observed,
+      successor,
+      ready,
+      next_authority,
+      lookup_deadline,
+    }),
+  )
 }
 
 ///|
@@ -312,7 +324,6 @@ pub fn visit_client_local_node_values_ready_writes(
   value : ClientLocalNodeValuesReadyWrite,
   write : (String, String, Int64?, Bytes) -> Bool,
 ) -> Bool {
-  let current = value.original.snapshot
   let (authority, _, _) = client_node_submission_preparing_points()
   if value.next_authority is Some(body) &&
     !write(
@@ -332,14 +343,11 @@ pub fn visit_client_local_node_values_ready_writes(
     ) {
     return false
   }
-  let (target, _) = client_local_node_values_preparing_point(
-    current.record.reference,
-  )
   write(
-    target.namespace_name,
-    target.key,
-    Some(current.submission.revision),
-    value.successor.submission.body,
+    value.ready.target.namespace_name,
+    value.ready.target.key,
+    value.ready.expected_revision,
+    value.ready.body,
   )
 }
 

@@ -6,12 +6,14 @@ import {clientCheckSourceEnvironment} from './fixtures/client-check-source-envir
 import './client-check-composition.test.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
+import {existsSync} from 'node:fs';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {createHash, createHmac, generateKeyPairSync} from 'node:crypto';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
+import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import {join} from 'node:path';
 import test, {after} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -160,9 +162,24 @@ function observeCheckOnly(t, root) {
     return Reflect.apply(original, this, [database, ...args]);
   });
   const counts = () => {
-    const journal = new DatabaseSync(join(root, 'state', 'requests',
-      'client-requests.sqlite3'), {readOnly: true});
+    const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+    const canonicalPath = join(root, 'state', stateDirectory, journalDatabaseFile);
+    const canonical = existsSync(canonicalPath);
+    const journal = new DatabaseSync(canonical ? canonicalPath :
+      join(root, 'state', 'requests', 'client-requests.sqlite3'), {readOnly: true});
     try {
+      if (canonical) {
+        assert.equal(journal.prepare('PRAGMA application_id').get().application_id, localSqliteFormat.applicationId);
+        const runs = journal.prepare(`SELECT COUNT(*) AS runs,
+          COALESCE(SUM(json_extract(CAST(body AS TEXT), '$.dispatch_reserved')), 0) AS dispatchReservations,
+          COALESCE(SUM(json_extract(CAST(body AS TEXT), '$.physical_start_claimed')), 0) AS physicalReservations
+          FROM actql_records WHERE namespace = 'client_runs'`).get();
+        return {...runs, sourceOpens, dispatches,
+          submissions: journal.prepare(`SELECT COUNT(*) AS count FROM actql_records
+            WHERE namespace = 'client_submitted_intents'`).get().count,
+          issuedSubmissions: Number(journal.prepare(`SELECT CAST(body AS TEXT) AS issued FROM actql_records
+            WHERE namespace = 'client_submitted_intent_custody' AND record_key = 'issued'`).get().issued)};
+      }
       const runs = journal.prepare(`SELECT COUNT(*) AS runs,
         COALESCE(SUM(dispatch_reserved), 0) AS dispatchReservations,
         COALESCE(SUM(physical_start_reserved), 0) AS physicalReservations

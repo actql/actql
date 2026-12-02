@@ -2,7 +2,7 @@
 // A caller-supplied root is a parent, never a directory we adopt or remove.
 import {spawn, spawnSync, type SpawnSyncReturns} from 'node:child_process';
 import {mkdirSync, realpathSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {tmpdir, userInfo} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
@@ -14,7 +14,8 @@ import {nativeRuntimeReaderCustodyFixture} from './native-runtime-reader-custody
 import {nativeCoreCCompiler} from './native-core-c-compiler.mjs';
 import {nativeProjectConfigurationFixture, nativeProjectContentCaseFixture} from './native-project-configuration-fixture.mjs';
 import {selectNativeCoreTestProfiles, nativeCoreScopedAllocationProfile, nativeCoreScopedBackingPages,
-  nativeCoreScopedTestEnvironment, nativeCoreScopedSavedPolicyPhases, nativeCoreScopedNeedsFiniteProductRuntime,
+  nativeCoreFixtureBaseEnvironment, nativeCoreScopedChildEnvironment, nativeCoreScopedSavedPolicyPhases,
+  nativeCoreScopedNeedsFiniteProductRuntime,
   nativeRelationWorkTestFile, nativeRelationCaptureTestFiles, nativeCoreCheckpointRequired,
   nativeProjectMockContentTestFile, nativeRelationTargetIOTestFile, nativeRelationTargetIOLineageTestFile,
   nativeClientFileResponseTestFile} from './native-core-test-selection.mjs';
@@ -161,19 +162,7 @@ const clientFiles = requiresFixture('src/cmd/native_client')
 const httpLifetime = requiresFixture('src/cmd/native_remote_resident_site')
   ? nativeHttpLifetimeFixture(namespace) : {};
 const fixtureEnvironment = {
-  ...process.env,
-  ACTQL_TEST_NATIVE_CORE_PARTITION: undefined,
-  ACTQL_TEST_NATIVE_CORE_PLATFORM_SCOPE: undefined,
-  ACTQL_TEST_NATIVE_START_CLAIM_PHASE: undefined,
-  ACTQL_TEST_NATIVE_IMPORT_QUOTE: undefined,
-  ACTQL_TEST_NATIVE_FILE_RECEIPT_ROOT: undefined,
-  ...Object.fromEntries(['APPROVE', 'REJECT', 'CONFLICT'].flatMap(mode =>
-    ['RESOLUTION', 'VERIFIED'].map(kind => [`ACTQL_TEST_CLIENT_FILE_RECEIPT_${mode}_${kind}_WIRE`, undefined]))),
-  // A full selection provisions this one physical case itself. Ambient roots
-  // must not activate a different case or reuse an initialized relation Store.
-  ...(full ? Object.fromEntries(['ORIGINAL_ROOT', 'RUNTIME_ROOT', 'RUNTIME_SOURCE',
-    'RUNTIME_PLATFORM', 'RUNTIME_DIGEST', 'ORIGINAL_MODE']
-    .map(key => [`ACTQL_TEST_RELATION_${key}`, undefined])) : {}),
+  ...nativeCoreFixtureBaseEnvironment(process.env, full),
   ...httpLifetime,
   ...clientFiles,
   ...bundle,
@@ -205,6 +194,8 @@ const fixtureEnvironment = {
     `node-bindings-${process.platform}-${process.arch}`,
     process.platform === 'darwin' ? 'libduckdb.dylib' : 'libduckdb.so'),
   ACTQL_TEST_NATIVE_SQLITE_ROOT: namespace,
+  ACTQL_TEST_NATIVE_EFFECTIVE_ACTOR: requiresFixture('src/platform_native/client_host')
+    ? userInfo().username : undefined,
   ...(requiresFixture('src/platform_native/bounded_files')
     ? {ACTQL_TEST_NATIVE_BOUNDED_FILES_ROOT: join(namespace, 'bounded-files')} : {}),
 };
@@ -358,14 +349,10 @@ if (full) {
               "process.exitCode = runFocusedTests('moon', " + JSON.stringify(scopedArgs) +
               ", {timeout: " + timeout + ", expectedTests: 1, evidenceScratch: " +
               JSON.stringify(scopedScratch.path) + "});"],
-            {cwd: root, stdio: 'inherit', env: {...fixtureEnvironment, ...scoped!.environment,
-              ACTQL_TEST_NATIVE_TARGET_IO_ROOT: undefined, ...physical, ...content, ...finite?.environment,
-              ACTQL_TEST_NATIVE_SAVED_POLICY_PHASE: savedPolicyPhase,
-              ...(test.source === nativeClientFileResponseTestFile ? fileReceiptCheckpoint : {}),
-              ...nativeCoreScopedTestEnvironment(test),
-              ACTQL_TEST_NATIVE_IMPORT_QUOTE:
-                test.source === 'src/cmd/native_client/local_project_mock_request_physical_scoped_wbtest.mbt' &&
-                test.index === 10 ? '1' : undefined}});
+            {cwd: root, stdio: 'inherit', env: nativeCoreScopedChildEnvironment(test, {
+              fixtureEnvironment, profileEnvironment: scoped!.environment, physical, content,
+              finiteEnvironment: finite?.environment, savedPolicyPhase, fileReceiptCheckpoint,
+            })});
               child.once('error', value => { error = value; });
               child.once('close', (status, signal) => resolve({status, signal, error}));
             });

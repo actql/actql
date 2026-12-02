@@ -200,7 +200,7 @@ fn[T] with_sdk_file_run_snapshot(
       materials.request,
       materials.definition,
       expected,
-      original.candidate.locator.0,
+      original.candidate.locator.target.key,
       Some(original.candidate.task_materials),
       physical.physical,
       capacity,
@@ -273,7 +273,7 @@ fn prepare_sdk_file_publication_wire(
   let configuration = original.configuration
   guard configuration.sdk is Some(sdk) &&
     physical.material is Some(adopted) &&
-    physical.generation is Some((device, inode)) else {
+    physical.publication_physical is Some({ database: (device, inode), .. }) else {
     return Err(-2)
   }
   guard sdk_journal_writer_capacity(4096, 32, 2) is Some(request_scratch) &&

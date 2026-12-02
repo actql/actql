@@ -31,6 +31,7 @@ fn[E] load_stored_publication(
   max_depth : Int,
   max_workspace : Int,
   effect_preview : String?,
+  read_captured_run : ((String, Int) -> Result[Bytes?, E])?,
 ) -> Result[PublicationCommitPreparation, StoredPublicationReadIssue[E]] {
   if max_contracts < 8 ||
     max_total_bytes <= 0 ||
@@ -61,32 +62,54 @@ fn[E] load_stored_publication(
   }
   retained[index.identity] = stored_index
   let mut used = index_bytes
+  let mut chain_wire_bytes = max_wire_bytes
+  let mut chain_nodes = max_nodes
   fn admit_original(
     name : String,
     cid : String,
     observed : Result[Bytes?, E],
+    funded_capture : Bool,
   ) -> Result[Unit, StoredPublicationReadIssue[E]] {
     let body = match observed {
       Ok(Some(body)) => body
       Ok(None) => return Err(Missing(cid))
       Err(issue) => return Err(Read(issue))
     }
-    if body.length() > max_wire_bytes || body.length() > max_total_bytes - used {
+    let bytes = body.length()
+    if bytes > max_total_bytes - used ||
+      (!funded_capture && bytes > max_wire_bytes) {
       return Err(Bounds)
+    }
+    // Each JSON value consumes at least one byte. The physical Read funds
+    // this body before copying within the remaining graph extent.
+    let wire_bound = if funded_capture {
+      Int::max(max_wire_bytes, bytes)
+    } else {
+      max_wire_bytes
+    }
+    let node_bound = if funded_capture {
+      Int::max(max_nodes, bytes)
+    } else {
+      max_nodes
     }
     let wire = @utf8.decode(body) catch { _ => return Err(References) }
     let original = match
-      admit_publication_contract(
-        name, wire, max_wire_bytes, max_nodes, max_depth,
-      ) {
+      admit_publication_contract(name, wire, wire_bound, node_bound, max_depth) {
       Ok(value) => value
       Err(issue) => return Err(Contract(issue))
     }
     if original.identity != cid {
       return Err(References)
     }
+    if funded_capture {
+      guard publication_contract_wire_usage(original) is Some((bytes, nodes, _)) else {
+        return Err(References)
+      }
+      chain_wire_bytes = Int::max(max_wire_bytes, bytes)
+      chain_nodes = Int::max(max_nodes, nodes)
+    }
     retained[cid] = original
-    used += body.length()
+    used += bytes
     Ok(())
   }
   // Every target in a group comes from the already-admitted preceding phase.
@@ -142,7 +165,7 @@ fn[E] load_stored_publication(
             }
             for ordinal, row in observed {
               let (name, cid) = pending[admitted + ordinal]
-              match admit_original(name, cid, row) {
+              match admit_original(name, cid, row, false) {
                 Err(issue) => return Err(issue)
                 Ok(_) => ()
               }
@@ -152,14 +175,22 @@ fn[E] load_stored_publication(
         }
         None =>
           for (name, cid) in pending {
-            let observed = read(cid)
+            let selected = if name == "captured_run" {
+              read_captured_run
+            } else {
+              None
+            }
+            let observed = match selected {
+              Some(read_capture) => read_capture(cid, max_total_bytes - used)
+              None => read(cid)
+            }
             if observed is Ok(Some(_)) {
               match current() {
                 Err(issue) => return Err(Read(issue))
                 Ok(_) => ()
               }
             }
-            match admit_original(name, cid, observed) {
+            match admit_original(name, cid, observed, selected is Some(_)) {
               Err(issue) => return Err(issue)
               Ok(_) => ()
             }
@@ -281,8 +312,8 @@ fn[E] load_stored_publication(
     roots[3],
     roots[4],
     stored_index,
-    max_wire_bytes,
-    max_nodes,
+    chain_wire_bytes,
+    chain_nodes,
     max_depth,
     max_workspace,
   )
@@ -305,6 +336,8 @@ fn[E] load_stored_publication(
 /// retained Run and current scope first; this function cannot mint either.
 /// The optional group port supplies a nonempty ordered prefix in that same
 /// snapshot. Core admits those exact dependencies before requesting the rest.
+/// In point mode the same physical Read can fund the Index-selected Capture
+/// before copying it within the remaining graph bound.
 pub fn[E] read_stored_effect_free_publication(
   namespace_id : String,
   authority_scope_cid : String,
@@ -318,6 +351,7 @@ pub fn[E] read_stored_effect_free_publication(
   max_depth : Int,
   max_workspace : Int,
   read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])? = None,
+  read_captured_run? : ((String, Int) -> Result[Bytes?, E])? = None,
 ) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]] {
   read_stored_publication(
     namespace_id,
@@ -333,6 +367,7 @@ pub fn[E] read_stored_effect_free_publication(
     max_workspace,
     None,
     read_group,
+    read_captured_run,
   )
 }
 
@@ -372,6 +407,7 @@ pub fn[E] read_stored_effect_publication(
     max_workspace,
     Some(completed_preview),
     read_group,
+    None,
   )
 }
 
@@ -390,6 +426,7 @@ fn[E] read_stored_publication(
   max_workspace : Int,
   effect_preview : String?,
   read_group : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?,
+  read_captured_run : ((String, Int) -> Result[Bytes?, E])?,
 ) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]] {
   if max_contracts < 8 ||
     max_total_bytes <= PUBLICATION_STORE_CONTRACT_POINTER_BYTES ||
@@ -468,6 +505,7 @@ fn[E] read_stored_publication(
     max_depth,
     max_workspace,
     effect_preview,
+    read_captured_run,
   ).map(owner => Some(owner))
 }
 
