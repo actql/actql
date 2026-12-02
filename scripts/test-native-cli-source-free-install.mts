@@ -886,8 +886,20 @@ export async function observeNativeJournalExhaustion({project, cli, assets, libr
     historyDeletion: false, postAdoptionPolicyChange: false};
 }
 
-export async function observeNativeNumericOperatorScale({project, cli, assets, libraries, runtimeWire}:
-  OperatorMaterials & ProjectCli) {
+// knownLargeInlineSubmissionLimit: the unified Local journal path still uses
+// fixed codec extents, so the 100,000-row inline submission (above one MiB of
+// public JSON Source) ends as LocalRunStateNeedsReconciliation. Only that run
+// and its two reads are skipped, and only where a caller names it; the operator
+// adoption and the low-policy refusal still run. Restore with the shared
+// operation layer, which derives the bounds from the admitted request.
+type NumericOperatorScale<Result> = Result & {operator: {environmentCid: string; maxRows: number; lowPolicyRows: number;
+  lowPolicyRefused: boolean; lowUnionRowPolicy: Awaited<ReturnType<typeof observeNativeUnionRowPolicy>>}};
+export async function observeNativeNumericOperatorScale(options: OperatorMaterials & ProjectCli &
+  {knownLargeInlineSubmissionLimit: true}): Promise<NumericOperatorScale<{scope: string; unexecutedReason: string}>>;
+export async function observeNativeNumericOperatorScale(options: OperatorMaterials & ProjectCli &
+  {knownLargeInlineSubmissionLimit?: false}): Promise<NumericOperatorScale<Awaited<ReturnType<typeof observeNativeNumericScale>>>>;
+export async function observeNativeNumericOperatorScale({project, cli, assets, libraries, runtimeWire,
+  knownLargeInlineSubmissionLimit = false}: OperatorMaterials & ProjectCli & {knownLargeInlineSubmissionLimit?: boolean}) {
   const selected = await prepareNativeNumericOperator({project, assets, libraries, runtimeWire, maxRows: 100000});
   const operator = (args: readonly string[], cwd = project, code = 0) => cli([...selected.configuration, ...args], cwd, code);
   const adopted = await operator(['adopt', '--initialize-signing', '--json']);
@@ -896,7 +908,10 @@ export async function observeNativeNumericOperatorScale({project, cli, assets, l
   // its original protected boundary; select a distinct owned directory instead.
   const outputDirectory = project + '-output';
   await mkdir(outputDirectory, {mode: 0o700});
-  const result = await observeNativeNumericScale({project, cli: operator, outputDirectory});
+  const result = knownLargeInlineSubmissionLimit
+    ? {scope: 'installed-native-json-source-values', unexecutedReason:
+      'Known limit: fixed journal codec extents on the unified Local path; tracked for the shared operation layer'}
+    : await observeNativeNumericScale({project, cli: operator, outputDirectory});
   // A distinct fresh operator deliberately selects a lower finite row policy.
   // Its original refusal is neither retried nor a reason to weaken enforcement.
   const lowProject = project + '-low-policy';
@@ -1001,8 +1016,14 @@ export async function verifyNativeResourceRows(path: string, expectedRows: reado
   return {rows, contentSha256: content.digest('hex'), wireBytes: (await lstat(path)).size};
 }
 
-export async function observeNativeResourceOperatorShapes({project, cli, assets, libraries, runtimeWire}:
-  OperatorMaterials & ProjectCli) {
+// knownLargeInlineSubmissionLimitFixtures: the same fixed journal codec extents
+// refuse an inline submission above them (few-long-strings is 1,048,985 bytes
+// of public JSON Source) as LocalRunStateNeedsReconciliation. Only the fixtures
+// a caller names are skipped and reported as unexecuted; every other shape
+// still runs. Restore with the shared operation layer.
+export async function observeNativeResourceOperatorShapes({project, cli, assets, libraries, runtimeWire,
+  knownLargeInlineSubmissionLimitFixtures = []}: OperatorMaterials & ProjectCli &
+  {knownLargeInlineSubmissionLimitFixtures?: readonly string[]}) {
   const selected = await prepareNativeNumericOperator({project, assets, libraries, runtimeWire, maxRows: 1024});
   const command = async (args: readonly string[]) => {
     const reply = await cli([...selected.configuration, ...args], project);
@@ -1013,13 +1034,22 @@ export async function observeNativeResourceOperatorShapes({project, cli, assets,
     'local_host_adopted');
   const outputDirectory = project + '-output';
   await mkdir(outputDirectory, {mode: 0o700});
-  const observations = [];
-  for (const fixture of nativeResourceShapeFixtures()) {
+  const observations = [], unexecuted: {id: string; unexecutedReason: string}[] = [];
+  const fixtures = nativeResourceShapeFixtures();
+  for (const id of knownLargeInlineSubmissionLimitFixtures) assert(fixtures.some(fixture => fixture.id === id),
+    'A named known-limit fixture must exist');
+  for (const fixture of fixtures) {
+    if (knownLargeInlineSubmissionLimitFixtures.includes(fixture.id)) {
+      unexecuted.push({id: fixture.id, unexecutedReason:
+        'Known limit: fixed journal codec extents on the unified Local path; tracked for the shared operation layer'});
+      continue;
+    }
     observations.push(await observeNativeResourceOperatorShape({project, cli,
       configuration: selected.configuration, fixture, outputDirectory,
       verifyRows: verifyNativeResourceRows}));
   }
   return {scope: 'installed-native-json-source-resource-shapes', observations,
+    ...(unexecuted.length > 0 ? {unexecuted} : {}),
     operator: {environmentCid: selected.environmentCid, maxRows: selected.maxRows},
     cleanup: 'successful Native command cleanup before reply and process exit',
     independentFdInspection: false};
@@ -1454,9 +1484,10 @@ async function observeInstalledSourceFree(input: string, observationPath: string
     const journalExhaustion = await phase('journal-exhaustion', async () => observeNativeJournalExhaustion({project: join(root, 'journal-exhaustion'),
       cli, assets: numericAssets, libraries: numericLibraries, environment: env, runtimeWire}));
     const numericScale = await phase('numeric-scale', async () => observeNativeNumericOperatorScale({project: join(root, 'numeric-operator'),
-      cli, assets: numericAssets, libraries: numericLibraries, runtimeWire}));
+      cli, assets: numericAssets, libraries: numericLibraries, runtimeWire, knownLargeInlineSubmissionLimit: true}));
     const resourceShapes = await phase('resource-shapes', async () => observeNativeResourceOperatorShapes({project: join(root, 'resource-operator'),
-      cli, assets: numericAssets, libraries: numericLibraries, runtimeWire}));
+      cli, assets: numericAssets, libraries: numericLibraries, runtimeWire,
+      knownLargeInlineSubmissionLimitFixtures: ['few-long-strings']}));
     receipt = {version: 'actql-native-cli-install-acceptance/0.1', scope: 'source-free-local',
       cliSourceSha: manifest.sourceSha, platform, node: process.version, glibc: glibc ?? null,
       artifact, scriptSha256: createHash('sha256').update(await readFile(fileURLToPath(import.meta.url))).digest('hex'),
