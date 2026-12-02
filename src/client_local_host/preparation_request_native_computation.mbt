@@ -384,9 +384,8 @@ fn[I] prepare_request_original_computation_check_owned(
   reconcile_program_check_contents(child) catch {
     issue => raise Preparation(ProgramCheck(issue))
   }
-  match prepare_program_check_references(child) {
-    Err(issue) => raise Preparation(ProgramCheck(issue))
-    Ok(_) => ()
+  ignore(prepare_program_check_references(child)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
   reconcile_program_check_references(child) catch {
     issue => raise Preparation(ProgramCheck(issue))

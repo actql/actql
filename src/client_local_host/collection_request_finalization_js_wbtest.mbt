@@ -2210,7 +2210,7 @@ fn collection_request_publication_case(
     prepare_program_check_prelude(check) |> ignore
     prepare_program_check_registry(check) |> ignore
     prepare_program_check_contents(check).0.unwrap() |> ignore
-    prepare_program_check_references(check).unwrap() |> ignore
+    prepare_program_check_references(check) |> ignore
     prepare_program_check_policies(check) |> ignore
     prepare_program_check_values(check).unwrap() |> ignore
     prepare_program_check_views(check).unwrap() |> ignore

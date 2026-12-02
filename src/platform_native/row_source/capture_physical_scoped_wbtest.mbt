@@ -1357,9 +1357,10 @@ fn managed_capture_fixture_work(
     "original stage 129",
   )
   |> ignore
-  @local.prepare_program_check_references(check).managed_capture_stage(
-    "original stage 130",
-  )
+  let prepared_references = Ok(@local.prepare_program_check_references(check)) catch {
+    issue => Err(issue)
+  }
+  prepared_references.managed_capture_stage("original stage 130")
   |> ignore
   let prepared_policies = Ok(@local.prepare_program_check_policies(check)) catch {
     issue => Err(issue)

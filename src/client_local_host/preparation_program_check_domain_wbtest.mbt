@@ -101,7 +101,7 @@ test "later Catalog domain preserves Source-only packet and funds every original
   for step in [0, 1, 2, 3, 4, 5, 6] {
     let actual = match step {
       0 => prepare_program_check_contents(owner).0.unwrap()
-      1 => prepare_program_check_references(owner).unwrap()
+      1 => prepare_program_check_references(owner)
       2 => prepare_program_check_policies(owner)
       3 => prepare_program_check_values(owner).unwrap()
       4 => prepare_program_check_views(owner).unwrap()
