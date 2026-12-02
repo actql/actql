@@ -10,8 +10,8 @@ fn registration_pipeline_fixture(
   prepare_program_check_source_registration(owner, source).unwrap()
   inspect_program_check_source_collection(owner)
   prepare_program_check_source_collection(owner) |> ignore
-  inspect_program_check_source_resolution(owner).unwrap()
-  prepare_program_check_source_resolution(owner).unwrap() |> ignore
+  inspect_program_check_source_resolution(owner)
+  prepare_program_check_source_resolution(owner) |> ignore
   reconcile_program_check_source_resolution(owner)
   (parent, owner, input)
 }

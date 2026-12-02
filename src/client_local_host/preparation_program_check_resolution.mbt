@@ -3,11 +3,9 @@
 /// observing the original collected Inputs and Catalog. No selection, NFC or permission lookup runs here.
 pub fn[I, P] inspect_program_check_source_resolution(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceCollectionPrepared {
-    reconcile_program_check_source_collection(owner) catch {
-      issue => return Err(issue)
-    }
+    reconcile_program_check_source_collection(owner)
   }
   if !owner.busy && owner.phase == SourceCollectionRetained {
     owner.source_body_quote = None
@@ -20,21 +18,17 @@ pub fn[I, P] inspect_program_check_source_resolution(
     ) &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = try {
-    inspect_program_check_source_resolution_owned(
-      owner,
-      input,
-      @checked.parsed_source_registration_read(original),
-    )
-    Ok(())
-  } catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  inspect_program_check_source_resolution_owned(
+    owner,
+    input,
+    @checked.parsed_source_registration_read(original),
+  )
 }
 
 ///|
@@ -107,12 +101,12 @@ fn[I, P] inspect_program_check_source_resolution_owned(
 /// The quotation packet remains backed until actual selection has returned.
 pub fn[I, P] reconcile_program_check_source_resolution_inspection(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   reconcile_program_check_environment_scratch(
     owner,
     SourceResolutionInspected,
     SourceResolutionMetadataRetained,
-  )
+  ).unwrap_or_error()
 }
 
 ///|
@@ -121,36 +115,25 @@ pub fn[I, P] reconcile_program_check_source_resolution_inspection(
 /// semantic refusal state, not success or a generic implementation-limit tag.
 pub fn[I, P] prepare_program_check_source_resolution(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceResolutionInspected {
-    match reconcile_program_check_source_resolution_inspection(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_source_resolution_inspection(owner)
   }
   guard !owner.busy &&
     owner.phase == SourceResolutionMetadataRetained &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = try {
-    Ok(
-      prepare_program_check_source_resolution_owned(
-        owner,
-        input,
-        @checked.parsed_source_registration_read(original),
-      ),
-    )
-  } catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  prepare_program_check_source_resolution_owned(
+    owner,
+    input,
+    @checked.parsed_source_registration_read(original),
+  )
 }
 
 ///|

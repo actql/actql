@@ -128,8 +128,8 @@ fn batch_snapshot_parent(
   prepare_program_check_source_registration(owner, source).unwrap()
   inspect_program_check_source_collection(owner)
   prepare_program_check_source_collection(owner) |> ignore
-  inspect_program_check_source_resolution(owner).unwrap()
-  prepare_program_check_source_resolution(owner).unwrap() |> ignore
+  inspect_program_check_source_resolution(owner)
+  prepare_program_check_source_resolution(owner) |> ignore
   prepare_program_check_source_pipeline(owner).unwrap() |> ignore
   prepare_program_check_source_local_entry(owner) |> ignore
   inspect_program_check_source_local_index(owner)
