@@ -126,6 +126,10 @@ test "saved continuation refuses an unsupported catalog before reading originals
   rows.push(("publication_contract", publication))
   let retained : StoredSavedResultRead = {
     snapshot,
+    publication_binding: "fixture-publication-binding",
+    journal_capacity: None,
+    source_run_point: None,
+    source_index_point: None,
     result_name: "answer",
     fences: [
       (
@@ -138,14 +142,18 @@ test "saved continuation refuses an unsupported catalog before reading originals
     source: None,
     policy_capacity: None,
     selection_capacity: None,
-    coordinates_capacity: None,
+    metadata_transfer_capacity: None,
+    result_ordinal: -1,
+    binding_ordinal: -1,
+    expires_at: -1L,
     selection: None,
     finite: None,
     owner: None,
+    reader_payload: None,
     view: None,
     // Indexed admission, then the actual observed phase of the same read.
     commit_observation: true,
-    advances_remaining: 1,
+    metadata: Planning(1),
   }
   let queries : Array[(String, String)] = []
   let read = (table, key) => {
@@ -172,7 +180,7 @@ test "saved continuation refuses an unsupported catalog before reading originals
     is Err(-71),
   )
   assert_true(physical_equal(retained.snapshot, snapshot))
-  assert_eq(retained.advances_remaining, 1)
+  assert_true(retained.metadata is Planning(1))
 }
 
 ///|
@@ -204,18 +212,26 @@ test "saved rebind keeps census and fences after ordered task reads" {
   let snapshot = targeted_original(rows)
   let retained : StoredSavedResultRead = {
     snapshot,
+    publication_binding: "fixture-publication-binding",
+    journal_capacity: None,
+    source_run_point: None,
+    source_index_point: None,
     result_name: "answer",
     fences: [("publication_attempt", "original", 0L, b"fence")],
     source: None,
     policy_capacity: None,
     selection_capacity: None,
-    coordinates_capacity: None,
+    metadata_transfer_capacity: None,
+    result_ordinal: -1,
+    binding_ordinal: -1,
+    expires_at: -1L,
     selection: None,
     finite: None,
     owner: None,
+    reader_payload: None,
     view: None,
     commit_observation: true,
-    advances_remaining: 1,
+    metadata: Planning(1),
   }
   rows.push(
     ("publication_attempt", { key: "original", revision: 0L, body: b"fence", }),

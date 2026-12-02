@@ -2,13 +2,24 @@
 priv type JournalInspection
 
 ///|
+priv enum SqliteInspectionCatalog {
+  LegacyCatalog
+  PrivateJournalCatalog
+  PrivatePublicationCatalog
+}
+
+///|
 /// Cleanup-only owner for a failed Coordinator format inspection. The source
 /// journal is never opened normally while this responsibility is pending.
 struct CoordinatorInitializationCleanup {
   inspection : JournalInspection
   path : Result[String, NativeRemoteJournalIssue]
   max_record_bytes : Int64
-  journal_private_index : Bool
+  catalog : SqliteInspectionCatalog
+  mut publication_original : (
+    @sqlite.NativeStoreOperationOriginal,
+    @sqlite.Library,
+  )?
   mut database : @sqlite.Database?
   mut open_attempted : Bool
   mut closing : Bool
@@ -41,6 +52,16 @@ extern "C" fn inspection_open_command_bounded(
   length : Int,
   max_snapshot_bytes : Int64,
 ) -> JournalInspection = "actql_journal_inspection_open_command_bounded"
+
+///|
+#borrow(path)
+extern "C" fn publication_inspection_open_command_bounded(
+  path : Bytes,
+  length : Int,
+  max_snapshot_bytes : Int64,
+  device : UInt64,
+  inode : UInt64,
+) -> JournalInspection = "actql_publication_inspection_open_command_bounded"
 
 ///|
 #borrow(owner)
@@ -107,7 +128,8 @@ fn capture_sqlite_inspection(
     inspection,
     path,
     max_record_bytes,
-    journal_private_index: false,
+    catalog: LegacyCatalog,
+    publication_original: None,
     database: None,
     open_attempted: false,
     closing: false,
@@ -157,17 +179,94 @@ pub fn prepare_sqlite_journal_source_inspection(
     bytes.length(),
     max_snapshot_bytes,
   )
+  Ok(
+    capture_private_index_inspection(
+      inspection,
+      max_record_bytes,
+      PrivateJournalCatalog,
+    ),
+  )
+}
+
+///|
+/// Copy the exact preselected Publication DB and its WAL for format admission.
+/// Keep the returned owner across its separate SQLite and scratch close steps.
+/// The caller retains the original installation and physical Store lease.
+pub fn prepare_sqlite_publication_source_inspection(
+  original : @sqlite.NativeStoreOperationOriginal,
+  library : @sqlite.Library,
+  path : String,
+  ownership : @filesystem.NativeFileOwnership,
+  max_record_bytes : Int64,
+  max_snapshot_bytes : Int64,
+) -> Result[CoordinatorInitializationCleanup, NativeRemoteJournalIssue] {
+  if max_record_bytes < 0L || max_snapshot_bytes < 0L {
+    return Err(Physical(@sqlite.InvalidLimit))
+  }
+  match original.inspection_read_current(library, cleanup=false) {
+    Err(issue) => return Err(Physical(issue))
+    Ok(_) => ()
+  }
+  let bytes = @utf8.encode(path)
+  let inspection = publication_inspection_open_command_bounded(
+    bytes,
+    bytes.length(),
+    max_snapshot_bytes,
+    ownership.device,
+    ownership.inode,
+  )
+  let captured = capture_private_index_inspection(
+    inspection,
+    max_record_bytes,
+    PrivatePublicationCatalog,
+  )
+  captured.publication_original = Some((original, library))
+  Ok(captured)
+}
+
+///|
+fn capture_private_index_inspection(
+  inspection : JournalInspection,
+  max_record_bytes : Int64,
+  catalog : SqliteInspectionCatalog,
+) -> CoordinatorInitializationCleanup {
   let selected = inspection_prepare_private_index(inspection)
   let captured = capture_sqlite_inspection(inspection, max_record_bytes)
-  Ok({
+  {
     ..captured,
-    journal_private_index: true,
+    catalog,
     path: if selected {
       captured.path
     } else {
       Err(inspection_issue(inspection))
     },
-  })
+  }
+}
+
+///|
+fn inspect_publication_copy_catalog(
+  database : @sqlite.Database,
+) -> Result[Unit, NativeRemoteJournalIssue] {
+  match database.begin_deferred() {
+    Err(issue) => return Err(Physical(issue))
+    Ok(_) => ()
+  }
+  let result = database
+    .inspect_local_publication_catalog()
+    .map_err(issue => Physical(issue))
+  match database.rollback_journal_write() {
+    Ok(_) => result
+    Err(stop) =>
+      Err(
+        TransactionStop(
+          match result {
+            Ok(_) => None
+            Err(issue) => Some(issue)
+          },
+          stop,
+        ),
+      )
+  }
 }
 
 ///|
@@ -175,6 +274,17 @@ pub fn prepare_sqlite_journal_source_inspection(
 /// before checking its inspection status. `None` is physical source absence,
 /// never permission to initialize. Retaining a DB alias does not retire it.
 pub fn CoordinatorInitializationCleanup::open_database(
+  self : CoordinatorInitializationCleanup,
+  library : @sqlite.Library,
+) -> Result[@sqlite.Database?, NativeRemoteJournalIssue] {
+  if self.catalog is PrivatePublicationCatalog {
+    return Err(StateCollision)
+  }
+  self.open_database_in_scope(library)
+}
+
+///|
+fn CoordinatorInitializationCleanup::open_database_in_scope(
   self : CoordinatorInitializationCleanup,
   library : @sqlite.Library,
 ) -> Result[@sqlite.Database?, NativeRemoteJournalIssue] {
@@ -190,21 +300,131 @@ pub fn CoordinatorInitializationCleanup::open_database(
     Err(issue) => return Err(issue)
   }
   if !path.is_empty() {
-    let database = if self.journal_private_index {
-      if !inspection_private_index_ready(self.inspection) {
-        return Err(inspection_issue(self.inspection))
+    let database = match self.catalog {
+      LegacyCatalog =>
+        library.open_inspection_database(path, self.max_record_bytes)
+      PrivateJournalCatalog | PrivatePublicationCatalog => {
+        if !inspection_private_index_ready(self.inspection) {
+          return Err(inspection_issue(self.inspection))
+        }
+        library.open_journal_inspection_database(path, self.max_record_bytes)
       }
-      library.open_journal_inspection_database(path, self.max_record_bytes)
-    } else {
-      library.open_inspection_database(path, self.max_record_bytes)
     }
     self.database = Some(database)
-    match database.inspection_status() {
-      Ok(_) => ()
-      Err(issue) => return Err(Physical(issue))
+    let status = match self.catalog {
+      PrivatePublicationCatalog => inspect_publication_copy_catalog(database)
+      LegacyCatalog | PrivateJournalCatalog =>
+        database.inspection_status().map_err(issue => Physical(issue))
+    }
+    if status is Err(issue) {
+      return Err(issue)
     }
   }
   Ok(self.database)
+}
+
+///|
+/// Qualify the copied Publication DB through the same Store original, before
+/// it can spend its sole live SQLite open. The outer Store flight is borrowed.
+pub fn CoordinatorInitializationCleanup::validate_publication_in_original(
+  self : CoordinatorInitializationCleanup,
+  library : @sqlite.Library,
+  original : @sqlite.NativeStoreOperationOriginal,
+) -> Result[Unit, NativeRemoteJournalIssue] {
+  guard self.publication_original is Some((retained, selected_library)) &&
+    physical_equal(original, retained) &&
+    physical_equal(library, selected_library) &&
+    !self.open_attempted &&
+    !self.closing &&
+    self.pending else {
+    return Err(StateCollision)
+  }
+  match original.inspection_read_current(library, cleanup=false) {
+    Err(issue) => return Err(Physical(issue))
+    Ok(_) => ()
+  }
+  match original.enter_inspection_sql(library, cleanup=false) {
+    Err(issue) =>
+      return Err(InitializationCleanupPending(None, Physical(issue), self))
+    Ok(_) => ()
+  }
+  let observed = match self.open_database_in_scope(library) {
+    Ok(Some(_)) => Ok(())
+    Ok(None) => Err(StateCollision)
+    Err(issue) => Err(issue)
+  }
+  let retired = self.retire_database_in_scope()
+  let returned = original.leave_inspection_sql()
+  let primary = match observed {
+    Ok(_) => None
+    Err(issue) => Some(issue)
+  }
+  match (retired, returned) {
+    (Err(issue), Ok(_)) =>
+      return Err(InitializationCleanupPending(primary, issue, self))
+    (Err(issue), Err(after)) =>
+      return Err(
+        InitializationCleanupPending(
+          primary,
+          InitializationCleanupPending(Some(issue), Physical(after), self),
+          self,
+        ),
+      )
+    (Ok(_), Err(issue)) =>
+      return Err(InitializationCleanupPending(primary, Physical(issue), self))
+    (Ok(_), Ok(_)) => ()
+  }
+  let checked = match observed {
+    Ok(_) => self.validate_source()
+    Err(issue) => Err(issue)
+  }
+  self.closing = true
+  match self.close_snapshot() {
+    Ok(_) => checked
+    Err(issue) =>
+      Err(
+        InitializationCleanupPending(
+          match checked {
+            Ok(_) => None
+            Err(primary) => Some(primary)
+          },
+          issue,
+          self,
+        ),
+      )
+  }
+}
+
+///|
+/// Retry only the inspection's real cleanup while the same original Store
+/// cleanup flight owns it. Neither a foreign flight nor a live DB is accepted.
+pub fn CoordinatorInitializationCleanup::retry_publication_in_original(
+  self : CoordinatorInitializationCleanup,
+  original : @sqlite.NativeStoreOperationOriginal,
+) -> Result[Unit, NativeRemoteJournalIssue] {
+  guard self.publication_original is Some((retained, library)) &&
+    physical_equal(retained, original) else {
+    return Err(StateCollision)
+  }
+  match original.inspection_read_current(library, cleanup=true) {
+    Err(issue) => return Err(Physical(issue))
+    Ok(_) => ()
+  }
+  self.closing = true
+  if self.database is Some(_) {
+    match original.enter_inspection_sql(library, cleanup=true) {
+      Err(issue) => return Err(Physical(issue))
+      Ok(_) => ()
+    }
+    let retired = self.retire_database_in_scope()
+    let returned = original.leave_inspection_sql()
+    match (retired, returned) {
+      (Err(issue), _) => return Err(issue)
+      (Ok(_), Err(issue)) => return Err(Physical(issue))
+      (Ok(_), Ok(_)) => ()
+    }
+  }
+  self.close_snapshot()
 }
 
 ///|
@@ -231,7 +451,17 @@ pub fn CoordinatorInitializationCleanup::validate_source(
 pub fn CoordinatorInitializationCleanup::close_database(
   self : CoordinatorInitializationCleanup,
 ) -> Result[Unit, NativeRemoteJournalIssue] {
+  if self.publication_original is Some(_) {
+    return Err(StateCollision)
+  }
   self.closing = true
+  self.retire_database_in_scope()
+}
+
+///|
+fn CoordinatorInitializationCleanup::retire_database_in_scope(
+  self : CoordinatorInitializationCleanup,
+) -> Result[Unit, NativeRemoteJournalIssue] {
   match self.database {
     Some(database) =>
       match database.close_checked() {

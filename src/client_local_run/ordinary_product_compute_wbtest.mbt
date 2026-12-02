@@ -169,7 +169,7 @@ test "packaged Local task activation retains the completed producer through a qu
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  exercise_packaged_compute(host, original, "{\"n\":2}", 10)
+  exercise_packaged_compute(host, original, ["{\"n\":2}"], 10)
   for capacity in [setup, transfers, wasm] {
     @resources.close_shared_capacity(capacity).unwrap()
     @resources.settle_shared_capacity(capacity).unwrap()
@@ -182,36 +182,180 @@ test "packaged Local task activation retains the completed producer through a qu
 }
 
 ///|
+fn start_packaged_memory_task(
+  host : LocalComputeHost,
+  task : Int,
+  inputs : Array[@managed.LocalManagedAvailableOutput[Int]],
+  allowed : @authorization.DispatchAuthorization,
+  current : @authorization.AdmittedAccountConfiguration,
+) -> Result[@managed.LocalManagedDispatchOperations[Int], LocalComputeIssue] {
+  authorize_local_compute_configuration(
+    host.plan,
+    allowed,
+    current,
+    host.plan.tuple,
+    host.plan.execution_context_cid,
+  ).unwrap()
+  let run = local_compute_run(host)
+  let obligations = @strategy.captured_next_managed_obligations(
+    run,
+    @driver.compute_host_max_entries(
+      @builtin.configured_host_runtime(host.setup),
+    ),
+  ).unwrap()
+  let configuration = match
+    @builtin.dispatch_managed_local_outputs(
+      @builtin.configured_host_modules(host.setup),
+      inputs,
+      obligations,
+      0L,
+    ) {
+    Ok(Some(configuration)) => configuration
+    Ok(None) => return Err(UnsupportedCapability)
+    Err(issue) => return Err(Dispatch(issue))
+  }
+  let grant = @strategy.task_activation_authorized(
+    @authorization.dispatch_authorization_action(allowed),
+  ).unwrap()
+  @strategy.authorize_captured_task_activation(run, task, grant).unwrap()
+  @managed.start_local_managed_dispatch_node(
+    configuration,
+    canonical_managed_rows=true,
+  ).map_err(issue => Managed(issue))
+}
+
+///|
+fn round_trip_packaged_carrier_in_memory(
+  operations : @managed.LocalManagedDispatchOperations[Int],
+) -> Unit raise {
+  let body : Ref[String?] = Ref(None)
+  // Some installed carriers are resident-only. The same driver declares
+  // this before any material is released or snapshot storage allocated.
+  guard (operations.prepare_carrier_snapshot)(() => body.val is None).unwrap()
+    is Some(snapshot) else {
+    return
+  }
+  let buffer = StringBuilder()
+  let mut saved = false
+  let mut byte_count = 0
+  for _ in 0..<10000 {
+    let advance = (snapshot.advance_save)(32).unwrap()
+    let piece = (snapshot.take_output)().unwrap()
+    let bytes = @utf8.encode(piece).length()
+    assert_true(bytes <= snapshot.maximum_frame_bytes)
+    assert_true(bytes <= snapshot.maximum_bytes - byte_count)
+    byte_count += bytes
+    buffer.write_string(piece)
+    if advance.complete {
+      saved = true
+      break
+    }
+  }
+  assert_true(saved)
+  let content = (snapshot.content)().unwrap()
+  let serialized = buffer.to_string()
+  assert_eq(content.bytes, byte_count)
+  assert_eq(content.cid, "sha256:" + @sha.hex(@utf8.encode(serialized)))
+  body.val = Some(serialized)
+  (snapshot.release_source)(content.cid).unwrap()
+  (snapshot.begin_reload)(body.val.unwrap(), () => body.val is Some(_)).unwrap()
+  let mut reloaded = false
+  for _ in 0..<10000 {
+    if (snapshot.advance_reload)(32).unwrap().complete {
+      reloaded = true
+      break
+    }
+  }
+  assert_true(reloaded)
+  body.val = None
+  (snapshot.finish)().unwrap()
+}
+
+///|
+fn assert_packaged_memory_rows(
+  observed : Array[Json],
+  expected : Array[Json],
+  unordered : Bool,
+) -> Unit raise {
+  assert_eq(observed.length(), expected.length())
+  if !unordered {
+    assert_eq(observed, expected)
+    return
+  }
+  let remainder = expected.copy()
+  for row in observed {
+    let mut matched = None
+    for index, original in remainder {
+      if row == original {
+        matched = Some(index)
+        break
+      }
+    }
+    guard matched is Some(index) else {
+      fail("unexpected row in the authored multiset")
+    }
+    remainder.remove(index) |> ignore
+  }
+  assert_true(remainder.is_empty())
+}
+
+///|
 fn exercise_packaged_compute(
   host : LocalComputeHost,
   original : LocalRunPlan,
-  expected_row : String,
+  expected_rows : Array[String],
   max_tasks : Int,
+  minimum_tasks? : Int = 2,
+  unordered? : Bool = false,
+  expected_failure? : (String, Int, Int)? = None,
+  expected_start_refusal? : (String, Int)? = None,
+  current? : @authorization.AdmittedAccountConfiguration = account(Allow),
+  on_result? : (
+    @execution.ManagedCompletedOutput[Int],
+    @managed.LocalManagedDispatchOperations[Int],
+  ) -> Unit raise = (_, _) => (),
 ) -> Unit raise {
   let run = local_compute_run(host)
-  let current = account(Allow)
-  let allowed = permit(original.input, current)
-  let start = compute_start(host)
-  let outputs : Map[Int, @execution.ManagedCompletedOutput[Int]] = Map([])
+  let allowed = compute_plan_permit(original, current)
+  let outputs : Map[Int, @managed.LocalManagedAvailableOutput[Int]] = Map([])
   let retained : Map[Int, @managed.LocalManagedDispatchOperations[Int]] = Map([])
   let available = Ref(true)
   let tasks : Array[Int] = []
+  let mut refused = false
   while @strategy.next_captured_task(run) is Some(task) {
     assert_true(tasks.length() < max_tasks)
     let producers = local_compute_producers(host)
     let inputs = producers.map(index => outputs.get(index).unwrap())
+    let ledger = @strategy.captured_dag_ledger(run)
+    let usage_before = @resources.ledger_usage(ledger)
     let operations = match
-      start_local_compute_task(
-        host,
-        start,
-        inputs,
-        allowed,
-        current,
-        tuple(),
-        context_cid(),
-        canonical_managed_rows=true,
-      ) {
-      Ok(Some(operations)) => operations
+      start_packaged_memory_task(host, task, inputs, allowed, current) {
+      Ok(operations) => operations
+      Err(Managed(issue)) if expected_start_refusal
+        is Some((cause, expected_task)) => {
+        assert_eq(task, expected_task)
+        assert_eq(@managed.local_managed_failure_cause(issue), Some(cause))
+        assert_true(
+          @managed.local_managed_failure_resource_dimension(issue) is Some(_),
+        )
+        assert_true(tasks.is_empty())
+        let usage_after = @resources.ledger_usage(ledger)
+        assert_eq(usage_after.held_bytes, usage_before.held_bytes)
+        assert_eq(
+          usage_after.reserved_retention_bytes,
+          usage_before.reserved_retention_bytes,
+        )
+        assert_eq(
+          usage_after.reserved_execution_bytes,
+          usage_before.reserved_execution_bytes,
+        )
+        assert_eq(
+          usage_after.reserved_transfer_bytes,
+          usage_before.reserved_transfer_bytes,
+        )
+        refused = true
+        break
+      }
       Err(Dispatch(Implementation(Implementation(error)))) =>
         fail("packaged task dispatch: " + error.to_string())
       Err(Dispatch(Implementation(MissingOutput))) =>
@@ -242,6 +386,12 @@ fn exercise_packaged_compute(
         fail("packaged task " + task.to_string() + " failed activation")
       Err(Obligations(_)) =>
         fail("packaged task " + task.to_string() + " failed obligations")
+      Err(UnsupportedCapability) =>
+        fail(
+          "packaged task " +
+          task.to_string() +
+          " lacks a supported managed output route",
+        )
       _ =>
         fail(
           "packaged task " +
@@ -249,8 +399,13 @@ fn exercise_packaged_compute(
           " refused before its input transfer",
         )
     }
+    let row_producers = producers.filter(index => {
+      outputs.get(index).unwrap() is RelationOutput(_)
+    })
+    assert_eq(row_producers.length(), operations.inputs.length())
+    assert_true(operations.retained_inputs.is_empty())
     for index, transfer in operations.inputs {
-      let source = retained.get(producers[index]).unwrap()
+      let source = retained.get(row_producers[index]).unwrap()
       for row in 0..<(source.output_rows)() {
         (transfer.append)((source.output_row)(row).unwrap()).unwrap()
       }
@@ -258,34 +413,100 @@ fn exercise_packaged_compute(
     }
     let mut executed = false
     for _ in 0..<1000 {
-      if (operations.advance)(1).unwrap().complete {
+      // Use the installed driver's own work quantum for the finite test.
+      let advance = match (operations.advance)(256) {
+        Ok(advance) => advance
+        Err(issue) => {
+          let observed = @managed.local_managed_failure_cause(issue)
+          guard expected_failure is Some((cause, failed_task, failed_step)) else {
+            fail(
+              "unexpected managed advance refusal: " +
+              observed.unwrap_or("unclassified"),
+            )
+          }
+          assert_eq(observed, Some(cause))
+          assert_eq(task, failed_task)
+          assert_eq(@managed.local_managed_failure_row_step(issue), failed_step)
+          refused = true
+          break
+        }
+      }
+      assert_true(advance.work <= 256L)
+      assert_true(
+        !advance.waiting && !advance.await_io && advance.settlement is None,
+      )
+      if advance.complete {
         executed = true
         break
       }
     }
-    assert_true(executed)
-    (operations.prepare_finalization)(task, operations.storage_bytes, () => {
-      available.val
-    }).unwrap()
-    let mut finalized = false
-    for _ in 0..<1000 {
-      if (operations.advance_finalization)(1).unwrap().complete {
-        finalized = true
-        break
-      }
+    if refused {
+      let selected = @strategy.graph_result_task(
+        @strategy.captured_dag_graph(run),
+        0,
+      ).unwrap()
+      assert_true(outputs.get(selected) is None)
+      (operations.close)()
+      // The memory provider has no external stop owner. Settle this same
+      // attempt before asking its cleanup handle for the final observation.
+      (operations.settle)().unwrap()
+      assert_true((operations.cleanup_refresh)())
+      break
     }
-    assert_true(finalized)
-    (operations.settle)().unwrap()
-    outputs[task] = (operations.complete)(task, operations.storage_bytes, () => {
-      available.val
-    }).unwrap()
+    assert_true(executed)
+    outputs[task] = if (operations.carrier_material)() is Some(_) {
+      round_trip_packaged_carrier_in_memory(operations)
+      (operations.settle)().unwrap()
+      let output = (operations.complete_carrier)().unwrap()
+      @managed.local_managed_carrier_output(
+        output,
+        (operations.carrier_material)().unwrap(),
+      )
+    } else {
+      (operations.prepare_finalization)(task, operations.storage_bytes, () => {
+        available.val
+      }).unwrap()
+      let mut finalized = false
+      for _ in 0..<1000 {
+        if (operations.advance_finalization)(1).unwrap().complete {
+          finalized = true
+          break
+        }
+      }
+      assert_true(finalized)
+      (operations.settle)().unwrap()
+      let output = (operations.complete)(task, operations.storage_bytes, () => {
+        available.val
+      }).unwrap()
+      @managed.local_managed_relation_output(output)
+    }
     retained[task] = operations
     tasks.push(task)
   }
-  assert_true(tasks.length() >= 2)
-  let last = retained.get(tasks[tasks.length() - 1]).unwrap()
-  assert_eq((last.output_rows)(), 1)
-  assert_eq((last.output_row)(0).unwrap(), expected_row)
+  assert_eq(
+    refused,
+    expected_failure is Some(_) || expected_start_refusal is Some(_),
+  )
+  if !refused {
+    assert_true(tasks.length() >= minimum_tasks)
+    let result_task = @strategy.graph_result_task(
+      @strategy.captured_dag_graph(run),
+      0,
+    ).unwrap()
+    let result = retained.get(result_task).unwrap()
+    let observed = Array::makei((result.output_rows)(), index => {
+      @json.parse((result.output_row)(index).unwrap())
+    })
+    assert_packaged_memory_rows(
+      observed,
+      expected_rows.map(row => @json.parse(row)),
+      unordered,
+    )
+    guard outputs.get(result_task) is Some(RelationOutput(output)) else {
+      fail("the authored named Result must select its original Relation output")
+    }
+    on_result(output, result)
+  }
   available.val = false
   for offset in 0..<tasks.length() {
     let task = tasks[tasks.length() - offset - 1]
@@ -298,36 +519,66 @@ fn exercise_packaged_compute(
 }
 
 ///|
-test "ordinary Python numeric PIVOT completes on the finite original root" {
-  let assets = @host.client_local_product_assets()
-  guard @json.parse(assets.environment) is Object(fields) &&
+fn ordinary_product_test_environment(
+  environment_wire : String,
+  local_profiles : Bool,
+) -> @checked.CheckEnvironment raise {
+  guard @json.parse(environment_wire) is Object(fields) &&
     fields.get("evidence_bundle_cid") is Some(String(cid)) else {
     fail("packaged Environment evidence missing")
   }
-  let environment = @host.admit_client_check_environment(
-    assets.environment,
+  let text_time = local_profiles &&
+    fields.get("host_policy_profile") is Some(Object(policy)) &&
+    policy.get("text_time_evaluation") is Some(_)
+  @host.admit_client_check_environment(
+    environment_wire,
     cid,
-    { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+    { text_time, veca: local_profiles, },
+    {
+      rela: true,
+      sga: local_profiles,
+      tea: local_profiles,
+      calendar: false,
+      text_rank: false,
+    },
     numeric_profile_cid=Some(
       "sha256:d771391b2e4f3e52a3cf48810571a09c6c272df64fbb77c245dfabcf456be5df",
     ),
+    graph=local_profiles,
   ).unwrap()
+}
+
+///|
+fn prepare_ordinary_product_test_input(
+  source_text : String,
+  environment_wire : String,
+  local_profiles? : Bool = false,
+  values_max_rows? : Int? = None,
+) -> Result[@input.LocalPreparedInput, @input.LocalPreparationIssue] raise {
+  let environment = ordinary_product_test_environment(
+    environment_wire, local_profiles,
+  )
+  @input.prepare_local_input_material(
+    Aql(source_text),
+    environment,
+    None,
+    Some(
+      @input.bind_local_input_context(environment, [], "python.local").unwrap(),
+    ),
+    { ..@host.client_standard_program_preparation_limits(), values_max_rows, },
+  )
+}
+
+///|
+test "ordinary Python numeric PIVOT completes on the finite original root" {
+  let assets = @host.client_local_product_assets()
   let document =
     #|WITH r AS (
     #|  SELECT 'east' AS side, 1 AS v UNION ALL
     #|  SELECT 'west', 2 UNION ALL SELECT 'west', 3
     #|)
     #|FROM r |> PIVOT(SUM(v) FOR side IN ('east','west'))
-  let input = @input.prepare_local_input_material(
-    Aql(document),
-    environment,
-    None,
-    Some(
-      @input.bind_local_input_context(environment, [], "python.local").unwrap(),
-    ),
-    @host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  let input = prepare_ordinary_product_test_input(document, assets.environment).unwrap()
   let original = plan(input, "ordinary-python-numeric-pivot")
   let installed = @local.prepare_installed_sequence_contracts(
     assets.registry,
@@ -368,7 +619,7 @@ test "ordinary Python numeric PIVOT completes on the finite original root" {
   assert_true(@strategy.captured_task_activation_required(run))
   let setup = @resources.ledger_usage(root)
   assert_eq(setup.attempts, before.attempts)
-  exercise_packaged_compute(host, original, "{\"east\":1,\"west\":5}", 16)
+  exercise_packaged_compute(host, original, ["{\"east\":1,\"west\":5}"], 16)
   @resources.close_shared_capacity(wasm).unwrap()
   @resources.settle_shared_capacity(wasm).unwrap()
   let closed = @resources.ledger_usage(root)

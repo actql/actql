@@ -74,7 +74,7 @@ def main():
     report.update(module=installed.module_sha256, image=installed.image_sha256)
     report['versions'] = {name: metadata.version(name)
                           for name in ('actql', 'actql-sdk', 'actql-local-runtime', 'wasmtime')}
-    call, current_operation = LocalCore._call, LocalCore._journal_current_operation
+    call, current_operation = LocalCore._call, LocalCore._journal_query_header
     selected, entered, held = [False], [False], []
 
     def observed_call(self, family, name, *arguments):
@@ -107,12 +107,12 @@ def main():
                 entered[0] = False
         return call(self, family, name, *arguments)
 
-    def observed_current_operation(self, ticket):
-        result = current_operation(self, ticket)
+    def observed_current_operation(self, caller, ticket, *arguments):
+        result = current_operation(self, caller, ticket, *arguments)
         if not entered[0] or ticket <= 0 or report['injections']:
             return result
         original, store, scope, operation = held[0]
-        if operation <= 0 or result != operation:
+        if operation <= 0 or result != 0:
             return result
         if self is not original or self._store is not store:
             raise AssertionError('Foreign Core or replacement Store')
@@ -124,13 +124,14 @@ def main():
             raise AssertionError('Counter must reduce an available original budget')
         store.set_fuel(0)
         report['injections'].append({'before': before, 'after': store.get_fuel(),
-                                     'actualCurrentResult': result, 'ticket': ticket,
+                                     'actualJournalReadStatus': result, 'ticket': ticket,
+                                     'currentOperation': self._host_operation_id,
                                      'operation': operation})
         return result
 
     client, close_attempted = None, False
     LocalCore._call = observed_call
-    LocalCore._journal_current_operation = observed_current_operation
+    LocalCore._journal_query_header = observed_current_operation
     try:
         event('public reopen original fresh installation')
         client = actql.open(state_dir=state)
@@ -181,7 +182,7 @@ def main():
             except BaseException as error:
                 report['cleanupFailure'] = error_chain(error)
         LocalCore._call = call
-        LocalCore._journal_current_operation = current_operation
+        LocalCore._journal_query_header = current_operation
         (directory / 'fresh-interruption-result.json').write_text(json.dumps(report, indent=2) + '\n')
         print(json.dumps(report), flush=True)
     return 0 if report['passed'] else 1

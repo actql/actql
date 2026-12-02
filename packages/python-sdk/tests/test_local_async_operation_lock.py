@@ -33,25 +33,24 @@ class AsyncOperationLockTests(unittest.IsolatedAsyncioTestCase):
                 host, core, held, projection, store, scope, _, _, _ = fixture.host(
                     Path(directory), stored=True)
             self.assertEqual(len(admitted), 1)
-            run, saved = admitted[0]
+            execution, saved = admitted[0]
+            run = execution.run
             compute = host._source_free_computes[0]
             host._register_original_run_reference(run, saved)
             preflight, publisher = host._publication_preflights[0], host._publishers[0]
             previous, advances, observed = core._call, [], []
             started = Event()
-            remaining, used = 64 * 256, 0
+            remaining, used = 64 * 1024, 0
 
             def call(family, name, *args):
                 nonlocal remaining, used
-                if (family, name) == ('publication', 'advance_observation'):
-                    self.assertEqual(args, (held.publication.handle, host._configuration.handle, 256))
+                if (family, name) == ('publication', 'advance_wait_observation'):
+                    self.assertEqual(args, (held.publication.handle, host._configuration.handle, 1024))
                     advances.append(args[0])
                     used = min(remaining, args[-1])
                     remaining -= used
                     started.set()
-                    return 0
-                if (family, name) == ('publication', 'observation_progress'):
-                    return int(remaining == 0) if args[-1] == 0 else used
+                    return 8 * used + (4 if remaining == 0 else 0)
                 return previous(family, name, *args)
 
             core._call = call
@@ -120,20 +119,19 @@ class AsyncOperationLockTests(unittest.IsolatedAsyncioTestCase):
             results = host._execute_original_tasks(compute, preflight, publisher)
             run = compute.start.run
             self.assertEqual(len(admitted), 1)
-            self.assertIs(admitted[0][0], run)
+            self.assertIs(admitted[0][0].run, run)
             saved = admitted[0][1]  # SAME actual admission, before the fixture's claim row.
             host._register_original_run_reference(run, saved)
             previous = core._call
-            feeds, observed = [], []
+            advances, observed = [], []
             started = Event()
 
             def call(family, name, *args):
                 value = previous(family, name, *args)
-                if (family, name) == ('result', 'feed'):
-                    feeds.append(args[0])
+                if (family, name) == ('result', 'advance_wait'):
+                    advances.append(args[0])
                     started.set()
-                if (family, name) == ('result', 'inputs_ready') and len(feeds) < 256:
-                    return -7  # Finite original scalar cursor still needs input.
+                    return int(len(advances) == 256)
                 return value
 
             core._call = call
@@ -146,7 +144,7 @@ class AsyncOperationLockTests(unittest.IsolatedAsyncioTestCase):
             refusal = ValueError('UnOfferedOriginalControlObservation')
 
             def selected(*_):
-                observed.append((len(feeds), core._host_retained_work is scope))
+                observed.append((len(advances), core._host_retained_work is scope))
                 raise refusal
 
             with patch.object(host, '_select_original_run', side_effect=selected):
@@ -164,8 +162,8 @@ class AsyncOperationLockTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(observed[0][1], 'The control must borrow the SAME original work scope')
                 finally:
                     await asyncio.wait_for(work.wait(), 20)
-            self.assertEqual(len(feeds), 256)
-            self.assertEqual(set(feeds), {results[0].handle})
+            self.assertEqual(len(advances), 256)
+            self.assertEqual(set(advances), {results[0].handle})
             self.assertFalse(host._result_chunks)
             self.assertTrue(host.close())
 

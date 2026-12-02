@@ -1,0 +1,73 @@
+{
+  "version": "actql-file-source-two-named-results-fixture/0.1",
+  "program": "two-results.aql",
+  "format": "aql-text",
+  "terminalRun": "succeeded",
+  "results": {
+    "original": {
+      "columns": [
+        {
+          "name": "id",
+          "contract": {
+            "nullable": false,
+            "type": "string"
+          }
+        },
+        {
+          "name": "value",
+          "contract": {
+            "nullable": false,
+            "type": "string"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "id": "a-control",
+          "value": "keep-account"
+        },
+        {
+          "id": "a1",
+          "value": "A-old"
+        },
+        {
+          "id": "a2",
+          "value": "A2-old"
+        }
+      ]
+    },
+    "selected": {
+      "columns": [
+        {
+          "name": "id",
+          "contract": {
+            "nullable": false,
+            "type": "string"
+          }
+        },
+        {
+          "name": "value",
+          "contract": {
+            "nullable": false,
+            "type": "string"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "id": "a2",
+          "value": "A2-old"
+        }
+      ]
+    }
+  },
+  "sourceReadSessions": {
+    "first": 1,
+    "saved": 0
+  },
+  "physicalWrites": {
+    "first": 0,
+    "saved": 0
+  },
+  "firstClose": true
+}

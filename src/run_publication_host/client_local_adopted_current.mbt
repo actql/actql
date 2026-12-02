@@ -45,7 +45,10 @@ fn client_local_original_adoption(
   row : ClientJournalPhysicalRow,
   generation : (UInt64, UInt64),
 ) -> Bool {
-  if row.key != "adoption" || row.revision != 0L || row.body.length() > 8192 {
+  let point = client_local_journal_adoption_point()
+  if row.key != point.key.key ||
+    row.revision != 0L ||
+    row.body.length().to_int64() > point.max_body_bytes {
     return false
   }
   let cursor = match
@@ -84,7 +87,7 @@ fn client_local_original_adoption(
   }
   if fields[1] != generation.0.to_string() ||
     fields[2] != generation.1.to_string() ||
-    fields[4] != "actql-native-local-journal-custody/0.1" {
+    fields[4] != CLIENT_LOCAL_JOURNAL_CUSTODY_VERSION {
     return false
   }
   // These links are existing Owner identities, not new permission identifiers.

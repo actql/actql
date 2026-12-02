@@ -166,19 +166,30 @@ fn NativeLocalCredentialIssuerBinding::require_current_at(
   host : NativeLocalHostConnection,
   operation_cid : String,
   at : Int64,
+  capture? : NativeLocalJournalCapture? = None,
 ) -> Result[Unit, NativeLocalCredentialIssuerIssue] {
   if !physical_equal(self.host, host) || operation_cid != self.operation_cid {
     return Err(SelectionMismatch)
   }
   let scope = match
-    host.authority_scope_cid(self.principal, self.connection, self.crypto) {
+    host.authority_scope_cid(
+      self.principal,
+      self.connection,
+      self.crypto,
+      capture~,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(Adoption(issue))
   }
   if scope != self.scope {
     return Err(SelectionMismatch)
   }
-  let selected = match host.selected_configuration(self.file.name) {
+  let selected = match
+    (match capture {
+      Some(original) =>
+        original.selected_configuration_in_original_read(self.file.name)
+      None => host.selected_configuration(self.file.name)
+    }) {
     Ok(value) => value
     Err(issue) => return Err(Adoption(issue))
   }
@@ -232,7 +243,10 @@ fn NativeLocalCredentialIssuerBinding::require_current_at(
   }
   // Recheck original physical custody after the Owner decision. A cached
   // authorization cannot repair changed or removed installation originals.
-  host.check_binding().map_err(issue => Adoption(issue))
+  (match capture {
+    Some(original) => original.check_current_in_original_read()
+    None => host.check_binding()
+  }).map_err(issue => Adoption(issue))
 }
 
 ///|
@@ -240,11 +254,13 @@ fn NativeLocalCredentialIssuerBinding::require_current(
   self : NativeLocalCredentialIssuerBinding,
   host : NativeLocalHostConnection,
   operation_cid : String,
+  capture? : NativeLocalJournalCapture? = None,
 ) -> Result[Unit, NativeLocalCredentialIssuerIssue] {
   self.require_current_at(
     host,
     operation_cid,
     @env.now().reinterpret_as_int64(),
+    capture~,
   )
 }
 
@@ -264,7 +280,26 @@ pub fn NativeLocalHostConnection::acquire_credential_issuer(
   NativeLocalCredentialIssuerBinding,
   NativeLocalCredentialIssuerIssue,
 ] {
-  let scope = match self.authority_scope_cid(principal, connection, crypto) {
+  self.acquire_credential_issuer_with_read(
+    crypto, file_name, principal, connection, operation_cid,
+  )
+}
+
+///|
+fn NativeLocalHostConnection::acquire_credential_issuer_with_read(
+  self : NativeLocalHostConnection,
+  crypto : @crypto.Library,
+  file_name : String,
+  principal : String,
+  connection : String,
+  operation_cid : String,
+  capture? : NativeLocalJournalCapture? = None,
+) -> Result[
+  NativeLocalCredentialIssuerBinding,
+  NativeLocalCredentialIssuerIssue,
+] {
+  let scope = match
+    self.authority_scope_cid(principal, connection, crypto, capture~) {
     Ok(value) => value
     Err(issue) => return Err(Adoption(issue))
   }
@@ -307,5 +342,5 @@ pub fn NativeLocalHostConnection::acquire_credential_issuer(
     operation_cid,
     authorization,
   }
-  binding.require_current(self, operation_cid).map(_ => binding)
+  binding.require_current(self, operation_cid, capture~).map(_ => binding)
 }

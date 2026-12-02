@@ -149,33 +149,33 @@ pub fn advance_publication_commit(
   handle : Int,
   current_configuration : Int,
   quantum : Int,
-) -> Int {
+) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
     record.commit is Some(commit) &&
     value.run_configurations.get(current_configuration) is Some(current) else {
-    return -2
+    return -2L
   }
   if value.closing || record.closing || record.commit_finished {
-    return -5
+    return -5L
   }
   if quantum <= 0 {
-    return -3
+    return -3L
   }
   if record.pending ||
     record.commit_failed ||
     record.commit_progress is Some((true, _)) {
-    return -33
+    return -33L
   }
   if !publication_current(value, record, current.account) {
-    return -32
+    return -32L
   }
   // Snapshot, capture and commit validation share the original logical-work
   // limit. A new input or authority configuration cannot reset that budget.
   let remaining = record.max_work - record.work
   if remaining <= 0L {
     record.commit_failed = true
-    return -32
+    return -32L
   }
   let quantum = if remaining < quantum.to_int64() {
     remaining.to_int()
@@ -188,42 +188,21 @@ pub fn advance_publication_commit(
   match result {
     Err(_) => {
       record.commit_failed = true
-      -32
+      -32L
     }
     Ok((done, work)) => {
       if work < 0 || work > quantum {
         record.commit_failed = true
-        return -33
+        return -33L
       }
       record.work += work.to_int64()
       record.commit_progress = Some((done, work))
       if !publication_current(value, record, current.account) {
         record.commit_failed = true
-        return -32
+        return -32L
       }
-      0
+      work.to_int64() * 2L + (if done { 1L } else { 0L })
     }
-  }
-}
-
-///|
-pub fn publication_commit_progress(
-  nonce : Int64,
-  handle : Int,
-  field : Int,
-) -> Int64 {
-  guard selected(nonce) is Some(value) &&
-    value.publications.get(handle) is Some(record) else {
-    return -2L
-  }
-  if field == 2 {
-    return record.work
-  }
-  guard record.commit_progress is Some((done, work)) else { return -33L }
-  match field {
-    0 => if done { 1L } else { 0L }
-    1 => work.to_int64()
-    _ => -3L
   }
 }
 

@@ -29,8 +29,7 @@ test "unchanged read preimages encode once and retire with their command" {
     8388608L,
   )
   capture.opening = JournalAcquired(host)
-  capture.read_callback_active = true
-  capture.read_facts_valid = true
+  capture.read_operation = capture.read_operation.try_enter().unwrap()
   host.journal.operation_active = true
   let policies = ["sha256:a"]
   let first = local_read_preimage(
@@ -142,7 +141,7 @@ test "unchanged read preimages encode once and retire with their command" {
   assert_eq(capture.read_preimages.length(), 8)
   // Pure compatibility calls outside a command still encode normally; they
   // neither read nor populate the command's retained observations.
-  capture.read_callback_active = false
+  capture.read_operation = @host.client_journal_read_operation_idle()
   host.journal.operation_active = false
   capture.clear_read_operation_facts()
   assert_eq(capture.read_preimages.capacity(), 0)
@@ -158,8 +157,7 @@ test "unchanged read preimages encode once and retire with their command" {
   assert_eq(unscoped.wire, first.wire)
   assert_eq(inactive.cid, first.cid)
   assert_eq(capture.read_preimages.length(), 0)
-  capture.read_callback_active = true
-  capture.read_facts_valid = true
+  capture.read_operation = capture.read_operation.try_enter().unwrap()
   host.journal.operation_active = true
   let fresh = local_read_preimage(
     crypto,
@@ -181,8 +179,10 @@ test "unchanged read preimages encode once and retire with their command" {
     capture.read_operation_issue is Some(OriginalResourceScopePending),
   )
   assert_eq(capture.read_preimages.capacity(), 0)
-  // Restoring only nominal active flags cannot revive a failed observation.
-  capture.read_facts_valid = true
+  // Neither a nested entry nor new nominal flags can revive a failed observation.
+  assert_true(capture.read_operation.try_enter() is None)
+  capture.read_operation = @host.client_journal_read_operation_idle()
+  capture.read_operation = capture.read_operation.try_enter().unwrap()
   host.journal.operation_active = true
   assert_true(
     local_read_preimage(
@@ -192,7 +192,7 @@ test "unchanged read preimages encode once and retire with their command" {
     )
     is Err(CustodyLost),
   )
-  capture.read_callback_active = false
+  capture.read_operation = @host.client_journal_read_operation_idle()
   host.journal.operation_active = false
   assert_false(capture.cleanup_acknowledged)
   assert_eq(capture.close().issue_family(), 0)

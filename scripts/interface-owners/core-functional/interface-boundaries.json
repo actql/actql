@@ -23758,6 +23758,7 @@
             "createResultDeliveryControls/init:finishResultDelivery/init:finishResultDelivery",
             "createResultDeliveryControls/init:issueDeliveryAttempt/init:issueDeliveryAttempt",
             "createResultDeliveryControls/init:issueDeliveryRecord/init:issueDeliveryRecord",
+            "createResultDeliveryControls/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
             "createResultDeliveryControls/init:issueManifestReadGrant/init:issueManifestReadGrant",
             "createResultDeliveryControls/init:issueResultDeliveryReceipt/init:issueResultDeliveryReceipt",
             "createResultDeliveryControls/init:issueResultReadGrant/init:issueResultReadGrant",
@@ -24183,6 +24184,20 @@
           "async": false
         },
         {
+          "name": "createResultDeliveryControls/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
+          "parameters": [
+            "index",
+            "manifest",
+            "grant",
+            "attempt",
+            "streaming",
+            "delivered",
+            "observedAt",
+            "limits"
+          ],
+          "async": false
+        },
+        {
           "name": "createResultDeliveryControls/init:readIssuedDeliveryAttempt/init:readIssuedDeliveryAttempt",
           "parameters": [
             "original"
@@ -24279,7 +24294,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "f1fc2ea82383cfad311dff989793573555ddcf64f404ef1b35f0866e430caa43"
+      "sha256": "d9be1f14fc1b48e9f40a0b18352a169755215d2c45bd9ffba268f59473604543"
     },
     {
       "module": "adapters/host-common/ledger-usage.mjs",
@@ -37743,7 +37758,7 @@
     },
     {
       "module": "packages/run-host-core/index.mjs",
-      "sha256": "d025ba293663a9abb1456994833c8f5fda8b0fcf500c9c1ab31973506277b1a6",
+      "sha256": "f73018bf1e418b259f3ff699cf044ff68a2d8c105b4b146d5e529364bac918bb",
       "role": "physical-io",
       "exports": [
         "admitCapturedResultSnapshot",
@@ -39645,6 +39660,20 @@
           "async": false
         },
         {
+          "name": "openResultDeliveryControl/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
+          "parameters": [
+            "index",
+            "manifest",
+            "grant",
+            "attempt",
+            "streaming",
+            "delivered",
+            "observedAt",
+            "limits"
+          ],
+          "async": false
+        },
+        {
           "name": "openResultDeliveryControl/init:readIssuedDeliveryAttempt/init:readIssuedDeliveryAttempt",
           "parameters": [
             "original"
@@ -41130,6 +41159,7 @@
             "openResultDeliveryControl/init:fromPublication/init:fromPublication",
             "openResultDeliveryControl/init:issueDeliveryAttempt/init:issueDeliveryAttempt",
             "openResultDeliveryControl/init:issueDeliveryRecord/init:issueDeliveryRecord",
+            "openResultDeliveryControl/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
             "openResultDeliveryControl/init:issueManifestReadGrant/init:issueManifestReadGrant",
             "openResultDeliveryControl/init:issueResultDeliveryReceipt/init:issueResultDeliveryReceipt",
             "openResultDeliveryControl/init:issueResultReadGrant/init:issueResultReadGrant",
@@ -98600,7 +98630,8 @@
             "reserve_output_buffer",
             "return_buffer_borrow",
             "seal_buffer",
-            "supply_buffer_output"
+            "supply_buffer_output",
+            "reserve_buffer_with_framing"
           ],
           "exports": [],
           "attributes": {
@@ -98710,7 +98741,9 @@
           "operations": [
             "admit_buffer_borrow",
             "borrow_filled_payload_input",
-            "filled_payload_input_bytes"
+            "filled_payload_input_bytes",
+            "filled_raw_input_available",
+            "snapshot_filled_raw_input"
           ],
           "exports": [],
           "attributes": {
@@ -98732,6 +98765,10 @@
               {
                 "path": "src/client_host_buffers/buffers.mbt",
                 "anchor": "pub fn filled_payload_input_bytes("
+              },
+              {
+                "path": "docs/design/python-local-abi.md",
+                "anchor": "A private Local delivery request uses an RDR1 frame"
               }
             ],
             "identity": [
@@ -98813,7 +98850,7 @@
           }
         }
       ],
-      "sha256": "f69c2d7e8276e2786d30fd78356ee7542f0ff4028d5c2f9a849a75dbf593b7bb",
+      "sha256": "157f69613d1b01c128398e4b330d109ce783673c622d6aaa463c7d6b06d594a6",
       "operations": [
         {
           "name": "admit_buffer_borrow",
@@ -98880,6 +98917,10 @@
           "declaration": "filled_payload_input_bytes ( pool : BufferPool , borrow : BufferBorrow , ) - > Bytes ?"
         },
         {
+          "name": "filled_raw_input_available",
+          "declaration": "filled_raw_input_available ( pool : BufferPool , slot : BufferSlot , max_bytes : Int , ) - > Bool"
+        },
+        {
           "name": "lookup_buffer",
           "declaration": "lookup_buffer ( pool : BufferPool , serial : Int ) - > BufferSlot ?"
         },
@@ -98912,8 +98953,12 @@
           "declaration": "reserve_buffer ( pool : BufferPool , wire_bytes : Int , physical_copy_bytes : Int64 , cleanup : ( ) - > Bool , ) - > Result [ BufferSlot , BufferIssue ]"
         },
         {
+          "name": "reserve_buffer_with_framing",
+          "declaration": "reserve_buffer_with_framing ( pool : BufferPool , wire_bytes : Int , physical_copy_bytes : Int64 , cleanup : ( ) - > Bool , framing_bytes : Int , ) - > Result [ BufferSlot , BufferIssue ]"
+        },
+        {
           "name": "reserve_output_buffer",
-          "declaration": "reserve_output_buffer ( pool : BufferPool , max_wire_bytes : Int , physical_copy_bytes : Int64 , cleanup : ( ) - > Bool , ) - > Result [ BufferSlot , BufferIssue ]"
+          "declaration": "reserve_output_buffer ( pool : BufferPool , max_wire_bytes : Int , physical_copy_bytes : Int64 , cleanup : ( ) - > Bool , framing_bytes ? : Int"
         },
         {
           "name": "return_buffer_borrow",
@@ -98924,8 +98969,12 @@
           "declaration": "seal_buffer ( pool : BufferPool , slot : BufferSlot , max_nodes : Int , max_depth : Int , ) - > Result [ Unit , BufferIssue ]"
         },
         {
+          "name": "snapshot_filled_raw_input",
+          "declaration": "snapshot_filled_raw_input ( pool : BufferPool , slot : BufferSlot , max_bytes : Int , ) - > Bytes ?"
+        },
+        {
           "name": "supply_buffer_output",
-          "declaration": "supply_buffer_output ( pool : BufferPool , slot : BufferSlot , wire : Bytes , ) - > Result [ Unit , BufferIssue ]"
+          "declaration": "supply_buffer_output ( pool : BufferPool , slot : BufferSlot , wire : Bytes , exact_vm_transfer ? : Bool"
         }
       ],
       "exports": []
@@ -111405,7 +111454,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_diagnostic.mbt",
-      "sha256": "f7d8100c0fed3e56ad3d08c027fd3aeae9ad821fb6f89ec1ea8e0c66972685d3",
+      "sha256": "ddbf5231d73c03b50a40406b9e813283eba0b465280d0a93f0ff9139291c39f4",
       "exports": [],
       "operations": [
         {
@@ -119993,7 +120042,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_business_children.mbt",
-      "sha256": "1389f385ece495392ad2a19bf1fc3e4a588ade911bf1699634ece08b7d85072c",
+      "sha256": "e1c4db727b4feddd7f4dc730dcaa408799f4203b35a652393c2c06d07b59b501",
       "exports": [],
       "operations": [
         {
@@ -120030,7 +120079,7 @@
         },
         {
           "name": "LocalCommandPreparationOriginal::open_business_store",
-          "declaration": "LocalCommandPreparationOriginal : : open_business_store ( self : LocalCommandPreparationOriginal , library : @ local_sqlite . Library , managed : String , run : LocalRunInstallation , existing ? : Bool"
+          "declaration": "LocalCommandPreparationOriginal : : open_business_store ( self : LocalCommandPreparationOriginal , library : @ local_sqlite . Library , managed : String , run : LocalRunInstallation , expected_managed ? : @ run_host . ClientLocalOriginalManagedRoot ?"
         }
       ],
       "responsibilityFacet": "primary",
@@ -120123,7 +120172,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_cleanup_cause.mbt",
-      "sha256": "64918d281a9427495a156deed2420d9ab9b7849fc8c54575328ed5bfe96f58eb",
+      "sha256": "20b959e7608e78765e1af2ddbcaf9953b6add80690d343f609285b5e99ca2b23",
       "exports": [],
       "operations": [
         {
@@ -120214,24 +120263,12 @@
     },
     {
       "module": "src/cmd/native_client/local_packaged_product.mbt",
-      "sha256": "9bc25f027c0b5e90414503a259364a8ea266e2b609b713fa4e8ccda9066b720a",
+      "sha256": "cabb72f33893d64191d1414f19cff1762a8ee1b753fa1799454821affc3a25dd",
       "exports": [],
       "operations": [
         {
-          "name": "execute_native_local_packaged_operation",
-          "declaration": "execute_native_local_packaged_operation ( matches : @ argparse . Matches , operation : String , runtime : LocalPackagedRuntime , ) - > String raise ClientStop"
-        },
-        {
-          "name": "execute_native_local_packaged_with_parent",
-          "declaration": "execute_native_local_packaged_with_parent ( matches : @ argparse . Matches , operation : String , runtime : LocalPackagedRuntime , location : LocalProductLocation , parent : @ local_filesystem . Root , ) - > String raise ClientStop"
-        },
-        {
           "name": "execute_native_local_product",
           "declaration": "execute_native_local_product ( matches : @ argparse . Matches , operation : String , ) - > String raise ClientStop"
-        },
-        {
-          "name": "local_packaged_runtime",
-          "declaration": "local_packaged_runtime ( context_wire : String , ) - > LocalPackagedRuntime raise ClientStop"
         },
         {
           "name": "local_packaged_runtime_from_physical",
@@ -120262,16 +120299,8 @@
           "declaration": "local_product_require_same_runtime_wire ( original : String , current : String , ) - > Unit raise ClientStop"
         },
         {
-          "name": "local_product_runtime_current",
-          "declaration": "local_product_runtime_current ( runtime : LocalPackagedRuntime ) - > Bool"
-        },
-        {
           "name": "local_product_selected_location",
           "declaration": "local_product_selected_location ( state_directory : String ? , home : String ? , ) - > LocalProductLocation raise ClientStop"
-        },
-        {
-          "name": "local_product_with_owned_parent",
-          "declaration": "local_product_with_owned_parent ( parent : @ local_filesystem . Root , operation : ( ) - > String raise ClientStop , ) - > String raise ClientStop"
         }
       ],
       "responsibilityFacet": "primary",
@@ -120282,10 +120311,7 @@
         {
           "operations": [
             "<module>",
-            "execute_native_local_packaged_operation",
-            "execute_native_local_packaged_with_parent",
             "execute_native_local_product",
-            "local_packaged_runtime",
             "local_packaged_runtime_from_physical",
             "local_product_context",
             "local_product_location_with_home",
@@ -120293,9 +120319,7 @@
             "local_product_original_location",
             "local_product_path",
             "local_product_require_same_runtime_wire",
-            "local_product_runtime_current",
-            "local_product_selected_location",
-            "local_product_with_owned_parent"
+            "local_product_selected_location"
           ],
           "exports": [],
           "attributes": {
@@ -120729,7 +120753,7 @@
     },
     {
       "module": "src/platform_native/client_host/local_relation_file_entry.mbt",
-      "sha256": "67af748a8d745ea213535d5338829772fbd243f312578eb08b60759a7ed093d3",
+      "sha256": "234c5288d3dee002a8bd0e037786c4f3bd3acb19026fe4e6791f6c26b5450565",
       "exports": [],
       "operations": [
         {
@@ -121705,7 +121729,7 @@
     },
     {
       "module": "src/run_publication_host/client_native_local_runtime.mbt",
-      "sha256": "e0488f882d3a8c25b7b031f65eb17cdd69cbd50be37a38caac6cd6e6d33042e9",
+      "sha256": "fdb00c60bf88fe5f11078c6a124c0a707fb396a6b721ba50116a156201cf6bb4",
       "exports": [],
       "operations": [
         {
@@ -121722,7 +121746,7 @@
         },
         {
           "name": "client_native_local_finite_product_originals",
-          "declaration": "client_native_local_finite_product_originals ( configuration_root : String , sqlite_library : String , signature_library : String , observed_at : String , assets : ClientLocalProductAssets , runtime : ClientNativeLocalRuntime , mock ? : @ authorization . LocalMockAccountSubjects ?"
+          "declaration": "client_native_local_finite_product_originals ( configuration_root : String , sqlite_library : String , signature_library : String , observed_at : String , assets : ClientLocalProductAssets , runtime : ClientNativeLocalRuntime , shared_journal ? : Bool"
         },
         {
           "name": "client_native_local_product_originals",
@@ -122896,7 +122920,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_preparation.mbt",
-      "sha256": "9d53d50673cd448c74d38e2f96c63d18ed9be397b6286b4cb0dca4e77b72bc12",
+      "sha256": "aed2cfaf939c17a3ee1683e2a8527f3dd536f11d6dfe3036c348df3b135ade38",
       "exports": [],
       "operations": [
         {
@@ -122949,7 +122973,7 @@
         },
         {
           "name": "LocalCommandPreparationOriginal::prepare_adopted_journal",
-          "declaration": "LocalCommandPreparationOriginal : : prepare_adopted_journal ( self : LocalCommandPreparationOriginal , initialize_signing : Bool , options : LocalInitialSigningAdoptionOptions , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
+          "declaration": "LocalCommandPreparationOriginal : : prepare_adopted_journal ( self : LocalCommandPreparationOriginal , options : LocalInitialSigningAdoptionOptions , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
         },
         {
           "name": "LocalCommandPreparationOriginal::prepare_adoption",
@@ -122972,8 +122996,8 @@
           "declaration": "LocalCommandPreparationOriginal : : select_product_parent ( self : LocalCommandPreparationOriginal , path : String , ) - > Result [ @ local_filesystem . Root , LocalCommandPreparationIssue ]"
         },
         {
-          "name": "LocalCommandPreparationOriginal::stage_product",
-          "declaration": "LocalCommandPreparationOriginal : : stage_product ( self : LocalCommandPreparationOriginal , parent : String , name : String , originals : Array [ ( String , Bytes ) ] ? , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
+          "name": "LocalCommandPreparationOriginal::stage_installation",
+          "declaration": "LocalCommandPreparationOriginal : : stage_installation ( self : LocalCommandPreparationOriginal , location : LocalProductLocation , originals : Array [ ( String , Bytes ) ] , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
         },
         {
           "name": "LocalCommandPreparationOriginal::text_file",
@@ -123010,9 +123034,9 @@
             "LocalCommandPreparationOriginal::retain_primary",
             "LocalCommandPreparationOriginal::select_configuration_root",
             "LocalCommandPreparationOriginal::select_product_parent",
-            "LocalCommandPreparationOriginal::stage_product",
             "LocalCommandPreparationOriginal::text_file",
-            "prepare_local_command_preparation_original"
+            "prepare_local_command_preparation_original",
+            "LocalCommandPreparationOriginal::stage_installation"
           ],
           "exports": [],
           "attributes": {

@@ -23,6 +23,12 @@ test('Journal metadata original Read selects its scoped allocator without changi
   const name = 'Native scoped Journal reuses the whole manifest point and retires it after a direct write';
   assert.match(readFileSync(new URL('../' + source, import.meta.url), 'utf8'), new RegExp('test "' + name + '"', 'u'));
   assert.deepEqual(nativeCoreScopedTestEnvironment({source, name}), {ACTQL_NATIVE_TIMINGS: '1'});
+  const batch = 'selected Native configuration batches the exact retained manifest and files';
+  assert.match(readFileSync(new URL('../' + source, import.meta.url), 'utf8'), new RegExp('test "' + batch + '"', 'u'));
+  assert.deepEqual(nativeCoreScopedTestEnvironment({source, name: batch}), {ACTQL_NATIVE_TIMINGS: '1'});
+  assert.deepEqual(nativeCoreScopedTestEnvironment({source, name: batch + ' foreign'}), {});
+  const sibling = 'src/platform_native/client_host/run_effect_receipt_wbtest.mbt';
+  assert.deepEqual(nativeCoreScopedTestEnvironment({source: sibling, name: batch}), {});
 });
 
 test('Account original Read cases select the existing scoped fixture and preserve ordinary sibling profiles', () => {
@@ -1126,6 +1132,7 @@ test('Native scoped counters follow the original compiler names when case indice
     ['src/cmd/native_client/local_project_mock_physical_scoped_wbtest.mbt',
       'Native Mock Account opens its original consuming Journal Read before Model dispatch'],
     [journal, 'Native scoped Journal reuses the whole manifest point and retires it after a direct write'],
+    [journal, 'selected Native configuration batches the exact retained manifest and files'],
   ];
   for (const [source, name] of selectedCases) {
     const root = fixture(t);

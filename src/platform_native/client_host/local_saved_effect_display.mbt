@@ -115,11 +115,6 @@ pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let continuation = match
-    self.admit_wire_in_original_read(continuation, limits) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   self.capture.with_current_adoption_material_in_original_read((
     host,
     _,
@@ -146,6 +141,15 @@ pub fn NativeLocalSavedEffectReview::display_preview_in_original_read(
     }
     if !current() {
       return Err(Journal(CustodyLost))
+    }
+    match self.reobserve_saved_effect_checkpoint() {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+    let continuation = match
+      self.admit_wire_in_original_read(continuation, limits) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
     let root = match
       self.saved_effect_display_preview(

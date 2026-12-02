@@ -8,17 +8,27 @@ fn local_run_policy_upgrade_operation(
   crypto : @local_crypto.Library,
   operation : String,
   child : @argparse.Matches,
+  capture? : @local_host.NativeLocalJournalCapture? = None,
 ) -> String raise ClientStop {
   let operation_id = required(child, "operation-id")
   let receipt = if operation == "lookup-policy-upgrade" {
     local_policy_upgrade_result(
       operation_id,
-      host.lookup_run_policy_upgrade(
-        crypto,
-        settings.principal,
-        settings.connection,
-        operation_id,
-      ),
+      match capture {
+        None =>
+          host.lookup_run_policy_upgrade(
+            crypto,
+            settings.principal,
+            settings.connection,
+            operation_id,
+          )
+        Some(original) =>
+          original.lookup_run_policy_upgrade_in_original_read(
+            settings.principal,
+            settings.connection,
+            operation_id,
+          )
+      },
     )
   } else {
     // A finite first-install profile already has its own selected original.
@@ -26,25 +36,38 @@ fn local_run_policy_upgrade_operation(
     if settings.run_policy_profile_file is Some(_) {
       stop("LocalPolicyUpgradeChangedIntent")
     }
-    Some(
-      local_policy_upgrade_result(
-        operation_id,
+    let read_file = settings.read_file.unwrap_or_else(() => {
+      stop("LocalReadPolicyOriginalNotSelected")
+    })
+    let run_file = settings.run_file.unwrap_or_else(() => {
+      stop("LocalRunOriginalNotSelected")
+    })
+    let retention_file = required(child, "retention-file")
+    let store_file = required(child, "store-file")
+    let upgraded = match capture {
+      None =>
         host.upgrade_run_policy(
           crypto,
           settings.principal,
           settings.connection,
           operation_id,
-          settings.read_file.unwrap_or_else(() => {
-            stop("LocalReadPolicyOriginalNotSelected")
-          }),
-          settings.run_file.unwrap_or_else(() => {
-            stop("LocalRunOriginalNotSelected")
-          }),
-          required(child, "retention-file"),
-          required(child, "store-file"),
-        ),
-      ),
-    )
+          read_file,
+          run_file,
+          retention_file,
+          store_file,
+        )
+      Some(original) =>
+        original.upgrade_run_policy_in_original_read(
+          settings.principal,
+          settings.connection,
+          operation_id,
+          read_file,
+          run_file,
+          retention_file,
+          store_file,
+        )
+    }
+    Some(local_policy_upgrade_result(operation_id, upgraded))
   }
   let value = match receipt {
     Some(value) =>

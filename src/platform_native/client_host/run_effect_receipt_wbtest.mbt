@@ -528,9 +528,7 @@ test "Native original terminal refuses lost or tampered receipt custody without 
     )
     assert_eq(saved_orphan.revision, 0L)
     assert_true(
-      orphan_journal.transaction(() => {
-        initialize_native_client_run_journal_rows(orphan)
-      })
+      orphan_journal.transaction(() => reject_nonempty_test_journal(orphan))
       is Err(CustodyLost),
     )
     let after_orphan = orphan.read("client_effect_row_receipt", cid).unwrap()

@@ -81,6 +81,7 @@ pub(all) enum NativeLocalReadSink {
   Stdout
   Material
   File
+  SDKRows
 } derive(Eq, Debug)
 
 ///|
@@ -144,50 +145,6 @@ fn read_policy_text(
 }
 
 ///|
-fn read_policy_list(
-  object : @decode.ObjectView,
-  key : String,
-  count : Int,
-  width : Int,
-) -> Array[String] raise LocalReadPolicyStop {
-  let elements = read_policy_decoded(
-    @decode.elements(read_policy_field(object, key)),
-  )
-  if elements.is_empty() || elements.length() > count {
-    raise LocalReadPolicyStop(InvalidLimits)
-  }
-  let values : Array[String] = []
-  for element in elements {
-    let value = read_policy_decoded(@decode.text(element))
-    // Each selector is literal. There is no wildcard expansion or implicit
-    // all-Result grant. Preserve Unicode and line-ending values exactly.
-    if value.is_empty() ||
-      value.length() > width ||
-      value.contains("\u{0000}") ||
-      values.contains(value) {
-      raise LocalReadPolicyStop(InvalidOriginal)
-    }
-    values.push(value)
-  }
-  values
-}
-
-///|
-fn read_policy_quantity(
-  object : @decode.ObjectView,
-  key : String,
-  maximum : Int64,
-) -> Int raise LocalReadPolicyStop {
-  let value = read_policy_decoded(
-    @decode.safe_integer(read_policy_field(object, key)),
-  )
-  if value < 1L || value > maximum {
-    raise LocalReadPolicyStop(InvalidLimits)
-  }
-  value.to_int()
-}
-
-///|
 fn read_policy_cid(value : String) -> Bool {
   if value.length() != 71 || !value.has_prefix("sha256:") {
     return false
@@ -209,165 +166,62 @@ fn read_policy_timestamp(value : String) -> Bool {
 }
 
 ///|
-fn read_policy_configuration_name(
-  fields : @decode.ObjectView,
-  key : String,
-) -> String raise LocalReadPolicyStop {
-  let name = read_policy_text(fields, key, 128)
-  if !local_adoption_name(name) {
-    raise LocalReadPolicyStop(InvalidOriginal)
-  }
-  name
-}
-
-///|
 pub fn admit_native_local_read_purpose(
   text : String,
 ) -> Result[NativeLocalReadPurpose, NativeLocalReadPolicyIssue] {
-  try {
-    let node = match
-      @source.parse_json_bytes_preserving(@utf8.encode(text), {
-        max_input_bytes: 65536,
-        max_nodes: 256,
-        max_depth: 8,
-      }) {
-      Ok(value) => value
-      Err(_) => return Err(InvalidOriginal)
-    }
-    let cursor = read_policy_decoded(
-      @decode.admit(node, {
-        max_nodes: 256,
-        max_depth: 8,
-        max_string_bytes: 4096,
-        max_total_string_bytes: 16384,
-      }),
-    )
-    let root = read_policy_decoded(
-      @decode.closed_object(cursor, ["version", "native"]),
-    )
-    if read_policy_text(root, "version", 32) != "actql-config/0.1" {
-      return Err(InvalidOriginal)
-    }
-    let native = read_policy_decoded(
-      @decode.closed_object(read_policy_field(root, "native"), ["result_read"]),
-    )
-    let fields = read_policy_decoded(
-      @decode.closed_object(read_policy_field(native, "result_read"), [
-        "enabled", "principal", "connection", "result_names", "result_selection",
-        "formats", "purpose", "sink", "data_policy_cids", "accepted_run_policy",
-        "max_bytes", "max_uses", "expires_at", "run_policy_profile_cid", "run_file",
-        "retention_file", "store_file",
-      ]),
-    )
-    let enabled = read_policy_decoded(
-      @decode.boolean(read_policy_field(fields, "enabled")),
-    )
-    let sink = match read_policy_text(fields, "sink", 16) {
-      "stdout" => Stdout
-      "material" => Material
-      "file" => File
-      _ => return Err(UnsupportedSink)
-    }
-    let formats = read_policy_list(fields, "formats", 3, 8)
-    for format in formats {
-      if format != "json" && format != "jsonl" && format != "csv" {
-        return Err(UnsupportedFormat)
-      }
-    }
-    let expiry = match
-      (
-        @decode.lookup(fields, "expires_at"),
-        @decode.lookup(fields, "run_policy_profile_cid"),
-        @decode.lookup(fields, "run_file"),
-        @decode.lookup(fields, "retention_file"),
-        @decode.lookup(fields, "store_file"),
-      ) {
-      (Some(_), None, None, None, None) => {
-        let expires_at = read_policy_text(fields, "expires_at", 24)
-        if !read_policy_timestamp(expires_at) {
-          return Err(InvalidOriginal)
-        }
-        Absolute(expires_at)
-      }
-      (None, Some(_), Some(_), Some(_), Some(_)) => {
-        let cid = read_policy_text(fields, "run_policy_profile_cid", 71)
-        if !read_policy_cid(cid) {
-          return Err(InvalidPolicyReference)
-        }
-        AcceptedRunProfile({
-          profile_cid: cid,
-          run_file: read_policy_configuration_name(fields, "run_file"),
-          retention_file: read_policy_configuration_name(
-            fields, "retention_file",
-          ),
-          store_file: read_policy_configuration_name(fields, "store_file"),
-        })
-      }
-      _ => return Err(InvalidOriginal)
-    }
-    let policy = match
-      (
-        @decode.lookup(fields, "data_policy_cids"),
-        @decode.lookup(fields, "accepted_run_policy"),
-      ) {
-      (Some(_), None) => {
-        let cids = read_policy_list(fields, "data_policy_cids", 16, 71)
-        for cid in cids {
-          if !read_policy_cid(cid) {
-            return Err(InvalidPolicyReference)
-          }
-        }
-        ExplicitPolicyCids(cids)
-      }
-      (None, Some(value)) if expiry is AcceptedRunProfile(_) => {
-        if !read_policy_decoded(@decode.boolean(value)) {
-          return Err(InvalidOriginal)
-        }
-        AcceptedRunPolicy
-      }
-      _ => return Err(InvalidOriginal)
-    }
-    let names = match
-      (
-        @decode.lookup(fields, "result_names"),
-        @decode.lookup(fields, "result_selection"),
-      ) {
-      (Some(_), None) =>
-        FiniteResultNames(read_policy_list(fields, "result_names", 16, 128))
-      (None, Some(value)) => {
-        let selected = read_policy_decoded(
-          @decode.closed_object(value, ["authority", "kind"]),
-        )
-        if read_policy_text(selected, "kind", 32) != "requested_original_result" {
-          return Err(InvalidOriginal)
-        }
-        if !(expiry is AcceptedRunProfile(_)) {
-          return Err(InvalidOriginal)
-        }
-        match read_policy_text(selected, "authority", 32) {
-          "named_result_read" => RequestedNamedResult
-          "original_result_read" => RequestedOriginalResult
-          _ => return Err(InvalidOriginal)
-        }
-      }
-      _ => return Err(InvalidOriginal)
-    }
-    Ok({
-      enabled,
-      principal: read_policy_text(fields, "principal", 512),
-      connection: read_policy_text(fields, "connection", 512),
-      names,
-      formats,
-      purpose: read_policy_text(fields, "purpose", 256),
-      sink,
-      policy,
-      max_bytes: read_policy_quantity(fields, "max_bytes", 536870912L),
-      max_uses: read_policy_quantity(fields, "max_uses", 1024L),
-      expiry,
-    })
-  } catch {
-    LocalReadPolicyStop(issue) => Err(issue)
+  let original = match @local.admit_client_local_read_purpose_data(text) {
+    Ok(value) => value
+    Err(issue) =>
+      return Err(
+        match issue {
+          @local.ClientLocalReadDataIssue::InvalidOriginal => InvalidOriginal
+          @local.ClientLocalReadDataIssue::InvalidLimits => InvalidLimits
+          @local.ClientLocalReadDataIssue::UnsupportedSink => UnsupportedSink
+          @local.ClientLocalReadDataIssue::UnsupportedFormat =>
+            UnsupportedFormat
+          @local.ClientLocalReadDataIssue::InvalidPolicyReference =>
+            InvalidPolicyReference
+        },
+      )
   }
+  Ok({
+    enabled: original.enabled,
+    principal: original.principal,
+    connection: original.connection,
+    names: match original.names {
+      @local.ClientLocalReadNameData::FiniteResultNames(names) =>
+        FiniteResultNames(names)
+      @local.ClientLocalReadNameData::RequestedNamedResult =>
+        RequestedNamedResult
+      @local.ClientLocalReadNameData::RequestedOriginalResult =>
+        RequestedOriginalResult
+    },
+    formats: original.formats,
+    purpose: original.purpose,
+    sink: match original.sink {
+      @local.ClientLocalReadSinkData::Stdout => Stdout
+      @local.ClientLocalReadSinkData::Material => Material
+      @local.ClientLocalReadSinkData::File => File
+    },
+    policy: match original.policy {
+      @local.ClientLocalReadPolicyData::ExplicitPolicyCids(cids) =>
+        ExplicitPolicyCids(cids)
+      @local.ClientLocalReadPolicyData::AcceptedRunPolicy => AcceptedRunPolicy
+    },
+    max_bytes: original.max_bytes,
+    max_uses: original.max_uses,
+    expiry: match original.expiry {
+      @local.ClientLocalReadExpiryData::Absolute(expires_at) =>
+        Absolute(expires_at)
+      @local.ClientLocalReadExpiryData::AcceptedRunProfile(roles) =>
+        AcceptedRunProfile({
+          profile_cid: roles.profile_cid,
+          run_file: roles.run_file,
+          retention_file: roles.retention_file,
+          store_file: roles.store_file,
+        })
+    },
+  })
 }
 
 ///|

@@ -210,8 +210,7 @@ test "initial signing cannot turn copied callback metadata into an original Read
   // Negative-only copied metadata. This fixture has NO original Arena pair;
   // the positive actual Read/SQL case belongs to native_client's real owner.
   capture.opening = JournalAcquired(host)
-  capture.read_callback_active = true
-  capture.read_facts_valid = true
+  capture.read_operation = capture.read_operation.try_enter().unwrap()
   capture.read_material = Some(material)
   let scoped = { ..original, original_read: Some((capture, material)), }
   let tuple : @authorization.AccessTuple = {
@@ -231,8 +230,7 @@ test "initial signing cannot turn copied callback metadata into an original Read
   )
   // Refusal of the invented route does not destroy the genuine legacy owner.
   original.require_current().unwrap()
-  capture.read_callback_active = false
-  capture.read_facts_valid = false
+  capture.read_operation = @host.client_journal_read_operation_idle()
   capture.clear_read_operation_facts()
   host.close().unwrap()
   assert_true(library.close_checked() is Err(Physical(_)))
@@ -255,8 +253,7 @@ test "initial signing retains the first invalidation and rejects a different equ
     8388608L,
   )
   capture.opening = JournalAcquired(host)
-  capture.read_callback_active = true
-  capture.read_facts_valid = true
+  capture.read_operation = capture.read_operation.try_enter().unwrap()
   capture.read_material = Some(second)
   let scoped = { ..original, original_read: Some((capture, first)), }
   assert_true(scoped.require_current() is Err(OriginalResourceScopePending))
@@ -264,8 +261,7 @@ test "initial signing retains the first invalidation and rejects a different equ
   assert_true(scoped.require_current() is Err(SourceChanged))
   assert_true(scoped.selected_configuration("host.json") is Err(SourceChanged))
   assert_true(scoped.check_callback_current() is Err(SourceChanged))
-  capture.read_callback_active = false
-  capture.read_facts_valid = false
+  capture.read_operation = @host.client_journal_read_operation_idle()
   capture.clear_read_operation_facts()
   // Cleanup remains with the actual original even after currentness failed.
   host.close().unwrap()

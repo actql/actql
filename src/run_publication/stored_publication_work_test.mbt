@@ -103,3 +103,46 @@ test "stored publication computation work uses the same admitted cold contracts"
     "stored publication whole_work=\{whole_work} computation_work=\{computation_work} other_commit_work=\{whole_work - computation_work}",
   )
 }
+
+///|
+test "stored publication advances both immutable checks before asking for current rows" {
+  let fixture = commit_read_fixture()
+  let rows = stored_publication_test_rows(fixture)
+  let reads = Ref(0)
+  let owner = stored_publication_test_load(
+    fixture,
+    cid => {
+      reads.val += 1
+      Ok(rows.get(cid))
+    },
+    () => Ok(()),
+  ).unwrap()
+  guard owner.advance_stored_read(None, 250000, 250000)
+    is StoredReadAwaitingCurrent(view) else {
+    fail("The original small publication did not finish one bounded turn")
+  }
+  assert_eq(reads.val, 14)
+  assert_eq(
+    publication_contract_identity(owner.finish_observed_commit(view).unwrap()),
+    publication_contract_identity(fixture.originals[7]),
+  )
+  owner.release_observed_commit(view).unwrap()
+  owner.release_view(view).unwrap()
+  fixture.preparation.cancel()
+}
+
+///|
+test "stored publication exhausts the original phase limit before yielding a view" {
+  let fixture = commit_read_fixture()
+  let rows = stored_publication_test_rows(fixture)
+  let owner = stored_publication_test_load(fixture, cid => Ok(rows.get(cid)), () => {
+    Ok(())
+  }).unwrap()
+  assert_true(
+    owner.advance_stored_read(None, 1, 1)
+    is StoredReadRefused(None, false, true),
+  )
+  assert_true(owner.finish_view() is Err(_))
+  owner.cancel()
+  fixture.preparation.cancel()
+}

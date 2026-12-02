@@ -57,12 +57,12 @@ pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_re
     !self.approval_attempted &&
     self._retained_restoration is None &&
     self.capture.opening is JournalAcquired(host) &&
-    self.capture.read_callback_active &&
-    self.capture.read_facts_valid &&
+    self.capture.read_operation.may_reuse() &&
     self._retained_continuation is Some(wire) &&
     self._retained_original is Some(_) &&
     self.retained_persisted is Some(_) &&
-    self.store.retained_data_current() is Ok(_) else {
+    self.store.retained_data_current() is Ok(_) &&
+    self.take_checkpoint_approval_read(false) else {
     return Err(Journal(CustodyLost))
   }
   self.approval_attempted = true
@@ -634,8 +634,7 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
     self._retained_restoration is Some(restoration) &&
     (restoration.phase is Prepared || restoration.phase is CaptureReady) &&
     self.capture.original_resources is Some(resources) &&
-    self.capture.read_callback_active &&
-    self.capture.read_facts_valid &&
+    self.capture.read_operation.may_reuse() &&
     !resources.interrupted &&
     resources.active_phase is None &&
     self._retained_continuation is Some(wire) &&
@@ -758,13 +757,13 @@ pub fn NativeLocalSavedEffectReview::complete_approval_restoration_in_original_r
     restoration.phase is ConstructorAttempted &&
     restoration.candidate is Some(candidate) &&
     self.capture.opening is JournalAcquired(host) &&
-    self.capture.read_callback_active &&
-    self.capture.read_facts_valid &&
+    self.capture.read_operation.may_reuse() &&
     self.capture.original_resources is Some(resources) &&
     resources.active_phase is Some(@arena.HostRead) &&
     !resources.interrupted &&
     self._retained_original is Some(metadata) &&
-    self.store.retained_data_current() is Ok(_) else {
+    self.store.retained_data_current() is Ok(_) &&
+    (candidate is Err(_) || self.take_checkpoint_approval_read(true)) else {
     return Err(OriginalResourceScopePending)
   }
   restoration.phase = Completed

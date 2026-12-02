@@ -164,7 +164,7 @@ class ClosedInvocationTests(unittest.TestCase):
             effects.append(True)
             return 0
         imports = [core._observation_import(name, effect) for name in (
-            'publisher_current', 'publisher_finish', 'input_cleanup', 'input_copy',
+            'publisher_current', 'input_cleanup', 'input_copy',
             'journal_query_header', 'platform_vm_observation', 'reader_stop',
             'native_settled', 'execution_child_admit', 'future_unknown_import')]
         def export():
@@ -181,7 +181,7 @@ class ClosedInvocationTests(unittest.TestCase):
         core, binding, store, path, current = self.fixture()
         effects, escaped = [], []
         original = binding._current
-        effect = core._observation_import('publisher_finish', lambda: effects.append(True))
+        effect = core._observation_import('publisher_current', lambda: effects.append(True))
         def export():
             self.assertEqual(current(), 0)
             (path / 'source' / binding._account.name).write_bytes(b'changed')
@@ -220,7 +220,7 @@ class ClosedInvocationTests(unittest.TestCase):
                 def export():
                     self.assertEqual(current(), 0)
                     if mutation == 'row':
-                        store._connection.execute("INSERT INTO core_bytes VALUES ('extra', 0, X'01')")
+                        store._connection.execute("INSERT INTO actql_records VALUES ('', 'extra', 0, X'01')")
                     elif mutation == 'schema':
                         store._connection.execute('CREATE TEMP TABLE unexpected (value INTEGER)')
                     else:
@@ -341,7 +341,7 @@ class ClosedInvocationTests(unittest.TestCase):
         statements = []
         def capture(connection, sql, parameters=()):
             if (connection._closed_invocation is not None
-                    and sql.startswith('SELECT generation, length(payload)')):
+                    and sql.startswith('SELECT revision, length(body) FROM main.actql_records')):
                 statements.append((sql, parameters))
             return execute(connection, sql, parameters)
         def export():
@@ -357,7 +357,7 @@ class ClosedInvocationTests(unittest.TestCase):
             self.assertEqual(self.run_export(core, binding, export), [7])
         self.assertEqual(len(statements), 2)
         self.assertEqual(statements[0][0], statements[1][0])
-        self.assertEqual([parameters for _, parameters in statements], [(prefix + key,) for key in keys])
+        self.assertEqual([parameters for _, parameters in statements], [('probe', key) for key in keys])
 
 
 class ClosedSQLiteEligibilityTests(unittest.TestCase):
