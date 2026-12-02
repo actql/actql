@@ -27,7 +27,9 @@ test "same parent backs original Local child before entry across both one-byte-s
         limits.execution_bytes - before.1 - 608L + 1L
       },
     ).unwrap()
-    let refused = prepare_program_check_source_local_entry(owner)
+    let refused = Ok(prepare_program_check_source_local_entry(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -40,7 +42,7 @@ test "same parent backs original Local child before entry across both one-byte-s
     assert_eq(@context.source_registration_pipeline_work(read), prefix)
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
     assert_eq(
-      prepare_program_check_source_local_entry(owner).unwrap(),
+      prepare_program_check_source_local_entry(owner),
       RegistrationLocal,
     )
     let observed = @context.source_registration_local_entry_work(read)
@@ -53,7 +55,9 @@ test "same parent backs original Local child before entry across both one-byte-s
     assert_true(@context.source_registration_local_groups_work(read) is None)
     assert_eq(@context.source_registration_pipeline_work(read), prefix)
     assert_true(
-      prepare_program_check_source_local_entry(owner) is Err(WrongPhase),
+      (Ok(prepare_program_check_source_local_entry(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase),
     )
     assert_true(
       @resources.begin_preparation_phase_work64(
@@ -114,7 +118,9 @@ test "Local entrance current callback cannot reenter or construct a child after 
     if clear_program_check_preparation(owner) is Err(WrongPhase) {
       flags.val += 1
     }
-    if prepare_program_check_source_local_entry(owner) is Err(WrongPhase) {
+    if (Ok(prepare_program_check_source_local_entry(owner)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase) {
       flags.val += 2
     }
     if take_program_check_source_registration(owner) is Err(WrongPhase) {
@@ -124,7 +130,9 @@ test "Local entrance current callback cannot reenter or construct a child after 
   stop.val = true
   let before = calls.val
   assert_true(
-    prepare_program_check_source_local_entry(owner)
+    (Ok(prepare_program_check_source_local_entry(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None

@@ -8,7 +8,7 @@ fn registration_local_index_fixture(
 ) raise {
   let (parent, owner, input) = registration_pipeline_fixture(current~)
   prepare_program_check_source_pipeline(owner).unwrap() |> ignore
-  prepare_program_check_source_local_entry(owner).unwrap() |> ignore
+  prepare_program_check_source_local_entry(owner) |> ignore
   reconcile_program_check_source_local_entry(owner)
   (parent, owner, input)
 }
@@ -79,7 +79,9 @@ test "same parent funds original Local Index metadata and body across both one-s
       },
     ).unwrap()
     assert_true(
-      prepare_program_check_source_local_index(owner) is Err(Capacity(_)),
+      (Ok(prepare_program_check_source_local_index(owner)) catch {
+        issue => Err(issue)
+      }) is Err(Capacity(_)),
     )
     let quote = owner.source_body_quote.unwrap()
     @resources.settle_capacity(parent.ledger, full).unwrap()
@@ -96,7 +98,9 @@ test "same parent funds original Local Index metadata and body across both one-s
         limits.execution_bytes - metadata.1 - quote.0 + 1L
       },
     ).unwrap()
-    let refused = prepare_program_check_source_local_index(owner)
+    let refused = Ok(prepare_program_check_source_local_index(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -114,7 +118,7 @@ test "same parent funds original Local Index metadata and body across both one-s
     assert_true(@context.source_registration_local_index_usage(read) is None)
     @resources.settle_capacity(parent.ledger, short).unwrap()
     assert_eq(
-      prepare_program_check_source_local_index(owner).unwrap(),
+      prepare_program_check_source_local_index(owner),
       RegistrationLocal,
     )
     assert_true(
@@ -130,7 +134,9 @@ test "same parent funds original Local Index metadata and body across both one-s
       ),
     )
     assert_true(
-      prepare_program_check_source_local_index(owner) is Err(WrongPhase),
+      (Ok(prepare_program_check_source_local_index(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase),
     )
     assert_true(
       @resources.begin_preparation_phase_work64(
@@ -175,7 +181,9 @@ test "Local Index body observes current once and retains metadata when stopped o
     if clear_program_check_preparation(owner) is Err(WrongPhase) {
       reentry.val += 1
     }
-    if prepare_program_check_source_local_index(owner) is Err(WrongPhase) {
+    if (Ok(prepare_program_check_source_local_index(owner)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase) {
       reentry.val += 2
     }
     if take_program_check_source_registration(owner) is Err(WrongPhase) {
@@ -185,7 +193,9 @@ test "Local Index body observes current once and retains metadata when stopped o
   stop.val = true
   let before = calls.val
   assert_true(
-    prepare_program_check_source_local_index(owner)
+    (Ok(prepare_program_check_source_local_index(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None

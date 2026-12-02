@@ -4,14 +4,9 @@
 /// A failed grow keeps its phase and original quote; no completed work repeats.
 pub fn[I, P] prepare_program_check_source_local_groups(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalIndexPrepared {
-    reconcile_program_check_source_local_index(owner) catch {
-      issue => return Err(issue)
-    }
+    reconcile_program_check_source_local_index(owner)
   }
   if !owner.busy && owner.phase == SourceLocalIndexRetained {
     owner.source_body_quote = None
@@ -24,20 +19,17 @@ pub fn[I, P] prepare_program_check_source_local_groups(
     ) &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(
-    prepare_program_check_source_local_groups_owned(
-      owner,
-      input,
-      @checked.parsed_source_registration_read(original),
-    ),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  prepare_program_check_source_local_groups_owned(
+    owner,
+    input,
+    @checked.parsed_source_registration_read(original),
+  )
 }
 
 ///|

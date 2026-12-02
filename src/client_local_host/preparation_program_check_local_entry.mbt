@@ -14,34 +14,25 @@ let program_source_local_entry_retained_bytes : Int64 = program_source_extent_co
 /// Index and member constructors are pending, not covered by this small packet.
 pub fn[I, P] prepare_program_check_source_local_entry(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourcePipelinePrepared {
-    match reconcile_program_check_source_pipeline(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_source_pipeline(owner).unwrap_or_error()
   }
   guard !owner.busy &&
     owner.phase == SourcePipelineRetained &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(
-    prepare_program_check_source_local_entry_owned(
-      owner,
-      input,
-      @checked.parsed_source_registration_read(original),
-    ),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  prepare_program_check_source_local_entry_owned(
+    owner,
+    input,
+    @checked.parsed_source_registration_read(original),
+  )
 }
 
 ///|

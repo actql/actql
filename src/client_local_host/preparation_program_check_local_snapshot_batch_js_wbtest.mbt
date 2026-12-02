@@ -131,10 +131,10 @@ fn batch_snapshot_parent(
   inspect_program_check_source_resolution(owner).unwrap()
   prepare_program_check_source_resolution(owner).unwrap() |> ignore
   prepare_program_check_source_pipeline(owner).unwrap() |> ignore
-  prepare_program_check_source_local_entry(owner).unwrap() |> ignore
+  prepare_program_check_source_local_entry(owner) |> ignore
   inspect_program_check_source_local_index(owner).unwrap()
-  prepare_program_check_source_local_index(owner).unwrap() |> ignore
-  prepare_program_check_source_local_groups(owner).unwrap() |> ignore
+  prepare_program_check_source_local_index(owner) |> ignore
+  prepare_program_check_source_local_groups(owner) |> ignore
   reconcile_program_check_source_local_groups(owner)
   (parent, owner, input)
 }

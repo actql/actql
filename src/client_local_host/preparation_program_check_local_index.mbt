@@ -120,33 +120,25 @@ pub fn[I, P] reconcile_program_check_source_local_index_inspection(
 /// semantic refusal state, not success or a generic implementation-limit tag.
 pub fn[I, P] prepare_program_check_source_local_index(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @context.SourceRegistrationPhase,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @context.SourceRegistrationPhase raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalIndexInspected {
-    reconcile_program_check_source_local_index_inspection(owner) catch {
-      issue => return Err(issue)
-    }
+    reconcile_program_check_source_local_index_inspection(owner)
   }
   guard !owner.busy &&
     owner.phase == SourceLocalIndexMetadataRetained &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(
-    prepare_program_check_source_local_index_owned(
-      owner,
-      input,
-      @checked.parsed_source_registration_read(original),
-    ),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  prepare_program_check_source_local_index_owned(
+    owner,
+    input,
+    @checked.parsed_source_registration_read(original),
+  )
 }
 
 ///|
