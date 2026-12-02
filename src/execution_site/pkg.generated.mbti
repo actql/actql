@@ -70,7 +70,7 @@ pub fn retained_site_holding_action_code(RetainedSiteHoldingAction) -> Int32
 
 pub fn revoke_site(ExecutionSite) -> Unit
 
-pub fn select_site_candidate_index(Array[Int64], Array[String]) -> Int32
+pub fn select_site_candidate_index(ArrayView[Int64], ArrayView[String]) -> Int32
 
 pub fn settle_site_operation(SiteOperation) -> Bool
 

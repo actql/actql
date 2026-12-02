@@ -1485,7 +1485,7 @@ pub fn async_strategy_site_revoke(@execution_site.ExecutionSite) -> Unit
 
 pub fn async_strategy_site_revoked(@execution_site.ExecutionSite) -> Bool
 
-pub fn async_strategy_site_select_candidate(Array[Int64], Array[String]) -> Int32
+pub fn async_strategy_site_select_candidate(FixedArray[Int64], FixedArray[String]) -> Int32
 
 pub fn async_strategy_site_settle_operation(@execution_site.SiteOperation) -> Bool
 
@@ -3051,7 +3051,7 @@ pub fn strategy_site_revoke(@execution_site.ExecutionSite) -> Unit
 
 pub fn strategy_site_revoked(@execution_site.ExecutionSite) -> Bool
 
-pub fn strategy_site_select_candidate(Array[Int64], Array[String]) -> Int32
+pub fn strategy_site_select_candidate(FixedArray[Int64], FixedArray[String]) -> Int32
 
 pub fn strategy_site_settle_operation(@execution_site.SiteOperation) -> Bool
 

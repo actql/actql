@@ -5464,7 +5464,7 @@ pub fn local_managed_capacity(@actql/actql/connectors/local/driver.LocalManagedD
 
 pub fn local_managed_captured_relation_input() -> @actql/actql/connectors/local/driver.LocalManagedAvailableOutput[Int32]
 
-pub fn local_managed_carrier_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], Array[@actql/actql/connectors/local/driver.LocalManagedAvailableOutput[Int32]], Int64) -> @actql/actql/connectors/local/driver.LocalManagedDispatchConfiguration[Int32]? raise NodeHostFailure
+pub fn local_managed_carrier_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], FixedArray[@actql/actql/connectors/local/driver.LocalManagedAvailableOutput[Int32]], Int64) -> @actql/actql/connectors/local/driver.LocalManagedDispatchConfiguration[Int32]? raise NodeHostFailure
 
 pub fn local_managed_carrier_output(@execution_relation.CarrierManagedCompletedOutput, @managed_carrier_runtime.Material) -> @actql/actql/connectors/local/driver.LocalManagedAvailableOutput[Int32]
 
@@ -7004,7 +7004,7 @@ pub fn strategy_site_revoke(@execution_site.ExecutionSite) -> Unit
 
 pub fn strategy_site_revoked(@execution_site.ExecutionSite) -> Bool
 
-pub fn strategy_site_select_candidate(Array[Int64], Array[String]) -> Int32
+pub fn strategy_site_select_candidate(FixedArray[Int64], FixedArray[String]) -> Int32
 
 pub fn strategy_site_settle_operation(@execution_site.SiteOperation) -> Bool
 

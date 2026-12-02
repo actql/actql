@@ -108,7 +108,7 @@ pub fn prepare_local_estimate_settings(LocalDispatchModule, LocalEstimateSetting
 
 pub fn[T] prepare_local_managed_dispatch(LocalDispatchModule, Array[@execution_relation.ManagedCompletedOutput[T]], @execution_relation.ManagedObligations, Int64) -> Result[LocalManagedDispatchConfiguration[T]?, LocalDispatchIssue]
 
-pub fn[T] prepare_local_managed_dispatch_with_outputs(LocalDispatchModule, Array[LocalManagedAvailableOutput[T]], @execution_relation.ManagedObligations, Int64) -> Result[LocalManagedDispatchConfiguration[T]?, LocalDispatchIssue]
+pub fn[T] prepare_local_managed_dispatch_with_outputs(LocalDispatchModule, ArrayView[LocalManagedAvailableOutput[T]], @execution_relation.ManagedObligations, Int64) -> Result[LocalManagedDispatchConfiguration[T]?, LocalDispatchIssue]
 
 pub fn[C, E] start_local_dispatch(LocalDispatchModule, @physical_host_dispatch.DispatchHost[C, E], @physical_host_dispatch.PreparedTaskDispatch) -> Result[LocalDispatchOperations, LocalDispatchIssue]
 
