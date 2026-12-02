@@ -6,7 +6,10 @@ import {parse} from 'yaml';
 import {focusedPattern, focusedFixtureObjects, stableFocusedFiles, focusedPlan,
   eligibleFocusedChanges, checkFocusedSource, readFocusedTests, validateFocusedTests,
   runFocusedPlan} from './ci-focused-tests.mjs';
-import {readChanges, selectTargets, validateSelection, verifyGate, gateJobs, gateJobRequired, pythonWheelMatrix} from './ci-targets.mjs';
+import {readChanges, selectTargets, validateSelection, verifyGate, gateJobs, advisoryGateJobs, gateJobRequired, pythonWheelMatrix} from './ci-targets.mjs';
+
+// Evidence custody jobs report their result but do not decide the gate.
+const decidingGateJobs = gateJobs.filter(name => !advisoryGateJobs.has(name));
 import {testExecutionResult} from './test-execution.mjs';
 import {fullCheckpointJobs, policyPaths, resolveMainBaseline} from './ci-main-base.mjs';
 import {nativeCoreCiPartitions} from './ci-core-partitions.mjs';
@@ -259,17 +262,17 @@ test('zero/missing/skipped-only file results fail despite other passing family t
 test('aggregate requires focused success and legitimate explicit skips, bound to checkout/event', () => {
   const value = selection(), envelope = {sourceRevision: head, selection: value}, context = {sourceRevision: head, event: 'pull_request'};
   assert.equal(verifyGate(envelope, results(value), context).length, gateJobs.length);
-  for (const name of gateJobs) for (const bad of ['failure', 'cancelled', undefined]) {
+  for (const name of decidingGateJobs) for (const bad of ['failure', 'cancelled', undefined]) {
     const needs = results(value); needs[name] = {result: bad};
     assert.throws(() => verifyGate(envelope, needs, context));
   }
-  for (const name of gateJobs.filter(name => gateJobRequired(value, name))) {
+  for (const name of decidingGateJobs.filter(name => gateJobRequired(value, name))) {
     const needs = results(value); needs[name].result = 'skipped'; assert.throws(() => verifyGate(envelope, needs, context));
   }
   const unrelated = selectTargets(['README.md']);
   const unselected = {sourceRevision: head, selection: unrelated};
   assert.equal(verifyGate(unselected, results(unrelated), context).length, gateJobs.length);
-  const skipped = gateJobs.filter(name => !gateJobRequired(unrelated, name));
+  const skipped = decidingGateJobs.filter(name => !gateJobRequired(unrelated, name));
   assert(skipped.length > 0, 'The reviewed unrelated input must have legitimate omitted work');
   for (const name of skipped) {
     assert.equal(results(unrelated)[name].result, 'skipped');

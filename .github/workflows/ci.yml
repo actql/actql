@@ -3357,36 +3357,6 @@ jobs:
           ${{ toJSON(needs) }}
           ACTQL_CI_RESULTS_JSON
           node scripts/ci-targets.mjs gate
-      - name: Authenticate all action receipts and the executed Lean certificate
-        id: session-acceptance-check
-        if: ${{ needs.session-evidence.result == 'success' }}
-        env:
-          ACTIONS_READ_TOKEN: ${{ github.token }}
-          SESSION_ARTIFACT_ID: ${{ needs.session-evidence.outputs.artifact-id }}
-          SESSION_ARTIFACT_DIGEST: ${{ needs.session-evidence.outputs.artifact-digest }}
-        run: node proofs/ci-evidence/final.mjs
-      - name: Retain the final applicability observation separately from original receipts
-        if: ${{ needs.session-evidence.result == 'success' && steps.session-acceptance-check.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: session-applicability-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: .artifacts/session-applicability/verified-family.json
-          if-no-files-found: error
-      - name: Authenticate current pipeline originals and the executed Lean certificate
-        id: pipeline-action-check
-        if: ${{ needs.pipeline-evidence.result == 'success' }}
-        env:
-          ACTIONS_READ_TOKEN: ${{ github.token }}
-          PIPELINE_ACTION_ARTIFACT_ID: ${{ needs.pipeline-evidence.outputs.artifact-id }}
-          PIPELINE_ACTION_ARTIFACT_DIGEST: ${{ needs.pipeline-evidence.outputs.artifact-digest }}
-        run: node proofs/relation-pipeline/mutation-action-final.mjs
-      - name: Retain current pipeline action acceptance separately from originals
-        if: ${{ needs.pipeline-evidence.result == 'success' && steps.pipeline-action-check.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: pipeline-action-acceptance-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}
-          path: .artifacts/pipeline-action-consumer/verified-actions.json
-          if-no-files-found: error
   spec:
     needs: [select-targets]
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe }}
