@@ -41,11 +41,7 @@ pub fn[I, T] prepare_request_default_source_computation_check(
   // input bounds into reuse validation; resetting to the standard document
   // envelope here would reject already funded input. Query has no such child;
   // YAML retains the explicit bounds that its original parser selected.
-  let program_limits = match
-    request_default_lowered_program_limits(owner, program_limits) {
-    Ok(original) => original
-    Err(issue) => return Err(issue)
-  }
+  let program_limits = request_default_lowered_program_limits(owner, program_limits)
   let effect_limits = {
     ..effect_limits,
     program: {
@@ -68,49 +64,44 @@ pub fn[I, T] prepare_request_default_source_computation_check(
 fn[I] request_default_lowered_program_limits(
   owner : ClientRequestPreparation[I],
   program_limits : @publication_host.ClientProgramPreparationLimits,
-) -> Result[
-  @publication_host.ClientProgramPreparationLimits,
-  ClientRequestTerminalIssue,
-] {
-  Ok(
-    match owner.program_json {
-      None =>
-        match
-          (owner.query_syntax, owner.computation_limits, owner.held_program) {
-          (Some(_), Some(selected), Some(program)) => {
-            // The SAME lowerer has completed and retained this exact Program.
-            // Read its O(1) inventory, not text length, a second parser or an
-            // inflated shared profile. The initial Request control quote backs
-            // these immutable selection records before the checker is called.
-            let stages = @syntax.stage_count(program)
-            // Work was already selected ONCE by the same ordinary input
-            // getter, from the original codec quota. Stage count selects only
-            // structure; it cannot multiply or refill that work allowance.
-            let selected = {
-              ..selected,
-              checking: {
-                ..selected.checking,
-                compilation: {
-                  ..selected.checking.compilation,
-                  structure: {
-                    ..selected.checking.compilation.structure,
-                    stages,
-                  },
+) -> @publication_host.ClientProgramPreparationLimits {
+  match owner.program_json {
+    None =>
+      match
+        (owner.query_syntax, owner.computation_limits, owner.held_program) {
+        (Some(_), Some(selected), Some(program)) => {
+          // The SAME lowerer has completed and retained this exact Program.
+          // Read its O(1) inventory, not text length, a second parser or an
+          // inflated shared profile. The initial Request control quote backs
+          // these immutable selection records before the checker is called.
+          let stages = @syntax.stage_count(program)
+          // Work was already selected ONCE by the same ordinary input
+          // getter, from the original codec quota. Stage count selects only
+          // structure; it cannot multiply or refill that work allowance.
+          let selected = {
+            ..selected,
+            checking: {
+              ..selected.checking,
+              compilation: {
+                ..selected.checking.compilation,
+                structure: {
+                  ..selected.checking.compilation.structure,
+                  stages,
                 },
               },
-            }
-            owner.computation_limits = Some(selected)
-            selected
+            },
           }
-          _ => program_limits
+          owner.computation_limits = Some(selected)
+          selected
         }
-      Some(source) =>
-        {
-          ..program_limits,
-          checking: { ..program_limits.checking, input: source.limits, },
-        }
-    },
-  )
+        _ => program_limits
+      }
+    Some(source) =>
+      {
+        ..program_limits,
+        checking: { ..program_limits.checking, input: source.limits, },
+      }
+  }
 }
 
 ///|
@@ -123,32 +114,31 @@ fn[I] prepare_request_default_json_computation_input(
   input : I,
   document : String,
   limits : @syntax.Limits,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   let source = match
     prepare_request_program_json_preparation(owner, input, document, limits) {
-    Err(issue) => return Err(Preparation(issue))
+    Err(issue) => raise Preparation(issue)
     Ok(original) => original
   }
   while true {
     match advance_program_json_preparation(source, 256) {
-      Err(issue) => return Err(Preparation(ProgramJson(issue)))
+      Err(issue) => raise Preparation(ProgramJson(issue))
       Ok(@source.JsonSourceContinue(..)) => continue
       Ok(@source.JsonSourceFailed(error, ..)) =>
-        return Err(Preparation(ProgramJson(Syntax(@syntax.Parse(error)))))
+        raise Preparation(ProgramJson(Syntax(@syntax.Parse(error))))
       Ok(@source.JsonSourceReady(_, ..)) => break
     }
   }
   match finish_program_json_preparation(source) {
-    Err(issue) => return Err(Preparation(ProgramJson(issue)))
+    Err(issue) => raise Preparation(ProgramJson(issue))
     Ok(_) => ()
   }
   match construct_program_json_preparation(source) {
-    Err(issue) => return Err(Preparation(ProgramJson(issue)))
+    Err(issue) => raise Preparation(ProgramJson(issue))
     Ok(_) => ()
   }
   match reconcile_program_json_preparation_structure(source) {
-    Err(issue) => return Err(Preparation(ProgramJson(issue)))
+    Err(issue) => raise Preparation(ProgramJson(issue))
     Ok(_) => ()
   }
-  Ok(())
 }

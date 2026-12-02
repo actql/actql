@@ -153,20 +153,18 @@ pub fn[I] prepare_request_native_document_check(
     checking: { ..standard.checking, input: limits, },
   }
   if format == @frontend.Json || format == @frontend.Yaml {
-    match
-      prepare_request_document_computation_input(
-        owner,
-        input,
-        document,
-        if format == @frontend.Json {
-          @syntax.Json
-        } else {
-          @syntax.Yaml
-        },
-        limits,
-      ) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
+    prepare_request_document_computation_input(
+      owner,
+      input,
+      document,
+      if format == @frontend.Json {
+        @syntax.Json
+      } else {
+        @syntax.Yaml
+      },
+      limits,
+    ) catch {
+      issue => return Err(issue)
     }
   } else {
     owner.computation_limits = Some(program_limits)
@@ -202,11 +200,7 @@ pub fn[I] prepare_request_native_document_check(
     Err(issue) => return Err(Publication(issue))
     Ok(value) => value
   }
-  let program_limits = match
-    request_default_lowered_program_limits(owner, program_limits) {
-    Err(issue) => return Err(issue)
-    Ok(limits) => limits
-  }
+  let program_limits = request_default_lowered_program_limits(owner, program_limits)
   let (program_limits, effect_limits) = request_original_query_check_limits(
     owner,
     program_limits,

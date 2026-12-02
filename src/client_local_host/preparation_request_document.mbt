@@ -112,19 +112,18 @@ fn[I] prepare_request_document_computation_input(
   document : String,
   format : @syntax.Format,
   limits : @syntax.Limits,
-) -> Result[Unit, ClientRequestTerminalIssue] {
+) -> Unit raise ClientRequestTerminalIssue {
   let source = match
     prepare_request_document_input(owner, input, document, format, limits) {
-    Err(issue) => return Err(Preparation(issue))
+    Err(issue) => raise Preparation(issue)
     Ok(original) => original
   }
   match construct_program_json_preparation(source) {
-    Err(issue) => return Err(Preparation(ProgramJson(issue)))
+    Err(issue) => raise Preparation(ProgramJson(issue))
     Ok(_) => ()
   }
   match reconcile_program_json_preparation_structure(source) {
-    Err(issue) => return Err(Preparation(ProgramJson(issue)))
+    Err(issue) => raise Preparation(ProgramJson(issue))
     Ok(_) => ()
   }
-  Ok(())
 }

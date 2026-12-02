@@ -367,7 +367,7 @@ fn[I, T] prepare_request_native_source_computation_input(
     }
     owner.phase = Open
     prepare_request_native_query_input(owner, input, reader, supplied, None)
-    let result = if default_source && selected == @frontend.Json {
+    if default_source && selected == @frontend.Json {
       prepare_request_default_json_computation_input(
         owner,
         input,
@@ -387,10 +387,7 @@ fn[I, T] prepare_request_native_source_computation_input(
         limits.input,
       )
     }
-    match result {
-      Ok(_) => return
-      Err(issue) => raise issue
-    }
+    return
   }
   let lexical_work = if default_source {
     let original = request_source_lexical_work(document)
