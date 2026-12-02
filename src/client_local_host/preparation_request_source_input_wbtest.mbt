@@ -71,7 +71,7 @@ fn compile_funded_request_source(
   environment : @checked.CheckEnvironment,
   publication : String,
   selected : @source_publication.PreparedPublishedQueryEnvironment,
-) -> Unit {
+) -> Unit raise ClientRequestTerminalIssue {
   prepare_request_source_input(parent, input, environment, publication).unwrap()
   let (text, format, declarations, _) = request_source_input_parts(
     parent, input,
@@ -100,7 +100,7 @@ fn compile_funded_request_source(
     issue => Err(issue)
   }
   checked.unwrap()
-  finish_request_checked_computation(parent, input, environment, selected).unwrap()
+  finish_request_checked_computation(parent, input, environment, selected)
   |> ignore
 }
 
@@ -392,12 +392,14 @@ test "funded Source terminal refuses resolved nested ARRAY before body consumer"
       @publication_host.client_standard_effect_computation_limits(),
     )
     let original = parent.held_program.unwrap()
-    guard finish_request_checked_computation(
-        parent, input, environment, selected,
-      )
-      is Err(
-        Preparation(SourceInput(Source(@publication_host.ArrayProfile(_))))
-      ) else {
+    let finished = Ok(
+      finish_request_checked_computation(parent, input, environment, selected),
+    ) catch {
+      issue => Err(issue)
+    }
+    guard finished is Err(
+      Preparation(SourceInput(Source(@publication_host.ArrayProfile(_))))
+    ) else {
       fail("funded Source terminal skipped checked ARRAY profile: " + format)
     }
     assert_true(

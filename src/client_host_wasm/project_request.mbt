@@ -419,13 +419,11 @@ fn prepare_project_request(value : Instance, record : StoredPreparation) -> Int 
     Err(Request(_)) => return -31
     Ok(_) => ()
   }
-  let computation = match
-    @local_host.finish_request_checked_computation(
-      parent, slot, checker, checked_publication,
-    ) {
-    Err(Preparation(issue)) => return mock_project_request_issue(issue)
-    Err(_) => return -31
-    Ok(original) => original
+  let computation = @local_host.finish_request_checked_computation(
+    parent, slot, checker, checked_publication,
+  ) catch {
+    Preparation(issue) => return mock_project_request_issue(issue)
+    _ => return -31
   }
   if configuration.sdk is Some({ portable_model: Some(_), .. }) {
     if computation is Pure {

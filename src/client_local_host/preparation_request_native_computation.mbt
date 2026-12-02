@@ -198,15 +198,11 @@ pub fn[I] finish_request_checked_computation(
   input : I,
   environment : @checked.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
-) -> Result[ClientRequestComputationKind, ClientRequestTerminalIssue] {
-  guard !owner.debug_plan_read else { return Err(Preparation(WrongPhase)) }
-  Ok(
-    finish_request_checked_computation_owned(
-      owner, input, environment, publication,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
+) -> ClientRequestComputationKind raise ClientRequestTerminalIssue {
+  guard !owner.debug_plan_read else { raise Preparation(WrongPhase) }
+  finish_request_checked_computation_owned(
+    owner, input, environment, publication,
+  )
 }
 
 ///|

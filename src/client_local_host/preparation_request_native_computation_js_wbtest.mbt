@@ -663,7 +663,7 @@ test "native policy boundary finishes the same checked input without native read
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before)
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   assert_eq(reads.val, before_reads)
@@ -740,7 +740,7 @@ test "native policy boundary preserves all Source formats before one same-input 
     assert_eq(
       finish_request_checked_computation(
         parent, input, environment, publication,
-      ).unwrap(),
+      ),
       Pure,
     )
     assert_eq(reads.val, before_reads)
@@ -772,10 +772,12 @@ test "native policy boundary rejects another installation before finishing origi
   let child = parent.program_check.unwrap()
   // Equal installation DATA is not the Catalog original retained by checking.
   let before = @resources.ledger_usage(parent.ledger)
-  assert_true(
-    finish_request_checked_computation(parent, input, environment, publication)
-    is Err(Preparation(ForeignOriginal)),
-  )
+  let finished = Ok(
+    finish_request_checked_computation(parent, input, environment, publication),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(finished is Err(Preparation(ForeignOriginal)))
   assert_eq(@resources.ledger_usage(parent.ledger), before)
   assert_true(physical_equal(parent.program_check.unwrap(), child))
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -820,7 +822,7 @@ test "native policy boundary compiles selected evidence with the original public
     parent.compiled_program is None && parent.program_capacity is None,
   )
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   assert_true(child.phase == Transferred)
@@ -849,11 +851,13 @@ test "native Query terminal enforces same checked ARRAY profile without a submit
     )
     let original = parent.held_program.unwrap()
     assert_true(parent.source_input is None && parent.query_syntax is Some(_))
+    let finished = Ok(
+      finish_request_checked_computation(parent, input, environment, publication),
+    ) catch {
+      issue => Err(issue)
+    }
     assert_true(
-      finish_request_checked_computation(
-        parent, input, environment, publication,
-      )
-      is Err(
+      finished is Err(
         Preparation(SourceInput(Source(@publication_host.ArrayProfile(_))))
       ),
     )
@@ -894,7 +898,7 @@ test "native machine Program keeps recursive ARRAY through same Request terminal
   let original = parent.held_program.unwrap()
   assert_true(parent.source_input is None && parent.query_syntax is None)
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   assert_true(

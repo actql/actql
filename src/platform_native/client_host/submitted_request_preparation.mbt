@@ -124,12 +124,10 @@ pub fn[I] prepare_native_client_submitted_request_input(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  let kind = match
-    @local.finish_request_checked_computation(
-      owner, input, environment, publication,
-    ) {
-    Err(issue) => return Err(Request(issue))
-    Ok(value) => value
+  let kind = @local.finish_request_checked_computation(
+    owner, input, environment, publication,
+  ) catch {
+    issue => return Err(Request(issue))
   }
   // Common already compiled and continued to the selected body capacity.
   // Do not check, compile or continue it a second time at this Native handoff.

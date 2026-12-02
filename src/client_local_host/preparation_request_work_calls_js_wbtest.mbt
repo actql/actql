@@ -76,9 +76,9 @@ test "Request actual work calls distinguish checking compilation getters and ret
     }) is Err(WrongPhase),
   )
   assert_eq(request_preparation_work_calls(owner), (1L, 1L, 1L, 0L))
-  assert_true(
-    finish_request_checked_computation(owner, input, environment, publication)
-    is Ok(Pure),
+  assert_eq(
+    finish_request_checked_computation(owner, input, environment, publication),
+    Pure,
   )
   assert_eq(request_preparation_work_calls(owner), (1L, 1L, 1L, 1L))
   assert_true(request_prepared_computation_kind(owner, input) is Ok(Pure))

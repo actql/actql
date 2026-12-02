@@ -149,16 +149,10 @@ fn LocalCheckContext::project_request(
           local_stop_submitted_preparation(@local_host.Request(issue))
         Ok(_) => ()
       }
-      let kind = match
-        @local_values.finish_request_checked_computation(
-          parent,
-          producer,
-          self.environment,
-          publication,
-        ) {
-        Err(issue) =>
-          local_stop_submitted_preparation(@local_host.Request(issue))
-        Ok(value) => value
+      let kind = @local_values.finish_request_checked_computation(
+        parent, producer, self.environment, publication,
+      ) catch {
+        issue => local_stop_submitted_preparation(@local_host.Request(issue))
       }
       let view = if kind == @local_values.Effect {
         guard business.request_body is None else {

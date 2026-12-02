@@ -1422,15 +1422,16 @@ pub fn client_program_finish_request_computation(
   environment : @program_check.CheckEnvironment,
   publication : @source_publication.PreparedPublishedQueryEnvironment,
 ) -> ClientNodeReply[String, @client_local_host.ClientRequestTerminalIssue] {
-  let result = @client_local_host.finish_request_checked_computation(
+  let kind = @client_local_host.finish_request_checked_computation(
     parent, input, environment, publication,
-  ).map(kind => {
-    match kind {
-      @client_local_host.Pure => "effect_free"
-      @client_local_host.Effect => "effectful"
-    }
-  })
-  ClientNodeReply(result)
+  ) catch {
+    issue => return ClientNodeReply(Err(issue))
+  }
+  let spelling = match kind {
+    @client_local_host.Pure => "effect_free"
+    @client_local_host.Effect => "effectful"
+  }
+  ClientNodeReply(Ok(spelling))
 }
 
 ///|

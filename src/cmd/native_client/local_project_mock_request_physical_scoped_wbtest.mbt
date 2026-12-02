@@ -324,20 +324,16 @@ fn native_mock_readme_static_explain(
       return Some(native_mock_readme_request_issue(@local_host.Request(issue)))
     Ok(_) => ()
   }
-  match
-    @local_values.finish_request_checked_computation(
-      facility.parent,
-      facility.input,
-      environment,
-      publication,
-    ) {
-    Err(issue) =>
+  let kind = @local_values.finish_request_checked_computation(
+    facility.parent, facility.input, environment, publication,
+  ) catch {
+    issue =>
       return Some(
         "static compilation: " +
         native_mock_readme_request_issue(@local_host.Request(issue)),
       )
-    Ok(kind) => assert_true(kind == @local_values.Effect)
   }
+  assert_true(kind == @local_values.Effect)
   let body = @local_host.borrow_native_client_request_plan_input(
     facility.parent,
     facility.input,

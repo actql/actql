@@ -211,7 +211,7 @@ test "Project File Request preserves two named Results over one original acquisi
     Err(_) => fail("the original named File intent must enter the same Request")
   }
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   assert_eq(request_checked_pure_direct_source_count(parent, input), Some(1L))

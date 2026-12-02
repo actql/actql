@@ -62,7 +62,7 @@ fn resource_lifecycle_execute_sql(
       "OriginalRequestCheck:" + sql + ":" + direct_union_terminal_detail(issue),
     )
   }
-  finish_request_checked_computation(parent, input, environment, publication).unwrap()
+  finish_request_checked_computation(parent, input, environment, publication)
   |> ignore
   let prepared = parent.compiled_program.unwrap()
   let contracts = request_program_module_contracts()

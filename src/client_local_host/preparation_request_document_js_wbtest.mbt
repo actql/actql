@@ -986,7 +986,7 @@ test "default Source JSON carries the original input selection through Effect co
   assert_eq(parent.computation_limits.unwrap().checking.input, source.limits)
   assert_true(source.limits.tree.max_string_bytes > 65536)
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Effect,
   )
   assert_true(

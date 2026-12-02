@@ -56,7 +56,7 @@ test "original few long Values retain their complete text working demand" {
   }
   let computation = finish_request_checked_computation(
     parent, input, environment, publication,
-  ).unwrap()
+  )
   assert_eq(computation, ClientRequestComputationKind::Pure)
   let prepared = parent.compiled_program.unwrap()
   let assets = @publication_host.client_local_product_assets()
@@ -334,7 +334,7 @@ fn original_bound_text_working_case(mode : Int) -> Unit raise {
     supplied=supplied.map(request_native_test_value),
   )
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     ClientRequestComputationKind::Pure,
   )
   let prepared = parent.compiled_program.unwrap()

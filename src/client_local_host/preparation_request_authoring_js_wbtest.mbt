@@ -32,7 +32,7 @@ fn authoring_request_fixture(
     @publication_host.client_standard_effect_computation_limits(),
   )
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   prepare_request_program_normalization(parent, input) |> ignore

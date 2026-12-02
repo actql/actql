@@ -649,7 +649,7 @@ test "retained Request intent continues native Effect Parameters Plan and retire
     assert_eq(
       finish_request_checked_computation(
         parent, input, environment, publication,
-      ).unwrap(),
+      ),
       Effect,
     )
     assert_true(physical_equal(parent.ledger, ledger))

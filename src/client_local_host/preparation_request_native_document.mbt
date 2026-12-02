@@ -420,7 +420,7 @@ pub fn[I] request_native_static_plan_view(
   manifests : @publication_host.ClientCompilationManifests,
 ) -> String raise ClientRequestTerminalIssue {
   ignore(
-    finish_request_checked_computation(owner, input, environment, publication).unwrap_or_error(),
+    finish_request_checked_computation(owner, input, environment, publication),
   )
   request_prepared_static_plan_view(owner, input, manifests, 65536, 8192, 64)
 }

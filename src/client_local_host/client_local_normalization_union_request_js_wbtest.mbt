@@ -158,7 +158,7 @@ test "ordinary direct forty UNION branches retain original normalization through
     Ok(_) => ()
   }
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   let original = parent.compiled_program.unwrap()
@@ -220,7 +220,7 @@ fn normalization_request_control_fixture(
     public_primary=false,
   )
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   (parent, input)

@@ -2182,7 +2182,7 @@ fn collection_request_publication_case(
       None,
       @publication_host.client_standard_effect_computation_limits(),
     )
-    finish_request_checked_computation(parent, input, environment, publication).unwrap()
+    finish_request_checked_computation(parent, input, environment, publication)
     |> ignore
     parent.compiled_program.unwrap()
   } else {

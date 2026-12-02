@@ -202,7 +202,7 @@ test "same Request CTE task sequence selects its original full step count beyond
     assert_eq(
       finish_request_checked_computation(
         parent, input, environment, publication,
-      ).unwrap(),
+      ),
       Pure,
     )
     let prepared = parent.compiled_program.unwrap()
@@ -425,7 +425,7 @@ test "direct forty-branch Request compiles once then prepares every original tas
   let checked = parent.program_check.unwrap()
   assert_eq(checked._observed_semantic_check_calls, 1L)
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   let prepared = parent.compiled_program.unwrap()
@@ -481,7 +481,7 @@ test "CTE forty-branch same Request continues through actual module body prepara
   )
   let checked = parent.program_check.unwrap()
   assert_eq(
-    finish_request_checked_computation(parent, input, environment, publication).unwrap(),
+    finish_request_checked_computation(parent, input, environment, publication),
     Pure,
   )
   let prepared = parent.compiled_program.unwrap()
