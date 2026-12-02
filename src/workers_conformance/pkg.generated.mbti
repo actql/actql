@@ -30,6 +30,8 @@ import {
 // Values
 pub fn arithmetic_failure(Scenario) -> Array[Int]
 
+pub fn async_client_publication_capacity_fits(Array[Int64]) -> Bool
+
 pub fn async_physical_manifest_admit(String, String, String, String, Int, Array[String], Array[Int64], Array[Int], Int, Int, Int64) -> Array[String]
 
 pub fn async_physical_representation_contracts(String, Array[Int], Int) -> Array[String]
@@ -1503,6 +1505,8 @@ pub fn async_strategy_superseded_publication_finalization_action(@run_publicatio
 pub fn async_strategy_trusted_clock_not_before(String?, String) -> Bool
 
 pub fn begin_async_probe(@connectors_workers_async.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/reference_compute/driver.AsyncNumericExecution raise ProbeFailure
+
+pub fn client_publication_capacity_fits(Array[Int64]) -> Bool
 
 pub fn close_async_probe(@actql/actql/connectors/reference_compute/driver.AsyncNumericExecution) -> Unit
 

@@ -5,7 +5,8 @@ the real owning factory and operation allowance; it is not equivalent raw fuel.
 The explicit fuel-pending role forwards the production driver quantum unchanged;
 other current/refusal controls deliberately use a one-work quantum. Pending
 private-parent history is not ordinary repeated Run, latency or physical-stop
-acceptance. Only existing task selection/drive and Journal imports are measured.
+acceptance. Measure the original Publisher Request read for the default-fuel
+role and the existing task selection/drive and Journal imports.
 
 The optional prepare-pending:100 and target-pending:100 phases separate genuine
 setup from a fresh owning target. The external guard must finish preparation,
@@ -513,6 +514,7 @@ async def population(raw, digest, scratch, history, fault=None, persisted=False,
                 stage_start = core.stage_sdk_start_step
                 select_task = core.reserve_next_sdk_task
                 drive_task_step = core.drive_task_step
+                authorize_publisher = core.authorize_publisher
 
                 def original_start(*args, **kwargs):
                     write, count = stage_start(*args, **kwargs)
@@ -533,9 +535,20 @@ async def population(raw, digest, scratch, history, fault=None, persisted=False,
                     return trace.drive(drive_task_step, task, quantum,
                                        production_quantum=production_quantum)
 
+                def authorize(*args, stage, **kwargs):
+                    def original():
+                        return authorize_publisher(*args, stage=stage, **kwargs)
+
+                    if stage == 'request':
+                        return trace.call('publisher-request', original)
+                    return original()
+
+                publisher_request = (patch.object(core, 'authorize_publisher', authorize)
+                                     if production_quantum else nullcontext())
                 with patch.object(core, 'stage_sdk_start_step', original_start), \
                         patch.object(core, 'reserve_next_sdk_task', select), \
                         patch.object(core, 'drive_task_step', drive), \
+                        publisher_request, \
                         prefix.bind(host, core) if prefix is not None else nullcontext():
                     trace.enabled = True
                     execution = await client.start_source(
@@ -550,13 +563,23 @@ async def population(raw, digest, scratch, history, fault=None, persisted=False,
                 assert fault is None, 'A changed original reached successful execution'
                 assert sum(step['phase'] == 'drive' for step in trace.steps) > 1
                 assert trace.steps
+                if production_quantum:
+                    # Request authorization reads the exact started Run before
+                    # the task continuation can reuse the validated row facts.
+                    request = trace.steps[0]
+                    assert request['phase'] == 'publisher-request', request
+                    assert request['counts'].get('returnedRunRows', 0) == 1, request
                 for step in trace.steps:
                     assert step['counts'].get('historyScans', 0) == 0, step
                     assert step['counts'].get('unrelatedRunRows', 0) == 0, step
                     assert step['counts'].get('unrelatedTaskRows', 0) == 0, step
                     assert step['counts'].get('unrelatedEffectRows', 0) == 0, step
                     assert step['counts'].get('changedTargetRows', 0) == 0, step
-                    assert step['counts'].get('returnedRunRows', 0) > 0, step
+                    run_rows = step['counts'].get('returnedRunRows', 0)
+                    if not production_quantum:
+                        assert run_rows > 0, step
+                    elif step['phase'] in ('select', 'drive'):
+                        assert run_rows == 0, step
     except BaseException as error:
         primary = error
         failures = []

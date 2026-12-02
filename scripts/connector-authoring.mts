@@ -7,7 +7,7 @@ import {checkHostBundle, renderHostInstallations} from './connector-host-bundle-
 import {createRequire} from 'node:module';
 import {releaseVersion} from './release-version.mjs';
 
-type ReadValidator = typeof import('../packages/local-node/connector-authoring.mjs').validateRestReadDeclaration;
+type ReadValidator = typeof import('../packages/local-node/connector-authoring.d.ts').validateRestReadDeclaration;
 type ProjectOptions = {hostPackageVersion?: string; authorRoot?: string};
 type WriteOptions = {definitionPath: string; outputRoot: string; check?: boolean; installedToolkit?: boolean};
 

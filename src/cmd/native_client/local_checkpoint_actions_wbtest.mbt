@@ -63,7 +63,7 @@ test "public Checkpoint flags select only original inspection before resolution 
 }
 
 ///|
-test "configured Checkpoint decisions reach the selected Project operator root" {
+test "configured Checkpoint decisions require the original Project operator supplier" {
   for operation in ["approve", "reject"] {
     let configured = [
       "--mode", "local", "--config-root", "relative-operator", "--config-file", "operator.json",
@@ -71,7 +71,10 @@ test "configured Checkpoint decisions reach the selected Project operator root" 
     for
       (selection, expected) in [
         ([], "LocalOperationUnavailable"),
-        (["--config", "actql.config.json"], "LocalConfigurationRootUntrusted"),
+        (
+          ["--config", "actql.config.json"],
+          "ExplicitLocalConfigurationRequiresOriginalSupplier",
+        ),
         (
           ["--config", "actql.config.json", "--state-dir", "/other/host"],
           "ConflictingLocalInstallationSelection",

@@ -1,4 +1,4 @@
-// Capture the actual startup facility at the Request Journal's module initialization.
+// Capture the actual startup facility before either Request Journal opens.
 import {DatabaseSync, StatementSync} from 'node:sqlite';
 import {realpathSync} from 'node:fs';
 import * as facilityFs from 'node:fs';
@@ -8,7 +8,7 @@ import {types as utilTypes} from 'node:util';
 import facilityFields from './host-journal-facility-fields.cjs';
 import {fail} from './client-request-journal-sql.mjs';
 
-export function captureOriginalClientRequestJournalFacility() {
+function captureOriginalClientRequestJournalFacility() {
   const facilityDescriptor = Object.getOwnPropertyDescriptor;
   const facilityRealpath = realpathSync;
   const facilityNativeRealpath: typeof realpathSync.native | undefined = facilityDescriptor(facilityRealpath, 'native')?.value;
@@ -91,3 +91,5 @@ export function captureOriginalClientRequestJournalFacility() {
 
   return {facilityNativeRealpath, facilityRealpath, nativePathOptions, assertOriginalClientRequestJournalFacilityCurrent};
 }
+
+export const originalClientRequestJournalFacility = Object.freeze(captureOriginalClientRequestJournalFacility());

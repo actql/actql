@@ -7,7 +7,7 @@ import type { BinaryLike } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import type { TranspileOutput, TranspileOptions } from 'typescript';
-import {checkProofRunnerExtension} from './proof-runner-extension.mjs';
+import {checkCurrentSessionProofRunner, checkProofRunnerExtension, proofRunnerFiles} from './proof-runner-extension.mjs';
 import type {ProofRunnerExtension} from './proof-runner-extension.mjs';
 
 type AuthoredInputs = { entries: { has(path: string): boolean }; read(path: string): Buffer };
@@ -35,22 +35,99 @@ export const resourceRuntime = 'adapters/host-node/ordinary-node-resource-runtim
 export const resourceOriginal = 'adapters/host-node/ordinary-node-resource-runtime.cts';
 const inventoryTypeScriptStems = ['inventory', 'proof-runner-extension'];
 const sessionTypeScriptStems = [
+  'proofs/bounded-session/action-inputs',
+  'proofs/bounded-session/action-inputs.test',
+  'proofs/bounded-session/check',
+  'proofs/bounded-session/mutations',
+  'proofs/bounded-session/evidence',
+  'proofs/bounded-session/evidence.test',
   'proofs/bounded-session/mutation-command',
   'proofs/bounded-session/mutation-detection.test',
   'proofs/bounded-session/mutation-command.test',
+  'proofs/bounded-session/setup-lean',
   'proofs/bounded-session/native-command',
   'proofs/bounded-session/native-command.test',
+  'proofs/bounded-session/proof-command',
+  'proofs/bounded-session/proof-command.test',
+  'proofs/bounded-session/proof-command-lean.test',
 ];
 const pipelineTypeScriptStems = [
-  'proof-parts', 'execution-names', 'execution-names.test',
+  'fixed-js-replay', 'fixed-js-replay.test', 'fixtures/fixed-js-original', 'fixed-js-tamper',
+  'pristine-replay', 'pristine-replay.test',
+  'audit',
+  'audit-batch.test',
+  'audit-target-regression',
+  'mutation-actions',
+  'mutation-actions.test',
+  'mutation-action-archive',
+  'mutation-action-archive.test',
+  'mutation-action-final',
+  'fixtures/audit-batch-driver',
+  'fixtures/mutation-action-sample',
+  'fixtures/mutation-driver', 'mutation-parts', 'mutation-parts.test', 'mutations', 'mutations.test',
+  'proof-parts', 'proof-parts.test', 'execution-names', 'execution-names.test',
   'workspaces', 'workspaces.test', 'fixtures/execution-driver',
   'execute', 'execute.test', 'execution-original', 'executor-close.test', 'fixture', 'fixture.test',
-  'inventory.test', 'current-source.test', 'proof-runner-extension.test', ...inventoryTypeScriptStems,
+  'inventory.test', 'current-source.test', 'proof-runner-extension.test', 'extension.test', ...inventoryTypeScriptStems,
   'capacity/backing/maps', 'capacity/backing/model', 'capacity/backing/native-array',
+  'capacity/backing/check', 'capacity/backing/core-probe', 'capacity/backing/core-probe.test',
+  'ci-parts',
+  'ci-parts.test',
+  'ci-artifacts.test',
+  'capacity/artifact-digests.test',
+  'capacity/audit',
+  'capacity/parent-control/audit',
+  'capacity/parent-control/current-audit',
+  'capacity/parent-control/custody',
+  'capacity/parent-control/regression',
+  'capacity/regression-worker',
+  'capacity/semantic-audit.fixture',
+  'capacity/semantic-audit.test',
+  'capacity-orchestration.test',
+  'capacity/restored',
+  'capacity/run',
+  'fixtures/capacity-driver',
+  'run',
+  'capacity/parts',
+  'capacity/parts.test',
   'capacity/backing/native-extent', 'capacity/backing/parent-layout', 'capacity/backing/pipeline',
   'capacity/backing/source', 'capacity/census', 'capacity/check', 'capacity/model', 'engine',
   'capacity.test', 'capacity/backing/observer-install.test', 'capacity/instrument',
   'capacity/parent-audit-order.test', 'capacity/restored-owner.test', 'driver-retirement-source-witness.test',
+  'capacity/parent-control/driver-retirement-compilation',
+  'capacity/backing/parent-bounds.test',
+  'capacity/parent-control/current-chain.synthetic.fixture',
+  'capacity/parent-control/current-inspect',
+  'capacity/parent-control/check',
+  'capacity/parent-control/current-overlay',
+  'capacity/parent-control/driver-retirement-source',
+  'capacity/parent-control/snapshot-custody.test',
+  'capacity/parent-control/provider-construction',
+  'capacity/backing/parent-overlay.test',
+  'capacity/parent-control/current-diagnostic',
+  'capacity/parent-control/current-seal',
+  'capacity/parent-control/custody-check',
+  'capacity/parent-control/custody-run',
+  'capacity/parent-control/run',
+  'fixtures/parent-audit-order',
+  'capacity/audit-target-regression',
+  'capacity/parent-control/driver-retirement-consumer',
+  'capacity/parent-control/driver-retirement-diagnostic',
+  'capacity/parent-control/driver-retirement-inspect',
+  'capacity/parent-control/driver-retirement-overlay',
+  'capacity/parent-control/driver-retirement.test',
+  'capacity/parent-control/holding-custody-inspect',
+  'capacity/parent-control/holding-custody-overlay',
+  'capacity/parent-control/holding-custody-source',
+  'capacity/parent-control/holding-custody.test',
+  'capacity/parent-control/preparation-custody.test',
+  'capacity/parent-control/provider-callback-code.test',
+  'capacity/parent-control/provider-construction-current-review.test',
+  'custody.test',
+  'provider-construction-current.test',
+  'provider-construction.test',
+  'capacity/parent-control/bounds',
+  'capacity/parent-control/chain-source.test',
   'derive', 'distinct', 'filter', 'registry', 'rename', 'select', 'sort', 'take',
   'exploration-impact', 'corpus.test',
   'corpus',
@@ -63,6 +140,7 @@ const pipelineTypeScriptStems = [
   'capacity/instrument.test', 'sites',
   'capacity/regression-workers', 'capacity/regression-workers.test',
   'capacity/regression-inputs',
+  'capacity/regression-fixtures', 'capacity/regression-fixtures.test',
   'mismatch',
   'distinct-mutations',
   'rename-mutations',
@@ -73,6 +151,25 @@ const pipelineTypeScriptStems = [
   'evidence.test',
   'ci-artifacts', 'evidence-reader',
   'capacity/parent-control/native-code-disassembly',
+  'capacity/parent-control/parent-reference-arm64',
+  'capacity/parent-control/parent-reference-arm64.test',
+  'capacity/parent-control/parent-capture-arm64',
+  'capacity/parent-control/parent-capture-arm64.test',
+  'capacity/parent-control/parent-reference-sites',
+  'capacity/parent-control/parent-reference-sites.test',
+  'capacity/parent-control/parent-capture-sites',
+  'capacity/parent-control/parent-capture-sites.test',
+  'capacity/parent-control/parent-reference-code',
+  'capacity/parent-control/provider-callback-code',
+  'capacity/parent-control/provider-callback-x64',
+  'capacity/parent-control/provider-callback-x64.test',
+  'capacity/parent-control/chain-source',
+  'capacity/parent-control/preparation-arrays',
+  'capacity/parent-control/preparation-arrays.test',
+  'capacity/parent-control/provider-construction-source-review',
+  'capacity/parent-control/provider-construction-current-review',
+  'capacity/parent-control/provider-construction-adopted-review',
+  'fixtures/retained-construction-source',
   'capacity/parent-control/native-code-disassembly.test',
   'capacity/parent-control/native-code-inspection',
   'capacity/parent-control/native-code-inspection.test',
@@ -90,15 +187,27 @@ const pipelineStem = (name: string) => `proofs/relation-pipeline/${name}`;
 const snapshotTypeScriptStems = [
   ...pipelineTypeScriptStems.map(pipelineStem),
   'proofs/bounded-session/proof-check.test',
+  'proofs/bounded-session/run',
+  'proofs/relation-chain/run',
+  'proofs/relation-capacity/run',
+  'proofs/relation-capacity/repro-delayed-stop',
+  'proofs/relation-capacity/mutations',
+  'proofs/relation-chain/mutations',
   ...sessionTypeScriptStems,
   'proofs/relation-chain/mutation-retirement.test',
   'proofs/relation-chain/mutation-retirement',
   'proofs/relation-capacity/model',
+  'proofs/relation-capacity/check',
   'proofs/relation-capacity/model.test',
   'proofs/relation-capacity/proof-check.test',
   'proofs/relation-chain/proof-check.test',
   'proofs/relation-chain/retirement-proof-check.test',
   'proofs/relation-chain/retirement-evidence',
+  'proofs/relation-chain/evidence',
+  'proofs/relation-capacity/evidence',
+  'proofs/relation-chain/evidence.test',
+  'proofs/relation-capacity/evidence.test',
+  ...proofRunnerFiles.filter(path => path.startsWith('proofs/relation-chain/')).map(path => path.slice(0, -4)),
 ];
 function selectedPipelineTypeScript(has: AuthoredInputs['entries']['has'], scope: EmitScope = 'pipeline') {
   const stems = scope === 'inventory'
@@ -286,13 +395,13 @@ export function checkBaseline(root: string, {read = path => readFileSync(join(ro
   assert.equal(hash(blob(baseline.revision, checker)), extension.priorDigest, 'Changed historical checker bytes');
   for (const [path, expected] of Object.entries(extension.files)) {
     assert.equal(hash(blob(extension.revision, path)), expected, 'Unrelated model extension history');
-    const currentExpected = path === checker && baseline.runnerExtension
-      ? baseline.runnerExtension.files[checker] : expected;
-    assert.equal(hash(read(path)), currentExpected, `Changed reviewed model extension: ${path}`);
+    if (path !== checker || !baseline.runnerExtension)
+      assert.equal(hash(read(path)), expected, `Changed reviewed model extension: ${path}`);
   }
   for (const [path, expected] of Object.entries(baseline.unchangedCommon)) {
     assert.equal(hash(blob(baseline.revision, path)), expected, `Changed original common model history: ${path}`);
-    if (path !== checker && hash(read(path)) !== expected) throw new Error(`Changed common proof/history: ${path}`);
+    if (path === 'proofs/bounded-session/check.mjs') checkCurrentSessionProofRunner(expected, read);
+    else if (path !== checker && hash(read(path)) !== expected) throw new Error(`Changed common proof/history: ${path}`);
   }
   if (baseline.runnerExtension) checkProofRunnerExtension(root, baseline.runnerExtension, read);
   for (const item of baseline.existingGroup) {

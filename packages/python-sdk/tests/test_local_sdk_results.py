@@ -399,8 +399,10 @@ class SDKResultAssemblyTests(unittest.TestCase):
             original = core.drive_task_step
             def mutate(task, quantum):
                 result = original(task, quantum)
-                store._connection.execute('INSERT INTO core_bytes(key,generation,payload) VALUES(?,0,?)',
-                    (store.namespaced_key('client_local_settings', 'unexpected'), b'{}'))
+                changed = store._connection.execute(
+                    'INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?, ?, 0, ?)',
+                    ('client_local_settings', 'unexpected', b'{}'))
+                self.assertEqual(changed.rowcount, 1)
                 return result
             with patch.object(core, 'drive_task_step', side_effect=mutate), \
                     patch.object(core, 'close_task', return_value=False):

@@ -13,13 +13,12 @@ import type {IncomingMessage, ServerResponse, Server} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import type {Client, ClientError, SubmissionLookup} from '@actql/sdk';
 import type * as Sdk from '@actql/sdk';
-import type * as NodeClient from '@actql/node';
 import type {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 
 type Workspace = 'A' | 'B';
 type WorkspacePorts = {
   directory: string; sdk: Pick<typeof Sdk, 'connect' | 'getSubmissionInput'>;
-  node: Pick<typeof NodeClient, 'connect'>; openHost: typeof openInstalledRemoteHttpHost;
+  node: {connect(connectionString: string): Promise<Client>}; openHost: typeof openInstalledRemoteHttpHost;
   loopbackHttp?: boolean; address?: string;
 };
 type Host = Awaited<ReturnType<typeof openInstalledRemoteHttpHost>>;

@@ -324,18 +324,13 @@ pub fn client_node_values_submission_originals(
   (String, Double, Double)?,
   String,
   String,
+  (String, String)?,
 ) {
   let (snapshot, run) = @publication_host.client_local_node_values_submission_originals(
     original,
   )
   let retained = @publication_host.client_saved_submission_record(snapshot)
-  let phase = if retained.run_admission is Some(_) {
-    "ready"
-  } else if retained.preparation_problem is Some(_) {
-    "preparation_failed"
-  } else {
-    "preparing"
-  }
+  let phase = @publication_host.client_saved_submission_public_phase(snapshot)
   let revision = @publication_host.client_journal_physical_split_word64(
     @publication_host.client_saved_submission_revision(snapshot).reinterpret_as_uint64(),
   )
@@ -352,7 +347,55 @@ pub fn client_node_values_submission_originals(
     }),
     phase,
     @publication_host.client_submitted_intent_cid(retained.intent),
+    retained.preparation_problem,
   )
+}
+
+///|
+/// Project the failure mutation for a Preparing intent from the current Write.
+#export_name("clientPrepareNodeValuesPreparationFailure")
+pub fn client_prepare_node_values_preparation_failure(
+  observed : @publication_host.ClientLocalNodeValuesSubmission,
+  intent : @publication_host.ClientSubmittedIntent,
+  code : String,
+  classification : String,
+  fund : (Int, Int, Int) -> Bool,
+) -> Result[(String, String, Double, Double, Bytes), String] {
+  let (snapshot, run) = @publication_host.client_local_node_values_submission_originals(
+    observed,
+  )
+  if run is Some(_) {
+    return Err("ClientSubmittedIntentCustodyLost")
+  }
+  let body = @publication_host.client_saved_submission_preparation_failure_body(
+    snapshot,
+    intent,
+    (code, classification),
+    before_construction=Some((bytes, nodes, depth) => {
+      if fund(bytes, nodes, depth) {
+        Ok(())
+      } else {
+        Err(@publication_host.CapacityExceeded)
+      }
+    }),
+  ).map_err(_ => "ClientSubmittedIntentCustodyLost")
+  let row = @publication_host.client_saved_submission_row(snapshot)
+  let words = @publication_host.client_journal_physical_split_word64(
+    row.revision.reinterpret_as_uint64(),
+  )
+  let record = @publication_host.client_saved_submission_record(snapshot)
+  let (target, _) = @publication_host.client_local_node_values_preparing_point(
+    record.reference,
+  )
+  body.map(bytes => {
+    (
+      target.namespace_name,
+      row.key,
+      words.low.to_double(),
+      words.high.to_double(),
+      bytes,
+    )
+  })
 }
 
 ///|

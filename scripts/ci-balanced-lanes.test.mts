@@ -179,6 +179,8 @@ test('portable and Native packed parts preserve both original complete campaigns
   assert.equal(controls.length, 1);
   const controlSource = [...selection.map(value => value.node), controls[0]].map(node => source.slice(node.start, node.end)).join('\n');
   const expectedControls = ['--test', 'scripts/analytic-offset-profiles.test.mjs',
+    'scripts/boolean-cast-source-input.test.mjs', 'scripts/analytic-output-scope-source-input.test.mjs',
+    'scripts/optional-output-as-source-input.test.mjs',
     'scripts/distinct-join-order-source-input.test.mjs', 'scripts/graph-difference-source-input.test.mjs',
     'scripts/graph-relation-join-source-input.test.mjs', 'scripts/public-query-profiles.test.mjs',
     'scripts/packed-query-transports.test.mjs', 'scripts/graph-argument-check.test.mjs',
