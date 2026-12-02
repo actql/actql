@@ -83,15 +83,20 @@ fn prepare_ordered_node_artifact(
   let mut bytes = limits.max_body_bytes
   let mut nodes = limits.max_body_nodes
   for source in [true, false] {
-    let text = try {
+    let document = try {
       let out = @encode.writer(bytes, nodes, limits.max_body_depth)
       emit_ordered_fragment_step(params, source, out)
-      @encode.finish(out)
+      @encode.finish_document(out)
     } catch {
       _ => return Err(OutputLimit)
     }
     let artifact = match
-      canonicalize_generated_artifact(text, bytes, nodes, limits.max_body_depth) {
+      canonicalize_generated_artifact(
+        document,
+        bytes,
+        nodes,
+        limits.max_body_depth,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }

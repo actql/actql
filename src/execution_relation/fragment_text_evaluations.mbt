@@ -360,7 +360,7 @@ fn prepare_fragment_evaluations(
         @encode.end_object(out)
         match
           canonicalize_generated_artifact(
-            @encode.finish(out),
+            @encode.finish_document(out),
             bytes,
             nodes,
             max_depth,

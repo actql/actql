@@ -74,20 +74,20 @@ fn prepare_fragment_candidate(
     limits.max_body_depth < 0 {
     return Err(InvalidLimits)
   }
-  let text = try {
+  let document = try {
     let out = @encode.writer(
       limits.max_body_bytes,
       limits.max_body_nodes,
       limits.max_body_depth,
     )
     emit_fragment_candidate_body(material, limits, None, out)
-    @encode.finish(out)
+    @encode.finish_document(out)
   } catch {
     _ => return Err(OutputLimit)
   }
   let artifact = match
     canonicalize_generated_artifact(
-      text,
+      document,
       limits.max_body_bytes,
       limits.max_body_nodes,
       limits.max_body_depth,

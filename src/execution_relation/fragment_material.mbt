@@ -100,19 +100,19 @@ fn prepare_fragment_material(
       Some(binding)
     }
   }
-  let graph_text = try {
+  let graph_document = try {
     let out = @encode.writer(bytes, nodes, budget.max_body_depth)
     match binding {
       None => @lower.emit_fragment_machine_pipeline(pipeline, out)
       Some(binding) => emit_ordered_machine_pipeline(binding.node, out)
     }
-    @encode.finish(out)
+    @encode.finish_document(out)
   } catch {
     _ => return Err(Budget)
   }
   let graph = match
     canonicalize_generated_artifact(
-      graph_text,
+      graph_document,
       bytes,
       nodes,
       budget.max_body_depth,

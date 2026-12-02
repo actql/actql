@@ -30,15 +30,15 @@ fn prepare_root_artifact(
   }
   // Only our own bounded encoder output enters this codec adapter. The
   // temporary JSON is not used to resolve source, types, references or demand.
-  let text = try {
+  let document = try {
     let out = @encode.writer(max_bytes, max_nodes, max_depth)
     @lower.emit_root_evidence(evidence, out)
-    @encode.finish(out)
+    @encode.finish_document(out)
   } catch {
     _ => return Err(OutputLimit)
   }
   let artifact = match
-    canonicalize_generated_artifact(text, max_bytes, max_nodes, max_depth) {
+    canonicalize_generated_artifact(document, max_bytes, max_nodes, max_depth) {
     Ok(artifact) => artifact
     Err(issue) => return Err(issue)
   }
@@ -63,12 +63,13 @@ priv struct GeneratedArtifact {
 /// Private adapter for bounded output of our typed emitters only. Never an
 /// admission API for caller-supplied JSON or a replacement semantic checker.
 fn canonicalize_generated_artifact(
-  text : String,
+  document : @encode.EncodedDocument,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[GeneratedArtifact, RootArtifactIssue] {
-  let json = parse_generated_with_depth(text, max_depth) catch {
+  // The writer already enforced depth while constructing this document.
+  let json = @json.parse(@encode.document_text(document)) catch {
     _ => return Err(GeneratedDecodeFailure)
   }
   // UTF-16 units of strings/keys cannot exceed the already bounded UTF-8 JSON
@@ -92,17 +93,4 @@ fn canonicalize_generated_artifact(
     _ => return Err(OutputLimit)
   }
   Ok({ value, cid: "sha256:" + usage.0, bytes: usage.1, nodes: usage.2, })
-}
-
-///|
-/// Pinned core 0.10.12 exposes depth control only through this deprecated label.
-/// Omitting it silently substitutes 1024 for the caller's bounded depth, both
-/// weakening smaller limits and rejecting larger ones. Keep the exception local
-/// to this call until the shared codec provides an equivalent bounded adapter.
-#warnings("-deprecated")
-fn parse_generated_with_depth(
-  text : String,
-  max_depth : Int32,
-) -> Json raise @json.ParseError {
-  @json.parse(text, max_nesting_depth=max_depth)
 }
