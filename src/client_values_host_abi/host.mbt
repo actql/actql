@@ -252,8 +252,14 @@ pub fn client_values_host_task_compiled_plan_wire(
 #export_name("clientValuesHostTaskResultNames")
 pub fn client_values_host_task_result_names(
   value : @host.ClientTaskCompilation,
-) -> Array[String] {
-  @host.client_task_compilation_result_names(value)
+) -> FixedArray[String] {
+  let names = value.result_names
+  let length = names.length()
+  let copied = FixedArray::make(length, "")
+  for index in 0..<length {
+    copied[index] = names[index]
+  }
+  copied
 }
 
 ///|
