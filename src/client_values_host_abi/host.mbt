@@ -481,7 +481,7 @@ pub fn client_values_host_task_result_schema(
 #export_name("clientValuesHostTaskExecutionShape")
 pub fn client_values_host_task_execution_shape(
   prepared : @host.PreparedClientProgram,
-) -> Array[Int] {
+) -> FixedArray[Int] {
   let graph = @host.prepared_client_graph(prepared)
   [@strategy.graph_task_count(graph), @strategy.graph_captured_prefix(graph)]
 }
