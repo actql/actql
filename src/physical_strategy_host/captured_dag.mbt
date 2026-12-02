@@ -1951,7 +1951,19 @@ pub fn captured_next_managed_producer(run : CapturedDAG) -> Int? {
 /// Run cleanup; finishing a Compute consumer does not finish that obligation.
 /// This is exact graph liveness, not GC or permission to discard a sink.
 pub fn captured_releasable_managed_producers(run : CapturedDAG) -> Array[Int] {
-  let released = []
+  captured_releasable_managed_producers_into(
+    run, () => [], (released, producer) => released.push(producer),
+  )
+}
+
+///|
+/// Append the same ordered release selection directly to the caller's collector.
+pub fn[T] captured_releasable_managed_producers_into(
+  run : CapturedDAG,
+  make : () -> T,
+  append : (T, Int) -> Unit,
+) -> T {
+  let released = make()
   for producer in 1..<run.done.length() {
     if !run.done[producer] ||
       !run.lifetimes[producer].live ||
@@ -1974,7 +1986,7 @@ pub fn captured_releasable_managed_producers(run : CapturedDAG) -> Array[Int] {
       }
     }
     if has_consumer && !needed {
-      released.push(producer)
+      append(released, producer)
     }
   }
   released
