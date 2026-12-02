@@ -98,7 +98,7 @@ test('generated bounded evidence stays tied to reviewed source inputs without a 
 
 const vector: {body: string; cid: string; evidence_cid: string;
   exact_difference_cid: string; evidence_bytes: number} = JSON.parse(readFileSync(
-  'reviews/2026-10-12-d-native-local-expiry-1701/scalar-runtime-pair-vector.json', 'utf8'));
+  'scripts/fixtures/local-run-policy/scalar-runtime-pair-vector.json', 'utf8'));
 test('independent Python full-body oracle agrees with bounded source evidence identity', async () => {
   const {machineCid} = await import('./actql-spec-family.mjs');
   const evidence = scalarPairEvidence();

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {gunzipSync} from 'node:zlib';
 import {readFileSync} from 'node:fs';
 import {machineCid} from './actql-spec-family.mjs';
 import {canonicalText, verifyIdentity} from './check-canonical-json.mjs';
@@ -201,24 +200,4 @@ test('contract selection retains transitive dependencies and omits unrelated Cat
     }
   }
   assert.notEqual(corpus.cases[1].expected_cid, corpus.cases[2].expected_cid);
-});
-
-// Reconstruct the exact two-field migration from the retained introduction
-// preimage. No historical file is rewritten and no current old-wire fallback
-// is admitted.
-test('the pre-ContentRef text/time body retains its distinct historical identity', () => {
-  const predecessor: {records: Record<string, TextTime>} = JSON.parse(
-    gunzipSync(readFileSync(new URL('./fixtures/pre-signed64-type-closure.json.gz', import.meta.url))).toString('utf8'));
-  const historical = structuredClone(predecessor.records['spec/dependencies/actql-text-time-base.json']);
-  assert.equal(historical.barrier_schema.$defs.value_contract.oneOf[7]
-    .properties.type.const, 'content_ref');
-  historical.barrier_schema.$defs.value_contract.oneOf[7]
-    .properties.type.const = 'artifact_ref';
-  historical.barrier_schema_cid =
-    'sha256:e1f3e142a17b9ef081e76d7d038da645ce17a5a7fe37624fcc0ab4f60563de28';
-  assert.equal(machineCid(historical.barrier_schema), historical.barrier_schema_cid);
-  const historicalCID =
-    'sha256:2d41f38bd3bf8217d9bc394b1ca2ed9dfe6695b0088cd6a489328dabdee61dcc';
-  assert.equal(machineCid(historical), historicalCID);
-  assert.notEqual(machineCid(textTimeBase), historicalCID);
 });

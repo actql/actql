@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-const base=new URL('../reviews/2026-10-13-ranked-snapshot-control/',import.meta.url);
+const base=new URL('./fixtures/ranked-snapshot-control/',import.meta.url);
 type Json = null | boolean | number | string | Json[] | {[key: string]: Json};
 type Score = {id: number; score: number};
 type Snapshots = {cid: string; body: {score_contracts: {s: {

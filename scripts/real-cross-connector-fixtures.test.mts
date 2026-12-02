@@ -62,9 +62,8 @@ test('both public formats retain the independently authored SQL JOIN and post-Ef
   }
 });
 
-test('both physical entrypoints reject extra format selection before opening absent source or scope inputs', () => {
-  for (const entry of ['scripts/test-real-cross-connector-release.mjs',
-    'reviews/2026-10-15-real-cross-connector-installed/prepared-public.mjs']) {
+test('the physical entrypoint rejects extra format selection before opening absent source or scope inputs', () => {
+  for (const entry of ['scripts/test-real-cross-connector-release.mjs']) {
     const result = spawnSync(process.execPath, [resolve(root, entry), 'not-a-source',
       '/absent/rc', '/absent/python', '/absent/scope', '--format', 'json'],
     {cwd: root, encoding: 'utf8', timeout: 10000});

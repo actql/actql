@@ -18,7 +18,7 @@ import {createNearestCarrierPageDriver, installNearestCarrierFixture,
   nearestCarrierSchemaWires, nearestCarrierSchemaCids, nearestCarrierFactsWires,
   nearestCarrierFactsCids, nearestCarrierReadOperations}
   from './fixtures/nearest-carrier-installed-source.mjs';
-import {auditNearestCarrierTransport} from '../reviews/2026-10-14-nearest-carrier-release-matrix/public-audit.mjs';
+import {auditNearestCarrierTransport} from './release-nearest-carrier-public-audit.mjs';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';
 
 type RequestChanges = Omit<QueryFixturePage, 'resource' | 'columns' | 'requestWire' | 'operation'> &
@@ -187,9 +187,7 @@ test('independent audit rejects wrong rank, lost NULL/schema, extra Source reuse
 });
 test('normal release consumer and bounded recipes parse without loading the installed product', () => {
   for (const path of ['scripts/test-package-release-nearest-carrier.mjs',
-    'scripts/fixtures/packed-nearest-carrier.mjs',
-    'reviews/2026-10-14-nearest-carrier-release-matrix/prepared-checks.mjs',
-    'reviews/2026-10-14-nearest-carrier-release-matrix/prepared-release-public.mjs']) {
+    'scripts/fixtures/packed-nearest-carrier.mjs']) {
     const file = resolve(root, path);
     for (const match of readFileSync(file, 'utf8').matchAll(/^import\s+.*?\sfrom\s+(['"])(\.[^'"\r\n]+\.mjs)\1/gmu)) {
       assert.doesNotThrow(() => readFileSync(resolve(dirname(file), match[2])),

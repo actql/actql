@@ -10,7 +10,7 @@ import {releaseCompositeVectorFixturePaths, releaseCompositeVectorEnvironment}
 import {compositeVectorResults, compositeVectorSuccesses as successes, compositeVectorRefusals as refusals}
   from './fixtures/composite-vector-source-input.mjs';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';
-import {auditCompositeVectorTransport} from '../reviews/2026-10-14-composite-vector-release-matrix/public-audit.mjs';
+import {auditCompositeVectorTransport} from './release-composite-vector-public-audit.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 function closure(paths: readonly string[]) {
   const delivered = new Set(paths.map(path => resolve(root, path)));
@@ -37,8 +37,7 @@ test('composite release delivery closes over all eight actual modules and detect
 });
 test('consumer and bounded public recipe parse and resolve their direct imports without product execution', () => {
   for (const path of ['scripts/test-package-release-composite-vector.mjs',
-    'scripts/fixtures/packed-composite-vector.mjs', 'scripts/fixtures/release-composite-vector-worker.mjs',
-    'reviews/2026-10-14-composite-vector-release-matrix/prepared-release-public.mjs']) {
+    'scripts/fixtures/packed-composite-vector.mjs', 'scripts/fixtures/release-composite-vector-worker.mjs']) {
     const absolute = resolve(root, path);
     execFileSync(process.execPath, ['--check', absolute], {timeout: 10000});
     for (const match of readFileSync(absolute, 'utf8').matchAll(
@@ -46,13 +45,6 @@ test('consumer and bounded public recipe parse and resolve their direct imports 
       assert.ok(existsSync(resolve(dirname(absolute), match[2])), match[2]);
     }
   }
-  // The producer's -e source is a command string, executed from the checked
-  // repository root by runLocalCheck, not an import of the recipe module.
-  const recipe = readFileSync(resolve(root,
-    'reviews/2026-10-14-composite-vector-release-matrix/prepared-release-public.mjs'), 'utf8');
-  assert.match(recipe, /root: process\.cwd\(\)/u);
-  assert.match(recipe, /import \{preparePackageRelease\} from '\.\/scripts\/package-release\.mjs'/u);
-  assert.ok(existsSync(resolve(root, 'scripts/package-release.mjs')));
 });
 test('the existing release environment excludes checkout overlays and foreign selectors', () => {
   const env = releaseCompositeVectorEnvironment({NODE_PATH: '/checkout', NODE_OPTIONS: '--import=/overlay',

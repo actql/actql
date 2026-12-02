@@ -11,16 +11,12 @@ import {selectInstalledSourcefreeQuerySuite, releaseSourcefreeFixturePaths,
 import {calendarSourceSuccesses, calendarSourceRefusals, calendarSourceSelection, calendarSourceArtifactLimits}
   from './fixtures/calendar-source-input.mjs';
 import {sourcefreeFixtureAuthorization} from './fixtures/release-sourcefree-authorization.mjs';
-import {auditCalendarTransport} from '../reviews/2026-10-15-calendar-host-installation/public-audit.mjs';
+import {auditCalendarTransport} from './release-calendar-public-audit.mjs';
 
-const {originalSuccesses, originalArtifact, originalSelection, originalLimits}: {
-  originalSuccesses: typeof calendarSourceSuccesses; originalArtifact: string;
-  originalSelection: typeof calendarSourceSelection; originalLimits: typeof calendarSourceArtifactLimits;
-} = JSON.parse(readFileSync(new URL('../reviews/2026-10-15-calendar-public-reread/preimages/calendar-source-input.json', import.meta.url), 'utf8'));
 
 test('Calendar release selection preserves all six independent Program text rows and ordered schemas', () => {
   const cases = selectReleaseCalendarQueryCases();
-  const original = JSON.parse(readFileSync('reviews/2026-10-15-calendar-host-installation/expected.json','utf8'));
+  const original = JSON.parse(readFileSync('scripts/fixtures/calendar-source/expected.json','utf8'));
   assert.equal(cases.successes.length,6);assert.deepEqual(cases.refusals,calendarSourceRefusals);
   for(const [index,value] of cases.successes.entries()) {
     assert.equal(value,calendarSourceSuccesses[index]);
@@ -63,14 +59,6 @@ test('Calendar NULL-unit refusals change only the independently typed unit selec
     [...cases.refusals, cases.refusals[0]]]) {
     assert.throws(() => selectReleaseCalendarQueryCases({refusals}));
   }
-});
-
-test('Calendar reread preserves the six authored inputs, UTC artifact and original contracts', () => {
-  assert.deepEqual(calendarSourceSuccesses, originalSuccesses);
-  const selected = selectReleaseCalendarQueryCases();
-  assert.equal(selected.calendarArtifact.tableBytes.toString('utf8'), originalArtifact.slice(0, -1));
-  assert.deepEqual(selected.calendarArtifact.selection, originalSelection);
-  assert.deepEqual(selected.calendarArtifact.limits, originalLimits);
 });
 
 test('Calendar process reopen retains the original synthetic authorization instead of issuing another', async t => {

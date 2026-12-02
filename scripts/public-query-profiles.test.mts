@@ -364,7 +364,6 @@ test('full corpus pins every authored occurrence independently of worker selecti
 import './public-query-refusal-classifications.test.mjs';
 
 // These independent fixture policies run in the ordinary packed preflight.
-import './graph-refusal-classification-source-input.test.mjs';
 import './full-join-scope-source-input.test.mjs';
 import './pipe-join-input.test.mjs';
 

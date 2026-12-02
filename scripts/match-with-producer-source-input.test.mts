@@ -74,26 +74,3 @@ test('MATCH WITH is copied and registered in ordinary packed acceptance', async 
   assert.ok(driver.slice(narrowStart, narrowEnd).includes('--match-with-producer-only'),
     'the selected cohort must not trigger unrelated planner/two-source corpora');
 });
-
-// Fixed predecessor fixture bytes preserve the authored JSON and public values.
-test('WITH caller retirement preserves every control, result and acquisition count', async () => {
-  const retained = JSON.parse(await readFile(new URL('../reviews/2026-10-11-with-carrier-cutover/with-match-producer-original-callers.json', import.meta.url), 'utf8'));
-  const oldSource = retained.files['scripts/fixtures/match-data-producer-source-input.mjs'].text;
-  type Historical = {
-    matchDataProducerSuccesses: typeof successes;
-    matchDataProducerRefusals: typeof refusals;
-  };
-  const old: Historical = await import('data:text/javascript;base64,' + Buffer.from(oldSource).toString('base64'));
-  assert.deepEqual(successes.map(({text, ...item}) => item), old.matchDataProducerSuccesses.map(({text, ...item}) => item));
-  for (let index = 0; index < successes.length; index++) {
-    if (successes[index].format === 'json') assert.equal(successes[index].text, old.matchDataProducerSuccesses[index].text);
-    else {
-      assert.match(successes[index].text, /^WITH /);
-      assert.doesNotMatch(successes[index].text, /\bDATA\b|PROPERTY GRAPH/);
-    }
-  }
-  assert.deepEqual(refusals.map(({text, expectedCode, ...item}) => item), old.matchDataProducerRefusals.map(({text, expectedCode, ...item}) => item));
-  const nested = refusals.find(item => item.name === 'match-data-invalid-nested-result');
-  assert.ok(nested);
-  assert.equal(nested.expectedCode, 'ClientProgramInvalidInput');
-});

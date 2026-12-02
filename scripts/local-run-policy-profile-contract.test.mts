@@ -32,9 +32,9 @@ function readFixture<Value>(path: string): Value {
 }
 const schema = readFixture<Schema>('../spec/contracts/actql-local-run-policy-profile.schema.json');
 const vector = readFixture<{cid: string; canonical: string}>(
-  '../reviews/2026-10-12-d-native-local-expiry-1701/profile-vector.json');
+  './fixtures/local-run-policy/profile-vector.json');
 const readSchemaPath = '../spec/contracts/actql-native-local-result-read.schema.json';
-const readVectorPath = '../reviews/2026-10-12-d-native-local-expiry-1701/finite-read-selection-vector.json';
+const readVectorPath = './fixtures/local-run-policy/finite-read-selection-vector.json';
 // Test-only interpreter for this flat closed schema, following the existing
 // source-state schema tests. New unsupported keywords must fail explicitly.
 function valid(shape: Schema, value: unknown): boolean {
@@ -126,7 +126,7 @@ test('profile schema refuses extended lifetimes missing bindings and extra field
 test('independent original packet identity and closed shape retain original bindings', () => {
   const packetSchema = readFixture<Schema>('../spec/contracts/actql-local-run-policy-original.schema.json');
   const packet = readFixture<{cid: string; body: string}>(
-    '../reviews/2026-10-12-d-native-local-expiry-1701/original-packet-vector.json');
+    './fixtures/local-run-policy/original-packet-vector.json');
   assert.equal(packet.cid, 'sha256:24d9f490b5dbb2a3db3cf499badfb521fa7d4f0ce6806ef84e97b21e38639014');
   assert.equal('sha256:' + createHash('sha256').update(packet.body).digest('hex'), packet.cid);
   const body: Record<string, unknown> = JSON.parse(packet.body);

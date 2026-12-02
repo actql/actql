@@ -9,7 +9,7 @@ type ContractShape = {const: unknown}
 type UpgradeVector = {cid: string; body: string; finite_read: string; finite_read_cid: string; old_read: string};
 type InstalledRead = {native: {result_read: Record<string, unknown>}};
 
-const vector: UpgradeVector = JSON.parse(readFileSync(new URL('../reviews/2026-10-12-d-native-local-expiry-1701/upgrade-vector.json', import.meta.url), 'utf8'));
+const vector: UpgradeVector = JSON.parse(readFileSync(new URL('./fixtures/local-run-policy/upgrade-vector.json', import.meta.url), 'utf8'));
 const schema: Extract<ContractShape, {type: 'object'}> = JSON.parse(readFileSync(new URL('../spec/contracts/actql-local-run-policy-upgrade.schema.json', import.meta.url), 'utf8'));
 const body: Record<string, unknown> = JSON.parse(vector.body);
 const cid = (text: string) => 'sha256:' + createHash('sha256').update(text).digest('hex');

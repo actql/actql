@@ -34,8 +34,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /portability/**/*.d.mts
 /proofs/**/*.mjs
 /proofs/**/*.d.mts
-/reviews/**/*.mjs
-/reviews/**/*.d.mts
 /scripts/**/*.mjs
 /scripts/**/*.d.mts
 

@@ -15,7 +15,7 @@ from local_abi_declaration_fixture import original_byte_fixture_port
 ROOT = Path(__file__).resolve().parents[3]
 VECTOR = json.loads((ROOT / 'scripts/fixtures/python-local-sdk-read-selection.json').read_text())
 SCHEMA = json.loads((ROOT / 'spec/contracts/actql-local-sdk-result-read-selection.schema.json').read_text())
-PROFILE = json.loads((ROOT / 'reviews/2026-10-12-d-native-local-expiry-1701/profile-vector.json').read_text())
+PROFILE = json.loads((ROOT / 'scripts/fixtures/local-run-policy/profile-vector.json').read_text())
 
 
 class FiniteInstallationTests(unittest.TestCase):

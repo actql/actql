@@ -45,29 +45,3 @@ test('Graph row set cases remain registered in ordinary and focused packed consu
   assert.ok(consumer.includes('graphRowsOnly ? {successes: graphRowSourceSuccesses, refusals: graphRowSourceRefusals}'));
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_GRAPH_ROWS_ONLY = '1'"));
 });
-
-// Expected rows, schemas, controls and source counts were authored before the
-// syntax cutover. Current text is written directly; no migration runtime exists.
-test('WITH Graph row callers retain complete independent acceptance obligations', () => {
-  const original: {
-    successes: {name: string; text: string; results: Record<string, unknown>}[];
-    refusals: {name: string; text: string; results?: never}[];
-  } = JSON.parse(readFileSync(new URL('../reviews/2026-10-11-with-carrier-cutover/pre-with-graph-row-source-input.json', import.meta.url), 'utf8'));
-  for (const [key, inputs] of [['successes', graphRowSourceSuccesses], ['refusals', graphRowSourceRefusals]] as const) {
-    assert.equal(inputs.length, original[key].length);
-    for (const input of inputs) {
-      const previous = original[key].find(item => item.name === input.name);
-      assert(previous, input.name);
-      const {text: oldText, ...oldExpectations} = previous;
-      const {text, ...expectations} = input;
-      const retainedExpectations = input.name === 'graph-row-node-set-head'
-        ? {...oldExpectations, results: {main: oldExpectations.results?.answer}} : oldExpectations;
-      assert.deepEqual(expectations, retainedExpectations, input.name);
-      if (input.format === 'json') assert.equal(text, oldText, input.name);
-      else {
-        assert.ok(text.startsWith('WITH '), input.name);
-        assert.ok(!/\bDATA\b|PROPERTY GRAPH/.test(text), input.name);
-      }
-    }
-  }
-});

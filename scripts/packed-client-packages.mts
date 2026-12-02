@@ -77,11 +77,11 @@ function explicitTypeScriptInputs(repository: string) {
   const {include, files} = JSON.parse(readFileSync(configPath, 'utf8')) as {
     include?: string[]; files?: string[];
   };
-  const explicit = (include ?? []).filter(path => /^(?:proofs|reviews|benchmarks|examples)\//u.test(path));
+  const explicit = (include ?? []).filter(path => /^(?:proofs|benchmarks|examples)\//u.test(path));
   // Copy the compiler's concrete authored inputs without their surrounding
-  // proof, review, benchmark and example files or any prior compiler output.
+  // proof, benchmark and example files or any prior compiler output.
   for (const path of explicit) {
-    if (!/^(?:proofs|reviews|benchmarks|examples)\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.[mc]ts$/u.test(path) ||
+    if (!/^(?:proofs|benchmarks|examples)\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.[mc]ts$/u.test(path) ||
         path.split('/').some(part => part === '.' || part === '..')) {
       throw new TypeError(`Expected a concrete normal pack TypeScript source: ${path}`);
     }

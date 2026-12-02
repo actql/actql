@@ -14,7 +14,7 @@ import {nearestCarrierFixtureDirectory} from './fixtures/nearest-carrier-source-
 import {releaseNearestCarrierFixturePaths, releaseNearestCarrierEnvironment} from './release-nearest-carrier-fixtures.mjs';
 import {createTransportOwner, transportModes} from './fixtures/packed-query-transport-owner.mjs';
 import {selectReleaseNearestShorthandMatrix} from './release-nearest-shorthand-query-cases.mjs';
-import {auditNearestCarrierTransport} from '../reviews/2026-10-14-nearest-carrier-release-matrix/public-audit.mjs';
+import {auditNearestCarrierTransport} from './release-nearest-carrier-public-audit.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const [input, receiptPath, ...extra] = process.argv.slice(2);

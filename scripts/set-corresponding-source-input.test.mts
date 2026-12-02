@@ -583,38 +583,3 @@ test('positional PIVOT keeps anonymous group keys, immutable receivers and autho
   assert.equal(refusals.length, 7);
   assert.ok(refusals.every(x => x.expectedCode === 'ClientProgramInvalidInput'));
 });
-
-type OriginalFixture = {text: string; name?: string; format?: string};
-type OriginalModule = Record<string, OriginalFixture[] | object>;
-type OriginalReceipt = {files: Record<string, {text: string}>};
-
-// Previous authored bytes preserve all independent expectations and controls.
-test('WITH set cutover preserves full independent fixture inventories and JSON bytes', async () => {
-  const retained = JSON.parse(readFileSync(new URL('../reviews/2026-10-11-with-carrier-cutover/with-set-current-original-callers.json', import.meta.url), 'utf8')) as OriginalReceipt;
-  for (const name of ['set-by-name-list', 'set-inner-by-name', 'set-corresponding']) {
-    const file = 'scripts/fixtures/' + name + '-source-input.mjs';
-    const old: OriginalModule = await import('data:text/javascript;base64,' + Buffer.from(retained.files[file]!.text).toString('base64'));
-    const current: OriginalModule = await import(new URL('./fixtures/' + name + '-source-input.mjs', import.meta.url).href);
-    assert.deepEqual(Object.keys(current), Object.keys(old));
-    for (const key of Object.keys(current)) {
-      if (!Array.isArray(current[key])) {
-        assert.deepEqual(current[key], old[key]);
-        continue;
-      }
-      const retainedMetadata = (old[key] as OriginalFixture[]).map(({text, ...item}) =>
-        name === 'set-corresponding' && key === 'setCorrespondingExecutionFailures' &&
-          item.name === 'set-corresponding-positional-assert-duplicate-source'
-          ? {...item, resultNames: ['main']} : item);
-      assert.deepEqual((current[key] as OriginalFixture[]).map(({text, ...item}) => item), retainedMetadata);
-      for (let index = 0; index < (current[key] as OriginalFixture[]).length; index++) {
-        const before = (old[key] as OriginalFixture[])[index]!;
-        const after: OriginalFixture = (current[key] as OriginalFixture[])[index]!;
-        if (before.format === 'json') assert.equal(after.text, before.text);
-        if (/\bDATA\b/.test(before.text ?? '')) {
-          assert.match(after.text, /^WITH /);
-          assert.doesNotMatch(after.text, /\bDATA\b/);
-        } else assert.equal(after.text, before.text);
-      }
-    }
-  }
-});

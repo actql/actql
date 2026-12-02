@@ -22,7 +22,7 @@ type CalendarProfile = {
   }[];
 };
 const read = <Fixture,>(path: string): Fixture => JSON.parse(readFileSync(path, 'utf8')) as Fixture;
-const prefix = 'reviews/2026-10-13-frontend-calendar-source/';
+const prefix = 'scripts/fixtures/calendar-source/';
 const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
   : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(k => [k, canonical((value as Record<string, unknown>)[k])])) : value;
 const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
@@ -46,7 +46,7 @@ test('Calendar source controls retain independently hashed exact selected UTC ar
   assert.deepEqual(expected.bucketed.rows, expected.rows.map(row => ({...row,
     month: {start: '2000-01-01T00:00:00.000Z', end: '2000-02-01T00:00:00.000Z'}})));
   assert.deepEqual(expected.bucketed.columns, [...expected.columns,
-    {name: 'month', contract: {type: 'object', nullable: false,
+    {name: 'month', contract: {type: 'object', nullable: false, additional_properties: false,
       fields: {start: {type: 'timestamp', nullable: false}, end: {type: 'timestamp', nullable: false}}}}]);
 });
 

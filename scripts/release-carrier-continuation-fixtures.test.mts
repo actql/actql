@@ -19,7 +19,7 @@ import {createCarrierContinuationPageDriver, installCarrierContinuationFixture,
   from './fixtures/carrier-continuation-installed-source.mjs';
 import {createInstalledConnectorTable, installedConnectorForTable,
   loadInstalledConnectorModule} from '../adapters/host-node/installed-connectors.mjs';
-import {auditCarrierContinuationTransport} from '../reviews/2026-10-14-carrier-continuation-release-matrix/public-audit.mjs';
+import {auditCarrierContinuationTransport} from './release-carrier-continuation-public-audit.mjs';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';
 
 import type {QueryFixtureInstallation, QueryFixtureMoon, QueryFixtureObservations, QueryFixturePage}
@@ -148,9 +148,7 @@ test('carrier normal release delivers its complete nine-module closure and bound
   }
   assert.equal(seen.size, 9); assert.equal(delivered.size, 9);
   for (const path of ['scripts/test-package-release-carrier-continuation.mjs',
-    'scripts/fixtures/packed-carrier-continuation.mjs',
-    'reviews/2026-10-14-carrier-continuation-release-matrix/prepared-checks.mjs',
-    'reviews/2026-10-14-carrier-continuation-release-matrix/prepared-release-public.mjs']) {
+    'scripts/fixtures/packed-carrier-continuation.mjs']) {
     const file = resolve(root, path);
     for (const match of readFileSync(file, 'utf8').matchAll(/^import\s+.*?\sfrom\s+(['"])(\.[^'"\r\n]+\.mjs)\1/gmu)) {
       assert.doesNotThrow(() => readFileSync(resolve(dirname(file), match[2]!)),

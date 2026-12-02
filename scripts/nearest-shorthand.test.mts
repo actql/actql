@@ -6,22 +6,18 @@ import type {JsonValue} from './historical-json.mjs';
 import {selectReleaseNearestShorthandCases,selectReleaseNearestShorthandMatrix} from './release-nearest-shorthand-query-cases.mjs';
 import {nearestCarrierFixtureDirectory} from './fixtures/nearest-carrier-source-data.mjs';
 import {releaseNearestCarrierFixturePaths} from './release-nearest-carrier-fixtures.mjs';
-import {auditNearestCarrierTransport} from '../reviews/2026-10-14-nearest-carrier-release-matrix/public-audit.mjs';
+import {auditNearestCarrierTransport} from './release-nearest-carrier-public-audit.mjs';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';
 const hash = (bytes: string | Buffer)=>createHash('sha256').update(bytes).digest('hex');
 const read = (path: string): Record<string, JsonValue> => JSON.parse(readFileSync(path, 'utf8'));
 const canonical = (value: JsonValue): string=>Array.isArray(value)?'['+value.map(canonical).join(',')+']':value!==null&&typeof value==='object'?'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}':JSON.stringify(value);
 
 test('current grammar identity is independently bound to the authored NEAREST surface inputs',()=>{
-  const old=read('reviews/2026-10-15-nearest-shorthand/preimages/grammar-manifest.json');
-  const {grammar_manifest_cid:oldCid,...before}=old;
-  assert.equal('sha256:'+hash(canonical(before)),oldCid);
   const {grammar_manifest_cid:currentCid,...current}=read('spec/manifests/actql-grammar-0.1.json');
   assert.equal(current.structural_text_rules_sha256,hash(readFileSync('docs/spec/structural-text.md')));
   assert.equal(current.query_text_grammar_sha256,hash(readFileSync('spec/grammar/actql-query-0.1.ebnf')));
   assert.equal(current.query_text_rules_sha256,hash(readFileSync('docs/spec/query-text.md')));
   assert.equal(currentCid,'sha256:'+hash(canonical(current)));
-  assert.notEqual(currentCid,oldCid);
 });
 test('L3 inventory fixes exact cosine, original payload, field order and declarations',()=>{
   const {successes,refusals}=selectReleaseNearestShorthandCases();

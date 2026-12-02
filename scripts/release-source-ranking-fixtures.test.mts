@@ -9,7 +9,7 @@ import {releaseSourceRankingFixturePaths, releaseSourceRankingEnvironment} from 
 import {sourceRankingPublicSuccesses as successes, sourceRankingPublicRefusals as refusals}
   from './fixtures/source-ranking-public-input.mjs';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';
-import {auditSourceRankingTransport} from '../reviews/2026-10-14-source-ranking-public-controls/public-audit.mjs';
+import {auditSourceRankingTransport} from './release-source-ranking-public-audit.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 function closure(paths: readonly string[]) {
   const delivered = new Set(paths.map(path => resolve(root, path)));
@@ -37,8 +37,7 @@ test('missing score supplier is detected before a consumer can run', () => {
 });
 test('prepared normal four-package entry parses without any product or worker execution', () => {
   for (const path of ['scripts/test-package-release-source-ranking.mjs',
-    'scripts/fixtures/release-source-ranking-worker.mjs', 'scripts/fixtures/packed-source-ranking.mjs',
-    'reviews/2026-10-14-source-ranking-public-controls/prepared-release-public.mjs']) {
+    'scripts/fixtures/release-source-ranking-worker.mjs', 'scripts/fixtures/packed-source-ranking.mjs']) {
     execFileSync(process.execPath, ['--check', resolve(root, path)], {timeout: 10000});
   }
 });

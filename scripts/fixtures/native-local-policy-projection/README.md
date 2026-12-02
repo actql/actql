@@ -15,8 +15,6 @@ component decoder evidence; it is not an installed Native reproduction.
 
 The original consumer/custody remains untouched at
 `/private/tmp/actql-d-cli-empty-consumer-109564ef9a4f8241096292843b875d4c81fbb6f3`.
-The public acceptance receipt and its retained immutable inputs remain in
-workspace `reviews/2026-10-10-d-native-local-cli/installed-cli-candidate-109564ef9a4f8241096292843b875d4c81fbb6f3`.
 
 The projection keeps the complete 64-KiB Source intake and its node/depth
 limits. It borrows the original nodes/spans for the policy metadata and sends

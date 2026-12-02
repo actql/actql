@@ -13,7 +13,7 @@ import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
 import {releaseCompositeVectorFixturePaths, releaseCompositeVectorEnvironment} from './release-composite-vector-fixtures.mjs';
 import {createTransportOwner, transportModes} from './fixtures/packed-query-transport-owner.mjs';
-import {auditCompositeVectorTransport} from '../reviews/2026-10-14-composite-vector-release-matrix/public-audit.mjs';
+import {auditCompositeVectorTransport} from './release-composite-vector-public-audit.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const [input, receiptPath, ...extra] = process.argv.slice(2);

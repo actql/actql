@@ -14,7 +14,7 @@ import {nearestCarrierSourceRows, nearestCarrierSourceSchemas} from './fixtures/
 import {createNearestCarrierPageDriver, nearestCarrierReadOperations}
   from './fixtures/nearest-carrier-installed-source.mjs';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';
-import {auditCarrierPeerTransport} from '../reviews/2026-10-14-carrier-peer-scope-release-matrix/public-audit.mjs';
+import {auditCarrierPeerTransport} from './release-carrier-peer-scope-public-audit.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 
 test('all original F03 texts retain their exact scope and no easier replacement is selected', () => {
@@ -45,7 +45,7 @@ test('all original F03 texts retain their exact scope and no easier replacement 
 
 test('cosine JSON and independent rank/key values keep their original schema and Source obligations', () => {
   assert.equal(carrierPeerProgramWire, readFileSync(resolve(root,
-    'reviews/2026-10-12-frontend-carrier-peer-scope/independent.program.json'), 'utf8'));
+    'scripts/fixtures/carrier-peer-scope/independent.program.json'), 'utf8'));
   assert.deepEqual(successes[0].results.answer.rows, carrierPeerOriginalExpectation.rows);
   assert.equal(JSON.parse(carrierPeerProgramWire).stages[0].steps[4].nearest.metric, 'cosine');
   assert.equal(JSON.parse(carrierPeerProgramWire).stages[0].steps[4].nearest.k, 1);
@@ -116,8 +116,8 @@ test('normal delivery contains the exact ten-module closure and all four origina
     for (const file of [
       'spec/frontend/fixtures/nearest-keep/common-minimal.program.json',
       'spec/frontend/fixtures/nearest-keep/expected-schema.json',
-      'reviews/2026-10-12-frontend-carrier-peer-scope/independent.program.json',
-      'reviews/2026-10-12-frontend-carrier-peer-scope/expected.json']) {
+      'scripts/fixtures/carrier-peer-scope/independent.program.json',
+      'scripts/fixtures/carrier-peer-scope/expected.json']) {
       assert.ok(delivered.has(resolve(root, file))); assert.doesNotThrow(() => JSON.parse(readFileSync(resolve(root, file), 'utf8')));
     }
     return seen.size;
@@ -171,9 +171,7 @@ test('independent audit detects incorrect correspondence, lost shadow, duplicate
 
 test('normal consumer and recipes parse with all static imports present, without product execution', () => {
   for (const path of ['scripts/test-package-release-carrier-peer-scope.mjs',
-    'scripts/fixtures/packed-carrier-peer-scope.mjs',
-    'reviews/2026-10-14-carrier-peer-scope-release-matrix/prepared-checks.mjs',
-    'reviews/2026-10-14-carrier-peer-scope-release-matrix/prepared-release-public.mjs']) {
+    'scripts/fixtures/packed-carrier-peer-scope.mjs']) {
     const file = resolve(root, path);
     for (const match of readFileSync(file, 'utf8').matchAll(
       /^\s*(?:import\b[^;\n]*?\bfrom\s*|from\s*|import\s*)(['"])(\.[^'"\n]+\.mjs)\1/gmu)) {

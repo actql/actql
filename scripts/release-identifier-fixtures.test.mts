@@ -21,7 +21,7 @@ import {createIdentifierRows, createIdentifierPageDriver, identifierSchemaWire,
 import {createInstalledConnectorTable, installedConnectorForTable,
   loadInstalledConnectorModule} from '../adapters/host-node/installed-connectors.mjs';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';
-import {auditIdentifierTransport} from '../reviews/2026-10-14-identifier-release-matrix/public-audit.mjs';
+import {auditIdentifierTransport} from './release-identifier-public-audit.mjs';
 type RequestChanges = Omit<QueryFixturePage, 'resource' | 'columns' | 'requestWire' | 'operation'> &
   Partial<Pick<QueryFixturePage, 'resource' | 'columns' | 'requestWire' | 'operation'>>;
 function unexpectedLoad(): never { throw new Error('UnexpectedFixtureLoad'); }
@@ -249,8 +249,7 @@ test('independent identifier audit detects altered values, schema, refusal, repl
 });
 test('prepared worker and normal release commands parse without starting a product', () => {
   for (const path of ['scripts/fixtures/release-identifier-worker.mjs',
-    'scripts/fixtures/packed-identifier-source.mjs', 'scripts/test-package-release-identifier.mjs',
-    'reviews/2026-10-14-identifier-release-matrix/prepared-release-public.mjs']) {
+    'scripts/fixtures/packed-identifier-source.mjs', 'scripts/test-package-release-identifier.mjs']) {
     execFileSync(process.execPath, ['--check', resolve(root, path)], {timeout: 10000});
     const entry = resolve(root, path);
     // A producer's -e string resolves relative to its declared cwd. It is

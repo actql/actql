@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {auditVectorScalarTransport} from '../reviews/2026-10-13-vector-scalar-installed-source/public-audit.mjs';
+import {auditVectorScalarTransport} from './release-vector-scalar-public-audit.mjs';
 import {vectorScalarSourceSuccesses as successes, vectorScalarSourceRefusals as refusals}
   from './fixtures/vector-scalar-source-input.mjs';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';

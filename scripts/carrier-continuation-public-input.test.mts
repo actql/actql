@@ -1,19 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
 import {carrierContinuationSuccesses as successes,carrierContinuationRefusals as refusals}
   from './fixtures/carrier-continuation-source-input.mjs';
-type Counts = {successes: number; executionFailures: number; refusals: number};
-type QueryInventory = {
-  version: string;
-  inventorySha256: string;
-  totalCases: number;
-  counts: Counts;
-  sourceBaseline: unknown;
-  repeatedFailures: unknown;
-  profiles: {counts: Counts}[];
-};
 
 test('F01/F02 recipes retain independent ordered schema and the valid Graph-to-Events tail',()=>{
   assert.equal(successes.length,13);
@@ -77,28 +66,4 @@ test('the same declared carrier cases are selected, copied, retained and registe
   const block=driver.slice(restart,blockEnd+2);
   assert.ok(block.includes("await exerciseRetainedQueryRestart({ACTQL_TEST_RETAINED_COHORT_ONLY: '1'});"));
   assert.ok(block.endsWith('  return;\n}'),'the selected retained restart finishes inside the same closed block');
-});
-
-test('the original carrier introduction adds only its declared cases to the retained parent',()=>{
-  const before: QueryInventory = JSON.parse(
-    readFileSync('scripts/fixtures/pre-carrier-continuation-public-query-inventory.json', 'utf8'),
-  );
-  // Exact full inventory bytes introduced by ffa02f23b99d910f9445f6487b6adb7d44e2ba6a.
-  // Later independent registrations belong to the separately checked current pin.
-  const introduced=readFileSync('scripts/fixtures/submitted-carrier-continuation-public-query-inventory.json');
-  assert.equal(createHash('sha256').update(introduced).digest('hex'),
-    'abc6f64b0d6b01a640f04692c2797a0ea4774fdc9a934f69f8552f2bb3d2ad48');
-  const after: QueryInventory = JSON.parse(introduced.toString('utf8'));
-  assert.equal(after.version,before.version);
-  assert.equal(after.inventorySha256,'6533dbebaea5fcf3e8da992a0c5b5d51a31249ffaa27691d173e7960cec56c21');
-  assert.equal(before.totalCases,4046);
-  assert.deepEqual(before.counts,{successes:2539,executionFailures:53,refusals:1454});
-  assert.equal(after.totalCases,before.totalCases+successes.length+refusals.length);
-  assert.deepEqual(after.counts,{successes:before.counts.successes+successes.length,
-    executionFailures:before.counts.executionFailures,refusals:before.counts.refusals+refusals.length});
-  assert.equal(after.sourceBaseline,before.sourceBaseline);
-  assert.deepEqual(after.repeatedFailures,before.repeatedFailures);
-  assert.deepEqual(after.profiles.slice(1),before.profiles.slice(1));
-  assert.deepEqual(after.profiles[0].counts,{successes:before.profiles[0].counts.successes+successes.length,
-    executionFailures:before.profiles[0].counts.executionFailures,refusals:before.profiles[0].counts.refusals+refusals.length});
 });

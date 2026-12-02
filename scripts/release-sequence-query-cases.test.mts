@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {sourcefreeFixtureAuthorization} from './fixtures/release-sourcefree-authorization.mjs';
-import {auditSequenceTransport} from '../reviews/2026-10-14-sequence-release-matrix/public-audit.mjs';
+import {auditSequenceTransport} from './release-sequence-public-audit.mjs';
 import {selectReleaseSequenceQueryCases, releaseSequenceSuccessNames,
   releaseSequenceRefusalNames} from './release-sequence-query-cases.mjs';
 import {sequenceSourceSuccesses, sequenceSourceRefusals}

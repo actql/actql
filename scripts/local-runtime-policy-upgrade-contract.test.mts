@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
-const vector = JSON.parse(readFileSync('reviews/2026-10-12-d-native-local-expiry-1701/runtime-policy-upgrade-vector.json', 'utf8')) as {
+const vector = JSON.parse(readFileSync('scripts/fixtures/local-run-policy/runtime-policy-upgrade-vector.json', 'utf8')) as {
   body: string; cid: string; original_policy_body: string; runtime_pair_body: string;
 };
 const shape = JSON.parse(readFileSync('spec/contracts/actql-local-runtime-policy-upgrade.schema.json', 'utf8')) as {

@@ -35,8 +35,7 @@ test('normal release closure rejects a missing installed Source supplier before 
 });
 test('normal release entry and prepared recipe parse without running a producer or consumer', () => {
   for (const path of ['scripts/test-package-release-vector-scalar.mjs',
-    'scripts/fixtures/release-vector-scalar-worker.mjs',
-    'reviews/2026-10-13-vector-scalar-installed-source/prepared-release-public.mjs']) {
+    'scripts/fixtures/release-vector-scalar-worker.mjs']) {
     execFileSync(process.execPath, ['--check', resolve(root, path)], {timeout: 10000});
   }
 });
