@@ -3,7 +3,7 @@
 /// Other configured implementations keep their Relation-only entrypoints.
 pub fn[E] dispatch_managed_local_outputs(
   value : ConfiguredComputeModules[E],
-  completed : Array[@binding4.LocalManagedAvailableOutput[Int]],
+  completed : ArrayView[@binding4.LocalManagedAvailableOutput[Int]],
   obligations : @execution.ManagedObligations,
   output_file_bytes : Int64,
 ) -> Result[

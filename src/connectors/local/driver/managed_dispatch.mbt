@@ -593,7 +593,7 @@ pub fn[T] prepare_local_managed_dispatch(
 /// Prepare Local execution from the exact ordered Relation/Carrier output set.
 pub fn[T] prepare_local_managed_dispatch_with_outputs(
   installed : LocalDispatchModule,
-  outputs : Array[LocalManagedAvailableOutput[T]],
+  outputs : ArrayView[LocalManagedAvailableOutput[T]],
   obligations : @execution.ManagedObligations,
   _output_file_bytes : Int64,
 ) -> Result[LocalManagedDispatchConfiguration[T]?, LocalDispatchIssue] {

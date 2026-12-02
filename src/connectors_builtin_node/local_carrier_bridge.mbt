@@ -47,7 +47,7 @@ pub fn local_managed_carrier_output(
 #export_name("strategyModule_local_ManagedCarrierDispatch")
 pub fn local_managed_carrier_dispatch(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  completed : Array[@local_driver.LocalManagedAvailableOutput[Int]],
+  completed : FixedArray[@local_driver.LocalManagedAvailableOutput[Int]],
   output_file_bytes : Int64,
 ) -> @local_driver.LocalManagedDispatchConfiguration[Int]? raise NodeHostFailure {
   let obligations = match
@@ -63,7 +63,7 @@ pub fn local_managed_carrier_dispatch(
   match
     @builtin.dispatch_managed_local_outputs(
       @builtin.configured_host_modules(setup),
-      completed,
+      completed.exact_view(),
       obligations,
       output_file_bytes,
     ) {
