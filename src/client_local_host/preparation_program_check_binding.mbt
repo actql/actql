@@ -12,7 +12,9 @@ pub fn[I, P] prepare_program_check_input(
     return Err(WrongPhase)
   }
   owner.busy = true
-  let result = prepare_program_check_input_owned(owner, input, arguments)
+  let result = Ok(prepare_program_check_input_owned(owner, input, arguments)) catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   result
 }
@@ -22,7 +24,7 @@ fn[I, P] prepare_program_check_input_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   arguments : ProgramCheckArguments,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == BindingInitial {
     guard @execution.checked_preparation_add_product(
         program_check_initial_control_bytes, program_check_input_observer_bytes,
@@ -33,11 +35,11 @@ fn[I, P] prepare_program_check_input_owned(
       is Some(r) &&
       @execution.checked_preparation_add_product(owner.base_execution, core, 1L)
       is Some(e) else {
-      return Err(Overflow)
+      raise Overflow
     }
     match
       @resources.reserve_working_preparation_phase(owner.capacity, input, r, e) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(_) => ()
     }
     // At most one initial observation and one post-callback comparison. A
@@ -54,7 +56,7 @@ fn[I, P] prepare_program_check_input_owned(
       ) {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(value) => value
     }
@@ -67,21 +69,21 @@ fn[I, P] prepare_program_check_input_owned(
     match @resources.finish_preparation_phase_work64(work) {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(_) => owner.work = None
     }
     match charged {
       Err(issue) => {
         owner.phase = Failed
-        return Err(Work(issue))
+        raise Work(issue)
       }
       Ok(_) => ()
     }
     guard observed is Some(inventory) &&
       @shape.collection_construction_extent(inventory) is Some(extent) else {
       owner.phase = Failed
-      return Err(Overflow)
+      raise Overflow
     }
     owner.binding_inventory = Some(inventory)
     let holder = @checked.parsed_check_input_retained_control_extent()
@@ -102,7 +104,7 @@ fn[I, P] prepare_program_check_input_owned(
       @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r1) &&
       @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e1) else {
       owner.phase = Failed
-      return Err(Overflow)
+      raise Overflow
     }
     // Original header count is retained by Program construction. These new
     // input-scaled arrays/records coexist with the actual binder; borrowed
@@ -132,7 +134,7 @@ fn[I, P] prepare_program_check_input_owned(
         )
         is Some(bytes) else {
         owner.phase = Failed
-        return Err(Overflow)
+        raise Overflow
       }
       bytes
     } else {
@@ -141,7 +143,7 @@ fn[I, P] prepare_program_check_input_owned(
     guard @execution.checked_preparation_add_product(r1, extra, 1L) is Some(r1) &&
       @execution.checked_preparation_add_product(e1, extra, 1L) is Some(e1) else {
       owner.phase = Failed
-      return Err(Overflow)
+      raise Overflow
     }
     owner.binding_quote = Some((r1, e1))
     owner.phase = BindingQuoted
@@ -149,11 +151,11 @@ fn[I, P] prepare_program_check_input_owned(
   guard owner.binding_inventory is Some(inventory) &&
     owner.binding_quote is Some((r, e)) &&
     owner.work is None else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   match
     @resources.reserve_working_preparation_phase(owner.capacity, input, r, e) {
-    Err(issue) => return Err(Capacity(issue))
+    Err(issue) => raise Capacity(issue)
     Ok(_) => ()
   }
   let work = match
@@ -165,7 +167,7 @@ fn[I, P] prepare_program_check_input_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -178,22 +180,22 @@ fn[I, P] prepare_program_check_input_owned(
   match @resources.finish_preparation_phase_work64(work) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => owner.work = None
   }
   match charged {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => ()
   }
   if current != Some(inventory) {
     owner.phase = Failed
-    return Err(ChangedInputs)
+    raise ChangedInputs
   }
-  let maximum = Int::max(0, arguments.limits.compilation.work).to_int64()
+  let maximum = Int32::max(0, arguments.limits.compilation.work).to_int64()
   let receipt = match
     @resources.begin_preparation_phase_work64(
       owner.capacity,
@@ -203,7 +205,7 @@ fn[I, P] prepare_program_check_input_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -256,26 +258,23 @@ fn[I, P] prepare_program_check_input_owned(
   match @resources.finish_preparation_phase_work64(receipt) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => owner.work = None
   }
   match charged {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(_) => ()
   }
   match result {
     Err(issue) => {
       owner.phase = Failed
-      Err(issue)
+      raise issue
     }
-    Ok(_) => {
-      owner.phase = CheckPrepared
-      Ok(())
-    }
+    Ok(_) => owner.phase = CheckPrepared
   }
 }
 

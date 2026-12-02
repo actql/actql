@@ -48,11 +48,15 @@ pub fn[I, P] inspect_program_check_source_local_snapshot_reference(
     return Err(WrongPhase)
   }
   owner.busy = true
-  let result = inspect_program_check_source_local_snapshot_reference_owned(
-    owner,
-    input,
-    @checked.parsed_source_registration_read(original),
-  )
+  let result = Ok(
+    inspect_program_check_source_local_snapshot_reference_owned(
+      owner,
+      input,
+      @checked.parsed_source_registration_read(original),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   result
 }
@@ -62,11 +66,11 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   read : @context.SourceRegistrationRead,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalSnapshotReferenceInitial {
     let (r, e) = match
       @resources.preparation_capacity_working_extents(owner.capacity, input) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(value) => value
     }
     guard @execution.checked_preparation_add_product(
@@ -77,7 +81,7 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
         e, program_source_snapshot_reference_peak_bytes, 1L,
       )
       is Some(e1) else {
-      return Err(Overflow)
+      raise Overflow
     }
     match
       @resources.reserve_working_preparation_phase(
@@ -86,7 +90,7 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
         r1,
         e1,
       ) {
-      Err(issue) => return Err(Capacity(issue))
+      Err(issue) => raise Capacity(issue)
       Ok(_) => owner.phase = SourceLocalSnapshotReferenceObservationFunded
     }
   }
@@ -95,7 +99,7 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
     )
     is Some(maximum) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let work = match
     @resources.begin_preparation_phase_work64(
@@ -106,7 +110,7 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(value) => value
   }
@@ -116,10 +120,10 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
     )
     is Some((_, spent)) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   match finish_program_check_source_work(owner, work, spent) {
-    Err(issue) => return Err(issue)
+    Err(issue) => raise issue
     Ok(_) => ()
   }
   owner.environment_scratch = Some(
@@ -127,7 +131,6 @@ fn[I, P] inspect_program_check_source_local_snapshot_reference_owned(
     program_source_snapshot_reference_retained_bytes,
   )
   owner.phase = SourceLocalSnapshotReferenceInspected
-  Ok(())
 }
 
 ///|
