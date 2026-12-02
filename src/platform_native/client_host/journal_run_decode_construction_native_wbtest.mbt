@@ -19,8 +19,8 @@ test "Run decode quotes outer rows separately from bounded cold identities" {
   let submitted = journal_submitted_decode_working(
     @host.SubmittedJournalParse(1900000),
   ).unwrap()
-  // No full65536-node Submitted intent parser is charged against the large row.
-  assert_true(large.1 < submitted.1)
+  // Both first phases quote their own bounded outer rows.
+  assert_true(submitted.1 < canonical.1)
 }
 
 ///|

@@ -115,15 +115,14 @@ fn[E] read_node_values_start_submission(
   // Outer Ready can commit after submit returns admission while this original
   // dispatch awaits authorization or its physical owner. Bind only the
   // canonical initial Ready for the same intent, acceptance and live Run.
-  guard decode_client_submitted_journal_row(
+  guard decode_client_submitted_journal_row_with_intent(
       actual.body,
-      before_construction=Some(fund_submission),
+      Some(original.intent),
+      Some(fund_submission),
     )
     is Ok(record) &&
     client_submission_reference_record_wire(record.reference) ==
     client_submission_reference_record_wire(original.reference) &&
-    client_submitted_intent_wire(record.intent) ==
-    client_submitted_intent_wire(original.intent) &&
     record.run_state_original is None &&
     record.run_state_observation == Some((0L, None)) &&
     record.preparation_problem is None &&

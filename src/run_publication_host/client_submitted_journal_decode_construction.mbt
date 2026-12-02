@@ -7,20 +7,19 @@ pub fn client_submitted_journal_decode_construction(
   let outer_nodes = 16
   let outer_depth = 2
   let (bytes, text_units, nodes, depth, parsing) = match stage {
-    SubmittedJournalParse(bytes) => (bytes, 0L, 65536, 64, true)
+    SubmittedJournalParse(bytes) => (bytes, 0L, outer_nodes, outer_depth, true)
     SubmittedJournalCanonical(bytes, text_units, nodes, depth) =>
       (bytes, text_units, nodes, depth, false)
     SubmittedJournalRetained(bytes, text_units, nodes, depth) =>
       (bytes, text_units, nodes, depth, false)
-    SubmittedJournalIntentParse(bytes, nodes, depth) =>
-      (bytes, 0L, nodes, depth, true)
   }
   if bytes <= 0 ||
-    bytes >= 2147483519 ||
+    bytes > CLIENT_OBSERVED_SUBMITTED_JOURNAL_BODY_BYTES ||
     nodes < 1 ||
-    nodes > CLIENT_SUBMITTED_INTENT_MAX_NODES ||
+    (!parsing && nodes > bytes) ||
+    nodes > 2147483643 ||
     depth < 0 ||
-    depth > CLIENT_SUBMITTED_INTENT_MAX_DEPTH ||
+    depth > 64 ||
     text_units < 0L ||
     text_units > 3L * bytes.to_int64() {
     return None
@@ -45,13 +44,7 @@ pub fn client_submitted_journal_decode_construction(
       0,
       bytes.to_int64(),
     )
-    is Some(outer_tree) &&
-    @decode.preserving_json_parser_construction_inventory(
-      bytes,
-      nodes,
-      Int::max(1, depth),
-    )
-    is Some(inner_parser) else {
+    is Some(outer_tree) else {
     return None
   }
   let outer : @execution.PreparationRepresentationUnits = {
@@ -61,31 +54,53 @@ pub fn client_submitted_journal_decode_construction(
     owned_utf16_units: outer_tree.owned_utf16_units,
     owned_wire_bytes: 0L,
   }
-  let parser : @execution.PreparationRepresentationUnits = {
-    record_headers: inner_parser.record_headers,
-    reference_slots: inner_parser.reference_slots,
-    scalar_words: inner_parser.scalar_words,
-    owned_utf16_units: inner_parser.owned_utf16_units,
-    owned_wire_bytes: 0L,
-  }
-  let first : @execution.PreparationRepresentationUnits = {
-    record_headers: outer_parser.record_headers,
-    reference_slots: outer_parser.reference_slots,
-    scalar_words: outer_parser.scalar_words,
-    owned_utf16_units: outer_parser.owned_utf16_units,
+  let controls = @source.json_source_preflight_control_extent()
+  let preflight : @execution.PreparationRepresentationUnits = {
+    record_headers: controls.record_headers,
+    reference_slots: controls.reference_slots,
+    scalar_words: controls.scalar_words,
+    owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }
   let scratch = if parsing {
-    // Outer parser scratch has returned before the intent parser starts.
-    // Its tree/index and original intent text remain beside that parser.
-    guard @execution.compose_preparation_representation([outer, parser])
-      is Some(inner) &&
-      @execution.preparation_representation_cost(first) is Some(first_cost) &&
-      @execution.preparation_representation_cost(inner) is Some(inner_cost) else {
+    // The outer tree survives into a lexical preflight with fixed controls.
+    // The parser used for the outer row has already returned its scratch.
+    guard @execution.compose_preparation_representation([outer, preflight])
+      is Some(lexical) &&
+      @execution.preparation_representation_cost(lexical) is Some(lexical_cost) &&
+      @execution.preparation_representation_cost({
+        record_headers: outer_parser.record_headers,
+        reference_slots: outer_parser.reference_slots,
+        scalar_words: outer_parser.scalar_words,
+        owned_utf16_units: outer_parser.owned_utf16_units,
+        owned_wire_bytes: 0L,
+      })
+      is Some(outer_cost) else {
       return None
     }
-    Int64::max(first_cost, inner_cost)
+    Int64::max(lexical_cost, outer_cost)
   } else {
+    guard @decode.preserving_json_parser_construction_inventory(
+        bytes,
+        nodes,
+        Int::max(1, depth),
+      )
+      is Some(inner_parser) &&
+      @execution.compose_preparation_representation([
+        outer,
+        preflight,
+        {
+          record_headers: inner_parser.record_headers,
+          reference_slots: inner_parser.reference_slots,
+          scalar_words: inner_parser.scalar_words,
+          owned_utf16_units: inner_parser.owned_utf16_units,
+          owned_wire_bytes: 0L,
+        },
+      ])
+      is Some(grammar) &&
+      @execution.preparation_representation_cost(grammar) is Some(grammar_cost) else {
+      return None
+    }
     let n = nodes.to_int64()
     let d = depth.to_int64() + 1L
     // from_source(data_keys=true): one value variant and field tuple per node;
@@ -155,7 +170,7 @@ pub fn client_submitted_journal_decode_construction(
       @execution.preparation_representation_cost(total) is Some(cost) else {
       return None
     }
-    cost
+    Int64::max(grammar_cost, cost)
   }
   guard @execution.checked_preparation_add_product(retained, scratch, 1L)
     is Some(execution) else {

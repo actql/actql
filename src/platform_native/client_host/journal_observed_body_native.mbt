@@ -11,7 +11,6 @@ fn journal_submitted_decode_working(
   let bytes = match stage {
     @host.SubmittedJournalParse(bytes) => bytes
     @host.SubmittedJournalCanonical(bytes, _, _, _) => bytes
-    @host.SubmittedJournalIntentParse(bytes, _, _) => bytes
     @host.SubmittedJournalRetained(_, _, _, _) => return None
   }
   // Pinned Native constructors: UTF16 builder doubles from one; any tree

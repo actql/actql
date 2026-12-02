@@ -71,6 +71,10 @@ test "unpublished original refuses foreign published malformed and missing metad
 fn client_unpublished_snapshot(
   body : Bytes,
   generation : Int64,
+  before_construction? : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
 ) -> ClientSavedSubmissionSnapshot {
   let (definition, _) = client_saved_manifest_fixture()
   let text = @utf8.decode(body) catch {
@@ -88,9 +92,93 @@ fn client_unpublished_snapshot(
     (table, key) => inventory_read(rows, table, key),
     _ => Ok({ ..saved_snapshot_run(), definition, }),
     "custody",
+    before_construction~,
   )
   .unwrap()
   .unwrap()
+}
+
+///|
+test "funded saved state update retains the large exact submitted original" {
+  let (definition, _) = client_saved_manifest_fixture()
+  let retained = decode_client_submitted_journal_row(
+    @utf8.encode(saved_submission_ready),
+  ).unwrap()
+  let (request, _, revision) = retained.run_admission.unwrap()
+  let intent = prepare_client_submitted_intent(
+    "{\"input\":{\"text\":\"" +
+    "x".repeat(1500000) +
+    "\"},\"kind\":\"aql\",\"parameters\":null}",
+    1600000,
+    64,
+    8,
+  ).unwrap()
+  let body = client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(retained.reference),
+    intent,
+    run_admission=Some(
+      (
+        request,
+        @publication.publication_contract_identity(definition),
+        revision,
+      ),
+    ),
+    run_state_observation=Some((0L, None)),
+    before_construction=Some((_, _, _) => Ok(())),
+  ).unwrap()
+  let fund_codec = Some(_ => Ok(()))
+  let original = client_unpublished_snapshot(
+    body,
+    6L,
+    before_construction=fund_codec,
+  )
+  let mut grants = 0
+  let mut execution = 0L
+  let storage = prepare_client_run_state_storage_update(
+      original,
+      original,
+      definition,
+      None,
+      client_unpublished_state,
+      (retained, working) => {
+        grants += 1
+        execution += working
+        retained > 0L && working >= retained && execution < 1073741824L
+      },
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(grants, 2)
+  let (guards, mutations) = client_run_state_storage_update_rows(storage)
+  assert_eq(guards[1].row.body, body)
+  assert_eq(mutations.length(), 1)
+  assert_true(mutations[0].body.length() > 1500000)
+  let actual = client_unpublished_snapshot(
+    mutations[0].body,
+    7L,
+    before_construction=fund_codec,
+  )
+  assert_eq(actual.record.intent, intent)
+  assert_eq(
+    confirm_client_run_state_storage_update(storage, () => actual).unwrap(),
+    client_unpublished_state,
+  )
+  let mut denied = 0
+  assert_true(
+    prepare_client_run_state_storage_update(
+      original,
+      original,
+      definition,
+      None,
+      client_unpublished_state,
+      (_, _) => {
+        denied += 1
+        denied == 1
+      },
+    )
+    is Err(Encoding(CapacityExceeded)),
+  )
+  assert_eq(denied, 2)
 }
 
 ///|

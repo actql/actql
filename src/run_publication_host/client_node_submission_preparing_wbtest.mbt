@@ -100,13 +100,7 @@ test "Node Preparing keeps the admitted clock floor and visits one guarded appen
     client_node_submission_preparing_point_bounds(1024),
     Some((4096L, 4L, 24L)),
   )
-  assert_eq(reads, [
-    (
-      "client_submitted_intents",
-      append_request_id,
-      CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
-    ),
-  ])
+  assert_eq(reads, [("client_submitted_intents", append_request_id, 67108864L)])
   let successor = writes.map(item => {
     let next_revision = item.2.map(revision => revision + 1L).unwrap_or(0L)
     (item.0, inventory_row(item.1, item.3, revision=next_revision))

@@ -71,8 +71,7 @@ fn prepare_client_run_state_update_body(
   manifest : @publication.PublicationContract?,
   state_wire : String,
   original_read? : (ClientJournalOriginalDataStamp, Int64)? = None,
-  row_construction_funded? : Bool = false,
-  status_row_bytes? : Int = CLIENT_SUBMITTED_JOURNAL_LEGACY_BODY_BYTES,
+  fund_row? : ((Int) -> Bool)? = None,
 ) -> Result[ClientSavedRunStateUpdate, ClientSavedRunStateUpdateIssue] {
   let original_read = match original_read {
     Some((stamp, reader)) if reader > 0L && stamp.is_current() => original_read
@@ -177,21 +176,47 @@ fn prepare_client_run_state_update_body(
     original.status != state.status {
     return Err(ForeignRun)
   }
+  let extent = match fund_row {
+    None => CLIENT_SUBMITTED_JOURNAL_BODY_BYTES
+    Some(fund) => {
+      // The canonical predecessor already contains the unchanged intent,
+      // reference and admission. Only the three state fields can grow.
+      let added_fields = ",\"run_state_key\":\"\",\"run_state_original\":\"\",\"run_state_revision\":9007199254740991"
+        .length()
+        .to_int64()
+      let units = state.wire().length().to_int64() +
+        observation.key().length().to_int64()
+      guard @execution.checked_preparation_add_product(
+          snapshot.submission.body.length().to_int64() + added_fields,
+          units,
+          6L,
+        )
+        is Some(bytes) &&
+        bytes <= CLIENT_OBSERVED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64() else {
+        return Err(Encoding(CapacityExceeded))
+      }
+      let extent = Int::max(bytes.to_int(), CLIENT_SUBMITTED_JOURNAL_BODY_BYTES)
+      if !fund(extent) {
+        return Err(Encoding(CapacityExceeded))
+      }
+      extent
+    }
+  }
   let record = snapshot.record
   let body = match
-    client_submitted_intent_journal_row_body(
+    client_submitted_intent_journal_row_body_at_extent(
       client_submission_reference_record_wire(record.reference),
       record.intent,
+      row_extent=Some(extent),
       run_admission=record.run_admission,
       run_state_original=Some(state.wire()),
       run_state_observation=Some((next, Some(observation.key()))),
-      before_construction=if row_construction_funded {
+      before_construction=if fund_row is Some(_) {
         // The storage owner already reserved the full bounded writer and output.
         Some((_, _, _) => Ok(()))
       } else {
         None
       },
-      status_row_bytes~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))

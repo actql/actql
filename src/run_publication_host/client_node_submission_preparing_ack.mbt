@@ -45,7 +45,9 @@ pub fn[E] confirm_client_node_submission_preparing(
     read(
       "client_submitted_intents",
       request_id,
-      CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+      value.preparing
+      .map(group => group.append.body.length().to_int64())
+      .unwrap_or(0L),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

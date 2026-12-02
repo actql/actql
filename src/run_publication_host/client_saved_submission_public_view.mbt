@@ -140,18 +140,32 @@ pub fn client_saved_submission_preparation_failure_body(
     client_submitted_intent_transition("preparing", "preparation_failed") else {
     return Err(CustodyLost)
   }
-  client_submitted_intent_journal_row_body(
+  let extent = if before_construction is Some(_) {
+    // The original body already contains the admitted intent and reference.
+    // Only the two problem strings and the longer phase may add bytes.
+    let added_fields = ",\"preparation_problem_classification\":\"\",\"preparation_problem_code\":\"\""
+      .length()
+      .to_int64() +
+      ("preparation_failed".length() - "preparing".length()).to_int64()
+    let units = problem.0.length().to_int64() + problem.1.length().to_int64()
+    guard @execution.checked_preparation_add_product(
+        value.submission.body.length().to_int64() + added_fields,
+        units,
+        6L,
+      )
+      is Some(bytes) &&
+      bytes <= CLIENT_OBSERVED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64() else {
+      return Err(Encoding)
+    }
+    bytes.to_int()
+  } else {
+    CLIENT_SUBMITTED_JOURNAL_BODY_BYTES
+  }
+  client_submitted_intent_journal_row_body_at_extent(
     client_submission_reference_record_wire(original.reference),
     original.intent,
     preparation_problem=Some(problem),
+    row_extent=Some(extent),
     before_construction~,
-  )
-  .bind(body => {
-    if body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES {
-      Ok(body)
-    } else {
-      Err(CapacityExceeded)
-    }
-  })
-  .map_err(_ => Encoding)
+  ).map_err(_ => Encoding)
 }

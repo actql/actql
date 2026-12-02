@@ -52,17 +52,8 @@ pub fn prepare_client_run_state_storage_update(
       ).map(update => Some(update))
     })
   }
-  // Reserve for the row this update actually rewrites.
-  let status_row_bytes = client_saved_run_state_update_row_bytes(
-    current.submission.body.length(),
-    manifest,
-    state_wire,
-  )
-  guard client_saved_run_state_update_construction_capacity(
-      row_bytes=status_row_bytes,
-    )
-    is Some((retained, working)) &&
-    fund(retained, working) else {
+  guard prepare_client_run_state_storage_funding(current, fund)
+    is Some(fund_row) else {
     return Err(Encoding(CapacityExceeded))
   }
   let state_wire = if project_control {
@@ -97,10 +88,41 @@ pub fn prepare_client_run_state_storage_update(
     definition,
     manifest,
     state_wire,
-    row_construction_funded=true,
-    status_row_bytes~,
+    fund_row=Some(fund_row),
   ).map(update => {
     Some({ update, run, run_revision: run.revision, owner: None, })
+  })
+}
+
+///|
+// The fixed state codecs run under their original reserve. The row writer
+// borrows only the extra working extent for its immutable predecessor and
+// measured new state, before the first allocation of the successor.
+fn prepare_client_run_state_storage_funding(
+  current : ClientSavedSubmissionSnapshot,
+  fund : (Int64, Int64) -> Bool,
+) -> ((Int) -> Bool)? {
+  let prior = Int::max(
+    current.submission.body.length(),
+    CLIENT_SUBMITTED_JOURNAL_BODY_BYTES,
+  )
+  guard client_saved_run_state_update_construction_capacity_at_extent(
+      prior,
+      CLIENT_SUBMITTED_JOURNAL_BODY_BYTES,
+    )
+    is Some((retained, working)) &&
+    fund(retained, working) else {
+    return None
+  }
+  Some(bytes => {
+    guard client_saved_run_state_update_construction_capacity_at_extent(
+        prior, bytes,
+      )
+      is Some((required_retained, required_working)) else {
+      return false
+    }
+    required_working <= working ||
+    fund(required_retained - retained, required_working - working)
   })
 }
 
@@ -146,17 +168,8 @@ pub fn prepare_client_run_state_storage_stop(
     run.revision <= 2147483647L else {
     return Err(OriginalUnavailable)
   }
-  // Reserve for the row this update actually rewrites.
-  let status_row_bytes = client_saved_run_state_update_row_bytes(
-    current.submission.body.length(),
-    manifest,
-    state_wire,
-  )
-  guard client_saved_run_state_update_construction_capacity(
-      row_bytes=status_row_bytes,
-    )
-    is Some((retained, working)) &&
-    fund(retained, working) else {
+  guard prepare_client_run_state_storage_funding(current, fund)
+    is Some(fund_row) else {
     return Err(Encoding(CapacityExceeded))
   }
   if stopped.advance && run.revision == 2147483647L {
@@ -184,8 +197,7 @@ pub fn prepare_client_run_state_storage_stop(
     original.definition,
     manifest,
     wire,
-    row_construction_funded=true,
-    status_row_bytes~,
+    fund_row=Some(fund_row),
   ).bind(update => {
     if stopped.advance && update.revision == update.prior_revision {
       return Err(OriginalUnavailable)

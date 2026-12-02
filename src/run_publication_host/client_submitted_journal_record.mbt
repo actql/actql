@@ -33,20 +33,14 @@ pub fn client_submitted_journal_retained_inventory(
 
 ///|
 /// Construction observations only, not admission, a decoded value or authority.
-/// Parse covers the existing full parser limits. Canonical uses measurements
-/// from that SAME completed preserving parse, without another sizing traversal.
+/// Parse covers the closed outer row and the intent preflight. Canonical
+/// funds the same intent cursor's grammar and the canonical comparison before
+/// that cursor advances. The final handoff keeps only the retained row.
 pub(all) enum ClientSubmittedJournalConstruction {
   SubmittedJournalParse(Int)
   SubmittedJournalCanonical(Int, Int64, Int, Int)
   SubmittedJournalRetained(Int, Int64, Int, Int)
-  /// Growth of the observed intent parse: the row bytes and the node and
-  /// depth allowance the parser may reach before the next backing.
-  SubmittedJournalIntentParse(Int, Int, Int)
 }
-
-///|
-/// The canonical intent recursion guard every Host ingress admits with.
-pub const CLIENT_SUBMITTED_INTENT_MAX_DEPTH : Int = 64
 
 ///|
 /// Legacy callers retain their original finite profile. A physical caller
@@ -59,6 +53,25 @@ pub fn decode_client_submitted_journal_row(
     ClientJournalDecodingIssue,
   ])? = None,
 ) -> Result[ClientSubmittedJournalEncoding, ClientJournalDecodingIssue] {
+  decode_client_submitted_journal_row_with_intent(
+    body,
+    None,
+    before_construction,
+  )
+}
+
+///|
+// A live caller can reuse its own admitted intent only after the stored
+// original matches its canonical wire exactly. The outer row and all other
+// originals still pass through the same canonical equality and custody checks.
+fn decode_client_submitted_journal_row_with_intent(
+  body : Bytes,
+  expected_intent : ClientSubmittedIntent?,
+  before_construction : ((ClientSubmittedJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])?,
+) -> Result[ClientSubmittedJournalEncoding, ClientJournalDecodingIssue] {
   if before_construction is Some(reserve) {
     match reserve(SubmittedJournalParse(body.length())) {
       Err(issue) => return Err(issue)
@@ -69,6 +82,7 @@ pub fn decode_client_submitted_journal_row(
     body,
     before_construction is Some(_),
     before_construction~,
+    expected_intent~,
   ).bind(result => {
     let (row, retained) = result
     match (before_construction, retained) {
@@ -86,6 +100,7 @@ pub fn decode_client_submitted_journal_row(
 fn decode_client_submitted_journal_row_profile(
   body : Bytes,
   observed : Bool,
+  expected_intent? : ClientSubmittedIntent? = None,
   before_construction? : ((ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
@@ -95,7 +110,7 @@ fn decode_client_submitted_journal_row_profile(
   ClientJournalDecodingIssue,
 ] {
   let row_bytes = if observed { body.length() } else { 262144 }
-  if row_bytes <= 0 || row_bytes >= 2147483519 {
+  if row_bytes <= 0 || row_bytes > CLIENT_OBSERVED_SUBMITTED_JOURNAL_BODY_BYTES {
     return Err(CustodyLost)
   }
   let source = @source.parse_json_bytes_preserving(body, {
@@ -123,9 +138,8 @@ fn decode_client_submitted_journal_row_profile(
     is Ok(object) else {
     return Err(CustodyLost)
   }
-  // Only the original intent's bound changes in the observed profile. Keep
-  // every other original field's finite string obligation; a larger intent
-  // must not silently widen the retained Run/control schema.
+  // Keep the closed non-intent fields bounded. A stored state original
+  // carries the separately admitted publication manifest.
   let mut other_text_units = 0L
   if observed {
     for
@@ -135,8 +149,6 @@ fn decode_client_submitted_journal_row_profile(
       ] {
       if @decode.lookup(object, key) is Some(value) &&
         @decode.text(value) is Ok(text) {
-        // The state original carries the publication manifest; every other
-        // field keeps its original finite profile.
         let limit = if key == "run_state_original" {
           CLIENT_RUN_STATE_ORIGINAL_BYTES
         } else {
@@ -164,8 +176,21 @@ fn decode_client_submitted_journal_row_profile(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  let (intent, retained) = match before_construction {
-    Some(reserve) =>
+  let (intent, retained) = match (expected_intent, before_construction) {
+    (Some(intent), Some(reserve)) => {
+      if intent_wire != client_submitted_intent_wire(intent) {
+        return Err(CustodyLost)
+      }
+      // The existing intent tree and its CID stay with their original owner.
+      // Only the bounded outer row comparison needs canonical scratch here.
+      let units = intent.wire_bytes.to_int64() + 2L * other_text_units
+      match reserve(SubmittedJournalCanonical(row_bytes, units, 1, 0)) {
+        Err(issue) => return Err(issue)
+        Ok(_) =>
+          (intent, Some(SubmittedJournalRetained(row_bytes, units, 1, 0)))
+      }
+    }
+    (_, Some(reserve)) =>
       match
         restore_observed_client_submitted_intent(
           intent_wire, row_bytes, other_text_units, reserve,
@@ -173,7 +198,7 @@ fn decode_client_submitted_journal_row_profile(
         Ok((value, stage)) => (value, Some(stage))
         Err(issue) => return Err(issue)
       }
-    None =>
+    (_, None) =>
       match
         prepare_client_submitted_intent(
           intent_wire,
@@ -257,13 +282,14 @@ fn decode_client_submitted_journal_row_profile(
     return Err(CustodyLost)
   }
   match
-    client_submitted_intent_journal_row_body(
+    client_submitted_intent_journal_row_body_at_extent(
       client_submission_reference_record_wire(reference),
       intent,
       run_admission~,
       run_state_original~,
       run_state_observation~,
       preparation_problem~,
+      row_extent=if observed { Some(row_bytes) } else { None },
       // Canonical comparison belongs to the SAME enclosing codec lifetime,
       // not a second independently admitted construction or current callback.
       before_construction=if observed {
@@ -360,8 +386,8 @@ pub fn prepare_client_first_run_ready_mutation(
 }
 
 ///|
-// Reuse the preserving parser's own completed measurements. Literal JSON has
-// different number semantics, so it is deliberately not substituted here.
+// Fund the same source cursor before grammar can allocate its tree. The
+// preflight already scans Unicode and byte size, so there is no second census.
 fn restore_observed_client_submitted_intent(
   wire : String,
   row_bytes : Int,
@@ -374,40 +400,40 @@ fn restore_observed_client_submitted_intent(
   (ClientSubmittedIntent, ClientSubmittedJournalConstruction),
   ClientJournalDecodingIssue,
 ] {
-  let max_nodes = CLIENT_SUBMITTED_INTENT_MAX_NODES
-  let max_depth = CLIENT_SUBMITTED_INTENT_MAX_DEPTH
-  let parser = match
-    @source.start_json_parse(
+  let preflight = match
+    @source.start_json_source_preflight(
       wire,
-      { max_input_bytes: row_bytes, max_nodes, max_depth, },
+      { max_input_bytes: row_bytes, max_nodes: row_bytes, max_depth: 64, },
       data_keys=true,
     ) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  // The row's Parse backing covers the first 65536 nodes. A worst-case
-  // quote at the node ceiling exceeds ordinary request budgets, so back the
-  // actual node count plus the one quantum a poll can add before each poll,
-  // growing geometrically up to the ceiling.
-  let quantum = 16384
-  let mut funded = Int::min(max_nodes, 65536)
-  let parsed = while true {
-    let (_, nodes, _) = @source.json_parse_usage(parser)
-    if funded < max_nodes && nodes > funded - quantum {
-      let wanted = Int::max(
-        nodes + quantum,
-        Int::min(funded, max_nodes / 2) * 2,
-      )
-      let next = Int::min(max_nodes, wanted)
-      match reserve(SubmittedJournalIntentParse(row_bytes, next, max_depth)) {
-        Err(issue) => {
-          @source.cancel_json_parse(parser)
-          return Err(issue)
-        }
-        Ok(_) => funded = next
-      }
+  defer @source.cancel_json_source_preflight(preflight)
+  let geometry = while true {
+    match @source.advance_json_source_preflight(preflight, 65536) {
+      Ok(@source.JsonSourceContinue(_)) => continue
+      Ok(@source.JsonSourceReady(value, ..)) => break value
+      _ => return Err(CustodyLost)
     }
-    match @source.advance_json_parse(parser, quantum) {
+  } nobreak {
+    return Err(CustodyLost)
+  }
+  let text_units = geometry.input_bytes.to_int64() + 2L * other_text_units
+  let nodes = geometry.node_upper
+  let depth = geometry.depth_upper
+  match
+    reserve(SubmittedJournalCanonical(row_bytes, text_units, nodes, depth)) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  let parser = match @source.take_json_source_parser(preflight) {
+    Ok(value) => value
+    Err(_) => return Err(CustodyLost)
+  }
+  defer @source.cancel_json_parse(parser)
+  let parsed = while true {
+    match @source.advance_json_parse(parser, 65536) {
       Ok(@source.JsonParseContinue(_)) => continue
       Ok(@source.JsonParseComplete(value, ..)) => break value
       _ => return Err(CustodyLost)
@@ -415,26 +441,16 @@ fn restore_observed_client_submitted_intent(
   } nobreak {
     return Err(CustodyLost)
   }
-  // The complete parsed intent's canonical wire cannot exceed its original
-  // byte count on an accepted exact-row comparison.
-  let text_units = parsed.usage.input_bytes.to_int64() + 2L * other_text_units
-  let nodes = parsed.usage.nodes
-  let depth = parsed.usage.depth
-  match
-    reserve(SubmittedJournalCanonical(row_bytes, text_units, nodes, depth)) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
   let value = @canonical.from_source(
     parsed.node,
-    max_nodes,
-    max_depth,
+    nodes,
+    64,
     row_bytes,
     data_keys=true,
   ) catch {
     _ => return Err(CustodyLost)
   }
-  prepare_client_submitted_intent_value(value, row_bytes, max_nodes, max_depth)
+  prepare_client_submitted_intent_value(value, row_bytes, nodes, 64)
   .map(intent => {
     (intent, SubmittedJournalRetained(row_bytes, text_units, nodes, depth))
   })

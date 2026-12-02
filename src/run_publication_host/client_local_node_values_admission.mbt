@@ -16,27 +16,18 @@ pub const CLIENT_RUN_OBSERVATION_BYTES : Int = 2097152
 pub const CLIENT_RUN_OBSERVATION_NODES : Int = 262144
 
 ///|
-/// Physical ceiling of one submitted-intent row on the shared Local path. It
-/// carries the admitted intent, so it is sized with about 4x headroom over the
-/// documented 100,000-row numeric intent (a 1,489,827-byte row). Bounds remain
-/// fixed; deriving them from the admitted request is left to the shared
-/// operation layer.
-const CLIENT_SUBMITTED_JOURNAL_BODY_BYTES : Int = 8388608
+const CLIENT_SUBMITTED_JOURNAL_BODY_BYTES : Int = 262144
 
 ///|
-/// The former 256 KiB row profile. Saved status updates keep it as their
-/// reservation floor so small rows do not reserve the full row ceiling.
-const CLIENT_SUBMITTED_JOURNAL_LEGACY_BODY_BYTES : Int = 262144
+// Machine representation only. Funded point readers separately check the
+// same original Store's extent and reserve its observed body before copying.
+const CLIENT_OBSERVED_SUBMITTED_JOURNAL_BODY_BYTES : Int = 2147483518
 
 ///|
-/// Node ceiling of one restored submitted intent, about 4x the worst case
-/// (744,914 nodes) of the documented 1,489,827-byte numeric row.
-pub const CLIENT_SUBMITTED_INTENT_MAX_NODES : Int = 3000000
-
-///|
-/// The submitted-intent row ceiling for Host point readers.
+/// The machine extent for a funded Submitted point read without an admitted
+/// intent. The original Store and observed body still own the physical limit.
 pub fn client_submitted_journal_body_bytes() -> Int64 {
-  CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64()
+  CLIENT_OBSERVED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64()
 }
 
 ///|
@@ -65,13 +56,34 @@ pub(all) enum ClientLocalNodeValuesAdmissionIssue {
 ///|
 pub fn client_local_node_values_preparing_point(
   reference : ClientSubmissionReferenceRecord,
+  intent? : ClientSubmittedIntent? = None,
 ) -> (ClientJournalPhysicalKey, Int64) {
+  let extent = match intent {
+    None => CLIENT_OBSERVED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64()
+    Some(original) => {
+      // Preparing has only these four fields. Its two original strings can
+      // escape by at most six bytes per UTF-16 unit. The physical reader still
+      // funds the observed bytes before copying the selected row.
+      let fixed = "{\"intent\":\"\",\"phase\":\"preparing\",\"reference\":\"\",\"version\":\"actql-native-client-submitted-intent-row/0.1\"}"
+        .length()
+        .to_int64()
+      let units = client_submission_reference_record_wire(reference)
+        .length()
+        .to_int64() +
+        client_submitted_intent_wire(original).length().to_int64()
+      match @execution.checked_preparation_add_product(fixed, units, 6L) {
+        Some(bytes) if bytes <=
+          CLIENT_OBSERVED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64() => bytes
+        _ => 0L
+      }
+    }
+  }
   (
     {
       namespace_name: "client_submitted_intents",
       key: client_submission_reference_record_request_id(reference),
     },
-    CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+    extent,
   )
 }
 
@@ -98,10 +110,6 @@ pub fn prepare_client_local_node_values_admission(
   infer_materials? : ClientCapturedInferRunMaterials? = None,
   captured_task_materials? : ClientCapturedTaskRunMaterials? = None,
   compiled_plan_view? : String? = None,
-  encode_construction? : ((Int, Int, Int) -> Result[
-    Unit,
-    ClientJournalEncodingIssue,
-  ])? = None,
 ) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue] {
   if !client_compiled_run_matches_pure_compilation(
       compiled, prepared, original_compilation,
@@ -140,58 +148,30 @@ pub fn prepare_client_local_node_values_admission(
   if !client_local_node_values_run_lifetime(definition, run_started_at) {
     return Err(InvalidRunClock)
   }
-  let (target, bound) = client_local_node_values_preparing_point(reference)
+  let (target, bound) = client_local_node_values_preparing_point(
+    reference,
+    intent=Some(intent),
+  )
   if preparing.key != target.key ||
     preparing.revision < 0L ||
     preparing.body.length().to_int64() > bound ||
     !client_submission_reference_matches_request(reference, request) {
     return Err(ForeignPreparation)
   }
-  match encode_construction {
-    // A fresh Preparing row is exactly the canonical row of this reference
-    // and held intent, with no admission or problem. Comparing its bytes with
-    // that funded encoding checks the same fields as decoding it again,
-    // without a second canonical tree of a large intent.
-    Some(fund) => {
-      // The encoder reports its running writer size. Reserve only the growth
-      // over what is already funded so batches are not counted repeatedly;
-      // the writer inventory is affine in bytes, so the deltas cover it.
-      let funded = Ref(0)
-      let grow = (bytes, nodes, depth) => {
-        if bytes <= funded.val {
-          Ok(())
-        } else {
-          fund(bytes - funded.val, nodes, depth).map(_ => funded.val = bytes)
-        }
-      }
-      guard client_submitted_intent_journal_row_body(
-          client_submission_reference_record_wire(reference),
-          intent,
-          before_construction=Some(grow),
-        )
-        is Ok(expected) &&
-        expected == preparing.body else {
-        return Err(ForeignPreparation)
-      }
-    }
-    None => {
-      let retained = match
-        decode_client_submitted_journal_row(
-          preparing.body,
-          before_construction=Some(before_construction),
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(ForeignPreparation)
-      }
-      if client_submission_reference_record_wire(retained.reference) !=
-        client_submission_reference_record_wire(reference) ||
-        retained.run_admission is Some(_) ||
-        retained.preparation_problem is Some(_) ||
-        client_submitted_intent_wire(retained.intent) !=
-        client_submitted_intent_wire(intent) {
-        return Err(ForeignPreparation)
-      }
-    }
+  let retained = match
+    decode_client_submitted_journal_row_with_intent(
+      preparing.body,
+      Some(intent),
+      Some(before_construction),
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(ForeignPreparation)
+  }
+  if client_submission_reference_record_wire(retained.reference) !=
+    client_submission_reference_record_wire(reference) ||
+    retained.run_admission is Some(_) ||
+    retained.preparation_problem is Some(_) {
+    return Err(ForeignPreparation)
   }
   let epoch = client_submission_epoch_token_body(
     client_submission_reference_record_epoch(reference),

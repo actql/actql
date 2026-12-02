@@ -331,21 +331,6 @@ pub fn[I] reserve_request_submitted_journal_decode(
     return Err(WrongPhase)
   }
   match stage {
-    // The intent parse grows the same Parse peak from its actual node count,
-    // before any canonical measurement.
-    @publication_host.SubmittedJournalIntentParse(_, _, _) => {
-      if measured is Some(_) {
-        return Err(WrongPhase)
-      }
-      let reserve = if working <= peak {
-        check_request_result_metadata_owner(owner, input)
-      } else {
-        reserve_request_result_read_metadata_peak(owner, input, working - peak)
-      }
-      reserve.map(_ => {
-        value.submitted_decode_peak = Some((Int64::max(working, peak), None))
-      })
-    }
     @publication_host.SubmittedJournalCanonical(bytes, text, nodes, depth) => {
       if measured is Some(_) {
         return Err(WrongPhase)

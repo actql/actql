@@ -97,7 +97,7 @@ pub fn[E] read_client_request_lookup_deadline(
     read(
       "client_submitted_intents",
       caller_request_id,
-      CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+      CLIENT_OBSERVED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
     ) {
     Ok(Some(value)) => value
     Err(issue) => return Err(issue)
@@ -105,7 +105,7 @@ pub fn[E] read_client_request_lookup_deadline(
   }
   guard submission.key == caller_request_id &&
     submission.revision >= 0L &&
-    submission.body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES &&
+    submission.body.length() <= CLIENT_OBSERVED_SUBMITTED_JOURNAL_BODY_BYTES &&
     decode_client_submitted_journal_row(
       submission.body,
       before_construction=Some(fund_submission),

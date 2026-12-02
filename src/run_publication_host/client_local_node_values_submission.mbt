@@ -258,7 +258,8 @@ pub fn prepare_client_local_node_values_ready_write(
       InitializeSavedObservation,
       before_construction=Some(before_construction),
     ) {
-    Ok(row) if row.body.length() <= CLIENT_SUBMITTED_JOURNAL_BODY_BYTES => row
+    Ok(row) if row.body.length() <= CLIENT_OBSERVED_SUBMITTED_JOURNAL_BODY_BYTES =>
+      row
     Ok(_) => return Err(Encoding(CapacityExceeded))
     Err(issue) => return Err(Encoding(issue))
   }

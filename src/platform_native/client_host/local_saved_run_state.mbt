@@ -279,40 +279,41 @@ fn NativeClientRunJournal::retain_run_state_locked(
     Err(_) => return Err(CustodyLost)
   }
   let wire = state.wire()
-  let body = match
-    submitted_intent_body(
-      before_construction=submitted_encode_construction(
-        self.database,
-        operations,
-      ),
-      original.reference,
-      original.intent,
-      run_admission=original.run_admission,
-      run_state_original=Some(wire),
-      run_state_observation=Some((revision, Some(observation.key()))),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let body = if original.run_state_original == Some(wire) {
+    None
+  } else {
+    match
+      submitted_intent_body(
+        before_construction=submitted_encode_construction(
+          self.database,
+          operations,
+        ),
+        original.reference,
+        original.intent,
+        run_admission=original.run_admission,
+        run_state_original=Some(wire),
+        run_state_observation=Some((revision, Some(observation.key()))),
+      ) {
+      Ok(value) => Some(value)
+      Err(issue) => return Err(issue)
+    }
   }
   if !current() {
     return Err(AuthorizationDenied)
   }
-  match original.run_state_original {
-    Some(prior) if prior == wire => ()
-    _ => {
-      self.invalidate_operation_submission()
-      match
-        compare_exchange_client_journal_value(
-          self.database,
-          "client_submitted_intents",
-          original.reference.request_id,
-          original.revision,
-          body,
-          operations,
-        ) {
-        Ok(_) => ()
-        Err(issue) => return Err(Physical(issue))
-      }
+  if body is Some(body) {
+    self.invalidate_operation_submission()
+    match
+      compare_exchange_client_journal_value(
+        self.database,
+        "client_submitted_intents",
+        original.reference.request_id,
+        original.revision,
+        body,
+        operations,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(Physical(issue))
     }
   }
   Ok({

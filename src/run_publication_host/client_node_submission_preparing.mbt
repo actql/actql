@@ -126,12 +126,20 @@ pub fn[E] prepare_client_node_submission_preparing(
         Ok(Some(issued))
       } else {
         let bound = match namespace_name {
-          "client_submitted_intents" => CLIENT_SUBMITTED_JOURNAL_BODY_BYTES
-          "client_runs" => CLIENT_RUN_JOURNAL_BODY_BYTES
-          "client_task_run_materials" => CLIENT_TASK_MATERIAL_SLOT_BYTES
+          "client_submitted_intents" =>
+            Int64::max(
+              0L,
+              Int64::min(
+                max_retained_intent_bytes,
+                CLIENT_OBSERVED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64(),
+              ),
+            )
+          "client_runs" => CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64()
+          "client_task_run_materials" =>
+            CLIENT_TASK_MATERIAL_SLOT_BYTES.to_int64()
           _ => return Err(custody_lost)
         }
-        read(namespace_name, key, bound.to_int64())
+        read(namespace_name, key, bound)
       }
     },
     _ => Err(custody_lost),

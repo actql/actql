@@ -368,7 +368,34 @@ pub fn client_submitted_intent_journal_row_body(
     Unit,
     ClientJournalEncodingIssue,
   ])? = None,
-  status_row_bytes? : Int = CLIENT_SUBMITTED_JOURNAL_LEGACY_BODY_BYTES,
+) -> Result[Bytes, ClientJournalEncodingIssue] {
+  client_submitted_intent_journal_row_body_at_extent(
+    reference_wire,
+    intent,
+    run_admission~,
+    run_state_original~,
+    run_state_observation~,
+    preparation_problem~,
+    before_construction~,
+  )
+}
+
+///|
+// The live constructor backs growth before it happens. A caller that already
+// reserved an explicit full writer extent supplies that extent for this one
+// construction. The canonical compare is likewise confined to its exact row.
+fn client_submitted_intent_journal_row_body_at_extent(
+  reference_wire : String,
+  intent : ClientSubmittedIntent,
+  run_admission? : (ClientRequestIdentity, String, Int64)? = None,
+  run_state_original? : String? = None,
+  run_state_observation? : (Int64, String?)? = None,
+  preparation_problem? : (String, String)? = None,
+  row_extent? : Int? = None,
+  before_construction? : ((Int, Int, Int) -> Result[
+    Unit,
+    ClientJournalEncodingIssue,
+  ])? = None,
 ) -> Result[Bytes, ClientJournalEncodingIssue] {
   if preparation_problem is Some((code, classification)) {
     if run_admission is Some(_) ||
@@ -394,15 +421,15 @@ pub fn client_submitted_intent_journal_row_body(
   if before_construction is None && intent.wire_bytes > 65536 {
     return Err(CapacityExceeded)
   }
+  let state_original_limit = if before_construction is Some(_) {
+    CLIENT_RUN_STATE_ORIGINAL_BYTES
+  } else {
+    131072
+  }
   if run_state_original is Some(original) &&
     (
       run_admission is None ||
-      @utf8.encode(original).length() >
-      (if before_construction is None {
-        131072
-      } else {
-        CLIENT_RUN_STATE_ORIGINAL_BYTES
-      })
+      @scalar.admit_utf8_length(original, state_original_limit) is Err(_)
     ) {
     return Err(CapacityExceeded)
   }
@@ -426,8 +453,7 @@ pub fn client_submitted_intent_journal_row_body(
     })
   })
   let (maximum, construction_base) = match before_construction {
-    // An unfunded encoding keeps the former finite row profile.
-    None => (CLIENT_SUBMITTED_JOURNAL_LEGACY_BODY_BYTES, 0L)
+    None => (CLIENT_SUBMITTED_JOURNAL_BODY_BYTES, 0L)
     Some(_) => {
       // Complete fixed keys/punctuation/version, longest phase and null-key
       // spelling. Variable immutable Strings escape by at most six UTF8 bytes
@@ -458,12 +484,10 @@ pub fn client_submitted_intent_journal_row_body(
         bound < 2147483519L else {
         return Err(CapacityExceeded)
       }
-      // Funded status updates keep the extent their storage owner reserved.
-      let maximum = if run_state_original is Some(_) {
-        Int::min(bound.to_int(), status_row_bytes)
-      } else {
-        bound.to_int()
-      }
+      let maximum = Int::min(
+        bound.to_int(),
+        row_extent.unwrap_or(bound.to_int()),
+      )
       (maximum, base)
     }
   }

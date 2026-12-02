@@ -298,7 +298,7 @@ pub fn client_saved_run_reference_point_extent(
     CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE =>
       Some(CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES.to_int64())
     "client_submitted_intents" =>
-      Some(CLIENT_SUBMITTED_JOURNAL_BODY_BYTES.to_int64())
+      Some(CLIENT_OBSERVED_SUBMITTED_JOURNAL_BODY_BYTES.to_int64())
     "client_runs" if run_extent > 0L => Some(run_extent)
     "client_task_run_materials" =>
       Some(CLIENT_TASK_MATERIAL_SLOT_BYTES.to_int64())

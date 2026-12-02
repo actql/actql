@@ -29,8 +29,6 @@ pub fn json_index_borrowed_construction_extent(Int, Int, Int64, keep_spans~ : Bo
 
 pub fn json_literal_construction_extent(Int, Int, Int) -> JsonLiteralConstructionExtent?
 
-pub fn json_parse_usage(JsonParse) -> (Int, Int, Int)
-
 pub fn json_shaped_construction_extent(Int, Int, Int, Int, Int, Int, Int, Int, normalize_keys~ : Bool) -> JsonLiteralConstructionExtent?
 
 pub fn json_source_geometry_construction_extent(JsonSourceGeometry, Int, Int) -> JsonLiteralConstructionExtent?
