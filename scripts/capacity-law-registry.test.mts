@@ -29,7 +29,7 @@ test('operation count checker law literals have semantic bodies, not only regist
   }
   const graph: typeof import('../spec/contracts/actql-bound-graph-laws.json') = JSON.parse(readFileSync(new URL('../spec/contracts/actql-bound-graph-laws.json', import.meta.url),'utf8'));
   const classification = (JSON.parse(readFileSync(new URL(
-    '../docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json', import.meta.url),'utf8')) as typeof import('../docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json')).current_graph_profile.classification;
+    '../docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json', import.meta.url),'utf8')) as {current_graph_profile: {classification: Readonly<Partial<Record<string, string>>>}}).current_graph_profile.classification;
   // The historical quantity body remains pinned and independently tested
   // below. Definition-selected MATCH and entity-to-row projection retain
   // applicable quantity rules. Projection uses the registered graph-* name.
@@ -43,7 +43,7 @@ test('operation count checker law literals have semantic bodies, not only regist
     ['node_rows', 'actql.bound.graph-node-rows'],
     ['edge_rows', 'actql.bound.graph-edge-rows'],
   ]) {
-    assert.equal(classification[operation as keyof typeof classification], 'partial');
+    assert.equal(classification[operation], 'partial');
     assert.ok(graph.law_ids.includes(law));
     visit({law_id:law});
   }
