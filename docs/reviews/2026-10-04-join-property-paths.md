@@ -170,7 +170,7 @@ strategy, runtime or package manifest was changed. These observations are
 diagnostics, not pristine Local/HTTP acceptance or proof that every strategy
 candidate is unavailable. Candidate derivation/installation is still unresolved.
 
-The [minimal authored source and independent single-row expectation](../../scripts/fixtures/join-property-shared-seed.repro.mjs)
+The minimal authored source and independent single-row expectation
 reduce this to one shared producer:
 
 ```sql
