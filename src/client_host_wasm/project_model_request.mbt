@@ -521,18 +521,16 @@ fn prepare_retained_portable_model(
     guard selected is Some(graphs) && graphs.length() == count else {
       return -32
     }
-    match
-      @local_host.prepare_request_portable_model_artifact(
-        parent,
-        slot,
-        graphs,
-        contracts,
-        manifests~,
-        compilation_limits~,
-      ) {
-      Err(Preparation(issue)) => return mock_project_request_issue(issue)
-      Err(_) => return -31
-      Ok(_) => ()
+    @local_host.prepare_request_portable_model_artifact(
+      parent,
+      slot,
+      graphs,
+      contracts,
+      manifests~,
+      compilation_limits~,
+    ) catch {
+      Preparation(issue) => return mock_project_request_issue(issue)
+      _ => return -31
     }
   }
   match run_configuration_current(value, configuration) {

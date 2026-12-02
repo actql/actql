@@ -376,7 +376,7 @@ pub fn[I] prepare_request_portable_model_artifact(
   contracts : ClientInstalledSequenceContracts,
   manifests~ : @publication_host.ClientCompilationManifests,
   compilation_limits~ : @publication_host.ClientPureCompilationLimits,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   if graphs.length() == 1 {
     // The legacy compiler can accept an external graph in its own entrance.
     // Portable always has the Graph already constructed on this same Request.
@@ -384,9 +384,9 @@ pub fn[I] prepare_request_portable_model_artifact(
       is Some(RequestModelGraph(_, _, _, _)) ||
       owner.program_domain_compilation_inputs
       is Some(RequestModelCompilation(_, _, _, _)) else {
-      return Err(Preparation(ForeignOriginal))
+      raise Preparation(ForeignOriginal)
     }
-    let _ = prepare_request_model_compilation_owned(
+    prepare_request_model_compilation_owned(
       owner,
       input,
       graphs[0],
@@ -394,12 +394,9 @@ pub fn[I] prepare_request_portable_model_artifact(
       manifests,
       compilation_limits,
       reserve_invocation_metadata=false,
-    ) catch {
-      issue => return Err(issue)
-    }
-    Ok(())
+    ) |> ignore
   } else {
-    let _ = prepare_request_models_compilation_owned(
+    prepare_request_models_compilation_owned(
       owner,
       input,
       graphs,
@@ -407,10 +404,7 @@ pub fn[I] prepare_request_portable_model_artifact(
       manifests,
       compilation_limits,
       reserve_invocation_metadata=false,
-    ) catch {
-      issue => return Err(issue)
-    }
-    Ok(())
+    ) |> ignore
   }
 }
 
