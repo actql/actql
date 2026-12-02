@@ -12,7 +12,7 @@ test "original semantic prelude continues full or retained Catalog and is consum
           max_bytes: 1000000,
           max_nodes: 100000,
           max_depth: 100,
-        }).unwrap(),
+        }),
       )
     } else {
       None
@@ -24,7 +24,7 @@ test "original semantic prelude continues full or retained Catalog and is consum
       evidence,
       limits,
       source_catalog=catalog,
-    ).unwrap()
+    )
     let (result, spent) = @program_check.observe_parsed_check_prelude(input)
     assert_true(
       spent > 0 &&
@@ -61,7 +61,7 @@ test "semantic prelude retains original missing Parameter evidence through the r
     None,
     [],
     limits,
-  ).unwrap()
+  )
   let prelude = @program_check.observe_parsed_check_prelude(original).0.unwrap()
   guard @program_check.finish_parsed_check_prelude(prelude).unwrap()
     is NeedsInputs(requests) else {

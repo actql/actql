@@ -160,7 +160,7 @@ test "prepared selector range keeps the original admitted Catalog depth bound" {
       max_bytes: 1000000,
       max_nodes: 100000,
       max_depth: depth,
-    }).unwrap()
+    })
     let range = source_selector_range(
       environment,
       [environment],

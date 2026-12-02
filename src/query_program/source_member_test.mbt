@@ -28,17 +28,15 @@ fn source_member_environment() -> @check.CheckEnvironment raise {
 ///|
 fn source_member_context(captured? : Bool = false) -> @query_program.Context raise {
   let environment = source_member_environment()
-  let prepared = match
-    @check.prepare_source_catalog(environment, {
-      max_work: 1000000,
-      max_bytes: 100000,
-      max_nodes: 10000,
-      max_depth: 100,
-    }) {
-    Ok(prepared) => prepared
-    Err(@check.EnvironmentFailure::References(issue)) =>
+  let prepared = @check.prepare_source_catalog(environment, {
+    max_work: 1000000,
+    max_bytes: 100000,
+    max_nodes: 10000,
+    max_depth: 100,
+  }) catch {
+    @check.EnvironmentFailure::References(issue) =>
       fail("independent Catalog references: " + @debug.to_string(issue.kind))
-    Err(issue) => raise issue
+    issue => raise issue
   }
   let catalog = @check.source_catalog_contracts(prepared)
   let declaration = @wire.admit(
@@ -286,7 +284,7 @@ test "Source member Context rejects a foreign generation or ModelTask owner" {
       max_bytes: 100000,
       max_nodes: 10000,
       max_depth: 100,
-    }).unwrap(),
+    }),
   )
   let cid = @environment.cid(wire)
   let context = @frontend.bind_query_context(

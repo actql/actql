@@ -22,13 +22,13 @@ pub fn prepare_template_declarations(
   environment : CheckEnvironment,
   limits : CheckLimits,
   source_preparation? : @stages.Source? = None,
-) -> Result[TemplateDeclarationPreparation, LocalConstructionFailure] {
+) -> TemplateDeclarationPreparation raise LocalConstructionFailure {
   if !compile_limits_valid(limits.compilation) {
-    return Err(InvalidLimits)
+    raise InvalidLimits
   }
   match @syntax.validate_reuse(program, limits.input) {
     Ok(_) => ()
-    Err(issue) => return Err(Program(issue))
+    Err(issue) => raise Program(issue)
   }
   let compilation = limits.compilation
   let selected_limits = limits
@@ -40,14 +40,14 @@ pub fn prepare_template_declarations(
     depth: compilation.artifacts.depth,
   }
   let declaration_work = audit_declarations(program, budget.work) catch {
-    issue => return Err(Source(issue))
+    issue => raise Source(issue)
   }
   budget.work -= declaration_work
   let (catalog, catalog_references) = prepare_environment(
     environment.wire,
     budget,
   ) catch {
-    issue => return Err(Environment(issue))
+    issue => raise Environment(issue)
   }
   let source = match
     @stages.prepare(
@@ -61,7 +61,7 @@ pub fn prepare_template_declarations(
       original=source_preparation,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(Source(Declarations(issue)))
+    Err(issue) => raise Source(Declarations(issue))
   }
   let source = match
     @context.prepare_sourceview_declarations(
@@ -87,15 +87,15 @@ pub fn prepare_template_declarations(
       model_tasks=environment.model_tasks,
     ) {
     Ok(value) => value
-    Err(InvalidLimits) => return Err(InvalidLimits)
-    Err(BudgetExceeded) => return Err(Source(DeclarationWorkLimit))
-    Err(Registration(issue)) => return Err(Source(Registration(issue)))
-    Err(Program(issue)) => return Err(Source(SourceView(issue)))
-    Err(Requests(issue)) => return Err(Source(Requests(issue)))
-    Err(Identity(issue)) => return Err(Source(Identity(issue)))
+    Err(InvalidLimits) => raise InvalidLimits
+    Err(BudgetExceeded) => raise Source(DeclarationWorkLimit)
+    Err(Registration(issue)) => raise Source(Registration(issue))
+    Err(Program(issue)) => raise Source(SourceView(issue))
+    Err(Requests(issue)) => raise Source(Requests(issue))
+    Err(Identity(issue)) => raise Source(Identity(issue))
   }
   budget.work -= @context.sourceview_declaration_work(source)
-  Ok({
+  {
     program,
     environment,
     limits: selected_limits,
@@ -104,7 +104,7 @@ pub fn prepare_template_declarations(
     work: compilation.work - budget.work,
     bytes: compilation.artifacts.bytes - budget.bytes,
     nodes: compilation.artifacts.nodes - budget.nodes,
-  })
+  }
 }
 
 ///|

@@ -33,7 +33,7 @@ fn retained_compilation_fixture(
     Some(scalar_profile_cursor("{\"id\":" + supplied.to_string() + "}")),
     [],
     client_standard_program_preparation_limits().checking,
-  ).unwrap()
+  )
   let prelude = @checked.observe_parsed_check_prelude(input).0.unwrap()
   let registry_input = @checked.prepare_parsed_catalog_input(prelude).unwrap()
   let registry = @checked.observe_parsed_check_registry(registry_input).0.unwrap()

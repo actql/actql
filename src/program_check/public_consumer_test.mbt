@@ -1911,7 +1911,7 @@ test "same original Effect input continues through retained prelude and Catalog 
     None,
     evidence,
     limits,
-  ).unwrap()
+  )
   assert_true(
     @program_check.observe_parsed_check_prelude(pure).0
     is Err(Source(UnsupportedEffects(_))),

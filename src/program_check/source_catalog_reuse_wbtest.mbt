@@ -24,7 +24,7 @@ test "same original Catalog admission runs once and reuses exact references unde
     environment,
     reuse_catalog_limits(),
     read,
-  ).unwrap()
+  )
   assert_eq(calls.val, 1)
   let used = source_catalog_usage(prepared)
   let budget = IdentityBudget::{
@@ -49,7 +49,7 @@ test "same original Catalog admission runs once and reuses exact references unde
 ///|
 test "same CID foreign Catalog wire refuses without another admission or owner substitution" {
   let environment = reuse_catalog_environment()
-  let prepared = prepare_source_catalog(environment, reuse_catalog_limits()).unwrap()
+  let prepared = prepare_source_catalog(environment, reuse_catalog_limits())
   let foreign = keyed_sourceview_environment()
   assert_eq(@environment.cid(foreign), @environment.cid(environment.wire))
   let calls = Ref(0)
@@ -80,7 +80,7 @@ test "same CID foreign Catalog wire refuses without another admission or owner s
 ///|
 test "unproved tighter Catalog bounds retain the original reader and failed budgets" {
   let environment = reuse_catalog_environment()
-  let prepared = prepare_source_catalog(environment, reuse_catalog_limits()).unwrap()
+  let prepared = prepare_source_catalog(environment, reuse_catalog_limits())
   let used = source_catalog_usage(prepared)
   let calls = Ref(0)
   let read = (wire, budget) => {

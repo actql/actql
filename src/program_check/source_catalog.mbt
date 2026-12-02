@@ -37,7 +37,7 @@ pub struct PreparedSourceCatalog {
 pub fn prepare_source_catalog(
   environment : CheckEnvironment,
   limits : SourceCatalogLimits,
-) -> Result[PreparedSourceCatalog, EnvironmentFailure] {
+) -> PreparedSourceCatalog raise EnvironmentFailure {
   prepare_source_catalog_with_reader(environment, limits, prepare_environment)
 }
 
@@ -49,7 +49,7 @@ pub fn prepare_source_catalog_with_contents_limits(
   environment : CheckEnvironment,
   limits : SourceCatalogLimits,
   contents_limits : @environment.Limits,
-) -> Result[PreparedSourceCatalog, EnvironmentFailure] {
+) -> PreparedSourceCatalog raise EnvironmentFailure {
   prepare_source_catalog_with_reader(environment, limits, (wire, budget) => {
     prepare_environment_with_contents_limits(
       wire,
@@ -67,17 +67,15 @@ fn prepare_source_catalog_with_reader(
     @environment.SourceRequestContracts,
     @environment.CatalogReferences,
   ) raise EnvironmentFailure,
-) -> Result[PreparedSourceCatalog, EnvironmentFailure] {
+) -> PreparedSourceCatalog raise EnvironmentFailure {
   let budget = IdentityBudget::{
     work: limits.max_work,
     bytes: limits.max_bytes,
     nodes: limits.max_nodes,
     depth: limits.max_depth,
   }
-  let (catalog, references) = read(environment.wire, budget) catch {
-    failure => return Err(failure)
-  }
-  Ok({
+  let (catalog, references) = read(environment.wire, budget)
+  {
     environment,
     catalog,
     references,
@@ -88,7 +86,7 @@ fn prepare_source_catalog_with_reader(
     },
     depth_limit: limits.max_depth,
     require_reuse: false,
-  })
+  }
 }
 
 ///|

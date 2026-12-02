@@ -18,7 +18,7 @@ test "original registry prefix continues full retained and tighter Catalog route
           } else {
             limits.compilation.artifacts.depth
           },
-        }).unwrap(),
+        }),
       )
     }
     let original = @program_check.prepare_parsed_check_input(
@@ -28,7 +28,7 @@ test "original registry prefix continues full retained and tighter Catalog route
       evidence,
       limits,
       source_catalog=catalog,
-    ).unwrap()
+    )
     let prelude = @program_check.observe_parsed_check_prelude(original).0.unwrap()
     let input = @program_check.prepare_parsed_catalog_input(prelude).unwrap()
     let extent = @program_check.parsed_catalog_construction_extent(input)
@@ -90,7 +90,7 @@ test "registry prefix preserves required-reuse typed refusal instead of fresh re
       max_bytes: 1000000,
       max_nodes: 100000,
       max_depth: 1000,
-    }).unwrap(),
+    }),
   )
   let original = @program_check.prepare_parsed_check_input(
     program,
@@ -99,7 +99,7 @@ test "registry prefix preserves required-reuse typed refusal instead of fresh re
     evidence,
     limits,
     source_catalog=Some(catalog),
-  ).unwrap()
+  )
   let prelude = @program_check.observe_parsed_check_prelude(original).0.unwrap()
   let input = @program_check.prepare_parsed_catalog_input(prelude).unwrap()
   assert_eq(@program_check.parsed_catalog_inspection_work(input), 0)

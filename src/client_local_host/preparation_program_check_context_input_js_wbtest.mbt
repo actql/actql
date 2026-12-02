@@ -43,7 +43,7 @@ test "same Request parent backs original Context registration entrance without r
     )
     assert_true(
       physical_equal(
-        @checked.prepare_parsed_source_context_input(original).unwrap(),
+        @checked.prepare_parsed_source_context_input(original),
         context,
       ),
     )
@@ -220,10 +220,16 @@ test "original Context entrance cannot resume after its owning parent continuati
   // These are semantic retirement checks before any later constructor. The
   // original parent has not yet been settled, and no topology is run on red.
   assert_true(
-    @checked.prepare_parsed_source_context_input(original) is Err(Unavailable),
+    (Ok(@checked.prepare_parsed_source_context_input(original)) catch {
+      issue => Err(issue)
+    })
+    is Err(Unavailable),
   )
   assert_true(
-    @checked.finish_parsed_source_registration(original) is Err(Unavailable),
+    (Ok(@checked.finish_parsed_source_registration(original)) catch {
+      issue => Err(issue)
+    })
+    is Err(Unavailable),
   )
   assert_true(
     @context.prepare_sourceview_context_from_input(input, None, [])

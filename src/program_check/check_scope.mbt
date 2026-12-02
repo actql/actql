@@ -68,14 +68,34 @@ pub fn check_parsed_scoped(
       if supplied is Some(_) {
         return InvalidRequest(BindingsInTemplateScope)
       }
-      match
+      try {
         prepare_template_declarations(
           program,
           environment,
           limits,
           source_preparation~,
-        ) {
-        Ok(prepared) =>
+        )
+      } catch {
+        cause => {
+          let diagnostic : CheckDiagnostic = {
+            cause,
+            category: classify_diagnostic_cause(cause),
+            independent_supplied: None,
+          }
+          if diagnostic.category == InvalidInput {
+            TemplateOnly(Rejected(diagnostic))
+          } else {
+            TemplateOnly(
+              Unresolved({
+                program,
+                environment,
+                progress: Stopped(diagnostic),
+              }),
+            )
+          }
+        }
+      } noraise {
+        prepared =>
           match complete_template_check(prepared) {
             Ok(checked) => TemplateOnly(Verified(checked))
             Err(issue) => {
@@ -98,24 +118,6 @@ pub fn check_parsed_scoped(
               }
             }
           }
-        Err(cause) => {
-          let diagnostic : CheckDiagnostic = {
-            cause,
-            category: classify_diagnostic_cause(cause),
-            independent_supplied: None,
-          }
-          if diagnostic.category == InvalidInput {
-            TemplateOnly(Rejected(diagnostic))
-          } else {
-            TemplateOnly(
-              Unresolved({
-                program,
-                environment,
-                progress: Stopped(diagnostic),
-              }),
-            )
-          }
-        }
       }
     }
   }

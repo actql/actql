@@ -334,7 +334,7 @@ test "Source-free whole-run maximum does not veto finite runtime admission" {
     max_bytes: 1000000,
     max_nodes: 100000,
     max_depth: 100,
-  }).unwrap()
+  })
   let query = "WITH n AS (SELECT node_key, node_key AS seed FROM UNNEST([3, 2, 1]) node_key) , e AS (SELECT 13 AS edge_key, 2 AS src, 3 AS dst UNION ALL SELECT 12 AS edge_key, 1 AS src, 1 AS dst UNION ALL SELECT 11 AS edge_key, 1 AS src, 2 AS dst UNION ALL SELECT 10 AS edge_key, 1 AS src, 2 AS dst) , g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (seed)) EDGE TABLES (e AS E KEY (edge_key) SOURCE KEY (src) REFERENCES N DESTINATION KEY (dst) REFERENCES N LABEL R NO PROPERTIES))) , reached AS (FROM g |> reach(start: {where: 'seed = 1'}, direction: 'out', max_depth: 2)) FROM reached |> SELECT depth |> ORDER BY depth |> RESULT reached"
   let lowered = match
     @frontend.lower(

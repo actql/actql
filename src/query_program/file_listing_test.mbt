@@ -220,7 +220,7 @@ fn file_query_context(
         max_nodes: 10000,
         max_depth: 100,
       },
-    ).unwrap(),
+    ),
   )
   let fields = [
     "resource", "version", "name", "path", "media_type", "size_bytes", "modified_at",

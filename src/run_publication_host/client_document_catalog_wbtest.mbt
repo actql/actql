@@ -11,7 +11,7 @@ test "document preparation consumes the same original Catalog without changing q
     max_bytes: 1000000,
     max_nodes: 100000,
     max_depth: 100,
-  }).unwrap()
+  })
   let limits = client_standard_program_preparation_limits()
   let original = prepare_effect_free_client_program(
     multi_source_program,
@@ -83,7 +83,7 @@ test "Effect document preparation forwards the original Catalog and retains the 
     max_bytes: 1000000,
     max_nodes: 100000,
     max_depth: 100,
-  }).unwrap()
+  })
   let original = prepare_client_effect_computation(
     document,
     Json,

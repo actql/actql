@@ -89,20 +89,18 @@ fn[I, P] prepare_program_check_source_registration_owned(
     Err(issue) => return Err(Capacity(issue))
     Ok(_) => ()
   }
-  match @checked.begin_parsed_source_registration(original, source) {
-    Err(issue) => {
+  let value = @checked.begin_parsed_source_registration(original, source) catch {
+    issue => {
       owner.phase = Failed
-      Err(SourceRegistration(issue))
-    }
-    Ok(value) => {
-      owner.source_registration = Some(value)
-      owner.environment_scratch = Some(
-        program_check_source_entry_bytes - program_check_source_retained_bytes,
-      )
-      owner.phase = SourceRegistrationPrepared
-      Ok(())
+      return Err(SourceRegistration(issue))
     }
   }
+  owner.source_registration = Some(value)
+  owner.environment_scratch = Some(
+    program_check_source_entry_bytes - program_check_source_retained_bytes,
+  )
+  owner.phase = SourceRegistrationPrepared
+  Ok(())
 }
 
 ///|

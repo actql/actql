@@ -32,10 +32,7 @@ priv struct PublicationEnvironmentAdmission {
     @program_check.CheckEnvironment,
     @program_check.SourceCatalogLimits,
     @check_environment.Limits?,
-  ) -> Result[
-    @program_check.PreparedSourceCatalog,
-    @program_check.EnvironmentFailure,
-  ]
+  ) -> @program_check.PreparedSourceCatalog raise @program_check.EnvironmentFailure
   mut catalog : @program_check.PreparedSourceCatalog?
   mut catalog_contents_bounded : Bool
   mut mappings : @check_environment.MappingContractShapes?
@@ -61,30 +58,28 @@ fn publication_admission_catalog(
   if admission.catalog is Some(value) {
     return value
   }
-  let value = match
-    (admission.read_catalog)(
-      admission.environment,
-      {
-        max_work: 10000000,
+  let value = (admission.read_catalog)(
+    admission.environment,
+    {
+      max_work: 10000000,
+      max_bytes: 1048576,
+      max_nodes: 65536,
+      max_depth: 64,
+    },
+    if admission.catalog_contents_bounded {
+      Some({
         max_bytes: 1048576,
-        max_nodes: 65536,
-        max_depth: 64,
-      },
-      if admission.catalog_contents_bounded {
-        Some({
-          max_bytes: 1048576,
-          max_nodes: 16384,
-          max_depth: 32,
-          max_members: 32768,
-        })
-      } else {
-        None
-      },
-    ) {
-    Ok(value) => value
-    Err(@program_check.EnvironmentFailure::BudgetExceeded) =>
+        max_nodes: 16384,
+        max_depth: 32,
+        max_members: 32768,
+      })
+    } else {
+      None
+    },
+  ) catch {
+    @program_check.EnvironmentFailure::BudgetExceeded =>
       raise PublicationStop(Limit)
-    Err(_) => raise PublicationStop(Publication)
+    _ => raise PublicationStop(Publication)
   }
   admission.catalog = Some(value)
   value
@@ -184,10 +179,7 @@ fn publication_read_catalog(
   environment : @program_check.CheckEnvironment,
   limits : @program_check.SourceCatalogLimits,
   contents_limits : @check_environment.Limits?,
-) -> Result[
-  @program_check.PreparedSourceCatalog,
-  @program_check.EnvironmentFailure,
-] {
+) -> @program_check.PreparedSourceCatalog raise @program_check.EnvironmentFailure {
   match contents_limits {
     None => @program_check.prepare_source_catalog(environment, limits)
     Some(contents_limits) =>
@@ -206,10 +198,7 @@ fn prepare_published_query_environment_with_readers(
     @program_check.CheckEnvironment,
     @program_check.SourceCatalogLimits,
     @check_environment.Limits?,
-  ) -> Result[
-    @program_check.PreparedSourceCatalog,
-    @program_check.EnvironmentFailure,
-  ],
+  ) -> @program_check.PreparedSourceCatalog raise @program_check.EnvironmentFailure,
 ) -> Result[PreparedPublishedQueryEnvironment, PublicationIssue] {
   let admission = {
     ..publication_environment_admission(environment),

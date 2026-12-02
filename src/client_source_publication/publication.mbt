@@ -286,17 +286,15 @@ fn client_source_context_from_root(
   let prepared_catalog = match admission {
     Some(admission) => publication_admission_catalog(admission)
     None =>
-      match
-        @program_check.prepare_source_catalog(environment, {
-          max_work: 10000000,
-          max_bytes: 1048576,
-          max_nodes: 65536,
-          max_depth: 64,
-        }) {
-        Ok(value) => value
-        Err(@program_check.EnvironmentFailure::BudgetExceeded) =>
+      @program_check.prepare_source_catalog(environment, {
+        max_work: 10000000,
+        max_bytes: 1048576,
+        max_nodes: 65536,
+        max_depth: 64,
+      }) catch {
+        @program_check.EnvironmentFailure::BudgetExceeded =>
           raise PublicationStop(Limit)
-        Err(_) => raise PublicationStop(Publication)
+        _ => raise PublicationStop(Publication)
       }
   }
 

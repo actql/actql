@@ -11,7 +11,9 @@ fn prepare_effect_fixture_submission(
     max_bytes: 65536,
     max_nodes: 8192,
     max_depth: 64,
-  }).unwrap_or_else(() => stop("LocalSourceCatalogNotAdmitted"))
+  }) catch {
+    _ => stop("LocalSourceCatalogNotAdmitted")
+  }
   let context = @frontend.bind_query_context(
     [],
     @checked.checking_environment_cid(environment),

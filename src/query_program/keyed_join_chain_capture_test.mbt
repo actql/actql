@@ -35,7 +35,7 @@ fn chain_right_wire(
 }
 
 ///|
-fn chain_right_catalog() -> @environment.SourceRequestContracts {
+fn chain_right_catalog() -> @environment.SourceRequestContracts raise @check.EnvironmentFailure {
   let wire = chain_right_wire()
   @check.source_catalog_contracts(
     @check.prepare_source_catalog(
@@ -52,7 +52,7 @@ fn chain_right_catalog() -> @environment.SourceRequestContracts {
         max_nodes: 10000,
         max_depth: 100,
       },
-    ).unwrap(),
+    ),
   )
 }
 
@@ -61,7 +61,7 @@ fn chain_right_context(
   direct~ : Bool,
   captured~ : Bool,
   parameters~ : Bool,
-) -> @query_program.Context {
+) -> @query_program.Context raise @check.EnvironmentFailure {
   let declaration = @wire.admit(
     @source.parse_json(
       if direct {

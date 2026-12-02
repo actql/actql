@@ -20,7 +20,7 @@ fn scored_snapshot_environment() -> @check.CheckEnvironment {
 }
 
 ///|
-fn scored_snapshot_context() -> @query_program.Context {
+fn scored_snapshot_context() -> @query_program.Context raise @check.EnvironmentFailure {
   let declaration = from_unpivot_public_cursor(
     "{\"carrier\":\"relation\",\"primary_key\":[\"id\"],\"schema\":{\"id\":{\"nullable\":false,\"type\":\"number\"},\"s\":{\"nullable\":false,\"type\":\"number\"}}}",
   )
@@ -30,7 +30,7 @@ fn scored_snapshot_context() -> @query_program.Context {
       max_bytes: 100000,
       max_nodes: 10000,
       max_depth: 100,
-    }).unwrap(),
+    }),
   )
   {
     ..pair_context(),

@@ -27,7 +27,7 @@ fn registered_test_context() -> @query.Context raise {
     max_bytes: 100000,
     max_nodes: 10000,
     max_depth: 100,
-  }).unwrap()
+  })
   {
     ..test_context(),
     source_catalog: Some(@check.source_catalog_contracts(prepared)),

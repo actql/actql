@@ -39,7 +39,7 @@ fn source_infer_member_context(
     max_bytes: 100000,
     max_nodes: 10000,
     max_depth: 100,
-  }).unwrap()
+  })
   let base = source_member_context()
   let cid = @check.checking_environment_cid(environment)
   let bound = @frontend.bind_query_context(

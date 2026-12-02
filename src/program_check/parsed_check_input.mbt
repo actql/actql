@@ -30,20 +30,16 @@ pub fn prepare_parsed_check_input(
   limits : CheckLimits,
   source_catalog? : PreparedSourceCatalog? = None,
   source_preparation? : @stages.Source? = None,
-) -> Result[ParsedCheckInput, LocalConstructionFailure] {
-  Ok(
-    prepare_parsed_check_input_owned(
-      program,
-      environment,
-      supplied,
-      evidence,
-      limits,
-      source_catalog~,
-      source_preparation~,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
+) -> ParsedCheckInput raise LocalConstructionFailure {
+  prepare_parsed_check_input_owned(
+    program,
+    environment,
+    supplied,
+    evidence,
+    limits,
+    source_catalog~,
+    source_preparation~,
+  )
 }
 
 ///|

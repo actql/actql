@@ -238,23 +238,22 @@ fn[I, P] prepare_program_check_source_context_input_owned(
     Ok(value) => value
   }
   owner.work = Some(work)
-  match @checked.prepare_parsed_source_context_input(original) {
-    Err(issue) => {
+  let value = @checked.prepare_parsed_source_context_input(original) catch {
+    issue => {
       // Original nested failure has no complete Usage. Retain its typed result,
       // earlier debits and receipt until the actual clear, never invent zero.
       owner.phase = SourceContextInputFailed
       return Err(SourceRegistration(issue))
     }
-    Ok(value) =>
-      match
-        finish_program_check_source_work(
-          owner,
-          work,
-          @context.sourceview_context_input_work(value).to_int64(),
-        ) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
-      }
+  }
+  match
+    finish_program_check_source_work(
+      owner,
+      work,
+      @context.sourceview_context_input_work(value).to_int64(),
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
   }
   owner.environment_scratch = Some(
     peak - held + program_context_input_quote_bytes,

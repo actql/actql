@@ -122,7 +122,7 @@ fn check_pair_acquisitions(
 }
 
 ///|
-fn direct_pair_context() -> @query_program.Context {
+fn direct_pair_context() -> @query_program.Context raise @check.EnvironmentFailure {
   let base = chain_right_context(direct=true, captured=true, parameters=false)
   let original = base.inputs[0]
   {

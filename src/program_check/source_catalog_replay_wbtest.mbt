@@ -62,7 +62,7 @@ test "legacy Catalog replay retains fresh-reader selection for short limits" {
 ///|
 test "required Catalog replay preserves nominal original and never invokes reader" {
   let environment = reuse_catalog_environment()
-  let original = prepare_source_catalog(environment, reuse_catalog_limits()).unwrap()
+  let original = prepare_source_catalog(environment, reuse_catalog_limits())
   let required = require_source_catalog_reuse(original)
   assert_false(source_catalog_requires_reuse(original))
   assert_true(source_catalog_requires_reuse(required))
@@ -113,7 +113,7 @@ test "required Catalog replay preserves nominal original and never invokes reade
   let foreign = prepare_source_catalog(
     reuse_catalog_environment(),
     reuse_catalog_limits(),
-  ).unwrap()
+  )
   assert_false(source_catalog_same_original(required, foreign))
   try
     reuse_source_catalog_with_reader(
@@ -166,7 +166,7 @@ test "required Catalog replay projection retains installed original and refuses 
 ///|
 test "required Catalog closed Values dependencies refuse nonempty keyed source facts" {
   let environment = reuse_catalog_environment()
-  let original = prepare_source_catalog(environment, reuse_catalog_limits()).unwrap()
+  let original = prepare_source_catalog(environment, reuse_catalog_limits())
   assert_true(
     source_catalog_closed_values_dependencies(original, 1000000) is None,
   )
@@ -200,7 +200,7 @@ test "default product Catalog admits closed Values original dependency guard" {
     { text_time: true, veca: false, },
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
   )
-  let catalog = prepare_source_catalog(environment, reuse_catalog_limits()).unwrap()
+  let catalog = prepare_source_catalog(environment, reuse_catalog_limits())
   let dependencies = source_catalog_closed_values_dependencies(catalog, 0).unwrap()
   assert_eq(dependencies.scanned_work, 0)
   assert_eq(dependencies.registry_entries, 0)

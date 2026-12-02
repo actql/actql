@@ -255,7 +255,7 @@ test "Calendar source context retains the exact selection and rejects foreign Ca
       max_bytes: 100000,
       max_nodes: 10000,
       max_depth: 100,
-    }).unwrap(),
+    }),
   )
   let context = @frontend.bind_query_context(
     [],
