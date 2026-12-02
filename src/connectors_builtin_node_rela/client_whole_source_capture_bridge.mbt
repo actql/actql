@@ -396,13 +396,14 @@ pub fn client_program_open_installed_managed_capture_host(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   sources : Array[@query.CapturedInputSource],
-) -> Result[
+) -> ClientNodeReply[
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @client_local_host.ClientInstalledCaptureHostIssue,
 ] {
-  @client_local_host.open_installed_managed_capture_host(
+  let result = @client_local_host.open_installed_managed_capture_host(
     owner, prepared, request, sources,
   ).map(value => value.0)
+  ClientNodeReply(result)
 }
 
 ///|
@@ -412,13 +413,14 @@ pub fn client_program_open_installed_managed_keyed_capture_host(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   lookup : @publication_host.ClientKeyedLookupInput,
-) -> Result[
+) -> ClientNodeReply[
   @builtin.ConfiguredComputeHost[@strategy.RunIssue],
   @client_local_host.ClientInstalledCaptureHostIssue,
 ] {
-  @client_local_host.open_installed_managed_keyed_capture_host(
+  let result = @client_local_host.open_installed_managed_keyed_capture_host(
     owner, prepared, request, lookup,
   ).map(value => value.0)
+  ClientNodeReply(result)
 }
 
 ///|
@@ -1366,11 +1368,11 @@ pub fn client_program_prepare_request_model_whole_inputs_component_capture_modul
     @execution.GeneratedSequence,
     (@infer_host.Execution) -> Result[Unit, @infer_host.Issue],
   ) -> @local.ManagedProvider,
-) -> Result[
+) -> ClientNodeReply[
   @client_local_host.ClientInstalledManagedCapturePlan,
   @client_local_host.ClientRequestProgramPlanIssue,
 ] {
-  @client_local_host.prepare_request_model_capture_module(
+  let result = @client_local_host.prepare_request_model_capture_module(
     parent,
     input,
     request,
@@ -1397,6 +1399,7 @@ pub fn client_program_prepare_request_model_whole_inputs_component_capture_modul
       })
     }),
   )
+  ClientNodeReply(result)
 }
 
 ///|

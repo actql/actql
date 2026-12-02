@@ -417,8 +417,8 @@ pub fn client_program_issue_request_effect_prepared_original(
   input : ClientLocalPreparationInputOriginal,
   prepared : @publication_host.PreparedClientEffectComputation,
   compilation : @publication_host.ClientEffectCompilation,
-) -> Result[String, ClientRequestProgramModuleBridgeIssue] {
-  @client_local_host.construct_request_effect_materials(
+) -> ClientNodeReply[String, ClientRequestProgramModuleBridgeIssue] {
+  let result = @client_local_host.construct_request_effect_materials(
     parent,
     input,
     prepared,
@@ -431,7 +431,8 @@ pub fn client_program_issue_request_effect_prepared_original(
         before_body=Some(before_body),
       )
     },
-  ).map_err(issue => Preparation(issue))
+  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  ClientNodeReply(result)
 }
 
 ///|
@@ -445,8 +446,8 @@ pub fn client_program_issue_request_effect_run_materials(
   allowed : @publication_host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
   request : @publication_host.ClientRequestIdentity?,
-) -> Result[String, ClientRequestProgramModuleBridgeIssue] {
-  @client_local_host.construct_request_effect_materials(
+) -> ClientNodeReply[String, ClientRequestProgramModuleBridgeIssue] {
+  let result = @client_local_host.construct_request_effect_materials(
     parent,
     input,
     prepared,
@@ -459,7 +460,8 @@ pub fn client_program_issue_request_effect_run_materials(
         before_body=Some(before_body),
       )
     },
-  ).map_err(issue => Preparation(issue))
+  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  ClientNodeReply(result)
 }
 
 ///|
@@ -485,7 +487,7 @@ pub fn client_program_admit_request_effect_run_materials_with_compilation(
   calendar : Bool,
   text_rank : Bool,
   environment : @program_check.CheckEnvironment,
-) -> Result[
+) -> ClientNodeReply[
   @publication_host.ClientEffectRunMaterials,
   ClientRequestProgramModuleBridgeIssue,
 ] {
@@ -493,10 +495,11 @@ pub fn client_program_admit_request_effect_run_materials_with_compilation(
   // manifests. Do not reparse them outside the original funded constructor.
   let manifests = match client_generated_manifest_admission.val {
     Some(Ok(value)) => value
-    Some(Err(issue)) => return Err(Manifests(issue))
-    None => return Err(Manifests(@publication_host.InvalidBudget))
+    Some(Err(issue)) => return ClientNodeReply(Err(Manifests(issue)))
+    None =>
+      return ClientNodeReply(Err(Manifests(@publication_host.InvalidBudget)))
   }
-  @client_local_host.construct_request_effect_materials(
+  let result = @client_local_host.construct_request_effect_materials(
     parent,
     input,
     prepared,
@@ -518,5 +521,6 @@ pub fn client_program_admit_request_effect_run_materials_with_compilation(
         before_body=Some(before_body),
       )
     },
-  ).map_err(issue => Preparation(issue))
+  ).map_err(issue => ClientRequestProgramModuleBridgeIssue::Preparation(issue))
+  ClientNodeReply(result)
 }

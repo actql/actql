@@ -228,11 +228,11 @@ pub fn client_program_issue_request_infer_run_materials(
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
-) -> Result[
+) -> ClientNodeReply[
   (@publication_host.ClientCapturedInferRunMaterials, String),
   @client_local_host.ClientRequestProgramPlanIssue,
 ] {
-  @client_local_host.issue_request_model_run_materials(
+  let result = @client_local_host.issue_request_model_run_materials(
     parent, input, request, compiled, definition,
   ).map(material => {
     (
@@ -240,4 +240,5 @@ pub fn client_program_issue_request_infer_run_materials(
       @publication_host.client_captured_infer_run_materials_wire(material),
     )
   })
+  ClientNodeReply(result)
 }

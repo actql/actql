@@ -10,7 +10,7 @@ pub(all) suberror NodeHostFailure {
   OutputExport(@execution.CompletedExportIssue)
   PublicationEvidence(@publication.ResultEvidenceIssuanceIssue)
   ResultTransformation(
-    @publication_host.CapturedClientResultTransformationIssue
+    @publication_host.CapturedClientResultTransformationIssue,
   )
   EffectIdentity(@effect.EffectIdentityIssue)
   EffectSetProgress(@effect.EffectSetProgressIssue)
@@ -36,7 +36,7 @@ pub(all) suberror NodeHostFailure {
 /// interpretation, canonical ordering, admission, and the content receipt.
 struct StrategyHostOutputExport {
   core : @publication_host.PublicationOutputExport
-  managed_import : @execution.ManagedPublicationBridge[Int]?
+  managed_import : @execution.ManagedPublicationBridge[Int32]?
 }
 
 ///|
@@ -44,9 +44,9 @@ struct StrategyHostOutputExport {
 /// may stream only the exact material bound to this completion.
 struct StrategyHostManagedResultImport {
   run : @strategy.CapturedDAG
-  result : Int
-  output : @execution.ManagedCompletedOutput[Int]
-  bridge : @execution.ManagedPublicationBridge[Int]
+  result : Int32
+  output : @execution.ManagedCompletedOutput[Int32]
+  bridge : @execution.ManagedPublicationBridge[Int32]
   source_row_limits : @execution.RetainedRowDecodeLimits?
   occurrence : @execution.ManagedResultOccurrence
   definition : @publication.PublicationContract
@@ -88,7 +88,7 @@ pub fn strategy_host_next(
 #export_name("strategyHostManagedProducers")
 pub fn strategy_host_managed_producers(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int] {
+) -> Array[Int32] {
   @strategy.captured_next_managed_producers(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
   )
@@ -100,7 +100,7 @@ pub fn strategy_host_managed_producers(
 #export_name("strategyHostManagedInputCount")
 pub fn strategy_host_managed_input_count(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Int {
+) -> Int32 {
   @strategy.captured_next_managed_input_count(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
   ).unwrap_or(-1)
@@ -111,7 +111,7 @@ pub fn strategy_host_managed_input_count(
 #export_name("strategyHostManagedProducer")
 pub fn strategy_host_managed_producer(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Int {
+) -> Int32 {
   @strategy.captured_next_managed_producer(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
   ).unwrap_or(-1)
@@ -121,7 +121,7 @@ pub fn strategy_host_managed_producer(
 #export_name("strategyHostReleasableManagedProducers")
 pub fn strategy_host_releasable_managed_producers(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int] {
+) -> Array[Int32] {
   @strategy.captured_releasable_managed_producers(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
   )
@@ -131,7 +131,7 @@ pub fn strategy_host_releasable_managed_producers(
 #export_name("strategyHostNextTask")
 pub fn strategy_host_next_task(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Int {
+) -> Int32 {
   @strategy.next_captured_task(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
   ).unwrap_or(-1)
@@ -201,7 +201,7 @@ pub fn strategy_host_registration_selection_key(
 #export_name("strategyHostSelectManagedRegistration")
 pub fn strategy_host_select_managed_registration(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
   registration : @connector.CapabilityRegistration,
 ) -> Bool {
   @strategy.select_captured_managed_registration(
@@ -216,8 +216,8 @@ pub fn strategy_host_select_managed_registration(
 #export_name("strategyHostManagedOutputMatches")
 pub fn strategy_host_managed_output_matches(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
-  output : @execution.ManagedCompletedOutput[Int],
+  task : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
 ) -> Bool {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(host),
@@ -232,7 +232,7 @@ pub fn strategy_host_managed_output_matches(
 #export_name("strategyHostCarrierManagedOutputMatches")
 pub fn strategy_host_carrier_managed_output_matches(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
   output : @execution.CarrierManagedCompletedOutput,
 ) -> Bool {
   let run = @host_driver.dispatch_driver_run(
@@ -249,8 +249,8 @@ pub fn strategy_host_carrier_managed_output_matches(
 ///|
 #export_name("strategyHostManagedInputMatchesMaterial")
 pub fn strategy_host_managed_input_matches_material(
-  input : @execution.ManagedProducerRead[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  input : @execution.ManagedProducerRead[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
 ) -> Bool {
   @execution.managed_producer_read_matches_material(input, material)
 }
@@ -259,15 +259,17 @@ pub fn strategy_host_managed_input_matches_material(
 #export_name("strategyHostModules")
 pub fn strategy_host_modules(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[String] {
-  @builtin.configured_compute_module_keys(
-    @builtin.configured_host_modules(host),
+) -> FixedArray[String] {
+  FixedArray::from_array(
+    @builtin.configured_compute_module_keys(
+      @builtin.configured_host_modules(host),
+    ),
   )
 }
 
 ///|
 #export_name("strategyHostTask")
-pub fn strategy_host_task(task : @host_driver.PreparedTaskDispatch) -> Int {
+pub fn strategy_host_task(task : @host_driver.PreparedTaskDispatch) -> Int32 {
   @host_driver.prepared_task_index(task)
 }
 
@@ -275,8 +277,8 @@ pub fn strategy_host_task(task : @host_driver.PreparedTaskDispatch) -> Int {
 #export_name("strategyHostTaskCapacity")
 pub fn strategy_host_task_capacity(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
-) -> Array[Int64] raise NodeHostFailure {
+  task : Int32,
+) -> FixedArray[Int64] raise NodeHostFailure {
   guard @strategy.strategy_task_envelope(
       @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
       task,
@@ -299,7 +301,7 @@ pub fn strategy_host_registration(
 #export_name("strategyHostTaskCompleted")
 pub fn strategy_host_task_completed(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
 ) -> Bool {
   @strategy.captured_task_completed(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
@@ -336,7 +338,7 @@ pub fn strategy_host_resource_binding(
 #export_name("strategyHostResidentInputs")
 pub fn strategy_host_resident_inputs(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
 ) -> Array[Array[Int64]] raise NodeHostFailure {
   guard @host_driver.compute_host_resident_inputs(
       @builtin.configured_host_runtime(host),
@@ -355,7 +357,7 @@ pub fn strategy_host_resident_inputs(
 #export_name("strategyHostCount")
 pub fn strategy_host_count(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Int {
+) -> Int32 {
   @strategy.graph_task_count(
     @strategy.captured_dag_graph(
       @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
@@ -391,11 +393,11 @@ pub fn strategy_host_has_effects(
 #export_name("strategyHostResultNames")
 pub fn strategy_host_result_names(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[String] {
+) -> FixedArray[String] {
   let graph = @strategy.captured_dag_graph(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
   )
-  Array::makei(@strategy.graph_result_count(graph), index => {
+  FixedArray::makei(@strategy.graph_result_count(graph), index => {
     @strategy.graph_result_name(graph, index).unwrap()
   })
 }
@@ -404,7 +406,7 @@ pub fn strategy_host_result_names(
 #export_name("strategyHostResultTasks")
 pub fn strategy_host_result_tasks(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int] {
+) -> Array[Int32] {
   let graph = @strategy.captured_dag_graph(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
   )
@@ -454,7 +456,7 @@ pub fn strategy_host_publication_inventory(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
   )
   let names : Array[String] = []
-  let tasks : Array[Int] = []
+  let tasks : Array[Int32] = []
   for index in 0..<@strategy.graph_result_count(graph) {
     names.push(@strategy.graph_result_name(graph, index).unwrap())
     tasks.push(@strategy.graph_result_task(graph, index).unwrap())
@@ -482,7 +484,7 @@ pub fn strategy_host_publication_inventory_program_cid(
 #export_name("strategyHostPublicationInventoryCount")
 pub fn strategy_host_publication_inventory_count(
   inventory : @publication.CheckedPublicationInventory,
-) -> Int {
+) -> Int32 {
   @publication.checked_publication_inventory_count(inventory)
 }
 
@@ -490,7 +492,7 @@ pub fn strategy_host_publication_inventory_count(
 #export_name("strategyHostPublicationInventoryName")
 pub fn strategy_host_publication_inventory_name(
   inventory : @publication.CheckedPublicationInventory,
-  index : Int,
+  index : Int32,
 ) -> String raise NodeHostFailure {
   match @publication.checked_publication_inventory_name(inventory, index) {
     Ok(value) => value
@@ -502,8 +504,8 @@ pub fn strategy_host_publication_inventory_name(
 #export_name("strategyHostPublicationInventoryTask")
 pub fn strategy_host_publication_inventory_task(
   inventory : @publication.CheckedPublicationInventory,
-  index : Int,
-) -> Int raise NodeHostFailure {
+  index : Int32,
+) -> Int32 raise NodeHostFailure {
   match @publication.checked_publication_inventory_task(inventory, index) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
@@ -514,7 +516,7 @@ pub fn strategy_host_publication_inventory_task(
 #export_name("strategyHostPublicationInventoryDefinitionCid")
 pub fn strategy_host_publication_inventory_definition_cid(
   inventory : @publication.CheckedPublicationInventory,
-  index : Int,
+  index : Int32,
 ) -> String raise NodeHostFailure {
   match
     @publication.checked_publication_inventory_definition_cid(inventory, index) {
@@ -527,7 +529,7 @@ pub fn strategy_host_publication_inventory_definition_cid(
 #export_name("strategyHostPublicationInventoryDefinitionJson")
 pub fn strategy_host_publication_inventory_definition_json(
   inventory : @publication.CheckedPublicationInventory,
-  index : Int,
+  index : Int32,
 ) -> String raise NodeHostFailure {
   match
     @publication.checked_publication_inventory_definition_json(inventory, index) {
@@ -544,9 +546,9 @@ pub fn strategy_host_publication_inventory_definition_json(
 pub fn strategy_publication_seal(
   name : String,
   body_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.seal_publication_contract(
@@ -562,9 +564,9 @@ pub fn strategy_publication_seal(
 pub fn strategy_publication_admit(
   name : String,
   complete_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.admit_publication_contract(
@@ -580,9 +582,9 @@ pub fn strategy_publication_admit(
 pub fn strategy_run_evidence_seal(
   name : String,
   body_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.RunEvidenceValue raise NodeHostFailure {
   match
     @publication.seal_run_evidence_value(
@@ -598,9 +600,9 @@ pub fn strategy_run_evidence_seal(
 pub fn strategy_run_evidence_admit(
   name : String,
   complete_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.RunEvidenceValue raise NodeHostFailure {
   match
     @publication.admit_run_evidence_value(
@@ -640,9 +642,9 @@ pub fn strategy_run_evidence_json(
 pub fn strategy_issue_run_invocation(
   template : @publication.RunEvidenceValue,
   observation : @publication.RunEvidenceValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_run_invocation(
@@ -679,9 +681,9 @@ pub fn strategy_issue_run_definition(
   input_artifact_set_cid : String,
   created_at : String,
   valid_until : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_run_definition(
@@ -709,9 +711,9 @@ pub fn strategy_issue_effect_free_run_receipt(
   source_evidence : Array[@publication.RunEvidenceValue],
   model_evidence : Array[@publication.RunEvidenceValue],
   barrier_attempt_receipt_cids : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   content_generations : Array[@publication.BoundContentGeneration],
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
@@ -746,9 +748,9 @@ pub fn strategy_admit_captured_result_snapshot(
   artifact : @publication.PublicationContract,
   rows_wire : String,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.CapturedResultSnapshot raise NodeHostFailure {
   match
     @publication.admit_captured_result_snapshot(
@@ -763,7 +765,7 @@ pub fn strategy_admit_captured_result_snapshot(
 #export_name("strategyAdmitCapturedEffectSourceArtifact")
 pub fn strategy_admit_captured_effect_source_artifact(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : @publication.PublicationContract,
   artifact : @publication.PublicationContract,
   store_authority_cid : String,
@@ -789,7 +791,7 @@ pub fn strategy_captured_effect_source_holding_cid(
 #export_name("strategyAdmitCapturedEffectSourceFromResult")
 pub fn strategy_admit_captured_effect_source_from_result(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : @publication.PublicationContract,
   artifact : @publication.PublicationContract,
   result : @publication.PublicationContract,
@@ -808,7 +810,7 @@ pub fn strategy_admit_captured_effect_source_from_result(
 #export_name("strategyCapturedEffectSourceInventoryFromResultsValid")
 pub fn strategy_captured_effect_source_inventory_from_results_valid(
   preview : @publication.EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[@publication.PublicationContract],
   results : Array[@publication.PublicationContract],
 ) -> Bool {
@@ -821,7 +823,7 @@ pub fn strategy_captured_effect_source_inventory_from_results_valid(
 #export_name("strategyAdmitCapturedEffectSourceFromTableInput")
 pub fn strategy_admit_captured_effect_source_from_table_input(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : @publication.PublicationContract,
   artifact : @publication.PublicationContract,
   input : @publication.PublicationContract,
@@ -840,7 +842,7 @@ pub fn strategy_admit_captured_effect_source_from_table_input(
 #export_name("strategyCapturedEffectSourceInventoryFromArtifactsValid")
 pub fn strategy_captured_effect_source_inventory_from_artifacts_valid(
   preview : @publication.EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[@publication.PublicationContract],
   relations : Array[@publication.PublicationContract],
 ) -> Bool {
@@ -862,9 +864,9 @@ pub fn strategy_admit_captured_local_effect_source(
   derivation : @publication.PublicationContract,
   ordering : @publication.PublicationContract,
   retention : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.CapturedLocalEffectSourceEvidence raise NodeHostFailure {
   match
     @publication.admit_captured_local_effect_source(
@@ -897,9 +899,9 @@ pub fn strategy_captured_effect_source_store_authority_cid(
 pub fn strategy_admit_pending_source_state_advance(
   complete_wire : String,
   observation : @publication.RunEvidenceValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PendingSourceStateAdvance raise NodeHostFailure {
   match
     @publication.admit_pending_source_state_advance(
@@ -923,9 +925,9 @@ pub fn strategy_issue_effect_free_captured_run(
   advances : Array[@publication.PendingSourceStateAdvance],
   authoring : @publication.RunEvidenceValue,
   models : Array[@publication.RunEvidenceValue],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_effect_free_captured_run(
@@ -943,9 +945,9 @@ pub fn strategy_admit_effect_computation_preview(
   preview_wire : String,
   run_identity_cid : String,
   authoring_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.EffectPreviewIdentity raise NodeHostFailure {
   match
     @publication.admit_effect_preview_identity(
@@ -975,9 +977,9 @@ pub fn strategy_issue_effectful_captured_run(
   preview : @publication.EffectPreviewIdentity,
   plan_names : Array[String],
   plan_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   dependency_wire : String?,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   if plan_names.length() != plan_wires.length() {
@@ -1037,10 +1039,10 @@ pub fn strategy_begin_effect_free_captured_run(
   advances : Array[@publication.PendingSourceStateAdvance],
   authoring : @publication.RunEvidenceValue,
   models : Array[@publication.RunEvidenceValue],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
   content_generations : Array[@publication.BoundContentGeneration],
 ) -> @publication.CapturedRunIssuancePreparation {
   @publication.start_effect_free_captured_run(
@@ -1080,11 +1082,11 @@ pub fn strategy_begin_effectful_captured_run(
   preview : @publication.EffectPreviewIdentity,
   plan_names : Array[String],
   plan_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   dependency_wire : String?,
-  max_workspace : Int,
+  max_workspace : Int32,
   content_generations : Array[@publication.BoundContentGeneration],
 ) -> @publication.CapturedRunIssuancePreparation raise NodeHostFailure {
   if plan_names.length() != plan_wires.length() {
@@ -1133,7 +1135,7 @@ pub fn strategy_begin_effectful_captured_run(
 #export_name("strategyCapturedRunAdvance")
 pub fn strategy_captured_run_advance(
   preparation : @publication.CapturedRunIssuancePreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool raise NodeHostFailure {
   match preparation.advance(quantum) {
     Ok((done, _)) => done
@@ -1195,9 +1197,9 @@ pub fn strategy_issue_effectful_final_run_receipt(
   preview : @publication.EffectPreviewIdentity,
   set_receipt_wire : String,
   member_receipt_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   let final_receipt = match
     @publication.issue_effectful_final_run_receipt(
@@ -1235,9 +1237,9 @@ pub fn strategy_issue_effect_set_apply_receipt_from_members(
   preview : @publication.EffectPreviewIdentity,
   member_receipt_wires : Array[String],
   replayed : Array[Bool],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   let members : Array[@publication.PublicationContract] = []
   for wire in member_receipt_wires {
@@ -1264,10 +1266,10 @@ pub fn strategy_effect_set_receipt_run_disposition(
   preview : @publication.EffectPreviewIdentity,
   set_wire : String,
   member_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Int raise NodeHostFailure {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Int32 raise NodeHostFailure {
   match
     @publication.effect_set_receipt_run_disposition(
       preview, set_wire, member_wires, max_wire_bytes, max_nodes, max_depth,
@@ -1286,9 +1288,9 @@ pub fn strategy_effect_reconciliation_run_state(
   run_id : String,
   updated_at : String,
   declared_results : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise NodeHostFailure {
   match
     @publication.issue_effect_reconciliation_run_state_wire(
@@ -1359,7 +1361,7 @@ pub fn strategy_publication_attempt_action(
   record : @publication.PublicationContract?,
   active_checked : Bool,
   index_issued : Bool,
-) -> Int {
+) -> Int32 {
   @publication.publication_attempt_runtime_action_code(
     @publication.prepare_publication_attempt_step(
       record, active_checked, index_issued,
@@ -1377,7 +1379,7 @@ pub fn strategy_publication_setup_action(
   initial_active_checked : Bool,
   contracts_persisted : Bool,
   attempt_created : Bool,
-) -> Int {
+) -> Int32 {
   @publication.publication_setup_action_code(
     @publication.prepare_publication_setup_step(
       existing_checked, existing_found, existing_evidence_validated, existing_finalized,
@@ -1390,7 +1392,7 @@ pub fn strategy_publication_setup_action(
 #export_name("strategyPublicationCancellationAction")
 pub fn strategy_publication_cancellation_action(
   record : @publication.PublicationContract?,
-) -> Int {
+) -> Int32 {
   @publication.publication_cancellation_action_code(
     @publication.prepare_publication_cancellation_step(record),
   )
@@ -1400,7 +1402,7 @@ pub fn strategy_publication_cancellation_action(
 #export_name("strategyCommittedPublicationFinalizationAction")
 pub fn strategy_committed_publication_finalization_action(
   record : @publication.PublicationContract?,
-) -> Int {
+) -> Int32 {
   @publication.publication_finalization_action_code(
     @publication.prepare_committed_publication_finalization(record),
   )
@@ -1410,7 +1412,7 @@ pub fn strategy_committed_publication_finalization_action(
 #export_name("strategySupersededPublicationFinalizationAction")
 pub fn strategy_superseded_publication_finalization_action(
   record : @publication.PublicationContract?,
-) -> Int {
+) -> Int32 {
   @publication.publication_finalization_action_code(
     @publication.prepare_superseded_publication_finalization(record),
   )
@@ -1423,7 +1425,7 @@ pub fn strategy_publication_commit_failure_action(
   reconciliation_failed : Bool,
   committed_found : Bool,
   unknown_append_attempted : Bool,
-) -> Int {
+) -> Int32 {
   @publication.publication_commit_failure_action_code(
     @publication.prepare_publication_commit_failure_step(
       reconciliation_attempted, reconciliation_failed, committed_found, unknown_append_attempted,
@@ -1438,7 +1440,7 @@ pub fn strategy_publication_unknown_retry_action(
   upstream_pending : Bool,
   upstream_retry_available : Bool,
   upstream_retry_attempted : Bool,
-) -> Int {
+) -> Int32 {
   @publication.publication_unknown_retry_action_code(
     @publication.prepare_publication_unknown_retry_step(
       reconciliation_resolved, upstream_pending, upstream_retry_available, upstream_retry_attempted,
@@ -1450,7 +1452,7 @@ pub fn strategy_publication_unknown_retry_action(
 #export_name("strategyExistingDeliveryAttemptAction")
 pub fn strategy_existing_delivery_attempt_action(
   record : @publication.PublicationContract?,
-) -> Int {
+) -> Int32 {
   @publication.existing_delivery_attempt_action_code(
     @publication.prepare_existing_delivery_attempt(record),
   )
@@ -1466,7 +1468,7 @@ pub fn strategy_begin_result_access_progress() -> @publication.ResultAccessProgr
 #export_name("strategyResultAccessProgressAction")
 pub fn strategy_result_access_progress_action(
   progress : @publication.ResultAccessProgress,
-) -> Int {
+) -> Int32 {
   @publication.result_access_progress_action_code(progress)
 }
 
@@ -1521,7 +1523,7 @@ pub fn strategy_record_result_access_grant(
 #export_name("strategyDeliveryFailureTerminalAction")
 pub fn strategy_delivery_failure_terminal_action(
   cancellation_observed : Bool,
-) -> Int {
+) -> Int32 {
   @publication.delivery_failure_terminal_action_code(
     @publication.prepare_delivery_failure_terminal(cancellation_observed),
   )
@@ -1530,9 +1532,9 @@ pub fn strategy_delivery_failure_terminal_action(
 ///|
 #export_name("strategyDeliveryRecordRetryAction")
 pub fn strategy_delivery_record_retry_action(
-  next_record : Int,
-  record_count : Int,
-) -> Int {
+  next_record : Int32,
+  record_count : Int32,
+) -> Int32 {
   @publication.delivery_record_retry_action_code(
     @publication.prepare_delivery_record_retry_step(next_record, record_count),
   )
@@ -1541,12 +1543,12 @@ pub fn strategy_delivery_record_retry_action(
 ///|
 #export_name("strategyPublicationPreparedReleaseAction")
 pub fn strategy_publication_prepared_release_action(
-  current_index : Int,
-  owner_count : Int,
+  current_index : Int32,
+  owner_count : Int32,
   status_checked : Bool,
   pending : Bool,
   release_attempted : Bool,
-) -> Int {
+) -> Int32 {
   @publication.publication_prepared_release_action_code(
     @publication.prepare_publication_prepared_release_step(
       current_index, owner_count, status_checked, pending, release_attempted,
@@ -1557,13 +1559,13 @@ pub fn strategy_publication_prepared_release_action(
 ///|
 #export_name("strategyPublicationCleanupOwnerAction")
 pub fn strategy_publication_cleanup_owner_action(
-  current_index : Int,
-  owner_count : Int,
+  current_index : Int32,
+  owner_count : Int32,
   status_checked : Bool,
   pending : Bool,
   retry_available : Bool,
   retry_attempted : Bool,
-) -> Int {
+) -> Int32 {
   @publication.publication_cleanup_owner_action_code(
     @publication.prepare_publication_cleanup_owner_step(
       current_index, owner_count, status_checked, pending, retry_available, retry_attempted,
@@ -1582,7 +1584,7 @@ pub fn strategy_durable_payload_failure_action(
   export_exists : Bool,
   export_released : Bool,
   export_cancel_attempted : Bool,
-) -> Int {
+) -> Int32 {
   @publication.durable_payload_failure_action_code(
     @publication.prepare_durable_payload_failure_step(
       writer_exists, writer_sealed, writer_cancel_attempted, prepared_pending, prepared_release_attempted,
@@ -1599,9 +1601,9 @@ pub fn strategy_run_publication_chain_valid(
   definitions : Array[@publication.PublicationContract],
   artifacts : Array[@publication.PublicationContract],
   manifest : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   @publication.validate_run_publication_chain(
     run_definition, invocation, definitions, artifacts, manifest, max_wire_bytes,
@@ -1619,9 +1621,9 @@ pub fn strategy_issue_result_manifest(
   invocation : @publication.PublicationContract,
   definitions : Array[@publication.PublicationContract],
   artifacts : Array[@publication.PublicationContract],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_result_manifest(
@@ -1647,12 +1649,12 @@ pub fn strategy_issue_durable_result_binding(
   result_schema_wire : String,
   material_generation_cid : String,
   store_authority_cid : String,
-  row_count : Int,
-  byte_count : Int,
+  row_count : Int32,
+  byte_count : Int32,
   physical_sha256 : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_durable_result_binding(
@@ -1675,9 +1677,9 @@ pub fn strategy_issue_publication_request(
   publication_policy_cid : String,
   publication_target_cid : String,
   requested_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_publication_request(
@@ -1698,9 +1700,9 @@ pub fn strategy_issue_publication_attempt(
   fence_cid : String,
   external_idempotency_key : String?,
   started_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_publication_attempt(
@@ -1748,9 +1750,9 @@ pub fn strategy_issue_public_index_entry(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   committed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_public_index_entry(
@@ -1782,9 +1784,9 @@ pub fn strategy_issue_publication_record(
   failure_cid : String?,
   cleanup_owner_cids : Array[String],
   uncommitted_confirmed : Bool,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_publication_record(
@@ -1806,9 +1808,9 @@ pub fn strategy_effect_free_run_evidence_chain_valid(
   manifest : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
   captured_run : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   @publication.validate_effect_free_run_evidence_chain(
     run_definition, invocation, definitions, artifacts, manifest, receipt, captured_run,
@@ -1819,7 +1821,7 @@ pub fn strategy_effect_free_run_evidence_chain_valid(
 
 ///|
 #export_name("strategyPublicationEvidenceWorkspace")
-pub fn strategy_publication_evidence_workspace(max_nodes : Int) -> Int {
+pub fn strategy_publication_evidence_workspace(max_nodes : Int32) -> Int32 {
   @publication.publication_evidence_workspace(max_nodes)
 }
 
@@ -1833,10 +1835,10 @@ pub fn strategy_begin_effect_free_chain_check(
   manifest : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
   captured_run : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> @publication.ComputationEvidenceCheck {
   @publication.start_effect_free_run_evidence_check(
     run_definition, invocation, definitions, artifacts, manifest, receipt, captured_run,
@@ -1855,10 +1857,10 @@ pub fn strategy_begin_effect_free_chain_check_retained(
   manifest : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
   captured_run : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> @publication.ComputationEvidenceCheck {
   @publication.start_effect_free_run_evidence_check_retained(
     original, run_definition, invocation, definitions, artifacts, manifest, receipt,
@@ -1870,8 +1872,8 @@ pub fn strategy_begin_effect_free_chain_check_retained(
 #export_name("strategyEffectFreeChainCheckAdvance")
 pub fn strategy_effect_free_chain_check_advance(
   preparation : @publication.ComputationEvidenceCheck,
-  quantum : Int,
-) -> Int {
+  quantum : Int32,
+) -> Int32 {
   // Stable JS boundary: -1 is refusal, 0 is pending, and 1 is complete.
   match preparation.advance(quantum) {
     Ok((done, _)) => if done { 1 } else { 0 }
@@ -1914,9 +1916,9 @@ pub fn strategy_effectful_computation_evidence_chain_valid(
   computation_receipt : @publication.PublicationContract,
   captured_run : @publication.PublicationContract,
   preview : @publication.EffectPreviewIdentity,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   @publication.validate_effectful_computation_evidence_chain(
     run_definition, invocation, definitions, artifacts, manifest, computation_receipt,
@@ -1929,7 +1931,7 @@ pub fn strategy_effectful_computation_evidence_chain_valid(
 #export_name("strategyCapturedEffectSourceRecoveryInventoryValid")
 pub fn strategy_captured_effect_source_recovery_inventory_valid(
   preview : @publication.EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[@publication.PublicationContract],
 ) -> Bool {
   @publication.captured_effect_source_recovery_inventory_valid(
@@ -1941,14 +1943,14 @@ pub fn strategy_captured_effect_source_recovery_inventory_valid(
 #export_name("strategyCapturedEffectSourceMatchesPreview")
 pub fn strategy_captured_effect_source_matches_preview(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : @publication.PublicationContract,
   source : @publication.CapturedEffectSourceArtifact,
   local_evidence : @publication.CapturedLocalEffectSourceEvidence,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool raise NodeHostFailure {
   if @publication.captured_effect_source_matches_preview(
       preview, member_index, invocation, source, local_evidence, store_authority_cid,
@@ -1964,14 +1966,14 @@ pub fn strategy_captured_effect_source_matches_preview(
 #export_name("strategyAdmitCapturedEffectSourceFromCapture")
 pub fn strategy_admit_captured_effect_source_from_capture(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : @publication.PublicationContract,
   artifact : @publication.PublicationContract,
   captured : @publication.PublicationContract,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.CapturedEffectSourceArtifact raise NodeHostFailure {
   match
     @publication.admit_captured_effect_source_from_capture(
@@ -1987,14 +1989,14 @@ pub fn strategy_admit_captured_effect_source_from_capture(
 #export_name("strategyCapturedEffectSourceInventoryFromCaptureValid")
 pub fn strategy_captured_effect_source_inventory_from_capture_valid(
   preview : @publication.EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[@publication.PublicationContract],
   invocation : @publication.PublicationContract,
   captured : @publication.PublicationContract,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   @publication.captured_effect_source_inventory_from_capture_valid(
     preview, member_indices, artifacts, invocation, captured, store_authority_cid,
@@ -2019,9 +2021,9 @@ pub fn strategy_effect_free_publication_commit_valid(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index_entry : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   @publication.validate_effect_free_publication_commit_with_result_evidence(
     run_definition, invocation, definitions, artifacts, derivations, orderings, retentions,
@@ -2048,10 +2050,10 @@ pub fn strategy_begin_effect_free_commit_check(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index_entry : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> @publication.PublicationCommitPreparation {
   @publication.start_effect_free_publication_commit_check(
     run_definition, invocation, definitions, artifacts, derivations, orderings, retentions,
@@ -2078,10 +2080,10 @@ pub fn strategy_begin_effect_free_commit_check_retained(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index_entry : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> @publication.PublicationCommitPreparation {
   @publication.start_effect_free_publication_commit_check_retained(
     original, run_definition, invocation, definitions, artifacts, derivations, orderings,
@@ -2094,8 +2096,8 @@ pub fn strategy_begin_effect_free_commit_check_retained(
 #export_name("strategyEffectFreeCommitCheckAdvance")
 pub fn strategy_effect_free_commit_check_advance(
   preparation : @publication.PublicationCommitPreparation,
-  quantum : Int,
-) -> Int {
+  quantum : Int32,
+) -> Int32 {
   // Stable JS boundary: -1 is refusal, 0 is pending, and 1 is complete.
   match preparation.advance(quantum) {
     Ok((done, _)) => if done { 1 } else { 0 }
@@ -2150,9 +2152,9 @@ pub fn strategy_effectful_publication_commit_valid(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index_entry : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   @publication.validate_effectful_publication_commit_with_result_evidence(
     run_definition, invocation, definitions, artifacts, derivations, orderings, retentions,
@@ -2187,9 +2189,9 @@ pub fn strategy_delivery_success_valid(
 #export_name("strategyResultSerializationContractCid")
 pub fn strategy_result_serialization_contract_cid(
   format : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise NodeHostFailure {
   match
     @publication.result_serialization_contract_cid(
@@ -2216,9 +2218,9 @@ pub fn strategy_describe_committed_result(
   definition : @publication.PublicationContract,
   schema_wire : String,
   format : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise NodeHostFailure {
   match
     @publication.describe_committed_result(
@@ -2238,13 +2240,13 @@ pub fn strategy_issue_manifest_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int,
-  max_uses : Int,
+  max_bytes : Int32,
+  max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_manifest_read_grant(
@@ -2266,14 +2268,14 @@ pub fn strategy_issue_result_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int,
-  max_uses : Int,
+  max_bytes : Int32,
+  max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
   egress_admission_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_result_read_grant(
@@ -2296,9 +2298,9 @@ pub fn strategy_issue_delivery_attempt(
   format : String,
   attempt_id : String,
   requested_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_delivery_attempt(
@@ -2338,9 +2340,9 @@ pub fn strategy_result_read_retention_policy_cid(
 #export_name("strategyManifestResultNames")
 pub fn strategy_manifest_result_names(
   manifest : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise NodeHostFailure {
   match
     @publication.manifest_result_names_json(
@@ -2409,9 +2411,9 @@ pub fn strategy_issue_result_retention_extension(
   base : @publication.PublicationContract,
   available_until : String,
   admitted_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_result_retention_extension(
@@ -2486,9 +2488,9 @@ pub fn strategy_issue_succeeded_run_state(
   states : Array[String],
   reasons : Array[String],
   observed_at : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise NodeHostFailure {
   match
     @publication.issue_succeeded_run_state_wire(
@@ -2504,7 +2506,7 @@ pub fn strategy_issue_succeeded_run_state(
 #export_name("strategyResultReadGrantAllowsBytes")
 pub fn strategy_result_read_grant_allows_bytes(
   grant : @publication.PublicationContract,
-  byte_count : Int,
+  byte_count : Int32,
 ) -> Bool {
   @publication.result_read_grant_allows_bytes(grant, byte_count)
 }
@@ -2513,7 +2515,7 @@ pub fn strategy_result_read_grant_allows_bytes(
 #export_name("strategyManifestReadGrantAllowsBytes")
 pub fn strategy_manifest_read_grant_allows_bytes(
   grant : @publication.PublicationContract,
-  byte_count : Int,
+  byte_count : Int32,
 ) -> Bool {
   @publication.manifest_read_grant_allows_bytes(grant, byte_count)
 }
@@ -2543,11 +2545,11 @@ pub fn strategy_issue_result_delivery_receipt(
   manifest : @publication.PublicationContract,
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
-  delivered_byte_count : Int,
+  delivered_byte_count : Int32,
   delivered_sha256 : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_result_delivery_receipt(
@@ -2565,17 +2567,17 @@ pub fn strategy_issue_delivery_record(
   attempt : @publication.PublicationContract,
   previous : @publication.PublicationContract?,
   state : String,
-  confirmed_byte_count : Int,
+  confirmed_byte_count : Int32,
   exposure : String,
-  possible_unconfirmed_max_bytes : Int?,
+  possible_unconfirmed_max_bytes : Int32?,
   delivered_sha256 : String?,
   receipt : @publication.PublicationContract?,
   failure_cid : String?,
   observed_at : String,
   cleanup_owner_cids : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_delivery_record(
@@ -2596,12 +2598,12 @@ pub fn strategy_prepare_result_delivery_success(
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   streaming : @publication.PublicationContract,
-  confirmed_bytes : Int,
+  confirmed_bytes : Int32,
   delivered_sha256 : String,
   observed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Array[@publication.PublicationContract] raise NodeHostFailure {
   match
     @publication.prepare_result_delivery_success(
@@ -2619,9 +2621,9 @@ pub fn strategy_prepare_result_delivery_serializer(
   format : String,
   schema_wire : String,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.ResultDeliverySerializer raise NodeHostFailure {
   match
     @publication.prepare_result_delivery_serializer(
@@ -2669,11 +2671,11 @@ pub fn strategy_finish_result_delivery(
 ///|
 #export_name("strategyPrepareDurableResultRowFrames")
 pub fn strategy_prepare_durable_result_row_frames(
-  max_bytes : Int,
-  max_rows : Int,
-  max_row_bytes : Int,
-  max_depth : Int,
-  max_frame_bytes : Int,
+  max_bytes : Int32,
+  max_rows : Int32,
+  max_row_bytes : Int32,
+  max_depth : Int32,
+  max_frame_bytes : Int32,
 ) -> @publication.DurableResultRowFrames raise NodeHostFailure {
   match
     @publication.prepare_durable_result_row_frames(
@@ -2687,11 +2689,11 @@ pub fn strategy_prepare_durable_result_row_frames(
 ///|
 #export_name("strategyPrepareGrowingDurableResultRowFrames")
 pub fn strategy_prepare_growing_durable_result_row_frames(
-  max_bytes : Int,
-  max_rows : Int,
-  max_row_bytes : Int,
-  max_depth : Int,
-  max_frame_bytes : Int,
+  max_bytes : Int32,
+  max_rows : Int32,
+  max_row_bytes : Int32,
+  max_depth : Int32,
+  max_frame_bytes : Int32,
 ) -> @publication.DurableResultRowFrames raise NodeHostFailure {
   match
     @publication.prepare_growing_durable_result_row_frames(
@@ -2706,8 +2708,8 @@ pub fn strategy_prepare_growing_durable_result_row_frames(
 #export_name("strategyDurableResultRowFrameGrowth")
 pub fn strategy_durable_result_row_frame_growth(
   frames : @publication.DurableResultRowFrames,
-  bytes : Int,
-) -> Int raise NodeHostFailure {
+  bytes : Int32,
+) -> Int32 raise NodeHostFailure {
   match @publication.durable_result_row_frame_growth(frames, bytes) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
@@ -2718,7 +2720,7 @@ pub fn strategy_durable_result_row_frame_growth(
 #export_name("strategyGrowDurableResultRowFrameBuffer")
 pub fn strategy_grow_durable_result_row_frame_buffer(
   frames : @publication.DurableResultRowFrames,
-  bytes : Int,
+  bytes : Int32,
 ) -> Unit raise NodeHostFailure {
   match @publication.grow_durable_result_row_frame_buffer(frames, bytes) {
     Ok(value) => value
@@ -2742,7 +2744,7 @@ pub fn strategy_feed_durable_result_row_frames(
 #export_name("strategyFinishDurableResultRowFrames")
 pub fn strategy_finish_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
-) -> Array[Int] raise NodeHostFailure {
+) -> Array[Int32] raise NodeHostFailure {
   match @publication.finish_durable_result_row_frames(frames) {
     Ok(value) => [value.bytes, value.rows]
     Err(_) => raise InvalidCommand
@@ -2794,7 +2796,7 @@ pub fn strategy_host_require_activation(
 #export_name("strategyHostCoverActivation")
 pub fn strategy_host_cover_activation(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
 ) -> Bool {
   @strategy.authorize_captured_task_activation(
     @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
@@ -2830,7 +2832,7 @@ pub fn strategy_host_close_outputs(
 #export_name("strategyHostOutput")
 pub fn strategy_host_output(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
 ) -> @execution.CompletedOutput? {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(host),
@@ -2847,24 +2849,24 @@ pub fn strategy_host_output(
 #export_name("strategyHostOutputExportBegin")
 pub fn strategy_host_output_export_begin(
   output : @execution.CompletedOutput,
-  max_rows : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_value_depth : Int,
-  max_value_work : Int,
-  max_wire_bytes : Int,
-  max_wire_nodes : Int,
-  max_wire_depth : Int,
-  max_columns : Int,
-  max_order_work : Int,
-  max_logical_wire_bytes : Int,
-  max_logical_wire_nodes : Int,
-  max_logical_wire_depth : Int,
-  max_schema_fields : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
-  max_batch_bytes : Int,
+  max_rows : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_value_depth : Int32,
+  max_value_work : Int32,
+  max_wire_bytes : Int32,
+  max_wire_nodes : Int32,
+  max_wire_depth : Int32,
+  max_columns : Int32,
+  max_order_work : Int32,
+  max_logical_wire_bytes : Int32,
+  max_logical_wire_nodes : Int32,
+  max_logical_wire_depth : Int32,
+  max_schema_fields : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
+  max_batch_bytes : Int32,
 ) -> StrategyHostOutputExport raise NodeHostFailure {
   {
     core: strategy_publication_output_result(
@@ -2914,29 +2916,29 @@ pub fn strategy_host_output_export_begin(
 #export_name("strategyHostResultOutputExportBegin")
 pub fn strategy_host_result_output_export_begin(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  result : Int,
-  max_result_fields : Int,
-  max_result_mapping_work : Int,
-  max_result_order_work : Int,
-  max_result_workspace_entries : Int,
-  max_rows : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_value_depth : Int,
-  max_value_work : Int,
-  max_wire_bytes : Int,
-  max_wire_nodes : Int,
-  max_wire_depth : Int,
-  max_columns : Int,
-  max_order_work : Int,
-  max_logical_wire_bytes : Int,
-  max_logical_wire_nodes : Int,
-  max_logical_wire_depth : Int,
-  max_schema_fields : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
-  max_batch_bytes : Int,
+  result : Int32,
+  max_result_fields : Int32,
+  max_result_mapping_work : Int32,
+  max_result_order_work : Int32,
+  max_result_workspace_entries : Int32,
+  max_rows : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_value_depth : Int32,
+  max_value_work : Int32,
+  max_wire_bytes : Int32,
+  max_wire_nodes : Int32,
+  max_wire_depth : Int32,
+  max_columns : Int32,
+  max_order_work : Int32,
+  max_logical_wire_bytes : Int32,
+  max_logical_wire_nodes : Int32,
+  max_logical_wire_depth : Int32,
+  max_schema_fields : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
+  max_batch_bytes : Int32,
 ) -> StrategyHostOutputExport raise NodeHostFailure {
   strategy_host_result_output_export_begin_converted(
     host,
@@ -2973,29 +2975,29 @@ pub fn strategy_host_result_output_export_begin(
 #export_name("strategyHostResultOutputExportBeginConverted")
 pub fn strategy_host_result_output_export_begin_converted(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  result : Int,
-  max_result_fields : Int,
-  max_result_mapping_work : Int,
-  max_result_order_work : Int,
-  max_result_workspace_entries : Int,
-  max_rows : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_value_depth : Int,
-  max_value_work : Int,
-  max_wire_bytes : Int,
-  max_wire_nodes : Int,
-  max_wire_depth : Int,
-  max_columns : Int,
-  max_order_work : Int,
-  max_logical_wire_bytes : Int,
-  max_logical_wire_nodes : Int,
-  max_logical_wire_depth : Int,
-  max_schema_fields : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
-  max_batch_bytes : Int,
+  result : Int32,
+  max_result_fields : Int32,
+  max_result_mapping_work : Int32,
+  max_result_order_work : Int32,
+  max_result_workspace_entries : Int32,
+  max_rows : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_value_depth : Int32,
+  max_value_work : Int32,
+  max_wire_bytes : Int32,
+  max_wire_nodes : Int32,
+  max_wire_depth : Int32,
+  max_columns : Int32,
+  max_order_work : Int32,
+  max_logical_wire_bytes : Int32,
+  max_logical_wire_nodes : Int32,
+  max_logical_wire_depth : Int32,
+  max_schema_fields : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
+  max_batch_bytes : Int32,
   converted_output : @execution.CompletedOutput?,
 ) -> StrategyHostOutputExport raise NodeHostFailure {
   let run = @host_driver.dispatch_driver_run(
@@ -3052,31 +3054,31 @@ pub fn strategy_host_result_output_export_begin_converted(
 #export_name("strategyHostManagedResultImportBegin")
 pub fn strategy_host_managed_result_import_begin(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  result : Int,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
-  max_result_fields : Int,
-  max_result_mapping_work : Int,
-  max_result_order_work : Int,
-  max_result_workspace_entries : Int,
-  max_rows : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_value_depth : Int,
-  max_value_work : Int,
-  max_wire_bytes : Int,
-  max_wire_nodes : Int,
-  max_wire_depth : Int,
-  max_columns : Int,
-  max_order_work : Int,
-  max_logical_wire_bytes : Int,
-  max_logical_wire_nodes : Int,
-  max_logical_wire_depth : Int,
-  max_schema_fields : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
-  max_batch_bytes : Int,
+  result : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
+  max_result_fields : Int32,
+  max_result_mapping_work : Int32,
+  max_result_order_work : Int32,
+  max_result_workspace_entries : Int32,
+  max_rows : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_value_depth : Int32,
+  max_value_work : Int32,
+  max_wire_bytes : Int32,
+  max_wire_nodes : Int32,
+  max_wire_depth : Int32,
+  max_columns : Int32,
+  max_order_work : Int32,
+  max_logical_wire_bytes : Int32,
+  max_logical_wire_nodes : Int32,
+  max_logical_wire_depth : Int32,
+  max_schema_fields : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
+  max_batch_bytes : Int32,
 ) -> StrategyHostManagedResultImport raise NodeHostFailure {
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(host),
@@ -3178,10 +3180,10 @@ pub fn strategy_host_managed_result_import_begin(
 pub fn strategy_host_managed_result_import_append(
   value : StrategyHostManagedResultImport,
   row : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_bytes : Int32,
 ) -> Unit raise NodeHostFailure {
   if !value.open {
     raise InvalidCommand
@@ -3236,7 +3238,7 @@ pub fn strategy_host_managed_result_import_finish(
 ///|
 struct StrategyHostResultTransformation {
   core : @publication_host.CapturedClientResultTransformation
-  bridge : @execution.ManagedPublicationBridge[Int]?
+  bridge : @execution.ManagedPublicationBridge[Int32]?
   mut open : Bool
 }
 
@@ -3244,29 +3246,29 @@ struct StrategyHostResultTransformation {
 #export_name("strategyHostResultTransformationBegin")
 pub fn strategy_host_result_transformation_begin(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  result : Int,
-  max_result_fields : Int,
-  max_result_mapping_work : Int,
-  max_result_order_work : Int,
-  max_result_workspace_entries : Int,
-  max_rows : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_value_depth : Int,
-  max_value_work : Int,
-  max_wire_bytes : Int,
-  max_wire_nodes : Int,
-  max_wire_depth : Int,
-  max_columns : Int,
-  max_order_work : Int,
-  max_logical_wire_bytes : Int,
-  max_logical_wire_nodes : Int,
-  max_logical_wire_depth : Int,
-  max_schema_fields : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
-  max_batch_bytes : Int,
+  result : Int32,
+  max_result_fields : Int32,
+  max_result_mapping_work : Int32,
+  max_result_order_work : Int32,
+  max_result_workspace_entries : Int32,
+  max_rows : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_value_depth : Int32,
+  max_value_work : Int32,
+  max_wire_bytes : Int32,
+  max_wire_nodes : Int32,
+  max_wire_depth : Int32,
+  max_columns : Int32,
+  max_order_work : Int32,
+  max_logical_wire_bytes : Int32,
+  max_logical_wire_nodes : Int32,
+  max_logical_wire_depth : Int32,
+  max_schema_fields : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
+  max_batch_bytes : Int32,
   converted_output : @execution.CompletedOutput?,
   selection : @publication_host.ClientResultTransformation?,
 ) -> StrategyHostResultTransformation raise NodeHostFailure {
@@ -3377,7 +3379,7 @@ pub fn strategy_host_managed_result_transformation_begin(
 #export_name("strategyHostResultTransformationAdvance")
 pub fn strategy_host_result_transformation_advance(
   value : StrategyHostResultTransformation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool raise NodeHostFailure {
   if !value.open {
     raise InvalidCommand
@@ -3442,8 +3444,8 @@ pub fn strategy_host_output_export_next(
 #export_name("strategyHostOutputExportAdvance")
 pub fn strategy_host_output_export_advance(
   value : StrategyHostOutputExport,
-  quantum : Int,
-) -> (String?, Bool, Int, @publication_host.PublicationOutputExportIssue?) {
+  quantum : Int32,
+) -> (String?, Bool, Int32, @publication_host.PublicationOutputExportIssue?) {
   let (progress, work, issue) = value.core.advance(quantum, batch=true)
   match progress {
     Some(progress) => (progress.batch, progress.complete, work, None)
@@ -3481,7 +3483,7 @@ pub fn strategy_host_output_export_cid(
 #export_name("strategyHostOutputExportBytes")
 pub fn strategy_host_output_export_bytes(
   value : StrategyHostOutputExport,
-) -> Int raise NodeHostFailure {
+) -> Int32 raise NodeHostFailure {
   strategy_publication_output_result(value.core.content_bytes())
 }
 
@@ -3489,7 +3491,7 @@ pub fn strategy_host_output_export_bytes(
 #export_name("strategyHostOutputExportNodes")
 pub fn strategy_host_output_export_nodes(
   value : StrategyHostOutputExport,
-) -> Int raise NodeHostFailure {
+) -> Int32 raise NodeHostFailure {
   strategy_publication_output_result(value.core.content_nodes())
 }
 
@@ -3497,7 +3499,7 @@ pub fn strategy_host_output_export_nodes(
 #export_name("strategyHostOutputExportRows")
 pub fn strategy_host_output_export_rows(
   value : StrategyHostOutputExport,
-) -> Int raise NodeHostFailure {
+) -> Int32 raise NodeHostFailure {
   strategy_publication_output_result(value.core.row_count())
 }
 
@@ -3563,9 +3565,9 @@ pub fn strategy_host_output_export_issue_result_evidence(
   scope_cid : String,
   effective_data_policy_cid : String,
   authority_scope_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Unit raise NodeHostFailure {
   strategy_publication_output_result(
     value.core.issue_result_evidence(
@@ -3603,9 +3605,9 @@ pub fn strategy_host_output_export_issue_result_artifact(
   value : StrategyHostOutputExport,
   invocation : @publication.PublicationContract,
   retention : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   strategy_publication_output_result(
     value.core.issue_artifact(
@@ -3620,9 +3622,9 @@ pub fn strategy_host_output_export_issue_result_artifact(
 #export_name("strategyHostOutputExportAdmitCapturedResultSnapshot")
 pub fn strategy_host_output_export_admit_captured_result_snapshot(
   value : StrategyHostOutputExport,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.CapturedResultSnapshot raise NodeHostFailure {
   strategy_publication_output_result(
     value.core.admit_captured_snapshot(max_wire_bytes, max_nodes, max_depth),
@@ -3634,9 +3636,9 @@ pub fn strategy_host_output_export_admit_captured_result_snapshot(
 #export_name("strategyHostOutputSnapshotBegin")
 pub fn strategy_host_output_snapshot_begin(
   value : StrategyHostOutputExport,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication_host.PublicationOutputSnapshotPreparation raise NodeHostFailure {
   strategy_publication_output_result(
     value.core.start_captured_snapshot(max_wire_bytes, max_nodes, max_depth),
@@ -3647,7 +3649,7 @@ pub fn strategy_host_output_snapshot_begin(
 #export_name("strategyHostOutputSnapshotAdvance")
 pub fn strategy_host_output_snapshot_advance(
   value : @publication_host.PublicationOutputSnapshotPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool raise NodeHostFailure {
   strategy_publication_output_result(value.advance(quantum)).0
 }
@@ -3672,7 +3674,7 @@ pub fn strategy_host_output_snapshot_cancel(
 #export_name("strategyHostOutputExportSchemaBytes")
 pub fn strategy_host_output_export_schema_bytes(
   value : StrategyHostOutputExport,
-) -> Int raise NodeHostFailure {
+) -> Int32 raise NodeHostFailure {
   strategy_publication_output_result(value.core.schema_usage()).0
 }
 
@@ -3680,7 +3682,7 @@ pub fn strategy_host_output_export_schema_bytes(
 #export_name("strategyHostOutputExportSchemaNodes")
 pub fn strategy_host_output_export_schema_nodes(
   value : StrategyHostOutputExport,
-) -> Int raise NodeHostFailure {
+) -> Int32 raise NodeHostFailure {
   strategy_publication_output_result(value.core.schema_usage()).1
 }
 
@@ -3688,7 +3690,7 @@ pub fn strategy_host_output_export_schema_nodes(
 #export_name("strategyHostOutputExportSchemaFields")
 pub fn strategy_host_output_export_schema_fields(
   value : StrategyHostOutputExport,
-) -> Int raise NodeHostFailure {
+) -> Int32 raise NodeHostFailure {
   strategy_publication_output_result(value.core.schema_usage()).2
 }
 
@@ -3707,8 +3709,8 @@ pub fn strategy_host_output_export_cancel(
 #export_name("strategyHostExplain")
 pub fn strategy_host_explain(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  max_bytes : Int,
-  max_nodes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
 ) -> String raise NodeHostFailure {
   let excluded = match
     @host_driver.compute_host_exclusions(
@@ -3732,7 +3734,7 @@ pub fn strategy_host_explain(
 #export_name("strategyHostUsage")
 pub fn strategy_host_usage(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int64] {
+) -> FixedArray[Int64] {
   let usage = @resources.ledger_usage(
     @strategy.captured_dag_ledger(
       @host_driver.dispatch_driver_run(@builtin.configured_host_driver(host)),
@@ -3762,7 +3764,7 @@ pub fn strategy_host_usage(
 #export_name("strategyHostTransferBegin")
 pub fn strategy_host_transfer_begin(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  source_task : Int,
+  source_task : Int32,
   transfer_bytes : Int64,
   retained_bytes : Int64,
   execution_bytes : Int64,
@@ -3873,7 +3875,7 @@ pub fn strategy_host_transfer_release(
 pub fn strategy_host_transfer_receipt_matches(
   receipt : @strategy.ManagedTransferReceipt,
   transfer : @strategy.ManagedTransfer,
-  source_task : Int,
+  source_task : Int32,
   transferred_bytes : Int64,
   retained_bytes : Int64,
 ) -> Bool {
@@ -3928,10 +3930,10 @@ pub fn strategy_host_record_transfer_destination_admission(
   progress : @strategy.ManagedTransferProgress,
   distinct_material : Bool,
   distinct_generation : Bool,
-  rows : Int,
-  batches : Int,
-  max_batch_rows : Int,
-  max_batch_bytes : Int,
+  rows : Int32,
+  batches : Int32,
+  max_batch_rows : Int32,
+  max_batch_bytes : Int32,
   transferred_bytes : Int64,
   retained_bytes : Int64,
   transfer_limit : Int64,
@@ -3998,7 +4000,7 @@ pub fn strategy_host_record_transfer_site_holding_release(
 #export_name("strategyHostTransferCommitAction")
 pub fn strategy_host_transfer_commit_action(
   progress : @strategy.ManagedTransferProgress,
-) -> Int raise NodeHostFailure {
+) -> Int32 raise NodeHostFailure {
   match @strategy.prepare_managed_transfer_commit_step(progress) {
     Ok(value) => @strategy.managed_transfer_runtime_action_code(value)
     Err(issue) => raise Execution(issue)
@@ -4009,7 +4011,7 @@ pub fn strategy_host_transfer_commit_action(
 #export_name("strategyHostTransferCleanupAction")
 pub fn strategy_host_transfer_cleanup_action(
   progress : @strategy.ManagedTransferProgress,
-) -> Int raise NodeHostFailure {
+) -> Int32 raise NodeHostFailure {
   match @strategy.prepare_managed_transfer_cleanup_step(progress) {
     Ok(value) => @strategy.managed_transfer_runtime_action_code(value)
     Err(issue) => raise Execution(issue)
@@ -4080,7 +4082,7 @@ pub fn strategy_host_record_managed_failure_cleanup_refreshed(
 #export_name("strategyHostManagedFailureAction")
 pub fn strategy_host_managed_failure_action(
   progress : @strategy.ManagedFailureProgress,
-) -> Int {
+) -> Int32 {
   @strategy.managed_failure_runtime_action_code(
     @strategy.prepare_managed_failure_progress_step(progress),
   )
@@ -4111,10 +4113,10 @@ pub fn strategy_host_transfer_receipt(
 #export_name("strategySiteCreate")
 pub fn strategy_site_create(
   key : String,
-  generation : Int,
+  generation : Int32,
   runtime_revision : String,
-  max_concurrent_operations : Int,
-  max_concurrent_transfers : Int,
+  max_concurrent_operations : Int32,
+  max_concurrent_transfers : Int32,
   max_retained_bytes : Int64,
   max_execution_bytes : Int64,
 ) -> @site.ExecutionSite? {
@@ -4150,7 +4152,7 @@ pub fn strategy_site_capacity_supports(
 #export_name("strategySiteBindingCurrent")
 pub fn strategy_site_binding_current(
   site : @site.ExecutionSite,
-  generation : Int,
+  generation : Int32,
   runtime_revision : String,
 ) -> Bool {
   @site.site_binding_current(site, generation, runtime_revision)
@@ -4302,7 +4304,7 @@ pub fn strategy_site_status(site : @site.ExecutionSite) -> Array[Int64] {
 pub fn strategy_site_select_candidate(
   durations : Array[Int64],
   selection_keys : Array[String],
-) -> Int {
+) -> Int32 {
   @site.select_site_candidate_index(durations, selection_keys)
 }
 
@@ -4322,7 +4324,7 @@ pub fn strategy_site_plan_candidate(
   transfer_bytes : Array[Int64],
   retained_bytes : Array[Int64],
   execution_bytes : Array[Int64],
-) -> (Int, Int64) {
+) -> (Int32, Int64) {
   @site.site_candidate_plan_projection(
     @site.plan_site_candidate(
       duration_milliseconds, startup_milliseconds, capacity_supported, accepts_site_transfer,
@@ -4335,9 +4337,9 @@ pub fn strategy_site_plan_candidate(
 ///|
 #export_name("strategySiteManagedCandidateFallback")
 pub fn strategy_site_managed_candidate_fallback(
-  retained_input_count : Int,
-  exclusion_codes : Array[Int],
-) -> Int {
+  retained_input_count : Int32,
+  exclusion_codes : Array[Int32],
+) -> Int32 {
   @site.managed_candidate_fallback_projection(
     @site.classify_managed_candidate_fallback(
       retained_input_count, exclusion_codes,
@@ -4374,7 +4376,7 @@ pub fn strategy_site_record_failed_operation_settlement(
 #export_name("strategySiteFailedOperationAction")
 pub fn strategy_site_failed_operation_action(
   progress : @site.FailedSiteOperationProgress,
-) -> Int {
+) -> Int32 {
   @site.failed_site_operation_action_code(
     @site.prepare_failed_site_operation_progress_step(progress),
   )
@@ -4446,7 +4448,7 @@ pub fn strategy_site_record_retained_holding_released(
 #export_name("strategySiteRetainedHoldingAction")
 pub fn strategy_site_retained_holding_action(
   progress : @site.RetainedSiteHoldingProgress,
-) -> Int {
+) -> Int32 {
   @site.retained_site_holding_action_code(
     @site.prepare_retained_site_holding_progress_step(progress),
   )
@@ -4456,7 +4458,7 @@ pub fn strategy_site_retained_holding_action(
 #export_name("strategySiteRetainedCloseAction")
 pub fn strategy_site_retained_close_action(
   progress : @site.RetainedSiteCloseProgress,
-) -> Int {
+) -> Int32 {
   @site.retained_site_close_action_code(
     @site.prepare_retained_site_close_progress_step(progress),
   )
@@ -4492,7 +4494,7 @@ pub fn strategy_host_cleanup_action(
   known_cleanup_pending : Bool,
   unconfirmed_ownership : Bool,
   cleanup_failed : Bool,
-) -> Int {
+) -> Int32 {
   @strategy.host_cleanup_runtime_action_code(
     @strategy.prepare_host_cleanup_progress_step(
       progress, closes_pending, known_cleanup_pending, unconfirmed_ownership, cleanup_failed,
@@ -4517,7 +4519,7 @@ pub fn strategy_host_cleanup_pending(
 pub fn strategy_host_task_run_outcome(
   failed : Bool,
   run_finished : Bool,
-) -> Int {
+) -> Int32 {
   @strategy.host_task_run_outcome_code(
     @strategy.prepare_host_task_run_outcome(failed, run_finished),
   )
@@ -4589,7 +4591,7 @@ pub fn strategy_host_task_site_operation_settled(
 #export_name("strategyHostTaskSuccessAction")
 pub fn strategy_host_task_success_action(
   progress : @strategy.HostTaskSuccessProgress,
-) -> Int {
+) -> Int32 {
   @strategy.host_task_success_action_code(
     @strategy.prepare_host_task_success_progress_step(progress),
   )
@@ -4601,10 +4603,10 @@ pub fn strategy_remote_dispatch_prepare(
   coordinator_authority : String,
   run_definition_cid : String,
   task_key : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
@@ -4633,11 +4635,11 @@ pub fn strategy_remote_dispatch_admit(
   coordinator_authority : String,
   run_definition_cid : String,
   task_key : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_id : String,
   claimed_request_cid : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
@@ -4781,9 +4783,9 @@ pub fn strategy_remote_output_intent_prepare(
   ordering_evidence_cid : String,
   coordinator_authority : String,
   transfer_attempt : String,
-  transfer_route : Int,
+  transfer_route : Int32,
   destination_site_key : String,
-  destination_site_generation : Int,
+  destination_site_generation : Int32,
   transfer_max_bytes : Int64,
   transfer_expires_unix_ms : Int64,
   source_grant_cid : String,
@@ -4941,8 +4943,8 @@ pub fn strategy_remote_output_plan_admit(
   body : String,
   output : @remote.RemotePollOutput,
   subject : @remote.RemoteManagedOutputSubject,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> @remote.RemoteOutputPlan raise NodeHostFailure {
   match
@@ -5113,7 +5115,7 @@ pub fn strategy_remote_output_expected_identity(
 #export_name("strategyRemoteInputBindingPrepare")
 pub fn strategy_remote_input_binding_prepare(
   body : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> @remote.RemoteInputBinding raise NodeHostFailure {
   match @remote.prepare_remote_input_binding(body, max_bytes) {
     Ok(value) => value
@@ -5283,7 +5285,7 @@ pub fn strategy_remote_dispatch_response_admit_json(
 #export_name("strategyRemoteDispatchResponseProjection")
 pub fn strategy_remote_dispatch_response_projection(
   response : @remote.RemoteDispatchResponse,
-) -> Array[Int] {
+) -> Array[Int32] {
   @remote.remote_dispatch_response_projection(response)
 }
 
@@ -5439,7 +5441,7 @@ pub fn strategy_remote_coordinator_redelivery_eligible(
   not_seen_body : String,
   expected_authority : String,
   expected_site : String,
-  expected_generation : Int,
+  expected_generation : Int32,
   authorization_current : Bool,
   cancellation_requested : Bool,
 ) -> Bool raise NodeHostFailure {
@@ -5459,7 +5461,7 @@ pub fn strategy_remote_coordinator_delivery_context_current(
   request : @remote.DispatchRequest,
   expected_authority : String,
   expected_site : String,
-  expected_generation : Int,
+  expected_generation : Int32,
   authorization_current : Bool,
   cancellation_requested : Bool,
 ) -> Bool raise NodeHostFailure {
@@ -5500,10 +5502,10 @@ pub fn strategy_remote_coordinator_prepare_unknown(
 #export_name("strategyRemoteCoordinatorPrepareObservation")
 pub fn strategy_remote_coordinator_prepare_observation(
   record : @remote.CoordinatorDispatchIntentRecord,
-  site_revision : Int,
-  execution : Int,
-  evidence : Int,
-  cleanup : Int,
+  site_revision : Int32,
+  execution : Int32,
+  evidence : Int32,
+  cleanup : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
   admitted_evidence : @remote.RemoteExecutionEvidence?,
@@ -5524,10 +5526,10 @@ pub fn strategy_remote_coordinator_prepare_observation(
 #export_name("strategyRemoteCoordinatorPrepareObservationWithoutEvidence")
 pub fn strategy_remote_coordinator_prepare_observation_without_evidence(
   record : @remote.CoordinatorDispatchIntentRecord,
-  site_revision : Int,
-  execution : Int,
-  evidence : Int,
-  cleanup : Int,
+  site_revision : Int32,
+  execution : Int32,
+  evidence : Int32,
+  cleanup : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
 ) -> @remote.CoordinatorDispatchTransition raise NodeHostFailure {
@@ -5551,10 +5553,10 @@ pub fn strategy_remote_coordinator_prepare_observation_without_evidence(
 #export_name("strategyRemoteCoordinatorPrepareObservationWithEvidence")
 pub fn strategy_remote_coordinator_prepare_observation_with_evidence(
   record : @remote.CoordinatorDispatchIntentRecord,
-  site_revision : Int,
-  execution : Int,
-  evidence : Int,
-  cleanup : Int,
+  site_revision : Int32,
+  execution : Int32,
+  evidence : Int32,
+  cleanup : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
   admitted_evidence : @remote.RemoteExecutionEvidence,
@@ -5579,10 +5581,10 @@ pub fn strategy_remote_coordinator_prepare_observation_with_evidence(
 #export_name("strategyRemoteCoordinatorPrepareManagedOutputObservation")
 pub fn strategy_remote_coordinator_prepare_managed_output_observation(
   record : @remote.CoordinatorDispatchIntentRecord,
-  site_revision : Int,
-  execution : Int,
-  evidence : Int,
-  cleanup : Int,
+  site_revision : Int32,
+  execution : Int32,
+  evidence : Int32,
+  cleanup : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
   admitted_evidence : @remote.RemoteExecutionEvidence,
@@ -5717,7 +5719,7 @@ pub fn strategy_remote_coordinator_record_status(
 #export_name("strategyRemoteCoordinatorRecordRevision")
 pub fn strategy_remote_coordinator_record_revision(
   record : @remote.CoordinatorDispatchIntentRecord,
-) -> Int {
+) -> Int32 {
   @remote.coordinator_dispatch_record_revision(record)
 }
 
@@ -5725,12 +5727,12 @@ pub fn strategy_remote_coordinator_record_revision(
 #export_name("strategyRemoteCoordinatorRecordRestore")
 pub fn strategy_remote_coordinator_record_restore(
   record : @remote.CoordinatorDispatchIntentRecord,
-  revision : Int,
-  progress : Int,
-  site_revision : Int,
-  execution : Int,
-  evidence : Int,
-  cleanup : Int,
+  revision : Int32,
+  progress : Int32,
+  site_revision : Int32,
+  execution : Int32,
+  evidence : Int32,
+  cleanup : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
   evidence_cid : String,
@@ -5874,7 +5876,7 @@ pub fn strategy_remote_coordinator_output_record_status(
 #export_name("strategyRemoteCoordinatorOutputRecordRevision")
 pub fn strategy_remote_coordinator_output_record_revision(
   record : @remote.CoordinatorOutputRecord,
-) -> Int {
+) -> Int32 {
   @remote.coordinator_output_record_revision(record)
 }
 
@@ -5904,8 +5906,8 @@ pub fn strategy_remote_coordinator_output_record_result_projection(
 #export_name("strategyRemoteCoordinatorOutputRecordRestore")
 pub fn strategy_remote_coordinator_output_record_restore(
   record : @remote.CoordinatorOutputRecord,
-  revision : Int,
-  progress : Int,
+  revision : Int32,
+  progress : Int32,
   result_json : String,
 ) -> Unit raise NodeHostFailure {
   match
@@ -6179,7 +6181,7 @@ pub fn strategy_remote_managed_output_subject_prepare(
   representation_codec_cid : String,
   physical_manifest_cid : String,
   measurement_evidence_cid : String,
-  row_count : Int,
+  row_count : Int32,
   retained_bytes : Int64,
 ) -> @remote.RemoteManagedOutputSubject raise NodeHostFailure {
   match
@@ -6211,7 +6213,7 @@ pub fn strategy_remote_managed_output_subject_admit(
   representation_codec_cid : String,
   physical_manifest_cid : String,
   measurement_evidence_cid : String,
-  row_count : Int,
+  row_count : Int32,
   retained_bytes : Int64,
   claimed_subject_cid : String,
 ) -> @remote.RemoteManagedOutputSubject raise NodeHostFailure {
@@ -6272,16 +6274,16 @@ pub fn strategy_remote_managed_output_subject_projection(
 ///|
 #export_name("strategyRemoteManagedOutputMeasurementPrepare")
 pub fn strategy_remote_managed_output_measurement_prepare(
-  row_count : Int,
-  admission_nodes : Int,
-  admission_text_bytes : Int,
-  admission_work : Int,
-  column_rows : Array[Int],
-  column_bytes : Array[Int],
-  column_nodes : Array[Int],
-  column_max_value_bytes : Array[Int],
-  column_null_rows : Array[Int],
-  column_admitted_depths : Array[Int],
+  row_count : Int32,
+  admission_nodes : Int32,
+  admission_text_bytes : Int32,
+  admission_work : Int32,
+  column_rows : Array[Int32],
+  column_bytes : Array[Int32],
+  column_nodes : Array[Int32],
+  column_max_value_bytes : Array[Int32],
+  column_null_rows : Array[Int32],
+  column_admitted_depths : Array[Int32],
 ) -> @remote.RemoteManagedOutputMeasurement raise NodeHostFailure {
   match
     @remote.prepare_remote_managed_output_measurement(
@@ -6296,16 +6298,16 @@ pub fn strategy_remote_managed_output_measurement_prepare(
 ///|
 #export_name("strategyRemoteManagedOutputMeasurementAdmit")
 pub fn strategy_remote_managed_output_measurement_admit(
-  row_count : Int,
-  admission_nodes : Int,
-  admission_text_bytes : Int,
-  admission_work : Int,
-  column_rows : Array[Int],
-  column_bytes : Array[Int],
-  column_nodes : Array[Int],
-  column_max_value_bytes : Array[Int],
-  column_null_rows : Array[Int],
-  column_admitted_depths : Array[Int],
+  row_count : Int32,
+  admission_nodes : Int32,
+  admission_text_bytes : Int32,
+  admission_work : Int32,
+  column_rows : Array[Int32],
+  column_bytes : Array[Int32],
+  column_nodes : Array[Int32],
+  column_max_value_bytes : Array[Int32],
+  column_null_rows : Array[Int32],
+  column_admitted_depths : Array[Int32],
   claimed_measurement_cid : String,
 ) -> @remote.RemoteManagedOutputMeasurement raise NodeHostFailure {
   match
@@ -6357,7 +6359,7 @@ pub fn strategy_remote_managed_output_measurement_json(
 #export_name("strategyRemoteManagedOutputMeasurementProjection")
 pub fn strategy_remote_managed_output_measurement_projection(
   measurement : @remote.RemoteManagedOutputMeasurement,
-) -> Array[Array[Int]] {
+) -> Array[Array[Int32]] {
   @remote.remote_managed_output_measurement_projection(measurement)
 }
 
@@ -6418,7 +6420,7 @@ pub fn strategy_remote_execution_evidence_admit(
   material_generation : String,
   obligations_cid : String,
   runtime_bundle_cid : String,
-  site_generation : Int,
+  site_generation : Int32,
   site_key : String,
   strategy_revision : String,
   claimed_evidence_cid : String,
@@ -6512,7 +6514,7 @@ pub fn strategy_remote_runtime_custody_create() -> @remote.RemoteRuntimeCustody 
 #export_name("strategyRemoteRuntimeRestoreFailedPartialCustody")
 pub fn strategy_remote_runtime_restore_failed_partial_custody(
   record : @remote.DispatchRecord,
-  expected_revision : Int,
+  expected_revision : Int32,
   source_request_cid : String,
   source_wire : String,
   material_generation : String,
@@ -6723,7 +6725,7 @@ pub fn strategy_remote_runtime_custody_resources_reclaimed(
 pub fn strategy_remote_runtime_success_action(
   record : @remote.DispatchRecord,
   custody : @remote.RemoteRuntimeCustody,
-) -> Int raise NodeHostFailure {
+) -> Int32 raise NodeHostFailure {
   match @remote.prepare_remote_runtime_success(record, custody) {
     Ok(value) => @remote.remote_runtime_success_action_code(value)
     Err(issue) => raise RemoteDispatch(issue)
@@ -6741,7 +6743,7 @@ pub fn strategy_remote_runtime_admission(
   site_available : Bool,
   capacity_supported : Bool,
   record_startable : Bool,
-) -> Int {
+) -> Int32 {
   @remote.remote_runtime_admission_code(
     @remote.classify_remote_runtime_admission(
       runtime_closed, record_matches, registration_available, budget_available, active_dispatch,
@@ -6820,7 +6822,7 @@ pub fn strategy_remote_runtime_reclaim_unknown_plan(
 #export_name("strategyRemoteRuntimeStepAction")
 pub fn strategy_remote_runtime_step_action(
   step : @remote.RemoteRuntimeStep,
-) -> Int {
+) -> Int32 {
   @remote.remote_runtime_step_action_code(step)
 }
 
@@ -6936,7 +6938,7 @@ pub fn strategy_remote_prepare_restart(
 #export_name("strategyRemoteRestartCount")
 pub fn strategy_remote_restart_count(
   restart : @remote.SiteRestartTransition,
-) -> Int {
+) -> Int32 {
   @remote.site_restart_transition_count(restart)
 }
 
@@ -6944,7 +6946,7 @@ pub fn strategy_remote_restart_count(
 #export_name("strategyRemoteRestartAt")
 pub fn strategy_remote_restart_at(
   restart : @remote.SiteRestartTransition,
-  index : Int,
+  index : Int32,
 ) -> @remote.DispatchTransition raise NodeHostFailure {
   match @remote.site_restart_transition_at(restart, index) {
     Some(value) => value
@@ -6965,7 +6967,7 @@ pub fn strategy_remote_restart_metadata(
 pub fn strategy_remote_restart_commit(
   restart : @remote.SiteRestartTransition,
   durable : Bool,
-) -> Int raise NodeHostFailure {
+) -> Int32 raise NodeHostFailure {
   match @remote.commit_site_generation_restart(restart, durable) {
     Ok(value) => value
     Err(issue) => raise RemoteDispatch(issue)
@@ -7004,13 +7006,15 @@ pub fn strategy_remote_transition_commit(
 #export_name("strategyRemoteRecordStatus")
 pub fn strategy_remote_record_status(
   record : @remote.DispatchRecord,
-) -> Array[Int] {
+) -> Array[Int32] {
   @remote.dispatch_record_state_codes(record)
 }
 
 ///|
 #export_name("strategyRemoteRecordRevision")
-pub fn strategy_remote_record_revision(record : @remote.DispatchRecord) -> Int {
+pub fn strategy_remote_record_revision(
+  record : @remote.DispatchRecord,
+) -> Int32 {
   @remote.dispatch_record_revision(record)
 }
 
@@ -7018,10 +7022,10 @@ pub fn strategy_remote_record_revision(record : @remote.DispatchRecord) -> Int {
 #export_name("strategyRemoteRecordRestore")
 pub fn strategy_remote_record_restore(
   record : @remote.DispatchRecord,
-  revision : Int,
-  execution : Int,
-  evidence : Int,
-  cleanup : Int,
+  revision : Int32,
+  execution : Int32,
+  evidence : Int32,
+  cleanup : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
   material_generation : String,
@@ -7110,7 +7114,7 @@ pub fn strategy_remote_transition_durable_json(
 #export_name("strategyRemoteTransitionExpectedRevision")
 pub fn strategy_remote_transition_expected_revision(
   transition : @remote.DispatchTransition,
-) -> Int {
+) -> Int32 {
   @remote.dispatch_transition_expected_revision(transition)
 }
 
@@ -7126,7 +7130,7 @@ pub fn strategy_remote_durable_record_json(
 #export_name("strategyRemoteDurableRecordRevision")
 pub fn strategy_remote_durable_record_revision(
   record : @remote.DurableDispatchRecord,
-) -> Int {
+) -> Int32 {
   @remote.durable_dispatch_record_revision(record)
 }
 
@@ -7154,17 +7158,17 @@ pub fn strategy_remote_credential_grant_prepare(
   namespace_id : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
   operation : String,
   run_invocation_cid : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_request_cid : String,
   expires_unix_ms : Int64,
-  max_uses : Int,
+  max_uses : Int32,
 ) -> @credential.RemoteCredentialGrant raise NodeHostFailure {
   match
     @credential.prepare_grant(
@@ -7282,20 +7286,20 @@ pub fn strategy_remote_credential_use_prepare(
   grant : @credential.RemoteCredentialGrant,
   use_id : String,
   trusted_now_ms : Int64,
-  used_count : Int,
+  used_count : Int32,
   revoked : Bool,
   principal : String,
   namespace_id : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
   operation : String,
   run_invocation_cid : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_request_cid : String,
 ) -> @credential.RemoteCredentialUse raise NodeHostFailure {
   match
@@ -7339,14 +7343,14 @@ pub fn strategy_remote_credential_use_authorize(
   namespace_id : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
   operation : String,
   run_invocation_cid : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_request_cid : String,
 ) -> Unit raise NodeHostFailure {
   match
@@ -7427,7 +7431,7 @@ pub fn strategy_remote_bundle_manifest_prepare_components(
 #export_name("strategyRemoteBundleManifestComponentCount")
 pub fn strategy_remote_bundle_manifest_component_count(
   manifest : @bundle.RemoteBundleManifest,
-) -> Int {
+) -> Int32 {
   @bundle.bundle_manifest_component_count(manifest)
 }
 
@@ -7577,7 +7581,7 @@ pub fn strategy_remote_bundle_activation_prepare(
 #export_name("strategyRemoteBundleActivationTransitionCount")
 pub fn strategy_remote_bundle_activation_transition_count(
   activation : @bundle.RemoteBundleActivation,
-) -> Int {
+) -> Int32 {
   @bundle.bundle_activation_transition_count(activation)
 }
 
@@ -7585,7 +7589,7 @@ pub fn strategy_remote_bundle_activation_transition_count(
 #export_name("strategyRemoteBundleActivationTransitionAt")
 pub fn strategy_remote_bundle_activation_transition_at(
   activation : @bundle.RemoteBundleActivation,
-  index : Int,
+  index : Int32,
 ) -> @bundle.RemoteBundleTransition raise NodeHostFailure {
   match @bundle.bundle_activation_transition_at(activation, index) {
     Ok(value) => value
@@ -7643,7 +7647,7 @@ pub fn strategy_remote_active_bundle_drain_prepare(
 #export_name("strategyRemoteBundleRetainPrepare")
 pub fn strategy_remote_bundle_retain_prepare(
   record : @bundle.RemoteBundleRecord,
-  max_owners : Int,
+  max_owners : Int32,
 ) -> @bundle.RemoteBundleTransition raise NodeHostFailure {
   match @bundle.prepare_bundle_retain(record, max_owners) {
     Ok(value) => value
@@ -7656,7 +7660,7 @@ pub fn strategy_remote_bundle_retain_prepare(
 pub fn strategy_remote_active_bundle_retain_prepare(
   active_bundle_cid : String?,
   record : @bundle.RemoteBundleRecord,
-  max_owners : Int,
+  max_owners : Int32,
 ) -> @bundle.RemoteBundleTransition raise NodeHostFailure {
   match
     @bundle.prepare_active_bundle_retain(active_bundle_cid, record, max_owners) {
@@ -7739,9 +7743,9 @@ pub fn strategy_remote_bundle_record_projection(
 #export_name("strategyRemoteBundleRecordRestore")
 pub fn strategy_remote_bundle_record_restore(
   manifest : @bundle.RemoteBundleManifest,
-  revision : Int,
-  phase : Int,
-  owners : Int,
+  revision : Int32,
+  phase : Int32,
+  owners : Int32,
 ) -> @bundle.RemoteBundleRecord raise NodeHostFailure {
   match @bundle.restore_bundle_record(manifest, revision, phase, owners) {
     Ok(value) => value
@@ -7821,7 +7825,7 @@ pub fn strategy_remote_bundle_hold_scope_prepare(
   set_revision_cid : String,
   runtime_bundle_cid : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   attempt_id : String,
 ) -> @bundle.RemoteBundleHoldScope raise NodeHostFailure {
   match
@@ -7880,7 +7884,7 @@ pub fn strategy_remote_bundle_hold_scope_admit_json(
 pub fn strategy_remote_bundle_hold_binding_from_scope(
   scope : @bundle.RemoteBundleHoldScope,
   catalog_incarnation : String,
-  initial_revision : Int,
+  initial_revision : Int32,
 ) -> @bundle.RemoteBundleHoldBinding raise NodeHostFailure {
   match
     @bundle.prepare_bundle_hold_binding_from_scope(
@@ -7929,8 +7933,8 @@ pub fn strategy_remote_bundle_hold_binding_prepare(
   set_revision_cid : String,
   runtime_bundle_cid : String,
   site_key : String,
-  site_generation : Int,
-  initial_revision : Int,
+  site_generation : Int32,
+  initial_revision : Int32,
   attempt_id : String,
 ) -> @bundle.RemoteBundleHoldBinding raise NodeHostFailure {
   match
@@ -8015,7 +8019,7 @@ pub fn strategy_remote_bundle_hold_retain_prepare(
   active_bundle_cid : String?,
   record : @bundle.RemoteBundleRecord,
   binding : @bundle.RemoteBundleHoldBinding,
-  max_owners : Int,
+  max_owners : Int32,
 ) -> @bundle.RemoteBundleTransition raise NodeHostFailure {
   match
     @bundle.prepare_bundle_hold_retain(
@@ -8150,7 +8154,7 @@ pub fn strategy_remote_bundle_custody_response_prepare(
   request : @bundle.RemoteBundleCustodyRequest,
   observation : @bundle.RemoteBundleHoldObservation,
   catalog_incarnation : String?,
-  record_revision : Int?,
+  record_revision : Int32?,
 ) -> @bundle.RemoteBundleCustodyResponse raise NodeHostFailure {
   match
     @bundle.prepare_bundle_custody_response(
@@ -8169,7 +8173,7 @@ pub fn strategy_remote_bundle_custody_response_fields_prepare(
   catalog_present : Bool,
   catalog_incarnation : String,
   revision_present : Bool,
-  record_revision : Int,
+  record_revision : Int32,
 ) -> @bundle.RemoteBundleCustodyResponse raise NodeHostFailure {
   let catalog = if catalog_present { Some(catalog_incarnation) } else { None }
   let revision = if revision_present { Some(record_revision) } else { None }
@@ -8253,7 +8257,7 @@ pub fn strategy_remote_bundle_custody_response_catalog_incarnation_text(
 #export_name("strategyRemoteBundleCustodyResponseRecordRevision")
 pub fn strategy_remote_bundle_custody_response_record_revision(
   value : @bundle.RemoteBundleCustodyResponse,
-) -> Int? {
+) -> Int32? {
   @bundle.bundle_custody_response_record_revision(value)
 }
 
@@ -8292,12 +8296,12 @@ pub fn physical_manifest_admit(
   schema_contract_cid : String,
   view_contract_cid : String,
   codec_contract_cid : String,
-  row_count : Int,
+  row_count : Int32,
   chunk_cids : Array[String],
   chunk_byte_lengths : Array[Int64],
-  chunk_row_counts : Array[Int],
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  chunk_row_counts : Array[Int32],
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Array[String] {
   match
@@ -8319,8 +8323,8 @@ pub fn physical_manifest_admit(
 #export_name("physicalRepresentationContracts")
 pub fn physical_representation_contracts(
   fields_frame : String,
-  storage_order : Array[Int],
-  max_contract_bytes : Int,
+  storage_order : Array[Int32],
+  max_contract_bytes : Int32,
 ) -> Array[String] {
   match
     @manifest.admit_contracts(fields_frame, storage_order, max_contract_bytes) {
@@ -8340,22 +8344,22 @@ pub fn physical_representation_contracts(
 pub fn strategy_remote_transfer_prepare(
   coordinator_authority : String,
   transfer_attempt_id : String,
-  route : Int,
+  route : Int32,
   source_site : String,
-  source_site_generation : Int,
+  source_site_generation : Int32,
   destination_site : String,
-  destination_site_generation : Int,
+  destination_site_generation : Int32,
   source_material_generation : String,
   manifest_version : String,
   schema_contract_cid : String,
   view_contract_cid : String,
   codec_contract_cid : String,
-  row_count : Int,
+  row_count : Int32,
   chunk_cids : Array[String],
   chunk_byte_lengths : Array[Int64],
-  chunk_row_counts : Array[Int],
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  chunk_row_counts : Array[Int32],
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
   capacity_bytes : Int64,
   expires_at_ms : Int64,
@@ -8426,8 +8430,8 @@ pub fn strategy_remote_transfer_admit_json(
   manifest_body : String,
   claimed_request_cid : String,
   claimed_manifest_cid : String,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> @transfer.RemoteTransferRequest raise NodeHostFailure {
   match
@@ -8457,8 +8461,8 @@ pub fn strategy_remote_transfer_admission_envelope_admit_json(
   body : String,
   claimed_request_cid : String,
   claimed_manifest_cid : String,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> @transfer.RemoteTransferRequest raise NodeHostFailure {
   match
@@ -8496,7 +8500,7 @@ pub fn strategy_remote_transfer_reply_admit_json(
 
 ///|
 fn strategy_remote_transfer_store_upload_reply_kind(
-  kind : Int,
+  kind : Int32,
 ) -> @transfer.RemoteTransferStoreUploadReplyKind raise NodeHostFailure {
   match kind {
     0 => @transfer.StoreUploadAdmissionReply
@@ -8510,8 +8514,8 @@ fn strategy_remote_transfer_store_upload_reply_kind(
 #export_name("strategyRemoteTransferStoreUploadReplyJson")
 pub fn strategy_remote_transfer_store_upload_reply_json(
   request : @transfer.RemoteTransferRequest,
-  kind : Int,
-  next_chunk : Int,
+  kind : Int32,
+  next_chunk : Int32,
   is_sealed : Bool,
 ) -> String raise NodeHostFailure {
   match
@@ -8531,7 +8535,7 @@ pub fn strategy_remote_transfer_store_upload_reply_json(
 pub fn strategy_remote_transfer_store_upload_reply_admit_json(
   body : String,
   request : @transfer.RemoteTransferRequest,
-  kind : Int,
+  kind : Int32,
 ) -> @transfer.RemoteTransferStoreUploadReply raise NodeHostFailure {
   match
     @transfer.admit_remote_transfer_store_upload_reply_json(
@@ -8554,7 +8558,7 @@ pub fn strategy_remote_transfer_store_upload_reply_projection(
 
 ///|
 fn strategy_remote_transfer_store_use_reply_kind(
-  kind : Int,
+  kind : Int32,
 ) -> @transfer.RemoteTransferStoreUseReplyKind raise NodeHostFailure {
   match kind {
     0 => @transfer.StoreUseAdmissionReply
@@ -8568,7 +8572,7 @@ fn strategy_remote_transfer_store_use_reply_kind(
 pub fn strategy_remote_transfer_store_use_reply_json(
   request : @transfer.RemoteTransferRequest,
   use_id : String,
-  kind : Int,
+  kind : Int32,
   is_complete : Bool,
 ) -> String raise NodeHostFailure {
   match
@@ -8589,7 +8593,7 @@ pub fn strategy_remote_transfer_store_use_reply_admit_json(
   body : String,
   request : @transfer.RemoteTransferRequest,
   use_id : String,
-  kind : Int,
+  kind : Int32,
 ) -> @transfer.RemoteTransferStoreUseReply raise NodeHostFailure {
   match
     @transfer.admit_remote_transfer_store_use_reply_json(
@@ -8755,7 +8759,7 @@ pub fn strategy_remote_transfer_store_use_start_prepare(
 #export_name("strategyRemoteTransferStoreUseProgressPrepare")
 pub fn strategy_remote_transfer_store_use_progress_prepare(
   record : @transfer.RemoteTransferStoreUseRecord,
-  confirmed_chunks : Int,
+  confirmed_chunks : Int32,
   confirmed_bytes : Int64,
 ) -> @transfer.RemoteTransferStoreUseTransition raise NodeHostFailure {
   match
@@ -8853,10 +8857,10 @@ pub fn strategy_remote_transfer_store_use_record_projection(
 #export_name("strategyRemoteTransferStoreUseRecordRestore")
 pub fn strategy_remote_transfer_store_use_record_restore(
   store_use : @transfer.RemoteTransferStoreUse,
-  revision : Int,
-  state : Int,
-  cleanup : Int,
-  confirmed_chunks : Int,
+  revision : Int32,
+  state : Int32,
+  cleanup : Int32,
+  confirmed_chunks : Int32,
   confirmed_bytes : Int64,
   reader_stopped : Bool,
   destination_receipt_cid : String,
@@ -8907,7 +8911,7 @@ pub fn strategy_remote_transfer_chunk_byte_lengths(
 #export_name("strategyRemoteTransferChunkRowCounts")
 pub fn strategy_remote_transfer_chunk_row_counts(
   request : @transfer.RemoteTransferRequest,
-) -> Array[Int] {
+) -> Array[Int32] {
   @transfer.request_chunk_row_counts(request)
 }
 
@@ -9011,7 +9015,7 @@ pub fn strategy_remote_transfer_cleanup_prepare(
 #export_name("strategyRemoteTransferTransitionProjection")
 pub fn strategy_remote_transfer_transition_projection(
   transition : @transfer.RemoteTransferTransition,
-) -> (Array[Int], Array[Int]) {
+) -> (Array[Int32], Array[Int32]) {
   @transfer.transition_projection(transition)
 }
 
@@ -9039,7 +9043,7 @@ pub fn strategy_remote_transfer_transition_commit(
 #export_name("strategyRemoteTransferRecordProjection")
 pub fn strategy_remote_transfer_record_projection(
   record : @transfer.RemoteTransferRecord,
-) -> Array[Int] {
+) -> Array[Int32] {
   @transfer.record_projection(record)
 }
 
@@ -9071,7 +9075,7 @@ pub fn strategy_remote_transfer_direct_cleanup_confirmed(
 #export_name("strategyRemoteTransferDirectProgress")
 pub fn strategy_remote_transfer_direct_progress(
   record : @transfer.RemoteTransferRecord,
-) -> Int {
+) -> Int32 {
   match @transfer.direct_transfer_progress(record) {
     @transfer.DirectTransferStart => 0
     @transfer.DirectTransferCopying => 1
@@ -9085,7 +9089,7 @@ pub fn strategy_remote_transfer_direct_progress(
 #export_name("strategyRemoteTransferDirectCancelDecision")
 pub fn strategy_remote_transfer_direct_cancel_decision(
   record : @transfer.RemoteTransferRecord,
-) -> Int {
+) -> Int32 {
   match @transfer.direct_cancel_decision(record) {
     @transfer.DirectCancelPreCommit => 0
     @transfer.DirectCancelAlreadyCommitted => 1
@@ -9098,7 +9102,7 @@ pub fn strategy_remote_transfer_direct_cancel_decision(
 #export_name("strategyRemoteTransferRecordRevision")
 pub fn strategy_remote_transfer_record_revision(
   record : @transfer.RemoteTransferRecord,
-) -> Int {
+) -> Int32 {
   @transfer.record_revision(record)
 }
 
@@ -9106,7 +9110,7 @@ pub fn strategy_remote_transfer_record_revision(
 #export_name("strategyRemoteTransferRecordRestore")
 pub fn strategy_remote_transfer_record_restore(
   request : @transfer.RemoteTransferRequest,
-  state : Array[Int],
+  state : Array[Int32],
 ) -> @transfer.RemoteTransferRecord raise NodeHostFailure {
   match @transfer.restore_record(request, state) {
     Ok(value) => value
@@ -9120,7 +9124,7 @@ pub fn strategy_remote_transfer_record_restore(
 pub fn strategy_effect_logical_request_scope(
   authority_scope_cid : String,
   caller_request_id : String,
-  max_caller_bytes : Int,
+  max_caller_bytes : Int32,
 ) -> @effect.LogicalRequestScope raise NodeHostFailure {
   match
     @effect.prepare_logical_request_scope(
@@ -9145,9 +9149,9 @@ pub fn strategy_effect_dispatch_key(
   scope : @effect.LogicalRequestScope,
   effect_preview_cid : String,
   row_or_item_key_wire : String,
-  max_key_bytes : Int,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  max_key_bytes : Int32,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> @effect.EffectDispatchKey raise NodeHostFailure {
   match
     @effect.prepare_effect_dispatch_key(
@@ -9182,12 +9186,12 @@ pub fn strategy_effect_dispatch_key_cid(
 pub fn strategy_effect_recovered_preview_keys(
   preview : @publication.EffectPreviewIdentity,
   scope : @effect.LogicalRequestScope,
-  max_members : Int,
-  max_rows : Int,
-  max_work : Int,
-  max_key_bytes : Int,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
+  max_key_bytes : Int32,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> Array[Array[@effect.EffectDispatchKey]] raise NodeHostFailure {
   match
     @effect.recover_effect_preview_apply_keys(
@@ -9220,10 +9224,10 @@ pub fn strategy_effect_logical_item_locator(
   node_id : String,
   effect_id : String,
   item_correlation_wire : String,
-  max_name_bytes : Int,
-  max_item_bytes : Int,
-  max_item_nodes : Int,
-  max_item_depth : Int,
+  max_name_bytes : Int32,
+  max_item_bytes : Int32,
+  max_item_nodes : Int32,
+  max_item_depth : Int32,
 ) -> @effect.LogicalItemLocator raise NodeHostFailure {
   match
     @effect.prepare_logical_item_locator(
@@ -9250,7 +9254,7 @@ pub fn strategy_effect_apply_key(
   effect_preview_cid : String,
   effect_id : String,
   effect_member_preview_cid : String,
-  max_effect_bytes : Int,
+  max_effect_bytes : Int32,
 ) -> @effect.EffectApplyKey raise NodeHostFailure {
   match
     @effect.prepare_effect_apply_key(
@@ -9278,9 +9282,9 @@ pub fn strategy_effect_row_recovery_action(
   stored_fingerprint_cid : String,
   stored_key_cid : String,
   stored_request_cid : String,
-  stored_state : Int,
+  stored_state : Int32,
   active_owner : Bool,
-) -> Int {
+) -> Int32 {
   @effect.effect_row_recovery_action_from_store(
     expected_locator, intent_fingerprint_cid, expected_key, canonical_request_cid,
     stored_locator_cid, stored_fingerprint_cid, stored_key_cid, stored_request_cid,
@@ -9297,7 +9301,7 @@ pub fn strategy_effect_row_recovery_action_from_entry(
   canonical_request_cid : String,
   stored : @effect.EffectLedgerEntry?,
   active_owner : Bool,
-) -> Int {
+) -> Int32 {
   @effect.effect_row_recovery_action_from_entry(
     expected_locator, intent_fingerprint_cid, expected_key, canonical_request_cid,
     stored, active_owner,
@@ -9308,11 +9312,11 @@ pub fn strategy_effect_row_recovery_action_from_entry(
 #export_name("strategyEffectSetFrontier")
 pub fn strategy_effect_set_frontier(
   effect_ids : Array[String],
-  policies : Array[Int],
-  row_states : Array[Array[Int]],
-  max_members : Int,
-  max_rows : Int,
-  max_work : Int,
+  policies : Array[Int32],
+  row_states : Array[Array[Int32]],
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> @effect.EffectSetFrontier raise NodeHostFailure {
   match
     @effect.effect_set_frontier_from_codes(
@@ -9333,9 +9337,9 @@ pub fn strategy_effect_set_frontier_from_ledger(
   expected_bases : Array[Array[@effect.EffectLedgerBasis]],
   heads : Array[Array[@effect.EffectLedgerEntry?]],
   active_owners : Array[Array[Bool]],
-  max_members : Int,
-  max_rows : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> @effect.EffectSetFrontier raise NodeHostFailure {
   match
     @effect.effect_set_frontier_from_preview_ledger_entries(
@@ -9351,15 +9355,15 @@ pub fn strategy_effect_set_frontier_from_ledger(
 #export_name("strategyEffectSetFootprintConflictsCheck")
 pub fn strategy_effect_set_footprint_conflicts_check(
   effect_ids : Array[String],
-  kinds : Array[Int],
+  kinds : Array[Int32],
   namespaces : Array[String],
   boundary_cids : Array[String],
   scheme_cids : Array[String],
   resource_kinds : Array[String],
   target_cids : Array[Array[String]],
-  max_members : Int,
-  max_targets : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_targets : Int32,
+  max_work : Int32,
 ) -> Bool raise NodeHostFailure {
   match
     @effect.check_effect_set_footprint_conflicts_from_codes(
@@ -9376,14 +9380,14 @@ pub fn strategy_effect_set_footprint_conflicts_check(
 pub fn strategy_effect_preview_footprint_conflicts_check(
   preview_wire : String,
   declared_effect_ids : Array[String],
-  declared_failure_policies : Array[Int],
+  declared_failure_policies : Array[Int32],
   declared_effect_identity_cids : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
-  max_targets : Int,
-  max_work : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
+  max_targets : Int32,
+  max_work : Int32,
 ) -> Bool raise NodeHostFailure {
   match
     @effect.check_effect_preview_footprint_conflicts(
@@ -9399,9 +9403,9 @@ pub fn strategy_effect_preview_footprint_conflicts_check(
 #export_name("strategyEffectPreviewIdentities")
 pub fn strategy_effect_preview_identities(
   preview_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Array[String] raise NodeHostFailure {
   match
     @publication.derive_effect_preview_identities(
@@ -9422,9 +9426,9 @@ pub fn strategy_effect_preview_identities(
 #export_name("strategyEffectPreviewRowIdentities")
 pub fn strategy_effect_preview_row_identities(
   preview_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Array[Array[String]] raise NodeHostFailure {
   match
     @publication.derive_effect_preview_row_identities(
@@ -9443,9 +9447,9 @@ pub fn strategy_effect_preview_apply_identity_admit(
   expected_authoring_context_cid : String,
   scope : @effect.LogicalRequestScope,
   expected_keys : Array[Array[@effect.EffectDispatchKey]],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise NodeHostFailure {
   match
     @effect.admit_effect_preview_apply_identity(
@@ -9518,9 +9522,9 @@ pub fn strategy_effect_preview_apply_identity(
   expected_authoring_context_cid : String,
   scope : @effect.LogicalRequestScope,
   expected_keys : Array[Array[@effect.EffectDispatchKey]],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.EffectPreviewIdentity raise NodeHostFailure {
   match
     @effect.admit_effect_preview_apply_identity(
@@ -9540,8 +9544,8 @@ pub fn strategy_effect_preview_target_guards_check(
   preview : @publication.EffectPreviewIdentity,
   row_preview_cids : Array[String],
   version_cids : Array[String],
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Bool raise NodeHostFailure {
   if max_rows < 0 ||
     row_preview_cids.length() != version_cids.length() ||
@@ -9568,15 +9572,15 @@ pub fn strategy_effect_preview_target_guards_check(
 #export_name("strategyEffectCollectionBatchAdmit")
 pub fn strategy_effect_collection_batch_admit(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  first_row : Int,
+  member_index : Int32,
+  first_row : Int32,
   effect_kind : String,
   scope : @effect.LogicalRequestScope,
   row_cids : Array[String],
   locators : Array[@effect.LogicalItemLocator],
   keys : Array[@effect.EffectDispatchKey],
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Bool raise NodeHostFailure {
   match
     @effect.admit_effect_collection_batch(
@@ -9592,8 +9596,8 @@ pub fn strategy_effect_collection_batch_admit(
 #export_name("strategyEffectMemberRowAdmit")
 pub fn strategy_effect_member_row_admit(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   effect_kind : String,
   scope : @effect.LogicalRequestScope,
   row_cid : String,
@@ -9613,7 +9617,7 @@ pub fn strategy_effect_member_row_admit(
 #export_name("strategyEffectPreviewMemberKind")
 pub fn strategy_effect_preview_member_kind(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
 ) -> String? {
   @publication.effect_preview_member_kind(preview, member_index)
 }
@@ -9622,8 +9626,8 @@ pub fn strategy_effect_preview_member_kind(
 #export_name("strategyEffectPreviewOrderedRowCid")
 pub fn strategy_effect_preview_ordered_row_cid(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> String? {
   @publication.effect_preview_ordered_row_identity(
     preview, member_index, row_index,
@@ -9639,8 +9643,8 @@ pub fn strategy_effect_recovery_bindings(
   scope : @effect.LogicalRequestScope,
   program_id : String,
   node_id : String,
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Array[Array[@effect.EffectRecoveryBinding]] raise NodeHostFailure {
   match
     @effect.prepare_effect_recovery_bindings(
@@ -9664,7 +9668,7 @@ pub fn strategy_effect_recovery_binding_locator_cid(
 pub fn strategy_effect_recover_claims_from_heads(
   bindings : Array[Array[@effect.EffectRecoveryBinding]],
   heads : Array[Array[@effect.EffectLedgerEntry?]],
-  max_rows : Int,
+  max_rows : Int32,
 ) -> Array[Array[@effect.EffectRecoveredClaim]] raise NodeHostFailure {
   match @effect.recover_effect_claims_from_heads(bindings, heads, max_rows) {
     Ok(value) => value
@@ -9724,17 +9728,17 @@ pub fn strategy_effect_recovered_claim_canonical_request_cid(
 #export_name("strategyIssueEffectRowOutcomeReceipt")
 pub fn strategy_issue_effect_row_outcome_receipt(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   credential_use_cid : String,
   response_bytes : Bytes,
-  http_status_code : Int,
+  http_status_code : Int32,
   outcome_wire : String,
-  max_response_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_response_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_effect_row_outcome_receipt(
@@ -9753,8 +9757,8 @@ pub fn strategy_admit_effect_saved_response_evidence(
   dispatch_entry_cids : Array[String],
   credential_use_cid : String,
   response_bytes : Bytes,
-  http_status_code : Int,
-  max_response_bytes : Int,
+  http_status_code : Int32,
+  max_response_bytes : Int32,
 ) -> @publication.EffectSavedResponseEvidence raise NodeHostFailure {
   match
     @publication.admit_effect_saved_response_evidence(
@@ -9770,14 +9774,14 @@ pub fn strategy_admit_effect_saved_response_evidence(
 #export_name("strategyIssueEffectRowOutcomeReceiptFromResponse")
 pub fn strategy_issue_effect_row_outcome_receipt_from_response(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   response : @publication.EffectSavedResponseEvidence,
   outcome_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.issue_effect_row_outcome_receipt_from_response(
@@ -9793,17 +9797,17 @@ pub fn strategy_issue_effect_row_outcome_receipt_from_response(
 #export_name("strategyAdmitEffectRowOutcomeReceipt")
 pub fn strategy_admit_effect_row_outcome_receipt(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   credential_use_cid : String,
   response_bytes : Bytes,
-  http_status_code : Int,
+  http_status_code : Int32,
   receipt_wire : String,
-  max_response_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_response_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.admit_effect_row_outcome_receipt(
@@ -9820,14 +9824,14 @@ pub fn strategy_admit_effect_row_outcome_receipt(
 #export_name("strategyAdmitEffectRowOutcomeReceiptFromResponse")
 pub fn strategy_admit_effect_row_outcome_receipt_from_response(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   response : @publication.EffectSavedResponseEvidence,
   receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
     @publication.admit_effect_row_outcome_receipt_from_response(
@@ -9851,8 +9855,8 @@ pub fn strategy_effect_row_outcome_receipt_terminal_state(
 #export_name("strategyIssueEffectRowReceiptTerminalEntry")
 pub fn strategy_issue_effect_row_receipt_terminal_entry(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   scope : @effect.LogicalRequestScope,
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
@@ -9862,12 +9866,12 @@ pub fn strategy_issue_effect_row_receipt_terminal_entry(
   dispatch_entry_cid : String,
   credential_use_cid : String,
   response_bytes : Bytes,
-  http_status_code : Int,
+  http_status_code : Int32,
   receipt_wire : String,
-  max_response_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_response_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @effect.EffectLedgerEntry raise NodeHostFailure {
   match
     @effect.issue_effect_row_receipt_terminal_entry(
@@ -9884,8 +9888,8 @@ pub fn strategy_issue_effect_row_receipt_terminal_entry(
 #export_name("strategyIssueEffectRowReceiptTerminalEntryFromResponse")
 pub fn strategy_issue_effect_row_receipt_terminal_entry_from_response(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   scope : @effect.LogicalRequestScope,
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
@@ -9895,9 +9899,9 @@ pub fn strategy_issue_effect_row_receipt_terminal_entry_from_response(
   dispatch_entry_cid : String,
   response : @publication.EffectSavedResponseEvidence,
   receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @effect.EffectLedgerEntry raise NodeHostFailure {
   match
     @effect.issue_effect_row_receipt_terminal_entry_from_response(
@@ -9914,7 +9918,7 @@ pub fn strategy_issue_effect_row_receipt_terminal_entry_from_response(
 #export_name("strategyCheckEffectMemberReceiptRowPartitionEvidence")
 pub fn strategy_check_effect_member_receipt_row_partition_evidence(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   scopes : Array[@effect.LogicalRequestScope],
   locators : Array[@effect.LogicalItemLocator],
   keys : Array[@effect.EffectDispatchKey],
@@ -9923,10 +9927,10 @@ pub fn strategy_check_effect_member_receipt_row_partition_evidence(
   active_owners : Array[Bool],
   terminal_receipt_wires : Array[String?],
   member_receipt_wire : String,
-  max_rows : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_rows : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool raise NodeHostFailure {
   let terminal_receipts : Array[@publication.PublicationContract?] = []
   for wire in terminal_receipt_wires {
@@ -9957,7 +9961,7 @@ pub fn strategy_check_effect_member_receipt_row_partition_evidence(
 #export_name("strategyIssueEffectMemberReceiptFromRowPartition")
 pub fn strategy_issue_effect_member_receipt_from_row_partition(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   scopes : Array[@effect.LogicalRequestScope],
   locators : Array[@effect.LogicalItemLocator],
   keys : Array[@effect.EffectDispatchKey],
@@ -9965,10 +9969,10 @@ pub fn strategy_issue_effect_member_receipt_from_row_partition(
   heads : Array[@effect.EffectLedgerEntry?],
   active_owners : Array[Bool],
   terminal_receipt_wires : Array[String?],
-  max_rows : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_rows : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   let terminal_receipts : Array[@publication.PublicationContract?] = []
   for wire in terminal_receipt_wires {
@@ -10001,7 +10005,7 @@ pub fn strategy_issue_effect_member_receipt_from_row_partition(
 #export_name("strategyCheckEffectMemberReceiptRowPartitionEvidenceFunded")
 pub fn strategy_check_effect_member_receipt_row_partition_evidence_funded(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   scopes : Array[@effect.LogicalRequestScope],
   locators : Array[@effect.LogicalItemLocator],
   keys : Array[@effect.EffectDispatchKey],
@@ -10010,13 +10014,13 @@ pub fn strategy_check_effect_member_receipt_row_partition_evidence_funded(
   active_owners : Array[Bool],
   terminal_receipt_wires : Array[String?],
   member_receipt_wire : String,
-  max_rows : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  member_wire_bytes : Int,
-  member_nodes : Int,
-  member_depth : Int,
+  max_rows : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  member_wire_bytes : Int32,
+  member_nodes : Int32,
+  member_depth : Int32,
 ) -> Bool raise NodeHostFailure {
   let terminal_receipts : Array[@publication.PublicationContract?] = []
   for wire in terminal_receipt_wires {
@@ -10047,7 +10051,7 @@ pub fn strategy_check_effect_member_receipt_row_partition_evidence_funded(
 #export_name("strategyIssueEffectMemberReceiptFromRowPartitionFunded")
 pub fn strategy_issue_effect_member_receipt_from_row_partition_funded(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   scopes : Array[@effect.LogicalRequestScope],
   locators : Array[@effect.LogicalItemLocator],
   keys : Array[@effect.EffectDispatchKey],
@@ -10055,13 +10059,13 @@ pub fn strategy_issue_effect_member_receipt_from_row_partition_funded(
   heads : Array[@effect.EffectLedgerEntry?],
   active_owners : Array[Bool],
   terminal_receipt_wires : Array[String?],
-  max_rows : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  member_wire_bytes : Int,
-  member_nodes : Int,
-  member_depth : Int,
+  max_rows : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  member_wire_bytes : Int32,
+  member_nodes : Int32,
+  member_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   let terminal_receipts : Array[@publication.PublicationContract?] = []
   for wire in terminal_receipt_wires {
@@ -10091,7 +10095,7 @@ pub fn strategy_issue_effect_member_receipt_from_row_partition_funded(
 #export_name("strategyEffectSetFrontierOutcome")
 pub fn strategy_effect_set_frontier_outcome(
   frontier : @effect.EffectSetFrontier,
-) -> Int {
+) -> Int32 {
   @effect.effect_set_frontier_outcome_code(frontier)
 }
 
@@ -10099,7 +10103,7 @@ pub fn strategy_effect_set_frontier_outcome(
 #export_name("strategyEffectSetFrontierReadyCount")
 pub fn strategy_effect_set_frontier_ready_count(
   frontier : @effect.EffectSetFrontier,
-) -> Int {
+) -> Int32 {
   @effect.effect_set_frontier_ready_count(frontier)
 }
 
@@ -10107,8 +10111,8 @@ pub fn strategy_effect_set_frontier_ready_count(
 #export_name("strategyEffectSetFrontierReadyMember")
 pub fn strategy_effect_set_frontier_ready_member(
   frontier : @effect.EffectSetFrontier,
-  index : Int,
-) -> Int {
+  index : Int32,
+) -> Int32 {
   @effect.effect_set_frontier_ready_member(frontier, index)
 }
 
@@ -10116,8 +10120,8 @@ pub fn strategy_effect_set_frontier_ready_member(
 #export_name("strategyEffectSetFrontierReadyRow")
 pub fn strategy_effect_set_frontier_ready_row(
   frontier : @effect.EffectSetFrontier,
-  index : Int,
-) -> Int {
+  index : Int32,
+) -> Int32 {
   @effect.effect_set_frontier_ready_row(frontier, index)
 }
 
@@ -10125,9 +10129,9 @@ pub fn strategy_effect_set_frontier_ready_row(
 #export_name("strategyEffectAdmitLedgerEntry")
 pub fn strategy_effect_admit_ledger_entry(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @effect.EffectLedgerEntry raise NodeHostFailure {
   match
     @effect.admit_effect_ledger_entry(
@@ -10159,7 +10163,7 @@ pub fn strategy_effect_ledger_entry_cid(
 #export_name("strategyEffectLedgerEntryStateCode")
 pub fn strategy_effect_ledger_entry_state_code(
   entry : @effect.EffectLedgerEntry,
-) -> Int {
+) -> Int32 {
   @effect.effect_ledger_entry_state_code(entry)
 }
 
@@ -10240,9 +10244,9 @@ pub fn strategy_effect_ledger_basis(
 #export_name("strategyEffectIssuePreparedLedgerEntry")
 pub fn strategy_effect_issue_prepared_ledger_entry(
   basis : @effect.EffectLedgerBasis,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @effect.EffectLedgerEntry raise NodeHostFailure {
   match
     @effect.issue_prepared_effect_ledger_entry(
@@ -10259,9 +10263,9 @@ pub fn strategy_effect_issue_next_ledger_entry(
   prior : @effect.EffectLedgerEntry,
   next_state : String,
   outcome_receipt_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @effect.EffectLedgerEntry raise NodeHostFailure {
   let outcome = if outcome_receipt_cid.is_empty() {
     None
@@ -10327,9 +10331,9 @@ pub fn local_dispatch(
 #export_name("strategyModule_local_ManagedDispatch")
 pub fn local_managed_dispatch(
   setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  completed : Array[@execution.ManagedCompletedOutput[Int]],
+  completed : Array[@execution.ManagedCompletedOutput[Int32]],
   output_file_bytes : Int64,
-) -> @local_driver.LocalManagedDispatchConfiguration[Int]? raise NodeHostFailure {
+) -> @local_driver.LocalManagedDispatchConfiguration[Int32]? raise NodeHostFailure {
   let obligations = match
     @strategy.captured_next_managed_obligations(
       @host_driver.dispatch_driver_run(@builtin.configured_host_driver(setup)),
@@ -10356,7 +10360,7 @@ pub fn local_managed_dispatch(
 ///|
 #export_name("strategyModule_local_ManagedDuration")
 pub fn local_managed_duration(
-  setup : @local_driver.LocalManagedDispatchConfiguration[Int],
+  setup : @local_driver.LocalManagedDispatchConfiguration[Int32],
 ) -> Int64? {
   @local_driver.local_managed_dispatch_duration(setup)
 }
@@ -10364,7 +10368,7 @@ pub fn local_managed_duration(
 ///|
 #export_name("strategyModule_local_ManagedCapacity")
 pub fn local_managed_capacity(
-  setup : @local_driver.LocalManagedDispatchConfiguration[Int],
+  setup : @local_driver.LocalManagedDispatchConfiguration[Int32],
 ) -> (Int64, Int64)? {
   @local_driver.local_managed_dispatch_site_capacity(setup)
 }
@@ -10372,8 +10376,8 @@ pub fn local_managed_capacity(
 ///|
 #export_name("strategyModule_local_ManagedStart")
 pub fn local_managed_start(
-  setup : @local_driver.LocalManagedDispatchConfiguration[Int],
-) -> @local_driver.LocalManagedDispatchOperations[Int] raise NodeHostFailure {
+  setup : @local_driver.LocalManagedDispatchConfiguration[Int32],
+) -> @local_driver.LocalManagedDispatchOperations[Int32] raise NodeHostFailure {
   match @local_driver.start_local_managed_dispatch_node(setup) {
     Ok(value) => value
     Err(issue) => raise LocalManagedStart(issue)
@@ -10392,7 +10396,7 @@ pub(all) suberror AsyncHostFailure {
   OutputExport(@execution.CompletedExportIssue)
   PublicationEvidence(@publication.ResultEvidenceIssuanceIssue)
   ResultTransformation(
-    @publication_host.CapturedClientResultTransformationIssue
+    @publication_host.CapturedClientResultTransformationIssue,
   )
   EffectIdentity(@effect.EffectIdentityIssue)
   EffectSetProgress(@effect.EffectSetProgressIssue)
@@ -10418,7 +10422,7 @@ pub(all) suberror AsyncHostFailure {
 /// interpretation, canonical ordering, admission, and the content receipt.
 struct AsyncStrategyHostOutputExport {
   core : @publication_host.PublicationOutputExport
-  managed_import : @execution.ManagedPublicationBridge[Int]?
+  managed_import : @execution.ManagedPublicationBridge[Int32]?
 }
 
 ///|
@@ -10426,9 +10430,9 @@ struct AsyncStrategyHostOutputExport {
 /// may stream only the exact material bound to this completion.
 struct AsyncStrategyHostManagedResultImport {
   run : @strategy.CapturedDAG
-  result : Int
-  output : @execution.ManagedCompletedOutput[Int]
-  bridge : @execution.ManagedPublicationBridge[Int]
+  result : Int32
+  output : @execution.ManagedCompletedOutput[Int32]
+  bridge : @execution.ManagedPublicationBridge[Int32]
   source_row_limits : @execution.RetainedRowDecodeLimits?
   occurrence : @execution.ManagedResultOccurrence
   definition : @publication.PublicationContract
@@ -10470,7 +10474,7 @@ pub fn async_strategy_host_next(
 #export_name("asyncStrategyHostManagedProducers")
 pub fn async_strategy_host_managed_producers(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int] {
+) -> Array[Int32] {
   @strategy.captured_next_managed_producers(
     @host_driver.dispatch_driver_run(@probe.configured_host_driver(host)),
   )
@@ -10482,7 +10486,7 @@ pub fn async_strategy_host_managed_producers(
 #export_name("asyncStrategyHostManagedInputCount")
 pub fn async_strategy_host_managed_input_count(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Int {
+) -> Int32 {
   @strategy.captured_next_managed_input_count(
     @host_driver.dispatch_driver_run(@probe.configured_host_driver(host)),
   ).unwrap_or(-1)
@@ -10493,7 +10497,7 @@ pub fn async_strategy_host_managed_input_count(
 #export_name("asyncStrategyHostManagedProducer")
 pub fn async_strategy_host_managed_producer(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Int {
+) -> Int32 {
   @strategy.captured_next_managed_producer(
     @host_driver.dispatch_driver_run(@probe.configured_host_driver(host)),
   ).unwrap_or(-1)
@@ -10503,7 +10507,7 @@ pub fn async_strategy_host_managed_producer(
 #export_name("asyncStrategyHostReleasableManagedProducers")
 pub fn async_strategy_host_releasable_managed_producers(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int] {
+) -> Array[Int32] {
   @strategy.captured_releasable_managed_producers(
     @host_driver.dispatch_driver_run(@probe.configured_host_driver(host)),
   )
@@ -10513,7 +10517,7 @@ pub fn async_strategy_host_releasable_managed_producers(
 #export_name("asyncStrategyHostNextTask")
 pub fn async_strategy_host_next_task(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Int {
+) -> Int32 {
   @strategy.next_captured_task(
     @host_driver.dispatch_driver_run(@probe.configured_host_driver(host)),
   ).unwrap_or(-1)
@@ -10583,7 +10587,7 @@ pub fn async_strategy_host_registration_selection_key(
 #export_name("asyncStrategyHostSelectManagedRegistration")
 pub fn async_strategy_host_select_managed_registration(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
   registration : @connector.CapabilityRegistration,
 ) -> Bool {
   @strategy.select_captured_managed_registration(
@@ -10598,8 +10602,8 @@ pub fn async_strategy_host_select_managed_registration(
 #export_name("asyncStrategyHostManagedOutputMatches")
 pub fn async_strategy_host_managed_output_matches(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
-  output : @execution.ManagedCompletedOutput[Int],
+  task : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
 ) -> Bool {
   let run = @host_driver.dispatch_driver_run(
     @probe.configured_host_driver(host),
@@ -10614,7 +10618,7 @@ pub fn async_strategy_host_managed_output_matches(
 #export_name("asyncStrategyHostCarrierManagedOutputMatches")
 pub fn async_strategy_host_carrier_managed_output_matches(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
   output : @execution.CarrierManagedCompletedOutput,
 ) -> Bool {
   let run = @host_driver.dispatch_driver_run(
@@ -10631,8 +10635,8 @@ pub fn async_strategy_host_carrier_managed_output_matches(
 ///|
 #export_name("asyncStrategyHostManagedInputMatchesMaterial")
 pub fn async_strategy_host_managed_input_matches_material(
-  input : @execution.ManagedProducerRead[Int],
-  material : @execution.ManagedRetainedOutput[Int],
+  input : @execution.ManagedProducerRead[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
 ) -> Bool {
   @execution.managed_producer_read_matches_material(input, material)
 }
@@ -10641,15 +10645,17 @@ pub fn async_strategy_host_managed_input_matches_material(
 #export_name("asyncStrategyHostModules")
 pub fn async_strategy_host_modules(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[String] {
-  @probe.configured_compute_module_keys(@probe.configured_host_modules(host))
+) -> FixedArray[String] {
+  FixedArray::from_array(
+    @probe.configured_compute_module_keys(@probe.configured_host_modules(host)),
+  )
 }
 
 ///|
 #export_name("asyncStrategyHostTask")
 pub fn async_strategy_host_task(
   task : @host_driver.PreparedTaskDispatch,
-) -> Int {
+) -> Int32 {
   @host_driver.prepared_task_index(task)
 }
 
@@ -10657,8 +10663,8 @@ pub fn async_strategy_host_task(
 #export_name("asyncStrategyHostTaskCapacity")
 pub fn async_strategy_host_task_capacity(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
-) -> Array[Int64] raise AsyncHostFailure {
+  task : Int32,
+) -> FixedArray[Int64] raise AsyncHostFailure {
   guard @strategy.strategy_task_envelope(
       @host_driver.dispatch_driver_run(@probe.configured_host_driver(host)),
       task,
@@ -10681,7 +10687,7 @@ pub fn async_strategy_host_registration(
 #export_name("asyncStrategyHostTaskCompleted")
 pub fn async_strategy_host_task_completed(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
 ) -> Bool {
   @strategy.captured_task_completed(
     @host_driver.dispatch_driver_run(@probe.configured_host_driver(host)),
@@ -10720,7 +10726,7 @@ pub fn async_strategy_host_resource_binding(
 #export_name("asyncStrategyHostResidentInputs")
 pub fn async_strategy_host_resident_inputs(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
 ) -> Array[Array[Int64]] raise AsyncHostFailure {
   guard @host_driver.compute_host_resident_inputs(
       @probe.configured_host_runtime(host),
@@ -10739,7 +10745,7 @@ pub fn async_strategy_host_resident_inputs(
 #export_name("asyncStrategyHostCount")
 pub fn async_strategy_host_count(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Int {
+) -> Int32 {
   @strategy.graph_task_count(
     @strategy.captured_dag_graph(
       @host_driver.dispatch_driver_run(@probe.configured_host_driver(host)),
@@ -10775,11 +10781,11 @@ pub fn async_strategy_host_has_effects(
 #export_name("asyncStrategyHostResultNames")
 pub fn async_strategy_host_result_names(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[String] {
+) -> FixedArray[String] {
   let graph = @strategy.captured_dag_graph(
     @host_driver.dispatch_driver_run(@probe.configured_host_driver(host)),
   )
-  Array::makei(@strategy.graph_result_count(graph), index => {
+  FixedArray::makei(@strategy.graph_result_count(graph), index => {
     @strategy.graph_result_name(graph, index).unwrap()
   })
 }
@@ -10788,7 +10794,7 @@ pub fn async_strategy_host_result_names(
 #export_name("asyncStrategyHostResultTasks")
 pub fn async_strategy_host_result_tasks(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int] {
+) -> Array[Int32] {
   let graph = @strategy.captured_dag_graph(
     @host_driver.dispatch_driver_run(@probe.configured_host_driver(host)),
   )
@@ -10838,7 +10844,7 @@ pub fn async_strategy_host_publication_inventory(
     @host_driver.dispatch_driver_run(@probe.configured_host_driver(host)),
   )
   let names : Array[String] = []
-  let tasks : Array[Int] = []
+  let tasks : Array[Int32] = []
   for index in 0..<@strategy.graph_result_count(graph) {
     names.push(@strategy.graph_result_name(graph, index).unwrap())
     tasks.push(@strategy.graph_result_task(graph, index).unwrap())
@@ -10866,7 +10872,7 @@ pub fn async_strategy_host_publication_inventory_program_cid(
 #export_name("asyncStrategyHostPublicationInventoryCount")
 pub fn async_strategy_host_publication_inventory_count(
   inventory : @publication.CheckedPublicationInventory,
-) -> Int {
+) -> Int32 {
   @publication.checked_publication_inventory_count(inventory)
 }
 
@@ -10874,7 +10880,7 @@ pub fn async_strategy_host_publication_inventory_count(
 #export_name("asyncStrategyHostPublicationInventoryName")
 pub fn async_strategy_host_publication_inventory_name(
   inventory : @publication.CheckedPublicationInventory,
-  index : Int,
+  index : Int32,
 ) -> String raise AsyncHostFailure {
   match @publication.checked_publication_inventory_name(inventory, index) {
     Ok(value) => value
@@ -10886,8 +10892,8 @@ pub fn async_strategy_host_publication_inventory_name(
 #export_name("asyncStrategyHostPublicationInventoryTask")
 pub fn async_strategy_host_publication_inventory_task(
   inventory : @publication.CheckedPublicationInventory,
-  index : Int,
-) -> Int raise AsyncHostFailure {
+  index : Int32,
+) -> Int32 raise AsyncHostFailure {
   match @publication.checked_publication_inventory_task(inventory, index) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
@@ -10898,7 +10904,7 @@ pub fn async_strategy_host_publication_inventory_task(
 #export_name("asyncStrategyHostPublicationInventoryDefinitionCid")
 pub fn async_strategy_host_publication_inventory_definition_cid(
   inventory : @publication.CheckedPublicationInventory,
-  index : Int,
+  index : Int32,
 ) -> String raise AsyncHostFailure {
   match
     @publication.checked_publication_inventory_definition_cid(inventory, index) {
@@ -10911,7 +10917,7 @@ pub fn async_strategy_host_publication_inventory_definition_cid(
 #export_name("asyncStrategyHostPublicationInventoryDefinitionJson")
 pub fn async_strategy_host_publication_inventory_definition_json(
   inventory : @publication.CheckedPublicationInventory,
-  index : Int,
+  index : Int32,
 ) -> String raise AsyncHostFailure {
   match
     @publication.checked_publication_inventory_definition_json(inventory, index) {
@@ -10928,9 +10934,9 @@ pub fn async_strategy_host_publication_inventory_definition_json(
 pub fn async_strategy_publication_seal(
   name : String,
   body_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.seal_publication_contract(
@@ -10946,9 +10952,9 @@ pub fn async_strategy_publication_seal(
 pub fn async_strategy_publication_admit(
   name : String,
   complete_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.admit_publication_contract(
@@ -10964,9 +10970,9 @@ pub fn async_strategy_publication_admit(
 pub fn async_strategy_run_evidence_seal(
   name : String,
   body_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.RunEvidenceValue raise AsyncHostFailure {
   match
     @publication.seal_run_evidence_value(
@@ -10982,9 +10988,9 @@ pub fn async_strategy_run_evidence_seal(
 pub fn async_strategy_run_evidence_admit(
   name : String,
   complete_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.RunEvidenceValue raise AsyncHostFailure {
   match
     @publication.admit_run_evidence_value(
@@ -11024,9 +11030,9 @@ pub fn async_strategy_run_evidence_json(
 pub fn async_strategy_issue_run_invocation(
   template : @publication.RunEvidenceValue,
   observation : @publication.RunEvidenceValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_run_invocation(
@@ -11063,9 +11069,9 @@ pub fn async_strategy_issue_run_definition(
   input_artifact_set_cid : String,
   created_at : String,
   valid_until : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_run_definition(
@@ -11093,9 +11099,9 @@ pub fn async_strategy_issue_effect_free_run_receipt(
   source_evidence : Array[@publication.RunEvidenceValue],
   model_evidence : Array[@publication.RunEvidenceValue],
   barrier_attempt_receipt_cids : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   content_generations : Array[@publication.BoundContentGeneration],
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
@@ -11130,9 +11136,9 @@ pub fn async_strategy_admit_captured_result_snapshot(
   artifact : @publication.PublicationContract,
   rows_wire : String,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.CapturedResultSnapshot raise AsyncHostFailure {
   match
     @publication.admit_captured_result_snapshot(
@@ -11147,7 +11153,7 @@ pub fn async_strategy_admit_captured_result_snapshot(
 #export_name("asyncStrategyAdmitCapturedEffectSourceArtifact")
 pub fn async_strategy_admit_captured_effect_source_artifact(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : @publication.PublicationContract,
   artifact : @publication.PublicationContract,
   store_authority_cid : String,
@@ -11173,7 +11179,7 @@ pub fn async_strategy_captured_effect_source_holding_cid(
 #export_name("asyncStrategyAdmitCapturedEffectSourceFromResult")
 pub fn async_strategy_admit_captured_effect_source_from_result(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : @publication.PublicationContract,
   artifact : @publication.PublicationContract,
   result : @publication.PublicationContract,
@@ -11192,7 +11198,7 @@ pub fn async_strategy_admit_captured_effect_source_from_result(
 #export_name("asyncStrategyCapturedEffectSourceInventoryFromResultsValid")
 pub fn async_strategy_captured_effect_source_inventory_from_results_valid(
   preview : @publication.EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[@publication.PublicationContract],
   results : Array[@publication.PublicationContract],
 ) -> Bool {
@@ -11205,7 +11211,7 @@ pub fn async_strategy_captured_effect_source_inventory_from_results_valid(
 #export_name("asyncStrategyAdmitCapturedEffectSourceFromTableInput")
 pub fn async_strategy_admit_captured_effect_source_from_table_input(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : @publication.PublicationContract,
   artifact : @publication.PublicationContract,
   input : @publication.PublicationContract,
@@ -11224,7 +11230,7 @@ pub fn async_strategy_admit_captured_effect_source_from_table_input(
 #export_name("asyncStrategyCapturedEffectSourceInventoryFromArtifactsValid")
 pub fn async_strategy_captured_effect_source_inventory_from_artifacts_valid(
   preview : @publication.EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[@publication.PublicationContract],
   relations : Array[@publication.PublicationContract],
 ) -> Bool {
@@ -11246,9 +11252,9 @@ pub fn async_strategy_admit_captured_local_effect_source(
   derivation : @publication.PublicationContract,
   ordering : @publication.PublicationContract,
   retention : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.CapturedLocalEffectSourceEvidence raise AsyncHostFailure {
   match
     @publication.admit_captured_local_effect_source(
@@ -11281,9 +11287,9 @@ pub fn async_strategy_captured_effect_source_store_authority_cid(
 pub fn async_strategy_admit_pending_source_state_advance(
   complete_wire : String,
   observation : @publication.RunEvidenceValue,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PendingSourceStateAdvance raise AsyncHostFailure {
   match
     @publication.admit_pending_source_state_advance(
@@ -11307,9 +11313,9 @@ pub fn async_strategy_issue_effect_free_captured_run(
   advances : Array[@publication.PendingSourceStateAdvance],
   authoring : @publication.RunEvidenceValue,
   models : Array[@publication.RunEvidenceValue],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_effect_free_captured_run(
@@ -11327,9 +11333,9 @@ pub fn async_strategy_admit_effect_computation_preview(
   preview_wire : String,
   run_identity_cid : String,
   authoring_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.EffectPreviewIdentity raise AsyncHostFailure {
   match
     @publication.admit_effect_preview_identity(
@@ -11359,9 +11365,9 @@ pub fn async_strategy_issue_effectful_captured_run(
   preview : @publication.EffectPreviewIdentity,
   plan_names : Array[String],
   plan_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   dependency_wire : String?,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   if plan_names.length() != plan_wires.length() {
@@ -11421,10 +11427,10 @@ pub fn async_strategy_begin_effect_free_captured_run(
   advances : Array[@publication.PendingSourceStateAdvance],
   authoring : @publication.RunEvidenceValue,
   models : Array[@publication.RunEvidenceValue],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
   content_generations : Array[@publication.BoundContentGeneration],
 ) -> @publication.CapturedRunIssuancePreparation {
   @publication.start_effect_free_captured_run(
@@ -11464,11 +11470,11 @@ pub fn async_strategy_begin_effectful_captured_run(
   preview : @publication.EffectPreviewIdentity,
   plan_names : Array[String],
   plan_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
   dependency_wire : String?,
-  max_workspace : Int,
+  max_workspace : Int32,
   content_generations : Array[@publication.BoundContentGeneration],
 ) -> @publication.CapturedRunIssuancePreparation raise AsyncHostFailure {
   if plan_names.length() != plan_wires.length() {
@@ -11517,7 +11523,7 @@ pub fn async_strategy_begin_effectful_captured_run(
 #export_name("asyncStrategyCapturedRunAdvance")
 pub fn async_strategy_captured_run_advance(
   preparation : @publication.CapturedRunIssuancePreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool raise AsyncHostFailure {
   match preparation.advance(quantum) {
     Ok((done, _)) => done
@@ -11579,9 +11585,9 @@ pub fn async_strategy_issue_effectful_final_run_receipt(
   preview : @publication.EffectPreviewIdentity,
   set_receipt_wire : String,
   member_receipt_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   let final_receipt = match
     @publication.issue_effectful_final_run_receipt(
@@ -11619,9 +11625,9 @@ pub fn async_strategy_issue_effect_set_apply_receipt_from_members(
   preview : @publication.EffectPreviewIdentity,
   member_receipt_wires : Array[String],
   replayed : Array[Bool],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   let members : Array[@publication.PublicationContract] = []
   for wire in member_receipt_wires {
@@ -11648,10 +11654,10 @@ pub fn async_strategy_effect_set_receipt_run_disposition(
   preview : @publication.EffectPreviewIdentity,
   set_wire : String,
   member_wires : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-) -> Int raise AsyncHostFailure {
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Int32 raise AsyncHostFailure {
   match
     @publication.effect_set_receipt_run_disposition(
       preview, set_wire, member_wires, max_wire_bytes, max_nodes, max_depth,
@@ -11670,9 +11676,9 @@ pub fn async_strategy_effect_reconciliation_run_state(
   run_id : String,
   updated_at : String,
   declared_results : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise AsyncHostFailure {
   match
     @publication.issue_effect_reconciliation_run_state_wire(
@@ -11743,7 +11749,7 @@ pub fn async_strategy_publication_attempt_action(
   record : @publication.PublicationContract?,
   active_checked : Bool,
   index_issued : Bool,
-) -> Int {
+) -> Int32 {
   @publication.publication_attempt_runtime_action_code(
     @publication.prepare_publication_attempt_step(
       record, active_checked, index_issued,
@@ -11761,7 +11767,7 @@ pub fn async_strategy_publication_setup_action(
   initial_active_checked : Bool,
   contracts_persisted : Bool,
   attempt_created : Bool,
-) -> Int {
+) -> Int32 {
   @publication.publication_setup_action_code(
     @publication.prepare_publication_setup_step(
       existing_checked, existing_found, existing_evidence_validated, existing_finalized,
@@ -11774,7 +11780,7 @@ pub fn async_strategy_publication_setup_action(
 #export_name("asyncStrategyPublicationCancellationAction")
 pub fn async_strategy_publication_cancellation_action(
   record : @publication.PublicationContract?,
-) -> Int {
+) -> Int32 {
   @publication.publication_cancellation_action_code(
     @publication.prepare_publication_cancellation_step(record),
   )
@@ -11784,7 +11790,7 @@ pub fn async_strategy_publication_cancellation_action(
 #export_name("asyncStrategyCommittedPublicationFinalizationAction")
 pub fn async_strategy_committed_publication_finalization_action(
   record : @publication.PublicationContract?,
-) -> Int {
+) -> Int32 {
   @publication.publication_finalization_action_code(
     @publication.prepare_committed_publication_finalization(record),
   )
@@ -11794,7 +11800,7 @@ pub fn async_strategy_committed_publication_finalization_action(
 #export_name("asyncStrategySupersededPublicationFinalizationAction")
 pub fn async_strategy_superseded_publication_finalization_action(
   record : @publication.PublicationContract?,
-) -> Int {
+) -> Int32 {
   @publication.publication_finalization_action_code(
     @publication.prepare_superseded_publication_finalization(record),
   )
@@ -11807,7 +11813,7 @@ pub fn async_strategy_publication_commit_failure_action(
   reconciliation_failed : Bool,
   committed_found : Bool,
   unknown_append_attempted : Bool,
-) -> Int {
+) -> Int32 {
   @publication.publication_commit_failure_action_code(
     @publication.prepare_publication_commit_failure_step(
       reconciliation_attempted, reconciliation_failed, committed_found, unknown_append_attempted,
@@ -11822,7 +11828,7 @@ pub fn async_strategy_publication_unknown_retry_action(
   upstream_pending : Bool,
   upstream_retry_available : Bool,
   upstream_retry_attempted : Bool,
-) -> Int {
+) -> Int32 {
   @publication.publication_unknown_retry_action_code(
     @publication.prepare_publication_unknown_retry_step(
       reconciliation_resolved, upstream_pending, upstream_retry_available, upstream_retry_attempted,
@@ -11834,7 +11840,7 @@ pub fn async_strategy_publication_unknown_retry_action(
 #export_name("asyncStrategyExistingDeliveryAttemptAction")
 pub fn async_strategy_existing_delivery_attempt_action(
   record : @publication.PublicationContract?,
-) -> Int {
+) -> Int32 {
   @publication.existing_delivery_attempt_action_code(
     @publication.prepare_existing_delivery_attempt(record),
   )
@@ -11850,7 +11856,7 @@ pub fn async_strategy_begin_result_access_progress() -> @publication.ResultAcces
 #export_name("asyncStrategyResultAccessProgressAction")
 pub fn async_strategy_result_access_progress_action(
   progress : @publication.ResultAccessProgress,
-) -> Int {
+) -> Int32 {
   @publication.result_access_progress_action_code(progress)
 }
 
@@ -11905,7 +11911,7 @@ pub fn async_strategy_record_result_access_grant(
 #export_name("asyncStrategyDeliveryFailureTerminalAction")
 pub fn async_strategy_delivery_failure_terminal_action(
   cancellation_observed : Bool,
-) -> Int {
+) -> Int32 {
   @publication.delivery_failure_terminal_action_code(
     @publication.prepare_delivery_failure_terminal(cancellation_observed),
   )
@@ -11914,9 +11920,9 @@ pub fn async_strategy_delivery_failure_terminal_action(
 ///|
 #export_name("asyncStrategyDeliveryRecordRetryAction")
 pub fn async_strategy_delivery_record_retry_action(
-  next_record : Int,
-  record_count : Int,
-) -> Int {
+  next_record : Int32,
+  record_count : Int32,
+) -> Int32 {
   @publication.delivery_record_retry_action_code(
     @publication.prepare_delivery_record_retry_step(next_record, record_count),
   )
@@ -11925,12 +11931,12 @@ pub fn async_strategy_delivery_record_retry_action(
 ///|
 #export_name("asyncStrategyPublicationPreparedReleaseAction")
 pub fn async_strategy_publication_prepared_release_action(
-  current_index : Int,
-  owner_count : Int,
+  current_index : Int32,
+  owner_count : Int32,
   status_checked : Bool,
   pending : Bool,
   release_attempted : Bool,
-) -> Int {
+) -> Int32 {
   @publication.publication_prepared_release_action_code(
     @publication.prepare_publication_prepared_release_step(
       current_index, owner_count, status_checked, pending, release_attempted,
@@ -11941,13 +11947,13 @@ pub fn async_strategy_publication_prepared_release_action(
 ///|
 #export_name("asyncStrategyPublicationCleanupOwnerAction")
 pub fn async_strategy_publication_cleanup_owner_action(
-  current_index : Int,
-  owner_count : Int,
+  current_index : Int32,
+  owner_count : Int32,
   status_checked : Bool,
   pending : Bool,
   retry_available : Bool,
   retry_attempted : Bool,
-) -> Int {
+) -> Int32 {
   @publication.publication_cleanup_owner_action_code(
     @publication.prepare_publication_cleanup_owner_step(
       current_index, owner_count, status_checked, pending, retry_available, retry_attempted,
@@ -11966,7 +11972,7 @@ pub fn async_strategy_durable_payload_failure_action(
   export_exists : Bool,
   export_released : Bool,
   export_cancel_attempted : Bool,
-) -> Int {
+) -> Int32 {
   @publication.durable_payload_failure_action_code(
     @publication.prepare_durable_payload_failure_step(
       writer_exists, writer_sealed, writer_cancel_attempted, prepared_pending, prepared_release_attempted,
@@ -11983,9 +11989,9 @@ pub fn async_strategy_run_publication_chain_valid(
   definitions : Array[@publication.PublicationContract],
   artifacts : Array[@publication.PublicationContract],
   manifest : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   @publication.validate_run_publication_chain(
     run_definition, invocation, definitions, artifacts, manifest, max_wire_bytes,
@@ -12003,9 +12009,9 @@ pub fn async_strategy_issue_result_manifest(
   invocation : @publication.PublicationContract,
   definitions : Array[@publication.PublicationContract],
   artifacts : Array[@publication.PublicationContract],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_result_manifest(
@@ -12031,12 +12037,12 @@ pub fn async_strategy_issue_durable_result_binding(
   result_schema_wire : String,
   material_generation_cid : String,
   store_authority_cid : String,
-  row_count : Int,
-  byte_count : Int,
+  row_count : Int32,
+  byte_count : Int32,
   physical_sha256 : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_durable_result_binding(
@@ -12059,9 +12065,9 @@ pub fn async_strategy_issue_publication_request(
   publication_policy_cid : String,
   publication_target_cid : String,
   requested_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_publication_request(
@@ -12082,9 +12088,9 @@ pub fn async_strategy_issue_publication_attempt(
   fence_cid : String,
   external_idempotency_key : String?,
   started_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_publication_attempt(
@@ -12132,9 +12138,9 @@ pub fn async_strategy_issue_public_index_entry(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   committed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_public_index_entry(
@@ -12166,9 +12172,9 @@ pub fn async_strategy_issue_publication_record(
   failure_cid : String?,
   cleanup_owner_cids : Array[String],
   uncommitted_confirmed : Bool,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_publication_record(
@@ -12190,9 +12196,9 @@ pub fn async_strategy_effect_free_run_evidence_chain_valid(
   manifest : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
   captured_run : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   @publication.validate_effect_free_run_evidence_chain(
     run_definition, invocation, definitions, artifacts, manifest, receipt, captured_run,
@@ -12203,7 +12209,9 @@ pub fn async_strategy_effect_free_run_evidence_chain_valid(
 
 ///|
 #export_name("asyncStrategyPublicationEvidenceWorkspace")
-pub fn async_strategy_publication_evidence_workspace(max_nodes : Int) -> Int {
+pub fn async_strategy_publication_evidence_workspace(
+  max_nodes : Int32,
+) -> Int32 {
   @publication.publication_evidence_workspace(max_nodes)
 }
 
@@ -12217,10 +12225,10 @@ pub fn async_strategy_begin_effect_free_chain_check(
   manifest : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
   captured_run : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> @publication.ComputationEvidenceCheck {
   @publication.start_effect_free_run_evidence_check(
     run_definition, invocation, definitions, artifacts, manifest, receipt, captured_run,
@@ -12239,10 +12247,10 @@ pub fn async_strategy_begin_effect_free_chain_check_retained(
   manifest : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
   captured_run : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> @publication.ComputationEvidenceCheck {
   @publication.start_effect_free_run_evidence_check_retained(
     original, run_definition, invocation, definitions, artifacts, manifest, receipt,
@@ -12254,8 +12262,8 @@ pub fn async_strategy_begin_effect_free_chain_check_retained(
 #export_name("asyncStrategyEffectFreeChainCheckAdvance")
 pub fn async_strategy_effect_free_chain_check_advance(
   preparation : @publication.ComputationEvidenceCheck,
-  quantum : Int,
-) -> Int {
+  quantum : Int32,
+) -> Int32 {
   // Stable JS boundary: -1 is refusal, 0 is pending, and 1 is complete.
   match preparation.advance(quantum) {
     Ok((done, _)) => if done { 1 } else { 0 }
@@ -12298,9 +12306,9 @@ pub fn async_strategy_effectful_computation_evidence_chain_valid(
   computation_receipt : @publication.PublicationContract,
   captured_run : @publication.PublicationContract,
   preview : @publication.EffectPreviewIdentity,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   @publication.validate_effectful_computation_evidence_chain(
     run_definition, invocation, definitions, artifacts, manifest, computation_receipt,
@@ -12313,7 +12321,7 @@ pub fn async_strategy_effectful_computation_evidence_chain_valid(
 #export_name("asyncStrategyCapturedEffectSourceRecoveryInventoryValid")
 pub fn async_strategy_captured_effect_source_recovery_inventory_valid(
   preview : @publication.EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[@publication.PublicationContract],
 ) -> Bool {
   @publication.captured_effect_source_recovery_inventory_valid(
@@ -12325,14 +12333,14 @@ pub fn async_strategy_captured_effect_source_recovery_inventory_valid(
 #export_name("asyncStrategyCapturedEffectSourceMatchesPreview")
 pub fn async_strategy_captured_effect_source_matches_preview(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : @publication.PublicationContract,
   source : @publication.CapturedEffectSourceArtifact,
   local_evidence : @publication.CapturedLocalEffectSourceEvidence,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool raise AsyncHostFailure {
   if @publication.captured_effect_source_matches_preview(
       preview, member_index, invocation, source, local_evidence, store_authority_cid,
@@ -12348,14 +12356,14 @@ pub fn async_strategy_captured_effect_source_matches_preview(
 #export_name("asyncStrategyAdmitCapturedEffectSourceFromCapture")
 pub fn async_strategy_admit_captured_effect_source_from_capture(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   invocation : @publication.PublicationContract,
   artifact : @publication.PublicationContract,
   captured : @publication.PublicationContract,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.CapturedEffectSourceArtifact raise AsyncHostFailure {
   match
     @publication.admit_captured_effect_source_from_capture(
@@ -12371,14 +12379,14 @@ pub fn async_strategy_admit_captured_effect_source_from_capture(
 #export_name("asyncStrategyCapturedEffectSourceInventoryFromCaptureValid")
 pub fn async_strategy_captured_effect_source_inventory_from_capture_valid(
   preview : @publication.EffectPreviewIdentity,
-  member_indices : Array[Int],
+  member_indices : Array[Int32],
   artifacts : Array[@publication.PublicationContract],
   invocation : @publication.PublicationContract,
   captured : @publication.PublicationContract,
   store_authority_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   @publication.captured_effect_source_inventory_from_capture_valid(
     preview, member_indices, artifacts, invocation, captured, store_authority_cid,
@@ -12403,9 +12411,9 @@ pub fn async_strategy_effect_free_publication_commit_valid(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index_entry : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   @publication.validate_effect_free_publication_commit_with_result_evidence(
     run_definition, invocation, definitions, artifacts, derivations, orderings, retentions,
@@ -12432,10 +12440,10 @@ pub fn async_strategy_begin_effect_free_commit_check(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index_entry : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> @publication.PublicationCommitPreparation {
   @publication.start_effect_free_publication_commit_check(
     run_definition, invocation, definitions, artifacts, derivations, orderings, retentions,
@@ -12462,10 +12470,10 @@ pub fn async_strategy_begin_effect_free_commit_check_retained(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index_entry : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_workspace : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_workspace : Int32,
 ) -> @publication.PublicationCommitPreparation {
   @publication.start_effect_free_publication_commit_check_retained(
     original, run_definition, invocation, definitions, artifacts, derivations, orderings,
@@ -12478,8 +12486,8 @@ pub fn async_strategy_begin_effect_free_commit_check_retained(
 #export_name("asyncStrategyEffectFreeCommitCheckAdvance")
 pub fn async_strategy_effect_free_commit_check_advance(
   preparation : @publication.PublicationCommitPreparation,
-  quantum : Int,
-) -> Int {
+  quantum : Int32,
+) -> Int32 {
   // Stable JS boundary: -1 is refusal, 0 is pending, and 1 is complete.
   match preparation.advance(quantum) {
     Ok((done, _)) => if done { 1 } else { 0 }
@@ -12534,9 +12542,9 @@ pub fn async_strategy_effectful_publication_commit_valid(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   index_entry : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool {
   @publication.validate_effectful_publication_commit_with_result_evidence(
     run_definition, invocation, definitions, artifacts, derivations, orderings, retentions,
@@ -12571,9 +12579,9 @@ pub fn async_strategy_delivery_success_valid(
 #export_name("asyncStrategyResultSerializationContractCid")
 pub fn async_strategy_result_serialization_contract_cid(
   format : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise AsyncHostFailure {
   match
     @publication.result_serialization_contract_cid(
@@ -12600,9 +12608,9 @@ pub fn async_strategy_describe_committed_result(
   definition : @publication.PublicationContract,
   schema_wire : String,
   format : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise AsyncHostFailure {
   match
     @publication.describe_committed_result(
@@ -12622,13 +12630,13 @@ pub fn async_strategy_issue_manifest_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int,
-  max_uses : Int,
+  max_bytes : Int32,
+  max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_manifest_read_grant(
@@ -12650,14 +12658,14 @@ pub fn async_strategy_issue_result_read_grant(
   principal_id : String,
   purpose : String,
   data_ceiling_cid : String,
-  max_bytes : Int,
-  max_uses : Int,
+  max_bytes : Int32,
+  max_uses : Int32,
   expires_at : String,
   authorization_context_cid : String,
   egress_admission_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_result_read_grant(
@@ -12680,9 +12688,9 @@ pub fn async_strategy_issue_delivery_attempt(
   format : String,
   attempt_id : String,
   requested_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_delivery_attempt(
@@ -12722,9 +12730,9 @@ pub fn async_strategy_result_read_retention_policy_cid(
 #export_name("asyncStrategyManifestResultNames")
 pub fn async_strategy_manifest_result_names(
   manifest : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise AsyncHostFailure {
   match
     @publication.manifest_result_names_json(
@@ -12793,9 +12801,9 @@ pub fn async_strategy_issue_result_retention_extension(
   base : @publication.PublicationContract,
   available_until : String,
   admitted_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_result_retention_extension(
@@ -12870,9 +12878,9 @@ pub fn async_strategy_issue_succeeded_run_state(
   states : Array[String],
   reasons : Array[String],
   observed_at : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise AsyncHostFailure {
   match
     @publication.issue_succeeded_run_state_wire(
@@ -12888,7 +12896,7 @@ pub fn async_strategy_issue_succeeded_run_state(
 #export_name("asyncStrategyResultReadGrantAllowsBytes")
 pub fn async_strategy_result_read_grant_allows_bytes(
   grant : @publication.PublicationContract,
-  byte_count : Int,
+  byte_count : Int32,
 ) -> Bool {
   @publication.result_read_grant_allows_bytes(grant, byte_count)
 }
@@ -12897,7 +12905,7 @@ pub fn async_strategy_result_read_grant_allows_bytes(
 #export_name("asyncStrategyManifestReadGrantAllowsBytes")
 pub fn async_strategy_manifest_read_grant_allows_bytes(
   grant : @publication.PublicationContract,
-  byte_count : Int,
+  byte_count : Int32,
 ) -> Bool {
   @publication.manifest_read_grant_allows_bytes(grant, byte_count)
 }
@@ -12927,11 +12935,11 @@ pub fn async_strategy_issue_result_delivery_receipt(
   manifest : @publication.PublicationContract,
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
-  delivered_byte_count : Int,
+  delivered_byte_count : Int32,
   delivered_sha256 : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_result_delivery_receipt(
@@ -12949,17 +12957,17 @@ pub fn async_strategy_issue_delivery_record(
   attempt : @publication.PublicationContract,
   previous : @publication.PublicationContract?,
   state : String,
-  confirmed_byte_count : Int,
+  confirmed_byte_count : Int32,
   exposure : String,
-  possible_unconfirmed_max_bytes : Int?,
+  possible_unconfirmed_max_bytes : Int32?,
   delivered_sha256 : String?,
   receipt : @publication.PublicationContract?,
   failure_cid : String?,
   observed_at : String,
   cleanup_owner_cids : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_delivery_record(
@@ -12980,12 +12988,12 @@ pub fn async_strategy_prepare_result_delivery_success(
   grant : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   streaming : @publication.PublicationContract,
-  confirmed_bytes : Int,
+  confirmed_bytes : Int32,
   delivered_sha256 : String,
   observed_at : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Array[@publication.PublicationContract] raise AsyncHostFailure {
   match
     @publication.prepare_result_delivery_success(
@@ -13003,9 +13011,9 @@ pub fn async_strategy_prepare_result_delivery_serializer(
   format : String,
   schema_wire : String,
   fields : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.ResultDeliverySerializer raise AsyncHostFailure {
   match
     @publication.prepare_result_delivery_serializer(
@@ -13053,11 +13061,11 @@ pub fn async_strategy_finish_result_delivery(
 ///|
 #export_name("asyncStrategyPrepareDurableResultRowFrames")
 pub fn async_strategy_prepare_durable_result_row_frames(
-  max_bytes : Int,
-  max_rows : Int,
-  max_row_bytes : Int,
-  max_depth : Int,
-  max_frame_bytes : Int,
+  max_bytes : Int32,
+  max_rows : Int32,
+  max_row_bytes : Int32,
+  max_depth : Int32,
+  max_frame_bytes : Int32,
 ) -> @publication.DurableResultRowFrames raise AsyncHostFailure {
   match
     @publication.prepare_durable_result_row_frames(
@@ -13071,11 +13079,11 @@ pub fn async_strategy_prepare_durable_result_row_frames(
 ///|
 #export_name("asyncStrategyPrepareGrowingDurableResultRowFrames")
 pub fn async_strategy_prepare_growing_durable_result_row_frames(
-  max_bytes : Int,
-  max_rows : Int,
-  max_row_bytes : Int,
-  max_depth : Int,
-  max_frame_bytes : Int,
+  max_bytes : Int32,
+  max_rows : Int32,
+  max_row_bytes : Int32,
+  max_depth : Int32,
+  max_frame_bytes : Int32,
 ) -> @publication.DurableResultRowFrames raise AsyncHostFailure {
   match
     @publication.prepare_growing_durable_result_row_frames(
@@ -13090,8 +13098,8 @@ pub fn async_strategy_prepare_growing_durable_result_row_frames(
 #export_name("asyncStrategyDurableResultRowFrameGrowth")
 pub fn async_strategy_durable_result_row_frame_growth(
   frames : @publication.DurableResultRowFrames,
-  bytes : Int,
-) -> Int raise AsyncHostFailure {
+  bytes : Int32,
+) -> Int32 raise AsyncHostFailure {
   match @publication.durable_result_row_frame_growth(frames, bytes) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
@@ -13102,7 +13110,7 @@ pub fn async_strategy_durable_result_row_frame_growth(
 #export_name("asyncStrategyGrowDurableResultRowFrameBuffer")
 pub fn async_strategy_grow_durable_result_row_frame_buffer(
   frames : @publication.DurableResultRowFrames,
-  bytes : Int,
+  bytes : Int32,
 ) -> Unit raise AsyncHostFailure {
   match @publication.grow_durable_result_row_frame_buffer(frames, bytes) {
     Ok(value) => value
@@ -13126,7 +13134,7 @@ pub fn async_strategy_feed_durable_result_row_frames(
 #export_name("asyncStrategyFinishDurableResultRowFrames")
 pub fn async_strategy_finish_durable_result_row_frames(
   frames : @publication.DurableResultRowFrames,
-) -> Array[Int] raise AsyncHostFailure {
+) -> Array[Int32] raise AsyncHostFailure {
   match @publication.finish_durable_result_row_frames(frames) {
     Ok(value) => [value.bytes, value.rows]
     Err(_) => raise InvalidCommand
@@ -13178,7 +13186,7 @@ pub fn async_strategy_host_require_activation(
 #export_name("asyncStrategyHostCoverActivation")
 pub fn async_strategy_host_cover_activation(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
 ) -> Bool {
   @strategy.authorize_captured_task_activation(
     @host_driver.dispatch_driver_run(@probe.configured_host_driver(host)),
@@ -13214,7 +13222,7 @@ pub fn async_strategy_host_close_outputs(
 #export_name("asyncStrategyHostOutput")
 pub fn async_strategy_host_output(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
 ) -> @execution.CompletedOutput? {
   let run = @host_driver.dispatch_driver_run(
     @probe.configured_host_driver(host),
@@ -13231,24 +13239,24 @@ pub fn async_strategy_host_output(
 #export_name("asyncStrategyHostOutputExportBegin")
 pub fn async_strategy_host_output_export_begin(
   output : @execution.CompletedOutput,
-  max_rows : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_value_depth : Int,
-  max_value_work : Int,
-  max_wire_bytes : Int,
-  max_wire_nodes : Int,
-  max_wire_depth : Int,
-  max_columns : Int,
-  max_order_work : Int,
-  max_logical_wire_bytes : Int,
-  max_logical_wire_nodes : Int,
-  max_logical_wire_depth : Int,
-  max_schema_fields : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
-  max_batch_bytes : Int,
+  max_rows : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_value_depth : Int32,
+  max_value_work : Int32,
+  max_wire_bytes : Int32,
+  max_wire_nodes : Int32,
+  max_wire_depth : Int32,
+  max_columns : Int32,
+  max_order_work : Int32,
+  max_logical_wire_bytes : Int32,
+  max_logical_wire_nodes : Int32,
+  max_logical_wire_depth : Int32,
+  max_schema_fields : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
+  max_batch_bytes : Int32,
 ) -> AsyncStrategyHostOutputExport raise AsyncHostFailure {
   {
     core: async_strategy_publication_output_result(
@@ -13298,29 +13306,29 @@ pub fn async_strategy_host_output_export_begin(
 #export_name("asyncStrategyHostResultOutputExportBegin")
 pub fn async_strategy_host_result_output_export_begin(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  result : Int,
-  max_result_fields : Int,
-  max_result_mapping_work : Int,
-  max_result_order_work : Int,
-  max_result_workspace_entries : Int,
-  max_rows : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_value_depth : Int,
-  max_value_work : Int,
-  max_wire_bytes : Int,
-  max_wire_nodes : Int,
-  max_wire_depth : Int,
-  max_columns : Int,
-  max_order_work : Int,
-  max_logical_wire_bytes : Int,
-  max_logical_wire_nodes : Int,
-  max_logical_wire_depth : Int,
-  max_schema_fields : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
-  max_batch_bytes : Int,
+  result : Int32,
+  max_result_fields : Int32,
+  max_result_mapping_work : Int32,
+  max_result_order_work : Int32,
+  max_result_workspace_entries : Int32,
+  max_rows : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_value_depth : Int32,
+  max_value_work : Int32,
+  max_wire_bytes : Int32,
+  max_wire_nodes : Int32,
+  max_wire_depth : Int32,
+  max_columns : Int32,
+  max_order_work : Int32,
+  max_logical_wire_bytes : Int32,
+  max_logical_wire_nodes : Int32,
+  max_logical_wire_depth : Int32,
+  max_schema_fields : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
+  max_batch_bytes : Int32,
 ) -> AsyncStrategyHostOutputExport raise AsyncHostFailure {
   async_strategy_host_result_output_export_begin_converted(
     host,
@@ -13357,29 +13365,29 @@ pub fn async_strategy_host_result_output_export_begin(
 #export_name("asyncStrategyHostResultOutputExportBeginConverted")
 pub fn async_strategy_host_result_output_export_begin_converted(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  result : Int,
-  max_result_fields : Int,
-  max_result_mapping_work : Int,
-  max_result_order_work : Int,
-  max_result_workspace_entries : Int,
-  max_rows : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_value_depth : Int,
-  max_value_work : Int,
-  max_wire_bytes : Int,
-  max_wire_nodes : Int,
-  max_wire_depth : Int,
-  max_columns : Int,
-  max_order_work : Int,
-  max_logical_wire_bytes : Int,
-  max_logical_wire_nodes : Int,
-  max_logical_wire_depth : Int,
-  max_schema_fields : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
-  max_batch_bytes : Int,
+  result : Int32,
+  max_result_fields : Int32,
+  max_result_mapping_work : Int32,
+  max_result_order_work : Int32,
+  max_result_workspace_entries : Int32,
+  max_rows : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_value_depth : Int32,
+  max_value_work : Int32,
+  max_wire_bytes : Int32,
+  max_wire_nodes : Int32,
+  max_wire_depth : Int32,
+  max_columns : Int32,
+  max_order_work : Int32,
+  max_logical_wire_bytes : Int32,
+  max_logical_wire_nodes : Int32,
+  max_logical_wire_depth : Int32,
+  max_schema_fields : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
+  max_batch_bytes : Int32,
   converted_output : @execution.CompletedOutput?,
 ) -> AsyncStrategyHostOutputExport raise AsyncHostFailure {
   let run = @host_driver.dispatch_driver_run(
@@ -13436,31 +13444,31 @@ pub fn async_strategy_host_result_output_export_begin_converted(
 #export_name("asyncStrategyHostManagedResultImportBegin")
 pub fn async_strategy_host_managed_result_import_begin(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  result : Int,
-  output : @execution.ManagedCompletedOutput[Int],
-  material : @execution.ManagedRetainedOutput[Int],
-  max_result_fields : Int,
-  max_result_mapping_work : Int,
-  max_result_order_work : Int,
-  max_result_workspace_entries : Int,
-  max_rows : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_value_depth : Int,
-  max_value_work : Int,
-  max_wire_bytes : Int,
-  max_wire_nodes : Int,
-  max_wire_depth : Int,
-  max_columns : Int,
-  max_order_work : Int,
-  max_logical_wire_bytes : Int,
-  max_logical_wire_nodes : Int,
-  max_logical_wire_depth : Int,
-  max_schema_fields : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
-  max_batch_bytes : Int,
+  result : Int32,
+  output : @execution.ManagedCompletedOutput[Int32],
+  material : @execution.ManagedRetainedOutput[Int32],
+  max_result_fields : Int32,
+  max_result_mapping_work : Int32,
+  max_result_order_work : Int32,
+  max_result_workspace_entries : Int32,
+  max_rows : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_value_depth : Int32,
+  max_value_work : Int32,
+  max_wire_bytes : Int32,
+  max_wire_nodes : Int32,
+  max_wire_depth : Int32,
+  max_columns : Int32,
+  max_order_work : Int32,
+  max_logical_wire_bytes : Int32,
+  max_logical_wire_nodes : Int32,
+  max_logical_wire_depth : Int32,
+  max_schema_fields : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
+  max_batch_bytes : Int32,
 ) -> AsyncStrategyHostManagedResultImport raise AsyncHostFailure {
   let run = @host_driver.dispatch_driver_run(
     @probe.configured_host_driver(host),
@@ -13557,10 +13565,10 @@ pub fn async_strategy_host_managed_result_import_begin(
 pub fn async_strategy_host_managed_result_import_append(
   value : AsyncStrategyHostManagedResultImport,
   row : String,
-  max_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_text_bytes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_text_bytes : Int32,
 ) -> Unit raise AsyncHostFailure {
   if !value.open {
     raise InvalidCommand
@@ -13615,7 +13623,7 @@ pub fn async_strategy_host_managed_result_import_finish(
 ///|
 struct AsyncStrategyHostResultTransformation {
   core : @publication_host.CapturedClientResultTransformation
-  bridge : @execution.ManagedPublicationBridge[Int]?
+  bridge : @execution.ManagedPublicationBridge[Int32]?
   mut open : Bool
 }
 
@@ -13623,29 +13631,29 @@ struct AsyncStrategyHostResultTransformation {
 #export_name("asyncStrategyHostResultTransformationBegin")
 pub fn async_strategy_host_result_transformation_begin(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  result : Int,
-  max_result_fields : Int,
-  max_result_mapping_work : Int,
-  max_result_order_work : Int,
-  max_result_workspace_entries : Int,
-  max_rows : Int,
-  max_value_nodes : Int,
-  max_value_text_bytes : Int,
-  max_value_depth : Int,
-  max_value_work : Int,
-  max_wire_bytes : Int,
-  max_wire_nodes : Int,
-  max_wire_depth : Int,
-  max_columns : Int,
-  max_order_work : Int,
-  max_logical_wire_bytes : Int,
-  max_logical_wire_nodes : Int,
-  max_logical_wire_depth : Int,
-  max_schema_fields : Int,
-  max_schema_bytes : Int,
-  max_schema_nodes : Int,
-  max_schema_depth : Int,
-  max_batch_bytes : Int,
+  result : Int32,
+  max_result_fields : Int32,
+  max_result_mapping_work : Int32,
+  max_result_order_work : Int32,
+  max_result_workspace_entries : Int32,
+  max_rows : Int32,
+  max_value_nodes : Int32,
+  max_value_text_bytes : Int32,
+  max_value_depth : Int32,
+  max_value_work : Int32,
+  max_wire_bytes : Int32,
+  max_wire_nodes : Int32,
+  max_wire_depth : Int32,
+  max_columns : Int32,
+  max_order_work : Int32,
+  max_logical_wire_bytes : Int32,
+  max_logical_wire_nodes : Int32,
+  max_logical_wire_depth : Int32,
+  max_schema_fields : Int32,
+  max_schema_bytes : Int32,
+  max_schema_nodes : Int32,
+  max_schema_depth : Int32,
+  max_batch_bytes : Int32,
   converted_output : @execution.CompletedOutput?,
   selection : @publication_host.ClientResultTransformation?,
 ) -> AsyncStrategyHostResultTransformation raise AsyncHostFailure {
@@ -13756,7 +13764,7 @@ pub fn async_strategy_host_managed_result_transformation_begin(
 #export_name("asyncStrategyHostResultTransformationAdvance")
 pub fn async_strategy_host_result_transformation_advance(
   value : AsyncStrategyHostResultTransformation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool raise AsyncHostFailure {
   if !value.open {
     raise InvalidCommand
@@ -13821,8 +13829,8 @@ pub fn async_strategy_host_output_export_next(
 #export_name("asyncStrategyHostOutputExportAdvance")
 pub fn async_strategy_host_output_export_advance(
   value : AsyncStrategyHostOutputExport,
-  quantum : Int,
-) -> (String?, Bool, Int, @publication_host.PublicationOutputExportIssue?) {
+  quantum : Int32,
+) -> (String?, Bool, Int32, @publication_host.PublicationOutputExportIssue?) {
   let (progress, work, issue) = value.core.advance(quantum, batch=true)
   match progress {
     Some(progress) => (progress.batch, progress.complete, work, None)
@@ -13860,7 +13868,7 @@ pub fn async_strategy_host_output_export_cid(
 #export_name("asyncStrategyHostOutputExportBytes")
 pub fn async_strategy_host_output_export_bytes(
   value : AsyncStrategyHostOutputExport,
-) -> Int raise AsyncHostFailure {
+) -> Int32 raise AsyncHostFailure {
   async_strategy_publication_output_result(value.core.content_bytes())
 }
 
@@ -13868,7 +13876,7 @@ pub fn async_strategy_host_output_export_bytes(
 #export_name("asyncStrategyHostOutputExportNodes")
 pub fn async_strategy_host_output_export_nodes(
   value : AsyncStrategyHostOutputExport,
-) -> Int raise AsyncHostFailure {
+) -> Int32 raise AsyncHostFailure {
   async_strategy_publication_output_result(value.core.content_nodes())
 }
 
@@ -13876,7 +13884,7 @@ pub fn async_strategy_host_output_export_nodes(
 #export_name("asyncStrategyHostOutputExportRows")
 pub fn async_strategy_host_output_export_rows(
   value : AsyncStrategyHostOutputExport,
-) -> Int raise AsyncHostFailure {
+) -> Int32 raise AsyncHostFailure {
   async_strategy_publication_output_result(value.core.row_count())
 }
 
@@ -13942,9 +13950,9 @@ pub fn async_strategy_host_output_export_issue_result_evidence(
   scope_cid : String,
   effective_data_policy_cid : String,
   authority_scope_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Unit raise AsyncHostFailure {
   async_strategy_publication_output_result(
     value.core.issue_result_evidence(
@@ -13982,9 +13990,9 @@ pub fn async_strategy_host_output_export_issue_result_artifact(
   value : AsyncStrategyHostOutputExport,
   invocation : @publication.PublicationContract,
   retention : @publication.PublicationContract,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   async_strategy_publication_output_result(
     value.core.issue_artifact(
@@ -13999,9 +14007,9 @@ pub fn async_strategy_host_output_export_issue_result_artifact(
 #export_name("asyncStrategyHostOutputExportAdmitCapturedResultSnapshot")
 pub fn async_strategy_host_output_export_admit_captured_result_snapshot(
   value : AsyncStrategyHostOutputExport,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.CapturedResultSnapshot raise AsyncHostFailure {
   async_strategy_publication_output_result(
     value.core.admit_captured_snapshot(max_wire_bytes, max_nodes, max_depth),
@@ -14013,9 +14021,9 @@ pub fn async_strategy_host_output_export_admit_captured_result_snapshot(
 #export_name("asyncStrategyHostOutputSnapshotBegin")
 pub fn async_strategy_host_output_snapshot_begin(
   value : AsyncStrategyHostOutputExport,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication_host.PublicationOutputSnapshotPreparation raise AsyncHostFailure {
   async_strategy_publication_output_result(
     value.core.start_captured_snapshot(max_wire_bytes, max_nodes, max_depth),
@@ -14026,7 +14034,7 @@ pub fn async_strategy_host_output_snapshot_begin(
 #export_name("asyncStrategyHostOutputSnapshotAdvance")
 pub fn async_strategy_host_output_snapshot_advance(
   value : @publication_host.PublicationOutputSnapshotPreparation,
-  quantum : Int,
+  quantum : Int32,
 ) -> Bool raise AsyncHostFailure {
   async_strategy_publication_output_result(value.advance(quantum)).0
 }
@@ -14051,7 +14059,7 @@ pub fn async_strategy_host_output_snapshot_cancel(
 #export_name("asyncStrategyHostOutputExportSchemaBytes")
 pub fn async_strategy_host_output_export_schema_bytes(
   value : AsyncStrategyHostOutputExport,
-) -> Int raise AsyncHostFailure {
+) -> Int32 raise AsyncHostFailure {
   async_strategy_publication_output_result(value.core.schema_usage()).0
 }
 
@@ -14059,7 +14067,7 @@ pub fn async_strategy_host_output_export_schema_bytes(
 #export_name("asyncStrategyHostOutputExportSchemaNodes")
 pub fn async_strategy_host_output_export_schema_nodes(
   value : AsyncStrategyHostOutputExport,
-) -> Int raise AsyncHostFailure {
+) -> Int32 raise AsyncHostFailure {
   async_strategy_publication_output_result(value.core.schema_usage()).1
 }
 
@@ -14067,7 +14075,7 @@ pub fn async_strategy_host_output_export_schema_nodes(
 #export_name("asyncStrategyHostOutputExportSchemaFields")
 pub fn async_strategy_host_output_export_schema_fields(
   value : AsyncStrategyHostOutputExport,
-) -> Int raise AsyncHostFailure {
+) -> Int32 raise AsyncHostFailure {
   async_strategy_publication_output_result(value.core.schema_usage()).2
 }
 
@@ -14086,8 +14094,8 @@ pub fn async_strategy_host_output_export_cancel(
 #export_name("asyncStrategyHostExplain")
 pub fn async_strategy_host_explain(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  max_bytes : Int,
-  max_nodes : Int,
+  max_bytes : Int32,
+  max_nodes : Int32,
 ) -> String raise AsyncHostFailure {
   let excluded = match
     @host_driver.compute_host_exclusions(
@@ -14111,7 +14119,7 @@ pub fn async_strategy_host_explain(
 #export_name("asyncStrategyHostUsage")
 pub fn async_strategy_host_usage(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-) -> Array[Int64] {
+) -> FixedArray[Int64] {
   let usage = @resources.ledger_usage(
     @strategy.captured_dag_ledger(
       @host_driver.dispatch_driver_run(@probe.configured_host_driver(host)),
@@ -14141,7 +14149,7 @@ pub fn async_strategy_host_usage(
 #export_name("asyncStrategyHostTransferBegin")
 pub fn async_strategy_host_transfer_begin(
   host : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  source_task : Int,
+  source_task : Int32,
   transfer_bytes : Int64,
   retained_bytes : Int64,
   execution_bytes : Int64,
@@ -14252,7 +14260,7 @@ pub fn async_strategy_host_transfer_release(
 pub fn async_strategy_host_transfer_receipt_matches(
   receipt : @strategy.ManagedTransferReceipt,
   transfer : @strategy.ManagedTransfer,
-  source_task : Int,
+  source_task : Int32,
   transferred_bytes : Int64,
   retained_bytes : Int64,
 ) -> Bool {
@@ -14307,10 +14315,10 @@ pub fn async_strategy_host_record_transfer_destination_admission(
   progress : @strategy.ManagedTransferProgress,
   distinct_material : Bool,
   distinct_generation : Bool,
-  rows : Int,
-  batches : Int,
-  max_batch_rows : Int,
-  max_batch_bytes : Int,
+  rows : Int32,
+  batches : Int32,
+  max_batch_rows : Int32,
+  max_batch_bytes : Int32,
   transferred_bytes : Int64,
   retained_bytes : Int64,
   transfer_limit : Int64,
@@ -14377,7 +14385,7 @@ pub fn async_strategy_host_record_transfer_site_holding_release(
 #export_name("asyncStrategyHostTransferCommitAction")
 pub fn async_strategy_host_transfer_commit_action(
   progress : @strategy.ManagedTransferProgress,
-) -> Int raise AsyncHostFailure {
+) -> Int32 raise AsyncHostFailure {
   match @strategy.prepare_managed_transfer_commit_step(progress) {
     Ok(value) => @strategy.managed_transfer_runtime_action_code(value)
     Err(issue) => raise Execution(issue)
@@ -14388,7 +14396,7 @@ pub fn async_strategy_host_transfer_commit_action(
 #export_name("asyncStrategyHostTransferCleanupAction")
 pub fn async_strategy_host_transfer_cleanup_action(
   progress : @strategy.ManagedTransferProgress,
-) -> Int raise AsyncHostFailure {
+) -> Int32 raise AsyncHostFailure {
   match @strategy.prepare_managed_transfer_cleanup_step(progress) {
     Ok(value) => @strategy.managed_transfer_runtime_action_code(value)
     Err(issue) => raise Execution(issue)
@@ -14459,7 +14467,7 @@ pub fn async_strategy_host_record_managed_failure_cleanup_refreshed(
 #export_name("asyncStrategyHostManagedFailureAction")
 pub fn async_strategy_host_managed_failure_action(
   progress : @strategy.ManagedFailureProgress,
-) -> Int {
+) -> Int32 {
   @strategy.managed_failure_runtime_action_code(
     @strategy.prepare_managed_failure_progress_step(progress),
   )
@@ -14490,10 +14498,10 @@ pub fn async_strategy_host_transfer_receipt(
 #export_name("asyncStrategySiteCreate")
 pub fn async_strategy_site_create(
   key : String,
-  generation : Int,
+  generation : Int32,
   runtime_revision : String,
-  max_concurrent_operations : Int,
-  max_concurrent_transfers : Int,
+  max_concurrent_operations : Int32,
+  max_concurrent_transfers : Int32,
   max_retained_bytes : Int64,
   max_execution_bytes : Int64,
 ) -> @site.ExecutionSite? {
@@ -14529,7 +14537,7 @@ pub fn async_strategy_site_capacity_supports(
 #export_name("asyncStrategySiteBindingCurrent")
 pub fn async_strategy_site_binding_current(
   site : @site.ExecutionSite,
-  generation : Int,
+  generation : Int32,
   runtime_revision : String,
 ) -> Bool {
   @site.site_binding_current(site, generation, runtime_revision)
@@ -14685,7 +14693,7 @@ pub fn async_strategy_site_status(site : @site.ExecutionSite) -> Array[Int64] {
 pub fn async_strategy_site_select_candidate(
   durations : Array[Int64],
   selection_keys : Array[String],
-) -> Int {
+) -> Int32 {
   @site.select_site_candidate_index(durations, selection_keys)
 }
 
@@ -14705,7 +14713,7 @@ pub fn async_strategy_site_plan_candidate(
   transfer_bytes : Array[Int64],
   retained_bytes : Array[Int64],
   execution_bytes : Array[Int64],
-) -> (Int, Int64) {
+) -> (Int32, Int64) {
   @site.site_candidate_plan_projection(
     @site.plan_site_candidate(
       duration_milliseconds, startup_milliseconds, capacity_supported, accepts_site_transfer,
@@ -14718,9 +14726,9 @@ pub fn async_strategy_site_plan_candidate(
 ///|
 #export_name("asyncStrategySiteManagedCandidateFallback")
 pub fn async_strategy_site_managed_candidate_fallback(
-  retained_input_count : Int,
-  exclusion_codes : Array[Int],
-) -> Int {
+  retained_input_count : Int32,
+  exclusion_codes : Array[Int32],
+) -> Int32 {
   @site.managed_candidate_fallback_projection(
     @site.classify_managed_candidate_fallback(
       retained_input_count, exclusion_codes,
@@ -14757,7 +14765,7 @@ pub fn async_strategy_site_record_failed_operation_settlement(
 #export_name("asyncStrategySiteFailedOperationAction")
 pub fn async_strategy_site_failed_operation_action(
   progress : @site.FailedSiteOperationProgress,
-) -> Int {
+) -> Int32 {
   @site.failed_site_operation_action_code(
     @site.prepare_failed_site_operation_progress_step(progress),
   )
@@ -14829,7 +14837,7 @@ pub fn async_strategy_site_record_retained_holding_released(
 #export_name("asyncStrategySiteRetainedHoldingAction")
 pub fn async_strategy_site_retained_holding_action(
   progress : @site.RetainedSiteHoldingProgress,
-) -> Int {
+) -> Int32 {
   @site.retained_site_holding_action_code(
     @site.prepare_retained_site_holding_progress_step(progress),
   )
@@ -14839,7 +14847,7 @@ pub fn async_strategy_site_retained_holding_action(
 #export_name("asyncStrategySiteRetainedCloseAction")
 pub fn async_strategy_site_retained_close_action(
   progress : @site.RetainedSiteCloseProgress,
-) -> Int {
+) -> Int32 {
   @site.retained_site_close_action_code(
     @site.prepare_retained_site_close_progress_step(progress),
   )
@@ -14875,7 +14883,7 @@ pub fn async_strategy_host_cleanup_action(
   known_cleanup_pending : Bool,
   unconfirmed_ownership : Bool,
   cleanup_failed : Bool,
-) -> Int {
+) -> Int32 {
   @strategy.host_cleanup_runtime_action_code(
     @strategy.prepare_host_cleanup_progress_step(
       progress, closes_pending, known_cleanup_pending, unconfirmed_ownership, cleanup_failed,
@@ -14900,7 +14908,7 @@ pub fn async_strategy_host_cleanup_pending(
 pub fn async_strategy_host_task_run_outcome(
   failed : Bool,
   run_finished : Bool,
-) -> Int {
+) -> Int32 {
   @strategy.host_task_run_outcome_code(
     @strategy.prepare_host_task_run_outcome(failed, run_finished),
   )
@@ -14972,7 +14980,7 @@ pub fn async_strategy_host_task_site_operation_settled(
 #export_name("asyncStrategyHostTaskSuccessAction")
 pub fn async_strategy_host_task_success_action(
   progress : @strategy.HostTaskSuccessProgress,
-) -> Int {
+) -> Int32 {
   @strategy.host_task_success_action_code(
     @strategy.prepare_host_task_success_progress_step(progress),
   )
@@ -14984,10 +14992,10 @@ pub fn async_strategy_remote_dispatch_prepare(
   coordinator_authority : String,
   run_definition_cid : String,
   task_key : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_id : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
@@ -15016,11 +15024,11 @@ pub fn async_strategy_remote_dispatch_admit(
   coordinator_authority : String,
   run_definition_cid : String,
   task_key : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_id : String,
   claimed_request_cid : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
@@ -15164,9 +15172,9 @@ pub fn async_strategy_remote_output_intent_prepare(
   ordering_evidence_cid : String,
   coordinator_authority : String,
   transfer_attempt : String,
-  transfer_route : Int,
+  transfer_route : Int32,
   destination_site_key : String,
-  destination_site_generation : Int,
+  destination_site_generation : Int32,
   transfer_max_bytes : Int64,
   transfer_expires_unix_ms : Int64,
   source_grant_cid : String,
@@ -15324,8 +15332,8 @@ pub fn async_strategy_remote_output_plan_admit(
   body : String,
   output : @remote.RemotePollOutput,
   subject : @remote.RemoteManagedOutputSubject,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> @remote.RemoteOutputPlan raise AsyncHostFailure {
   match
@@ -15496,7 +15504,7 @@ pub fn async_strategy_remote_output_expected_identity(
 #export_name("asyncStrategyRemoteInputBindingPrepare")
 pub fn async_strategy_remote_input_binding_prepare(
   body : String,
-  max_bytes : Int,
+  max_bytes : Int32,
 ) -> @remote.RemoteInputBinding raise AsyncHostFailure {
   match @remote.prepare_remote_input_binding(body, max_bytes) {
     Ok(value) => value
@@ -15666,7 +15674,7 @@ pub fn async_strategy_remote_dispatch_response_admit_json(
 #export_name("asyncStrategyRemoteDispatchResponseProjection")
 pub fn async_strategy_remote_dispatch_response_projection(
   response : @remote.RemoteDispatchResponse,
-) -> Array[Int] {
+) -> Array[Int32] {
   @remote.remote_dispatch_response_projection(response)
 }
 
@@ -15822,7 +15830,7 @@ pub fn async_strategy_remote_coordinator_redelivery_eligible(
   not_seen_body : String,
   expected_authority : String,
   expected_site : String,
-  expected_generation : Int,
+  expected_generation : Int32,
   authorization_current : Bool,
   cancellation_requested : Bool,
 ) -> Bool raise AsyncHostFailure {
@@ -15842,7 +15850,7 @@ pub fn async_strategy_remote_coordinator_delivery_context_current(
   request : @remote.DispatchRequest,
   expected_authority : String,
   expected_site : String,
-  expected_generation : Int,
+  expected_generation : Int32,
   authorization_current : Bool,
   cancellation_requested : Bool,
 ) -> Bool raise AsyncHostFailure {
@@ -15883,10 +15891,10 @@ pub fn async_strategy_remote_coordinator_prepare_unknown(
 #export_name("asyncStrategyRemoteCoordinatorPrepareObservation")
 pub fn async_strategy_remote_coordinator_prepare_observation(
   record : @remote.CoordinatorDispatchIntentRecord,
-  site_revision : Int,
-  execution : Int,
-  evidence : Int,
-  cleanup : Int,
+  site_revision : Int32,
+  execution : Int32,
+  evidence : Int32,
+  cleanup : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
   admitted_evidence : @remote.RemoteExecutionEvidence?,
@@ -15907,10 +15915,10 @@ pub fn async_strategy_remote_coordinator_prepare_observation(
 #export_name("asyncStrategyRemoteCoordinatorPrepareObservationWithoutEvidence")
 pub fn async_strategy_remote_coordinator_prepare_observation_without_evidence(
   record : @remote.CoordinatorDispatchIntentRecord,
-  site_revision : Int,
-  execution : Int,
-  evidence : Int,
-  cleanup : Int,
+  site_revision : Int32,
+  execution : Int32,
+  evidence : Int32,
+  cleanup : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
 ) -> @remote.CoordinatorDispatchTransition raise AsyncHostFailure {
@@ -15934,10 +15942,10 @@ pub fn async_strategy_remote_coordinator_prepare_observation_without_evidence(
 #export_name("asyncStrategyRemoteCoordinatorPrepareObservationWithEvidence")
 pub fn async_strategy_remote_coordinator_prepare_observation_with_evidence(
   record : @remote.CoordinatorDispatchIntentRecord,
-  site_revision : Int,
-  execution : Int,
-  evidence : Int,
-  cleanup : Int,
+  site_revision : Int32,
+  execution : Int32,
+  evidence : Int32,
+  cleanup : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
   admitted_evidence : @remote.RemoteExecutionEvidence,
@@ -15962,10 +15970,10 @@ pub fn async_strategy_remote_coordinator_prepare_observation_with_evidence(
 #export_name("asyncStrategyRemoteCoordinatorPrepareManagedOutputObservation")
 pub fn async_strategy_remote_coordinator_prepare_managed_output_observation(
   record : @remote.CoordinatorDispatchIntentRecord,
-  site_revision : Int,
-  execution : Int,
-  evidence : Int,
-  cleanup : Int,
+  site_revision : Int32,
+  execution : Int32,
+  evidence : Int32,
+  cleanup : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
   admitted_evidence : @remote.RemoteExecutionEvidence,
@@ -16100,7 +16108,7 @@ pub fn async_strategy_remote_coordinator_record_status(
 #export_name("asyncStrategyRemoteCoordinatorRecordRevision")
 pub fn async_strategy_remote_coordinator_record_revision(
   record : @remote.CoordinatorDispatchIntentRecord,
-) -> Int {
+) -> Int32 {
   @remote.coordinator_dispatch_record_revision(record)
 }
 
@@ -16108,12 +16116,12 @@ pub fn async_strategy_remote_coordinator_record_revision(
 #export_name("asyncStrategyRemoteCoordinatorRecordRestore")
 pub fn async_strategy_remote_coordinator_record_restore(
   record : @remote.CoordinatorDispatchIntentRecord,
-  revision : Int,
-  progress : Int,
-  site_revision : Int,
-  execution : Int,
-  evidence : Int,
-  cleanup : Int,
+  revision : Int32,
+  progress : Int32,
+  site_revision : Int32,
+  execution : Int32,
+  evidence : Int32,
+  cleanup : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
   evidence_cid : String,
@@ -16257,7 +16265,7 @@ pub fn async_strategy_remote_coordinator_output_record_status(
 #export_name("asyncStrategyRemoteCoordinatorOutputRecordRevision")
 pub fn async_strategy_remote_coordinator_output_record_revision(
   record : @remote.CoordinatorOutputRecord,
-) -> Int {
+) -> Int32 {
   @remote.coordinator_output_record_revision(record)
 }
 
@@ -16287,8 +16295,8 @@ pub fn async_strategy_remote_coordinator_output_record_result_projection(
 #export_name("asyncStrategyRemoteCoordinatorOutputRecordRestore")
 pub fn async_strategy_remote_coordinator_output_record_restore(
   record : @remote.CoordinatorOutputRecord,
-  revision : Int,
-  progress : Int,
+  revision : Int32,
+  progress : Int32,
   result_json : String,
 ) -> Unit raise AsyncHostFailure {
   match
@@ -16562,7 +16570,7 @@ pub fn async_strategy_remote_managed_output_subject_prepare(
   representation_codec_cid : String,
   async_physical_manifest_cid : String,
   measurement_evidence_cid : String,
-  row_count : Int,
+  row_count : Int32,
   retained_bytes : Int64,
 ) -> @remote.RemoteManagedOutputSubject raise AsyncHostFailure {
   match
@@ -16594,7 +16602,7 @@ pub fn async_strategy_remote_managed_output_subject_admit(
   representation_codec_cid : String,
   async_physical_manifest_cid : String,
   measurement_evidence_cid : String,
-  row_count : Int,
+  row_count : Int32,
   retained_bytes : Int64,
   claimed_subject_cid : String,
 ) -> @remote.RemoteManagedOutputSubject raise AsyncHostFailure {
@@ -16655,16 +16663,16 @@ pub fn async_strategy_remote_managed_output_subject_projection(
 ///|
 #export_name("asyncStrategyRemoteManagedOutputMeasurementPrepare")
 pub fn async_strategy_remote_managed_output_measurement_prepare(
-  row_count : Int,
-  admission_nodes : Int,
-  admission_text_bytes : Int,
-  admission_work : Int,
-  column_rows : Array[Int],
-  column_bytes : Array[Int],
-  column_nodes : Array[Int],
-  column_max_value_bytes : Array[Int],
-  column_null_rows : Array[Int],
-  column_admitted_depths : Array[Int],
+  row_count : Int32,
+  admission_nodes : Int32,
+  admission_text_bytes : Int32,
+  admission_work : Int32,
+  column_rows : Array[Int32],
+  column_bytes : Array[Int32],
+  column_nodes : Array[Int32],
+  column_max_value_bytes : Array[Int32],
+  column_null_rows : Array[Int32],
+  column_admitted_depths : Array[Int32],
 ) -> @remote.RemoteManagedOutputMeasurement raise AsyncHostFailure {
   match
     @remote.prepare_remote_managed_output_measurement(
@@ -16679,16 +16687,16 @@ pub fn async_strategy_remote_managed_output_measurement_prepare(
 ///|
 #export_name("asyncStrategyRemoteManagedOutputMeasurementAdmit")
 pub fn async_strategy_remote_managed_output_measurement_admit(
-  row_count : Int,
-  admission_nodes : Int,
-  admission_text_bytes : Int,
-  admission_work : Int,
-  column_rows : Array[Int],
-  column_bytes : Array[Int],
-  column_nodes : Array[Int],
-  column_max_value_bytes : Array[Int],
-  column_null_rows : Array[Int],
-  column_admitted_depths : Array[Int],
+  row_count : Int32,
+  admission_nodes : Int32,
+  admission_text_bytes : Int32,
+  admission_work : Int32,
+  column_rows : Array[Int32],
+  column_bytes : Array[Int32],
+  column_nodes : Array[Int32],
+  column_max_value_bytes : Array[Int32],
+  column_null_rows : Array[Int32],
+  column_admitted_depths : Array[Int32],
   claimed_measurement_cid : String,
 ) -> @remote.RemoteManagedOutputMeasurement raise AsyncHostFailure {
   match
@@ -16740,7 +16748,7 @@ pub fn async_strategy_remote_managed_output_measurement_json(
 #export_name("asyncStrategyRemoteManagedOutputMeasurementProjection")
 pub fn async_strategy_remote_managed_output_measurement_projection(
   measurement : @remote.RemoteManagedOutputMeasurement,
-) -> Array[Array[Int]] {
+) -> Array[Array[Int32]] {
   @remote.remote_managed_output_measurement_projection(measurement)
 }
 
@@ -16801,7 +16809,7 @@ pub fn async_strategy_remote_execution_evidence_admit(
   material_generation : String,
   obligations_cid : String,
   runtime_bundle_cid : String,
-  site_generation : Int,
+  site_generation : Int32,
   site_key : String,
   async_strategy_revision : String,
   claimed_evidence_cid : String,
@@ -16895,7 +16903,7 @@ pub fn async_strategy_remote_runtime_custody_create() -> @remote.RemoteRuntimeCu
 #export_name("asyncStrategyRemoteRuntimeRestoreFailedPartialCustody")
 pub fn async_strategy_remote_runtime_restore_failed_partial_custody(
   record : @remote.DispatchRecord,
-  expected_revision : Int,
+  expected_revision : Int32,
   source_request_cid : String,
   source_wire : String,
   material_generation : String,
@@ -17106,7 +17114,7 @@ pub fn async_strategy_remote_runtime_custody_resources_reclaimed(
 pub fn async_strategy_remote_runtime_success_action(
   record : @remote.DispatchRecord,
   custody : @remote.RemoteRuntimeCustody,
-) -> Int raise AsyncHostFailure {
+) -> Int32 raise AsyncHostFailure {
   match @remote.prepare_remote_runtime_success(record, custody) {
     Ok(value) => @remote.remote_runtime_success_action_code(value)
     Err(issue) => raise RemoteDispatch(issue)
@@ -17124,7 +17132,7 @@ pub fn async_strategy_remote_runtime_admission(
   site_available : Bool,
   capacity_supported : Bool,
   record_startable : Bool,
-) -> Int {
+) -> Int32 {
   @remote.remote_runtime_admission_code(
     @remote.classify_remote_runtime_admission(
       runtime_closed, record_matches, registration_available, budget_available, active_dispatch,
@@ -17203,7 +17211,7 @@ pub fn async_strategy_remote_runtime_reclaim_unknown_plan(
 #export_name("asyncStrategyRemoteRuntimeStepAction")
 pub fn async_strategy_remote_runtime_step_action(
   step : @remote.RemoteRuntimeStep,
-) -> Int {
+) -> Int32 {
   @remote.remote_runtime_step_action_code(step)
 }
 
@@ -17319,7 +17327,7 @@ pub fn async_strategy_remote_prepare_restart(
 #export_name("asyncStrategyRemoteRestartCount")
 pub fn async_strategy_remote_restart_count(
   restart : @remote.SiteRestartTransition,
-) -> Int {
+) -> Int32 {
   @remote.site_restart_transition_count(restart)
 }
 
@@ -17327,7 +17335,7 @@ pub fn async_strategy_remote_restart_count(
 #export_name("asyncStrategyRemoteRestartAt")
 pub fn async_strategy_remote_restart_at(
   restart : @remote.SiteRestartTransition,
-  index : Int,
+  index : Int32,
 ) -> @remote.DispatchTransition raise AsyncHostFailure {
   match @remote.site_restart_transition_at(restart, index) {
     Some(value) => value
@@ -17348,7 +17356,7 @@ pub fn async_strategy_remote_restart_metadata(
 pub fn async_strategy_remote_restart_commit(
   restart : @remote.SiteRestartTransition,
   durable : Bool,
-) -> Int raise AsyncHostFailure {
+) -> Int32 raise AsyncHostFailure {
   match @remote.commit_site_generation_restart(restart, durable) {
     Ok(value) => value
     Err(issue) => raise RemoteDispatch(issue)
@@ -17387,7 +17395,7 @@ pub fn async_strategy_remote_transition_commit(
 #export_name("asyncStrategyRemoteRecordStatus")
 pub fn async_strategy_remote_record_status(
   record : @remote.DispatchRecord,
-) -> Array[Int] {
+) -> Array[Int32] {
   @remote.dispatch_record_state_codes(record)
 }
 
@@ -17395,7 +17403,7 @@ pub fn async_strategy_remote_record_status(
 #export_name("asyncStrategyRemoteRecordRevision")
 pub fn async_strategy_remote_record_revision(
   record : @remote.DispatchRecord,
-) -> Int {
+) -> Int32 {
   @remote.dispatch_record_revision(record)
 }
 
@@ -17403,10 +17411,10 @@ pub fn async_strategy_remote_record_revision(
 #export_name("asyncStrategyRemoteRecordRestore")
 pub fn async_strategy_remote_record_restore(
   record : @remote.DispatchRecord,
-  revision : Int,
-  execution : Int,
-  evidence : Int,
-  cleanup : Int,
+  revision : Int32,
+  execution : Int32,
+  evidence : Int32,
+  cleanup : Int32,
   material_available : Bool,
   quarantined_capacity : Bool,
   material_generation : String,
@@ -17495,7 +17503,7 @@ pub fn async_strategy_remote_transition_durable_json(
 #export_name("asyncStrategyRemoteTransitionExpectedRevision")
 pub fn async_strategy_remote_transition_expected_revision(
   transition : @remote.DispatchTransition,
-) -> Int {
+) -> Int32 {
   @remote.dispatch_transition_expected_revision(transition)
 }
 
@@ -17511,7 +17519,7 @@ pub fn async_strategy_remote_durable_record_json(
 #export_name("asyncStrategyRemoteDurableRecordRevision")
 pub fn async_strategy_remote_durable_record_revision(
   record : @remote.DurableDispatchRecord,
-) -> Int {
+) -> Int32 {
   @remote.durable_dispatch_record_revision(record)
 }
 
@@ -17539,17 +17547,17 @@ pub fn async_strategy_remote_credential_grant_prepare(
   namespace_id : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
   operation : String,
   run_invocation_cid : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_request_cid : String,
   expires_unix_ms : Int64,
-  max_uses : Int,
+  max_uses : Int32,
 ) -> @credential.RemoteCredentialGrant raise AsyncHostFailure {
   match
     @credential.prepare_grant(
@@ -17667,20 +17675,20 @@ pub fn async_strategy_remote_credential_use_prepare(
   grant : @credential.RemoteCredentialGrant,
   use_id : String,
   trusted_now_ms : Int64,
-  used_count : Int,
+  used_count : Int32,
   revoked : Bool,
   principal : String,
   namespace_id : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
   operation : String,
   run_invocation_cid : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_request_cid : String,
 ) -> @credential.RemoteCredentialUse raise AsyncHostFailure {
   match
@@ -17724,14 +17732,14 @@ pub fn async_strategy_remote_credential_use_authorize(
   namespace_id : String,
   environment : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   runtime_bundle_cid : String,
   connector_registration : String,
   connector_revision : String,
   resource_origin : String,
   operation : String,
   run_invocation_cid : String,
-  task_attempt : Int,
+  task_attempt : Int32,
   dispatch_request_cid : String,
 ) -> Unit raise AsyncHostFailure {
   match
@@ -17812,7 +17820,7 @@ pub fn async_strategy_remote_bundle_manifest_prepare_components(
 #export_name("asyncStrategyRemoteBundleManifestComponentCount")
 pub fn async_strategy_remote_bundle_manifest_component_count(
   manifest : @bundle.RemoteBundleManifest,
-) -> Int {
+) -> Int32 {
   @bundle.bundle_manifest_component_count(manifest)
 }
 
@@ -17962,7 +17970,7 @@ pub fn async_strategy_remote_bundle_activation_prepare(
 #export_name("asyncStrategyRemoteBundleActivationTransitionCount")
 pub fn async_strategy_remote_bundle_activation_transition_count(
   activation : @bundle.RemoteBundleActivation,
-) -> Int {
+) -> Int32 {
   @bundle.bundle_activation_transition_count(activation)
 }
 
@@ -17970,7 +17978,7 @@ pub fn async_strategy_remote_bundle_activation_transition_count(
 #export_name("asyncStrategyRemoteBundleActivationTransitionAt")
 pub fn async_strategy_remote_bundle_activation_transition_at(
   activation : @bundle.RemoteBundleActivation,
-  index : Int,
+  index : Int32,
 ) -> @bundle.RemoteBundleTransition raise AsyncHostFailure {
   match @bundle.bundle_activation_transition_at(activation, index) {
     Ok(value) => value
@@ -18028,7 +18036,7 @@ pub fn async_strategy_remote_active_bundle_drain_prepare(
 #export_name("asyncStrategyRemoteBundleRetainPrepare")
 pub fn async_strategy_remote_bundle_retain_prepare(
   record : @bundle.RemoteBundleRecord,
-  max_owners : Int,
+  max_owners : Int32,
 ) -> @bundle.RemoteBundleTransition raise AsyncHostFailure {
   match @bundle.prepare_bundle_retain(record, max_owners) {
     Ok(value) => value
@@ -18041,7 +18049,7 @@ pub fn async_strategy_remote_bundle_retain_prepare(
 pub fn async_strategy_remote_active_bundle_retain_prepare(
   active_bundle_cid : String?,
   record : @bundle.RemoteBundleRecord,
-  max_owners : Int,
+  max_owners : Int32,
 ) -> @bundle.RemoteBundleTransition raise AsyncHostFailure {
   match
     @bundle.prepare_active_bundle_retain(active_bundle_cid, record, max_owners) {
@@ -18124,9 +18132,9 @@ pub fn async_strategy_remote_bundle_record_projection(
 #export_name("asyncStrategyRemoteBundleRecordRestore")
 pub fn async_strategy_remote_bundle_record_restore(
   manifest : @bundle.RemoteBundleManifest,
-  revision : Int,
-  phase : Int,
-  owners : Int,
+  revision : Int32,
+  phase : Int32,
+  owners : Int32,
 ) -> @bundle.RemoteBundleRecord raise AsyncHostFailure {
   match @bundle.restore_bundle_record(manifest, revision, phase, owners) {
     Ok(value) => value
@@ -18206,7 +18214,7 @@ pub fn async_strategy_remote_bundle_hold_scope_prepare(
   set_revision_cid : String,
   runtime_bundle_cid : String,
   site_key : String,
-  site_generation : Int,
+  site_generation : Int32,
   attempt_id : String,
 ) -> @bundle.RemoteBundleHoldScope raise AsyncHostFailure {
   match
@@ -18265,7 +18273,7 @@ pub fn async_strategy_remote_bundle_hold_scope_admit_json(
 pub fn async_strategy_remote_bundle_hold_binding_from_scope(
   scope : @bundle.RemoteBundleHoldScope,
   catalog_incarnation : String,
-  initial_revision : Int,
+  initial_revision : Int32,
 ) -> @bundle.RemoteBundleHoldBinding raise AsyncHostFailure {
   match
     @bundle.prepare_bundle_hold_binding_from_scope(
@@ -18316,8 +18324,8 @@ pub fn async_strategy_remote_bundle_hold_binding_prepare(
   set_revision_cid : String,
   runtime_bundle_cid : String,
   site_key : String,
-  site_generation : Int,
-  initial_revision : Int,
+  site_generation : Int32,
+  initial_revision : Int32,
   attempt_id : String,
 ) -> @bundle.RemoteBundleHoldBinding raise AsyncHostFailure {
   match
@@ -18402,7 +18410,7 @@ pub fn async_strategy_remote_bundle_hold_retain_prepare(
   active_bundle_cid : String?,
   record : @bundle.RemoteBundleRecord,
   binding : @bundle.RemoteBundleHoldBinding,
-  max_owners : Int,
+  max_owners : Int32,
 ) -> @bundle.RemoteBundleTransition raise AsyncHostFailure {
   match
     @bundle.prepare_bundle_hold_retain(
@@ -18537,7 +18545,7 @@ pub fn async_strategy_remote_bundle_custody_response_prepare(
   request : @bundle.RemoteBundleCustodyRequest,
   observation : @bundle.RemoteBundleHoldObservation,
   catalog_incarnation : String?,
-  record_revision : Int?,
+  record_revision : Int32?,
 ) -> @bundle.RemoteBundleCustodyResponse raise AsyncHostFailure {
   match
     @bundle.prepare_bundle_custody_response(
@@ -18556,7 +18564,7 @@ pub fn async_strategy_remote_bundle_custody_response_fields_prepare(
   catalog_present : Bool,
   catalog_incarnation : String,
   revision_present : Bool,
-  record_revision : Int,
+  record_revision : Int32,
 ) -> @bundle.RemoteBundleCustodyResponse raise AsyncHostFailure {
   let catalog = if catalog_present { Some(catalog_incarnation) } else { None }
   let revision = if revision_present { Some(record_revision) } else { None }
@@ -18640,7 +18648,7 @@ pub fn async_strategy_remote_bundle_custody_response_catalog_incarnation_text(
 #export_name("asyncStrategyRemoteBundleCustodyResponseRecordRevision")
 pub fn async_strategy_remote_bundle_custody_response_record_revision(
   value : @bundle.RemoteBundleCustodyResponse,
-) -> Int? {
+) -> Int32? {
   @bundle.bundle_custody_response_record_revision(value)
 }
 
@@ -18679,12 +18687,12 @@ pub fn async_physical_manifest_admit(
   schema_contract_cid : String,
   view_contract_cid : String,
   codec_contract_cid : String,
-  row_count : Int,
+  row_count : Int32,
   chunk_cids : Array[String],
   chunk_byte_lengths : Array[Int64],
-  chunk_row_counts : Array[Int],
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  chunk_row_counts : Array[Int32],
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> Array[String] {
   match
@@ -18706,8 +18714,8 @@ pub fn async_physical_manifest_admit(
 #export_name("asyncPhysicalRepresentationContracts")
 pub fn async_physical_representation_contracts(
   fields_frame : String,
-  storage_order : Array[Int],
-  max_contract_bytes : Int,
+  storage_order : Array[Int32],
+  max_contract_bytes : Int32,
 ) -> Array[String] {
   match
     @manifest.admit_contracts(fields_frame, storage_order, max_contract_bytes) {
@@ -18727,22 +18735,22 @@ pub fn async_physical_representation_contracts(
 pub fn async_strategy_remote_transfer_prepare(
   coordinator_authority : String,
   transfer_attempt_id : String,
-  route : Int,
+  route : Int32,
   source_site : String,
-  source_site_generation : Int,
+  source_site_generation : Int32,
   destination_site : String,
-  destination_site_generation : Int,
+  destination_site_generation : Int32,
   source_material_generation : String,
   manifest_version : String,
   schema_contract_cid : String,
   view_contract_cid : String,
   codec_contract_cid : String,
-  row_count : Int,
+  row_count : Int32,
   chunk_cids : Array[String],
   chunk_byte_lengths : Array[Int64],
-  chunk_row_counts : Array[Int],
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  chunk_row_counts : Array[Int32],
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
   capacity_bytes : Int64,
   expires_at_ms : Int64,
@@ -18813,8 +18821,8 @@ pub fn async_strategy_remote_transfer_admit_json(
   manifest_body : String,
   claimed_request_cid : String,
   claimed_manifest_cid : String,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> @transfer.RemoteTransferRequest raise AsyncHostFailure {
   match
@@ -18844,8 +18852,8 @@ pub fn async_strategy_remote_transfer_admission_envelope_admit_json(
   body : String,
   claimed_request_cid : String,
   claimed_manifest_cid : String,
-  max_chunks : Int,
-  max_manifest_bytes : Int,
+  max_chunks : Int32,
+  max_manifest_bytes : Int32,
   max_referenced_bytes : Int64,
 ) -> @transfer.RemoteTransferRequest raise AsyncHostFailure {
   match
@@ -18883,7 +18891,7 @@ pub fn async_strategy_remote_transfer_reply_admit_json(
 
 ///|
 fn async_strategy_remote_transfer_store_upload_reply_kind(
-  kind : Int,
+  kind : Int32,
 ) -> @transfer.RemoteTransferStoreUploadReplyKind raise AsyncHostFailure {
   match kind {
     0 => @transfer.StoreUploadAdmissionReply
@@ -18897,8 +18905,8 @@ fn async_strategy_remote_transfer_store_upload_reply_kind(
 #export_name("asyncStrategyRemoteTransferStoreUploadReplyJson")
 pub fn async_strategy_remote_transfer_store_upload_reply_json(
   request : @transfer.RemoteTransferRequest,
-  kind : Int,
-  next_chunk : Int,
+  kind : Int32,
+  next_chunk : Int32,
   is_sealed : Bool,
 ) -> String raise AsyncHostFailure {
   match
@@ -18918,7 +18926,7 @@ pub fn async_strategy_remote_transfer_store_upload_reply_json(
 pub fn async_strategy_remote_transfer_store_upload_reply_admit_json(
   body : String,
   request : @transfer.RemoteTransferRequest,
-  kind : Int,
+  kind : Int32,
 ) -> @transfer.RemoteTransferStoreUploadReply raise AsyncHostFailure {
   match
     @transfer.admit_remote_transfer_store_upload_reply_json(
@@ -18941,7 +18949,7 @@ pub fn async_strategy_remote_transfer_store_upload_reply_projection(
 
 ///|
 fn async_strategy_remote_transfer_store_use_reply_kind(
-  kind : Int,
+  kind : Int32,
 ) -> @transfer.RemoteTransferStoreUseReplyKind raise AsyncHostFailure {
   match kind {
     0 => @transfer.StoreUseAdmissionReply
@@ -18955,7 +18963,7 @@ fn async_strategy_remote_transfer_store_use_reply_kind(
 pub fn async_strategy_remote_transfer_store_use_reply_json(
   request : @transfer.RemoteTransferRequest,
   use_id : String,
-  kind : Int,
+  kind : Int32,
   is_complete : Bool,
 ) -> String raise AsyncHostFailure {
   match
@@ -18976,7 +18984,7 @@ pub fn async_strategy_remote_transfer_store_use_reply_admit_json(
   body : String,
   request : @transfer.RemoteTransferRequest,
   use_id : String,
-  kind : Int,
+  kind : Int32,
 ) -> @transfer.RemoteTransferStoreUseReply raise AsyncHostFailure {
   match
     @transfer.admit_remote_transfer_store_use_reply_json(
@@ -19142,7 +19150,7 @@ pub fn async_strategy_remote_transfer_store_use_start_prepare(
 #export_name("asyncStrategyRemoteTransferStoreUseProgressPrepare")
 pub fn async_strategy_remote_transfer_store_use_progress_prepare(
   record : @transfer.RemoteTransferStoreUseRecord,
-  confirmed_chunks : Int,
+  confirmed_chunks : Int32,
   confirmed_bytes : Int64,
 ) -> @transfer.RemoteTransferStoreUseTransition raise AsyncHostFailure {
   match
@@ -19240,10 +19248,10 @@ pub fn async_strategy_remote_transfer_store_use_record_projection(
 #export_name("asyncStrategyRemoteTransferStoreUseRecordRestore")
 pub fn async_strategy_remote_transfer_store_use_record_restore(
   store_use : @transfer.RemoteTransferStoreUse,
-  revision : Int,
-  state : Int,
-  cleanup : Int,
-  confirmed_chunks : Int,
+  revision : Int32,
+  state : Int32,
+  cleanup : Int32,
+  confirmed_chunks : Int32,
   confirmed_bytes : Int64,
   reader_stopped : Bool,
   destination_receipt_cid : String,
@@ -19294,7 +19302,7 @@ pub fn async_strategy_remote_transfer_chunk_byte_lengths(
 #export_name("asyncStrategyRemoteTransferChunkRowCounts")
 pub fn async_strategy_remote_transfer_chunk_row_counts(
   request : @transfer.RemoteTransferRequest,
-) -> Array[Int] {
+) -> Array[Int32] {
   @transfer.request_chunk_row_counts(request)
 }
 
@@ -19398,7 +19406,7 @@ pub fn async_strategy_remote_transfer_cleanup_prepare(
 #export_name("asyncStrategyRemoteTransferTransitionProjection")
 pub fn async_strategy_remote_transfer_transition_projection(
   transition : @transfer.RemoteTransferTransition,
-) -> (Array[Int], Array[Int]) {
+) -> (Array[Int32], Array[Int32]) {
   @transfer.transition_projection(transition)
 }
 
@@ -19426,7 +19434,7 @@ pub fn async_strategy_remote_transfer_transition_commit(
 #export_name("asyncStrategyRemoteTransferRecordProjection")
 pub fn async_strategy_remote_transfer_record_projection(
   record : @transfer.RemoteTransferRecord,
-) -> Array[Int] {
+) -> Array[Int32] {
   @transfer.record_projection(record)
 }
 
@@ -19458,7 +19466,7 @@ pub fn async_strategy_remote_transfer_direct_cleanup_confirmed(
 #export_name("asyncStrategyRemoteTransferDirectProgress")
 pub fn async_strategy_remote_transfer_direct_progress(
   record : @transfer.RemoteTransferRecord,
-) -> Int {
+) -> Int32 {
   match @transfer.direct_transfer_progress(record) {
     @transfer.DirectTransferStart => 0
     @transfer.DirectTransferCopying => 1
@@ -19472,7 +19480,7 @@ pub fn async_strategy_remote_transfer_direct_progress(
 #export_name("asyncStrategyRemoteTransferDirectCancelDecision")
 pub fn async_strategy_remote_transfer_direct_cancel_decision(
   record : @transfer.RemoteTransferRecord,
-) -> Int {
+) -> Int32 {
   match @transfer.direct_cancel_decision(record) {
     @transfer.DirectCancelPreCommit => 0
     @transfer.DirectCancelAlreadyCommitted => 1
@@ -19485,7 +19493,7 @@ pub fn async_strategy_remote_transfer_direct_cancel_decision(
 #export_name("asyncStrategyRemoteTransferRecordRevision")
 pub fn async_strategy_remote_transfer_record_revision(
   record : @transfer.RemoteTransferRecord,
-) -> Int {
+) -> Int32 {
   @transfer.record_revision(record)
 }
 
@@ -19493,7 +19501,7 @@ pub fn async_strategy_remote_transfer_record_revision(
 #export_name("asyncStrategyRemoteTransferRecordRestore")
 pub fn async_strategy_remote_transfer_record_restore(
   request : @transfer.RemoteTransferRequest,
-  state : Array[Int],
+  state : Array[Int32],
 ) -> @transfer.RemoteTransferRecord raise AsyncHostFailure {
   match @transfer.restore_record(request, state) {
     Ok(value) => value
@@ -19507,7 +19515,7 @@ pub fn async_strategy_remote_transfer_record_restore(
 pub fn async_strategy_effect_logical_request_scope(
   authority_scope_cid : String,
   caller_request_id : String,
-  max_caller_bytes : Int,
+  max_caller_bytes : Int32,
 ) -> @effect.LogicalRequestScope raise AsyncHostFailure {
   match
     @effect.prepare_logical_request_scope(
@@ -19532,9 +19540,9 @@ pub fn async_strategy_effect_dispatch_key(
   scope : @effect.LogicalRequestScope,
   effect_preview_cid : String,
   row_or_item_key_wire : String,
-  max_key_bytes : Int,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  max_key_bytes : Int32,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> @effect.EffectDispatchKey raise AsyncHostFailure {
   match
     @effect.prepare_effect_dispatch_key(
@@ -19569,12 +19577,12 @@ pub fn async_strategy_effect_dispatch_key_cid(
 pub fn async_strategy_effect_recovered_preview_keys(
   preview : @publication.EffectPreviewIdentity,
   scope : @effect.LogicalRequestScope,
-  max_members : Int,
-  max_rows : Int,
-  max_work : Int,
-  max_key_bytes : Int,
-  max_key_nodes : Int,
-  max_key_depth : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
+  max_key_bytes : Int32,
+  max_key_nodes : Int32,
+  max_key_depth : Int32,
 ) -> Array[Array[@effect.EffectDispatchKey]] raise AsyncHostFailure {
   match
     @effect.recover_effect_preview_apply_keys(
@@ -19607,10 +19615,10 @@ pub fn async_strategy_effect_logical_item_locator(
   node_id : String,
   effect_id : String,
   item_correlation_wire : String,
-  max_name_bytes : Int,
-  max_item_bytes : Int,
-  max_item_nodes : Int,
-  max_item_depth : Int,
+  max_name_bytes : Int32,
+  max_item_bytes : Int32,
+  max_item_nodes : Int32,
+  max_item_depth : Int32,
 ) -> @effect.LogicalItemLocator raise AsyncHostFailure {
   match
     @effect.prepare_logical_item_locator(
@@ -19637,7 +19645,7 @@ pub fn async_strategy_effect_apply_key(
   effect_preview_cid : String,
   effect_id : String,
   effect_member_preview_cid : String,
-  max_effect_bytes : Int,
+  max_effect_bytes : Int32,
 ) -> @effect.EffectApplyKey raise AsyncHostFailure {
   match
     @effect.prepare_effect_apply_key(
@@ -19667,9 +19675,9 @@ pub fn async_strategy_effect_row_recovery_action(
   stored_fingerprint_cid : String,
   stored_key_cid : String,
   stored_request_cid : String,
-  stored_state : Int,
+  stored_state : Int32,
   active_owner : Bool,
-) -> Int {
+) -> Int32 {
   @effect.effect_row_recovery_action_from_store(
     expected_locator, intent_fingerprint_cid, expected_key, canonical_request_cid,
     stored_locator_cid, stored_fingerprint_cid, stored_key_cid, stored_request_cid,
@@ -19686,7 +19694,7 @@ pub fn async_strategy_effect_row_recovery_action_from_entry(
   canonical_request_cid : String,
   stored : @effect.EffectLedgerEntry?,
   active_owner : Bool,
-) -> Int {
+) -> Int32 {
   @effect.effect_row_recovery_action_from_entry(
     expected_locator, intent_fingerprint_cid, expected_key, canonical_request_cid,
     stored, active_owner,
@@ -19697,11 +19705,11 @@ pub fn async_strategy_effect_row_recovery_action_from_entry(
 #export_name("asyncStrategyEffectSetFrontier")
 pub fn async_strategy_effect_set_frontier(
   effect_ids : Array[String],
-  policies : Array[Int],
-  row_states : Array[Array[Int]],
-  max_members : Int,
-  max_rows : Int,
-  max_work : Int,
+  policies : Array[Int32],
+  row_states : Array[Array[Int32]],
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> @effect.EffectSetFrontier raise AsyncHostFailure {
   match
     @effect.effect_set_frontier_from_codes(
@@ -19722,9 +19730,9 @@ pub fn async_strategy_effect_set_frontier_from_ledger(
   expected_bases : Array[Array[@effect.EffectLedgerBasis]],
   heads : Array[Array[@effect.EffectLedgerEntry?]],
   active_owners : Array[Array[Bool]],
-  max_members : Int,
-  max_rows : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> @effect.EffectSetFrontier raise AsyncHostFailure {
   match
     @effect.effect_set_frontier_from_preview_ledger_entries(
@@ -19740,15 +19748,15 @@ pub fn async_strategy_effect_set_frontier_from_ledger(
 #export_name("asyncStrategyEffectSetFootprintConflictsCheck")
 pub fn async_strategy_effect_set_footprint_conflicts_check(
   effect_ids : Array[String],
-  kinds : Array[Int],
+  kinds : Array[Int32],
   namespaces : Array[String],
   boundary_cids : Array[String],
   scheme_cids : Array[String],
   resource_kinds : Array[String],
   target_cids : Array[Array[String]],
-  max_members : Int,
-  max_targets : Int,
-  max_work : Int,
+  max_members : Int32,
+  max_targets : Int32,
+  max_work : Int32,
 ) -> Bool raise AsyncHostFailure {
   match
     @effect.check_effect_set_footprint_conflicts_from_codes(
@@ -19765,14 +19773,14 @@ pub fn async_strategy_effect_set_footprint_conflicts_check(
 pub fn async_strategy_effect_preview_footprint_conflicts_check(
   preview_wire : String,
   declared_effect_ids : Array[String],
-  declared_failure_policies : Array[Int],
+  declared_failure_policies : Array[Int32],
   declared_effect_identity_cids : Array[String],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  max_members : Int,
-  max_targets : Int,
-  max_work : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  max_members : Int32,
+  max_targets : Int32,
+  max_work : Int32,
 ) -> Bool raise AsyncHostFailure {
   match
     @effect.check_effect_preview_footprint_conflicts(
@@ -19788,9 +19796,9 @@ pub fn async_strategy_effect_preview_footprint_conflicts_check(
 #export_name("asyncStrategyEffectPreviewIdentities")
 pub fn async_strategy_effect_preview_identities(
   preview_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Array[String] raise AsyncHostFailure {
   match
     @publication.derive_effect_preview_identities(
@@ -19811,9 +19819,9 @@ pub fn async_strategy_effect_preview_identities(
 #export_name("asyncStrategyEffectPreviewRowIdentities")
 pub fn async_strategy_effect_preview_row_identities(
   preview_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Array[Array[String]] raise AsyncHostFailure {
   match
     @publication.derive_effect_preview_row_identities(
@@ -19832,9 +19840,9 @@ pub fn async_strategy_effect_preview_apply_identity_admit(
   expected_authoring_context_cid : String,
   scope : @effect.LogicalRequestScope,
   expected_keys : Array[Array[@effect.EffectDispatchKey]],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> String raise AsyncHostFailure {
   match
     @effect.admit_effect_preview_apply_identity(
@@ -19907,9 +19915,9 @@ pub fn async_strategy_effect_preview_apply_identity(
   expected_authoring_context_cid : String,
   scope : @effect.LogicalRequestScope,
   expected_keys : Array[Array[@effect.EffectDispatchKey]],
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.EffectPreviewIdentity raise AsyncHostFailure {
   match
     @effect.admit_effect_preview_apply_identity(
@@ -19929,8 +19937,8 @@ pub fn async_strategy_effect_preview_target_guards_check(
   preview : @publication.EffectPreviewIdentity,
   row_preview_cids : Array[String],
   version_cids : Array[String],
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Bool raise AsyncHostFailure {
   if max_rows < 0 ||
     row_preview_cids.length() != version_cids.length() ||
@@ -19957,15 +19965,15 @@ pub fn async_strategy_effect_preview_target_guards_check(
 #export_name("asyncStrategyEffectCollectionBatchAdmit")
 pub fn async_strategy_effect_collection_batch_admit(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  first_row : Int,
+  member_index : Int32,
+  first_row : Int32,
   effect_kind : String,
   scope : @effect.LogicalRequestScope,
   row_cids : Array[String],
   locators : Array[@effect.LogicalItemLocator],
   keys : Array[@effect.EffectDispatchKey],
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Bool raise AsyncHostFailure {
   match
     @effect.admit_effect_collection_batch(
@@ -19981,8 +19989,8 @@ pub fn async_strategy_effect_collection_batch_admit(
 #export_name("asyncStrategyEffectMemberRowAdmit")
 pub fn async_strategy_effect_member_row_admit(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   effect_kind : String,
   scope : @effect.LogicalRequestScope,
   row_cid : String,
@@ -20002,7 +20010,7 @@ pub fn async_strategy_effect_member_row_admit(
 #export_name("asyncStrategyEffectPreviewMemberKind")
 pub fn async_strategy_effect_preview_member_kind(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
 ) -> String? {
   @publication.effect_preview_member_kind(preview, member_index)
 }
@@ -20011,8 +20019,8 @@ pub fn async_strategy_effect_preview_member_kind(
 #export_name("asyncStrategyEffectPreviewOrderedRowCid")
 pub fn async_strategy_effect_preview_ordered_row_cid(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
 ) -> String? {
   @publication.effect_preview_ordered_row_identity(
     preview, member_index, row_index,
@@ -20028,8 +20036,8 @@ pub fn async_strategy_effect_recovery_bindings(
   scope : @effect.LogicalRequestScope,
   program_id : String,
   node_id : String,
-  max_rows : Int,
-  max_work : Int,
+  max_rows : Int32,
+  max_work : Int32,
 ) -> Array[Array[@effect.EffectRecoveryBinding]] raise AsyncHostFailure {
   match
     @effect.prepare_effect_recovery_bindings(
@@ -20053,7 +20061,7 @@ pub fn async_strategy_effect_recovery_binding_locator_cid(
 pub fn async_strategy_effect_recover_claims_from_heads(
   bindings : Array[Array[@effect.EffectRecoveryBinding]],
   heads : Array[Array[@effect.EffectLedgerEntry?]],
-  max_rows : Int,
+  max_rows : Int32,
 ) -> Array[Array[@effect.EffectRecoveredClaim]] raise AsyncHostFailure {
   match @effect.recover_effect_claims_from_heads(bindings, heads, max_rows) {
     Ok(value) => value
@@ -20113,17 +20121,17 @@ pub fn async_strategy_effect_recovered_claim_canonical_request_cid(
 #export_name("asyncStrategyIssueEffectRowOutcomeReceipt")
 pub fn async_strategy_issue_effect_row_outcome_receipt(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   credential_use_cid : String,
   response_bytes : Bytes,
-  http_status_code : Int,
+  http_status_code : Int32,
   outcome_wire : String,
-  max_response_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_response_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_effect_row_outcome_receipt(
@@ -20142,8 +20150,8 @@ pub fn async_strategy_admit_effect_saved_response_evidence(
   dispatch_entry_cids : Array[String],
   credential_use_cid : String,
   response_bytes : Bytes,
-  http_status_code : Int,
-  max_response_bytes : Int,
+  http_status_code : Int32,
+  max_response_bytes : Int32,
 ) -> @publication.EffectSavedResponseEvidence raise AsyncHostFailure {
   match
     @publication.admit_effect_saved_response_evidence(
@@ -20159,14 +20167,14 @@ pub fn async_strategy_admit_effect_saved_response_evidence(
 #export_name("asyncStrategyIssueEffectRowOutcomeReceiptFromResponse")
 pub fn async_strategy_issue_effect_row_outcome_receipt_from_response(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   response : @publication.EffectSavedResponseEvidence,
   outcome_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.issue_effect_row_outcome_receipt_from_response(
@@ -20182,17 +20190,17 @@ pub fn async_strategy_issue_effect_row_outcome_receipt_from_response(
 #export_name("asyncStrategyAdmitEffectRowOutcomeReceipt")
 pub fn async_strategy_admit_effect_row_outcome_receipt(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   credential_use_cid : String,
   response_bytes : Bytes,
-  http_status_code : Int,
+  http_status_code : Int32,
   receipt_wire : String,
-  max_response_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_response_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.admit_effect_row_outcome_receipt(
@@ -20209,14 +20217,14 @@ pub fn async_strategy_admit_effect_row_outcome_receipt(
 #export_name("asyncStrategyAdmitEffectRowOutcomeReceiptFromResponse")
 pub fn async_strategy_admit_effect_row_outcome_receipt_from_response(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   dispatch_entry_cid : String,
   response : @publication.EffectSavedResponseEvidence,
   receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   match
     @publication.admit_effect_row_outcome_receipt_from_response(
@@ -20240,8 +20248,8 @@ pub fn async_strategy_effect_row_outcome_receipt_terminal_state(
 #export_name("asyncStrategyIssueEffectRowReceiptTerminalEntry")
 pub fn async_strategy_issue_effect_row_receipt_terminal_entry(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   scope : @effect.LogicalRequestScope,
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
@@ -20251,12 +20259,12 @@ pub fn async_strategy_issue_effect_row_receipt_terminal_entry(
   dispatch_entry_cid : String,
   credential_use_cid : String,
   response_bytes : Bytes,
-  http_status_code : Int,
+  http_status_code : Int32,
   receipt_wire : String,
-  max_response_bytes : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_response_bytes : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @effect.EffectLedgerEntry raise AsyncHostFailure {
   match
     @effect.issue_effect_row_receipt_terminal_entry(
@@ -20273,8 +20281,8 @@ pub fn async_strategy_issue_effect_row_receipt_terminal_entry(
 #export_name("asyncStrategyIssueEffectRowReceiptTerminalEntryFromResponse")
 pub fn async_strategy_issue_effect_row_receipt_terminal_entry_from_response(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
-  row_index : Int,
+  member_index : Int32,
+  row_index : Int32,
   scope : @effect.LogicalRequestScope,
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
@@ -20284,9 +20292,9 @@ pub fn async_strategy_issue_effect_row_receipt_terminal_entry_from_response(
   dispatch_entry_cid : String,
   response : @publication.EffectSavedResponseEvidence,
   receipt_wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @effect.EffectLedgerEntry raise AsyncHostFailure {
   match
     @effect.issue_effect_row_receipt_terminal_entry_from_response(
@@ -20303,7 +20311,7 @@ pub fn async_strategy_issue_effect_row_receipt_terminal_entry_from_response(
 #export_name("asyncStrategyCheckEffectMemberReceiptRowPartitionEvidence")
 pub fn async_strategy_check_effect_member_receipt_row_partition_evidence(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   scopes : Array[@effect.LogicalRequestScope],
   locators : Array[@effect.LogicalItemLocator],
   keys : Array[@effect.EffectDispatchKey],
@@ -20312,10 +20320,10 @@ pub fn async_strategy_check_effect_member_receipt_row_partition_evidence(
   active_owners : Array[Bool],
   terminal_receipt_wires : Array[String?],
   member_receipt_wire : String,
-  max_rows : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_rows : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> Bool raise AsyncHostFailure {
   let terminal_receipts : Array[@publication.PublicationContract?] = []
   for wire in terminal_receipt_wires {
@@ -20346,7 +20354,7 @@ pub fn async_strategy_check_effect_member_receipt_row_partition_evidence(
 #export_name("asyncStrategyIssueEffectMemberReceiptFromRowPartition")
 pub fn async_strategy_issue_effect_member_receipt_from_row_partition(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   scopes : Array[@effect.LogicalRequestScope],
   locators : Array[@effect.LogicalItemLocator],
   keys : Array[@effect.EffectDispatchKey],
@@ -20354,10 +20362,10 @@ pub fn async_strategy_issue_effect_member_receipt_from_row_partition(
   heads : Array[@effect.EffectLedgerEntry?],
   active_owners : Array[Bool],
   terminal_receipt_wires : Array[String?],
-  max_rows : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_rows : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   let terminal_receipts : Array[@publication.PublicationContract?] = []
   for wire in terminal_receipt_wires {
@@ -20390,7 +20398,7 @@ pub fn async_strategy_issue_effect_member_receipt_from_row_partition(
 #export_name("asyncStrategyCheckEffectMemberReceiptRowPartitionEvidenceFunded")
 pub fn async_strategy_check_effect_member_receipt_row_partition_evidence_funded(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   scopes : Array[@effect.LogicalRequestScope],
   locators : Array[@effect.LogicalItemLocator],
   keys : Array[@effect.EffectDispatchKey],
@@ -20399,13 +20407,13 @@ pub fn async_strategy_check_effect_member_receipt_row_partition_evidence_funded(
   active_owners : Array[Bool],
   terminal_receipt_wires : Array[String?],
   member_receipt_wire : String,
-  max_rows : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  member_wire_bytes : Int,
-  member_nodes : Int,
-  member_depth : Int,
+  max_rows : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  member_wire_bytes : Int32,
+  member_nodes : Int32,
+  member_depth : Int32,
 ) -> Bool raise AsyncHostFailure {
   let terminal_receipts : Array[@publication.PublicationContract?] = []
   for wire in terminal_receipt_wires {
@@ -20436,7 +20444,7 @@ pub fn async_strategy_check_effect_member_receipt_row_partition_evidence_funded(
 #export_name("asyncStrategyIssueEffectMemberReceiptFromRowPartitionFunded")
 pub fn async_strategy_issue_effect_member_receipt_from_row_partition_funded(
   preview : @publication.EffectPreviewIdentity,
-  member_index : Int,
+  member_index : Int32,
   scopes : Array[@effect.LogicalRequestScope],
   locators : Array[@effect.LogicalItemLocator],
   keys : Array[@effect.EffectDispatchKey],
@@ -20444,13 +20452,13 @@ pub fn async_strategy_issue_effect_member_receipt_from_row_partition_funded(
   heads : Array[@effect.EffectLedgerEntry?],
   active_owners : Array[Bool],
   terminal_receipt_wires : Array[String?],
-  max_rows : Int,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
-  member_wire_bytes : Int,
-  member_nodes : Int,
-  member_depth : Int,
+  max_rows : Int32,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  member_wire_bytes : Int32,
+  member_nodes : Int32,
+  member_depth : Int32,
 ) -> @publication.PublicationContract raise AsyncHostFailure {
   let terminal_receipts : Array[@publication.PublicationContract?] = []
   for wire in terminal_receipt_wires {
@@ -20480,7 +20488,7 @@ pub fn async_strategy_issue_effect_member_receipt_from_row_partition_funded(
 #export_name("asyncStrategyEffectSetFrontierOutcome")
 pub fn async_strategy_effect_set_frontier_outcome(
   frontier : @effect.EffectSetFrontier,
-) -> Int {
+) -> Int32 {
   @effect.effect_set_frontier_outcome_code(frontier)
 }
 
@@ -20488,7 +20496,7 @@ pub fn async_strategy_effect_set_frontier_outcome(
 #export_name("asyncStrategyEffectSetFrontierReadyCount")
 pub fn async_strategy_effect_set_frontier_ready_count(
   frontier : @effect.EffectSetFrontier,
-) -> Int {
+) -> Int32 {
   @effect.effect_set_frontier_ready_count(frontier)
 }
 
@@ -20496,8 +20504,8 @@ pub fn async_strategy_effect_set_frontier_ready_count(
 #export_name("asyncStrategyEffectSetFrontierReadyMember")
 pub fn async_strategy_effect_set_frontier_ready_member(
   frontier : @effect.EffectSetFrontier,
-  index : Int,
-) -> Int {
+  index : Int32,
+) -> Int32 {
   @effect.effect_set_frontier_ready_member(frontier, index)
 }
 
@@ -20505,8 +20513,8 @@ pub fn async_strategy_effect_set_frontier_ready_member(
 #export_name("asyncStrategyEffectSetFrontierReadyRow")
 pub fn async_strategy_effect_set_frontier_ready_row(
   frontier : @effect.EffectSetFrontier,
-  index : Int,
-) -> Int {
+  index : Int32,
+) -> Int32 {
   @effect.effect_set_frontier_ready_row(frontier, index)
 }
 
@@ -20514,9 +20522,9 @@ pub fn async_strategy_effect_set_frontier_ready_row(
 #export_name("asyncStrategyEffectAdmitLedgerEntry")
 pub fn async_strategy_effect_admit_ledger_entry(
   wire : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @effect.EffectLedgerEntry raise AsyncHostFailure {
   match
     @effect.admit_effect_ledger_entry(
@@ -20548,7 +20556,7 @@ pub fn async_strategy_effect_ledger_entry_cid(
 #export_name("asyncStrategyEffectLedgerEntryStateCode")
 pub fn async_strategy_effect_ledger_entry_state_code(
   entry : @effect.EffectLedgerEntry,
-) -> Int {
+) -> Int32 {
   @effect.effect_ledger_entry_state_code(entry)
 }
 
@@ -20629,9 +20637,9 @@ pub fn async_strategy_effect_ledger_basis(
 #export_name("asyncStrategyEffectIssuePreparedLedgerEntry")
 pub fn async_strategy_effect_issue_prepared_ledger_entry(
   basis : @effect.EffectLedgerBasis,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @effect.EffectLedgerEntry raise AsyncHostFailure {
   match
     @effect.issue_prepared_effect_ledger_entry(
@@ -20648,9 +20656,9 @@ pub fn async_strategy_effect_issue_next_ledger_entry(
   prior : @effect.EffectLedgerEntry,
   next_state : String,
   outcome_receipt_cid : String,
-  max_wire_bytes : Int,
-  max_nodes : Int,
-  max_depth : Int,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
 ) -> @effect.EffectLedgerEntry raise AsyncHostFailure {
   let outcome = if outcome_receipt_cid.is_empty() {
     None
@@ -20718,9 +20726,9 @@ pub fn reference_compute_dispatch(
 #export_name("asyncStrategyModule_reference_compute_ManagedDispatch")
 pub fn reference_compute_managed_dispatch(
   setup : @probe.ConfiguredComputeHost[@strategy.RunIssue],
-  completed : Array[@execution.ManagedCompletedOutput[Int]],
+  completed : Array[@execution.ManagedCompletedOutput[Int32]],
   output_file_bytes : Int64,
-) -> @numeric_driver.NumericManagedDispatchConfiguration[Int]? raise AsyncHostFailure {
+) -> @numeric_driver.NumericManagedDispatchConfiguration[Int32]? raise AsyncHostFailure {
   let obligations = match
     @strategy.captured_next_managed_obligations(
       @host_driver.dispatch_driver_run(@probe.configured_host_driver(setup)),
@@ -20747,7 +20755,7 @@ pub fn reference_compute_managed_dispatch(
 ///|
 #export_name("asyncStrategyModule_reference_compute_ManagedDuration")
 pub fn reference_compute_managed_duration(
-  setup : @numeric_driver.NumericManagedDispatchConfiguration[Int],
+  setup : @numeric_driver.NumericManagedDispatchConfiguration[Int32],
 ) -> Int64? {
   @numeric_driver.numeric_managed_dispatch_duration(setup)
 }
@@ -20755,7 +20763,7 @@ pub fn reference_compute_managed_duration(
 ///|
 #export_name("asyncStrategyModule_reference_compute_ManagedCapacity")
 pub fn reference_compute_managed_capacity(
-  setup : @numeric_driver.NumericManagedDispatchConfiguration[Int],
+  setup : @numeric_driver.NumericManagedDispatchConfiguration[Int32],
 ) -> (Int64, Int64)? {
   @numeric_driver.numeric_managed_dispatch_site_capacity(setup)
 }
@@ -20763,8 +20771,8 @@ pub fn reference_compute_managed_capacity(
 ///|
 #export_name("asyncStrategyModule_reference_compute_ManagedStart")
 pub fn reference_compute_managed_start(
-  setup : @numeric_driver.NumericManagedDispatchConfiguration[Int],
-) -> @numeric_driver.NumericManagedDispatchOperations[Int] raise AsyncHostFailure {
+  setup : @numeric_driver.NumericManagedDispatchConfiguration[Int32],
+) -> @numeric_driver.NumericManagedDispatchOperations[Int32] raise AsyncHostFailure {
   match @numeric_driver.start_numeric_managed_dispatch_node(setup) {
     Ok(value) => value
     Err(issue) => raise ReferenceComputeManagedStart(issue)
@@ -20944,8 +20952,8 @@ pub fn workers_finite_compile(
   prepared : @publication_host.PreparedClientProgram,
   manifests : @publication_host.ClientCompilationManifests,
   sequence : @lower.SequenceLimits,
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
 ) -> @publication_host.ClientValuesCompilation raise WorkersFiniteFailure {
   workers_finite_profile(prepared)
   match
@@ -20968,8 +20976,8 @@ pub fn workers_finite_admit_materials(
   operations : @context.PureOperationProfiles,
   manifests : @publication_host.ClientCompilationManifests,
   sequence : @lower.SequenceLimits,
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
   numeric_profile_cid : String?,
 ) -> (
   @publication_host.PreparedClientProgram,
@@ -21055,8 +21063,8 @@ pub fn workers_finite_open(
   ledger : @resources.Ledger,
   search : @strategy.SearchLimits,
   milliseconds : Int64,
-  max_work : Int,
-  max_entries : Int,
+  max_work : Int32,
+  max_entries : Int32,
   fragment : @execution.FragmentContract?,
   ordered : @execution.RegisteredOrderedContract?,
   fragment_limits : @execution.SequenceFragmentLimits?,
@@ -21602,7 +21610,7 @@ pub fn execution_authorization_decision_json(
 #export_name("strategyHostAuthorizeActivation")
 pub fn strategy_host_authorize_activation(
   host : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  task : Int,
+  task : Int32,
   decision : AuthorizationDecision,
 ) -> Bool {
   guard decision.action is Some(action) else { return false }

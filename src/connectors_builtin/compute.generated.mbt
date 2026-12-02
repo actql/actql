@@ -5,18 +5,18 @@
 /// remain absent; registration/ownership checks use the shared SDK.
 pub fn[E] assemble_compute_contributions(
   registry : @connector.CapabilityRegistry,
-  max_entries : Int,
-  with_duckdb? : (
+  max_entries : Int32,
+  with_duckdb~ : (
     @binding3.DuckDBDispatchModule,
     (@binding3.DuckDBDispatchIssue) -> E,
     (@binding3.DuckDBEstimateIssue) -> E,
   )? = None,
-  with_local? : (
+  with_local~ : (
     @binding4.LocalDispatchModule,
     (@binding4.LocalDispatchIssue) -> E,
     (@binding4.LocalEstimateIssue) -> E,
   )? = None,
-  with_reference_compute? : (
+  with_reference_compute~ : (
     @binding5.NumericComputeContribution,
     (@binding6.RunIssue) -> E,
     (@binding6.RunIssue) -> E,
@@ -111,19 +111,19 @@ struct ConfiguredComputeModules[E] {
 pub fn[E] assemble_configured_compute_modules(
   driver : @host.DispatchDriver,
   registry : @connector.CapabilityRegistry,
-  max_entries : Int,
+  max_entries : Int32,
   installation_issue : (@connector.CapabilityInstallationIssue) -> E,
-  with_duckdb? : (
+  with_duckdb~ : (
     @binding3.DuckDBDispatchModule,
     (@binding3.DuckDBDispatchIssue) -> E,
     (@binding3.DuckDBEstimateIssue) -> E,
   )? = None,
-  with_local? : (
+  with_local~ : (
     @binding4.LocalDispatchModule,
     (@binding4.LocalDispatchIssue) -> E,
     (@binding4.LocalEstimateIssue) -> E,
   )? = None,
-  with_reference_compute? : (
+  with_reference_compute~ : (
     @binding5.NumericComputeContribution,
     (@binding6.RunIssue) -> E,
     (@binding6.RunIssue) -> E,
@@ -178,21 +178,21 @@ pub fn[E] assemble_configured_compute_modules(
 pub fn[E] configure_compute_modules(
   driver : @host.DispatchDriver,
   registry : @connector.CapabilityRegistry,
-  max_entries : Int,
+  max_entries : Int32,
   installation_issue : (@connector.CapabilityInstallationIssue) -> E,
-  with_duckdb? : (
+  with_duckdb~ : (
     @connector.CapabilityRegistration,
     @binding3.DuckDBComputeConfiguration,
     (@binding3.DuckDBDispatchIssue) -> E,
     (@binding3.DuckDBEstimateIssue) -> E,
   )? = None,
-  with_local? : (
+  with_local~ : (
     @connector.CapabilityRegistration,
     @binding4.LocalComputeConfiguration,
     (@binding4.LocalDispatchIssue) -> E,
     (@binding4.LocalEstimateIssue) -> E,
   )? = None,
-  with_reference_compute? : (
+  with_reference_compute~ : (
     @connector.CapabilityRegistration,
     @binding5.NumericComputeConfiguration,
     (@binding6.RunIssue) -> E,
@@ -384,11 +384,11 @@ pub fn[C, E] dispatch_reference_compute_with_completion_admission(
 /// Prepare one managed task through the configured implementation.
 pub fn[E] dispatch_managed_duckdb(
   value : ConfiguredComputeModules[E],
-  completed : Array[@execution.ManagedCompletedOutput[Int]],
+  completed : Array[@execution.ManagedCompletedOutput[Int32]],
   obligations : @execution.ManagedObligations,
   output_file_bytes : Int64,
 ) -> Result[
-  @binding3.ManagedStrategyComputeHostConfiguration[Int]?,
+  @binding3.ManagedStrategyComputeHostConfiguration[Int32]?,
   ConfiguredDispatchIssue[E],
 ] {
   match value.installed_duckdb {
@@ -404,11 +404,11 @@ pub fn[E] dispatch_managed_duckdb(
 /// Prepare one managed task through the configured implementation.
 pub fn[E] dispatch_managed_local(
   value : ConfiguredComputeModules[E],
-  completed : Array[@execution.ManagedCompletedOutput[Int]],
+  completed : Array[@execution.ManagedCompletedOutput[Int32]],
   obligations : @execution.ManagedObligations,
   output_file_bytes : Int64,
 ) -> Result[
-  @binding4.LocalManagedDispatchConfiguration[Int]?,
+  @binding4.LocalManagedDispatchConfiguration[Int32]?,
   ConfiguredDispatchIssue[E],
 ] {
   match value.installed_local {
@@ -424,11 +424,11 @@ pub fn[E] dispatch_managed_local(
 /// Prepare one managed task through the configured implementation.
 pub fn[E] dispatch_managed_reference_compute(
   value : ConfiguredComputeModules[E],
-  completed : Array[@execution.ManagedCompletedOutput[Int]],
+  completed : Array[@execution.ManagedCompletedOutput[Int32]],
   obligations : @execution.ManagedObligations,
   output_file_bytes : Int64,
 ) -> Result[
-  @binding5.NumericManagedDispatchConfiguration[Int]?,
+  @binding5.NumericManagedDispatchConfiguration[Int32]?,
   ConfiguredDispatchIssue[E],
 ] {
   match value.installed_reference_compute {
@@ -453,7 +453,7 @@ pub fn[E] install_configured_estimate_policy(
 }
 
 ///|
-pub fn duckdb_estimate_work_slots() -> Int {
+pub fn duckdb_estimate_work_slots() -> Int32 {
   @binding3.duckdb_dispatch_work_slots()
 }
 
@@ -480,7 +480,7 @@ pub fn[E] prepare_duckdb_estimate_policy(
 }
 
 ///|
-pub fn duckdb_resource_work_slots() -> Int {
+pub fn duckdb_resource_work_slots() -> Int32 {
   @binding3.duckdb_dispatch_work_slots()
 }
 
@@ -508,7 +508,7 @@ pub fn[E] prepare_duckdb_resource_policy(
 }
 
 ///|
-pub fn local_estimate_work_slots() -> Int {
+pub fn local_estimate_work_slots() -> Int32 {
   @binding4.local_dispatch_work_slots()
 }
 
@@ -547,9 +547,9 @@ pub fn[E] open_configured_compute_host(
   modules : ConfiguredComputeModules[E],
   registry : @connector.CapabilityRegistry,
   capacity : @connector.FixedComputeCapacity,
-  max_entries : Int,
-  max_name_bytes : Int,
-  max_implementations : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  max_implementations : Int32,
 ) -> Result[ConfiguredComputeHost[E], @host.ComputeHostIssue[E]] {
   @host.open_compute_host(
     modules.driver,

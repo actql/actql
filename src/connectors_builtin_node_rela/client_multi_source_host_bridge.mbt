@@ -114,7 +114,7 @@ pub fn client_program_prepare_multi_captured_effect_installed_ledger(
 #export_name("clientProgramMultiCapturedLedgerUsage")
 pub fn client_program_multi_captured_ledger_usage(
   ledger : @resources.Ledger,
-) -> Array[Int64] {
+) -> FixedArray[Int64] {
   @resources.ledger_usage_values(@resources.ledger_usage(ledger))
 }
 

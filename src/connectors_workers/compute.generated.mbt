@@ -5,8 +5,8 @@
 /// remain absent; registration/ownership checks use the shared SDK.
 pub fn[E] assemble_compute_contributions(
   registry : @connector.CapabilityRegistry,
-  max_entries : Int,
-  with_local? : (
+  max_entries : Int32,
+  with_local~ : (
     @binding3.LocalDispatchModule,
     (@binding3.LocalDispatchIssue) -> E,
     (@binding3.LocalEstimateIssue) -> E,
@@ -65,9 +65,9 @@ struct ConfiguredComputeModules[E] {
 pub fn[E] assemble_configured_compute_modules(
   driver : @host.DispatchDriver,
   registry : @connector.CapabilityRegistry,
-  max_entries : Int,
+  max_entries : Int32,
   installation_issue : (@connector.CapabilityInstallationIssue) -> E,
-  with_local? : (
+  with_local~ : (
     @binding3.LocalDispatchModule,
     (@binding3.LocalDispatchIssue) -> E,
     (@binding3.LocalEstimateIssue) -> E,
@@ -94,9 +94,9 @@ pub fn[E] assemble_configured_compute_modules(
 pub fn[E] configure_compute_modules(
   driver : @host.DispatchDriver,
   registry : @connector.CapabilityRegistry,
-  max_entries : Int,
+  max_entries : Int32,
   installation_issue : (@connector.CapabilityInstallationIssue) -> E,
-  with_local? : (
+  with_local~ : (
     @connector.CapabilityRegistration,
     @binding3.LocalComputeConfiguration,
     (@binding3.LocalDispatchIssue) -> E,
@@ -186,11 +186,11 @@ pub fn[C, E] dispatch_local(
 /// Prepare one managed task through the configured implementation.
 pub fn[E] dispatch_managed_local(
   value : ConfiguredComputeModules[E],
-  completed : Array[@execution.ManagedCompletedOutput[Int]],
+  completed : Array[@execution.ManagedCompletedOutput[Int32]],
   obligations : @execution.ManagedObligations,
   output_file_bytes : Int64,
 ) -> Result[
-  @binding3.LocalManagedDispatchConfiguration[Int]?,
+  @binding3.LocalManagedDispatchConfiguration[Int32]?,
   ConfiguredDispatchIssue[E],
 ] {
   match value.installed_local {
@@ -215,7 +215,7 @@ pub fn[E] install_configured_estimate_policy(
 }
 
 ///|
-pub fn local_estimate_work_slots() -> Int {
+pub fn local_estimate_work_slots() -> Int32 {
   @binding3.local_dispatch_work_slots()
 }
 
@@ -254,9 +254,9 @@ pub fn[E] open_configured_compute_host(
   modules : ConfiguredComputeModules[E],
   registry : @connector.CapabilityRegistry,
   capacity : @connector.FixedComputeCapacity,
-  max_entries : Int,
-  max_name_bytes : Int,
-  max_implementations : Int,
+  max_entries : Int32,
+  max_name_bytes : Int32,
+  max_implementations : Int32,
 ) -> Result[ConfiguredComputeHost[E], @host.ComputeHostIssue[E]] {
   @host.open_compute_host(
     modules.driver,
