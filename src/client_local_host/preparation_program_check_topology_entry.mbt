@@ -34,9 +34,14 @@ pub fn[I, P] prepare_program_check_source_topology_entry(
     return Err(WrongPhase)
   }
   owner.busy = true
-  let result = prepare_program_check_source_topology_entry_owned(
-    owner, input, context,
-  )
+  let result = try {
+    prepare_program_check_source_topology_entry_owned(
+      owner, input, context,
+    )
+    Ok(())
+  } catch {
+    issue => Err(issue)
+  }
   owner.busy = false
   result
 }
@@ -46,16 +51,14 @@ fn[I, P] prepare_program_check_source_topology_entry_owned(
   owner : ClientProgramCheckPreparation[I, P],
   input : I,
   context : @context.SourceViewContextInput,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   grow_program_check_source_body(
     owner, input, program_topology_entry_peak_bytes,
-  ) catch {
-    issue => return Err(issue)
-  }
+  )
   guard @context.sourceview_context_topology_entry_work_bound(context)
     is Some(bound) else {
     owner.phase = Failed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   let work = match
     @resources.begin_preparation_phase_work64(
@@ -66,7 +69,7 @@ fn[I, P] prepare_program_check_source_topology_entry_owned(
     ) {
     Err(issue) => {
       owner.phase = Failed
-      return Err(Work(issue))
+      raise Work(issue)
     }
     Ok(work) => work
   }
@@ -76,20 +79,17 @@ fn[I, P] prepare_program_check_source_topology_entry_owned(
       // No complete nested Usage is invented. The original failed entrance
       // stays in this Context until clear; its work receipt remains pending.
       owner.phase = SourceTopologyEntryFailed
-      return Err(TopologyEntry(issue))
+      raise TopologyEntry(issue)
     }
     Ok(read) => read
   }
   guard @stage_results.local_program_read_owned_work(read) is Some(spent) else {
     owner.phase = SourceTopologyEntryFailed
-    return Err(WrongPhase)
+    raise WrongPhase
   }
-  finish_program_check_source_work(owner, work, spent) catch {
-    issue => return Err(issue)
-  }
+  finish_program_check_source_work(owner, work, spent)
   owner.environment_scratch = Some(program_context_input_driver_bytes)
   owner.phase = SourceTopologyEntryPrepared
-  Ok(())
 }
 
 ///|
