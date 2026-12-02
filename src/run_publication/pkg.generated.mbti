@@ -91,6 +91,8 @@ pub fn admit_effect_saved_response_evidence(Array[String], String, Bytes, Int32,
 
 pub fn admit_effect_set_apply_receipt_evidence(EffectPreviewIdentity, String, Array[String], Int32, Int32, Int32) -> Result[EffectSetApplyReceiptEvidence, EffectSetApplyReceiptBindingIssue]
 
+pub fn admit_effect_set_apply_receipt_evidence_view(EffectPreviewIdentity, String, ArrayView[String], Int32, Int32, Int32) -> Result[EffectSetApplyReceiptEvidence, EffectSetApplyReceiptBindingIssue]
+
 pub fn admit_effect_set_apply_receipt_references(EffectPreviewIdentity, String, Array[String], Int32, Int32, Int32) -> Result[PublicationContract, EffectSetApplyReceiptBindingIssue]
 
 pub fn admit_effectful_final_receipt_references(PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Array[String], String, Int32, Int32, Int32, prepared_capture? : PreparedCapturedEffectRun?) -> Result[PublicationContract, EffectfulFinalReferenceIssue]

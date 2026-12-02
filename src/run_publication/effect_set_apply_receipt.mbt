@@ -251,6 +251,25 @@ pub fn admit_effect_set_apply_receipt_evidence(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[EffectSetApplyReceiptEvidence, EffectSetApplyReceiptBindingIssue] {
+  admit_effect_set_apply_receipt_evidence_view(
+    preview,
+    set_wire,
+    member_receipt_wires[:],
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn admit_effect_set_apply_receipt_evidence_view(
+  preview : EffectPreviewIdentity,
+  set_wire : String,
+  member_receipt_wires : ArrayView[String],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[EffectSetApplyReceiptEvidence, EffectSetApplyReceiptBindingIssue] {
   let count = effect_preview_member_count(preview)
   if member_receipt_wires.length() != count {
     return Err(MemberCountMismatch)

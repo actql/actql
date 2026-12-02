@@ -1296,16 +1296,21 @@ pub fn strategy_issue_effect_set_apply_receipt_from_members(
 pub fn strategy_effect_set_receipt_run_disposition(
   preview : @publication.EffectPreviewIdentity,
   set_wire : String,
-  member_wires : Array[String],
+  member_wires : FixedArray[String],
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Int32 raise NodeHostFailure {
   match
-    @publication.effect_set_receipt_run_disposition(
-      preview, set_wire, member_wires, max_wire_bytes, max_nodes, max_depth,
+    @publication.admit_effect_set_apply_receipt_evidence_view(
+      preview,
+      set_wire,
+      member_wires[:],
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
-    Ok(value) => value
+    Ok(value) => @publication.effect_set_apply_receipt_disposition(value)
     Err(_) => raise InvalidCommand
   }
 }
@@ -11811,16 +11816,21 @@ pub fn async_strategy_issue_effect_set_apply_receipt_from_members(
 pub fn async_strategy_effect_set_receipt_run_disposition(
   preview : @publication.EffectPreviewIdentity,
   set_wire : String,
-  member_wires : Array[String],
+  member_wires : FixedArray[String],
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Int32 raise AsyncHostFailure {
   match
-    @publication.effect_set_receipt_run_disposition(
-      preview, set_wire, member_wires, max_wire_bytes, max_nodes, max_depth,
+    @publication.admit_effect_set_apply_receipt_evidence_view(
+      preview,
+      set_wire,
+      member_wires[:],
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
-    Ok(value) => value
+    Ok(value) => @publication.effect_set_apply_receipt_disposition(value)
     Err(_) => raise InvalidCommand
   }
 }

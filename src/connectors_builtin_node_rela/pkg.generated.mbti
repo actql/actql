@@ -3270,7 +3270,7 @@ pub fn strategy_effect_set_frontier_ready_member(@effect_application.EffectSetFr
 
 pub fn strategy_effect_set_frontier_ready_row(@effect_application.EffectSetFrontier, Int32) -> Int32
 
-pub fn strategy_effect_set_receipt_run_disposition(@run_publication.EffectPreviewIdentity, String, Array[String], Int32, Int32, Int32) -> Int32 raise NodeHostFailure
+pub fn strategy_effect_set_receipt_run_disposition(@run_publication.EffectPreviewIdentity, String, FixedArray[String], Int32, Int32, Int32) -> Int32 raise NodeHostFailure
 
 pub fn strategy_effectful_computation_evidence_chain_valid(@run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.EffectPreviewIdentity, Int32, Int32, Int32) -> Bool
 
