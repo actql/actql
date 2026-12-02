@@ -302,12 +302,13 @@ def command_initial_control_header(source: str, destination: Path, entry: str,
 
 
 def local_initial_entry_arguments(parts: list[str], moon_home: Path,
-                                  emission: Path) -> list[str]:
+                                  emission: Path, *, split_core: bool = False) -> list[str]:
     """Validate selected link members without imposing initializer order."""
     runtime = str(moon_home / 'lib/libmoonbitrun.o')
     directory = emission / 'native/release/build/cmd/native_client'
+    archive_name = r'libnative_client\.a' if split_core else r'libnative_client-[0-9a-f]{16}\.a'
     archives = [p for p in parts if Path(p).parent == directory
-                and re.fullmatch(r'libnative_client-[0-9a-f]{16}\.a', Path(p).name)]
+                and re.fullmatch(archive_name, Path(p).name)]
     runtime_members = [str(p if p.is_absolute() else ROOT / p) for p in map(Path, parts)]
     if runtime_members.count(runtime) != 1 or len(archives) != 1:
         raise ValueError('Exact original CLI archive and allocator object are required')
@@ -344,7 +345,8 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
                  bundle_control_header: Path | None = None,
                  local_control_header: Path | None = None,
                  target: str = 'darwin-arm64',
-                 stock_file_control_bytes: int | None = None) -> list[list[str]]:
+                 stock_file_control_bytes: int | None = None,
+                 require_split_core: bool = False) -> list[list[str]]:
     """Keep the actual pinned dry-run closure; reject other targets/entries."""
     entry_package = selected_entry(entry)
     if target not in ('darwin-arm64', 'linux-x64'):
@@ -368,12 +370,25 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
                           and not any(c in str(control_header) for c in '\n\r"\\'))
     if target == 'linux-x64' and entry == LOCAL_ENTRY and not valid_resident_pin:
         raise ValueError('Exact Local CLI source and owned stock-File control header required')
-    core = emission / 'native/release/build' / entry_package / (Path(entry_package).name + '.c')
+    build_directory = emission / 'native/release/build'
+    core = build_directory / entry_package / (Path(entry_package).name + '.c')
+    core_object = core.parent / '__moonbit_link_core__' / core.with_suffix('.o').name
     executable = core.with_suffix('.exe')
+    runtime_archive = build_directory / 'libruntime.a'
+    runtime_objects = {build_directory / f'runtime-{name}.o' for name in RUNTIME_NAMES}
+    moon = str(moon_home / 'bin/moon')
+    utf_objects = {moon_home / 'lib' / name for name in RELEASE_UTF_OBJECTS}
     commands: list[list[str]] = []
     links = finals = providers = source_pins = version_pins = resident_entries = 0
     runtime: set[str] = set()
     modules: set[str] = set()
+    outputs: set[Path] = set()
+    duplicate_outputs = False
+    compiled: set[Path] = set()
+    wrapped_archives: set[Path] = set()
+    archived_objects: set[Path] = set()
+    compile_runtime_objects: set[Path] = set()
+    split_compile = split_final = legacy_archive = False
     for line in output.splitlines():
         parts = shlex.split(line)
         if not parts:
@@ -384,20 +399,33 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
         parts = selected_path_arguments(parts, emission,
                     tuple(p for p in (cc_driver, ar_driver) if p is not None))
         archive_files = None
-        if ar_driver is not None and parts[0] == str(ar_driver):
-            if parts[1:4] == ['-r', '-c', '-s']:
-                archive_files = parts[4:]
-            elif len(parts) >= 4 and parts[1] in ('rcs', 'crs', 'cq', 'qc'):
-                archive_files = parts[2:]
+        wrapped = parts[0] in ('moon', moon) and parts[1:4] == ['tool', 'archive', '--output']
+        archive_command = parts
+        if wrapped:
+            if len(parts) < 10 or parts[5] != '--' or ar_driver is None:
+                raise ValueError('Invalid Moon archive command')
+            archive_command = selected_path_arguments(parts[6:], emission, (ar_driver,))
+            if archive_command[0] != str(ar_driver):
+                raise ValueError('Foreign Moon archive driver')
+            parts = [moon, *parts[1:6], *archive_command]
+        if ar_driver is not None and archive_command[0] == str(ar_driver):
+            if archive_command[1:4] == ['-r', '-c', '-s']:
+                archive_files = archive_command[4:]
+            elif len(archive_command) >= 4 and archive_command[1] in ('rcs', 'crs', 'cq', 'qc'):
+                archive_files = archive_command[2:]
             if archive_files is None or len(archive_files) < 2:
                 raise ValueError('Unexpected original archive operation')
             output_path = Path(archive_files[0])
-        elif '-o' in parts:
+            if wrapped and Path(parts[4]) != output_path:
+                raise ValueError('Moon archive output differs from its original ar output')
+        elif parts.count('-o') == 1 and parts[-1] != '-o':
             output_path = Path(parts[parts.index('-o') + 1])
         else:
             raise ValueError('Missing selected build output')
         if not under(output_path, emission):
             raise ValueError('Build output escapes selected artifact')
+        duplicate_outputs = duplicate_outputs or output_path in outputs
+        outputs.add(output_path)
         if parts[0] == 'moonc':
             if len(parts) < 2 or parts[1] not in ('build-package', 'link-core'):
                 raise ValueError('Unexpected Moon compiler operation')
@@ -415,30 +443,50 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
             parts[0] = str(moon_home / 'bin/moonc')
         elif parts[0] == str(cc_driver or Path('/usr/bin/cc')):
             sources = [p for p in parts[1:] if p.endswith('.c')]
-            if len(sources) != 1:
-                raise ValueError('Each original C step must have one source')
-            source = Path(sources[0])
-            resolved = source if source.is_absolute() else ROOT / source
             final = '-c' not in parts
             if final:
                 finals += 1
-                if source != core:
-                    raise ValueError('Foreign final Core source')
-                if Path(parts[parts.index('-o') + 1]) != executable:
+                if output_path != executable:
                     raise ValueError('Foreign executable output')
+                if sources:
+                    if sources != [str(core)] or split_compile:
+                        raise ValueError('Foreign final Core source')
+                else:
+                    objects = [ROOT / p for p in parts[1:] if p.endswith('.o')]
+                    archives = [ROOT / p for p in parts[1:] if p.endswith('.a')]
+                    selected_archives = {*wrapped_archives, moon_home / 'lib/libbacktrace.a'}
+                    if (not split_compile or runtime_archive not in wrapped_archives
+                            or len(objects) != 2 or set(objects) != {core_object, moon_home / 'lib/libmoonbitrun.o'}
+                            or len(archives) != len(selected_archives) or set(archives) != selected_archives):
+                        raise ValueError('Foreign or incomplete split Core final link')
+                    split_final = True
                 if entry == LOCAL_ENTRY:
-                    parts = local_initial_entry_arguments(parts, moon_home, emission)
+                    parts = local_initial_entry_arguments(parts, moon_home, emission, split_core=split_final)
+                if any(p == '-rdynamic' or 'exported_symbol' in p or 'export-dynamic' in p for p in parts):
+                    raise ValueError('Duplicate or foreign component exports')
                 if entry in (ENTRY, LOCAL_ENTRY, BUNDLE_ENTRY):
                     parts.extend(('-Wl,-exported_symbol,_' if target == 'darwin-arm64'
                                   else '-Wl,--export-dynamic-symbol=') + symbol
                                  for symbol in LOCAL_COMPONENT_PROVIDER_EXPORTS)
-            elif under(resolved, moon_home / 'lib/runtime'):
+            elif len(sources) != 1 or output_path.suffix != '.o':
+                raise ValueError('Each original C compile must have one source and one object')
+            else:
+                compiled.add(output_path)
+            source = Path(sources[0]) if sources else None
+            resolved = source if source is None or source.is_absolute() else ROOT / source
+            if not final and source == core:
+                if split_compile or links != 1 or output_path != core_object:
+                    raise ValueError('Foreign generated Core object')
+                split_compile = True
+            elif not final and under(resolved, moon_home / 'lib/runtime'):
                 if (resolved.parent != moon_home / 'lib/runtime'
                         or source.name not in RUNTIME_ORIGINALS or source.stem in runtime):
                     raise ValueError('Duplicate or foreign runtime source')
                 runtime.add(source.stem)
+                if output_path == build_directory / f'runtime-{source.stem}.o':
+                    compile_runtime_objects.add(output_path)
                 parts[parts.index(sources[0])] = str(allocator / source.name)
-            else:
+            elif not final:
                 # Preserve the actual source, including relative include layout.
                 if not under(resolved, ROOT / 'src'):
                     raise ValueError('Foreign FFI source')
@@ -478,7 +526,26 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
                               '-DACTQL_NATIVE_LINUX_STOCK_FILE_SLOTS=' + str((stock_file_control_bytes - 8) // 24),
                           ]) + ['-I' + str(allocator), '-DACTQL_SCOPED_READ_ALLOCATOR',
                           *(['-DACTQL_RUNTIME_MANAGED_VALUES=1'] if entry == LOCAL_ENTRY else [])]
+        elif wrapped:
+            members = [ROOT / p for p in archive_files[1:]]
+            if len(members) != len(set(members)):
+                raise ValueError('Duplicate Moon archive member')
+            if output_path == runtime_archive:
+                if compile_runtime_objects != runtime_objects or set(members) != runtime_objects | utf_objects:
+                    raise ValueError('Foreign or incomplete Moon runtime archive')
+                owned = runtime_objects
+            else:
+                owned = set(members)
+                if (output_path.name != f'lib{output_path.parent.name}.a'
+                        or any(member.parent != output_path.parent for member in owned)
+                        or not owned <= compiled - runtime_objects - {core_object}):
+                    raise ValueError('Foreign or unproduced Moon FFI archive member')
+            if archived_objects & owned:
+                raise ValueError('Duplicate Moon archive object owner')
+            archived_objects.update(owned)
+            wrapped_archives.add(output_path)
         elif ar_driver is not None and parts[0] == str(ar_driver):
+            legacy_archive = True
             members = [p if p.is_absolute() else ROOT / p for p in map(Path, archive_files)]
             outside = [p for p in members if not under(p, emission)]
             if outside:
@@ -493,6 +560,7 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
                         or len(outside) != len(selected) or set(outside) != selected):
                     raise ValueError('Foreign archive input')
         elif Path(parts[0]).name == 'libtool':
+            legacy_archive = True
             if parts[0] != '/Library/Developer/CommandLineTools/usr/bin/libtool' or '-static' not in parts:
                 raise ValueError('Foreign archive tool')
         else:
@@ -500,6 +568,11 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
         commands.append(parts)
     if (links, finals, providers) != (1, 1, 1) or runtime != RUNTIME_NAMES:
         raise ValueError('Incomplete or duplicated Core/runtime/provider composition')
+    if require_split_core and not split_final:
+        raise ValueError('Pinned Moon requires its split Core and archive composition')
+    if split_compile != split_final or bool(wrapped_archives) != split_final or (
+            split_final and (legacy_archive or archived_objects != compiled - {core_object})):
+        raise ValueError('Incomplete or mixed Moon archive and Core composition')
     if entry in (ENTRY, BUNDLE_ENTRY) and not valid_resident_pin:
         raise ValueError('Exact ' + control_label + ' source and owned initial-control header required')
     if entry == LOCAL_ENTRY and source_pins != 1:
@@ -510,6 +583,8 @@ def commands_for(output: str, moon_home: Path, emission: Path, allocator: Path,
         raise ValueError('Missing or duplicate Native package version stub compilation')
     if 'actql/actql/' + entry_package not in modules:
         raise ValueError('Selected CLI entry is missing')
+    if duplicate_outputs:
+        raise ValueError('Duplicate selected build output')
     return commands
 
 
@@ -653,7 +728,7 @@ def build(source: str, moon_home: Path, clang: Path, sdk: Path,
                             local_control_header=(Path(resident_control['header']['path'])
                                                   if resident_control and entry == LOCAL_ENTRY else None), target=target,
                             stock_file_control_bytes=(resident_control['selected']['stockFileControlBytes']
-                                if target == 'linux-x64' else None))
+                                if target == 'linux-x64' else None), require_split_core=True)
     (destination / 'commands.json').write_text(json.dumps(commands, indent=2) + '\n')
     originals = [selected_path_arguments(
                     [p.replace('$MOON_HOME', str(moon_home)) for p in shlex.split(line)],

@@ -173,6 +173,50 @@ class LocalScopedComposition(unittest.TestCase):
             self.assertEqual(MODULE.canonical_c_arguments([relative]),
                              [str(self.home / 'lib' / member)])
 
+    def test_rc1_split_core_requires_each_original_object_and_archive_once(self):
+        commands = [command.copy() for command in self.commands[:-1]]
+        build = self.emission / 'native/release/build'
+        ar = Path('/owned/bin/ar')
+        core_object = str(self.core.parent / '__moonbit_link_core__' / 'native_client.o')
+        runtime_archive = str(build / 'libruntime.a')
+        runtime_objects = []
+        archives = []
+        for command in commands[3:]:
+            source = Path(command[-1])
+            if command[-1].startswith('$MOON_HOME/lib/runtime/'):
+                command[2] = str(build / f'runtime-{source.stem}.o')
+                runtime_objects.append(command[2])
+            else:
+                package = build / source.parent.relative_to('src')
+                command[2] = str(package / source.with_suffix('.o').name)
+                archive = str(package / f'lib{package.name}.a')
+                archives.append(['moon', 'tool', 'archive', '--output', archive, '--',
+                                 str(ar), '-r', '-c', '-s', archive, command[2]])
+        runtime = ['moon', 'tool', 'archive', '--output', runtime_archive, '--',
+                   str(ar), '-r', '-c', '-s', runtime_archive, *runtime_objects,
+                   *[f'$MOON_HOME/lib/{name}' for name in sorted(MODULE.RELEASE_UTF_OBJECTS)]]
+        final = ['/usr/bin/cc', '-o', str(self.exe), '$MOON_HOME/lib/libmoonbitrun.o', core_object,
+                 runtime_archive, *[archive[4] for archive in archives], '$MOON_HOME/lib/libbacktrace.a', '-lm']
+        generated = ['/usr/bin/cc', '-o', core_object, '-c', str(self.core), '-O2']
+        stable = [*commands, generated, *archives]
+        with self.assertRaisesRegex(ValueError, 'Pinned Moon requires its split Core'):
+            self.plan(require_split_core=True)
+        planned = self.plan([*stable, runtime, final], ar_driver=ar, require_split_core=True)
+        self.assertEqual(planned[-2][0], str(self.home / 'bin/moon'))
+        self.assertIn(core_object, planned[-1])
+        self.assertNotIn(str(self.core), planned[-1])
+        self.assertTrue(all(not any('exported_symbol' in argument for argument in command)
+                            for command in planned[:-1]))
+        for bad_runtime in (runtime[:-1], [*runtime, runtime[-1]],
+                            [*runtime[:-1], '/foreign/simdutf.o'],
+                            [*runtime[:4], '/owned/emission/stale.a', *runtime[5:]]):
+            with self.subTest(runtime=bad_runtime), self.assertRaisesRegex(ValueError, '[Aa]rchive'):
+                self.plan([*stable, bad_runtime, final], ar_driver=ar)
+        for bad_final in ([*final, core_object], [*final, '/owned/emission/stale.a'],
+                          [*final, '-Wl,-exported_symbol,_foreign']):
+            with self.subTest(final=bad_final), self.assertRaisesRegex(ValueError, 'split Core|exports'):
+                self.plan([*stable, runtime, bad_final], ar_driver=ar)
+
     def test_actual_moon_in_checkout_include_keeps_the_exact_original_directory(self):
         relative = ['-I./.toolchains/moonbit-pinned/include', '-c', '-O2',
                     './src/cmd/native_client/command_control_stub.c']
