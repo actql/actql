@@ -60,9 +60,11 @@ fn[I] admit_request_query_acquisition_contracts_for_original(
     raise Preparation(Policy)
   }
   owner.phase = Selecting
-  let reserved = reserve_request_domain_graph_construction(
-    owner, input, prepared, bytes,
-  )
+  let reserved = Ok(
+    reserve_request_domain_graph_construction(owner, input, prepared, bytes),
+  ) catch {
+    issue => Err(issue)
+  }
   // A current callback may retire the original parent. Never revive it by
   // restoring a former phase after the checked grow refused that transition.
   if owner.phase == Selecting {

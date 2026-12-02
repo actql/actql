@@ -53,13 +53,7 @@ fn[I] reserve_request_whole_source_routes(
     raise Preparation(Policy)
   }
   owner.phase = Selecting
-  match
-    reserve_request_domain_graph_construction(
-      owner, input, prepared, additional,
-    ) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  reserve_request_domain_graph_construction(owner, input, prepared, additional)
   let direct = match
     (if phase == ModelPlanReserved || phase is PortableModelMetadataIssued(_) {
       request_model_direct_occurrences_owned(owner, input)
@@ -79,11 +73,7 @@ fn[I] reserve_request_whole_source_routes(
     is Some(bytes) else {
     raise Preparation(Policy)
   }
-  match
-    reserve_request_domain_graph_construction(owner, input, prepared, bytes) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  reserve_request_domain_graph_construction(owner, input, prepared, bytes)
   let sources : Array[@sourceviews.SourceAcquisition] = []
   let mut query_selected = false
   for index in 0..<count {

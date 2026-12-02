@@ -50,11 +50,7 @@ fn[I] reserve_request_selected_whole_source_inputs(
     }
     bytes = next
   }
-  match
-    reserve_request_domain_graph_construction(owner, input, prepared, bytes) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  reserve_request_domain_graph_construction(owner, input, prepared, bytes)
   // Keep the successful extent after the checked grow. Earlier construction
   // backing and pending physical cleanup remain with the same parent.
   owner.program_domain_quote = None
@@ -747,15 +743,12 @@ pub fn[I] reserve_request_whole_file_provider_selection(
   owner.phase = Selecting
   let result : Result[Unit, ClientRequestProgramPlanIssue] = preparation_module_call(
     () => {
-      match
-        reserve_request_domain_graph_construction(owner, input, prepared, bytes) {
-        Err(issue) => Err(issue)
-        Ok(_) => {
-          owner.program_domain_quote = None
-          owner.phase = phase
-          Ok(())
-        }
+      reserve_request_domain_graph_construction(owner, input, prepared, bytes) catch {
+        issue => return Err(issue)
       }
+      owner.program_domain_quote = None
+      owner.phase = phase
+      Ok(())
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
@@ -944,10 +937,8 @@ pub fn[I] reserve_request_model_file_source_inputs(
         is Some(bytes) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_domain_graph_construction(owner, input, prepared, bytes) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_domain_graph_construction(owner, input, prepared, bytes) catch {
+        issue => return Err(issue)
       }
       owner.program_domain_quote = None
       owner.phase = ModelPlanReserved

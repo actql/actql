@@ -9,7 +9,7 @@ fn[I] reserve_request_model_graph_construction(
 ) -> Unit raise ClientRequestProgramPlanIssue {
   match prepared {
     Pure(original) =>
-      reserve_request_domain_graph_construction(owner, input, original, bytes).unwrap_or_error()
+      reserve_request_domain_graph_construction(owner, input, original, bytes)
     Effect(original) => {
       guard bytes >= 0L &&
         owner.phase == Selecting &&

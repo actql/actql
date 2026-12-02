@@ -6,7 +6,7 @@ fn[I] reserve_request_domain_graph_construction(
   input : I,
   prepared : @publication_host.PreparedClientProgram,
   bytes : Int64,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   guard bytes >= 0L &&
     owner.phase == Selecting &&
     owner.input is Some(original) &&
@@ -14,16 +14,16 @@ fn[I] reserve_request_domain_graph_construction(
     owner.compiled_program is Some(body) &&
     physical_equal(body, prepared) &&
     owner.program_capacity is Some(capacity) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(capacity, input) {
-    Err(issue) => return Err(Preparation(Capacity(issue)))
+    Err(issue) => raise Preparation(Capacity(issue))
     Ok(value) => value
   }
   guard @execution.checked_preparation_add_product(r, bytes, 1L) is Some(r) &&
     @execution.checked_preparation_add_product(e, bytes, 1L) is Some(e) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   owner.program_domain_quote = Some((r, e))
   let result = @resources.reserve_working_preparation_phase(
@@ -37,9 +37,12 @@ fn[I] reserve_request_domain_graph_construction(
     owner.program_capacity is Some(original_capacity) &&
     physical_equal(original_capacity, capacity) &&
     owner.program_domain_quote == Some((r, e)) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
-  result.map_err(issue => Preparation(Capacity(issue)))
+  match result {
+    Err(issue) => raise Preparation(Capacity(issue))
+    Ok(_) => ()
+  }
 }
 
 ///|

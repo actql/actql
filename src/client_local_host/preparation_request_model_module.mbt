@@ -300,11 +300,8 @@ fn[I] begin_request_model_module(
   // original variable Plan debit. Never apply that older absolute quote again.
   guard r >= quoted_r && e >= quoted_e else { raise Preparation(Policy) }
   owner.phase = Selecting
-  match
-    reserve_request_domain_graph_construction(owner, input, prepared, bytes) {
-    Err(issue) => raise issue
-    Ok(_) => prepared
-  }
+  reserve_request_domain_graph_construction(owner, input, prepared, bytes)
+  prepared
 }
 
 ///|
@@ -322,13 +319,9 @@ fn[I] request_native_model_protocol_construction_bytes(
   guard owner.program_capacity is Some(capacity) else {
     raise Preparation(ForeignOriginal)
   }
-  match
-    reserve_request_domain_graph_construction(
-      owner, input, prepared, request_model_material_preflight_control_bytes,
-    ) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  reserve_request_domain_graph_construction(
+    owner, input, prepared, request_model_material_preflight_control_bytes,
+  )
   // The checked grow retained its exact absolute target. Read that DATA,
   // not the same current callback again merely to recover the prior debit.
   guard owner.program_domain_quote is Some((quoted_r, quoted_e)) else {
@@ -449,11 +442,7 @@ fn[I] construct_request_model_input(
     is Some(bytes) else {
     raise Preparation(Policy)
   }
-  match
-    reserve_request_domain_graph_construction(owner, input, prepared, bytes) {
-    Err(issue) => raise issue
-    Ok(_) => ()
-  }
+  reserve_request_domain_graph_construction(owner, input, prepared, bytes)
   // The actual Model input and suffix precede their one deferred
   // provider. They replace the legacy early lowering, not its originals.
   let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
@@ -872,10 +861,10 @@ pub fn[I] prepare_request_model_capture_module(
         }
         complete
       }
-      match
-        reserve_request_domain_graph_construction(owner, input, prepared, bytes) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_domain_graph_construction(
+        owner, input, prepared, bytes,
+      ) catch {
+        issue => return Err(issue)
       }
       // Lower the actual Model input once before its provider factory. This
       // pure output coexists with module/configuration and remains on that

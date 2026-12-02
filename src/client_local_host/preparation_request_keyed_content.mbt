@@ -219,10 +219,10 @@ pub fn[I] prepare_request_keyed_content_plan(
         is Some(bytes) else {
         return Err(Preparation(Policy))
       }
-      match
-        reserve_request_domain_graph_construction(owner, input, prepared, bytes) {
-        Err(issue) => return Err(issue)
-        Ok(_) => ()
+      reserve_request_domain_graph_construction(
+        owner, input, prepared, bytes,
+      ) catch {
+        issue => return Err(issue)
       }
       let protocols = match
         @row_source_host.admit_row_acquisition_contracts(
