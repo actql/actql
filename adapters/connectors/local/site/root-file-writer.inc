@@ -57,7 +57,9 @@ static napi_value local_fs_open_bound_writer(napi_env env, napi_callback_info in
     state = local_fs_argument(env, args[4], data);
     if (!state || !state->exclusive_directory || !local_fs_current(state) ||
         state->children == UINT32_MAX || !parent->payload_area ||
-        strcmp(parent->name, "source") || parent->parent != state->parent || parent == state)
+        (strcmp(parent->name, "source") &&
+          (strcmp(parent->name, "account") || strcmp(destination, "account.json"))) ||
+        parent->parent != state->parent || parent == state)
       return unavailable(env, "ForeignLocalFileRoot");
   }
   return local_fs_acquire_writer(env, data, parent, args[0], temporary, destination, maximum, state);

@@ -37,6 +37,53 @@ fn cancellation_response_attempt(
 }
 
 ///|
+fn cancellation_response_record(
+  writer : @encode.Writer,
+  original : ClientCancellationJournalEncoding,
+) -> Unit raise @encode.EncodeFailure {
+  @encode.key(writer, "cancellation")
+  @encode.begin_object(writer)
+  @encode.key(writer, "ref")
+  cancellation_response_reference(writer, original.identity, false)
+  @encode.key(writer, "cancelRef")
+  cancellation_response_reference(writer, original.identity, true)
+  @encode.key(writer, "kind")
+  @encode.string_value(
+    writer,
+    match original.action {
+      AcceptCancellation => "accepted"
+      AlreadyRequested => "already_requested"
+      AlreadyTerminal => "already_terminal"
+    },
+  )
+  @encode.key(writer, "revision")
+  @encode.number_value(writer, original.observed_revision.to_double())
+  @encode.end_object(writer)
+}
+
+///|
+/// The existing immutable cancellation lookup returns only its retained record.
+pub fn client_cancellation_lookup_wire(
+  original : ClientCancellationJournalEncoding,
+) -> String? {
+  guard original.observed_revision >= 0L &&
+    original.observed_revision <= 2147483647L else {
+    return None
+  }
+  let writer = @encode.writer(8192, 40, 5) catch { _ => return None }
+  try {
+    @encode.begin_object(writer)
+    @encode.key(writer, "kind")
+    @encode.string_value(writer, "found")
+    cancellation_response_record(writer, original)
+    @encode.end_object(writer)
+    Some(@encode.finish(writer))
+  } catch {
+    _ => None
+  }
+}
+
+///|
 /// Match the existing Host attempt envelope. Replaying an accepted original
 /// remains accepted; it never becomes another recorded operation or stop.
 pub fn client_cancellation_attempt_wire(
@@ -73,24 +120,7 @@ pub fn client_cancellation_attempt_wire(
       },
     )
     cancellation_response_attempt(writer, attempt_id)
-    @encode.key(writer, "cancellation")
-    @encode.begin_object(writer)
-    @encode.key(writer, "ref")
-    cancellation_response_reference(writer, original.identity, false)
-    @encode.key(writer, "cancelRef")
-    cancellation_response_reference(writer, original.identity, true)
-    @encode.key(writer, "kind")
-    @encode.string_value(
-      writer,
-      match original.action {
-        AcceptCancellation => "accepted"
-        AlreadyRequested => "already_requested"
-        AlreadyTerminal => "already_terminal"
-      },
-    )
-    @encode.key(writer, "revision")
-    @encode.number_value(writer, original.observed_revision.to_double())
-    @encode.end_object(writer)
+    cancellation_response_record(writer, original)
     @encode.end_object(writer)
     Some(@encode.finish(writer))
   } catch {

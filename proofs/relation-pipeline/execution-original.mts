@@ -8,7 +8,6 @@ import type {ExecutionTarget, PipelineProgram} from './fixture.mjs';
 import type {PipelineExecution, PipelineReceipt, RawPipelineObservation} from './execute.mjs';
 import type {WorkspaceIdentity} from './workspaces.mjs';
 import {program} from './engine.mjs';
-// @ts-expect-error TS7016: The existing relation registry is still authored in JavaScript.
 import {registry} from './registry.mjs';
 
 type ExecutionFiles = Record<string, string>;

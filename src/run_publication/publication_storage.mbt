@@ -59,18 +59,18 @@ pub fn delivery_attempt_storage_key(attempt_id : String) -> String {
 }
 
 ///|
-/// Project already selected first-delivery metadata in physical write order.
+/// Project the exact first-delivery inserts and grant-use CAS in write order.
 /// The caller retains the original evidence and grant-use observation.
 /// These rows supply data only, before a physical write or ACK.
-pub fn publication_store_first_delivery_rows(
-  evidence : (String, Int64, Bytes),
+pub fn publication_store_first_delivery_mutations(
+  evidence : (String, Bytes),
   grant : PublicationContract,
   attempt : PublicationContract,
   streaming : PublicationContract,
-  usage_revision : Int64,
+  usage_predecessor : Int64?,
   usage : DeliveryGrantUsageClaim,
-) -> Array[(String, String, Int64, Bytes)] {
-  let (attempt_key, evidence_revision, evidence_body) = evidence
+) -> Array[(String, String, Int64?, Bytes)] {
+  let (attempt_key, evidence_body) = evidence
   let attempt_cid = publication_contract_identity(attempt)
   let grant_cid = publication_contract_identity(grant)
   let streaming_body = @utf8.encode(publication_contract_json(streaming))
@@ -78,79 +78,162 @@ pub fn publication_store_first_delivery_rows(
     (
       PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE,
       attempt_key,
-      evidence_revision,
+      None,
       evidence_body,
     ),
     (
       PUBLICATION_STORE_CONTRACT_NAMESPACE,
       grant_cid,
-      0L,
+      None,
       @utf8.encode(publication_contract_json(grant)),
     ),
     (
       PUBLICATION_STORE_CONTRACT_NAMESPACE,
       attempt_cid,
-      0L,
+      None,
       @utf8.encode(publication_contract_json(attempt)),
     ),
     (
       PUBLICATION_STORE_CONTRACT_NAMESPACE,
       publication_contract_identity(streaming),
-      0L,
+      None,
       streaming_body,
     ),
     (
       PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
       attempt_key,
-      0L,
+      None,
       publication_store_contract_pointer(attempt),
     ),
     (
       PUBLICATION_STORE_GRANT_USAGE_NAMESPACE,
       grant_cid,
-      usage_revision,
+      usage_predecessor,
       @utf8.encode(delivery_grant_usage_claim_wire(usage)),
     ),
-    (PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE, attempt_cid, 0L, streaming_body),
+    (
+      PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
+      attempt_cid,
+      None,
+      streaming_body,
+    ),
   ]
 }
 
 ///|
-/// Project the terminal writes of the original streaming Attempt. The writer
-/// checks the exact original head and keeps all mutations in one transaction,
-/// with the physical commit and original return acknowledging success.
-pub fn publication_store_terminal_delivery_rows(
+/// Expected stored generations in the seven-row first-delivery group. The
+/// evidence may be an exact retained row. The admitted grant-use predecessor
+/// already excludes overflow. Observers still check the actual body and ACK.
+pub fn publication_store_first_delivery_revision(
+  position : Int,
+  evidence_revision : Int64,
+  usage_predecessor : Int64?,
+) -> Int64 {
+  match position {
+    0 => evidence_revision
+    5 => usage_predecessor.map(revision => revision + 1L).unwrap_or(0L)
+    _ => 0L
+  }
+}
+
+///|
+/// Exact terminal offer for one original streaming Attempt. The handles are
+/// retained across a lost response. Only a physical commit or an independent
+/// observation can establish that the offer reached durable storage.
+pub struct PublicationStoreTerminalProposal {
+  head_key : String
+  priv streaming : PublicationContract
+  record : PublicationContract
+  receipt : PublicationContract?
+}
+
+///|
+pub fn publication_store_terminal_proposal(
   attempt : PublicationContract,
+  streaming : PublicationContract,
   record : PublicationContract,
   receipt : PublicationContract?,
+) -> PublicationStoreTerminalProposal {
+  { head_key: attempt.identity, streaming, record, receipt, }
+}
+
+///|
+pub fn PublicationStoreTerminalProposal::streaming_head(
+  self : PublicationStoreTerminalProposal,
+) -> (String, Int64, Bytes) {
+  (self.head_key, 0L, @utf8.encode(self.streaming.wire))
+}
+
+///|
+/// Use the already measured canonical wire for the point-read byte bound.
+pub fn PublicationStoreTerminalProposal::streaming_head_bytes(
+  self : PublicationStoreTerminalProposal,
+) -> Int {
+  match self.streaming.wire_usage {
+    Some((bytes, _, _)) => bytes
+    None => @utf8.encode(self.streaming.wire).length()
+  }
+}
+
+///|
+fn PublicationStoreTerminalProposal::contracts(
+  self : PublicationStoreTerminalProposal,
+) -> Array[PublicationContract] {
+  match self.receipt {
+    Some(receipt) => [receipt, self.record]
+    None => [self.record]
+  }
+}
+
+///|
+pub fn PublicationStoreTerminalProposal::contract_keys(
+  self : PublicationStoreTerminalProposal,
+) -> Array[String] {
+  self.contracts().map(contract => contract.identity)
+}
+
+///|
+fn publication_store_same_terminal_contract(
+  expected : PublicationContract,
+  actual : PublicationContract,
+) -> Bool {
+  expected.identity == actual.identity && expected.wire == actual.wire
+}
+
+///|
+pub fn PublicationStoreTerminalProposal::matches(
+  self : PublicationStoreTerminalProposal,
+  record : PublicationContract,
+  receipt : PublicationContract?,
+) -> Bool {
+  publication_store_same_terminal_contract(self.record, record) &&
+  (match (self.receipt, receipt) {
+    (None, None) => true
+    (Some(expected), Some(actual)) =>
+      publication_store_same_terminal_contract(expected, actual)
+    _ => false
+  })
+}
+
+///|
+/// Immutable contract inserts precede the exact head CAS. Both the immutable
+/// terminal record and the new head use the same canonical body.
+pub fn PublicationStoreTerminalProposal::mutations(
+  self : PublicationStoreTerminalProposal,
 ) -> Array[(String, String, Int64?, Bytes)] {
-  let rows = []
-  if receipt is Some(receipt) {
-    rows.push(
+  let rows = self
+    .contracts()
+    .map(contract => {
       (
         PUBLICATION_STORE_CONTRACT_NAMESPACE,
-        publication_contract_identity(receipt),
-        None,
-        @utf8.encode(publication_contract_json(receipt)),
-      ),
-    )
-  }
-  let body = @utf8.encode(publication_contract_json(record))
+        contract.identity,
+        (None : Int64?),
+        @utf8.encode(contract.wire),
+      )
+    })
+  let (_, _, _, body) = rows[rows.length() - 1]
   rows.push(
-    (
-      PUBLICATION_STORE_CONTRACT_NAMESPACE,
-      publication_contract_identity(record),
-      None,
-      body,
-    ),
-  )
-  rows.push(
-    (
-      PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
-      publication_contract_identity(attempt),
-      Some(0L),
-      body,
-    ),
+    (PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE, self.head_key, Some(0L), body),
   )
   rows
 }

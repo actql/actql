@@ -16,6 +16,8 @@ pub fn admit_durable_publication_payload_record(Bytes) -> Result[DurablePublicat
 
 pub fn admit_observed_publication_payload_allocation(PublicationPayloadRequest, String, String, String, Int64, Bytes) -> Result[PublicationPayloadAllocationObservation, PublicationPayloadIssue]
 
+pub fn admit_observed_publication_payload_record(String, Int64, Bytes) -> Result[DurablePublicationPayloadRecord, PublicationPayloadIssue]
+
 pub fn admit_publication_payload_allocation(PublicationPayloadRequest, Bytes) -> Result[PublicationPayloadAllocation, PublicationPayloadIssue]
 
 pub fn admit_publication_payload_request_json(String, String) -> Result[PublicationPayloadRequest, PublicationPayloadIssue]

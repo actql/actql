@@ -762,12 +762,10 @@ fn owned_allocation(
   store : Store,
   request : @payload.PublicationPayloadRequest,
 ) -> Result[OwnedAllocation?, NativePublicationStoreIssue] {
-  guard recorded_allocation(store, request)
-    is Ok(Some({ name, identity: Some(identity), })) else {
-    return match recorded_allocation(store, request) {
-      Err(issue) => Err(issue)
-      _ => Ok(None)
-    }
+  let (name, identity) = match recorded_allocation(store, request) {
+    Ok(Some({ name, identity: Some(identity), })) => (name, identity)
+    Ok(_) => return Ok(None)
+    Err(issue) => return Err(issue)
   }
   let actual = match store.root.inspect_directory(name) {
     Ok(Some(value)) => value
@@ -1380,26 +1378,34 @@ fn record_key(request : @payload.PublicationPayloadRequest) -> String {
 }
 
 ///|
+fn admit_observed_payload_record(
+  key : String,
+  revision : Int64,
+  body : Bytes,
+) -> Result[
+  @payload.DurablePublicationPayloadRecord,
+  NativePublicationStoreIssue,
+] {
+  match
+    @payload.admit_observed_publication_payload_record(key, revision, body) {
+    Err(@payload.StateCollision) => Err(StateCollision)
+    observed => protocol(observed)
+  }
+}
+
+///|
 fn load_record(
   store : Store,
   key : String,
 ) -> Result[@payload.PublicationPayloadRecord, NativePublicationStoreIssue] {
-  let value = match store.database.read("publication_payload", key) {
+  let value = match
+    store.database.read(@payload.PUBLICATION_PAYLOAD_NAMESPACE, key) {
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
-  let durable = match
-    @payload.admit_durable_publication_payload_record(value.body) {
-    Ok(value) => value
-    Err(issue) => return Err(Protocol(issue))
-  }
-  if @payload.durable_publication_payload_record_material_identity(durable) !=
-    key ||
-    @payload.durable_publication_payload_record_revision(durable).to_int64() !=
-    value.revision {
-    return Err(StateCollision)
-  }
-  protocol(@payload.restore_durable_publication_payload_record(durable))
+  admit_observed_payload_record(key, value.revision, value.body).bind(durable => {
+    protocol(@payload.restore_durable_publication_payload_record(durable))
+  })
 }
 
 ///|
@@ -3297,6 +3303,55 @@ fn Store::inspect_committed_publication_in_scope(
 }
 
 ///|
+/// The original Publication transaction supplies the bounded point. Common
+/// owns the durable address and the meaning of either deletion generation.
+fn Store::require_publication_delivery_available(
+  self : Store,
+  namespace_id : String,
+  authority_scope_cid : String,
+  run_definition_cid : String,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard @run_host.local_sdk_delivery_deletion_fence_coordinates(
+      namespace_id, authority_scope_cid, run_definition_cid,
+    )
+    is Ok(fence) else {
+    return Err(StateCollision)
+  }
+  fence.require_available(
+    (key, limit) => {
+      match
+        self.database.read_with_body_limit(
+          key.namespace_name,
+          key.key,
+          limit.to_int64(),
+        ) {
+        Ok(row) =>
+          Ok(Some({ key: key.key, revision: row.revision, body: row.body, }))
+        Err(@sqlite.NotFound) => Ok(None)
+        Err(issue) => Err(Database(issue))
+      }
+    },
+    () => require_store_open(self),
+    DeliveryAttemptUnresolved,
+    StateCollision,
+  )
+}
+
+///|
+fn Store::require_indexed_delivery_available(
+  self : Store,
+  index : @publication.PublicationContract,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  delivery_issuance(@publication.project_public_index_read(index)).bind(read => {
+    self.require_publication_delivery_available(
+      read.namespace_id,
+      read.authority_scope_cid,
+      read.run_definition_cid,
+    )
+  })
+}
+
+///|
 /// Resolve one authorized Result name through the durable public index. The
 /// portable publication owner selects and validates the exact binding; this
 /// adapter only retrieves the indexed bodies.
@@ -3311,10 +3366,17 @@ pub fn Store::resolve_committed_result(
   max_depth : Int,
 ) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
-    self.resolve_committed_result_in_scope(
-      namespace_id, authority_scope_cid, run_definition_cid, result_name, max_wire_bytes,
-      max_nodes, max_depth,
-    )
+    let resolve = () => {
+      self.resolve_committed_result_in_scope(
+        namespace_id, authority_scope_cid, run_definition_cid, result_name, max_wire_bytes,
+        max_nodes, max_depth,
+      )
+    }
+    if self.canonical_publication {
+      self.with_canonical_publication_snapshot(resolve)
+    } else {
+      resolve()
+    }
   })
 }
 
@@ -3332,6 +3394,15 @@ fn Store::resolve_committed_result_in_scope(
   match require_store_open(self) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
+  }
+  if self.canonical_publication {
+    match
+      self.require_publication_delivery_available(
+        namespace_id, authority_scope_cid, run_definition_cid,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
   }
   let index = match
     self.inspect_committed_publication_in_scope(
@@ -4591,7 +4662,8 @@ fn ResultDelivery::confirm_sink_finished_in_scope(
     Some(value) => return Ok((value, self.record_revision))
     None => ()
   }
-  if self.terminal_original is Some(original) && original.receipt is None {
+  if self.terminal_original is Some(original) &&
+    original.proposal.receipt is None {
     return Err(original.refusal())
   }
   if self.closed {
@@ -4738,7 +4810,8 @@ fn ResultDelivery::terminate_in_scope(
   failure_cid : String?,
   observed_at : String,
 ) -> Result[(NativeResultDeliveryFailure, Int64), NativePublicationStoreIssue] {
-  if self.terminal_original is Some(original) && original.receipt is Some(_) {
+  if self.terminal_original is Some(original) &&
+    original.proposal.receipt is Some(_) {
     return Err(original.refusal())
   }
   if self.succeeded is Some(_) || self.closed {
@@ -5171,22 +5244,19 @@ fn Store::recover_in_scope(
   }
   let mut reclaimed = 0
   while true {
-    let entry = match self.database.scan_after("publication_payload", cursor) {
+    let entry = match
+      self.database.scan_after(@payload.PUBLICATION_PAYLOAD_NAMESPACE, cursor) {
       Ok(value) => value
       Err(@sqlite.NotFound) => break
       Err(issue) => return Err(Database(issue))
     }
     cursor = entry.key
     let durable = match
-      @payload.admit_durable_publication_payload_record(entry.body) {
+      admit_observed_payload_record(entry.key, entry.revision, entry.body) {
       Ok(value) => value
-      Err(issue) => return Err(Protocol(issue))
+      Err(issue) => return Err(issue)
     }
-    if @payload.durable_publication_payload_record_material_identity(durable) !=
-      entry.key ||
-      @payload.durable_publication_payload_record_revision(durable).to_int64() !=
-      entry.revision ||
-      @payload.publication_payload_request_store_authority(
+    if @payload.publication_payload_request_store_authority(
         @payload.durable_publication_payload_record_request(durable),
       ) !=
       self.authority_cid {

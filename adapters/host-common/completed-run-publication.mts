@@ -1833,28 +1833,79 @@ export async function publishCompletedEffectfulRun(options: CompletedEffectOptio
   return Object.freeze({publication, computation, storedResults});
 }
 
-export async function publishCompletedEffectFreeRun(options: CompletedFreeOptions, publicationResource?: unknown) {
-  validateOptions(options);
-  const {
-    execution,
-    store,
-    control,
+type CompletedEvidenceResult = Readonly<{publication: LiveResult['publication']}>;
+type CompletedEvidenceInputs = Pick<CompletedFreeOptions,
+  'admission' | 'runDefinition' | 'invocation' | 'observation' |
+  'normalizationJournal' | 'authoringContext' | 'results' | 'receiptEvidence' | 'captureEvidence' |
+  'contractLimits' | 'signal'> & Readonly<{definitions: readonly Contract[];
+    control: Pick<FreeControl, 'issueResultManifest' | 'issueEffectFreeRunReceipt' | 'issueEffectFreeCapturedRun'>}>;
+
+// Assemble the same checked manifest and receipt from already retained
+// Results. The host-specific Store only owns the physical payload and commit.
+export async function captureCompletedEffectFreePublicationEvidence({
+  definitions, control, admission, runDefinition, invocation, observation, normalizationJournal,
+  authoringContext, results, receiptEvidence, captureEvidence, contractLimits, signal,
+}: CompletedEvidenceInputs, exported: readonly CompletedEvidenceResult[], publicationResource?: unknown) {
+  const artifacts = exported.map(value => value.publication.artifact);
+  const manifest = control.issueResultManifest(
+    runDefinition, invocation, definitions, artifacts, contractLimits,
+  );
+  const receipt = control.issueEffectFreeRunReceipt({
     admission,
     runDefinition,
     invocation,
     observation,
+    definitions,
+    artifacts,
+    manifest,
+  }, {
     normalizationJournal,
+    ...receiptEvidence,
+  }, contractLimits);
+  const capturedRun = await control.issueEffectFreeCapturedRun({
+    runDefinition,
+    invocation,
+    definitions,
+    artifacts,
+    manifest,
+    receipt,
+  }, {
+    snapshots: exported.map(value => value.publication.snapshot),
+    pendingSourceStateAdvances:
+      captureEvidence.pendingSourceStateAdvances,
     authoringContext,
-    results,
-    receiptEvidence,
-    captureEvidence,
-    request,
-    attempt,
-    outputLimits,
-    contractLimits,
-    now,
-    signal,
-  } = options;
+    modelEvidence: captureEvidence.modelEvidence,
+    ...(captureEvidence.contentGenerations === undefined ? {} : {
+      contentGenerations: captureEvidence.contentGenerations,
+    }),
+  }, contractLimits, signal, publicationResource);
+  return Object.freeze({
+    runDefinition,
+    invocation,
+    definitions: Object.freeze([...definitions]),
+    artifacts: Object.freeze(artifacts),
+    derivations: Object.freeze(exported.map(
+      value => value.publication.derivation,
+    )),
+    orderings: Object.freeze(exported.map(
+      value => value.publication.ordering,
+    )),
+    retentions: Object.freeze(uniqueContracts(
+      results.map(value => value.retention),
+    )),
+    durableBindings: Object.freeze(exported.map(
+      value => value.publication.durableBinding,
+    )),
+    manifest,
+    receipt,
+    capturedRun,
+  });
+}
+
+export async function publishCompletedEffectFreeRun(options: CompletedFreeOptions, publicationResource?: unknown) {
+  validateOptions(options);
+  const {execution, store, control, runDefinition, invocation, results, request, attempt,
+    outputLimits, contractLimits, now, signal} = options;
   const exported: LiveResult[] = [];
   const retireCaptured = member(control, 'retireCapturedComputation');
   let capturedRun: Contract | undefined, publicationEntered = false;
@@ -1864,62 +1915,10 @@ export async function publishCompletedEffectFreeRun(options: CompletedFreeOption
       outputLimits, contractLimits, signal,
     }, exported, publicationResource);
     signal?.throwIfAborted();
-    const definitions = execution.publicationInventory.occurrences
-      .map(value => value.definitionContract);
-    const artifacts = exported.map(value => value.publication.artifact);
-    const manifest = control.issueResultManifest(
-      runDefinition, invocation, definitions, artifacts, contractLimits,
-    );
-    const receipt = control.issueEffectFreeRunReceipt({
-      admission,
-      runDefinition,
-      invocation,
-      observation,
-      definitions,
-      artifacts,
-      manifest,
-    }, {
-      normalizationJournal,
-      ...receiptEvidence,
-    }, contractLimits);
-    capturedRun = await control.issueEffectFreeCapturedRun({
-      runDefinition,
-      invocation,
-      definitions,
-      artifacts,
-      manifest,
-      receipt,
-    }, {
-      snapshots: exported.map(value => value.publication.snapshot),
-      pendingSourceStateAdvances:
-        captureEvidence.pendingSourceStateAdvances,
-      authoringContext,
-      modelEvidence: captureEvidence.modelEvidence,
-      ...(captureEvidence.contentGenerations === undefined ? {} : {
-        contentGenerations: captureEvidence.contentGenerations,
-      }),
-    }, contractLimits, signal, publicationResource);
-    const evidence = Object.freeze({
-      runDefinition,
-      invocation,
-      definitions: Object.freeze(definitions),
-      artifacts: Object.freeze(artifacts),
-      derivations: Object.freeze(exported.map(
-        value => value.publication.derivation,
-      )),
-      orderings: Object.freeze(exported.map(
-        value => value.publication.ordering,
-      )),
-      retentions: Object.freeze(uniqueContracts(
-        results.map(value => value.retention),
-      )),
-      durableBindings: Object.freeze(exported.map(
-        value => value.publication.durableBinding,
-      )),
-      manifest,
-      receipt,
-      capturedRun,
-    });
+    const evidence = await captureCompletedEffectFreePublicationEvidence({...options,
+      definitions: execution.publicationInventory.occurrences.map(value => value.definitionContract),
+    }, exported, publicationResource);
+    capturedRun = evidence.capturedRun;
     signal?.throwIfAborted();
     // The publication entry owns every terminal/Unknown path from here.
     publicationEntered = true;

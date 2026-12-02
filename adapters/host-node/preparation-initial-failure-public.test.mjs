@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {registerHooks} from 'node:module';
+import {DatabaseSync} from 'node:sqlite';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -17,13 +18,13 @@ const coherence = await verifyLocalSourceRuntime(root);
 let injected = false;
 const hooks = registerHooks({load(url, context, next) {
   const result = next(url, context);
-  if (url !== prefix + 'packages/local-node/adapters/host-node/ordinary-host-result.mjs') return result;
+  if (url !== prefix + 'packages/local-node/adapters/host-node/client-values-first-write.mjs') return result;
   const source = String(result.source);
-  const seam = '  function admitSelectedRun(prepared, value, kind) {';
+  const seam = 'return rawOriginal(runtime.clientSelectNodeValuesPublicationBinding(';
   assert.equal(source.split(seam).length, 2);
   injected = true;
   return {...result, source: 'let forcedInitialRefusals=2;\n' + source.replace(seam,
-    seam + "\n    if(forcedInitialRefusals>0){forcedInitialRefusals--;throw new TypeError('TestOriginalResultAdmissionRefusal');}")};
+    "if(forcedInitialRefusals>0){forcedInitialRefusals--;throw new TypeError('TestOriginalResultAdmissionRefusal');}\n" + seam)};
 }});
 const {open} = await import(prefix + 'packages/node/index.mjs');
 const {getSubmissionInput} = await import(prefix + 'packages/sdk/index.mjs');
@@ -43,6 +44,15 @@ test('Ready initial preparations retire before Run adoption after Result refusal
     assert.deepEqual(snapshots.map(value => value.input.stages[0].steps[0].values.rows[0].x), [1,2]);
     assert.ok(snapshots.every(Object.isFrozen));
     await db.close(); db = undefined;
+    const journal = new DatabaseSync(join(stateDir, 'state', 'client.sqlite3'), {readOnly:true});
+    try {
+      assert.equal(journal.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'client_runs'").get().n, 0);
+    } finally { journal.close(); }
+    const publication = new DatabaseSync(join(stateDir, 'results', '.actql-publication.sqlite3'), {readOnly:true});
+    try {
+      assert.equal(publication.prepare("SELECT count(*) AS n FROM actql_records WHERE namespace = 'public_index'").get().n, 0);
+      assert.equal(publication.prepare("SELECT count(*) AS n FROM actql_capacity WHERE namespace = 'publication_payload'").get().n, 0);
+    } finally { publication.close(); }
     db = await open({stateDir});
     const run = await db.start(program(9));
     assert.equal((await run.wait({signal:AbortSignal.timeout(10000)})).status, 'succeeded');

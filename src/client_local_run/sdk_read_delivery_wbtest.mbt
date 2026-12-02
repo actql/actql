@@ -290,38 +290,20 @@ test "SDK delivery storage projects six original CAS writes and rejects partial 
     }
   }
   let first = prepare(read).unwrap()
-  let bytes = measure_sdk_read_delivery_installation(first)
-  let wire = sdk_read_delivery_installation_wire(first, bytes)
-  assert_eq(@utf8.encode(wire).length(), bytes)
-  assert_true(bytes < 1048576)
-  let short = try {
-    ignore(sdk_read_delivery_installation_wire(first, bytes - 1))
-    false
-  } catch {
-    @encode.OutputLimit => true
-    _ => false
-  }
-  assert_true(short)
-  guard @json.parse(wire) is Array(rows) && rows.length() == 6 else {
-    fail("Expected six original physical writes")
-  }
+  let rows = sdk_read_delivery_installation_mutations(first)
   let tables = [
     "publication_contract", "publication_contract", "publication_contract", "delivery_attempt",
     "result_read_grant_usage", "delivery_record_head",
   ]
+  assert_eq(rows.length(), 6)
   for ordinal in 0..<6 {
-    guard rows[ordinal] is Object(row) else { fail("Expected closed row") }
-    assert_eq(row.length(), 4)
-    assert_eq(row.get("table"), Some(@json.to_json(tables[ordinal])))
-    assert_eq(row.get("revision"), Some(@json.parse("null")))
+    assert_eq(rows[ordinal].target.namespace_name, tables[ordinal])
+    assert_true(rows[ordinal].expected_revision is None)
   }
-  // The typed first preparation is the source of these actual CAS bodies,
-  // not reconstructed by admitting the exported packet as new custody.
   for ordinal in 0..<3 {
     let (body, cid) = local_sdk_read_delivery_original(first, ordinal).unwrap()
-    guard rows[ordinal] is Object(row) else { fail("Expected original row") }
-    assert_eq(row.get("body"), Some(@json.to_json(body)))
-    assert_eq(row.get("key"), Some(@json.to_json(cid)))
+    assert_eq(rows[ordinal].body, @utf8.encode(body))
+    assert_eq(rows[ordinal].target.key, cid)
   }
   assert_eq(
     @publication.publication_contract_identity(first.attempt),
@@ -439,25 +421,22 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
   let streaming = @utf8.encode(
     @publication.publication_contract_json(first.streaming),
   )
-  let expected = [
-    ("client_local_read_evidence", key, 0L, packet),
-    ("publication_contract", grant_cid, 0L, grant),
-    ("publication_contract", attempt_cid, 0L, attempt),
-    ("publication_contract", streaming_cid, 0L, streaming),
-    ("delivery_attempt", key, 0L, @utf8.encode(attempt_cid)),
+  let expected : Array[(String, String, Int64?, Bytes)] = [
+    ("client_local_read_evidence", key, None, packet),
+    ("publication_contract", grant_cid, None, grant),
+    ("publication_contract", attempt_cid, None, attempt),
+    ("publication_contract", streaming_cid, None, streaming),
+    ("delivery_attempt", key, None, @utf8.encode(attempt_cid)),
     (
       "result_read_grant_usage",
       grant_cid,
-      0L,
+      None,
       @utf8.encode(@publication.delivery_grant_usage_claim_wire(first.usage)),
     ),
-    ("delivery_record_head", attempt_cid, 0L, streaming),
+    ("delivery_record_head", attempt_cid, None, streaming),
   ]
   assert_eq(sdk_read_delivery_staged_rows(first), expected)
-  let bytes = measure_sdk_read_delivery_installation(first)
-  let wire = sdk_read_delivery_installation_wire(first, bytes)
-  assert_eq(wire, sdk_read_delivery_installation_wire(original, bytes))
-  assert_eq(@utf8.encode(wire).length(), bytes)
+  assert_eq(sdk_read_delivery_staged_rows(original), expected)
   let expected_keys = [
     ("delivery_attempt", first.attempt_key, 262144),
     ("result_read_grant_usage", first.usage_key, 65536),
@@ -496,7 +475,7 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
       }
     }),
   ).unwrap()
-  assert_eq(sdk_read_delivery_installation_wire(grouped, bytes), wire)
+  assert_eq(sdk_read_delivery_staged_rows(grouped), expected)
   let occupied : @host.ClientJournalPhysicalRow = {
     key: expected_keys[2].1,
     revision: 0L,
@@ -561,21 +540,13 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
   )
   assert_eq(usage_observations.val, 1)
 
-  guard @json.parse(wire) is Array(rows) && rows.length() == 7 else {
-    fail("Expected evidence and six original physical writes")
-  }
   let staged : Map[(String, String), @host.ClientJournalPhysicalRow] = Map(
     [],
     capacity=7,
   )
-  for encoded in rows {
-    guard encoded is Object(row) &&
-      row.get("table") is Some(String(table)) &&
-      row.get("key") is Some(String(key)) &&
-      row.get("body") is Some(String(body)) else {
-      fail("Expected closed group row")
-    }
-    staged[(table, key)] = { key, revision: 0L, body: @utf8.encode(body), }
+  for (table, key, predecessor, body) in expected {
+    assert_true(predecessor is None)
+    staged[(table, key)] = { key, revision: 0L, body, }
   }
   let before = staged[("client_local_read_evidence", key)]
   assert_eq(before.body, packet)
@@ -655,6 +626,20 @@ test "original first delivery uses ordered applied replies and waits for commit"
   retained[5] = @host.AppliedMutation(3L)
   let unknown = prepare(Some(previous))
   assert_eq(unknown.usage_revision, Some(2L))
+  let mutations = sdk_read_delivery_installation_mutations(unknown)
+  assert_eq(mutations.length(), 7)
+  for ordinal, mutation in mutations {
+    assert_eq(
+      mutation.expected_revision,
+      if ordinal == 5 {
+        Some(2L)
+      } else {
+        None
+      },
+    )
+  }
+  assert_eq(mutations[5].target.namespace_name, "result_read_grant_usage")
+  assert_eq(mutations[5].target.key, grant_cid)
   assert_true(unknown.validate_first_applied_commit(retained, current) is Ok(_))
   assert_true(unknown.observe_first_commit(FirstCommitUnknown))
   assert_false(unknown.observe_first_commit(FirstCommitConfirmed))

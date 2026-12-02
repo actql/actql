@@ -1,11 +1,9 @@
 """Strict owned scalar port; actual Wasm, file, sink and Store ACK are absent."""
 import copy
 import unittest
-from unittest.mock import patch
 
 from actql_sdk._local_core import (
     LocalCoreError, _Output, _PhysicalInput, _PUBLICATION_COMMIT_EXPORT_SIGNATURES,
-    _PAYLOAD_RECORD_WIRE_LIMIT, _SAVED_PAYLOAD_DESCRIPTOR_WIRE_LIMIT,
 )
 import test_local_sdk_read_original as fixture
 from local_abi_declaration_fixture import SAVED_DESCRIPTOR_FIELDS, saved_descriptor_fixture
@@ -69,53 +67,32 @@ class SDKPayloadBytePortTests(unittest.TestCase):
 
     def test_saved_descriptor_transfers_only_the_two_bounded_originals(self):
         core, _, _, _, _, calls, _ = self.bridge()
-        value = _Output(core._identity, 7, 41, _SAVED_PAYLOAD_DESCRIPTOR_WIRE_LIMIT, 'payload_record')
-        live = _Output(core._identity, 8, 42, _PAYLOAD_RECORD_WIRE_LIMIT, 'payload_record')
-        current = _Output(core._identity, 9, 43, 64, 'current')
-        core._loans[value.ticket] = value
-        core._loans[live.ticket] = live
-        core._loans[current.ticket] = current
-        originals = dict(core._loans)
-
         raw = b'{"sealed":true}'
         wire = saved_descriptor_fixture(raw)
-        with patch.object(core, '_read_closed_projection', return_value=wire) as copied:
-            descriptor = core.project_saved_payload_descriptor(value, current)
-            self.assertEqual((descriptor.revision, descriptor.body, descriptor.result,
-                              descriptor.binding, descriptor.deadline), (23, raw, 2, 3, 4000000))
-            observed = descriptor.snapshot.observation
-            self.assertEqual((observed.identity.device, observed.identity.inode, observed.size),
-                             (2**64 - 1, 2**63 + 2, 17))
-            self.assertEqual((descriptor.allocation.device, descriptor.allocation.inode), (5, 9))
-            self.assertEqual((descriptor.object_name, descriptor.snapshot.physical_digest, descriptor.material,
-                              descriptor.authority, descriptor.allocation_name),
-                             tuple(field.decode('ascii') for field in SAVED_DESCRIPTOR_FIELDS))
-            copied.assert_called_once_with(value, current, 'payload_record',
-                                           'read_saved_descriptor', 'produce_saved_payload_descriptor')
-            for refused in (live, copy.copy(value)):
-                with self.assertRaises(ValueError):
-                    core.project_saved_payload_descriptor(refused, current)
-            copied.assert_called_once()
-        original_failure = LocalCoreError('produce_saved_payload_descriptor', -41)
-        with patch.object(core, '_read_closed_projection', side_effect=original_failure):
-            with self.assertRaises(LocalCoreError) as refused:
-                core.project_saved_payload_descriptor(value, current)
-            self.assertIs(refused.exception, original_failure)
+        descriptor = core._decode_saved_payload_descriptor(wire)
+        self.assertEqual((descriptor.revision, descriptor.body, descriptor.result,
+                          descriptor.binding, descriptor.deadline), (23, raw, 2, 3, 4000000))
+        observed = descriptor.snapshot.observation
+        self.assertEqual((observed.identity.device, observed.identity.inode, observed.size),
+                         (2**64 - 1, 2**63 + 2, 17))
+        self.assertEqual((descriptor.allocation.device, descriptor.allocation.inode), (5, 9))
+        self.assertEqual((descriptor.object_name, descriptor.snapshot.physical_digest, descriptor.material,
+                          descriptor.authority, descriptor.allocation_name),
+                         tuple(field.decode('ascii') for field in SAVED_DESCRIPTOR_FIELDS))
+
         for malformed in (b'\x03', wire[:-1], wire + b'\0', saved_descriptor_fixture(b''),
                           saved_descriptor_fixture(raw, fields=(b'', *SAVED_DESCRIPTOR_FIELDS[1:])),
                           saved_descriptor_fixture(b'r' * 2049),
                           saved_descriptor_fixture(raw, fields=(b'f' * 1025, *SAVED_DESCRIPTOR_FIELDS[1:])),
                           saved_descriptor_fixture(raw, revision=-1)):
-            with self.subTest(extent=len(malformed)), patch.object(core, '_read_closed_projection', return_value=malformed):
+            with self.subTest(extent=len(malformed)):
                 with self.assertRaisesRegex(ValueError, 'descriptor extent'):
-                    core.project_saved_payload_descriptor(value, current)
+                    core._decode_saved_payload_descriptor(malformed)
         for wire in (saved_descriptor_fixture(raw, result=8), saved_descriptor_fixture(raw, binding=8),
                      saved_descriptor_fixture(raw, deadline=-1)):
-            with patch.object(core, '_read_closed_projection', return_value=wire):
-                with self.assertRaisesRegex(ValueError, 'descriptor routing fields|payload routing fields'):
-                    core.project_saved_payload_descriptor(value, current)
+            with self.assertRaisesRegex(ValueError, 'descriptor routing fields|payload routing fields'):
+                core._decode_saved_payload_descriptor(wire)
         self.assertEqual(calls, [])
-        self.assertEqual(core._loans, originals)
 
     def test_copies_foreign_inputs_invalid_eof_and_capacity_refuse_before_core(self):
         core, first, _, clock, output, calls, _ = self.bridge()

@@ -311,11 +311,8 @@ fn LocalCommandPreparationOriginal::execute_original_quick_query(
     crypto,
     sqlite,
     publication.environment,
-    input_root,
-    operation,
     child,
-    public_run=true,
-    business=Some(publication),
+    publication,
   )
   let (result, correlation) = local_quick_query_result(
     original,

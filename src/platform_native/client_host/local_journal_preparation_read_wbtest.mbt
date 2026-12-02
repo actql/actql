@@ -90,6 +90,12 @@ fn preparation_read_refusal_without_pair() -> (@sqlite.Library, @crypto.Library)
     )
     is Err(OriginalResourceScopePending),
   )
+  assert_true(
+    capture.submission_nonce_in_original_read(
+      "principal", "connection", "scope",
+    )
+    is Err(OriginalResourceScopePending),
+  )
   let (cancel_request, _, _, _) = journal_test_run(
     "unentered-cancel-request", "unentered-cancel-run",
   )
@@ -139,6 +145,18 @@ fn preparation_read_refusal_without_pair() -> (@sqlite.Library, @crypto.Library)
   assert_true(capture.original_resources is None)
   assert_false(capture.descriptor_cleanup_acknowledged())
   assert_eq(capture.close().issue_family(), 0)
+  assert_true(
+    capture.issue_epoch_in_original_read(
+      "principal", "connection", "scope", 0.0,
+    )
+    is Err(OriginalResourceScopePending),
+  )
+  assert_true(
+    capture.submission_nonce_in_original_read(
+      "principal", "connection", "scope",
+    )
+    is Err(OriginalResourceScopePending),
+  )
   let library = capture.library.unwrap()
   // The explicit legacy Library is not the selected-component checked-close
   // route. A descriptor ACK cannot promote it to that separate physical ACK.
