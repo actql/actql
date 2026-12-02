@@ -3,12 +3,20 @@
 // metadata records are not filesystem originals or an operational supplier.
 fn runtime_frame_selected(name : String) -> NativeLocalSelectedFile {
   let body = @utf8.encode(name)
-  {
-    name,
-    generation: { device: 1, inode: 2, size: body.length().to_int64(), },
-    body,
-    content_cid: "sha256:" + "a".repeat(64),
+  let content_cid = "sha256:" + "a".repeat(64)
+  let generation : @filesystem.NativeFileGeneration = {
+    device: 1,
+    inode: 2,
+    size: body.length().to_int64(),
   }
+  let original = @host.select_client_local_journal_settings_file(
+    name,
+    body,
+    (generation.device, generation.inode, generation.size),
+    _ => Ok(content_cid),
+    (),
+  ).unwrap()
+  { name, generation, body, content_cid, original, }
 }
 
 ///|

@@ -20,7 +20,6 @@ test('Native symbol reader streams irrelevant output beyond the old whole-output
 
 import {runCodeInspection} from './native-code-inspection.mjs';
 import {nativeFunctionEntries,nativeFunctionRanges} from './native-code-disassembly.mjs';
-// @ts-expect-error TS7016: Provider callback code inspection is still authored in JavaScript.
 import {codeSymbols,providerSymbolText} from './provider-callback-code.mjs';
 const emitter=(text: string)=>['-e',`process.stdout.write(${JSON.stringify(text)})`];
 const inspect=(text: string, selection: Parameters<typeof readNativeSymbols>[2] = {names:['wanted']})=>readNativeSymbols(process.execPath,emitter(text),selection);

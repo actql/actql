@@ -173,9 +173,11 @@ fn NativeClientRunJournal::select_saved_state_run_id_locked(
     @host.read_client_saved_run_by_id(
       scope,
       run_id,
-      point => self.read_saved_run_id_point(point, reads),
+      point => self.read_saved_run_locator_point(point, reads),
       original => {
-        self.inspect_saved_run_id_reference(authority, original, scope, reads)
+        self.inspect_saved_run_locator_reference(
+          authority, original, scope, reads,
+        )
       },
     ) {
     Ok((reference, request, definition)) =>

@@ -72,3 +72,28 @@ pub fn client_journal_genesis_initial_writes(
     writes
   })
 }
+
+///|
+/// Select all Common rows for the same exclusive first installation. The
+/// original physical Write applies both parts. Native's existing operation
+/// custody can use the same Write between the genesis and installation rows.
+pub fn prepare_client_local_journal_first_write(
+  first : ClientLocalJournalFirstAdoption,
+  authentication_key : Bytes,
+) -> Result[
+  (Array[ClientJournalPhysicalMutation], Array[ClientJournalPhysicalMutation]),
+  ClientLocalOriginalCodecIssue,
+] {
+  let genesis = match
+    client_journal_genesis_initial_writes(authentication_key) {
+    Ok(rows) => rows
+    Err(_) => return Err(Encoding)
+  }
+  let installation = first.settings.rows()
+  installation.push({
+    target: client_local_journal_adoption_point().key,
+    expected_revision: None,
+    body: first.row.row.body,
+  })
+  Ok((genesis, installation))
+}

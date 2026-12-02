@@ -1,5 +1,7 @@
 # Existing F04 composite identity Source controls
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-14-composite-vector-source-controls/prepared-checks.mjs) refer to the linked historical revision.
+
 These controls use the adopted ordered Vectors identity `[b, a]`: Number `b`
 followed by String `a`, as in `nearest_composite_roles_wbtest.mbt`. Two rows
 repeat `b=1` but have different `a` and orthogonal two-dimensional vectors.

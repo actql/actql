@@ -304,7 +304,7 @@ fn[Store, E] check_local_captured_task_saved_state_successor(
     let predecessor : @host.ClientJournalPhysicalRow = {
       key: original.preparing.key,
       revision: original.preparing.revision + 1L,
-      body: original.ready,
+      body: original.ready.body,
     }
     guard captured_task_same_physical_row(
         run,

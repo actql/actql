@@ -14,6 +14,7 @@ import {resultOutputLimitFields} from '../host-common/result-output-limits.mjs';
 import {sourceEvidenceOriginalAccess} from '../connectors/duckdb/node/source-evidence-original.mjs';
 import * as clockRuntime from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {createPublicationValidationControls} from '../host-common/runtime-publication-validation-control.mjs';
 const {selectLocalNodePublicationClock} = runtimeCore(clockRuntime).publicationControl;
 function get(file,name,context,property=false){const source=readFileSync(new URL(file,import.meta.url),'utf8'),ast=parse(source,{ecmaVersion:'latest',sourceType:'module'});let n;function walk(x){if(!x||typeof x!=='object')return;if(property?x.type==='Property'&&x.key?.name===name:x.type==='FunctionDeclaration'&&x.id?.name===name)n=property?x.value:x;for(const v of Object.values(x)){if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v);}}walk(ast);assert(n,name);const code=property?`${n.async?'async ':''}function(${n.params.map(p=>source.slice(p.start,p.end)).join(',')})${source.slice(n.body.start,n.body.end)}`:source.slice(n.start,n.end);return new Function(...Object.keys(context),`return ${code}`)(...Object.values(context));}
 const fail=code=>{throw Object.assign(new Error(code),{code});};
@@ -240,9 +241,46 @@ test('typed retained chain and commit consume original contracts without numeric
  assert.deepEqual(seen[2],['commit',capture,definition,invocation,definitions,artifacts,derivations,orderings,retentions,bindings,manifest,receipt,captured,request,attempt,index]);assert.deepEqual(seen[3],['run',undefined]);
 });
 test('typed validation always cancels its tracked continuation after finish or failed start',async()=>{
- const handle={},seen=[];let failure;
- const run=captureFinisher({checked:x=>x,tuplePair:x=>x,moon:{clientProgramStartValidation:x=>{assert.equal(x,handle);if(failure)throw failure;seen.push('start');return x;},clientProgramAdvanceValidation:(x,q)=>{assert.equal(x,handle);assert.equal(q,256);return [true,1];},clientProgramFinishValidation:x=>{assert.equal(x,handle);seen.push('finish');},clientProgramCancelValidation:x=>{assert.equal(x,handle);seen.push('cancel');}}},'finishProgramValidation',validationSource);
- assert.equal(await run(handle),true);assert.deepEqual(seen,['start','finish','cancel']);failure=new Error('foreign');await assert.rejects(run(handle),x=>x===failure);assert.deepEqual(seen,['start','finish','cancel','cancel']);
+  const program = {}, captured = {}, handle = {}, seen = [];
+  const limits = {maxWireBytes: 8192, maxNodes: 32, maxDepth: 8};
+  const ok = value => ({$tag: 1, _0: value});
+  let failure;
+  const control = createPublicationValidationControls({
+    clientProgramPrepareChainValidation(original) {
+      assert.equal(original, program);
+      return ok(handle);
+    },
+    clientProgramStartValidation(value) {
+      assert.equal(value, handle);
+      if (failure) throw failure;
+      seen.push('start');
+      return ok(value);
+    },
+    clientProgramAdvanceValidation(value, quantum) {
+      assert.equal(value, handle);
+      assert.equal(quantum, 256);
+      return ok([true, 1]);
+    },
+    clientProgramFinishValidation(value) {
+      assert.equal(value, handle);
+      seen.push('finish');
+      return ok(undefined);
+    },
+    clientProgramCancelValidation(value) {
+      assert.equal(value, handle);
+      seen.push('cancel');
+    },
+  }, {
+    capturedComputationPreparations: new WeakMap([[captured, {program}]]),
+    token: value => value,
+    issuanceLimits: value => value,
+  });
+  const run = () => control.effectFreeChainValid({}, {}, [], [], {}, {}, captured, limits);
+  assert.equal(await run(), true);
+  assert.deepEqual(seen, ['start', 'finish', 'cancel']);
+  failure = new Error('foreign');
+  await assert.rejects(run(), error => error === failure);
+  assert.deepEqual(seen, ['start', 'finish', 'cancel', 'cancel']);
 });
 
 test('typed snapshot begins from original publication and export, never caller BND',async()=>{

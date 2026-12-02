@@ -1,5 +1,7 @@
 # Active ordinary-name fixture repair
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-13-frontend-reserved-fixture-repair/prepared-checks.mjs) refer to the linked historical revision.
+
 G's original d676 campaign failed 336 cases, including 130 in the three Frontend packages. This unit addresses the reserved binding/alias candidate group without changing the parser, lowerer, checker, or execution owners. The independent Vector submitted branches remain separate.
 
 The branch starts at `d676dc5c85fbbcba23d85659777d2ccdf975c526` and normally fast-forwards to main `f51d8d7d03648efab8db7af323ab9105881d7a68`. The original archive SHA256 is `311ead97093fb1504f46dcf07908611df307433edac6f329bcc48a51787cbaf0`; all 130 original failure-line hashes match the supplied inventory. Original full-campaign failures and receipts remain immutable in the workspace integration-owner evidence directory.

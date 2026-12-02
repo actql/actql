@@ -213,26 +213,9 @@ fn prepare_original_project_check(
         owned_wire_bytes: 0L,
       }).unwrap()
   }
-  guard @execution.checked_preparation_add_product(prefix, 1L, retained)
-    is Some(retained) &&
-    @execution.checked_preparation_add_product(
-      retained,
-      1L,
-      held.write_target_bytes,
-    )
-    is Some(retained) &&
-    @execution.checked_preparation_add_product(retained, 1L, runtime_bytes)
-    is Some(retained) &&
-    @resources.shrink_capacity_reservation(
-      value.root,
-      held.capacity,
-      retained,
-      retained,
-    )
-    is Ok(_) else {
+  if !held.settle(value.root, prefix, retained, runtime_bytes~) {
     return -4
   }
-  held.charged = retained
   held.runtime_cid = installation.map(attachment => attachment.0)
   held.data_path = installation.map(attachment => attachment.1)
   held.prepared_publication = Some(prepared)
@@ -278,22 +261,9 @@ fn prepare_original_local_project_check(
     Ok(_) => ()
     Err(code) => return code
   }
-  guard @execution.checked_preparation_add_product(
-      prefix,
-      1L,
-      original.retained_bytes,
-    )
-    is Some(retained) &&
-    @resources.shrink_capacity_reservation(
-      value.root,
-      held.capacity,
-      retained,
-      retained,
-    )
-    is Ok(_) else {
+  if !held.settle(value.root, prefix, original.retained_bytes) {
     return -4
   }
-  held.charged = retained
   held.local_file = Some(original)
   held.prepared_publication = Some(original.prepared)
   held.environment = Some(
@@ -375,7 +345,7 @@ fn prepare_portable_model_check_environment(
         owned_wire_bytes: 0L,
       })
       is Some(report) &&
-      settle_portable_model_check(value, held, prefix, report) else {
+      held.settle(value.root, prefix, report) else {
       return -4
     }
     held.environment = Some((base.environment, None, None))
@@ -492,7 +462,7 @@ fn prepare_portable_model_check_environment(
     )
     is Some(inventory) &&
     @execution.preparation_representation_cost(inventory) is Some(retained) &&
-    settle_portable_model_check(value, held, prefix, retained) else {
+    held.settle(value.root, prefix, retained) else {
     return -4
   }
   held.prepared_publication = Some(prepared)
@@ -501,24 +471,29 @@ fn prepare_portable_model_check_environment(
 }
 
 ///|
-fn settle_portable_model_check(
-  value : Instance,
-  held : StoredMockProjectCheck,
+fn StoredMockProjectCheck::settle(
+  self : Self,
+  root : @resources.Ledger,
   prefix : Int64,
   retained : Int64,
+  runtime_bytes? : Int64 = 0L,
 ) -> Bool {
-  guard @execution.checked_preparation_add_product(prefix, 1L, retained)
+  // The optional originals can have zero bytes. The unit price stays positive.
+  guard @execution.checked_preparation_add_product(prefix, retained, 1L)
     is Some(total) &&
-    @resources.shrink_capacity_reservation(
-      value.root,
-      held.capacity,
+    @execution.checked_preparation_add_product(
       total,
-      total,
+      self.write_target_bytes,
+      1L,
     )
+    is Some(total) &&
+    @execution.checked_preparation_add_product(total, runtime_bytes, 1L)
+    is Some(total) &&
+    @resources.shrink_capacity_reservation(root, self.capacity, total, total)
     is Ok(_) else {
     return false
   }
-  held.charged = total
+  self.charged = total
   true
 }
 

@@ -1285,6 +1285,47 @@ class ClosedWasmSqlTests(unittest.TestCase):
         self.assertEqual(generations, (1, 0, 0))
         self.assertEqual([store.read(row.key).payload for row in expected], [row.payload for row in expected])
 
+    def test_effect_publication_lends_only_fenced_journal_points(self):
+        _, binding, journal, _ = self.fixture(stamped_store=True, capture=False)
+        definition = 'sha256:' + 'e' * 64
+        run_key = journal.namespaced_key('client_runs', definition)
+        ledger_key = journal.namespaced_key('client_effect_custody', definition)
+        run_body = b'{"fixture":"' + b'r' * (96 * 1024) + b'"}'
+        ledger_body = b'{"fixture":"ledger"}'
+        for key, extent, generation in ((run_key, run_body, 8), (ledger_key, ledger_body, 3)):
+            previous = None
+            for expected in range(generation + 1):
+                previous = journal.compare_exchange(key, previous, extent)
+                self.assertEqual(previous, expected)
+
+        run = ByteFence(run_key, 8, run_body)
+        ledger = ByteFence(ledger_key, 3, ledger_body)
+
+        def observe(_current, _publication):
+            reader = binding._observed_reader
+            self.assertIsNotNone(reader)
+            self.assertIs(reader.owner, journal)
+            self.assertTrue(journal._connection.in_transaction)
+            # Repeated requests exceed the inspection copy allowance if the
+            # same fenced row is fetched again for each request.
+            for _ in range(journal._max_payload_bytes // len(run_body) + 1):
+                selected = reader.query_current(reader, 1, 'client_runs', definition,
+                                                binding._current_observer)
+                self.assertEqual(selected, (definition, StoredBytes(8, run_body)))
+                self.assertIs(selected[1].payload, run.payload)
+            selected = reader.query_current(reader, 1, 'client_effect_custody', definition,
+                                            binding._current_observer)
+            self.assertEqual(selected, (definition, StoredBytes(3, ledger_body)))
+            self.assertIs(selected[1].payload, ledger.payload)
+
+        binding.with_publication_store(observe, effect_points=(run, ledger))
+        self.assertFalse(journal._connection.in_transaction)
+        with self.assertRaisesRegex(LocalStorageError, 'namespace fences changed'):
+            binding.with_publication_store(
+                lambda *_: self.fail('Changed external Journal bytes reached Publication'),
+                effect_points=(ByteFence(run_key, 8, b'changed'), ledger))
+        self.assertFalse(journal._connection.in_transaction)
+
     def test_start_mutation_uses_the_same_write_and_refuses_foreign_namespace(self):
         for namespace in (b'client_runs', b'probe'):
             with self.subTest(namespace=namespace):

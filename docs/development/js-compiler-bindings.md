@@ -92,7 +92,8 @@ must update reviewed bindings and their actual-target correspondence together.
 
 ## Verification
 
-Run `node scripts/check-js-compiler-bindings.mjs` with the pinned toolchain.
+With the pinned toolchain, run `npm run build:typescript` before
+`npm run check:js-compiler-bindings`.
 This bounded, nonzero check builds the JS binding probes and the two affected
 Run Host/Coordinator product targets, checks real generated-output freshness
 and uses the actual compiled Owners. It reuses the normal runtime transform,

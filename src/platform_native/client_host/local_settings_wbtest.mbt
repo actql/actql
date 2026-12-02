@@ -341,6 +341,7 @@ test "Native Local selection rejects duplicate escape and over-budget originals 
       ["../settings"],
       ["same.json", "same.json"],
       ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"],
+      ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"],
     ] {
     assert_true(
       begin_native_local_host_adoption(
@@ -385,19 +386,15 @@ test "Native Local selected originals commit atomically with original epoch cust
   for reply_lost in [false, true] {
     let name = "local-settings-commit-" + reply_lost.to_string()
     let session = local_settings_fixture(name)
-    let database = epoch_test_database(name)
+    let crypto = epoch_test_crypto()
+    let (database, first) = local_journal_test_open_first(session, crypto)
     if reply_lost {
       client_test_fail_commit_reply(database, 1)
     } else {
       client_test_fail_commit(database, 1)
     }
     assert_true(
-      initialize_native_local_client_custody(
-        database,
-        epoch_test_crypto(),
-        b"original-adoption",
-        settings=Some(session.settings),
-      )
+      initialize_native_local_client_custody(database, crypto, first)
       is Err(JournalStepFailed(step, None)) &&
       journal_test_original_commit_failure(step, reply_lost),
     )
@@ -405,9 +402,11 @@ test "Native Local selected originals commit atomically with original epoch cust
       database.rollback().unwrap()
     }
     database.close_checked().unwrap()
-    let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
     let restored = local_journal_test_library()
-      .open_existing_database(path + "/" + name + ".sqlite3", 65536L)
+      .open_existing_database(
+        session.state_path + "/" + session.journal_filename(),
+        65536L,
+      )
       .unwrap()
     if reply_lost {
       assert_eq(
@@ -420,12 +419,7 @@ test "Native Local selected originals commit atomically with original epoch cust
         restored.read("client_submission_epoch", "authority") is Ok(_),
       )
       assert_true(
-        initialize_native_local_client_custody(
-          restored,
-          epoch_test_crypto(),
-          b"replacement",
-          settings=Some(session.settings),
-        )
+        initialize_native_local_client_custody(restored, crypto, first)
         is Err(CustodyLost),
       )
     } else {

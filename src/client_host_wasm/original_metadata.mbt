@@ -34,6 +34,9 @@ priv struct StoredOriginalMetadata {
   mut output_closed : Bool
   mut project : StoredProjectMetadata?
   mut journal_metadata_workspace : @resources.CapacityReservation?
+  first_write_capacity : Int
+  mut first_settings : @host.ClientLocalJournalSettingsOriginal?
+  mut first_settings_workspace : @resources.CapacityReservation?
   mut installation : StoredInitializationOriginal?
   mut managed_root : (UInt64, UInt64)?
   mut managed_settings_cid : String?
@@ -42,10 +45,23 @@ priv struct StoredOriginalMetadata {
 }
 
 ///|
-const JOURNAL_GENESIS_METADATA_KIND : Int = 9
+const JOURNAL_FIRST_WRITE_METADATA_KIND : Int = 9
 
 ///|
-const JOURNAL_GENESIS_PACKET_BYTES : Int = 4096
+const JOURNAL_FIRST_WRITE_REQUEST_HEADER : Int = 112
+
+///|
+const JOURNAL_FIRST_WRITE_ROWS : Int = 20
+
+///|
+// Existing base, SDK and Effect settings limits, the two custody bodies,
+// epoch/counters and the existing mutation header and coordinate bounds.
+const JOURNAL_FIRST_WRITE_MAX : Int = 6 * 65536 +
+  7 * 8192 +
+  4096 +
+  8 +
+  8 +
+  JOURNAL_FIRST_WRITE_ROWS * (20 + 2 * 4096)
 
 ///|
 const JOURNAL_EPOCH_METADATA_KIND : Int = 10
@@ -209,7 +225,14 @@ fn original_standard_sdk_control(
 // remains with the original Host. The producer retains its one-shot call.
 fn original_configuration_selection_projection(
   object : @decode.ObjectView,
-) -> (Bytes, (UInt64, UInt64)?, String?, StoredSDKSettingsCids?)? {
+  first_write : Bool,
+) -> (
+  Bytes,
+  (UInt64, UInt64)?,
+  String?,
+  StoredSDKSettingsCids?,
+  @host.ClientLocalJournalSettingsOriginal?,
+)? {
   guard @decode.required(object, "files") is Ok(files_cursor) &&
     @decode.elements(files_cursor) is Ok(array) &&
     array.length() <= 11 &&
@@ -217,6 +240,7 @@ fn original_configuration_selection_projection(
     return None
   }
   let files : Array[@host.ClientLocalOriginalConfigurationFile] = []
+  let original_files : Array[@host.ClientLocalJournalSettingsFile] = []
   for index in 0..<array.length() {
     guard @decode.closed_object(array[index], [
         "body", "name", "device", "inode", "size",
@@ -235,13 +259,28 @@ fn original_configuration_selection_projection(
       (index > 0 && files[index - 1].name.lexical_compare(name) >= 0) {
       return None
     }
-    files.push({
-      content_cid: "sha256:" + @sha.hex(bytes),
-      device,
-      inode,
-      name,
-      size,
-    })
+    if first_write {
+      guard @host.select_client_local_journal_settings_file(
+          name,
+          bytes,
+          (device, inode, size),
+          body => Ok("sha256:" + @sha.hex(body)),
+          (),
+        )
+        is Ok(original) else {
+        return None
+      }
+      original_files.push(original)
+      files.push(original.description())
+    } else {
+      files.push({
+        content_cid: "sha256:" + @sha.hex(bytes),
+        device,
+        inode,
+        name,
+        size,
+      })
+    }
   }
   if files.length() > 8 &&
     (
@@ -285,18 +324,34 @@ fn original_configuration_selection_projection(
       Some({ read, profile, policy, })
     _ => None
   }
-  match @host.client_local_configuration_selection_body(files, managed) {
-    Ok(body) =>
-      Some(
-        (
-          body,
-          managed.map(root => (root.device, root.inode)),
-          file_cid(roles.store),
-          sdk,
-        ),
+  let original = if first_write {
+    guard @host.prepare_client_local_journal_settings_original(
+        original_files, managed,
       )
-    Err(_) => None
+      is Ok(original) else {
+      return None
+    }
+    Some(original)
+  } else {
+    None
   }
+  let body = match original {
+    Some(settings) => settings.manifest()
+    None =>
+      match @host.client_local_configuration_selection_body(files, managed) {
+        Ok(body) => body
+        Err(_) => return None
+      }
+  }
+  Some(
+    (
+      body,
+      managed.map(root => (root.device, root.inode)),
+      file_cid(roles.store),
+      sdk,
+      original,
+    ),
+  )
 }
 
 ///|
@@ -318,10 +373,13 @@ pub fn reserve_original_metadata(
   let bound = if kind > 31 &&
     (
       selector == MOCK_EFFECT_REVIEW_READ_KIND ||
-      selector == MOCK_EFFECT_WAITING_FIELD_KIND
+      selector == MOCK_EFFECT_WAITING_FIELD_KIND ||
+      selector == JOURNAL_FIRST_WRITE_METADATA_KIND
     ) {
     let count = kind >> 5
-    let max = if selector == MOCK_EFFECT_WAITING_FIELD_KIND {
+    let max = if selector == JOURNAL_FIRST_WRITE_METADATA_KIND {
+      JOURNAL_FIRST_WRITE_MAX
+    } else if selector == MOCK_EFFECT_WAITING_FIELD_KIND {
       8192
     } else {
       MOCK_EFFECT_REVIEW_READ_MAX
@@ -342,7 +400,8 @@ pub fn reserve_original_metadata(
   let checkpoint_confirm = kind == MOCK_EFFECT_CHECKPOINT_CONFIRM_KIND
   let effect_waiting = kind == MOCK_EFFECT_WAITING_KIND
   let waiting_field = kind == MOCK_EFFECT_WAITING_FIELD_KIND && bound is Some(_)
-  let journal_genesis = kind == JOURNAL_GENESIS_METADATA_KIND
+  let journal_first = kind == JOURNAL_FIRST_WRITE_METADATA_KIND &&
+    bound is Some(_)
   let journal_epoch = kind == JOURNAL_EPOCH_METADATA_KIND
   let csv_work = kind == LOCAL_CSV_OFFER_KIND || kind == LOCAL_CSV_RESPONSE_KIND
   let model_declaration = kind == 11 || kind == 12 || kind == 13
@@ -355,11 +414,17 @@ pub fn reserve_original_metadata(
       !checkpoint_confirm &&
       !effect_waiting &&
       !waiting_field &&
-      !journal_genesis &&
+      !journal_first &&
       !journal_epoch &&
       !model_declaration
     ) ||
-    (journal_genesis && input_slot.wire_length != 32) ||
+    (
+      journal_first &&
+      (
+        input_slot.wire_length <= JOURNAL_FIRST_WRITE_REQUEST_HEADER ||
+        input_slot.wire_length > JOURNAL_FIRST_WRITE_REQUEST_HEADER + 2 * 8192
+      )
+    ) ||
     (
       journal_epoch &&
       (
@@ -396,8 +461,8 @@ pub fn reserve_original_metadata(
     155
   } else if review_read || waiting_field {
     bound.unwrap_or(MOCK_EFFECT_REVIEW_READ_MAX)
-  } else if journal_genesis {
-    JOURNAL_GENESIS_PACKET_BYTES
+  } else if journal_first {
+    bound.unwrap()
   } else if journal_epoch {
     JOURNAL_EPOCH_RESPONSE_HEADER +
     @host.client_submission_epoch_custody_body_limit()
@@ -424,7 +489,7 @@ pub fn reserve_original_metadata(
     checkpoint_confirm ||
     effect_waiting ||
     waiting_field ||
-    journal_genesis ||
+    journal_first ||
     journal_epoch {
     @buffers.borrow_filled_payload_input(value.pool, input_slot, stopped)
   } else {
@@ -440,6 +505,13 @@ pub fn reserve_original_metadata(
     output_closed: false,
     project: None,
     journal_metadata_workspace: None,
+    first_write_capacity: if journal_first {
+      wire_limit
+    } else {
+      0
+    },
+    first_settings: None,
+    first_settings_workspace: None,
     installation: None,
     managed_root: None,
     managed_settings_cid: None,
@@ -452,24 +524,80 @@ pub fn reserve_original_metadata(
 }
 
 ///|
-fn original_journal_genesis_wire(key : Bytes) -> Result[Bytes, Int] {
-  guard @host.client_journal_genesis_initial_writes(key) is Ok(rows) else {
+fn original_journal_first_write_wire(
+  value : Instance,
+  input : Bytes,
+  capacity : Int,
+) -> Result[(Bytes, StoredOriginalMetadata), Int] {
+  let header = JOURNAL_FIRST_WRITE_REQUEST_HEADER
+  guard input.length() > header else { return Err(-31) }
+  let configuration_bytes = bundle_get_u32(input, 104)
+  let journal_bytes = bundle_get_u32(input, 108)
+  guard configuration_bytes > 0 &&
+    configuration_bytes <= 8192 &&
+    journal_bytes > 0 &&
+    journal_bytes <= 8192 &&
+    input.length() == header + configuration_bytes + journal_bytes &&
+    value.original_metadata.get(bundle_get_u32(input, 32))
+    is Some(
+      {
+        kind: 1,
+        produced: true,
+        output_closed: false,
+        installation: Some(installation),
+        ..
+      }
+    ) &&
+    value.original_metadata.get(bundle_get_u32(input, 36)) is Some(settings) &&
+    settings.kind == 4 &&
+    settings.produced &&
+    !settings.output_closed &&
+    settings.first_settings is Some(original) else {
     return Err(-31)
+  }
+  let configuration = Bytes::makei(configuration_bytes, i => input[header + i])
+  let journal = Bytes::makei(journal_bytes, i => {
+    input[header + configuration_bytes + i]
+  })
+  let identity = offset => {
+    journal_epoch_i64(input, offset).reinterpret_as_uint64()
+  }
+  let database = (identity(80), identity(88), journal_epoch_i64(input, 96))
+  guard @host.select_client_local_journal_adoption(
+      installation.original,
+      (identity(40), identity(48)),
+      (identity(56), identity(64), journal_epoch_i64(input, 72)),
+      database,
+      configuration,
+      journal,
+      @host.FirstFile((database.0, database.1)),
+      first_settings=Some(original),
+    )
+    is Ok(@host.InitializeOriginal(first)) &&
+    @host.prepare_client_local_journal_first_write(
+      first,
+      Bytes::makei(32, i => input[i]),
+    )
+    is Ok((genesis, rows)) else {
+    return Err(-31)
+  }
+  for row in rows {
+    genesis.push(row)
   }
   let extent = match
     journal_mutation_packet_extent(
-      rows,
+      genesis,
       0,
-      7,
-      JOURNAL_GENESIS_PACKET_BYTES,
-      JOURNAL_GENESIS_PACKET_BYTES,
+      JOURNAL_FIRST_WRITE_ROWS,
+      65536,
+      capacity,
     ) {
     Ok(value) => value
     Err(code) => return Err(code)
   }
-  pack_journal_mutations(rows, 0, extent).map(pair => {
+  pack_journal_mutations(genesis, 0, extent).map(pair => {
     let (packet, bytes) = pair
-    Bytes::makei(bytes, i => packet[i])
+    (Bytes::makei(bytes, i => packet[i]), settings)
   })
 }
 
@@ -532,7 +660,9 @@ fn produce_original_journal_metadata(
 ) -> Int {
   // The retained transfer is already reserved by the output. Charge the
   // encoding workspace before creating the canonical row and packet.
-  guard @resources.reserve_capacity(value.root, 0L, 32768L) is Ok(workspace) else {
+  let working_bytes = 32768L + 2L * record.first_write_capacity.to_int64()
+  guard @resources.reserve_capacity(value.root, 0L, working_bytes)
+    is Ok(workspace) else {
     return -4
   }
   record.journal_metadata_workspace = Some(workspace)
@@ -540,14 +670,18 @@ fn produce_original_journal_metadata(
     guard @buffers.filled_payload_input_bytes(value.pool, borrow) is Some(input) else {
       return -31
     }
-    let wire = if record.kind == JOURNAL_GENESIS_METADATA_KIND {
-      original_journal_genesis_wire(input)
+    let wire = if record.kind == JOURNAL_FIRST_WRITE_METADATA_KIND {
+      original_journal_first_write_wire(
+        value,
+        input,
+        record.first_write_capacity,
+      ).map(pair => (pair.0, Some(pair.1)))
     } else {
-      original_journal_epoch_wire(input)
+      original_journal_epoch_wire(input).map(bytes => (bytes, None))
     }
     match wire {
-      Ok(bytes) =>
-        status(
+      Ok((bytes, settings)) => {
+        let result = status(
           @buffers.supply_buffer_output(
             value.pool,
             record.slot,
@@ -555,6 +689,17 @@ fn produce_original_journal_metadata(
             exact_vm_transfer=true,
           ),
         )
+        if result == 0 && settings is Some(original) {
+          original.first_settings = None
+          if original.first_settings_workspace is Some(held) {
+            guard @resources.settle_capacity(value.root, held) is Ok(_) else {
+              return -4
+            }
+            original.first_settings_workspace = None
+          }
+        }
+        result
+      }
       Err(code) => code
     }
   })()
@@ -613,7 +758,7 @@ pub fn produce_original_metadata(nonce : Int64, handle : Int) -> Int {
     Ok(value) => value
     Err(issue) => return issue_code(issue)
   }
-  if record.kind == JOURNAL_GENESIS_METADATA_KIND ||
+  if record.kind == JOURNAL_FIRST_WRITE_METADATA_KIND ||
     record.kind == JOURNAL_EPOCH_METADATA_KIND {
     return produce_original_journal_metadata(value, record, borrow)
   }
@@ -713,7 +858,7 @@ pub fn produce_original_metadata(nonce : Int64, handle : Int) -> Int {
       ]
     2 => ["initialization", "device", "inode", "size"]
     3 => ["initialization", "configuration_custody", "device", "inode"]
-    4 => ["files", "managed_root"]
+    4 => ["files", "managed_root", "first_write"]
     5 => ["configuration", "profile"]
     _ => return -3
   }
@@ -774,10 +919,27 @@ pub fn produce_original_metadata(nonce : Int64, handle : Int) -> Int {
       }
     }
     4 => {
-      guard original_configuration_selection_projection(object)
-        is Some((body, root, authority_cid, sdk_cids)) else {
+      guard @decode.required(object, "first_write") is Ok(flag) &&
+        @decode.boolean(flag) is Ok(first_write) else {
         return -31
       }
+      if first_write {
+        guard value.copies.get(record.input) is Some((input, _)) &&
+          @resources.reserve_capacity(
+            value.root,
+            0L,
+            input.wire_length.to_int64() + 8192L,
+          )
+          is Ok(workspace) else {
+          return -4
+        }
+        record.first_settings_workspace = Some(workspace)
+      }
+      guard original_configuration_selection_projection(object, first_write)
+        is Some((body, root, authority_cid, sdk_cids, settings)) else {
+        return -31
+      }
+      record.first_settings = settings
       if root is Some(_) {
         guard @resources.reserve_capacity(value.root, 0L, 512L) is Ok(workspace) else {
           return -4
@@ -1035,6 +1197,13 @@ pub fn close_original_metadata(nonce : Int64, handle : Int) -> Int {
       return code
     }
     record.project = None
+  }
+  if record.first_settings_workspace is Some(workspace) {
+    record.first_settings = None
+    guard @resources.settle_capacity(value.root, workspace) is Ok(_) else {
+      return -4
+    }
+    record.first_settings_workspace = None
   }
   if record.journal_metadata_workspace is Some(workspace) {
     record.installation = None
