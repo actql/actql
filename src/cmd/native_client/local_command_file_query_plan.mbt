@@ -70,12 +70,15 @@ fn[I] prepare_local_native_model_file_request_module(
     @execution.GeneratedSequence?,
   ) -> @local_compute.ManagedProvider)?,
 ) -> (@local_values.ClientInstalledManagedCapturePlan, LocalCommandFileSources) raise ClientStop {
-  let (direct, originals) = local_command_query_preparation_result(
-    control,
+  let source_inputs = Ok(
     @local_values.reserve_request_model_file_source_inputs(
       parent, input, request,
-    ).map_err(issue => CommandBusinessQueryPlan(issue)),
-    "LocalSourceInputSelectionUnavailable",
+    ),
+  ) catch {
+    issue => Err(CommandBusinessQueryPlan(issue))
+  }
+  let (direct, originals) = local_command_query_preparation_result(
+    control, source_inputs, "LocalSourceInputSelectionUnavailable",
   )
   if originals.is_empty() {
     stop("LocalModelHttpSourcePlanUnavailable")

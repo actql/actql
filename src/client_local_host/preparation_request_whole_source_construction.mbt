@@ -877,13 +877,10 @@ pub fn[I] reserve_request_model_file_source_inputs(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
-) -> Result[
-  (
-    @publication_host.ClientDirectAcquisitionOccurrences,
-    Array[@sourceviews.SourceAcquisition],
-  ),
-  ClientRequestProgramPlanIssue,
-] {
+) -> (
+  @publication_host.ClientDirectAcquisitionOccurrences,
+  Array[@sourceviews.SourceAcquisition],
+) raise ClientRequestProgramPlanIssue {
   guard owner.phase == ModelPlanReserved &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
@@ -896,9 +893,9 @@ pub fn[I] reserve_request_model_file_source_inputs(
     owner.program_source_free is None &&
     owner.program_captured is None &&
     owner.program_model is None else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
-  preparation_module_call(
+  let selected = preparation_module_call(
     () => {
       let (direct, sources) = reserve_request_whole_source_routes(
         owner,
@@ -947,6 +944,10 @@ pub fn[I] reserve_request_model_file_source_inputs(
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+  match selected {
+    Ok(sources) => sources
+    Err(issue) => raise issue
+  }
 }
 
 ///|

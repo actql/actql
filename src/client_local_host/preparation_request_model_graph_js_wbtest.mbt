@@ -3319,10 +3319,11 @@ fn request_captured_models_original_case(
     (request_model_direct_occurrences(parent, input).unwrap(), [])
   } else {
     assert_true(
-      reserve_request_model_file_source_inputs(parent, input.copy(), request)
-      is Err(Preparation(ForeignOriginal)),
+      (Ok(reserve_request_model_file_source_inputs(parent, input.copy(), request)) catch {
+        issue => Err(issue)
+      }) is Err(Preparation(ForeignOriginal)),
     )
-    reserve_request_model_file_source_inputs(parent, input, request).unwrap()
+    reserve_request_model_file_source_inputs(parent, input, request)
   }
   assert_true(
     physical_equal(
