@@ -131,12 +131,11 @@ pub fn verify_completed_model_capture_value(
       @publication.model_capture_record_response(saved),
       writer,
     )
-  })
-  match observed {
-    Ok(cid) if cid == expected_response => ()
-    Ok(_) => return Err(OutputIdentity)
-    Err(_) =>
-      return if exhausted.val { Err(WorkLimit) } else { Err(OutputValue) }
+  }) catch {
+    _ => return if exhausted.val { Err(WorkLimit) } else { Err(OutputValue) }
+  }
+  if observed != expected_response {
+    return Err(OutputIdentity)
   }
   let checked = match
     recheck_completed_capture_value(
@@ -157,12 +156,10 @@ pub fn verify_completed_model_capture_value(
         break
       }
     }
-  })
-  match output {
-    Ok(cid) if cid == expected_output => Ok(())
-    Ok(_) => Err(OutputIdentity)
-    Err(_) => if exhausted.val { Err(WorkLimit) } else { Err(OutputValue) }
+  }) catch {
+    _ => return if exhausted.val { Err(WorkLimit) } else { Err(OutputValue) }
   }
+  if output == expected_output { Ok(()) } else { Err(OutputIdentity) }
 }
 
 ///|
@@ -171,20 +168,16 @@ fn completed_capture_value_hash(
   limits : @admitted.Limits,
   spend : (Int) -> Bool,
   emit : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
-) -> Result[String, @encode.EncodeFailure] {
-  try {
-    let writer = @encode.work_hashing_writer(
-      bytes,
-      limits.max_nodes,
-      limits.max_depth,
-      spend,
-    )
-    defer @encode.cancel_writer(writer)
-    emit(writer)
-    Ok("sha256:" + @encode.finish_hash(writer))
-  } catch {
-    issue => Err(issue)
-  }
+) -> String raise @encode.EncodeFailure {
+  let writer = @encode.work_hashing_writer(
+    bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    spend,
+  )
+  defer @encode.cancel_writer(writer)
+  emit(writer)
+  "sha256:" + @encode.finish_hash(writer)
 }
 
 ///|
