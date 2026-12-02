@@ -465,7 +465,7 @@ pub fn client_values_host_prepare_result_delivery_success(
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
-) -> Array[@publication.PublicationContract] raise ClientValuesHostDeliveryIssue {
+) -> FixedArray[@publication.PublicationContract] raise ClientValuesHostDeliveryIssue {
   match
     @publication.prepare_result_delivery_success(
       index, manifest, grant, attempt, streaming, confirmed_bytes, delivered_sha256,
