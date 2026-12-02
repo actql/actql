@@ -5,7 +5,7 @@ test "same parent funds first original Member Reference observation before eithe
   assert_eq(program_source_snapshot_reference_retained_bytes, 184L)
   for retention in [true, false] {
     let (parent, owner, input) = registration_local_snapshot_fixture()
-    inspect_program_check_source_local_snapshot(owner).unwrap()
+    inspect_program_check_source_local_snapshot(owner)
     reconcile_program_check_source_local_snapshot_inspection(owner)
     let original = owner.source_registration.unwrap()
     let read = @checked.parsed_source_registration_read(original)
@@ -27,7 +27,9 @@ test "same parent funds first original Member Reference observation before eithe
         cap.execution_bytes - before.1 - 2360L + 1L
       },
     ).unwrap()
-    let refused = inspect_program_check_source_local_snapshot_reference(owner)
+    let refused = Ok(inspect_program_check_source_local_snapshot_reference(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -45,7 +47,7 @@ test "same parent funds first original Member Reference observation before eithe
       Ok(before),
     )
     @resources.settle_capacity(parent.ledger, short).unwrap()
-    inspect_program_check_source_local_snapshot_reference(owner).unwrap()
+    inspect_program_check_source_local_snapshot_reference(owner)
     let observed = @context.source_registration_local_snapshot_reference_construction(
       read,
     ).unwrap()
@@ -56,7 +58,9 @@ test "same parent funds first original Member Reference observation before eithe
       Ok((before.0 + 2360L, before.1 + 2360L)),
     )
     assert_true(
-      inspect_program_check_source_local_snapshot_reference(owner)
+      (Ok(inspect_program_check_source_local_snapshot_reference(owner)) catch {
+        issue => Err(issue)
+      })
       is Err(WrongPhase),
     )
     assert_true(
@@ -117,7 +121,7 @@ test "Reference observation checks original current once and blocks reentry befo
     }
     !stop.val
   })
-  inspect_program_check_source_local_snapshot(owner).unwrap()
+  inspect_program_check_source_local_snapshot(owner)
   reconcile_program_check_source_local_snapshot_inspection(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
@@ -130,7 +134,9 @@ test "Reference observation checks original current once and blocks reentry befo
     if clear_program_check_preparation(owner) is Err(WrongPhase) {
       reentry.val += 1
     }
-    if inspect_program_check_source_local_snapshot_reference(owner)
+    if (Ok(inspect_program_check_source_local_snapshot_reference(owner)) catch {
+      issue => Err(issue)
+    })
       is Err(WrongPhase) {
       reentry.val += 2
     }
@@ -141,7 +147,9 @@ test "Reference observation checks original current once and blocks reentry befo
   stop.val = true
   let previous = calls.val
   assert_true(
-    inspect_program_check_source_local_snapshot_reference(owner)
+    (Ok(inspect_program_check_source_local_snapshot_reference(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None
@@ -166,7 +174,7 @@ test "Reference observation checks original current once and blocks reentry befo
 ///|
 test "claimed Reference work is not reset or observed on the original parent's failure path" {
   let (parent, owner, input) = registration_local_snapshot_fixture()
-  inspect_program_check_source_local_snapshot(owner).unwrap()
+  inspect_program_check_source_local_snapshot(owner)
   reconcile_program_check_source_local_snapshot_inspection(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
@@ -180,7 +188,9 @@ test "claimed Reference work is not reset or observed on the original parent's f
   @resources.spend_preparation_phase_work64(original, 3L).unwrap()
   assert_eq(@resources.finish_preparation_phase_work64(original), Ok(3L))
   assert_true(
-    inspect_program_check_source_local_snapshot_reference(owner)
+    (Ok(inspect_program_check_source_local_snapshot_reference(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Work(AlreadyClaimed)),
   )
   assert_true(
@@ -188,7 +198,9 @@ test "claimed Reference work is not reset or observed on the original parent's f
     is None,
   )
   assert_true(
-    inspect_program_check_source_local_snapshot_reference(owner)
+    (Ok(inspect_program_check_source_local_snapshot_reference(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(WrongPhase),
   )
   assert_true(

@@ -76,7 +76,9 @@ test "same parent backs original Local member capture before either one-short me
         cap.execution_bytes - before.1 - 416L + 1L
       },
     ).unwrap()
-    let refused = inspect_program_check_source_local_snapshot(owner)
+    let refused = Ok(inspect_program_check_source_local_snapshot(owner)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         refused is Err(Capacity(Resource(RetentionLimit)))
@@ -92,7 +94,7 @@ test "same parent backs original Local member capture before either one-short me
       @context.source_registration_local_snapshot_limits(read) is None,
     )
     @resources.settle_capacity(parent.ledger, short).unwrap()
-    inspect_program_check_source_local_snapshot(owner).unwrap()
+    inspect_program_check_source_local_snapshot(owner)
     let geometry = @context.source_registration_local_snapshot_construction_geometry(
       read,
     ).unwrap()
@@ -103,7 +105,9 @@ test "same parent backs original Local member capture before either one-short me
       @context.source_registration_local_snapshot_emission(read) is None,
     )
     assert_true(
-      inspect_program_check_source_local_snapshot(owner) is Err(WrongPhase),
+      (Ok(inspect_program_check_source_local_snapshot(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase),
     )
     reconcile_program_check_source_local_snapshot_inspection(owner)
     assert_eq(
@@ -153,7 +157,9 @@ test "Local member capture checks current once and refuses reentry before alloca
     if clear_program_check_preparation(owner) is Err(WrongPhase) {
       reentry.val += 1
     }
-    if inspect_program_check_source_local_snapshot(owner) is Err(WrongPhase) {
+    if (Ok(inspect_program_check_source_local_snapshot(owner)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase) {
       reentry.val += 2
     }
     if take_program_check_source_registration(owner) is Err(WrongPhase) {
@@ -163,7 +169,9 @@ test "Local member capture checks current once and refuses reentry before alloca
   stop.val = true
   let before = calls.val
   assert_true(
-    inspect_program_check_source_local_snapshot(owner)
+    (Ok(inspect_program_check_source_local_snapshot(owner)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   action.val = None

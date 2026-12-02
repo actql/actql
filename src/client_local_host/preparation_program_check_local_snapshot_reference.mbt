@@ -28,11 +28,9 @@ let program_source_snapshot_reference_retained_bytes : Int64 = program_source_ex
 /// a begun work phase is never reset, refunded or issued a second time.
 pub fn[I, P] inspect_program_check_source_local_snapshot_reference(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalSnapshotInspected {
-    reconcile_program_check_source_local_snapshot_inspection(owner) catch {
-      issue => return Err(issue)
-    }
+    reconcile_program_check_source_local_snapshot_inspection(owner)
   }
   if !owner.busy && owner.phase == SourceLocalSnapshotMetadataRetained {
     owner.phase = SourceLocalSnapshotReferenceInitial
@@ -44,20 +42,17 @@ pub fn[I, P] inspect_program_check_source_local_snapshot_reference(
     ) &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(
-    inspect_program_check_source_local_snapshot_reference_owned(
-      owner,
-      input,
-      @checked.parsed_source_registration_read(original),
-    ),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  inspect_program_check_source_local_snapshot_reference_owned(
+    owner,
+    input,
+    @checked.parsed_source_registration_read(original),
+  )
 }
 
 ///|

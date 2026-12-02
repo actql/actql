@@ -19,11 +19,9 @@ let program_source_local_snapshot_metadata_retained_bytes : Int64 = program_sour
 /// body work. This entrance cannot advance Local to its next member.
 pub fn[I, P] inspect_program_check_source_local_snapshot(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceLocalGroupsPrepared {
-    reconcile_program_check_source_local_groups(owner) catch {
-      issue => return Err(issue)
-    }
+    reconcile_program_check_source_local_groups(owner)
   }
   if !owner.busy && owner.phase == SourceLocalGroupsRetained {
     owner.source_body_quote = None
@@ -36,20 +34,17 @@ pub fn[I, P] inspect_program_check_source_local_snapshot(
     ) &&
     owner.input is Some(input) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(
-    inspect_program_check_source_local_snapshot_owned(
-      owner,
-      input,
-      @checked.parsed_source_registration_read(original),
-    ),
-  ) catch {
-    issue => Err(issue)
+  defer {
+    owner.busy = false
   }
-  owner.busy = false
-  result
+  inspect_program_check_source_local_snapshot_owned(
+    owner,
+    input,
+    @checked.parsed_source_registration_read(original),
+  )
 }
 
 ///|
