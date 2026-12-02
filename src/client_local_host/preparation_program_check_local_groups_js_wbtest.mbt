@@ -151,10 +151,7 @@ test "same parent funds both Local groups quotation and bodies without replaying
       Ok((before.0 + quote.1, before.1 + quote.1)),
     )
     assert_true(
-      physical_equal(
-        take_program_check_source_registration(owner).unwrap(),
-        original,
-      ),
+      physical_equal(take_program_check_source_registration(owner), original),
     )
     clear_program_check_preparation(owner)
     assert_true(
@@ -199,7 +196,10 @@ test "Local groups funding keeps original custody when current stops between quo
     }) is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })

@@ -16,11 +16,9 @@ let program_topology_entry_peak_bytes : Int64 = program_topology_entry_retained_
 /// Parameters or constructed Result ports. Each later body needs its own quote.
 pub fn[I, P] prepare_program_check_source_topology_entry(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == SourceContextInputPrepared {
-    reconcile_program_check_source_context_input(owner) catch {
-      issue => return Err(issue)
-    }
+    reconcile_program_check_source_context_input(owner)
   }
   if !owner.busy && owner.phase == SourceContextInputComplete {
     owner.source_body_quote = None
@@ -31,19 +29,16 @@ pub fn[I, P] prepare_program_check_source_topology_entry(
     owner.input is Some(input) &&
     owner.source_registration is Some(original) &&
     @checked.parsed_source_context_input(original) is Some(Ok(context)) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = try {
-    prepare_program_check_source_topology_entry_owned(
-      owner, input, context,
-    )
-    Ok(())
-  } catch {
-    issue => Err(issue)
+  errdefer {
+    owner.busy = false
   }
+  prepare_program_check_source_topology_entry_owned(
+    owner, input, context,
+  )
   owner.busy = false
-  result
 }
 
 ///|

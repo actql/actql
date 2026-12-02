@@ -7,7 +7,7 @@ fn funded_original_imported_parent() -> (
 ) raise {
   let (parent, owner, input) = context_entry_parent(2)
   prepare_program_check_source_context_input(owner)
-  prepare_program_check_source_topology_entry(owner).unwrap()
+  prepare_program_check_source_topology_entry(owner)
   let context = @checked.parsed_source_context_input(
       owner.source_registration.unwrap(),
     )

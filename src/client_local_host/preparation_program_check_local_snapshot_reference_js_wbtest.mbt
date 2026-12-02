@@ -87,10 +87,7 @@ test "same parent funds first original Member Reference observation before eithe
       @context.source_registration_local_snapshot_emission(read) is None,
     )
     assert_true(
-      physical_equal(
-        take_program_check_source_registration(owner).unwrap(),
-        original,
-      ),
+      physical_equal(take_program_check_source_registration(owner), original),
     )
     clear_program_check_preparation(owner)
     assert_true(
@@ -143,7 +140,10 @@ test "Reference observation checks original current once and blocks reentry befo
       is Err(WrongPhase) {
       reentry.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 4
     }
   })

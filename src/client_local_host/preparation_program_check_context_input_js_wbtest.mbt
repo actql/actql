@@ -173,7 +173,12 @@ test "original Context header Calendar refusal retains exact failed result and m
     )
     is Err(WrongPhase),
   )
-  assert_true(take_program_check_source_registration(owner) is Err(WrongPhase))
+  assert_true(
+    (Ok(take_program_check_source_registration(owner)) catch {
+      issue => Err(issue)
+    })
+    is Err(WrongPhase),
+  )
   clear_program_check_preparation(owner)
   assert_eq(@resources.finish_preparation_phase_work64(work), Err(Closed))
   abort_request_preparation_after_cleanup(parent).unwrap()
@@ -203,7 +208,10 @@ test "Context entrance current refuses reentry and stop before geometry or regis
       is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })

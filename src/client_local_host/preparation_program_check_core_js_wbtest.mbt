@@ -2,7 +2,7 @@
 test "same original Request backs the core initializer and its nonzero work without a new receipt or checker" {
   let (parent, owner, input) = context_entry_parent(128)
   prepare_program_check_source_context_input(owner)
-  prepare_program_check_source_topology_entry(owner).unwrap()
+  prepare_program_check_source_topology_entry(owner)
   for
     expected in [
       @stage_results.Imports,

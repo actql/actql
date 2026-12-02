@@ -3,7 +3,7 @@ test "same Request pipeline entry one-short preserves original reader receipt an
   for retention in [true, false] {
     let (parent, owner, input) = context_entry_parent(2)
     prepare_program_check_source_context_input(owner)
-    prepare_program_check_source_topology_entry(owner).unwrap()
+    prepare_program_check_source_topology_entry(owner)
     assert_eq(advance_program_check_source_topology(owner), Imports)
     assert_eq(
       advance_program_check_source_topology(owner),

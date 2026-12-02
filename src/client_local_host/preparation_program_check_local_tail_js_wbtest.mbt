@@ -152,7 +152,9 @@ test "later Local reconciliation failure keeps missing Usage and active receipt 
   assert_true((Ok(prepare_program_check_source_local_tail(owner)) catch {
     issue => Err(issue)
   }) is Err(WrongPhase))
-  assert_true(take_program_check_source_registration(owner) is Err(WrongPhase))
+  assert_true((Ok(take_program_check_source_registration(owner)) catch {
+    issue => Err(issue)
+  }) is Err(WrongPhase))
   clear_program_check_preparation(owner)
   assert_eq(@resources.finish_preparation_phase_work64(work), Err(Closed))
   assert_true(@context.source_registration_local_tail_work(read) is None)
@@ -187,7 +189,9 @@ test "Local tail current callback cannot reenter or construct metadata after sto
       }) is Err(WrongPhase) {
       reentry.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase) {
       reentry.val += 4
     }
   })

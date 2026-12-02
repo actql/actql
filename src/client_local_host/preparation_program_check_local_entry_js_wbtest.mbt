@@ -74,10 +74,7 @@ test "same parent backs original Local child before entry across both one-byte-s
       Ok((before.0 + 416L, before.1 + 416L)),
     )
     assert_true(
-      physical_equal(
-        take_program_check_source_registration(owner).unwrap(),
-        original,
-      ),
+      physical_equal(take_program_check_source_registration(owner), original),
     )
     clear_program_check_preparation(owner)
     assert_true(
@@ -126,7 +123,10 @@ test "Local entrance current callback cannot reenter or construct a child after 
     }) is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })

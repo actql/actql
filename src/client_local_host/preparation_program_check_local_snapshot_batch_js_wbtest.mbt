@@ -125,7 +125,7 @@ fn batch_snapshot_parent(
     text~,
     environment=Some(environment),
   )
-  prepare_program_check_source_registration(owner, source).unwrap()
+  prepare_program_check_source_registration(owner, source)
   inspect_program_check_source_collection(owner)
   prepare_program_check_source_collection(owner) |> ignore
   inspect_program_check_source_resolution(owner)
@@ -350,7 +350,10 @@ test "batch body current boundary blocks reentry and stop before metadata or a S
     }) is Err(WrongPhase) {
       reentry.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 4
     }
   })

@@ -5,7 +5,7 @@ test "same parent funds original Source selection once without repeating collect
   assert_eq(program_source_resolution_metadata_retained_bytes, 4624L)
   for retention in [true, false] {
     let (parent, owner, source, input) = registration_parent_fixture()
-    prepare_program_check_source_registration(owner, source).unwrap()
+    prepare_program_check_source_registration(owner, source)
     inspect_program_check_source_collection(owner)
     prepare_program_check_source_collection(owner) |> ignore
     reconcile_program_check_source_collection(owner)
@@ -167,7 +167,7 @@ test "same parent funds original Source selection once without repeating collect
     )
     assert_true(
       physical_equal(
-        take_program_check_source_registration(owner).unwrap(),
+        take_program_check_source_registration(owner),
         original,
       ),
     )
@@ -195,7 +195,7 @@ test "resolution stop and reentry preserve the same collected inputs and pending
     }
     !stop.val
   })
-  prepare_program_check_source_registration(owner, source).unwrap()
+  prepare_program_check_source_registration(owner, source)
   inspect_program_check_source_collection(owner)
   prepare_program_check_source_collection(owner) |> ignore
   reconcile_program_check_source_collection(owner)
@@ -213,7 +213,9 @@ test "resolution stop and reentry preserve the same collected inputs and pending
     }) is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase) {
       flags.val += 4
     }
   })
@@ -252,7 +254,7 @@ test "original unresolved Source selection retains its own typed issue and full 
     new="\"inputs\":{\"remote\":{\"connector\":\"crm/not-in-the-fixture\",\"resource\":\"records\"}}",
   )
   let (parent, owner, source, input) = registration_parent_fixture(text~)
-  prepare_program_check_source_registration(owner, source).unwrap()
+  prepare_program_check_source_registration(owner, source)
   inspect_program_check_source_collection(owner)
   assert_eq(
     prepare_program_check_source_collection(owner),

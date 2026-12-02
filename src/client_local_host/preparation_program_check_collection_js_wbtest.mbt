@@ -7,7 +7,7 @@ test "same Request parent funds collection metadata and body once across indepen
   assert_eq(program_source_collection_metadata_retained_bytes, 22400L)
   for retention in [true, false] {
     let (parent, owner, source, input) = registration_parent_fixture()
-    prepare_program_check_source_registration(owner, source).unwrap()
+    prepare_program_check_source_registration(owner, source)
     reconcile_program_check_source_registration(owner)
     let original = owner.source_registration.unwrap()
     let read = @checked.parsed_source_registration_read(original)
@@ -149,10 +149,7 @@ test "same Request parent funds collection metadata and body once across indepen
       ),
     )
     assert_true(
-      physical_equal(
-        take_program_check_source_registration(owner).unwrap(),
-        original,
-      ),
+      physical_equal(take_program_check_source_registration(owner), original),
     )
     clear_program_check_preparation(owner)
     assert_true(
@@ -179,7 +176,7 @@ test "collection original current gates refuse stop and synchronous reentry with
     }
     !stop.val
   })
-  prepare_program_check_source_registration(owner, source).unwrap()
+  prepare_program_check_source_registration(owner, source)
   reconcile_program_check_source_registration(owner)
   let read = @checked.parsed_source_registration_read(
     owner.source_registration.unwrap(),
@@ -196,7 +193,10 @@ test "collection original current gates refuse stop and synchronous reentry with
     }) is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })
@@ -235,7 +235,7 @@ test "same-parent collection retains typed remote refusal and full failure backi
     new="\"inputs\":{\"remote\":{\"connector\":\"\",\"resource\":\"records\"}}",
   )
   let (parent, owner, source, input) = registration_parent_fixture(text~)
-  prepare_program_check_source_registration(owner, source).unwrap()
+  prepare_program_check_source_registration(owner, source)
   inspect_program_check_source_collection(owner)
   reconcile_program_check_source_collection_inspection(owner)
   let before = @resources.preparation_capacity_working_extents(

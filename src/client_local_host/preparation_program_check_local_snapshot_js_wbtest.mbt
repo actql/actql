@@ -29,7 +29,7 @@ fn registration_local_snapshot_fixture(
     text~,
     environment=Some(registration_snapshot_environment()),
   )
-  prepare_program_check_source_registration(owner, source).unwrap()
+  prepare_program_check_source_registration(owner, source)
   inspect_program_check_source_collection(owner)
   prepare_program_check_source_collection(owner) |> ignore
   inspect_program_check_source_resolution(owner)
@@ -121,10 +121,7 @@ test "same parent backs original Local member capture before either one-short me
       ),
     )
     assert_true(
-      physical_equal(
-        take_program_check_source_registration(owner).unwrap(),
-        original,
-      ),
+      physical_equal(take_program_check_source_registration(owner), original),
     )
     clear_program_check_preparation(owner)
     assert_true(
@@ -165,7 +162,10 @@ test "Local member capture checks current once and refuses reentry before alloca
     }) is Err(WrongPhase) {
       reentry.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      })
+      is Err(WrongPhase) {
       reentry.val += 4
     }
   })

@@ -129,7 +129,9 @@ test "original Request parent funds Source entry across both one-byte-short boun
         limits.execution_bytes - before.1 - 2208L + 1L
       },
     ).unwrap()
-    let result = prepare_program_check_source_registration(owner, source)
+    let result = Ok(prepare_program_check_source_registration(owner, source)) catch {
+      issue => Err(issue)
+    }
     assert_true(
       if retention {
         result is Err(Capacity(Resource(RetentionLimit)))
@@ -148,7 +150,7 @@ test "original Request parent funds Source entry across both one-byte-short boun
       Ok(before),
     )
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
-    prepare_program_check_source_registration(owner, source).unwrap()
+    prepare_program_check_source_registration(owner, source)
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
       Ok((before.0 + 2208L, before.1 + 2208L)),
@@ -162,7 +164,9 @@ test "original Request parent funds Source entry across both one-byte-short boun
     assert_eq(@context.source_registration_phase(read), RegistrationCollect)
     assert_eq(@context.source_registration_collection_work(read), 0)
     assert_true(
-      prepare_program_check_source_registration(owner, source)
+      (Ok(prepare_program_check_source_registration(owner, source)) catch {
+        issue => Err(issue)
+      })
       is Err(WrongPhase),
     )
     assert_true(
@@ -177,7 +181,7 @@ test "original Request parent funds Source entry across both one-byte-short boun
     assert_eq(held, (before.0 + 1200L, before.1 + 1200L))
     assert_true(
       physical_equal(
-        take_program_check_source_registration(owner).unwrap(),
+        take_program_check_source_registration(owner),
         prepared,
       ),
     )
@@ -187,7 +191,9 @@ test "original Request parent funds Source entry across both one-byte-short boun
       abort_request_preparation_after_cleanup(parent) is Err(WrongPhase),
     )
     assert_true(
-      take_program_check_source_registration(owner) is Err(WrongPhase),
+      (Ok(take_program_check_source_registration(owner)) catch {
+        issue => Err(issue)
+      }) is Err(WrongPhase),
     )
     assert_eq(
       @resources.preparation_capacity_working_extents(parent.capacity, input),
@@ -231,16 +237,20 @@ test "Source entry observes original current once and blocks synchronous retirem
       }) is Err(WrongPhase) {
       flags.val += 1
     }
-    if prepare_program_check_source_registration(owner, source)
+    if (Ok(prepare_program_check_source_registration(owner, source)) catch {
+      issue => Err(issue)
+    })
       is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase) {
       flags.val += 4
     }
   })
   let before = calls.val
-  prepare_program_check_source_registration(owner, source).unwrap()
+  prepare_program_check_source_registration(owner, source)
   action.val = None
   assert_eq(calls.val - before, 1)
   assert_eq(flags.val, 7)
@@ -268,7 +278,9 @@ test "stopping current refuses Source entry before registry consumption and does
   let observed = calls.val
   stop.val = true
   assert_true(
-    prepare_program_check_source_registration(owner, source)
+    (Ok(prepare_program_check_source_registration(owner, source)) catch {
+      issue => Err(issue)
+    })
     is Err(Capacity(Resource(ClosedReservation))),
   )
   assert_eq(calls.val - observed, 1)
@@ -301,7 +313,9 @@ test "foreign Source cannot use funded entry as a fallback declaration reader" {
     max_text_bytes: 1,
   }).unwrap()
   assert_true(
-    prepare_program_check_source_registration(owner, foreign)
+    (Ok(prepare_program_check_source_registration(owner, foreign)) catch {
+      issue => Err(issue)
+    })
     is Err(SourceRegistration(SourceNotRetained)),
   )
   assert_true(owner.phase == Failed)

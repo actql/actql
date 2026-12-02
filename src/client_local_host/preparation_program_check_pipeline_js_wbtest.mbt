@@ -7,7 +7,7 @@ fn registration_pipeline_fixture(
   Array[Int],
 ) raise {
   let (parent, owner, source, input) = registration_parent_fixture(current~)
-  prepare_program_check_source_registration(owner, source).unwrap()
+  prepare_program_check_source_registration(owner, source)
   inspect_program_check_source_collection(owner)
   prepare_program_check_source_collection(owner) |> ignore
   inspect_program_check_source_resolution(owner)
@@ -150,7 +150,7 @@ test "same parent funds both pipeline quote and original Stage arrays without re
     )
     assert_true(
       physical_equal(
-        take_program_check_source_registration(owner).unwrap(),
+        take_program_check_source_registration(owner),
         original,
       ),
     )
@@ -197,7 +197,9 @@ test "pipeline funding keeps original custody when current stops between quote a
       is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase) {
       flags.val += 4
     }
   })

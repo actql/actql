@@ -32,34 +32,29 @@ let program_check_source_retained_bytes : Int64 = {
 pub fn[I, P] prepare_program_check_source_registration(
   owner : ClientProgramCheckPreparation[I, P],
   source : @stages.Source,
-) -> Result[Unit, ClientProgramCheckPreparationIssue] {
+) -> Unit raise ClientProgramCheckPreparationIssue {
   if owner.phase == RequestsPrepared {
-    reconcile_program_check_requests(owner) catch {
-      issue => return Err(issue)
-    }
+    reconcile_program_check_requests(owner)
   }
   guard !owner.busy &&
     (owner.phase == RequestsRetained || owner.phase == SourceRegistrationQuoted) &&
     owner.input is Some(input) &&
     owner.check_registry is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   if owner.phase == SourceRegistrationQuoted &&
     !(owner.registration_source is Some(selected) &&
     physical_equal(selected, source)) {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = try {
-    prepare_program_check_source_registration_owned(
-      owner, input, original, source,
-    )
-    Ok(())
-  } catch {
-    issue => Err(issue)
+  errdefer {
+    owner.busy = false
   }
+  prepare_program_check_source_registration_owned(
+    owner, input, original, source,
+  )
   owner.busy = false
-  result
 }
 
 ///|
@@ -125,10 +120,7 @@ pub fn[I, P] reconcile_program_check_source_registration(
 /// this take does not complete a check, Plan or physical cleanup.
 pub fn[I, P] take_program_check_source_registration(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @checked.ParsedSourceRegistration,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @checked.ParsedSourceRegistration raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     (
       owner.phase == SourceRegistrationPrepared ||
@@ -162,20 +154,14 @@ pub fn[I, P] take_program_check_source_registration(
       owner.phase == SourceLocalSnapshotBatchComplete
     ) &&
     owner.source_registration is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let current = try {
-    current_program_check_preparation(owner)
-    Ok(())
-  } catch {
-    issue => Err(issue)
+  errdefer {
+    owner.busy = false
   }
+  current_program_check_preparation(owner)
   owner.busy = false
-  match current {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
   transfer_program_check_input(owner)
-  Ok(original)
+  original
 }

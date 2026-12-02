@@ -13,7 +13,7 @@ fn topology_locals_expected_returned_holdings() -> Int64 {
 test "original reconciled-input constructor retains one returned work receipt on the same Request parent" {
   let (parent, owner, input) = context_entry_parent(2)
   prepare_program_check_source_context_input(owner)
-  prepare_program_check_source_topology_entry(owner).unwrap()
+  prepare_program_check_source_topology_entry(owner)
   reconcile_program_check_source_topology_entry(owner)
   let original = owner.source_registration.unwrap()
   let context = @checked.parsed_source_context_input(original).unwrap().unwrap()
@@ -174,7 +174,7 @@ test "reconciled-input one-short admission does not claim work or advance the or
   for retention in [true, false] {
     let (parent, owner, _) = context_entry_parent(0)
     prepare_program_check_source_context_input(owner)
-    prepare_program_check_source_topology_entry(owner).unwrap()
+    prepare_program_check_source_topology_entry(owner)
     reconcile_program_check_source_topology_entry(owner)
     let context = @checked.parsed_source_context_input(
         owner.source_registration.unwrap(),
@@ -239,7 +239,7 @@ test "reconciled-input current reentry and stop cannot start or retire the origi
     !stop.val
   })
   prepare_program_check_source_context_input(owner)
-  prepare_program_check_source_topology_entry(owner).unwrap()
+  prepare_program_check_source_topology_entry(owner)
   reconcile_program_check_source_topology_entry(owner)
   let context = @checked.parsed_source_context_input(
       owner.source_registration.unwrap(),
@@ -259,7 +259,9 @@ test "reconciled-input current reentry and stop cannot start or retire the origi
       }) is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_source_registration(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_source_registration(owner)) catch {
+      issue => Err(issue)
+    }) is Err(WrongPhase) {
       flags.val += 4
     }
   })
@@ -320,7 +322,7 @@ test "original resize current cannot move the read then make this driver execute
     true
   })
   prepare_program_check_source_context_input(owner)
-  prepare_program_check_source_topology_entry(owner).unwrap()
+  prepare_program_check_source_topology_entry(owner)
   reconcile_program_check_source_topology_entry(owner)
   let context = @checked.parsed_source_context_input(
       owner.source_registration.unwrap(),
@@ -357,7 +359,7 @@ test "returned quotation storage executes the same small constructor with one or
     true
   })
   prepare_program_check_source_context_input(owner)
-  prepare_program_check_source_topology_entry(owner).unwrap()
+  prepare_program_check_source_topology_entry(owner)
   reconcile_program_check_source_topology_entry(owner)
   calls.val = 0
   assert_eq(advance_program_check_source_topology(owner), Imports)
@@ -370,7 +372,7 @@ test "returned quotation storage executes the same small constructor with one or
 test "a retained topology quote cannot be moved to a different original constructor" {
   let (parent, owner, _) = context_entry_parent(0)
   prepare_program_check_source_context_input(owner)
-  prepare_program_check_source_topology_entry(owner).unwrap()
+  prepare_program_check_source_topology_entry(owner)
   inspect_program_check_source_topology(owner)
   let quote = owner.source_body_quote.unwrap()
   let context = @checked.parsed_source_context_input(
@@ -398,7 +400,7 @@ test "256-input registration grows only missing backing and retains its original
   for retention in [true, false] {
     let (parent, owner, _) = context_entry_parent(256)
     prepare_program_check_source_context_input(owner)
-    prepare_program_check_source_topology_entry(owner).unwrap()
+    prepare_program_check_source_topology_entry(owner)
     assert_eq(advance_program_check_source_topology(owner), Imports)
     assert_eq(
       advance_program_check_source_topology(owner),
