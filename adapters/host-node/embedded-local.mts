@@ -3883,7 +3883,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         if (!hostConnection(request) || await readAuthorization.run(facts, facts) !== true) {
           throw clientOperationError('RunStateAccessDenied');
         }
-        const active = dispatch.waitForPublication(ref);
+        // A committed publication is not yet this Run's terminal observation:
+        // the same dispatch still confirms physical stop and settles cleanup.
+        // Join that owner so the returned state is the settled revision.
+        const active = dispatch.operation(ref);
         if (active !== undefined) {
           let abort!: () => void;
           const cancellation = new Promise<never>((_, reject) => {

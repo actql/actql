@@ -4,6 +4,7 @@ import {generateKeyPairSync} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {tmpdir, userInfo} from 'node:os';
 import {connectEmbeddedLocal} from './embedded-local.mjs';
+import {open} from '../../packages/node/index.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {installedRunWaitDecision} from '../host-common/run-state-observation.mjs';
@@ -79,5 +80,27 @@ test('actual Local wait since observes the same saved Run, times out without rev
     {code:'WaitTimeout'});
   assert.equal(computations, 1, 'No wait, timeout or attach reacquires execution');
   await reopened.close();
+  scratch.passed();
+});
+
+test('ordinary Local wait returns the settled observation of its own dispatch', async t => {
+  const scratch = await createOwnedScratch({parent:tmpdir(), prefix:'actql-a-wait-settled-',
+    label:'ordinary Local wait joins dispatch settlement'});
+  t.diagnostic(`Disposable actual Host retained on failure: ${scratch.path}`);
+  const client = await open({stateDir:scratch.path});
+  let closed = false;
+  t.after(async () => {if (!closed) await client.close();});
+  // Publication commits before the same dispatch confirms physical stop. The
+  // wait must not return that intermediate revision as its terminal answer.
+  for (const source of ['SELECT 7 AS v', 'SELECT 8 AS v']) {
+    const run = await client.startSource(source, {format:'sql'});
+    const completed = await run.wait({signal:AbortSignal.timeout(15000)});
+    assert.equal(completed.status, 'succeeded');
+    assert.equal(completed.control?.physical_stop, 'confirmed', JSON.stringify(completed.control));
+    const current = await run.status();
+    assert.equal(current.revision, completed.revision, 'No later revision replaces the waited observation');
+    assert.equal(current.control?.physical_stop, 'confirmed');
+  }
+  await client.close(); closed = true;
   scratch.passed();
 });

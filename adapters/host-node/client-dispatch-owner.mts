@@ -173,7 +173,7 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
   physicalWorkMayHaveStarted?: boolean; computeStartAttempted?: boolean; stopObserved?: boolean;
   stopObservationPending?: boolean; failureObservationPending?: boolean; finishPending?: boolean;
   releasePending?: boolean; unresolvedCleanup?: boolean; borrowedSources?: boolean; publicationCommitted?: boolean;
-  promise?: Promise<unknown>; publicationWait?: Promise<void>; finished?: () => unknown; retirePreparation?: () => void;
+  promise?: Promise<unknown>; finished?: () => unknown; retirePreparation?: () => void;
   observeStopped?: (outcome: Terminal) => unknown; terminalOutcome?: Terminal;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
   valuesStop?: {retainExecution?: (execution: Execution) => void; checkpoint?: InferResult['checkpoint']};
@@ -867,13 +867,6 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
     return requireInstalledJournal().journal.lookupDebugResume(ref, {operationId, commandCid, acceptedFromRevision, current, reserve, reserveConstruction}, control);
   };
   const operation = (ref: Ref) => current(ref)?.promise;
-  const waitForPublication = (ref: Ref) => {
-    const entry = current(ref);
-    const running = entry?.promise;
-    const publication = entry?.publicationWait;
-    return running === undefined || publication === undefined
-      ? running ?? publication : Promise.race([running, publication]);
-  };
   const credentialRefusalPending = (ref: Ref) => {
     const entry = current(ref);
     return entry?.requestId !== undefined && entry.settled &&
@@ -996,11 +989,8 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
       ? submission!.preparedProgram : preparationLease.preparedProgram;
     let reached!: (outcome: DispatchStart) => void;
     const physical = new Promise<DispatchStart>(resolve => { reached = resolve; });
-    let notifyPublication: (() => void) | undefined;
-    const publicationWait = valuesDispatch === undefined ? undefined :
-      new Promise<void>(resolve => { notifyPublication = resolve; });
     const entry: Entry = {ref: accepted!.ref, requestId: submission!.requestId,
-      finished, promise: undefined, publicationWait,
+      finished, promise: undefined,
       reserved: false, settled: false, abort: new AbortController(),
       physicalStarted: false, physicalStartClaimAttempted: false,
       computeStartAttempted: false,
@@ -1982,8 +1972,6 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
       entry.cleanupOwner = published;
       entry.valuesStop?.retainExecution?.(published);
       entry.publicationCommitted = true;
-      // Publication wakes the same Run reader. The dispatch retains cleanup.
-      notifyPublication?.();
       await step('computed', {ref: accepted!.ref,
         outputRepresentations: (published.execution?.completed ?? [])
           .map(task => ({task:task.task,
@@ -2076,7 +2064,7 @@ function installClientDispatchOwner(options: Options | ValuesDispatchOptions, in
     draining = true;
     return drainTracked();
   };
-  return Object.freeze({start, track, cancel, live, operation, waitForPublication, failureMessage, drain,
+  return Object.freeze({start, track, cancel, live, operation, failureMessage, drain,
     credentialRefusalPending, settleCredentialRefusal, observeDebugTask, resumeDebugTask, lookupDebugResume,
     readDebugNextSample, observeDebugInspect});
 }
