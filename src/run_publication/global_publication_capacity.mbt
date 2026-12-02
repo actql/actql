@@ -47,7 +47,7 @@ pub fn ordinary_publication_frontier_byte_bounds(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> Array[Int32] {
+) -> FixedArray[Int32] {
   if request.name != "publication_request" ||
     result_count < 0 ||
     max_wire_bytes <= 0 ||
@@ -68,67 +68,62 @@ pub fn ordinary_publication_frontier_byte_bounds(
   // valid_timestamp admits exactly 24 ASCII characters. Future invalid clocks
   // fail issuance; measuring an accepted width does not sample the caller clock.
   let timestamp = "2000-01-01T00:00:00.000Z"
-  let result : Array[Int32] = []
-  for position in 0..<6 {
-    let bound = (fn() -> Int32 {
-      try {
-        let writer = @encode.measuring_writer(
-          max_wire_bytes, max_nodes, max_depth,
+  FixedArray::makei(6, fn(position) {
+    try {
+      let writer = @encode.measuring_writer(
+        max_wire_bytes, max_nodes, max_depth,
+      )
+      if position == 0 {
+        emit_public_index_entry_body(
+          namespace_id,
+          authority,
+          cid,
+          cid,
+          cid,
+          cid,
+          cid,
+          cid,
+          cid,
+          timestamp,
+          result_count,
+          _ => cid,
+          writer,
         )
-        if position == 0 {
-          emit_public_index_entry_body(
-            namespace_id,
-            authority,
-            cid,
-            cid,
-            cid,
-            cid,
-            cid,
-            cid,
-            cid,
-            timestamp,
-            result_count,
-            _ => cid,
-            writer,
-          )
-          measured_complete_publication_bytes(
-            "public_index_entry", writer, max_wire_bytes, max_nodes, max_depth,
-          )
-        } else {
-          let state = match position {
-            1 => "preparing"
-            2 => "committing"
-            3 => "publication_unknown"
-            _ => "succeeded"
-          }
-          // A preexisting admitted predecessor can have any accepted safe
-          // count. Keep its full decimal width even on the first frontier edge.
-          emit_publication_record_body(
-            cid,
-            Some(cid),
-            state,
-            timestamp,
-            if position >= 4 {
-              Some(cid)
-            } else {
-              None
-            },
-            None,
-            [],
-            9007199254740991L,
-            writer,
-          )
-          measured_complete_publication_bytes(
-            "publication_record", writer, max_wire_bytes, max_nodes, max_depth,
-          )
+        measured_complete_publication_bytes(
+          "public_index_entry", writer, max_wire_bytes, max_nodes, max_depth,
+        )
+      } else {
+        let state = match position {
+          1 => "preparing"
+          2 => "committing"
+          3 => "publication_unknown"
+          _ => "succeeded"
         }
-      } catch {
-        _ => max_wire_bytes
+        // A preexisting admitted predecessor can have any accepted safe
+        // count. Keep its full decimal width even on the first frontier edge.
+        emit_publication_record_body(
+          cid,
+          Some(cid),
+          state,
+          timestamp,
+          if position >= 4 {
+            Some(cid)
+          } else {
+            None
+          },
+          None,
+          [],
+          9007199254740991L,
+          writer,
+        )
+        measured_complete_publication_bytes(
+          "publication_record", writer, max_wire_bytes, max_nodes, max_depth,
+        )
       }
-    })()
-    result.push(bound)
-  }
-  result
+    } catch {
+      _ => max_wire_bytes
+    }
+  })
 }
 
 ///|

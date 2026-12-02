@@ -17,7 +17,7 @@ priv struct ResultManifestEntry {
 
 ///|
 fn manifest_artifacts_by_definition(
-  artifacts : Array[PublicationContract],
+  artifacts : ArrayView[PublicationContract],
 ) -> Map[String, PublicationContract?] {
   let indexed : Map[String, PublicationContract?] = Map([])
   for artifact in artifacts {
@@ -92,21 +92,68 @@ pub fn issue_result_manifest(
   max_depth : Int32,
   funding~ : ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[PublicationContract, ResultManifestIssuanceIssue] {
+  issue_result_manifest_with_inputs(
+    run_definition,
+    invocation,
+    () => definitions[:],
+    () => artifacts[:],
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    funding,
+  )
+}
+
+///|
+pub fn issue_result_manifest_from_views(
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  definitions : ArrayView[PublicationContract],
+  artifacts : ArrayView[PublicationContract],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[PublicationContract, ResultManifestIssuanceIssue] {
+  issue_result_manifest_with_inputs(
+    run_definition,
+    invocation,
+    () => definitions,
+    () => artifacts,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    None,
+  )
+}
+
+///|
+fn issue_result_manifest_with_inputs(
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  current_definitions : () -> ArrayView[PublicationContract],
+  current_artifacts : () -> ArrayView[PublicationContract],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  funding : ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool)?,
+) -> Result[PublicationContract, ResultManifestIssuanceIssue] {
   if run_definition.name != "run_definition" ||
     invocation.name != "run_invocation" {
     return Err(ManifestIssuanceWrongContract)
   }
-  let count = definitions.length()
-  if count != artifacts.length() {
+  let count = current_definitions().length()
+  if count != current_artifacts().length() {
     return Err(ManifestIssuanceInventoryMismatch)
   }
   if funding is Some((before_inventory, _)) {
     if !before_inventory(count) {
       return Err(ManifestIssuanceEncoding)
     }
-    if definitions.length() != count || artifacts.length() != count {
-      return Err(ManifestIssuanceInventoryMismatch)
-    }
+  }
+  let definitions = current_definitions()
+  let artifacts = current_artifacts()
+  if definitions.length() != count || artifacts.length() != count {
+    return Err(ManifestIssuanceInventoryMismatch)
   }
   let entries : Array[ResultManifestEntry] = []
   let names : Map[String, Unit] = Map([])
@@ -225,9 +272,15 @@ pub fn issue_result_manifest(
     Err(issue) => return Err(ManifestIssuanceContract(issue))
   }
   match
-    validate_run_publication_chain(
-      run_definition, invocation, definitions, artifacts, manifest, max_wire_bytes,
-      max_nodes, max_depth,
+    validate_run_publication_chain_lists(
+      run_definition,
+      invocation,
+      current_definitions(),
+      current_artifacts(),
+      manifest,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
     Ok(_) => Ok(manifest)
     Err(issue) => Err(ManifestIssuanceChain(issue))

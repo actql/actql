@@ -12,7 +12,7 @@ priv enum ComputationPreludeContinuation {
 ///|
 priv enum ComputationPreludePhase {
   Begin
-  Root(PublicationRootPreparation)
+  Root(PublicationRootPreparation[Array[PublicationContract]])
   Receipt
   Programs(Int32)
   Prepared

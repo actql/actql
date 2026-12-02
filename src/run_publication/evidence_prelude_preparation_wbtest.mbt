@@ -183,7 +183,9 @@ test "evidence stream identity hashes and partial comparisons retire only privat
 }
 
 ///|
-fn root_test_inputs(fixture : CommitCursorFixture) -> PublicationRootInputs {
+fn root_test_inputs(
+  fixture : CommitCursorFixture,
+) -> PublicationRootInputs[Array[PublicationContract]] {
   let inputs = fixture.binding_inputs
   {
     run_definition: inputs.run_definition,
@@ -199,7 +201,7 @@ fn root_test_inputs(fixture : CommitCursorFixture) -> PublicationRootInputs {
 
 ///|
 fn root_test_finish(
-  check : PublicationRootPreparation,
+  check : PublicationRootPreparation[Array[PublicationContract]],
 ) -> Result[Unit, RunEvidenceChainIssue] {
   for _ in 0..<100000 {
     match check.advance(1) {

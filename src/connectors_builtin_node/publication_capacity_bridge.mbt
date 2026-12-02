@@ -2,14 +2,18 @@
 /// Four-field physical size projection; no contract or execution authority.
 #export_name("strategyResultPublicationContractByteBounds")
 pub fn strategy_result_publication_contract_byte_bounds(
-  input_relation_cids : Array[String],
+  input_relation_cids : FixedArray[String],
   max_schema_bytes : Int32,
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> Array[Int32] {
+) -> FixedArray[Int32] {
   @publication.result_publication_contract_byte_bounds(
-    input_relation_cids, max_schema_bytes, max_wire_bytes, max_nodes, max_depth,
+    input_relation_cids[:],
+    max_schema_bytes,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
   )
 }
 
@@ -21,7 +25,7 @@ pub fn strategy_ordinary_publication_frontier_byte_bounds(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> Array[Int32] {
+) -> FixedArray[Int32] {
   @publication.ordinary_publication_frontier_byte_bounds(
     request, result_count, max_wire_bytes, max_nodes, max_depth,
   )

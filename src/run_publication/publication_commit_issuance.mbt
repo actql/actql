@@ -17,7 +17,7 @@ priv struct PublicationInventoryEntry {
 
 ///|
 fn publication_inventory_entries(
-  definitions : Array[PublicationContract],
+  definitions : ArrayView[PublicationContract],
 ) -> Result[Array[PublicationInventoryEntry], PublicationCommitIssuanceIssue] {
   let entries : Array[PublicationInventoryEntry] = []
   let names : Array[String] = []
@@ -65,6 +65,33 @@ fn finish_publication_body(
 pub fn issue_publication_request(
   run_definition : PublicationContract,
   definitions : Array[PublicationContract],
+  namespace_id : String,
+  authority_scope_cid : String,
+  publication_policy_cid : String,
+  publication_target_cid : String,
+  requested_at : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[PublicationContract, PublicationCommitIssuanceIssue] {
+  issue_publication_request_from_view(
+    run_definition,
+    definitions[:],
+    namespace_id,
+    authority_scope_cid,
+    publication_policy_cid,
+    publication_target_cid,
+    requested_at,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn issue_publication_request_from_view(
+  run_definition : PublicationContract,
+  definitions : ArrayView[PublicationContract],
   namespace_id : String,
   authority_scope_cid : String,
   publication_policy_cid : String,
@@ -195,13 +222,48 @@ pub fn publication_preflight_valid(
   attempt : PublicationContract,
   program_definition_cid : String,
 ) -> Bool {
+  publication_preflight_valid_from_views(
+    admission,
+    run_definition,
+    invocation,
+    definitions[:],
+    retentions[:],
+    computation_contract_cids[:],
+    input_relation_cids.length(),
+    index => input_relation_cids[index][:],
+    scope_cids[:],
+    effective_data_policy_cids[:],
+    authority_scope_cids[:],
+    request,
+    attempt,
+    program_definition_cid,
+  )
+}
+
+///|
+pub fn publication_preflight_valid_from_views(
+  admission : RunPublicationAdmission,
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  definitions : ArrayView[PublicationContract],
+  retentions : ArrayView[PublicationContract],
+  computation_contract_cids : ArrayView[String],
+  input_relation_count : Int32,
+  input_relation_cids_at : (Int32) -> ArrayView[String],
+  scope_cids : ArrayView[String],
+  effective_data_policy_cids : ArrayView[String],
+  authority_scope_cids : ArrayView[String],
+  request : PublicationContract,
+  attempt : PublicationContract,
+  program_definition_cid : String,
+) -> Bool {
   if run_definition.name != "run_definition" ||
     invocation.name != "run_invocation" ||
     request.name != "publication_request" ||
     attempt.name != "publication_attempt" ||
     definitions.length() != retentions.length() ||
     definitions.length() != computation_contract_cids.length() ||
-    definitions.length() != input_relation_cids.length() ||
+    definitions.length() != input_relation_count ||
     definitions.length() != scope_cids.length() ||
     definitions.length() != effective_data_policy_cids.length() ||
     definitions.length() != authority_scope_cids.length() {
@@ -256,7 +318,7 @@ pub fn publication_preflight_valid(
       return false
     }
     if !valid_contract_cid(computation_contract_cids[index]) ||
-      !input_relation_cids[index].all(valid_contract_cid) ||
+      !input_relation_cids_at(index).all(valid_contract_cid) ||
       !valid_contract_cid(scope_cids[index]) ||
       !valid_contract_cid(effective_data_policy_cids[index]) ||
       !valid_contract_cid(authority_scope_cids[index]) ||
@@ -286,6 +348,37 @@ pub fn issue_public_index_entry(
   receipt : PublicationContract,
   captured_run : PublicationContract,
   durable_bindings : Array[PublicationContract],
+  request : PublicationContract,
+  attempt : PublicationContract,
+  committed_at : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[PublicationContract, PublicationCommitIssuanceIssue] {
+  issue_public_index_entry_from_view(
+    run_definition,
+    invocation,
+    manifest,
+    receipt,
+    captured_run,
+    durable_bindings[:],
+    request,
+    attempt,
+    committed_at,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn issue_public_index_entry_from_view(
+  run_definition : PublicationContract,
+  invocation : PublicationContract,
+  manifest : PublicationContract,
+  receipt : PublicationContract,
+  captured_run : PublicationContract,
+  durable_bindings : ArrayView[PublicationContract],
   request : PublicationContract,
   attempt : PublicationContract,
   committed_at : String,

@@ -14,7 +14,7 @@ fn public_index_entry_inputs(
   manifest : PublicationContract,
   receipt : PublicationContract,
   captured_run : PublicationContract,
-  durable_bindings : Array[PublicationContract],
+  durable_bindings : ArrayView[PublicationContract],
   request : PublicationContract,
   attempt : PublicationContract,
 ) -> Result[PublicIndexEntryInputs, PublicationCommitIssuanceIssue] {

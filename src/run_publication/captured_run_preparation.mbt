@@ -24,7 +24,7 @@ priv struct CapturedRunIssuanceInputs {
 ///|
 priv enum CapturedRunPreparationPhase {
   Prepare
-  Root(PublicationRootPreparation)
+  Root(PublicationRootPreparation[Array[PublicationContract]])
   PrepareChecked
   Advances(Int32, String)
   SnapshotInventory(CapturedOrderedInventoryPreparation)

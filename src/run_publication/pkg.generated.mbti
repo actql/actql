@@ -813,15 +813,21 @@ pub fn issue_prepared_captured_effect_dependency_inventory(PreparedCapturedEffec
 
 pub fn issue_public_index_entry(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Array[PublicationContract], PublicationContract, PublicationContract, String, Int32, Int32, Int32) -> Result[PublicationContract, PublicationCommitIssuanceIssue]
 
+pub fn issue_public_index_entry_from_view(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, ArrayView[PublicationContract], PublicationContract, PublicationContract, String, Int32, Int32, Int32) -> Result[PublicationContract, PublicationCommitIssuanceIssue]
+
 pub fn issue_publication_attempt(PublicationContract, PublicationContract, String, String, String?, String, Int32, Int32, Int32) -> Result[PublicationContract, PublicationCommitIssuanceIssue]
 
 pub fn issue_publication_record(PublicationContract, PublicationContract?, String, String, PublicationContract?, String?, Array[String], Bool, Int32, Int32, Int32) -> Result[PublicationContract, PublicationCommitIssuanceIssue]
 
 pub fn issue_publication_request(PublicationContract, Array[PublicationContract], String, String, String, String, String, Int32, Int32, Int32) -> Result[PublicationContract, PublicationCommitIssuanceIssue]
 
+pub fn issue_publication_request_from_view(PublicationContract, ArrayView[PublicationContract], String, String, String, String, String, Int32, Int32, Int32) -> Result[PublicationContract, PublicationCommitIssuanceIssue]
+
 pub fn issue_result_delivery_receipt(PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int32, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
 pub fn issue_result_manifest(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], Int32, Int32, Int32, funding? : ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool)?) -> Result[PublicationContract, ResultManifestIssuanceIssue]
+
+pub fn issue_result_manifest_from_views(PublicationContract, PublicationContract, ArrayView[PublicationContract], ArrayView[PublicationContract], Int32, Int32, Int32) -> Result[PublicationContract, ResultManifestIssuanceIssue]
 
 pub fn issue_result_occurrence_evidence(PublicationContract, String, String, String, Array[String], String, String, String, String, Int32, Int32, Int32) -> Result[ResultOrderingEvidence, ResultEvidenceIssuanceIssue]
 
@@ -993,7 +999,7 @@ pub fn next_result_delivery_row(ResultDeliverySerializer, String) -> Result[Stri
 
 pub fn normalize_control_amount_decimal(String) -> Result[String, RunControlMoneyIssue]
 
-pub fn ordinary_publication_frontier_byte_bounds(PublicationContract, Int32, Int32, Int32, Int32) -> Array[Int32]
+pub fn ordinary_publication_frontier_byte_bounds(PublicationContract, Int32, Int32, Int32, Int32) -> FixedArray[Int32]
 
 pub fn ordinary_publication_manifest_byte_bound(PublicationContract, Int32, Int32, Int32) -> Int32
 
@@ -1197,6 +1203,8 @@ pub fn publication_index_storage_key(PublicationContract, Int32, Int32, Int32) -
 
 pub fn publication_preflight_valid(RunPublicationAdmission, PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], Array[String], Array[Array[String]], Array[String], Array[String], Array[String], PublicationContract, PublicationContract, String) -> Bool
 
+pub fn publication_preflight_valid_from_views(RunPublicationAdmission, PublicationContract, PublicationContract, ArrayView[PublicationContract], ArrayView[PublicationContract], ArrayView[String], Int32, (Int32) -> ArrayView[String], ArrayView[String], ArrayView[String], ArrayView[String], PublicationContract, PublicationContract, String) -> Bool
+
 pub fn publication_prepared_release_action_code(PublicationPreparedReleaseAction) -> Int32
 
 pub fn publication_record_allows_commit(PublicationContract) -> Bool
@@ -1337,7 +1345,7 @@ pub fn result_ordering_evidence_cid(ResultOrderingEvidence) -> String
 
 pub fn result_ordering_evidence_contract(ResultOrderingEvidence) -> PublicationContract
 
-pub fn result_publication_contract_byte_bounds(Array[String], Int32, Int32, Int32, Int32) -> Array[Int32]
+pub fn result_publication_contract_byte_bounds(ArrayView[String], Int32, Int32, Int32, Int32) -> FixedArray[Int32]
 
 pub fn result_read_availability(PublicationContract, String, PublicationContract, String) -> Result[String, DeliveryIssuanceIssue]
 

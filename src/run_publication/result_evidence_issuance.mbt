@@ -36,7 +36,7 @@ fn emit_derivation_evidence_body(
   logical_value_cid : String,
   result_schema_cid : String,
   computation_contract_cid : String,
-  input_relation_cids : Array[String],
+  input_relation_cids : ArrayView[String],
   scope_cid : String,
   effective_data_policy_cid : String,
   issuer_id : String,

@@ -17,8 +17,44 @@ priv enum PublicationRootPhase {
 }
 
 ///|
-priv struct PublicationRootPreparation {
-  mut inputs : PublicationRootInputs?
+priv trait PublicationContractList {
+  fn publication_count(Self) -> Int32
+  fn publication_at(Self, Int32) -> PublicationContract
+}
+
+///|
+impl PublicationContractList for Array[PublicationContract] with fn publication_count(
+  self,
+) {
+  self.length()
+}
+
+///|
+impl PublicationContractList for Array[PublicationContract] with fn publication_at(
+  self,
+  index,
+) {
+  self[index]
+}
+
+///|
+impl PublicationContractList for ArrayView[PublicationContract] with fn publication_count(
+  self,
+) {
+  self.length()
+}
+
+///|
+impl PublicationContractList for ArrayView[PublicationContract] with fn publication_at(
+  self,
+  index,
+) {
+  self[index]
+}
+
+///|
+priv struct PublicationRootPreparation[List] {
+  mut inputs : PublicationRootInputs[List]?
   mut results : @json.FrozenArray[(String, @json.CanonicalValue)]?
   max_workspace : Int32
   mut phase : PublicationRootPhase
@@ -27,11 +63,11 @@ priv struct PublicationRootPreparation {
 }
 
 ///|
-priv struct PublicationRootInputs {
+priv struct PublicationRootInputs[List] {
   run_definition : PublicationContract
   invocation : PublicationContract
-  definitions : Array[PublicationContract]
-  artifacts : Array[PublicationContract]
+  definitions : List
+  artifacts : List
   manifest : PublicationContract
   max_wire_bytes : Int32
   max_nodes : Int32
@@ -39,10 +75,10 @@ priv struct PublicationRootInputs {
 }
 
 ///|
-fn start_publication_root_preparation(
-  inputs : PublicationRootInputs,
+fn[List] start_publication_root_preparation(
+  inputs : PublicationRootInputs[List],
   max_workspace : Int32,
-) -> PublicationRootPreparation {
+) -> PublicationRootPreparation[List] {
   {
     inputs: Some(inputs),
     results: None,
@@ -54,13 +90,16 @@ fn start_publication_root_preparation(
 }
 
 ///|
-fn root_name(inputs : PublicationRootInputs, index : Int32) -> String? {
-  contract_string(inputs.definitions[index], "result_name")
+fn[List : PublicationContractList] root_name(
+  inputs : PublicationRootInputs[List],
+  index : Int32,
+) -> String? {
+  contract_string(inputs.definitions.publication_at(index), "result_name")
 }
 
 ///|
-fn PublicationRootPreparation::step(
-  self : PublicationRootPreparation,
+fn[List : PublicationContractList] PublicationRootPreparation::step(
+  self : PublicationRootPreparation[List],
 ) -> Result[Unit, RunEvidenceChainIssue] {
   let inputs = self.inputs.unwrap()
   match self.phase {
@@ -81,17 +120,18 @@ fn PublicationRootPreparation::step(
       self.phase = DefinitionKinds(0)
     }
     DefinitionKinds(index) =>
-      if index == inputs.definitions.length() {
+      if index == inputs.definitions.publication_count() {
         self.phase = ArtifactKinds(0)
-      } else if inputs.definitions[index].name != "result_definition" {
+      } else if inputs.definitions.publication_at(index).name !=
+        "result_definition" {
         return Err(EvidenceRoot(ChainWrongContract("result_definition")))
       } else {
         self.phase = DefinitionKinds(index + 1)
       }
     ArtifactKinds(index) =>
-      if index == inputs.artifacts.length() {
+      if index == inputs.artifacts.publication_count() {
         self.phase = References
-      } else if inputs.artifacts[index].name != "result_artifact" {
+      } else if inputs.artifacts.publication_at(index).name != "result_artifact" {
         return Err(EvidenceRoot(ChainWrongContract("result_artifact")))
       } else {
         self.phase = ArtifactKinds(index + 1)
@@ -117,7 +157,7 @@ fn PublicationRootPreparation::step(
       self.phase = Names(0, 0, 0)
     }
     Names(index, prior, offset) =>
-      if index == inputs.definitions.length() {
+      if index == inputs.definitions.publication_count() {
         self.phase = Counts
       } else {
         guard root_name(inputs, index) is Some(name) else {
@@ -141,15 +181,16 @@ fn PublicationRootPreparation::step(
       }
     Counts => {
       let count = @json.array_count(self.results.unwrap())
-      self.phase = if count != inputs.definitions.length() ||
-        inputs.artifacts.length() != inputs.definitions.length() {
+      self.phase = if count != inputs.definitions.publication_count() ||
+        inputs.artifacts.publication_count() !=
+        inputs.definitions.publication_count() {
         Missing(0, 0, 0)
       } else {
         Foreign(0, 0, 0)
       }
     }
     Missing(index, result, offset) =>
-      if index == inputs.definitions.length() {
+      if index == inputs.definitions.publication_count() {
         return Err(EvidenceRoot(ChainArtifactMismatch("inventory")))
       } else {
         let name = root_name(inputs, index).unwrap()
@@ -170,7 +211,7 @@ fn PublicationRootPreparation::step(
         self.phase = Definition(0)
       } else {
         let name = @json.array_at(self.results.unwrap(), result).unwrap().0
-        if index == inputs.definitions.length() {
+        if index == inputs.definitions.publication_count() {
           return Err(EvidenceRoot(ChainForeignResult(name)))
         }
         let (comparison, next, _) = @canonical.compare_utf16_fragment(
@@ -186,18 +227,18 @@ fn PublicationRootPreparation::step(
         }
       }
     Definition(index) =>
-      if index == inputs.definitions.length() {
+      if index == inputs.definitions.publication_count() {
         self.phase = Done
       } else {
         self.phase = Artifact(index, 0, -1, 0)
       }
     Artifact(definition, index, found, count) =>
-      if index < inputs.artifacts.length() {
+      if index < inputs.artifacts.publication_count() {
         let matches = contract_string(
-            inputs.artifacts[index],
+            inputs.artifacts.publication_at(index),
             "result_definition_cid",
           ) ==
-          Some(inputs.definitions[definition].identity)
+          Some(inputs.definitions.publication_at(definition).identity)
         self.phase = Artifact(
           definition,
           index + 1,
@@ -218,13 +259,13 @@ fn PublicationRootPreparation::step(
         self.phase = Binding(definition, found)
       }
     Binding(definition, artifact) => {
-      let value = inputs.artifacts[artifact]
+      let value = inputs.artifacts.publication_at(artifact)
       if contract_string(value, "invocation_cid") !=
         Some(inputs.invocation.identity) {
         return Err(EvidenceRoot(ChainInvocationMismatch))
       }
       if contract_string(value, "result_definition_cid") !=
-        Some(inputs.definitions[definition].identity) {
+        Some(inputs.definitions.publication_at(definition).identity) {
         return Err(
           EvidenceRoot(
             ChainResultDefinitionMismatch(
@@ -247,9 +288,12 @@ fn PublicationRootPreparation::step(
       match comparison {
         None => self.phase = Result(definition, artifact, index, next)
         Some(0) => {
-          if physical_equal(nested, inputs.artifacts[artifact].value) &&
+          if physical_equal(
+              nested,
+              inputs.artifacts.publication_at(artifact).value,
+            ) &&
             publication_contract_check_limits(
-              inputs.artifacts[artifact],
+              inputs.artifacts.publication_at(artifact),
               inputs.max_wire_bytes,
               inputs.max_nodes,
               inputs.max_depth,
@@ -266,7 +310,7 @@ fn PublicationRootPreparation::step(
             name,
             start_evidence_stream(
               nested,
-              Wire(inputs.artifacts[artifact].wire),
+              Wire(inputs.artifacts.publication_at(artifact).wire),
               inputs.max_wire_bytes,
               inputs.max_nodes,
               inputs.max_depth,
@@ -296,8 +340,8 @@ fn PublicationRootPreparation::step(
 }
 
 ///|
-fn PublicationRootPreparation::advance(
-  self : PublicationRootPreparation,
+fn[List : PublicationContractList] PublicationRootPreparation::advance(
+  self : PublicationRootPreparation[List],
   quantum : Int32,
 ) -> Result[(Bool, Int32), RunEvidenceChainIssue] {
   if self.closed || quantum < 1 {
@@ -317,8 +361,8 @@ fn PublicationRootPreparation::advance(
 }
 
 ///|
-fn PublicationRootPreparation::cancel(
-  self : PublicationRootPreparation,
+fn[List] PublicationRootPreparation::cancel(
+  self : PublicationRootPreparation[List],
 ) -> Unit {
   if self.phase is Wire(_, _, child) {
     child.cancel()

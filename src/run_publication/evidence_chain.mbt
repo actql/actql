@@ -308,9 +308,9 @@ fn effect_context_preview_inventory_matches(
 }
 
 ///|
-fn publication_inventory_matches(
+fn[List : PublicationContractList] publication_inventory_matches(
   request : PublicationContract,
-  definitions : Array[PublicationContract],
+  definitions : List,
 ) -> Bool {
   let check = start_publication_inventory_preparation(
     request,

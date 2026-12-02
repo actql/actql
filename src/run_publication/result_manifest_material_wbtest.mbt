@@ -1,7 +1,7 @@
 ///|
 fn manifest_material_root_inputs(
   provenance_count : Int32,
-) -> PublicationRootInputs {
+) -> PublicationRootInputs[Array[PublicationContract]] {
   let fixture = inventory_fixture(1, provenance_count~)
   let template = inventory_fixture_cid("1")
   let invocation = seal_publication_contract(
@@ -67,7 +67,7 @@ fn manifest_material_root_inputs(
 
 ///|
 fn manifest_material_root_work(
-  inputs : PublicationRootInputs,
+  inputs : PublicationRootInputs[Array[PublicationContract]],
   cold : Bool,
 ) -> Int32 raise {
   let original = if cold {
@@ -120,7 +120,7 @@ test "issued Manifest Root retains original child work independent of payload si
 
 ///|
 fn manifest_material_text_issuer(
-  inputs : PublicationRootInputs,
+  inputs : PublicationRootInputs[Array[PublicationContract]],
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,

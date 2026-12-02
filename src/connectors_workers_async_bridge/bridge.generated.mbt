@@ -1636,15 +1636,20 @@ pub fn strategy_run_publication_chain_valid(
 pub fn strategy_issue_result_manifest(
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  artifacts : Array[@publication.PublicationContract],
+  definitions : FixedArray[@publication.PublicationContract],
+  artifacts : FixedArray[@publication.PublicationContract],
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
-    @publication.issue_result_manifest(
-      run_definition, invocation, definitions, artifacts, max_wire_bytes, max_nodes,
+    @publication.issue_result_manifest_from_views(
+      run_definition,
+      invocation,
+      definitions[:],
+      artifacts[:],
+      max_wire_bytes,
+      max_nodes,
       max_depth,
     ) {
     Ok(value) => value
@@ -1702,7 +1707,7 @@ pub fn strategy_issue_durable_result_binding(
 #export_name("strategyIssuePublicationRequest")
 pub fn strategy_issue_publication_request(
   run_definition : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
+  definitions : FixedArray[@publication.PublicationContract],
   namespace_id : String,
   authority_scope_cid : String,
   publication_policy_cid : String,
@@ -1713,9 +1718,17 @@ pub fn strategy_issue_publication_request(
   max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
-    @publication.issue_publication_request(
-      run_definition, definitions, namespace_id, authority_scope_cid, publication_policy_cid,
-      publication_target_cid, requested_at, max_wire_bytes, max_nodes, max_depth,
+    @publication.issue_publication_request_from_view(
+      run_definition,
+      definitions[:],
+      namespace_id,
+      authority_scope_cid,
+      publication_policy_cid,
+      publication_target_cid,
+      requested_at,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
@@ -1751,21 +1764,32 @@ pub fn strategy_publication_preflight_valid(
   admission : @publication.RunPublicationAdmission,
   run_definition : @publication.PublicationContract,
   invocation : @publication.PublicationContract,
-  definitions : Array[@publication.PublicationContract],
-  retentions : Array[@publication.PublicationContract],
-  computation_contract_cids : Array[String],
-  input_relation_cids : Array[Array[String]],
-  scope_cids : Array[String],
-  effective_data_policy_cids : Array[String],
-  authority_scope_cids : Array[String],
+  definitions : FixedArray[@publication.PublicationContract],
+  retentions : FixedArray[@publication.PublicationContract],
+  computation_contract_cids : FixedArray[String],
+  input_relation_cids : FixedArray[FixedArray[String]],
+  scope_cids : FixedArray[String],
+  effective_data_policy_cids : FixedArray[String],
+  authority_scope_cids : FixedArray[String],
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   program_definition_cid : String,
 ) -> Bool {
-  @publication.publication_preflight_valid(
-    admission, run_definition, invocation, definitions, retentions, computation_contract_cids,
-    input_relation_cids, scope_cids, effective_data_policy_cids, authority_scope_cids,
-    request, attempt, program_definition_cid,
+  @publication.publication_preflight_valid_from_views(
+    admission,
+    run_definition,
+    invocation,
+    definitions[:],
+    retentions[:],
+    computation_contract_cids[:],
+    input_relation_cids.length(),
+    index => input_relation_cids[index][:],
+    scope_cids[:],
+    effective_data_policy_cids[:],
+    authority_scope_cids[:],
+    request,
+    attempt,
+    program_definition_cid,
   )
 }
 
@@ -1777,7 +1801,7 @@ pub fn strategy_issue_public_index_entry(
   manifest : @publication.PublicationContract,
   receipt : @publication.PublicationContract,
   captured_run : @publication.PublicationContract,
-  durable_bindings : Array[@publication.PublicationContract],
+  durable_bindings : FixedArray[@publication.PublicationContract],
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   committed_at : String,
@@ -1786,9 +1810,19 @@ pub fn strategy_issue_public_index_entry(
   max_depth : Int32,
 ) -> @publication.PublicationContract raise NodeHostFailure {
   match
-    @publication.issue_public_index_entry(
-      run_definition, invocation, manifest, receipt, captured_run, durable_bindings,
-      request, attempt, committed_at, max_wire_bytes, max_nodes, max_depth,
+    @publication.issue_public_index_entry_from_view(
+      run_definition,
+      invocation,
+      manifest,
+      receipt,
+      captured_run,
+      durable_bindings[:],
+      request,
+      attempt,
+      committed_at,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
     ) {
     Ok(value) => value
     Err(_) => raise InvalidCommand
