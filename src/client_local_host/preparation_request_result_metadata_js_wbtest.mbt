@@ -261,3 +261,80 @@ test "Run journal handoff keeps the decoded original and releases only its compl
   assert_eq(@resources.ledger_usage(owner.ledger).reserved_execution_bytes, 0L)
   abort_request_preparation_after_cleanup(owner).unwrap()
 }
+
+///|
+test "Submitted journal handoff keeps the exact original and returns only its own scratch" {
+  let input = [1]
+  let policy = client_local_resource_policy()
+  let parse = @publication_host.SubmittedJournalParse(1024)
+  let canonical = @publication_host.SubmittedJournalCanonical(1024, 512L, 12, 3)
+  let retained = @publication_host.SubmittedJournalRetained(1024, 512L, 12, 3)
+  let (_, parsing, _) = @publication_host.client_submitted_journal_decode_construction(
+    parse,
+  ).unwrap()
+  let (held, comparing, _) = @publication_host.client_submitted_journal_decode_construction(
+    canonical,
+  ).unwrap()
+  let owner = begin_request_preparation(
+    request_parent_fixture(input),
+    input,
+    policy,
+  ).unwrap()
+  reserve_request_result_read_metadata(owner, input, 96).unwrap()
+  let before = @resources.ledger_usage(owner.ledger)
+  reserve_request_submitted_journal_decode(owner, input, parse).unwrap()
+  reserve_request_submitted_journal_decode(owner, input, canonical).unwrap()
+  let ready = @resources.ledger_usage(owner.ledger)
+  assert_eq(
+    ready.reserved_execution_bytes,
+    before.reserved_execution_bytes + Int64::max(parsing, comparing),
+  )
+  assert_true(
+    reserve_request_submitted_journal_decode(owner, [1], retained)
+    is Err(ForeignOriginal),
+  )
+  assert_true(
+    reserve_request_submitted_journal_decode(
+      owner,
+      input,
+      @publication_host.SubmittedJournalRetained(1024, 511L, 12, 3),
+    )
+    is Err(Policy),
+  )
+  assert_eq(@resources.ledger_usage(owner.ledger), ready)
+  reserve_request_submitted_journal_decode(owner, input, retained).unwrap()
+  let after = @resources.ledger_usage(owner.ledger)
+  assert_eq(
+    after.reserved_retention_bytes,
+    before.reserved_retention_bytes + held,
+  )
+  assert_eq(
+    after.reserved_execution_bytes,
+    before.reserved_execution_bytes + held,
+  )
+  assert_eq(after.live_reservations, before.live_reservations)
+  finish_request_result_metadata(owner, input).unwrap()
+  abort_request_preparation_after_cleanup(owner).unwrap()
+
+  let limits = client_local_preparation_initial_limits(policy).unwrap()
+  let baseline = client_request_preparation_control_capacity(policy).unwrap().0
+  let short = begin_request_preparation(
+    request_parent_fixture(
+      input,
+      initial_limits=Some({
+        ..limits,
+        retained_bytes: baseline + parsing - 1L,
+        execution_bytes: parsing,
+      }),
+    ),
+    input,
+    policy,
+  ).unwrap()
+  let before = @resources.ledger_usage(short.ledger)
+  assert_true(
+    reserve_request_submitted_journal_decode(short, input, parse)
+    is Err(Capacity(Resource(@resources.RetentionLimit))),
+  )
+  assert_eq(@resources.ledger_usage(short.ledger), before)
+  abort_request_preparation_after_cleanup(short).unwrap()
+}

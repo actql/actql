@@ -100,6 +100,7 @@ fn observe_node_values_submission(
   read : ClientNodeSubmissionPhysicalRead,
   fund_submission : ClientNodeJournalDecodeFunding,
   fund_run : ClientNodeJournalDecodeFunding,
+  current : () -> Bool,
 ) -> ClientNodeValuesSubmissionReply {
   @publication_host.read_client_local_node_values_submission(
     namespace_id,
@@ -112,7 +113,13 @@ fn observe_node_values_submission(
         },
       )
     },
-    stage => client_fund_node_submitted_journal_decode(stage, fund_submission),
+    stage => {
+      client_fund_node_submitted_journal_decode(
+        stage,
+        fund_submission,
+        current=Some(current),
+      )
+    },
     stage => client_fund_node_run_journal_decode(stage, fund_run),
     "ClientSubmittedIntentCustodyLost",
   )
@@ -144,7 +151,7 @@ pub fn client_read_node_values_submission(
     current,
     original => {
       observe_node_values_submission(
-        original, namespace_id, read, fund_submission, fund_run,
+        original, namespace_id, read, fund_submission, fund_run, current,
       )
     },
   )
@@ -196,7 +203,7 @@ pub fn client_preflight_node_values_submission(
       )
       let retained = match
         observe_node_values_submission(
-          original, namespace_id, read, fund_submission, fund_run,
+          original, namespace_id, read, fund_submission, fund_run, current,
         ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -276,7 +283,7 @@ pub fn client_read_node_values_lookup(
         ) {
         Ok(None) =>
           observe_node_values_submission(
-            original, namespace_id, read, fund_submission, fund_run,
+            original, namespace_id, read, fund_submission, fund_run, current,
           ).map(value => (value, None))
         Ok(Some(next)) =>
           Ok((None, Some({ authority: original.authority, next, })))

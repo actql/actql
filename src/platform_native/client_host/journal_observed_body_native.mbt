@@ -11,6 +11,7 @@ fn journal_submitted_decode_working(
   let bytes = match stage {
     @host.SubmittedJournalParse(bytes) => bytes
     @host.SubmittedJournalCanonical(bytes, _, _, _) => bytes
+    @host.SubmittedJournalRetained(_, _, _, _) => return None
   }
   // Pinned Native constructors: UTF16 builder doubles from one; any tree
   // collection's contiguous backing is bounded independently by node count.
@@ -48,6 +49,11 @@ fn NativeLocalJournalReadQueries::prepare_submitted_decode(
   self : NativeLocalJournalReadQueries,
   stage : @host.ClientSubmittedJournalConstruction,
 ) -> Result[Unit, @host.ClientJournalDecodingIssue] {
+  // The Native Read interval owns the physical scratch until its existing
+  // return. This handoff constructs nothing and does not resize that arena.
+  if stage is @host.SubmittedJournalRetained(_, _, _, _) {
+    return Ok(())
+  }
   guard journal_submitted_decode_working(stage) is Some(working) else {
     return Err(CustodyLost)
   }

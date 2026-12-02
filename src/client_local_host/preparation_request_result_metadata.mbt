@@ -13,6 +13,7 @@ priv struct ClientRequestResultMetadataBudget {
   mut peak : Int64
   mut run_decode_peak : Int64?
   mut capture_scratch : Int64
+  mut submitted_decode_peak : (Int64, (Int, Int64, Int, Int)?)?
 }
 
 ///|
@@ -151,6 +152,7 @@ fn[I] reserve_request_result_read_metadata_peak(
         peak: 0L,
         run_decode_peak: None,
         capture_scratch: 0L,
+        submitted_decode_peak: None,
       }
       owner.result_read_metadata = Some(value)
       value
@@ -291,6 +293,77 @@ pub fn[I] reserve_request_run_journal_decode(
       working - peak,
     ).map(_ => value.run_decode_peak = Some(working))
   }
+  reconcile_request_journal_decode_scratch(owner, input, value, peak - retained).map(_ => {
+      value.run_decode_peak = None
+    },
+  )
+}
+
+///|
+/// Reuse the parsing peak for the same Submitted decode. Return only its
+/// scratch after the original row compared equal and the decoder has returned.
+pub fn[I] reserve_request_submitted_journal_decode(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  stage : @publication_host.ClientSubmittedJournalConstruction,
+) -> Result[Unit, ClientRequestPreparationIssue] {
+  guard @publication_host.client_submitted_journal_decode_construction(stage)
+    is Some((retained, working, _)) &&
+    working > 0L &&
+    working <= 2147483647L else {
+    return Err(Policy)
+  }
+  if stage is @publication_host.SubmittedJournalParse(_) {
+    return reserve_request_result_read_metadata_peak(owner, input, working).map(_ => {
+        owner.result_read_metadata.unwrap().submitted_decode_peak = Some(
+          (working, None),
+        )
+      },
+    )
+  }
+  guard owner.result_read_metadata is Some(value) &&
+    value.active &&
+    value.submitted_decode_peak is Some((peak, measured)) else {
+    return Err(WrongPhase)
+  }
+  match stage {
+    @publication_host.SubmittedJournalCanonical(bytes, text, nodes, depth) => {
+      if measured is Some(_) {
+        return Err(WrongPhase)
+      }
+      let reserve = if working <= peak {
+        check_request_result_metadata_owner(owner, input)
+      } else {
+        reserve_request_result_read_metadata_peak(owner, input, working - peak)
+      }
+      reserve.map(_ => {
+        value.submitted_decode_peak = Some(
+          (Int64::max(working, peak), Some((bytes, text, nodes, depth))),
+        )
+      })
+    }
+    @publication_host.SubmittedJournalRetained(bytes, text, nodes, depth) => {
+      if measured != Some((bytes, text, nodes, depth)) || retained > peak {
+        return Err(Policy)
+      }
+      reconcile_request_journal_decode_scratch(
+        owner,
+        input,
+        value,
+        peak - retained,
+      ).map(_ => value.submitted_decode_peak = None)
+    }
+    @publication_host.SubmittedJournalParse(_) => Err(WrongPhase)
+  }
+}
+
+///|
+fn[I] reconcile_request_journal_decode_scratch(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  value : ClientRequestResultMetadataBudget,
+  scratch : Int64,
+) -> Result[Unit, ClientRequestPreparationIssue] {
   match check_request_result_metadata_owner(owner, input) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -300,7 +373,6 @@ pub fn[I] reserve_request_run_journal_decode(
     Ok(value) => value
     Err(issue) => return Err(Capacity(issue))
   }
-  let scratch = peak - retained
   let phase = owner.phase
   owner.phase = Selecting
   let result = @resources.reconcile_working_preparation_phase(
@@ -314,7 +386,6 @@ pub fn[I] reserve_request_run_journal_decode(
     Err(issue) => Err(Capacity(issue))
     Ok(_) => {
       value.peak -= scratch
-      value.run_decode_peak = None
       Ok(())
     }
   }
@@ -498,6 +569,7 @@ pub fn[I] finish_request_result_metadata(
     value.active = false
     value.peak = 0L
     value.run_decode_peak = None
+    value.submitted_decode_peak = None
     return Ok(())
   }
   let delta = result_read_metadata_held(value) - value.before_held
@@ -516,6 +588,7 @@ pub fn[I] finish_request_result_metadata(
       value.active = false
       value.peak = 0L
       value.run_decode_peak = None
+      value.submitted_decode_peak = None
       Ok(())
     }
   }

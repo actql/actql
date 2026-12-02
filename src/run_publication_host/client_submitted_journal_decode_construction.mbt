@@ -10,6 +10,8 @@ pub fn client_submitted_journal_decode_construction(
     SubmittedJournalParse(bytes) => (bytes, 0L, 65536, 64, true)
     SubmittedJournalCanonical(bytes, text_units, nodes, depth) =>
       (bytes, text_units, nodes, depth, false)
+    SubmittedJournalRetained(bytes, text_units, nodes, depth) =>
+      (bytes, text_units, nodes, depth, false)
   }
   if bytes <= 0 ||
     bytes >= 2147483519 ||
@@ -24,8 +26,13 @@ pub fn client_submitted_journal_decode_construction(
   guard @execution.preparation_representation_cost(
       client_submitted_journal_retained_inventory(bytes, text_units),
     )
-    is Some(retained) &&
-    @decode.preserving_json_admission_construction_inventory(
+    is Some(retained) else {
+    return None
+  }
+  if stage is SubmittedJournalRetained(_, _, _, _) {
+    return Some((retained, retained, nodes))
+  }
+  guard @decode.preserving_json_admission_construction_inventory(
       bytes, outer_nodes, outer_depth,
     )
     is Some(outer_parser) &&

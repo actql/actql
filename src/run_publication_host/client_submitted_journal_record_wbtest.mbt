@@ -309,7 +309,7 @@ test "observed submitted row restores large original intent and preserves canoni
   ).unwrap()
   assert_true(body.length() > 262144)
   assert_true(decode_client_submitted_journal_row(body) is Err(CustodyLost))
-  let decoded = decode_client_submitted_journal_row_profile(body, true).unwrap()
+  let (decoded, _) = decode_client_submitted_journal_row_profile(body, true).unwrap()
   assert_eq(client_submitted_intent_wire(decoded.intent), wire)
   assert_eq(
     client_submitted_intent_cid(decoded.intent),
@@ -392,7 +392,7 @@ test "observed submitted row quotes one incremental emission from actual progres
   // The actual ASCII emission plus one finite next batch, not six times the
   // entire original intent. No measuring/second serialization precedes it.
   assert_true(maximum < body.length() * 2)
-  let decoded = decode_client_submitted_journal_row_profile(body, true).unwrap()
+  let (decoded, _) = decode_client_submitted_journal_row_profile(body, true).unwrap()
   assert_eq(client_submitted_intent_wire(decoded.intent), wire)
   let legacy = client_submitted_intent_journal_row_body(
     reference,

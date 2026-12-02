@@ -12,14 +12,16 @@ test "observed cold row retains exact original identity and same-parse geometry"
     intent,
     before_construction=Some((_, _, _) => Ok(())),
   ).unwrap()
-  let observed : Array[(Int, Int, Int)] = []
+  let observed : Array[(Int, Int64, Int, Int)] = []
   let restored = decode_client_submitted_journal_row(
     body,
     before_construction=Some(stage => {
       match stage {
-        SubmittedJournalParse(bytes) => observed.push((bytes, 0, 0))
-        SubmittedJournalCanonical(bytes, _text_units, nodes, depth) =>
-          observed.push((bytes, nodes, depth))
+        SubmittedJournalParse(bytes) => observed.push((bytes, 0L, 0, 0))
+        SubmittedJournalCanonical(bytes, text, nodes, depth) =>
+          observed.push((bytes, text, nodes, depth))
+        SubmittedJournalRetained(bytes, text, nodes, depth) =>
+          observed.push((bytes, text, nodes, depth))
       }
       Ok(())
     }),
@@ -27,10 +29,11 @@ test "observed cold row retains exact original identity and same-parse geometry"
   assert_eq(restored.intent, intent)
   assert_true(body.length() > 262144)
   assert_true(decode_client_submitted_journal_row(body) is Err(CustodyLost))
-  assert_eq(observed.length(), 2)
-  assert_eq(observed[0], (body.length(), 0, 0))
-  assert_true(observed[1].1 > 0 && observed[1].1 < 64)
-  assert_true(observed[1].2 > 0 && observed[1].2 < 8)
+  assert_eq(observed.length(), 3)
+  assert_eq(observed[0], (body.length(), 0L, 0, 0))
+  assert_true(observed[1].2 > 0 && observed[1].2 < 64)
+  assert_true(observed[1].3 > 0 && observed[1].3 < 8)
+  assert_eq(observed[2], observed[1])
   let snapshot = read_client_saved_submission(
       original.reference,
       (table, key) => {
@@ -76,6 +79,8 @@ test "observed cold row resource refusal cannot replace canonical admission" {
             canonical_calls += 1
             Err(CustodyLost)
           }
+          SubmittedJournalRetained(_, _, _, _) =>
+            abort("refused decode cannot hand off")
         }
       }),
     )
@@ -92,7 +97,12 @@ test "observed cold row resource refusal cannot replace canonical admission" {
     assert_true(
       decode_client_submitted_journal_row(
         invalid,
-        before_construction=Some(_ => Ok(())),
+        before_construction=Some(stage => {
+          if stage is SubmittedJournalRetained(_, _, _, _) {
+            abort("noncanonical row cannot hand off")
+          }
+          Ok(())
+        }),
       )
       is Err(CustodyLost),
     )

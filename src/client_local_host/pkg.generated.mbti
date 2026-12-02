@@ -1786,6 +1786,8 @@ pub fn[I] reserve_request_run_journal_decode(ClientRequestPreparation[I], I, @ru
 
 pub fn[I] reserve_request_snapshot(ClientRequestPreparation[I], I, Int64, Int64) -> Result[Unit, ClientRequestPreparationIssue]
 
+pub fn[I] reserve_request_submitted_journal_decode(ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedJournalConstruction) -> Result[Unit, ClientRequestPreparationIssue]
+
 pub fn[I] reserve_request_whole_file_provider_selection(ClientRequestPreparation[I], I, ClientRequestWholeFileInput[I], @execution_relation.PreparationRepresentationUnits) -> Result[Unit, ClientRequestProgramPlanIssue]
 
 pub fn[I] reserve_request_whole_source_construction(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> Result[(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]), ClientRequestProgramPlanIssue]
