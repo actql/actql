@@ -26,6 +26,7 @@ from actql_sdk._local_journal_port import _JournalCallbacks
 from actql_sdk._local_product import InstalledLocalHost
 from actql_sdk._local_sdk_response import OriginalLocalSDKResponseStream
 from actql_sdk._local_submission import LocalSubmissionAuthority
+from actql_sdk._local_sqlite_format_generated import PUBLICATION_RESULTS_DIRECTORY
 
 
 CONTINUATION_VALUE_BYTES = 16512
@@ -44,6 +45,9 @@ class PhysicalQueries:
     """Observe journal queries and exact SQLite source checks on this connection."""
 
     def __init__(self, host):
+        self.core = host._core
+        self.advance = LocalCore.advance_saved_read_operation.__code__
+        self.metadata_turns = []
         binding = host._installation.binding
         self.original = host._core._journal_callbacks(binding._current.ticket)
         assert type(self.original) is _JournalCallbacks
@@ -61,6 +65,11 @@ class PhysicalQueries:
 
     def profile(self, frame, event, status):
         if event != 'return':
+            return
+        if frame.f_code is self.advance and frame.f_locals.get('self') is self.core:
+            if status is not None:
+                progress, descriptor = status
+                self.metadata_turns.append((frame.f_locals['current'] is not None, progress, descriptor is not None))
             return
         if frame.f_code is not self.query or status not in (0, 1):
             return
@@ -184,7 +193,8 @@ async def observe_read(host, result, stop_phase=None, *, totals=None, stop_recei
                               saved_index_keys=len(queries.saved_index_keys),
                               scan_namespaces=queries.scan_namespaces.copy())
     assert sys.getprofile() is None
-    assert carrier is not None and scope is not None and beats[0]['phase'] == 'core'
+    assert carrier is not None and scope is not None and beats[0]['phase'] == 'hash'
+    assert queries.metadata_turns == [(True, 0, True)], queries.metadata_turns
     assert core._host_operation_scope is None
     assert carrier not in host._saved_result_reads
     receipt = plain(await reader.delivery_attempt())
@@ -528,8 +538,9 @@ async def observe_truncation(client, result):
     closed = dict(response=stream._closed, file=payload._reader is None and cut.file.descriptor is None
                   and id(cut.file) not in payload._root._original_readers,
                   chunk=payload._chunk is None and cut.file.chunk is None,
-                  input=payload._input is None and payload._uncertain_input is None,
-                  output=payload._output is None,
+                  input=payload._fact.pending_input is None and payload._fact.uncertain_acquisition_ticket is None,
+                  output=payload._output is None and cut.offer['output'] not in payload._core._loans
+                  and payload._request.ticket not in payload._storage._payload_outputs,
                   operation=stream._operation is None and stream._host._core._host_operation_scope is None,
                   stream=stream not in stream._host._response_streams,
                   saved=cut.saved not in stream._host._saved_result_reads)
@@ -565,6 +576,7 @@ async def observe_missing_configuration(state, reference, expected):
              OriginalHostBinding.__init__.__code__: 'hostBinding',
              LocalSubmissionAuthority.__init__.__code__: 'submissionAuthority',
              LocalSubmissionAuthority.issue_epoch.__code__: 'issueEpoch',
+             LocalCore.prepare_publication_sdk_read_delivery_storage.__code__: 'readGrantPreparation',
              secrets.token_hex.__code__: 'keyGeneration'}
     calls = dict.fromkeys(ports.values(), 0)
 
@@ -637,7 +649,7 @@ async def observe_changed_payload(state, reference, expected, physical_wire, sel
             failures.append((reader, str(failure)))
             raise
 
-    directory = os.open(state / 'source/results', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    directory = os.open(state / PUBLICATION_RESULTS_DIRECTORY, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         file = os.open(name, os.O_RDWR | os.O_NOFOLLOW, dir_fd=directory)
         try:
@@ -703,14 +715,14 @@ async def observe_changed_payload(state, reference, expected, physical_wire, sel
 
 
 def require_targeted_saved_read(totals, beats):
-    # The initial adoption may scan its own inventory. Continuation
-    # checks the same exact Run and public index without scanning history.
+    # The attached Run can lend its original to the metadata Read. The
+    # public index is still checked at delivery, with no history scan.
     assert totals['scan_calls'] == totals['scan_namespaces'].get('client_local_adoption', 0), totals
     assert totals['scan_calls'] == beats[0]['scan_calls'], totals
     assert totals['cancel_scan_calls'] == totals['cancel_rows'] == totals['cancel_scan_body_bytes'] == 0, totals
-    assert totals['saved_run_points'] > beats[0]['saved_run_points'], totals
-    assert totals['saved_index_points'] > beats[0]['saved_index_points'], totals
-    assert totals['saved_run_keys'] == totals['saved_index_keys'] == 1, totals
+    assert totals['saved_run_points'] == totals['saved_run_keys'] == 0, totals
+    assert beats[0]['saved_index_points'] == 0, totals
+    assert totals['saved_index_points'] == totals['saved_index_keys'] == 1, totals
 
 
 async def exercise(state_dir, **identity):
@@ -726,14 +738,12 @@ async def exercise(state_dir, **identity):
         host = client._local_host
         assert type(host) is InstalledLocalHost and type(host._core) is LocalCore
         assert host._core._ordinary_host and 'advance_and_read_saved_result' not in vars(host._core)
-        controls, stops, attempts = {}, {}, set()
-        for phase in ('core', 'hash'):
-            stops[phase] = {}
-            _, _, controls[phase], _, attempt = await observe_read(host, result, phase, stop_receipt=stops[phase])
-            attempts.add(attempt)
-            observed_status = plain(await original.status())
-            assert observed_status == state
-            stops[phase]['originalStatus'] = observed_status['status']
+        hash_stop = {}
+        _, _, hash_cancellation, _, attempt = await observe_read(host, result, 'hash', stop_receipt=hash_stop)
+        attempts = {attempt}
+        observed_status = plain(await original.status())
+        assert observed_status == state
+        hash_stop['originalStatus'] = observed_status['status']
         truncated_reader, truncation = await observe_truncation(client, result)
         attempts.add(truncated_reader.attempt_id)
         assert plain(await original.status()) == state
@@ -748,7 +758,7 @@ async def exercise(state_dir, **identity):
             hash_beats = [beat for beat in beats if beat['phase'] == 'hash']
             assert [beat['offset'] for beat in hash_beats] == [16384, len(physical_wire)]
             assert hash_beats[-1]['physical_sha256'] == physical_digest
-            assert core_turns >= 2
+            assert core_turns == 0
             require_targeted_saved_read(totals, beats)
             proof = receipt['hostReleaseReceipt']
             assert receipt['kind'] == 'found' and receipt['record']['state'] == 'succeeded'
@@ -760,18 +770,17 @@ async def exercise(state_dir, **identity):
                                'delivery': receipt, 'read_totals': totals})
         truncation['deliveryAfterReadback'] = plain(await truncated_reader.delivery_attempt())
         assert truncation['deliveryAfterReadback'] == truncation['delivery']
-        assert len(attempts) == 5
+        assert len(attempts) == 4
     configuration = await observe_missing_configuration(state_dir, reference, expected)
     changed_payload = await observe_changed_payload(state_dir, reference, expected, physical_wire, selected)
-    print(json.dumps({**identity, 'core_cancellation': controls['core'],
-                      'hash_cancellation': controls['hash'],
-                      'boundary': {'protocol': {'kind': 'installed-python-saved-continuation/4',
+    print(json.dumps({**identity, 'hash_cancellation': hash_cancellation,
+                      'boundary': {'protocol': {'kind': 'installed-python-saved-continuation/5',
                                                 'facade': 'AsyncClient', 'resultName': 'answer',
                                                 'valueBytes': CONTINUATION_VALUE_BYTES,
-                                                'stopPhases': ['core', 'hash', 'response-before-confirm', 'missing-configuration',
+                                                'stopPhases': ['hash', 'response-before-confirm', 'missing-configuration',
                                                                'changed-payload']},
                                    'originalRun': reference, 'attachedRun': attached,
-                                   'stops': stops, 'truncation': truncation, 'configuration': configuration,
+                                   'stops': {'hash': hash_stop}, 'truncation': truncation, 'configuration': configuration,
                                    'changedPayload': changed_payload},
                       'successful_reads': successful, 'rows': len(expected), 'bytes': len(delivered_wire),
                       'sha256': delivered_digest, 'physical_bytes': len(physical_wire),
@@ -798,7 +807,7 @@ async def measure_history(destination, levels, *, chunk_counts=(1, 2)):
                 totals = {}
                 rows, receipt, beats, core_turns, attempt = await observe_read(
                     host, execution.result('answer'), totals=totals)
-                assert rows == expected and core_turns >= 2
+                assert rows == expected and core_turns == 0
                 require_targeted_saved_read(totals, beats)
                 hash_beats = [beat for beat in beats if beat['phase'] == 'hash']
                 assert [beat['offset'] for beat in hash_beats] == (

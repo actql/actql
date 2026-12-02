@@ -89,7 +89,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     const admission = {
       request: requested, intent, referenceWire, scope: authorityScopeCid,
       submissionObservedAt: observedAt, maxRecords, current,
-      selectPublicationBinding, fundBody, fundDecode: fundRun, fundConstruction: fundEncode,
+      selectPublicationBinding, fundBody, fundDecode: fundSubmission, fundConstruction: fundEncode,
     };
     const originalProgram = submission.preparedProgram;
     const startOriginal = bound.model === true ? original.startModel : start;

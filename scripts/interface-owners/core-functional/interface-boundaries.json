@@ -3341,7 +3341,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('generated publication owner crosses the JS bridge as named actions'"
               }
             ]
@@ -5912,7 +5912,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/effect-partial-refusal.test.mjs",
+                "path": "adapters/host-node/effect-partial-refusal.test.mts",
                 "anchor": "test(fence === undefined\n    ? `restarted ${rowState} Effect preserves its row partition on ${refusal} refusal`\n    : 'restarted applied Effect releases its original recovered stage after resume fencing', async t => {"
               },
               {
@@ -6024,7 +6024,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/effect-partial-refusal.test.mjs",
+                "path": "adapters/host-node/effect-partial-refusal.test.mts",
                 "anchor": "test(fence === undefined\n    ? `restarted ${rowState} Effect preserves its row partition on ${refusal} refusal`\n    : 'restarted applied Effect releases its original recovered stage after resume fencing', async t => {"
               },
               {
@@ -7733,7 +7733,7 @@
                 "anchor": "if (!Number.isFinite(expires) || expires <= created) {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {"
               },
               {
@@ -8013,7 +8013,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -8053,15 +8053,15 @@
                 "anchor": "test(`delegated Effect expiry preserves the original Run deadline:"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
@@ -8141,7 +8141,7 @@
                 "anchor": "test('owned work failure cancels the same transformation and preserves the original cause'"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               }
             ]
@@ -9065,7 +9065,7 @@
                 "anchor": "if (!Number.isFinite(expires) || expires <= created) {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {"
               },
               {
@@ -9285,7 +9285,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -9325,15 +9325,15 @@
                 "anchor": "test(`delegated Effect expiry preserves the original Run deadline:"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
@@ -9495,11 +9495,11 @@
                 "anchor": "test('local execution owner receipt rejects foreign and external-work originals"
               },
               {
-                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mts",
                 "anchor": "test('Store lease locks the exact retained anchor"
               },
               {
-                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mts",
                 "anchor": "test('Store lease rejects replacement of its exact opened anchor"
               }
             ]
@@ -9553,7 +9553,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ],
@@ -9575,7 +9575,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source preserves original Core refusal"
               }
             ],
@@ -9633,7 +9633,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source rejects None malformed Some"
               }
             ],
@@ -9709,7 +9709,7 @@
                 "anchor": "test('keyed invocation unwraps the same original checked Definition view and preserves the Core refusal'"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ]
@@ -10120,7 +10120,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -13337,7 +13337,7 @@
                 "anchor": "if (!Number.isFinite(expires) || expires <= created) {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {"
               },
               {
@@ -13613,7 +13613,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -13653,15 +13653,15 @@
                 "anchor": "test(`delegated Effect expiry preserves the original Run deadline:"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
@@ -13741,7 +13741,7 @@
                 "anchor": "test('owned work failure cancels the same transformation and preserves the original cause'"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {
@@ -14177,7 +14177,7 @@
                 "anchor": "if (!Number.isFinite(expires) || expires <= created) {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {"
               },
               {
@@ -14453,7 +14453,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -14493,15 +14493,15 @@
                 "anchor": "test(`delegated Effect expiry preserves the original Run deadline:"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
@@ -14581,7 +14581,7 @@
                 "anchor": "test('owned work failure cancels the same transformation and preserves the original cause'"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {
@@ -15911,7 +15911,7 @@
                 "anchor": "ordinary Project STORE ${variant.name} closes and preserves exact separate-process Saved without resend"
               },
               {
-                "path": "adapters/connectors/local/host/local-file-store-declaration.actual.test.mjs",
+                "path": "adapters/connectors/local/host/local-file-store-declaration.actual.test.mts",
                 "anchor": "test('actual Local STORE cold capture retains Source artifact and saved Run ownership'"
               },
               {
@@ -17377,7 +17377,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ],
@@ -17399,7 +17399,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source preserves original Core refusal"
               }
             ],
@@ -17457,7 +17457,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source rejects None malformed Some"
               }
             ],
@@ -17533,7 +17533,7 @@
                 "anchor": "test('keyed invocation unwraps the same original checked Definition view and preserves the Core refusal'"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ]
@@ -17620,14 +17620,27 @@
             "createEffectPreparationControls/init:issueInstalledEffectInitialRetention/init:issueInstalledEffectInitialRetention",
             "createEffectPreparationControls/init:issueProgramInitialRetention/init:issueProgramInitialRetention",
             "createEffectPreparationControls/init:issueNodeValuesInstalledRetention/init:issueNodeValuesInstalledRetention",
-            "createEffectPreparationControls/init:selectLocalNodePublicationClock/init:selectLocalNodePublicationClock"
+            "createEffectPreparationControls/init:selectLocalNodePublicationClock/init:selectLocalNodePublicationClock",
+            "localResultRetentionPolicyWire",
+            "preparedLocalResultRetentionWire"
           ],
-          "exports": [],
+          "exports": [
+            "localResultRetentionPolicyWire",
+            "preparedLocalResultRetentionWire"
+          ],
           "attributes": {
             "responsibility": [
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Initial retention construction on existing Program and Effect owners"
+              },
+              {
+                "path": "adapters/host-common/runtime-effect-preparation-control.mts",
+                "anchor": "export function localResultRetentionPolicyWire("
+              },
+              {
+                "path": "adapters/host-common/runtime-effect-preparation-control.mts",
+                "anchor": "export function preparedLocalResultRetentionWire("
               }
             ],
             "inputsOutputs": [
@@ -17642,6 +17655,10 @@
               {
                 "path": "adapters/host-common/runtime-effect-preparation-control.mts",
                 "anchor": "moon.clientProgramIssueNodeValuesInstalledRetention(owner, prepared, request, original,"
+              },
+              {
+                "path": "src/run_publication_host/client_local_node_policy_clock.mbt",
+                "anchor": "pub fn ClientLocalNodePublicationClock::bounds("
               }
             ],
             "identity": [
@@ -17702,13 +17719,19 @@
               {
                 "path": "adapters/host-node/infer-original-result-policy.test.mjs",
                 "anchor": "Model first Write receives its held compilation and funds its materials before staging"
+              },
+              {
+                "path": "adapters/host-common/run-publication-preflight-capacity.test.mts",
+                "anchor": "publication reaches the existing preflight with original contracts"
               }
             ]
           }
         }
       ],
       "exports": [
-        "createEffectPreparationControls"
+        "createEffectPreparationControls",
+        "localResultRetentionPolicyWire",
+        "preparedLocalResultRetentionWire"
       ],
       "operations": [
         {
@@ -18270,6 +18293,22 @@
             "retainUntil"
           ],
           "async": false
+        },
+        {
+          "name": "localResultRetentionPolicyWire",
+          "parameters": [
+            "policy",
+            "times"
+          ],
+          "async": false
+        },
+        {
+          "name": "preparedLocalResultRetentionWire",
+          "parameters": [
+            "moon",
+            "body"
+          ],
+          "async": false
         }
       ],
       "imports": [
@@ -18278,7 +18317,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "1e10370e70e5a76fac908a272004ea8baeb42b1b756f7c933c8aad3c517a74da"
+      "sha256": "16424054e28e36d5f8069dcb151e3eaa3ef433f94df953c88ae817f2fca3a048"
     },
     {
       "module": "adapters/host-common/runtime-model-preparation-control.mjs",
@@ -19974,7 +20013,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/infer-original-read-scope.test.mjs",
+                "path": "scripts/infer-original-read-scope.test.mts",
                 "anchor": "original read scope control uses nominal tokens and keeps failed read cleanup custody"
               }
             ]
@@ -24190,7 +24229,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "Checkpoint lifetime projects only the same original admitted Run without renewal"
               },
               {
@@ -24542,7 +24581,7 @@
                 "anchor": "same READ parent pays actual growing row frames beyond legacy one MiB before allocation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "actual physical Result reader grows its original READ parent before raw row allocation beyond legacy caps"
               }
             ]
@@ -24603,7 +24642,7 @@
             },
             "verification": [
               {
-                "path": "adapters/host-common/result-access-clock.test.mjs",
+                "path": "adapters/host-common/result-access-clock.test.mts",
                 "anchor": "one public Result operation has one durable clock observation"
               }
             ]
@@ -27335,7 +27374,7 @@
                 "anchor": "test \"restored Model attachment aliases survive stop and pending cleanup then retire with their same owner\""
               },
               {
-                "path": "adapters/host-node/infer-restored-attachment.test.mjs",
+                "path": "adapters/host-node/infer-restored-attachment.test.mts",
                 "anchor": "test('saved attachment admission reaches the same private Core restore call without another issuer'"
               },
               {
@@ -30596,11 +30635,11 @@
             ],
             "failure": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
@@ -30676,15 +30715,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock forwards its early original Scope and same-Run driver without captured Sources'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
@@ -32761,7 +32800,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/installed-model-journal-installation.test.mjs",
+                "path": "adapters/host-node/installed-model-journal-installation.test.mts",
                 "anchor": "test('original journal installation never treats initial undefined as a successful selection', async () => {"
               },
               {
@@ -32777,7 +32816,7 @@
                 "anchor": "test \"restored Model attachment aliases survive stop and pending cleanup then retire with their same owner\""
               },
               {
-                "path": "adapters/host-node/infer-restored-attachment.test.mjs",
+                "path": "adapters/host-node/infer-restored-attachment.test.mts",
                 "anchor": "test('saved attachment admission reaches the same private Core restore call without another issuer'"
               }
             ]
@@ -32963,7 +33002,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/installed-model-journal-installation.test.mjs",
+                "path": "adapters/host-node/installed-model-journal-installation.test.mts",
                 "anchor": "test('original journal installation never treats initial undefined as a successful selection', async () => {"
               },
               {
@@ -33398,7 +33437,7 @@
                 "anchor": "Model input release is exact-token guarded and preserves another consumer"
               },
               {
-                "path": "adapters/host-node/installed-model-journal-installation.test.mjs",
+                "path": "adapters/host-node/installed-model-journal-installation.test.mts",
                 "anchor": "original journal installation rejects replacement checkpoints and journal identity before preparation"
               }
             ]
@@ -36015,7 +36054,7 @@
                 "anchor": "Relation snapshot errors use the same failed-result budget projector and preserve the original Unit failure"
               },
               {
-                "path": "adapters/local-node/carrier-snapshot.test.mjs",
+                "path": "adapters/local-node/carrier-snapshot.test.mts",
                 "anchor": "retains export custody until the actual seal promise settles"
               },
               {
@@ -36927,7 +36966,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/workers/finite-runtime.test.mjs",
+                "path": "adapters/workers/finite-runtime.test.mts",
                 "anchor": "test('finite public entry prepares and executes one original Values Run on Node and workerd', async () => {"
               },
               {
@@ -36935,7 +36974,7 @@
                 "anchor": "pub fn[E] assemble_compute_contributions(@connector_sdk.CapabilityRegistry, Int, with_local? : (@driver.LocalDispatchModule, (@driver.LocalDispatchIssue) -> E, (@driver.LocalEstimateIssue) -> E)?) -> Result[@connector_sdk.CapabilityImplementations[@physical_host_dispatch.ComputeContribution[Unit, E]], @connector_sdk.CapabilityInstallationIssue]"
               },
               {
-                "path": "packages/run-host-core/workers-finite-expression.test.mjs",
+                "path": "packages/run-host-core/workers-finite-expression.test.mts",
                 "anchor": "test('finite expression execution preserves explicit selected row and work ceilings', async () => {"
               }
             ]
@@ -37051,7 +37090,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/workers/finite-runtime.test.mjs",
+                "path": "adapters/workers/finite-runtime.test.mts",
                 "anchor": "test('finite public entry prepares and executes one original Values Run on Node and workerd', async () => {"
               },
               {
@@ -37059,7 +37098,7 @@
                 "anchor": "pub fn[E] assemble_compute_contributions(@connector_sdk.CapabilityRegistry, Int, with_local? : (@driver.LocalDispatchModule, (@driver.LocalDispatchIssue) -> E, (@driver.LocalEstimateIssue) -> E)?) -> Result[@connector_sdk.CapabilityImplementations[@physical_host_dispatch.ComputeContribution[Unit, E]], @connector_sdk.CapabilityInstallationIssue]"
               },
               {
-                "path": "packages/run-host-core/workers-finite-expression.test.mjs",
+                "path": "packages/run-host-core/workers-finite-expression.test.mts",
                 "anchor": "test('finite expression execution preserves explicit selected row and work ceilings', async () => {"
               }
             ]
@@ -38480,7 +38519,7 @@
             ],
             "verification": [
               {
-                "path": "packages/coordinator-core/site-planning.test.mjs",
+                "path": "packages/coordinator-core/site-planning.test.mts",
                 "anchor": "test('packaged common planner counts a distinct copy and stable Site ties', () => {"
               },
               {
@@ -38636,7 +38675,7 @@
             ],
             "verification": [
               {
-                "path": "packages/coordinator-core/site-planning.test.mjs",
+                "path": "packages/coordinator-core/site-planning.test.mts",
                 "anchor": "test('packaged common planner counts a distinct copy and stable Site ties', () => {"
               },
               {
@@ -38768,7 +38807,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               }
             ]
@@ -38882,7 +38921,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               }
             ]
@@ -38996,7 +39035,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               }
             ]
@@ -39110,7 +39149,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               }
             ]
@@ -43247,7 +43286,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -43311,7 +43350,7 @@
                 "anchor": "# Prepared publication Environment in Run Host"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('prepared Environment refuses copied, foreign and changed publication originals'"
               }
             ]
@@ -43550,7 +43589,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -43562,7 +43601,7 @@
                 "anchor": "## Pre-Checkpoint Effect Run observation"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('source Effect materials require the same source preparation and independently retained request'"
               },
               {
@@ -43962,7 +44001,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -44026,7 +44065,7 @@
                 "anchor": "# Prepared publication Environment in Run Host"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('prepared Environment refuses copied, foreign and changed publication originals'"
               }
             ]
@@ -49038,7 +49077,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {
@@ -49273,11 +49312,11 @@
                 "anchor": "test \"explicit traversal text budget charges repeated complete identities before projection\""
               },
               {
-                "path": "scripts/packed-graph-host-dependencies.test.mjs",
+                "path": "scripts/packed-graph-host-dependencies.test.mts",
                 "anchor": "test('any-direction Graph controls are staged and exercised in normal and focused acceptance'"
               },
               {
-                "path": "scripts/public-query-profiles.test.mjs",
+                "path": "scripts/public-query-profiles.test.mts",
                 "anchor": "test('full corpus pins every authored occurrence independently of worker selection'"
               }
             ]
@@ -50843,7 +50882,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/slack-source-read.test.mjs",
+                "path": "adapters/connectors/slack/test/slack-source-read.test.mts",
                 "anchor": "test('managed Slack messages keeps original channel history reply and nanosecond coalescence'"
               },
               {
@@ -51211,7 +51250,7 @@
                 "anchor": "test \"current Salesforce bridge quotes long original body without future raw totals\""
               },
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-rejected-query-accounting.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-rejected-query-accounting.test.mts",
                 "anchor": "test('Salesforce current constructor receives the original body and query with exact raw-prefix counters'"
               }
             ]
@@ -55405,7 +55444,7 @@
     },
     {
       "module": "src/client_local_host/preparation_request_capture_body.mbt",
-      "sha256": "35e715ea52d21e31777df183058e9a662724edd965fef224abf6bc0872ca8d44",
+      "sha256": "c1770cffa22a2cf26a5c2309391a5c155c0c18088423028da8a0cebb5fbc1923",
       "exports": [],
       "operations": [
         {
@@ -55427,6 +55466,10 @@
         {
           "name": "[I]retain_request_capture_transfer",
           "declaration": "[ I ] retain_request_capture_transfer ( parent : ClientRequestPreparation [ I ] , ) - > Result [ ClientRequestCaptureTransfer [ I ] , ClientInstalledManagedRunIssue ]"
+        },
+        {
+          "name": "[I]with_request_captured_task_journal_materials",
+          "declaration": "[ I ] with_request_captured_task_journal_materials ( owner : ClientRequestPreparation [ I ] , input : I , request : @ publication_host . ClientRequestIdentity , visit : ( @ publication_host . ClientRunCompilation , ( @ publication_host . ClientCompiledRun , @ publication . PublicationContract , ( String , Int , Int , Int ) - > Bool , ) - > Result [ @ publication_host . ClientCapturedTaskRunMaterials , @ publication_host . ClientTaskRunMaterialsIssue , ] , ) - > Bool , ) - > Result [ Unit , @ publication_host . ClientTaskRunMaterialsIssue ]"
         }
       ],
       "responsibilityFacet": "primary",
@@ -55441,7 +55484,8 @@
             "[I]clear_transferred_request_capture",
             "[I]complete_request_capture_preparation",
             "[I]observe_request_capture_transfer",
-            "[I]retain_request_capture_transfer"
+            "[I]retain_request_capture_transfer",
+            "[I]with_request_captured_task_journal_materials"
           ],
           "exports": [],
           "attributes": {
@@ -55463,6 +55507,10 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Source intake and borrowed handoff on the same Request"
+              },
+              {
+                "path": "src/client_local_host/preparation_request_capture_body.mbt",
+                "anchor": "pub fn[I] with_request_captured_task_journal_materials("
               }
             ],
             "identity": [
@@ -55497,6 +55545,10 @@
               {
                 "path": "src/client_local_host/preparation_request_capture_body.mbt",
                 "anchor": "Publish custody BEFORE clearing any original parent aliases."
+              },
+              {
+                "path": "src/client_local_host/preparation_request_capture_body.mbt",
+                "anchor": "The constructor cannot be retained or repeated."
               }
             ],
             "failure": [
@@ -55563,6 +55615,14 @@
               {
                 "path": "src/client_local_host/preparation_request_source_input_wbtest.mbt",
                 "anchor": "test \"funded Source Request keeps same Parameter compiler and borrower through actual pending retirement\" {"
+              },
+              {
+                "path": "src/client_local_host/preparation_request_capture_body_js_wbtest.mbt",
+                "anchor": "test \"captured Request retains the same accounted compilation for publication without recompiling\""
+              },
+              {
+                "path": "src/run_publication_host/client_task_run_materials_wbtest.mbt",
+                "anchor": "test \"task materials retain their actual prepared input and reject a copied owner\""
               }
             ]
           }
@@ -68387,7 +68447,7 @@
                 "anchor": "Relation snapshot errors use the same failed-result budget projector and preserve the original Unit failure"
               },
               {
-                "path": "adapters/local-node/carrier-snapshot.test.mjs",
+                "path": "adapters/local-node/carrier-snapshot.test.mts",
                 "anchor": "retains export custody until the actual seal promise settles"
               },
               {
@@ -69903,7 +69963,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {
@@ -71124,7 +71184,7 @@
                 "anchor": "standard UPDATE quotes exact escaped body request CID and historic recovery independently"
               },
               {
-                "path": "adapters/host-node/installed-row-effect-text-update.test.mjs",
+                "path": "adapters/host-node/installed-row-effect-text-update.test.mts",
                 "anchor": "standard textual UPDATE retains exact mapped facts and reproduces its historic recovery"
               }
             ]
@@ -72047,7 +72107,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/slack-source-read.test.mjs",
+                "path": "adapters/connectors/slack/test/slack-source-read.test.mts",
                 "anchor": "test('managed Slack messages keeps original channel history reply and nanosecond coalescence'"
               },
               {
@@ -72477,7 +72537,7 @@
                 "anchor": "test \"GitHub Source request quantity covers original escaped node cursor and all fixed document families\""
               },
               {
-                "path": "adapters/connectors/github/test/github-managed-source-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-managed-source-read.test.mts",
                 "anchor": "test('GitHub original decoder failure survives caller stop and its same close remains retryable'"
               }
             ]
@@ -72558,7 +72618,7 @@
                 "anchor": "test \"current Salesforce bridge quotes long original body without future raw totals\""
               },
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-rejected-query-accounting.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-rejected-query-accounting.test.mts",
                 "anchor": "test('Salesforce current constructor receives the original body and query with exact raw-prefix counters'"
               }
             ]
@@ -73320,7 +73380,7 @@
                 "anchor": "publication class refusal preserves primary without generic retry or issuer entry"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {
@@ -80115,8 +80175,8 @@
                 "anchor": "test('original funded key constructors retain the same flight and captured methods without a second generic frame'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
-                "anchor": "clientProgramRowSourcePrepareUpdateMapping(declaration, wire, resource, sources)"
+                "path": "adapters/local-node/declared-file-installation.test.mts",
+                "anchor": "clientProgramRowSourcePrepareUpdateMapping(declaration: unknown, wire: string, resource: string, sources: string)"
               }
             ]
           }
@@ -80464,8 +80524,8 @@
                 "anchor": "test('original funded key constructors retain the same flight and captured methods without a second generic frame'"
               },
               {
-                "path": "adapters/local-node/declared-file-installation.test.mjs",
-                "anchor": "clientProgramRowSourcePrepareUpdateMapping(declaration, wire, resource, sources)"
+                "path": "adapters/local-node/declared-file-installation.test.mts",
+                "anchor": "clientProgramRowSourcePrepareUpdateMapping(declaration: unknown, wire: string, resource: string, sources: string)"
               },
               {
                 "path": "src/connectors_builtin_node/client_relation_update_mapping_wbtest.mbt",
@@ -80646,11 +80706,11 @@
                 "anchor": "test \"explicit traversal text budget charges repeated complete identities before projection\""
               },
               {
-                "path": "scripts/packed-graph-host-dependencies.test.mjs",
+                "path": "scripts/packed-graph-host-dependencies.test.mts",
                 "anchor": "test('any-direction Graph controls are staged and exercised in normal and focused acceptance'"
               },
               {
-                "path": "scripts/public-query-profiles.test.mjs",
+                "path": "scripts/public-query-profiles.test.mts",
                 "anchor": "test('full corpus pins every authored occurrence independently of worker selection'"
               }
             ]
@@ -96554,7 +96614,7 @@
                 "anchor": "test \"current Salesforce bridge quotes long original body without future raw totals\""
               },
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-rejected-query-accounting.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-rejected-query-accounting.test.mts",
                 "anchor": "test('Salesforce current constructor receives the original body and query with exact raw-prefix counters'"
               }
             ]
@@ -102747,7 +102807,7 @@
                 "anchor": "test \"GitHub Source request quantity covers original escaped node cursor and all fixed document families\""
               },
               {
-                "path": "adapters/connectors/github/test/github-managed-source-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-managed-source-read.test.mts",
                 "anchor": "test('GitHub original decoder failure survives caller stop and its same close remains retryable'"
               }
             ]
@@ -102878,7 +102938,7 @@
                 "anchor": "test \"GitHub Source request quantity covers original escaped node cursor and all fixed document families\""
               },
               {
-                "path": "adapters/connectors/github/test/github-managed-source-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-managed-source-read.test.mts",
                 "anchor": "test('GitHub original decoder failure survives caller stop and its same close remains retryable'"
               }
             ]
@@ -102995,7 +103055,7 @@
                 "anchor": "test \"GitHub Source request quantity covers original escaped node cursor and all fixed document families\""
               },
               {
-                "path": "adapters/connectors/github/test/github-managed-source-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-managed-source-read.test.mts",
                 "anchor": "test('GitHub original decoder failure survives caller stop and its same close remains retryable'"
               },
               {
@@ -103003,7 +103063,7 @@
                 "anchor": "test \"GitHub Source prefix quotes retained occurrences without constructing future pages\""
               },
               {
-                "path": "adapters/connectors/github/test/github-managed-source-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-managed-source-read.test.mts",
                 "anchor": "test('GitHub Source grows the original prefix for each equal-sized response before decode'"
               },
               {
@@ -103248,7 +103308,7 @@
                 "anchor": "standard UPDATE quotes exact escaped body request CID and historic recovery independently"
               },
               {
-                "path": "adapters/host-node/installed-row-effect-text-update.test.mjs",
+                "path": "adapters/host-node/installed-row-effect-text-update.test.mts",
                 "anchor": "standard textual UPDATE retains exact mapped facts and reproduces its historic recovery"
               }
             ]
@@ -103840,7 +103900,7 @@
                 "anchor": "publication class refusal preserves primary without generic retry or issuer entry"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               }
             ]
@@ -104025,11 +104085,11 @@
                 "anchor": "publication class refusal preserves primary without generic retry or issuer entry"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "healthy publication progress needs no cleanup retry or confirming reread"
               },
               {
@@ -104234,11 +104294,11 @@
                 "anchor": "publication class refusal preserves primary without generic retry or issuer entry"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "healthy publication progress needs no cleanup retry or confirming reread"
               },
               {
@@ -104438,11 +104498,11 @@
                 "anchor": "publication class refusal preserves primary without generic retry or issuer entry"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "healthy publication progress needs no cleanup retry or confirming reread"
               },
               {
@@ -110834,7 +110894,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -111216,7 +111276,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -111810,7 +111870,7 @@
                 "anchor": "same READ parent pays actual growing row frames beyond legacy one MiB before allocation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "actual physical Result reader grows its original READ parent before raw row allocation beyond legacy caps"
               }
             ]
@@ -112715,12 +112775,16 @@
     },
     {
       "module": "src/cmd/native_client/local_command_business_preparation.mbt",
-      "sha256": "a7272126c7b80c950464b945cadec6adeab7301217f1dd201e5db1ecd55fb8c2",
+      "sha256": "b0263d0308cb2611a1736ed3c77b170173d75bd33f91712e4162166d79635fa7",
       "exports": [],
       "operations": [
         {
           "name": "local_terminal_serialization_occurrence",
           "declaration": "local_terminal_serialization_occurrence ( prepared : @ run_host . PreparedClientProgram , ) - > ( Int , Int ) ?"
+        },
+        {
+          "name": "LocalCommandBusinessPreparation::bind_original_publisher",
+          "declaration": "LocalCommandBusinessPreparation : : bind_original_publisher ( self : LocalCommandBusinessPreparation , operation : @ local_host . NativeLocalStoreOperation , settings : LocalHostSettings , request : @ run_host . ClientRequestIdentity , definition : @ publication . PublicationContract , store : @ local_store . Store , ) - > Result [ @ local_host . NativeLocalPublisherBinding , @ local_host . NativeLocalPublisherBindingIssue , ] raise ClientStop"
         },
         {
           "name": "LocalCommandBusinessPreparation::current",
@@ -112742,6 +112806,7 @@
         {
           "operations": [
             "<module>",
+            "LocalCommandBusinessPreparation::bind_original_publisher",
             "LocalCommandBusinessPreparation::current",
             "LocalCommandPreparationOriginal::prepare_business_submission",
             "LocalCommandPreparationOriginal::select_business_file_source",
@@ -112759,6 +112824,10 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Original normalization on the same Request"
+              },
+              {
+                "path": "src/cmd/native_client/local_command_business_preparation.mbt",
+                "anchor": "fn LocalCommandBusinessPreparation::bind_original_publisher("
               }
             ],
             "identity": [
@@ -112771,6 +112840,10 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Original normalization on the same Request"
+              },
+              {
+                "path": "src/platform_native/client_host/local_publisher_original_operation.mbt",
+                "anchor": "pub fn NativeLocalHostConnection::bind_original_run_publisher("
               }
             ],
             "synchronization": [
@@ -112801,12 +112874,32 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Original normalization on the same Request"
+              },
+              {
+                "path": "src/cmd/native_client/local_relation_file_original_start.mbt",
+                "anchor": ".bind_original_publisher(operation, settings, request, definition, store)"
+              },
+              {
+                "path": "src/cmd/native_client/local_values_original_start.mbt",
+                "anchor": "selection.bind_original_publisher("
+              },
+              {
+                "path": "src/cmd/native_client/local_terminal_content_start.mbt",
+                "anchor": "selection.bind_original_publisher("
               }
             ],
             "verification": [
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Original normalization on the same Request"
+              },
+              {
+                "path": "src/platform_native/client_host/local_publisher_binding_wbtest.mbt",
+                "anchor": "test \"Native Local publisher rejects submit-only Account without publication\""
+              },
+              {
+                "path": "src/platform_native/client_host/local_publisher_snapshot_wbtest.mbt",
+                "anchor": "test \"publisher current joins only the original publication transaction\""
               }
             ]
           }
@@ -117449,7 +117542,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -117661,7 +117754,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -117905,7 +117998,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/slack-source-read.test.mjs",
+                "path": "adapters/connectors/slack/test/slack-source-read.test.mts",
                 "anchor": "test('managed Slack messages keeps original channel history reply and nanosecond coalescence'"
               },
               {
@@ -118335,7 +118428,7 @@
                 "anchor": "test \"GitHub Source request quantity covers original escaped node cursor and all fixed document families\""
               },
               {
-                "path": "adapters/connectors/github/test/github-managed-source-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-managed-source-read.test.mts",
                 "anchor": "test('GitHub original decoder failure survives caller stop and its same close remains retryable'"
               }
             ]
@@ -118416,7 +118509,7 @@
                 "anchor": "test \"current Salesforce bridge quotes long original body without future raw totals\""
               },
               {
-                "path": "adapters/connectors/salesforce/test/salesforce-rejected-query-accounting.test.mjs",
+                "path": "adapters/connectors/salesforce/test/salesforce-rejected-query-accounting.test.mts",
                 "anchor": "test('Salesforce current constructor receives the original body and query with exact raw-prefix counters'"
               }
             ]

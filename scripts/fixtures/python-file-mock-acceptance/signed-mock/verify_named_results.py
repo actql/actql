@@ -5,9 +5,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import sqlite3
 
-from file_published_result_schema import content_cid, read_published_result_schemas, require_cid
+from file_published_result_schema import (content_cid, open_closed_publication,
+                                          read_published_result_schemas, require_cid)
 
 
 async def observe_original_checkpoint(invoke, client, execution, original_data, oracle):
@@ -215,20 +215,13 @@ async def observe_named_results(invoke, read_rows, execution, state, capture, or
 
 def observe_closed_publication(project, observation, oracle):
     """Read this phase's original index only after its first Host close."""
-    database = Path(project).resolve(strict=True) / ".actql" / "state" / "client.sqlite3"
-    assert database.is_file() and not database.is_symlink()
-    assert all(not database.with_name(database.name + suffix).exists() for suffix in ("-journal", "-wal", "-shm"))
-    connection = sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)
-    try:
-        connection.execute("BEGIN")
+    with open_closed_publication(Path(project).resolve(strict=True) / ".actql") as connection:
         publication = read_published_result_schemas(
             connection,
             observation["run"],
             observation["status"]["run_id"],
             oracle["results"],
         )
-    finally:
-        connection.close()
 
     for name, result in observation["results"].items():
         attempt = result["delivery"]["attempt"]

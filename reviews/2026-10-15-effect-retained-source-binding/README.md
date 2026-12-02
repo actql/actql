@@ -1,5 +1,7 @@
 # Retained Effect Source installation binding
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-effect-retained-source-binding/prepared-checks.mjs) refer to the linked historical revision.
+
 This child of the mixed installed-capacity connection retains the existing row
 Source owner's `ordinaryRecoveryBinding` in its original Effect source scope.
 The closed installation-binding shape and validation remain in the existing

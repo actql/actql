@@ -81,6 +81,7 @@ pub fn client_prepare_node_submission_preparing(
   fund_run : ClientNodeJournalDecodeFunding,
   fund_construction : (Int, Int, Int) -> Bool,
   current : () -> Bool,
+  initial_problem : (String, String, String, String)?,
 ) -> Result[
   (
     String,
@@ -147,6 +148,10 @@ pub fn client_prepare_node_submission_preparing(
       }
     },
     2,
+    initial_problem=initial_problem.map(value => {
+      let (namespace_id, attempt_id, code, classification) = value
+      { namespace_id, attempt_id, problem: (code, classification), }
+    }),
   )
   if !current() {
     return Err("ClientSubmissionEpochUnauthorized")

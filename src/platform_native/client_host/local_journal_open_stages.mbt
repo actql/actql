@@ -1,15 +1,4 @@
 ///|
-fn NativeLocalAdoptionSession::prepare_journal_marker(
-  self : NativeLocalAdoptionSession,
-  ownership : @filesystem.NativeFileOwnership,
-  adoption_body : Bytes,
-) -> Result[Bool, NativeLocalAdoptionIssue] {
-  self
-  .observe_journal_marker(ownership, adoption_body)
-  .map(marker => marker is None)
-}
-
-///|
 // Physical Read stage only. The marker and original body select whether the
 // following SQLite stage must inspect retained state; this Bool issues nothing.
 fn NativeLocalAdoptionSession::observe_journal_marker(
@@ -151,34 +140,25 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
   self : NativeLocalAdoptionSession,
   database : @sqlite.Database,
   crypto : @crypto.Library,
-  adoption_body : Bytes,
-  first : Bool,
+  selection : @host.ClientLocalJournalAdoptionSelection,
   initial : NativeLocalInitialSigningCapture?,
   ttl_ms : Double,
   max_records : Int,
   reads? : NativeClientJournalReadAccess? = None,
   bootstrap? : NativeClientJournalBootstrapAccess? = None,
   opening_ownership? : @filesystem.NativeFileOwnership? = None,
-  canonical? : (
-    NativeLocalJournalReadQueries,
-    @host.ClientLocalJournalAdoptionSelection,
-  )? = None,
+  canonical_queries? : NativeLocalJournalReadQueries? = None,
   max_retained_intent_bytes? : Int64 = 67108864L,
 ) -> Result[
   (NativeClientEpochAuthority, NativeClientRunJournal),
   NativeLocalAdoptionIssue,
 ] {
-  if canonical is Some((queries, selection)) {
-    guard physical_equal(queries.database, database) &&
-      reads is Some(_) &&
-      (
-        (first && selection is @host.InitializeOriginal(_)) ||
-        (!first && selection is @host.ObserveRetainedOriginal(_))
-      ) else {
+  if canonical_queries is Some(queries) {
+    guard physical_equal(queries.database, database) && reads is Some(_) else {
       return Err(CustodyLost)
     }
   }
-  if first {
+  if selection is @host.InitializeOriginal(first) {
     // A scoped initializer must use the exact same private SQL routing view
     // for its first writes and the following retained-original audit.
     if reads is Some(original_reads) {
@@ -193,25 +173,24 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
       initialize_native_local_client_custody(
         database,
         crypto,
-        adoption_body,
+        first,
         initialization=self.initialization,
-        settings=Some(self.settings),
         initial_signing=initial,
         bootstrap~,
-        canonical_queries=canonical.map(value => value.0),
-        canonical_adoption=match canonical {
-          Some((_, @host.InitializeOriginal(row))) => Some(row)
-          _ => None
-        },
+        canonical_queries~,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
   }
-  let observed = match canonical {
-    Some((queries, selection)) =>
-      queries.read_canonical_adoption(reads.unwrap(), selection)
-    None => local_adoption_original_row(database, adoption_body, reads~)
+  let observed = match canonical_queries {
+    Some(queries) => queries.read_canonical_adoption(reads.unwrap(), selection)
+    None =>
+      local_adoption_original_row(
+        database,
+        native_journal_adoption_row(selection).row.body,
+        reads~,
+      )
   }
   let adoption = match observed {
     Ok(value) => value
@@ -269,15 +248,11 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
 }
 
 ///|
-fn NativeLocalAdoptionSession::select_canonical_journal(
+fn NativeLocalAdoptionSession::select_journal_adoption(
   self : NativeLocalAdoptionSession,
   file : NativeLocalJournalFileOriginal,
   marker : Bytes?,
-) -> Result[
-  @host.ClientLocalJournalAdoptionSelection?,
-  NativeLocalAdoptionIssue,
-] {
-  guard self.canonical_journal is Some(installation) else { return Ok(None) }
+) -> Result[@host.ClientLocalJournalAdoptionSelection, NativeLocalAdoptionIssue] {
   guard self.root.inspect_generation("account.json") is Ok(Some(configuration)) else {
     return Err(CustodyLost)
   }
@@ -289,14 +264,27 @@ fn NativeLocalAdoptionSession::select_canonical_journal(
     Some(body) => RetainedMarker(body)
   }
   @host.select_client_local_journal_adoption(
-    installation,
+    self.journal_installation,
     state,
     (configuration.device, configuration.inode, configuration.size),
     (database.device, database.inode, database.size),
     file.configuration_custody,
     file.journal_custody,
     observation,
-  )
-  .map(selection => Some(selection))
-  .map_err(_ => CustodyLost)
+    first_settings=if marker is None {
+      Some(self.settings.original)
+    } else {
+      None
+    },
+  ).map_err(_ => CustodyLost)
+}
+
+///|
+fn native_journal_adoption_row(
+  selection : @host.ClientLocalJournalAdoptionSelection,
+) -> @host.ClientJournalPhysicalExactRow {
+  match selection {
+    @host.InitializeOriginal(first) => first.exact_row()
+    @host.ObserveRetainedOriginal(row) => row
+  }
 }

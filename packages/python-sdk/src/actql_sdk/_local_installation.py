@@ -15,7 +15,7 @@ from . import _local_sqlite_format_generated as _sqlite_format
 from ._local_core import (
     LocalCore, LocalCoreError, _Input, _Output, _Workspace,
     _JOURNAL_EPOCH_MAX_BODY, _JOURNAL_EPOCH_METADATA_KIND,
-    _JOURNAL_EPOCH_RESPONSE_HEADER, _JOURNAL_GENESIS_METADATA_KIND,
+    _JOURNAL_EPOCH_RESPONSE_HEADER, _JOURNAL_FIRST_WRITE_METADATA_KIND,
 )
 from ._local_files import (
     LocalFileRoot, LocalFileAcquisitionError, LocalOriginalAcquisitionError,
@@ -27,6 +27,7 @@ from ._local_host_files import LocalHostFiles, _HostFile
 from ._local_storage import (
     ByteFence, ByteWrite, LocalByteStore, LocalStorageError, LocalStorageInitializationError, StoredBytes,
     _ModelRawFence, _decode_journal_mutations,
+    _DELIVERY_MUTATION_HEADER, _DELIVERY_MUTATION_ROW_HEADER,
 )
 
 if TYPE_CHECKING:
@@ -354,6 +355,7 @@ class OriginalLocalInstallation:
                                            'device': str(info.st_dev), 'inode': str(info.st_ino),
                                            'size': str(info.st_size)})
                 settings_output, settings = self._project(4, {'files': setting_fields,
+                    'first_write': fresh,
                     'managed_root': {'device': str(results._identity.device),
                                      'inode': str(results._identity.inode),
                                      'path': str(results_path)}})
@@ -394,6 +396,7 @@ class OriginalLocalInstallation:
                 self._save_or_check(state, 'initialization.json', initialization, fresh)
                 self._save_or_check(state, 'account.json', raw_files['account'], fresh)
                 info = os.stat('account.json', dir_fd=state._open(), follow_symlinks=False)
+                configuration_generation = info.st_dev, info.st_ino, info.st_size
                 configuration_output, configuration = self._project(2, {
                     'initialization': initialization.decode('utf-8'), 'device': str(info.st_dev),
                     'inode': str(info.st_ino), 'size': str(info.st_size)})
@@ -401,7 +404,10 @@ class OriginalLocalInstallation:
                 db_file = None
                 if fresh:
                     db_file = self._writer(state, journal_name, 0)
-                info = os.stat(journal_name, dir_fd=state._open(), follow_symlinks=False)
+                    assert db_file.descriptor is not None
+                    info = os.fstat(db_file.descriptor)
+                else:
+                    info = os.stat(journal_name, dir_fd=state._open(), follow_symlinks=False)
                 journal_output, journal = self._project(3, {
                     'initialization': initialization.decode('utf-8'),
                     'configuration_custody': configuration.decode('utf-8'),
@@ -412,11 +418,21 @@ class OriginalLocalInstallation:
                 check_project()
                 if fresh:
                     authentication_key = secrets.token_bytes(32)
-                    prepared = _decode_journal_mutations(bytearray(self._journal_metadata(
-                        _JOURNAL_GENESIS_METADATA_KIND, authentication_key)))
-                    rows = [('client_local_adoption', 'adoption', journal),
-                            ('client_local_settings', 'manifest', settings)]
-                    rows.extend(('client_local_settings', 'file:' + name, body) for name, body in selected)
+                    request = pack('<32sIIQQQQqQQqII', authentication_key,
+                        initialization_output.handle, settings_output.handle,
+                        state._identity.device, state._identity.inode,
+                        *configuration_generation, info.st_dev, info.st_ino, info.st_size,
+                        len(configuration), len(journal)) + configuration + journal
+                    # Bound the transfer from the actual selected bodies and the
+                    # existing UTF-8 coordinate envelope for the first write.
+                    name_units = max((len(name) for name, _ in selected), default=0)
+                    row_envelope = _DELIVERY_MUTATION_ROW_HEADER + 3 * (64 + name_units)
+                    packet_bytes = (_DELIVERY_MUTATION_HEADER + len(settings) + len(journal)
+                        + _JOURNAL_EPOCH_MAX_BODY + 8 + sum(len(body) for _, body in selected)
+                        + (len(selected) + 9) * row_envelope)
+                    initial_writes = _decode_journal_mutations(bytearray(self._journal_metadata(
+                        _JOURNAL_FIRST_WRITE_METADATA_KIND, request, first_journal_bytes=packet_bytes)),
+                        first_journal=True).writes
                     if staged_key:
                         if not approval_originals or state is not existing_state:
                             raise ValueError('Foreign original Local Host attestation initialization')
@@ -424,10 +440,8 @@ class OriginalLocalInstallation:
                             journal, approval_originals['effect_host_attestation'],
                             _observe_host_attestation_generation(state))
                         tag = hmac.digest(authentication_key, _EFFECT_KEY_DOMAIN + body, 'sha256')
-                        rows.append((_EFFECT_KEY_TABLE, _EFFECT_KEY_ROW, body + tag))
-                    initial_writes = (*prepared.writes, *(ByteWrite(
-                        LocalByteStore.namespaced_key(namespace, key), None, body)
-                        for namespace, key, body in rows))
+                        initial_writes = (*initial_writes, ByteWrite(
+                            LocalByteStore.namespaced_key(_EFFECT_KEY_TABLE, _EFFECT_KEY_ROW), None, body + tag))
                     check_project()
                 # The Publication catalog is already established if the
                 # first Journal COMMIT later loses its reply. Each connection
@@ -575,7 +589,9 @@ class OriginalLocalInstallation:
         return loan
 
     def _fill(self, payload: bytes) -> _Input:
-        loan = self._reserve(lambda: self._core.reserve_input(payload, cleanup=lambda: True, stopped=lambda _: True))
+        # Core already owns an input whose reserve traps before returning a loan.
+        # Its final pool close retires that input after the named children.
+        loan = self._core.reserve_input(payload, cleanup=lambda: True, stopped=lambda _: True)
         self._inputs.append(loan)
         for start in range(0, len(payload), 16384):
             self._core.fill_input(loan, start, min(16384, len(payload) - start))
@@ -592,9 +608,11 @@ class OriginalLocalInstallation:
         self._inputs.remove(loan)
         return output, body
 
-    def _journal_metadata(self, kind: int, payload: bytes) -> bytes:
+    def _journal_metadata(self, kind: int, payload: bytes, *,
+                          first_journal_bytes: int | None = None) -> bytes:
         loan = self._fill(payload)
-        output = self._reserve(lambda: self._core.reserve_original_metadata(loan, kind, cleanup=lambda: True))
+        output = self._reserve(lambda: self._core.reserve_original_metadata(
+            loan, kind, cleanup=lambda: True, first_journal_bytes=first_journal_bytes))
         self._outputs.append(('original', output))
         try:
             self._core.produce_original_metadata(output)

@@ -17,6 +17,31 @@ export type LocalSqliteConnection = Readonly<{
   exec(sql: string): void;
 }>;
 
+export type LocalSqlitePointConnection = Readonly<{
+  prepare(sql: string): Pick<LocalSqliteStatement, 'get' | 'setReadBigInts'>;
+}>;
+
+// Only the generated Store SQL participates. Older Node releases require
+// explicit "?N" keys, including when a slot occurs more than once or out of order.
+const numberedParameterArity: Partial<Record<string, number>> = Object.create(null);
+for (const sql of [...Object.values(format), ...Object.values(localSqlitePublicationFormat)]) {
+  if (typeof sql !== 'string') continue;
+  const slots = new Set<number>();
+  for (const match of sql.matchAll(/\?(\d*)/gu)) slots.add(Number(match[1]));
+  if (slots.size !== 0 && !slots.has(0) && Math.max(...slots) === slots.size) {
+    numberedParameterArity[sql] = slots.size;
+  }
+}
+
+export function localSqliteNativeArguments(sql: string, values: LocalSqliteOperand[]) {
+  const arity = numberedParameterArity[sql];
+  // Keep native handling of excess arguments and of SQL outside the catalog.
+  if (arity === undefined || values.length > arity || values.length === 0) return values;
+  const bindings: Record<string, LocalSqliteOperand> = {__proto__: null};
+  for (let index = 0; index < values.length; index++) bindings[`?${index + 1}`] = values[index];
+  return [bindings];
+}
+
 type RecordKey = Readonly<{namespace: string; key: string}>;
 type ReadTarget =
   | Readonly<{kind: 'key'; key: RecordKey}>
@@ -45,7 +70,7 @@ function nonnegative(value: unknown, fail = usageUnavailable): bigint {
   return value;
 }
 
-export function prepareLocalSqliteStoreUsage(database: LocalSqliteConnection) {
+export function prepareLocalSqliteStoreUsage(database: LocalSqlitePointConnection) {
   const statement = database.prepare(format.readStoreUsage);
   statement.setReadBigInts(true);
   return (singleton: bigint, fail = usageUnavailable): StoreUsage | undefined => {

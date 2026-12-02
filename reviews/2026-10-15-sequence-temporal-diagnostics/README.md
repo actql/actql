@@ -1,5 +1,7 @@
 # Sequence temporal diagnostic regression
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-sequence-temporal-diagnostics/prepared-checks.mjs) refer to the linked historical revision.
+
 The ordinary installed Sequence cohort at source
 `5551a7035490769a0ac0ef7788b95cf320cdb614` reached all 18 Local normal
 cases and five refusals. It stopped at the unchanged zero-`within` source:
