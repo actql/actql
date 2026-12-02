@@ -153,7 +153,7 @@ pub fn client_bind_node_values_result_payload(
   value : ClientNodeValuesResultPayload,
   body : Bytes,
   revision : Int32,
-  identity_words : Array[Double],
+  identity_words : FixedArray[Double],
   size : Int32,
   digest : String,
   max_wire_bytes : Int32,
@@ -166,7 +166,8 @@ pub fn client_bind_node_values_result_payload(
   guard value.replay is Finished &&
     node_values_payload_row_current(value, revision, body) &&
     identity_words.length() == 4 &&
-    node_local_journal_identity(identity_words, 0) is Some((device, inode)) &&
+    node_local_journal_fixed_identity(identity_words, 0)
+    is Some((device, inode)) &&
     size >= 0 &&
     revision >= 0 else {
     return Err(ForeignOriginal)

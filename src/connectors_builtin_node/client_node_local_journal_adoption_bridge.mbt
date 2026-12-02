@@ -8,19 +8,6 @@ struct ClientNodeLocalJournalInstallation {
 }
 
 ///|
-fn node_local_journal_identity(
-  words : Array[Double],
-  start : Int32,
-) -> (UInt64, UInt64)? {
-  client_journal_read_stamp_identity(
-    words[start],
-    words[start + 1],
-    words[start + 2],
-    words[start + 3],
-  ).map(value => (value.device, value.inode))
-}
-
-///|
 fn node_local_journal_fixed_identity(
   words : FixedArray[Double],
   start : Int32,
