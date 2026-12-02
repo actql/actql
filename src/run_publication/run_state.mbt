@@ -319,6 +319,29 @@ pub fn issue_succeeded_run_state(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, RunStateIssue] {
+  issue_succeeded_run_state_view(
+    run_id,
+    updated_at,
+    declared_results[:],
+    observations,
+    observed_at[:],
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+fn issue_succeeded_run_state_view(
+  run_id : String,
+  updated_at : String,
+  declared_results : ArrayView[String],
+  observations : Array[ResultAvailability],
+  observed_at : ArrayView[String],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, RunStateIssue] {
   if run_id.is_empty() {
     return Err(InvalidRunId)
   }
@@ -348,7 +371,9 @@ pub fn issue_succeeded_run_state(
       return Err(MissingAvailability(item.name))
     }
   }
-  let declared = declared_results.copy()
+  let declared = Array::makei(declared_results.length(), index => {
+    declared_results[index]
+  })
   declared.sort_by(@canonical.compare_utf16)
   let action = action_for_succeeded_run(ordered)
   let all_available = !ordered.is_empty() &&
@@ -442,6 +467,33 @@ pub fn issue_succeeded_run_state_wire(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[String, RunStateIssue] {
+  issue_succeeded_run_state_wire_view(
+    run_id,
+    updated_at,
+    declared_results[:],
+    names[:],
+    states[:],
+    reasons[:],
+    observed_at[:],
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+pub fn issue_succeeded_run_state_wire_view(
+  run_id : String,
+  updated_at : String,
+  declared_results : ArrayView[String],
+  names : ArrayView[String],
+  states : ArrayView[String],
+  reasons : ArrayView[String],
+  observed_at : ArrayView[String],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[String, RunStateIssue] {
   if names.length() != states.length() ||
     names.length() != reasons.length() ||
     names.length() != observed_at.length() {
@@ -469,7 +521,7 @@ pub fn issue_succeeded_run_state_wire(
     }
     observations.push({ name, state, reason, })
   }
-  issue_succeeded_run_state(
+  issue_succeeded_run_state_view(
     run_id, updated_at, declared_results, observations, observed_at, max_wire_bytes,
     max_nodes, max_depth,
   )

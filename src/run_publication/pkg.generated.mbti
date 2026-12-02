@@ -867,6 +867,8 @@ pub fn issue_succeeded_run_state(String, String, Array[String], Array[ResultAvai
 
 pub fn issue_succeeded_run_state_wire(String, String, Array[String], Array[String], Array[String], Array[String], Array[String], Int32, Int32, Int32) -> Result[String, RunStateIssue]
 
+pub fn issue_succeeded_run_state_wire_view(String, String, ArrayView[String], ArrayView[String], ArrayView[String], ArrayView[String], ArrayView[String], Int32, Int32, Int32) -> Result[String, RunStateIssue]
+
 pub fn local_model_observation_matches_input(CapturedEffectDependencyBody, String, Int32, RunEvidenceValue) -> Bool
 
 pub fn local_model_observation_matches_outcome(CapturedEffectDependencyBody, String, String) -> Bool

@@ -2577,18 +2577,18 @@ pub fn strategy_publication_snapshot_state(
 pub fn strategy_issue_succeeded_run_state(
   run_id : String,
   updated_at : String,
-  declared_results : Array[String],
-  names : Array[String],
-  states : Array[String],
-  reasons : Array[String],
-  observed_at : Array[String],
+  declared_results : FixedArray[String],
+  names : FixedArray[String],
+  states : FixedArray[String],
+  reasons : FixedArray[String],
+  observed_at : FixedArray[String],
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
 ) -> String raise NodeHostFailure {
   match
-    @publication.issue_succeeded_run_state_wire(
-      run_id, updated_at, declared_results, names, states, reasons, observed_at,
+    @publication.issue_succeeded_run_state_wire_view(
+      run_id, updated_at, declared_results[:], names[:], states[:], reasons[:], observed_at[:],
       max_wire_bytes, max_nodes, max_depth,
     ) {
     Ok(value) => value

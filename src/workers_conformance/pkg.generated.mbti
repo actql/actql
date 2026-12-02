@@ -581,7 +581,7 @@ pub fn async_strategy_issue_run_definition(@run_publication.RunPublicationAdmiss
 
 pub fn async_strategy_issue_run_invocation(@run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> @run_publication.PublicationContract raise AsyncHostFailure
 
-pub fn async_strategy_issue_succeeded_run_state(String, String, Array[String], Array[String], Array[String], Array[String], Array[String], Int32, Int32, Int32) -> String raise AsyncHostFailure
+pub fn async_strategy_issue_succeeded_run_state(String, String, FixedArray[String], FixedArray[String], FixedArray[String], FixedArray[String], FixedArray[String], Int32, Int32, Int32) -> String raise AsyncHostFailure
 
 pub fn async_strategy_manifest_read_grant_allows_bytes(@run_publication.PublicationContract, Int32) -> Bool
 
@@ -2147,7 +2147,7 @@ pub fn strategy_issue_run_definition(@run_publication.RunPublicationAdmission, S
 
 pub fn strategy_issue_run_invocation(@run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> @run_publication.PublicationContract raise NodeHostFailure
 
-pub fn strategy_issue_succeeded_run_state(String, String, Array[String], Array[String], Array[String], Array[String], Array[String], Int32, Int32, Int32) -> String raise NodeHostFailure
+pub fn strategy_issue_succeeded_run_state(String, String, FixedArray[String], FixedArray[String], FixedArray[String], FixedArray[String], FixedArray[String], Int32, Int32, Int32) -> String raise NodeHostFailure
 
 pub fn strategy_manifest_read_grant_allows_bytes(@run_publication.PublicationContract, Int32) -> Bool
 
