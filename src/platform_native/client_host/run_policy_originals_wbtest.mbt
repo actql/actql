@@ -51,10 +51,8 @@ fn policy_host_fixture(
     abort("legacy fixture requires a fresh installation")
   }
   let crypto = epoch_test_crypto()
-  let (ownership, adoption) = session.prepare_journal_file(crypto).unwrap()
-  if !session.prepare_journal_marker(ownership, adoption).unwrap() {
-    abort("fresh legacy marker lost")
-  }
+  let (file, first) = local_journal_test_first_adoption(session, crypto)
+  let ownership = file.ownership
   let database = local_journal_test_library()
     .initialize_owned_database(
       session.state_path + "/client.sqlite3",
@@ -71,20 +69,23 @@ fn policy_host_fixture(
   initialize_native_local_client_custody(
     database,
     crypto,
-    adoption,
-    settings=Some(session.settings),
+    first,
     bootstrap=Some(legacy),
   ).unwrap()
   if database.client_read_evidence_schema().unwrap() != 0 {
     abort("legacy index unexpectedly installed")
   }
+  let file = session.prepare_journal_file_original(crypto).unwrap()
+  let marker = session
+    .observe_journal_marker(file.ownership, file.journal_custody)
+    .unwrap()
+  let selection = session.select_journal_adoption(file, marker).unwrap()
   session
   .bind_journal(
     database,
     crypto,
     ownership,
-    adoption,
-    false,
+    selection,
     100.0,
     8,
     [],

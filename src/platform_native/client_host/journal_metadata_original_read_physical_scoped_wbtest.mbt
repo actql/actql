@@ -344,8 +344,9 @@ fn effect_route_original_read_quote_case(
 ) -> Unit raise {
   let limit = 4194304L // Existing fixture default, not a product allowance.
   let initial = 65536L + 65536L // Original bootstrap + initial Read consumer.
-  // Independent routing 64H/161R/16W plus signing wrapper 24H/64R/32W.
-  let controls = if signing { 3592L } else { 2440L }
+  // Independent routing 65H/164R/16W includes the retained invalidator.
+  // Initial signing adds 24H/64R/32W within the same Read.
+  let controls = if signing { 3632L } else { 2480L }
   let fixture = journal_metadata_original_read_fixture(retained_limit=limit)
   // The absolute construction entrance adds the original 65536-byte consumer
   // to metadata; its same ledger also retains the 65536-byte bootstrap. Reserve

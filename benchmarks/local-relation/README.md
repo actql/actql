@@ -5,6 +5,11 @@ evidence inventory and remaining limitations. This file documents reproduction,
 not the current implementation's completion status. Earlier reports are
 historical snapshots under `archive/`; their old stops are not active blockers.
 
+The five experiment commands and their report-audit test are archived in Git
+at `b9689f9c76a033cb6e5fc8f18a9494140e397886`. Use a checkout of that revision
+for the reproduction commands below. The reports preserve the exact measured
+revisions and their fixture inputs.
+
 ## Fixed revision diagnostics
 
 Use `scripts/measure-revisions.mjs BASELINE_WORKTREE CANDIDATE_WORKTREE --diagnostic`

@@ -1,5 +1,7 @@
 # Calendar artifact admission on the existing checker owner
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-13-calendar-artifact-admission/prepared-checks.mjs) refer to the linked historical revision.
+
 Dependency: the Calendar frontend/checker source unit in Draft #1817, preserved
 through parent `6c9283c5ae80743b45f380fb302da5feeacae672`. This is a separate
 common configuration connection, not Calendar execution or installed acceptance.

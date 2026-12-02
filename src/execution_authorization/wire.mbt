@@ -346,6 +346,7 @@ pub fn admit_account_configuration_json_prepared(
         admit_account_configuration(raw).map(account => {
           ..account,
           original_wire: Some(bytes),
+          original_wire_prepared: true,
         }),
       )
   }

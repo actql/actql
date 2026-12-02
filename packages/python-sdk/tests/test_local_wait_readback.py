@@ -48,8 +48,7 @@ class LocalWaitReadbackTests(unittest.IsolatedAsyncioTestCase):
         host._advance_original_commit_candidate = lambda _: projection
         host._handoff_original_step = lambda owner, value: value
         host._original_commit_reader_facts = lambda _: ()
-        store = host._active()._store
-        lost_reply = LocalStorageCommitUnknown(store)
+        lost_reply = LocalStorageCommitUnknown(host._active()._publication_store)
 
         def commit(candidate, facts, originals, selected_publisher, *, effect_fences=()):
             self.assertEqual(effect_fences, ())
@@ -72,8 +71,9 @@ class LocalWaitReadbackTests(unittest.IsolatedAsyncioTestCase):
         options.update(action='adopt_committed_index', index_error=None,
             read_error=None, post_error=None)
 
-        def prepare(candidate, selected_publisher, *, effect_fences=()):
+        def prepare(candidate, selected_publisher, *, effect_fences=(), conflict=None):
             self.assertEqual(effect_fences, ())
+            self.assertIsNone(conflict)
             self.assertIs(candidate, projection)
             self.assertIs(selected_publisher, publisher)
 
@@ -83,10 +83,12 @@ class LocalWaitReadbackTests(unittest.IsolatedAsyncioTestCase):
                     raise options['index_error']
                 consume(b'original index identity DATA', b'complete original index DATA')
 
+            def advance_wait(quantum):
+                self.assertEqual(quantum, 1024)
+                return 1, options['action']
+
             observation = SimpleNamespace(_projection=projection, _publisher=publisher,
-                advance=lambda _: SimpleNamespace(ready=True),
-                finish=lambda: options['action'], project_observed_index=index,
-                retire_exact_transports=lambda: True)
+                advance_wait=advance_wait, project_observed_index=index, retire_exact_transports=lambda: True)
             host._store_observations[publication.ticket] = observation
 
         host._prepare_original_store_observation = prepare

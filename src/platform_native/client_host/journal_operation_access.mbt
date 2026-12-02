@@ -232,6 +232,23 @@ fn insert_client_journal_value(
 }
 
 ///|
+fn apply_client_journal_mutation(
+  database : @sqlite.Database,
+  mutation : @host.ClientJournalPhysicalMutation,
+  access : NativeClientJournalOperationAccess?,
+) -> Result[Int64, @sqlite.NativeSqliteIssue] {
+  let { target: { namespace_name, key, }, expected_revision, body, } = mutation
+  match expected_revision {
+    None =>
+      insert_client_journal_value(database, namespace_name, key, body, access)
+    Some(revision) =>
+      compare_exchange_client_journal_value(
+        database, namespace_name, key, revision, body, access,
+      )
+  }
+}
+
+///|
 fn remove_exact_client_journal_value(
   database : @sqlite.Database,
   table_name : String,

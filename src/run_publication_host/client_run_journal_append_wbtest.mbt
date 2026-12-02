@@ -79,6 +79,19 @@ test "Run append supplier projects fixed issued CAS and initial Run flags only" 
   )
   assert_eq(revision, 17L)
   assert_eq(count, b"1")
+  let (issued, insert) = plan.mutations()
+  assert_eq(
+    (issued.target.namespace_name, issued.target.key),
+    ("client_run_custody", "issued"),
+  )
+  assert_eq(issued.expected_revision, Some(revision))
+  assert_eq(issued.body, count)
+  assert_eq(
+    (insert.target.namespace_name, insert.target.key),
+    ("client_runs", key),
+  )
+  assert_eq(insert.expected_revision, None)
+  assert_eq(insert.body, body)
   let (row, policy) = decode_client_run_journal_row_with_local_policy(body).unwrap()
   assert_eq(row.request, journal_encoding_original().request)
   assert_eq(

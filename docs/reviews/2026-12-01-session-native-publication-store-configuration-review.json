@@ -1,0 +1,92 @@
+{
+  "source": "48bfe98346f300b974e69977eec776b9b5288d06",
+  "previousRevision": "db07e2ae81067b7b43a796865406c3a191c03c70",
+  "target": "js",
+  "rule": "literal-native-options-with-bound-source-membership",
+  "toolchain": {
+    "path": "toolchain.json",
+    "mode": "100644",
+    "object": "8f3b73c148c66b2d9fca6570d4020af34ddc01ef",
+    "bytes": 753,
+    "sha256": "8a3a1396f02ba4d5d780382960d1bcf95ccc8d6b97c3da446c0899b98874819a"
+  },
+  "configuration": {
+    "path": "src/platform_native/publication_store/moon.pkg",
+    "mode": "100644",
+    "object": "fa5ba99614f28a0d6e1a2814e9b488108144f94c",
+    "bytes": 3275,
+    "sha256": "3a030ebee980806f69023da4cdb83f25905db13b57193ac9bd855f2d7e65c4c7"
+  },
+  "previousConfiguration": {
+    "path": "src/platform_native/publication_store/moon.pkg",
+    "mode": "100644",
+    "object": "787c3a9901b0627a8603182cc6d4658621ca666d",
+    "bytes": 2971,
+    "sha256": "17dacd486d2805531f33f08c17a65e34d224b508031b323375a5c19c9268a99f"
+  },
+  "addedSelectors": {
+    "delivery_start_native.mbt": [
+      "native"
+    ],
+    "delivery_terminal_native.mbt": [
+      "native"
+    ],
+    "canonical_open_native.mbt": [
+      "native"
+    ],
+    "committed_result_stamp_native.mbt": [
+      "native"
+    ]
+  },
+  "addedImports": {
+    "actql/actql/platform_native/remote_journal": "journal",
+    "actql/actql/run_publication_host": "run_host"
+  },
+  "retainedInputs": [
+    {
+      "path": "src/platform_native/publication_store/delivery_start_native.mbt",
+      "mode": "100644",
+      "object": "0007c409d2d69d5d255c24592d4ff91b93b63f08",
+      "bytes": 14835,
+      "sha256": "67646829898150df37484c3d9eb9fe703f533a2b2bc611c9d1487648829ab109"
+    },
+    {
+      "path": "src/platform_native/publication_store/delivery_terminal_native.mbt",
+      "mode": "100644",
+      "object": "fa051878439f434e00a11f6b4c584cb7bed99573",
+      "bytes": 6801,
+      "sha256": "b6328d24a1a108a0fddb7b973714efe3d91cfde95b7d7985536d327c1cb4b824"
+    },
+    {
+      "path": "src/platform_native/publication_store/canonical_open_native.mbt",
+      "mode": "100644",
+      "object": "f8edc9047a4e469f7572aa6392a3688a2eace032",
+      "bytes": 5892,
+      "sha256": "e0f62e704670fb432c68f54f319eb3441028894b040ae2cab11058f2be76ada6"
+    },
+    {
+      "path": "src/platform_native/publication_store/committed_result_stamp_native.mbt",
+      "mode": "100644",
+      "object": "26f05f11b25d21fad8bbd034c4d7d1c9cc570ae8",
+      "bytes": 9024,
+      "sha256": "6b99d0bd62a57d03b15a53a61a738a5d28d40732ce6697207ec7ec5d78bc5a0f"
+    },
+    {
+      "path": "src/platform_native/publication_store/store_format_stub.c",
+      "mode": "100644",
+      "object": "2807bbd9502906061e124b13cdbf713042a21433",
+      "bytes": 3457,
+      "sha256": "73a3f6af925162e47916abf608e93cb47a0bab5f67b2bb4b5f18ad9f675ef919"
+    },
+    {
+      "path": "src/platform_native/publication_store/store_native_wbtest.mbt",
+      "mode": "100644",
+      "object": "92fd47b5fb453249a94987f68454bc501442e8c2",
+      "bytes": 85465,
+      "sha256": "712aefe410f03875b9663dc88c8ec3ae5acad407dd19868b4fe7b15d011863b4"
+    }
+  ],
+  "qualification": "Exact JS Session input review for the literal Publication Store descriptor. A Native Store test receipt on its matching package tree is separate from the proof of JS input selection.",
+  "meaning": "The two in-tree imports are selected by literal package name and alias. The Native open, committed-result stamp, and delivery start and terminal operations remain Native. The JS input key enumerates all Store members and both imported packages.",
+  "refusalPolicy": "Prior reviews retain their authored bytes. An unreviewed dependency still prevents proof input closure and reuse."
+}

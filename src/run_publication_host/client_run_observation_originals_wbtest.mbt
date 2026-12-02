@@ -273,3 +273,61 @@ test "saved observation admits the same checked Plan only for its original Progr
     is Err(_),
   )
 }
+
+///|
+test "Run append uses the observation writer's actual funding before pricing the row" {
+  let (prepared, compiled, definition) = local_values_invocation_fixture(false)
+  let request = prepare_source_free_client_request_identity(
+    prepared,
+    "sha256:" + "a".repeat(64),
+    "original-run",
+  ).unwrap()
+  let observation = capture_client_run_observation_originals(
+    compiled, definition,
+  ).unwrap()
+  let old : Result[ClientRunJournalAppend, ClientRunJournalAppendIssue[String]] = encode_client_run_journal_append(
+    request,
+    definition,
+    (0, 0L),
+    None,
+    Some(observation),
+    None,
+    None,
+    None,
+    None,
+  )
+  let funds : Ref[Int] = Ref(0)
+  let rows : Ref[Int] = Ref(0)
+  let encode = allowed => {
+    encode_client_run_journal_append(
+      request,
+      definition,
+      (0, 0L),
+      None,
+      Some(observation),
+      None,
+      None,
+      None,
+      Some((_, encoded) => {
+        if encoded is None || funds.val != 1 {
+          return Err(Observation("wrong funding order"))
+        }
+        rows.val += 1
+        Ok(())
+      }),
+      before_observation_write=Some((bytes, units) => {
+        funds.val += 1
+        if allowed && bytes >= units && units > 0L {
+          Ok(bytes.to_int())
+        } else {
+          Err(Observation("observer backing refused"))
+        }
+      }),
+    )
+  }
+  assert_true(encode(false) is Err(Observation("observer backing refused")))
+  assert_eq((funds.val, rows.val), (1, 0))
+  funds.val = 0
+  assert_eq(encode(true).unwrap().body, old.unwrap().body)
+  assert_eq((funds.val, rows.val), (1, 1))
+}

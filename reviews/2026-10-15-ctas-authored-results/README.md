@@ -1,5 +1,7 @@
 # Authored Results at a terminal Table write
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-ctas-authored-results/prepared-checks.mjs) refer to the linked historical revision.
+
 The normal e19343c2 CTAS consumer passed its four original Effect-only cases and
 failed the six retained-Result controls. SQL/AQL reached fresh-process recovery,
 but exposed an additional `answer` beside the independent `before_write` Result.

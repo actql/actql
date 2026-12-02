@@ -45,15 +45,17 @@ test('Darwin Core and Python start from admitted selection without waiting for u
   assert(darwin.strategy['max-parallel'] > 0 && darwin.strategy['max-parallel'] < 5,
     'Core must leave a macOS runner for independent physical workloads');
   assert.deepEqual(darwin.needs, ['select-targets']);
-  assert.deepEqual(workflow.jobs['python-wheels'].needs, ['select-targets']);
+  assert.deepEqual(workflow.jobs['python-wheels'].needs, ['select-targets', 'python-shared-wheels']);
   assert.deepEqual(workflow.jobs['native-macos-workloads'].needs, ['select-targets']);
   const evaluate = (job: Job, targets: string[], lint: string | undefined, result: string | undefined,
     stopped = false, profile = 'full', selection: ChildResult = {result: 'success'}) =>
     runInNewContext(job.if.slice(3, -2).replaceAll('needs.select-targets', "needs['select-targets']")
+      .replaceAll('needs.python-shared-wheels', "needs['python-shared-wheels']")
       .replaceAll('needs.core-js', "needs['core-js']"), {
       github: {event: {repository: {visibility: 'public', private: false}}}, inputs: {},
-      needs: {'select-targets': {...selection, outputs: {profile, targets: JSON.stringify(targets), python_wheels: 'true'}},
-        lint: {result: lint}, 'core-js': {result}},
+      needs: {'select-targets': {...selection, outputs: {profile, targets: JSON.stringify(targets), python_wheels: 'true',
+        python_wheel_pair: 'false', python_runtime_only: 'false'}},
+        'python-shared-wheels': {result: 'skipped'}, lint: {result: lint}, 'core-js': {result}},
       toJSON: JSON.stringify, fromJSON: JSON.parse, contains,
       always: () => true, cancelled: () => stopped,
     });
