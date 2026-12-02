@@ -517,7 +517,7 @@ pub fn admit_credential_signature_envelope(
 ///|
 pub fn credential_signature_envelope_projection(
   envelope : RemoteCredentialSignatureEnvelope,
-) -> Array[String] {
+) -> FixedArray[String] {
   [
     credential_signature_domain,
     envelope.key_id,

@@ -7263,7 +7263,7 @@ pub fn strategy_remote_credential_signature_envelope_admit(
 #export_name("strategyRemoteCredentialSignatureEnvelopeProjection")
 pub fn strategy_remote_credential_signature_envelope_projection(
   envelope : @credential.RemoteCredentialSignatureEnvelope,
-) -> Array[String] {
+) -> FixedArray[String] {
   @credential.credential_signature_envelope_projection(envelope)
 }
 
