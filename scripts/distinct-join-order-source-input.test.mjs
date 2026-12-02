@@ -17,9 +17,13 @@ const groups = {
 const names = values => values.map(value => value.name.replace('distinct-join-order-', ''));
 
 test('original DISTINCT JOIN corpus retains authored bytes except implicit result metadata', async () => {
-  const source = await readFile(new URL('./fixtures/distinct-join-order-source-input.mjs', import.meta.url), 'utf8');
-  assert.equal(source.split("resultNames: ['main']").length - 1, 1);
-  const bytes = Buffer.from(source.replace("resultNames: ['main']", "resultNames: ['answer']"));
+  const source = await readFile(new URL('./fixtures/distinct-join-order-source-input.mts', import.meta.url), 'utf8');
+  const typedSuccess = 'const success = (name: string, text: string, extra = {})';
+  const originalSuccess = 'const success = (name, text, extra = {})';
+  assert.equal(source.split(typedSuccess).length - 1, 1);
+  const original = source.replace(typedSuccess, originalSuccess);
+  assert.equal(original.split("resultNames: ['main']").length - 1, 1);
+  const bytes = Buffer.from(original.replace("resultNames: ['main']", "resultNames: ['answer']"));
   const blob = createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
   assert.equal(blob, '7f4bebce4e3a8340b59661b1ad695c9b24021fdd',
     'original fixture at 57c5ce979025c57ac8d2dc65affaa9bedb83b0b7');
