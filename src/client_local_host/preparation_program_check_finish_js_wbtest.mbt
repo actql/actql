@@ -26,7 +26,8 @@ test "same Request completes the original remaining checker once without per-ope
       is Err(WrongPhase) {
       flags.val += 2
     }
-    if take_program_check_registry(owner) is Err(WrongPhase) {
+    if (Ok(take_program_check_registry(owner)) catch { issue => Err(issue) })
+      is Err(WrongPhase) {
       flags.val += 4
     }
   })

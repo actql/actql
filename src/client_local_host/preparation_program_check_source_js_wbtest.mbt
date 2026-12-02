@@ -165,7 +165,10 @@ test "original Request parent funds Source entry across both one-byte-short boun
       prepare_program_check_source_registration(owner, source)
       is Err(WrongPhase),
     )
-    assert_true(take_program_check_registry(owner) is Err(WrongPhase))
+    assert_true(
+      (Ok(take_program_check_registry(owner)) catch { issue => Err(issue) })
+      is Err(WrongPhase),
+    )
     reconcile_program_check_source_registration(owner)
     let held = @resources.preparation_capacity_working_extents(
       parent.capacity,

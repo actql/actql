@@ -151,7 +151,7 @@ fn[I, P] prepare_program_check_registry_owned(
 /// The parent stays reserved until the next funded constructor/real cleanup.
 pub fn[I, P] take_program_check_registry(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[@checked.ParsedCheckRegistry, ClientProgramCheckPreparationIssue] {
+) -> @checked.ParsedCheckRegistry raise ClientProgramCheckPreparationIssue {
   guard !owner.busy &&
     (
       owner.phase == RegistryPrepared ||
@@ -172,22 +172,18 @@ pub fn[I, P] take_program_check_registry(
       owner.phase == RequestsRetained
     ) &&
     owner.check_registry is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let current = try {
-    current_program_check_preparation(owner)
-    Ok(())
-  } catch {
-    issue => Err(issue)
+  current_program_check_preparation(owner) catch {
+    issue => {
+      owner.busy = false
+      raise issue
+    }
   }
   owner.busy = false
-  match current {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
   transfer_program_check_input(owner)
-  Ok(original)
+  original
 }
 
 ///|

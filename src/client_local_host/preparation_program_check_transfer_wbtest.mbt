@@ -34,7 +34,7 @@ test "Check clear retains actual Catalog handoff fact" {
   let prepared = prepare_program_check_registry(owner).unwrap()
   let before = @resources.ledger_usage(ledger)
   {
-    let original = take_program_check_registry(owner).unwrap()
+    let original = take_program_check_registry(owner)
     clear_program_check_preparation(owner)
     clear_program_check_preparation(owner)
     assert_true(owner.phase == Transferred)
@@ -43,7 +43,10 @@ test "Check clear retains actual Catalog handoff fact" {
       @checked.parsed_check_registry_remaining_work(original) is Ok(_),
     )
     assert_eq(@resources.ledger_usage(ledger), before)
-    assert_true(take_program_check_registry(owner) is Err(WrongPhase))
+    assert_true(
+      (Ok(take_program_check_registry(owner)) catch { issue => Err(issue) })
+      is Err(WrongPhase),
+    )
   }
   assert_true(
     @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),
@@ -137,7 +140,10 @@ test "Check clear untransferred controls keep one-short original growth retired"
     assert_true(owner.phase == Retired)
     assert_true(owner.arguments is None && owner.binding_quote is None)
     assert_eq(@resources.ledger_usage(ledger), before)
-    assert_true(take_program_check_registry(owner) is Err(WrongPhase))
+    assert_true(
+      (Ok(take_program_check_registry(owner)) catch { issue => Err(issue) })
+      is Err(WrongPhase),
+    )
     @resources.settle_capacity(ledger, blocker).unwrap()
     assert_true(
       @resources.abort_preparation_capacity_after_cleanup(capacity, input).unwrap(),
