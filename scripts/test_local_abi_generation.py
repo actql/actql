@@ -1,5 +1,6 @@
 """Independent declaration mutations fail at the named source boundary."""
 import importlib.util
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -26,6 +27,19 @@ WASM_DECLARATION_SOURCES = (
     ROOT / 'src/physical_resources/imported_child_ledger_wasm.mbt',
     ROOT / 'src/physical_resources/platform_vm_capacity_wasm.mbt',
 )
+
+
+def mutate_buffer_fill_signature(source, *, swap=False, start_type=None):
+    declaration, = re.finditer(
+        r'^pub fn fill\(\s*nonce : Int64,\s*handle : Int(?:32)?,\s*'
+        r'(start : Int(?:32)?)(,\s*)(count : Int(?:32)?)(?=\s*,?\s*\))',
+        source, re.M)
+    start, separator, count = declaration.groups()
+    if start_type is not None:
+        start = 'start : ' + start_type
+    if swap:
+        start, count = count, start
+    return source[:declaration.start(1)] + start + separator + count + source[declaration.end(3):]
 
 
 class BindingMutationTests(unittest.TestCase):
@@ -79,17 +93,11 @@ class BindingMutationTests(unittest.TestCase):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(path.read_bytes())
             path = root / 'src/client_host_wasm/buffers.mbt'
-            source = path.read_text()
-            original = 'pub fn fill(nonce : Int64, handle : Int, start : Int, count : Int)'
-            changed = 'pub fn fill(nonce : Int64, handle : Int, count : Int, start : Int)'
-            self.assertEqual(source.count(original), 1)
-            path.write_text(source.replace(original, changed, 1))
+            path.write_text(mutate_buffer_fill_signature(path.read_text(), swap=True))
             with self.assertRaisesRegex(ValueError, 'export declaration differs from original'):
                 WASM.render_contract(root)
             facade = root / WASM.WASM_EXPORT_SOURCE
-            facade.write_text(facade.read_text().replace(
-                '  start : Int32,\n  count : Int32,\n',
-                '  count : Int32,\n  start : Int32,\n', 1).replace(
+            facade.write_text(mutate_buffer_fill_signature(facade.read_text(), swap=True).replace(
                 '@host.fill(nonce, handle, start, count)',
                 '@host.fill(nonce, handle, count, start)', 1))
             contract = json.loads(WASM.render_contract(root))
@@ -114,21 +122,16 @@ class BindingMutationTests(unittest.TestCase):
             self.assertEqual(baseline, WASM.render())
             facade = root / WASM.WASM_EXPORT_SOURCE
             original_facade = facade.read_text()
-            for before, after in [('start : Int, count : Int', 'count : Int, start : Int'),
-                                  ('start : Int, count : Int', 'start : Int64, count : Int')]:
-                self.assertIn(before, old)
-                path.write_text(old.replace(before, after, 1))
-                facade_before = '  start : Int32,\n  count : Int32,\n'
-                facade_after = ('  count : Int32,\n  start : Int32,\n' if after.startswith('count')
-                                else '  start : Int64,\n  count : Int32,\n')
-                modified = original_facade.replace(facade_before, facade_after, 1)
-                if after.startswith('count'):
+            for swap, start_type in [(True, None), (False, 'Int64')]:
+                path.write_text(mutate_buffer_fill_signature(old, swap=swap, start_type=start_type))
+                modified = mutate_buffer_fill_signature(original_facade, swap=swap, start_type=start_type)
+                if swap:
                     modified = modified.replace('@host.fill(nonce, handle, start, count)',
                                                 '@host.fill(nonce, handle, count, start)', 1)
                 facade.write_text(modified)
                 self.assertNotEqual(WASM.render(root), baseline)
             facade.write_text(original_facade)
-            path.write_text(old.replace('start : Int, count : Int', 'start : String, count : Int', 1))
+            path.write_text(mutate_buffer_fill_signature(old, start_type='String'))
             with self.assertRaisesRegex(ValueError, 'parameter declaration'):
                 WASM.render(root)
 
@@ -176,11 +179,11 @@ class BindingMutationTests(unittest.TestCase):
                     .replace('header_buffer : FixedArray[Byte]', 'header_buffer : Int')
                     .replace('key_buffer : FixedArray[Byte]', 'key_buffer : Int')
                     .replace('body_buffer : FixedArray[Byte]', 'body_buffer : Int')),
-                ('typed-arbitrary-import', original.replace(
-                    'fn physical_journal_current(ticket : Int)',
-                    'fn physical_journal_current(ticket : Bytes)', 1)),
-                ('typed-export', original.replace('physical_ticket : Int,',
-                                                  'physical_ticket : Bytes,', 1)),
+                ('typed-arbitrary-import', re.sub(
+                    r'^fn physical_journal_current\(ticket : Int(?:32)?\)',
+                    'fn physical_journal_current(ticket : Bytes)', original, count=1, flags=re.M)),
+                ('typed-export', re.sub(r'\bphysical_ticket : Int(?:32)?,',
+                                       'physical_ticket : Bytes,', original, count=1)),
             ]
             for name, modified in mutations:
                 with self.subTest(name=name):
