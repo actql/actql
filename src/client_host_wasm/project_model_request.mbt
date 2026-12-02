@@ -55,11 +55,11 @@ fn prepare_portable_model_file_request(
     current.account is Some(account) else {
     return -20
   }
-  let chosen = match
-    @local_host.reserve_request_portable_model_whole_file(parent, slot, request) {
-    Ok(value) => value
-    Err(Preparation(issue)) => return mock_project_request_issue(issue)
-    Err(_) => return -20
+  let chosen = @local_host.reserve_request_portable_model_whole_file(
+    parent, slot, request,
+  ) catch {
+    Preparation(issue) => return mock_project_request_issue(issue)
+    _ => return -20
   }
   let (source, limits) = match
     select_paid_local_csv_source(

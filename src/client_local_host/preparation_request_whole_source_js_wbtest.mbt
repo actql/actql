@@ -287,11 +287,12 @@ test "Project File Request preserves two named Results over one original acquisi
   ).unwrap()
   let before_provider = @resources.ledger_usage(parent.ledger)
   assert_true(
-    reserve_request_whole_file_provider_selection(parent, [1], selected, quote)
-    is Err(Preparation(ForeignOriginal)),
+    (Ok(reserve_request_whole_file_provider_selection(parent, [1], selected, quote)) catch {
+      issue => Err(issue)
+    }) is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(@resources.ledger_usage(parent.ledger), before_provider)
-  reserve_request_whole_file_provider_selection(parent, input, selected, quote).unwrap()
+  reserve_request_whole_file_provider_selection(parent, input, selected, quote)
   assert_eq(
     @resources.preparation_capacity_working_extents(capacity, input).unwrap(),
     (retained + quoted, execution + quoted),

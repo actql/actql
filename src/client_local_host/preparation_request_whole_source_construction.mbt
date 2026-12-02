@@ -614,7 +614,7 @@ pub fn[I] reserve_request_portable_model_whole_file(
   owner : ClientRequestPreparation[I],
   input : I,
   request : @publication_host.ClientRequestIdentity,
-) -> Result[ClientRequestWholeFileInput[I], ClientRequestProgramPlanIssue] {
+) -> ClientRequestWholeFileInput[I] raise ClientRequestProgramPlanIssue {
   let phase = owner.phase
   guard phase is PortableModelMetadataIssued(issued) &&
     physical_equal(issued.request, request) &&
@@ -625,9 +625,9 @@ pub fn[I] reserve_request_portable_model_whole_file(
     owner.program_source_free is None &&
     owner.program_captured is None &&
     owner.program_model is None else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
-  preparation_module_call(
+  let result : Result[ClientRequestWholeFileInput[I], ClientRequestProgramPlanIssue] = preparation_module_call(
     () => {
       let (_, sources) = reserve_request_whole_source_routes(
         owner, input, request, phase~,
@@ -657,6 +657,10 @@ pub fn[I] reserve_request_portable_model_whole_file(
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+  match result {
+    Err(issue) => raise issue
+    Ok(value) => value
+  }
 }
 
 ///|
@@ -694,18 +698,16 @@ pub fn[I] prepare_request_portable_model_whole_source_capacity(
     owner.compiled_program is Some(prepared) else {
     return Err(ForeignOriginal)
   }
-  match
-    reserve_request_whole_file_provider_selection(owner, input, selected, {
-      // An empty checked input sequence, its array/option, and lowerer controls.
-      record_headers: 9L,
-      reference_slots: 15L,
-      scalar_words: 16L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    }) {
-    Ok(_) => ()
-    Err(Preparation(Capacity(issue))) => return Err(Preparation(issue))
-    Err(_) => return Err(ForeignOriginal)
+  reserve_request_whole_file_provider_selection(owner, input, selected, {
+    // An empty checked input sequence, its array/option, and lowerer controls.
+    record_headers: 9L,
+    reference_slots: 15L,
+    scalar_words: 16L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }) catch {
+    Preparation(Capacity(issue)) => return Err(Preparation(issue))
+    _ => return Err(ForeignOriginal)
   }
   prepare_installed_whole_source_capacity_original(
     prepared,
@@ -726,7 +728,7 @@ pub fn[I] reserve_request_whole_file_provider_selection(
   input : I,
   selected : ClientRequestWholeFileInput[I],
   units : @execution.PreparationRepresentationUnits,
-) -> Result[Unit, ClientRequestProgramPlanIssue] {
+) -> Unit raise ClientRequestProgramPlanIssue {
   guard physical_equal(selected.owner, owner) &&
     (
       owner.phase == ProgramPlanReserved ||
@@ -736,14 +738,14 @@ pub fn[I] reserve_request_whole_file_provider_selection(
     owner.input is Some(original) &&
     physical_equal(original, input) &&
     owner.compiled_program is Some(prepared) else {
-    return Err(Preparation(ForeignOriginal))
+    raise Preparation(ForeignOriginal)
   }
   guard @execution.preparation_representation_cost(units) is Some(bytes) else {
-    return Err(Preparation(Policy))
+    raise Preparation(Policy)
   }
   let phase = owner.phase
   owner.phase = Selecting
-  preparation_module_call(
+  let result : Result[Unit, ClientRequestProgramPlanIssue] = preparation_module_call(
     () => {
       match
         reserve_request_domain_graph_construction(owner, input, prepared, bytes) {
@@ -757,6 +759,10 @@ pub fn[I] reserve_request_whole_file_provider_selection(
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+  match result {
+    Err(issue) => raise issue
+    Ok(value) => value
+  }
 }
 
 ///|

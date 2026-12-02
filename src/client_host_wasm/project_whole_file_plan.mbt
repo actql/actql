@@ -114,14 +114,15 @@ fn select_paid_local_csv_source(
       max_page_rows: 256L,
     },
     demand => {
-      @local_host.reserve_request_whole_file_provider_selection(
-        parent, slot, selected, demand,
-      ).map_err(issue => {
-        match issue {
-          Preparation(cause) => mock_project_request_issue(cause)
-          _ => -20
-        }
-      })
+      try {
+        @local_host.reserve_request_whole_file_provider_selection(
+          parent, slot, selected, demand,
+        )
+        Ok(())
+      } catch {
+        Preparation(cause) => Err(mock_project_request_issue(cause))
+        _ => Err(-20)
+      }
     },
     issue => {
       match issue {
