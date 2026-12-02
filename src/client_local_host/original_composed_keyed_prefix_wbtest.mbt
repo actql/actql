@@ -18,7 +18,7 @@ test "adopted Effect Model borrows shared Source tokens and its original prefix 
           @publication_host.client_standard_effect_computation_limits(),
         ),
       )
-      finish_effect_program_check_preparation(child).unwrap() |> ignore
+      finish_effect_program_check_preparation(child) |> ignore
       let prepared = compile_effect_program_check_preparation(child).unwrap()
       assert_true(
         physical_equal(

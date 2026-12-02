@@ -62,9 +62,8 @@ pub fn[I] finish_request_computation_check(
     child.phase == RequestsRetained ||
     child.phase == SemanticCheckQuoted {
     if child.effect_limits is Some(_) {
-      match finish_effect_program_check_preparation(child) {
-        Err(issue) => return Err(Preparation(ProgramCheck(issue)))
-        Ok(_) => ()
+      ignore(finish_effect_program_check_preparation(child)) catch {
+        issue => return Err(Preparation(ProgramCheck(issue)))
       }
     } else {
       match finish_program_check_preparation(child) {

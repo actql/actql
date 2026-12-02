@@ -303,7 +303,7 @@ test "same Effect compiler backs bounded typed selections before constructor at 
   assert_eq(sequence_demand_scalar_delta_bytes, 8L * 4L)
   for retention in [true, false] {
     let (parent, owner, input, _) = request_effect_fixture()
-    finish_effect_program_check_preparation(owner).unwrap() |> ignore
+    finish_effect_program_check_preparation(owner) |> ignore
     let before = @resources.preparation_capacity_working_extents(
       owner.capacity,
       input,
@@ -561,7 +561,7 @@ test "same Request compiler retains original default Parameter binding and Unico
 ///|
 test "Effect Debug refuses a one-short selected graph grow before compiling and retries the same quote" {
   let (parent, owner, input, _) = request_effect_fixture()
-  finish_effect_program_check_preparation(owner).unwrap() |> ignore
+  finish_effect_program_check_preparation(owner) |> ignore
   let candidate = owner.effect_candidate.unwrap()
   let checked = @checked.effect_computation_checked_program(candidate)
   let limits = owner.effect_limits.unwrap().program
@@ -638,7 +638,7 @@ test "Effect Debug remaps the private write input and keeps the public Result on
   let (parent, owner, _, _) = request_effect_fixture(
     write_input_before_last_step=true,
   )
-  finish_effect_program_check_preparation(owner).unwrap() |> ignore
+  finish_effect_program_check_preparation(owner) |> ignore
   let prepared = match
     compile_effect_program_check_preparation(owner, execution_profile=Debug) {
     Ok(value) => value
@@ -684,7 +684,7 @@ test "Effect Debug remaps the private write input and keeps the public Result on
 ///|
 test "Normal Effect keeps its fused original when Debug has not been selected" {
   let (parent, owner, _, _) = request_effect_fixture()
-  finish_effect_program_check_preparation(owner).unwrap() |> ignore
+  finish_effect_program_check_preparation(owner) |> ignore
   let prepared = compile_effect_program_check_preparation(owner).unwrap()
   let checked = @publication_host.prepared_client_effect_computation_graph(
     prepared,

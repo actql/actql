@@ -73,7 +73,7 @@ fn request_effect_model_plan_fixture(
     ),
     initial_limits=Some(initial_limits),
   )
-  finish_effect_program_check_preparation(child).unwrap() |> ignore
+  finish_effect_program_check_preparation(child) |> ignore
   let prepared = compile_effect_program_check_preparation(child).unwrap()
   assert_true(
     physical_equal(
@@ -601,7 +601,7 @@ test "plural Effect Scopes bind and adopt complete order on the same finite Requ
       @publication_host.client_standard_effect_computation_limits(),
     ),
   )
-  finish_effect_program_check_preparation(child).unwrap() |> ignore
+  finish_effect_program_check_preparation(child) |> ignore
   let prepared = compile_effect_program_check_preparation(child).unwrap()
   continue_request_effect_preparation(parent, input).unwrap() |> ignore
   let operation = @resources.begin_preparation_io(

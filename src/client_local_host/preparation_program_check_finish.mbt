@@ -151,28 +151,25 @@ fn[I, P] begin_program_remaining_check(
 /// Same original remaining semantic phase, retaining its typed Effect result.
 pub fn[I, P] finish_effect_program_check_preparation(
   owner : ClientProgramCheckPreparation[I, P],
-) -> Result[
-  @checked.EffectComputationCandidate,
-  ClientProgramCheckPreparationIssue,
-] {
+) -> @checked.EffectComputationCandidate raise ClientProgramCheckPreparationIssue {
   if owner.phase == RequestsPrepared {
-    match reconcile_program_check_requests(owner) {
-      Err(issue) => return Err(issue)
-      Ok(_) => ()
-    }
+    reconcile_program_check_requests(owner).unwrap_or_error()
   }
   guard !owner.busy &&
     owner.effect_limits is Some(_) &&
     (owner.phase == RequestsRetained || owner.phase == SemanticCheckQuoted) &&
     owner.input is Some(input) &&
     owner.check_registry is Some(original) else {
-    return Err(WrongPhase)
+    raise WrongPhase
   }
   owner.busy = true
-  let result = Ok(
-    finish_effect_program_check_preparation_owned(owner, input, original),
+  let result = finish_effect_program_check_preparation_owned(
+    owner, input, original,
   ) catch {
-    issue => Err(issue)
+    issue => {
+      owner.busy = false
+      raise issue
+    }
   }
   owner.busy = false
   result

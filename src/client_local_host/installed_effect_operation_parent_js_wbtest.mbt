@@ -577,7 +577,7 @@ test "planned Effect Compute executes retained sequence on the original managed 
 ///|
 test "Effect Debug rejects a foreign physical start during an actual later Compute pause" {
   let (check_parent, child, _, _) = request_effect_fixture()
-  finish_effect_program_check_preparation(child).unwrap() |> ignore
+  finish_effect_program_check_preparation(child) |> ignore
   let prepared = compile_effect_program_check_preparation(
     child,
     execution_profile=Debug,

@@ -44,7 +44,7 @@ fn installed_effect_content_model_fixture(
     ),
     initial_limits=Some(initial),
   )
-  finish_effect_program_check_preparation(child).unwrap() |> ignore
+  finish_effect_program_check_preparation(child) |> ignore
   let prepared = compile_effect_program_check_preparation(child).unwrap()
   assert_true(
     physical_equal(

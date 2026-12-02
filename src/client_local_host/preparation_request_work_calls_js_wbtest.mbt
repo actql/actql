@@ -220,7 +220,7 @@ test "observed semantic and compiler calls exclude consumed registries and Effec
   assert_eq(calls.val, 1L)
   abort_request_preparation_after_cleanup(parent).unwrap()
   let (parent, child, _, _) = request_effect_fixture()
-  finish_effect_program_check_preparation(child).unwrap() |> ignore
+  finish_effect_program_check_preparation(child) |> ignore
   let checked = @checked.effect_computation_checked_program(
     child.effect_candidate.unwrap(),
   )
